@@ -1,0 +1,265 @@
+# AI-authored machine CFG, ABI and backward liveness regressions.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-admit :as admit)
+(import ../tools/wpo/early-machine :as machine)
+(import ../tools/wpo/early-representation :as representation)
+(import ../tools/wpo/early-verify :as verifier)
+(start-suite)
+
+(defn row [id block op semantic-type args &opt fields]
+  (table/to-struct
+    (merge @{:id id :block block :op op :type semantic-type :args args :pc id :line 1 :column 1}
+           (or fields {}))))
+
+(defn graph [successors rows]
+  {:path [0] :blocks (tuple #@(map (fn [id succ] {:id id :succ succ}) (range (length successors)) successors))
+   :values rows})
+
+(defn lower [g storage &opt options]
+  (def result (machine/lower g storage options))
+  (assert (result :ok) (describe result))
+  result)
+
+(defn refused [reason g storage &opt options]
+  (assert (= {:ok false :reason reason} (machine/lower g storage options))))
+
+(defn instructions [result block]
+  (get-in result [:cfg :blocks block :instructions]))
+
+(defn edge-block [result from to]
+  (get-in result [:cfg :edges [from to]]))
+
+(defn instruction [result block op]
+  (find |(= op ($ :op)) (instructions result block)))
+
+(defn ids [operands]
+  (tuple #@(map |($ :id) operands)))
+
+# A small independent oracle works over instruction successors and boundary
+# points, rather than the pass's block summaries or backward range sweep.
+(defn check-ranges [result]
+  (def {:cfg cfg :liveness live} result)
+  (def {:blocks blocks :order order} cfg)
+  (def code (mapcat |((blocks $) :instructions) order))
+  (def successors @[])
+  (each id order
+    (def block (blocks id))
+    (def ins (block :instructions))
+    (eachp [index op] ins
+      (def k (/ (op :read) 2))
+      (assert (= (+ 1 (* 2 k)) (op :write)))
+      (assert (= k (length successors)))
+      (array/push successors
+        (if (= index (dec (length ins)))
+          (map (fn [succ] (/ ((blocks succ) :start) 2)) (block :succ))
+          [(inc k)]))))
+  (def before (array/new-filled (length code) @[]))
+  (defn after [k] (distinct (mapcat before (successors k))))
+  (defn including [sets] (sort (distinct (mapcat identity sets))))
+  (defn uses [ins] (including [(ids (ins :uses)) (ids (get-in ins [:recovery :roots] []))]))
+  (var changed true)
+  (while changed
+    (set changed false)
+    (eachp [k ins] code
+      (def defs (ids (ins :defs)))
+      (def live-read (including [(uses ins) (filter |(not (has-value? defs $)) (after k))]))
+      (unless (= (length live-read) (length (before k)))
+        (set changed true)
+        (put before k live-read))))
+  (eachp [k ins] code
+    (def writes (including [(after k) (ids (ins :defs))]))
+    (each [pos expected] [[(ins :read) (before k)] [(ins :write) writes]]
+      (def actual @[])
+      (eachp [id vreg] (live :values)
+        (when (and vreg (some (fn [[lo hi]] (and (<= lo pos) (< pos hi))) (vreg :ranges)))
+          (array/push actual id)))
+      (assert (= (tuple #@expected) (tuple #@actual)) (string "ranges at position " pos))))
+  (eachp [id block] blocks
+    (def last-k (/ ((last (block :instructions)) :read) 2))
+    (assert (= (tuple #@(before (/ (block :start) 2))) (get-in live [:in id])))
+    (assert (= (tuple #@(sort (after last-k))) (get-in live [:out id])))))
+
+(def swap-cfg
+  (graph [[1] [1 2] []]
+    [(row 0 0 :param :any [] {:index 0})
+     (row 1 0 :param :number [] {:index 1})
+     (row 2 0 :const :number [] {:literal 5})
+     (row 3 0 :jump :bottom [])
+     (row 4 1 :phi :number [5 1] {:preds [1 0]})
+     (row 5 1 :phi :number [2 4] {:preds [0 1]})
+     (row 6 1 :branch :bottom [0])
+     (row 7 2 :return :bottom [5])]))
+(def swap-storage [:boxed :boxed :number :boxed :number :boxed :boxed :boxed])
+(def swap-options
+  {:unboxes {[4 0] true [4 1] true}
+   :polls {[1 1] 0}
+   :poll-abi {:abi :vm-poll :clobbers [:g0 :f0]}
+   :recovery {[1 1] {:pc 19 :roots [4 5]}}})
+(def swap (lower swap-cfg swap-storage swap-options))
+(def entry-edge (edge-block swap 0 1))
+(def latch-edge (edge-block swap 1 1))
+(def exit-edge (edge-block swap 1 2))
+(assert (= [latch-edge exit-edge] ((instruction swap 1 :branch) :targets)))
+(assert (= [1 1] (get-in swap [:cfg :blocks latch-edge :edge])))
+(assert (not (instruction swap 1 :parallel-copy)))
+(def entry-copy (instruction swap entry-edge :parallel-copy))
+(def latch-copy (instruction swap latch-edge :parallel-copy))
+(assert (= [[1 2] [4 5]] [(ids (entry-copy :uses)) (ids (entry-copy :defs))]))
+(assert (= [[5 4] [4 5]] [(ids (latch-copy :uses)) (ids (latch-copy :defs))]))
+(assert (= [:unbox-number :box-number] (tuple #@(map |($ :op) (latch-copy :moves))))
+        "the cyclic copy reads both old phi values before either destination changes")
+(def poll (instruction swap latch-edge :poll))
+(def poll-live (get-in swap [:liveness :points (poll :read)]))
+(assert (and (= 0 (poll :pc)) (< (poll :write) (latch-copy :read))))
+(assert (= [19 [4 5]] [(get-in poll-live [:recovery :pc]) (ids (get-in poll-live [:recovery :roots]))]))
+(assert (= [0 4 5] (poll-live :live-through)))
+(assert (= [0 5] (poll-live :gc-roots)))
+(assert (= [:g0 :f0] (poll-live :clobbers)))
+(assert (= [0 1 2] (get-in swap [:liveness :in entry-edge])))
+(assert (= [0 4 5] (get-in swap [:liveness :in latch-edge])))
+(assert (= [5] (get-in swap [:liveness :in exit-edge])))
+(assert (= 2 (length (get-in swap [:liveness :values 4 :defs]))))
+(check-ranges swap)
+(refused :machine-missing-poll swap-cfg swap-storage (dissoc swap-options :polls :poll-abi))
+(refused :machine-unproved-unbox swap-cfg swap-storage (assoc swap-options :unboxes {[4 1] true}))
+(refused :machine-live-in-at-entry swap-cfg swap-storage
+         (assoc swap-options :recovery {[0 1] {:pc 2 :roots [4]}}))
+
+(def call-graph
+  (graph [[]]
+    [(row 0 0 :param :any [] {:index 0})
+     (row 1 0 :param :any [] {:index 1})
+     (row 2 0 :const :number [] {:literal -0.0})
+     (row 3 0 :call :any [0 2 2])
+     (row 4 0 :pair :tuple [1 3])
+     (row 5 0 :return :bottom [4])]))
+(def call-storage [:boxed :boxed :number :number :boxed nil])
+(def call-abi {:abi :private-call :args [[:boxed :r0] [:number :f0] [:number :f1]]
+               :result [:boxed :r0] :clobbers [:r0 :f0 :f1] :target [8]})
+(def pair-abi {:abi :runtime-pair :args [[:boxed :r0] [:boxed [:stack 0]]]
+               :result [:boxed :r0] :clobbers [:r0 :r2]})
+(def call-options
+  {:entry {:abi :test-entry :args [[:boxed :r4] [:boxed :r5]] :result [:boxed :r0]}
+   :calls {3 call-abi 4 pair-abi} :unboxes {[3 :result] true}
+   :recovery {3 {:pc 33 :roots [1 2]}}})
+(def call-program (lower call-graph call-storage call-options))
+(def call (instruction call-program 0 :call))
+(def call-live (get-in call-program [:liveness :points (call :read)]))
+(def pair (instruction call-program 0 :pair))
+(def call-result ((first (call :defs)) :id))
+(assert (= [8] (call :target)))
+(assert (= [0 2 2] (ids (call :uses))))
+(assert (= [:r0 :f0 :f1] (tuple #@(map last (call :fixed-uses)))))
+(assert (= [[(first (call :defs)) :r0]] (call :fixed-defs)))
+(assert (= [1] (call-live :live-through)) "the result and dying ABI inputs do not cross the clobber")
+(assert (= [0 1] (call-live :gc-roots)))
+(assert (= [1 2] (ids (get-in call-live [:recovery :roots]))))
+(assert (= [(call :write)] (get-in call-program [:liveness :values call-result :defs])))
+(assert (= (call :write) (get-in call-program [:liveness :values 2 :interval 1]))
+        "the dying input is live at the read but may share storage with a write")
+(assert (= :boxed (get-in pair [:uses 1 :storage])))
+(assert (= (string (buffer/push-float64 @"" :be -0.0))
+           (get-in (instruction call-program 0 :const) [:literal :number-bits])))
+(assert (all struct? (instructions call-program 0)) "finished instructions are immutable")
+(check-ranges call-program)
+(refused :machine-call-abi call-graph call-storage (assoc call-options :calls {4 pair-abi}))
+(refused :machine-unproved-unbox call-graph call-storage (dissoc call-options :unboxes))
+(refused :machine-live-in-at-entry call-graph call-storage
+         (assoc call-options :recovery {3 {:pc 3 :roots [3]}}))
+(refused :machine-abi-location call-graph call-storage
+         (assoc call-options :calls {3 (assoc call-abi :clobbers [:r0 :r0]) 4 pair-abi}))
+(refused :machine-unused-site call-graph call-storage
+         (assoc call-options :unboxes {[3 :result] true [5 0] true}))
+
+(def diamond
+  (graph [[1 2] [3] [3] []]
+    [(row 0 0 :param :any [] {:index 0})
+     (row 1 0 :branch :bottom [0])
+     (row 2 1 :const :number [] {:literal 2})
+     (row 3 2 :const :number [] {:literal 3})
+     (row 4 3 :phi :number [3 2] {:preds [2 1]})
+     (row 5 3 :return :bottom [4])]))
+(def boxed (array/new-filled 6 :boxed))
+(def diamond-mir (lower diamond boxed {:recovery {[2 3] {:pc 13 :roots [3]}}}))
+(assert (= [2] (get-in diamond-mir [:liveness :in (edge-block diamond-mir 1 3)])))
+(assert (= [3] (get-in diamond-mir [:liveness :in (edge-block diamond-mir 2 3)])))
+(assert (instruction diamond-mir 1 :jump) "unambiguous implicit edges become explicit jumps")
+(assert (instruction diamond-mir (edge-block diamond-mir 2 3) :checkpoint))
+(check-ranges diamond-mir)
+(refused :machine-live-in-at-entry diamond boxed {:recovery {2 {:pc 4 :roots [3]}}})
+(refused :machine-unused-site diamond boxed {:recovery {[2 1] {:pc 4 :roots [3]}}})
+(refused :machine-budget diamond boxed {:work-limit 1})
+
+(def irreducible
+  (graph [[1 2] [2 3] [1 3] []]
+    [(row 0 0 :param :any [] {:index 0})
+     (row 1 0 :param :any [] {:index 1})
+     (row 2 0 :const :number [] {:literal 1})
+     (row 3 0 :branch :bottom [0])
+     (row 4 1 :phi :number [7 2] {:preds [2 0]})
+     (row 5 1 :branch :bottom [0])
+     (row 6 2 :phi :number [2 4] {:preds [0 1]})
+     (row 7 2 :move :number [6])
+     (row 8 2 :branch :bottom [0])
+     (row 9 3 :phi :number [4 6] {:preds [1 2]})
+     (row 10 3 :pair :tuple [1 9])
+     (row 11 3 :return :bottom [10])]))
+(def irreducible-result
+  (lower irreducible [:boxed :boxed :number nil :number nil :number :number nil :number :boxed nil]
+         {:calls {10 pair-abi}
+          :polls {[2 1] 12} :poll-abi {:abi :vm-poll :clobbers [:g0 :f0]}
+          :recovery {[2 1] {:pc 12 :roots [7]}}}))
+(assert (= [0 1 4] (get-in irreducible-result [:liveness :in 1])))
+(assert (= [0 1 6] (get-in irreducible-result [:liveness :in 2])))
+(def ir-poll (instruction irreducible-result (edge-block irreducible-result 2 1) :poll))
+(def ir-point (get-in irreducible-result [:liveness :points (ir-poll :read)]))
+(assert (= [0 1 7] (ir-point :live-through)) "the exit-only invariant stays live along the cycle")
+(assert (= [0 1] (ir-point :gc-roots)))
+(check-ranges irreducible-result)
+
+(def boolean-graph
+  (graph [[]]
+    [(row 0 0 :const :any [] {:literal false})
+     (row 1 0 :move :any [0])
+     (row 2 0 :return :bottom [1])]))
+(refused :machine-nonnumeric-storage boolean-graph [:boxed :number nil] {:unboxes {[1 0] true}})
+
+# Actual compiler capture and independent poll proof, with the existing
+# representation solver's output. No target or executable artifact is used.
+(def sink @[])
+(def env (make-env))
+(put env :wpo-ssa sink)
+(def unit (compile '(fn [] (var i 0) (while (< i 3) (set i (+ i 1))) i) env "machine-cfg.ben"))
+(def captured (find |(= [0] ($ :path)) sink))
+(def proof (admit/check-guarded captured (get-in (disasm unit) [:defs 0])))
+(assert (proof :ok) (describe proof))
+(def rows (captured :values))
+# The only loop-carried value comes from the numeric literal and its
+# increment; the fixture has no incoming boxed parameter assumptions.
+(def kinds
+  (map (fn [r]
+         (def op (r :op))
+         (cond
+           (= :const op) (when (number? (r :literal)) :number)
+           (= :lt op) :boolean
+           (has-value? [:add :phi :bind :read :move] op) :number))
+       rows))
+(def plan (representation/solve captured kinds))
+(assert (plan :ok) (describe plan))
+(def numeric-ops @{})
+(each r rows
+  (when (verifier/binary? (r :op)) (put numeric-ops (r :id) true)))
+(def unboxes @{})
+(each conversion (plan :conversions)
+  (when (= :unbox-number (conversion :op))
+    (put unboxes [(conversion :value) (conversion :index)] true)))
+(def captured-mir (lower captured (plan :storage)
+  {:numeric-ops numeric-ops :unboxes unboxes
+   :polls (proof :polls) :poll-abi {:abi :deferred-vm-poll :clobbers []}}))
+(def [{:latch latch :header header}] (captured :loops))
+(assert (= ((proof :polls) [latch header])
+           ((instruction captured-mir (edge-block captured-mir latch header) :poll) :pc)))
+(assert (= :numeric ((instruction captured-mir header :lt) :form)))
+(check-ranges captured-mir)
+
+(end-suite)

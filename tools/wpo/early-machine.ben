@@ -1,0 +1,393 @@
+# AI-authored target-independent machine CFG for verified early SSA.
+(import ./early-verify :as verifier)
+(import ./early-machine-contract :as contract)
+(import ./early-machine-live :as live)
+
+(def default-work-limit contract/default-work-limit)
+(def- need contract/need)
+(def- control? contract/control?)
+(def- forwards {:move true :bind true :read true})
+(def- graph-fields {:path true :source true :blocks true :values true :loops true :refusal true})
+(def- block-fields {:id true :succ true})
+(def- row-fields
+  {:id true :block true :op true :type true :args true :pc true :line true :column true
+   :preds true :index true :name true :binding true :literal true :owner-path true :child-path true
+   :inline-path true :inline-id true :call-site true})
+(def- loop-fields {:preheader true :header true :body true :latch true :exit true})
+(def- literal-types
+  {:nil true :number true :boolean true :string true :keyword true :symbol true
+   :function true :cfunction true :tuple true})
+
+(defn- check-poll-coverage [graph polls spend]
+  (def blocks (graph :blocks))
+  (def n (length blocks))
+  (def indegree (array/new-filled n 0))
+  (eachp [id block] blocks
+    (spend (inc (length (block :succ))))
+    (each to (block :succ)
+      (need (not= 0 to) :machine-entry-edge)
+      (if (has-key? polls [id to])
+        (need (contract/natural? (polls [id to])) :machine-poll-pc)
+        (put indegree to (inc (indegree to))))))
+  (def loops (get graph :loops []))
+  (need (indexed? loops) :machine-loop-metadata)
+  (spend (length loops))
+  (each record loops
+    (need (and (contract/known-fields? record loop-fields)
+               (all |(contract/natural? (record $) (dec n)) (keys loop-fields)))
+          :machine-loop-metadata)
+    (need (has-key? polls [(record :latch) (record :header)]) :machine-missing-poll))
+  # This bounds every syntactic cycle by explicit supplied polls; there is
+  # no inference of VM polling from loop metadata, RPO, or edge direction.
+  (def ready (filter |(zero? (indegree $)) (range n)))
+  (var cursor 0)
+  (while (< cursor (length ready))
+    (def id (ready cursor))
+    (++ cursor)
+    (each to ((blocks id) :succ)
+      (unless (has-key? polls [id to])
+        (def degree (dec (indegree to)))
+        (put indegree to degree)
+        (when (zero? degree) (array/push ready to)))))
+  (need (= n cursor) :machine-missing-poll))
+
+(defn- edge-layout [blocks]
+  (def successors @[])
+  (def edges @{})
+  (def edge-keys @[])
+  (eachp [id block] blocks
+    (def outgoing @[])
+    (each succ (block :succ)
+      (def edge [id succ])
+      (def edge-id (+ (length blocks) (length edge-keys)))
+      (put edges edge edge-id)
+      (array/push edge-keys edge)
+      (array/push outgoing edge-id))
+    (array/push successors (tuple #@outgoing)))
+  (each [_ to] edge-keys (array/push successors [to]))
+  [successors edges edge-keys])
+
+(defn- layout-order [successors]
+  (def seen (array/new-filled (length successors) false))
+  (def order @[])
+  (def todo @[0])
+  (while (not (empty? todo))
+    (def node (array/pop todo))
+    (cond
+      (neg? node) (array/push order (- -1 node))
+      (not (seen node))
+      (do
+        (put seen node true)
+        (array/push todo (- -1 node))
+        (each to (successors node) (array/push todo to)))))
+  (tuple #@(reverse order)))
+
+(defn- position-blocks [bodies successors edge-keys order spend]
+  (def blocks (array/new-filled (length bodies) nil))
+  (def original-count (- (length bodies) (length edge-keys)))
+  (var cursor 0)
+  (each id order
+    (def start (* 2 cursor))
+    (def instructions @[])
+    (each instruction (bodies id)
+      (spend 1)
+      (array/push instructions (assoc instruction :read (* 2 cursor) :write (inc (* 2 cursor))))
+      (++ cursor))
+    (put blocks id
+      {:id id :edge (when (>= id original-count) (edge-keys (- id original-count)))
+       :succ (successors id) :start start :end (* 2 cursor)
+       :instructions (tuple #@instructions)}))
+  (tuple #@blocks))
+
+(defn- operand [id kind]
+  {:kind :vreg :id id :storage kind})
+
+(defn- origin [row spend]
+  (def path (row :inline-path))
+  (when-not (nil? path)
+    (need (and (indexed? path) (<= (length path) 1024) (all contract/natural? path)
+               (contract/natural? (row :inline-id)) (contract/natural? (row :call-site)))
+          :machine-inline-origin)
+    (spend (length path)))
+  (need (and (or path (and (nil? (row :inline-id)) (nil? (row :call-site))))
+             (or (nil? (row :binding)) (contract/natural? (row :binding)))
+             (or (nil? (row :index)) (contract/natural? (row :index)))
+             (or (nil? (row :name)) (symbol? (row :name)))) :machine-origin)
+  {:value (row :id) :ssa-op (row :op) :anchor-pc (row :pc) :line (row :line) :column (row :column)
+   :binding (row :binding) :name (row :name) :index (row :index)
+   :inline-path (when path (tuple #@path)) :inline-id (row :inline-id) :call-site (row :call-site)})
+
+(defn- literal [value kind]
+  {:kind :literal :storage kind :value value
+   :number-bits (when (number? value) (string (buffer/push-float64 @"" :be value)))})
+
+(defn- params [rows]
+  (def ids (map |($ :id) (filter |(= :param ($ :op)) rows)))
+  (def in-order (array/new-filled (length ids) nil))
+  (each id ids
+    (def index ((rows id) :index))
+    (need (and (contract/natural? index (dec (length ids))) (nil? (in-order index)))
+          :machine-parameter-index)
+    (put in-order index id))
+  in-order)
+
+(defn- add-exit [bodies successors]
+  (eachp [id succ] successors
+    (unless (control? (get (last (bodies id)) :op))
+      (need (= 1 (length succ)) :machine-implicit-control)
+      (array/push (bodies id) {:op :jump :uses [] :defs [] :targets succ}))))
+
+(defn- possibly-number? [row]
+  # Only reject contradictions. Neither a positive type label nor absence
+  # of a contradiction authorizes a conversion or numeric operation.
+  (and (or (= :any (row :type)) (= :number (row :type)))
+       (not (verifier/comparison (row :op)))
+       (or (not= :const (row :op)) (number? (row :literal)))))
+
+(defn- build [graph storage opts spend]
+  (def {:values rows :blocks blocks} graph)
+  (need (and (indexed? storage) (= (length rows) (length storage))) :machine-storage)
+  (def operands @[])
+  (def origins @[])
+  (eachp [id row] rows
+    (spend (+ 1 (length (row :args))))
+    (need (not (or (has-key? row :owner-path) (has-key? row :child-path))) :machine-lexical-environment)
+    (array/push origins (origin row spend))
+    (def kind (storage id))
+    (if (control? (row :op))
+      (do
+        # Existing representation planners use :boxed even on control rows.
+        (need (or (nil? kind) (= :boxed kind)) :machine-storage)
+        (array/push operands nil))
+      (do
+        (need (contract/storage? kind) :machine-storage)
+        (when (= :number kind) (need (possibly-number? row) :machine-nonnumeric-storage))
+        (array/push operands (operand id kind)))))
+  (def calls (contract/site-map opts :calls spend))
+  (def numeric-ops (contract/site-map opts :numeric-ops spend))
+  (def unboxes (contract/site-map opts :unboxes spend))
+  (def polls (contract/site-map opts :polls spend))
+  (def recoveries (contract/site-map opts :recovery spend))
+  (def poll-abi
+    (when (or (not (empty? polls)) (has-key? opts :poll-abi))
+      (need (not (empty? polls)) :machine-unused-site)
+      (contract/poll (opts :poll-abi) spend)))
+  (check-poll-coverage graph polls spend)
+  (def [successors edge-ids edge-keys] (edge-layout blocks))
+  (def bodies (map (fn [_] @[]) successors))
+  (def transfers (map (fn [_] @[]) edge-keys))
+  (def param-ids (params rows))
+  (def entry (contract/entry (opts :entry) (length param-ids) spend))
+
+  (defn temp [kind]
+    (spend 1)
+    (def result (operand (length operands) kind))
+    (array/push operands result)
+    result)
+  (defn emit [block op uses defs fields]
+    (spend (+ 1 (length uses) (length defs)))
+    (array/push (bodies block)
+      (table/to-struct (merge @{:op op :uses (tuple #@uses) :defs (tuple #@defs)} fields))))
+  (defn fixed [args slots]
+    (tuple #@(map (fn [value slot] [value (last slot)]) args slots)))
+  (defn conversion [site input to]
+    (def from (input :storage))
+    (cond
+      (= from to) :move
+      (= to :boxed) :box-number
+      (do
+        (when-let [source (get rows (input :id))]
+          (need (possibly-number? source) :machine-nonnumeric-storage))
+        (need (= true (contract/take-site unboxes site)) :machine-unproved-unbox)
+        :unbox-number)))
+  (defn prepare [block info site input kind]
+    (def from (input :storage))
+    (if (= from kind)
+      input
+      (do
+        (def output (temp kind))
+        (emit block (conversion site input kind) [input] [output] {:origin info})
+        output)))
+  (defn write-as [block info site input output]
+    (emit block (conversion site input (output :storage)) [input] [output] {:origin info}))
+  (defn recovery [site]
+    # SSA IDs only: synthesized temporaries are not present in the input.
+    (def record (contract/take-site recoveries site))
+    (when-not (nil? record)
+      (def result (contract/recovery record operands spend))
+      (need (all |(< ($ :id) (length rows)) (result :roots)) :machine-recovery-root)
+      result))
+  (defn emit-result [block row op uses kind fields]
+    (def id (row :id))
+    (def output (operands id))
+    (def result (if (= kind (output :storage)) output (temp kind)))
+    (def info (origins id))
+    (def fixed-result
+      (when-let [slot (fields :abi-result)] [[result (last slot)]]))
+    (emit block op uses [result] (assoc fields :origin info :recovery (recovery id) :fixed-defs fixed-result))
+    (unless (= result output) (write-as block info [id :result] result output)))
+
+  # ABI reads are simultaneous. The allocated virtual registers receive the
+  # incoming values together before any conversion or ordinary definition.
+  (def args-abi (entry :args))
+  (def incoming
+    (map (fn [id slot]
+           (when (= (slot 0) :number)
+             (need (possibly-number? (rows id)) :machine-nonnumeric-storage))
+           (def target (operands id))
+           (if (= (slot 0) (target :storage)) target (temp (slot 0)))) param-ids args-abi))
+  (emit 0 :entry [] incoming
+        {:abi (entry :abi) :origins (tuple #@(map origins param-ids))
+         :fixed-defs (fixed incoming args-abi)})
+  (eachp [index id] param-ids
+    (unless (= (incoming index) (operands id))
+      (write-as 0 (origins id) [id :entry] (incoming index) (operands id))))
+
+  (each row rows
+    (def {:op op :id id :block block :args args} row)
+    (def inputs (map operands args))
+    (def output (operands id))
+    (def info (origins id))
+    (cond
+      (= :param op) nil
+      (= :phi op)
+      (eachp [index pred] (row :preds)
+        (def input (inputs index))
+        (def edge-index (- (edge-ids [pred block]) (length blocks)))
+        (array/push (transfers edge-index)
+          {:from input :to output :origin info
+           :op (conversion [id index] input (output :storage))}))
+      (= :const op)
+      (do
+        (def value (row :literal))
+        (need (and (not (abstract? value)) (literal-types (type value))
+                   (if (nil? value) (= :nil (row :type)) (has-key? row :literal))
+                   (or (= :boxed (output :storage)) (number? value))) :machine-literal)
+        (emit block :const [] [output]
+              {:literal (literal value (output :storage)) :origin info :recovery (recovery id)}))
+      (forwards op)
+      (do
+        (need (= 1 (length inputs)) :machine-external-read)
+        (def src (first inputs))
+        (emit block (conversion [id 0] src (output :storage)) inputs [output]
+              {:origin info :recovery (recovery id)}))
+      (= :return op)
+      (do
+        (def slot (entry :result))
+        (def input
+          (if-let [arg (first inputs)]
+            (prepare block info [id 0] arg (slot 0))
+            (do
+              (need (= :boxed (slot 0)) :machine-nil-return)
+              (def boxed-nil (temp :boxed))
+              (emit block :const [] [boxed-nil] {:literal (literal nil :boxed) :origin info})
+              boxed-nil)))
+        (emit block :return [input] []
+              {:origin info :recovery (recovery id) :fixed-uses (fixed [input] [slot])}))
+      (control? op)
+      (emit block op inputs [] {:origin info :targets (successors block) :recovery (recovery id)})
+      (and (verifier/binary? op) (has-key? numeric-ops id))
+      (do
+        (need (= true (contract/take-site numeric-ops id)) :machine-numeric-op)
+        (def uses (map (fn [index] (prepare block info [id index] (inputs index) :number)) [0 1]))
+        (emit-result block row op uses (if (verifier/comparison op) :boxed :number) {:form :numeric}))
+      (or (verifier/binary? op) (= :call op) (= :pair op) (= :pair-get op))
+      (do
+        (def abi (contract/call (contract/take-site calls id) (length inputs) spend))
+        (def slots (abi :args))
+        (def result (abi :result))
+        (if (= op :call)
+          (need (= :boxed ((slots 0) 0)) :machine-callee-storage)
+          (need (and (nil? (abi :target)) (= :boxed (result 0)) (all |(= :boxed ($ 0)) slots))
+                :machine-helper-abi))
+        (def uses (map (fn [index] (prepare block info [id index] (inputs index) ((slots index) 0)))
+                       (range (length slots))))
+        (emit-result block row op uses (result 0)
+          {:form :runtime :abi (abi :abi) :target (abi :target) :abi-result result
+           :clobbers (abi :clobbers) :safepoint true :fixed-uses (fixed uses slots)}))
+      (error :machine-unsupported-value)))
+
+  (eachp [index edge] edge-keys
+    (def id (edge-ids edge))
+    (def pc (contract/take-site polls edge))
+    (def state (recovery edge))
+    (if (not (nil? pc))
+      (emit id :poll [] [] (assoc poll-abi :pc pc :recovery state :safepoint true))
+      (when state (emit id :checkpoint [] [] {:recovery state})))
+    (def moves (transfers index))
+    (unless (empty? moves)
+      (emit id :parallel-copy (map |($ :from) moves) (map |($ :to) moves)
+            {:moves (tuple #@moves)})))
+  (need (all empty? [calls numeric-ops unboxes polls recoveries]) :machine-unused-site)
+  (add-exit bodies successors)
+  (def order (layout-order successors))
+  {:version :early-machine-v1 :entry 0 :abi entry :path (tuple #@(graph :path)) :source (graph :source)
+   :blocks (position-blocks bodies successors edge-keys order spend) :order order
+   :edges (table/to-struct edge-ids) :operands (tuple #@operands)})
+
+(defn lower
+  `Lower one verified early SSA graph with a fresh per-SSA-ID :boxed/:number
+   storage tuple. Control IDs may have nil or :boxed storage. The caller
+   establishes the semantic/bytecode pairing, representation proofs,
+   supported lexical/VM visibility, target selection and runtime contracts.
+   A successful MIR is neither native admission nor permission to elide
+   checks, frames, fallback, polling, or exact FP/boxing semantics. CFG call
+   successors describe normal completion; unwinding/yield protocol remains
+   a runtime and recovery obligation of the chosen ABI.
+
+   Options:
+   :entry = {:abi name :args [[storage location] ...] :result [storage location]}.
+   Defaults to symbolic boxed entry/return locations. Parameters are dense.
+   :calls = {ssa-id {:abi name :args [...] :result [...] :clobbers [...]
+                     :target optional-callee-path}}. Required for calls and
+   opaque binary/pair operations. Call args include the boxed callee first;
+   the optional target is supplied by the caller, never inferred here. ABI
+   locations are keywords or [keyword nonnegative-index]; suppliers must
+   use canonical names for aliasing locations and list all clobbers.
+   :numeric-ops = {binary-id true} for independently proven numeric operations.
+   :unboxes = {[ssa-id operand-index|:entry|:result] true} for proven boxed
+   to number conversions. A phi uses its original predecessor operand index.
+   :polls = {[from to] original-pc}, supplied independently; every CFG cycle
+   must cross a poll. :poll-abi = {:abi name :clobbers [...]} when polls exist.
+   :recovery = {ssa-id|[from to] {:pc original-pc :roots [ssa-id ...]}} adds
+   vreg reads before an operation's writes or before edge transfers. Each
+   root must be defined on every path to that position. For a parameter
+   guard or a check inside an expanded operation, a consumer must model its
+   additional recovery obligations before emission. :work-limit bounds work.
+
+   :cfg has ID-indexed :blocks and :operands, RPO :order, and :edges mapping
+   original edge pairs to synthetic edge blocks. :parallel-copy reads every
+   source before any destination write, even with boxing/unboxing or cycles.
+   :uses/:defs are ordered vreg operands at 2*k/2*k+1. :fixed-uses/:fixed-defs
+   are [operand location] at that phase; insert ABI shuffles as needed.
+   Numeric conversion pseudos have no implicit clobber or safepoint.
+
+   :liveness/:in and :out are block-ID-indexed sorted vreg ID sets.
+   :liveness/:values is vreg-ID-indexed (including nil control slots).
+   Each row is {:operand vreg :ranges [[lo hi] ...] :interval [lo hi]
+   :uses [read-pos ...] :defs [write-pos ...]}. Ranges are ascending, disjoint,
+   and half-open; :interval is their hull for one-interval linear scan.
+   Uses include recovery reads, with duplicates at one position collapsed;
+   even dead writes occupy their write position. A dying input ending at a
+   write position does not interfere with a result starting at that position.
+   :liveness/:points maps read positions to :read, :write, :live-through,
+   :gc-roots, :clobbers and optional :recovery. Fixed ABI constraints and
+   clobbers apply locally; protect the :live-through IDs across each site.
+   Unsupported inputs return only {:ok false :reason ...}.`
+  [graph storage &opt options]
+  (try
+    (do
+      (need (contract/known-fields? graph graph-fields) :machine-graph-shape)
+      (when (has-key? graph :refusal)
+        (need (keyword? (graph :refusal)) :machine-graph-shape)
+        (error (graph :refusal)))
+      (def checked (verifier/verify graph))
+      (need (checked :ok) (checked :reason))
+      (need (and (or (nil? (graph :source)) (string? (graph :source)))
+                 (all |(contract/known-fields? $ block-fields) (graph :blocks))
+                 (all |(contract/known-fields? $ row-fields) (graph :values))) :machine-metadata)
+      (def opts (contract/check-options options))
+      (def spend (contract/budget (get opts :work-limit default-work-limit)))
+      (def cfg (build graph storage opts spend))
+      {:ok true :cfg cfg :liveness (live/analyze cfg spend)})
+    ([reason] {:ok false :reason (if (keyword? reason) reason :machine-input)})))
