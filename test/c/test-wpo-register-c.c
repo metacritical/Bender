@@ -50,5 +50,10 @@ int main(void) {
     for (int i = -20; i <= 20; ++i)
         assert(native_narrower(i * 0.25) == i * 0.25);
     assert(signbit(native_narrower(-0.0)));
+    assert(native_mixed(-0.0, 3) == 3);
+    assert(native_mixed(4, 3) == 4);
+    assert(native_mixed_entry(0, 3) == 3);
+    assert(native_mixed_entry(0, -1) == 7);
+    assert(native_numeric_test(-0.0, 9) == 9);
     puts("SSA and native C: exact subnormal, FP status and separate rounding passed");
 }

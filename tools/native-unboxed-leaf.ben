@@ -40,22 +40,36 @@
   (def solved (typing/infer d graph flow argc))
   (def kinds (solved :types))
   (def verified @[])
+  # A mixed join used for truth alone needs one predicate bit. Numeric
+  # predecessors set it unconditionally (including both signs of zero).
+  # The payload remains unavailable to arithmetic and numeric returns.
+  (def shadows @{})
   (each row (filter |((solved :executable) ($ :pc)) rows)
     (def pc (row :pc))
     (def op (row :op))
     (def reads ((flow :uses) pc))
     (decode/check (deep= (map |($ :slot) reads) (row :uses)) :leaf-uses)
     (def copy (or (= op 'movn) (= op 'movf)))
+    (var numeric-test false)
     (var predicate (or (not (nil? (predicates op))) (= op 'ldt) (= op 'ldf)))
     (each read reads
-      (def kind ((kinds (read :value)) :type))
-      (when (and copy (= kind :boolean)) (set predicate true))
-      (decode/check (= kind (if (or (branches op) (and copy predicate)) :boolean :number))
-                    :leaf-operand))
+      (def fact (kinds (read :value)))
+      (def kind (fact :type))
+      (cond
+        (and (or copy (branches op))
+             (or (= kind :boolean)
+                 (and (= kind :union) (deep= [:boolean :number] (fact :types)))))
+        (do
+          (when (= kind :union) (put shadows (read :slot) true))
+          (when copy (set predicate true)))
+        (= kind :number) (when (branches op) (set numeric-test true))
+        (decode/check false :leaf-operand)))
     (def edges ((solved :edges) pc))
     (when (branches op) (decode/check (not (empty? edges)) :unresolved-branch))
-    (array/push verified (assoc row :predicate predicate :edges edges)))
-  verified)
+    (when numeric-test (decode/check (= 1 (length edges)) :numeric-truth))
+    (array/push verified (assoc row :predicate predicate :edges edges :numeric-test numeric-test)))
+  (map |(if (and (not ($ :predicate)) (shadows (first ($ :defs))))
+          (assoc $ :shadow true) $) verified))
 
 (defn verify [d]
   (def words (d :bytecode-words))
@@ -97,7 +111,7 @@ static inline int nx_wpo_finite(double x) {
   (def params (map |(string "double " (slot-name $)) (range argc)))
   (def numeric (filter |(not ($ :predicate)) rows))
   (def temps (sort (distinct (filter |(>= $ argc) (mapcat |($ :defs) numeric)))))
-  (def tests (sort (distinct (mapcat |($ :defs) (filter |($ :predicate) rows)))))
+  (def tests (sort (distinct (mapcat |($ :defs) (filter |(or ($ :predicate) ($ :shadow)) rows)))))
   (def targets @{})
   (each row rows
     (when (or (= 'jmp (row :op)) (branches (row :op)))
@@ -118,7 +132,7 @@ static inline int nx_wpo_finite(double x) {
     (out "  typedef volatile double nx_binary64;")
     (out "#endif"))
   (each v temps (out "  double " (slot-name v) ";"))
-  (each v tests (out "  int pred" (string v) ";"))
+  (each v tests (out "  int pred" (string v) (if (< v argc) " = 1;" ";")))
   (each v (range argc) (guard-finite out v))
   (each row rows
     (def op (row :op))
@@ -146,7 +160,8 @@ static inline int nx_wpo_finite(double x) {
       (out "  pred" (string dst) " = "
            (case op 'ldt "1" 'ldf "0" (string "pred" lhs)) ";")
       (and (branches op) (= 1 (length (row :edges))))
-      (out "  (void)pred" (string lhs) "; goto leaf_" (string (first (row :edges))) "; /* proven branch */")
+      (out "  (void)" (if (row :numeric-test) "v" "pred") (string lhs)
+           "; goto leaf_" (string (first (row :edges))) "; /* proven branch */")
       (branches op)
       (out "  if (" (if (= op 'jmpno) "!" "") "pred" (string lhs)
            ") goto leaf_" (string (last (row :successors))) ";")
@@ -175,5 +190,7 @@ static inline int nx_wpo_finite(double x) {
       (= op 'ldi) (out "  " (slot-name dst) " = " (string (args 1)) ".0;")
       (= op 'ldc) (out "  " (slot-name dst) " = " (string/format "%#.17g" ((d :constants) (args 1))) ";")
       (= op 'noop) nil
-      (out "  " (slot-name dst) " = " (slot-name lhs) ";")))
+      (out "  " (slot-name dst) " = " (slot-name lhs) ";"))
+    (when (row :shadow)
+      (out "  (void)" (slot-name dst) "; pred" (string dst) " = 1;")))
   (out "}"))

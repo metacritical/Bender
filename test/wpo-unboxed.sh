@@ -136,6 +136,7 @@ for source in "$chain_c" "$arith_c"; do
 done
 grep -qF 'goto leaf_' "$c" || fail "missing native predicate branch"
 cases='mask success refuse resume gc interrupt branch chain chain-recovery chain-interrupt arithmetic arithmetic-recovery arithmetic-interrupt'
+cases="$cases mixed-truth"
 for case_name in $cases; do
     ./build/bender --no-jit "$fixture" "$case_name" >"$root/$case_name.vm.out" \
         2>"$root/$case_name.vm.err" </dev/null
@@ -166,6 +167,8 @@ for case_name in $cases; do
 done
 run on verified gc BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
 run on verified branch BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
+run on verified mixed-truth BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
+grep -Eq '^wpo-unboxed boxed=(33|34) strip=0$' "$root/boxed.mixed-truth.err"
 run boxed verified chain-recovery BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
 run boxed verified arithmetic-recovery BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
 if [ -n "$fp_object" ]; then

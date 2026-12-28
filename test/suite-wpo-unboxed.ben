@@ -267,7 +267,22 @@
   (assert (= 255 (wpo-mask-loop -2 -1)))
   (observe-error "mask-range" (fn [] (wpo-mask-loop 2147483648 0))))
 
+(defn check-mixed-truth []
+  (defn wpo-mixed-truth [x y]
+    (def choice (if (< x y) x false))
+    (if choice y x))
+  (defn wpo-mixed-loop [x y]
+    (var result 0)
+    (var i 0)
+    (while (< i 17)
+      (set result (wpo-mixed-truth x y))
+      (++ i))
+    result)
+  (assert (= 9 (wpo-mixed-loop -0.0 9)))
+  (assert (= 4 (wpo-mixed-loop 4 3))))
+
 (case (get (dyn :args) 1)
+  "mixed-truth" (check-mixed-truth)
   "mask" (check-mask)
   "branch" (check-branch)
   "success" (successes)
@@ -281,7 +296,7 @@
   "arithmetic" (check-arithmetic-chain)
   "arithmetic-recovery" (check-arithmetic-recovery)
   "arithmetic-interrupt" (check-arithmetic-interrupt)
-  (do (check-mask) (successes) (refusals) (check-resume) (check-gc) (check-interrupt) (check-branch)
+  (do (check-mixed-truth) (check-mask) (successes) (refusals) (check-resume) (check-gc) (check-interrupt) (check-branch)
       (check-chain) (check-chain-recovery) (check-chain-interrupt)
       (check-arithmetic-chain) (check-arithmetic-recovery) (check-arithmetic-interrupt)))
 (print "WPO unboxed assertions passed")

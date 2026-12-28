@@ -17,7 +17,15 @@
 (def narrower (asm '{:arity 1 :bytecode
   [(ltim 1 0 -2) (jmpno 1 5) (ltim 2 0 0) (jmpif 2 2) (ldf 0) (ret 0)
    (gtim 1 0 2) (jmpif 1 4) (gtim 2 0 4) (jmpno 2 2) (ldf 0) (ret 0)]}))
+(def mixed (asm '{:arity 2 :bytecode
+  [(lt 2 0 1) (jmpno 2 2) (movn 2 0) (movn 3 2) (jmpif 3 2) (ret 0) (ret 1)]}))
+(def mixed-entry (asm '{:arity 2 :bytecode
+  [(gtim 2 1 0) (jmpif 2 2) (ldf 0) (jmpno 0 2) (ret 1) (ldi 1 7) (ret 1)]}))
+(def numeric-test (asm '{:arity 2 :bytecode [(jmpif 0 2) (ret 0) (ret 1)]}))
 (each [name f] [["native_product" (fn [x y] (* x y))]
+                ["native_mixed" mixed]
+                ["native_mixed_entry" mixed-entry]
+                ["native_numeric_test" numeric-test]
                 ["native_narrower" narrower]
                 ["native_selected" selected]
                 ["native_repeated" repeated]
