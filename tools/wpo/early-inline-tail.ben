@@ -1,0 +1,135 @@
+# AI-authored executable admission for a capture-free tail forwarding site.
+(import ./early-admit :as admission)
+(import ./early-inline :as inliner)
+(import ./early-verify :as verifier)
+(import ./cfg)
+(import ../bytecode-types :as types)
+
+(defn- need [condition reason]
+  (unless condition (error reason)))
+
+(defn- caller-shape [graph reference callee]
+  (def rows (graph :values))
+  (def arity (reference :arity))
+  (need (and (<= 1 (length rows) 64) (= [{:id 0 :succ []}] (graph :blocks))
+             (= (graph :source) (reference :source))
+             (empty? (reference :environments)) (empty? (reference :constants)))
+        :inline-caller)
+  # Account for the only child flag with a separate check for the pool.
+  (types/identity (assoc reference :defs [] :flags (band (reference :flags) (bnot 0x200000))))
+  (need (= 0 (band (reference :flags) 0xffff)) :inline-tag)
+  (def checked (verifier/verify graph))
+  (need (checked :ok) (checked :reason))
+  (def flow ((cfg/build reference) :rows))
+  (def first-ins (first flow))
+  (def last-ins (last flow))
+  (need (and (= 'clo (first-ins :op)) (= 0 ((first-ins :args) 1))
+             (= 'tcall (last-ins :op)) (= (first-ins :defs) (last-ins :uses))
+             (>= ((first-ins :defs) 0) arity)) :inline-call)
+  (def pushed @[])
+  (each ins (slice flow 1 (dec (length flow)))
+    (need (has-value? '[push push2 push3] (ins :op)) :inline-push)
+    (array/concat pushed (ins :uses)))
+  (need (= (callee :arity) (length pushed)) :inline-arity)
+  (def tokens (array/new-filled (length rows) nil))
+  (def closures @{})
+  (var param-count 0)
+  (var closure nil)
+  (var call nil)
+  (each row rows
+    (def {:id id :op op :pc pc :args args} row)
+    (case op
+      :param
+      (do
+        (need (and (= id param-count (row :index)) (< id arity) (= 0 pc)) :inline-parameter)
+        (put tokens id id)
+        (++ param-count))
+      :closure
+      (do
+        (need (and (nil? closure) (= 0 pc) (= [0 0] (row :child-path)) (empty? args))
+              :inline-closure)
+        (set closure id)
+        (put tokens id :closure))
+      :call
+      (do
+        (need (and (= id (- (length rows) 2)) (= pc (last-ins :pc))
+                   (= :closure (tokens (args 0)))
+                   (deep= pushed (map tokens (slice args 1)))) :inline-call)
+        (set call id))
+      :return
+      (need (and (= id (dec (length rows))) (= pc (length flow)) call (= [call] args))
+            :inline-return)
+      (do
+        (need (has-value? [:bind :read] op) :inline-effect)
+        (need (and (= 1 (length args)) (not (nil? (tokens (args 0))))) :inline-binding)
+        (put tokens id (tokens (args 0)))))
+    (when (= :closure (tokens id)) (put closures id true)))
+  (need (and (= arity param-count) closure call (= :return ((last rows) :op))) :inline-layout)
+  [call closures])
+
+(defn check
+  `Pair caller and child SSA with the reference definitions from the same
+  compile. Only a standalone, argument-forwarding tail call of its own fresh
+  closure is eligible. The child has no effects or FP work before a miss.`
+  [batch reference]
+  (try
+    (do
+      (need (and (= 3 (length batch)) (= [0] ((batch 1) :path)) (= [0 0] ((batch 2) :path))
+                 (= 1 (length (reference :defs)))) :inline-layout)
+      (def caller (batch 1))
+      (def child (batch 2))
+      (def callee ((reference :defs) 0))
+      (need (and (> (length (child :blocks)) 1)
+                 (empty? (callee :constants))
+                 (not (some |(verifier/binary? ($ :op)) (child :values)))) :inline-leaf)
+      (def verified (admission/check-guarded child callee))
+      (need (verified :ok) (verified :reason))
+      (def [call closures] (caller-shape caller reference callee))
+      (inliner/flatten-tail caller child call closures))
+    ([reason] {:ok false :reason (if (keyword? reason) reason :inline-admission)})))
+
+(defn- c-definition [name reference]
+  (string
+    "static const uint32_t " name "_words[] = {"
+    (string/join (map |(string/format "UINT32_C(0x%08x)" $) (reference :bytecode-words)) ", ")
+    "};\n"
+    (string/format "static int ssa_%s_ok(const BenderFuncDef *d) {\n" name)
+    (string/format "    return d && d->flags == %d && d->slotcount == %d\n"
+                   (reference :flags) (reference :slotcount))
+    (string/format "        && d->arity == %d && d->min_arity == %d && d->max_arity == %d\n"
+                   (reference :arity) (reference :min-arity) (reference :max-arity))
+    (string/format "        && !d->environments_length && !d->constants_length && !d->named_args_count && d->defs_length == %d\n"
+                   (length (reference :defs)))
+    (string/format "        && d->bytecode_length == %d && !d->native_code && d->bytecode\n"
+                   (length (reference :bytecode-words)))
+    (string/format "        && !memcmp(d->bytecode, %s_words, sizeof %s_words);\n}\n" name name)))
+
+(defn guard [code reference]
+  (def callee ((reference :defs) 0))
+  (string
+    code
+    "\n#include <string.h>\n"
+    (c-definition "caller" reference)
+    (c-definition "callee" callee)
+    "BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {\n"
+    "    /* A private leading operand supplies the exact original closure. */\n"
+    (string/format "    if (argc != %d || argv == NULL || out == NULL) return 0;\n"
+                   (inc (reference :arity)))
+    "    if (!bender_checktype(argv[0], BENDER_FUNCTION)) return 0;\n"
+    "    BenderFunction *reference = bender_unwrap_function(argv[0]);\n"
+    "    const BenderFuncDef *def = reference->def;\n"
+    "    if ((reference->gc.flags & BENDER_FUNCFLAG_TRACE) || !ssa_caller_ok(def)\n"
+    "        || !def->defs || !ssa_callee_ok(def->defs[0])) return 0;\n"
+    "    BenderFiber *fiber = bender_current_fiber();\n"
+    "    /* No profiler, debugger, stack error, GC or interrupt to deliver. */\n"
+    "    if (!fiber || !(bender_native_s1a & 1) || !(bender_native_s1b & 1)\n"
+    "        || bender_native_force_deopt || bender_native_registry_count()\n"
+    "        || !bender_native_s4_enter_ok(fiber, 1) || bender_native_gc_due()) return 0;\n"
+    (string/format "    int32_t headroom = %d + 2 * BENDER_FRAME_SIZE;\n"
+                   (+ (reference :slotcount) (callee :slotcount) (callee :arity)))
+    "    if (fiber->maxstack - fiber->stackstart < headroom\n"
+    "        || fiber->capacity - fiber->stackstart < headroom) return 0;\n"
+    "    if (!ssa_flattened_leaf(argc - 1, argv + 1, out)) return 0;\n"
+    "    /* The status-neutral body did not run Bender code. Commit one poll only on success. */\n"
+    "    bender_native_poll_consume(1);\n"
+    "    return 1;\n}\n"))

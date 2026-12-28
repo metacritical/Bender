@@ -52,15 +52,19 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
 
 (defn install
   `Build and load a trusted immutable plan with the system C compiler.
-  The caller supplies a fresh, empty, owner-only absolute build directory and
-  the absolute directory of the running VM's build headers. Returns an opaque
-  per-VM handle on success. Code is compiled anew for every installation.`
-  [plan build-directory include-directory]
+   The caller supplies a fresh, empty, owner-only absolute build directory and
+   the absolute directory of the running VM's build headers. Returns an opaque
+   per-VM handle on success. Inlined tail plans also require the instantiated
+   original function whose identity the emitted guard checks on every call.
+   Code is compiled anew for every installation.`
+  [plan build-directory include-directory &opt reference]
   (try
     (do
       (need (and (struct? plan) (nil? (struct/getproto plan)) (true? (plan :ok))
                  (string? (plan :key)) (string? (plan :c)) (= 0 (plan :fallback-pc)))
             :plan)
+      (def with-reference (get-in plan [:guards :inline-tail :original-function]))
+      (when with-reference (need (function? reference) :reference))
       (def link-flags
         (case (os/which)
           :macos ["-bundle" "-undefined" "dynamic_lookup"]
@@ -77,7 +81,8 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
             :include-directory)
       (def runner (build-leaf (plan :c) directory include-directory link-flags))
       (def handle @{})
-      (put handles handle {:key (plan :key) :runner runner})
+      (put handles handle {:key (plan :key) :runner runner
+                           :reference (when with-reference reference)})
       {:ok true :handle handle :fallback-pc 0})
     ([why] (failure (if (keyword? why) why :build-directory)))))
 
@@ -90,7 +95,10 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
     (nil? entry) (failure :invalidated)
     (not= current-key (entry :key)) (failure :stale-key)
     (not (and (indexed? args) (<= (length args) 256))) (failure :guard)
-    (let [result (apply (entry :runner) args)]
+    (let [reference (entry :reference)
+          result (if reference
+                   (apply (entry :runner) reference args)
+                   (apply (entry :runner) args))]
       (if (nil? result) (failure :guard) {:ok true :result result}))))
 
 (defn invalidate

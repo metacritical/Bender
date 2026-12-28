@@ -3,7 +3,7 @@
 
 (def- source-name "<early-plan>")
 (def- compiler
-  [:early-plan-v6 bender/version bender/build bender/config-bits
+  [:early-plan-v7 bender/version bender/build bender/config-bits
    (os/which) (os/arch) (os/compiler) source-name])
 
 # These standard bindings cover the admitted leaf language. Isolate the
@@ -51,7 +51,10 @@
   returns the immutable plan and its original bytecode wrapper thunk. On a C
   guard miss, invoke the reference function from PC 0 with the original boxed
   arguments. Recovery recipes describe virtual allocations, not partial
-  machine state to be installed. Refusals contain no native artifact or key.`
+   machine state to be installed. A plan with :guards/:inline-tail takes the
+   original function as its private leading C ABI argument; the live tier
+   supplies it for identity, stack and call-poll checks.
+   Refusals contain no native artifact or key.`
   [source-text dependencies options]
   (if-not (inputs? source-text dependencies options)
     {:ok false :reason :inputs}
@@ -63,7 +66,7 @@
         (def form (forms 0))
         (unless (and (tuple? form) (= :parens (tuple/type form)) (= 'fn (get form 0)))
           (error :standalone-function))
-        (def leaf (native/compile-leaf form source-name (fresh-env)))
+         (def leaf (native/compile-leaf form source-name (fresh-env) true))
         (if (leaf :ok)
           (let [plan (assoc leaf :inputs inputs)]
             (assoc plan :key (key-for plan)))

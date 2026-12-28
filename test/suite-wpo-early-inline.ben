@@ -3,6 +3,7 @@
 (import ../tools/wpo/early-inference :as inference)
 (import ../tools/wpo/early-inline :as inliner)
 (import ../tools/wpo/early-verify :as verifier)
+(import ./wpo-early-oracle :as oracle)
 (start-suite)
 
 (defn capture [source]
@@ -94,9 +95,41 @@
 (assert (all |(or (not ($ :inline-path)) (nil? ($ :binding))) (updated :values))
         "the two copies also have no cloned local declarations")
 
+(def [branch-thunk branch-batch branch-solved]
+  (capture `(fn [run arm nested]
+              (let [f (fn [p q n] (if p (if q (+ n 2) (- n 1)) (* n 2)))]
+                (if run (+ (f arm nested 9) (f arm nested 5)) 4)))`))
+(def branch-original (branch-batch 1))
+(def branch-calls (sites branch-original :call))
+(def branch-keys (inliner/candidates branch-batch branch-solved))
+(assert (deep= branch-keys (map |[[0] ($ :id)] branch-calls))
+        "two calls in the same block can inline one branching callee")
+(def branch-selected @{})
+(each site branch-keys (put branch-selected site true))
+(def branch-copy (inliner/rewrite branch-batch branch-solved branch-selected))
+(assert (and (branch-copy :ok) (= 2 (branch-copy :count))))
+(def branch-final (get-in branch-copy [:batch 1]))
+(def branch-fn (branch-thunk))
+(reinfer (branch-copy :batch))
+(assert (empty? (sites branch-final :call)))
+(assert (= 5 (length (sites branch-final :branch))) "both nested diamonds survive")
+(assert (= 5 (length (sites branch-final :phi))) "the caller and both copies retain independent merges")
+(def caller-phi (find |(not ($ :inline-path)) (sites branch-final :phi)))
+(assert (not= (caller-phi :preds) ((last (sites branch-original :phi)) :preds))
+        "the caller phi uses the continuation of the final inline site")
+(each args [[true true true] [true true nil] [true false true] [false true true] [0 :truthy false]]
+  (assert (= (apply branch-fn args) ((oracle/run (branch-copy :batch) [0] args) :result))
+          "copied branches, nested joins and unselected paths agree with the VM"))
+(each site branch-keys
+  (def clones (filter |(and ($ :inline-path) (= site ($ :call-site))) (branch-final :values)))
+  (assert (= (length (get-in branch-batch [2 :values])) (length clones))
+          "control and value rows retain the original callee coordinates")
+  (each row clones
+    (assert (= (coordinates row) (coordinates (get-in branch-batch [2 :values (row :inline-id)]))))))
+
 (def [with-effects effect-graphs effect-solved]
   (capture `(do (def g (fn [] (do (def helper (fn [] 0)) (helper) 8)))
-                (def f (fn [x y] (- x y)))
+                (def f (fn [x y] (if (< y x) (- x y) (- y x))))
                 (f (g) 3))`))
 (def effect-root (effect-graphs 0))
 (def [argument outer] (sites effect-root :call))
@@ -104,7 +137,7 @@
 (def outer-key [[] (outer :id)])
 (def effect-keys (inliner/candidates effect-graphs effect-solved))
 (assert (and (has-value? effect-keys outer-key) (not (has-value? effect-keys argument-key)))
-        "the numeric leaf is eligible while its allocating argument call is not")
+        "the numeric branch leaf is eligible while its allocating argument call is not")
 (def effect-copy (inliner/rewrite effect-graphs effect-solved {outer-key true}))
 (def effect-updated ((effect-copy :batch) 0))
 (def effect-report (reinfer (effect-copy :batch)))
@@ -124,7 +157,8 @@
   [[`(fn [f] (f 3))` "opaque calls are never inlined"]
    [`(do (def f (fn [x] (+ x x))) (f :unknown))` "potential overloads are never inlined"]
    [`(do (def y 2) (def f (fn [x] (+ x y))) (f 3))` "capture reads are never imported"]
-   [`(do (def f (fn [x] (if (< x 1) 1 2))) (f 3))` "multi-block callees are unsupported"]
+   [`(do (def f (fn [x] (if (< x 1) (+ :opaque x) 2))) (f 3))`
+    "an inference-dead arm cannot hide overload dispatch"]
    [`(do (def f (fn [x &opt y] (+ x x))) (f 3))` "argument packing is unsupported"]
    [`(do (def f (fn self [x] (if (< x 1) 1 (self (- x 1))))) (f 3))` "recursive calls are ineligible"]]
   (def [_ negative solution] (capture source))

@@ -250,7 +250,7 @@ static int ssa_is_nan(double value) {
 #endif
 ``)
 
-(defn- emit-c [rows blocks order bodies params edges required refs scalars]
+(defn- emit-c [rows blocks order bodies params edges required refs scalars inline-tail]
   (def text @"")
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
   (defn line [& pieces] (out "    " #@pieces))
@@ -272,15 +272,17 @@ static int ssa_is_nan(double value) {
   (def with-nan-literal (some |(string/has-prefix? "ssa_double_bits(" $) (keys referenced)))
   (def with-int32 (some |(bitwise ($ :op)) rows))
   (def with-nan-miss (some |(comparison-nan-miss ($ :op)) rows))
-  (def strict-guards (or with-int32 with-nan-miss))
-  (out header)
-  (when (or with-nan-literal strict-guards) (out "#include <string.h>"))
-  (when with-nan-literal (out double-bits))
-  (when strict-guards (out read-double-bits))
-  (when (and strict-guards (some |(required $) params)) (out status-neutral-entry))
+   (def strict-guards (or with-int32 with-nan-miss))
+   (def neutral-entry (and (or inline-tail strict-guards) (some |(required $) params)))
+   (out header)
+   (when (or with-nan-literal strict-guards neutral-entry) (out "#include <string.h>"))
+   (when with-nan-literal (out double-bits))
+   (when (or strict-guards neutral-entry) (out read-double-bits))
+   (when neutral-entry (out status-neutral-entry))
   (when with-int32 (out int32-guard))
   (when with-nan-miss (out nan-guard))
-  (out "BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {")
+   (out (if inline-tail "static int ssa_flattened_leaf" "BENDER_EXPORT int bender_ssa_leaf")
+        "(int32_t argc, const Bender *argv, Bender *out) {")
   (when (or strict-guards (some |(arithmetic ($ :op)) rows))
     (out "#if defined(__clang__) && !defined(_MSC_VER) && FLT_EVAL_METHOD == 0 && (defined(__aarch64__) || defined(__x86_64__))")
     (line "typedef double ssa_binary64;")
@@ -292,7 +294,7 @@ static int ssa_is_nan(double value) {
   (when (empty? params) (line "(void)argv;"))
   (eachp [index id] params
     (when (required id)
-      (if strict-guards
+       (if neutral-entry
         (line "if (!ssa_is_number(argv[" index "])) return 0;")
         (line "if (!bender_checktype(argv[" index "], BENDER_NUMBER)) return 0;"))))
   (each row rows
@@ -386,8 +388,10 @@ static int ssa_is_nan(double value) {
   falls back, as do arithmetic NaNs on 32-bit NaN-boxing builds.
   The extended comparisons defer NaN operands to the VM; bitwise operations
   require two exact int32 operands and defer type/range failures to the VM.
-  Unknown operations, implicit transfers and allocations are refused.`
-  [graph arity]
+   Unknown operations, implicit transfers and allocations are refused.
+   inline-tail emits a private body with a status-neutral entry guard. Its
+   caller must add the exported definition and guard the original tail call.`
+   [graph arity &opt inline-tail]
   (try
     (do
       (need (plain? graph) :graph-shape)
@@ -406,5 +410,5 @@ static int ssa_is_nan(double value) {
       (def [choices decisions] (representation/select rows order bodies scalars))
       (def refs (plan-values rows order bodies scalars choices))
       {:ok true :representations decisions
-       :c (emit-c rows blocks order bodies params edges required refs scalars)})
+        :c (emit-c rows blocks order bodies params edges required refs scalars inline-tail)})
     ([reason] {:ok false :reason (if (keyword? reason) reason :c-emission-input)})))

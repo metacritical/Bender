@@ -38,7 +38,7 @@ WPO_TOOLS+=tools/wpo/early-worklist.ben
 WPO_TOOLS+=tools/wpo/early-facts.ben
 WPO_TOOLS+=tools/wpo/early-escape.ben tools/wpo/early-inference.ben
 WPO_TOOLS+=tools/wpo/early-budget.ben
-WPO_TOOLS+=tools/wpo/early-inline.ben tools/wpo/early-fold.ben tools/wpo/early-optimize.ben
+WPO_TOOLS+=tools/wpo/early-inline.ben tools/wpo/early-inline-tail.ben tools/wpo/early-fold.ben tools/wpo/early-optimize.ben
 WPO_TOOLS+=tools/wpo/early-pair.ben
 WPO_TOOLS+=tools/wpo/early-lower.ben
 WPO_TOOLS+=tools/wpo/early-admit.ben tools/wpo/early-bytecode.ben
@@ -125,6 +125,8 @@ test-wpo-units: $(NATIVE_TEST_RUNTIME)
 test-wpo-early-live: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) test/wpo-early-live.ben "$(CURDIR)/build" </dev/null
 
+# Require native inline hits on a supported host with:
+# WPO_TIER_EXPECT_INLINE=1 make NATIVE_EXECUTORS=1 test-wpo-early-tier
 test-wpo-early-tier: $(NATIVE_TEST_RUNTIME)
 	@set -e; root=$$(mktemp -d "$(CURDIR)/build/ssa-tier.XXXXXXXX"); \
 	trap 'rm -rf "$$root"' EXIT; \

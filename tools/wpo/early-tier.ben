@@ -35,7 +35,7 @@
   (defn invoke [args]
     (when revoked (error :revoked))
     (when (and (>= entries threshold) (nil? handle))
-      (set handle (live/install current directory headers)))
+      (set handle (live/install current directory headers reference)))
     (set entries (min 2147483647 (inc entries)))
     (def attempt (when (and handle (handle :ok)) (live/invoke (handle :handle) key args)))
     (if (and attempt (attempt :ok))

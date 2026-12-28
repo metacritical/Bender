@@ -1,4 +1,4 @@
-# AI-authored shadow inlining for verified pre-slot semantic SSA.
+# AI-authored inlining for verified pre-slot semantic SSA.
 (import ./early-verify :as verifier)
 
 (def- max-leaf-values 32)
@@ -7,8 +7,16 @@
 (def- max-added-values 1024)
 
 (def- arithmetic {:add true :sub true :mul true :div true})
-(def- primitive-heads [+ - * /])
-(def- forwards {:param true :read true :bind true :move true :return true})
+(def- comparisons {:lt true :eq true :gt true :lte true :gte true :neq true})
+(def- primitive-heads [+ - * / < = > <= >= not=])
+(def- forwards {:read true :bind true :move true})
+(def- terminators {:branch true :jump true :return true})
+(def- graph-fields {:path true :source true :blocks true :values true})
+(def- block-fields {:id true :succ true})
+(def- row-fields
+  {:id true :block true :op true :type true :args true :pc true :line true :column true
+   :preds true :index true :name true :binding true :literal true :owner-path true :child-path true
+   :inline-path true :inline-id true :call-site true})
 
 (defn- require! [condition reason]
   (unless condition (error reason)))
@@ -16,30 +24,73 @@
 (defn- number-at? [facts path id]
   (= :number (get-in facts [[path id] :type])))
 
-(defn- numeric-row? [facts path row]
-  (def op (row :op))
-  (and (not (row :inline-path)) (not (row :call-site))
-       (cond
-         (= :const op)
-         (or (and (number? (row :literal)) (number-at? facts path (row :id)))
-             (has-value? primitive-heads (row :literal)))
-         (arithmetic op)
-         (all |(number-at? facts path $) (row :args))
-         (forwards op)
-         (and (number-at? facts path (row :id))
-              (or (= :param op) (= 1 (length (row :args))))))))
+(defn- known-fields? [object fields]
+  (and (dictionary? object) (nil? (getproto object)) (all fields (keys object))))
 
-(defn- leaf-arity [graph solution]
-  (def path (graph :path))
+(defn- modeled? [graph]
+  (and (known-fields? graph graph-fields)
+       (all |(known-fields? $ block-fields) (graph :blocks))
+       (all |(known-fields? $ row-fields) (graph :values))))
+
+(defn- numeric-parameters [rows]
+  # Check every syntactic arm. Executable-edge facts for the original callee
+  # can be narrower than the paths a copy must implement.
+  (def required @{})
+  (def seen @{})
+  (def work @[])
+  (var valid true)
+  (each row rows
+    (when (or (arithmetic (row :op)) (comparisons (row :op)))
+      (array/concat work (row :args))))
+  (while (not (empty? work))
+    (def id (array/pop work))
+    (unless (seen id)
+      (put seen id true)
+      (def row (rows id))
+      (def op (row :op))
+      (cond
+        (= :param op) (put required (row :index) true)
+        (or (forwards op) (= :phi op)) (array/concat work (row :args))
+        (arithmetic op) nil
+        (and (= :const op) (number? (row :literal))) nil
+        (do (set valid false) (break)))))
+  (when valid (keys required)))
+
+(defn- leaf [graph]
   (def rows (graph :values))
   (def blocks (graph :blocks))
-  (def effects ((solution :effects) path))
-  (when (and (<= 1 (length rows) max-leaf-values)
-             (= 1 (length blocks)) (empty? (get-in blocks [0 :succ]))
-             (= :return ((last rows) :op))
-             (indexed? effects) (empty? effects)
-             (all |(numeric-row? (solution :facts) path $) rows))
-    (count |(= :param ($ :op)) rows)))
+  (when (and (<= 1 (length rows) max-leaf-values) (<= 1 (length blocks) (length rows))
+             (modeled? graph)
+             (all (fn [block] (all |(> $ (block :id)) (block :succ))) blocks))
+    (def checked (verifier/verify graph))
+    (when (checked :ok)
+      (def ends (array/new-filled (length blocks) false))
+      (var arity 0)
+      (var returns 0)
+      (when (and
+              (all (fn [row]
+                     (def op (row :op))
+                     (def args (row :args))
+                     (and (not (or (row :inline-path) (row :inline-id) (row :call-site)))
+                          (cond
+                            (= :param op)
+                            (when (= arity (row :index)) (++ arity) true)
+                            (= :const op)
+                            (let [literal (row :literal)]
+                              (or (number? literal) (boolean? literal)
+                                  (and (nil? literal) (= :nil (row :type)))
+                                  (and (has-value? primitive-heads literal)
+                                       (empty? ((checked :uses) (row :id))))))
+                            (forwards op) (= 1 (length args))
+                            (terminators op)
+                            (do (put ends (row :block) true)
+                                (if (= :return op) (do (++ returns) (= 1 (length args))) true))
+                            (or (= :phi op) (arithmetic op) (comparisons op)))))
+                   rows)
+              (= 1 returns) (all identity ends))
+        (when-let [numbers (numeric-parameters rows)]
+          {:callee graph :arity arity :numbers numbers
+           :growth (+ (length rows) (if (= 1 (length blocks)) 0 2))})))))
 
 (defn- plan [batch solution]
   # The solution is from Phase 12 for this exact, unchanged input batch.
@@ -49,82 +100,140 @@
   (each graph batch
     (unless (graph :refusal)
       (+= size (length (graph :values)))
-      (when-let [arity (leaf-arity graph solution)]
-        (put leaves (graph :path) [graph arity]))))
+      (when-let [body (leaf graph)]
+        (put leaves (graph :path) body))))
   (def sites @{})
   (each graph batch
-    (unless (graph :refusal)
+    (when (and (not (graph :refusal)) (modeled? graph))
       (def path (graph :path))
       (def rows (graph :values))
       (each row rows
         (when (= :call (row :op))
-          (def key [path (row :id)])
-          (when-let [target ((solution :targets) key)
-                     [callee arity] (leaves target)]
+          (def site [path (row :id)])
+          (when-let [target ((solution :targets) site)
+                     body (leaves target)]
+            (def {:arity arity :growth growth :numbers numbers} body)
             (def args (row :args))
-            (def growth (length (callee :values)))
             (when (and (not= path target)
                        (= (+ 1 arity) (length args))
                        (<= (+ (length rows) growth) max-graph-values)
                        (<= (+ size growth) max-batch-values)
-                       (all |(number-at? (solution :facts) path $) (slice args 1)))
-              (put sites key callee)))))))
+                       (all |(number-at? (solution :facts) path (args (inc $))) numbers))
+              (put sites site body)))))))
   [sites size])
 
 (defn candidates
   `Return sorted eligible [caller-path call-id] keys from a current Phase 12
-  solution. Only bounded straight-line fixed-arity numeric leaves qualify.
+  solution. Only bounded acyclic fixed-arity scalar leaves qualify.
   The caller chooses which sites to rewrite.`
   [batch solution]
   (try (sort (keys (first (plan batch solution))))
     ([_] [])))
 
-(defn- copy-body! [rows callee call key ids]
+(defn- copy-body! [rows callee call site ids entry]
   (def origins (callee :values))
-  (def locals (array/new (length origins)))
+  (def start (length rows))
+  (defn local [id] (+ start id))
+  (var result nil)
   (each row origins
     (def op (row :op))
     (def args (if (= :param op)
                 [(ids ((call :args) (+ 1 (row :index))))]
-                (tuple #@(map locals (row :args)))))
+                (tuple #@(map local (row :args)))))
     # Local declarations and reads are immutable forwarding operations.
     # Substituting moves keeps their anchors without importing lexical names
     # or binding IDs. The new facts are inferred from the caller operands.
-    (def cloned {:id (length rows) :block (call :block) :args args
-                 :op (if (forwards op) :move op)
+    (def cloned {:id (local (row :id)) :block (+ entry (row :block)) :args args
+                 :op (if (or (forwards op) (= :param op) (= :return op)) :move op)
                  :type (if (= :const op) (row :type) :any)
                  :pc (row :pc) :line (row :line) :column (row :column)
-                 :inline-path (callee :path) :inline-id (row :id) :call-site key})
-    (array/push locals (cloned :id))
-    (array/push rows (if (= :const op) (assoc cloned :literal (row :literal)) cloned)))
-  (last locals))
+                 :inline-path (callee :path) :inline-id (row :id) :call-site site})
+    (when (= :return op) (set result cloned))
+    (array/push rows
+      (case op
+        :const (assoc cloned :literal (row :literal))
+        :phi (assoc cloned :preds (tuple #@(map |(+ entry $) (row :preds))))
+        cloned)))
+  result)
+
+(defn- block-layout [graph choices]
+  (def original (graph :blocks))
+  (def sites (map (fn [_] @[]) original))
+  (eachp [id row] (graph :values)
+    (when (choices id) (array/push (sites (row :block)) id)))
+  (def starts @[])
+  (def ends @[])
+  (def transfers @{})
+  (def blocks @[])
+  (eachp [id _] original
+    (array/push starts (length blocks))
+    (each site (sites id)
+      (def child ((choices site) :callee))
+      (def child-blocks (child :blocks))
+      (when (> (length child-blocks) 1)
+        (def before (length blocks))
+        (def entry (inc before))
+        (def after (+ entry (length child-blocks)))
+        (put transfers site [before entry after])
+        (array/push blocks {:id before :succ [entry]})
+        (each block child-blocks
+          (def succ (block :succ))
+          (array/push blocks
+            {:id (+ entry (block :id))
+             :succ (if (empty? succ) [after] (tuple #@(map |(+ entry $) succ)))}))))
+    (array/push ends (length blocks))
+    (array/push blocks nil))
+  (eachp [id block] original
+    (put blocks (ends id) {:id (ends id) :succ (tuple #@(map starts (block :succ)))}))
+  [blocks starts ends transfers])
+
+(defn- append-jump! [rows block anchor]
+  (array/push rows {:id (length rows) :block block :op :jump :type :bottom :args []
+                    :pc (anchor :pc) :line (anchor :line) :column (anchor :column)}))
 
 (defn- rewrite-graph [graph sites selected]
   (def path (graph :path))
   (def original (graph :values))
+  (def choices @{})
   (def ids (array/new (length original)))
   (var size 0)
   # Assign IDs first: phi operands may refer to a later row on an incoming edge.
   (each row original
-    (def key [path (row :id)])
-    (when (selected key) (+= size (length ((sites key) :values))))
+    (def site [path (row :id)])
+    (when (selected site)
+      (def body (sites site))
+      (put choices (row :id) body)
+      (+= size (body :growth)))
     (array/push ids size)
     (++ size))
   (if (= size (length original))
     graph
     (do
       (require! (<= size max-graph-values) :growth-budget)
+      (def [blocks starts ends transfers] (block-layout graph choices))
+      (def current-blocks (array #@starts))
       (def rows (array/new size))
       (each row original
         (def id (row :id))
-        (def key [path id])
+        (def block-id (row :block))
+        (def block (current-blocks block-id))
+        (def site [path id])
         (def rewritten
-          (if (selected key)
-            # The original call anchor becomes a move from the copied return.
-            (assoc row :op :move :args [(copy-body! rows (sites key) row key ids)] :call-site key)
-            (assoc row :args (tuple #@(map ids (row :args))))))
+          (if-let [body (choices id)]
+            (do
+              (def [before entry after] (get transfers id [nil block block]))
+              (when before (append-jump! rows before row))
+              (def result (copy-body! rows (body :callee) row site ids entry))
+              (when before (append-jump! rows (result :block) row))
+              (put current-blocks block-id after)
+              # The original call anchor starts the continuation.
+              (assoc row :block after :op :move :args [(result :id)] :call-site site))
+            (let [copy (assoc row :block block :args (tuple #@(map ids (row :args))))]
+              (if (= :phi (row :op))
+                (assoc copy :preds (tuple #@(map ends (row :preds))))
+                copy))))
         (array/push rows (assoc rewritten :id (ids id))))
-      (def graph-copy (assoc graph :values (tuple #@rows)))
+      (def graph-copy (assoc graph :blocks (tuple #@blocks) :values (tuple #@rows)))
       (def result (verifier/verify graph-copy))
       (require! (result :ok) (result :reason))
       graph-copy)))
@@ -141,12 +250,40 @@
       (def [sites size] (plan batch solution))
       (require! (and (dictionary? selected) (nil? (getproto selected))) :invalid-selection)
       (var added 0)
-      (eachp [key chosen] selected
-        (def callee (sites key))
-        (require! (and (= true chosen) callee) :invalid-selection)
-        (+= added (length (callee :values)))
+      (eachp [site chosen] selected
+        (def body (sites site))
+        (require! (and (= true chosen) body) :invalid-selection)
+        (+= added (body :growth))
         (require! (and (<= added max-added-values) (<= (+ size added) max-batch-values))
                   :growth-budget))
       {:ok true :count (length selected)
        :batch (map |(if ($ :refusal) $ (rewrite-graph $ sites selected)) batch)})
+    ([reason] {:ok false :reason (if (keyword? reason) reason :inline-input)})))
+
+(defn flatten-tail
+  `Splice one independently bytecode-proven local tail site. Its caller must
+  contain only parameters and forwards to the tail call. Strip only the
+  proved intermediate closure and its aliases. The native entry must enforce
+  the call's guards and restart with the original boxed frame on any miss.`
+  [caller callee call-id closure-ids]
+  (try
+    (do
+      (def body (leaf callee))
+      (require! (and body (empty? (body :numbers)) (modeled? caller)) :inline-leaf)
+      (def site [(caller :path) call-id])
+      (def expanded (rewrite-graph caller {site body} {site true}))
+      (def ids @{})
+      (def rows @[])
+      (each row (expanded :values)
+        # The proof restricts allocation and aliases to rows before the
+        # only call. Their IDs have not moved in the rewrite.
+        (unless (closure-ids (row :id))
+          (put ids (row :id) (length rows))
+          (array/push rows row)))
+      (def result
+        (assoc expanded :values
+          (tuple #@(map |(assoc $ :id (ids ($ :id)) :args (tuple #@(map ids ($ :args)))) rows))))
+      (def checked (verifier/verify result))
+      (require! (checked :ok) (checked :reason))
+      {:ok true :graph result})
     ([reason] {:ok false :reason (if (keyword? reason) reason :inline-input)})))

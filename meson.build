@@ -647,6 +647,7 @@ install_data(
   'tools/wpo/early-inference.ben',
   'tools/wpo/early-budget.ben',
   'tools/wpo/early-inline.ben',
+  'tools/wpo/early-inline-tail.ben',
   'tools/wpo/early-fold.ben',
   'tools/wpo/early-optimize.ben',
   'tools/wpo/early-pair.ben',

@@ -5,6 +5,7 @@
 (import ./early-c-pair :as pair)
 (import ./early-c-emit :as emitter)
 (import ./early-verify :as verifier)
+(import ./early-inline-tail :as inline-tail)
 (import ../bytecode-types :as types)
 
 (def- forwards {:bind true :read true :move true :phi true})
@@ -60,14 +61,30 @@
       native-effects))
   {:native native-effects :fallback fallback})
 
-(defn- plan [thunk batch]
+(defn- tail-plan [thunk batch reference]
+  (def flat (checked (inline-tail/check batch reference)))
+  (def graph (flat :graph))
+  (def arity (reference :arity))
+  (def emitted (checked (emitter/emit graph arity true)))
+  {:ok true :reference thunk :c (inline-tail/guard (emitted :c) reference) :fallback-pc 0
+   :representations (emitted :representations) :allocations-eliminated 1
+   :guards (assoc (guards (graph :values) arity) :inline-tail {:polls 1 :original-function true})
+   :effects {:native (assoc types/pure-effects :may-poll true :may-suspend false)
+             :fallback (assoc types/cold-effects :may-poll true :may-suspend true)}
+   :materialization {:mode :restart :arguments :original-boxed :pc 0}
+   :recovery []})
+
+(defn- plan [thunk batch allow-tail]
   (def root (disasm thunk))
-  (unless (and (= 2 (length batch)) (= [] ((batch 0) :path))
+  (unless (and (<= 2 (length batch) 3) (= [] ((batch 0) :path))
                (= [0] ((batch 1) :path)) (= 1 (length (root :defs)))
                (deep= @['(clo 0 0) '(ret 0)] (root :bytecode)))
     (error :wrapper))
-  (def original (batch 1))
   (def reference (get-in root [:defs 0]))
+  (when (= 3 (length batch))
+    (unless allow-tail (error :wrapper))
+    (break (tail-plan thunk batch reference)))
+  (def original (batch 1))
   (def optimized (checked (optimizer/optimize batch 0)))
   (def leaf (get-in optimized [:batch 1]))
   (def proof
@@ -89,12 +106,12 @@
 (defn compile-leaf
   `Internal same-compilation entry for the standalone shared plan. Uses a
   fresh caller-supplied compiler environment and preserves its original thunk.`
-  [form source env]
+  [form source env &opt allow-tail]
   (def batch @[])
   (put env :wpo-ssa batch)
   (def thunk (compile form env source))
   (if (function? thunk)
-    (try (plan thunk batch)
+    (try (plan thunk batch allow-tail)
       ([why] {:ok false :reference thunk :reason (if (keyword? why) why :unsupported)}))
     {:ok false :reason :compile :error thunk}))
 

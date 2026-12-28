@@ -80,6 +80,29 @@
 (assert (false? (get-in pair [:effects :native :may-allocate])))
 (assert (true? (get-in pair [:effects :fallback :may-allocate])))
 
+(def inline-source "(fn [p x y] (let [choose (fn [a b c] (if a b c))] (choose p y x)))")
+(def inlined (plan/build inline-source [] []))
+(assert (inlined :ok) (inlined :reason))
+(assert (= {:polls 1 :original-function true} (get-in inlined [:guards :inline-tail])))
+(assert (= [1 2] (get-in inlined [:guards :number-arguments])))
+(assert (= {:mode :restart :arguments :original-boxed :pc 0} (inlined :materialization)))
+(assert (empty? (inlined :recovery)))
+(assert (= 1 (inlined :allocations-eliminated)))
+(assert (= 7 (((inlined :reference)) true 4 7)))
+(assert (= 4 (((inlined :reference)) nil 4 7)))
+(assert (string/find "bender_native_poll_consume(1)" (inlined :c)))
+(assert (string/find "!ssa_callee_ok(def->defs[0])" (inlined :c)))
+(assert (plan/compatible? inlined inline-source [] []))
+(each text
+  ["(fn [p x y] ((fn [a] (if a x y)) p))"
+   "(fn [p x y] ((fn [a b c] (if a (+ b c) b)) p x y))"
+   "(fn [p x y] (+ 1 ((fn [a b c] (if a b c)) p x y)))"
+   "(fn [p x y] ((fn [a &opt b] (if a b 3)) p x y))"
+   "(fn [p x y] ((fn [a b c] (if a b c)) (p) x y))"
+   "(fn [p x y] ((fn [a b c] (if a 999999 c)) p x y))"]
+  (def result (plan/build text [] []))
+  (assert (and (not (result :ok)) (nil? (result :c)) (nil? (result :key))) text))
+
 (def evidence (plan/feedback artifact 23))
 (assert (struct? evidence))
 (assert (= 23 (plan/observations artifact evidence)))
