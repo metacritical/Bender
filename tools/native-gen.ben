@@ -101,6 +101,12 @@
   (out "static const uint64_t " tag "_mask[] = {" (string/join (mask-words n) ",") "};")
   # --- internal entry --------------------------------------------------------
   (out "static Bender nf_" (s id) "(NfCtx *cx, BenderFuncDef *d) {")
+  # A VM entry may decline. Count only successful internal transfers in
+  # the opt-in execution probe, after the live closure and poll guards.
+  (when (= "1" (os/getenv "BENDER_WPO_RECURSIVE"))
+    (out "#ifdef BENDER_WPO_LIGHT_PROBE")
+    (out tag "_edges++;")
+    (out "#endif"))
   (out "BenderFiber *f = cx->f; Bender *s = f->data + f->frame; (void) d; (void) s;")
   # AI-authored (P10 Phase C): IEP-only boundary recording (the XEP switch
   # bypasses this preamble on resume, so pods are never recounted there;

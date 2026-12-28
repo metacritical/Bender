@@ -60,6 +60,20 @@
 (assert (= (wpo-rec-tak 8 4 2) (wpo-rec-takr-b 8 4 2)))
 (gcsetinterval old-interval)
 
+# The call graph nominates a peer, but a replacement owns each live call.
+# Check the three inner calls, the final tail call, and restoration.
+(def original-peer wpo-rec-takr-b)
+(def peer-effects @[])
+(set wpo-rec-takr-b
+  (fn [x y z]
+    (array/push peer-effects [x y z])
+    (gccollect)
+    (+ x y z)))
+(assert (= 39 (wpo-rec-takr-a 8 4 2)))
+(assert (deep= peer-effects @[[7 4 2] [3 2 8] [1 8 4] [13 13 13]]))
+(set wpo-rec-takr-b original-peer)
+(assert (= (wpo-rec-tak 8 4 2) (wpo-rec-takr-a 8 4 2)))
+
 (defn quantum-expiries [] (get-in (proc/lanes-stats) [:lanes 0 :quantum-expiries]))
 (defn check-poll []
   (def done (ev/chan))

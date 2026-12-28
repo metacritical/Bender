@@ -268,7 +268,7 @@ if grep -E '^recursive-native [0-9]+ wpo-rec-(fib|twin)$' "$root/twins.log"; the
 fi
 "$root/twins"
 BENDER_WPO_RECURSIVE=0 compile off "$root/recursive.ben"
-BENDER_WPO_RECURSIVE=1 compile on "$root/recursive.ben"
+BENDER_WPO_RECURSIVE=1 compile on "$root/recursive.ben" --ldflags '-DBENDER_WPO_LIGHT_PROBE'
 for name in native.c native-executors.txt native-continuations.txt; do
     cmp "$root/default-native/$name" "$root/off-native/$name"
 done
@@ -316,6 +316,12 @@ run on
 run force BENDER_NATIVE_FORCE_DEOPT=1
 run no-cont BENDER_NATIVE_NO_CONTINUATION=1
 run verify BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
+for name in PEERA PEERB; do
+    grep -Eq "^\[$name\] [1-9][0-9]* [1-9][0-9]* 0 0$" "$root/on.out"
+    for label in force no-cont; do
+        grep -Eq "^\[$name\] [0-9]+ 0 0 0$" "$root/$label.out"
+    done
+done
 for name in FIB TAK OVERFLOW DEEP; do
     grep -Eq "^\[$name\] [1-9][0-9]* [1-9][0-9]* [0-9]+ [1-9][0-9]*$" "$root/on.out"
     grep -Fx "[$name] 0 0 0 0" "$root/force.out"
