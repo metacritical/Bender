@@ -812,6 +812,7 @@ install_data(
   'tools/callgraph-timing.ben',
   'tools/native-aggregate-proof.ben', 'tools/native-aggregate-scalar.ben',
   'tools/native-private-recursive.ben', 'tools/bytecode-private-recursive-verify.ben',
+  'tools/native-mutual-recursive.ben', 'tools/native-mutual-recursive-emit.ben',
   'tools/native-unboxed-calls.ben', 'tools/native-unboxed-leaf.ben', 'tools/native-unboxed-chain.ben',
   'tools/native-captured-state-wpo.ben',
   'tools/native-main-region.ben',

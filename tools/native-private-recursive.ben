@@ -14,6 +14,15 @@
 (defn- second-operand [op operand]
   (if (immediate op) (double-literal operand) (slot operand)))
 
+(defn emit-scalar [out kind op a b x]
+  (case kind
+    :number (out "    " (slot a) " = " (double-literal b) ";")
+    :bool (out "    " (slot a) " = " (if (= op 'ldt) 1 0) ";")
+    :move (out "    " (slot a) " = " (slot b) ";")
+    :move-far (out "    " (slot b) " = " (slot a) ";")
+    :compare (out "    " (slot a) " = " (comparison op) "(" (slot b) ", " (second-operand op x) ");")
+    :arith (out "    " (slot a) " = " (slot b) " " (arithmetic op) " " (second-operand op x) ";")))
+
 (defn- box [kind i]
   (case kind
     :number (string "bender_wrap_number(" (slot i) ")")
@@ -98,14 +107,8 @@
       (retire)
       (out "    if (" (if (= op 'jmpno) "!" "") (slot a) ") goto L" ((successors 1) :pc) ";"))
     (do
-      (case kind
-        :number (out "    " (slot a) " = " (double-literal b) ";")
-        :bool (out "    " (slot a) " = " (if (= op 'ldt) 1 0) ";")
-        :move (out "    " (slot a) " = " (slot b) ";")
-        :move-far (out "    " (slot b) " = " (slot a) ";")
-        :compare (out "    " (slot a) " = " (comparison op) "(" (slot b) ", " (second-operand op x) ");")
-        :arith (out "    " (slot a) " = " (slot b) " " (arithmetic op) " " (second-operand op x) ";")
-        :self nil) # Only the slot kind matters: the value is c->self.
+       # :self needs no assignment; its value is c->self.
+       (emit-scalar out kind op a b x)
       (retire)
       (when (= kind :arith)
         # A real nonfinite result has already committed; publish it and let

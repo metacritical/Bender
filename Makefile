@@ -99,6 +99,7 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/native-unboxed-calls.ben tools/native-unboxed-leaf.ben tools/native-unboxed-chain.ben \
 	tools/native-aggregate-proof.ben tools/native-aggregate-scalar.ben \
 	tools/native-private-recursive.ben tools/bytecode-private-recursive-verify.ben \
+	tools/native-mutual-recursive.ben tools/native-mutual-recursive-emit.ben \
 	tools/native-captured-state-wpo.ben \
 	tools/sa-copy-census.ben \
 	tools/bender-doc.ben tools/doc-extract.ben tools/doc-libraries.ben tools/doc-benchmarks.ben tools/doc-markdown.ben tools/doc-html.ben tools/doc-search.ben tools/doc-assets.ben \

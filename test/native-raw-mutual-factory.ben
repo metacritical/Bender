@@ -1,0 +1,11 @@
+# AI-authored fixture: both callees are read from the live lexical environment.
+(defn make-pair []
+  (var a nil)
+  (var b nil)
+  (set a (fn mutual-a [n x]
+           (if (< n 1) x (* 2 (b (- n 1) x 1)))))
+  (set b (fn mutual-b [n x factor]
+           (if (< n 1) (* x factor) (* (a (- n 1) x) factor))))
+  [a b (fn [peer] (set b peer))])
+
+(def pair (make-pair))

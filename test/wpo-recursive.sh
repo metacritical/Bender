@@ -16,7 +16,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-unset BENDER_WPO_RECURSIVE BENDER_WPO_MUTUAL BENDER_NATIVE_FORCE_DEOPT BENDER_NATIVE_NO_CONTINUATION BENDER_CODEGEN_LEGACY
+unset BENDER_WPO_RECURSIVE BENDER_WPO_MUTUAL BENDER_WPO_RAW_MUTUAL BENDER_NATIVE_FORCE_DEOPT BENDER_NATIVE_NO_CONTINUATION BENDER_CODEGEN_LEGACY
 export LC_ALL=C BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_QUANTUM_REFILL=0
 export BENDER_NATIVE_RECURSIVE=0 BENDER_NATIVE_PRIVATE_CALLS=0 BENDER_WPO_UNBOXED=0
 export WPO_RECURSIVE_POLL_TEST=1
@@ -36,7 +36,8 @@ Path(os.environ["WPO_RECURSIVE_TAKR_PORT"]).write_text(
 )
 PY
 fi
-WPO_RECURSIVE_EMIT="$root/explicit.c" ./build/bender --no-jit "$fixture"
+WPO_RECURSIVE_EMIT="$root/explicit.c" WPO_RECURSIVE_MUTUAL_EMIT="$root/native-mutual-explicit.c" \
+    ./build/bender --no-jit "$fixture"
 
 cc=${CC:-cc}
 "$cc" -Ibuild -E -P -x c - >"$root/host" <<'EOF'
@@ -222,6 +223,10 @@ EOF
     -Ibuild -Isrc/include -Isrc/conf -iquote src/core "$root/seams.c" \
     build/libbender.a -lm -ldl -lpthread -o "$root/seams"
 WPO_RECURSIVE_POLL_TEST= "$root/seams" "$root/recursive.ben"
+"$cc" -std=c99 -O2 -ffp-contract=off -fno-fast-math \
+    -Ibuild -Isrc/include -Isrc/conf -I"$root" -iquote src/core test/native-raw-mutual-seams.c \
+    build/libbender.a -lm -ldl -lpthread -o "$root/mutual-seams"
+"$root/mutual-seams"
 if [ "${1:-}" = --seams-only ]; then exit 0; fi
 
 compile() {
@@ -274,7 +279,7 @@ if grep -q 'wpo-rec-takr-' "$root/ordinary-native/native-executors.txt"; then
     exit 1
 fi
 export BENDER_WPO_MUTUAL=1
-BENDER_WPO_RECURSIVE=1 compile on "$root/recursive.ben" --ldflags '-DBENDER_WPO_LIGHT_PROBE'
+BENDER_WPO_RECURSIVE=1 BENDER_WPO_RAW_MUTUAL=0 compile on "$root/recursive.ben" --ldflags '-DBENDER_WPO_LIGHT_PROBE'
 for name in native.c native-executors.txt native-continuations.txt; do
     cmp "$root/default-native/$name" "$root/off-native/$name"
 done
@@ -313,11 +318,12 @@ done
 run() {
     label=$1
     shift
-    env "$@" "$root/on" >"$root/$label.out" 2>"$root/$label.err" ||
+    env "$@" "$image" >"$root/$label.out" 2>"$root/$label.err" ||
         { cat "$root/$label.err" >&2; exit 1; }
-    sed -E '/^\[(FIB|TAK|OVERFLOW|DEEP|PEERA|PEERB)\] /d' "$root/$label.out" >"$root/$label.program.out"
+    sed -E '/^\[(FIB|TAK|OVERFLOW|DEEP|PEERA|PEERB|WIDEA|WIDEB)\] /d' "$root/$label.out" >"$root/$label.program.out"
     cmp "$root/vm.out" "$root/$label.program.out"
 }
+image="$root/on"
 run on
 run force BENDER_NATIVE_FORCE_DEOPT=1
 run no-cont BENDER_NATIVE_NO_CONTINUATION=1
@@ -335,6 +341,27 @@ for name in FIB TAK OVERFLOW DEEP; do
 done
 grep '^\[' "$root/on.out"
 
+BENDER_WPO_RECURSIVE=1 BENDER_WPO_RAW_MUTUAL=1 compile raw "$root/recursive.ben"
+gen="$root/raw-native"
+image="$root/raw"
+export WPO_RECURSIVE_WIDEA="$(id_for wide-a)"
+export WPO_RECURSIVE_WIDEB="$(id_for wide-b)"
+for name in takr-a takr-b wide-a wide-b single-a single-b single-c; do
+    id=$(id_for "$name")
+    grep -q "^native-executor $id wpo-rec-$name raw-mutual$" "$root/raw.log"
+    grep -q "nx_${id}_mutual_level(c,k+1,top,i,child," "$gen/native.c"
+done
+run raw
+run raw-force BENDER_NATIVE_FORCE_DEOPT=1
+run raw-no-cont BENDER_NATIVE_NO_CONTINUATION=1
+run raw-verify BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
+for name in PEERA PEERB WIDEA WIDEB; do
+    grep -Eq "^\[$name\] [1-9][0-9]* [1-9][0-9]* [0-9]+ [1-9][0-9]*$" "$root/raw.out"
+    grep -Fx "[$name] 0 0 0 0" "$root/raw-force.out"
+    grep -Fx "[$name] 0 0 0 0" "$root/raw-no-cont.out"
+done
+grep -Eq '^\[PEERA\] [0-9]+ [0-9]+ [1-9][0-9]* ' "$root/raw.out"
+
 # The pre-existing private caller/leaf ABI and the recursive executor are
 # independent producers. Build and run one real image containing both.
 ./build/bender test/native-private-call-emit.ben \
@@ -347,7 +374,7 @@ grep -q '_private_spec = .*BENDER_NATIVE_PRIVATE_LEAF' "$root/both-native/native
 grep -q 'WPO recursive numeric self-call' "$root/both-native/native.c"
 (
     unset WPO_RECURSIVE_FIB WPO_RECURSIVE_TAK WPO_RECURSIVE_OVERFLOW WPO_RECURSIVE_DEEP
-    unset WPO_RECURSIVE_PEERA WPO_RECURSIVE_PEERB
+    unset WPO_RECURSIVE_PEERA WPO_RECURSIVE_PEERB WPO_RECURSIVE_WIDEA WPO_RECURSIVE_WIDEB
     BENDER_NATIVE_PRIVATE_CALLS=1 "$root/both"
 ) >"$root/both.out" 2>"$root/both.err"
 cmp "$root/vm.out" "$root/both.out"

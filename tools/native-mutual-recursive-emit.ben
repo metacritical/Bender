@@ -1,0 +1,244 @@
+# AI-authored C emitter for guarded raw mutual recursion. Raw numeric slots
+# never enter the value stack until a stop, and boxed callee slots never pass
+# through a double. A stop publishes the top, then each suspended C caller
+# writes its own VM frame without changing the top or consuming another poll.
+(import ./native-private-recursive :as scalar)
+
+(defn- tag [id] (string "nx_" id))
+(defn- slot [i] (string "v[" i "]"))
+(defn- boxed [i] (string "b[" i "]"))
+(defn- stride [n] (string "(" n " + BENDER_FRAME_SIZE)"))
+(defn- parameters [n] (string/join (map |(string ", double a" $) (range n)) ""))
+(defn- fn-header [id argc]
+  (string "static NX_MUTUAL_FP int " (tag id) "_mutual_level(NrgCtx *c, int k, int32_t i, "
+          "int32_t prev, BenderFunction *fn, double *result" (parameters argc) ")"))
+
+(def- prelude ```
+/* AI-authored WPO raw mutually recursive numeric calls */
+#include <bender-native-rec.h>
+#include <float.h>
+#include <math.h>
+#if defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__)) && \
+    !defined(__NVCOMPILER) && !defined(__INTEL_COMPILER) && !defined(__INTEL_LLVM_COMPILER) && \
+    FLT_EVAL_METHOD == 0 && FLT_RADIX == 2 && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024 && \
+    !defined(__FAST_MATH__) && (!defined(__FINITE_MATH_ONLY__) || !__FINITE_MATH_ONLY__)
+#define NX_MUTUAL_SUPPORTED 1
+#if defined(__clang__)
+#pragma STDC FP_CONTRACT OFF
+#define NX_MUTUAL_FP
+#else
+#define NX_MUTUAL_FP __attribute__((optimize("trapping-math", "signaling-nans", "fp-contract=off")))
+#endif
+
+/* Keep native stack use bounded independently of the bytecode stack and
+ * leave headroom for the registry's lazy attach path. */
+#define NX_MUTUAL_DEPTH (NRG_DEPTH_MAX / 2)
+static BenderFunction *nx_mutual_target(Bender value, const BenderNativeCode *code) {
+    if (!bender_checktype(value, BENDER_FUNCTION)) return NULL;
+    BenderFunction *fn = bender_unwrap_function(value);
+    BenderFuncDef *d = fn->def;
+    if (!d || (fn->gc.flags & BENDER_FUNCFLAG_TRACE)) return NULL;
+    if (!d->native_code && d->native_attach_gen != bender_native_registry_generation())
+        bender_native_try_attach(d);
+    return d->native_code == code && bender_native_revalidate(d) ? fn : NULL;
+}
+
+static void nx_mutual_publish(NrgCtx *c, int32_t i, int32_t top,
+                              uint32_t *pc, BenderNativeStep step) {
+    c->f->frame = i;
+    c->f->stackstart = c->f->stacktop = top;
+    c->step = step;
+    c->exit_pc = pc;
+}
+#else
+#define NX_MUTUAL_SUPPORTED 0
+#endif
+```)
+
+(defn- box [kind i]
+  (case kind
+    :number (string "bender_wrap_number(" (slot i) ")")
+    :bool (string "(" (slot i) " ? bender_wrap_true() : bender_wrap_false())")
+    :self "bender_wrap_function(fn)"
+    :boxed (boxed i)
+    "bender_wrap_nil()"))
+
+(defn- emit-recovery [out P c frame-size]
+  (out "__attribute__((noinline, cold)) static void " P "_save(NrgCtx *c, int k, int32_t i, int32_t prev,")
+  (out "    BenderFunction *fn, int pc, const double *v, const Bender *b, int publish, BenderNativeStep step) {")
+  (out "    Bender *s = c->f->data + i;")
+  (out "    uint32_t *word = fn->def->bytecode + pc;")
+  (out "    if (k) *NRG_FRAME(s) = (BenderStackFrame){.func = fn, .prevframe = prev};")
+  (out "    NRG_FRAME(s)->pc = word;")
+  (out "    int32_t top = i + " frame-size ";")
+  (out "    if (publish && k)")
+  (out "        for (int h = 1; h <= BENDER_FRAME_SIZE; ++h) c->f->data[top - h] = bender_wrap_nil();")
+  (out "    if (publish) nx_mutual_publish(c, i, top, word, step);")
+  (out "    (void)v; (void)b;")
+  (out "    switch (pc) {")
+  (eachp [pc state] (c :states)
+    (when state
+      (def [kinds pending] state)
+      (out "    case " pc ":")
+      (eachp [j kind] kinds
+        (out "        " (if (= kind :unset) "if (k) " "") "s[" j "] = " (box kind j) ";"))
+      (when pending
+        (out "        if (publish) {")
+        (eachp [arg src] (pending 1)
+          (out "            c->f->data[top + " arg "] = " (box :number src) ";"))
+        (out "            c->f->stacktop += " (length (pending 1)) ";")
+        (out "        }"))
+      (out "        break;")))
+  (out "    }\n    if (publish) NX_MUTUAL_COUNT(vmexits);\n}"))
+
+(defn- stop [out P pc &opt interrupt]
+  (out "    " P "_save(c,k,i,prev,fn," pc ",v,b,1,"
+       (if interrupt "BENDER_NATIVE_INTERRUPT" "BENDER_NATIVE_VM") "); return 0;"))
+
+(defn- emit-call [out P id pc row site reps defs]
+  (def dst ((row :args) 0))
+  (def callee ((row :args) 1))
+  (def peer (site :peer))
+  (def target (if peer (reps peer) id))
+  (def arg-slots (site :arguments))
+  (def argc (length arg-slots))
+  (def child-size (stride (get-in defs [target :d :slotcount])))
+  # At this point explicit PUSH opcodes already retired. Every pre-call
+  # refusal leaves their arguments pending at CALL. CALL_1 publishes none.
+  (out "    {")
+  (out "    if (k >= NX_MUTUAL_DEPTH || (int64_t)top + " argc " > c->f->maxstack ||")
+  (out "        c->f->capacity - top < " child-size ") {")
+  (stop out P pc)
+  (out "    }")
+  (if peer
+    (do
+      (out "    BenderFunction *child = nx_mutual_target(" (boxed callee) ", &" (tag target) "_code);")
+      (out "    if (!child) { NX_MUTUAL_COUNT(fallbacks);")
+      (stop out P pc)
+      (out "    }"))
+    (out "    BenderFunction *child = fn;"))
+  (out "    if (bender_native_poll(1)) {")
+  (stop out P pc true)
+  (out "    }")
+  (out "    NX_MUTUAL_COUNT(ops); NX_MUTUAL_COUNT(edges);")
+  (out "    if (!" (tag target) "_mutual_level(c,k+1,top,i,child,&" (slot dst)
+       (string/join (map |(string "," (slot $)) arg-slots) "") ")) {")
+  (out "        " P "_save(c,k,i,prev,fn," pc ",v,b,0,BENDER_NATIVE_VM); return 0;")
+  (out "    }\n    }"))
+
+(defn- emit-word [out P id pc state row c reps defs]
+  (def kind (row :kind))
+  (def op (row :op))
+  (def [a x y] (row :args))
+  (def edges (row :successors))
+  (case kind
+    :call (emit-call out P id pc row ((c :calls) pc) reps defs)
+    :push
+    (do
+      (out "    if (c->f->capacity - top < " (length (row :args)) ") {")
+      (stop out P pc)
+      (out "    }\n    NX_MUTUAL_COUNT(ops);"))
+    :tail (stop out P pc)
+    :return
+    (do
+      (out "    if (!k) {") (stop out P pc) (out "    }")
+      (out "    NX_MUTUAL_COUNT(ops); *result = " (slot a) "; return 1;"))
+    :jump
+    (if ((c :boundaries) pc)
+      (stop out P pc)
+      (out "    NX_MUTUAL_COUNT(ops); goto L" ((edges 0) :pc) ";"))
+    :branch
+    (out "    NX_MUTUAL_COUNT(ops); if (" (if (= op 'jmpno) "!" "") (slot a)
+         ") goto L" ((edges 1) :pc) ";")
+    (do
+      (cond
+        (= op 'ldc) (out "    " (boxed a) " = fn->def->constants[" x "];")
+        (= op 'ldu)
+        (do
+          (out "    { BenderFuncEnv *env = fn->def->environments_length > " x " ? fn->envs[" x "] : NULL;")
+          (out "    if (!env || env->length <= " y " || env->offset < 0) {")
+          (stop out P pc)
+          (out "    }")
+          (out "    " (boxed a) " = env->offset ? env->as.fiber->data[env->offset + " y
+               "] : env->as.values[" y "]; }"))
+        (and (= kind :move) (= :boxed ((state 0) x))) (out "    " (boxed a) " = " (boxed x) ";")
+        (and (= kind :move-far) (= :boxed ((state 0) a))) (out "    " (boxed x) " = " (boxed a) ";")
+        (scalar/emit-scalar out kind op a x y))
+      (out "    NX_MUTUAL_COUNT(ops);")
+      (when (= kind :arith)
+        # A nonfinite result has committed. The VM owns the next word.
+        (out "    if (!isfinite(" (slot a) ")) {") (stop out P (+ pc 1)) (out "    }")))))
+
+(defn- emit-definition [out id c reps defs]
+  (def P (tag id))
+  (def signature (c :identity))
+  (def argc (signature :arity))
+  (def slots (signature :slotcount))
+  (def frame-size (stride slots))
+  (def words (signature :words))
+  (def d ((defs id) :d))
+  (def constants (or (d :constants) []))
+  (out "static BENDER_THREAD_LOCAL uint64_t " P "_entries, " P "_edges, " P "_fallbacks, "
+       P "_ops, " P "_vmexits, " P "_conts;")
+  (out "#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif")
+  (out "#if BENDER_NATIVE_TELEMETRY\n#define NX_MUTUAL_COUNT(metric) (" P "_##metric++)")
+  (out "#else\n#define NX_MUTUAL_COUNT(metric) ((void)0)\n#endif")
+  (out "#if NX_MUTUAL_SUPPORTED")
+  (emit-recovery out P c frame-size)
+  (out (fn-header id argc) " {")
+  (out "#if defined(__clang__)\n#pragma clang fp exceptions(strict)\n#endif")
+  (out "    double v[" slots "] = {" (string/join (map |(string "a" $) (range argc)) ",") "};")
+  (out "    Bender b[" slots "];")
+  (out "    int32_t top = i + " frame-size "; (void)top;")
+  (def labels @{})
+  (eachp [pc row] (c :rows)
+    (when (and ((c :states) pc) (not ((c :boundaries) pc)) (get {:jump true :branch true} (row :kind)))
+      (put labels ((last (row :successors)) :pc) true)))
+  (eachp [pc state] (c :states)
+    (when state
+      (when (labels pc) (out "L" pc ":;"))
+      (emit-word out P id pc state ((c :rows) pc) c reps defs)))
+  (out "}")
+  (out "static NX_MUTUAL_FP BenderNativeStep " P "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
+  (out "#if defined(__clang__)\n#pragma clang fp exceptions(strict)\n#endif")
+  (out "    if (*pc != d->bytecode || f->stackstart - f->frame != " frame-size " ||")
+  (out "        f->capacity < f->stackstart) return BENDER_NATIVE_VM;")
+  (out "    NrgCtx c = {.f = f};")
+  # No executed word allocates or invokes the VM, including the raw callees.
+  # If the entry GC gate is idle, it stays idle until a side exit.
+  (out "    if (!bender_native_rec_admit(f, &c.view)) return BENDER_NATIVE_VM;")
+  (out "    Bender *s = f->data + f->frame;")
+  (for j 0 argc
+    (out "    if (!bender_checktype(s[" j "], BENDER_NUMBER)) return BENDER_NATIVE_VM;")
+    (out "    double a" j " = bender_unwrap_number(s[" j "]);")
+    (out "    if (!isfinite(a" j ")) return BENDER_NATIVE_VM;"))
+  (out "    NX_MUTUAL_COUNT(entries);")
+  (out "    double result;")
+  (out "    (void)" P "_mutual_level(&c,0,f->frame,0,NRG_FRAME(s)->func,&result"
+       (string/join (map |(string ",a" $) (range argc)) "") ");")
+  (out "    *pc = c.exit_pc; return c.step;\n}")
+  (out "#else\nstatic BenderNativeStep " P "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
+  (out "    (void)f; (void)d; (void)pc; return BENDER_NATIVE_VM;\n}\n#endif\n#undef NX_MUTUAL_COUNT")
+  (out "static const uint32_t " P "_words[] = {" (string/join (map string words) ",") "};")
+  (out "static const BenderNativeConstant " P "_constants[] = {")
+  (each value constants
+    (out (case (type value)
+           :number (string "{BENDER_NUMBER," (string/format "%#.17g" value) "},")
+           :boolean (if value "{BENDER_BOOLEAN,1}," "{BENDER_BOOLEAN,0},")
+           :nil "{BENDER_NIL,0},"
+           "{((BenderType)BENDER_NATIVE_OPAQUE),0},")))
+  (out "    {BENDER_NIL,0}};")
+  (out "static const uint64_t " P "_mask[] = {1};")
+  (out "static const BenderNativeCode " P "_code = {" P "," P "_words," P "_constants," P "_mask,"
+       (string/join (map string [(length words) slots argc argc argc (signature :flags) (length constants)]) ",")
+       ",1,0,NULL,BENDER_NATIVE_LIGHT_FRAME};"))
+
+(defn section [out ids reps contracts defs]
+  (out prelude)
+  (out "#if NX_MUTUAL_SUPPORTED")
+  (each id ids
+    (out "static const BenderNativeCode " (tag id) "_code;")
+    (out (fn-header id (get-in contracts [id :identity :arity])) ";"))
+  (out "#endif")
+  (each id ids (emit-definition out id (contracts id) reps defs))
+  (out "#undef NX_MUTUAL_SUPPORTED\n#undef NX_MUTUAL_FP\n#undef NX_MUTUAL_DEPTH"))

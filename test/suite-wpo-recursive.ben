@@ -30,11 +30,25 @@
                     (wpo-rec-takr-a (- z 1) x y))
     z))
 
-(defn error-result [f maxstack]
+(declare wpo-rec-wide-a wpo-rec-wide-b)
+(defn wpo-rec-wide-a [n x]
+  (if (< n 1) x (* 2 (wpo-rec-wide-b (- n 1) x 1))))
+(defn wpo-rec-wide-b [n x factor]
+  (if (< n 1) (* x factor) (* (wpo-rec-wide-a (- n 1) x) factor)))
+
+(declare wpo-rec-single-a wpo-rec-single-b wpo-rec-single-c)
+(defn wpo-rec-single-a [n]
+  (if (< n 1) n (+ 1 (wpo-rec-single-b (- n 1)))))
+(defn wpo-rec-single-b [n]
+  (if (< n 1) n (+ 2 (wpo-rec-single-c (- n 1)))))
+(defn wpo-rec-single-c [n]
+  (if (< n 1) n (+ 3 (wpo-rec-single-a (- n 1)))))
+
+(defn error-result [f maxstack &opt names-only]
   (fiber/setmaxstack f maxstack)
   (def err (resume f))
   (assert (= :error (fiber/status f)))
-  [err (map (fn [frame] [(frame :name) (frame :pc)]) (debug/stack f))])
+  [err (map (fn [frame] (if names-only (frame :name) [(frame :name) (frame :pc)])) (debug/stack f))])
 
 (defn show-stats [name]
   (when-let [id (os/getenv (string "WPO_RECURSIVE_" name))]
@@ -47,12 +61,21 @@
 (assert (= (wpo-rec-fib (- math/inf)) (- math/inf)))
 (assert (= (wpo-rec-tak 18 12 6) 7))
 (assert (= (wpo-rec-takr-a 8 4 2) (wpo-rec-tak 8 4 2)))
+(assert (= 12 (wpo-rec-wide-a 5 1.5)))
+(assert (= (- math/inf) (/ 1 (wpo-rec-wide-a 5 -0.0))))
+(assert (= math/inf (wpo-rec-wide-a 5 1e308)))
+(assert (= 0 (wpo-rec-wide-a 400 0)))
+(assert (= 997.5 (wpo-rec-single-a 499.5)))
 (assert (= (wpo-rec-tak math/nan 0 17) 17))
 (assert (= (wpo-rec-overflow 2 3) 8))
 (assert (= (wpo-rec-overflow 2 1e308) math/inf))
 (assert (= (wpo-rec-deep 300) 300))
 (printf "stack-overflow %q" (error-result (fiber/new (fn [] (wpo-rec-deep 1000)) :e) 80))
 (printf "bad-operand %q" (error-result (fiber/new (fn [] (wpo-rec-overflow 2 :bad)) :e) 512))
+# The source VM reads a global cell with LDC/GETI; the AOT module uses LDU,
+# so these functions' original PCs differ between the two compilations.
+(printf "mutual-overflow %q" (error-result (fiber/new (fn [] (wpo-rec-wide-a 200 2)) :e) 80 true))
+(printf "mutual-bad-operand %q" (error-result (fiber/new (fn [] (wpo-rec-wide-a 5 :bad)) :e) 512 true))
 
 (def old-interval (gcinterval))
 (gcsetinterval 1)
@@ -84,16 +107,25 @@
   (assert (= :peer (ev/take done)))
   (assert (= 28657 (ev/take done)))
   (assert (> (quantum-expiries) before))
+  (def before-mutual (quantum-expiries))
+  (ev/go (fn [] (ev/give done (wpo-rec-wide-a 520 0))))
+  (ev/go (fn [] (ev/give done :mutual-peer)))
+  (assert (= :mutual-peer (ev/take done)))
+  (assert (= 0 (ev/take done)))
+  (assert (> (quantum-expiries) before-mutual))
   (ev/timeslice false))
 
 (when (= "1" (os/getenv "WPO_RECURSIVE_POLL_TEST")) (check-poll))
-(each name ["FIB" "TAK" "OVERFLOW" "DEEP" "PEERA" "PEERB"] (show-stats name))
+(each name ["FIB" "TAK" "OVERFLOW" "DEEP" "PEERA" "PEERB" "WIDEA" "WIDEB"] (show-stats name))
 (print "WPO recursive runtime parity")
 
 # END AOT FIXTURE
 (import ../tools/native-private-call :as native)
 (import ../tools/wpo/recursive-components :as components)
 (import ../tools/bytecode-private-call-verify :as verify)
+(import ../tools/bytecode-private-recursive-verify :as recursive-verify)
+(import ../tools/native-gen :as gen)
+(import ../tools/native-mutual-recursive :as mutual)
 (import ./helper :prefix "")
 
 (start-suite 0)
@@ -105,6 +137,27 @@
 (assert (= (groups 3) (groups 4)))
 (assert (not= (groups 0) (groups 3)))
 (assert (= 2 (length (components/plan graph-defs graph-calls @{0 true}))))
+(def [mutual-a mutual-b] (get-in (dofile "test/native-raw-mutual-factory.ben") ['pair :value]))
+(def mutual-defs (map |{:d (disasm $)} [mutual-a mutual-b]))
+(def mutual-calls @{})
+(eachp [id info] mutual-defs
+  (def peers @{})
+  (eachp [pc row] (get-in info [:d :bytecode])
+    (when (= 'call (row 0)) (put peers pc (- 1 id))))
+  (put mutual-calls id peers))
+(defn key-of [d] (gen/identity-key |(not (function? $)) d))
+(def mutual-groups (components/plan mutual-defs mutual-calls @{}))
+(def mutual-plan (mutual/plan mutual-defs mutual-calls @{} key-of mutual-groups))
+(assert (deep= @[0 1] (mutual-plan :ids)))
+(assert (empty? ((mutual/plan mutual-defs mutual-calls @{1 true} key-of mutual-groups) :ids)))
+(assert (empty? ((mutual/plan mutual-defs (merge mutual-calls {1 {}}) @{} key-of mutual-groups) :ids)))
+(defn bad-arity [_] {:id 1 :arity 1})
+(assert (= :recursive-call-arity
+           (try (recursive-verify/contract (get-in mutual-defs [0 :d]) bad-arity) ([e] e))))
+(when-let [out (os/getenv "WPO_RECURSIVE_MUTUAL_EMIT")]
+  (def c @"")
+  (mutual/emit (fn [& xs] (buffer/push-string c (string #@xs "\n"))) mutual-plan mutual-defs)
+  (spit out c))
 (def fib (disasm wpo-rec-fib))
 (def tak (disasm wpo-rec-tak))
 (def fib-plan (native/recursive-plan fib))

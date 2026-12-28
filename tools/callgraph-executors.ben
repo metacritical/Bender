@@ -572,6 +572,20 @@
     (def lnm (string (or (((get defs id) :d) :name) "")))
     (when (get ffi-alias-names lnm) (put light-taken id true))
     (when (get native-direct-names lnm) (put light-taken id true)))
+  # Raw peers claim whole verified components before boxed light selection.
+  (def mutual
+    (if (if full-tier raw-module false)
+      (if (= "1" (os/getenv "BENDER_WPO_RAW_MUTUAL"))
+        (array-region-module "native-mutual-recursive.ben"))))
+  (def mutual-plan
+    (if mutual
+      (let [key-of (fn [d] (native-gen/identity-key loop-executor/primitive-constant? d))
+            nominations ((((array-region-module "wpo/recursive-components.ben") 'plan) :value)
+                         defs call-map light-taken)
+            plan (((mutual 'plan) :value) defs call-map light-taken key-of nominations)]
+        (eachp [id info] defs
+          (if (get (plan :owners) (key-of (info :d))) (put light-taken id true)))
+        plan)))
   # AI-authored Phase 7B: reserve proven entry-only scalar descriptors.
   (def scalar-ids
     (if (if full-tier (= "1" (os/getenv "BENDER_WPO_SCALAR")) false)
@@ -606,6 +620,12 @@
                                       :roots light-roots :guarded-seeds (get joined :seeds) :components components
                                       :primitive? loop-executor/primitive-constant?}))
   (setdyn :native-record-ctors record-ctors-before)
+  (if mutual-plan
+    (do
+      (((mutual 'emit) :value) (fn [& xs] (buffer/push-string cout (string #@xs "\n"))) mutual-plan defs)
+      (each id (mutual-plan :ids)
+        (array/push executors id)
+        (print "native-executor " id " " (get-in defs [id :d :name]) " raw-mutual"))))
   (def light-set @{})
   (each id (light-plan :ids)
     (def ld ((get defs id) :d))
@@ -657,7 +677,7 @@
     (if unboxed
       (((unboxed 'plan) :value)
         cout defs (filter (fn [id]
-                      (not (find identity [(get light-set id) (get captured-plans id)
+                       (not (find identity [(get light-set id) (get-in mutual-plan [:reps id]) (get captured-plans id)
                                            (get raw-selected id) (get private-plans id) (get s4-ids id) (get s1a-shape id)])))
                     executors)
         call-map
@@ -679,7 +699,7 @@
                         (if (((format-fusion 'has-site?) :value) (info :d)) true false)
                         false))
     (buffer/push-string cout
-      (if (get light-set id) ""
+      (if (if (get light-set id) true (get-in mutual-plan [:reps id])) ""
       (if (get captured-plans id)
         (((captured-env 'emit) :value) id (info :d))
       (if (get raw-selected id)

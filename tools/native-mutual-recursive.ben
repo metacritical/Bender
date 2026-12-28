@@ -1,0 +1,50 @@
+# AI-authored selection for allocation-free, raw numeric recursive components.
+# Callgraph edges nominate peers; the bytecode verifier and live guards prove
+# each actual transfer. Earlier tiers keep their descriptor identities.
+# Enabled by BENDER_WPO_RECURSIVE=1 and BENDER_WPO_RAW_MUTUAL=1 on AArch64.
+(import ./bytecode-private-recursive-verify :as verifier)
+(import ./wpo/recursive-components :as components)
+(import ./native-mutual-recursive-emit :as emitter)
+
+(defn plan [defs call-map taken key-of nominations]
+  (def blocked @{})
+  (each id (keys taken) (put blocked (key-of ((defs id) :d)) true))
+  (def contracts @{})
+  (def edges @{})
+  (each id (sort (keys nominations))
+    (def d ((defs id) :d))
+    (unless (blocked (key-of d))
+      (defn target-at [pc]
+        (def peer (get-in call-map [id pc]))
+        (when (and (number? peer) (not= peer id) (= (nominations peer) (nominations id)))
+          {:id peer :arity (get-in defs [peer :d :arity])}))
+      (def checked (try (verifier/contract d target-at) ([_] nil)))
+      (when checked
+        (put contracts id checked)
+        (def peers @{})
+        (eachp [pc site] (checked :calls)
+          (when-let [peer (site :peer)] (put peers pc peer)))
+        (put edges id peers))))
+  # Tail boundaries and declined definitions do not create a raw cycle.
+  (def refused @{})
+  (each id (range (length defs)) (unless (contracts id) (put refused id true)))
+  (def groups (components/plan defs edges refused))
+  (def bad-groups @{})
+  (eachp [id group] groups
+    (when (some |(not= group (groups $)) (values (edges id)))
+      (put bad-groups group true)))
+  (def owners @{})
+  (def reps @{})
+  (def ids @[])
+  (each id (sort (keys groups))
+    (unless (bad-groups (groups id))
+      (def key (key-of ((defs id) :d)))
+      (unless (owners key)
+        (array/push ids id)
+        (put owners key id))
+      (put reps id (owners key))))
+  {:ids ids :owners owners :reps reps :contracts contracts})
+
+(defn emit [out plan defs]
+  (unless (empty? (plan :ids))
+    (emitter/section out (plan :ids) (plan :reps) (plan :contracts) defs)))
