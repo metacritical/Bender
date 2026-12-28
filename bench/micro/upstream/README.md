@@ -28,6 +28,7 @@ Times are normalized relative to C.
 * [Bender](bender/perf.ben) — AI-authored addition
 * [C](c/perf.c)
 * [C#](csharp/perf.cs)
+* [Chez Scheme](chez/README.md) — AI-authored addition
 * [Fortran](fortran/perf.f90)
 * [Go](go/perf.go)
 * [Java](java/src/main/java/PerfBLAS.java)

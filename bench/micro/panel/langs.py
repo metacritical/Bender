@@ -6,11 +6,11 @@ bench/micro/upstream/<lang> into <out>/build/<lang>, then patches/<lang>/*.patch
 """
 import glob, os, shutil, subprocess, sys
 
-import bender_modes, pgo
+import bender_modes, chez, pgo
 
 DARWIN = sys.platform == 'darwin'
 # Default panel (Fortran is vendored and buildable but only runs when requested).
-DEFAULT_LANGS = ['julia', 'c', 'rust', 'zig', 'go', 'swift', 'sbcl', 'javascript', 'luajit', 'lua',
+DEFAULT_LANGS = ['julia', 'c', 'rust', 'zig', 'go', 'swift', 'sbcl', 'chez', 'javascript', 'luajit', 'lua',
                  'python', 'java', 'haxe'] + bender_modes.DEFAULT_NAMES
 # Languages with no eight-row port: they run in the extended suite only (plain Lua: the installed 5.5.1).
 EXTENDED_ONLY = ['lua']
@@ -142,6 +142,14 @@ def b_sbcl(c):
     return [c.tool('sbcl'), '--noinform', '--non-interactive', '--load', os.path.join(c.up, 'sbcl/perf.lisp')], {}
 
 
+def b_chez(c):
+    try:
+        exe = chez.executable()
+    except FileNotFoundError as exc:
+        raise Skip(str(exc)) from exc
+    return [exe, '--optimize-level', '3', '--script', os.path.join(c.up, 'chez/perf.ss')], {}
+
+
 def b_javascript(c):
     return [c.tool('node'), os.path.join(c.up, 'javascript/perf.js')], {}
 
@@ -249,7 +257,7 @@ def b_lua(c):
 
 
 BUILDERS = {'lua': b_lua, 'c': b_c, 'fortran': b_fortran, 'rust': b_rust, 'go': b_go, 'swift': b_swift, 'zig': b_zig,
-            'haxe': b_haxe, 'julia': b_julia, 'sbcl': b_sbcl, 'javascript': b_javascript,
+            'haxe': b_haxe, 'julia': b_julia, 'sbcl': b_sbcl, 'chez': b_chez, 'javascript': b_javascript,
             'python': b_python, 'luajit': b_luajit, 'java': b_java, 'bun': b_bun, 'deno': b_deno}
 for _n in bender_modes.NAMES:
     BUILDERS[_n] = (lambda n: lambda c: b_bender_variant(c, n))(_n)
@@ -262,11 +270,16 @@ VERSION_CMDS = {'c': ['cc', '--version'], 'fortran': ['gfortran', '--version'], 
                 'luajit': ['luajit', '-v'], 'lua': ['lua', '-v'], 'java': ['java', '-version']}
 
 
-def version(lang, repo):
+def version(lang, repo, run_cmd=None):
     if lang.startswith('bender'):
         r = subprocess.run(['git', '-C', repo, 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True)
         return 'bender (repo build) ' + r.stdout.strip() + (f' [{lang}]' if lang != 'bender' else '')
     cmd = list(VERSION_CMDS.get(lang) or [])
+    if lang == 'chez':
+        try:
+            cmd = [run_cmd[0] if run_cmd else chez.executable(), '--version']
+        except FileNotFoundError:
+            return None
     if lang == 'java':
         jh = os.environ.get('JAVA_HOME', '')
         for cand in (jh, '/opt/homebrew/opt/openjdk'):

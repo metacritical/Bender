@@ -15,7 +15,8 @@ make bench ARGS="--suites stalin --stalin-source /path/to/stalin --out build/sta
 
 The source path defaults to `~/Development/Projects/stalin` and can also be
 set via `STALIN_SOURCE`. Set `STALIN_BIN` to a runnable compiler and
-`CHEZ_BIN` to the Chez executable if they aren't on `PATH`. The adapter
+`CHEZ_BIN` to the Chez executable if they aren't on `PATH` (`chez`, then
+`chezscheme` for Chez). The adapter
 stages each compiler's source branches in the output directory. It uses
 separate scratch directories for each launch, copies stock input fixtures
 for `fread`, DFA, `dynamic`, and `nfm`, and never modifies the upstream

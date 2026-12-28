@@ -21,8 +21,9 @@ residency, nursery GC, or native-v2 changes.
 
 [`upstream/`](upstream/README.md) is a snapshot of
 [JuliaLang/Microbenchmarks](https://github.com/JuliaLang/Microbenchmarks)
-with its [MIT license](upstream/LICENSE.md) and the AI-authored Bender and
-SBCL ports. The upstream benchmark sources retain their original attribution.
+with its [MIT license](upstream/LICENSE.md) and AI-authored ports, including
+Bender, SBCL and [Chez Scheme](upstream/chez/README.md).
+The upstream benchmark sources retain their original attribution.
 This tree is separate from the Benchmarks Game.
 
 ## Latest eight-workload results
