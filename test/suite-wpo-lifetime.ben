@@ -2,6 +2,7 @@
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/early-lifetime :as lifetime)
 (import ../tools/wpo/early-pair :as pair)
+(import ../tools/wpo/early-pair :as pair)
 (start-suite)
 
 (defn capture [form]
@@ -196,6 +197,13 @@
 (check (analyzed joined-batch) (first (origins joined-batch [0]))
        :materialize :outside-loop :projection :recovery)
 (assert (= [3 3] [((joined) true) ((joined) false)]))
+
+# Exercise the actual rewrite, including both sides of a conditional call.
+(each [graphs expected] [[recovery-batch 0] [joined-batch 0] [disjoint-batch 1]]
+  (def result (pair/rewrite graphs ((analyzed graphs) :solution)))
+  (assert (result :ok))
+  (assert (= expected (result :count) (length (result :recovery))))
+  (when (zero? expected) (assert (= (tuple #@graphs) (result :batch)))))
 
 (def [opaque opaque-batch]
   (capture '(fn [observe]
