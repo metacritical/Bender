@@ -24,14 +24,14 @@ out of scope. Do not change workloads or weaken correctness checks to win.
    was `~/Development/Projects/janet`, branch `master`.
    `origin` is metacritical/Bender. Never push to `upstream` (janet-lang/janet).
    Neither `main` nor `mainmaster` existed. Do not create either.
-3. Local master `866483d84e83fa1f6860dbc8d7797a941ae55bb3` held all 70 WPO
-   branch tips at the earlier audit, 270 commits ahead of remote master
-   `db4b199363740812c12cc426dc898c9439b4c91f`. Since then `wpo/integration`
+3. Local and remote master were verified at
+   `866483d84e83fa1f6860dbc8d7797a941ae55bb3` after the authorized push.
+   This includes all 70 original WPO branch tips. `wpo/integration`
    gained `9fd87adaad13f008ffe09285425e15829cdcbc94` (report and saved data)
    and `a9cca8b5f42f4dc33f3c35b909c326624e904185` (Boolean SSA), then this
    handoff. Use the latest verified descendant. Neither follow-up was on
-   local or remote master at this snapshot. A GitHub-only clone may lack
-   the entire series. Recover the local refs before doing any work.
+   local or remote master at this snapshot. Recover the local follow-ups
+   before doing any work. Check CI and Pages separately.
 4. Read `docs/internals/wpo-performance-report.md` **sections 7–10 first**.
    This is the verbatim historical assessment. Use `docs/benchmark-performance.md`
    for working evidence links. Then read `docs/internals/wpo-progress.md`,
@@ -51,8 +51,8 @@ out of scope. Do not change workloads or weaken correctness checks to win.
 
 - `master-866483d84.log`: integrated rebuild, benchmark tests, profiles,
   units, static/shared libraries, Stage 2, parity, full test suite and docs
-  generation started under PID 51194. Completion unconfirmed. This cannot
-  qualify later changes. No push was included in that command.
+  generation passed. The intentional GC barrier mutant was caught. The
+  separate push succeeded. This cannot qualify later changes.
 - `native-wpo-8ee304cd7/`: PID 76551 began the serial five-block OFF run
   and will run ON, then `wpo_compare.py`. Check `status.txt`, `off.log`,
   `on.log`, both result directories and `comparison.csv`. This pinned
@@ -99,6 +99,82 @@ Default Bender won four C rows. 44/45 default Game blocks were flagged.
 Warm measurements exclude launch; other suites include it. Offline
 compilation is separate. Verify input size, output oracle, work, library
 choice and threading before interpreting differences.
+
+## Required references: SBCL and Chez Scheme
+
+Use both in daily coverage and deep comparisons. Retain separate columns
+for **Bender Native (WPO off)**, **Bender Native (WPO on)**, **C**, **SBCL**
+and **Chez Scheme** in every future performance comparison. Include the
+other daily peers where available. Report workload, unit, timing boundary,
+sample count, load flags and verified result status. Show unsupported
+or rejected cells as unscored, with reasons. Report pairwise matched counts
+and a common-subset comparison; never divide ratios from different samples.
+Keep the dated tables intact and add new results separately.
+
+Native means ahead-of-time compilation; WPO selects additional Bender
+cross-function optimizations before the host C compiler runs. Think of
+`--wpo` as enabling a broader analysis scope, roughly analogous to `-flto`.
+It neither sets nor replaces Clang's `-O2` or `-O3`. Hold the C compiler,
+flags, libraries, input and thread budget constant across both native arms.
+Use `bender build app.ben` and `bender build app.ben --wpo` for the two
+release configurations. Keep `--production` and profile evidence separate.
+
+Historical controls from `bench/results/default-24d35b3f5/results.csv`,
+median whole-process ms, five accepted samples each. The eight rows below
+are the entire SBCL/Chez overlap. WPO-on was absent from this run. Do not
+fill it from the four-worker screen. Game used `sbcl-best`; 44/45 original
+Game blocks across the suite were load-flagged.
+
+| Workload | Native off | Native on | C | SBCL | Chez Scheme |
+|---|---:|---:|---:|---:|---:|
+| Game binary trees | 748.04 | — | 261.62 | 143.72 | 242.07 |
+| Game Mandelbrot | 271.34 | — | 174.27 | 237.54 | 270.92 |
+| Game N-body | 842.04 | — | 250.85 | 270.77 | 2187.04 |
+| Game spectral norm | 1376.51 | — | 1099.03 | 1453.07 | 7361.41 |
+| Game Fannkuch | 621.33 | — | 210.83 | 250.23 | 509.64 |
+| Stalin Tak | 524.41 | — | 53.98 | 186.59 | 146.06 |
+| Stalin Takr | 1586.07 | — | 64.76 | 231.11 | 241.00 |
+| Stalin Integ | 3814.82 | — | — | 492.45 | 522.01 |
+
+Intermediate goals: match SBCL on numeric and allocation-heavy programs
+and Chez on recursive and functional programs. Keep C targets above.
+The current daily preset includes SBCL. Chez lacks warm ports. Add
+oracle-checked Chez warm ports and missing SBCL/Chez counterparts, then
+update `DAILY`, inventory tests and documentation. Until then select
+`--arms bender-aot-native,c,rust,julia,go,sbcl,chez,zig,luajit` explicitly.
+For immediate shared coverage use `--suites game,stalin`.
+
+### P0: compare machine code before changing the compiler
+
+Read `docs/internals/sbcl-codegen-verification.md`,
+`docs/internals/sbcl-unboxing-lessons.md` and
+`docs/internals/fannkuch-sbcl-artifact-analysis.md`. Run
+`SBCL=/opt/homebrew/bin/sbcl make sbcl-codegen` outside timed runs.
+Prefer the actual measured FASL. From the integration checkout:
+
+```sh
+fasl=../wpo-runs/compare-db4b19936-24d35b3f5/master/game/sbcl/sbcl-best/nbody.fasl
+shasum -a 256 "$fasl"
+sbcl --noinform --no-sysinit --no-userinit --non-interactive --load "$fasl" --eval "(disassemble #'nbody-advance)"
+sbcl --noinform --no-sysinit --no-userinit --non-interactive --eval '(let ((*standard-output* (make-broadcast-stream))) (load "bench/stalin/ports/tak.lisp"))' --eval "(disassemble #'tak)"
+```
+
+AI-run inspection, SBCL 2.6.11 on arm64: the N-body FASL SHA-256 was
+`559bc28a16ad8a73bf2d4cd02dbc0b606df64496aacf638405300671c002e6fe`.
+`NBODY-ADVANCE` occupied 496 bytes, with `FMUL`, `FSQRT`, `FDIV` and
+no `BL` or `BLR`. The source declares specialized double arrays and
+`(safety 0)`. The separately loaded Tak source produced 276 bytes with
+fixnum comparison, tagged decrement and indirect recursive `BLR` calls.
+These observations identify hypotheses; they do not establish causes.
+
+Compare the same loop or recursive edge in Bender's emitted C and actual
+optimized machine code, plus C and Chez where available. Record toolchain,
+source and binary hashes, optimization policy, boxing, array addressing,
+guards, allocations, spills, calls, tail transfers and polls. Check whether
+the hot path actually executes. Implement equivalent general optimizations
+only with proven invariants or guarded fallback. Never copy low-safety
+assumptions into Bender. Verify VM parity, inspect the new machine code
+and repeat isolated timings before claiming improvement.
 
 ## Execute in order
 
@@ -236,8 +312,8 @@ Only after other measurements and heavy builds finish, use fresh outputs:
 
 ```sh
 run=$(mktemp -d "$PWD/build/perf.XXXXXXXX")
-make bench ARGS="--deep --arms bender-aot-native,c --jobs 1 --blocks 5 --timeout 150 --no-build-bender --out $run/off"
-make bench ARGS="--deep --arms bender-aot-native,c --jobs 1 --blocks 5 --timeout 150 --no-build-bender --wpo --out $run/on"
+make bench ARGS="--deep --arms bender-aot-native,c,sbcl,chez --jobs 1 --blocks 5 --timeout 150 --no-build-bender --out $run/off"
+make bench ARGS="--deep --arms bender-aot-native,c,sbcl,chez --jobs 1 --blocks 5 --timeout 150 --no-build-bender --wpo --out $run/on"
 python3 -B bench/wpo_compare.py "$run/off/results.csv" "$run/on/results.csv" > "$run/comparison.csv"
 ```
 
@@ -247,7 +323,9 @@ trees, stable binaries, output oracles, warmups, raw samples and recorded
 load. Use at least five accepted blocks per configuration. Investigate
 every lost, slower, flagged or missing row; comparison exit 1 requests
 review, 2 means no matches. `--jobs 4` is for quick screens only. Daily
-peers are C, Rust, Julia, Go, SBCL, Zig, LuaJIT alongside Bender Native.
+reference peers are C, Rust, Julia, Go, SBCL, Chez Scheme, Zig and LuaJIT.
+`wpo_compare.py` filters to Bender. Use both full `results.csv` files for
+the cross-language tables and label peer runs by block/configuration.
 Keep Natalie and ClojureNative as ordinary participants in deep runs.
 Preserve unsupported cells visibly and unscored.
 
