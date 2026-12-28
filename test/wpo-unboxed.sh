@@ -15,7 +15,7 @@ cleanup() {
 trap cleanup EXIT
 
 fixture=test/suite-wpo-unboxed.ben
-unset BENDER_WPO_UNBOXED BENDER_NATIVE_FORCE_DEOPT
+unset BENDER_WPO_UNBOXED BENDER_NATIVE_FORCE_DEOPT BENDER_WPO_TEST_FTZ
 export LC_ALL=C BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_QUANTUM_REFILL=0
 export BENDER_TOOLS="$PWD/tools"
 export BENDER_NATIVE_S1A=0 BENDER_NATIVE_S4=0 BENDER_NATIVE_CONT_STATIC=0
@@ -47,7 +47,14 @@ compile() (
 compile unset -c
 compile off
 compile on --ldflags '-DBENDER_WPO_UNBOXED_PROBE'
-compile boxed --ldflags '-DBENDER_WPO_UNBOXED_PROBE -DBENDER_NATIVE_LOOP_STRIPS=0'
+fp_object=
+case "$(uname -sm)" in
+    'Darwin arm64'|'Darwin x86_64'|'Linux aarch64'|'Linux x86_64')
+        fp_object="$root/unboxed-fp.o"
+        ${CC:-cc} -std=c99 -c test/wpo-unboxed-fp.c -o "$fp_object"
+        ;;
+esac
+compile boxed --ldflags "-DBENDER_WPO_UNBOXED_PROBE -DBENDER_NATIVE_LOOP_STRIPS=0 $fp_object"
 
 diff -r "$root/unset/image-native" "$root/off/image-native"
 # Canonicalize only the process-dependent list of registry names.
@@ -86,33 +93,49 @@ grep -qF 'nx_wpo_finite(nxur_)' "$c" || fail "boxed result guard missing"
 grep -qF 'nx_wpo_finite(nxuc_r' "$c" || fail "chain result guard missing"
 
 chain_name() {
-    id=$(awk -v name="wpo-chain-$1" '$2 == name {print $1}' "$gen/native-executors.txt")
-    [ -n "$id" ] || fail "chain $1 descriptor missing"
+    id=$(awk -v name="$1" '$2 == name {print $1}' "$gen/native-executors.txt")
+    [ -n "$id" ] || fail "$1 descriptor missing"
     printf 'nx_wpo_unboxed_%s' "$id"
 }
-chain_add=$(chain_name add)
-chain_mul=$(chain_name mul)
-chain_finish=$(chain_name finish)
+chain_source() {
+    awk -v head="double nxur_ = $1(" '
+        index($0, head) { body=1 }
+        body { print }
+        body && /^      goto L[0-9]+;$/ { exit }
+    ' "$c"
+}
+chain_add=$(chain_name wpo-chain-add)
+chain_mul=$(chain_name wpo-chain-mul)
+chain_finish=$(chain_name wpo-chain-finish)
 chain_c="$root/chain.c"
-awk -v head="double nxur_ = $chain_add(" '
-    index($0, head) { body=1 }
-    body { print }
-    body && /^      goto L[0-9]+;$/ { exit }
-' "$c" >"$chain_c"
+chain_source "$chain_add" >"$chain_c"
 grep -qF "= $chain_mul(nxur_, " "$chain_c" || fail "plain call did not consume a raw result"
 grep -Eq "= $chain_finish\\(nxuc_r[0-9]+_\\)" "$chain_c" || fail "fused call did not consume a raw result"
-awk '
-    /WPO raw numeric call chain/ { seen=1 }
-    seen && /^      if .* \{$/ { recovery=1 }
-    recovery && /^      }$/ { recovery=0 }
-    !recovery && /f->data\[f->stacktop\+\+\]/ { exit 1 }
-    !recovery && linked < 2 && /s\[[0-9]+\] = bender_wrap_number\(nx/ { exit 1 }
-    /NX_WPO_UNBOXED_CHAIN_HIT\(0\)/ { linked++ }
-    END { if (!seen) exit 1 }
-' "$chain_c" || fail "raw head result was published on the success path"
-
+arith_head=$(chain_name wpo-arith-head)
+arith_middle=$(chain_name wpo-arith-middle)
+arith_finish=$(chain_name wpo-arith-finish)
+arith_c="$root/arith.c"
+chain_source "$arith_head" >"$arith_c"
+grep -Eq '= NXUC_MUL\(nxur_, nxuc_in[0-9]+_1_\)' "$arith_c" || fail "arithmetic did not consume a raw call result"
+grep -Eq '= NXUC_SUB\(nxuc_m[0-9]+_, nxuc_in[0-9]+_1_\)' "$arith_c" || fail "subtraction did not consume a raw product"
+grep -Eq '= NXUC_DIV\(nxuc_m[0-9]+_, nxuc_in[0-9]+_1_\)' "$arith_c" || fail "division did not consume a raw difference"
+grep -Eq "= $arith_middle\\(nxuc_m[0-9]+_, " "$arith_c" || fail "plain call did not consume raw arithmetic"
+grep -Eq '= NXUC_MUL\(nxuc_r[0-9]+_, -2\.0\)' "$arith_c" || fail "immediate multiply did not consume a raw call result"
+grep -Eq "= $arith_finish\\(nxuc_m[0-9]+_\\)" "$arith_c" || fail "fused call did not consume raw arithmetic"
+grep -F 'nx_wpo_chain_fp_ok() && bender_native_poll_room(1)' "$c" >/dev/null || fail "chain FP guard missing"
+for source in "$chain_c" "$arith_c"; do
+    awk '
+        /WPO raw numeric call chain/ { seen=1 }
+        seen && /^      if .* \{$/ { recovery=1 }
+        recovery && /^      }$/ { recovery=0 }
+        !recovery && /f->data\[f->stacktop\+\+\]/ { exit 1 }
+        !recovery && linked < 2 && /s\[[0-9]+\] = bender_wrap_number\(nx/ { exit 1 }
+        /NX_WPO_UNBOXED_CHAIN_HIT\(0\)/ { linked++ }
+        END { if (!seen || linked != 2) exit 1 }
+    ' "$source" || fail "raw values were published on the success path: $source"
+done
 grep -qF 'goto leaf_' "$c" || fail "missing native predicate branch"
-cases='success refuse resume gc interrupt branch chain chain-recovery chain-interrupt'
+cases='success refuse resume gc interrupt branch chain chain-recovery chain-interrupt arithmetic arithmetic-recovery arithmetic-interrupt'
 for case_name in $cases; do
     ./build/bender --no-jit "$fixture" "$case_name" >"$root/$case_name.vm.out" \
         2>"$root/$case_name.vm.err" </dev/null
@@ -123,8 +146,10 @@ run() {
     shift 3
     env "$@" "$root/$mode/image" "$case_name" >"$root/$label.$case_name.out" \
         2>"$root/$label.$case_name.err" </dev/null
-    sed -e '/^wpo-unboxed boxed=/d' -e '/^wpo-unboxed linked=/d' \
-        "$root/$label.$case_name.err" >"$root/program.err"
+    if grep -q 'registration refused' "$root/$label.$case_name.err"; then
+        fail "native executor registration failed: $label/$case_name"
+    fi
+    sed '/^wpo-unboxed /d' "$root/$label.$case_name.err" >"$root/program.err"
     diff -u "$root/$case_name.vm.out" "$root/$label.$case_name.out"
     diff -u "$root/$case_name.vm.err" "$root/program.err"
 }
@@ -135,35 +160,58 @@ for case_name in $cases; do
     run boxed boxed "$case_name"
     run on forced "$case_name" BENDER_NATIVE_FORCE_DEOPT=1
     grep -qx 'wpo-unboxed boxed=0 strip=0' "$root/forced.$case_name.err"
-    if grep -q '^wpo-unboxed linked=' "$root/forced.$case_name.err"; then
+    if grep -Eq '^wpo-unboxed (linked|arithmetic)=' "$root/forced.$case_name.err"; then
         fail "forced deopt executed a chain"
     fi
 done
 run on verified gc BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
 run on verified branch BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
 run boxed verified chain-recovery BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
+run boxed verified arithmetic-recovery BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
+if [ -n "$fp_object" ]; then
+    # All operands in the interrupt case are exact normals. The live flush
+    # control alone must make the arithmetic chain decline.
+    run boxed nondefault arithmetic-interrupt BENDER_WPO_TEST_FTZ=1
+    grep -qx 'wpo-unboxed fp-test=flush-to-zero' "$root/nondefault.arithmetic-interrupt.err"
+    if grep -q '^wpo-unboxed arithmetic=' "$root/nondefault.arithmetic-interrupt.err"; then
+        fail "arithmetic chain ran with flush-to-zero enabled"
+    fi
+fi
 # A cold entry can cross the GC threshold before its first numeric call.
 # Keep the raw handoff counts exact below.
 grep -Eq '^wpo-unboxed boxed=(29|30) strip=0$' "$root/boxed.branch.err"
 grep -Eq '^wpo-unboxed boxed=(125|126) strip=0$' "$root/boxed.success.err"
-grep -qx 'wpo-unboxed boxed=1 strip=0' "$root/boxed.resume.err"
+grep -Eq '^wpo-unboxed boxed=[12] strip=0$' "$root/boxed.resume.err"
 grep -qx 'wpo-unboxed linked=40 recovered=0' "$root/boxed.success.err"
-grep -qx 'wpo-unboxed linked=0 recovered=1' "$root/boxed.resume.err"
+grep -Eq '^wpo-unboxed linked=0 recovered=[12]$' "$root/boxed.resume.err"
 grep -qx 'wpo-unboxed linked=20 recovered=0' "$root/boxed.chain.err"
 grep -Eq '^wpo-unboxed linked=[1-9][0-9]* recovered=[1-9][0-9]*$' "$root/boxed.chain-recovery.err"
 grep -Eq '^wpo-unboxed linked=[1-9][0-9]* recovered=[1-9][0-9]*$' "$root/boxed.chain-interrupt.err"
+case "$(uname -m)" in
+    arm64|aarch64|x86_64)
+        # A cold head call can refuse and retry in the boxed executor if
+        # collection is due. Every hot iteration executes four arithmetic
+        # opcodes and links both subsequent calls.
+        grep -Eq '^wpo-unboxed linked=(24|26) recovered=0$' "$root/boxed.arithmetic.err"
+        grep -Eq '^wpo-unboxed arithmetic=(48|52)$' "$root/boxed.arithmetic.err"
+        for name in arithmetic-recovery arithmetic-interrupt; do
+            grep -Eq '^wpo-unboxed linked=[1-9][0-9]* recovered=[1-9][0-9]*$' "$root/boxed.$name.err"
+            grep -Eq '^wpo-unboxed arithmetic=[1-9][0-9]*$' "$root/boxed.$name.err"
+        done
+        ;;
+esac
 grep -qx 'wpo-unboxed boxed=0 strip=0' "$root/native.refuse.err"
 grep -qx 'wpo-unboxed boxed=0 strip=0' "$root/boxed.refuse.err"
 case "$(uname -m)" in
     arm64|aarch64)
         grep -Eq '^wpo-unboxed boxed=0 strip=(125|126)$' "$root/native.success.err"
-        grep -qx 'wpo-unboxed boxed=0 strip=1' "$root/native.resume.err"
+        grep -Eq '^wpo-unboxed boxed=0 strip=[12]$' "$root/native.resume.err"
         ;;
     *)
         grep -Eq '^wpo-unboxed boxed=(125|126) strip=0$' "$root/native.success.err"
-        grep -qx 'wpo-unboxed boxed=1 strip=0' "$root/native.resume.err"
+        grep -Eq '^wpo-unboxed boxed=[12] strip=0$' "$root/native.resume.err"
         ;;
 esac
 grep -q '^interrupt [1-9][0-9]*$' "$root/native.interrupt.out"
 cat "$root/native.success.err" "$root/boxed.success.err"
-echo "WPO unboxed: shared helpers, raw call chains, exact VM differential, and disabled artifacts identical"
+echo "WPO unboxed: shared helpers, raw arithmetic across calls, exact VM differential, and disabled artifacts identical"

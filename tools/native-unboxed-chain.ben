@@ -1,10 +1,17 @@
-# AI-authored Stage 1 representation selection for straight-line calls.
-# The normal labels stay boxed and independently enterable. Only a successful
-# numeric call enters this side path, with its result in a C double.
+# AI-authored Stage 1 representation selection across straight-line calls
+# and arithmetic. The ordinary labels stay boxed and independently enterable.
 (import ./native-tvec-decode :as decode)
 
 (def- pushes '{push true push2 true push3 true})
-(def- prep '{ldc true ldu true movn true movf true push true push2 true push3 true})
+(def- copies '{movn true movf true})
+(def- loads '{ldc true ldi true ldu true})
+(def- calls '{call true call1 true})
+(def- arithmetic
+  '{add "NXUC_ADD" addim "NXUC_ADD" addd "NXUC_ADD"
+    sub "NXUC_SUB" subim "NXUC_SUB" subd "NXUC_SUB"
+    mul "NXUC_MUL" mulim "NXUC_MUL" muld "NXUC_MUL"
+    div "NXUC_DIV" divim "NXUC_DIV" divd "NXUC_DIV"})
+(defn- linked? [kind] (= kind :linked))
 
 (defn- word [d pc]
   (when (and (d :bytecode-words) (get (d :bytecode) pc))
@@ -15,9 +22,9 @@
   (def rows @[])
   (def live (merge raw))
   (var step nil)
-  # Bound both compile-time work and side-path duplication. An edge is only
-  # interesting when an argument actually uses a previous raw result.
-  (for pc start (+ start 5)
+  # A raw value from independent arithmetic is not enough to justify a
+  # linked call. Bound both the search and the generated side path.
+  (for pc start (+ start 12)
     (def row (word d pc))
     (unless row (break))
     (def op (row :op))
@@ -29,14 +36,18 @@
         (when (= op 'call1)
           (unless (empty? args) (break))
           (array/push args (get live ((row :args) 2))))
-        (when (and (nil? (get live ((row :args) 1)))
+        (when (and (calls op)
+                   (nil? (get live ((row :args) 1)))
                    (= (length args) ((sites pc) :argc))
-                   (some identity args))
+                   (some linked? args))
           (set step (assoc row :prep rows :site (sites pc))))
         (break))
-      (not (prep op)) (break)
       (pushes op) (each slot (row :uses) (array/push args (get live slot)))
-      true (put live dst (if src (get live src) nil)))
+      (arithmetic op)
+      (put live dst (if (some |(linked? (get live $)) (row :uses)) :linked :number))
+      (loads op) (put live dst nil)
+      (copies op) (put live dst (get live src))
+      true (break))
     (array/push rows row))
   (when step [step live]))
 
@@ -51,9 +62,10 @@
   (unless (some |(= 'put ($ 0)) (d :bytecode))
     (each pc (sort (keys sites))
       (unless (taken pc)
-        (when-let [head (word d pc)]
+        (when-let [head (word d pc)
+                   _ (calls (head :op))]
           (def tail @[])
-          (var raw (table (first (head :defs)) "nxur_"))
+          (var raw (table (first (head :defs)) :linked))
           (var start (+ pc 1))
           (repeat 3
             (def planned (next-call d sites start raw))
@@ -61,12 +73,15 @@
             (def [step live] planned)
             (def at (step :pc))
             (set raw live)
-            (put raw (first (step :defs)) (result at))
+            (put raw (first (step :defs)) :linked)
             (array/push tail step)
             (put taken at true)
             (set start (+ at 1)))
           (unless (empty? tail)
-            (put chains pc {:tail tail :next start}))))))
+            (put chains pc {:tail tail :next start
+                            :arithmetic (some (fn [step]
+                                                (some |(arithmetic ($ :op)) (step :prep)))
+                                              tail)}))))))
   chains)
 
 (def prelude ```
@@ -88,6 +103,80 @@ static int nx_wpo_chain_upvalue(BenderFiber *f, BenderFuncDef *d,
 }
 ```)
 
+(def arithmetic-prelude ```
+#include <string.h>
+
+#if FLT_EVAL_METHOD == 0 && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024 && \
+    (defined(__GNUC__) || defined(__clang__)) && !defined(_MSC_VER)
+# if defined(__aarch64__)
+#  define NXUC_BINARY(arm, sse, a, b) __extension__ ({ double r_; \
+     __asm__ volatile(arm " %d0, %d1, %d2" : "=w"(r_) : "w"(a), "w"(b) : "memory"); r_; })
+static inline int nx_wpo_chain_fp_ok(void) {
+  uint64_t fpcr;
+  __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
+  return fpcr == 0;
+}
+# elif defined(__x86_64__) && defined(__SSE2_MATH__)
+#  define NXUC_BINARY(arm, sse, a, b) __extension__ ({ double r_ = (a); \
+     __asm__ volatile(sse " %1, %0" : "+x"(r_) : "x"(b) : "memory"); r_; })
+static inline int nx_wpo_chain_fp_ok(void) {
+  uint32_t mxcsr;
+  uint16_t x87;
+  __asm__ volatile("stmxcsr %0" : "=m"(mxcsr));
+  __asm__ volatile("fnstcw %0" : "=m"(x87));
+  return (mxcsr & ~63u) == 0x1f80u && (x87 & 0x1f3fu) == 0x033fu;
+}
+# endif
+#endif
+
+/* One scalar binary64 instruction per opcode. Volatile asm keeps guard
+ * checks separate from the operation, which may set sticky flags. Require
+ * default controls without touching existing flags. No callbacks can
+ * change the controls inside the side path. */
+#ifdef NXUC_BINARY
+# define NXUC_ADD(a, b) NXUC_BINARY("fadd", "addsd", a, b)
+# define NXUC_SUB(a, b) NXUC_BINARY("fsub", "subsd", a, b)
+# define NXUC_MUL(a, b) NXUC_BINARY("fmul", "mulsd", a, b)
+# define NXUC_DIV(a, b) NXUC_BINARY("fdiv", "divsd", a, b)
+#else
+static inline int nx_wpo_chain_fp_ok(void) { return 0; }
+/* These arms cannot run. Keep the same generated C valid everywhere. */
+# define NXUC_ADD(a, b) ((a) + (b))
+# define NXUC_SUB(a, b) ((a) - (b))
+# define NXUC_MUL(a, b) ((a) * (b))
+# define NXUC_DIV(a, b) ((a) / (b))
+#endif
+
+#if defined(BENDER_NANBOX_64) || ((defined(__aarch64__) || defined(__x86_64__)) && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024)
+/* Classify with integer operations: a comparison with an exact subnormal
+ * can itself set an FP status bit. */
+static inline uint64_t nx_wpo_chain_magnitude(double x) {
+  uint64_t bits;
+  memcpy(&bits, &x, sizeof(bits));
+  return bits & UINT64_C(0x7fffffffffffffff);
+}
+static inline int nx_wpo_chain_finite(double x) {
+  return nx_wpo_chain_magnitude(x) < UINT64_C(0x7ff0000000000000);
+}
+static inline int nx_wpo_chain_zero(double x) {
+  return !nx_wpo_chain_magnitude(x);
+}
+#else
+static inline int nx_wpo_chain_finite(double x) {
+  return nx_wpo_finite(x);
+}
+static inline int nx_wpo_chain_zero(double x) {
+  return x == 0.0;
+}
+#endif
+
+static inline int nx_wpo_chain_number(Bender box, double *value) {
+  if (!bender_checktype(box, BENDER_NUMBER)) return 0;
+  *value = bender_unwrap_number(box);
+  return nx_wpo_chain_finite(*value);
+}
+```)
+
 (defn- boxed [operand]
   (if (operand :raw) (string "bender_wrap_number(" (operand :name) ")") (operand :name)))
 
@@ -95,16 +184,49 @@ static int nx_wpo_chain_upvalue(BenderFiber *f, BenderFuncDef *d,
   (each n (sort (keys raw))
     (out indent (slot n) " = bender_wrap_number(" (raw n) ");")))
 
-(defn- refuse [out pc raw pending]
-  # `pending` contains only already-retired pushes. Restore their snapshots,
-  # not the current contents of the source slots, then replay exactly pc.
+(defn- recover [out pc raw pending]
+  # `pending` contains only retired pushes. Restore their snapshots, not the
+  # current contents of the source slots. The VM starts at the first unretired PC.
   (materialize out "      " raw)
   (each arg pending (out "      f->data[f->stacktop++] = " (boxed arg) ";"))
   (out "      NX_WPO_UNBOXED_CHAIN_HIT(1);")
   (out "      NX_BOUNDARY(" (string pc) ");"))
 
 (defn- room [n]
-  (string "f->capacity - f->stackstart >= " n " && f->maxstack - f->stackstart >= " n))
+  (string "f->capacity - f->stackstart >= " n " && (int64_t) f->maxstack - f->stackstart >= " n))
+
+(defn- emit-arithmetic [out row raw pending]
+  (def pc (row :pc))
+  (def op (row :op))
+  (def dst (first (row :defs)))
+  (def fp-op (arithmetic op))
+  (def names @[])
+  (def checks @[])
+  (out "    NX_TICK();")
+  (eachp [i n] (row :uses)
+    (if-let [name (get raw n)]
+      (array/push names name)
+      (do
+        (def input (string "nxuc_in" pc "_" i "_"))
+        (array/push names input)
+        (array/push checks (string "!nx_wpo_chain_number(" (slot n) ", &" input ")"))
+        (out "    double " input ";"))))
+  (when (= 1 (length names)) (array/push names (string ((row :args) 2) ".0")))
+  (when (= "NXUC_DIV" fp-op)
+    (array/push checks (string "nx_wpo_chain_zero(" (last names) ")")))
+  (unless (empty? checks)
+    (out "    if (" (string/join checks " || ") ") {")
+    (recover out pc raw pending)
+    (out "    }"))
+  (def name (string "nxuc_m" pc "_"))
+  (out "    double " name " = " fp-op "(" (string/join names ", ") ");")
+  (out "    NX_RETIRE(" (string pc) "); NX_WPO_UNBOXED_ARITH_HIT();")
+  (put raw dst name)
+  (out "    if (!nx_wpo_chain_finite(" name ")) {")
+  # Finite operands can overflow. Publish the result and continue at
+  # the successor without repeating the operation.
+  (recover out (+ pc 1) raw pending)
+  (out "    }"))
 
 (defn- emit-prep [out row raw pending]
   (def pc (row :pc))
@@ -121,7 +243,7 @@ static int nx_wpo_chain_upvalue(BenderFiber *f, BenderFuncDef *d,
       # delayed slot stores, so refuse before this push if either is possible.
       (out "    if (!(" (room (+ (length pending) (length (row :uses))))
            ") || bender_native_gc_due()) {")
-      (refuse out pc raw pending)
+      (recover out pc raw pending)
       (out "    }")
       (eachp [i n] (row :uses)
         (if-let [unboxed (get raw n)]
@@ -130,17 +252,20 @@ static int nx_wpo_chain_upvalue(BenderFiber *f, BenderFuncDef *d,
             (def name (string "nxuc_arg" pc "_" i "_"))
             (out "    Bender " name " = " (slot n) ";")
             (array/push pending {:name name})))))
+    (arithmetic op) (emit-arithmetic out row raw pending)
     (= op 'ldu)
     (do
       (def args (row :args))
       (out "    if (!nx_wpo_chain_upvalue(f, d, " (string (args 1)) ", " (string (args 2))
            ", &" (slot dst) ")) {")
-      (refuse out pc raw pending)
+      (recover out pc raw pending)
       (out "    }")
       (put raw dst nil))
-    (= op 'ldc)
+    (or (= op 'ldc) (= op 'ldi))
     (do
-      (out "    " (slot dst) " = d->constants[" (string ((row :args) 1)) "];")
+      (def literal (string ((row :args) 1)))
+      (out "    " (slot dst) " = " (if (= op 'ldc) (string "d->constants[" literal "]")
+                                      (string "bender_wrap_integer(" literal ")")) ";")
       (put raw dst nil))
     true
     (if-let [name (get raw src)]
@@ -148,7 +273,7 @@ static int nx_wpo_chain_upvalue(BenderFiber *f, BenderFuncDef *d,
       (do
         (out "    " (slot dst) " = " (slot src) ";")
         (put raw dst nil))))
-  (unless (pushes op)
+  (unless (or (pushes op) (arithmetic op))
     (out "    NX_TICK(); NX_RETIRE(" (string pc) ");")))
 
 (defn emit [write chain dst]
@@ -174,11 +299,12 @@ static int nx_wpo_chain_upvalue(BenderFiber *f, BenderFuncDef *d,
          (site :code) ", " (string (site :argc)) "))")
     (out "      " (result pc) " = " (site :fn) "(" (string/join doubles ", ") ");")
     (out "    if (!nx_wpo_finite(" (result pc) ")) {")
-    (refuse out pc raw pending)
+    (recover out pc raw pending)
     (out "    }")
     # No effects or polls inside the verified leaf. A refusal leaves the
     # original call poll for the VM; a hit charges it once here.
     (out "    bender_native_poll_consume(1);")
+    (out "    bender_native_set_pc_inline(f, d->bytecode + " (string pc) ");")
     (out "    NX_RETIRE(" (string pc) "); NX_WPO_UNBOXED_HIT(0); NX_WPO_UNBOXED_CHAIN_HIT(0);")
     (put raw (first (step :defs)) (result pc)))
   (materialize out "    " raw)

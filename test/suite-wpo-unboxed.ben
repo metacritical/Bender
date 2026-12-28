@@ -73,9 +73,11 @@
 
 (defn check-resume []
   # The first call succeeds and its raw result becomes the next call's
-  # input. The second call overflows and resumes before its argument pushes.
+  # input. The second call overflows and the VM completes it with the
+  # original arguments. Allow one cold iteration to grow the fiber stack.
   (def [_ second-call] (make-callers))
-  (def result (second-call -5e307 5e-309 1))
+  (gccollect)
+  (def result (second-call -5e307 5e-309 2))
   (assert (= (- math/inf) result))
   (printf "resume %q" (fp-bits result)))
 
@@ -150,6 +152,7 @@
 
 (defn check-chain []
   (def [run] (make-chain))
+  (gccollect)
   (assert (= 14 (run 2 3 10)))
   (print "plain and fused chain results match"))
 
@@ -191,6 +194,65 @@
   (assert (all |(= 15 $) seen))
   (printf "chain interrupt %d" (length seen)))
 
+(defn make-arithmetic-chain []
+  (def wpo-arith-head (fn wpo-arith-head [x] (* x 1)))
+  (var wpo-arith-middle (fn wpo-arith-middle [x y] (* y x)))
+  (var wpo-arith-finish (fn wpo-arith-finish [x] (/ x 2)))
+  (defn wpo-arith-caller [x scale divisor bias n]
+    (var r 0)
+    (var i 0)
+    (while (< i n)
+      (set r (wpo-arith-head x))
+      (set r (/ (- (* r scale) bias) divisor))
+      (set r (wpo-arith-middle r scale))
+      (set r (wpo-arith-finish (* r -2)))
+      (++ i))
+    r)
+  [wpo-arith-caller (fn [f] (set wpo-arith-middle f))
+   (fn [f] (set wpo-arith-finish f)) wpo-arith-middle])
+
+(defn check-arithmetic-chain []
+  (def [run] (make-arithmetic-chain))
+  (assert (= -40 (run 6 4 2 4 10)))
+  (def delta (math/pow 2 -27))
+  # Rounded product is exactly 1; contraction would leave a residual.
+  (def canceled (run (+ 1 delta) (- 1 delta) 1 1 1))
+  (assert (= (fp-bits -0.0) (fp-bits canceled)))
+  (assert (= (fp-bits 0.0) (fp-bits (run -0.0 2 2 0 1))))
+  (assert (= (fp-bits -1e-323) (fp-bits (run 5e-324 2 2 0 1))))
+  (print "intervening arithmetic results match"))
+
+(defn check-arithmetic-recovery []
+  (def [run replace-middle replace-finish middle] (make-arithmetic-chain))
+  (assert (= (- math/inf) (run 1e308 2 1 0 1)))
+  (assert (= math/inf (run 1 1 -0.0 0 1)))
+  (assert (= 0 (run 1 1 math/inf 0 1)))
+  (def effects @[])
+  (def bias @{:r- (fn [_ lhs] (gccollect) (array/push effects lhs) (- lhs 4))})
+  (assert (= -40 (run 6 4 2 bias 1)))
+  (assert (deep= effects @[24]))
+  (observe-error "arithmetic recovery" (fn [] (run 6 4 :bad 4 1)))
+  (replace-middle (fn [x y] (gccollect) (array/push effects [x y]) (+ x y)))
+  (assert (= -14 (run 6 4 2 4 1)))
+  (assert (deep= effects @[24 [10 4]]))
+  (replace-middle middle)
+  (replace-finish (fn wpo-arith-error [x] (error x)))
+  (observe-error "arithmetic fused recovery" (fn [] (run 6 4 2 4 1)))
+  (print "arithmetic refusals and rebound calls match"))
+
+(defn check-arithmetic-interrupt []
+  (def [run _ replace] (make-arithmetic-chain))
+  (def done (ev/chan))
+  (def seen @[])
+  (ev/timeslice true)
+  (ev/go (fn [] (ev/give done (run 6 4 2 4 400))))
+  (ev/go (fn [] (replace (fn [x] (array/push seen x) x))))
+  (assert (= -80 (ev/take done)))
+  (ev/timeslice false)
+  (assert (< 0 (length seen) 400))
+  (assert (all |(= -80 $) seen))
+  (printf "arithmetic interrupt %d" (length seen)))
+
 (case (get (dyn :args) 1)
   "branch" (check-branch)
   "success" (successes)
@@ -201,6 +263,10 @@
   "chain" (check-chain)
   "chain-recovery" (check-chain-recovery)
   "chain-interrupt" (check-chain-interrupt)
+  "arithmetic" (check-arithmetic-chain)
+  "arithmetic-recovery" (check-arithmetic-recovery)
+  "arithmetic-interrupt" (check-arithmetic-interrupt)
   (do (successes) (refusals) (check-resume) (check-gc) (check-interrupt) (check-branch)
-      (check-chain) (check-chain-recovery) (check-chain-interrupt)))
+      (check-chain) (check-chain-recovery) (check-chain-interrupt)
+      (check-arithmetic-chain) (check-arithmetic-recovery) (check-arithmetic-interrupt)))
 (print "WPO unboxed assertions passed")
