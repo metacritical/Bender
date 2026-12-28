@@ -3,6 +3,7 @@
 (import ./cfg)
 (import ./ssa)
 (import ./provenance)
+(import ./call-targets :as targets)
 
 (def- push-counts '{push 1 push2 2 push3 3})
 (def- calls '{call true tcall true callk true calli true call1 true})
@@ -17,6 +18,16 @@
     put true puti true setu true mkscr true
     eq true eqim true neq true neqim true cmp true
     gt true gtim true gte true lt true ltim true lte true})
+
+(def- transparent-ops
+  '{noop true ret true retn true movn true movf true
+    jmp true jmpif true jmpno true jmpni true jmpnn true
+    ldn true ldt true ldf true ldi true ldc true lds true
+    push true push2 true push3 true mkarr true clo true lazyp true})
+
+(def- max-call-arity 32)
+(def- max-summary-depth 32)
+(def- summary-budget 1048576)
 
 (defn- candidates [d]
   # Keep original PCs even when CFG construction or SSA verification fails.
@@ -57,7 +68,7 @@
         (array/push work succ))))
   heights)
 
-(defn- value-facts [d graph flow]
+(defn- value-facts [d graph flow arity]
   (def constants (get d :constants []))
   (provenance/value-facts
     graph flow
@@ -66,6 +77,8 @@
         # Refuse join aliases even when the static origins agree. A loop
         # can bring different dynamic instances of one allocation to a join.
         :phi :unknown
+        :entry (when (and arity (< (record :slot) arity))
+                 [:parameter (record :slot)])
         :def (if (allocations (row :op))
                [:allocation (record :pc)]
                (let [index (case (row :op)
@@ -75,6 +88,15 @@
                  (when (types/natural? index 2147483647) [:index index])))
         nil))))
 
+(defn- read-extent [row reads facts]
+  # Zero still requires a proven array or tuple receiver for length.
+  (case (row :op)
+    'len 0
+    'inim (+ 1 ((row :args) 2))
+    'geti (+ 1 ((row :args) 2))
+    (let [key (facts ((reads 1) :value))]
+      (when (and (tuple? key) (= :index (key 0))) (+ 1 (key 1))))))
+
 (defn- read-sites [rows uses heights facts]
   (def reads (array/new-filled (length rows) nil))
   (eachp [pc row] rows
@@ -83,19 +105,186 @@
       (def receiver (facts (((uses pc) 0) :value)))
       (when (and (tuple? receiver) (= :allocation (receiver 0)))
         (def extent (heights (receiver 1)))
-        (when (number? extent)
-          (def index
-            (case op
-              'len nil
-              'inim ((row :args) 2)
-              'geti ((row :args) 2)
-              (let [key (facts (((uses pc) 1) :value))]
-                (when (and (tuple? key) (= :index (key 0))) (key 1)))))
-          (when (or (= op 'len) (and (number? index) (< index extent)))
-            (put reads pc (receiver 1)))))))
+        (def required (read-extent row (uses pc) facts))
+        (when (and (number? extent) required (<= required extent))
+          (put reads pc (receiver 1))))))
   reads)
 
-(defn- use-status [rows reads user]
+(defn- check-frame [d]
+  (def flags (get d :flags 0))
+  # NEEDSENV independently records frame capture; cfg/build also checks
+  # child metadata. Either source of evidence can veto the proof.
+  (types/require! (and (nil? (getproto d)) (types/natural? flags 2147483647)
+                       (= 0 (band flags 0x20000)))
+                  :escape-frame))
+
+(defn- fixed-arity [d]
+  (def arity (d :arity))
+  (def flags (d :flags))
+  (when (and (types/natural? arity max-call-arity)
+             (types/natural? (d :slotcount) 0x1000000)
+             (<= arity (d :slotcount)) (= arity (d :min-arity) (d :max-arity))
+             # Reject VARARG, STRUCTARG, NAMEDARGS and runtime FFI aliases.
+             (types/natural? flags 2147483647) (= 0 (band flags 0x0d010000))
+             (= false (d :vararg) (d :structarg)) (nil? (d :namedargs))
+             (indexed? (d :environments)) (empty? (d :environments)))
+    arity))
+
+(defn- call-arguments [graph heights pc arity]
+  # A push can be discharged only if every continuation consumes it at this
+  # call. Restrict the proof to a single fallthrough chain within one block.
+  # Each argument is [PC SSA-operand] or nil for a fused literal.
+  (def {:rows rows :preds preds} graph)
+  (def op ((rows pc) :op))
+  (def fused (case op 'call1 1 'callk 1 'calli 1 0))
+  (def depth (heights pc))
+  (when (and (number? depth) (= arity (+ depth fused)))
+    (def args (array/new-filled arity nil))
+    (when (= op 'call1) (put args depth [pc 1]))
+    (var left depth)
+    (var cursor pc)
+    (while (and (pos? left) (pos? cursor)
+                (deep= (preds cursor) @[(- cursor 1)])
+                (deep= [cursor] ((rows (- cursor 1)) :successors)))
+      (-- cursor)
+      (def prior-op ((rows cursor) :op))
+      (def pushed (push-counts prior-op))
+      (when (or (calls prior-op) (constructors prior-op) (= prior-op 'pusha) (= prior-op 'sig))
+        (break))
+      (when pushed
+        (-= left pushed)
+        (when (neg? left) (break))
+        (for i 0 pushed (put args (+ left i) [cursor i]))))
+    (when (zero? left) args)))
+
+(defn- argument-id [uses arg]
+  (when arg (((uses (arg 0)) (arg 1)) :value)))
+
+(defn- call-returns [uses call]
+  (if call
+    (keep |(argument-id uses ((call :args) $)) (get-in call [:summary :returns]))
+    []))
+
+(defn- alias-inputs [rows uses call-sites record]
+  (case (record :kind)
+    :def (let [pc (record :pc)]
+           (if (moves ((rows pc) :op))
+             [(((uses pc) 0) :value)]
+             (call-returns uses (call-sites pc))))
+    :phi (map |($ :value) (record :inputs))
+    :may-def [(record :input)]
+    []))
+
+(defn- call-pushes [rows call-sites]
+  (def pushes @{})
+  (each call (values call-sites)
+    (each arg (call :args)
+      (when (and arg (push-counts ((rows (arg 0)) :op)))
+        (put pushes (arg 0) true))))
+  pushes)
+
+(defn- parameter [uses facts arg]
+  (when-let [id (argument-id uses arg)]
+    (def fact (facts id))
+    (when (and (tuple? fact) (= :parameter (fact 0))) (fact 1))))
+
+(defn- require-extent [requirements param extent]
+  (types/require! (and param extent) :escape-read)
+  (put requirements param (max extent (get requirements param 0))))
+
+(defn- returned-parameters [rows flow call-sites work arity]
+  # Track direct identity flow. A read can return a contained argument,
+  # but a caller's fresh allocation must already escape to be embedded in
+  # a different argument; these summaries do not admit heap writes.
+  (def seen @{})
+  (def result @{})
+  (def records (flow :values))
+  (while (not (empty? work))
+    (def id (array/pop work))
+    (unless (seen id)
+      (put seen id true)
+      (def record (records id))
+      (if (= :entry (record :kind))
+        (when (< (record :slot) arity) (put result (record :slot) true))
+        (each input (alias-inputs rows (flow :uses) call-sites record)
+          (array/push work input)))))
+  (keys result))
+
+(defn- checked-summary [d arity budget depth summarize]
+  (try
+    (do
+      (check-frame d)
+      # Charge at least one function and the size of its slot SSA input.
+      (def cost (+ 256 (* (length (d :bytecode-words)) (max 1 (d :slotcount)))
+                   (length (d :defs))))
+      (put budget 0 (- (budget 0) cost))
+      (when (and (<= depth max-summary-depth) (>= (budget 0) 0))
+        (def graph (cfg/build d))
+        (summarize d graph (ssa/analyze graph) arity budget depth)))
+    ([_] nil)))
+
+(defn- known-calls [d graph flow heights budget depth summarize]
+  (def summaries @{})
+  (def sites @{})
+  (each {:pc pc :target target} (targets/resolve graph flow [])
+    # Only lexical children are admitted. Self calls and unresolved edges
+    # cannot bootstrap their own safety; no external summaries are accepted.
+    (when (and target (= 1 (length target)) (>= (budget 0) 0))
+      (def index (target 0))
+      (def child (get-in d [:defs index]))
+      (when-let [arity (fixed-arity child)]
+        (when-let [args (call-arguments graph heights pc arity)]
+          (unless (has-key? summaries index)
+            (put summaries index (or (checked-summary child arity budget (+ depth 1) summarize) :unknown)))
+          (def summary (summaries index))
+          (when (dictionary? summary) (put sites pc {:args args :summary summary}))))))
+  sites)
+
+(defn- summarize [d graph flow arity budget depth]
+  (def {:rows rows :reachable reachable} graph)
+  (def uses (flow :uses))
+  (def heights (stack-heights rows))
+  (def facts (value-facts d graph flow arity))
+  (def call-sites (known-calls d graph flow heights budget depth summarize))
+  (def pushes (call-pushes rows call-sites))
+  (def requirements @{})
+  (def returns @[])
+  (eachp [pc row] rows
+    (when (reachable pc)
+      (def op (row :op))
+      (cond
+        (calls op)
+        (let [call (call-sites pc)]
+          (types/require! call :escape-call)
+          (eachp [index extent] (get-in call [:summary :requirements])
+            (require-extent requirements (parameter uses facts ((call :args) index)) extent))
+          (when (= op 'tcall) (each id (call-returns uses call) (array/push returns id))))
+        (push-counts op) (types/require! (pushes pc) :escape-push)
+        (read-ops op)
+        (require-extent requirements (parameter uses facts [pc 0]) (read-extent row (uses pc) facts))
+        (= op 'ret) (array/push returns (argument-id uses [pc 0]))
+        (and (transparent-ops op) (not (constructors op))) nil
+        (error :escape-effect))))
+  {:requirements requirements :returns (returned-parameters rows flow call-sites returns arity)})
+
+(defn- allocation-calls [d graph flow heights facts]
+  (def uses (flow :uses))
+  (def sites @{})
+  (eachp [pc call] (known-calls d graph flow heights @[summary-budget] 0 summarize)
+    (def bounds @[])
+    (var valid true)
+    (eachp [index extent] (get-in call [:summary :requirements])
+      (def id (argument-id uses ((call :args) index)))
+      (def fact (get facts id))
+      (def origin (when (and (tuple? fact) (= :allocation (fact 0))) (fact 1)))
+      (def size (get heights origin))
+      (if (and (number? size) (<= extent size))
+        (when (pos? extent) (array/push bounds origin))
+        (set valid false)))
+    (when valid (put sites pc (merge call {:bounds bounds}))))
+  sites)
+
+(defn- use-status [rows reads call-sites pushes user]
   (if (= :use (user :kind))
     (let [pc (user :pc)
           op ((rows pc) :op)
@@ -103,6 +292,7 @@
       (cond
         (moves op) nil
         (and (reads pc) (= 0 operand)) nil
+        (or (pushes pc) (and (call-sites pc) (= 'call1 op) (= 1 operand))) nil
         # A key may be hashed or handed to a getter. Never treat it as
         # the receiver, even when both operands read the same SSA value.
         (or (calls op) (exposed-ops op) (and (read-ops op) (= 1 operand))) :escapes
@@ -116,14 +306,18 @@
     (put statuses id status)
     (array/push work id)))
 
-(defn- value-statuses [rows flow reads]
+(defn- value-statuses [rows flow reads call-sites]
   (def records (flow :values))
   (def uses (flow :uses))
   (def statuses (array/new-filled (length records) nil))
   (def work @[])
+  (def pushes (call-pushes rows call-sites))
   (eachp [id record] records
     (each user (record :users)
-      (note statuses work id (use-status rows reads user))))
+      (note statuses work id (use-status rows reads call-sites pushes user))))
+  (eachp [pc call] call-sites
+    (when (= 'tcall ((rows pc) :op))
+      (each id (call-returns uses call) (note statuses work id :escapes))))
   # Propagate observations backward through possible aliases. Even an
   # ambiguous join can carry an escaping object. Each status only moves
   # from unseen to unknown to escapes, keeping the traversal linear.
@@ -131,70 +325,61 @@
     (def id (array/pop work))
     (def record (records id))
     (def status (statuses id))
-    (case (record :kind)
-      :def (let [pc (record :pc)]
-             (when (moves ((rows pc) :op))
-               (note statuses work (((uses pc) 0) :value) status)))
-      :phi (each input (record :inputs)
-             (note statuses work (input :value) status))
-      :may-def (note statuses work (record :input) status)
-      nil))
+    (each input (alias-inputs rows uses call-sites record)
+      (note statuses work input status)))
   statuses)
-
-(def- transparent-ops
-  '{noop true ret true retn true movn true movf true
-    jmp true jmpif true jmpno true jmpni true jmpnn true
-    ldn true ldt true ldf true ldi true ldc true lds true
-    push true push2 true push3 true mkarr true clo true lazyp true})
 
 (defn- mark-observable [marked work pc]
   (unless (marked pc)
     (put marked pc true)
     (array/push work pc)))
 
-(defn- observable-continuations [graph reads result]
+(defn- observable-continuations [graph reads call-sites result]
   # An opaque operation may inspect the current frame (e.g. debug/stack
   # via a call), or expose it by suspending. Even slots dead in SSA may
   # still be physically present. Conservatively fence all preceding PCs.
   (def {:rows rows :preds preds :reachable reachable} graph)
   (def marked (array/new-filled (length rows) false))
-  (def strict-array-reads @{})
+  (def array-dependencies @{})
   (def work @[])
   (eachp [pc row] rows
     (when (reachable pc)
       (def op (row :op))
       (def origin (reads pc))
-      (cond
-        (and origin (or (= op 'in) (= op 'inim)) (= 'mkarr ((rows origin) :op)))
-        (do
-          # An exposed array can shrink, making its formerly in-bounds
-          # strict read an error site. Track this dependency even if the
-          # origin is only later rejected by this continuation walk.
-          (unless (strict-array-reads origin) (put strict-array-reads origin @[]))
-          (array/push (strict-array-reads origin) pc)
-          (unless (= :local (result origin)) (mark-observable marked work pc)))
-        (not (or (transparent-ops op) origin))
+      (def call (call-sites pc))
+      (def bounded-origins
+        (if (and origin (or (= op 'in) (= op 'inim))) [origin] (get call :bounds [])))
+      (each allocation bounded-origins
+        (when (= 'mkarr ((rows allocation) :op))
+          # A previously exposed array may have shrunk. Propagate loss of
+          # bounds to all dependent operations, including transitive calls.
+          (unless (array-dependencies allocation) (put array-dependencies allocation @[]))
+          (array/push (array-dependencies allocation) pc)
+          (unless (= :local (result allocation)) (mark-observable marked work pc))))
+      (unless (or (transparent-ops op) origin call)
         (mark-observable marked work pc))))
   (while (not (empty? work))
     (def pc (array/pop work))
     (each pred (preds pc)
       (when (reachable pred) (mark-observable marked work pred)))
-    (each read (get strict-array-reads pc [])
+    (each read (get array-dependencies pc [])
       (mark-observable marked work read)))
   marked)
 
 (defn- classify [d graph flow]
   (def rows (graph :rows))
   (def heights (stack-heights rows))
-  (def reads (read-sites rows (flow :uses) heights (value-facts d graph flow)))
-  (def statuses (value-statuses rows flow reads))
+  (def facts (value-facts d graph flow nil))
+  (def reads (read-sites rows (flow :uses) heights facts))
+  (def call-sites (allocation-calls d graph flow heights facts))
+  (def statuses (value-statuses rows flow reads call-sites))
   (def result @{})
   (eachp [id record] (flow :values)
     (when (= :def (record :kind))
       (def pc (record :pc))
       (when (allocations ((rows pc) :op))
         (put result pc (or (statuses id) (if (number? (heights pc)) :local :unknown))))))
-  (def observed (observable-continuations graph reads result))
+  (def observed (observable-continuations graph reads call-sites result))
   (eachp [pc _] result
     (when (and (= :local (result pc)) (some observed ((rows pc) :successors)))
       (put result pc :unknown)))
@@ -204,27 +389,26 @@
   `Return original mktup/mkarr PC -> :local, :escapes or :unknown.
 
   :local requires a fixed pending argument count and no uses except slot
-  copies and in-bounds literal get/geti/in/inim or length reads. :escapes
-  includes uses exposing or observing the aggregate even if it is not
-  retained. Unsupported uses, unreachable allocations, and allocations in
-  a captured frame are conservative. Callable aggregate access is opaque.
-  A later opaque operation can expose slots that are already dead in SSA.
+  copies, in-bounds literal reads, or verified non-retaining lexical calls.
+  Callee summaries carry length/bounds requirements and direct argument
+  return aliases through fixed-arity child calls. Pending pushes are matched
+  only along a single fallthrough chain. Copies and returns propagate escape
+  from call results, but returned aliases supply no new shape facts.
+  Unresolved calls, recursive edges and unsupported callee operations are
+  opaque; their effects can expose even slots already dead in SSA.
+  :escapes includes identity observation.
 
   CFG and SSA must match the bounded producers on this disassembly.
   Malformed, stale or over-budget evidence leaves inventoried allocation PCs
-  unknown. Constructor effects (e.g. tuple hashing), GC, polls, and
-  debugger/error-frame reconstruction require independent checks before
-  any bytecode operations are removed.`
+  unknown. Constructor effects (e.g. tuple hashing), GC, polls, call
+  instrumentation, resource failures and debugger/error-frame recovery
+  require independent checks before any bytecode operations are removed.`
   [d graph flow]
   (def out (candidates d))
   (unless (empty? out)
     (try
-      (let [flags (get d :flags 0)]
-        # NEEDSENV records frame capture independently of the child metadata
-        # checked by cfg/build. Either source of evidence can veto the proof.
-        (types/require! (and (nil? (getproto d)) (types/natural? flags 2147483647)
-                             (= 0 (band flags 0x20000)))
-                        :escape-frame)
+      (do
+        (check-frame d)
         (def checked-graph (cfg/build d))
         (when (deep= checked-graph graph)
           (def checked-flow (ssa/analyze checked-graph))
