@@ -224,6 +224,11 @@ static inline int bj_leaf_head(uint32_t op) {
  * poll and profile hook. Leave the entire target to AOT when attachment
  * is pending; no VM locals are borrowed across a call or allocation. */
 #if defined(BENDER_JIT_LOOP_PROBE) && defined(BJ_NOT_STEPPING)
+#ifdef BENDER_DIRECT_X86
+#define BJ_ARITHMETIC_SLOTS 8
+#else
+#define BJ_ARITHMETIC_SLOTS 32
+#endif
 #ifdef BENDER_NATIVE_EXECUTORS
 #define BJ_NO_PENDING_AOT (!native_here)
 #else
@@ -280,7 +285,7 @@ static inline int bj_counted_head(const uint32_t *target, int32_t delta) {
         !bender_vm.sandbox_flags && !bender_native_force_deopt && BJ_NOT_STEPPING && \
         !fiber->stack_overflowed && !(func->gc.flags & BENDER_FUNCFLAG_TRACE) && \
         !(fiber->flags & BENDER_FIBER_BREAKPOINT) && \
-        ((delta_ <= -16 && (unsigned)func->def->slotcount <= 32 && bj_leaf_head(*pc)) || \
+        ((delta_ <= -16 && (unsigned)func->def->slotcount <= BJ_ARITHMETIC_SLOTS && bj_leaf_head(*pc)) || \
          ((unsigned)func->def->slotcount <= 64 && bj_counted_head(pc, delta_)))) { \
         int advance_ = bender_vm.auto_jit_loop(pc, (unsigned)-delta_, (unsigned)func->def->slotcount, stack); \
         /* PUT commits its own PC, even if collection is not due. Native \

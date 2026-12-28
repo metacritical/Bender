@@ -11,10 +11,9 @@ static const unsigned char aj_pool[] = {
 };
 enum { AJ_LEFT = 30, AJ_RIGHT = 31 };
 #else
-/* SysV RDI frame; EAX and XMM8 reserved by aj_math. Restrict the
- * remaining SSE2 instructions to low registers (no REX prefix). */
-static const unsigned char aj_pool[] = {0,1,2,3,4,5};
-enum { AJ_LEFT = 6, AJ_RIGHT = 7 };
+/* SysV RDI frame; EAX and XMM8 reserved by aj_math. */
+static const unsigned char aj_pool[] = {0,1,2,3,4,5,6,7,9,10,11,12,13};
+enum { AJ_LEFT = 14, AJ_RIGHT = 15 };
 #endif
 enum { AJ_REGS = sizeof aj_pool, AJ_VALUES = AJ_SLOTS + AJ_OPS };
 
@@ -117,8 +116,10 @@ static void aj_transfer(AJEmitter *emit, unsigned reg, unsigned slot, int stack,
                | (stack ? 31u << 5 : 0u) | reg;
 #else
     AJEmitter q = *emit;
-    *q++ = 0xf2; *q++ = 0x0f; *q++ = store ? 0x11 : 0x10;
-    *q++ = (unsigned char)((slot < 16 ? 0x40 : 0x80) | (reg << 3) | (stack ? 4 : 7));
+    *q++ = 0xf2;
+    if (reg >= 8) *q++ = 0x44;
+    *q++ = 0x0f; *q++ = store ? 0x11 : 0x10;
+    *q++ = (unsigned char)((slot < 16 ? 0x40 : 0x80) | ((reg & 7) << 3) | (stack ? 4 : 7));
     if (stack) *q++ = 0x24; /* SIB [rsp + offset] */
     unsigned offset = slot * 8;
     if (slot < 16) *q++ = (unsigned char)offset;

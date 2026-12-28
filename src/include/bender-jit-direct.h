@@ -97,8 +97,8 @@ static inline int aj_x86_input_ok(uint64_t box, uint64_t limit) {
 }
 #else
 /* ENDBR, two stack adjustments, RET and padding; per op at most five
- * 9-byte transfers and 19 bytes of scalar math including immediates. */
-enum { AJ_CODE_WORDS = (24 + 64 * AJ_OPS) / 4 };
+ * 10-byte transfers and 20 bytes of scalar math including immediates. */
+enum { AJ_CODE_WORDS = (24 + 72 * AJ_OPS) / 4 };
 #endif
 typedef unsigned char *AJEmitter;
 static AJEmitter aj_begin(uint32_t *out) {
@@ -118,6 +118,15 @@ static AJEmitter aj_begin(uint32_t *out) {
 static void aj_slot(AJEmitter *p, unsigned s, int store) {
     (void)p; (void)s; (void)store;
 }
+#else
+static AJEmitter aj_sse(AJEmitter q, unsigned op, unsigned dst, unsigned src) {
+    *q++ = 0xf2;
+    if ((dst | src) & 8)
+        *q++ = (unsigned char)(0x40 | ((dst & 8) >> 1) | (src >> 3));
+    *q++ = 0x0f; *q++ = (unsigned char)op;
+    *q++ = (unsigned char)(0xc0 | ((dst & 7) << 3) | (src & 7));
+    return q;
+}
 #endif
 static void aj_math(AJEmitter *p, unsigned op, unsigned a, unsigned b, unsigned c, int immediate) {
     static const unsigned char ops[] = {0x58, 0x5c, 0x59};
@@ -130,17 +139,11 @@ static void aj_math(AJEmitter *p, unsigned op, unsigned a, unsigned b, unsigned 
         memcpy(q, "\xf2\x44\x0f\x2a\xc0", 5); q += 5; /* cvtsi2sd xmm8,eax */
         c = 8;
     } else if (a == c && a != b) {
-        memcpy(q, "\xf2\x44\x0f\x10", 4); q += 4;
-        *q++ = (unsigned char)(0xc0 | c);
+        q = aj_sse(q, 0x10, 8, c);
         c = 8;
     }
-    if (a != b) {
-        *q++ = 0xf2; *q++ = 0x0f; *q++ = 0x10;
-        *q++ = (unsigned char)(0xc0 | (a << 3) | b);
-    }
-    *q++ = 0xf2;
-    if (c == 8) *q++ = 0x41;
-    *q++ = 0x0f; *q++ = ops[op]; *q++ = (unsigned char)(0xc0 | (a << 3) | (c & 7));
+    if (a != b) q = aj_sse(q, 0x10, a, b);
+    q = aj_sse(q, ops[op], a, c);
 #else
     /* Both operands are read before writing the destination. */
     memcpy(q, "\xf2\x0f\x10\x40", 4); q += 4; *q++ = (unsigned char)(8 * b);

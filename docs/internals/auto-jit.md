@@ -165,7 +165,7 @@ eight-byte native stack slots with aligned stack adjustment and restoration.
 
 ARM64 reserves X0 for the frame, W9/D16 for constants and D30/D31 for
 reloads. The pool excludes D8–D15. SysV x86-64 reserves RDI for the frame,
-EAX and XMM8 for constants or alias protection, and XMM6/XMM7 for reloads.
+EAX and XMM8 for constants or alias protection, and XMM14/XMM15 for reloads.
 Both pools contain only caller-saved registers. No managed pointer lives
 in the spill area. The same rules cover arithmetic prefixes entered after
 a VM backedge poll. These regions end before control transfers; counted
