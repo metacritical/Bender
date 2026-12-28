@@ -60,7 +60,7 @@ def main():
     report["same_executor_c"] = builds["previous"]["executor"] == builds["current"]["executor"]
     if not args.compare_codegen and not report["same_executor_c"]:
         raise RuntimeError("generated C changed across runtimes")
-    if builds["current"]["work"]["chained_calls"] < 8000:
+    if builds["current"]["work"]["chained_calls"] != 16000:
         raise RuntimeError("captured calls did not execute")
     arms = list(builds)
     for block in range(-1, 12):

@@ -44,6 +44,10 @@ static void check_admission(BenderFuncDef *d) {
     BenderNativeCode candidate = STATE_CODE;
     candidate.frame_contract = BENDER_NATIVE_DEFER_PC;
     assert(!bender_native_matches(d, &candidate));
+    candidate.frame_contract = BENDER_NATIVE_CAPTURE_READ;
+    assert(!bender_native_matches(d, &candidate)); /* contains SET_UPVALUE */
+    candidate.frame_contract |= BENDER_NATIVE_LIGHT_FRAME;
+    assert(!bender_native_matches(d, &candidate));
     candidate = STATE_CODE;
     uint64_t mask = 3;
     candidate.region_mask = &mask;

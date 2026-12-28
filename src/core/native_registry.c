@@ -122,7 +122,10 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
      * promises semantics it cannot check: refuse it, shifts or not. */
     if (n->shift_boundary_contract > 2u) return 0;
     if (n->frame_contract & ~(BENDER_NATIVE_LIGHT_FRAME | BENDER_NATIVE_DEFER_PC |
-                              BENDER_NATIVE_CAPTURED_NUMERIC)) return 0;
+                              BENDER_NATIVE_CAPTURED_NUMERIC | BENDER_NATIVE_CAPTURE_READ)) return 0;
+    if ((n->frame_contract & BENDER_NATIVE_CAPTURE_READ) &&
+            (n->frame_contract != BENDER_NATIVE_CAPTURE_READ || !d->environments_length ||
+             n->known_capture_mask)) return 0;
     if (!n->region_mask || n->region_mask_words != (n->length + 63) / 64) return 0;
     if (memcmp(d->bytecode, n->words, (size_t)n->length * sizeof(uint32_t))) return 0;
     for (int32_t i = 0; i < n->constants_length; i++) {
@@ -170,7 +173,8 @@ BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNat
             case JOP_SET_UPVALUE:
                 /* AI-authored: this single store is admitted only with the
                  * complete captured-state descriptor and definition proof. */
-                if (i != 7 || !bender_native_captured_state_matches(d, n)) return 0;
+                if ((n->frame_contract & BENDER_NATIVE_CAPTURE_READ) ||
+                        i != 7 || !bender_native_captured_state_matches(d, n)) return 0;
                 last = NULL;
                 break;
             case JOP_LOAD_UPVALUE:

@@ -46,7 +46,7 @@ BENDER_WPO_STATE=1 compile on "$fixture"
 for name in native.c native-executors.txt native-continuations.txt; do
     cmp "$root/default-native/$name" "$root/off-native/$name"
 done
-if grep -q 'BENDER_NATIVE_CAPTURED_NUMERIC' "$root/off-native/native.c"; then
+if grep -Eq 'BENDER_NATIVE_CAPTURED_NUMERIC|BENDER_NATIVE_CAPTURE_READ' "$root/off-native/native.c"; then
     echo 'disabled captured-state specialization emitted native C' >&2
     exit 1
 fi
@@ -96,6 +96,7 @@ grep -Fx 'wpo-state-evidence commits=11 forced=0 storage=0 range=1 type=2 entrie
 fasta=bench/benchmarksgame/fasta.ben
 BENDER_WPO_STATE=1 compile fasta "$fasta"
 grep -q ' = nx_int_rem(wpos_result_' "$root/fasta-native/native.c"
+grep -q 'BENDER_NATIVE_CAPTURE_READ' "$root/fasta-native/native.c"
 ./build/bender --no-jit "$fasta" 1000 >"$root/fasta.vm"
 "$root/fasta" --work-profile "$root/fasta.json" 1000 >"$root/fasta.native" 2>"$root/fasta.err"
 BENDER_NATIVE_NO_CONTINUATION=1 "$root/fasta" --work-profile "$root/fasta-no-cont.json" 1000 >"$root/fasta.no-cont" 2>"$root/fasta-no-cont.err"
@@ -115,8 +116,9 @@ profile, disabled = (json.loads(Path(path).read_text()) for path in sys.argv[1:]
 rows = profile["top_native_ops"]
 active = profile["deterministic"]
 control = disabled["deterministic"]
-assert active["chained_calls"] >= 8000 and control["chained_calls"] == 0, (active, control)
-assert active["interpreted_calls"] + 8000 <= control["interpreted_calls"], (active, control)
+assert active["chained_calls"] == 16000 and control["chained_calls"] == 0, (active, control)
+assert active["interpreted_calls"] + 16000 <= control["interpreted_calls"], (active, control)
+assert active["continuation_refusals"] == 0, active
 random = next(row for row in rows if row["name"] == "gen-random")
 assert random["entries"] == 8000 and random["ops"] == 104000, random
 print(f"FASTA gen-random: {random['entries']} native entries, {random['ops']} retired words")

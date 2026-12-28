@@ -1178,11 +1178,16 @@ limits, suspension, profile events and the no-continuation switch.
 Run `make test-wpo-state`, `make test-native-call-edges` and
 `make test-native-call-resume` separately. For matched timing, build
 `ba0a36129` with `make -j4 all` in a sibling checkout named `bender-wpo`
-and run `make bench-wpo-state ARGS="--reference ../bender-wpo --out build/state-time"`
+and run `make bench-wpo-state ARGS="--reference ../bender-wpo --compare-codegen --out build/state-time"`
 in the candidate checkout. Requires Python 3, a native executor build and
-a fresh output directory. The runner checks identical WPO executor C,
+a fresh output directory. The runner records WPO executor C hashes,
 profiles 1,000 steps separately and verifies every 700,000-input output
 against the repository digest.
+
+`BENDER_WPO_STATE` also marks ordinary executors that read captured
+slots through guarded loads. The registry rejects combining this contract
+with upvalue stores or light frames. The numeric prefix shares the VM's
+exact remainder rule for integers with magnitude below 2^53.
 
 ## Phases 17–22 — optional future expansions (deferred)
 

@@ -1499,6 +1499,9 @@ typedef struct BenderNativeCode {
 #define BENDER_NATIVE_LIGHT_FRAME 1u
 #define BENDER_NATIVE_DEFER_PC 2u
 #define BENDER_NATIVE_CAPTURED_NUMERIC 4u
+/* AI-authored: ordinary frame executor with checked live upvalue loads
+ * and no SET_UPVALUE. The VM still installs the actual closure frame. */
+#define BENDER_NATIVE_CAPTURE_READ 8u
 /* For a validated captured-numeric entry only. Event-free, non-normalizing
  * borrow of environment zero, valid only until the next VM boundary. */
 BENDER_API Bender *bender_native_captured_values(BenderFiber *, BenderFuncDef *, int32_t last_slot);

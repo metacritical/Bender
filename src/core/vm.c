@@ -504,12 +504,12 @@ static int native_call_enter_impl(BenderFiber *fiber, Bender callee, int32_t arg
                           BENDER_FUNCDEF_FLAG_NEEDSENV |
                           BENDER_FUNCDEF_FLAG_STRUCTARG |
                           BENDER_FUNCDEF_FLAG_NAMEDARGS)) goto refuse;
-        /* AI-authored: light frames check individual loads. Captured numeric
+        /* AI-authored: light and read-only frames check live loads. Captured numeric
          * entries borrow the actual installed closure after the GC seam and
          * stop at PC zero if its storage cannot be safely borrowed. */
         if (!allow_capture && def->environments_length != 0 &&
                 !(NULL != def->native_code && (def->native_code->frame_contract &
-                  (BENDER_NATIVE_LIGHT_FRAME | BENDER_NATIVE_CAPTURED_NUMERIC)))) goto refuse;
+                  (BENDER_NATIVE_LIGHT_FRAME | BENDER_NATIVE_CAPTURED_NUMERIC | BENDER_NATIVE_CAPTURE_READ)))) goto refuse;
         /* funcframe's arity gate, pre-checked so it cannot fail after we
          * commit. `&opt` parameters give min_arity < max_arity with no
          * VARARG flag and omitted optionals are nil-filled by funcframe,
@@ -600,7 +600,7 @@ BENDER_API int bender_native_call_enter(BenderFiber *fiber, Bender callee, int32
             bender_unwrap_function(callee)->def->environments_length != 0 &&
             !(NULL != bender_unwrap_function(callee)->def->native_code &&
               (bender_unwrap_function(callee)->def->native_code->frame_contract &
-               (BENDER_NATIVE_LIGHT_FRAME | BENDER_NATIVE_CAPTURED_NUMERIC)))) {
+               (BENDER_NATIVE_LIGHT_FRAME | BENDER_NATIVE_CAPTURED_NUMERIC | BENDER_NATIVE_CAPTURE_READ)))) {
         bender_vm.native_continuation_refusals++;
         return 0;
     }
