@@ -1,4 +1,8 @@
 # AI-authored WPO tools preserve relative imports under tools/wpo.
+.PHONY: bench-wpo-state
+bench-wpo-state: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/wpo_state.py $(ARGS)
+
 .PHONY: bench-wpo-nest
 bench-wpo-nest: $(NATIVE_TEST_RUNTIME)
 	NBODY_WPO_NEST=1 $(PYTHON) -B bench/benchmarksgame/check-nbody-alias.py --native

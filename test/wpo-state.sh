@@ -97,16 +97,25 @@ fasta=bench/benchmarksgame/fasta.ben
 BENDER_WPO_STATE=1 compile fasta "$fasta"
 ./build/bender --no-jit "$fasta" 1000 >"$root/fasta.vm"
 "$root/fasta" --work-profile "$root/fasta.json" 1000 >"$root/fasta.native" 2>"$root/fasta.err"
+BENDER_NATIVE_NO_CONTINUATION=1 "$root/fasta" --work-profile "$root/fasta-no-cont.json" 1000 >"$root/fasta.no-cont" 2>"$root/fasta-no-cont.err"
+BENDER_GC_VERIFY=1 BENDER_HEAP_VERIFY=1 "$root/fasta" 1000 >"$root/fasta.verified" 2>"$root/fasta-verified.err"
 BENDER_NATIVE_FORCE_DEOPT=1 "$root/fasta" 1000 >"$root/fasta.forced" 2>"$root/fasta-forced.err"
 cmp "$root/fasta.vm" "$root/fasta.native"
+cmp "$root/fasta.vm" "$root/fasta.no-cont"
+cmp "$root/fasta.vm" "$root/fasta.verified"
 cmp "$root/fasta.vm" "$root/fasta.forced"
 cmp "$root/fasta.vm" bench/benchmarksgame/expected/fasta.1000.out
-python3 - "$root/fasta.json" <<'PY'
+python3 - "$root/fasta.json" "$root/fasta-no-cont.json" <<'PY'
 import json
 from pathlib import Path
 import sys
 
-rows = json.loads(Path(sys.argv[1]).read_text())["top_native_ops"]
+profile, disabled = (json.loads(Path(path).read_text()) for path in sys.argv[1:])
+rows = profile["top_native_ops"]
+active = profile["deterministic"]
+control = disabled["deterministic"]
+assert active["chained_calls"] >= 8000 and control["chained_calls"] == 0, (active, control)
+assert active["interpreted_calls"] + 8000 <= control["interpreted_calls"], (active, control)
 random = next(row for row in rows if row["name"] == "gen-random")
 assert random["entries"] == 8000 and random["ops"] == 104000, random
 print(f"FASTA gen-random: {random['entries']} native entries, {random['ops']} retired words")

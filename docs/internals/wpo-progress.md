@@ -1167,6 +1167,23 @@ with reconstructed frames, peer rebinding, and forced fallback. The
 and work separately. The experimental raw path still needs qualification
 on other recursive workloads before ordinary WPO enables it.
 
+## AI-authored captured numeric continuation qualification
+
+The VM can enter validated captured numeric descriptors through ordinary
+native call edges. The pushed frame roots the live closure before collection;
+the executor checks the environment afterwards. An unsupported environment
+resumes at callee PC zero. Existing guards still own tracing, arity, stack
+limits, suspension, profile events and the no-continuation switch.
+
+Run `make test-wpo-state`, `make test-native-call-edges` and
+`make test-native-call-resume` separately. For matched timing, build
+`ba0a36129` with `make -j4 all` in a sibling checkout named `bender-wpo`
+and run `make bench-wpo-state ARGS="--reference ../bender-wpo --out build/state-time"`
+in the candidate checkout. Requires Python 3, a native executor build and
+a fresh output directory. The runner checks identical WPO executor C,
+profiles 1,000 steps separately and verifies every 700,000-input output
+against the repository digest.
+
 ## Phases 17–22 — optional future expansions (deferred)
 
 The user may revisit these much later after Phase 16. See the
