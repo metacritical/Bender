@@ -319,8 +319,9 @@ the compiler can still decline a site.
   executable edge at a join. Loop backedges still require a polling executor.
   `band`, `bor` and `bxor` accept exact signed 32-bit operands. Other
   operands resume in the VM for dispatch or a range error.
-  For up to four consecutive verified calls, an intermediate double can
-  pass through scalar arithmetic into the next call. If a later guard fails, Bender restores
+  In a straight-line sequence of up to four verified calls, independent
+  results can stay in doubles until arithmetic combines them, even after
+  the final call. If a later guard fails, Bender restores
   the pending arguments and frame slots before resuming at that instruction.
 * **Closures.** Selected unary calls can enter a native frame after
   checking the actual closure against the expected definition. Two

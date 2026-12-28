@@ -1,7 +1,7 @@
 # Stage 1 capability review
 
 This AI-authored review follows the user's two capability lists. It
-describes the Stage 1 paths through `6244290c3`. The historical assessment
+describes the Stage 1 paths through `676fae5f2`. The historical assessment
 and recommendations remain unchanged. **Implemented** refers to the
 stated Bender scope. **Partial** means some programs use the mechanism,
 with the remaining boundary shown. **Open** indicates a missing general
@@ -13,10 +13,10 @@ with SBCL or a measured speedup.
 | Capability | Status | Execution evidence and boundary |
 |---|---|---|
 | Type inference | Partial | Slot SSA propagates numeric ranges and types. Unknown calls can still yield `any`. |
-| Flow-sensitive refinement | Partial | Proven edges and repeated tests of one SSA version affect emitted branches. Backedges discard local truth constraints. |
+| Flow-sensitive refinement | Partial | Nested tests and implied immediate comparisons affect emitted branches. Equality guards narrow argument types. Backedges preserve entry constraints only. |
 | Unboxed arithmetic | Partial | Numeric leaves and caller arithmetic use doubles. Dynamic operations can still require VM slots. |
 | Specialized arrays | Implemented | Typed vectors have specialized access and guarded bounds paths. Ordinary mutable arrays retain tagged elements. |
-| Representation selection | Partial | Conversion costs guide numeric joins in acyclic SSA. Programs can still cross boxed boundaries repeatedly. |
+| Representation selection | Partial | Conversion costs guide numeric joins in acyclic SSA. Native truth-only Boolean/number joins use a predicate bit. Mixed payloads still require fallback. |
 | Native calling conventions | Partial | Checked double helpers and light frames coexist. Light-frame arguments and slots are tagged. |
 | Inlining | Partial | Guarded leaf and early SSA inlining have size and effect limits. |
 | Stack allocation | Partial | Fixed storage covers selected small arrays and tuples. Escaping values need managed identity. |

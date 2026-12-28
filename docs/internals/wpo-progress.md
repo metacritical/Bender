@@ -5,6 +5,29 @@ the 28 December 2026 response verbatim, including historical local links.
 Use the [site edition](../benchmark-performance.md) for portable data links.
 Keep follow-up measurements and implementation changes separate from this archive.
 
+## Stage 1 after `e703669d1`
+
+AI-authored changes through `676fae5f2`, tested on Apple ARM64:
+
+* Slot SSA intersects bounded sets of dominating branch facts. Entry
+  guards survive loop backedges; local definitions lose their old facts.
+  `make test-wpo-notes` checks diagnostics and artifact identity.
+* A numeric leaf can use a Boolean/number join as a predicate. The mixed
+  fixture recorded 33 loop-strip calls and one boxed caller hit, zero
+  with forced fallback. `make test-wpo-register-c` also passed with
+  `REGISTER_ARCH='-arch x86_64'` under Rosetta.
+* Independent guarded calls can contribute operands to the same raw
+  expression, including arithmetic following the last call. The wide
+  fixture recorded 48 linked transfers and 70 arithmetic operations
+  with strips disabled. Run `make test-wpo-unboxed` and then
+  `make test-wpo-unboxed-parity`.
+* On macOS ARM64 in a fresh checkout, `make DIRECT_JIT_LOOPS=1
+  test-direct-jit-regions` recorded 19 entries and 1,847 iterations on
+  the descending fixture. `make DIRECT_JIT_LOOPS=1 test-direct-jit`
+  compared 1,024 exits in each direction, checking the complete frame,
+  resume PC and remaining poll credit. These are execution counts;
+  elapsed-time improvements have not been established.
+
 ## Published implementation at 02bae21bb
 
 The [architecture guide](../architecture.md) summarizes the deployed compiler
