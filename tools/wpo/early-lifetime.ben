@@ -1,0 +1,263 @@
+# AI-authored aggregate lifetime and local scalar-replacement admission.
+(import ./early-inter-flow :as inter)
+(import ./early-lifetime-cfg :as cfg)
+(import ./early-facts :as semantic)
+(import ./early-verify :as verifier)
+
+(def default-work-limit 2097152)
+(def- allocation {:pair true :closure true})
+(def- forwards {:bind true :read true :move true})
+(def- escaping
+  {:visible true :unknown-alias true :opaque-frame true :opaque-call true
+   :owner-return true :open-return true :unproved-capture true
+   :incomplete-capture true :container-escape true :unsafe-hash true})
+(def- materialize
+  {:capture true :contained true :identity-use true :whole-value-use true
+   :recovery true :container-recovery true})
+(def- frame
+  {:argument-transfer true :return-transfer true :cross-frame true
+   :loop-carried true})
+
+(defn- need [ok reason]
+  (unless ok (error reason)))
+
+(defn- append! [lists node item]
+  (unless (lists node) (put lists node @[]))
+  (array/push (lists node) item))
+
+(defn- note! [state node reason]
+  (def origins (get (state :aliases) node []))
+  ((state :spend) (length origins))
+  (each origin origins
+    (put ((state :reasons) origin) reason true)))
+
+(defn- use! [state node site]
+  (when ((state :aliases) node) (append! (state :uses) node site)))
+
+(defn- contain! [state container node reason]
+  (note! state node reason)
+  (def contains (state :contains))
+  (each origin (get (state :aliases) node [])
+    ((state :spend) 1)
+    (unless (contains container) (put contains container @{}))
+    (put (contains container) origin true)))
+
+(defn- opaque? [flow path]
+  (def effects (get-in flow [:effects path]))
+  (or (has-value? effects :unknown) (has-value? effects :suspend)))
+
+(defn- index! [state graphs]
+  (def {:solution solution :rows rows :spend spend :reasons reasons :aliases aliases
+        :bindings bindings :constructors constructors} state)
+  (eachp [path graph] graphs
+    (spend (+ 1 (length path)))
+    (each row (graph :values)
+      (spend 1)
+      (def {:id id :op op :binding binding :child-path child} row)
+      (when (allocation op)
+        (put rows [path id] row)
+        (put reasons [path id] @{}))
+      (when (and (or (= :param op) (= :bind op)) binding)
+        (put bindings [path binding] row))
+      (when (and (= :closure op) (graphs child))
+        (put constructors child row))))
+  (eachp [node value] (solution :values)
+    (spend (+ 1 (length (value :aliases))))
+    (def tracked (filter rows (value :aliases)))
+    (unless (empty? tracked)
+      (put aliases node tracked)
+      (when (value :unknown-alias?) (note! state node :unknown-alias))
+      (when (> (length (value :aliases)) 1) (note! state node :mixed-alias))
+      (each [owner id] tracked
+        (when (not= owner (node 0))
+          (put (reasons [owner id]) :cross-frame true)))))
+  (eachp [origin flags] reasons
+    (spend 1)
+    (def path (origin 0))
+    (def value (get-in solution [:values origin]))
+    (when (= :escapes (value :escape)) (put flags :visible true))
+    (when (and (value :materialize) (= :local (value :escape)))
+      (put flags :capture true))
+    (when (opaque? solution path) (put flags :opaque-frame true))
+    (unless (empty? (solution :refusals)) (put flags :incomplete-capture true))))
+
+(defn- capture! [state path row]
+  (def {:owner-path owner :binding binding :id id} row)
+  (def spend (state :spend))
+  (def declaration
+    (when (and (tuple? owner) (< (length owner) (length path))
+               (= owner (tuple/slice path 0 (length owner))))
+      ((state :bindings) [owner binding])))
+  (if declaration
+    (do
+      (def node [owner (declaration :id)])
+      (when ((state :aliases) node)
+        # A forwarded capture is contained by each intervening closure,
+        # including those that don't have a capture row of their own.
+        (for depth (+ 1 (length owner)) (+ 1 (length path))
+          (spend (+ 1 depth))
+          (def child (tuple/slice path 0 depth))
+          (if-let [constructor ((state :constructors) child)]
+            (do
+              (def parent (tuple/slice path 0 (dec depth)))
+              (contain! state [parent (constructor :id)] node :capture)
+              (when (= owner parent)
+                (use! state node [(constructor :block) (constructor :id)])))
+            (note! state node :unproved-capture)))))
+    (note! state [path id] :unproved-capture)))
+
+(defn- return! [state path node]
+  (def open? (get-in state [:solution :open-entries path]))
+  (each origin (get (state :aliases) node [])
+    ((state :spend) 1)
+    (def flags ((state :reasons) origin))
+    (put flags (if (= path (origin 0)) :owner-return :return-transfer) true)
+    (when open? (put flags :open-return true))))
+
+(defn- scan! [state path row]
+  (def {:id id :op op :args args :block block} row)
+  (def {:solution solution :spend spend :aliases aliases} state)
+  (def site [path id])
+  (spend (+ 1 (length args)))
+  (when (= :capture op) (capture! state path row))
+  (when (and (= :pair op)
+             (not (all |(semantic/hash-safe-type? (get-in solution [:facts [path $] :type])) args)))
+    (note! state site :unsafe-hash))
+  (def target (get-in solution [:targets site]))
+  (eachp [position arg] args
+    (def node [path arg])
+    (when (aliases node)
+      (use! state node (if (= :phi op) [((row :preds) position) nil block] [block id]))
+      (cond
+        (forwards op) nil
+        (= :phi op) (note! state node :phi-use)
+        (= :pair-get op) (note! state node :projection)
+        (= :return op) (return! state path node)
+        (= :closure op) (contain! state site node :capture)
+        (= :pair op) (contain! state site node :contained)
+        (= :call op)
+        (cond
+          (or (nil? target) (opaque? solution target)) (note! state node :opaque-call)
+          (pos? position) (note! state node :argument-transfer))
+        (verifier/binary? op) (note! state node :identity-use)
+        (note! state node :whole-value-use)))))
+
+(defn- crossings! [state graphs]
+  (def {:spend spend :uses uses :rows rows} state)
+  (def cyclic @{})
+  (eachp [path graph] graphs
+    (def control (cfg/prepare graph spend))
+    (each row (graph :values)
+      (spend 1)
+      (def node [path (row :id)])
+      (when (and (rows node) (cfg/in-loop? control (row :block)))
+        (put cyclic node true))
+      (when-let [links (uses node)]
+        (def crossed (cfg/crossings control row links spend))
+        (when (crossed :carried?) (note! state node :loop-carried))
+        (when (crossed :recovery?) (note! state node :recovery)))))
+  cyclic)
+
+(defn- spread-containment! [state]
+  (def {:contains contains :reasons reasons :spend spend} state)
+  (def pending @[])
+  (defn enqueue [origin reason]
+    (def inherited
+      (cond (escaping reason) :container-escape
+            (has-value? [:recovery :container-recovery] reason) :container-recovery
+            (= :loop-carried reason) :loop-carried))
+    (when (and inherited (contains origin)) (array/push pending [origin inherited])))
+  (eachp [origin flags] reasons
+    (spend (+ 1 (length flags)))
+    (each flag (keys flags) (enqueue origin flag)))
+  (while (not (empty? pending))
+    (def [container requirement] (array/pop pending))
+    (each inner (keys (contains container))
+      (spend 1)
+      (def flags (reasons inner))
+      (unless (flags requirement)
+        (put flags requirement true)
+        (enqueue inner requirement)))))
+
+(defn- report-origin [flags cyclic?]
+  (def requirements (tuple #@(sort (keys flags))))
+  (def class
+    (cond (some escaping requirements) :escape-or-unknown
+          (some materialize requirements) :materialize
+          (some frame requirements) :frame-lifetime
+          :local-ssa))
+  {:class class :requirements requirements
+   :loop (cond (flags :loop-carried) (if cyclic? :carried :live-across-loop)
+               cyclic? :iteration-local
+               :outside-loop)})
+
+(defn- plan [batch flow limit]
+  (need (and (not (abstract? limit)) (number? limit)
+             (= limit (math/floor limit)) (<= 0 limit default-work-limit))
+        :lifetime-limit)
+  (var work 0)
+  (defn spend [amount]
+    (+= work amount)
+    (need (<= work limit) :lifetime-budget))
+  (def state {:solution flow :rows @{} :reasons @{} :aliases @{} :contains @{}
+              :bindings @{} :constructors @{} :uses @{} :spend spend})
+  (def graphs @{})
+  (each graph batch
+    (unless (graph :refusal) (put graphs (graph :path) graph)))
+  (index! state graphs)
+  (eachp [path graph] graphs
+    (each row (graph :values) (scan! state path row)))
+  (def cyclic (crossings! state graphs))
+  (spread-containment! state)
+  (def origins @{})
+  (eachp [origin row] (state :rows)
+    (when (= :pair (row :op))
+      (put origins origin (report-origin ((state :reasons) origin) (cyclic origin)))))
+  {:ok true :origins (table/to-struct origins) :solution flow :work work})
+
+(defn analyze
+  `Classify runtime pair allocation sites [path id] in one fresh semantic
+   batch. Uses all-CFG-arm alias/visibility facts from early-inter-flow,
+   including its fixed point across recursive argument and return edges.
+   Constants are not allocations. Closures are tracked internally so their
+   lifetime and visibility constrain everything they capture.
+
+   :origins entries give :class, :requirements and :loop. :local-ssa has
+   no modeled requirement to keep a boxed aggregate; :frame-lifetime needs
+   a value through a closed call/return or other frame use. :materialize
+   covers capture, containment, whole-value use or live recovery state.
+   :escape-or-unknown cannot be confined to the allocating frame. These
+   classes are conservative: origins are context-insensitive site keys.
+   :loop describes semantic uses across CFG feedback edges, not object
+   identity or physical VM slot liveness. :iteration-local does not imply
+   safety when :class requires materialization or escape.
+
+   The result contains the fresh :solution; both are for this exact batch
+   and must be recomputed after any edit. No native stack allocation, VM
+   frame state maps, ABI or deoptimization recipes are certified here.
+   Refusal publishes no partial lifetime facts.`
+  [batch &opt work-limit]
+  (def flow (inter/analyze batch))
+  (if (flow :ok)
+    (try (plan batch flow (or work-limit default-work-limit))
+      ([why] {:ok false :reason (if (keyword? why) why :lifetime-input)}))
+    flow))
+
+(defn pair-decision
+  `Admission gate for the existing single-origin, forward-and-project
+   early-pair rewrite. Consume only with the batch analyzed by report.
+   On success the rewrite still owns ID remapping, projection semantics,
+   recovery recipes and post-rewrite verification.`
+  [report path id]
+  (cond
+    (not (dictionary? report)) {:ok false :reason :lifetime-input}
+    (not (report :ok)) {:ok false :reason (or (report :reason) :lifetime-input)}
+    (if-let [origin (get-in report [:origins [path id]])]
+      (let [{:class class :requirements requirements} origin]
+        (cond
+          (not= :local-ssa class) {:ok false :reason class}
+          (has-value? requirements :phi-use) {:ok false :reason :phi-use}
+          (has-value? requirements :mixed-alias) {:ok false :reason :mixed-alias}
+          (not (has-value? requirements :projection)) {:ok false :reason :no-projection}
+          {:ok true}))
+      {:ok false :reason :not-an-allocation})))

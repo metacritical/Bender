@@ -1,0 +1,232 @@
+# AI-authored lifetime regressions over compiler-produced semantic SSA.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-lifetime :as lifetime)
+(import ../tools/wpo/early-pair :as pair)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (put env :wpo-ssa @[])
+  [(compile form env "early-lifetime.ben") (env :wpo-ssa)])
+
+(defn analyzed [batch]
+  (def report (lifetime/analyze batch))
+  (assert (report :ok) (string/format "lifetime analysis failed: %q" report))
+  report)
+
+(defn sites [batch path op]
+  (def graph (find |(= path ($ :path)) batch))
+  (map |[path ($ :id)] (filter |(= op ($ :op)) (graph :values))))
+
+(defn origins [batch path]
+  (sites batch path :pair))
+
+(defn check [report origin class loop-kind & reasons]
+  (def info (get-in report [:origins origin]))
+  (assert (and info (= class (info :class)) (= loop-kind (info :loop))
+               (all |(has-value? (info :requirements) $) reasons))
+          (string/format "unexpected lifetime for %q: %q" origin info)))
+
+(defn decision [report [path id]]
+  (lifetime/pair-decision report path id))
+
+(def [local local-batch]
+  (capture '(fn [flag]
+              (def p [(+ 20 1) (* 3 4)])
+              (def alias p)
+              (if flag (get alias 0) (get p 1)))))
+(def local-report (analyzed local-batch))
+(def [local-site] (origins local-batch [0]))
+(check local-report local-site :local-ssa :outside-loop :projection)
+(assert ((decision local-report local-site) :ok))
+(def rewritten (pair/rewrite local-batch (local-report :solution)))
+(assert (and (rewritten :ok) (= 1 (rewritten :count))
+             (empty? ((analyzed (rewritten :batch)) :origins)))
+        "a real rewrite consumes the fresh solution and removes the admitted site")
+(assert (= [21 12] [((local) true) ((local) false)]))
+(def revised
+  (map (fn [graph]
+         (if (= [0] (graph :path))
+           (assoc graph :values
+             (map |(if (= :return ($ :op)) (assoc $ :args [(local-site 1)] :type :any) $)
+                  (graph :values)))
+           graph))
+       local-batch))
+(check (analyzed revised) local-site :escape-or-unknown :outside-loop :owner-return)
+(assert ((decision (analyzed local-batch) local-site) :ok)
+        "the same path and SSA ID in a revised graph does not reuse an old lifetime")
+
+(def [forward forward-batch]
+  (capture '(do (def relay (fn [next again value] (if again value (next next true value))))
+                (def ignore (fn [_] 9))
+                (ignore (relay relay false [(+ 1 2) 4])))))
+(def forward-report (analyzed forward-batch))
+(def [forward-site] (origins forward-batch []))
+(def [self-edge] (sites forward-batch [0] :call))
+(check forward-report forward-site :frame-lifetime :outside-loop
+       :argument-transfer :return-transfer :cross-frame)
+(assert (= [0] (get-in forward-report [:solution :targets self-edge])))
+(assert (has-value? (get-in forward-report [:solution :values (first (sites forward-batch [] :call)) :aliases])
+                    forward-site)
+        "the recursive callee's result aliases the original caller allocation")
+(assert (= :frame-lifetime ((decision forward-report forward-site) :reason)))
+(assert (= 9 (forward)))
+
+(def [mutual mutual-batch]
+  (capture '(do (def left (fn [f g done value] (if done value (g f g true value))))
+                (def right (fn [f g done value] (if done (f f g true value) nil)))
+                (def ignore (fn [_] 11))
+                (ignore (left left right false [(+ 1 2) 4])))))
+(def mutual-report (analyzed mutual-batch))
+(check mutual-report (first (origins mutual-batch [])) :frame-lifetime :outside-loop
+       :argument-transfer :return-transfer)
+(assert (= 11 (mutual)))
+(assert (= [1] (get-in mutual-report [:solution :targets (first (sites mutual-batch [0] :call))])))
+(assert (= [0] (get-in mutual-report [:solution :targets (first (sites mutual-batch [1] :call))])))
+(assert (deep= (mutual-report :origins) ((analyzed (reverse mutual-batch)) :origins)))
+
+(def [returned returned-batch]
+  (capture '(do (def make (fn [] [(+ 1 2) 4]))
+                (def ignore (fn [_] 7))
+                (ignore (make)))))
+(def returned-report (analyzed returned-batch))
+(check returned-report (first (origins returned-batch [0])) :escape-or-unknown :outside-loop :owner-return)
+(assert (= 7 (returned)) "private callers do not extend the allocating frame")
+
+(def [captured captured-batch]
+  (capture '(fn []
+              (def p [(+ 1 2) 4])
+              (def relay (fn []
+                           (def read-it (fn [] p))
+                           (read-it)))
+              (relay)
+              7)))
+(def captured-report (analyzed captured-batch))
+(def [captured-site] (origins captured-batch [0]))
+(check captured-report captured-site :materialize :outside-loop :capture :return-transfer)
+(assert (= 7 ((captured))))
+
+(def [nested nested-batch]
+  (capture '(do (def make (fn [] [[(+ 1 2) 4] 5])) (make) 7)))
+(def nested-report (analyzed nested-batch))
+(def [inner outer] (origins nested-batch [0]))
+(check nested-report inner :escape-or-unknown :outside-loop :contained :container-escape)
+(check nested-report outer :escape-or-unknown :outside-loop :owner-return)
+(assert (= 7 (nested)))
+
+(def [merged merged-batch]
+  (capture '(fn [flag]
+              (def unused (if flag [(+ 1 2) 4] [(+ 4 5) 6]))
+              17)))
+(def merged-report (analyzed merged-batch))
+(def merged-sites (origins merged-batch [0]))
+(assert (= 2 (length merged-sites)))
+(each site merged-sites
+  (check merged-report site :local-ssa :outside-loop :phi-use :mixed-alias)
+  (assert (= :phi-use ((decision merged-report site) :reason))))
+(assert (= [17 17] [((merged) true) ((merged) false)]))
+
+(def [iterate-thunk iterate-batch]
+  (capture '(fn [again]
+              (var repeat? again)
+              (var answer 0)
+              (while repeat?
+                (def p [(+ 1 2) 4])
+                (set answer (get p 0))
+                (set repeat? false))
+              answer)))
+(def iterate-report (analyzed iterate-batch))
+(def [iterate-site] (origins iterate-batch [0]))
+(check iterate-report iterate-site :local-ssa :iteration-local :projection)
+(assert ((decision iterate-report iterate-site) :ok))
+(assert (= [0 3] [((iterate-thunk) false) ((iterate-thunk) true)]))
+
+(def [carry carry-batch]
+  (capture '(fn [again]
+              (var repeat? again)
+              (var result nil)
+              (while repeat?
+                (set result [(+ 1 2) 4])
+                (set repeat? false))
+              (if result :allocated :initial))))
+(def carry-report (analyzed carry-batch))
+(check carry-report (first (origins carry-batch [0])) :materialize :carried
+       :phi-use :loop-carried :recovery :whole-value-use)
+(assert (= [:initial :allocated] [((carry) false) ((carry) true)]))
+
+(def [invariant invariant-batch]
+  (capture '(fn [again]
+              (var repeat? again)
+              (var answer 0)
+              (def p [(+ 1 2) 4])
+              (while repeat?
+                (set answer (get p 0))
+                (set repeat? false))
+              answer)))
+(check (analyzed invariant-batch) (first (origins invariant-batch [0]))
+       :materialize :live-across-loop :recovery)
+(assert (= [0 3] [((invariant) false) ((invariant) true)]))
+
+(def [recovery recovery-batch]
+  (capture '(fn []
+              (def checkpoint (fn [] 9))
+              (def p [(+ 1 2) 4])
+              (checkpoint)
+              (get p 0))))
+(def recovery-report (analyzed recovery-batch))
+(check recovery-report (first (origins recovery-batch [0])) :materialize :outside-loop
+       :projection :recovery)
+(assert (= 3 ((recovery))))
+
+(def [disjoint disjoint-batch]
+  (capture '(fn [flag]
+              (def checkpoint (fn [] 9))
+              (def p [(+ 1 2) 4])
+              (if flag (get p 0) (checkpoint)))))
+(check (analyzed disjoint-batch) (first (origins disjoint-batch [0]))
+       :local-ssa :outside-loop :projection)
+(assert (= [3 9] [((disjoint) true) ((disjoint) false)]))
+
+(def [joined joined-batch]
+  (capture '(fn [flag]
+              (def checkpoint (fn [] 9))
+              (def p [(+ 1 2) 4])
+              (if flag (checkpoint) nil)
+              (get p 0))))
+(check (analyzed joined-batch) (first (origins joined-batch [0]))
+       :materialize :outside-loop :projection :recovery)
+(assert (= [3 3] [((joined) true) ((joined) false)]))
+
+(def [opaque opaque-batch]
+  (capture '(fn [observe]
+              (def checkpoint (fn [f] (f)))
+              (def p [(+ 1 2) 4])
+              (checkpoint observe)
+              (get p 0))))
+(check (analyzed opaque-batch) (first (origins opaque-batch [0]))
+       :escape-or-unknown :outside-loop :opaque-frame :visible)
+(var observed nil)
+(assert (= 3 ((opaque) (fn []
+                        (def frame (find |(get-in $ [:locals 'p]) (debug/stack (fiber/current))))
+                        (set observed (get-in frame [:locals 'p]))))))
+(assert (= [3 4] observed) "an opaque callee observes a pair that it was never passed")
+
+(def [identity-thunk identity-batch]
+  (capture '(fn []
+              (def p [(+ 1 2) 4])
+              (= p p))))
+(check (analyzed identity-batch) (first (origins identity-batch [0]))
+       :escape-or-unknown :outside-loop :identity-use)
+(assert ((identity-thunk)))
+
+(def [unknown unknown-batch] (capture '(fn [x] (get [x (+ 1 2)] 1))))
+(check (analyzed unknown-batch) (first (origins unknown-batch [0]))
+       :escape-or-unknown :outside-loop :unsafe-hash :opaque-frame)
+(assert (= 3 ((unknown) stdout)))
+
+(def incomplete (tuple #@local-batch {:path [1] :refusal :unavailable}))
+(check (analyzed incomplete) local-site :escape-or-unknown :outside-loop :incomplete-capture)
+(assert ((decision (analyzed local-batch) local-site) :ok) "a refused batch does not poison fresh facts")
+(assert (= {:ok false :reason :lifetime-budget} (lifetime/analyze local-batch 1)))
+(assert (= :not-an-allocation ((lifetime/pair-decision local-report [0] 0) :reason)))
+(end-suite)
