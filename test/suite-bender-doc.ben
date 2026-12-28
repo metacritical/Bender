@@ -218,8 +218,7 @@
 (def core-rows (first (peg/match json-grammar (string (slurp (string core-dir "/search-index.json"))))))
 (assert (> (length core-rows) 900) "core search index is populated")
 (assert (find |(= ($ 0) "string/slice") core-rows) "core index has string/slice")
-(each [module alias member] [["bender.clj.spec.alpha" "s" "conform"]
-                            ["bender.thread" "thread" "some->"]]
+(each [module alias member] [["bender.clj.spec.alpha" "s" "conform"]]
   (def name (string module "/" member))
   (def escaped-name (string/slice (search/json-string name) 1 -2))
   (def index-row (find |(= escaped-name ($ 0)) core-rows))
@@ -235,11 +234,13 @@
 (assert (not (find |(string/has-prefix? "bender.ui/" ($ 0)) core-rows)) "no invented UI API")
 (assert (not (os/stat (string proj "/m-bender.clj.core.html"))) "user project docs stay isolated")
 (each [old target member] [["bender.clj.core" "core" "transduce"]
+                           ["bender.thread" "core" "some->"]
                            ["bender.math.linalg" "linalg" "linalg/matmul"]
                            ["bender.ml" "ml" "ml/linear"]]
   (assert (contains? (string (slurp (string core-dir "/m-" old ".html")))
                      (string "url=m-" target ".html")))
-  (assert (find |(= member ($ 0)) core-rows))
+  (def encoded (string/slice (search/json-string member) 1 -2))
+  (assert (find |(and (= encoded ($ 0)) (= target ($ 2))) core-rows))
   (assert (not (find |(= old ($ 2)) core-rows))))
 (def clj-exports (require "bender.clj.core"))
 (def clj-recorded

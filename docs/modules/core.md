@@ -10,6 +10,10 @@ Only distinct variants have separate entries: `map` eagerly returns an
 array for array input, while `clj/map` returns a lazy sequence. Shared
 helpers such as `clj/nth` are documented once under `nth`.
 
+`some->`, `some->>`, `cond->` and `cond->>` need no import. Existing
+programs using `(import bender.thread :as thread)` can keep their
+qualified calls. `thread/new` and `thread/join` operate on OS threads.
+
 The Clojure-style forms are part of the core too: `defn` with several arities,
 `letfn`, `doseq`, `dotimes`, `cond->`, `some->`, `when-some`, `if-some`,
 `assoc`, `adjust`, `into`, `conj`, `select-keys` and the other names in the
