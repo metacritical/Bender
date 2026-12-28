@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 from . import takr
@@ -284,24 +285,37 @@ def run_case(case, arms, source, out, blocks, timeout, env):
     return {arm: rows[arm] for arm in arms}
 
 
-def run(source, out, arms, blocks, timeout, base_env):
+def run(source, out, arms, blocks, timeout, base_env, jobs=1):
     source = source_directory(source)
     out.mkdir(parents=True, exist_ok=False)
     env = {**base_env, 'BENDER_NO_PROFILE': '1', 'BENDER_JIT_LOOPS': '1'}
     for variable in ('RUBYOPT', 'RUBYLIB', 'BENDER_PROFILE', 'BENDER_AUTO_PGO'):
         env.pop(variable, None)
     results = {}
-    receipt = {'source': str(source), 'blocks': blocks, 'arms': arms, 'results': results, 'inputs': {}}
+    receipt = {'source': str(source), 'blocks': blocks, 'arms': arms, 'results': results, 'inputs': {}, 'jobs': jobs}
     sources = {f'{case}.sc' for case in CASES}
     fixtures = {item for names in INPUTS.values() for item in names}
     for name in sorted(sources | fixtures):
         path = source / name
         if path.is_file():
             receipt['inputs'][name] = digest(path.read_bytes())
-    for case in CASES:
+    def one(case):
         print(f'[stalin] {case}', flush=True)
-        results[case] = run_case(case, arms, source, out, blocks, timeout, env)
+        return run_case(case, arms, source, out, blocks, timeout, env)
+
+    def publish(case, result):
+        results[case] = result
+        receipt['results'] = {k: results[k] for k in CASES if k in results}
         temporary = out / 'results.tmp'
         temporary.write_text(json.dumps(receipt, indent=2) + '\n')
         temporary.replace(out / 'results.json')
+
+    if jobs == 1:
+        for case in CASES:
+            publish(case, one(case))
+    else:
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            pending = {pool.submit(one, case): case for case in CASES}
+            for future in as_completed(pending):
+                publish(pending[future], future.result())
     return receipt

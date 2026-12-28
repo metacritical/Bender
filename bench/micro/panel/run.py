@@ -10,6 +10,7 @@ import argparse, datetime, importlib.util, json, os, platform, subprocess, sys, 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import analyze, apple_matrix, bender_modes, langs, measure, peer_micros, ruby_native  # noqa: E402
+from bench_workers import ordered
 from clean_builds import OutputBusy, lock_output  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(HERE, '../../..'))
@@ -66,19 +67,21 @@ def run_eight_row(ctx, ready, blocks, smoke):
         seq = order[k:] + order[:k]
         if b % 2 == 1:
             seq = list(reversed(seq))
-        for l in seq:
+        def measure_language(l):
             cmd, env = ready[l]
             if l in failures:
                 r = peer_micros.run(ctx, l, cmd, env, spin_bin, failures[l])
                 samples[l].append(dict(r, block=b))
                 log(f'[run] block {b} {l}: rows={len(r["rows"])}')
-                continue
+                return
             r = measure.run_once(cmd, env, spin_bin)
             rows = measure.parse_rows(r['stdout'])
             ok = r['rc'] == 0 and all(x in rows for x in analyze.ROWS)
             samples[l].append({'block': b, 'rc': r['rc'], 'rows': rows, 'rss_bytes': r['rss_bytes'],
                                'wall_s': r['wall_s'], 'stderr_tail': r['stderr_tail']})
             log(f'[run] block {b} {l}: rc={r["rc"]} rows={len(rows)}{"" if ok else "  <-- FAILED"}')
+        # Each language owns its own sample list. Finish a block before rotating.
+        list(ordered(getattr(ctx, 'jobs', 1), measure_language, seq))
     for name, rows in failures.items():
         for sample in samples[name]:
             for row in rows:
@@ -111,6 +114,7 @@ def main():
     ap.add_argument('--out', default=os.path.join(os.environ.get('TMPDIR', tempfile.gettempdir()), 'bender-micro-panel'),
                     help='scratch/build/results directory (default $TMPDIR/bender-micro-panel)')
     ap.add_argument('--blocks', type=int, default=5)
+    ap.add_argument('--jobs', type=int, choices=range(1, 33), default=1)
     ap.add_argument('--skip-matrix', action='store_true', help='omit the separate Apple matrix companion')
     ap.add_argument('--langs', help='comma list; group alias bender-all = all Bender variants')
     ap.add_argument('--all-langs', action='store_true', help='also run Fortran, Bun and Deno')
@@ -153,6 +157,7 @@ def main():
 def run_panel(a, out, wanted):
     blocks = 1 if a.smoke else a.blocks
     ctx = langs.Ctx(REPO, out, log)
+    ctx.jobs = a.jobs
     ctx.build_bender = not a.no_build_bender
     ctx.include_mt, ctx.build_hl = a.include_mt, a.build_hl
     ctx.peer_timeout = getattr(a, 'peer_timeout', 600)
@@ -166,7 +171,8 @@ def run_panel(a, out, wanted):
     else:
         ready = {}   # extended-only run: the suite builds its own entries from manifest.json
     ctx.ready = ready
-    md_all = []
+    results['jobs'] = ctx.jobs
+    md_all = [f'Concurrent screen ({ctx.jobs} workers); timings include contention.'] if ctx.jobs > 1 else []
     for s in suites:
         if s == 'eight-row':
             res, md = run_eight_row(ctx, ready, blocks, a.smoke)

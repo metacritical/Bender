@@ -19,6 +19,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'panel'))
 import bender_modes, pgo, ruby_native  # noqa: E402
 from langs import BuildError, Skip  # noqa: E402
+from bench_workers import ordered
 
 EXT = os.path.dirname(os.path.abspath(__file__))
 
@@ -303,12 +304,14 @@ def run(ctx):
             continue
         status[label(k)] = 'ok'
         versions[label(k)] = _version(ctx, KEY_PANEL[k])
-    for e in ents:
+    jobs = getattr(ctx, 'jobs', 1)
+
+    def build_entry(e):
         if status.get(label(e['lang'])) != 'ok':
-            continue
+            return
         if e.get('disabled'):
             status[e['id']] = 'disabled: ' + e['disabled']
-            continue
+            return
         v = x.ev(e)
         # Keep the private PGO receipts across runs in the same panel directory.
         if e['lang'] != bender_modes.PGO:
@@ -328,7 +331,7 @@ def run(ctx):
             source = Path(v['srcs'])
             if not source.is_file():
                 status[e['id']] = 'port unavailable'
-                continue
+                return
             exe, build = ruby_native.peer_program(peer_tools[e['lang']], source, Path(v['out']))
             if build is not None:
                 peer_builds[e['id']] = build
@@ -370,11 +373,19 @@ def run(ctx):
                     err = 'build failed: ' + (r.stderr or r.stdout)[-300:].replace('\n', ' ')
                     break
         e_status = err or 'built'
-        if not err:
-            live.append(e)
-        else:
+        if err:
             log(f'  {err}')
         status[e['id']] = e_status
+
+    # Native images have independent WPO graphs, compiler processes and output
+    # trees. Leave other toolchains' shared setup and training in serial order.
+    if jobs > 1:
+        list(ordered(jobs, build_entry, [e for e in ents if e['lang'] == bender_modes.COLD_NATIVE]))
+    for e in ents:
+        if jobs == 1 or e['lang'] != bender_modes.COLD_NATIVE:
+            build_entry(e)
+        if status.get(e['id']) == 'built':
+            live.append(e)
 
     def run_entry(e, size, spin):
         v = x.ev(e)
@@ -417,7 +428,8 @@ def run(ctx):
                                                {'ms': 0, 'rss_mb': 0, 'ok': False, 'rc': -1, 'stderr_tail': ''})
     else:
         for blk in range(ctx.blocks):
-            for bi, b in enumerate(benches):
+            def measure_case(item):
+                bi, b = item
                 es = [e for e in live if e['benchmark'] == b and results[e['id']]['warmup_ok']
                       and (e['lang'] not in peer_tools or all(s['ok'] for s in results[e['id']]['samples']))]
                 if es:
@@ -430,6 +442,7 @@ def run(ctx):
                     results[e['id']]['samples'].append(s)
                     verdict = 'ok' if s['ok'] else f'rejected (rc={s["rc"]})'
                     log(f'[ext] block {blk} {e["id"]}: {s["ms"]:.0f} ms {s["rss_mb"]:.1f} MiB {verdict}')
+            list(ordered(jobs, measure_case, enumerate(benches)))
     cols = []
     for p in ctx.langs:
         for k in LANG_KEYS.get(p, []):

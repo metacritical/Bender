@@ -1,6 +1,8 @@
 """AI-authored catalog and reducer tests; no benchmarking toolchains are invoked."""
 import contextlib
 import io
+import json
+from threading import Barrier
 import subprocess
 from pathlib import Path
 import tempfile
@@ -16,6 +18,46 @@ from stalin import takr
 
 
 class FullBench(unittest.TestCase):
+    def test_game_batches_isolate_builds_and_retain_failures(self):
+        barrier = Barrier(2, timeout=5)
+        opts = SimpleNamespace(jobs=2, timeout=30, blocks=1)
+        failures = {}
+
+        def invoke(label, command, log, errors, env):
+            case = command[command.index('--programs') + 1]
+            self.assertEqual(log.parent.name, case)
+            self.assertEqual((log.parent / 'input.400000.fa').read_bytes(), b'test')
+            if label.startswith('game-build'):
+                barrier.wait()
+                if case == 'nbody':
+                    errors[label] = 'fixture failure'
+                    return False
+            else:
+                (log.parent / 'results.json').write_text(json.dumps({case: {'runs': []}}))
+            return True
+
+        with (tempfile.TemporaryDirectory() as tmp, patch.object(bench_all, 'invoke', invoke),
+              patch.dict(bench_all.SUITES, game=('nbody', 'fasta'))):
+            out = Path(tmp)
+            (out / 'input.400000.fa').write_bytes(b'test')
+            bench_all.game_batches(out, ['c'], opts, {}, failures)
+            self.assertEqual(json.loads((out / 'results.json').read_text()), {'fasta': {'runs': []}})
+            self.assertEqual(failures, {'game-build/nbody': 'fixture failure'})
+
+    def test_stalin_parallel_checkpoint_order(self):
+        barrier = Barrier(2, timeout=5)
+
+        def case(name, *_):
+            barrier.wait()
+            return {'c': {'name': name}}
+
+        with (tempfile.TemporaryDirectory() as tmp, patch.object(suite, 'CASES', ('tak', 'takr')),
+              patch.object(suite, 'run_case', case), contextlib.redirect_stdout(io.StringIO())):
+            root = Path(tmp)
+            receipt = suite.run(root, root / 'out', ['c'], 1, 60, {}, 2)
+            self.assertEqual(list(receipt['results']), ['tak', 'takr'])
+            self.assertEqual(receipt, json.loads((root / 'out/results.json').read_text()))
+
     def test_daily_deep_and_wpo(self):
         for flags, modes, cases, blocks in [([], 8, 8, 3), (['--deep'], 25, 80, 5)]:
             with (tempfile.TemporaryDirectory() as tmp, patch.object(bench_all, 'run', return_value=0) as run,
@@ -88,7 +130,7 @@ class FullBench(unittest.TestCase):
         self.assertIn('ruby-native,fib-12,stalin,False,no port', csv)
 
     def test_runner_orders_suites_and_never_runs_globally_missing_arms(self):
-        opts = SimpleNamespace(suites=list(catalog.SUITES), arms=['c', 'stalin'], deep=True, wpo=False,
+        opts = SimpleNamespace(suites=list(catalog.SUITES), arms=['c', 'stalin'], deep=True, wpo=False, jobs=1,
                                blocks=2, timeout=60, no_build_bender=True,
                                stalin_source=Path('/unused'), require_complete=False)
         entries = catalog.inventory(opts.arms, opts.suites)

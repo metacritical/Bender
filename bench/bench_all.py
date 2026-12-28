@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI-authored serial driver for the complete cross-language benchmark catalog."""
+"""AI-authored bounded process scheduling for the cross-language benchmark catalog."""
 import argparse
 from collections import Counter
 import csv
@@ -14,6 +14,7 @@ import full_catalog as catalog
 import full_report
 from full_catalog import ROOT, SUITES, ARM_LABELS
 from measure import SINGLE_THREAD_ENV
+from bench_workers import ordered
 
 DAILY = ('bender-aot-native', 'c', 'rust', 'julia', 'go', 'sbcl', 'zig', 'luajit')
 PASSES = ('TVEC_BOUNDS', 'NEST', 'DIRECT', 'STATE', 'UNBOXED', 'RECURSIVE', 'SCALAR')
@@ -95,9 +96,51 @@ def write_coverage(out, entries):
         writer.writerows(entries)
 
 
+def game_batches(game_dir, arms, opts, env, failures):
+    runner = [sys.executable, '-B', ROOT / 'bench/benchmarksgame/compare-languages.py']
+    cases = SUITES['game'] if opts.jobs > 1 else [None]
+
+    def stage(case, action):
+        directory = game_dir / case if case else game_dir
+        args = [directory, '--arms', ','.join(arms), '--keep-going']
+        if case:
+            args.extend(['--programs', case])
+            if action == 'build':
+                directory.mkdir()
+                os.link(game_dir / 'input.400000.fa', directory / 'input.400000.fa')
+        label, log = 'game-build', 'build.log'
+        if action == 'measure':
+            label, log = 'game', 'run.log'
+            args.extend(['--pairs', str(opts.blocks), '--per-language-timeout',
+                         str(opts.timeout), '--skip-quiet-check'])
+        local = {}
+        ok = invoke(label + (f'/{case}' if case else ''), [*runner, action, *args],
+                    directory / log, local, env)
+        return case, ok, local
+
+    # The worker owns the complete case, including its oracle and retry logs.
+    # Finish all compiler processes before starting wall-clock measurements.
+    ready = []
+    for case, ok, errors in ordered(opts.jobs, lambda c: stage(c, 'build'), cases):
+        failures.update(errors)
+        if ok:
+            ready.append(case)
+    combined = {}
+    for case, _, errors in ordered(opts.jobs, lambda c: stage(c, 'measure'), ready):
+        failures.update(errors)
+        if case:
+            data = recorded(game_dir / case / 'results.json')
+            if case in data:
+                combined[case] = data[case]
+            else:
+                failures[f'game/{case}'] = 'missing measurement'
+    if opts.jobs > 1:
+        (game_dir / 'results.json').write_text(json.dumps(combined, indent=2) + '\n')
+
+
 def run(opts, out, entries):
     env = compiler_env(opts.wpo)
-    config = dict(arms=opts.arms, suites=opts.suites, blocks=opts.blocks, timeout=opts.timeout,
+    config = dict(arms=opts.arms, suites=opts.suites, blocks=opts.blocks, timeout=opts.timeout, jobs=opts.jobs,
                   wpo=opts.wpo, requested_passes=[k for k in env if k.startswith('BENDER_WPO_')])
     (out / 'configuration.json').write_text(json.dumps(config, indent=2) + '\n')
     print(json.dumps(config), flush=True)
@@ -105,7 +148,7 @@ def run(opts, out, entries):
     failures, packet, game, stalin = {}, {}, {}, {}
     active = {(entry['suite'], entry['arm']) for entry in entries if entry['port']}
     if not opts.no_build_bender and any(arm.startswith('bender-') for _, arm in active):
-        invoke('bender-build', ['make', '-j2'], out / 'bender-build.log', failures, env)
+        invoke('bender-build', ['make', f'-j{opts.jobs}'], out / 'bender-build.log', failures, env)
     if opts.wpo:
         if failures:
             raise ValueError(failures['bender-build'])
@@ -119,6 +162,7 @@ def run(opts, out, entries):
         panel_dir.mkdir()
         invoke('panel', [ROOT / 'bench/micro/bench-all', '--suites', ','.join(panels),
                          '--langs', ','.join(panel_arms), '--out', panel_dir,
+                         '--jobs', str(opts.jobs),
                          '--blocks', str(opts.blocks), '--peer-timeout', str(opts.timeout),
                          *([] if opts.deep else ['--skip-matrix']),
                          '--no-build-bender'], panel_dir / 'run.log', failures, env)
@@ -134,24 +178,19 @@ def run(opts, out, entries):
         except (OSError, ValueError) as exc:
             failures['game-input'] = str(exc)
         else:
-            runner = [sys.executable, '-B', ROOT / 'bench/benchmarksgame/compare-languages.py']
-            args = [game_dir, '--arms', ','.join(game_arms), '--keep-going']
-            if invoke('game-build', [*runner, 'build', *args], game_dir / 'build.log', failures, env):
-                invoke('game', [*runner, 'measure', *args, '--pairs', str(opts.blocks),
-                                '--per-language-timeout', str(opts.timeout), '--skip-quiet-check'],
-                       game_dir / 'run.log', failures, env)
+            game_batches(game_dir, game_arms, opts, env, failures)
         game = recorded(game_dir / 'results.json')
 
     if 'stalin' in opts.suites:
         try:
             stalin = catalog.stalin.run(opts.stalin_source, out / 'stalin', opts.arms, opts.blocks,
-                                        opts.timeout, {**env, **SINGLE_THREAD_ENV})
+                                        opts.timeout, {**env, **SINGLE_THREAD_ENV}, opts.jobs)
         except (OSError, ValueError) as exc:
             failures['stalin'] = str(exc)
             stalin = recorded(out / 'stalin/results.json')
 
     accepted = full_report.write(out, entries, opts.arms, packet, game, stalin, opts.blocks, failures,
-                                 wpo=opts.wpo)
+                                 wpo=opts.wpo, jobs=opts.jobs)
     print(f'{accepted}/{len(entries)} accepted timings: {out / "README.md"}', flush=True)
     return int(bool(failures) or (opts.require_complete and accepted != len(entries)))
 
@@ -165,6 +204,8 @@ def main():
     parser.add_argument('--arms', type=lambda text: selection(text, ARM_LABELS))
     parser.add_argument('--suites', type=lambda text: selection(text, SUITES))
     parser.add_argument('--blocks', type=int)
+    parser.add_argument('--jobs', type=int, default=min(4, os.cpu_count() or 1),
+                        help='concurrent workload processes (1 for isolated timing, default up to 4)')
     parser.add_argument('--timeout', type=int, default=600, help='seconds per Game, Stalin or native-peer trial')
     parser.add_argument('--no-build-bender', action='store_true')
     parser.add_argument('--stalin-source', type=Path,
@@ -173,6 +214,8 @@ def main():
     parser.add_argument('--require-complete', action='store_true',
                         help='fail if any requested case/mode has no accepted samples')
     opts = parser.parse_args()
+    if not 1 <= opts.jobs <= 32:
+        parser.error('jobs must be between 1 and 32')
     opts.arms = opts.arms or list(ARM_LABELS if opts.deep else DAILY)
     opts.suites = opts.suites or (list(SUITES) if opts.deep else ['eight-row'])
     if opts.blocks is None:

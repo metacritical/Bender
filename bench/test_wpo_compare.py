@@ -5,6 +5,13 @@ from wpo_compare import compare
 
 
 class Compare(unittest.TestCase):
+    def test_parallel_speedup_still_needs_review(self):
+        key = ('game', 'fasta', 'bender-aot-native')
+        row = dict(status='accepted', jobs='4', samples_ms='2;2;2;2;2')
+        stream = io.StringIO()
+        self.assertEqual(compare({key: row}, {key: dict(row, samples_ms='1;1;1;1;1')}, stream), (1, 1))
+        self.assertIn('matched,True', stream.getvalue())
+
     def test_regressions_and_gaps(self):
         old = dict(status="accepted", samples_ms="9;10;10;11;80")
         keys = [("game", str(i), "bender-aot-native") for i in range(5)]

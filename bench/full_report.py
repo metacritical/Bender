@@ -63,14 +63,14 @@ def reduce_cell(entry, packet, game, stalin, blocks):
     return cell
 
 
-def write(out, entries, arms, packet, game, stalin, blocks, stage_failures, *, wpo=None):
+def write(out, entries, arms, packet, game, stalin, blocks, stage_failures, *, wpo=None, jobs=1):
     ranked = [reduce_cell(entry, packet, game, stalin, blocks) for entry in entries]
     with (out / 'results.csv').open('w', newline='') as file:
-        fields = ('suite', 'workload', 'arm', 'port', 'status', 'median_ms', 'samples_ms', 'load_flagged_blocks')
+        fields = ('suite', 'workload', 'arm', 'port', 'status', 'median_ms', 'samples_ms', 'load_flagged_blocks', 'jobs')
         csvout = csv.DictWriter(file, fields)
         csvout.writeheader()
         for cell in ranked:
-            csvout.writerow({**cell, 'samples_ms': ';'.join(str(ms) for ms in cell['samples_ms'])})
+            csvout.writerow({**cell, 'jobs': jobs, 'samples_ms': ';'.join(str(ms) for ms in cell['samples_ms'])})
 
     lines = ['# Benchmark comparison', '', 'AI-authored report. One column per execution mode; '
              'milliseconds, lower is faster.', '',
@@ -78,6 +78,9 @@ def write(out, entries, arms, packet, game, stalin, blocks, stage_failures, *, w
              'Offline compilation is excluded. `—` means there was no accepted timing.', '',
              'Game keeps original attempts; its load flags are in [results.csv](results.csv). '
              'Only complete timing series are shown.', '']
+    if jobs > 1:
+        lines += [f'**Concurrent screen: up to {jobs} workers.** Shared CPU and memory can affect '
+                  'timings. Confirm changes with `--jobs 1` before publication.', '']
     if wpo is not None:
         mode = 'experimental WPO requested' if wpo else 'default native passes'
         lines += [f'Bender native: {mode}. {blocks} blocks. See [configuration](configuration.json).', '']

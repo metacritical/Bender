@@ -29,13 +29,14 @@ def timing(row):
 def compare(before, after, output):
     writer = csv.writer(output)
     writer.writerow(["suite", "workload", "arm", "before_ms", "after_ms",
-                     "change_pct", "load_flagged", "status"])
+                     "change_pct", "load_flagged", "status", "concurrent"])
     matched = alerts = 0
     for key in sorted(before.keys() | after.keys()):
         if not key[2].startswith("bender"):
             continue
         left, right = before.get(key), after.get(key)
         a, b = timing(left), timing(right)
+        concurrent = any(int((row or {}).get("jobs") or 1) > 1 for row in (left, right))
         flagged = any(int((row or {}).get("load_flagged_blocks") or 0)
                       for row in (left, right))
         change = ""
@@ -43,14 +44,14 @@ def compare(before, after, output):
             matched += 1
             change = f"{100 * (b / a - 1):+.5f}"
             status = "slower" if b > a else "matched"
-            if flagged or b > a:
+            if concurrent or flagged or b > a:
                 alerts += 1
         elif a:
             status = "lost"
             alerts += 1
         else:
             status = "new" if b else "unscored"
-        writer.writerow([*key, a, b, change, flagged, status])
+        writer.writerow([*key, a, b, change, flagged, status, concurrent])
     return matched, alerts
 
 
