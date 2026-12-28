@@ -175,6 +175,7 @@ void benderc_scope(BenderScope *s, BenderCompiler *c, int flags, const char *nam
     scope.wpo_function = -1;
     scope.wpo_record_start = 0;
     scope.ssa_function = -1;
+    scope.ssa_locals_start = 0;
     scope.selftail_slot = -1;
     scope.selftail_arity = 0;
     scope.selftail_header = 0;
@@ -199,6 +200,7 @@ void benderc_scope(BenderScope *s, BenderCompiler *c, int flags, const char *nam
 void benderc_popscope(BenderCompiler *c) {
     BenderScope *oldscope = c->scope;
     BenderScope *newscope = oldscope->parent;
+    if (c->ssa_sink) benderc_ssa_leave(c);
     if ((oldscope->flags & BENDER_SCOPE_UNUSED) && c->wpo_bindings)
         benderc_wpo_discard_scope(c);
     /* A failed/unused function may pop without producing a FuncDef. Never
@@ -442,9 +444,15 @@ found:
 
     if (c->wpo_bindings)
         benderc_wpo_record(c, pair, use);
-    if (c->ssa_sink && use == BENDERC_WPO_READ)
-        ret.ssa_value = benderc_ssa_read(c, pair, scope->ssa_function,
-                !!(pair->slot.flags & (BENDER_SLOT_MUTABLE | BENDER_SLOT_REF)));
+    if (c->ssa_sink) {
+        if (!foundlocal && !unused && (pair->slot.flags & BENDER_SLOT_MUTABLE))
+            benderc_ssa_mutable_capture(c, scope->ssa_function);
+        if (use == BENDERC_WPO_READ)
+            ret.ssa_value = benderc_ssa_read(c, pair, scope->ssa_function,
+                    !!(pair->slot.flags & (BENDER_SLOT_MUTABLE | BENDER_SLOT_REF)));
+        if (use == BENDERC_WPO_WRITE)
+            ret.ssa_value = benderc_ssa_write_target(c, pair, scope->ssa_function);
+    }
 
     /* Constants can be returned immediately (they are stateless) */
     if (ret.flags & (BENDER_SLOT_CONSTANT | BENDER_SLOT_REF))

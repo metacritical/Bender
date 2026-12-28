@@ -1,0 +1,79 @@
+/* AI-authored internal records shared by semantic capture and its CFG builder. */
+#ifndef BENDER_COMPILE_SSA_INTERNAL_H
+#define BENDER_COMPILE_SSA_INTERNAL_H
+
+enum {
+    SSA_MAX_FUNCTIONS = 1024,
+    SSA_MAX_FUNCTION_VALUES = 1024,
+    SSA_MAX_COMPILE_VALUES = 32768,
+    SSA_MAX_CALL_ARGUMENTS = 64
+};
+
+typedef enum {
+    SSA_ANY, SSA_BOTTOM, SSA_NUMBER, SSA_BOOLEAN, SSA_NIL,
+    SSA_STRING, SSA_KEYWORD, SSA_FUNCTION, SSA_TUPLE
+} SsaType;
+
+typedef enum {
+    SSA_PARAM, SSA_CONST, SSA_CAPTURE, SSA_ADD, SSA_SUB, SSA_MUL,
+    SSA_DIV, SSA_BAND, SSA_BOR, SSA_BXOR,
+    SSA_LT, SSA_EQ, SSA_GT, SSA_LTE, SSA_GTE, SSA_NEQ, /* Boolean comparison range. */
+    SSA_PHI, SSA_BRANCH, SSA_JUMP, SSA_RETURN, SSA_BIND, SSA_READ,
+    SSA_CLOSURE, SSA_CALL, SSA_PAIR, SSA_PAIR_GET, SSA_MOVE
+} SsaOp;
+
+typedef struct {
+    int32_t succ[2];
+    int count;
+} SsaBlock;
+
+typedef struct {
+    BenderSourceMapping source;
+    int32_t pc;
+    int32_t block;
+    union {
+        int32_t args[2];
+        struct {
+            int32_t start;
+            int32_t count;
+        } call;
+    } operands;
+    int32_t preds[2];
+    int32_t binding;
+    int32_t related_function; /* Capture owner or child closure. */
+    int32_t index; /* Parameter position or pair field. */
+    const uint8_t *name;
+    Bender literal;
+    SsaType type;
+    SsaOp op;
+} SsaValue;
+
+typedef struct {
+    int32_t binding;
+    int32_t version;
+} SsaLocal;
+
+typedef struct {
+    int32_t preheader, header, body, latch, exit;
+} SsaLoop;
+
+struct BenderSsaFunction {
+    SsaValue *values;
+    SsaBlock *blocks;
+    SsaLocal *locals; /* Live mutable bindings, ordered by declaration ID. */
+    SsaLoop *loops; /* In header creation order. */
+    /* One-based value handles; call operands are stored in contiguous slices. */
+    int32_t *call_operands;
+    const char *refusal;
+    BenderTuple path;
+    int32_t current_block;
+    int32_t bytecode_start;
+    int has_mutable;
+};
+
+BENDERC_PRIVATE BenderSsaFunction *benderc_ssa_current(BenderCompiler *c);
+BENDERC_PRIVATE int32_t benderc_ssa_emit(BenderCompiler *c, SsaValue value);
+BENDERC_PRIVATE SsaType benderc_ssa_type(const BenderSsaFunction *fn, int32_t handle);
+BENDERC_PRIVATE void benderc_ssa_prune_loop_phis(BenderSsaFunction *fn);
+
+#endif
