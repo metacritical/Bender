@@ -7,7 +7,17 @@ Keep follow-up measurements and implementation changes separate from this archiv
 
 ## Stage 1 after `e703669d1`
 
-AI-authored changes through `676fae5f2`, tested on Apple ARM64:
+AI-authored changes through `6e99a7deb`, tested on Apple ARM64:
+
+* `make test-wpo-scalar-cfg` eliminated 897 managed allocations versus
+  both disabled and forced-VM controls in each call mode. The forward
+  path proof stops at 48 original instructions or 192 replayed rows.
+  Passing an aggregate to an arbitrary function still requires its identity.
+* `make test-wpo-direct` recorded 11 direct calls on a captured arm and
+  zero on the unknown alternatives. A second closure with identical
+  bytecode and a different seed retained its own environment. Immutable
+  descriptor keys prevent duplicate light-frame registrations; numeric
+  constants compare by their binary64 bits.
 
 * Slot SSA intersects bounded sets of dominating branch facts. Entry
   guards survive loop backedges; local definitions lose their old facts.

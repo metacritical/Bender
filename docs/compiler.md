@@ -327,13 +327,19 @@ the compiler can still decline a site.
   checking the actual closure against the expected definition. Two
   closures created from the same code still use their own captures.
   A branch may select among up to four captured functions at one call site.
+  If another arm supplies a function argument or a callable collection,
+  Bender can still specialize the known closures. A descriptor miss
+  preserves the original dynamic call.
 * **Temporary collections.** In a verified numeric leaf, `(length @[x y])`
   can become `2` when the constructor stack proves the size and the array
   stays local. The caller still evaluates `x` and `y`. For `(get @[x y] i)`,
   a checked index from an argument can select from fixed C storage. The
   current limit is four elements. This preserves the identity of a selected
   object. In-bounds writes of immediate values through proven local array
-  aliases preserve write order. Uncertain aliases or pending GC can prevent removal.
+  aliases preserve write order. Forward branches can select different
+  local collections. The compiler tracks aliases separately along each
+  path and charges polls for the indexed calls actually taken. Loops,
+  escaping collections or pending GC can prevent removal.
 
 To inspect a trusted input from a checkout, run
 `build/bender tools/wpo/driver.ben app.ben`. The report counts typed

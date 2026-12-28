@@ -1,7 +1,7 @@
 # Stage 1 capability review
 
 This AI-authored review follows the user's two capability lists. It
-describes the Stage 1 paths through `676fae5f2`. The historical assessment
+describes the Stage 1 paths through `6e99a7deb`. The historical assessment
 and recommendations remain unchanged. **Implemented** refers to the
 stated Bender scope. **Partial** means some programs use the mechanism,
 with the remaining boundary shown. **Open** indicates a missing general
@@ -35,8 +35,8 @@ with SBCL or a measured speedup.
 | Interprocedural analysis | Implemented | Conservative target and effect summaries. An unresolved call stays open. |
 | Escape analysis | Partial | Fresh values can be tracked through selected lexical calls; summaries alone cannot authorize removal. |
 | Unboxed numeric specialization | Partial | Numeric and checked int32 operations execute in native leaves. General loops still rely on other executors. |
-| Scalar replacement | Partial | Local array writes preserve order and aliases in straight-line code. Growth and heap-reference writes fall back. |
-| Direct-call specialization | Partial | Up to four captured targets at a join can use live descriptor checks. |
+| Scalar replacement | Partial | Local array writes preserve order and aliases through bounded forward joins. Loops, growth and heap-reference writes fall back. |
+| Direct-call specialization | Partial | Up to four captured targets at a join can use live descriptor checks alongside unresolved alternatives. |
 | Recursive specialization | Partial | Resumable self calls and guarded light-frame components execute. Cross-function unboxed recursion remains open. |
 | General representation-specific SSA | Open | Storage annotations exist on verified subsets; there is no general physical SSA for all VM values. |
 | Universal typed SSA lowering | Open | Early semantic lowering handles verified acyclic bodies; arbitrary effects and control flow still require bytecode. |
