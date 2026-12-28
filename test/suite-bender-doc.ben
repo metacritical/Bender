@@ -405,6 +405,8 @@
 (let [home (string (slurp (string core-dir "/index.html")))
       comp (string (slurp (string core-dir "/g-compiler.html")))]
   (assert (contains? home "class=\"hero\"") "home hero")
+  (assert (contains? home "“Lisp readability. Rust-class performance. Lean-inspired verification. Garbage-collected memory safety.”")
+          "home quotes Bender's design philosophy")
   (assert (contains? home "class=\"feature\"") "home feature rows")
   (each [kind token] [["fn" "comp"] ["fn" "clj/map"] ["fn" "inc"] ["fn" "even?"]
                       ["fn" "clj/transduce"] ["special" "def"] ["decl" "xf"]

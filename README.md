@@ -1,5 +1,9 @@
 # Bender
 
+> “Lisp readability. Rust-class performance. Lean-inspired verification. Garbage-collected memory safety.”
+>
+> — [Bender’s design philosophy](docs/design-principles.md)
+
 <img src="https://static.wikitide.net/greatcharacterswiki/thumb/c/c5/BenderBendingRodr%C3%ADguez.png/600px-BenderBendingRodr%C3%ADguez.png" alt="Bender Bending Rodríguez" width="168" align="right">
 
 Bender is a dynamic Lisp with a bytecode VM, a native compiler, and
