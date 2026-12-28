@@ -1,0 +1,96 @@
+# AI-authored AOT differential fixture for forward-control-flow scalar replacement.
+
+(defn wpo-cfg-join [x y flag i]
+  (def a @[x y])
+  (def alias a)
+  (def before (get a 0))
+  (if flag (put alias 1 before) (put a 0 9))
+  (get a i))
+
+(defn wpo-cfg-pick [flag x y i]
+  (def a (if flag @[x] @[y 13]))
+  (in a i))
+
+(defn wpo-cfg-polls [flag x i]
+  (def a [x 5])
+  (if flag (+ (a i) (a 0)) (get a 0)))
+
+(defn wpo-cfg-one [flag x]
+  (when flag (length @[x])))
+
+(defn wpo-cfg-escape [flag x]
+  (def a @[x])
+  (if flag a (get a 0)))
+
+(defn wpo-cfg-opaque [flag x f]
+  (def a @[x])
+  (if flag (f a) (get a 0)))
+
+(defn fast-cases []
+  (for i 0 128
+    (assert (= 7 (wpo-cfg-join 7 8 true 1)))
+    (assert (= 9 (wpo-cfg-join 7 8 false 0)))
+    (assert (= i (wpo-cfg-pick :truthy i 1 0)))
+    (assert (= i (wpo-cfg-pick nil 1 i 0)))
+    (assert (= (+ 5 i) (wpo-cfg-polls true i 1)))
+    (assert (= i (wpo-cfg-polls false i 0)))
+    (assert (= 1 (wpo-cfg-one 0 i)))
+    (assert (= nil (wpo-cfg-one false i))))
+  (def kept
+    (do
+      (def x @["rooted"])
+      (def got (wpo-cfg-join 2 x false 1))
+      (assert (= x got))
+      got))
+  (gccollect)
+  (assert (deep= @["rooted"] kept))
+  (print "forward branches preserve field values and boxed identity"))
+
+(defn refusal-cases []
+  # One index is valid for the false arm only. The eager entry guards must
+  # preserve the taken arm's behavior both on success and on failure.
+  (assert (= 13 (wpo-cfg-pick false 1 2 1)))
+  (def failing (fiber/new (fn [] (wpo-cfg-pick true 1 2 1)) :e))
+  (def msg (resume failing))
+  (assert (= :error (fiber/status failing)))
+  (printf "index error %q" msg)
+  (def x @["store me"])
+  (assert (= x (wpo-cfg-join x nil true 1)))
+  (def a (wpo-cfg-escape true x))
+  (def b (wpo-cfg-escape true x))
+  (assert (not= a b))
+  (put a 0 nil)
+  (assert (= x (get b 0)))
+  (def yielder
+    (fiber/new
+      (fn [] (wpo-cfg-opaque true x (fn [a] (yield a) (get a 0)))) :y))
+  (def observed (resume yielder))
+  (assert (= x (get observed 0)))
+  (put observed 0 :changed)
+  (assert (= :changed (resume yielder)))
+  (def join-d (disasm wpo-cfg-join))
+  (def pc (find-index |(index-of (first $) ['put 'puti]) (join-d :bytecode)))
+  (assert pc)
+  (debug/fbreak wpo-cfg-join pc)
+  (def stopped (fiber/new (fn [] (wpo-cfg-join 7 8 true 1)) :d))
+  (resume stopped)
+  (assert (= :debug (fiber/status stopped)))
+  (assert (= pc (get-in (debug/stack stopped) [0 :pc])))
+  (debug/unfbreak wpo-cfg-join pc)
+  (assert (= 7 (resume stopped)))
+  (print "original error, identity, yield and breakpoint behavior"))
+
+(defn gc-cases []
+  (def interval (gcinterval))
+  (gcsetinterval 1)
+  (for _ 0 128
+    (def x @["live"])
+    (assert (= x (wpo-cfg-pick nil nil x 0))))
+  (gccollect)
+  (gcsetinterval interval)
+  (print "GC with boxed values"))
+
+(case (get (dyn :args) 1)
+  "fast" (fast-cases)
+  "refuse" (refusal-cases)
+  "gc" (gc-cases))

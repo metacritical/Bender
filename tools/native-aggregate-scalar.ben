@@ -1,4 +1,4 @@
-# AI-authored Phase 7B. An entry-only descriptor: the existing runtime exact
+# AI-authored. An entry-only descriptor: the existing runtime exact
 # descriptor check precedes this body, and every refusal leaves PC zero and
 # the original frame untouched. Virtual array fields use reaching scalars or
 # fixed-size C backing storage; the VM return machinery sees only the result.
@@ -101,8 +101,25 @@ static inline int nx_wpo_scalar_index(Bender value) {
 (defn- field-ref [{:pc pc :object object :index index}]
   (string "fields" object "[" (if (< index 0) (string "i" pc) index) "]"))
 
+(def- branch-tests
+  '{jmpif "bender_truthy(%s)"
+    jmpno "!bender_truthy(%s)"
+    jmpni "bender_checktype(%s, BENDER_NIL)"
+    jmpnn "!bender_checktype(%s, BENDER_NIL)"})
+
+(defn- emit-exit [out tag boxed exit]
+  (def {:result result :return-slot slot :last-commit commit :ret-pc pc :steps steps} exit)
+  (when slot
+    (out "  s[" (string slot) "] = " (boxed result) ";"))
+  (when commit
+    (out "  bender_native_set_pc(f, d->bytecode + " (string commit) ");"))
+  (out "  *pc = d->bytecode + " (string pc) ";")
+  (out "  " tag "_entries++; " tag "_ops += " (string steps) ";")
+  (out "  return BENDER_NATIVE_VM;"))
+
 (defn- emit-body [out tag d plan]
   (def lowered (plan :lowered))
+  (def control-flow (plan :control-flow))
   (def index-guards (plan :index-guards))
   (def reads @{})
   (def storage @{})
@@ -112,7 +129,7 @@ static inline int nx_wpo_scalar_index(Bender value) {
     (or (doubles id) (string "bender_unwrap_number(" (vname id) ")")))
   (defn boxed [id]
     (if (doubles id) (string "bender_wrap_number(" (doubles id) ")") (vname id)))
-  (put reads (plan :result) true)
+  (when-let [result (plan :result)] (put reads result true))
   # Walk back through reaching values. A live stack read needs the preceding
   # writes to that object, in bytecode order. Forwarded constant-index reads
   # need only their reaching scalar. Keep every entry guard even for dead
@@ -120,6 +137,8 @@ static inline int nx_wpo_scalar_index(Bender value) {
   (each row (reverse lowered)
     (def {:pc pc :op op :object object :value stored} row)
     (cond
+      (branch-tests op) (put reads (row :test) true)
+      (= :return op) (when-let [result (row :result)] (put reads result true))
       (get proof/arithmetic op)
       (do (put reads (row :lhs) true)
           (when (not (nil? (row :rhs))) (put reads (row :rhs) true)))
@@ -146,35 +165,45 @@ static inline int nx_wpo_scalar_index(Bender value) {
   (out "      !*ctx.okp || *ctx.profilep ||")
   (out "      (int64_t) f->stacktop + " (string (plan :stack)) " >= INT32_MAX ||")
   (out "      (int64_t) f->stacktop + " (string (plan :stack)) " > f->capacity ||")
-  (out "      !nx_wpo_scalar_gc_room(&ctx, " (string (length (plan :allocations))) ")) goto refuse;")
+  (out "      !nx_wpo_scalar_gc_room(&ctx, " (string (plan :max-allocations)) ")) goto refuse;")
   (out "  if (sizeof(double) != sizeof(uint64_t) || FLT_RADIX != 2 ||")
   (out "      DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024) goto refuse;")
   (when (plan :arithmetic)
     (out "  if (FLT_EVAL_METHOD != 0 || fegetround() != FE_TONEAREST) goto refuse;"))
   (out "  Bender *s = f->data + f->frame;")
+  (defn uses-input? [kind arg]
+    (not (zero? (band (plan kind) (blshift 1 arg)))))
   (each arg (range (d :arity))
-    (if (plan :boxed)
-      (unless (zero? (band (plan :write-inputs) (blshift 1 arg)))
-        (out "  if (!nx_wpo_scalar_immediate(s[" (string arg) "])) goto refuse;"))
-      (out "  if (!nx_wpo_scalar_numeric(s[" (string arg) "], "
-           (if (plan :arithmetic) "1" "0") ")) goto refuse;"))
+    (def bounded (if control-flow (uses-input? :bounded-inputs arg) (plan :arithmetic)))
+    (def numeric-input (if control-flow (uses-input? :numeric-inputs arg) (not (plan :boxed))))
+    (cond
+      (or bounded numeric-input)
+      (out "  if (!nx_wpo_scalar_numeric(s[" (string arg) "], " (if bounded "1" "0") ")) goto refuse;")
+      (uses-input? :write-inputs arg)
+      (out "  if (!nx_wpo_scalar_immediate(s[" (string arg) "])) goto refuse;"))
     (when (get reads (- -1 arg))
       (out "  Bender " (vname (- -1 arg)) " = s[" (string arg) "];")))
   (each {:pc pc :input input :size size} index-guards
     (out "  int i" (string pc) " = nx_wpo_scalar_index(s[" (string (- -1 input)) "]);")
     (out "  if ((unsigned)i" (string pc) " >= " (string size) ") goto refuse;"))
   (when (> (plan :polls) 0)
-    # The verified reads are the only original polls. Consume exactly their
-    # budget when all pass, or let the VM interrupt in its original frame.
+    # Preflight the longest path's poll budget. Charge only the callable
+    # reads on the taken path, or let the VM interrupt in its original frame.
     (out "  if (!bender_native_poll_room(" (string (plan :polls)) ")) goto refuse;")
-    (out "  bender_native_poll_consume(" (string (plan :polls)) ");"))
+    (unless control-flow
+      (out "  bender_native_poll_consume(" (string (plan :polls)) ");")))
   (each [pc op] (plan :allocations)
     (out "  /* WPO scalar eliminated allocation at PC " (string pc) ": " (string op) ". */"))
   (each row lowered
     (def {:pc k :op op :arg arg :lhs lhs :rhs rhs :imm imm} row)
-    (def v (vname k))
     (def sym (get proof/arithmetic op))
     (cond
+      (branch-tests op)
+      (out "  if (" (string/format (branch-tests op) (boxed (row :test))) ") {")
+      (= :else op) (out "  } else {")
+      (= :end op) (out "  }")
+      (= :return op) (emit-exit out tag boxed row)
+      (= :poll op) (out "  bender_native_poll_consume(1);")
       sym (do
         (def x (numeric lhs))
         (def y (if (nil? rhs) (string imm ".0") (numeric rhs)))
@@ -191,7 +220,7 @@ static inline int nx_wpo_scalar_index(Bender value) {
       (out "  Bender fields" (string k) "[] = {"
            (string/join (map boxed (row :fields)) ", ") "};")
       (get reads k)
-      (out "  Bender " v " = "
+      (out "  Bender " (vname k) " = "
            (case op
              :stack-read (field-ref row)
              'ldi (string "bender_wrap_integer(" arg ")")
@@ -200,11 +229,7 @@ static inline int nx_wpo_scalar_index(Bender value) {
              'ldt "bender_wrap_true()"
              'ldf "bender_wrap_false()")
            ";")))
-  (out "  s[" (string (plan :return-slot)) "] = " (boxed (plan :result)) ";")
-  (out "  bender_native_set_pc(f, d->bytecode + " (string (plan :last-commit)) ");")
-  (out "  *pc = d->bytecode + " (string (plan :ret-pc)) ";")
-  (out "  " tag "_entries++; " tag "_ops += " (string (plan :ret-pc)) ";")
-  (out "  return BENDER_NATIVE_VM;")
+  (unless control-flow (emit-exit out tag boxed plan))
   (out "refuse:")
   (out "  " tag "_entries++; " tag "_fallbacks++; " tag "_vmexits++;")
   (out "  return BENDER_NATIVE_VM;")
