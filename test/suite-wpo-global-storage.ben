@@ -1,0 +1,276 @@
+# AI-authored regressions for whole-batch representation cuts and admission.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-global-storage :as global)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (put env :wpo-ssa @[])
+  [(compile form env "global-storage.ben") (env :wpo-ssa)])
+
+(defn rows [batch path]
+  ((find |(= path ($ :path)) batch) :values))
+
+(defn op-id [batch path op]
+  ((find |(= op ($ :op)) (rows batch path)) :id))
+
+(defn planned [batch &opt opts]
+  (def plan (global/solve batch opts))
+  (assert (plan :ok) (string/format "%q" plan))
+  plan)
+
+(defn edit-row [batch path id changes]
+  (map (fn [graph]
+         (if (= path (graph :path))
+           (let [copy (array/slice (graph :values))]
+             (put copy id (merge (copy id) changes))
+             (assoc graph :values copy))
+           graph))
+       batch))
+
+(def [mutual mutual-batch]
+  (capture '(do (def left (fn [f g done v] (if done v (g f g true v))))
+                (def right (fn [f g done v] (if done (f f g true v) 42)))
+                (+ (left left right false 23) 1))))
+(def mutual-plan (planned mutual-batch))
+(assert (= 24 (mutual)))
+(assert (= {:args [] :result :boxed :open? true :opaque? false}
+           (get-in mutual-plan [:signatures []])))
+(each [path target] [[[0] [1]] [[1] [0]]]
+  (def signature (get-in mutual-plan [:signatures path]))
+  (assert (= {:args [:boxed :boxed :boxed :number] :result :number :open? false :opaque? false}
+             signature))
+  (def rec (op-id mutual-batch path :call))
+  (def phi (op-id mutual-batch path :phi))
+  (assert (= target (get-in mutual-plan [:targets [path rec]])))
+  (assert (= :number (get-in mutual-plan [:choices [path rec]])
+                     (get-in mutual-plan [:choices [path phi]]))))
+(assert (= [:return] (tuple #@(map |($ :where) (mutual-plan :conversions)))))
+(assert (= mutual-plan (planned (reverse mutual-batch))))
+
+(def [mixed mixed-batch]
+  (capture '(do (def left (fn [f g done v] (if done v (g f g true v))))
+                (def right (fn [f g done v] (if done (f f g true v) :untaken)))
+                (left left right false 23))))
+(def mixed-analysis (global/analyze mixed-batch))
+(def mixed-plan (mixed-analysis :storage))
+(assert (= 23 (mixed)))
+(each path [[0] [1]]
+  (assert (= :number (get-in mixed-analysis [:solution :summaries path :result :type])))
+  (assert (= :boxed (get-in mixed-plan [:signatures path :result])))
+  (assert (not (get-in mixed-plan [:numeric [path :result]]))
+          "executable-edge inference cannot admit a result with a nonnumeric arm"))
+(def mixed-edge (first (mixed-plan :conversions)))
+(assert (= [:phi-edge [0] 1 3 :box-number]
+           (tuple #@(map mixed-edge [:where :path :pred :block :op]))))
+
+(def [self self-batch]
+  (capture '(do (def f (fn [self done value] (if done value (self self true value))))
+                (f f false 7))))
+(def call (op-id self-batch [] :call))
+(def root-return (op-id self-batch [] :return))
+(def rec (op-id self-batch [0] :call))
+(def phi (op-id self-batch [0] :phi))
+(def child-return (op-id self-batch [0] :return))
+(def nodes [[[0] 2] [[0] phi] [[0] :result] [[0] rec] [[] call]])
+(assert (= 7 (self)))
+
+# Independently enumerate assignments. The fixture connects the root to a
+# recursive parameter, a merge of that parameter and the recursive result,
+# and back through the child result signature to the root's boxed return.
+(each [entry base latch exit loopback receive external box unbox]
+    [[1 1 1 1 1 1 1 1 1] [8 2 3 12 9 5 6 3 5] [1 8 9 12 7 6 5 4 1]
+     [9 8 1 12 8 6 9 5 2] [9 8 8 1 8 6 9 1 4] [9 8 8 12 8 1 9 2 8]
+     [0 0 0 0 0 0 0 1 1] [9 8 4 10 9 3 5 0 7] [9 8 4 10 9 3 5 7 0]]
+  (def opts {:box-cost box :unbox-cost unbox
+             :weights {[[] call 3] entry [[0] phi 0] base [[0] phi 1] latch
+                       [[0] child-return 0] exit [[0] rec :result] loopback
+                       [[] call :result] receive [[] root-return 0] external}})
+  (def plan (planned self-batch opts))
+  (defn transfer [src dst weight]
+    (* weight (cond (= src dst) 0 src box unbox)))
+  (var minimum math/inf)
+  (var consensus 0)
+  (for assignment 0 32
+    (def [param merged result recurse root]
+      (map |(not (zero? (band assignment $))) [1 2 4 8 16]))
+    (def cost (+ (transfer true param entry)
+                 (transfer param merged base)
+                 (transfer recurse merged latch)
+                 (transfer merged result exit)
+                 (transfer result recurse loopback)
+                 (transfer result root receive)
+                 (transfer root false external)))
+    (when (< cost minimum)
+      (set minimum cost)
+      (set consensus 0))
+    (when (= cost minimum)
+      (set consensus (bor consensus assignment))))
+  (assert (= minimum (plan :cost) (sum (map |($ :cost) (plan :conversions)))))
+  (eachp [i node] nodes
+    (assert (= (if (zero? (band consensus (blshift 1 i))) :boxed :number)
+               (get-in plan [:choices node])))))
+
+(def arg-cut (planned self-batch {:weights {[[] call 3] 1 [[] root-return 0] 9
+                                            [[0] phi 0] 9 [[0] phi 1] 9
+                                            [[0] child-return 0] 9 [[] call :result] 9}}))
+(assert (= [{:path [] :value call :index 3 :input 5 :where :call-operand
+             :target [0] :parameter 2 :from :number :to :boxed :op :box-number :cost 1}]
+           (arg-cut :conversions)))
+(def result-cut (planned self-batch {:weights {[[] call 3] 9 [[] root-return 0] 9
+                                               [[0] phi 0] 9 [[0] phi 1] 9
+                                               [[0] child-return 0] 9 [[] call :result] 0}}))
+(assert (= [{:path [] :value call :index :result :where :call-result :target [0]
+             :from :number :to :boxed :op :box-number :cost 0}]
+           (result-cut :conversions))
+        "a zero-cost edge conversion still executes after the call returns")
+
+(defn row [id block op kind args &opt metadata]
+  (table/to-struct
+    (merge {:id id :block block :op op :type kind :args args :pc 0 :line 1 :column 1}
+           (or metadata {}))))
+
+(def [_ leaf-batch] (capture '(fn [n] (+ n 1))))
+(def leaf (find |(= [0] ($ :path)) leaf-batch))
+(def loop-root
+  {:path []
+   :blocks [{:id 0 :succ [1]} {:id 1 :succ [2 3]} {:id 2 :succ [1 3]} {:id 3 :succ []}]
+   :values [(row 0 0 :param :any [] {:index 0})
+            (row 1 0 :closure :function [] {:child-path [0]})
+            (row 2 0 :const :number [] {:literal 0})
+            (row 3 0 :jump :bottom [])
+            (row 4 1 :phi :any [2 7] {:preds [0 2]})
+            (row 5 1 :branch :bottom [0])
+            (row 6 2 :call :any [1 4])
+            (row 7 2 :move :any [6])
+            (row 8 2 :branch :bottom [0])
+            (row 9 3 :return :bottom [4])]})
+(def loop-batch [loop-root leaf])
+(def loop-plan (planned loop-batch))
+(assert (= :number (get-in loop-plan [:choices [[] 4]])
+                   (get-in loop-plan [:choices [[] 6]])
+                   (get-in loop-plan [:signatures [0] :args 0])))
+(def leaf-return (op-id loop-batch [0] :return))
+(def leaf-add (op-id loop-batch [0] :add))
+(def loop-options {:weights {[[] 9 0] 20 [[0] leaf-return 0] 20
+                             [[0] leaf-add 0] 20 [[] 6 :result] 20}})
+(def latch-plan (planned loop-batch loop-options))
+(assert (= :boxed (get-in latch-plan [:choices [[] 4]])))
+(assert (= [{:path [] :value 4 :index 0 :input 2 :where :phi-edge :pred 0 :block 1
+             :from :number :to :boxed :op :box-number :cost 1}
+            {:path [] :value 4 :index 1 :input 7 :where :phi-edge :pred 2 :block 1
+             :from :number :to :boxed :op :box-number :cost 1}
+            {:path [] :value 6 :index 1 :input 4 :where :call-operand :target [0] :parameter 0
+             :from :boxed :to :number :op :unbox-number :cost 1}]
+           (latch-plan :conversions))
+        "the conversion on the critical latch edge is distinct from first entry and call entry")
+(def reordered (edit-row loop-batch [] 4 {:args [7 2] :preds [2 0]}))
+(assert ((planned reordered loop-options) :ok))
+(assert (not (global/compatible? latch-plan reordered loop-options)))
+
+(def [opened open-batch]
+  (capture '(do (def f (fn [] 3))
+                (def answer (+ (f) 1))
+                f)))
+(def open-call (op-id open-batch [] :call))
+(def open-add (op-id open-batch [] :add))
+(def open-analysis (global/analyze open-batch {:weights {[[] open-add 0] 4}}))
+(def open-plan (open-analysis :storage))
+(assert (= 3 ((opened))))
+(assert (nil? (get-in open-analysis [:solution :open-entries [0]]))
+        "semantic parameter widening has no entry for a zero-argument closure")
+(assert (= {:args [] :result :boxed :open? true :opaque? false}
+           (get-in open-plan [:signatures [0]])))
+(assert (= {:path [] :value open-call :index :result :where :call-result :target [0]
+            :from :boxed :to :number :op :unbox-number :cost 1}
+           (first (open-plan :conversions)))
+        "the call can unbox its independently proven normal result locally")
+
+(def [opaque opaque-batch]
+  (capture '(fn [callback]
+              (def wrapper (fn [f] (f) 42))
+              (wrapper callback))))
+(def opaque-plan (planned opaque-batch))
+(assert (= 42 ((opaque) (fn [] nil))))
+(assert (= [0 0] (get-in opaque-plan [:targets [[0] (op-id opaque-batch [0] :call)]])))
+(each path [[0] [0 0]]
+  (assert (get-in opaque-plan [:signatures path :opaque?]))
+  (assert (= :boxed (get-in opaque-plan [:signatures path :result])))
+  (assert (all |(= :boxed $) (get-in opaque-plan [:storage path]))))
+(assert (empty? (opaque-plan :conversions)))
+
+(def [captures capture-batch]
+  (capture '(do (def seeded (+ 1 2))
+                (def f (fn [] seeded))
+                (f))))
+(def capture-plan (planned capture-batch))
+(def binding (op-id capture-batch [] :bind))
+(def capture-id (op-id capture-batch [0] :capture))
+(assert (= 3 (captures)))
+(assert (= :boxed (get-in capture-plan [:storage [] binding])))
+(assert (= [:capture-binding] (tuple #@(map |($ :where) (capture-plan :conversions)))))
+(assert (not (get-in capture-plan [:numeric [[0] capture-id]])))
+
+(def [diverges divergent-batch]
+  (capture '(do (def f (fn [self] (self self))) (f f))))
+(def divergent-plan (planned divergent-batch))
+(assert (empty? (divergent-plan :numeric)) "an ungrounded recursive result cannot prove itself")
+
+(def edited (edit-row capture-batch [0] capture-id {:binding 999999}))
+(assert (not (global/compatible? capture-plan edited)))
+(assert (not (global/compatible? capture-plan capture-batch {:epoch 1})))
+(assert (global/compatible? capture-plan capture-batch))
+(def root-literal (find |(number? ($ :literal)) (rows self-batch [])))
+(def zero-batch (edit-row self-batch [] (root-literal :id) {:literal 0.0}))
+(def negative-zero (edit-row zero-batch [] (root-literal :id) {:literal -0.0}))
+(assert (not (global/compatible? (planned zero-batch) negative-zero))
+        "signed zero changes the immutable planning inputs")
+(def fake-batch
+  (map (fn [graph]
+         (if (empty? (graph :path))
+           (assoc graph :values (map |(if (= ($ :id) (root-literal :id))
+                                        (dissoc $ :literal) $)
+                                     (graph :values)))
+           graph))
+       self-batch))
+(def fake (global/analyze fake-batch))
+(assert (= :number (get-in fake [:solution :summaries [0] :args 2 :type])))
+(assert (= :boxed (get-in fake [:storage :signatures [0] :args 2]))
+        "declared :number without a numeric literal is not independent admission")
+(def bad-effects
+  [{:path [] :blocks [{:id 0 :succ []}]
+    :values [(row 0 0 :param :number [] {:index 0})
+             (row 1 0 :closure :function [] {:child-path [0]})
+             (row 2 0 :const :number [] {:literal 2})
+             (row 3 0 :add :number [0 2])
+             (row 4 0 :call :any [1 2])
+             (row 5 0 :return :bottom [4])]}
+   leaf])
+(def audited (global/analyze bad-effects))
+(assert (not (has-value? (get-in audited [:solution :effects []]) :unknown)))
+(assert (= {:ok false :reason :global-storage-unproved-effects} (audited :storage))
+        "an open parameter label cannot rule out a hidden caller via numeric method dispatch")
+
+(def call-args (array/slice (((rows self-batch []) call) :args)))
+(def mutable-batch (edit-row self-batch [] call {:args call-args}))
+(def original (planned mutable-batch))
+(assert (global/compatible? original mutable-batch))
+(put call-args 3 (call-args 2))
+(assert (not (global/compatible? original mutable-batch)))
+(assert (= :boxed (get-in (planned mutable-batch) [:signatures [0] :args 2])))
+(def arity-changed (edit-row self-batch [] call {:args (tuple/slice call-args 0 3)}))
+(def arity-plan (planned arity-changed))
+(assert (not (global/compatible? original arity-changed)))
+(assert (nil? (get-in arity-plan [:targets [[] call]])))
+(assert (= :boxed (get-in arity-plan [:signatures [0] :result])))
+(def incomplete (array/concat (array/slice self-batch) [{:path [1] :refusal :opaque}]))
+(assert (= :boxed (get-in (planned incomplete) [:signatures [0] :result])))
+
+(def exhausted (global/analyze self-batch {:work-limit 1}))
+(assert (get-in exhausted [:solution :ok]))
+(assert (= {:ok false :reason :global-storage-budget} (exhausted :storage)))
+(assert (= {:ok false :reason :global-storage-weight}
+           (global/solve self-batch {:weights {[[] call 99] 1}})))
+(assert (= (planned self-batch) (global/solve self-batch))
+        "a failed plan cannot contaminate a fresh solve")
+(end-suite)
