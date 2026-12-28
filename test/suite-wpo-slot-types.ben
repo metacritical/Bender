@@ -85,4 +85,23 @@
 (def rejoined (asm '{:arity 1 :bytecode
   [(jmpno 0 3) (noop) (jmp 2) (noop) (jmpno 0 2) (ret 0) (ldf 0) (ret 0)]}))
 (assert (all identity ((solve rejoined) :executable)) "opposite paths cancel the constraint")
+(def nested (asm '{:arity 2 :bytecode
+  [(jmpno 0 7) (jmpno 1 3) (noop) (jmp 2) (noop) (jmpif 0 2) (ldf 0) (ret 0)]}))
+(assert (deep= [7] (get-in (solve nested) [:edges 5]))
+        "a join forgets only disagreeing facts")
+(defn guarded-edges [f]
+  (def body (disasm f))
+  (def graph (cfg/build body))
+  ((typing/infer body graph (ssa/analyze graph) 1) :edges))
+(def narrower (asm '{:arity 1 :bytecode
+  [(ltim 1 0 -2) (jmpno 1 5) (ltim 2 0 0) (jmpif 2 2) (ldf 0) (ret 0)
+   (gtim 1 0 2) (jmpif 1 4) (gtim 2 0 4) (jmpno 2 2) (ldf 0) (ret 0)]}))
+(assert (deep= [5] ((guarded-edges narrower) 3)))
+(assert (deep= [11] ((guarded-edges narrower) 9)))
+(assert (deep= [4 5] (get-in (solve narrower) [:edges 3])) "dynamic comparison stays open")
+(assert (leaf/verify (disasm narrower)))
+(def uncertain (asm '{:arity 1 :bytecode
+  [(ltim 1 0 1) (jmpno 1 5) (ltim 2 0 0) (jmpif 2 2) (ldf 0) (ret 0) (ret 0)]}))
+(assert (deep= [4 5] ((guarded-edges uncertain) 3)) "a tighter bound remains uncertain")
+(assert (nil? (leaf/verify (disasm uncertain))))
 (end-suite)

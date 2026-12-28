@@ -51,6 +51,36 @@
     (map |(edges (if (= op 'jmpno) $ (- 1 $))) (facts/branch-edges (args 0)))
     edges))
 
+# AI-authored forward path facts. Immutable, bounded maps are shared by
+# straight-line PCs. A missing key means unknown; false is a real fact.
+(defn- common-tests [old incoming]
+  (if (= old incoming) old
+    (do
+      (def shared @{})
+      (eachp [id truth] old
+        (when (= truth (incoming id)) (put shared id truth)))
+      (table/to-struct shared))))
+
+(defn- ordered-test [row]
+  (or (= 'ltim (row :op)) (= 'gtim (row :op))))
+
+# Strict comparisons against signed immediates. Never infer the opposite
+# ordering from a failed test (unordered operands can fail both tests).
+# Keep the comparison itself for FP effects; only prune its branch.
+(defn- implication [row source tests records rows uses]
+  (def limit ((row :args) 2))
+  (var implied nil)
+  (eachp [id truth] tests
+    (def value (records id))
+    (when (= :def (value :kind))
+      (def prior (rows (value :pc)))
+      (when (and (= (row :op) (prior :op))
+                 (= source ((first (uses (value :pc))) :value)))
+        (def bound ((prior :args) 2))
+        (when (if (= truth (= 'ltim (row :op))) (<= bound limit) (>= bound limit))
+          (set implied {:type :boolean :constant true :literal truth})))))
+  implied)
+
 (defn infer
   `Solve a validated cfg/build and ssa/analyze pair for the same disassembly.
   The optional numeric entry count is exclusively for guarded native callers.
@@ -67,8 +97,7 @@
   (def pending (array/new-filled (length rows) false))
   (def executable (array/new-filled (length rows) false))
   (def incoming (array/new-filled (length rows) nil))
-  # One dominating truth test per PC. Key by SSA version, never by frame
-  # slot. A join retains the test only if all executable paths agree.
+  # Key by SSA version, never by frame slot.
   (def tests (array/new-filled (length rows) nil))
   (def queue @[])
   (each value records
@@ -86,14 +115,15 @@
     (unless (incoming pc) (put incoming pc @{}))
     (if-not (executable pc)
       (put tests pc test)
-      (when (and (tests pc) (not (deep= test (tests pc))))
-        (put tests pc nil)
-        (enqueue pc)))
+      (let [shared (common-tests (tests pc) test)]
+        (unless (= shared (tests pc))
+          (put tests pc shared)
+          (enqueue pc))))
     (unless ((incoming pc) pred)
       (put (incoming pc) pred true)
       (put executable pc true)
       (enqueue pc)))
-  (activate :entry 0 nil)
+  (activate :entry 0 {})
   (var cursor 0)
   (var fuel 1048576)
   (var visits (graph :slotcount))
@@ -129,26 +159,32 @@
           (when ((incoming pc) (input :pred))
             (set joined (facts/join joined (types (input :value))))))
         (update-fact value joined)))
+    (def row (rows pc))
     (def args (map |(types ($ :value)) reads))
+    # A loop-carried predicate may refer to an older dynamic instance of
+    # a local definition. Entry values have one instance per invocation.
+    (def implied (when (and (ordered-test row) (= :number ((first args) :type))
+                            (= :entry ((records ((first reads) :value)) :kind)))
+                   (implication row ((first reads) :value) (tests pc) records rows (flow :uses))))
     (each id ids
       (def value (records id))
       (case (value :kind)
-        :def (update-fact value (result d (rows pc) args))
+        :def (update-fact value (or implied (result d row args)))
         :may-def (update-fact value facts/top)
         nil))
-    (def row (rows pc))
     (def op (row :op))
     (def branch (and (= 2 (length (row :successors))) (or (= op 'jmpno) (= op 'jmpif))))
     (def version (when branch ((first reads) :value)))
     (each target (successors row args)
-      (def test (if branch
-                  [version (= (= target (+ pc 1)) (= op 'jmpno))]
-                  (tests pc)))
-      (unless (and branch (tests pc) (= version ((tests pc) 0))
-                   (not= (test 1) ((tests pc) 1)))
+      (def truth (= (= target (+ pc 1)) (= op 'jmpno)))
+      (def path (tests pc))
+      (unless (and branch (= (path version) (not truth)))
         # A definition can execute again on the next iteration. Drop
         # all dynamic truth constraints before crossing a backedge.
-        (activate pc target (if (> target pc) test nil)))))
+        (activate pc target
+          (cond (<= target pc) {}
+                (and branch (< (length path) 16)) (assoc path version truth)
+                path)))))
   # Preserve actual edges: a dead arm may target a block still reached
   # from another predecessor. The block bitmap alone cannot answer that.
   (def edges

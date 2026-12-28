@@ -47,5 +47,8 @@ int main(void) {
     assert(native_selected(selected) == 43);
     assert(native_repeated(-selected) == -42);
     assert(native_repeated(selected) == 7);
+    for (int i = -20; i <= 20; ++i)
+        assert(native_narrower(i * 0.25) == i * 0.25);
+    assert(signbit(native_narrower(-0.0)));
     puts("SSA and native C: exact subnormal, FP status and separate rounding passed");
 }
