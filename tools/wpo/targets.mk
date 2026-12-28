@@ -121,6 +121,13 @@ test-wpo-early-tier: $(NATIVE_TEST_RUNTIME)
 	BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 $(BENDER_TARGET) test/wpo-early-tier.ben
 
 .PHONY: test-wpo-early-native
+.PHONY: test-wpo-register-c
+test-wpo-register-c: $(BENDER_TARGET)
+	$(BENDER_TARGET) test/wpo-register-c.ben
+	$(HOSTCC) $(REGISTER_ARCH) -std=c99 -O2 -ffp-contract=on -fno-fast-math -Isrc/include -Isrc/conf \
+		-Ibuild -Wl,-dead_strip test/c/test-wpo-register-c.c src/core/wrap.c -o build/test-wpo-register-c
+	./build/test-wpo-register-c
+
 test-wpo-early-native: $(NATIVE_TEST_RUNTIME)
 	$(BENDER_TARGET) test/wpo-early-native.ben
 	$(HOSTCC) $(BUILD_CFLAGS) -std=c99 -fno-fast-math -ffp-contract=off -UNDEBUG $(LDFLAGS) test/c/test-wpo-early-native.c build/early-sub.c build/early-join.c build/early-pair.c build/early-predicate.c build/early-mixed.c build/early-narrow.c build/early-compute.c build/early-nested.c build/early-split.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-wpo-early-native

@@ -1,0 +1,16 @@
+# AI-authored generated-code fixtures for FP status and contraction checks.
+(import ../tools/native-unboxed-leaf :as leaf)
+(import ../tools/wpo/early-plan :as plan)
+(def product (plan/build "(fn [x y] (* x y))" [] []))
+(assert (product :ok))
+(def out @"")
+(defn line [& pieces] (buffer/push-string out (string #@pieces "\n")))
+(line "#define NX_WPO_UNBOXED_NOINLINE __attribute__((noinline))")
+(line (product :c))
+(each [name f] [["native_product" (fn [x y] (* x y))]
+                ["native_subtract" (fn [x y] (- (* x y) 1))]]
+  (def d (disasm f))
+  (def rows (leaf/verify d))
+  (assert rows)
+  (leaf/emit line name d rows))
+(spit "build/wpo-register-c.h" out)
