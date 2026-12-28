@@ -16,13 +16,17 @@
     (def plan (proof/verify d))
     (put seen name true)
     (assert (= 1 (length facts)) name)
-    (if (index-of name ["wpo-scalar-tuple" "wpo-scalar-array" "wpo-scalar-copy"])
+    (if (index-of name ["wpo-scalar-tuple" "wpo-scalar-array" "wpo-scalar-copy" "wpo-scalar-size"])
       (do
         (assert (and plan (= 1 (length (plan :allocations)))) name)
         # General SSA treats callable reads as exposure. The independent
         # straight-line verifier proves a built-in receiver and constant key.
         (def pc (first (first (plan :allocations))))
-        (assert (= (facts pc) (if (= name "wpo-scalar-copy") :local :escapes)) name))
+        (assert (= (facts pc) (if (index-of name ["wpo-scalar-copy" "wpo-scalar-size"])
+                                :local :escapes)) name))
       (assert (nil? plan) name))))
-(assert (= 8 (length seen)) "all positive and negative fixture definitions checked")
+(assert (= 9 (length seen)) "all positive and negative fixture definitions checked")
+(assert (proof/verify (disasm (fn [x y] (length [x y])))))
+(assert (nil? (proof/verify (disasm (fn [x] (length x))))))
+(assert (nil? (proof/verify (disasm (fn [x] (def a @[x]) (put a 1 x) (length a))))))
 (end-suite)

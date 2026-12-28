@@ -85,7 +85,7 @@ cmp "$root/unset/image.c.registry.sorted" "$root/off/image.c.registry.sorted"
 
 native="$root/on/image-native/native.c"
 # Check each complete emitted body, including entry and return contracts.
-for name in tuple array copy; do
+for name in tuple array copy size; do
     id=$(awk -v name="wpo-scalar-$name" '$2 == name {print $1}' "$root/on/image-native/native-executors.txt")
     [ -n "$id" ]
     sed -n "/^static BenderNativeStep nx_$id(/,/^}/p" "$native" >"$root/$name.c"
@@ -99,7 +99,8 @@ for name in tuple array copy; do
 done
 grep -q 'bender_native_poll_consume(2)' "$root/tuple.c"
 grep -q 'bender_native_poll_consume(1)' "$root/array.c"
-[ "$(grep -c 'WPO scalar eliminated allocation' "$native")" -eq 3 ]
+grep -q 'bender_wrap_integer(2)' "$root/size.c"
+[ "$(grep -c 'WPO scalar eliminated allocation' "$native")" -eq 4 ]
 
 run() {
     mode=$1 label=$2 case_name=$3
@@ -135,23 +136,24 @@ def report(mode, case):
 
 def scalar_ops(data):
     return {row["name"]: row["ops"] for row in data["top_native_ops"]
-            if row["name"] in {"wpo-scalar-tuple", "wpo-scalar-array", "wpo-scalar-copy"}}
+            if row["name"] in {"wpo-scalar-tuple", "wpo-scalar-array", "wpo-scalar-copy", "wpo-scalar-size"}}
 
 on = report("on", "local")
 off = report("off", "local")
 forced = report("forced", "local")
 ops = scalar_ops(on)
-assert ops == {"wpo-scalar-tuple": 1200, "wpo-scalar-array": 1446, "wpo-scalar-copy": 16}, ops
+assert ops == {"wpo-scalar-tuple": 1200, "wpo-scalar-array": 1446, "wpo-scalar-copy": 16,
+               "wpo-scalar-size": 96}, ops
 for mode in ("off", "forced"):
     for case in ("local", "escaping", "refuse", "gc", "polls"):
         assert not scalar_ops(report(mode, case)), (mode, case)
 assert not scalar_ops(report("on", "escaping"))
 assert not scalar_ops(report("on", "refuse"))
 assert scalar_ops(report("on", "polls")).get("wpo-scalar-tuple", 0)
-assert forced["deterministic"]["native_boundary_exits"] >= 485
+assert forced["deterministic"]["native_boundary_exits"] >= 517
 for baseline in (off, forced):
     eliminated = baseline["advisory_gc"]["allocations"] - on["advisory_gc"]["allocations"]
-    assert eliminated == 485, eliminated
+    assert eliminated == 517, eliminated
     assert baseline["advisory_gc"]["requested_bytes"] > on["advisory_gc"]["requested_bytes"]
 assert report("off", "escaping")["advisory_gc"]["allocations"] == report("on", "escaping")["advisory_gc"]["allocations"]
 print(f"WPO scalar: {on['advisory_gc']['allocations']} allocations vs "

@@ -2,6 +2,9 @@
 # values and the argument stack. A virtual allocation can be copied or read at
 # an in-range fixed index; the allowlist has no other way to observe it.
 (import ./native-tvec-decode :as decode)
+(import ./wpo/cfg)
+(import ./wpo/ssa)
+(import ./wpo/escape)
 
 (def arithmetic
   '{add "+" addd "+" sub "-" subd "-" mul "*" muld "*"
@@ -60,6 +63,7 @@
   (def lowered @[])
   (def allocations @[])
   (def read-allocations @{})
+  (def length-reads @{})
   (var pending @[])
   (var max-push 0)
   (var polls 0)
@@ -85,6 +89,16 @@
           (put slots dst {:pc pc :fields pending})
           (set pending @[])
           (array/push allocations [pc op]))
+      (= op 'len)
+      (do
+        (def object (get slots (uses 0)))
+        (decode/check (and object (object :fields)) :unproven-length)
+        (def size (length (object :fields)))
+        (put length-reads (object :pc) true)
+        (put read-allocations (object :pc) true)
+        (put slots dst (value pc 3 size))
+        (array/push lowered {:pc pc :op 'ldi :arg size})
+        (set last-commit pc))
       (get read-ops op)
       (do (def object (get slots (uses 0)))
           (def key (fixed-index row object slots constants pending))
@@ -118,6 +132,13 @@
       (error :unsupported-scalar-op)))
   (decode/check (and (not (empty? allocations))
                      (= (length read-allocations) (length allocations))) :unread-allocation)
+  # Length folding requires both an exact constructor stack and an
+  # independent local-visibility result at that original allocation PC.
+  (unless (empty? length-reads)
+    (def graph (cfg/build d))
+    (def visibility (escape/analyze d graph (ssa/analyze graph)))
+    (each pc (keys length-reads)
+      (decode/check (= :local (visibility pc)) :observable-length)))
   {:result (result :pc) :return-slot (((last rows) :args) 0)
    :ret-pc (- (length rows) 1) :last-commit last-commit
    :polls polls :allocations allocations :stack max-push
