@@ -255,7 +255,8 @@ static inline int bj_reduction_word(uint32_t word) {
 static inline int bj_counted_head(const uint32_t *target, int32_t delta) {
     if (delta > -5 || delta < -32) return 0;
     unsigned op = target[0] & 255u;
-    if ((op != JOP_LESS_THAN && op != JOP_LESS_THAN_IMMEDIATE) ||
+    if ((op != JOP_LESS_THAN && op != JOP_LESS_THAN_IMMEDIATE &&
+         op != JOP_GREATER_THAN_IMMEDIATE) ||
         (target[1] & 255u) != JOP_JUMP_IF_NOT || (target[-delta] & 255u) != JOP_JUMP) return 0;
     if (bj_fill_head(target, delta)) {
 #if BENDER_GC_PRESSURE_ORACLE || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE
@@ -264,13 +265,16 @@ static inline int bj_counted_head(const uint32_t *target, int32_t delta) {
         return 1;
 #endif
     }
-    if ((target[-delta - 1] & 255u) != JOP_ADD_IMMEDIATE) return 0;
+    unsigned last = target[-delta - 1] & 255u;
+    if (op != JOP_LESS_THAN)
+        return last == JOP_ADD_IMMEDIATE || last == JOP_SUBTRACT_IMMEDIATE ||
+               last == JOP_MULTIPLY_IMMEDIATE;
+    if (last != JOP_ADD_IMMEDIATE) return 0;
     /* The launcher separately opts the guarded indexed pilot in. */
     if (delta == -9 && op == JOP_LESS_THAN && (target[2] & 255u) == JOP_PUSH_2 &&
         (target[4] & 255u) == JOP_CALL && (target[5] & 255u) == JOP_CALL_1)
         return bender_atomic_load_relaxed(&bender_jit_indexed_enabled) != 0;
-    return op == JOP_LESS_THAN_IMMEDIATE ||
-           (bj_reduction_word(target[2]) && bj_reduction_word(target[4]));
+    return bj_reduction_word(target[2]) && bj_reduction_word(target[4]);
 }
 #else
 #define BJ_MIN_LOOP_DELTA (-16)
