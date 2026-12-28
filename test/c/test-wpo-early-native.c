@@ -2,6 +2,7 @@
 #include <bender.h>
 #include <assert.h>
 #include <math.h>
+#include <fenv.h>
 #include <stdio.h>
 
 typedef int Leaf(int32_t, const Bender *, Bender *);
@@ -51,6 +52,17 @@ int main(void) {
     Bender split = evaluate(env, source_split);
     Bender join = evaluate(env, source_join);
     Bender pair = evaluate(env, source_pair);
+    int original = fegetround();
+    assert(original != -1);
+    const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
+    for (unsigned m = 0; m < sizeof modes / sizeof modes[0]; ++m) {
+        assert(fesetround(modes[m]) == 0);
+        Bender in[] = {bender_wrap_boolean(1), bender_wrap_number(1.0), bender_wrap_number(0x1p-54)};
+        compare(compute, leaf_compute, 3, in);
+        in[0] = bender_wrap_boolean(0);
+        compare(compute, leaf_compute, 3, in);
+    }
+    assert(fesetround(original) == 0);
     Bender args[] = {bender_wrap_number(-0.0), bender_wrap_number(0), bender_wrap_number(7)};
     compare(sub, leaf_sub, 2, args);
     for (int i = -100; i <= 100; i++) {
@@ -106,7 +118,7 @@ int main(void) {
     out = run_vm(sub, 2, args);
     assert(bender_equals(out, args[1]));
     assert(bender_equals(bender_table_get(receiver, calls), bender_wrap_integer(1)));
-    puts("SSA C: 422 native results matched VM; entry fallback dispatched once");
+    puts("SSA C: 430 native results matched VM; entry fallback dispatched once");
     bender_deinit();
     return 0;
 }

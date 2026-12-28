@@ -178,6 +178,7 @@
 
 (def- header ``
 #include <bender.h>
+#include <float.h>
 #include <math.h>
 
 #if defined(__FAST_MATH__) || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__)
@@ -220,6 +221,12 @@ static double ssa_double_bits(uint64_t bits) {
   (when (some |(string/has-prefix? "ssa_double_bits(" $) (keys referenced))
     (out double-bits))
   (out "BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {")
+  (when (some |(arithmetic ($ :op)) rows)
+    (out "#if defined(__clang__) && !defined(_MSC_VER) && FLT_EVAL_METHOD == 0 && (defined(__aarch64__) || defined(__x86_64__))")
+    (line "typedef double ssa_binary64;")
+    (out "#else")
+    (line "typedef volatile double ssa_binary64;")
+    (out "#endif"))
   (line "if (argc != " (length params) " || out == NULL"
         (if (empty? params) "" " || argv == NULL") ") return 0;")
   (when (empty? params) (line "(void)argv;"))
@@ -241,20 +248,36 @@ static double ssa_double_bits(uint64_t bits) {
           (line "{")
           # Round at every SSA operation, prevent FMA across operations and
           # keep the compiler from replacing arithmetic on literal operands.
-          (line "    volatile double left = " (numeric (args 0)) ";")
-          (line "    volatile double right = " (numeric (args 1)) ";")
+          (line "    ssa_binary64 left = " (numeric (args 0)) ";")
+          (line "    ssa_binary64 right = " (numeric (args 1)) ";")
           # C does not specify which NaN payload a commutative op propagates
           # or require IEEE division by zero. Leave those cases to the VM.
           (when (or (= :add op) (= :mul op))
             (line "    if (isnan(left) && isnan(right)) return 0;"))
           (when (= :div op) (line "    if (right == 0.0) return 0;"))
-          (line "    volatile double rounded = left " (arithmetic op) " right;")
+          (line "    double rounded;")
+          (line "    {")
+          (out "#if defined(__clang__) && !defined(_MSC_VER) && FLT_EVAL_METHOD == 0 && (defined(__aarch64__) || defined(__x86_64__))")
+          (out "#pragma STDC FENV_ACCESS ON")
+          (out "#pragma STDC FP_CONTRACT OFF")
+          (out "#endif")
+          (line "        ssa_binary64 result = left " (arithmetic op) " right;")
+          (line "        rounded = result;")
+          (line "    }")
           # The 32-bit safe boxer canonicalizes all NaNs, while the VM's
           # arithmetic boxer can preserve their payloads.
           (out "#ifdef BENDER_NANBOX_32")
           (line "    if (isnan(rounded)) return 0;")
           (out "#endif")
+          # Only NaNs can require tag sanitization. Keep ordinary results
+          # in a scalar register across arithmetic uses.
+          (out "#ifdef BENDER_NANBOX_64")
+          (line "    Bender bits; bits.number = rounded;")
+          (line "    " (expr id) " = (bits.u64 & UINT64_C(0x7fffffffffffffff)) > UINT64_C(0x7ff0000000000000)")
+          (line "        ? bender_unwrap_number(bender_wrap_number_safe(rounded)) : rounded;")
+          (out "#else")
           (line "    " (expr id) " = bender_unwrap_number(bender_wrap_number_safe(rounded));")
+          (out "#endif")
           (line "}"))
         (comparison op)
         (line (expr id) " = " (numeric (args 0))

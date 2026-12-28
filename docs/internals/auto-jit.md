@@ -81,8 +81,9 @@ arbitrary third-party native code or imply platform certification.
 **What is observed, proved, and guarded.** An ordinary Bender-to-Bender call or
 tail call first sets up its real frame, completes the existing collection gate
 and checks for an AOT descriptor. If there is none, the launcher can consider
-a closed, fixed-arity leaf with at most eight slots, 8–32 add/subtract/multiply
-instructions, and a return. No bytecode is patched. The encoder checks all
+a closed, fixed-arity leaf with up to 32 slots on direct ARM64 and SysV
+x86-64 (eight on IA-32 and the experimental C backends), 8–32
+add/subtract/multiply instructions, and a return. No bytecode is patched. The encoder checks all
 operands and proves initialization from arguments and prior writes. Live
 argument guards establish finite numbers of magnitude at most 256; a separate
 bound propagated through **every** arithmetic instruction proves no intermediate
@@ -150,6 +151,32 @@ The loop test checks refusal of a preboxed subnormal with traps masked and
 refusal of normal inputs with only the x87 denormal trap unmasked. Both x86
 paths require normal MXCSR controls; sticky flags may be set. ARM64 uses
 D16 for exact integer conversion.
+
+### Linear scan in direct arithmetic regions
+
+The AI-authored `bender-jit-scan.h` adapts the user's linear-scan example.
+Each assignment creates a new virtual value. Reads at `2*k` precede the
+write at `2*k+1`, including subtraction with an aliased right operand.
+Every final dirty value stays live through VM frame publication. Linear
+scan keeps active intervals ordered by end, spilling the farthest end
+when necessary. The emitter rewrites only after all evictions are known.
+Unmodified inputs can reload from the VM frame. Spilled results use
+eight-byte native stack slots with aligned stack adjustment and restoration.
+
+ARM64 reserves X0 for the frame, W9/D16 for constants and D30/D31 for
+reloads. The pool excludes D8–D15. SysV x86-64 reserves RDI for the frame,
+EAX and XMM8 for constants or alias protection, and XMM14/XMM15 for reloads.
+Both pools contain only caller-saved registers. No managed pointer lives
+in the spill area. The same rules cover arithmetic prefixes entered after
+a VM backedge poll. These regions end before control transfers; counted
+and branching loops retain their separate register and exit protocols.
+The portable C backend still uses the host compiler's register allocator.
+
+On macOS with Clang, run `make test-jit-scan-arm64` or
+`make test-jit-scan-x86_64` for the corresponding architecture. The latter
+requires Rosetta on Apple Silicon. Each checks the three-register example,
+high-slot guards, spills and 1,024 randomized whole-frame comparisons.
+Run `make -j4 test-direct-jit` for the host launcher and publication tests.
 
 `make test-direct-jit-i386` needs a host C compiler, Python 3 and the
 `unicorn==2.1.4` Python package. It exercises the production IA-32 encoder

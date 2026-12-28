@@ -56,7 +56,7 @@ static int aj_loop(const uint32_t *target, unsigned distance, unsigned slots, Be
     if (distance >= 5 && (head == JOP_LESS_THAN || head == JOP_LESS_THAN_IMMEDIATE))
         return aj_counted_loop(target, distance, slots, frame);
 #endif
-    if (distance < 16 || slots > 8) return 0;
+    if (distance < 16 || slots > AJ_SLOTS) return 0;
     /* Select a slot without scanning the block. A collision can only cost
      * admission: the complete words and exit boundary must still match. */
     unsigned id = ((target[0] ^ target[AJ_MIN_OPS - 1]) * UINT32_C(2654435761)) >> 29;

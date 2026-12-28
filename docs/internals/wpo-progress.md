@@ -5,6 +5,35 @@ the 28 December 2026 response verbatim, including historical local links.
 Use the [site edition](../benchmark-performance.md) for portable data links.
 Keep follow-up measurements and implementation changes separate from this archive.
 
+### Register allocation and generated C
+
+The [direct JIT](auto-jit.md#linear-scan-in-direct-arithmetic-regions)
+now uses an AI-authored linear scan based on the user's example. The
+portable AOT path leaves physical register assignment to the C compiler.
+On ARM64 and x86-64 Clang with `FLT_EVAL_METHOD == 0`, standalone SSA
+and production numeric helpers use scalar C locals under strict floating
+point pragmas. Other configurations retain volatile rounding barriers.
+The v5 standalone plan identity rejects stale v4 code. On NaN-boxed
+64-bit hosts, bit classification avoids extra floating-point comparisons
+on exact subnormals. The safe boxer still handles SSA NaN results.
+
+On Apple Clang 21.0.0, ARM64, the generated `leaf_compute` fixture went
+from 18 static `ldr dN`/`str dN` instructions addressing `sp` at
+`a8135b222` to zero. Arithmetic uses `d0` and `d1`; the function still
+saves general registers. This is a code-generation check, not a timing.
+Reproduce from a built macOS checkout (the x86-64 run on Apple Silicon
+requires Rosetta):
+
+```sh
+make test-wpo-early-native test-wpo-early-live test-wpo-early-tier
+make test-wpo-unboxed test-wpo-unboxed-parity
+make test-wpo-register-c
+make test-wpo-register-c REGISTER_ARCH='-arch x86_64'
+cc -O2 -std=c99 -fno-fast-math -ffp-contract=off -Isrc/include -Isrc/conf \
+  -S build/early-compute.c -o build/compute.s
+grep -E '(ldr|str)[[:space:]]+d[0-9]+|fadd|fsub|fmul' build/compute.s
+```
+
 ### Stage 1: typed control flow, calls and escape analysis
 
 AI-authored changes following the user's Stage 1 direction, based on

@@ -1,0 +1,34 @@
+/* AI-authored differential for exact subnormal results. The MXCSR
+ * denormal-operand bit is outside the usual FE_ALL_EXCEPT mask. */
+#include <assert.h>
+#include <fenv.h>
+#include <float.h>
+#include <stdio.h>
+#include "wpo-register-c.h"
+
+static unsigned status(void) {
+#ifdef __x86_64__
+    unsigned csr;
+    __asm__ volatile("stmxcsr %0" : "=m"(csr) : : "memory");
+    return csr & 63u;
+#else
+    return (unsigned)fetestexcept(FE_ALL_EXCEPT);
+#endif
+}
+
+int main(void) {
+    volatile double x = DBL_MIN, y = 0.5;
+    Bender args[2] = {bender_wrap_number(x), bender_wrap_number(y)}, result;
+    assert(!feclearexcept(FE_ALL_EXCEPT));
+    unsigned before = status();
+    assert(bender_ssa_leaf(2, args, &result));
+    assert(status() == before);
+    assert(result.u64 == UINT64_C(0x0008000000000000));
+    result.number = native_product(x, y);
+    assert(status() == before);
+    assert(result.u64 == UINT64_C(0x0008000000000000));
+    x = 1 + 0x1p-27;
+    y = 1 - 0x1p-27;
+    assert(native_subtract(x, y) == 0.0);
+    puts("SSA and native C: exact subnormal, FP status and separate rounding passed");
+}
