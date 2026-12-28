@@ -144,7 +144,8 @@
             (def leaf (fn [x] (get [x (+ 1 2)] 1)))
             (observe)
             (leaf 10)) "opaque frame observer invalidates private-entry type proof"))
-(assert (= :number (get-in observed-solution [:facts [[0 0] 0] :type])) "modeled call passes a number")
+(assert (= :any (get-in observed-solution [:facts [[0 0] 0] :type]))
+        "an opaque observer can call the captured leaf with other argument types")
 (assert (get-in observed-solution [:values [[0 0] 0] :unknown-alias?]) "escape finds unmodeled arguments")
 (assert (= 3 ((observed-thunk) (fn [] nil))) "ordinary VM still runs the direct call")
 
