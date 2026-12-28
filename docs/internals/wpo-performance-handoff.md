@@ -230,11 +230,12 @@ and its reproducible `make test-wpo-evidence` check.
 ## SSA boundary at this revision
 
 Phases 11–13 cover a bounded shadow subset; 14–16 support opt-in leaves.
-The latest change proves Booleans from constants, guarded comparisons,
+The emitter proves Booleans from constants, guarded comparisons,
 forwards and all-Boolean phi inputs, keeps them as C integers through
-branches and joins, and boxes at return. Plan identity v2. False is a
-success; nil is a live miss. It passed all 21 early SSA suites, 406 VM/C
-comparisons, live and tier checks, and 407 doc assertions. General loop
+branches and homogeneous joins. Plan identity v3 also supports mixed
+number/Boolean results by boxing on incoming edges. False is a
+success; nil is a live miss. It passed all 21 early SSA suites, 410 VM/C
+comparisons, live and tier checks, and 409 doc assertions. General loop
 lowering, cross-function representation selection, universal typed SSA
 lowering and general allocation elimination remain open. This standalone
 path is separate from normal native builds. Verify actual integration into

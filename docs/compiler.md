@@ -340,6 +340,12 @@ through the branch and the join, then boxes the Boolean once at return.
 The live loader treats `false` as a successful return and reserves `nil`
 for fallback. This optimization applies to verified acyclic leaves.
 
+The two branches can also have different representations. In
+`(fn [flag x y] (if flag (+ x y) (< x y)))` the arithmetic result is a
+double and the comparison result is a Boolean. Each branch converts its
+result to a Bender value at the join. The compiler still guards `x` and
+`y` as numbers and uses ordinary Bender truthiness for `flag`.
+
 ## How Bender compiles part of its own optimizer
 
 <!-- AI-authored guide to the optional Stage 2 build. -->

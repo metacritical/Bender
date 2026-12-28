@@ -5,12 +5,23 @@ the 28 December 2026 response verbatim, including historical local links.
 Use the [site edition](../benchmark-performance.md) for portable data links.
 Keep follow-up measurements and implementation changes separate from this archive.
 
-### Follow-up: Boolean representation in standalone SSA
+### Follow-up: Stage 1 selection and mixed scalar joins
+
+The [recursive selection experiment](wpo-executor-evidence.md) recovered
+ordinary native performance on three workloads. The separate AI-authored
+SSA change propagates scalar representations through verified acyclic
+definitions, moves and joins. Numbers and Booleans stay in their own
+representations on homogeneous paths. A mixed join boxes its incoming
+values; it cannot authorize unboxed numeric use. Values that could return
+nil still require fallback. Static and live plans now use identity v3.
+This standalone lowering does not account for the recursion measurements.
+
+### Earlier follow-up: Boolean representation in standalone SSA
 
 The AI-authored C emitter derives Boolean representations from constants,
 guarded comparisons, forwards and all-Boolean phi inputs in topological
 order. An inferred type alone cannot authorize this path. Static and live
-plans use identity v2. Recheck with `make test-wpo-early-native
+plans initially used identity v2. Recheck with `make test-wpo-early-native
 test-wpo-early-live test-wpo-early-tier` and the ordinary `make test` suite.
 General loop lowering, cross-function representation selection, arbitrary
 aggregate elimination and universal typed SSA lowering remain open.
