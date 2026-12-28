@@ -53,6 +53,7 @@ WPO_TOOLS+=tools/wpo/early-admit.ben tools/wpo/early-bytecode.ben
 WPO_TOOLS+=tools/wpo/early-c-emit.ben tools/wpo/early-c-pair.ben tools/wpo/early-native.ben
 WPO_TOOLS+=tools/wpo/early-representation.ben tools/wpo/early-representation-cut.ben
 WPO_TOOLS+=tools/wpo/slot-types.ben
+WPO_TOOLS+=tools/wpo/physical-scan.ben
 WPO_TOOLS+=tools/wpo/recursive-components.ben
 WPO_TOOLS+=tools/wpo/early-plan.ben tools/wpo/early-live.ben tools/wpo/early-tier.ben
 WPO_TOOLS+=tools/wpo/unit-compile.ben tools/wpo/unit-graph.ben tools/wpo/unit-emit.ben tools/wpo/unit-build.ben

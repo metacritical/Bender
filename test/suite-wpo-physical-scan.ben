@@ -1,0 +1,54 @@
+# AI-authored interference, spill selection and rewritten operand tests.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/physical-scan :as scan)
+(start-suite)
+(defn span [id start end &opt class]
+  {:id id :start start :end end :class (or class :fp)})
+(defn root-span [id start end slot]
+  (assoc (span id start end :gp) :root true :frame-slot slot))
+(def spans [(span 0 0 14) (span 1 0 2) (span 2 1 4) (span 3 3 4)
+            (span 4 5 14) (span 5 5 20) (span 6 1 4 :gp)
+            (assoc (span 7 0 8) :cross-call true) (root-span 8 0 10 1)])
+(each target [:arm64 :sysv-x64]
+  (def plan (scan/allocate spans target {:fp 2 :gp 1}))
+  (assert (plan :ok) (plan :reason))
+  (assert (= plan (scan/allocate (reverse spans) target {:fp 2 :gp 1})))
+  (def homes (plan :homes))
+  (assert (= :stack ((homes 0) :kind)) "longest active interval is evicted")
+  (assert (= :register ((homes 1) :kind) ((homes 2) :kind)))
+  (assert (= ((homes 1) :reg) ((homes 3) :reg)) "write reuses last read at preceding position")
+  (assert (not= ((homes 3) :reg) ((homes 2) :reg)))
+  (assert (= :stack ((homes 7) :kind)) "a native caller cannot keep volatile registers")
+  (assert (= :frame ((homes 8) :kind)))
+  (assert (= (if (= target :arm64) 0 8) (% (plan :stack-bytes) 16)))
+  (def all-spill (scan/allocate spans target {:fp 0 :gp 0}))
+  (def emitted (scan/rewrite all-spill [0 1] 2))
+  (assert (= 2 (length (emitted :loads))))
+  (assert (= 1 (length (emitted :stores))))
+  (assert (= (get-in all-spill [:scratch :fp])
+             (tuple #@(emitted :inputs) (emitted :output))))
+  (assert (= :unknown-value ((scan/rewrite plan [99] nil) :reason)))
+  (assert (= :operand-shape ((scan/rewrite plan [1 2 3] nil) :reason)))
+  (assert (= :overlapping-roots
+             ((scan/allocate [(root-span 1 0 2 1) (root-span 2 2 5 1)] target) :reason)))
+  (assert (= :unassigned-root ((scan/allocate [(assoc (span 0 0 2 :gp) :root true)] target) :reason)))
+  (assert (= :invalid-interval ((scan/allocate [(span 0 4 2)] target) :reason)))
+  (assert (= :invalid-interval ((scan/allocate [(spans 0) (spans 0)] target) :reason)))
+  # Sweep different overlap densities. Validate all overlapping assignments
+  # independently of active-list order or victim choice.
+  (for seed 0 32
+    (def inputs (map (fn [id]
+                       (def start (% (+ (* id 17) seed) 61))
+                       (span id start (+ start (% (+ (* 7 id) seed) 29))
+                             (if (zero? (% id 3)) :gp :fp)))
+                     (range 64)))
+    (def assigned (scan/allocate inputs target))
+    (assert (assigned :ok))
+    (def allocated (assigned :homes))
+    (assert (all (fn [a]
+                   (all (fn [b]
+                          (or (= a b) (< (a :end) (b :start)) (< (b :end) (a :start))
+                              (not= (allocated (a :id)) (allocated (b :id)))))
+                        inputs))
+                 inputs))))
+(end-suite)
