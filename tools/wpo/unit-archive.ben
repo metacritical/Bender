@@ -6,7 +6,7 @@
 (defn- run-tool [argv env reason]
   (try (os/execute argv :ex env) ([_] (error reason))))
 
-(defn- build-staged [sources output includes stage]
+(defn- build-staged [sources output includes stage single]
   (def env {"PATH" "/usr/bin:/bin" "LC_ALL" "C" "TMPDIR" stage})
   (def include-args @[])
   (each dir includes (array/push include-args "-I" dir))
@@ -21,27 +21,19 @@
     (unless (= :file (os/lstat object :mode)) (error :compile))
     (array/push objects object))
   # ar updates existing archives. Always give it a path that does not exist.
-  (def archive (string stage "/units.a"))
-  (run-tool ["/usr/bin/ar" "rcs" archive #@objects] env :archive)
+  (def archive (if single (first objects) (string stage "/units.a")))
+  (unless single (run-tool ["/usr/bin/ar" "rcs" archive #@objects] env :archive))
   (unless (= :file (os/lstat archive :mode)) (error :archive))
   (try (os/rename archive output) ([_] (error :publish)))
   {:ok true :objects (length objects)})
 
-(defn build
-  `Compile a nonempty tuple of trusted C99 source strings in order into PIC
-  objects with hidden default visibility, and publish a fresh static archive.
-  Output is an absolute .a path in an existing, caller-controlled directory.
-  Includes is an ordered tuple of absolute existing include directories.
-  Uses /usr/bin/cc and /usr/bin/ar on the host and leaves diagnostics visible.
-  Returns {:ok true :objects n} after publication or {:ok false :reason keyword}
-  on failure. A failed build leaves the destination untouched.`
-  [sources output includes]
+(defn- publish [sources output includes single]
   (try
     (do
       (unless (and (tuple? sources) (not (empty? sources))
                    (all |(and (string? $) (nil? (string/find "\0" $))) sources))
         (error :invalid-sources))
-      (unless (and (absolute-path? output) (string/has-suffix? ".a" output))
+      (unless (and (absolute-path? output) (string/has-suffix? (if single ".o" ".a") output))
         (error :invalid-output))
       (unless (and (tuple? includes)
                    (all |(and (absolute-path? $) (= :directory (os/stat $ :mode))) includes))
@@ -53,9 +45,22 @@
       (def destination (string prefix (string/slice output (inc slash))))
       (def nonce (string/join (map |(string/format "%02x" $) (os/cryptorand 16))))
       (def stage (string prefix ".bender-unit-archive-" nonce))
-      # Only clean up a directory this invocation successfully created.
       (run-tool ["/bin/mkdir" "-m" "700" stage] {} :staging)
       (defer
         (try (os/execute ["/bin/rm" "-rf" stage] :e {}) ([_] nil))
-        (build-staged sources destination includes stage)))
+        (build-staged sources destination includes stage single)))
     ([reason] {:ok false :reason (if (keyword? reason) reason :staging)})))
+
+(defn build-object [source output includes]
+  (publish [source] output includes true))
+
+(defn build
+  `Compile a nonempty tuple of trusted C99 source strings in order into PIC
+  objects with hidden default visibility, and publish a fresh static archive.
+  Output is an absolute .a path in an existing, caller-controlled directory.
+  Includes is an ordered tuple of absolute existing include directories.
+  Uses /usr/bin/cc and /usr/bin/ar on the host and leaves diagnostics visible.
+  Returns {:ok true :objects n} after publication or {:ok false :reason keyword}
+  on failure. A failed build leaves the destination untouched.`
+  [sources output includes]
+  (publish sources output includes false))

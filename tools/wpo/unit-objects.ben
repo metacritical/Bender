@@ -5,6 +5,14 @@
 (def- preamble "#include \"unit-runtime.h\"\n\n")
 (def- hidden "__attribute__((visibility(\"hidden\"))) ")
 
+(defn read-manifest [input exports]
+  (if exports
+    {:units [{:name 'api :source (last (string/split "/" input)) :exports exports}]}
+    (do
+      (def forms (parse-all (slurp input)))
+      (assert (= 1 (length forms)) "expected one manifest")
+      (first forms))))
+
 (defn- valid-prefix? [prefix]
   (and (string? prefix)
        (<= 1 (length prefix) 48)

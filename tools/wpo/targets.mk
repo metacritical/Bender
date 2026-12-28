@@ -5,6 +5,17 @@ WPO_TOOLS+=tools/wpo/build-profile.ben
 .PHONY: test-build-profiles
 test-build-profiles: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/build-profiles.py
+
+.PHONY: test-build-libraries
+test-build-libraries: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B test/build-libraries.py
+	@set -e; root=$$(mktemp -d "$(CURDIR)/build/library-cli.XXXXXXXX"); \
+	trap 'rm -rf "$$root"' EXIT; \
+	$(BENDER_TARGET) build test/fixtures/wpo-units/common.ben --export twice --static --prefix first -o "$$root/first.a"; \
+	$(BENDER_TARGET) build test/fixtures/wpo-units/manifest.ben --object --prefix second -o "$$root/second.o"; \
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Itools/wpo $(LDFLAGS) test/c/test-wpo-static.c tools/wpo/unit-runtime.c "$$root/first.a" "$$root/second.o" $(BENDER_STATIC_LIBRARY) $(CLIBS) -o "$$root/check"; \
+	BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 "$$root/check" >"$$root/result"; \
+	diff -u test/fixtures/wpo-units/static-expected.txt "$$root/result"
 WPO_TOOLS+=tools/wpo/effects.ben tools/wpo/call-targets.ben tools/wpo/summaries.ben
 WPO_TOOLS+=tools/wpo/provenance.ben tools/wpo/captures.ben tools/wpo/cross-vector.ben
 WPO_TOOLS+=tools/wpo/escape.ben
@@ -59,7 +70,7 @@ test-wpo-shared: $(NATIVE_TEST_RUNTIME)
 	$(BENDER_TARGET) test/wpo-unit-shared.ben
 	@set -e; root=$$(mktemp -d "$(CURDIR)/build/unit-library.XXXXXXXX"); \
 	trap 'rm -rf "$$root"' EXIT; \
-	$(BENDER_TARGET) tools/wpo/unit-library.ben test/fixtures/wpo-units/manifest.ben demo "$$root/api" build; \
+	$(BENDER_TARGET) build test/fixtures/wpo-units/manifest.ben --shared --prefix demo -o "$$root/api"; \
 	$(BENDER_TARGET) tools/wpo/unit-library.ben test/fixtures/wpo-units/manifest.ben demo "$$root/other" build; \
 	lib="$$root/api/libdemo.$(WPO_UNIT_SUFFIX)"; \
 	for mode in linked dynamic; do \

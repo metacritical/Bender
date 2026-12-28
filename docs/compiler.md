@@ -53,6 +53,57 @@ its stricter `--release` option that requires verified profile evidence.
 Run `make test-build-profiles` on a native-executor host with Python 3
 and a C compiler to check the profiles and generated bounds guards.
 
+## Build a library without main
+
+<!-- AI-authored Stage 1 library guide. -->
+
+Save `(defn twice [x] (+ x x))` in `math.ben`. Give each public definition
+its own `--export`. The compiler collects exports in command-line order.
+There is no application entry point.
+
+```sh
+bender build math.ben --export twice --object
+bender build math.ben --export twice --static
+bender build math.ben --export twice --shared
+```
+
+| Option | Default output beside the source | Host interface |
+|---|---|---|
+| `--object` | `math.o` | Position-independent object defining `bender_math_new` |
+| `--static` | `math.a` | Archive defining the same factory |
+| `--shared` | `math-api/` | `math.h` and `libmath.dylib` on macOS or `libmath.so` on Linux |
+
+Use `-o` for an object or archive filename, or a **new directory** for
+shared output. The default C prefix is the input filename without `.ben`.
+Use `--prefix math` to override it independently of the output location.
+Choose a short lowercase C identifier and C-compatible export names.
+Single-source exports belong to unit `api`; the shared header declares
+`bender_math_open`, `bender_math_call_api_twice` and `bender_math_close`.
+
+For multiple units, omit `--export` and supply a data manifest. For example,
+save this as `numbers.ben` next to `math.ben`:
+
+```clojure
+{:units [{:name arithmetic :source "math.ben" :exports [twice]}]}
+```
+
+`bender build numbers.ben --shared` now exports
+`bender_numbers_call_arithmetic_twice`. Unit sources are relative to the
+manifest. See `test/fixtures/wpo-units/manifest.ben` for explicit imports.
+The unit compiler supports a restricted set of definitions and macros;
+ordinary module loading and dynamic evaluation are unavailable.
+
+The host initializes Bender and supplies its VM environment. For objects
+and archives, link `tools/wpo/unit-runtime.c` once with the Bender runtime
+and use `unit-runtime.h` as in `test/c/test-wpo-static.c`. For shared
+libraries, export the host runtime symbols, use the generated header and
+close handles before unloading. See `test/c/test-wpo-shared.c`.
+
+These outputs contain compiled bytecode initializers and native interface
+code. Bender function bodies still use the host VM. Application profiles
+and `--wpo` are rejected for library builds. Windows DLL generation is
+unavailable. macOS arm64 has been tested; Linux needs verification.
+
 ## How to read the panes
 
 The left pane is ordinary Bender. The right pane has a small toggle: **Result**

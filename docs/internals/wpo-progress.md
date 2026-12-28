@@ -884,6 +884,17 @@ AI-authored task split, separate from the pinned `24d35b3f5` benchmark:
   initializes the VM and passes its exact build config. Close live handles
   before VM teardown. The generated header uses boxed Bender values.
 
+### Stage 1 library CLI
+
+The AI-authored [library commands](../compiler.md#build-a-library-without-main)
+expose the unit drivers through `build`. For macOS or Linux with Python 3,
+`/usr/bin/cc`, `ar`, `nm`, a C++11 compiler and the Bender development
+headers, run `make -j6 all` then `make test-build-libraries test-wpo-static
+test-wpo-shared test-build-profiles`. The CLI check links a single-source
+archive with a multi-unit PIC object in one VM. The shared check exercises
+both direct and dynamic calls. Native lowering of exported bodies, library
+WPO and Windows DLLs remain open.
+
 ### Phase 16.8 — native compiler self-specialisation using these capabilities (experimental)
 
 Stage 1 remains the default, reference and recommended compiler under user

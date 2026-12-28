@@ -312,6 +312,19 @@ unaffected by automatic profile collection, use `--no-auto-pgo` when
 building. Native coverage is workload-dependent; use the VM and AOT modes
 as separate baselines.
 
+## Build a library without `main`
+
+Stage 1 accepts explicit exports from a single source file or a manifest
+describing multiple units. For example, from a checkout on macOS or Linux:
+
+```sh
+build/bender build test/fixtures/wpo-units/common.ben --export twice --shared -o build/common-api
+```
+
+The output directory contains a C header and a shared library for a host
+that initializes the Bender VM. See [library builds](docs/compiler.md#build-a-library-without-main)
+for `.o`, `.a`, `.dylib` and `.so` output and current limitations.
+
 ## Documentation and development
 
 - [Documentation site](https://selfdotsend.com/Bender/),

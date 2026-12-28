@@ -106,6 +106,20 @@ def main():
             build(work, explicit_manifest, mode, "--prefix", "demo", "-o", output)
             check_artifact(work, work / output, mode, "demo")
 
+        source = inputs / "math.ben"
+        (work / source).write_text("(defn twice [x] (+ x x))\n(defn half [x] (/ x 2))\n")
+        build(work, source, "--shared", "--export", "twice", "--export", "half")
+        image = work / inputs / "math-api" / f"libmath{LIB_SUFFIX}"
+        assert defined_symbols(work, image, dynamic=True) == {
+            "bender_math_open", "bender_math_close",
+            "bender_math_call_api_twice", "bender_math_call_api_half"}
+        obj = work / inputs / "math.o"
+        obj.write_bytes(b"keep")
+        for flags in [("--export", "missing"), ("--export", "half", "--export", "half"),
+                      ("--export",), ("--export", "half", "-o", "math.a")]:
+            build(work, source, "--object", *flags, reject=True)
+            assert obj.read_bytes() == b"keep"
+
         # Refuse an empty destination as well as an already published library.
         empty = work / outputs / "empty api"
         empty.mkdir()

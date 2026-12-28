@@ -8,18 +8,53 @@
   --wpo / --no-wpo    override whole-program passes
   --no-pgo       ignore cached ranking observations
   --no-incremental    disable incremental cache reuse
+Library: bender build MANIFEST.ben (--object | --static | --shared) [--prefix NAME] [-o OUTPUT]
+  --object       position-independent .o with a unit factory
+  --static       .a archive with a unit factory
+  --shared       new directory containing a shared library and C header
+  --prefix NAME  C symbol prefix (default: manifest basename without .ben)
+  --export NAME  use a single source file instead of a manifest; repeat for more exports
+Libraries require the host Bender VM. Application profiles and passes do not apply.
 Advanced compilation and explicit profile training: bender --aot`)
+
+(def- profile-path (dyn :current-file))
 
 (defn- fail [message]
   (eprint "bender build: " message)
   (eprint usage)
   (os/exit 2))
 
+(defn- library [source mode prefix output exports]
+  (unless (has-value? [:linux :macos] (os/which))
+    (fail "library builds require a macOS or Linux host"))
+  (def stem (string/slice source 0 (- (length source) 4)))
+  (def name (or prefix (last (string/split "/" stem))))
+  (def suffix (case mode "--object" ".o" "--static" ".a" "-api"))
+  (def target (or output (string stem suffix)))
+  (unless (or (= mode "--shared") (string/has-suffix? suffix target))
+    (fail (string "expected output ending in " suffix)))
+  (def dir (string/join (slice (string/split "/" (os/realpath profile-path)) 0 -2) "/"))
+  (def driver (string dir (if (= mode "--shared") "/unit-library.ben" "/unit-static.ben")))
+  (def includes (string dir "/../../build"))
+  (unless (os/stat (string includes "/bender.h")) (fail "missing build/bender.h beside tools"))
+  (def env (make-env))
+  (unless (empty? exports)
+    (put env :library-source-exports (tuple #@exports)))
+  (def argv @[driver source name target includes])
+  (when (= mode "--object") (array/push argv "--object"))
+  (put env *args* (tuple #@argv))
+  (try (dofile driver :env env)
+    ([why] (fail (string mode ": " why))))
+  (os/exit 0))
+
 (defn configure [args]
   (when (or (= 0 (length args)) (has-value? args "--help"))
     (print usage)
     (os/exit (if (empty? args) 2 0)))
   (var profile nil)
+  (var mode nil)
+  (var prefix nil)
+  (def exports @[])
   (var source nil)
   (var output nil)
   (def flags @{})
@@ -28,6 +63,20 @@ Advanced compilation and explicit profile training: bender --aot`)
     (def arg (args i))
     (++ i)
     (cond
+      (has-value? ["--object" "--static" "--shared"] arg)
+      (do (when mode (fail "select one library format")) (set mode arg))
+      (= arg "--export")
+      (do (def member (get args i))
+          (when (or (not member) (empty? member) (string/has-prefix? "-" member))
+            (fail "--export requires a name"))
+          (array/push exports (symbol member))
+          (++ i))
+      (= arg "--prefix")
+      (do (when prefix (fail "duplicate --prefix"))
+          (set prefix (get args i))
+          (when (or (not prefix) (empty? prefix) (string/has-prefix? "-" prefix))
+            (fail "--prefix requires a name"))
+          (++ i))
       (has-value? ["--dev" "--release" "--production"] arg)
       (do (when profile (fail "select one profile")) (set profile arg))
       (= arg "-o")
@@ -44,6 +93,11 @@ Advanced compilation and explicit profile training: bender --aot`)
   (unless (and source (string/has-suffix? ".ben" source)
                (> (length (last (string/split "/" source))) 4))
     (fail "expected a .ben source file"))
+  (when mode
+    (when (or profile (not (empty? flags)))
+      (fail "application profiles and optimization flags are unavailable for libraries"))
+    (library source mode prefix output exports))
+  (when (or prefix (not (empty? exports))) (fail "--prefix and --export require a library format"))
   (unless output (set output (string/slice source 0 (- (length source) 4))))
   (when (and (os/stat output) (os/stat source)
              (= (os/realpath source) (os/realpath output)))
