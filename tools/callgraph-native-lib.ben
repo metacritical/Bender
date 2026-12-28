@@ -444,8 +444,13 @@
     (if (= "1" (os/getenv "BENDER_WPO_RECURSIVE"))
       (if (= :aarch64 (os/arch)) (recursive-load "native-private-call.ben")))))
   (when raw-module
+    (def explain (= "1" (os/getenv "BENDER_NATIVE_EXPLAIN_RECURSION")))
     (each id (range (length defs))
       (def p (((raw-module 'recursive-plan) :value) ((defs id) :d)))
+      # Eligibility only: deduplication and executor selection happen later.
+      (when explain
+        (print "wpo-recursion " id " " (if (p :ok) "eligible" (string (p :reason)))
+               " " (string/format "%q" (get-in defs [id :d :name]))))
       (when (p :ok)
         (put raw-plans id p)
         (put recursive-claims id nil)

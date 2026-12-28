@@ -178,6 +178,9 @@ and repeat isolated timings before claiming improvement.
 
 ## Execute in order
 
+Start with the [paired executor investigation](wpo-executor-evidence.md)
+and its reproducible `make test-wpo-evidence` check.
+
 1. **P0: establish trustworthy evidence.** Reconcile the running jobs,
    review the new commits, and audit actual propagation of each WPO switch
    through all adapters. First deliver a reproducible per-function report

@@ -150,6 +150,10 @@ endef
 test-wpo-compare:
 	$(PYTHON) -B bench/test_wpo_compare.py
 
+.PHONY: test-wpo-evidence
+test-wpo-evidence: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/wpo_evidence.py $(ARGS)
+
 .PHONY: test-wpo-stages
 test-wpo-stages: $(BENDER_TARGET)
 	BENDER="$(CURDIR)/build/bender" sh test/wpo-stages.sh
