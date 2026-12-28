@@ -176,6 +176,11 @@ elapsed time** with the experimental passes enabled across 41 matched
 workloads. Tak and Fibonacci regressed substantially. System load and
 fixed run order limit interpretation. [Serial results and samples](docs/benchmarks.md#wpo-comparison).
 
+A [Stage 1 follow-up](docs/internals/wpo-executor-evidence.md#stage-1-keep-resumable-recursive-calls)
+restored ordinary native performance on Tak and both worker Fibonacci
+cases by retaining resumable recursive calls. The full panel still needs
+to be rerun.
+
 With four workers, Bender Native recorded lower median times on 35 of 41
 matched workloads with `--wpo`, higher times on five and one tie.
 **The WPO-off run faced much heavier system load.** The measured difference
