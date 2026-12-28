@@ -1,0 +1,52 @@
+# AI-authored paired execution gate for the opt-in Stage 1 standalone tier.
+# Both arms use the same coordinator. No JIT, saved counts or timed builds.
+(import ../tools/wpo/early-tier :as tier)
+(def root (os/getenv "WPO_TIER_ROOT"))
+(def headers (os/realpath "build"))
+(def n 20000)
+(def calls 64)
+(defn measure [name source]
+  (def directory (string root "/" name))
+  (assert (os/mkdir directory))
+  (os/chmod directory 8r700)
+  (def vm (tier/open-tier source [] [] 2147483647 nil nil))
+  (def native (tier/open-tier source [] [] 0 directory headers))
+  (def inputs (map (fn [offset] [(- n offset)]) (range calls)))
+  (defn run [arm]
+    (def invoke (arm :invoke))
+    (var answer 0)
+    (def start (os/clock :monotonic))
+    (each args inputs (+= answer (invoke args)))
+    (def elapsed (* 1000 (- (os/clock :monotonic) start)))
+    [(string/format "%a" answer) elapsed])
+  (def expected ((run vm) 0))
+  (assert (= expected ((run native) 0)))
+  (defn check-hits [blocks]
+    (def stats ((native :stats)))
+    (assert (and (= (* calls blocks) (stats :native)) (= 0 (stats :misses)))
+            (string/format "expected all native executions: %q" stats)))
+  (check-hits 1)
+  (for block 0 12
+    (def order (if (zero? (% block 2)) [vm native] [native vm]))
+    (def times @{})
+    (each arm order
+      (def [checksum elapsed] (run arm))
+      (assert (= expected checksum))
+      (put times arm elapsed))
+    (check-hits (+ 2 block))
+    (printf "%s,%d,%d,%d,%s,%.6f,%.6f" name block n calls expected (times vm) (times native)))
+  (assert (zero? (((vm :stats)) :native)))
+  ((native :invalidate))
+  ((vm :invalidate)))
+
+(print "kernel,block,max_n,native_calls,checksum,vm_ms,ssa_ms")
+(measure "reduction"
+  `(fn [n] (var i 0) (var sum 0)
+     (while (< i n) (set sum (+ sum i)) (set i (+ i 1))) sum)`)
+(measure "midpoint"
+  `(fn [n] (var i 0) (var sum 0)
+     (while (< i n)
+       (def x (/ (+ (* 2 i) 1) (* 2 n)))
+       (set sum (+ sum (/ 4 (+ 1 (* x x)))))
+       (set i (+ i 1)))
+     (/ sum n))`)

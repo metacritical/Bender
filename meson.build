@@ -659,6 +659,8 @@ install_data(
   'tools/wpo/early-lower.ben',
   'tools/wpo/early-copies.ben',
   'tools/wpo/early-loop-entry.ben',
+  'tools/wpo/early-loop-proof.ben',
+  'tools/wpo/early-loop-proof-cfg.ben',
   'tools/wpo/early-global-storage.ben',
   'tools/wpo/early-global-storage-proof.ben',
   'tools/wpo/early-global-storage-cut.ben',
