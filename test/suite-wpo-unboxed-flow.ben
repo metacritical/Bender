@@ -40,6 +40,40 @@
 (assert (string/find "f->data[f->stacktop++] = bender_wrap_number(nxur_);" source))
 (assert (string/find "NX_BOUNDARY(5);" source))
 
+# On refusal at an arithmetic opcode, both the old destination and an
+# already-pushed copy still hold the head result. Overflow retires the
+# multiply and publishes its result, preserving the original push snapshot.
+(def math-plan (get (chain-plan '[(call1 2 0 1) (push 2) (muld 2 2 1)
+                                 (divim 3 2 -2) (push 3) (call 4 0) (ret 4)]
+                               {0 {:argc 1} 5 {:argc 2 :fn "leaf" :code "descriptor"}}) 0))
+(assert (math-plan :arithmetic))
+(def arithmetic-source @"")
+(chain/emit (fn [& xs] (buffer/push-string arithmetic-source #@xs "\n")) math-plan 2)
+(assert (string/find "NXUC_MUL(nxur_, nxuc_in2_1_)" arithmetic-source))
+(assert (string/find "NXUC_DIV(nxuc_m2_, -2.0)" arithmetic-source))
+(assert (string/find "leaf(nxur_, nxuc_m3_)" arithmetic-source))
+(assert (string/find (string "s[2] = bender_wrap_number(nxur_);\n"
+                             "        f->data[f->stacktop++] = bender_wrap_number(nxur_);\n"
+                             "        NX_WPO_UNBOXED_CHAIN_HIT(1);\n"
+                             "        NX_BOUNDARY(2);")
+                     arithmetic-source))
+(assert (string/find (string "s[2] = bender_wrap_number(nxuc_m2_);\n"
+                             "        f->data[f->stacktop++] = bender_wrap_number(nxur_);\n"
+                             "        NX_WPO_UNBOXED_CHAIN_HIT(1);\n"
+                             "        NX_BOUNDARY(3);")
+                     arithmetic-source))
+(assert (= 1 (length (string/find-all "bender_native_poll_consume(1)" arithmetic-source))))
+(assert (= 1 (length (string/find-all "NX_RETIRE(2)" arithmetic-source))))
+
+# Independent arithmetic can feed a later raw op, but does not itself link
+# calls. A numeric write also invalidates a boxed callee's slot identity.
+(def independent '[(call1 2 0 1) (addd 3 1 1) (sub 4 3 2) (call1 4 0 4) (ret 4)])
+(assert (get (chain-plan independent {0 {:argc 1} 3 {:argc 1}}) 0))
+(assert (empty? (chain-plan '[(call1 2 0 1) (addim 2 1 -1) (call1 2 0 2) (ret 2)]
+                            {0 {:argc 1} 2 {:argc 1}})))
+(assert (empty? (chain-plan '[(call1 2 0 1) (add 0 1 1) (call1 2 0 2) (ret 2)]
+                            {0 {:argc 1} 2 {:argc 1}})))
+
 (each code
   '[[(call1 2 0 1) (ldc 2 0) (call1 2 0 2) (ret 2)]
     [(call1 2 0 1) (jmp 1) (call1 2 0 2) (ret 2)]

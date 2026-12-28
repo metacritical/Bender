@@ -23,18 +23,23 @@
 #ifdef BENDER_WPO_UNBOXED_PROBE
 static BENDER_THREAD_LOCAL uint64_t nx_wpo_unboxed_hits[2];
 static BENDER_THREAD_LOCAL uint64_t nx_wpo_unboxed_chain_hits[2];
+static BENDER_THREAD_LOCAL uint64_t nx_wpo_unboxed_arith_hits;
 #define NX_WPO_UNBOXED_HIT(K) (++nx_wpo_unboxed_hits[K])
 #define NX_WPO_UNBOXED_CHAIN_HIT(K) (++nx_wpo_unboxed_chain_hits[K])
+#define NX_WPO_UNBOXED_ARITH_HIT() (++nx_wpo_unboxed_arith_hits)
 static void __attribute__((destructor)) nx_wpo_unboxed_report(void) {
   fprintf(stderr, "wpo-unboxed boxed=%" PRIu64 " strip=%" PRIu64 "\n",
           nx_wpo_unboxed_hits[0], nx_wpo_unboxed_hits[1]);
   if (nx_wpo_unboxed_chain_hits[0] || nx_wpo_unboxed_chain_hits[1])
     fprintf(stderr, "wpo-unboxed linked=%" PRIu64 " recovered=%" PRIu64 "\n",
             nx_wpo_unboxed_chain_hits[0], nx_wpo_unboxed_chain_hits[1]);
+  if (nx_wpo_unboxed_arith_hits)
+    fprintf(stderr, "wpo-unboxed arithmetic=%" PRIu64 "\n", nx_wpo_unboxed_arith_hits);
 }
 #else
 #define NX_WPO_UNBOXED_HIT(K) ((void)0)
 #define NX_WPO_UNBOXED_CHAIN_HIT(K) ((void)0)
+#define NX_WPO_UNBOXED_ARITH_HIT() ((void)0)
 #endif
 
 /* No frame growth, tracing, profiling, breakpoints or due GC. Because the
@@ -87,12 +92,15 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
     (line prelude)
     (line leaf/finite-guard)
     (var chains? false)
+    (var arithmetic? false)
     (each id (sort (keys sites))
       (def per (sites id))
       (eachp [pc plan] (chain/plan ((defs id) :d) per)
         (put per pc (assoc (per pc) :chain plan))
+        (when (plan :arithmetic) (set arithmetic? true))
         (set chains? true)))
     (when chains? (line chain/prelude))
+    (when arithmetic? (line chain/arithmetic-prelude))
     (each rep (sort (keys used))
       (def body (bodies rep))
       (line "static const BenderNativeCode " (descriptor rep) ";")
@@ -104,25 +112,29 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
     (fn [out pc dst argv fused]
       (when-let [site (get sites pc)]
         (def argc (site :argc))
+        (def linked (site :chain))
         (def args (map |(string "(" argv ")[" $ "]") (range argc)))
         (def checked (map |(string "bender_checktype(" $ ", BENDER_NUMBER)") args))
         (def doubles (map |(string "bender_unwrap_number(" $ ")") args))
         (out "  /* WPO shared unboxed numeric call */")
         (out "  if (nxargc_ == " (string argc)
-             (if fused " && f->stacktop < f->capacity" "")
-             " && " (string/join checked " && ")
+              (if fused " && f->stacktop < f->capacity" "")
+              " && " (string/join checked " && ")
+              (if (and linked (linked :arithmetic)) " && nx_wpo_chain_fp_ok()" "")
              " && bender_native_poll_room(1)"
              " && nx_wpo_unboxed_ok(f, nxcallee_, &" (site :code) ", nxargc_)) {")
         (out "    double nxur_ = " (site :fn) "(" (string/join doubles ", ") ");")
         (out "    if (nx_wpo_finite(nxur_)) {")
         (out "      bender_native_poll_consume(1);")
-        (unless (site :chain)
+        (unless linked
           (out "      s[" (string dst) "] = bender_wrap_number(nxur_);"))
         (out "      f->stacktop = f->stackstart;")
         (out "      NX_RETIRE(" (string pc) ");")
         (out "      NX_WPO_UNBOXED_HIT(0);")
-        (if (site :chain)
-          (chain/emit out (site :chain) dst)
+        (if linked
+           (do
+             (out "      bender_native_set_pc_inline(f, d->bytecode + " (string pc) ");")
+             (chain/emit out linked dst))
           (out "      goto L" (string (+ pc 1)) ";"))
         (out "    }")
         (out "  }")
