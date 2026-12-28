@@ -5,6 +5,34 @@ describe revision `02bae21bb`. They predate the [unified core environment](archi
 Use them as a historical baseline. They do not measure the startup cost
 or execution speed of the new core bindings.
 
+## Workload diagnostics
+
+These AI-authored controls leave the scored ports unchanged. Run each
+command separately on an idle host with Python 3.10+, a C99 compiler,
+and a native-executor build. The matrix check also requires OpenBLAS,
+`pkg-config` and the pinned dSFMT 2.2.4 archive (downloaded by default
+using `curl`). On Homebrew add `ARGS="--blas-prefix $(brew --prefix openblas)"`
+to the matrix command if the library is outside the search path.
+
+```sh
+make test-workload-profiles
+make -s bench-profile-lru ARGS="--repeat 6" > lru.json
+make -s bench-profile-sieve ARGS="--sizes 100 500 1500 --blocks 5" > sieve.json
+make -s bench-profile-matrix > matrix.json
+```
+
+* **LRU:** Replay identical keys to separate generation from cache
+  operations. Compare hashed and dense indices, fresh and reused nodes,
+  and Bender arrays and records. Check the ordered state trace first.
+* **Coroutine sieve:** Compare fibers, explicit closure state and a flat
+  loop with the same ordered modulo tests. Prebuilt chains move setup
+  outside the kernel timer.
+* **Matrix multiplication:** Record generation, allocation, dispatch
+  and multiplication separately where observable. Neither call site
+  converts its inputs. CBLAS dispatch and internal packing remain in
+  the DGEMM time. Each backend also replays the other's inputs outside
+  the timed region and compares every output element.
+
 ## Stage 1 mutual recursion
 
 On macOS ARM64 at `ec487bdaf`, the AI-run Gabriel Takr check returned

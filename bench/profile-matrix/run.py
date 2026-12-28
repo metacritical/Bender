@@ -183,7 +183,9 @@ def profile(options, work):
     bender_hash = digest(options.bender)
     bender_version = command([options.bender, "--version"], env)
     args = [options.size, work, options.samples, options.warmups]
+    bender_load = os.getloadavg()[0]
     bender_profile = read_profile(command([*bender, "profile", *args], env), "bender", options.samples)
+    c_load = os.getloadavg()[0]
     c_profile = read_profile(command([c, "profile", *args], env), "c", options.samples)
     command([c, "replay", *args], env)
     command([*bender, "replay", *args], env)
@@ -196,10 +198,13 @@ def profile(options, work):
         "samples": options.samples,
         "warmups": options.warmups,
         "host": platform.platform(),
-        "bender": {**bender_profile, "version": bender_version, "binary_sha256": bender_hash,
+        "bender": {**bender_profile, "load1": bender_load, "version": bender_version, "binary_sha256": bender_hash,
                    "BENDER_NUM_THREADS": env.get("BENDER_NUM_THREADS"),
                    "BENDER_NATIVE_EXECUTORS": env.get("BENDER_NATIVE_EXECUTORS")},
-        "c": {**c_profile, "build_command": list(map(str, build)), "dsfmt_archive_sha256": DSFMT_ARCHIVE},
+        "c": {**c_profile, "load1": c_load, "binary_sha256": digest(c),
+              "build_command": [str(arg).replace(str(work), "$WORK").replace(str(ROOT), "$ROOT")
+                                for arg in build],
+              "dsfmt_archive_sha256": DSFMT_ARCHIVE},
         "source_sha256": {p: digest(ROOT / p) for p in (*BENDER_SOURCES, BENDER_WORKLOAD, C_SOURCE,
                           "bench/micro/upstream/c/randmtzig.c")},
         "verification": {

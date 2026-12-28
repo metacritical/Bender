@@ -59,13 +59,16 @@ Use **Stage 1** (`build/bender`) for everyday development and release builds.
 With `--wpo`, eligible calls can keep intermediate arithmetic in doubles,
 and small local arrays can avoid allocation even when a local alias writes
 an existing element.
-It supports native compilation and WPO. [Stage 2](docs/compiler.md#how-bender-compiles-part-of-its-own-optimizer)
+[Stage 2](docs/compiler.md#how-bender-compiles-part-of-its-own-optimizer)
 is an experimental compiler built separately with `make wpo-stage2`.
 The [Stage 1 optimization guide](docs/compiler.md#what-stage-1-can-specialize)
 shows where `--wpo` can specialize numeric branches, closure calls and
 temporary collections. Run `BENDER_WPO_NOTES=1 build/bender build app.ben --wpo`
 to see which operands or joins still require generic VM operations. A
 guarded native path can still specialize those operations at runtime.
+See the [capability review](docs/internals/wpo-stage1-coverage.md) for
+remaining limits and the [workload diagnostics](docs/benchmarks.md#workload-diagnostics)
+for unscored LRU, coroutine sieve and matrix comparisons.
 
 ```sh
 make

@@ -189,6 +189,24 @@ bench-wpo-recursion: $(NATIVE_TEST_RUNTIME)
 bench-wpo-mutual: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_mutual.py $(ARGS)
 
+# AI-authored unscored controls. Run each timing target separately.
+.PHONY: bench-profile-lru bench-profile-sieve bench-profile-matrix test-workload-profiles
+bench-profile-lru: $(NATIVE_TEST_RUNTIME)
+	@$(PYTHON) -B bench/profile-lru/run.py --bender "$(BENDER_TARGET)" --mode native $(ARGS)
+
+bench-profile-sieve: $(NATIVE_TEST_RUNTIME)
+	@$(PYTHON) -B bench/profile-sieve/run.py --bender "$(BENDER_TARGET)" --engine aot $(ARGS)
+
+bench-profile-matrix: $(BENDER_TARGET)
+	@$(PYTHON) -B bench/profile-matrix/run.py --bender "$(BENDER_TARGET)" $(ARGS)
+
+test-workload-profiles: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/profile-lru/test_profile.py
+	SIEVE_TEST_BENDER="$(BENDER_TARGET)" $(PYTHON) -B bench/profile-sieve/test_profile_sieve.py
+	$(PYTHON) -B -m unittest discover -s bench/profile-matrix -p 'test_*.py'
+	$(PYTHON) -B bench/profile-lru/run.py --bender "$(BENDER_TARGET)" --check --mode native
+	$(PYTHON) -B bench/profile-sieve/run.py --bender "$(BENDER_TARGET)" --engine aot --sizes 100 1500
+
 .PHONY: test-wpo-stages
 test-wpo-stages: $(BENDER_TARGET)
 	BENDER="$(CURDIR)/build/bender" sh test/wpo-stages.sh

@@ -137,13 +137,14 @@ def collect(args, fixture, audit_command, timing_command):
         for block in range(-1, args.blocks):
             offset = max(0, block) % len(ARMS)
             for arm in ARMS[offset:] + ARMS[:offset]:
+                load = os.getloadavg()[0]
                 result, process_seconds = invoke([*timing_command, arm, str(n), FIXTURE],
                                                  env=run_env(False), timeout=args.timeout, measure=True)
                 if result.stderr:
                     raise ProfileError(f"{arm} timing run emitted stderr:\n{result.stderr}")
                 _, seconds = validate_output(result.stdout, arm, [], case["expected"], audit=False)
                 if block >= 0:
-                    samples.append({"block": block, "arm": arm, "kernel_seconds": seconds,
+                    samples.append({"block": block, "arm": arm, "load1": load, "kernel_seconds": seconds,
                                     "process_seconds": process_seconds})
         case["samples"] = samples
         case["median_kernel_seconds"] = {
@@ -190,7 +191,7 @@ def main():
             cases = collect(args, fixture, audit_command, timing_command)
         report = {
             "schema": 1, "engine": args.engine, "host": platform.platform(),
-            "bender": str(args.bender), "bender_version": version.stdout.strip(),
+            "bender": args.bender.name, "bender_version": version.stdout.strip(),
             "bender_sha256": digest(args.bender), "source_sha256": digest(SOURCE),
             "canonical_fixture_sha256": digest(FIXTURE), "blocks": args.blocks, "cases": cases,
         }

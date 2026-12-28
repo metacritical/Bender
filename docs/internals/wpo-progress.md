@@ -24,6 +24,9 @@ used the published Stage 1 executable with the earlier and current planners.
 
 ### Stage 1 after `18c9415c6`: executed subsets
 
+The [capability review](wpo-stage1-coverage.md) keeps the user's 13
+compiler and 12 progressive SSA categories separate from measured timings.
+
 AI-authored changes on `wpo/integration` extend the following paths:
 
 * `97158d679`, `81e1e851d`: ARM64 counted and scalar loops keep stable

@@ -119,7 +119,7 @@ class Builds:
         return {
             "platform": platform.platform(),
             "machine": platform.machine(),
-            "bender_path": str(self.args.bender),
+            "bender_path": self.args.bender.name,
             "bender_version": subprocess.check_output(
                 [self.args.bender, "--version"], env=self.env, text=True, timeout=10).strip(),
             "bender_sha256": sha256(self.args.bender.read_bytes()).hexdigest(),
@@ -187,16 +187,23 @@ def profile(builds, args, trace_sha256):
     commands = {f"{language}/{arm}": builds.build(language, arm, "timed")
                 for language, (_, _, arms) in LANGUAGES.items() for arm in arms}
     samples = []
+    loads = []
     for block in range(args.repeat + 1):
         row = {}
+        block_load = {}
         for label in schedule(block):
+            block_load[label] = os.getloadavg()[0]
             result = builds.execute(commands[label], args.size, args.iterations)
             row[label] = read_sample(result, want, label)
         if block:
             samples.append(row)
+            loads.append(block_load)
     return {
         "scope": "opt-in diagnostic; no canonical scores",
         "build": builds.metadata(),
+        "binary_sha256": {label: sha256(Path(cmd[0]).read_bytes()).hexdigest()
+                          for label, cmd in commands.items()},
+        "load1": loads,
         "size": args.size,
         "iterations": args.iterations,
         "excluded_warmup_blocks": 1,
