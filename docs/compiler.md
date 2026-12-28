@@ -313,13 +313,18 @@ the compiler can still decline a site.
   `(fn [x y] (if (< x y) x y))` can return a double on either path.
   The planner checks the bytecode, argument types and every incoming
   value at a join. Loop backedges still require a polling executor.
+  For up to four consecutive verified calls, an intermediate double can
+  flow directly into the next call. If a later guard fails, Bender restores
+  the pending arguments and frame slots before resuming at that instruction.
 * **Closures.** Selected unary calls can enter a native frame after
   checking the actual closure against the expected definition. Two
   closures created from the same code still use their own captures.
 * **Temporary collections.** In a verified numeric leaf, `(length @[x y])`
   can become `2` when the constructor stack proves the size and the array
-  stays local. The caller still evaluates `x` and `y`. Uncertain aliases,
-  writes or pending GC can prevent removal.
+  stays local. The caller still evaluates `x` and `y`. For `(get @[x y] i)`,
+  a checked index from an argument can select from fixed C storage. The
+  current limit is four elements. This preserves the identity of a selected
+  object. Uncertain aliases, writes or pending GC can prevent removal.
 
 To inspect a trusted input from a checkout, run
 `build/bender tools/wpo/driver.ben app.ben`. The report counts typed
@@ -330,9 +335,10 @@ static analysis; use a telemetry build to measure actual execution.
 Set `BENDER_WPO_NOTES=1` when running `build/bender build app.ben --wpo` to
 see missed optimization notes from the Stage 1 inputs, including imports.
 The notes identify the original bytecode instruction, the operand or join
-that needs attention, and the cost on the VM path. See
-[Reading missed optimization notes](internals/wpo-diagnostics.md#missed-optimization-notes)
-for proof limits and examples.
+that needs attention, and the cost on the VM path. For example, for
+`(defn increase [x] (+ x 5))`, `slot 0=any (unguarded argument 1)`
+means that the VM must allow generic addition. A native executor may
+still guard the argument and use unboxed arithmetic for numeric calls.
 
 ### Compiling generated C in parallel
 

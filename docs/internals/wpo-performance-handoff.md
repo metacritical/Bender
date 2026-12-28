@@ -232,7 +232,7 @@ and its reproducible `make test-wpo-evidence` check.
 Phases 11–13 cover a bounded shadow subset; 14–16 support opt-in leaves.
 The emitter proves Booleans from constants, guarded comparisons,
 forwards and all-Boolean phi inputs, keeps them as C integers through
-branches and homogeneous joins. Plan identity v4 incorporates numeric
+branches and homogeneous joins. Plan identity v5 retains the v4 numeric
 join storage choices and retains v3 support for mixed
 number/Boolean results by boxing on incoming edges. False is a
 success; nil is a live miss. The v3 revision passed all 21 early SSA suites, 410 VM/C
@@ -245,6 +245,11 @@ independent benchmark workers and intra-program WPO analysis are distinct.
 See the [Stage 1 ledger](wpo-progress.md#stage-1-typed-control-flow-calls-and-escape-analysis)
 for the subsequent 422-case differential, production slot typing, unary
 calls and the limits of interprocedural escape evidence.
+The [register allocation update](wpo-progress.md#register-allocation-and-generated-c)
+adds a 430-case differential, direct JIT allocation and strict C arithmetic.
+Production WPO can pass doubles between adjacent guarded calls and use
+fixed C storage for dynamic reads from small local aggregates. These
+changes do not establish a whole-program speedup.
 
 ## Target files and exhaustive inventory
 

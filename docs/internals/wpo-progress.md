@@ -5,6 +5,27 @@ the 28 December 2026 response verbatim, including historical local links.
 Use the [site edition](../benchmark-performance.md) for portable data links.
 Keep follow-up measurements and implementation changes separate from this archive.
 
+### Stage 1: consecutive calls and temporary storage
+
+AI-authored changes after `a8135b222` follow the user's request to keep
+numeric values in registers. `BENDER_WPO_UNBOXED` can pass raw doubles
+along up to three consecutive edges between verified helpers. On refusal
+the generated code publishes completed results and pending pushes, then
+resumes at the first unexecuted PC. In `make test-wpo-unboxed` the
+three-call case checks 20 successful transfers in ten iterations plus
+separate interrupt and recovery cases. Other calls use ordinary dispatch.
+
+`BENDER_WPO_SCALAR` admits dynamic entry indices for local constructors
+of one to four fields. Numeric consumers keep intermediate arithmetic in
+double locals. A non-arithmetic array-only path can borrow boxed payloads
+from the rooted frame during a verified interval without collection.
+Stack storage has no GC header and cannot escape. The dynamic fixture in
+`make test-wpo-scalar` measured 12,067 managed allocations versus 12,581
+with replacement disabled or forced fallback on macOS ARM64. The separate
+fixed-index fixture eliminated 517 allocations. Run
+`make test-wpo-aggregate-parity test-wpo-unboxed-parity` for VM checks
+and `make test-wpo-notes` for the opt-in compiler explanations.
+
 ### Register allocation and generated C
 
 The [direct JIT](auto-jit.md#linear-scan-in-direct-arithmetic-regions)
@@ -43,7 +64,7 @@ AI-authored changes following the user's Stage 1 direction, based on
 |---|---|---|
 | Whole-program analysis | Original-PC CFG and slot SSA, lexical targets, effects, bounded summaries | Dynamic calls retain conservative summaries |
 | Progressive typing | Executable edges in early SSA, reopening opaque entries, fixed points on compiled slot SSA loops | General early loop capture and replacement of arbitrary bodies remain open |
-| SBCL-style storage selection | Minimum conversion cut across numeric joins in guarded standalone C; static/live key v4 | Costs are static; general interprocedural storage selection remains open |
+| SBCL-style storage selection | Minimum conversion cut across numeric joins in guarded standalone C; static/live key v5 | Costs are static; general interprocedural storage selection remains open |
 | Chez-style calls | Guarded `call1`, `calli`, `callk` for unary lexical targets; verified resumable self-recursion | Arbitrary mutually recursive closures still require runtime dispatch |
 | Stalin-style escape analysis | Bounded lexical summaries propagate read extents and returned aliases. Local length folding requires independent stack and visibility proofs | Cross-call summaries are diagnostic; no general interprocedural allocation removal |
 | Portable C | Verified numeric helper branches, predicate moves and joins, strict fallback | Guarded leaf helpers reject cycles, mutation, suspension and unresolved effects |

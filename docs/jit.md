@@ -24,8 +24,12 @@ keep the automatic JIT policy on supported hosts.
 
 After a Bender function call or tail call sets up its real frame and passes the
 normal GC and AOT checks, the VM can consider a fixed-arity arithmetic function
-with at most eight slots and 8–32 adds, subtracts, or multiplies followed by a
-return. The tier counts 256 qualifying calls to the same shape on a thread.
+with 8–32 adds, subtracts, or multiplies followed by a return. Direct ARM64
+and x86-64 handle up to 32 frame slots. Their
+[linear-scan allocator](../src/include/bender-jit-scan.h) reuses registers
+after the last read and spills to aligned stack storage under pressure.
+IA-32 and the experimental C leaf backends retain the eight-slot limit.
+The tier counts 256 qualifying calls to the same shape on a thread.
 On macOS ARM64, `BENDER_JIT_EARLY=1` opts the direct leaf backend into
 compilation on the third qualifying call. It can reuse an exact match or
 publish changed bytecode in a free slot in the eight-plan cache.
