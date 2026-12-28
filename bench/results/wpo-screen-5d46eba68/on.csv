@@ -1,0 +1,81 @@
+suite,workload,arm,port,status,median_ms,samples_ms,load_flagged_blocks,jobs
+extended,binarytrees,bender-aot-native,True,accepted,776.2031555175781,777.3151397705078;756.591796875;776.2031555175781;738.8789653778076;780.6830406188965,,4
+extended,merkletrees,bender-aot-native,True,accepted,986.6728782653809,990.4870986938477;964.6787643432617;998.0659484863281;945.2898502349854;986.6728782653809,,4
+extended,nbody,bender-aot-native,True,accepted,1288.1927490234375,1288.1927490234375;1270.0920104980469;1310.2428913116455;1253.8890838623047;1292.4082279205322,,4
+extended,spectral-norm,bender-aot-native,True,accepted,366.76621437072754,378.7732124328613;366.76621437072754;362.1330261230469;363.82508277893066;369.17996406555176,,4
+extended,fannkuch-redux,bender-aot-native,True,accepted,619.6038722991943,625.1161098480225;611.4089488983154;642.1780586242676;619.6038722991943;616.2707805633545,,4
+extended,nsieve,bender-aot-native,True,accepted,584.5010280609131,584.5010280609131;582.6103687286377;585.0131511688232;592.3061370849609;568.1538581848145,,4
+extended,lru,bender-aot-native,True,accepted,4586.165904998779,4558.197021484375;4568.2220458984375;4605.352878570557;4586.165904998779;4605.177164077759,,4
+extended,coro-prime-sieve,bender-aot-native,True,accepted,186.45811080932617,200.58488845825195;199.13077354431152;184.17096138000488;186.45811080932617;185.97817420959473,,4
+extended,json-serde,bender-aot-native,True,accepted,791.8670177459717,792.3119068145752;790.7848358154297;791.8670177459717;796.1728572845459;777.7049541473389,,4
+extended,sha256,bender-aot-native,True,accepted,1281.6178798675537,1276.2649059295654;1281.4147472381592;1295.2260971069336;1281.6178798675537;1322.3180770874023,,4
+extended,opensimplex,bender-aot-native,True,accepted,339.5662307739258,337.7389907836914;337.64195442199707;351.6197204589844;339.5662307739258;346.86994552612305,,4
+eight-row,recursion_fibonacci,bender-aot-native,True,accepted,0.091,0.091;0.092;0.089;0.09;0.092,,4
+eight-row,parse_integers,bender-aot-native,True,accepted,0.065,0.066;0.065;0.065;0.065;0.068,,4
+eight-row,userfunc_mandelbrot,bender-aot-native,True,accepted,0.047,0.047;0.047;0.047;0.047;0.047,,4
+eight-row,recursion_quicksort,bender-aot-native,True,accepted,0.358,0.379;0.356;0.353;0.367;0.358,,4
+eight-row,iteration_pi_sum,bender-aot-native,True,accepted,4.499,4.535;4.515;4.486;4.488;4.499,,4
+eight-row,matrix_statistics,bender-aot-native,True,accepted,3.993,4.036;4.16;3.878;3.992;3.993,,4
+eight-row,matrix_multiply,bender-aot-native,True,accepted,90.599,90.599;90.379;90.59;91.534;90.946,,4
+eight-row,print_to_file,bender-aot-native,True,accepted,5.073,5.086;5.07;5.065;5.073;5.112,,4
+game,fasta,bender-aot-native,True,accepted,1172.544083,1176.326791;1169.590333;1124.217917;1172.544083;1209.540459,5,4
+game,binary-trees,bender-aot-native,True,accepted,783.28025,783.28025;784.019041;780.37725;786.114042;738.401792,5,4
+game,mandelbrot,bender-aot-native,True,accepted,293.744291,293.744291;293.23575;295.266458;293.707416;298.752042,5,4
+game,revcomp,bender-aot-native,True,accepted,188.940667,189.131;189.289125;188.940667;188.407875;188.938083,5,4
+game,k-nucleotide,bender-aot-native,True,accepted,1857.007875,1772.107417;1896.854;1857.007875;1875.172708;1826.999125,5,4
+game,regex-redux,bender-aot-native,True,accepted,1205.261292,1174.183292;1123.1825;1205.261292;1210.182042;1218.828834,5,4
+game,nbody,bender-aot-native,True,accepted,885.07875,885.07875;843.808125;941.583208;878.093917;887.273042,5,4
+game,spectralnorm,bender-aot-native,True,accepted,1379.603167,1379.603167;1376.466583;1386.770417;1383.893916;1336.238792,5,4
+game,fannkuch,bender-aot-native,True,accepted,626.567167,678.415875;727.116833;626.567167;626.33125;625.164458,5,4
+ruby-native,hello,bender-aot-native,True,accepted,9.09825,9.428917;9.483125;8.872125;7.565458;9.09825,,4
+ruby-native,primes-1,bender-aot-native,True,accepted,148.500667,148.153458;149.792083;149.423667;148.500667;148.198208,,4
+ruby-native,primes-12,bender-aot-native,True,accepted,32.505542,31.878708;32.505542;33.083;34.333916;31.844875,,4
+ruby-native,fib-1,bender-aot-native,True,accepted,285.137458,285.137458;284.859958;287.060125;285.089667;285.78775,,4
+ruby-native,fib-12,bender-aot-native,True,accepted,48.363542,51.12825;48.363542;47.803417;48.634917;46.517833,,4
+stalin,boyer,bender-aot-native,False,no port,,,,4
+stalin,browse,bender-aot-native,False,no port,,,,4
+stalin,cpstak,bender-aot-native,True,accepted,13374.150166,13374.968834;13370.51225;13374.150166;13488.672625;13266.758791,,4
+stalin,ctak,bender-aot-native,False,no port,,,,4
+stalin,dderiv,bender-aot-native,False,no port,,,,4
+stalin,deriv,bender-aot-native,False,no port,,,,4
+stalin,destruct,bender-aot-native,False,no port,,,,4
+stalin,div-iter,bender-aot-native,True,exit only (no output oracle),,,,4
+stalin,div-rec,bender-aot-native,True,exit only (no output oracle),,,,4
+stalin,fft,bender-aot-native,False,no port,,,,4
+stalin,fprint,bender-aot-native,False,no port,,,,4
+stalin,fread,bender-aot-native,False,no port,,,,4
+stalin,puzzle,bender-aot-native,False,no port,,,,4
+stalin,tak,bender-aot-native,True,accepted,1678.981125,1678.981125;1693.468042;1674.621708;1690.423791;1654.366583,,4
+stalin,takl,bender-aot-native,True,accepted,10962.350292,10962.350292;10923.993792;11055.297417;11005.990458;10949.176542,,4
+stalin,takr,bender-aot-native,True,accepted,1532.402834,1532.402834;1524.639166;1525.520375;1575.75525;1554.708125,,4
+stalin,tprint,bender-aot-native,False,no port,,,,4
+stalin,traverse,bender-aot-native,False,no port,,,,4
+stalin,traverse-init,bender-aot-native,False,no port,,,,4
+stalin,fannkuch,bender-aot-native,True,accepted,24574.675625,24858.566875;25004.812917;24490.926666;24418.809625;24574.675625,,4
+stalin,simplex,bender-aot-native,False,no port,,,,4
+stalin,em-functional,bender-aot-native,False,no port,,,,4
+stalin,em-functional-partial-split,bender-aot-native,False,no port,,,,4
+stalin,em-functional-split,bender-aot-native,False,no port,,,,4
+stalin,em-functional-do-split,bender-aot-native,False,no port,,,,4
+stalin,em-imperative,bender-aot-native,False,no port,,,,4
+stalin,em-imperative-split,bender-aot-native,False,no port,,,,4
+stalin,nfm,bender-aot-native,False,no port,,,,4
+stalin,integ,bender-aot-native,True,accepted,4041.217833,4052.647583;4033.530541;4049.59525;3989.507833;4041.217833,,4
+stalin,integ2,bender-aot-native,False,no port,,,,4
+stalin,gold,bender-aot-native,True,accepted,4054.882375,4041.419375;4054.882375;4070.315833;4056.949375;4043.550083,,4
+stalin,gold2,bender-aot-native,True,accepted,4336.456083,4336.456083;4351.580792;4336.604959;4331.677083;4321.178583,,4
+stalin,sort,bender-aot-native,False,no port,,,,4
+stalin,sort2,bender-aot-native,False,no port,,,,4
+stalin,dfa,bender-aot-native,False,no port,,,,4
+stalin,dfa2,bender-aot-native,False,no port,,,,4
+stalin,graphs,bender-aot-native,False,no port,,,,4
+stalin,lattice,bender-aot-native,False,no port,,,,4
+stalin,nucleic2,bender-aot-native,False,no port,,,,4
+stalin,matrix,bender-aot-native,False,no port,,,,4
+stalin,earley,bender-aot-native,False,no port,,,,4
+stalin,scheme,bender-aot-native,False,no port,,,,4
+stalin,conform,bender-aot-native,False,no port,,,,4
+stalin,nboyer,bender-aot-native,False,no port,,,,4
+stalin,sboyer,bender-aot-native,False,no port,,,,4
+stalin,dynamic,bender-aot-native,False,no port,,,,4
+stalin,rrr,bender-aot-native,False,no port,,,,4

@@ -270,6 +270,10 @@
   (assert (= (string (slurp tracked)) (string (slurp (string core-dir "/" out-name))))
           (string "unchanged download: " out-name)))
 (def benchmark-hub (string (slurp (string core-dir "/g-benchmarks.html"))))
+(assert (contains? benchmark-hub "href=\"g-benchmark-performance.html\""))
+(def assessment (string (slurp (string core-dir "/g-benchmark-performance.html"))))
+(each phrase ["642 timing cells" "Revised performance targets" "16.65" "2.66×"]
+  (assert (contains? assessment phrase)))
 (each report ["loop-cpu" "loop-method" "loop-startup" "language-panel" "language-tables" "dec06"
               "dec06-scope" "fiber-wave" "wave-matrix" "wave-refresh" "wave-final"
               "cpu-refresh" "cpu-refresh-notes" "indexed-jit"

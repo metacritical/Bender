@@ -1,5 +1,10 @@
 # Benchmarks across languages
 
+Read the [December 28 performance report](benchmark-performance.md) for
+the 25-mode comparison, SSA limitations, WPO measurement caveats and
+proposed engineering targets. [All 2,000 cells](../bench/results/default-24d35b3f5/results.csv)
+include unscored entries.
+
 These AI-run results were collected under the project owner's direction.
 The tables below link to complete recorded reports, not new measurements
 from building the site. Read the matching rules before ranking a row:

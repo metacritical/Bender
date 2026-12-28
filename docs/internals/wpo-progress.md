@@ -1,5 +1,10 @@
 # Whole-program optimization: integration ledger
 
+The [AI-authored performance assessment](wpo-performance-report.md) preserves
+the 28 December 2026 response verbatim, including historical local links.
+Use the [site edition](../benchmark-performance.md) for portable data links.
+Keep follow-up measurements and implementation changes separate from this archive.
+
 AI-authored implementation record under user direction. Preserve [the original plan](wpo-plan.md) verbatim. Its 17 sections describe the architecture; section 13 orders the work. Only one phase may be active. Every worker owns a separate branch and worktree, commits tests with changes, and reports its base, tip, scope, validation and status. Review and test each branch before merging into `wpo/integration`, then test the combined result before proceeding. Keep local `master` at the integration boundary until all phases pass; retest on master before a fresh full benchmark.
 
 See [build profiles, execution tiers and compiler bootstrap](wpo-build-profiles.md)
