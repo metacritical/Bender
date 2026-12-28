@@ -84,6 +84,11 @@ def run(directory, scheme):
                 if not any(line.startswith("recursive-native ") and line.endswith(" tak")
                            for line in (path / mode / "build.log").read_text().splitlines()):
                     raise RuntimeError(f"missing Tak resumable executor: {mode}")
+                # Both arms could lose attachment together. This fixed input
+                # normally dispatches 11,033 instructions outside the chain.
+                count = row[mode]["work"]["deterministic"]["interpreted_dispatches"]
+                if type(count) is not int or not 0 < count < 100_000:
+                    raise RuntimeError(f"unexpected Tak dispatch count: {mode} {count}")
             # Resumable recursion is outside the frame executor counters.
             if row["on"]["work"]["deterministic"]["interpreted_dispatches"] > \
                     row["off"]["work"]["deterministic"]["interpreted_dispatches"] * 2:

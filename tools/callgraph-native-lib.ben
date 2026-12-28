@@ -452,9 +452,15 @@
       (if (= :aarch64 (os/arch)) (recursive-load "native-private-call.ben")))))
   (when raw-module
     (def explain (= "1" (os/getenv "BENDER_NATIVE_EXPLAIN_RECURSION")))
+    # A later twin can cross the candidate limit. It must share the
+    # earlier descriptor rather than register a second matching executor.
+    (def preferred-identities @{})
     (each id (range (length defs))
       (def p (((raw-module 'recursive-plan) :value) ((defs id) :d)))
-      (def keep-chain (and (p :ok) (multi-site-chains id)))
+      (def signature (when (p :ok) (get-in p [:contract :identity])))
+      (when (and signature (multi-site-chains id))
+        (put preferred-identities signature true))
+      (def keep-chain (and signature (preferred-identities signature)))
       # Eligibility only: deduplication and executor selection happen later.
       (when explain
         (print "wpo-recursion " id " " (cond keep-chain "prefer-resumable"

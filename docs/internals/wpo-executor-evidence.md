@@ -134,7 +134,8 @@ isolated, alternating release timings separately.
 
 The AI-authored planner change retains an existing verified native chain
 when a definition has multiple self-call sites and is within the first 64
-accepted recursive candidates. That chain can resume at the caller's
+accepted recursive candidates. Later definitions with the same verified
+descriptor identity reuse that decision across the cutoff. That chain can resume at the caller's
 original PC. The WPO numeric executor only admits entry at PC zero.
 Keep its existing selection for other eligible cases, including when the
 ordinary recursive tier is disabled. `BENDER_NATIVE_EXPLAIN_RECURSION=1`

@@ -234,6 +234,20 @@ if grep -q 'WPO recursive numeric self-call' "$root/preferred-native/native.c"; 
     exit 1
 fi
 "$root/preferred"
+# Candidate 65 must reuse the preferred descriptor across the cutoff.
+awk 'NR==2 || NR==3 {line[NR]=$0}
+     END {for(i=1;i<=65;i++) for(j=2;j<=3;j++) {
+         s=line[j]; gsub(/wpo-rec-fib/, "chain-" i, s); print s
+     }}' "$fixture" > "$root/cutoff.ben"
+echo '(assert (= 55 (chain-1 10) (chain-65 10)))' >> "$root/cutoff.ben"
+(BENDER_NATIVE_RECURSIVE=1 BENDER_WPO_RECURSIVE=1 BENDER_NATIVE_EXPLAIN_RECURSION=1 compile cutoff "$root/cutoff.ben")
+test "$(grep -c 'wpo-recursion .* prefer-resumable ' "$root/cutoff.log")" = 65
+test "$(grep -c '^recursive-native .* chain-' "$root/cutoff.log")" = 1
+if grep -q 'WPO recursive numeric self-call' "$root/cutoff-native/native.c"; then
+    echo 'duplicate executor across recursive registry cutoff' >&2
+    exit 1
+fi
+"$root/cutoff"
 (BENDER_WPO_RECURSIVE=1 compile twins "$root/twins.ben")
 test "$(grep -c 'WPO recursive numeric self-call' "$root/twins-native/native.c")" = 1
 if grep -E '^recursive-native [0-9]+ wpo-rec-(fib|twin)$' "$root/twins.log"; then
