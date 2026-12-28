@@ -1,0 +1,65 @@
+# AI-authored bridge from machine CFG liveness to physical operand plans.
+(import ./early-machine :as machine)
+(import ./physical-scan :as scan)
+
+(defn- checked [result]
+  (unless (result :ok) (error (result :reason)))
+  result)
+
+(defn- intervals [live slots]
+  (def crosses @{})
+  (def roots @{})
+  (eachp [_ point] (live :points)
+    # A safepoint can clobber every volatile register, even if its current
+    # implementation happens to preserve some of them.
+    (when (or (point :gc-roots) (point :clobbers))
+      (each id (point :live-through) (put crosses id true)))
+    (each id (or (point :gc-roots) []) (put roots id true)))
+  (def spans @[])
+  (eachp [id value] (live :values)
+    (when value
+      (def [start stop] (value :interval))
+      (array/push spans
+        {:id id :start start :end (dec stop)
+         :class (if (= :number (get-in value [:operand :storage])) :fp :gp)
+         :cross-call (crosses id) :root (roots id) :frame-slot (get slots id)})))
+  spans)
+
+(defn- physical [allocation ins]
+  (def homes (allocation :homes))
+  (defn home [operand] (homes (operand :id)))
+  (defn input [[operand location]] {:from (home operand) :to {:kind :abi :location location}})
+  (defn output [[operand location]] {:from {:kind :abi :location location} :to (home operand)})
+  (defn transfer [move]
+    (assoc move :from (home (move :from)) :to (home (move :to))))
+  (def base (assoc ins :inputs (tuple #@(map home (ins :uses)))
+                       :outputs (tuple #@(map home (ins :defs)))))
+  (cond
+    (= :parallel-copy (ins :op))
+    (assoc base :parallel (tuple #@(map transfer (ins :moves))))
+    (or (ins :safepoint) (= :entry (ins :op)) (= :return (ins :op)))
+    (assoc base :before (tuple #@(map input (or (ins :fixed-uses) [])))
+                :after (tuple #@(map output (or (ins :fixed-defs) []))))
+    (assoc base :scalar
+           (checked (scan/rewrite allocation (map |($ :id) (ins :uses))
+                                  (get-in ins [:defs 0 :id]))))))
+
+(defn plan
+  `Lower and allocate a verified graph. Supply the machine/lower storage
+   and options, target, and a map of boxed vreg IDs to reserved scanned
+   frame slots. Missing roots refuse allocation. :before, :after and
+   :parallel are simultaneous assignments. The backend must resolve ABI
+   aliases and cycles, reserve outgoing argument space separately from
+   spills, and publish the scanned frame before any safepoint.`
+  [graph storage options target slots &opt budget]
+  (try
+    (do
+      (def lowered (checked (machine/lower graph storage options)))
+      (def cfg (lowered :cfg))
+      (def live (lowered :liveness))
+      (def allocation (checked (scan/allocate (intervals live slots) target budget)))
+      (defn assign [block]
+        (assoc block :instructions (tuple #@(map |(physical allocation $) (block :instructions)))))
+      (assoc lowered :allocation allocation
+                     :cfg (assoc cfg :blocks (tuple #@(map assign (cfg :blocks))))))
+    ([why] {:ok false :reason (if (keyword? why) why :physical-cfg)})))
