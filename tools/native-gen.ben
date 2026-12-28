@@ -47,11 +47,23 @@
                         (string "((1ull<<" bits ")-1ull)"))))
   words)
 
-# Structural descriptor key of a definition (callgraph-executors uses the same).
+# Legacy serialized shape used by inline and specialization planners.
 (defn key-of [primitive? d]
   [(d :flags) (d :arity) (d :min-arity) (d :max-arity) (d :slotcount)
    (map (fn [x] (if (primitive? x) (tuple (type x) x) :opaque)) (or (d :constants) []))
    (d :bytecode-words)])
+
+# AI-authored registry identity. Disassembly arrays compare by reference.
+# Freeze both sequences and preserve exact double bits, like the registry's
+# memcmp. Opaque constants are loaded from the live definition.
+(defn identity-key [primitive? d]
+  (defn constant [x]
+    (cond (not (primitive? x)) :opaque
+          (number? x) [:number (string (buffer/push-float64 @"" :le x))]
+          [(type x) x]))
+  [(d :flags) (d :arity) (d :min-arity) (d :max-arity) (d :slotcount)
+   (tuple/slice (map constant (or (d :constants) [])))
+   (tuple/slice (d :bytecode-words))])
 
 # Select the light-frame set. `o`: {:defs :call-map :taken (id -> true: ids
 # that already have a descriptor or must not get one) :roots (id -> true: loop
@@ -60,7 +72,7 @@
   (gen-select/plan {:defs (o :defs) :call-map (o :call-map) :taken (o :taken)
                     :roots (o :roots) :guarded-seeds (o :guarded-seeds)
                     :components (o :components)
-                    :key-of (fn [d] (key-of (o :primitive?) d))}))
+                    :key-of (fn [d] (identity-key (o :primitive?) d))}))
 
 # For each root executor, the call PCs whose static target is a light function:
 # the executors' continuation (direct edge) attempts there, as

@@ -58,7 +58,9 @@
 # The other origin is a parameter, including a callable array. A partial
 # candidate list cannot authorize the unknown arm or skip its effects.
 (defn make-open-choice [seed]
-  (defn wpo-open-plus [x] (+ seed (* 2 x)))
+  # Deliberately shares exact bytecode with wpo-choice-plus, but captures
+  # a different seed. Two descriptors would make registry lookup ambiguous.
+  (defn wpo-open-plus [x] (+ seed x))
   (defn wpo-open-run [flag external x]
     (var i 0)
     (var result nil)
@@ -70,7 +72,7 @@
   wpo-open-run)
 (def open-choice (make-open-choice 50))
 (def open-start (edge-stats))
-(assert (= 64 (open-choice true nil 7)))
+(assert (= 57 (open-choice true nil 7)))
 (report "open-join" open-start)
 (def open-effects @[])
 (def open-miss (edge-stats))

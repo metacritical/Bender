@@ -1,0 +1,13 @@
+# AI-authored registry equivalence checks for independently decoded images.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-gen :as gen)
+(start-suite)
+(defn descriptor [x]
+  (gen/identity-key number? (disasm (asm {:arity 0 :constants [x]
+                                         :bytecode '[(ldc 0 0) (ret 0)]}))))
+(assert (= (descriptor 1.25) (descriptor 1.25)))
+(assert (not= (descriptor 0) (descriptor -0.0)))
+(assert (not= (descriptor 1) (descriptor 2)))
+(assert (= (descriptor :one) (descriptor :two)))
+(assert (not= (descriptor :one) (descriptor 1)))
+(end-suite)

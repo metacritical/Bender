@@ -259,7 +259,7 @@ static inline int nx_wpo_scalar_index(Bender value) {
   (def keys-taken @{})
   (each id (keys taken)
     (def d ((defs id) :d))
-    (when (d :bytecode-words) (put keys-taken (gen/key-of primitive? d) true)))
+    (when (d :bytecode-words) (put keys-taken (gen/identity-key primitive? d) true)))
   (def ids @[])
   (def chosen @{})
   (defn out [& xs] (buffer/push-string cout #@xs "\n"))
@@ -268,7 +268,7 @@ static inline int nx_wpo_scalar_index(Bender value) {
     (unless (or (get taken id) (info :name-duplicate))
       (def d (info :d))
       (when-let [plan (proof/verify d)]
-        (def key (gen/key-of primitive? d))
+        (def key (gen/identity-key primitive? d))
         (unless (get keys-taken key)
           (put taken id true)
           (unless (get chosen key)
@@ -289,6 +289,7 @@ static inline int nx_wpo_scalar_index(Bender value) {
               (module/expand-path "wpo/budget.ben" ":cur:/:all:")))
   (def budget (require (string path)))
   (def plan (((budget 'plan) :value) defs taken
+             # The budget planner freezes its input and encodes numbers itself.
              (fn [d] (gen/key-of primitive? d)) proof/verify options))
   (((budget 'report) :value) plan)
   (def ids (plan :ids))
