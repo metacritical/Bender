@@ -26,11 +26,13 @@ def main():
     modes = ["off", "on", "mutual"]
     cc_version = subprocess.check_output(["cc", "--version"], text=True).splitlines()[0]
     if platform.machine() in ("arm64", "aarch64") and "clang" in cc_version.lower():
-        modes.append("mutual-no-outline")
+        modes.extend(["mutual-no-outline", "raw-mutual"])
     for mode in modes:
         flags = {f"BENDER_WPO_{key}": "1" for key in PASSES} if mode != "off" else {}
         if mode.startswith("mutual"):
             flags["BENDER_WPO_MUTUAL"] = "1"
+        if mode == "raw-mutual":
+            flags["BENDER_WPO_RAW_MUTUAL"] = "1"
         extra = ["--ldflags", "-mno-outline"] if mode == "mutual-no-outline" else []
         image = out / mode
         with (out / f"{mode}.log").open("wb") as log:
@@ -39,6 +41,11 @@ def main():
                            env=dict(env, BENDER_TOOLS=str(ROOT / "tools"), **flags),
                            stdout=log, stderr=subprocess.STDOUT, timeout=300)
         commands[mode] = [image]
+        if mode == "raw-mutual":
+            rows = (out / f"{mode}.log").read_text().splitlines()
+            if sum(row.startswith("native-executor ") and row.endswith(" raw-mutual")
+                   for row in rows) != 100:
+                raise RuntimeError("incomplete raw Takr selection")
     c = takr.stage(args.takr, out, "c")
     lisp = takr.stage(args.takr, out, "sbcl")
     scheme = out / "takr.ss"
