@@ -165,6 +165,13 @@ are AI-authored or AI-run, under the project maintainer's direction.
 
 ## Benchmarks
 
+### WPO comparison · 28 December 2026
+
+With four workers, Bender Native recorded lower median times on 35 of 41
+matched workloads with `--wpo`, higher times on five and one tie.
+**The WPO-off run faced much heavier system load.** The measured difference
+cannot establish a compiler speedup. See the [suite results and load measurements](docs/benchmarks.md#wpo-comparison).
+
 ### Pre-WPO baseline · 27–28 December 2026
 
 This AI-run snapshot covers 33 workloads on an Apple M2 Pro using

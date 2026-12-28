@@ -17,6 +17,34 @@ default. This speeds up coverage checks. Use `make bench ARGS="--jobs 1"`
 on a quiet host for isolated timing. The historical tables below retain
 their original measurement conditions.
 
+## WPO comparison
+
+On 28 December 2026 the AI-run comparison used four workers on an Apple
+M2 Pro, five samples per cell and the same Bender Native binary in both
+runs. The runner started at `5d46eba68`; the existing compiler reported
+`1.0.0-ff42a1dc0`. WPO ran first. The bounds fixture emitted six guards
+with WPO enabled and zero with it disabled.
+
+**System load differed substantially.** Across 45 original Game blocks,
+the median one-minute load average at block start was 4.35 with WPO enabled
+and 16.65 with it disabled. These results cannot establish a WPO speedup.
+The table shows the geometric mean of enabled / disabled median elapsed
+times as a percentage change. Negative values mean lower elapsed time.
+
+| Suite | Matched | Elapsed time change |
+|---|---:|---:|
+| Warm microbenchmarks | 8 | +12.84% |
+| Extended | 11 | −42.07% |
+| Benchmarks Game | 9 | −55.74% |
+| Startup, primes and Fibonacci | 5 | −29.71% |
+| Stalin | 8 | +2.02% |
+| All matched workloads | 41 | −28.89% |
+
+Of 80 catalog rows, 37 lacked a native port and two lacked an output
+oracle. The [per-workload comparison](../bench/results/wpo-screen-5d46eba68/comparison.csv)
+retains unscored rows. Repeat both configurations with `--jobs 1` on a
+quiet machine before drawing conclusions about individual regressions or gains.
+
 ## Pre-WPO baseline
 
 On 27–28 December 2026, the AI-run baseline measured `db4b19936` on an
