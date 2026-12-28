@@ -1,0 +1,11 @@
+# AI-authored. Force the VM to enter a wide counted reduction and check
+# both the accumulator and all temporary values after the final latch.
+(def words @['(ldi 17 1) '(ldi 18 1001) '(ldi 20 0)
+             '(lt 19 17 18) '(jmpno 19 21)])
+(for s 0 17 (array/push words (tuple 'ldi s (+ s 3))))
+(array/push words '(add 20 20 16) '(addim 17 17 1) '(jmp -21))
+(for s 0 17 (array/push words (tuple 'add 20 20 s)))
+(array/push words '(ret 20))
+(def run (asm {:arity 0 :bytecode words}))
+(assert (= 19187 (run)))
+(print (run))

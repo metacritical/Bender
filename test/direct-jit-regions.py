@@ -74,6 +74,7 @@ def verify(src, args, oracle, kinds, **env):
 
 def correctness(micro):
     verify(ROOT / "test/fixtures/direct-jit-loop-spills.ben", [], b"2310\n", ["scalar"])
+    verify(ROOT / "test/fixtures/direct-jit-counted-spills.ben", [], b"19187\n", ["counted"])
     verify(micro, [], b"ok\n", ["counted", "scalar", "fill"])
     verify(micro, [], b"ok\n", ["scalar"], BREAK_REGIONS="1")
     verify(GAME / "mandelbrot.ben", ["200"],

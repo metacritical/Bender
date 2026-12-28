@@ -67,7 +67,9 @@ static void wide_reduction(void) {
     Bender frame[SLOTS];
     for (unsigned i = 0; i < SLOTS; ++i) frame[i] = bender_wrap_nil();
     frame[COUNT] = bender_wrap_number(2);
+    frame[BOUND] = bender_wrap_number(TRIPS + 2);
     frame[SUM] = bender_wrap_number(0);
+    assert(aj_counted_trips(&plan, frame) == TRIPS);
     int32_t enabled = 0, remaining = 0;
     BenderAtomicInt suspend = 0;
     BenderNativePollView view = {&suspend, &enabled, &remaining};
