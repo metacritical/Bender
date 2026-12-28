@@ -209,6 +209,50 @@ from the same schema; rerun affected tests using dependency information.
 Keep Bender's GC and dynamic defaults. Assess these ideas independently
 of Blood's ownership model or syntax.
 
+### Proposed namespace responsibilities
+
+| Namespace | Status | Responsibility |
+|---|---|---|
+| `bender.clj.spec` | Existing | Describe values and structural grammars; conform, unform and explain. |
+| `bender.spec.tester` | Existing, extensions proposed | Permute Spec domains, generate fixtures independently of a candidate, and run and shrink property tests. |
+| `bender.spec.model` | Proposed | Describe transitions, explore states and schedules, and compare implementations with models. |
+| `bender.spec.verify` | Proposed | Collect evidence from tests, models and compiler checks; report verdicts, assumptions and replay instructions. |
+
+Keep model definitions ordinary data. Use a shared fixture and evidence
+format across the namespaces so an agent can reproduce a failure without
+the original conversation. Only the independent checker may validate a
+compiler proof. The reporting layer cannot promote test results to proofs.
+
+### Blood-inspired priorities and acceptance checks
+
+These are proposed tracking items within the ten milestones, not a new
+implementation schedule. Priorities reflect value to AI-assisted development.
+
+| Priority | Capability | Acceptance check |
+|---|---|---|
+| Critical | State-machine model checking | Find the four-step double-booking trace above and check the corrected finite model to exhaustion. |
+| Critical | Property-test shrinking | Reduce a failing value or action sequence while preserving its failure identity and preconditions. |
+| Critical | Deterministic replay tokens | Reproduce a recorded failure in a fresh process; reject incompatible inputs or report replay drift. |
+| Critical | Differential testing | Run identical fixtures through a reference and candidate, then isolate an intentionally introduced discrepancy. |
+| High | Refinement types | Reject a known invalid month literal, validate dynamic input at runtime and preserve the range through safe operations. |
+| High | Typed effects and injectable services | Declare clock and storage dependencies; replay a write failure with a fixed clock and in-memory storage. |
+| High | Mutation testing | Remove a required guard, confirm the intended property catches it and report surviving mutations. |
+| High | Deadlock and liveness verification | Distinguish a terminal state from deadlock and produce a cycle for a progress violation under stated fairness assumptions. |
+| High | Concurrent history verification | Accept a history with a legal sequential explanation respecting real-time order and reject a double commit. |
+| High | Incremental compilation and affected-test selection | Demonstrate safe reuse after a body edit, invalidate dependents after a contract edit, and compare against a clean build and full suite. |
+| Medium | Generated state diagrams | Render the explored graph and highlight a replayable failing path, labeling partial exploration explicitly. |
+
+### Verdicts for agents and people
+
+Expose **proven**, **bounded**, **sampled**, **violated** and **unknown**
+as distinct outcomes. Keep `exhausted` as a search-completion fact: it can
+support a claim about a finite model only when the model, property and
+coverage assumptions are explicit. Record `tested` and `guarded` as
+evidence categories alongside the verdict. For example, a native path
+can be guarded at runtime and pass sampled tests while its general
+equivalence remains unknown. A caller requiring proof must reject every
+weaker outcome. Never treat zero accepted trials as success.
+
 ## Workstream B: proof-driven compilation
 
 ```text
@@ -327,3 +371,4 @@ evidence. Existing partial capabilities are listed above.
 | Baseline or commit | Decision / evidence | Next action |
 |---|---|---|
 | `fc0be3d0f` | User requested a durable plan only. Existing capabilities recorded; no new implementation authorized. | Hold until the user explicitly starts a milestone. |
+| `ecb0bf53e` | Recorded the user's Spec permutator direction and Blood research. The namespace split, priority matrix and verdict rules above extend that proposal. | Planning only; implementation remains on hold. |
