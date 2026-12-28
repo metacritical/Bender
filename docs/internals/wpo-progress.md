@@ -45,9 +45,23 @@ AI-authored changes on `wpo/integration` extend the following paths:
   the first unretired PC. Run `make test-wpo-register-c test-wpo-early-native
   test-wpo-early-live test-wpo-early-tier test-wpo-unboxed test-wpo-unboxed-parity`.
 
-These are execution and allocation checks. The previous timing receipts
-predate these changes. General CFG allocation, mutual recursion, universal
-SSA lowering and whole-program representation selection remain open.
+The AI-authored component selector follows mutually recursive static
+edges among eligible light-frame definitions. Components of 2–128
+definitions can seed the existing guarded frame emitter. Each call
+checks the live descriptor and passes the actual closure. This path
+keeps tagged slots; it does not provide an unboxed recursive ABI.
+
+On macOS ARM64 with Clang, Python 3, SBCL, Chez and the original
+public-domain Gabriel `takr.sc` in the Stalin benchmark checkout, run:
+
+```sh
+make test-wpo-recursive
+make test-wpo-evidence ARGS="--takr $HOME/Development/Projects/stalin/benchmarks/takr.sc --out build/component-trace"
+make bench-wpo-mutual ARGS="--takr $HOME/Development/Projects/stalin/benchmarks/takr.sc --out build/component-time"
+```
+
+Use fresh output directories and run timing alone. General CFG allocation,
+universal SSA lowering and whole-program representation selection remain open.
 
 ### Stage 1: consecutive calls and temporary storage
 

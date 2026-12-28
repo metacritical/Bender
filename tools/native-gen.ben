@@ -59,6 +59,7 @@
 (defn select [o]
   (gen-select/plan {:defs (o :defs) :call-map (o :call-map) :taken (o :taken)
                     :roots (o :roots) :guarded-seeds (o :guarded-seeds)
+                    :components (o :components)
                     :key-of (fn [d] (key-of (o :primitive?) d))}))
 
 # For each root executor, the call PCs whose static target is a light function:

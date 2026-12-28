@@ -93,6 +93,10 @@ def run(directory, scheme):
             if row["on"]["work"]["deterministic"]["interpreted_dispatches"] > \
                     row["off"]["work"]["deterministic"]["interpreted_dispatches"] * 2:
                 raise RuntimeError("Tak VM dispatch regression")
+        if case == "takr" and platform.machine().lower() in ("arm64", "aarch64"):
+            work = row["on"]["work"]["deterministic"]
+            if not (work["native_entries"] > 0 and 0 < work["interpreted_dispatches"] < 100_000):
+                raise RuntimeError(f"missing guarded recursive execution: {work}")
         row["same_executor_c"] = row["off"]["executor_sha256"] == row["on"]["executor_sha256"]
         report["cases"][case] = row
         print(case, "same executor C:", row["same_executor_c"], flush=True)

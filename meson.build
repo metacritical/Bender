@@ -657,6 +657,7 @@ install_data(
   'tools/wpo/early-c-emit.ben',
   'tools/wpo/early-representation.ben',
   'tools/wpo/slot-types.ben',
+  'tools/wpo/recursive-components.ben',
   'tools/wpo/early-c-pair.ben',
   'tools/wpo/early-native.ben',
   'tools/wpo/early-plan.ben',

@@ -135,7 +135,7 @@
 
 # Base shape + op set + call classification of one definition.
 # Returns @{:calls {pc site} :self-call bool} or a reason string.
-(defn analyze [d cmap]
+(defn analyze [d cmap &opt components cid]
   (cond
     (nil? (d :bytecode-words)) "no bytecode words"
     (d :vararg) "vararg"
@@ -158,7 +158,16 @@
         (if (get supported op)
           (when (if (= op 'call) true (if (= op 'call1) true (if (= op 'calli) true
                   (if (= op 'callk) true (= op 'tcall)))))
-            (def site (classify-call d pc (or cmap @{})))
+            # Nested argument calls may separate an upvalue load from the
+            # call by more than the local writer window. Keep the ordinary
+            # descriptor guard and always pass the actual closure.
+            (def target (get cmap pc))
+            (def site
+              (if (and components (get components cid) (number? target)
+                       (= (get components cid) (get components target))
+                       (not= cid target) (or (= op 'call) (= op 'call1) (= op 'tcall)))
+                @{:kind :const :target target :tail (= op 'tcall)}
+                (classify-call d pc (or cmap @{}))))
             (if (string? site)
               (set reason site)
               (do
@@ -189,7 +198,7 @@
     (def nm (string (or (d :name) "?")))
     (def r (if (get taken id) "already has a native descriptor"
              (if (info :name-duplicate) "name is not unique"
-               (analyze d (get call-map id)))))
+               (analyze d (get call-map id) (o :components) id))))
     (if (string? r)
       (when (not (get taken id))
         (array/push lines (string "native-light-skip " id " " nm " " r)))
@@ -224,6 +233,7 @@
   (def sel @{})
   (def roots (o :roots))
   (each cid (sort (keys cand))
+    (when (get (o :components) cid) (put sel cid true))
     (when (get (o :guarded-seeds) cid) (put sel cid true))
     (when ((get cand cid) :self-call) (put sel cid true)))
   (set changed true)

@@ -73,15 +73,24 @@
   (ev/timeslice false))
 
 (when (= "1" (os/getenv "WPO_RECURSIVE_POLL_TEST")) (check-poll))
-(each name ["FIB" "TAK" "OVERFLOW" "DEEP"] (show-stats name))
+(each name ["FIB" "TAK" "OVERFLOW" "DEEP" "PEERA" "PEERB"] (show-stats name))
 (print "WPO recursive runtime parity")
 
 # END AOT FIXTURE
 (import ../tools/native-private-call :as native)
+(import ../tools/wpo/recursive-components :as components)
 (import ../tools/bytecode-private-call-verify :as verify)
 (import ./helper :prefix "")
 
 (start-suite 0)
+(def graph-defs [{} {} {} {} {} {}])
+(def graph-calls {0 {0 1} 1 {0 0 1 2} 2 {0 3} 3 {0 4} 4 {0 3} 5 {0 5}})
+(def groups (components/plan graph-defs graph-calls @{}))
+(assert (= 4 (length groups)))
+(assert (= (groups 0) (groups 1)))
+(assert (= (groups 3) (groups 4)))
+(assert (not= (groups 0) (groups 3)))
+(assert (= 2 (length (components/plan graph-defs graph-calls @{0 true}))))
 (def fib (disasm wpo-rec-fib))
 (def tak (disasm wpo-rec-tak))
 (def fib-plan (native/recursive-plan fib))

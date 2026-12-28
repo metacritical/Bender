@@ -590,13 +590,17 @@
   (def wpo-direct (if (= "1" (os/getenv "BENDER_WPO_DIRECT"))
                     ((((array-region-module "native-known-call.ben") 'direct-module) :value))))
   (def joined (if wpo-direct (((wpo-direct 'joins) :value) defs light-roots)))
+  (def components
+    (if (= "1" (os/getenv "BENDER_WPO_RECURSIVE"))
+      ((((array-region-module "wpo/recursive-components.ben") 'plan) :value)
+       defs call-map light-taken)))
   # AI-authored (records step 9): the record binding table (static site
   # tables, keyed constructors); nil without record types.
   (def record-sst (record-lower/sst-hooks defs))
   (def record-ctors-before (dyn :native-record-ctors))
   (setdyn :native-record-ctors (if record-sst (record-sst :ctor-sites) nil))
   (def light-plan (native-gen/select {:defs defs :call-map call-map :taken light-taken
-                                      :roots light-roots :guarded-seeds (get joined :seeds)
+                                      :roots light-roots :guarded-seeds (get joined :seeds) :components components
                                       :primitive? loop-executor/primitive-constant?}))
   (setdyn :native-record-ctors record-ctors-before)
   (def light-set @{})

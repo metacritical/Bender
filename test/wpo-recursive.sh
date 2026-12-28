@@ -278,7 +278,10 @@ for name in fib tak overflow deep; do
     grep -q "nx_${id}_recursive_level(c,k+1," "$gen/native.c"
     export "WPO_RECURSIVE_$(echo "$name" | tr '[:lower:]' '[:upper:]')=$id"
 done
-for id in $(awk '$2 ~ /^wpo-rec-takr-/ {print $1}' "$gen/native-executors.txt"); do
+export WPO_RECURSIVE_PEERA="$(id_for takr-a)"
+export WPO_RECURSIVE_PEERB="$(id_for takr-b)"
+for id in "$WPO_RECURSIVE_PEERA" "$WPO_RECURSIVE_PEERB"; do
+    grep -q "ndef_->native_code != nf_code_$id()" "$gen/native.c"
     if grep -q "nx_${id}_recursive_level" "$gen/native.c"; then
         echo 'TAKR was incorrectly treated as self-recursive' >&2
         exit 1
@@ -289,7 +292,7 @@ run() {
     shift
     env "$@" "$root/on" >"$root/$label.out" 2>"$root/$label.err" ||
         { cat "$root/$label.err" >&2; exit 1; }
-    sed -E '/^\[(FIB|TAK|OVERFLOW|DEEP)\] /d' "$root/$label.out" >"$root/$label.program.out"
+    sed -E '/^\[(FIB|TAK|OVERFLOW|DEEP|PEERA|PEERB)\] /d' "$root/$label.out" >"$root/$label.program.out"
     cmp "$root/vm.out" "$root/$label.program.out"
 }
 run on

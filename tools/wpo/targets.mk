@@ -40,6 +40,7 @@ WPO_TOOLS+=tools/wpo/early-admit.ben tools/wpo/early-bytecode.ben
 WPO_TOOLS+=tools/wpo/early-c-emit.ben tools/wpo/early-c-pair.ben tools/wpo/early-native.ben
 WPO_TOOLS+=tools/wpo/early-representation.ben
 WPO_TOOLS+=tools/wpo/slot-types.ben
+WPO_TOOLS+=tools/wpo/recursive-components.ben
 WPO_TOOLS+=tools/wpo/early-plan.ben tools/wpo/early-live.ben tools/wpo/early-tier.ben
 WPO_TOOLS+=tools/wpo/unit-compile.ben tools/wpo/unit-graph.ben tools/wpo/unit-emit.ben tools/wpo/unit-build.ben
 WPO_TOOLS+=tools/wpo/unit-runtime.h tools/wpo/unit-runtime.c
@@ -183,6 +184,10 @@ test-wpo-evidence: $(NATIVE_TEST_RUNTIME)
 .PHONY: bench-wpo-recursion
 bench-wpo-recursion: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_recursion.py $(ARGS)
+
+.PHONY: bench-wpo-mutual
+bench-wpo-mutual: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/wpo_mutual.py $(ARGS)
 
 .PHONY: test-wpo-stages
 test-wpo-stages: $(BENDER_TARGET)
