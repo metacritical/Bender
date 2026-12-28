@@ -1,0 +1,160 @@
+# AI-authored, opt-in probe for the extended coroutine prime sieve.
+# Audit forms expand away when compiling the timing version.
+(defmacro- auditing? []
+  (= "1" (os/getenv "SIEVE_PROFILE_AUDIT")))
+(defmacro- audit [form]
+  (when (auditing?) form))
+
+(def modulus 16777213)
+(def work @{:candidates 0 :trials 0 :pulls 0 :deliveries 0 :stages 0 :trial-checksum 0})
+
+(defn- tally [counter]
+  (put work counter (inc (work counter))))
+
+(defn- trial [candidate prime]
+  (tally :trials)
+  (put work :trial-checksum
+       (% (+ (* 257 (work :trial-checksum)) (* 3 candidate) prime) modulus)))
+
+(defmacro- pull-fiber [src]
+  (with-syms [child value]
+    ~(do
+       (def ,child ,src)
+       (audit (tally :pulls))
+       (def ,value (resume ,child))
+       (audit (assert (= :pending (fiber/status ,child)) "expected a yielding fiber"))
+       ,value)))
+
+(defn- fiber-source []
+  (audit (tally :stages))
+  (fiber/new
+    (fn []
+      (var candidate 1)
+      (while true
+        (++ candidate)
+        (audit (tally :candidates))
+        (audit (tally :deliveries))
+        (yield candidate)))))
+
+(defn- fiber-filter [src prime]
+  (audit (tally :stages))
+  (fiber/new
+    (fn []
+      (while true
+        (def candidate (pull-fiber src))
+        (audit (trial candidate prime))
+        (when (not= 0 (% candidate prime))
+          (audit (tally :deliveries))
+          (yield candidate))))))
+
+(defn- sieve-fibers [n primes]
+  (var head (fiber-source))
+  (for i 0 n
+    (def prime (pull-fiber head))
+    (array/push primes prime)
+    (set head (fiber-filter head prime))))
+
+(defn- closure-source []
+  (audit (tally :stages))
+  (var candidate 1)
+  (fn []
+    (++ candidate)
+    (audit (tally :candidates))
+    (audit (tally :deliveries))
+    candidate))
+
+(defn- closure-filter [src prime]
+  (audit (tally :stages))
+  (fn []
+    (var candidate 0)
+    (while true
+      (audit (tally :pulls))
+      (set candidate (src))
+      (audit (trial candidate prime))
+      (when (not= 0 (% candidate prime))
+        (audit (tally :deliveries))
+        (break)))
+    candidate))
+
+(defn- sieve-closures [n primes]
+  (var head (closure-source))
+  (for i 0 n
+    (audit (tally :pulls))
+    (def prime (head))
+    (array/push primes prime)
+    (set head (closure-filter head prime))))
+
+(defn- sieve-flat [n primes]
+  (audit (tally :stages)) # logical source
+  (var candidate 1)
+  (for i 0 n
+    (while true
+      (++ candidate)
+      (audit (tally :candidates))
+      (var stage 0)
+      (while (< stage i)
+        (def prime (primes stage))
+        (audit (trial candidate prime))
+        (when (= 0 (% candidate prime)) (break))
+        (++ stage))
+      (when (= stage i) (break)))
+    (array/push primes candidate)
+    (audit (tally :stages)))) # logical filter
+
+(defn- prebuild [n make-source make-filter fixture]
+  # Each head is pulled once, in the same order as in the growing chain.
+  # The fixture supplies filter predicates only; pulls still produce the result.
+  (def predicates (string/split "\n" (slurp fixture)))
+  (def heads (array/new (inc n)))
+  (var head (make-source))
+  (array/push heads head)
+  (for i 0 n
+    (set head (make-filter head (scan-number (predicates i))))
+    (array/push heads head))
+  heads)
+
+(defn- sieve-prebuilt-fibers [n primes heads]
+  (for i 0 n
+    (array/push primes (pull-fiber (heads i)))))
+
+(defn- sieve-prebuilt-closures [n primes heads]
+  (for i 0 n
+    (def head (heads i))
+    (audit (tally :pulls))
+    (array/push primes (head))))
+
+(defn- probe []
+  (def args (dyn :args))
+  (def arm (get args 1))
+  (def sieve (case arm
+               "fiber" sieve-fibers
+               "closure" sieve-closures
+               "flat" sieve-flat
+               "fiber-prebuilt" sieve-prebuilt-fibers
+               "closure-prebuilt" sieve-prebuilt-closures
+               (error "unknown sieve arm")))
+  (def n (scan-number (get args 2 "")))
+  (assert (and (int? n) (<= 0 n 1500)) "expected an integer from 0 to 1500")
+  (def fixture (get args 3))
+  (def heads (case arm
+               "fiber-prebuilt" (prebuild n fiber-source fiber-filter fixture)
+               "closure-prebuilt" (prebuild n closure-source closure-filter fixture)
+               nil))
+  (def primes (array/new n))
+  (def start (if (auditing?) 0 (os/clock :monotonic)))
+  (if heads (sieve n primes heads) (sieve n primes))
+  (def elapsed (if (auditing?) 0 (- (os/clock :monotonic) start)))
+
+  (def found (length primes))
+  (def last-prime (if (zero? found) 0 (primes (dec found))))
+  (var checksum 0)
+  (each prime primes
+    (set checksum (% (+ (* 257 checksum) prime) modulus)))
+  (printf "%d %d %d %.9f %d %d %d %d %d %d"
+          found last-prime checksum elapsed
+          (work :candidates) (work :trials) (work :pulls) (work :deliveries)
+          (work :stages) (work :trial-checksum))
+  (when (auditing?)
+    (each prime primes (printf "%d" prime))))
+
+(probe)

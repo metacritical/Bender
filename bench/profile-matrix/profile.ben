@@ -1,0 +1,104 @@
+# AI-authored phase driver. Bind generated wrappers to the live linalg helpers.
+(def args (dyn :args))
+(def mode (args 1))
+(def n (scan-number (args 2)))
+(def dir (args 3))
+(defn path [name] (string dir "/" name))
+(defn ticks [] (os/clock :monotonic))
+(def matrix-marks (double-array 16))
+(var matrix-input 0)
+(defn matrix-mark [i] (put matrix-marks i (ticks)))
+
+(defn output [name & tensors]
+  (with [f (file/open (path name) :wb)]
+    (each t tensors (file/write f (tvec/to-buffer (t :data))))))
+
+(defn load-matrix [f]
+  (def bytes (file/read f (* n n 8)))
+  (assert (= (length bytes) (* n n 8)) "short matrix input")
+  (linalg/from-array (tvec/from-buffer :f64 bytes) n n))
+
+(defn phase-functions []
+  (def gems (disasm linalg/matmul :constants))
+  (def late (find |(and (table? $) (= ($ :eval) linalg/eval) (tuple? ($ :roots))) gems))
+  (assert late "cannot find live linalg helper bindings")
+  (def env (table/setproto @{} (curenv)))
+  (def live @{})
+  (each f (late :roots)
+    (def sym (symbol (disasm f :name)))
+    (put live sym f)
+    (unless (get env sym) (put env sym @{:value f})))
+  (put env 'la-late @{:value late})
+  (defn load [where dest]
+    (def file (path (string where ".ben")))
+    (def thunk (compile (parse (slurp file)) dest file))
+    (unless (function? thunk) (errorf "cannot compile %s: %v" file (thunk :error)))
+    (thunk))
+  # Prove the extracted definitions came from this runtime before applying
+  # clock probes. Unchanged helpers and compiled numerical kernels stay live.
+  (each [short sym] [["rand" 'linalg/rand] ["inner" 'la-matmul] ["matmul" 'linalg/matmul]]
+    (def check-env (table/setproto @{} env))
+    (load short check-env)
+    (def old (disasm (live sym)))
+    (def new (disasm ((check-env sym) :value)))
+    (assert (and (= (old :flags) (new :flags))
+                 (deep= (old :bytecode-words) (new :bytecode-words))
+                 (deep= (old :constants) (new :constants)))
+            (string "Bender runtime/source mismatch for " sym)))
+  (each name ["rand-traced" "inner-traced" "matmul-traced"] (load name env))
+  [((env 'matrix-rand) :value) ((env 'matrix-matmul) :value)])
+
+(defn clone-rng [r]
+  (def copy (table/clone r))
+  (each k [:state :ubuf :aux :abuf]
+    (put copy k (tvec/from-buffer :f64 (tvec/to-buffer (r k)))))
+  copy)
+
+(defn check-layout [t]
+  (assert (and (= :cpu (t :device)) (= :f64 (t :dtype)) (= 0 (t :offset))
+               (deep= [n n] (t :shape)) (deep= [n 1] (t :strides)))
+          "expected a contiguous row-major CPU f64 matrix"))
+
+(defn same-bits? [a b]
+  (deep= (tvec/to-buffer (a :data)) (tvec/to-buffer (b :data))))
+
+(defn profile []
+  (def [rand matmul] (phase-functions))
+  (def samples (scan-number (args 4)))
+  (def warmups (scan-number (args 5)))
+  (def rng (linalg/seed! 1776))
+  (printf "threads,%d" (linalg/threads))
+  (for i 0 (+ warmups samples)
+    (def last (= i (- (+ warmups samples) 1)))
+    (def reference-rng (when last (clone-rng rng)))
+    (set matrix-input 0)
+    (matrix-mark 0)
+    (def a (rand n n))
+    (set matrix-input 4)
+    (def b (rand n n))
+    (matrix-mark 15)
+    (def c (matmul a b))
+    (matrix-mark 13)
+    (def c00 (linalg/at c 0 0))
+    (matrix-mark 14)
+    (when (>= i warmups)
+      (printf "times,%s" (string/join
+        (map |(string/format "%.17g" (- $ (get matrix-marks 0))) (tvec/to-array matrix-marks)) ",")))
+    (when last
+      (each t [a b c] (check-layout t))
+      (def stock-a (linalg/rand n n :rng reference-rng))
+      (def stock-b (linalg/rand n n :rng reference-rng))
+      (assert (and (same-bits? a stock-a) (same-bits? b stock-b)) "instrumented random values changed")
+      (def stock-c (linalg/matmul stock-a stock-b))
+      (assert (same-bits? c stock-c) "instrumented Bender product changed")
+      (assert (= c00 (linalg/at stock-c 0 0)) "C[0,0] changed")
+      (output "bender-native.bin" a b c))
+    (gccollect)))
+
+(case mode
+  "profile" (profile)
+  "replay" (with [f (file/open (path "c-native.bin") :rb)]
+             (def a (load-matrix f))
+             (def b (load-matrix f))
+             (output "bender-replay.bin" a b (linalg/matmul a b)))
+  (error "expected profile or replay"))
