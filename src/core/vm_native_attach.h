@@ -280,7 +280,7 @@ static inline int bj_counted_head(const uint32_t *target, int32_t delta) {
         !bender_vm.sandbox_flags && !bender_native_force_deopt && BJ_NOT_STEPPING && \
         !fiber->stack_overflowed && !(func->gc.flags & BENDER_FUNCFLAG_TRACE) && \
         !(fiber->flags & BENDER_FIBER_BREAKPOINT) && \
-        ((delta_ <= -16 && (unsigned)func->def->slotcount <= 8 && bj_leaf_head(*pc)) || \
+        ((delta_ <= -16 && (unsigned)func->def->slotcount <= 32 && bj_leaf_head(*pc)) || \
          ((unsigned)func->def->slotcount <= 64 && bj_counted_head(pc, delta_)))) { \
         int advance_ = bender_vm.auto_jit_loop(pc, (unsigned)-delta_, (unsigned)func->def->slotcount, stack); \
         /* PUT commits its own PC, even if collection is not due. Native \

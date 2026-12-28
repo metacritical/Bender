@@ -75,13 +75,85 @@ static unsigned fp_status(void) { return (unsigned)fetestexcept(FE_ALL_EXCEPT); 
 static void fp_clear(void) { feclearexcept(FE_ALL_EXCEPT); }
 #endif
 
+#ifdef AJ_LINEAR_SCAN
+static void scan_pressure(void) {
+    /* Four simultaneous results, then three updates of one logical slot.
+     * Exercise both eviction and spilling the incoming interval. */
+    AJScan plan = {0};
+    for (unsigned i = 0; i < 4; ++i) aj_record(&plan, i, AJ_ADD, i, i, 10 * (i + 1), 1);
+    aj_record(&plan, 4, AJ_ADD, 4, 0, 1, 0);
+    aj_record(&plan, 5, AJ_ADD, 4, 4, 2, 0);
+    aj_record(&plan, 6, AJ_ADD, 4, 4, 3, 0);
+    /* The user's OP_CONST definitions have no live source operands.
+     * Model those directly for the allocator-only trace. */
+    AJScan result_only = {0};
+    for (unsigned i = 0; i < 4; ++i) aj_define(&result_only, i, 2 * i + 1);
+    aj_record(&result_only, 4, AJ_ADD, 4, 0, 1, 0);
+    aj_record(&result_only, 5, AJ_ADD, 4, 4, 2, 0);
+    aj_record(&result_only, 6, AJ_ADD, 4, 4, 3, 0);
+    aj_allocate(&result_only, 1u << 4, 7, 3);
+    assert(result_only.spills == 1);
+    assert(result_only.values[3].spill == 0);
+    assert(result_only.values[4].reg == result_only.values[0].reg);
+    aj_allocate(&plan, 31, 7, 3);
+    assert(plan.spills >= 2);
+    for (unsigned i = 0; i < plan.count; i++) {
+        AJInterval *v = &plan.values[i];
+        if (v->reg < 0) continue;
+        assert(v->reg < 3);
+        for (unsigned j = i + 1; j < plan.count; j++)
+            assert(plan.values[j].reg != v->reg || v->end < plan.values[j].start);
+    }
+    uint32_t code[AJ_CODE_WORDS];
+    int count = aj_rewrite(&plan, 31, 7, code);
+    assert(count > 0 && count <= AJ_CODE_WORDS);
+    AJLeaf run = aj_seal(code, count * sizeof(*code));
+    assert(run);
+    Bender frame[5] = {0};
+    run(frame);
+    for (unsigned i = 0; i < 4; i++) assert(frame[i].number == 10 * (i + 1));
+    assert(frame[4].number == 100);
+    munmap((void *)run, (size_t)sysconf(_SC_PAGESIZE));
+
+    /* Force spills in the production allocator, including high slots,
+     * and exercise both source scratch registers and a spilled result. */
+    uint32_t w[33];
+    Bender full[32];
+    for (unsigned i = 0; i < 32; i++) {
+        full[i] = bender_wrap_number(i);
+        w[i] = JOP_ADD_IMMEDIATE | (i << 8) | (i << 16) | (1u << 24);
+    }
+    w[31] = JOP_SUBTRACT | (31u << 8) | (29u << 16) | (30u << 24);
+    w[32] = JOP_RETURN | (31u << 8);
+    unsigned inputs, writes;
+    count = aj_encode(w, 32, 32, 32, &inputs, &writes, code, 0);
+    assert(count > 0 && count <= AJ_CODE_WORDS && inputs == 0x7fffffff && writes == UINT32_MAX);
+    run = aj_seal(code, count * sizeof(*code));
+    assert(run);
+    run(full);
+    for (unsigned i = 0; i < 31; i++) assert(full[i].number == i + 1);
+    assert(full[31].number == -1);
+    munmap((void *)run, (size_t)sysconf(_SC_PAGESIZE));
+    w[0] |= 31u << 16;
+    assert(!aj_encode(w, 32, 31, 32, &inputs, &writes, code, 0));
+    assert(aj_encode(w, 32, 32, 32, &inputs, &writes, code, 1));
+    assert(inputs & (1u << 31));
+    full[31] = bender_wrap_nil();
+    assert(!aj_guard(inputs, full, 1));
+}
+#endif
+
 int main(void) {
+#ifdef AJ_LINEAR_SCAN
+    scan_pressure();
+#endif
     unsigned admitted = 0;
-    for (unsigned trial = 0; trial < 512; ++trial) {
+    for (unsigned trial = 0; trial < (AJ_SLOTS == 32 ? 1024u : 512u); ++trial) {
         uint32_t words[AJ_OPS + 1], code[AJ_CODE_WORDS];
-        Bender input[8], ref[8];
+        Bender input[AJ_SLOTS] = {0}, ref[AJ_SLOTS];
+        unsigned slots = trial < 512 ? 8 : AJ_SLOTS;
         unsigned n = AJ_MIN_OPS + draw() % (AJ_OPS - AJ_MIN_OPS + 1);
-        for (unsigned i = 0; i < 8; ++i) {
+        for (unsigned i = 0; i < slots; ++i) {
             input[i] = bender_wrap_number(((int)(draw() % 65) - 32) * 0.125);
         }
         input[2] = bender_wrap_number(-0.0);
@@ -93,7 +165,8 @@ int main(void) {
         memcpy(ref, input, sizeof ref);
         fp_clear();
         for (unsigned k = 0; k < n; ++k) {
-            unsigned op = draw() % 3, d = draw() >> 29, a = draw() >> 29, b = draw() >> 29;
+            unsigned shift = slots == 8 ? 29 : 27;
+            unsigned op = draw() % 3, d = draw() >> shift, a = draw() >> shift, b = draw() >> shift;
             words[k] = (d << 8) | (a << 16) | (b << 24) |
                        ((uint32_t[]){JOP_ADD, JOP_SUBTRACT, JOP_MULTIPLY})[op];
             double x = bender_unwrap_number(ref[a]), y = bender_unwrap_number(ref[b]);
@@ -109,8 +182,9 @@ int main(void) {
         words[n] = JOP_RETURN | (words[n-1] & 0xff00u);
         unsigned flags = fp_status();
         unsigned inputs = 0;
-        int count = aj_translate(words, n, 8, 8, &inputs, NULL, code);
+        int count = aj_translate(words, n, slots, slots, &inputs, NULL, code);
         if (!count) continue;
+        assert(count <= AJ_CODE_WORDS);
         ++admitted;
         AJLeaf jit = aj_seal(code, count * sizeof(*code));
         assert(jit);
@@ -121,11 +195,11 @@ int main(void) {
         assert(!memcmp(ref, input, sizeof ref));
         munmap((void *)jit, (size_t)sysconf(_SC_PAGESIZE));
         words[n/2] |= 0x80;
-        assert(!aj_translate(words, n, 8, 8, &inputs, NULL, code));
-        words[n/2] = JOP_MULTIPLY | (8u << 16);
-        assert(!aj_translate(words, n, 8, 8, &inputs, NULL, code));
+        assert(!aj_translate(words, n, slots, slots, &inputs, NULL, code));
+        words[n/2] = JOP_MULTIPLY | (slots << 16);
+        assert(!aj_translate(words, n, slots, slots, &inputs, NULL, code));
     }
-    assert(admitted >= 400);
+    assert(admitted >= (AJ_SLOTS == 32 ? 900u : 400u));
     uint32_t code[AJ_CODE_WORDS], words[AJ_OPS + 1];
     unsigned inputs;
     for (unsigned i = 0; i < AJ_OPS; ++i)
@@ -134,7 +208,7 @@ int main(void) {
     int count = aj_translate(words, AJ_OPS, 1, 2, &inputs, NULL, code);
     assert(count > 0 && count <= AJ_CODE_WORDS && inputs == 1);
     assert(!aj_translate(words, AJ_OPS + 1, 1, 2, &inputs, NULL, code));
-    assert(!aj_translate(words, AJ_OPS, 1, 9, &inputs, NULL, code));
+    assert(!aj_translate(words, AJ_OPS, 1, AJ_SLOTS + 1, &inputs, NULL, code));
     assert(!aj_translate(words, AJ_OPS, 0, 2, &inputs, NULL, code));
     assert(aj_fp_default());
     assert(!fesetround(FE_DOWNWARD));

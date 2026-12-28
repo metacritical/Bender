@@ -90,16 +90,27 @@ static uint64_t aj_compile_ns;
 #define AJ_READ(x) __atomic_load_n(&(x), __ATOMIC_RELAXED)
 
 #include <bender-jit-direct.h>
+#if !defined(AJ_USE_C) && (defined(BENDER_DIRECT_ARM64) || defined(BENDER_DIRECT_X64))
+#define AJ_LINEAR_SCAN 1
+enum { AJ_SLOTS = 32 };
+#include <bender-jit-scan.h>
+#else
+enum { AJ_SLOTS = 8 };
+#endif
 
 /* Validate dataflow from numeric parameters. Only fixed-offset in-frame
  * loads/stores, signed byte constants, scalar arithmetic and return. */
 static int aj_encode(const uint32_t *w, unsigned n, unsigned arity, unsigned slots,
                      unsigned *inputs, unsigned *writes, uint32_t *out, unsigned loop) {
     unsigned live = 0, dirty = 0, used = 0;
-    unsigned exp[8] = {8, 8, 8, 8, 8, 8, 8, 8};
-    if (!n || n > AJ_OPS || slots > 8 || arity > slots) return 0;
-    if (loop) for (unsigned i = 0; i < slots; ++i) exp[i] = 32;
+    unsigned exp[AJ_SLOTS];
+    if (!n || n > AJ_OPS || slots > AJ_SLOTS || arity > slots) return 0;
+    for (unsigned i = 0; i < slots; ++i) exp[i] = loop ? 32 : 8;
+#ifdef AJ_LINEAR_SCAN
+    AJScan scan = {0};
+#else
     AJEmitter emit = aj_begin(out);
+#endif
     for (unsigned k = 0; k < n; ++k) {
         uint32_t v = w[k], op;
         int immediate = 0;
@@ -125,23 +136,32 @@ static int aj_encode(const uint32_t *w, unsigned n, unsigned arity, unsigned slo
         if (bound > 1023) return 0;
         exp[a] = bound;
         unsigned need = ((1u << b) | (immediate ? 0u : (1u << c))) & ~live;
-        if (need >> arity) return 0;
+        if (arity < 32 && (need >> arity)) return 0;
         used |= need;
+#ifdef AJ_LINEAR_SCAN
+        aj_record(&scan, k, op, a, b, c, immediate);
+#else
         for (unsigned s = 0; need; ++s, need >>= 1) {
             if (need & 1u) aj_slot(&emit, s, 0);
         }
         aj_math(&emit, op, a, b, c, immediate);
+#endif
         live |= (1u << a) | used;
         dirty |= 1u << a;
     }
     if (!loop && ((w[n] & 255u) != JOP_RETURN || (w[n] >> 8) >= slots ||
                   !(live & (1u << (w[n] >> 8))))) return 0;
     if (writes) *writes = dirty;
+    *inputs = used;
+#ifdef AJ_LINEAR_SCAN
+    aj_allocate(&scan, dirty, n, AJ_REGS);
+    return aj_rewrite(&scan, dirty, n, out);
+#else
     for (unsigned s = 0; dirty; ++s, dirty >>= 1) {
         if (dirty & 1u) aj_slot(&emit, s, 1);
     }
-    *inputs = used;
     return aj_finish(&emit, out);
+#endif
 }
 
 #ifndef AJ_USE_C
@@ -264,7 +284,7 @@ static inline int aj_execute(AJPlan *p, Bender *slots) {
 
 static int aj_enter(BenderFuncDef *d, Bender *slots) {
     if (d->bytecode_length <= AJ_MIN_OPS || d->bytecode_length > AJ_OPS + 1 ||
-        (unsigned)d->slotcount > 8 || (unsigned)d->arity > (unsigned)d->slotcount ||
+        (unsigned)d->slotcount > AJ_SLOTS || (unsigned)d->arity > (unsigned)d->slotcount ||
         d->min_arity != d->arity || d->max_arity != d->arity ||
         d->environments_length || d->defs_length || d->constants_length || d->named_args_count ||
         (d->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_NEEDSENV |
