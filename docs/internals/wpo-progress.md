@@ -5,6 +5,23 @@ the 28 December 2026 response verbatim, including historical local links.
 Use the [site edition](../benchmark-performance.md) for portable data links.
 Keep follow-up measurements and implementation changes separate from this archive.
 
+## Published implementation at 02bae21bb
+
+The [architecture guide](../architecture.md) summarizes the deployed compiler
+paths. Read [build profiles](wpo-build-profiles.md), [early capture](wpo-early-capture.md),
+[diagnostics](wpo-diagnostics.md), [native jobs](wpo-native-jobs.md) and
+[direct JIT allocation](auto-jit.md#linear-scan-in-direct-arithmetic-regions)
+for implementation details. The [original proposal](wpo-plan.md) and
+[progressive SSA recommendation](wpo-progressive-typed-ssa.md) describe a
+broader scope than the verified subsets below.
+
+The AI-authored `02bae21bb` change extends the unsigned magnitude check
+to ordinary, chained and loop-strip numeric returns. Check both helpers and
+callers: Clang can turn an exponent-mask comparison back into `ucomisd`.
+`make test-wpo-register-c REGISTER_ARCH='-arch x86_64'` checks raw MXCSR.
+The local macOS `make -j4 -k test` passed. The [recursion rerun](../benchmarks.md#stage-1-recursion)
+used the published Stage 1 executable with the earlier and current planners.
+
 ### Stage 1: consecutive calls and temporary storage
 
 AI-authored changes after `a8135b222` follow the user's request to keep

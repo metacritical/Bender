@@ -266,10 +266,21 @@
         ["wave-refresh-milliseconds.csv" "bench/results/wave-refresh-534d1a714/milliseconds.csv"]
         ["wave-final-milliseconds.csv" "bench/results/wave-refresh-ccdb102e0/milliseconds.csv"]
         ["cpu-refresh-milliseconds.csv" "bench/results/cpu-refresh-ccdb102e0/milliseconds.csv"]
+       ["stage1-recursion-02bae21bb.json" "bench/results/stage1-recursion-02bae21bb/results.json"]
        ["million-hop-matrix.json" "bench/micro/trampoline-wave-screen/million-hop-matrix-6e798421.json"]]
   (assert (= (string (slurp tracked)) (string (slurp (string core-dir "/" out-name))))
           (string "unchanged download: " out-name)))
 (def benchmark-hub (string (slurp (string core-dir "/g-benchmarks.html"))))
+# AI-authored: the published summary must lead to its evidence and the
+# architecture chapter even when the internal archive is excluded.
+(each marker ["id=\"stage-1-recursion\"" "526.59" "103.24" "21.73"
+              "href=\"stage1-recursion-02bae21bb.json\""
+              "href=\"g-architecture.html#calls-and-recovery\""]
+  (assert (contains? benchmark-hub marker) (string "recursion comparison: " marker)))
+(def architecture (string (slurp (string core-dir "/g-architecture.html"))))
+(each marker ["id=\"calls-and-recovery\"" "id=\"who-assigns-registers\""
+              "href=\"g-benchmarks.html#stage-1-recursion\"" "BENDER_WPO_NOTES"]
+  (assert (contains? architecture marker) (string "architecture guide: " marker)))
 (assert (contains? benchmark-hub "href=\"g-benchmark-performance.html\""))
 (def assessment (string (slurp (string core-dir "/g-benchmark-performance.html"))))
 (each phrase ["642 timing cells" "Revised performance targets" "16.65" "2.66×"]

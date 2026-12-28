@@ -62,6 +62,10 @@ Back-quoted names inside docstrings, such as `map`, link to their entries.
 
 ## Performance
 
+Start with the [compiler architecture](architecture.md) to follow a call
+through the VM, AOT and JIT. The [Stage 1 recursion comparison](benchmarks.md#stage-1-recursion)
+includes the two WPO planners, ordinary native execution and same-run language controls.
+
 The [Benchmarks](benchmarks.md) section renders the tracked reports directly
 and links their data files. Warm, whole-process, and device timings are
 reported separately.

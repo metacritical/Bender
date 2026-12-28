@@ -22,6 +22,11 @@ keep the automatic JIT policy on supported hosts.
 
 ## Automatic leaf tier
 
+The [register allocation guide](architecture.md#who-assigns-registers)
+distinguishes VM frame slots, direct machine registers and portable C
+locals. The [recursion timings](benchmarks.md#stage-1-recursion) use AOT
+with runtime JIT disabled.
+
 After a Bender function call or tail call sets up its real frame and passes the
 normal GC and AOT checks, the VM can consider a fixed-arity arithmetic function
 with 8–32 adds, subtracts, or multiplies followed by a return. Direct ARM64

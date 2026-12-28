@@ -1,5 +1,70 @@
 # Benchmarks across languages
 
+## Stage 1 recursion
+
+**28 December 2026 · `02bae21bb` · Apple M2 Pro, macOS ARM64.**
+The revised Stage 1 planner recovered ordinary native performance on
+Tak and two worker Fibonacci workloads. Compared with the earlier WPO
+planner, the same programs ran **1.98–3.08× faster**. Compared with WPO
+off, elapsed time changed by −0.02%, +0.47% and +1.87%, respectively.
+These small differences do not establish an advantage over ordinary native.
+
+Median whole-process milliseconds, lower is better. Native means Bender
+AOT with runtime JIT disabled. Both WPO columns use the same compiler
+executable; only the planner tools change.
+
+| Workload | Native off | Earlier WPO | Revised WPO | C | SBCL | Chez |
+|---|---:|---:|---:|---:|---:|---:|
+| Tak | 526.72 | 1621.81 | 526.59 | 54.83 | 187.99 | 146.93 |
+| Fibonacci, 1 worker | 102.75 | 280.42 | 103.24 | 57.60 | — | — |
+| Fibonacci, 12 workers | 21.33 | 43.09 | 21.73 | 10.14 | — | — |
+
+[Download all 100 samples, run order, load and hashes](../bench/results/stage1-recursion-02bae21bb/results.json)
+
+### Why the recursive calls changed
+
+The earlier planner (`f5fe4e626`) could replace a resumable recursive
+executor with one that starts only at function entry. When a nested
+call returned, the VM had to take over more of the remaining work.
+Stage 1 now prefers a verified resumable executor for eligible functions
+with multiple self-call sites. For both benchmark programs, the generated
+executor C hashes now match WPO off and differ from the earlier planner.
+The [architecture guide](architecture.md#calls-and-recovery) explains
+how a resumed call differs from starting the function again.
+
+Tak still takes about **9.60× C time**, **2.80× SBCL time** and
+**3.58× Chez time** with revised WPO. Worker Fibonacci has no matched
+SBCL or Chez port in this experiment; those cells are unscored.
+Warm in-process Fibonacci, mutually recursive Takr and FASTA remain
+outside this rerun. The older 41-row comparison below cannot be updated
+by substituting these three medians.
+
+### Reproduce the comparison
+
+The AI-run measurement used Apple Clang 21.0.0 (`-O2` for C), SBCL
+2.6.11 and Chez Scheme 10.4.1. Each arm ran once to warm up. The runner
+then rotated launch order over six Tak blocks and eight blocks for each
+Fibonacci case. Every timed process passed its output check. Times include
+startup and, for SBCL and Chez, script loading. Compilation finished before
+timing. One-minute load ranged from 4.13 to 5.30; no samples were filtered
+for load. The host was not certified quiet.
+
+From a checkout of `02bae21bb` on macOS ARM64, install the tools above
+and Python 3. Supply the original Gabriel `tak.sc` from the Stalin benchmark
+distribution. Use fresh paths for the reference checkout and results.
+
+```sh
+make -j4 all
+git worktree add --detach ../stage1-reference f5fe4e626
+make bench-wpo-recursion ARGS="--reference-tools ../stage1-reference/tools --tak-source $HOME/Development/Projects/stalin/benchmarks/tak.sc --out build/paired"
+```
+
+In the [runner](../bench/wpo_recursion.py), `off`, `before` and `after`
+correspond to the first three timing columns. The JSON records individual
+milliseconds and unrounded medians. Compare like workloads within a run.
+
+## Catalog and measurement scope
+
 Read the [December 28 performance report](benchmark-performance.md) for
 the 25-mode comparison, SSA limitations, WPO measurement caveats and
 proposed engineering targets. [All 2,000 cells](../bench/results/default-24d35b3f5/results.csv)
@@ -48,8 +113,8 @@ The geometric mean of enabled / disabled median times **increased 7.77%**.
 | Tak | 534.82 | 1623.10 |
 | FASTA | 951.65 | 1111.51 |
 
-The four recursive rows selected a different recursive executor. Isolating
-that switch requires a separate test. Serial scheduling still encountered
+The four recursive rows selected a different recursive executor. The
+[later comparison](#stage-1-recursion) covers three of them. Serial scheduling still encountered
 load: 45/45 original Game blocks were flagged with WPO off and 15/45 with
 it on. The arms ran in fixed order; small differences are inconclusive.
 Neither experiment establishes an overall speedup. These runs measured

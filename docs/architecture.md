@@ -1,0 +1,167 @@
+# Compiler and runtime architecture
+
+This AI-authored guide describes Stage 1 at `02bae21bb` (28 December 2026).
+Stage 1 is the default and recommended compiler. Stage 2 is experimental:
+it specializes part of the compiler itself. You can use all seven
+application WPO passes with Stage 1.
+
+## Follow a function through the system
+
+Consider `(defn increase [x] (+ x 5))`. The compiler knows the literal is a
+number. A caller might supply a number or an object with its own addition
+method. The executable bytecode preserves both possibilities. A native
+executor can check the argument and handle a narrower case. The original
+instruction remains available if the check fails.
+
+```text
+Source and macro expansion
+  ├─ optional semantic SSA capture → verified standalone experiments
+  └─ executable bytecode
+       ├─ VM → hot arithmetic region → direct machine-code JIT
+       └─ application build → call graph and bytecode analysis
+            → selected executors → portable C → host compiler and linker
+```
+
+At runtime a verified AOT executor has priority. The interpreter handles
+uncovered instructions, including code created after the build. On
+supported hosts the JIT can specialize eligible hot code there. A small
+function such as `increase` alone falls below the direct arithmetic JIT's
+eight-operation minimum. Its use here illustrates a type check.
+
+| Goal | Command | What changes |
+|---|---|---|
+| Run the bytecode reference | `bender --no-jit app.ben` | No runtime code generation |
+| Package for development | `bender build app.ben --dev` | VM image with automatic JIT where supported |
+| Build a native executable | `bender build app.ben` | Ordinary native selection plus VM fallback |
+| Try whole-program optimization | `bender build app.ben --wpo` | Request seven extra passes; scalar candidate budget 64 |
+| Rank a larger candidate set | `bender build app.ben --production` | WPO and compatible profile ranking; scalar budget 256 |
+
+`--no-jit` on a native build keeps AOT. Neither release profile runs
+the application to train it. `--no-pgo` skips cached observations;
+the planner must reject stale evidence. Profile counts can influence
+selection but cannot establish type, identity or lifetime.
+
+## Two views of the program
+
+**Final bytecode.** The [control-flow graph](../tools/wpo/cfg.ben)
+uses original program counters (PCs). [SSA construction](../tools/wpo/ssa.ben)
+tracks live slots, definitions and uses. At a join, a phi identifies the
+value supplied by each incoming edge. This works across loop backedges.
+The analysis can describe more programs than any single executor accepts.
+Each executor still checks the bytecode and the assumptions it needs.
+
+**Early semantic capture.** The compiler can record operations during
+the original expansion, avoiding a second execution of macros. For
+supported standalone functions, the verifier checks the graph against
+the original compilation. The [representation planner](../tools/wpo/early-representation.ben)
+weighs conversions across connected numeric joins. A cheaper representation
+does not prove a value numeric. A Boolean and a number can meet in a boxed
+slot; a verified numeric path can carry doubles. The standalone C path
+accepts an acyclic subset and can refuse at entry. General loops continue
+through bytecode and the existing loop executors.
+
+Try the [standalone SSA example](compiler.md#trying-ssa-on-a-standalone-function)
+to see whether a particular input uses the verified lowering or the
+reference function.
+
+## Calls and recovery
+
+At a call, matching a function name is insufficient. The runtime checks
+the live callee against the selected descriptor. A closure still supplies
+its own environment. Stack capacity, due collection, debugging and poll
+requirements can prevent a fast path even if the types match.
+
+The [numeric call planner](../tools/native-unboxed-chain.ben) can link
+up to four verified helpers. Suppose the first two succeed and the third
+refuses. The executor restores completed results to the frame and publishes
+pending arguments as they were when pushed, even if their source slots
+have since changed. It resumes at the first unexecuted PC. This preserves
+earlier effects and lets the VM perform the outstanding call poll once.
+
+Self-recursion has a different constraint. An entry-only executor can start
+at PC zero, while a resumable executor can continue after a nested call.
+For eligible definitions with multiple self-call sites, Stage 1 prefers
+the resumable path within the first 64 accepted recursive candidates.
+Definitions sharing a verified descriptor reuse that decision across
+the cutoff. The [Tak and Fibonacci measurements](benchmarks.md#stage-1-recursion)
+show the effect. Mutually recursive closures such as Takr still require
+separate environment and target proofs.
+
+## What each WPO pass needs
+
+The switches below use the `BENDER_WPO_` prefix. Each pass can decline a
+candidate independently. This table describes examples of admitted work.
+
+| Suffix | Work the executor can avoid | Boundary |
+|---|---|---|
+| `TVEC_BOUNDS` | Repeated bounds checks in a typed-vector loop | Guard the vector and the accessed range |
+| `NEST` | Repeated loads in selected nested loops | Prove that intervening operations preserve the values |
+| `DIRECT` | Generic dispatch for known calls | Check the live closure and call shape |
+| `STATE` | Repeated access to captured numeric state | Publish completed changes before an exit |
+| `UNBOXED` | Boxing between adjacent numeric helpers | Keep recovery values and check every call |
+| `RECURSIVE` | VM dispatch in supported self-recursion | Preserve return continuations and polling |
+| `SCALAR` | Construction of small local arrays or tuples | Exclude observable identity, mutation and escape |
+
+For `(get @[x y] i)`, a checked entry argument can select a field from
+fixed C storage. The current dynamic-read path handles one to four
+elements. It can borrow boxed array elements from a rooted frame during
+a collection-free interval. Returning a selected object preserves its
+identity. Returning the array itself would expose the allocation.
+The dynamic-read test recorded 12,067 managed allocations versus 12,581
+with the pass disabled or fallback forced. This measures allocation
+counts in one fixture; the elapsed-time comparison is separate.
+
+## Who assigns registers?
+
+The bytecode compiler allocates VM frame slots. The direct ARM64 and
+System V x86-64 JITs also allocate physical registers for verified
+straight-line arithmetic regions. Their [linear scan](../src/include/bender-jit-scan.h)
+gives each assignment a new lifetime. Reads precede writes at the same
+instruction, so a register can be reused after its last read. Final dirty
+values remain live until the frame is updated. Under pressure, immutable
+inputs can be reloaded from the frame and intermediate doubles can spill
+to aligned stack storage. Counted and branching loops have separate exit
+and register rules. See [JIT backends](jit.md#automatic-leaf-tier).
+
+Portable C leaves register assignment to the host compiler. On supported
+Clang builds, strict floating-point scopes allow scalar locals while
+preserving separate rounding. On 64-bit NaN-boxed builds, numeric helpers
+and their callers check the unsigned magnitude bits against infinity.
+An extra floating-point comparison on an exact subnormal could otherwise
+change x86 status flags. In the ARM64 `leaf_compute` fixture, Apple Clang
+21 reduced floating-point stack loads and stores from 18 to zero. This
+is a count of instructions in the generated assembly.
+
+## Building and checking a program
+
+The [build walkthrough](compiler.md#compiling-generated-c-in-parallel)
+explains native partitions and [incremental reuse](compiler.md#what-gets-reused-on-the-next-build).
+The [library interface](compiler.md#build-a-library-without-main) exports
+selected bindings as an object, archive or shared library for a host VM.
+Application WPO and profile selection do not apply to those library builds.
+
+Use trusted source: compilation can execute macros. From a built checkout:
+
+```sh
+build/bender tools/wpo/driver.ben app.ben
+BENDER_WPO_NOTES=1 build/bender build app.ben --wpo
+BENDER_NATIVE_EXPLAIN_RECURSION=1 build/bender build app.ben --wpo
+```
+
+Start with the reported function, original PC and operand. For `increase`,
+`slot 0=any (unguarded argument 1)` explains why generic dispatch remains
+possible. Inspect the generated executor C to see what the planner emitted.
+Use a separate telemetry build to see which path ran. Finally, compare
+release builds on matching inputs without instrumentation.
+
+On macOS ARM64 with Clang and Python 3, these checks exercise equivalent
+results, guard refusal and recovery. The final command requires Rosetta
+on Apple Silicon.
+
+```sh
+make test-wpo-notes test-wpo-early-native test-wpo-register-c
+make test-wpo-unboxed test-wpo-unboxed-parity test-wpo-recursive
+make test-wpo-scalar test-wpo-aggregate-parity
+make test-direct-jit test-jit-scan-arm64
+make test-jit-scan-x86_64
+```

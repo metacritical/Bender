@@ -24,14 +24,12 @@ out of scope. Do not change workloads or weaken correctness checks to win.
    was `~/Development/Projects/janet`, branch `master`.
    `origin` is metacritical/Bender. Never push to `upstream` (janet-lang/janet).
    Neither `main` nor `mainmaster` existed. Do not create either.
-3. Local and remote master were verified at
-   `866483d84e83fa1f6860dbc8d7797a941ae55bb3` after the authorized push.
-   This includes all 70 original WPO branch tips. `wpo/integration`
-   gained `9fd87adaad13f008ffe09285425e15829cdcbc94` (report and saved data)
-   and `a9cca8b5f42f4dc33f3c35b909c326624e904185` (Boolean SSA), then this
-   handoff. Use the latest verified descendant. Neither follow-up was on
-   local or remote master at this snapshot. Recover the local follow-ups
-   before doing any work. Check CI and Pages separately.
+3. On 28 December `wpo/integration`, local `master` and `origin/master`
+   were verified at `02bae21bba4cb1ab34fe462083acd0432609d84b`. This
+   includes the report, Boolean SSA and the register allocation follow-ups.
+   Check current ancestry, CI and Pages separately. Use the [architecture
+   guide](../architecture.md) and [latest recursion results](../benchmarks.md#stage-1-recursion)
+   alongside the historical measurements below.
 4. Read `docs/internals/wpo-performance-report.md` **sections 7–10 first**.
    This is the verbatim historical assessment. Use `docs/benchmark-performance.md`
    for working evidence links. Then read `docs/internals/wpo-progress.md`,

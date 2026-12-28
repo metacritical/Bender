@@ -1,5 +1,9 @@
 # Bender performance report — Why haven't we reached C speeds?
 
+For the later `02bae21bb` compiler, see the [three-workload recursion
+rerun](benchmarks.md#stage-1-recursion) and [implementation guide](architecture.md).
+The broad results below describe `24d35b3f5`. They have not been recomputed.
+
 **AI-authored historical assessment · 28 December 2026.** Sections 9 and 10 record proposals. The examples of runtime costs are hypotheses, not profiler results. Links point to preserved CSV data; the [original text](../docs/internals/wpo-performance-report.md) retains the original local paths.
 
 The default run completed with a panel error: Go failed to build and Deno produced an incomplete warm block. Of 2,000 cells, 642 were accepted. Unscored rows remain visible; local error paths are omitted. Only Tak and Takr contribute to the Stalin suite ratio against C.

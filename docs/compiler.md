@@ -14,6 +14,10 @@ pane) the C code the native compiler really generates for it.
      `/* ... */` in the excerpts replace whole lines of that file that were left
      out for length; no line is edited. Generated on arm64 macOS. -->
 
+For the execution model, see [Compiler and runtime architecture](architecture.md).
+It traces how SSA facts reach native code, how a call resumes after a
+failed guard and how to check which executor ran.
+
 ## Run a script or build an executable
 
 <!-- AI-authored guide to the build profiles. -->

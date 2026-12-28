@@ -167,26 +167,44 @@ regions it can specialize, and leaves other operations in the VM.
    The experimental ARM64 loop JIT is opt-in. Verified AOT takes priority,
    and unsupported code or failed guards continue in the VM.
 
-See the [compiler walkthrough](docs/compiler.md) for examples next to the C
+The [compiler architecture](docs/architecture.md) follows a call from
+bytecode through type analysis, guarded native execution and VM recovery.
+It explains where the direct JIT assigns physical registers and where
+the host C compiler does that work. See the [compiler walkthrough](docs/compiler.md) for examples next to the C
 the compiler actually emitted, or the [JIT guide](docs/jit.md) for policies
 and backend support. Compiler/runtime work and measurements cited here
 are AI-authored or AI-run, under the project maintainer's direction.
 
 ## Benchmarks
 
-### WPO comparison · 28 December 2026
+### Stage 1 recursion · 28 December 2026
+
+At `02bae21bb`, whole-program optimization (WPO) brought three recursive
+workloads back within **1.9% of ordinary native time**. The earlier planner
+selected a slower executor. These AI-run medians include process startup
+and exclude the build. Apple M2 Pro, macOS ARM64, milliseconds, lower is better.
+
+| Workload | Native | WPO at `f5fe4e626` | WPO at `02bae21bb` | C | SBCL | Chez |
+|---|---:|---:|---:|---:|---:|---:|
+| Tak | 526.72 | 1621.81 | 526.59 | 54.83 | 187.99 | 146.93 |
+| Fibonacci, 1 worker | 102.75 | 280.42 | 103.24 | 57.60 | — | — |
+| Fibonacci, 12 workers | 21.33 | 43.09 | 21.73 | 10.14 | — | — |
+
+Both WPO builds used the same Stage 1 executable with different planner
+tools. Dashes indicate unavailable worker ports. The comparison covers
+three cases; the full panel still needs a rerun.
+[Method and limitations](docs/benchmarks.md#stage-1-recursion) ·
+[100 timed launches](bench/results/stage1-recursion-02bae21bb/results.json) ·
+[Published benchmarks](https://selfdotsend.com/Bender/g-benchmarks.html)
+
+### Earlier WPO comparisons · 28 December 2026
 
 The serial follow-up on `8ee304cd7` found **7.77% higher geometric-mean
 elapsed time** with the experimental passes enabled across 41 matched
 workloads. Tak and Fibonacci regressed substantially. System load and
 fixed run order limit interpretation. [Serial results and samples](docs/benchmarks.md#wpo-comparison).
 
-A [Stage 1 follow-up](docs/internals/wpo-executor-evidence.md#stage-1-keep-resumable-recursive-calls)
-restored ordinary native performance on Tak and both worker Fibonacci
-cases by retaining resumable recursive calls. The full panel still needs
-to be rerun.
-
-With four workers, Bender Native recorded lower median times on 35 of 41
+In a separate four-worker screen, Bender Native recorded lower median times on 35 of 41
 matched workloads with `--wpo`, higher times on five and one tie.
 **The WPO-off run faced much heavier system load.** The measured difference
 cannot establish a compiler speedup. See the [suite results and load measurements](docs/benchmarks.md#wpo-comparison).

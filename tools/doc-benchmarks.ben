@@ -23,7 +23,8 @@
    ["benchmarks-ttfx" "docs/internals/ttfx-results-2026-11-28-b08173f0a.md"]])
 
 (def- data-files
-  [["loop-cpu-milliseconds.csv" "bench/results/hot-loop-ef017bec6/milliseconds.csv"]
+  [["stage1-recursion-02bae21bb.json" "bench/results/stage1-recursion-02bae21bb/results.json"]
+   ["loop-cpu-milliseconds.csv" "bench/results/hot-loop-ef017bec6/milliseconds.csv"]
    ["language-panel-milliseconds.csv" "bench/results/languages-4863bde4a/milliseconds.csv"]
    ["dec06-language-panel.json" "bench/micro/results/2026-12-06/results.json"]
    ["wave-refresh-milliseconds.csv" "bench/results/wave-refresh-534d1a714/milliseconds.csv"]
