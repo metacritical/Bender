@@ -208,7 +208,7 @@
       # keyword takes its site table before the ladder.
       (record-lower/call-sst out d k a argv0)
       (def wpo-direct (dyn :native-wpo-direct))
-      (if wpo-direct (wpo-direct out k))
+      (if wpo-direct (wpo-direct out k fused (if fused push-room-late false)))
       (def known (known-module))
       (def known-argc (if known (((known 'count) :value) d k fused) nil))
       (if known-argc

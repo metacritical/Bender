@@ -4,9 +4,12 @@
 (import ./wpo/cfg)
 (import ./wpo/ssa)
 
+(def- unary-calls '{call1 true calli true callk true})
+
 (defn- from-upvalue? [rows flow pc]
   (def uses (flow :uses))
   (def values (flow :values))
+  # CFG lists the callee before any argument slot read by call1.
   (var read (first (uses pc)))
   (var found false)
   # Do not follow joins, may-defs, or a long chain of copies.
@@ -26,19 +29,21 @@
   `Plan boxed executor sites. The callee must come from a lexical
   environment, and the static call map must nominate an emitted
   fixed-arity light-frame closure. The map only nominates a candidate:
-  generated code must match the descriptor of the actual callee.`
+  generated code must match the descriptor of the actual callee.
+  Fused calls specialize only unary targets; the call ladder rejects
+  pending arguments before it materializes the fused argument.`
   [d call-map defs light-reps emitted-light]
   (def sites @{})
   (unless (empty? (get d :environments []))
     (def code (d :bytecode))
     (eachp [pc id] call-map
       (def rep (if (number? id) (get light-reps id) nil))
-      (when (and (get emitted-light rep)
-                 (< pc (- (length code) 1))
-                 (= 'call (bc/canonical-op ((code pc) 0))))
+      (when (and (get emitted-light rep) (<= 0 pc) (< pc (- (length code) 1)))
+        (def op (bc/canonical-op ((code pc) 0)))
         (def target ((defs id) :d))
         (def argc (target :arity))
         (when (and (not (empty? (get target :environments [])))
+                   (or (= 'call op) (and (get unary-calls op) (= 1 argc)))
                    (= argc (target :min-arity) (target :max-arity)))
           (put sites pc {:rep rep :argc argc}))))
     (unless (empty? sites)
@@ -52,23 +57,23 @@
   sites)
 
 (defn emit
-  `Guard one plain CALL. Enter the same real frame as the ordinary native
-  continuation, with the live closure value still rooted in the caller.
-  No poll, stack write, or PC change occurs on a guard miss.`
-  [out pc site]
+  `Guard one call. Enter the same real frame as the ordinary native
+  continuation, using the live closure rooted in the caller. The edge
+  emitter handles fused argument publication and rollback.`
+  [out pc site fused room-check]
   (out "  /* WPO direct lexical closure */")
   (out "  if (nxargc_ == " (string (site :argc)) " && bender_checktype(nxcallee_, BENDER_FUNCTION)) {")
   (out "    BenderFuncDef *nxlexdef_ = bender_unwrap_function(nxcallee_)->def;")
   (out "    if (!nxlexdef_->native_code && nxlexdef_->native_attach_gen != bender_native_registry_generation())")
   (out "      bender_native_try_attach(nxlexdef_);")
   (out "    if (nxlexdef_->native_code == &nx_" (string (site :rep)) "_code) {")
-  (edge/emit-edge out pc nil false)
+  (edge/emit-edge out pc fused room-check)
   (out "    }")
   (out "  }"))
 
 (defn bind [d call-map defs light-reps emitted-light]
   (def plan (sites d (or call-map {}) defs light-reps emitted-light))
   (unless (empty? plan)
-    (fn [out pc]
+    (fn [out pc fused room-check]
       (when-let [site (get plan pc)]
-        (emit out pc site)))))
+        (emit out pc site fused room-check)))))
