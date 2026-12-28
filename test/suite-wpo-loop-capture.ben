@@ -67,7 +67,10 @@
   (def step-read (find |(= (step :binding) ($ :binding)) (rows graph :read)))
   (assert (= [(step :id)] (step-read :args)) "the invariant read links directly to its initializer")
   (assert (not ((admit/check graph (disasm run)) :ok)) "boxed VM admission still refuses the loop")
-  (assert (not ((lower/lower graph (disasm run)) :ok)) "acyclic VM lowering still refuses the loop")
+  (def lowered (lower/lower graph (disasm run)))
+  (assert (lowered :ok) (string/format "loop lowering: %q" lowered))
+  (each n [-3 0 1 5 257]
+    (assert (= (run n) ((lowered :function) n)) "lowered loop matches original bytecode"))
   (assert (not ((c-emit/emit graph 1) :ok)) "acyclic C lowering still refuses the loop"))
 
 (def [nested nested-graph]
@@ -81,6 +84,10 @@
                 (set i (+ i 1)))
               total)))
 (check-graph nested-graph)
+(def nested-output (lower/lower nested-graph (disasm nested)))
+(assert (nested-output :ok) (string/format "nested loop: %q" nested-output))
+(each n [-2 0 1 4 17]
+  (assert (= (nested n) ((nested-output :function) n)) "nested branches preserve loop-carried values"))
 (assert ((inference/analyze [nested-graph]) :ok) "the existing inference worklist handles captured loops")
 (assert (= [0 0 6] [(nested -2) (nested 1) (nested 4)])
         "nested loops preserve a conditional assignment and the no-write arm")

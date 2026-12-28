@@ -3,7 +3,8 @@
 (import ./early-verify :as verifier)
 (import ./early-admit :as admission)
 
-(def- graph-fields {:path true :source true :blocks true :values true})
+# Loop metadata is advisory; only verified block edges control lowering.
+(def- graph-fields {:path true :source true :blocks true :values true :loops true})
 (def- block-fields {:id true :succ true})
 (def- row-fields
   {:id true :block true :op true :type true :args true :pc true :line true :column true
