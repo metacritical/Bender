@@ -195,7 +195,10 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
         (out "    nxls_rv_ = bender_unwrap_number(nxls_el_);")
         (out "  }"))
     (do (out "  Bender nxls_el_ = " (elems recv) "[" ix "];")
-        (out "  if (!bender_checktype(nxls_el_, BENDER_NUMBER)) goto " xb ";")
+        (if (if (get (p :numeric-prefixes) recv) (bounds/free? p pc recv) false)
+          (out "  /* WPO entry-proven numeric element. */\n#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n  "
+               (p :prefix-counter) "++;\n#endif")
+          (out "  if (!bender_checktype(nxls_el_, BENDER_NUMBER)) goto " xb ";"))
         (out "  nxls_rv_ = bender_unwrap_number(nxls_el_);")))
   (when (if (= op 'call1) true (= op 'calli))
     # vm_superop_call: overflow check, the poll, then the container fast path

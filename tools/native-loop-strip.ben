@@ -746,10 +746,13 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (out guard-condition)
   (def hs (sort (keys plans)))
   (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n#include <stdio.h>")
-  (each h hs (out "static unsigned long " (fname (plans h) tag) "_probe_[3];"))
+  (def nest-enabled (= "1" (os/getenv "BENDER_WPO_NEST")))
+  (each h hs (out "static unsigned long " (fname (plans h) tag) (if nest-enabled "_probe_[4];" "_probe_[3];")))
   (out "static void __attribute__((destructor)) nxls_" tag "_probe_report(void) {")
   (each h hs
     (def f (fname (plans h) tag))
+    (if nest-enabled
+      (out "  if (" f "_probe_[3]) fprintf(stderr, \"numeric-prefix " f " reads=%lu\\n\", " f "_probe_[3]);"))
     (out "  fprintf(stderr, \"loop-strip-probe " f " refused=%lu exits=%lu interrupts=%lu\\n\", "
          f "_probe_[0], " f "_probe_[1], " f "_probe_[2]);"))
   (out "}\n#endif")
@@ -850,8 +853,12 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
               (if bp
                 (do (put p :checked true) (emit-function out p tag) (put p :checked nil)
                     (put p :checked-call (string "return " f "_c(s, d, nxls_counts_" (if (p :calls) ", f" "") ", nxls_pc_);"))
-                    (put p :bounds bp)))
+                    (put p :bounds bp)
+                    (if (if nest-enabled (not (typed-plan? p)) false)
+                      (do (put p :prefix-counter (string f "_probe_[3]"))
+                          (put p :numeric-prefixes (bounds/numeric-prefixes p bp lsc/preserves-elements?))))))
               (emit-function out p tag)
+              (put p :numeric-prefixes nil)
               (put p :bounds nil)
               (put p :checked-call nil)
               (put p :spec nil)

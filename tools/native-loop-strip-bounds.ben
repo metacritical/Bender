@@ -171,6 +171,31 @@
         (if hi (<= hi bound) false))
     false))
 
+# AI-authored: a fixed prefix can retain its NUMBER tag proof even when
+# aliased slots write it. All admitted stores are in-range numeric stores.
+# Never cache element payloads: every use must see earlier alias writes.
+# The checked twin handles heterogeneous or short inputs at original PCs.
+(defn numeric-prefixes [p bounds preserves-elements?]
+  (var safe (if (p :inner) (not (empty? (p :inner))) false))
+  (if (p :dyn) (set safe false))
+  (if (p :records) (set safe false))
+  (if (p :sites)
+    (eachp [_ site] (p :sites)
+      (if (not (preserves-elements? (site :info))) (set safe false))))
+  (if safe
+    (do
+      (def prefixes @{})
+      (var pc (p :H))
+      (while (<= pc (p :L))
+        (def row ((p :rows) pc))
+        (if (reads (row :op))
+          (do
+            (def r ((row :args) 1))
+            (def hi (bounds r))
+            (if (if hi (< hi 16) false) (put prefixes r hi))))
+        (++ pc))
+      (if (empty? prefixes) nil prefixes))))
+
 (defn entry
   "The variant's entry tests (after the receivers' counts are set)."
   [out p]
@@ -180,4 +205,11 @@
         (var i 0)
         (while (< i (length rs))
           (out "if (nxls_n" (string (rs i)) "_ <= " (string (b (rs i))) ") " (p :checked-call))
-          (++ i)))))
+          (++ i))))
+  (def prefixes (p :numeric-prefixes))
+  (if prefixes
+    (each r (sort (keys prefixes))
+      (out "/* WPO numeric prefix: reload payloads after aliased writes. */")
+      (out "for (int nxls_j_ = 0; nxls_j_ <= " (string (prefixes r)) "; ++nxls_j_)")
+      (out "  if (!bender_checktype(nxls_e" (string r) "_[nxls_j_], BENDER_NUMBER)) "
+           (p :checked-call)))))

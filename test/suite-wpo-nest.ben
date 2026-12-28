@@ -80,6 +80,7 @@ wpo_nest_strips
 (assert (= (default-c :c) (off :c)) "default and explicit off emit byte-identical native C")
 (assert (= (default-c :manifest) (off :manifest) (on :manifest)) "executor set is unchanged")
 (assert (not (string/find "nxls_nest_ready" (off :c))) "off emits no cache")
+(assert (not (string/find "WPO numeric prefix" (off :c))) "off retains per-element guards")
 
 (defn bodies [name]
   (def row (find |(string/has-suffix? (string " " name) $)
@@ -136,6 +137,11 @@ wpo_nest_strips
 (assert (not (string/find "loop-strip-probe " no-strip-probe)) "strip-off binary ran no strips")
 
 (when (string/find "wpo_nest_strips" cap)
+  (def prefix (find |(string/find "WPO entry-proven numeric element" $) (bodies "prefix-nest")))
+  (assert prefix "fixed nested reads use a guarded numeric prefix")
+  (def prefix-name (first (peg/match ~(* "NXLS_STRICT_FP int32_t " (capture (* "nxls_nx_" :d+ "_" :d+))) prefix)))
+  (assert (string/find (string "numeric-prefix " prefix-name " reads=48\n") on-probe)
+          "only the three numeric inputs executed the unchecked reads")
   (def stem (first (peg/match ~(* "NXLS_STRICT_FP int32_t " (capture (* "nxls_nx_" :d+ "_" :d+)))
                               (first cached-bodies))))
   (def [exits interrupts]

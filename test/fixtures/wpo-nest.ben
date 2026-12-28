@@ -49,6 +49,14 @@
       (+= acc (b 0))))
   acc)
 
+(defn prefix-nest [a b]
+  (var acc 0)
+  (for i 0 4
+    (for j 0 4
+      (+= acc (get a i))
+      (put b i (+ i j))))
+  acc)
+
 (defn render [x]
   (cond
     (number? x)
@@ -80,6 +88,11 @@
 (emit :receiver-guard (recover-nest @{0 3 1 :tag} 1 2 2))
 
 (def aliased @[1])
+(def shared-prefix @[1 2 3 4])
+(emit :prefix [(prefix-nest shared-prefix shared-prefix) shared-prefix])
+(each a [@[1 2 :tag 4] @[1 2] [1 2 3 4] @[snan -0.0 1 2]]
+  (def b @[0 0 0 0])
+  (emit :prefix-check [(outcome (fn [] (prefix-nest a b))) b]))
 (emit :alias [(alias-nest aliased aliased 3 2) (get aliased 0)])
 (emit :vary-key (changing-key-nest @[1 2 5] 3 2))
 (emit :vary-receiver (changing-receiver-nest @[@[1] @[5] @[7]] 3 2))
