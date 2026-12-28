@@ -91,7 +91,9 @@
   (out "if (nr_) NF_EXIT(" (s k) ", " (unwind-code k) ");")
   (out "{ Bender nrv_ = nf_" (s tid) "(cx, ndef_);")
   (out "  if (NF_UNLIKELY(cx->status)) NF_UNWOUND();")
-  (out "  cx->depth--; NF_RET_VALUE(nrv_); } }"))
+  # The replacement frame owns the sole return profile event. Neither
+  # the old frame nor its stack pointer is valid after a tail hop.
+  (out "  cx->depth--; return nrv_; } }"))
 
 # Container as callee: (container i) / (container :key), exactly bender_in
 # through the pure fast path; anything else (a function value, a method hook,

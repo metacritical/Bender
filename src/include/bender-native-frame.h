@@ -177,7 +177,8 @@ BENDER_NATIVE_INLINE_FN int nf_call_enter_impl(NfCtx *cx, BenderFunction *fn, in
     /* A call superinstruction pushes its one argument itself: pending pushed
      * arguments are the VM's case. Otherwise the call site proved that exactly
      * `argc` (the callee's arity) values are pushed. */
-    if (has_arg && f->stacktop != f->stackstart) return 1;
+    /* CALL1 pushes its implicit argument before the VM's maxstack test. */
+    if (has_arg && (f->stacktop != f->stackstart || f->stacktop >= f->maxstack)) return 1;
     base = f->stackstart;
     top = base + slotcount + BENDER_FRAME_SIZE;
     if (NF_UNLIKELY(top > f->capacity) && !bender_native_frame_grow(cx, top)) return 1;

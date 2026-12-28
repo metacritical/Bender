@@ -118,7 +118,7 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
         (def doubles (map |(string "bender_unwrap_number(" $ ")") args))
         (out "  /* WPO shared unboxed numeric call */")
         (out "  if (nxargc_ == " (string argc)
-              (if fused " && f->stacktop < f->capacity" "")
+              (if fused " && f->stacktop < f->capacity && f->stacktop < f->maxstack" "")
               " && " (string/join checked " && ")
               (if (and linked (linked :arithmetic)) " && nx_wpo_chain_fp_ok()" "")
              " && bender_native_poll_room(1)"

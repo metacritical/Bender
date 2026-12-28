@@ -81,6 +81,7 @@ cat >"$root/seams.c" <<'EOF'
 #define BENDER_NATIVE_TELEMETRY 1
 #define BENDER_NATIVE_RETIRE_CENSUS 1
 #include "explicit.c"
+#include <bender-native-frame.h>
 
 static BenderFunction *load(BenderTable *env, const char *expr) {
     Bender fn;
@@ -193,6 +194,17 @@ int main(int argc, char **argv) {
     BenderFunction *fib = load(env, "(def unit (dofile fixture-path)) (get-in unit ['wpo-rec-fib :value])");
     BenderFunction *tak = load(env, "(get-in unit ['wpo-rec-tak :value])");
     Bender fib_args[] = {bender_wrap_number(5)};
+    {
+        BenderFiber *f = new_fiber(fib, fib_args);
+        const uint32_t enabled = 1;
+        NfCtx cx = {.f = f, .okp = &enabled};
+        int32_t original = f->frame;
+        f->maxstack = f->stacktop;
+        assert(f->stackstart == f->stacktop && !nf_call_refused(&cx));
+        assert(nf_call_enter1(&cx, fib, fib->def->slotcount, fib->def->bytecode,
+                              fib_args[0]) == 1);
+        assert(f->frame == original && f->stacktop == f->maxstack && !cx.depth);
+    }
     Bender tak_args[] = {bender_wrap_number(8), bender_wrap_number(4), bender_wrap_number(2)};
     const double pending[] = {6, 4, 2};
     check_poll(fib, &nx_1_code, fib_args, NULL, 0, 5);
@@ -280,6 +292,11 @@ for name in fib tak overflow deep; do
 done
 export WPO_RECURSIVE_PEERA="$(id_for takr-a)"
 export WPO_RECURSIVE_PEERB="$(id_for takr-b)"
+grep -qF 'cx->depth--; return nrv_;' "$gen/native.c"
+if grep -qF 'cx->depth--; NF_RET_VALUE(nrv_)' "$gen/native.c"; then
+    echo 'tail hop records a duplicate return through the old frame' >&2
+    exit 1
+fi
 for id in "$WPO_RECURSIVE_PEERA" "$WPO_RECURSIVE_PEERB"; do
     grep -q "ndef_->native_code != nf_code_$id()" "$gen/native.c"
     if grep -q "nx_${id}_recursive_level" "$gen/native.c"; then
@@ -318,6 +335,7 @@ grep -q '_private_spec = .*BENDER_NATIVE_PRIVATE_LEAF' "$root/both-native/native
 grep -q 'WPO recursive numeric self-call' "$root/both-native/native.c"
 (
     unset WPO_RECURSIVE_FIB WPO_RECURSIVE_TAK WPO_RECURSIVE_OVERFLOW WPO_RECURSIVE_DEEP
+    unset WPO_RECURSIVE_PEERA WPO_RECURSIVE_PEERB
     BENDER_NATIVE_PRIVATE_CALLS=1 "$root/both"
 ) >"$root/both.out" 2>"$root/both.err"
 cmp "$root/vm.out" "$root/both.out"
