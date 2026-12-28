@@ -23,12 +23,19 @@ def main():
     source = takr.stage(args.takr, out, "bender-aot-native")
     compiler = ROOT / "build/bender"
     commands = {}
-    for mode in ("off", "on"):
-        flags = {f"BENDER_WPO_{key}": "1" for key in PASSES} if mode == "on" else {}
+    modes = ["off", "on", "mutual"]
+    cc_version = subprocess.check_output(["cc", "--version"], text=True).splitlines()[0]
+    if platform.machine() in ("arm64", "aarch64") and "clang" in cc_version.lower():
+        modes.append("mutual-no-outline")
+    for mode in modes:
+        flags = {f"BENDER_WPO_{key}": "1" for key in PASSES} if mode != "off" else {}
+        if mode.startswith("mutual"):
+            flags["BENDER_WPO_MUTUAL"] = "1"
+        extra = ["--ldflags", "-mno-outline"] if mode == "mutual-no-outline" else []
         image = out / mode
         with (out / f"{mode}.log").open("wb") as log:
             subprocess.run([compiler, "--aot", source, "--native", "--no-jit",
-                            "--no-auto-pgo", "-o", image], check=True, cwd=ROOT,
+                            "--no-auto-pgo", "-o", image, *extra], check=True, cwd=ROOT,
                            env=dict(env, BENDER_TOOLS=str(ROOT / "tools"), **flags),
                            stdout=log, stderr=subprocess.STDOUT, timeout=300)
         commands[mode] = [image]
@@ -44,14 +51,16 @@ def main():
     report = {
         "revision": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         "platform": platform.platform(), "passes": list(PASSES),
-        "cc": subprocess.check_output(["cc", "--version"], text=True).splitlines()[0],
+        "cc": cc_version,
         "stage1_sha256": digest(compiler),
         "source_sha256": {p.name: digest(p) for p in (source, c, lisp, scheme, args.takr)},
         "binary_sha256": {name: digest(Path(shutil.which(str(cmd[0]))))
                           for name, cmd in commands.items()},
         "executor_sha256": {name: digest(out / f"{name}-native/native.c")
-                            for name in ("off", "on")},
+                            for name in modes},
     }
+    if "mutual-no-outline" in modes and report["executor_sha256"]["mutual"] != report["executor_sha256"]["mutual-no-outline"]:
+        raise RuntimeError("outlining control changed generated C")
     report.update(measure(commands, suite.KNOWN_STDOUT["takr"], env))
     (out / "results.json").write_text(json.dumps(report, indent=2) + "\n")
     print(report["median_ms"])

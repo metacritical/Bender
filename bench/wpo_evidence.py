@@ -25,12 +25,14 @@ def fixtures(directory, scheme):
         yield "takr", takr.stage(scheme, directory, "bender-aot-native"), None, suite.KNOWN_STDOUT["takr"]
 
 
-def collect(directory, source, argument, oracle, enabled):
+def collect(directory, source, argument, oracle, enabled, mutual=False):
     directory.mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith("BENDER_")}
     env.update(BENDER_NO_PROFILE="1", BENDER_JIT="off", BENDER_NATIVE_EXPLAIN_RECURSION="1")
     if enabled:
         env.update({"BENDER_WPO_" + key: "1" for key in PASSES})
+    if mutual:
+        env["BENDER_WPO_MUTUAL"] = "1"
     exe = directory / "app"
     log = directory / "build.log"
     with log.open("wb") as stream:
@@ -94,7 +96,8 @@ def run(directory, scheme):
                     row["off"]["work"]["deterministic"]["interpreted_dispatches"] * 2:
                 raise RuntimeError("Tak VM dispatch regression")
         if case == "takr" and platform.machine().lower() in ("arm64", "aarch64"):
-            work = row["on"]["work"]["deterministic"]
+            row["mutual"] = collect(path / "mutual", source, argument, oracle, True, True)
+            work = row["mutual"]["work"]["deterministic"]
             if not (work["native_entries"] > 0 and 0 < work["interpreted_dispatches"] < 100_000):
                 raise RuntimeError(f"missing guarded recursive execution: {work}")
         row["same_executor_c"] = row["off"]["executor_sha256"] == row["on"]["executor_sha256"]

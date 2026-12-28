@@ -591,7 +591,10 @@
                     ((((array-region-module "native-known-call.ben") 'direct-module) :value))))
   (def joined (if wpo-direct (((wpo-direct 'joins) :value) defs light-roots)))
   (def components
-    (if (= "1" (os/getenv "BENDER_WPO_RECURSIVE"))
+    # Guarded light frames can reduce dispatch yet increase elapsed time.
+    # Keep component seeding experimental until it wins timed qualification.
+    (if (if (= "1" (os/getenv "BENDER_WPO_RECURSIVE"))
+          (= "1" (os/getenv "BENDER_WPO_MUTUAL")))
       ((((array-region-module "wpo/recursive-components.ben") 'plan) :value)
        defs call-map light-taken)))
   # AI-authored (records step 9): the record binding table (static site

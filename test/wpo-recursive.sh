@@ -16,7 +16,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-unset BENDER_WPO_RECURSIVE BENDER_NATIVE_FORCE_DEOPT BENDER_NATIVE_NO_CONTINUATION BENDER_CODEGEN_LEGACY
+unset BENDER_WPO_RECURSIVE BENDER_WPO_MUTUAL BENDER_NATIVE_FORCE_DEOPT BENDER_NATIVE_NO_CONTINUATION BENDER_CODEGEN_LEGACY
 export LC_ALL=C BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_QUANTUM_REFILL=0
 export BENDER_NATIVE_RECURSIVE=0 BENDER_NATIVE_PRIVATE_CALLS=0 BENDER_WPO_UNBOXED=0
 export WPO_RECURSIVE_POLL_TEST=1
@@ -268,6 +268,12 @@ if grep -E '^recursive-native [0-9]+ wpo-rec-(fib|twin)$' "$root/twins.log"; the
 fi
 "$root/twins"
 BENDER_WPO_RECURSIVE=0 compile off "$root/recursive.ben"
+BENDER_WPO_RECURSIVE=1 compile ordinary "$root/recursive.ben" -c
+if grep -q 'wpo-rec-takr-' "$root/ordinary-native/native-executors.txt"; then
+    echo 'ordinary recursion unexpectedly seeded a mutual component' >&2
+    exit 1
+fi
+export BENDER_WPO_MUTUAL=1
 BENDER_WPO_RECURSIVE=1 compile on "$root/recursive.ben" --ldflags '-DBENDER_WPO_LIGHT_PROBE'
 for name in native.c native-executors.txt native-continuations.txt; do
     cmp "$root/default-native/$name" "$root/off-native/$name"
