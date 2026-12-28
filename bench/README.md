@@ -10,7 +10,7 @@ different suites retain their own inputs and output checks.
 make bench                                      # daily, three blocks
 make bench ARGS="--wpo --arms bender-aot-native" # repeat just Bender with experimental passes
 make bench ARGS="--deep --list --out build/inventory"
-make bench ARGS="--deep --out build/full-comparison"
+make bench ARGS="--deep --jobs 1 --out build/full-comparison"
 ```
 
 The AI-authored daily preset runs eight warm microbenchmarks with Bender
@@ -27,8 +27,21 @@ records the request. Both presets strip inherited `BENDER_WPO_*` settings.
 These comparisons exclude profile training and incremental reuse. Run
 `make test-full-bench` to check preset selection without benchmarking.
 
-The runner executes the micro panel, Benchmarks Game, and Stalin suites
-sequentially. It writes the port matrix to `coverage.csv`, per-case medians and
+The runner processes suites in sequence and defaults to up to four workers
+within a suite. Use `--jobs N` (1–32) to set the limit. Warm measurements
+batch languages within each block. Extended workloads, Benchmarks Game and
+Stalin cases can run in parallel, with independent Bender compiler processes
+for distinct programs. Each compiler sees its whole program. The startup
+companion and Apple matrix measurements retain their original scheduling.
+Each Game case has its own manifest, input and logs under `game/<case>/`
+in concurrent mode. Third-party tools may create extra threads.
+
+Use `--jobs 1` for publication and merge qualification. Concurrent runs
+measure performance under contention; `wpo_compare.py` flags all such pairs
+for review even when the median improves. The runner records the worker
+limit in `configuration.json` and `results.csv`.
+
+It writes the port matrix to `coverage.csv`, per-case medians and
 samples to `results.csv`, a detailed `README.md` table, and each suite's own
 receipt and build logs in the output directory. Missing ports, absent tools,
 failed output checks, and timeouts have separate statuses. `—` means no

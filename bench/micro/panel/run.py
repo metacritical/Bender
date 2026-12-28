@@ -157,7 +157,7 @@ def main():
 def run_panel(a, out, wanted):
     blocks = 1 if a.smoke else a.blocks
     ctx = langs.Ctx(REPO, out, log)
-    ctx.jobs = a.jobs
+    ctx.jobs = getattr(a, 'jobs', 1)
     ctx.build_bender = not a.no_build_bender
     ctx.include_mt, ctx.build_hl = a.include_mt, a.build_hl
     ctx.peer_timeout = getattr(a, 'peer_timeout', 600)
@@ -193,7 +193,7 @@ def run_panel(a, out, wanted):
         for v, d in (res.get('bender_commands') or {}).items():
             results['bender_modes'].setdefault(v, {})['extended'] = d
         md_all.append(md)
-    if not a.skip_matrix and 'eight-row' in suites and any(l == 'julia' or l.startswith('bender') for l in wanted):
+    if not getattr(a, 'skip_matrix', False) and 'eight-row' in suites and any(l == 'julia' or l.startswith('bender') for l in wanted):
         matrix, md = apple_matrix.run(ctx, wanted, ready, a, results['suites']['eight-row'])
         results['suites']['apple-matrix'] = matrix
         md_all.append(md)

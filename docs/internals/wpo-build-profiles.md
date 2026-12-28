@@ -423,7 +423,13 @@ default and WPO-enabled builds of the same revision to isolate pass effects.
 The pinned `db4b19936` versus `24d35b3f5` comparison measures changes
 between compiler revisions under their default settings.
 
-Run timing panels serially on an idle machine. Report application runtime
+The runner batches independent program builds and trials across up to four
+workers by default. Each WPO analysis uses its own Bender process and a
+complete input graph. `--jobs` governs benchmark workers; `BENDER_AOT_JOBS`
+governs C compilation inside a build. Avoid multiplying both budgets.
+The comparison script flags concurrent results for review.
+
+Run qualification panels with `--jobs 1` on an idle machine. Report application runtime
 separately from analysis time, end-to-end compilation, bootstrap overhead,
 peak RSS and compiler binary size. See the [runner guide](../../bench/README.md)
 and [early SSA contract](wpo-early-capture.md). The [original proposal](wpo-plan.md),

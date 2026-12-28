@@ -12,6 +12,11 @@ for three blocks. `make bench ARGS="--deep"` runs the full catalog with five
 blocks. Add `--list` to inspect coverage or `--wpo` to request experimental
 native optimizations for Bender.
 
+The runner now batches independent processes using up to four workers by
+default. This speeds up coverage checks. Use `make bench ARGS="--jobs 1"`
+on a quiet host for isolated timing. The historical tables below retain
+their original measurement conditions.
+
 ## Pre-WPO baseline
 
 On 27–28 December 2026, the AI-run baseline measured `db4b19936` on an
