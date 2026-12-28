@@ -1,0 +1,172 @@
+# AI-authored boxed/binary64 storage planning for one fresh Stage 1 batch.
+(import ./early-inter-flow :as inference)
+(import ./early-global-storage-proof :as proof)
+(import ./early-global-storage-cut :as storage-cut)
+
+(def default-work-limit 2097152)
+(def- max-factor 1048576)
+(def- option-keys {:box-cost true :unbox-cost true :weights true :work-limit true :epoch true})
+
+(defn- need [condition reason]
+  (unless condition (error reason)))
+
+(defn- natural? [x limit]
+  (and (not (abstract? x)) (number? x) (<= 0 x limit) (= x (math/floor x))))
+
+(defn- options-for [functions options spend]
+  (def opts (or options {}))
+  (need (and (dictionary? opts) (nil? (getproto opts)) (all option-keys (keys opts)))
+        :global-storage-options)
+  (def box (get opts :box-cost 1))
+  (def unbox (get opts :unbox-cost 1))
+  (def epoch (get opts :epoch 0))
+  (def weights (get opts :weights {}))
+  (need (and (natural? box max-factor) (natural? unbox max-factor)
+             (natural? epoch 9007199254740991)
+             (dictionary? weights) (nil? (getproto weights)))
+        :global-storage-options)
+  (spend (length weights))
+  (def copied @{})
+  (eachp [site weight] weights
+    (need (and (tuple? site) (= 3 (length site))) :global-storage-weight)
+    (def [path id index] site)
+    (def rows (get (functions path) :rows))
+    (need (and rows (natural? id (dec (length rows))) (natural? weight max-factor))
+          :global-storage-weight)
+    (def row (rows id))
+    (need (or (and (= :result index) (= :call (row :op)))
+              (natural? index (dec (length (row :args)))))
+          :global-storage-weight)
+    (put copied site weight))
+  {:box-cost box :unbox-cost unbox :epoch epoch :weights (table/to-struct copied)
+   :work-limit (get opts :work-limit default-work-limit)})
+
+(defn- identity-token [x spend depth]
+  # Retain binary64 bits; structural equality alone loses -0 and NaNs.
+  # Non-scalar, non-tuple literals are opaque to storage planning.
+  (spend 1)
+  (cond
+    (abstract? x) [:abstract (type x)]
+    (number? x) [:number (string (buffer/push-float64 @"" :be x))]
+    (or (nil? x) (boolean? x) (keyword? x) (symbol? x) (string? x)) [:literal x]
+    (and (tuple? x) (< depth 4)) [:tuple (tuple #@(map |(identity-token $ spend (+ depth 1)) x))]
+    [:opaque (type x)]))
+
+(defn- snapshot-row [row spend]
+  (def {:args args :preds preds :op op} row)
+  (spend (+ 1 (length args)))
+  {:id (row :id) :block (row :block) :op op :type (row :type)
+   :pc (row :pc) :line (row :line) :column (row :column)
+   :args (tuple #@args) :preds (when (= :phi op) (tuple #@preds))
+   :index (identity-token (row :index) spend 0)
+   :binding (identity-token (row :binding) spend 0)
+   :owner (identity-token (row :owner-path) spend 0)
+   :child (identity-token (row :child-path) spend 0)
+   :literal (when (= :const op) (identity-token (row :literal) spend 0))})
+
+(defn- prepare [batch solution options spend]
+  (def functions @{})
+  (def snapshots @{})
+  (each graph batch
+    (def path (graph :path))
+    (spend (+ 1 (length path)))
+    (if-let [reason (graph :refusal)]
+      (put snapshots path {:refusal (identity-token reason spend 0)})
+      (do
+        (def rows (graph :values))
+        (def params @[])
+        (def row-basis @[])
+        (each row rows
+          (when (= :param (row :op)) (array/push params (row :id)))
+          (array/push row-basis (snapshot-row row spend)))
+        (put functions path {:rows rows :params params})
+        (put snapshots path
+          {:rows (tuple #@row-basis)
+           :successors (tuple #@(map (fn [block]
+                                     (spend (+ 1 (length (block :succ))))
+                                     (tuple #@(block :succ)))
+                                   (graph :blocks)))}))))
+  (def paths (sort (keys functions)))
+  (def opts (options-for functions options spend))
+  (def boundaries (proof/boundaries paths functions solution spend))
+  {:paths paths :functions functions :options opts :boundaries boundaries
+   :basis {:version :early-global-storage-v1 :graphs (table/to-struct snapshots) :options opts
+           :targets (solution :targets) :effects (solution :effects)
+           :entries (table/to-struct (boundaries :entries))
+           :boxed-bindings (table/to-struct (boundaries :boxed-bindings))}})
+
+(defn- fuel [options]
+  (need (or (nil? options) (dictionary? options)) :global-storage-options)
+  (def limit (get options :work-limit default-work-limit))
+  (need (natural? limit default-work-limit) :global-storage-options)
+  (var remaining limit)
+  (fn [amount]
+    (-= remaining amount)
+    (need (>= remaining 0) :global-storage-budget)))
+
+(defn- solve-current [batch solution options]
+  (try
+    (do
+      (def spend (fuel options))
+      (def {:paths paths :functions functions :options opts :basis basis :boundaries boundaries}
+        (prepare batch solution options spend))
+      (def targets (solution :targets))
+      (def numbers (proof/prove paths functions targets (boundaries :entries) spend))
+      (proof/audit-effects paths functions (boundaries :entries) numbers spend)
+      (def plan (storage-cut/select paths functions targets boundaries numbers opts spend))
+      (assoc plan :basis basis :targets targets :numeric (table/to-struct numbers)))
+    ([why] {:ok false :reason (if (keyword? why) why :global-storage-input)})))
+
+(defn analyze
+  `Analyze exactly this batch, then plan storage. Returns {:solution flow
+   :storage plan}. If inference fails, both fields report that refusal. If
+   storage alone fails, the verified semantic solution remains available.`
+  [batch &opt options]
+  (def solution (inference/analyze batch))
+  {:solution solution :storage (if (solution :ok) (solve-current batch solution options) solution)})
+
+(defn solve
+  `Select boxed or binary64 storage for verified SSA in one compilation batch.
+
+   Fresh semantic inference establishes targets and visibility. :numeric
+   maps [path id] and [path :result] to true only after separate numeric
+   proofs across every syntactic incoming edge. Open and opaque interfaces
+   are boxed; opaque frames and captured declarations stay materialized.
+   Unproved assumptions about dispatch effects refuse the plan. There
+   are no speculative guards. :numeric-ops marks arithmetic and comparison
+   operand demands modeled as numeric. The consumer still
+   needs operation, ABI, exact FP, VM visibility and recovery admission.
+
+   :storage maps paths to per-value storage tuples. :signatures maps paths
+   to :args (in ABI order), :result, :open? and :opaque?. :targets names
+   verified calls even when their interface is boxed. :choices maps
+   selectable [path id] or [path :result] to its chosen storage. In ties
+   the directed cut favors binary64 among eligible choices.
+
+   :conversions are ordered by path, row ID and operand index. :phi-edge
+   copies use :pred -> :block, simultaneously with the other phi copies
+   on that edge. :call-operand precedes the call (:index includes the
+   callee; :parameter is the selected parameter's SSA ID). :call-result
+   follows normal completion. :return precedes result transfer. :operand
+   and :capture-binding precede their respective operand use.
+
+   Options: :box-cost and :unbox-cost default to 1. :weights overrides the
+   multiplier for [path row-id operand-index] or [path call-id :result].
+   :work-limit bounds planning (fresh inference has its own budget).
+   A refusal returns {:ok false :reason keyword} with no partial plan.`
+  [batch &opt options]
+  ((analyze batch options) :storage))
+
+(defn compatible?
+  `Check the immutable planning inputs again before reusing a plan. This
+   validates current graph shape, IDs, operands/edges, literal bits, target
+   and visibility facts and cost inputs. Bump :epoch when lowering rules,
+   ABI or metadata outside this storage model changes. Replan after an SSA
+   rewrite; this check does not grant native admission.`
+  [plan batch &opt options]
+  (try
+    (and (struct? plan) (true? (plan :ok))
+         (let [solution (inference/analyze batch)]
+           (and (solution :ok)
+                (= (plan :basis) ((prepare batch solution options (fuel options)) :basis)))))
+    ([_] false)))
