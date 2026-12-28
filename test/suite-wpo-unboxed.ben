@@ -110,7 +110,8 @@
 (defn make-choice []
   (var unboxed-choice (fn unboxed-choice [x y]
                 (def z (if (< x y) x y))
-                (if (< z 0) (* z z) z)))
+                (def negative (if (< z 1) (< z 0) false))
+                (if negative (* z z) z)))
   (defn call-choice [x y n]
     (var r 1)
     (var i 0)

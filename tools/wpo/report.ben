@@ -2,6 +2,7 @@
 # executors or supplies type proofs to code generation.
 (import ./cfg)
 (import ./ssa)
+(import ./slot-types :as typing)
 (import ./identity :as ids)
 (import ./effects)
 (import ./call-targets :as targets)
@@ -14,6 +15,8 @@
 (defn analyze [d unit path]
   (def graph (cfg/build d))
   (def flow (ssa/analyze graph))
+  (def solved (try (typing/infer d graph flow)
+                ([why] (if (= :slot-type-budget why) {:refusal why} (error why)))))
   (def sites @[])
   (var edges 0)
   (var reads 0)
@@ -32,7 +35,7 @@
       (def callee (if (= target path) d (get-in d [:defs (last target)])))
       (unless (= false (get callee :vararg)) (set packs true))))
   (def local (effects/local graph))
-  {:path path :sites sites :edges edges :reads reads :calls calls
+  {:path path :sites sites :edges edges :reads reads :calls calls :slot-types solved
    :vector-sites (provenance/analyze d graph flow)
    :allocations (escape/analyze d graph flow)
    :local (if packs (tuple #@(sort (distinct [#@local :allocate :unknown]))) local)
@@ -139,6 +142,9 @@
     (string path-text " words=" (row :words) " reachable=" (length (row :sites))
             " edges=" (row :edges) " slots=" (row :slots)
             " values=" (row :values) " phis=" (row :phis)
+            " typed-values=" (if-let [ts (get-in row [:slot-types :types])]
+                               (length (filter |(not (index-of ($ :type) [:any :bottom])) ts))
+                               "unavailable")
             " reads=" (row :reads)
             " calls=" (length (row :calls))
             " unresolved=" (length (filter |(nil? ($ :target)) (row :calls)))

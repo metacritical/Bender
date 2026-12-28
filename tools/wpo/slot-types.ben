@@ -1,0 +1,79 @@
+# AI-authored progressive typing for pruned, original-PC slot SSA. This
+# pass never executes user operations or derives proof from source names.
+(import ./early-facts :as facts)
+
+(def- arithmetic '{add true addd true addim true sub true subd true subim true
+                   mul true muld true mulim true div true divd true divim true})
+(def- comparisons '{lt true ltim true gt true gtim true eq true eqim true
+                    neq true neqim true gte true lte true})
+(def- number {:type :number})
+(def- boolean {:type :boolean})
+
+(defn- result [d row args]
+  (def op (row :op))
+  (cond
+    (or (= op 'movf) (= op 'movn)) (first args)
+    (= op 'ldn) {:type :nil}
+    (or (= op 'ldt) (= op 'ldf)) boolean
+    (= op 'ldi) number
+    (= op 'ldc) (if (number? ((d :constants) ((row :args) 1))) number facts/top)
+    (or (= op 'clo) (= op 'lds)) {:type :function}
+    (comparisons op) boolean
+    (arithmetic op)
+    (cond
+      (some |(= :bottom ($ :type)) args) facts/bottom
+      (all |(= :number ($ :type)) args) number
+      facts/top)
+    facts/top))
+
+(defn infer
+  `Solve a validated cfg/build and ssa/analyze pair for the same disassembly.
+  The optional numeric entry count is exclusively for guarded native callers.
+  Unsupported definitions and conditional writes yield Any. No representation,
+  effect, termination or recovery claim follows from a semantic fact alone.`
+  [d graph flow &opt guarded]
+  (default guarded 0)
+  (unless (and (int? guarded) (<= 0 guarded (d :arity) (graph :slotcount)))
+    (error :entry-guards))
+  (def rows (graph :rows))
+  (def records (flow :values))
+  (def types (array/new-filled (length records) facts/bottom))
+  (def writers (array/new-filled (length rows) nil))
+  (def pending (array/new-filled (length records) true))
+  (def queue @[])
+  (each value records
+    (array/push queue (value :id))
+    (when (= :def (value :kind))
+      (def pc (value :pc))
+      (unless (writers pc) (put writers pc @[]))
+      (array/push (writers pc) (value :id))))
+  (defn enqueue [id]
+    (unless (pending id)
+      (put pending id true)
+      (array/push queue id)))
+  (var cursor 0)
+  (var fuel 1048576)
+  (while (< cursor (length queue))
+    (def id (queue cursor))
+    (++ cursor)
+    (put pending id false)
+    (def value (records id))
+    (def pc (value :pc))
+    (def reads (if pc ((flow :uses) pc) []))
+    (-= fuel (+ 1 (length reads) (length (get value :inputs [])) (length (value :users))))
+    (when (neg? fuel) (error :slot-type-budget))
+    (def inferred
+      (case (value :kind)
+        :entry (if (< (value :slot) guarded) number facts/top)
+        :phi (reduce facts/join facts/bottom (map |(types ($ :value)) (value :inputs)))
+        :def (result d (rows pc) (map |(types ($ :value)) reads))
+        facts/top))
+    (def joined (facts/join (types id) inferred))
+    (unless (deep= joined (types id))
+      (put types id joined)
+      (each user (value :users)
+        (case (user :kind)
+          :use (each writer (or (writers (user :pc)) []) (enqueue writer))
+          :phi (enqueue (user :value))
+          nil))))
+  {:types (tuple #@types) :visits cursor :guarded guarded})
