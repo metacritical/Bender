@@ -21,6 +21,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reference", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--compare-codegen", action="store_true",
+                        help="compare different emitters as well as runtimes")
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True)
@@ -55,7 +57,8 @@ def main():
             else:
                 info["executor"] = sha(out / f"{name}-native/native.c")
     builds = report["builds"]
-    if builds["previous"]["executor"] != builds["current"]["executor"]:
+    report["same_executor_c"] = builds["previous"]["executor"] == builds["current"]["executor"]
+    if not args.compare_codegen and not report["same_executor_c"]:
         raise RuntimeError("generated C changed across runtimes")
     if builds["current"]["work"]["chained_calls"] < 8000:
         raise RuntimeError("captured calls did not execute")

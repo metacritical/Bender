@@ -1,6 +1,7 @@
 # AI-authored Phase 5B: one bounded, entry-only numeric prefix of an actual
 # closure. The registry independently checks the words and capture contract.
 (import ./bytecode-compat :as bc)
+(import ./native-exact-divide :as exact-divide)
 
 (def- binary
   '{add "+" sub "-" mul "*" div "/" rem "fmod"})
@@ -118,6 +119,8 @@
     (exit-line "    return BENDER_NATIVE_VM;"))
   (out "/* AI-authored WPO captured numeric prefix. */")
   (out preamble)
+  (when (some |(= 'rem (bc/canonical-op ($ 0))) (slice rows 0 end))
+    (out exact-divide/int-rem))
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
        tag "_ops, " tag "_vmexits, " tag "_conts;")
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_commits, " tag "_guards[4];")
@@ -180,7 +183,7 @@
           (out "    if (" right " == 0.0) WPOS_GUARD(" pc ", 2);"))
         (def value (string "wpos_result_" pc))
         (out "    double " value " = "
-             (cond (= operation "fmod") (string "fmod(" left ", " right ")")
+             (cond (= operation "fmod") (string "nx_int_rem(" left ", " right ")")
                    (= operation "/") (string left " / wpos_divisor_" pc)
                    (string left " " operation " " right)) ";")
         (write-slot a value)))

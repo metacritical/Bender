@@ -85,6 +85,18 @@
 (def infinite (wpo-state-scale math/inf))
 (assert (= math/inf (infinite 2)) "a nonfinite capture follows ordinary VM arithmetic")
 
+(defn wpo-state-remainder [initial]
+  (var state initial)
+  (fn wpo-state-reduce [divisor]
+    (set state (% state divisor))
+    state))
+(each [x y] [[-0.0 7] [-42 7] [42 -7] [13.75 3.25] [9007199254740992 3]
+             [-9007199254740991 -23]]
+  (def answer ((wpo-state-remainder x) y))
+  (def expected (% x y))
+  (assert (= expected answer))
+  (when (= 0 expected) (assert (= (/ 1 expected) (/ 1 answer)))))
+
 (printf "wpo-state %j %j" effects arithmetic-error)
 
 (when-let [raw (os/getenv "BENDER_WPO_STATE_TEST_ID")]

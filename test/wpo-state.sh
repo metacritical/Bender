@@ -95,6 +95,7 @@ grep -Fx 'wpo-state-evidence commits=11 forced=0 storage=0 range=1 type=2 entrie
 
 fasta=bench/benchmarksgame/fasta.ben
 BENDER_WPO_STATE=1 compile fasta "$fasta"
+grep -q ' = nx_int_rem(wpos_result_' "$root/fasta-native/native.c"
 ./build/bender --no-jit "$fasta" 1000 >"$root/fasta.vm"
 "$root/fasta" --work-profile "$root/fasta.json" 1000 >"$root/fasta.native" 2>"$root/fasta.err"
 BENDER_NATIVE_NO_CONTINUATION=1 "$root/fasta" --work-profile "$root/fasta-no-cont.json" 1000 >"$root/fasta.no-cont" 2>"$root/fasta-no-cont.err"
