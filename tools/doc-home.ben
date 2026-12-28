@@ -113,6 +113,13 @@
     (string "<div class=\"home\"><section class=\"hero\"><div>"
             "<p class=\"eyebrow\">" (if core? "Documentation" "API documentation") "</p>"
             "<h1>" (if core? "Bender<span>.</span>" (md/escape (site :title))) "</h1>"
+            (when core?
+              (string "<blockquote class=\"philosophy\">“Lisp readability. Rust-class performance. Lean-inspired verification. Garbage-collected memory safety.”"
+                      "<footer>— "
+                      (if (guide? site "design-principles")
+                        "<a href=\"g-design-principles.html\">Bender’s design philosophy</a>"
+                        "Bender’s design philosophy")
+                      "</footer></blockquote>"))
             "<p class=\"lead\">"
             (if core?
                "A dynamic Lisp forked from Janet, with Clojure-inspired libraries, a bytecode VM, and optional native compilation. Develop in the REPL and ship standalone executables."
