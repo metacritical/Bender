@@ -24,6 +24,15 @@ int main(void) {
     assert(bender_ssa_leaf(2, args, &result));
     assert(status() == before);
     assert(result.u64 == UINT64_C(0x0008000000000000));
+    assert(isnan(native_mask(result.number, 1)));
+    assert(isnan(native_mask(0.5, 1)));
+    assert(isnan(native_mask(1, 2147483648.0)));
+    assert(status() == before);
+    assert(native_mask(-1, -2147483648.0) == -2147483521.0);
+    assert(native_mask(-0.0, 0) == 128);
+    assert(native_order(-0.0, 0) == 0);
+    assert(native_order(1, 2) == 2);
+    assert(native_order(2, 1) == 2);
     result.number = native_product(x, y);
     volatile double returned = result.number;
     assert(nx_wpo_finite(returned));

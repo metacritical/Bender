@@ -10,7 +10,8 @@
 (def- boolean {:type :boolean})
 (def- ranges '{add :add addd :add addim :add sub :sub subd :sub subim :sub
                mul :mul muld :mul mulim :mul lt :lt ltim :lt gt :gt gtim :gt
-               eq :eq eqim :eq})
+               eq :eq eqim :eq neq :neq neqim :neq gte :gte lte :lte
+               band :band bandim :band bor :bor borim :bor bxor :bxor bxorim :bxor})
 
 (defn- integer-range [n]
   # The compact domain deliberately forgets the sign of zero. Never use
@@ -26,8 +27,7 @@
     (let [a (args 0)
           b (if (= 1 (length args)) (integer-range ((row :args) 2)) (args 1))
           kind (ranges op)]
-      (if (= kind :gt) (facts/transfer {:op :lt} [b a])
-          (facts/transfer {:op kind} [a b])))
+      (facts/transfer {:op kind} [a b]))
     (comparisons op) boolean
     number))
 
@@ -40,7 +40,7 @@
     (= op 'ldi) (integer-range ((row :args) 1))
     (= op 'ldc) (if (number? ((d :constants) ((row :args) 1))) number facts/top)
     (or (= op 'clo) (= op 'lds)) {:type :function}
-    (or (comparisons op) (arithmetic op)) (binary-result row args)
+    (or (comparisons op) (arithmetic op) (ranges op)) (binary-result row args)
     facts/top))
 
 (defn- successors [row args]

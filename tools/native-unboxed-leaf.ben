@@ -7,11 +7,14 @@
 (import ./wpo/cfg)
 (import ./wpo/ssa)
 (import ./wpo/slot-types :as typing)
+(import ./wpo/early-c-emit :as scalar)
 
 (def- binary {'add "+" 'addd "+" 'sub "-" 'subd "-"
               'mul "*" 'muld "*" 'div "/" 'divd "/"})
 (def- immediate {'addim "+" 'subim "-" 'mulim "*" 'divim "/"})
-(def- predicates {'lt "<" 'gt ">" 'eq "==" 'ltim "<" 'gtim ">" 'eqim "=="})
+(def- predicates {'lt "<" 'gt ">" 'eq "==" 'ltim "<" 'gtim ">" 'eqim "=="
+                  'neq "!=" 'neqim "!=" 'lte "<=" 'gte ">="})
+(def- bitwise {'band "&" 'bandim "&" 'bor "|" 'borim "|" 'bxor "^" 'bxorim "^"})
 (def- branches '{jmpif true jmpno true})
 # NEEDSENV, VARARG, STRUCTARG, NAMEDARGS, and the runtime FFI alias bit.
 (def- nonleaf-flags 0x0D030000)
@@ -25,7 +28,7 @@
   # numeric entry slots. Keep all backedges with the polling executor.
   (eachp [pc row] rows
     (def op (row :op))
-    (decode/check (or (binary op) (immediate op) (predicates op) (branches op)
+    (decode/check (or (binary op) (immediate op) (predicates op) (branches op) (bitwise op)
                       (get '{ldi true ldc true ldt true ldf true movn true movf true noop true
                              jmp true ret true} op)) :unsupported-leaf-op)
     (each target (row :successors)
@@ -100,6 +103,13 @@ static inline int nx_wpo_finite(double x) {
     (when (or (= 'jmp (row :op)) (branches (row :op)))
       (put targets (last (row :edges)) true)))
   (out "/* AI-authored: shared checked numeric leaf. */")
+  (when (some |(bitwise ($ :op)) rows)
+    (out "#ifndef NX_WPO_INT32_GUARD")
+    (out "#define NX_WPO_INT32_GUARD")
+    (out "#include <string.h>")
+    (out scalar/read-double-bits)
+    (out scalar/int32-guard)
+    (out "#endif"))
   (out "NX_WPO_UNBOXED_NOINLINE static double " name "(" (string/join params ", ") ") {")
   (when (some |(or (binary ($ :op)) (immediate ($ :op))) rows)
     (out "#if defined(__clang__) && !defined(_MSC_VER) && FLT_EVAL_METHOD == 0 && (defined(__aarch64__) || defined(__x86_64__))")
@@ -118,6 +128,17 @@ static inline int nx_wpo_finite(double x) {
     (def sym (or (get binary op) (get immediate op)))
     (when (targets (row :pc)) (out "leaf_" (string (row :pc)) ":;"))
     (cond
+      (bitwise op)
+      (do
+        (def rhs (if (= 2 (length (row :uses))) (slot-name ((row :uses) 1))
+                   (string (args 2) ".0")))
+        (out "  {")
+        (out "#if defined(__clang__) && !defined(_MSC_VER) && FLT_EVAL_METHOD == 0 && (defined(__aarch64__) || defined(__x86_64__))")
+        (out "#pragma STDC FENV_ACCESS ON")
+        (out "#endif")
+        (out "    if (!ssa_fits_int32(" (slot-name lhs) ") || !ssa_fits_int32(" rhs ")) return NAN;")
+        (out "    " (slot-name dst) " = (int32_t)" (slot-name lhs) " " (bitwise op) " (int32_t)" rhs ";")
+        (out "  }"))
       (predicates op)
       (out "  pred" (string dst) " = " (slot-name lhs) " " (predicates op) " "
            (if (= 2 (length (row :uses))) (slot-name ((row :uses) 1)) (string (args 2) ".0")) ";")

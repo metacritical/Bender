@@ -14,6 +14,8 @@
 (assert (= 43 (selected 42)))
 (each [name f] [["native_product" (fn [x y] (* x y))]
                 ["native_selected" selected]
+                ["native_mask" (fn [x y] (bxor (band x 255) (bor y 128)))]
+                ["native_order" (fn [x y] (if (>= x y) (if (not= x y) x 0) y))]
                 ["native_subtract" (fn [x y] (- (* x y) 1))]]
   (def d (disasm f))
   (def rows (leaf/verify d))

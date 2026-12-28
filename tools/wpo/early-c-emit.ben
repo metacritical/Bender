@@ -198,7 +198,7 @@ static double ssa_double_bits(uint64_t bits) {
 
 ``)
 
-(def- read-double-bits ``
+(def read-double-bits ``
 static uint64_t ssa_number_bits(double value) {
     uint64_t bits;
     memcpy(&bits, &value, sizeof bits);
@@ -221,7 +221,7 @@ static int ssa_is_number(Bender value) {
 }
 ``)
 
-(def- int32-guard ``
+(def int32-guard ``
 /* A rejected input must not execute a floating comparison or conversion:
  * leave NaN and fractional-operand status flags to the original VM. */
 static int ssa_fits_int32(double value) {
