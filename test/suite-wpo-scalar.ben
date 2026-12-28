@@ -21,9 +21,16 @@
   (put pair 0 y)
   (get pair 0))
 
-(defn wpo-scalar-dynamic [x y i]
+(defn wpo-scalar-dynamic [w x y z i]
+  (get @[w x y z] i))
+
+(defn wpo-scalar-dynamic-in [x y i]
+  (in [(+ x 1) y] i))
+
+(defn wpo-scalar-dynamic-call [x y i]
   (def pair @[x y])
-  (get pair i))
+  (def swapped @[y x])
+  (+ (get pair i) (swapped i)))
 
 (defn wpo-scalar-out-of-range [x]
   (def pair [x])
@@ -58,13 +65,28 @@
   (assert (= 33 (first 0)))
   (assert (= 11 (second 0)))
   (assert (= 2 (wpo-scalar-mutate 1 2)))
-  (assert (= 19 (wpo-scalar-dynamic 17 19 1)))
-  (assert (nil? (wpo-scalar-dynamic 17 19 9)))
   (def sink @[nil])
   (assert (= 23 (wpo-scalar-retained 23 29 sink)))
   (gccollect)
   (assert (deep= @[23 29] (sink 0)))
   (print "escaping identity, mutation, and retention"))
+
+(defn check-dynamic []
+  (for n 0 128
+    (def i (band n 3))
+    (def j (band n 1))
+    (assert (= (+ 1 i) (wpo-scalar-dynamic 1 2 3 4 i)))
+    (assert (= (if (= j 0) (+ 1 n) 9) (wpo-scalar-dynamic-in n 9 j)))
+    (assert (= (+ n 1) (wpo-scalar-dynamic-call n 1 j))))
+  (def kept
+    (do (def payload @["alive"])
+        (def selected (wpo-scalar-dynamic :different false payload nil 2))
+        (assert (= payload selected))
+        selected))
+  (assert (= :zero (wpo-scalar-dynamic :zero 22 33 44 -0.0)))
+  (gccollect)
+  (assert (deep= @["alive"] kept))
+  (print "dynamic indices, boxed identity, and survival"))
 
 (defn check-refusal []
   (assert (= 2 (wpo-scalar-size :opaque nil)))
@@ -75,8 +97,12 @@
   (def operand @{:+ (fn [_ y] (array/push seen y) 7)})
   (assert (= 7 (wpo-scalar-tuple operand 3)))
   (assert (deep= @[3] seen))
+  (each key [-1 4 0.5 :bad math/inf math/nan]
+    (assert (nil? (wpo-scalar-dynamic 1 2 3 4 key))))
   (each [kind thunk] [["in-bounds type failure" (fn [] (wpo-scalar-tuple :bad 1))]
-                       ["out-of-bounds read" (fn [] (wpo-scalar-out-of-range 1))]]
+                       ["out-of-bounds read" (fn [] (wpo-scalar-out-of-range 1))]
+                       ["dynamic in range failure" (fn [] (wpo-scalar-dynamic-in 5 6 2))]
+                       ["dynamic call type failure" (fn [] (wpo-scalar-dynamic-call 5 6 0.5))]]
     (def f (fiber/new thunk :e))
     (def msg (resume f))
     (assert (= :error (fiber/status f)))
@@ -95,6 +121,7 @@
   (var total 0)
   (for i 0 100
     (def pair (wpo-scalar-return i 3))
+    (assert (= pair (wpo-scalar-dynamic nil :unused pair false 2)))
     (+= total (wpo-scalar-array (pair 0) (pair 1))))
   (gccollect)
   (gcsetinterval interval)
@@ -109,10 +136,12 @@
   (ev/timeslice true)
   (ev/go (fn []
            (var total 0)
-           (for i 0 2000 (+= total (wpo-scalar-tuple i 2)))
+           (for i 0 2000
+             (+= total (wpo-scalar-tuple i 2))
+             (+= total (wpo-scalar-dynamic-call i 2 (band i 1))))
            (ev/give done total)))
   (ev/go (fn [] (ev/give contender true)))
-  (assert (= 2003000 (ev/take done)))
+  (assert (= 4006000 (ev/take done)))
   (assert (ev/take contender))
   (ev/timeslice false)
   (assert (> (expiries) before))
@@ -120,8 +149,10 @@
 
 (case (get (dyn :args) 1)
   "local" (check-local)
+  "dynamic" (check-dynamic)
   "escaping" (check-escaping)
   "refuse" (check-refusal)
   "gc" (check-gc)
   "polls" (check-polls)
-  (do (check-local) (check-escaping) (check-refusal) (check-gc) (check-polls)))
+  "defs" nil
+  (do (check-local) (check-dynamic) (check-escaping) (check-refusal) (check-gc) (check-polls)))

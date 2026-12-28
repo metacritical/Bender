@@ -15,17 +15,35 @@
     (def facts (escape/analyze d graph (ssa/analyze graph)))
     (def plan (proof/verify d))
     (put seen name true)
-    (assert (= 1 (length facts)) name)
-    (if (index-of name ["wpo-scalar-tuple" "wpo-scalar-array" "wpo-scalar-copy" "wpo-scalar-size"])
+    (assert (= (if (= name "wpo-scalar-dynamic-call") 2 1) (length facts)) name)
+    (cond
+      (index-of name ["wpo-scalar-tuple" "wpo-scalar-array" "wpo-scalar-copy" "wpo-scalar-size"])
       (do
         (assert (and plan (= 1 (length (plan :allocations)))) name)
         # General SSA treats callable reads as exposure. The independent
         # straight-line verifier proves a built-in receiver and constant key.
         (def pc (first (first (plan :allocations))))
         (assert (= (facts pc) (if (index-of name ["wpo-scalar-copy" "wpo-scalar-size"])
-                                :local :escapes)) name))
+                                 :local :escapes)) name))
+      (string/has-prefix? "wpo-scalar-dynamic" name)
+      (do
+        (def callable (= name "wpo-scalar-dynamic-call"))
+        (assert (= (if callable 2 1) (length (plan :allocations)) (length (plan :index-guards))) name)
+        (assert (= (if callable 1 0) (plan :polls)) name)
+        (assert (= (= name "wpo-scalar-dynamic") (plan :boxed)) name))
       (assert (nil? plan) name))))
-(assert (= 9 (length seen)) "all positive and negative fixture definitions checked")
+(assert (= 11 (length seen)) "all positive and negative fixture definitions checked")
+(def snapshot
+  (asm '{:arity 3 :slotcount 5 :bytecode
+        [(push2 0 1) (ldi 0 42) (mkbtp 3) (movf 3 4) (ldi 3 9) (get 0 4 2) (ret 0)]}))
+(def snapshot-plan (proof/verify (disasm snapshot)))
+(assert (deep= @[{:pc 5 :input -3 :size 2}] (snapshot-plan :index-guards)))
+(assert (deep= @[-1 -2] ((get (snapshot-plan :lowered) 1) :fields)))
+(assert (= 17 (snapshot 17 29 -0.0)))
+(assert (nil? (proof/verify (disasm (fn [x i] (get @[x] (+ i 1)))))))
+(assert (nil? (proof/verify (disasm (fn [x i] (def a @[x]) (def b @[i]) (get a (get b i)))))))
+(assert (nil? (proof/verify (disasm (fn [x i]
+  (def a @[x]) (if i (get a 0) (get a i)))))))
 (assert (proof/verify (disasm (fn [x y] (length [x y])))))
 (assert (proof/verify (disasm (fn [x] (+ (length @[x]) 1)))))
 (assert (proof/verify (disasm (asm '{:arity 1 :bytecode [(push 0) (mkbtp 1) (len 2 1) (ret 2)]}))))

@@ -214,7 +214,7 @@ test-wpo-pgo-cycle: $(NATIVE_TEST_RUNTIME)
 .PHONY: test-wpo-scalar
 test-wpo-scalar: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
-	CC='$(HOSTCC)' sh test/wpo-scalar.sh
+	CC='$(HOSTCC)' WPO_SCALAR_CLIBS='$(CLIBS)' sh test/wpo-scalar.sh
 
 .PHONY: test-wpo-feedback
 test-wpo-feedback: $(NATIVE_TEST_RUNTIME)
