@@ -94,6 +94,8 @@ def main(out, linked_only):
     check([VM, SRC], True)
     check([VM, "--no-jit", SRC], False)
     machine = re.search(r"backend=(arm64|x86_64|x86) ", call([VM, SRC]).stderr)[1]
+    if machine in ("arm64", "x86_64"):
+        check_wide_leaf(call)
     exe = out / "explicit"
     call([VM, "--aot", SRC, "--jit=" + machine, "-o", exe])
     check([exe], True)
@@ -108,6 +110,22 @@ def main(out, linked_only):
     if machine == "arm64":
         check_third_call(out, call)
     check_images(out, call, check)
+
+
+def check_wide_leaf(call):
+    # Force the direct backend to materialize all 32 dirty slots. Each
+    # successive operation reads its predecessor, including spilled values.
+    source = """(def program (array))
+(for i 0 32
+  (array/push program (tuple 'addim i (max 0 (- i 1)) 1)))
+(array/push program '(ret 31))
+(def f (asm {:arity 1 :bytecode program}))
+(repeat 300 (assert (= 32 (f 0))))
+(print (f 300))"""
+    vm = call([VM, "--no-jit", "-e", source])
+    live = call([VM, "-e", source], BENDER_JIT_EARLY="0")
+    assert live.stdout == vm.stdout == "332\n"
+    assert "compiled=1 entries=45 guard-misses=1 denied=0" in live.stderr, live.stderr
 
 
 def check_third_call(out, call):
