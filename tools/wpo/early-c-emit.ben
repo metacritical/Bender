@@ -29,6 +29,7 @@
   (each block blocks
     (need (and (plain? block) (all block-fields (keys block))) :block-metadata)
     (each succ (block :succ)
+      (need (not= 0 succ) :cycle)
       (unless (and polls (polls [(block :id) succ]))
         (put incoming succ (inc (incoming succ))))))
   (need (zero? (incoming 0)) :cycle)
@@ -311,7 +312,10 @@ static int ssa_is_nan(double value) {
       (each arg (row :args) (put referenced (expr arg) true))))
   (def with-nan-literal (some |(string/has-prefix? "ssa_double_bits(" $) (keys referenced)))
   (def with-int32 (some |(bitwise ($ :op)) rows))
-  (def with-nan-miss (some |(comparison-nan-miss ($ :op)) rows))
+  # In a strict FP scope Clang can select signaling ordered comparisons
+  # even for quiet NaNs. Delegate every unordered loop comparison to the VM.
+  (def nan-miss (if polls comparison comparison-nan-miss))
+  (def with-nan-miss (some (fn [row] (nan-miss (row :op))) rows))
    (def strict-guards (or with-int32 with-nan-miss))
    (def neutral-entry (and (or polls inline-tail strict-guards) (some |(required $) params)))
    (out header)
@@ -382,7 +386,7 @@ static int ssa_is_nan(double value) {
           (line "    " (expr id) " = bender_unwrap_number(bender_wrap_number_safe(rounded));")
           (out "#endif")
           (line "}"))
-         (or (bitwise op) (comparison-nan-miss op))
+         (or (bitwise op) (nan-miss op))
          (do
            (line "{")
            (out strict-pragma)

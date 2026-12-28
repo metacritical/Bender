@@ -37,7 +37,7 @@ An isolated test or benchmark improvement cannot establish completeness.
 | Specialized arrays | Implemented | Typed vectors have specialized access and guarded bounds paths. Ordinary mutable arrays retain tagged elements. |
 | Representation selection | Partial | Per-function minimum cuts price conversions on individual phi edges including latches. Native truth-only Boolean/number joins use a predicate bit. Mixed payloads still require fallback. |
 | Native calling conventions | Partial | Numeric helpers can return predicates. Opt-in ARM64 raw recursion passes doubles between guarded peers. Other light frames remain tagged. |
-| Inlining | Partial | Early SSA can inline a verified branching child at a forwarding tail call. General effects and nested calls remain unsupported there. |
+| Inlining | Partial | The shared inliner remaps cyclic CFGs and loop metadata. Native execution covers verified arithmetic and loop children at a forwarding tail call. General effects and nested calls remain unsupported there. |
 | Stack allocation | Partial | Fixed storage covers selected small arrays and tuples. Escaping values need managed identity. |
 | Escape analysis | Partial | Lexical summaries and local aliases can remove allocations. Unknown effects limit propagation. |
 | Register allocation | Partial | Direct arithmetic uses ARM64 and SysV x86-64 linear scan. Selected ARM64 loops have stable spill locations. Portable C uses the host allocator. |

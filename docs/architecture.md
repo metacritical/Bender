@@ -71,7 +71,7 @@ the original compilation. The [representation planner](../tools/wpo/early-repres
 weighs conversions across connected numeric joins. A cheaper representation
 does not prove a value numeric. A Boolean and a number can meet in a boxed
 slot; a verified numeric path can carry doubles. The opt-in standalone C
-tier also handles scalar loops when it can match every operand and poll
+tier also handles scalar loops with time slicing off when it can match every operand and poll
 to the original bytecode. It schedules simultaneous phi assignments and
 charges backedge polls only after a successful call. On refusal, the
 reference function starts at PC zero with the original arguments.

@@ -3,6 +3,7 @@
 #include "state.h"
 #include <assert.h>
 #include <fenv.h>
+#include <math.h>
 #include <stdio.h>
 #include "early-loop.c"
 
@@ -40,6 +41,11 @@ int main(void) {
     args[1] = bender_wrap_integer(0);
     assert(leaf_loop(3, args, &out) && bender_unwrap_number(out) == 0.0);
     assert(bender_vm.quantum_remaining == 1);
+    args[1] = bender_wrap_number(NAN);
+    assert(!feclearexcept(FE_ALL_EXCEPT));
+    assert(!leaf_loop(3, args, &out));
+    assert(!fetestexcept(FE_INVALID) && bender_vm.quantum_remaining == 1);
+    args[1] = bender_wrap_integer(0);
     bender_native_force_deopt = 1;
     assert(!leaf_loop(3, args, &out));
     bender_native_force_deopt = 0;

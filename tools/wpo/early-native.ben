@@ -15,7 +15,7 @@
   (unless (result :ok) (error (result :reason)))
   result)
 
-(defn- guards [rows arity]
+(defn- guards [rows arity &opt deferred]
   # Describe the emitted checks. Only the emitted leaf authorizes native entry.
   (def required (array/new-filled (length rows) false))
   (def work @[])
@@ -44,7 +44,8 @@
           [:nanbox32-nan-result]))
       (array/push misses {:value (row :id) :checks checks}))
     (def extra (cond (verifier/bitwise op) [:int32-operands]
-                     (emitter/comparison-nan-miss op) [:nan-operands]))
+                     (or (emitter/comparison-nan-miss op) (and deferred (verifier/comparison op)))
+                     [:nan-operands]))
     (when extra (array/push extra-misses {:value (row :id) :checks extra})))
   (def contract {:arity arity :number-arguments (tuple #@numbers) :arithmetic (tuple #@misses)
                  :requires-output true :requires-argv (pos? arity)})
@@ -73,7 +74,7 @@
   (def contract {:polls 1 :original-function true})
   {:ok true :reference thunk :c entry :fallback-pc 0
    :representations (emitted :representations) :allocations-eliminated 1
-   :guards (assoc (guards (graph :values) arity) :inline-tail
+   :guards (assoc (guards (graph :values) arity polls) :inline-tail
                   (if polls (assoc contract :backedges polls) contract))
    :effects {:native (assoc types/pure-effects :may-poll true :may-suspend false)
              :fallback (assoc types/cold-effects :may-poll true :may-suspend true)}
@@ -105,7 +106,7 @@
     (error :loop-proof))
   (def emitted (checked (emitter/emit leaf arity nil polls)))
   (def eliminated (get proof :allocations 0))
-  (def checks (guards (leaf :values) arity))
+  (def checks (guards (leaf :values) arity polls))
   {:ok true :reference thunk :c (if polls (loop-entry/guard (emitted :c) reference) (emitted :c)) :fallback-pc 0
    :representations (emitted :representations)
    :allocations-eliminated eliminated

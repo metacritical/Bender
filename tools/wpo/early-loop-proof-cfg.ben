@@ -97,6 +97,7 @@
       (array/push work node))
     node)
   (defn transfer [from to pc &opt origin split]
+    (need (not= to 0) :cycle)
     (when (and origin (<= pc origin))
       (def edge [from to])
       (need (= origin (get polls edge origin)) :poll)

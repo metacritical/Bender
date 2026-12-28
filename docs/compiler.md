@@ -449,7 +449,9 @@ through the branch and the join, then boxes the Boolean once at return.
 The live loader treats `false` as a successful return and reserves `nil`
 for fallback.
 
-In the live tier, a scalar `while` can also run in generated C. The
+With time slicing disabled, the live tier can run a scalar `while` in
+generated C. Under active time slicing, the coordinator bypasses the
+native adapter so that extra calls cannot move a suspension point. The
 compiler verifies its operations, operands, branch directions and poll
 sites against the original bytecode. A successful call charges the polls
 it actually encountered. An interrupt, a failed guard or an attempt to

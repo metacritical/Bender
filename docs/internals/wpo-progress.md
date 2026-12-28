@@ -1205,7 +1205,9 @@ open. The guarded C emitter consumes per-function cuts after independently
 checking scalar operands. Both the C and boxed lowerers schedule parallel
 copies on the selected edge, including swaps.
 
-Only the opt-in standalone tier admits native semantic loops. The proof
+Only the opt-in standalone tier admits native semantic loops. The
+coordinator bypasses the adapter under time slicing, including after warm-up.
+The proof
 matches the original VM instructions, predecessor-specific operands and
 backedge polls. The live guard checks the original function, bytecode,
 frame headroom and runtime state. A private scalar body can defer at most
@@ -1230,7 +1232,8 @@ The benchmark alternates order across twelve blocks after one warm-up per
 arm. Both arms run through the same coordinator with the JIT disabled.
 Each timed arm performs 64 calls with inputs 20,000 down to 19,937. It
 checks the hexadecimal binary64 checksum and requires every optimized
-call to hit native code. These are controlled kernel timings; they do not
+call to hit native code. The benchmark disables time slicing in both arms.
+These are controlled kernel timings; they do not
 change canonical benchmark scores.
 
 ## Phases 17–22 — optional future expansions (deferred)

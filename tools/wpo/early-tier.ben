@@ -4,6 +4,8 @@
 (import ./early-live :as live)
 (import ./cache)
 
+(def- timesliced? (get-in root-env ['ev/timeslice :value]))
+
 (defn- previous [key]
   (try
     (when-let [text (cache/read-entry "ssa-entries" key)]
@@ -22,6 +24,8 @@
   (unless (current :ok) (error (current :reason)))
   (def key (current :key))
   (def reference ((current :reference)))
+  (def deferred (or (get-in current [:guards :loop])
+                    (get-in current [:guards :inline-tail :backedges])))
   (def prior (or (plan/observations current {:key key :count (previous key)}) 0))
   (var entries prior)
   (var native 0)
@@ -34,10 +38,14 @@
       (when (and handle (handle :ok)) (live/invalidate (handle :handle)))))
   (defn invoke [args]
     (when revoked (error :revoked))
-    (when (and (>= entries threshold) (nil? handle))
+    # The live adapter itself executes polled VM calls. Never try it for
+    # a deferred body under quantum scheduling, even on an already hot
+    # handle. Both threshold settings then take the same VM call path.
+    (def eligible (or (not deferred) (and timesliced? (not (timesliced?)))))
+    (when (and eligible (>= entries threshold) (nil? handle))
       (set handle (live/install current directory headers reference)))
     (set entries (min 2147483647 (inc entries)))
-    (def attempt (when (and handle (handle :ok)) (live/invoke (handle :handle) key args)))
+    (def attempt (when (and eligible handle (handle :ok)) (live/invoke (handle :handle) key args)))
     (if (and attempt (attempt :ok))
       (do (++ native) (attempt :result))
       (do

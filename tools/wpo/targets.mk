@@ -134,7 +134,7 @@ bench-wpo-semantic-loops: $(NATIVE_TEST_RUNTIME)
 	@set -e; root=$$(mktemp -d "$(CURDIR)/build/ssa-loops.XXXXXXXX"); \
 	trap 'rm -rf "$$root"' EXIT; \
 	WPO_TIER_ROOT="$$root" XDG_CACHE_HOME="$$root" BENDER_WPO_INCREMENTAL=0 \
-	BENDER_NO_PROFILE=1 BENDER_QUANTUM_REFILL=0 $(BENDER_TARGET) --no-jit bench/wpo_semantic_loops.ben
+	BENDER_NO_PROFILE=1 BENDER_TIMESLICE=0 BENDER_QUANTUM_REFILL=0 $(BENDER_TARGET) --no-jit bench/wpo_semantic_loops.ben
 
 .PHONY: test-wpo-early-live test-wpo-early-tier
 test-wpo-early-live: $(NATIVE_TEST_RUNTIME)

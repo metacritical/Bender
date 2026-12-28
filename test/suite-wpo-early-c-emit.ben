@@ -93,6 +93,7 @@
    :blocks [{:id 0 :succ [0]}]
    :values [{:id 0 :block 0 :op :jump :args [] :type :bottom :pc 0 :line -1 :column -1}]})
 (assert (= {:ok false :reason :cycle} (c/emit cyclic 0)) "cycles are refused")
+(assert (= :cycle ((c/emit cyclic 0 nil {[0 0] 0}) :reason)) "no poll jumps to the entry prologue")
 (def loop-env (make-env))
 (put loop-env :wpo-ssa @[])
 (def loop-fn ((compile '(fn [n] (var i 0) (var x 1) (var y 2)
