@@ -1,12 +1,12 @@
 # AI-authored boxed VM lowering for the fixed-arity acyclic subset of early SSA.
 (import ./early-verify :as verifier)
+(import ./early-admit :as admission)
 
 (def- graph-fields {:path true :source true :blocks true :values true})
 (def- block-fields {:id true :succ true})
 (def- row-fields
   {:id true :block true :op true :type true :args true :pc true :line true :column true
    :preds true :index true :name true :binding true :literal true})
-(def- binary {:add 'add :sub 'sub :mul 'mul :div 'div :lt 'lt :eq 'eq})
 (def- forwards {:bind true :read true :move true})
 (def- control {:branch true :jump true :return true})
 (def- literal-types {:nil true :boolean true :number true :string true :keyword true})
@@ -70,7 +70,7 @@
       # A captured intrinsic has an unused function-constant row even when
       # its only runtime operation is a primitive binary opcode.
       (and (= op :const) (function? (row :literal)) (not used?)) nil
-      (or (= op :const) (= op :phi) (binary op))
+      (or (= op :const) (= op :phi) (admission/binary op))
       (do
         (when (= op :const)
           (def literal (row :literal))
@@ -119,7 +119,8 @@
       (def destination (slots id))
       (cond
         (forwards op) (put slots id (slots (args 0)))
-        (binary op) (emit row (tuple (binary op) destination (slots (args 0)) (slots (args 1))))
+        (admission/binary op)
+        (emit row (tuple (admission/binary op) destination (slots (args 0)) (slots (args 1))))
         (= op :const)
         (unless (nil? destination)
           (emit row (tuple 'ldc destination (length constants)))

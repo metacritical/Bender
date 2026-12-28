@@ -49,16 +49,26 @@
 (assert (= :any (sub :type)) "the semantic operation has no speculative operand proof")
 (assert (= 'sub (first ((sub-reference :bytecode) 0))))
 
-(each [operator mnemonic] [["+" 'addim] ["-" 'subim] ["*" 'mulim]
-                           ["/" 'divim] ["<" 'ltim] ["=" 'eqim]]
-  (def [graph reference] (fixture (string "(fn [x] (" operator " x -3))") [0] source))
+(each [operator mnemonic literal] [["+" 'addim -3] ["-" 'subim -3] ["*" 'mulim -3]
+                                  ["/" 'divim -3] ["<" 'ltim -3] ["=" 'eqim -3]
+                                  [">" 'gtim -3] ["not=" 'neqim -3]
+                                  ["band" 'bandim 255] ["bor" 'borim 255] ["bxor" 'bxorim 255]]
+  (def [graph reference] (fixture (string "(fn [x] (" operator " x " literal "))") [0] source))
   (assert (= mnemonic (get-in reference [:bytecode 0 0])))
   (assert (= :unsupported-opcode (reason graph reference)) "boxed lowering stays conservative")
   (assert ((admit/check-guarded graph reference) :ok))
-  (def changed (edit-code reference [(tuple mnemonic 1 0 -2) '(ret 1)]))
+  (def changed (edit-code reference [(tuple mnemonic 1 0 (dec literal)) '(ret 1)]))
   (assert (= :operand-identity ((admit/check-guarded graph changed) :reason)))
   (def wrong (edit-code reference [(tuple (if (= mnemonic 'addim) 'subim 'addim) 1 0 -3) '(ret 1)]))
   (assert (= :opcode ((admit/check-guarded graph wrong) :reason))))
+(def [band-graph band-reference]
+  (fixture "(fn [x y] (band x y))" [0] source))
+(def band-site (site band-graph :band))
+(assert ((admit/check band-graph band-reference) :ok))
+(assert (= :opcode (reason band-graph (edit-code band-reference '[(bor 2 0 1) (ret 2)]))))
+(assert (= :operand-identity (reason (edit-row band-graph band-site :args [1 0]) band-reference)))
+(assert (= :semantic-type ((verifier/verify (edit-row band-graph band-site :type :number)) :reason))
+        "boxed operands cannot prove an unconditionally numeric result")
 (def dispatches @[])
 (def left @{:-
             (fn [_ value] (array/push dispatches [:left value]) :left-result)})

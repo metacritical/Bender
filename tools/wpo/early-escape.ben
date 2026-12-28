@@ -6,8 +6,6 @@
 (def- max-values 65536)
 (def- max-work 2097152)
 (def- max-aliases 64)
-(def- arithmetic {:add true :sub true :mul true :div true})
-(def- comparisons {:lt true :eq true})
 (def- control {:branch true :jump true :return true})
 
 (defn- require! [ok reason]
@@ -234,11 +232,12 @@
         (opaque! state path)
         (alias! state key :unknown))
       (each arg args (append! flow [path arg] key)))
-    (or (arithmetic op) (comparisons op))
+    (verifier/binary? op)
     (let [numeric? (= :number (field (definitions (args 0)) :type)
                               (field (definitions (args 1)) :type))]
       (unless numeric? (opaque! state path))
-      (alias! state key (if (or numeric? (comparisons op)) key :unknown)))
+      (when (verifier/bitwise op) (effect! state path :throw))
+      (alias! state key (if (or numeric? (verifier/comparison op)) key :unknown)))
     (= op :const)
     (do
       (alias! state key key)

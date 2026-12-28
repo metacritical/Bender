@@ -34,6 +34,18 @@
   (assert (and (= :work-budget (exhausted :reason)) (nil? (exhausted :facts)))
           "budget refusal exposes no candidate facts"))
 
+(each [op token x y expected]
+  [[:gt ">" 4 3 true] [:lte "<=" 3 3 true] [:gte ">=" 2 3 false] [:neq "not=" 3 3 false]
+   [:band "band" -1 -2147483648 -2147483648]
+   [:bor "bor" -2147483648 2147483647 -1] [:bxor "bxor" -1 -1 0]]
+  (def [thunk sink report]
+    (capture (string "(do (def scalar (fn [x y] (" token " x y))) (scalar " x " " y "))")))
+  (def fact (first (op-facts sink report [0] op)))
+  (assert (and (fact :constant) (= (thunk) expected (fact :literal)))
+          "infer the result of the actual captured operation")
+  (assert (= (if (number? expected) [:throw] []) (get-in report [:effects [0]]))
+          "numeric bitwise facts do not erase the opcode's range failure"))
+
 (each [arg check expected]
       [[true "flag" 7] [false "flag" :other] [nil "flag" :other]
        [false "(not flag)" 7] [2 "(< flag 3)" 7]]

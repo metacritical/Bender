@@ -25,6 +25,18 @@
 (assert (false? (get-in artifact [:effects :native :may-call])))
 (assert (true? (get-in artifact [:effects :fallback :may-suspend])))
 
+(def scalar-source "(fn [x y] (if (>= x y) (band x y) -0.0))")
+(def scalar (plan/build scalar-source [] []))
+(assert (scalar :ok) (scalar :reason))
+(assert (deep= @[[:nan-operands] [:int32-operands]]
+               (map |($ :checks) (get-in scalar [:guards :scalar]))))
+(assert (= [0 1] (get-in scalar [:guards :number-arguments])))
+(assert (= 2 (((scalar :reference)) 6 3)))
+(def changed-scalar (plan/build "(fn [x y] (if (>= x y) (bxor x y) -0.0))" [] []))
+(assert (changed-scalar :ok) (changed-scalar :reason))
+(assert (nil? (plan/observations changed-scalar (plan/feedback scalar 20)))
+        "another verified scalar opcode cannot reuse the plan's feedback")
+
 # Costs count static boundary conversions, never dynamic executions.
 (def nested (plan/build "(fn [f g x y] (if f (if g x y) x))" [] []))
 (def choices (nested :representations))

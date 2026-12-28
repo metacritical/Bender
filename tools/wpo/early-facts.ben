@@ -1,4 +1,5 @@
 # AI-authored immutable facts for verified pre-slot semantic SSA.
+(import ./early-verify :as verifier)
 
 (def bottom {:type :bottom})
 (def top {:type :any})
@@ -16,7 +17,6 @@
 # Sorted once here, so the order in a union does not depend on the worklist.
 (def- kinds [:boolean :cfunction :function :keyword :nil :number :string :symbol :tuple])
 (def- scalar-kinds {:boolean true :keyword true :nil true :string true :symbol true})
-(def- binary-ops {:add true :sub true :mul true :div true :lt true :eq true})
 
 (defn hash-safe-type?
   `True for proven VM types whose tuple-element hash cannot invoke a callback.`
@@ -213,25 +213,45 @@
               hh (numeric-op op (ra 1) (rb 1))]
           (bounded-range (min ll lh hl hh) (max ll lh hl hh)))))))
 
+(defn- compare-literals [op x y]
+  (case op
+    :lt (< x y)
+    :lte (<= x y)
+    :gt (> x y)
+    :gte (>= x y)
+    :eq (= x y)
+    :neq (not= x y)))
+
 (defn- comparison [op a b]
   # Do not compare composite or abstract literals: their VM comparison can
   # traverse user objects or invoke native callbacks.
   (if (and (a :constant) (b :constant))
-    (scalar-constant :boolean (if (= op :lt)
-                                (< (a :literal) (b :literal))
-                                (= (a :literal) (b :literal))))
+    (scalar-constant :boolean (compare-literals op (a :literal) (b :literal)))
     (let [ra (a :range) rb (b :range)]
       (if (and ra rb)
         (cond
-          (= op :lt)
-          (cond
-            (< (ra 1) (rb 0)) (scalar-constant :boolean true)
-            (>= (ra 0) (rb 1)) (scalar-constant :boolean false)
-            boolean-fact)
-          (or (< (ra 1) (rb 0)) (< (rb 1) (ra 0))) (scalar-constant :boolean false)
-          (= (ra 0) (ra 1) (rb 0) (rb 1)) (scalar-constant :boolean true)
+          (index-of op [:lt :lte :gt :gte])
+          (let [[left right pred] (case op :gt [rb ra :lt] :gte [rb ra :lte] [ra rb op])]
+            (cond
+              (compare-literals pred (left 1) (right 0)) (scalar-constant :boolean true)
+              (not (compare-literals pred (left 0) (right 1))) (scalar-constant :boolean false)
+              boolean-fact))
+          (or (< (ra 1) (rb 0)) (< (rb 1) (ra 0)))
+          (scalar-constant :boolean (= op :neq))
+          (= (ra 0) (ra 1) (rb 0) (rb 1))
+          (scalar-constant :boolean (= op :eq))
           boolean-fact)
         boolean-fact))))
+
+(defn- bitwise [op a b]
+  (if (= :number (a :type) (b :type))
+    (let [x (a :literal) y (b :literal)]
+      # An invalid numeric operand throws in the VM. This fact describes
+      # only normal returns; the escape/effect pass still accounts for throws.
+      (if (and (a :constant) (b :constant) (int? x) (int? y))
+        (number-constant (case op :band (band x y) :bor (bor x y) :bxor (bxor x y)))
+        (bounded-range -2147483648 2147483647)))
+    top))
 
 (defn transfer
   `Infer one verified semantic row from canonical facts in operand order.
@@ -260,11 +280,12 @@
       (if (= :bottom (receiver :type))
         bottom
         (or (get-in receiver [:shape :elements (field value :index)]) top)))
-    (binary-ops op)
+    (verifier/binary? op)
     (let [a (arg-facts 0) b (arg-facts 1)]
       (cond
         (or (= :bottom (a :type)) (= :bottom (b :type))) bottom
-        (or (= :lt op) (= :eq op)) (comparison op a b)
+        (verifier/comparison op) (comparison op a b)
+        (verifier/bitwise op) (bitwise op a b)
         (arithmetic op a b)))
     (or (= op :branch) (= op :jump) (= op :return)) bottom
     top))

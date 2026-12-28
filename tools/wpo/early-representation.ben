@@ -1,7 +1,7 @@
 # AI-authored storage selection for verified acyclic scalar leaves.
 # Entry guards and scalar proofs are inputs; a storage choice grants no proof.
+(import ./early-verify :as verifier)
 (def- forwards {:move true :bind true :read true})
-(def- operators {:add true :sub true :mul true :div true :lt true :eq true})
 
 (defn- connect [network from to cost]
   (def edges (network from))
@@ -78,7 +78,7 @@
             (charge id (if (= :param ((rows root) :op)) :number :boxed)))
           (groups root)
           (cond
-            (operators op) (charge root :boxed)
+            (verifier/binary? op) (charge root :boxed)
             (= :branch op) nil # every proven number is truthy
             (charge root :number))))))
   (def choices @{})

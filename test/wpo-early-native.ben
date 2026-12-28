@@ -1,9 +1,17 @@
 # AI-authored fixed inputs, shared by the reference VM and generated C.
 (import ../tools/wpo/early-native :as native)
 (import ../tools/wpo/early-plan :as plan)
+(defn fixture [name source eliminated]
+  (def result (plan/build source [] []))
+  (assert (result :ok) (string/format "%s: %q" name (result :reason)))
+  (assert (= 0 (result :fallback-pc)))
+  (assert (= eliminated (result :allocations-eliminated)))
+  (string "#define bender_ssa_leaf leaf_" name "\n" (result :c)
+          "\n#undef bender_ssa_leaf\nconst char source_" name "[] = \"" source "\";\n"))
+
 (each [name source eliminated]
   [["sub" "(fn [x y] (- x y))" 0]
-   ["predicate" "(fn [x y] (if (< x y) true (= x y)))" 0]
+   ["predicate" "(fn [x y] (if (> x y) (>= x y) (if (<= x y) (not= x y) false)))" 0]
    ["mixed" "(fn [flag x y] (if flag (+ x y) (< x y)))" 0]
    ["join" "(fn [flag x y] (if flag x y))" 0]
    ["narrow" "(fn [flag x y] (let [z (if flag x y)] (+ z 1)))" 0]
@@ -11,12 +19,11 @@
    ["nested" "(fn [f g x y] (if f (if g x y) x))" 0]
    ["split" "(fn [f g x y] (let [a (if f x y) b (if g a (+ x y))] (* b b)))" 0]
    ["pair" "(fn [] (get [(+ 1 2) (* 3 4)] 1))" 1]]
-  (def result (plan/build source [] []))
-  (assert (result :ok) (string/format "%s: %q" name (result :reason)))
-  (assert (= 0 (result :fallback-pc)))
-  (assert (= eliminated (result :allocations-eliminated)))
-  (spit (string "build/early-" name ".c")
-        (string "#define bender_ssa_leaf leaf_" name "\n" (result :c)
-                "\nconst char source_" name "[] = \"" source "\";\n")))
+  (spit (string "build/early-" name ".c") (fixture name source eliminated)))
+
+# Keep the portable-C bitwise cases in the existing native test target.
+(spit "build/early-sub.c"
+      (fixture "bitwise" "(fn [flag x y] (if flag (bxor (band x y) (bor x y)) -0.0))" 0)
+      :ab)
 (def refused (native/compile-form '(fn [f x] (f x)) "opaque.ben"))
 (assert (and (not (refused :ok)) (nil? (refused :c)) (= 9 (((refused :reference)) identity 9))))

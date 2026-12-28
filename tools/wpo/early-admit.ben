@@ -3,8 +3,13 @@
 (import ./cfg)
 (import ../bytecode-types :as types)
 
-(def- binary {:add 'add :sub 'sub :mul 'mul :div 'div :lt 'lt :eq 'eq})
-(def- immediate '{addim :add subim :sub mulim :mul divim :div ltim :lt eqim :eq})
+(def binary
+  '{:add add :sub sub :mul mul :div div :lt lt :eq eq :gt gt :lte lte :gte gte :neq neq
+    :band band :bor bor :bxor bxor})
+(def- immediate
+  '{addim :add subim :sub mulim :mul divim :div ltim :lt eqim :eq gtim :gt neqim :neq
+    bandim :band borim :bor bxorim :bxor})
+(def- intrinsics [+ - * / < = > <= >= not= band bor bxor])
 (def- generic-opcodes (zipcoll (values binary) (array/new-filled (length binary) true)))
 (def- terminal {:branch true :jump true :return true})
 (def- scaffold '{movn true movf true ldn true ldt true ldf true ldi true ldc true})
@@ -111,7 +116,7 @@
       :const
       (let [literal (row :literal)]
         (if (function? literal)
-          (need (and (index-of literal [+ - * / < =])
+           (need (and (index-of literal intrinsics)
                      (= :function (row :type)) (empty? ((checked :uses) id))) :function-value)
           (need (and (or (number? literal) (boolean? literal) (nil? literal))
                      (= (type literal) (row :type))) :literal)))
@@ -327,7 +332,7 @@
 (defn check [graph reference] (qualify graph reference false))
 
 (defn check-guarded
-  `Only for numeric C entry with the original bytecode as fallback. A signed
+  `Only for numeric C entry with the original bytecode as fallback. An
   immediate must match its exact captured operand on every incoming path.`
   [graph reference]
   (qualify graph reference true))

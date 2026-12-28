@@ -46,7 +46,10 @@
   (live/invalidate choice-handle)
   (each [form result] [['(fn [x] (+ x -3)) 3] ['(fn [x] (- x -3)) 9]
                        ['(fn [x] (* x -3)) -18] ['(fn [x] (/ x -3)) -2]
-                       ['(fn [x] (< x -3)) false] ['(fn [x] (= x -3)) false]]
+                        ['(fn [x] (< x -3)) false] ['(fn [x] (= x -3)) false]
+                        ['(fn [x] (> x -3)) true] ['(fn [x] (not= x -3)) true]
+                        ['(fn [x] (band x 255)) 6] ['(fn [x] (bor x 255)) 255]
+                        ['(fn [x] (bxor x 255)) 249]]
     (def immediate (live/install (plan form key) directory include-directory))
     (assert (immediate :ok))
     (def handle (immediate :handle))
