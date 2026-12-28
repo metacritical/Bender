@@ -1,96 +1,250 @@
-# AI-authored storage selection for verified acyclic scalar leaves.
-# Entry guards and scalar proofs are inputs; a storage choice grants no proof.
+# AI-authored storage planning for verified early SSA.
 (import ./early-verify :as verifier)
+(import ./early-representation-cut :as cut)
+
+(def default-work-limit 2097152)
+(def- max-references 262144)
+(def- max-cost-factor 1048576)
+(def- max-natural 9007199254740991)
 (def- forwards {:move true :bind true :read true})
+(def- scalar-kinds
+  {:any true :bottom true :number true :boolean true :nil true :string true
+   :keyword true :function true :tuple true :mixed true})
+(def- option-keys {:box-cost true :unbox-cost true :weights true :epoch true :work-limit true})
 
-(defn- connect [network from to cost]
-  (def edges (network from))
-  (put edges to (+ cost (get edges to 0))))
+(defn- need [condition reason] (unless condition (error reason)))
 
-(defn- boxed-side [network]
-  # Minimum cut: each unit of capacity represents a conversion. A join on
-  # the source side retains boxed storage. Unconstrained ties prefer double.
-  # There are at most 256 rows, and each augmentation removes at least one
-  # unit from the finite supply of boxed argument edges.
-  (var result nil)
-  (while (nil? result)
-    (def parent @{:boxed :boxed})
-    (def queue @[:boxed])
-    (var cursor 0)
-    (while (and (< cursor (length queue)) (not (parent :number)))
-      (def id (queue cursor))
-      (++ cursor)
-      (eachp [other capacity] (network id)
-        (when (and (pos? capacity) (not (parent other)))
-          (put parent other id)
-          (array/push queue other))))
-    (if (parent :number)
-      (do
-        (var id :number)
-        (while (not= id :boxed)
-          (def prior (parent id))
-          (connect network prior id -1)
-          (connect network id prior 1)
-          (set id prior)))
-      (set result parent)))
-  result)
+(defn- natural? [value limit]
+  (and (number? value) (<= 0 value limit) (= value (math/floor value))))
 
-(defn select [rows order bodies kinds]
-  # Group connected numeric joins through moves. Count conversions at the
-  # boundary of each group, including each incoming edge and each use.
-  # This is a static cost, independent of profile or path frequency.
+(defn- field [row name]
+  (if (table? row) (table/rawget row name) (struct/rawget row name)))
+
+(defn- option [opts name fallback]
+  (def value (field opts name))
+  (if (nil? value) fallback value))
+
+(defn- configuration [rows options]
+  (def opts (if (nil? options) {} options))
+  (need (and (dictionary? opts) (all option-keys (keys opts))) :representation-options)
+  (def box-cost (option opts :box-cost 1))
+  (def unbox-cost (option opts :unbox-cost 1))
+  (def limit (option opts :work-limit default-work-limit))
+  (def epoch (option opts :epoch 0))
+  (def weights (option opts :weights {}))
+  (need (and (natural? box-cost max-cost-factor) (natural? unbox-cost max-cost-factor)
+             (natural? limit default-work-limit) (natural? epoch max-natural)
+             (dictionary? weights) (<= (length weights) max-references))
+        :representation-options)
+  (def copied @{})
+  (eachp [site cost] weights
+    (need (and (tuple? site) (= 2 (length site))) :representation-weight)
+    (def [id index] site)
+    (need (and (natural? id (dec (length rows)))
+               (natural? index (dec (length (field (rows id) :args))))
+               (natural? cost max-cost-factor)) :representation-weight)
+    (put copied [id index] cost))
+  # These caps keep each product and the sum over all operands exact.
+  {:box-cost box-cost :unbox-cost unbox-cost :work-limit limit :epoch epoch
+   :weights (table/to-struct copied)})
+
+(defn- snapshot-row [row]
+  (def op (field row :op))
+  (def literal (when (= op :const) (field row :literal)))
+  (def index (when (= op :param) (field row :index)))
+  (need (or (nil? index) (natural? index max-natural)) :representation-parameter-index)
+  {:id (field row :id) :block (field row :block) :op op :type (field row :type)
+   :args (tuple #@(field row :args))
+   :preds (when (= op :phi) (tuple #@(field row :preds)))
+   :index index
+   # Do not compare floating values to identify literals: signed zero and
+   # different NaN payloads are distinct inputs to exact-FP lowering.
+   :number-bits (when (number? literal) (string (buffer/push-float64 @"" :be literal)))})
+
+(defn- snapshot [graph kinds options]
+  (need (dictionary? graph) :graph-shape)
+  (when-let [reason (field graph :refusal)] (error reason))
+  (def checked (verifier/verify graph))
+  (need (checked :ok) (checked :reason))
+  (def rows (field graph :values))
+  (need (and (indexed? kinds) (= (length rows) (length kinds))
+             (all |(or (nil? $) (scalar-kinds $)) kinds)) :representation-proofs)
+  {:version :early-representation-v1
+   :path (tuple #@(field graph :path))
+   :successors (tuple #@(map |(tuple #@(field $ :succ)) (field graph :blocks)))
+   :rows (tuple #@(map snapshot-row rows))
+   :proofs (tuple #@kinds)
+   :options (configuration rows options)})
+
+(defn- root [parents id spend]
+  # Follow and compress aliases iteratively, even if a dominating block has
+  # larger definition IDs than the block that reads it.
+  (var current id)
+  (while (not= current (parents current))
+    (spend 1)
+    (put parents current (parents (parents current)))
+    (set current (parents current)))
+  current)
+
+(defn- local-forward? [op args] (and (forwards op) (not (empty? args))))
+
+(defn- solve-storage [rows kinds ordered-ids opts]
+  (var remaining (opts :work-limit))
+  (defn spend [units]
+    (-= remaining units)
+    (need (>= remaining 0) :representation-budget))
+  (spend (length rows))
   (def roots (array/new-filled (length rows) nil))
-  (def groups @{})
-  (defn group [id]
-    (var current id)
-    (while (not= current (groups current)) (set current (groups current)))
-    current)
-  (each block order
-    (each row (bodies block)
-      (def {:id id :args args :op op} row)
-      (put roots id (if (forwards op) (roots (args 0)) id))
-      (when (and (= :phi op) (= :number (kinds id)))
+  (def groups (array/new-filled (length rows) nil))
+  (def nodes (array/new-filled (length rows) :boxed))
+  (def demands (array/new-filled (length rows) :boxed))
+  (eachp [id row] rows
+    (def {:op op :args args} row)
+    (spend (length args))
+    (put roots id (if (local-forward? op args) (args 0) id))
+    (def numeric-binary (and (verifier/binary? op) (all |(= :number (kinds $)) args)))
+    (cond
+      (and (= :phi op) (= :number (kinds id)))
+      (do
+        (need (all |(= :number (kinds $)) args) :representation-phi-proof)
         (put groups id id)
-        (each input args
-          (def root (roots input))
-          (when (groups root) (put groups (group root) id))))))
-  (def costs @{})
-  (def network @{:boxed @{} :number @{}})
-  (each id (keys groups)
-    (put network id @{})
-    (def key (group id))
-    (unless (costs key) (put costs key @{:boxed 0 :number 0})))
-  (defn charge [id kind]
-    (if (= kind :number) (connect network :boxed id 1) (connect network id :number 1))
-    (def cost (costs (group id)))
-    (put cost kind (inc (cost kind))))
-  (each row rows
-    (def {:id id :op op :args args} row)
-    (unless (forwards op)
-      (each input args
-        (def root (roots input))
-        (cond
-          (groups id)
-          (if (groups root)
-            (do (connect network root id 1) (connect network id root 1))
-            # A guarded argument is already boxed. Arithmetic produces
-            # doubles; numeric literals are emitted as C double constants.
-            (charge id (if (= :param ((rows root) :op)) :number :boxed)))
-          (groups root)
+        (put nodes id id)
+        (put demands id id))
+      (or (local-forward? op args)
+          (and (= :branch op) (= :number (kinds (args 0)))))
+      (put demands id nil)
+      numeric-binary
+      (do
+        (put demands id :number)
+        (when (and (= :number (kinds id)) (not (verifier/comparison op)))
+          (put nodes id :number)))
+      (and (= :const op) (= :number (kinds id)) (row :number-bits))
+      (put nodes id :number)))
+  (eachp [id _] rows
+    (def origin (root roots id spend))
+    (put roots id origin))
+
+  # Component membership is diagnostic only: the cut may assign different
+  # storage to different phis in the same component.
+  (each id ordered-ids
+    (when (groups id)
+      (each input ((rows id) :args)
+        (def origin (roots input))
+        (when (groups origin)
+          (put groups (root groups origin spend) (root groups id spend))))))
+  (def group-costs @{})
+  (each id ordered-ids
+    (when (groups id)
+      (def group (root groups id spend))
+      (put groups id group)
+      (unless (group-costs group) (put group-costs group @{:boxed 0 :number 0}))))
+
+  (def transfers @[])
+  (def network @{})
+  (defn charge [id storage cost]
+    (def costs (group-costs (groups id)))
+    (put costs storage (+ (costs storage) cost)))
+  (eachp [id row] rows
+    (when-let [to (demands id)]
+      (eachp [index input] (row :args)
+        (def from (nodes (roots input)))
+        (unless (= from to)
+          (def weight (get (opts :weights) [id index] 1))
+          (def box (* weight (opts :box-cost)))
+          (def unbox (* weight (opts :unbox-cost)))
+          (array/push transfers [id index input from to box unbox])
+          # The cut pays only for arcs from the boxed side to the double
+          # side. A forward cut crosses boxed -> double; a reverse one
+          # crosses double -> boxed. Fixed endpoints are the terminals.
+          (when (or (number? from) (number? to))
+            (cut/connect network from to unbox box))
           (cond
-            (verifier/binary? op) (charge root :boxed)
-            (= :branch op) nil # every proven number is truthy
-            (charge root :number))))))
+            (and (number? from) (keyword? to))
+            (if (= to :boxed)
+              (charge from :number box)
+              (charge from :boxed unbox))
+            (and (keyword? from) (number? to))
+            (if (= from :boxed)
+              (charge to :number unbox)
+              (charge to :boxed box)))))))
+  (def boxed (cut/boxed-side network spend))
+  (defn storage [node]
+    (if (number? node) (if (boxed node) :boxed :number) node))
   (def choices @{})
   (def decisions @[])
-  (def boxed (boxed-side network))
-  (each row rows
-    (def id (row :id))
-    (when (groups id)
-      (def key (group id))
-      (def cost (costs key))
-      (def kind (if (boxed id) :boxed :number))
+  (eachp [id _] rows
+    (when-let [group (groups id)]
+      (def costs (group-costs group))
+      (def kind (storage id))
       (put choices id kind)
-      (array/push decisions {:value id :group key :storage kind
-                             :boxed-cost (cost :boxed) :double-cost (cost :number)})))
-  [choices (tuple #@decisions)])
+      (array/push decisions {:value id :group group :storage kind
+                             :boxed-cost (costs :boxed) :double-cost (costs :number)})))
+  (def conversions @[])
+  (var total 0)
+  (each [id index input from to box unbox] transfers
+    (def src (storage from))
+    (def dst (storage to))
+    (unless (= src dst)
+      (def boxing (= dst :boxed))
+      (def cost (if boxing box unbox))
+      (+= total cost)
+      (array/push conversions
+        {:value id :index index :input input :pred (get ((rows id) :preds) index)
+         :from src :to dst :op (if boxing :box-number :unbox-number) :cost cost})))
+  {:ok true :choices (table/to-struct choices) :representations (tuple #@decisions)
+   :storage (tuple #@(map |(storage (nodes $)) roots))
+   :conversions (tuple #@conversions) :cost total})
+
+(defn solve
+  `Select boxed or binary64 storage on one verified Stage 1 graph. kinds is
+  indexed by value ID; only :number grants numeric eligibility and it must
+  come from independent proofs valid at every use (including entry guards
+  and all phi inputs). Never pass declared/inferred types in place of proof.
+
+  This models boxed ABI and opaque operations, binary64 numeric literals and
+  proven numeric operations, and representation-neutral local forwards and
+  numeric truthiness. Plans neither admit an operation nor rewrite FP. The
+  consumer must still implement the original operations, exact boxing and
+  unboxing for its target, guards and fallback. Phi conversions run on their
+  recorded predecessor edge, as part of a parallel copy.
+
+  :box-cost and :unbox-cost are nonnegative unit costs (default 1). :weights
+  maps [user-id operand-index] to a multiplier (default 1). Costs never
+  change eligibility. Equal-cost cuts prefer binary64. :choices maps the
+  eligible phi IDs to their selected storage; :storage is indexed by value
+  ID and includes the fixed representations. Output :representations and
+  :conversions are ordered by user/value ID, then operand index. :cost
+  includes conversions at fixed boundaries. :work-limit bounds solve work
+  up to default-work-limit.
+  Failure returns only {:ok false :reason keyword}.`
+  [graph kinds &opt options]
+  (try
+    (do
+      (def basis (snapshot graph kinds options))
+      (def rows (basis :rows))
+      (def ids (map |($ :id) rows))
+      (assoc (solve-storage rows (basis :proofs) ids (basis :options)) :basis basis))
+    ([why] {:ok false :reason (if (keyword? why) why :representation-input)})))
+
+(defn compatible?
+  `Check the immutable planning inputs before reusing a plan. Bump :epoch
+  whenever proof provenance, lowering/ABI rules, or graph metadata outside
+  the storage model changes. A stale plan requires replanning or fallback.
+  Comparison covers CFG, ordered operands/preds, types, parameter indices,
+  numeric literal bits, proof labels and costs; it grants no semantic proof.`
+  [plan graph kinds &opt options]
+  (try
+    (and (struct? plan) (true? (field plan :ok))
+         (= (field plan :basis) (snapshot graph kinds options)))
+    ([_] false)))
+
+(defn select
+  `Compatibility adapter for the verified standalone C leaf. Preserve its
+  [phi choices, diagnostic decisions] contract and topological group labels.`
+  [rows order bodies kinds]
+  (def ids @[])
+  (each block order
+    (each row (bodies block) (array/push ids (row :id))))
+  (def opts (configuration rows nil))
+  (def plan (solve-storage (map snapshot-row rows) kinds ids opts))
+  [(merge @{} (plan :choices)) (plan :representations)])
