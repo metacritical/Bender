@@ -85,14 +85,15 @@ cmp "$root/unset/image.c.registry.sorted" "$root/off/image.c.registry.sorted"
 
 native="$root/on/image-native/native.c"
 # Check each complete emitted body, including entry and return contracts.
-for name in tuple array copy size dynamic dynamic-in dynamic-call; do
+for name in tuple array copy size dynamic dynamic-in dynamic-call \
+    mutate mutate-order mutate-boxed mutate-size mutate-copy; do
     id=$(awk -v name="wpo-scalar-$name" '$2 == name {print $1}' "$root/on/image-native/native-executors.txt")
     [ -n "$id" ]
     sed -n "/^static BenderNativeStep nx_$id(/,/^}/p" "$native" >"$root/$name.c"
     grep -q 'WPO scalar eliminated allocation at PC ' "$root/$name.c"
     grep -q 'if (\*pc != d->bytecode ||' "$root/$name.c"
     grep -q "nx_${id}_ops +=" "$root/$name.c"
-    if grep -Eq 'bender_(array|tuple|fiber_push|native_young)|nf_gate' "$root/$name.c"; then
+    if grep -Eq 'bender_(array|tuple|fiber_push|native_young|put|gc_barrier)|nf_gate' "$root/$name.c"; then
         echo "WPO scalar: an allocator, push, or GC gate remains in the $name executor" >&2
         exit 1
     fi
@@ -113,15 +114,31 @@ if grep -q 'nx_wpo_scalar_numeric' "$root/dynamic.c"; then
     echo 'WPO scalar: the boxed dynamic array executor still guards its payload tags' >&2
     exit 1
 fi
-[ "$(grep -c 'WPO scalar eliminated allocation' "$native")" -eq 8 ]
+[ "$(grep -c 'WPO scalar eliminated allocation' "$native")" -eq 14 ]
+[ "$(grep -c 'Bender fields' "$root/mutate-order.c")" -eq 2 ]
+grep -Eq 'fields[0-9]+\[i[0-9]+\] = ' "$root/mutate-order.c"
+grep -Eq 'fields[0-9]+\[1\] = ' "$root/mutate-order.c"
+grep -q 'bender_native_poll_consume(1)' "$root/mutate-order.c"
+grep -Fq 'nx_wpo_scalar_immediate(s[2])' "$root/mutate-boxed.c"
+[ "$(grep -c 'nx_wpo_scalar_immediate' "$root/mutate-boxed.c")" -eq 1 ]
+[ "$(grep -c 'nx_wpo_scalar_immediate' "$root/mutate-copy.c")" -eq 2 ]
+grep -q 'nx_wpo_scalar_index' "$root/mutate-size.c"
+grep -q 'bender_wrap_integer(2)' "$root/mutate-size.c"
+if grep -q 'Bender fields' "$root/mutate.c" "$root/mutate-size.c"; then
+    echo 'WPO scalar: forwarded stores and length folding retain C array storage' >&2
+    exit 1
+fi
 
 # Call the same production-generated descriptors with controlled VM state.
 dynamic_id=$(awk '$2 == "wpo-scalar-dynamic" {print $1}' "$root/on/image-native/native-executors.txt")
 in_id=$(awk '$2 == "wpo-scalar-dynamic-in" {print $1}' "$root/on/image-native/native-executors.txt")
 call_id=$(awk '$2 == "wpo-scalar-dynamic-call" {print $1}' "$root/on/image-native/native-executors.txt")
+mutation_id=$(awk '$2 == "wpo-scalar-mutate-order" {print $1}' "$root/on/image-native/native-executors.txt")
+mutation_boxed_id=$(awk '$2 == "wpo-scalar-mutate-boxed" {print $1}' "$root/on/image-native/native-executors.txt")
 "${CC:-cc}" -std=c99 -O2 -ffp-contract=off -fno-fast-math -UNDEBUG \
     -Ibuild -Isrc/include -Isrc/conf -iquote src/core -I"$root/on/image-native" \
     -DDYNAMIC_CODE="nx_${dynamic_id}_code" -DIN_CODE="nx_${in_id}_code" -DCALL_CODE="nx_${call_id}_code" \
+    -DMUTATION_CODE="nx_${mutation_id}_code" -DMUTATION_BOXED_CODE="nx_${mutation_boxed_id}_code" \
     test/wpo-scalar-guards.c build/libbender.a ${WPO_SCALAR_CLIBS:--lm -ldl -lpthread} -o "$root/guards"
 "$root/guards"
 
@@ -139,7 +156,7 @@ run() {
     diff -u "$root/vm.$case_name.err" "$root/$label.$case_name.err"
 }
 
-for case_name in local dynamic escaping refuse gc polls; do
+for case_name in local dynamic mutation mutation-refuse escaping refuse gc polls; do
     run vm vm "$case_name"
     run off off "$case_name"
     run on on "$case_name"
@@ -147,6 +164,7 @@ for case_name in local dynamic escaping refuse gc polls; do
 done
 run on verified gc BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
 run on verified dynamic BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
+run on verified mutation BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
 
 python3 - "$root" <<'PY'
 import json
@@ -167,10 +185,7 @@ def report(mode, case):
 
 def scalar_ops(data):
     return {row["name"]: row["ops"] for row in data["top_native_ops"]
-            if row["name"] in {
-                "wpo-scalar-tuple", "wpo-scalar-array", "wpo-scalar-copy", "wpo-scalar-size",
-                "wpo-scalar-dynamic", "wpo-scalar-dynamic-in", "wpo-scalar-dynamic-call",
-            }}
+            if row["name"].startswith("wpo-scalar-") and row["ops"]}
 
 on = report("on", "local")
 off = report("off", "local")
@@ -179,12 +194,13 @@ ops = scalar_ops(on)
 assert ops == {"wpo-scalar-tuple": 1200, "wpo-scalar-array": 1446, "wpo-scalar-copy": 16,
                "wpo-scalar-size": 96}, ops
 for mode in ("off", "forced"):
-    for case in ("local", "dynamic", "escaping", "refuse", "gc", "polls"):
+    for case in ("local", "dynamic", "mutation", "mutation-refuse", "escaping", "refuse", "gc", "polls"):
         assert not scalar_ops(report(mode, case)), (mode, case)
 assert not scalar_ops(report("on", "escaping"))
 assert not scalar_ops(report("on", "refuse"))
 assert scalar_ops(report("on", "polls")).get("wpo-scalar-tuple", 0)
 assert scalar_ops(report("on", "polls")).get("wpo-scalar-dynamic-call", 0)
+assert scalar_ops(report("on", "polls")).get("wpo-scalar-mutate-order", 0)
 assert forced["deterministic"]["native_boundary_exits"] >= 517
 for baseline in (off, forced):
     eliminated = baseline["advisory_gc"]["allocations"] - on["advisory_gc"]["allocations"]
@@ -209,4 +225,22 @@ for mode in ("on", "off", "forced", "verified"):
     assert report(mode, "gc")["advisory_gc"]["major_cycles"] > 0
 print(f"WPO dynamic reads: {dynamic['allocations']} allocations; "
       "514 eliminated against both disabled and forced fallback")
+
+mutation = report("on", "mutation")["advisory_gc"]
+ops = scalar_ops(report("on", "mutation"))
+assert ops == {"wpo-scalar-mutate": 640, "wpo-scalar-mutate-order": 2176,
+               "wpo-scalar-mutate-boxed": 12, "wpo-scalar-mutate-size": 768,
+               "wpo-scalar-mutate-copy": 768}, ops
+assert scalar_ops(report("verified", "mutation")) == ops
+refused = report("on", "mutation-refuse")
+assert not scalar_ops(refused)
+for mode in ("off", "forced"):
+    baseline = report(mode, "mutation")["advisory_gc"]
+    # 128 calls to four shapes, including one that builds two arrays,
+    # and two individual boxed calls.
+    assert baseline["allocations"] - mutation["allocations"] == 642, (mode, baseline, mutation)
+    assert baseline["requested_bytes"] > mutation["requested_bytes"]
+    assert report(mode, "mutation-refuse")["advisory_gc"]["allocations"] == refused["advisory_gc"]["allocations"]
+print(f"WPO array mutation: {mutation['allocations']} allocations; "
+      "642 eliminated against both disabled and forced fallback")
 PY

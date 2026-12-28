@@ -15,7 +15,8 @@
     (def facts (escape/analyze d graph (ssa/analyze graph)))
     (def plan (proof/verify d))
     (put seen name true)
-    (assert (= (if (= name "wpo-scalar-dynamic-call") 2 1) (length facts)) name)
+    (assert (= (if (index-of name ["wpo-scalar-dynamic-call" "wpo-scalar-mutate-order"]) 2 1)
+               (length facts)) name)
     (cond
       (index-of name ["wpo-scalar-tuple" "wpo-scalar-array" "wpo-scalar-copy" "wpo-scalar-size"])
       (do
@@ -29,10 +30,22 @@
       (do
         (def callable (= name "wpo-scalar-dynamic-call"))
         (assert (= (if callable 2 1) (length (plan :allocations)) (length (plan :index-guards))) name)
-        (assert (= (if callable 1 0) (plan :polls)) name)
-        (assert (= (= name "wpo-scalar-dynamic") (plan :boxed)) name))
+         (assert (= (if callable 1 0) (plan :polls)) name)
+         (assert (= (= name "wpo-scalar-dynamic") (plan :boxed)) name))
+      (index-of name ["wpo-scalar-mutate" "wpo-scalar-mutate-order" "wpo-scalar-mutate-boxed"
+                      "wpo-scalar-mutate-size" "wpo-scalar-mutate-copy"])
+      (do
+        (def ordered (= name "wpo-scalar-mutate-order"))
+        (assert (= (if ordered 2 1) (length (plan :allocations))) name)
+        (assert (= (not ordered) (plan :boxed)) name)
+        (assert (= (if ordered 1 0) (plan :polls)) name)
+        (def stores (filter |(= :stack-write ($ :op)) (plan :lowered)))
+        (assert (= (if ordered 2 1) (length stores)) name)
+        (assert (= :escapes (facts ((first stores) :object))) name)
+        (when (= name "wpo-scalar-mutate-copy")
+          (assert (= 3 (plan :write-inputs)) "either read source can reach a store")))
       (assert (nil? plan) name))))
-(assert (= 11 (length seen)) "all positive and negative fixture definitions checked")
+(assert (= 16 (length seen)) "all positive and negative fixture definitions checked")
 (def snapshot
   (asm '{:arity 3 :slotcount 5 :bytecode
         [(push2 0 1) (ldi 0 42) (mkbtp 3) (movf 3 4) (ldi 3 9) (get 0 4 2) (ret 0)]}))
@@ -49,4 +62,33 @@
 (assert (proof/verify (disasm (asm '{:arity 1 :bytecode [(push 0) (mkbtp 1) (len 2 1) (ret 2)]}))))
 (assert (nil? (proof/verify (disasm (fn [x] (length x))))))
 (assert (nil? (proof/verify (disasm (fn [x] (def a @[x]) (put a 1 x) (length a))))))
+
+# A forward alias carries the original object through slot reuse. A constant
+# read snapshots the old value before the write changes that object's field.
+(def mutation
+  (asm '{:arity 2 :slotcount 8 :bytecode
+        [(push2 0 1) (mkarr 2) (movf 2 3) (ldi 2 42)
+         (geti 4 3 0) (puti 3 1 0) (geti 5 3 0) (sub 6 5 4) (ret 6)]}))
+(def mutation-plan (proof/verify (disasm mutation)))
+(assert (deep= {:pc 7 :op 'sub :lhs -2 :rhs -1}
+               (last (mutation-plan :lowered))))
+(assert (= 12 (mutation 17 29)))
+
+(def dead-write
+  (asm '{:arity 2 :slotcount 4 :bytecode
+        [(push 0) (mkarr 2) (geti 3 2 0) (put 2 1 0) (ret 3)]}))
+(def dead-write-plan (proof/verify (disasm dead-write)))
+(assert (deep= @[{:pc 3 :input -2 :size 1}] (dead-write-plan :index-guards)))
+(assert (= 3 (dead-write-plan :last-commit)))
+(assert (= -1 (dead-write-plan :result)))
+(assert (= 17 (dead-write 17 -0.0)))
+
+(each f [(fn [x] (def a [x]) (put a 0 x) (get a 0))
+         (fn [x] (def a @[x]) (put a 0 a) (get a 0))
+         (fn [x] (def a @[x]) (put a a x) (get a 0))
+         (fn [x] (def a @[x]) (def b @[x]) (put a 0 b) (get a 0))
+         (fn [x] (def a @[x]) (put a 0 x) (= a @[x]))
+         (fn [x i] (def a @[x]) (put a (+ i 1) x) (get a 0))
+         (fn [x i] (def a @[x]) (put a i false) (+ 1 (get a 0)))]
+  (assert (nil? (proof/verify (disasm f)))))
 (end-suite)

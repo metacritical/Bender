@@ -1,7 +1,7 @@
 # AI-authored Phase 7B. An entry-only descriptor: the existing runtime exact
 # descriptor check precedes this body, and every refusal leaves PC zero and
-# the original frame untouched. Dynamic reads use fixed-size C backing storage
-# with no GC header; the ordinary VM return machinery sees only the result.
+# the original frame untouched. Virtual array fields use reaching scalars or
+# fixed-size C backing storage; the VM return machinery sees only the result.
 (import ./native-aggregate-proof :as proof)
 (import ./native-gen :as gen)
 
@@ -22,6 +22,7 @@
 /* Original pushes have enough capacity and the allocation-free body cannot
  * collect. Refuse if any removed checkpoint could collect even accounting
  * for the original small births and a possible sync of the young cursors.
+ * Verified writes only overwrite existing slots with GC immediates.
  * Each birth fits a slab page including separate array storage. Cursor
  * sync can charge at most one existing page per class; growing live block
  * counts can only raise the full/global thresholds. */
@@ -62,6 +63,17 @@ static inline int nx_wpo_scalar_numeric(Bender value, int bounded) {
     return !bounded || magnitude <= UINT64_C(0x43f0000000000000);
 }
 
+/* Same no-reference tags as the VM array barrier. A reference store may
+ * record a cross-heap edge or raise a strict-export error, even if the
+ * receiving array itself is local. Leave those stores to the VM. */
+static inline int nx_wpo_scalar_immediate(Bender value) {
+    return nx_wpo_scalar_numeric(value, 0) ||
+           bender_checktype(value, BENDER_NIL) ||
+           bender_checktype(value, BENDER_BOOLEAN) ||
+           bender_checktype(value, BENDER_CFUNCTION) ||
+           bender_checktype(value, BENDER_POINTER);
+}
+
 /* Match only the four admitted indices (including either sign of zero).
  * Use bits so a failed preflight cannot cause a floating-point exception,
  * even on a signaling NaN or a boxed non-number. */
@@ -86,27 +98,37 @@ static inline int nx_wpo_scalar_index(Bender value) {
 (defn- vname [pc]
   (if (< pc 0) (string "a" (- -1 pc)) (string "v" pc)))
 
+(defn- field-ref [{:pc pc :object object :index index}]
+  (string "fields" object "[" (if (< index 0) (string "i" pc) index) "]"))
+
 (defn- emit-body [out tag d plan]
   (def lowered (plan :lowered))
   (def index-guards (plan :index-guards))
   (def reads @{})
   (def storage @{})
+  (def live-writes @{})
   (def doubles @{})
   (defn numeric [id]
     (or (doubles id) (string "bender_unwrap_number(" (vname id) ")")))
   (defn boxed [id]
     (if (doubles id) (string "bender_wrap_number(" (doubles id) ")") (vname id)))
   (put reads (plan :result) true)
-  # Walk back through reaching values. Dead indexed reads still have entry
-  # guards (in/call can raise), but their C backing need not be materialized.
+  # Walk back through reaching values. A live stack read needs the preceding
+  # writes to that object, in bytecode order. Forwarded constant-index reads
+  # need only their reaching scalar. Keep every entry guard even for dead
+  # accesses, since out-of-range or non-integer indices can grow or raise.
   (each row (reverse lowered)
+    (def {:pc pc :op op :object object :value stored} row)
     (cond
-      (get proof/arithmetic (row :op))
+      (get proof/arithmetic op)
       (do (put reads (row :lhs) true)
           (when (not (nil? (row :rhs))) (put reads (row :rhs) true)))
-      (and (= :stack-read (row :op)) (get reads (row :pc)))
-      (put storage (row :object) true)
-      (get storage (row :pc))
+      (and (= :stack-read op) (get reads pc))
+      (put storage object true)
+      (and (= :stack-write op) (get storage object))
+      (do (put live-writes pc true)
+          (put reads stored true))
+      (get storage pc)
       (each field (row :fields) (put reads field true))))
   (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
   (when (plan :arithmetic)
@@ -131,7 +153,9 @@ static inline int nx_wpo_scalar_index(Bender value) {
     (out "  if (FLT_EVAL_METHOD != 0 || fegetround() != FE_TONEAREST) goto refuse;"))
   (out "  Bender *s = f->data + f->frame;")
   (each arg (range (d :arity))
-    (unless (plan :boxed)
+    (if (plan :boxed)
+      (unless (zero? (band (plan :write-inputs) (blshift 1 arg)))
+        (out "  if (!nx_wpo_scalar_immediate(s[" (string arg) "])) goto refuse;"))
       (out "  if (!nx_wpo_scalar_numeric(s[" (string arg) "], "
            (if (plan :arithmetic) "1" "0") ")) goto refuse;"))
     (when (get reads (- -1 arg))
@@ -158,6 +182,8 @@ static inline int nx_wpo_scalar_index(Bender value) {
         # Dead arithmetic must still raise the VM's FP exceptions.
         (out "  " (if (reads k) "nx_scalar_f64 " "volatile double ") name " = " x " " sym " " y ";")
         (if (reads k) (put doubles k name) (out "  (void)" name ";")))
+      (live-writes k)
+      (out "  " (field-ref row) " = " (boxed (row :value)) ";")
       (get storage k)
       # Boxed fields are borrowed from the rooted frame, or are immediates.
       # No poll trip, GC, or user code can run before the selected value is
@@ -167,9 +193,12 @@ static inline int nx_wpo_scalar_index(Bender value) {
       (get reads k)
       (out "  Bender " v " = "
            (case op
-             :stack-read (string "fields" (row :object) "[i" k "]")
+             :stack-read (field-ref row)
              'ldi (string "bender_wrap_integer(" arg ")")
-             'ldc (string "d->constants[" arg "]"))
+             'ldc (string "d->constants[" arg "]")
+             'ldn "bender_wrap_nil()"
+             'ldt "bender_wrap_true()"
+             'ldf "bender_wrap_false()")
            ";")))
   (out "  s[" (string (plan :return-slot)) "] = " (boxed (plan :result)) ";")
   (out "  bender_native_set_pc(f, d->bytecode + " (string (plan :last-commit)) ");")

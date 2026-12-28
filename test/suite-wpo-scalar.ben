@@ -21,6 +21,37 @@
   (put pair 0 y)
   (get pair 0))
 
+(defn wpo-scalar-mutate-order [x y i j]
+  (var array @[x y])
+  (def alias array)
+  (set array @[y x])
+  (def before (get alias j))
+  (put alias i 7)
+  (def middle (in alias 0))
+  (put alias 1 y)
+  (+ (* before 100) (* middle 10) (alias j) (get array i)))
+
+(defn wpo-scalar-mutate-boxed [payload i value]
+  (def array @[payload nil])
+  (put array i value)
+  (get array 0))
+
+(defn wpo-scalar-mutate-size [payload i]
+  (def array @[payload 0])
+  (put array i false)
+  (length array))
+
+(defn wpo-scalar-mutate-copy [x y i j]
+  (def array @[x y])
+  (def picked (get array i))
+  (put array j picked)
+  (get array 1))
+
+(defn wpo-scalar-mutate-return [x y]
+  (def array @[x y])
+  (put array 0 y)
+  array)
+
 (defn wpo-scalar-dynamic [w x y z i]
   (get @[w x y z] i))
 
@@ -64,7 +95,9 @@
   (put first 0 33)
   (assert (= 33 (first 0)))
   (assert (= 11 (second 0)))
-  (assert (= 2 (wpo-scalar-mutate 1 2)))
+  (def mutated (wpo-scalar-mutate-return 1 2))
+  (assert (deep= @[2 2] mutated))
+  (assert (not= mutated (wpo-scalar-mutate-return 1 2)))
   (def sink @[nil])
   (assert (= 23 (wpo-scalar-retained 23 29 sink)))
   (gccollect)
@@ -87,6 +120,45 @@
   (gccollect)
   (assert (deep= @["alive"] kept))
   (print "dynamic indices, boxed identity, and survival"))
+
+(defn check-mutation []
+  (def expected [[583 682] [560 661]])
+  (for n 0 128
+    (def i (band n 1))
+    (def j (band (brshift n 1) 1))
+    (assert (= (+ n 1) (wpo-scalar-mutate n (+ n 1))))
+    (assert (= ((expected i) j) (wpo-scalar-mutate-order 5 6 i j)))
+    (assert (= 2 (wpo-scalar-mutate-size :payload i)))
+    (assert (= (if (= j 0) 6 (+ 5 i)) (wpo-scalar-mutate-copy 5 6 i j))))
+  (def kept
+    (do (def payload @["still alive"])
+        (def result (wpo-scalar-mutate-boxed payload 1 true))
+        (assert (= payload result))
+        result))
+  (assert (= (wpo-scalar-mutate-boxed :overwritten -0.0 false) false))
+  (gccollect)
+  (assert (deep= @["still alive"] kept))
+  (print "array mutation through aliases, snapshots, and boxed values"))
+
+(defn check-mutation-refusal []
+  (assert (= 4 (wpo-scalar-mutate-size :payload 3)))
+  (assert (= 6 (wpo-scalar-mutate-copy 5 6 0 3)))
+  (def payload @["heap reference"])
+  (assert (= payload (wpo-scalar-mutate-boxed nil 0 payload)))
+  (assert (= payload (wpo-scalar-mutate-copy payload 6 0 1)))
+  (each key [-1 0.5 :bad math/inf math/nan]
+    (def f (fiber/new (fn [] (wpo-scalar-mutate-size :payload key)) :e))
+    (def msg (resume f))
+    (assert (= :error (fiber/status f)))
+    (printf "write index failure %q" msg))
+  (debug/fbreak wpo-scalar-mutate 2)
+  (def stopped (fiber/new (fn [] (wpo-scalar-mutate 5 6)) :d))
+  (resume stopped)
+  (assert (= :debug (fiber/status stopped)))
+  (assert (= 2 (get-in (debug/stack stopped) [0 :pc])))
+  (debug/unfbreak wpo-scalar-mutate 2)
+  (assert (= 6 (resume stopped)))
+  (print "array growth and reference stores"))
 
 (defn check-refusal []
   (assert (= 2 (wpo-scalar-size :opaque nil)))
@@ -122,6 +194,7 @@
   (for i 0 100
     (def pair (wpo-scalar-return i 3))
     (assert (= pair (wpo-scalar-dynamic nil :unused pair false 2)))
+    (assert (= pair (wpo-scalar-mutate-boxed pair 1 nil)))
     (+= total (wpo-scalar-array (pair 0) (pair 1))))
   (gccollect)
   (gcsetinterval interval)
@@ -136,9 +209,10 @@
   (ev/timeslice true)
   (ev/go (fn []
            (var total 0)
-           (for i 0 2000
-             (+= total (wpo-scalar-tuple i 2))
-             (+= total (wpo-scalar-dynamic-call i 2 (band i 1))))
+            (for i 0 2000
+              (+= total (wpo-scalar-tuple i 2))
+              (+= total (wpo-scalar-dynamic-call i 2 (band i 1)))
+              (assert (= 682 (wpo-scalar-mutate-order 5 6 0 1))))
            (ev/give done total)))
   (ev/go (fn [] (ev/give contender true)))
   (assert (= 4006000 (ev/take done)))
@@ -150,9 +224,12 @@
 (case (get (dyn :args) 1)
   "local" (check-local)
   "dynamic" (check-dynamic)
+  "mutation" (check-mutation)
+  "mutation-refuse" (check-mutation-refusal)
   "escaping" (check-escaping)
   "refuse" (check-refusal)
   "gc" (check-gc)
   "polls" (check-polls)
   "defs" nil
-  (do (check-local) (check-dynamic) (check-escaping) (check-refusal) (check-gc) (check-polls)))
+  (do (check-local) (check-dynamic) (check-mutation) (check-mutation-refusal)
+      (check-escaping) (check-refusal) (check-gc) (check-polls)))

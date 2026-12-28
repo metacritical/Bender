@@ -1,7 +1,7 @@
-# AI-authored Phase 7B. Independently check original words and replay reaching
-# values and the argument stack. The allowlist permits only copies, length
-# and indexed reads of a virtual aggregate. A dynamic index must reach from
-# an entry argument so its guard can run before any observable effects.
+# AI-authored. Replay reaching values and the argument stack from original
+# words. Only copies, length, indexed reads and in-bounds writes to fresh
+# arrays may use a virtual aggregate. Dynamic indices must reach from entry
+# arguments so all guards can run before any observable effects.
 (import ./native-tvec-decode :as decode)
 (import ./wpo/cfg)
 (import ./wpo/ssa)
@@ -15,6 +15,7 @@
 (def- push-ops '{push true push2 true push3 true})
 (def- read-ops '{get true in true geti true inim true calli true call1 true callk true})
 (def- call-reads '{calli true call1 true callk true})
+(def- write-ops '{put true puti true})
 # NEEDSENV, VARARG, STRUCTARG, NAMEDARGS, and the runtime FFI alias bit.
 (def- excluded-flags 0x0D030000)
 (def input-limit 18446744073709551616)
@@ -39,26 +40,33 @@
 (defn- small-number? [value]
   (and (number? value) (<= (math/abs value) input-limit)))
 
-(defn- value [pc exponent &opt literal]
-  {:pc pc :exponent exponent :literal literal})
+(defn- value [pc exponent &opt literal inputs non-numeric]
+  # Entry bitmask for the write-barrier guard. Even under numeric entry
+  # guards, a known nonnumeric literal cannot feed an unboxed operation.
+  {:pc pc :exponent exponent :literal literal :inputs (or inputs 0) :non-numeric non-numeric})
 
-(defn- read-index [row object slots constants pending]
-  (def {:op op :args args :uses uses} row)
-  (decode/check (and object (object :fields)) :unproven-read-receiver)
-  (when (get call-reads op)
-    (decode/check (empty? pending) :pending-call-arguments))
-  (def from-slot (when (get '{get true in true call1 true} op)
+(defn- access-index [row fields slots constants guards]
+  (def {:op op :args args :uses uses :pc pc} row)
+  (def from-slot (when (get '{get true in true call1 true put true} op)
                    (scalar (get slots (uses 1)))))
-  (def key (if from-slot (from-slot :literal)
-             (if (= op 'callk) (constants (args 2)) (args 2))))
+  (def index (if from-slot (from-slot :literal)
+               (if (= op 'callk) (constants (args 2)) (args 2))))
+  (def size (length fields))
   # Negative values in the plan identify reaching argument slots, not indices.
-  (if (nil? key)
+  (if (nil? index)
     (do
       (decode/check (and from-slot (< (from-slot :pc) 0)) :unproven-dynamic-index)
+      (array/push guards {:pc pc :input (from-slot :pc) :size size})
       (from-slot :pc))
     (do
-      (decode/check (decode/nat? key (- (length (object :fields)) 1)) :unproven-read-index)
-      key)))
+      (decode/check (decode/nat? index (- size 1)) :unproven-index)
+      index)))
+
+(defn- combine-values [lhs rhs]
+  # A dynamic read or write merges the possible field values. Keep the
+  # bounds and entry input provenance, but drop any single reaching value.
+  (value nil (max (lhs :exponent) (rhs :exponent)) nil
+         (bor (lhs :inputs) (rhs :inputs)) (or (lhs :non-numeric) (rhs :non-numeric))))
 
 (defn- scan [d]
   (def rows (map (fn [pc] (decode/decode d pc)) (range (length (d :bytecode-words)))))
@@ -69,7 +77,7 @@
   (def lowered @[])
   (def allocations @[])
   (def index-guards @[])
-  (def read-allocations @{})
+  (def used-allocations @{})
   (def length-reads @{})
   (var pending @[])
   (var max-push 0)
@@ -77,7 +85,10 @@
   (var last-commit nil)
   (var result nil)
   (var has-arithmetic false)
-  (each slot (range (d :arity)) (put slots slot (value (- -1 slot) 64)))
+  (var has-write false)
+  (var write-inputs 0)
+  (each slot (range (d :arity))
+    (put slots slot (value (- -1 slot) 64 nil (blshift 1 slot))))
   (each row rows
     (def {:op op :pc pc :args args :defs defs :uses uses} row)
     (decode/check (= (= pc (- (length rows) 1)) (= op 'ret)) :nonterminal-return)
@@ -93,7 +104,9 @@
           (decode/check (<= max-push 4) :aggregate-too-large))
       (get allocation-ops op)
       (do (decode/check (not (empty? pending)) :empty-aggregate)
-          (put slots dst {:pc pc :fields pending})
+          # All copies of this reaching allocation share one field state.
+          # The lowered constructor separately snapshots the original push values.
+          (put slots dst {:pc pc :kind op :fields pending})
           (array/push lowered {:pc pc :op op :fields (map (fn [v] (v :pc)) pending)})
           (set pending @[])
           (array/push allocations [pc op]))
@@ -103,22 +116,40 @@
         (decode/check (and object (object :fields)) :unproven-length)
         (def size (length (object :fields)))
         (put length-reads (object :pc) true)
-        (put read-allocations (object :pc) true)
+        (put used-allocations (object :pc) true)
         (put slots dst (value pc 3 size))
         (array/push lowered {:pc pc :op 'ldi :arg size})
         (set last-commit pc))
       (get read-ops op)
       (do (def object (get slots (uses 0)))
-          (def key (read-index row object slots constants pending))
+          (decode/check (and object (object :fields)) :unproven-read-receiver)
+          (when (get call-reads op)
+            (decode/check (empty? pending) :pending-call-arguments))
           (def fields (object :fields))
-          (if (< key 0)
+          (def index (access-index row fields slots constants index-guards))
+          (def field (if (< index 0) (reduce combine-values (first fields) fields) (fields index)))
+          (if (and (>= index 0) (not (nil? (field :pc))))
+            (put slots dst field)
             (do
-              (array/push index-guards {:pc pc :input key :size (length fields)})
-              (array/push lowered {:pc pc :op :stack-read :object (object :pc)})
-              (put slots dst (value pc (max #@(map (fn [v] (v :exponent)) fields)))))
-            (put slots dst (fields key)))
-          (put read-allocations (object :pc) true)
+              (array/push lowered {:pc pc :op :stack-read :object (object :pc) :index index})
+              (put slots dst (value pc (field :exponent) nil (field :inputs) (field :non-numeric)))))
+          (put used-allocations (object :pc) true)
           (when (get call-reads op) (++ polls))
+          (set last-commit pc))
+      (get write-ops op)
+      (do (def object (get slots (uses 0)))
+          (decode/check (and object (= 'mkarr (object :kind))) :unproven-write-receiver)
+          (def fields (object :fields))
+          (def index (access-index row fields slots constants index-guards))
+          (def stored (scalar (get slots (last uses))))
+          (array/push lowered {:pc pc :op :stack-write :object (object :pc)
+                               :index index :value (stored :pc)})
+          (if (< index 0)
+            (eachp [i field] fields (put fields i (combine-values field stored)))
+            (put fields index stored))
+          (put used-allocations (object :pc) true)
+          (set write-inputs (bor write-inputs (stored :inputs)))
+          (set has-write true)
           (set last-commit pc))
       (get '{movn true movf true} op)
       (do (def src (get slots (uses 0)))
@@ -129,9 +160,13 @@
           (decode/check (small-number? literal) :unsupported-numeric-constant)
           (put slots dst (value pc 64 literal))
           (array/push lowered {:pc pc :op op :arg (args 1)}))
+      (get '{ldn true ldt true ldf true} op)
+      (do (put slots dst (value pc 0 nil 0 true))
+          (array/push lowered {:pc pc :op op}))
       (get arithmetic op)
       (do (def lhs (scalar (get slots (uses 0))))
           (def rhs (if (= 2 (length uses)) (scalar (get slots (uses 1)))))
+          (decode/check (not (or (lhs :non-numeric) (get rhs :non-numeric))) :non-numeric-arithmetic)
           (def right-bound (if rhs (rhs :exponent) 7))
           (def sym (arithmetic op))
           # No NaN can arise: inputs are bounded and each result remains
@@ -145,10 +180,11 @@
           (set has-arithmetic true))
       (error :unsupported-scalar-op)))
   (decode/check (and (not (empty? allocations))
-                     (= (length read-allocations) (length allocations))) :unread-allocation)
-  # Length folding requires both an exact constructor stack and an
-  # independent local-visibility result at that original allocation PC.
-  (unless (empty? length-reads)
+                     (= (length used-allocations) (length allocations))) :unused-allocation)
+  # Keep the independent length cross-check for the legacy read-only path.
+  # General SSA treats writes as exposure. Here the original-word replay
+  # proves all writes are in-bounds, hence they cannot change the extent.
+  (unless (or has-write (empty? length-reads))
     (def graph (cfg/build d))
     (def visibility (escape/analyze d graph (ssa/analyze graph)))
     (each pc (keys length-reads)
@@ -156,11 +192,11 @@
   {:result (result :pc) :return-slot (((last rows) :args) 0)
    :ret-pc (- (length rows) 1) :last-commit last-commit
    :polls polls :allocations allocations :stack max-push
-   :index-guards index-guards
-   # Array copies and lookups cannot hash a value or invoke a payload method.
-   # Keep the numeric guard for tuple hashing (abstract hooks, signaling
-   # NaNs) and for the existing bounded arithmetic path.
-   :boxed (and (not (empty? index-guards)) (not has-arithmetic)
+   :index-guards index-guards :write-inputs write-inputs
+   # Array copies and lookups can carry boxed payloads. Guard any inputs
+   # that can reach a store separately to preserve write-barrier behavior.
+   # Tuple hashing and arithmetic retain the all-numeric entry requirement.
+   :boxed (and (or has-write (not (empty? index-guards))) (not has-arithmetic)
                (every? (map (fn [[_ op]] (= op 'mkarr)) allocations)))
    :arithmetic has-arithmetic :lowered lowered})
 

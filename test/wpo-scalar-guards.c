@@ -99,6 +99,55 @@ static void check_fp_refusal(BenderTable *env, const char *name, const Bender *a
     bender_gcunroot(bender_wrap_fiber(f));
 }
 
+static void check_mutation(BenderTable *env) {
+    Bender args[] = {bender_wrap_integer(5), bender_wrap_integer(6),
+                     bender_wrap_integer(0), bender_wrap_integer(1)};
+    BenderFiber *f = new_fiber(env, "wpo-scalar-mutate-order", args, &MUTATION_CODE);
+    bender_vm.fiber = f;
+    bender_collect();
+    bender_vm.quantum = 2;
+    bender_vm.quantum_remaining = 1;
+    expect_refusal(f, &MUTATION_CODE);
+    bender_vm.quantum_remaining = 2;
+
+    f->data[f->frame + 2] = bender_wrap_integer(4);
+    expect_refusal(f, &MUTATION_CODE);
+    f->data[f->frame + 2] = args[2];
+    size_t pressure = bender_vm.next_collection;
+    bender_vm.next_collection = bender_vm.gc_interval + bender_vm.gc_major_live_blocks * BENDER_FULL_SCALE;
+    expect_refusal(f, &MUTATION_CODE);
+    bender_vm.next_collection = pressure;
+
+    BenderFuncDef *d = bender_fiber_frame(f)->func->def;
+    uint32_t *pc = d->bytecode;
+    uint64_t allocations = bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS);
+    assert(MUTATION_CODE.execute(f, d, &pc) == BENDER_NATIVE_VM);
+    assert(pc == d->bytecode + d->bytecode_length - 1);
+    assert(bender_fiber_frame(f)->pc == d->bytecode + 13);
+    assert(bender_vm.quantum_remaining == 1);
+    assert(bender_unwrap_number(f->data[f->frame + (*pc >> 8)]) == 682);
+    assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS) == allocations);
+    bender_vm.quantum = bender_vm.quantum_remaining = 0;
+    bender_vm.fiber = NULL;
+    bender_gcunroot(bender_wrap_fiber(f));
+}
+
+static void check_reference_store(BenderTable *env) {
+    Bender payload = bender_wrap_array(bender_array(0));
+    Bender args[] = {bender_wrap_nil(), bender_wrap_integer(0), payload};
+    BenderFiber *f = new_fiber(env, "wpo-scalar-mutate-boxed", args, &MUTATION_BOXED_CODE);
+    bender_vm.fiber = f;
+    bender_collect();
+    expect_refusal(f, &MUTATION_BOXED_CODE);
+    bender_vm.fiber = NULL;
+    uint64_t allocations = bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS);
+    Bender value;
+    assert(bender_continue(f, bender_wrap_nil(), &value) == BENDER_SIGNAL_OK);
+    assert(bender_equals(value, payload));
+    assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS) > allocations);
+    bender_gcunroot(bender_wrap_fiber(f));
+}
+
 int main(void) {
     assert(nx_wpo_scalar_numeric(bender_wrap_number(0x1p-1074), 1));
     assert(!nx_wpo_scalar_numeric(bender_wrap_nil(), 0));
@@ -106,11 +155,15 @@ int main(void) {
     assert(nx_wpo_scalar_index(bender_wrap_number(-0.0)) == 0);
     assert(nx_wpo_scalar_index(bender_wrap_number(3)) == 3);
     assert(nx_wpo_scalar_index(bender_wrap_number(0.5)) == -1);
+    assert(nx_wpo_scalar_immediate(bender_wrap_nil()));
+    assert(nx_wpo_scalar_immediate(bender_wrap_boolean(0)));
     bender_native_work_counters(1);
     assert(!bender_init());
     bender_native_registry_add(&DYNAMIC_CODE);
     bender_native_registry_add(&IN_CODE);
     bender_native_registry_add(&CALL_CODE);
+    bender_native_registry_add(&MUTATION_CODE);
+    bender_native_registry_add(&MUTATION_BOXED_CODE);
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
     Bender result;
@@ -124,6 +177,8 @@ int main(void) {
     BenderTable *fixture = bender_unwrap_table(result);
     check_gc(fixture);
     check_poll_and_stack(fixture);
+    check_mutation(fixture);
+    check_reference_store(fixture);
     /* Adding one to 2^53 would set inexact before the VM reports the bad index. */
     Bender arithmetic[] = {bender_wrap_number(0x1p53), bender_wrap_integer(4), bender_wrap_integer(2)};
     check_fp_refusal(fixture, "wpo-scalar-dynamic-in", arithmetic, &IN_CODE);
@@ -131,8 +186,10 @@ int main(void) {
     Bender signaling[] = {bender_wrap_nil(), bender_wrap_nil(), bender_wrap_nil(), bender_wrap_nil(),
                           bender_nanbox_from_bits(UINT64_C(0x7ff0000000000001))};
     check_fp_refusal(fixture, "wpo-scalar-dynamic", signaling, &DYNAMIC_CODE);
+    Bender signaling_store[] = {bender_wrap_nil(), bender_wrap_integer(0), signaling[4]};
+    check_fp_refusal(fixture, "wpo-scalar-mutate-boxed", signaling_store, &MUTATION_BOXED_CODE);
 #endif
     bender_deinit();
-    puts("WPO dynamic entry: GC, stack, poll and FP refusal guards preserve the frame");
+    puts("WPO scalar entries: GC, stack, poll, index, store and FP refusal guards preserve the frame");
     return 0;
 }
