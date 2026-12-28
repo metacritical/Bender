@@ -15,7 +15,9 @@ concurrency:
 jobs:
   build:
     if: github.repository == 'metacritical/Bender' && github.ref == 'refs/heads/master'
-    runs-on: macos-15
+    # The site needs the Stage 1 CLI only. Keep publication independent
+    # of ARM64 runner availability and the platform qualification matrix.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
