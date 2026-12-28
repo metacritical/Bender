@@ -70,9 +70,18 @@ supported standalone functions, the verifier checks the graph against
 the original compilation. The [representation planner](../tools/wpo/early-representation.ben)
 weighs conversions across connected numeric joins. A cheaper representation
 does not prove a value numeric. A Boolean and a number can meet in a boxed
-slot; a verified numeric path can carry doubles. The standalone C path
-accepts an acyclic subset and can refuse at entry. General loops continue
-through bytecode and the existing loop executors.
+slot; a verified numeric path can carry doubles. The opt-in standalone C
+tier also handles scalar loops when it can match every operand and poll
+to the original bytecode. It schedules simultaneous phi assignments and
+charges backedge polls only after a successful call. On refusal, the
+reference function starts at PC zero with the original arguments.
+
+The [interprocedural solver](../tools/wpo/early-inter-flow.ben) revisits
+known calls and recursive groups after rewrites. The
+[batch storage planner](../tools/wpo/early-global-storage.ben) prices
+conversions across calls and joins, keeping open interfaces boxed. The
+standalone emitter uses local storage decisions; applying batch signatures
+to native calls remains future work.
 
 Try the [standalone SSA example](compiler.md#trying-ssa-on-a-standalone-function)
 to see whether a particular input uses the verified lowering or the

@@ -447,7 +447,15 @@ For example, `(fn [x y] (if (< x y) true (= x y)))` checks both inputs
 for numbers at entry. The generated C keeps comparison results as integers
 through the branch and the join, then boxes the Boolean once at return.
 The live loader treats `false` as a successful return and reserves `nil`
-for fallback. This optimization applies to verified acyclic leaves.
+for fallback.
+
+In the live tier, a scalar `while` can also run in generated C. The
+compiler verifies its operations, operands, branch directions and poll
+sites against the original bytecode. A successful call charges the polls
+it actually encountered. An interrupt, a failed guard or an attempt to
+exceed 65,536 backedges sends the original arguments to the VM at PC zero.
+Only loops with no externally visible changes before return can use this
+recovery strategy. See the [loop measurements](benchmarks.md#stage-1-semantic-ssa-loops).
 
 The two branches can also have different representations. In
 `(fn [flag x y] (if flag (+ x y) (< x y)))` the arithmetic result is a

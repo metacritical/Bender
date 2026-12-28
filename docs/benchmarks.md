@@ -124,6 +124,28 @@ make bench-wpo-mutual ARGS="--takr $HOME/Development/Projects/stalin/benchmarks/
 The second command also requires `cc`, SBCL and Chez Scheme. Run it
 alone. The extra outlining control requires ARM64 Clang.
 
+## Stage 1 semantic SSA loops
+
+This AI-run macOS ARM64 qualification at `5ab1ce4c5` compares the opt-in
+standalone SSA tier with the JIT-disabled VM through the same coordinator.
+Each kernel ran in 12 alternating blocks. Each arm made 64 calls per
+block, with inputs from 20,000 down to 19,937. The timed region excludes
+compilation and warm-up. Both arms produced identical hexadecimal
+binary64 checksums in every block.
+
+| Kernel | Median VM | Median native SSA | Median paired speedup |
+|---|---:|---:|---:|
+| Sum of consecutive integers | 6.537 ms | 3.770 ms | 1.73× |
+| Midpoint integration of 4 / (1 + x²) | 27.975 ms | 6.278 ms | 4.46× |
+
+Both kernels recorded 768 timed native calls each, with zero misses.
+These measurements isolate loop execution. They do not estimate the
+effect of enabling application WPO or change canonical scores.
+
+[Download the 24 timing rows](../bench/results/stage1-semantic-loops-5ab1ce4c5.csv).
+To reproduce with Clang and a native-executor build, run
+`make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops`.
+
 ## Stage 1 FASTA qualification
 
 At `75c3bee90`, the AI-run macOS ARM64 comparison used the unchanged

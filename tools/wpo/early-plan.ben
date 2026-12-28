@@ -51,7 +51,8 @@
   returns the immutable plan and its original bytecode wrapper thunk. On a C
   guard miss, invoke the reference function from PC 0 with the original boxed
   arguments. Recovery recipes describe virtual allocations, not partial
-   machine state to be installed. A plan with :guards/:inline-tail takes the
+   machine state to be installed. A plan with :guards/:inline-tail or
+   :guards/:loop takes the
    original function as its private leading C ABI argument; the live tier
    supplies it for identity, stack and call-poll checks.
    Refusals contain no native artifact or key.`
