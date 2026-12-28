@@ -1,0 +1,222 @@
+# AI-authored admission regressions for original cyclic SSA captures.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-admit :as admit)
+(import ../tools/wpo/early-verify :as verifier)
+(start-suite)
+
+(def modes [nil :no-coalesce-codegen :no-superop-codegen :legacy-codegen])
+
+(defn capture [form &opt mode]
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (when mode (put env mode true))
+  (def unit (compile form env "loop-proof.ben"))
+  (assert (function? unit))
+  [(find |(= [0] ($ :path)) sink) (get-in (disasm unit) [:defs 0]) (unit)])
+
+(defn site [graph op]
+  (find |(= op ($ :op)) (graph :values)))
+
+(defn edit-row [graph row & changes]
+  (def rows (array #@(graph :values)))
+  (put rows (row :id) (assoc row #@changes))
+  (assoc graph :values rows))
+
+(defn replace-code [reference code]
+  (def compiled (disasm (asm {:arity (reference :arity) :bytecode code
+                               :constants (reference :constants)})))
+  (assoc reference :bytecode (compiled :bytecode) :bytecode-words (compiled :bytecode-words)))
+
+(defn edit-instruction [reference pc instruction]
+  (def code (array #@(reference :bytecode)))
+  (put code pc instruction)
+  (replace-code reference code))
+
+(defn reason [graph reference]
+  (def result (admit/check-guarded graph reference))
+  (assert (and (false? (result :ok)) (keyword? (result :reason))) (describe result))
+  (result :reason))
+
+(defn prove [graph reference]
+  (def proof (admit/check-guarded graph reference))
+  (assert (proof :ok) (string "loop proof: " (describe proof)))
+  (assert (and (struct? (proof :pcs)) (struct? (proof :polls))))
+  proof)
+
+(def counted
+  '(fn [n]
+     (var i 0) (var sum 0)
+     (while (< i n)
+       (set sum (+ sum i))
+       (set i (+ i 1)))
+     sum))
+
+(each mode modes
+  (def [graph reference run] (capture counted mode))
+  (def proof (prove graph reference))
+  (assert (not ((admit/check graph reference) :ok)) "boxed admission still refuses cycles")
+  (assert (= [0 0 10] [(run -1) (run 0) (run 5)]))
+  (def [{:header header :latch latch}] (graph :loops))
+  (def pc ((proof :polls) [latch header]))
+  (assert (= 6 pc))
+  (assert (= '(jmp -4) (get-in reference [:bytecode pc])))
+  (assert (= (tuple pc) ((proof :pcs) ((last (filter |(= :jump ($ :op)) (graph :values))) :id))))
+  (assert (= (tuple 2) ((proof :pcs) ((site graph :lt) :id))))
+  (assert (= (tuple 3) ((proof :pcs) ((site graph :branch) :id))))
+  (assert (= (tuple 7) ((proof :pcs) ((site graph :return) :id))))
+  (assert (nil? ((proof :pcs) ((site graph :phi) :id))) "a virtual phi has no VM instruction")
+  (assert (= proof (prove (dissoc graph :loops) reference)) "loop records are not proof inputs"))
+
+(def nested
+  '(fn [n]
+     (var i 0) (var total 0)
+     (while (< i n)
+       (var j 0)
+       (while (< j 2)
+         (if (= j 0) (set total (+ total i)))
+         (set j (+ j 1)))
+       (set i (+ i 1)))
+     total))
+
+(each mode modes
+  (def [graph reference run] (capture nested mode))
+  (def proof (prove graph reference))
+  (def [outer inner] (graph :loops))
+  (assert (= {(tuple (outer :latch) (outer :header)) 13
+              (tuple (inner :latch) (inner :header)) 11} (proof :polls)))
+  (assert (= 6 (run 4)))
+  (def join (find |(= (outer :latch) ($ :block)) (filter |(= :jump ($ :op)) (graph :values))))
+  (assert (= (tuple 13) ((proof :pcs) (join :id)))))
+
+(def swap
+  '(fn [x y n]
+     (var i 0) (var a x) (var b y)
+     (while (< i n)
+       (def tmp a)
+       (set a b)
+       (set b tmp)
+       (set i (+ i 1)))
+     (- a b)))
+
+(def [swap-graph swap-ref swap-run] (capture swap))
+(prove swap-graph swap-ref)
+(assert (= [3 -3 3] [(swap-run 5 2 0) (swap-run 5 2 1) (swap-run 5 2 2)])
+        "each latch receives both phi inputs in parallel")
+(def swap-copy (get-in swap-ref [:bytecode 7]))
+(assert (= 'movn (swap-copy 0)))
+(assert (= :operand-identity
+           (reason swap-graph (edit-instruction swap-ref 7 (tuple 'movn (swap-copy 1) 4))))
+        "a physical swap that reads the overwritten register is refused")
+
+(def [inverted inverted-ref inverted-run]
+  (capture '(fn [n] (var i 0) (while (not (< n i)) (set i (+ i 1))) i)))
+(def inverted-proof (prove inverted inverted-ref))
+(def branch (site inverted :branch))
+(def branch-pc (first ((inverted-proof :pcs) (branch :id))))
+(def [jmpif condition offset] (get-in inverted-ref [:bytecode branch-pc]))
+(assert (= 'jmpif jmpif))
+(assert (= 4 (inverted-run 3)))
+(reason inverted (edit-instruction inverted-ref branch-pc (tuple 'jmpno condition offset)))
+
+(def [split split-ref]
+  (capture '(fn [n] (var i 0) (while (< i n) (set i (+ i 1))) (if n i nil))))
+(assert (= (tuple 6 7) (get-in (prove split split-ref) [:pcs ((site split :return) :id)]))
+        "a virtual tail join can lead to distinct RET and RETN PCs")
+
+(def [literal-graph literal-ref]
+  (capture '(fn [x n]
+              (var i 0) (var carried x)
+              (while (< i n)
+                (set carried -0.0)
+                (set i (+ i 1)))
+              carried)))
+(prove literal-graph literal-ref)
+(assert (= :operand-identity (reason literal-graph (assoc literal-ref :constants [0.0])))
+        "the backedge literal must match all bits, including the sign bit of zero")
+
+(defn nan-with-payload [payload]
+  # The marshal encoding of a double stores the eight bytes little-endian
+  # after its tag. Quiet NaNs using these payloads remain boxed numbers.
+  (def bytes (buffer (marshal math/nan)))
+  (put bytes 1 payload)
+  (unmarshal bytes))
+
+(def payload (nan-with-payload 1))
+(def [nan-graph nan-ref]
+  (capture ~(fn [x n]
+              (var i 0) (var carried x)
+              (while (< i n)
+                (set carried ,payload)
+                (set i (+ i 1)))
+              carried)))
+(prove nan-graph nan-ref)
+(assert (= :operand-identity (reason nan-graph (assoc nan-ref :constants [(nan-with-payload 2)])))
+        "NaNs with different payloads cannot stand in for each other")
+
+(def [graph reference] (capture counted))
+(def phi (site graph :phi))
+(def add (site graph :add))
+(def [init next-version] (phi :args))
+(def stale-phi (edit-row graph phi :args [init (phi :id)]))
+(assert ((verifier/verify stale-phi) :ok))
+(assert (= :operand-identity (reason stale-phi reference))
+        "the initial phi input agrees, but the stale latch input does not")
+(def wrong-update (edit-row graph ((graph :values) next-version) :args [(phi :id)]))
+(assert ((verifier/verify wrong-update) :ok))
+(assert (= :operand-identity (reason wrong-update reference)))
+(def wrong-add (edit-row graph add :args (reverse (add :args))))
+(assert ((verifier/verify wrong-add) :ok))
+(assert (= :operand-identity (reason wrong-add reference)) "ordered binary inputs are checked")
+(assert (= :external-read (reason (edit-row graph (site graph :read) :args []) reference)))
+(assert (= :row-metadata (reason (edit-row graph add :effects {}) reference)))
+(assert (= :source-site (reason (edit-row graph add :line (inc (add :line))) reference)))
+
+(def [info] (graph :loops))
+(assert (= :loop-metadata (reason (assoc graph :loops [(assoc info :extra true)]) reference)))
+(assert (= :loop-metadata (reason (assoc graph :loops [(assoc info :latch (info :exit))]) reference)))
+(assert (= :loop-metadata (reason (assoc graph :loops
+                                        [(assoc info :body (info :exit) :exit (info :body))])
+                                  reference)))
+(assert (= :graph-metadata (reason (assoc graph :unproven-location [2 1]) reference)))
+
+(def words (array #@(reference :bytecode-words)))
+(put words 6 (+ (words 6) 256))
+(assert (= :raw-symbolic-mismatch (reason graph (assoc reference :bytecode-words words))))
+(reason graph (edit-instruction reference 6 '(jmp -3)))
+(assert (= :operand-identity (reason graph (edit-instruction reference 5 '(addim 1 1 2)))))
+(assert (= :operand-identity (reason graph (edit-instruction reference 7 '(ret 1)))))
+(assert (= :unsupported-opcode (reason graph (edit-instruction reference 4 '(puti 1 0 2)))))
+(assert (= :opcode (reason graph (edit-instruction reference 4 '(jmpif 1 2)))))
+(def extra
+  (replace-code reference (tuple #@(reference :bytecode) '(jmp 1) '(ret 0))))
+(assert (= :unmatched-bytecode
+           (reason (edit-row graph (site graph :return) :pc 8)
+                   (assoc extra :sourcemap (tuple #@(reference :sourcemap) [0 0] [0 0]))))
+        "whole-bytecode coverage rejects even an unreachable extra branch")
+
+# A conditional taken backedge is not a source while latch. This synthetic
+# SSA/VM pair exercises the same proof without relying on capture records.
+(defn row [id block op kind pc args & fields]
+  (struct :id id :block block :op op :type kind :pc pc :args args
+          :line -1 :column -1 #@fields))
+
+(def conditional
+  {:path [0] :blocks [{:id 0 :succ [1]} {:id 1 :succ [1 2]} {:id 2 :succ []}]
+   :values [(row 0 0 :param :any 0 [] :index 0 :binding 0 :name 'n)
+            (row 1 0 :const :number 0 [] :literal 0)
+            (row 2 0 :jump :bottom 1 [])
+            (row 3 1 :phi :any 1 [1 5] :preds [0 1])
+            (row 4 1 :const :number 1 [] :literal 1)
+            (row 5 1 :add :any 1 [3 4])
+            (row 6 1 :lt :boolean 2 [5 0])
+            (row 7 1 :branch :bottom 3 [6])
+            (row 8 2 :return :any 5 [5])]})
+(def conditional-ref
+  (disasm (asm {:arity 1 :bytecode '[(ldi 1 0) (addim 1 1 1) (lt 2 1 0) (jmpif 2 -2) (ret 1)]})))
+(def conditional-proof (prove conditional conditional-ref))
+(assert (= {[1 1] 3} (conditional-proof :polls)))
+(assert (= (tuple 3) ((conditional-proof :pcs) 7)))
+(reason conditional (edit-instruction conditional-ref 3 '(jmpno 2 -2)))
+
+(end-suite)

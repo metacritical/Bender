@@ -1,0 +1,152 @@
+# AI-authored symbolic simulation of guarded cyclic SSA against original PCs.
+(import ./early-loop-proof-cfg :as cfg)
+(import ../bytecode-types :as types)
+
+(def cyclic? cfg/cyclic?)
+(def- need types/require!)
+(def- forwards {:read true :bind true :move true})
+
+(defn- tokens [definitions literal-token]
+  # The verifier ensures the operand of a forward dominates all its uses.
+  # If that operand is redefined on another loop turn, the forward must also
+  # execute again before any use of the forward can execute.
+  (def roots (array/new-filled (length definitions) nil))
+  (eachp [id row] definitions
+    (def op (row :op))
+    (put roots id
+      (cond (forwards op) (roots ((row :args) 0))
+            (= :const op) (unless (function? (row :literal)) (literal-token (row :literal)))
+            id)))
+  roots)
+
+(defn- inputs [graph grouped roots]
+  (def edges @{})
+  (each block (graph :blocks)
+    (def from (block :id))
+    (each to (block :succ)
+      (def assignments @[])
+      (each row (grouped to)
+        (unless (= :phi (row :op)) (break))
+        (array/push assignments [(row :id) (roots (cfg/phi-input row from))]))
+      (put edges [from to] assignments)))
+  edges)
+
+(defn- rename [slots assignments spend]
+  # A slot may identify several values (e.g. an invariant and the value
+  # selected by a phi). Test all inputs in the predecessor state so exchange
+  # and self-input phis read old values, then publish the new identities.
+  (if (empty? assignments)
+    slots
+    (map (fn [before]
+           (spend (length assignments))
+           (var after before)
+           (each [id _] assignments
+             (when (after id) (set after (dissoc after id))))
+           (each [id input] assignments
+             (when (before input) (set after (assoc after id true))))
+           after)
+         slots)))
+
+(defn- intersect [old incoming spend]
+  (if (nil? old)
+    incoming
+    (map (fn [a b]
+           (spend (inc (length a)))
+           (var kept a)
+           (each fact (keys a) (unless (b fact) (set kept (dissoc kept fact))))
+           kept)
+         old incoming)))
+
+(defn- interpret [reference rules roots actions entry validate spend]
+  (def {:binary binary :immediate immediate :literal-token literal-token} rules)
+  (def slots (array #@entry))
+  (defn operand [id slot]
+    (need ((slots slot) (roots id)) :operand-identity))
+  (each [instruction row] actions
+    (spend 1)
+    (def {:op op :args raw :uses uses :defs defs} instruction)
+    (def mnemonic (get row :op))
+    (cond
+      (binary mnemonic)
+      (do
+        (def args (row :args))
+        (when validate
+          (operand (args 0) (uses 0))
+          (if (immediate op)
+            (need (= (roots (args 1)) (literal-token (raw 2))) :operand-identity)
+            (operand (args 1) (uses 1))))
+        (def id (row :id))
+        # An earlier iteration's result is no longer this SSA identity,
+        # even if a different physical slot still contains that old result.
+        (spend (length slots))
+        (eachp [index facts] slots
+          (when (facts id) (put slots index (dissoc facts id))))
+        (put slots (defs 0) (struct :initialized true id true)))
+      row
+      (when validate
+        (case mnemonic
+          :branch (operand ((row :args) 0) (uses 0))
+          :return (if (= 'retn op)
+                    (need ((last slots) (roots ((row :args) 0))) :operand-identity)
+                    (operand ((row :args) 0) (uses 0)))
+          nil))
+      (index-of op ['movn 'movf])
+      (do
+        (def facts (slots (uses 0)))
+        (when validate (need (facts :initialized) :slot-read))
+        (put slots (defs 0) facts))
+      (do
+        (def token (literal-token
+                     (case op
+                       'ldn nil
+                       'ldt true
+                       'ldf false
+                       'ldi (raw 1)
+                       'ldc ((reference :constants) (raw 1))
+                       (error :unsupported-opcode))))
+        (put slots (defs 0) (struct :initialized true token true)))))
+  slots)
+
+(defn match-cfg
+  `Internal guarded verifier. Requires checked lexical layout and decoded
+   authoritative bytecode from early-admit.`
+  [graph reference grouped flow rules]
+  (def {:entry entry :nodes nodes :pcs pcs :polls polls} (cfg/plan graph reference grouped flow rules))
+  (def definitions (graph :values))
+  (def roots (tokens definitions (rules :literal-token)))
+  (def assignments (inputs graph grouped roots))
+  (def before @{})
+  (def initial (array/new-filled (flow :slotcount) {}))
+  # retn has an implicit nil source; the extra cell is never a VM slot.
+  (array/push initial (struct ((rules :literal-token) nil) true))
+  (each row definitions
+    (when (= :param (row :op))
+      (put initial (row :index) (struct :initialized true (row :id) true))))
+  (put before entry initial)
+  (def work @[entry])
+  (def queued @{entry true})
+  (var fuel 262144)
+  (defn spend [units]
+    (-= fuel units)
+    (need (>= fuel 0) :simulation-budget))
+  # Propagate must-equalities. First arrivals establish an upper bound;
+  # every later arrival can only remove facts at that block's entry.
+  (while (not (empty? work))
+    (def node (array/pop work))
+    (put queued node nil)
+    (def {:actions actions :outgoing outgoing} (nodes node))
+    (def after (interpret reference rules roots actions (before node) false spend))
+    (each target outgoing
+      (def renamed (rename after (assignments [(node 0) (target 0)]) spend))
+      (def old (before target))
+      (def merged (intersect old renamed spend))
+      (unless (deep= old merged)
+        (put before target merged)
+        (unless (queued target)
+          (put queued target true)
+          (array/push work target)))))
+  # Check operands only after every predecessor, including every backedge,
+  # has been incorporated. A lost identity can never justify a VM read.
+  (eachp [node span] nodes
+    (interpret reference rules roots (span :actions) (before node) true spend))
+  {:ok true :pcs pcs :polls polls})
