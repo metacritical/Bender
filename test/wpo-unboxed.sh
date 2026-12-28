@@ -82,7 +82,8 @@ grep -qF "$name(nxls_d3_, nxls_d1_)" "$c" || fail "strip did not feed a result i
 grep -qF 'bender_native_inline_ok(f, callee, code, argc) && !bender_native_gc_due()' "$c"
 grep -qF 'bender_native_view_room(&nxls_view_, nxls_done_ + 1)' "$c"
 
-for case_name in success refuse resume gc interrupt; do
+grep -qF 'goto leaf_' "$c" || fail "missing native predicate branch"
+for case_name in success refuse resume gc interrupt branch; do
     ./build/bender --no-jit "$fixture" "$case_name" >"$root/$case_name.vm.out" \
         2>"$root/$case_name.vm.err" </dev/null
 done
@@ -97,7 +98,7 @@ run() {
     diff -u "$root/$case_name.vm.err" "$root/program.err"
 }
 
-for case_name in success refuse resume gc interrupt; do
+for case_name in success refuse resume gc interrupt branch; do
     run off disabled "$case_name"
     run on native "$case_name"
     run boxed boxed "$case_name"
@@ -105,6 +106,8 @@ for case_name in success refuse resume gc interrupt; do
     grep -qx 'wpo-unboxed boxed=0 strip=0' "$root/forced.$case_name.err"
 done
 run on verified gc BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
+run on verified branch BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1
+grep -qx 'wpo-unboxed boxed=30 strip=0' "$root/boxed.branch.err"
 grep -qx 'wpo-unboxed boxed=126 strip=0' "$root/boxed.success.err"
 grep -qx 'wpo-unboxed boxed=1 strip=0' "$root/boxed.resume.err"
 grep -qx 'wpo-unboxed boxed=0 strip=0' "$root/native.refuse.err"

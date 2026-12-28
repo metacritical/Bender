@@ -1,0 +1,22 @@
+# AI-authored original-word proof checks for Stage 1 numeric helpers.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-unboxed-leaf :as leaf)
+(start-suite)
+
+(defn check [code] (leaf/verify (disasm (asm {:arity 2 :bytecode code}))))
+(assert (check '[(lt 2 0 1) (jmpno 2 2) (ret 1) (ret 0)]))
+(assert (check '[(eqim 2 0 -1) (jmpif 2 3) (movn 3 0) (jmp 2) (movn 3 1) (ret 3)]))
+(assert (check '[(gtim 2 0 0) (jmpif 2 2) (movn 2 1) (ldi 2 1) (ret 2)])
+        "overwriting a conflicting slot makes it safe to use again")
+(each code
+  '[[ (lt 2 0 1) (jmpno 2 0) (ret 0)]
+    [(lt 2 0 1) (jmpno 2 -1) (ret 0)]
+    [(jmp 2) (ret 0) (ret 1)]
+    [(jmpif 0 2) (ret 0) (ret 1)]
+    [(lt 2 0 1) (ret 2)]
+    [(lt 2 0 1) (jmpno 2 2) (movn 3 0) (ret 3)]
+    [(lt 2 0 1) (jmpno 2 2) (movn 2 0) (ret 2)]
+    [(lt 2 0 1) (jmpno 2 2) (movn 2 0) (jmpif 2 2) (ret 0) (ret 1)]
+    [(lt 2 0 1) (jmpno 2 2) (put 0 1 1) (ret 1)]]
+  (assert (nil? (check code)) (string/format "refuse %q" code)))
+(end-suite)
