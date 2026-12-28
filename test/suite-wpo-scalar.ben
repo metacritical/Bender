@@ -11,6 +11,8 @@
   (def pair @[x])
   (get pair 0))
 
+(defn wpo-scalar-size [x y] (length @[x y]))
+
 (defn wpo-scalar-return [x y]
   @[x y])
 
@@ -39,6 +41,7 @@
   (var sum 0)
   (for i 0 240 (+= sum (+ (wpo-scalar-tuple i 2) (wpo-scalar-array i 2))))
   (assert (= sum 86280))
+  (repeat 32 (assert (= 2 (wpo-scalar-size 1 2))))
   (assert (= (bits (wpo-scalar-copy -0.0)) (bits -0.0)))
   (assert (= (bits (wpo-scalar-copy 5e-324)) (bits 5e-324)))
   (assert (= (bits (wpo-scalar-copy math/inf)) (bits math/inf)))
@@ -64,6 +67,7 @@
   (print "escaping identity, mutation, and retention"))
 
 (defn check-refusal []
+  (assert (= 2 (wpo-scalar-size :opaque nil)))
   (assert (deep= @[1] (wpo-scalar-copy @[1])))
   (assert (= (bits (wpo-scalar-tuple math/inf 2)) (bits math/inf)))
   (assert (= 1e308 (wpo-scalar-tuple 1e308 2)))
