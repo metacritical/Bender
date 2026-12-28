@@ -1,6 +1,10 @@
 # AI-authored installed library and standalone image smoke test.
 (import bender.clj.spec :as s)
 (import bender.reader :as reader)
+(import bender.spec.tester :as t)
+(def report (t/check inc (s/tuple (t/integers -2 2)) :ret int?
+                     :property (fn [[x] y] (= y (+ x 1)))))
+(assert (and (report :pass?) (report :exhaustive?) (= 5 (report :tested))))
 (def square (reader/deconstruct (first (reader/read-all "(defn square [x] (* x x))"))))
 (assert (= (square :name) 'square))
 (assert (= (square :body) '[(* x x)]))

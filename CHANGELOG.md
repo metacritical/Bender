@@ -9,6 +9,8 @@ All notable changes to this project will be documented in this file.
   parsing of token sequences, conform/unform, and failure diagnostics.
 - AI-authored `bender.reader`: opt-in source parsing and structured
   captures for simple function definitions. The default reader is unchanged.
+- AI-authored `bender.spec.tester`: generate arguments from inclusive ranges
+  and example sets, then check return specs and properties with replayable failures.
 - AI-authored module naming: import registered libraries such as
   `bender.clj.core` by dotted name and call bindings as `alias/name`.
   Registered names do not imply a directory layout; existing file and slash

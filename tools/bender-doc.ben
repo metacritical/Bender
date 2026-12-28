@@ -156,7 +156,7 @@
                       (if (and core? (= :file (os/stat pdf :mode)))
                         {"bender-cheatsheet.pdf" (slurp pdf)} {}))
     :download-paths (tabseq [[file name _] :in data] file name)
-   :redirects (if core? canonical {})
+   :redirects (if core? (assoc canonical "bender.clj.spec.alpha" "bender.clj.spec") {})
    :modules (array/concat @[] core-mods
                           (filter |(not (get canonical ($ :id))) libraries)
                           (project-modules paths (o :all)))})

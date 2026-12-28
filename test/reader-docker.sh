@@ -34,7 +34,7 @@ COPYFILE_DISABLE=1 tar --format=ustar -cf - Makefile src lib tools test | \
     make -j4 "${opts[@]}" "$bin" >compile.log 2>&1 || { grep -m12 -E "undefined reference|error:" compile.log || true; tail -12 compile.log; exit 1; }
     file "$bin"
     "${run[@]}" "$bin" -v
-    for script in test/suite-{spec-reader,clj-spec,module-namespaces,unified-core}.ben test/fixtures/aot-clj/spec-namespaces.ben; do
+    for script in test/suite-{spec-reader,spec-tester,clj-spec,module-namespaces,unified-core,fiber-capture}.ben test/fixtures/aot-clj/spec-namespaces.ben; do
       "${run[@]}" "$bin" "$script" >test.log 2>&1 || { tail -30 test.log; exit 1; }
       tail -1 test.log
     done'

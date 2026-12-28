@@ -73,9 +73,54 @@ raise an error. Quoted forms stay data.
 Use `s/invalid?` to test failures instead of comparing a literal keyword.
 From a checkout set `BENDER_PATH="$PWD/lib"` when running the examples.
 
+## Generated functional tests
+
+The AI-authored `bender.spec.tester` compiles an argument Spec into a
+bounded sequence of calls. Give it a trusted property or reference
+implementation to check the behavior of a candidate, including one
+written by an LLM. A return type alone cannot catch an incorrect formula.
+
+```bender
+(import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+(def inputs (s/cat :x (t/integers -5 5) :y (t/integers -5 5)))
+(defn candidate [x y] (- x y))
+(def report (t/check candidate inputs :trials 121 :seed 42
+              :ret int? :property (fn [[x y] result] (= result (+ x y)))))
+(pp report)
+# :pass? false, :tested 1, :failure {:args [-5 -5] :actual 0 :reason :property}
+(apply candidate (get-in report [:failure :args]))  # replay
+```
+
+Replace `-` with `+` and the report shows `:pass? true`, `:tested 121`
+and `:exhaustive? true`. In a test suite use `(assert (report :pass?))`.
+`t/generate` takes the same argument Spec, `:trials` and `:seed` to
+inspect the inputs without running the target.
+
+- Use `s/tuple` or a fixed `s/cat` with one value Spec per argument.
+  Registered keyword specs are supported. `t/integers` includes both
+  endpoints within the signed 32-bit range. Small products run in full,
+  varying the first argument fastest. For larger products the tester
+  tries boundary values, then samples with replacement from a local RNG.
+  Sampling may repeat inputs or miss combinations.
+- Defaults are 100 trials and seed 1. Use 1–100,000 trials and a
+  nonnegative signed 32-bit seed. The same contract, seed and budget
+  reproduce the input sequence. `:exhaustive?` is true only on successful
+  complete coverage of explicit integer intervals, booleans and nil.
+- `int?`, `number?`, `string?`, `symbol?` and `keyword?` have small
+  example sets. Supply `(t/examples even? [-2 0 2])` for custom predicates
+  or structured values. Unsupported generators and invalid examples raise
+  errors. Only inputs conforming to the argument Spec are passed to the target.
+- Provide `:ret`, `:property` or both. A property receives the input tuple
+  and actual result. The first return mismatch, false or nil property, or
+  exception stops the check. `:failure` includes `:args` and `:reason`.
+  The tester runs code in the current process, with no sandbox or timeout.
+  Use pure, terminating functions and immutable examples.
+
 ## Reproduce the checks
 
-Run `make -j4 all`, `build/bender test/suite-spec-reader.ben` and
+Run `make -j4 all`, `build/bender test/suite-spec-reader.ben`,
+`build/bender test/suite-spec-tester.ben` and
 `make test-aot-clj` from the project root. The reader suite compares
 forms against `parse-all`, including the bootstrap and reader sources.
 For isolated builds, Docker needs network access for Debian packages and

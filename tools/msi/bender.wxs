@@ -90,6 +90,7 @@
 		    <Directory Id="LibraryDir" Name="Library">
 		        <Directory Id="LibBinDir" Name="bin"/>
                         <Directory Id="BenderModulesDir" Name="bender">
+                            <Directory Id="TesterDir" Name="spec"/>
                             <Directory Id="CljModulesDir" Name="clj">
                                 <Directory Id="SpecModulesDir" Name="spec"/>
                             </Directory>
@@ -157,6 +158,9 @@
 
             <Component Directory="BenderModulesDir">
                 <File Source="lib\bender\reader.ben" KeyPath="yes"/>
+            </Component>
+            <Component Directory="TesterDir">
+                <File Source="lib\bender\spec\tester.ben" KeyPath="yes"/>
             </Component>
             <Component Directory="CljModulesDir">
                 <File Source="lib\bender\clj\spec.ben" KeyPath="yes"/>

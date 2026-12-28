@@ -1,0 +1,117 @@
+# AI-authored deterministic functional checks for pure, terminating functions.
+(import ../clj/spec :as s)
+
+(defn integers
+  "An inclusive signed 32-bit integer Spec with a finite generation domain."
+  [lo hi]
+  (assert (and (int? lo) (int? hi) (<= lo hi)) "expected ordered int32 bounds")
+  (assoc (s/spec (fn [x] (and (int? x) (<= lo x hi)))) :bounds [lo hi]))
+
+(defn examples
+  "Attach a nonempty tuple or array of valid examples to a value Spec."
+  [spec xs]
+  (assert (and (or (array? xs) (tuple? xs)) (not (empty? xs))) "expected nonempty examples")
+  (each x xs (s/assert spec x))
+  (assoc (s/spec spec) :examples (tuple/slice xs)))
+
+(defn- resolve-node [node registry]
+  (def seen @{})
+  (var current node)
+  (while (and (= :ref (current :op)) (not (current :examples)))
+    (def k (current :name))
+    (when (seen k) (error "cyclic spec reference"))
+    (put seen k true)
+    (set current (or (get registry k) (errorf "unknown spec %v" k))))
+  current)
+
+(defn- domain [node registry]
+  (def spec (resolve-node node registry))
+  (def pred (spec :pred))
+  (def bounds (spec :bounds))
+  (if bounds
+    (do
+      (def [lo hi] bounds)
+      (def edges (distinct (filter |(<= lo $ hi) [lo hi 0 -1 1 (+ lo 1) (- hi 1)])))
+      {:size (+ 1 (- hi lo)) :at (fn [i] (+ lo i)) :edges edges :finite true})
+    (do
+      (def xs
+        (or (spec :examples)
+            (cond
+              (= pred boolean?) [false true]
+              (= pred nil?) [nil]
+              (= pred int?) [0 -1 1 -2147483648 2147483647]
+              (= pred number?) [0 -1 1 -0.5 0.5 -2147483648 2147483647]
+              (= pred string?) ["" " " "a" "\n" "λ" "a\0b"]
+              (= pred keyword?) [:x :app/id]
+              (= pred symbol?) ['x 'app/id]
+              (error "no generator for this Spec; use t/examples"))))
+      {:size (length xs) :at (fn [i] (in xs i)) :edges xs
+       :finite (and (not (spec :examples)) (or (= pred boolean?) (= pred nil?)))})))
+
+(defn- plan [args trials seed]
+  (assert (and (int? trials) (<= 1 trials 100000)) "trials must be between 1 and 100000")
+  (assert (and (int? seed) (>= seed 0)) "seed must be a nonnegative int32")
+  (def registry (s/registry))
+  (def spec (resolve-node (s/spec args) registry))
+  (def fields (case (spec :op)
+                :tuple (spec :specs)
+                :cat (map |($ 1) (spec :parts))
+                (error "expected s/tuple or fixed-arity s/cat argument spec")))
+  (def domains (map |(domain $ registry) fields))
+  (var size 1)
+  (var exhaustive true)
+  (each d domains
+    (set size (min (+ trials 1) (* size (d :size))))
+    (unless (d :finite) (set exhaustive false)))
+  (def enumerate (<= size trials))
+  (def rng (math/rng seed))
+  (defn sample [index]
+    (var rank index)
+    (def inputs @[])
+    (each d domains
+      (def n (d :size))
+      (def edges (d :edges))
+      (array/push inputs
+        (cond
+          enumerate (do (def digit (mod rank n))
+                        (set rank (math/floor (/ rank n)))
+                        ((d :at) digit))
+          (< index (length edges)) (in edges index)
+          ((d :at) (math/floor (* n (math/rng-uniform rng)))))))
+    (def row (tuple/brackets (splice inputs)))
+    (s/assert args row)
+    row)
+  {:count (min size trials) :sample sample :exhaustive (and exhaustive enumerate)})
+
+(defn generate :shadow
+  "Generate argument tuples without calling a target. Defaults: 100 trials, seed 1."
+  [args &named trials seed]
+  (def p (plan args (or trials 100) (or seed 1)))
+  (map (p :sample) (range (p :count))))
+
+(defn check
+  "Run f on generated arguments. Supply :ret Spec and/or :property (fn [args result] ...). Stop on the first failure."
+  [f args &named ret property trials seed]
+  (assert (or ret property) "provide a return Spec or a property")
+  (def initial (or seed 1))
+  (def p (plan args (or trials 100) initial))
+  (var failure nil)
+  (var tested 0)
+  (while (and (not failure) (< tested (p :count)))
+    (def row ((p :sample) tested))
+    (++ tested)
+    (var phase :call)
+    (set failure
+      (try
+        (do
+          (def result (apply f row))
+          (set phase :return)
+          (cond
+            (and ret (not (s/valid? ret result)))
+            {:reason :return :args row :actual result :problem (s/explain-data ret result)}
+            (and property (do (set phase :property) (not (property row result))))
+            {:reason :property :args row :actual result}
+            nil))
+        ([e] {:reason :exception :phase phase :args row :error e}))))
+  {:pass? (nil? failure) :tested tested :seed initial :failure failure
+   :exhaustive? (and (nil? failure) (p :exhaustive))})
