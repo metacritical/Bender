@@ -1,0 +1,152 @@
+# AI-authored regressions over fresh compiler captures and edited batches.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-inter-flow :as inter)
+(import ../tools/wpo/early-inference :as baseline)
+(import ../tools/wpo/early-inline :as inline)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (put env :wpo-ssa @[])
+  (def thunk (compile form env "inter-flow.ben"))
+  [thunk (env :wpo-ssa)])
+
+(defn analyzed [batch]
+  (def report (inter/analyze batch))
+  (assert (report :ok) (string/format "expected a valid flow: %q" report))
+  report)
+
+(defn ops [batch path op]
+  (def graph (find |(= path ($ :path)) batch))
+  (filter |(= op ($ :op)) (graph :values)))
+
+(defn site [batch path position]
+  [path (((ops batch path :call) position) :id)])
+
+(defn result [report path]
+  (get-in report [:summaries path :result]))
+
+(def [self self-batch]
+  (capture '(do (def run (fn [next again v] (if again v (next next true v))))
+                (run run false 17))))
+(def self-report (analyzed self-batch))
+(def self-site (site self-batch [0] 0))
+(assert (= [0] (get-in self-report [:targets self-site])) "recognize a higher-order self edge")
+(assert (= :boolean (get-in self-report [:summaries [0] :args 1 :type]))
+        "the recursive edge widens the initial false argument")
+(assert (= 17 (self) ((result self-report []) :literal)
+           (get-in self-report [:facts self-site :literal]))
+        "the base case flows through the recursive call and both result summaries")
+
+(def [mutual mutual-batch]
+  (capture '(do
+              (def left (fn [f g done v] (if done v (g f g true v))))
+              (def right (fn [f g done v] (if done (f f g true v) :wrong)))
+              (left left right false 23))))
+(def mutual-report (analyzed mutual-batch))
+(assert (= [1] (get-in mutual-report [:targets (site mutual-batch [0] 0)])))
+(assert (= [0] (get-in mutual-report [:targets (site mutual-batch [1] 0)])))
+(assert (= 23 (mutual) ((result mutual-report []) :literal)
+           ((result mutual-report [0]) :literal) ((result mutual-report [1]) :literal))
+        "mutual recursion converges across argument and result edges; untaken return does not join")
+(assert (deep= (mutual-report :summaries) ((analyzed (reverse mutual-batch)) :summaries))
+        "batch enumeration does not change fixed-point summaries")
+
+(def [chain chain-batch]
+  (capture '(do (def leaf (fn [x] x))
+                (def bridge (fn [x] (leaf x)))
+                (def twice (fn [x] (+ x x)))
+                (twice (bridge 3)))))
+(def chain-report (analyzed chain-batch))
+(def downstream (site chain-batch [] 1))
+(assert (= [0] (get-in chain-report [:targets (site chain-batch [1] 0)]))
+        "an immutable captured binding resolves to the current constructor")
+(assert (= 6 (chain) ((result chain-report []) :literal)))
+(assert (has-value? (inline/candidates chain-batch chain-report) downstream)
+        "existing inline admission sees the numeric result of the captured call")
+(assert (not (has-value? (inline/candidates chain-batch (baseline/analyze chain-batch)) downstream))
+        "the old local resolver cannot supply the captured call result")
+(def inlined (inline/rewrite chain-batch chain-report @{downstream true}))
+(assert (and (inlined :ok) (= 1 (inlined :count))) "the admitted site rewrites successfully")
+(assert (= (chain) ((result (analyzed (inlined :batch)) []) :literal))
+        "fresh inference agrees after the real consumer renumbers rows")
+
+(def [observed observed-batch]
+  (capture '(fn [observe]
+              (def run (fn [next again v] (if again v (next next true v))))
+              (observe)
+              (run run false 17))))
+(def observed-report (analyzed observed-batch))
+(def observed-site (site observed-batch [0 0] 0))
+(var other nil)
+(assert (= 17 ((observed)
+               (fn []
+                 (def frame (find |(get-in $ [:locals 'run]) (debug/stack (fiber/current))))
+                 (set other ((get-in frame [:locals 'run]) (fn [_ _ _] :outside) false 0))))))
+(assert (= :outside other) "an opaque call really can introduce a dynamic caller")
+(assert (= [0 0] (get-in observed-report [:speculative-targets observed-site])))
+(assert (nil? (get-in observed-report [:targets observed-site])) "discard the observed self edge")
+(assert (= :any (get-in observed-report [:summaries [0 0] :args 0 :type])))
+(assert (= :any (get-in observed-report [:facts observed-site :type])))
+(assert (has-value? (get-in observed-report [:effects [0 0]]) :unknown))
+
+(def [opaque opaque-batch]
+  (capture '(fn [callback]
+              (def wrapper (fn [f] (f) 42))
+              (wrapper callback))))
+(def opaque-report (analyzed opaque-batch))
+(def opaque-site (site opaque-batch [0] 0))
+(assert (= 42 ((opaque) (fn [] nil))))
+(assert (= [0 0] (get-in opaque-report [:targets opaque-site]))
+        "unknown effects do not change the direct lexical callee")
+(assert (= :any (get-in opaque-report [:facts opaque-site :type]))
+        "an opaque callee does not publish a precise result across the boundary")
+
+(def [choice choice-batch]
+  (capture '(fn [flag]
+              (def one (fn [x] x))
+              (def two (fn [x] :other))
+              (def apply-one (fn [f] (f 3)))
+              (if flag (apply-one one) (apply-one two)))))
+(def choice-report (analyzed choice-batch))
+(def choice-site (site choice-batch [0 2] 0))
+(assert (= 3 ((choice) true)))
+(assert (= :other ((choice) false)))
+(assert (nil? (get-in choice-report [:targets choice-site]))
+        "conflicting reaching callees cannot prove a singleton target")
+(assert (= :any (get-in choice-report [:facts choice-site :type])))
+
+# Same call key in a revised capture, but the capture metadata no longer
+# names a declaration. Neither old target nor old result transfers.
+(def bridge-site (site chain-batch [1] 0))
+(def stale-batch
+  (map (fn [graph]
+         (if (= [1] (graph :path))
+           (assoc graph :values (map |(if (= :capture ($ :op)) (assoc $ :binding 999999) $)
+                                     (graph :values)))
+           graph))
+       chain-batch))
+(def stale-report (analyzed stale-batch))
+(assert (nil? (get-in stale-report [:targets bridge-site])) "stale capture binding is not evidence")
+(assert (= :any (get-in stale-report [:facts bridge-site :type])))
+(assert (= 3 (get-in (analyzed chain-batch) [:facts bridge-site :literal]))
+        "the edited solve does not contaminate the original batch")
+
+(def mismatched
+  (map (fn [graph]
+         (if (= [1] (graph :path))
+           (assoc graph :values (map |(if (= :call ($ :op)) (assoc $ :args [(get-in $ [:args 0])]) $)
+                                     (graph :values)))
+           graph))
+       chain-batch))
+(def mismatch-report (analyzed mismatched))
+(assert (nil? (get-in mismatch-report [:targets bridge-site])) "a changed arity invalidates the edge")
+(assert (= :any (get-in mismatch-report [:facts bridge-site :type])))
+
+(def incomplete (analyzed (array/concat (array #@self-batch) [{:path [1] :refusal :opaque}])))
+(assert (= :any (get-in incomplete [:summaries [0] :args 0 :type]))
+        "an unavailable sibling can introduce an untracked caller")
+(assert (nil? (get-in incomplete [:targets self-site])))
+(assert (= {:ok false :reason :work-budget} (inter/analyze mutual-batch 1))
+        "fuel exhaustion publishes no partial proof")
+(end-suite)

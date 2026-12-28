@@ -1,0 +1,126 @@
+# AI-authored sparse fixed-point engine. A summary node combines the returns
+# of a function once, then fans out to its callers, including recursive ones.
+(import ./early-facts :as semantic)
+
+(defn solve
+  `Internal solver over an indexed batch and a fixed hypothesis of call edges.
+   The caller validates hypotheses before publishing semantic facts.`
+  [index targets open opaque executable? spend]
+  (def {:graphs graphs :params params :blocks block-rows :implicit implicit
+        :captures captures :constructors constructors} index)
+  (def facts @{})
+  (def deps @{})
+  (def inputs @{})
+  (def reached @{})
+  (def taken @{})
+  (def todo @[])
+  (def pending @{})
+  (defn enqueue [node]
+    (unless (pending node)
+      (put pending node true)
+      (array/push todo node)))
+  (defn edge [src dst]
+    (spend 1)
+    (unless (deps src) (put deps src @[]))
+    (array/push (deps src) dst))
+  (defn forward [src dst &opt gate]
+    (edge src dst)
+    (when gate (edge gate dst))
+    (unless (inputs dst) (put inputs dst @[]))
+    (array/push (inputs dst) [src gate]))
+  (defn read-fact [node]
+    (get facts node semantic/bottom))
+  (defn join! [node candidate]
+    (def before (read-fact node))
+    (def joined (semantic/join before candidate))
+    (unless (deep= before joined)
+      (put facts node joined)
+      (each user (get deps node [])
+        (spend 1)
+        (enqueue user))))
+  (defn enter [path block]
+    (def gate [path block :flow])
+    (unless (reached gate)
+      (put reached gate true)
+      (each row ((block-rows path) block) (enqueue [path (row :id)]))
+      (each user (get deps gate []) (enqueue user))
+      (enqueue gate)))
+  (defn take-edge [path from to]
+    (def cfg-edge [path from to])
+    (unless (taken cfg-edge)
+      (put taken cfg-edge true)
+      (enter path to)
+      (each row ((block-rows path) to)
+        (unless (= :phi (row :op)) (break))
+        (spend 1)
+        (enqueue [path (row :id)]))))
+  (defn phi-inputs [path phi]
+    (map (fn [pred arg]
+           (if (taken [path pred (phi :block)]) (read-fact [path arg]) semantic/bottom))
+         (phi :preds) (phi :args)))
+  (defn incoming-fact [incoming]
+    (var result semantic/bottom)
+    (each [src gate] incoming
+      (when (or (nil? gate) (reached gate))
+        (set result (semantic/join result (read-fact src)))))
+    result)
+
+  (eachp [path graph] graphs
+    (def summary [path :result])
+    (when (or (implicit path) (opaque path)) (put facts summary semantic/top))
+    (each row (graph :values)
+      (spend 1)
+      (def node [path (row :id)])
+      (def op (row :op))
+      (def args (row :args))
+      (put facts node semantic/bottom)
+      (each arg args (edge [path arg] node))
+      (when (and executable? (= :branch op))
+        (edge [path (args 0)] [path (row :block) :flow]))
+      (when (= :return op) (forward node summary))
+      (when-let [capture (captures node)] (forward capture node))
+      (when-let [target (targets node)]
+        (eachp [position param] (params target)
+          (forward [path (args (inc position))] [target param] [path (row :block) :flow]))
+        (forward [target :result] node))))
+  (eachp [path _] graphs (enter path 0))
+
+  (var cursor 0)
+  (while (< cursor (length todo))
+    (def node (todo cursor))
+    (++ cursor)
+    (put pending node nil)
+    (def [path id event] node)
+    (def graph (graphs path))
+    (def incoming (get inputs node []))
+    (cond
+      (= id :result)
+      (do (spend (+ 1 (length incoming)))
+          (join! node (incoming-fact incoming)))
+      (= event :flow)
+      (let [succ (get-in graph [:blocks id :succ])
+            end (last ((block-rows path) id))]
+        (spend (+ 1 (length succ)))
+        (if (and executable? (= :branch (get end :op)))
+          (each i (semantic/branch-edges (read-fact [path ((end :args) 0)]))
+            (take-edge path id (succ i)))
+          (each to succ (take-edge path id to))))
+      (let [row ((graph :values) id)
+            op (row :op)
+            args (row :args)]
+        (spend (+ 1 (length args) (length incoming)))
+        (when (reached [path (row :block) :flow])
+          (def candidate
+            (cond
+              (and (= :param op) (open path)) semantic/top
+              (not (empty? incoming)) (incoming-fact incoming)
+              (or (= :capture op) (= :call op)) semantic/top
+              (= :param op) semantic/bottom
+              (= :return op) (if (empty? args) semantic/top (read-fact [path (args 0)]))
+              (= :phi op) (semantic/transfer row (phi-inputs path row))
+              (= :closure op)
+              (if (= row (constructors (row :child-path)))
+                (semantic/transfer row []) {:type :function})
+              (semantic/transfer row (map |(read-fact [path $]) args))))
+          (join! node candidate)))))
+  {:facts facts :visits cursor})

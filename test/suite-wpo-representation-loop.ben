@@ -1,0 +1,179 @@
+# AI-authored verified CFG and conversion-cost regressions.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verify)
+(import ../tools/wpo/early-representation :as repr)
+(start-suite)
+
+(defn row [id block op kind args &opt extra]
+  (merge {:id id :block block :op op :type kind :args args :pc 0 :line 1 :column 1} (or extra {})))
+
+(defn graph [successors rows]
+  (def blocks @[])
+  (eachp [id succ] successors (array/push blocks {:id id :succ succ}))
+  {:path [0] :blocks blocks :values rows})
+
+(defn edit-row [g id changes]
+  (def rows (array/slice (g :values)))
+  (put rows id (merge (rows id) changes))
+  (assoc g :values rows))
+
+(def induction
+  (graph [[1] [2 3] [1] []]
+    [(row 0 0 :param :number [] {:index 0})
+     (row 1 0 :const :number [] {:literal 1})
+     (row 2 0 :jump :bottom [])
+     (row 3 1 :phi :number [0 7] {:preds [0 2]})
+     (row 4 1 :lt :boolean [3 1])
+     (row 5 1 :branch :bottom [4])
+     (row 6 2 :add :number [3 1])
+     (row 7 2 :move :number [6])
+     (row 8 2 :jump :bottom [])
+     (row 9 3 :return :bottom [3])]))
+(def induction-proofs [:number :number nil :number :boolean nil :number :number nil nil])
+(def induction-plan (repr/solve induction induction-proofs))
+(assert (and ((verify/verify induction) :ok) (induction-plan :ok)))
+(assert (= {3 :number} (induction-plan :choices)))
+(assert (= :number (get-in induction-plan [:storage 7])))
+(assert (= [{:value 3 :index 0 :input 0 :pred 0 :from :boxed :to :number :op :unbox-number :cost 1}
+            {:value 9 :index 0 :input 3 :from :number :to :boxed :op :box-number :cost 1}]
+           (induction-plan :conversions))
+        "unbox on the entry edge and box on exit, with no wrap on the latch")
+(assert (= 2 (induction-plan :cost)))
+(def boxed-induction (repr/solve induction induction-proofs {:weights {[3 0] 10}}))
+(assert (= {3 :boxed} (boxed-induction :choices)))
+(assert (= 3 (boxed-induction :cost)))
+(assert (= {:value 3 :index 1 :input 7 :pred 2 :from :number :to :boxed :op :box-number :cost 1}
+           (get-in boxed-induction [:conversions 0]))
+        "a conversion on a latch is distinct from the first-entry copy")
+
+(def self-loop
+  (graph [[1] [1]]
+    [(row 0 0 :param :number [])
+     (row 1 1 :phi :number [0 2] {:preds [0 1]})
+     (row 2 1 :move :number [1])]))
+(def self-plan (repr/solve self-loop [:number :number :number]))
+(assert (and (self-plan :ok) (= {1 :boxed} (self-plan :choices))
+             (= [:boxed :boxed :boxed] (self-plan :storage))
+             (= [] (self-plan :conversions)))
+        "an alias of a phi carried to itself has no conversion cost")
+
+(def two-entry
+  (graph [[1 2] [2 3] [1 3] []]
+    [(row 0 0 :param :number [] {:index 0})
+     (row 1 0 :const :number [] {:literal 0.0})
+     (row 2 0 :param :any [] {:index 1})
+     (row 3 0 :branch :bottom [2])
+     (row 4 1 :phi :number [8 0] {:preds [2 0]})
+     (row 5 1 :read :number [4])
+     (row 6 1 :branch :bottom [2])
+     (row 7 2 :phi :number [1 5] {:preds [0 1]})
+     (row 8 2 :bind :number [7])
+     (row 9 2 :branch :bottom [2])
+     (row 10 3 :return :bottom [])]))
+(def two-proofs [:number :number nil nil :number :number nil :number :number nil nil])
+(def split-options {:box-cost 2 :unbox-cost 3 :weights {[4 1] 5 [7 0] 5}})
+(def split-plan (repr/solve two-entry two-proofs split-options))
+(assert (and ((verify/verify two-entry) :ok) (split-plan :ok)))
+(assert (= {4 :boxed 7 :number} (split-plan :choices)))
+(assert (= 5 (split-plan :cost)))
+(assert (= [{:value 4 :index 0 :input 8 :pred 2 :from :number :to :boxed :op :box-number :cost 2}
+            {:value 7 :index 1 :input 5 :pred 1 :from :boxed :to :number :op :unbox-number :cost 3}]
+           (split-plan :conversions))
+        "the minimum cut can split a cycle, with distinct edge costs in each direction")
+(assert (= (get-in split-plan [:representations 0 :group])
+           (get-in split-plan [:representations 1 :group])))
+(assert (= split-plan (repr/solve two-entry two-proofs split-options)))
+(assert (= {4 :number 7 :number} ((repr/solve two-entry two-proofs) :choices))
+        "a global tie chooses double on every phi that can be double in a minimum cut")
+
+# Independently enumerate the four assignments of the mutually recursive
+# phis. Check both asymmetric directions, zero costs, ties and large weights.
+(each [first-entry second-entry to-first to-second box unbox]
+    [[1 1 1 1 1 1] [5 5 1 1 2 3] [4 3 7 2 1 5] [8 4 2 6 5 2]
+     [0 3 8 2 0 4] [7 0 2 1 3 0] [9 9 0 0 3 4] [1048576 1048576 2 2 1048576 7]]
+  (def costs [(* second-entry box)
+              (+ (* to-first box) (* to-second unbox))
+              (+ (* first-entry unbox) (* second-entry box) (* to-first unbox) (* to-second box))
+              (* first-entry unbox)])
+  (def best (min #@costs))
+  (def result (repr/solve two-entry two-proofs
+                {:box-cost box :unbox-cost unbox
+                 :weights {[4 1] first-entry [7 0] second-entry [4 0] to-first [7 1] to-second}}))
+  (assert (= best (result :cost) (sum (map |($ :cost) (result :conversions)))))
+  (assert (= (if (or (= best (costs 2)) (= best (costs 3))) :number :boxed)
+             (get-in result [:choices 4])))
+  (assert (= (if (or (= best (costs 1)) (= best (costs 3))) :number :boxed)
+             (get-in result [:choices 7])))
+  (when (and (zero? to-first) (zero? to-second))
+    (assert (= 2 (length (result :conversions))) "zero-cost conversions still have to execute")))
+
+(def mixed-loop
+  (graph [[1] [1]]
+    [(row 0 0 :const :boolean [] {:literal false})
+     (row 1 1 :phi :any [0 2] {:preds [0 1]})
+     (row 2 1 :const :number [] {:literal -0.0})]))
+(def mixed-plan (repr/solve mixed-loop [:boolean :mixed :number]))
+(assert (and (mixed-plan :ok) (= {} (mixed-plan :choices))))
+(assert (= [:boxed :boxed :number] (mixed-plan :storage)))
+(assert (= [{:value 1 :index 1 :input 2 :pred 1 :from :number :to :boxed :op :box-number :cost 1}]
+           (mixed-plan :conversions))
+        "only the numeric input of a heterogeneous phi is boxed")
+(assert (= {:ok false :reason :representation-phi-proof}
+           (repr/solve mixed-loop [:boolean :number :number]))
+        "a disputed loop input cannot authorize unboxing")
+(def unproven (repr/solve induction (array/new-filled 10 nil)))
+(assert (and (unproven :ok) (= {} (unproven :choices)) (empty? (unproven :conversions)))
+        "verified SSA type labels are not numeric proofs")
+
+(def opaque-use
+  (graph [[1] []]
+    [(row 0 1 :read :function [])
+     (row 1 1 :move :number [4])
+     (row 2 1 :call :any [0 1])
+     (row 3 0 :const :number [] {:literal 1})
+     (row 4 0 :add :number [3 3])
+     (row 5 1 :return :bottom [2])]))
+(def opaque-plan (repr/solve opaque-use [nil :number nil :number :number nil]))
+(assert (and (opaque-plan :ok) (= [:boxed :number :boxed :number :number :boxed]
+                                (opaque-plan :storage))))
+(assert (= [{:value 2 :index 1 :input 1 :from :number :to :boxed :op :box-number :cost 1}]
+           (opaque-plan :conversions))
+        "an opaque call takes boxed operands, even through a forward to a later definition ID")
+
+(assert (repr/compatible? split-plan two-entry two-proofs split-options))
+(assert (not (repr/compatible? split-plan two-entry two-proofs (assoc split-options :epoch 1))))
+(assert (not (repr/compatible? split-plan two-entry two-proofs (assoc split-options :box-cost 3))))
+(assert (not (repr/compatible? split-plan two-entry two-proofs (assoc split-options :weights {}))))
+(assert (not (repr/compatible? split-plan two-entry [:number :number :mixed nil :number
+                                                     :number nil :number :number nil nil] split-options)))
+(assert (not (repr/compatible? split-plan (edit-row two-entry 4 {:preds [0 2] :args [0 8]})
+                               two-proofs split-options))
+        "operand indices change when a phi's predecessor order changes")
+(assert (not (repr/compatible? split-plan (graph [[2 1] [2 3] [1 3] []] (two-entry :values))
+                               two-proofs split-options)))
+(assert (not (repr/compatible? split-plan (edit-row two-entry 1 {:literal -0.0})
+                               two-proofs split-options))
+        "plan identity keeps the sign bit of zero")
+(def mutable-args @[8 0])
+(def changing (edit-row two-entry 4 {:args mutable-args}))
+(def before-edit (repr/solve changing two-proofs split-options))
+(assert (repr/compatible? before-edit changing two-proofs split-options))
+(put mutable-args 0 7)
+(assert (and ((verify/verify changing) :ok)
+             (not (repr/compatible? before-edit changing two-proofs split-options)))
+        "the plan retains an immutable copy, even when the replacement has the same alias root")
+
+(assert (= {:ok false :reason :representation-budget}
+           (repr/solve two-entry two-proofs (assoc split-options :work-limit 28))))
+(assert (= {:ok false :reason :representation-weight}
+           (repr/solve two-entry two-proofs {:weights {[4 2] 0}})))
+(assert (= {:ok false :reason :representation-options}
+           (repr/solve two-entry two-proofs {:unbox-cost false})))
+(assert (= {:ok false :reason :dominance}
+           (repr/solve (edit-row induction 3 {:args [7 0]}) induction-proofs)))
+(assert (= {:ok false :reason :identity-change}
+           (repr/solve (assoc induction :refusal :identity-change) induction-proofs)))
+(assert (= split-plan (repr/solve two-entry two-proofs split-options))
+        "refusal publishes no partial plan and does not poison a subsequent solve")
+
+(end-suite)

@@ -1,0 +1,93 @@
+# AI-authored batch index for interprocedural semantic SSA. Target identity
+# comes from current constructors, never source names or previous call PCs.
+(import ./early-verify :as verifier)
+
+(defn- need [condition reason]
+  (unless condition (error reason)))
+
+(defn- parent [path]
+  (tuple/slice path 0 -2))
+
+(defn- binding? [id]
+  (and (number? id) (<= 0 id 9007199254740991) (= id (math/floor id))))
+
+(defn- plain-record? [record]
+  (and (dictionary? record) (nil? (getproto record))))
+
+(defn- captures [graphs constructors bindings spend]
+  (def inputs @{})
+  (eachp [path graph] graphs
+    (each row (graph :values)
+      (when (= :capture (row :op))
+        (spend (+ 1 (length path)))
+        (def owner (row :owner-path))
+        (when (and (tuple? owner) (< (length owner) (length path))
+                   (= owner (tuple/slice path 0 (length owner))) (binding? (row :binding)))
+          (def decl (bindings [owner (row :binding)]))
+          (def constructor (constructors (tuple/slice path 0 (inc (length owner)))))
+          # Restrict to declarations in the entry block, which dominates
+          # every constructor. In that block, initialization must be earlier.
+          # Ignore captures through an untracked intermediate constructor.
+          (when (and decl constructor (= 0 (decl :block))
+                     (or (pos? (constructor :block)) (< (decl :id) (constructor :id)))
+                     (all |(constructors (tuple/slice path 0 $))
+                          (range (inc (length owner)) (+ 1 (length path)))))
+            (put inputs [path (row :id)] [owner (decl :id)]))))))
+  inputs)
+
+(defn index
+  `Index one complete capture. Refused bodies stay outside the graph.`
+  [batch spend]
+  (need (and (indexed? batch) (<= 1 (length batch) 1024)) :batch-size)
+  (def graphs @{})
+  (def params @{})
+  (def block-rows @{})
+  (def implicit @{})
+  (def constructors @{})
+  (def bindings @{})
+  (def seen @{})
+  (var value-count 0)
+  (each graph batch
+    (need (plain-record? graph) :graph-shape)
+    (def path (graph :path))
+    (need (and (tuple? path) (<= (length path) 128) (not (seen path))) :function-path)
+    (put seen path true)
+    (unless (graph :refusal)
+      (+= value-count (length (graph :values)))
+      (need (<= value-count 32768) :value-budget)
+      (spend (+ 1 (length path) (length (graph :values)) (length (graph :blocks))))
+      (def checked (verifier/verify graph))
+      (need (checked :ok) (checked :reason))
+      (need (and (all plain-record? (graph :blocks)) (all plain-record? (graph :values)))
+            :graph-shape)
+      (put graphs path graph)
+      (def ps @[])
+      (def rows (map (fn [_] @[]) (graph :blocks)))
+      (each row (graph :values)
+        (array/push (rows (row :block)) row)
+        (def op (row :op))
+        (when (= :param op)
+          (need (= (length ps) (row :index)) :parameter-order)
+          (array/push ps (row :id)))
+        (when (and (or (= :param op) (= :bind op)) (row :binding))
+          (need (binding? (row :binding)) :binding-metadata)
+          (def binding [path (row :binding)])
+          (need (not (bindings binding)) :binding-metadata)
+          (put bindings binding row)))
+      (put params path ps)
+      (put block-rows path rows)
+      (eachp [id block] (graph :blocks)
+        (when (and (empty? (block :succ)) (not= :return (get (last (rows id)) :op)))
+          (put implicit path true)))))
+  (need (not (empty? graphs)) :no-graphs)
+  (eachp [path graph] graphs
+    (each row (graph :values)
+      (when (= :closure (row :op))
+        (def child (row :child-path))
+        (when (and (tuple? child) (graphs child))
+          (need (and (not (empty? child)) (= path (parent child))
+                     (not (constructors child))) :child-identity)
+          (put constructors child row)))))
+  {:graphs graphs :params params :blocks block-rows :implicit implicit
+   :constructors constructors :captures (captures graphs constructors bindings spend)
+   :incomplete? (< (length graphs) (length batch))})

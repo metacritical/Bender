@@ -1,0 +1,139 @@
+# AI-authored interprocedural fixed point for one current semantic SSA sink.
+(import ./early-inter-index :as batch-index)
+(import ./early-inter-worklist :as worklist)
+(import ./early-facts :as semantic)
+(import ./early-escape :as escape)
+
+(def default-work-limit 262144)
+
+(defn- call-sites [graphs spend]
+  (def calls @{})
+  (eachp [path graph] graphs
+    (each row (graph :values)
+      (spend 1)
+      (when (= :call (row :op)) (put calls [path (row :id)] (row :args)))))
+  calls)
+
+(defn- proven-target [index facts site args]
+  (def candidate (get-in facts [[(site 0) (args 0)] :target]))
+  (when (and candidate ((index :constructors) candidate)
+             (= (length ((index :params) candidate)) (dec (length args))))
+    candidate))
+
+(defn- nominate! [index calls targets facts spend]
+  (var changed false)
+  (eachp [site args] calls
+    (spend 1)
+    (unless (targets site)
+      (when-let [target (proven-target index facts site args)]
+        (put targets site target)
+        (set changed true))))
+  changed)
+
+(defn- refined-graphs [graphs facts spend]
+  (def result @{})
+  (eachp [path graph] graphs
+    (def rows (map (fn [row]
+                     (spend 1)
+                     (if (and (= :any (row :type))
+                              (= :number (get-in facts [[path (row :id)] :type])))
+                       (assoc row :type :number)
+                       row))
+                   (graph :values)))
+    (put result path (assoc graph :values rows)))
+  result)
+
+(defn- widen! [index open opaque escaped spend]
+  (var changed false)
+  (eachp [path params] (index :params)
+    (spend (+ 1 (length params)))
+    (when (and (not (open path))
+               (some |(get-in escaped [:values [path $] :unknown-alias?]) params))
+      (put open path true)
+      (set changed true))
+    (when (and (not (opaque path)) (has-value? (get-in escaped [:effects path]) :unknown))
+      (put opaque path true)
+      (set changed true)))
+  changed)
+
+(defn- reject! [index calls targets rejected facts spend]
+  (var changed false)
+  (each site (keys targets)
+    (spend 1)
+    (def candidate (targets site))
+    (unless (= candidate (proven-target index facts site (calls site)))
+      (put rejected site candidate)
+      (put targets site nil)
+      (set changed true)))
+  changed)
+
+(defn- report-facts [index facts]
+  (def summaries @{})
+  (eachp [path params] (index :params)
+    (def args (map |(get facts [path $] semantic/bottom) params))
+    (def result (get facts [path :result] semantic/bottom))
+    (put facts [path :result] nil)
+    (put summaries path {:args (tuple #@args) :result result}))
+  (table/to-struct summaries))
+
+(defn- analyze-batch [batch limit]
+  (var work 0)
+  (var visits 0)
+  (defn spend [amount]
+    (+= work amount)
+    (when (> work limit) (error :work-budget)))
+  (def index (batch-index/index batch spend))
+  (def graphs (index :graphs))
+  (def calls (call-sites graphs spend))
+  (def targets @{})
+  (def rejected @{})
+  (def open @{})
+  (def opaque @{})
+  (eachp [path _] graphs
+    (when (or (index :incomplete?) (not ((index :constructors) path)))
+      (put open path true)))
+
+  (defn solve [executable?]
+    (def solved (worklist/solve index targets open opaque executable? spend))
+    (+= visits (solved :visits))
+    (solved :facts))
+
+  # Start with no indirect edges. A singleton callee observed under the
+  # closed-entry hypothesis can nominate an edge. Additional edges may resolve
+  # call results, forwards, and higher-order parameters in a recursive group.
+  (when (not (empty? calls))
+    (while (nominate! index calls targets (solve false) spend)))
+
+  # Validate against every CFG arm, before pruning based on semantic facts.
+  # An effect/visibility barrier or a rejected edge can change both entry
+  # and return facts. Recompute from bottom rather than retaining narrower
+  # facts from a stale assumption. Only removals/widenings occur in this phase.
+  (var checked nil)
+  (while (nil? checked)
+    (def facts (solve false))
+    (def escaped (escape/analyze (refined-graphs graphs facts spend) targets))
+    (unless (escaped :ok) (error (escaped :reason)))
+    (def widened (widen! index open opaque escaped spend))
+    (def removed (reject! index calls targets rejected facts spend))
+    (unless (or widened removed) (set checked escaped)))
+  (def facts (solve true))
+  (def summaries (report-facts index facts))
+  {:ok true :facts (table/to-struct facts) :summaries summaries
+   :targets (table/to-struct targets) :speculative-targets (table/to-struct rejected)
+   :open-entries (table/to-struct open)
+   :values (checked :values) :effects (checked :effects)
+   :refusals (filter |($ :refusal) batch) :work work :visits visits})
+
+(defn analyze
+  `Infer argument and normal-result semantic facts for one fresh compilation
+   sink. Argument positions follow fixed arity; a result joins all executable
+   returns. Open entries take unknown arguments. Unresolved calls, implicit
+   exits and callees with unknown effects supply unknown results.
+
+   :facts, :targets and :summaries are for this batch only. :speculative-targets
+   contains rejected nominations, never proof. These facts describe values and
+   definition targets; they do not prove termination, closure identity, removability
+   of a call or a native ABI. A refusal publishes no partial facts.`
+  [batch &opt limit]
+  (try (analyze-batch batch (or limit default-work-limit))
+    ([why] {:ok false :reason (if (keyword? why) why :invalid-batch)})))

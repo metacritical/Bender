@@ -1,0 +1,50 @@
+# AI-authored bounded directed minimum cut for boxed/binary64 storage.
+
+(defn- add-capacity [network from to capacity]
+  (unless (network from) (put network from [@{} @[]]))
+  (def [edges neighbors] (network from))
+  (def previous (edges to))
+  (when (nil? previous) (array/push neighbors to))
+  (put edges to (+ (or previous 0) capacity)))
+
+(defn connect [network from to forward backward]
+  (when (or (pos? forward) (pos? backward))
+    (add-capacity network from to forward)
+    (add-capacity network to from backward)))
+
+(defn boxed-side [network spend]
+  # Find shortest augmenting paths and push the full bottleneck each time.
+  # The residual source side of a maximum flow is the unique smallest
+  # source side among minimum cuts. Every vertex that can be binary64 in a
+  # minimum cut will be. Visit neighbors in insertion order so identical
+  # inputs also use identical fuel near the budget limit.
+  (var result nil)
+  (while (nil? result)
+    (spend 1)
+    (def parent @{:boxed :boxed})
+    (def capacity @{})
+    (def queue @[:boxed])
+    (var cursor 0)
+    (while (and (< cursor (length queue)) (not (parent :number)))
+      (def id (queue cursor))
+      (++ cursor)
+      (when-let [[edges neighbors] (network id)]
+        (each other neighbors
+          (spend 1)
+          (def residual (edges other))
+          (when (and (pos? residual) (not (parent other)))
+            (put parent other id)
+            (put capacity other (min residual (get capacity id residual)))
+            (array/push queue other)))))
+    (unless (parent :number)
+      (set result parent)
+      (break))
+    (def amount (capacity :number))
+    (var id :number)
+    (while (not= id :boxed)
+      (spend 1)
+      (def prior (parent id))
+      (add-capacity network prior id (- amount))
+      (add-capacity network id prior amount)
+      (set id prior)))
+  result)
