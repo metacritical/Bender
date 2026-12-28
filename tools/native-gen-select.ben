@@ -224,6 +224,7 @@
   (def sel @{})
   (def roots (o :roots))
   (each cid (sort (keys cand))
+    (when (get (o :guarded-seeds) cid) (put sel cid true))
     (when ((get cand cid) :self-call) (put sel cid true)))
   (set changed true)
   (while changed

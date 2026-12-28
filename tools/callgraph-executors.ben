@@ -587,13 +587,16 @@
   (set stage-start (timing/start timings))
   (def light-roots @{})
   (each id executors (put light-roots id true))
+  (def wpo-direct (if (= "1" (os/getenv "BENDER_WPO_DIRECT"))
+                    ((((array-region-module "native-known-call.ben") 'direct-module) :value))))
+  (def joined (if wpo-direct (((wpo-direct 'joins) :value) defs light-roots)))
   # AI-authored (records step 9): the record binding table (static site
   # tables, keyed constructors); nil without record types.
   (def record-sst (record-lower/sst-hooks defs))
   (def record-ctors-before (dyn :native-record-ctors))
   (setdyn :native-record-ctors (if record-sst (record-sst :ctor-sites) nil))
   (def light-plan (native-gen/select {:defs defs :call-map call-map :taken light-taken
-                                      :roots light-roots
+                                      :roots light-roots :guarded-seeds (get joined :seeds)
                                       :primitive? loop-executor/primitive-constant?}))
   (setdyn :native-record-ctors record-ctors-before)
   (def light-set @{})
@@ -640,8 +643,6 @@
   (def typed-kinds (typed-arrays/kinds defs call-map [core-call-map extern-call-map]
                                        array-region-module))
   # AI-authored Phase 5A: light descriptors are defined above the callers.
-  (def wpo-direct (if (= "1" (os/getenv "BENDER_WPO_DIRECT"))
-                    ((((array-region-module "native-known-call.ben") 'direct-module) :value))))
   (def unboxed
     (if (= "1" (os/getenv "BENDER_WPO_UNBOXED"))
       (array-region-module "native-unboxed-calls.ben")))
@@ -694,7 +695,8 @@
                     :native-wpo-unboxed (if unboxed
                       (((unboxed 'boxed) :value) (get unboxed-sites id)))
                     :native-wpo-direct (if wpo-direct
-                      (((wpo-direct 'bind) :value) (info :d) (get call-map id) defs (light-plan :rep) light-set))
+                      (((wpo-direct 'bind) :value) (info :d) (get call-map id) defs (light-plan :rep) light-set
+                        (get-in joined [:plans id])))
                     :native-records records-used
                     :native-record-sst record-sst
                     :native-strip-calls (if unboxed

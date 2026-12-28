@@ -28,6 +28,33 @@
 
 (defn edge-stats [] [(global-stat 6) (global-stat 8)])
 
+# Two different captured closures reach a single fused call via a phi.
+# The live descriptor, including a replacement installed after compilation,
+# must win over the static origin.
+(defn make-choice [seed]
+  (var wpo-choice-plus (fn wpo-choice-plus [x] (+ seed x)))
+  (defn wpo-choice-minus [x] (- seed x))
+  (defn wpo-choice-run [flag x]
+    (var i 0)
+    (var result nil)
+    (while (< i 10)
+      (def target (if flag wpo-choice-plus wpo-choice-minus))
+      (set result (target x))
+      (++ i))
+    result)
+  [wpo-choice-run (fn [replacement] (set wpo-choice-plus replacement))])
+(def [choose rebind-choice] (make-choice 30))
+(def choice-start (edge-stats))
+(assert (= 34 (choose true 4)))
+(assert (= 26 (choose false 4)))
+(report "join" choice-start)
+(def seen-choice @[])
+(rebind-choice (fn [x] (array/push seen-choice x) :replaced))
+(def choice-miss (edge-stats))
+(assert (= :replaced (choose true 7)))
+(assert (deep= (array/new-filled 10 7) seen-choice))
+(report "join-miss" choice-miss)
+
 (def [run-a replace-a leaf-a bad-arity] (wpo-direct-make 100))
 (def [run-b _ leaf-b] (wpo-direct-make 200))
 (def start (edge-stats))

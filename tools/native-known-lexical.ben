@@ -71,9 +71,88 @@
   (out "    }")
   (out "  }"))
 
-(defn bind [d call-map defs light-reps emitted-light]
+(defn- joined-targets [flow rows pc by-slot]
+  # A loop may feed the same value back into a phi. Walk each SSA value
+  # once and require every non-copy origin to be an upvalue load.
+  (def uses (flow :uses))
+  (def todo @[(get-in uses [pc 0 :value])])
+  (def seen @{})
+  (def candidates @{})
+  (var joined false)
+  (var fuel 64)
+  (while (not (empty? todo))
+    (-- fuel)
+    (when (neg? fuel) (error :join-budget))
+    (def id (array/pop todo))
+    (unless (seen id)
+      (put seen id true)
+      (def v ((flow :values) id))
+      (case (v :kind)
+        :phi (do
+               (set joined true)
+               (when (> (length (v :inputs)) fuel) (error :join-budget))
+               (each input (v :inputs) (array/push todo (input :value))))
+        :def (let [at (v :pc) row (rows at) args (row :args)]
+               (case (row :op)
+                 'movn (array/push todo (get-in uses [at 0 :value]))
+                 'movf (array/push todo (get-in uses [at 0 :value]))
+                 'ldu (let [candidate (by-slot [(args 1) (args 2)])]
+                        (unless (number? candidate) (error :unknown-capture))
+                        (put candidates candidate true))
+                 (error :unknown-origin)))
+        (error :unknown-definition))))
+  (when (and joined (<= 1 (length candidates) 4))
+    (sort (keys candidates))))
+
+(defn joins [defs roots]
+  # Debug names nominate descriptors only. Never modify call-map: other
+  # consumers may use its entries without a live descriptor comparison.
+  (def by-name @{})
+  (eachp [id info] defs
+    (def d (info :d))
+    (when (and (d :name) (not (info :name-duplicate))
+               (not (empty? (get d :environments [])))
+               (= (d :arity) (d :min-arity) (d :max-arity)))
+      (def name (string (d :name)))
+      (put by-name name (if (has-key? by-name name) false id))))
+  (def plans @{})
+  (def seeds @{})
+  (each id (sort (keys roots))
+    (def d ((defs id) :d))
+    (def by-slot @{})
+    (each sym (or (d :symbolmap) [])
+      (when (and (= :upvalue (sym 0)) (number? (by-name (string (sym 3)))))
+        (def key [(sym 1) (sym 2)])
+        (def candidate (by-name (string (sym 3))))
+        (put by-slot key (if (= (get by-slot key candidate) candidate) candidate false))))
+    (unless (empty? by-slot)
+      (def proof (try (let [g (cfg/build d)] [g (ssa/analyze g)]) ([_] nil)))
+      (when proof
+        (def [g flow] proof)
+        (def per @{})
+        (each row (g :rows)
+          (def pc (row :pc))
+          (def op (row :op))
+          (when (and ((g :reachable) pc) (or (= op 'call) (unary-calls op)))
+            (def ids (try (joined-targets flow (g :rows) pc by-slot) ([_] nil)))
+            (when (and ids (or (= op 'call) (all |(= 1 (((defs $) :d) :arity)) ids)))
+              (put per pc ids)
+              (each tid ids (put seeds tid true)))))
+        (unless (empty? per) (put plans id per)))))
+  {:plans plans :seeds seeds})
+
+(defn bind [d call-map defs light-reps emitted-light &opt joined]
   (def plan (sites d (or call-map {}) defs light-reps emitted-light))
-  (unless (empty? plan)
+  (unless (and (empty? plan) (empty? (or joined {})))
     (fn [out pc fused room-check]
-      (when-let [site (get plan pc)]
-        (emit out pc site fused room-check)))))
+      (if-let [ids (get joined pc)]
+        (do
+          (def seen @{})
+          (each id ids
+            (def rep (get light-reps id))
+            (when (and (get emitted-light rep) (not (seen rep)))
+              (put seen rep true)
+              (out "  /* WPO guarded closure join */")
+              (emit out pc {:rep rep :argc (((defs id) :d) :arity)} fused room-check))))
+        (when-let [site (get plan pc)]
+          (emit out pc site fused room-check))))))
