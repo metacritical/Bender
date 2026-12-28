@@ -1,6 +1,7 @@
 """AI-authored CLI integration checks. Run make test-build-profiles."""
 import os
 from pathlib import Path
+import platform
 import subprocess
 import tempfile
 
@@ -52,9 +53,22 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
     # A known eligible body checks actual emitted code, including the opt-out.
     fixture = ROOT / 'test/suite-wpo-bounds.ben'
     for name, flags, guards in [('bounds', ['--production'], True),
+                                ('release-wpo', ['--release', '--wpo'], True),
+                                ('release-default', ['--release'], False),
                                 ('control', ['--production', '--no-wpo'], False)]:
         run(CLI, 'build', *flags, fixture, '-o', name)
         code = (work / (name + '-native/native.c')).read_text()
         assert ('tvec bounds' in code) == guards
         assert run(work / name) == run(CLI, '--no-jit', fixture)
+    if platform.machine().lower() in ('arm64', 'aarch64'):
+        # Exercise Stage 1's public profile without setting internal pass flags.
+        tak = ROOT / 'bench/stalin/ports/tak-family.ben'
+        for mode in ('no-wpo', 'wpo'):
+            name = 'tak-' + mode
+            run(CLI, 'build', tak, '--' + mode, '--no-jit', '-o', name)
+            code = (work / (name + '-native/native.c')).read_text()
+            assert any('generated native-recursion executor' in line and '(tak);' in line
+                       for line in code.splitlines())
+            assert 'WPO recursive numeric self-call' not in code
+            assert run(work / name, 'tak') == '7\n' * 1000
     print('build profiles: VM, automatic JIT policy, native, WPO and fallback passed')
