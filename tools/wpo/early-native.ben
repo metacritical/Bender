@@ -70,12 +70,13 @@
     (if (pos? (optimized :pairs))
       (checked (pair/check original reference leaf (optimized :recovery)))
       (do
-         (checked (admission/check original reference))
-         (checked (admission/check leaf reference)))))
+         (checked (admission/check-guarded original reference))
+         (checked (admission/check-guarded leaf reference)))))
   (def arity (reference :arity))
   (def emitted (checked (emitter/emit leaf arity)))
   (def eliminated (get proof :allocations 0))
   {:ok true :reference thunk :c (emitted :c) :fallback-pc 0
+   :representations (emitted :representations)
    :allocations-eliminated eliminated :guards (guards (leaf :values) arity)
    :effects (effects original eliminated)
    :materialization {:mode :restart :arguments :original-boxed :pc 0}

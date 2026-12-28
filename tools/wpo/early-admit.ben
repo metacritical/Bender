@@ -4,6 +4,7 @@
 (import ../bytecode-types :as types)
 
 (def- binary {:add 'add :sub 'sub :mul 'mul :div 'div :lt 'lt :eq 'eq})
+(def- immediate '{addim :add subim :sub mulim :mul divim :div ltim :lt eqim :eq})
 (def- generic-opcodes (zipcoll (values binary) (array/new-filled (length binary) true)))
 (def- terminal {:branch true :jump true :return true})
 (def- scaffold '{movn true movf true ldn true ldt true ldf true ldi true ldc true})
@@ -28,7 +29,7 @@
 (defn- coordinate? [n]
   (or (= n -1) (types/natural? n 2147483647)))
 
-(defn- check-reference [graph reference]
+(defn- check-reference [graph reference guarded]
   (need (plain? reference) :reference-shape)
   (need (all reference-fields (keys reference)) :reference-metadata)
   (types/identity reference)
@@ -49,7 +50,8 @@
     (need (and (tuple? ins) (= :parens (tuple/type ins))) :symbolic-instruction)
     (def op (row :op))
     (when (index-of op ['sig 'res 'prop 'cncl]) (error :suspension))
-    (need (or (scaffold op) (vm-control op) (generic-opcodes op)) :unsupported-opcode)
+    (need (or (scaffold op) (vm-control op) (generic-opcodes op)
+              (and guarded (immediate op))) :unsupported-opcode)
     (when (= op 'retn) (need (= 4 (row :word)) :raw-symbolic-mismatch))
     (each successor (row :successors)
       (need (> successor pc) :poll))
@@ -251,11 +253,16 @@
           (cond
             (binary op)
             (do
-              # Match only the exact generic opcode, retaining its boxed
-              # dispatch, errors and effects. Immediates are a different path.
-              (need (= (binary op) mnemonic) :opcode)
               (need (= anchor pc) :anchor)
-              (check-operands args slots value-tokens uses)
+              (if (immediate mnemonic)
+                (do
+                  (need (= op (immediate mnemonic)) :opcode)
+                  (need (= 2 (length args)) :operand-count)
+                  (check-operands [(args 0)] slots value-tokens uses)
+                  (need (= (operand value-tokens (args 1))
+                           (literal-token ((instruction :args) 2))) :operand-identity))
+                (do (need (= (binary op) mnemonic) :opcode)
+                    (check-operands args slots value-tokens uses)))
               (check-source reference row opcode-pc)
               (put value-tokens id id)
               (put slots ((instruction :defs) 0) id)
@@ -292,7 +299,7 @@
     (unless (empty? sites) (put pcs id (tuple #@(sort sites)))))
   {:ok true :pcs (table/to-struct pcs)})
 
-(defn check
+(defn- qualify
   `Qualify one original semantic child graph against its own disasm dictionary.
   The caller must select both from the same compilation and keep generic VM
   instructions for boxed operations. Unknown effects and compiler layouts
@@ -301,7 +308,7 @@
   On success :pcs maps semantic row IDs to sorted tuples of original VM PCs.
   Only proven operation and transfer sites are included; virtual rows and
   slot materialization have no entry. Multiple PCs indicate a split return.`
-  [graph reference]
+  [graph reference guarded]
   (try
     (do
       (need (plain? graph) :graph-shape)
@@ -312,7 +319,15 @@
                  (indexed? definitions) (<= 1 (length definitions) 256)) :graph-budget)
       (def checked (verifier/verify graph))
       (need (checked :ok) (checked :reason))
-      (def flow (check-reference graph reference))
+      (def flow (check-reference graph reference guarded))
       (def grouped (check-layout graph checked reference))
       (match-paths graph reference grouped flow))
     ([reason] {:ok false :reason (if (keyword? reason) reason :admission-input)})))
+
+(defn check [graph reference] (qualify graph reference false))
+
+(defn check-guarded
+  `Only for numeric C entry with the original bytecode as fallback. A signed
+  immediate must match its exact captured operand on every incoming path.`
+  [graph reference]
+  (qualify graph reference true))

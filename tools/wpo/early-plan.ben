@@ -3,7 +3,7 @@
 
 (def- source-name "<early-plan>")
 (def- compiler
-  [:early-plan-v3 bender/version bender/build bender/config-bits
+  [:early-plan-v4 bender/version bender/build bender/config-bits
    (os/which) (os/arch) (os/compiler) source-name])
 
 # These standard bindings cover the admitted leaf language. Isolate the
@@ -33,7 +33,7 @@
   # contract. This is opaque binary data, never loaded as executable code.
   (string (marshal [(plan :inputs) (plan :reference) (plan :c)
                     (plan :fallback-pc) (plan :allocations-eliminated)
-                    (plan :guards) (plan :effects)
+                    (plan :guards) (plan :effects) (plan :representations)
                     (plan :materialization) (plan :recovery)])))
 
 (defn- plan? [plan]

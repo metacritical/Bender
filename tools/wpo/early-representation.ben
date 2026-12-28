@@ -1,0 +1,59 @@
+# AI-authored storage selection for verified acyclic scalar leaves.
+# Entry guards and scalar proofs are inputs; a storage choice grants no proof.
+(def- forwards {:move true :bind true :read true})
+(def- operators {:add true :sub true :mul true :div true :lt true :eq true})
+
+(defn select [rows order bodies kinds]
+  # Group connected numeric joins through moves. Count conversions at the
+  # boundary of each group, including each incoming edge and each use.
+  # This is a static cost, independent of profile or path frequency.
+  (def roots (array/new-filled (length rows) nil))
+  (def groups @{})
+  (defn group [id]
+    (var current id)
+    (while (not= current (groups current)) (set current (groups current)))
+    current)
+  (each block order
+    (each row (bodies block)
+      (def {:id id :args args :op op} row)
+      (put roots id (if (forwards op) (roots (args 0)) id))
+      (when (and (= :phi op) (= :number (kinds id)))
+        (put groups id id)
+        (each input args
+          (def root (roots input))
+          (when (groups root) (put groups (group root) id))))))
+  (def costs @{})
+  (each id (keys groups)
+    (def key (group id))
+    (unless (costs key) (put costs key @{:boxed 0 :number 0})))
+  (defn charge [id kind]
+    (def cost (costs (group id)))
+    (put cost kind (inc (cost kind))))
+  (each row rows
+    (def {:id id :op op :args args} row)
+    (unless (forwards op)
+      (each input args
+        (def root (roots input))
+        (cond
+          (groups id)
+          (unless (groups root)
+            # A guarded argument is already boxed. Arithmetic produces
+            # doubles; numeric literals are emitted as C double constants.
+            (charge id (if (= :param ((rows root) :op)) :number :boxed)))
+          (groups root)
+          (cond
+            (operators op) (charge root :boxed)
+            (= :branch op) nil # every proven number is truthy
+            (charge root :number))))))
+  (def choices @{})
+  (def decisions @[])
+  (each row rows
+    (def id (row :id))
+    (when (groups id)
+      (def key (group id))
+      (def cost (costs key))
+      (def kind (if (< (cost :boxed) (cost :number)) :boxed :number))
+      (put choices id kind)
+      (array/push decisions {:value id :group key :storage kind
+                             :boxed-cost (cost :boxed) :double-cost (cost :number)})))
+  [choices (tuple #@decisions)])

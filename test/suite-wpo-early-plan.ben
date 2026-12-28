@@ -25,6 +25,27 @@
 (assert (false? (get-in artifact [:effects :native :may-call])))
 (assert (true? (get-in artifact [:effects :fallback :may-suspend])))
 
+# Costs count static boundary conversions, never dynamic executions.
+(def nested (plan/build "(fn [f g x y] (if f (if g x y) x))" [] []))
+(def choices (nested :representations))
+(assert (= 2 (length choices)))
+(assert (= ((choices 0) :group) ((choices 1) :group)))
+(each choice choices
+  (assert (= :boxed (choice :storage)))
+  (assert (= 0 (choice :boxed-cost)))
+  (assert (= 4 (choice :double-cost))))
+(assert (= [2 3] (get-in nested [:guards :number-arguments])))
+(assert (not (string/find "bender_unwrap_number" (nested :c))))
+(assert (not (string/find "bender_wrap_number" (nested :c))))
+(assert (nil? (plan/feedback (assoc nested :representations []) 1)))
+(def compute (plan/build "(fn [f x y] (let [z (if f (+ x y) (- x y))] (* z z)))" [] []))
+(assert (= :number (get-in compute [:representations 0 :storage])))
+(assert (= 4 (get-in compute [:representations 0 :boxed-cost])))
+(assert (= 0 (get-in compute [:representations 0 :double-cost])))
+(def narrow (plan/build "(fn [f x y] (let [z (if f x y)] (+ z 1)))" [] []))
+(assert (= :boxed (get-in narrow [:representations 0 :storage])))
+(assert (string/find "bender_unwrap_number(v" (narrow :c)))
+
 (def legacy (native/compile-form (parse source) "legacy.ben"))
 (assert (and (legacy :ok) (= (legacy :c) (artifact :c))
              (= 1 (((legacy :reference)) false 9 3))))

@@ -33,6 +33,7 @@ WPO_TOOLS+=tools/wpo/early-pair.ben
 WPO_TOOLS+=tools/wpo/early-lower.ben
 WPO_TOOLS+=tools/wpo/early-admit.ben tools/wpo/early-bytecode.ben
 WPO_TOOLS+=tools/wpo/early-c-emit.ben tools/wpo/early-c-pair.ben tools/wpo/early-native.ben
+WPO_TOOLS+=tools/wpo/early-representation.ben
 WPO_TOOLS+=tools/wpo/early-plan.ben tools/wpo/early-live.ben tools/wpo/early-tier.ben
 WPO_TOOLS+=tools/wpo/unit-compile.ben tools/wpo/unit-graph.ben tools/wpo/unit-emit.ben tools/wpo/unit-build.ben
 WPO_TOOLS+=tools/wpo/unit-runtime.h tools/wpo/unit-runtime.c
@@ -121,7 +122,7 @@ test-wpo-early-tier: $(NATIVE_TEST_RUNTIME)
 .PHONY: test-wpo-early-native
 test-wpo-early-native: $(NATIVE_TEST_RUNTIME)
 	$(BENDER_TARGET) test/wpo-early-native.ben
-	$(HOSTCC) $(BUILD_CFLAGS) -std=c99 -fno-fast-math -ffp-contract=off -UNDEBUG $(LDFLAGS) test/c/test-wpo-early-native.c build/early-sub.c build/early-join.c build/early-pair.c build/early-predicate.c build/early-mixed.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-wpo-early-native
+	$(HOSTCC) $(BUILD_CFLAGS) -std=c99 -fno-fast-math -ffp-contract=off -UNDEBUG $(LDFLAGS) test/c/test-wpo-early-native.c build/early-sub.c build/early-join.c build/early-pair.c build/early-predicate.c build/early-mixed.c build/early-narrow.c build/early-compute.c build/early-nested.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-wpo-early-native
 	./build/test-wpo-early-native
 
 .PHONY: test-wpo-sealed-aot

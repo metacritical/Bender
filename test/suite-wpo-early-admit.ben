@@ -48,6 +48,17 @@
         "the subtraction recovery PC identifies the original source site")
 (assert (= :any (sub :type)) "the semantic operation has no speculative operand proof")
 (assert (= 'sub (first ((sub-reference :bytecode) 0))))
+
+(each [operator mnemonic] [["+" 'addim] ["-" 'subim] ["*" 'mulim]
+                           ["/" 'divim] ["<" 'ltim] ["=" 'eqim]]
+  (def [graph reference] (fixture (string "(fn [x] (" operator " x -3))") [0] source))
+  (assert (= mnemonic (get-in reference [:bytecode 0 0])))
+  (assert (= :unsupported-opcode (reason graph reference)) "boxed lowering stays conservative")
+  (assert ((admit/check-guarded graph reference) :ok))
+  (def changed (edit-code reference [(tuple mnemonic 1 0 -2) '(ret 1)]))
+  (assert (= :operand-identity ((admit/check-guarded graph changed) :reason)))
+  (def wrong (edit-code reference [(tuple (if (= mnemonic 'addim) 'subim 'addim) 1 0 -3) '(ret 1)]))
+  (assert (= :opcode ((admit/check-guarded graph wrong) :reason))))
 (def dispatches @[])
 (def left @{:-
             (fn [_ value] (array/push dispatches [:left value]) :left-result)})
