@@ -10,6 +10,21 @@
   '{add true addim true addd true sub true subim true subd true
     mul true mulim true muld true div true divim true divd true})
 (def- ordering '{lt true ltim true gt true gtim true lte true gte true})
+(def- bitwise '{band true bandim true bor true borim true bxor true bxorim true})
+(def- binary64 '{add "addition" addd "addition" addim "addition"
+                 sub "subtraction" subd "subtraction" subim "subtraction"
+                 mul "multiplication" muld "multiplication" mulim "multiplication"
+                 div "division" divd "division" divim "division"})
+
+(defn- argument-names [d]
+  # Debug metadata is optional and never participates in a proof. Only
+  # accept unambiguous entry bindings, not later users of the same slot.
+  (def names @{})
+  (each entry (or (d :symbolmap) [])
+    (when (and (indexed? entry) (= 4 (length entry)) (= 0 (entry 0))
+               (nat? (entry 2)) (< (entry 2) (d :arity)) (symbol? (entry 3)))
+      (put names (entry 2) (if (has-key? names (entry 2)) false (entry 3)))))
+  names)
 
 (defn- origin-kind [d rows value]
   (def pc (value :pc))
@@ -30,16 +45,18 @@
   (def reachable (graph :reachable))
   (def uses (flow :uses))
   (def records (flow :values))
+  (def names (argument-names d))
   (eachp [pc row] rows
     (def op (row :op))
-    (when (and (reachable pc) (or (arithmetic op) (ordering op)))
+    (when (and (reachable pc) (or (arithmetic op) (ordering op) (bitwise op)))
       (def reads (uses pc))
       (unless (all |(= :number ((types ($ :value)) :type)) reads)
         (def operands (map |(describe-operand d rows records types $) reads))
         (when (= 1 (length reads))
           (array/push operands {:immediate ((row :args) 2) :fact {:type :number}}))
         (visit {:kind :numeric-operands :pc pc :op op
-                :operation (if (arithmetic op) :arithmetic :ordering)
+                :operation (cond (arithmetic op) :arithmetic (bitwise op) :bitwise :ordering)
+                :argument-names names
                 :operands operands})))))
 
 (defn- scan-joins [graph flow types visit]
@@ -100,9 +117,21 @@
   (if (= :numeric-operands (note :kind))
     (string " cannot prove both operands numeric: "
             (string/join (map operand-text (note :operands)) ", ")
+            (string/join
+              (map (fn [operand]
+                     (def name (get (note :argument-names) (operand :slot)))
+                     (if (and name (= :argument (operand :origin))
+                              (not= :number (get-in operand [:fact :type])))
+                       (string/format "; argument %q has uncertain numeric type" (string name))
+                       ""))
+                   (note :operands)))
             "; consequence: original VM keeps numeric type checks and "
-            (if (= :arithmetic (note :operation)) "generic operator dispatch" "generic value comparison")
+            (if (= :ordering (note :operation)) "generic value comparison" "generic operator dispatch")
             " for non-numbers; register operands and result use boxed VM slots."
+            (case (note :operation)
+              :arithmetic (string " Native binary64 " (binary64 (note :op)) " requires a guard.")
+              :bitwise " Native bitwise operations require exact signed 32-bit operands."
+              "")
             " If this is a numeric path, keep the values feeding these operands numeric.")
     (string " slot " (note :slot) " joins " (type-text (note :fact)) " ("
             (string/join (map |(string "from " ($ :pred) ": " (type-text ($ :fact)))

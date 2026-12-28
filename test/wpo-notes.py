@@ -29,6 +29,9 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
   (def result (if flag 9 false))
   result)
 (defn before-zero [x] (< x 0))
+(defn combine [left right] (+ left right))
+(defn mask [bits] (band bits 255))
+(assert (= 42 (mask (combine 40 2))))
 (defn bounded []
   (var i 0)
   (while (< i 7) (++ i))
@@ -58,6 +61,12 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
     assert "kind=numeric-operands proof=unguarded-slot-ssa:" in increase
     assert "slot 0=any (unguarded argument 1), immediate 5=number" in increase
     assert "generic operator dispatch" in increase and "boxed VM slots" in increase
+    combine = next(line for line in report_err.splitlines() if 'function="combine"' in line)
+    for name in ("left", "right"):
+        assert f'argument "{name}" has uncertain numeric type' in combine, combine
+    assert "Native binary64 addition requires a guard" in combine
+    mask = next(line for line in report_err.splitlines() if 'function="mask"' in line)
+    assert "exact signed 32-bit operands" in mask
     choose = next(line for line in report_err.splitlines()
                   if line.startswith("wpo-note ") and 'function="choose"' in line)
     assert "kind=mixed-scalar-join" in choose and "boolean|number" in choose
