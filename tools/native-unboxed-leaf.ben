@@ -1,6 +1,6 @@
 # AI-authored Phase 6A. A deliberately small original-word verifier for
-# non-allocating numeric leaves. On the successful path each slot is a
-# binary64 value; there is no VM instruction left that can call out, poll,
+# non-allocating numeric leaves. Each live input is a binary64 value or
+# a proven predicate; there is no VM instruction left that can call out, poll,
 # inspect the frame, or raise an error. NAN signals refusal to the caller:
 # it replays the original Bender call rather than boxing that sentinel.
 (import ./native-tvec-decode :as decode)
@@ -8,11 +8,42 @@
 (def- binary {'add "+" 'addd "+" 'sub "-" 'subd "-"
               'mul "*" 'muld "*" 'div "/" 'divd "/"})
 (def- immediate {'addim "+" 'subim "-" 'mulim "*" 'divim "/"})
+(def- predicates {'lt "<" 'gt ">" 'eq "==" 'ltim "<" 'gtim ">" 'eqim "=="})
+(def- branches '{jmpif true jmpno true})
 # NEEDSENV, VARARG, STRUCTARG, NAMEDARGS, and the runtime FFI alias bit.
 (def- nonleaf-flags 0x0D030000)
 
 (defn- finite? [x]
   (and (number? x) (< (math/abs x) math/inf)))
+
+(defn- verify-flow [rows argc slots]
+  # All allowed edges go forward, so a single pass sees every predecessor.
+  # At a join a slot is usable only if every path supplies the same kind.
+  # A conflict is harmless if the next use follows a dominating overwrite.
+  (def incoming (array/new-filled (length rows) nil))
+  (def entry (array/new-filled slots nil))
+  (for i 0 argc (put entry i :number))
+  (put incoming 0 entry)
+  (eachp [pc row] rows
+    (def state (incoming pc))
+    (decode/check state :unreachable-leaf-op)
+    (def op (row :op))
+    (def branch (branches op))
+    (decode/check (or (binary op) (immediate op) (predicates op) branch
+                      (get '{ldi true ldc true movn true movf true noop true
+                             jmp true ret true} op)) :unsupported-leaf-op)
+    (each slot (row :uses)
+      (decode/check (= (state slot) (if branch :boolean :number)) :leaf-operand))
+    (each slot (row :defs)
+      (put state slot (if (predicates op) :boolean :number)))
+    (each target (row :successors)
+      (decode/check (> target pc) :leaf-backedge)
+      (if-let [prior (incoming target)]
+        (for i 0 slots
+          (unless (= (state i) (prior i)) (put prior i nil)))
+        (put incoming target (array #@state)))))
+  (decode/check (= 'ret ((last rows) :op)) :leaf-return)
+  rows)
 
 (defn verify [d]
   (def words (d :bytecode-words))
@@ -27,19 +58,7 @@
     (try
       (do
         (def rows (map |(decode/decode d $) (range (length words))))
-        (def numeric @{})
-        (each slot (range argc) (put numeric slot true))
-        (eachp [pc row] rows
-          (def op (row :op))
-          (decode/check
-            (if (= pc (- (length rows) 1))
-              (= op 'ret)
-              (or (get binary op) (get immediate op)
-                  (get '{ldi true ldc true movn true movf true noop true} op)))
-            :unsupported-leaf-op)
-          (each slot (row :uses) (decode/check (numeric slot) :uninitialized-leaf-slot))
-          (each slot (row :defs) (put numeric slot true)))
-        rows)
+        (verify-flow rows argc (d :slotcount)))
       ([_] nil))))
 
 (defn- slot-name [slot] (string "v" slot))
@@ -47,10 +66,17 @@
 (defn emit [out name d rows]
   (def argc (d :arity))
   (def params (map |(string "double " (slot-name $)) (range argc)))
-  (def temps (sort (distinct (filter |(>= $ argc) (mapcat |($ :defs) rows)))))
+  (def numeric (filter |(not (predicates ($ :op))) rows))
+  (def temps (sort (distinct (filter |(>= $ argc) (mapcat |($ :defs) numeric)))))
+  (def tests (sort (distinct (mapcat |($ :defs) (filter |(predicates ($ :op)) rows)))))
+  (def targets @{})
+  (each row rows
+    (when (or (= 'jmp (row :op)) (branches (row :op)))
+      (put targets (last (row :successors)) true)))
   (out "/* AI-authored: shared checked numeric leaf. */")
   (out "NX_WPO_UNBOXED_NOINLINE static double " name "(" (string/join params ", ") ") {")
   (each v temps (out "  double " (slot-name v) ";"))
+  (each v tests (out "  int pred" (string v) ";"))
   (each v (range argc) (out "  if (!isfinite(" (slot-name v) ")) return NAN;"))
   (each row rows
     (def op (row :op))
@@ -58,7 +84,15 @@
     (def dst (first (row :defs)))
     (def lhs (first (row :uses)))
     (def sym (or (get binary op) (get immediate op)))
+    (when (targets (row :pc)) (out "leaf_" (string (row :pc)) ":;"))
     (cond
+      (predicates op)
+      (out "  pred" (string dst) " = " (slot-name lhs) " " (predicates op) " "
+           (if (= 2 (length (row :uses))) (slot-name ((row :uses) 1)) (string (args 2) ".0")) ";")
+      (branches op)
+      (out "  if (" (if (= op 'jmpno) "!" "") "pred" (string lhs)
+           ") goto leaf_" (string (last (row :successors))) ";")
+      (= op 'jmp) (out "  goto leaf_" (string (first (row :successors))) ";")
       sym
       (do
         (def rhs (if (get binary op) (slot-name ((row :uses) 1)) (string (args 2) ".0")))

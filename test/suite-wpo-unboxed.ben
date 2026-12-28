@@ -107,11 +107,36 @@
   (assert (every? (map |(deep= $ [4 2]) seen)))
   (printf "interrupt %d" (length seen)))
 
+(defn make-choice []
+  (var unboxed-choice (fn unboxed-choice [x y]
+                (def z (if (< x y) x y))
+                (if (< z 0) (* z z) z)))
+  (defn call-choice [x y n]
+    (var r 1)
+    (var i 0)
+    (while (< i n)
+      (set r (unboxed-choice x y))
+      (++ i))
+    r)
+  [call-choice (fn [f] (set unboxed-choice f))])
+
+(defn check-branch []
+  (def [call-choice replace] (make-choice))
+  (assert (= 9 (call-choice -3 4 10)))
+  (assert (= 4 (call-choice 10 4 10)))
+  (assert (= (fp-bits -0.0) (fp-bits (call-choice 0 -0.0 10))))
+  (assert (= math/inf (call-choice -1e308 0 1)))
+  (assert (= :bad (call-choice :bad :bad 1)))
+  (replace (fn [x y] (+ x y)))
+  (assert (= 5 (call-choice 2 3 1)))
+  (print "branch results match"))
+
 (case (get (dyn :args) 1)
+  "branch" (check-branch)
   "success" (successes)
   "refuse" (refusals)
   "resume" (check-resume)
   "gc" (check-gc)
   "interrupt" (check-interrupt)
-  (do (successes) (refusals) (check-resume) (check-gc) (check-interrupt)))
+  (do (successes) (refusals) (check-resume) (check-gc) (check-interrupt) (check-branch)))
 (print "WPO unboxed assertions passed")
