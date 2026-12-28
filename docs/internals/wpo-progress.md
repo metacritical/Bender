@@ -22,6 +22,33 @@ callers: Clang can turn an exponent-mask comparison back into `ucomisd`.
 The local macOS `make -j4 -k test` passed. The [recursion rerun](../benchmarks.md#stage-1-recursion)
 used the published Stage 1 executable with the earlier and current planners.
 
+### Stage 1 after `18c9415c6`: executed subsets
+
+AI-authored changes on `wpo/integration` extend the following paths:
+
+* `97158d679`, `81e1e851d`: ARM64 counted and scalar loops keep stable
+  register or stack locations across latches. In a clean build with
+  `DIRECT_JIT_LOOPS=1`, the wide scalar fixture recorded 19 entries and
+  the wide reduction recorded 14. Run `make DIRECT_JIT_LOOPS=1
+  test-direct-jit-regions test-direct-jit-counted` in a fresh checkout.
+* `f2a14f20e`, `42bf07b9b`: executable edges drive numeric leaf branches
+  and join diagnostics. `4137013fc` adds guarded closure candidates from
+  SSA joins. `make test-wpo-direct test-wpo-notes` recorded 20 direct hits
+  and zero after rebinding on Apple ARM64.
+* `994c13d75`: `make test-wpo-scalar test-wpo-aggregate-parity` recorded
+  14,315 allocations for local array writes versus 14,957 disabled or
+  forced to fall back. This covers straight-line aliases and up to four
+  fields. Interprocedural elimination remains open.
+* `4ff0a4b4a`, `a0f96a676`: early SSA and production numeric leaves
+  support additional comparisons and checked int32 bitwise operations.
+  `a50a635ee` carries arithmetic between guarded calls with recovery at
+  the first unretired PC. Run `make test-wpo-register-c test-wpo-early-native
+  test-wpo-early-live test-wpo-early-tier test-wpo-unboxed test-wpo-unboxed-parity`.
+
+These are execution and allocation checks. The previous timing receipts
+predate these changes. General CFG allocation, mutual recursion, universal
+SSA lowering and whole-program representation selection remain open.
+
 ### Stage 1: consecutive calls and temporary storage
 
 AI-authored changes after `a8135b222` follow the user's request to keep

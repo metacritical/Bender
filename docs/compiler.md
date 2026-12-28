@@ -316,19 +316,23 @@ the compiler can still decline a site.
   comparisons in C integers through forward branches. For example,
   `(fn [x y] (if (< x y) x y))` can return a double on either path.
   The planner checks the bytecode, argument types and every incoming
-  value at a join. Loop backedges still require a polling executor.
+  executable edge at a join. Loop backedges still require a polling executor.
+  `band`, `bor` and `bxor` accept exact signed 32-bit operands. Other
+  operands resume in the VM for dispatch or a range error.
   For up to four consecutive verified calls, an intermediate double can
-  flow directly into the next call. If a later guard fails, Bender restores
+  pass through scalar arithmetic into the next call. If a later guard fails, Bender restores
   the pending arguments and frame slots before resuming at that instruction.
 * **Closures.** Selected unary calls can enter a native frame after
   checking the actual closure against the expected definition. Two
   closures created from the same code still use their own captures.
+  A branch may select among up to four captured functions at one call site.
 * **Temporary collections.** In a verified numeric leaf, `(length @[x y])`
   can become `2` when the constructor stack proves the size and the array
   stays local. The caller still evaluates `x` and `y`. For `(get @[x y] i)`,
   a checked index from an argument can select from fixed C storage. The
   current limit is four elements. This preserves the identity of a selected
-  object. Uncertain aliases, writes or pending GC can prevent removal.
+  object. In-bounds writes of immediate values through proven local array
+  aliases preserve write order. Uncertain aliases or pending GC can prevent removal.
 
 To inspect a trusted input from a checkout, run
 `build/bender tools/wpo/driver.ben app.ben`. The report counts typed

@@ -80,6 +80,9 @@ At a call, matching a function name is insufficient. The runtime checks
 the live callee against the selected descriptor. A closure still supplies
 its own environment. Stack capacity, due collection, debugging and poll
 requirements can prevent a fast path even if the types match.
+At a join such as `(if flag plus minus)`, Stage 1 can follow copies
+back to captured functions and nominate up to four candidates. A
+replacement closure that matches none of them takes the ordinary path.
 
 The [numeric call planner](../tools/native-unboxed-chain.ben) can link
 up to four verified helpers. Suppose the first two succeed and the third
@@ -108,15 +111,17 @@ candidate independently. This table describes examples of admitted work.
 | `NEST` | Repeated loads in selected nested loops | Prove that intervening operations preserve the values |
 | `DIRECT` | Generic dispatch for known calls | Check the live closure and call shape |
 | `STATE` | Repeated access to captured numeric state | Publish completed changes before an exit |
-| `UNBOXED` | Boxing between adjacent numeric helpers | Keep recovery values and check every call |
+| `UNBOXED` | Boxing across calls and intervening arithmetic | Keep recovery values and check every call |
 | `RECURSIVE` | VM dispatch in supported self-recursion | Preserve return continuations and polling |
-| `SCALAR` | Construction of small local arrays or tuples | Exclude observable identity, mutation and escape |
+| `SCALAR` | Construction of small local arrays or tuples | Preserve local writes and exclude observable identity and escape |
 
 For `(get @[x y] i)`, a checked entry argument can select a field from
 fixed C storage. The current dynamic-read path handles one to four
 elements. It can borrow boxed array elements from a rooted frame during
 a collection-free interval. Returning a selected object preserves its
 identity. Returning the array itself would expose the allocation.
+An in-bounds write through a local alias can update the same storage.
+Growth and stores of heap references still require the original array.
 The dynamic-read test recorded 12,067 managed allocations versus 12,581
 with the pass disabled or fallback forced. This measures allocation
 counts in one fixture; the elapsed-time comparison is separate.

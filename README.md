@@ -56,6 +56,9 @@ macOS archives and checksums. For third-party taps or package managers, see
 ## Try it from a checkout
 
 Use **Stage 1** (`build/bender`) for everyday development and release builds.
+With `--wpo`, eligible calls can keep intermediate arithmetic in doubles,
+and small local arrays can avoid allocation even when a local alias writes
+an existing element.
 It supports native compilation and WPO. [Stage 2](docs/compiler.md#how-bender-compiles-part-of-its-own-optimizer)
 is an experimental compiler built separately with `make wpo-stage2`.
 The [Stage 1 optimization guide](docs/compiler.md#what-stage-1-can-specialize)
