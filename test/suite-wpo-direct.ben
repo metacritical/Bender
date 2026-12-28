@@ -107,4 +107,69 @@
   (printf "interrupt-rebind %d %d" (first seen) (length seen)))
 
 (check-interruption)
+
+(defn wpo-direct-make-unary [seed]
+  (var wpo-direct-unary-leaf (fn wpo-direct-unary-leaf [x]
+    (if x (if (= x :key) seed (+ seed x)) wpo-direct-unary-leaf)))
+  (defn wpo-direct-unary-run [x n]
+    (var result nil)
+    (var i 0)
+    (while (< i n)
+      (set result [(wpo-direct-unary-leaf x)
+                   (wpo-direct-unary-leaf 7)
+                   (wpo-direct-unary-leaf :key)])
+      (++ i))
+    result)
+  [wpo-direct-unary-run
+   (fn [replacement] (set wpo-direct-unary-leaf replacement))
+   wpo-direct-unary-leaf])
+
+(def [run-unary replace-unary unary-leaf] (wpo-direct-make-unary 400))
+(def [_ _ other-unary-leaf] (wpo-direct-make-unary 500))
+(def before-unary (edge-stats))
+(gcsetinterval 1)
+(gccollect)
+(assert (deep= [402 407 400] (run-unary 2 20)))
+(assert (deep= [unary-leaf 407 400] (run-unary nil 1)))
+(replace-unary other-unary-leaf)
+(assert (deep= [other-unary-leaf 507 500] (run-unary nil 1)))
+(report "unary" before-unary)
+(gcsetinterval old-interval)
+
+(def before-unary-fallback (edge-stats))
+(def unary-arguments @[])
+(replace-unary (fn [x] (array/push unary-arguments x) x))
+(assert (deep= [:new 7 :key] (run-unary :new 2)))
+(assert (deep= @[:new 7 :key :new 7 :key] unary-arguments))
+(replace-unary leaf-a)
+(observe-error "unary-arity" (fn [] (run-unary 3 1)))
+(replace-unary unary-leaf)
+(trace unary-leaf)
+(assert (deep= [403 407 400] (run-unary 3 1)))
+(untrace unary-leaf)
+(report "unary-fallback" before-unary-fallback)
+
+(defn check-unary-interruption []
+  (def [run replace-target] (wpo-direct-make-unary 600))
+  (def seen @[])
+  (def done (ev/chan))
+  (def iterations 400)
+  (ev/timeslice true)
+  (def before (expiries))
+  (ev/go (fn [] (ev/give done (run 4 iterations))))
+  (ev/go (fn []
+    (replace-target (fn [x] (array/push seen x) x))))
+  (assert (deep= [4 7 :key] (ev/take done)))
+  (assert (> (expiries) before))
+  (ev/timeslice false)
+  (assert (< 0 (length seen) (* 3 iterations)))
+  # Rebinding can happen between fused sites. Every remaining argument
+  # must arrive in order, even if the interrupt lands in the call itself.
+  (def triplet [4 7 :key])
+  (def first-argument (- (* 3 iterations) (length seen)))
+  (eachp [i value] seen
+    (assert (= value (triplet (mod (+ first-argument i) 3)))))
+  (printf "unary-interrupt-rebind %d" (length seen)))
+
+(check-unary-interruption)
 (print "WPO direct closure assertions passed")
