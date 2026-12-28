@@ -8,7 +8,7 @@
 (defn sites [d]
   (def pcs @[])
   (eachp [pc ins] (d :bytecode)
-    (when (or (= 'mkarr (ins 0)) (= 'mktup (ins 0))) (array/push pcs pc)))
+    (when (index-of (ins 0) '[mkarr mktup mkbtp]) (array/push pcs pc)))
   pcs)
 
 (defn check [f expected message &opt op]
@@ -32,6 +32,12 @@
        [:local] "in-bounds immediate strict array read" 'inim)
 (check (fn [x y] (length @[x y]))
        [:local] "a fixed length does not expose the aggregate" 'len)
+(check (fn [x] (+ (length @[x]) 1))
+       [:local] "arithmetic on a built-in length has no overload" 'addim)
+(check (fn [x] (+ (get @[x] 0) 1))
+       [:unknown] "an element can overload addition and inspect the frame")
+(check (asm '{:arity 1 :bytecode [(push 0) (mkbtp 1) (len 2 1) (ret 2)]})
+       [:local] "bracket tuples have a fixed constructor extent" 'mkbtp)
 (check (fn [] (length @[]))
        [:local] "an empty allocation at entry has a provable fixed extent" 'len)
 (check (fn [x y p]

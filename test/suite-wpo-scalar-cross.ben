@@ -27,6 +27,8 @@
       (assert (nil? plan) name))))
 (assert (= 9 (length seen)) "all positive and negative fixture definitions checked")
 (assert (proof/verify (disasm (fn [x y] (length [x y])))))
+(assert (proof/verify (disasm (fn [x] (+ (length @[x]) 1)))))
+(assert (proof/verify (disasm (asm '{:arity 1 :bytecode [(push 0) (mkbtp 1) (len 2 1) (ret 2)]}))))
 (assert (nil? (proof/verify (disasm (fn [x] (length x))))))
 (assert (nil? (proof/verify (disasm (fn [x] (def a @[x]) (put a 1 x) (length a))))))
 (end-suite)

@@ -9,7 +9,7 @@
 (def- calls '{call true tcall true callk true calli true call1 true})
 (def- constructors '{mkarr true mkbuf true mkstr true mkstu true
                       mktab true mktup true mkbtp true mkscr true})
-(def- allocations '{mkarr true mktup true})
+(def- allocations '{mkarr true mktup true mkbtp true})
 (def- moves '{movn true movf true})
 (def- read-ops '{get true geti true in true inim true len true})
 (def- exposed-ops
@@ -37,8 +37,8 @@
   (when (and (indexed? words) (<= (length words) 65536))
     (eachp [pc word] words
       (when (and (types/natural? word 4294967295)
-                 # JOP_MAKE_ARRAY and JOP_MAKE_TUPLE, excluding the break bit.
-                 (case (mod word 128) 64 true 69 true false))
+                  # Arrays and both tuple constructors, excluding the break bit.
+                  (case (mod word 128) 64 true 69 true 70 true false))
         (put out pc :unknown))))
   out)
 
@@ -334,7 +334,25 @@
     (put marked pc true)
     (array/push work pc)))
 
-(defn- observable-continuations [graph reads call-sites result]
+(defn- numeric-sites [graph flow reads]
+  # A built-in length cannot dispatch to user code. Only propagate that
+  # guarantee through copies and agreeing joins, never arbitrary getters.
+  (def safe @{})
+  (def kinds
+    (provenance/value-facts graph flow
+      (fn [record row]
+        (when (and (= :def (record :kind))
+                   (or (= 'ldi (row :op))
+                       (and (= 'len (row :op)) (reads (record :pc)))))
+          :number))))
+  (eachp [pc row] (graph :rows)
+    (when (and (get '{addim true subim true mulim true add true sub true mul true} (row :op))
+               (not (empty? ((flow :uses) pc)))
+               (all |(= :number (kinds ($ :value))) ((flow :uses) pc)))
+      (put safe pc true)))
+  safe)
+
+(defn- observable-continuations [graph reads call-sites result numeric]
   # An opaque operation may inspect the current frame (e.g. debug/stack
   # via a call), or expose it by suspending. Even slots dead in SSA may
   # still be physically present. Conservatively fence all preceding PCs.
@@ -356,7 +374,7 @@
           (unless (array-dependencies allocation) (put array-dependencies allocation @[]))
           (array/push (array-dependencies allocation) pc)
           (unless (= :local (result allocation)) (mark-observable marked work pc))))
-      (unless (or (transparent-ops op) origin call)
+      (unless (or (transparent-ops op) origin call (numeric pc))
         (mark-observable marked work pc))))
   (while (not (empty? work))
     (def pc (array/pop work))
@@ -379,14 +397,15 @@
       (def pc (record :pc))
       (when (allocations ((rows pc) :op))
         (put result pc (or (statuses id) (if (number? (heights pc)) :local :unknown))))))
-  (def observed (observable-continuations graph reads call-sites result))
+  (def observed (observable-continuations graph reads call-sites result
+                                           (numeric-sites graph flow reads)))
   (eachp [pc _] result
     (when (and (= :local (result pc)) (some observed ((rows pc) :successors)))
       (put result pc :unknown)))
   result)
 
 (defn analyze
-  `Return original mktup/mkarr PC -> :local, :escapes or :unknown.
+  `Return original mktup/mkbtp/mkarr PC -> :local, :escapes or :unknown.
 
   :local requires a fixed pending argument count and no uses except slot
   copies, in-bounds literal reads, or verified non-retaining lexical calls.
