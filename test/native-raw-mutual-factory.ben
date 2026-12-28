@@ -5,7 +5,9 @@
   (set a (fn mutual-a [n x]
            (if (< n 1) x (* 2 (b (- n 1) x 1)))))
   (set b (fn mutual-b [n x factor]
-           (if (< n 1) (* x factor) (* (a (- n 1) x) factor))))
+           (if (> n 400)
+             (a (- n 400) x)
+             (if (< n 1) (* x factor) (* (a (- n 1) x) factor)))))
   [a b (fn [peer] (set b peer))])
 
 (def pair (make-pair))

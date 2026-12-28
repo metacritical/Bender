@@ -63,6 +63,35 @@ static void check_poll(BenderFunction *a, BenderFunction *b, BenderFunction *liv
     bender_gcunroot(bender_wrap_fiber(f));
 }
 
+static void check_tail_poll(BenderFunction *a, BenderFunction *b, int budget) {
+    BenderFiber *f = new_fiber(a, 406);
+    int32_t root = f->frame, child = f->stackstart;
+    uint32_t *pc = a->def->bytecode;
+    bender_vm.quantum = 1;
+    bender_vm.quantum_remaining = budget;
+    assert(nx_0(f, a->def, &pc) == BENDER_NATIVE_INTERRUPT);
+    assert(f->frame == child && bender_fiber_frame(f)->prevframe == root);
+    assert(bender_vm.quantum_remaining == 0);
+    check_call(f, root, a, b);
+    if (budget == 2) {
+        assert(bender_fiber_frame(f)->func == b && (*pc & 255u) == JOP_TAILCALL);
+        assert(!(bender_fiber_frame(f)->flags & BENDER_STACKFRAME_TAILCALL));
+        check_pending(f, 2, 5.0);
+    } else {
+        check_call(f, child, a, b);
+        assert(pc == call_pc(a) && (bender_fiber_frame(f)->flags & BENDER_STACKFRAME_TAILCALL));
+        check_pending(f, 3, 4.0);
+    }
+    bender_collect();
+    bender_vm.fiber = NULL;
+    bender_vm.quantum = 0;
+    f->flags |= BENDER_FIBER_RESUME_NO_USEVAL | BENDER_FIBER_RESUME_NO_SKIP;
+    Bender out;
+    assert(bender_continue(f, bender_wrap_nil(), &out) == BENDER_SIGNAL_OK);
+    assert(bender_unwrap_number(out) == 24.0);
+    bender_gcunroot(bender_wrap_fiber(f));
+}
+
 static void check_bounds(BenderFunction *a, BenderFunction *b) {
     BenderFiber *f = new_fiber(a, 5);
     int32_t root = f->frame;
@@ -155,6 +184,8 @@ int main(void) {
     assert(a2 != a && a2->def == a->def && b2 != b && b2->def == b->def);
     assert(bender_native_register(a, &nx_0_code) && bender_native_register(b, &nx_1_code));
     check_poll(a, b, a);
+    check_tail_poll(a, b, 2);
+    check_tail_poll(a, b, 3);
     check_bounds(a, b);
     check_depth(a, b);
     check_fp_commit(a);

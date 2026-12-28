@@ -11,7 +11,7 @@
 (defn- parameters [n] (string/join (map |(string ", double a" $) (range n)) ""))
 (defn- fn-header [id argc]
   (string "static NX_MUTUAL_FP int " (tag id) "_mutual_level(NrgCtx *c, int k, int32_t i, "
-          "int32_t prev, BenderFunction *fn, double *result" (parameters argc) ")"))
+           "int32_t prev, BenderFunction *fn, int tail, double *result" (parameters argc) ")"))
 
 (def- prelude ```
 /* AI-authored WPO raw mutually recursive numeric calls */
@@ -65,10 +65,11 @@ static void nx_mutual_publish(NrgCtx *c, int32_t i, int32_t top,
 
 (defn- emit-recovery [out P c frame-size]
   (out "__attribute__((noinline, cold)) static void " P "_save(NrgCtx *c, int k, int32_t i, int32_t prev,")
-  (out "    BenderFunction *fn, int pc, const double *v, const Bender *b, int publish, BenderNativeStep step) {")
+  (out "    BenderFunction *fn, int tail, int pc, const double *v, const Bender *b, int publish, BenderNativeStep step) {")
   (out "    Bender *s = c->f->data + i;")
   (out "    uint32_t *word = fn->def->bytecode + pc;")
-  (out "    if (k) *NRG_FRAME(s) = (BenderStackFrame){.func = fn, .prevframe = prev};")
+  (out "    if (k) *NRG_FRAME(s) = (BenderStackFrame){.func = fn, .prevframe = prev,")
+  (out "        .flags = tail ? BENDER_STACKFRAME_TAILCALL : 0};")
   (out "    NRG_FRAME(s)->pc = word;")
   (out "    int32_t top = i + " frame-size ";")
   (out "    if (publish && k)")
@@ -92,7 +93,7 @@ static void nx_mutual_publish(NrgCtx *c, int32_t i, int32_t top,
   (out "    }\n    if (publish) NX_MUTUAL_COUNT(vmexits);\n}"))
 
 (defn- stop [out P pc &opt interrupt]
-  (out "    " P "_save(c,k,i,prev,fn," pc ",v,b,1,"
+  (out "    " P "_save(c,k,i,prev,fn,tail," pc ",v,b,1,"
        (if interrupt "BENDER_NATIVE_INTERRUPT" "BENDER_NATIVE_VM") "); return 0;"))
 
 (defn- emit-call [out P id pc row site reps defs]
@@ -121,10 +122,36 @@ static void nx_mutual_publish(NrgCtx *c, int32_t i, int32_t top,
   (stop out P pc true)
   (out "    }")
   (out "    NX_MUTUAL_COUNT(ops); NX_MUTUAL_COUNT(edges);")
-  (out "    if (!" (tag target) "_mutual_level(c,k+1,top,i,child,&" (slot dst)
+  (out "    if (!" (tag target) "_mutual_level(c,k+1,top,i,child,0,&" (slot dst)
        (string/join (map |(string "," (slot $)) arg-slots) "") ")) {")
-  (out "        " P "_save(c,k,i,prev,fn," pc ",v,b,0,BENDER_NATIVE_VM); return 0;")
+  (out "        " P "_save(c,k,i,prev,fn,tail," pc ",v,b,0,BENDER_NATIVE_VM); return 0;")
   (out "    }\n    }"))
+
+# The outer frame belongs to the VM. Replace only virtual child frames.
+# A failed guard leaves the old frame and its pending push at TCALL. After
+# the poll the new function owns that same frame, even on a later exit.
+(defn- emit-tail [out P pc callee state target defs]
+  (if (nil? target)
+    (stop out P pc)
+    (do
+      (def args ((state 1) 1))
+      (def size (stride (get-in defs [target :d :slotcount])))
+      (out "    {")
+      (out "    if (!k || k >= NX_MUTUAL_DEPTH || (int64_t)top + " (length args)
+           " > c->f->maxstack || c->f->capacity - i < " size ") {")
+      (stop out P pc)
+      (out "    }")
+      (out "    BenderFunction *child = nx_mutual_target(" (boxed callee) ", &" (tag target) "_code);")
+      (out "    if (!child) { NX_MUTUAL_COUNT(fallbacks);")
+      (stop out P pc)
+      (out "    }")
+      (out "    if (bender_native_poll(1)) {")
+      (stop out P pc true)
+      (out "    }")
+      (out "    NX_MUTUAL_COUNT(ops); NX_MUTUAL_COUNT(edges);")
+      (out "    return " (tag target) "_mutual_level(c,k+1,i,prev,child,1,result"
+           (string/join (map |(string "," (slot $)) args) "") ");")
+      (out "    }"))))
 
 (defn- emit-word [out P id pc state row c reps defs]
   (def kind (row :kind))
@@ -138,7 +165,7 @@ static void nx_mutual_publish(NrgCtx *c, int32_t i, int32_t top,
       (out "    if (c->f->capacity - top < " (length (row :args)) ") {")
       (stop out P pc)
       (out "    }\n    NX_MUTUAL_COUNT(ops);"))
-    :tail (stop out P pc)
+    :tail (emit-tail out P pc a state (get reps (get-in c [:tails pc])) defs)
     :return
     (do
       (out "    if (!k) {") (stop out P pc) (out "    }")
@@ -214,7 +241,7 @@ static void nx_mutual_publish(NrgCtx *c, int32_t i, int32_t top,
     (out "    if (!isfinite(a" j ")) return BENDER_NATIVE_VM;"))
   (out "    NX_MUTUAL_COUNT(entries);")
   (out "    double result;")
-  (out "    (void)" P "_mutual_level(&c,0,f->frame,0,NRG_FRAME(s)->func,&result"
+   (out "    (void)" P "_mutual_level(&c,0,f->frame,0,NRG_FRAME(s)->func,0,&result"
        (string/join (map |(string ",a" $) (range argc)) "") ");")
   (out "    *pc = c.exit_pc; return c.step;\n}")
   (out "#else\nstatic BenderNativeStep " P "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")

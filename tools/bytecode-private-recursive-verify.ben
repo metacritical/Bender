@@ -70,6 +70,7 @@
   (def states (array/new-filled n nil))
   (put states 0 [(tuple #@(seq [slot :range [0 slots]] (if (< slot arity) :number :unset))) false])
   (def calls @{})
+  (def tails @{})
   (def boundaries @{})
   (var returns 0)
   (eachp [pc row] rows
@@ -85,7 +86,14 @@
                       :recursive-pending-arguments)
       (case kind
         :self (set after (with-slot before (args 0) :self))
-        :tail (put boundaries pc true)
+        :tail
+        (do
+          (put boundaries pc true)
+          # Tail edges cannot seed an otherwise unverified raw component.
+          (when (and pending (= :boxed (before (args 0))))
+            (when-let [peer (target-at pc)]
+              (when (= (peer :arity) (length (pending 1)))
+                (put tails pc (peer :id))))))
         :push
         (do
           (unless target-at
@@ -143,4 +151,4 @@
   (types/require! (> returns 0) :recursive-no-return)
   {:schema :private-recursive-v1 :identity signature :rows (tuple #@rows)
    :states (tuple #@states) :calls (table/to-struct calls)
-   :boundaries (table/to-struct boundaries)})
+   :tails (table/to-struct tails) :boundaries (table/to-struct boundaries)})
