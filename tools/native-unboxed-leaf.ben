@@ -4,6 +4,9 @@
 # inspect the frame, or raise an error. NAN signals refusal to the caller:
 # it replays the original Bender call rather than boxing that sentinel.
 (import ./native-tvec-decode :as decode)
+(import ./wpo/cfg)
+(import ./wpo/ssa)
+(import ./wpo/slot-types :as typing)
 
 (def- binary {'add "+" 'addd "+" 'sub "-" 'subd "-"
               'mul "*" 'muld "*" 'div "/" 'divd "/"})
@@ -16,34 +19,36 @@
 (defn- finite? [x]
   (and (number? x) (< (math/abs x) math/inf)))
 
-(defn- verify-flow [rows argc slots]
-  # All allowed edges go forward, so a single pass sees every predecessor.
-  # At a join a slot is usable only if every path supplies the same kind.
-  # A conflict is harmless if the next use follows a dominating overwrite.
-  (def incoming (array/new-filled (length rows) nil))
-  (def entry (array/new-filled slots nil))
-  (for i 0 argc (put entry i :number))
-  (put incoming 0 entry)
+(defn- verify-flow [d rows argc]
+  # Independently validate effects, reachable edges and the original
+  # words before using semantic facts. Only the actual call guards permit
+  # numeric entry slots. Keep all backedges with the polling executor.
   (eachp [pc row] rows
-    (def state (incoming pc))
-    (decode/check state :unreachable-leaf-op)
     (def op (row :op))
-    (def branch (branches op))
-    (decode/check (or (binary op) (immediate op) (predicates op) branch
-                      (get '{ldi true ldc true movn true movf true noop true
+    (decode/check (or (binary op) (immediate op) (predicates op) (branches op)
+                      (get '{ldi true ldc true ldt true ldf true movn true movf true noop true
                              jmp true ret true} op)) :unsupported-leaf-op)
-    (each slot (row :uses)
-      (decode/check (= (state slot) (if branch :boolean :number)) :leaf-operand))
-    (each slot (row :defs)
-      (put state slot (if (predicates op) :boolean :number)))
     (each target (row :successors)
-      (decode/check (> target pc) :leaf-backedge)
-      (if-let [prior (incoming target)]
-        (for i 0 slots
-          (unless (= (state i) (prior i)) (put prior i nil)))
-        (put incoming target (array #@state)))))
+      (decode/check (> target pc) :leaf-backedge)))
   (decode/check (= 'ret ((last rows) :op)) :leaf-return)
-  rows)
+  (def graph (cfg/build d))
+  (decode/check (all identity (graph :reachable)) :unreachable-leaf-op)
+  (def flow (ssa/analyze graph))
+  (def kinds ((typing/infer d graph flow argc) :types))
+  (def verified @[])
+  (eachp [pc row] rows
+    (def op (row :op))
+    (def reads ((flow :uses) pc))
+    (decode/check (deep= (map |($ :slot) reads) (row :uses)) :leaf-uses)
+    (def copy (or (= op 'movn) (= op 'movf)))
+    (var predicate (or (not (nil? (predicates op))) (= op 'ldt) (= op 'ldf)))
+    (each read reads
+      (def kind ((kinds (read :value)) :type))
+      (when (and copy (= kind :boolean)) (set predicate true))
+      (decode/check (= kind (if (or (branches op) (and copy predicate)) :boolean :number))
+                    :leaf-operand))
+    (array/push verified (assoc row :predicate predicate)))
+  verified)
 
 (defn verify [d]
   (def words (d :bytecode-words))
@@ -58,7 +63,7 @@
     (try
       (do
         (def rows (map |(decode/decode d $) (range (length words))))
-        (verify-flow rows argc (d :slotcount)))
+        (verify-flow d rows argc))
       ([_] nil))))
 
 (defn- slot-name [slot] (string "v" slot))
@@ -66,9 +71,9 @@
 (defn emit [out name d rows]
   (def argc (d :arity))
   (def params (map |(string "double " (slot-name $)) (range argc)))
-  (def numeric (filter |(not (predicates ($ :op))) rows))
+  (def numeric (filter |(not ($ :predicate)) rows))
   (def temps (sort (distinct (filter |(>= $ argc) (mapcat |($ :defs) numeric)))))
-  (def tests (sort (distinct (mapcat |($ :defs) (filter |(predicates ($ :op)) rows)))))
+  (def tests (sort (distinct (mapcat |($ :defs) (filter |($ :predicate) rows)))))
   (def targets @{})
   (each row rows
     (when (or (= 'jmp (row :op)) (branches (row :op)))
@@ -89,6 +94,9 @@
       (predicates op)
       (out "  pred" (string dst) " = " (slot-name lhs) " " (predicates op) " "
            (if (= 2 (length (row :uses))) (slot-name ((row :uses) 1)) (string (args 2) ".0")) ";")
+      (row :predicate)
+      (out "  pred" (string dst) " = "
+           (case op 'ldt "1" 'ldf "0" (string "pred" lhs)) ";")
       (branches op)
       (out "  if (" (if (= op 'jmpno) "!" "") "pred" (string lhs)
            ") goto leaf_" (string (last (row :successors))) ";")
