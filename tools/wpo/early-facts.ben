@@ -173,21 +173,45 @@
     :mul (* x y)
     :div (/ x y)))
 
+(defn- small-integer? [x]
+  (and (<= -67108864 x 67108864) (= x (math/floor x))))
+
+(defn- integer-hull [fact]
+  # Round fractional inputs outward before arithmetic so widening an
+  # operand cannot recover precision lost by an inexact constant.
+  (when-let [[lo hi] (fact :range)]
+    (when (<= -67108864 lo hi 67108864)
+      [(math/floor lo) (math/ceil hi)])))
+
 (defn- arithmetic [op a b]
   # Any non-number may invoke a method with an arbitrary result. Only
   # evaluate these four built-in operators on proven Bender numbers.
   (if-not (= :number (a :type) (b :type))
     top
-    (if (and (a :constant) (b :constant))
-      (number-constant (numeric-op op (a :literal) (b :literal)))
-      (let [ra (a :range) rb (b :range)]
-        (if (and ra rb (not (and (= op :div) (<= (rb 0) 0 (rb 1)))))
-          (let [ll (numeric-op op (ra 0) (rb 0))
-                lh (numeric-op op (ra 0) (rb 1))
-                hl (numeric-op op (ra 1) (rb 0))
-                hh (numeric-op op (ra 1) (rb 1))]
-            (bounded-range (min ll lh hl hh) (max ll lh hl hh)))
-          number-fact)))))
+    (let [ra (integer-hull a) rb (integer-hull b)]
+      (cond
+        (and (= op :div) (a :constant) (b :constant) (= 0 (b :literal))
+             (small-integer? (a :literal)) (not= 0 (a :literal)))
+        (number-constant (/ (a :literal) (b :literal)))
+        (or (not ra) (not rb) (and (= op :div) (<= (rb 0) 0 (rb 1)))) number-fact
+        (and (a :constant) (b :constant)
+             (small-integer? (a :literal)) (small-integer? (b :literal))
+             (or (not= op :div)
+                 (let [n (math/abs (b :literal))] (zero? (band n (- n 1))))))
+        (let [x (numeric-op op (a :literal) (b :literal))]
+          # Cancellation can produce either sign of zero.
+          (if (and (= x 0) (or (= op :add) (= op :sub)))
+            {:type :number :range [0 0]}
+            (number-constant x)))
+        # Integer extrema through 2^26 have exact sums, differences and
+        # products. A nonintegral quotient p/q is at least 1/|q| from
+        # an integer, well beyond a binary64 ulp at |p/q|. Rounding
+        # outward to the integer grid therefore covers every FP mode.
+        (let [ll (numeric-op op (ra 0) (rb 0))
+              lh (numeric-op op (ra 0) (rb 1))
+              hl (numeric-op op (ra 1) (rb 0))
+              hh (numeric-op op (ra 1) (rb 1))]
+          (bounded-range (min ll lh hl hh) (max ll lh hl hh)))))))
 
 (defn- comparison [op a b]
   # Do not compare composite or abstract literals: their VM comparison can

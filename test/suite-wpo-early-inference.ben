@@ -46,6 +46,13 @@
                (= expected (join-fact :literal) (call-fact :literal) (thunk)))
           "captured branch order, phi and call agree with the VM"))
 
+(def [rounded rounded-sink rounded-report]
+  (capture `(do (def pick (fn [x] (if (= (+ x 1e-16) 1) 7 :other))) (pick 1))`))
+(assert (index-of (rounded) [7 :other]))
+(each [path op] [[[0] :phi] [[] :call]]
+  (assert (= [:keyword :number] ((first (op-facts rounded-sink rounded-report path op)) :types))
+          "rounding at execution time can select either branch"))
+
 (def [joined join-sink join-report]
   (capture `(fn [flag]
               (def condition (if flag 0 :nonzero))
