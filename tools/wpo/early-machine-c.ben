@@ -33,6 +33,11 @@ typedef char machine_binary64_size[sizeof(double) == sizeof(uint64_t) ? 1 : -1];
 #pragma STDC FENV_ACCESS ON
 #pragma STDC FP_CONTRACT OFF
 #endif
+#if defined(__clang__) && !defined(_MSC_VER) && (defined(__aarch64__) || defined(__x86_64__))
+typedef double MachineBinary64;
+#else
+typedef volatile double MachineBinary64;
+#endif
 ``)
 
 (def- identity-code ``
@@ -174,14 +179,16 @@ static int machine_unbox(Bender box, double *out) {
       (do
         (def right (inputs 1))
         (line "{")
-        (line "    if (machine_is_nan(" src ") || machine_is_nan(" right ")) return 0;")
+        # Every number producer (entry, literal, unboxing or arithmetic)
+        # rejects NaNs. Copies and private call transfers preserve this
+        # invariant, even at a loop header. No second input test is needed.
         (if-let [operator (check/arithmetic op)]
           (do
             (when (= :div op) (line "    if (" right " == 0.0) return 0;"))
             # Keep one source operation per binary64 rounding point even
             # with compiler inlining and adjacent operations across calls.
-            (line "    volatile double left = " src ", right = " right ";")
-            (line "    volatile double rounded = left " operator " right;")
+            (line "    MachineBinary64 left = " src ", right = " right ";")
+            (line "    MachineBinary64 rounded = left " operator " right;")
             (line "    if (machine_is_nan(rounded)) return 0;")
             (line "    " dst " = rounded;"))
           (line "    " dst " = bender_wrap_boolean(" src " " (check/comparison op) " " right ");"))
@@ -204,8 +211,8 @@ static int machine_unbox(Bender box, double *out) {
   (out "}")
   (out ""))
 
-(defn- emit-entry [out name function-count root-index args]
-  (out "BENDER_EXPORT int " name "(const BenderSsaMachineContext *context, Bender callee,")
+(defn- emit-entry [out name function-count root-index args local]
+  (out (if local "static" "BENDER_EXPORT") " int " name "(const BenderSsaMachineContext *context, Bender callee,")
   (out "    int32_t argc, const Bender *argv, double *out, int32_t *polls) {")
   (out "    if (!context || !context->functions || context->function_count != " function-count
        " || !out || !polls || argc != " (length args)
@@ -233,7 +240,7 @@ static int machine_unbox(Bender box, double *out) {
   (out "    return 1;")
   (out "}"))
 
-(defn- emit-c [functions root name plan]
+(defn- emit-c [functions root name plan local]
   (def {:paths paths :args args :sites sites} plan)
   (def cfgs (map |(get-in functions [$ :cfg]) paths))
   (def ops @{})
@@ -261,17 +268,17 @@ static int machine_unbox(Bender box, double *out) {
   (eachp [index cfg] cfgs (out (body-declaration index (cfg :abi)) ";"))
   (out "")
   (each cfg cfgs (emit-body out indices cfg))
-  (emit-entry out name (length paths) (indices root) args)
+  (emit-entry out name (length paths) (indices root) args local)
   (string text))
 
-(defn- build [functions root export-name]
+(defn- build [functions root export-name &opt local]
   (def name (or export-name "bender_ssa_machine"))
   (contract/need (and (string? name) (<= (length name) 96) (peg/match entry-name name))
                  :machine-c-symbol)
   (def plan (check/check functions root))
   (table/to-struct
     (merge plan {:ok true :symbol name :root root :result :number :cflags cflags
-                 :c (emit-c functions root name plan)})))
+                 :c (emit-c functions root name plan local)})))
 
 (defn emit
   `Emit one C99 translation unit from early-machine-region/lower. The export is:
@@ -314,11 +321,12 @@ static int machine_unbox(Bender box, double *out) {
 
 (defn emit-one
   `Emit a standalone private numeric entry from early-machine/lower.
-   Any call without a member body is refused. See emit for the live contract.`
-  [lowered &opt export-name]
+   Any call without a member body is refused. See emit for the live contract.
+   Pass local=true for an internal entry called only by the same C unit.`
+  [lowered &opt export-name local]
   (try
     (if (true? (get lowered :ok))
       (let [root (get-in lowered [:cfg :path])]
-        (build (table/to-struct (table root lowered)) root export-name))
+        (build (table/to-struct (table root lowered)) root export-name local))
       {:ok false :reason (or (get lowered :reason) :machine-c-function)})
     ([reason] {:ok false :reason (if (keyword? reason) reason :machine-c-input)})))

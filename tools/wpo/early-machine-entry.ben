@@ -113,7 +113,7 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
                      {:entry {:abi :private-ssa :args (tuple #@args) :result [:number :result]}
                       :numeric-ops numeric :polls polls
                       :poll-abi {:abi :deferred-vm-poll :clobbers []}}))
-      (def emitted (emitter/emit-one lowered))
+      (def emitted (emitter/emit-one lowered nil true))
       (unless (emitted :ok) (break nil))
       (def path (graph :path))
       (def sites (emitted :sites))

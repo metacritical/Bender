@@ -1,7 +1,7 @@
 # AI-authored guarded JOP_TAILCALL lowering for ordinary indexed containers.
 # No gensym-producing macros: switching this off preserves the old emitter.
 
-(def- enabled (not= "0" (os/getenv "BENDER_NATIVE_INDEX_TAIL")))
+(def- enabled (= "1" (os/getenv "BENDER_NATIVE_INDEX_TAIL" (os/getenv "BENDER_WPO_DIRECT" "0"))))
 (def- indexed-types '{:array true :tuple true :string true :buffer true})
 
 # Receiver evidence only controls where to emit. It never proves a live type.

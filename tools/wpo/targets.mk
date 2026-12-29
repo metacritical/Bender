@@ -57,6 +57,8 @@ WPO_TOOLS+=tools/wpo/physical-scan.ben
 WPO_TOOLS+=tools/wpo/early-machine.ben tools/wpo/early-machine-contract.ben tools/wpo/early-machine-live.ben
 WPO_TOOLS+=tools/wpo/physical-cfg.ben
 WPO_TOOLS+=tools/wpo/early-machine-region.ben
+WPO_TOOLS+=tools/wpo/early-machine-entry.ben tools/wpo/early-machine-c.ben tools/wpo/early-machine-c-check.ben
+WPO_TOOLS+=tools/wpo/early-profile-weights.ben
 WPO_TOOLS+=tools/wpo/early-lifetime.ben tools/wpo/early-lifetime-cfg.ben
 WPO_TOOLS+=tools/wpo/recursive-components.ben
 WPO_TOOLS+=tools/wpo/early-plan.ben tools/wpo/early-live.ben tools/wpo/early-tier.ben
@@ -140,6 +142,14 @@ bench-wpo-semantic-loops: $(NATIVE_TEST_RUNTIME)
 	trap 'rm -rf "$$root"' EXIT; \
 	WPO_TIER_ROOT="$$root" XDG_CACHE_HOME="$$root" BENDER_WPO_INCREMENTAL=0 \
 	BENDER_NO_PROFILE=1 BENDER_TIMESLICE=0 BENDER_QUANTUM_REFILL=0 $(BENDER_TARGET) --no-jit bench/wpo_semantic_loops.ben
+
+.PHONY: test-wpo-machine-c
+test-wpo-machine-c: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" CC='$(HOSTCC)' \
+	  $(BENDER_TARGET) --no-jit test/suite-wpo-machine-emission.ben
+	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_MACHINE_EXPECT_LIVE=1 \
+	  $(BENDER_TARGET) --no-jit test/suite-wpo-machine-entry.ben
 
 .PHONY: test-wpo-early-live test-wpo-early-tier
 test-wpo-early-live: $(NATIVE_TEST_RUNTIME)

@@ -11,6 +11,8 @@
   (os/chmod directory 8r700)
   (def vm (tier/open-tier source [] [] 2147483647 nil nil))
   (def native (tier/open-tier source [] [] 0 directory headers))
+  (when (= "1" (os/getenv "BENDER_WPO_MACHINE_C"))
+    (assert (= :machine-c (native :backend)) "machine benchmark must use machine emission"))
   (def inputs (map (fn [offset] [(- n offset)]) (range calls)))
   (defn run [arm]
     (def invoke (arm :invoke))

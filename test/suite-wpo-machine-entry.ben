@@ -141,9 +141,9 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
             [1 0x1p-537 0x1p-537 0 1]
             [3 7.25 -11 5 9]])
 
-(def build-dir (os/getenv "BENDER_MACHINE_BUILD" "./build"))
+(def build-dir (os/getenv "BENDER_MACHINE_BUILD"))
 (def require-hit (= "1" (os/getenv "BENDER_MACHINE_EXPECT_LIVE")))
-(def live-available (and (has-value? [:macos :linux] (os/which))
+(def live-available (and build-dir (has-value? [:macos :linux] (os/which))
                          (= :file (os/stat (string build-dir "/bender.h") :mode))))
 (assert (or (not require-hit) live-available) "the live qualification requires matching build headers")
 (when live-available

@@ -182,9 +182,11 @@
            ((c/emit (assoc call-region :functions
                           (assoc (call-region :functions) [1] bad-target)) [1]) :reason)))
 
+# Compilation needs host headers, the archive and a C99 compiler. Keep the
+# graph checks above in the ordinary suite, including cross builds.
+(when-let [build (os/getenv "BENDER_MACHINE_BUILD")]
 (def scratch (fresh-root "bender-machine-emission"))
 (array/push scratch-roots scratch)
-(def build (os/getenv "BENDER_MACHINE_BUILD" "./build"))
 (def cc (os/getenv "CC" "cc"))
 (def flags [cc "-std=c99" "-O2" "-Wall" "-Wextra" "-Werror" "-UNDEBUG"
             (string "-I" build) "-Isrc/include" "-Isrc/conf"])
@@ -387,6 +389,6 @@ int main(void) {
 (def diagnostic (string scratch "/fast-math.err"))
 (with [err (file/open diagnostic :w)]
   (assert (not= 0 (os/execute [#@flags "-ffast-math" "-fsyntax-only" (first files)] :p {:err err}))))
-(assert (string/find "requires strict floating-point semantics" (string (slurp diagnostic))))
+(assert (string/find "requires strict floating-point semantics" (string (slurp diagnostic)))))
 
 (end-suite)

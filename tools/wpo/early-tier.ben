@@ -52,7 +52,7 @@
         (when attempt (++ misses))
         # Never catch and retry a VM error or yield.
         (apply reference args))))
-  {:invoke invoke :invalidate invalidate
+  {:invoke invoke :invalidate invalidate :backend (get-in current [:guards :loop :backend])
    :validate (fn [text deps opts]
                (unless (or revoked (plan/compatible? current text deps opts)) (invalidate))
                (not revoked))

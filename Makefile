@@ -86,6 +86,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/sa-literal-shapes.ben \
 	tools/sa-types.ben
 BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
+	tools/loop-executor-index-tail.ben \
 	tools/aot-wpo-feedback.ben \
 	tools/aot-compile-driver.ben \
 	tools/aot-compile-planner.ben \
@@ -3056,6 +3057,13 @@ test-native-tvec: $(NATIVE_TEST_RUNTIME)
 	 sh test/suite-native-tvec.sh
 
 # AI-authored: profiled inline tail-entry collection and stack-capacity parity.
+.PHONY: test-native-index-tail
+test-native-index-tail: $(if $(BENDER_RUNTIME_BUILD),,$(NATIVE_TEST_RUNTIME))
+	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
+	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$(CURDIR)/build} \
+	 BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_RUNTIME_BUILD='$(BENDER_RUNTIME_BUILD)' \
+	 CC='$(HOSTCC)' sh test/suite-native-index-tail.sh </dev/null
+
 .PHONY: test-native-record-tail-capacity
 test-native-record-tail-capacity: $(if $(BENDER_RUNTIME_BUILD),,$(NATIVE_TEST_RUNTIME))
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'test-native-record-tail-capacity requires a local native executor runtime' >&2; exit 1; }
