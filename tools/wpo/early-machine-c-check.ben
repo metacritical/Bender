@@ -1,0 +1,241 @@
+# AI-authored admission for the portable C consumer of early-machine-v1.
+(import ./early-machine-contract :as contract)
+(import ./early-machine-live :as live)
+
+(def- need contract/need)
+(def- natural? contract/natural?)
+(def arithmetic {:add "+" :sub "-" :mul "*" :div "/"})
+(def comparison {:lt "<" :eq "==" :gt ">" :lte "<=" :gte ">=" :neq "!="})
+
+(defn- plain-struct? [x] (and (struct? x) (nil? (struct/getproto x))))
+
+(defn- path? [path]
+  (and (tuple? path) (<= (length path) 128) (all natural? path)))
+
+(defn- storage [operands] (tuple #@(map |($ :storage) operands)))
+(defn- arg-slots [kinds] (tuple #@(map (fn [kind i] [kind [:arg i]]) kinds (range (length kinds)))))
+
+(defn- fixed [operands slots]
+  (tuple #@(map (fn [operand slot] [operand (last slot)]) operands slots)))
+
+(defn- transfer? [op from to]
+  (= op (cond (= from to) :move (= from :number) :box-number :unbox-number)))
+
+(defn- check-origin [origin]
+  (need (not (get origin :inline-path)) :machine-c-inline))
+
+(defn literal-bits [n]
+  (string (buffer/push-float64 @"" :be n)))
+
+(defn function-literal? [value] (or (function? value) (cfunction? value)))
+
+(defn- check-literal [literal kind]
+  (need (and (plain-struct? literal) (= :literal (literal :kind)) (= kind (literal :storage)))
+        :machine-c-literal)
+  (def value (literal :value))
+  (need (and (not (abstract? value))
+             (or (number? value)
+                 (and (= :boxed kind) (or (boolean? value) (nil? value) (function-literal? value)))))
+        :machine-c-literal)
+  (when (number? value)
+    (need (= (literal :number-bits) (literal-bits value)) :machine-c-literal)))
+
+(defn- check-op [ins path block index successors args targets]
+  (def {:op op :uses uses :defs defs} ins)
+  (def from (storage uses))
+  (def to (storage defs))
+  (defn shape [n m] (need (and (= n (length uses)) (= m (length defs))) :machine-c-operands))
+  (need (not (ins :recovery)) :machine-c-recovery)
+  (need (or (not (ins :safepoint)) (= :call op) (= :poll op)) :machine-c-safepoint)
+  (check-origin (ins :origin))
+  (case op
+    :entry
+    (do
+      (shape 0 (length args))
+      (need (and (= 0 block index) (= :private-ssa (ins :abi))
+                 (= to (tuple #@(map first args))) (= (fixed defs args) (ins :fixed-defs)))
+            :machine-c-entry)
+      (each origin (ins :origins) (check-origin origin)))
+    :const
+    (do (shape 0 1) (check-literal (ins :literal) (to 0)))
+    :parallel-copy
+    (do
+      (def moves (ins :moves))
+      (need (and (tuple? moves) (= 1 (length successors))
+                 (= (length moves) (length from) (length to))) :machine-c-copies)
+      (eachp [i move] moves
+        (need (and (plain-struct? move) (= (uses i) (move :from)) (= (defs i) (move :to))
+                   (transfer? (move :op) (from i) (to i))) :machine-c-copies)
+        (check-origin (move :origin))))
+    :call
+    (do
+      (def target (ins :target))
+      (need (and (path? target) (has-key? targets target)) :machine-c-call-target)
+      (def slots (tuple [:boxed :callee] #@(targets target)))
+      (shape (length slots) 1)
+      (need (and (= :runtime (ins :form)) (= :private-ssa (ins :abi))
+                 (true? (ins :safepoint)) (= [:volatile] (ins :clobbers))
+                 (= from (tuple #@(map first slots))) (= to [:number])
+                 (= (fixed uses slots) (ins :fixed-uses))
+                 (= [:number :result] (ins :abi-result))
+                 (= (fixed defs [[:number :result]]) (ins :fixed-defs)))
+            :machine-c-call-abi)
+      (def origin (ins :origin))
+      (need (and (plain-struct? origin) (= :call (origin :ssa-op))
+                 (natural? (origin :value)) (natural? (origin :anchor-pc))) :machine-c-call-origin)
+      {:kind :call :path path :target target :id (origin :value) :anchor-pc (origin :anchor-pc)})
+    :poll
+    (do
+      (shape 0 0)
+      (need (and (= :deferred-vm-poll (ins :abi)) (true? (ins :safepoint))
+                 (natural? (ins :pc))) :machine-c-poll)
+      {:kind :poll :path path :pc (ins :pc)})
+    :branch (do (shape 1 0) (need (= successors (ins :targets)) :machine-c-control))
+    :jump (do (shape 0 0) (need (= successors (ins :targets)) :machine-c-control))
+    :return
+    (do
+      (shape 1 0)
+      (need (and (= from [:number]) (= (fixed uses [[:number :result]]) (ins :fixed-uses)))
+            :machine-c-return))
+    (cond
+      (or (= op :move) (= op :box-number) (= op :unbox-number))
+      (do (shape 1 1) (need (transfer? op (from 0) (to 0)) :machine-c-conversion))
+      (or (arithmetic op) (comparison op))
+      (do
+        (shape 2 1)
+        (need (and (= :numeric (ins :form)) (= [:number :number] from)
+                   (= [(if (comparison op) :boxed :number)] to)) :machine-c-numeric))
+      (error :machine-c-op))))
+
+(defn- check-abi [path result]
+  (need (and (path? path) (plain-struct? result) (true? (result :ok))) :machine-c-function)
+  (def cfg (result :cfg))
+  (need (and (plain-struct? cfg) (= :early-machine-v1 (cfg :version)) (= path (cfg :path))
+             (= 0 (cfg :entry))) :machine-c-version)
+  (def abi (cfg :abi))
+  (need (and (plain-struct? abi) (= :private-ssa (abi :abi)) (= [:number :result] (abi :result)))
+        :machine-c-abi)
+  (def args (abi :args))
+  (need (and (tuple? args) (<= (length args) 64)
+             (all |(and (tuple? $) (contract/storage? (first $))) args)
+             (= args (arg-slots (map first args)))) :machine-c-abi)
+  args)
+
+(defn- check-flow [blocks order polled spend]
+  (def n (length blocks))
+  (def seen @{})
+  (def pending @[0])
+  (while (not (empty? pending))
+    (def id (array/pop pending))
+    (unless (seen id)
+      (put seen id true)
+      (each to ((blocks id) :succ) (array/push pending to))))
+  (need (= n (length seen)) :machine-c-unreachable)
+  (each id order
+    (need (seen id) :machine-c-order)
+    (put seen id nil))
+  # Ensure a poll cannot be bypassed around a CFG cycle even on a forged MIR.
+  (def indegree (array/new-filled n 0))
+  (eachp [id block] blocks
+    (unless (polled id)
+      (each to (block :succ) (put indegree to (inc (indegree to))))))
+  (def ready (filter |(zero? (indegree $)) (range n)))
+  (var visited 0)
+  (while (not (empty? ready))
+    (spend 1)
+    (++ visited)
+    (def id (array/pop ready))
+    (unless (polled id)
+      (each to ((blocks id) :succ)
+        (put indegree to (dec (indegree to)))
+        (when (zero? (indegree to)) (array/push ready to)))))
+  (need (= n visited) :machine-c-cycle))
+
+(defn- check-body [cfg args targets spend]
+  (def {:path path :blocks blocks :order order :operands operands} cfg)
+  (need (and (tuple? blocks) (<= 1 (length blocks) 512)
+             (tuple? order) (= (length blocks) (length order)) (= 0 (first order))
+             (tuple? operands) (<= (length operands) 1024)) :machine-c-size)
+  (spend (+ (length operands) (* 2 (length blocks))))
+  (defn operand? [operand]
+    (and (plain-struct? operand) (= :vreg (operand :kind)) (contract/storage? (operand :storage))
+         (natural? (operand :id) (dec (length operands))) (= operand (operands (operand :id)))))
+  (eachp [id operand] operands
+    (when operand
+      (need (and (operand? operand) (= id (operand :id))) :machine-c-vreg)))
+  (def sites @[])
+  (def polled @{})
+  (def referenced @{})
+  (def function-literals @[])
+  (eachp [id block] blocks
+    (need (and (plain-struct? block) (= id (block :id))) :machine-c-block)
+    (def {:succ successors :instructions instructions} block)
+    (need (and (tuple? successors) (<= (length successors) 2)
+               (= (length successors) (length (distinct successors)))
+               (all |(and (natural? $ (dec (length blocks))) (pos? $)) successors)
+               (tuple? instructions) (not (empty? instructions))) :machine-c-block)
+    (spend (length instructions))
+    (def edge (block :edge))
+    (when edge
+      (need (and (tuple? edge) (= 2 (length edge)) (= [(edge 1)] successors)
+                 (natural? (edge 0) (dec (length blocks)))
+                 (has-value? ((blocks (edge 0)) :succ) id)) :machine-c-edge))
+    (def exit ((last instructions) :op))
+    (need (= ({:jump 1 :branch 2 :return 0} exit) (length successors)) :machine-c-control)
+    (when (zero? id) (need (= :entry ((first instructions) :op)) :machine-c-entry))
+    (eachp [index ins] instructions
+      (need (plain-struct? ins) :machine-c-instruction)
+      (def {:op op :defs defs :uses uses} ins)
+      (need (and (tuple? uses) (tuple? defs)) :machine-c-operands)
+      (spend (+ (length uses) (length defs)))
+      (need (and (all operand? uses) (all operand? defs)
+                 (= (length defs) (length (distinct defs)))) :machine-c-operands)
+      (each operand uses (put referenced (operand :id) true))
+      (need (= (contract/control? op) (contract/control? (if (= index (dec (length instructions))) exit nil)))
+            :machine-c-control)
+      (when (or (= :poll op) (= :parallel-copy op))
+        (need edge :machine-c-edge)
+        (if (= :poll op)
+          (do (need (zero? index) :machine-c-poll) (put polled id true))
+          (need (= index (- (length instructions) 2)) :machine-c-copies)))
+      (when (and edge (not (or (= :poll op) (= :parallel-copy op) (= :jump op))))
+        (error :machine-c-edge))
+      (when-let [site (check-op ins path id index successors args targets)]
+        (array/push sites (if (= :poll op) (assoc site :edge edge) site)))
+      # Capture records the resolved builtin alongside a lowered primitive.
+      # No live function literal may be synthesized from its compiler object.
+      (when (and (= :const op) (function-literal? (get-in ins [:literal :value])))
+        (array/push function-literals ((first defs) :id)))))
+  (need (not (some referenced function-literals)) :machine-c-literal)
+  (check-flow blocks order polled spend)
+  # Reuse the machine's liveness check; never trust the caller's supplied
+  # intervals. A use with no reaching definition reaches the CFG entry.
+  (var cursor 0)
+  (each id order
+    (def block (blocks id))
+    (need (= cursor (block :start)) :machine-c-layout)
+    (each ins (block :instructions)
+      (need (and (= cursor (ins :read)) (= (inc cursor) (ins :write))) :machine-c-layout)
+      (+= cursor 2))
+    (need (= cursor (block :end)) :machine-c-layout))
+  (live/analyze cfg spend)
+  sites)
+
+(defn check [functions root]
+  (need (and (plain-struct? functions) (<= 1 (length functions) 64)
+             (path? root) (has-key? functions root)) :machine-c-region)
+  (def spend (contract/budget 1048576))
+  (def paths (tuple #@(sort (keys functions))))
+  (def targets (table/to-struct (zipcoll paths (map |(check-abi $ (functions $)) paths))))
+  (def sites @[])
+  (def pending @[root])
+  (def seen @{})
+  (while (not (empty? pending))
+    (def path (array/pop pending))
+    (unless (seen path)
+      (put seen path true)
+      (each site (check-body ((functions path) :cfg) (targets path) targets spend)
+        (when (= :call (site :kind)) (array/push pending (site :target)))
+        (array/push sites site))))
+  (need (= (length paths) (length seen)) :machine-c-region)
+  {:paths paths :sites (tuple #@sites) :args (tuple #@(map first (targets root)))})
