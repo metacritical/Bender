@@ -110,6 +110,7 @@ WPO_TOOLS+=tools/wpo/physical-scan.ben
 WPO_TOOLS+=tools/wpo/early-machine.ben tools/wpo/early-machine-contract.ben tools/wpo/early-machine-live.ben
 WPO_TOOLS+=tools/wpo/physical-cfg.ben
 WPO_TOOLS+=tools/wpo/early-machine-region.ben tools/wpo/early-call-representation.ben
+WPO_TOOLS+=tools/wpo/early-machine-branches.ben
 WPO_TOOLS+=tools/wpo/aot-machine-frame.ben tools/wpo/aot-machine-plan.ben
 WPO_TOOLS+=tools/wpo/aot-forward-plan.ben tools/wpo/aot-forward-executor.ben
 WPO_TOOLS+=tools/wpo/aot-machine-span.ben tools/wpo/aot-machine-regions.ben
@@ -295,13 +296,15 @@ test-wpo-machine-c: $(NATIVE_TEST_RUNTIME)
 test-wpo-global-call: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-call-representation.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-global-call-cut.ben
-	@set -e; for view in 0 1; do \
-	  BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NO_PROFILE=1 BENDER_MACHINE_EXPECT_LIVE=1 \
-	    BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_WPO_MACHINE_C_POLL_VIEW=$$view \
-	    $(BENDER_TARGET) --no-jit test/suite-wpo-global-call-live.ben; \
+	@set -e; for suite in global-call-live machine-branches; do \
+	  for view in 0 1; do \
+	    BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NO_PROFILE=1 BENDER_MACHINE_EXPECT_LIVE=1 \
+	      BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_WPO_MACHINE_C_POLL_VIEW=$$view \
+	      $(BENDER_TARGET) --no-jit test/suite-wpo-$$suite.ben; \
+	  done; \
+	  BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NO_PROFILE=1 BENDER_MACHINE_EXPECT_LIVE=0 \
+	    BENDER_NATIVE_FORCE_DEOPT=1 $(BENDER_TARGET) --no-jit test/suite-wpo-$$suite.ben; \
 	done
-	BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NO_PROFILE=1 BENDER_MACHINE_EXPECT_LIVE=0 \
-	  BENDER_NATIVE_FORCE_DEOPT=1 $(BENDER_TARGET) --no-jit test/suite-wpo-global-call-live.ben
 
 .PHONY: bench-wpo-physical
 bench-wpo-physical: $(NATIVE_TEST_RUNTIME)

@@ -4,6 +4,7 @@
 #include "bender-features.h"
 #include <bender.h>
 #include "state.h"
+#include "native_activation_v2.h"
 #include "gc_internal.h"
 #include "vm_gc_gate_impl.h"
 #endif

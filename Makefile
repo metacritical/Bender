@@ -522,6 +522,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_helper.c \
 				   src/core/native_strip_call.c \
 				   src/core/native_spec.c \
+				   src/core/native_branch_commit.c \
 				   src/core/quantum_refill.c \
 				   src/core/quantum_auto.c \
 				   src/core/linalg_metal_vm.c \
