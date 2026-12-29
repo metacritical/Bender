@@ -141,10 +141,22 @@ case "$(uname -s):$(uname -m)" in
         test -s "$tools/wpo/aot-pair-count.ben"
         test -s "$tools/wpo/loop-array-indices.ben"
         test -s "$tools/loop-executor-jit-copy.ben"
+        test -s "$tools/native-loop-strip-array-reuse.ben"
         # Emit and link with only the installed modules, public headers
         # and static runtime. This catches accidental private includes.
         mkdir chain-test
         ln -s "$tools" tools
+        cp "$here/test/fixtures/wpo-array-reuse.ben" array-reuse.ben
+        for mode in wpo no-wpo; do
+            BENDER_WPO_ARRAY_REUSE=1 "$prefix/bin/bender" build array-reuse.ben "--$mode" \
+                --no-pgo --no-jit --no-incremental -o "array-$mode" >"array-$mode.log" 2>&1 ||
+                { cat "array-$mode.log" >&2; exit 1; }
+            "./array-$mode" disjoint >"array-$mode.out"
+        done
+        grep -Fq '/* array read reuse */' array-wpo-native/native.c
+        test -s array-no-wpo-native/native.c
+        if grep -Fq '/* array read reuse */' array-no-wpo-native/native.c; then exit 1; fi
+        cmp array-wpo.out array-no-wpo.out
         cat > pair-count.ben <<'EOF'
 (defn count-two [x y] (length [x y]))
 (print (count-two 11 23))

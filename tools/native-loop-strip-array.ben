@@ -53,6 +53,14 @@
 (defn- reuse-fn [sym] (get-in reuse-module [sym :value]))
 
 (defn prepare-reuse [out plans hs tag]
+  # A plan may be emitted again for a different tag or machine backend.
+  # Only the current emission may provide a proof and declare its counter.
+  (var i 0)
+  (while (< i (length hs))
+    (def p (plans (hs i)))
+    (put p :array-reuse nil)
+    (put p :array-reuse-counter nil)
+    (++ i))
   (when (and reuse-enabled (not (dyn :native-machine-strips)))
     (unless reuse-module
       (set reuse-module

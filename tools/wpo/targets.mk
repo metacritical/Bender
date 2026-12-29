@@ -82,6 +82,11 @@ test-wpo-array-induction: test-wpo-spec-report $(NATIVE_TEST_RUNTIME) $(BENDER_S
 	$(BENDER_TARGET) --no-jit test/suite-wpo-array-induction.ben
 	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-array-induction.py $(if $(NATIVE_COMMIT_PROBE),--commit-probe)
 
+.PHONY: test-wpo-array-reuse
+test-wpo-array-reuse: test-wpo-spec-report $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-array-reuse.ben
+	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-array-reuse.py
+
 .PHONY: bench-wpo-storage
 .PHONY: bench-wpo-jit-modes test-wpo-jit-report test-wpo-jit-copy
 test-wpo-jit-copy: $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STATIC_LIBRARY)

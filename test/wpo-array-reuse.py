@@ -101,7 +101,7 @@ def check(work):
             actual, diagnostics = run(image, case, **settings)
             assert actual == expected, (mode, case, actual, expected)
             stem = kernels["changed-index" if case == "index" else "reuse-scan"]
-            if case in ("disjoint", "index", "scheduled"):
+            if case in ("disjoint", "index", "scheduled", "alias-dst", "alias-out", "tuple"):
                 check_strip(stem, diagnostics, case)
             check_reuse(mode, case, diagnostics, missing)
 
@@ -111,6 +111,10 @@ def check(work):
         _, diagnostics = run(fp, FIXTURE.read_text(), **settings)
         check_strip(kernels["reuse-scan"], diagnostics, "fp")
         check_reuse(mode, "fp", diagnostics, missing)
+        for offset in ("0", "1"):
+            _, diagnostics = run(fp, FIXTURE.read_text(), offset, **settings)
+            check_strip(kernels["reuse-scan"], diagnostics, "overlap")
+            check_reuse(mode, "overlap", diagnostics, missing)
 
         if enabled:
             boxed = work / "boxed"
@@ -143,7 +147,7 @@ def check_reuse(mode, case, diagnostics, missing):
     elif case in ("disjoint", "scheduled", "fp"):
         if not any(counts):
             missing.append(f"{case} positive reuse probe")
-    elif case in ("alias-dst", "alias-out", "tuple", "index"):
+    elif case in ("alias-dst", "alias-out", "tuple", "index", "overlap"):
         if not counts:
             missing.append(f"{case} zero reuse probe")
         assert not any(counts), (mode, case, "ineligible read was reused", diagnostics)

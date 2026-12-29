@@ -278,6 +278,28 @@ matching source checkout. Omitting `--runtime-dir` or `--compiler-file`
 leaves that external input's digest unchecked. The offline verifier
 reads the retained disassembly and never executes a captured program.
 
+`BENDER_WPO_ARRAY_REUSE=1` selects an AI-authored experiment for ordinary
+arrays. A repeated numeric read can use the original tagged value across
+stores in the same basic block when the receiver and index are stable.
+The entry guard checks that the entire source range is disjoint from
+each intervening store destination, including distinct headers with
+overlapping storage. A failed guard reloads the element. Index checks,
+poll charges, recovery and writes stay in their original order. The
+pass is off by default and `--no-wpo` clears it.
+
+On Apple Silicon with Apple Clang and Python 3.9+, run the following
+from a clean checkout with fresh output paths. The first command cleans
+and rebuilds Stage 1 with native executors, runs `test-wpo-array-reuse`,
+then measures eight balanced blocks on canonical N-body. Native, WPO
+off and on, and C all check the reference output. The separate probe
+must reuse reads at both input sizes and emit the same native C as
+the timed WPO-on build. Keep the images and logs for offline export.
+
+```sh
+python3 -B test/wpo-spec-clean.py --array-reuse --measure --out ../array-reuse-run
+python3 -B bench/wpo_spec_report.py --array-reuse ../array-reuse-run ../array-reuse.csv
+```
+
 The separate `BENDER_WPO_S32_FLOW=1` experiment keeps a checked signed
 vector load available as an integer through compatible arithmetic, indexing
 and stores. It works with inferred, hinted and Spec-selected vectors.

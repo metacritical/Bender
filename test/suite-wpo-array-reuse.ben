@@ -58,9 +58,9 @@
 (assert (nil? (plan-rows [load first-store #@(array/new-filled 254 overwrite-value) reload]))
         "region-size budget")
 
-(defn emit [f &opt compiler]
+(defn emit [f &opt compiler plans]
   (default compiler strip)
-  (def plans ((get-in compiler ['plan :value]) (disasm f) (fn [_] true) {}))
+  (default plans ((get-in compiler ['plan :value]) (disasm f) (fn [_] true) {}))
   (def c @"")
   ((get-in compiler ['emit-functions :value])
    (fn [& xs] (buffer/push-string c #@xs "\n")) plans "array_test" true)
@@ -135,7 +135,12 @@
 
 (with-dyns [:native-machine-strips (fn [_ _ _] (fn [_] nil))]
   (def [_ without] (emit fixture))
-  (assert (not (string/find marker without)) "machine replacement and reuse are not composed"))
+  (assert (not (string/find marker without)) "machine replacement and reuse are not composed")
+  (def [_ repeated] (emit fixture strip plans))
+  (assert (= without repeated) "machine emission is independent of earlier ordinary emission")
+  (assert (nil? (p :array-reuse)) "machine strips discard earlier proofs")
+  (assert (nil? (p :array-reuse-counter)) "machine strips discard earlier counters"))
+(assert (= c ((emit fixture strip plans) 1)) "ordinary emission rebuilds the proof")
 
 (defn isolated-env []
   (def env (make-env))
