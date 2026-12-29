@@ -78,19 +78,23 @@
         (def rows (graph :values))
         (def params @[])
         (def row-basis @[])
+        (def guarded
+          (when (and variant (or (= path (variant 0)) (= :region (get variant 2))))
+            {:calls @{} :pairs @{} :receivers @{}}))
         (each row rows
           (def id (row :id))
           (def op (row :op))
           (cond
             (= :param op) (array/push params id)
-            (= :call op) (unless variant
-                           (def site [path id])
-                           (unless (targets site)
-                             (when-let [checked (proof/length-claim rows (row :args) spend)]
-                               (def [basis-key claim] checked)
-                               (put (length-claims basis-key) site claim)))))
+            (and (= :call op) (or guarded (nil? variant)))
+            (let [site [path id]]
+              (unless (targets site)
+                (when-let [checked (proof/length-claim rows (row :args) spend guarded)]
+                  (def [basis-key claim] checked)
+                  (put (length-claims basis-key) site claim)
+                  (when guarded (put (guarded :calls) id true))))))
           (array/push row-basis (snapshot-row row spend)))
-        (put functions path {:rows rows :params params})
+        (put functions path {:rows rows :params params :graph graph :length-proof guarded})
         (put snapshots path
           {:rows (tuple #@row-basis)
            :successors (tuple #@(map (fn [block]
@@ -132,11 +136,10 @@
                (not ((boundaries :boxed-bindings) [path id]))) :global-storage-guard)
     (put guards id true))
   (def entries (boundaries :entries))
+  (def boxed-bindings (boundaries :boxed-bindings))
   (if (= kind :region)
-    (proof/close-guarded-region! batch functions targets path entries spend)
-    (each row (info :rows)
-      (spend 1)
-      (need (proof/scalar-op? (row :op)) :global-storage-variant)))
+    (proof/close-guarded-region! batch functions targets path entries boxed-bindings spend)
+    (proof/check-guarded-leaf! info boxed-bindings spend))
   (put entries path {:open? false :opaque? false :guarded-params (table/to-struct guards)}))
 
 (defn- solve-current [batch solution options &opt variant]
@@ -201,9 +204,15 @@
 (defn solve-guarded
   `Plan a separate scalar entry for a function with no resolved incoming
    calls. Each supplied parameter SSA ID requires a live numeric check.
-   Verify all operators and the result from these seeds and literals; retain
-   the original boxed entry for fallback. Ordinary solve never uses these
-   assumptions, and compatible? never reuses this variant as a static plan.`
+   Verify operators and results from these seeds, literals, and direct boot
+   length calls on immutable origins through local forwards or phis.
+   Constructed pairs must have proved hash-safe fields and may flow only
+   along proved receiver chains into such calls. No allocation or call is
+   removed. Builtin operands and results cross the boxed VM ABI; a selected
+   numeric call slot requires an explicit unbox after normal completion.
+   Retain the original boxed entry for fallback. Ordinary solve never uses
+   these assumptions, and compatible? never reuses this as a static plan.
+   This storage proof grants no machine lowering or native admission.`
   [batch path ids &opt options]
   (def solution (inference/analyze batch))
   (if (solution :ok) (solve-current batch solution options [path ids]) solution))
@@ -212,9 +221,11 @@
   `Plan one private, closed batch rooted at path. Supply the SSA parameter
    IDs checked as numbers at its only external entry. Direct calls through
    local forwards may reach capture-free lexical children, whose signatures
-   follow the whole-batch cut. Unproved effects or a nonnumeric root result
-   refuse the plan. The adapter must check the root guards and retain the
-   original boxed entry for fallback.`
+   follow the whole-batch cut. The same length proof and boxed builtin ABI
+   as in solve-guarded apply in each member. Length sites are not lexical
+   targets. Unproved effects or a nonnumeric root result refuse the plan.
+   Check the root guards and retain the original boxed entry for fallback.
+   The plan grants no machine lowering or native admission.`
   [batch path ids &opt options]
   (def solution (inference/analyze batch))
   (if (solution :ok) (solve-current batch solution options [path ids :region]) solution))

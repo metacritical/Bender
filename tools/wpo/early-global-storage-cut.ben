@@ -81,8 +81,9 @@
             (link [path id i] (endpoint [path input])
                   (if (nil? parameter) :boxed (endpoint [target parameter]))
                   {:where :call-operand :target target :parameter parameter :input input}))
-          # Calls without a private target use a boxed ABI, even when the
-          # builtin's normal result has been independently proven numeric.
+          # Builtin length proofs leave the site untargeted. As with other
+          # calls without a private target, the ABI returns boxed; an unbox
+          # for a numeric call slot runs only after normal completion.
           (link [path id :result] (if target (endpoint [target :result]) :boxed) (endpoint node)
                 {:where :call-result :target target}))
         (= :return op)
