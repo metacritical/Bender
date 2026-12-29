@@ -9,9 +9,21 @@ bench-wpo-nest: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_nest.py $(ARGS)
 
 WPO_TOOLS=tools/wpo/driver.ben tools/wpo/report.ben tools/wpo/cfg.ben tools/wpo/ssa.ben tools/wpo/identity.ben
-WPO_TOOLS+=tools/wpo/build-profile.ben
+WPO_TOOLS+=tools/wpo/build-profile.ben tools/wpo/spec-candidates.ben
 WPO_TOOLS+=tools/wpo/notes.ben
 WPO_TOOLS+=tools/wpo/profile-notes.ben
+
+.PHONY: test-wpo-spec bench-wpo-spec
+test-wpo-spec: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B test/wpo-spec.py
+
+bench-wpo-spec: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B test/wpo-spec.py --measure $(ARGS)
+
+.PHONY: bench-wpo-spec-layout
+bench-wpo-spec-layout: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/test_wpo_spec_layout.py
+	$(PYTHON) -B bench/wpo_spec_layout.py $(ARGS)
 
 .PHONY: test-wpo-notes
 test-wpo-notes: $(NATIVE_TEST_RUNTIME)

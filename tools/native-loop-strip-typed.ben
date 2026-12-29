@@ -106,23 +106,22 @@
   (def sites @{})
   (def bounds @{})
   (def lengths @{})
-  (var uses-facts false)
   (unless (p :vector)
     (loop [pc :range-to [(p :H) (p :L)]]
       (def row ((p :rows) pc))
       (when (= 'len (row :op))
         (def recv ((row :args) 1))
         (when (typed? ((p :receivers) recv)) (put lengths recv true)))
-      (when-let [[recv hi imm?] (access-bound p pc)]
-        (put sites pc true)
-        (put bounds recv (max hi (get bounds recv 0)))
-        (unless imm? (set uses-facts true)))))
+      (when hoist-bounds
+        (when-let [[recv hi] (access-bound p pc)]
+          (put sites pc true)
+          (put bounds recv (max hi (get bounds recv 0)))))))
   (put p :tvec-bounds-sites sites)
   # The range pass models `len` as a nonnegative int32, but typed vectors can
-  # be larger. Establish that premise before relying on any derived facts.
-  (when uses-facts
-    (each slot (sort (keys lengths))
-      (out "if (" (cnt slot) " < 0 || " (cnt slot) " > INT32_MAX) NXLS_RETURN(-1);")))
+  # be larger. Bitwise ops also consume this fact without any array access,
+  # including when bounds hoisting is disabled.
+  (each slot (sort (keys lengths))
+    (out "if (" (cnt slot) " < 0 || " (cnt slot) " > INT32_MAX) NXLS_RETURN(-1);"))
   (each slot (sort (keys bounds))
     (out "if (" (cnt slot) " <= " (bounds slot) ") NXLS_RETURN(-1); /* tvec bounds */")))
 
@@ -140,7 +139,7 @@
       (out (ctype kind) " *" (elems slot) " = (" (ctype kind) " *)" tv "->data; int64_t "
            (cnt slot) " = " tv "->length;")
       (out "(void)" (elems slot) "; (void)" (cnt slot) ";")))
-  (when hoist-bounds (bounds-entry out p)))
+  (bounds-entry out p))
 
 (defn- index-guard [out key-local recv xb]
   # tv_fast_index: a number, an exact integer, 0 <= key < length. Quiet

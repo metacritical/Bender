@@ -707,7 +707,10 @@
   (setdyn :native-record-sst record-sst-before)
   (timing/finish timings stage-start "executor-light-emit" (length (light-plan :ids)))
   (set stage-start (timing/start timings))
-  (def typed-kinds (typed-arrays/kinds defs call-map [core-call-map extern-call-map]
+  (def spec-input
+    (if (typed-arrays/spec-requested? unit-raw-forms)
+      ((((array-region-module "wpo/spec-candidates.ben") 'prepare) :value) defs unit-raw-forms)))
+  (def typed-kinds (typed-arrays/kinds (if spec-input (spec-input :arrays) defs) call-map [core-call-map extern-call-map]
                                        array-region-module))
   # AI-authored Phase 5A: light descriptors are defined above the callers.
   (def unboxed
@@ -831,6 +834,7 @@
                          (if fill-site? ((fill 'emit-site) :value)))
                        (if fill-site? ((fill 'emit-site) :value)))
                      :native-typed-array-slots (if typed-kinds (get typed-kinds id) nil)
+                     :native-spec-ranges (if spec-input (get (spec-input :ranges) id) nil)
                      :native-call-targets (vm-call-targets id ffi-alias-names)
                      :native-wpo-branches (get-in observations [id :likely])
                      :native-wpo-reads (get-in observations [id :reads])

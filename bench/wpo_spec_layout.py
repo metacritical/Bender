@@ -23,7 +23,7 @@ from bench_all import PASSES, ROOT
 
 GAME = ROOT / "bench/benchmarksgame"
 SIZES = {"fannkuch": (7, 10), "nbody": (1000, 5000000)}
-BENDER_ARMS = ("ordinary", "typed-hinted", "typed-inferred")
+BENDER_ARMS = ("ordinary", "typed-hinted", "typed-inferred", "spec-off", "spec-on")
 ARMS = (*BENDER_ARMS, "c")
 AOT_FLAGS = ("--native", "--no-auto-pgo", "--no-jit")
 C_FLAGS = ("-std=c11", "-O3", "-fno-fast-math", "-ffp-contract=off")
@@ -84,6 +84,22 @@ def typed_source(name, source, *, hinted):
     return source
 
 
+def spec_source(name, source):
+    """Both Spec arms share this exact file; only their compiler flag differs."""
+    source = typed_source(name, source, hinted=False)
+    declarations = []
+    for signature, metadata, _ in SIGNATURES[name]:
+        function = signature.split()[1]
+        vector = f"(s/tvec {HINT_KIND[name].removesuffix('-array')})"
+        args = re.search(r":params \[([^]]+)\]", metadata)[1].split()
+        types = {":long": "int?", ":double": "number?", ":array": vector}
+        fields = " ".join(types[kind] for kind in args)
+        ret = types[re.search(r":returns (:\w+)", metadata)[1]]
+        declarations.append(f"(s/fdef {function} :args (s/tuple {fields}) :ret {ret})")
+    source = replace_line_anchor(source, "(defn main [&]", "\n".join(declarations) + "\n\n(defn main [&]", name)
+    return "(import bender.clj.spec :as s)\n" + source
+
+
 def block_orders():
     """Balance positions and ordered neighbors by pairing rotations with their reversals."""
     n = len(ARMS)
@@ -136,7 +152,7 @@ def measure(out, verify_only):
         raise ValueError(f"--out must be empty: {out}")
 
     env = {key: value for key, value in os.environ.items() if not key.startswith("BENDER_")}
-    settings = dict(LC_ALL="C", CC=cc, BENDER_TOOLS=str(tools),
+    settings = dict(LC_ALL="C", CC=cc, BENDER_TOOLS=str(tools), BENDER_PATH=str(runtime / "lib"),
                     BENDER_NO_PROFILE="1", BENDER_JIT="off", BENDER_LANES="0",
                     BENDER_NUM_THREADS="1", XDG_CACHE_HOME=str(out / "cache"))
     env.update(settings)
@@ -153,6 +169,8 @@ def measure(out, verify_only):
         receipt = dict(argv=list(map(str, argv)), log=str(log.relative_to(out)), **fingerprint(exe))
         if settings:
             receipt["hint_diagnostics"] = re.findall(r"^hint-bad .*", output, re.MULTILINE)
+            receipt["compiler_flags"] = settings
+            receipt["spec_candidates"] = re.findall(r"wpo-spec candidate .*", result.stderr.decode())
         return receipt
 
     report = dict(
@@ -177,6 +195,11 @@ def measure(out, verify_only):
         source = canonical.read_bytes().decode("utf-8")
         sources = {"ordinary": canonical, "c": c_source}
         for arm in BENDER_ARMS[1:]:
+            if arm.startswith("spec-"):
+                generated = case / "spec.ben"
+                generated.write_text(spec_source(name, source), encoding="utf-8")
+                sources[arm] = generated
+                continue
             generated = case / f"{arm}.ben"
             generated.write_bytes(typed_source(name, source, hinted=arm == "typed-hinted").encode("utf-8"))
             sources[arm] = generated
@@ -192,7 +215,7 @@ def measure(out, verify_only):
         expected_check, expected_perf[name] = (path.read_bytes() for path in expected_paths)
         checks["check_vm"] = {}
         for arm in BENDER_ARMS:
-            vm_command = [bender, "--no-jit", sources[arm], str(check_n)]
+            vm_command = [bender, "--no-jit", "-w", "0", sources[arm], str(check_n)]
             checks["check_vm"][arm] = dict(argv=list(map(str, vm_command)),
                                            **checked_output(run(vm_command), expected_check))
         images[name] = {}
@@ -202,7 +225,12 @@ def measure(out, verify_only):
             if arm == "c":
                 info = compile_arm([cc, *C_FLAGS, c_source, "-o", exe, "-lm"], exe)
             else:
-                info = compile_arm([bender, "--aot", sources[arm], *AOT_FLAGS, "-o", exe], exe, WPO)
+                flags = dict(WPO, BENDER_WPO_SPEC="1" if arm == "spec-on" else "0")
+                if arm.startswith("spec-"):
+                    flags["BENDER_WPO_NOTES"] = "1"
+                info = compile_arm([bender, "--aot", sources[arm], *AOT_FLAGS, "-o", exe], exe, flags)
+                if bool(info["spec_candidates"]) != (arm == "spec-on"):
+                    raise RuntimeError(f"{name}/{arm}: incorrect Spec candidate selection; see {info['log']}")
                 native = exe.with_name(f"{arm}-native")
                 for filename in ("native.c", "native-executors.txt"):
                     artifact = native / filename

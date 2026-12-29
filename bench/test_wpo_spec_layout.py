@@ -7,11 +7,26 @@ import unittest
 
 from wpo_spec_layout import (
     ALLOCATIONS, ARMS, GAME, HINT_KIND, SIGNATURES, SIZES,
-    block_orders, checked_output, typed_source,
+    block_orders, checked_output, spec_source, typed_source,
 )
 
 
 class LayoutComparison(unittest.TestCase):
+    def test_spec_sources_retain_inferred_implementation(self):
+        for name in SIZES:
+            source = (GAME / f"{name}.ben").read_text(encoding="utf-8")
+            generated = spec_source(name, source)
+            import_line = "(import bender.clj.spec :as s)\n"
+            self.assertTrue(generated.startswith(import_line))
+            start = generated.index("(s/fdef ")
+            end = generated.index("(defn main [&]")
+            self.assertEqual(generated[len(import_line):start] + generated[end:],
+                             typed_source(name, source, hinted=False))
+            self.assertEqual(generated.count("(s/fdef "), len(SIGNATURES[name]))
+            for signature, metadata, _ in SIGNATURES[name]:
+                line = next(s for s in generated.splitlines() if s.startswith(f"(s/fdef {signature.split()[1]} "))
+                self.assertEqual(line.count("(s/tvec "), metadata.count(":array"))
+
     def test_variants_change_only_allocations_and_hint_metadata(self):
         for name in SIZES:
             canonical = (GAME / f"{name}.ben").read_bytes().decode("utf-8")

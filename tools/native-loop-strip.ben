@@ -823,8 +823,14 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
           (if (lsp/compare-ops (row :op)) (each u (row :uses) (put compared u true)))
           (if (lsp/compare-imm-ops (row :op)) (put compared ((row :uses) 0) true)))
         (eachp [slot g] (p :guards)
-          (if (if (= g :num) (if (written slot) true (compared slot)) false)
-            (put hc slot (bounds/candidate p slot (written slot)))))
+          # Spec is a suggestion even if the formal slot has been reused.
+          # Only speculate on invariant numeric inputs; hfinal is independently
+          # widened and checked against the current value at every strip entry.
+          (if (= g :num)
+            (do (def interval (if (written slot) nil (get (dyn :native-spec-ranges) slot)))
+                (if interval (put hc slot interval)
+                  (if (if (written slot) true (compared slot))
+                    (put hc slot (bounds/candidate p slot (written slot))))))))
         (put p :hcands hc)
         (put p :spec flag)
         (def spec (lsi/facts p))

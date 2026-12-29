@@ -728,6 +728,7 @@ install_data(
   'tools/wpo/unit-static.ben',
   'tools/wpo/unit-abi.ben',
   'tools/wpo/build-profile.ben',
+  'tools/wpo/spec-candidates.ben',
   'tools/wpo/unit-shared.ben',
   'tools/wpo/unit-library.ben',
   'tools/wpo/observations.ben', 'tools/wpo/budget.ben',

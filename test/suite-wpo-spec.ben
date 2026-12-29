@@ -1,0 +1,36 @@
+# AI-authored tests: source matches can only nominate guarded paths.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/spec-candidates :as candidates :exit true)
+(start-suite)
+
+(def target @{:source "a" :name "kernel" :d (disasm (fn [v i] (in v i)))})
+(def forms `(import bender.clj.spec :as sp)
+            (import bender.spec.tester :as tests)
+            (defn kernel [v i] (in v i))`)
+(def decl `(sp/fdef kernel :args (sp/cat :v (sp/tvec :s32) :i (tests/integers 1 7)) :ret int?)`)
+(defn prepare [source &opt rows]
+  (candidates/prepare (or rows @[target]) {"a" (parse-all source)}))
+(def match1 (prepare (string forms decl)))
+(assert (= :s32-array (get-in match1 [:arrays 0 :hint :params 0])))
+(assert (= [1 7 false] (get-in match1 [:ranges 0 1])))
+(assert (nil? (target :hint)) "public signatures must never change")
+(def match2 (prepare (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :f32) (error "no eval")) :ret int?)`)))
+(assert (= :f32-array (get-in match2 [:arrays 0 :hint :params 0])))
+(assert (empty? (get-in match2 [:ranges 0])))
+(each rejected [(string forms decl decl)
+                (string forms decl `(defn kernel [x] x)`)
+                (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :f64)) :ret int?)`)
+                (string forms `(sp/fdef kernel :args (sp/tuple int? (tests/integers 1 0)) :ret int?)`)
+                (string forms `(sp/fdef kernel :args (sp/tuple number? int?) :ret (sp/tvec :f64) :effects [:pure])`)
+                (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :s32) int?) :ret int? :ret number?)`)
+                (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :s64) (tests/integers 0 2147483648)) :ret int?)`)
+                (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :f64) int?) :ret)`)
+                (string forms `(other/fdef kernel :args (sp/tuple (sp/tvec :f64) int?) :ret int?)`)
+                (string `(defn kernel [v i] (in v i))` decl)]
+  (def result (prepare rejected))
+  (assert (empty? (result :ranges)))
+  (assert (= target (get-in result [:arrays 0]))))
+(each rows [@[target target] @[(assoc target :hint {:params [:array :long]})]
+            @[(assoc target :source "other")] @[(assoc target :d (disasm (fn [v &opt i] (in v i))))]]
+  (assert (empty? ((prepare (string forms decl) rows) :ranges))))
+(end-suite)
