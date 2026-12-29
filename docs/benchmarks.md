@@ -537,6 +537,60 @@ python3 bench/wpo_aot_loops.py --arm64 --out build/arm-fb49580f0
 python3 bench/wpo_aot_loops.py --arm64 --nan-chain --out build/nan-fb49580f0
 ```
 
+#### Optimized physical AArch64 follow-up
+
+The AI-run comparison at `24819837c` used the same nine arms and 18
+balanced serial blocks on macOS 26.6.2 ARM64. NaN chaining was on for
+both machine backends. The two physical arms also used compact AArch64
+instruction selection (`--fast`) and raw copy propagation before register
+allocation (`--copies`). Each in-process batch timed 512 calls after
+64 warmup calls, cycling through N=19,937–20,000. The trained builds used
+64 VM calls at nominal N=500. Bender ran with JIT and time slicing off.
+Build, startup and warmup were outside the timing window.
+
+| Kernel | Native, WPO off | Ordinary WPO | Portable machine C | Trained portable C | Optimized AArch64 | Trained optimized AArch64 | C | SBCL | Chez |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Reduction | 8.97 | 8.96 | 9.97 | 9.93 | 15.07 | 15.02 | 8.88 | 8.87 | 36.37 |
+| Midpoint integration | 8.94 | 8.98 | 15.39 | 15.42 | 22.41 | 22.44 | 10.82 | 11.85 | 17.49 |
+| Swap | 8.91 | 8.94 | 9.28 | 9.24 | 15.01 | 14.93 | 8.90 | 8.91 | 9.09 |
+
+The table gives medians in milliseconds. All timed checksums matched the
+VM bit for bit, and the VM checksum for each kernel was identical to the
+earlier chaining-on run. Forced fallback also matched the VM. Separate
+instrumented images recorded 576 hits and zero misses per kernel in all
+four machine arms. Each optimized physical arm lost all 18 same-block
+pairs to ordinary WPO and to its corresponding portable C arm for every
+kernel. Its medians were roughly 1.7× WPO's for reduction and swap and
+2.5× for midpoint. Training made little difference to those medians.
+
+Compared with the earlier [chaining-on run](../bench/results/wpo-aot-nan-fb49580f0.json),
+the physical medians were about 38% lower for reduction, 11% for midpoint
+and 31–32% for swap. The runs used different revisions and were not
+paired; one-minute load at block boundaries was 2.68–3.35 here versus
+3.80–4.04 earlier. The comparison cannot isolate the effect of either
+optimization. These three unscored controls do not support enabling the
+physical backend by default.
+
+The [optimized-run receipt](../bench/results/wpo-aot-fast-24819837c.json)
+includes all samples, checksums, load readings, build hashes and
+`linked_arm64` call targets in the timed and probe images. Their entry
+instructions show direct `fmov` from `xzr` for zero rather than moving zero
+through `x16` as in the earlier receipt. Swap also loads `1.0` and `2.0`
+with immediate `fmov`, and reduction and midpoint branch directly on
+`fcmp` flags with `b.pl`. Disassembling the linked timed midpoint body
+also shows `fcmp` against `#0.0` followed by `b.eq` for division by zero,
+and `fcmp` of a raw result against itself followed by `b.vs` for NaN.
+The instructions confirm selection in the linked code; the timings
+do not measure the cost of individual instructions.
+
+To rerun, use the same prerequisites as above in a fresh checkout of
+`24819837c`, with a fresh output directory:
+
+```sh
+make -j6 NATIVE_EXECUTORS=1 all
+python3 bench/wpo_aot_loops.py --arm64 --nan-chain --fast --copies --out build/fast-24819837c
+```
+
 ### Stage 1 held-out feedback follow-up
 
 A separate AI-run comparison at `561871994` used the same three arms as
