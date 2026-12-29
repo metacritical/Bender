@@ -424,6 +424,9 @@ static int machine_unbox(Bender box, double *out) {
    entries and calls compare actual closures to those pointers before executing.
    :sites lists semantic call anchors and supplied loop polls for separate VM
    admission; :args describes the root's private incoming representation.
+   For a transitive token region, the owner supplies the boxed root suffix
+   in the order in the region's :token-contract. The suffix is independent of
+   context->functions; internal calls forward the tokens and check the actual callee.
    Optional symbol must start with bender_ssa_machine and be an ASCII C name.
    Compile with the returned :cflags and the host's Bender ABI configuration.
 

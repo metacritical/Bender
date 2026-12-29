@@ -2,6 +2,7 @@
 (import ./early-global-storage :as global)
 (import ./early-machine-contract :as contract)
 (import ./early-machine :as machine)
+(import ./early-call-tokens :as tokens)
 
 (def- need contract/need)
 (def- natural? contract/natural?)
@@ -146,67 +147,106 @@
        (= prior (plan batch root guarded claims costs))))
 
 (defn- root-tokens [batch root selection]
-  (def tokens @[])
-  (def start (length (get-in selection [:signatures root :args])))
+  (var own [])
   (each graph batch
     (def path (graph :path))
-    (each row (graph :values)
-      (when (= :closure (row :op))
-        (def id (row :id))
-        (need (= root path) :region-token-owner)
-        (need (= 0 (row :block)) :region-token-placement)
-        (need (= :boxed (get-in selection [:storage path id])) :region-callee-token)
-        (array/push tokens {:value id :pc (row :pc) :target (row :child-path)
-                            :index (+ start (length tokens))}))))
-  (tuple #@tokens))
+    (if (= root path)
+      (set own (tokens/local-tokens graph selection))
+      (need (not (some |(= :closure ($ :op)) (graph :values))) :region-token-owner)))
+  own)
+
+(defn- lower-functions [batch selection sites metadata locals]
+  (def unboxes @{})
+  (each {:path path :value id :index index :op op} (selection :conversions)
+    (when (= :unbox-number op)
+      (unless (unboxes path) (put unboxes path @{}))
+      (put (unboxes path) [id index] true)))
+  (def functions @{})
+  (each graph batch
+    (def path (graph :path))
+    (def entry (abi (get-in selection [:signatures path])))
+    (def own (get locals path []))
+    (def calls @{})
+    (def numeric @{})
+    (def rows (graph :values))
+    (each {:id id :op op} rows
+      (when (= :call op) (put calls id ((sites [path id]) :abi)))
+      (when (get-in selection [:numeric-ops [path id]]) (put numeric id true)))
+    (def info (get metadata path {}))
+    (need (contract/known-fields? info metadata-fields) :region-metadata)
+    (def input
+      (if (empty? own)
+        graph
+        (let [by-id (zipcoll (map |($ :value) own) own)]
+          (assoc graph :values
+            (tuple #@(map (fn [row]
+                            (if-let [token (by-id (row :id))]
+                              (assoc (dissoc row :child-path) :op :param :index (token :index))
+                              row)) rows))))))
+    (def entry-with-tokens (assoc entry :args (tuple #@(entry :args) #@(tokens/slots own))))
+    (def options (merge @{:entry entry-with-tokens :calls calls :numeric-ops numeric
+                          :unboxes (get unboxes path {})} info))
+    (put functions path (checked (machine/lower input (get-in selection [:storage path]) options))))
+  (table/to-struct functions))
 
 (defn lower-guarded-calls
   `Lower a checked representation plan for a root calling one or more
    lexical children constructed in its entry block. The owner must supply
    the exact live boxed closures in root arguments listed by :tokens.
    This replaces those constructors without renumbering SSA values or PCs.
-   Nested constructors need an owner that can supply tokens in those
-   frames; they remain available through plan. No live entry is installed.`
+   Nested constructors need an owner using lower-guarded-calls-with-tokens.
+   No live entry is installed.`
   [batch root guarded claims metadata &opt costs]
   (try
     (do
       (def {:selection selection :sites sites} (checked (plan batch root guarded claims costs)))
-      (def tokens (root-tokens batch root selection))
-      (def by-id (zipcoll (map |($ :value) tokens) tokens))
-      (def unboxes @{})
-      (each {:path path :value id :index index :op op} (selection :conversions)
-        (when (= :unbox-number op)
-          (unless (unboxes path) (put unboxes path @{}))
-          (put (unboxes path) [id index] true)))
-      (def functions @{})
-      (each graph batch
-        (def path (graph :path))
-        (def entry (abi (get-in selection [:signatures path])))
-        (def rows (graph :values))
-        (def calls @{})
-        (def numeric @{})
-        (each {:id id :op op} rows
-          (when (= :call op) (put calls id ((sites [path id]) :abi)))
-          (when (get-in selection [:numeric-ops [path id]]) (put numeric id true)))
-        (def info (get metadata path {}))
-        (need (contract/known-fields? info metadata-fields) :region-metadata)
-        (def root? (= root path))
-        (def input
-          (if root?
-            (assoc graph :values
-              (tuple #@(map (fn [row]
-                              (if-let [token (by-id (row :id))]
-                                (assoc (dissoc row :child-path) :op :param :index (token :index))
-                                row)) rows)))
-            graph))
-        (def entry-with-tokens
-          (if root?
-            (assoc entry :args (tuple #@(entry :args) #@(map |[:boxed [:arg ($ :index)]] tokens)))
-            entry))
-        (def options (merge @{:entry entry-with-tokens :calls calls :numeric-ops numeric
-                              :unboxes (get unboxes path {})} info))
-        (put functions path (checked (machine/lower input (get-in selection [:storage path]) options))))
-      {:ok true :selection selection :sites sites :tokens tokens :functions (table/to-struct functions)})
+      (def own (root-tokens batch root selection))
+      (def functions (lower-functions batch selection sites metadata (struct root own)))
+      {:ok true :selection selection :sites sites :tokens own :functions functions})
+    ([why] {:ok false :reason (if (keyword? why) why :region-input)})))
+
+(defn token-contract
+  `Describe the required closure-token coverage for a checked call region.
+   On success return :contract, an immutable receipt for the fresh plan.
+   :frames maps every member path to its ordered boxed argument suffix
+   (including empty suffixes). Each entry identifies a constructor by
+   :owner, :value, :pc and :target, and gives its :index in that frame's
+   private arguments, starting after the original arguments. Local
+   constructors come first in SSA order, then each child's entire suffix
+   in the same constructor order. Constructors must be in entry blocks;
+   the portable ABI has at most 64 members and 64 arguments per member.`
+  [batch root guarded claims &opt costs]
+  (try
+    (let [selection ((checked (plan batch root guarded claims costs)) :selection)]
+      {:ok true :contract ((tokens/layout batch selection) :receipt)})
+    ([why] {:ok false :reason (if (keyword? why) why :region-input)})))
+
+(defn lower-guarded-calls-with-tokens
+  `Lower a transitive checked call region using a provider's exact
+   token-contract receipt. Missing, reordered or stale coverage refuses.
+   The provider must supply the root suffix as real, rooted boxed closures
+   paired with the current constructor sites and live definitions for
+   this invocation. A definition, template, or same-code replacement is
+   not a closure identity. The machine forwards each child suffix after
+   that child's ordinary arguments and checks the actual call operand at
+   each executed call. :sites still describes the original SSA calls.
+
+   This is a private ABI, not live admission. Supplying the receipt alone
+   proves no runtime facts: the provider owns constructor execution and
+   its allocation, ordering and VM effects, including fallback semantics.
+   It must independently establish that supplying the tokens ahead of
+   entry preserves those effects. If it cannot, keep the original VM
+   entry. The lowering does not authorize moving or removing allocations.`
+  [batch root guarded claims metadata coverage &opt costs]
+  (try
+    (do
+      (def {:selection selection :sites sites} (checked (plan batch root guarded claims costs)))
+      (need (struct? coverage) :region-token-coverage)
+      (def {:receipt receipt :locals locals} (tokens/layout batch selection))
+      (need (= receipt coverage) :region-token-coverage)
+      (def functions (lower-functions batch selection sites metadata locals))
+      {:ok true :selection selection :sites sites :token-contract receipt
+       :functions (tokens/thread-descendants functions (receipt :frames))})
     ([why] {:ok false :reason (if (keyword? why) why :region-input)})))
 
 (defn lower-guarded-call

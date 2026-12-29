@@ -57,21 +57,46 @@
   (let [square (fn [a] (* a a)) half (fn [a] (/ a 2))]
     (half (if flag (square x) (square (+ x 1))))))`)
 (def fan-batch (array/slice (capture fan-source) 1))
-(def fan-rows ((first fan-batch) :values))
-(defn fan-target [id]
-  (def row (fan-rows id))
+(defn lexical-target [rows id]
+  (def row (rows id))
   (if (= :closure (row :op)) (row :child-path)
     (do (assert (has-value? [:bind :move :read] (row :op)))
-        (fan-target (first (row :args))))))
-(def fan-claims
-  (tuple #@(map (fn [r]
-                  [[0] (r :id) (r :pc) (fan-target (first (r :args)))])
-                (filter |(= :call ($ :op)) fan-rows))))
-(def fan-region (checked (region/lower-guarded-calls fan-batch [0] [1] fan-claims {})))
+        (lexical-target rows (first (row :args))))))
+(defn lexical-claims [batch]
+  (def claims @[])
+  (each {:path path :values rows} batch
+    (each {:op op :id id :pc pc :args args} rows
+      (when (= :call op)
+        (array/push claims [path id pc (lexical-target rows (first args))]))))
+  (tuple #@claims))
+(def fan-region (checked (region/lower-guarded-calls fan-batch [0] [1] (lexical-claims fan-batch) {})))
 (def fan-code (checked (c/emit fan-region [0] "bender_ssa_machine_fan")))
 (assert (= [[0] [0 0] [0 1]] (fan-code :paths)))
 (assert (= [:boxed :number :boxed :boxed] (fan-code :args)))
 (assert (= 3 (length (fan-code :sites))))
+
+(def transitive-source `(fn [flag x]
+  (let [middle (fn [choose a]
+                 (let [square (fn [b] (* b b))
+                       half (fn [b] (/ b 2))
+                       quarter (fn [b] (/ b 4))
+                       squared (square a)]
+                   (if choose (+ (half squared) 1) (+ (quarter squared) 2))))
+        finish (fn [a] (+ a 3))]
+    (finish (middle flag x))))`)
+(def transitive-batch (array/slice (capture transitive-source) 1))
+(def transitive-claims (lexical-claims transitive-batch))
+(def transitive-contract
+  ((checked (region/token-contract transitive-batch [0] [1] transitive-claims)) :contract))
+(def transitive
+  (checked (region/lower-guarded-calls-with-tokens transitive-batch [0] [1] transitive-claims
+                                                  {} transitive-contract)))
+(def transitive-code (checked (c/emit transitive [0] "bender_ssa_machine_transitive")))
+(assert (= [[0 0] [0 1] [0 0 0] [0 0 1] [0 0 2]]
+           (tuple #@(map |($ :target) (get-in transitive-contract [:frames [0]])))))
+(assert (= [[0] [0 0] [0 0 0] [0 0 1] [0 0 2] [0 1]] (transitive-code :paths)))
+(assert (= [:boxed :number :boxed :boxed :boxed :boxed :boxed] (transitive-code :args)))
+(assert (= 5 (length (transitive-code :sites))))
 (assert (= call-code (c/emit (dissoc call-region :selection) [1] "bender_ssa_machine_calls"))
         "the storage/cost report does not authorize executing a generated call")
 (assert (string/find "unsigned depth, double arg_0, double *result" (call-code :c)))
@@ -213,7 +238,8 @@
 (def cc (os/getenv "CC" "cc"))
 (def flags [cc "-std=c99" "-O2" "-Wall" "-Wextra" "-Werror" "-UNDEBUG"
             (string "-I" build) "-Isrc/include" "-Isrc/conf"])
-(def emissions [call-code rec-code leaf-code constant-code swap-code mixed-code diamond-code fan-code])
+(def emissions [call-code rec-code leaf-code constant-code swap-code mixed-code diamond-code fan-code
+                transitive-code])
 (def files (map (fn [artifact]
                   (def path (string scratch "/" (artifact :symbol) ".c"))
                   (spit path (artifact :c))
@@ -223,7 +249,7 @@
   " (tuple square caller recurse " leaf-source " (fn [] -0.0)"
   " (fn [n x y] (var a x) (var b y) (var i 0)"
   " (while (< i n) (def tmp a) (set a b) (set b tmp) (set i (+ i 1))) a)"
-  " (fn [condition x] (if condition x x)) " fan-source " (fn [a] (/ a 2)))"))
+  " (fn [condition x] (if condition x x)) " fan-source " (fn [a] (/ a 2)) " transitive-source ")"))
 (def harness (string scratch "/compare.c"))
 (spit harness
   (string
@@ -292,7 +318,9 @@ static void miss(Entry entry, BenderSsaMachineContext *ctx, Bender root,
     assert(bits(out) == bits(-0.0) && polls == -99);
     assert(fetestexcept(FE_ALL_EXCEPT) == flags);
 }
-
+``
+    "\n" (slurp "test/c/wpo-machine-transitive.c") "\n"
+    ``
 int main(void) {
     assert(!bender_init());
     BenderTable *env = bender_core_env(NULL);
@@ -425,6 +453,7 @@ int main(void) {
     hit(bender_ssa_machine_diamond, &diamond, f[6], 2, diamond_args, 1);
     diamond_args[0] = bender_wrap_false();
     hit(bender_ssa_machine_diamond, &diamond, f[6], 2, diamond_args, 0);
+    check_transitive(f[9]);
     bender_deinit();
     return 0;
 }
