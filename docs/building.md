@@ -126,7 +126,8 @@ The fork test requires POSIX signals and `fork`. It checks both wake
 backends with a 65,537-event burst so the final callback must wake the
 loop even when it is alone in the queue.
 The POSIX saturation test expects a child to abort promptly when the
-signal-safe public poster exhausts its retries on a full pipe. Internal
+signal-safe public poster fills its own pipe. Only a different VM can
+drain the pipe while the caller waits, so only foreign posts retry. Internal
 callbacks use the overflow queue and must complete without aborting.
 
 On macOS arm64 with Apple Clang, separately exercise rebinding during

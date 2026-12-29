@@ -4205,8 +4205,9 @@ void bender_ev_post_event(BenderVM *vm, BenderCallback cb, BenderEVGenericMessag
      * The budget stays bounded and still ends in the deliberate signal-safe
      * abort, because a signal handler genuinely cannot block; ordinary thread
      * posters now simply get long enough to be serviced. */
+    /* The owner cannot drain its own pipe while posting, including when
+     * interrupted by a signal. Reserve the scheduling grace for other VMs. */
     int tries = 2000;
-    int retried_from_zero = 0;
     while (tries > 0) {
         int status;
         do {
@@ -4215,6 +4216,7 @@ void bender_ev_post_event(BenderVM *vm, BenderCallback cb, BenderEVGenericMessag
         if (status > 0) break;
         /* Back off progressively: yield first (cheap, usually enough), then
          * start sleeping so a draining VM can actually make progress. */
+        bender_assert(vm != &bender_vm, "failed to write event to own self-pipe");
         if (tries > 1900) {
             sleep(0);
         } else {
@@ -4232,14 +4234,13 @@ void bender_ev_post_event(BenderVM *vm, BenderCallback cb, BenderEVGenericMessag
      * bounded abort stays as the signal-safe fallback. Bulk cross-lane fan-in
      * needs flow control at the CALLER (proc/spawn and ev/give should pump the
      * loop periodically), not a blocking wait inside the poster. */
-    if (0 == tries && !retried_from_zero) {
+    if (0 == tries) {
         /* One last chance: a full pipe means the TARGET VM needs to run. On a
          * lane thread the target is usually a different VM, so sleeping here
          * is correct and cannot invert anything (we hold no channel lock at
          * THIS point in the retry, unlike the delivery paths that post under
          * the lock -- those are guarded by the caller's own pacing). Keep it
          * strictly bounded so a genuinely dead target still aborts. */
-        retried_from_zero = 1;
         for (int slow = 0; slow < 20000; slow++) {
             int st;
             do {
