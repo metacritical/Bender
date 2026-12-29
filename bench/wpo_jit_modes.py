@@ -11,6 +11,7 @@ import subprocess
 import time
 
 from benchmarksgame.game_fasta_reference import render, write_verified_stdin
+from wpo_jit_report import copy_counts, linked_copy_counts
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "build/bender"
@@ -81,7 +82,11 @@ def jit_counts(log, records=None):
     return counts
 
 
-def measure(name, base, rounds, array_copy=False):
+def linked_copy_site_count(log):
+    return len(re.findall(rb"^wpo-jit-copy (\d+) (\d+)$", log, re.M))
+
+
+def measure(name, base, rounds, array_copy=False, linked_copy=False):
     base.mkdir()
     layout = name == "update"
     mixed = name == "mixed"
@@ -95,6 +100,7 @@ def measure(name, base, rounds, array_copy=False):
     env.update(XDG_CACHE_HOME=str(base / "cache"), BENDER_PATH=str(ROOT / "lib"),
                BENDER_TOOLS=str(ROOT / "tools"), BENDER_NUM_THREADS="1", BENDER_LANES="0",
                BENDER_AUTO_PGO_MIN_CALLS="1", LC_ALL="C")
+    native_env = dict(env, BENDER_WPO_JIT_COPY="1") if linked_copy else env
     quiet = dict(env, BENDER_NO_PROFILE="1")
     jit = dict(quiet, BENDER_JIT_LOOPS="1", BENDER_JIT_INDEXED="1",
                BENDER_JIT_VECTOR_UPDATE="1", BENDER_JIT_CAPTURE_BOUND="1",
@@ -105,7 +111,7 @@ def measure(name, base, rounds, array_copy=False):
     if mixed:
         train_args.extend(["2", "f64", "1"])
     info = dict(source=digest(source.read_bytes()), training=train_args, builds={}, panels={},
-                array_copy=array_copy)
+                array_copy=array_copy, linked_copy=linked_copy)
     input_path = Path(os.devnull)
     if stdin_case:
         input_path = GAME / "expected/input.1000.fa"
@@ -123,12 +129,16 @@ def measure(name, base, rounds, array_copy=False):
         return r, ms
 
     def build(target, label, *args):
-        result, ms = run([CLI, "build", source, "--no-incremental", *args, "-o", target], env)
+        result, ms = run([CLI, "build", source, "--no-incremental", *args, "-o", target],
+                         env if target == vm else native_env)
         log = result.stdout + result.stderr
         (base / (label + ".log")).write_bytes(log)
         accepted = sum(map(int, re.findall(rb"wpo-profile .*?accepted=(\d+)", log)))
+        sites = linked_copy_site_count(log)
+        if sites and (not linked_copy or target == vm):
+            raise RuntimeError(f"{label}: unexpected linked array copy emission")
         record = dict(ms=ms, flags=args, binary=digest(target.read_bytes()), accepted=accepted,
-                      image=digest(target.with_suffix(".c").read_bytes()))
+                      image=digest(target.with_suffix(".c").read_bytes()), linked_copy_sites=sites)
         info["builds"][label] = record
         if target != vm:
             record["native"] = digest((base / (target.name + "-native/native.c")).read_bytes())
@@ -191,6 +201,8 @@ def measure(name, base, rounds, array_copy=False):
         if name == "fasta" and wanted != render(int(size)):
             raise RuntimeError("held-out FASTA output differs from the independent oracle")
         probes, disabled, work = {}, {}, {}
+        trained_sites = info["builds"]["trained"]["linked_copy_sites"]
+        joint_linked_entries = 0
         for label, exe in (("static", static), ("trained", trained), ("joint", trained)):
             path = base / f"{label}.{kind or name}.work.json"
             probe = exe.with_suffix(".probe")
@@ -201,6 +213,9 @@ def measure(name, base, rounds, array_copy=False):
                                 WPO_JOINT_REPORT=str(path))
                 result, _ = run([probe, *args], settings, wanted)
                 probes["joint"] = jit_counts(result.stderr.decode(), info["joint_training"]["records"])
+                if linked_copy:
+                    joint_linked_entries, _ = linked_copy_counts(
+                        probes["joint"], copy_counts(probes["joint"], array_copy), trained_sites)
             else:
                 result, _ = run([probe, "--work-profile", path, *args], off, wanted)
                 # Output parity under deopt controls. Some executors may
@@ -222,12 +237,20 @@ def measure(name, base, rounds, array_copy=False):
             if "+jit" in arm:
                 records = info["builds"][exe.name]["records"] if "BENDER_JIT_PROFILE" in settings else None
                 counts = jit_counts(text, records)
+                linked_entries = 0
+                if linked_copy:
+                    linked_entries, _ = linked_copy_counts(
+                        counts, copy_counts(counts, array_copy), info["builds"][exe.name]["linked_copy_sites"])
                 if not counts["entries"] or not counts["compiled"]:
                     disabled[arm] = "JIT enabled, zero machine-code entries"
                 elif exe == vm and records is not None and not counts["seeded"]:
                     disabled[arm] = "no execution of a feedback-seeded JIT plan"
                 elif exe == trained and not probes["joint"]["entries"]:
                     disabled[arm] = "no JIT entry alongside native work"
+                elif exe == trained and trained_sites and not joint_linked_entries:
+                    disabled[arm] = "no completed linked copy alongside native work"
+                elif exe == trained and trained_sites and not linked_entries:
+                    disabled[arm] = "no completed linked copy in the uninstrumented probe"
                 probes[arm] = counts
             elif "auto-jit:" in text:
                 raise RuntimeError(f"{arm}: unexpected JIT")
@@ -278,7 +301,11 @@ def main():
     parser.add_argument("--only", choices=(*CASES, *CONTROLS), action="append")
     parser.add_argument("--blocks", type=int, default=6, help="multiple of six; 0 for verification only")
     parser.add_argument("--array-copy", action="store_true", help="enable counted array copies in all JIT arms")
+    parser.add_argument("--linked-copy", action="store_true",
+                        help="emit native WPO calls to JIT array copies (requires --array-copy)")
     args = parser.parse_args()
+    if args.linked_copy and not args.array_copy:
+        parser.error("--linked-copy requires --array-copy")
     if args.blocks < 0 or args.blocks % 6:
         parser.error("use zero or a positive multiple of six")
     out = args.out.resolve()
@@ -296,7 +323,7 @@ def main():
     failures = []
     for name in args.only or CASES:
         try:
-            result["cases"][name] = measure(name, out / name, args.blocks, args.array_copy)
+            result["cases"][name] = measure(name, out / name, args.blocks, args.array_copy, args.linked_copy)
         except Exception as exc:
             failures.append(name)
             result["cases"][name] = {"error": str(exc)}
