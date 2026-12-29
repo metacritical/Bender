@@ -3,7 +3,7 @@
 Run `python3 -B test/wpo-layout-latches.py` from a checkout built with native
 executors on a POSIX host with a C compiler. The parked-frame checks require
 interpreter interrupts. An optional directory argument retains the artifacts.
-The nested loop is linked only when both loop-array switches are enabled.
+The nested loops, including cold-exit probes, require both loop-array switches.
 WPO_MACHINE_BUILD, BENDER_BIN, CC and WPO_LOOP_ARRAY_CLIBS can override the
 build directory, CLI, compiler and probe link libraries respectively.
 """
@@ -45,7 +45,7 @@ def check(work):
     (work / "latch-cases.ben").symlink_to(ROOT / "test/wpo-layout-latches.ben")
     main = work / "main.ben"
     main.write_text("(import ./latch-cases :as fixture)\n"
-                    "(tuple fixture/single fixture/multiple fixture/nested)\n")
+                    "(tuple fixture/single fixture/multiple fixture/nested fixture/nested-cold)\n")
     bender = os.environ.get("BENDER_BIN", BUILD / "bender")
     compiler = shlex.split(os.environ.get("CC", "cc"))
     libs = shlex.split(os.environ.get("WPO_LOOP_ARRAY_CLIBS", "-lm -ldl -lpthread"))
@@ -65,11 +65,11 @@ def check(work):
     def linked_probe(lane, ids, local_frame, view):
         source = (lane / "image-native/native.c").read_text()
         assert source.count("/* WPO loop array local frame */") == len(ids) * int(local_frame)
-        latches = 5 if "nested" in ids else 3
+        latches = 3 + 2 * len(ids.keys() & {"nested", "nested-cold"})
         assert source.count("bender_native_view_poll(&loop_view)") == latches * int(view)
 
         probe = lane / "probe"
-        macros = [f"-D{name.upper()}_{member.upper()}=nx_{ident}_{member}"
+        macros = [f"-D{name.upper().replace('-', '_')}_{member.upper()}=nx_{ident}_{member}"
                   for name, ident in ids.items() for member in ("code", "entries", "edges", "fallbacks")]
         run(*compiler, "-std=c99", "-O2", "-ffp-contract=off", "-fno-fast-math", "-UNDEBUG",
             "-I", BUILD, "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
@@ -90,7 +90,7 @@ def check(work):
 
     for mode, local_frame, view in (("write-through", "0", "0"), ("local-frame", "1", "0"),
                                     ("view", "0", "1"), ("local-view", "1", "1")):
-        lane, ids = build(mode, single_header | {"nested"}, BENDER_WPO_LOOP_MULTI_HEADER="1",
+        lane, ids = build(mode, single_header | {"nested", "nested-cold"}, BENDER_WPO_LOOP_MULTI_HEADER="1",
                           BENDER_WPO_LOOP_LOCAL_FRAME=local_frame, BENDER_WPO_LOOP_POLL_VIEW=view)
         results.append(linked_probe(lane, ids, local_frame, view))
     assert len(set(results)) == 1

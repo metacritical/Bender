@@ -40,3 +40,29 @@
           (gte 12 7 0) (jmpno 12 :outer)
           (geti 8 4 0) (geti 12 6 0) (add 8 8 12)
           (geti 12 5 1) (add 8 8 12) (ret 8)]}))
+
+# On the final inner trip, GET can miss after a write to the first array.
+# If GET succeeds, commit a write to the second array before multiplying.
+# The multiply's source stays intact so replay would raise overflow again.
+(def nested-cold
+  (asm '{:name "wpo-layout-latches-nested-cold" :arity 2 :slotcount 15 :bytecode
+         [(ldi 2 10) (push 2) (mkarr 3) (movn 4 3)
+          (push2 2 2) (mkarr 5) (movn 6 5)
+          (ldi 7 0) (ldi 13 -1) (ldi 14 0)
+          :outer
+          (ldi 8 0)
+          :inner
+          (geti 12 4 0) (addim 12 12 2) (puti 3 12 0)
+          (ltim 12 7 1) (jmpif 12 :inner-latch)
+          (ltim 12 8 1) (jmpif 12 :inner-latch)
+          (get 13 6 0) (jmpni 13 :inner-latch)
+          (addim 13 13 5) (puti 5 13 0)
+          (mulim 14 1 2)
+          :inner-latch
+          (addim 8 8 1) (ltim 12 8 2) (jmpif 12 :inner)
+          (geti 12 6 0) (addim 12 12 3) (puti 5 12 0)
+          (addim 7 7 1) (ltim 12 7 2) (jmpif 12 :outer)
+          (geti 12 4 0) (geti 13 6 0) (add 12 12 13)
+          (gt 13 14 2) (jmpno 13 :done) (addim 12 12 1)
+          :done
+          (ret 12)]}))
