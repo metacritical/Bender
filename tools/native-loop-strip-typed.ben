@@ -189,7 +189,7 @@
 # each read. No raw byte writes or user callbacks run inside the strip,
 # including on in-place quantum refill. Ordinary f64 stores preserve the
 # invariant even with aliases (src/core/tvec_foreign.h).
-(defn guard-f64-reads [out p]
+(defn guard-typed-reads [out p]
   # Run after the existing range checks, in their original FP order.
   (when (if f64-flow (p :spec))
     (def recvs @{})
@@ -204,7 +204,8 @@
       (def tv (string "nxls_tv" (slots i) "_"))
       (out "if (" tv "->foreign_nan || !" tv "->block) " (p :generic-call))
       (++ i))
-    (put p :f64-direct recvs)))
+    (put p :f64-direct recvs))
+  (if (p :induction) ((get-in induction ['entry :value]) out (p :induction))))
 
 # Use the variant's own shadow facts. Entry-hoisted accesses keep their
 # existing lowering, and batch kernels never use scalar shadow proofs.
@@ -255,7 +256,6 @@
            (cnt slot) " = " tv "->length;")
       (out "(void)" (elems slot) "; (void)" (cnt slot) ";")))
   (bounds-entry out p)
-  (if (p :induction) ((get-in induction ['entry :value]) out (p :induction)))
   (if (if plan-indexes (not (p :vector)) false) (index-entry out p))
   (if (if vector-reuse (not (p :vector)) false)
     (((vector-reuse 'entry) :value) out p guarded-access?)))

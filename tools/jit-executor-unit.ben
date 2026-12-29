@@ -27,7 +27,8 @@
               "BENDER_NATIVE_NUMERIC_LOOP" "BENDER_NATIVE_SCALAR_LOOP"
               "BENDER_NATIVE_DIVIDE" "BENDER_NATIVE_KNOWN_CALL"
               "BENDER_WPO_TABLE_REUSE" "BENDER_WPO_S32_FLOW" "BENDER_WPO_F64_FLOW"
-              "BENDER_WPO_VECTOR_INDEX" "BENDER_WPO_VECTOR_VARIANTS"]
+              "BENDER_WPO_VECTOR_INDEX" "BENDER_WPO_VECTOR_VARIANTS"
+              "BENDER_WPO_VECTOR_REUSE" "BENDER_WPO_INDUCTION"]
     (check (not= "1" (os/getenv name)) :unsupported-configuration))
   (check (and lx/eq-identity-on
               (= "1" (os/getenv "BENDER_NATIVE_TUPLE_READ" "1"))

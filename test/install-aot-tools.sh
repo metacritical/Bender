@@ -129,6 +129,8 @@ case "$(uname -s):$(uname -m)" in
         # compare the public opt-out against the same typed input.
         test -s "$tools/wpo/early-call-representation.ben"
         test -s "$tools/native-loop-strip-index.ben"
+        test -s "$tools/native-loop-strip-reuse.ben"
+        test -s "$tools/native-loop-strip-induction.ben"
         cat > index.ben <<'EOF'
 (defn bump! {:hint {:params [:f64-array :double :double]}} [v k n]
   (var i 0)
@@ -138,6 +140,7 @@ case "$(uname -s):$(uname -m)" in
 EOF
         for mode in wpo no-wpo; do
             BENDER_WPO_VECTOR_INDEX=1 BENDER_WPO_TVEC_BOUNDS=0 \
+                BENDER_WPO_VECTOR_REUSE=1 BENDER_WPO_INDUCTION=1 \
                 BENDER_PATH="$prefix/lib/bender" "$prefix/bin/bender" build index.ben \
                 "--$mode" --no-pgo --no-jit -o "index-$mode" > "index-$mode.log" 2>&1 || {
                 cat "index-$mode.log" >&2; exit 1; }

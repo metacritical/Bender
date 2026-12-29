@@ -115,7 +115,9 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/native-loop-strip.ben tools/native-loop-strip-plan.ben tools/native-loop-strip-array.ben \
 	tools/native-loop-strip-call.ben tools/native-loop-strip-call-emit.ben tools/native-loop-strip-nest.ben tools/native-loop-strip-bounds.ben tools/native-loop-strip-recv.ben \
 	tools/native-format-fusion.ben tools/native-tvec-bounds.ben \
-	tools/native-loop-strip-typed.ben tools/native-loop-strip-index.ben tools/native-loop-strip-variants.ben tools/native-loop-strip-vector.ben tools/native-loop-strip-int.ben tools/native-loop-strip-range.ben tools/native-typed-arrays.ben tools/callgraph-typed-arrays.ben \
+	tools/native-loop-strip-typed.ben tools/native-loop-strip-index.ben tools/native-loop-strip-variants.ben \
+	tools/native-loop-strip-reuse.ben tools/native-loop-strip-induction.ben \
+	tools/native-loop-strip-vector.ben tools/native-loop-strip-int.ben tools/native-loop-strip-range.ben tools/native-typed-arrays.ben tools/callgraph-typed-arrays.ben \
 	tools/native-loop-strip-record.ben \
 	$(CALLGRAPH_MODULES)
 BENDER_MANPATH?=$(PREFIX)/share/man/man1/

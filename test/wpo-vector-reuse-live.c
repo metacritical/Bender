@@ -125,8 +125,9 @@ int main(int argc, char **argv) {
     unsigned long exits = STRIP[1];
     replay(env, fn, DISJOINT, -0.0, 7, 0, 0, minus_zero, BENDER_SIGNAL_OK, 14);
     assert(STRIP[1] > exits);
-    replay(env, fn, DISJOINT, 1, 41, 7, 0, minus_zero, BENDER_SIGNAL_OK, -1);
+    replay(env, fn, DISJOINT, 1, 41, 6, 0, minus_zero, BENDER_SIGNAL_OK, -1);
     assert(turns && STRIP[2]);
+    replay(env, fn, DISJOINT, 1, 41, 7, 0, minus_zero, BENDER_SIGNAL_OK, -1);
     replay(env, fn, SAME_OWNER, 1, 7, 0, 0, minus_zero, BENDER_SIGNAL_OK, 0);
     replay(env, fn, BORROWED_SOURCE, 1, 7, 0, 0, minus_zero, BENDER_SIGNAL_OK, 0);
     replay(env, fn, BORROWED_WRITE, 1, 7, 0, 0, minus_zero, BENDER_SIGNAL_OK, 0);

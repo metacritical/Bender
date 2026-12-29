@@ -115,6 +115,8 @@ Advanced compilation and explicit profile training: bender --aot`)
   (unless wpo (os/setenv "BENDER_WPO_F64_FLOW" "0"))
   (unless wpo (os/setenv "BENDER_WPO_VECTOR_INDEX" "0"))
   (unless wpo (os/setenv "BENDER_WPO_VECTOR_VARIANTS" "0"))
+  (unless wpo (os/setenv "BENDER_WPO_VECTOR_REUSE" "0"))
+  (unless wpo (os/setenv "BENDER_WPO_INDUCTION" "0"))
   (unless wpo (os/setenv "BENDER_WPO_S32_FLOW" "0"))
   (unless wpo (os/setenv "BENDER_WPO_TABLE_REUSE" "0"))
   # The budget planner also works with an empty observation set.

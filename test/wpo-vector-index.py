@@ -63,12 +63,14 @@ def qualify(work, baseline):
         # The image compiler shares the VM's symbol counter with the analysis
         # modules. Compare an ordinary typed, macro-using input as well as the
         # explicit Spec fixture, using the same interpreter for both counters.
-        ordinary = ROOT / "test/fixtures/wpo-vector-variants.ben"
+        # Use dynamic indices: older compilers incorrectly coalesced
+        # immediate reads across stores in the alternating-layout fixture.
+        ordinary = ROOT / "test/fixtures/wpo-vector-reuse.ben"
         local = build("plain", "0", source=ordinary, spec="0")
         prior = build("prior", source_cli=baseline / "build/bender", tools=baseline / "tools",
                       source=ordinary, spec="0")
         assert local[2:] == prior[2:], "ordinary typed emission differs from baseline"
-        assert run(local[0]).stdout == run(prior[0]).stdout == b"alternating layouts ok\n"
+        assert run(local[0]).stdout == run(prior[0]).stdout == b"vector reuse ok\n"
 
         def counter(tree):
             code = ('(def root (os/getenv "BENDER_TOOLS")) '

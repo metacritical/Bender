@@ -46,6 +46,11 @@ test-wpo-vector-index: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	$(BENDER_TARGET) --no-jit test/suite-wpo-vector-index.ben
 	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-vector-index.py $(ARGS)
 
+.PHONY: test-wpo-vector-reuse test-wpo-induction
+test-wpo-vector-reuse test-wpo-induction: test-%: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+	$(BENDER_TARGET) --no-jit test/suite-$*.ben
+	CC='$(HOSTCC)' $(PYTHON) -B test/$*.py $(ARGS)
+
 .PHONY: bench-wpo-storage
 bench-wpo-storage: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_storage.py $(ARGS)

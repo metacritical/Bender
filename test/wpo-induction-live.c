@@ -98,9 +98,12 @@ int main(int argc, char **argv) {
     BenderFunction *shift = bender_unwrap_function(value);
 
     replay(reverse, &REVERSE_CODE, -0.0, 0.0, 4, 0, BENDER_SIGNAL_OK);
+    /* Reverse charges three polls/iteration, shift charges two. */
+    replay(reverse, &REVERSE_CODE, -0.0, 75, CAPACITY, 6, BENDER_SIGNAL_OK);
+    replay(shift, &SHIFT_CODE, -0.0, 80, CAPACITY, 6, BENDER_SIGNAL_OK);
+    assert(turns && REVERSE_STRIP[2] && SHIFT_STRIP[2]);
     replay(reverse, &REVERSE_CODE, -0.0, 75, CAPACITY, 7, BENDER_SIGNAL_OK);
     replay(shift, &SHIFT_CODE, -0.0, 80, CAPACITY, 7, BENDER_SIGNAL_OK);
-    assert(turns && REVERSE_STRIP[2] && SHIFT_STRIP[2]);
     unsigned long refused = SHIFT_STRIP[0];
     replay(shift, &SHIFT_CODE, 0, 4, 4, 0, BENDER_SIGNAL_ERROR);
     if (FAST) assert(SHIFT_STRIP[0] > refused);

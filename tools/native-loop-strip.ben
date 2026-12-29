@@ -503,7 +503,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
       (out "#endif")
       (out (p :generic-call) "}")))
   (bounds/entry out p)
-  (if (typed-plan? p) ((typed-fn "native-loop-strip-typed.ben" 'guard-f64-reads) out p))
+  (if (typed-plan? p) ((typed-fn "native-loop-strip-typed.ben" 'guard-typed-reads) out p))
   # AI-authored (Phase 3h): the executor invocation's borrowed poll view
   # (bender-native-inline.h), shared with the executor's own polls.
   (out "const BenderNativePollView *nxls_vp_ = bender_native_poll_cache_view(nxls_pc_);")
