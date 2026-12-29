@@ -29,10 +29,7 @@
     (++ pc))
   (if valid (has-value? ((rows l) :successors) h) false))
 
-(defn- endpoints [p]
-  (def h (p :H))
-  (def l (p :L))
-  (def rows (p :rows))
+(defn- endpoints [rows h l numeric?]
   (def cmp (rows h))
   (def branch (rows (+ h 1)))
   (def op (cmp :op))
@@ -55,7 +52,7 @@
     (def condition (first (cmp :defs)))
     (when (if (not= left right)
             (if (if (= left condition) true (= right condition)) false
-              (if (= :num ((p :guards) left)) (= :num ((p :guards) right)) false))
+               (if (numeric? left) (numeric? right) false))
             false)
       [left right])))
 
@@ -97,6 +94,49 @@
         (++ i)))
     (put incoming target (table/clone facts))))
 
+(defn- prove [rows h l numeric? access]
+  (def pair (endpoints rows h l numeric?))
+  (when (if pair (edges? rows h l) false)
+    (def [left right] pair)
+    (def first-pc (+ h 2))
+    (def incoming @{first-pc @{left :left right :right}})
+    (def sites @{})
+    (def bounds @{})
+    (var pc first-pc)
+    (while (< pc l)
+      (def facts (incoming pc))
+      (when facts
+        (def row (rows pc))
+        (def site (access pc))
+        (when site
+          (def index (facts (site 1)))
+          (when index
+            (def receiver (site 0))
+            (put sites pc index)
+            (cond
+              (if (= index :right) true (= index :next-left))
+              (put bounds receiver :inclusive)
+              (not (get bounds receiver))
+              (put bounds receiver :exclusive))))
+        # A read whose destination is its key uses the old key at this PC.
+        (transfer row facts)
+        (def successors (row :successors))
+        (var i 0)
+        (while (< i (length successors))
+          (def target (successors i))
+          (if (<= first-pc target l) (meet-edge incoming target facts))
+          (++ i)))
+      (++ pc))
+    (def back (incoming l))
+    (when (if back
+            (if (= :next-left (back left))
+              (if (= :right (back right)) true (= :prev-right (back right)))
+              false)
+            false)
+      (when (not (empty? sites))
+        {:left left :right right :decreases (= :prev-right (back right))
+         :sites sites :bounds bounds}))))
+
 (defn plan
   "Recognize a strict endpoint loop and return the selected S32 index sites.
    `access` identifies a guarded scalar slot-key access as [receiver key]."
@@ -105,50 +145,69 @@
           (if (p :inner) false
             (if (p :latches) false
               (if (p :calls-cx) false (not (p :fmas))))))
-    (def h (p :H))
-    (def l (p :L))
+    (prove (p :rows) (p :H) (p :L) (fn [slot] (= :num ((p :guards) slot))) access)))
+
+(defn- inner-entry [p h l]
+  # The strip has no alternate entry from outside its own region. Within it,
+  # every edge into the inner loop from outside must enter at its header,
+  # before the inner compare: no bypass of that compare or of the guard.
+  # `edges?` separately checks every internal back edge, including the latch.
+  (def rows (p :rows))
+  (var valid true)
+  (var enter-by-jump false)
+  (var pc (p :H))
+  (while (if valid (<= pc (p :L)) false)
+    (when (not (<= h pc l))
+      (def row (rows pc))
+      (def successors (row :successors))
+      (var i 0)
+      (while (< i (length successors))
+        (def target (successors i))
+        (when (<= h target l)
+          (if (if (= target h) (< pc h) false)
+            (if (if (= 'jmp (row :op)) true (= i 1)) (set enter-by-jump true))
+            (set valid false)))
+        (++ i)))
+    (++ pc))
+  (if valid {:enter-by-jump enter-by-jump}))
+
+(defn nested-plan [p access]
+  # Inlined calls and fused sites have their own multi-op lowering. The
+  # machine-strip emitter can also replace the individual PCs used below.
+  (when (if (empty? (get p :inner [])) false
+          (if (p :vector) false
+            (if (p :calls-cx) false
+              (if (p :fmas) false (not (dyn :native-machine-strips))))))
     (def rows (p :rows))
-    (def pair (endpoints p))
-    (when (if pair (edges? rows h l) false)
-      (def [left right] pair)
-      (def first-pc (+ h 2))
-      (def incoming @{first-pc @{left :left right :right}})
-      (def sites @{})
-      (def bounds @{})
-      (var pc first-pc)
-      (while (< pc l)
-        (def facts (incoming pc))
-        (when facts
-          (def row (rows pc))
-          (def site (access pc))
-          (when site
-            (def index (facts (site 1)))
-            (when index
-              (def receiver (site 0))
-              (put sites pc index)
-              (cond
-                (if (= index :right) true (= index :next-left))
-                (put bounds receiver :inclusive)
-                (not (get bounds receiver))
-                (put bounds receiver :exclusive))))
-          # A read whose destination is its key uses the old key at this PC.
-          (transfer row facts)
-          (def successors (row :successors))
-          (var i 0)
-          (while (< i (length successors))
-            (def target (successors i))
-            (if (<= first-pc target l) (meet-edge incoming target facts))
-            (++ i)))
-        (++ pc))
-      (def back (incoming l))
-      (when (if back
-              (if (= :next-left (back left))
-                (if (= :right (back right)) true (= :prev-right (back right)))
-                false)
-              false)
-        (when (not (empty? sites))
-          {:left left :right right :decreases (= :prev-right (back right))
-           :sites sites :bounds bounds})))))
+    (def headers @{})
+    (def sites @{})
+    (def hs (sort (keys (p :inner))))
+    (var i 0)
+    (while (< i (length hs))
+      (def h (hs i))
+      (def l ((p :inner) h))
+      (def entry (inner-entry p h l))
+      (when entry
+        # At this compare both operand locals are numeric in both strip
+        # passes; unlike the outer guard, neither need be an entry argument.
+        (def a (get-in p [:a :optypes h]))
+        (def b (get-in p [:b :optypes h]))
+        (def first-use (first ((rows h) :uses)))
+        (def proof (prove rows h l
+                     (fn [slot]
+                       (def operand (if (= slot first-use) 0 1))
+                       (if (= :num (a operand)) (= :num (b operand)) false))
+                     access))
+        (when proof
+          (put headers h (merge proof entry))
+          (def pcs (keys (proof :sites)))
+          (var j 0)
+          (while (< j (length pcs))
+            (def pc (pcs j))
+            (put sites pc [h ((proof :sites) pc)])
+            (++ j))))
+      (++ i))
+    (if (not (empty? sites)) {:headers headers :sites sites})))
 
 # Inspect binary64 bits without comparisons or conversions: refusal must
 # not touch FPSR even for a fractional, subnormal or signaling NaN endpoint.
@@ -168,11 +227,7 @@
     return 1;
 }``)
 
-(defn entry [out proof]
-  (out "int64_t nxls_ind_left_, nxls_ind_right_;")
-  (out "if (!nxls_induction_index_(bender_unwrap_number(s[" (string (proof :left)) "]), &nxls_ind_left_)"
-       " || !nxls_induction_index_(bender_unwrap_number(s[" (string (proof :right)) "]), &nxls_ind_right_)"
-       " || nxls_ind_left_ > nxls_ind_right_) NXLS_RETURN(-1);")
+(defn- emit-bounds [out proof right fail comment]
   (def bounds (proof :bounds))
   (def slots (sort (keys bounds)))
   (var i 0)
@@ -181,10 +236,17 @@
     # of unusually large borrowed metadata. Owning S32 lengths are smaller.
     (def slot (slots i))
     (def length-name (string "nxls_n" slot "_"))
-    (def upper-key (if (= :exclusive (bounds slot)) "nxls_ind_right_ - 1" "nxls_ind_right_"))
+    (def upper-key (if (= :exclusive (bounds slot)) (string right " - 1") right))
     (out "if ((uint64_t)" length-name " > UINT64_C(9007199254740992) || " upper-key " >= "
-         length-name ") NXLS_RETURN(-1); /* s32 induction bounds */")
+         length-name ") " fail "; /* " comment " */")
     (++ i)))
+
+(defn entry [out proof]
+  (out "int64_t nxls_ind_left_, nxls_ind_right_;")
+  (out "if (!nxls_induction_index_(bender_unwrap_number(s[" (string (proof :left)) "]), &nxls_ind_left_)"
+       " || !nxls_induction_index_(bender_unwrap_number(s[" (string (proof :right)) "]), &nxls_ind_right_)"
+       " || nxls_ind_left_ > nxls_ind_right_) NXLS_RETURN(-1);")
+  (emit-bounds out proof "nxls_ind_right_" "NXLS_RETURN(-1)" "s32 induction bounds"))
 
 (def index-expr
   {:left "nxls_ind_left_" :right "nxls_ind_right_"
@@ -194,3 +256,34 @@
   (if (proof :decreases)
     "++nxls_ind_left_; --nxls_ind_right_;"
     "++nxls_ind_left_;"))
+
+(defn- inner-left [h] (string "nxls_nind" h "_left_"))
+(defn- inner-right [h] (string "nxls_nind" h "_right_"))
+
+(defn nested-decls [out nested]
+  (def hs (sort (keys (nested :headers))))
+  (var i 0)
+  (while (< i (length hs))
+    (def h (hs i))
+    (out "int64_t " (inner-left h) ", " (inner-right h) ";")
+    (++ i)))
+
+(defn nested-entry [out h proof local xb]
+  (def left (inner-left h))
+  (def right (inner-right h))
+  (out "if (!nxls_induction_index_(" (local (proof :left) :num) ", &" left
+       ") || !nxls_induction_index_(" (local (proof :right) :num) ", &" right
+       ") || " left " >= " right ") goto " xb "; /* nested s32 induction entry */")
+  (emit-bounds out proof right (string "goto " xb) "nested s32 induction bounds"))
+
+(defn nested-index [site]
+  (def h (site 0))
+  (cond
+    (= :left (site 1)) (inner-left h)
+    (= :right (site 1)) (inner-right h)
+    (= :next-left (site 1)) (string "(" (inner-left h) " + 1)")
+    (string "(" (inner-right h) " - 1)")))
+
+(defn nested-advance [out h proof]
+  (out "++" (inner-left h) ";")
+  (if (proof :decreases) (out "--" (inner-right h) ";")))
