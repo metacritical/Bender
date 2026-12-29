@@ -24,6 +24,10 @@ BENDER_API int bender_native_rec_admit(BenderFiber *f, BenderNativePollView *vie
  * bender_native_registry_add). */
 BENDER_API void bender_native_rec_registry_add(const BenderNativeCode *n);
 
+/* The generated executors use GCC/Clang extensions; the runtime also includes
+ * this header on targets that only provide the admission and registry APIs. */
+#if defined(__GNUC__) || defined(__clang__)
+
 #define NRG_DEPTH_MAX 256 /* virtual frames per entry (matches the admit headroom) */
 #define NRG_ARRAYS_MAX 4  /* array parameters of an extended plan */
 #define NRG_INLINE __attribute__((always_inline)) static inline
@@ -198,6 +202,7 @@ NRG_INLINE int nrg_enter(NrgCtx *c, BenderFiber *f, BenderFuncDef *d, NrgCount *
     return 1;
 }
 
+#endif
 #ifdef __cplusplus
 }
 #endif

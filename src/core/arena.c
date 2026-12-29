@@ -34,6 +34,7 @@
 #include "bender-features.h"
 #include <bender.h>
 #include "arena.h"
+#include "platform_atomic.h"
 #endif
 
 #include <stdio.h>
@@ -76,38 +77,6 @@ int bender_arena_compiled(void) {
 
 static size_t bender_arena_used = 0;
 static size_t bender_arena_cap = 0;
-
-static size_t bender_arena_atomic_add(size_t *p, size_t v) {
-#ifdef _MSC_VER
-    return (size_t) InterlockedExchangeAdd64((volatile LONG64 *) p, (LONG64) v) + v;
-#else
-    return __atomic_add_fetch(p, v, __ATOMIC_SEQ_CST);
-#endif
-}
-
-static void bender_arena_atomic_sub(size_t *p, size_t v) {
-#ifdef _MSC_VER
-    InterlockedExchangeAdd64((volatile LONG64 *) p, -(LONG64) v);
-#else
-    __atomic_sub_fetch(p, v, __ATOMIC_SEQ_CST);
-#endif
-}
-
-static size_t bender_arena_atomic_load(size_t *p) {
-#ifdef _MSC_VER
-    return (size_t) InterlockedCompareExchange64((volatile LONG64 *) p, 0, 0);
-#else
-    return __atomic_load_n(p, __ATOMIC_ACQUIRE);
-#endif
-}
-
-static int bender_arena_atomic_xchg_int(int *p, int v) {
-#ifdef _MSC_VER
-    return (int) InterlockedExchange((volatile LONG *) p, (LONG) v);
-#else
-    return __atomic_exchange_n(p, v, __ATOMIC_SEQ_CST);
-#endif
-}
 
 /* 1 when *slot was NULL and now holds v. */
 static int bender_arena_cas_ptr(char *volatile *slot, char *v) {
@@ -162,7 +131,7 @@ static size_t bender_arena_linux_va(void) {
 #endif
 
 size_t bender_arena_budget_cap(void) {
-    size_t cap = bender_arena_atomic_load(&bender_arena_cap);
+    size_t cap = bender_atomic_size_load(&bender_arena_cap, ACQUIRE);
     if (0 != cap) return cap;
     cap = bender_arena_env_size("BENDER_GC_ARENA_BUDGET", BENDER_ARENA_DEFAULT_BUDGET);
 #if defined(__linux__)
@@ -182,18 +151,18 @@ size_t bender_arena_budget_cap(void) {
 #endif
     if (0 == cap) cap = 1;
     /* Racing first callers compute the same value; last store wins. */
-    bender_arena_cap = cap;
+    bender_atomic_size_store(&bender_arena_cap, cap, RELAXED);
     return cap;
 }
 
 size_t bender_arena_budget_used(void) {
-    return bender_arena_atomic_load(&bender_arena_used);
+    return bender_atomic_size_load(&bender_arena_used, ACQUIRE);
 }
 
-static int bender_arena_first_vm_taken = 0;
+static BenderAtomicInt bender_arena_first_vm_taken = 0;
 
 size_t bender_arena_want(int is_lane_vm) {
-    int first = 0 == bender_arena_atomic_xchg_int(&bender_arena_first_vm_taken, 1);
+    int first = 0 == bender_atomic_int_exchange_sc(&bender_arena_first_vm_taken, 1);
     if (is_lane_vm || first)
         return bender_arena_env_size("BENDER_GC_ARENA_RESERVE", BENDER_ARENA_LANE_RESERVE);
     return bender_arena_env_size("BENDER_GC_ARENA_THREAD_RESERVE", BENDER_ARENA_THREAD_RESERVE);
@@ -375,12 +344,12 @@ int bender_arena_init(BenderLaneArena *a, size_t want) {
     size_t cap = bender_arena_budget_cap();
     char *p = NULL;
     for (;;) {
-        size_t used = bender_arena_atomic_add(&bender_arena_used, want);
+        size_t used = bender_atomic_size_fetch_add(&bender_arena_used, want, SEQ_CST) + want;
         if (used <= cap) {
             p = (char *) bender_arena_os_reserve(want);
             if (NULL != p) break;
         }
-        bender_arena_atomic_sub(&bender_arena_used, want);
+        (void)bender_atomic_size_fetch_add(&bender_arena_used, -want, SEQ_CST);
         a->refused++;
         if (want <= floor) return 0;
         want = (want / 2) / osp * osp;
@@ -631,7 +600,7 @@ void bender_arena_destroy(BenderLaneArena *a) {
             r->base = NULL;
         }
         bender_arena_os_unreserve(a->base, a->reserve);
-        bender_arena_atomic_sub(&bender_arena_used, a->reserve);
+        (void)bender_atomic_size_fetch_add(&bender_arena_used, -a->reserve, SEQ_CST);
     }
     free(a->pool_bits);
     free(a->free_bits);
