@@ -69,10 +69,12 @@
 
 (defn check
   `Pair caller and child SSA with the reference definitions from the same
-  compile. Only a standalone, argument-forwarding tail call of its own fresh
-  closure is eligible. Arithmetic and loops require deferred polls and
-  transactional FP recovery at the flattened entry.`
-  [batch reference]
+   compile. Only a standalone, argument-forwarding tail call of its own fresh
+   closure is eligible. Arithmetic and loops require deferred polls and
+   transactional FP recovery. The machine consumer can also admit one-block
+   children and uses the original :call-id and :child-polls for its separate
+   bodies.`
+  [batch reference &opt machine]
   (try
     (do
       (need (and (= 3 (length batch)) (= [0] ((batch 1) :path)) (= [0 0] ((batch 2) :path))
@@ -80,13 +82,14 @@
       (def caller (batch 1))
       (def child (batch 2))
       (def callee ((reference :defs) 0))
-      (need (and (> (length (child :blocks)) 1)
+      (need (and (or machine (> (length (child :blocks)) 1))
                  (empty? (callee :constants))) :inline-leaf)
       (def verified (admission/check-guarded child callee))
       (need (verified :ok) (verified :reason))
       (def [call closures] (caller-shape caller reference callee))
       (def flat (inliner/flatten-tail caller child call closures))
       (need (flat :ok) (flat :reason))
+      (def result (if machine (assoc flat :call-id call :child-polls (get verified :polls {})) flat))
       (if (or (verified :polls) (some |(verifier/binary? ($ :op)) (child :values)))
         (do
           (def blocks @{})
@@ -101,8 +104,8 @@
             (def mapped (tuple #@(map blocks edge)))
             (need (all identity mapped) :inline-poll)
             (put polls mapped pc))
-          (assoc flat :polls (table/to-struct polls)))
-        flat))
+          (assoc result :polls (table/to-struct polls)))
+        result))
     ([reason] {:ok false :reason (if (keyword? reason) reason :inline-admission)})))
 
 (defn c-definition [name reference]

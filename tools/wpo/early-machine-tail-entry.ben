@@ -1,0 +1,88 @@
+# AI-authored live adapter for a two-body machine tail region.
+(import ./early-inline-tail :as identity)
+
+(def- supported-c ``
+#include <bender.h>
+#include <float.h>
+#if defined(__clang__) && !defined(_MSC_VER) && \
+    (defined(__aarch64__) || defined(__x86_64__)) && \
+    FLT_EVAL_METHOD == 0 && FLT_RADIX == 2 && DBL_MANT_DIG == 53 && \
+    DBL_MAX_EXP == 1024 && DBL_MIN_EXP == -1021
+``)
+
+(def- entry-c ``
+static int ssa_tail_fp_ok(void) {
+#if defined(__aarch64__)
+    uint64_t fpcr;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
+    return fpcr == 0;
+#else
+    unsigned mxcsr;
+    __asm__ volatile("stmxcsr %0" : "=m"(mxcsr));
+    return (mxcsr & ~63u) == 0x1f80u;
+#endif
+}
+
+static int ssa_tail_poll_room(void *user, int32_t count) {
+    (void)user;
+    return bender_native_poll_room(count);
+}
+
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    if (argc != SSA_CALLER_ARITY + 1 || !argv || !out ||
+        !bender_checktype(argv[0], BENDER_FUNCTION)) return 0;
+    const BenderFunction *caller = bender_unwrap_function(argv[0]);
+    const BenderFuncDef *def = caller->def;
+    if ((caller->gc.flags & BENDER_FUNCFLAG_TRACE) || !ssa_caller_ok(def) ||
+        !def->defs || !ssa_child_ok(def->defs[0])) return 0;
+    BenderFiber *f = bender_current_fiber();
+    if (!f || !(bender_native_s1a & 1) || !(bender_native_s1b & 1) ||
+        bender_native_force_deopt || bender_native_registry_count() ||
+        !bender_native_s4_enter_ok(f, 0) || bender_native_gc_due()) return 0;
+    int64_t end = (int64_t) f->stackstart + def->slotcount + def->defs[0]->slotcount +
+                  def->defs[0]->arity + 2 * BENDER_FRAME_SIZE;
+    if (f->maxstack < end || f->capacity < end || !ssa_tail_fp_ok()) return 0;
+
+    /* argv[0] roots the caller and thus the verified child definition.
+       This private child identity is a C-stack token for the existing call
+       ABI. It is never traced, put in a VM slot, or passed to runtime code.
+       No capture/managed closure allocation or reentry can occur on a hit.
+       A pending GC check is left to the VM; as with dead allocation elision,
+       the missing closure contributes no heap pressure. */
+    BenderFunction child = {.def = def->defs[0]};
+    const BenderFunction *functions[] = {caller, &child};
+    const BenderSsaMachineContext context = {functions, 2, ssa_tail_poll_room, NULL};
+    Bender args[SSA_CALLER_ARITY + 1];
+    memcpy(args, argv + 1, SSA_CALLER_ARITY * sizeof(Bender));
+    args[SSA_CALLER_ARITY] = bender_wrap_function(&child);
+    fenv_t saved;
+    if (fegetenv(&saved)) return 0;
+    double result;
+    int32_t polls;
+    if (!bender_ssa_machine_tail(&context, argv[0], SSA_CALLER_ARITY + 1, args, &result, &polls))
+        return 0;
+    /* TAILCALL reserves the first poll in the machine body, followed by
+       any child backedges. Commit together; replay without FP or poll
+       changes if an interrupt arrives before publication. */
+    if (!bender_native_poll_room(polls)) {
+        (void)fesetenv(&saved);
+        return 0;
+    }
+    bender_native_poll_consume(polls);
+    *out = bender_wrap_number(result);
+    return 1;
+}
+#else
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    (void)argc; (void)argv; (void)out;
+    return 0;
+}
+#endif
+``)
+
+(defn emit [emitted reference callee]
+  (string supported-c "\n" (emitted :c) "\n"
+          (identity/c-definition "caller" reference)
+          (identity/c-definition "child" callee)
+          "#define SSA_CALLER_ARITY " (reference :arity) "\n"
+          entry-c))

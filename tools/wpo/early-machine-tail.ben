@@ -1,0 +1,81 @@
+# AI-authored two-body lowering for a proven local forwarding tail site.
+(import ./early-machine :as machine)
+(import ./early-machine-region :as region)
+(import ./early-machine-c :as emitter)
+(import ./early-machine-tail-entry :as entry)
+
+(defn- checked [result]
+  (unless (result :ok) (error (result :reason)))
+  result)
+
+(defn- lower-caller [caller arity call-id child-cfg]
+  # The only closure in this proved graph becomes a private boxed input.
+  # Its aliases still forward the exact token; the verified call retains its
+  # original bytecode anchor. Child argument conversions run in this body.
+  (def path (child-cfg :path))
+  (def child-abi (child-cfg :abi))
+  (def slots (tuple [:boxed :callee] #@(child-abi :args)))
+  (def rows
+    (map (fn [row]
+           (if (= :closure (row :op))
+             (assoc (dissoc row :child-path) :op :param :index arity)
+             row))
+         (caller :values)))
+  (def unboxes @{})
+  (eachp [index slot] slots
+    (when (= :number (first slot)) (put unboxes [call-id index] true)))
+  (def storage (map |(if (= call-id ($ :id)) :number :boxed) rows))
+  (def abi
+    {:abi :private-ssa :result [:number :result]
+     :args (tuple #@(map |[:boxed [:arg $]] (range (inc arity))))})
+  (machine/lower (assoc caller :values (tuple #@rows)) (tuple #@storage)
+    {:entry abi :unboxes (table/to-struct unboxes)
+     :calls {call-id (assoc child-abi :target path :args slots :clobbers [:volatile])}}))
+
+(defn emit
+  `Lower a caller and its numeric child separately after early-inline-tail/check.
+   Both retain their own path and original PC coordinates. Keep the legacy
+   policy (bounded scalar child, fixed arities and capture-free forwarding).
+   No profile hints, exposed child closures, additional calls, or resumable
+   machine frames. A backend refusal leaves ordinary tail planning available.`
+  [batch reference proof required]
+  (try
+    (do
+      (def caller (batch 1))
+      (def child (batch 2))
+      (def callee ((reference :defs) 0))
+      (def root (caller :path))
+      (def path (child :path))
+      (def polls (proof :child-polls))
+      (def guarded (filter |(and (= :param ($ :op)) (required ($ :id))) (child :values)))
+      (def numbers (tuple #@(map |($ :id) guarded)))
+      (def metadata (if (empty? polls) {}
+                      {path {:polls polls :poll-abi {:abi :deferred-vm-poll :clobbers []}}}))
+      (def planned (checked (region/lower-guarded [child] path numbers metadata)))
+      (def lowered-child (get-in planned [:functions path]))
+      (def child-cfg (lowered-child :cfg))
+      (def child-args (get-in child-cfg [:abi :args]))
+      (unless (and (= (callee :arity) (length child-args))
+                   (all |(= :number (first (child-args ($ :index)))) guarded))
+        (error :machine-tail-child-abi))
+      (def call-id (proof :call-id))
+      (def lowered-caller (checked (lower-caller caller (reference :arity) call-id child-cfg)))
+      (def emitted (checked (emitter/emit {:ok true :functions {root lowered-caller path lowered-child}}
+                                         root "bender_ssa_machine_tail")))
+      (def call-site
+        {:kind :call :path root :target path :id call-id :anchor-pc (get-in caller [:values call-id :pc])})
+      (def expected [call-site #@(map (fn [[edge pc]] {:kind :poll :path path :edge edge :pc pc})
+                                      (pairs polls))])
+      (def sites (emitted :sites))
+      (unless (and (= [root path] (emitted :paths))
+                   (= (tuple #@(array/new-filled (inc (reference :arity)) :boxed)) (emitted :args))
+                   (= (length expected) (length sites)) (all |(has-value? sites $) expected))
+        (error :machine-tail-sites))
+      (def selection (planned :selection))
+      (def storage (get-in selection [:storage path]))
+      {:c (entry/emit emitted reference callee) :polls polls
+       :selection {:paths (emitted :paths) :sites sites
+                   :child-signature (get-in selection [:signatures path])}
+       :representations (tuple #@(map |{:path path :value ($ :id) :storage (storage ($ :id))}
+                                     (filter |(= :phi ($ :op)) (child :values))))})
+    ([_] nil)))
