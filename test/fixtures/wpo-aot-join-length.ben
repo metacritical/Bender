@@ -1,0 +1,73 @@
+# AI-authored linked AOT fixture. Keep the joins named and the original VM calls.
+(defn length-join [flag x y]
+  (def p (if flag [(+ x 1) y] [x (* y 3)]))
+  (length p))
+
+(defn mixed-join [flag x y]
+  (def p (if flag [x y] [y x]))
+  (def n (length p))
+  (def scaled (* (get p 0) n))
+  (def m (length p))
+  (def divisor (* (get p 1) m))
+  (/ scaled divisor))
+
+(defn get-join [flag x y]
+  (def p (if flag [x y] [y x]))
+  (get p 0))
+
+(defn warm-stack [n] (if (zero? n) 0 (inc (warm-stack (dec n)))))
+(defn bits [n] (string (buffer/push-float64 @"" :be n)))
+
+(defn hits []
+  (assert (= 2 (length-join true 3 4)))
+  (assert (= 2 (length-join false 3 4)))
+  (assert (= 2 (length-join 0 -0.0 9)))
+  (assert (= 2 (length-join nil 9 -0.0)))
+  (assert (= 1.5 (mixed-join true 3 2)))
+  (assert (= (/ 2 3) (mixed-join false 3 2)))
+  (assert (= (bits -0.0) (bits (mixed-join true -0.0 1))))
+  (assert (= (bits -0.0) (bits (mixed-join nil 1 -0.0))))
+  (assert (= 3 (get-join true 3 4)))
+  (assert (= 4 (get-join false 3 4)))
+  (print "join length hits parity"))
+
+(defn misses []
+  # Refuse before the effectful branch arithmetic and resume the original
+  # call at exactly that operation, with a collection while it is suspended.
+  (def calls @[])
+  (def receiver @{:+ (fn [_ n] (array/push calls [:add n]) (yield :add) 17)
+                  :* (fn [_ n] (array/push calls [:mul n]) (yield :mul) 19)})
+  (each [flag x y event] [[true receiver 2 :add] [false 2 receiver :mul]]
+    (def task (fiber/new (fn [] (length-join flag x y))))
+    (assert (= event (resume task)))
+    (gccollect)
+    (assert (= 2 (resume task))))
+  (assert (= [[:add 1] [:mul 3]] (tuple #@calls)))
+  (pp calls)
+  # Each branch computes a zero divisor only after both LENs and GETs.
+  # Compare the VM's actual division result/error with the linked image.
+  (pp (protect (mixed-join true 1 0)))
+  (pp (protect (mixed-join false 0 1)))
+  (print "join length misses parity"))
+
+(defn step-length []
+  (def pc (index-of 'len (map first ((disasm mixed-join) :bytecode))))
+  (assert (number? pc))
+  (debug/fbreak mixed-join pc)
+  (def task (fiber/new (fn [] (mixed-join true 3 2)) :d))
+  (resume task)
+  (assert (= :debug (fiber/status task)))
+  (assert (= pc (get-in (debug/stack task) [0 :pc])))
+  (debug/step task)
+  (assert (= :debug (fiber/status task)))
+  (assert (= (inc pc) (get-in (debug/stack task) [0 :pc])))
+  (debug/unfbreak mixed-join pc)
+  (assert (= 1.5 (resume task)))
+  (print "join length step parity"))
+
+(warm-stack 64)
+(gccollect)
+(case (get (dyn :args) 1)
+  "misses" (misses)
+  "step" (step-length)
+  (hits))
