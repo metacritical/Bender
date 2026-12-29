@@ -118,7 +118,7 @@ make -j6 DIRECT_JIT_LOOPS=1 NATIVE_COMMIT_PROBE=1 NATIVE_EXECUTORS=1 all
 make DIRECT_JIT_LOOPS=1 NATIVE_COMMIT_PROBE=1 NATIVE_EXECUTORS=1 test-direct-jit-commit-fallback
 ```
 
-On the same build, `BENDER_JIT_VECTOR_UPDATE=1` independently enables a
+On the loop build without the commit probe, `BENDER_JIT_VECTOR_UPDATE=1` independently enables a
 counted loop with one constant-index numeric read, immediate addition
 and store to the same index. It checks the live receiver on each entry.
 Ordinary arrays and owning double vectors use binary64. Single-precision
@@ -150,6 +150,10 @@ with the JIT disabled and enabled. A training run with no matching
 observations leaves the corresponding profile-only comparison unscored.
 The repeatable `--only` option takes `mandelbrot`, `spectralnorm`,
 `nbody`, `fannkuch`, `fasta`, `binary-trees`, `k-nucleotide` or `update`.
+The separate `--only mixed` control uses the feedback fixture's runtime
+assembled arithmetic and vector bytecode inside a compiled driver. It
+checks whether the two tiers can execute together. This synthetic control
+is excluded from the default panel and application scores.
 Use `--blocks 0` for verification only. The K-nucleotide runs read the
 check and performance FASTA inputs from separate files. Other application
 sizes are smaller than the canonical performance inputs. These results
@@ -159,7 +163,10 @@ are separate from the Game scores.
 accepted native observations and per-process JIT counters. Both native
 builds include the same launcher JIT policy. Separate probes recompile
 the saved launcher and a copy of executor C with counters at profile-hinted
-branches. Native scores require executed operations. Profile-guided native
+branches and explicit `NX_RETIRE` sites. Native scores require a positive
+retirement count. The general `native_ops` count includes attempts that
+can still fail a guard, and only some operations have retirement markers.
+Profile-guided native
 scores also require an executed hinted branch. This conservative rule can
 exclude profiles useful only for other optimizations. `--work-profile`
 disables JIT, so the combined probe sets an executor report destination

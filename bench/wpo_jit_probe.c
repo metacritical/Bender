@@ -7,13 +7,19 @@
 #include <stdlib.h>
 
 extern void native_work_profile_path(const char *);
-static uint64_t branch_hits;
+static uint64_t branch_hits, retired;
+
+void wpo_measure_retire(void) {
+    __atomic_fetch_add(&retired, 1, __ATOMIC_RELAXED);
+}
 
 void wpo_measure_branch(void) {
     __atomic_fetch_add(&branch_hits, 1, __ATOMIC_RELAXED);
 }
 
 static void report_branches(void) {
+    fprintf(stderr, "wpo-retired: %llu\n",
+            (unsigned long long)__atomic_load_n(&retired, __ATOMIC_RELAXED));
     fprintf(stderr, "wpo-branch-hits: %llu\n",
             (unsigned long long)__atomic_load_n(&branch_hits, __ATOMIC_RELAXED));
 }

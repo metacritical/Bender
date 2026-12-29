@@ -11,7 +11,7 @@ class Evidence(unittest.TestCase):
                       cold=dict(accepted=0, flags=["--production"]),
                       trained=dict(accepted=1, records=1, branch_sites=2, flags=["--production"]))
         times = [{MODES[(i + j) % 6]: 1 for j in (0, 1, 5, 2, 4, 3)} for i in range(6)]
-        self.work = {k: dict(native_entries=1, native_ops=5, branch_hits=int(k != "static"))
+        self.work = {k: dict(native_entries=1, native_ops=5, retired=1, branch_hits=int(k != "static"))
                      for k in ("static", "trained", "joint")}
         self.probes = {k: dict(entries=2, compiled=1, records=1, matches=1, seeded=2)
                        for k in (*MODES, "joint") if "+jit" in k or k == "joint"}
@@ -25,6 +25,20 @@ class Evidence(unittest.TestCase):
         self.work["static"]["native_ops"] = 0
         with self.assertRaisesRegex(ValueError, "scoring"):
             list(rows(self.report))
+
+    def test_guard_exit_after_tick(self):
+        self.work["static"].update(native_entries=1, native_ops=1, retired=0)
+        with self.assertRaisesRegex(ValueError, "scoring"):
+            list(rows(self.report))
+
+    def test_joint_counters(self):
+        joint = self.probes["joint"]
+        for key, value in (("compiled", 0), ("seeded", 3), ("matches", 0)):
+            old = joint[key]
+            joint[key] = value
+            with self.assertRaisesRegex(ValueError, "joint:"):
+                list(rows(self.report))
+            joint[key] = old
 
     def test_warmup_only(self):
         self.probes["vm+jit+pgo"]["seeded"] = 0
@@ -42,8 +56,9 @@ class Evidence(unittest.TestCase):
             list(rows(self.report))
 
     def test_separate_work_cannot_qualify_combined(self):
+        self.probes["joint"]["seeded"] = 0
         for record, key in [(self.work["joint"], "native_ops"), (self.work["joint"], "branch_hits"),
-                            (self.probes["joint"], "entries")]:
+                            (self.work["joint"], "retired"), (self.probes["joint"], "entries")]:
             old = record[key]
             record[key] = 0
             with self.assertRaisesRegex(ValueError, "scoring"):

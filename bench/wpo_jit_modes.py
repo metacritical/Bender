@@ -25,26 +25,34 @@ CASES = {
     "binary-trees": ("10", "13"),
     "k-nucleotide": ("1000", "400000"),
 }
+CONTROLS = {"mixed": ("20000", "2000000")}
 
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def instrument(text):
+    # NX_TICK precedes some guards. Count the subset with explicit retirement
+    # points, in the normal (no retirement tracing) branch of the macro.
+    instrumented = re.sub(rb"(?m)^#define NX_RETIRE\(K\) \(\(void\)0\)$",
+                          b"#define NX_RETIRE(K) wpo_measure_retire()", text)
+    return re.subn(rb"(?m)^([ \t]*if \([^\n]+ \{ /\* WPO branch \*/)$",
+                   rb"wpo_measure_branch();\n\1", instrumented)
+
+
 def telemetry_command(exe, record):
-    # A new --production build with telemetry changes the PGO key. Instrument
-    # a copy of the saved C at the generated profile-hinted branches only.
+    # A new --production build with telemetry changes the PGO key.
     source = exe.parent / (exe.name + "-native/native.c")
     text = source.read_bytes()
     if digest(text) != record["native"] or digest(exe.with_suffix(".c").read_bytes()) != record["image"]:
         raise RuntimeError("saved translation units changed")
-    instrumented, sites = re.subn(rb"(?m)^([ \t]*if \([^\n]+ \{ /\* WPO branch \*/)$",
-                                  rb"wpo_measure_branch();\n\1", text)
+    instrumented, sites = instrument(text)
     if sites != text.count(b"/* WPO branch */") or (sites and not record["accepted"]):
         raise RuntimeError("unexpected profile-guided branch emission")
     record["branch_sites"] = sites
     probe = source.with_name("measure.c")
-    probe.write_bytes(b"void wpo_measure_branch(void);\n" + instrumented)
+    probe.write_bytes(b"void wpo_measure_branch(void);\nvoid wpo_measure_retire(void);\n" + instrumented)
     record["instrumented"] = digest(probe.read_bytes())
     frameworks = ("Metal", "Foundation", "MetalPerformanceShaders",
                   "MetalPerformanceShadersGraph", "IOSurface")
@@ -60,13 +68,15 @@ def jit_counts(log, records=None):
     values, = re.findall(r"^auto-jit: (.+)$", log, re.M)
     counts = {k: int(v) for k, v in re.findall(r"([\w-]+)=(\d+)", values)}
     counts["regions"] = re.findall(r"^direct-.+$", log, re.M)
+    if counts["entries"] and not counts["compiled"]:
+        raise RuntimeError("JIT entries without published plans")
     if records is not None:
         feedback, = re.findall(r"^jit-feedback: records=(\d+) matches=(\d+) rejected=0$", log, re.M)
         counts["records"], counts["matches"] = map(int, feedback)
         entries, = re.findall(r"^jit-seeded: entries=(\d+)$", log, re.M)
         counts["seeded"] = int(entries)
         if (counts["records"] != records or counts["seeded"] > counts["entries"]
-                or (counts["seeded"] and not counts["matches"])):
+                or (counts["seeded"] and not counts["matches"]) or (counts["matches"] and not records)):
             raise RuntimeError("inconsistent JIT feedback")
     return counts
 
@@ -74,8 +84,13 @@ def jit_counts(log, records=None):
 def measure(name, base, rounds):
     base.mkdir()
     layout = name == "update"
-    source = ROOT / "test/fixtures/wpo-spec-result.ben" if layout else GAME / (name + ".ben")
-    train, size = CASES[name]
+    mixed = name == "mixed"
+    source = GAME / (name + ".ben")
+    if layout:
+        source = ROOT / "test/fixtures/wpo-spec-result.ben"
+    if mixed:
+        source = ROOT / "test/fixtures/direct-jit-feedback.ben"
+    train, size = (CONTROLS if mixed else CASES)[name]
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_", "WPO_"))}
     env.update(XDG_CACHE_HOME=str(base / "cache"), BENDER_PATH=str(ROOT / "lib"),
                BENDER_TOOLS=str(ROOT / "tools"), BENDER_NUM_THREADS="1", BENDER_LANES="0",
@@ -86,6 +101,8 @@ def measure(name, base, rounds):
     off = dict(quiet, BENDER_JIT="off")
     stdin_case = name == "k-nucleotide"
     train_args = ["f64", train] if layout else [] if stdin_case else [train]
+    if mixed:
+        train_args.extend(["2", "f64", "1"])
     info = dict(source=digest(source.read_bytes()), training=train_args, builds={}, panels={})
     input_path = Path(os.devnull)
     if stdin_case:
@@ -126,7 +143,9 @@ def measure(name, base, rounds):
     vm, static, trained = (base / arm for arm in ("vm", "static", "trained"))
     oracle = run([CLI, "--no-jit", source, *train_args], off)[0].stdout
     check = "knucleotide" if stdin_case else name
-    if not layout and oracle != (GAME / f"expected/{check}.{train}.out").read_bytes():
+    if mixed and oracle != mixed_output(train):
+        raise RuntimeError("mixed training output mismatch")
+    if not layout and not mixed and oracle != (GAME / f"expected/{check}.{train}.out").read_bytes():
         raise RuntimeError(f"{name} failed canonical check")
     build(vm, "vm", "--dev")
     profile = train_jit(vm, info["builds"]["vm"])
@@ -160,7 +179,11 @@ def measure(name, base, rounds):
     }
     for kind in (("f64", "f32", "array") if layout else ("",)):
         args = [kind, size] if layout else [] if stdin_case else [size]
+        if mixed:
+            args.extend(["2", "f64", "1"])
         wanted = run([CLI, "--no-jit", source, *args], off)[0].stdout
+        if mixed and wanted != mixed_output(size):
+            raise RuntimeError("mixed held-out output mismatch")
         if stdin_case and wanted != (GAME / f"expected/perf/{name}.{size}.out").read_bytes():
             raise RuntimeError("held-out K-nucleotide output differs from the pinned result")
         if name == "fasta" and wanted != render(int(size)):
@@ -185,8 +208,9 @@ def measure(name, base, rounds):
             (base / f"{label}.{kind or name}.work.log").write_bytes(result.stderr)
             stats = json.loads(path.read_text())["deterministic"]
             hits, = re.findall(rb"^wpo-branch-hits: (\d+)$", result.stderr, re.M)
+            retired, = re.findall(rb"^wpo-retired: (\d+)$", result.stderr, re.M)
             work[label] = dict(native_entries=stats["native_entries"], native_ops=stats["native_ops"],
-                               branch_hits=int(hits))
+                               branch_hits=int(hits), retired=int(retired))
             if int(hits) and not info["builds"][exe.name]["branch_sites"]:
                 raise RuntimeError("branch hits without emitted sites")
         for arm, (exe, settings) in modes.items():
@@ -207,8 +231,8 @@ def measure(name, base, rounds):
                 raise RuntimeError(f"{arm}: unexpected JIT")
             if exe != vm:
                 evidence = work["joint" if "+jit" in arm else exe.name]
-                if not evidence["native_entries"] or not evidence["native_ops"]:
-                    disabled[arm] = "no measured native executor work"
+                if not all(evidence[k] for k in ("native_entries", "native_ops", "retired")):
+                    disabled[arm] = "no confirmed native instruction retirement"
                 elif exe == trained and (not accepted or not evidence["branch_hits"]):
                     disabled[arm] = "no executed profile-guided branch observed"
             # Warm the filesystem separately from diagnostic runs.
@@ -241,10 +265,15 @@ def measure(name, base, rounds):
     return info
 
 
+def mixed_output(size):
+    n = int(size)
+    return f"{10*n} {n} {n+1} {n+2} {n+2}\n".encode()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--only", choices=CASES, action="append")
+    parser.add_argument("--only", choices=(*CASES, *CONTROLS), action="append")
     parser.add_argument("--blocks", type=int, default=6, help="multiple of six; 0 for verification only")
     args = parser.parse_args()
     if args.blocks < 0 or args.blocks % 6:

@@ -11,7 +11,21 @@ MODES = ("vm", "vm+jit", "vm+jit+pgo", "native+wpo", "native+wpo+pgo", "native+w
 HEADER = ("revision", "case", "layout", "args", "block", "position", "mode", "elapsed_ms",
           "unscored_reason", "native_observations", "native_probe_entries", "jit_probe_entries",
           "jit_probe_compiled", "jit_probe_compile_ns", "jit_warmup_matches",
-          "jit_seeded_entries", "native_probe_ops", "native_pgo_branch_hits", "joint_probe_jit_entries")
+          "jit_seeded_entries", "native_probe_ops", "native_pgo_branch_hits", "joint_probe_jit_entries",
+          "native_probe_retired")
+
+
+def validate_jit(probe, context, records=None):
+    fields = ["entries", "compiled"]
+    if records is not None:
+        fields += ["records", "matches", "seeded"]
+    if (any(type(probe[k]) is not int or probe[k] < 0 for k in fields)
+            or (probe["entries"] and not probe["compiled"])):
+        raise ValueError(f"{context}: impossible JIT counters")
+    if records is not None and (probe["records"] != records
+            or (probe["matches"] and not records) or probe["seeded"] > probe["entries"]
+            or (probe["seeded"] and not probe["matches"])):
+        raise ValueError(f"{context}: inconsistent warmup feedback")
 
 
 def rows(report):
@@ -47,18 +61,16 @@ def rows(report):
                 work = {} if label == "vm" else data["work"]["joint" if combined else label]
                 joint = data["probes"]["joint"] if combined else {}
                 jit = data["probes"][mode] if "+jit" in mode else {}
-                if "+jit" in mode and "+pgo" in mode:
-                    if (jit["records"] != builds[label]["records"]
-                            or (jit["matches"] and not jit["records"])
-                            or not 0 <= jit["seeded"] <= jit["entries"]
-                            or (jit["seeded"] and not jit["matches"])):
-                        raise ValueError(f"{layout}/{mode}: inconsistent warmup feedback")
+                if "+jit" in mode:
+                    validate_jit(jit, f"{layout}/{mode}", builds[label]["records"] if "+pgo" in mode else None)
+                if combined:
+                    validate_jit(joint, f"{layout}/joint", case["joint_training"]["records"])
                 if work and work["branch_hits"] and not builds[label]["branch_sites"]:
                     raise ValueError(f"{layout}/{mode}: branch work without emitted hints")
                 if combined and (case["joint_training"]["records"] != joint["records"]
                                  or joint["records"] != jit["records"]):
                     raise ValueError(f"{layout}/{mode}: inconsistent joint training")
-                scored = ((label == "vm" or (work["native_entries"] > 0 and work["native_ops"] > 0))
+                scored = ((label == "vm" or all(work[k] > 0 for k in ("native_entries", "native_ops", "retired")))
                           and (label != "trained" or (evidence > 0 and work["branch_hits"] > 0))
                           and (not combined or joint["entries"] > 0)
                           and ("+jit" not in mode or (jit["entries"] > 0 and jit["compiled"] > 0))
@@ -74,7 +86,7 @@ def rows(report):
                            evidence if label == "trained" else "", work.get("native_entries", ""),
                            jit.get("entries", ""), jit.get("compiled", ""), jit.get("compile-ns", ""),
                            jit.get("matches", ""), jit.get("seeded", ""), work.get("native_ops", ""),
-                           work.get("branch_hits", ""), joint.get("entries", ""))
+                           work.get("branch_hits", ""), joint.get("entries", ""), work.get("retired", ""))
 
 
 def main():
