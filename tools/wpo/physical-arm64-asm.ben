@@ -139,10 +139,10 @@
           (line "cbnz x16, 1f")
           (line "b " miss)
           (line "1:"))
-         (line (arithmetic op) " " dst ", " left ", " right)
-         (unless defer-nan
-           (line "fmov x16, " dst)
-           (require-number line miss "x16")))
+        (line (arithmetic op) " " dst ", " left ", " right)
+        (unless defer-nan
+          (line "fmov x16, " dst)
+          (require-number line miss "x16")))
       (comparison op)
       (do
         (line "fcmp " left ", " right)
@@ -269,9 +269,9 @@
   (eachp [position id] order
     (def following (get order (inc position)))
     (out (block-label id) ":")
-     (def instructions (get-in cfg [:blocks id :instructions]))
-     (def condition (branch-condition instructions ((live :out) id)))
-     (def deferred (nan/deferred-guards instructions))
+    (def instructions (get-in cfg [:blocks id :instructions]))
+    (def condition (branch-condition instructions ((live :out) id)))
+    (def deferred (nan/deferred-guards instructions))
     (eachp [index ins] instructions
       (case (ins :op)
         :entry
@@ -305,7 +305,7 @@
         :jump (unless (= following ((ins :targets) 0))
                 (line "b " (block-label ((ins :targets) 0))))
         :parallel-copy (simultaneous line miss (edge-copies ins) spill-bytes)
-         (scalar line miss ins (and condition (= index (- (length instructions) 2))) (deferred index)))))
+        (scalar line miss ins (and condition (= index (- (length instructions) 2))) (deferred index)))))
   (out miss ":")
   (line "fmov d0, xzr")
   (out exit ":")

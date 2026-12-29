@@ -1,6 +1,7 @@
 # AI-authored C99 backend for private numeric early-machine regions.
 (import ./early-machine-c-check :as check)
 (import ./early-machine-contract :as contract)
+(import ./early-machine-nan :as nan)
 
 (def cflags ["-fno-fast-math" "-frounding-math" "-ftrapping-math" "-ffp-contract=off"])
 (def- entry-name (peg/compile '(* "bender_ssa_machine" (any (+ :a :d "_")) -1)))
@@ -210,8 +211,8 @@ static int machine_unbox(Bender box, double *out) {
       (do
         (def right (inputs 1))
         (line "{")
-         # When a result guard is deferred, the block proof ensures any
-         # NaN reaches a retained guard before it can be observed.
+        # When a result guard is deferred, the block proof ensures any
+        # NaN reaches a retained guard before it can be observed.
         (if-let [operator (check/arithmetic op)]
           (do
             (when (= :div op) (line "    if (" right " == 0.0) return 0;"))
@@ -219,7 +220,7 @@ static int machine_unbox(Bender box, double *out) {
             # with compiler inlining and adjacent operations across calls.
             (line "    MachineBinary64 left = " src ", right = " right ";")
             (line "    MachineBinary64 rounded = left " operator " right;")
-             (unless defer-nan (line "    if (machine_is_nan(rounded)) return 0;"))
+            (unless defer-nan (line "    if (machine_is_nan(rounded)) return 0;"))
             (line "    " dst " = rounded;"))
           (line "    " dst " = bender_wrap_boolean(" src " " (check/comparison op) " " right ");"))
         (line "}")))))
@@ -238,8 +239,10 @@ static int machine_unbox(Bender box, double *out) {
   (def blocks (cfg :blocks))
   (each id (cfg :order)
     (unless (zero? id) (out "block_" id ":"))
-    (each ins ((blocks id) :instructions)
-      (emit-instruction out indices ins (get-in cfg [:branch-hints id]))))
+    (def instructions ((blocks id) :instructions))
+    (def deferred (if frame (nan/deferred-guards instructions) {}))
+    (eachp [index ins] instructions
+      (emit-instruction out indices ins (get-in cfg [:branch-hints id]) (deferred index))))
   (out "}")
   (out ""))
 
@@ -287,7 +290,6 @@ static int machine_unbox(Bender box, double *out) {
 # The span planner has matched all instruction IDs and storage classes
 # against the original slot sequence. No guard can fail after publication.
 (defn span-body [out name span]
-  (def deferred-guards (comptime (get-in (require "./early-machine-nan") ['deferred-guards :value])))
   (def cfg (get-in span [:lowered :cfg]))
   (out "static inline int " name "(Bender *s) {")
   (out frame-fp)
@@ -296,7 +298,7 @@ static int machine_unbox(Bender box, double *out) {
   (eachp [id slot] (span :inputs)
     (out "    if (!machine_unbox(s[" slot "], &v" id ")) return 0;"))
   (def instructions (get-in cfg [:blocks 0 :instructions]))
-  (def deferred (deferred-guards instructions))
+  (def deferred (nan/deferred-guards instructions))
   (eachp [index ins] instructions
     (unless (or (= :entry (ins :op)) (= :return (ins :op)))
       (emit-instruction out {} ins nil (deferred index))))

@@ -691,6 +691,7 @@ install_data(
   'tools/wpo/loop-array-proof.ben',
   'tools/wpo/inline-feedback.ben',
   'tools/wpo/early-machine-c.ben',
+  'tools/wpo/early-machine-nan.ben',
   'tools/wpo/aot-machine-frame.ben',
   'tools/wpo/aot-machine-plan.ben',
   'tools/wpo/aot-machine-span.ben',
