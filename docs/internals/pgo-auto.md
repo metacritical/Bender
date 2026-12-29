@@ -200,6 +200,26 @@ site still needs a unique, statically resolved target, a supported body
 and the live descriptor, stack and poll checks. The existing planner
 handles nested inline trees and per-value variants.
 
+With `BENDER_WPO_AOT_MACHINE=1`, the AI-authored linked loop planner can
+also use matched VM transfers to price conversions and guide branch layout.
+The graph, source PCs, actual bytecode, live descriptor, constants and
+admission guards remain independent of those costs.
+
+`BENDER_WPO_AOT_REGIONS=1 BENDER_WPO_AOT_RANK_REGIONS=1` ranks verified
+boxed arithmetic spans by estimated dispatches per growth unit. The
+per-function budget is 256 units. It charges for the hook, guards,
+instructions and slot conversions. Transfer counts apply at their
+source and destination. A later visit can establish a lower bound along
+a unique preceding fallthrough chain. Missing traffic remains unknown.
+The ranker rejects mixed, sampled, saturated and incompatible evidence.
+Without usable counts the unranked selection stays intact. Build and
+rebuild with the same switches; set `BENDER_WPO_TRAIN_VM=1` when running
+the training executable. `BENDER_WPO_NOTES=1` reports estimates, decisions
+and fallback reasons. Use `span_hits` to distinguish actual execution
+from estimated traffic: a loop strip can bypass a boxed hook entirely.
+Run `make NATIVE_EXECUTORS=1 test-wpo-aot-machine` on a supported Clang
+host with Python 3 to reproduce the linked ranking and fallback checks.
+
 The optional `:lengths` rows are `[pc attempts shortest longest]` for
 indexed reads. Counts include invalid keys. VM training can nominate up to
 four reads per definition, ordered by frequency. By default each needs

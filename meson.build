@@ -697,6 +697,7 @@ install_data(
   'tools/wpo/aot-machine-plan.ben',
   'tools/wpo/aot-machine-span.ben',
   'tools/wpo/aot-machine-regions.ben',
+  'tools/wpo/aot-region-cost.ben',
   'tools/wpo/aot-machine-strips.ben',
   'tools/wpo/aot-machine-helper.ben',
   'tools/wpo/aot-machine-arm64.ben',

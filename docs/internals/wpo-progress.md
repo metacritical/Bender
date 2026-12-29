@@ -1559,6 +1559,38 @@ output and site accounting with time slicing off. The focused linked
 tests establish execution on supported fixtures; the panel provides
 no basis for default enablement.
 
+### Arithmetic in unboxed strips and guarded helpers
+
+At `1ba4f6a5d` two AI-authored Stage 1 consumers reuse the same checked
+[machine graph](../../tools/wpo/aot-machine-span.ben) as boxed spans.
+`BENDER_WPO_AOT_STRIPS=1` splits at integer shadow updates and inlined
+call sites. Existing strip guards, lazy slot publication and original
+polls still apply. `BENDER_WPO_AOT_HELPERS=1` requires numeric inputs on
+every incoming edge and retains the helper's live identity and stack
+checks. These switches are independent. The ordinary C compiler assigns
+physical registers. The sidecar counts arithmetic separately at each
+original PC, including work in helpers that later refuse.
+
+The AI-run check-size comparison with both enabled observed 290,030
+`strip_ops` in N-body, 800,400 in spectral norm and 9,765,750 `helper_ops`
+in Mandelbrot. Output matched the VM, canonical fixtures and forced
+fallback. The separate linked strip fixture covers a scheduler park,
+collection, array aliases and a late exit. On an AArch64 native-executors
+Clang build with Python 3, use fresh output directories and run separately:
+
+```sh
+make NATIVE_EXECUTORS=1 test-wpo-machine-strips
+make NATIVE_EXECUTORS=1 bench-wpo-machine-strips ARGS='--verify-only --out build/strip-check'
+make NATIVE_EXECUTORS=1 bench-wpo-machine-strips ARGS='--large --out build/strip-large'
+```
+
+The independent [boxed span ranker](../../tools/wpo/aot-region-cost.ben)
+selected six of twelve candidates in the linked VM-trained test. The
+selected PCs recorded 102 hits on a shorter input and 102 refusals
+under forced deoptimization. Notes preserved generated C byte for byte;
+`--no-pgo` restored the original selection. See the
+[profile guide](pgo-auto.md) for the switches and limitations.
+
 ## Phases 17–22 — optional future expansions (deferred)
 
 The user may revisit these much later after Phase 16. See the

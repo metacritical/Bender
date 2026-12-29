@@ -54,9 +54,11 @@
             (when-let [observed (v2/match-sites d info)]
               # Only an identity-matched v2 row can supply original-PC
               # counts for the semantic machine planner's independent replay.
-              (when sites (put sites id (if (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE"))
-                                          (assoc observed :machine-profile info)
-                                          observed)))
+              (when sites
+                (def machine? (or (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE"))
+                                  (and (= "1" (os/getenv "BENDER_WPO_AOT_REGIONS"))
+                                       (= "1" (os/getenv "BENDER_WPO_AOT_RANK_REGIONS")))))
+                (put sites id (if machine? (assoc observed :machine-profile info) observed)))
               (put counts id (info :calls)))
             (put counts id (info :calls)))))
       (put seen id true)))

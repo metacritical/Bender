@@ -392,6 +392,9 @@ physical backend requires supported little-endian AArch64. The
 | `BENDER_WPO_MACHINE_COPIES=1` | Try raw copy propagation before physical AArch64 AOT register assignment; use the original lowering if the folded body cannot be emitted. |
 | `BENDER_WPO_MACHINE_ARM64_FAST=1` | Select compact checked AArch64 instructions for numeric guards and range-checked short branches in the physical AOT body. |
 | `BENDER_WPO_AOT_REGIONS=1` | Independently try straight-line numeric spans inside a mixed boxed executor on a WPO-enabled build. Calls and effects remain at their original labels. A successful span publishes its last slot writes and jumps to the first instruction after the span; a miss runs the boxed code from the span's start. |
+| `BENDER_WPO_AOT_RANK_REGIONS=1` | With `BENDER_WPO_AOT_REGIONS=1`, use matched VM branch counts to prioritize verified spans under a code growth budget. Without usable evidence, retain the existing selection. |
+| `BENDER_WPO_AOT_STRIPS=1` | Use the shared machine graph for two or more consecutive arithmetic instructions in an existing AArch64 unboxed loop strip. Integer operations with shadow values, inline calls, polls and effects retain their existing emitters. |
+| `BENDER_WPO_AOT_HELPERS=1` | Use the graph for runs of at least three arithmetic operations in an identity-guarded helper when all incoming operands already have raw numeric locals. Preserve the helper's boxed outputs and poll budget. |
 | `BENDER_WPO_AOT_RECOVERY=1` | With `BENDER_WPO_AOT_MACHINE=1`, require a complete recovery recipe at every original backward-jump poll and use machine C, including under active time slicing. A poll interrupt restores the boxed frame and exits at the original jump before it executes. This mode takes precedence over physical AArch64. |
 
 For whole-loop admission, Bender pairs captured SSA with the original
@@ -413,7 +416,10 @@ telemetry for this setting; with `--aot --native`, pass
 In `work.json.sites.json`, `machine_hits` and `machine_misses` use PC
 zero. `machine_recoveries` uses the original interrupted jump PC and is
 counted separately from return hits; `span_hits` and `span_misses` use
-the span's first PC. Check `dropped` and `truncated` before using the
+the span's first PC. `strip_ops` and `helper_ops` count arithmetic
+executed at individual original PCs. A helper can subsequently refuse
+and replay, so its count includes speculative work. Both raw paths use
+the host C compiler for register allocation. Check `dropped` and `truncated` before using the
 counts. See the [linked checks and panel results](internals/wpo-progress.md#linked-stage-1-aot-machine-execution).
 
 ### Compiling generated C in parallel

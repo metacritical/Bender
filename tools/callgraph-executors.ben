@@ -823,8 +823,8 @@
                      (if full-tier
                        (if (= "1" (os/getenv "BENDER_WPO_AOT_REGIONS"))
                          (if (= "1" (os/getenv "BENDER_WPO_PGO"))
-                           ((((array-region-module "wpo/aot-machine-regions.ben") 'prepare) :value)
-                            id (info :d)))))
+                            ((((array-region-module "wpo/aot-machine-regions.ben") 'prepare) :value)
+                             id (info :d) (get-in observations [id :machine-profile])))))
                      :native-linked-fill-site
                      (if fusion-site?
                        (((format-fusion 'combined) :value)
