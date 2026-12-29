@@ -29,7 +29,10 @@ selection for every kernel and checks the linked executor calls to the
 physical poll-view assembly in both probe and timed images.
 
 Add `--nan-chain` independently to enable `BENDER_WPO_MACHINE_NAN_CHAIN=1`
-for every machine variant in the selected comparison. Add `--verify-only`
+for every machine variant in the selected comparison. With `--arm64`, use
+`--fast` for compact guards and branches and `--copies` for raw copy
+propagation before register assignment. These two flags affect the physical
+arms only. Add `--verify-only`
 for a 64-call correctness check without timing blocks. For example, after
 building the compiler:
 

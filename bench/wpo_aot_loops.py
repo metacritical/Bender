@@ -24,10 +24,14 @@ PEER_ARMS = ("c", "sbcl", "chez")
 TRAINED_ARMS = ("trained", "trained-arm64")
 
 
-def aot_settings(arm, nan_chain):
+def aot_settings(arm, nan_chain, fast=False, copies=False):
     settings = {"BENDER_WPO_AOT_MACHINE": str(int(arm in ("machine", "trained", *ARM64_ARMS)))}
     if arm in ARM64_ARMS:
         settings["BENDER_WPO_AOT_MACHINE_ARM64"] = "1"
+        if fast:
+            settings["BENDER_WPO_MACHINE_ARM64_FAST"] = "1"
+        if copies:
+            settings["BENDER_WPO_MACHINE_COPIES"] = "1"
     if nan_chain and settings["BENDER_WPO_AOT_MACHINE"] == "1":
         settings["BENDER_WPO_MACHINE_NAN_CHAIN"] = "1"
     return settings
@@ -117,7 +121,7 @@ def linked_arm64(disassembly, ids):
     return evidence
 
 
-def measure(out, calls, verify_only, *, arm64=False, nan_chain=False):
+def measure(out, calls, verify_only, *, arm64=False, nan_chain=False, fast=False, copies=False):
     aot_arms = AOT_ARMS + (ARM64_ARMS if arm64 else ())
     arms = aot_arms + PEER_ARMS
     objdump = None
@@ -142,7 +146,8 @@ def measure(out, calls, verify_only, *, arm64=False, nan_chain=False):
     report = dict(revision=run(["git", "-C", ROOT, "rev-parse", "HEAD"]).stdout.decode().strip(),
                   platform=platform.platform(), cpus=os.cpu_count(), compiler=digest(BENDER),
                   n=20000, calls=calls, warmup=64, train_n=500, train_calls=64,
-                  options=dict(arm64=arm64, nan_chain=nan_chain, verify_only=verify_only), arms=arms,
+                  options=dict(arm64=arm64, nan_chain=nan_chain, verify_only=verify_only,
+                               fast=fast, copies=copies), arms=arms,
                   builds={}, probes={}, blocks=[])
     args = [str(report["n"]), str(calls)]
     train = ["500", "64"]
@@ -154,7 +159,7 @@ def measure(out, calls, verify_only, *, arm64=False, nan_chain=False):
     commands = {}
 
     def build(arm, probe, cold=False):
-        settings = aot_settings(arm, nan_chain)
+        settings = aot_settings(arm, nan_chain, fast, copies)
         machine = settings["BENDER_WPO_AOT_MACHINE"] == "1"
         physical = arm in ARM64_ARMS
         uses_profile = arm in TRAINED_ARMS
@@ -271,9 +276,13 @@ def main(argv=None):
     parser.add_argument("--verify-only", action="store_true", help="check checksums and hits without timing blocks")
     parser.add_argument("--arm64", action="store_true", help="add untrained and trained physical AArch64 AOT arms")
     parser.add_argument("--nan-chain", action="store_true", help="enable NaN chaining for all machine arms")
+    parser.add_argument("--fast", action="store_true", help="select compact AArch64 guards and branches")
+    parser.add_argument("--copies", action="store_true", help="propagate raw copies before AArch64 allocation")
     opt = parser.parse_args(argv)
+    if (opt.fast or opt.copies) and not opt.arm64:
+        parser.error("--fast and --copies require --arm64")
     measure(opt.out.resolve(), 64 if opt.verify_only else 512, opt.verify_only,
-            arm64=opt.arm64, nan_chain=opt.nan_chain)
+            arm64=opt.arm64, nan_chain=opt.nan_chain, fast=opt.fast, copies=opt.copies)
 
 
 if __name__ == "__main__":

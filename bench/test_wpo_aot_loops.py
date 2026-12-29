@@ -36,7 +36,7 @@ class AotLoopComparison(unittest.TestCase):
                         main(argv)
                         measure.assert_called_once_with(
                             Path("new-output").resolve(), 64 if verify_only else 512, verify_only,
-                            arm64=arm64, nan_chain=nan_chain,
+                            arm64=arm64, nan_chain=nan_chain, fast=False, copies=False,
                         )
 
     def test_codegen_settings(self):
@@ -51,6 +51,13 @@ class AotLoopComparison(unittest.TestCase):
                     if machine and nan_chain:
                         expected["BENDER_WPO_MACHINE_NAN_CHAIN"] = "1"
                     self.assertEqual(aot_settings(arm, nan_chain), expected)
+                    for fast, copies in ((True, False), (False, True), (True, True)):
+                        variant = expected.copy()
+                        if physical and fast:
+                            variant["BENDER_WPO_MACHINE_ARM64_FAST"] = "1"
+                        if physical and copies:
+                            variant["BENDER_WPO_MACHINE_COPIES"] = "1"
+                        self.assertEqual(aot_settings(arm, nan_chain, fast, copies), variant)
 
     def test_linked_physical_targets(self):
         # A private Mach-O leaf can be unnamed, while ELF disassembly may

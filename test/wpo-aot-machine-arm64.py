@@ -21,8 +21,11 @@ COMPILER = BUILD / "bender"
 SOURCE = ROOT / "test/fixtures/wpo-aot-machine.ben"
 
 
-def check(directory):
+def check(directory, optimized):
     env = {key: value for key, value in os.environ.items() if not key.startswith("BENDER_")}
+    if optimized:
+        env.update(BENDER_WPO_MACHINE_ARM64_FAST="1", BENDER_WPO_MACHINE_COPIES="1",
+                   BENDER_WPO_MACHINE_NAN_CHAIN="1")
     env.update(BENDER_TOOLS=str(ROOT / "tools"), BENDER_WPO_PGO="1", BENDER_WPO_AOT_MACHINE="1",
                BENDER_WPO_SITES="1", BENDER_JIT="off", BENDER_TIMESLICE="0",
                BENDER_NO_PROFILE="1", XDG_CACHE_HOME=str(directory / "cache"))
@@ -67,6 +70,7 @@ def check(directory):
     names = ("accumulate", "exchange", "divide-down")
     labels = re.findall(r'Lnx_arm64_(\d+)_raw:\\n', native.read_text())
     assert sorted(labels) == sorted(manifest[function] for function in names), labels
+    assert ("b.vs Lnx_arm64_" in native.read_text()) == optimized
     define = "-D__arm64e__=1"
     assert b"Lnx_arm64_" not in run(*flags, define, "-E", native)
 
@@ -116,5 +120,6 @@ def check(directory):
 if __name__ == "__main__":
     if platform.machine() not in ("arm64", "aarch64") or platform.system() not in ("Darwin", "Linux"):
         raise SystemExit("requires an AArch64 macOS/Linux host")
-    with tempfile.TemporaryDirectory(dir=BUILD) as folder:
-        check(Path(folder))
+    for optimized in (False, True):
+        with tempfile.TemporaryDirectory(dir=BUILD) as folder:
+            check(Path(folder), optimized)

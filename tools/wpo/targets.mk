@@ -62,7 +62,7 @@ WPO_TOOLS+=tools/wpo/aot-machine-frame.ben tools/wpo/aot-machine-plan.ben
 WPO_TOOLS+=tools/wpo/aot-machine-span.ben tools/wpo/aot-machine-regions.ben
 WPO_TOOLS+=tools/wpo/aot-machine-arm64.ben tools/wpo/aot-machine-recovery.ben tools/wpo/aot-machine-recovery-values.ben
 WPO_TOOLS+=tools/wpo/early-machine-entry.ben tools/wpo/early-machine-c.ben tools/wpo/early-machine-c-check.ben
-WPO_TOOLS+=tools/wpo/early-machine-nan.ben
+WPO_TOOLS+=tools/wpo/early-machine-nan.ben tools/wpo/early-machine-copies.ben
 WPO_TOOLS+=tools/wpo/early-machine-tail.ben tools/wpo/early-machine-tail-entry.ben
 WPO_TOOLS+=tools/wpo/physical-arm64.ben tools/wpo/physical-arm64-asm.ben
 WPO_TOOLS+=tools/wpo/physical-sysv.ben tools/wpo/physical-sysv-asm.ben
@@ -171,6 +171,9 @@ test-wpo-aot-machine: $(NATIVE_TEST_RUNTIME)
 
 .PHONY: test-wpo-aot-arm64
 test-wpo-aot-arm64: $(NATIVE_TEST_RUNTIME)
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-copies.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-machine-copies.ben
+	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD=build BENDER_WPO_MACHINE_ARM64_FAST=1 BENDER_WPO_MACHINE_NAN_CHAIN=1 $(BENDER_TARGET) --no-jit test/suite-wpo-physical-arm64.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-machine-arm64.ben
 	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-machine-arm64.py
 

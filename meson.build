@@ -692,6 +692,7 @@ install_data(
   'tools/wpo/inline-feedback.ben',
   'tools/wpo/early-machine-c.ben',
   'tools/wpo/early-machine-nan.ben',
+  'tools/wpo/early-machine-copies.ben',
   'tools/wpo/aot-machine-frame.ben',
   'tools/wpo/aot-machine-plan.ben',
   'tools/wpo/aot-machine-span.ben',
