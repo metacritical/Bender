@@ -249,6 +249,8 @@ test-wpo-physical-arm64: $(NATIVE_TEST_RUNTIME)
 
 test-wpo-loop-array: $(NATIVE_TEST_RUNTIME)
 	CC='$(HOSTCC)' WPO_LOOP_ARRAY_CLIBS='$(CLIBS)' sh test/wpo-loop-array.sh
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-loop-layout.ben
+	CC='$(HOSTCC)' WPO_LOOP_ARRAY_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-loop-layout.py
 
 test-wpo-inline-feedback: $(NATIVE_TEST_RUNTIME)
 	CC='$(HOSTCC)' sh test/wpo-inline-feedback.sh
