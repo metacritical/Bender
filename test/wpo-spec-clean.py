@@ -70,16 +70,30 @@ def main():
                 for name in ("bender", "libbender.a", "bender.h")}
 
     before = hashes()
+    controls = {}
     verify = "" if args.measure else " --verify-only"
     if args.pair_joins:
-        make("-k", "test-wpo-machine-c", "test-wpo-global-call", "test-install-aot", "test-bender-doc")
+        make("-k", "test-wpo-machine-c", "test-wpo-global-call", "test-wpo-early-live",
+             "test-wpo-early-tier", "test-wpo-loop-array", "test-install-aot", "test-bender-doc")
         if args.measure:
+            source = Path("bench/wpo_join_control.c")
+            binary = out / "join-control"
+            cmd = ["/usr/bin/cc", "-std=c99", "-O2", "-ffp-contract=off", "-fno-fast-math",
+                   "-frounding-math", "-ftrapping-math", "-Wall", "-Wextra", "-Werror",
+                   str(source), "-o", str(binary)]
+            commands.append(cmd)
+            subprocess.run(cmd, check=True, env=env)
             cmd = ["make", "-s", "NATIVE_EXECUTORS=1", "bench-wpo-join-live"]
             commands.append(cmd)
             with (out / "joins.csv").open("xb") as stream:
                 subprocess.run(cmd, stdout=stream, check=True, env=env)
-            subprocess.run(["python3", "-B", "bench/wpo_join_report.py", out / "joins.csv"],
-                           check=True, env=env)
+            commands.append([str(binary)])
+            with (out / "control.csv").open("xb") as stream:
+                subprocess.run(commands[-1], stdout=stream, check=True, env=env)
+            subprocess.run(["python3", "-B", "bench/wpo_join_report.py", out / "joins.csv",
+                            "--control", out / "control.csv"], check=True, env=env)
+            controls = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                        for p in (source, binary, out / "joins.csv", out / "control.csv")}
     elif args.finite_index:
         make("-k", "test-wpo-layout-report", "test-wpo-loop-array", "test-wpo-machine-c",
              "test-wpo-global-call", "test-install-aot", "test-bender-doc")
@@ -133,8 +147,10 @@ def main():
     if (hashes() != before or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != rev
             or subprocess.check_output(["git", "status", "--porcelain"])):
         raise RuntimeError("build inputs changed during qualification")
-    (out / "build.json").write_text(json.dumps(dict(revision=rev, compiler=version, sha256=before,
-                                                   commands=commands), indent=2) + "\n")
+    receipt = dict(revision=rev, compiler=version, sha256=before, commands=commands)
+    if controls:
+        receipt["pair_join_files"] = controls
+    (out / "build.json").write_text(json.dumps(receipt, indent=2) + "\n")
 
 
 if __name__ == "__main__":

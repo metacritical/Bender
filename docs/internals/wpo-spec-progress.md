@@ -162,7 +162,7 @@ output directory:
 
 ```sh
 python3 -B test/wpo-spec-clean.py --pair-joins --measure --out ../join-run
-python3 -B bench/wpo_join_report.py ../join-run/joins.csv
+python3 -B bench/wpo_join_report.py ../join-run/joins.csv --control ../join-run/control.csv
 ```
 
 Both arms use `early-tier` and the same original source. The VM threshold
@@ -171,6 +171,9 @@ Twelve alternating blocks each measure 20,000 calls per arm. The report
 requires the analytical checksum, zero VM attempts, at least 90% native
 hits per machine sample. The clean driver checks compiler and runtime
 hashes before and after the run. Timings include standalone tier dispatch.
+The separate strict C99 process prebuilds the same inputs, checks each
+result, and times 12 batches of indirect calls to a non-inlined function.
+The C median provides context only. Paired wins compare the two Bender arms.
 
 ## Transitive calls in the portable backend
 

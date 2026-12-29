@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench"))
-from wpo_join_report import summarize
+from wpo_join_report import control, summarize
 
 
 class JoinTimings(unittest.TestCase):
@@ -18,6 +18,16 @@ class JoinTimings(unittest.TestCase):
     def test_summary(self):
         self.assertEqual(summarize(self.rows), dict(vm_ms=2, machine_c_ms=2, wins=4, ties=4,
                                                    hits=216000, misses=24000))
+
+    def test_control(self):
+        rows = ["block,calls,checksum,c_ms", *[f"{i},20000,200040000,{i + 1}" for i in range(12)]]
+        self.assertEqual(control(rows), 6.5)
+        for changed in [rows[:-1], rows[1:], rows + rows[-1:],
+                        *[[rows[0], first, *rows[2:]] for first in
+                          ("1,20000,200040000,1", "0,19999,200040000,1", "0,20000,200040001,1",
+                           "0,20000,200040000,nan", "0,20000,200040000,0")]]:
+            with self.assertRaises(ValueError):
+                control(changed)
 
     def test_coverage(self):
         for rows in (self.rows[:-1], self.rows[1:], self.rows + self.rows[1:2]):

@@ -1,9 +1,9 @@
 """AI-authored offline checks for the paired standalone join experiment."""
 import csv
+import argparse
 import math
 from pathlib import Path
 from statistics import median
-import sys
 
 
 HEADER = ("block,order,calls,checksum,vm_ms,machine_c_ms,vm_hits,vm_misses,"
@@ -35,6 +35,32 @@ def summarize(lines):
                 hits=sum(hits), misses=sum(misses))
 
 
+def control(lines):
+    """Separate process; no paired wins against either Bender arm."""
+    rows = csv.reader(lines, strict=True)
+    if next(rows, None) != ["block", "calls", "checksum", "c_ms"]:
+        raise ValueError("unexpected C control columns")
+    times = []
+    for block, row in enumerate(rows):
+        if len(row) != 4 or row[:3] != [str(block), "20000", "200040000"]:
+            raise ValueError(f"unexpected C control work at block {block}")
+        elapsed = float(row[3])
+        if not math.isfinite(elapsed) or elapsed <= 0:
+            raise ValueError(f"invalid C timing at block {block}")
+        times.append(elapsed)
+    if len(times) != 12:
+        raise ValueError("expected twelve C control samples")
+    return median(times)
+
+
 if __name__ == "__main__":
-    with Path(sys.argv[1]).open(newline="", encoding="ascii") as stream:
-        print(summarize(stream))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("pairs", type=Path)
+    parser.add_argument("--control", type=Path)
+    args = parser.parse_args()
+    with args.pairs.open(newline="", encoding="ascii") as stream:
+        report = summarize(stream)
+    if args.control:
+        with args.control.open(newline="", encoding="ascii") as stream:
+            report["c_ms"] = control(stream)
+    print(report)
