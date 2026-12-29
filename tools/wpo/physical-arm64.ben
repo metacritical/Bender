@@ -54,13 +54,27 @@ static int arm64_tick(Arm64PollState *s) {
 }
 ``)
 
-(defn- guarded-unit [export body args assembly polling]
+(def- view-state ``
+#include <stddef.h>
+#include <bender-native-poll.h>
+typedef struct Arm64PollState {
+    int hit;
+    int32_t polls;
+    BenderNativePollView view;
+} Arm64PollState;
+_Static_assert(sizeof(BenderAtomicInt) == 4 && offsetof(Arm64PollState, polls) == 4 &&
+               offsetof(Arm64PollState, view.auto_suspend) == 8 &&
+               offsetof(Arm64PollState, view.quantum) == 16 &&
+               offsetof(Arm64PollState, view.remaining) == 24, "poll view layout");
+``)
+
+(defn- guarded-unit [export body args assembly polling visible]
   (def text @"")
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
   (out preamble)
   (out c/context-c)
   (out platform-checks)
-  (when polling (out poll-state))
+  (when polling (out (if visible view-state poll-state)))
   # The raw body and its labels are local to this translation unit/object.
   # One exported entry is available, with the same call shape as the C backend.
   (out "__asm__(")
@@ -94,7 +108,14 @@ static int arm64_tick(Arm64PollState *s) {
   (out "    __asm__ volatile(\"mrs %0, fpsr\" : \"=r\"(fpsr) :: \"memory\");")
   (if polling
     (do (out "    if (!context->poll_room) return 0;")
-        (out "    Arm64PollState state = {0, 0, arm64_tick, context};"))
+        (if visible
+          (do
+            (out "    Arm64PollState state = {0};")
+            (out "    int available = bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION, sizeof state.view, &state.view);")
+            # FPSR is caller-saved. Acquisition is invisible on both paths.
+            (out "    __asm__ volatile(\"msr fpsr, %0\" :: \"r\"(fpsr) : \"memory\");")
+            (out "    if (!available || !state.view.auto_suspend || !state.view.quantum || !state.view.remaining) return 0;"))
+          (out "    Arm64PollState state = {0, 0, arm64_tick, context};")))
     (out "    int hit = 0;"))
   (out "    double result = " export "_body(" (if polling "&state" "&hit")
        #@(map (fn [kind i] (string ", " (call-arg kind i))) args (range (length args))) ");")
@@ -118,7 +139,7 @@ static int arm64_tick(Arm64PollState *s) {
   (and bits (= (band (bits 0) 0x7f) 0x7f) (>= (bits 1) 0xf0)
        (or (> (bits 1) 0xf0) (some pos? (slice bits 2)))))
 
-(defn- build [plan export &opt polls]
+(defn- build [plan export &opt polls visible]
   (def cfg (plan :cfg))
   (def path (cfg :path))
   (need (= :arm64 (get-in plan [:allocation :target])) :machine-arm64-target)
@@ -138,9 +159,12 @@ static int arm64_tick(Arm64PollState *s) {
   # a root, and ensure the default volatile allocation leaves no live register.
   (each point (values (fresh :points))
     (need (empty? (point :gc-roots)) :machine-arm64-root)
-    (each id (point :live-through)
-      (need (= :stack (get-in plan [:allocation :homes id :kind])) :machine-arm64-poll-spill)))
-  (def replay (physical/assign (assoc plan :liveness fresh) :arm64 {} (plan :register-budget)))
+    (unless visible
+      (each id (point :live-through)
+        (need (= :stack (get-in plan [:allocation :homes id :kind])) :machine-arm64-poll-spill))))
+  (def replay (if visible
+                (physical/assign-poll-view (assoc plan :liveness fresh) (plan :register-budget))
+                (physical/assign (assoc plan :liveness fresh) :arm64 {} (plan :register-budget))))
   (need (and (= (replay :cfg) cfg) (= (replay :allocation) (plan :allocation)))
         :machine-arm64-physical)
   (each block (cfg :blocks)
@@ -148,24 +172,27 @@ static int arm64_tick(Arm64PollState *s) {
       (need (not (nan-literal? (get-in ins [:literal :number-bits]))) :machine-arm64-nan-literal)))
   (def spill-bytes (get-in plan [:allocation :stack-bytes]))
   (def frame (+ spill-bytes (* 16 (math/ceil (/ (asm/snapshot-slots cfg) 2)))))
-  (def total (+ frame (if polls 32 0)))
+  (def callback (and polls (not visible)))
+  (def total (+ frame (if callback 32 0)))
   (need (<= total 4096) :machine-arm64-frame)
   (def body (string "L" export "_raw"))
-  (def assembly (asm/emit cfg body args spill-bytes frame polls))
+  (def assembly (asm/emit cfg body args spill-bytes frame fresh callback visible))
   {:ok true :symbol export :root path :paths [path] :args args :result :number :sites sites
-   :cflags ["-std=c11" #@c/cflags] :c (guarded-unit export body args assembly polls)
+   :cflags ["-std=c11" #@c/cflags] :c (guarded-unit export body args assembly polls visible)
    :assembly assembly :frame-bytes total})
 
 (defn emit-deferred
   `Additional opt-in for scalar loops with independently verified original
    edge-to-PC mappings. The callback may only check cumulative room without
    consuming polls, collecting, mutating FP state or reentering the VM.
-   The caller commits the returned count once on success.`
-  [plan polls]
+   The caller commits the returned count once on success. With visible=true
+   use the current VM's poll view at every edge and the supplied VM room
+   callback only for final validation. No custom per-edge policy is allowed.`
+  [plan polls &opt visible]
   (try
     (do
       (need (and (true? (plan :ok)) polls) :machine-arm64-polls)
-      (build plan "bender_ssa_arm64" polls))
+      (build plan "bender_ssa_arm64" polls visible))
     ([reason] {:ok false :reason (if (keyword? reason) reason :machine-arm64-input)})))
 
 (defn emit

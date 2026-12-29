@@ -678,7 +678,10 @@ build/bender-jit-indexed.h: src/include/bender-jit-indexed.h
 build/bender-jit-c-leaf.h: src/include/bender-jit-c-leaf.h
 	cp $< $@
 
-build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER) $(BENDER_JIT_HEADERS:src/include/%=build/%) $(BENDER_BUILD_MODE_STAMPS)
+build/bender-native-poll.h: src/include/bender-native-poll.h
+	cp $< $@
+
+build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER) $(BENDER_JIT_HEADERS:src/include/%=build/%) build/bender-native-poll.h $(BENDER_BUILD_MODE_STAMPS)
 	$(RUN) ./$(BENDER_TARGET) tools/patch-header.ben src/include/bender.h $(BENDERCONF_HEADER) $@ $(if $(filter 1,$(NO_JIT)),--no-jit)
 ifneq ($(NATIVE_EXECUTORS_OFF),)
 	{ printf '/* make NATIVE_EXECUTORS=0: this runtime has no native executor tier. */\n#ifndef BENDER_NO_NATIVE_EXECUTORS\n#define BENDER_NO_NATIVE_EXECUTORS 1\n#endif\n'; cat $@; } > $@.tmp && mv -f $@.tmp $@

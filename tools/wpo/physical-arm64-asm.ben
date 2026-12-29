@@ -52,12 +52,21 @@
 (defn- edge-copies [ins]
   (filter |(or (not= ($ :op) :move) (not= ($ :from) ($ :to))) (ins :parallel)))
 
+(defn- independent? [copies]
+  # If no destination is a source, serial moves implement the parallel
+  # assignment. Keep the snapshot path for aliases and checked conversions.
+  (def sources @{})
+  (each move copies (put sources (move :from) true))
+  (all |(and (= :move ($ :op)) (not (sources ($ :to)))) copies))
+
 (defn snapshot-slots [cfg]
   (var largest 1)
   (each block (cfg :blocks)
     (each ins (block :instructions)
       (when (= :parallel-copy (ins :op))
-        (set largest (max largest (length (edge-copies ins)))))))
+        (def copies (edge-copies ins))
+        (unless (independent? copies)
+          (set largest (max largest (length copies)))))))
   (if (> largest 1) largest 0))
 
 (defn- simultaneous [line miss copies snapshot]
@@ -70,7 +79,9 @@
             (read-bits line src)
             (when (= :unbox-number op) (require-number line miss "x16"))
             (write-bits line dst))))
-    (do
+    (if (independent? copies)
+      (each move copies (move-home line (move :from) (move :to)))
+     (do
       # A private, reused snapshot area also handles reg/stack cycles.
       # Read and validate all sources before writing any destination.
       (eachp [i move] copies
@@ -79,7 +90,7 @@
         (line "str x16, " (address (+ snapshot (* i 8)))))
       (eachp [i move] copies
         (line "ldr x16, " (address (+ snapshot (* i 8))))
-        (write-bits line (move :to))))))
+        (write-bits line (move :to)))))))
 
 (defn- incoming [args frame]
   # Private AAPCS64 leaf: x0 is the status pointer. All user args are
@@ -96,7 +107,7 @@
            (let [byte offset] (+= offset 8) {:kind :stack :offset byte})))
        args))
 
-(defn- scalar [line miss ins]
+(defn- scalar [line miss ins flags-only]
   (def {:op op :scalar p :literal literal} ins)
   (unless (and (= :const op) (or (function? (literal :value)) (cfunction? (literal :value))))
     (each {:home home :reg r} (p :loads) (line "ldr " r ", " (address (home :offset))))
@@ -133,12 +144,21 @@
       (comparison op)
       (do
         (line "fcmp " left ", " right)
+        (when flags-only (break nil))
         (line "cset " dst ", " (comparison op))
         (line "movk " dst ", #0xfff9, lsl #48")))
     (each {:home home :reg r} (p :stores) (line "str " r ", " (address (home :offset))))))
 
-(defn- branch [line ins block-label following]
+(defn- branch [line ins block-label following condition]
   (def [yes no] (ins :targets))
+  (when condition
+    # Use local conditional targets even for large CFGs. The immediately
+    # preceding FCMP supplies flags and its Boolean dies at this branch.
+    (line "b." condition " 1f")
+    (line "b " (block-label no))
+    (line "1:")
+    (unless (= following yes) (line "b " (block-label yes)))
+    (break nil))
   (when (= :boxed (get-in ins [:uses 0 :storage]))
     (def p (ins :scalar))
     (each {:home home :reg r} (p :loads) (line "ldr " r ", " (address (home :offset))))
@@ -187,7 +207,34 @@
                 2 (when (has-key? hints id) (successors (if (hints id) 0 1)))))))
   result)
 
-(defn emit [cfg name args spill-bytes frame &opt polling]
+(defn- visible-poll [line miss]
+  # Aligned 32-bit LDR is an atomic relaxed load on AArch64. Even when
+  # quantum scheduling is disabled every original poll observes suspend.
+  # w4 is private until a successful return; the VM budget is read-only.
+  (line "ldr w16, [x1]")
+  (line "cbnz w16, 1f")
+  (line "add w4, w4, #1")
+  (line "cmp w4, #16, lsl #12")
+  (line "b.hi 1f")
+  (line "ldr w16, [x2]")
+  (line "cbz w16, 2f")
+  (line "ldr w16, [x3]")
+  (line "cmp w16, w4")
+  (line "b.gt 2f")
+  (line "1:")
+  (line "b " miss)
+  (line "2:"))
+
+(defn- branch-condition [instructions outgoing]
+  (when (and (>= (length instructions) 2) (= :branch ((last instructions) :op)))
+    (def producer (instructions (- (length instructions) 2)))
+    (def condition (comparison (producer :op)))
+    (def test (get-in (last instructions) [:uses 0]))
+    (when (and condition (= test (get-in producer [:defs 0]))
+               (not (has-value? outgoing (test :id))))
+      condition)))
+
+(defn emit [cfg name args spill-bytes frame live &opt polling visible]
   (def text @"")
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
   (defn line [& pieces] (out "\t" #@pieces))
@@ -220,31 +267,42 @@
   (eachp [position id] order
     (def following (get order (inc position)))
     (out (block-label id) ":")
-    (each ins (get-in cfg [:blocks id :instructions])
+    (def instructions (get-in cfg [:blocks id :instructions]))
+    (def condition (branch-condition instructions ((live :out) id)))
+    (eachp [index ins] instructions
       (case (ins :op)
         :entry
-        (each {:from src :to dst} (ins :after)
-          (move-home line (inputs ((src :location) 1)) dst))
+        (do
+          (each {:from src :to dst} (ins :after)
+            (move-home line (inputs ((src :location) 1)) dst))
+          # x1..x4 become free after the ABI moves. None is allocatable
+          # or used by the spill/parallel-copy scratch sequences.
+          (when visible
+            (line "ldp x1, x2, [x0, #8]")
+            (line "ldr x3, [x0, #24]")
+            (line "mov w4, wzr")))
         :return
         (do
           (move-home line (get-in ins [:before 0 :from]) {:kind :register :class :fp :reg :d0})
           (line "mov w16, #1")
+          (when visible (line "str w4, [x0, #4]"))
           (line "str w16, [" (if polling "x19" "x0") "]")
           (line "b " exit))
         :poll
-        (do
+        (if visible (visible-poll line miss)
+         (do
           (unless polling (error :machine-arm64-safepoint))
           (line "mov x0, x19")
           (line "ldr x16, [x19, #8]")
           (line "blr x16")
           (line "cbnz w0, 1f")
           (line "b " miss)
-          (line "1:"))
-        :branch (branch line ins block-label following)
+          (line "1:")))
+        :branch (branch line ins block-label following condition)
         :jump (unless (= following ((ins :targets) 0))
                 (line "b " (block-label ((ins :targets) 0))))
         :parallel-copy (simultaneous line miss (edge-copies ins) spill-bytes)
-        (scalar line miss ins))))
+        (scalar line miss ins (and condition (= index (- (length instructions) 2)))))))
   (out miss ":")
   (line "fmov d0, xzr")
   (out exit ":")

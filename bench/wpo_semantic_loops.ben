@@ -19,7 +19,10 @@
     (assert (not (empty? (get-in native [:selection :branch-hints])))))
   (cond
     (= "1" (os/getenv "BENDER_WPO_MACHINE_ARM64_LOOPS"))
-    (assert (= :arm64 (native :backend)) "physical benchmark must use the ARM64 backend")
+    (do
+      (assert (= :arm64 (native :backend)) "physical benchmark must use the ARM64 backend")
+      (assert (= (= "1" (os/getenv "BENDER_WPO_MACHINE_POLL_VIEW"))
+                 (get-in native [:selection :poll-view]))))
     (= "1" (os/getenv "BENDER_WPO_MACHINE_C"))
     (assert (= :machine-c (native :backend)) "machine benchmark must use machine emission"))
   (def inputs (map (fn [offset] [(- n offset)]) (range calls)))

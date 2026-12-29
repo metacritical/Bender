@@ -64,6 +64,10 @@
        (+ (if (>= a b) 16 0) (if (not= a b) 32 0))))
 `)
 (def comparisons (emit "comparisons" (captured-plan compare-source [:number :number])))
+(assert (string/find "fcmp " (comparisons :assembly)))
+(assert (nil? (string/find "cset " (comparisons :assembly))))
+(assert (string/find "b.mi " (branches :assembly)))
+(assert (string/find "lsr x16" (branches :assembly))) # arbitrary boxed condition
 
 # Distinct results from 22 producers stay live until reduction. This spills
 # under the default register budget and also uses stack-passed FP arguments.
@@ -87,6 +91,25 @@
 (defn row [id block op value-type args &opt fields]
   (merge {:id id :block block :op op :type value-type :args args :pc id :line 1 :column 1}
          (or fields {})))
+
+# A second branch reuses the exact predicate in a successor. The first
+# comparison must still write the live Boolean, including on a spill.
+(def reused-source "(fn [a b] (def p (< a b)) (if p (if p a b) b))")
+(def reused-graph
+  {:path [0] :blocks [{:id 0 :succ [1 2]} {:id 1 :succ [3 4]} {:id 2 :succ []}
+                     {:id 3 :succ []} {:id 4 :succ []}]
+   :values [(row 0 0 :param :number [] {:index 0})
+            (row 1 0 :param :number [] {:index 1})
+            (row 2 0 :lt :boolean [0 1])
+            (row 3 0 :branch :bottom [2])
+            (row 4 1 :branch :bottom [2])
+            (row 5 2 :return :bottom [1])
+            (row 6 3 :return :bottom [0])
+            (row 7 4 :return :bottom [1])]})
+(def reused
+  (emit "reused" (physical/plan reused-graph [:number :number :boxed nil nil nil nil nil]
+                 {:entry (abi [:number :number]) :numeric-ops {2 true}} :arm64 {} stack-only)))
+(assert (string/find "cset " (reused :assembly)))
 
 # Both phis read on the same edge. One transfer boxes, and the original
 # numeric values remain independent even with every vreg assigned a spill.
@@ -128,6 +151,7 @@
 (assert (= :machine-arm64-polls ((arm/emit-deferred with-poll {[1 3] 5}) :reason)))
 (assert (= :machine-arm64-polls ((arm/emit-deferred with-poll {[2 3] 4}) :reason)))
 (assert (= :machine-arm64-root ((arm/emit-deferred with-poll {[1 3] 4}) :reason)))
+(assert (= :machine-arm64-root ((arm/emit-deferred with-poll {[1 3] 4} true) :reason)))
 (assert (= :machine-arm64-polls ((arm/emit-deferred leaf-plan {}) :reason)))
 
 (when (and (os/getenv "BENDER_MACHINE_BUILD") (= :aarch64 (os/arch))
@@ -135,8 +159,8 @@
   (def build (os/getenv "BENDER_MACHINE_BUILD"))
   (def scratch (fresh-root "bender-physical-arm64"))
   (array/push scratch-roots scratch)
-  (def artifacts [leaf constant branches comparisons spill mixed copies])
-  (def sources [leaf-source constant-source branch-source compare-source spill-source mixed-source copies-source])
+  (def artifacts [leaf constant branches comparisons spill mixed copies reused])
+  (def sources [leaf-source constant-source branch-source compare-source spill-source mixed-source copies-source reused-source])
   (def files (map (fn [artifact]
                     (def path (string scratch "/" (artifact :symbol) ".c"))
                     (spit path (artifact :c))
