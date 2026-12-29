@@ -16,7 +16,7 @@
 #    every known call site passes; a call's result takes the callee's return
 #    kind (its hint, or the kind every `ret` agrees on, through tail calls);
 #  - a private Spec result only fills in an unknown return kind, and never
-#    replaces a hint or contradicts a known return.
+#    replaces a hint or contradicts a kind observed on a resolved return path.
 # At a control-flow join, a slot keeps its kind only if the incoming states agree.
 (import ./native-tvec-decode :as dec)
 
@@ -30,6 +30,11 @@
   (if extra-tvec
     {"double-array" :f64 "float-array" :f32 "int-array" :s32}
     {"double-array" :f64 "float-array" :f32}))
+
+# Keep possible return evidence separate from unanimous kind candidates.
+# An unknown path contributes no bits; it cannot erase another path's bits.
+(def- evidence-bits {:f64 1 :f32 2 :s32 4 :non-vector 8})
+(defn- merge-evidence [a b] (bor (or a 0) (or b 0)))
 
 (defn- param-hints [h]
   (def out @[])
@@ -79,10 +84,13 @@
 (defn- infer [defs call-map extern-maps spec-rets]
   (def n (length defs))
   (def rows (map (fn [info] (rows-of (info :d))) defs))
+  (def arities (map (fn [info] (or (get-in info [:d :arity]) 0)) defs))
   (def hinted-params (map (fn [info] (param-hints (info :hint))) defs))
   (def hinted-rets (map (fn [info] (if (dictionary? (info :hint)) (hint-kinds ((info :hint) :returns)) nil)) defs))
   (def params (map (fn [h] (array/slice h)) hinted-params))
   (def rets (array/slice hinted-rets))
+  (def arg-evidence (when spec-rets (map (fn [h] (map |(evidence-bits $) h)) hinted-params)))
+  (def ret-evidence (when spec-rets (map |(evidence-bits $) hinted-rets)))
   (def kinds (array/new-filled n nil))
   # AI-authored: resolve closure parent links via callgraph's pre-order def
   # tree and track immutable upvalue slots so module-level `def` typed
@@ -133,49 +141,63 @@
     (def tid (get (get call-map id) pc))
     (def kind (if tid (rets tid) (constructor-kinds (callee-name id pc))))
     (if (= kind :nil-return) nil kind))
-  (defn slot-kinds [id]
-    # Forward dataflow: pc -> {slot kind} before the pc; a join keeps a slot
-    # only where both sides agree.
+  (defn call-evidence [id pc]
+    (def tid (get (get call-map id) pc))
+    (if tid (ret-evidence tid) (evidence-bits (constructor-kinds (callee-name id pc)))))
+  (defn slot-kinds [id evidence?]
+    # Unanimous kinds can only disappear at an initialized join; evidence
+    # bits can only accumulate. Revisit changed inputs until the worklist
+    # empties, including paths reached by long chains of backward edges.
     (def rs (rows id))
     (def at @{})
     (when rs
       (def entry @{})
-      (def arity (or (get-in defs [id :d :arity]) 0))
-      (for i 0 arity (if (get (params id) i) (put entry i (get (params id) i))))
+      (def initial (if evidence? (arg-evidence id) (params id)))
+      (for i 0 (arities id) (put entry i (get initial i)))
       (put at 0 entry)
-      (var changed true)
-      (var rounds 0)
-      (while (and changed (< rounds 64))
-        (set changed false)
-        (++ rounds)
-        (each r rs
-          (def st (at (r :pc)))
-          (when st
-            (def out (table/clone st))
-            (def op (r :op))
-            (each s (r :defs)
-              (def k (case op
-                       'movn (st ((r :uses) 0))
-                       'ldu (when extra-tvec
-                              (def o (resolve-up id ((r :args) 1) ((r :args) 2)))
-                              (if (and o (nil? (mutated-env o))) (env-kinds o) nil))
-                       'call (call-kind id (r :pc))
-                       'call1 (call-kind id (r :pc))
-                       'callk (call-kind id (r :pc))
-                       'calli (call-kind id (r :pc))
-                       nil))
-              (put out s k))
-            (each s (r :may-defs) (put out s nil))
-            (each succ (r :successors)
-              (def old (at succ))
-              (def new (if old
-                         (do (def j @{})
-                           (eachp [s k] old (if (= k (out s)) (put j s k)))
-                           j)
-                         out))
-              (unless (and old (deep= old new))
-                (put at succ new)
-                (set changed true)))))))
+      (def pending (if (empty? rs) @[] @[0]))
+      (def queued @{0 true})
+      (while (not (empty? pending))
+        (def pc (array/pop pending))
+        (put queued pc nil)
+        (def r (rs pc))
+        (def st (at pc))
+        (def out (table/clone st))
+        (def op (r :op))
+        (each s (r :defs)
+          (def k (cond
+                   (or (= op 'movn) (and evidence? (= op 'movf))) (st ((r :uses) 0))
+                   (or (= op 'call) (= op 'call1) (= op 'callk) (= op 'calli))
+                   (if evidence? (call-evidence id pc) (call-kind id pc))
+                   evidence? (case op 'ldn (evidence-bits :non-vector)
+                                         'ldt (evidence-bits :non-vector)
+                                         'ldf (evidence-bits :non-vector)
+                                         'ldi (evidence-bits :non-vector)
+                                         nil)
+                   (and extra-tvec (= op 'ldu))
+                   (do (def o (resolve-up id ((r :args) 1) ((r :args) 2)))
+                       (if (and o (nil? (mutated-env o))) (env-kinds o)))
+                   nil))
+          (put out s k))
+        # A possible clobber loses unanimity, but the unchanged path can
+        # still carry contrary evidence.
+        (unless evidence? (each s (r :may-defs) (put out s nil)))
+        (each succ (r :successors)
+          (def old (at succ))
+          (def new
+            (cond
+              (nil? old) out
+              evidence? (do (def j (table/clone old))
+                            (eachp [s k] out (put j s (merge-evidence (j s) k)))
+                            j)
+              (do (def j @{})
+                  (eachp [s k] old (if (= k (out s)) (put j s k)))
+                  j)))
+          (unless (and old (deep= old new))
+            (put at succ new)
+            (unless (queued succ)
+              (put queued succ true)
+              (array/push pending succ))))))
     at)
   (var changed true)
   (var rounds 0)
@@ -183,14 +205,20 @@
     (set changed false)
     (++ rounds)
     (def seen-args (map (fn [_] @{}) defs))
+    (def seen-evidence (when spec-rets (map (fn [_] @{}) defs)))
     (for id 0 n
-      (def k (slot-kinds id))
+      (def k (slot-kinds id false))
+      (def observed (when spec-rets (slot-kinds id true)))
       (put kinds id k)
       (def rs (rows id))
+      (unless rs
+        (each tid (values (or (get call-map id) {}))
+          (put (seen-args tid) :opaque true)))
       (when rs
         (var rk :none)
         (def candidate (get spec-rets id))
         (var candidate-status nil)
+        (var returned (or (evidence-bits (hinted-rets id)) 0))
         (each r rs
           (def op (r :op))
           (def pc (r :pc))
@@ -200,15 +228,23 @@
             (def args (if (= op 'call1) [[pc ((r :args) 2)]]
                         (if (or (= op 'call) (= op 'tcall)) (push-args rs pc) nil)))
             (if args
-              (for i 0 (length args)
+              (for i 0 (arities tid)
                 (def t (seen-args tid))
-                (def [apc aslot] (args i))
-                (def ak (get (k apc) aslot))
-                (put t i (if (has-key? t i) (if (= (t i) ak) ak nil) ak)))
+                (def arg (get args i))
+                (def ak (or (when arg (get-in k arg)) :unknown-arg))
+                # A table drops nil values. Store disagreement and missing
+                # evidence explicitly so a later site cannot restart a vote.
+                (def prev (t i))
+                (put t i (if (and prev (not= prev ak)) :unknown-arg ak))
+                (when (and spec-rets arg)
+                  (def obs (get-in observed arg))
+                  (when obs
+                    (def seen (seen-evidence tid))
+                    (put seen i (merge-evidence (seen i) obs)))))
               (put (seen-args tid) :opaque true)))
-          # Keep known nil separate from unknown in return summaries only.
-          # The extra tail-call evidence is used when checking Spec results;
-          # the ordinary analysis keeps its previous return rules.
+           # Keep the ordinary return rules when the Spec pass is off.
+           # The extra tail-call evidence is used when checking Spec results;
+           # nil-return never becomes a published vector kind.
           (def rv (case op
                     'ret (get (k pc) ((r :args) 0))
                     'retn (if spec-rets :nil-return)
@@ -216,25 +252,47 @@
                     :skip))
           (if (not= rv :skip)
             (do
+              (when (and spec-rets (observed pc))
+                (def obs (case op
+                           'ret (get (observed pc) ((r :args) 0))
+                           'retn (evidence-bits :non-vector)
+                           'tcall (call-evidence id pc)))
+                (set returned (merge-evidence returned obs)))
               (if candidate
                 (if (k pc)
                   (if (if rv (not= rv candidate))
                     (set candidate-status :conflict)
                     (if (nil? candidate-status) (set candidate-status :seen)))))
               (set rk (if (= rk :none) rv (if (= rk rv) rk nil))))))
+        (when spec-rets
+          # These summaries never read a Spec nomination.
+          (def mask (when (not= returned 0) returned))
+          (when (not= mask (ret-evidence id)) (put ret-evidence id mask) (set changed true)))
         (when (nil? (hinted-rets id))
-          (def nr (if (= rk :none) nil (if rk rk (if (= candidate-status :seen) candidate))))
+          (def usable (and (= candidate-status :seen)
+                           (= returned (band returned (evidence-bits candidate)))))
+          (def nr (if (= rk :none) nil (or rk (when usable candidate))))
           (when (not= nr (rets id)) (put rets id nr) (set changed true)))))
     # Unhinted parameters: the kind every known call site passes. A function
     # with no known call site keeps its hints only.
     (for tid 0 n
       (def t (seen-args tid))
-      (def arity (or (get-in defs [tid :d :arity]) 0))
+      (def arity (arities tid))
       (def np (array/slice (hinted-params tid)))
       (for i 0 arity
         (if (nil? (get np i))
-          (put np i (if (or (t :opaque) (not (has-key? t i))) nil (t i)))))
-      (unless (deep= np (params tid)) (put params tid np) (set changed true)))
+          (put np i (unless (or (t :opaque) (= (t i) :unknown-arg)) (t i)))))
+      (unless (deep= np (params tid)) (put params tid np) (set changed true))
+      (when spec-rets
+        (def hints (hinted-params tid))
+        (def seen (seen-evidence tid))
+        (def observed @[])
+        (for i 0 arity
+          (def mask (merge-evidence (evidence-bits (get hints i)) (seen i)))
+          (array/push observed (when (not= mask 0) mask)))
+        (unless (deep= observed (arg-evidence tid))
+          (put arg-evidence tid observed)
+          (set changed true))))
     (when extra-tvec
       (def next-env @{})
       (for oid 0 n
