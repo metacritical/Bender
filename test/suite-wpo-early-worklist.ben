@@ -136,6 +136,33 @@
 (assert (deep= expected-facts (shadow-infer protected-batch))
         "a rebound length cannot skip queued work or change its budget charge")
 
+# Reload with no disassembler and count key probes instead of timing a
+# large graph. Size checks must reject oversized inputs before iteration;
+# checking parameter order must not recount a growing array.
+(var probes 0)
+(defn counted-next [xs &opt i]
+  (++ probes)
+  (next xs i))
+(defn restricted-env []
+  (def env (make-env))
+  (put env *module-cache* (dyn *module-cache*))
+  (put env *module-make-env* (dyn *module-make-env*))
+  (put env 'make-env @{:value (fn [] (table/setproto @{} @{}))})
+  (put env 'next @{:value counted-next})
+  env)
+(def restricted-infer
+  (with-dyns [*module-cache* @{} *module-make-env* restricted-env]
+    (get-in (require "../tools/wpo/early-worklist") ['infer :value])))
+(def oversized (array/new-filled 32769 nil))
+(set probes 0)
+(assert (= :value-budget ((restricted-infer [(graph [] oversized)] 1) :reason)))
+(assert (<= 1 probes 93) "three bounded counts before value refusal")
+(def parameters (seq [i :range [0 1024]] (assoc (row i :param []) :index i)))
+(array/push parameters (row 1024 :return [0]))
+(set probes 0)
+(assert (= :work-budget ((restricted-infer [(graph [] parameters)] 1) :reason)))
+(assert (<= 1 probes 512) "parameter order check has no per-parameter scans")
+
 (def indexed (inter-index/index protected-batch (fn [_])))
 (defn run-inter [solve]
   (var work 0)

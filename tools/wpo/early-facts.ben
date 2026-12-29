@@ -49,12 +49,27 @@
         candidate (resume probe)]
     (when (= :dead (fiber/status probe)) candidate)))
 
+# AI-authored: NEXT on a concrete array or tuple checks an index against
+# the VM's count, even when its element is nil. Find the first absent key
+# without walking untrusted input before the solver checks its size budget.
+(defn- indexed-count [items]
+  (var lo 0)
+  (var hi 2147483647)
+  (while (< lo hi)
+    (def mid (+ lo (brshift (- hi lo) 1)))
+    (if (next items (dec mid))
+      (set lo (inc mid))
+      (set hi mid)))
+  lo)
+
 (defn collection-count
   `Size the worklists' concrete collections independently of ambient length.
-  When sandboxing denies disassembly, boot reduce counts via VM iteration.`
+  Without disassembly, use at most 31 key probes on indexed input. Only
+  the solver's own bounded graph dictionary needs iteration.`
   [items]
   (unless (if (indexed? items) true (dictionary? items)) (error :collection-count))
-  (if vm-length (vm-length items) (reduce (fn [n _] (inc n)) 0 items)))
+  (if vm-length (vm-length items)
+    (if (indexed? items) (indexed-count items) (reduce (fn [n _] (inc n)) 0 items))))
 
 (defn hash-safe-type?
   `True for proven VM types whose tuple-element hash cannot invoke a callback.`

@@ -207,6 +207,11 @@
 (assert (= 3 (fallback-count @[nil false 3]) (fallback-count [:a :b :c])
              (fallback-count @{:a false :b 2 :c nil :d 3}))
         "solver counts work without disassembly or a trusted length reference")
+(each n [0 1 2 3 127 128 129 1023 1024 1025 32767 32768 32769 262145]
+  (assert (= n (fallback-count (array/new-filled n nil)))
+          "key probes count nil slots at and beyond solver limits"))
+(assert (= 0 (fallback-count [])) "empty tuples have no first key")
+(assert (= 1 (fallback-count [nil])) "a nil element still has a key")
 
 (assert (deep= three (binary :add one two)) "numeric constants fold addition")
 (assert (deep= two (binary :sub three one)) "numeric constants fold subtraction")
