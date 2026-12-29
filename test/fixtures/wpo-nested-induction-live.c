@@ -10,6 +10,7 @@
 
 enum { CAPACITY = 96 };
 static unsigned turns;
+static BenderFunction *prefix;
 
 static unsigned long hits(void) {
 #if NESTED
@@ -35,9 +36,13 @@ static void replay(BenderFunction *fn, double low, double high, int rounds,
     Bender vec[2];
     unsigned long start = hits();
     unsigned start_turn = turns;
+#if SHADOW
+    unsigned long shadow_start = nxls_nested_shadows_;
+#endif
     bender_vm.quantum = 0;
     for (int side = 0; side < 2; side++) {
         for (int i = 0; i < CAPACITY; i++) data[side][i] = i - CAPACITY / 2;
+        if (fn == prefix) data[side][0] = (int32_t)high;
         /* The borrow API exposes float layouts; install the matching S32
          * tag on this fixture's int32_t backing store. */
         vec[side] = bender_tvec_borrow(data[side], length, 0, 0);
@@ -45,7 +50,8 @@ static void replay(BenderFunction *fn, double low, double high, int rounds,
         bender_gcroot(vec[side]);
         Bender args[] = {vec[side], bender_wrap_number(low), bender_wrap_number(high),
                          bender_wrap_integer(rounds), bender_wrap_number(bias)};
-        fibers[side] = bender_fiber(fn, 64, 5, args);
+        if (fn == prefix) args[1] = bender_wrap_integer(rounds);
+        fibers[side] = bender_fiber(fn, 64, fn == prefix ? 2 : 5, args);
         bender_gcroot(bender_wrap_fiber(fibers[side]));
     }
     for (;;) {
@@ -55,7 +61,7 @@ static void replay(BenderFunction *fn, double low, double high, int rounds,
         int flags = fetestexcept(FE_ALL_EXCEPT);
         int remaining = bender_vm.quantum_remaining;
         if (vm == BENDER_SIGNAL_ERROR) bender_gcroot(x);
-        assert(bender_native_register(fn, &SHIFT_CODE));
+        assert(bender_native_register(fn, fn == prefix ? &PREFIX_CODE : &SHIFT_CODE));
         BenderSignal native = resume(fibers[1], &y, budget);
         assert(vm == native && flags == fetestexcept(FE_ALL_EXCEPT));
         assert(remaining == bender_vm.quantum_remaining);
@@ -74,6 +80,9 @@ static void replay(BenderFunction *fn, double low, double high, int rounds,
             /* The first budget expires inside the first inner invocation.
              * Each completed body has retired exactly one read and store. */
             assert(hits() - start == (NESTED ? 2u * (unsigned)budget : 0u));
+#if SHADOW
+            if (fn == prefix) assert(nxls_nested_shadows_ == shadow_start + 1);
+#endif
         }
         for (int i = 0; i < fn->def->slotcount; i++) {
             Bender boxed = fibers[0]->data[fibers[0]->frame + i];
@@ -92,10 +101,13 @@ static void replay(BenderFunction *fn, double low, double high, int rounds,
 }
 
 int main(int argc, char **argv) {
-    assert(argc == 2 && !bender_init());
+    assert(argc == 3 && !bender_init());
 #ifdef SHIFT_SPEC
     /* Isolate nested induction from speculative outer range checks. */
     SHIFT_SPEC = 0;
+#endif
+#ifdef PREFIX_SPEC
+    PREFIX_SPEC = 0;
 #endif
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
@@ -119,6 +131,15 @@ int main(int argc, char **argv) {
     replay(shift, -0.0, 75, 2, 0, CAPACITY, 7, BENDER_SIGNAL_OK, -1);
     assert(turns && SHIFT_STRIP[2]);
     printf("Nested induction FP flags, successful accesses and frame recovery: %u turns\n", turns);
+    assert(!bender_dostring(env, argv[2], "prefix", NULL));
+    assert(bender_resolve(env, bender_csymbol("nested-prefix32!"), &fn));
+    prefix = bender_unwrap_function(fn);
+    unsigned prior = turns;
+    replay(prefix, 0, 75, 1, 0, CAPACITY, 6, BENDER_SIGNAL_OK, -1);
+    replay(prefix, 0, 75, 1, 0, CAPACITY, 7, BENDER_SIGNAL_OK, -1);
+    replay(prefix, 0, 5, 1, 0, 4, 0, BENDER_SIGNAL_ERROR, 0);
+    assert(turns > prior);
+    printf("Nested prefix generic-body recovery: %u turns\n", turns - prior);
     bender_deinit();
     return 0;
 }

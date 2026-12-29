@@ -134,6 +134,13 @@ first body instruction. The AI-authored Fannkuch control keeps S32
 flow and the outer induction switch on in both typed builds. It requires
 successful inner-loop accesses in a separate probe before taking timings.
 
+`BENDER_WPO_NESTED_SHADOW=1` additionally reuses both exact integer
+endpoints when the current strip already uses them for the comparison.
+The AI-authored guard retains the signed range and length checks. If
+either fact is missing it still checks both original doubles. The linked
+test reloads an endpoint from the mutated vector and compares generic
+body interruption, recovery and short-vector failures with the VM.
+
 On macOS ARM64 with Apple Clang and Python 3, use fresh output directories:
 
 ```sh
@@ -141,6 +148,8 @@ python3 -B test/wpo-spec-clean.py --induction --measure --out ../induction-run
 python3 -B bench/wpo_spec_report.py --induction ../induction-run ../induction.csv
 python3 -B test/wpo-spec-clean.py --nested --measure --out ../nested-run
 python3 -B bench/wpo_spec_report.py --nested ../nested-run ../nested.csv
+python3 -B test/wpo-spec-clean.py --shadow --measure --out ../shadow-run
+python3 -B bench/wpo_spec_report.py --shadow ../shadow-run ../shadow.csv
 python3 -B test/wpo-spec-clean.py --reuse --measure --out ../reuse-run
 python3 -B bench/wpo_spec_report.py --reuse ../reuse-run ../reuse.csv
 ```

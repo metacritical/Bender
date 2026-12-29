@@ -7,7 +7,7 @@ import statistics
 
 
 def export(directory, destination, storage=False, results=False, indices=False, variants=False,
-           reuse=False, induction=False, nested=False, forward=False):
+           reuse=False, induction=False, nested=False, forward=False, shadow=False):
     def read(path):
         return json.loads((directory / path).read_text())
 
@@ -34,8 +34,8 @@ def export(directory, destination, storage=False, results=False, indices=False, 
         forward_panel(build, panel)
     elif results or variants:
         result_panels(build, read("results.json"), None if variants else read("forward.json"), panel)
-    elif storage or indices or reuse or induction or nested:
-        extra = ("VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else
+    elif storage or indices or reuse or induction or nested or shadow:
+        extra = ("NESTED_SHADOW" if shadow else "VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else
                  "NESTED_INDUCTION" if nested else "INDUCTION" if induction else None)
         storage_panels(build, read("storage/results.json"), panel, extra)
     else:
@@ -104,7 +104,7 @@ def storage_panels(build, report, panel, extra=None):
         raise ValueError("storage run used a different compiler")
     experiments = (("fannkuch", "S32_FLOW"), ("nbody", "F64_FLOW"), ("k-nucleotide", "TABLE_REUSE"))
     if extra:
-        experiments = (("fannkuch" if extra in ("INDUCTION", "NESTED_INDUCTION") else "nbody", extra),)
+        experiments = (("fannkuch" if extra in ("INDUCTION", "NESTED_INDUCTION", "NESTED_SHADOW") else "nbody", extra),)
     for name, switch in experiments:
         data = report["workloads"][name]
         first = "native" if name == "k-nucleotide" else "ordinary"
@@ -116,6 +116,13 @@ def storage_panels(build, report, panel, extra=None):
             shared["BENDER_WPO_INDUCTION"] = "1"
             if data["probe"] != "nested induction indices":
                 raise ValueError("missing inner-loop evidence")
+        if extra == "NESTED_SHADOW":
+            shared.update(BENDER_WPO_INDUCTION="1", BENDER_WPO_NESTED_INDUCTION="1")
+            if (data["probe"] != "nested shadow entries" or builds["on-probe"]["accesses"] <= 0
+                    or builds["off"]["nested_sites"] <= 0
+                    or builds["on"]["nested_sites"] != builds["off"]["nested_sites"]
+                    or builds["on"]["native"] == builds["off"]["native"]):
+                raise ValueError("missing shadow execution or unmatched inner-loop lowering")
         if (set(data["median_ms"]) != set(arms) or data["events"] <= 0
                 or builds["on-probe"]["native"] != builds["on"]["native"]
                 or builds["on"]["source"] != builds["off"]["source"]
@@ -172,6 +179,7 @@ if __name__ == "__main__":
     group.add_argument("--reuse", action="store_true")
     group.add_argument("--induction", action="store_true")
     group.add_argument("--nested", action="store_true")
+    group.add_argument("--shadow", action="store_true")
     group.add_argument("--variants", action="store_true")
     args = parser.parse_args()
     export(**vars(args))

@@ -718,7 +718,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
       (emit-op out p pc row)
       (emit-jump out p (+ pc 1) (rows (+ pc 1)))
       ((typed-fn "native-loop-strip-induction.ben" 'nested-entry)
-       out pc inner-proof local (xb-label p body))
+       out pc inner-proof local (xb-label p body) ((p :int-facts) pc) lsi/shadow)
       (put targets body true)
       (out "goto " (pc-label p body) ";"))
     (if (targets pc) (out (pc-label p pc) ":;"))

@@ -33,7 +33,26 @@
   pass)
 (s/fdef nested-mixed-step32! :args (s/tuple (s/tvec :s32) number? number?) :ret number?)
 
+# Reload the bound from the same vector at each fresh inner entry.
+(defn nested-prefix32! [v rounds]
+  (var pass 0)
+  (while (< pass rounds)
+    (var i 0)
+    (def end (in v pass))
+    (while (< i end)
+      (put v i (+ 1 (in v i)))
+      (++ i))
+    (++ pass))
+  pass)
+(s/fdef nested-prefix32! :args (s/tuple (s/tvec :s32) number?) :ret number?)
+
 # Linked fixture cases
+(def prefix (tvec/from :s32 [2 3 -3 0]))
+(assert (= 3 (nested-prefix32! prefix 3)))
+(assert (deep= (tvec/to-array prefix) @[4 5 -2 1]))
+(def overflow (tvec/from :s32 [2 4 0 0]))
+(assert (not (first (protect (nested-prefix32! overflow 2)))))
+(assert (deep= (tvec/to-array overflow) @[4 6 1 1]))
 (def v (tvec/from :s32 [1 2 3 4 5 6]))
 (assert (= 3 (nested-shift32! v -0.0 2 2 0)))
 (assert (deep= (tvec/to-array v) @[3 3 4 4 5 6]))

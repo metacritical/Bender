@@ -21,6 +21,7 @@ def main():
     mode.add_argument("--reuse", action="store_true", help="qualify guarded f64 load reuse")
     mode.add_argument("--induction", action="store_true", help="qualify guarded S32 induction ranges")
     mode.add_argument("--nested", action="store_true", help="qualify nested S32 induction")
+    mode.add_argument("--shadow", action="store_true", help="qualify nested S32 endpoint reuse")
     mode.add_argument("--variants", action="store_true", help="compare single and multiple receiver layouts")
     parser.add_argument("--only", choices=("fannkuch", "nbody", "k-nucleotide"))
     args = parser.parse_args()
@@ -36,9 +37,12 @@ def main():
     short = subprocess.check_output(["git", "log", "-1", "--format=%h"], text=True).strip()
     out.mkdir(parents=True)
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("BENDER_", "JANET_", "WPO_", "MAKEFLAGS", "MFLAGS"))}
+           if k not in ("ARGS", "MAKEOVERRIDES", "GNUMAKEFLAGS", "DIRECT_JIT_LOOPS", "NATIVE_COMMIT_PROBE")
+           and not k.startswith(("BENDER_", "JANET_", "WPO_", "MAKEFLAGS", "MFLAGS"))}
     env["XDG_CACHE_HOME"] = str(out / "cache")
     (out / "cache").mkdir()
+    (out / "aot").mkdir()
+    env["BENDER_AOT_TEST_ROOT"] = str(out / "aot")
     env["SPEC_RESULTS"] = str(out)
     commands = []
 
@@ -68,8 +72,9 @@ def main():
             make("test-wpo-vector-variants", 'ARGS=--results "$$SPEC_RESULTS/results.json"')
         else:
             make("test-wpo-vector-variants")
-    elif args.indices or args.reuse or args.induction or args.nested:
+    elif args.indices or args.reuse or args.induction or args.nested or args.shadow:
         target, flag = (("vector-index", "indices") if args.indices else
+                        ("nested-induction", "shadow") if args.shadow else
                         ("nested-induction", "nested") if args.nested else
                         ("vector-reuse", "reuse") if args.reuse else ("induction", "induction"))
         make("test-wpo-" + target)
