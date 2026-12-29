@@ -78,6 +78,25 @@
 (assert (= (sizes 0) (sizes 1)))
 (assert (empty? (observe grow)) "both loads have numeric results despite the mutation")
 
+# MKSCR either reuses an array or installs a new one in its scratch
+# operand. Both slots then refer to the same mutable array.
+(def scratch (asm '{:arity 1 :bytecode
+  [(push 0) (mkscr 1 0) (len 2 1) (push2 2 2) (mkscr 3 0)
+   (len 4 0) (len 5 1) (add 4 4 5) (add 4 2 4) (ret 4)]}))
+(assert (= 5 (scratch nil)))
+(def existing @[1 2 3])
+(assert (= 5 (scratch existing)))
+(assert (deep= @[1 1] existing))
+(variable scratch)
+(assert (empty? (observe scratch)))
+(each fact ((solve scratch) 0)
+  (assert (= :number (fact :type)))
+  (assert (nil? (fact :constant))))
+(def same-slot (asm '{:arity 1 :bytecode [(push 0) (mkscr 0 0) (len 1 0) (ret 1)]}))
+(assert (= 1 (same-slot nil)))
+(variable same-slot)
+(assert (empty? (observe same-slot)))
+
 # A dynamic receiver can return a nonnumeric value or throw. Hints supply no guard.
 (defn dynamic {:hint {:params [:array]}} [q] (+ (length q) 1))
 (assert (= 3 (dynamic @[1 2])))

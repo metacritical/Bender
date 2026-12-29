@@ -32,7 +32,7 @@
     (comparisons op) boolean
     number))
 
-(def- containers '{mkarr :array mkbuf :buffer mkstr :string mkstu :struct
+(def- containers '{mkarr :array mkscr :array mkbuf :buffer mkstr :string mkstu :struct
                    mktab :table mktup :tuple mkbtp :tuple})
 
 (defn- result [d row args heights]
@@ -153,7 +153,7 @@
 (defn infer
   `Solve a validated cfg/build and ssa/analyze pair for the same disassembly.
   The optional numeric entry count is exclusively for guarded native callers.
-  Unsupported definitions and conditional writes yield Any. No representation,
+  Unsupported definitions and unresolved conditional writes yield Any. No representation,
   effect, termination or recovery claim follows from a semantic fact alone.`
   [d graph flow &opt guarded]
   (default guarded 0)
@@ -243,7 +243,9 @@
       (def value (records id))
       (case (value :kind)
         :def (update-fact value (or implied (result d row args heights)))
-        :may-def (update-fact value facts/top)
+        # MKSCR keeps its scratch operand exactly when it already holds
+        # an array. Both paths leave a mutable array in that slot.
+        :may-def (update-fact value (if (= 'mkscr (row :op)) {:type :array} facts/top))
         nil))
     (def op (row :op))
     (def branch (and (= 2 (length (row :successors))) (or (= op 'jmpno) (= op 'jmpif))))
