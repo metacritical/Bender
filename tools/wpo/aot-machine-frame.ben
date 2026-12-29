@@ -20,8 +20,7 @@
     if (code != expected || !frame->func || frame->func->def != d ||
         frame->env || (frame->func->gc.flags & BENDER_FUNCFLAG_TRACE) ||
         d->environments_length || d->constants_length || d->defs_length || d->named_args_count ||
-        bender_native_force_deopt || !bender_native_s4_enter_ok(f, 0) ||
-        bender_native_gc_due() || !ssa_machine_fp_ok()) return 0;
+        !bender_native_machine_enter_ok(f) || !ssa_machine_fp_ok()) return 0;
     /* The descriptor has already passed registry validation. Check its
        immutable words against this live body again before bypassing labels. */
     if (d->bytecode_length != code->length || d->flags != code->flags ||

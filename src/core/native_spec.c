@@ -39,6 +39,7 @@
 #include "state.h"
 #include "fiber.h"
 #include "gc.h"
+#include "vm_gc_gate_impl.h"
 #endif
 
 /* Run-time kill switch (BENDER_NATIVE_S4=<mask>, read once by the VM with the
@@ -81,6 +82,14 @@ BENDER_API int bender_native_s4_enter_ok(BenderFiber *f, int32_t maxp) {
     (void) f; (void) maxp;
     return 0;
 #endif
+}
+
+/* AI-authored: a speculative region has no collection checkpoint of its
+ * own. Do not consume the pressure oracle's first observation of an epoch
+ * here; the actual VM return or fallback checkpoint still owns it. */
+BENDER_API int bender_native_machine_enter_ok(BenderFiber *f) {
+    return f && f == bender_vm.fiber && !bender_native_force_deopt &&
+           bender_native_s4_enter_ok(f, 0) && !vm_gc_due_at(&bender_vm, f);
 }
 
 /* `put ds key nil` on a table with a key whose hash and comparison are pure

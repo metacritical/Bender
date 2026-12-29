@@ -7,6 +7,12 @@
 
 /* Leave only the boxed executor as the replay oracle. */
 #define BENDER_NATIVE_LOOP_STRIPS 0
+static int checkpoints;
+static int checkpoint(void) {
+    ++checkpoints;
+    return bender_native_gc_due();
+}
+#define bender_native_gc_due checkpoint
 #if OVERRIDE
 static int polls;
 #define bender_native_poll(condition) ((condition) && ++polls == 2)
@@ -63,6 +69,13 @@ int main(void) {
     Bender before[7];
     memcpy(before, s, sizeof before);
     int32_t edges = -1;
+    size_t pressure = bender_vm.next_collection;
+    bender_vm.next_collection = SIZE_MAX;
+    assert(!BODY(&f, &d, s, &edges));
+    bender_vm.next_collection = pressure;
+    bender_vm.fiber = NULL;
+    assert(!BODY(&f, &d, s, &edges));
+    bender_vm.fiber = &f;
     BenderNativeCode clone = CODE;
     d.native_code = &clone;
     assert(!BODY(&f, &d, s, &edges));
@@ -73,7 +86,7 @@ int main(void) {
     assert(!fesetround(FE_DOWNWARD));
     assert(!BODY(&f, &d, s, &edges) && fegetround() == FE_DOWNWARD);
     assert(!fesetround(FE_TONEAREST));
-    assert(edges == -1 && reservations == 0 && !memcmp(before, s, sizeof before));
+    assert(!checkpoints && edges == -1 && reservations == 0 && !memcmp(before, s, sizeof before));
 
     /* Refuse after inexact arithmetic, including the last pre-commit check. */
     for (int at = 2; at <= 4; at += 2) {
@@ -81,6 +94,7 @@ int main(void) {
         interrupt_at = at;
         clear_flags();
         assert(!BODY(&f, &d, s, &edges));
+        assert(!checkpoints);
         assert(reservations == at && edges == -1);
         assert(fetestexcept(FE_ALL_EXCEPT) == FE_INVALID);
         assert(!memcmp(before, s, sizeof before) && bender_vm.quantum_remaining == 51);
