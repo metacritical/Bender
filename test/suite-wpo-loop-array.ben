@@ -40,6 +40,25 @@
           (geti 6 3 0) (puti 3 6 0) (addim 2 2 1) (jmp -8) (ret 1)]}))
 (assert (nil? (proof/verify (disasm ambiguous))))
 
+# Use exact slots to distinguish a read into its own key from a read into
+# an unrelated destination, regardless of compiler register allocation.
+(def reuse-plan
+  (proof/verify
+    (disasm
+      (asm '{:arity 4 :slotcount 11 :bytecode
+             [(push2 1 1) (mkarr 4) (push 1) (mkarr 5) (ldi 6 0)
+              (lt 7 6 0) (jmpno 7 18)
+              (get 8 4 2) (get 9 4 3) (get 10 4 2) (put 4 3 8)
+              (put 5 2 8) (put 4 2 9) (get 2 4 2) (get 10 4 2)
+              (addim 3 3 1) (get 9 4 3)
+              (ltim 7 6 1) (jmpno 7 3) (get 8 4 2) (get 8 4 2)
+              (put 4 2 10) (addim 6 6 1) (jmp -18) (ret 1)]}))))
+(assert reuse-plan)
+# Independent keys reuse PCs 7/8. The narrower receiver at 11 needs its
+# own guard, which can serve wider accesses. The read at 13 and add at 15
+# kill their keys. Neither branch edge can inherit the earlier checks.
+(assert (deep= @{9 7 10 8 12 11 13 11 20 19} (proof/index-reuses reuse-plan)))
+
 (def defs [{:d carry} {:d (disasm wpo-loop-array-carry)}])
 (def selected (loop-array/select defs {} number?))
 (assert (deep= @[0] (selected :ids)))
@@ -48,4 +67,5 @@
 
 (fast-cases)
 (index-cases)
+(repeat-cases)
 (recovery-cases)

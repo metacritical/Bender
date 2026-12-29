@@ -42,6 +42,15 @@
     (set key (+ key stride)))
   (+ (get total 0) (length alias) (get a 0) (get alias 2)))
 
+(defn wpo-loop-array-repeat [n seed key other]
+  (def a @[seed seed])
+  (def b @[seed])
+  (for i 0 n
+    (put a key (+ (get a key) (get a other)))
+    (put a other (+ (get a other) i))
+    (put b key (get a other)))
+  (+ (get a key) (get b key)))
+
 (defn wpo-loop-array-per-iteration [n x]
   (var total x)
   (for i 0 n
@@ -85,6 +94,14 @@
   (print in-error)
   (print "loop array: guarded keys, nil reads, strict reads and growth agree"))
 
+(defn repeat-cases []
+  (for seed 0 32
+    (def expected (+ (* 66 seed) 43680))
+    (assert (= expected (wpo-loop-array-repeat 64 seed -0.0 1)))
+    # Both wide writes execute before the index-1 store grows the narrow array.
+    (assert (= expected (wpo-loop-array-repeat 64 seed 1 0))))
+  (print "loop array: repeated two-key access and narrower-layout recovery agree"))
+
 (defn recovery-cases []
   (assert (= math/inf (wpo-loop-array-double 2 1e308)))
   (def ref @[:still-live])
@@ -108,4 +125,5 @@
 (case (get (dyn :args) 1)
   "fast" (fast-cases)
   "index" (index-cases)
+  "repeat" (repeat-cases)
   "recover" (recovery-cases))

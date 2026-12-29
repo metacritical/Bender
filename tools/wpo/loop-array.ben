@@ -136,7 +136,7 @@ static inline int nx_loop_array_index(Bender value) {
   (emit-tick out)
   (out "  goto L" target ";"))
 
-(defn- emit-row [out tag plan row]
+(defn- emit-row [out tag plan row index-guard]
   (def {:pc k :op op :args args :uses uses :defs defs :successors edges} row)
   (def dst (when-let [id (first defs)] (slot id)))
   (def arith (proof/arithmetic op))
@@ -189,14 +189,17 @@ static inline int nx_loop_array_index(Bender value) {
            (out "  " dst " = bender_wrap_integer(" (get-in access [:layout :width]) ");")
            (do
              (def index-slot (access :index-slot))
-             (def index (string "index" k))
+             (def index (string "index" (or index-guard k)))
              (when index-slot
-               (out "  int " index " = nx_loop_array_index(" (slot index-slot) ");")
-               (out "  if ((unsigned) " index " >= " (get-in access [:layout :width]) "u) {")
-               # No write, destination update, commit or retired word for
-               # this access. The VM owns its nil, error or growth behavior.
-               (emit-vm-exit out tag plan ((plan :before) k) k k)
-               (out "  }"))
+               (if index-guard
+                 (out "  /* WPO loop array reused index guard at PC " k " from PC " index-guard ". */")
+                 (do
+                   (out "  int " index " = nx_loop_array_index(" (slot index-slot) ");")
+                   (out "  if ((unsigned) " index " >= " (get-in access [:layout :width]) "u) {")
+                   # No write, destination update, commit or retired word for
+                   # this access. The VM owns its nil, error or growth behavior.
+                   (emit-vm-exit out tag plan ((plan :before) k) k k)
+                   (out "  }"))))
              (def cell (field (if index-slot (string (get-in access [:layout :offset]) " + " index)
                                   (access :field))))
              (if dst (out "  " dst " = bender_wrap_number(" cell ");")
@@ -216,7 +219,7 @@ static inline int nx_loop_array_index(Bender value) {
       (out "  " dst " = " expr ";")
       (tick))))
 
-(defn- emit-one [out id d plan]
+(defn- emit-one [out id d plan reuse-indices?]
   (def tag (string "nx_" id))
   (out "static NX_LOOP_ARRAY_COUNTER " tag "_entries, " tag "_edges, " tag "_fallbacks, "
        tag "_ops, " tag "_vmexits, " tag "_conts;")
@@ -252,9 +255,10 @@ static inline int nx_loop_array_index(Bender value) {
   (each {:op op :successors edges} (plan :rows)
     (when (= 'jmp op) (put labels (edges 0) true))
     (when (branch-tests op) (put labels (edges 1) true)))
+  (def index-reuses (if reuse-indices? (proof/index-reuses plan) {}))
   (each row (plan :rows)
     (when (labels (row :pc)) (out "L" (row :pc) ":;"))
-    (emit-row out tag plan row))
+    (emit-row out tag plan row (index-reuses (row :pc))))
   (out "refuse:")
   (out "  NX_LOOP_ARRAY_TELEMETRY(++" tag "_fallbacks; ++" tag "_vmexits;)")
   (out "  return BENDER_NATIVE_VM;")
@@ -297,10 +301,11 @@ static inline int nx_loop_array_index(Bender value) {
   (when-let [ids (get selected :ids)]
     (unless (empty? ids)
       (defn out [& xs] (buffer/push-string cout (string #@xs "\n")))
+      (def reuse-indices? (= "1" (os/getenv "BENDER_WPO_LOOP_INDEX_REUSE")))
       (out preamble)
       (each id ids
         (def d (get-in defs [id :d]))
-        (emit-one out id d (get-in selected [:plans id]))
+        (emit-one out id d (get-in selected [:plans id]) reuse-indices?)
         (print "native-executor " id " " (d :name) " loop-array"))
       (out "#undef NX_LOOP_ARRAY_TELEMETRY")
       (out "#undef NX_LOOP_ARRAY_COUNTER")

@@ -207,3 +207,32 @@
 
 (defn verify [d]
   (when (shape? d) (try (analyze d) ([_] nil))))
+
+(defn index-reuses
+  `In a verified plan, map each reusable access PC to its guarding PC.`
+  [plan]
+  (def rows (plan :rows))
+  # A guard miss exits to the VM. Successful checks can still be bypassed
+  # by a jump, so keep facts only along straight-line execution in a block.
+  (def leaders @{})
+  (each {:pc pc :op op :successors edges} rows
+    (when (or (= op 'jmp) (branches op))
+      (put leaders (+ pc 1) true)
+      (each target edges (put leaders target true))))
+  (def guards @{})
+  (def reuses @{})
+  (each {:pc pc :defs defs :may-defs may-defs} rows
+    (when (leaders pc) (table/clear guards))
+    (when-let [access (get-in plan [:accesses pc])
+               key (access :index-slot)]
+      (def width (get-in access [:layout :width]))
+      (def guard (guards key))
+      # A successful check against a narrower layout also proves this bound.
+      (if (and guard (<= (guard :width) width))
+        (put reuses pc (guard :pc))
+        (put guards key {:pc pc :width width})))
+    # Apply kills after consulting the guard: a read can use the old key and
+    # then overwrite that same slot with its result.
+    (each id defs (put guards id nil))
+    (each id may-defs (put guards id nil)))
+  reuses)
