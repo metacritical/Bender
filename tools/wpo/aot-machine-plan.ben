@@ -20,9 +20,41 @@
   (def arity (d :arity))
   (need (and (types/natural? arity 64) (= arity (d :min-arity) (d :max-arity))
              (not (or (d :vararg) (d :structarg) (d :namedargs)))) :arity)
-  (each field [:constants :defs :environments]
+  (each field [:defs :environments]
     (def pool (d field))
     (need (and (indexed? pool) (empty? pool)) field)))
+
+(defn- pool-bits [pool]
+  (need (and (indexed? pool) (<= (length pool) 64)) :constants)
+  (defn checked-bits [value]
+    (need (number? value) :constants)
+    (def bits (machine-c/literal-bits value))
+    (def exponent (bor (blshift (band (bits 0) 0x7f) 4) (brshift (bits 1) 4)))
+    # Only finite normal numbers and either sign of zero. Inspect the
+    # encoding so the test for subnormals is independent of the host FP mode.
+    (need (and (< exponent 0x7ff)
+               (or (pos? exponent)
+                   (and (zero? (band (bits 1) 0xf))
+                        (all zero? (slice bits 2))))) :constants)
+    bits)
+  (tuple #@(map checked-bits pool)))
+
+(defn constant-guard
+  `Emit the live constant check for a successful AOT plan in a NANBOX_64
+   frame. Insert after the exact bytecode check and before opening the poll
+   transaction. The comparison never interprets a live word as a double or
+   dereferences a boxed reference.`
+  [plan]
+  (def bits (plan :constant-bits))
+  (need (and (plan :ok) (tuple? bits)) :constants)
+  (def text @"")
+  (buffer/push-string text "    if (d->constants_length != " (string (length bits)) ") return 0;\n")
+  (unless (empty? bits)
+    (buffer/push-string text "    if (!d->constants) return 0;\n"))
+  (eachp [index bytes] bits
+    (buffer/push-string text "    if (bender_u64(d->constants[" (string index) "]) != UINT64_C(0x"
+      (string #@(map |(string/format "%02x" $) bytes)) ")) return 0;\n"))
+  (string text))
 
 (defn- paired [graph d]
   (def proof (admit/check-guarded graph d))
@@ -140,8 +172,9 @@
   `Plan one closed loop from original semantic SSA and the disasm child
    at its path in the same compilation. On success :lowered is accepted by
    early-machine-c/emit-one, :polls maps semantic edges to original VM PCs,
-   and :required marks numeric demands by SSA value ID. :selection reports
-   the private ABI signature, conversions, costs and any profile hints.
+   :required marks numeric demands by SSA value ID, and :constant-bits
+   snapshots the original numeric pool in order for constant-guard.
+   :selection reports the private ABI signature, costs, conversions and hints.
 
    Optional :vm profile-v2 projected info must already have been uniquely
    matched to this definition by the caller. Stale or unusable evidence
@@ -151,10 +184,13 @@
   (try
     (do
       (check-definition d)
+      (def constants (pool-bits (d :constants)))
       (def [paired-graph proof] (paired graph d))
       (def polls (check-polls paired-graph d proof))
       (def required (numeric-demands (paired-graph :values)))
-      (or (when-let [feedback (when observed (profile paired-graph d observed))]
-            (try (lower paired-graph d polls required feedback) ([_] nil)))
-          (lower paired-graph d polls required)))
+      (def lowered
+        (or (when-let [feedback (when observed (profile paired-graph d observed))]
+              (try (lower paired-graph d polls required feedback) ([_] nil)))
+            (lower paired-graph d polls required)))
+      (assoc lowered :constant-bits constants))
     ([reason] {:ok false :reason (if (keyword? reason) reason :machine-plan-input)})))
