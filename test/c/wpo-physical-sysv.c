@@ -174,6 +174,19 @@ static void deferred_loop_checks(Bender fn) {
     write_mxcsr(before);
 }
 
+static void trained_loop_checks(Bender fn) {
+    const BenderFunction *verified[] = {bender_unwrap_function(fn)};
+    PollProbe probe;
+    const BenderSsaMachineContext context = {verified, 1, poll_room, &probe};
+    const int32_t trips = 3;
+    for (int truthy = 0; truthy <= 1; truthy++) {
+        const Bender args[] = {bender_wrap_boolean(truthy), bender_wrap_number(trips)};
+        probe = (PollProbe){.limit = trips};
+        checked_hit(bender_ssa_sysv_trained, &context, fn, 2, args, trips);
+        assert(probe.last == trips && probe.calls == trips + 1);
+    }
+}
+
 static void fp_checks(Bender fn, const BenderSsaMachineContext *context) {
     Bender args[] = {bender_wrap_number(DBL_MAX), bender_wrap_number(2),
                      bender_wrap_number(1), bender_wrap_number(-0.0)};
@@ -309,6 +322,7 @@ int main(void) {
         hit(bender_ssa_sysv_mixed, f[7], 20, mixed);
     }
     deferred_loop_checks(f[8]);
+    trained_loop_checks(f[9]);
 #endif
 
     bender_deinit();
