@@ -9,6 +9,7 @@
 (import ./early-loop-entry :as loop-entry)
 (import ./early-machine-entry :as machine-entry)
 (import ./early-machine-tail :as machine-tail)
+(import ./early-physical-entry :as physical-entry)
 (import ../bytecode-types :as types)
 
 (def- forwards {:bind true :read true :move true :phi true})
@@ -128,18 +129,23 @@
     (when (and allow-tail polls (not (empty? polls)) (zero? eliminated)
                (empty? (optimized :recovery)) (= "1" (os/getenv "BENDER_WPO_MACHINE_C")))
       (machine-entry/emit (optimized :batch) leaf reference polls required feedback)))
-  (def emitted (or machine legacy))
+  (def physical
+    (when (and allow-tail (nil? polls) (zero? eliminated) (empty? (optimized :recovery))
+               (= "1" (os/getenv "BENDER_WPO_MACHINE_ARM64")))
+      (physical-entry/emit (optimized :batch) leaf reference required)))
+  (def emitted (or machine physical legacy))
   (def entry (if (and polls (not machine)) (loop-entry/guard (legacy :c) reference) (emitted :c)))
-  (def checks (guards (leaf :values) arity required polls machine))
+  (def checks (guards (leaf :values) arity required (or polls physical) (or machine physical)))
   (def loop-guard {:original-function true :polls polls})
   {:ok true :reference thunk :c entry :fallback-pc 0
    :training-identity (get machine :training-identity)
    :representations (emitted :representations)
    :allocations-eliminated eliminated
-   :guards (if polls
-               (assoc checks :loop (if machine (assoc loop-guard :backend :machine-c
-                                                      :selection (machine :selection)) loop-guard))
-              checks)
+   :guards (cond physical (assoc checks :physical {:original-function true :backend :arm64
+                                                   :selection (physical :selection)})
+                 polls (assoc checks :loop (if machine (assoc loop-guard :backend :machine-c
+                                                              :selection (machine :selection)) loop-guard))
+                 checks)
    :effects (if polls
               {:native (assoc types/pure-effects :may-poll true :may-suspend false)
                :fallback (assoc types/cold-effects :may-poll true :may-suspend true)}

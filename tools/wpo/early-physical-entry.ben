@@ -1,0 +1,71 @@
+# AI-authored live entry for a call-free, effect-free scalar machine CFG.
+(import ./early-machine-region :as region)
+(import ./early-inline-tail :as identity)
+(import ./physical-cfg :as physical)
+(import ./physical-arm64 :as arm)
+
+(def- entry ``
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+#if defined(SSA_ARM64_SUPPORTED)
+    if (argc < 1 || !argv || !out || !bender_checktype(argv[0], BENDER_FUNCTION)) return 0;
+    const BenderFunction *fn = bender_unwrap_function(argv[0]);
+    if (!fn || !ssa_scalar_ok(fn->def) || argc - 1 != fn->def->arity) return 0;
+    BenderFiber *f = bender_current_fiber();
+    if (!f || bender_native_force_deopt || bender_native_registry_count() ||
+        !bender_native_s4_enter_ok(f, 0) || bender_native_gc_due()) return 0;
+    const int64_t end = (int64_t)f->stackstart + fn->def->slotcount + 2 * BENDER_FRAME_SIZE;
+    if (end > f->capacity || end > f->maxstack) return 0;
+    /* Downward AArch64 stack. Require a known fiber mapping and leave
+       headroom for the C adapter, outgoing arguments and runtime helpers. */
+    uintptr_t sp;
+    __asm__ volatile("mov %0, sp" : "=r"(sp));
+    uintptr_t low = (uintptr_t)f->native_stack;
+    uintptr_t base = (uintptr_t)f->native_stack_base;
+    if (!low || !base || sp < low || sp < base || sp - base >= f->native_stack_size ||
+        sp - low < SSA_SPILL_BYTES + 8192u + 8u * (unsigned)argc) return 0;
+    const BenderFunction *functions[] = {fn};
+    const BenderSsaMachineContext context = {functions, 1, NULL, NULL};
+    int32_t polls;
+    double result;
+    if (!bender_ssa_arm64(&context, argv[0], argc - 1, argv + 1, &result, &polls)) return 0;
+    *out = bender_wrap_number(result);
+    return 1;
+#else
+    (void)argc; (void)argv; (void)out;
+    return 0;
+#endif
+}
+``)
+
+(defn emit
+  `Called after both the captured and the optimized graph have been
+   independently admitted against the same reference. The public entry
+   stays boxed. No allocations, resumable edges, or deferred polls.`
+  [batch graph reference required]
+  (try
+    (do
+      (unless (and (= :aarch64 (os/arch)) (has-value? [:macos :linux] (os/which))
+                   (empty? (reference :constants)) (empty? (reference :defs))
+                   (empty? (reference :environments)) (<= (reference :arity) 64))
+        (break nil))
+      (def path (graph :path))
+      (def params (filter |(= :param ($ :op)) (graph :values)))
+      (def guarded (tuple #@(map |($ :id) (filter |(required ($ :id)) params))))
+      (def planned (region/lower-guarded batch path guarded {}))
+      (unless (planned :ok) (break nil))
+      (def assigned (physical/assign (get-in planned [:functions path]) :arm64 {}))
+      (def emitted (arm/emit assigned))
+      (unless (and (emitted :ok) (= [path] (emitted :paths)) (empty? (emitted :sites))
+                   (= (reference :arity) (length params) (length (emitted :args)))
+                   (all |(= (if (required ($ :id)) :number :boxed)
+                            ((emitted :args) ($ :index))) params))
+        (break nil))
+      (def storage (get-in planned [:selection :storage path]))
+      {:c (string (emitted :c) "\n#include <string.h>\n" (identity/c-definition "scalar" reference)
+                  "#define SSA_SPILL_BYTES " (emitted :frame-bytes) "u\n" entry)
+       :selection {:planner :guarded-global :frame-bytes (emitted :frame-bytes)
+                   :spills (get-in assigned [:allocation :spills])
+                   :signature (get-in planned [:selection :signatures path])}
+       :representations (tuple #@(map |{:value ($ :id) :storage (storage ($ :id))}
+                                  (filter |(= :phi ($ :op)) (graph :values))))})
+    ([_] nil)))

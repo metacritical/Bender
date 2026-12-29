@@ -60,6 +60,7 @@ WPO_TOOLS+=tools/wpo/early-machine-region.ben
 WPO_TOOLS+=tools/wpo/early-machine-entry.ben tools/wpo/early-machine-c.ben tools/wpo/early-machine-c-check.ben
 WPO_TOOLS+=tools/wpo/early-machine-tail.ben tools/wpo/early-machine-tail-entry.ben
 WPO_TOOLS+=tools/wpo/physical-arm64.ben tools/wpo/physical-arm64-asm.ben
+WPO_TOOLS+=tools/wpo/early-physical-entry.ben
 WPO_TOOLS+=tools/wpo/loop-array.ben tools/wpo/loop-array-proof.ben tools/wpo/inline-feedback.ben
 WPO_TOOLS+=tools/wpo/early-profile-weights.ben tools/wpo/early-pc-weights.ben
 WPO_TOOLS+=tools/wpo/early-lifetime.ben tools/wpo/early-lifetime-cfg.ben
@@ -164,6 +165,10 @@ test-wpo-physical-arm64: $(NATIVE_TEST_RUNTIME)
 	$(BENDER_TARGET) -e '(assert (= :aarch64 (os/arch)) "requires AArch64")'
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" CC='$(HOSTCC)' \
 	  $(BENDER_TARGET) --no-jit test/suite-wpo-physical-arm64.ben
+	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_GC_VERIFY=1 BENDER_HEAP_VERIFY=1 \
+	  $(BENDER_TARGET) --no-jit test/suite-wpo-physical-live.ben
+	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NATIVE_FORCE_DEOPT=1 \
+	  $(BENDER_TARGET) --no-jit test/suite-wpo-physical-live.ben
 
 test-wpo-loop-array: $(NATIVE_TEST_RUNTIME)
 	CC='$(HOSTCC)' WPO_LOOP_ARRAY_CLIBS='$(CLIBS)' sh test/wpo-loop-array.sh

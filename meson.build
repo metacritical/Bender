@@ -683,6 +683,7 @@ install_data(
   'tools/wpo/early-machine-tail-entry.ben',
   'tools/wpo/physical-arm64.ben',
   'tools/wpo/physical-arm64-asm.ben',
+  'tools/wpo/early-physical-entry.ben',
   'tools/wpo/loop-array.ben',
   'tools/wpo/loop-array-proof.ben',
   'tools/wpo/inline-feedback.ben',
