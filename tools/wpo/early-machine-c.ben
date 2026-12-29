@@ -1,0 +1,324 @@
+# AI-authored C99 backend for private numeric early-machine regions.
+(import ./early-machine-c-check :as check)
+(import ./early-machine-contract :as contract)
+
+(def cflags ["-fno-fast-math" "-frounding-math" "-ftrapping-math" "-ffp-contract=off"])
+(def- entry-name (peg/compile '(* "bender_ssa_machine" (any (+ :a :d "_")) -1)))
+
+(def context-c ``
+typedef struct BenderSsaMachineContext {
+    const BenderFunction *const *functions;
+    size_t function_count;
+    int (*poll_room)(void *user, int32_t count);
+    void *user;
+} BenderSsaMachineContext;
+``)
+
+(def- preamble ``
+#include <bender.h>
+#include <fenv.h>
+#include <float.h>
+#include <stdint.h>
+#include <string.h>
+
+#if defined(__FAST_MATH__) || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__)
+#error The early machine region requires strict floating-point semantics
+#endif
+#if FLT_RADIX != 2 || DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024 || DBL_MIN_EXP != -1021 || FLT_EVAL_METHOD != 0
+#error The early machine region requires binary64 evaluation
+#endif
+typedef char machine_binary64_size[sizeof(double) == sizeof(uint64_t) ? 1 : -1];
+
+#if defined(__clang__) && !defined(_MSC_VER)
+#pragma STDC FENV_ACCESS ON
+#pragma STDC FP_CONTRACT OFF
+#endif
+``)
+
+(def- identity-code ``
+static int machine_is_function(Bender actual, const BenderFunction *expected) {
+    return expected && bender_checktype(actual, BENDER_FUNCTION)
+        && bender_unwrap_function(actual) == expected;
+}
+
+typedef struct MachineRun {
+    const BenderSsaMachineContext *context;
+    int32_t polls;
+} MachineRun;
+``)
+
+(def- poll-code ``
+static int machine_reserve_poll(MachineRun *run) {
+    if (run->polls >= 65536 || !run->context->poll_room ||
+        !run->context->poll_room(run->context->user, run->polls + 1)) return 0;
+    ++run->polls;
+    return 1;
+}
+``)
+
+(def- bits-code ``
+static double machine_from_bits(uint64_t bits) {
+    double value;
+    memcpy(&value, &bits, sizeof value);
+    return value;
+}
+``)
+
+(def- nan-code ``
+static int machine_is_nan(double value) {
+    uint64_t bits;
+    memcpy(&bits, &value, sizeof bits);
+    return (bits & UINT64_C(0x7fffffffffffffff)) > UINT64_C(0x7ff0000000000000);
+}
+``)
+
+(def- unbox-code ``
+static int machine_unbox(Bender box, double *out) {
+#if defined(BENDER_NANBOX_64)
+    /* This test rejects every NaN as well as every nonnumeric tag without
+     * performing an FP operation on their representations. */
+    if (machine_is_nan(bender_unwrap_number(box))) return 0;
+#else
+    if (!bender_checktype(box, BENDER_NUMBER)) return 0;
+    if (machine_is_nan(bender_unwrap_number(box))) return 0;
+#endif
+    *out = bender_unwrap_number(box);
+    return 1;
+}
+``)
+
+(defn- vreg [operand] (string "v" (operand :id)))
+(defn- c-type [kind] (if (= :number kind) "double" "Bender"))
+(defn- function-name [index] (string "machine_fn_" index))
+
+(defn- body-declaration [index abi]
+  (string "static int " (function-name index) "(MachineRun *run, unsigned depth"
+          #@(map (fn [slot i] (string ", " (c-type (first slot)) " arg_" i))
+                 (abi :args) (range (length (abi :args))))
+          ", double *result)"))
+
+(defn- const-expr [literal]
+  (def value (literal :value))
+  (cond
+    (number? value)
+    (string "machine_from_bits(UINT64_C(0x"
+            #@(map |(string/format "%02x" $) (literal :number-bits)) "))")
+    (nil? value) "bender_wrap_nil()"
+    value "bender_wrap_true()"
+    "bender_wrap_false()"))
+
+(defn- emit-transfer [line op from to]
+  (case op
+    :move (line to " = " from ";")
+    :box-number
+    (do
+      (line "if (machine_is_nan(" from ")) return 0;")
+      (line to " = bender_wrap_number(" from ");"))
+    :unbox-number (line "if (!machine_unbox(" from ", &" to ")) return 0;")))
+
+(defn- emit-instruction [out indices ins]
+  (defn line [& pieces] (out "    " #@pieces))
+  (def {:op op :uses uses :defs defs} ins)
+  (def inputs (map vreg uses))
+  (def outputs (map vreg defs))
+  (def src (first inputs))
+  (def dst (first outputs))
+  (case op
+    :entry (eachp [i name] outputs (line name " = arg_" i ";"))
+    :const
+    (do
+      (def literal (ins :literal))
+      (cond
+        (check/function-literal? (literal :value)) nil
+        (number? (literal :value))
+        (do
+          (line "{")
+          (line "    double literal = " (const-expr literal) ";")
+          (line "    if (machine_is_nan(literal)) return 0;")
+          (line "    " dst " = "
+                (if (= :boxed (literal :storage)) "bender_wrap_number(literal)" "literal") ";")
+          (line "}"))
+        (line dst " = " (const-expr literal) ";")))
+    :parallel-copy
+    (do
+      (line "{")
+      (defn indented [& pieces] (line "    " #@pieces))
+      (eachp [i move] (ins :moves)
+        (def scratch (string "phi_" i))
+        (indented (c-type ((move :to) :storage)) " " scratch ";")
+        (emit-transfer indented (move :op) (inputs i) scratch))
+      (eachp [i name] outputs (indented name " = phi_" i ";"))
+      (line "}"))
+    :poll (line "if (!machine_reserve_poll(run)) return 0;")
+    :call
+    (do
+      (def target (indices (ins :target)))
+      (line "if (!machine_is_function(" src ", run->context->functions[" target "])) return 0;")
+      (line "if (!machine_reserve_poll(run)) return 0;")
+      (line "if (!" (function-name target) "(run, depth + 1"
+            #@(map |(string ", " $) (slice inputs 1)) ", &" dst ")) return 0;"))
+    :branch
+    (do
+      (def condition (if (= :number ((first uses) :storage))
+                       (string "((void)&" src ", 1)")
+                       (string "bender_truthy(" src ")")))
+      (def [yes no] (ins :targets))
+      (line "if (" condition ") goto block_" yes ";")
+      (line "goto block_" no ";"))
+    :jump (line "goto block_" ((ins :targets) 0) ";")
+    :return (do (line "*result = " src ";") (line "return 1;"))
+    (cond
+      (or (= :move op) (= :box-number op) (= :unbox-number op))
+      (emit-transfer line op src dst)
+      (or (check/arithmetic op) (check/comparison op))
+      (do
+        (def right (inputs 1))
+        (line "{")
+        (line "    if (machine_is_nan(" src ") || machine_is_nan(" right ")) return 0;")
+        (if-let [operator (check/arithmetic op)]
+          (do
+            (when (= :div op) (line "    if (" right " == 0.0) return 0;"))
+            # Keep one source operation per binary64 rounding point even
+            # with compiler inlining and adjacent operations across calls.
+            (line "    volatile double left = " src ", right = " right ";")
+            (line "    volatile double rounded = left " operator " right;")
+            (line "    if (machine_is_nan(rounded)) return 0;")
+            (line "    " dst " = rounded;"))
+          (line "    " dst " = bender_wrap_boolean(" src " " (check/comparison op) " " right ");"))
+        (line "}")))))
+
+(defn- emit-body [out indices cfg]
+  (out (body-declaration (indices (cfg :path)) (cfg :abi)) " {")
+  (out "    (void)run;")
+  (out "    if (depth >= 32) return 0;")
+  (each operand (cfg :operands)
+    (when operand
+      (def name (vreg operand))
+      (out "    " (c-type (operand :storage)) " " name ";")
+      # Some SSA writes are dead. Taking the address here is not a read.
+      (out "    (void)&" name ";")))
+  (def blocks (cfg :blocks))
+  (each id (cfg :order)
+    (unless (zero? id) (out "block_" id ":"))
+    (each ins ((blocks id) :instructions) (emit-instruction out indices ins)))
+  (out "}")
+  (out ""))
+
+(defn- emit-entry [out name function-count root-index args]
+  (out "BENDER_EXPORT int " name "(const BenderSsaMachineContext *context, Bender callee,")
+  (out "    int32_t argc, const Bender *argv, double *out, int32_t *polls) {")
+  (out "    if (!context || !context->functions || context->function_count != " function-count
+       " || !out || !polls || argc != " (length args)
+       (if (empty? args) "" " || !argv") ") return 0;")
+  (out "    if (!machine_is_function(callee, context->functions[" root-index "])) return 0;")
+  (out "    if (fegetround() != FE_TONEAREST) return 0;")
+  (when (empty? args) (out "    (void)argv;"))
+  (eachp [i kind] args
+    (when (= :number kind)
+      (out "    double arg_" i ";")
+      (out "    if (!machine_unbox(argv[" i "], &arg_" i ")) return 0;")))
+  (out "    fenv_t saved;")
+  (out "    if (fegetenv(&saved)) return 0;")
+  (out "    MachineRun run = {context, 0};")
+  (out "    double result;")
+  (out "    if (!" (function-name root-index) "(&run, 0"
+       #@(map (fn [kind i] (if (= :number kind) (string ", arg_" i) (string ", argv[" i "]")))
+              args (range (length args)))
+       ", &result)) {")
+  (out "        (void)fesetenv(&saved);")
+  (out "        return 0;")
+  (out "    }")
+  (out "    *out = result;")
+  (out "    *polls = run.polls;")
+  (out "    return 1;")
+  (out "}"))
+
+(defn- emit-c [functions root name plan]
+  (def {:paths paths :args args :sites sites} plan)
+  (def cfgs (map |(get-in functions [$ :cfg]) paths))
+  (def ops @{})
+  (when (has-value? args :number) (put ops :unbox-number true))
+  (each cfg cfgs
+    (each block (cfg :blocks)
+      (each ins (block :instructions)
+        (def op (ins :op))
+        (put ops op true)
+        (when (and (= :const op) (number? (get-in ins [:literal :value])))
+          (put ops :number-literal true))
+        (each move (get ins :moves []) (put ops (move :op) true)))))
+  (def text @"")
+  (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
+  (def indices (zipcoll paths (range (length paths))))
+  (out preamble)
+  (out context-c)
+  (out identity-code)
+  (unless (empty? sites) (out poll-code))
+  (when (ops :number-literal) (out bits-code))
+  (when (or (some check/arithmetic (keys ops)) (some check/comparison (keys ops))
+            (ops :number-literal) (ops :box-number) (ops :unbox-number))
+    (out nan-code))
+  (when (ops :unbox-number) (out unbox-code))
+  (eachp [index cfg] cfgs (out (body-declaration index (cfg :abi)) ";"))
+  (out "")
+  (each cfg cfgs (emit-body out indices cfg))
+  (emit-entry out name (length paths) (indices root) args)
+  (string text))
+
+(defn- build [functions root export-name]
+  (def name (or export-name "bender_ssa_machine"))
+  (contract/need (and (string? name) (<= (length name) 96) (peg/match entry-name name))
+                 :machine-c-symbol)
+  (def plan (check/check functions root))
+  (table/to-struct
+    (merge plan {:ok true :symbol name :root root :result :number :cflags cflags
+                 :c (emit-c functions root name plan)})))
+
+(defn emit
+  `Emit one C99 translation unit from early-machine-region/lower. The export is:
+     int bender_ssa_machine(const BenderSsaMachineContext *context, Bender callee,
+                           int32_t argc, const Bender *argv, double *out, int32_t *polls);
+
+   :paths orders the exact live BenderFunction pointers in context->functions;
+   entries and calls compare actual closures to those pointers before executing.
+   :sites lists semantic call anchors and supplied loop polls for separate VM
+   admission; :args describes the root's private incoming representation.
+   Optional symbol must start with bender_ssa_machine and be an ASCII C name.
+   Compile with the returned :cflags and the host's Bender ABI configuration.
+
+   The embedder must independently pair EVERY body and site with current
+   bytecode, prove exact fixed arities, capture-free execution and safe omission
+   of VM frame/GC/query/instrumentation effects, and root and pin the verified
+   closures and definitions across execution. An identity pointer does not
+   verify mutable bytecode. Profiles and this artifact confer no authority.
+   The embedder must gate unsupported debug/tracing/profile/stack state and
+   keep the original VM entry and arguments available for fallback. Recovery,
+   inlined origins, opaque helpers, and live function literals are refused.
+
+   Each :call and :deferred-vm-poll site reserves one poll before execution.
+   Prove the original bytecode's internal poll schedule independently; a
+   call's :anchor-pc is a semantic anchor, not an admitted dispatch PC.
+   poll_room(user, count) checks cumulative room on the current fiber without
+   consuming polls, mutating or reentering the VM, changing FP state, or
+   raising anything. On hit commit exactly *polls and publish the result once;
+   on miss replay the untouched entry. Both outputs and FP flags are unchanged
+   on miss. Successful FP effects are live immediately: if a later gate can
+   reject a hit, the embedder must also restore the invocation's FP state.
+   Require working C fenv, IEEE binary64 layout and gradual underflow, and
+   masked FP traps. NaNs, division by zero, depth and poll exhaustion miss.`
+  [region root &opt export-name]
+  (try
+    (if (true? (get region :ok))
+      (build (region :functions) root export-name)
+      {:ok false :reason (or (get region :reason) :machine-c-region)})
+    ([reason] {:ok false :reason (if (keyword? reason) reason :machine-c-input)})))
+
+(defn emit-one
+  `Emit a standalone private numeric entry from early-machine/lower.
+   Any call without a member body is refused. See emit for the live contract.`
+  [lowered &opt export-name]
+  (try
+    (if (true? (get lowered :ok))
+      (let [root (get-in lowered [:cfg :path])]
+        (build (table/to-struct (table root lowered)) root export-name))
+      {:ok false :reason (or (get lowered :reason) :machine-c-function)})
+    ([reason] {:ok false :reason (if (keyword? reason) reason :machine-c-input)})))

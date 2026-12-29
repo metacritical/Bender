@@ -1,0 +1,241 @@
+# AI-authored standalone machine-loop qualification. From the checkout root:
+# BENDER_MACHINE_BUILD=./build ./build/bender --no-jit test/suite-wpo-machine-entry.ben
+# BENDER_MACHINE_EXPECT_LIVE=1 also requires hits with unmodified VM guards.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-plan :as plan)
+(import ../tools/wpo/early-live :as live)
+(import ../tools/wpo/early-tier :as tier)
+(start-suite)
+
+(def machine-option "BENDER_WPO_MACHINE_C")
+(defn build-loop [text enabled]
+  (def previous (os/getenv machine-option))
+  (defer (os/setenv machine-option previous)
+    (os/setenv machine-option enabled)
+    (plan/build text [] [])))
+
+(def source `
+(fn [n x y z d]
+  (var i 0) (var s z) (var divisor d)
+  (while (< i n)
+    (set s (/ (+ (* x y) s) divisor))
+    (set divisor (- divisor 1))
+    (set i (+ i 1)))
+  s)
+`)
+(def artifact (build-loop source "1"))
+(def legacy (build-loop source nil))
+(assert (and (artifact :ok) (legacy :ok)) (describe [(artifact :reason) (legacy :reason)]))
+(assert (= :machine-c (get-in artifact [:guards :loop :backend])))
+(assert (nil? (get-in legacy [:guards :loop :backend])))
+(assert (string/find "machine_reserve_poll(run)" (artifact :c)))
+(assert (= (get-in artifact [:guards :loop :polls]) (get-in legacy [:guards :loop :polls])))
+(assert (= 1 (length (get-in artifact [:guards :loop :polls]))))
+(assert (= 0 (artifact :fallback-pc) (artifact :allocations-eliminated)))
+(assert (empty? (artifact :recovery)))
+(assert (= (artifact :materialization) (legacy :materialization)))
+(assert (not= (artifact :key) (legacy :key)))
+(assert (plan/compatible? artifact source [] []))
+
+(def swap-source `
+(fn [n m a b]
+  (var i 0) (var x a) (var y b)
+  (while (< i n)
+    (def old-x x) (set x y) (set y old-x) (set i (+ i 1)))
+  (set i 0)
+  (while (< i m)
+    (def old-y y) (set y x) (set x old-y) (set i (+ i 1)))
+  x)
+`)
+(def swaps (build-loop swap-source "1"))
+(assert (= :machine-c (get-in swaps [:guards :loop :backend])))
+(assert (= 2 (length (get-in swaps [:guards :loop :polls]))))
+
+(each text [
+  "(fn [n] (var i 0) (var s 0) (while (< i n) (set s (band i 7)) (set i (+ i 1))) s)"
+  "(fn [n] (var i 0) (var b false) (while (< i n) (set b (< i 2)) (set i (+ i 1))) b)"
+  "(fn [n] ((fn [m] (var i 0) (while (< i m) (set i (+ i 1))) i) n))"
+  "(fn [n] (+ n 1))"]
+  (def on (build-loop text "1"))
+  (def off (build-loop text "0"))
+  (assert (and (on :ok) (nil? (get-in on [:guards :loop :backend]))))
+  (assert (= (on :key) (off :key)) "unsupported and other backends retain their existing plan"))
+(each text [
+  "(fn [f n] (var i 0) (while (< i n) (f i) (set i (+ i 1))) i)"
+  "(fn [n] (var i 0) (while (< i n) (set i (+ i 0.5))) i)"]
+  (def rejected (build-loop text "1"))
+  (assert (not (rejected :ok)))
+  (assert (= (rejected :reason) ((build-loop text "0") :reason)))
+  (assert (nil? (rejected :c))))
+
+(def- test-hooks ``
+#include <bender.h>
+#include <assert.h>
+#include <fenv.h>
+
+static int requested, consumed, budget, refuse_recheck;
+
+static int test_enter_ok(BenderFiber *f, int32_t count) {
+    return f && count == 0;
+}
+
+static int test_room(int32_t count) {
+    assert(count == requested || count == requested + 1);
+    if (refuse_recheck && count == requested) return 0;
+    requested = count;
+    return count <= budget;
+}
+
+static void test_consume(int32_t count) {
+    assert(consumed == -1 && count == requested && count <= budget);
+    consumed = count;
+}
+
+#define bender_native_s4_enter_ok test_enter_ok
+#define bender_native_poll_room test_room
+#define bender_native_poll_consume test_consume
+#define bender_ssa_leaf test_leaf
+``)
+
+(def- test-driver ``
+#undef bender_ssa_leaf
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    /* The final operands are test controls, never inputs to the verified loop. */
+    assert(argc >= 5);
+    budget = bender_unwrap_integer(argv[argc - 4]);
+    int mode = bender_unwrap_integer(argv[argc - 3]);
+    int expected_requests = bender_unwrap_integer(argv[argc - 2]);
+    int expected_commit = bender_unwrap_integer(argv[argc - 1]);
+    requested = 0;
+    consumed = -1;
+    refuse_recheck = mode == 1;
+    fenv_t saved;
+    assert(!fegetenv(&saved));
+    assert(!feclearexcept(FE_ALL_EXCEPT));
+    assert(!feraiseexcept(FE_DIVBYZERO));
+    if (mode == 2) assert(!fesetround(FE_DOWNWARD));
+    int before = fetestexcept(FE_ALL_EXCEPT);
+    Bender result = bender_wrap_nil();
+    int hit = test_leaf(argc - 4, argv, &result);
+    assert(requested == expected_requests && consumed == expected_commit);
+    assert(hit == (expected_commit >= 0));
+    if (!hit) {
+        assert(bender_checktype(result, BENDER_NIL));
+        assert(fetestexcept(FE_ALL_EXCEPT) == before);
+        assert(fegetround() == (mode == 2 ? FE_DOWNWARD : FE_TONEAREST));
+    } else if (mode == 3) {
+        assert(fetestexcept(FE_DIVBYZERO | FE_INEXACT) == (FE_DIVBYZERO | FE_INEXACT));
+    }
+    assert(!fesetenv(&saved));
+    if (hit) *out = result;
+    return hit;
+}
+``)
+
+(defn bits [n] (string (buffer/push-float64 @"" :be n)))
+(def miss {:ok false :reason :guard})
+(def reference ((artifact :reference)))
+(def cases [[0 0 1 -0.0 7]
+            [1 0x1.0000000000001p0 0x1.fffffffffffffp-1 -1 1]
+            [1 1 1 0 3]
+            [1 0x1p-537 0x1p-537 0 1]
+            [3 7.25 -11 5 9]])
+
+(def build-dir (os/getenv "BENDER_MACHINE_BUILD" "./build"))
+(def require-hit (= "1" (os/getenv "BENDER_MACHINE_EXPECT_LIVE")))
+(def live-available (and (has-value? [:macos :linux] (os/which))
+                         (= :file (os/stat (string build-dir "/bender.h") :mode))))
+(assert (or (not require-hit) live-available) "the live qualification requires matching build headers")
+(when live-available
+  (def headers (os/realpath build-dir))
+  (def scratch (fresh-root "bender-machine-entry"))
+  (array/push scratch-roots scratch)
+  (defn private-dir [name]
+    (def dir (string scratch "/" name))
+    (unless (os/mkdir dir) (error :scratch))
+    (os/chmod dir 8r700)
+    dir)
+  (def cc-version (string scratch "/cc-version"))
+  (def clang
+    (and (with [sink (file/open cc-version :w)]
+           (= 0 (os/execute ["/usr/bin/cc" "--version"] :p {:out sink})))
+         (string/find "clang version" (slurp cc-version))))
+  (def before (ev/timeslice))
+  (ev/timeslice false)
+  (def installed (live/install artifact (private-dir "live") headers reference))
+  (assert (installed :ok) (installed :reason))
+  (var native-hits 0)
+  (when (installed :ok)
+    (each args cases
+      (gccollect)
+      (def attempt (live/invoke (installed :handle) (artifact :key) args))
+      (if (attempt :ok)
+        (do
+          (++ native-hits)
+          (assert (= (bits (attempt :result)) (bits (apply reference args)))))
+        (assert (= miss attempt))))
+    (assert (or (not require-hit) (= native-hits (length cases))))
+    (assert (= miss (live/invoke (installed :handle) (artifact :key) [1 1])) "wrong arity")
+    (def other ((compile '(fn [n x y z d] (- x y)) (make-env))))
+    (def wrong (live/install artifact (private-dir "wrong-definition") headers other))
+    (assert (wrong :ok))
+    (assert (= miss (live/invoke (wrong :handle) (artifact :key) (first cases))))
+    (live/invalidate (wrong :handle))
+    (live/invalidate (installed :handle)))
+
+  (when (and clang (has-value? [:aarch64 :x64] (os/arch)))
+    # Keep stock installation above; these hooks make per-attempt poll/FP
+    # assertions deterministic even with executors disabled in the VM build.
+    (defn install-probe [candidate name ref]
+      (def code (string test-hooks "\n" (candidate :c) "\n" test-driver))
+      (live/install (assoc candidate :c code) (private-dir name) headers ref))
+    (def checked (install-probe artifact "poll-fp" reference))
+    (assert (checked :ok) (checked :reason))
+    (when (checked :ok)
+      (defn attempt [args allowance mode requests commit]
+        (gccollect)
+        (live/invoke (checked :handle) (artifact :key) [#@args allowance mode requests commit]))
+      (each args cases
+        (def polls (first args))
+        (def hit (attempt args 20 (if (= args (cases 2)) 3 0) polls polls))
+        (assert (and (hit :ok) (= (bits (hit :result)) (bits (apply reference args))))))
+      (assert (= miss (attempt (cases 4) 1 0 2 -1)) "exhausted quantum debits no polls")
+      (assert (= miss (attempt (cases 4) 10 1 3 -1)) "failed final recheck rolls back FP state")
+      (assert (= miss (attempt (cases 4) 10 2 0 -1)) "nondefault rounding cannot enter")
+      (assert (= miss (attempt [2 true 1 0 3] 10 0 0 -1)) "type mismatch cannot enter")
+      (assert (= miss (attempt [2 1 1 0 math/nan] 10 0 0 -1)) "NaN cannot enter")
+      (assert (= miss (attempt [2 1 1 0 1] 10 0 1 -1)) "zero divisor bails after a poll")
+      (def at-limit [65536 1 1 0 math/inf])
+      (def capped (attempt at-limit 70000 0 65536 65536))
+      (assert (and (capped :ok) (= (bits (capped :result)) (bits (apply reference at-limit)))))
+      (assert (= miss (attempt [65537 1 1 0 math/inf] 70000 0 65536 -1)) "hard cap")
+      (live/invalidate (checked :handle)))
+    (def swap-ref ((swaps :reference)))
+    (def swap-probe (install-probe swaps "swaps" swap-ref))
+    (assert (swap-probe :ok) (swap-probe :reason))
+    (when (swap-probe :ok)
+      (each [n m] [[0 0] [1 2] [2 3] [4 4] [7 0] [0 9]]
+        (def polls (+ n m))
+        (gccollect)
+        (def attempt (live/invoke (swap-probe :handle) (swaps :key)
+                                  [n m -0.0 9 20 0 polls polls]))
+        (assert (and (attempt :ok) (= (bits (attempt :result)) (bits (swap-ref n m -0.0 9))))))
+      (live/invalidate (swap-probe :handle))))
+
+  (def previous (os/getenv machine-option))
+  (os/setenv machine-option "1")
+  (def entry-tier (tier/open-tier source [] [] 0 (private-dir "tier") headers))
+  (os/setenv machine-option previous)
+  (def cap-args [65537 1 1 0 math/inf])
+  (assert (= (bits (apply reference cap-args)) (bits ((entry-tier :invoke) cap-args))))
+  (assert (= 1 (((entry-tier :stats)) :misses)) "the tier restarts at the original VM entry")
+  (def dispatches @[])
+  (def receiver @{:* (fn [lhs rhs] (array/push dispatches rhs) (yield lhs) rhs)})
+  (def task (fiber/new (fn [] ((entry-tier :invoke) [1 receiver 6 0 3]))))
+  (assert (= receiver (resume task)))
+  (assert (= 2 (resume task)))
+  (assert (= [6] (tuple #@dispatches)) "fallback dispatches once and resumes in its original frame")
+  (assert (= 2 (((entry-tier :stats)) :misses)))
+  ((entry-tier :invalidate))
+  (ev/timeslice before))
+(end-suite)

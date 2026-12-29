@@ -1,0 +1,127 @@
+# AI-authored live adapter for one independently verified Stage 1 scalar loop.
+(import ./early-machine :as machine)
+(import ./early-machine-c :as emitter)
+(import ./early-inline-tail :as identity)
+(import ./early-verify :as verifier)
+
+(def- forwards {:bind true :read true :move true :phi true})
+(def- control {:branch true :jump true :return true})
+
+(defn- storage-for [row required]
+  (def op (row :op))
+  (def literal-number (and (= :const op) (number? (row :literal))))
+  (cond
+    (control op) nil
+    (or (verifier/arithmetic op) literal-number) :number
+    (not (required (row :id))) :boxed
+    (or (= :param op) (forwards op)) :number
+    (error :machine-entry-nonnumeric)))
+
+# The live loader supplies -O2 and disables fast math and FP contraction.
+# On these Clang targets the emitter's FENV_ACCESS pragma also preserves
+# rounding and exception behavior. Other toolchains compile the miss stub.
+(def- supported-c ``
+#include <bender.h>
+#include <float.h>
+#if defined(__clang__) && !defined(_MSC_VER) && \
+    (defined(__aarch64__) || defined(__x86_64__)) && \
+    FLT_EVAL_METHOD == 0 && FLT_RADIX == 2 && DBL_MANT_DIG == 53 && \
+    DBL_MAX_EXP == 1024 && DBL_MIN_EXP == -1021
+``)
+
+(def- guards-c ``
+/* The machine entry requires masked traps and gradual underflow as well as
+   nearest rounding. Observe control registers without clearing sticky flags. */
+static int ssa_machine_fp_ok(void) {
+#if defined(__aarch64__)
+    uint64_t fpcr;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
+    return fpcr == 0;
+#else
+    unsigned mxcsr;
+    __asm__ volatile("stmxcsr %0" : "=m"(mxcsr));
+    return (mxcsr & ~63u) == 0x1f80u;
+#endif
+}
+
+static int ssa_machine_poll_room(void *user, int32_t count) {
+    (void)user;
+    return bender_native_poll_room(count);
+}
+
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    if (argc < 1 || !argv || !out || !bender_checktype(argv[0], BENDER_FUNCTION)) return 0;
+    const BenderFunction *fn = bender_unwrap_function(argv[0]);
+    if ((fn->gc.flags & BENDER_FUNCFLAG_TRACE) || !ssa_loop_ok(fn->def)) return 0;
+    BenderFiber *f = bender_current_fiber();
+    if (!f || bender_native_force_deopt || bender_native_registry_count()
+        || !bender_native_s4_enter_ok(f, 0) || bender_native_gc_due()) return 0;
+    int64_t end = (int64_t)f->stackstart + fn->def->slotcount + 2 * BENDER_FRAME_SIZE;
+    if (f->maxstack < end || f->capacity < end || !ssa_machine_fp_ok()) return 0;
+
+    /* The adapter's leading boxed argument roots the verified closure.
+       The body cannot reenter the VM or allocate before commit. */
+    const BenderFunction *functions[] = {fn};
+    const BenderSsaMachineContext context = {functions, 1, ssa_machine_poll_room, NULL};
+    fenv_t saved;
+    if (fegetenv(&saved)) return 0;
+    double result;
+    int32_t polls;
+    if (!bender_ssa_machine(&context, argv[0], argc - 1, argv + 1, &result, &polls)) return 0;
+    /* Room can disappear asynchronously. Restore flags before replaying an
+       otherwise successful attempt without debiting any of its polls. */
+    if (polls && !bender_native_poll_room(polls)) {
+        (void)fesetenv(&saved);
+        return 0;
+    }
+    bender_native_poll_consume(polls);
+    *out = bender_wrap_number(result);
+    return 1;
+}
+#else
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    (void)argc; (void)argv; (void)out;
+    return 0;
+}
+#endif
+``)
+
+(defn emit
+  `Try the opt-in C machine backend after legacy loop admission. The caller
+   supplies the paired disassembly, original-PC poll map, and the validated
+   demand closure over this graph. Numeric parameters get runtime guards.
+   Returns nil on backend refusal.`
+  [graph reference polls required]
+  (try
+    (do
+      (unless (and (not (empty? polls)) (empty? (reference :constants)))
+        (break nil))
+      (def rows (graph :values))
+      (def storage (map |(storage-for $ required) rows))
+      (def args (array/new-filled (reference :arity) nil))
+      (def numeric @{})
+      (def decisions @[])
+      (each row rows
+        (def {:id id :op op} row)
+        (when (= :param op)
+          (def index (row :index))
+          (put args index [(storage id) [:arg index]]))
+        (when (verifier/binary? op) (put numeric id true))
+        (when (= :phi op)
+          (array/push decisions {:value id :storage (storage id)})))
+      (def lowered (machine/lower graph storage
+                     {:entry {:abi :private-ssa :args (tuple #@args) :result [:number :result]}
+                      :numeric-ops numeric :polls polls
+                      :poll-abi {:abi :deferred-vm-poll :clobbers []}}))
+      (def emitted (emitter/emit-one lowered))
+      (unless (emitted :ok) (break nil))
+      (def path (graph :path))
+      (def sites (emitted :sites))
+      (def expected (map (fn [[edge pc]] {:kind :poll :path path :edge edge :pc pc}) (pairs polls)))
+      (unless (and (= [path] (emitted :paths))
+                   (= (length expected) (length sites)) (all |(has-value? sites $) expected))
+        (break nil))
+      {:c (string supported-c "\n" (emitted :c) "\n" (identity/c-definition "loop" reference)
+                  guards-c)
+       :representations (tuple #@decisions)})
+    ([_] nil)))
