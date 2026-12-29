@@ -49,8 +49,14 @@
 (assert (not= (root-birth :identity) (middle-birth :identity)))
 
 (eachp [i path] paths
-  (assert (= ((definitions i) :slotcount) (get-in proof [:slotcounts path])))
-  (assert (= ((definitions i) :arity) (get-in proof [:arities path])))
+  (def defn-ref (definitions i))
+  (def recorded (get-in proof [:definitions path]))
+  (assert (= (defn-ref :slotcount) (get-in proof [:slotcounts path]) (recorded :slotcount)))
+  (assert (= (defn-ref :arity) (get-in proof [:arities path])
+             (recorded :arity) (recorded :min-arity) (recorded :max-arity)))
+  (assert (= (defn-ref :flags) (recorded :flags)))
+  (assert (= (tuple/slice (defn-ref :bytecode-words)) (recorded :words)))
+  (assert (= (if (< i 2) [(paths (inc i))] []) (recorded :defs)))
   (assert (= [:number :number] (get-in emitted [:signatures path :args])))
   (assert (= :number (get-in emitted [:signatures path :result]))))
 (eachp [i [birth call]] [[root-birth root-call] [middle-birth middle-call]]
@@ -79,6 +85,65 @@
 (assert (string/find "if (!machine_fn_1(run, depth + 1" (emitted :c)))
 (assert (string/find "if (!machine_fn_2(run, depth + 1" (emitted :c)))
 
+# Words, not just site PCs, bind the proof to every body.
+(each [old replacement path]
+  [["(- n x)" "(+ n x)" root] ["(+ n b)" "(- n b)" middle] ["(* u v)" "(+ u v)" leaf]]
+  (def [graphs changed] (capture (string/replace old replacement source)))
+  (def changed-proof ((checked (chain/emit graphs changed)) :proof))
+  (each field [:pcs :events :claims]
+    (assert (= (proof field) (changed-proof field))))
+  (assert (not= proof changed-proof))
+  (each member paths
+    (assert (= (not= path member)
+               (= (get-in proof [:definitions member])
+                  (get-in changed-proof [:definitions member])))))
+  (refused batch changed :opcode))
+
+# Make the definitions differ only in constant bits, and ensure prior
+# proofs retain those bits when the caller subsequently edits its array.
+(do
+  (def constants @[-0.0])
+  (def changed (assoc-in reference [:defs 0 :defs 0 :constants] constants))
+  (def before (checked (chain/check batch changed)))
+  (put constants 0 0.0)
+  (def after (checked (chain/check batch changed)))
+  (def location [:definitions leaf :constants 0])
+  (assert (= [:number (string (buffer/push-float64 @"" :le -0.0))] (get-in before location)))
+  (assert (= [:number (string (buffer/push-float64 @"" :le 0.0))] (get-in after location)))
+  (assert (not= before after))
+  (assert (= (get-in before [:definitions leaf :words]) (get-in after [:definitions leaf :words]))))
+
+# Freeze plain tables as dictionaries; reject prototypes, cycles, non-data
+# values, fake instruction syntax, and oversized/deep inputs before matching.
+(do
+  (def table-graph (struct/to-table (batch 0)))
+  (def table-ref (struct/to-table reference))
+  (assert (= emitted (chain/emit [table-graph (batch 1) (batch 2)] table-ref)))
+  (table/setproto table-graph @{:path root})
+  (refused [table-graph (batch 1) (batch 2)] reference :chain-snapshot-prototype)
+  (refused batch (assoc-in reference [:defs 0] (struct/with-proto (definitions 1)))
+           :chain-snapshot-prototype)
+  (def cyclic-array @[])
+  (array/push cyclic-array cyclic-array)
+  (refused (assoc-in batch [2 :values] cyclic-array) reference :chain-snapshot-cycle)
+  (def cyclic-map @{})
+  (put cyclic-map :defs @[cyclic-map])
+  (refused batch cyclic-map :chain-snapshot-cycle)
+  (def Abstract (record/define "ChainAbstract" '[defs]))
+  (refused batch (Abstract (reference :defs)) :chain-snapshot-type)
+  (refused batch (assoc-in reference [:defs 0 :bytecode 0] (Abstract [])) :chain-snapshot-type)
+  (refused batch (assoc reference :extra 1) :chain-snapshot-field)
+  (def ins (get-in reference [:bytecode 0]))
+  (each malformed [(tuple/brackets #@ins) (array #@ins)]
+    (refused batch (assoc-in reference [:bytecode 0] malformed) :symbolic-instruction))
+  (refused batch (assoc reference :symbolmap (array/new-filled 65537 nil)) :chain-snapshot-budget)
+  (var deep [])
+  (repeat 24 (set deep [deep]))
+  (refused batch (assoc reference :symbolmap deep) :chain-snapshot-budget)
+  (var shared [0 1])
+  (repeat 16 (set shared [shared shared]))
+  (refused batch (assoc reference :symbolmap shared) :chain-snapshot-budget))
+
 # The outer suffix starts after its own arity, not after the child's. Also
 # admit a birth after a numeric operation rather than assuming it is PC zero.
 (do
@@ -97,34 +162,65 @@
   (assert (= 1 (get-in artifact [:proof :events 0 :pc])))
   (assert (= [:number :number :number :boxed :boxed] (artifact :args)))
   (assert (= [3 4] (tuple #@(map |($ :index) (get-in artifact [:token-contract :frames root])))))
-  (assert (= 2 (get-in artifact [:token-contract :frames middle 0 :index]))))
+  (assert (= 2 (get-in artifact [:token-contract :frames middle 0 :index])))
+  (def push-sites (get-in artifact [:proof :events 3 :pushes]))
+  (assert (= [{:pc 2 :slots [3 1 0]}] push-sites))
+  (assert (= '(push3 3 1 0) (get-in disassembly [:defs 0 :bytecode 2])))
+  (def swapped (assoc-in disassembly [:defs 0 :bytecode 2] '(push3 3 0 1)))
+  (refused graphs (assoc-in swapped [:defs 0 :bytecode-words 2] (+ 51 (* 256 3) 16777216))
+           :branch-call-operands))
 
 # Exercise the difference between the anchor (after PUSH) and the real CALL
-# when there is slot materialization in between. Insert a legal local move
-# of the callee into the old CALL result slot, which is read before written.
+# when there is slot materialization in between. Split PUSH2 into separate
+# pushes and clobber the first slot after its contents have been pushed.
 (do
-  (def pc (root-call :pc))
+  (def push (get-in root-call [:pushes 0]))
+  (def pc (push :pc))
+  (def [left right] (push :slots))
   (def from (root-call :callee-slot))
   (def to (root-call :result-slot))
   (def words (reference :bytecode-words))
   (def code (reference :bytecode))
   (def source-map (reference :sourcemap))
+  (def push-first (tuple 'push left))
+  (def push-first-word (+ 49 (* 256 left)))
+  (def clobber (tuple 'ldi left 17))
+  (def clobber-word (+ 43 (* 256 left) (* 65536 17)))
+  (def extra [(tuple 'push right) (tuple 'movn to from) (tuple 'call to to)])
+  (def extra-words [(+ 49 (* 256 right)) (+ 27 (* 256 to) (* 65536 from))
+                    (+ 53 (* 256 to) (* 65536 to))])
+  (def after (+ pc 2))
+  (def new-anchor (+ pc 3))
   (def moved
     (assoc reference
-      :bytecode (tuple #@(slice code 0 pc) (tuple 'movn to from) (tuple 'call to to)
-                       #@(slice code (inc pc)))
-      :bytecode-words (tuple #@(slice words 0 pc) (+ 27 (* 256 to) (* 65536 from))
-                             (+ 53 (* 256 to) (* 65536 to)) #@(slice words (inc pc)))
-      :sourcemap (tuple #@(slice source-map 0 pc) (source-map pc) #@(slice source-map pc))))
+      :bytecode (tuple #@(slice code 0 pc) push-first clobber #@extra #@(slice code after))
+      :bytecode-words (tuple #@(slice words 0 pc) push-first-word clobber-word
+                             #@extra-words #@(slice words after))
+      :sourcemap (tuple #@(slice source-map 0 pc) (source-map pc) (source-map pc) (source-map pc)
+                        (source-map (inc pc)) #@(slice source-map (inc pc)))))
+  (defn shift-row [row]
+    (def offset (- (row :id) (root-call :id)))
+    (cond
+      (neg? offset) row
+      (zero? offset) (assoc row :pc new-anchor)
+      (assoc row :pc (+ 3 (row :pc)))))
   (def shifted
-    (assoc-in batch [0 :values]
-      (tuple #@(map |(if (> ($ :id) (root-call :id)) (assoc $ :pc (inc ($ :pc))) $)
-                    (get-in batch [0 :values])))))
+    (assoc-in batch [0 :values] (tuple #@(map shift-row (get-in batch [0 :values])))))
   (def artifact (checked (chain/emit shifted moved)))
-  (assert (= (inc pc) (get-in artifact [:proof :events 1 :pc])))
-  (assert (= to (get-in artifact [:proof :events 1 :callee-slot])))
-  (assert (= (root-call :anchor-pc) (get-in artifact [:sites 0 :anchor-pc])))
-  (refused batch moved :anchor))
+  (def call (get-in artifact [:proof :events 1]))
+  (assert (= (inc new-anchor) (call :pc)))
+  (assert (= to (call :callee-slot)))
+  (assert (= new-anchor (get-in artifact [:sites 0 :anchor-pc])))
+  (assert (= [{:pc pc :slots [left]} {:pc (+ pc 2) :slots [right]}] (call :pushes)))
+  (refused batch moved :branch-call-anchor)
+  # Move the clobber before the first push. Slots are in the same order,
+  # but the first value on the stack now differs from the claimed operand.
+  (def early-clobber
+    (assoc moved
+      :bytecode (tuple #@(slice code 0 pc) clobber push-first #@extra #@(slice code after))
+      :bytecode-words (tuple #@(slice words 0 pc) clobber-word push-first-word
+                             #@extra-words #@(slice words after))))
+  (refused shifted early-clobber :branch-call-operands))
 
 # A verified semantic row is still only a claim until it matches the bytes.
 (def call-id (middle-call :id))
