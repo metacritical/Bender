@@ -192,6 +192,31 @@
 (defn- numeric-args [arity]
   (tuple #@(array/new-filled arity :number)))
 
+(defn- emit-checked [graphs proof]
+  (def {:claims claims :guards guards :arities arities :events events} proof)
+  (def coverage ((checked (region/token-contract graphs root guards claims)) :contract))
+  (def [middle leaf] (tuple/slice paths 1))
+  (def own (token (events 0) (arities root)))
+  (def nested (token (events 2) (arities middle)))
+  (need (= {root [own (assoc nested :index (inc (arities root)))]
+            middle [nested] leaf []}
+           (coverage :frames)) :chain-token-coverage)
+  (def lowered (checked (region/lower-guarded-calls-with-tokens
+                          graphs root guards claims {} coverage)))
+  (def signatures (get-in lowered [:selection :signatures]))
+  (each path paths
+    (need (= (numeric-args (arities path)) (get-in signatures [path :args])) :chain-abi)
+    (need (= :number (get-in signatures [path :result])) :chain-abi))
+  (def emitted (checked (emitter/emit lowered root "bender_ssa_machine_chain")))
+  (def expected-sites
+    (tuple #@(map (fn [[path id anchor target]]
+                    {:kind :call :path path :id id :anchor-pc anchor :target target}) claims)))
+  (need (and (= paths (emitted :paths))
+             (= expected-sites (emitted :sites))
+             (= (tuple #@(numeric-args (arities root)) :boxed :boxed) (emitted :args)))
+        :chain-abi)
+  (assoc emitted :proof proof :signatures signatures :token-contract coverage))
+
 (defn emit
   `Verify the original bytecode before generating a private C machine entry.
    :proof retains the VM sites; :sites in the C emission still uses SSA
@@ -200,30 +225,39 @@
    closures nor a live adapter. See early-machine-c/emit for the private ABI.`
   [batch reference]
   (try
-    (do
-      (def [graphs original] (snapshots batch reference))
-      (def proof (check-snapshots graphs original))
-      (def {:claims claims :guards guards :arities arities :events events} proof)
-      (def coverage ((checked (region/token-contract graphs root guards claims)) :contract))
-      (def [middle leaf] (tuple/slice paths 1))
-      (def own (token (events 0) (arities root)))
-      (def nested (token (events 2) (arities middle)))
-      (need (= {root [own (assoc nested :index (inc (arities root)))]
-                middle [nested] leaf []}
-               (coverage :frames)) :chain-token-coverage)
-      (def lowered (checked (region/lower-guarded-calls-with-tokens
-                              graphs root guards claims {} coverage)))
-      (def signatures (get-in lowered [:selection :signatures]))
+    (let [[graphs original] (snapshots batch reference)]
+      (emit-checked graphs (check-snapshots graphs original)))
+    ([why] {:ok false :reason (if (keyword? why) why :chain-input)})))
+
+(defn emit-forwarding
+  `Emit the offline artifact for an exact two-argument forwarding chain.
+   All three definitions must have empty constant pools. Both callers must
+   execute CLO, PUSH2 0 1, ordinary CALL and RET of that CALL's result in
+   order, with no intervening instructions. The leaf must prove a numeric
+   result from numeric arguments. :proof carries the immutable definitions
+   and matched VM sites for an adapter's own admission checks.`
+  [batch reference]
+  (try
+    (let [[graphs original] (snapshots batch reference)
+          proof (check-snapshots graphs original)]
       (each path paths
-        (need (= (numeric-args (arities path)) (get-in signatures [path :args])) :chain-abi)
-        (need (= :number (get-in signatures [path :result])) :chain-abi))
-      (def emitted (checked (emitter/emit lowered root "bender_ssa_machine_chain")))
-      (def expected-sites
-        (tuple #@(map (fn [[path id anchor target]]
-                        {:kind :call :path path :id id :anchor-pc anchor :target target}) claims)))
-      (need (and (= paths (emitted :paths))
-                 (= expected-sites (emitted :sites))
-                 (= (tuple #@(numeric-args (arities root)) :boxed :boxed) (emitted :args)))
-            :chain-abi)
-      (assoc emitted :proof proof :signatures signatures :token-contract coverage))
+        (def definition (get-in proof [:definitions path]))
+        (need (= 2 (definition :arity)) :chain-forwarding-arity)
+        (need (empty? (definition :constants)) :chain-forwarding-constants))
+      (def [root-birth root-call middle-birth middle-call] (proof :events))
+      (each [caller birth call] [[original root-birth root-call]
+                                 [(get-in original [:defs 0]) middle-birth middle-call]]
+        (def child-slot (birth :slot))
+        (def result-slot (call :result-slot))
+        # The offline matcher has already paired these instructions with the
+        # exact words, SSA operands and lexical child. Require that it matched
+        # the ordinary dispatch at the forwarding site's own anchor.
+        (need (and (= 0 (birth :pc))
+                   (= 2 (call :pc) (call :anchor-pc))
+                   (= child-slot (call :callee-slot))
+                   (= [(tuple 'clo child-slot 0) '(push2 0 1)
+                       (tuple 'call result-slot child-slot) (tuple 'ret result-slot)]
+                      (caller :bytecode)))
+              :chain-forwarding-shape))
+      (emit-checked graphs proof))
     ([why] {:ok false :reason (if (keyword? why) why :chain-input)})))
