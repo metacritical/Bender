@@ -1426,6 +1426,33 @@ The two native paths had equal allocation counts. The target above
 includes the exact census with `BENDER_GC_SCOPED_FULLROOTS=0`, plus
 ordinary GC verification and forced fallback.
 
+### Physical leaves and profile decisions
+
+The AI-authored SysV backend (`b5084c6c0`, `bc93fa5f0`) replays
+physical allocation against a fresh liveness analysis. It handles
+independent integer and SSE argument registers, stack arguments, spills
+and simultaneous moves. The macOS Rosetta differential at `c2c8a2d87`
+checked results and SSE status from identical initial flags. It passed
+28 checks, plus 49 live and 49 forced-deoptimization checks. Rerun on
+Apple Silicon with Rosetta and Clang using
+`make NATIVE_EXECUTORS=1 test-wpo-physical-rosetta`. The backend has
+no managed calls or loops. A successful leaf reports zero polls.
+
+`d223b81e5` uses a lower bound on traversals when a join has exactly
+one unmeasured input. It bounds costs after calls by earlier observed
+progress, filling missing call attempts or returns only when their
+bounds agree. These weights never authorize a type or target.
+
+`04e83adf7` uses exact one- or two-length histograms from `44ee4f314`.
+The optional two-size guard checks each live length with its own index
+bound. In the linked regression, both trained string sizes and a buffer
+resized across collection produced 3,000 hits apiece. With string
+training, a held-out bounds test produced 26 hits, 19 misses and 15
+ordinary byte reads. Training on three lengths produced no variant.
+The linked diagnostics in `ad169c801` explain ranked-inline ownership,
+budget and operand decisions while retaining generated C byte for byte.
+See [profile compatibility and rerun commands](pgo-auto.md).
+
 ## Phases 17–22 — optional future expansions (deferred)
 
 The user may revisit these much later after Phase 16. See the

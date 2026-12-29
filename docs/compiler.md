@@ -511,8 +511,10 @@ Additional switches select AI-authored live backends:
   and double arguments, stack arguments and spills. Calls, loops and
   managed roots remain outside this backend. Run `make NATIVE_EXECUTORS=1
   test-wpo-physical-sysv` on an x86-64 macOS or Linux host with
-  `/usr/bin/clang`. Live execution has been checked under Rosetta on
-  macOS; Linux execution still needs qualification.
+  `/usr/bin/clang`. On Apple Silicon with Rosetta and Xcode command
+  line tools, `make NATIVE_EXECUTORS=1 test-wpo-physical-rosetta`
+  builds a temporary x86-64 VM for the same checks. Live execution
+  has been checked under Rosetta; Linux still needs qualification.
 * `BENDER_WPO_MACHINE_ARM64_LOOPS=1` separately enables the physical
   backend for admitted standalone scalar loops. Use it in place of
   `BENDER_WPO_MACHINE_C=1` in the example above. The same verified
