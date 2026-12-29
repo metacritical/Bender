@@ -14,7 +14,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True, help="new directory outside the checkout")
     parser.add_argument("--measure", action="store_true", help="include uninstrumented timings")
+    parser.add_argument("--storage", action="store_true", help="run the three storage controls instead")
+    parser.add_argument("--only", choices=("fannkuch", "nbody", "k-nucleotide"))
     args = parser.parse_args()
+    if args.only and not args.storage:
+        parser.error("--only requires --storage")
     os.chdir(ROOT)
     out = args.out.resolve()
     if out == ROOT or ROOT in out.parents:
@@ -50,14 +54,24 @@ def main():
                 for name in ("bender", "libbender.a", "bender.h")}
 
     before = hashes()
-    if args.measure:
-        make("bench-wpo-spec", 'ARGS="$$SPEC_RESULTS/guard.json"')
-        make("test-wpo-s32-flow", 'ARGS=--out "$$SPEC_RESULTS/signed.json"')
+    verify = "" if args.measure else " --verify-only"
+    if args.storage:
+        targets = {"fannkuch": "test-wpo-s32-flow", "nbody": "test-wpo-f64-flow",
+                   "k-nucleotide": "test-wpo-table-reuse"}
+        for name in ([args.only] if args.only else targets):
+            make(targets[name])
+        select = f" --only {args.only}" if args.only else ""
+        make("bench-wpo-storage", 'ARGS=--out "$$SPEC_RESULTS/storage"' + verify + select)
     else:
-        make("test-wpo-spec")
-        make("test-wpo-s32-flow")
-    make("bench-wpo-spec-layout", 'ARGS=--out "$$SPEC_RESULTS/layout"' + ("" if args.measure else " --verify-only"))
-    if hashes() != before or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != rev:
+        if args.measure:
+            make("bench-wpo-spec", 'ARGS="$$SPEC_RESULTS/guard.json"')
+            make("test-wpo-s32-flow", 'ARGS=--out "$$SPEC_RESULTS/signed.json"')
+        else:
+            make("test-wpo-spec")
+            make("test-wpo-s32-flow")
+        make("bench-wpo-spec-layout", 'ARGS=--out "$$SPEC_RESULTS/layout"' + verify)
+    if (hashes() != before or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != rev
+            or subprocess.check_output(["git", "status", "--porcelain"])):
         raise RuntimeError("build inputs changed during qualification")
     (out / "build.json").write_text(json.dumps(dict(revision=rev, compiler=version, sha256=before,
                                                    commands=commands), indent=2) + "\n")
