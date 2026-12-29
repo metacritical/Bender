@@ -1,0 +1,92 @@
+# AI-authored regressions for exact finite index sets over verified bytecode.
+(import ../tools/wpo/loop-array-proof :as proof)
+(import ../tools/wpo/loop-array-indices :as indices)
+
+(defn plan [code &opt slotcount]
+  (def result
+    (proof/verify (disasm (asm {:arity 2 :slotcount (or slotcount 10)
+                                :constants [1 0.5] :bytecode code}))))
+  (assert result "the original loop-array proof must admit the fixture")
+  result)
+
+(defn with-multi-header [run]
+  (def name "BENDER_WPO_LOOP_MULTI_HEADER")
+  (def saved (os/getenv name))
+  (defer (os/setenv name saved)
+    (os/setenv name "1")
+    (run)))
+
+# Flat toggle: len and an immediate produce a pivot; the typed subtraction
+# and multiplication carry {0,1} through a negative intermediate and -0.
+(def flat
+  (plan '[(push2 1 1) (mkarr 2) (ldi 3 0)
+          (len 4 2) (subim 4 4 1) (ldi 7 -1)
+          :header (get 5 2 3) (subd 6 3 4) (mul 6 6 7) (movf 6 3)
+          (in 5 2 3) (put 2 3 5) (gtim 8 0 0) (jmpif 8 :header) (ret 5)]))
+(assert (deep= @{6 true 10 true 11 true} (indices/proven flat)))
+
+# The inner and outer latches both feed the key. The set is noncontiguous:
+# the 3-field receiver admits both 0 and 2; the exact exit key is unknown.
+(with-multi-header
+  (fn []
+    (def nested
+      (plan '[(push3 1 1 1) (mkarr 2) (ldi 3 0) (ldi 4 2)
+              :outer (get 5 2 3)
+              :inner (sub 3 4 3) (put 2 3 5) (gtim 6 0 1) (jmpif 6 :inner)
+              (gtim 6 0 0) (jmpif 6 :outer) (in 5 2 3) (ret 5)]))
+    (assert (deep= @{4 true 6 true 11 true} (indices/proven nested)))))
+
+# Both predecessors at the join are possible. The same joined key proves
+# an access to the wider layout but cannot prove the narrow one.
+(def diamond
+  (plan '[(push2 1 1) (mkarr 2) (push 1) (mkarr 4)
+          :header (gtim 7 0 0) (jmpif 7 :one) (ldi 3 0) (jmp :join)
+          :one (ldi 3 1)
+          :join (get 5 2 3) (in 6 4 3) (put 2 3 5) (jmpif 7 :header) (ret 6)]))
+(assert (deep= @{9 true 11 true} (indices/proven diamond)))
+
+# Argument and LDC values are top, and arithmetic on top stays top.
+# Exact negative and width-equal values fail the bound. GET can prove the
+# key before replacing that very same slot with an unproved array element.
+(def overwrites
+  (plan '[(push2 1 1) (mkarr 2)
+          :header (get 6 2 0)
+          (ldc 3 0) (addim 3 3 0) (get 6 2 3)
+          (ldc 3 1) (mulim 3 3 1) (get 6 2 3)
+          (len 3 2) (addim 3 3 0) (get 6 2 3) (subim 3 3 3) (get 6 2 3)
+          (mulim 3 0 0) (get 6 2 3)
+          (ldi 3 1) (mulim 3 3 1) (get 3 2 3) (get 6 2 3)
+          (puti 2 6 0) (gtim 7 0 0) (jmpif 7 :header) (ret 6)]))
+(assert (deep= @{18 true} (indices/proven overwrites)))
+
+# The first iteration is safe; later incoming keys invalidate that proof.
+(def growing
+  (plan '[(push2 1 1) (mkarr 2) (ldi 3 0)
+          :header (get 5 2 3) (put 2 3 5)
+          (addim 3 3 1) (gtim 6 0 0) (jmpif 6 :header) (ret 5)]))
+(assert (empty? (indices/proven growing)))
+
+# The current admission proof allows no opcode with a may-def. Inject one
+# into the decoded row to exercise the conservative transfer rule, even
+# when the same slot also appears among its definite definitions.
+(def may-clobber-rows (array/slice (flat :rows)))
+(put may-clobber-rows 9 (assoc (may-clobber-rows 9) :may-defs @[3]))
+(assert (empty? (indices/proven (assoc flat :rows may-clobber-rows))))
+
+(defn slow-convergence [padding]
+  # Admission sees only numeric slots; the index analysis learns that
+  # another carried slot can be 1 on each circuit of the outer backedge.
+  (def code @['(push2 1 1) '(mkarr 2) '(ldi 3 1) '(addim 4 3 -1) '(addim 3 3 0)])
+  (for slot 5 24 (array/push code (tuple 'movn slot 4)))
+  (array/push code :header '(get 24 2 23) '(put 2 23 24))
+  (loop [slot :down-to [23 4]]
+    (array/push code (tuple 'movn slot (- slot 1))))
+  (array/concat code (array/new-filled padding '(noop)))
+  (array/push code '(gtim 25 0 0) :second '(jmpno 25 :second) '(jmpif 25 :header) '(ret 24))
+  (plan code 26))
+
+(with-multi-header
+  (fn []
+    (assert (deep= @{24 true 25 true} (indices/proven (slow-convergence 0))))
+    (assert (empty? (indices/proven (slow-convergence 60)))
+            "budget exhaustion cannot publish proofs from a partial fixed point")))
