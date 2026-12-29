@@ -4268,6 +4268,20 @@ static void bender_inbox_deliver(BenderProcess *p, Bender msg) {
     }
 }
 
+/* The Bender dispatcher has already consumed :stop. Use the same
+ * capacity-independent terminal delivery as the C inbox. */
+BENDER_CORE_FN(cfun_proc_lane_stop_wake,
+              "(proc/lane-stop-wake ctl p)",
+              "Internal: append the worker's terminal message to a local mailbox.") {
+    bender_fixarity(argc, 2);
+    BenderChannel *ctl = bender_getabstract(argv, 0, &bender_channel_type);
+    BenderProcess *p = bender_getproc(argv, 1);
+    if (!bender_vm.is_lane_vm || ctl != bender_lane_own_ctl || p->lane || bender_p2_inbox_on())
+        bender_panic("expected a worker dispatcher and local process");
+    bender_inbox_deliver(p, bender_ckeywordv("lane-stop"));
+    return bender_wrap_nil();
+}
+
 /* Procs built by the current drain pass (see bender_inbox_build_bound_on). */
 static BENDER_THREAD_LOCAL int32_t bender_inbox_built = 0;
 
@@ -4844,6 +4858,7 @@ static const BenderRegExt proc_cfuns_ext[] = {
     BENDER_CORE_REG("proc/lane-exit", cfun_proc_lane_exit),
     BENDER_CORE_REG("proc/spawn-commit", cfun_proc_spawn_commit),
     BENDER_CORE_REG("proc/lane-locals", cfun_proc_lane_locals),
+    BENDER_CORE_REG("proc/lane-stop-wake", cfun_proc_lane_stop_wake),
     BENDER_CORE_REG("proc/lane-inbox-attach", cfun_proc_lane_inbox_attach),
     BENDER_CORE_REG("proc/self-lane", cfun_proc_self_lane),
     BENDER_CORE_REG("proc/debug-pid-force-gen", cfun_proc_debug_pid_force_gen),
