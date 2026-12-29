@@ -12,9 +12,21 @@
 #endif
 
 #ifdef BENDER_EV
-/* Blocking give (mode 0), try-give (mode 3), supervisor push (mode 2).
- * Nonzero = caller must bender_await (value pends); zero = done. */
+/* Only blocking gives (0) and choices (1) park a writer. Try (3)
+ * refuses a full buffer. Supervisor (2) and deferred pushes append
+ * past the limit; only supervisor events bypass strict-heap checks. */
+#define BENDER_CHANNEL_PUSH_DEFERRED 4
 int bender_channel_push(BenderChannel *channel, Bender x, int mode);
+/* Internal routed control write: same modes and ordering as push, but a
+ * closed channel rejects the value with a distinct result. */
+#define BENDER_CHANNEL_PUSH_CLOSED (-1)
+int bender_channel_push_routed(BenderChannel *channel, Bender x, int mode);
+/* Lane shutdown: append without parking, even past the limit. Return 0
+ * if the control channel was already closed. The caller orders any batch. */
+int bender_channel_push_for_shutdown(BenderChannel *channel, Bender x);
+/* Close under the channel lock. Lane controls drain accepted writes before
+ * returning their synthetic terminal message. */
+void bender_channel_close(BenderChannel *channel);
 /* proc/kill support: cancel a recv-parked reader with an error. */
 int bender_channel_cancel_reader(BenderChannel *channel, BenderFiber *fiber, Bender reason);
 /* P2 mailbox: park a suspended same-VM fiber as a plain reader on channel,
@@ -42,14 +54,24 @@ int32_t bender_channel_count_locked(BenderChannel *channel);
 int bender_channel_drain_pending(BenderChannel *channel);
 /* P-lanes: the ev/thread worker subroutine, reused by proc/lanes-start to
  * launch resident lane VMs (same share-nothing thread body). */
+#define BENDER_THREAD_LANE_FLAG 0x200
 BenderEVGenericMessage bender_go_thread_subr(BenderEVGenericMessage args);
 /* P-lanes: C-level threaded channel constructor (the struct is
  * private to ev.c). */
 BenderChannel *bender_channel_make_threaded_c(int32_t limit);
+BenderChannel *bender_channel_make_lane_ctl(int32_t limit);
 /* P-lanes code cache: attach a worker ctl's cache (proc.c owns the type). */
 struct BenderCodeCache;
 void bender_channel_set_code_cache(BenderChannel *channel, struct BenderCodeCache *cc);
 int bender_channel_proc_alive(BenderChannel *channel);
-#endif
 
+/* Explicit VM teardown: stop this VM's pool and drain its late exits while
+ * the poller, threaded channels and heap can still service worker activity. */
+void bender_ev_drain_lane_exits(void);
+
+/* Defer finalization of a threaded abstract to its registered home VM.
+ * The caller has already dropped the final claim. */
+void bender_abstract_post_home_teardown(void *abst);
+
+#endif
 #endif

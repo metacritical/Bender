@@ -28,13 +28,40 @@
 (def watchdog (if windows?
                 ["build/windows-test-timeout.exe" "20000"]
                 ["perl" "-e" "alarm 20; exec @ARGV"]))
-(defn run [lanes]
+(defn run [lanes &opt inbox]
   (def env (os/environ))
   (each key (keys env)
     (when (= "BENDER_LANES" (if windows? (string/ascii-upper key) key))
       (put env key nil)))
   (put env "BENDER_LANES" lanes)
+  (when inbox (put env "BENDER_P2_INBOX" inbox))
   (os/execute [#@watchdog (dyn :executable) script] :ep env))
 (assert (= 0 (run nil)) "a lane's unregistered parked children are woken at stop (no pool env)")
 (assert (= 0 (run "2")) "the same with BENDER_LANES=2")
+
+# AI-authored: keep a capacity-one mailbox full until the Bender
+# dispatcher has returned. The stop wake must already be behind :queued.
+(spit script ```
+(def worker (dyn :proc-lane-worker))
+(def ready (ev/thread-chan 1))
+(def drained (ev/thread-chan 1))
+(def release (ev/thread-chan 1))
+(def result (ev/thread-chan 1))
+(put (fiber/getenv (fiber/root)) :proc-lane-worker
+  (fn [launch]
+    (worker launch)
+    (when (pos? (launch 1)) (ev/give drained true))))
+(proc/lanes-start 1)
+(def p (proc/spawn (fn []
+                     (ev/give ready true)
+                     (ev/take release)
+                     (ev/give result [(proc/recv) (proc/recv)])) 1))
+(ev/take ready)
+(proc/send p :queued)
+(proc/lanes-stop)
+(ev/take drained)
+(ev/give release true)
+(unless (= [:queued :lane-stop] (ev/take result)) (os/exit 1 true))
+```)
+(assert (= 0 (run nil "0")) "the Bender dispatcher wakes a full mailbox in FIFO order")
 (end-suite)

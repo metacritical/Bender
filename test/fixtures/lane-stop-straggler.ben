@@ -25,12 +25,21 @@
 (assert (= 0 (proc/lanes)))
 (assert (= 1 (ev/take parked)))
 
-# Keep a fresh launch alive while the detached worker finishes. Its completion
-# must retire the OLD launch's owner-loop reference, not touch the new pool's
-# TLS registry or decrement a reference in the worker VM.
-(assert (= 1 (proc/lanes-start 1)))
+# Lane 1 is still in use behind the gate, even though stop already returned.
+(def [early-ok early-err] (protect (proc/lanes-start 1)))
+(assert (and (not early-ok) (= "the previous lane pool is still stopping" early-err))
+        "overlapping worker lane IDs must be refused")
 (ev/give release true)
 (assert (= :released (ev/take released)))
+# The channel reply can arrive before the worker actually exits. Give the
+# owner loop time to reap it, and propagate any unrelated startup error.
+(ev/with-deadline 5
+  (while (zero? (proc/lanes))
+    (def [ok result] (protect (proc/lanes-start 1)))
+    (unless ok
+      (unless (= "the previous lane pool is still stopping" result) (error result))
+      (ev/sleep 0.01))))
+(assert (= 1 (proc/lanes)))
 (def reply (ev/thread-chan 1))
 (def pid (proc/spawn (fn [] (ev/give reply :fresh-lane-ok))))
 (assert (and (= :core/proc (type pid)) (= 1 (proc/lane pid)))

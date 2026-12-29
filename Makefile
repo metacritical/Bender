@@ -601,6 +601,8 @@ build/.amalgamation-mode: amalgamation-mode-check
 build/core/gc_nursery.boot.o build/core/gc_nursery.bin.o: src/core/gc_nursery_walk.c src/core/gc_nursery_census.c
 build/core/ev.boot.o build/core/ev.bin.o: $(BENDER_EV_TURN_INCLUDES)
 build/c/bender.c: $(BENDER_EV_TURN_INCLUDES) src/core/platform_atomic.h
+build/core/proc.boot.o build/core/proc.bin.o build/c/bender.c: src/core/proc_lane_lifecycle.h src/core/marsh_claims.h src/core/proc.h
+build/core/marsh.boot.o build/core/marsh.bin.o: src/core/marsh_claims.h
 build/core/parse.boot.o build/core/parse.bin.o build/c/bender.c: src/core/parse_dispatch.inc
 build/c/bender.c: $(LINALG_SOURCES) $(CLJ_SOURCES) src/core/linalg_native_gen.c src/core/gc_nursery_ticket.h src/core/gc_nursery_unlisted.c src/core/gc_nursery_lifecycle.h src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h src/core/gc_slab_classes.h $(BENDER_BOOT) src/boot/boot.ben src/boot/module-namespaces.ben src/core/native_activation_v2.c src/core/native_atomic_v2.h src/core/native_activation_v2.h src/core/native_registry_v2.h src/core/native_registry_v2.c src/core/native_binding_v2.inc src/core/native_frame_v2.inc src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
 	$(RUN) $(BENDER_BOOT) $(BENDER_BOOT_FLAGS) > $@
@@ -913,6 +915,14 @@ test-parallel-group: test-idiomatic-runner test-panel-pgo
 test-lane-stop: $(BENDER_TARGET)
 	sh test/suite-lane-stop-straggler.sh
 
+.PHONY: test-lane-ownership test-lane-jit-teardown
+test-lane-ownership: LANE_TEST_FLAGS=-DBENDER_CALLPROF -DBENDER_CALLPROF_TEST
+test-lane-jit-teardown: LANE_TEST_FLAGS=-DBENDER_LANE_REQUIRE_JIT
+test-lane-ownership test-lane-jit-teardown: $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) $(LANE_TEST_FLAGS) -UNDEBUG -Isrc/core \
+		test/c/test-lane-ownership.c $(BENDER_STATIC_LIBRARY) $(LDFLAGS) $(CLIBS) -o build/test-lane-ownership
+	BENDER_LANES=0 BENDER_NO_PROFILE=1 $(PYTHON) -c 'import subprocess; subprocess.run(["./build/test-lane-ownership"], check=True, timeout=35)'
+
 # Full default/off/explicit lane matrix, with per-process watchdogs and logs.
 # Select a fresh evidence directory on each run.
 # G1a: AddressSanitizer runs in a disposable tree, arena off (the ASan
@@ -1109,7 +1119,8 @@ test-number-locale: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)
 test-fork-signals: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)
 	$(HOSTCC) $(BUILD_CFLAGS) -Ibuild -Isrc/include -Isrc/core $(LDFLAGS) \
 		test/c/test-fork-signals.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-fork-signals
-	BENDER_LANES=0 $(RUN) ./build/test-fork-signals
+	BENDER_LANES=0 BENDER_P2_WAKE=1 $(RUN) ./build/test-fork-signals
+	BENDER_LANES=0 BENDER_P2_WAKE=0 $(RUN) ./build/test-fork-signals
 
 # AI-authored parked CALL argument marshal regression.
 .PHONY: test-fiber-pending-marshal

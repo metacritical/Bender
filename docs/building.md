@@ -100,6 +100,39 @@ meson install -C build-meson
 
 Use a separate build directory rather than sharing Make's `build/`.
 
+## Lane startup and shutdown checks
+
+The AI-authored ownership test requires a POSIX C compiler, Python 3
+and an event-loop build with the thread creation test hooks enabled.
+Run in a disposable checkout:
+
+```sh
+make clean
+make CFLAGS="-O2 -DBENDER_CALLPROF -DBENDER_CALLPROF_TEST" test-lane-ownership
+make clean
+make test-lane-stop
+make test-fork-signals
+```
+
+The first test injects startup failures and checks that explicit VM
+teardown waits for a detached worker. The second uses a fresh process
+for each spawn batch size and requires clean exit. A worker still running
+after the stop grace period retains its lane ID until the owner processes
+its exit. Starting a pool during this interval raises `still stopping`.
+The ownership fixture also checks that a full pipe cannot block shutdown,
+and that continuous reposting on either path still lets the other run.
+The fork test requires POSIX signals and `fork`. It checks both wake
+backends with a 65,537-event burst so the final callback must wake the
+loop even when it is alone in the queue.
+
+On macOS arm64 with Apple Clang, separately exercise rebinding during
+explicit teardown and restoration after a failed teardown:
+
+```sh
+make clean
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-lane-jit-teardown
+```
+
 ## Minimal runtime
 
 On a POSIX host with Meson, Ninja, Python 3 and a C compiler, run
