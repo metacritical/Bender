@@ -423,11 +423,26 @@
       nil))
   (def s1b-ext (if s1b-opts ((s1b-fn 'make-ext) s1b-opts) nil))
   (if s1b-ext ((s1b-fn 'plan-tails) s1b-ext s1b-opts) nil)
+  # Matched v2 observations give boxed call sites a separate growth budget.
+  # The legacy planner and executors owned by other emitters keep their paths.
+  (def inline-feedback
+    (if loop-executor/s1a-on
+      (if (if observations (next observations) false)
+        (if (> (feedback :budget) 0)
+          {:budget (min 256 (feedback :budget))
+           :observations observations :call-map call-map
+           :rank (((array-region-module "wpo/inline-feedback.ben") 'rank) :value)
+           :executors (filter (fn [id]
+                        (if (get raw-selected id) false
+                          (if (get captured-plans id) false (not (get private-plans id)))))
+                        executors)
+           :skip-names [native-direct-names ffi-alias-names]}))))
   (def s1a-plan
     (if loop-executor/s1a-on
       ((get (get (s1a-module) 'plan) :value)
         {:defs defs :executors executors :executor-keys executor-keys
          :profile-index profile-index :name-ids name-ids
+         :feedback inline-feedback
          :ext s1b-ext
          :shape (if s1b-ext (s1b-ext :shape) nil)
          :shape-key->id (if s1b-ext (s1b-ext :shape-key->id) nil)

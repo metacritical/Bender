@@ -60,6 +60,7 @@
 (def- max-inline-ops 200)
 (def- min-site-calls 64)
 (def- max-variants 4)
+(def- inline-site-overhead 8) # WPO growth estimate for a guard and dispatcher
 
 (def- pure-math-unary
   {"math/floor" true "math/ceil" true "math/sqrt" true "math/sin" true
@@ -489,8 +490,32 @@
        nwords "};")
   (string b))
 
+(defn- inline-call? [op]
+  (if (= 'call op) true (get loop-executor/call-superops op)))
+
+(defn- constant-callee [bc consts k]
+  (def ins (bc k))
+  (def prev (bc (- k 1)))
+  (when (and (inline-call? (ins 0))
+             (= 'ldc (prev 0)) (= (prev 1) (ins 2))
+             (< (prev 2) (length consts)) (function? (consts (prev 2))))
+    (disasm (consts (prev 2)))))
+
+(defn- closed-callee? [cd]
+  (and (not (cd :vararg)) (= (cd :arity) (cd :min-arity) (cd :max-arity))
+       (empty? (or (cd :defs) [])) (empty? (or (cd :environments) []))))
+
+(defn- eligible-callee [defs name-ids cd cname]
+  (when (closed-callee? cd)
+    (def cands (filter (fn [cid] (deep= (get-in defs [cid :d :bytecode]) (cd :bytecode)))
+                       (get name-ids cname @[])))
+    (when (= 1 (length cands))
+      (def cid (cands 0))
+      (def cdef (get-in defs [cid :d]))
+      (when (cdef :bytecode-words) [cid cdef]))))
+
 # Plan inline sites for the selected executors.
-# opts: :defs :executors :executor-keys :profile-index :name-ids
+# opts: :defs :executors :executor-keys :profile-index :name-ids :feedback
 # Returns @{:sites @{executor-id @{pc site}} :shape @{callee-id true} :c "..."
 #           :lines @["native-inline ..."]}
 (defn plan [opts]
@@ -519,6 +544,53 @@
   (def protos @"")
   (def lines @[])
   (def fwd (if (opts :fwd) (opts :fwd) @{}))
+  (defn- emit-site [eid k cd cname cid cdef ckey code-id vslot atoms variants]
+    (def base (string "nx_inl_" eid "_" k))
+    (var maxp 0)
+    (each [_ fname pl] variants
+      (set maxp (max maxp (+ 1 (pl :calls))))
+      (buffer/push-string code (emit-body fname cd pl ext)))
+    # Dispatcher: pick the body specialized for the argument's
+    # bytes; anything else deopts to the ordinary call.
+    (if ext
+      (buffer/push-string protos
+        (string "static int " base "(const BenderFuncDef *cd, const Bender *argv, Bender *out, int32_t *polls);\n"))
+      nil)
+    (buffer/push-string code
+      (string "static int " base "(const BenderFuncDef *cd, const Bender *argv, Bender *out, int32_t *polls) {\n"))
+    (if atoms
+      (do
+        (buffer/push-string code
+          (string "    if (!bender_checktype(argv[" vslot "], BENDER_STRING)) return 0;\n"
+                  "    { const uint8_t *sx = bender_unwrap_string(argv[" vslot "]); int32_t n = bender_string_length(sx);\n"))
+        (each [v fname _] variants
+          (buffer/push-string code
+            (string "      if (n == " (length v) " && !memcmp(sx, " (c-string-literal v) ", " (length v) ")) return "
+                    fname "(cd, argv, out, polls);\n")))
+        (buffer/push-string code "    }\n    return 0;\n}\n"))
+      (buffer/push-string code
+        (string "    return " ((variants 0) 1) "(cd, argv, out, polls);\n}\n")))
+    (unless (or (get exec-set code-id) (get shape code-id))
+      (put shape code-id true)
+      (put shape-key->id ckey code-id))
+    (put fwd code-id true)
+    (def per (or (get sites eid) @{}))
+    # S1-b: a site that needs the extension carries the whole
+    # inline tree's frame headroom (and the run-time S1-b bit).
+    (var hdr 0)
+    (var used false)
+    (var allocs false)
+    (each [_ _ vpl] variants
+      (set hdr (max hdr (vpl :headroom)))
+      (if (vpl :ext-used) (set used true) nil)
+      (if (vpl :allocs) (set allocs true) nil))
+    (put per k {:fn base :code (string "nx_" code-id "_code") :argc (cd :arity) :maxp maxp
+                :headroom (if used (+ hdr (cdef :slotcount) 12) nil)
+                :allocs (if allocs true nil)})
+    (put sites eid per)
+    (array/push lines (string "native-inline " eid " " k " " cname " callee=" cid
+                              " variants=" (string/join (map (fn [x] (string (or (x 0) "*"))) variants) ",")
+                              " maxpolls=" maxp)))
   (when profile-index
     (each eid (opts :executors)
       (def info (get defs eid))
@@ -529,14 +601,7 @@
       (def ce (and bucket (fold-calledges bucket)))
       (when ce
         (for k 1 (- (length bc) 1)
-          (def ins (bc k))
-          (def prev (bc (- k 1)))
-          (when (and (if (= 'call (ins 0)) true (get loop-executor/call-superops (ins 0)))
-                     (= 'ldc (prev 0)) (= (prev 1) (ins 2))
-                     (< (prev 2) (length consts)) (function? (consts (prev 2)))
-                     (< k (length ce)))
-            (def f (consts (prev 2)))
-            (def cd (disasm f))
+          (when-let [cd (if (< k (length ce)) (constant-callee bc consts k))]
             (def cname (string (cd :name)))
             (def slot (ce k))
             (when (os/getenv "BENDER_INLINE_DEBUG")
@@ -546,87 +611,68 @@
                       " envs=" (length (or (cd :environments) []))
                       " cands=" (length (get name-ids cname @[]))))
             (when (and (indexed? slot) (= 3 (length slot)) (= (slot 0) cname)
-                       (>= (slot 1) min-site-calls)
-                       (not (cd :vararg)) (= (cd :arity) (cd :min-arity) (cd :max-arity))
-                       (empty? (or (cd :defs) [])) (empty? (or (cd :environments) [])))
-              # The callee's own analysis definition (same name and bytecode).
-              (def cands (filter (fn [cid] (deep= (((get defs cid) :d) :bytecode) (cd :bytecode)))
-                                 (get name-ids cname @[])))
-              (when (= 1 (length cands))
-                (def cid (cands 0))
-                (def cdef ((get defs cid) :d))
-                (when (cdef :bytecode-words)
-                  (def ckey (string/format "%j" (descriptor-key cdef)))
-                  (def code-id (or (get key->id ckey) (get shape-key->id ckey) cid))
-                  (def cbucket (get profile-index cname))
-                  # Value specialization on the first parameter with a closed
-                  # string :vals set; otherwise one generic body.
-                  (var vslot nil)
-                  (var vals nil)
-                  (when cbucket
-                    (for i 0 (cd :arity)
-                      (when (nil? vslot)
-                        (def vs (fold-vals cbucket i))
-                        (when vs (set vslot i) (set vals vs)))))
-                  (def base (string "nx_inl_" eid "_" k))
-                  (def variants @[])
-                  (if vals
-                    (eachp [vi v] vals
-                      (def args (array/new-filled (cd :arity) nil))
-                      (put args vslot [:atom v])
-                      (def pl (analyze cd args ext))
-                      (when pl (array/push variants [v (string base "_v" vi) pl])))
-                    (let [pl (analyze cd (array/new-filled (cd :arity) nil) ext)]
-                      (when pl (array/push variants [nil (string base "_g") pl]))))
-                  (unless (empty? variants)
-                    (var maxp 0)
-                    (each [v fname pl] variants
-                      (set maxp (max maxp (+ 1 (pl :calls))))
-                      (buffer/push-string code (emit-body fname cd pl ext)))
-                    # Dispatcher: pick the body specialized for the argument's
-                    # bytes; anything else deopts to the ordinary call.
-                    (if ext
-                      (buffer/push-string protos
-                        (string "static int " base "(const BenderFuncDef *cd, const Bender *argv, Bender *out, int32_t *polls);\n"))
-                      nil)
-                    (buffer/push-string code
-                      (string "static int " base "(const BenderFuncDef *cd, const Bender *argv, Bender *out, int32_t *polls) {\n"))
-                    (if vals
-                      (do
-                        (buffer/push-string code
-                          (string "    if (!bender_checktype(argv[" vslot "], BENDER_STRING)) return 0;\n"
-                                  "    { const uint8_t *sx = bender_unwrap_string(argv[" vslot "]); int32_t n = bender_string_length(sx);\n"))
-                        (each [v fname pl] variants
-                          (buffer/push-string code
-                            (string "      if (n == " (length v) " && !memcmp(sx, " (c-string-literal v) ", " (length v) ")) return "
-                                    fname "(cd, argv, out, polls);\n")))
-                        (buffer/push-string code "    }\n    return 0;\n}\n"))
-                      (buffer/push-string code
-                        (string "    return " ((variants 0) 1) "(cd, argv, out, polls);\n}\n")))
-                    (unless (or (get exec-set code-id) (get shape code-id))
-                      (put shape code-id true)
-                      (put shape-key->id ckey code-id))
-                    (put fwd code-id true)
-                    (def per (or (get sites eid) @{}))
-                    # S1-b: a site that needs the extension carries the whole
-                    # inline tree's frame headroom (and the run-time S1-b bit).
-                    (var hdr 0)
-                    (var used false)
-                    (var allocs false)
-                    (var vi2 0)
-                    (while (< vi2 (length variants))
-                      (def vpl ((variants vi2) 2))
-                      (set hdr (max hdr (vpl :headroom)))
-                      (if (vpl :ext-used) (set used true) nil)
-                      (if (vpl :allocs) (set allocs true) nil)
-                      (++ vi2))
-                    (put per k {:fn base :code (string "nx_" code-id "_code") :argc (cd :arity) :maxp maxp
-                                :headroom (if used (+ hdr (cdef :slotcount) 12) nil)
-                                :allocs (if allocs true nil)})
-                    (put sites eid per)
-                    (array/push lines (string "native-inline " eid " " k " " cname " callee=" cid
-                                              " variants=" (string/join (map (fn [x] (string (or (x 0) "*"))) variants) ",")
-                                              " maxpolls=" maxp)))))))))))
+                       (>= (slot 1) min-site-calls))
+              (when-let [[cid cdef] (eligible-callee defs name-ids cd cname)]
+                (def ckey (string/format "%j" (descriptor-key cdef)))
+                (def code-id (or (get key->id ckey) (get shape-key->id ckey) cid))
+                (def cbucket (get profile-index cname))
+                # Value specialization on the first parameter with a closed
+                # string :vals set; otherwise one generic body.
+                (var vslot nil)
+                (var vals nil)
+                (when cbucket
+                  (for i 0 (cd :arity)
+                    (when (nil? vslot)
+                      (def vs (fold-vals cbucket i))
+                      (when vs (set vslot i) (set vals vs)))))
+                (def base (string "nx_inl_" eid "_" k))
+                (def variants @[])
+                (if vals
+                  (eachp [vi v] vals
+                    (def args (array/new-filled (cd :arity) nil))
+                    (put args vslot [:atom v])
+                    (def pl (analyze cd args ext))
+                    (when pl (array/push variants [v (string base "_v" vi) pl])))
+                  (let [pl (analyze cd (array/new-filled (cd :arity) nil) ext)]
+                    (when pl (array/push variants [nil (string base "_g") pl]))))
+                (unless (empty? variants)
+                  (emit-site eid k cd cname cid cdef ckey code-id vslot vals variants)))))))))
+  (when-let [feedback (opts :feedback)]
+    (var remaining (feedback :budget))
+    (each [eid k target calls] ((feedback :rank) (feedback :observations) (feedback :executors) min-site-calls)
+      (when (< remaining inline-site-overhead) (break))
+      (def bc (get-in defs [eid :d :bytecode]))
+      (def op (get-in bc [k 0]))
+      (def cid (get-in (feedback :call-map) [eid k]))
+      (def cd (if (number? cid) (get-in defs [cid :d])))
+      (def names (get name-ids target []))
+      # Resolve the target through the static call graph, then require the
+      # observation to agree. A dynamic call stays dynamic however hot it is.
+      (when (and cd (= 1 (length names)) (= cid (names 0))
+                 (= target (string (cd :name))) (not (get-in defs [cid :name-duplicate]))
+                 (cd :bytecode-words) (closed-callee? cd)
+                 (not (cd :structarg)) (not (cd :namedargs))
+                 (= 0 (band (cd :flags) 0x20000)) # BENDER_FUNCDEF_FLAG_NEEDSENV
+                 (< -1 k (- (length bc) 1)) (inline-call? op)
+                 (or (= 'call op) (= 1 (cd :arity)))
+                 (not (get-in sites [eid k]))
+                 (not (find |(get $ target) (feedback :skip-names))))
+        # Charge the body, guard and descriptor per site, even when a
+        # descriptor is shared. V2 never supplies specialized variants.
+        (def cost (+ inline-site-overhead (length (cd :bytecode))
+                     (length (or (cd :constants) [])) (cd :slotcount)))
+        (when (<= cost remaining)
+          # Only plan the pure, generic body. Nested trees are left to the
+          # legacy planner; they can emit during analysis and need a separate
+          # cost model.
+          (when-let [pl (analyze cd (array/new-filled (cd :arity) nil))]
+            (def ckey (string/format "%j" (descriptor-key cd)))
+            (def code-id (or (get key->id ckey) (get shape-key->id ckey) cid))
+            (def fname (string "nx_inl_" eid "_" k "_g"))
+            (emit-site eid k cd target cid cd ckey code-id nil nil [[nil fname pl]])
+            (-= remaining cost)
+            (array/push lines (string "wpo-inline " eid " " k " " target
+                                      " calls=" calls " cost=" cost " remaining=" remaining)))))))
   (def head @"")
   (when (not (empty? fwd))
     (buffer/push-string head "/* AI-authored (S1-a) call-tree inline bodies (tools/native-inline.ben). */\n#include <string.h>\n")
