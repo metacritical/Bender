@@ -88,6 +88,7 @@ make clean
 make -j6 DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 all
 make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-direct-jit-feedback
 make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-direct-jit-vector-update
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-direct-jit-copy
 make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-direct-jit-capture
 build/bender build bench/benchmarksgame/mandelbrot.ben --dev -o build/mandel
 BENDER_JIT_LOOPS=1 BENDER_JIT_CAPTURE_BOUND=1 BENDER_JIT_TRAIN=1 build/mandel 200 > /dev/null 2> build/jit.log
@@ -125,6 +126,18 @@ Ordinary arrays and owning double vectors use binary64. Single-precision
 vectors require a proof that every stored result is exact in binary32.
 Misses leave the current iteration to bytecode. Each batch covers at
 most 128 iterations and leaves the final latch poll to the VM.
+
+On macOS ARM64 the AI-authored `BENDER_JIT_LOOPS=1 BENDER_JIT_ARRAY_COPY=1`
+experiment recognizes a counted loop such as `(for i 0 n (put dst i (src i)))`.
+It checks both live arrays, the full range, and the numeric cells in each
+batch. Weak arrays, growth, managed values, pending arguments and collection
+pressure keep the current iteration in the VM. The generated code polls
+at each callable read and internal backedge. It returns to the VM at the
+original call or jump if interrupted, and leaves the final jump to bytecode.
+With `BENDER_JIT_REPORT=1`, `direct-copy` counts only entries completing
+at least one store and the number of completed copies. The experiment
+is off by default. Use `--array-copy` with `bench-wpo-jit-modes` to enable
+it in each JIT arm and retain those counts in the CSV.
 
 In generated images, `BENDER_JIT_LOOPS=1 BENDER_JIT_CAPTURE_BOUND=1`
 allows a scalar loop to load its numeric upper bound from a closure.

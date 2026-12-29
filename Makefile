@@ -328,6 +328,7 @@ endif
 BENDER_JIT_HEADERS=src/include/bender-auto-jit.h src/include/bender-jit-direct.h src/include/bender-jit-loop.h src/include/bender-jit-counted.h src/include/bender-jit-scalar-loop.h src/include/bender-jit-fill-loop.h src/include/bender-jit-indexed.h src/include/bender-jit-c-leaf.h
 BENDER_JIT_HEADERS+=src/include/bender-jit-scan.h src/include/bender-jit-loop-homes.h
 BENDER_JIT_HEADERS+=src/include/bender-jit-feedback.h src/include/bender-jit-vector-update.h
+BENDER_JIT_HEADERS+=src/include/bender-jit-array-copy.h
 BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-inline.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h src/include/bender-native-frame.h src/include/bender-native-alloc.h src/include/bender-native-record.h src/include/bender-native-gc-gate.h $(BENDERCONF_HEADER)
 
 BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training_vm.inc src/core/linalg_rt.h src/core/linalg_metal.h src/core/linalg_ane.h src/core/tvec.h src/core/tvec_layout.h src/core/num_kind.h src/core/tvec_load.h src/core/tvec_store.h src/core/tvec_index.h src/core/tvec_inline.h src/core/tvec_foreign.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_record.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
@@ -684,6 +685,9 @@ build/bender-jit-feedback.h: src/include/bender-jit-feedback.h
 	cp $< $@
 
 build/bender-jit-vector-update.h: src/include/bender-jit-vector-update.h
+	cp $< $@
+
+build/bender-jit-array-copy.h: src/include/bender-jit-array-copy.h
 	cp $< $@
 
 build/bender-jit-loop.h: src/include/bender-jit-loop.h
@@ -2520,6 +2524,14 @@ test-direct-jit-vector-update: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/b
 	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -ffp-contract=off -frounding-math test/c/test-jit-vector-update.c \
 		$(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-jit-vector-update
 	$(PYTHON) -B test/direct-jit-vector-update.py --vm "$(BENDER_TARGET)" --guard-test build/test-jit-vector-update
+
+.PHONY: test-direct-jit-copy
+test-direct-jit-copy: $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STATIC_LIBRARY)
+	@test "$(DIRECT_JIT_LOOPS)" = 1 && test -z '$(RUN)' || { echo "requires DIRECT_JIT_LOOPS=1 on macOS ARM64" >&2; exit 1; }
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -ffp-contract=off -frounding-math test/c/test-copy-interrupt.c \
+		$(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-copy-interrupt
+	./build/test-copy-interrupt
+	$(PYTHON) -B test/direct-jit-copy.py --vm "$(BENDER_TARGET)"
 
 .PHONY: test-direct-jit-capture
 test-direct-jit-capture: $(NATIVE_TEST_RUNTIME)

@@ -53,6 +53,10 @@ for name in $(grep -E 'tooldir|aot-tools-dir|aot-run-tool' src/boot/boot.ben \
 done
 test -f "$prefix/lib/bender/build/bender.h" && test -f "$prefix/lib/bender/build/libbender.a" || {
     echo "AOT root build/bender.h or build/libbender.a is not installed" >&2; exit 1; }
+for header in src/include/bender-jit-*.h; do
+    cmp "$header" "$prefix/lib/bender/build/${header##*/}"
+    cmp "$header" "$prefix/include/bender/${header##*/}"
+done
 # A tiny native-eligible program, built and run from a directory with no
 # access to the repository's tools/ or build/ trees.
 work="$root/work"

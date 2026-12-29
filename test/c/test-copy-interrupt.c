@@ -140,6 +140,8 @@ static void check_interrupt(BenderFunction *fn, unsigned temp, const Scenario *s
     BenderStackFrame *frame = bender_fiber_frame(fiber);
     assert(frame->func == fn && frame->pc == fn->def->bytecode + scenario->pc);
     assert(fiber->stacktop == fiber->stackstart);
+    const int resume = BENDER_FIBER_RESUME_NO_USEVAL | BENDER_FIBER_RESUME_NO_SKIP;
+    assert((fiber->flags & resume) == resume);
 
     int next = NATIVE_FIRST + scenario->completed;
     Bender *slots = fiber->data + fiber->frame;
