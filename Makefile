@@ -2577,6 +2577,7 @@ test-native-registry-hint-vm:
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} CC='$(HOSTCC)' sh test/suite-native-registry-hint-vm.sh
 
 .PHONY: test-native-registry-matching test-native-registry-matching-tsan
+test-native-registry-hint-vm test-native-registry-matching test-native-registry-matching-tsan: export REGISTRY_TEST_CLIBS = $(CLIBS)
 test-native-registry-matching:
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} CC='$(HOSTCC)' sh test/suite-native-registry-matching.sh
 
