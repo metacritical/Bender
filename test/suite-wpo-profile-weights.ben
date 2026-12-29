@@ -1,0 +1,254 @@
+# AI-authored tests for verified Stage 1 profile costs.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-profile-weights :as profile)
+(import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-machine-region :as region)
+(start-suite)
+
+(def build-id "stage1:profile-weights-suite:build-1")
+
+(defn capture [form &opt source]
+  (def env (make-env))
+  (put env :wpo-ssa @[])
+  (def code (compile form env (or source "profile-weights.ben")))
+  (assert (function? code) (describe code))
+  [code (env :wpo-ssa)])
+
+(defn find-row [batch path op]
+  (def graph (find |(= path ($ :path)) batch))
+  (find |(= op ($ :op)) (graph :values)))
+
+(defn edit-graph [batch path f]
+  (map |(if (= path ($ :path)) (f $) $) batch))
+
+(defn edit-row [batch path id changes]
+  (edit-graph batch path
+    (fn [graph]
+      (def rows (array/slice (graph :values)))
+      (put rows id (merge (rows id) changes))
+      (assoc graph :values rows))))
+
+(defn packet [batch &opt options]
+  (def result (profile/capture-identity batch build-id options))
+  (assert (result :ok) (describe result))
+  {:version profile/version :identity (result :identity)})
+
+(defn options [batch observations &opt changes]
+  (def result (profile/costs batch build-id observations changes))
+  (assert (result :ok) (describe result))
+  (result :costs))
+
+(defn refused [reason batch observations &opt changes]
+  (assert (= {:ok false :reason reason}
+             (profile/costs batch build-id observations changes))))
+
+(def diamond-form
+  '(fn [a b]
+     (def n (if a 12 13))
+     (if b (+ n 1) [n n])))
+(def [diamond-thunk diamond-batch] (capture diamond-form))
+(def diamond (diamond-thunk))
+(def diamond-id (packet diamond-batch))
+(def merge-value (find-row diamond-batch [0] :phi))
+(def arithmetic (find-row diamond-batch [0] :add))
+(def pair (find-row diamond-batch [0] :pair))
+(def diamond-return (find-row diamond-batch [0] :return))
+
+# Execute both populations through the actual captured compiler input.
+# Each row's arm is known from the passed booleans. Record its traversals
+# from those inputs; these tests need no VM instrumentation.
+(defn train-diamond [numeric-visits]
+  (def blocks @{})
+  (def edges @{})
+  (for sample 0 10
+    (def first-arm (< sample 4))
+    (def numeric-arm (< sample numeric-visits))
+    (def number (if first-arm 12 13))
+    (def input-pred ((merge-value :preds) (if first-arm 0 1)))
+    (def output-pred ((if numeric-arm arithmetic pair) :block))
+    (assert (= (if numeric-arm (inc number) [number number])
+               (diamond first-arm numeric-arm)))
+    (each block (distinct [0 input-pred (merge-value :block) output-pred (diamond-return :block)])
+      (def site [[0] block])
+      (put blocks site (inc (get blocks site 0))))
+    (each [from to] [[0 input-pred] [input-pred (merge-value :block)]
+                    [(merge-value :block) output-pred] [output-pred (diamond-return :block)]]
+      (def site [[0] from to])
+      (put edges site (inc (get edges site 0)))))
+  (assoc diamond-id :blocks blocks :edges edges))
+
+(def arithmetic-heavy (train-diamond 9))
+(def boxed-heavy (train-diamond 1))
+(def numeric-opts (options diamond-batch arithmetic-heavy))
+(def boxed-opts (options diamond-batch boxed-heavy))
+(def merge-id (merge-value :id))
+(def add-id (arithmetic :id))
+(def return-id (diamond-return :id))
+(assert (= 4 (get-in boxed-opts [:weights [[0] merge-id 0]])))
+(assert (= 6 (get-in boxed-opts [:weights [[0] merge-id 1]])))
+(assert (= 1 (get-in boxed-opts [:weights [[0] add-id 0]])))
+(assert (= 1 (get-in boxed-opts [:weights [[0] add-id 1]])))
+(assert (= 10 (get-in boxed-opts [:weights [[0] return-id 0]])))
+(def number-analysis (global/analyze diamond-batch numeric-opts))
+(def boxed-analysis (global/analyze diamond-batch boxed-opts))
+(def number-plan (number-analysis :storage))
+(def boxed-plan (boxed-analysis :storage))
+(assert (and (number-plan :ok) (boxed-plan :ok)))
+(assert (= :number (get-in number-plan [:choices [[0] merge-id]])))
+(assert (= :boxed (get-in boxed-plan [:choices [[0] merge-id]])))
+(assert (= [:phi-edge :phi-edge :operand :phi-edge]
+           (tuple #@(map |($ :where) (boxed-plan :conversions)))))
+(assert (= [4 6 1 1] (tuple #@(map |($ :cost) (boxed-plan :conversions)))))
+(assert (= (dissoc (number-analysis :solution) :refusals)
+           (dissoc (boxed-analysis :solution) :refusals)))
+(assert (= (number-plan :numeric) (boxed-plan :numeric)))
+(assert (= (number-plan :targets) (boxed-plan :targets)))
+
+(def [call-thunk call-batch]
+  (capture '(do (def f (fn [flag v] (if flag v 11)))
+                (def v (f true 7))
+                [v v])))
+(for _ 0 10 (assert (= [7 7] (call-thunk))))
+(def call-id ((find-row call-batch [] :call) :id))
+(def child-phi (find-row call-batch [0] :phi))
+(def child-return (find-row call-batch [0] :return))
+(def join-block (child-phi :block))
+(def [taken untaken] (child-phi :preds))
+(def merge-site [[0] join-block])
+(def observed-blocks {[[] 0] 10 [[0] 0] 10 [[0] taken] 10 [[0] untaken] 0})
+(def calls-profile
+  (assoc (packet call-batch)
+         :blocks observed-blocks
+         :edges {[[0] taken join-block] 10 [[0] untaken join-block] 0}
+         :calls {[[] call-id] {:attempts 10 :returns 10}}))
+(def covered-profile (assoc calls-profile :blocks (assoc observed-blocks merge-site 10)))
+(def sparse-opts (options call-batch calls-profile))
+(def covered-opts (options call-batch covered-profile))
+(def child-return-site [[0] (child-return :id) 0])
+(assert (nil? (get-in sparse-opts [:weights child-return-site])))
+(assert (= 10 (get-in covered-opts [:weights child-return-site])))
+(assert (= 0 (get-in covered-opts [:weights [[0] (child-phi :id) 1]])))
+(assert (= [10 10 10 10] (tuple #@(map |(get-in covered-opts [:weights [[] call-id $]])
+                                     [0 1 2 :result]))))
+
+# The same observed execution either includes or omits the child return
+# block measurement. The chosen conversion moves across the private ABI.
+(each [opts abi where cost]
+    [[sparse-opts :boxed :return 1] [covered-opts :number :call-result 10]]
+  (def lowered (region/lower call-batch [0] {} opts))
+  (assert (lowered :ok) (describe lowered))
+  (assert (= (global/solve call-batch opts) (lowered :selection)))
+  (assert (= [abi :result] (get-in lowered [:functions [0] :cfg :abi :result])))
+  (def conversions (get-in lowered [:selection :conversions]))
+  (assert (= 1 (length conversions)))
+  (assert (= [where cost] (tuple #@(map (first conversions) [:where :cost]))))
+  (def code (mapcat |($ :instructions) (get-in lowered [:functions [0] :cfg :blocks])))
+  (assert (= (if (= where :return) 1 0) (count |(= :box-number ($ :op)) code))))
+
+(def calls-only (packet call-batch))
+(def attempts-only (assoc calls-only :blocks {[[] 0] 10}
+                          :calls {[[] call-id] {:attempts 8}}))
+(def completed-only (assoc calls-only :blocks {[[] 0] 10}
+                           :calls {[[] call-id] {:returns 0}}))
+(def differing-counts (assoc calls-only :calls {[[] call-id] {:attempts 8 :returns 2}}))
+(assert (= 8 (get-in (options call-batch attempts-only) [:weights [[] call-id 2]])))
+(assert (nil? (get-in (options call-batch attempts-only) [:weights [[] call-id :result]])))
+(assert (= 0 (get-in (options call-batch completed-only) [:weights [[] call-id :result]])))
+(assert (nil? (get-in (options call-batch completed-only) [:weights [[] call-id 2]])))
+(assert (= 2 (get-in (options call-batch differing-counts) [:weights [[] call-id :result]])))
+(def block-only (assoc calls-only :blocks {[[] 0] 10 merge-site 10}))
+(def block-only-weights ((options call-batch block-only) :weights))
+(assert (nil? (block-only-weights [[] call-id 2])))
+(assert (nil? (block-only-weights [[] call-id :result])))
+(assert (nil? (block-only-weights [[0] (child-phi :id) 0])))
+(assert (= 10 (block-only-weights child-return-site)))
+(assert (= (global/solve call-batch) (global/solve call-batch (options call-batch calls-only))))
+
+(def [_ mixed-batch]
+  (capture '(do (def f (fn [done] (if done 7 :untaken))) (f true))))
+(def mixed-phi (find-row mixed-batch [0] :phi))
+(def mixed-pred ((mixed-phi :preds) 1))
+(def mixed-profile (assoc (packet mixed-batch) :edges {[[0] mixed-pred (mixed-phi :block)] 0}))
+(def mixed-before (global/analyze mixed-batch))
+(def mixed-after (global/analyze mixed-batch (options mixed-batch mixed-profile)))
+(assert (= (dissoc (mixed-before :solution) :refusals)
+           (dissoc (mixed-after :solution) :refusals)))
+(assert (= (get-in mixed-before [:storage :numeric]) (get-in mixed-after [:storage :numeric])))
+(assert (nil? (get-in mixed-after [:storage :numeric [[0] :result]])))
+(assert (= :boxed (get-in mixed-after [:storage :signatures [0] :result])))
+
+# Identity values survive recapture and batch order changes, but not shape,
+# source, literal bits, build provenance or epoch changes.
+(def [_ fresh-diamond] (capture diamond-form))
+(assert (= numeric-opts (options (reverse fresh-diamond) arithmetic-heavy)))
+(assert (= numeric-opts (options fresh-diamond (unmarshal (marshal arithmetic-heavy)))))
+(assert (= {:ok false :reason :profile-weight-stale}
+           (profile/costs diamond-batch "stage1:profile-weights-suite:build-2" arithmetic-heavy)))
+(refused :profile-weight-stale diamond-batch arithmetic-heavy {:epoch 1})
+(def epoch-profile (packet diamond-batch {:epoch 1}))
+(assert (= 1 ((options diamond-batch epoch-profile {:epoch 1}) :epoch)))
+(refused :profile-weight-stale
+         (edit-graph diamond-batch [0] |(assoc $ :source "new-source.ben"))
+         arithmetic-heavy)
+(refused :profile-weight-stale
+         (edit-row diamond-batch [0] merge-id
+                   {:args (tuple #@(reverse (merge-value :args)))
+                    :preds (tuple #@(reverse (merge-value :preds)))})
+         arithmetic-heavy)
+(def literal-id ((find-row call-batch [0] :const) :id))
+(def positive-zero (edit-row call-batch [0] literal-id {:literal 0.0}))
+(def negative-zero (edit-row call-batch [0] literal-id {:literal -0.0}))
+(refused :profile-weight-stale negative-zero (packet positive-zero))
+(refused :profile-weight-stale
+         (edit-row call-batch [0] literal-id {:pc -1}) calls-only)
+(def [_ opaque-batch] (capture '(fn [x] (identity x))))
+(assert (= {:ok false :reason :profile-weight-identity-data}
+           (profile/capture-identity opaque-batch build-id)))
+(def mutable-args (array/slice ((find-row call-batch [] :call) :args)))
+(def mutable-batch (edit-row call-batch [] call-id {:args mutable-args}))
+(def old-packet (packet mutable-batch))
+(put mutable-args 2 (mutable-args 1))
+(refused :profile-weight-stale mutable-batch old-packet)
+
+(refused :profile-weight-format call-batch (assoc calls-only :version :old))
+(refused :profile-weight-format call-batch (assoc calls-only :guess true))
+(refused :profile-weight-site call-batch (assoc calls-only :blocks {[[1] 0] 20}))
+(refused :profile-weight-site call-batch (assoc calls-only :blocks {[[] 1] 20}))
+(refused :profile-weight-site call-batch (assoc calls-only :edges {[[0] taken untaken] 20}))
+(refused :profile-weight-site call-batch (assoc calls-only :calls {[[] 0] {:attempts 20}}))
+(refused :profile-weight-call call-batch (assoc calls-only :calls {[[] call-id] {:target [0]}}))
+(refused :profile-weight-observations call-batch (assoc calls-only :blocks []))
+(refused :profile-weight-inconsistent call-batch
+         (assoc covered-profile :edges {[[0] taken join-block] 9 [[0] untaken join-block] 2}
+                :blocks {merge-site 10}))
+(refused :profile-weight-inconsistent call-batch
+         (assoc calls-only :calls {[[] call-id] {:attempts 3 :returns 4}}))
+(refused :profile-weight-inconsistent call-batch
+         (assoc calls-only :blocks {[[] 0] 3} :calls {[[] call-id] {:returns 4}}))
+(each observed [-1 0.5 math/inf math/nan "3"]
+  (refused :profile-weight-count call-batch (assoc calls-only :blocks {[[] 0] observed})))
+(refused :profile-weight-overflow call-batch
+         (assoc calls-only :blocks {[[] 0] (inc profile/max-count)}))
+(refused :profile-weight-options call-batch calls-only {:weights {}})
+(refused :profile-weight-budget call-batch calls-only {:work-limit 1})
+(assert (= {:ok false :reason :profile-weight-budget}
+           (profile/capture-identity call-batch build-id {:work-limit 1})))
+
+# An unresolved call may be measured, but the observation cannot resolve
+# it. Amplifying its syntactic arity gives a deterministic overflow check.
+(def [_ unknown-batch] (capture '(fn [f x] (f x))))
+(def unknown-site (find-row unknown-batch [0] :call))
+(def unknown-id (unknown-site :id))
+(def unknown-packet
+  (assoc (packet unknown-batch) :calls {[[0] unknown-id] {:attempts 1 :returns 1}}))
+(def unknown-plan (global/solve unknown-batch (options unknown-batch unknown-packet)))
+(assert (unknown-plan :ok))
+(assert (nil? (get-in unknown-plan [:targets [[0] unknown-id]])))
+(def wide-batch
+  (edit-row unknown-batch [0] unknown-id
+            {:args (tuple #@(array/new-filled 4096 ((unknown-site :args) 0)))}))
+(def wide-profile
+  (assoc (packet wide-batch) :calls {[[0] unknown-id] {:attempts profile/max-count}}))
+(refused :profile-weight-overflow wide-batch wide-profile
+         {:box-cost profile/max-count :unbox-cost profile/max-count})
+(end-suite)

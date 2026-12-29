@@ -1,0 +1,267 @@
+# AI-authored Stage 1 bridge from site observations to storage cut costs.
+(import ./early-global-storage :as global)
+
+(def version :early-profile-weights-v1)
+(def max-count 1048576)
+(def- max-exact 9007199254740991)
+(def- option-keys {:box-cost true :unbox-cost true :epoch true :work-limit true})
+(def- profile-keys {:version true :identity true :blocks true :edges true :calls true})
+(def- call-keys {:attempts true :returns true})
+(def- graph-covered {:path true :blocks true :values true})
+(def- block-covered {:id true :succ true})
+(def- row-covered {:id true :block true :op true :type true :pc true :line true
+                   :column true :args true})
+# The compiler records these standard functions as constants even when it
+# emits their intrinsic SSA operation. Identify the actual core binding, not
+# a row's spelling; build identity covers the intrinsic implementation.
+(def- intrinsics
+  {+ :add - :sub * :mul / :div band :band bor :bor bxor :bxor
+   < :lt = :eq > :gt <= :lte >= :gte not= :neq get :get in :in})
+
+(defn- need [condition reason]
+  (unless condition (error reason)))
+
+(defn- plain? [record]
+  (and (dictionary? record) (nil? (getproto record))))
+
+(defn- natural? [value limit]
+  (and (not (abstract? value)) (number? value)
+       (<= 0 value limit) (= value (math/floor value))))
+
+(defn- settings [options]
+  (default options {})
+  (need (and (plain? options) (<= (length options) (length option-keys))
+             (all option-keys (keys options))) :profile-weight-options)
+  (def box (get options :box-cost 1))
+  (def unbox (get options :unbox-cost 1))
+  (def epoch (get options :epoch 0))
+  (def limit (get options :work-limit global/default-work-limit))
+  (need (and (natural? box max-count) (natural? unbox max-count)
+             (natural? epoch max-exact) (natural? limit global/default-work-limit))
+        :profile-weight-options)
+  {:box-cost box :unbox-cost unbox :epoch epoch :work-limit limit})
+
+(defn- fuel [options build-id]
+  (need (and (string? build-id) (<= 1 (length build-id) 4096)) :profile-weight-build)
+  (var remaining (options :work-limit))
+  (fn [amount]
+    (-= remaining amount)
+    (need (>= remaining 0) :profile-weight-budget)))
+
+(defn- path? [path spend]
+  (and (tuple? path) (<= (length path) 128)
+       (do (spend (inc (length path))) (all |(natural? $ max-exact) path))))
+
+# Supplement the storage basis with exact data for fields it intentionally
+# omits or compresses, including source, loop metadata and all literal bits.
+(defn- frozen-data [value spend depth]
+  (spend 1)
+  (need (and (< depth 16) (not (abstract? value))) :profile-weight-identity-data)
+  (case (type value)
+    :number [:number (string (buffer/push-float64 @"" :be value))]
+    :nil nil
+    :boolean value
+    (cond
+      (or (string? value) (keyword? value) (symbol? value))
+      (do (spend (length value)) value)
+      (and (or (function? value) (cfunction? value)) (intrinsics value))
+      [:intrinsic (intrinsics value)]
+      (indexed? value)
+      (do
+        (spend (length value))
+        [(type value) (tuple #@(map |(frozen-data $ spend (inc depth)) value))])
+      (plain? value)
+      (do
+        (spend (length value))
+        (def fields @{})
+        (eachp [name field] value
+          (need (keyword? name) :profile-weight-identity-data)
+          (spend (length name))
+          (put fields name (frozen-data field spend (inc depth))))
+        [(type value) (table/to-struct fields)])
+      (error :profile-weight-identity-data))))
+
+(defn- extras [record covered spend]
+  (need (plain? record) :profile-weight-identity-data)
+  (spend (inc (length record)))
+  (def fields @{})
+  (eachp [name field] record
+    (need (keyword? name) :profile-weight-identity-data)
+    (unless (covered name)
+      (spend (length name))
+      (put fields name (frozen-data field spend 0))))
+  (table/to-struct fields))
+
+(defn- snapshot-context [batch spend]
+  (need (and (indexed? batch) (<= 1 (length batch) 1024)) :profile-weight-batch)
+  (def snapshots @{})
+  (each graph batch
+    (need (plain? graph) :profile-weight-batch)
+    (def path (graph :path))
+    (need (and (path? path spend) (not (snapshots path))) :profile-weight-batch)
+    (if (graph :refusal)
+      (put snapshots path (extras graph {:path true} spend))
+      (do
+        (def {:blocks blocks :values rows} graph)
+        (need (and (indexed? blocks) (indexed? rows)) :profile-weight-batch)
+        (spend (+ (length blocks) (length rows)))
+        (def block-data
+          (map (fn [block]
+                 (def more (extras block block-covered spend))
+                 (need (indexed? (block :succ)) :profile-weight-batch)
+                 (spend (length (block :succ)))
+                 more)
+               blocks))
+        (def row-data
+          (map (fn [row]
+                 (def more (extras row row-covered spend))
+                 (need (indexed? (row :args)) :profile-weight-batch)
+                 (spend (length (row :args)))
+                 more)
+               rows))
+        (put snapshots path
+             {:graph (extras graph graph-covered spend)
+              :blocks (tuple #@block-data) :rows (tuple #@row-data)}))))
+  (table/to-struct snapshots))
+
+(defn capture-identity
+  `Record the immutable identity at observation time, using the verified,
+   unweighted storage basis. Returns {:ok true :identity ...}. Supply the
+   same independently established build ID (1–4096 bytes identifying
+   source, dependencies, compiler configuration and counter mapping) when
+   consuming the profile. The remaining identity data must be bounded and
+   portable; opaque metadata and non-intrinsic function literals are refused.
+   Options :epoch and :work-limit set the identity epoch and bridge fuel.`
+  [batch build-id &opt options]
+  (try
+    (do
+      (def opts (settings options))
+      (def context (snapshot-context batch (fuel opts build-id)))
+      (def plan (global/solve batch {:epoch (opts :epoch)}))
+      (need (plan :ok) (plan :reason))
+      {:ok true :identity {:version version :build build-id :context context :basis (plan :basis)}})
+    ([why] {:ok false :reason (if (keyword? why) why :profile-weight-input)})))
+
+(defn- check-count [observed]
+  (need (natural? observed max-exact) :profile-weight-count)
+  (need (<= observed max-count) :profile-weight-overflow))
+
+(defn- check-site [graphs site arity spend]
+  (need (and (tuple? site) (= arity (length site)) (path? (site 0) spend))
+        :profile-weight-site)
+  (def graph (graphs (site 0)))
+  (need (and graph (not (graph :refusal))) :profile-weight-site)
+  graph)
+
+(defn- check-observations [graphs blocks edges calls spend]
+  (each dictionary [blocks edges calls]
+    (need (plain? dictionary) :profile-weight-observations)
+    (spend (length dictionary)))
+  (eachp [site visits] blocks
+    (def graph (check-site graphs site 2 spend))
+    (need (natural? (site 1) (dec (length (graph :successors)))) :profile-weight-site)
+    (check-count visits))
+  (def incoming @{})
+  (def outgoing @{})
+  (eachp [site traversals] edges
+    (def graph (check-site graphs site 3 spend))
+    (def [path from to] site)
+    (def successors (graph :successors))
+    (def last-block (dec (length successors)))
+    (need (and (natural? from last-block) (natural? to last-block)) :profile-weight-site)
+    (def destinations (successors from))
+    (spend (length destinations))
+    (need (has-value? destinations to) :profile-weight-site)
+    (check-count traversals)
+    (each [totals endpoint] [[incoming to] [outgoing from]]
+      (def block [path endpoint])
+      (when-let [visits (blocks block)]
+        (def total (+ (get totals block 0) traversals))
+        (need (<= total visits) :profile-weight-inconsistent)
+        (put totals block total))))
+  (eachp [site counts] calls
+    (def graph (check-site graphs site 2 spend))
+    (def rows (graph :rows))
+    (def id (site 1))
+    (need (and (natural? id (dec (length rows))) (= :call ((rows id) :op)))
+          :profile-weight-site)
+    (need (and (plain? counts) (<= 1 (length counts) 2)
+               (all call-keys (keys counts))) :profile-weight-call)
+    (each observed (values counts) (check-count observed))
+    (def attempts (counts :attempts))
+    (def returns (counts :returns))
+    (def visits (blocks [(site 0) ((rows id) :block)]))
+    (need (and (<= (or returns 0) (or attempts max-count))
+               (<= (or attempts 0) (or visits max-count))
+               (<= (or returns 0) (or visits max-count))) :profile-weight-inconsistent)))
+
+(defn- operand-weights [graphs blocks edges calls options spend]
+  (def weights @{})
+  (var remaining-capacity max-exact)
+  (def multiplier (+ (options :box-cost) (options :unbox-cost)))
+  (defn add [path id index observed]
+    # Conservatively reserve both directions even for syntactic sites the
+    # cut may discard. Unobserved sites use the storage solver's default.
+    (-= remaining-capacity (* multiplier (or observed 1)))
+    (need (>= remaining-capacity 0) :profile-weight-overflow)
+    (when (not (nil? observed)) (put weights [path id index] observed)))
+  (eachp [path graph] graphs
+    (spend 1)
+    (each row (get graph :rows [])
+      (def {:id id :op op :block block :args args :preds preds} row)
+      (spend (+ 1 (length args) (if (= op :call) 1 0)))
+      (def call (get calls [path id] {}))
+      (def visits (blocks [path block]))
+      (eachp [i _] args
+        (add path id i
+             (case op
+               :phi (edges [path (preds i) block])
+               :call (call :attempts)
+               visits)))
+      (when (= op :call) (add path id :result (call :returns)))))
+  (table/to-struct weights))
+
+(defn costs
+  `Validate a sparse profile against a current verified batch, returning
+   {:ok true :costs options} for global-storage/solve or machine-region/lower.
+
+   Profile: {:version version :identity (capture-identity result's :identity)
+             :blocks {[path block] visits}
+             :edges {[path predecessor successor] traversals}
+             :calls {[path call-id] {:attempts n :returns n}}}.
+   Any observation dictionary and either individual call count may be
+   omitted. Counts must be exact integers 0..max-count in one population;
+   overlapping observed counts must respect block visits and call attempts.
+   An explicit zero sets a zero cost. Missing observations retain unit
+   weight; block counts never fill missing phi edges or call counts. A
+   return operand uses its own block's count. Call operand indices include
+   the callee, and :result uses normal completions. No target is supplied
+   by the profile; a result weight at an unresolved call cannot create a
+   result-transfer edge.
+
+   Options :box-cost, :unbox-cost, :work-limit and :epoch have the storage
+   solver's meanings. The work limit also independently bounds bridge
+   work. Identity verification uses the storage planner's default budgets.
+   Overflow or any incompatibility refuses the full profile with no costs.`
+  [batch build-id profile &opt options]
+  (try
+    (do
+      (def opts (settings options))
+      (def spend (fuel opts build-id))
+      (need (and (plain? profile) (<= (length profile) (length profile-keys))
+                 (all profile-keys (keys profile)) (= version (profile :version)))
+            :profile-weight-format)
+      (def captured (profile :identity))
+      (need (and (plain? captured) (= (length captured) 4)
+                 (= version (captured :version)) (= build-id (captured :build))
+                 (= (snapshot-context batch spend) (captured :context))
+                 (global/compatible? {:ok true :basis (captured :basis)}
+                                     batch {:epoch (opts :epoch)}))
+            :profile-weight-stale)
+      (def graphs (get-in captured [:basis :graphs]))
+      (def blocks (get profile :blocks {}))
+      (def edges (get profile :edges {}))
+      (def calls (get profile :calls {}))
+      (check-observations graphs blocks edges calls spend)
+      {:ok true :costs (assoc opts :weights (operand-weights graphs blocks edges calls opts spend))})
+    ([why] {:ok false :reason (if (keyword? why) why :profile-weight-input)})))
