@@ -333,6 +333,7 @@ BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-nat
 
 BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training_vm.inc src/core/linalg_rt.h src/core/linalg_metal.h src/core/linalg_ane.h src/core/tvec.h src/core/tvec_layout.h src/core/num_kind.h src/core/tvec_load.h src/core/tvec_store.h src/core/tvec_index.h src/core/tvec_inline.h src/core/tvec_foreign.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_record.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
                    src/core/bender-features.h \
+                   src/core/platform_atomic.h \
 					src/core/buffer_bulk.h \
 					src/core/gc_fast.h \
 					src/core/gc_gen_barrier.h \
@@ -591,7 +592,7 @@ build/.amalgamation-mode: amalgamation-mode-check
 # Now the reason we bootstrap in the first place
 build/core/gc_nursery.boot.o build/core/gc_nursery.bin.o: src/core/gc_nursery_walk.c src/core/gc_nursery_census.c
 build/core/ev.boot.o build/core/ev.bin.o: $(BENDER_EV_TURN_INCLUDES)
-build/c/bender.c: $(BENDER_EV_TURN_INCLUDES)
+build/c/bender.c: $(BENDER_EV_TURN_INCLUDES) src/core/platform_atomic.h
 build/core/parse.boot.o build/core/parse.bin.o build/c/bender.c: src/core/parse_dispatch.inc
 build/c/bender.c: $(LINALG_SOURCES) $(CLJ_SOURCES) src/core/linalg_native_gen.c src/core/gc_nursery_ticket.h src/core/gc_nursery_unlisted.c src/core/gc_nursery_lifecycle.h src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h src/core/gc_slab_classes.h $(BENDER_BOOT) src/boot/boot.ben src/boot/module-namespaces.ben src/core/native_activation_v2.c src/core/native_atomic_v2.h src/core/native_activation_v2.h src/core/native_registry_v2.h src/core/native_registry_v2.c src/core/native_binding_v2.inc src/core/native_frame_v2.inc src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
 	$(RUN) $(BENDER_BOOT) $(BENDER_BOOT_FLAGS) > $@

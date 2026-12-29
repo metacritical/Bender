@@ -437,7 +437,7 @@ bender_boot = executable('bender-boot', core_src, boot_src, native_win64_context
 # Build bender.c
 benderc = custom_target('benderc',
   input : [bender_boot, 'src/boot/boot.ben'],
-  depend_files : ['src/core/native_binding_v2.inc', 'src/core/native_registry_v2.h',
+  depend_files : ['src/core/platform_atomic.h', 'src/core/native_binding_v2.inc', 'src/core/native_registry_v2.h',
                   'src/core/native_recovery_v2.inc', 'src/core/native_frame_v2.inc', 'src/core/native_atomic_v2.h', 'src/core/native_activation_v2.h',
                   'src/core/ev_turn_body.inc', 'src/core/ev_root_driver.inc',
                   'src/core/parse_dispatch.inc',

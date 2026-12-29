@@ -8304,6 +8304,7 @@
      "src/core/state.h"
      "src/core/native_poll_v2.h"
      "src/core/native_registry_v2.h"
+     "src/core/platform_atomic.h"
      "src/core/native_atomic_v2.h"
      "src/core/native_activation_v2.h"
      "src/core/util.h"

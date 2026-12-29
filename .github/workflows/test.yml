@@ -114,6 +114,12 @@ jobs:
       - name: Compile the public Win64 fiber context header
         shell: cmd
         run: cl /nologo /Zs /Isrc\include /Isrc\conf test\c\windows-fiber-context.c
+      - name: Check MSVC atomic counters and pointer publication
+        shell: cmd
+        run: |
+          cl /nologo /std:c11 /O2 /W3 /Isrc\include /Isrc\conf test\c\msvc-atomics.c
+          if errorlevel 1 exit /b 1
+          msvc-atomics.exe
       - name: Build the project
         shell: cmd
         run: build_win
