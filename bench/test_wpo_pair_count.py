@@ -47,6 +47,20 @@ class PairCountTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_counts(bad.encode())
 
+    def test_joined_census_requires_both_arms(self):
+        lines = []
+        for name, tail in zip(RET, (1, 3, 4)):
+            pcs = [2*N] + [N]*7 + [2*N]*tail + [0]
+            lines.append(f"pair-count-census {name} {2*N} 0 0 0 {sum(pcs)} " + " ".join(map(str, pcs)))
+        log = "\n".join(lines).encode()
+        counts = check_counts(log, joined=True)
+        self.assertEqual(sum(c["ops"] for c in counts.values()), 4_300_000)
+        with self.assertRaises(ValueError):
+            check_counts(log)
+        # Same total retired operations, different branch PCs.
+        with self.assertRaises(ValueError):
+            check_counts(log.replace(b"100000 100000", b"200000 0", 1), joined=True)
+
     def test_telemetry(self):
         timed = "NX_TICK(); NX_RETIRE(2);"
         probe = "bender_native_work_event(d,0,BENDER_WORK_MACHINE_HIT); " + timed
@@ -98,6 +112,11 @@ class PairCountTests(unittest.TestCase):
                   for ident, addr in zip(SITES.values(), (0x10000032c, 0x100000334, 0x10000033c))]
         assembly = heading + main + "".join(blocks)
         checked = linked_bodies(assembly, SITES)
+        joins = assembly.replace("_nx_pair_count_", "_nx_join_")
+        self.assertEqual(set(linked_bodies(joins, SITES, joined=True)), set(SITES))
+        for joined, wrong in ((False, joins), (True, assembly), (True, joins + blocks[0])):
+            with self.assertRaises(ValueError):
+                linked_bodies(wrong, SITES, joined)
         self.assertEqual({name: data["instructions"] for name, data in checked.items()},
                          dict.fromkeys(SITES, 2))
         self.assertEqual(linked_bodies(heading + main, {}), {})

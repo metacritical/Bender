@@ -188,6 +188,36 @@ boxed. This proof is limited to a single diamond, 64 VM words,
 64 VM slots, 32 parameters, 128 SSA values and no calls or backedges.
 These conditional facts never enter the public function signature.
 
+The AI-authored `BENDER_WPO_JOIN_LENGTH=1` extension allows a guarded
+diamond to read the joined pair's length, including multiple reads
+interleaved with projections and arithmetic. It requires
+`BENDER_WPO_PAIR_JOINS=1` and, for AOT, `BENDER_WPO_AOT_MACHINE=1`.
+The proof matches every `LEN` to the trusted builtin and the selected
+tuple on both paths. Only the private scalar graph receives the number
+2 at the original call location. Both recovery records retain the
+ordered calls, callee constants and new result IDs. Both field guards
+still apply when the program discards the count. The original bytecode
+remains the fallback. This switch defaults off.
+
+For a clean macOS ARM64 checkout with Apple Clang, Python 3, SBCL and
+Chez Scheme, use fresh paths outside the tree:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-join-live test-install-aot
+make NATIVE_EXECUTORS=1 bench-wpo-join-length ARGS="--out ../joined-run"
+python3 -B bench/wpo_pair_report.py --joined ../joined-run ../joined.csv
+```
+
+`test-wpo-join-length` runs the scalar, proof and linked regressions
+before measurement. Each of the three functions receives 100,000 warmup
+calls and 100,000 measured calls. The two arms exchange the fields, so
+the checksum alone cannot detect an incorrect branch. The driver checks
+both arms separately in each program. A separate census requires 600,000
+successful entries, no misses, 4,300,000 retired operations and the exact
+per-PC totals on both paths. The exporter checks all 72 timed launches.
+
 `early-join-entry.ben` rechecks the original words and frame shape, native
 stack space, VM stack space, FP controls and GC budget. The branch
 allocation preflight conservatively covers the original `push2` and

@@ -28,7 +28,9 @@ def put(path, body):
 
 
 class Fixture:
-    def __init__(self, root):
+    def __init__(self, root, joined=False):
+        self.joined = joined
+        self.source = "bench/join-length" if joined else "bench/pair-count"
         self.capture = root / "relocated"
         self.source_root = root / "sources"
         self.runtime = root / "runtime"
@@ -49,7 +51,7 @@ class Fixture:
                           target="arm64-apple-darwin25.6.0", recorder=recorder),
             runtime={name: put(self.runtime / name, f"synthetic {name}\n")
                      for name in ("bender", "libbender.a", "bender.h")},
-            sources={name: put(self.source_root / "bench/pair-count" / name, f"synthetic {name}\n")
+            sources={name: put(self.source_root / self.source / name, f"synthetic {name}\n")
                      for name in ("control.ben", "control.c", "control.lisp", "control.ss")},
             settings=dict(BENDER_JIT="off", BENDER_TIMESLICE="0", BENDER_QUANTUM_REFILL="0",
                           BENDER_EXECUTOR_LEAF_MIN_CALLS="0", BENDER_NO_PROFILE="1",
@@ -81,7 +83,7 @@ class Fixture:
         linked_pairs = {}
         for i, (site, tag) in enumerate(sites.items(), 1):
             address = 0x100000340 + i * 4
-            symbol = f"_nx_pair_count_{tag}"
+            symbol = f"_nx_join_{tag}" if self.joined else f"_nx_pair_count_{tag}"
             lines.extend([f"{address:016x} <{symbol}>:", f"{address:x}: ret"])
             linked_pairs[site] = dict(symbol=symbol, address=f"{address:016x}", instructions=1)
         return dict(binary=put(self.capture / name, f"synthetic Mach-O {name}\n"),
@@ -90,7 +92,8 @@ class Fixture:
 
     def compiler_and_commands(self):
         root, out = ORIGINAL_ROOT, ORIGINAL_OUT
-        build, source = root / "build", root / "bench/pair-count"
+        build, source = root / "build", root / self.source
+        join_pcs = {"pair-count": 9, "pair-observe": 11, "pair-sum": 12}
         self.command(CC, "--no-default-config", "--version")
         self.command(CC, "--no-default-config", "-dumpmachine")
         prefix = [CC, "--no-default-config", *AOT_FLAGS]
@@ -100,20 +103,27 @@ class Fixture:
         for arm in ("native", "wpo", "count", "probe"):
             exe, generated = out / arm, out / f"{arm}-native"
             active = arm in ("count", "probe")
+            switches = (dict(BENDER_WPO_PAIR_JOINS="1", BENDER_WPO_JOIN_LENGTH=str(int(active)))
+                        if self.joined else dict(BENDER_WPO_PAIR_COUNT=str(int(active))))
             self.command(build / "bender", "build", source / "control.ben", "--no-jit", "--no-pgo",
                          "--no-incremental", "--no-wpo" if arm == "native" else "--wpo", "-o", exe,
-                         BENDER_WPO_PAIR_COUNT="1" if active else "0", BENDER_WPO_AOT_MACHINE="1",
+                         **switches, BENDER_WPO_AOT_MACHINE="1",
                          BENDER_WPO_SITES="1" if arm == "probe" else "0",
                          XDG_CACHE_HOME=str(out / f"{arm}-cache"), CC=str(out / "record-cc"),
                          PAIR_COUNT_CC_TRACE=str(out / f"{arm}.compiler-argv"))
             sites = SITES if active else {}
             code = log = ""
             for name, ident in sites.items():
-                pc, length = RET[name]
-                log += f"wpo-machine-pair-count {ident} {name} return={pc} length={length}\n"
-                code += f"#define NX_PAIR_COUNT_FRAME_{ident} 1\n"
+                if self.joined:
+                    kind = "JOIN"
+                    log += f"wpo-machine-join {ident} {name} return={join_pcs[name]} fields=2 sites=2\n"
+                else:
+                    kind = "PAIR_COUNT"
+                    pc, length = RET[name]
+                    log += f"wpo-machine-pair-count {ident} {name} return={pc} length={length}\n"
+                code += f"#define NX_{kind}_FRAME_{ident} 1\n"
                 event = f"bender_native_work_event(d,{ident},BENDER_WORK_MACHINE_HIT); " if arm == "probe" else ""
-                code += f"static __attribute__((noinline)) int nx_pair_count_{ident}() {{ {event}return 0; }}\n"
+                code += f"static __attribute__((noinline)) int nx_{kind.lower()}_{ident}() {{ {event}return 0; }}\n"
             pre = [CC, "--no-default-config", "-E", "-P", *include, str(generated / "native-capability-probe.c")]
             argv = [*prefix, *([NO_TELEMETRY] if arm != "probe" else []), *tags, *include,
                     str(exe.with_suffix(".c")), str(generated / "native.c"), *tail, str(exe)]
@@ -134,6 +144,10 @@ class Fixture:
         hits = 2 * N
         counts = {name: dict(hits=hits, misses=0, ops=hits * pc, retired=[hits] * pc + [0])
                   for name, (pc, _) in RET.items()}
+        if self.joined:
+            for name, pc in join_pcs.items():
+                pcs = [hits] + [N] * 4 + [N] * 3 + [hits] * (pc - 8) + [0]
+                counts[name].update(ops=sum(pcs), retired=pcs)
         log = "".join(f"pair-count-census {name} {hits} 0 0 0 {count['ops']} "
                       + " ".join(map(str, count["retired"])) + "\n" for name, count in counts.items())
         self.report["probe"] = dict(
@@ -150,6 +164,10 @@ class Fixture:
         launch.update(sbcl=["sbcl", "--noinform", "--no-userinit", "--no-sysinit",
                             "--script", source / "control.lisp", N],
                       chez=["/opt/homebrew/bin/chez", "--script", source / "control.ss", N])
+        if self.joined:
+            self.command(build / "bender", "--no-jit", source / "control.ben", "--check")
+            for args in launch.values():
+                self.command(*args[:-1], "--check")
         for order in (ARMS, *orders()):
             for arm in order:
                 self.command(*launch[arm])
@@ -177,6 +195,26 @@ class PairReportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, pattern):
             export(f.capture, f.destination, source_root=f.source_root)
         self.assertFalse(f.destination.exists())
+
+    def test_joined_capture_requires_distinct_flags_and_arm_checks(self):
+        f = Fixture(self.fixture.capture.parent / "joined", joined=True)
+        main(["--joined", str(f.capture), str(f.destination), "--source-root", str(f.source_root)])
+        self.assertEqual(len(f.destination.read_text().splitlines()), 73)
+        with self.assertRaises((ValueError, OSError)):
+            verify(f.capture, source_root=f.source_root)
+        commands = f.report["commands"]
+        for command in commands:
+            original = copy.deepcopy(command)
+            if command["argv"][-1] == "--check":
+                command["argv"][-1] = str(N)
+            elif "BENDER_WPO_JOIN_LENGTH" in command["settings"]:
+                command["settings"]["BENDER_WPO_JOIN_LENGTH"] = "invalid"
+            else:
+                continue
+            f.write_report()
+            with self.assertRaises(ValueError):
+                verify(f.capture, source_root=f.source_root, joined=True)
+            command.update(original)
 
     def test_verify_and_export_relocated_capture(self):
         f = self.fixture

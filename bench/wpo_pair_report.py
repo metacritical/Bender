@@ -12,7 +12,7 @@ import sys
 
 from wpo_pair_count import (
     AOT_FLAGS, ARMS, CC_OPTIONS, CHECKSUM, METAL, N, NO_TELEMETRY, RET, ROOT,
-    check_counts, compare_bodies, linked_bodies, orders,
+    check_counts, compare_bodies, linked_bodies, orders, validate_emission,
 )
 
 
@@ -20,6 +20,7 @@ AOT_ARMS = (*ARMS[:3], "probe")
 SAMPLE_COLUMNS = ("revision", "block", "iterations", "checksum", "order",
                   *(f"{arm}_ms" for arm in ARMS))
 SOURCE_DIR = "bench/pair-count"
+JOIN_DIR = "bench/join-length"
 SOURCES = ("control.ben", "control.c", "control.lisp", "control.ss")
 WITNESS = "test/c/wpo-pair-count-census.c"
 RUNTIME = ("bender", "libbender.a", "bender.h")
@@ -189,42 +190,26 @@ def compile_parts(directory, root, exe, arm, cc, build):
     return prefix, tail
 
 
-def validate_sites(directory, arm, build):
+def validate_sites(directory, arm, build, joined):
     log = evidence(directory, f"{arm}.log", build["log"]).decode("utf-8")
-    plans = {}
-    ids = {}
-    for line in log.splitlines():
-        if not line.startswith("wpo-machine-pair-count"):
-            continue
-        match = re.fullmatch(r"wpo-machine-pair-count ([0-9]+) (\S+) return=([0-9]+) length=([0-9]+)", line)
-        require(match is not None, f"{arm}: malformed pair-count plan")
-        ident, name, pc, length = match.groups()
-        require(name not in plans and ident not in ids.values(), f"{arm}: duplicate pair-count plan")
-        plans[name] = (int(pc), int(length))
-        ids[name] = ident
-    require(plans == (RET if arm in ("count", "probe") else {}) and build["sites"] == ids,
-            f"{arm}: unexpected pair-count site coverage")
-
     checked_bytes(member(directory, f"{arm}.c"), build["launcher"])
     code = checked_bytes(member(directory, f"{arm}-native/native.c"), build["native"]).decode("utf-8")
-    frames = re.findall(r"^#define NX_PAIR_COUNT_FRAME_([0-9]+) 1$", code, re.M)
-    bodies = re.findall(r"^static __attribute__\(\(noinline\)\) int nx_pair_count_([0-9]+)\(", code, re.M)
-    require(sorted(frames) == sorted(ids.values()) == sorted(bodies), f"{arm}: unexpected generated bodies")
-    require(arm == "probe" or "bender_native_work_event(" not in code, f"{arm}: telemetry in timed source")
+    ids = validate_emission(arm, log, code, joined)
+    require(build["sites"] == ids, f"{arm}: unexpected pair-count site coverage")
     return ids, code
 
 
-def validate_linked(directory, exe, build, sites):
+def validate_linked(directory, exe, build, sites, joined):
     name = exe.name
     checked_bytes(member(directory, name), build["binary"])
     text = evidence(directory, f"{name}.disassembly", build["disassembly"]).decode("utf-8")
     images = re.findall(r"^(.+):\s+file format mach-o arm64$", text, re.M)
     require(images in ([str(exe)], [name]), f"{name}: disassembly names a different linked image")
-    linked = linked_bodies(text, sites)
+    linked = linked_bodies(text, sites, joined)
     require(same_record(build["linked_pairs"], linked), f"{name}: linked body receipt disagrees with disassembly")
 
 
-def validate_builds(directory, root, out, report, cc, source_root):
+def validate_builds(directory, root, out, report, cc, source_root, joined):
     builds, probe = report["builds"], report["probe"]
     fields(builds, (*AOT_ARMS, "c"), "builds")
     linked = ("binary", "disassembly", "linked_pairs")
@@ -241,9 +226,9 @@ def validate_builds(directory, root, out, report, cc, source_root):
         if compile_conditions is None:
             compile_conditions = conditions
         require(conditions == compile_conditions, f"{arm}: AOT compiler conditions differ across arms")
-        sites, sources[arm] = validate_sites(directory, arm, build)
+        sites, sources[arm] = validate_sites(directory, arm, build, joined)
         sites_by_arm[arm] = sites
-        validate_linked(directory, out / arm, build, sites)
+        validate_linked(directory, out / arm, build, sites, joined)
 
     sites = sites_by_arm["probe"]
     require(sites == sites_by_arm["count"], "probe and timed sites differ")
@@ -254,10 +239,10 @@ def validate_builds(directory, root, out, report, cc, source_root):
     census_argv = [*prefix, "-UNDEBUG", "-I", str(out / "probe-native"), *tags,
                    str(out / "count.c"), str(root / WITNESS), *tail, str(out / "census")]
     require(probe["compile_argv"] == census_argv, "census: incorrect compile inputs or flags")
-    validate_linked(directory, out / "census", probe, sites)
-    counts = check_counts(evidence(directory, "census.log", probe["log"]))
+    validate_linked(directory, out / "census", probe, sites, joined)
+    counts = check_counts(evidence(directory, "census.log", probe["log"]), joined)
     require(same_record(probe["counts"], counts), "census: counts disagree with the log")
-    validate_linked(directory, out / "c", builds["c"], {})
+    validate_linked(directory, out / "c", builds["c"], {}, joined)
     active_images = {builds[arm]["binary"] for arm in ("count", "probe")} | {probe["binary"]}
     controls = {builds[arm]["binary"] for arm in ("native", "wpo", "c")}
     require(len(active_images) == 3 and active_images.isdisjoint(controls),
@@ -265,7 +250,7 @@ def validate_builds(directory, root, out, report, cc, source_root):
     return census_argv
 
 
-def validate_commands(commands, root, out, cc, census_argv):
+def validate_commands(commands, root, out, cc, census_argv, joined):
     index = 0
 
     def expect(argv, **settings):
@@ -275,14 +260,17 @@ def validate_commands(commands, root, out, cc, census_argv):
                 f"command {index + 1}: expected {argv[0]}")
         index += 1
 
-    cli, source = root / "build/bender", root / SOURCE_DIR
+    cli, source = root / "build/bender", root / (JOIN_DIR if joined else SOURCE_DIR)
     expect([cc, *CC_OPTIONS, "--version"])
     expect([cc, *CC_OPTIONS, "-dumpmachine"])
     for arm in AOT_ARMS:
         exe = out / arm
+        enabled = str(int(arm in ("count", "probe")))
+        switches = (dict(BENDER_WPO_PAIR_JOINS="1", BENDER_WPO_JOIN_LENGTH=enabled)
+                    if joined else dict(BENDER_WPO_PAIR_COUNT=enabled))
         expect([cli, "build", source / "control.ben", "--no-jit", "--no-pgo", "--no-incremental",
                 "--no-wpo" if arm == "native" else "--wpo", "-o", exe],
-               BENDER_WPO_PAIR_COUNT=str(int(arm in ("count", "probe"))),
+               **switches,
                BENDER_WPO_AOT_MACHINE="1", BENDER_WPO_SITES=str(int(arm == "probe")),
                XDG_CACHE_HOME=str(out / f"{arm}-cache"), CC=str(out / "record-cc"),
                PAIR_COUNT_CC_TRACE=str(out / f"{arm}.compiler-argv"))
@@ -298,6 +286,15 @@ def validate_commands(commands, root, out, cc, census_argv):
     launch = {arm: [out / arm, N] for arm in ARMS[:4]}
     launch["sbcl"] = ["sbcl", "--noinform", "--no-userinit", "--no-sysinit", "--script",
                       source / "control.lisp", N]
+    if joined:
+        expect([cli, "--no-jit", source / "control.ben", "--check"])
+        for args in launch.values():
+            expect([*args[:-1], "--check"])
+        require(index < len(commands) and isinstance(commands[index], dict)
+                and isinstance(commands[index].get("argv"), list) and commands[index]["argv"],
+                "missing Chez field check")
+        chez = original_path(commands[index]["argv"][0], "Chez executable")
+        expect([chez, "--script", source / "control.ss", "--check"])
     for arm in (*ARMS[:4], "sbcl"):
         expect(launch[arm])
     require(index < len(commands), "missing Chez warmup command")
@@ -305,6 +302,8 @@ def validate_commands(commands, root, out, cc, census_argv):
     argv = commands[index]["argv"]
     require(isinstance(argv, list) and argv, "missing Chez command argv")
     launch["chez"] = [original_path(argv[0], "Chez executable"), "--script", source / "control.ss", N]
+    if joined:
+        require(launch["chez"][0] == chez, "Chez executable changed after field checks")
     expect(launch["chez"])
     for order in orders():
         for arm in order:
@@ -312,7 +311,7 @@ def validate_commands(commands, root, out, cc, census_argv):
     require(index == len(commands), "unexpected extra commands")
 
 
-def verify(directory, *, source_root=ROOT, runtime_dir=None, compiler_file=None, revision=None):
+def verify(directory, *, source_root=ROOT, runtime_dir=None, compiler_file=None, revision=None, joined=False):
     """Verify capture-local files and sources; rehash external binaries if supplied."""
     directory = directory.resolve()
     report = json.loads(member(directory, "results.json").read_text(encoding="utf-8"),
@@ -339,15 +338,15 @@ def verify(directory, *, source_root=ROOT, runtime_dir=None, compiler_file=None,
             "unexpected benchmark settings")
     fields(report["sources"], SOURCES, "sources")
     for source, digest in report["sources"].items():
-        checked_bytes(source_root / SOURCE_DIR / source, digest)
+        checked_bytes(source_root / (JOIN_DIR if joined else SOURCE_DIR) / source, digest)
     fields(report["runtime"], RUNTIME, "runtime")
     for name, digest in report["runtime"].items():
         hash_value(digest, name)
         if runtime_dir is not None:
             checked_bytes(runtime_dir / name, digest)
     cc = validate_compiler(directory, report["compiler"], compiler_file)
-    census_argv = validate_builds(directory, root, out, report, cc, source_root)
-    validate_commands(report["commands"], root, out, cc, census_argv)
+    census_argv = validate_builds(directory, root, out, report, cc, source_root, joined)
+    validate_commands(report["commands"], root, out, cc, census_argv, joined)
     return report
 
 
@@ -381,9 +380,10 @@ def main(argv=None):
     parser.add_argument("--runtime-dir", type=Path, help="rehash retained bender, libbender.a and bender.h")
     parser.add_argument("--compiler-file", type=Path, help="rehash a retained compiler executable")
     parser.add_argument("--revision", help="require this exact capture revision")
+    parser.add_argument("--joined", action="store_true", help="require the joined-length workload")
     args = parser.parse_args(argv)
     inputs = dict(source_root=args.source_root, runtime_dir=args.runtime_dir,
-                  compiler_file=args.compiler_file, revision=args.revision)
+                   compiler_file=args.compiler_file, revision=args.revision, joined=args.joined)
     try:
         if args.destination is None:
             verify(args.directory, **inputs)

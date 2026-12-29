@@ -275,7 +275,13 @@ bench-wpo-semantic-loops: $(NATIVE_TEST_RUNTIME)
 	WPO_TIER_ROOT="$$root" XDG_CACHE_HOME="$$root" BENDER_WPO_INCREMENTAL=0 \
 	BENDER_NO_PROFILE=1 BENDER_TIMESLICE=0 BENDER_QUANTUM_REFILL=0 $(BENDER_TARGET) --no-jit bench/wpo_semantic_loops.ben
 
-.PHONY: test-wpo-aot-machine test-wpo-aot-join
+.PHONY: test-wpo-aot-machine test-wpo-aot-join test-wpo-join-length
+test-wpo-join-length: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-joined-length-scalar.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-joined-length-proof.ben
+	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-join-length.py
+
 test-wpo-aot-join: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-join.ben
@@ -296,7 +302,12 @@ test-wpo-pair-count: $(NATIVE_TEST_RUNTIME) test-wpo-pair-report
 bench-wpo-pair-count: test-wpo-pair-count
 	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B bench/wpo_pair_count.py $(ARGS)
 
-test-wpo-aot-machine: $(NATIVE_TEST_RUNTIME) test-wpo-aot-join test-wpo-pair-count
+.PHONY: bench-wpo-join-length
+bench-wpo-join-length: test-wpo-join-length test-wpo-pair-report
+	$(PYTHON) -B bench/test_wpo_pair_count.py
+	$(PYTHON) -B bench/wpo_pair_count.py --joined $(ARGS)
+
+test-wpo-aot-machine: $(NATIVE_TEST_RUNTIME) test-wpo-aot-join test-wpo-pair-count test-wpo-join-length
 	$(PYTHON) -B bench/test_wpo_aot_loops.py
 	$(PYTHON) -B bench/test_wpo_predicate_report.py
 	BENDER_MACHINE_BUILD=build BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-nan.ben

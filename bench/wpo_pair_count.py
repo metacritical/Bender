@@ -22,6 +22,8 @@ BUILD = ROOT / "build"
 CLI = BUILD / "bender"
 ARMS = ("native", "wpo", "count", "c", "sbcl", "chez")
 RET = {"pair-count": (3, 2), "pair-observe": (5, 2), "pair-sum": (6, 4)}
+JOIN_RET = {"pair-count": 9, "pair-observe": 11, "pair-sum": 12}
+JOIN_SOURCE = ROOT / "bench/join-length"
 N = 100_000
 CHECKSUM = 3 * N * (N - 1) // 2 - 993 * N
 CC_OPTIONS = ("--no-default-config",)
@@ -52,7 +54,7 @@ def parse(output):
     return ms
 
 
-def check_counts(log):
+def check_counts(log, joined=False):
     counts = {}
     for line in log.decode().splitlines():
         if not line.startswith("pair-count-census "):
@@ -61,10 +63,14 @@ def check_counts(log):
         hits, misses, shared_hits, shared_misses, ops, *pcs = map(int, fields)
         if name not in RET or shared_hits or shared_misses:
             raise ValueError(line)
-        end = RET[name][0]
+        # A joined pair takes PCs 1..4 or 5..7. The batches have equal
+        # numbers of even and odd inputs. RET remains VM-owned in both.
+        if joined:
+            expected = [2 * N] + [N] * 7 + [2 * N] * (JOIN_RET[name] - 8) + [0]
+        else:
+            expected = [2 * N] * RET[name][0] + [0]
         # Each function runs once in each iteration, in both batches.
-        if (name in counts or hits != 2 * N or misses or ops != hits * end
-                or pcs != [hits] * end + [0]):
+        if name in counts or hits != 2 * N or misses or ops != sum(expected) or pcs != expected:
             raise ValueError(line)
         counts[name] = dict(hits=hits, misses=misses, ops=ops, retired=pcs)
     if counts.keys() != RET.keys():
@@ -127,7 +133,7 @@ def check_aot_compile(trace, cc, exe, telemetry):
     return argv
 
 
-def linked_bodies(disassembly, sites):
+def linked_bodies(disassembly, sites, joined=False):
     """Index actual Mach-O text symbols and count their static instructions."""
     if not re.search(r":\s+file format mach-o arm64$", disassembly, re.M):
         raise ValueError("expected a linked macOS arm64 disassembly")
@@ -142,7 +148,7 @@ def linked_bodies(disassembly, sites):
         if label:
             address, name = label.groups()
             current = None
-            if not name.startswith("_nx_pair_count_") and name != "_main":
+            if not name.startswith(("_nx_pair_count_", "_nx_join_")) and name != "_main":
                 continue
             if name in bodies:
                 raise ValueError(f"duplicate linked symbol: {name}")
@@ -155,12 +161,44 @@ def linked_bodies(disassembly, sites):
                     raise ValueError(f"noncontiguous linked instructions: {current['symbol']}")
                 current["instructions"] += 1
     main = bodies.pop("_main", None)
-    expected = {f"_nx_pair_count_{ident}" for ident in sites.values()}
+    prefix = "_nx_join_" if joined else "_nx_pair_count_"
+    expected = {prefix + ident for ident in sites.values()}
     if not main or not main["instructions"] or bodies.keys() != expected:
         raise ValueError(f"linked pair-count symbols: expected {sorted(expected)}, found {sorted(bodies)}")
     if any(not body["instructions"] for body in bodies.values()):
         raise ValueError("missing linked pair-count instructions")
-    return {name: bodies[f"_nx_pair_count_{ident}"] for name, ident in sites.items()}
+    return {name: bodies[prefix + ident] for name, ident in sites.items()}
+
+
+def validate_emission(arm, log, code, joined):
+    # Reject mixed experiments, duplicated descriptors, and malformed
+    # diagnostics even if a second, well-formed plan has the expected ID.
+    pattern = (r"wpo-machine-join (\d+) (\S+) return=(\d+) fields=2 sites=2" if joined else
+               r"wpo-machine-pair-count (\d+) (\S+) return=(\d+) length=(\d+)")
+    plans, ids = {}, {}
+    for line in log.splitlines():
+        if not line.startswith(("wpo-machine-pair-count", "wpo-machine-join ")):
+            continue
+        match = re.fullmatch(pattern, line)
+        if not match:
+            raise ValueError(f"{arm}: malformed pair-count plan")
+        ident, name, pc, *length = match.groups()
+        if name in plans or ident in ids.values():
+            raise ValueError(f"{arm}: duplicate pair-count plan")
+        plans[name] = int(pc) if joined else (int(pc), int(length[0]))
+        ids[name] = ident
+    expected = JOIN_RET if joined else RET
+    if plans != (expected if arm in ("count", "probe") else {}):
+        raise ValueError(f"{arm}: unexpected pair-count site coverage")
+    frames = re.findall(r"^#define NX_(PAIR_COUNT|JOIN)_FRAME_(\d+) 1$", code, re.M)
+    bodies = re.findall(r"^static __attribute__\(\(noinline\)\) int nx_(pair_count|join)_(\d+)\(", code, re.M)
+    kind = "JOIN" if joined else "PAIR_COUNT"
+    if sorted(frames) != sorted((kind, i) for i in ids.values()) or (
+            sorted(bodies) != sorted((kind.lower(), i) for i in ids.values())):
+        raise ValueError(f"{arm}: unexpected generated bodies")
+    if arm != "probe" and "bender_native_work_event(" in code:
+        raise ValueError(f"{arm}: telemetry in timed source")
+    return ids
 
 
 def digest(path):
@@ -171,7 +209,8 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
 
 
-def run_comparison(out, revision, version):
+def run_comparison(out, revision, version, joined=False):
+    source_dir = JOIN_SOURCE if joined else SOURCE
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_", "WPO_"))}
     # Clang's driver can inject or rewrite otherwise validated command options.
     for key in ("CCC_OVERRIDE_OPTIONS", "CCC_ADD_ARGS"):
@@ -203,7 +242,8 @@ def run_comparison(out, revision, version):
         asm = out / f"{exe.name}.disassembly"
         asm.write_bytes(run(["/usr/bin/objdump", "-d", "--disassemble-zeroes", "--no-show-raw-insn",
                              "--section=__text", exe]).stdout)
-        return dict(binary=binary, disassembly=evidence(asm), linked_pairs=linked_bodies(asm.read_text(), sites))
+        return dict(binary=binary, disassembly=evidence(asm),
+                    linked_pairs=linked_bodies(asm.read_text(), sites, joined))
 
     compiler_version = run([cc, *CC_OPTIONS, "--version"]).stdout.decode().strip()
     compiler_target = run([cc, *CC_OPTIONS, "-dumpmachine"]).stdout.decode().strip()
@@ -213,42 +253,36 @@ def run_comparison(out, revision, version):
     wrapper = out / "record-cc"
     record_compiler(wrapper, cc)
     runtime = {f: digest(BUILD / f) for f in ("bender", "libbender.a", "bender.h")}
-    sources = {f.name: digest(f) for f in SOURCE.glob("control.*")}
+    sources = {f.name: digest(f) for f in source_dir.glob("control.*")}
     report = dict(revision=revision, version=version, runtime=runtime, sources=sources,
                   calls_per_function=N, checksum=CHECKSUM, settings={k: v for k, v in env.items()
                                                                     if k.startswith("BENDER_")},
                   compiler=dict(path=cc, sha256=remember(Path(cc)), version=compiler_version,
                                 target=compiler_target, recorder=evidence(wrapper)),
                   commands=commands, builds={}, platform=platform.platform())
-    source = SOURCE / "control.ben"
+    source = source_dir / "control.ben"
     matched_compile = None
     for arm in (*ARMS[:3], "probe"):
         active = arm in ("count", "probe")
         exe = out / arm
         trace = out / f"{arm}.compiler-argv"
-        opts = dict(BENDER_WPO_PAIR_COUNT=str(int(active)), BENDER_WPO_AOT_MACHINE="1",
+        opts = dict(BENDER_WPO_AOT_MACHINE="1",
                     BENDER_WPO_SITES=str(int(arm == "probe")), XDG_CACHE_HOME=str(out / (arm + "-cache")),
                     CC=str(wrapper), PAIR_COUNT_CC_TRACE=str(trace))
+        if joined:
+            opts.update(BENDER_WPO_PAIR_JOINS="1", BENDER_WPO_JOIN_LENGTH=str(int(active)))
+        else:
+            opts.update(BENDER_WPO_PAIR_COUNT=str(int(active)))
         built = run([CLI, "build", source, "--no-jit", "--no-pgo", "--no-incremental",
                       "--no-wpo" if arm == "native" else "--wpo", "-o", exe], **opts)
         log = built.stdout + built.stderr
         build_log = out / f"{arm}.log"
         build_log.write_bytes(log)
         argv = check_aot_compile(trace.read_bytes(), cc, exe, telemetry=arm == "probe")
-        plans = re.findall(r"^wpo-machine-pair-count (\d+) (\S+) return=(\d+) length=(\d+)$",
-                           log.decode(), re.M)
-        ids = {name: ident for ident, name, _, _ in plans}
         generated = out / f"{arm}-native"
         code = generated / "native.c"
         text = code.read_text()
-        bodies = re.findall(r"^#define NX_PAIR_COUNT_FRAME_(\d+) 1$", text, re.M)
-        definitions = re.findall(r"^static __attribute__\(\(noinline\)\) int nx_pair_count_(\d+)\(", text, re.M)
-        if ({name: (int(pc), int(length)) for _, name, pc, length in plans} != (RET if active else {})
-                or len(plans) != len(ids) or len(ids) != len(set(ids.values()))
-                or sorted(bodies) != sorted(ids.values()) or sorted(definitions) != sorted(bodies)):
-            raise ValueError((arm, plans, bodies, definitions))
-        if arm != "probe" and "bender_native_work_event(" in text:
-            raise ValueError(f"{arm}: work-event calls in timed code")
+        ids = validate_emission(arm, log.decode(), text, joined)
         inputs = argv.index(str(exe.with_suffix(".c")))
         common = [arg for arg in argv[:inputs] if arg != NO_TELEMETRY] + argv[inputs + 2:-1]
         if matched_compile is None:
@@ -274,18 +308,25 @@ def run_comparison(out, revision, version):
         run(census_argv)
         report["probe"] = dict(**inspect(census, ids), compile_argv=census_argv, source=remember(witness_source))
     run([cc, *CC_OPTIONS, "-std=c11", "-O3", "-ffp-contract=off", "-fno-fast-math",
-          SOURCE / "control.c", "-o", out / "c"])
+          source_dir / "control.c", "-o", out / "c"])
     report["builds"]["c"] = inspect(out / "c", {})
     parse(run([CLI, "--no-jit", source, str(N)]).stdout)
     witness = run([census, str(N)])
     census_log = out / "census.log"
     census_log.write_bytes(witness.stderr)
     parse(witness.stdout)
-    report["probe"].update(counts=check_counts(witness.stderr), log=evidence(census_log))
+    report["probe"].update(counts=check_counts(witness.stderr, joined), log=evidence(census_log))
     launch = {arm: [out / arm, str(N)] for arm in ARMS[:4]}
     launch.update(sbcl=["sbcl", "--noinform", "--no-userinit", "--no-sysinit",
-                        "--script", SOURCE / "control.lisp", str(N)],
-                  chez=[chez(), "--script", SOURCE / "control.ss", str(N)])
+                        "--script", source_dir / "control.lisp", str(N)],
+                  chez=[chez(), "--script", source_dir / "control.ss", str(N)])
+    if joined:
+        # Swapping both fields leaves the aggregate sum unchanged. Run
+        # independent branch assertions in the actual timed images.
+        checks = {"vm": [CLI, "--no-jit", source, str(N)], **launch}
+        for name, args in checks.items():
+            if run([*args[:-1], "--check"]).stdout != b"ok\n":
+                raise ValueError(f"{name}: joined field checks failed")
     for args in launch.values():
         parse(run(args).stdout)
     samples = []
@@ -294,7 +335,7 @@ def run_comparison(out, revision, version):
         samples.append(dict(revision=revision, block=block, iterations=N, checksum=CHECKSUM,
                             order=" ".join(order), **{arm + "_ms": times[arm] for arm in ARMS}))
     if (any(digest(BUILD / f) != h for f, h in runtime.items())
-            or any(digest(SOURCE / f) != h for f, h in sources.items())
+            or any(digest(source_dir / f) != h for f, h in sources.items())
             or any(digest(path) != h for path, h in artifacts.items())
             or git("status", "--porcelain") or git("rev-parse", "HEAD") != revision):
         raise ValueError("checkout, compiler, source, runtime or build evidence changed during measurement")
@@ -313,7 +354,9 @@ def run_comparison(out, revision, version):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
-    target = parser.parse_args().out.resolve()
+    parser.add_argument("--joined", action="store_true", help="measure lengths after a branch join")
+    args = parser.parse_args()
+    target = args.out.resolve()
     sha = git("rev-parse", "HEAD")
     compiler = subprocess.check_output([CLI, "-v"], text=True).strip()
     if (platform.system() != "Darwin" or platform.machine() != "arm64" or git("status", "--porcelain")
@@ -321,4 +364,4 @@ if __name__ == "__main__":
             or ROOT in target.parents or target.exists()):
         parser.error("use a matching clean macOS arm64 build and a fresh external directory")
     target.mkdir(parents=True)
-    run_comparison(target, sha, compiler)
+    run_comparison(target, sha, compiler, args.joined)
