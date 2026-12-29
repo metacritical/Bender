@@ -230,8 +230,8 @@ static inline int nx_loop_array_index(Bender value) {
     (do
       (def expr
         (case op
-           'movn (value-slot (uses 0))
-           'movf (value-slot (uses 0))
+          'movn (value-slot (uses 0))
+          'movf (value-slot (uses 0))
           'ldi (string "bender_wrap_integer(" (args 1) ")")
           'ldc (string "d->constants[" (args 1) "]")
           'ldn "bender_wrap_nil()"

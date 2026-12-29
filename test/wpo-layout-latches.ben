@@ -18,8 +18,8 @@
           (push2 1 1) (mkarr 5) (movn 6 5)
           :head
           (geti 8 4 0) (addim 8 8 2) (puti 3 8 0) (addim 7 7 1)
-           (lt 12 7 2) (jmpif 12 :head)
+          (lt 12 7 2) (jmpif 12 :head)
           (geti 8 6 0) (addim 8 8 3) (puti 5 8 0)
-           (gte 12 7 0) (jmpno 12 :head)
-           (geti 8 3 0) (geti 12 5 0) (add 8 8 12)
-           (geti 12 6 1) (add 8 8 12) (ret 8)]}))
+          (gte 12 7 0) (jmpno 12 :head)
+          (geti 8 3 0) (geti 12 5 0) (add 8 8 12)
+          (geti 12 6 1) (add 8 8 12) (ret 8)]}))

@@ -6,11 +6,8 @@
 #include "native.c"
 
 #ifdef BENDER_NO_INTERPRETER_INTERRUPT
-int main(void) {
-    puts("loop-array latches: skipped (interpreter interrupts disabled)");
-    return 0;
-}
-#else
+#error This regression requires interpreter interrupts.
+#endif
 
 enum { SCRATCH_SLOT = 9, SCRATCH_COUNT = 3 };
 
@@ -212,4 +209,3 @@ int main(void) {
     puts("loop-array latches: original polls, budgets, parked PCs, aliases and resume agree with the VM");
     return 0;
 }
-#endif

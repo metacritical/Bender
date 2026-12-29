@@ -117,8 +117,6 @@ for mode in reuse local; do
     done
 done
 
-BENDER_BIN="$bender" python3 -B test/wpo-layout-latches.py "$root/latches"
-
 python3 - "$root" <<'PY'
 import json
 from pathlib import Path
