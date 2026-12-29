@@ -1,0 +1,118 @@
+# AI-authored: entry-only elimination of a private pair and its length read.
+(import ./early-pair-count :as pair-count)
+(import ./early-machine-c :as emitter)
+(import ./early-machine-entry :as live)
+
+(def- enabled ``
+#include <float.h>
+#if defined(__clang__) && !defined(_MSC_VER) && defined(BENDER_NANBOX_64) && \
+    (defined(__aarch64__) || defined(__x86_64__)) && \
+    FLT_EVAL_METHOD == 0 && FLT_RADIX == 2 && DBL_MANT_DIG == 53 && \
+    DBL_MAX_EXP == 1024 && DBL_MIN_EXP == -1021 && \
+    !defined(BENDER_NATIVE_RETIRE_HOOK) && !BENDER_NATIVE_COMMIT_PROBE && \
+    !defined(bender_native_poll)
+``)
+
+(def- unbox ``
+#ifndef BENDER_AOT_PAIR_COUNT_UNBOX
+#define BENDER_AOT_PAIR_COUNT_UNBOX
+/* Decode the boxed binary64 using only integer operations. In particular,
+   rejecting a NaN (including a nonnumeric tag) must not signal FE_INVALID. */
+static inline int nx_pair_unbox_s32(Bender box, int32_t *out) {
+    const uint64_t bits = bender_u64(box);
+    const unsigned negative = (unsigned)(bits >> 63);
+    const unsigned exponent = (unsigned)((bits >> 52) & 0x7ffu);
+    const uint64_t hidden = UINT64_C(1) << 52;
+    const uint64_t fraction = bits & (hidden - 1);
+    if (exponent == 0 && fraction == 0) {
+        *out = 0;
+        return 1;
+    }
+    if (exponent < 1023 || exponent > 1054) return 0;
+    const unsigned shift = 1075 - exponent;
+    if (fraction & ((UINT64_C(1) << shift) - 1)) return 0;
+    const uint64_t magnitude = (hidden | fraction) >> shift;
+    if (magnitude > (uint64_t)INT32_MAX + negative) return 0;
+    *out = (int32_t)(negative ? -(int64_t)magnitude : (int64_t)magnitude);
+    return 1;
+}
+#endif
+``)
+
+(def- guards ``
+    if (d->native_code != expected || !d->bytecode ||
+        d->bytecode_length != expected->length || d->flags != expected->flags ||
+        d->arity != expected->arity || d->min_arity != expected->min_arity ||
+        d->max_arity != expected->max_arity || d->slotcount != expected->slotcount ||
+        d->environments_length || d->defs_length || d->named_args_count || d->constants_length ||
+        memcmp(d->bytecode, expected->words, sizeof(uint32_t) * expected->length)) return 0;
+    if (!bender_native_machine_enter_ok(f) || f->frame < BENDER_FRAME_SIZE ||
+        f->stackstart != (int64_t)f->frame + d->slotcount + BENDER_FRAME_SIZE ||
+        (int64_t)f->stackstart + 2 > f->capacity || (int64_t)f->stackstart + 2 > f->maxstack ||
+        s != f->data + f->frame) return 0;
+    const BenderStackFrame *frame = (const BenderStackFrame *)(s - BENDER_FRAME_SIZE);
+    /* PUSH2 and MKTUP have GC checkpoints. Require room even for the
+       original allocation, and refuse when its omitted checks are observable. */
+    if (frame->pc != d->bytecode || frame->env || !frame->func || frame->func->def != d ||
+        (frame->func->gc.flags & BENDER_FUNCFLAG_TRACE) ||
+        !bender_native_branch_room(f) || !ssa_machine_fp_ok()) return 0;
+    /* The tuple hashes both fields. For exact int32 numbers the hash has no
+       callbacks and its floating-point zero normalization raises no flags. */
+    int32_t arg[2];
+    if (!nx_pair_unbox_s32(s[0], &arg[0]) || !nx_pair_unbox_s32(s[1], &arg[1])) return 0;
+``)
+
+(def- stack ``
+    uintptr_t nx_pair_count_sp;
+#if defined(__aarch64__)
+    __asm__ volatile("mov %0, sp" : "=r"(nx_pair_count_sp));
+#else
+    __asm__ volatile("mov %%rsp, %0" : "=r"(nx_pair_count_sp));
+#endif
+``)
+
+(defn- retire [pc]
+  (string/join (map |(string "NX_TICK(); NX_RETIRE(" $ ");") (range pc)) "\n      "))
+
+(defn emit [id info out site]
+  (def artifact (pair-count/plan (info :semantic-ssa) (info :d)))
+  (unless (artifact :ok) (break nil))
+  (def pc (artifact :return-pc))
+  (def name (string "nx_pair_count_" id))
+  (def macro (string "NX_PAIR_COUNT_FRAME_" id))
+  (def field (artifact :field))
+  (def result (case (artifact :result)
+    :length "bender_wrap_integer(2)"
+    # Copy the original box to preserve the sign of zero.
+    :field (string "s[" field "]")
+    # The sum can exceed int32, but it is always exact in binary64.
+    :add (string "bender_wrap_number((double)((int64_t)arg[" field "] + 2))")
+    (error :pair-count-result)))
+  (def text @"")
+  (defn line [& pieces] (buffer/push-string text (string #@pieces "\n")))
+  (line enabled)
+  (line "#define " macro " 1")
+  (line "static const BenderNativeCode nx_" id "_code;")
+  (line "#ifndef BENDER_AOT_MACHINE_FP\n#define BENDER_AOT_MACHINE_FP")
+  (line live/fp-control-c "\n#endif")
+  (line unbox)
+  (line "static __attribute__((noinline)) int " name "(BenderFiber *f, BenderFuncDef *d, Bender *s) {")
+  (line emitter/frame-fp)
+  (line "    const BenderNativeCode *expected = &nx_" id "_code;")
+  (line guards)
+  # Every refusal is above the only write; RET owns the rest of the frame.
+  (line "    s[" (artifact :return-slot) "] = " result ";")
+  (line "    return 1;\n}\n#endif")
+  (def hook
+    (string "#ifdef " macro "\n"
+            "if (*pc == d->bytecode) {\n" stack "\n"
+            "    if (bender_native_machine_stack_room(f, nx_pair_count_sp, 32u * 1024u) && "
+            name "(f, d, s)) {\n"
+            "      " (retire pc) "\n"
+            "      " (site 0 "MACHINE_HIT") "NX_BOUNDARY(" pc ");\n"
+            "    }\n"
+            "    " (site 0 "MACHINE_MISS") "NX_FALLBACK(); NX_FLUSH(); return BENDER_NATIVE_VM;\n"
+            "}\n#endif"))
+  (out (string text))
+  (print "wpo-machine-pair-count " id " " (info :name) " return=" pc " length=" (artifact :length-pc))
+  hook)
