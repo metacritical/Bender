@@ -16,21 +16,73 @@
   # An abstract type name can coincide with a VM primitive's name.
   (and (not (abstract? value)) (number? value)))
 
-(defn pair-length
-  `Prove a direct builtin call on verifier-checked rows, charging the
-   storage planner's budget for every incoming pair-origin edge.`
-  [rows args budget]
+(def- immutable-receivers {:string true :symbol true :keyword true :tuple true})
+
+(defn- receiver-origins [rows receiver spend]
+  (def pending @[receiver])
+  (def state @{})
+  (def origins @[])
+  (var valid true)
+  (var basis-key :pair-lengths)
+  (while (if valid (not (empty? pending)))
+    (def id (array/pop pending))
+    (cond
+      (neg? id) (put state (- -1 id) :done)
+      (= :visiting (state id)) (set valid false)
+      (not (state id))
+      (do
+        (def row (rows id))
+        (def op (row :op))
+        (cond
+          (= :pair op)
+          (do
+            (put state id :done)
+            (array/push origins id))
+          (= :const op)
+          (let [literal (row :literal)]
+            (if (if (abstract? literal) false (immutable-receivers (type literal)))
+              (do
+                (set basis-key :immutable-lengths)
+                (put state id :done)
+                (array/push origins id))
+              (set valid false)))
+          (if (= :phi op) true (forward? row))
+          (do
+            # Verification checks operand IDs and phi predecessors. Visit
+            # every syntactic edge, including duplicates and dead arms.
+            # The completion marker distinguishes shared origins from cycles.
+            (def operands (row :args))
+            (def argc (verifier/indexed-count operands))
+            (spend argc)
+            (put state id :visiting)
+            (array/push pending (- -1 id))
+            (var i 0)
+            (while (< i argc)
+              (array/push pending (operands i))
+              (++ i)))
+          (set valid false)))))
+  (when valid [basis-key (tuple #@origins)]))
+
+(defn length-claim
+  `Prove a direct unary builtin call on verifier-checked rows. The claim
+   records all immutable origins; their lengths need not agree.`
+  [rows args spend]
   (when (= 2 (verifier/indexed-count args))
     (def callee (rows (args 0)))
+    (def literal (callee :literal))
     (cond
       (not= :const (callee :op)) nil
-      (not (function? (callee :literal))) nil
+      (abstract? literal) nil
+      (not (function? literal)) nil
+      # This tag requires exact boot-function identity. Never accept a
+      # callee's type, name or equivalent code as evidence for the tag.
       (not= :length ((semantic/transfer callee []) :intrinsic)) nil
-      (when-let [origins (verifier/pair-origins rows (args 1) budget)]
-        # This tag requires exact boot-function identity. Never accept a
-        # callee's type, name or equivalent code as evidence for the tag.
-        {:intrinsic :length :callee (args 0) :receiver (args 1)
-         :origins (tuple #@(map (fn [origin] (origin :id)) origins))}))))
+      (do
+        (spend 2)
+        (when-let [proof (receiver-origins rows (args 1) spend)]
+          (def [basis-key origins] proof)
+          [basis-key {:intrinsic :length :callee (args 0) :receiver (args 1)
+                      :origins origins}])))))
 
 (defn- append! [lists node item]
   (unless (lists node) (put lists node @[]))
@@ -156,9 +208,11 @@
           (put boxed-bindings [path (row :id)] true)))))
   {:entries entries :boxed-bindings boxed-bindings})
 
-(defn- equations [paths functions targets entries pair-lengths spend]
+(defn- equations [paths functions targets entries basis spend]
   (def specs @{})
   (def arguments @{})
+  (def pair-lengths (get basis :pair-lengths {}))
+  (def immutable-lengths (get basis :immutable-lengths {}))
   (each path paths
     (each row ((functions path) :rows)
       (spend 1)
@@ -188,8 +242,8 @@
         (put specs node [:merge (arguments node)])
         (and (= op :call) (targets node))
         (put specs node [:merge [[(targets node) :result]]])
-        (pair-lengths node)
-        (put specs node [:pair-length []])
+        (if (pair-lengths node) true (immutable-lengths node))
+        (put specs node [:length []])
         (= op :return)
         # A nil return deliberately refers to a missing numeric equation.
         (array/push returns [path (get args 0)])))
@@ -201,8 +255,8 @@
   `Prove numeric values on every incoming edge. Target/visibility facts are
    freshly verified by inter-flow; its value types and executable edges are
    not inputs to these equations.`
-  [paths functions targets entries pair-lengths spend]
-  (def specs (equations paths functions targets entries pair-lengths spend))
+  [paths functions targets entries basis spend]
+  (def specs (equations paths functions targets entries basis spend))
   (def users @{})
   (def valid @{})
   (def rejected @[])
@@ -236,7 +290,7 @@
   (eachp [node [kind inputs]] specs
     (spend 1)
     (when (valid node)
-      (if (case kind :literal true :guard true :pair-length true false)
+      (if (case kind :literal true :guard true :length true false)
         (ground node)
         (put counts node (if (= kind :all) (length inputs) 1)))))
   (while (not (empty? pending))

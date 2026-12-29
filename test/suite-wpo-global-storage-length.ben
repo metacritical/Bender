@@ -1,4 +1,4 @@
-# AI-authored whole-batch storage regressions for compiled pair length.
+# AI-authored whole-batch storage regressions for builtin length.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/early-global-storage :as global)
 (import ../tools/wpo/early-machine-region :as region)
@@ -27,14 +27,17 @@
   (assert call)
   call)
 
-(defn edit-row [batch path id changes]
+(defn with-row [batch path id edit]
   (map (fn [graph]
          (if (= path (graph :path))
            (let [copy (array/slice (graph :values))]
-             (put copy id (merge (copy id) changes))
+             (put copy id (edit (copy id)))
              (assoc graph :values copy))
            graph))
        batch))
+
+(defn edit-row [batch path id changes]
+  (with-row batch path id |(merge $ changes)))
 
 (defn planned [batch &opt opts]
   (def plan (global/solve batch opts))
@@ -68,6 +71,7 @@
 (assert (= {:intrinsic :length :callee callee :receiver receiver
             :origins (tuple #@(reverse constructor-ids))}
            proof))
+(assert (nil? (get-in plan [:basis :immutable-lengths])))
 (assert (= [:allocate :throw] (get-in analysis [:solution :effects measure])))
 (assert (= [true :number :number :number]
            [(get-in plan [:numeric site]) (get-in plan [:storage measure observed-id])
@@ -99,8 +103,8 @@
 (assert (global/compatible? plan (reverse batch)))
 (assert (not (global/compatible? (assoc-in plan [:basis :pair-lengths site :origins] []) batch)))
 
-# The other arm is a nonlocal value even though semantic length is numeric
-# for both VM values. Probe again with only the pair arm executable.
+# A pair and a string have different widths, but both normal results are
+# numbers. The syntactic proof stays the same when inference prunes an arm.
 (def [mixed mixed-batch]
   (capture '(fn [flag]
               (def n (if flag 11 13))
@@ -108,7 +112,13 @@
 (assert (= [2 3] [(mixed true) (mixed false)]))
 (def path [0])
 (def mixed-rows (rows mixed-batch path))
-(def mixed-site [path ((length-call mixed-rows) :id)])
+(def mixed-call (length-call mixed-rows))
+(def mixed-site [path (mixed-call :id)])
+(def [mixed-callee mixed-receiver] (mixed-call :args))
+(def mixed-pair ((find-op mixed-rows :pair) :id))
+(def mixed-string ((find |(= "abc" ($ :literal)) mixed-rows) :id))
+(def mixed-claim {:intrinsic :length :callee mixed-callee :receiver mixed-receiver
+                  :origins [mixed-string mixed-pair]})
 (def mixed-branches (filter |(= :branch ($ :op)) mixed-rows))
 (def only-pair (edit-row mixed-batch path ((last mixed-branches) :id)
                          {:args [((find-op mixed-rows :phi) :id)]}))
@@ -118,9 +128,106 @@
   (assert (mixed-plan :ok) (describe mixed-plan))
   (assert (= :number (get-in mixed-analysis [:solution :facts mixed-site :type])))
   (assert (nil? (get-in mixed-plan [:basis :pair-lengths mixed-site])))
-  (assert (nil? (get-in mixed-plan [:numeric mixed-site])))
-  (assert (get-in mixed-plan [:signatures path :opaque?])))
+  (assert (= mixed-claim (get-in mixed-plan [:basis :immutable-lengths mixed-site])))
+  (assert (get-in mixed-plan [:numeric mixed-site]))
+  (assert (= {:args [:boxed] :result :boxed :open? true :opaque? true}
+             (get-in mixed-plan [:signatures path])))
+  (assert (all |(= :boxed $) (get-in mixed-plan [:storage path])))
+  (assert (empty? (mixed-plan :conversions))))
 (assert (= 2 (get-in (global/analyze only-pair) [:solution :facts mixed-site :literal])))
+
+# A missing, abstract, or mutable leaf on the pruned arm is still an
+# obligation. Even a fresh exact inference fact cannot substitute for it.
+(def LengthRecord (record/define "StorageLengthRecord" ['item]))
+(each replacement [nil (LengthRecord :item) @[1] @"a" @{:item 1} {:item 1}]
+  (def edited
+    (with-row only-pair path mixed-string
+      (fn [row]
+        (if (nil? replacement)
+          (dissoc row :literal)
+          (assoc row :literal replacement :type :any)))))
+  (def edited-analysis (global/analyze edited))
+  (def edited-plan (edited-analysis :storage))
+  (assert (edited-plan :ok) (describe edited-plan))
+  (assert (= 2 (get-in edited-analysis [:solution :facts mixed-site :literal])))
+  (assert (nil? (get-in edited-plan [:basis :pair-lengths])))
+  (assert (nil? (get-in edited-plan [:basis :immutable-lengths])))
+  (assert (nil? (get-in edited-plan [:numeric mixed-site]))))
+
+(def [literal-run literal-batch]
+  (capture '(fn [a b c]
+              (def receiver (if a "" (if b "é" (if c :abc (quote [nil 1 2 3])))))
+              (def alias receiver)
+              (length alias))))
+(assert (= [0 2 3 4] [(literal-run true false false) (literal-run false true false)
+                      (literal-run false false true) (literal-run false false false)]))
+(def literal-rows (rows literal-batch path))
+(def literal-call (length-call literal-rows))
+(def literal-site [path (literal-call :id)])
+(def [literal-callee literal-receiver] (literal-call :args))
+(assert (= :read ((literal-rows literal-receiver) :op)))
+(def literal-plan (planned literal-batch))
+(def literal-claim (get-in literal-plan [:basis :immutable-lengths literal-site]))
+(assert (get-in literal-plan [:numeric literal-site]))
+(assert (nil? (get-in literal-plan [:basis :pair-lengths])))
+(assert (= :global-storage-variant ((global/solve-guarded literal-batch path []) :reason)))
+(assert (= (tuple '[nil 1 2 3] :abc "é" "")
+           (tuple #@(map |((literal-rows $) :literal) (literal-claim :origins)))))
+(assert (global/compatible? literal-plan (reverse literal-batch)))
+(assert (not (global/compatible?
+               (assoc-in literal-plan [:basis :immutable-lengths literal-site :origins] [])
+               literal-batch)))
+
+# Model a symbol on the captured string leaf; the compiler does not emit
+# standalone symbol constants into the sink.
+(def string-leaf ((find |(= "é" ($ :literal)) literal-rows) :id))
+(def symbol-batch (edit-row literal-batch path string-leaf {:literal 'abcde :type :any}))
+(assert (get-in (planned symbol-batch) [:numeric literal-site]))
+(assert (not (global/compatible? literal-plan symbol-batch)))
+
+# List the innermost phi before its tuple origin. SSA edge dominance still
+# holds, and the later row ID does not imply a cycle.
+(def tuple-origin (first (literal-claim :origins)))
+(def inner-phi ((find-op literal-rows :phi) :id))
+(assert (= (+ tuple-origin 2) inner-phi))
+(def order (range (length literal-rows)))
+(put order tuple-origin inner-phi)
+(put order (inc tuple-origin) tuple-origin)
+(put order inner-phi (inc tuple-origin))
+(def renamed @{})
+(eachp [id previous] order (put renamed previous id))
+(def reordered
+  (map (fn [graph]
+         (if (= path (graph :path))
+           (assoc graph :values
+                  (map (fn [previous]
+                         (def row (literal-rows previous))
+                         (assoc row :id (renamed previous) :args (map renamed (row :args))))
+                       order))
+           graph))
+       literal-batch))
+(def reordered-plan (planned reordered))
+(assert (get-in reordered-plan [:numeric literal-site]))
+(assert (= (tuple #@(map renamed (literal-claim :origins)))
+           (get-in reordered-plan [:basis :immutable-lengths literal-site :origins])))
+
+(def [loop-run loop-batch]
+  (capture '(fn [n]
+              (var i 0)
+              (var receiver "ab")
+              (while (< i n) (set receiver receiver) (set i (+ i 1)))
+              (length receiver))))
+(assert (= 2 (loop-run 0) (loop-run 2)))
+(def loop-rows (rows loop-batch path))
+(def loop-call (length-call loop-rows))
+(def loop-phi (loop-rows (((loop-rows ((loop-call :args) 1)) :args) 0)))
+(assert (= :phi (loop-phi :op)))
+(def loop-bind (loop-rows ((loop-phi :args) 1)))
+(def loop-read (loop-rows ((loop-bind :args) 0)))
+(assert (= (loop-phi :id) ((loop-read :args) 0)) "the backedge refers to the same phi")
+(def loop-plan (planned loop-batch))
+(assert (nil? (get-in loop-plan [:basis :immutable-lengths])))
+(assert (nil? (get-in loop-plan [:numeric [path (loop-call :id)]])))
 
 (def [shadow shadow-batch]
   (capture '(fn [length flag]
@@ -195,6 +302,12 @@
 (assert (not= cloned-length length))
 (assert (= (tuple #@((disasm length) :bytecode)) (tuple #@((disasm cloned-length) :bytecode))))
 (each replacement [cloned-length (fn length [value] value)]
+  (def edited-literal (edit-row literal-batch path literal-callee {:literal replacement}))
+  (def changed-literal (planned edited-literal))
+  (assert (nil? (get-in changed-literal [:basis :immutable-lengths])))
+  (assert (= (dissoc (literal-plan :basis) :immutable-lengths) (changed-literal :basis)))
+  (assert (nil? (get-in changed-literal [:numeric literal-site])))
+  (assert (not (global/compatible? literal-plan edited-literal)))
   (def edited (edit-row effect-batch path effect-callee {:literal replacement}))
   (def changed (planned edited))
   (assert (= (dissoc (effect-plan :basis) :pair-lengths)

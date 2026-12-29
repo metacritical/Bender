@@ -64,10 +64,10 @@
    :child (identity-token (row :child-path) spend 0)
    :literal (when (= :const op) (identity-token (row :literal) spend 0))})
 
-(defn- prepare [batch solution options budget spend &opt variant]
+(defn- prepare [batch solution options spend &opt variant]
   (def functions @{})
   (def snapshots @{})
-  (def pair-lengths @{})
+  (def length-claims {:pair-lengths @{} :immutable-lengths @{}})
   (def targets (solution :targets))
   (each graph batch
     (def path (graph :path))
@@ -86,8 +86,9 @@
             (= :call op) (unless variant
                            (def site [path id])
                            (unless (targets site)
-                             (when-let [claim (proof/pair-length rows (row :args) budget)]
-                               (put pair-lengths site claim)))))
+                             (when-let [checked (proof/length-claim rows (row :args) spend)]
+                               (def [basis-key claim] checked)
+                               (put (length-claims basis-key) site claim)))))
           (array/push row-basis (snapshot-row row spend)))
         (put functions path {:rows rows :params params})
         (put snapshots path
@@ -99,10 +100,13 @@
   (def paths (sort (keys functions)))
   (def opts (options-for functions options spend))
   (def boundaries (proof/boundaries paths functions solution spend))
+  (def pair-lengths (length-claims :pair-lengths))
+  (def immutable-lengths (length-claims :immutable-lengths))
   {:paths paths :functions functions :options opts :boundaries boundaries
    :basis {:version :early-global-storage-v1 :graphs (table/to-struct snapshots) :options opts
            :targets targets :effects (solution :effects)
-           :pair-lengths (unless (empty? pair-lengths) (table/to-struct pair-lengths))
+            :pair-lengths (unless (empty? pair-lengths) (table/to-struct pair-lengths))
+            :immutable-lengths (unless (empty? immutable-lengths) (table/to-struct immutable-lengths))
            :entries (table/to-struct (boundaries :entries))
            :boxed-bindings (table/to-struct (boundaries :boxed-bindings))}})
 
@@ -110,10 +114,10 @@
   (need (or (nil? options) (dictionary? options)) :global-storage-options)
   (def limit (get options :work-limit default-work-limit))
   (need (natural? limit default-work-limit) :global-storage-options)
-  (def budget @[limit])
-  [budget (fn [amount]
-            (put budget 0 (- (budget 0) amount))
-            (need (>= (budget 0) 0) :global-storage-budget))])
+  (var remaining limit)
+  (fn [amount]
+    (-= remaining amount)
+    (need (>= remaining 0) :global-storage-budget)))
 
 (defn- guarded-boundaries [batch boundaries functions targets variant spend]
   (def [path ids kind] variant)
@@ -138,21 +142,18 @@
 (defn- solve-current [batch solution options &opt variant]
   (try
     (do
-      (def [budget spend] (fuel options))
+      (def spend (fuel options))
       (def {:paths paths :functions functions :options opts :basis basis :boundaries boundaries}
-        (prepare batch solution options budget spend variant))
+        (prepare batch solution options spend variant))
       (def targets (solution :targets))
       (when variant (guarded-boundaries batch boundaries functions targets variant spend))
-      (def pair-lengths (get basis :pair-lengths {}))
-      (def numbers (proof/prove paths functions targets (boundaries :entries) pair-lengths spend))
+      (def numbers (proof/prove paths functions targets (boundaries :entries) basis spend))
       (when variant (need (numbers [(variant 0) :result]) :global-storage-variant-result))
       (proof/audit-effects paths functions (boundaries :entries) numbers spend)
       (def plan (storage-cut/select paths functions targets boundaries numbers opts spend))
       (assoc plan :basis (if variant (assoc basis :variant variant) basis)
              :targets targets :numeric (table/to-struct numbers)))
-    ([why] {:ok false :reason (cond (= why :pair-proof-budget) :global-storage-budget
-                                  (keyword? why) why
-                                  :global-storage-input)})))
+    ([why] {:ok false :reason (if (keyword? why) why :global-storage-input)})))
 
 (defn analyze
   `Analyze exactly this batch, then plan storage. Returns {:solution flow
@@ -170,8 +171,9 @@
    proofs across every syntactic incoming edge. Open and opaque interfaces
    are boxed; opaque frames and captured declarations stay materialized.
    Unproved assumptions about dispatch effects refuse the plan. There
-   are no speculative guards. Direct builtin length on proven local pairs
-   seeds a numeric result; the builtin's own ABI stays boxed.
+   are no speculative guards. A direct builtin length call seeds a numeric
+   result when every receiver origin is a local pair or immutable literal.
+   The builtin's own ABI stays boxed.
    :numeric-ops marks arithmetic and comparison
    operand demands modeled as numeric. The consumer still
    needs operation, ABI, exact FP, VM visibility and recovery admission.
@@ -220,7 +222,7 @@
 (defn compatible?
   `Check the immutable planning inputs again before reusing a plan. This
    validates current graph shape, IDs, operands/edges, literal bits, target
-   and visibility facts, builtin pair proofs and cost inputs. Bump :epoch
+   and visibility facts, builtin length proofs and cost inputs. Bump :epoch
    when lowering rules, ABI or metadata outside this storage model changes.
    Replan after an SSA rewrite; this check does not grant native admission.`
   [plan batch &opt options]
@@ -228,6 +230,6 @@
     (and (struct? plan) (true? (plan :ok))
          (let [solution (inference/analyze batch)]
            (and (solution :ok)
-                (let [[budget spend] (fuel options)]
-                  (= (plan :basis) ((prepare batch solution options budget spend) :basis))))))
+                (let [spend (fuel options)]
+                  (= (plan :basis) ((prepare batch solution options spend) :basis))))))
     ([_] false)))
