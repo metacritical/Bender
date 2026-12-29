@@ -1,0 +1,99 @@
+# AI-authored. Use the same checked scalar machine IR in the register
+# environment of an existing unboxed loop. The enclosing strip has already
+# established raw binary64 types; its poll, publication and cold exits stay
+# in place. No boxed VM slot is read while strip locals are authoritative.
+(import ./aot-machine-span :as span)
+(import ./early-machine-c-check :as check)
+(import ./early-machine-contract :as contract)
+(import ../native-loop-strip-int :as integers)
+(import ../native-loop-strip-call-emit :as calls)
+
+(def- need contract/need)
+
+(defn- eligible [p targets block]
+  (def {:start start :end end} block)
+  (need (<= (p :H) start end (p :L)) :strip-boundary)
+  (eachp [i original] (block :rows)
+    (def pc (+ start i))
+    (def row ((p :rows) pc))
+    (need (and (= (original :op) (row :op))
+               (= (original :args) (tuple #@(row :args)))
+               (= (original :uses) (tuple #@(row :uses)))
+               (= (original :defs) (tuple #@(row :defs)))
+               (or (zero? i) (not (targets pc))))
+          :strip-owner)))
+
+(defn- emit [block local site p]
+  (def text @"")
+  (defn out [& parts] (buffer/push-string text (string #@parts "\n")))
+  (def names @{})
+  (eachp [id slot] (block :inputs) (put names id (local slot :num)))
+  (def instructions (get-in block [:lowered :cfg :blocks 0 :instructions]))
+  (var pc (block :start))
+  (out "{ /* checked machine strip at " pc " */")
+  (each ins instructions
+    (def op (ins :op))
+    (unless (or (= op :entry) (= op :return))
+      (def id (get-in ins [:defs 0 :id]))
+      (need (= pc (get-in ins [:origin :anchor-pc])) :strip-order)
+      (if (= op :const)
+        # Immediates retain the strip's FP barrier, including * -1.
+        (do
+          (def n (get-in ins [:literal :value]))
+          (need (and (int? n) (<= -128 n 127)) :strip-literal)
+          (put names id (string "NXLS_OPAQUE(" n ".0)")))
+        (do
+          (def operator (check/arithmetic op))
+          (def [lhs rhs] (map |(names ($ :id)) (ins :uses)))
+          (need (and operator lhs rhs) :strip-operands)
+          (def dst (string "nxms_" id))
+          (put names id dst)
+          (when (= :div op)
+            (out "double " dst "_divisor = " rhs ";")
+            (out "__asm__ volatile(\"\" : \"+w\"(" dst "_divisor));"))
+          # Pin both sources in VM order for dual-NaN payload selection.
+          # Volatile keeps even overwritten operations' sticky FP flags.
+          (if (or (= :mul op) (= :add op))
+            (out "double " dst "; __asm__ volatile(\"" (if (= :mul op) "fmul" "fadd")
+                 " %d0, %d1, %d2\" : \"=w\"(" dst ") : \"w\"(" lhs "), \"w\"(" rhs "));")
+            (out "double " dst " = " lhs " " operator " "
+                 (if (= :div op) (string dst "_divisor") rhs) ";"))
+          (out "(void)" dst "; NXLS_TICK(); NXLS_RETIRE(" pc ");")
+          (when site (out "bender_native_work_event(d," pc ",BENDER_WORK_STRIP_OP);"))
+          (++ pc)))))
+  (need (= pc (block :end)) :strip-order)
+  (each [slot id] (block :outputs)
+    (need (names id) :strip-output)
+    (out (local slot :num) " = " (names id) ";")
+    (when ((p :lazy) slot) (out "nxls_w" slot "_ = 1;")))
+  (out "}")
+  (string text))
+
+(defn prepare [id d]
+  (def select (span/planner d true))
+  (def site (= "1" (os/getenv "BENDER_WPO_SITES")))
+  (fn [p targets local]
+    (def runs @{})
+    # Integer shadows belong to the existing emitter. Split around them
+    # before lifting so a raw accumulation can precede a checked increment.
+    (def spans
+      (try
+        (select (fn [pc]
+          (and (<= (p :H) pc) (< pc (p :L))
+               (not (calls/inside? p pc)) (not (calls/emits? p pc))
+               (not (integers/emit-arith (fn [& _] nil) ((p :int-facts) pc)
+                                         ((p :rows) pc) local)))))
+        ([_] [])))
+    (each block spans
+      (def start (block :start))
+      (try
+        (do
+          (eligible p targets block)
+          (def code (emit block local site p))
+          (put runs start {:code code :end (block :end)})
+          (print "wpo-machine-strip " id " " (d :name) " header=" (p :H)
+                 " pc=" start " resume=" (block :end)))
+        ([reason]
+          (when (and (= "1" (os/getenv "BENDER_WPO_NOTES")) (not= reason :strip-boundary))
+            (eprint "wpo-machine-strip-refused " id " " (d :name) " pc=" start " " reason)))))
+    runs))

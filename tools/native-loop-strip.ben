@@ -683,12 +683,17 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
         (out "#endif")))
   (out iter ":;")
   (if (p :vector) ((typed-fn "native-loop-strip-vector.ben" 'emit-call) out p (p :vector) tag))
+  # AI-authored: only replace a complete checked run in this strip variant.
+  (def machine (if (dyn :native-machine-strips) ((dyn :native-machine-strips) p targets local)))
   (set pc h)
   (while (< pc l)
     (def row (rows pc))
     (if (targets pc) (out (pc-label p pc) ":;"))
-    (if (jump? row) (emit-jump out p pc row) (emit-op out p pc row))
-    (++ pc))
+    (def run (if machine (machine pc)))
+    (if run
+      (do (out (run :code)) (set pc (run :end)))
+      (do (if (jump? row) (emit-jump out p pc row) (emit-op out p pc row))
+          (++ pc))))
   # A conditional latch leaves the loop on its fallthrough without a poll.
   (def lrow (rows l))
   # A forward jump from the body may target the latch itself (review finding 1).

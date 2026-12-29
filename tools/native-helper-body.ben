@@ -488,7 +488,7 @@
 # info {:fn :code ...} or nil; `callable?`: pc -> true when the callee is a
 # known core function. Returns {:c text :calls classification
 # :ops reachable-count} or nil.
-(defn build [fname d cmap resolve callable?]
+(defn build [fname d cmap resolve callable? &opt machine]
   (def bc (d :bytecode))
   (def n (length bc))
   (def nslots (d :slotcount))
@@ -551,12 +551,17 @@
               (if (= op 'jmp) (put targets (+ pc (ins 1)) true)
                 (if (get branch op) (put targets (+ pc (ins 2)) true))))
             (++ pc))
+          # AI-authored: consume checked machine runs only after the existing
+          # fixpoint establishes raw inputs on every incoming edge.
+          (def runs (if machine (machine fname d states targets)))
           (set pc 0)
           (while (< pc n)
-            (when (states pc)
-              (if (get targets pc) (out "L" pc ":;"))
-              (xfer cx pc (st-clone (states pc)) b))
-            (++ pc))
+            (def run (if runs (runs pc)))
+            (if (if (states pc) (get targets pc) false) (out "L" pc ":;"))
+            (if run
+              (do (out (run :code)) (set pc (run :end)))
+              (do (if (states pc) (xfer cx pc (st-clone (states pc)) b))
+                  (++ pc))))
           (out "#endif")
           (out "}")
           # nx_int_rem (exact integer `%`, tools/native-exact-divide.ben)

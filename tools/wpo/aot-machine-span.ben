@@ -11,7 +11,7 @@
                div :div divd :div divim :div})
 (def- need types/require!)
 
-(defn- lower [d rows start end]
+(defn- lower [d rows start end minimum]
   (def inputs @[])
   (def defined @{})
   (var operations 0)
@@ -25,7 +25,7 @@
         (put defined slot true)))
     (when (binary (row :op)) (++ operations))
     (put defined (first (row :defs)) true))
-  (need (and (>= operations 3) (<= 1 (length inputs) 16)) :span-cost)
+  (need (and (>= operations minimum) (<= 1 (length inputs) 16)) :span-cost)
   (def nodes @[])
   (def latest @{})
   (def writes @{})
@@ -78,32 +78,44 @@
   (need (and (= (length nodes) (+ (dec (length inputs)) (length instructions)))
              (all |(or (nil? $) (= :number ($ :storage))) (get-in lowered [:cfg :operands])))
         :span-storage)
-  {:start start :end end :inputs (tuple #@inputs)
+  {:start start :end end :inputs (tuple #@inputs) :rows (tuple/slice rows start end)
    :outputs (tuple #@(map |[$ (writes $)] (sort (keys writes)))) :lowered lowered})
 
-(defn plan
-  `Bounded runs, split at every branch target, call, poll or possible effect.
-   The raw decoder verifies each symbolic instruction against its word.`
-  [d]
+(defn planner
+  `Decode once, then split at branch targets, effects and variant-specific
+   owners. Raw strips have no entry conversion cost and admit pairs. Cache
+   only the verified IR; each variant checks its own operand locations.`
+  [d &opt arithmetic-only]
   (try
     (do
       (def flow (cfg/build d))
       (def rows (flow :rows))
-      (def spans @[])
-      (var pc 0)
-      (var budget 16)
-      (while (and (< pc (length rows)) (pos? budget))
-        (def start pc)
-        (while (and (< pc (length rows)) (< (- pc start) 32)
-                    ((flow :reachable) pc)
-                    (or (= pc start) (deep= @[(dec pc)] ((flow :preds) pc)))
-                    (or (binary ((rows pc) :op)) (= 'ldi ((rows pc) :op))))
-          (++ pc))
-        (when (>= (- pc start) 3)
-          (-- budget)
-          (try (array/push spans (lower d rows start pc))
-            ([why] (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
-                     (eprint "wpo-span-refused " (d :name) " pc=" start " " why)))))
-        (when (= start pc) (++ pc)))
-      (tuple #@spans))
-    ([_] [])))
+      (def minimum (if arithmetic-only 2 3))
+      (def cache @{})
+      (fn [&opt accepts?]
+        (def spans @[])
+        (var pc 0)
+        (var budget 16)
+        (while (and (< pc (length rows)) (pos? budget))
+          (def start pc)
+          (while (and (< pc (length rows)) (< (- pc start) 32)
+                      ((flow :reachable) pc)
+                      (or (= pc start) (deep= @[(dec pc)] ((flow :preds) pc)))
+                      (or (binary ((rows pc) :op))
+                          (and (not arithmetic-only) (= 'ldi ((rows pc) :op))))
+                      (or (not accepts?) (accepts? pc)))
+            (++ pc))
+          (when (>= (- pc start) minimum)
+            (-- budget)
+            (try (do
+                   (def key [start pc])
+                   (def block (or (cache key) (lower d rows start pc minimum)))
+                   (when (< (length cache) 64) (put cache key block))
+                   (array/push spans block))
+              ([why] (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
+                       (eprint "wpo-span-refused " (d :name) " pc=" start " " why)))))
+          (when (= start pc) (++ pc)))
+        (tuple #@spans)))
+    ([_] (fn [& _] []))))
+
+(defn plan [d] ((planner d)))

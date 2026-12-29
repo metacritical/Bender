@@ -1,4 +1,4 @@
-"""AI-authored, unscored comparison of machine strips on stock Game applications."""
+"""AI-authored, unscored comparison of machine strips and helpers on Game applications."""
 
 import argparse
 import hashlib
@@ -21,6 +21,7 @@ PAIRS = 8
 # Fixed held-out inputs, sized using historical Game timings. The check inputs
 # and their independent output fixtures come from the canonical Game runner.
 SIZES = {"nbody": 110_000, "mandelbrot": 768, "spectralnorm": 512}
+REQUIRED = {"nbody": {"advance"}, "mandelbrot": {"mandel-iter"}, "spectralnorm": {"Au", "Atu"}}
 FORCED = {"BENDER_NATIVE_FORCE_DEOPT": "1", "BENDER_NATIVE_NO_CONTINUATION": "1"}
 
 
@@ -40,13 +41,20 @@ def selected_strips(log):
         rb"^wpo-machine-strip (\d+) (\S+) header=(\d+) pc=(\d+) resume=(\d+)$",
         log, re.MULTILINE,
     ))
-    return sorted(
-        (int(ident), name.decode(), int(header), int(start), int(resume))
+    strips = [
+        ("strip_ops", ident.decode(), name.decode(), int(header), int(start), int(resume))
         for ident, name, header, start, resume in entries
-    )
+    ]
+    helpers = set(re.findall(
+        rb"^wpo-machine-helper (\S+) (\S+) pc=(\d+) resume=(\d+)$", log, re.MULTILINE,
+    ))
+    return sorted(strips + [
+        ("helper_ops", ident.decode(), name.decode(), None, int(start), int(resume))
+        for ident, name, start, resume in helpers
+    ])
 
 
-def probe_receipt(path, plan):
+def probe_receipt(path, plan, workload):
     sidecar = path.with_name(path.name + ".sites.json")
     raw = sidecar.read_bytes()
     data = json.loads(raw)
@@ -57,23 +65,28 @@ def probe_receipt(path, plan):
     for row in data["sites"]:
         require(0 <= row["pc"] < row["words"] and row["op"].startswith("JOP_"),
                 f"{sidecar}: invalid original PC: {row}")
-        count = row["strip_ops"]
-        require(type(count) is int and count >= 0, f"{sidecar}: invalid strip_ops: {row}")
-        if count:
+        for field in ("strip_ops", "helper_ops"):
+            require(type(row[field]) is int and row[field] >= 0, f"{sidecar}: invalid {field}: {row}")
+        if row["strip_ops"] or row["helper_ops"]:
             strip_sites.append({k: row[k] for k in (
-                "source", "name", "line", "column", "pc", "word", "words", "op", "strip_ops"
+                "source", "name", "line", "column", "pc", "word", "words", "op", "strip_ops", "helper_ops"
             )})
-    expected = {(name, pc) for _, name, _, start, resume in plan for pc in range(start, resume)}
-    observed = {(row["name"], row["pc"]) for row in strip_sites}
-    require(observed == expected,
-            f"{sidecar}: missing positive strip_ops PCs {sorted(expected - observed)}; "
-            f"unexpected PCs {sorted(observed - expected)}")
+    # Emission includes cold variants, untaken PCs and literal loads.
+    # Demand real arithmetic in every selected workload's hot functions.
+    expected = {(field, name, pc) for field, _, name, _, start, resume in plan for pc in range(start, resume)}
+    observed = {(field, row["name"], row["pc"]) for row in strip_sites
+                for field in ("strip_ops", "helper_ops") if row[field]}
+    require(observed <= expected, f"{sidecar}: unexpected PCs {sorted(observed - expected)}")
+    if plan:
+        missing = REQUIRED[workload] - {name for _, name, _ in observed}
+        require(not missing, f"{sidecar}: missing hot functions {sorted(missing)}")
     return {
         "work_profile": path.name,
         "work_profile_sha256": sha256(path.read_bytes()),
         "sites": sidecar.name,
         "sites_sha256": sha256(raw),
         "strip_ops": sum(row["strip_ops"] for row in strip_sites),
+        "helper_ops": sum(row["helper_ops"] for row in strip_sites),
         "strip_sites": strip_sites,
         "machine_misses": sum(row["machine_misses"] for row in data["sites"]),
     }
@@ -105,6 +118,7 @@ def qualify(run, out, name, verify_only, receipt):
         for arm in ARMS:
             exe = out / f"{kind}-{arm}"
             settings = {"BENDER_WPO_AOT_STRIPS": str(int(arm == "on")),
+                        "BENDER_WPO_AOT_HELPERS": str(int(arm == "on")),
                         "BENDER_WPO_SITES": str(int(kind == "probe"))}
             build = [BENDER, "build", case.source, *BUILD_FLAGS, "-o", exe]
             logfile = out / f"{exe.name}.log"
@@ -131,7 +145,7 @@ def qualify(run, out, name, verify_only, receipt):
                     profile = out / f"{exe.name}-{label}.json"
                     proc = run([exe, "--work-profile", profile, *args], BENDER_WPO_SITES="1")
                     stdout = checked_output(proc, oracle[label], run_label)
-                    runs[label] = dict(stdout_sha256=stdout, **probe_receipt(profile, plan))
+                    runs[label] = dict(stdout_sha256=stdout, **probe_receipt(profile, plan, name))
                 else:
                     command = [exe, *args]
                     stdout = checked_output(run(command), oracle[label], run_label)

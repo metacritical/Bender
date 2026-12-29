@@ -466,6 +466,11 @@
           (eachk nm ffi-alias-names (put skip nm true))
           ((helper-fn 'plan)
             {:defs defs :executors executors :executor-keys executor-keys
+             :machine-helper
+             (if full-tier
+               (if (= "1" (os/getenv "BENDER_WPO_AOT_HELPERS"))
+                 (if (= "1" (os/getenv "BENDER_WPO_PGO"))
+                   (((array-region-module "wpo/aot-machine-helper.ben") 'prepare) :value))))
              :call-map call-map :extern-call-map extern-call-map :shape s1a-shape
              :shape-key->id ((helper-fn 'shape-keys) defs s1a-shape)
              :taken (s1a-plan :sites) :skip-names skip})))
@@ -808,6 +813,12 @@
                        (if (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE"))
                          ((((array-region-module "wpo/aot-machine-frame.ben") 'prepare) :value)
                           id info (get-in observations [id :machine-profile]))))
+                     :native-machine-strips
+                     (if full-tier
+                       (if (= "1" (os/getenv "BENDER_WPO_AOT_STRIPS"))
+                         (if (= "1" (os/getenv "BENDER_WPO_PGO"))
+                           ((((array-region-module "wpo/aot-machine-strips.ben") 'prepare) :value)
+                            id (info :d)))))
                      :native-machine-regions
                      (if full-tier
                        (if (= "1" (os/getenv "BENDER_WPO_AOT_REGIONS"))

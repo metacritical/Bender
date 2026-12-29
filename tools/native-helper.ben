@@ -122,7 +122,8 @@
                                 (put nested-hr 0 (max (nested-hr 0) (sub :headroom)))
                                 (put nested-depth 0 (max (nested-depth 0) (sub :depth))))
                               sub)
-                            (fn [pc] (core-callable? (get ext pc)))))
+                            (fn [pc] (core-callable? (get ext pc)))
+                            (opts :machine-helper)))
               (if built
                 (do
                   (unless (or (get key->id ckey) (get shape code-id))

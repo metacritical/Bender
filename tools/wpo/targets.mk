@@ -60,6 +60,7 @@ WPO_TOOLS+=tools/wpo/physical-cfg.ben
 WPO_TOOLS+=tools/wpo/early-machine-region.ben
 WPO_TOOLS+=tools/wpo/aot-machine-frame.ben tools/wpo/aot-machine-plan.ben
 WPO_TOOLS+=tools/wpo/aot-machine-span.ben tools/wpo/aot-machine-regions.ben
+WPO_TOOLS+=tools/wpo/aot-machine-strips.ben tools/wpo/aot-machine-helper.ben
 WPO_TOOLS+=tools/wpo/aot-machine-arm64.ben tools/wpo/aot-machine-recovery.ben tools/wpo/aot-machine-recovery-values.ben
 WPO_TOOLS+=tools/wpo/early-machine-entry.ben tools/wpo/early-machine-c.ben tools/wpo/early-machine-c-check.ben
 WPO_TOOLS+=tools/wpo/early-machine-nan.ben tools/wpo/early-machine-copies.ben
@@ -168,6 +169,14 @@ test-wpo-aot-machine: $(NATIVE_TEST_RUNTIME)
 	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-machine.py
 	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-live.py
 	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-machine-constants.py
+
+.PHONY: test-wpo-machine-strips bench-wpo-machine-strips
+test-wpo-machine-strips: $(NATIVE_TEST_RUNTIME)
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-raw-runs.ben
+	$(PYTHON) -B test/wpo-machine-strip.py
+
+bench-wpo-machine-strips: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/wpo_machine_strips.py $(ARGS)
 
 .PHONY: test-wpo-aot-arm64
 test-wpo-aot-arm64: $(NATIVE_TEST_RUNTIME)
