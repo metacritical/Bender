@@ -63,12 +63,14 @@ typedef struct Arm64PollState {
     int hit;
     int32_t polls;
     BenderNativePollView view;
+    Bender *frame;
 } Arm64PollState;
 _Static_assert(sizeof(BenderAtomicInt) == 4 && sizeof(int) == 4 &&
                offsetof(Arm64PollState, hit) == 0 && offsetof(Arm64PollState, polls) == 4 &&
                offsetof(Arm64PollState, view.auto_suspend) == 8 &&
                offsetof(Arm64PollState, view.quantum) == 16 &&
-               offsetof(Arm64PollState, view.remaining) == 24, "poll view layout");
+               offsetof(Arm64PollState, view.remaining) == 24 &&
+               offsetof(Arm64PollState, frame) == 32, "poll view layout");
 ``)
 
 (defn- raw-body-c [export body args assembly state-pointer]
@@ -148,11 +150,12 @@ _Static_assert(sizeof(BenderAtomicInt) == 4 && sizeof(int) == 4 &&
   (and bits (= (band (bits 0) 0x7f) 0x7f) (>= (bits 1) 0xf0)
        (or (> (bits 1) 0xf0) (some pos? (slice bits 2)))))
 
-(defn- checked-body [plan export polls visible]
+(defn- checked-body [plan export polls visible &opt maps]
   (def cfg (plan :cfg))
   (def path (cfg :path))
   (need (= :arm64 (get-in plan [:allocation :target])) :machine-arm64-target)
-  (def {:args args :sites sites} (check/check (struct path plan) path))
+  (when maps (need (and polls visible) :machine-arm64-recovery))
+  (def {:args args :sites sites} (check/check (struct path plan) path maps))
   (if polls
     (do
       (need (and (struct? polls) (not (empty? polls)) (= (length sites) (length polls)))
@@ -167,12 +170,12 @@ _Static_assert(sizeof(BenderAtomicInt) == 4 && sizeof(int) == 4 &&
   # The callback cannot collect or reenter. Still refuse any poll requiring
   # a root, and ensure the default volatile allocation leaves no live register.
   (each point (values (fresh :points))
-    (need (empty? (point :gc-roots)) :machine-arm64-root)
+    (unless maps (need (empty? (point :gc-roots)) :machine-arm64-root))
     (unless visible
       (each id (point :live-through)
         (need (= :stack (get-in plan [:allocation :homes id :kind])) :machine-arm64-poll-spill))))
   (def replay (if visible
-                (physical/assign-poll-view (assoc plan :liveness fresh) (plan :register-budget))
+                (physical/assign-poll-view (assoc plan :liveness fresh) (plan :register-budget) maps)
                 (physical/assign (assoc plan :liveness fresh) :arm64 {} (plan :register-budget))))
   (need (and (= (replay :cfg) cfg) (= (replay :allocation) (plan :allocation)))
         :machine-arm64-physical)
@@ -185,7 +188,8 @@ _Static_assert(sizeof(BenderAtomicInt) == 4 && sizeof(int) == 4 &&
   (def total (+ frame (if callback 32 0)))
   (need (<= total 4096) :machine-arm64-frame)
   (def body (string "L" export "_raw"))
-  (def assembly (asm/emit cfg body args spill-bytes frame fresh callback visible))
+  (def resume (when maps {:sites (maps :sites) :homes (get-in replay [:allocation :homes])}))
+  (def assembly (asm/emit cfg body args spill-bytes frame fresh callback visible resume))
   {:ok true :root path :paths [path] :args args :result :number :sites sites
    :raw-label body :assembly assembly :frame-bytes total})
 
@@ -197,10 +201,10 @@ _Static_assert(sizeof(BenderAtomicInt) == 4 && sizeof(int) == 4 &&
 (defn frame-poll-view
   `Emit a checked, call-free poll-view leaf for one AOT executor. Its caller
    owns frame guards, argument checks, FP rollback and poll commit.`
-  [plan polls id]
+  [plan polls id &opt maps]
   (need (and (true? (plan :ok)) polls (contract/natural? id)) :machine-arm64-frame-input)
   (def name (string "nx_arm64_" id))
-  (def body (checked-body plan name polls true))
+  (def body (checked-body plan name polls true maps))
   (assoc body :name name
          :raw-c (raw-body-c name (body :raw-label) (body :args) (body :assembly) "Arm64PollState *")))
 

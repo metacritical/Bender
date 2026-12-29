@@ -1,0 +1,38 @@
+# AI-authored interrupt exit for the linked, call-free AArch64 leaf.
+# The private ABI keeps x0..x4 and x16..x17 outside the allocation pool.
+(import ./early-machine-contract :as contract)
+
+(defn poll [line miss exit site homes read-bits literal]
+  (contract/need (and (contract/natural? (site :pc) 65535)
+                      (<= 1 (length (site :slots)) 1024)) :machine-arm64-recovery)
+  # Match the C poll's order: reject poll 65537, count this attempt,
+  # observe auto-suspend, and only then debit the shadow if enabled.
+  (line "cmp w4, #16, lsl #12")
+  (line "b.lo 4f")
+  (line "b " miss)
+  (line "4:")
+  (line "add w4, w4, #1")
+  (line "ldr w16, [x1]")
+  (line "cbnz w16, 5f")
+  (line "ldr w16, [x2]")
+  (line "cbz w16, 6f")
+  (line "ldr w16, [x3]")
+  (line "subs w16, w16, #1")
+  (line "str w16, [x3]")
+  (line "b.gt 6f")
+  (line "5:")
+  # No edge copies or calls here. The frame is disjoint from all source
+  # homes. A raw non-NaN double already has its NANBOX64 representation.
+  (line "ldr x17, [x0, #32]")
+  (each slot (site :slots)
+    (if (= :ssa (slot :kind))
+      (let [home (homes (slot :value))]
+        (contract/need (has-value? [:register :stack] (home :kind)) :machine-arm64-recovery)
+        (read-bits line home))
+      (literal line (slot :literal)))
+    (line "str x16, [x17, #" (* 8 (slot :slot)) "]"))
+  (line "movn w16, #" (site :pc)) # -(pc + 1)
+  (line "stp w16, w4, [x0]")
+  (line "fmov d0, xzr")
+  (line "b " exit)
+  (line "6:"))

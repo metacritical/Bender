@@ -1682,6 +1682,7 @@ BENDER_API Bender bender_numeric_divide_shared(double lhs, double rhs);
 BENDER_API extern int bender_native_s4;
 BENDER_API int bender_native_s4_enter_ok(BenderFiber *f, int32_t maxp);
 BENDER_API int bender_native_machine_enter_ok(BenderFiber *f);
+BENDER_API int bender_native_machine_stack_room(BenderFiber *f, uintptr_t sp, size_t bytes);
 BENDER_API int32_t bender_native_s4_force_budget(void);
 BENDER_API int bender_native_table_remove_fast(Bender ds, Bender key, Bender value);
 BENDER_API int32_t bender_native_core_predicate_n(Bender callee, Bender x, Bender *out);

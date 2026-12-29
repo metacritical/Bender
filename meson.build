@@ -684,6 +684,7 @@ install_data(
   'tools/wpo/early-machine-tail-entry.ben',
   'tools/wpo/physical-arm64.ben',
   'tools/wpo/physical-arm64-asm.ben',
+  'tools/wpo/physical-arm64-recovery.ben',
   'tools/wpo/physical-sysv.ben',
   'tools/wpo/physical-sysv-asm.ben',
   'tools/wpo/early-physical-entry.ben',

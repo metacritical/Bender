@@ -14,7 +14,11 @@
     # implementation happens to preserve some of them.
     (when (and (not inline-polls) (or (point :gc-roots) (point :clobbers)))
       (each id (point :live-through) (put crosses id true)))
-    (each id (or (point :gc-roots) []) (put roots id true)))
+    # Only the linked recovery leaf can keep boxed values in volatile
+    # homes: no callback or collection occurs before it publishes the
+    # entire interrupted frame. Recovery uses still extend the intervals.
+    (unless (= :frame-recovery inline-polls)
+      (each id (or (point :gc-roots) []) (put roots id true))))
   (def spans @[])
   (eachp [id value] (live :values)
     (when value
@@ -64,15 +68,17 @@
 (defn assign-poll-view
   `For AArch64 *only* when every poll is an inline VM view load. The
    emitter must independently verify the CFG and may never call out.`
-  [lowered &opt budget]
+  [lowered &opt budget maps]
   (each block (get-in lowered [:cfg :blocks])
     (each ins (block :instructions)
-      (when (or (= :call (ins :op)) (ins :recovery)
+      (when (or (= :call (ins :op))
+                (and (ins :recovery) (not (and maps (= :poll (ins :op)))))
                 (and (ins :safepoint)
                      (not (and (= :poll (ins :op)) (= :deferred-vm-poll (ins :abi))
-                               (= [] (ins :clobbers))))))
+                               (= [] (ins :clobbers))
+                               (or (not maps) (ins :recovery))))))
         (error :poll-view-call))))
-  (allocate lowered :arm64 {} budget true))
+  (allocate lowered :arm64 {} budget (if maps :frame-recovery true)))
 
 (defn plan
   `Lower and allocate a verified graph. Supply the machine/lower storage

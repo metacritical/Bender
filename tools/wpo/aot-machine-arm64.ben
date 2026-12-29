@@ -28,15 +28,11 @@ static inline int nx_arm64_unbox(Bender box, double *out) {
 (defn- stack-guard [bytes]
   (when (pos? bytes)
     (string ``
-    /* The leaf changes SP in assembly. Stay inside the committed private
+    /* The leaf changes SP in assembly. Stay inside the committed active
        mapping, leaving up to 512 additional bytes for its AAPCS64 arguments. */
     uintptr_t sp;
     __asm__ volatile("mov %0, sp" : "=r"(sp));
-    uintptr_t low = (uintptr_t)(f->native_stack_committed ?
-                                 f->native_stack_committed : f->native_stack);
-    uintptr_t base = (uintptr_t)f->native_stack_base;
-    if (!low || !base || sp < low || sp < base || sp - base >= f->native_stack_size ||
-        sp - low < `` bytes ``u + 512u) return 0;
+    if (!bender_native_machine_stack_room(f, sp, `` bytes ``u + 512u)) return 0;
 ``)))
 
 (defn- adapter [body]
@@ -51,7 +47,7 @@ static inline int nx_arm64_unbox(Bender box, double *out) {
     "    double value = " name "_body(run"
     #@(map (fn [kind i] (string ", arg" i (if (= :boxed kind) ".u64" ""))) args indices)
     ");\n"
-    "    if (!run->hit) return 0;\n"
+    "    if (run->hit <= 0) return run->hit;\n"
     "    *result = value;\n"
     "    return 1;\n}\n"))
 
@@ -65,9 +61,11 @@ static inline int nx_arm64_unbox(Bender box, double *out) {
     (do
       (contract/need (true? (plan :ok)) :machine-arm64-frame-input)
       (def lowered (plan :lowered))
-      (defn emit [input] (arm/frame-poll-view (physical/assign-poll-view input) (plan :polls) id))
+    (def maps (plan :resume))
+    (defn emit [input]
+      (arm/frame-poll-view (physical/assign-poll-view input nil maps) (plan :polls) id maps))
       (def body
-        (or (when (= "1" (os/getenv "BENDER_WPO_MACHINE_COPIES"))
+        (or (when (and (not maps) (= "1" (os/getenv "BENDER_WPO_MACHINE_COPIES")))
               (def folded (copies/fold lowered))
               (unless (= folded lowered)
                 (try (emit folded) ([_] nil))))

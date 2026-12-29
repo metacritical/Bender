@@ -67,6 +67,7 @@ WPO_TOOLS+=tools/wpo/early-machine-entry.ben tools/wpo/early-machine-c.ben tools
 WPO_TOOLS+=tools/wpo/early-machine-nan.ben tools/wpo/early-machine-copies.ben
 WPO_TOOLS+=tools/wpo/early-machine-tail.ben tools/wpo/early-machine-tail-entry.ben
 WPO_TOOLS+=tools/wpo/physical-arm64.ben tools/wpo/physical-arm64-asm.ben
+WPO_TOOLS+=tools/wpo/physical-arm64-recovery.ben
 WPO_TOOLS+=tools/wpo/physical-sysv.ben tools/wpo/physical-sysv-asm.ben
 WPO_TOOLS+=tools/wpo/early-physical-entry.ben
 WPO_TOOLS+=tools/wpo/loop-array.ben tools/wpo/loop-array-proof.ben tools/wpo/inline-feedback.ben
@@ -199,6 +200,7 @@ test-wpo-aot-arm64: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD=build BENDER_WPO_MACHINE_ARM64_FAST=1 BENDER_WPO_MACHINE_NAN_CHAIN=1 $(BENDER_TARGET) --no-jit test/suite-wpo-physical-arm64.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-machine-arm64.ben
 	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-machine-arm64.py
+	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-live.py --arm64
 
 .PHONY: bench-wpo-aot-loops
 bench-wpo-aot-loops: $(NATIVE_TEST_RUNTIME)
