@@ -1,5 +1,6 @@
 # AI-authored independent numeric admission for whole-batch storage.
 (import ./early-verify :as verifier)
+(import ./early-facts :as semantic)
 
 (def- forwards {:bind true :move true :read true})
 (def- control {:branch true :jump true :return true})
@@ -14,6 +15,22 @@
 (defn- numeric-literal? [value]
   # An abstract type name can coincide with a VM primitive's name.
   (and (not (abstract? value)) (number? value)))
+
+(defn pair-length
+  `Prove a direct builtin call on verifier-checked rows, charging the
+   storage planner's budget for every incoming pair-origin edge.`
+  [rows args budget]
+  (when (= 2 (verifier/indexed-count args))
+    (def callee (rows (args 0)))
+    (cond
+      (not= :const (callee :op)) nil
+      (not (function? (callee :literal))) nil
+      (not= :length ((semantic/transfer callee []) :intrinsic)) nil
+      (when-let [origins (verifier/pair-origins rows (args 1) budget)]
+        # This tag requires exact boot-function identity. Never accept a
+        # callee's type, name or equivalent code as evidence for the tag.
+        {:intrinsic :length :callee (args 0) :receiver (args 1)
+         :origins (tuple #@(map (fn [origin] (origin :id)) origins))}))))
 
 (defn- append! [lists node item]
   (unless (lists node) (put lists node @[]))
@@ -139,7 +156,7 @@
           (put boxed-bindings [path (row :id)] true)))))
   {:entries entries :boxed-bindings boxed-bindings})
 
-(defn- equations [paths functions targets entries spend]
+(defn- equations [paths functions targets entries pair-lengths spend]
   (def specs @{})
   (def arguments @{})
   (each path paths
@@ -171,6 +188,8 @@
         (put specs node [:merge (arguments node)])
         (and (= op :call) (targets node))
         (put specs node [:merge [[(targets node) :result]]])
+        (pair-lengths node)
+        (put specs node [:pair-length []])
         (= op :return)
         # A nil return deliberately refers to a missing numeric equation.
         (array/push returns [path (get args 0)])))
@@ -182,8 +201,8 @@
   `Prove numeric values on every incoming edge. Target/visibility facts are
    freshly verified by inter-flow; its value types and executable edges are
    not inputs to these equations.`
-  [paths functions targets entries spend]
-  (def specs (equations paths functions targets entries spend))
+  [paths functions targets entries pair-lengths spend]
+  (def specs (equations paths functions targets entries pair-lengths spend))
   (def users @{})
   (def valid @{})
   (def rejected @[])
@@ -217,7 +236,7 @@
   (eachp [node [kind inputs]] specs
     (spend 1)
     (when (valid node)
-      (if (or (= kind :literal) (= kind :guard))
+      (if (case kind :literal true :guard true :pair-length true false)
         (ground node)
         (put counts node (if (= kind :all) (length inputs) 1)))))
   (while (not (empty? pending))
