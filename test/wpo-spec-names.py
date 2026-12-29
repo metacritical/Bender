@@ -33,6 +33,8 @@ def check_emission(exe, build, spec, names):
     assert not any(b"predicate-control" in line for line in notes), (exe.name, notes)
 
     directory = exe.with_name(exe.name + "-native")
+    wrappers = (directory / "native-names.txt").read_text().splitlines()
+    assert not set(wrappers).intersection(("predicate-control", "require-one", "ensure-value"))
     generated = (directory / "native.c").read_bytes()
     code = generated.decode()
     bump = guarded_strips(directory, code, "bump", r"nxls_inrange_\(nxls_d1_, 0\.0, 3\.0, 0,")
@@ -64,7 +66,8 @@ def check(work):
         assert POISON not in result.stdout and POISON not in result.stderr, (cmd, result)
         return result
 
-    oracle = {case: run(CLI, "--no-jit", SOURCE, case, BENDER_NATIVE_EXECUTORS="0").stdout
+    # Plain source execution in the CLI has no attached AOT executors.
+    oracle = {case: run(CLI, "--no-jit", SOURCE, case).stdout
               for case in CASES}
     for case in CASES:
         if case != "invalid":

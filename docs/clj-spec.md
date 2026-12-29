@@ -205,6 +205,44 @@ compiler never silently converts an ordinary array into a typed vector.
 `BENDER_WPO_S32_FLOW=1` experiment propagates integer values from guarded
 signed-vector loads. See [measurements and rerun commands](benchmarks.md#spec-and-vector-layouts).
 
+### Reusing named specs during compilation
+
+With `--wpo` or `--production`, the AI-authored experiment
+`BENDER_WPO_SPEC_NAMES=1` also reads earlier literal `s/def` declarations
+in the same source file. For example, the preceding `bump` declaration
+can use these names:
+
+```bender
+(s/def :example/data (s/tvec :f64))
+(s/def :example/index (t/integers 0 3))
+(s/def :example/inputs (s/tuple :example/data :example/index int?))
+(s/fdef bump :args :example/inputs :ret int?)
+```
+
+Use only one `s/fdef` for the function. Names can also refer to a vector
+result. The compiler never consults the runtime registry or executes a
+predicate to infer storage. The generated executor checks the values
+it actually receives. Setting `BENDER_WPO_SPEC=0` disables both literal
+and named candidates. The names experiment defaults to off.
+
+The compiler follows at most 16 earlier declarations per reference.
+It skips ambiguous registrations, computed names and unproven `s/cat`
+field widths. Prefer `s/tuple` for a mix of named fields and predicates.
+Independent of inference, native application builds retain the Bender
+function for a directly named top-level `s/fdef` target and its named
+`:requires` and `:ensures` callbacks. A C wrapper would lose the identity
+and arity that registration needs. Indirect registrations through macros
+or aliases are outside this check.
+
+To check the collector and linked fallback on Apple Silicon with Apple
+Clang and Python 3:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-spec-names
+```
+
 ## Reproduce the checks
 
 Run `make -j4 all`, `build/bender test/suite-spec-reader.ben`,

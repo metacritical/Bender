@@ -133,6 +133,23 @@ case "$(uname -s):$(uname -m)" in
         # compare the public opt-out against the same typed input.
         test -s "$tools/wpo/early-call-representation.ben"
         test -s "$tools/wpo/early-call-tokens.ben"
+        test -s "$tools/wpo/spec-candidates.ben"
+        cat > named.ben <<'EOF'
+(import bender.clj.spec :as s)
+(s/def :storage/vec (s/tvec :f64))
+(s/def :storage/inputs (s/tuple :storage/vec int?))
+(defn increment [v n]
+  (var i 0)
+  (while (< i n) (put v 0 (+ (in v 0) 1)) (++ i))
+  (in v 0))
+(s/fdef increment :args :storage/inputs :ret number?)
+(print (increment (double-array 1) 1000))
+EOF
+        BENDER_WPO_SPEC_NAMES=1 BENDER_WPO_NOTES=1 BENDER_PATH="$prefix/lib/bender" \
+            "$prefix/bin/bender" build named.ben --wpo --no-pgo --no-jit -o named \
+            > named.log 2>&1 || { cat named.log >&2; exit 1; }
+        grep -q 'wpo-spec candidate increment param=0 :f64-array' named.log
+        test "$(./named)" = 1000
         test -s "$tools/native-loop-strip-index.ben"
         test -s "$tools/native-loop-strip-reuse.ben"
         test -s "$tools/native-loop-strip-induction.ben"

@@ -87,7 +87,7 @@ def main():
         for suite in ("wpo-spec", "native-typed-arrays"):
             run(suite, ["build/bender", "--no-jit", f"test/suite-{suite}.ben"])
         groups = {
-            "storage": "wpo-spec wpo-s32-flow wpo-f64-flow wpo-table-reuse wpo-bounds "
+            "storage": "wpo-spec wpo-spec-names wpo-s32-flow wpo-f64-flow wpo-table-reuse wpo-bounds "
                        "wpo-vector-index wpo-vector-variants wpo-vector-reuse wpo-induction "
                        "wpo-nested-induction build-profiles wpo-loop-parity native-tvec",
             "docs": "feature-headers bender-doc install-aot aot-clj build-libraries",

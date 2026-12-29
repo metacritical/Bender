@@ -56,26 +56,26 @@
 (defn- record-name-import [form scope]
   # :as and :prefix determine which qualified operators can be shadowed.
   # Unknown prefixes, or imports after a registration, invalidate this scope.
-  (when (> (length form) 128) (break false))
+  (unless (if (<= 2 (length form) 128) (even? (length form))) (break false))
   (def prefix (import-prefix form))
   # The census can recognize qualified `def` calls, not custom prefixes
   # that can expose that operation under an arbitrary symbol.
-  (unless (if prefix (if (string/has-suffix? "/" prefix) (even? (length form))))
+  (unless (if prefix (string/has-suffix? "/" prefix))
     (break false))
   (when (scope :registration) (put scope :opaque true))
   (var i 2)
   (def options @{})
   (var valid true)
   (while (if valid (< i (length form)))
-    (def key (form i))
+    (def option (form i))
     (def value (form (+ i 1)))
     (set valid
-      (if (options key) false
+      (if (options option) false
         (cond
-          (= :as key) (if (symbol? value) true (string? value))
-          (= :prefix key) (string? value)
-          (keyword? key))))
-    (when valid (put options key true))
+          (= :as option) (if (symbol? value) true (string? value))
+          (= :prefix option) (string? value)
+          (keyword? option))))
+    (when valid (put options option true))
     (+= i 2))
   (when valid (put scope prefix (if (scope prefix) :repeated :once)))
   valid)
@@ -98,15 +98,17 @@
         (break false))
       (when (if (= head 'import) (not= depth 0))
         (put scope :opaque true))
-      (when (has-value? '[use merge-module] head) (break false))
-      (when (has-value? '[eval eval-string defglobal] head)
-        (put scope :opaque true))
+      # The registry is shared across imports. A computed write in any
+      # scanned unit makes all name-derived nominations ambiguous.
+      (when (has-value? '[use merge-module eval eval-string defglobal] head) (break false))
       (when (if (= depth 0)
               (if (has-value? binding-ops head) (not (symbol? (get form 1)))))
         (put scope :opaque true))
-      (when (if (= depth 0)
-              (if (symbol? head) (string/has-suffix? "/fdef" (string head))))
-        (put scope :registration true))
+      (when (symbol? head)
+        (when (string/has-suffix? "/unregister" (string head)) (break false))
+        (when (string/has-suffix? "/fdef" (string head))
+          (unless (= depth 0) (break false))
+          (put scope :registration true)))
       (def write (qualified-def? head))
       (when write
         (def name (normalized-name (get form 1)))
@@ -122,12 +124,12 @@
 
     (dictionary? form)
     (do
-      (var key (next form))
+      (var k (next form))
       (var ok true)
-      (while (if ok (not (nil? key)))
-        (set ok (if (scan-name-form key writes scope fuel (+ depth 1))
-                  (scan-name-form (form key) writes scope fuel (+ depth 1))))
-        (set key (next form key)))
+      (while (if ok (not (nil? k)))
+        (set ok (if (scan-name-form k writes scope fuel (+ depth 1))
+                  (scan-name-form (form k) writes scope fuel (+ depth 1))))
+        (set k (next form k)))
       ok)
 
     true))
@@ -168,10 +170,12 @@
     (++ i))
   stable)
 
-(defn- resolve-name [form entries before]
+(defn- resolve-name [original entries position]
   # Every link must precede its use, including links inside an args
   # declaration. Strictly decreasing source positions also exclude cycles.
   (var step 0)
+  (var form original)
+  (var before position)
   (while (if entries (keyword? form))
     (def entry (get entries (normalized-name form)))
     (unless (if entry (if (< (entry 0) before) (< step max-name-steps)))
@@ -219,7 +223,7 @@
     # The emitted exact-integer guard rejects -0.0; it runs generically.
     [(+ 0 (field 1)) (+ 0 (field 2)) false]))
 
-(defn- named-fields [args entries before s t named-root cat]
+(defn- named-fields [args entries before s t named-root is-cat]
   # A cat field can flatten a sequence regex, so unknown parts do not
   # establish a positional layout for new name-derived nominations.
   (when (> (length args) max-named-fields) (break nil))
@@ -233,7 +237,7 @@
       (cond
         (tvec-kind field s) true
         (integer-range field t) true
-        cat false
+        is-cat false
         named-root (if (not (keyword? original)) (symbol? field))
         true))
     (array/push resolved field)
@@ -269,6 +273,13 @@
   (when (or ret (next ranges) (some identity params))
     {:params params :ranges ranges :ret ret}))
 
+# Use the same error boundary as try without introducing any new
+# macro-generated symbols in this module.
+(defn- optional-census [sources]
+  (def worker (fiber/new (fn [] (name-census sources)) :ie))
+  (def result (resume worker))
+  (if (= :dead (fiber/status worker)) result))
+
 (defn- collect [forms writes scope]
   # Refuse obvious rebinding without attempting to expand arbitrary macros
   # or prove the import's identity.
@@ -303,9 +314,9 @@
         (set t (when (unshadowed? bindings (form 3) ["integers"]) (form 3)))
         (set names-t (when scope (stable-name-alias? scope t tester-members))))
       (if names-s (if (call? form (member s "def")) (= 3 (length form))))
-      (do (def key (normalized-name (form 1)))
-          (when (= :unique (get writes key))
-            (put entries key [pos (form 2)])))
+      (do (def name (normalized-name (form 1)))
+          (when (= :unique (get writes name))
+            (put entries name [pos (form 2)])))
       (and (or (call? form 'defn) (call? form 'defn-)) (not (bindings (form 0))) (symbol? (get form 1)))
       (put seen (form 1) true)
       (and s (call? form (member s "fdef")) (symbol? (get form 1)))
@@ -325,7 +336,8 @@
   "Return a private input for guarded tvec propagation and ranges by id.
   Never write candidates into public hints, semantic SSA or ABI admission."
   [defs sources]
-  (def names (when (= "1" (os/getenv "BENDER_WPO_SPEC_NAMES")) (name-census sources)))
+  (def names (when (= "1" (os/getenv "BENDER_WPO_SPEC_NAMES"))
+               (optional-census sources)))
   (def declarations @{})
   (eachp [path forms] sources
     (put declarations path (collect forms (get names :writes) (get-in names [:scopes path]))))

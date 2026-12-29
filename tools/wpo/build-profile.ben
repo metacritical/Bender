@@ -111,7 +111,8 @@ Advanced compilation and explicit profile training: bender --aot`)
   (each pass ["TVEC_BOUNDS" "NEST" "DIRECT" "STATE" "UNBOXED" "RECURSIVE" "SCALAR" "SPEC"]
     (def key (string "BENDER_WPO_" pass))
     (os/setenv key (if wpo (os/getenv key "1") "0")))
-  # Vector flow experiments remain opt-in, including in production.
+  # Source and vector flow experiments remain opt-in, including in production.
+  (unless wpo (os/setenv "BENDER_WPO_SPEC_NAMES" "0"))
   (unless wpo (os/setenv "BENDER_WPO_F64_FLOW" "0"))
   (unless wpo (os/setenv "BENDER_WPO_VECTOR_INDEX" "0"))
   (unless wpo (os/setenv "BENDER_WPO_VECTOR_VARIANTS" "0"))

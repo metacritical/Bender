@@ -5,7 +5,7 @@
 (s/def :named/f64 (s/tvec :f64))
 (s/def :named/vector :named/f64)
 (s/def :named/key (t/integers 0 3))
-(s/def :named/cat (s/cat :v :named/vector :key :named/key :n int?))
+(s/def :named/cat (s/cat :v :named/vector :key :named/key :n (t/integers 1 10000000)))
 (s/def :named/args-alias :named/cat)
 (s/def :named/args :named/args-alias)
 (s/def :named/result-args (s/tuple keyword?))
@@ -25,7 +25,14 @@
 (s/fdef bump :args :named/args :ret int?)
 
 (defn predicate-control [x] x)
-(s/fdef predicate-control :args :named/predicate-args :ret :named/predicate)
+(defn require-one [xs] (= 1 (length xs)))
+(defn ensure-value [xs x] (= x (in xs 0)))
+(s/fdef predicate-control :args :named/predicate-args :ret :named/predicate
+        :requires require-one :ensures ensure-value)
+(def registered (s/contract predicate-control))
+(assert (= require-one (registered :requires)))
+(assert (= ensure-value (registered :ensures)))
+(assert (and (require-one [:value]) (ensure-value [:value] :value)))
 
 (defn literal-control [v] (length v))
 (s/fdef literal-control :args (s/tuple (s/tvec :f64)) :ret int?)
@@ -60,7 +67,7 @@
     (def [ok message] (protect (bump v 0.5 1)))
     (assert (and (not ok) (string? message)))
     (print message)
-    (print (tvec/to-tuple v)))
+    (print (string/format "%j" (tvec/to-tuple v))))
   "result-f64" (update-result :f64 128)
   "result-array" (update-result :array 128)
   (error "unknown named Spec case"))

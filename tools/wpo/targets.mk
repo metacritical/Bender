@@ -21,6 +21,11 @@ WPO_TOOLS+=tools/wpo/profile-notes.ben
 test-wpo-spec: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/wpo-spec.py
 
+.PHONY: test-wpo-spec-names
+test-wpo-spec-names: $(NATIVE_TEST_RUNTIME)
+	$(BENDER_TARGET) --no-jit test/suite-wpo-spec-names.ben
+	$(PYTHON) -B test/wpo-spec-names.py
+
 bench-wpo-spec: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/wpo-spec.py --measure $(ARGS)
 

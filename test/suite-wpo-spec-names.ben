@@ -86,6 +86,10 @@
            `(import bender.clj.spec :as spec) (spec/def :private/input (spec/tvec :f32))`)))))
 (assert (= [nil nil nil] (nomination (prepare direct-fields (string prefix leaves))))
   "references cannot resolve to a different source")
+(each opaque [`(eval-string body)` `(do (sp/fdef kernel :args :other :ret int?))`
+              `(sp/unregister kernel)` `'(import example :as ex :only)`]
+  (assert (= [nil nil nil] (nomination (prepare (string leaves named-cat) opaque))) opaque)
+  (assert (= expected (nomination (prepare direct opaque))) opaque))
 
 (assert (= [:s32-array nil :f64-array]
            (nomination
