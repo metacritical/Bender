@@ -52,7 +52,7 @@ directory takes precedence for compatibility with scripts. The usual
 | Package executable bytecode and VM | Yes | Yes | Yes |
 | Native application executors | No | Where eligible | Where eligible |
 | Automatic runtime JIT | Supported hosts | Supported hosts | Supported hosts |
-| Seven additional WPO passes | Off | Opt in with `--wpo` | Requested |
+| Additional WPO passes | Off | Opt in with `--wpo` | Requested |
 | Scalar selection budget with WPO | Inapplicable | 64 | 256 |
 | Compatible observations for ranking | Off | With WPO | With WPO |
 | Automatic training or application replay during build | Off | Off | Off |
@@ -60,7 +60,7 @@ directory takes precedence for compatibility with scripts. The usual
 | Experimental early semantic SSA as universal lowering path | No | No | No |
 
 The native backend already analyzes the program and emits eligible
-executors. `--no-wpo` disables the seven additional passes. A production
+executors. `--no-wpo` disables the additional passes. A production
 build does not guarantee that a particular function specializes. The host
 runtime, target architecture, proof obligations and budgets all matter.
 
@@ -164,7 +164,7 @@ in every profile.
 The profile supplies `1` for each enabled pass unless an individual
 environment override is present. For example, use
 `BENDER_WPO_STATE=0 bender build app.ben --production` to isolate a
-captured-state regression. With WPO off the profile sets all seven to `0`.
+captured-state regression. With WPO off the profile sets all of these to `0`.
 
 | Environment variable | Eligible optimization |
 |---|---|
@@ -175,6 +175,12 @@ captured-state regression. With WPO off the profile sets all seven to `0`.
 | `BENDER_WPO_UNBOXED` | Share guarded unboxed numeric leaf helpers |
 | `BENDER_WPO_RECURSIVE` | Specialize eligible self-calls on AArch64; prefer verified resumable chains for multiple call sites within the registry budget |
 | `BENDER_WPO_SCALAR` | Replace eligible temporary aggregates with scalar values |
+| `BENDER_WPO_SPEC` | Use [literal function contracts](../clj-spec.md#guarded-loop-specialization) to propose guarded vector and range specializations |
+
+The separate `BENDER_WPO_S32_FLOW=1` experiment keeps a checked signed
+vector load available as an integer through compatible arithmetic, indexing
+and stores. It works with inferred, hinted and Spec-selected vectors.
+It defaults off even in production. `--no-wpo` switches it off.
 
 `BENDER_WPO_BUDGET` overrides the scalar selection budget within planner
 limits. The internal `BENDER_WPO_PGO` switch also enables the budget
@@ -415,7 +421,8 @@ and unscored. Natalie and ClojureNative share the ordinary language tables.
 Use `--blocks 1` for a quick check only. Use five accepted samples for the
 paired WPO comparison and review flagged blocks before reporting results.
 
-The benchmark runner's `--wpo` requests the seven passes and verifies a
+The benchmark runner's `--wpo` requests the historical seven passes
+(excluding `BENDER_WPO_SPEC`) and verifies a
 bounds fixture. It deliberately excludes cached ranking and training.
 `bender build --production` also enables the budget planner and permits
 compatible ranking evidence. Record which path was measured. Compare

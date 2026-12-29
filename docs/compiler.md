@@ -41,9 +41,10 @@ image without either native tier. See [JIT backends](jit.md) for platform
 support. A regular script named `build` takes precedence; run the command
 from another directory in that case.
 
-`--wpo` enables seven experimental passes on a release build: bounds
+`--wpo` enables experimental passes on a release build: bounds
 hoisting, nested-loop scalarization, guarded direct calls, captured state,
-unboxed helpers, recursion and scalar replacement. Each has its own
+unboxed helpers, recursion, scalar replacement and
+[guarded Spec specialization](clj-spec.md#guarded-loop-specialization). Each has its own
 eligibility checks. `--no-wpo` disables these passes in production.
 Production raises the scalar selection budget from 64 to 256. Compatible
 cached observations can rank candidates; `--no-pgo` skips them. These

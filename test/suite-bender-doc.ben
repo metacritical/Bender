@@ -291,6 +291,7 @@
        ["wpo-aot-fast-24819837c.json" "bench/results/wpo-aot-fast-24819837c.json"]
        ["wpo-machine-strips-1ba4f6a5d.json" "bench/results/wpo-machine-strips-1ba4f6a5d.json"]
        ["wpo-machine-large-a3d67422b.json" "bench/results/wpo-machine-large-a3d67422b.json"]
+       ["wpo-spec-11436494b.csv" "bench/results/wpo-spec-11436494b.csv"]
        ["wpo-feedback-561871994.json" "bench/results/wpo-feedback-561871994.json"]
        ["wpo-machine-a139dc9ef.csv" "bench/results/wpo-machine-a139dc9ef.csv"]
        ["wpo-machine-bd587c65c.csv" "bench/results/wpo-machine-bd587c65c.csv"]
@@ -324,6 +325,7 @@
               "id=\"optimized-physical-aarch64-follow-up\"" "href=\"wpo-aot-fast-24819837c.json\""
               "id=\"machine-strips-and-helpers-on-applications\"" "href=\"wpo-machine-strips-1ba4f6a5d.json\""
               "href=\"wpo-machine-large-a3d67422b.json\"" "2,359,296"
+              "href=\"wpo-spec-11436494b.csv\"" "id=\"spec-and-vector-layouts\""
               "id=\"stage-1-held-out-feedback-follow-up\"" "href=\"wpo-feedback-561871994.json\""
               "href=\"wpo-physical-4ea9afbe2.csv\""
               "href=\"wpo-machine-bd587c65c.csv\""

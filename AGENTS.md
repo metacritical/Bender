@@ -27,6 +27,7 @@ Choose the cheapest model that can do the task safely. This applies to every del
 
 ## Reproducible test suites
 
+- Before testing or benchmarking, start each qualification run with `make clean` in the task worktree, rebuild with the intended flags, and check `build/bender -v` against the intended commit. Keep Make invocations sequential. Preserve required evidence outside `build/` before cleanup. Do not clean a shared tree while another task is using it.
 - Commit every new test suite, regression case, runner, and required fixture or deterministic fixture generator with the change it verifies. This applies to all agents and delegated work. Temporary directories may hold generated inputs, logs, and binaries, never the only copy of a test or its dependencies.
 - Include ordinary regressions in `make test` (`test/suite*.ben` is discovered automatically). For specialized checks that require particular hardware, tools, or substantial resources, provide a tracked Make target and document its prerequisites and exact rerun command.
 - Before integration, verify that the proposed commit contains the test sources and dependencies and that the documented command runs from a clean checkout without private files. Report the command and outcome in the handoff. A saved pass log alone is insufficient.

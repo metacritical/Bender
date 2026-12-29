@@ -47,7 +47,7 @@ eight-operation minimum. Its use here illustrates a type check.
 | Run the bytecode reference | `bender --no-jit app.ben` | No runtime code generation |
 | Package for development | `bender build app.ben --dev` | VM image with automatic JIT where supported |
 | Build a native executable | `bender build app.ben` | Ordinary native selection plus VM fallback |
-| Try whole-program optimization | `bender build app.ben --wpo` | Request seven extra passes; scalar candidate budget 64 |
+| Try whole-program optimization | `bender build app.ben --wpo` | Request extra passes including guarded Spec specialization; scalar candidate budget 64 |
 | Rank a larger candidate set | `bender build app.ben --production` | WPO and compatible profile ranking; scalar budget 256 |
 
 `--no-jit` on a native build keeps AOT. Neither release profile runs
@@ -56,6 +56,13 @@ the planner must reject stale evidence. Profile counts can influence
 selection but cannot establish type, identity or lifetime. The
 [v2 feedback path](internals/pgo-auto.md#successive-wpo-feedback) also
 uses verified call frequencies and can hint branch direction after VM training.
+
+The AI-authored [Spec input](../tools/wpo/spec-candidates.ben) reads original
+source forms once the compiler has registered definitions. It can propose
+vector layouts to the existing kind analysis and invariant integer intervals
+to the loop range analysis. Only the guarded executor sees these proposals.
+The public ABI, unguarded SSA facts and VM semantics stay unchanged.
+See [function contracts and replay](clj-spec.md#function-contracts-and-replay).
 
 ## Two views of the program
 

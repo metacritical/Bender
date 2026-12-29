@@ -62,6 +62,65 @@ from the historical language panel. They cannot replace its scored rows.
   including different RNGs and kernels. It cannot explain the historical
   2.19× ratio by itself.
 
+## Spec and vector layouts
+
+The AI-authored controls isolate three questions: can a contract select a
+guarded native loop, does an explicit typed allocation help a whole
+application, and can signed-vector reads stay in integer registers through
+later operations? Canonical Game sources and scores stay unchanged.
+
+Run from a clean, disposable macOS ARM64 checkout with Apple Clang, Make
+and Python 3.10+. The driver runs `make clean`, rebuilds Stage 1 with native
+executors, verifies the revision printed by `build/bender -v` and uses new
+output and cache directories. Each Make invocation finishes before the next.
+Use a new destination outside the checkout:
+
+```sh
+python3 -B test/wpo-spec-clean.py --measure --out ../spec-measurement
+python3 -B bench/wpo_spec_report.py ../spec-measurement ../spec-measurement.csv
+```
+
+Omit `--measure` for correctness only. The driver invokes
+`make test-wpo-spec` or `make bench-wpo-spec`, `make test-wpo-s32-flow`
+and `make bench-wpo-spec-layout`. The probe builds exercise live native
+execution, range refusals, fallback, aliases and failed stores. Separate
+timed builds exclude instrumentation, JIT and training. Each timed launch
+includes process startup, and its output must match the oracle.
+
+**Clean build `1.0.0-11436494b` · macOS ARM64 · Apple Clang 21.**
+Whole-process medians in milliseconds, 12 balanced blocks. The ordinary
+arm keeps the original Game source. The typed variants change allocations
+and declarations only. Spec off/on compile the same typed source with the
+same contracts; the switch controls whether the compiler consults them.
+
+| Workload | Ordinary WPO | Typed, hinted | Typed, inferred | Spec off | Spec on | C |
+|---|---:|---:|---:|---:|---:|---:|
+| Fannkuch 10 | 590.25 | 908.47 | 907.79 | 906.35 | 909.26 | 164.07 |
+| N-body 5,000,000 | 688.43 | 768.78 | 768.42 | 770.53 | 773.68 | 234.30 |
+
+Ordinary arrays beat the inferred typed layout in all 12 blocks on each
+workload. Hinted and inferred typed builds generated identical executor C.
+The Spec pass proposed six Fannkuch and 18 N-body parameter kinds; Spec
+off/on also emitted identical executor C. The workloads already supplied
+the relevant kind information through their constructors.
+
+Two independent paired controls used the same clean compiler:
+
+| Change | Input | Off (ms) | On (ms) | On faster |
+|---|---|---:|---:|---:|
+| `BENDER_WPO_SPEC` | 10,000,000 updates, vector kind opaque to ordinary inference | 405.97 | 51.59 | 8/8 |
+| `BENDER_WPO_S32_FLOW` | Typed, inferred Fannkuch 10 | 902.14 | 508.32 | 10/10 |
+
+The first control combines a vector-kind and index-range candidate. The
+probe counted one specialized entry and four range refusals followed by
+four generic entries. The second uses no declarations. It propagates
+checked signed loads as integer operands; generated store-check sites fell
+from 17 to four. These are static sites, not counts of executed checks.
+The signed optimization remains opt-in. This run establishes no speedup
+for ordinary arrays or for floating-point vector code.
+
+[Download individual measurements in milliseconds](../bench/results/wpo-spec-11436494b.csv).
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**

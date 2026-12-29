@@ -70,6 +70,9 @@ shows where `--wpo` can specialize numeric branches, closure calls and
 temporary collections. Run `BENDER_WPO_NOTES=1 build/bender build app.ben --wpo`
 to see which operands or joins still require generic VM operations. A
 guarded native path can still specialize those operations at runtime.
+[Function contracts and replay](docs/clj-spec.md#function-contracts-and-replay)
+let you test pure functions against saved inputs. On supported targets,
+`--wpo` can use literal vector and integer Specs to select guarded loop code.
 For [profile-guided builds](docs/internals/pgo-auto.md#successive-wpo-feedback),
 run a `--production` binary on a training input with `BENDER_WPO_TRAIN_VM=1`,
 then rebuild at the same path to use observed branch and call frequencies.
