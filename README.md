@@ -370,6 +370,15 @@ In a separate [held-out WPO feedback test](docs/benchmarks.md#stage-1-held-out-f
 training beat static WPO in 5/6 FASTA pairs and 4/6 N-body pairs. The
 incremental effects were small, and the canonical scores are unchanged.
 
+**Stage 1 linked machine strips and helpers:** The AI-run ARM64 comparison
+at `a3d67422b` enabled both switches together. The geometric mean of the
+three median paired on/off ratios was **1.0001×**. Separate probes confirmed
+**261,000,030** N-body and **256,908,288** spectral norm strip operations,
+and **575,829,200** Mandelbrot helper arithmetic events with **2,359,296**
+successful helper returns. The unscored comparison did not establish a
+repeatable speedup.
+[Results and rerun instructions](docs/benchmarks.md#machine-strips-and-helpers-on-applications).
+
 **Stage 1 FASTA:** In an AI-run ARM64 qualification at `75c3bee90`
 (N=700,000), WPO reduced paired elapsed time by 8.3% versus native
 without WPO and 23.1% versus the previous WPO build. See the
