@@ -2546,14 +2546,7 @@ BENDER_CORE_FN(cfun_channel_new_isolated,
     return bender_wrap_abstract(ichan);
 }
 
-BENDER_CORE_FN(cfun_channel_close,
-              "(ev/chan-close chan)",
-              "Close a channel `chan`. Wakes pending readers and writers "
-              "with the closed result. An internal lane control channel "
-              "acknowledges accepted writes and drains them before stopping "
-              "its dispatcher. Returns `chan`.") {
-    bender_fixarity(argc, 1);
-    BenderChannel *channel = bender_getchannel(argv, 0);
+void bender_channel_close(BenderChannel *channel) {
     bender_chan_lock(channel);
     if (!channel->closed) {
         channel->closed = 1;
@@ -2644,6 +2637,16 @@ BENDER_CORE_FN(cfun_channel_close,
         }
     }
     bender_chan_unlock(channel);
+}
+
+BENDER_CORE_FN(cfun_channel_close,
+              "(ev/chan-close chan)",
+              "Close a channel `chan`. Wakes pending readers and writers "
+              "with the closed result. An internal lane control channel "
+              "acknowledges accepted writes and drains them before stopping "
+              "its dispatcher. Returns `chan`.") {
+    bender_fixarity(argc, 1);
+    bender_channel_close(bender_getchannel(argv, 0));
     return argv[0];
 }
 
@@ -3908,25 +3911,27 @@ void bender_ev_fork_register(BenderStream *stream, int level) {
  */
 
 void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
-    if (!bender_proc_lanes_exits_pending()) {
+    int deinitializing = bender_vm_is_deinitializing();
+    if (!bender_proc_lanes_exits_pending() && !deinitializing) {
         bender_ev_poll_backend(has_timeout, timeout);
         return;
     }
-    /* Detached workers only set their exit status. While they hold the loop
-     * open, bound the OS wait so completion needs no self-pipe space or
-     * cross-thread access to the owner's event backend. */
+    /* Detached workers only set their exit status. Bound the wait so
+     * completion needs no cross-thread access to the owner's poller.
+     * During explicit teardown the same bound lets the caller notice that
+     * the last owner inbox detached earlier in this turn. */
     BenderTimestamp check_by = ts_delta(ts_now(), 0.01);
     if (!has_timeout || timeout > check_by) timeout = check_by;
     bender_ev_poll_backend(1, timeout);
     /* In teardown reap between turns, so a fairness poll cannot reap the
      * last worker and leave that turn waiting on an unrelated listener. */
-    if (!bender_vm_is_deinitializing()) bender_proc_lanes_reap_exits();
+    if (!deinitializing) bender_proc_lanes_reap_exits();
 }
 
 void bender_ev_drain_lane_exits(void) {
     bender_proc_lanes_stop_all();
     bender_proc_lanes_reap_exits();
-    while (bender_proc_lanes_exits_pending()) {
+    while (bender_proc_lanes_exits_pending() || bender_proc_lane0_drains_pending()) {
         BenderFiber *interrupted = bender_loop1_turn(0);
         if (NULL != interrupted) bender_schedule(interrupted, bender_wrap_nil());
         bender_proc_lanes_reap_exits();

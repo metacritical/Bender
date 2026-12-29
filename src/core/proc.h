@@ -122,6 +122,7 @@ void bender_proc_code_cache_mark(void);
 BENDER_API void bender_proc_lanes_stop_all(void);
 /* The owning VM keeps detached launches alive until workers report exit. */
 int bender_proc_lanes_exits_pending(void);
+int bender_proc_lane0_drains_pending(void);
 void bender_proc_lanes_reap_exits(void);
 
 /* P1: a proc fiber completed (ev.c completion hook). O(1): drops the proc

@@ -19,6 +19,9 @@ int bender_channel_push(BenderChannel *channel, Bender x, int mode);
 /* Lane shutdown: append without parking, even past the limit. Return 0
  * if the control channel was already closed. The caller orders any batch. */
 int bender_channel_push_for_shutdown(BenderChannel *channel, Bender x);
+/* Close under the channel lock. Lane controls drain accepted writes before
+ * returning their synthetic terminal message. */
+void bender_channel_close(BenderChannel *channel);
 /* proc/kill support: cancel a recv-parked reader with an error. */
 int bender_channel_cancel_reader(BenderChannel *channel, BenderFiber *fiber, Bender reason);
 /* P2 mailbox: park a suspended same-VM fiber as a plain reader on channel,
