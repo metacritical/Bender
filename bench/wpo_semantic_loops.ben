@@ -6,7 +6,7 @@
 (def headers (os/realpath "build"))
 (def n 20000)
 (def calls 64)
-(defn measure [name source]
+(defn paired [name source]
   (def directory (string root "/" name))
   (assert (os/mkdir directory))
   (os/chmod directory 8r700)
@@ -53,7 +53,67 @@
   ((native :invalidate))
   ((vm :invalidate)))
 
-(print "kernel,block,max_n,native_calls,checksum,vm_ms,ssa_ms")
+# Each of the four native arms appears in every position and follows
+# every other arm once per four blocks. Use the VM for untimed oracles.
+(def orders [[0 1 3 2] [1 2 0 3] [2 3 1 0] [3 0 2 1]])
+(defn balanced [name source]
+  (defn configure [index]
+    (os/setenv "BENDER_WPO_MACHINE_C" (if (= index 1) "1" "0"))
+    (os/setenv "BENDER_WPO_MACHINE_ARM64_LOOPS" (if (>= index 2) "1" "0"))
+    (os/setenv "BENDER_WPO_MACHINE_POLL_VIEW" (if (= index 3) "1" "0")))
+  (configure 1)
+  (def evidence (plan/train (plan/build source [] []) [[500] [1500] [3000]]))
+  (configure 0)
+  (def vm (tier/open-tier source [] [] 2147483647 nil nil))
+  (def arms
+    (map (fn [index]
+           (configure index)
+           (def dir (string root "/" name index))
+           (assert (os/mkdir dir))
+           (os/chmod dir 8r700)
+           (def arm (tier/open-tier source [] [] 0 dir headers (when (pos? index) evidence)))
+           (assert (= ((tuple nil :machine-c :arm64 :arm64) index) (arm :backend)))
+           (when (pos? index)
+             (assert (pos? (get-in arm [:selection :weighted-sites])))
+             (assert (not (empty? (get-in arm [:selection :branch-hints])))))
+           (when (>= index 2) (assert (= (= index 3) (get-in arm [:selection :poll-view]))))
+           arm)
+         (range 4)))
+  (def inputs (map |[(- n $)] (range calls)))
+  (var expected 0)
+  (each args inputs
+    (def value ((vm :invoke) args))
+    (+= expected value)
+    (each arm arms
+      (assert (= (string/format "%a" value) (string/format "%a" ((arm :invoke) args))))))
+  (defn run [arm]
+    (def invoke (arm :invoke))
+    (gccollect)
+    (def before (((arm :stats)) :native))
+    (var answer 0)
+    (def start (os/clock :monotonic))
+    (each args inputs (+= answer (invoke args)))
+    (def elapsed (* 1000 (- (os/clock :monotonic) start)))
+    (def stats ((arm :stats)))
+    (assert (and (= answer expected) (= calls (- (stats :native) before))
+                 (= 0 (stats :misses))) (string/format "%q" stats))
+    elapsed)
+  (for block 0 12
+    (def order (orders (% block 4)))
+    (def times @{})
+    (each id order (put times id (run (arms id))))
+    (printf "%s,%d,%s,%d,%d,%a,%d,%d,%.6f,%.6f,%.6f,%.6f"
+            name block (string/join (map string order)) n calls expected
+            (get-in arms [2 :selection :spills]) (get-in arms [3 :selection :spills])
+            (times 0) (times 1) (times 2) (times 3)))
+  (each arm arms ((arm :invalidate)))
+  ((vm :invalidate)))
+
+(def compare-polls (= "1" (os/getenv "BENDER_BENCH_POLL_VIEW")))
+(def measure (if compare-polls balanced paired))
+(print (if compare-polls
+  "kernel,block,order,max_n,native_hits_per_arm,checksum,callback_spills,view_spills,legacy_ms,portable_ms,callback_ms,view_ms"
+  "kernel,block,max_n,native_calls,checksum,vm_ms,ssa_ms"))
 (measure "reduction"
   `(fn [n] (var i 0) (var sum 0)
      (while (< i n) (set sum (+ sum i)) (set i (+ i 1))) sum)`)
@@ -64,3 +124,7 @@
        (set sum (+ sum (/ 4 (+ 1 (* x x)))))
        (set i (+ i 1)))
      (/ sum n))`)
+(when compare-polls
+  (measure "swap"
+    `(fn [n] (var i 0) (var a 1) (var b 2)
+       (while (< i n) (def old a) (set a b) (set b old) (set i (+ i 1))) a)`))
