@@ -187,7 +187,25 @@
                 2 (when (has-key? hints id) (successors (if (hints id) 0 1)))))))
   result)
 
-(defn emit [cfg name args spill-bytes frame &opt polling]
+(defn- visible-poll [line miss]
+  # Aligned 32-bit LDR is an atomic relaxed load on AArch64. Even when
+  # quantum scheduling is disabled every original poll observes suspend.
+  # w4 is private until a successful return; the VM budget is read-only.
+  (line "ldr w16, [x1]")
+  (line "cbnz w16, 1f")
+  (line "add w4, w4, #1")
+  (line "cmp w4, #16, lsl #12")
+  (line "b.hi 1f")
+  (line "ldr w16, [x2]")
+  (line "cbz w16, 2f")
+  (line "ldr w16, [x3]")
+  (line "cmp w16, w4")
+  (line "b.gt 2f")
+  (line "1:")
+  (line "b " miss)
+  (line "2:"))
+
+(defn emit [cfg name args spill-bytes frame &opt polling visible]
   (def text @"")
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
   (defn line [& pieces] (out "\t" #@pieces))
@@ -223,23 +241,32 @@
     (each ins (get-in cfg [:blocks id :instructions])
       (case (ins :op)
         :entry
-        (each {:from src :to dst} (ins :after)
-          (move-home line (inputs ((src :location) 1)) dst))
+        (do
+          (each {:from src :to dst} (ins :after)
+            (move-home line (inputs ((src :location) 1)) dst))
+          # x1..x4 become free after the ABI moves. None is allocatable
+          # or used by the spill/parallel-copy scratch sequences.
+          (when visible
+            (line "ldp x1, x2, [x0, #8]")
+            (line "ldr x3, [x0, #24]")
+            (line "mov w4, wzr")))
         :return
         (do
           (move-home line (get-in ins [:before 0 :from]) {:kind :register :class :fp :reg :d0})
           (line "mov w16, #1")
+          (when visible (line "str w4, [x0, #4]"))
           (line "str w16, [" (if polling "x19" "x0") "]")
           (line "b " exit))
         :poll
-        (do
+        (if visible (visible-poll line miss)
+         (do
           (unless polling (error :machine-arm64-safepoint))
           (line "mov x0, x19")
           (line "ldr x16, [x19, #8]")
           (line "blr x16")
           (line "cbnz w0, 1f")
           (line "b " miss)
-          (line "1:"))
+          (line "1:")))
         :branch (branch line ins block-label following)
         :jump (unless (= following ((ins :targets) 0))
                 (line "b " (block-label ((ins :targets) 0))))
