@@ -14,14 +14,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True, help="new directory outside the checkout")
     parser.add_argument("--measure", action="store_true", help="include uninstrumented timings")
-    parser.add_argument("--storage", action="store_true", help="run the three storage controls instead")
-    parser.add_argument("--results", action="store_true", help="qualify guarded return propagation and forwarding")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--storage", action="store_true", help="run the three storage controls instead")
+    mode.add_argument("--results", action="store_true", help="qualify guarded return propagation and forwarding")
+    mode.add_argument("--indices", action="store_true", help="qualify vector indices and isolate their N-body cost")
     parser.add_argument("--only", choices=("fannkuch", "nbody", "k-nucleotide"))
     args = parser.parse_args()
     if args.only and not args.storage:
         parser.error("--only requires --storage")
-    if args.results and args.storage:
-        parser.error("choose either --results or --storage")
     os.chdir(ROOT)
     out = args.out.resolve()
     if out == ROOT or ROOT in out.parents:
@@ -59,7 +59,10 @@ def main():
 
     before = hashes()
     verify = "" if args.measure else " --verify-only"
-    if args.results:
+    if args.indices:
+        make("test-wpo-vector-index")
+        make("bench-wpo-storage", 'ARGS=--out "$$SPEC_RESULTS/storage" --indices' + verify)
+    elif args.results:
         if args.measure:
             make("bench-wpo-spec-results", 'ARGS="$$SPEC_RESULTS/results.json"')
             make("test-wpo-aot-forward", 'ARGS=--out "$$SPEC_RESULTS/forward.json"')

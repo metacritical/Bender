@@ -23,13 +23,13 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def measure(work, name, verify):
+def measure(work, name, verify, indices=False):
     work.mkdir()
     table = name == "k-nucleotide"
     small, large = (1000, 400000) if table else SIZES[name]
     original = GAME / f"{name}.ben"
     controlled = original if table else work / "typed.ben"
-    switch = "BENDER_WPO_" + SWITCHES[name]
+    switch = "BENDER_WPO_" + ("VECTOR_INDEX" if indices else SWITCHES[name])
     if table:
         write_verified_stdin(work / "input.fa")
     else:
@@ -54,6 +54,8 @@ def measure(work, name, verify):
         target = work / (arm + ("-probe" if probe else ""))
         src = source if arm == "c" else original if arm == arms[0] else controlled
         settings = {switch: str(int(arm == "on"))}
+        if indices and arm in ("off", "on"):
+            settings["BENDER_WPO_F64_FLOW"] = "1"
         if arm == "c":
             cmd = [cc, *C_FLAGS, src, "-o", target, "-lm"]
         elif probe:
@@ -77,6 +79,12 @@ def measure(work, name, verify):
             code = generated.read_text()
             marker = {"fannkuch": "int32_t nxls_raw_", "nbody": "->foreign_nan || !",
                       "k-nucleotide": "if (bender_native_table_get_reuse("}[name]
+            if indices:
+                marker = "/* tvec index "
+                info["dominated"] = code.count("/* tvec index dominated bounds */")
+                info["fp_indices"] = code.count("double nxls_ky_ = ")
+                if ("->foreign_nan || !" in code) != (arm in ("off", "on")):
+                    raise ValueError(f"{name}/{arm}: wrong double-vector flow selection")
             info["sites"] = code.count(marker)
             if bool(info["sites"]) != (arm == "on"):
                 raise ValueError(f"{name}/{arm}: unexpected emission ({info['sites']} sites)")
@@ -116,6 +124,8 @@ def measure(work, name, verify):
         launch(arm, large)  # warmup; all timed processes start fresh
     if builds["off"]["source"] != builds["on"]["source"]:
         raise ValueError("paired sources differ")
+    if builds["on"]["native"] != builds["on-probe"]["native"]:
+        raise ValueError("instrumented code differs from timed code")
     blocks = []
     if not verify:
         for i in range(4):
@@ -136,8 +146,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--only", choices=SWITCHES)
+    parser.add_argument("--indices", action="store_true",
+                        help="compare N-body index lowering with F64 flow on in both typed arms")
     parser.add_argument("--verify-only", action="store_true")
     args = parser.parse_args()
+    if args.indices:
+        if args.only and args.only != "nbody":
+            parser.error("--indices only applies to nbody")
+        args.only = "nbody"
     out = args.out.resolve()
     out.mkdir(parents=True)
     rev = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip()
@@ -149,7 +165,7 @@ def main():
                   cc=subprocess.check_output([os.environ.get("CC", "cc"), "--version"], text=True),
                   workloads={})
     for name in ([args.only] if args.only else SWITCHES):
-        report["workloads"][name] = measure(out / name, name, args.verify_only)
+        report["workloads"][name] = measure(out / name, name, args.verify_only, args.indices)
         (out / "results.json").write_text(json.dumps(report, indent=2) + "\n")
 
 

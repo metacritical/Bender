@@ -207,6 +207,12 @@ run `make clean`, `make -j6 NATIVE_EXECUTORS=1 all`, then
 `make NATIVE_EXECUTORS=1 test-wpo-vector-index test-install-aot`.
 The linked check compares FP flags, vector contents, frame slots and poll
 budgets against the VM. The install check builds outside the checkout.
+To isolate index lowering on the unhinted typed N-body variant, run
+`python3 -B test/wpo-spec-clean.py --indices --measure --out ../index-run`
+in a clean checkout with a new output directory. Both typed arms enable
+double-vector flow and the usual WPO passes. Compare against ordinary
+arrays and C in the same balanced blocks. The strip probe counts entries;
+it does not establish that any particular removed check was hot.
 
 `BENDER_WPO_BUDGET` overrides the scalar selection budget within planner
 limits. The internal `BENDER_WPO_PGO` switch also enables the budget
