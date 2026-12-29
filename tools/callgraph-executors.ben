@@ -865,6 +865,11 @@
     (do
       (((loop-array 'emit) :value) cout defs loop-array-selection)
       (array/concat executors (loop-array-selection :ids))))
+  # AI-authored: a forwarding descriptor owns only its tail PC.
+  (if (if full-tier (= "1" (os/getenv "BENDER_WPO_AOT_FORWARD")) false)
+    (if (= "1" (os/getenv "BENDER_WPO_PGO"))
+      ((((array-region-module "wpo/aot-forward-executor.ben") 'emit) :value)
+       cout defs name-ids executors claimed recursive-ok ffi-alias-names native-direct-names observations)))
   (when private-env
     (buffer/push-string cout "static void nx_private_register_all(void) {\n")
     (each id executors

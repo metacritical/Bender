@@ -1478,6 +1478,12 @@ typedef struct {
     BenderType type;
     double number; /* numeric value or boolean 0/1; no boxed pointers */
 } BenderNativeConstant;
+/* AI-authored: exact, capture-free lexical child of a linked forwarding
+ * descriptor. It is not registered as an executor in its own right. */
+typedef struct {
+    const uint32_t *words;
+    int32_t length, slotcount, arity, flags;
+} BenderNativeForwardChild;
 typedef struct BenderNativeCode {
     BenderNativeExecutor execute;
     const uint32_t *words;
@@ -1497,6 +1503,9 @@ typedef struct BenderNativeCode {
      * DEFER_PC keeps the dispatch PC separate from the last VM commit.
      * CAPTURED_NUMERIC is a separately validated entry-only numeric prefix. */
     uint32_t frame_contract;
+    /* Present only with BENDER_NATIVE_FORWARD; older descriptors keep their
+     * unchanged prefix and never opt in to reading this field. */
+    const BenderNativeForwardChild *forward_child;
 } BenderNativeCode;
 #define BENDER_NATIVE_LIGHT_FRAME 1u
 #define BENDER_NATIVE_DEFER_PC 2u
@@ -1504,6 +1513,12 @@ typedef struct BenderNativeCode {
 /* AI-authored: ordinary frame executor with checked live upvalue loads
  * and no SET_UPVALUE. The VM still installs the actual closure frame. */
 #define BENDER_NATIVE_CAPTURE_READ 8u
+#define BENDER_NATIVE_FORWARD 16u
+/* For a registered, exact forwarding tail PC. Borrows the live, VM-created
+ * child without allocating, polling, consuming pending arguments or
+ * changing the current frame. NULL leaves the original VM tail call intact. */
+BENDER_API BenderFunction *bender_native_forward_enter(
+    BenderFiber *, BenderFuncDef *, const BenderNativeCode *, const uint32_t *pc);
 /* For a validated captured-numeric entry only. Event-free, non-normalizing
  * borrow of environment zero, valid only until the next VM boundary. */
 BENDER_API Bender *bender_native_captured_values(BenderFiber *, BenderFuncDef *, int32_t last_slot);

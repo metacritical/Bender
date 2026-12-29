@@ -15,6 +15,13 @@
      result)
    stop start))
 
+# The peer is created outside the image's eager registration path. Its caller
+# words match forward-loop; the registry has to use the different child body.
+(defn make-forward-peer []
+  (fn forward-peer [start stop]
+    ((fn peer-child [stop total] (+ total stop)) stop start)))
+(def peer (make-forward-peer))
+
 (defn forward-captured [left right]
   ((fn captured-child [x] (- x left)) right))
 
@@ -26,6 +33,7 @@
   "ordinary"
   (do
     (gcsetinterval 0)
+    (assert (deep= ((disasm forward-loop) :bytecode-words) ((disasm peer) :bytecode-words)))
     (print (forward-arithmetic 3 7 true))
     (print (forward-arithmetic 3 7 false))
     (print (forward-arithmetic 3 7 nil))
@@ -33,6 +41,7 @@
     (print (forward-loop 2 5))
     (print (forward-loop -2 6))
     (print (string/format "%a" (forward-loop -0.0 0)))
+    (print (peer 8 2))
     (print (forward-captured 3 7))
     (print (forward-nontail 3 7)))
   "guard"
@@ -44,7 +53,8 @@
     (print (length calls))
     (assert (= receiver (calls 0)))
     # Even a zero-trip loop can carry a boxed value that fails a numeric guard.
-    (print (= receiver (forward-loop receiver 0))))
+    (print (= receiver (forward-loop receiver 0)))
+    (print (peer receiver 2)))
   "gc"
   (do
     (gcsetinterval 1)

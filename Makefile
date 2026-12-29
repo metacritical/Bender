@@ -451,6 +451,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/gc_charge.c \
 				   src/core/execmem.c \
 				   src/core/native_registry.c \
+				   src/core/native_forward.c \
 				   src/core/native_work_sites.c \
 				   src/core/profile_wpo.c \
                    src/core/native_registry_v2.c \

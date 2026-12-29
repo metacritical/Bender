@@ -105,6 +105,8 @@ typedef struct {
 
 BENDER_HOT static int native_structure_matches(BenderFuncDef *d, const BenderNativeCode *n,
                                                NativeOpcodeProof *last) {
+    if (n && (n->frame_contract & BENDER_NATIVE_FORWARD))
+        return bender_native_forward_matches(d, n);
     if (!n || !n->execute || !n->words || n->length <= 0 ||
             n->slotcount < 0 || n->arity < 0 || n->min_arity < 0 ||
             n->max_arity < n->min_arity || n->constants_length < 0 ||

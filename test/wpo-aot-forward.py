@@ -1,8 +1,9 @@
 """AI-authored linked Stage 1 AOT forwarding regression.
 
 Requires Clang and a native-executors build on a supported binary64 NaN-boxing
-host. Run with `python3 -B test/wpo-aot-forward.py`. WPO_MACHINE_BUILD and
-BENDER_TOOLS may override the build and tools directories.
+host. Run `make NATIVE_EXECUTORS=1 test-wpo-aot-forward` or run this linked
+check directly with `python3 -B test/wpo-aot-forward.py`. WPO_MACHINE_BUILD
+and BENDER_TOOLS may override the build and tools directories.
 """
 import json
 import os
@@ -17,11 +18,11 @@ BUILD = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve()
 TOOLS = Path(os.environ.get("BENDER_TOOLS", ROOT / "tools")).resolve()
 COMPILER = BUILD / "bender"
 SOURCE = ROOT / "test/fixtures/wpo-aot-forward.ben"
-CALLERS = ("forward-arithmetic", "forward-loop")
-CHILDREN = ("arithmetic-child", "loop-child")
+CALLERS = ("forward-arithmetic", "forward-loop", "forward-peer")
+CHILDREN = ("arithmetic-child", "loop-child", "peer-child")
 EXPECTED = {
-    "ordinary": b"46\n-11\n-11\n46\n12\n13\n-0x0p+0\n4\n5\n",
-    "guard": b"-9\n1\ntrue\n",
+    "ordinary": b"46\n-11\n-11\n46\n12\n13\n-0x0p+0\n10\n4\n5\n",
+    "guard": b"-9\n1\ntrue\n12\n",
     "gc": b"928\n",
 }
 
@@ -61,9 +62,11 @@ def check(work):
         assert result.stdout == EXPECTED[mode], (binary.name, mode, settings, result.stdout)
         data = json.loads(sites.read_text())
         assert data["dropped"] == data["truncated"] == 0
-        for caller in CALLERS:
+        for caller in (CALLERS if mode != "gc" else CALLERS[:2]):
             rows = [row for row in data["sites"] if row["name"] == caller]
-            assert rows and any(row["pc"] == 0 for row in rows), (caller, rows)
+            # The VM still executes CLOSURE and accounts for the allocation
+            # on every entry, including successful forwards.
+            assert any(row["pc"] == 0 and row["dispatches"] for row in rows), (caller, rows)
             assert all(row["machine_hits"] == row["machine_misses"] == 0 for row in rows), rows
         # Work-site activity in the original children distinguishes fallback
         # from a successful forward without relying on machine-frame counters.
