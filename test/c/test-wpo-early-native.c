@@ -79,6 +79,40 @@ static void test_zero_denominator(BenderTable *env) {
     bender_gcunroot(infer);
 }
 
+/* AI-authored: only the program's division may raise FE_INEXACT.
+ * Include a denominator derived from a length and a negative interval. */
+static void test_quotient_bounds(BenderTable *env) {
+    Bender infer = evaluate(env,
+        "(import ./tools/wpo/early-facts :as facts)\n"
+        "(do (defn literal [v] (facts/transfer {:op :const :type :any :literal v} []))"
+        "  (def three (facts/transfer {:op :call} [(literal length) (literal \"abc\")]))"
+        "  (def inputs [[(literal 1) three]"
+        "               [(facts/join (literal -8) (literal 5))"
+        "                (facts/join (literal -7) (literal -3))]])"
+        "  (fn [i] ((facts/transfer {:op :div} (inputs i)) :range)))");
+    const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
+    int original = fegetround();
+    assert(original != -1);
+    for (unsigned m = 0; m < sizeof modes / sizeof modes[0]; ++m) {
+        assert(!fesetround(modes[m]));
+        for (int i = 0; i < 2; ++i) {
+            Bender arg = bender_wrap_integer(i);
+            assert(!feclearexcept(FE_ALL_EXCEPT));
+            assert(!feraiseexcept(FE_DIVBYZERO));
+            Bender range = run_vm(infer, 1, &arg);
+            assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
+            assert(bender_checktype(range, BENDER_TUPLE));
+            const Bender *bounds = bender_unwrap_tuple(range);
+            assert(bender_tuple_length(bounds) == 2);
+            assert(bender_equals(bounds[0], bender_wrap_integer(i ? -2 : 0)));
+            assert(bender_equals(bounds[1], bender_wrap_integer(i ? 3 : 1)));
+        }
+    }
+    assert(!fesetround(original));
+    assert(!feclearexcept(FE_ALL_EXCEPT));
+    bender_gcunroot(infer);
+}
+
 static void compare(Bender fn, Leaf *leaf, int argc, Bender *args) {
     Bender out = bender_wrap_nil();
     assert(leaf(argc, args, &out) == 1);
@@ -151,6 +185,7 @@ int main(void) {
     bender_gcroot(bender_wrap_table(env));
     test_empty_length(env);
     test_zero_denominator(env);
+    test_quotient_bounds(env);
     Bender sub = evaluate(env, source_sub);
     Bender predicate = evaluate(env, source_predicate);
     Bender mixed = evaluate(env, source_mixed);

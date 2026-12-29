@@ -314,6 +314,15 @@
         "division rounds its nonconstant bounds outwards")
 (assert (deep= unknown-number (binary :div one (facts/join zero one)))
         "division by an interval containing zero gives no finite range")
+# AI-authored: all four corners supply the oracle, independently of the
+# solver's sign-based endpoint selection. Stay inside its unit grid.
+(each [a b] [[-14 -6] [-7 0] [-4 11] [0 0] [0 5] [4 15] [6 6]]
+  (each [c d] [[-9 -3] [-7 -1] [-3 -3] [1 5] [3 3] [2 11]]
+    (def corners [(/ a c) (/ a d) (/ b c) (/ b d)])
+    (def expected [(math/floor (min #@corners)) (math/ceil (max #@corners))])
+    (def inferred (binary :div (facts/join (constant a) (constant b))
+                                (facts/join (constant c) (constant d))))
+    (assert (deep= expected (inferred :range)) (describe [a b c d]))))
 (assert (deep= unknown-number (binary :add unknown-number one)) "numeric type survives loss of range")
 (assert (deep= facts/top (binary :add one union)) "an operand union can still trigger dispatch")
 (each op [:add :sub :mul :div :lt :eq]

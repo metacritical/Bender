@@ -308,6 +308,23 @@
     (when (<= -67108864 lo hi 67108864)
       [(math/floor lo) (math/ceil hi)])))
 
+(defn- quotient-bounds [a b]
+  # The denominator interval excludes zero. Normalize it to positive,
+  # then take the largest divisor for a positive minimum or negative
+  # maximum. Subtract the signed remainder before dividing so both
+  # host quotients are exact integers, even when the program's are not.
+  (def negative (< (b 1) 0))
+  (def lo (if negative (- (a 1)) (a 0)))
+  (def hi (if negative (- (a 0)) (a 1)))
+  (def near (if negative (- (b 1)) (b 0)))
+  (def far (if negative (- (b 0)) (b 1)))
+  (def dl (if (< lo 0) near far))
+  (def dh (if (> hi 0) near far))
+  (def rl (% lo dl))
+  (def rh (% hi dh))
+  (bounded-range (- (/ (- lo rl) dl) (if (< rl 0) 1 0))
+                 (+ (/ (- hi rh) dh) (if (> rh 0) 1 0))))
+
 (defn- arithmetic [op a b]
   # Any non-number may invoke a method with an arbitrary result. Only
   # evaluate these four built-in operators on proven Bender numbers.
@@ -331,10 +348,8 @@
           (if (and (= x 0) (or (= op :add) (= op :sub)))
             {:type :number :range [0 0]}
             (number-constant x)))
-        # Integer extrema through 2^26 have exact sums, differences and
-        # products. A nonintegral quotient p/q is at least 1/|q| from
-        # an integer, well beyond a binary64 ulp at |p/q|. Rounding
-        # outward to the integer grid therefore covers every FP mode.
+        (= op :div) (quotient-bounds ra rb)
+        # Integer extrema through 2^26 have exact sums, differences and products.
         (let [ll (numeric-op op (ra 0) (rb 0))
               lh (numeric-op op (ra 0) (rb 1))
               hl (numeric-op op (ra 1) (rb 0))
