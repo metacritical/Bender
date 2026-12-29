@@ -383,7 +383,12 @@ samples, disassembly and original logs (SHA-256
 `dd49c5892edd2068c8c488b0ad93cff12c50a9fff4d89599cbbc32a8f3b44dc7`).
 The timing runs, linked recovery checks and installation passed. The
 subsequent machine group could not create scratch directories because
-the supplied `XDG_CACHE_HOME` did not exist.
+the supplied `XDG_CACHE_HOME` did not exist. An AI-run clean repeat at
+`038e5765a` created the cache and AOT directories before running
+`make NATIVE_EXECUTORS=1 -s -k test-wpo-machine-c test-wpo-aot-machine test-wpo-global-call`.
+All three targets passed. The CLI and both archive hashes stayed fixed
+through those checks but differed from the timing build; only the header
+matched across builds. The repeat supplies correctness evidence only.
 
 The AI-authored `BENDER_WPO_INDUCTION=1` and `BENDER_WPO_VECTOR_REUSE=1`
 passes are independent and default off. The former checks integral live
