@@ -1642,9 +1642,15 @@ void *bender_unmarshal_abstract(BenderMarshalContext *ctx, size_t size) {
  * by reference (LB_THREADED_ABSTRACT). Types without marshal fns
  * (thread handles, pools, locks, jitfns) keep refusing everywhere. */
 void *bender_unmarshal_abstract_threaded(BenderMarshalContext *ctx, size_t size) {
+#ifdef BENDER_EV
     void *p = bender_abstract_threaded(ctx->at, size);
     bender_unmarshal_abstract_reuse(ctx, p);
     return p;
+#else
+    (void) ctx;
+    (void) size;
+    bender_panic("threaded abstracts not supported");
+#endif
 }
 
 int bender_unmarshal_flags(BenderMarshalContext *ctx) {

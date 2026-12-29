@@ -395,6 +395,7 @@ void bender_collect_fiber_minor(BenderFiber *f) {
      * sweep regardless of marking, so there is no premature-free
      * risk from bucketing by it. */
     bender_xfb_mark_owned(ss, f->gc_owner);
+#ifdef BENDER_EV
     /* AI-authored: drain the deferred roots BEFORE the shallow event-loop
      * mark. bender_ev_mark_shallow stamps the epoch that
      * bender_mark_fiber's early-out tests, so a fiber that is both queued
@@ -405,6 +406,7 @@ void bender_collect_fiber_minor(BenderFiber *f) {
         bender_mark_drain_deferred(deferred_base);
         bender_ev_mark_shallow();
     }
+#endif
     /* AI-authored: the steps after bender_mark_roots (the fiber, the pin
      * set, this owner's xfb bucket -- whose entries can be dead containers
      * holding deep young graphs) defer values past the mark depth too. */
@@ -683,9 +685,11 @@ void bender_collect_process(BenderProcess *proc) {
     else bender_mark_proc_shared(f->gc_owner);
     bender_mark_fiber(f);
     if (NULL != f->env) bender_mark(bender_wrap_table(f->env));
+#ifdef BENDER_EV
     if (NULL != proc->mbox) bender_mark(bender_wrap_abstract(proc->mbox));
     bender_proc_mailbox_mark(proc);
     if (NULL != proc->sup) bender_mark(bender_wrap_abstract(proc->sup));
+#endif
     if (NULL != proc->stash) bender_mark(bender_wrap_array(proc->stash));
     if (NULL != proc->monitors) bender_mark(bender_wrap_array(proc->monitors));
     bender_mark(proc->exit_reason);

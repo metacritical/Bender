@@ -28,10 +28,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifndef BENDER_SINGLE_THREADED
 #ifdef BENDER_WINDOWS
 #include <windows.h>
 #else
 #include <pthread.h>
+#endif
 #endif
 
 #define LINALG_POOL_MAX 64
@@ -54,6 +56,7 @@ typedef struct {
     char error[256];
 } LinalgTask;
 
+#ifndef BENDER_SINGLE_THREADED
 typedef struct {
 #ifdef BENDER_WINDOWS
     CRITICAL_SECTION lock, call;
@@ -244,6 +247,15 @@ static int linalg_pool_run(LinalgTask *tasks, int32_t n, int32_t limit) {
 #endif
     return 1;
 }
+#else
+static int linalg_pool_run(LinalgTask *tasks, int32_t n, int32_t limit) {
+    /* Worker VMs require thread-local runtime state. Use the caller's fallback. */
+    (void) tasks;
+    (void) n;
+    (void) limit;
+    return 0;
+}
+#endif
 
 BENDER_CORE_FN(cfun_linalg_parallel,
                "(linalg/parallel entry tasks threads)",

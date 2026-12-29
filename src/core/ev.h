@@ -11,6 +11,7 @@
 #include <bender.h>
 #endif
 
+#ifdef BENDER_EV
 /* Blocking give (mode 0), try-give (mode 3), supervisor push (mode 2).
  * Nonzero = caller must bender_await (value pends); zero = done. */
 int bender_channel_push(BenderChannel *channel, Bender x, int mode);
@@ -49,5 +50,6 @@ BenderChannel *bender_channel_make_threaded_c(int32_t limit);
 struct BenderCodeCache;
 void bender_channel_set_code_cache(BenderChannel *channel, struct BenderCodeCache *cc);
 int bender_channel_proc_alive(BenderChannel *channel);
+#endif
 
 #endif
