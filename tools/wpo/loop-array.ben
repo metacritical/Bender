@@ -140,10 +140,12 @@ static inline int nx_loop_array_index(Bender value) {
   (out "    NX_LOOP_ARRAY_TELEMETRY(" tag "_ops += steps; ++" tag "_fallbacks; ++" tag "_vmexits;)")
   (out "    return BENDER_NATIVE_VM;"))
 
-(defn- emit-jump [out tag plan pc target local-count]
+(defn- emit-jump [out tag plan pc target local-count visible?]
   (when (<= target pc)
     (out "  NX_LOOP_ARRAY_TELEMETRY(++" tag "_edges;)")
-    (out "  if (bender_native_poll(1)) {")
+    (out (if visible?
+           "  if (bender_native_poll_visible(&loop_view, 1)) {"
+           "  if (bender_native_poll(1)) {"))
     # The poll only checks scheduler state; a trip exposes the original word
     # and can allocate while recovering. Publish before either operation.
     (emit-frame-copy out local-count true)
@@ -155,7 +157,7 @@ static inline int nx_loop_array_index(Bender value) {
   (emit-tick out)
   (out "  goto L" target ";"))
 
-(defn- emit-row [out tag plan row index-guard local-count]
+(defn- emit-row [out tag plan row index-guard local-count visible?]
   (def {:pc k :op op :args args :uses uses :defs defs :successors edges} row)
   (def value-slot (if local-count local-slot slot))
   (def dst (when-let [id (first defs)] (value-slot id)))
@@ -170,13 +172,13 @@ static inline int nx_loop_array_index(Bender value) {
         (out "  " dst " = bender_wrap_nil();")
         (tick))
     (= op 'jmp)
-    (emit-jump out tag plan k (edges 0) local-count)
+    (emit-jump out tag plan k (edges 0) local-count visible?)
     (branch-tests op)
     (do (def test (string/format (branch-tests op) (value-slot (uses 0))))
         (def target (edges 1))
         (if (<= target k)
           (do (out "  if (" test ") {")
-              (emit-jump (fn [& parts] (out "  " #@parts)) tag plan k target local-count)
+              (emit-jump (fn [& parts] (out "  " #@parts)) tag plan k target local-count visible?)
               (out "  }")
               (tick))
           (do (tick)
@@ -240,7 +242,7 @@ static inline int nx_loop_array_index(Bender value) {
       (out "  " dst " = " expr ";")
       (tick))))
 
-(defn- emit-one [out id d plan reuse-indices? local-frame?]
+(defn- emit-one [out id d plan reuse-indices? local-frame? visible?]
   (def tag (string "nx_" id))
   # The existing proof bounds slotcount at 64, admits only call-free words,
   # and proves every new value scalar or a virtual alias. Unknown entry
@@ -276,6 +278,12 @@ static inline int nx_loop_array_index(Bender value) {
   (out "  Bender *s = f->data + f->frame;")
   (for arg 0 (d :arity)
     (out "  if (!nx_loop_array_finite_input(" (slot arg) ")) goto refuse;"))
+  # Borrow only the current thread's scheduler addresses. Every taken
+  # backedge still samples suspension and charges the original poll.
+  (when visible?
+    (out "  BenderNativePollView loop_view = {0};")
+    (out "  if (!bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION, sizeof loop_view, &loop_view))")
+    (out "    loop_view.auto_suspend = NULL;"))
   (when local-count
     (out "  /* WPO loop array local frame */")
     (emit-frame-copy out local-count false))
@@ -289,7 +297,7 @@ static inline int nx_loop_array_index(Bender value) {
   (def index-reuses (if reuse-indices? (proof/index-reuses plan) {}))
   (each row (plan :rows)
     (when (labels (row :pc)) (out "L" (row :pc) ":;"))
-    (emit-row out tag plan row (index-reuses (row :pc)) local-count))
+    (emit-row out tag plan row (index-reuses (row :pc)) local-count visible?))
   (out "refuse:")
   (out "  NX_LOOP_ARRAY_TELEMETRY(++" tag "_fallbacks; ++" tag "_vmexits;)")
   (out "  return BENDER_NATIVE_VM;")
@@ -334,10 +342,12 @@ static inline int nx_loop_array_index(Bender value) {
       (defn out [& xs] (buffer/push-string cout (string #@xs "\n")))
       (def reuse-indices? (= "1" (os/getenv "BENDER_WPO_LOOP_INDEX_REUSE")))
       (def local-frame? (= "1" (os/getenv "BENDER_WPO_LOOP_LOCAL_FRAME")))
+      (def visible? (= "1" (os/getenv "BENDER_WPO_LOOP_POLL_VIEW")))
+      (if visible? (out "#include <bender-native-poll.h>"))
       (out preamble)
       (each id ids
         (def d (get-in defs [id :d]))
-        (emit-one out id d (get-in selected [:plans id]) reuse-indices? local-frame?)
+        (emit-one out id d (get-in selected [:plans id]) reuse-indices? local-frame? visible?)
         (print "native-executor " id " " (d :name) " loop-array"))
       (out "#undef NX_LOOP_ARRAY_TELEMETRY")
       (out "#undef NX_LOOP_ARRAY_COUNTER")

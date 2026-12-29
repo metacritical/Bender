@@ -15,12 +15,22 @@ def samples(report):
     require(re.fullmatch("[0-9a-f]{40}", revision) and report["reuse_indices"]
             and report["indices"] == "alternating" and not report["verify_only"], "wrong experiment")
     base, candidate = ("reuse", "local") if report.get("local_frame") else ("on", "reuse")
+    if report.get("poll_view"):
+        require(report["local_frame"], "poll view comparison requires local slots")
+        base, candidate = "local", "view"
     arms = ("off", base, candidate, "c")
     for arm in arms[:3]:
-        guards, reused = {"off": (0, 0), "on": (11, 0), "reuse": (2, 9), "local": (2, 9)}[arm]
+        guards, reused = {"off": (0, 0), "on": (11, 0), "reuse": (2, 9), "local": (2, 9), "view": (2, 9)}[arm]
         for prefix in ("", "probe-"):
             build = report["builds"][prefix + arm]
-            require(build.get("local_frames", 0) == int(arm == "local"), f"{prefix}{arm}: local slots")
+            require(build.get("local_frames", 0) == int(arm in ("local", "view")), f"{prefix}{arm}: local slots")
+            require(build.get("poll_views", 0) == int(arm == "view"), f"{prefix}{arm}: poll selection")
+            if report.get("poll_view"):
+                env = build["environment"]
+                require(env["BENDER_WPO_LOOP_POLL_VIEW"] == str(int(arm == "view"))
+                        and all(env["BENDER_WPO_LOOP_" + key] == str(int(arm != "off"))
+                                for key in ("ARRAY", "INDEX_REUSE", "LOCAL_FRAME")),
+                        f"{prefix}{arm}: switches")
             require((build["index_guards"], build["reused_guards"]) == (guards, reused),
                     f"{prefix}{arm}: unexpected guards")
     orders = list(itertools.product(itertools.permutations(WORKLOADS), itertools.permutations(arms)))
