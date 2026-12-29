@@ -35,7 +35,7 @@
        (false? (value :unknown-alias?))
        (= (value :aliases) (tuple #@(map |[path $] origins)))))
 
-(defn- prove [graph uses report]
+(defn- prove [graph uses report &opt guarded]
   (def {:path path :blocks blocks :values rows} graph)
   (need (and (<= (length blocks) 128) (<= (length rows) 1024)
              (known-record? graph graph-fields) (tuple? path)
@@ -62,7 +62,13 @@
         (= op :pair)
         (do
           (need (< (length pairs) 16) :pair-join-budget)
-          (need (safe-origin? report path id args) :pair-join-lifetime)
+          (if guarded
+            # A private variant checks the complete arithmetic dependency
+            # chain at entry. It cannot use generic dispatch or expose its
+            # frames. Require two real arithmetic definitions at each birth.
+            (need (all |(and (< $ id) (verifier/arithmetic ((rows $) :op))) args)
+                  :pair-join-operands)
+            (need (safe-origin? report path id args) :pair-join-lifetime))
           (array/push pairs row)
           [id])
         (and (= op :phi) (some lineages args))
@@ -83,7 +89,8 @@
                  (or (nil? (row :binding)) (number? (row :binding)))
                  (if (= op :phi) (tuple? (row :preds)) (nil? (row :preds))))
             :pair-join-shape)
-      (need (exact-local-origins? report path id origins) :pair-join-aliases)
+      (unless guarded
+        (need (exact-local-origins? report path id origins) :pair-join-aliases))
       (put lineages id origins)))
   # One closed group per graph. The last join connects all constructors,
   # so a successful result cannot overlap a separate ordinary pair plan.
@@ -157,3 +164,33 @@
   (when (and (some |(= :phi ($ :op)) rows) (some |(= :pair ($ :op)) rows))
     (try (apply-plan graph (prove graph (checked :uses) report))
       ([_] nil))))
+
+(defn guarded
+  `Build a tentative private variant from a fresh capture, never a replacement
+   for the boxed graph. The variant requires an independent path match against
+   bytecode, numeric entry guards and a closed scalar storage proof. Without
+   all three, arithmetic can call user code and expose the original pairs.`
+  [graph]
+  (try
+    (do
+      (def rows (graph :values))
+      (need (and (= [0] (graph :path)) (<= (length rows) 128)
+                 (= 4 (length (graph :blocks)))
+                 (= [[1 2] [3] [3] []] (tuple #@(map |($ :succ) (graph :blocks)))))
+            :pair-join-diamond)
+      (def checked (verifier/verify graph))
+      (need (checked :ok) :pair-join-invalid)
+      # All uses of every alias are enumerated by prove. In a call-free
+      # diamond with no captures, projections are the only observable uses.
+      (each row rows
+        (def op (row :op))
+        (need (or (verifier/arithmetic op)
+                  (has-value? [:param :const :branch :jump :return :pair :pair-get :phi] op)
+                  (and (forwards op) (= 1 (length (row :args)))))
+              :pair-join-operation))
+      (def plan (prove graph (checked :uses) nil true))
+      (need (and (= 2 (length (plan :pairs))) (= 1 (length (plan :joins)))
+                 (= 1 (length (filter |(= :phi ($ :op)) rows))))
+            :pair-join-count)
+      (apply-plan graph plan))
+    ([_] nil)))

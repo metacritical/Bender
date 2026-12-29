@@ -151,7 +151,7 @@ static int machine_unbox(Bender box, double *out) {
       (line to " = bender_wrap_number(" from ");"))
     :unbox-number (line "if (!machine_unbox(" from ", &" to ")) return 0;")))
 
-(defn- emit-instruction [out indices ins prediction &opt defer-nan forward]
+(defn- emit-instruction [out indices ins prediction &opt defer-nan forward hash-fields]
   (defn line [& pieces] (out "    " #@pieces))
   (def {:op op :uses uses :defs defs} ins)
   (def inputs (map vreg uses))
@@ -178,7 +178,17 @@ static int machine_unbox(Bender box, double *out) {
     (do
       (line "{")
       (defn indented [& pieces] (line "    " #@pieces))
+      # The VM hashes the two numeric tuple fields in order. Reproduce the
+      # FP normalization (including denormal operand flags) on scratch values.
+      # The scalar phis must still receive the original signed zeros.
+      (when hash-fields
+        (contract/need (= 2 (length outputs) (length hash-fields)) :machine-hash-arity))
       (eachp [i move] (ins :moves)
+        (when hash-fields
+          (contract/need (= (hash-fields i) (get-in move [:origin :value])) :machine-hash-field)
+          (contract/need (= :number ((uses i) :storage)) :machine-hash-storage)
+          (indented "volatile double hash_" i " = " (inputs i) " + 0.0;")
+          (indented "(void)hash_" i ";"))
         (def scratch (string "phi_" i))
         (indented (c-type ((move :to) :storage)) " " scratch ";")
         (emit-transfer indented (move :op) (inputs i) scratch))
@@ -250,7 +260,7 @@ static int machine_unbox(Bender box, double *out) {
     (out "        run->frame[" (slot :slot) "] = " expression ";"))
   (out "        return -" (inc (site :pc)) ";\n    }"))
 
-(defn- emit-body [out indices cfg &opt frame maps forward]
+(defn- emit-body [out indices cfg &opt frame maps forward hash-fields]
   (out (body-declaration (indices (cfg :path)) (cfg :abi) forward) " {")
   (when frame (out frame-fp))
   (out "    (void)run;")
@@ -269,7 +279,7 @@ static int machine_unbox(Bender box, double *out) {
     (eachp [index ins] instructions
       (if (and maps (= :poll (ins :op)))
         (emit-interrupt out cfg (get-in maps [:sites ((blocks id) :edge)]))
-        (emit-instruction out indices ins (get-in cfg [:branch-hints id]) (deferred index) forward))))
+        (emit-instruction out indices ins (get-in cfg [:branch-hints id]) (deferred index) forward hash-fields))))
   (out "}")
   (out ""))
 
@@ -373,7 +383,7 @@ static int machine_unbox(Bender box, double *out) {
   (emit-body out indices (get-in functions [root :cfg]) true nil true)
   (assoc plan :body (string text) :name (function-name caller-name)))
 
-(defn- emit-c [functions root name plan local visible]
+(defn- emit-c [functions root name plan local visible hash-fields]
   (def {:paths paths :args args :sites sites} plan)
   (def cfgs (map |(get-in functions [$ :cfg]) paths))
   (def ops @{})
@@ -401,11 +411,11 @@ static int machine_unbox(Bender box, double *out) {
   (when (ops :unbox-number) (out unbox-code))
   (eachp [index cfg] cfgs (out (body-declaration index (cfg :abi)) ";"))
   (out "")
-  (each cfg cfgs (emit-body out indices cfg))
+  (each cfg cfgs (emit-body out indices cfg nil nil nil hash-fields))
   (emit-entry out name (length paths) (indices root) args local visible)
   (string text))
 
-(defn- build [functions root export-name local visible]
+(defn- build [functions root export-name local visible &opt hash-fields]
   (def name (or export-name "bender_ssa_machine"))
   (contract/need (and (string? name) (<= (length name) 96) (peg/match entry-name name))
                  :machine-c-symbol)
@@ -413,7 +423,7 @@ static int machine_unbox(Bender box, double *out) {
   (def inline-polls (and (true? visible) (not (empty? (plan :sites)))))
   (table/to-struct
     (merge plan {:ok true :symbol name :root root :result :number :cflags cflags
-                  :c (emit-c functions root name plan local inline-polls)})))
+                  :c (emit-c functions root name plan local inline-polls hash-fields)})))
 
 (defn emit
   `Emit one C99 translation unit from early-machine-region/lower. The export is:
@@ -466,11 +476,13 @@ static int machine_unbox(Bender box, double *out) {
   `Emit a standalone private numeric entry from early-machine/lower.
    Any call without a member body is refused. See emit for the live contract.
    Pass local=true for an internal entry called only by the same C unit.
-   The private live adapter may also pass visible=true as for emit.`
-  [lowered &opt export-name local visible]
+   The private live adapter may also pass visible=true as for emit.
+   Only a verified pair diamond supplies hash-fields, the two scalar phi
+   IDs whose incoming values need tuple hash normalization on each edge.`
+  [lowered &opt export-name local visible hash-fields]
   (try
     (if (true? (get lowered :ok))
       (let [root (get-in lowered [:cfg :path])]
-        (build (table/to-struct (table root lowered)) root export-name local visible))
+        (build (table/to-struct (table root lowered)) root export-name local visible hash-fields))
       {:ok false :reason (or (get lowered :reason) :machine-c-function)})
     ([reason] {:ok false :reason (if (keyword? reason) reason :machine-c-input)})))

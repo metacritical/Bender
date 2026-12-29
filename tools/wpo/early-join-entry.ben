@@ -1,0 +1,99 @@
+# AI-authored private entry for a checked diamond of numeric tuple constructors.
+(import ./early-pair-joins :as joins)
+(import ./early-join-bytecode :as bytecode)
+(import ./early-machine-entry :as entry)
+(import ./early-inline-tail :as identity)
+(import ./early-machine-region :as region)
+(import ./early-machine-c :as emitter)
+(import ../bytecode-types :as types)
+
+(def- need types/require!)
+(defn- checked [result]
+  (need (result :ok) (result :reason))
+  result)
+
+(def- adapter ``
+static __attribute__((noinline)) int ssa_join_attempt(
+        const BenderFunction *fn, const Bender *argv, Bender *out) {
+    const BenderFunction *functions[] = {fn};
+    const BenderSsaMachineContext context = {functions, 1, NULL, NULL};
+    int32_t polls;
+    double result;
+    /* No calls or backedges. The machine restores FP status on every miss.
+       After a hit no further checks can reject this transaction. */
+    if (!bender_ssa_machine(&context, argv[0], SSA_JOIN_ARITY, argv + 1, &result, &polls))
+        return 0;
+    *out = bender_wrap_number(result);
+    return 1;
+}
+
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    if (argc != SSA_JOIN_ARITY + 1 || !argv || !out ||
+        !bender_checktype(argv[0], BENDER_FUNCTION)) return 0;
+    BenderFiber *f = bender_current_fiber();
+    uintptr_t sp;
+#if defined(__aarch64__)
+    __asm__ volatile("mov %0, sp" : "=r"(sp));
+#else
+    __asm__ volatile("mov %%rsp, %0" : "=r"(sp));
+#endif
+    if (!bender_native_machine_stack_room(f, sp, 32u * 1024u)) return 0;
+    const BenderFunction *fn = bender_unwrap_function(argv[0]);
+    if ((fn->gc.flags & BENDER_FUNCFLAG_TRACE) || !ssa_join_ok(fn->def) ||
+        bender_native_registry_count() || !bender_native_machine_enter_ok(f)) return 0;
+    /* PUSH2 and MKTUP each have a GC checkpoint. The existing branch
+       preflight budgets two whole slab pages plus all pending cursors.
+       One small tuple fits this bound. No frame hook, work-site collector
+       or pressure oracle may observe the skipped checkpoints. */
+    int64_t end = (int64_t)f->stackstart + fn->def->slotcount + 2 * BENDER_FRAME_SIZE + 2;
+    if (f->capacity < end || f->maxstack < end ||
+        !bender_native_branch_room(f) || !ssa_machine_fp_ok()) return 0;
+    return ssa_join_attempt(fn, argv, out);
+}
+#else
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    (void)argc; (void)argv; (void)out;
+    return 0;
+}
+#endif
+``)
+
+(defn emit [original reference demands]
+  (def variant (joins/guarded original))
+  (need variant :pair-join-shape)
+  (def {:graph leaf :recovery recipes} variant)
+  (def path (leaf :path))
+  (def rows (leaf :values))
+  (def required (demands rows))
+  (def params (filter |(= :param ($ :op)) rows))
+  (def guards (tuple #@(map |($ :id) (filter |(required ($ :id)) params))))
+  (def proof (checked (bytecode/check leaf reference recipes guards)))
+  (def abi (tuple #@(map |(if (required ($ :id)) :number :boxed) params)))
+  (def arity (reference :arity))
+  (need (and (= arity (length params)) (<= 1 arity 32)
+             (deep= (range arity) (map |($ :index) params))
+             (deep= (range arity) (map |($ :id) params))) :pair-join-params)
+  (def lowered (checked (region/lower-guarded [leaf] path guards {})))
+  (def selection (lowered :selection))
+  (def storage (get-in selection [:storage path]))
+  (def phis (tuple #@(map |($ :id) (filter |(= :phi ($ :op)) rows))))
+  (need (and (= 2 (length phis) (proof :allocations))
+             (all |(= phis (get-in $ [:joins 0 :fields])) recipes)
+             (all |(= :number (storage $)) phis)) :pair-join-storage)
+  (def body (get-in lowered [:functions path]))
+  (def edges @[])
+  (each block (get-in body [:cfg :blocks])
+    (each ins (block :instructions)
+      (when (= :parallel-copy (ins :op)) (array/push edges (block :edge)))))
+  (need (= [[1 3] [2 3]] (tuple #@edges)) :pair-join-edges)
+  (def code (checked (emitter/emit-one body nil true false phis)))
+  (need (and (= [path] (code :paths)) (empty? (code :sites))
+             (= abi (code :args) (get-in selection [:signatures path :args])))
+        :pair-join-abi)
+  {:c (string entry/supported-c "\n" (code :c) "\n"
+              (identity/c-definition "join" reference) entry/fp-control-c
+              "\n#define SSA_JOIN_ARITY " arity "\n" adapter)
+   :representations (tuple #@(map |{:value $ :storage (storage $)} phis))
+   :selection {:planner :guarded-global :signature (get-in selection [:signatures path])
+               :cost (selection :cost) :conversions (selection :conversions)}
+   :rows rows :required required :recovery recipes})

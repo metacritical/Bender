@@ -695,6 +695,8 @@ install_data(
   'tools/wpo/early-optimize.ben',
   'tools/wpo/early-pair.ben',
   'tools/wpo/early-pair-joins.ben',
+  'tools/wpo/early-join-bytecode.ben',
+  'tools/wpo/early-join-entry.ben',
   'tools/wpo/early-lower.ben',
   'tools/wpo/early-copies.ben',
   'tools/wpo/early-loop-entry.ben',
