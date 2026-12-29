@@ -60,6 +60,7 @@ WPO_TOOLS+=tools/wpo/early-machine-region.ben
 WPO_TOOLS+=tools/wpo/early-machine-entry.ben tools/wpo/early-machine-c.ben tools/wpo/early-machine-c-check.ben
 WPO_TOOLS+=tools/wpo/early-machine-tail.ben tools/wpo/early-machine-tail-entry.ben
 WPO_TOOLS+=tools/wpo/physical-arm64.ben tools/wpo/physical-arm64-asm.ben
+WPO_TOOLS+=tools/wpo/physical-sysv.ben tools/wpo/physical-sysv-asm.ben
 WPO_TOOLS+=tools/wpo/early-physical-entry.ben
 WPO_TOOLS+=tools/wpo/loop-array.ben tools/wpo/loop-array-proof.ben tools/wpo/inline-feedback.ben
 WPO_TOOLS+=tools/wpo/early-profile-weights.ben tools/wpo/early-pc-weights.ben
@@ -180,6 +181,17 @@ bench-wpo-physical: $(NATIVE_TEST_RUNTIME)
 	WPO_TIER_ROOT="$$root" XDG_CACHE_HOME="$$root" BENDER_WPO_INCREMENTAL=0 \
 	BENDER_WPO_MACHINE_ARM64=0 BENDER_WPO_MACHINE_TAIL=0 BENDER_WPO_MACHINE_C=0 \
 	BENDER_NO_PROFILE=1 BENDER_TIMESLICE=0 BENDER_QUANTUM_REFILL=0 $(BENDER_TARGET) --no-jit bench/wpo_physical.ben
+
+.PHONY: test-wpo-physical-sysv
+test-wpo-physical-sysv: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	$(BENDER_TARGET) -e '(assert (and (= :x64 (os/arch)) (has-value? [:linux :macos] (os/which))) "requires x86-64 SysV")'
+	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" CC=/usr/bin/clang \
+	  $(BENDER_TARGET) --no-jit test/suite-wpo-physical-sysv.ben
+	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NATIVE_FORCE_DEOPT=0 \
+	  BENDER_GC_VERIFY=1 BENDER_HEAP_VERIFY=1 $(BENDER_TARGET) --no-jit test/suite-wpo-physical-live.ben
+	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NATIVE_FORCE_DEOPT=1 \
+	  $(BENDER_TARGET) --no-jit test/suite-wpo-physical-live.ben
 
 .PHONY: test-wpo-physical-arm64 test-wpo-loop-array test-wpo-inline-feedback
 test-wpo-physical-arm64: $(NATIVE_TEST_RUNTIME)

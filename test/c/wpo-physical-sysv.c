@@ -71,10 +71,19 @@ static double vm(Bender fn, int argc, const Bender *argv) {
 static void hit(Entry entry, Bender fn, int argc, const Bender *argv) {
     const BenderFunction *verified[] = {bender_unwrap_function(fn)};
     const BenderSsaMachineContext context = {verified, 1, NULL, NULL};
+    /* Start both executions with the same clean SSE exception flags.
+       Otherwise sticky bits from the VM can conceal missing exceptions. */
+    const uint32_t before = read_mxcsr();
+    const uint32_t clean = before & ~UINT32_C(0x3f);
+    write_mxcsr(clean);
     const double want = vm(fn, argc, argv);
+    const uint32_t expected = read_mxcsr();
+    write_mxcsr(clean);
     double out = -9999;
     int32_t polls = -99;
     assert(entry(&context, fn, argc, argv, &out, &polls));
+    assert(read_mxcsr() == expected);
+    write_mxcsr(before);
     assert(bits(out) == bits(want));
     assert(polls == 0);
 }
