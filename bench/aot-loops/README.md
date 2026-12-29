@@ -36,6 +36,12 @@ arms. The AI-authored runner requires an integer comparison result and
 direct branch in each generated machine body. Compare each against
 its matching boxed machine C arm and keep ordinary WPO as the application
 baseline. Clang can optimize the two forms to identical instructions.
+Export a complete run with `python3 -B bench/wpo_predicate_report.py
+../predicate-loops/results.json ../predicate-loops.csv`. The AI-authored
+exporter checks the recorded settings, build receipts, machine counts,
+timing order and medians. It does not independently reconstruct executables
+from their hashes. Rerun the offline checks with
+`python3 -B bench/test_wpo_predicate_report.py`.
 
 Add `--nan-chain` independently to enable `BENDER_WPO_MACHINE_NAN_CHAIN=1`
 for every machine variant in the selected comparison. With `--arm64`, use

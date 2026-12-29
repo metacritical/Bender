@@ -259,6 +259,7 @@ test-wpo-aot-join: $(NATIVE_TEST_RUNTIME)
 
 test-wpo-aot-machine: $(NATIVE_TEST_RUNTIME) test-wpo-aot-join
 	$(PYTHON) -B bench/test_wpo_aot_loops.py
+	$(PYTHON) -B bench/test_wpo_predicate_report.py
 	BENDER_MACHINE_BUILD=build BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-nan.ben
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-capture.ben
