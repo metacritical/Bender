@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,19 @@ SWITCH = "BENDER_WPO_ARRAY_INDUCTION"
 MARKER = b"/* array induction index */"
 
 
+def update_range_probe(code, ident):
+    # Bind the live fixture to the probe incremented by update-range!'s
+    # decode guard and shared with the generic twin it branches to.
+    guard = re.compile(
+        rb"^if \(!nxls_decode_\([^\n]+\)\) \{\n"
+        rb"#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n"
+        rb"(nxls_nx_" + ident.encode() + rb"_\d+)_spec_probe_\[1\]\+\+;\n"
+        rb"#endif\nreturn \1_g\(", re.M)
+    strips = set(guard.findall(code))
+    assert len(strips) == 1, ("expected one guarded update-range! strip", strips)
+    return strips.pop().decode() + "_spec_probe_"
+
+
 def qualify(work, commit_probe=False, decode=False):
     (work / "cache").mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_", "WPO_"))}
@@ -26,6 +40,7 @@ def qualify(work, commit_probe=False, decode=False):
                BENDER_PATH=str(ROOT / "lib"), XDG_CACHE_HOME=str(work / "cache"), TMPDIR=str(work))
     if decode:
         env["BENDER_WPO_RANGE_DECODE"] = "1"
+    libs = shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -lpthread -ldl"))
 
     def run(*cmd, **settings):
         result = subprocess.run(cmd, capture_output=True, cwd=work, env={**env, **settings}, timeout=120)
@@ -52,7 +67,7 @@ def qualify(work, commit_probe=False, decode=False):
     assert off[2] == on[2] and MARKER not in off[1] and MARKER in on[1]
     for enabled, (exe, code, manifest) in enumerate((off, on)):
         if decode:
-            assert b"!nxls_decode_(" in code and b"!nxls_inrange_(" not in code
+            assert b"!nxls_inrange_(" not in code
         for args, oracle in expected.items():
             for settings in ({}, FORCED, {"BENDER_HEAP_VERIFY": "1", "BENDER_GC_VERIFY": "1"},
                              {"BENDER_QUANTUM_REFILL": "0"}, {"BENDER_QUANTUM_REFILL": "1"}):
@@ -74,6 +89,8 @@ def qualify(work, commit_probe=False, decode=False):
             defines.append("-DBENDER_NATIVE_COMMIT_PROBE=1")
         if enabled:
             defines.append(f"-DUPDATE_HITS=nxls_nx_{ident}_array_inducted_")
+        if decode:
+            defines.append(f"-DUPDATE_RANGE_PROBE={update_range_probe(code, ident)}")
         for barrier in (0, 1):
             probe = work / f"live-{enabled}-{barrier}"
             run(os.environ.get("CC", "cc"), "-std=c99", "-O3", "-fno-fast-math", "-ffp-contract=off",
@@ -81,7 +98,7 @@ def qualify(work, commit_probe=False, decode=False):
                 f"-DBENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE={barrier}", *defines,
                 "-I", ROOT / "build", "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
                 "-iquote", ROOT / "src/core", "-I", native, SOURCE.with_name("wpo-array-induction-live.c"),
-                ROOT / "build/libbender.a", "-lm", "-lpthread", "-ldl", "-o", probe)
+                 ROOT / "build/libbender.a", *libs, "-o", probe)
             print(run(probe, definition, BENDER_QUANTUM_REFILL="0").stdout.decode().strip())
     # No WPO must suppress the experiment even when the caller opts in.
     run(CLI, "build", SOURCE, "--production", "--no-wpo", "--no-pgo", "--no-jit",
@@ -89,6 +106,8 @@ def qualify(work, commit_probe=False, decode=False):
     plain = (work / "plain-native/native.c").read_bytes()
     assert MARKER not in plain and b"NXLS_RANGE_DECODE" not in plain
     assert run(work / "plain").stdout == expected[()]
+    if decode:
+        print("PASS update-range! decode guard acceptance, refusal and generic twin")
     print("PASS ordinary-array induction, mutation order, aliases, scheduler, GC and forced fallback")
 
 
