@@ -386,7 +386,9 @@ For the matched application comparison, use
 with a fresh destination. The control substitutes only the bounds
 emitter from `1449bd497`. Generated C must match except for those
 guard expressions. Both arms must also complete equal, positive
-numbers of unchecked reads in each changed strip on both input sizes.
+numbers of unchecked reads in at least one changed strip at each size.
+An inactive strip is recorded as zero only when its independent
+activation, refusal and generic counters are all zero in both arms.
 Applications with no changed guard are checked and left unscored.
 
 The AI-authored [linked-copy experiment](../benchmarks.md#using-the-jit-inside-a-native-executor)

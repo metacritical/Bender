@@ -25,21 +25,30 @@ class PrefixTests(unittest.TestCase):
         source = self.before + self.before.replace(b"_3_2_c", b"_4_3_c")
         one = b"numeric-prefix nxls_nx_3_2 reads=20\n"
         two = b"numeric-prefix nxls_nx_4_3 reads=5\n"
-        self.assertEqual(prefix_reads(source, one + two), {"nxls_nx_3_2": 20, "nxls_nx_4_3": 5})
+        counters = {"nxls_nx_3_2": [10, 0, 0], "nxls_nx_4_3": [1, 0, 0]}
+        self.assertEqual(prefix_reads(source, one + two, counters),
+                         {"nxls_nx_3_2": 20, "nxls_nx_4_3": 5})
         for log in (b"", one, one + one + two, one + two.replace(b"=5", b"=0"),
                     one + two.replace(b"_4_3", b"_4_4"), one + two + b"numeric-prefix invalid"):
             with self.assertRaises(ValueError):
-                prefix_reads(source, log)
+                prefix_reads(source, log, counters)
+        counters["nxls_nx_4_3"] = [0, 0, 0]
+        self.assertEqual(prefix_reads(source, one, counters)["nxls_nx_4_3"], 0)
+        counters["nxls_nx_3_2"] = [0, 0, 0]
+        for log in (one, b""):
+            with self.assertRaises(ValueError):
+                prefix_reads(source, log, counters)
 
     def test_paired_counts(self):
         code = dict(previous=self.before, corrected=self.after)
         log = b"numeric-prefix nxls_nx_3_2 reads=20\n"
         runs = {n: {arm: log for arm in code} for n in (1, 2)}
-        report = verify_probes(code, 1, runs)
+        counts = {n: {arm: {"nxls_nx_3_2": [1, 0, 0]} for arm in code} for n in runs}
+        report = verify_probes(code, 1, runs, counts)
         self.assertEqual(report["counts"][2]["corrected"]["nxls_nx_3_2"], 20)
         runs[2]["corrected"] = log.replace(b"20", b"10")
         with self.assertRaises(ValueError):
-            verify_probes(code, 1, runs)
+            verify_probes(code, 1, runs, counts)
 
 
 if __name__ == "__main__":

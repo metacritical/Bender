@@ -122,6 +122,12 @@ def verify_decode_probes(code, sites, diagnostics):
     if guard_functions(code[after], DECODE_CALL, sites) != functions:
         raise ValueError("changed range guard functions differ between arms")
     targets = {f.removesuffix(b"_c") for f in functions}
+    counts = matching_activity(code, targets, diagnostics)
+    return dict(guard_functions={f.decode(): count for f, count in functions.items()}, counts=counts)
+
+
+def matching_activity(code, targets, diagnostics):
+    before, after = code
     symbols = {arm: set(SPEC_REPORT.findall(source)) for arm, source in code.items()}
     if any(not targets <= tags for tags in symbols.values()):
         raise ValueError("changed range guard is missing its speculation reporter")
@@ -134,7 +140,13 @@ def verify_decode_probes(code, sites, diagnostics):
             raise ValueError(f"N={n}: no active speculation in a strip with changed range guards")
         counts[n] = {arm: {tag.decode(): row for tag, row in records.items()}
                      for arm, records in rows.items()}
-    return dict(guard_functions={f.decode(): count for f, count in functions.items()}, counts=counts)
+    return counts
+
+
+def verify_prefix_probes(code, sites, diagnostics):
+    targets = {tag for _, tag in prefix.GUARD.findall(next(iter(code.values())))}
+    counts = matching_activity(code, targets, diagnostics)
+    return dict(speculation=counts, **prefix.verify_probes(code, sites, diagnostics, counts))
 
 
 def artifacts(work, arm):
@@ -295,7 +307,7 @@ def main():
     else:
         if args.prefix:
             base, module, comparator = prefix.BASE, prefix.MODULE, prefix.compare_prefixes
-            options = dict(verify_probes=prefix.verify_probes)
+            options = dict(verify_probes=verify_prefix_probes)
         (out / arms[0] / module).write_bytes(git("show", base + ":" + module))
     report = dict(revision=revision, previous_emitter=base, replaced_module=module, compiler=version,
                   cli=digest(CLI), library=digest(ROOT / "build/libbender.a"), workloads={})
