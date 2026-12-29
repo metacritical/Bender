@@ -189,7 +189,14 @@ output directory:
 ```sh
 python3 -B test/wpo-spec-clean.py --pair-joins --measure --out ../join-run
 python3 -B bench/wpo_join_report.py ../join-run/joins.csv --control ../join-run/control.csv
+python3 -B bench/wpo_join_export.py ../join-run ../join-recheck.csv
+cmp ../join-run/combined.csv ../join-recheck.csv
 ```
+
+`make test-wpo-join-report` runs the offline checks with Python 3. The
+exporter verifies the retained sources, generated C, binaries and sample
+hashes, command sequence and probe totals. Probe columns repeat one
+capture's totals across the 12 rows; do not sum them.
 
 The standalone arms use `early-tier` and the same original source. The VM threshold
 prevents installation and the machine threshold installs before timing.

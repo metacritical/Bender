@@ -316,10 +316,15 @@ test-wpo-chain-vm bench-wpo-chain-vm: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIB
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-chain-vm.py $(if $(filter bench-%,$@),--bench $(ARGS))
 
-.PHONY: test-wpo-machine-c test-wpo-join-live bench-wpo-join-live
-test-wpo-join-live: $(NATIVE_TEST_RUNTIME)
-	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+.PHONY: test-wpo-machine-c test-wpo-join-live bench-wpo-join-live test-wpo-join-report
+test-wpo-join-report:
 	$(PYTHON) -B test/wpo-join-report.py
+	$(PYTHON) -B test/wpo-join-export.py
+
+test-parallel-group: test-wpo-join-report
+
+test-wpo-join-live: $(NATIVE_TEST_RUNTIME) test-wpo-join-report
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-join-bytecode.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-pair-joins.ben
 	@set -e; headers=$$(mktemp -d "$(CURDIR)/build/join-headers.XXXXXXXX"); \

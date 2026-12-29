@@ -27,7 +27,7 @@ def main():
     mode.add_argument("--shadow", action="store_true", help="qualify nested S32 endpoint reuse")
     mode.add_argument("--variants", action="store_true", help="compare single and multiple receiver layouts")
     mode.add_argument("--finite-index", action="store_true", help="qualify finite index proofs and VM-owned chains")
-    mode.add_argument("--pair-joins", action="store_true", help="qualify standalone guarded pair diamonds")
+    mode.add_argument("--pair-joins", action="store_true", help="qualify standalone and AOT pair diamonds")
     parser.add_argument("--only", choices=("fannkuch", "nbody", "k-nucleotide"))
     args = parser.parse_args()
     if args.only and not args.storage:
@@ -155,6 +155,9 @@ def main():
     if controls:
         receipt["pair_join_files"] = controls
     (out / "build.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    if controls:
+        subprocess.run(["python3", "-B", "bench/wpo_join_export.py", out, out / "combined.csv"],
+                       check=True, env=env)
 
 
 if __name__ == "__main__":

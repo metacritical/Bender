@@ -63,7 +63,7 @@ def aot_receipt():
     probes = {}
     for label, counts in {
         "stock": ((6, 58, 3, 2), (4, 34, 1, 2)),
-        "scheduled": ((6, 23, 1, 1), (4, 11, 0, 1)),
+        "scheduled": ((6, 58, 3, 2), (4, 34, 1, 2)),
         "forced": ((6, 0, 0, 0), (4, 0, 0, 0)),
         "batch": ((40_000, 457_700, 19_900, 19_900), (0, 0, 0, 0)),
     }.items():
@@ -84,7 +84,11 @@ def build_receipt():
                         for name in ("bender", "libbender.a", "bender.h")},
                 commands=[
                     ["make", "NATIVE_EXECUTORS=1", "clean"],
-                    ["make", "NATIVE_EXECUTORS=1", "-j6", "all"],
+                     ["make", "NATIVE_EXECUTORS=1", "-j6", "all"],
+                     ["make", "NATIVE_EXECUTORS=1", "-k", "test-wpo-machine-c", "test-wpo-global-call",
+                      "test-wpo-early-live", "test-wpo-early-tier", "test-wpo-loop-array",
+                      "test-install-aot", "test-bender-doc"],
+                     ["make", "NATIVE_EXECUTORS=1", "test-wpo-aot-join"],
                     ["make", "NATIVE_EXECUTORS=1", "test-wpo-aot-join",
                      'ARGS=--out "$$SPEC_RESULTS/aot-joins"'],
                     ["/usr/bin/cc", "-std=c99", "-O2", "-ffp-contract=off", "-fno-fast-math",
@@ -177,6 +181,7 @@ class JoinExportTest(unittest.TestCase):
         for message, mutate in (
                 ("build revision", lambda b, a: b.update(compiler="1.0.0-d34db33f")),
                 ("runtime hashes", lambda b, a: b["sha256"].pop("libbender.a")),
+                ("measurement commands", lambda b, a: b["commands"].pop(3)),
                 ("AOT artifact hashes", lambda b, a: a["sha256"].pop("probe")),
                 ("distinct AOT", lambda b, a: a["sha256"].update(off=a["sha256"]["on"])),
                 ("AOT settings", lambda b, a: a["settings"].update(BENDER_WPO_AOT_MACHINE="0")),
@@ -188,6 +193,9 @@ class JoinExportTest(unittest.TestCase):
                 ("AOT link for on", lambda b, a: a["commands"][10]["argv"].append("-DBENDER_NATIVE_RETIRE_CENSUS=1")),
                 ("AOT probe counts", lambda b, a: a["probes"]["stock"]["diamond"].update(native_ops=57)),
                 ("AOT probe counts", lambda b, a: a["probes"]["forced"]["diamond"].update(native_ops=11, falsey=1)),
+                ("AOT probe counts", lambda b, a: a["probes"]["forced"]["diamond"].update(entries=0)),
+                ("AOT probe counts", lambda b, a: a["probes"]["scheduled"]["diamond"].update(
+                    truthy=0, falsey=0, native_ops=0)),
                 ("AOT probe counts", lambda b, a: a["probes"]["batch"]["diamond"].update(truthy=19799, native_ops=456488)),
                 ("AOT probe counts", lambda b, a: a["probes"]["batch"]["divide-join"].update(entries=1)),
                 ("AOT probe counts", lambda b, a: a["probes"]["scheduled"]["diamond"].update(truthy=True))):

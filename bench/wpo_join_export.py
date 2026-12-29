@@ -81,6 +81,12 @@ def validate_build(build, work):
     validate_hashes(build["sha256"], RUNTIME, "runtime")
     binary = str(work.parent / "join-control")
     expected = [
+        ["make", "NATIVE_EXECUTORS=1", "clean"],
+        ["make", "NATIVE_EXECUTORS=1", "-j6", "all"],
+        ["make", "NATIVE_EXECUTORS=1", "-k", "test-wpo-machine-c", "test-wpo-global-call",
+         "test-wpo-early-live", "test-wpo-early-tier", "test-wpo-loop-array",
+         "test-install-aot", "test-bender-doc"],
+        ["make", "NATIVE_EXECUTORS=1", "test-wpo-aot-join"],
         ["make", "NATIVE_EXECUTORS=1", "test-wpo-aot-join", 'ARGS=--out "$$SPEC_RESULTS/aot-joins"'],
         ["/usr/bin/cc", "-std=c99", "-O2", "-ffp-contract=off", "-fno-fast-math",
          "-frounding-math", "-ftrapping-math", "-Wall", "-Wextra", "-Werror",
@@ -88,11 +94,7 @@ def validate_build(build, work):
         ["make", "-s", "NATIVE_EXECUTORS=1", "bench-wpo-join-live"],
         [binary],
     ]
-    commands = build["commands"]
-    if (not isinstance(commands, list) or len(commands) < 6
-            or commands[:2] != [["make", "NATIVE_EXECUTORS=1", "clean"],
-                                ["make", "NATIVE_EXECUTORS=1", "-j6", "all"]]
-            or commands[-4:] != expected):
+    if build["commands"] != expected:
         raise ValueError("unexpected clean pair-join measurement commands")
 
 
@@ -196,14 +198,9 @@ def probe_counts(probes):
             entries, ops, truthy, falsey = (row[count] for count in COUNTS)
             branches = (truthy, falsey)
             valid = entries >= truthy + falsey and ops == 12 * truthy + 11 * falsey
-            if run == "stock":
-                valid = valid and branches == stock[site]
-            elif run == "forced":
-                valid = valid and ops == 0
-            elif run == "scheduled":
-                # The check fixture calls diamond at most four times on the
-                # truthy arm, and either join twice on each other arm.
-                valid = valid and truthy <= (4 if site == "diamond" else 2) and falsey <= 2
+            if run != "batch":
+                valid = (valid and entries == (6 if site == "diamond" else 4)
+                         and branches == ((0, 0) if run == "forced" else stock[site]))
             elif site == "diamond":
                 valid = valid and entries == 2 * CALLS and all(19_800 <= n <= 20_000 for n in branches)
             else:

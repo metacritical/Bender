@@ -126,6 +126,8 @@ def qualify(work, measure):
             raise ValueError((label, proc.stdout, oracle))
         evidence[label] = rows = census(proc.stderr)
         for name, row in rows.items():
+            if row["entries"] != (6 if name == "diamond" else 4):
+                raise ValueError((name, label, row))
             if label == "forced":
                 if row["native_ops"]:
                     raise ValueError((label, row))
