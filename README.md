@@ -360,6 +360,16 @@ scalar loops. In an AI-run ARM64 qualification, reduction and midpoint
 integration ran 1.73× and 4.46× faster than the JIT-disabled VM.
 [Scope and measurements](docs/benchmarks.md#stage-1-semantic-ssa-loops).
 
+**Stage 1 linked AOT loops and feedback:** In an AI-run macOS ARM64 screen
+at `561871994`, trained portable midpoint took **26.76 ms** versus
+**9.05 ms** for ordinary WPO and lost all 14 pairs. A separate check-size
+probe recorded zero loop-machine attempts across 14 canonical applications.
+These results do not support enabling the loop machine by default.
+[Loop measurements](docs/benchmarks.md#stage-1-linked-aot-loops).
+In a separate [held-out WPO feedback test](docs/benchmarks.md#stage-1-held-out-feedback-follow-up),
+training beat static WPO in 5/6 FASTA pairs and 4/6 N-body pairs. The
+incremental effects were small, and the canonical scores are unchanged.
+
 **Stage 1 FASTA:** In an AI-run ARM64 qualification at `75c3bee90`
 (N=700,000), WPO reduced paired elapsed time by 8.3% versus native
 without WPO and 23.1% versus the previous WPO build. See the

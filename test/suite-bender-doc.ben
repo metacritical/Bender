@@ -285,6 +285,8 @@
        ["wpo-panel-31b2bb9d1.csv" "bench/results/wpo-panel-31b2bb9d1.csv"]
        ["wpo-repeat-31b2bb9d1.json" "bench/results/wpo-repeat-31b2bb9d1.json"]
        ["wpo-feedback-06ed3d2be.json" "bench/results/wpo-feedback-06ed3d2be.json"]
+       ["wpo-aot-loops-561871994.json" "bench/results/wpo-aot-loops-561871994.json"]
+       ["wpo-feedback-561871994.json" "bench/results/wpo-feedback-561871994.json"]
        ["wpo-machine-a139dc9ef.csv" "bench/results/wpo-machine-a139dc9ef.csv"]
        ["wpo-machine-bd587c65c.csv" "bench/results/wpo-machine-bd587c65c.csv"]
        ["wpo-poll-view-a544f4f1e.csv" "bench/results/wpo-poll-view-a544f4f1e.csv"]
@@ -311,6 +313,8 @@
               "href=\"stage1-semantic-loops-5ab1ce4c5.csv\"" "4.46"
               "href=\"wpo-panel-31b2bb9d1.csv\"" "href=\"wpo-repeat-31b2bb9d1.json\""
               "href=\"wpo-feedback-06ed3d2be.json\"" "href=\"wpo-machine-a139dc9ef.csv\""
+              "id=\"stage-1-linked-aot-loops\"" "href=\"wpo-aot-loops-561871994.json\""
+              "id=\"stage-1-held-out-feedback-follow-up\"" "href=\"wpo-feedback-561871994.json\""
               "href=\"wpo-physical-4ea9afbe2.csv\""
               "href=\"wpo-machine-bd587c65c.csv\""
               "href=\"wpo-poll-view-a544f4f1e.csv\"" "id=\"stage-1-physical-loops\""

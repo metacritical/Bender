@@ -448,10 +448,75 @@ BENDER_WPO_MACHINE_C=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
 BENDER_WPO_MACHINE_C=1 BENDER_WPO_MACHINE_TRAIN=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
 ```
 
+### Stage 1 linked AOT loops
+
+The AI-run macOS ARM64 comparison at `561871994` timed 512 calls per
+kernel after 64 warmup calls, cycling through inputs 19,937–20,000.
+The Bender arms ran with JIT and time slicing off.
+Each of the seven arms ran once per serial block, twice in each position
+and twice immediately before every other arm across 14 blocks. Times are
+in-process batch medians in milliseconds, including calls and checksum
+accumulation. Build, startup and warmup are outside the timing window.
+The trained machine build used 64 VM calls at nominal N=500.
+
+| Kernel | Native, WPO off | Ordinary WPO | Machine | Trained machine | C | SBCL | Chez |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Reduction | 9.07 | 9.05 | 10.12 | 9.99 | 9.07 | 8.96 | 36.86 |
+| Midpoint integration | 9.11 | 9.05 | 26.78 | 26.76 | 10.93 | 11.96 | 17.59 |
+| Swap | 9.01 | 9.08 | 9.31 | 9.35 | 9.10 | 9.03 | 9.18 |
+
+Every timed checksum matched the VM. Separate instrumented runs recorded
+576 hits per kernel (64 warmup calls plus the same 512 calls used for
+timing) and zero misses in both machine builds. Against ordinary WPO, both
+machine builds won 0/14 reduction pairs and 0/14 midpoint pairs;
+they won 1/14 and 2/14 swap pairs, respectively. `otool -tvV` showed nine
+NaN bit checks and two division-by-zero checks per iteration in the
+trained portable midpoint body (`_machine_fn_2`). Ordinary WPO's faster
+midpoint executable had a separate loop strip. The disassembly describes
+the generated code; the run did not isolate the cost of those checks.
+
+The three kernels are unscored controls from one host, whose recorded
+one-minute load was 3.83–3.85. A separate instrumentation probe before the
+GC admission correction saw zero loop-machine attempts across all 14
+canonical applications at check size with `BENDER_WPO_AOT_MACHINE=1`.
+The canonical workloads and scores are unchanged; the results do not
+support enabling the loop machine by default.
+[Download all AOT loop samples, load, probes and build hashes](../bench/results/wpo-aot-loops-561871994.json).
+
+### Stage 1 held-out feedback follow-up
+
+A separate AI-run comparison at `561871994` used the same three arms as
+the earlier held-out study: native without WPO, static production WPO,
+and trained production WPO. Training used N=1,000. Each held-out
+application ran in all six arm orders, with startup and stdout writes
+included. Every timed output and each forced fallback preflight matched
+the interpreter.
+
+| Held-out workload | Native (ms) | Static (ms) | Trained (ms) | Trained wins vs. static | Accepted definitions | Branch hints |
+|---|---:|---:|---:|---:|---:|---:|
+| FASTA 700,000 | 936.57 | 756.61 | 743.95 | 5/6 | 9 | 6 |
+| N-body 500,000 | 87.12 | 79.36 | 79.08 | 4/6 | 5 | 1 |
+
+Both WPO arms beat native in all six paired blocks for each application.
+The trained medians were 1.7% and 0.35% lower than static, respectively.
+These small differences come from six blocks per application on one host
+without recorded load for this run; they do not establish a repeatable
+training benefit or qualify the loop machine. These comparisons are unscored.
+[Download all feedback samples, output and build hashes](../bench/results/wpo-feedback-561871994.json).
+
+To rerun the two comparisons at the measured revision, use a Clang host
+with native executors and Python 3.10+; the loop comparison also needs
+SBCL and Chez Scheme. Use fresh output directories:
+
+```sh
+make NATIVE_EXECUTORS=1 bench-wpo-aot-loops ARGS="--out build/aot-loops"
+make NATIVE_EXECUTORS=1 bench-wpo-feedback ARGS="--out build/held-out"
+```
+
 ### Serial panel at 31b2bb9d1
 
 The AI-run [five-block panel](../bench/results/wpo-panel-31b2bb9d1.csv)
-predates the feedback changes above. Each ratio is the geometric mean of
+predates the profile feedback experiments. Each ratio is the geometric mean of
 Bender Native elapsed time divided by the named peer's elapsed time, on
 their matched rows only. Each cell gives WPO off → on, with the number
 of matched workloads in parentheses. Lower is faster.
