@@ -14,6 +14,15 @@ remains the recommended compiler. Stage 2 stays experimental.
   calls into the caller's private vector analysis. The caller checks the
   actual vector before specialized access, including when a producer
   violates its declaration. Public ABI hints and semantic SSA stay separate.
+  A callee-first traversal carries an opaque leaf's nomination through
+  acyclic wrappers. A separate analysis accumulates conflicting values
+  across control-flow joins, pushed arguments, optional arguments and
+  immutable captures. It tracks up to 64 pending arguments. Spread
+  arguments can hide positions, and merged stack depths can conservatively
+  reject a usable prediction. If the bounded solver fails to converge, it
+  restarts ordinary analysis without return nominations. Predictions use
+  the original disassembly's call sites; ordinary module analysis retains
+  its resolved private edges.
 * **Storage.** Checked signed reads can feed integer indices and stores.
   Double reads can reuse a vector cleanliness check at strip entry. The
   linked regression compares FP state, interrupted writes, slots, resume
@@ -28,6 +37,8 @@ remains the recommended compiler. Stage 2 stays experimental.
   pushes. Active V2 tracking, a possible child executor, or a failed live
   guard defers the tail call to the VM. This path does not cover general
   interprocedural inlining.
+  The [return and forwarding measurements](../benchmarks.md#guarded-return-predictions)
+  include the cost of wrong predictions and the forwarding regression.
 
 ## Reproduce
 

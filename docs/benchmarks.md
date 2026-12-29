@@ -169,6 +169,41 @@ python3 -B test/wpo-spec-clean.py --storage --measure --out ../storage-run
 python3 -B bench/wpo_spec_report.py --storage ../storage-run ../storage.csv
 ```
 
+## Guarded return predictions
+
+At `66680aa1b` an AI-authored fixture returned three different layouts
+through a tail wrapper. Its Spec predicted a double vector. The same
+consumer updated the result two million times. These are whole-process
+medians in milliseconds on macOS ARM64, including startup, with eight
+alternating pairs per layout. All three layouts produced the VM result.
+
+| Actual return | Spec off | Spec on | On faster |
+|---|---:|---:|---:|
+| Double vector | 93.58 | 19.26 | 8/8 |
+| Float vector | 105.05 | 108.56 | 1/8 |
+| Ordinary array | 11.06 | 21.83 | 0/8 |
+
+At 200,000 updates the double-vector probe recorded one loop exit and
+zero refusals. Each mismatch recorded 200,001 refusals and zero exits.
+The guard preserved correctness, but displaced a faster ordinary array
+loop. The timed builds and corresponding probes used identical generated
+executor C. These fixtures do not contribute to the Game scores.
+
+The independent `BENDER_WPO_AOT_FORWARD=1` experiment also lost time.
+Its linked probe forwarded 400,000 tail calls without a miss in each
+run. The original version (`1baee4a09`) took 32.19 ms off and 63.30 ms
+on. With cached descriptor checks (`8560464c4`) it took 33.23 and
+58.25 ms. The repeat at `66680aa1b` took 32.51 and 57.98 ms. Forwarding
+lost all ten alternating pairs in each run and remains off by default.
+
+[Download the 68 launches at 66680aa1b](../bench/results/wpo-results-66680aa1b.csv).
+Reproduce with Apple Clang and Python 3 from a clean checkout:
+
+```sh
+python3 -B test/wpo-spec-clean.py --results --measure --out ../spec-results
+python3 -B bench/wpo_spec_report.py --results ../spec-results ../spec-results.csv
+```
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**

@@ -76,6 +76,10 @@ let you test pure functions against saved inputs. On supported targets,
 The [storage comparison](docs/benchmarks.md#guarded-vector-reads-and-table-updates)
 shows where opt-in vector reads and string-key table updates helped. Ordinary
 arrays still won seven of eight N-body comparisons.
+In a [guarded return test](docs/benchmarks.md#guarded-return-predictions),
+a correct double-vector prediction cut two million updates from 93.58 to
+19.26 ms. Returning an ordinary array instead raised the time from 11.06
+to 21.83 ms.
 For [profile-guided builds](docs/internals/pgo-auto.md#successive-wpo-feedback),
 run a `--production` binary on a training input with `BENDER_WPO_TRAIN_VM=1`,
 then rebuild at the same path to use observed branch and call frequencies.
