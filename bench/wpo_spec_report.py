@@ -20,14 +20,16 @@ def unique_object(pairs):
 
 def export(directory, destination, storage=False, results=False, indices=False, variants=False,
            reuse=False, induction=False, nested=False, forward=False, shadow=False, names=False,
-           name_layouts=False, array_induction=False):
+           name_layouts=False, array_induction=False, array_reuse=False):
+    array_mode = "array-reuse" if array_reuse else "array-induction" if array_induction else None
+
     def read(path):
         return json.loads((directory / path).read_text(),
-                          object_pairs_hook=unique_object if names or name_layouts or array_induction else None)
+                          object_pairs_hook=unique_object if names or name_layouts or array_mode else None)
 
     build = read("forward.json" if forward else "build.json")
-    if names or name_layouts or array_induction:
-        validate_spec_build(build, name_layouts, array_induction)
+    if names or name_layouts or array_mode:
+        validate_spec_build(build, name_layouts, array_mode)
     elif not build["revision"].startswith(build["compiler"].split("-")[-1]):
         raise ValueError("inconsistent compiler identity")
     revision = build["revision"]
@@ -52,11 +54,14 @@ def export(directory, destination, storage=False, results=False, indices=False, 
         name_panels(build, read("layouts.json" if name_layouts else "names.json"), panel, name_layouts)
     elif results or variants:
         result_panels(build, read("results.json"), None if variants else read("forward.json"), panel)
-    elif storage or indices or reuse or induction or nested or shadow or array_induction:
-        extra = ("ARRAY_INDUCTION" if array_induction else
+    elif storage or indices or reuse or induction or nested or shadow or array_mode:
+        extra = (array_mode.upper().replace("-", "_") if array_mode else
                  "NESTED_SHADOW" if shadow else "VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else
                  "NESTED_INDUCTION" if nested else "INDUCTION" if induction else None)
-        storage_panels(build, read("storage/results.json"), panel, extra)
+        report = read("storage/results.json")
+        storage_panels(build, report, panel, extra)
+        if array_reuse:
+            verify_array_reuse(directory / "storage/nbody", report["workloads"]["nbody"])
     else:
         layout_panels(build, read("layout/results.json"), read("guard.json"), read("signed.json"), panel)
     with destination.open("x", newline="") as f:
@@ -95,7 +100,7 @@ def require_sha256(value, label):
         raise ValueError(f"invalid SHA-256: {label}")
 
 
-def validate_spec_build(build, layouts=False, array_induction=False):
+def validate_spec_build(build, layouts=False, array_mode=None):
     exact_keys(build, {"revision", "compiler", "sha256", "commands"}, "build.json")
     revision, compiler = build["revision"], build["compiler"]
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
@@ -113,9 +118,9 @@ def validate_spec_build(build, layouts=False, array_induction=False):
     measure = (["test-wpo-spec-names", 'ARGS=--layouts --measure "$$SPEC_RESULTS/layouts.json"']
                if layouts else ["bench-wpo-spec-names", 'ARGS="$$SPEC_RESULTS/names.json"'])
     expected = [prefix + ["clean"], prefix + ["-j6", "all"]]
-    if array_induction:
-        expected.append(prefix + ["test-wpo-array-induction"])
-        measure = ["bench-wpo-storage", 'ARGS=--out "$$SPEC_RESULTS/storage" --array-induction']
+    if array_mode:
+        expected.append(prefix + ["test-wpo-" + array_mode])
+        measure = ["bench-wpo-storage", 'ARGS=--out "$$SPEC_RESULTS/storage" --' + array_mode]
     if commands != [*expected, prefix + measure]:
         raise ValueError("invalid Spec build commands")
 
@@ -265,6 +270,28 @@ def result_panels(build, returns, forward, panel):
     forward_panel(forward, panel)
 
 
+def verify_array_reuse(work, data):
+    def checked(path, expected):
+        raw = path.read_bytes()
+        if path.is_symlink() or hashlib.sha256(raw).hexdigest() != expected:
+            raise ValueError(f"changed array reuse artifact: {path}")
+        return raw
+
+    for arm, info in data["builds"].items():
+        checked(work / arm, info["binary"])
+        if arm != "c":
+            code = checked(work / (arm + "-native/native.c"), info["native"])
+            if code.count(b"/* array read reuse */") != info["sites"]:
+                raise ValueError("array reuse sites differ from generated code")
+    exact_keys(data["probe_logs"], {str(data["small"]), str(data["large"])}, "probe logs")
+    for n, count in ((data["small"], data["events"]), (data["large"], data["large_events"])):
+        log = checked(work / f"reuse-{n}.log", data["probe_logs"][str(n)])
+        rows = re.findall(rb"^array-reuse: reused=(\d+)$", log, re.M)
+        if (type(count) is not int or count <= 0 or count != sum(map(int, rows))
+                or len(rows) != log.count(b"array-reuse:")):
+            raise ValueError(f"unverified reuse at N={n}")
+
+
 def storage_panels(build, report, panel, extra=None):
     if (report["revision"] != build["revision"] or report["compiler"] != build["compiler"]
             or report["sha256"] != build["sha256"]["bender"]):
@@ -274,34 +301,37 @@ def storage_panels(build, report, panel, extra=None):
         experiments = (("fannkuch" if extra in ("INDUCTION", "NESTED_INDUCTION", "NESTED_SHADOW", "ARRAY_INDUCTION") else "nbody", extra),)
     for name, switch in experiments:
         data = report["workloads"][name]
-        first = "native" if name == "k-nucleotide" or extra == "ARRAY_INDUCTION" else "ordinary"
+        array_mode = extra in ("ARRAY_INDUCTION", "ARRAY_REUSE")
+        first = "native" if name == "k-nucleotide" or array_mode else "ordinary"
         arms = [first, "off", "on", "c"]
         builds = data["builds"]
         key = "BENDER_WPO_" + switch
         shared = {"BENDER_WPO_" + ("S32_FLOW" if name == "fannkuch" else "F64_FLOW"): "1"} if extra else {}
-        if extra == "ARRAY_INDUCTION":
+        if array_mode:
             shared = {}
-            exact_keys(report["workloads"], {"fannkuch"}, "array workloads")
+            small, large, probe = ((7, 10, "array induction accesses") if extra == "ARRAY_INDUCTION"
+                                   else (1000, 5000000, "ordinary array reuses"))
+            exact_keys(report["workloads"], {name}, "array workloads")
             exact_keys(builds, {*arms, "on-probe"}, "array builds")
             def digest(path):
                 return hashlib.sha256((Path(__file__).parent / "benchmarksgame" / path).read_bytes()).hexdigest()
-            if (data["checks"] != {"7": digest("expected/fannkuch.7.out"),
-                                   "10": digest("expected/perf/fannkuch.10.out")}
-                    or builds["on"]["source"] != digest("fannkuch.ben")
-                    or builds["c"]["source"] != digest("ports/c/fannkuch.c")
+            if (data["checks"] != {str(small): digest(f"expected/{name}.{small}.out"),
+                                   str(large): digest(f"expected/perf/{name}.{large}.out")}
+                    or builds["on"]["source"] != digest(f"{name}.ben")
+                    or builds["c"]["source"] != digest(f"ports/c/{name}.c")
                     or len({builds[a]["binary"] for a in builds}) != len(builds)):
                 raise ValueError("expected canonical sources, outputs and separate builds")
             require_sha256(builds["c"]["binary"], "c/binary")
             probe_settings = {"BENDER_WPO_" + flag: "1" for flag in (
-                "ARRAY_INDUCTION", "TVEC_BOUNDS", "NEST", "DIRECT", "STATE", "UNBOXED",
+                extra, "TVEC_BOUNDS", "NEST", "DIRECT", "STATE", "UNBOXED",
                 "RECURSIVE", "SCALAR", "SPEC", "PGO")}
             for arm in ("native", "off", "on", "on-probe"):
                 for field in ("source", "binary", "native"):
                     require_sha256(builds[arm][field], f"{arm}/{field}")
                 if type(builds[arm]["sites"]) is not int:
                     raise ValueError(f"{arm}: expected an integer site count")
-            if (data["probe"] != "array induction accesses" or type(data["events"]) is not int
-                    or (data["small"], data["large"]) != (7, 10)
+            if (data["probe"] != probe or type(data["events"]) is not int
+                    or (data["small"], data["large"]) != (small, large)
                     or builds["native"]["settings"] != {key: "0"}
                     or builds["on-probe"]["settings"] != probe_settings
                     or builds["on-probe"]["sites"] != builds["on"]["sites"]
@@ -377,6 +407,7 @@ if __name__ == "__main__":
     group.add_argument("--reuse", action="store_true")
     group.add_argument("--induction", action="store_true")
     group.add_argument("--array-induction", action="store_true")
+    group.add_argument("--array-reuse", action="store_true")
     group.add_argument("--nested", action="store_true")
     group.add_argument("--shadow", action="store_true")
     group.add_argument("--variants", action="store_true")

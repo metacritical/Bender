@@ -96,6 +96,57 @@ class ArrayInductionReportTest(unittest.TestCase):
         self.assertEqual(33, len(rows))
         self.assertIn(",array-induction-fannkuch,10,1,1,native,", rows[1])
 
+    def test_ordinary_array_reuse_requires_both_input_sizes(self):
+        work = self.root / "storage/nbody"
+        work.mkdir()
+        game = ROOT / "bench/benchmarksgame"
+        build = self.root / "build.json"
+        build.write_text(build.read_text().replace("array-induction", "array-reuse"))
+
+        def digest(path):
+            return hashlib.sha256(path.read_bytes()).hexdigest()
+
+        self.report["workloads"] = {"nbody": self.data}
+        self.data.update(small=1000, large=5000000, probe="ordinary array reuses", large_events=200000,
+                         checks={}, probe_logs={})
+        for arm, info in self.builds.items():
+            info["source"] = digest(game / ("ports/c/nbody.c" if arm == "c" else "nbody.ben"))
+            info["settings"]["BENDER_WPO_ARRAY_REUSE"] = info["settings"].pop("BENDER_WPO_ARRAY_INDUCTION")
+            (work / arm).write_bytes(arm.encode())
+            if arm != "c":
+                code = work / (arm + "-native/native.c")
+                code.parent.mkdir()
+                code.write_text("/* array read reuse */" if arm.startswith("on") else arm)
+                info["native"] = digest(code)
+        for size, folder, count in ((1000, "", 40), (5000000, "perf", 200000)):
+            self.data["checks"][str(size)] = digest(game / "expected" / folder / f"nbody.{size}.out")
+            log = work / f"reuse-{size}.log"
+            log.write_text(f"array-reuse: reused={count}\n")
+            self.data["probe_logs"][str(size)] = digest(log)
+
+        def write():
+            (self.root / "storage/results.json").write_text(json.dumps(self.report))
+            with contextlib.redirect_stdout(io.StringIO()):
+                export(self.root, self.root / "rows.csv", array_reuse=True)
+
+        for key in ("events", "large_events"):
+            old = self.data[key]
+            self.data[key] = old + 1
+            with self.assertRaises(ValueError):
+                write()
+            self.data[key] = old
+        for name in ("on", "off-native/native.c", "reuse-1000.log", "reuse-5000000.log"):
+            path = work / name
+            old = path.read_bytes()
+            path.write_bytes(old + b"!")
+            with self.assertRaises(ValueError):
+                write()
+            path.write_bytes(old)
+        write()
+        rows = (self.root / "rows.csv").read_text().splitlines()
+        self.assertEqual(33, len(rows))
+        self.assertIn(",array-reuse-nbody,5000000,1,1,native,", rows[1])
+
     def test_reject_missing_execution_and_mismatched_controls(self):
         for record, field, bad in [
             (self.data, "events", 0), (self.data, "events", True), (self.data, "large", 9),
