@@ -175,7 +175,18 @@
       (alias! state key :unknown)
       (expose-lexical! state path))))
 
-(defn- connect-call! [state targets path key args]
+(defn- closed-pair-length? [state definitions args]
+  # Use the literal's trusted intrinsic fact, never its source name or a
+  # result fact inferred on only the currently executable edges.
+  (def callee (definitions (args 0)))
+  (cond
+    (not= :const (field callee :op)) nil
+    (not (function? (field callee :literal))) nil
+    (not= :length ((semantic/transfer callee []) :intrinsic)) nil
+    (= 2 (semantic/collection-count args))
+    (verifier/pair-origins definitions (args 1) (state :fuel))))
+
+(defn- connect-call! [state targets path key definitions args]
   (effect! state path :throw)
   (def target (field targets key))
   (if-let [callee (and target ((state :functions) target))]
@@ -186,9 +197,14 @@
         (append! (state :flow) [path (args (+ index 1))] param))
       (append! (state :flow) [target :result] key)
       (append! (state :callers) target path))
-    (do
-      (opaque! state path)
-      (alias! state key :unknown))))
+    (if (if (nil? target) (closed-pair-length? state definitions args))
+      # LEN on a VM tuple reads its count without dispatch or field access.
+      # Keep the call's setup/throw effect and give its scalar result an
+      # origin distinct from the argument and its fields.
+      (alias! state key key)
+      (do
+        (opaque! state path)
+        (alias! state key :unknown)))))
 
 (defn- transfer! [state targets path definitions id value]
   (def key [path id])
@@ -207,7 +223,7 @@
       (if-let [child (closure-child state path value)]
         (put (state :children) key child)
         (expose-lexical! state path)))
-    (= op :call) (connect-call! state targets path key args)
+    (= op :call) (connect-call! state targets path key definitions args)
     (= op :pair)
     (do
       (effect! state path :allocate)
@@ -349,9 +365,11 @@
   targets maps [caller-path call-id] to a proven fixed-arity callee path.
   Calls list their callee before positional args. Param :index gives the
   argument position; absent indexes use the parameter declaration order.
-  Missing targets and target graphs are opaque. A present target with a
-  different arity is refused. A closure names its lexical child with
-  :child-path, and a capture names a declaration by :owner-path and :binding.
+  Missing targets and target graphs are opaque, except a direct builtin
+  length call on a receiver proven to originate only from local pairs.
+  A present target with a different arity is refused. A closure names its
+  lexical child with :child-path, and a capture names a declaration by
+  :owner-path and :binding.
 
   :values maps [path id] to {:aliases origins :unknown-alias? bool
   :escape :local|:escapes :materialize bool}. Origins are sorted SSA source
