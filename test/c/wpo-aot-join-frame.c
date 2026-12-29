@@ -11,14 +11,11 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
+#if defined(PROJECT_CODE) && defined(__x86_64__)
+#include <xmmintrin.h>
+#endif
 #define BENDER_NATIVE_RETIRE_CENSUS 1
 #include "native.c"
-
-enum Mode {
-    TRUE_HIT, FALSE_HIT, LATE_ZERO, BAD_WORD, SHORT_VM, SHORT_NATIVE, PRESSURE,
-    RESUMED, BREAKPOINT, TRACE, PENDING, ROUNDING, NO_OWNER, FORCED, STEPPING,
-    LATE_NAN, SUBNORMAL, MODE_COUNT
-};
 
 static void mapping(BenderFiber *fiber) {
     void *base;
@@ -35,6 +32,137 @@ static void mapping(BenderFiber *fiber) {
     fiber->native_stack_base = fiber->native_stack = base;
     fiber->native_stack_size = size;
 }
+
+#ifdef PROJECT_CODE
+
+typedef struct {
+    int standard;
+    unsigned mxcsr;
+} FPStatus;
+
+static void seed_fp_status(void) {
+    assert(!feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_DIVBYZERO));
+#if defined(__x86_64__)
+    /* The C exception mask need not include the denormal operand bit. */
+    _mm_setcsr(_mm_getcsr() & ~2u);
+#endif
+}
+
+static FPStatus fp_status(void) {
+    FPStatus status = {fetestexcept(FE_ALL_EXCEPT), 0};
+#if defined(__x86_64__)
+    status.mxcsr = _mm_getcsr() & 0x3fu;
+#endif
+    return status;
+}
+
+static int hash_calls;
+
+static int32_t count_hash(void *data, size_t length) {
+    (void)data;
+    (void)length;
+    ++hash_calls;
+    return 17;
+}
+
+static const BenderAbstractType hash_probe = {
+    .name = "project-field-hash-probe", .hash = count_hash
+};
+
+static void run_project(BenderFunction *fn, int truthy, Bender x, Bender y, int hit) {
+    const BenderNativeCode *code = &PROJECT_CODE;
+    BenderFuncDef *d = fn->def;
+    int return_pc = code->length - 1;
+    assert(return_pc == 12 && (d->bytecode[return_pc] & 0xff) == JOP_RETURN);
+    unsigned return_slot = d->bytecode[return_pc] >> 8;
+    assert(return_slot < (unsigned)d->slotcount);
+    Bender args[] = {bender_wrap_boolean(truthy), x, y};
+    Bender fields[] = {truthy ? x : bender_wrap_integer(2),
+                       truthy ? bender_wrap_integer(1) : y};
+    hash_calls = 0;
+    BenderFiber *fiber = bender_fiber(fn, 64, 3, args);
+    assert(fiber && !fiber->shared_stack && !fiber->native_stack_base);
+    bender_gcroot(bender_wrap_fiber(fiber));
+    assert(bender_native_register(fn, code));
+
+    Bender *slots = fiber->data + fiber->frame;
+    Bender expected[d->slotcount];
+    memcpy(expected, slots, sizeof expected);
+    if (hit) expected[return_slot] = fields[0];
+    int32_t top = fiber->stacktop;
+    BenderStackFrame *frame = bender_fiber_frame(fiber);
+    assert(top == fiber->stackstart && frame->pc == d->bytecode);
+    mapping(fiber);
+
+    fenv_t saved;
+    assert(!fegetenv(&saved));
+    seed_fp_status();
+    /* MKTUP uses this exact tuple constructor and hashes both fields. */
+    if (hit) (void)bender_tuple_n(fields, 2);
+    FPStatus want = fp_status();
+    seed_fp_status();
+
+    bender_vm.fiber = fiber;
+    const size_t pressure = bender_vm.next_collection;
+    const uint64_t allocations = bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS);
+    uint32_t *pc = d->bytecode;
+    assert(code->execute(fiber, d, &pc) == BENDER_NATIVE_VM);
+    FPStatus got = fp_status();
+    assert(got.standard == want.standard && got.mxcsr == want.mxcsr);
+    assert(!fesetenv(&saved));
+    assert(pc == d->bytecode + (hit ? return_pc : 0));
+    assert(frame->pc == d->bytecode && fiber->stacktop == top && fiber->stackstart == top);
+    assert(!memcmp(slots, expected, sizeof expected));
+    assert(bender_vm.next_collection == pressure);
+    assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS) == allocations);
+    assert(hash_calls == 0);
+
+    /* Resume the same frame from the executor's actual exit PC. Restore the
+     * lazy stack state so the VM maps its own stack, and disable native entry
+     * so a refused tuple is constructed entirely by the VM. */
+    fiber->native_stack_base = fiber->native_stack = NULL;
+    fiber->native_stack_size = 0;
+    bender_vm.fiber = NULL;
+    frame->pc = pc;
+    d->native_code = NULL;
+    Bender out;
+    assert(bender_continue(fiber, bender_wrap_nil(), &out) == BENDER_SIGNAL_OK);
+    assert(bender_u64(out) == bender_u64(fields[0]));
+    assert(hash_calls == (hit ? 0 : 1));
+    bender_gcunroot(bender_wrap_fiber(fiber));
+}
+
+static void project_fields(void) {
+    const BenderNativeCode *code = &PROJECT_CODE;
+    BenderFuncDef *d = bender_funcdef_alloc();
+    d->arity = code->arity;
+    d->min_arity = code->min_arity;
+    d->max_arity = code->max_arity;
+    d->slotcount = code->slotcount;
+    d->flags = code->flags;
+    d->bytecode_length = code->length;
+    size_t bytes = (size_t)code->length * sizeof(uint32_t);
+    d->bytecode = bender_malloc(bytes);
+    memcpy(d->bytecode, code->words, bytes);
+    BenderFunction *fn = bender_thunk(d);
+    bender_gcroot(bender_wrap_function(fn));
+    Bender eight = bender_wrap_integer(8);
+    Bender key = bender_wrap_abstract(bender_abstract(&hash_probe, 0));
+    bender_gcroot(key);
+    run_project(fn, 0, eight, bender_wrap_number(0x1p-1074), 1);
+    run_project(fn, 1, bender_wrap_number(-0.0), eight, 1);
+    run_project(fn, 0, eight, key, 0);
+    bender_gcunroot(key);
+    bender_gcunroot(bender_wrap_function(fn));
+}
+
+#else
+
+enum Mode {
+    TRUE_HIT, FALSE_HIT, LATE_ZERO, BAD_WORD, SHORT_VM, SHORT_NATIVE, PRESSURE,
+    RESUMED, BREAKPOINT, TRACE, PENDING, ROUNDING, NO_OWNER, FORCED, STEPPING,
+    LATE_NAN, SUBNORMAL, MODE_COUNT
+};
 
 static void run(enum Mode mode) {
     const BenderNativeCode *code = &DIVIDE_CODE;
@@ -114,12 +242,20 @@ static void run(enum Mode mode) {
     __atomic_store_n(&bender_vm.auto_suspend, 0, __ATOMIC_RELAXED);
 }
 
+#endif
+
 int main(void) {
     bender_native_work_counters(1);
     assert(!bender_init());
+#ifdef PROJECT_CODE
+    project_fields();
+#else
     for (int mode = 0; mode < MODE_COUNT; ++mode) run((enum Mode)mode);
+#endif
     bender_deinit();
-#ifdef EXPECT_GATE_HOOK
+#if defined(PROJECT_CODE)
+    puts("AOT project-field transaction: tuple FP flags, signed zero and once-only VM hash callback passed");
+#elif defined(EXPECT_GATE_HOOK)
     puts("AOT join transaction: instrumented VM retained all checkpoints");
 #else
     puts("AOT join transaction: original PC, slots, pending suspension, FP and allocation checks passed");

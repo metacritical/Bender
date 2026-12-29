@@ -106,6 +106,13 @@ def qualify(work, measure):
                     runtime, *shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -lpthread -ldl")),
                     "-o", frame)
                 print(run(frame).stdout.decode().strip())
+        elif instrumented and fields and not measure:
+            frame = work / "field-frame"
+            run(os.environ.get("CC", "clang"), *flags, "-I", generated,
+                "-iquote", ROOT / "src/core", f"-DPROJECT_CODE=nx_{ids['project-field']}_code",
+                ROOT / "test/c/wpo-aot-join-frame.c", BUILD / "libbender.a",
+                *shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -lpthread -ldl")), "-o", frame)
+            print(run(frame).stdout.decode().strip())
         if instrumented:
             flags.extend(["-I", generated, f"-DJOIN_TAG=nx_{ids[labels[0]]}",
                           f"-DDIVIDE_TAG=nx_{ids[labels[1]]}"])
