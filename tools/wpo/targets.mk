@@ -270,10 +270,16 @@ test-wpo-physical-arm64: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_MACHINE_EXPECT_LIVE=1 \
 	  BENDER_MACHINE_TEST_ARM64_LOOPS=1 BENDER_WPO_MACHINE_POLL_VIEW=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-entry.ben
 
-test-wpo-loop-array: $(NATIVE_TEST_RUNTIME)
+.PHONY: bench-wpo-layout
+bench-wpo-layout: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+	$(PYTHON) -B bench/wpo_layout.py $(ARGS)
+
+test-wpo-loop-array: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	CC='$(HOSTCC)' WPO_LOOP_ARRAY_CLIBS='$(CLIBS)' sh test/wpo-loop-array.sh
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-loop-layout.ben
 	CC='$(HOSTCC)' WPO_LOOP_ARRAY_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-loop-layout.py
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-layout-latches.ben
+	CC='$(HOSTCC)' WPO_LOOP_ARRAY_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-layout-latches.py
 
 test-wpo-inline-feedback: $(NATIVE_TEST_RUNTIME)
 	CC='$(HOSTCC)' sh test/wpo-inline-feedback.sh

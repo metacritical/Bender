@@ -1306,9 +1306,13 @@ tail call and backedge polls. The C compiler may implement the transfer
 as a call. No native tail jump is assumed.
 
 `BENDER_WPO_LOOP_ARRAY=1` independently enables a linked AOT executor for
-up to four preheader arrays of one to four numeric elements each. It requires a
-single unconditional backedge, fixed indices, unambiguous aliases and no
-escape. Its bytecode analysis tracks slot aliases to a fixed point. It
+up to four preheader arrays of one to four numeric elements each. It requires
+a common loop header, fixed indices, unambiguous aliases and no escape.
+Multiple conditional and unconditional jumps can return to the header.
+Only taken transfers with nonpositive offsets poll. The linked latch test
+compares the original PC, remaining budget, alias identity across collection
+and resumed result with the VM. Bytecode analysis tracks slot aliases to a
+fixed point. The executor
 stores fields as raw doubles on the fast path. At an interrupted latch
 or after an overflowing operation it boxes the fields of each array
 already constructed and materializes one object for all aliases of that
@@ -1318,6 +1322,19 @@ allocations. The separate two-array fixture avoided 132 across 66 calls.
 Forced fallback restored the baseline counts. A sequence of pushes that
 could exit with pending arguments still requires ordinary execution.
 This local analysis does not place arbitrary cross-function object graphs.
+
+For the AI-authored two-array comparison, use a native-executors build
+on a POSIX host with Python 3, a binary64 C11 compiler and a new output
+directory:
+
+```sh
+make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--out build/layout-run"
+```
+
+The runner checks the JIT-disabled VM, ordinary production, loop-array
+production, forced fallback and strict C using binary64 checksums. It
+requires separate allocation and execution probes before measuring 12
+balanced blocks. Use `--verify-only` in `ARGS` to omit timing.
 
 Run separately after `make -j4 NATIVE_EXECUTORS=1 all`. The physical
 tests and benchmark require little-endian AArch64, NANBOX64, macOS or

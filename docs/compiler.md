@@ -395,6 +395,7 @@ physical backend requires supported little-endian AArch64. The
 | `BENDER_WPO_AOT_RANK_REGIONS=1` | With `BENDER_WPO_AOT_REGIONS=1`, use matched VM branch counts to prioritize verified spans under a code growth budget. Without usable evidence, retain the existing selection. |
 | `BENDER_WPO_AOT_STRIPS=1` | Use the shared machine graph for two or more consecutive arithmetic instructions in an existing AArch64 unboxed loop strip. Integer operations with shadow values, inline calls, polls and effects retain their existing emitters. |
 | `BENDER_WPO_AOT_HELPERS=1` | Use the graph for runs of at least three arithmetic operations in an identity-guarded helper when all incoming operands already have raw numeric locals. Preserve the helper's boxed outputs and poll budget. |
+| `BENDER_WPO_LOOP_ARRAY=1` | Keep one to four nonescaping arrays of up to four numbers each in raw double fields across a loop. The arrays must be created before the loop. Indices must be fixed and all backedges must share one header. Interrupts reconstruct the arrays and their aliases at the taken jump. |
 | `BENDER_WPO_AOT_RECOVERY=1` | With `BENDER_WPO_AOT_MACHINE=1`, require a complete recovery recipe at every original backward-jump poll and use machine C, including under active time slicing. A poll interrupt restores the boxed frame and exits at the original jump before it executes. This mode takes precedence over physical AArch64. |
 
 For whole-loop admission, Bender pairs captured SSA with the original
