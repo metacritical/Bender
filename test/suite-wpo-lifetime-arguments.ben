@@ -1,0 +1,191 @@
+# AI-authored cross-call lifetime, scalar replacement and recovery regressions.
+(import ./helper :prefix "" :exit true)
+(import ./wpo-early-oracle :as oracle)
+(import ../tools/wpo/early-lifetime :as lifetime)
+(import ../tools/wpo/early-pair :as pair)
+(import ../tools/wpo/early-optimize :as optimizer)
+(import ../tools/wpo/early-native :as native)
+(start-suite)
+
+(def source "lifetime-arguments.ben")
+
+(defn capture [form]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def reference (compile form env source))
+  (assert (function? reference))
+  [reference batch])
+
+(defn graph-at [batch path]
+  (find |(= path ($ :path)) batch))
+
+(defn row-at [batch path id]
+  (get-in (graph-at batch path) [:values id]))
+
+(defn sites [batch path op]
+  (filter |(= op ($ :op)) ((graph-at batch path) :values)))
+
+(defn analyze [batch]
+  (def report (lifetime/analyze batch))
+  (assert (report :ok) (string/format "lifetime refused: %q" report))
+  report)
+
+(defn differential [original optimized path args expected eliminated]
+  (def before (oracle/run original path args))
+  (def after (oracle/run optimized path args))
+  (assert (= expected (before :result) (after :result)))
+  (assert (= eliminated (- (before :pairs) (after :pairs))))
+  (assert (= (before :calls) (after :calls)) "same call order, including element computations"))
+
+(def form
+  '(fn []
+     (def left (fn [] (+ 1 2)))
+     (def right (fn [] (* 3 4)))
+     (def consume (fn [_a chosen _b] chosen))
+     (def p [(left) (right)])
+     (def alias p)
+     (consume p (get p 1) alias)))
+(def [reference original] (capture form))
+(def path [0])
+(def [constructor] (sites original path :pair))
+(def id (constructor :id))
+(def call (last (sites original path :call)))
+(def report (analyze original))
+(assert (= :scalar-argument (get-in report [:origins [path id] :class])))
+(each position [1 3]
+  (assert (get-in report [:discarded-arguments [path (call :id) position]])))
+(each position [0 2]
+  (assert (not (get-in report [:discarded-arguments [path (call :id) position]]))))
+
+(def optimized (optimizer/optimize original 0))
+(assert (and (optimized :ok) (= 0 (optimized :inlined)) (= 1 (optimized :pairs))))
+(def output (optimized :batch))
+(assert (empty? (sites output path :pair)))
+(assert (empty? (sites output path :pair-get)))
+(assert (= (graph-at original [0 2]) (graph-at output [0 2])) "callee body and signature stay intact")
+(differential original output path [] ((reference)) 1)
+(def [recipe] (optimized :recovery))
+(assert (= source (recipe :source)))
+(assert (= (constructor :pc) (recipe :pc)))
+(assert (= [3 12] (tuple #@(map |(get-in optimized [:solution :facts [path $] :literal]) (recipe :args)))))
+(assert (= :nil ((row-at output path (recipe :placeholder)) :type)))
+(assert (= [1 3] (tuple #@(sort (map |($ :position) (recipe :calls))))))
+(each entry (recipe :calls)
+  (def new-call (row-at output path (entry :id)))
+  (assert (= :call (new-call :op)))
+  (assert (= (call :pc) (new-call :pc) (get-in entry [:original :pc])))
+  (assert (= (recipe :placeholder) (get-in new-call [:args (entry :position)]))))
+
+(def fallback (native/compile-leaf form source (make-env) true))
+(assert (not (fallback :ok)) "a shadow argument recipe cannot authorize a native call")
+(assert (deep= (disasm reference) (disasm (fallback :reference))))
+(assert (= 12 (((fallback :reference)))))
+
+(defn replaced [candidate entry args expected eliminated]
+  (def [thunk batch] (capture candidate))
+  (def placement (analyze batch))
+  (def result (pair/rewrite batch (placement :solution)))
+  (assert (and (result :ok) (= eliminated (result :count)))
+          (string/format "placement: %q" (placement :origins)))
+  (each operands args
+    (def vm-result (if (empty? entry) (thunk) (apply (thunk) operands)))
+    (assert (= expected vm-result))
+    (differential batch (result :batch) entry operands vm-result 1))
+  [batch placement result])
+
+(replaced '(do
+             (def relay (fn [next finish? value] (if finish? 29 (next next true value))))
+             (relay relay false [(+ 1 2) 4]))
+          [] [[]] 29 1)
+
+(replaced '(do
+             (def sink (fn [_] 31))
+             (def relay (fn [next branch? value] (next (if branch? value 0))))
+             (relay sink true [(+ 1 2) 4]))
+          [] [[]] 31 1)
+
+(def [mixed mixed-report]
+  (replaced '(fn [flag]
+               (def sink (fn [_] 7))
+               (if flag (sink [(+ 1 2) 4]) (sink [(* 4 5) 6])))
+            [0] [[true] [false]] 7 2))
+(each row (sites mixed path :pair)
+  (def origin (get-in mixed-report [:origins [path (row :id)]]))
+  (assert (= :scalar-argument (origin :class)))
+  (assert (has-value? (origin :requirements) :mixed-alias)))
+
+(defn boxed [candidate class]
+  (def [thunk batch] (capture candidate))
+  (def [origin] (sites batch path :pair))
+  (def placement (analyze batch))
+  (assert (= class (get-in placement [:origins [path (origin :id)] :class])))
+  (def result (pair/rewrite batch (placement :solution)))
+  (assert (and (result :ok) (= 0 (result :count)) (= (tuple #@batch) (result :batch))))
+  (thunk))
+
+(def inspect
+  (boxed '(fn []
+            (def inspect (fn [value] (if value 8 9)))
+            (inspect [(+ 1 2) 4]))
+         :materialize))
+(assert (= 8 (inspect)) "truthiness observes the difference between a pair and nil")
+(def shortcut
+  (boxed '(fn []
+            (def inspect (fn [value] (if value 8 9)))
+            (def relay (fn [next take-shortcut? value]
+                         (if take-shortcut? 7 (next value))))
+            (relay inspect true [(+ 1 2) 4]))
+         :materialize))
+(assert (= 7 (shortcut)) "a use on any callee arm requires the value")
+(def live
+  (boxed '(fn []
+            (def sink (fn [_] 7))
+            (def p [(+ 1 2) 4])
+            (sink p)
+            (get p 0))
+         :materialize))
+(assert (= 3 (live)) "a later use keeps the pair live across recovery")
+(def exposed
+  (boxed '(fn []
+            (def sink (fn [_] 7))
+            (sink [(+ 1 2) 4])
+            sink)
+         :escape-or-unknown))
+(assert (= 7 ((exposed) nil)) "an exposed callee has an open entry")
+
+(def opaque
+  (boxed '(fn [observe]
+            (def p [(+ 1 2) 4])
+            (observe p)
+            5)
+         :escape-or-unknown))
+(var observed nil)
+(assert (= 5 (opaque (fn [p] (set observed p)))))
+(assert (= [3 4] observed) "the original VM call still observes the whole tuple")
+
+(def capture-argument
+  (boxed '(fn []
+            (def enclose (fn [value] (fn [] value)))
+            (def retrieve (enclose [(+ 1 2) 4]))
+            (retrieve))
+         :escape-or-unknown))
+(assert (= [3 4] (capture-argument)) "a formal captured by a descendant is an observed value")
+
+(def changed (map |(if (= [0 2] ($ :path)) (assoc $ :unknown-metadata true) $) original))
+(def stale (pair/rewrite changed (report :solution)))
+(assert (and (stale :ok) (= 0 (stale :count)) (= (tuple #@changed) (stale :batch)))
+        "an earlier proof cannot rewrite a batch with an unmodeled extension")
+
+(def typed
+  (map (fn [graph]
+         (if (= [0 2] (graph :path))
+           (assoc graph :values
+             (map |(if (and (= :param ($ :op)) (= 0 ($ :index))) (assoc $ :type :tuple) $)
+                  (graph :values)))
+           graph))
+       original))
+(def typed-answer (pair/rewrite typed (report :solution)))
+(assert (and (typed-answer :ok) (= 0 (typed-answer :count)) (= (tuple #@typed) (typed-answer :batch)))
+        "an unchanged argument has to satisfy a formal's declared type")
+(end-suite)
