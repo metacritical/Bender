@@ -1,6 +1,8 @@
 # AI-authored tests: source matches can only nominate guarded paths.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/spec-candidates :as candidates :exit true)
+(import ../tools/native-typed-arrays :as arrays :exit true)
+(import ../tools/native-tvec-decode :as dec :exit true)
 (start-suite)
 
 (def target @{:source "a" :name "kernel" :d (disasm (fn [v i] (in v i)))})
@@ -17,20 +19,95 @@
 (def match2 (prepare (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :f32) (error "no eval")) :ret int?)`)))
 (assert (= :f32-array (get-in match2 [:arrays 0 :hint :params 0])))
 (assert (empty? (get-in match2 [:ranges 0])))
+(def ret-decl `(sp/fdef kernel :args (sp/tuple number? int?) :ret (sp/tvec :f64) :effects [:pure])`)
+(def ret-match (prepare (string forms ret-decl)))
+(assert (= :f64-array (get-in ret-match [:arrays 0 :spec-return])))
+(assert (nil? (get-in ret-match [:arrays 0 :hint])))
+(assert (empty? (ret-match :ranges)))
+(assert (nil? (target :spec-return)))
+
 (each rejected [(string forms decl decl)
-                (string forms decl `(defn kernel [x] x)`)
-                (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :f64)) :ret int?)`)
-                (string forms `(sp/fdef kernel :args (sp/tuple int? (tests/integers 1 0)) :ret int?)`)
-                (string forms `(sp/fdef kernel :args (sp/tuple number? int?) :ret (sp/tvec :f64) :effects [:pure])`)
-                (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :s32) int?) :ret int? :ret number?)`)
-                (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :s64) (tests/integers 0 2147483648)) :ret int?)`)
-                (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :f64) int?) :ret)`)
-                (string forms `(other/fdef kernel :args (sp/tuple (sp/tvec :f64) int?) :ret int?)`)
-                (string `(defn kernel [v i] (in v i))` decl)]
-  (def result (prepare rejected))
-  (assert (empty? (result :ranges)))
-  (assert (= target (get-in result [:arrays 0]))))
+                 (string forms decl `(defn kernel [x] x)`)
+                 (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :f64)) :ret int?)`)
+                 (string forms `(sp/fdef kernel :args (sp/tuple int? (tests/integers 1 0)) :ret int?)`)
+                 (string forms `(sp/fdef kernel :args (sp/tuple number? int?) :ret (sp/tvec :s64))`)
+                 (string forms `(sp/fdef kernel :args (sp/tuple number? int?) :ret (sp/tvec kind))`)
+                 (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :s32) int?) :ret int? :ret number?)`)
+                 (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :s64) (tests/integers 0 2147483648)) :ret int?)`)
+                 (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :f64) int?) :ret)`)
+                 (string forms `(other/fdef kernel :args (sp/tuple (sp/tvec :f64) int?) :ret int?)`)
+                 (string `(defn kernel [v i] (in v i))` decl)
+                 (string forms ret-decl decl)
+                 (string forms `(def kernel bogus)` ret-decl)
+                 (string `(def import bogus)` forms ret-decl)
+                 (string forms `(def sp/tvec bogus)` ret-decl)
+                 (string forms `(def sp/fdef bogus)` ret-decl)
+                 (string forms `(import ./sp)` ret-decl)
+                 (string forms `(import some.other.module :prefix "sp/")` ret-decl)
+                 (string forms `(import some.other.module :as sp :exit true)` ret-decl)]
+   (def result (prepare rejected))
+   (assert (empty? (result :ranges)))
+   (assert (= target (get-in result [:arrays 0]))))
 (each rows [@[target target] @[(assoc target :hint {:params [:array :long]})]
-            @[(assoc target :source "other")] @[(assoc target :d (disasm (fn [v &opt i] (in v i))))]]
-  (assert (empty? ((prepare (string forms decl) rows) :ranges))))
+             @[(assoc target :source "other")] @[(assoc target :d (disasm (fn [v &opt i] (in v i))))]]
+   (assert (empty? ((prepare (string forms decl) rows) :ranges)))
+   (assert (nil? (get-in (prepare (string forms ret-decl) rows) [:arrays 0 :spec-return]))))
+
+# Put the caller first so the nomination must travel through the fixed point,
+# into a tail wrapper and then into an ordinary call's destination slot.
+(def caller @{:d (disasm (fn [callee v i] (def x (callee v i)) (in x 0)))})
+(def forward @{:d (disasm (fn [callee v i] (callee v i)))})
+(defn call-row [row op]
+  (def d (row :d))
+  (or (find (fn [r] (= op (r :op))) (map |(dec/decode d $) (range (length (d :bytecode)))))
+      (error (string "expected test bytecode to contain " op))))
+(def call (call-row caller 'call))
+(def tail (call-row forward 'tcall))
+(defn caller-result [analysis]
+  (get-in analysis [0 (+ 1 (call :pc)) ((call :defs) 0)]))
+(defn result-kind [producer &opt unresolved]
+  (def sites [{(call :pc) 1} (if unresolved {} {(tail :pc) 2}) {}])
+  (caller-result (arrays/analyze [caller forward producer] sites [])))
+(def producer (get-in ret-match [:arrays 0]))
+(assert (= :f64 (result-kind producer)))
+(assert (nil? (result-kind target)) "an unannotated opaque return stays unknown")
+(assert (nil? (result-kind producer true)) "unresolved call gets no candidate")
+(assert (= :f32 (result-kind (assoc producer :hint {:returns :f32-array}))))
+(assert (= :f32 (result-kind (assoc producer :d (disasm (fn [v i] v))
+                                           :hint {:params [:f32-array]}))))
+(assert (nil? (result-kind (assoc producer :d (disasm (fn [v i] nil)))))
+  "a known nil return conflicts with every vector kind")
+
+(def constructor @{:d (disasm (fn [n _] (float-array n)))})
+(def constructor-sites [{} {((call-row constructor 'tcall) :pc) "float-array"}])
+(defn constructor-result [row]
+  (caller-result (arrays/analyze [caller row] [{(call :pc) 1} {}] [constructor-sites])))
+(assert (= :f32 (constructor-result (assoc constructor :spec-return :f64-array)))
+  "the resolved tail constructor outranks an incompatible Spec result")
+(assert (nil? (constructor-result constructor)) "the pass-off tail rules are unchanged")
+
+(def nil-leaf @{:d (disasm (fn [_ _] nil))})
+(def nil-sites [{(call :pc) 1} {(tail :pc) 2} {}])
+(assert (nil? (caller-result (arrays/analyze [caller (assoc forward :spec-return :f64-array) nil-leaf]
+                                            nil-sites [])))
+  "known nil travels through a resolved tail call but must not escape as a slot kind")
+
+(when (arrays/hint-kinds :s32-array)
+  # An opaque base return makes each candidate alternate with the absence
+  # of a candidate at the next member of this three-kind tail-call cycle.
+  (def recursive @{:d (disasm (fn [next again value] (if again (next next false value) value)))})
+  (def recur-pc ((call-row recursive 'tcall) :pc))
+  (def stable (assoc target :hint {:params [:f32-array]}))
+  (def ordinary [caller caller caller recursive recursive recursive stable])
+  (def speculative [caller caller caller
+                    (assoc recursive :spec-return :f64-array)
+                    (assoc recursive :spec-return :f32-array)
+                    (assoc recursive :spec-return :s32-array)
+                    stable])
+  (def cycle-sites [{(call :pc) 3} {(call :pc) 4} {(call :pc) 5}
+                    {recur-pc 4} {recur-pc 5} {recur-pc 3} {}])
+  (def baseline (arrays/analyze ordinary cycle-sites []))
+  (assert (= :f32 (get-in baseline [6 0 0])))
+  (assert (deep= baseline (arrays/analyze speculative cycle-sites []))
+    "an iteration cap publishes only fresh ordinary inference"))
 (end-suite)

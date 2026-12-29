@@ -4,6 +4,7 @@
 # Only consumers with independent live-value guards may use these results.
 
 (def- kinds {:f64 :f64-array :f32 :f32-array :s32 :s32-array})
+(def- binding-ops '[def def- var var- set defn defn- defmacro defmacro-])
 
 (defn- call? [x head]
   (and (tuple? x) (= :parens (tuple/type x)) (= head (get x 0))))
@@ -14,6 +15,24 @@
     (form 3)))
 
 (defn- member [alias name] (when alias (symbol alias "/" name)))
+
+(defn- import-prefix [form]
+  (when (call? form 'import)
+    (var i 2)
+    (var alias nil)
+    (var prefix nil)
+    (while (< (+ i 1) (length form))
+      (def value (form (+ i 1)))
+      (case (form i)
+        :as (when (or (symbol? value) (string? value)) (set alias value))
+        :prefix (when (string? value) (set prefix value)))
+      (+= i 2))
+    (def path (get form 1))
+    (when (or (symbol? path) (string? path))
+      (module/import-prefix (string path) alias prefix))))
+
+(defn- unshadowed? [bindings alias names]
+  (not (some (fn [name] (bindings (member alias name))) names)))
 
 (defn- fields [form s]
   (cond
@@ -42,41 +61,61 @@
   (assert (opts :ret))
   opts)
 
+(defn- tvec-kind [form s]
+  (when (and (call? form (member s "tvec")) (= 2 (length form)))
+    (kinds (form 1))))
+
 (defn- candidate [form s t]
-  (def args (fields ((options form) :args) s))
+  (def opts (options form))
+  (def args (fields (opts :args) s))
   (assert args)
+  (def ret (tvec-kind (opts :ret) s))
   (def params (array/new-filled (length args) nil))
   (def ranges @{})
   (for i 0 (length args)
     (def field (args i))
+    (def kind (tvec-kind field s))
     (cond
-      (and (call? field (member s "tvec")) (= 2 (length field)) (kinds (field 1)))
-      (put params i (kinds (field 1)))
+      kind (put params i kind)
       (and t (call? field (member t "integers")) (= 3 (length field))
            (int? (field 1)) (int? (field 2)) (<= (field 1) (field 2)))
       # The emitted exact-integer guard rejects -0.0; it runs generically.
       (put ranges i [(+ 0 (field 1)) (+ 0 (field 2)) false])))
-  (when (or (next ranges) (some identity params))
-    {:params params :ranges ranges}))
+  (when (or ret (next ranges) (some identity params))
+    {:params params :ranges ranges :ret ret}))
 
 (defn- collect [forms]
+  # Refuse obvious rebinding without attempting to expand arbitrary macros
+  # or prove the import's identity.
+  (def bindings @{})
+  (each form forms
+    (when (and (tuple? form) (= :parens (tuple/type form))
+               (has-value? binding-ops (get form 0)) (symbol? (get form 1)))
+      (def name (form 1))
+      (put bindings name (+ 1 (get bindings name 0)))))
+  (when (bindings 'import) (break @{}))
   (var s nil)
   (var t nil)
   (def seen @{})
   (def declarations @{})
   (each form forms
+    (def prefix (import-prefix form))
+    (when prefix
+      (when (= prefix (string s "/")) (set s nil))
+      (when (= prefix (string t "/")) (set t nil)))
     (cond
-      (imported form 'bender.clj.spec) (set s (form 3))
-      (imported form 'bender.spec.tester) (set t (form 3))
-      (and (or (call? form 'defn) (call? form 'defn-)) (symbol? (get form 1)))
-      (do (def k (string (form 1)))
-          (put seen k (+ 1 (get seen k 0))))
+      (imported form 'bender.clj.spec)
+      (set s (when (unshadowed? bindings (form 3) ["fdef" "tuple" "cat" "tvec"]) (form 3)))
+      (imported form 'bender.spec.tester)
+      (set t (when (unshadowed? bindings (form 3) ["integers"]) (form 3)))
+      (and (or (call? form 'defn) (call? form 'defn-)) (not (bindings (form 0))) (symbol? (get form 1)))
+      (put seen (form 1) true)
       (and s (call? form (member s "fdef")) (symbol? (get form 1)))
-      (do (def k (string (form 1)))
+      (do (def name (form 1))
+          (def k (string name))
           (put declarations k
-            (if (or (declarations k) (not= 1 (seen k))) :skip
+            (if (or (declarations k) (not (seen name)) (not= 1 (bindings name))) :skip
               (or (try (candidate form s t) ([_] nil)) :skip))))))
-  (eachp [k n] seen (unless (= n 1) (put declarations k :skip)))
   declarations)
 
 (defn prepare
@@ -100,14 +139,19 @@
       (def d (row :d))
       (def c (get-in declarations site))
       (def arity (length (c :params)))
-      (when (and (= arity (d :arity) (d :min-arity) (d :max-arity))
-                 (not (or (d :vararg) (d :structarg) (d :namedargs) (row :hint))))
-        (def private (table/clone row))
-        (put private :hint {:params (c :params)})
-        (put arrays id private)
-        (put ranges id (c :ranges))
-        (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
-          (for i 0 arity
+       (when (and (= arity (d :arity) (d :min-arity) (d :max-arity))
+                  (not (or (d :vararg) (d :structarg) (d :namedargs) (row :hint))))
+         (def private (table/clone row))
+         (when (or (next (c :ranges)) (some identity (c :params)))
+           (put private :hint {:params (c :params)})
+           (put ranges id (c :ranges)))
+         (put private :spec-return (c :ret))
+         (put arrays id private)
+         (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
+           (when (c :ret)
+             (eprint "wpo-spec candidate " (row :name) " ret=" (string/format "%j" (c :ret))
+                     " requires live strip guard; fallback on mismatch"))
+           (for i 0 arity
             (def value (or ((c :params) i) ((c :ranges) i)))
             (when value
               (eprint "wpo-spec candidate " (row :name) " param=" i " " (string/format "%j" value)

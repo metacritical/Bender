@@ -14,9 +14,10 @@
 #  - moves (movn) of a typed slot;
 #  - calls between compiled definitions: an unhinted parameter takes the kind
 #    every known call site passes; a call's result takes the callee's return
-#    kind (its hint, or the kind every `ret` agrees on, through tail calls).
-# A slot is typed only if every definition of it in the function agrees
-# (flow-insensitive; a parameter's entry value counts as a definition).
+#    kind (its hint, or the kind every `ret` agrees on, through tail calls);
+#  - a private Spec result only fills in an unknown return kind, and never
+#    replaces a hint or contradicts a known return.
+# At a control-flow join, a slot keeps its kind only if the incoming states agree.
 (import ./native-tvec-decode :as dec)
 
 (def- extra-tvec (not= "0" (os/getenv "BENDER_NATIVE_TVEC_STRIP_EXTRA")))
@@ -75,12 +76,7 @@
     (-- k))
   (if ok args nil))
 
-(defn analyze
-  `Map definition id -> @{pc @{slot :f64|:f32}}: before pc, the slot holds
-  that typed float array kind on every path. defs: id -> @{:d :hint};
-  call-map: id -> {pc -> callee id}; extern-maps: tables id -> {pc -> core
-  or extern cfunction name}.`
-  [defs call-map extern-maps]
+(defn- infer [defs call-map extern-maps spec-rets]
   (def n (length defs))
   (def rows (map (fn [info] (rows-of (info :d))) defs))
   (def hinted-params (map (fn [info] (param-hints (info :hint))) defs))
@@ -135,7 +131,8 @@
     nm)
   (defn call-kind [id pc]
     (def tid (get (get call-map id) pc))
-    (if tid (rets tid) (constructor-kinds (callee-name id pc))))
+    (def kind (if tid (rets tid) (constructor-kinds (callee-name id pc))))
+    (if (= kind :nil-return) nil kind))
   (defn slot-kinds [id]
     # Forward dataflow: pc -> {slot kind} before the pc; a join keeps a slot
     # only where both sides agree.
@@ -192,6 +189,8 @@
       (def rs (rows id))
       (when rs
         (var rk :none)
+        (def candidate (get spec-rets id))
+        (var candidate-status nil)
         (each r rs
           (def op (r :op))
           (def pc (r :pc))
@@ -207,10 +206,24 @@
                 (def ak (get (k apc) aslot))
                 (put t i (if (has-key? t i) (if (= (t i) ak) ak nil) ak)))
               (put (seen-args tid) :opaque true)))
-          (def rv (case op 'ret (get (k pc) ((r :args) 0)) 'retn nil 'tcall (if tid (rets tid) nil) :skip))
-          (if (not= rv :skip) (set rk (if (= rk :none) rv (if (= rk rv) rk nil)))))
+          # Keep known nil separate from unknown in return summaries only.
+          # The extra tail-call evidence is used when checking Spec results;
+          # the ordinary analysis keeps its previous return rules.
+          (def rv (case op
+                    'ret (get (k pc) ((r :args) 0))
+                    'retn (if spec-rets :nil-return)
+                    'tcall (if tid (rets tid) (if spec-rets (constructor-kinds (callee-name id pc))))
+                    :skip))
+          (if (not= rv :skip)
+            (do
+              (if candidate
+                (if (k pc)
+                  (if (if rv (not= rv candidate))
+                    (set candidate-status :conflict)
+                    (if (nil? candidate-status) (set candidate-status :seen)))))
+              (set rk (if (= rk :none) rv (if (= rk rv) rk nil))))))
         (when (nil? (hinted-rets id))
-          (def nr (if (= rk :none) nil rk))
+          (def nr (if (= rk :none) nil (if rk rk (if (= candidate-status :seen) candidate))))
           (when (not= nr (rets id)) (put rets id nr) (set changed true)))))
     # Unhinted parameters: the kind every known call site passes. A function
     # with no known call site keeps its hints only.
@@ -240,9 +253,13 @@
           (eachp [s kv] obs
             (when (and kv (not= kv :bad) (nil? (mutated-env [oid s])))
               (put next-env [oid s] kv)))))
-      (unless (deep= next-env env-kinds)
-        (set env-kinds next-env)
-        (set changed true))))
+       (unless (deep= next-env env-kinds)
+         (set env-kinds next-env)
+         (set changed true))))
+  # Competing Spec nominations on recursive edges can keep changing. Restart
+  # with fresh ordinary state so no provisional result survives in a slot,
+  # inferred parameter, or captured value.
+  (if (if spec-rets changed) (break (infer defs call-map extern-maps nil)))
   (def out @{})
   (def log (= "1" (os/getenv "BENDER_NATIVE_LOOP_STRIP_LOG")))
   (for id 0 n
@@ -254,3 +271,11 @@
       (if log (eprint "typed-array " (or (get-in defs [id :d :name]) "<anonymous>") " "
                       (string/join (map |(string $ ":" (typed $)) (sort (keys typed))) " ")))))
   out)
+
+(defn analyze
+  `Map definition id -> @{pc @{slot :f64|:f32|:s32}}: kind candidates
+  before each pc. defs: id -> @{:d :hint :spec-return}; call-map: id ->
+  {pc -> callee id}; extern-maps: tables id -> {pc -> core or extern cfunction name}.`
+  [defs call-map extern-maps]
+  (def spec-rets (map (fn [info] (hint-kinds (info :spec-return))) defs))
+  (infer defs call-map extern-maps (if (some identity spec-rets) spec-rets)))

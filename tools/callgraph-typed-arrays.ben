@@ -4,9 +4,9 @@
 # typed-receiver specialization (docs/internals/typed-arrays.md).
 #
 # The analysis module is loaded only when some definition carries a
-# :f64-array/:f32-array hint or calls double-array/float-array. This module is
-# loaded for every program, so it avoids gensym-producing macros: other
-# programs keep every emitted byte (test-callgraph-golden).
+# typed-vector hint or private Spec candidate, or calls an array constructor.
+# This module is loaded for every program, so it avoids gensym-producing
+# macros: other programs keep every emitted byte (test-callgraph-golden).
 
 (def- extra-tvec (not= "0" (os/getenv "BENDER_NATIVE_TVEC_STRIP_EXTRA")))
 
@@ -40,7 +40,9 @@
   (var want false)
   (var i 0)
   (while (< i (length defs))
-    (def h (get (get defs i) :hint))
+    (def info (get defs i))
+    (if (typed-kw? (get info :spec-return)) (set want true))
+    (def h (get info :hint))
     (if (dictionary? h)
       (do
         (if (typed-kw? (get h :returns)) (set want true))
