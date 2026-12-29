@@ -80,7 +80,7 @@ def main():
     if args.jit:
         for target in ("direct-jit-indexed", "direct-jit-capture", "direct-jit-feedback",
                        "direct-jit-vector-update", "direct-jit-copy", "direct-jit-regions", "direct-jit-counted",
-                       "direct-jit", "wpo-jit-report", "build-profiles",
+                       "direct-jit", "wpo-jit-copy", "wpo-jit-report", "build-profiles",
                        "install-aot"):
             run(target, [*make, "-s", "test-" + target])
     else:

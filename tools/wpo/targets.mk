@@ -75,7 +75,11 @@ test-wpo-nested-induction: $(NATIVE_TEST_RUNTIME)
 	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-nested-induction.py $(ARGS)
 
 .PHONY: bench-wpo-storage
-.PHONY: bench-wpo-jit-modes test-wpo-jit-report
+.PHONY: bench-wpo-jit-modes test-wpo-jit-report test-wpo-jit-copy
+test-wpo-jit-copy: $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STATIC_LIBRARY)
+	@test "$(DIRECT_JIT_LOOPS)" = 1 && test "$(NATIVE_EXECUTORS)" = 1 && test -z '$(RUN)' || { echo "requires DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 on macOS ARM64" >&2; exit 1; }
+	$(PYTHON) -B test/wpo-jit-copy.py --vm "$(BENDER_TARGET)"
+
 test-wpo-jit-report:
 	$(PYTHON) -B bench/test_wpo_jit_report.py
 

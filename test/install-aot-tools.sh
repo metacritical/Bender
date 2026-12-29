@@ -137,10 +137,16 @@ case "$(uname -s):$(uname -m)" in
         test -s "$tools/wpo/early-machine-chain-vm.ben"
         test -s "$tools/wpo/aot-join-frame.ben"
         test -s "$tools/wpo/loop-array-indices.ben"
+        test -s "$tools/loop-executor-jit-copy.ben"
         # Emit and link with only the installed modules, public headers
         # and static runtime. This catches accidental private includes.
         mkdir chain-test
         ln -s "$tools" tools
+        BENDER_WPO_JIT_COPY=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/loop-executor :as lx :exit true)
+          (def d (disasm (fn [src dst]
+            (def n (length dst)) (for i 0 n (put dst i (src i))) dst)))
+          (assert (string/find "bender_native_jit_copy(f,d,s,2)" (lx/emit 7 d)))'
         cp "$here/test/wpo-pair-join-machine.ben" chain-test/join.ben
         "$prefix/bin/bender" --no-jit -e '(import ./chain-test/join :as j :exit true) (j/emit) nil'
         BENDER_WPO_PAIR_JOINS=1 "$prefix/bin/bender" --no-jit -e '

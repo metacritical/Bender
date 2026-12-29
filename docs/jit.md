@@ -142,6 +142,28 @@ The [held-out copy comparison](benchmarks.md#counted-array-copies-in-the-jit)
 recorded 362,849 JIT entries for Fannkuch 9 and zero copy entries for
 Mandelbrot and spectral norm. Static native WPO led on all three inputs.
 
+The AI-authored linked-copy experiment adds a separate build switch,
+`BENDER_WPO_JIT_COPY=1`. A selected boxed WPO executor can request a batch
+at a matching header before it runs the ordinary strip. The VM still defers
+to the executor. A refusal leaves the strip intact. A completed batch
+continues at the original jump; an interrupted batch hands the already
+charged call or jump back to the VM. The `direct-linked-copy` diagnostic
+counts completed work within `direct-copy`; do not add the two totals.
+Active work profiling disables this path.
+
+On Apple Silicon with Clang and Python 3, use a clean checkout:
+
+```sh
+make clean
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 all
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-direct-jit-copy test-wpo-jit-copy test-wpo-jit-report
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 bench-wpo-jit-modes ARGS="--array-copy --linked-copy --only fannkuch --blocks 12 --out ../linked-copy-results"
+```
+
+Use a new results directory. When a trained build emits a linked site,
+scoring the combined mode requires completed linked copies in both the
+timed image's diagnostic run and the separate native retirement probe.
+
 In generated images, `BENDER_JIT_LOOPS=1 BENDER_JIT_CAPTURE_BOUND=1`
 allows a scalar loop to load its numeric upper bound from a closure.
 The AI-authored guard rereads that value from a detached environment
