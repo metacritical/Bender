@@ -440,26 +440,11 @@
       nil))
   (def s1b-ext (if s1b-opts ((s1b-fn 'make-ext) s1b-opts) nil))
   (if s1b-ext ((s1b-fn 'plan-tails) s1b-ext s1b-opts) nil)
-  # Matched v2 observations give boxed call sites a separate growth budget.
-  # The legacy planner and executors owned by other emitters keep their paths.
-  (def inline-feedback
-    (if loop-executor/s1a-on
-      (if (if observations (next observations) false)
-        (if (> (feedback :budget) 0)
-          {:budget (min 256 (feedback :budget))
-           :observations observations :call-map call-map
-           :rank (((array-region-module "wpo/inline-feedback.ben") 'rank) :value)
-           :executors (filter (fn [id]
-                        (if (get raw-selected id) false
-                          (if (get captured-plans id) false (not (get private-plans id)))))
-                        executors)
-           :skip-names [native-direct-names ffi-alias-names]}))))
   (def s1a-plan
     (if loop-executor/s1a-on
       ((get (get (s1a-module) 'plan) :value)
         {:defs defs :executors executors :executor-keys executor-keys
          :profile-index profile-index :name-ids name-ids
-         :feedback inline-feedback
          :ext s1b-ext
          :shape (if s1b-ext (s1b-ext :shape) nil)
          :shape-key->id (if s1b-ext (s1b-ext :shape-key->id) nil)
@@ -722,13 +707,20 @@
   (def unboxed
     (if (= "1" (os/getenv "BENDER_WPO_UNBOXED"))
       (array-region-module "native-unboxed-calls.ben")))
+  (def rank-inline
+    (if (if s1a-plan (if observations (next observations) false) false)
+      (if (> (feedback :budget) 0)
+        (((array-region-module "wpo/inline-feedback.ben") 'rank) :value))))
+  (def boxed-executors
+    (if (if unboxed true rank-inline)
+      (filter (fn [id]
+                (not (find identity [(get light-set id) (get-in mutual-plan [:reps id]) (get captured-plans id)
+                                    (get raw-selected id) (get private-plans id) (get s4-ids id) (get s1a-shape id)])))
+              executors)))
   (def unboxed-sites
     (if unboxed
       (((unboxed 'plan) :value)
-        cout defs (filter (fn [id]
-                       (not (find identity [(get light-set id) (get-in mutual-plan [:reps id]) (get captured-plans id)
-                                           (get raw-selected id) (get private-plans id) (get s4-ids id) (get s1a-shape id)])))
-                    executors)
+        cout defs boxed-executors
         call-map
         (fn [id]
           (def light (get (light-plan :rep) id))
@@ -738,6 +730,41 @@
             body (body :code-id)
             (get executor-keys id) id
             (get s1a-shape id) id)))))
+  # AI-authored: rank only the boxed call ladder's remaining sites. Its
+  # selected inlines may replace boxed helper calls; keep the helper bodies
+  # available to the strip resolver above.
+  (if rank-inline
+    (do
+      (def descriptor-keys (merge @{} executor-keys))
+      (var id (next s4-ids))
+      (while id
+        (put descriptor-keys id (native-gen/key-of loop-executor/primitive-constant? (get-in defs [id :d])))
+        (set id (next s4-ids id)))
+      (def sites (s1a-plan :sites))
+      (def plan
+        ((get (get (s1a-module) 'plan) :value)
+          {:defs defs :executors executors :executor-keys descriptor-keys :name-ids name-ids
+           :shape-key->id ((helper-fn 'shape-keys) defs s1a-shape)
+           :feedback {:budget (min 256 (feedback :budget)) :observations observations
+                      :rank rank-inline :executors boxed-executors :call-map call-map
+                      :inline-sites sites :unboxed-sites unboxed-sites
+                      :skip-names [native-direct-names ffi-alias-names]}}))
+      (buffer/push-string cout (plan :c))
+      (def shape-ids (sort (keys (plan :shape))))
+      (var i 0)
+      (while (< i (length shape-ids))
+        (put s1a-shape (shape-ids i) true)
+        (array/push executors (shape-ids i))
+        (++ i))
+      (def planned (plan :sites))
+      (set id (next planned))
+      (while id
+        (put sites id (merge @{} (get sites id @{}) (planned id)))
+        (set id (next planned id)))
+      (set i 0)
+      (while (< i (length (plan :lines)))
+        (print ((plan :lines) i))
+        (++ i))))
   (timing/finish timings stage-start "executor-call-plan" (length defs))
   (set stage-start (timing/start timings))
   (each id executors

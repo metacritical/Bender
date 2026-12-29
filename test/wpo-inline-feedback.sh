@@ -3,8 +3,9 @@
 # the native runtime: BENDER_TOOLS="$PWD/tools" sh test/wpo-inline-feedback.sh
 set -eu
 root=$(mktemp -d "$PWD/build/wpo-inline-feedback.XXXXXXXX")
-bender=$PWD/build/bender
+bender=${BENDER:-$PWD/build/bender}
 src=$PWD/test/fixtures/wpo-inline-feedback.ben
+ownership=$PWD/test/fixtures/wpo-inline-ownership.ben
 export BENDER_TOOLS="${BENDER_TOOLS:-$PWD/tools}"
 export XDG_CACHE_HOME="$root/cache" BENDER_JIT=off BENDER_AUTO_PGO_MIN_CALLS=1
 export BENDER_WPO_BUDGET=24 BENDER_WPO_INCREMENTAL=0 BENDER_NATIVE_S1A=1
@@ -79,4 +80,43 @@ build >rejected.log 2>&1
 grep -q 'profile and workload checksum mismatch' rejected.log
 cmp cold.c app-native/native.c
 cmp cold-continuations.txt app-native/native-continuations.txt
+
+src=$ownership
+export BENDER_WPO_UNBOXED=1 BENDER_NATIVE_SCALAR_STRIPS=1 BENDER_NATIVE_LOOP_STRIP=1
+for scenario in overlap strip; do
+    # Separate output paths give each case an independent profile history.
+    mkdir "$scenario"
+    cd "$scenario"
+    build >cold.log 2>&1
+    oracle "$scenario" 384 3 train >expected
+    BENDER_WPO_TRAIN_VM=1 ./app "$scenario" 384 3 train </dev/null >actual
+    cmp expected actual
+    cp app-native/native.c cold.c
+    build >trained.log 2>&1
+    grep -q 'WPO feedback accepted' trained.log
+    test "$(grep -c '^wpo-inline ' trained.log)" -eq 1
+    case $scenario in
+    overlap)
+        # The earlier, hotter numeric site has an unboxed call before and
+        # after training. The cooler boxed site should get the whole budget.
+        grep -q 'WPO shared unboxed numeric call' cold.c
+        grep -q 'WPO shared unboxed numeric call' app-native/native.c
+        grep '^wpo-inline .* ownership-text calls=384 ' trained.log
+        ;;
+    strip)
+        # A hot boxed inline must leave the helper-backed loop strip intact.
+        grep '^wpo-inline .* ownership-constant calls=384 ' trained.log
+        id=$(awk '/^wpo-inline / { print $2 }' trained.log)
+        grep -q "NXLS_STRICT_FP int32_t nxls_nx_${id}_" cold.c
+        grep -q "NXLS_STRICT_FP int32_t nxls_nx_${id}_" app-native/native.c
+        ;;
+    esac
+    oracle "$scenario" 197 5 unseen >expected
+    for deopt in 0 1; do
+        BENDER_NO_PROFILE=1 BENDER_NATIVE_FORCE_DEOPT=$deopt ./app "$scenario" 197 5 unseen </dev/null >actual
+        cmp expected actual
+    done
+    cd "$root"
+done
+echo 'WPO inline feedback: unboxed ownership and helper-backed strip preservation passed'
 echo 'WPO inline feedback: budget ranking, held-out calls and fallback emission passed'

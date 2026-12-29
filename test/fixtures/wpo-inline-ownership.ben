@@ -1,0 +1,32 @@
+# AI-authored linked cases: a competing unboxed site and a helper-backed strip.
+(defn ownership-number [x]
+  (+ (* x x) 2))
+
+(defn ownership-text [x]
+  (if (= x "unseen") 7 1))
+
+(defn ownership-constant []
+  13)
+
+(defn ownership-overlap [n split x text]
+  (var sum 0)
+  (var i 0)
+  (while (< i n)
+    (+= sum (ownership-number x))
+    (when (< i split) (+= sum (ownership-text text)))
+    (++ i))
+  sum)
+
+(defn ownership-strip [n]
+  (var sum 0)
+  (var i 0)
+  (while (< i n)
+    (+= sum (ownership-constant))
+    (++ i))
+  sum)
+
+(def args (dyn :args))
+(if (= "strip" (args 1))
+  (print (ownership-strip (scan-number (args 2))))
+  (print (ownership-overlap 512 (scan-number (args 2))
+                            (scan-number (args 3)) (args 4))))

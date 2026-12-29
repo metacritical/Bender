@@ -18,7 +18,7 @@
 (def defs [{:d d} {:d (disasm leaf)}])
 (def opts {:defs defs :executors [0] :executor-keys {} :name-ids {"leaf" [1]}})
 (def plain (plan opts))
-(defn plan-with [edges static-targets &opt budget]
+(defn plan-with [edges static-targets &opt budget owners]
   (def calls (array/new-filled n nil))
   (eachp [i edge] edges (put calls (pc i) edge))
   (def info {:words (d :bytecode-words) :calls 1 :training :vm :signatures :open
@@ -26,8 +26,8 @@
              :receivers (array/new-filled n nil)})
   (def sites {0 (v2/match-sites d (v2/validate info))})
   (plan (assoc opts :feedback
-    {:budget (or budget 24) :observations sites :executors [0] :rank inline-feedback/rank
-     :call-map {0 static-targets} :skip-names []})))
+     (merge {:budget (or budget 24) :observations sites :executors [0] :rank inline-feedback/rank
+             :call-map {0 static-targets} :skip-names []} (or owners {})))))
 
 (def equal-targets {(pc 0) 1 (pc 1) 1})
 (def equal-counts [["leaf" 128 0] ["leaf" 128 0]])
@@ -35,7 +35,15 @@
 (assert (get-in chosen [:sites 0 (pc 0)]) "equal weights use original-PC order")
 (assert (nil? (get-in chosen [:sites 0 (pc 1)])) "second site would exceed the budget")
 (assert (get-in (plan-with [["leaf" 128 0] ["leaf" 192 0]] equal-targets)
-                [:sites 0 (pc 1)]) "the higher count wins")
+                 [:sites 0 (pc 1)]) "the higher count wins")
+(each owners [{:unboxed-sites {0 {(pc 0) true}}}
+              {:inline-sites {0 {(pc 0) {:fn "legacy-inline"}}}}]
+  (def after-owner (plan-with equal-counts equal-targets 24 owners))
+  (assert (nil? (get-in after-owner [:sites 0 (pc 0)])) "an earlier owner keeps its site")
+  (assert (get-in after-owner [:sites 0 (pc 1)]) "the next site gets the full budget"))
+(assert (get-in (plan-with equal-counts equal-targets 24
+                           {:inline-sites {0 {(pc 0) {:helper true}}}})
+                [:sites 0 (pc 0)]) "feedback may replace a helper in the boxed call ladder")
 (each [edges targets budget]
   [[[:open ["leaf" 2147483647 0]] equal-targets nil]
    [[nil ["leaf" 63 0]] equal-targets nil]
