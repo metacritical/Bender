@@ -1,0 +1,124 @@
+# AI-authored regressions for raw, same-source Spec candidate names.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/spec-candidates :as candidates :exit true)
+(start-suite)
+
+(def target @{:source "main" :name "kernel" :d (disasm (fn [v i] (in v i)))})
+(def prefix `(import bender.clj.spec :as sp)
+             (import bender.spec.tester :as tests)
+             (defn kernel [v i] (in v i))`)
+(def leaves `(sp/def ::private/input (sp/tvec :s32))
+             (sp/def :input-alias :private/input)
+             (sp/def :index (tests/integers -3 7))
+             (sp/def ::output (sp/tvec :f64))
+             (sp/def :result :output)`)
+(def named-cat `(sp/def :args-terminal (sp/cat :v ::input-alias :i :index))
+                (sp/def :args :args-terminal)
+                (sp/fdef kernel :args :args :ret :result)`)
+(def named-tuple `(sp/def :args (sp/tuple :input-alias :index))
+                  (sp/fdef kernel :args :args :ret ::result)`)
+(def direct-fields `(sp/fdef kernel :args (sp/tuple :input-alias :index) :ret :result)`)
+(def direct-cat `(sp/fdef kernel :args (sp/cat :v :input-alias :i :index) :ret :result)`)
+(def direct `(sp/fdef kernel :args (sp/tuple (sp/tvec :s32) (tests/integers -3 7))
+                            :ret (sp/tvec :f64))`)
+
+(defn prepare [body &opt other]
+  (def sources @{"main" (parse-all (string prefix body))})
+  (when other (put sources "other" (parse-all other)))
+  (candidates/prepare @[target] sources))
+
+(defn nomination [result]
+  [(get-in result [:arrays 0 :hint :params 0])
+   (get-in result [:ranges 0 1])
+   (get-in result [:arrays 0 :spec-return])])
+
+(def old-setting (os/getenv "BENDER_WPO_SPEC_NAMES"))
+(os/setenv "BENDER_WPO_SPEC_NAMES" "0")
+(def expected (nomination (prepare direct)))
+(assert (= [:s32-array [-3 7 false] :f64-array] expected))
+(assert (= [nil nil nil] (nomination (prepare (string leaves named-cat)))))
+
+(os/setenv "BENDER_WPO_SPEC_NAMES" "1")
+(each body [named-cat named-tuple direct-fields direct-cat]
+  (assert (= expected (nomination (prepare (string leaves body)))) body))
+(assert (nil? (target :hint)))
+(assert (nil? (target :spec-return)))
+(assert (= expected (nomination (prepare direct))))
+(assert (= [:s32-array nil :f64-array]
+           (nomination
+             (prepare (string leaves
+               `(sp/def :args (sp/tuple :input-alias int?))
+                 (sp/fdef kernel :args :args :ret :result)`))))
+  "a named tuple may retain an opaque predicate in a fixed slot")
+
+(each body [`(sp/def :args (sp/tuple :unknown (tests/integers -3 7)))
+              (sp/fdef kernel :args :args :ret int?)`
+            `(sp/fdef kernel :args :args :ret int?)
+              (sp/def :args (sp/tuple (sp/tvec :s32) int?))`
+            `(sp/def :args (sp/tuple :late int?))
+              (sp/def :late (sp/tvec :s32))
+              (sp/fdef kernel :args :args :ret int?)`
+            `(sp/def :a :b) (sp/def :b :a)
+              (sp/fdef kernel :args :b :ret int?)`
+            `(sp/def :a :a)
+              (sp/fdef kernel :args :a :ret int?)`
+            `(sp/def :args (if condition (sp/tuple (sp/tvec :s32) int?) (error "dynamic")))
+              (sp/fdef kernel :args :args :ret int?)`
+            `(sp/def :args (sp/cat :v (sp/tvec :s32) :v (tests/integers -3 7)))
+              (sp/fdef kernel :args :args :ret int?)`
+            `(do (sp/def :args (sp/tuple (sp/tvec :s32) int?)))
+              (sp/fdef kernel :args :args :ret int?)`]
+  (assert (= [nil nil nil] (nomination (prepare body))) body))
+
+(each mutation [`(sp/def :private/input (sp/tvec :f32))`
+                `(do (sp/def ::private/input (sp/tvec :f32)))`
+                `(sp/def (keyword "private/input") (sp/tvec :f32))`
+                `(def register sp/def) (register :private/input (sp/tvec :f32))`
+                `(def sp/def some-other-fn)`
+                `(def [sp/tvec] value)`
+                `(import ./other :as sp)`
+                `(import ./other :prefix "sp/t")`
+                `(import bender.clj.spec :as new-sp)`]
+  (assert (nil? (first (nomination (prepare (string leaves direct-fields mutation)))))
+          mutation))
+(assert (nil? (first (nomination
+  (prepare (string leaves direct-fields)
+           `(import bender.clj.spec :as spec) (spec/def :private/input (spec/tvec :f32))`)))))
+(assert (= [nil nil nil] (nomination (prepare direct-fields (string prefix leaves))))
+  "references cannot resolve to a different source")
+
+(assert (= [:s32-array nil :f64-array]
+           (nomination
+             (prepare `(sp/def :dynamic (error "never evaluate source"))
+                       (sp/fdef kernel :args (sp/tuple (sp/tvec :s32) :dynamic) :ret (sp/tvec :f64))`)))
+  "unsupported names do not erase independent literal nominations")
+(assert (= [nil nil :f64-array]
+           (nomination
+             (prepare (string leaves
+               `(sp/fdef kernel :args (sp/cat :x unknown-width :v :input-alias) :ret :result)`))))
+  "an unproven cat width prevents name-derived field positions")
+(assert (= [nil nil nil]
+           (nomination
+             (prepare (string leaves
+               `(sp/fdef kernel :args (sp/tuple int? int?) :ret :index)`))))
+  "integer ranges are never nominated for returns")
+
+(def chain (buffer `(sp/def :input-0 (sp/tvec :s32))`))
+(for i 1 17
+  (buffer/format chain "(sp/def :input-%d :input-%d)\n" i (- i 1)))
+(assert (= :s32-array (first (nomination
+  (prepare (string chain `(sp/fdef kernel :args (sp/tuple :input-15 int?) :ret int?)`))))))
+(assert (= [nil nil nil] (nomination
+  (prepare (string chain `(sp/fdef kernel :args (sp/tuple :input-16 int?) :ret int?)`))))
+  "the alias hop budget fails closed")
+
+(def over-budget @{"main" (parse-all (string prefix leaves direct-fields))
+                   "large" (array/new-filled 65536 nil)})
+(assert (= [nil nil nil] (nomination (candidates/prepare @[target] over-budget)))
+  "the syntax-census budget fails closed regardless of source iteration order")
+(put over-budget "main" (parse-all (string prefix direct)))
+(assert (= expected (nomination (candidates/prepare @[target] over-budget)))
+  "name-census exhaustion leaves direct candidates intact")
+
+(os/setenv "BENDER_WPO_SPEC_NAMES" old-setting)
+(end-suite)
