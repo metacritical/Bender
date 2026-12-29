@@ -66,9 +66,13 @@ def check(base):
         print(mode, "held-out hits/misses/ordinary byte reads:", hits, misses, byte_reads)
     # Both extrema must have exact support. Intermediate lengths and an
     # index valid only at the longer length go through the original ladder.
+    # This code-generation option belongs to the build identity. Start a
+    # fresh training epoch, then keep it constant over the whole group.
+    env["BENDER_NATIVE_TWO_LENGTH_READ"] = "1"
+    build(0)
     for mode in ("vary", "resize", "three"):
         assert run(exe, mode, BENDER_WPO_TRAIN_VM="1") == oracle(mode)
-        build(0 if mode == "three" else 4, BENDER_NATIVE_TWO_LENGTH_READ="1")
+        build(0 if mode == "three" else 4)
         if mode == "three":
             assert profile(mode) == (0, 0, 4500)
         else:
@@ -78,7 +82,6 @@ def check(base):
                        BENDER_NATIVE_NO_CONTINUATION="1") == oracle("bounds")
             assert run(exe, mode, BENDER_NO_PROFILE="1", BENDER_GC_VERIFY="1",
                        BENDER_HEAP_VERIFY="1") == oracle(mode)
-            build(0, BENDER_NATIVE_TWO_LENGTH_READ="1", BENDER_NATIVE_TRAINED_READ="0")
     build(0, BENDER_NATIVE_BYTE_READ="0", BENDER_NATIVE_TRAINED_READ="0")
     assert profile("held") == (0, 0, 0)
 
