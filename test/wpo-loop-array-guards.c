@@ -153,7 +153,9 @@ static void index_guard(BenderFunction *fn) {
         unsigned op = *word & 255u;
         if (op == JOP_PUT && !store) store = word;
         if (op == JOP_IN && !read) read = word;
-        if (!store && (op == JOP_GET_INDEX || op == JOP_PUT_INDEX)) last_commit = word;
+        /* The total read can be a GET with a loaded key or an immediate GET. */
+        if (!store && (op == JOP_GET || op == JOP_GET_INDEX || op == JOP_PUT_INDEX))
+            last_commit = word;
     }
     assert(store && read && last_commit && last_commit < store);
     bender_vm.fiber = f;
@@ -171,7 +173,8 @@ static void index_guard(BenderFunction *fn) {
     assert(LOOP_ARRAY_INDEX_CODE.execute(f, d, &pc) == BENDER_NATIVE_VM);
     assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
     assert(!fesetenv(&saved));
-    assert(pc == store && bender_fiber_frame(f)->pc == last_commit);
+    assert(pc == store);
+    assert(bender_fiber_frame(f)->pc == last_commit);
     assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS) == allocations + 2);
     bender_collect();
     Bender *slots = f->data + f->frame;
