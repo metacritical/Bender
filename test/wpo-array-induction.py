@@ -19,11 +19,13 @@ SWITCH = "BENDER_WPO_ARRAY_INDUCTION"
 MARKER = b"/* array induction index */"
 
 
-def qualify(work, commit_probe=False):
+def qualify(work, commit_probe=False, decode=False):
     (work / "cache").mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_", "WPO_"))}
     env.update(BENDER_NO_PROFILE="1", BENDER_JIT="off", BENDER_TOOLS=str(ROOT / "tools"),
                BENDER_PATH=str(ROOT / "lib"), XDG_CACHE_HOME=str(work / "cache"), TMPDIR=str(work))
+    if decode:
+        env["BENDER_WPO_RANGE_DECODE"] = "1"
 
     def run(*cmd, **settings):
         result = subprocess.run(cmd, capture_output=True, cwd=work, env={**env, **settings}, timeout=120)
@@ -49,6 +51,8 @@ def qualify(work, commit_probe=False):
     on = build("on", **{SWITCH: "1"})
     assert off[2] == on[2] and MARKER not in off[1] and MARKER in on[1]
     for enabled, (exe, code, manifest) in enumerate((off, on)):
+        if decode:
+            assert b"!nxls_decode_(" in code and b"!nxls_inrange_(" not in code
         for args, oracle in expected.items():
             for settings in ({}, FORCED, {"BENDER_HEAP_VERIFY": "1", "BENDER_GC_VERIFY": "1"},
                              {"BENDER_QUANTUM_REFILL": "0"}, {"BENDER_QUANTUM_REFILL": "1"}):
@@ -82,15 +86,16 @@ def qualify(work, commit_probe=False):
     # No WPO must suppress the experiment even when the caller opts in.
     run(CLI, "build", SOURCE, "--production", "--no-wpo", "--no-pgo", "--no-jit",
         "-o", work / "plain", **{SWITCH: "1"})
-    assert MARKER not in (work / "plain-native/native.c").read_bytes()
+    plain = (work / "plain-native/native.c").read_bytes()
+    assert MARKER not in plain and b"NXLS_RANGE_DECODE" not in plain
     assert run(work / "plain").stdout == expected[()]
     print("PASS ordinary-array induction, mutation order, aliases, scheduler, GC and forced fallback")
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in ([], ["--commit-probe"]) or not __debug__:
-        raise SystemExit("run with assertions enabled and optional --commit-probe")
+    if set(sys.argv[1:]) - {"--commit-probe", "--decode"} or not __debug__:
+        raise SystemExit("run with assertions enabled and optional --commit-probe and --decode")
     if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
         raise SystemExit("requires macOS arm64")
     with tempfile.TemporaryDirectory(dir=ROOT / "build") as scratch:
-        qualify(Path(scratch), "--commit-probe" in sys.argv)
+        qualify(Path(scratch), "--commit-probe" in sys.argv, "--decode" in sys.argv)
