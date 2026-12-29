@@ -1,0 +1,244 @@
+"""AI-authored standalone tests for exporting named Spec evidence."""
+import contextlib
+import hashlib
+import io
+import json
+from pathlib import Path
+import runpy
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+export = runpy.run_path(str(ROOT / "bench/wpo_spec_report.py"))["export"]
+MISSING = object()
+PANELS = ("valid", "range", "receiver", "result-f64", "result-array")
+
+
+def records():
+    def digest(label):
+        return hashlib.sha256(label.encode()).hexdigest()
+
+    revision = "e96d7a34352b4def4ec50f24917ec8d7bcdd8d07"
+    compiler = f"1.0.0-dev-{revision[:9]}"
+    hashes = {name: digest(name) for name in ("bender", "libbender.a", "bender.h")}
+    make = ["make", "NATIVE_EXECUTORS=1"]
+    build = dict(revision=revision, compiler=compiler, sha256=hashes, commands=[
+        make + ["clean"], make + ["-j6", "all"],
+        make + ["bench-wpo-spec-names", 'ARGS="$$SPEC_RESULTS/names.json"'],
+    ])
+    disabled, enabled = digest("disabled native"), digest("enabled native")
+    run = dict(revision=revision, compiler=compiler, sha256=hashes["bender"],
+               fixture=digest("fixture"), iterations=2_000_000,
+               binaries={arm: digest(arm) for arm in ("on", "off")},
+               native={"absent": disabled, "disabled": disabled, "enabled": enabled,
+                       "spec-off": disabled, "wpo-off": digest("wpo-off")},
+               probe=enabled, panels={})
+    for name in PANELS:
+        miss = name in ("receiver", "result-array")
+        counts = dict(refused=2_000_001 if miss else 0, exits=0 if miss else 1, interrupts=0)
+        result = name.startswith("result-")
+        if not result:
+            counts.update({"active": int(name == "valid"), "range-refused": int(name == "range"),
+                           "generic-active": int(name == "range")})
+        blocks = [dict(off=2.5, on=1.25) if i % 2 == 0 else dict(on=1.25, off=2.5)
+                  for i in range(8)]
+        blocks[6]["on"] = 2.5  # a tie
+        blocks[7]["on"] = 3    # a loss and a JSON integer timing
+        run["panels"][name] = dict(strip="nxls_nx_131_3" if result else "nxls_nx_125_1",
+                                   counts=counts, blocks_ms=blocks, median_ms=dict(off=2.5, on=1.25), wins=6)
+    return build, run
+
+
+class NamesReportTest(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.directory = Path(work.name)
+        self.destination = self.directory / "report.csv"
+
+    def write_records(self, build, run):
+        for name, record in (("build", build), ("names", run)):
+            (self.directory / f"{name}.json").write_text(json.dumps(record), encoding="utf-8")
+
+    def export_names(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            export(self.directory, self.destination, names=True)
+
+    def assert_rejected(self):
+        with self.assertRaises(ValueError):
+            self.export_names()
+        self.assertFalse(self.destination.exists())
+
+    def assert_bad_fields(self, cases):
+        for path, value in cases:
+            with self.subTest(path=path, value=value):
+                build, run = records()
+                obj = {"build": build, "run": run}
+                for key in path[:-1]:
+                    obj = obj[key]
+                if value is MISSING:
+                    del obj[path[-1]]
+                else:
+                    obj[path[-1]] = value
+                self.write_records(build, run)
+                self.assert_rejected()
+
+    def test_csv_and_launch_order(self):
+        build, run = records()
+        self.write_records(build, run)
+        self.export_names()
+        expected = ["revision,experiment,n,block,position,arm,elapsed_ms"]
+        pairs = [("off,2.500000", "on,1.250000"), ("on,1.250000", "off,2.500000")] * 3
+        pairs.extend([("off,2.500000", "on,2.500000"), ("on,3.000000", "off,2.500000")])
+        for case in PANELS:
+            for block, pair in enumerate(pairs, 1):
+                for position, sample in enumerate(pair, 1):
+                    expected.append(f"{build['revision']},spec-names-{case},2000000,{block},{position},{sample}")
+        self.assertEqual(self.destination.read_bytes(), ("\n".join(expected) + "\n").encode())
+
+    def test_hit_can_refuse_or_interrupt(self):
+        build, run = records()
+        run["panels"]["valid"]["counts"].update(refused=2, interrupts=1, active=3)
+        run["panels"]["range"]["counts"].update(
+            {"refused": 2, "interrupts": 1, "range-refused": 4, "generic-active": 3})
+        run["panels"]["result-f64"]["counts"].update(refused=2, interrupts=1)
+        self.write_records(build, run)
+        self.export_names()
+
+    def test_invalid_schema_identity_and_hashes(self):
+        self.assert_bad_fields([
+            (("build", "extra"), 0),
+            (("build", "revision"), ""),
+            (("build", "compiler"), "1.0.0-012345678"),
+            (("build", "compiler"), False),
+            (("build", "commands"), "make"),
+            (("build", "commands", 2, 3), 'ARGS="wrong.json"'),
+            (("build", "sha256", "libbender.a"), MISSING),
+            (("build", "sha256", "bender.h"), "A" * 64),
+            (("run", "panels"), []),
+            (("run", "panels", "invalid"), {}),
+            (("run", "panels", "range"), MISSING),
+            (("run", "revision"), "b" * 40),
+            (("run", "compiler"), "2.0.0-e96d7a343"),
+            (("run", "sha256"), "0" * 64),
+            (("run", "iterations"), 2_000_000.0),
+            (("run", "fixture"), MISSING),
+            (("run", "fixture"), None),
+            (("run", "binaries", "on"), "short"),
+            (("run", "binaries", "probe"), "0" * 64),
+            (("run", "native", "wpo-off"), MISSING),
+            (("run", "native", "wpo-off"), "g" * 64),
+        ])
+
+    def test_invalid_flag_controls(self):
+        _, run = records()
+        enabled, disabled = (run["native"][name] for name in ("enabled", "disabled"))
+        self.assert_bad_fields([
+            (("run", "probe"), disabled),
+            (("run", "binaries", "on"), run["binaries"]["off"]),
+            (("run", "native", "absent"), enabled),
+            (("run", "native", "spec-off"), enabled),
+            (("run", "native", "wpo-off"), enabled),
+            (("run", "native", "wpo-off"), disabled),
+        ])
+        build, run = records()
+        run["native"]["enabled"] = run["probe"] = disabled
+        self.write_records(build, run)
+        self.assert_rejected()
+
+    def test_invalid_strip_names_and_counters(self):
+        valid = ("run", "panels", "valid")
+        result = ("run", "panels", "result-array")
+
+        def count(panel, key):
+            return ("run", "panels", panel, "counts", key)
+
+        self.assert_bad_fields([
+            (valid + ("strip",), 125),
+            (("run", "panels", "range", "strip"), "nxls_nx_125_1\n"),
+            (("run", "panels", "receiver", "strip"), "nxls_nx_125_2"),
+            (result + ("strip",), "nxls_nx_125_1"),
+            (valid + ("counts",), [0, 1, 0]),
+            (count("valid", "exits"), True),
+            (count("valid", "exits"), 0),
+            (count("valid", "active"), 0),
+            (count("valid", "active"), 2),
+            (count("valid", "range-refused"), 1),
+            (count("valid", "generic-active"), 1),
+            (count("range", "active"), 1),
+            (count("range", "range-refused"), 2),
+            (count("range", "generic-active"), 0),
+            (count("range", "generic-active"), 2),
+            (count("receiver", "refused"), 0),
+            (count("receiver", "active"), MISSING),
+            (count("receiver", "active"), 1),
+            (count("receiver", "range-refused"), 1),
+            (count("receiver", "generic-active"), 1),
+            (count("receiver", "interrupts"), 1),
+            (count("receiver", "exits"), 1),
+            (count("result-f64", "exits"), 0),
+            (count("result-f64", "refused"), -1),
+            (count("result-f64", "refused"), 0.0),
+            (count("result-array", "refused"), 0),
+            (count("result-array", "refused"), 2**64),
+            (count("result-array", "exits"), 1),
+            (count("result-array", "interrupts"), 1),
+            (count("result-array", "active"), 0),
+        ])
+        build, run = records()
+        for name in ("result-f64", "result-array"):
+            run["panels"][name]["strip"] = "nxls_nx_125_3"
+        self.write_records(build, run)
+        self.assert_rejected()
+
+    def test_invalid_timings(self):
+        panel = ("run", "panels", "valid")
+        sample = panel + ("blocks_ms", 0)
+        self.assert_bad_fields([
+            (panel + ("wins",), 6.0),
+            (panel + ("wins",), 8),
+            (panel + ("blocks_ms",), []),
+            (sample, dict(on=1.25, off=2.5)),
+            (sample, ["off", "on"]),
+            (sample + ("off",), MISSING),
+            (sample + ("extra",), 5),
+            (sample + ("on",), True),
+            (sample + ("on",), "1.25"),
+            (sample + ("on",), 0),
+            (sample + ("on",), float("nan")),
+            (sample + ("on",), float("inf")),
+            (sample + ("on",), 10**400),
+            (panel + ("median_ms", "off"), 3),
+            (panel + ("median_ms", "off"), MISSING),
+        ])
+
+    def test_duplicate_keys_at_any_depth(self):
+        build, run = records()
+        self.write_records(build, run)
+        for name, key, duplicated in (
+                ("build", '"revision":', '"revision":"", "revision":'),
+                ("names", '"refused": 0', '"refused": false, "refused": 0')):
+            with self.subTest(name=name):
+                path = self.directory / f"{name}.json"
+                original = path.read_text()
+                path.write_text(original.replace(key, duplicated, 1))
+                self.assert_rejected()
+                path.write_text(original)
+
+    def test_historical_forward_export(self):
+        build, _ = records()
+        blocks = [dict(off=2, on=1) if i % 2 == 0 else dict(on=1, off=2) for i in range(10)]
+        forward = dict(revision=build["revision"], compiler=build["compiler"],
+                       native_sha256=dict(off="off", on="on"), hits=400_000, misses=0,
+                       wins=10, median_ms=dict(off=2, on=1), blocks_ms=blocks)
+        (self.directory / "forward.json").write_text(json.dumps(forward), encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            export(self.directory, self.destination, forward=True)
+        lines = self.destination.read_text().splitlines()
+        self.assertEqual(len(lines), 21)
+        self.assertTrue(lines[1].endswith(",lexical-forward,400000,1,1,off,2.000000"))
+
+
+if __name__ == "__main__":
+    unittest.main()

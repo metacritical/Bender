@@ -3,18 +3,32 @@ import argparse
 import csv
 import json
 from pathlib import Path
+import re
 import statistics
+import sys
+
+
+def unique_object(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"duplicate JSON key: {key}")
+        obj[key] = value
+    return obj
 
 
 def export(directory, destination, storage=False, results=False, indices=False, variants=False,
            reuse=False, induction=False, nested=False, forward=False, shadow=False, names=False):
     def read(path):
-        return json.loads((directory / path).read_text())
+        return json.loads((directory / path).read_text(),
+                          object_pairs_hook=unique_object if names else None)
 
     build = read("forward.json" if forward else "build.json")
-    revision = build["revision"]
-    if not revision.startswith(build["compiler"].split("-")[-1]):
+    if names:
+        validate_names_build(build)
+    elif not build["revision"].startswith(build["compiler"].split("-")[-1]):
         raise ValueError("inconsistent compiler identity")
+    revision = build["revision"]
     rows = []
 
     def panel(label, n, blocks, medians, count):
@@ -68,25 +82,129 @@ def forward_panel(forward, panel):
     paired("lexical-forward", 400_000, forward, 10, panel)
 
 
+def exact_keys(obj, keys, label):
+    if not isinstance(obj, dict) or obj.keys() != keys:
+        raise ValueError(f"unexpected keys: {label}")
+
+
+def require_sha256(value, label):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise ValueError(f"invalid SHA-256: {label}")
+
+
+def validate_names_build(build):
+    exact_keys(build, {"revision", "compiler", "sha256", "commands"}, "build.json")
+    revision, compiler = build["revision"], build["compiler"]
+    if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("invalid named Spec revision")
+    if (not isinstance(compiler, str)
+            or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?-[0-9a-f]{4,40}", compiler)
+            or not revision.startswith(compiler.rsplit("-", 1)[1])):
+        raise ValueError("inconsistent named Spec compiler identity")
+    hashes = build["sha256"]
+    exact_keys(hashes, {"bender", "libbender.a", "bender.h"}, "build hashes")
+    for name, digest in hashes.items():
+        require_sha256(digest, name)
+    commands = build["commands"]
+    prefix = ["make", "NATIVE_EXECUTORS=1"]
+    measure = ["bench-wpo-spec-names", 'ARGS="$$SPEC_RESULTS/names.json"']
+    if (not isinstance(commands, list) or len(commands) < 3
+            or any(not isinstance(cmd, list) or cmd[:2] != prefix or len(cmd) < 3
+                   or any(not isinstance(arg, str) or not arg.strip() for arg in cmd)
+                   for cmd in commands)
+            or commands[0] != prefix + ["clean"] or commands[1][-1] != "all"
+            or prefix + measure not in commands[2:]):
+        raise ValueError("invalid named Spec build commands")
+
+
+def validate_name_counts(name, counts):
+    keys = {"refused", "exits", "interrupts"}
+    spec_keys = ("active", "range-refused", "generic-active")
+    has_spec = not name.startswith("result-")
+    if has_spec:
+        keys.update(spec_keys)
+    exact_keys(counts, keys, f"{name} counters")
+    if any(type(value) is not int or not 0 <= value < 2**64 for value in counts.values()):
+        raise ValueError(f"invalid named Spec counter: {name}")
+
+    refused, exits, interrupts = (counts[key] for key in ("refused", "exits", "interrupts"))
+    spec_counts = tuple(counts[key] for key in spec_keys) if has_spec else ()
+    completed = exits + interrupts
+    if name in ("receiver", "result-array"):
+        # Both typed receiver checks refuse before reaching a loop or a Spec range check.
+        if not refused or completed or any(spec_counts):
+            raise ValueError(f"inconsistent named Spec receiver guard: {name}")
+        return
+    if not exits:
+        raise ValueError(f"missing named Spec strip exit: {name}")
+    if not has_spec:
+        return
+
+    active, range_refused, generic = spec_counts
+    # Activation is counted once per call. Calls can refuse before activation or
+    # after it, but exits and interrupts require activation. Range refusal
+    # dispatches to the generic twin, whose outcome is counted by the same probe.
+    total = completed + refused
+    if name == "valid":
+        consistent = not range_refused and not generic and completed <= active <= total
+    else:
+        consistent = not active and completed <= generic <= range_refused <= total
+    if not consistent:
+        raise ValueError(f"inconsistent named Spec activation: {name}")
+
+
 def name_panels(build, run, panel):
+    exact_keys(run, {"revision", "compiler", "sha256", "fixture", "iterations",
+                     "binaries", "native", "probe", "panels"}, "names.json")
+    require_sha256(run["sha256"], "names compiler")
+    require_sha256(run["fixture"], "names fixture")
+    require_sha256(run["probe"], "names probe")
     native = run["native"]
-    panels = run["panels"]
+    binaries = run["binaries"]
+    exact_keys(native, {"absent", "disabled", "enabled", "spec-off", "wpo-off"}, "native builds")
+    exact_keys(binaries, {"on", "off"}, "timed binaries")
+    for hashes in (native, binaries):
+        for name, digest in hashes.items():
+            require_sha256(digest, name)
     if (run["revision"] != build["revision"] or run["compiler"] != build["compiler"]
-            or run["sha256"] != build["sha256"]["bender"] or run["iterations"] != 2_000_000
-            or native["enabled"] != run["probe"] or native["enabled"] == native["disabled"]
-            or native["absent"] != native["disabled"] or run["binaries"]["on"] == run["binaries"]["off"]
-            or set(panels) != {"valid", "range", "receiver", "result-f64", "result-array"}):
-        raise ValueError("inconsistent named Spec experiment")
+            or run["sha256"] != build["sha256"]["bender"]):
+        raise ValueError("inconsistent named Spec compiler")
+    if type(run["iterations"]) is not int or run["iterations"] != 2_000_000:
+        raise ValueError("invalid named Spec workload size")
+    # The literal control has no Spec-dependent lowering in this fixture.
+    if (native["absent"] != native["disabled"] or native["disabled"] != native["spec-off"]
+            or len({native["disabled"], native["enabled"], native["wpo-off"]}) != 3
+            or native["enabled"] != run["probe"] or binaries["on"] == binaries["off"]):
+        raise ValueError("inconsistent named Spec flag controls")
+
+    panels = run["panels"]
+    exact_keys(panels, {"valid", "range", "receiver", "result-f64", "result-array"}, "named Spec panels")
+    strips = {}
     for name, data in panels.items():
-        c = data["counts"]
-        strip = panels["result-f64" if name.startswith("result-") else "valid"]["strip"]
-        mismatch = name in ("receiver", "result-array")
-        if (any(type(v) is not int or v < 0 for v in c.values()) or data["strip"] != strip
-                or (mismatch and (not c["refused"] or c["exits"]))
-                or (not mismatch and not c["exits"])
-                or (name == "valid" and (not c["active"] or c["range-refused"] or c["generic-active"]))
-                or (name == "range" and (c["active"] or not c["range-refused"] or not c["generic-active"]))):
-            raise ValueError(f"inconsistent named Spec execution: {name}")
+        exact_keys(data, {"strip", "counts", "blocks_ms", "median_ms", "wins"}, name)
+        strip = data["strip"]
+        if not isinstance(strip, str) or not re.fullmatch(r"nxls_nx_(?:0|[1-9][0-9]*)_(?:0|[1-9][0-9]*)", strip):
+            raise ValueError(f"invalid named Spec strip: {name}")
+        root = "result-f64" if name.startswith("result-") else "valid"
+        if strips.setdefault(root, strip) != strip:
+            raise ValueError(f"mismatched named Spec strip: {name}")
+        validate_name_counts(name, data["counts"])
+
+        blocks = data["blocks_ms"]
+        if not isinstance(blocks, list) or len(blocks) != 8:
+            raise ValueError(f"invalid named Spec timing blocks: {name}")
+        if type(data["wins"]) is not int or not 0 <= data["wins"] <= len(blocks):
+            raise ValueError(f"invalid named Spec win count: {name}")
+        for timings in [data["median_ms"], *blocks]:
+            exact_keys(timings, {"on", "off"}, f"{name} timings")
+            if any(type(ms) not in (int, float) or not 0 < ms <= sys.float_info.max
+                   for ms in timings.values()):
+                raise ValueError(f"invalid named Spec timing: {name}")
+    bump_executor = strips["valid"].rsplit("_", 1)[0]
+    result_executor = strips["result-f64"].rsplit("_", 1)[0]
+    if bump_executor == result_executor:
+        raise ValueError("expected distinct named Spec executors")
+    for name, data in panels.items():
         paired("spec-names-" + name, run["iterations"], data, 8, panel)
 
 
