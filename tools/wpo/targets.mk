@@ -25,6 +25,8 @@ test-wpo-spec: $(NATIVE_TEST_RUNTIME)
 test-wpo-spec-report:
 	$(PYTHON) -B test/wpo-spec-report.py
 	$(PYTHON) -B bench/test_wpo_range_guards.py
+	$(PYTHON) -B bench/test_wpo_prefix_guards.py
+	$(PYTHON) -B bench/test_wpo_guard_report.py
 
 test-parallel-group: test-wpo-spec-report
 

@@ -33,6 +33,9 @@ make NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--out ../range-guards"
 make NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--shift --out ../range-shift"
 make NATIVE_EXECUTORS=1 test-wpo-range-decode
 make NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--decode --out ../range-decode"
+make NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--prefix --out ../range-prefix"
+python3 -B bench/wpo_guard_report.py decode ../range-decode ../range-decode.csv
+python3 -B bench/wpo_guard_report.py prefix ../range-prefix ../range-prefix.csv
 ```
 
 The `--shift` experiment requires `b55be46cc` in Git history. Both arms
@@ -50,10 +53,19 @@ it checks the exponent and fractional bits and produces the signed
 integer directly. Both paths keep the original double. The switch
 defaults off and `--no-wpo` clears it. The runner verifies the emitted
 bounds, zero policy and output slots, then relinks each timed source
-with separate counters. The small inputs must exercise speculation and
-agree on active, refused and generic counts before timing the large inputs.
+with separate counters. Both input sizes must exercise speculation in
+a changed strip and agree on active, refused and generic counts.
 The linked differential also checks fractional inputs, interruption,
 recovery and FP status against the VM.
+
+The `--prefix` control requires `1449bd497` in Git history. It checks
+the [numeric prefix](wpo-spec-progress.md) before a nested loop and
+requires matching completed reads in the active strips. The AI-authored
+offline verifier uses Python 3.9+ and Git with the captured commits. It
+checks the saved images and sources against their hashes, replays both
+sizes' probe logs and recalculates the 12 paired wins and medians before
+exporting the CSV. Zero-site workloads stay in `results.json` only.
+Run `make test-wpo-spec-report` for the offline regression tests.
 
 Examples assume `bender` is on `PATH`. From a checkout substitute
 `./build/bender`. Use `bender --help` for the
