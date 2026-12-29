@@ -21,13 +21,18 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def check_results(run, work):
+def check_results(run, work, output=None):
     # One linked consumer must handle both the candidate's layout and other
     # live results, without screening the producer's return value at the call.
     layouts = ("f64", "f32", "array")
     expected = {layout: run(CLI, "--no-jit", RESULT_SOURCE, layout, BENDER_NATIVE_EXECUTORS="0").stdout
                 for layout in layouts}
     assert all(value == b"200000 200000\n" for value in expected.values())
+    probes = {}
+    counts_by_layout = {}
+    # Match public --wpo --no-pgo selection for the separate probe binaries.
+    flags = {f"BENDER_WPO_{name}": "1" for name in
+             ("TVEC_BOUNDS", "NEST", "DIRECT", "STATE", "UNBOXED", "RECURSIVE", "SCALAR", "PGO")}
     for arm in ("off", "on", "strip-off"):
         enabled = arm != "off"
         exe = work / ("result-" + arm)
@@ -36,11 +41,12 @@ def check_results(run, work):
             ldflags += " -DBENDER_NATIVE_LOOP_STRIPS=0"
         built = run(CLI, "--aot", RESULT_SOURCE, "--native", "--no-auto-pgo", "--no-jit",
                     "--native-telemetry", "--ldflags", ldflags,
-                    "-o", exe, BENDER_WPO_SPEC=str(int(enabled)), BENDER_WPO_NOTES="1")
+                    "-o", exe, BENDER_WPO_SPEC=str(int(enabled)), BENDER_WPO_NOTES="1", **flags)
         note = b"wpo-spec candidate make-result ret=:f64-array requires live strip guard"
         assert (note in built.stderr) == enabled
         directory = work / (exe.name + "-native")
         code = (directory / "native.c").read_text()
+        probes[arm] = digest(directory / "native.c")
         mapping = (directory / "native-executors.txt").read_text().splitlines()
         ident, = (row.split()[0] for row in mapping if row.split()[1:] == ["update-result"])
         strips = re.findall(rf"int32_t (nxls_nx_{ident}_\d+)\(", code)
@@ -65,10 +71,58 @@ def check_results(run, work):
                 assert counts, result.stderr
                 refused, exits = map(int, counts.groups())
                 assert (exits > 0 if layout == "f64" else refused > 0 and exits == 0), result.stderr
+                counts_by_layout[layout] = dict(refused=refused, exits=exits)
     print("PASS Spec WPO results: caller strip hits, live kind refusals, and strip-off/forced-deopt VM parity")
+    if output:
+        measure_results(run, work, output, probes, counts_by_layout)
 
 
-def check(work, measure):
+def measure_results(run, work, output, probes, counters):
+    """Time matching and mismatched results on the same uninstrumented images."""
+    rev = run("git", "rev-parse", "HEAD").stdout.decode().strip()
+    version = run(CLI, "-v").stdout.decode().strip()
+    assert version.endswith("-" + run("git", "log", "-1", "--format=%h").stdout.decode().strip())
+    assert not run("git", "status", "--porcelain").stdout
+    n = 2_000_000
+    expected = f"{n} {n}\n".encode()
+    arms = ("off", "on")
+    builds = {}
+    for i, arm in enumerate(arms):
+        path = work / arm
+        run(CLI, "build", RESULT_SOURCE, "--wpo", "--no-pgo", "--no-jit", "--no-incremental",
+            "-o", path, BENDER_WPO_SPEC=str(i))
+        code = digest(work / (arm + "-native") / "native.c")
+        assert code == probes[arm], (arm, code, probes[arm])
+        builds[arm] = dict(binary=digest(path), native=code)
+    assert probes["off"] != probes["on"]
+
+    def sample(arm, layout):
+        start = time.perf_counter_ns()
+        result = run(work / arm, layout, str(n))
+        elapsed = (time.perf_counter_ns() - start) / 1e6
+        assert result.stdout == expected and b"loop-strip-probe " not in result.stderr, result
+        return elapsed
+
+    panels = {}
+    for layout in counters:
+        assert run(CLI, "--no-jit", RESULT_SOURCE, layout, str(n)).stdout == expected
+        for arm in arms:
+            sample(arm, layout)
+        blocks = [{arm: sample(arm, layout) for arm in (arms[::-1] if i % 2 else arms)}
+                  for i in range(8)]
+        medians = {arm: statistics.median(b[arm] for b in blocks) for arm in arms}
+        wins = sum(b["on"] < b["off"] for b in blocks)
+        panels[layout] = dict(blocks_ms=blocks, median_ms=medians, wins=wins)
+        print("Spec result", layout, medians, "wins", wins, flush=True)
+    report = dict(revision=rev, compiler=version, sha256=digest(CLI), iterations=n,
+                  fixture=digest(RESULT_SOURCE), builds=builds, check_size=200000,
+                  probes=counters, panels=panels)
+    with output.open("x") as dest:
+        json.dump(report, dest, indent=2)
+        dest.write("\n")
+
+
+def check(work, measure, results):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_"))}
     env.update(BENDER_NO_PROFILE="1", BENDER_PATH=str(ROOT / "lib"), BENDER_JIT="off",
                XDG_CACHE_HOME=str(work / "cache"), BENDER_NUM_THREADS="1")
@@ -79,6 +133,8 @@ def check(work, measure):
             raise RuntimeError(f"{cmd}: {p.returncode}\n{p.stderr.decode(errors='replace')[-4000:]}")
         return p
 
+    if results:
+        return check_results(run, work, results)
     expected = run(CLI, "--no-jit", SOURCE).stdout
     assert expected == b"200000 200000\nfallback ok\n"
     # The lazy collector must not perturb an ordinary application.
@@ -151,9 +207,11 @@ def check(work, measure):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--measure", nargs="?", const="-", metavar="NEW_REPORT.json")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--measure", nargs="?", const="-", metavar="NEW_REPORT.json")
+    group.add_argument("--results", type=Path, metavar="NEW_REPORT.json")
     args = parser.parse_args()
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         raise SystemExit("requires macOS arm64 and a native executor build")
     with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
-        check(Path(directory), args.measure)
+        check(Path(directory), args.measure, args.results)

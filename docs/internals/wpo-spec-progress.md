@@ -44,3 +44,12 @@ make NATIVE_EXECUTORS=1 test-native-registry-matching test-native-registry-hint-
 make NATIVE_EXECUTORS=1 test-callgraph-golden CALLGRAPH_GOLDEN_BASE=cfd899cfe
 make NATIVE_EXECUTORS=1 -j6 -k test
 ```
+
+To measure return candidates and forwarding separately, use
+`python3 -B test/wpo-spec-clean.py --results --measure --out ../spec-results`.
+This runs `bench-wpo-spec-results` and `test-wpo-aot-forward` after a clean
+build. The first measures a caller updating a dynamically selected result
+two million times. Only the double vector matches the declaration. Both
+the float vector and ordinary array exercise the cost of a wrong prediction.
+The second times a pair of capture-free tail calls repeated 200,000 times.
+Both use alternating launches and count execution in separate probe builds.

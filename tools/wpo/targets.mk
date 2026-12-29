@@ -20,6 +20,10 @@ test-wpo-spec: $(NATIVE_TEST_RUNTIME)
 bench-wpo-spec: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/wpo-spec.py --measure $(ARGS)
 
+.PHONY: bench-wpo-spec-results
+bench-wpo-spec-results: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B test/wpo-spec.py --results $(ARGS)
+
 .PHONY: bench-wpo-spec-layout
 bench-wpo-spec-layout: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/test_wpo_spec_layout.py

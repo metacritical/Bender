@@ -22,4 +22,4 @@
   (assert (= n (in v 2)))
   (print i " " (in v 2)))
 
-(update-result (keyword (in (dyn :args) 1)) 200000)
+(update-result (keyword (in (dyn :args) 1)) (scan-number (get (dyn :args) 2 "200000")))

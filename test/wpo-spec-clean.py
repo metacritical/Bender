@@ -15,10 +15,13 @@ def main():
     parser.add_argument("--out", type=Path, required=True, help="new directory outside the checkout")
     parser.add_argument("--measure", action="store_true", help="include uninstrumented timings")
     parser.add_argument("--storage", action="store_true", help="run the three storage controls instead")
+    parser.add_argument("--results", action="store_true", help="qualify guarded return propagation and forwarding")
     parser.add_argument("--only", choices=("fannkuch", "nbody", "k-nucleotide"))
     args = parser.parse_args()
     if args.only and not args.storage:
         parser.error("--only requires --storage")
+    if args.results and args.storage:
+        parser.error("choose either --results or --storage")
     os.chdir(ROOT)
     out = args.out.resolve()
     if out == ROOT or ROOT in out.parents:
@@ -56,7 +59,13 @@ def main():
 
     before = hashes()
     verify = "" if args.measure else " --verify-only"
-    if args.storage:
+    if args.results:
+        if args.measure:
+            make("bench-wpo-spec-results", 'ARGS="$$SPEC_RESULTS/results.json"')
+            make("test-wpo-aot-forward", 'ARGS=--out "$$SPEC_RESULTS/forward.json"')
+        else:
+            make("test-wpo-spec", "test-wpo-aot-forward")
+    elif args.storage:
         targets = {"fannkuch": "test-wpo-s32-flow", "nbody": "test-wpo-f64-flow",
                    "k-nucleotide": "test-wpo-table-reuse"}
         for name in ([args.only] if args.only else targets):
