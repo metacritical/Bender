@@ -41,7 +41,7 @@
  * pointers). */
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "fiber.h"

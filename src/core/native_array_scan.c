@@ -2,7 +2,7 @@
  * unrelated CALL_1 has no new VM hook. Keep all VM effects outside the
  * specialized loops at their original bytecode PCs. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "fiber.h"

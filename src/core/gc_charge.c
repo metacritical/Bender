@@ -14,7 +14,7 @@
  * reset by the collections they trigger; gc_total_bytes is monotonic in the
  * VM too (it only decides when a fiber has earned its own pages). */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "gc.h"

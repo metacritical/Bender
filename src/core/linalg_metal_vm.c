@@ -1,6 +1,6 @@
 /* AI-authored VM boundary for synchronous f32 Metal storage and GEMM. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "util.h"
 #include "linalg_rt.h"

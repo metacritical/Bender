@@ -29,7 +29,7 @@
  * see docs/internals/gc-module-map.md. */
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include <unistd.h>

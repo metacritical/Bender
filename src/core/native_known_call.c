@@ -1,7 +1,7 @@
 /* AI-authored opt-in known registered executor transition. Core call effects
  * stay in bender_native_call_enter; all gates here precede its one poll. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "fiber.h"

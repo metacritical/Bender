@@ -122,7 +122,7 @@ incdir = include_directories(['src/include', '.'])
 # Order is important here, as some headers
 # depend on other headers for the amalg target
 core_headers = [
-  'src/core/features.h',
+  'src/core/bender-features.h',
   'src/core/util.h',
   'src/core/layout.h',
   'src/core/state.h',

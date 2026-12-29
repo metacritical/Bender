@@ -35,7 +35,7 @@
  * child, and the walk stops at the first value difference. */
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "util.h"
 #include <math.h>

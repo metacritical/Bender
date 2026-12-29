@@ -36,7 +36,7 @@
 #define BENDER_GC_GEN_BARRIER_H
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "gc.h"
 #endif

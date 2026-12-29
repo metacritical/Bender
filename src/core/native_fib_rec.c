@@ -28,7 +28,7 @@
  * every VM-equivalent poll and gate hook and re-run the GC gate there, so the
  * differential harness compares every intermediate state word for word. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "fiber.h"

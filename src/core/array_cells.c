@@ -2,7 +2,7 @@
  * No header of a malloc allocation is ever probed. Unsupported platforms
  * and reservation exhaustion fall back to the original allocator. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "util.h"

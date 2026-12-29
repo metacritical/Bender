@@ -1,6 +1,6 @@
 /* AI-authored embedding backend. Internal headers are for read-only
  * root, slab, and heap-list assertions against the ordinary linked core. */
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "gc_internal.h"
 #include "compact_footprint_control.h"

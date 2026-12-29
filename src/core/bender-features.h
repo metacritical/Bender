@@ -20,7 +20,7 @@
 * IN THE SOFTWARE.
 */
 
-/* Feature test macros */
+/* Feature test macros. Keep this header distinct from libc's <features.h>. */
 
 #ifndef BENDER_FEATURES_H_defined
 #define BENDER_FEATURES_H_defined

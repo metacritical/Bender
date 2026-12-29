@@ -27,7 +27,7 @@
  * preserving refactor); see docs/internals/compiler-module-map.md. */
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "compile.h"
 #include "compile_internal.h"

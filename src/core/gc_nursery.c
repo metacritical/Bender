@@ -4,7 +4,7 @@
  * switching VMs; state lives in BenderVM, not a process/thread singleton.
  * Failure is sticky and replay returns indeterminate, never a partial PASS. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "gc_nursery.h"

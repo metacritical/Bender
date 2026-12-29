@@ -1,6 +1,6 @@
 /* AI-authored monotonic clock. Fail closed; never substitute wall time. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include "vm_clock.h"
 #endif
 #include <stdint.h>

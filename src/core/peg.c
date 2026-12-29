@@ -21,7 +21,7 @@
 */
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include <string.h>
 #include "util.h"

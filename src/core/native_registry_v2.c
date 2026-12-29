@@ -1,6 +1,6 @@
 /* AI-authored immutable, admission-only v2 registry. No execution hooks. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "native_registry_internal.h"
 #include "native_registry_v2.h"

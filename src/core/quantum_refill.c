@@ -49,7 +49,7 @@
  *  flag and the listener refcount are set then cleared by the round trip:
  *  net zero. Status goes INTERRUPT -> ALIVE: net ALIVE. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "util.h"
 #include "gc.h"

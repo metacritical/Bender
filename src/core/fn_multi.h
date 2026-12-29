@@ -5,7 +5,7 @@
 #define BENDER_FN_MULTI_H
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "fiber.h"
 #endif

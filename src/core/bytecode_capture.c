@@ -1,6 +1,6 @@
 /* AI-authored C1: conservative stable captured BINDINGS, diagnostic only. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "bytecode_capture_model.h"
 #endif

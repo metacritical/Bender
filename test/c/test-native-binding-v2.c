@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
-#include "../../src/core/features.h"
+#include "../../src/core/bender-features.h"
 #include "../../src/core/state.h"
 #include "../../src/core/native_activation_v2.h"
 static uint32_t execute(BenderNativeInvocationV2 *i, BenderNativeExitV2 *e) {

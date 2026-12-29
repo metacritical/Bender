@@ -23,7 +23,7 @@
  * metadata for an unlisted page aborts, so a missed seam is loud. No birth
  * is unlisted during a collection or teardown. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "gc.h"

@@ -1,7 +1,7 @@
 /* AI-authored Candidate A: one exact recursive CFG, ordinary fiber frames.
  * No authority is obtained until a static image publishes our descriptor. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "fiber.h"

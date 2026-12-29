@@ -1,6 +1,6 @@
 /* AI-authored: experimental call-profiler admission scaffold. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include "callprof.h"
 #endif
 #ifdef BENDER_CALLPROF

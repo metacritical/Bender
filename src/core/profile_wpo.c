@@ -1,7 +1,7 @@
 /* AI-authored Stage 1 training. Keep a value snapshot with each observation:
  * weak FuncDefs can be gone or their addresses reused by dump time. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "gc.h"

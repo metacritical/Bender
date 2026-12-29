@@ -8289,7 +8289,7 @@
 
   # Create amalgamation
 
-  (def feature-header "src/core/features.h")
+  (def feature-header "src/core/bender-features.h")
 
   (def local-headers
     ["src/include/bender-native-v2.h"

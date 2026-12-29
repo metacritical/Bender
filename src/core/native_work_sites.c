@@ -2,7 +2,7 @@
  * groups identical source locations. Never use it as a callee identity,
  * edge frequency, proof of type, or evidence that a guard succeeded. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "gc.h"

@@ -1,5 +1,5 @@
 /* AI-authored clock tests. */
-#include "features.h"
+#include "bender-features.h"
 #include "vm_clock.h"
 #include <assert.h>
 #include <stdint.h>

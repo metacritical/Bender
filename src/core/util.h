@@ -24,7 +24,7 @@
 #define BENDER_UTIL_H_defined
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "layout.h"

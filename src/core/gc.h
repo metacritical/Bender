@@ -24,7 +24,7 @@
 #define BENDER_GC_H
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #endif
 

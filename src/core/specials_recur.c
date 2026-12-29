@@ -1,6 +1,6 @@
 /* AI-authored: checked self recursion using Bender's existing tail calls. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "compile.h"
 #include "compile_internal.h"

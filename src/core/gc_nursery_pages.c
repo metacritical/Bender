@@ -1,6 +1,6 @@
 /* AI-authored C3a page-state side table; raw allocation, never GC allocation. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "gc_nursery_pages.h"
 #endif

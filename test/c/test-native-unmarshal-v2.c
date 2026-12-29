@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include "../../src/core/features.h"
+#include "../../src/core/bender-features.h"
 #include "../../src/core/state.h"
 #include "../../src/core/fiber.h"
 #include "../../src/core/native_activation_v2.h"
