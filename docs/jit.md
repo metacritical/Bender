@@ -125,8 +125,23 @@ separate runs. Six launch orders compare VM, VM with JIT, VM with
 profile-guided JIT warmup, static native WPO, and trained native WPO
 with the JIT disabled and enabled. A training run with no matching
 observations leaves the corresponding profile-only comparison unscored.
-The `--only` option takes `mandelbrot`, `spectralnorm`, `nbody`,
-`fannkuch` or `update`. Use `--blocks 0` for verification only.
+The repeatable `--only` option takes `mandelbrot`, `spectralnorm`,
+`nbody`, `fannkuch`, `fasta`, `binary-trees`, `k-nucleotide` or `update`.
+Use `--blocks 0` for verification only. The K-nucleotide runs read the
+check and performance FASTA inputs from separate files. Other application
+sizes are smaller than the canonical performance inputs. These results
+are separate from the Game scores.
+
+`results.json` records every launch, the two training costs, build times,
+accepted native observations and per-process JIT counters. The runner
+recompiles the saved launcher and executor C with telemetry for separate
+`--work-profile` checks, which disable JIT. Native counts describe those
+checks only. The uninstrumented binaries also run with forced fallback.
+Zero-entry JIT configurations and missing training evidence are marked
+unscored. Their elapsed times remain in `diagnostic_ms` to show the cost
+of enabling an unused path. The combined mode requires accepted native
+feedback and JIT execution; it may compile a residual site from cold.
+`matches` distinguishes earlier warmup from ordinary JIT entry.
 
 Starting or resuming a fiber does not trigger this automatic tier. A fiber
 can call an eligible function through the usual dispatch and share its compiled
