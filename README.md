@@ -223,6 +223,14 @@ are AI-authored or AI-run, under the project maintainer's direction.
 
 ## Benchmarks
 
+### Startup, HTTP, SQLite, local installs and CPU · 29 December 2026
+
+On an M2 Pro, Bender took 2.23 s from source, 1.16 s with native AOT
+and 1.27 s with whole-program optimization for 100 million dependent
+arithmetic steps. The minimal GET handler showed overlapping throughput
+ranges across modes. See the [runtime comparison](docs/benchmarks.md#runtime-comparison)
+for Bun, Deno and Node.js controls, raw measurements and reproduction steps.
+
 ### Stage 1 physical loops · 29 December 2026
 
 In an [AI-run ARM64 comparison](docs/benchmarks.md#stage-1-physical-loops),
