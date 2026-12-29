@@ -229,6 +229,16 @@
                                             :i (sp/alt tag (tests/integers 1 3)))
                               :ret (sp/tvec :f64))`)))
   "an opaque tag cannot discard the known direct prefix or return")
+(def multi-opaque
+  (prepare `(def tag :label)
+            (sp/fdef kernel :args (sp/cat :v (sp/tvec :s32)
+                                          :rest (sp/alt tag (sp/cat :i (tests/integers 1 3)
+                                                                       :j (sp/tvec :f32))))
+                            :ret (sp/tvec :f64))`
+           nil (assoc target :d (disasm (fn [v i _] (in v i))))))
+(assert (= [:s32-array nil :f64-array] (nomination multi-opaque)))
+(assert (= [:s32-array nil nil] (tuple/slice (get-in multi-opaque [:arrays 0 :hint :params])))
+  "a multi-slot opaque suffix cannot move the known prefix or supply later candidates")
 (def unproven-layout (prepare
   `(sp/fdef kernel :args (sp/cat :unknown (sp/alt :a int? :b number?) :v (sp/tvec :s32))
                    :ret (sp/tvec :f64))`))

@@ -132,4 +132,14 @@
 (assert (= 0 (s/argument-count deep)))
 (assert-error "depth is bounded even at zero width"
   (s/argument-count (s/cat :nested deep)))
+(set previous :nested-fixture/empty)
+(for i 1 4095
+  (def name (keyword "nested-fixture/root-" i))
+  (s/def name previous)
+  (set previous name))
+# 4,095 references counting :empty, plus the terminal cat itself.
+(assert (= 0 (s/argument-count previous)))
+(s/def :nested-fixture/too-many previous)
+(assert-error "charge aliases leading to the root"
+  (s/argument-count :nested-fixture/too-many))
 (end-suite)

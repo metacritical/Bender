@@ -259,9 +259,10 @@
    (if (= op :cat) (sum widths) (first widths))])
 
 (defn- fixed-args [x]
-  (def args (contract-spec x))
+  (def budget @[4096])
+  (def args (contract-spec x budget))
   (case (args :op)
-    :cat (fixed-cat-part args @{} @[4096] 0)
+    :cat (fixed-cat-part args @{} budget 0)
     :tuple (do (def elements (args :specs))
                (assert (tuple? elements) "invalid s/tuple elements")
                [(assoc args :specs (tuple/slice (map contract-spec elements))) (length elements)])

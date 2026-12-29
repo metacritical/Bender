@@ -196,18 +196,15 @@
     [form before level]))
 
 (defn- tagged-fields [form]
-  (unless (odd? (length form)) (break nil))
+  (assert (odd? (length form)))
   (def tags @{})
   (def out @[])
-  (var valid true)
   (for i 1 (length form)
     (if (odd? i)
-      (do (unless (and (keyword? (form i)) (not (tags (form i))))
-            (set valid false)
-            (break))
+      (do (assert (and (keyword? (form i)) (not (tags (form i)))))
           (put tags (form i) true))
       (array/push out (form i))))
-  (when valid out))
+  out)
 
 (defn- fields [form s]
   (cond
@@ -295,6 +292,14 @@
     (array/concat out common))
   valid)
 
+# Use the same error boundary as try without introducing any additional
+# macro-generated symbols. A failed nested parse may still have a valid
+# outer declaration with a known prefix and an independent result.
+(defn- optional-analysis [thunk]
+  (def worker (fiber/new thunk :ie))
+  (def result (resume worker))
+  (if (= :dead (fiber/status worker)) result))
+
 (defn- candidate [form s t entries before]
   (def opts (options form))
   (def root (opts :args))
@@ -306,7 +311,9 @@
       (def fuel @[max-name-visits])
       (def resolved (resolve-name root entries before 0 fuel))
       (def out @[])
-      (when (if resolved (expand-fields resolved entries s t named-root out fuel)) out)))
+      (when resolved
+        (when (optional-analysis (fn [] (expand-fields resolved entries s t named-root out fuel)))
+          out))))
   (def args (if resolved-args resolved-args (unless named-root (fields root s))))
   (assert args)
   (def ret-form (opts :ret))
@@ -318,22 +325,30 @@
   # A later opaque cat field cannot move an earlier direct argument.
   # After the first unknown width only the independent return survives.
   (def prefix-only (if entries (if (not resolved-args) (call? root (member s "cat")))))
+  (var opaque-slot nil)
   (for i 0 (length args)
     (def field (args i))
     (def value (if resolved-args field (field-nomination field s t)))
     (cond
       (keyword? value) (put params i value)
       value (put ranges i value)
-      (if prefix-only (not (call? field (member s "tuple")))) (break)))
+      (if prefix-only (not (call? field (member s "tuple"))))
+      (do (set opaque-slot i) (break))))
   (when (or ret (next ranges) (some identity params))
-    {:params params :ranges ranges :ret ret}))
+    {:params params :ranges ranges :ret ret :opaque-slot opaque-slot}))
 
-# Use the same error boundary as try without introducing any new
-# macro-generated symbols in this module.
-(defn- optional-census [sources]
-  (def worker (fiber/new (fn [] (name-census sources)) :ie))
-  (def result (resume worker))
-  (if (= :dead (fiber/status worker)) result))
+(defn- fit-prefix [record arity]
+  # An opaque regex field can consume several arguments or none. Keep
+  # only slots before it. Get the final width from the actual fixed ABI.
+  (def first-unknown (record :opaque-slot))
+  (unless first-unknown (break record))
+  (unless (if (int? arity) (<= first-unknown arity max-named-fields)) (break record))
+  (def params (array/new-filled arity nil))
+  (var i 0)
+  (while (< i first-unknown)
+    (put params i ((record :params) i))
+    (++ i))
+  (assoc record :params params))
 
 (defn- collect [forms writes scope]
   # Refuse obvious rebinding without attempting to expand arbitrary macros
@@ -394,7 +409,7 @@
   Never write candidates into public hints, semantic SSA or ABI admission."
   [defs sources]
   (def names (when (= "1" (os/getenv "BENDER_WPO_SPEC_NAMES"))
-               (optional-census sources)))
+               (optional-analysis (fn [] (name-census sources)))))
   (def declarations @{})
   (eachp [path forms] sources
     (put declarations path (collect forms (get names :writes) (get-in names [:scopes path]))))
@@ -411,7 +426,7 @@
     (when (number? id)
       (def row (defs id))
       (def d (row :d))
-      (def c (get-in declarations site))
+      (def c (fit-prefix (get-in declarations site) (d :arity)))
       (def arity (length (c :params)))
        (when (and (= arity (d :arity) (d :min-arity) (d :max-arity))
                   (not (or (d :vararg) (d :structarg) (d :namedargs) (row :hint))))
