@@ -116,6 +116,9 @@ Static WPO took 68.08 ms. The combined native run had zero JIT entries.
 A later [linked-copy comparison](docs/benchmarks.md#using-the-jit-inside-a-native-executor)
 confirmed both tiers running on Fannkuch 9. Trained WPO took 65.20 ms
 and trained WPO with JIT took 85.47 ms. The handoff stays off by default.
+In a [Boolean storage experiment](docs/benchmarks.md#unboxed-booleans-in-portable-machine-c),
+one million private calls fell from 9.775 to 8.646 CPU ms. The three
+linked loop bodies compiled to identical instructions in both versions.
 For [profile-guided builds](docs/internals/pgo-auto.md#successive-wpo-feedback),
 run a `--production` binary on a training input with `BENDER_WPO_TRAIN_VM=1`,
 then rebuild at the same path to use observed branch and call frequencies.

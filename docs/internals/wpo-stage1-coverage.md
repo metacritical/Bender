@@ -151,7 +151,10 @@ The last command measures process CPU milliseconds for one million
 calls per arm per round, alternating order. It uses a pre-existing
 closure token. Constructor work and VM dispatch are outside the
 measurement. For application timing and peers see the
-[AOT comparison](../../bench/aot-loops/README.md).
+[AOT comparison](../../bench/aot-loops/README.md). The
+[AI-run controls](../benchmarks.md#unboxed-booleans-in-portable-machine-c)
+showed lower CPU time for private Boolean calls. The three linked loops
+had identical ARM64 machine bodies in the matched builds.
 
 ### Deferred polls in SysV x86-64 loops
 

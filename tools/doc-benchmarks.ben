@@ -60,6 +60,8 @@
    ["wpo-linked-671ac47ce.csv" "bench/results/wpo-linked-671ac47ce.csv"]
    ["wpo-linked-f1683f344.csv" "bench/results/wpo-linked-f1683f344.csv"]
    ["wpo-pairs-f1683f344.csv" "bench/results/wpo-pairs-f1683f344.csv"]
+   ["wpo-predicates-038e5765a.csv" "bench/results/wpo-predicates-038e5765a.csv"]
+   ["wpo-predicate-calls-038e5765a.csv" "bench/results/wpo-predicate-calls-038e5765a.csv"]
    ["wpo-reuse-ed247de2e.csv" "bench/results/wpo-reuse-ed247de2e.csv"]
    ["wpo-feedback-561871994.json" "bench/results/wpo-feedback-561871994.json"]
    ["wpo-machine-a139dc9ef.csv" "bench/results/wpo-machine-a139dc9ef.csv"]

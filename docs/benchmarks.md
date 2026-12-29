@@ -1273,6 +1273,45 @@ The canonical workloads and scores are unchanged; the results do not
 support enabling the loop machine by default.
 [Download all AOT loop samples, load, probes and build hashes](../bench/results/wpo-aot-loops-561871994.json).
 
+#### Unboxed Booleans in portable machine C
+
+The AI-run Apple Silicon comparison at `038e5765a` tested
+`BENDER_WPO_MACHINE_PREDICATES=1`. With the closure already available,
+one million calls passing a Boolean to a private child took **9.775 CPU ms**
+boxed and **8.646 CPU ms** unboxed. The unboxed version won 12/12 alternating
+rounds. That test excludes closure construction and VM dispatch.
+[Download all 24 CPU samples](../bench/results/wpo-predicate-calls-038e5765a.csv).
+
+For the three linked loops above, the runner used the same input sizes
+and 18 balanced blocks with nine arms. These are medians in milliseconds
+per 512-call batch. Each machine probe recorded 576 hits per kernel
+and zero misses. Each trained image had five weighted sites per kernel.
+Those are build counts; the hit counts refer to machine entry.
+
+| Kernel | Native | WPO | Boxed | Unboxed | Trained boxed | Trained unboxed | C | SBCL | Chez |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Reduction | 9.4535 | 9.4450 | 10.1755 | 10.2345 | 10.2375 | 10.2925 | 9.4090 | 9.4050 | 38.1790 |
+| Midpoint | 9.4625 | 9.4650 | 27.5505 | 27.4360 | 27.3825 | 27.5295 | 11.4565 | 12.4700 | 17.9480 |
+| Swap | 9.4145 | 9.4340 | 9.5595 | 9.5150 | 9.4970 | 9.5550 | 9.4070 | 9.3755 | 9.3250 |
+
+`otool -tvV` showed identical ARM64 instructions for each matched pair
+of `_machine_fn_1`, `_machine_fn_2` and `_machine_fn_3` bodies (43, 98
+and 42 instructions). This held with and without training. Unboxing won
+10/18, 13/18 and 10/18 static pairs and 7/18, 6/18 and 5/18 trained
+pairs in table order. Neither unboxed version beat ordinary WPO in any
+reduction or midpoint block. The pass remains opt-in.
+[Download all 486 linked samples](../bench/results/wpo-predicates-038e5765a.csv).
+
+Reproduce on a Clang host with Python 3, SBCL and Chez Scheme:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-machine-predicates ARGS="250000 12"
+make NATIVE_EXECUTORS=1 bench-wpo-aot-loops ARGS="--predicates --out ../predicate-loops"
+python3 -B bench/wpo_predicate_report.py ../predicate-loops/results.json ../predicate-loops.csv
+```
+
 #### Physical AArch64 and NaN chaining follow-up
 
 Two AI-run comparisons at `fb49580f0` on macOS 26.6.2 ARM64 added

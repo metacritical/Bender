@@ -376,6 +376,15 @@ The same-image control lost all 12 Fannkuch pairs. Its verified archive
 is `bender-linked-pairs-f1683f344.zip` in the same directory (SHA-256
 `09ca37b08b44e8db820604200599a4321cc26a113e42ab8b9ec553b308798cbd`).
 
+The [Boolean storage comparison](../benchmarks.md#unboxed-booleans-in-portable-machine-c)
+includes private calls and three linked controls. The verified local
+archive `Benchmark-results/bender-predicates-038e5765a.zip` contains the
+samples, disassembly and original logs (SHA-256
+`dd49c5892edd2068c8c488b0ad93cff12c50a9fff4d89599cbbc32a8f3b44dc7`).
+The timing runs, linked recovery checks and installation passed. The
+subsequent machine group could not create scratch directories because
+the supplied `XDG_CACHE_HOME` did not exist.
+
 The AI-authored `BENDER_WPO_INDUCTION=1` and `BENDER_WPO_VECTOR_REUSE=1`
 passes are independent and default off. The former checks integral live
 endpoints and vector length before a single-latch S32 loop. The latter
