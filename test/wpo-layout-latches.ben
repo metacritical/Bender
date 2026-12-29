@@ -1,0 +1,24 @@
+# AI-authored original-word fixtures for production loop-array lowering.
+
+# One conditional backedge. The first iteration can fall through without polling.
+(def single
+  (asm '{:name "wpo-layout-latches-single" :arity 2 :slotcount 7 :bytecode
+         [(ldi 4 0) (push 1) (mkarr 2) (movn 3 2)
+          :head
+          (geti 5 3 0) (addim 5 5 2) (puti 2 5 0) (addim 4 4 1)
+          (lt 6 4 0) (jmpif 6 :head)
+          (geti 5 2 0) (ret 5)]}))
+
+# The first latch can fall through to more array writes and a second latch.
+# Each birth has two aliases; the arrays have different widths.
+(def multiple
+  (asm '{:name "wpo-layout-latches-multiple" :arity 3 :slotcount 10 :bytecode
+         [(ldi 7 0) (push 1) (mkarr 3) (movn 4 3)
+          (push2 1 1) (mkarr 5) (movn 6 5)
+          :head
+          (geti 8 4 0) (addim 8 8 2) (puti 3 8 0) (addim 7 7 1)
+          (lt 9 7 2) (jmpif 9 :head)
+          (geti 8 6 0) (addim 8 8 3) (puti 5 8 0)
+          (gte 9 7 0) (jmpno 9 :head)
+          (geti 8 3 0) (geti 9 5 0) (add 8 8 9)
+          (geti 9 6 1) (add 8 8 9) (ret 8)]}))
