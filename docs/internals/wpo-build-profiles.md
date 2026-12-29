@@ -314,7 +314,7 @@ reads the retained disassembly and never executes a captured program.
 `BENDER_WPO_ARRAY_REUSE=1` selects an AI-authored experiment for ordinary
 arrays. A repeated numeric read can use the original tagged value across
 stores in the same basic block when the receiver and index are stable.
-The entry guard checks that the entire source range is disjoint from
+The guard checks that the entire source range is disjoint from
 each intervening store destination, including distinct headers with
 overlapping storage. A failed guard reloads the element. Index checks,
 poll charges, recovery and writes stay in their original order. The
@@ -331,6 +331,20 @@ the timed WPO-on build. Keep the images and logs for offline export.
 ```sh
 python3 -B test/wpo-spec-clean.py --array-reuse --measure --out ../array-reuse-run
 python3 -B bench/wpo_spec_report.py --array-reuse ../array-reuse-run ../array-reuse.csv
+```
+
+#### Checking array overlap at loop entry
+
+With reuse enabled, `BENDER_WPO_ARRAY_REUSE_ENTRY=1` checks distinct
+range pairs once at entry. On failure it selects the checked loop before
+reserving polls or publishing slots. In the comparison below, `wpo`
+disables reuse, `off` checks individual reads, and `on` checks at entry.
+Both reuse builds require matching generated C and positive probe counts
+at both sizes. Use the same prerequisites and fresh paths as above.
+
+```sh
+python3 -B test/wpo-spec-clean.py --array-reuse-entry --measure --out ../array-entry-run
+python3 -B bench/wpo_spec_report.py --array-reuse-entry ../array-entry-run ../array-entry.csv
 ```
 
 The [AI-run N-body comparison](../benchmarks.md#reusing-ordinary-array-reads)

@@ -744,6 +744,27 @@ cost of keeping values live across stores and checking for overlap.
 [Download all 32 launches](../bench/results/wpo-array-reuse-51eb08990.csv) ·
 [Rerun and verify](internals/wpo-build-profiles.md#everyday-commands)
 
+### Checking array overlap at loop entry
+
+The AI-run follow-up at `abf6919b6` checked each pair of backing ranges
+once at loop entry. At five million N-body steps, entry checks beat
+per-read checks in seven of eight blocks, cutting median time by 3.58%.
+Ordinary WPO still won all eight comparisons against entry checks.
+
+| WPO | Per-read checks | Entry checks | C |
+|---:|---:|---:|---:|
+| 709.486 ms | 768.528 ms | 741.000 ms | 238.095 ms |
+
+Both variants reused 40,000 reads at 1,000 steps and 199,999,996 at
+five million. The generated C matched between timed and probe builds.
+The linked ARM64 loop shrank from 972 to 931 instructions, including
+178 to 153 instructions addressing memory through `sp`. Ordinary WPO
+used 911 and 144 respectively. Entry checks remain opt-in because
+they still cost 4.44% against ordinary WPO.
+
+[Download all 32 launches](../bench/results/wpo-array-entry-abf6919b6.csv) ·
+[Rerun and verify](internals/wpo-build-profiles.md#checking-array-overlap-at-loop-entry)
+
 ## Reusing checks and vector reads
 
 The AI-run macOS ARM64 experiment at `650d0849f` alternated two indices
@@ -997,6 +1018,29 @@ and 2,800,000 retired bytecode operations. The VM handled each return.
 [Download all 72 timings](../bench/results/wpo-pair-count-68b813208.csv) ·
 [Guards and GC limitations](internals/wpo-spec-progress.md#length-of-a-local-pair) ·
 [Rerun and verify](internals/wpo-build-profiles.md#everyday-commands)
+
+## Length after a branch
+
+At `5dc736a4a`, an AI-run macOS ARM64 comparison alternated the field
+order of a local pair before reading its length or fields. Each batch
+called three functions 100,000 times each after an identical warmup.
+Each program checked both branches separately because either order
+gives the same batch checksum, `14900550000`.
+
+| Native | WPO | WPO with joined pairs | C | SBCL | Chez |
+|---:|---:|---:|---:|---:|---:|
+| 23.0465 ms | 23.355 ms | 14.0805 ms | 0.2055 ms | 1.454 ms | 1.5285 ms |
+
+Eliminating the pair cut median WPO time by **39.7%**. It won all 12
+paired comparisons against both Bender controls and lost all 12 against
+each peer. The three linked helpers contained 174, 179 and 182 ARM64
+instructions. A separate census confirmed 600,000 private-stack hits,
+zero misses, no shared-stack entries and 4,300,000 retired operations
+with the expected counts at every bytecode position. This experiment
+remains opt-in and separate from application scores.
+
+[Download all 72 timings](../bench/results/wpo-join-length-5dc736a4a.csv) ·
+[Rerun and verify](internals/wpo-spec-progress.md)
 
 ## Stage 1 mutual recursion
 
