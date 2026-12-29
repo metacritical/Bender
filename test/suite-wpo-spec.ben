@@ -92,6 +92,54 @@
                                             nil-sites [])))
   "known nil travels through a resolved tail call but must not escape as a slot kind")
 
+(defn assembled-row [arity code]
+  {:d (disasm (asm {:arity arity :bytecode code}))})
+
+(def arg-site (assembled-row 2 '[(call1 2 0 1) (ret 2)]))
+(def f64-arg (assoc arg-site :hint {:params [:unknown :f64-array]}))
+(def f32-arg (assoc arg-site :hint {:params [:unknown :f32-array]}))
+(def missing-arg (assembled-row 1 '[(call 1 0) (ret 1)]))
+(def arg-leaf {:d (disasm (fn [&opt x] x))})
+(defn arg-join [a b c]
+  (get-in (arrays/analyze [a b c arg-leaf] [{0 3} {0 3} {0 3} {}] []) [3 0 0]))
+(assert (= :f64 (arg-join f64-arg f64-arg f64-arg)) "unanimous actuals still propagate")
+(assert (nil? (arg-join f64-arg f32-arg f64-arg)) "different actuals cannot become unanimous")
+(assert (nil? (arg-join arg-site f64-arg f64-arg)) "unknown first actual counts at the join")
+(assert (nil? (arg-join f64-arg arg-site f64-arg)) "unknown middle actual cannot erase a vote")
+(assert (nil? (arg-join f64-arg missing-arg f64-arg)) "omitted optional actual also counts")
+(def arg-nomination (assoc arg-leaf :spec-return :f64-array))
+(def arg-sites [{0 3} {0 3} {0 3} {}])
+(assert (nil? (get-in (arrays/analyze [f64-arg f32-arg f64-arg arg-nomination] arg-sites [])
+                     [0 1 2]))
+  "a conflicting actual remains evidence against a Spec result returned through that parameter")
+
+(def mixed-ctor
+  (assembled-row 2 '[(jmpif 0 3) (call1 2 1 0) (jmp 2) (movn 2 1) (movn 3 2) (ret 3)]))
+(defn mixed-ctor-result [kind]
+  (caller-result (arrays/analyze [caller (assoc mixed-ctor :spec-return kind)]
+                                [{(call :pc) 1} {}]
+                                [[{} {1 "float-array"}]])))
+(assert (nil? (mixed-ctor-result :f64-array)) "a contrary constructor survives a join and move")
+(assert (= :f32 (mixed-ctor-result :f32-array)) "a compatible nomination can still cover unknown")
+
+(def nil-or-unknown (assembled-row 1 '[(jmpif 0 2) (retn) (ret 0)]))
+(def call-and-move
+  (assoc (assembled-row 2 '[(call1 2 0 1) (movn 3 2) (ret 3)]) :spec-return :f64-array))
+(def result-sites [{(call :pc) 1} {0 2} {}])
+(assert (nil? (caller-result (arrays/analyze [caller call-and-move nil-or-unknown] result-sites [])))
+  "a callee's known nil path survives an ordinary call and move even without a unanimous return")
+(assert (= :f64 (caller-result (arrays/analyze [caller call-and-move (assembled-row 1 '[(ret 0)])]
+                                             result-sites [])))
+  "a resolved call with an opaque return still permits a guarded candidate")
+
+# The taken arm reaches the same ret only after more than 64 backward edges.
+# The fallthrough's unknown value must not hide that arm's known nil.
+(def delayed-return
+  (assembled-row 2 (array/concat @['(jmpif 0 73) '(ret 1) '(ldn 1) '(jmp -2) '(jmp -2)]
+                                 (array/new-filled 69 '(jmp -1)))))
+(assert (nil? (result-kind (assoc delayed-return :spec-return :f64-array)))
+  "late-arriving reachable evidence cannot be dropped at a local iteration cap")
+
 (when (arrays/hint-kinds :s32-array)
   # An opaque base return makes each candidate alternate with the absence
   # of a candidate at the next member of this three-kind tail-call cycle.

@@ -138,6 +138,31 @@ int main(void) {
     assert(probe(&frame, &generation) == &child_fn);
     assert(bender_native_forward_commit_ok(generation));
 
+    /* A warm proof must continue to check all live inputs. In particular,
+     * another definition using this descriptor can have different debug
+     * metadata, and a suspended frame can have edited argument slots. */
+    assert(probe(&frame, &generation) == &child_fn);
+    frame.child.symbolmap_length = 1;
+    assert(probe(&frame, &generation) == NULL);
+    BenderSymbolMap invalid = {0};
+    frame.child.symbolmap = &invalid;
+    assert(probe(&frame, &generation) == NULL);
+    frame.child.symbolmap = NULL;
+    frame.child.symbolmap_length = -1;
+    assert(probe(&frame, &generation) == NULL);
+    frame.child.symbolmap_length = 0;
+    frame.child.slotcount++;
+    assert(probe(&frame, &generation) == NULL);
+    frame.child.slotcount--;
+    frame.parent_pc[1] |= 1u << 8;
+    assert(probe(&frame, &generation) == NULL);
+    frame.parent_pc[1] = JOP_PUSH;
+    frame.data[frame.fiber.stackstart] = bender_wrap_number(-0.0);
+    frame.data[frame.fiber.frame] = bender_wrap_number(0.0);
+    assert(probe(&frame, &generation) == NULL);
+    frame.data[frame.fiber.stackstart] = frame.data[frame.fiber.frame];
+    assert(probe(&frame, &generation) == &child_fn);
+
     frame.child_pc[0] = JOP_RETURN_NIL;
     assert(!bender_native_matches(&frame.parent, &forward.code));
     assert(probe(&frame, &generation) == NULL);

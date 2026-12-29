@@ -4,6 +4,7 @@
 #include "bender-features.h"
 #include <bender.h>
 #include "state.h"
+#include "compile.h"
 #include "fiber.h"
 #include "native_activation_v2.h"
 #include "native_registry_internal.h"
@@ -14,7 +15,8 @@
 /* The semantic planner proves operand/CFG correspondence. This independent
  * runtime allowlist bounds what a registered descriptor can bypass. */
 static int native_forward_child_matches(BenderFuncDef *d,
-                                        const BenderNativeForwardChild *child) {
+                                        const BenderNativeForwardChild *child,
+                                        int proved) {
     if (!d || !child || !child->words || !d->bytecode ||
             child->length < 1 || child->length > 64 ||
             child->arity < 0 || child->slotcount < child->arity || child->slotcount > 64 ||
@@ -22,9 +24,14 @@ static int native_forward_child_matches(BenderFuncDef *d,
             d->flags != child->flags || d->slotcount != child->slotcount ||
             d->arity != child->arity || d->min_arity != d->arity || d->max_arity != d->arity ||
             d->constants_length || d->environments_length || d->defs_length || d->named_args_count ||
+            d->symbolmap_length < 0 || (d->symbolmap_length && !d->symbolmap) ||
             d->bytecode_length != child->length ||
             memcmp(d->bytecode, child->words, (size_t)child->length * sizeof(uint32_t)))
         return 0;
+    /* The live shape and every word match a previously verified descriptor.
+     * Debug metadata is definition-specific, including on a different child
+     * with the same words. Never borrow a proof about its symbol map. */
+    if (proved) return bender_verify_symbolmap(d) == 0;
     for (int32_t i = 0; i < child->length; i++) {
         switch (child->words[i] & 255u) {
             case JOP_RETURN:
@@ -86,7 +93,8 @@ static int native_forward_pushes_match(const BenderNativeCode *code, int32_t arg
     return count == argc;
 }
 
-int bender_native_forward_matches(BenderFuncDef *d, const BenderNativeCode *code) {
+static int native_forward_shape(BenderFuncDef *d, const BenderNativeCode *code,
+                                const BenderNativeForwardCode *proved) {
     if (!d || !code || !code->execute || !code->words || !d->bytecode ||
             code->frame_contract != (BENDER_NATIVE_FORWARD | BENDER_NATIVE_DEFER_PC) ||
             code->shift_boundary_contract || code->known_capture_mask || code->constants_length ||
@@ -108,9 +116,31 @@ int bender_native_forward_matches(BenderFuncDef *d, const BenderNativeCode *code
             slot < (uint32_t)code->arity || slot >= (uint32_t)code->slotcount ||
             code->words[code->length - 1] != (JOP_TAILCALL | (slot << 8)))
         return 0;
+    if (proved) return native_forward_child_matches(d->defs[0], &proved->child, 1);
     const BenderNativeForwardCode *forward = bender_native_forward_descriptor(d, code);
-    return forward && native_forward_child_matches(d->defs[0], &forward->child) &&
+    return forward && native_forward_child_matches(d->defs[0], &forward->child, 0) &&
            native_forward_pushes_match(code, d->defs[0]->arity, NULL, NULL);
+}
+
+int bender_native_forward_matches(BenderFuncDef *d, const BenderNativeCode *code) {
+    return native_forward_shape(d, code, NULL);
+}
+
+/* AI-authored: cache only the successful typed publication and static
+ * verification of an immutable process-lifetime descriptor. No heap, VM,
+ * frame or registry absence facts survive. A miss checks the typed registry
+ * before treating the base code as the first member of a larger object. */
+static int native_forward_live_shape(BenderFuncDef *d, const BenderNativeCode *code) {
+    static BENDER_THREAD_LOCAL const BenderNativeForwardCode *verified[4];
+    static BENDER_THREAD_LOCAL unsigned next;
+    for (unsigned i = 0; i < 4; i++) {
+        const BenderNativeForwardCode *entry = verified[i];
+        if (entry && &entry->code == code)
+            return native_forward_shape(d, code, entry);
+    }
+    if (!bender_native_forward_matches(d, code)) return 0;
+    verified[next++ & 3u] = (const BenderNativeForwardCode *)code;
+    return 1;
 }
 #else
 int bender_native_forward_matches(BenderFuncDef *d, const BenderNativeCode *code) {
@@ -130,7 +160,7 @@ BenderFunction *bender_native_forward_enter(BenderFiber *f, BenderFuncDef *d,
             f->frame < BENDER_FRAME_SIZE || f->stack_overflowed || bender_vm.native_stepping ||
             NV2_FRAME_ENABLED() ||
             !bender_native_tail_return_ok(f) || vm_gc_due_at(&bender_vm, f) ||
-            !bender_native_forward_matches(d, code))
+            !native_forward_live_shape(d, code))
         return NULL;
 
     Bender *slots = f->data + f->frame;
