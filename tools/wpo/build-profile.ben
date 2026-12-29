@@ -120,5 +120,7 @@ Advanced compilation and explicit profile training: bender --aot`)
   # Never trigger legacy profile collection or replay through a build profile.
   (def argv @[source "--no-auto-pgo" "-o" output])
   (when native (array/push argv "--native"))
+  (when (and native (= "1" (os/getenv "BENDER_WPO_SITES")))
+    (array/push argv "--native-telemetry"))
   (when (flags "--no-jit") (array/push argv "--no-jit"))
   [argv ranking])

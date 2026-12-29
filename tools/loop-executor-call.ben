@@ -278,6 +278,8 @@
           (out "      bender_native_poll_consume(nxip_);")
           (out "      s[" (string a) "] = nxir_;")
           (out "      f->stacktop = f->stackstart;")
+          (if (= "1" (os/getenv "BENDER_WPO_SITES"))
+            (out "      bender_native_work_event(d," (string k) ",BENDER_WORK_INLINE_HIT);"))
           # AI-authored (S1-b): an allocating body (mktup) gets JOP_CALL's GC
           # check: when a collection is due, collect and leave to the VM at
           # the next PC, exactly like the alias-call path.

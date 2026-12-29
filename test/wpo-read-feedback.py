@@ -27,7 +27,7 @@ def check(base):
         return result.stdout
 
     def build(hints, **settings):
-        run(BENDER, "--aot", SOURCE, "--native", "--native-telemetry", "--no-jit",
+        run(BENDER, "build", SOURCE, "--production", "--no-jit",
             "-o", exe, **settings)
         code = (base / "app-native/native.c").read_text()
         assert code.count("WPO trained read") == hints, code.count("WPO trained read")
@@ -58,6 +58,8 @@ def check(base):
         assert byte_reads > 0 and bool(hits) == bool(misses) == bool(hints)
         assert run(exe, "held", BENDER_NO_PROFILE="1", BENDER_NATIVE_FORCE_DEOPT="1",
                    BENDER_NATIVE_NO_CONTINUATION="1") == oracle("held")
+        assert run(exe, "held", BENDER_NO_PROFILE="1", BENDER_GC_VERIFY="1",
+                   BENDER_HEAP_VERIFY="1") == oracle("held")
         print(mode, "held-out hits/misses/ordinary byte reads:", hits, misses, byte_reads)
     build(0, BENDER_NATIVE_BYTE_READ="0", BENDER_NATIVE_TRAINED_READ="0")
     assert profile("held") == (0, 0, 0)

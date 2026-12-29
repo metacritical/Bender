@@ -92,7 +92,8 @@ def run_case(root, case, wpo):
             require(0 <= row["pc"] < row["words"] and row["op"].startswith("JOP_"), row)
         totals = {k: sum(row[k] for row in sites)
                   for k in ("entries", "dispatches", "exits", "interrupts", "labels",
-                            "boundaries", "number_misses", "int32_misses", "backedge_polls")}
+                            "boundaries", "number_misses", "int32_misses", "backedge_polls",
+                            "byte_reads", "trained_read_hits", "trained_read_misses", "inline_hits")}
         if case.name == "fasta":
             require(totals["labels"] > 0 and totals["boundaries"] > 0
                     and totals["backedge_polls"] > 0, "missing generated events")

@@ -1750,7 +1750,8 @@ BENDER_API int bender_native_work_sites(const char *work_path);
 enum BenderWorkEvent {
     BENDER_WORK_LABEL, BENDER_WORK_BOUNDARY, BENDER_WORK_NUMBER_MISS,
     BENDER_WORK_INT32_MISS, BENDER_WORK_BACKEDGE_POLL, BENDER_WORK_BYTE_READ,
-    BENDER_WORK_READ_HIT, BENDER_WORK_READ_MISS, BENDER_WORK_EVENT_COUNT
+    BENDER_WORK_READ_HIT, BENDER_WORK_READ_MISS, BENDER_WORK_INLINE_HIT,
+    BENDER_WORK_EVENT_COUNT
 };
 BENDER_API void bender_native_work_event(BenderFuncDef *def, int32_t pc, int event);
 BENDER_API uint64_t bender_native_exit_stat(int opcode);
