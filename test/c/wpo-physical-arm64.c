@@ -98,6 +98,8 @@ int main(void) {
     __asm__ volatile("msr fpcr, %0" :: "r"(fpcr));
     argv[0] = bender_wrap_number(NAN);
     miss(bender_ssa_arm64_leaf, &leaf, f[0], 4, argv);
+    argv[0].u64 = UINT64_C(0x7ff0000000000001);
+    miss(bender_ssa_arm64_leaf, &leaf, f[0], 4, argv); /* signaling NaN argument */
     argv[0] = bender_wrap_true();
     miss(bender_ssa_arm64_leaf, &leaf, f[0], 4, argv);
     argv[0] = bender_wrap_number(1);
@@ -110,6 +112,17 @@ int main(void) {
     int32_t polls;
     assert(bender_ssa_arm64_leaf(&leaf, f[0], 4, argv, &out, &polls));
     assert(fetestexcept(FE_OVERFLOW) && isinf(out) && polls == 0);
+
+    /* Exact subnormal arithmetic and a nonzero subnormal divisor leave
+     * FPSR unchanged, even with an exception flag already set. */
+    argv[0] = bender_wrap_number(0x1p-1074);
+    argv[1] = bender_wrap_number(1);
+    argv[2] = bender_wrap_number(0);
+    argv[3] = bender_wrap_number(0x1p-1074);
+    assert(!feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_INEXACT));
+    const uint64_t before_subnormal = fpsr();
+    assert(bender_ssa_arm64_leaf(&leaf, f[0], 4, argv, &out, &polls));
+    assert(out == 1 && polls == 0 && fpsr() == before_subnormal);
 
     hit(bender_ssa_arm64_constant, f[1], 0, NULL);
     const Bender conditions[] = {bender_wrap_true(), bender_wrap_false(), bender_wrap_nil(),
@@ -127,6 +140,8 @@ int main(void) {
     miss(bender_ssa_arm64_copies, &copies, f[6], 3, bad_copy); /* invalid phi source */
     bad_copy[0] = bender_wrap_false();
     miss(bender_ssa_arm64_copies, &copies, f[6], 3, bad_copy); /* invalid scalar unbox */
+    bad_copy[2].u64 = UINT64_C(0xfff0000000000001);
+    miss(bender_ssa_arm64_copies, &copies, f[6], 3, bad_copy); /* boxed signaling NaN */
     const double endpoints[] = {-INFINITY, -4, -0.0, 0.0, 0x1p-1074, 3, INFINITY};
     for (size_t i = 0; i < sizeof endpoints / sizeof *endpoints; i++) {
         for (size_t j = 0; j < sizeof endpoints / sizeof *endpoints; j++) {
