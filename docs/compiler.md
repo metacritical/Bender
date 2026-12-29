@@ -348,6 +348,15 @@ the compiler can still decline a site.
   checked in semantic SSA. The private machine C tail adapter can also
   elide pairs built from incoming numeric arguments after separately
   matching the original bytecode. Other cases keep the VM fallback.
+* **Length at a join.** In `(length (if flag "é" "ab"))` both strings
+  occupy two bytes. The AI-authored semantic SSA analysis can infer `2`
+  even when it cannot determine which string reaches the call. The same
+  rule applies to a tuple of two elements on one branch and a two-byte
+  string on the other. A different width or an unknown input on a loop
+  backedge invalidates the exact count. Mutable arrays retain a live
+  length read. A user-defined `length` can still run arbitrary code.
+  The analysis preserves the call's effects. Skipping a local tuple
+  allocation requires a [separate guarded proof](internals/wpo-spec-progress.md#length-of-a-local-pair).
 
 To inspect a trusted input from a checkout, run
 `build/bender tools/wpo/driver.ben app.ben`. The report counts typed

@@ -76,6 +76,13 @@ at `8eca59d9a` won all 12 linked pairs and lost all 12 standalone pairs.
 It used an explicit zero leaf threshold and does not establish production
 selection frequency.
 
+The AI-authored [local pair experiment](wpo-spec-progress.md#length-of-a-local-pair)
+checks a straight-line definition against its original instructions.
+The broader inference pass can also keep an exact length across a
+branch, loop or resolved lexical call when all incoming immutable
+values have that length. Those facts alone authorize no allocation
+removal. Unknown or mutable inputs still need runtime checks.
+
 The [controlled local-slot comparison](../benchmarks.md#keeping-loop-slots-in-c-locals)
 at `507d264e5` measured faster execution with up to 64 local slots in
 verified call-free array loops. The host C compiler still chooses physical

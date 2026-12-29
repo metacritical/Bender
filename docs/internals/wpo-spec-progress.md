@@ -4,6 +4,39 @@ This AI-authored update follows the user's request to carry useful types
 from executable specifications to guarded native execution. Stage 1
 remains the recommended compiler. Stage 2 stays experimental.
 
+## Length of a local pair
+
+The AI-authored semantic SSA analysis checks the boot `length`
+function's identity and definition before using its normal return
+value. A tuple shape gives an element count. A literal string, keyword
+or symbol gives a byte count. The analysis retains a shared count when
+literal identity is lost across a join, including closure argument and
+return flow. Unequal widths widen the result. A mutable receiver's
+current size, a sampled contract and a shadowed `length` cannot supply
+an exact count. The VM still executes discarded length reads that can
+throw or call an abstract method.
+
+For `(defn count-two [x y] (length [x y]))`, the lifetime pass can
+identify the pair observed by `length`. The optional AOT consumer
+then checks the original SSA, uses, binding IDs, source positions and
+bytecode. Only three straight-line forms qualify: returning the count,
+observing the count before projecting one field, or adding the count
+to a projected field. The entry guard checks both arguments as exact
+signed 32-bit numbers, even if the result ignores the fields. This
+excludes user-defined hashing. A projection returns the original box
+so the sign of zero survives.
+
+The helper writes only the result slot. The executor records each
+completed instruction through the word before `RET`, then the VM
+returns. A guard miss leaves the entry frame untouched at PC 0.
+Stepping, a checkpoint hook, insufficient stack space and imminent
+collection can all require fallback. Skipping a successful allocation
+can still change later GC pressure, weak-reference clearing and
+finalizer timing. The [switches and linked tests](wpo-build-profiles.md)
+are opt-in. With `BENDER_WPO_NOTES=1`, `wpo-pair-count-refused`
+identifies a failed proof for a candidate. Only the separate execution
+probe establishes hits and retirements.
+
 ## Named contracts and deterministic fixtures
 
 The AI-authored fixed-width fixture planner generates scalar and
