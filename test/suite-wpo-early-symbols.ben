@@ -1,0 +1,108 @@
+# AI-authored regression for ordinary VM symbol constants in semantic capture.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verifier)
+(import ../tools/wpo/early-inference :as inference)
+(import ../tools/wpo/early-bytecode :as bytecode)
+(start-suite)
+
+(def source "wpo-early-symbols.ben")
+(defn child [batch] (find |(= [0] ($ :path)) batch))
+(defn rows [graph op] (filter |(= op ($ :op)) (graph :values)))
+(defn operand [graph row index] ((graph :values) ((row :args) index)))
+
+(defn capture [form]
+  (def env (make-env))
+  (def plain (compile form env source))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env source))
+  (assert (and (function? plain) (function? thunk)))
+  (assert (deep= (disasm plain) (disasm thunk)) "capture preserves executable bytecode and metadata")
+  (assert (= 2 (length batch)))
+  (each graph batch (assert ((verifier/verify graph) :ok) (describe graph)))
+  [(thunk) (child batch) batch])
+
+(defn check-count [batch graph call]
+  (def result (inference/analyze batch))
+  (assert (result :ok) (describe result))
+  (assert (= {:type :number :constant true :literal 5 :range [5 5]}
+             (get-in result [:facts [(graph :path) (call :id)]]))))
+
+(def direct-form (parse "(fn []\n  (length (quote café)))"))
+(def [direct direct-graph direct-batch] (capture direct-form))
+(assert (= 5 (direct)) "LEN reads the UTF-8 byte count")
+(def direct-call (first (rows direct-graph :call)))
+(def literal (operand direct-graph direct-call 1))
+(assert (= [source :const :symbol 'café [] 0 0 2 11]
+           [(direct-graph :source) (literal :op) (literal :type) (literal :literal) (literal :args)
+            (literal :block) (literal :pc) (literal :line) (literal :column)]))
+(assert (and (not (has-key? literal :name)) (not (has-key? literal :binding))))
+(assert (= 'length ((operand direct-graph direct-call 0) :name)))
+(check-count direct-batch direct-graph direct-call)
+
+(defn with-literal [row]
+  (def definitions (array #@(direct-graph :values)))
+  (put definitions (literal :id) row)
+  (assoc direct-graph :values definitions))
+
+(each bad [(assoc (dissoc literal :literal) :name 'café)
+           (assoc literal :literal "café")
+           (assoc literal :literal :café)
+           (assoc literal :type :string)]
+  (assert (= :semantic-type ((verifier/verify (with-literal bad)) :reason))))
+(assert ((verifier/verify (with-literal (assoc literal :type :any))) :ok)
+        "modeled symbol literals can still widen to :any")
+
+(def [joined joined-graph joined-batch]
+  (capture '(fn [flag text café]
+              (def receiver (if flag (quote café) (quote abcde)))
+              (def alias receiver)
+              [(length (if text "café" alias)) café])))
+(assert (= [[5 1] [5 2] [5 3]]
+           [(joined true false 1) (joined false false 2) (joined true true 3)]))
+(def [same-kind mixed-kind] (rows joined-graph :phi))
+(assert (= [:symbol :any] [(same-kind :type) (mixed-kind :type)]))
+(assert (= ['café 'abcde] [((operand joined-graph same-kind 0) :literal)
+                           ((operand joined-graph same-kind 1) :literal)]))
+(def [receiver alias] (rows joined-graph :bind))
+(def alias-read (operand joined-graph mixed-kind 1))
+(assert (= [[:symbol 'receiver] [:symbol 'alias] [:symbol 'alias :read]]
+           [[(receiver :type) (receiver :name)] [(alias :type) (alias :name)]
+            [(alias-read :type) (alias-read :name) (alias-read :op)]]))
+(assert (= [(alias :id)] (alias-read :args)))
+(assert (= (alias :binding) (alias-read :binding)))
+(def same-name (operand joined-graph (first (rows joined-graph :pair)) 1))
+(assert (= [:read :any 'café nil :param]
+           [(same-name :op) (same-name :type) (same-name :name) (same-name :literal)
+            ((operand joined-graph same-name 0) :op)])
+        "an unquoted parameter of the same spelling is a lexical read")
+(check-count joined-batch joined-graph (first (rows joined-graph :call)))
+
+(def selection (bytecode/compile-form '(fn [] (quote café)) source :ssa))
+(assert (= [:reference :unsupported-constant] [(selection :mode) (selection :reason)])
+        "semantic capture does not admit a symbol in executable lowering")
+(assert (= 'café ((bytecode/instantiate selection))))
+
+# The lookup does not intern the result until compilation, and the discarded
+# read has no constant pool slot keeping the value alive for the capture.
+(def gc-env (make-env))
+(def gc-batch @[])
+(put gc-env :wpo-ssa gc-batch)
+(put gc-env :missing-symbol (fn [_] @{:value (symbol "capture-only-" "café")}))
+(def gc-interval (gcinterval))
+(gccollect)
+(gcsetinterval 1)
+(def gc-thunk (compile (parse "(fn [] ephemeral :done)") gc-env source))
+(gcsetinterval gc-interval)
+(gccollect)
+(assert (function? gc-thunk) (describe gc-thunk))
+(def gc-run (gc-thunk))
+(assert (= :done (gc-run)))
+(assert (deep= @[:done] ((disasm gc-run) :constants)))
+(def gc-graph (child gc-batch))
+(assert ((verifier/verify gc-graph) :ok))
+(def ephemeral (first (rows gc-graph :const)))
+(assert (= [:symbol 'ephemeral "capture-only-café"]
+           [(ephemeral :type) (ephemeral :name) (string (ephemeral :literal))]))
+
+(end-suite)

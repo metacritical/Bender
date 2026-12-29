@@ -81,6 +81,7 @@
 (check-fold (child join-batch) (child ((rewrite join-batch) :batch)) :add 7)
 
 (each [form op result] [['(fn [] (+ (length (quote [nil 1 2])) 5)) :add 8]
+                        ['(fn [] (+ (length (quote café)) 5)) :add 10]
                         ['(fn [] (+ (length :é) 5)) :add 7]
                         ['(fn [] (+ (length "a\0b") 5)) :add 8]
                         ['(fn [] (< (length "") 1)) :lt true]
@@ -112,8 +113,7 @@
 (assert (deep= (shape (child moved) :move) (shape move-result :move)))
 (assert (= 0 ((rewrite ((rewrite moved) :batch)) :folded)) "a second pass preserves the alias")
 
-# The compiler currently refuses a standalone symbol constant in the sink.
-# Model that leaf on the captured string fixture without relying on its type label.
+# Also exercise a modeled symbol leaf widened to :any.
 (def [_ literal-batch] (capture '(fn [] (+ (length "a") 5))))
 (defn with-receiver [batch replacement kind]
   (def receiver ((operand (child batch) (site (child batch) :call) 1) :id))
