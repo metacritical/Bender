@@ -21,11 +21,21 @@
 (def direct-cat `(sp/fdef kernel :args (sp/cat :v :input-alias :i :index) :ret :result)`)
 (def direct `(sp/fdef kernel :args (sp/tuple (sp/tvec :s32) (tests/integers -3 7))
                             :ret (sp/tvec :f64))`)
+(def inline-nested
+  `(sp/fdef kernel :args (sp/cat :pair (sp/cat :empty (sp/cat)
+                                            :v (sp/tvec :s32)
+                                            :i (tests/integers -3 7)))
+                   :ret (sp/tvec :f64))`)
+(def nested-pair `(sp/def ::pair (sp/cat :v :input-alias :i :index))
+                  (sp/def :pair-alias ::pair)`)
+(def nested-args `(sp/def :args (sp/cat :i (sp/cat :pair :pair-alias)))
+                  (sp/def :args-alias :args)
+                  (sp/fdef kernel :args :args-alias :ret :result)`)
 
-(defn prepare [body &opt other]
+(defn prepare [body &opt other row]
   (def sources @{"main" (parse-all (string prefix body))})
   (when other (put sources "other" (parse-all other)))
-  (candidates/prepare @[target] sources))
+  (candidates/prepare @[(or row target)] sources))
 
 (defn nomination [result]
   [(get-in result [:arrays 0 :hint :params 0])
@@ -37,10 +47,29 @@
 (def expected (nomination (prepare direct)))
 (assert (= [:s32-array [-3 7 false] :f64-array] expected))
 (assert (= [nil nil nil] (nomination (prepare (string leaves named-cat)))))
+(assert (= [nil nil nil] (nomination (prepare inline-nested))))
 
 (os/setenv "BENDER_WPO_SPEC_NAMES" "1")
 (each body [named-cat named-tuple direct-fields direct-cat]
   (assert (= expected (nomination (prepare (string leaves body)))) body))
+(assert (= expected (nomination (prepare inline-nested)))
+  "literal nested cats flatten without registry entries; an empty cat consumes zero slots")
+(assert (= expected (nomination (prepare (string leaves nested-pair nested-args))))
+  "named nested cats flatten in source order, and tags are local to each cat")
+(assert (= expected (nomination (prepare (string leaves nested-pair
+  `(sp/fdef kernel :args (sp/cat :empty (sp/cat) :pair :pair-alias) :ret :result)`)))))
+(each body [(string nested-pair
+              `(sp/def :args (sp/tuple :pair-alias :index))
+                (sp/fdef kernel :args :args :ret :result)`)
+            `(sp/def :group (sp/tuple :input-alias :index))
+              (sp/def :args (sp/cat :group :group :i :index))
+              (sp/fdef kernel :args :args :ret :result)`]
+  (assert (= [nil [-3 7 false] :f64-array] (nomination (prepare (string leaves body))))
+    "a cat in a tuple, and a tuple in a cat, each consume one opaque argument"))
+(assert (= [nil nil nil] (nomination (prepare (string leaves nested-pair
+  `(sp/def :args (sp/tuple :pair-alias))
+    (sp/fdef kernel :args :args :ret :result)`))))
+  "a cat in a root tuple cannot supply a second argument")
 (assert (nil? (target :hint)))
 (assert (nil? (target :spec-return)))
 (assert (= expected (nomination (prepare direct))))
@@ -84,6 +113,23 @@
 (assert (nil? (first (nomination
   (prepare (string leaves direct-fields)
            `(import bender.clj.spec :as spec) (spec/def :private/input (spec/tvec :f32))`)))))
+(each mutation [`(sp/def ::pair (sp/cat :different (sp/tvec :f32)))`
+                `(do (sp/def :pair-alias :something-else))`
+                `(sp/def (keyword "pair") (sp/cat))`]
+  (assert (= [nil nil nil] (nomination (prepare (string leaves nested-pair nested-args mutation))))
+    mutation))
+(assert (= [nil nil nil] (nomination (prepare (string leaves nested-pair nested-args)
+  `(import bender.clj.spec :as spec) (spec/def :pair (spec/cat))`)))
+  "a write in another source makes the nested name ambiguous")
+(assert (= [nil nil nil] (nomination (prepare (string leaves
+  `(sp/def :args (sp/cat :pair :pair-alias))`
+  nested-pair `(sp/fdef kernel :args :args :ret :result)`))))
+  "a nested ref must precede the spec containing it, not just the fdef")
+(assert (= [nil nil nil] (nomination (prepare (string leaves
+  `(sp/def :args (sp/cat :pair :pair-alias))
+    (sp/fdef kernel :args :args :ret :result)`)
+  (string `(import bender.clj.spec :as sp)` nested-pair))))
+  "a nested ref cannot resolve to another source")
 (assert (= [nil nil nil] (nomination (prepare direct-fields (string prefix leaves))))
   "references cannot resolve to a different source")
 (each opaque [`(eval-string body)` `(defn load [] (require module-name))`
@@ -102,6 +148,22 @@
              (prepare (string leaves
                `(sp/fdef kernel :args (sp/cat :x unknown-width :v :input-alias) :ret :result)`))))
   "an unproven cat width prevents name-derived field positions")
+(each child [`(sp/cat :v :input-alias :v :index)`
+             `(sp/cat :v :input-alias :i)`
+             `(sp/cat "v" :input-alias :i :index)`
+             `(sp/cat :v :input-alias :i (sp/? :index))`
+             `(sp/cat :v :input-alias :i (sp/alt :left :index :right :index))`
+             `(sp/cat :v :input-alias :i (error "never evaluate source"))`]
+  (assert (= [nil nil nil] (nomination (prepare (string leaves
+    "(sp/def :args (sp/cat :pair " child "))"
+    `(sp/fdef kernel :args :args :ret int?)`))))
+    child))
+(def unproven-layout (prepare
+  `(sp/fdef kernel :args (sp/cat :unknown (sp/alt :a int? :b number?) :v (sp/tvec :s32))
+                   :ret (sp/tvec :f64))`))
+(assert (= :f64-array (get-in unproven-layout [:arrays 0 :spec-return])))
+(assert (nil? (get-in unproven-layout [:arrays 0 :hint]))
+  "a cat without a proven layout can retain a return but not a sibling's syntactic position")
 (assert (= [nil nil nil]
            (nomination
              (prepare (string leaves
@@ -116,6 +178,43 @@
 (assert (= [nil nil nil] (nomination
   (prepare (string chain `(sp/fdef kernel :args (sp/tuple :input-16 int?) :ret int?)`))))
   "the alias hop budget fails closed")
+
+(def deep-cats (buffer (string leaves `(sp/def :nested-0 (sp/cat :v :input-alias :i :index))`)))
+(for i 1 16
+  (buffer/format deep-cats "(sp/def :nested-%d (sp/cat :child :nested-%d))\n" i (- i 1)))
+(assert (= expected (nomination (prepare (string deep-cats
+  `(sp/fdef kernel :args :nested-14 :ret :result)`)))))
+(assert (= [nil nil nil] (nomination (prepare (string deep-cats
+  `(sp/fdef kernel :args :nested-15 :ret :result)`))))
+  "one depth limit covers both alias hops and cat nesting")
+
+(def empty-dag (buffer `(sp/def :empty-0 (sp/cat))`))
+(for i 1 8
+  (buffer/format empty-dag "(sp/def :empty-%d (sp/cat :left :empty-%d :right :empty-%d))\n"
+                 i (- i 1) (- i 1)))
+(defn empty-dag-nomination [level]
+  (nomination (prepare (string empty-dag
+    (string/format "(sp/def :args (sp/cat :empty :empty-%d :v (sp/tvec :s32) :i (tests/integers -3 7)))" level)
+    `(sp/fdef kernel :args :args :ret (sp/tvec :f64))`))))
+(assert (= expected (empty-dag-nomination 6)))
+(assert (= [nil nil nil] (empty-dag-nomination 7))
+  "repeated aliases consume expanded visits even when they consume no argument slots")
+
+(defn wide-cat [n]
+  (def out (buffer "(sp/cat"))
+  (for i 0 n (buffer/format out " :v%d (sp/tvec :s32)" i))
+  (string out ")"))
+(each width [64 65]
+  # Supply matching fixed arity so the downstream arity check cannot mask a
+  # missing width bound; neither immediate cat has more than 33 children.
+  (def row (assoc target :d {:arity width :min-arity width :max-arity width}))
+  (def wide (string "(sp/def :left " (wide-cat 32) ")"
+                    "(sp/def :right " (wide-cat (- width 32)) ")"
+                    `(sp/def :args (sp/cat :left :left :right :right))
+                      (sp/fdef kernel :args :args :ret int?)`))
+  (assert (= (if (= width 64) :s32-array)
+             (first (nomination (prepare wide nil row))))
+    "the width limit covers the flattened layout"))
 
 (def over-budget @{"main" (parse-all (string prefix leaves direct-fields))
                    "large" (array/new-filled 65536 nil)})

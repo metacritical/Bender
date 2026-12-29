@@ -40,6 +40,8 @@
 (def- spec-members ["def" "fdef" "tuple" "cat" "tvec"])
 (def- tester-members ["integers"])
 (def- max-name-steps 16)
+(def- max-name-depth 32)
+(def- max-name-visits 512)
 (def- max-named-fields 64)
 
 (defn- normalized-name [name]
@@ -170,21 +172,28 @@
     (++ i))
   stable)
 
-(defn- resolve-name [original entries position]
+(defn- resolve-name [original entries position depth fuel]
   # Every link must precede its use, including links inside an args
   # declaration. Strictly decreasing source positions also exclude cycles.
+  # A failed lookup leaves an opaque value for a directly written tuple.
+  # Exhausting the shared depth or visit budget stops the entire expansion.
   (var step 0)
   (var form original)
   (var before position)
-  (while (if entries (keyword? form))
+  (var level depth)
+  (while (if (keyword? form) (if (< level max-name-depth) (pos? (fuel 0))))
     (def entry (get entries (normalized-name form)))
     (unless (if entry (if (< (entry 0) before) (< step max-name-steps)))
       (set form nil)
       (break))
+    (put fuel 0 (- (fuel 0) 1))
     (set before (entry 0))
     (set form (entry 1))
-    (++ step))
-  [form before])
+    (++ step)
+    (++ level))
+  (when (if (not (keyword? form)) (if (<= level max-name-depth) (pos? (fuel 0))))
+    (put fuel 0 (- (fuel 0) 1))
+    [form before level]))
 
 (defn- fields [form s]
   (cond
@@ -223,53 +232,69 @@
     # The emitted exact-integer guard rejects -0.0; it runs generically.
     [(+ 0 (field 1)) (+ 0 (field 2)) false]))
 
-(defn- named-fields [args entries before s t named-root is-cat]
-  # A cat field can flatten a sequence regex, so unknown parts do not
-  # establish a positional layout for new name-derived nominations.
-  (when (> (length args) max-named-fields) (break nil))
-  (def resolved @[])
+(defn- expand-fields [resolved entries s t named-root out fuel]
+  (def [form before depth] resolved)
+  (def is-cat (call? form (member s "cat")))
+  (def max-size (+ 1 (* (if is-cat 2 1) max-named-fields)))
+  (unless (if (tuple? form) (<= (length form) max-size)) (break false))
+  (def args (fields form s))
+  (unless args (break false))
   (var i 0)
   (var valid true)
   (while (if valid (< i (length args)))
     (def original (args i))
-    (def field ((resolve-name original entries before) 0))
+    (def child (resolve-name original entries before (+ depth 1) fuel))
+    (def field (get child 0))
+    (def child-cat (call? field (member s "cat")))
+    # Only regex positions flatten. A tuple under a cat consumes one
+    # argument, as does any child of an outer tuple.
+    (def flatten? (if is-cat child-cat))
     (set valid
       (cond
+        (not child) false
+        flatten? (expand-fields child entries s t named-root out fuel)
+        (>= (length out) max-named-fields) false
         (tvec-kind field s) true
         (integer-range field t) true
+        (call? field (member s "tuple")) true
         is-cat false
+        child-cat true
         named-root (if (not (keyword? original)) (symbol? field))
         true))
-    (array/push resolved field)
+    (when (if valid (not flatten?)) (array/push out field))
     (++ i))
-  (when valid resolved))
+  valid)
 
 (defn- candidate [form s t entries before]
   (def opts (options form))
   (def root (opts :args))
   (def named-root (if entries (keyword? root)))
-  (def resolved (if named-root (resolve-name root entries before) [root before]))
-  (def arg-form (resolved 0))
-  (def original-args
-    (when (if named-root (if (tuple? arg-form) (<= (length arg-form) (+ 1 (* 2 max-named-fields)))) true)
-      (fields arg-form s)))
-  (assert original-args)
   (def resolved-args
     (when entries
-      (named-fields original-args entries (resolved 1) s t named-root (call? arg-form (member s "cat")))))
-  (def args (if named-root resolved-args (if resolved-args resolved-args original-args)))
-  (unless args (break nil))
+      # Share the budget across the whole expansion, even for repeated refs
+      # to a zero-width shape. Count references as well as resolved forms.
+      (def fuel @[max-name-visits])
+      (def resolved (resolve-name root entries before 0 fuel))
+      (def out @[])
+      (when (if resolved (expand-fields resolved entries s t named-root out fuel)) out)))
+  (def args (if resolved-args resolved-args (unless named-root (fields root s))))
+  (assert args)
   (def ret-form (opts :ret))
-  (def ret (tvec-kind (if entries ((resolve-name ret-form entries before) 0) ret-form) s))
+  (def ret (tvec-kind
+             (if entries (get (resolve-name ret-form entries before 0 @[max-name-visits]) 0) ret-form)
+             s))
   (def params (array/new-filled (length args) nil))
   (def ranges @{})
-  (for i 0 (length args)
-    (def field (args i))
-    (def kind (tvec-kind field s))
-    (if kind
-      (put params i kind)
-      (do (def limits (integer-range field t))
-          (when limits (put ranges i limits)))))
+  # An unproven cat can retain a separate return nomination at its legacy
+  # arity, but no syntactic sibling has a proven flattened position.
+  (unless (if entries (if (not resolved-args) (call? root (member s "cat"))))
+    (for i 0 (length args)
+      (def field (args i))
+      (def kind (tvec-kind field s))
+      (if kind
+        (put params i kind)
+        (do (def limits (integer-range field t))
+            (when limits (put ranges i limits))))))
   (when (or ret (next ranges) (some identity params))
     {:params params :ranges ranges :ret ret}))
 
@@ -325,8 +350,7 @@
           (put declarations k
             (if (or (declarations k) (not (seen name)) (not= 1 (bindings name))) :skip
               (or (try (candidate form s t
-                                  (when (if names-s (if t names-t true))
-                                    (when (next entries) entries))
+                                  (when (if names-s (if t names-t true)) entries)
                                   pos)
                        ([_] nil))
                   :skip))))))
