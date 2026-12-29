@@ -364,6 +364,18 @@ Individual logs remain available after the next cleanup.
 
 ### Additional guarded experiments
 
+The AI-authored [linked-copy experiment](../benchmarks.md#using-the-jit-inside-a-native-executor)
+confirmed simultaneous JIT execution and trained native decisions in an
+application. Fannkuch 9 regressed from 65.195 to 85.469 ms. The independent
+switches and same-image control are documented in the [JIT guide](../jit.md).
+The verified `bender-linked-copy-671ac47ce.zip` in the local
+`Benchmark-results` archive contains both captures, CSVs, build hashes,
+commands and selected gate logs (SHA-256
+`3870c23e92e56a364411060b91b4595574d9ff2f494742dc969da516c7694349`).
+The same-image control lost all 12 Fannkuch pairs. Its verified archive
+is `bender-linked-pairs-f1683f344.zip` in the same directory (SHA-256
+`09ca37b08b44e8db820604200599a4321cc26a113e42ab8b9ec553b308798cbd`).
+
 The AI-authored `BENDER_WPO_INDUCTION=1` and `BENDER_WPO_VECTOR_REUSE=1`
 passes are independent and default off. The former checks integral live
 endpoints and vector length before a single-latch S32 loop. The latter

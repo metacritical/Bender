@@ -529,6 +529,58 @@ python3 -B bench/wpo_jit_report.py ../copy-control/results.json ../copy-control.
 python3 -B bench/wpo_jit_report.py ../copy-enabled/results.json ../copy-enabled.csv
 ```
 
+## Using the JIT inside a native executor
+
+On Apple Silicon at `671ac47ce`, the AI-run comparison tested the
+same three held-out inputs in 12 balanced blocks. Each time includes
+process startup. The native executor could ask the JIT to copy an array
+before trying its usual loop. A dash marks a mode without evidence of
+every requested feature executing.
+
+| Input | VM (ms) | VM + JIT (ms) | VM + JIT + PGO (ms) | Static WPO (ms) | Trained WPO (ms) | Trained WPO + JIT (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| Fannkuch 9 | 400.675 | 365.693 | 373.998 | 64.975 | 65.195 | 85.469 |
+| Mandelbrot 1000 | 1240.548 | 282.674 | 282.049 | 105.120 | 104.083 | — |
+| Spectral norm 800 | 1772.325 | 66.393 | 66.374 | 39.112 | — | — |
+
+Fannkuch exercised both tiers. The joint probe recorded **362,880**
+JIT entries, 3,265,920 completed copies, 725,761 trained branch hits
+and 1,814,428 retired bytecodes. The combined configuration took
+**31.1% longer** than trained WPO and lost 11 of 12 blocks. This
+comparison includes the cost of enabling JIT. The linked path stays
+off by default. The other two native applications recorded no JIT
+entries. Spectral norm also lacked an executed trained branch.
+
+The separate [control run](../bench/results/wpo-linked-control-671ac47ce.csv)
+enabled VM copies but omitted the linked handoff. Its combined modes
+had zero JIT entries. The control and [linked run](../bench/results/wpo-linked-671ac47ce.csv)
+each retain all 216 launches, including 48 and 36 unscored timings
+respectively. The two runs were collected sequentially. Compare modes
+within each run.
+
+At `f1683f344`, a second AI-run comparison isolated the handoff in
+one trained executable. It kept the JIT enabled, reused the same profile
+and alternated `BENDER_JIT_LINKED_COPY=0` and `1`. Fannkuch 9 took
+**69.253 ms disabled and 88.573 ms enabled**, a 27.9% regression.
+Enabling the handoff lost all 12 pairs. The enabled probe again recorded
+362,880 linked entries and 3,265,920 copies. Both probes recorded
+725,761 trained branch hits. Mandelbrot and spectral norm had no
+linked sites, so their pairs remain unscored.
+[Download 72 paired launches](../bench/results/wpo-pairs-f1683f344.csv)
+and [216 six-mode launches](../bench/results/wpo-linked-f1683f344.csv).
+
+To reproduce with Apple Clang and Python 3 on Apple Silicon:
+
+```sh
+make qualify-stage1-clean ARGS="--jit --out ../linked-qualification"
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 bench-wpo-jit-modes ARGS="--array-copy --only fannkuch --only mandelbrot --only spectralnorm --blocks 12 --out ../linked-control"
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 bench-wpo-jit-modes ARGS="--array-copy --linked-copy --only fannkuch --only mandelbrot --only spectralnorm --blocks 12 --out ../linked-run"
+python3 -B bench/wpo_jit_report.py ../linked-control/results.json ../linked-control.csv
+python3 -B bench/wpo_jit_report.py ../linked-run/results.json ../linked-run.csv
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 bench-wpo-jit-modes ARGS="--array-copy --linked-copy --linked-pairs --only fannkuch --only mandelbrot --only spectralnorm --blocks 12 --out ../linked-pairs"
+python3 -B bench/wpo_linked_copy_pairs.py ../linked-pairs/results.json ../linked-pairs.csv
+```
+
 ## Signed vector induction
 
 At `41dc33f94`, the AI-run Apple Silicon Fannkuch control counted

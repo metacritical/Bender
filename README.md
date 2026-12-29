@@ -113,6 +113,9 @@ On a smaller input (Fannkuch 9), the opt-in ARM64
 [array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
 cut VM time from 410.06 to 383.34 ms. Profile seeding took 382.71 ms.
 Static WPO took 68.08 ms. The combined native run had zero JIT entries.
+A later [linked-copy comparison](docs/benchmarks.md#using-the-jit-inside-a-native-executor)
+confirmed both tiers running on Fannkuch 9. Trained WPO took 65.20 ms
+and trained WPO with JIT took 85.47 ms. The handoff stays off by default.
 For [profile-guided builds](docs/internals/pgo-auto.md#successive-wpo-feedback),
 run a `--production` binary on a training input with `BENDER_WPO_TRAIN_VM=1`,
 then rebuild at the same path to use observed branch and call frequencies.
@@ -268,8 +271,8 @@ are AI-authored or AI-run, under the project maintainer's direction.
 In an AI-run [held-out comparison](docs/benchmarks.md#vm-and-native-feedback-on-held-out-inputs),
 VM + JIT reduced spectral norm at size 800 from 1,747.86 to 66.92 ms.
 Native WPO took 38.49 ms. VM + JIT was fastest on the float-vector
-update loop at 11.80 ms. Only the separate synthetic control recorded
-both JIT and trained native execution in one process. The loop JIT
+update loop at 11.80 ms. In that run, only the separate synthetic control
+recorded both JIT and trained native execution in one process. The loop JIT
 remains opt-in.
 
 ### Startup, HTTP, SQLite, local installs and CPU · 29 December 2026
