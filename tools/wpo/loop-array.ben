@@ -1,0 +1,247 @@
+# AI-authored entry-only executor for loop-invariant local numeric arrays.
+# All ordinary VM slots are written through. Fixed numeric fields and their
+# aliases live only in the native body until the original return, a real
+# backedge interrupt, or a just-completed operation producing a nonfinite value.
+(import ./loop-array-proof :as proof)
+(import ../native-gen :as gen)
+
+(def- preamble `
+#include <bender-native-frame.h>
+#include <bender-native-helper.h>
+#include <float.h>
+#include <fenv.h>
+#if BENDER_NATIVE_ALLOC_ABI != 2u
+#error Regenerate WPO loop arrays: native allocation ABI changed
+#endif
+#if defined(__FAST_MATH__) || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__)
+#error WPO loop arrays require strict floating-point semantics
+#endif
+#pragma STDC FP_CONTRACT OFF
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC push_options
+#pragma GCC optimize ("fp-contract=off", "rounding-math", "trapping-math")
+#endif
+
+static int nx_loop_array_gc_room(const NfCtx *cx) {
+    const NfGcView *g = &cx->gc;
+    const BenderFiber *f = cx->f;
+    if (!g->next_collection || f->proc || f->heap_strict) return 0;
+    /* As for the forward scalar pass: one small-array birth and at most
+     * one cursor page per class. In-bounds numeric writes add no pressure
+     * and cannot invoke a barrier, so repeated checkpoints need no more. */
+    const size_t pages = sizeof(f->young_top) / sizeof(f->young_top[0]);
+    const size_t margin = (pages + 1) * BENDER_NA_PAGE_SIZE;
+    const size_t interval = *g->gc_interval;
+    const size_t minor = *g->gc_minor_threshold;
+    if (*g->gc_major_live_blocks > (SIZE_MAX - interval) / BENDER_FULL_SCALE) return 0;
+    if (minor > SIZE_MAX - BENDER_PLAIN_FIBER_MINOR_BASE) return 0;
+    if (f->gc_minor_blocks > (SIZE_MAX - minor - BENDER_PLAIN_FIBER_MINOR_BASE)
+                             / BENDER_PLAIN_FIBER_MINOR_SCALE) return 0;
+    const size_t block_limit = (SIZE_MAX - minor) / BENDER_FIBER_MINOR_SCALE;
+    if (block_limit < margin || *g->block_count > block_limit - margin) return 0;
+    const size_t major = interval + *g->gc_major_live_blocks * BENDER_FULL_SCALE;
+    const size_t scoped = minor + BENDER_FIBER_MINOR_EXTRA(f);
+    const size_t global = minor + *g->block_count * BENDER_FIBER_MINOR_SCALE;
+    return major > margin && *g->next_collection < major - margin &&
+           scoped > margin && f->gc_nursery_bytes < scoped - margin &&
+           global > margin && *g->gc_young_bytes < global - margin;
+}
+
+static inline int nx_loop_array_finite_input(Bender value) {
+#ifndef BENDER_NANBOX_64
+    if (!bender_checktype(value, BENDER_NUMBER)) return 0;
+#ifdef BENDER_NANBOX_32
+    value.tagged.type -= BENDER_DOUBLE_OFFSET;
+#endif
+#endif
+    /* No floating-point comparison of a potential signaling NaN or tag. */
+    return (bender_u64(value) & UINT64_C(0x7fffffffffffffff)) <
+           UINT64_C(0x7ff0000000000000);
+}
+`)
+
+(def- branch-tests
+  '{jmpif "bender_truthy(%s)" jmpno "!bender_truthy(%s)"
+    jmpni "bender_checktype(%s, BENDER_NIL)" jmpnn "!bender_checktype(%s, BENDER_NIL)"})
+
+(defn- slot [id] (string "s[" id "]"))
+(defn- field [index] (string "fields[" index "]"))
+(defn- unbox [id] (string "bender_unwrap_number(" (slot id) ")"))
+
+(defn- emit-recovery [out state born? width]
+  (when born?
+    # The constructor is the VM's own small-array allocation. There can be
+    # no collection up to this point, and all fields are numeric immediates.
+    # Rebase after the allocator and publish the very same array to all
+    # aliases, including any alias not read by subsequent bytecode.
+    (out "    Bender materialized = bender_wrap_array(bender_array_n(fields, " width "));")
+    (out "    s = f->data + f->frame;")
+    (eachp [id kind] state
+      (when (= kind :array)
+        (out "    " (slot id) " = materialized;")))
+    (out "    (void) materialized;")))
+
+(defn- emit-row [out tag plan row]
+  (def {:pc k :op op :args args :uses uses :defs defs :successors edges} row)
+  (def dst (when-let [id (first defs)] (slot id)))
+  (def arith (proof/arithmetic op))
+  (def cmp (proof/comparison op))
+  (defn tick [] (out "  ++steps;"))
+  (cond
+    (= op 'noop) nil
+    (= op 'mkarr)
+    (do (out "  /* WPO loop array eliminated allocation at PC " k ". */")
+        (out "  " dst " = bender_wrap_nil();")
+        (tick))
+    (= k (plan :latch))
+    (do (out "  ++" tag "_edges;")
+        (out "  if (bender_native_poll(1)) {")
+        (out "    bender_native_set_pc(f, d->bytecode + " k ");")
+        (emit-recovery out ((plan :before) k) true (plan :width))
+        (out "    *pc = d->bytecode + " k "; " tag "_ops += steps;")
+        (out "    return BENDER_NATIVE_INTERRUPT;")
+        (out "  }")
+        (tick)
+        (out "  goto L" (edges 0) ";"))
+    (= op 'jmp)
+    (do (tick) (out "  goto L" (edges 0) ";"))
+    (branch-tests op)
+    (do (tick)
+        (out "  if (" (string/format (branch-tests op) (slot (uses 0))) ") goto L" (edges 1) ";"))
+    (or (= op 'ret) (= op 'retn))
+    (do (out "  if (commit) bender_native_set_pc(f, commit);")
+        (out "  *pc = d->bytecode + " k "; " tag "_ops += steps;")
+        (out "  return BENDER_NATIVE_VM;"))
+    (get-in plan [:pushes k])
+    (do (eachp [offset id] uses
+          (out "  " (field (+ offset (get-in plan [:pushes k]))) " = " (slot id) ";"))
+        (tick))
+    (or arith cmp)
+    (do (def left (unbox (uses 0)))
+        (def right (if (= 2 (length uses)) (unbox (uses 1)) (string "(double)(" (args 2) ")")))
+        (tick)
+        (if cmp
+          (out "  " dst " = bender_wrap_boolean(" left " " cmp " " right ");")
+          (do
+            (out "  { nx_loop_array_f64 result = " left " " arith " " right ";")
+            (out "    " dst " = bender_wrap_number(result);")
+            # Only finite operands reach the operation. If its rounded result
+            # overflows, keep the executed result and resume at the next word;
+            # replaying would repeat the arithmetic and its FP effects.
+            (out "    if (!isfinite(result)) {")
+            (out "      if (commit) bender_native_set_pc(f, commit);")
+            (emit-recovery out ((plan :after) k) (> k (plan :birth)) (plan :width))
+            (out "      *pc = d->bytecode + " (+ k 1) "; " tag "_ops += steps;")
+            (out "      ++" tag "_fallbacks; ++" tag "_vmexits;")
+            (out "      return BENDER_NATIVE_VM;")
+            (out "    } }"))))
+    (or (= op 'len) (get (plan :accesses) k))
+    (do (if (= op 'len)
+          (out "  " dst " = bender_wrap_integer(" (plan :width) ");")
+          (do
+            (def cell (field ((plan :accesses) k)))
+            (if dst (out "  " dst " = " cell ";")
+              (out "  " cell " = " (slot (last uses)) ";"))))
+        (out "  commit = d->bytecode + " k ";")
+        (tick))
+    (do
+      (def expr
+        (case op
+          'movn (slot (uses 0))
+          'movf (slot (uses 0))
+          'ldi (string "bender_wrap_integer(" (args 1) ")")
+          'ldc (string "d->constants[" (args 1) "]")
+          'ldn "bender_wrap_nil()"
+          'ldt "bender_wrap_true()"
+          'ldf "bender_wrap_false()"))
+      (out "  " dst " = " expr ";")
+      (tick))))
+
+(defn- emit-one [out id d plan]
+  (def tag (string "nx_" id))
+  (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
+       tag "_ops, " tag "_vmexits, " tag "_conts;")
+  (out "static const uint32_t " tag "_words[] = {" (string/join (map string (d :bytecode-words)) ",") "};")
+  (out "static const BenderNativeConstant " tag "_constants[] = {")
+  (each x (get d :constants []) (out "  {BENDER_NUMBER, " (string/format "%#.17g" x) "},"))
+  (out "  {BENDER_NIL, 0}};")
+  (out "static const uint64_t " tag "_mask[] = {1};")
+  (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
+  (out "#if defined(__clang__)")
+  (out "#pragma STDC FENV_ACCESS ON")
+  (out "  typedef double nx_loop_array_f64;")
+  (out "#else")
+  (out "  typedef volatile double nx_loop_array_f64;")
+  (out "#endif")
+  (out "  ++" tag "_entries;")
+  (out "  NfCtx ctx;")
+  (out "  if (*pc != d->bytecode || !bender_native_strip_call_ok(f, " (plan :width) ", 0) ||")
+  (out "      !bender_native_frame_enter(&ctx, f, BENDER_NATIVE_FRAME_GC_VERSION, (uint32_t)sizeof(ctx)) ||")
+  (out "      !*ctx.okp || *ctx.profilep ||")
+  (out "      (int64_t) f->stacktop + " (plan :width) " >= INT32_MAX ||")
+  (out "      (int64_t) f->stacktop + " (plan :width) " > f->capacity ||")
+  (out "      !nx_loop_array_gc_room(&ctx)) goto refuse;")
+  (out "  if (sizeof(double) != sizeof(uint64_t) || FLT_RADIX != 2 ||")
+  (out "      DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024 ||")
+  (out "      FLT_EVAL_METHOD != 0 || fegetround() != FE_TONEAREST) goto refuse;")
+  (out "  Bender *s = f->data + f->frame;")
+  (for arg 0 (d :arity)
+    (out "  if (!nx_loop_array_finite_input(" (slot arg) ")) goto refuse;"))
+  (out "  Bender fields[" (plan :width) "];")
+  (out "  uint32_t *commit = NULL;")
+  (out "  uint64_t steps = 0;")
+  (def labels @{})
+  (each {:op op :successors edges} (plan :rows)
+    (when (= 'jmp op) (put labels (edges 0) true))
+    (when (branch-tests op) (put labels (edges 1) true)))
+  (each row (plan :rows)
+    (when (labels (row :pc)) (out "L" (row :pc) ":;"))
+    (emit-row out tag plan row))
+  (out "refuse:")
+  (out "  ++" tag "_fallbacks; ++" tag "_vmexits;")
+  (out "  return BENDER_NATIVE_VM;")
+  (out "}")
+  (out "static const BenderNativeCode " tag "_code = {" tag ", " tag "_words, "
+       tag "_constants, " tag "_mask, "
+       (string/join (map string [(length (d :bytecode-words)) (d :slotcount) (d :arity)
+                                  (d :min-arity) (d :max-arity) (d :flags) (length (get d :constants []))]) ", ")
+       ", 1, 0, NULL, BENDER_NATIVE_DEFER_PC};"))
+
+(defn select
+  `Reserve entry-only descriptors before generic loop selection. taken names
+   ids that already belong to another producer. :claims includes structural
+   equivalents of each representative in :ids.`
+  [defs taken primitive?]
+  (def blocked @{})
+  (each id (keys taken)
+    (def d (get-in defs [id :d]))
+    (when (get d :bytecode-words) (put blocked (gen/identity-key primitive? d) true)))
+  (def ids @[])
+  (def plans @{})
+  (def chosen @{})
+  (def claims @{})
+  (eachp [id info] defs
+    (unless (or (taken id) (info :name-duplicate))
+      (def d (info :d))
+      (when-let [plan (proof/verify d)]
+        (def key (gen/identity-key primitive? d))
+        (unless (blocked key)
+          (put claims id true)
+          (unless (chosen key)
+            (put chosen key id)
+            (array/push ids id)
+            (put plans id plan))))))
+  {:ids ids :plans plans :claims claims})
+
+(defn emit
+  `Emit verified descriptors from select. The caller registers their ids.`
+  [cout defs selected]
+  (when-let [ids (get selected :ids)]
+    (unless (empty? ids)
+      (defn out [& xs] (buffer/push-string cout (string #@xs "\n")))
+      (out preamble)
+      (each id ids
+        (def d (get-in defs [id :d]))
+        (emit-one out id d (get-in selected [:plans id]))
+        (print "native-executor " id " " (d :name) " loop-array"))
+      (out gen/postamble))))
