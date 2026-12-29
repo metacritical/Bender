@@ -13,16 +13,35 @@ make NATIVE_EXECUTORS=1 bench-wpo-aot-loops ARGS="--out build/aot-loops"
 ```
 
 The AI-authored [runner](../wpo_aot_loops.py) checks [the application](loops.ben)
-against the interpreter and forced fallback. It builds separate instrumented
-images to measure machine entries, then checks that timed images omit site
-events and match the same weighted-site counts. Both trained builds use VM
-observations from 64 calls at `n=500`. All Bender arms disable JIT and
-time slicing. The timed comparison uses `n=20000`, 512 calls, 14 serial
-blocks and seven arms. Each arm occupies each position twice and each
-ordered pair occurs twice as adjacent arms. `results.json` retains individual
-times, load averages, checksums, machine counts and build identities.
-Add `--verify-only` inside `ARGS` for a 64-call correctness check.
-These controls are unscored.
+against the interpreter and forced fallback. Separate instrumented images
+must report all expected machine entries and zero machine misses. The timed
+images omit site events and must match the corresponding probe builds'
+weighted-site counts. Each trained image uses VM observations from 64
+calls at `n=500`. All Bender arms disable JIT and time slicing.
+
+The default timed comparison uses `n=20000`, 512 calls, 14 serial blocks
+and seven arms. On AArch64 macOS or Linux with an AArch64-capable `objdump`
+(or `llvm-objdump`), add `--arm64` to include `machine-arm64` and
+`trained-arm64` alongside the portable machine arms. The nine-arm comparison
+uses 18 serial blocks. Each design places each arm in each position twice,
+with every ordered pair adjacent twice. The runner requires the physical
+selection for every kernel and checks the linked executor calls to the
+physical poll-view assembly in both probe and timed images.
+
+Add `--nan-chain` independently to enable `BENDER_WPO_MACHINE_NAN_CHAIN=1`
+for every machine variant in the selected comparison. Add `--verify-only`
+for a 64-call correctness check without timing blocks. For example, after
+building the compiler:
+
+```sh
+python3 bench/wpo_aot_loops.py --out build/aot-loops-arm64-check --arm64 --nan-chain --verify-only
+```
+
+`results.json` records the selected options, checksums, machine hit counts,
+build identities and linked physical call evidence, plus individual times
+and load averages for timed comparisons. These controls are unscored.
+Run the AI-authored CLI, ordering and disassembly unit checks with
+`python3 -m unittest discover -s bench -p test_wpo_aot_loops.py`.
 
 ## Peer contract
 
