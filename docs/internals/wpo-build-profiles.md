@@ -177,6 +177,12 @@ captured-state regression. With WPO off the profile sets all of these to `0`.
 | `BENDER_WPO_SCALAR` | Replace eligible temporary aggregates with scalar values |
 | `BENDER_WPO_SPEC` | Use [literal function contracts](../clj-spec.md#guarded-loop-specialization) to propose guarded vector and range specializations |
 
+The optional [loop-array passes](wpo-spec-progress.md#scheduler-checks-in-call-free-array-loops)
+require `BENDER_WPO_LOOP_ARRAY=1`. `BENDER_WPO_LOOP_FINITE_INDEX=1`
+requests a proof that each possible index fits the selected array.
+`BENDER_WPO_LOOP_INDEX_REUSE=1` separately reuses a computed index
+within a basic block. Both default off. `--no-wpo` disables them.
+
 The separate `BENDER_WPO_S32_FLOW=1` experiment keeps a checked signed
 vector load available as an integer through compatible arithmetic, indexing
 and stores. It works with inferred, hinted and Spec-selected vectors.

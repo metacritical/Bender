@@ -172,6 +172,10 @@ static void check(const Fixture *fixture, BenderFunction *oracle, BenderFunction
     if (interrupted) {
         assert(bender_checktype(a, BENDER_NIL));
         compare_parked(vm, native, scenario, fixture->arrays, expected_scratch);
+        if (!strcmp(fixture->name, "alternating") && scenario->pc == 15) {
+            double key = polls == 1 ? -0.0 : polls == 4 ? 1.0 : 0.0;
+            compare_scalar(bender_wrap_number(key), native->data[native->frame + 1]);
+        }
         bender_collect();
         compare_parked(vm, native, scenario, fixture->arrays, expected_scratch);
         /* Resume at the original latch, so its tripped poll executes again.
@@ -367,6 +371,16 @@ int main(int argc, char **argv) {
     }
     run(&wide, vm, native, wide_cases, sizeof wide_cases / sizeof *wide_cases);
     expected_requests += sizeof wide_cases / sizeof *wide_cases;
+    const Fixture alternating = {"alternating", &ALTERNATING_CODE, &ALTERNATING_ENTRIES,
+                                 &ALTERNATING_EDGES, &ALTERNATING_FALLBACKS, 2};
+    Scenario alternating_cases[sizeof nested_cases / sizeof *nested_cases];
+    memcpy(alternating_cases, nested_cases, sizeof nested_cases);
+    for (size_t i = 0; i < sizeof alternating_cases / sizeof *alternating_cases; ++i) {
+        if (alternating_cases[i].pc == INNER_LATCH) alternating_cases[i].pc = 15;
+        if (alternating_cases[i].pc == OUTER_LATCH) alternating_cases[i].pc = 23;
+    }
+    run(&alternating, vm, native, alternating_cases, sizeof alternating_cases / sizeof *alternating_cases);
+    expected_requests += sizeof alternating_cases / sizeof *alternating_cases;
 #endif
 #ifdef NESTED_COLD_CODE
     const Fixture cold = {"nested-cold", &NESTED_COLD_CODE, &NESTED_COLD_ENTRIES, &NESTED_COLD_EDGES,

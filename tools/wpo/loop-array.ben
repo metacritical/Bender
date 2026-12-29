@@ -3,6 +3,7 @@
 # are raw binary64 values, with no managed roots. Aliases stay virtual until
 # a real backedge interrupt, a missed index guard, or a nonfinite result.
 (import ./loop-array-proof :as proof)
+(import ./loop-array-indices :as indices)
 (import ../native-gen :as gen)
 
 (def- preamble `
@@ -157,7 +158,7 @@ static inline int nx_loop_array_index(Bender value) {
   (emit-tick out)
   (out "  goto L" target ";"))
 
-(defn- emit-row [out tag plan row index-guard local-count visible?]
+(defn- emit-row [out tag plan row index-guard proven? local-count visible?]
   (def {:pc k :op op :args args :uses uses :defs defs :successors edges} row)
   (def value-slot (if local-count local-slot slot))
   (def dst (when-let [id (first defs)] (value-slot id)))
@@ -214,8 +215,14 @@ static inline int nx_loop_array_index(Bender value) {
              (def index-slot (access :index-slot))
              (def index (string "index" (if index-guard index-guard k)))
              (when index-slot
-               (if index-guard
+               (cond index-guard
                  (out "  /* WPO loop array reused index guard at PC " k " from PC " index-guard ". */")
+                 proven?
+                 (do
+                   # Every reaching definition is an exact small integer in
+                   # range. Keep the original boxed value for VM recovery.
+                   (out "  /* WPO loop array proven index at PC " k ". */")
+                   (out "  int " index " = (int)" (unbox value-slot index-slot) ";"))
                  (do
                    (out "  int " index " = nx_loop_array_index(" (value-slot index-slot) ");")
                    (out "  if ((unsigned) " index " >= " (get-in access [:layout :width]) "u) {")
@@ -298,9 +305,10 @@ static inline int nx_loop_array_index(Bender value) {
     (when (= 'jmp op) (put labels (edges 0) true))
     (when (branch-tests op) (put labels (edges 1) true)))
   (def index-reuses (if reuse-indices? (proof/index-reuses plan) {}))
+  (def proven (if (= "1" (os/getenv "BENDER_WPO_LOOP_FINITE_INDEX")) (indices/proven plan) {}))
   (each row (plan :rows)
     (when (labels (row :pc)) (out "L" (row :pc) ":;"))
-    (emit-row out tag plan row (index-reuses (row :pc)) local-count visible?))
+    (emit-row out tag plan row (index-reuses (row :pc)) (proven (row :pc)) local-count visible?))
   (out "refuse:")
   (out "  NX_LOOP_ARRAY_TELEMETRY(++" tag "_fallbacks; ++" tag "_vmexits;)")
   (out "  return BENDER_NATIVE_VM;")

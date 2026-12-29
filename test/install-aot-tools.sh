@@ -135,6 +135,7 @@ case "$(uname -s):$(uname -m)" in
         test -s "$tools/wpo/early-call-tokens.ben"
         test -s "$tools/wpo/early-machine-chain.ben"
         test -s "$tools/wpo/early-machine-chain-vm.ben"
+        test -s "$tools/wpo/loop-array-indices.ben"
         # Emit and link with only the installed modules, public headers
         # and static runtime. This catches accidental private includes.
         mkdir chain-test

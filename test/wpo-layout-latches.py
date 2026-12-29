@@ -62,7 +62,8 @@ def check(work):
     (work / "latch-cases.ben").symlink_to(ROOT / "test/wpo-layout-latches.ben")
     main = work / "main.ben"
     main.write_text("(import ./latch-cases :as fixture)\n"
-                    "(tuple fixture/single fixture/multiple fixture/nested fixture/wide fixture/nested-cold)\n")
+                    "(tuple fixture/single fixture/multiple fixture/nested fixture/wide "
+                    "fixture/alternating fixture/nested-cold)\n")
     bender = os.environ.get("BENDER_BIN", BUILD / "bender")
     compiler = shlex.split(os.environ.get("CC", "cc"))
     libs = shlex.split(os.environ.get("WPO_LOOP_ARRAY_CLIBS", "-lm -ldl -lpthread"))
@@ -79,11 +80,26 @@ def check(work):
             raise RuntimeError(f"Expected loop-array fixtures {sorted(expected)} in {mode}:\n{output}")
         return lane, ids
 
-    def linked_probe(lane, ids, local_frame, view):
+    def linked_probe(lane, ids, local_frame, view, finite=False):
         source = (lane / "image-native/native.c").read_text()
         assert source.count("/* WPO loop array local frame */") == len(ids) * int(local_frame)
-        latches = 3 + 2 * len(ids.keys() & {"nested", "wide", "nested-cold"})
+        latches = 3 + 2 * len(ids.keys() & {"nested", "wide", "alternating", "nested-cold"})
         assert source.count("bender_native_view_poll(&loop_view)") == latches * int(view)
+        if "alternating" in ids:
+            def body(name):
+                tag = "nx_" + ids[name]
+                return source.split("static BenderNativeStep " + tag + "(", 1)[1].split(
+                    "static const BenderNativeCode " + tag + "_code =", 1)[0]
+
+            expected = 1 if local_frame == "1" else 2
+            code = body("alternating")
+            assert code.count(" = nx_loop_array_index(") == (0 if finite else expected)
+            assert code.count("/* WPO loop array proven index at PC ") == (expected if finite else 0)
+            assert code.count("/* WPO loop array reused index guard at PC ") == 2 - expected
+            # The unrelated argument-sourced key still needs the VM miss path.
+            cold = body("nested-cold")
+            assert ("int index11 = (int)bender_unwrap_number(" in cold) == finite
+            assert "int index18 = nx_loop_array_index(" in cold
 
         probe = lane / "probe"
         macros = [f"-D{name.upper().replace('-', '_')}_{member.upper()}=nx_{ident}_{member}"
@@ -113,11 +129,14 @@ def check(work):
     build("multi-header-disabled", single_header, BENDER_WPO_LOOP_MULTI_HEADER="0")
     build("loop-array-disabled", set(), BENDER_WPO_LOOP_ARRAY="0", BENDER_WPO_LOOP_MULTI_HEADER="1")
 
-    for mode, local_frame, view in (("write-through", "0", "0"), ("local-frame", "1", "0"),
-                                    ("view", "0", "1"), ("local-view", "1", "1")):
-        lane, ids = build(mode, single_header | {"nested", "wide", "nested-cold"}, BENDER_WPO_LOOP_MULTI_HEADER="1",
+    for mode, local_frame, view, finite in (("write-through", "0", "0", False), ("local-frame", "1", "0", False),
+                                            ("view", "0", "1", False), ("local-view", "1", "1", False),
+                                            ("finite", "0", "0", True), ("finite-local", "1", "1", True)):
+        lane, ids = build(mode, single_header | {"nested", "wide", "alternating", "nested-cold"},
+                          BENDER_WPO_LOOP_MULTI_HEADER="1", BENDER_WPO_LOOP_INDEX_REUSE=local_frame,
+                          BENDER_WPO_LOOP_FINITE_INDEX=str(int(finite)),
                           BENDER_WPO_LOOP_LOCAL_FRAME=local_frame, BENDER_WPO_LOOP_POLL_VIEW=view)
-        results.append(linked_probe(lane, ids, local_frame, view))
+        results.append(linked_probe(lane, ids, local_frame, view, finite))
     assert len(set(results)) == 1
     print(results[0], end="")
 

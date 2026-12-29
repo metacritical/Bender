@@ -38,6 +38,18 @@ The linked differential parks a 128-word function at PCs 115 and 121,
 compares aliases and slots before and after collection, then verifies
 that the VM resumes without a second native entry.
 
+`BENDER_WPO_LOOP_FINITE_INDEX=1` separately enables an AI-authored
+fixed-point analysis for these PC-0-only executors. Each slot starts
+unknown. The analysis tracks sets of exact integers from −4 through 4
+from immediate loads, fixed array lengths, moves and exact addition,
+subtraction and multiplication. Joins include all backedges. A value
+outside this domain makes the result unknown, and unfinished analysis
+after 1,024 steps keeps all checks. A dynamic access can omit its check
+only when every incoming key fits that particular array. The arithmetic
+still runs and the original slot retains the sign of zero. Linked tests
+check an alternating key across interrupts, collection and resume, plus
+a proven access followed by a miss on an argument-supplied key.
+
 The AI-authored nested timing control groups the alternating-index
 recurrence into inner loops of up to four updates. The `off` arm keeps
 the single-header optimizer and index reuse enabled. `reuse` adds

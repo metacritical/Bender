@@ -19,7 +19,7 @@ cleanup() {
 trap cleanup EXIT
 
 unset BENDER_WPO_LOOP_ARRAY BENDER_WPO_LOOP_INDEX_REUSE BENDER_WPO_LOOP_LOCAL_FRAME
-unset BENDER_WPO_LOOP_POLL_VIEW BENDER_WPO_LOOP_MULTI_HEADER
+unset BENDER_WPO_LOOP_POLL_VIEW BENDER_WPO_LOOP_MULTI_HEADER BENDER_WPO_LOOP_FINITE_INDEX
 unset BENDER_NATIVE_FORCE_DEOPT BENDER_NATIVE_NO_CONTINUATION
 unset BENDER_HEAP_VERIFY BENDER_GC_VERIFY
 export LC_ALL=C BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_SCHED_FAIRTICK=0
@@ -45,9 +45,9 @@ if [ -n "${BENDER_LOOP_ARRAY_BASELINE:-}" ]; then
     diff -u "$root/baseline.gensym" "$root/current.gensym"
 fi
 
-for mode in unset off on reuse local-off local; do
+for mode in unset off on reuse local-off local finite; do
     mkdir -p "$root/$mode"
-    unset BENDER_WPO_LOOP_INDEX_REUSE BENDER_WPO_LOOP_LOCAL_FRAME
+    unset BENDER_WPO_LOOP_INDEX_REUSE BENDER_WPO_LOOP_LOCAL_FRAME BENDER_WPO_LOOP_FINITE_INDEX
     case "$mode" in
         unset) unset BENDER_WPO_LOOP_ARRAY ;;
         off) export BENDER_WPO_LOOP_ARRAY=0 BENDER_WPO_LOOP_INDEX_REUSE=1 BENDER_WPO_LOOP_LOCAL_FRAME=1 ;;
@@ -55,6 +55,7 @@ for mode in unset off on reuse local-off local; do
         reuse) export BENDER_WPO_LOOP_ARRAY=1 BENDER_WPO_LOOP_INDEX_REUSE=1 ;;
         local-off) export BENDER_WPO_LOOP_ARRAY=1 BENDER_WPO_LOOP_INDEX_REUSE=1 BENDER_WPO_LOOP_LOCAL_FRAME=0 ;;
         local) export BENDER_WPO_LOOP_ARRAY=1 BENDER_WPO_LOOP_INDEX_REUSE=1 BENDER_WPO_LOOP_LOCAL_FRAME=1 ;;
+        finite) export BENDER_WPO_LOOP_ARRAY=1 BENDER_WPO_LOOP_INDEX_REUSE=1 BENDER_WPO_LOOP_LOCAL_FRAME=1 BENDER_WPO_LOOP_FINITE_INDEX=1 ;;
     esac
     "$bender" --aot "$fixture" --native --native-telemetry --no-auto-pgo --no-jit \
         -o "$root/$mode/image" >"$root/$mode/build.log" 2>&1 </dev/null || {
@@ -62,9 +63,12 @@ for mode in unset off on reuse local-off local; do
         exit 1
     }
 done
-unset BENDER_WPO_LOOP_INDEX_REUSE BENDER_WPO_LOOP_LOCAL_FRAME
+unset BENDER_WPO_LOOP_INDEX_REUSE BENDER_WPO_LOOP_LOCAL_FRAME BENDER_WPO_LOOP_FINITE_INDEX
 diff -r "$root/unset/image-native" "$root/off/image-native"
 diff -r "$root/reuse/image-native" "$root/local-off/image-native"
+# Every dynamic key here depends on a live argument or a stride that can
+# become fractional, out of bounds or nil. No index guard can disappear.
+diff -r "$root/local/image-native" "$root/finite/image-native"
 diff -u "$root/on/image-native/native-executors.txt" "$root/reuse/image-native/native-executors.txt"
 diff -u "$root/reuse/image-native/native-executors.txt" "$root/local/image-native/native-executors.txt"
 grep -E '^native-executor [0-9]+ wpo-loop-array-.* loop-array$' "$root/on/build.log" \

@@ -729,6 +729,7 @@ install_data(
   'tools/wpo/early-physical-entry.ben',
   'tools/wpo/loop-array.ben',
   'tools/wpo/loop-array-proof.ben',
+  'tools/wpo/loop-array-indices.ben',
   'tools/wpo/inline-feedback.ben',
   'tools/wpo/early-machine-c.ben',
   'tools/wpo/early-machine-nan.ben',

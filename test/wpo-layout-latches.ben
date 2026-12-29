@@ -48,6 +48,23 @@
         :bytecode (array/concat (array/new-filled 102 '(noop))
                                 ((disasm nested) :bytecode))}))
 
+# Both accesses to the second array use an exact key carried around the
+# outer loop. Visit -0, 1 and +0, preserving the sign in parked frames.
+(def alternating
+  (asm '{:name "wpo-layout-latches-alternating" :arity 3 :slotcount 13 :bytecode
+         [(ldi 7 0) (push 1) (mkarr 3) (movn 4 3)
+          (push2 1 1) (mkarr 5) (movn 6 5) (ldi 1 0) (mulim 1 1 -1)
+          :outer
+          (ldi 8 0)
+          :inner
+          (geti 12 4 0) (addim 12 12 2) (puti 3 12 0) (addim 8 8 1)
+          (lt 12 8 2) (jmpif 12 :inner)
+          (get 12 6 1) (addim 12 12 3) (put 5 1 12)
+          (ldi 12 1) (sub 1 12 1) (addim 7 7 1)
+          (gte 12 7 0) (jmpno 12 :outer)
+          (geti 8 4 0) (geti 12 6 0) (add 8 8 12)
+          (geti 12 5 1) (add 8 8 12) (ret 8)]}))
+
 # On the final inner trip, GET can miss after a write to the first array.
 # If GET succeeds, commit a write to the second array before multiplying.
 # The multiply's source stays intact so replay would raise overflow again.
@@ -55,11 +72,11 @@
   (asm '{:name "wpo-layout-latches-nested-cold" :arity 2 :slotcount 15 :bytecode
          [(ldi 2 10) (push 2) (mkarr 3) (movn 4 3)
           (push2 2 2) (mkarr 5) (movn 6 5)
-          (ldi 7 0) (ldi 13 -1) (ldi 14 0)
+          (ldi 7 0) (ldi 13 -1)
           :outer
           (ldi 8 0)
           :inner
-          (geti 12 4 0) (addim 12 12 2) (puti 3 12 0)
+          (ldi 14 0) (get 12 4 14) (addim 12 12 2) (puti 3 12 0)
           (ltim 12 7 1) (jmpif 12 :inner-latch)
           (ltim 12 8 1) (jmpif 12 :inner-latch)
           (get 13 6 0) (jmpni 13 :inner-latch)
