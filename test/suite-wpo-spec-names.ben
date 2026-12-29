@@ -31,6 +31,15 @@
 (def nested-args `(sp/def :args (sp/cat :i (sp/cat :pair :pair-alias)))
                   (sp/def :args-alias :args)
                   (sp/fdef kernel :args :args-alias :ret :result)`)
+(def fixed-alt
+  `(sp/def :empty (sp/alt :left (sp/cat) :right (sp/cat)))
+    (sp/def :vector-choice (sp/alt :left :input-alias :right (sp/tvec :s32)))
+    (sp/def :branch (sp/cat :left :vector-choice :right :index))
+    (sp/def :choice (sp/alt :first :branch
+                           :second (sp/cat :v :input-alias :i (sp/alt :only :index))))
+    (sp/def :choice-alias :choice)
+    (sp/def :args (sp/cat :empty :empty :both :choice-alias))
+    (sp/fdef kernel :args :args :ret :result)`)
 
 (defn prepare [body &opt other row]
   (def sources @{"main" (parse-all (string prefix body))})
@@ -48,6 +57,7 @@
 (assert (= [:s32-array [-3 7 false] :f64-array] expected))
 (assert (= [nil nil nil] (nomination (prepare (string leaves named-cat)))))
 (assert (= [nil nil nil] (nomination (prepare inline-nested))))
+(assert (= [nil nil nil] (nomination (prepare (string leaves fixed-alt)))))
 
 (os/setenv "BENDER_WPO_SPEC_NAMES" "1")
 (each body [named-cat named-tuple direct-fields direct-cat]
@@ -56,6 +66,32 @@
   "literal nested cats flatten without registry entries; an empty cat consumes zero slots")
 (assert (= expected (nomination (prepare (string leaves nested-pair nested-args))))
   "named nested cats flatten in source order, and tags are local to each cat")
+(assert (= expected (nomination (prepare (string leaves fixed-alt))))
+  "nested alternatives retain common nominations across different tags and grouping")
+(def differing-alternatives
+  (prepare (string leaves
+    `(sp/def :usual (sp/cat :v :input-alias :i :index :shared :index))
+      (sp/def :different (sp/cat :v (sp/tvec :f64) :i (tests/integers -3 6)
+                                 :shared (tests/integers -3 7)))
+      (sp/def :args
+       (sp/cat :choice (sp/alt :first :usual :second :usual :third :different :last :usual)
+               :tail (sp/tvec :f32)))
+      (sp/fdef kernel :args :args :ret :result)`)
+    nil (assoc target :d {:arity 4 :min-arity 4 :max-arity 4})))
+(assert (= [nil nil nil :f32-array]
+           (tuple/slice (get-in differing-alternatives [:arrays 0 :hint :params]))))
+(assert (= [nil [-3 7 false]]
+           [(get-in differing-alternatives [:ranges 0 1])
+            (get-in differing-alternatives [:ranges 0 2])])
+  "a common range survives while differing nominations stay absent when the last branch agrees with the first")
+(assert (= [nil [-3 7 false] :f64-array]
+  (nomination (prepare (string leaves
+    `(sp/def :args
+       (sp/cat :choice (sp/alt :tuple (sp/tuple (sp/alt :a :index :b (sp/cat)))
+                               :vector :input-alias)
+               :i :index))
+      (sp/fdef kernel :args :args :ret :result)`))))
+  "an opaque tuple alternative proves one slot and cannot inherit another branch's kind")
 (assert (= expected (nomination (prepare (string leaves nested-pair
   `(sp/fdef kernel :args (sp/cat :empty (sp/cat) :pair :pair-alias) :ret :result)`)))))
 (each body [(string nested-pair
@@ -152,12 +188,38 @@
              `(sp/cat :v :input-alias :i)`
              `(sp/cat "v" :input-alias :i :index)`
              `(sp/cat :v :input-alias :i (sp/? :index))`
-             `(sp/cat :v :input-alias :i (sp/alt :left :index :right :index))`
              `(sp/cat :v :input-alias :i (error "never evaluate source"))`]
   (assert (= [nil nil nil] (nomination (prepare (string leaves
     "(sp/def :args (sp/cat :pair " child "))"
     `(sp/fdef kernel :args :args :ret int?)`))))
     child))
+(each child [`(sp/alt)`
+             `(sp/alt :left :index :right)`
+             `(sp/alt :left :index :left :index)`
+             `(sp/alt "left" :index)`
+             `(sp/alt :left :index :right (sp/cat))`
+             `(sp/alt :left :index :right (sp/cat :a :index :b :index))`
+             `(sp/alt :left :index :right (sp/? :index))`
+             `(sp/alt :left :index :right :unknown)`
+             `(sp/alt :left :index :right int?)`
+             `(sp/alt :left :index :right (error "never evaluate source"))`]
+  (assert (= [nil nil nil] (nomination (prepare (string leaves
+    "(sp/def :args (sp/cat :v :input-alias :i " child "))"
+    `(sp/fdef kernel :args :args :ret :result)`))))
+    child))
+(each body [`(sp/def :args (sp/alt :only (sp/cat :v :input-alias :i :index)))
+              (sp/fdef kernel :args :args :ret :result)`
+            `(sp/def :choice (sp/alt :left :index :right :later))
+              (sp/def :later :index)
+              (sp/def :args (sp/cat :v :input-alias :i :choice))
+              (sp/fdef kernel :args :args :ret :result)`
+            `(sp/def :choice (sp/alt :left :index :right :loop))
+              (sp/def :loop (sp/cat :child :choice))
+              (sp/def :args (sp/cat :v :input-alias :i :choice))
+              (sp/fdef kernel :args :args :ret :result)`]
+  (assert (= [nil nil nil] (nomination (prepare (string leaves body)))) body))
+(each mutation [`(sp/def ::index (tests/integers -3 7))` `(def sp/alt replacement)`]
+  (assert (= [nil nil nil] (nomination (prepare (string leaves fixed-alt mutation)))) mutation))
 (def unproven-layout (prepare
   `(sp/fdef kernel :args (sp/cat :unknown (sp/alt :a int? :b number?) :v (sp/tvec :s32))
                    :ret (sp/tvec :f64))`))
@@ -193,17 +255,18 @@
   `(sp/fdef kernel :args :nested-15 :ret :result)`))))
   "one depth limit covers both alias hops and cat nesting")
 
-(def empty-dag (buffer `(sp/def :empty-0 (sp/cat))`))
-(for i 1 8
-  (buffer/format empty-dag "(sp/def :empty-%d (sp/cat :left :empty-%d :right :empty-%d))\n"
-                 i (- i 1) (- i 1)))
-(defn empty-dag-nomination [level]
-  (nomination (prepare (string empty-dag
-    (string/format "(sp/def :args (sp/cat :empty :empty-%d :v (sp/tvec :s32) :i (tests/integers -3 7)))" level)
-    `(sp/fdef kernel :args :args :ret (sp/tvec :f64))`))))
-(assert (= expected (empty-dag-nomination 6)))
-(assert (= [nil nil nil] (empty-dag-nomination 7))
-  "repeated aliases consume expanded visits even when they consume no argument slots")
+(each op ["cat" "alt"]
+  (def empty-dag (buffer `(sp/def :empty-0 (sp/cat))`))
+  (for i 1 8
+    (buffer/format empty-dag "(sp/def :empty-%d (sp/%s :left :empty-%d :right :empty-%d))\n"
+                   i op (- i 1) (- i 1)))
+  (defn empty-dag-nomination [level]
+    (nomination (prepare (string empty-dag
+      (string/format "(sp/def :args (sp/cat :empty :empty-%d :v (sp/tvec :s32) :i (tests/integers -3 7)))" level)
+      `(sp/fdef kernel :args :args :ret (sp/tvec :f64))`))))
+  (assert (= expected (empty-dag-nomination 6)))
+  (assert (= [nil nil nil] (empty-dag-nomination 7))
+    "repeated aliases consume expanded visits even when they consume no argument slots"))
 
 (defn wide-cat [n]
   (def out (buffer "(sp/cat"))
@@ -219,7 +282,13 @@
                       (sp/fdef kernel :args :args :ret int?)`))
   (assert (= (if (= width 64) :s32-array)
              (first (nomination (prepare wide nil row))))
-    "the width limit covers the flattened layout"))
+    "the width limit covers the flattened layout")
+  (def wide-alt (string "(sp/def :branch " (wide-cat (- width 1)) ")"
+    `(sp/def :args (sp/cat :prefix (sp/tvec :s32) :alt (sp/alt :a :branch :b :branch)))
+      (sp/fdef kernel :args :args :ret int?)`))
+  (assert (= (if (= width 64) :s32-array)
+             (get-in (prepare wide-alt nil row) [:arrays 0 :hint :params 63]))
+    "alternatives contribute their shared width once, plus preceding slots"))
 
 (def over-budget @{"main" (parse-all (string prefix leaves direct-fields))
                    "large" (array/new-filled 65536 nil)})
