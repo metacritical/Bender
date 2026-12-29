@@ -305,6 +305,7 @@
        ["wpo-induction-41dc33f94.csv" "bench/results/wpo-induction-41dc33f94.csv"]
        ["wpo-nested-02924f508.csv" "bench/results/wpo-nested-02924f508.csv"]
        ["wpo-shadow-41e315a7c.csv" "bench/results/wpo-shadow-41e315a7c.csv"]
+       ["wpo-names-e96d7a343.csv" "bench/results/wpo-names-e96d7a343.csv"]
        ["wpo-admission-745abeba4.csv" "bench/results/wpo-admission-745abeba4.csv"]
        ["wpo-copy-control-b7c337200.csv" "bench/results/wpo-copy-control-b7c337200.csv"]
        ["wpo-copy-b7c337200.csv" "bench/results/wpo-copy-b7c337200.csv"]
@@ -357,6 +358,7 @@
               "href=\"wpo-induction-41dc33f94.csv\"" "id=\"signed-vector-induction\"" "70,567"
               "href=\"wpo-nested-02924f508.csv\"" "142,440"
               "href=\"wpo-shadow-41e315a7c.csv\"" "18,508" "543.94"
+              "href=\"wpo-names-e96d7a343.csv\"" "id=\"named-argument-and-result-predictions\"" "2,000,001"
               "href=\"wpo-admission-745abeba4.csv\"" "id=\"filtering-unsupported-jit-loops\"" "440.73"
               "href=\"wpo-copy-control-b7c337200.csv\"" "id=\"counted-array-copies-in-the-jit\""
               "href=\"wpo-copy-b7c337200.csv\"" "2,902,785" "383.34"

@@ -4,6 +4,19 @@ This AI-authored update follows the user's request to carry useful types
 from executable specifications to guarded native execution. Stage 1
 remains the recommended compiler. Stage 2 stays experimental.
 
+## Named contracts and deterministic fixtures
+
+The AI-authored fixed-width fixture planner generates scalar argument
+rows from nested cats and equal-width alternatives. It samples each
+alternative as a unit. Repeated aliases count against a shared expansion
+budget before materialization. `t/verify` records evidence separately
+from compiler inference. The optional compiler pass reads the unexpanded
+source, takes only positions with known widths, and keeps a prediction
+across alternatives only where they agree. Unknown widths preserve any
+known direct prefix and independent return. All nominations require live
+guards. See the [contract rules](../clj-spec.md) and the
+[measured costs of hits and misses](../benchmarks.md#named-argument-and-result-predictions).
+
 ## Scheduler checks in call-free array loops
 
 With `BENDER_WPO_LOOP_ARRAY=1`, the independent opt-in
@@ -186,8 +199,8 @@ At `41e315a7c` the AI-run differential passed 55 interrupted turns
 and 27 turns with a generic prefix per mode, with 20 enabled and
 zero disabled refills. The timed and instrumented executors had
 identical C. At size 7 the probe recorded 18,508 entries using exact
-integers and 142,440 completed accesses. The [size-10
-comparison](../benchmarks.md#signed-vector-induction) took 606.15 ms
+integers and 142,440 completed accesses. The
+[size-10 comparison](../benchmarks.md#signed-vector-induction) took 606.15 ms
 without reuse and 543.94 ms with it (8/8 wins).
 
 On macOS ARM64 with Apple Clang and Python 3, use fresh output directories:

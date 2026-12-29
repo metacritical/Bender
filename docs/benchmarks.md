@@ -321,6 +321,36 @@ python3 -B bench/wpo_spec_report.py --results ../spec-results ../spec-results.cs
 python3 -B bench/wpo_spec_report.py --forward ../spec-results ../forward.csv
 ```
 
+## Named argument and result predictions
+
+The AI-run comparison at `e96d7a343` kept literal Spec inference enabled
+in both builds and varied `BENDER_WPO_SPEC_NAMES`. Each row shows the
+whole-process median over eight alternating pairs on macOS ARM64. The
+fixture performs two million updates. The VM supplied the expected
+output. The instrumented probe ran the same generated executor C as
+the timed build with names enabled.
+
+| Input | Names off (ms) | Names on (ms) | On faster |
+|---|---:|---:|---:|
+| Double vector argument | 129.89 | 21.12 | 8/8 |
+| Double vector, outside predicted index range | 99.39 | 21.75 | 8/8 |
+| Ordinary array argument | 20.69 | 27.97 | 0/8 |
+| Double vector return | 92.14 | 28.29 | 8/8 |
+| Ordinary array return | 18.47 | 55.00 | 1/8 |
+
+The out-of-range index was valid for the actual vector. One failed
+range check selected the generic loop, which completed the updates.
+Each ordinary array triggered 2,000,001 receiver refusals and zero
+completed typed loops. Repeated failed predictions can cost more than
+running without them. Named predictions remain opt-in.
+[Download all 80 launches](../bench/results/wpo-names-e96d7a343.csv).
+Reproduce from that revision with Apple Clang and Python 3:
+
+```sh
+python3 -B test/wpo-spec-clean.py --names --measure --out ../names-run
+python3 -B bench/wpo_spec_report.py --names ../names-run ../names.csv
+```
+
 ## Alternate receiver layouts
 
 At `5a838bc32`, an AI-authored follow-up kept the double-vector Spec
