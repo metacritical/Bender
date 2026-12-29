@@ -42,7 +42,7 @@ def layout_report(mode):
     if nested:
         report["multi_header"] = True
         report["partial_groups"] = {
-            str(length): dict.fromkeys(("vm", *arms), f"{length:016x}") for length in (0, 1, 3, 5, 9)
+            str(length): dict.fromkeys(("vm", *arms), f"{length:016x}") for length in (0, 1, 3, 5, 6, 9)
         }
     c_flags = ["-std=c11", "-O3", "-fno-fast-math", "-ffp-contract=off", "-DLAYOUT_INDEXED"]
     if nested:
@@ -157,9 +157,14 @@ class LayoutReport(unittest.TestCase):
             self.reject(layout_report("local"), "nested marker", path, value, "undeclared nested")
 
     def test_nested_build_receipts(self):
+        argv = layout_report("nested")["builds"]["c"]["argv"]
         cases = (
             (("source_sha256", "layout-nested-driver.ben"), OMIT, "nested source hashes"),
             (("builds", "c", "argv", 6), "-DWRONG", "nested C build"),
+            (("builds", "c", "argv"), [*argv[:-3], "-ULAYOUT_NESTED", *argv[-3:]], "nested C build"),
+            (("builds", "c", "argv", -3), "/run/other.c", "nested C build"),
+            (("builds", "c", "argv", -1), "/run/local", "nested C build"),
+            (("builds", "local", "argv", 4), "--pgo", "local: nested build command"),
             (("builds", "off", "environment", "BENDER_WPO_LOOP_ARRAY"), "0", "off: nested switches"),
             (("builds", "probe-off", "environment", "BENDER_WPO_LOOP_INDEX_REUSE"), "0", "probe-off: nested switches"),
             (("builds", "off", "environment", "BENDER_WPO_LOOP_MULTI_HEADER"), OMIT, "off: nested switches"),
@@ -191,6 +196,7 @@ class LayoutReport(unittest.TestCase):
         for path, value, error in (
             (("partial_groups",), OMIT, "partial-group lengths"),
             (("partial_groups", "5"), OMIT, "partial-group lengths"),
+            (("partial_groups", "6"), OMIT, "partial-group lengths"),
             (("partial_groups", "4"), {}, "partial-group lengths"),
             (("partial_groups", "0", "vm"), None, "length 0: nested partial-group output"),
             (("partial_groups", "1", "off"), "0000000000000000", "length 1: nested partial-group output"),

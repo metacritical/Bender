@@ -13,7 +13,7 @@ from wpo_layout import KERNEL, WORKLOADS, require
 MULTI_HEADER = "BENDER_WPO_LOOP_MULTI_HEADER"
 NESTED_SOURCE = "layout-nested.ben"
 NESTED_DRIVER = "layout-nested-driver.ben"
-PARTIAL_LENGTHS = {"0", "1", "3", "5", "9"}
+PARTIAL_LENGTHS = {"0", "1", "3", "5", "6", "9"}
 
 
 def valid_bits(bits):
@@ -30,8 +30,11 @@ def nested_experiment(report):
                 "wrong nested experiment")
         require(all(isinstance(sources.get(name), str) and re.fullmatch("[0-9a-f]{64}", sources[name])
                     for name in (NESTED_SOURCE, NESTED_DRIVER)), "missing nested source hashes")
-        c_flags = {"-DLAYOUT_INDEXED", "-DLAYOUT_NESTED", "-fno-fast-math", "-ffp-contract=off"}
-        require(c_flags.issubset(builds.get("c", {}).get("argv", ())), "wrong nested C build")
+        argv = builds.get("c", {}).get("argv", ())
+        require(argv[1:-3] == ["-std=c11", "-O3", "-fno-fast-math", "-ffp-contract=off",
+                                "-DLAYOUT_INDEXED", "-DLAYOUT_NESTED"]
+                and Path(argv[-3]).parts[-3:] == ("bench", "aot-loops", "layout.c")
+                and argv[-2] == "-o" and Path(argv[-1]).name == "c", "wrong nested C build")
         return True
 
     # An absent flag is normal for old reports. Nested evidence must not be
@@ -62,8 +65,9 @@ def validate_nested_build(build, arm, label, telemetry):
     }
     require(all(env.get(key) == value for key, value in switches.items()), f"{label}: nested switches")
     argv = build.get("argv", ())
-    require(len(argv) >= 5 and argv[1] == "build" and Path(argv[2]).name == NESTED_DRIVER
-            and argv[-2] == "-o" and Path(argv[-1]).name == label, f"{label}: nested build command")
+    require(len(argv) == 9 and argv[1] == "build" and Path(argv[2]).name == NESTED_DRIVER
+            and argv[3:-1] == ["--production", "--no-pgo", "--no-incremental", "--no-jit", "-o"]
+            and Path(argv[-1]).name == label, f"{label}: nested build command")
     executor = build.get("executor")
     require(isinstance(executor, dict), f"{label}: missing nested executor")
     kind = executor.get("kind")

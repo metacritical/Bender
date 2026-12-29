@@ -30,6 +30,10 @@ reachable. A write in one loop and a read only in a later loop do
 not qualify. The existing single-header check stays in use for loops
 whose backedges all target the same instruction. Each taken backedge
 retains its own scheduler poll and recovery PC.
+Multiple headers may use up to 128 bytecode words. The second 64-bit
+entry mask is always zero, so only PC 0 can enter the executor. The
+single-header limit remains 64 words. Both proofs allow at most 64
+slots and 1,024 dataflow steps.
 
 The AI-authored nested timing control groups the alternating-index
 recurrence into inner loops of up to four updates. The `off` arm keeps

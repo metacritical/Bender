@@ -40,7 +40,8 @@
   (def code (d :bytecode))
   (def argc (d :arity))
   (and (indexed? words) (indexed? code)
-       (= (length words) (length code)) (<= 5 (length words) 64)
+       (= (length words) (length code))
+       (<= 5 (length words) (if (= "1" (os/getenv "BENDER_WPO_LOOP_MULTI_HEADER")) 128 64))
        (decode/nat? argc 8) (= argc (d :min-arity) (d :max-arity))
        (decode/nat? (d :slotcount) 64) (<= argc (d :slotcount))
        (decode/nat? (d :flags) 4294967295) (zero? (band (d :flags) excluded-flags))
@@ -155,7 +156,7 @@
   (while (< pc size)
     (def reached (array/new-filled size false))
     (def pending (array/slice ((rows pc) :successors)))
-    # At most 64 PCs; each reached PC contributes its successors once.
+    # At most 128 PCs; each reached PC contributes its successors once.
     (while (not (empty? pending))
       (def dst (array/pop pending))
       (unless (reached dst)
@@ -186,6 +187,9 @@
   (decode/check (and (<= (length constants) 64) (all finite? constants)) :constant-pool)
   (def multi-header? (= "1" (os/getenv "BENDER_WPO_LOOP_MULTI_HEADER")))
   (def region (discover rows multi-header?))
+  # Only the multi-header proof can use a second region-mask word.
+  # Preserve the previous single-header ownership and flow budget.
+  (if (region :header) (decode/check (<= (length rows) 64) :single-header-size))
   (def before (array/new-filled (length rows) nil))
   (def after (array/new-filled (length rows) nil))
   (def entry (array/new-filled (d :slotcount) nil))

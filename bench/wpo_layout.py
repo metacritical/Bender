@@ -44,7 +44,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def nested_polls(source, ident, optimized):
+def kernel_body(source, ident):
     # The batch driver has its own polls, including several alternatives
     # for the same call. Only examine the selected kernel's descriptor.
     tag = b"nx_" + ident.encode("ascii")
@@ -53,15 +53,24 @@ def nested_polls(source, ident, optimized):
     require(source.count(start) == source.count(end) == 1, (ident, "ambiguous kernel"))
     body, marker, _ = source.partition(start)[2].partition(end)
     require(marker and b"static BenderNativeStep nx_" not in body, (ident, "kernel boundary"))
+    return body
+
+
+def nested_polls(body, ident, optimized):
     parts = body.split(b"if (bender_native_poll(1))")
     require(len(parts) == 3, (ident, "expected two backedges", len(parts) - 1))
     pcs = []
     for part in parts[1:]:
         if optimized:
-            recovery, ret, _ = part.partition(b"return BENDER_NATIVE_INTERRUPT;")
+            # The generated recovery is a straight-line block. Do not let
+            # a later exit supply a missing saved PC or resume PC.
+            block = re.match(rb"\s*\{([^{}]*)\}", part)
+            require(block, (ident, "missing poll block"))
+            recovery, ret, suffix = block[1].partition(b"return BENDER_NATIVE_INTERRUPT;")
             saved = re.findall(rb"bender_native_set_pc\(f, d->bytecode \+ (\d+)\);", recovery)
             resume = re.findall(rb"\*pc = d->bytecode \+ (\d+);", recovery)
-            require(ret and len(saved) == 1 and saved == resume, (ident, "poll recovery", saved, resume))
+            require(ret and not suffix.strip() and len(saved) == 1 and saved == resume,
+                    (ident, "poll recovery", saved, resume))
             pcs.append(int(saved[0]))
         else:
             exit_site = re.match(rb"\s*NX_EXIT\((\d+),\s*BENDER_NATIVE_INTERRUPT\);", part)
@@ -194,7 +203,7 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
                 (label, "unexpected executor selection", selected))
         ident, kind = selected[0]
         generated = out / f"{label}-native" / "native.c"
-        source = generated.read_bytes()
+        source = kernel_body(generated.read_bytes(), ident)
         guards = len(re.findall(rb"int index\d+ = nx_loop_array_index\(", source))
         reused = source.count(b"WPO loop array reused index guard at PC ")
         frames = source.count(b"/* WPO loop array local frame */")
@@ -231,7 +240,7 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
     vm = [bender, "--no-jit", ben]
     if multi_header:
         report["partial_groups"] = {}
-        for length in ("0", "1", "3", "5", "9"):
+        for length in ("0", "1", "3", "5", "6", "9"):
             expected, _ = parse(run([*vm, length, "7"]))
             row = report["partial_groups"][length] = {"vm": expected}
             for arm, image in images.items():

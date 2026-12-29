@@ -254,7 +254,10 @@ static inline int nx_loop_array_index(Bender value) {
   (out "static const BenderNativeConstant " tag "_constants[] = {")
   (each x (get d :constants []) (out "  {BENDER_NUMBER, " (string/format "%#.17g" x) "},"))
   (out "  {BENDER_NIL, 0}};")
-  (out "static const uint64_t " tag "_mask[] = {1};")
+  # Entry is still PC zero only, including when the definition spans
+  # two region-mask words. The registry checks the exact mask length.
+  (def wide? (> (length (d :bytecode-words)) 64))
+  (out "static const uint64_t " tag "_mask[] = {" (if wide? "1, 0" "1") "};")
   (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
   (out "#if defined(__clang__)")
   (out "#pragma STDC FENV_ACCESS ON")
@@ -306,7 +309,7 @@ static inline int nx_loop_array_index(Bender value) {
        tag "_constants, " tag "_mask, "
        (string/join (map string [(length (d :bytecode-words)) (d :slotcount) (d :arity)
                                   (d :min-arity) (d :max-arity) (d :flags) (length (get d :constants []))]) ", ")
-       ", 1, 0, NULL, BENDER_NATIVE_DEFER_PC};"))
+       ", " (if wide? 2 1) ", 0, NULL, BENDER_NATIVE_DEFER_PC};"))
 
 (defn select
   `Reserve entry-only descriptors before generic loop selection. taken names

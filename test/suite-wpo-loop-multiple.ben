@@ -36,18 +36,31 @@
 (def sequential (assemble sequential-code))
 (def single (assemble (edit sequential-code 16 '(noop))))
 
+# Leave the relative edges intact while moving both backedges across
+# the region-mask boundary. No nonzero PC may become an entry point.
+(defn padded [size single?]
+  (def body (if single? (edit sequential-code 16 '(noop)) sequential-code))
+  (assemble (array/concat (array/new-filled (- size (length body)) '(noop)) body)))
+(def wide (padded 128 false))
+
 (def baseline (with-option nil (fn [] (proof/verify single))))
 (assert baseline)
 (each setting [nil "0"]
   (with-option setting
     (fn []
       (assert (deep= baseline (proof/verify single)))
+      (assert (nil? (proof/verify wide)))
       (assert (nil? (proof/verify nested)))
       (assert (nil? (proof/verify sequential))))))
 
 (with-option "1"
   (fn []
     (assert (deep= baseline (proof/verify single)))
+    (assert (proof/verify (padded 64 true)))
+    (assert (nil? (proof/verify (padded 65 true))))
+    (assert (proof/verify (padded 65 false)))
+    (assert (deep= @[119 125] ((proof/verify wide) :latches)))
+    (assert (nil? (proof/verify (padded 129 false))))
     (each [candidate latches] [[nested @[11 13]] [sequential @[10 16]]]
       (def plan (proof/verify candidate))
       (assert plan "a read and write share a cyclic component")

@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench"))
-from wpo_layout import nested_polls
+from wpo_layout import kernel_body, nested_polls
 
 
 def executor(ident, body):
@@ -26,16 +26,17 @@ class KernelPollTests(unittest.TestCase):
         for optimized in (True, False):
             kernel = executor(1, poll(18, optimized) + poll(52, optimized))
             for source in (driver + kernel, kernel + driver):
-                self.assertEqual(nested_polls(source, "1", optimized), [18, 52])
+                self.assertEqual(nested_polls(kernel_body(source, "1"), "1", optimized), [18, 52])
 
     def test_incomplete_and_ambiguous_evidence(self):
         body = poll(18, True) + poll(52, True)
         kernel = executor(1, body)
         for source in (kernel + kernel, executor(10, body), executor(1, poll(18, True)),
                        executor(1, poll(18, True) * 2), kernel.replace(b"*pc =", b"other ="),
+                       kernel.replace(b"{\nbender_native_set_pc", b"{}\n{\nbender_native_set_pc", 1),
                        kernel.replace(b"*pc = d->bytecode + 52", b"*pc = d->bytecode + 51")):
             with self.assertRaises(RuntimeError):
-                nested_polls(source, "1", True)
+                nested_polls(kernel_body(source, "1"), "1", True)
 
 
 if __name__ == "__main__":
