@@ -915,9 +915,11 @@ test-parallel-group: test-idiomatic-runner test-panel-pgo
 test-lane-stop: $(BENDER_TARGET)
 	sh test/suite-lane-stop-straggler.sh
 
-.PHONY: test-lane-ownership
-test-lane-ownership: $(BENDER_STATIC_LIBRARY)
-	$(HOSTCC) $(BUILD_CFLAGS) -DBENDER_CALLPROF -DBENDER_CALLPROF_TEST -UNDEBUG -Isrc/core \
+.PHONY: test-lane-ownership test-lane-jit-teardown
+test-lane-ownership: LANE_TEST_FLAGS=-DBENDER_CALLPROF -DBENDER_CALLPROF_TEST
+test-lane-jit-teardown: LANE_TEST_FLAGS=-DBENDER_LANE_REQUIRE_JIT
+test-lane-ownership test-lane-jit-teardown: $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) $(LANE_TEST_FLAGS) -UNDEBUG -Isrc/core \
 		test/c/test-lane-ownership.c $(BENDER_STATIC_LIBRARY) $(LDFLAGS) $(CLIBS) -o build/test-lane-ownership
 	BENDER_LANES=0 BENDER_NO_PROFILE=1 $(PYTHON) -c 'import subprocess; subprocess.run(["./build/test-lane-ownership"], check=True, timeout=35)'
 

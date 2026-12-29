@@ -13,6 +13,10 @@
 #include "proc.h"
 #include "state.h"
 
+#if defined(BENDER_LANE_REQUIRE_JIT) && !(defined(BENDER_DIRECT_JIT) && defined(BENDER_JIT_LOOP_PROBE))
+#error "test-lane-jit-teardown needs a direct JIT build with DIRECT_JIT_LOOPS=1"
+#endif
+
 #if defined(BENDER_CALLPROF) && defined(BENDER_CALLPROF_TEST)
 #define TEST_LANE_CREATE_FAILURE 1
 void bender_lane_test_fail_create(int32_t lane);
@@ -154,7 +158,7 @@ static void check_deinit_with_detached_lane(BenderTable *env) {
             "    (proc/lanes-stop)"
             "    (ev/go (fn []"
             "      (fixture/interrupt-during-deinit)"
-            "      (for [i 0 32] i)"
+            "      (for i 0 32 i)"
             "      :done) nil closed-supervisor)"
             "    (ev/go (fn []"
             "      (ev/sleep 0.01)"

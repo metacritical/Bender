@@ -119,6 +119,14 @@ for each spawn batch size and requires clean exit. A worker still running
 after the stop grace period retains its lane ID until the owner processes
 its exit. Starting a pool during this interval raises `still stopping`.
 
+On macOS arm64 with Apple Clang, separately exercise rebinding during
+explicit teardown and restoration after a failed teardown:
+
+```sh
+make clean
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-lane-jit-teardown
+```
+
 ## Minimal runtime
 
 On a POSIX host with Meson, Ninja, Python 3 and a C compiler, run
