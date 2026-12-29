@@ -154,6 +154,9 @@
   (assert (nil? (enabled "1" (fn [] (joins/guarded graph)))) reason))
 
 (def [call other-call] (sites mixed :call))
+(def join-row (first (sites mixed :phi)))
+(refused (change-row mixed (assoc join-row :name 'p)) "named phi outside the LEN capture schema")
+(refused (change-row mixed (assoc join-row :binding 1)) "bound phi outside the LEN capture schema")
 (def [callee-id receiver] (call :args))
 (def callee ((mixed :values) callee-id))
 (refused (change-row mixed (assoc callee :literal (fn length [x] (length x))))

@@ -11,6 +11,7 @@
 (def- location-fields
   {:id true :block true :op true :type true :args true :pc true :line true :column true})
 (def- length-callee-fields (merge location-fields {:name true :literal true}))
+(def- length-phi-fields (merge location-fields {:preds true}))
 (def- recipe-fields (merge location-fields {:preds true :name true :binding true}))
 (def- row-fields
   (merge recipe-fields {:index true :literal true :owner-path true :child-path true
@@ -137,7 +138,9 @@
           (lineages (args 0)))))
     (when origins
       (spend (length origins))
-      (need (and (known-record? row recipe-fields) (tuple? args)
+      # The joined LEN bytecode proof expects a plain branch-result phi.
+      (def fields (if (if joined-length? (= op :phi)) length-phi-fields recipe-fields))
+      (need (and (known-record? row fields) (tuple? args)
                  (or (nil? (row :name)) (symbol? (row :name)))
                  (or (nil? (row :binding)) (number? (row :binding)))
                  (if (= op :phi) (tuple? (row :preds)) (nil? (row :preds))))
