@@ -56,7 +56,12 @@
 # AI-authored (whole-nest regions, step 3): header guesses, entry-proven ranges.
 (import ./native-loop-strip-bounds :as bounds)
 
-(defn plan [d eligible skip] (lsp/plan d eligible skip))
+(def- variants
+  (if (= "1" (os/getenv "BENDER_WPO_VECTOR_VARIANTS"))
+    (require "./native-loop-strip-variants")))
+(defn plan [d eligible skip]
+  (def plans (lsp/plan d eligible skip))
+  (if variants (((variants 'prepare) :value) plans d eligible skip) plans))
 
 # AI-authored typed float array receivers (:f64/:f32) and their vectorizable
 # kernels live in native-loop-strip-typed.ben / native-loop-strip-vector.ben,
@@ -430,7 +435,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
 }
 #endif``)
 
-(defn- fname [p tag] (string "nxls_" tag "_" (p :H)))
+(defn- fname [p tag] (string "nxls_" tag "_" (p :H) (get p :layout-suffix "")))
 
 (defn- emit-entry [out p]
   # AI-authored (whole-nest regions, step 1): nothing in a strip pushes, pops
@@ -749,7 +754,8 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
 
 (defn emit-functions
   "Outlined strip functions for every plan; emit before the executor."
-  [out plans tag &opt defer-pc]
+  [out original tag &opt defer-pc]
+  (def plans (if variants (((variants 'expand) :value) original) original))
   (out guard-condition)
   (def hs (sort (keys plans)))
   (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n#include <stdio.h>")
@@ -773,7 +779,8 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
         (if typed nil ((typed-fn "native-loop-strip-typed.ben" 'support) out))
         (set typed true)
         # A batch bypasses the per-word saved-PC updates.
-         (put p :vector (if (if defer-pc true (p :inner)) nil ((typed-fn "native-loop-strip-vector.ben" 'plan) p)))
+          (put p :vector (if (if defer-pc true (if (p :layout-suffix) true (p :inner))) nil
+                           ((typed-fn "native-loop-strip-vector.ben" 'plan) p)))
          ((typed-fn "native-loop-strip-typed.ben" 'prepare-integers) p)
         (if (p :vector) ((typed-fn "native-loop-strip-vector.ben" 'emit-kernel) out p (p :vector) tag))))
     (++ i))
@@ -912,7 +919,9 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
       (out "if (!bender_native_gc_due()"
            (if room (string " && f->capacity - f->stackstart >= " room) "") ")")))
   (out "{ uint64_t nxls_c_[3] = {0, 0, 0};")
-  (out "int32_t nxls_r_ = " (fname p tag) "(s, d, nxls_c_" (if (p :calls) ", f" "") ", &nxpc_);")
+  (if (p :layouts)
+    (((variants 'dispatch) :value) out p tag fname)
+    (out "int32_t nxls_r_ = " (fname p tag) "(s, d, nxls_c_" (if (p :calls) ", f" "") ", &nxpc_);"))
   # nxls_c_[2]: executor entries of in-place quantum refills (the resumed
   # executor's NX_ENTRY in the exit path).
   (out "#if BENDER_NATIVE_TELEMETRY\nnxl_ops_ += nxls_c_[0]; nxl_edges_ += nxls_c_[1]; " tag "_entries += nxls_c_[2];\n#else\n(void)nxls_c_;\n#endif")

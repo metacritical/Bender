@@ -182,7 +182,7 @@ vector load available as an integer through compatible arithmetic, indexing
 and stores. It works with inferred, hinted and Spec-selected vectors.
 It defaults off even in production. `--no-wpo` switches it off.
 
-Three further independent, default-off experiments use `--wpo`:
+Four further independent, default-off experiments use `--wpo`:
 
 * `BENDER_WPO_F64_FLOW=1` permits direct scalar double reads only for
   invariant, guarded, owning vectors without foreign NaN payloads. Existing
@@ -193,6 +193,12 @@ Three further independent, default-off experiments use `--wpo`:
   access skips its bounds check only if every incoming path has checked
   the same receiver and unchanged key. The original numeric slot retains
   its bits, including negative zero. Loop headers and reentry start fresh.
+* `BENDER_WPO_VECTOR_VARIANTS=1` adds two alternate layouts when a strip
+  expects a float or double vector. An ordinary array or the other floating
+  layout can then use a separately checked loop. The experiment covers up to
+  two short, call-free loops per function, each with one invariant receiver.
+  It skips machine-strip lowering. Dispatch happens before entry; a cold
+  exit resumes the original operation without trying another layout.
 * `BENDER_WPO_TABLE_REUSE=1` can reuse a string-key lookup for the next
   matching store in a boxed loop or light frame. Both operand slots must
   survive a region without calls, mutation or polls. The store keeps both
@@ -213,6 +219,10 @@ in a clean checkout with a new output directory. Both typed arms enable
 double-vector flow and the usual WPO passes. Compare against ordinary
 arrays and C in the same balanced blocks. The strip probe counts entries;
 it does not establish that any particular removed check was hot.
+On the same host, `make NATIVE_EXECUTORS=1 test-wpo-vector-variants`
+checks the three bodies, cold exits and the public opt-out. Run
+`python3 -B test/wpo-spec-clean.py --variants --measure --out ../variant-run`
+to compare whole-process timings with the Spec pass active in both arms.
 
 `BENDER_WPO_BUDGET` overrides the scalar selection budget within planner
 limits. The internal `BENDER_WPO_PGO` switch also enables the budget

@@ -18,6 +18,7 @@ def main():
     mode.add_argument("--storage", action="store_true", help="run the three storage controls instead")
     mode.add_argument("--results", action="store_true", help="qualify guarded return propagation and forwarding")
     mode.add_argument("--indices", action="store_true", help="qualify vector indices and isolate their N-body cost")
+    mode.add_argument("--variants", action="store_true", help="compare single and multiple receiver layouts")
     parser.add_argument("--only", choices=("fannkuch", "nbody", "k-nucleotide"))
     args = parser.parse_args()
     if args.only and not args.storage:
@@ -59,7 +60,12 @@ def main():
 
     before = hashes()
     verify = "" if args.measure else " --verify-only"
-    if args.indices:
+    if args.variants:
+        if args.measure:
+            make("test-wpo-vector-variants", 'ARGS=--results "$$SPEC_RESULTS/results.json"')
+        else:
+            make("test-wpo-vector-variants")
+    elif args.indices:
         make("test-wpo-vector-index")
         make("bench-wpo-storage", 'ARGS=--out "$$SPEC_RESULTS/storage" --indices' + verify)
     elif args.results:
