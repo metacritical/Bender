@@ -105,6 +105,17 @@ decision; check `auto-jit` for actual compilation and entry counts. These
 observations are independent of native WPO profile ranking. A `--no-jit`
 image cannot consume them.
 
+The native store commit probe disables the direct backend. To verify
+the generated launcher still links and runs the VM path, use a separate
+clean macOS ARM64 build. Repeat without `DIRECT_JIT_LOOPS=1` to check
+the commit probe alone. Clean again before returning to normal builds.
+
+```sh
+make clean
+make -j6 DIRECT_JIT_LOOPS=1 NATIVE_COMMIT_PROBE=1 NATIVE_EXECUTORS=1 all
+make DIRECT_JIT_LOOPS=1 NATIVE_COMMIT_PROBE=1 NATIVE_EXECUTORS=1 test-direct-jit-commit-fallback
+```
+
 On the same build, `BENDER_JIT_VECTOR_UPDATE=1` independently enables a
 counted loop with one constant-index numeric read, immediate addition
 and store to the same index. It checks the live receiver on each entry.

@@ -709,8 +709,10 @@ build/bender-native-poll.h: src/include/bender-native-poll.h
 
 build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER) $(BENDER_JIT_HEADERS:src/include/%=build/%) build/bender-native-poll.h $(BENDER_BUILD_MODE_STAMPS)
 	$(RUN) ./$(BENDER_TARGET) tools/patch-header.ben src/include/bender.h $(BENDERCONF_HEADER) $@ $(if $(filter 1,$(NO_JIT)),--no-jit)
-ifeq ($(DIRECT_JIT_LOOPS)$(NATIVE_COMMIT_PROBE),1)
+ifeq ($(DIRECT_JIT_LOOPS),1)
+ifndef NATIVE_COMMIT_PROBE
 	{ printf '#ifndef BENDER_JIT_LOOP_PROBE\n#define BENDER_JIT_LOOP_PROBE 1\n#endif\n'; cat $@; } > $@.tmp && mv -f $@.tmp $@
+endif
 endif
 ifneq ($(NATIVE_EXECUTORS_OFF),)
 	{ printf '/* make NATIVE_EXECUTORS=0: this runtime has no native executor tier. */\n#ifndef BENDER_NO_NATIVE_EXECUTORS\n#define BENDER_NO_NATIVE_EXECUTORS 1\n#endif\n'; cat $@; } > $@.tmp && mv -f $@.tmp $@
@@ -2516,6 +2518,11 @@ test-direct-jit-vector-update: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/b
 test-direct-jit-feedback: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
 	@test "$(DIRECT_JIT_LOOPS)" = 1 || { echo "requires DIRECT_JIT_LOOPS=1 on macOS ARM64" >&2; exit 1; }
 	$(PYTHON) -I test/direct-jit-feedback.py
+
+.PHONY: test-direct-jit-commit-fallback
+test-direct-jit-commit-fallback: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test "$(NATIVE_COMMIT_PROBE)" = 1 || { echo "requires NATIVE_COMMIT_PROBE=1" >&2; exit 1; }
+	$(PYTHON) -I test/direct-jit-feedback.py --commit-fallback
 
 test-direct-jit-indexed: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
 	@test "$(DIRECT_JIT_LOOPS)" = 1 || { echo "requires DIRECT_JIT_LOOPS=1 on macOS ARM64" >&2; exit 1; }

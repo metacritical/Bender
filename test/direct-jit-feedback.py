@@ -1,4 +1,5 @@
 """AI-authored matched-image leaf and counted-loop JIT feedback, macOS arm64."""
+import argparse
 import os
 from pathlib import Path
 import re
@@ -69,7 +70,7 @@ def check_mixed_profile(run):
     assert profile_from(trained_by_workers) == profile, trained_by_workers
 
 
-def check(path):
+def check(path, commit_fallback):
     env = dict(ENV, BENDER_TOOLS=str(ROOT / "tools"), BENDER_NO_PROFILE="1",
                XDG_CACHE_HOME=str(path / "cache"))
     fixture = ROOT / "test/fixtures/direct-jit-feedback.ben"
@@ -97,6 +98,15 @@ def check(path):
         assert p.stdout == "\n".join(expected) + "\n", p.stdout
         return p.stderr
 
+    if commit_fallback:
+        # This runtime intentionally omits direct-JIT bindings. Even without
+        # DIRECT_JIT_LOOPS the public header must not request loop symbols.
+        assert "#define BENDER_JIT_LOOP_PROBE" not in (ROOT / "build/bender.h").read_text()
+        log = run(n=1024, layout="f64", BENDER_JIT_TRAIN="1", BENDER_JIT_LOOPS="1")
+        assert not re.search(r"^direct-|^jit-profile:|^jit-feedback:", log, re.M), log
+        assert "auto-jit:" not in log or "compiled=0 entries=0 " in log, log
+        print("PASS commit-probe launcher: VM result, no direct entries or feedback")
+        return
     training = run(n=512, BENDER_JIT_TRAIN="1")
     profile = profile_from(training)
     assert "compiled=0 entries=0" in run()
@@ -120,5 +130,8 @@ def check(path):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--commit-fallback", action="store_true")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
-        check(Path(folder))
+        check(Path(folder), args.commit_fallback)
