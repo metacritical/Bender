@@ -22,6 +22,31 @@
                     :struct true :symbol true :table true :tuple true})
 (def- scalar-kinds {:boolean true :keyword true :nil true :string true :symbol true})
 
+(defn- root-length []
+  # make-env without a parent uses the boot environment. Do not resolve
+  # length or disasm in the environment used to load this module.
+  (def core (table/getproto (make-env)))
+  (def candidate (table/rawget (table/rawget core 'length) :value))
+  (def inspect (table/rawget (table/rawget core 'disasm) :value))
+  (when (cfunction? inspect)
+    (def code (inspect candidate))
+    (cond
+      # The root table itself is mutable. Check the VM's BENDER_FUN_LENGTH
+      # tag, the unary ABI, and the entire LEN/RET body before saving identity.
+      (not= 8 (band (code :flags) 65535)) nil
+      (not (= 1 (code :arity) (code :min-arity) (code :max-arity) (code :slotcount))) nil
+      (code :vararg) nil
+      (code :structarg) nil
+      (code :namedargs) nil
+      (deep= @['(len 0 0) '(ret 0)] (code :bytecode)) candidate)))
+
+(def- vm-length
+  # Disassembly may be missing or denied by the sandbox. In that case do
+  # not recognize length calls or derive exact sizes from tuple literals.
+  (let [probe (fiber/new root-length :ie)
+        candidate (resume probe)]
+    (when (= :dead (fiber/status probe)) candidate)))
+
 (defn hash-safe-type?
   `True for proven VM types whose tuple-element hash cannot invoke a callback.`
   [kind]
@@ -65,8 +90,8 @@
     (= kind :number) (number-constant x)
     (scalar-kinds kind) (scalar-constant kind x)
     (= kind :tuple)
-    (if (< depth max-shape-depth)
-      (let [size (length x)]
+    (if (if vm-length (< depth max-shape-depth))
+      (let [size (vm-length x)]
         {:type :tuple
          :shape (if (<= size max-shape-elements)
                   {:length size :elements (tuple #@(map |(literal-fact $ (+ depth 1)) x))}
@@ -74,7 +99,7 @@
       tuple-fact)
     # Function equality is identity here. A source name or a function with
     # equivalent code is not evidence that this is the core length function.
-    (= kind :function) (if (= x length) length-function-fact function-fact)
+    (= kind :function) (if (= x vm-length) length-function-fact function-fact)
     (= kind :cfunction) {:type :cfunction}
     (length-kinds kind) {:type kind}
     top))
@@ -124,9 +149,9 @@
 
 (defn- join-types [a b]
   (def types (filter |(or (contains-kind? a $) (contains-kind? b $)) kinds))
-  (if (<= (length types) max-union-types)
-    {:type :union :types (tuple #@types)}
-    top))
+  (if (get types max-union-types)
+    top
+    {:type :union :types (tuple #@types)}))
 
 (defn- same-constant? [a b]
   (and (a :constant) (b :constant)
@@ -180,12 +205,12 @@
     (length-kinds kind)
     (let [size (cond
                  (= kind :tuple) (get-in receiver [:shape :length])
-                 (receiver :constant) (length (receiver :literal)))]
+                 (receiver :constant) (vm-length (receiver :literal)))]
       (if (nil? size) builtin-length-range (number-constant size)))
     top))
 
 (defn- call-result [args]
-  (if (= 2 (length args))
+  (if (if vm-length (= 2 (vm-length args)))
     (let [callee (args 0)]
       (cond
         (= :bottom (callee :type)) bottom
@@ -199,7 +224,9 @@
 (defn- closure-fact [path]
   # The graph verifier does not validate this optional row field. The caller
   # still matches the lexical path against the containing compilation unit.
-  (if (and (indexed? path) (<= 1 (length path) max-path-depth) (all natural? path))
+  (if (and (indexed? path)
+           (if (nil? (get path max-path-depth)) (not (empty? path)))
+           (all natural? path))
     {:type :function :target (tuple #@(map canonical-zero path))}
     function-fact))
 

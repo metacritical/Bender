@@ -155,6 +155,44 @@
              (deep= facts/top (length-call core-length (constant abstract-receiver))))
         "a custom abstract length is outside the builtin receiver proof")
 
+(defn replacement-length [receiver]
+  (cond
+    (deep= receiver [:sentinel 0]) :custom
+    (= receiver "é") 99
+    (= receiver [1 2 3]) 99
+    (length receiver)))
+(defn length-shadowing-env []
+  (def env (make-env))
+  (put env 'length @{:value replacement-length})
+  env)
+(def facts-path (first (module/find "../tools/wpo/early-facts")))
+(assert (= :custom (replacement-length [:sentinel 0])) "the replacement can return a nonnumber")
+(each loaded [(dofile facts-path :env (length-shadowing-env))
+              (with-dyns [*module-make-env* length-shadowing-env] (dofile facts-path))]
+  (def transfer (get-in loaded ['transfer :value]))
+  (defn loaded-constant [literal] (transfer {:op :const :type :any :literal literal} []))
+  (def pair (transfer {:op :pair} [(loaded-constant :sentinel) zero]))
+  (defn loaded-call [callee receiver] (transfer {:op :call} [(loaded-constant callee) receiver]))
+  (assert (deep= facts/top (loaded-call replacement-length pair))
+          "a module-local length binding cannot seed an intrinsic fact for SSA_PAIR")
+  (assert (deep= two (loaded-call length pair)) "the boot builtin still has the proven pair count")
+  (assert (deep= two (loaded-call length (loaded-constant "é")))
+          "counting an immutable string uses the checked builtin")
+  (assert (deep= three (loaded-call length (loaded-constant [1 2 3])))
+          "tuple literal shapes also use the checked builtin"))
+
+(def untrusted-root @{'length @{:value replacement-length} 'disasm @{:value disasm}})
+(def spoofed-env (length-shadowing-env))
+(put spoofed-env 'make-env @{:value (fn [] (table/setproto @{} untrusted-root))})
+(def unavailable-transfer (get-in (dofile facts-path :env spoofed-env) ['transfer :value]))
+(def unavailable-pair (unavailable-transfer {:op :pair} [(constant :sentinel) zero]))
+(each callee [length replacement-length]
+  (def callee-fact (unavailable-transfer {:op :const :type :any :literal callee} []))
+  (assert (deep= facts/top (unavailable-transfer {:op :call} [callee-fact unavailable-pair]))
+          "an unverified root reference disables builtin call proof"))
+(assert (deep= {:type :tuple} (unavailable-transfer {:op :const :type :tuple :literal [1 2 3]} []))
+        "missing trusted length also disables exact tuple literal shapes")
+
 (assert (deep= three (binary :add one two)) "numeric constants fold addition")
 (assert (deep= two (binary :sub three one)) "numeric constants fold subtraction")
 (assert (deep= (constant 6) (binary :mul three two)) "numeric constants fold multiplication")
