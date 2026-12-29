@@ -567,6 +567,9 @@ docs = custom_target('docs',
   command : [bender_nativeclient, '@INPUT@'])
 
 # Tests
+if get_option('single_threaded') and get_option('reduced_os')
+  test('minimal-runtime', bender_nativeclient, args : files('test/minimal-runtime.ben'))
+endif
 test_files = [
   'test/suite-array.ben',
   'test/suite-asm.ben',

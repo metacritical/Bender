@@ -1,0 +1,15 @@
+# AI-authored minimal Meson smoke test. This configuration lacks EV, the
+# assembler, extended integer types, dynamic modules and full OS access.
+(assert (not (zero? (band bender/config-bits 0x2))))
+(assert (nil? (dyn 'ev/go)))
+(assert (nil? (dyn 'proc/spawn-prepare)))
+(var count 0)
+(while (< count 100000) (++ count))
+(def data [count [1 2 3]])
+(def saved (marshal data))
+(gccollect)
+(assert (= data (unmarshal saved)))
+(def identity-matrix (linalg/eye 16))
+(def product (linalg/matmul identity-matrix identity-matrix :threads 4))
+(assert (deep= (linalg/to-array product) (linalg/to-array identity-matrix)))
+(print "minimal runtime passed")

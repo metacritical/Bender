@@ -100,6 +100,14 @@ meson install -C build-meson
 
 Use a separate build directory rather than sharing Make's `build/`.
 
+## Minimal runtime
+
+On a POSIX host with Meson, Ninja, Python 3 and a C compiler, run
+`make test-minimal-runtime`. This uses a fresh build directory and tests
+collection, serialization, long loops and matrix multiplication in the
+single-threaded configuration without an event loop. The Windows Minimal
+job runs the same AI-authored fixture with MSVC.
+
 ## Windows
 
 Use a Visual Studio Developer Command Prompt with the C++ build tools.

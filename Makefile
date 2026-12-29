@@ -803,6 +803,15 @@ $(BENDER_VM_STATIC_LIBRARY): $(BENDER_CLI_OBJECTS) $(BENDER_TARGET_OBJECTS) $(BE
 ##### Testing #####
 ###################
 
+.PHONY: test-minimal-runtime
+test-minimal-runtime:
+	@set -e; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+	meson setup "$$dir" --buildtype=release -Dsingle_threaded=true -Dnanbox=false \
+		-Ddynamic_modules=false -Ddocstrings=false -Dnet=false -Dsourcemaps=false \
+		-Dpeg=false -Dassembler=false -Dint_types=false -Dreduced_os=true -Dffi=false; \
+	ninja -C "$$dir" -t clean; ninja -C "$$dir"; \
+	meson test -C "$$dir" --print-errorlogs minimal-runtime
+
 # Testing assumes HOSTCC=CC
 
 TEST_SCRIPTS=$(wildcard test/suite*.ben)
