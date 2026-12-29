@@ -1,0 +1,222 @@
+# AI-authored regressions for guarded storage of direct builtin length results.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-machine-region :as machine)
+(import ../tools/wpo/early-call-representation :as calls)
+(start-suite)
+
+(def root [0])
+(def child [0 0])
+(defn capture [form]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env "wpo-global-storage-guarded-length.ben"))
+  (assert (function? thunk))
+  (assert (not (some |($ :refusal) batch)))
+  [(thunk) (array/slice batch 1)])
+
+(defn rows [batch path]
+  ((find |(= path ($ :path)) batch) :values))
+
+(defn length-site [batch path]
+  (def definitions (rows batch path))
+  (find |(and (= :call ($ :op)) (= length ((definitions (($ :args) 0)) :literal)))
+        definitions))
+
+(defn edit-row [batch path id edit]
+  (map (fn [graph]
+         (if (= path (graph :path))
+           (let [copy (array/slice (graph :values))]
+             (put copy id (edit (copy id)))
+             (assoc graph :values copy))
+           graph))
+       batch))
+
+(defn selected [solve batch guards &opt options]
+  (def plan (solve batch root guards options))
+  (assert (plan :ok) (describe plan))
+  plan)
+
+(defn refuse [solve batch guards reason]
+  (def answer (solve batch root guards))
+  (assert (= {:ok false :reason reason} answer) (string/format "%q" answer)))
+
+(def [run batch]
+  (capture '(fn [flag x]
+              (def receiver (if flag [(+ x 1) x] "abc"))
+              (def alias receiver)
+              (+ (length alias) x))))
+(assert (= [9 10] [(run true 7) (run false 7)]))
+(def row (length-site batch root))
+(def id (row :id))
+(def site [root id])
+(def [callee receiver] (row :args))
+(def pair-id ((find |(= :pair ($ :op)) (rows batch root)) :id))
+(def string-id ((find |(= "abc" ($ :literal)) (rows batch root)) :id))
+(def after-length
+  {:where :call-result :path root :value id :index :result
+   :op :unbox-number :from :boxed :to :number :cost 1})
+(each solve [global/solve-guarded global/solve-guarded-region]
+  (def plan (selected solve batch [1]))
+  (assert (= {:args [:boxed :number] :result :number :open? false :opaque? false
+              :guarded-params {1 true}}
+             (get-in plan [:signatures root])))
+  (assert (= {:intrinsic :length :callee callee :receiver receiver :origins [string-id pair-id]}
+             (get-in plan [:basis :immutable-lengths site])))
+  (assert (= :boxed (get-in plan [:storage root callee]) (get-in plan [:storage root receiver])))
+  (assert (get-in plan [:numeric site]))
+  (assert (empty? (plan :targets)))
+  (assert (has-value? (plan :conversions) after-length))
+  (assert (= 2 (length (filter |(and (= pair-id ($ :value)) (= :box-number ($ :op)))
+                               (plan :conversions)))))
+  (assert (not (global/compatible? plan batch)))
+  (assert (= {:ok false :reason :global-storage-budget}
+             (solve batch root [1] {:work-limit 16}))))
+(assert (= {:ok false :reason :region-unknown-call}
+           (machine/lower-guarded batch root [1] {})))
+(assert (= {:args [:boxed :boxed] :result :boxed :open? true :opaque? true}
+           (get-in (global/solve batch) [:signatures root])))
+
+# All incoming edges must be verified even when semantic inference sees a
+# numeric normal result on the only executable arm.
+(def [_ literals]
+  (capture '(fn [flag]
+              (def n (if flag 11 13))
+              (length (if flag "abc" :ignored)))))
+(def literal-observation (length-site literals root))
+(def literal-call (literal-observation :id))
+(def [literal-callee literal-receiver] (literal-observation :args))
+(def truthy ((find |(= :phi ($ :op)) (rows literals root)) :id))
+(def pruned ((find |(= :ignored ($ :literal)) (rows literals root)) :id))
+(def branch ((last (filter |(= :branch ($ :op)) (rows literals root))) :id))
+(def definitely-fixed (edit-row literals root branch |(assoc $ :args [truthy])))
+(def record-type (record/define "GuardedStorageLengthRecord" ['item]))
+(def literal-plan (selected global/solve-guarded literals []))
+(each replacement [nil @[1] @"buffer" @{:item 1} {:item 1} (record-type :item)]
+  (def edited (edit-row definitely-fixed root pruned |(assoc $ :literal replacement :type :any)))
+  (assert (= 3 (get-in (global/analyze edited) [:solution :facts [root literal-call] :literal])))
+  (refuse global/solve-guarded edited [] :global-storage-variant)
+  (refuse global/solve-guarded-region edited [] :global-storage-region-call))
+
+# The exact boot object and unary arity are required, even when the input
+# code or name is the same as the builtin's.
+(def clone (unmarshal (marshal length)))
+(assert (not= clone length))
+(assert (= (tuple #@((disasm clone) :bytecode)) (tuple #@((disasm length) :bytecode))))
+(each edited [(edit-row literals root literal-callee |(assoc $ :literal clone))
+              (edit-row literals root literal-callee |(assoc $ :literal (fn length [x] x)))
+              (edit-row literals root literal-call
+                |(assoc $ :args [literal-callee literal-receiver literal-receiver]))]
+  (refuse global/solve-guarded edited [] :global-storage-variant)
+  (refuse global/solve-guarded-region edited [] :global-storage-region-call))
+(assert (get-in literal-plan [:numeric [root literal-call]]))
+(assert (= :number (get-in (selected global/solve-guarded literals []) [:storage root literal-call])))
+(def weighted (selected global/solve-guarded literals [] {:weights {[root literal-call :result] 8}}))
+(assert (= :boxed (get-in weighted [:storage root literal-call])))
+(assert (= [{:where :return :path root :value ((find |(= :return ($ :op)) (rows literals root)) :id)
+             :index 0 :input literal-call :op :unbox-number :from :boxed :to :number :cost 1}]
+           (weighted :conversions)))
+(def [_ indirect] (capture '(fn [] (def alias length) (alias "abc"))))
+(refuse global/solve-guarded indirect [] :global-storage-variant)
+(refuse global/solve-guarded-region indirect [] :global-storage-region-call)
+
+(def [_ pair-only]
+  (capture '(fn [flag x] (length (if flag [x 17] [19 x])))))
+(def missing-field ((find |(= 17 ($ :literal)) (rows pair-only root)) :id))
+(def missing (edit-row pair-only root missing-field |(dissoc $ :literal)))
+(def [_ nil-field] (capture '(fn [x] (length [x nil]))))
+(def [_ two-lengths]
+  (capture '(fn [x]
+              (def pair [x 17])
+              (def alias pair)
+              (+ (length pair) (length alias)))))
+(each solve [global/solve-guarded global/solve-guarded-region]
+  (def plan (selected solve pair-only [1]))
+  (def observed [root ((length-site pair-only root) :id)])
+  (assert (= 2 (length (get-in plan [:basis :pair-lengths observed :origins]))))
+  (assert (get-in plan [:numeric observed]))
+  (assert ((selected solve nil-field [0]) :ok))
+  (assert (= 2 (length (get-in (selected solve two-lengths [0]) [:basis :pair-lengths]))))
+  (refuse solve missing [1] :global-storage-unproved-effects)
+  (refuse solve pair-only [] :global-storage-unproved-effects)
+  (def typed (edit-row pair-only root 1 |(assoc $ :type :number)))
+  (refuse solve typed [] :global-storage-unproved-effects))
+
+# A length proof does not cover another pair, another use of the observed
+# pair, or a join with an untracked alias that is separate from the length.
+(def [_ unrelated]
+  (capture '(fn [x] (def unused [x 17]) (length "abc"))))
+(refuse global/solve-guarded unrelated [0] :global-storage-variant)
+(refuse global/solve-guarded-region unrelated [0] :global-storage-region-effect)
+
+(each form ['(fn [flag x]
+               (def pair [x 17])
+               (if pair (length pair) 1))
+            '(fn [flag x]
+               (def pair [x 17])
+               (if flag (length pair) pair))
+            '(fn [flag x]
+               (def n (if flag 11 13))
+               (def pair [x 17])
+               (if n (length pair) pair))
+            '(fn [flag x]
+               (def pair [x 17])
+               (def merged (if flag pair flag))
+               (if merged (length pair) 1))]
+  (def [_ with-other-use] (capture form))
+  (each solve [global/solve-guarded global/solve-guarded-region]
+    (refuse solve with-other-use [1] :global-storage-length-pair-use)))
+
+(def [_ passed]
+  (capture '(fn [x]
+              (def pair [x 17])
+              (+ (length pair) ((fn [ignored] 1) pair)))))
+(refuse global/solve-guarded-region passed [0] :global-storage-length-pair-use)
+
+(def [_ opaque]
+  (capture '(fn [f] (f) (length "abc"))))
+(refuse global/solve-guarded opaque [] :global-storage-variant)
+(refuse global/solve-guarded-region opaque [] :global-storage-region-call)
+(def [_ dispatch]
+  (capture '(fn [x] (+ x 1) (length "abc"))))
+(each solve [global/solve-guarded global/solve-guarded-region]
+  (refuse solve dispatch [] :global-storage-unproved-effects))
+
+# A proven length in a private leaf is not a lexical call claim. Keep the
+# closed region and the private ABI checks independent of the new proof.
+(def [invoke closed]
+  (capture '(fn [flag x]
+              (def measure (fn [choose n] (length (if choose [n 17] "abc"))))
+              (+ (measure flag x) 10))))
+(assert (= [12 13] [(invoke true 5) (invoke false 5)]))
+(def builtin (length-site closed child))
+(def builtin-id (builtin :id))
+(def child-site [child builtin-id])
+(def private-call (find |(= :call ($ :op)) (rows closed root)))
+(def private-id (private-call :id))
+(def claims [[root private-id (private-call :pc) child]])
+(def closed-plan (selected global/solve-guarded-region closed [1]))
+(assert (= closed-plan (selected global/solve-guarded-region (reverse closed) [1])))
+(assert (= {[root private-id] child} (closed-plan :targets)))
+(assert (= {:args [:boxed :number] :result :number :open? false :opaque? false}
+           (get-in closed-plan [:signatures child])))
+(assert (get-in closed-plan [:basis :immutable-lengths child-site]))
+(assert (has-value? (closed-plan :conversions) (assoc after-length :path child :value builtin-id)))
+(assert (not ((machine/lower-guarded-calls closed root [1] claims {}) :ok)))
+(assert (not ((calls/plan closed root [1] (tuple #@claims [child builtin-id (builtin :pc) root])) :ok)))
+
+# When neither the builtin nor its containing child needs a numeric result
+# slot, there is still no native call contract for length.
+(def [_ boxed-result]
+  (capture '(fn [x] ((fn [] (length "abc"))) x)))
+(def boxed-call (find |(= :call ($ :op)) (rows boxed-result root)))
+(def boxed-claims [[root (boxed-call :id) (boxed-call :pc) child]])
+(def boxed-builtin ((length-site boxed-result child) :id))
+(def boxed-costs {:weights {[child boxed-builtin :result] 8}})
+(def boxed-plan (selected global/solve-guarded-region boxed-result [0] boxed-costs))
+(assert (= :boxed (get-in boxed-plan [:storage child boxed-builtin])))
+(def lowered-boxed (machine/lower-guarded-calls boxed-result root [0] boxed-claims {} boxed-costs))
+(assert (= {:ok false :reason :region-input} lowered-boxed)
+        (string/format "%q" lowered-boxed))
+(end-suite)

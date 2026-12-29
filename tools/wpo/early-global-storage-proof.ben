@@ -18,7 +18,7 @@
 
 (def- immutable-receivers {:string true :symbol true :keyword true :tuple true})
 
-(defn- receiver-origins [rows receiver spend]
+(defn- receiver-origins [rows receiver spend guarded]
   (def pending @[receiver])
   (def state @{})
   (def origins @[])
@@ -61,12 +61,26 @@
               (array/push pending (operands i))
               (++ i)))
           (set valid false)))))
-  (when valid [basis-key (tuple #@origins)]))
+  (when valid
+    (when guarded
+      (var has-pair false)
+      (each id origins
+        (spend 1)
+        (when (= :pair ((rows id) :op))
+          (put (guarded :pairs) id true)
+          (set has-pair true)))
+      (when has-pair
+        (eachp [id _] state
+          (spend 1)
+          (put (guarded :receivers) id true))))
+    [basis-key (tuple #@origins)]))
 
 (defn length-claim
   `Prove a direct unary builtin call on verifier-checked rows. The claim
-   records all immutable origins; their lengths need not agree.`
-  [rows args spend]
+   records all immutable origins; their lengths need not agree. Guarded
+   planning also collects pair origins and their proved receiver chains
+   for a separate use audit.`
+  [rows args spend &opt guarded]
   (when (= 2 (verifier/indexed-count args))
     (def callee (rows (args 0)))
     (def literal (callee :literal))
@@ -79,10 +93,69 @@
       (not= :length ((semantic/transfer callee []) :intrinsic)) nil
       (do
         (spend 2)
-        (when-let [proof (receiver-origins rows (args 1) spend)]
+        (when-let [proof (receiver-origins rows (args 1) spend guarded)]
           (def [basis-key origins] proof)
           [basis-key {:intrinsic :length :callee (args 0) :receiver (args 1)
                       :origins origins}])))))
+
+(defn- checked-length-op? [guarded id op]
+  (case op
+    :call ((guarded :calls) id)
+    :pair ((guarded :pairs) id)
+    nil))
+
+(defn- audit-length-pairs! [path rows uses guarded boxed-bindings spend]
+  # The unguarded visibility report can include dispatch eliminated by
+  # numeric guards. Instead, prove locality from all syntactic uses, with
+  # captured declarations and unproved effects refused separately.
+  (def pending @[])
+  (def seen @{})
+  (eachp [id _] (guarded :pairs)
+    (spend 1)
+    (put seen id true)
+    (array/push pending id))
+  (while (not (empty? pending))
+    (def id (array/pop pending))
+    (def refs (uses id))
+    (spend (+ 1 (length refs)))
+    (when (boxed-bindings [path id]) (error :global-storage-length-pair-use))
+    (each {:value user :index index} refs
+      (def row (rows user))
+      (cond
+        (and (or (forward? row) (= :phi (row :op))) ((guarded :receivers) user))
+        (unless (seen user)
+          (put seen user true)
+          (array/push pending user))
+        (and (= 1 index) ((guarded :calls) user)) nil
+        (error :global-storage-length-pair-use)))))
+
+(defn- guarded-scalar? [row op]
+  (and (scalar-op? op) (or (not= op :read) (forward? row))))
+
+(defn check-guarded-leaf!
+  `Keep the scalar entry isolated. When admitting length, require modeled
+   transfers and reads so the verified local pair uses account for every
+   observer. The numeric proof must still establish safe hashing.`
+  [info boxed-bindings spend]
+  (def {:graph graph :length-proof guarded} info)
+  (def {:path path :values rows :blocks blocks} graph)
+  (def length? (not (empty? (guarded :calls))))
+  (def terminators @{})
+  (each row rows
+    (spend 1)
+    (def {:id id :op op :block block} row)
+    (unless (if length?
+              (or (guarded-scalar? row op) (checked-length-op? guarded id op))
+              (scalar-op? op))
+      (error :global-storage-variant))
+    (when (and length? (control op)) (put terminators block true)))
+  (when length?
+    (spend (length blocks))
+    (unless (= (length blocks) (length terminators)) (error :global-storage-variant))
+    (unless (empty? (guarded :pairs))
+      (def uses ((verifier/verify graph) :uses))
+      (unless uses (error :global-storage-variant))
+      (audit-length-pairs! path rows uses guarded boxed-bindings spend))))
 
 (defn- append! [lists node item]
   (unless (lists node) (put lists node @[]))
@@ -104,10 +177,11 @@
 
 (defn close-guarded-region!
   `Prove that all entries except root are reached only by fresh lexical
-   calls. Verify all closure uses and exclude effects except direct calls,
-   local closure construction and scalar primitives. The caller must prove
+   calls. Verify closure uses and exclude effects except direct calls,
+   local closure construction, scalar primitives, and proved length reads
+   of immutable values or length-only local pairs. The caller must prove
    the numeric operands independently before accepting the guarded plan.`
-  [batch functions targets root entries spend]
+  [batch functions targets root entries boxed-bindings spend]
   (unless (= (length batch) (length functions))
     (error :global-storage-region-incomplete))
   (def called @{})
@@ -115,6 +189,7 @@
     (def {:path path :values rows :blocks blocks} graph)
     (def uses ((verifier/verify graph) :uses))
     (unless uses (error :global-storage-region-shape))
+    (def guarded (get-in functions [path :length-proof]))
     (def calls @{})
     (def closures @[])
     (def terminators @{})
@@ -127,20 +202,23 @@
           (unless (and (empty? args) (functions (row :child-path)))
             (error :global-storage-region-closure))
           (array/push closures row))
+        (checked-length-op? guarded id op) nil
         (= op :call)
         (do
           (def target (targets [path id]))
           (unless target (error :global-storage-region-call))
           (put calls id target))
         (control op) (put terminators (row :block) true)
-        (and (scalar-op? op) (or (not= op :read) (forward? row))) nil
+        (guarded-scalar? row op) nil
         (error :global-storage-region-effect)))
     (spend (length blocks))
     (unless (= (length blocks) (length terminators))
       (error :global-storage-region-effect))
     (each row closures
       (audit-closure! rows uses (row :id) (row :child-path) calls called spend))
-    (unless (empty? calls) (error :global-storage-region-call)))
+    (unless (empty? calls) (error :global-storage-region-call))
+    (unless (empty? (guarded :pairs))
+      (audit-length-pairs! path rows uses guarded boxed-bindings spend)))
 
   # Each accepted call uses its own lexical child, whose only constructor
   # and dominance were verified by fresh inference. With root the sole
@@ -319,13 +397,16 @@
   [paths functions entries numbers spend]
   (each path paths
     (unless (get-in entries [path :opaque?])
-      (def rows ((functions path) :rows))
+      (def {:rows rows :length-proof guarded} (functions path))
       (defn hash-safe? [id]
         (def row (rows id))
         (def op (row :op))
         (def literal (row :literal))
         (or (numbers [path id]) (verifier/comparison op) (= op :pair) (= op :closure)
             (and (= op :const) (not (abstract? literal))
+                 # The sink encodes nil without a literal. In a guarded
+                 # frame, don't treat other missing constants as nil.
+                 (or (nil? guarded) (not (nil? literal)) (= :nil (row :type)))
                  (hash-safe-literals (type literal)))))
       (each row rows
         (def op (row :op))

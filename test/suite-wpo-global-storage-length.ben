@@ -207,7 +207,9 @@
 (def literal-claim (get-in literal-plan [:basis :immutable-lengths literal-site]))
 (assert (get-in literal-plan [:numeric literal-site]))
 (assert (nil? (get-in literal-plan [:basis :pair-lengths])))
-(assert (= :global-storage-variant ((global/solve-guarded literal-batch path []) :reason)))
+(assert (= literal-claim
+           (get-in (global/solve-guarded literal-batch path [])
+                   [:basis :immutable-lengths literal-site])))
 (assert (= (tuple '[nil 1 2 3] :abc "é" "")
            (tuple #@(map |((literal-rows $) :literal) (literal-claim :origins)))))
 (assert (global/compatible? literal-plan (reverse literal-batch)))
@@ -293,18 +295,19 @@
 (assert (get-in open-plan [:numeric [path :result]]))
 (assert (= {:args [:boxed] :result :boxed :open? true :opaque? false}
            (get-in open-plan [:signatures path])))
-(assert (= :global-storage-variant ((global/solve-guarded open-batch path []) :reason)))
+(assert (= :number (get-in (global/solve-guarded open-batch path [])
+                           [:signatures path :result])))
 
 (def [_ guarded-batch]
   (capture '(do (def measure (fn [flag]
                               (def n (if flag 11 13))
                               (length [n 17])))
                 (measure true))))
-(assert (= :global-storage-region-effect ((global/solve-guarded-region guarded-batch [] []) :reason)))
-(assert (= :global-storage-region-call
-           ((global/solve-guarded-region
-              (last (capture '(do (def measure (fn [] (length "abc"))) (measure))))
-              [] []) :reason)))
+(assert (get-in (global/solve-guarded-region guarded-batch [] []) [:basis :pair-lengths]))
+(assert (get-in (global/solve-guarded-region
+                  (last (capture '(do (def measure (fn [] (length "abc"))) (measure))))
+                  [] [])
+                [:basis :immutable-lengths]))
 
 # The receiver's construction can execute arbitrary code. Both the operand
 # call and allocation stay observable, and a proven result cannot unbox
