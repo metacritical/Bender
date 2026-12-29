@@ -106,6 +106,42 @@ static void overflow(BenderFunction *fn) {
     bender_gcunroot(bender_wrap_fiber(f));
 }
 
+/* The root returns through the original RET on success. A failed finite
+ * index must instead expose the first unexecuted GET and restore its array. */
+static void read_guard(BenderFunction *fn, double key, int valid) {
+    Bender args[] = {bender_wrap_integer(3), bender_wrap_integer(10), bender_wrap_number(key)};
+    BenderFiber *f = spawn(fn, args);
+    BenderFuncDef *d = fn->def;
+    uint32_t *pc = d->bytecode;
+    uint32_t *first = pc;
+    while (first < d->bytecode + d->bytecode_length && (*first & 255u) != JOP_GET) ++first;
+    assert(first < d->bytecode + d->bytecode_length);
+    bender_vm.fiber = f;
+    bender_vm.quantum = 0;
+    const uint64_t before = bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS);
+    fenv_t saved;
+    assert(!fegetenv(&saved) && !feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_DIVBYZERO));
+    assert(LOOP_ARRAY_VARIABLE_CODE.execute(f, d, &pc) == BENDER_NATIVE_VM);
+    assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
+    assert(!fesetenv(&saved));
+    assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS) == before + !valid);
+    if (valid) {
+        assert((*pc & 255u) == JOP_RETURN);
+        assert(bender_unwrap_number(f->data[f->frame + (*pc >> 8)]) == 13);
+    } else {
+        assert(pc == first);
+        bender_collect();
+        Bender *slots = f->data + f->frame;
+        Bender receiver = slots[(*pc >> 16) & 255u];
+        assert(bender_checktype(receiver, BENDER_ARRAY));
+        BenderArray *a = bender_unwrap_array(receiver);
+        assert(a->count == 1 && bender_unwrap_number(a->data[0]) == 10);
+        assert(bender_u64(slots[*pc >> 24]) == bender_u64(args[2]));
+    }
+    bender_vm.fiber = NULL;
+    bender_gcunroot(bender_wrap_fiber(f));
+}
+
 static void index_guard(BenderFunction *fn) {
     Bender args[] = {bender_wrap_integer(3), bender_wrap_integer(1),
                      bender_wrap_number(1.5), bender_wrap_integer(3)};
@@ -249,6 +285,11 @@ int main(void) {
     assert(bender_native_matches(indexed->def, &LOOP_ARRAY_INDEX_CODE));
     guards(fn);
     overflow(doubling);
+    BenderFunction *variable = resolve(bender_unwrap_table(fixture), "wpo-loop-array-variable");
+    assert(bender_native_matches(variable->def, &LOOP_ARRAY_VARIABLE_CODE));
+    read_guard(variable, -0.0, 1);
+    read_guard(variable, 0.5, 0);
+    read_guard(variable, 1, 0);
     index_guard(indexed);
 #ifndef BENDER_NO_INTERPRETER_INTERRUPT
     Bender carry_args[] = {bender_wrap_integer(5), bender_wrap_integer(4)};

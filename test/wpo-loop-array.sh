@@ -66,7 +66,8 @@ done
 id=$(awk '$2 == "wpo-loop-array-carry" {print $1}' "$root/on/image-native/native-executors.txt")
 double_id=$(awk '$2 == "wpo-loop-array-double" {print $1}' "$root/on/image-native/native-executors.txt")
 index_id=$(awk '$2 == "wpo-loop-array-index-flow" {print $1}' "$root/on/image-native/native-executors.txt")
-test -n "$id" && test -n "$double_id" && test -n "$index_id"
+variable_id=$(awk '$2 == "wpo-loop-array-variable" {print $1}' "$root/on/image-native/native-executors.txt")
+test -n "$id" && test -n "$double_id" && test -n "$index_id" && test -n "$variable_id"
 # Use the same generated file with telemetry on and with the release C flag.
 # The runtime library keeps its own counters on to verify recovery allocations.
 for telemetry in 1 0; do
@@ -76,6 +77,7 @@ for telemetry in 1 0; do
         -DLOOP_ARRAY_CODE="nx_${id}_code" -DLOOP_ARRAY_OPS="nx_${id}_ops" -DLOOP_ARRAY_EDGES="nx_${id}_edges" \
         -DLOOP_ARRAY_DOUBLE_CODE="nx_${double_id}_code" \
         -DLOOP_ARRAY_INDEX_ID="$index_id" -DLOOP_ARRAY_INDEX_CODE="nx_${index_id}_code" \
+        -DLOOP_ARRAY_VARIABLE_CODE="nx_${variable_id}_code" \
         -DLOOP_ARRAY_INDEX_OPS="nx_${index_id}_ops" -DLOOP_ARRAY_INDEX_EDGES="nx_${index_id}_edges" \
         test/wpo-loop-array-guards.c build/libbender.a ${WPO_LOOP_ARRAY_CLIBS:--lm -ldl -lpthread} -o "$root/guards-$telemetry"
     "$root/guards-$telemetry"

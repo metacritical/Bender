@@ -1307,7 +1307,10 @@ as a call. No native tail jump is assumed.
 
 `BENDER_WPO_LOOP_ARRAY=1` independently enables a linked AOT executor for
 up to four preheader arrays of one to four numeric elements each. It requires
-a common loop header, fixed indices, unambiguous aliases and no escape.
+a common loop header, unambiguous aliases and no escape. Fixed indices
+use direct fields. A variable index is checked against the binary64
+encodings of the available fields, treating either sign of zero as
+index zero without changing the key or floating-point status.
 Multiple conditional and unconditional jumps can return to the header.
 Only taken transfers with nonpositive offsets poll. The linked latch test
 compares the original PC, remaining budget, alias identity across collection
@@ -1317,7 +1320,9 @@ stores fields as raw doubles on the fast path. At an interrupted latch
 or after an overflowing operation it boxes the fields of each array
 already constructed and materializes one object for all aliases of that
 array. Recovery resumes at the unexecuted jump or the instruction after
-the arithmetic, respectively. The original linked fixture avoided 291
+the arithmetic, respectively. A failed index guard materializes from the
+state before the access. The VM executes the original read or write,
+including nil results, errors and array growth. The original linked fixture avoided 291
 allocations. The separate two-array fixture avoided 132 across 66 calls.
 Forced fallback restored the baseline counts. A sequence of pushes that
 could exit with pending arguments still requires ordinary execution.
