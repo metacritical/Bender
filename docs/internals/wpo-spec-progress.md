@@ -65,8 +65,13 @@ adapter verifies all three bytecode images, requires VM and native stack
 room, checks collection pressure and V2 state, and commits two real
 closure allocations plus the selected call poll on success. Refusals
 leave the caller at its original entry. Run `make NATIVE_EXECUTORS=1
-test-wpo-global-call` after a clean native build to exercise the two poll
-implementations and forced fallback.
+test-wpo-global-call` after a clean native build. Mandatory execution
+requires `/usr/bin/cc` to be Clang, a supported 64-bit target, and the
+stock runtime with allocation and GC telemetry. The test checks both
+poll modes against the requested setting and separately forces fallback.
+GCC builds exercise fallback only. The 32 KiB committed-stack admission
+margin assumes the stock allocator and FP helpers; it has not been
+qualified for replacement allocators or sanitizer instrumentation.
 
 ## Reproduce
 

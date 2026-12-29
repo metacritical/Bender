@@ -296,9 +296,13 @@ test-wpo-machine-c: $(NATIVE_TEST_RUNTIME)
 test-wpo-global-call: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-call-representation.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-global-call-cut.ben
-	@set -e; for suite in global-call-live machine-branches; do \
+	@set -e; live=1; \
+	  if ! /usr/bin/cc -dM -E -x c /dev/null | grep -q '^#define __clang__ '; then \
+	    echo 'System cc lacks Clang FP support; checking machine-call fallback only'; live=0; \
+	  fi; \
+	  for suite in global-call-live machine-branches; do \
 	  for view in 0 1; do \
-	    BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NO_PROFILE=1 BENDER_MACHINE_EXPECT_LIVE=1 \
+	    BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NO_PROFILE=1 BENDER_MACHINE_EXPECT_LIVE=$$live \
 	      BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_WPO_MACHINE_C_POLL_VIEW=$$view \
 	      $(BENDER_TARGET) --no-jit test/suite-wpo-$$suite.ben; \
 	  done; \
