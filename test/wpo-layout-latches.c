@@ -2,6 +2,9 @@
 #include "state.h"
 #include "fiber.h"
 #include <assert.h>
+#include <fenv.h>
+#include <float.h>
+#include <math.h>
 #include <stdio.h>
 #include <bender-native-poll.h>
 static unsigned requests, grants;
@@ -61,9 +64,7 @@ static BenderFunction *resolve(BenderTable *env, const char *name) {
     return bender_unwrap_function(value);
 }
 
-static BenderFiber *spawn(BenderFunction *fn, const Scenario *scenario) {
-    Bender args[] = {bender_wrap_integer(scenario->limit), bender_wrap_integer(10),
-                     bender_wrap_integer(scenario->split)};
+static BenderFiber *spawn(BenderFunction *fn, const Bender *args) {
     BenderFiber *fiber = bender_fiber(fn, 1024, fn->def->arity, args);
     bender_gcroot(bender_wrap_fiber(fiber));
     return fiber;
@@ -130,7 +131,9 @@ static void compare_parked(BenderFiber *vm, BenderFiber *native, const Scenario 
 
 static void check(const Fixture *fixture, BenderFunction *oracle, BenderFunction *compiled,
                   const Scenario *scenario) {
-    BenderFiber *vm = spawn(oracle, scenario), *native = spawn(compiled, scenario);
+    Bender args[] = {bender_wrap_integer(scenario->limit), bender_wrap_integer(10),
+                     bender_wrap_integer(scenario->split)};
+    BenderFiber *vm = spawn(oracle, args), *native = spawn(compiled, args);
     Bender a, b, nil = bender_wrap_nil();
     Scratch scratch;
     const Scratch *expected_scratch = NULL;
@@ -185,14 +188,115 @@ static void check(const Fixture *fixture, BenderFunction *oracle, BenderFunction
     bender_gcunroot(bender_wrap_fiber(native));
 }
 
-static void run(const Fixture *fixture, BenderTable *vm, BenderTable *native,
-                const Scenario *scenarios, size_t count) {
-    BenderFunction *oracle = resolve(vm, fixture->name), *compiled = resolve(native, fixture->name);
+static BenderFunction *link_fixture(const Fixture *fixture, BenderFunction *oracle, BenderTable *native) {
+    BenderFunction *compiled = resolve(native, fixture->name);
     assert(oracle->def != compiled->def && !oracle->def->native_code);
     assert(bender_native_matches(oracle->def, fixture->code));
     assert(bender_native_register(compiled, fixture->code));
+    return compiled;
+}
+
+static void run(const Fixture *fixture, BenderTable *vm, BenderTable *native,
+                const Scenario *scenarios, size_t count) {
+    BenderFunction *oracle = resolve(vm, fixture->name);
+    BenderFunction *compiled = link_fixture(fixture, oracle, native);
     for (size_t i = 0; i < count; ++i) check(fixture, oracle, compiled, scenarios + i);
 }
+
+#ifdef NESTED_COLD_CODE
+static void check_cold_slots(BenderFiber *fiber, int overflow) {
+    const Bender *slots = fiber->data + fiber->frame;
+    for (int i = 3; i <= 6; ++i) assert(bender_checktype(slots[i], BENDER_ARRAY));
+    BenderArray *first = bender_unwrap_array(slots[3]), *second = bender_unwrap_array(slots[5]);
+    assert(first == bender_unwrap_array(slots[4]) && second == bender_unwrap_array(slots[6]));
+    assert(first != second && first->count == 1 && second->count == 2);
+    compare_scalar(bender_wrap_integer(18), first->data[0]);
+    compare_scalar(bender_wrap_integer(overflow ? 18 : 13), second->data[0]);
+    compare_scalar(bender_wrap_integer(10), second->data[1]);
+    compare_scalar(bender_wrap_integer(1), slots[7]);
+    compare_scalar(bender_wrap_integer(1), slots[8]);
+    /* A missed GET must leave its destination untouched. A completed multiply
+     * must publish its result while retaining the finite source. */
+    compare_scalar(bender_wrap_integer(overflow ? 18 : -1), slots[13]);
+    compare_scalar(bender_wrap_number(overflow ? INFINITY : 0.0), slots[14]);
+    compare_scalar(bender_wrap_integer(overflow ? 0 : 2), slots[0]);
+    compare_scalar(bender_wrap_number(overflow ? DBL_MAX : 1.0), slots[1]);
+}
+
+static void check_cold(const Fixture *fixture, BenderFunction *oracle, BenderFunction *compiled,
+                       int overflow) {
+    enum { INNER_STORE = 13, INDEX_READ = 18, SECOND_STORE = 21, MULTIPLY = 22,
+           INNER_INCREMENT = 23, BUDGET = 8, PREFIX_POLLS = 3 };
+    Bender args[] = {bender_wrap_integer(overflow ? 0 : 2),
+                     bender_wrap_number(overflow ? DBL_MAX : 1.0)};
+    BenderFiber *vm = spawn(oracle, args);
+    BenderFiber *linked = spawn(compiled, args), *direct = spawn(compiled, args);
+    Bender nil = bender_wrap_nil(), expected, actual;
+    BenderFuncDef *d = compiled->def;
+    uint32_t *pc = d->bytecode;
+    assert(d->bytecode_length > INNER_INCREMENT);
+    assert((pc[INNER_STORE] & 255u) == JOP_PUT_INDEX && (pc[INDEX_READ] & 255u) == JOP_GET);
+    assert((pc[SECOND_STORE] & 255u) == JOP_PUT_INDEX && (pc[MULTIPLY] & 255u) == JOP_MULTIPLY_IMMEDIATE);
+    assert((pc[INNER_INCREMENT] & 255u) == JOP_ADD_IMMEDIATE);
+    uint32_t *commit_pc = d->bytecode + (overflow ? SECOND_STORE : INNER_STORE);
+    const uint64_t entries = *fixture->entries, edges = *fixture->edges, fallbacks = *fixture->fallbacks;
+    const int sticky = FE_DIVBYZERO | (overflow ? FE_OVERFLOW : 0);
+    fenv_t saved;
+    assert(!fegetenv(&saved) && !feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_DIVBYZERO));
+    assert(step(vm, nil, BUDGET, 0, &expected) == BENDER_SIGNAL_OK);
+    assert(fetestexcept(FE_DIVBYZERO | FE_OVERFLOW) == sticky);
+    compare_scalar(bender_wrap_integer(overflow ? 40 : 34), expected);
+    assert(bender_vm.quantum_remaining == BUDGET - PREFIX_POLLS && *fixture->entries == entries);
+
+    /* Inspect the generated executor's dispatch PC separately from the
+     * last committed array access stored in the frame. */
+    bender_vm.fiber = direct;
+    bender_vm.quantum_remaining = BUDGET;
+    const uint64_t allocations = bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS);
+    assert(!feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_DIVBYZERO));
+    assert(fixture->code->execute(direct, d, &pc) == BENDER_NATIVE_VM);
+    assert(fetestexcept(FE_ALL_EXCEPT) == (sticky | (overflow ? FE_INEXACT : 0)));
+    assert(pc == d->bytecode + (overflow ? INNER_INCREMENT : INDEX_READ));
+    assert(bender_fiber_frame(direct)->pc == commit_pc);
+    assert(direct->stacktop == direct->stackstart);
+    assert(bender_vm.quantum_remaining == BUDGET - PREFIX_POLLS);
+    assert(*fixture->entries == entries + 1 && *fixture->edges == edges + PREFIX_POLLS);
+    assert(*fixture->fallbacks == fallbacks + 1);
+    assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS) == allocations + fixture->arrays);
+    bender_vm.fiber = NULL;
+    check_cold_slots(direct, overflow);
+    bender_collect();
+    assert(bender_fiber_frame(direct)->pc == commit_pc);
+    check_cold_slots(direct, overflow);
+
+    /* Resume at the dispatch word. Clearing the flags here makes any replay
+     * of the already-executed overflow distinguishable from normal suffix work. */
+    bender_fiber_frame(direct)->pc = pc;
+    assert(!feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_DIVBYZERO));
+    assert(step(direct, nil, BUDGET, 0, &actual) == BENDER_SIGNAL_OK);
+    assert(fetestexcept(FE_DIVBYZERO | FE_OVERFLOW) == FE_DIVBYZERO);
+    assert(bender_vm.quantum_remaining == BUDGET && *fixture->entries == entries + 1);
+    assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS) == allocations + fixture->arrays);
+    compare_scalar(expected, actual);
+
+    /* Exercise the registered handoff as well, without moving its saved PC. */
+    const int exit_opcode = overflow ? JOP_ADD_IMMEDIATE : JOP_GET;
+    const uint64_t exits = bender_native_exit_stat(exit_opcode);
+    assert(!feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_DIVBYZERO));
+    assert(step(linked, nil, BUDGET, 0, &actual) == BENDER_SIGNAL_OK);
+    assert(fetestexcept(FE_DIVBYZERO | FE_OVERFLOW) == sticky);
+    assert(!fesetenv(&saved));
+    assert(bender_native_exit_stat(exit_opcode) == exits + 1);
+    assert(bender_vm.quantum_remaining == BUDGET - PREFIX_POLLS);
+    assert(*fixture->entries == entries + 2 && *fixture->edges == edges + 2 * PREFIX_POLLS);
+    assert(*fixture->fallbacks == fallbacks + 2);
+    assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS) == allocations + 2 * fixture->arrays);
+    compare_scalar(expected, actual);
+    bender_gcunroot(bender_wrap_fiber(vm));
+    bender_gcunroot(bender_wrap_fiber(direct));
+    bender_gcunroot(bender_wrap_fiber(linked));
+}
+#endif
 
 int main(int argc, char **argv) {
     (void)argv;
@@ -226,7 +330,7 @@ int main(int argc, char **argv) {
     };
     run(&single, vm, native, singles, sizeof singles / sizeof *singles);
     run(&multiple, vm, native, multiples, sizeof multiples / sizeof *multiples);
-    size_t cases = sizeof singles / sizeof *singles + sizeof multiples / sizeof *multiples;
+    size_t expected_requests = sizeof singles / sizeof *singles + sizeof multiples / sizeof *multiples;
 #ifdef NESTED_CODE
     const Fixture nested = {"nested", &NESTED_CODE, &NESTED_ENTRIES, &NESTED_EDGES, &NESTED_FALLBACKS, 2};
     enum { OUTER_HEAD = 7, INNER_HEAD = 8, INNER_LATCH = 13, OUTER_LATCH = 19 };
@@ -246,9 +350,18 @@ int main(int argc, char **argv) {
         {3, 1, 9, 1, 2, OUTER_LATCH, JOP_JUMP_IF_NOT,  45},
     };
     run(&nested, vm, native, nested_cases, sizeof nested_cases / sizeof *nested_cases);
-    cases += sizeof nested_cases / sizeof *nested_cases;
+    expected_requests += sizeof nested_cases / sizeof *nested_cases;
 #endif
-    assert(requests == (TEST_POLL_VIEW ? cases : 0u));
+#ifdef NESTED_COLD_CODE
+    const Fixture cold = {"nested-cold", &NESTED_COLD_CODE, &NESTED_COLD_ENTRIES, &NESTED_COLD_EDGES,
+                          &NESTED_COLD_FALLBACKS, 2};
+    BenderFunction *oracle = resolve(vm, cold.name);
+    BenderFunction *compiled = link_fixture(&cold, oracle, native);
+    check_cold(&cold, oracle, compiled, 0);
+    check_cold(&cold, oracle, compiled, 1);
+    expected_requests += 4; /* Direct and registered entries for each cold exit. */
+#endif
+    assert(requests == (TEST_POLL_VIEW ? expected_requests : 0u));
 #if (defined(__GNUC__) || defined(__clang__)) && !defined(_MSC_VER) && !defined(BENDER_PLAN9) && !defined(BENDER_USE_STDATOMIC)
     assert(grants == (reject_view ? 0u : requests));
 #endif
