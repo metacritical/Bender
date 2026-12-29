@@ -2536,7 +2536,7 @@ test-direct-jit-commit-fallback: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BEN
 	@test "$(NATIVE_COMMIT_PROBE)" = 1 || { echo "requires NATIVE_COMMIT_PROBE=1" >&2; exit 1; }
 	$(PYTHON) -I test/direct-jit-feedback.py --commit-fallback
 
-test-direct-jit-indexed: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
+test-direct-jit-indexed: $(NATIVE_TEST_RUNTIME)
 	@test "$(DIRECT_JIT_LOOPS)" = 1 || { echo "requires DIRECT_JIT_LOOPS=1 on macOS ARM64" >&2; exit 1; }
 	@test -z '$(RUN)' || { echo "test-direct-jit-indexed does not support cross-RUN" >&2; exit 1; }
 	CC='$(HOSTCC)' $(PYTHON) -I test/indexed-divide-policy.py

@@ -62,10 +62,13 @@ def image_correctness(vm, work, want):
     assert trained.stdout == want and observed and observed[1] > 300000, trained.stderr
     profiles = re.findall(rb"^jit-profile: (J1:[0-9a-f]{32}(?::[0-9a-f]+)+\.)$", trained.stderr, re.M)
     assert len(profiles) == 1, trained.stderr
+    assert [r[:2] for r in profiles[0][:-1].split(b":")[2:]] == [b"03", b"03"], trained.stderr
     seeded, _ = run([image, "100"], BENDER_JIT_PROFILE=profiles[0].decode())
     observed = counts(seeded.stderr)
     assert seeded.stdout == want and observed and observed[1] > 300000, seeded.stderr
-    assert re.search(rb"^jit-seeded: entries=[1-9]\d*$", seeded.stderr, re.M), seeded.stderr
+    assert re.findall(rb"^jit-seeded: entries=(\d+)$", seeded.stderr, re.M) == [
+        str(observed[0]).encode()], seeded.stderr
+    print("spectralnorm --dev seeded indexed entries, iterations:", observed)
 
 
 def correctness(vm):
