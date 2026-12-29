@@ -50,6 +50,35 @@ static void test_empty_length(BenderTable *env) {
     bender_gcunroot(infer);
 }
 
+/* AI-authored: a zero denominator may itself be an inferred length.
+ * Inferring the signed infinity must not execute the user's division. */
+static void test_zero_denominator(BenderTable *env) {
+    Bender infer = evaluate(env,
+        "(import ./tools/wpo/early-facts :as facts)\n"
+        "(do (defn literal [v] (facts/transfer {:op :const :type :any :literal v} []))"
+        "  (def empty-size (facts/transfer {:op :call} [(literal length) (literal \"\")]))"
+        "  (fn [n negative]"
+        "    ((facts/transfer {:op :div} [(literal n) (if negative (literal -0.0) empty-size)])"
+        "     :literal)))");
+    for (int n = -1; n <= 1; n++) {
+        for (int neg = 0; neg <= 1; neg++) {
+            Bender args[] = {bender_wrap_integer(n), bender_wrap_boolean(neg)};
+            assert(!feclearexcept(FE_ALL_EXCEPT));
+            assert(!feraiseexcept(FE_INEXACT));
+            Bender result = run_vm(infer, 2, args);
+            assert(fetestexcept(FE_ALL_EXCEPT) == FE_INEXACT);
+            if (n) {
+                assert(bender_checktype(result, BENDER_NUMBER));
+                assert(bender_unwrap_number(result) == ((n < 0) != neg ? -INFINITY : INFINITY));
+            } else {
+                assert(bender_checktype(result, BENDER_NIL));
+            }
+        }
+    }
+    assert(!feclearexcept(FE_ALL_EXCEPT));
+    bender_gcunroot(infer);
+}
+
 static void compare(Bender fn, Leaf *leaf, int argc, Bender *args) {
     Bender out = bender_wrap_nil();
     assert(leaf(argc, args, &out) == 1);
@@ -121,6 +150,7 @@ int main(void) {
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
     test_empty_length(env);
+    test_zero_denominator(env);
     Bender sub = evaluate(env, source_sub);
     Bender predicate = evaluate(env, source_predicate);
     Bender mixed = evaluate(env, source_mixed);

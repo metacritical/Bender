@@ -302,7 +302,10 @@
       (cond
         (and (= op :div) (a :constant) (b :constant) (= 0 (b :literal))
              (small-integer? (a :literal)) (not= 0 (a :literal)))
-        (number-constant (/ (a :literal) (b :literal)))
+        # The program's division can raise FE_DIVBYZERO. Derive its
+        # normal result here without raising that flag in the compiler.
+        (number-constant (if (not= (< (a :literal) 0) (true? (b :negative-zero)))
+                           (- math/inf) math/inf))
         (or (not ra) (not rb) (and (= op :div) (<= (rb 0) 0 (rb 1)))) number-fact
         (and (a :constant) (b :constant)
              (small-integer? (a :literal)) (small-integer? (b :literal))
