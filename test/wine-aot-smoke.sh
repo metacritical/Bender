@@ -16,7 +16,8 @@ sh test/run-wine.sh ./build/bender.exe --aot "$src" --native --no-auto-pgo \
 link() {
     output=$1
     shift
-    "$cc" -O3 -fwrapv -fno-math-errno -fno-trapping-math -ffp-contract=off \
+    "$cc" -Werror=implicit-function-declaration \
+        -O3 -fwrapv -fno-math-errno -fno-trapping-math -ffp-contract=off \
         -Ibuild -Isrc/include "$@" -lws2_32 -lpsapi -lwsock32 \
         -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -o "$output"
 }
