@@ -482,6 +482,20 @@ whose costs were supplied; it does not imply a change of representation.
 all runtime checks remain executable. `BENDER_WPO_MACHINE_C=0` selects
 the earlier standalone lowering.
 
+Two independent switches select additional AI-authored live backends:
+
+* `BENDER_WPO_MACHINE_ARM64=1` uses Bender's physical register allocator
+  and AArch64 assembly for admitted acyclic numeric leaves. Inspect
+  `:guards :physical :selection` for `:spills` and `:frame-bytes`.
+* `BENDER_WPO_MACHINE_TAIL=1` emits two private C bodies for a forwarding
+  tail call to a capture-free numeric child. Inspect the `:selection` in
+  `:guards :inline-tail` for the child signature and original poll sites.
+
+The tier reports `:backend` and `:selection`. Check `((handle :stats))`
+for actual entries, hits and misses. A plan can be emitted and still
+miss at execution, for example under profiling or with insufficient
+stack space. See the [qualification commands](benchmarks.md#stage-1-physical-execution).
+
 The two branches can also have different representations. In
 `(fn [flag x y] (if flag (+ x y) (< x y)))` the arithmetic result is a
 double and the comparison result is a Boolean. Each branch converts its

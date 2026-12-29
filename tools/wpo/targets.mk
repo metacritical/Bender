@@ -159,6 +159,14 @@ test-wpo-machine-c: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NATIVE_FORCE_DEOPT=1 \
 	  $(BENDER_TARGET) --no-jit test/suite-wpo-machine-tail.ben
 
+.PHONY: bench-wpo-physical
+bench-wpo-physical: $(NATIVE_TEST_RUNTIME)
+	@set -e; root=$$(mktemp -d "$(CURDIR)/build/ssa-physical.XXXXXXXX"); \
+	trap 'rm -rf "$$root"' EXIT; \
+	WPO_TIER_ROOT="$$root" XDG_CACHE_HOME="$$root" BENDER_WPO_INCREMENTAL=0 \
+	BENDER_WPO_MACHINE_ARM64=0 BENDER_WPO_MACHINE_TAIL=0 BENDER_WPO_MACHINE_C=0 \
+	BENDER_NO_PROFILE=1 BENDER_TIMESLICE=0 BENDER_QUANTUM_REFILL=0 $(BENDER_TARGET) --no-jit bench/wpo_physical.ben
+
 .PHONY: test-wpo-physical-arm64 test-wpo-loop-array test-wpo-inline-feedback
 test-wpo-physical-arm64: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }

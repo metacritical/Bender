@@ -279,6 +279,44 @@ their original measurement conditions.
 
 ## WPO comparison
 
+### Stage 1 physical execution
+
+The AI-run [live tier comparison](../bench/results/wpo-physical-4ea9afbe2.csv)
+at `4ea9afbe2` on macOS ARM64 includes the boxed coordinator, argument
+checks and entry guards. Installation and initial checks are outside the
+timing window. The three arms ran in all six orders twice. The table gives
+median milliseconds per block. Every requested native call hit.
+
+| Case | Calls | VM | Existing standalone C | Candidate |
+|---|---:|---:|---:|---:|
+| Weighted sum | 16,384 | 3.26 | 6.90 | 7.74 |
+| 22 live products | 16,384 | 4.78 | 7.48 | 7.84 |
+| Reduction through a forwarding caller | 64 | 6.83 | 4.78 | 5.64 |
+
+The first two candidates ran Bender-generated AArch64 instructions.
+The allocator spilled ten values in the second case. The third candidate
+used two separately lowered machine C bodies. All three took longer than
+the previous standalone C path. The two short leaves also took longer
+than the VM. These backends remain opt-in. This comparison does not
+isolate instruction cost or change any scored benchmark.
+
+A separate original-PC profile of the canonical JSON check found 990
+dynamic string reads executed in the new WPO byte path. VM exits fell
+from 2,950 to 1,873 and dispatches from 44,975 to 43,889. The coroutine
+sieve still had 59,613 dispatches and zero native entries in both modes.
+
+Use little-endian AArch64, NANBOX64, a system Clang compiler on macOS
+or Linux and Python 3. Run separately:
+
+```sh
+make -j4 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-physical-arm64
+make NATIVE_EXECUTORS=1 test-wpo-machine-c
+make NATIVE_EXECUTORS=1 test-wpo-loop-array
+make -s NATIVE_EXECUTORS=1 bench-wpo-physical
+make NATIVE_EXECUTORS=1 test-wpo-sites ARGS="--all --extended"
+```
+
 ### Stage 1 profile feedback
 
 AI-run on macOS ARM64 at `06ed3d2be`. Each executable ran once per block,

@@ -286,6 +286,7 @@
        ["wpo-repeat-31b2bb9d1.json" "bench/results/wpo-repeat-31b2bb9d1.json"]
        ["wpo-feedback-06ed3d2be.json" "bench/results/wpo-feedback-06ed3d2be.json"]
        ["wpo-machine-a139dc9ef.csv" "bench/results/wpo-machine-a139dc9ef.csv"]
+       ["wpo-physical-4ea9afbe2.csv" "bench/results/wpo-physical-4ea9afbe2.csv"]
        ["lru-ed25335e3.json" "bench/results/lru-ed25335e3.json"]
        ["sieve-ed25335e3.json" "bench/results/sieve-ed25335e3.json"]
        ["matrix-ed25335e3.json" "bench/results/matrix-ed25335e3.json"]
@@ -307,6 +308,7 @@
               "href=\"stage1-semantic-loops-5ab1ce4c5.csv\"" "4.46"
               "href=\"wpo-panel-31b2bb9d1.csv\"" "href=\"wpo-repeat-31b2bb9d1.json\""
               "href=\"wpo-feedback-06ed3d2be.json\"" "href=\"wpo-machine-a139dc9ef.csv\""
+              "href=\"wpo-physical-4ea9afbe2.csv\""
               "href=\"mutual-time-808124235.json\"" "2,398.51"
               "href=\"raw-mutual-time-c376c0929.json\"" "559.95"
               "href=\"raw-mutual-work-c376c0929.json\"" "7,046"

@@ -1,0 +1,60 @@
+# AI-authored unscored coordinator benchmark. Compare each live backend
+# with its existing standalone lowering and the same boxed reference calls.
+(import ../tools/wpo/early-tier :as tier)
+(def root (os/getenv "WPO_TIER_ROOT"))
+(def headers (os/realpath "build"))
+(def orders [[0 1 2] [2 1 0] [1 2 0] [0 2 1] [2 0 1] [1 0 2]])
+(defn bits [n] (string (buffer/push-float64 @"" :be n)))
+(defn measure [name src inputs repeats option backend]
+  (defn open [mode]
+    (def dir (string root "/" name mode))
+    (assert (os/mkdir dir))
+    (os/chmod dir 8r700)
+    (os/setenv option (if (= 2 mode) "1" "0"))
+    (tier/open-tier src [] [] (if (= 0 mode) 2147483647 0) dir headers))
+  (def arms (map open (range 3)))
+  (os/setenv option "0")
+  (assert (nil? ((arms 1) :backend)))
+  (assert (= backend ((arms 2) :backend)))
+  (def invokes (map |($ :invoke) arms))
+  (each args inputs
+    (def expected (bits ((invokes 0) args)))
+    (each i [1 2]
+      (gccollect)
+      (assert (= expected (bits ((invokes i) args))))))
+  (def calls (* repeats (length inputs)))
+  (defn run [id]
+    (def invoke (invokes id))
+    (gccollect)
+    (def before (((arms id) :stats)))
+    (var answer 0)
+    (def start (os/clock :monotonic))
+    (repeat repeats (each args inputs (+= answer (invoke args))))
+    (def elapsed (* 1000 (- (os/clock :monotonic) start)))
+    (def after (((arms id) :stats)))
+    (def hits (- (after :native) (before :native)))
+    (assert (= (if (= id 0) 0 calls) hits) (string/format "miss: %q" after))
+    [(bits answer) elapsed hits])
+  (for block 0 12
+    (def results @{})
+    (each id (orders (% block 6)) (put results id (run id)))
+    (assert (= ((results 0) 0) ((results 1) 0) ((results 2) 0)))
+    (printf "%s,%s,%d,%d,%d,%d,%d,%.6f,%.6f,%.6f"
+            name backend block calls ((results 1) 2) ((results 2) 2)
+            (get-in arms [2 :selection :spills] 0)
+            ((results 0) 1) ((results 1) 1) ((results 2) 1)))
+  (each arm arms ((arm :invalidate))))
+
+(print "case,backend,block,calls,legacy_hits,candidate_hits,spills,vm_ms,legacy_ms,candidate_ms")
+(measure "weighted-sum" "(fn [x a y b] (+ (* x a) (* y b)))"
+         [[3 4 5 2] [-0.0 1 -0.0 2] [-6 3 2 1.5] [7 2 1 -1]] 4096
+         "BENDER_WPO_MACHINE_ARM64" :arm64)
+(measure "spill"
+         (string "(fn [x] "
+           #@(map |(string "(def t" $ " (* x " (inc $) "))") (range 22))
+           (reduce (fn [lhs i] (string "(+ " lhs " t" i ")")) "t0" (range 1 22)) ")")
+         [[-1] [0] [1.125] [7]] 4096 "BENDER_WPO_MACHINE_ARM64" :arm64)
+(measure "forwarded-reduction"
+         `(fn [n] ((fn [k] (var i 0) (var sum 0)
+           (while (< i k) (set sum (+ sum i)) (set i (+ i 1))) sum) n))`
+         [[20000] [19999] [19998] [19997]] 16 "BENDER_WPO_MACHINE_TAIL" :machine-c)

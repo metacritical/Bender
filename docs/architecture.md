@@ -85,12 +85,14 @@ conversions across calls and joins, keeping open interfaces boxed.
 [Machine CFG lowering](../tools/wpo/early-machine-region.ben) uses one
 fresh plan for a closed group of functions. Each call carries its boxed
 function and the argument and result locations selected for its callee.
-These locations remain symbolic. The opt-in machine C backend now uses a
+The opt-in AArch64 backend assigns physical registers and aligned spills
+to acyclic scalar leaves. The opt-in machine C backend uses a
 separate guarded entry in the batch planner for standalone numeric loops.
 It checks the selected argument layout against the unboxing guards, keeps
 the public entry boxed and delegates register assignment to the host C
-compiler. Closed multi-function bodies have differential tests; the live
-adapter currently admits only one function.
+compiler. A second live adapter admits a verified forwarding caller and
+its capture-free numeric child. General closed recursive components have
+differential tests and still lack live entry and recovery.
 
 Try the [standalone SSA example](compiler.md#trying-ssa-on-a-standalone-function)
 to see whether a particular input uses the verified lowering or the

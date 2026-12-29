@@ -40,7 +40,7 @@ An isolated test or benchmark improvement cannot establish completeness.
 | Inlining | Partial | The shared inliner remaps cyclic CFGs and loop metadata. Native execution covers verified arithmetic and loop children at a forwarding tail call. General effects and nested calls remain unsupported there. |
 | Stack allocation | Partial | Fixed storage covers selected small arrays and tuples. Escaping values need managed identity. |
 | Escape analysis | Partial | Lexical summaries and local aliases can remove allocations. Unknown effects limit propagation. |
-| Register allocation | Partial | Direct arithmetic uses ARM64 and SysV x86-64 linear scan. Selected ARM64 loops have stable spill locations. Portable C uses the host allocator. |
+| Register allocation | Partial | Direct arithmetic uses ARM64 and SysV x86-64 linear scan. The shared allocator also drives live AArch64 scalar leaves, including spills and phi transfers. Machine calls with scanned roots remain open. Portable C uses the host allocator. |
 | Generational GC | Implemented | Runtime barriers and collection verification remain mandatory for optimized code. |
 | Direct machine-code generation | Partial | Direct JIT regions cover selected shapes. General native AOT emits C. |
 | Optimization diagnostics | Implemented | Opt-in notes identify uncertain arguments, generic dispatch, boxed results and missing guards. They describe unguarded VM facts; they do not count executions. |
@@ -54,12 +54,12 @@ An isolated test or benchmark improvement cannot establish completeness.
 | Interprocedural analysis | Implemented | Conservative target and effect summaries. An unresolved call stays open. |
 | Escape analysis | Partial | Fresh values can be tracked through selected lexical calls; summaries alone cannot authorize removal. |
 | Unboxed numeric specialization | Partial | Numeric and checked int32 operations execute in native leaves. General loops still rely on other executors. |
-| Scalar replacement | Partial | Local array writes preserve order and aliases through bounded forward joins. Loops, growth and heap-reference writes fall back. |
+| Scalar replacement | Partial | Local array writes preserve order and aliases through bounded forward joins. An opt-in loop pass handles one preheader numeric array with fixed indices and materializes aliases at interruption. Growth and heap-reference writes fall back. |
 | Direct-call specialization | Partial | Up to four captured targets at a join can use live descriptor checks alongside unresolved alternatives. |
 | Recursive specialization | Partial | Guarded raw ARM64 components support 1–3 numeric arguments, up to 16 slots and 64 instructions. A root tail call returns to the VM. Arbitrary signatures and effects remain open. |
 | General representation-specific SSA | Open | Storage annotations exist on verified subsets; there is no general physical SSA for all VM values. |
 | Universal typed SSA lowering | Open | Boxed lowering supports cyclic scalar CFGs with parallel copies. General effectful control flow and native recovery remain incomplete. |
-| Whole-program representation selection | Open | The live standalone machine C tier uses the batch planner for guarded scalar loops. Closed calls and recursive components execute in differential tests. Cross-unit placement and live multi-function admission remain open. |
+| Whole-program representation selection | Open | Guarded standalone scalar loops and AArch64 leaves use the batch planner. A forwarding pair executes with a separately planned child ABI. General executable cross-function cuts and cross-unit placement remain open. |
 | General allocation elimination | Open | Small aggregate elimination does not cover arbitrary object graphs and observable identity. |
 
 ## Verification
@@ -82,6 +82,9 @@ make -j4 NATIVE_EXECUTORS=1 all
 make NATIVE_EXECUTORS=1 test-wpo-machine-c
 make NATIVE_EXECUTORS=1 test-native-index-tail
 make NATIVE_EXECUTORS=1 test-wpo-profile-v2
+make NATIVE_EXECUTORS=1 test-wpo-inline-feedback
+make NATIVE_EXECUTORS=1 test-wpo-read-feedback
+make NATIVE_EXECUTORS=1 test-wpo-loop-array
 make NATIVE_EXECUTORS=1 test-wpo-feedback
 make NATIVE_EXECUTORS=1 test-wpo-pgo-cycle
 make NATIVE_EXECUTORS=1 test-wpo-sites ARGS="--all --extended"

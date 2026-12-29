@@ -1274,12 +1274,56 @@ on the CFG including synthetic phi edges, and allocates inclusive interval
 hulls for ARM64 or SysV x86-64. Boxed roots require distinct scanned frame
 slots while live together. Other values live across calls spill. The plan
 includes scalar reloads and stores, simultaneous ABI moves and phi copies.
-Native backends still need to resolve those moves, publish roots and emit
-machine instructions. Existing direct JIT paths retain their own allocators.
+The AI-authored AArch64 emitter resolves the moves for acyclic scalar
+regions with no safepoints. Other targets and calls requiring scanned
+roots still need a machine consumer. Existing direct JIT paths retain
+their own allocators.
 
 After `make all`, run `build/bender test/suite-wpo-lifetime.ben`,
 `build/bender test/suite-wpo-machine-cfg.ben` and
 `build/bender test/suite-wpo-physical-scan.ben` from the checkout root.
+
+### Live physical code, tail calls and loop arrays
+
+The AI-authored `early-physical-entry` adapter takes a verified standalone
+leaf from the guarded global cut through machine lowering, CFG liveness,
+linear scan and AArch64 assembly. It checks the generated ABI against
+the numeric parameter demands and verifies the original closure's words,
+arity, flags and empty constant pool. The assembler uses AAPCS64 argument
+locations, caller-saved registers, separate scratch registers and a
+16-byte aligned frame. Parallel phi copies snapshot their sources before
+writing destinations. No managed pointer has to survive a safepoint in
+this subset. A miss restores floating-point status before boxed replay.
+
+`BENDER_WPO_MACHINE_TAIL=1` keeps a verified forwarding caller and its
+capture-free numeric child separate. The child ABI comes from a guarded
+storage cut on the child. The caller passes a private stack token for the
+elided closure. Both original definitions remain reachable through the
+rooted caller. The adapter checks their bytecode and reserves the original
+tail call and backedge polls. The C compiler may implement the transfer
+as a call. No native tail jump is assumed.
+
+`BENDER_WPO_LOOP_ARRAY=1` independently enables a linked AOT executor for
+one preheader allocation of one to four numeric elements. It requires a
+single unconditional backedge, fixed indices, unambiguous aliases and no
+escape. Its bytecode analysis tracks slot aliases to a fixed point. It
+materializes the array once for all aliases at an interrupted latch or
+after an overflowing operation. Recovery resumes at the unexecuted jump
+or the instruction after the arithmetic, respectively. The linked fixture
+avoided 291 allocations. Forced fallback restored the baseline count.
+This local analysis does not place arbitrary cross-function object graphs.
+
+Run separately after `make -j4 NATIVE_EXECUTORS=1 all`. The physical
+tests and benchmark require little-endian AArch64, NANBOX64, macOS or
+Linux, and Clang as the system C compiler. The loop-array check also uses
+Python 3. The benchmark requires successful live hits in both native arms.
+
+```sh
+make NATIVE_EXECUTORS=1 test-wpo-physical-arm64
+make NATIVE_EXECUTORS=1 test-wpo-machine-c
+make NATIVE_EXECUTORS=1 test-wpo-loop-array
+make -s NATIVE_EXECUTORS=1 bench-wpo-physical
+```
 
 ## Phases 17–22 — optional future expansions (deferred)
 
