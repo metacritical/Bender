@@ -279,6 +279,33 @@ their original measurement conditions.
 
 ## WPO comparison
 
+### Stage 1 physical loops
+
+The first AI-run [AArch64 loop comparison](../bench/results/wpo-machine-bd587c65c.csv)
+at `bd587c65c` measured the cost of calling back into C to check interrupt
+room on every backedge. The allocator spilled values live across those
+calls. On macOS ARM64, the median milliseconds for 64 calls were:
+
+| Kernel | Existing standalone C | Trained machine C | ARM64 | Trained ARM64 |
+|---|---:|---:|---:|---:|
+| Reduction | 4.83 | 5.13 | 10.09 | 10.02 |
+| Midpoint integration | 7.17 | 6.05 | 9.79 | 9.81 |
+
+Each backend ran separately over 12 blocks, alternating with VM execution.
+All requested native calls hit and every block matched its VM checksum.
+Changing block order using the profile did little to offset the cost of
+the callback. These standalone measurements leave canonical scores unchanged.
+
+Reproduce the four arms separately with a native executor build on an
+AArch64 NANBOX64 host using Clang:
+
+```sh
+make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+BENDER_WPO_MACHINE_C=1 BENDER_WPO_MACHINE_TRAIN=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+BENDER_WPO_MACHINE_ARM64_LOOPS=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+BENDER_WPO_MACHINE_ARM64_LOOPS=1 BENDER_WPO_MACHINE_TRAIN=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+```
+
 ### Stage 1 physical execution
 
 The AI-run [live tier comparison](../bench/results/wpo-physical-4ea9afbe2.csv)
