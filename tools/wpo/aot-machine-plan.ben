@@ -184,7 +184,7 @@
    leaves the unweighted plan. Native runtime guards, exact bytecode
    identity at registration and transactional poll commit remain mandatory.
    With resumable=true, require exact full-frame recovery at every poll;
-   only the registered C frame adapter can consume that lowering.`
+    only the registered C and AArch64 frame adapters consume that lowering.`
   [graph d &opt observed resumable]
   (try
     (do

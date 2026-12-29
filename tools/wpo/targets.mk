@@ -67,6 +67,7 @@ WPO_TOOLS+=tools/wpo/early-machine-entry.ben tools/wpo/early-machine-c.ben tools
 WPO_TOOLS+=tools/wpo/early-machine-nan.ben tools/wpo/early-machine-copies.ben
 WPO_TOOLS+=tools/wpo/early-machine-tail.ben tools/wpo/early-machine-tail-entry.ben
 WPO_TOOLS+=tools/wpo/physical-arm64.ben tools/wpo/physical-arm64-asm.ben
+WPO_TOOLS+=tools/wpo/physical-arm64-recovery.ben
 WPO_TOOLS+=tools/wpo/physical-sysv.ben tools/wpo/physical-sysv-asm.ben
 WPO_TOOLS+=tools/wpo/early-physical-entry.ben
 WPO_TOOLS+=tools/wpo/loop-array.ben tools/wpo/loop-array-proof.ben tools/wpo/inline-feedback.ben

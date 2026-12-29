@@ -1,5 +1,6 @@
 # AI-authored AArch64 instruction selection for a checked physical CFG.
 (import ./early-machine-nan :as nan)
+(import ./physical-arm64-recovery :as recovery)
 
 (def- arithmetic {:add "fadd" :sub "fsub" :mul "fmul" :div "fdiv"})
 (def- comparison {:lt "mi" :eq "eq" :gt "gt" :lte "ls" :gte "ge" :neq "ne"})
@@ -318,7 +319,13 @@
                (not (has-value? outgoing (test :id))))
       condition)))
 
-(defn- emit-body [cfg name args spill-bytes frame live polling visible fast short]
+(defn- recovery-literal [line x]
+  (immediate line (cond (number? x) (string (buffer/push-float64 @"" :be x))
+                        (nil? x) nil-bits
+                        x true-bits
+                        false-bits)))
+
+(defn- emit-body [cfg name args spill-bytes frame live polling visible fast short resume]
   (def text @"")
   (var slots 0)
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
@@ -381,7 +388,11 @@
         :poll
         (do
           (when cached (table/clear cached))
-          (if visible (visible-poll line miss short)
+          (cond
+            resume (recovery/poll line miss exit
+                     (get-in resume [:sites (get-in cfg [:blocks id :edge])])
+                     (resume :homes) read-bits recovery-literal)
+            visible (visible-poll line miss short)
             (do
               (unless polling (error :machine-arm64-safepoint))
               (line "mov x0, x19")
@@ -424,9 +435,9 @@
   # only the alignment before the body can insert padding. Counting local
   # labels as slots is conservative. Retry large bodies with long branches.
   (if (and short (>= slots 262144))
-    (emit-body cfg name args spill-bytes frame live polling visible fast false)
+    (emit-body cfg name args spill-bytes frame live polling visible fast false resume)
     (string text)))
 
-(defn emit [cfg name args spill-bytes frame live &opt polling visible]
+(defn emit [cfg name args spill-bytes frame live &opt polling visible resume]
   (def fast (= "1" (os/getenv "BENDER_WPO_MACHINE_ARM64_FAST")))
-  (emit-body cfg name args spill-bytes frame live polling visible fast fast))
+  (emit-body cfg name args spill-bytes frame live polling visible fast fast resume))

@@ -117,7 +117,7 @@
   (unless (plan :ok) (error (plan :reason)))
   (def body (emitter/frame-body (plan :lowered) id (plan :resume)))
   (def portable (adapter id body slot plan))
-  (def physical (when (and (not resumable) (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE_ARM64")))
+  (def physical (when (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE_ARM64"))
                   (arm/frame-body plan id)))
   (def helper
     (if (get physical :ok)
