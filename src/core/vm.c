@@ -4959,6 +4959,21 @@ static BENDER_THREAD_LOCAL int bender_explicit_deinit;
 int bender_vm_is_deinitializing(void) {
     return bender_explicit_deinit;
 }
+
+/* Keep the deferred count in the caller across the unwind boundary. */
+static BenderSignal bender_deinit_explicit(uint32_t *deferred_interrupts, Bender *payload) {
+    BenderTryState state;
+    BenderSignal sig = bender_try(&state);
+    if (!sig) {
+        /* A reusable VM stays alive until its lanes exit. Process exit has
+         * a separate path that can terminate stragglers. */
+        bender_ev_drain_lane_exits(deferred_interrupts);
+        bender_deinit_impl(0);
+    }
+    bender_restore(&state);
+    if (sig) *payload = state.payload;
+    return sig;
+}
 #endif
 
 /* Clear all memory associated with the VM */
@@ -4966,13 +4981,14 @@ void bender_deinit(void) {
 #ifdef BENDER_EV
     if (bender_explicit_deinit) return;
     bender_explicit_deinit = 1;
-    /* A reusable VM must stay alive until its lanes have exited. The
-     * separate process-exit path must still be able to terminate stragglers. */
-    bender_ev_drain_lane_exits();
-#endif
-    bender_deinit_impl(0);
-#ifdef BENDER_EV
+    uint32_t deferred_interrupts = 0;
+    Bender payload;
+    BenderSignal sig = bender_deinit_explicit(&deferred_interrupts, &payload);
+    bender_ev_restore_deferred_interrupts(deferred_interrupts);
     bender_explicit_deinit = 0;
+    if (sig) bender_signalv(sig, payload);
+#else
+    bender_deinit_impl(0);
 #endif
 }
 

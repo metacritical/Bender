@@ -82,7 +82,7 @@ void bender_proc_lanes_reap_exits(void) {
             continue;
         }
         *link = launch->next;
-        /* A straggler may have spawned locally after stop's first sweep. */
+        /* Stragglers keep their slots until accepted control work has drained. */
         bender_pid_sweep_worker_lane(launch->lane_id);
         bender_lane_launch_complete(launch);
     }
@@ -110,7 +110,7 @@ static void *bender_lane_thread_body(void *p) {
     bender_lane_own_ctl = launch->ctl;
     BenderEVGenericMessage args = {0};
     args.tag = 0x1 /* :n — the caller never awaits us */
-        | 0x8 /* BENDER_THREAD_NODEINIT_FLAG — see ev.c */;
+        | BENDER_THREAD_LANE_FLAG;
     args.argi = launch->sandbox_flags;
     args.argp = buf;
     bender_go_thread_subr(args);
@@ -360,6 +360,7 @@ static void bender_lane_stop_worker(BenderLaneLaunch *launch, int wait_for_grace
 #ifndef BENDER_WINDOWS
         pthread_join(launch->thread, NULL);
 #endif
+        bender_pid_sweep_worker_lane(launch->lane_id);
         bender_lane_launch_complete(launch);
     }
 }
@@ -389,7 +390,6 @@ void bender_proc_lanes_stop_all(void) {
     int wait_for_grace = !bender_vm_is_deinitializing();
     for (int32_t i = 0; i < count; i++) {
         bender_lane_stop_worker(bender_lane_launches[i], wait_for_grace);
-        bender_pid_sweep_worker_lane(i + 1);
     }
     /* The scheduled lane-0 fiber (or attached inbox) holds its own ctl. */
     bender_lane_pool_clear();

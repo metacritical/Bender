@@ -299,8 +299,8 @@ static uint16_t bender_pid_exit_kind(uint64_t pid) {
     return BENDER_PID_EXIT_UNKNOWN;
 }
 
-/* Invalidate the stopped pool's worker PIDs. Lane 0's VM and its processes
- * outlive the pool. An idle shard costs nothing. */
+/* Invalidate an exited worker lane's remaining PIDs. Lane 0's VM and its
+ * processes outlive the pool. An idle shard costs nothing. */
 static void bender_pid_sweep_worker_lane(int32_t lane) {
     BenderPidShard *sh = &bender_pid_shards[lane];
     bender_proc_mutex_lock(&sh->lock);
@@ -346,9 +346,17 @@ static BenderChannel *bender_pid_ctl_for(int32_t lane) {
     return bender_atomic_ptr_load_acquire(&bender_pid_lane_ctl[lane]);
 }
 
+/* Stopped workers can still finish accepted control traffic under its
+ * reserved PID. Those slots cease to be externally live at unpublish. */
+static int bender_pid_is_visible(uint64_t pid) {
+    int32_t lane = bender_pid_lane(pid);
+    return lane >= 0 && (0 == lane || BENDER_PID_AUX_LANE == lane ||
+            NULL != bender_pid_ctl_for(lane));
+}
+
 /* Ctls of stopped pools (P1 review L2). A pid tuple carrying one is ours
  * even though its chan is no longer any lane's ctl: it is routed by pid
- * (a worker-lane pid is dead after the stop sweep; a lane-0 proc still
+ * (a worker-lane pid cannot route after unpublish; a lane-0 proc still
  * lives and is reached through the current pool) instead of being pushed
  * into a channel nobody reads. Pinned ctls are never freed, so a pointer in
  * this set can never alias a newer channel. Bounded by pool starts x lanes. */
@@ -2935,7 +2943,7 @@ static void bender_procat_tostring(void *p, BenderBuffer *buffer) {
         BenderFiberStatus st = bender_fiber_status(proc->fiber);
         dead = (BENDER_STATUS_DEAD == st || BENDER_STATUS_ERROR == st);
     } else {
-        dead = (bender_pid_lane(proc->pid) < 0);
+        dead = !bender_pid_is_visible(proc->pid);
     }
     bender_formatb(buffer, "<pid %d.%.0f%s>", (int) bender_proc_value_lane(proc),
                    bender_pid_serial(proc->pid), dead ? " dead" : "");
@@ -3426,13 +3434,23 @@ static int bender_proc_send_self_fwd(uint64_t pid, Bender msg, int try_mode) {
     if (NULL == dest) return -1;
     uint64_t serial = (uint64_t) bender_pid_serial(pid);
     Bender payload = bender_proc_op3("proc-fwd-self", (double) serial, msg);
+    int pending = bender_channel_push(dest, payload, try_mode ? 3 : 0);
+    if (try_mode && pending) return 0;
+    /* Only accepted forwards are counted. In particular, a closed ctl or a
+     * pack error must not leave an entry for a message that never queued.
+     * Only this VM drains its own ctl, so count before it can yield. */
     bender_sf_inc(serial);
-    if (try_mode) {
-        if (0 == bender_channel_push(dest, payload, 3)) return 1;
-        bender_sf_dec(serial);
-        return 0;
-    }
-    if (bender_channel_push(dest, payload, 0)) bender_await();
+    if (pending) bender_await();
+    return 1;
+}
+
+static int bender_proc_send_local(BenderProcess *proc, Bender msg, int try_mode) {
+    if (NULL != proc->fiber && !bender_fiber_can_resume(proc->fiber)) return 1;
+    if (bender_p2_mailbox_on() && NULL == proc->mbox) return bender_mb_send(proc, msg, try_mode);
+    BenderChannel *mbox = bender_proc_ensure_mbox(proc);
+    bender_mb_count_channel(msg);
+    if (try_mode) return 0 == bender_channel_push(mbox, msg, 3);
+    if (bender_channel_push(mbox, msg, 0)) bender_await();
     return 1;
 }
 
@@ -3448,21 +3466,8 @@ static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, BenderChanne
         int r = bender_proc_send_self_fwd(pid, msg, try_mode);
         if (r >= 0) return r;
     }
-    /* A local object is its own authority: deliver unless its fiber has
-     * finished. Consulting the directory here would be wrong once lanes-stop
-     * has swept this lane's slots while the lane is still waking its procs
-     * (a straggler past the join grace): those wakeups must still land. */
-    if (NULL != local) {
-        if (NULL != local->fiber && !bender_fiber_can_resume(local->fiber)) return 1;
-        if (bender_p2_mailbox_on() && NULL == local->mbox) {
-            return bender_mb_send(local, payload, try_mode);
-        }
-        dest = bender_proc_ensure_mbox(local);
-        bender_mb_count_channel(payload);
-        if (try_mode) return 0 == bender_channel_push(dest, payload, 3);
-        if (bender_channel_push(dest, payload, 0)) bender_await();
-        return 1;
-    }
+    /* A local object is its own authority, independently of pool routing. */
+    if (NULL != local) return bender_proc_send_local(local, payload, try_mode);
     int32_t lane = bender_pid_lane(pid);
     if (lane < 0) return 1;
     if (lane == bender_self_lane()) local = bender_lane_registry_get(pid);
@@ -3754,15 +3759,15 @@ BENDER_CORE_FN(cfun_proc_alive_fast,
               "(proc/alive?-local p)",
               "Liveness without a round trip: a local proc is alive while its "
               "fiber can still resume; a handle or pid tuple is alive while "
-              "its directory pid is live (the slot's generation moves on at "
-              "death, on whatever lane the proc ran). proc/alive? is this.") {
+              "its directory pid is live and its worker lane, if any, is "
+              "still published. proc/alive? is this.") {
     bender_fixarity(argc, 1);
     BenderProcess *local = NULL;
     uint64_t pid = bender_proc_target_pid(argv[0], &local);
     if (NULL != local) {
         return bender_wrap_boolean(NULL != local->fiber && bender_fiber_can_resume(local->fiber));
     }
-    if (0 != pid) return bender_wrap_boolean(bender_pid_lane(pid) >= 0);
+    if (0 != pid) return bender_wrap_boolean(bender_pid_is_visible(pid));
     /* A foreign tuple (not a directory pid): a remote node is not known
      * dead, a node-0 one is not known alive. */
     if (bender_proc_is_pid_tuple(argv[0])) {
@@ -4299,7 +4304,9 @@ static int bender_inbox_stop_step(int32_t limit) {
     if (end > arr->count) end = arr->count;
     for (int32_t i = bender_inbox_stop_next; i < end; i++) {
         BenderProcess *p = (BenderProcess *) bender_unwrap_abstract(arr->data[i]);
-        (void) bender_proc_send_pid(p->pid, p, NULL, bender_ckeywordv("lane-stop"), 1);
+        /* The ctl drain has reached its terminal message. Wakes go directly
+         * into the mailboxes, never back into a closing or retired ctl. */
+        (void) bender_proc_send_local(p, bender_ckeywordv("lane-stop"), 1);
     }
     bender_inbox_stop_next = end;
     if (end < arr->count) {

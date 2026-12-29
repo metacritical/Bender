@@ -2,6 +2,16 @@
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
+(def thread-notices (ev/thread-chan 2))
+(ev/thread (fn [] :waited) :waited-id :t thread-notices)
+(assert (deep= [:ok :waited :waited-id]
+               (ev/with-deadline 5 (ev/take thread-notices)))
+        "ev/thread :t sets the task ID of a zero-argument function")
+(ev/thread (fn [] :detached) :detached-id :nt thread-notices)
+(assert (deep= [:ok :detached :detached-id]
+               (ev/with-deadline 5 (ev/take thread-notices)))
+        "ev/thread :nt sets the task ID without waiting for the function")
+
 (assert (= 0 (proc/lanes-start 0) (proc/lanes-start {:count 0}) (proc/lanes))
         "zero workers leave the pool inactive")
 (proc/lanes-stop)
@@ -103,5 +113,59 @@
         "all old worker handles are dead after stopping")
 (restart-lanes 1)
 (assert (= 1 (proc/lanes)) "a closed ctl does not strand pool ownership")
+(proc/lanes-stop)
+
+# Hold the worker's scheduler while the owner queues a spawn and a forward.
+# The sender runs on that lane, so its forward to the not-yet-built proc is
+# also queued (and counted by the C inbox). Close with all three items still
+# accepted, then stop while the sender holds the lane past the join grace.
+(restart-lanes 1)
+(def sender-ready (ev/thread-chan 1))
+(def sender-target (ev/thread-chan 1))
+(def allow-forward (ev/thread-chan 1))
+(def forwarded (ev/thread-chan 1))
+(def allow-reject (ev/thread-chan 1))
+(def rejected (ev/thread-chan 1))
+(def allow-drain (ev/thread-chan 1))
+(def ordered (ev/thread-chan 1))
+(defn wait-without-draining [gate]
+  (var retries 0)
+  (while (zero? (ev/count gate))
+    (when (>= retries 2000) (error "timed out waiting to release the lane"))
+    (++ retries)
+    (os/sleep 0.005))
+  (ev/take gate))
+(def sender
+  (proc/spawn (fn []
+                (ev/timeslice false)
+                (ev/give sender-ready true)
+                (wait-without-draining allow-forward)
+                (def target (ev/take sender-target))
+                (proc/send target :from-sender)
+                (ev/give forwarded true)
+                (wait-without-draining allow-reject)
+                (def [ok err] (protect (proc/send target :too-late)))
+                (ev/give rejected [ok (string err)])
+                (wait-without-draining allow-drain))))
+(ev/with-deadline 5 (ev/take sender-ready))
+(def receiver
+  (proc/spawn (fn []
+                (ev/give ordered [(proc/recv) (proc/recv) (proc/recv)]))))
+(ev/give sender-target receiver)
+(proc/send receiver :from-owner)
+(ev/give allow-forward true)
+(ev/with-deadline 5 (ev/take forwarded))
+(ev/chan-close (proc/lane-ctl sender))
+(ev/give allow-reject true)
+(def [send-ok send-error] (ev/with-deadline 5 (ev/take rejected)))
+(assert (and (not send-ok) (= "cannot write to closed channel" send-error))
+        "a rejected self-forward leaves accepted traffic in order")
+(proc/lanes-stop)
+(assert (not (proc/alive? receiver)) "a stopped lane's reserved PID is no longer externally live")
+(ev/give allow-drain true)
+(assert (deep= [:from-owner :from-sender :lane-stop]
+               (ev/with-deadline 5 (ev/take ordered)))
+        "the closed ctl drains its reserved spawn and both forwards before the stop wake")
+(restart-lanes 1)
 (proc/lanes-stop)
 (end-suite)

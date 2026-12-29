@@ -1674,6 +1674,17 @@ static Bender bender_lane_ctl_stop_message(void) {
     return bender_wrap_tuple(bender_tuple_n(&stop, 1));
 }
 
+/* The caller holds the channel lock. Closing a lane ctl seals its tail:
+ * finish accepted traffic before presenting the terminal message. */
+static Bender bender_closed_lane_ctl_take(BenderChannel *channel) {
+    Bender item;
+    if (bender_q_pop(&channel->items, &item, sizeof(Bender))) {
+        return bender_lane_ctl_stop_message();
+    }
+    bender_assert(!bender_chan_unpack(channel, &item, 0), "bad channel packing");
+    return item;
+}
+
 /* Callback to use for scheduling a fiber from another thread. */
 static void bender_thread_chan_cb(BenderEVGenericMessage msg) {
     uint32_t sched_id = (uint32_t) msg.argi;
@@ -1694,7 +1705,7 @@ static void bender_thread_chan_cb(BenderEVGenericMessage msg) {
         } else if (mode == BENDER_CP_MODE_WRITE) {
             bender_schedule(fiber, bender_wrap_channel(channel));
         } else { /* (mode == BENDER_CP_MODE_CLOSE) */
-            bender_schedule(fiber, bender_truthy(x) ? bender_lane_ctl_stop_message() : bender_wrap_nil());
+            bender_schedule(fiber, bender_truthy(x) ? bender_closed_lane_ctl_take(channel) : bender_wrap_nil());
         }
     } else if (mode != BENDER_CP_MODE_CLOSE) {
         /* Fiber has already been canceled or resumed. */
@@ -1745,7 +1756,8 @@ static void bender_thread_chan_cb(BenderEVGenericMessage msg) {
                 break;
             }
             if (!sent) {
-                if (channel->closed || bender_q_push_head(&channel->items, &x, sizeof(Bender))) {
+                if ((channel->closed && !channel->lane_control) ||
+                        bender_q_push_head(&channel->items, &x, sizeof(Bender))) {
                     /* channel is closed or full. Otherwise, keep it. */
                     bender_chan_unpack(channel, &x, 1);
                 }
@@ -2117,12 +2129,9 @@ static int bender_channel_pop_with_lock(BenderChannel *channel, Bender *item, in
     BenderChannelPending writer;
     BENDER_CHAN_INFLIGHT_ACQUIRE(channel);
     if (channel->closed) {
-        /* A closed lane control channel is a terminal dispatcher message.
-         * A closed ordinary channel still reads as nil. */
-        int lane_control = channel->lane_control;
+        *item = channel->lane_control ? bender_closed_lane_ctl_take(channel) : bender_wrap_nil();
         bender_chan_unlock(channel);
         BENDER_CHAN_INFLIGHT_DROP(channel);
-        *item = lane_control ? bender_lane_ctl_stop_message() : bender_wrap_nil();
         return 1;
     }
     int is_threaded = bender_chan_is_threaded(channel);
@@ -2609,7 +2618,7 @@ BENDER_CORE_FN(cfun_channel_close,
                         bender_schedule(reader.fiber, make_close_result(channel));
                     } else {
                         bender_schedule(reader.fiber,
-                                channel->lane_control ? bender_lane_ctl_stop_message() : bender_wrap_nil());
+                                channel->lane_control ? bender_closed_lane_ctl_take(channel) : bender_wrap_nil());
                     }
                 }
                 bender_gcunroot(bender_wrap_fiber(reader.fiber));
@@ -3906,13 +3915,33 @@ void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
     if (!bender_vm_is_deinitializing()) bender_proc_lanes_reap_exits();
 }
 
-void bender_ev_drain_lane_exits(void) {
+/* Interrupt requests and acknowledgements change the counter atomically.
+ * During drain, acknowledgements can make the temporarily masked counter
+ * negative. Take and restore the low count bits modulo the arm bit so those
+ * acknowledgements still cancel their original requests. The arm bit is
+ * scheduler state, not part of the embedder's interrupt count. */
+#define BENDER_EV_INTERRUPT_COUNT_MASK ((uint32_t) BENDER_AUTO_SUSPEND_ARM - 1u)
+
+void bender_ev_drain_lane_exits(uint32_t *deferred_interrupts) {
     bender_proc_lanes_stop_all();
     bender_proc_lanes_reap_exits();
     while (bender_proc_lanes_exits_pending()) {
+        uint32_t pending = (uint32_t) bender_atomic_int_exchange_sc(&bender_vm.auto_suspend, 0);
+        *deferred_interrupts = (*deferred_interrupts + pending) & BENDER_EV_INTERRUPT_COUNT_MASK;
         BenderFiber *interrupted = bender_loop1_turn(0);
         if (NULL != interrupted) bender_schedule(interrupted, bender_wrap_nil());
         bender_proc_lanes_reap_exits();
+    }
+}
+
+void bender_ev_restore_deferred_interrupts(uint32_t deferred_interrupts) {
+    if (0 == deferred_interrupts) return;
+    for (;;) {
+        BenderAtomicInt current = bender_atomic_int_load_sc(&bender_vm.auto_suspend);
+        uint32_t count = ((uint32_t) current + deferred_interrupts) & BENDER_EV_INTERRUPT_COUNT_MASK;
+        BenderAtomicInt arm = current < 0 ? 0 : current & BENDER_AUTO_SUSPEND_ARM;
+        if (bender_atomic_int_cas_acq_rel(&bender_vm.auto_suspend, current,
+                arm | (BenderAtomicInt) count)) return;
     }
 }
 
@@ -4903,11 +4932,7 @@ BENDER_CORE_FN(cfun_ev_go,
 }
 
 #define BENDER_THREAD_SUPERVISOR_FLAG 0x100
-/* Skip the worker VM's bender_deinit at thread end. Lane workers use
- * this: several VMs' deinits race on jointly-owned structures (the
- * observed teardown abort), and a lane worker's TLS state is bounded
- * by the lane count anyway. */
-#define BENDER_THREAD_NODEINIT_FLAG 0x8
+#define BENDER_THREAD_TASK_ID_FLAG 0x8
 
 /* For ev/thread - Run an interpreter in the new thread. */
 BenderEVGenericMessage bender_go_thread_subr(BenderEVGenericMessage args) {
@@ -4970,7 +4995,7 @@ BenderEVGenericMessage bender_go_thread_subr(BenderEVGenericMessage args) {
             bender_assert(bender_checktype(fiberv, BENDER_FUNCTION), "expected function or fiber");
             BenderFunction *func = bender_unwrap_function(fiberv);
             int32_t argc = 1;
-            if (!(flags & BENDER_THREAD_NODEINIT_FLAG)) {
+            if (!(flags & BENDER_THREAD_LANE_FLAG)) {
                 BenderFunction *entry = bender_multi_resolve_entry(func, 1);
                 if (NULL != entry) func = entry;
                 bender_assert(func->def->min_arity >= 0 && func->def->min_arity <= 1,
@@ -4991,7 +5016,7 @@ BenderEVGenericMessage bender_go_thread_subr(BenderEVGenericMessage args) {
         } else {
             fiber = bender_unwrap_fiber(fiberv);
         }
-        if (flags & 0x8) {
+        if (flags & (BENDER_THREAD_TASK_ID_FLAG | BENDER_THREAD_LANE_FLAG)) {
             if (NULL == fiber->env) fiber->env = bender_table(0);
             bender_table_put(fiber->env, bender_ckeywordv("task-id"), value);
         }
@@ -5029,7 +5054,10 @@ BenderEVGenericMessage bender_go_thread_subr(BenderEVGenericMessage args) {
     }
     bender_buffer_deinit(buffer);
     bender_free(buffer);
-    if (!(flags & BENDER_THREAD_NODEINIT_FLAG)) {
+    /* Lane workers have separate shutdown ownership and skip full VM
+     * teardown, which can race jointly owned state. Public :t only sets
+     * the task ID; it neither changes arity nor skips deinit. */
+    if (!(flags & BENDER_THREAD_LANE_FLAG)) {
         bender_deinit();
     }
     return args;
