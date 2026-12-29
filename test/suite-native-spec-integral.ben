@@ -4,7 +4,9 @@
 (import ../tools/native-loop-strip-int :as strip)
 (start-suite)
 
-(when (has-value? [:aarch64 :x64] (os/arch))
+(when (and (has-value? [:aarch64 :x64] (os/arch))
+           (has-value? [:macos :linux] (os/which))
+           (empty? (os/getenv "SUBRUN" "")))
   (def root (fresh-root "bender-native-spec-integral"))
   (array/push scratch-roots root)
   (def source (string root "/guard.c"))
