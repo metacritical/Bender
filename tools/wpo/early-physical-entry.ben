@@ -7,8 +7,9 @@
 (import ./physical-arm64 :as arm)
 (import ./physical-sysv :as sysv)
 
-(def- entry ``
-#if defined(SSA_ARM64_SUPPORTED)
+(defn- entry [sysv-loop]
+  (string ``
+#if defined(SSA_ARM64_SUPPORTED)`` (if sysv-loop " || defined(SSA_SYSV_SUPPORTED)" "") "\n" ``
 static int ssa_physical_room(void *user, int32_t count) {
     (void)user;
     return bender_native_poll_room(count);
@@ -40,9 +41,9 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
     int32_t polls;
     double result;
 #if defined(SSA_SYSV_SUPPORTED)
-    const BenderSsaMachineContext context = {functions, 1, NULL, NULL};
+    const BenderSsaMachineContext context = {functions, 1, `` (if sysv-loop "ssa_physical_room" "NULL") ``, NULL};
     if (!bender_ssa_sysv(&context, argv[0], argc - 1, argv + 1, &result, &polls)) return 0;
-#else
+`` "\n" (if sysv-loop "    bender_native_poll_consume(polls);\n" "") ``#else
     const BenderSsaMachineContext context = {functions, 1, ssa_physical_room, NULL};
     if (!bender_ssa_arm64(&context, argv[0], argc - 1, argv + 1, &result, &polls)) return 0;
     bender_native_poll_consume(polls);
@@ -54,23 +55,23 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
     return 0;
 #endif
 }
-``)
+``))
 
-(defn- host-target [polls]
+(defn- host-target []
   (when (has-value? [:macos :linux] (os/which))
     (case (os/arch)
       :aarch64 :arm64
-      :x64 (unless polls :sysv-x64))))
+      :x64 :sysv-x64)))
 
 (defn emit
   `Called after both the captured and the optimized graph have been
    independently admitted against the same reference. The public entry
-   stays boxed. Only AArch64 accepts independently verified deferred
-   poll edges; a miss replays from PC zero.`
+   stays boxed. Independently verified deferred poll edges reserve room
+   until commit; a miss replays from PC zero.`
   [batch graph reference required &opt polls feedback]
   (try
     (do
-      (def target (host-target polls))
+      (def target (host-target))
       (unless (and target
                    (empty? (reference :constants)) (empty? (reference :defs))
                    (empty? (reference :environments)) (<= (reference :arity) 64))
@@ -87,10 +88,12 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
       (unless (planned :ok) (break nil))
       (def lowered (get-in planned [:functions path]))
       (def annotated (assoc lowered :cfg (assoc (lowered :cfg) :branch-hints hints)))
-      (def visible (and polls (= "1" (os/getenv "BENDER_WPO_MACHINE_POLL_VIEW"))))
+      (def sysv-loop (if polls (= target :sysv-x64)))
+      (def visible (if sysv-loop false (and polls (= "1" (os/getenv "BENDER_WPO_MACHINE_POLL_VIEW")))))
       (def assigned (if visible (physical/assign-poll-view annotated)
                       (physical/assign annotated target {})))
-      (def emitted (cond polls (arm/emit-deferred assigned polls visible)
+      (def emitted (cond sysv-loop (sysv/emit-deferred assigned polls)
+                         polls (arm/emit-deferred assigned polls visible)
                          (= target :sysv-x64) (sysv/emit assigned)
                          (arm/emit assigned)))
       (unless (and (emitted :ok) (= [path] (emitted :paths))
@@ -101,7 +104,7 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
       (def storage (get-in planned [:selection :storage path]))
       {:backend target
        :c (string (emitted :c) "\n#include <string.h>\n" (identity/c-definition "scalar" reference)
-                  "#define SSA_SPILL_BYTES " (emitted :frame-bytes) "u\n" entry)
+                   "#define SSA_SPILL_BYTES " (emitted :frame-bytes) "u\n" (entry sysv-loop))
        :training-identity captured
        :selection {:planner :guarded-global :frame-bytes (emitted :frame-bytes)
                    :poll-view visible

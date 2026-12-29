@@ -17,6 +17,9 @@
 (def [switch other-switch] (get {:sysv-x64 [sysv-option arm-option]} backend [arm-option sysv-option]))
 (def previous (os/getenv switch))
 (def previous-other (os/getenv other-switch))
+(def sysv-loops "BENDER_WPO_MACHINE_SYSV_LOOPS")
+(def previous-loops (os/getenv sysv-loops))
+(os/setenv sysv-loops "0")
 (def select-source "(fn [p a b] (if p (+ a b) (- b a)))")
 (def spill-source
   (string "(fn [x] "
@@ -71,6 +74,17 @@
   (exercise "choose" select-source choose
             [[false 4 7] [nil 3 -2] [0 -0.0 -0.0] [:ok 0x1p-1022 0x1p-1022]])
   (exercise "spill" spill-source spill [[3] [-0.0] [0x1p-1022] [-0.25]])
+  (when (= backend :sysv-x64)
+    (def loop-source "(fn [n] (var i 0) (var s 0) (while (< i n) (set s (+ s i)) (set i (+ i 1))) s)")
+    (def before (ev/timeslice))
+    (ev/timeslice false)
+    (os/setenv switch "0")
+    (os/setenv sysv-loops "1")
+    (def candidate (plan/build loop-source [] []))
+    (assert (= backend (get-in candidate [:guards :loop :backend])))
+    (exercise "deferred" loop-source candidate [[0] [1] [35] [4097]])
+    (os/setenv switch "1")
+    (ev/timeslice before))
   (def ref ((choose :reference)))
   (def other (((plan/build "(fn [p a b] (if p (- a b) (+ b a)))" [] []) :reference)))
   (each [name f] [["stale" other] ["valid" ref]]
@@ -90,4 +104,5 @@
     (assert (= :guard (profiled :reason)))
     (live/invalidate handle)))
 (os/setenv switch previous)
+(os/setenv sysv-loops previous-loops)
 (end-suite)

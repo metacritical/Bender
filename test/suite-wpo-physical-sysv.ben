@@ -281,9 +281,12 @@
   (def status (os/execute [#@flags #@files "test/c/wpo-physical-sysv.c" #@libs "-o" executable] :p))
   (assert (= 0 status) "assemble and link actual SysV code")
   (when (= 0 status)
-    (os/setenv "BENDER_JIT" "off")
-    (os/setenv "BENDER_NATIVE_EXECUTORS" "0")
-    (assert (= 0 (os/execute [executable] :p)) "guarded x86-64 code matches the VM"))
+    # The VM oracle makes one synchronous pcall, including the 65,536-trip
+    # case. Its own quantum must not suspend it. The raw body's independent
+    # callback still exercises each refusal and the exact poll boundary.
+    (def env (merge (os/environ) {"BENDER_JIT" "off" "BENDER_NATIVE_EXECUTORS" "0"
+                                  "BENDER_TIMESLICE" "0"}))
+    (assert (= 0 (os/execute [executable] :pe env)) "guarded x86-64 code matches the VM"))
   (def fallback (string scratch "/fallback"))
   (def fallback-status
     (os/execute [#@flags "-U__SSE2__" "-DSSA_SYSV_TEST_FALLBACK" (first files)

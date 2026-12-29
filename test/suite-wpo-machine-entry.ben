@@ -8,12 +8,15 @@
 (import ../tools/wpo/early-tier :as tier)
 (start-suite)
 
-(def physical (= "1" (os/getenv "BENDER_MACHINE_TEST_ARM64_LOOPS")))
+(def sysv (= "1" (os/getenv "BENDER_MACHINE_TEST_SYSV_LOOPS")))
+(def physical (or sysv (= "1" (os/getenv "BENDER_MACHINE_TEST_ARM64_LOOPS"))))
 (def poll-option (if physical "BENDER_WPO_MACHINE_POLL_VIEW" "BENDER_WPO_MACHINE_C_POLL_VIEW"))
-(def visible (= "1" (os/getenv poll-option)))
-(def backend (if physical :arm64 :machine-c))
-(def machine-option (if physical "BENDER_WPO_MACHINE_ARM64_LOOPS" "BENDER_WPO_MACHINE_C"))
-(os/setenv (if physical "BENDER_WPO_MACHINE_C" "BENDER_WPO_MACHINE_ARM64_LOOPS") "0")
+(def visible (and (not sysv) (= "1" (os/getenv poll-option))))
+(def backend (cond sysv :sysv-x64 physical :arm64 :machine-c))
+(def machine-option (cond sysv "BENDER_WPO_MACHINE_SYSV_LOOPS"
+                          physical "BENDER_WPO_MACHINE_ARM64_LOOPS" "BENDER_WPO_MACHINE_C"))
+(each option ["BENDER_WPO_MACHINE_SYSV_LOOPS" "BENDER_WPO_MACHINE_ARM64_LOOPS" "BENDER_WPO_MACHINE_C"]
+  (unless (= option machine-option) (os/setenv option "0")))
 (defn build-loop [text enabled]
   (def previous (os/getenv machine-option))
   (defer (os/setenv machine-option previous)
@@ -40,7 +43,7 @@
 (assert (= visible (get-in artifact [:guards :loop :selection :poll-view])))
 (def reserve-code
   (if physical
-    (if visible "ldr w16, [x1]" "blr x16")
+    (cond sysv "callq " visible "ldr w16, [x1]" "blr x16")
     (if visible "bender_native_poll_room_visible(&run->view" "machine_reserve_poll(run)")))
 (assert (string/find reserve-code (artifact :c)))
 (unless physical
@@ -52,7 +55,7 @@
     (assert (nil? (string/find "blr x16" (artifact :c))))
     (assert (zero? (get-in artifact [:guards :loop :selection :frame-bytes])))
     (assert (nil? (string/find "cset " (artifact :c)))))
-  (assert (zero? (% (get-in artifact [:guards :loop :selection :frame-bytes]) 16))))
+  (assert (= (if sysv 8 0) (% (get-in artifact [:guards :loop :selection :frame-bytes]) 16))))
 (assert (= (get-in artifact [:guards :loop :polls]) (get-in legacy [:guards :loop :polls])))
 (assert (= 1 (length (get-in artifact [:guards :loop :polls]))))
 (assert (= 0 (artifact :fallback-pc) (artifact :allocations-eliminated)))
@@ -78,7 +81,7 @@
 (assert (= {1 true} (get-in hot-loop [:guards :loop :selection :branch-hints])))
 (assert (= {1 false} (get-in cold-loop [:guards :loop :selection :branch-hints])))
 (assert (pos? (get-in hot-loop [:guards :loop :selection :weighted-sites])))
-(assert (string/find (cond visible "bender_native_poll_view" physical "arm64_tick" "__builtin_expect") (hot-loop :c)))
+(assert (string/find (cond sysv "callq " visible "bender_native_poll_view" physical "arm64_tick" "__builtin_expect") (hot-loop :c)))
 (assert (not= (hot-loop :c) (cold-loop :c)))
 (assert (= (hot-loop :representations) (cold-loop :representations)))
 (each refused [(trained hot ["changed"]) (trained hot [] ["changed"])
@@ -256,7 +259,7 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
   (def cc-version (string scratch "/cc-version"))
   (def clang
     (and (with [sink (file/open cc-version :w)]
-           (= 0 (os/execute ["/usr/bin/cc" "--version"] :p {:out sink})))
+           (= 0 (os/execute [(if sysv "/usr/bin/clang" "/usr/bin/cc") "--version"] :p {:out sink})))
          (string/find "clang version" (slurp cc-version))))
   (def before (ev/timeslice))
   (ev/timeslice false)
@@ -341,7 +344,7 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
         (set total (+ total (+ (+ (+ a b) (+ c d)) (+ (+ e f) (+ g h)))))
         (set i (+ i 1))) total)`)
     (def t (tier/open-tier wide [] [] 0 (private-dir "wide") headers))
-    (assert (= :arm64 (t :backend)))
+    (assert (= backend (t :backend)))
     (gccollect)
     (assert (= 360 ((t :invoke) [10 1 2 3 4 5 6 7 8])))
     (assert (= 1 (((t :stats)) :native)))

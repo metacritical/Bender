@@ -95,9 +95,9 @@ frame on exit, so general representation selection remains open.
 | Inlining | Partial | The shared inliner remaps cyclic CFGs and loop metadata. Live execution covers verified arithmetic and loop children at a forwarding tail call. The machine C variant keeps separate bodies and can use validated child VM branch counts. General effects and nested calls remain unsupported there. |
 | Stack allocation | Partial | Fixed storage covers selected small arrays and tuples. Escaping values need managed identity. |
 | Escape analysis | Partial | Lexical summaries and local aliases can remove allocations. Backward argument demand proves when a closed callee does not observe a pair operand in semantic SSA. Open entries and unknown effects limit propagation. |
-| Register allocation | Partial | Direct arithmetic uses ARM64 and SysV x86-64 linear scan. The shared allocator drives live scalar leaves on both architectures and standalone and opt-in linked AArch64 loops, including spills and phi transfers. The read-only poll view avoids callback clobbers. Machine calls with scanned roots remain open. Portable C uses the host allocator. |
+| Register allocation | Partial | Direct arithmetic uses ARM64 and SysV x86-64 linear scan. The shared allocator drives standalone scalar leaves and loops on both architectures and opt-in linked AArch64 loops, including spills and phi transfers. The AArch64 poll view avoids callback clobbers. Machine calls with scanned roots remain open. Portable C uses the host allocator. |
 | Generational GC | Implemented | Runtime barriers and collection verification remain mandatory for optimized code. |
-| Direct machine-code generation | Partial | Direct JIT regions cover selected shapes. The standalone tier emits guarded assembly for AArch64 and SysV x86-64 scalar leaves and AArch64 call-free loops. Registered AOT executors can opt into physical AArch64 scalar-loop bodies with C fallback. General native AOT emits C. |
+| Direct machine-code generation | Partial | Direct JIT regions cover selected shapes. The standalone tier emits guarded assembly for AArch64 and SysV x86-64 scalar leaves and loops without managed calls. Registered AOT executors can opt into physical AArch64 scalar-loop bodies with C fallback. General native AOT emits C. |
 | Optimization diagnostics | Implemented | Opt-in notes identify uncertain arguments, generic dispatch, boxed results and missing guards. They describe unguarded VM facts; they do not count executions. |
 
 ## Progressive typed SSA
@@ -152,6 +152,38 @@ calls per arm per round, alternating order. It uses a pre-existing
 closure token. Constructor work and VM dispatch are outside the
 measurement. For application timing and peers see the
 [AOT comparison](../../bench/aot-loops/README.md).
+
+### Deferred polls in SysV x86-64 loops
+
+The AI-authored `BENDER_WPO_MACHINE_SYSV_LOOPS=1` experiment selects
+standalone scalar loops independently of `BENDER_WPO_MACHINE_SYSV` for
+acyclic leaves. The emitter checks the original poll edge PCs against the
+machine graph, recomputes liveness and allocation, and requires every
+value live across the callback to reside on the stack. Its private state
+pointer has a separate slot. The frame preserves SysV call alignment.
+Live boxed roots, managed calls and interior recovery remain unsupported.
+
+Each callback checks cumulative room. Only a successful final recheck
+allows the live adapter to consume the polls. A refusal, including poll
+65,537, restores SSE status and replays the VM from PC zero. The tier
+bypasses deferred execution under quantum scheduling. Trained branch
+directions affect block order; they cannot admit a loop.
+
+On a Clang x86-64 Linux or macOS host with NANBOX64 and `/usr/bin/clang`:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-physical-sysv
+BENDER_BENCH_SYSV_LOOPS=1 make NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+```
+
+The timing comparison also requires Clang as `/usr/bin/cc` for portable
+C. It uses 12 balanced blocks of 64 invocations per kernel and checks
+native hits and VM results. On Apple Silicon with Rosetta, run
+`make clean` then `make NATIVE_EXECUTORS=1 bench-wpo-physical-rosetta`
+to rebuild the x86-64 runtime, run the linked and live tests, then run
+the comparison. Report these translated timings separately.
 
 ## Verification
 

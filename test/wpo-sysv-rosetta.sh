@@ -51,8 +51,18 @@ echo "WPO SysV Rosetta: linked differential oracle"
 BENDER_NATIVE_FORCE_DEOPT=0 /usr/bin/arch -x86_64 "$scratch/bender" --noprofile \
     test/suite-wpo-physical-sysv.ben </dev/null
 
+echo "WPO SysV Rosetta: deferred loops"
+BENDER_MACHINE_TEST_SYSV_LOOPS=1 BENDER_MACHINE_EXPECT_LIVE=1 BENDER_NATIVE_FORCE_DEOPT=0 \
+    /usr/bin/arch -x86_64 "$scratch/bender" --noprofile test/suite-wpo-machine-entry.ben </dev/null
+
 for force_deopt in 0 1; do
     echo "WPO SysV Rosetta: live tier (BENDER_NATIVE_FORCE_DEOPT=$force_deopt)"
     BENDER_NATIVE_FORCE_DEOPT="$force_deopt" /usr/bin/arch -x86_64 "$scratch/bender" --noprofile \
         test/suite-wpo-physical-live.ben </dev/null
 done
+
+if [ "${BENDER_BENCH_SYSV_LOOPS:-0}" = 1 ]; then
+    WPO_TIER_ROOT="$scratch" XDG_CACHE_HOME="$scratch" BENDER_WPO_INCREMENTAL=0 \
+        BENDER_TIMESLICE=0 BENDER_QUANTUM_REFILL=0 BENDER_NATIVE_FORCE_DEOPT=0 \
+        /usr/bin/arch -x86_64 "$scratch/bender" --noprofile bench/wpo_semantic_loops.ben </dev/null
+fi

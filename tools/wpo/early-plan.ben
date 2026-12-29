@@ -70,7 +70,8 @@
         (def feedback
           (when (or (= "1" (os/getenv "BENDER_WPO_MACHINE_C"))
                     (= "1" (os/getenv "BENDER_WPO_MACHINE_TAIL"))
-                    (= "1" (os/getenv "BENDER_WPO_MACHINE_ARM64_LOOPS")))
+                    (= "1" (os/getenv (if (= :x64 (os/arch)) "BENDER_WPO_MACHINE_SYSV_LOOPS"
+                                          "BENDER_WPO_MACHINE_ARM64_LOOPS"))))
             {:build (string (marshal inputs)) :evidence evidence}))
         (def leaf (native/compile-leaf form source-name (fresh-env) true feedback))
         (if (leaf :ok)
