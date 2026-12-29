@@ -193,6 +193,15 @@ EOF
             "(fn [flag x y] (def p (if flag [(+ x 1) (* y 2)] [(- x 1) (* y 3)])) (- (get p 0) (get p 1)))"
             [] []))
           (assert (= :machine-c (get-in artifact [:guards :pair-joins :backend])) (artifact :reason))'
+        BENDER_WPO_PAIR_JOINS=1 BENDER_WPO_JOIN_LENGTH=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/wpo/early-plan :as plan :exit true)
+          (def artifact (plan/build
+            "(fn [flag x y] (def p (if flag [x y] [y x])) (+ (get p 0) (length p)))" [] []))
+          (assert (= :machine-c (get-in artifact [:guards :pair-joins :backend])) (artifact :reason))
+          (assert (= 1 (length (get-in artifact [:recovery 0 :lengths]))))'
+        BENDER_WPO_JOIN_LENGTH=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/jit-executor-unit :as unit :exit true)
+          (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))'
         cp "$here/test/wpo-chain-vm.ben" chain-test/emit.ben
         "$prefix/bin/bender" --no-jit chain-test/emit.ben chain.c > chain.flags
         cat > chain-main.c <<'EOF'

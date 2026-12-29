@@ -108,8 +108,30 @@
     (live/invalidate handle)
     (assert (= {:ok false :reason :invalidated} (invoke sample)))))
 
-(defn probe [directory]
-  (def text (string/replace "(- (get p" "(/ (get p" variant))
+(defn joined-lengths [directory]
+  (def key "BENDER_WPO_JOIN_LENGTH")
+  (def previous (os/getenv key))
+  (def prefix "(fn [flag x y] (def p (if flag [x y] [y x])) ")
+  (defer (os/setenv key previous)
+    (each [expr n] [["(length p)" 1]
+                    ["(length p) (get p 1)" 1]
+                    ["(+ (get p 0) (length p))" 1]
+                    ["(+ (length p) (length p))" 2]]
+      (def text (string prefix expr ")"))
+      (each off [nil "0" "true"]
+        (os/setenv key off)
+        (assert-refused (build text "1")))
+      (os/setenv key "1")
+      (def artifact (join-plan text))
+      (def [left right] (artifact :recovery))
+      (assert (= n (length (left :lengths))))
+      (assert (= (left :lengths) (right :lengths)))
+      (assert (plan/compatible? artifact text [] []))
+      (assert (not (plan/compatible? (assoc artifact :recovery [(dissoc left :lengths) right])
+                                     text [] [])))
+      (exercise artifact first-plan directory))))
+
+(defn probe [directory text]
   (def artifact (join-plan text))
   (def reference ((artifact :reference)))
   (def code (string "#define bender_ssa_leaf checked_join\n" (artifact :c) "\n"
@@ -215,6 +237,7 @@
     (exercise second-plan first-plan root)
     (exercise swapped projected root)
     (exercise projected swapped root)
+    (joined-lengths root)
     # A nonnumeric unprojected field must fall back before tuple hashing.
     (let [reference ((projected :reference))
           installed (live/install projected root include-directory reference)
@@ -225,7 +248,14 @@
         (warm-stack 64)
         (assert (= guard-miss (live/invoke handle (projected :key) [false 8 :opaque])))
         (assert (= 2 (reference false 8 :opaque)))))
-    (probe root)
+    (probe root (string/replace "(- (get p" "(/ (get p" variant))
+    # Even a constant length result must evaluate both fields. Check
+    # inexact on the first division and rollback if the second misses.
+    (def length-key "BENDER_WPO_JOIN_LENGTH")
+    (def prior-length (os/getenv length-key))
+    (defer (os/setenv length-key prior-length)
+      (os/setenv length-key "1")
+      (probe root "(fn [flag x y] (def p (if flag [(/ x 3) (/ x y)] [x y])) (length p))"))
     (fallback root)
     (tier-allocation root)
     (false-result root)))

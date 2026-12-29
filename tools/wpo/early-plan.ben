@@ -12,7 +12,8 @@
 (def- standard-let (get-in root-env ['let :value]))
 (def- standard-operators
   {'+ + '- - '* * '/ / '< < '= = '> > '<= <= '>= >= 'not= not=
-   'band band 'bor bor 'bxor bxor 'get get})
+   'band band 'bor bor 'bxor bxor 'get get
+   'length (table/rawget load-image-dict 'length)})
 
 (defn- fresh-env []
   (def base @{})

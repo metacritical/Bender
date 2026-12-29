@@ -114,6 +114,7 @@ Advanced compilation and explicit profile training: bender --aot`)
   # Source and vector flow experiments remain opt-in, including in production.
   (unless wpo (os/setenv "BENDER_WPO_SPEC_NAMES" "0"))
   (unless wpo (os/setenv "BENDER_WPO_PAIR_JOINS" "0"))
+  (unless wpo (os/setenv "BENDER_WPO_JOIN_LENGTH" "0"))
   (unless wpo (os/setenv "BENDER_WPO_PAIR_COUNT" "0"))
   (unless wpo (os/setenv "BENDER_WPO_JIT_COPY" "0"))
   (unless wpo (os/setenv "BENDER_WPO_MACHINE_PREDICATES" "0"))

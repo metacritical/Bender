@@ -2,14 +2,17 @@
 (import ./early-verify :as verifier)
 (import ./early-lifetime-cfg :as cfg)
 (import ./early-facts :as semantic)
+(import ./early-lifetime :as lifetime)
 
 (def- forwards {:bind true :read true :move true})
 (def- local-uses {:phi-use true :mixed-alias true :projection true})
 (def- graph-fields {:path true :source true :blocks true :values true})
 (def- block-fields {:id true :succ true})
-(def- recipe-fields
-  {:id true :block true :op true :type true :args true :pc true :line true :column true
-   :preds true :name true :binding true})
+(def- location-fields
+  {:id true :block true :op true :type true :args true :pc true :line true :column true})
+(def- length-callee-fields (merge location-fields {:name true :literal true}))
+(def- length-phi-fields (merge location-fields {:preds true}))
+(def- recipe-fields (merge location-fields {:preds true :name true :binding true}))
 (def- row-fields
   (merge recipe-fields {:index true :literal true :owner-path true :child-path true
                         :inline-path true :inline-id true :call-site true}))
@@ -53,7 +56,41 @@
         false))
     (verifier/arithmetic op)))
 
-(defn- prove [graph uses report &opt guarded]
+(defn- prove-lengths [graph uses lineages]
+  (def {:path path :blocks blocks :values rows} graph)
+  (need (and (tuple? blocks) (all |(tuple? ($ :succ)) blocks)
+             (tuple? rows) (all |(tuple? ($ :args)) rows))
+        :pair-join-shape)
+  (def calls @{})
+  (def observations @{})
+  (each row rows
+    (when (= :call (row :op))
+      (def {:id id :args args} row)
+      (need (and (known-record? row location-fields)
+                 (= 3 (row :block)) (= 2 (length args)))
+            :pair-join-length)
+      (def [callee-id receiver] args)
+      (def callee (rows callee-id))
+      (def origins (lineages receiver))
+      (need (and origins (= 2 (length origins))
+                 (= :const (callee :op))
+                 (known-record? callee length-callee-fields)
+                 (or (nil? (callee :name)) (symbol? (callee :name)))
+                 (= :length ((semantic/transfer callee []) :intrinsic))
+                 (deep= @[{:value id :index 0}] (uses callee-id)))
+            :pair-join-length)
+      (put calls id callee)
+      (put observations [path id] {:receiver receiver :origins (tuple #@origins)})))
+  # Keep the captured path and all original rows. This leaf has no local
+  # callees; analyzing it alone leaves its parameters open. Constructor hash
+  # safety still depends on the guarded field proof and the bytecode check.
+  (def lifetime-report (lifetime/analyze [graph]))
+  (need (and (lifetime-report :ok)
+             (= (table/to-struct observations) (lifetime-report :pair-length-joins)))
+        :pair-join-length-lifetime)
+  calls)
+
+(defn- prove [graph uses report &opt guarded joined-length?]
   (def {:path path :blocks blocks :values rows} graph)
   (need (and (<= (length blocks) 128) (<= (length rows) 1024)
              (known-record? graph graph-fields) (tuple? path)
@@ -101,7 +138,9 @@
           (lineages (args 0)))))
     (when origins
       (spend (length origins))
-      (need (and (known-record? row recipe-fields) (tuple? args)
+      # The joined LEN bytecode proof expects a plain branch-result phi.
+      (def fields (if (if joined-length? (= op :phi)) length-phi-fields recipe-fields))
+      (need (and (known-record? row fields) (tuple? args)
                  (or (nil? (row :name)) (symbol? (row :name)))
                  (or (nil? (row :binding)) (number? (row :binding)))
                  (if (= op :phi) (tuple? (row :preds)) (nil? (row :preds))))
@@ -115,6 +154,7 @@
              (= (length pairs) (length (lineages ((last joins) :id)))))
         :pair-join-group)
 
+  (def calls (if joined-length? (prove-lengths graph uses lineages) {}))
   (var joined-projection false)
   (eachp [id origins] lineages
     (each link (uses id)
@@ -125,25 +165,36 @@
         (= op :pair-get)
         (when (> (length origins) 1) (set joined-projection true))
         (and (or (forwards op) (= op :phi)) (lineages (user :id))) nil
+        (and (calls (user :id)) (= 1 (link :index))) nil
         (error :pair-join-use))))
-  (need joined-projection :pair-join-projection)
-  {:lineages lineages :pairs pairs :joins joins :aliases aliases})
+  (need (or joined-projection (not (empty? calls))) :pair-join-projection)
+  {:lineages lineages :pairs pairs :joins joins :aliases aliases :calls calls})
 
 (defn- apply-plan [graph plan]
   (def rows (graph :values))
   (def lineages (plan :lineages))
+  (def calls (plan :calls))
+  (def callees @{})
+  (each callee (values calls) (put callees (callee :id) true))
   (def ids @{})
   (def fields @{})
   (var next-id 0)
   (eachp [id row] rows
     (cond
+      (callees id) nil
       (not (lineages id)) (do (put ids id next-id) (++ next-id))
       (= :phi (row :op)) (do (put fields id [next-id (inc next-id)]) (+= next-id 2))))
 
   (def out (array/new next-id))
+  (def length-sites @[])
   (eachp [id row] rows
     (def {:op op :args args} row)
     (cond
+      (callees id) nil
+      (calls id)
+      (do
+        (array/push length-sites {:original row :callee (calls id) :id (ids id)})
+        (array/push out (assoc row :id (ids id) :op :const :type :number :literal 2 :args [])))
       (= op :pair)
       (put fields id (tuple #@(map ids args)))
       (and (= op :phi) (lineages id))
@@ -161,6 +212,7 @@
   (need ((verifier/verify rewritten) :ok) :pair-join-output)
 
   (def recovery @[])
+  (def lengths (tuple #@length-sites))
   (each pair (plan :pairs)
     (def origin (pair :id))
     (defn contributes? [row] (has-value? (lineages (row :id)) origin))
@@ -168,9 +220,10 @@
     (def joins
       (map |{:original $ :fields (fields ($ :id))}
            (filter contributes? (plan :joins))))
-    (array/push recovery
+    (def recipe
       (assoc pair :path (graph :path) :source (graph :source)
-                  :args (fields origin) :aliases aliases :joins (tuple #@joins))))
+                  :args (fields origin) :aliases aliases :joins (tuple #@joins)))
+    (array/push recovery (if (empty? lengths) recipe (assoc recipe :lengths lengths))))
   {:graph rewritten :recovery (tuple #@recovery)})
 
 (defn rewrite-graph
@@ -186,7 +239,8 @@
   `Build a tentative private variant from a fresh capture, never a replacement
    for the boxed graph. The variant requires an independent path match against
    bytecode, numeric entry guards and a closed scalar storage proof. Without
-   all three, arithmetic can call user code and expose the original pairs.`
+   all three, arithmetic can call user code and expose the original pairs.
+   BENDER_WPO_JOIN_LENGTH=1 admits verified post-join VM length reads.`
   [graph]
   (try
     (do
@@ -197,15 +251,18 @@
             :pair-join-diamond)
       (def checked (verifier/verify graph))
       (need (checked :ok) :pair-join-invalid)
-      # All uses of every alias are enumerated by prove. In a call-free
-      # diamond with no captures, projections are the only observable uses.
+      (def joined-length?
+        (and (some |(= :call ($ :op)) rows) (= "1" (os/getenv "BENDER_WPO_JOIN_LENGTH"))))
+      # All uses of every alias are enumerated by prove. Projections and
+      # the individually verified length calls are the only observers.
       (each row rows
         (def op (row :op))
         (need (or (verifier/arithmetic op)
                   (has-value? [:param :const :branch :jump :return :pair :pair-get :phi] op)
+                  (and joined-length? (= :call op))
                   (and (forwards op) (= 1 (length (row :args)))))
               :pair-join-operation))
-      (def plan (prove graph (checked :uses) nil true))
+      (def plan (prove graph (checked :uses) nil true joined-length?))
       (need (and (= 2 (length (plan :pairs))) (= 1 (length (plan :joins)))
                  (= 1 (length (filter |(= :phi ($ :op)) rows))))
             :pair-join-count)
