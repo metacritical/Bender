@@ -3,6 +3,9 @@
 (import ../tools/wpo/loop-array :as loop-array)
 (import ./fixtures/wpo-loop-layout :prefix "")
 
+# Check write-through C here. The linked differential runs both modes.
+(os/setenv "BENDER_WPO_LOOP_LOCAL_FRAME" "0")
+
 (def pair (disasm wpo-loop-layout-pair))
 (def plan (proof/verify pair))
 (def births (plan :births))

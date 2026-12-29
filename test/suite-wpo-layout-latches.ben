@@ -2,6 +2,9 @@
 (import ../tools/wpo/loop-array-proof :as proof)
 (import ../tools/wpo/loop-array :as loop-array)
 
+# Check write-through C here. The linked differential runs both modes.
+(os/setenv "BENDER_WPO_LOOP_LOCAL_FRAME" "0")
+
 (def mixed-code
   '[(ldi 2 0) (push 1) (mkarr 3) (push 1) (mkarr 4) (movn 5 3) (movn 6 4)
     (lt 7 2 0) (jmpno 7 14)
