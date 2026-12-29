@@ -77,7 +77,11 @@ static unsigned replay(BenderFunction *fn, const uint32_t *call, const UpdateCas
         assert(bender_native_register(fn, &UPDATE_CODE));
         BenderSignal linked = resume(fibers[1], &y, test->budget);
         assert(vm == linked);
-        assert((flags & FE_DIVBYZERO) && flags == fetestexcept(FE_ALL_EXCEPT));
+        int linked_flags = fetestexcept(FE_ALL_EXCEPT);
+        if (flags != linked_flags)
+            fprintf(stderr, "low=%a high=%a turn=%u vm_flags=%x linked_flags=%x\n",
+                    test->low, test->high, turns, flags, linked_flags);
+        assert((flags & FE_DIVBYZERO) && flags == linked_flags);
         assert(remaining == bender_vm.quantum_remaining);
         assert(arrays[0]->count == arrays[1]->count);
         for (int32_t i = 0; i < arrays[0]->count; i++)

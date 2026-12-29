@@ -1,6 +1,7 @@
 """AI-authored export of a completed clean Spec run, with milliseconds and launch orders."""
 import argparse
 import csv
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -19,14 +20,14 @@ def unique_object(pairs):
 
 def export(directory, destination, storage=False, results=False, indices=False, variants=False,
            reuse=False, induction=False, nested=False, forward=False, shadow=False, names=False,
-           name_layouts=False):
+           name_layouts=False, array_induction=False):
     def read(path):
         return json.loads((directory / path).read_text(),
-                          object_pairs_hook=unique_object if names or name_layouts else None)
+                          object_pairs_hook=unique_object if names or name_layouts or array_induction else None)
 
     build = read("forward.json" if forward else "build.json")
-    if names or name_layouts:
-        validate_names_build(build, name_layouts)
+    if names or name_layouts or array_induction:
+        validate_spec_build(build, name_layouts, array_induction)
     elif not build["revision"].startswith(build["compiler"].split("-")[-1]):
         raise ValueError("inconsistent compiler identity")
     revision = build["revision"]
@@ -40,7 +41,7 @@ def export(directory, destination, storage=False, results=False, indices=False, 
                 raise ValueError(f"median mismatch: {label}/{arm}")
         for block, samples in enumerate(blocks, start=1):
             for position, (arm, ms) in enumerate(samples.items(), start=1):
-                if not 0 < ms < float("inf"):
+                if type(ms) not in (int, float) or not 0 < ms < float("inf"):
                     raise ValueError("invalid timing")
                 rows.append([revision, label, n, block, position, arm, f"{ms:.6f}"])
         print(label, {arm: round(ms, 3) for arm, ms in medians.items()})
@@ -51,8 +52,9 @@ def export(directory, destination, storage=False, results=False, indices=False, 
         name_panels(build, read("layouts.json" if name_layouts else "names.json"), panel, name_layouts)
     elif results or variants:
         result_panels(build, read("results.json"), None if variants else read("forward.json"), panel)
-    elif storage or indices or reuse or induction or nested or shadow:
-        extra = ("NESTED_SHADOW" if shadow else "VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else
+    elif storage or indices or reuse or induction or nested or shadow or array_induction:
+        extra = ("ARRAY_INDUCTION" if array_induction else
+                 "NESTED_SHADOW" if shadow else "VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else
                  "NESTED_INDUCTION" if nested else "INDUCTION" if induction else None)
         storage_panels(build, read("storage/results.json"), panel, extra)
     else:
@@ -93,15 +95,15 @@ def require_sha256(value, label):
         raise ValueError(f"invalid SHA-256: {label}")
 
 
-def validate_names_build(build, layouts=False):
+def validate_spec_build(build, layouts=False, array_induction=False):
     exact_keys(build, {"revision", "compiler", "sha256", "commands"}, "build.json")
     revision, compiler = build["revision"], build["compiler"]
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
-        raise ValueError("invalid named Spec revision")
+        raise ValueError("invalid Spec revision")
     if (not isinstance(compiler, str)
             or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?-[0-9a-f]{4,40}", compiler)
             or not revision.startswith(compiler.rsplit("-", 1)[1])):
-        raise ValueError("inconsistent named Spec compiler identity")
+        raise ValueError("inconsistent Spec compiler identity")
     hashes = build["sha256"]
     exact_keys(hashes, {"bender", "libbender.a", "bender.h"}, "build hashes")
     for name, digest in hashes.items():
@@ -110,8 +112,12 @@ def validate_names_build(build, layouts=False):
     prefix = ["make", "NATIVE_EXECUTORS=1"]
     measure = (["test-wpo-spec-names", 'ARGS=--layouts --measure "$$SPEC_RESULTS/layouts.json"']
                if layouts else ["bench-wpo-spec-names", 'ARGS="$$SPEC_RESULTS/names.json"'])
-    if commands != [prefix + ["clean"], prefix + ["-j6", "all"], prefix + measure]:
-        raise ValueError("invalid named Spec build commands")
+    expected = [prefix + ["clean"], prefix + ["-j6", "all"]]
+    if array_induction:
+        expected.append(prefix + ["test-wpo-array-induction"])
+        measure = ["bench-wpo-storage", 'ARGS=--out "$$SPEC_RESULTS/storage" --array-induction']
+    if commands != [*expected, prefix + measure]:
+        raise ValueError("invalid Spec build commands")
 
 
 def validate_name_counts(name, counts):
@@ -265,14 +271,43 @@ def storage_panels(build, report, panel, extra=None):
         raise ValueError("storage run used a different compiler")
     experiments = (("fannkuch", "S32_FLOW"), ("nbody", "F64_FLOW"), ("k-nucleotide", "TABLE_REUSE"))
     if extra:
-        experiments = (("fannkuch" if extra in ("INDUCTION", "NESTED_INDUCTION", "NESTED_SHADOW") else "nbody", extra),)
+        experiments = (("fannkuch" if extra in ("INDUCTION", "NESTED_INDUCTION", "NESTED_SHADOW", "ARRAY_INDUCTION") else "nbody", extra),)
     for name, switch in experiments:
         data = report["workloads"][name]
-        first = "native" if name == "k-nucleotide" else "ordinary"
+        first = "native" if name == "k-nucleotide" or extra == "ARRAY_INDUCTION" else "ordinary"
         arms = [first, "off", "on", "c"]
         builds = data["builds"]
         key = "BENDER_WPO_" + switch
         shared = {"BENDER_WPO_" + ("S32_FLOW" if name == "fannkuch" else "F64_FLOW"): "1"} if extra else {}
+        if extra == "ARRAY_INDUCTION":
+            shared = {}
+            exact_keys(report["workloads"], {"fannkuch"}, "array workloads")
+            exact_keys(builds, {*arms, "on-probe"}, "array builds")
+            def digest(path):
+                return hashlib.sha256((Path(__file__).parent / "benchmarksgame" / path).read_bytes()).hexdigest()
+            if (data["checks"] != {"7": digest("expected/fannkuch.7.out"),
+                                   "10": digest("expected/perf/fannkuch.10.out")}
+                    or builds["on"]["source"] != digest("fannkuch.ben")
+                    or builds["c"]["source"] != digest("ports/c/fannkuch.c")
+                    or len({builds[a]["binary"] for a in builds}) != len(builds)):
+                raise ValueError("expected canonical sources, outputs and separate builds")
+            require_sha256(builds["c"]["binary"], "c/binary")
+            probe_settings = {"BENDER_WPO_" + flag: "1" for flag in (
+                "ARRAY_INDUCTION", "TVEC_BOUNDS", "NEST", "DIRECT", "STATE", "UNBOXED",
+                "RECURSIVE", "SCALAR", "SPEC", "PGO")}
+            for arm in ("native", "off", "on", "on-probe"):
+                for field in ("source", "binary", "native"):
+                    require_sha256(builds[arm][field], f"{arm}/{field}")
+                if type(builds[arm]["sites"]) is not int:
+                    raise ValueError(f"{arm}: expected an integer site count")
+            if (data["probe"] != "array induction accesses" or type(data["events"]) is not int
+                    or (data["small"], data["large"]) != (7, 10)
+                    or builds["native"]["settings"] != {key: "0"}
+                    or builds["on-probe"]["settings"] != probe_settings
+                    or builds["on-probe"]["sites"] != builds["on"]["sites"]
+                    or builds["on"]["native"] == builds["off"]["native"]
+                    or len({builds[a]["source"] for a in ("native", "off", "on", "on-probe")}) != 1):
+                raise ValueError("missing ordinary array execution or unmatched images")
         if extra == "NESTED_INDUCTION":
             shared["BENDER_WPO_INDUCTION"] = "1"
             if data["probe"] != "nested induction indices":
@@ -341,6 +376,7 @@ if __name__ == "__main__":
     group.add_argument("--indices", action="store_true")
     group.add_argument("--reuse", action="store_true")
     group.add_argument("--induction", action="store_true")
+    group.add_argument("--array-induction", action="store_true")
     group.add_argument("--nested", action="store_true")
     group.add_argument("--shadow", action="store_true")
     group.add_argument("--variants", action="store_true")

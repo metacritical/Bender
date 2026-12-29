@@ -49,9 +49,8 @@
 # AI-authored: share the S32 endpoint proof, but use it only for the index
 # in the existing boxed-element path. In-range writes neither invalidate
 # receiver metadata nor cache any contents, including across backing aliases.
-(def- induction
-  (if (= "1" (os/getenv "BENDER_WPO_ARRAY_INDUCTION"))
-    (require "./native-loop-strip-induction")))
+(def induction-enabled (= "1" (os/getenv "BENDER_WPO_ARRAY_INDUCTION")))
+(def- induction (if induction-enabled (require "./native-loop-strip-induction")))
 
 (defn- induction-fn [sym] (get-in induction [sym :value]))
 

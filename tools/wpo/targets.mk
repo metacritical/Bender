@@ -74,6 +74,11 @@ test-wpo-nested-induction: $(NATIVE_TEST_RUNTIME)
 	$(BENDER_TARGET) --no-jit test/suite-wpo-induction.ben
 	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-nested-induction.py $(ARGS)
 
+.PHONY: test-wpo-array-induction
+test-wpo-array-induction: test-wpo-spec-report $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+	$(BENDER_TARGET) --no-jit test/suite-wpo-array-induction.ben
+	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-array-induction.py $(if $(NATIVE_COMMIT_PROBE),--commit-probe)
+
 .PHONY: bench-wpo-storage
 .PHONY: bench-wpo-jit-modes test-wpo-jit-report test-wpo-jit-copy
 test-wpo-jit-copy: $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STATIC_LIBRARY)

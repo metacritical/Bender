@@ -39,6 +39,24 @@
 (assert (string/find "} else {\nif (!NXLS_ARRAY_PUT(" ascending-c))
 (assert (string/find "array-strip: inducted=%lu" ascending-c))
 
+# A later lazy typed import must use the array module's original decision.
+# Otherwise the two emitters can define the index helper twice in one unit.
+(def prior-s32 (os/getenv "BENDER_WPO_INDUCTION"))
+(os/setenv "BENDER_WPO_INDUCTION" "1")
+(os/setenv "BENDER_WPO_ARRAY_INDUCTION" "0")
+(def typed (require "../tools/native-loop-strip-typed"))
+(def typed-c @"")
+((get-in typed ['support :value]) (fn [& xs] (buffer/push-string typed-c #@xs "\n")))
+(os/setenv "BENDER_WPO_INDUCTION" prior-s32)
+(os/setenv "BENDER_WPO_ARRAY_INDUCTION" previous)
+(each text [ascending-c (string typed-c)]
+  (assert (string/find (string "#ifndef NXLS_INDUCTION_HELPER\n#define NXLS_INDUCTION_HELPER\n"
+                               "#include <string.h>\nNXLS_INLINE int nxls_induction_index_") text)))
+(os/setenv "BENDER_WPO_ARRAY_INDUCTION" "1")
+(def unit (require "../tools/jit-executor-unit"))
+(assert (= :unsupported-configuration (((get-in unit ['emit :value]) 1 identity) :reason)))
+(os/setenv "BENDER_WPO_ARRAY_INDUCTION" previous)
+
 (def countdown
   (fn [a high rounds]
     (var pass 0)

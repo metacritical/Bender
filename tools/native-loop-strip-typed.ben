@@ -125,7 +125,7 @@
   (out "  float f; memcpy(&f, &u, 4); return (double)f;")
   (out "}")
   (if induction
-    (if (= "1" (os/getenv "BENDER_WPO_ARRAY_INDUCTION"))
+    (if lsa/induction-enabled
       ((get-in induction ['support-once :value]) out)
       (out (get-in induction ['support :value]))))
   (if (if induction-on true vector-reuse)
