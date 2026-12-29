@@ -6,20 +6,13 @@ from pathlib import Path
 import statistics
 
 
-def export(directory, destination):
+def export(directory, destination, storage=False):
     def read(path):
         return json.loads((directory / path).read_text())
 
     build = read("build.json")
     revision = build["revision"]
-    layout = read("layout/results.json")
-    guard = read("guard.json")
-    signed = read("signed.json")
-    if (not all(r["revision"] == revision for r in (layout, guard, signed))
-            or layout["bender"]["version"] != build["compiler"]
-            or not revision.startswith(build["compiler"].split("-")[-1])
-            or layout["bender"]["sha256"] != guard["compiler"]
-            or guard["compiler"] != build["sha256"]["bender"]):
+    if not revision.startswith(build["compiler"].split("-")[-1]):
         raise ValueError("inconsistent compiler identity")
     rows = []
 
@@ -36,6 +29,48 @@ def export(directory, destination):
                 rows.append([revision, label, n, block, position, arm, f"{ms:.6f}"])
         print(label, {arm: round(ms, 3) for arm, ms in medians.items()})
 
+    if storage:
+        storage_panels(build, read("storage/results.json"), panel)
+    else:
+        layout_panels(build, read("layout/results.json"), read("guard.json"), read("signed.json"), panel)
+    with destination.open("x", newline="") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(["revision", "experiment", "n", "block", "position", "arm", "elapsed_ms"])
+        writer.writerows(rows)
+
+
+def storage_panels(build, report, panel):
+    if (report["revision"] != build["revision"] or report["compiler"] != build["compiler"]
+            or report["sha256"] != build["sha256"]["bender"]):
+        raise ValueError("storage run used a different compiler")
+    for name, switch in (("fannkuch", "S32_FLOW"), ("nbody", "F64_FLOW"), ("k-nucleotide", "TABLE_REUSE")):
+        data = report["workloads"][name]
+        first = "native" if name == "k-nucleotide" else "ordinary"
+        arms = [first, "off", "on", "c"]
+        builds = data["builds"]
+        key = "BENDER_WPO_" + switch
+        if (set(data["median_ms"]) != set(arms) or data["events"] <= 0
+                or builds["on-probe"]["native"] != builds["on"]["native"]
+                or builds["on"]["source"] != builds["off"]["source"]
+                or builds["off"]["settings"] != {key: "0"} or builds["on"]["settings"] != {key: "1"}
+                or builds["on"]["sites"] <= 0 or builds["off"]["sites"] or builds[first]["sites"]):
+            raise ValueError(f"unmatched builds or missing execution evidence: {name}")
+        blocks = data["blocks_ms"]
+        for i, block in enumerate(blocks):
+            order = [arms[(i // 2 + j) % 4] for j in (0, 1, 3, 2)]
+            if list(block) != (order[::-1] if i % 2 else order):
+                raise ValueError(f"unexpected launch order: {name}/{i}")
+        if sum(b["on"] < b["off"] for b in blocks) != data["wins"]:
+            raise ValueError(f"paired win count mismatch: {name}")
+        panel(name, data["large"], blocks, data["median_ms"], 8)
+
+
+def layout_panels(build, layout, guard, signed, panel):
+    if (not all(r["revision"] == build["revision"] for r in (layout, guard, signed))
+            or layout["bender"]["version"] != build["compiler"]
+            or layout["bender"]["sha256"] != guard["compiler"]
+            or guard["compiler"] != build["sha256"]["bender"]):
+        raise ValueError("inconsistent compiler identity")
     panel("guarded-update", guard["iterations"], guard["blocks_ms"], guard["median_ms"], 8)
     panel("signed-fannkuch", signed["n"], signed["blocks_ms"], signed["median_ms"], 10)
     for name in ("fannkuch", "nbody"):
@@ -54,15 +89,12 @@ def export(directory, destination):
                 raise ValueError("order mismatch")
             blocks.append(samples)
         panel(name, data["perf_n"], blocks, layout["median_ms"][name], 12)
-    with destination.open("x", newline="") as f:
-        writer = csv.writer(f, lineterminator="\n")
-        writer.writerow(["revision", "experiment", "n", "block", "position", "arm", "elapsed_ms"])
-        writer.writerows(rows)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("destination", type=Path)
+    parser.add_argument("--storage", action="store_true")
     args = parser.parse_args()
-    export(args.directory, args.destination)
+    export(args.directory, args.destination, args.storage)
