@@ -1,5 +1,6 @@
 # AI-authored Stage 1 bridge from site observations to storage cut costs.
 (import ./early-global-storage :as global)
+(import ./early-facts :as semantic)
 
 (def version :early-profile-weights-v1)
 (def max-count 1048576)
@@ -64,8 +65,13 @@
     (cond
       (or (string? value) (keyword? value) (symbol? value))
       (do (spend (length value)) value)
-      (and (or (function? value) (cfunction? value)) (intrinsics value))
-      [:intrinsic (intrinsics value)]
+      (or (function? value) (cfunction? value))
+      (let [intrinsic (or (intrinsics value)
+                          (let [fact (semantic/transfer {:op :const :literal value} [])]
+                            (when (= :length (fact :intrinsic)) :length)))]
+        # Only the verified boot binding gets a portable length token.
+        (need intrinsic :profile-weight-identity-data)
+        [:intrinsic intrinsic])
       (indexed? value)
       (do
         (spend (length value))
@@ -131,7 +137,8 @@
    same independently established build ID (1–4096 bytes identifying
    source, dependencies, compiler configuration and counter mapping) when
    consuming the profile. The remaining identity data must be bounded and
-   portable; opaque metadata and non-intrinsic function literals are refused.
+   portable. The proven boot length binding has a portable token; opaque
+   metadata and non-intrinsic function literals are refused.
    Options :epoch and :work-limit set the identity epoch and bridge fuel.`
   [batch build-id &opt options]
   (try
@@ -310,9 +317,10 @@
    agree. Subsequent operands (including the return) use the tightest
    known upper bound from the block's visits and preceding call counts.
    Explicit zeros set zero costs; sites with no usable evidence retain
-   unit weight. Call operand indices include the callee. No target is
-   supplied by the profile; a result weight at an unresolved call cannot
-   create a result-transfer edge.
+   unit weight. Call operand indices include the callee. A result weight
+   prices an independently established transfer, including a proven pair
+   length result from its boxed builtin ABI. Counts supply no call target
+   or numeric proof.
 
    Options :box-cost, :unbox-cost, :work-limit and :epoch have the storage
    solver's meanings. The work limit also independently bounds bridge
