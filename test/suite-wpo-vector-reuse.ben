@@ -1,0 +1,48 @@
+# AI-authored block-local f64 value-reuse planner regressions.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-loop-strip-reuse :as reuse)
+(start-suite)
+
+(defn plan [instructions &opt edges overrides]
+  (def l (length instructions))
+  (def rows (seq [pc :range [0 l]]
+              (def [op args defs] (instructions pc))
+              {:op op :args args :defs defs :successors (get edges pc [(+ pc 1)])}))
+  (array/push rows {:op 'jmp :successors [0]})
+  (def p (merge {:H 0 :L l :rows rows :receivers {0 :f64 1 :f64 2 :f32}} (or overrides {})))
+  (reuse/plan p (fn [p pc recv kind]
+                  (and (= kind (get-in p [:receivers recv])) (not (get-in p [:unchecked pc]))))))
+
+(def first-load '[call1 [6 0 3] [6]])
+(def other-load '[get [7 0 3] [7]])
+(def imm-load '[geti [7 0 3] [7]])
+(def store '[put [1 3 6] []])
+(def store-f32 '[puti [2 6 3] []])
+(def same-store '[puti [0 6 0] []])
+(def overwrite-value '[mul [6 6 6] [6]])
+(def overwrite-key '[addim [3 3 1] [3]])
+
+(def straight (plan [first-load overwrite-value store other-load store-f32 other-load]))
+(assert (deep= @{3 0 5 0} (straight :reuse)) "the seed survives reuse of its result slot")
+(assert (deep= [0 @[1 2]] (get-in straight [:seeds 0])) "protect the seed against both stores")
+
+(assert (empty? ((plan [first-load other-load]) :reuse)) "only writes motivate a cache")
+(assert (empty? ((plan [first-load same-store other-load]) :reuse)) "same backing slot kills the seed")
+(assert (empty? ((plan [first-load store overwrite-key other-load]) :reuse)) "key definition kills the seed")
+(assert (empty? ((plan ['[call1 [3 0 3] [3]] store other-load]) :reuse)) "load's def kills its own old key")
+(assert (empty? ((plan [first-load store imm-load]) :reuse)) "slot and immediate keys are distinct")
+(assert (deep= @{3 0} ((plan [imm-load store overwrite-key imm-load]) :reuse)) "slot writes do not kill an immediate")
+
+(def reseed (plan [first-load same-store other-load store other-load]))
+(assert (deep= @{4 2} (reseed :reuse)) "after a clobber a new read can seed reuse")
+(assert (empty? ((plan [first-load store '[call [8 9] [8]] other-load]) :reuse)) "calls clear available values")
+(assert (empty? ((plan [first-load store other-load] nil {:cread {2 :arr}}) :reuse)) "overridden typed loads do not reuse")
+(assert (empty? ((plan [first-load store other-load] nil {:unchecked {1 true}}) :reuse)) "unchecked stores are barriers")
+(assert (empty? ((plan [first-load store other-load] nil {:unchecked {0 true}}) :reuse)) "unchecked loads cannot seed")
+(assert (empty? ((plan [first-load store other-load] nil {:records {:sites {1 true}}}) :reuse)) "effectful lowerings are barriers")
+
+(def branch '[jmpif [10 2] []])
+(assert (empty? ((plan [first-load store branch other-load] {2 [3 4]}) :reuse)) "even the fallthrough starts a new block")
+(assert (empty? ((plan [branch first-load store other-load] {0 [1 3]}) :reuse)) "a join can bypass the seed")
+(assert (empty? ((plan [first-load store other-load branch] {3 [2 4]}) :reuse)) "a backedge clears the target's facts")
+(end-suite)

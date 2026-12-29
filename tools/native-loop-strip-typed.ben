@@ -35,6 +35,9 @@
 (def- plan-indexes
   (if (= "1" (os/getenv "BENDER_WPO_VECTOR_INDEX"))
     (((require "./native-loop-strip-index") 'plan) :value)))
+(def- vector-reuse
+  (if (= "1" (os/getenv "BENDER_WPO_VECTOR_REUSE"))
+    (require "./native-loop-strip-reuse")))
 # As for boxed arrays, keep checks for wide intervals: a large speculative
 # upper bound would disable the strip for most otherwise valid receivers.
 (def- max-hoisted-index 1048575)
@@ -230,7 +233,9 @@
            (cnt slot) " = " tv "->length;")
       (out "(void)" (elems slot) "; (void)" (cnt slot) ";")))
   (bounds-entry out p)
-  (if (if plan-indexes (not (p :vector)) false) (index-entry out p)))
+  (if (if plan-indexes (not (p :vector)) false) (index-entry out p))
+  (if (if vector-reuse (not (p :vector)) false)
+    (((vector-reuse 'entry) :value) out p guarded-access?)))
 
 (defn- index-guard [out key-local recv xb]
   # tv_fast_index: a number, an exact integer, 0 <= key < length. Quiet
@@ -316,15 +321,20 @@
     (out "  " (lsi/shadow dst) " = nxls_raw_; " dst " = nxls_i2d(nxls_raw_);")
     (out "}")
     (break))
-  (def val-expr (if (if (p :spec) (get (p :f64-direct) recv))
+  (def original (if (if (p :spec) (get (p :f64-direct) recv))
                   (plain-load-expr kind (elems recv) ix)
                   (load-expr kind (elems recv) ix)))
+  (def val-expr (if (if vector-reuse (= kind :f64) false)
+                  (((vector-reuse 'load-expr) :value) p pc original)
+                  original))
   (if (or (= op 'call1) (= op 'calli))
     (do
       (out "  double nxls_rv_ = " val-expr ";")
       (lsa/charge-call out p xb)
       (out "  " (local (args 0) :num) " = nxls_rv_;"))
     (out "  " (local (args 0) :num) " = " val-expr ";"))
+  (if (if vector-reuse (= kind :f64) false)
+    (((vector-reuse 'after-read) :value) out p pc (local (args 0) :num)))
   (out "}"))
 
 (defn emit-write
