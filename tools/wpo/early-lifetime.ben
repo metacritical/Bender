@@ -115,7 +115,24 @@
     (put flags (if (= path (origin 0)) :owner-return :return-transfer) true)
     (when open? (put flags :open-return true))))
 
-(defn- length-observation? [state path definitions args]
+(defn- exact-joined-ids [state path origins aliases]
+  (def origin-count (length origins))
+  (when (= origin-count (length aliases))
+    ((state :spend) (* 3 origin-count))
+    (def local-ids @{})
+    (var i 0)
+    (while (< i origin-count)
+      (put local-ids ((origins i) :id) true)
+      (++ i))
+    # The fresh alias solution contains sorted, unique site keys. Equal
+    # cardinality and membership prove set equality and give canonical IDs.
+    (when (all (fn [alias]
+                 (def [owner id] alias)
+                 (if (= owner path) (local-ids id)))
+               aliases)
+      (tuple #@(map (fn [alias] (alias 1)) aliases)))))
+
+(defn- length-origins [state path definitions args]
   (when (= 2 (verifier/indexed-count args))
     (def callee (definitions (args 0)))
     # Keep these guards gensym-neutral: this module shares the image
@@ -125,13 +142,17 @@
       (not (function? (callee :literal))) false
       (not= :length ((semantic/transfer callee []) :intrinsic)) false
       (do
-        # Unlike normal-result facts, the verifier proof walks every incoming
-        # arm. The fresh alias solution must agree on a single local origin.
+        # Unlike normal-result facts, this independently charged proof walks
+        # every incoming arm, including arms unreachable in the facts solver.
         (def receiver (args 1))
         (def value (get-in state [:solution :values [path receiver]]))
         (when (false? (value :unknown-alias?))
-          (when-let [origin (verifier/pair-origin definitions receiver (state :fuel))]
-            (= [[path (origin :id)]] (value :aliases))))))))
+          (when-let [origins (verifier/pair-origins definitions receiver (state :fuel))]
+            (if (= 1 (length origins))
+              (let [id ((origins 0) :id)]
+                (when (= [[path id]] (value :aliases)) [id]))
+              (when (empty? (get-in state [:solution :refusals]))
+                (exact-joined-ids state path origins (value :aliases))))))))))
 
 (defn- scan! [state path definitions row]
   (def {:id id :op op :args args :block block} row)
@@ -155,16 +176,21 @@
         (= :closure op) (contain! state site node :capture)
         (= :pair op) (contain! state site node :contained)
         (= :call op)
-        (cond
-          (if (nil? target)
-            (if (= 1 position) (length-observation? state path definitions args)))
-          (do
-            (put (state :pair-lengths) site arg)
-            (note! state node :length-observation))
-          (or (nil? target) (opaque? solution target)) (note! state node :opaque-call)
-          (pos? position)
-          (note! state node (if (discarded [path id position])
-                              :discarded-argument :argument-transfer)))
+        (let [origins (if (nil? target)
+                        (if (= 1 position) (length-origins state path definitions args)))]
+          (cond
+            origins
+            (if (= 1 (length origins))
+              (do
+                (put (state :pair-lengths) site arg)
+                (note! state node :length-observation))
+              (do
+                (put (state :pair-length-joins) site {:receiver arg :origins origins})
+                (note! state node :joined-length-observation)))
+            (or (nil? target) (opaque? solution target)) (note! state node :opaque-call)
+            (pos? position)
+            (note! state node (if (discarded [path id position])
+                                :discarded-argument :argument-transfer))))
         (verifier/binary? op) (note! state node :identity-use)
         (note! state node :whole-value-use)))))
 
@@ -210,8 +236,11 @@
   (def class
     (cond (some escaping requirements) :escape-or-unknown
           (some materialize requirements) :materialize
+          # Discarded uses can bypass remote mixed formals in the admission
+          # gate; a local join observation must not take that path.
           (and (flags :discarded-argument)
-               (not (some flags [:argument-transfer :return-transfer :loop-carried])))
+               (not (some flags [:argument-transfer :return-transfer :loop-carried
+                                 :joined-length-observation])))
           :scalar-argument
           (some frame requirements) :frame-lifetime
           :local-ssa))
@@ -229,7 +258,8 @@
     (put fuel 0 (- (fuel 0) amount))
     (need (>= (fuel 0) 0) :lifetime-budget))
   (def indexed {:solution flow :rows @{} :reasons @{} :aliases @{} :contains @{}
-                :bindings @{} :constructors @{} :uses @{} :pair-lengths @{}
+                :bindings @{} :constructors @{} :uses @{}
+                :pair-lengths @{} :pair-length-joins @{}
                 :spend spend :fuel fuel})
   (def graphs @{})
   (each graph batch
@@ -251,6 +281,7 @@
       (put origins origin (report-origin ((state :reasons) origin) (cyclic origin)))))
   {:ok true :origins (table/to-struct origins) :discarded-arguments discarded
    :pair-lengths (table/to-struct (state :pair-lengths))
+   :pair-length-joins (table/to-struct (state :pair-length-joins))
    :solution flow :work (- limit (fuel 0))})
 
 (defn analyze
@@ -273,8 +304,11 @@
    safety when :class requires materialization or escape.
 
    :pair-lengths maps [path call-id] to the receiver ID for direct builtin
-   length observations of a proven local pair origin. This classifies the
-   receiver use; it does not discharge any other lifetime requirements.
+   length observations of a proven local pair origin. :pair-length-joins
+   maps those sites with multiple proven local pair origins to immutable
+   {:receiver id :origins sorted-local-ids} records. These observations do
+   not discharge other lifetime requirements or admit joined origins for
+   scalar replacement.
 
    The result contains the fresh :solution; both are for this exact batch
    and must be recomputed after any edit. No native stack allocation, VM
