@@ -90,6 +90,27 @@ static void set_probe_stack_bounds(BenderFiber *fiber) {
     fiber->native_stack = fiber->native_stack_base = base;
     fiber->native_stack_size = size;
 }
+
+static void check_stack_bounds(void) {
+    BenderFiber f = {0}, other = {0};
+    char mapping[512];
+    uintptr_t sp = (uintptr_t)(mapping + 384);
+    f.native_stack_base = mapping;
+    f.native_stack = mapping + 64;
+    f.native_stack_committed = mapping + 128;
+    f.native_stack_size = sizeof mapping;
+    bender_vm.fiber = &f;
+    assert(!bender_native_machine_stack_room(NULL, sp, 1));
+    assert(!bender_native_machine_stack_room(&other, sp, 1));
+    assert(bender_native_machine_stack_room(&f, sp, 256));
+    assert(!bender_native_machine_stack_room(&f, sp, 257));
+    assert(!bender_native_machine_stack_room(&f, sp, SIZE_MAX));
+    assert(!bender_native_machine_stack_room(&f, sp + 128, 1));
+    assert(!bender_native_machine_stack_room(&f, sp - 257, 1));
+    f.shared_stack = 1;
+    assert(!bender_native_machine_stack_room(&f, sp, 256));
+    bender_vm.fiber = NULL;
+}
 #endif
 
 static void start(Frame *frame, BenderFunction *fn, const BenderNativeCode *code, const double *args,
@@ -265,6 +286,9 @@ static void check_division_fallback(void) {
 
 int main(void) {
     assert(!bender_init());
+#if TEST_ARM64
+    check_stack_bounds();
+#endif
     const double exchange[] = {5, 29, -0.0};
     const double divide[] = {3, 10};
     /* An armed budget expires after two polls. The late-suspend probe makes

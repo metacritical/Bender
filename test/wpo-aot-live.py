@@ -102,11 +102,9 @@ def check(work, arm64):
 
     # A real scheduler turn also tests the VM's reserved next-frame header,
     # attachment, interrupt delivery, parked GC roots and resumed jump.
-    # Spilled leaves need the current fiber's committed private stack bounds.
+    # Spilled leaves must use the active mapping for either stack policy.
     env.update(BENDER_TIMESLICE="1", BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1",
                BENDER_NUM_THREADS="1")
-    if arm64:
-        env["BENDER_SHARED_STACKS"] = "0"
     fixture = ROOT / "test/fixtures/wpo-aot-live.ben"
     exe = work / "fibers"
     report = work / "work.json"
@@ -114,7 +112,8 @@ def check(work, arm64):
     names = {"rotate", "spill-recovery"}
     generated, _ = generate(fixture, exe, names)
     run(*flags, "-DBENDER_AOT_NATIVE_INIT", exe.with_suffix(".c"), generated / "native.c", *libs, "-o", exe)
-    for force in ("0", "1"):
+    for shared, force in (("0", "0"), ("1", "0"), ("1", "1")):
+        env["BENDER_SHARED_STACKS"] = shared
         env["BENDER_NATIVE_FORCE_DEOPT"] = force
         actual = run(exe, "--work-profile", report).stdout
         assert actual == expected, (force, actual, expected)
@@ -126,7 +125,7 @@ def check(work, arm64):
             for row in stops:
                 assert row["op"] == "JOP_JUMP", row
                 assert 0 < row["machine_recoveries"] <= row["interrupts"], row
-                print(f"AOT scheduled recovery: {row['name']} {row['machine_recoveries']} at PC {row['pc']}")
+                print(f"AOT scheduled recovery (shared={shared}): {row['name']} {row['machine_recoveries']} at PC {row['pc']}")
         else:
             assert not stops and not any(r["machine_hits"] for r in data["sites"])
 

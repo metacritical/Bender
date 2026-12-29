@@ -92,6 +92,20 @@ BENDER_API int bender_native_machine_enter_ok(BenderFiber *f) {
            bender_native_s4_enter_ok(f, 0) && !vm_gc_due_at(&bender_vm, f);
 }
 
+/* AI-authored: check the caller's actual SP against the current mapping,
+ * without growing or committing pages. A shared fiber has no private mapping.
+ * The physical leaf cannot switch fibers or call out while it uses this room. */
+BENDER_API int bender_native_machine_stack_room(BenderFiber *f, uintptr_t sp, size_t bytes) {
+    if (!f || f != bender_vm.fiber) return 0;
+    uintptr_t base = (uintptr_t)(f->shared_stack ? bender_vm.shared_stack_base : f->native_stack_base);
+    uintptr_t usable = (uintptr_t)(f->shared_stack ? bender_vm.shared_stack : f->native_stack);
+    uintptr_t low = (uintptr_t)(f->shared_stack ? bender_vm.shared_stack_committed : f->native_stack_committed);
+    size_t size = f->shared_stack ? bender_vm.shared_stack_size : f->native_stack_size;
+    if (!low) low = usable;
+    return base && usable >= base && low >= usable && sp >= low &&
+           sp - base < size && bytes <= sp - low;
+}
+
 /* `put ds key nil` on a table with a key whose hash and comparison are pure
  * (number, boolean, string, symbol, keyword): exactly bender_put's
  * bender_table_put, which for a nil value is bender_table_remove (a tombstone,

@@ -1,6 +1,6 @@
 # AI-authored. A competing fiber forces expiry and collects while a frame
 # is parked. Preserve the signed zero through simultaneous loop carries.
-(defn rotate [n x y]
+(defn rotate [n x y token]
   (var i 0)
   (var a x)
   (var b y)
@@ -9,7 +9,9 @@
     (set a b)
     (set b saved)
     (set i (+ i 1)))
-  a)
+  # The heap reference is live across the interrupt and is used only as
+  # a boxed predicate, after the other fiber has had a chance to collect.
+  (* (if token a b) 1))
 
 # Keep all sixteen carries live across the poll and pass more than eight
 # floating-point arguments. Recover spilled values on the real fiber stack.
@@ -33,13 +35,13 @@
 (def turns @[])
 (ev/go (fn []
   (for k 0 8
-    (array/push turns [:a k (string/format "%a" (rotate (+ 1000 k) -0.0 7))])
+    (array/push turns [:a k (string/format "%a" (rotate (+ 1000 k) -0.0 7 @[k]))])
     (array/push turns [:spill k (spill-recovery (+ 821 k) 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15)]))
   (ev/give done true)))
 (ev/go (fn []
   (for k 0 8
     (gccollect)
-    (array/push turns [:b k (string/format "%a" (rotate (+ 1037 k) 3 -0.0))]))
+    (array/push turns [:b k (string/format "%a" (rotate (+ 1037 k) 3 -0.0 @[k]))]))
   (ev/give done true)))
 (ev/take done)
 (ev/take done)
