@@ -1,0 +1,26 @@
+# AI-authored fixture for boxed mixed-length call transactions.
+(defn length-unary [items]
+  (def n (length items))
+  (/ (/ n 3) (- n 1)))
+
+(defn length-mixed [items divisor divide?]
+  (def q (/ (length items) 3))
+  (if divide? (/ q divisor) q))
+
+# Keep each invocation in non-tail position, followed by a VM return.
+(defn length-call1 [items]
+  (def result (length-unary items))
+  result)
+
+(defn length-call [items divisor divide?]
+  (def result (length-mixed items divisor divide?))
+  result)
+
+# Same arity and results different from the guarded leaves. The C harness
+# substitutes these live callees at the original call PC.
+(defn other-unary [items] (+ 4 (length items)))
+(defn other-mixed [items divisor divide?]
+  (+ divisor (length items) (if divide? 4 5)))
+
+# Keep these lexical definitions live and hand them to the linked harness.
+[length-call length-call1 length-mixed length-unary other-mixed other-unary]
