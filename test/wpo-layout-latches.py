@@ -99,6 +99,7 @@ def check(work):
             # The unrelated argument-sourced key still needs the VM miss path.
             cold = body("nested-cold")
             assert ("int index11 = (int)bender_unwrap_number(" in cold) == finite
+            assert ("int index11 = nx_loop_array_index(" in cold) != finite
             assert "int index18 = nx_loop_array_index(" in cold
 
         probe = lane / "probe"

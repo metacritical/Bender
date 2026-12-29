@@ -68,15 +68,17 @@
 # On the final inner trip, GET can miss after a write to the first array.
 # If GET succeeds, commit a write to the second array before multiplying.
 # The multiply's source stays intact so replay would raise overflow again.
+# Compute the key from the seed so the ordinary layout proof cannot
+# replace the first GET with a fixed field before finite-index analysis.
 (def nested-cold
   (asm '{:name "wpo-layout-latches-nested-cold" :arity 2 :slotcount 15 :bytecode
-         [(ldi 2 10) (push 2) (mkarr 3) (movn 4 3)
+         [(ldi 2 4) (push 2) (mkarr 3) (movn 4 3)
           (push2 2 2) (mkarr 5) (movn 6 5)
           (ldi 7 0) (ldi 13 -1)
           :outer
           (ldi 8 0)
           :inner
-          (ldi 14 0) (get 12 4 14) (addim 12 12 2) (puti 3 12 0)
+          (subim 14 2 4) (get 12 4 14) (addim 12 12 2) (puti 3 12 0)
           (ltim 12 7 1) (jmpif 12 :inner-latch)
           (ltim 12 8 1) (jmpif 12 :inner-latch)
           (get 13 6 0) (jmpni 13 :inner-latch)

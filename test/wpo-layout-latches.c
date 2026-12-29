@@ -215,14 +215,14 @@ static void check_cold_slots(BenderFiber *fiber, int overflow) {
     BenderArray *first = bender_unwrap_array(slots[3]), *second = bender_unwrap_array(slots[5]);
     assert(first == bender_unwrap_array(slots[4]) && second == bender_unwrap_array(slots[6]));
     assert(first != second && first->count == 1 && second->count == 2);
-    compare_scalar(bender_wrap_integer(18), first->data[0]);
-    compare_scalar(bender_wrap_integer(overflow ? 18 : 13), second->data[0]);
-    compare_scalar(bender_wrap_integer(10), second->data[1]);
+    compare_scalar(bender_wrap_integer(12), first->data[0]);
+    compare_scalar(bender_wrap_integer(overflow ? 12 : 7), second->data[0]);
+    compare_scalar(bender_wrap_integer(4), second->data[1]);
     compare_scalar(bender_wrap_integer(1), slots[7]);
     compare_scalar(bender_wrap_integer(1), slots[8]);
     /* A missed GET must leave its destination untouched. A completed multiply
      * must publish its result while retaining the finite source. */
-    compare_scalar(bender_wrap_integer(overflow ? 18 : -1), slots[13]);
+    compare_scalar(bender_wrap_integer(overflow ? 12 : -1), slots[13]);
     compare_scalar(bender_wrap_number(overflow ? INFINITY : 0.0), slots[14]);
     compare_scalar(bender_wrap_integer(overflow ? 0 : 2), slots[0]);
     compare_scalar(bender_wrap_number(overflow ? DBL_MAX : 1.0), slots[1]);
@@ -250,7 +250,7 @@ static void check_cold(const Fixture *fixture, BenderFunction *oracle, BenderFun
     assert(!fegetenv(&saved) && !feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_DIVBYZERO));
     assert(step(vm, nil, BUDGET, 0, &expected) == BENDER_SIGNAL_OK);
     assert(fetestexcept(FE_DIVBYZERO | FE_OVERFLOW) == sticky);
-    compare_scalar(bender_wrap_integer(overflow ? 40 : 34), expected);
+    compare_scalar(bender_wrap_integer(overflow ? 28 : 22), expected);
     assert(bender_vm.quantum_remaining == BUDGET - PREFIX_POLLS && *fixture->entries == entries);
 
     /* Inspect the generated executor's dispatch PC separately from the
