@@ -1,4 +1,4 @@
-/* AI-authored differential for original conditional loop-array polls. */
+/* AI-authored differential for original conditional and nested loop-array polls. */
 #include "state.h"
 #include "fiber.h"
 #include <assert.h>
@@ -226,7 +226,29 @@ int main(int argc, char **argv) {
     };
     run(&single, vm, native, singles, sizeof singles / sizeof *singles);
     run(&multiple, vm, native, multiples, sizeof multiples / sizeof *multiples);
-    assert(requests == (TEST_POLL_VIEW ? 13u : 0u));
+    size_t cases = sizeof singles / sizeof *singles + sizeof multiples / sizeof *multiples;
+#ifdef NESTED_CODE
+    const Fixture nested = {"nested", &NESTED_CODE, &NESTED_ENTRIES, &NESTED_EDGES, &NESTED_FALLBACKS, 2};
+    enum { OUTER_HEAD = 7, INNER_HEAD = 8, INNER_LATCH = 13, OUTER_LATCH = 19 };
+    assert(nested.code->length > OUTER_LATCH);
+    assert((nested.code->words[INNER_LATCH] >> 16) == (uint16_t)(INNER_HEAD - INNER_LATCH));
+    assert((nested.code->words[OUTER_LATCH] >> 16) == (uint16_t)(OUTER_HEAD - OUTER_LATCH));
+    const Scenario nested_cases[] = {
+        /* A 3x3 run polls inner, inner, outer, inner, inner, outer, inner, inner. */
+        {1, 1, 1, 1, 0, -1,          0,                35},
+        {3, 3, 9, 0, 8, -1,          0,                57},
+        {3, 3, 1, 0, 8, INNER_LATCH, JOP_JUMP_IF,      57},
+        {3, 3, 3, 0, 8, OUTER_LATCH, JOP_JUMP_IF_NOT,  57},
+        {3, 3, 4, 0, 8, INNER_LATCH, JOP_JUMP_IF,      57},
+        {3, 3, 6, 0, 8, OUTER_LATCH, JOP_JUMP_IF_NOT,  57},
+        {3, 3, 8, 0, 8, INNER_LATCH, JOP_JUMP_IF,      57},
+        {3, 3, 9, 1, 8, INNER_LATCH, JOP_JUMP_IF,      57},
+        {3, 1, 9, 1, 2, OUTER_LATCH, JOP_JUMP_IF_NOT,  45},
+    };
+    run(&nested, vm, native, nested_cases, sizeof nested_cases / sizeof *nested_cases);
+    cases += sizeof nested_cases / sizeof *nested_cases;
+#endif
+    assert(requests == (TEST_POLL_VIEW ? cases : 0u));
 #if (defined(__GNUC__) || defined(__clang__)) && !defined(_MSC_VER) && !defined(BENDER_PLAN9) && !defined(BENDER_USE_STDATOMIC)
     assert(grants == (reject_view ? 0u : requests));
 #endif
