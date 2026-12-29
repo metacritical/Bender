@@ -33,9 +33,18 @@ test-wpo-s32-flow: $(NATIVE_TEST_RUNTIME)
 test-wpo-f64-flow: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/wpo-s32-flow.py --f64 $(ARGS)
 
+.PHONY: bench-wpo-storage
+bench-wpo-storage: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/wpo_storage.py $(ARGS)
+
 .PHONY: test-wpo-notes
 test-wpo-notes: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/wpo-notes.py
+
+.PHONY: test-wpo-table-reuse
+test-wpo-table-reuse: $(NATIVE_TEST_RUNTIME)
+	$(BENDER_TARGET) --no-jit test/suite-wpo-table-reuse.ben
+	$(PYTHON) -B test/wpo-table-reuse.py
 
 .PHONY: test-build-profiles
 test-build-profiles: $(NATIVE_TEST_RUNTIME)

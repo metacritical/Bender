@@ -1618,6 +1618,7 @@ BENDER_API int bender_native_table_put_fast_any_probe(Bender ds, Bender key, Ben
 BENDER_API int bender_native_buffer_put_fast(Bender ds, Bender key, Bender value);
 BENDER_API int bender_native_array_put_fast(Bender ds, Bender key, Bender value);
 BENDER_API int bender_native_table_get_fast(Bender ds, Bender key, Bender *out);
+BENDER_API int bender_native_table_get_reuse(Bender ds, Bender key, Bender *out, BenderKV **hit);
 /* AI-authored (S3-lite): slow path of the executors' inline keyword field
  * read. Returns exactly bender_table_get(t, key); when key is present in t's
  * own buckets also stores its bucket index into *hint. */

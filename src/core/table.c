@@ -257,6 +257,27 @@ BENDER_API int bender_native_table_get_fast(Bender ds, Bender key, Bender *out) 
     return bender_checktype(ds, BENDER_ABSTRACT) ? bender_record_native_get(ds, key, out) : 0;
 }
 
+/* AI-authored: perform the ordinary GET on a plain heap table with a
+ * string key, and expose this very probe's bucket on an own hit. The
+ * executor may borrow it only through a region with no mutation, GC,
+ * callback or poll before the matching PUT. A handled miss returns nil;
+ * unsupported receivers or keys are left to the original GET path. */
+BENDER_API int bender_native_table_get_reuse(Bender ds, Bender key, Bender *out, BenderKV **hit) {
+    *hit = NULL;
+    if (!bender_checktype(ds, BENDER_TABLE) || !bender_checktype(key, BENDER_STRING)) return 0;
+    BenderTable *t = bender_unwrap_table(ds);
+    if (t->proto || (t->gc.flags & BENDER_TABLE_FLAG_STACK) ||
+            bender_gc_type(t) != BENDER_MEMORY_TABLE) return 0;
+    BenderKV *bucket = bender_table_find(t, key);
+    if (bucket && !bender_checktype(bucket->key, BENDER_NIL)) {
+        *hit = bucket;
+        *out = bucket->value;
+    } else {
+        *out = bender_wrap_nil();
+    }
+    return 1;
+}
+
 /* AI-authored (S3-lite). Executors inline the common case of a keyword
  * field read -- a bucket holding the query's exact key bits -- and call this
  * for everything else: a displaced or absent key, prototype lookup, an empty
