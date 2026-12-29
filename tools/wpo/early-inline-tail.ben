@@ -2,13 +2,14 @@
 (import ./early-admit :as admission)
 (import ./early-inline :as inliner)
 (import ./early-verify :as verifier)
+(import ./early-tail-arguments :as arguments)
 (import ./cfg)
 (import ../bytecode-types :as types)
 
 (defn- need [condition reason]
   (unless condition (error reason)))
 
-(defn- caller-shape [graph reference callee]
+(defn- caller-shape [graph reference callee child machine]
   (def rows (graph :values))
   (def arity (reference :arity))
   (need (and (<= 1 (length rows) 64) (= [{:id 0 :succ []}] (graph :blocks))
@@ -21,6 +22,10 @@
   (def checked (verifier/verify graph))
   (need (checked :ok) (checked :reason))
   (def flow ((cfg/build reference) :rows))
+  (when (and machine (some |(= :pair ($ :op)) rows))
+    (def result (arguments/check graph child arity flow))
+    (need (= (callee :arity) (result :arity)) :inline-arity)
+    (break result))
   (def first-ins (first flow))
   (def last-ins (last flow))
   (need (and (= 'clo (first-ins :op)) (= 0 ((first-ins :args) 1))
@@ -65,7 +70,7 @@
         (put tokens id (tokens (args 0)))))
     (when (= :closure (tokens id)) (put closures id true)))
   (need (and (= arity param-count) closure call (= :return ((last rows) :op))) :inline-layout)
-  [call closures])
+  {:call-id call :closures closures :caller graph})
 
 (defn check
   `Pair caller and child SSA with the reference definitions from the same
@@ -86,10 +91,12 @@
                  (empty? (callee :constants))) :inline-leaf)
       (def verified (admission/check-guarded child callee))
       (need (verified :ok) (verified :reason))
-      (def [call closures] (caller-shape caller reference callee))
-      (def flat (inliner/flatten-tail caller child call closures))
+      (def shape (caller-shape caller reference callee child machine))
+      (def call (shape :call-id))
+      (def flat (inliner/flatten-tail (shape :caller) child call (shape :closures)))
       (need (flat :ok) (flat :reason))
-      (def result (if machine (assoc flat :call-id call :child-polls (get verified :polls {})) flat))
+      (def result (if machine (assoc flat :call-id call :child-polls (get verified :polls {})
+                                          :arguments shape) flat))
       (if (or (verified :polls) (some |(verifier/binary? ($ :op)) (child :values)))
         (do
           (def blocks @{})

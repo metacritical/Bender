@@ -42,6 +42,9 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
     int64_t end = (int64_t) f->stackstart + def->slotcount + def->defs[0]->slotcount +
                   def->defs[0]->arity + 2 * BENDER_FRAME_SIZE;
     if (f->maxstack < end || f->capacity < end || !ssa_tail_fp_ok()) return 0;
+#ifdef SSA_PAIR_ARGUMENTS
+    if (!ssa_pair_arguments_ok(argv + 1)) return 0;
+#endif
 
     /* argv[0] roots the caller and thus the verified child definition.
        This private child identity is a C-stack token for the existing call
@@ -80,9 +83,26 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
 #endif
 ``)
 
-(defn emit [emitted reference callee]
+(defn emit [emitted reference callee &opt pair-guards]
   (string supported-c "\n" (emitted :c) "\n"
           (identity/c-definition "caller" reference)
           (identity/c-definition "child" callee)
+          (if pair-guards
+            (string "#define SSA_PAIR_ARGUMENTS 1\n"
+                    # Numeric hashing adds +0.0. Signaling NaNs and x86
+                    # denormal operands can change sticky status bits.
+                    "static int ssa_hash_neutral(Bender arg) {\n"
+                    "    if (!bender_checktype(arg, BENDER_NUMBER)) return 0;\n"
+                    "    double n = bender_unwrap_number(arg);\n"
+                    "    uint64_t bits;\n"
+                    "    memcpy(&bits, &n, sizeof bits);\n"
+                    "    bits &= UINT64_C(0x7fffffffffffffff);\n"
+                    "    return !bits || (bits >= UINT64_C(0x0010000000000000) &&\n"
+                    "                     bits <= UINT64_C(0x7ff0000000000000));\n"
+                    "}\n"
+                    "static int ssa_pair_arguments_ok(const Bender *args) {\n"
+                    #@(map |(string "    if (!ssa_hash_neutral(args[" $ "])) return 0;\n")
+                           pair-guards)
+                    "    return 1;\n}\n") "")
           "#define SSA_CALLER_ARITY " (reference :arity) "\n"
           entry-c))

@@ -1,0 +1,102 @@
+# AI-authored pairing of private aggregate arguments with original bytecode.
+(import ./early-lifetime-arguments :as demand)
+
+(defn- need [ok] (unless ok (error :inline-pair)))
+
+(defn- simulate [flow arity]
+  # The VM's tuple constructor drains the entire pending argument stack.
+  # Only literal forwarding from incoming slots is permitted here.
+  (def slots @{})
+  (for i 0 arity (put slots i i))
+  (def pushed @[])
+  (def sites @{})
+  (var closure-pc nil)
+  (var start nil)
+  (def last-ins (last flow))
+  (each ins (slice flow 0 (dec (length flow)))
+    (def {:op op :args args :pc pc} ins)
+    (cond
+      (= 'clo op)
+      (do
+        (need (and (nil? closure-pc) (= 0 (args 1)) (>= (args 0) arity)))
+        (set closure-pc pc)
+        (put slots (args 0) :closure))
+      (has-value? '[push push2 push3] op)
+      (do
+        (when (empty? pushed) (set start pc))
+        (each slot (ins :uses)
+          (def token (slots slot))
+          (need (and token (not= token :closure)))
+          (array/push pushed token)))
+      (= 'mktup op)
+      (do
+        (need (and (= 2 (length pushed)) (all int? pushed) (>= (args 0) arity)))
+        (def token [:pair start])
+        (put sites token {:pc pc :parameters (tuple #@pushed)})
+        (put slots (args 0) token)
+        (array/clear pushed))
+      (error :inline-pair)))
+  (need (and closure-pc (= 'tcall (last-ins :op)) (= :closure (slots ((last-ins :args) 0)))))
+  {:closure-pc closure-pc :pairs sites :pushed (tuple #@pushed)})
+
+(defn check
+  `Called only after verification of the straight-line caller, its word
+   stream and the guarded child. A tuple can be passed to several dead
+   formals. Its inputs must also pass the emitted hash-safety guards.`
+  [caller child arity flow]
+  (def rows (caller :values))
+  (def {:closure-pc closure-pc :pairs sites :pushed pushed} (simulate flow arity))
+  (def call-id (- (length rows) 2))
+  (def discarded (demand/guarded-tail caller child call-id))
+  (def tokens @{})
+  (def closures @{})
+  (def replaced @{})
+  (def parameters @{})
+  (var closure nil)
+  (var params 0)
+  (each row rows
+    (def {:id id :args args :op op :pc pc} row)
+    (case op
+      :param
+      (do
+        (need (and (= id params (row :index)) (< id arity) (= 0 pc)))
+        (put tokens id id)
+        (++ params))
+      :closure
+      (do
+        (need (and (nil? closure) (= closure-pc pc) (= [0 0] (row :child-path)) (empty? args)))
+        (set closure id)
+        (put tokens id :closure))
+      :pair
+      (do
+        (def token [:pair pc])
+        (def material (sites token))
+        (need (and material (not (replaced token))
+                   (= (material :parameters) (tuple #@(map tokens args)))))
+        (each i (material :parameters) (put parameters i true))
+        (put tokens id token)
+        (put replaced token (assoc material :value id)))
+      :call
+      (do
+        (need (and (= id call-id) (= pc ((last flow) :pc)) (= :closure (tokens (first args)))
+                   (= pushed (tuple #@(map tokens (slice args 1))))))
+        (eachp [index token] pushed
+          (when (tuple? token)
+            (need (discarded [(caller :path) id (inc index)])))))
+      :return (need (and (= id (dec (length rows))) (= pc (length flow)) (= [call-id] args)))
+      (do
+        (need (and (has-value? [:bind :read] op) (= 1 (length args)) (tokens (first args))))
+        (put tokens id (tokens (first args)))))
+    (when (= :closure (tokens id)) (put closures id true)))
+  (need (and (= params arity) closure (= :call ((rows call-id) :op))
+             (= :return ((last rows) :op)) (= (length sites) (length replaced))
+             (pos? (length replaced)) (all |(has-value? pushed $) (keys replaced))))
+  (defn substitute [row]
+    (cond
+      (= :pair (row :op)) (assoc row :op :const :type :nil :args [])
+      (tuple? (tokens (row :id))) (assoc row :type :nil)
+      row))
+  {:call-id call-id :closures closures :arity (length pushed)
+   :caller (assoc caller :values (tuple #@(map substitute rows)))
+   :pair-guards (tuple #@(sort (keys parameters)))
+   :pairs (tuple #@(sort (values replaced) |(< ($0 :pc) ($1 :pc))))})

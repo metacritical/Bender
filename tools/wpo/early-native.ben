@@ -85,11 +85,14 @@
   (def entry (cond machine (machine :c)
                    polls (loop-entry/guard (emitted :c) reference ((reference :defs) 0))
                    (inline-tail/guard (emitted :c) reference)))
-  (def contract {:polls 1 :original-function true})
+  (def pair-sites (get machine :pairs []))
+  (def contract (if (empty? pair-sites) {:polls 1 :original-function true}
+                  {:polls 1 :original-function true :pairs pair-sites
+                   :numeric-pair-elements (machine :pair-guards)}))
   (def with-polls (if polls (assoc contract :backedges polls) contract))
   {:ok true :reference thunk :c entry :fallback-pc 0
    :training-identity (get emitted :training-identity)
-   :representations (emitted :representations) :allocations-eliminated 1
+   :representations (emitted :representations) :allocations-eliminated (inc (length pair-sites))
    :guards (assoc (guards (graph :values) arity (numeric-demands (graph :values)) polls machine)
                   :inline-tail (if machine (assoc with-polls :backend :machine-c
                                                             :selection (machine :selection))

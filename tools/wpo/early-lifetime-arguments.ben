@@ -17,15 +17,7 @@
        (all |(all loop-fields (keys $)) (get graph :loops []))
        (all |(all row-fields (keys $)) (graph :values))))
 
-(defn- solve [graphs solution bindings spend]
-  (def formals @{})
-  (eachp [path graph] graphs
-    (spend (+ 1 (length (graph :values))))
-    (def effects (get-in solution [:effects path]))
-    (when (and effects (not (get-in solution [:open-entries path]))
-               (not (has-value? effects :unknown)) (not (has-value? effects :suspend)))
-      (put formals path (map |[path ($ :id)] (filter |(= :param ($ :op)) (graph :values))))))
-
+(defn- propagate-demand [graphs formals targets bindings spend]
   (def sources @{})
   (def observed @{})
   (def pending @[])
@@ -52,7 +44,7 @@
 
         (= :call op)
         (do
-          (def params (formals (get-in solution [:targets node])))
+          (def params (formals (targets node)))
           (eachp [position arg] args
             (def input [path arg])
             (if (and (pos? position) params)
@@ -79,6 +71,24 @@
     (unless (observed formal) (put result site true)))
   (table/to-struct result))
 
+(defn- parameters [path graph]
+  (map |[path ($ :id)] (filter |(= :param ($ :op)) (graph :values))))
+
+(defn guarded-tail
+  `For a private caller with one independently verified capture-free leaf.
+   The child has no calls or captures, including on a guarded miss: the
+   adapter restarts the original boxed caller before any VM operation.`
+  [caller child call-id]
+  (def root (caller :path))
+  (def path (child :path))
+  (var left 2097152)
+  (defn spend [work] (-= left work) (when (neg? left) (error :lifetime-budget)))
+  (unless (and (modeled? caller) (modeled? child)
+               (not (some |(has-value? [:call :capture :closure] ($ :op)) (child :values))))
+    (error :lifetime-tail))
+  (propagate-demand {root caller path child} {path (parameters path child)}
+                    {[root call-id] path} {} spend))
+
 (defn discarded
   `Map [caller-path call-id operand-index] to true when a verified closed
    callee never observes that argument. Operand zero (the callable) is
@@ -95,5 +105,13 @@
                   (spend (+ 1 (length (graph :blocks)) (length (graph :values))))
                   (modeled? graph))
                 (values graphs)))
-    (solve graphs solution bindings spend)
+    (do
+      (def formals @{})
+      (eachp [path graph] graphs
+        (spend (+ 1 (length (graph :values))))
+        (def effects (get-in solution [:effects path]))
+        (when (and effects (not (get-in solution [:open-entries path]))
+                   (not (has-value? effects :unknown)) (not (has-value? effects :suspend)))
+          (put formals path (parameters path graph))))
+      (propagate-demand graphs formals (solution :targets) bindings spend))
     {}))
