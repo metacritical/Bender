@@ -82,6 +82,7 @@ test-wpo-jit-copy: $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STATIC_LIBRARY)
 
 test-wpo-jit-report:
 	$(PYTHON) -B bench/test_wpo_jit_report.py
+	$(PYTHON) -B bench/test_wpo_linked_copy_pairs.py
 
 test-parallel-group: test-wpo-jit-report
 bench-wpo-jit-modes: test-wpo-jit-report $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STATIC_LIBRARY)

@@ -149,7 +149,10 @@ to the executor. A refusal leaves the strip intact. A completed batch
 continues at the original jump; an interrupted batch hands the already
 charged call or jump back to the VM. The `direct-linked-copy` diagnostic
 counts completed work within `direct-copy`; do not add the two totals.
-Active work profiling disables this path.
+Active work profiling disables this path. A custom `bender_native_poll`
+mapping also keeps the original executor in control of every poll. A
+`wpo-jit-copy` build message identifies a candidate; the C preprocessor
+omits the call on unsupported targets and under poll overrides.
 
 On Apple Silicon with Clang and Python 3, use a clean checkout:
 
@@ -157,12 +160,20 @@ On Apple Silicon with Clang and Python 3, use a clean checkout:
 make clean
 make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 all
 make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-direct-jit-copy test-wpo-jit-copy test-wpo-jit-report
-make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 bench-wpo-jit-modes ARGS="--array-copy --linked-copy --only fannkuch --blocks 12 --out ../linked-copy-results"
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 bench-wpo-jit-modes ARGS="--array-copy --linked-copy --linked-pairs --only fannkuch --blocks 12 --out ../linked-copy-results"
+python3 -B bench/wpo_jit_report.py ../linked-copy-results/results.json ../linked-copy-results/modes.csv
+python3 -B bench/wpo_linked_copy_pairs.py ../linked-copy-results/results.json ../linked-copy-results/pairs.csv
 ```
 
 Use a new results directory. When a trained build emits a linked site,
 scoring the combined mode requires completed linked copies in both the
 timed image's diagnostic run and the separate native retirement probe.
+The six modes compare complete configurations. `--linked-pairs` then
+times the same trained executable with JIT on, alternating just
+`BENDER_JIT_LINKED_COPY=0` and `1`. Both arms use the same residual
+profile and pay for reaching the handoff. The disabled arm can still
+use JIT elsewhere. The separate CSV leaves pairs unscored when no
+linked site runs or either arm lacks trained native execution.
 
 In generated images, `BENDER_JIT_LOOPS=1 BENDER_JIT_CAPTURE_BOUND=1`
 allows a scalar loop to load its numeric upper bound from a closure.
