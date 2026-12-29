@@ -152,6 +152,50 @@
 (assert (= {:ok false :reason :region-token-owner}
            (calls/lower-guarded-calls chain-with-shared-pc root [0] chain-claims {})))
 
+# The new owner supplies exact coverage independently from the numeric cut.
+(def coverage ((checked (calls/token-contract chain-with-shared-pc root [0] chain-claims)) :contract))
+(def frames (coverage :frames))
+(assert (= [left tip] (tuple #@(map |($ :target) (frames root)))))
+(assert (= [root left] (tuple #@(map |($ :owner) (frames root)))))
+(assert (= [1 2] (tuple #@(map |($ :index) (frames root)))))
+(assert (= [(assoc (get-in frames [root 1]) :index 1)] (frames left)))
+(assert (= [] (frames tip)))
+(assert (= coverage
+           ((checked (region/token-contract (reverse chain-with-shared-pc) root [0]
+                                             (reverse chain-claims))) :contract)))
+(def lowered-chain
+  (checked (region/lower-guarded-calls-with-tokens chain-with-shared-pc root [0] chain-claims {} coverage)))
+(assert (= (dissoc planned-chain :root) (dissoc lowered-chain :token-contract :functions)))
+(assert (= coverage (lowered-chain :token-contract)))
+(defn machine-call [lowered path]
+  (find |(= :call ($ :op))
+    (mapcat |($ :instructions) (get-in lowered [:functions path :cfg :blocks]))))
+(def root-call (machine-call lowered-chain root))
+(assert (= [:callee [:arg 0] [:arg 1]] (tuple #@(map last (root-call :fixed-uses)))))
+(assert (= [:callee [:arg 0]] (tuple #@(map last ((machine-call lowered-chain left) :fixed-uses)))))
+(def forwarded (last (root-call :uses)))
+(def root-function (get-in lowered-chain [:functions root]))
+(assert (= :boxed (forwarded :storage)))
+(assert (> (forwarded :id) (dec (length (rows chain-with-shared-pc root)))))
+(assert (has-value? (get-in root-function [:liveness :points (root-call :read) :gc-roots]) (forwarded :id)))
+(assert (= [root left tip] ((checked (c/emit lowered-chain root)) :paths)))
+
+(each bad [nil
+           (assoc coverage :frames (dissoc frames left))
+           (assoc coverage :frames (assoc frames tip [(get-in frames [root 0])]))
+           (assoc-in coverage [:frames root] (tuple #@(reverse (frames root))))
+           (assoc-in coverage [:frames left 0 :pc] (inc (get-in frames [left 0 :pc])))]
+  (assert (= {:ok false :reason :region-token-coverage}
+             (calls/lower-guarded-calls-with-tokens chain-with-shared-pc root [0] chain-claims {} bad))))
+(assert (= {:ok false :reason :region-token-coverage}
+           (calls/lower-guarded-calls-with-tokens chain-with-shared-pc root [0] chain-claims {}
+                                                  coverage {:epoch 1})))
+(def moved-call
+  (assoc-in chain-with-shared-pc [1 :values middle-call :pc] (inc (get-in chain-claims [1 2]))))
+(assert (= {:ok false :reason :region-token-coverage}
+           (calls/lower-guarded-calls-with-tokens moved-call root [0]
+             [(first chain-claims) (claim moved-call left middle-call tip)] {} coverage)))
+
 # The two-body owner keeps its original API and the same symbolic lowering.
 (def pair (capture '(fn [x] ((fn [y] (+ y 1)) x))))
 (def pair-call (first (op-ids pair root :call)))

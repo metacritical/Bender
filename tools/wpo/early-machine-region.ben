@@ -57,6 +57,8 @@
 
 (def lower-guarded-call calls/lower-guarded-call)
 (def lower-guarded-calls calls/lower-guarded-calls)
+(def token-contract calls/token-contract)
+(def lower-guarded-calls-with-tokens calls/lower-guarded-calls-with-tokens)
 
 (defn lower
   `Produce machine CFGs for a closed entry and all transitive known callees,
