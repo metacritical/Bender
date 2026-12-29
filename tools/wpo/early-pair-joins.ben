@@ -35,6 +35,24 @@
        (false? (value :unknown-alias?))
        (= (value :aliases) (tuple #@(map |[path $] origins)))))
 
+(defn- guarded-field? [rows id]
+  (var row (rows id))
+  (while (forwards (row :op))
+    (set row (rows (first (row :args)))))
+  (def op (row :op))
+  (cond
+    (= :param op) true
+    (= :const op)
+    (do
+      # Exact LDI bits are checked against bytecode.
+      (def literal (row :literal))
+      (cond
+        (not= :number (row :type)) false
+        (not (number? literal)) false
+        (<= -32768 literal 32767) (= literal (math/floor literal))
+        false))
+    (verifier/arithmetic op)))
+
 (defn- prove [graph uses report &opt guarded]
   (def {:path path :blocks blocks :values rows} graph)
   (need (and (<= (length blocks) 128) (<= (length rows) 1024)
@@ -63,10 +81,9 @@
         (do
           (need (< (length pairs) 16) :pair-join-budget)
           (if guarded
-            # A private variant checks the complete arithmetic dependency
-            # chain at entry. It cannot use generic dispatch or expose its
-            # frames. Require two real arithmetic definitions at each birth.
-            (need (all |(and (< $ id) (verifier/arithmetic ((rows $) :op))) args)
+            # Bytecode validation will match each field and require guards for
+            # the parameters used by either constructor or by arithmetic.
+            (need (all |(and (< $ id) (guarded-field? rows $)) args)
                   :pair-join-operands)
             (need (safe-origin? report path id args) :pair-join-lifetime))
           (array/push pairs row)

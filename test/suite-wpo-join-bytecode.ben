@@ -4,16 +4,19 @@
 (import ../tools/wpo/early-pair-joins :as joined)
 (start-suite)
 
-(defn capture [form]
+(defn capture-original [form]
   (def env (make-env))
   (def sink @[])
   (put env :wpo-ssa sink)
   (def thunk (compile form env "join-bytecode.ben"))
   (assert (function? thunk) (describe thunk))
-  (def original (find |(= [0] ($ :path)) sink))
+  [(find |(= [0] ($ :path)) sink) (get-in (disasm thunk) [:defs 0])])
+
+(defn capture [form]
+  (def [original ref] (capture-original form))
   (def rewrite (joined/guarded original))
   (assert rewrite "the tentative scalar rewrite supplies the graph and recipes")
-  [(rewrite :graph) (get-in (disasm thunk) [:defs 0]) (rewrite :recovery) original])
+  [(rewrite :graph) ref (rewrite :recovery) original])
 
 (defn replace-at [xs i value]
   (def copy (array/slice xs))
@@ -70,6 +73,82 @@
         "an unprojected multiply still needs its numeric guard")
 (refused (change-row unused (first (rows unused :mul)) :op :sub)
          unused-ref unused-recipes :join-operation "unused arithmetic cannot change")
+
+(def [direct direct-ref direct-recipes direct-original]
+  (capture '(fn [flag x y]
+              (def p (if flag [x y] [y x]))
+              (- (get p 0) (get p 1)))))
+(assert (= success (proof/check direct direct-ref direct-recipes [1 2] direct-original)))
+(def [direct-left direct-right] (rows direct :phi))
+(refused (change-row direct direct-left :args (direct-right :args))
+         direct-ref direct-recipes :join-phi-field "parameter tokens preserve field order")
+(refused (change-row direct direct-left :args [2 1])
+         direct-ref direct-recipes :join-phi-field "parameter tokens preserve branch order")
+(def direct-push (pc-of direct-ref 'push2))
+(def [direct-push-op direct-slot other-slot] ((direct-ref :bytecode) direct-push))
+(def swapped-push (tuple direct-push-op other-slot direct-slot))
+(refused direct
+         (change-bytecode direct-ref direct-push ((direct-ref :bytecode-words) direct-push) swapped-push)
+         direct-recipes :raw-symbolic-mismatch)
+(refused direct
+         (change-bytecode direct-ref direct-push (+ 50 (* 256 other-slot) (* 65536 direct-slot)) swapped-push)
+         direct-recipes :join-phi-field "synchronized bytecode must still agree with the SSA fields")
+(def fresh-slot (direct-ref :slotcount))
+(refused direct
+         (change-bytecode (assoc direct-ref :slotcount (inc fresh-slot)) direct-push
+                          (+ 50 (* 256 fresh-slot) (* 65536 other-slot))
+                          (tuple direct-push-op fresh-slot other-slot))
+         direct-recipes :join-uninitialized "an in-range but uninitialized source is unknown")
+
+(def [mixed mixed-ref mixed-recipes mixed-original]
+  (capture '(fn [flag x y]
+              (def p (if flag [x 1] [2 y]))
+              (get p 0))))
+(assert (= success (proof/check mixed mixed-ref mixed-recipes [1 2] mixed-original)))
+(assert (= {:ok false :reason :join-numeric-guards}
+           (proof/check mixed mixed-ref mixed-recipes [1]))
+        "the unprojected parameter on the other arm also needs a guard")
+(def unprojected (get-in mixed [:values (get-in mixed-recipes [1 :args 1])]))
+(refused (change-row mixed unprojected :args [1])
+         mixed-ref mixed-recipes :join-phi-field "an unprojected parameter must match on its actual edge")
+
+(def [alias alias-ref alias-recipes alias-original]
+  (capture '(fn [flag x y]
+              (def a x)
+              (def b a)
+              (def p (if flag [b 0] [(* y 3) -32768]))
+              (get p 0))))
+(assert (= success (proof/check alias alias-ref alias-recipes [1 2] alias-original))
+        "a chain of local aliases can feed fields opposite existing arithmetic")
+(def alias-binding (find |(= 'b ($ :name)) (rows alias :bind)))
+(refused (change-row alias alias-binding :args [2])
+         alias-ref alias-recipes :join-phi-field "alias metadata cannot hide a different parameter")
+(def zero-field (get-in alias [:values (get-in alias-recipes [0 :args 1])]))
+(assert (= :const (zero-field :op)))
+(refused (change-row alias zero-field :literal -0.0)
+         alias-ref alias-recipes :join-phi-field "an LDI zero cannot prove an SSA negative zero")
+(def zero-load (pc-of alias-ref 'ldi))
+(def [zero-op zero-slot zero-immediate] ((alias-ref :bytecode) zero-load))
+(def zero-word ((alias-ref :bytecode-words) zero-load))
+(assert (= 0 zero-immediate))
+(refused alias (change-bytecode alias-ref zero-load zero-word (tuple zero-op zero-slot -0.0))
+         alias-recipes :raw-symbolic-mismatch "symbolic negative zero cannot describe an LDI zero")
+(refused alias (change-bytecode alias-ref zero-load (+ zero-word 65536) (tuple zero-op zero-slot 1))
+         alias-recipes :join-phi-field "an unprojected LDI field must match the captured literal")
+
+(def [negative-zero negative-zero-ref negative-zero-recipes]
+  (capture '(fn [flag x y]
+              (def p (if flag [x -0.0] [2 y]))
+              (get p 0))))
+(refused negative-zero negative-zero-ref negative-zero-recipes :join-reference-pools
+         "an actual negative zero requires the unsupported constant pool")
+
+(def [unknown-original]
+  (capture-original '(fn [flag x y]
+                       (def unknown "unknown")
+                       (def p (if flag [x unknown] [2 y]))
+                       (get p 0))))
+(assert (nil? (joined/guarded unknown-original)) "aliases of nonnumeric fields must be refused")
 
 (def [left right] (rows leaf :phi))
 (def [project-left] (rows leaf :move))
@@ -128,8 +207,8 @@
                               (tuple push-op second-slot first-slot))
          recipes :join-phi-field "push operand order supplies the tuple field order")
 (refused leaf (change-bytecode ref push-pc (+ 50 256 (* 65536 second-slot))
-                              (tuple push-op 1 second-slot))
-         recipes :join-pair-field "a raw parameter cannot be a tuple field")
+                               (tuple push-op 1 second-slot))
+          recipes :join-phi-field "a raw parameter cannot replace an arithmetic result")
 (def jump-pc (pc-of ref 'jmp))
 (refused leaf (change-bytecode ref jump-pc (+ 28 (* 256 (- 0x1000000 jump-pc)))
                               (tuple 'jmp (- jump-pc)))

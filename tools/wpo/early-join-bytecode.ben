@@ -40,6 +40,10 @@
     (def site (sites pc))
     (need (= (source-site row) [(site 0) (site 1)]) :join-source-site)))
 
+(defn- number-token [x]
+  # Keep -0 distinct from +0 even though the VM's integer encoding has only +0.
+  [:number (string (buffer/push-float64 @"" :le x))])
+
 (defn- check-reference [ref source]
   (need (record? ref reference-fields) :join-reference)
   (need (and (source-name? source) (source-name? (ref :source))
@@ -66,6 +70,9 @@
     (def sym (code pc))
     (need (and (tuple? sym) (= :parens (tuple/type sym))) :join-symbolic)
     (need (or (allowed-vm op) (generic op) (immediate op) (pushes op)) :join-opcode)
+    (when (or (= op 'ldi) (immediate op))
+      (need (= (number-token (last (ins :args))) (number-token (last sym)))
+            :raw-symbolic-mismatch))
     (each target (ins :successors) (need (> target pc) :join-cycle))
     (when (has-value? '[jmpif jmpno] op)
       (need (= 2 (length (ins :successors))) :join-branch)
@@ -134,10 +141,6 @@
   (need (= 2 (length phis)) :join-phi)
   grouped)
 
-(defn- number-token [x]
-  # Keep -0 distinct from +0 even though the VM's integer encoding has only +0.
-  [:number (string (buffer/push-float64 @"" :le x))])
-
 (defn- token [state index]
   (def value (state index))
   (need value :join-uninitialized)
@@ -190,15 +193,18 @@
                     (assoc event :op (or (generic op) (immediate op)) :inputs operands :result output)))
       (pushes op)
       (do
-        (need (and (= block arm) (not pair) (<= (+ (length pending) (length inputs)) 2))
-              :join-push)
-        (when (empty? pending) (set push-start pc))
-        (array/concat pending inputs))
-      (= op 'mktup)
-      (do
-        (need (and (= block arm) (not pair) (= 2 (length pending))
-                   (all |(and (= :arith ($ 0)) (= arm ($ 2))) pending))
-              :join-pair-field)
+         (need (and (= block arm) (not pair) (<= (+ (length pending) (length inputs)) 2))
+               :join-push)
+         # Both fields require numeric storage, whether projected or not.
+         (each input inputs
+           (need (or (not= :arith (input 0)) (= arm (input 2))) :join-pair-field)
+           (numeric input required))
+         (when (empty? pending) (set push-start pc))
+         (array/concat pending inputs))
+       (= op 'mktup)
+       (do
+         (need (and (= block arm) (not pair) (= 2 (length pending)))
+               :join-pair-field)
         (def fields (tuple #@pending))
         (set pair {:pc pc :push push-start :start start :fields fields})
         # Use the decoded destination that cfg/build checked against slotcount.
@@ -295,7 +301,6 @@
 
 (defn- check-recipes [leaf ref recovery flow phis paths sources]
   (need (and (tuple? recovery) (= 2 (length recovery))) :join-recovery)
-  (def rows (leaf :values))
   (def fields (tuple #@(map |($ :id) phis)))
   (def origins @[])
   (def original-joins @[])
@@ -311,8 +316,6 @@
                (types/natural? pc (pair :push)) (<= (pair :start) pc)
                (tuple? args) (= 2 (length args)) (all number? args)
                (= args (sources i))
-               (all |(and (verifier/arithmetic (get-in rows [$ :op]))
-                          (= block (get-in rows [$ :block]))) args)
                (tuple? aliases) (<= (length aliases) 128)
                (tuple? joins) (= 1 (length joins))) :join-recipe)
     (source-match ref recipe (pair :push))
@@ -374,8 +377,8 @@
 
 (defn check
   `Prove the rewritten scalar graph against a fresh disassembly of its
-   standalone child. Each arithmetic input from a parameter requires an
-   entry numeric guard, before any speculative operation; callers admitting
+   standalone child. Parameter tokens used for numeric tuple fields,
+   arithmetic or the result require entry numeric guards. Callers admitting
    machine C must pass the guarded parameter indices from its entry ABI.
    Also supply the original capture to verify binding metadata for live use.
    The three-argument form checks structural equivalence under those guards.
