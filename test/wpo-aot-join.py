@@ -66,17 +66,21 @@ def qualify(work, measure):
             raise RuntimeError((command, proc.stdout[-2000:], proc.stderr[-3000:]))
         return proc
 
-    def generate(name, enabled, instrumented):
+    def generate(name, enabled, instrumented, fields=False):
         exe = work / name
-        result = run(COMPILER, "--aot", SOURCE, "--native", "--no-jit", "--no-auto-pgo",
+        source = SOURCE.with_name("wpo-aot-join-fields.ben") if fields else SOURCE
+        result = run(COMPILER, "--aot", source, "--native", "--no-jit", "--no-auto-pgo",
                      *(["--native-telemetry"] if instrumented else []), "-c", "-o", exe,
                      BENDER_WPO_PAIR_JOINS=str(int(enabled)))
         log = result.stdout + result.stderr
         (work / (name + ".log")).write_bytes(log)
         generated = work / (name + "-native")
-        ids = {label: ident for ident, label in re.findall(
-            r"^wpo-machine-join (\d+) (\S+) return=17 fields=2 sites=2$", log.decode(), re.M)}
-        if set(ids) != ({"diamond", "divide-join"} if enabled else set()):
+        labels = ("swap-fields", "project-field") if fields else ("diamond", "divide-join")
+        returns = (13, 12) if fields else (17, 17)
+        ids = {label: ident for ident, label, pc in re.findall(
+            r"^wpo-machine-join (\d+) (\S+) return=(\d+) fields=2 sites=2$", log.decode(), re.M)
+            if (label, int(pc)) in zip(labels, returns)}
+        if set(ids) != (set(labels) if enabled else set()):
             raise ValueError((name, ids, log[-1500:]))
         native = generated / "native.c"
         code = native.read_text()
@@ -85,7 +89,7 @@ def qualify(work, measure):
         flags = ["-std=c99", "-O3", "-fno-trapping-math", "-ffp-contract=off", "-UNDEBUG",
                  "-DBENDER_AOT_NATIVE_INIT", "-I", BUILD, "-I", ROOT / "src/include",
                  "-I", ROOT / "src/conf"]
-        if instrumented and not measure:
+        if instrumented and not measure and not fields:
             frame = work / "frame"
             cc = os.environ.get("CC", "clang")
             # Compile only the runtime with this checkpoint hook. Generated
@@ -103,8 +107,10 @@ def qualify(work, measure):
                     "-o", frame)
                 print(run(frame).stdout.decode().strip())
         if instrumented:
-            flags.extend(["-I", generated, f"-DJOIN_TAG=nx_{ids['diamond']}",
-                          f"-DDIVIDE_TAG=nx_{ids['divide-join']}"])
+            flags.extend(["-I", generated, f"-DJOIN_TAG=nx_{ids[labels[0]]}",
+                          f"-DDIVIDE_TAG=nx_{ids[labels[1]]}"])
+            if fields:
+                flags.append("-DJOIN_FIELDS")
             unit = ROOT / "test/c/wpo-aot-join-census.c"
         else:
             flags.append("-DBENDER_NATIVE_TELEMETRY=0")
@@ -136,6 +142,38 @@ def qualify(work, measure):
                 if (row["truthy"], row["falsey"]) != expected:
                     raise ValueError((name, label, row))
     if not measure:
+        fields = generate("fields", True, True, fields=True)
+        reference = run(COMPILER, "--no-jit", SOURCE.with_name("wpo-aot-join-fields.ben")).stdout
+        for forced in (False, True):
+            proc = run(fields, **(dict(BENDER_NATIVE_FORCE_DEOPT="1", BENDER_NATIVE_NO_CONTINUATION="1")
+                                  if forced else {}))
+            # One hit per arm. On forced refusal the VM executes PC 0 and
+            # both MKTUPs. The ordinary executor still owns interior moves,
+            # loads and some GETs; its operation count includes fused work.
+            expected = []
+            for label, arm, shared in (("swap-fields", 4, 5), ("project-field", 5, 2)):
+                counts = [2] + [1] * (2 * arm - 1) + [2] * shared + [0]
+                entries, ops = 2, sum(counts)
+                if forced:
+                    entries = 6
+                    ops, counts = {
+                        "swap-fields": (15, [0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 2, 0, 0, 0]),
+                        "project-field": (11, [0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 2, 0, 0]),
+                    }[label]
+                expected.append(["join-census", label, *map(str, [entries, ops, *counts])])
+            actual = [s.split() for s in proc.stderr.decode().splitlines() if s.startswith("join-census ")]
+            if proc.stdout != reference or reference != b"joined field parity\n" or actual != expected:
+                raise ValueError((proc.stdout, actual, expected))
+            if not forced:
+                # After a PC-0 miss the existing executor may re-enter at
+                # interior PCs. Only the join owns RETIRE at either MKTUP.
+                misses = run(fields, "miss")
+                project, = [s for s in misses.stderr.decode().splitlines()
+                            if s.startswith("join-census project-field ")]
+                entries, ops, *pcs = map(int, project.split()[2:])
+                if (misses.stdout != reference or entries < 4 or ops < 15 or len(pcs) != 13
+                        or (pcs[0], pcs[3], pcs[8]) != (2, 1, 1)):
+                    raise ValueError((misses.stdout, project))
         stepped = run(probe, "step")
         if (stepped.stdout != run(COMPILER, "--no-jit", SOURCE, "step").stdout
                 or stepped.stdout != b"join step parity\n"

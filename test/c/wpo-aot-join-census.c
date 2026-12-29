@@ -19,6 +19,11 @@ static void report_join(const char *name, uint64_t entries, uint64_t ops,
                                       tag##_retired_overflow, tag##_code.length)
 #define EXPAND(name, tag) REPORT(name, tag)
 __attribute__((destructor)) static void report(void) {
+#ifdef JOIN_FIELDS
+    EXPAND("swap-fields", JOIN_TAG);
+    EXPAND("project-field", DIVIDE_TAG);
+#else
     EXPAND("diamond", JOIN_TAG);
     EXPAND("divide-join", DIVIDE_TAG);
+#endif
 }

@@ -59,6 +59,25 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
 #endif
 ``)
 
+(defn- field-demands [rows demands]
+  # Tuple construction hashes both fields, even when only one is read.
+  # Follow their scalar inputs back to the entry. The independent VM proof
+  # below checks that the actual PUSH operands are covered by these guards.
+  (def required (array/slice (demands rows)))
+  (def work @[])
+  (each row rows
+    (when (= :phi (row :op)) (array/push work (row :id))))
+  (def seen @{})
+  (while (not (empty? work))
+    (def id (array/pop work))
+    (unless (seen id)
+      (put seen id true)
+      (put required id true)
+      (def row (rows id))
+      (when (has-value? [:phi :bind :read :move] (row :op))
+        (array/concat work (row :args)))))
+  (tuple #@required))
+
 (defn lower
   `Prove a private, call-free diamond for either a live closure or a VM frame.
    Neither consumer may publish any intermediate value on a miss.`
@@ -68,7 +87,7 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
   (def {:graph leaf :recovery recipes} variant)
   (def path (leaf :path))
   (def rows (leaf :values))
-  (def required (demands rows))
+  (def required (field-demands rows demands))
   (def params (filter |(= :param ($ :op)) rows))
   (def guards (tuple #@(map |($ :id) (filter |(required ($ :id)) params))))
   (def proof (checked (bytecode/check leaf reference recipes guards original)))

@@ -44,6 +44,8 @@
 
 (def first-plan (join-plan source))
 (def second-plan (join-plan variant))
+(def swapped (join-plan "(fn [flag x y] (def p (if flag [x y] [y x])) (- (get p 0) (get p 1)))"))
+(def projected (join-plan "(fn [flag x y] (def p (if flag [x 1] [2 y])) (get p 0))"))
 (def escaped (build escapes "1"))
 (assert-refused escaped)
 (def vm-escaped ((escaped :reference)))
@@ -211,6 +213,18 @@
     (ev/timeslice false)
     (exercise first-plan second-plan root)
     (exercise second-plan first-plan root)
+    (exercise swapped projected root)
+    (exercise projected swapped root)
+    # A nonnumeric unprojected field must fall back before tuple hashing.
+    (let [reference ((projected :reference))
+          installed (live/install projected root include-directory reference)
+          handle (installed :handle)]
+      (assert (installed :ok) (installed :reason))
+      (defer (live/invalidate handle)
+        (gccollect)
+        (warm-stack 64)
+        (assert (= guard-miss (live/invoke handle (projected :key) [false 8 :opaque])))
+        (assert (= 2 (reference false 8 :opaque)))))
     (probe root)
     (fallback root)
     (tier-allocation root)
