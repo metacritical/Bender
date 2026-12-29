@@ -59,6 +59,10 @@ typedef struct {
 /* Returns ABI=2 on supported native builds, zero otherwise. */
 BENDER_API uint32_t bender_native_v2_registration_abi(void);
 BENDER_API uint32_t bender_native_register_v2(BenderFunction *, const BenderNativeCodeV2 *, uint64_t *);
+/* Cold admission query for a rooted definition owned by this thread.
+ * Revalidates its explicit attachment, discarding a stale sidecar. Zero
+ * means no current explicit V2 owner. This is not an execution lease. */
+BENDER_API uint64_t bender_native_v2_attached(BenderFuncDef *definition);
 BENDER_API uint32_t bender_native_registry_add_v2(const BenderNativeCodeV2 *, uint64_t *);
 BENDER_API uint32_t bender_native_private_register_v2(const BenderNativePrivateSpecV2 *, uint64_t *);
 /* The registration ABI is unavailable on 32-bit targets. */

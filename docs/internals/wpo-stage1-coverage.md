@@ -55,6 +55,10 @@ These experiments remain opt-in.
 The [nested array benchmark](../benchmarks.md#eliminating-arrays-across-nested-loops)
 eliminated two allocations per call across two backedges. The proof
 requires preheader births and unambiguous aliases at each recovery PC.
+The [linked lexical chain](wpo-spec-progress.md#vm-owned-forwarding-calls)
+uses three real frames as the source of guarded arguments and closure
+identities. Both CALLs remain in the VM. Only the arithmetic write in
+the final frame retires in this experimental executor.
 
 The [controlled local-slot comparison](../benchmarks.md#keeping-loop-slots-in-c-locals)
 at `507d264e5` measured faster execution with up to 64 local slots in

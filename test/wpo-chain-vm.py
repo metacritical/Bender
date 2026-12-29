@@ -30,16 +30,30 @@ def run(work, bench):
     cli = BUILD / "bender"
     archive = BUILD / "libbender.a"
     source = work / "chain.c"
-    flags = shlex.split(execute(cli, "--no-jit", "test/wpo-chain-vm.ben", source))
     compiler = shlex.split(os.environ.get("CC", "cc"))
+    def compile_case(directory, expr):
+        directory.mkdir(exist_ok=True)
+        return shlex.split(execute(cli, "--no-jit", "test/wpo-chain-vm.ben", directory / "chain.c", expr))
+
+    def link(binary, harness, flags):
+        # state.h includes unused static V2 counter helpers in this client.
+        execute(*compiler, "-std=c99", "-O2", "-UNDEBUG", "-Wall", "-Wextra", "-Wno-unused-function", *flags,
+                "-I", binary.parent, "-I", BUILD, "-I", "src/include", "-I", "src/conf", "-iquote",
+                "src/core", harness, archive, "-lm", "-ldl", "-lpthread", "-o", binary)
+
+    for ident, (expr, expected) in enumerate([("(+ u v)", 15), ("(- u v)", 9), ("(/ u v)", 4),
+                                               ("(+ u 2)", 14), ("(- v 2)", 1), ("(* v 2)", 6),
+                                               ("(/ u 2)", 6)]):
+        case = work / str(ident)
+        flags = compile_case(case, expr)
+        link(case / "check", "test/wpo-chain-vm.c", [*flags, f"-DCHAIN_EXPECTED={expected}"])
+        execute(case / "check")
+    flags = compile_case(work, "(* u v)")
     for name, harness in (("check", "test/wpo-chain-vm.c"), ("bench", "bench/wpo_chain_vm.c")):
         if name == "bench" and not bench:
             break
         binary = work / name
-        # state.h includes unused static V2 counter helpers in this client.
-        execute(*compiler, "-std=c99", "-O2", "-UNDEBUG", "-Wall", "-Wextra", "-Wno-unused-function", *flags,
-                "-I", work, "-I", BUILD, "-I", "src/include", "-I", "src/conf", "-iquote",
-                "src/core", harness, archive, "-lm", "-ldl", "-lpthread", "-o", binary)
+        link(binary, harness, flags)
         output = execute(binary)
         (work / ("samples.csv" if name == "bench" else "check.log")).write_text(output)
         print(output, end="")

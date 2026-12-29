@@ -5,7 +5,7 @@
 (import ../native-tvec-decode :as decode)
 
 (def- adapter ``
-#include "native_registry_v2.h"
+#include <bender-native-v2.h>
 #ifndef BENDER_CHAIN_ATTEMPT
 #define BENDER_CHAIN_ATTEMPT() ((void)0)
 #endif

@@ -98,17 +98,44 @@ streams, flags, arities, child positions and numeric constant bits. Only
 structs can supply record fields: a small mutable table can have a large
 backing store after deletions.
 
-The private ABI requires a provider of rooted closures that can preserve
-every constructor's effects and ordering. A single token cannot replace
-distinct identities across repeated activations. The live entry policy
-is unchanged. To check the offline provider, both branches of a three-level
-call chain, and rollback on late identity and poll failures, run:
+### VM-owned forwarding calls
+
+The AI-authored `early-machine-chain-vm.ben` generates an experimental
+linked adapter for a private lexical tree. The owner explicitly calls
+`bender_ssa_chain_attach` with a rooted function and keeps the generated
+code mapped for the VM's lifetime. The adapter checks existing ownership,
+including explicit V2 registrations. The compiler never installs it by
+default. Only the innermost definition receives an entry at PC 0.
+
+The VM executes both constructors, argument pushes, CALL polls and
+frame installations, including their collection checks. At the leaf the
+adapter verifies adjacent frames, both saved CALL PCs, all three original
+instruction streams, both actual closure identities and the bits of the
+forwarded arguments. The two machine call sites correspond to polls the
+VM has already paid. The adapter performs no further scheduler debit.
+A guard miss keeps the leaf at its first instruction, preserving both
+births. A hit writes one arithmetic result and leaves the original RET
+to the normal return path. The linked controls disable native return
+fusion to isolate this effect. This experiment retains the cost of both
+VM calls and both allocations.
+
+On Apple Silicon with Apple Clang, Python 3, interpreter interrupts and
+the stock runtime, check the private ABI, linked adapter, installation
+and fallback with:
 
 ```sh
 make clean
 make -j6 NATIVE_EXECUTORS=1 all
 make NATIVE_EXECUTORS=1 test-wpo-global-call test-wpo-machine-c test-install-aot
+make NATIVE_EXECUTORS=1 bench-wpo-chain-vm ARGS="--out ../chain-control"
 ```
+
+The last target reruns `test-wpo-chain-vm`'s linked checks and records
+alternating pairs of 200,000 calls each. The same Bender loop calls
+independent copies of the original function with varying numeric inputs.
+The runner checks the exact result bits, zero control entries and at
+least 99% successful arithmetic entries in each attached batch. This
+control measures a single multiplication per leaf.
 
 ## Evidence and limits
 

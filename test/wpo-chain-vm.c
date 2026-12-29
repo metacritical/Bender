@@ -287,6 +287,10 @@ int main(void) {
     bender_native_force_deopt = 0;
     fenv_t saved;
     assert(!fegetenv(&saved) && !fesetround(FE_TONEAREST));
+#ifdef CHAIN_EXPECTED
+    check_value(oracle, compiled, 12.0, 3.0, CHAIN_EXPECTED, 1);
+    assert(!fesetenv(&saved));
+#else
     const double values[][3] = {
         {3.0, 7.0, 21.0},
         {-2.25, 8.0, -18.0},
@@ -316,11 +320,14 @@ int main(void) {
     assert(!fesetenv(&saved));
     check_value(oracle, compiled, 3.0, 7.0, 21.0, 1);
     check_v2_owner(env);
+#endif
 
     bender_gcunroot(bender_wrap_function(oracle));
     bender_gcunroot(bender_wrap_function(compiled));
     bender_gcunroot(bender_wrap_table(env));
     bender_deinit();
+#ifndef CHAIN_EXPECTED
     puts("lexical chain: native arithmetic, VM polls and frames, GC resume, and refusals agree");
+#endif
     return 0;
 }

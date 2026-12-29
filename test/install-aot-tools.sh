@@ -135,6 +135,21 @@ case "$(uname -s):$(uname -m)" in
         test -s "$tools/wpo/early-call-tokens.ben"
         test -s "$tools/wpo/early-machine-chain.ben"
         test -s "$tools/wpo/early-machine-chain-vm.ben"
+        # Emit and link with only the installed modules, public headers
+        # and static runtime. This catches accidental private includes.
+        mkdir chain-test
+        ln -s "$tools" tools
+        cp "$here/test/wpo-chain-vm.ben" chain-test/emit.ben
+        "$prefix/bin/bender" --no-jit chain-test/emit.ben chain.c > chain.flags
+        cat > chain-main.c <<'EOF'
+#include "chain.c"
+int main(void) { return bender_ssa_chain_attach(NULL); }
+EOF
+        cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -frounding-math -ftrapping-math \
+            -Wframe-larger-than=2048 -Werror -I "$prefix/lib/bender/build" chain-main.c \
+            "$prefix/lib/bender/build/libbender.a" -lm -ldl -lpthread -o chain-main
+        ./chain-main
+        rm tools
         test -s "$tools/wpo/spec-candidates.ben"
         cat > named.ben <<'EOF'
 (import bender.clj.spec :as s)
