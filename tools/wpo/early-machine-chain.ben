@@ -1,0 +1,165 @@
+# AI-authored offline proof and private C lowering for one lexical call chain.
+(import ./early-admit :as admission)
+(import ./early-machine-c :as emitter)
+(import ./early-machine-region :as region)
+(import ./early-verify :as verifier)
+(import ../bytecode-types :as types)
+
+(def- paths [[0] [0 0] [0 0 0]])
+(def- root (first paths))
+(def- need types/require!)
+(def- pushes '{push true push2 true push3 true})
+
+(defn- plain? [value]
+  (and (dictionary? value) (nil? (getproto value))))
+
+(defn- checked [result]
+  (need (result :ok) (result :reason))
+  result)
+
+(defn- check-values [rows birth]
+  # Prove each frame under numeric arguments, from leaf back to root. A call
+  # can use the already-proved numeric result only after checking the actual
+  # arguments and the exact local constructor origin. Bind/read may alias a
+  # closure, but no other operation except the callee operand can use it.
+  (def kinds @[])
+  (each {:op op :args args :literal literal} rows
+    (def inputs (map kinds args))
+    (def kind
+      (case op
+        :param :number
+        :const (type literal)
+        :bind (first inputs)
+        :read (first inputs)
+        :closure (birth :identity)
+        :call
+        (do
+          (need (= (birth :identity) (first inputs)) :chain-callee)
+          (need (all |(= :number $) (slice inputs 1)) :chain-call-arguments)
+          :number)
+        :return
+        (need (= :number (first inputs)) :chain-return)
+        (do
+          (need (and (or (verifier/arithmetic op) (verifier/comparison op))
+                     (all |(= :number $) inputs)) :chain-scalar-op)
+          (if (verifier/arithmetic op) :number :boolean))))
+    (array/push kinds kind)))
+
+(defn- check-frame [graph reference target]
+  (need (and (plain? graph) (plain? reference)
+             (= 1 (length (graph :blocks)))
+             (all plain? (graph :blocks))) :chain-frame)
+  (def matched
+    (checked (if target (admission/check-chain-caller graph reference)
+                        (admission/check-guarded graph reference))))
+  (def rows (graph :values))
+  (need (all plain? rows) :chain-frame)
+  (def ctors (filter |(= :closure ($ :op)) rows))
+  (def calls (filter |(= :call ($ :op)) rows))
+  (def expected-count (if target 1 0))
+  (need (= expected-count (length ctors) (length calls)) :chain-call-count)
+  (def path (graph :path))
+  (def pcs (matched :pcs))
+  (def base {:arity (reference :arity) :slotcount (reference :slotcount) :pcs pcs})
+  (if target
+    (do
+      (def ctor (first ctors))
+      (def call (first calls))
+      (def id (call :id))
+      (def callee (get-in matched [:call-sites id]))
+      (def birth-pc (get-in pcs [(ctor :id) 0]))
+      (def {:pc call-pc :anchor-pc anchor} callee)
+      (need (and (= target (ctor :child-path) (callee :target))
+                 (= [birth-pc] (pcs (ctor :id))) (= [call-pc] (pcs id))
+                 (< birth-pc call-pc)) :chain-call-order)
+      # The matcher has consumed every instruction, including the actual
+      # argument snapshots. Keep their original stack slots and PCs.
+      (def code (reference :bytecode))
+      (def push-sites @[])
+      (for pc (inc birth-pc) call-pc
+        (def ins (code pc))
+        (when (pushes (first ins))
+          (array/push push-sites {:pc pc :slots (tuple/slice ins 1)})))
+      (def birth {:kind :closure :path path :id (ctor :id) :pc birth-pc :target target
+                  :identity [path (ctor :id) birth-pc] :slot ((code birth-pc) 1)})
+      (def site {:kind :call :path path :id id :pc call-pc :anchor-pc anchor :target target
+                 :result-slot ((code call-pc) 1) :callee-slot ((code call-pc) 2)
+                 :pushes (tuple #@push-sites)})
+      (check-values rows birth)
+      (assoc base :events [birth site] :claim [path id anchor target]))
+    (do (check-values rows nil) base)))
+
+(defn check
+  `Independently check [root middle leaf] and the root's disasm dictionary
+   against the exact lexical tree [0] -> [0 0] -> [0 0 0]. The proof assumes
+   all source arguments at the root are numbers; :guards gives their IDs.
+   :claims carries semantic CALL anchors, while :events lists actual CLO
+   and CALL PCs in VM execution order (including argument PUSH locations).
+   :pcs maps each path to its matched semantic operation PCs. PC and slot
+   numbers are local to each path. Stack metadata gives the peak sum of
+   VM value slots and the number of frame headers; the pushed arguments
+   already occupy the leading slots of each next frame. :poll-count counts
+   ordinary CALL polls on completion, separately from CLO/PUSH GC checks.
+   The proof does not establish the runtime conditions for bypassing any
+   of those VM operations, or moving/eliding the two real closure births.`
+  [batch reference]
+  (try
+    (do
+      (need (and (indexed? batch) (= 3 (length batch)) (all plain? batch)
+                 (= paths (tuple #@(map |($ :path) batch)))) :chain-paths)
+      (def middle (get-in reference [:defs 0]))
+      (def leaf (get-in middle [:defs 0]))
+      (def leaf-frame (check-frame (batch 2) leaf nil))
+      (def middle-frame (check-frame (batch 1) middle (paths 2)))
+      (def root-frame (check-frame (batch 0) reference (paths 1)))
+      (def frames [root-frame middle-frame leaf-frame])
+      (def claims [(root-frame :claim) (middle-frame :claim)])
+      (def slots (map |($ :slotcount) frames))
+      {:ok true :paths paths :guards (tuple #@(range (root-frame :arity)))
+       :arities (table/to-struct (zipcoll paths (map |($ :arity) frames)))
+       :pcs (table/to-struct (zipcoll paths (map |($ :pcs) frames)))
+       :claims claims :events (tuple #@(root-frame :events) #@(middle-frame :events))
+       :slotcounts (table/to-struct (zipcoll paths slots))
+       :stack-slots (sum slots) :stack-frames (length frames) :poll-count (length claims)})
+    ([why] {:ok false :reason (if (keyword? why) why :chain-input)})))
+
+(defn- token [birth index]
+  {:owner (birth :path) :value (birth :id) :pc (birth :pc) :target (birth :target) :index index})
+
+(defn- numeric-args [arity]
+  (tuple #@(array/new-filled arity :number)))
+
+(defn emit
+  `Verify the original bytecode before generating a private C machine entry.
+   :proof retains the VM sites; :sites in the C emission still uses SSA
+   anchors. The C ABI consumes the two distinct, rooted closure identities
+   described by :token-contract. An offline artifact supplies neither
+   closures nor a live adapter. See early-machine-c/emit for the private ABI.`
+  [batch reference]
+  (try
+    (do
+      (def proof (checked (check batch reference)))
+      (def {:claims claims :guards guards :arities arities :events events} proof)
+      (def coverage ((checked (region/token-contract batch root guards claims)) :contract))
+      (def [middle leaf] (tuple/slice paths 1))
+      (def own (token (events 0) (arities root)))
+      (def nested (token (events 2) (arities middle)))
+      (need (= {root [own (assoc nested :index (inc (arities root)))]
+                middle [nested] leaf []}
+               (coverage :frames)) :chain-token-coverage)
+      (def lowered (checked (region/lower-guarded-calls-with-tokens
+                              batch root guards claims {} coverage)))
+      (def signatures (get-in lowered [:selection :signatures]))
+      (each path paths
+        (need (= (numeric-args (arities path)) (get-in signatures [path :args])) :chain-abi)
+        (need (= :number (get-in signatures [path :result])) :chain-abi))
+      (def emitted (checked (emitter/emit lowered root "bender_ssa_machine_chain")))
+      (def expected-sites
+        (tuple #@(map (fn [[path id anchor target]]
+                        {:kind :call :path path :id id :anchor-pc anchor :target target}) claims)))
+      (need (and (= paths (emitted :paths))
+                 (= expected-sites (emitted :sites))
+                 (= (tuple #@(numeric-args (arities root)) :boxed :boxed) (emitted :args)))
+            :chain-abi)
+      (assoc emitted :proof proof :signatures signatures :token-contract coverage))
+    ([why] {:ok false :reason (if (keyword? why) why :chain-input)})))

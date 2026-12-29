@@ -37,14 +37,18 @@
 (defn- coordinate? [n]
   (or (= n -1) (types/natural? n 2147483647)))
 
-(defn- check-reference [graph reference guarded cyclic branch-calls]
+(defn- check-reference [graph reference guarded cyclic call-children]
   (need (plain? reference cyclic) :reference-shape)
   (need (all reference-fields (keys reference)) :reference-metadata)
-  (if branch-calls
+  (if call-children
     (do
-      (need (and (= 2 (length (reference :defs))) (empty? (reference :constants))
-                 (= 0x200000 (band (reference :flags) 0x200000))) :branch-call-defs)
-      (types/identity (assoc reference :defs [] :flags (band (reference :flags) (bnot 0x200000)))))
+      (def children (reference :defs))
+      (def flags (reference :flags))
+      (need (and (indexed? children) (= call-children (length children))
+                 (or (= call-children 1) (empty? (reference :constants)))
+                 (types/natural? flags 2147483647)
+                 (= 0x200000 (band flags 0x200000))) :branch-call-defs)
+      (types/identity (assoc reference :defs [] :flags (band flags (bnot 0x200000)))))
     (types/identity reference))
   # The tag could change how an otherwise matching body is compiled as a callee.
   (need (= 0 (band (reference :flags) 0xffff)) :function-tag)
@@ -64,7 +68,7 @@
     (def op (row :op))
     (when (index-of op ['sig 'res 'prop 'cncl]) (error :suspension))
     (need (or (scaffold op) (vm-control op) (generic-opcodes op)
-              (and branch-calls (or (= 'clo op) (= 'call op) (pushes op)))
+              (and call-children (or (= 'clo op) (= 'call op) (pushes op)))
               (and guarded (immediate op))) :unsupported-opcode)
     (when (= op 'retn) (need (= 4 (row :word)) :raw-symbolic-mismatch))
     (unless cyclic
@@ -89,7 +93,7 @@
 (defn- source-site? [row line column]
   (and (= (row :line) line) (= (row :column) column)))
 
-(defn- check-layout [graph checked reference cyclic branch-calls]
+(defn- check-layout [graph checked reference cyclic lexical-calls]
   (def blocks (graph :blocks))
   (def rows (graph :values))
   (def arity (reference :arity))
@@ -111,11 +115,11 @@
     (def allowed (if cyclic
                    (case op :move {:name true :binding true} :phi {:preds true :binding true}
                      (get extra-fields op {}))
-                    (if (and branch-calls (= :closure op)) {:child-path true}
-                      (get extra-fields op {}))))
-    (when (or (= :capture op) (and (= :closure op) (not branch-calls))) (error :capture))
+                   (if (and lexical-calls (= :closure op)) {:child-path true}
+                     (get extra-fields op {}))))
+    (when (or (= :capture op) (and (= :closure op) (not lexical-calls))) (error :capture))
     (need (or (extra-fields op) (terminal op) (binary op) (and cyclic (= :move op))
-              (and branch-calls (index-of op [:closure :call]))) :unsupported-value)
+              (and lexical-calls (index-of op [:closure :call]))) :unsupported-value)
     (need (and (plain? row cyclic) (all |(or (row-fields $) (allowed $)) (keys row))) :row-metadata)
     (need (<= (row :pc) last-pc) :anchor)
     (case op
@@ -251,7 +255,7 @@
   (check-source reference row pc)
   {:pc pc :anchor-pc anchor :target target})
 
-(defn- match-paths [graph reference grouped flow branch-calls]
+(defn- match-paths [graph reference grouped flow lexical-calls]
   (def definitions (graph :values))
   (def rows (flow :rows))
   (def blocks (graph :blocks))
@@ -396,7 +400,7 @@
   (eachp [id sites] matches
     (unless (empty? sites) (put pcs id (tuple #@(sort sites)))))
   (def result {:ok true :pcs (table/to-struct pcs)})
-  (if branch-calls (assoc result :call-sites (table/to-struct call-sites)) result))
+  (if lexical-calls (assoc result :call-sites (table/to-struct call-sites)) result))
 
 (defn- qualify
   `Qualify one original semantic child graph against its own disasm dictionary.
@@ -407,7 +411,7 @@
   On success :pcs maps semantic row IDs to sorted tuples of original VM PCs.
   Only proven operation and transfer sites are included; virtual rows and
   slot materialization have no entry. Multiple PCs indicate a split return.`
-   [graph reference guarded &opt branch-calls]
+  [graph reference guarded &opt call-children]
   (try
     (do
       (need (plain? graph) :graph-shape)
@@ -418,15 +422,15 @@
                  (indexed? definitions) (<= 1 (length definitions) 256)) :graph-budget)
       (def checked (verifier/verify graph))
       (need (checked :ok) (checked :reason))
-       (def cyclic (and guarded (not branch-calls) (loop-proof/cyclic? blocks)))
+      (def cyclic (and guarded (not call-children) (loop-proof/cyclic? blocks)))
       (when cyclic (need (plain? graph true) :graph-shape))
-       (def flow (check-reference graph reference guarded cyclic branch-calls))
-       (def grouped (check-layout graph checked reference cyclic branch-calls))
+      (def flow (check-reference graph reference guarded cyclic call-children))
+      (def grouped (check-layout graph checked reference cyclic call-children))
       (if cyclic
         (loop-proof/match-cfg graph reference grouped flow
           {:binary binary :immediate immediate :scaffold scaffold
            :literal-token literal-token :check-source check-source})
-         (match-paths graph reference grouped flow branch-calls)))
+        (match-paths graph reference grouped flow call-children)))
     ([reason] {:ok false :reason (if (keyword? reason) reason :admission-input)})))
 
 (defn check [graph reference] (qualify graph reference false))
@@ -447,4 +451,11 @@
    owner must verify the child definitions, branch shape, and closure uses.
    Reports both the semantic SSA anchor and the actual CALL dispatch PC.`
   [graph reference]
-  (qualify graph reference true true))
+  (qualify graph reference true 2))
+
+(defn check-chain-caller
+  `Match a lexical caller with one child definition against its original
+   words. The chain owner checks the child, shape, uses and numeric ABI.
+   Like check-branch-calls, :call-sites separates anchors from dispatch PCs.`
+  [graph reference]
+  (qualify graph reference true 1))
