@@ -1,0 +1,204 @@
+# AI-authored AArch64 instruction selection for a checked physical CFG.
+
+(def- arithmetic {:add "fadd" :sub "fsub" :mul "fmul" :div "fdiv"})
+(def- comparison {:lt "mi" :eq "eq" :gt "gt" :lte "ls" :gte "ge" :neq "ne"})
+
+# IEEE non-NaN encodings and these three Bender NANBOX64 values are the
+# only encodings synthesized by the body. The C unit asserts the ABI tags.
+(def- nil-bits (string/from-bytes 0xff 0xf8 0x80 0 0 0 0 1))
+(def- false-bits (string/from-bytes 0xff 0xf9 0 0 0 0 0 0))
+(def- true-bits (string/from-bytes 0xff 0xf9 0 0 0 0 0 1))
+
+(defn- address [offset] (string "[sp, #" offset "]"))
+
+(defn- immediate [line bits]
+  # Always load the exact bit pattern, without decimal FP or a literal pool.
+  (line "movz x16, #" (+ (* 256 (bits 6)) (bits 7)))
+  (for i 0 3
+    (def j (- 4 (* 2 i)))
+    (def word (+ (* 256 (bits j)) (bits (inc j))))
+    (unless (zero? word)
+      (line "movk x16, #" word ", lsl #" (* 16 (inc i))))))
+
+(defn- floating? [home] (= :fp (home :class)))
+
+(defn- read-bits [line home]
+  (case (home :kind)
+    :stack (line "ldr x16, " (address (home :offset)))
+    :register (line (if (floating? home) "fmov" "mov") " x16, " (home :reg))))
+
+(defn- write-bits [line home]
+  (case (home :kind)
+    :stack (line "str x16, " (address (home :offset)))
+    :register (line (if (floating? home) "fmov" "mov") " " (home :reg) ", x16")))
+
+(defn- move-home [line src dst]
+  (cond
+    (= src dst) nil
+    (and (= :stack (src :kind)) (= :stack (dst :kind)))
+    (do (read-bits line src) (write-bits line dst))
+    (= :stack (src :kind)) (line "ldr " (dst :reg) ", " (address (src :offset)))
+    (= :stack (dst :kind)) (line "str " (src :reg) ", " (address (dst :offset)))
+    (line (if (floating? dst) "fmov" "mov") " " (dst :reg) ", " (src :reg))))
+
+(defn- require-number [line miss bits]
+  (line "and x17, " bits ", #0x7fffffffffffffff")
+  (line "movz x8, #0x7ff0, lsl #48")
+  (line "cmp x17, x8")
+  (line "b.ls 1f")
+  (line "b " miss)
+  (line "1:"))
+
+(defn- edge-copies [ins]
+  (filter |(or (not= ($ :op) :move) (not= ($ :from) ($ :to))) (ins :parallel)))
+
+(defn snapshot-slots [cfg]
+  (var largest 1)
+  (each block (cfg :blocks)
+    (each ins (block :instructions)
+      (when (= :parallel-copy (ins :op))
+        (set largest (max largest (length (edge-copies ins)))))))
+  (if (> largest 1) largest 0))
+
+(defn- simultaneous [line miss copies snapshot]
+  (case (length copies)
+    0 nil
+    1 (let [{:from src :to dst :op op} (first copies)]
+        (if (= :move op)
+          (move-home line src dst)
+          (do
+            (read-bits line src)
+            (when (= :unbox-number op) (require-number line miss "x16"))
+            (write-bits line dst))))
+    (do
+      # A private, reused snapshot area also handles reg/stack cycles.
+      # Read and validate all sources before writing any destination.
+      (eachp [i move] copies
+        (read-bits line (move :from))
+        (when (= :unbox-number (move :op)) (require-number line miss "x16"))
+        (line "str x16, " (address (+ snapshot (* i 8)))))
+      (eachp [i move] copies
+        (line "ldr x16, " (address (+ snapshot (* i 8))))
+        (write-bits line (move :to))))))
+
+(defn- incoming [args frame]
+  # Private AAPCS64 leaf: x0 is the status pointer. All user args are
+  # double or uint64_t, so stack slots are eight bytes on Darwin and ELF.
+  (var gp 1)
+  (var fp 0)
+  (var offset frame)
+  (map (fn [kind]
+         (cond
+           (and (= :number kind) (< fp 8))
+           (let [r fp] (++ fp) {:kind :register :class :fp :reg (keyword (string "d" r))})
+           (and (= :boxed kind) (< gp 8))
+           (let [r gp] (++ gp) {:kind :register :class :gp :reg (keyword (string "x" r))})
+           (let [byte offset] (+= offset 8) {:kind :stack :offset byte})))
+       args))
+
+(defn- scalar [line miss ins]
+  (def {:op op :scalar p :literal literal} ins)
+  (unless (and (= :const op) (or (function? (literal :value)) (cfunction? (literal :value))))
+    (each {:home home :reg r} (p :loads) (line "ldr " r ", " (address (home :offset))))
+    (def inputs (p :inputs))
+    (def left (get inputs 0))
+    (def right (get inputs 1))
+    (def dst (p :output))
+    (cond
+      (= :const op)
+      (do
+        (def value (literal :value))
+        (immediate line (cond (number? value) (literal :number-bits)
+                              (nil? value) nil-bits
+                              value true-bits
+                              false-bits))
+        (line (if (= :number (literal :storage)) "fmov" "mov") " " dst ", x16"))
+      (= :move op)
+      (unless (= left dst)
+        (line (if (= :number (get-in ins [:uses 0 :storage])) "fmov" "mov") " " dst ", " left))
+      (= :box-number op) (line "fmov " dst ", " left)
+      (= :unbox-number op)
+      (do (require-number line miss left) (line "fmov " dst ", " left))
+      (arithmetic op)
+      (do
+        (when (= :div op)
+          (line "fmov x16, " right)
+          (line "lsl x16, x16, #1") # +0 and -0
+          (line "cbnz x16, 1f")
+          (line "b " miss)
+          (line "1:"))
+        (line (arithmetic op) " " dst ", " left ", " right)
+        (line "fmov x16, " dst)
+        (require-number line miss "x16"))
+      (comparison op)
+      (do
+        (line "fcmp " left ", " right)
+        (line "cset " dst ", " (comparison op))
+        (line "movk " dst ", #0xfff9, lsl #48")))
+    (each {:home home :reg r} (p :stores) (line "str " r ", " (address (home :offset))))))
+
+(defn- branch [line ins block-label]
+  (def [yes no] (ins :targets))
+  (when (= :boxed (get-in ins [:uses 0 :storage]))
+    (def p (ins :scalar))
+    (each {:home home :reg r} (p :loads) (line "ldr " r ", " (address (home :offset))))
+    (def test (get-in p [:inputs 0]))
+    # Bender truthiness: nil and false are false, including their tag
+    # families; numeric zero is true. Tests branch only to nearby labels.
+    (line "lsr x16, " test ", #47")
+    (line "movz w17, #0xfff1")
+    (line "movk w17, #1, lsl #16")
+    (line "cmp w16, w17")
+    (line "b.eq 2f")
+    (line "add w17, w17, #1")
+    (line "cmp w16, w17")
+    (line "b.ne 1f")
+    (line "tbnz " test ", #0, 1f")
+    (line "2:")
+    (line "b " (block-label no))
+    (line "1:"))
+  (line "b " (block-label yes)))
+
+(defn emit [cfg name args spill-bytes frame]
+  (def text @"")
+  (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
+  (defn line [& pieces] (out "\t" #@pieces))
+  (defn block-label [id] (string name "_" id))
+  (def miss (block-label "miss"))
+  (def exit (block-label "exit"))
+  (def inputs (incoming args frame))
+  (out ".text")
+  (out ".p2align 2")
+  (out name ":")
+  (out ".cfi_startproc")
+  (unless (zero? frame)
+    (line "movz x17, #" frame)
+    (line "sub sp, sp, x17")
+    (out ".cfi_def_cfa_offset " frame))
+  (each id (cfg :order)
+    (out (block-label id) ":")
+    (each ins (get-in cfg [:blocks id :instructions])
+      (case (ins :op)
+        :entry
+        (each {:from src :to dst} (ins :after)
+          (move-home line (inputs ((src :location) 1)) dst))
+        :return
+        (do
+          (move-home line (get-in ins [:before 0 :from]) {:kind :register :class :fp :reg :d0})
+          (line "mov w16, #1")
+          (line "str w16, [x0]")
+          (line "b " exit))
+        :branch (branch line ins block-label)
+        :jump (line "b " (block-label ((ins :targets) 0)))
+        :parallel-copy (simultaneous line miss (edge-copies ins) spill-bytes)
+        (scalar line miss ins))))
+  (out miss ":")
+  (line "fmov d0, xzr")
+  (out exit ":")
+  (unless (zero? frame)
+    (line "movz x17, #" frame)
+    (line "add sp, sp, x17")
+    (out ".cfi_def_cfa_offset 0"))
+  (line "ret")
+  (out ".cfi_endproc")
+  (string text))
