@@ -22,7 +22,7 @@
        (= (get a :max-arity) (get b :max-arity))
        (= (get a :vararg) (get b :vararg))))
 
-(defn register-def [d source path &opt real-channel]
+(defn register-def [d source path &opt real-channel semantic-by-path]
   (def id next-id)
   (++ next-id)
   (def name (string (or (d :name) (string "<anon-" id ">"))))
@@ -38,15 +38,19 @@
     (if (and other (same-arity-shape? ((defs other) :d) d))
       (set dup-of other)
       (unless (get entry mine) (put entry mine id))))
-  (array/push defs @{:d d :name name
-                     # AI-authored: which channel registered this def. The
-                     # linked-kernel tier (emit-native-lib) needs the REAL
-                     # module function's exact bytecode, not the analysis copy.
-                     :real (truthy? real-channel)
-                     :hint (if dup-of nil hint)
-                     :profiled (if dup-of nil profiled)
-                     :source source
-                     :name-duplicate dup-of})
+  (def info @{:d d :name name
+              # AI-authored: which channel registered this def. The
+              # linked-kernel tier (emit-native-lib) needs the REAL
+              # module function's exact bytecode, not the analysis copy.
+              :real (truthy? real-channel)
+              :hint (if dup-of nil hint)
+              :profiled (if dup-of nil profiled)
+              :source source
+              :name-duplicate dup-of})
+  # Captures describe this exact disassembly, so they stay on its row even
+  # when the name bucket uses a different (real import or analysis) row.
+  (when semantic-by-path (put info :semantic-ssa (get semantic-by-path path)))
+  (array/push defs info)
   (when dup-of
     (def canon (get defs dup-of))
     (when (and hint (nil? (get canon :hint))) (put canon :hint hint))
@@ -61,6 +65,6 @@
   # each subtree occupies one contiguous range
   (var childidx 0)
   (each child (or (d :defs) @[])
-    (register-def child source (string path "/" childidx) real-channel)
+    (register-def child source (string path "/" childidx) real-channel semantic-by-path)
     (++ childidx))
   id)

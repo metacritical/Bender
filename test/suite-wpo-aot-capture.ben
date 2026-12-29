@@ -1,0 +1,133 @@
+# AI-authored production callgraph semantic SSA regression.
+(import ./helper :prefix "" :exit true)
+(import ../tools/callgraph-state :as state)
+(import ../tools/callgraph-units :as units)
+(import ../tools/wpo/early-verify :as verify)
+(start-suite)
+
+(def dir (fresh-root "bender-aot-capture"))
+(array/push scratch-roots dir)
+(def machine-setting (os/getenv "BENDER_WPO_AOT_MACHINE"))
+(def wpo-setting (os/getenv "BENDER_WPO_PGO"))
+
+(defn analyze [name text]
+  (def source (string dir "/" name ".ben"))
+  (spit source text)
+  (units/analyze-unit source)
+  source)
+
+(defn rows [source &opt name]
+  (filter |(and (= source ($ :source)) (if name (= name ($ :name)) true)) state/defs))
+
+(defn graphs [source]
+  (filter identity (map |($ :semantic-ssa) (rows source))))
+
+(defn no-sink? [source]
+  (nil? (table/rawget (get state/unit-envs source) :wpo-ssa)))
+
+(defn op [graph opcode]
+  (find |(= opcode ($ :op)) (get graph :values [])))
+
+(def program
+  `(if true nil (fn unused [gone] gone))
+   (defn outer [owner]
+     [(fn peer [left] (+ owner left)) (fn peer [right] (* owner right))])
+   (defn refused [f xs] (f (splice xs)))
+   [outer refused]
+`)
+
+(os/setenv "BENDER_WPO_PGO" "0")
+(os/setenv "BENDER_WPO_AOT_MACHINE" "1")
+(def no-wpo (analyze "no-wpo" program))
+(assert (and (not (empty? (rows no-wpo))) (empty? (graphs no-wpo)))
+        "machine opt-in alone does not capture")
+
+(os/setenv "BENDER_WPO_PGO" "1")
+(os/setenv "BENDER_WPO_AOT_MACHINE" "0")
+(def no-machine (analyze "no-machine" program))
+(assert (and (not (empty? (rows no-machine))) (empty? (graphs no-machine)))
+        "WPO alone does not capture")
+
+(os/setenv "BENDER_WPO_AOT_MACHINE" "1")
+(def opted-in (analyze "opted-in" program))
+(def captured (graphs opted-in))
+(assert (deep= @[[] [0] [0 0] [0 1] [1]] (map |($ :path) captured))
+        "each registered graph follows the finalized disassembly tree after pruning")
+(assert (all |(= opted-in ($ :source)) captured)
+        "captures retain their compiler source")
+(def [left right] (map |($ :semantic-ssa) (rows opted-in "peer")))
+(assert (deep= @['left 'right] (map |(get (op $ :param) :name) [left right]))
+        "same-named closures on the same source line receive their individual captures")
+(assert (and (get (verify/verify left) :ok) (get (verify/verify right) :ok)
+             (op left :add) (op right :mul))
+        "eligible graphs preserve compiler SSA operations")
+(assert (= :special-form (get-in (first (rows opted-in "refused")) [:semantic-ssa :refusal]))
+        "unsupported graphs preserve the original compiler refusal")
+(assert (no-sink? opted-in) "unit environments do not retain the capture sink")
+
+(def module-source (string dir "/aot-imported.ben"))
+(spit module-source
+  `(defn seed [] 12)
+   (defn imported [n] (+ n (seed)))
+   [seed imported]
+`)
+(analyze "importer" "(import ./aot-imported :as M)\n(M/imported 7)")
+(units/analyze-unit module-source)
+(def [real analysis] (rows module-source "imported"))
+(assert (and (get real :real) (nil? (get real :semantic-ssa))
+             (= real (get state/defs (get analysis :name-duplicate)))
+             (= [1] (get-in analysis [:semantic-ssa :path])))
+        "collapse keeps the graph on its exact analysis row, off the real import")
+
+(spit (string dir "/aot-expansion.ben")
+  `(def hits @[])
+   (defmacro offset [x]
+     (def env (fiber/getenv (fiber/current)))
+     (array/push hits (get env :wpo-ssa))
+     (compile '(fn unrelated [p] (- p p)) env "macro-inner-compile")
+     (put env :wpo-ssa @[])
+     (tuple + x 7))
+   (defmacro bind-fallback []
+     '(do (def from-expanded (fn retried [x] (M/offset x))) nil))
+`)
+(def macro-source
+  (analyze "macro-source"
+    "(import ./aot-expansion :as M)\n(defn generated [x] (M/offset x))\ngenerated"))
+(def hits (get-in (get state/unit-envs macro-source) ['M/hits :value]))
+(assert (= 1 (length hits)) "the existing macro expansion executes exactly once")
+(assert (deep= @[macro-source macro-source] (map |($ :source) (graphs macro-source)))
+        "nested compiler publications in an imported macro do not escape into the registry")
+(assert (no-sink? macro-source) "even a replaced compiler sink is removed from the saved env")
+
+(array/clear hits)
+(def retried
+  (analyze "retry"
+    "(import ./aot-expansion :as M)\n(M/bind-fallback)\n(from-expanded 3)"))
+(assert (and (= 2 (length hits)) (array? (hits 0)) (array? (hits 1)) (not= (hits 0) (hits 1)))
+        "the normal spliced-stream retry gets a fresh sink")
+(assert (deep= @[retried retried] (map |($ :source) (graphs retried)))
+        "the successful retry supplies the registered disassembly and graphs")
+(assert (no-sink? retried) "the successful retry leaves no sink")
+
+(def over-budget
+  (analyze "function-budget"
+    (string "(import ./aot-expansion :as M)\n(print (fn actual [x] (M/offset x)))\n"
+            (string/repeat "(print (fn actual [x] x))\n" 1024))))
+(assert (and (> (length (rows over-budget "actual")) 1)
+             (deep= @[:function-budget] (map |($ :refusal) (graphs over-budget))))
+        "a nested compile cannot backfill missing graphs after outer capture exhausts its budget")
+
+(def failure (analyze "failed" "(fn [x] (+ x 1))\nunknown-aot-capture-binding"))
+(assert (and (empty? (rows failure)) (no-sink? failure)
+             (find |(= ["uncompiled" failure] (tuple/slice $ 0 2)) state/edges))
+        "failed compilation retains the uncompiled diagnostic and removes its sink")
+
+(def same-file
+  (analyze "same-file" "(defmacro offset [x] (tuple + x 7))\n(defn gated [x] (offset x))\ngated"))
+(assert (and (not (empty? (rows same-file "gated"))) (empty? (graphs same-file))
+             (no-sink? same-file))
+        "same-file macro mode compiles normally without a capture")
+
+(os/setenv "BENDER_WPO_AOT_MACHINE" machine-setting)
+(os/setenv "BENDER_WPO_PGO" wpo-setting)
+(end-suite)
