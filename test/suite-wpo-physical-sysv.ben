@@ -5,6 +5,7 @@
 # or macOS (including Rosetta); without BENDER_MACHINE_BUILD, run plan checks.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/early-admit :as admit)
+(import ../tools/wpo/early-plan :as early)
 (import ../tools/wpo/physical-cfg :as physical)
 (import ../tools/wpo/physical-sysv :as sysv)
 (import ../tools/wpo/early-machine-c :as portable)
@@ -228,6 +229,44 @@
 (assert (= [{:kind :poll :path [0] :edge [latch header] :pc pc}] (loop-artifact :sites)))
 (assert (not ((sysv/emit loop-plan) :ok)) "the ordinary emitter still refuses loops")
 
+# The boxed condition dies before the poll; each arm seeds the numeric loop
+# differently. Use the portable planner to get VM-trained hints on any host.
+(def trained-source `
+  (fn [condition n]
+    (var sum (if condition 10 20))
+    (var i 0)
+    (while (< i n)
+      (set sum (+ sum i))
+      (set i (+ i 1)))
+    sum)
+`)
+(defn trained-hints []
+  (def option "BENDER_WPO_MACHINE_C")
+  (def previous (os/getenv option))
+  (defer (os/setenv option previous)
+    (os/setenv option "1")
+    (def static (checked (early/build trained-source [] [])))
+    (def evidence (early/train static (array/new-filled 64 [false 3])))
+    (def trained (checked (early/build trained-source [] [] evidence)))
+    (get-in trained [:guards :loop :selection :branch-hints])))
+(def trained-loop (checked (captured-plan trained-source [:boxed :number] nil nil true)))
+(def hints (trained-hints))
+(def boxed-block
+  (find (fn [block]
+          (def branch (last (block :instructions)))
+          (and (= :branch (branch :op)) (= :boxed (get-in branch [:uses 0 :storage]))))
+        (get-in trained-loop [:cfg :blocks])))
+(assert (false? (hints (boxed-block :id))) "training selects the boxed branch's false successor")
+(def trained-artifact
+  (checked (sysv/emit-deferred (assoc-in (dissoc trained-loop :polls) [:cfg :branch-hints] hints)
+             (trained-loop :polls) "bender_ssa_sysv_trained")))
+(def [boxed-yes boxed-no] (boxed-block :succ))
+(def trained-body "Lbender_ssa_sysv_trained_raw_")
+(assert (string/find (string "\tjz 2f\n\t1:\n\tjmp " trained-body boxed-yes
+                             "\n\t2:\n" trained-body boxed-no ":\n")
+                     (trained-artifact :assembly))
+        "the boxed false case falls through and the true case jumps")
+
 (defn deferred-refused [plan polls message]
   (def result (sysv/emit-deferred plan polls))
   (assert (and (false? (result :ok)) (nil? (result :c)))
@@ -248,7 +287,9 @@
       (assoc-in [:cfg :blocks (exit-block :id) :succ] [header])
       (assoc-in [:cfg :blocks (exit-block :id) :instructions (dec (length (exit-block :instructions)))]
         (assoc (dissoc exit-return :fixed-uses :before :after) :op :jump :uses [] :inputs [] :targets [header]))))
-(deferred-refused bypass loop-polls "a CFG cycle can bypass the declared poll")
+(def bypass-result (sysv/emit-deferred bypass loop-polls))
+(assert (= {:ok false :reason :machine-c-cycle} bypass-result)
+        (string "a CFG cycle can bypass the declared poll: " (describe bypass-result)))
 
 (when-let [build (os/getenv "BENDER_MACHINE_BUILD")]
   (assert (and (has-value? [:macos :linux] (os/which))
@@ -257,9 +298,9 @@
           "native differential needs x86-64 Linux or macOS")
   (def scratch (fresh-root "bender-physical-sysv"))
   (array/push scratch-roots scratch)
-  (def artifacts [leaf constant alias-leaf comparisons reused copies spill mixed loop-artifact])
+  (def artifacts [leaf constant alias-leaf comparisons reused copies spill mixed loop-artifact trained-artifact])
   (def sources [leaf-source constant-source alias-source compare-source reused-source copies-source
-                spill-source mixed-source loop-source])
+                spill-source mixed-source loop-source trained-source])
   (def files (map (fn [artifact]
                     (def path (string scratch "/" (artifact :symbol) ".c"))
                     (spit path (artifact :c))
