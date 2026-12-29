@@ -5,7 +5,8 @@
 (import ./early-machine-entry :as live)
 
 (defn prepare [id d]
-  (fn [out site]
+  (fn [write-line site]
+    (defn out [& parts] (write-line (string #@parts)))
     (def spans (span/plan d))
     (when (empty? spans) (break nil))
     (def tag (string "nx_" id))
