@@ -46,6 +46,75 @@
 (defn- bytes [slot] (string "nxls_y" slot "_"))
 (defn- byte? [slot] (string "nxls_by" slot "_"))
 
+# AI-authored: share the S32 endpoint proof, but use it only for the index
+# in the existing boxed-element path. In-range writes neither invalidate
+# receiver metadata nor cache any contents, including across backing aliases.
+(def- induction
+  (if (= "1" (os/getenv "BENDER_WPO_ARRAY_INDUCTION"))
+    (require "./native-loop-strip-induction")))
+
+(defn- induction-fn [sym] (get-in induction [sym :value]))
+
+(defn- induction-access [p pc]
+  (def row ((p :rows) pc))
+  (def op (row :op))
+  (def args (row :args))
+  (def read? (if (= op 'call1) true (if (= op 'in) true (= op 'get))))
+  (when (if read? (not (get (p :cread) pc)) (= op 'put))
+    (def recv (args (if read? 1 0)))
+    (def kind ((p :receivers) recv))
+    (when (if (= kind :arr) true (= kind :seq))
+      (when (if (= kind ((p :guards) recv))
+              (if (get (p :dyn) recv) false (not (has-value? (p :written) recv)))
+              false)
+        [recv (args (if read? 2 1))]))))
+
+(defn prepare-induction [out plans hs tag typed?]
+  (when (if induction (not (dyn :native-machine-strips)) false)
+    (def counter (string "nxls_" tag "_array_inducted_"))
+    (var found false)
+    (var i 0)
+    (while (< i (length hs))
+      (def p (plans (hs i)))
+      (when (if (p :records) nil (not (typed? p)))
+        (def access (fn [pc] (induction-access p pc)))
+        (def outer ((induction-fn 'plan) p access true))
+        (def nested ((induction-fn 'nested-plan) p access true))
+        (when (if outer true nested)
+          (put p :array-induction outer)
+          (put p :array-nested-induction nested)
+          (put p :array-induction-counter counter)
+          (set found true)))
+      (++ i))
+    (when found
+      ((induction-fn 'support-once) out)
+      (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE")
+      (out "static unsigned long " counter ";")
+      (out "static void __attribute__((destructor)) " counter "report(void) {")
+      (out "  fprintf(stderr, \"array-strip: inducted=%lu\\n\", " counter ");")
+      (out "}\n#endif"))))
+
+(defn induction-body [p]
+  (when (p :array-induction-counter)
+    (put p :nested-induction (if (p :bytes) nil (p :array-nested-induction)))
+    (if (p :bytes) nil
+      (if (p :array-induction) ((induction-fn 'advance) (p :array-induction))))))
+
+(defn induction-entry [out p]
+  (if (p :bytes) nil
+    (if (p :array-induction) ((induction-fn 'entry) out (p :array-induction)))))
+
+(defn- induction-index [out p pc]
+  (when (if (p :array-induction-counter) (not (p :bytes)) false)
+    (def outer (get-in p [:array-induction :sites pc]))
+    (def nested (get-in p [:array-nested-induction :sites pc]))
+    (when (if outer true nested)
+      (out "  /* array induction index */")
+      (if outer ((induction-fn 'index-expr) outer) ((induction-fn 'nested-index) nested)))))
+
+(defn- induction-hit [out p]
+  (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n  ++" (p :array-induction-counter) ";\n#endif"))
+
 # AI-authored (Phase 3h step 5): a receiver may be a constant or upvalue
 # handle (tools/native-loop-strip-call.ben) read into a C local at entry.
 (defn- recv-value [p slot]
@@ -180,11 +249,13 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
   (def args (row :args))
   (def recv (args 1))
   (out "{")
-  (def ix (if (if (= op 'inim) true (if (= op 'geti) true (= op 'calli)))
-            (do (imm-guard out p pc (string (args 2)) recv xb)
-                (string (args 2)))
-            (do (index-guard out (local (args 2) :num) recv xb (known? p pc (args 2)) (bounds/free? p pc recv))
-                "nxls_ix_")))
+  (def induced (induction-index out p pc))
+  (def ix (if induced induced
+            (if (if (= op 'inim) true (if (= op 'geti) true (= op 'calli)))
+              (do (imm-guard out p pc (string (args 2)) recv xb)
+                  (string (args 2)))
+              (do (index-guard out (local (args 2) :num) recv xb (known? p pc (args 2)) (bounds/free? p pc recv))
+                  "nxls_ix_"))))
   # A byte element is an integer number (bender_wrap_integer of the byte).
   (out "  double nxls_rv_;")
   (if (p :bytes)
@@ -211,6 +282,7 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
     # reach-mode?); a vectorized typed strip still checks its chunk here.
      (charge-call out p xb))
   (out "  " (local (args 0) :num) " = nxls_rv_;")
+  (if induced (induction-hit out p))
   (out "}"))
 
 (defn- set-container [out p dst v]
@@ -287,10 +359,15 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
   # is exactly the index check and the store (no barrier). NXLS_DIRECT_PUT is
   # 0 where that helper takes its barrier path or under the commit probe.
   (out "if (NXLS_DIRECT_PUT) {")
-  (if (= 'put (row :op))
-    (index-guard out (local (args 1) :num) recv xb (known? p pc (args 1)) (bounds/free? p pc recv))
-    (imm-guard out p pc (string (args 2)) recv xb))
-  (out "  ((Bender *)" (elems recv) ")[" (if (= 'put (row :op)) "nxls_ix_" (string (args 2))) "] = bender_wrap_number(" val ");")
+  (def induced (induction-index out p pc))
+  (def ix (if induced induced
+            (if (= 'put (row :op))
+              (do (index-guard out (local (args 1) :num) recv xb (known? p pc (args 1)) (bounds/free? p pc recv))
+                  "nxls_ix_")
+              (do (imm-guard out p pc (string (args 2)) recv xb)
+                  (string (args 2))))))
+  (out "  ((Bender *)" (elems recv) ")[" ix "] = bender_wrap_number(" val ");")
+  (if induced (induction-hit out p))
   (out "} else {")
   (if (= 'put (row :op))
     (out "if (!NXLS_ARRAY_PUT(" ds ", bender_wrap_number(" (local (args 1) :num) "), bender_wrap_number("

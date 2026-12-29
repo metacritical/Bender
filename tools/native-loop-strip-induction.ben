@@ -1,10 +1,11 @@
-# AI-authored induction bounds for guarded scalar S32 vector strips.
+# AI-authored induction bounds for guarded scalar array and S32 vector strips.
 #
 # At strip entry, establish 0 <= left <= right. On the header's true edge,
 # 0 <= left <= right - 1. The old left and right - 1 are strictly below
 # right; left + 1 and right may equal right. Check the largest possible key
 # for each receiver against its length.
-# Every latch must carry left + 1 and either right or right - 1, so the
+# Every latch must carry left + 1 and/or right - 1 (the opposite endpoint
+# may stay invariant), so the
 # initial right still bounds every later iteration, including after an
 # in-place poll refill. The terminating iteration does not enter the body.
 #
@@ -29,17 +30,20 @@
     (++ pc))
   (if valid (has-value? ((rows l) :successors) h) false))
 
-(defn- endpoints [rows h l numeric?]
-  (def cmp (rows h))
+(defn- endpoints [rows h l numeric? ordinary?]
+  (def compare-row (rows h))
   (def branch (rows (+ h 1)))
-  (def op (cmp :op))
-  (def sides (cmp :uses))
+  (def op (compare-row :op))
+  (def immediate? (if ordinary? (if (= op 'gtim) true (= op 'ltim)) false))
+  (def ascending? (if (= op 'lt) true (= op 'ltim)))
+  (def literal (if immediate? ((compare-row :args) 2)))
+  (def sides (compare-row :uses))
   (def jumps (branch :successors))
   (when
     (if (< (+ h 1) l)
-      (if (if (= op 'lt) true (= op 'gt))
+      (if (if immediate? (<= 0 literal 2147483647) (if (= op 'lt) true (= op 'gt)))
         (if (= 'jmpno (branch :op))
-          (if (= (first (cmp :defs)) (first (branch :uses)))
+          (if (= (first (compare-row :defs)) (first (branch :uses)))
             (if (= (first jumps) (+ h 2))
               (not (<= h (jumps 1) l))
               false)
@@ -47,14 +51,14 @@
           false)
         false)
       false)
-    (def left (sides (if (= op 'lt) 0 1)))
-    (def right (sides (if (= op 'lt) 1 0)))
-    (def condition (first (cmp :defs)))
+    (def left (if ascending? (sides 0) (if immediate? nil (sides 1))))
+    (def right (if ascending? (if immediate? nil (sides 1)) (sides 0)))
+    (def condition (first (compare-row :defs)))
     (when (if (not= left right)
             (if (if (= left condition) true (= right condition)) false
-               (if (numeric? left) (numeric? right) false))
-            false)
-      [left right])))
+                (if (if left (numeric? left) true) (if right (numeric? right) true) false))
+             false)
+       [left right literal])))
 
 (defn- result [row facts]
   (def op (row :op))
@@ -94,12 +98,15 @@
         (++ i)))
     (put incoming target (table/clone facts))))
 
-(defn- prove [rows h l numeric? access]
-  (def pair (endpoints rows h l numeric?))
+(defn- prove [rows h l numeric? access ordinary?]
+  (def pair (endpoints rows h l numeric? ordinary?))
   (when (if pair (edges? rows h l) false)
-    (def [left right] pair)
+    (def [left right literal] pair)
     (def first-pc (+ h 2))
-    (def incoming @{first-pc @{left :left right :right}})
+    (def initial @{})
+    (if left (put initial left :left))
+    (if right (put initial right :right))
+    (def incoming @{first-pc initial})
     (def sites @{})
     (def bounds @{})
     (var pc first-pc)
@@ -128,24 +135,26 @@
           (++ i)))
       (++ pc))
     (def back (incoming l))
-    (when (if back
-            (if (= :next-left (back left))
-              (if (= :right (back right)) true (= :prev-right (back right)))
-              false)
-            false)
-      (when (not (empty? sites))
-        {:left left :right right :decreases (= :prev-right (back right))
-         :sites sites :bounds bounds}))))
+    (when back
+      (def next-left (if left (back left) :left))
+      (def next-right (if right (back right) :right))
+      (def decreases (= :prev-right next-right))
+      (def advances (= :next-left next-left))
+      (def valid (if advances (if decreases true (= :right next-right))
+                   (if ordinary? (if decreases (= :left next-left) false) false)))
+      (when (if valid (not (empty? sites)) false)
+        (def proof {:left left :right right :decreases decreases :sites sites :bounds bounds})
+        (if ordinary? (merge proof {:array true :holds-left (not advances) :literal literal}) proof)))))
 
 (defn plan
   "Recognize a strict endpoint loop and return the selected S32 index sites.
    `access` identifies a guarded scalar slot-key access as [receiver key]."
-  [p access]
+  [p access &opt ordinary?]
   (when (if (p :vector) false
           (if (p :inner) false
             (if (p :latches) false
               (if (p :calls-cx) false (not (p :fmas))))))
-    (prove (p :rows) (p :H) (p :L) (fn [slot] (= :num ((p :guards) slot))) access)))
+    (prove (p :rows) (p :H) (p :L) (fn [slot] (= :num ((p :guards) slot))) access ordinary?)))
 
 (defn- inner-entry [p h l]
   # The strip has no alternate entry from outside its own region. Within it,
@@ -171,7 +180,7 @@
     (++ pc))
   (if valid {:enter-by-jump enter-by-jump}))
 
-(defn nested-plan [p access]
+(defn nested-plan [p access &opt ordinary?]
   # Inlined calls and fused sites have their own multi-op lowering. The
   # machine-strip emitter can also replace the individual PCs used below.
   (when (if (empty? (get p :inner [])) false
@@ -200,7 +209,7 @@
                      (fn [slot]
                        (def operand (if (= slot first-use) 0 1))
                        (if (= :num (a operand)) (= :num (b operand)) false))
-                     access))
+                      access ordinary?))
         (when proof
           (put headers h (merge proof entry))
           (def pcs (keys (proof :sites)))
@@ -230,6 +239,11 @@
     return 1;
 }``)
 
+(defn support-once [out]
+  (out "#ifndef NXLS_INDUCTION_HELPER\n#define NXLS_INDUCTION_HELPER\n#include <string.h>")
+  (out support)
+  (out "#endif"))
+
 (defn- emit-bounds [out proof right fail annotation]
   (def bounds (proof :bounds))
   (def slots (sort (keys bounds)))
@@ -244,20 +258,32 @@
          length-name ") " fail "; /* " annotation " */")
     (++ i)))
 
+(defn- unpack-endpoints [out proof local left right]
+  (def lslot (proof :left))
+  (def rslot (proof :right))
+  (if (nil? lslot) (out left " = " (string (proof :literal)) ";"))
+  (if (nil? rslot) (out right " = " (string (proof :literal)) ";"))
+  (string (if lslot (string "!nxls_induction_index_(" (local lslot :num) ", &" left ") || "))
+          (if rslot (string "!nxls_induction_index_(" (local rslot :num) ", &" right ") || "))))
+
 (defn entry [out proof]
-  (out "int64_t nxls_ind_left_, nxls_ind_right_;")
-  (out "if (!nxls_induction_index_(bender_unwrap_number(s[" (string (proof :left)) "]), &nxls_ind_left_)"
-       " || !nxls_induction_index_(bender_unwrap_number(s[" (string (proof :right)) "]), &nxls_ind_right_)"
-       " || nxls_ind_left_ > nxls_ind_right_) NXLS_RETURN(-1);")
-  (emit-bounds out proof "nxls_ind_right_" "NXLS_RETURN(-1)" "s32 induction bounds"))
+  (def left "nxls_ind_left_")
+  (def right "nxls_ind_right_")
+  (out "int64_t " left ", " right ";")
+  (def unpack (unpack-endpoints out proof
+                (fn [slot _] (string "bender_unwrap_number(s[" slot "])")) left right))
+  (def annotation (if (proof :array) "array induction bounds" "s32 induction bounds"))
+  (out "if (" unpack left " > " right ") NXLS_RETURN(-1);")
+  (emit-bounds out proof right "NXLS_RETURN(-1)" annotation))
 
 (def index-expr
   {:left "nxls_ind_left_" :right "nxls_ind_right_"
    :next-left "(nxls_ind_left_ + 1)" :prev-right "(nxls_ind_right_ - 1)"})
 
 (defn advance [proof]
-  (if (proof :decreases)
-    "++nxls_ind_left_; --nxls_ind_right_;"
+  (cond
+    (proof :holds-left) "--nxls_ind_right_;"
+    (proof :decreases) "++nxls_ind_left_; --nxls_ind_right_;"
     "++nxls_ind_left_;"))
 
 (defn- inner-left [h] (string "nxls_nind" h "_left_"))
@@ -276,18 +302,21 @@
   (def right (inner-right h))
   # Use the exact same per-body facts as the comparison. The proof of
   # integrality is independent of the runtime S32 and length checks.
-  (def reuse (if (= "1" (os/getenv "BENDER_WPO_NESTED_SHADOW"))
-               (if (facts (proof :left)) (facts (proof :right)))))
+  (def ordinary? (proof :array))
+  (def reuse (if (if ordinary? false (= "1" (os/getenv "BENDER_WPO_NESTED_SHADOW")))
+                (if (facts (proof :left)) (facts (proof :right)))))
   (if reuse
     (do
       (out left " = " (shadow (local (proof :left) :num)) "; /* nested s32 exact shadows */")
       (out right " = " (shadow (local (proof :right) :num)) ";")
       (out "if (" left " < 0 || " right " > INT32_MAX || " left " >= " right
            ") goto " xb "; /* nested s32 induction entry */"))
-    (out "if (!nxls_induction_index_(" (local (proof :left) :num) ", &" left
-         ") || !nxls_induction_index_(" (local (proof :right) :num) ", &" right
-         ") || " left " >= " right ") goto " xb "; /* nested s32 induction entry */"))
-  (emit-bounds out proof right (string "goto " xb) "nested s32 induction bounds")
+    (do
+      (def unpack (unpack-endpoints out proof local left right))
+      (out "if (" unpack left " >= " right ") goto " xb "; /* "
+           (if ordinary? "nested array induction entry" "nested s32 induction entry") " */")))
+  (emit-bounds out proof right (string "goto " xb)
+    (if ordinary? "nested array induction bounds" "nested s32 induction bounds"))
   (if reuse (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n++nxls_nested_shadows_;\n#endif")))
 
 (defn nested-index [site]
@@ -299,5 +328,5 @@
     (string "(" (inner-right h) " - 1)")))
 
 (defn nested-advance [out h proof]
-  (out "++" (inner-left h) ";")
+  (if (proof :holds-left) nil (out "++" (inner-left h) ";"))
   (if (proof :decreases) (out "--" (inner-right h) ";")))

@@ -1,0 +1,113 @@
+# AI-authored planning and C-emission tests over real decoded bytecode.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def previous (os/getenv "BENDER_WPO_ARRAY_INDUCTION"))
+(os/setenv "BENDER_WPO_ARRAY_INDUCTION" "1")
+(def strip (require "../tools/native-loop-strip"))
+(os/setenv "BENDER_WPO_ARRAY_INDUCTION" previous)
+
+(def marker "/* array induction index */")
+(defn emit-fixture [f]
+  (def plans ((get-in strip ['plan :value]) (disasm f) (fn [_] true) {}))
+  (def c @"")
+  ((get-in strip ['emit-functions :value])
+   (fn [& xs] (buffer/push-string c #@xs "\n")) plans "array_test" true)
+  (assert (not (empty? plans)) "the fixture should admit a general strip")
+  [plans (string c)])
+
+(defn plan-with [plans field]
+  (find (fn [p] (p field)) (values plans)))
+
+(def ascending
+  (fn [source target i end]
+    (var j i)
+    (while (< j end)
+      (def next-j (+ j 1))
+      (put target j (in source next-j))
+      (set j next-j))
+    j))
+(def [ascending-plans ascending-c] (emit-fixture ascending))
+(def outer ((plan-with ascending-plans :array-induction) :array-induction))
+(assert (= 2 (length (outer :sites))))
+(assert (= :inclusive (get-in outer [:bounds 0])))
+(assert (= :exclusive (get-in outer [:bounds 1])))
+(assert (string/find "nxls_ind_right_ >= nxls_n0_" ascending-c))
+(assert (string/find "nxls_ind_right_ - 1 >= nxls_n1_" ascending-c))
+(assert (string/find "bender_checktype(nxls_el_, BENDER_NUMBER)" ascending-c))
+(assert (string/find "if (NXLS_DIRECT_PUT) {\n  /* array induction index */" ascending-c))
+(assert (string/find "} else {\nif (!NXLS_ARRAY_PUT(" ascending-c))
+(assert (string/find "array-strip: inducted=%lu" ascending-c))
+
+(def countdown
+  (fn [a high rounds]
+    (var pass 0)
+    (while (< pass rounds)
+      (var j high)
+      (while (> j 0)
+        (def next-j (- j 1))
+        (put a next-j (a j))
+        (set j next-j))
+      (++ pass))
+    pass))
+(def [nested-plans nested-c] (emit-fixture countdown))
+(def nest (plan-with nested-plans :array-nested-induction))
+(def nested (nest :array-nested-induction))
+(def h (first (keys (nested :headers))))
+(def inner ((nested :headers) h))
+(assert (inner :holds-left))
+(assert (inner :decreases))
+(assert (= 0 (inner :literal)))
+(def kinds (map (fn [site] (site 1)) (values (nested :sites))))
+(assert (= 2 (length kinds)))
+(assert (has-value? kinds :right))
+(assert (has-value? kinds :prev-right))
+(def stem (string "nxls_nind" h))
+(def body (+ h 2))
+(def cold-label (string "nxls_xb_" (nest :H) "_" body "_"))
+(assert (string/find (string "goto " cold-label "; /* nested array induction entry */") nested-c))
+(assert (string/find (string "goto " cold-label "; /* nested array induction bounds */") nested-c))
+(assert (string/find (string "NXLS_RETURN(" body ");") (string/slice nested-c (string/find (string cold-label ":;") nested-c))))
+(assert (string/find (string "--" stem "_right_;\nNXLS_TICK(); NXLS_EDGE();") nested-c))
+(assert (not (string/find (string "++" stem "_left_") nested-c)))
+(assert (string/find (string "Bender nxls_el_ = nxls_e0_[" stem "_right_];\n"
+                            "  if (!bender_checktype(nxls_el_, BENDER_NUMBER)) goto ")
+                     nested-c))
+# The successful container call charges its original poll before the probe.
+(assert (string/find "nxls_done_++;\n  nxls_d" nested-c))
+(assert (string/find "++nxls_array_test_array_inducted_;" nested-c))
+
+(defn no-induction [f]
+  (def [plans c] (emit-fixture f))
+  (assert (nil? (plan-with plans :array-induction)))
+  (assert (nil? (plan-with plans :array-nested-induction)))
+  (assert (not (string/find marker c))))
+
+# A mixed-step merge cannot establish the induction update at its latch.
+(no-induction (fn [a high]
+  (var j high)
+  (while (> j 0)
+    (put a j (+ 1 (in a j)))
+    (when (= j 2) (-- j))
+    (-- j))
+  j))
+
+# A non-strict comparison does not imply right - 1 is nonnegative.
+(no-induction (fn [a low high]
+  (var j high)
+  (while (>= j low)
+    (def next-j (- j 1))
+    (put a next-j (in a j))
+    (set j next-j))
+  j))
+
+# A receiver overwritten in the region cannot reuse entry metadata.
+(no-induction (fn [a]
+  (var receiver a)
+  (var j 0)
+  (while (< j 4)
+    (set receiver (in receiver j))
+    (++ j))
+  receiver))
+
+(end-suite)
