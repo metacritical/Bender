@@ -1,0 +1,193 @@
+# AI-authored tests for independent VM and recovery checks on joined-pair LEN.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-join-bytecode :as proof)
+(import ../tools/wpo/early-pair-joins :as joins)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def thunk (compile form env "joined-length-proof.ben"))
+  (assert (function? thunk) "fixture compiles")
+  [(find |(= [0] ($ :path)) sink) (get-in (disasm thunk) [:defs 0]) (thunk)])
+
+(defn rewritten [original]
+  (def result (joins/guarded original))
+  (unless result (error "expected a scalar rewrite of an actual capture"))
+  result)
+
+(defn replace-at [items index value]
+  (def copy (array/slice items))
+  (put copy index value)
+  (tuple #@copy))
+
+(defn change-row [graph row & changes]
+  (assoc graph :values (replace-at (graph :values) (row :id) (assoc row #@changes))))
+
+(defn change-instruction [ref pc word ins]
+  (assoc ref :bytecode (replace-at (ref :bytecode) pc ins)
+             :bytecode-words (replace-at (ref :bytecode-words) pc word)))
+
+(defn row-of [graph op]
+  (find |(= op ($ :op)) (graph :values)))
+
+(defn pc-of [ref op]
+  (index-of op (map first (ref :bytecode))))
+
+(defn refused [graph ref recipes original reason]
+  (def result (proof/check graph ref recipes [1 2] original))
+  (assert (= {:ok false :reason reason} result)
+          (string/format "expected %q, got %q" reason result)))
+
+(def opt-in "BENDER_WPO_JOIN_LENGTH")
+(def inherited (os/getenv opt-in))
+(os/setenv opt-in "1")
+(def success {:ok true :allocations 2})
+
+(def [only-original only-ref only-run]
+  (capture '(fn [flag x y]
+              (def p (if flag [x y] [y x]))
+              (length p))))
+(def {:graph only-graph :recovery only-recipes} (rewritten only-original))
+(assert (= 2 (only-run true 4 7) (only-run false 4 7)))
+(assert (= success (proof/check only-graph only-ref only-recipes [1 2] only-original))
+        "LEN-only is admitted with both field phis")
+(assert (= 2 (length (filter |(= :phi ($ :op)) (only-graph :values)))))
+(assert (= {:ok false :reason :join-numeric-guards}
+           (proof/check only-graph only-ref only-recipes [1] only-original))
+        "LEN-only still hashes both fields, including the missing guarded parameter")
+(assert (= {:ok false :reason :join-numeric-guards}
+           (proof/check only-graph only-ref only-recipes nil only-original))
+        "LEN requires the numeric guard list")
+(refused only-graph only-ref only-recipes nil :join-length-capture)
+
+(os/setenv opt-in "0")
+(assert (nil? (joins/guarded only-original)) "the scalar rewrite is opt-in")
+(refused only-graph only-ref only-recipes only-original :join-opcode)
+(os/setenv opt-in "1")
+
+(def [repeated-original repeated-ref]
+  (capture '(fn [flag x y]
+              (def p (if flag [x y] [y x]))
+              (def unused (length p))
+              (length p))))
+(def {:graph repeated-graph :recovery repeated-recipes} (rewritten repeated-original))
+(assert (= success (proof/check repeated-graph repeated-ref repeated-recipes [1 2]
+                               repeated-original))
+        "every LEN is matched even when its result is unused and there is no GET")
+(def first-len-pc (pc-of repeated-ref 'len))
+(def first-len-slot (get-in repeated-ref [:bytecode first-len-pc 1]))
+(def ret-pc (pc-of repeated-ref 'ret))
+(refused repeated-graph
+         (change-instruction repeated-ref ret-pc (+ 3 (* 256 first-len-slot))
+                             (tuple 'ret first-len-slot))
+         repeated-recipes repeated-original :join-operands)
+
+(def [original ref run]
+  (capture '(fn [flag x y]
+              (def p (if flag [(+ x 1) (* y 2)] [(- x 1) (* y 3)]))
+              (def q p)
+              (def n (+ (length q) (get p 1)))
+              (- n (length p)))))
+(def {:graph graph :recovery recipes} (rewritten original))
+(assert (= [14 21] [(run true 4 7) (run false 4 7)]))
+(assert (= success (proof/check graph ref recipes [1 2] original))
+        "two LEN sites, an alias, GET, and scalar uses agree on both arms")
+(def lengths (get-in recipes [0 :lengths]))
+(def [first-length last-length] lengths)
+(def calls (filter |(= :call ($ :op)) (original :values)))
+(assert (= 2 (length calls) (length lengths)))
+(assert (= lengths (get-in recipes [1 :lengths])))
+(eachp [index call] calls
+  (def entry (lengths index))
+  (def callee (get-in original [:values ((call :args) 0)]))
+  (assert (= {:original call :callee callee :id (entry :id)} entry))
+  (assert (= (assoc call :id (entry :id) :op :const :type :number :literal 2 :args [])
+             (get-in graph [:values (entry :id)]))))
+
+(defn with-lengths [replacement]
+  (tuple #@(map |(assoc $ :lengths replacement) recipes)))
+
+(refused graph ref (with-lengths (tuple #@(reverse lengths))) original :join-length-recipe)
+(refused graph ref (with-lengths [first-length]) original :join-length-recipe)
+(refused graph ref (with-lengths [(assoc first-length :id (last-length :id)) last-length])
+         original :join-length-recipe)
+(refused graph ref (with-lengths [(assoc first-length :callee (last-length :callee)) last-length])
+         original :join-length-recipe)
+(refused graph ref (with-lengths [(assoc first-length :debug true) last-length])
+         original :join-length-recipe)
+(refused graph ref [(dissoc (recipes 0) :lengths) (recipes 1)] original :join-length-recipe)
+(refused graph ref [(recipes 0) (assoc (recipes 1) :aliases [])] original :join-capture-recipe)
+(refused graph ref [(assoc (recipes 0) :guard true) (recipes 1)] original :join-capture-recipe)
+
+(def first-call (first-length :original))
+(def first-callee (first-length :callee))
+(def impostor (fn length [_] 2))
+(refused graph ref recipes (change-row original first-callee :literal impostor)
+         :join-length-callee)
+(def post-add (find |(and (= 3 ($ :block)) (= :add ($ :op))) (original :values)))
+(refused graph ref recipes
+         (change-row original post-add :args (replace-at (post-add :args) 0 (first-callee :id)))
+         :join-length-callee)
+(refused graph ref recipes (change-row original first-call :args [(first-callee :id) 1])
+         :join-length-receiver)
+(def first-number (get-in graph [:values (first-length :id)]))
+(refused (change-row graph first-number :literal 3) ref recipes original :join-capture-source)
+(refused (change-row graph first-number :pc (inc (first-number :pc)))
+         ref recipes original :join-capture-source)
+(refused (change-row graph (row-of graph :move) :args [(get-in recipes [0 :joins 0 :fields 0])])
+         ref recipes original :join-capture-source)
+(def result (row-of graph :return))
+(refused (change-row graph result :args [(first-length :id)]) ref recipes original :join-capture-source)
+
+(def len-pc (pc-of ref 'len))
+(def len-word ((ref :bytecode-words) len-pc))
+(def [instruction dst receiver] ((ref :bytecode) len-pc))
+(def wrong-receiver (tuple instruction dst 1))
+(refused graph (change-instruction ref len-pc len-word wrong-receiver)
+         recipes original :raw-symbolic-mismatch)
+(refused graph (change-instruction ref len-pc (+ 63 (* 256 dst) 65536) wrong-receiver)
+         recipes original :join-length-receiver)
+(def len-site ((ref :sourcemap) len-pc))
+(refused graph
+         (assoc ref :sourcemap (replace-at (ref :sourcemap) len-pc [(inc (len-site 0)) (len-site 1)]))
+         recipes original :join-source-site)
+
+# The second constructor still pushes the right fields; only its copy into
+# the joined receiver slot is corrupted, so the first path remains valid.
+(def only-len-pc (pc-of only-ref 'len))
+(def copy-pc (dec only-len-pc))
+(def [copy-op copy-dst _] ((only-ref :bytecode) copy-pc))
+(assert (= 'movn copy-op))
+(refused only-graph
+         (change-instruction only-ref copy-pc (+ 27 (* 256 copy-dst) 65536)
+                             (tuple copy-op copy-dst 1))
+         only-recipes only-original :join-length-receiver)
+
+(def [projection-original projection-ref]
+  (capture '(fn [flag x y]
+              (def p (if flag [x y] [y x]))
+              (get p 0))))
+(def {:graph projection-graph :recovery projection-recipes} (rewritten projection-original))
+(assert (= success (proof/check projection-graph projection-ref projection-recipes [1 2]
+                               projection-original)))
+(refused projection-graph projection-ref [(assoc (projection-recipes 0) :lengths []) (projection-recipes 1)]
+         projection-original :join-recipe)
+(def projection (row-of projection-original :pair-get))
+(def get-callee (find |(= get ($ :literal)) (projection-original :values)))
+(refused projection-graph projection-ref projection-recipes
+         (change-row projection-original projection :op :call
+                     :args [(get-callee :id) ((projection :args) 0)])
+         :join-length-count)
+
+(each form
+  '[(fn [flag x y] (def p (if flag [x y] [y x])) (+ (length x) (get p 0)))
+    (fn [flag x y length] (def p (if flag [x y] [y x])) (+ (length p) (get p 0)))
+    (fn [flag x y] (def p (if flag [x y] [y x])) (def n (length p)) p)]
+  (def [unsafe] (capture form))
+  (assert (tuple? (unsafe :values)) "the rejected shape is a real semantic capture")
+  (assert (nil? (joins/guarded unsafe)) "other receivers, unknown callees and escaping pairs are refused"))
+
+(os/setenv opt-in inherited)
+(end-suite)
