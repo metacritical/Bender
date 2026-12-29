@@ -1,6 +1,6 @@
-# AI-authored proof over the original words. The numeric slots keep their VM
-# representation. Exactly one allocation dominates all feedback edges. At
-# every exit the set of slots holding that allocation must be unambiguous.
+# AI-authored proof over the original words. Each small array has a distinct
+# birth in the straight-line preheader. Every recovery slot must identify the
+# same birth along all incoming paths. Numeric slots keep their VM representation.
 (import ../native-tvec-decode :as decode)
 
 (def arithmetic
@@ -12,6 +12,7 @@
 (def- writes '{put true puti true})
 (def- moves '{movn true movf true})
 (def- literal-tags '{ldn :scalar ldt :scalar ldf :scalar})
+(def- array-identities [:array :array-2 :array-3 :array-4])
 (def- excluded-flags 0x0D030000) # FFI alias, env and non-fixed calling conventions.
 
 (defn- finite? [x]
@@ -29,7 +30,7 @@
 (defn- join [lhs rhs]
   (cond
     (= lhs rhs) lhs
-    (or (= :array lhs) (= :array rhs)) (error :ambiguous-alias)
+    (or (has-value? array-identities lhs) (has-value? array-identities rhs)) (error :ambiguous-alias)
     (and (numeric? lhs) (numeric? rhs)) :number
     (and (scalar? lhs) (scalar? rhs)) :scalar
     nil))
@@ -47,63 +48,82 @@
        (some |(= 'mkarr (get $ 0)) code)))
 
 (defn- discover [rows]
-  (def births (filter |(= 'mkarr ($ :op)) rows))
-  (decode/check (= 1 (length births)) :single-birth)
-  (def birth ((first births) :pc))
+  (def birth-pcs (map |($ :pc) (filter |(= 'mkarr ($ :op)) rows)))
+  (decode/check (<= 1 (length birth-pcs) (length array-identities)) :array-count)
+  (def last-birth (last birth-pcs))
   (var latch nil)
   (var header nil)
   (each {:pc pc :op op :successors edges} rows
-    (when (<= pc birth)
-      # The preheader cannot skip the birth, take a feedback edge, or exit.
+    (when (<= pc last-birth)
+      # No path can skip a birth, enter its pushes mid-span, or exit early.
       (decode/check (deep= edges @[(+ pc 1)]) :nonlinear-preheader)
       (decode/check (not (or (branches op) (= 'jmp op))) :preheader-jump))
     (each target edges
       (when (<= target pc)
-        (decode/check (and (nil? latch) (< birth target pc) (= 'jmp op)) :feedback-edge)
+        (decode/check (and (nil? latch) (< last-birth target pc) (= 'jmp op)) :feedback-edge)
         (set latch pc)
         (set header target))))
   (decode/check latch :missing-feedback)
-  (var first-push birth)
-  (while (and (> first-push 0) (pushes ((rows (- first-push 1)) :op)))
-    (-- first-push))
+  (def births @[])
   (def pushes-at @{})
+  (var total-width 0)
+  (var stack 0)
   (var width 0)
-  (for pc first-push birth
-    (put pushes-at pc width)
-    (+= width (length ((rows pc) :uses))))
-  (decode/check (<= 1 width 4) :array-width)
-  {:birth birth :header header :latch latch :pushes pushes-at :width width})
+  (for pc 0 (+ last-birth 1)
+    (def {:op op :uses uses} (rows pc))
+    (cond
+      (pushes op)
+      (do (put pushes-at pc (+ total-width width))
+          (+= width (length uses)))
+      (= op 'mkarr)
+      (do (decode/check (<= 1 width 4) :array-width)
+          (array/push births {:pc pc :identity (array-identities (length births))
+                              :offset total-width :width width})
+          (+= total-width width)
+          (set stack (max stack width))
+          (set width 0))
+      # The compiler can insert a literal load between PUSH3 and PUSH.
+      # No operation may fall back with unmaterialized arguments pending.
+      (> width 0) (decode/check (or (= op 'ldi) (= op 'ldc)) :interrupted-push-span)))
+  {:birth (first birth-pcs) :births births :header header :latch latch
+   :pushes pushes-at :width total-width :stack stack})
 
-(defn- access [row slots size]
+(defn- receiver [row slots region]
+  (def identity (slots ((row :uses) 0)))
+  (def layout (find |(= identity ($ :identity)) (region :births)))
+  (decode/check layout :foreign-receiver)
+  layout)
+
+(defn- access [row slots layout]
   (def {:op op :args args :uses uses} row)
-  (decode/check (= :array (slots (uses 0))) :foreign-receiver)
   (def index (if (or (= 'get op) (= 'in op) (= 'put op))
                (slots (uses 1))
                # geti/inim use their last byte; puti uses it, too.
                (last args)))
-  (decode/check (decode/nat? index (- size 1)) :unproved-index)
-  index)
+  (decode/check (decode/nat? index (- (layout :width) 1)) :unproved-index)
+  (+ (layout :offset) index))
 
 (defn- transfer [row slots region constants accesses]
   (def {:op op :pc pc :args args :uses uses :defs defs} row)
   (def dst (first defs))
-  (def width (region :width))
   (def result
     (cond
       (pushes op) (do (decode/check (get-in region [:pushes pc]) :unexpected-push)
                        (each src uses (require-numeric slots src)))
-      (= op 'mkarr) :array
+      (= op 'mkarr) ((find |(= pc ($ :pc)) (region :births)) :identity)
       (moves op) (do (def src (slots (uses 0)))
                      (decode/check src :unknown-move)
                      src)
       (= op 'ldi) (args 1)
       (= op 'ldc) (constants (args 1))
       (literal-tags op) (literal-tags op)
-      (= op 'len) (do (decode/check (= :array (slots (uses 0))) :foreign-receiver)
-                      width)
-      (reads op) (do (put accesses pc (access row slots width)) :number)
-      (writes op) (do (put accesses pc (access row slots width))
-                       (require-numeric slots (last uses)))
+      (= op 'len) (do (def layout (receiver row slots region))
+                       (put accesses pc {:layout layout})
+                       (layout :width))
+      (or (reads op) (writes op))
+      (do (def layout (receiver row slots region))
+          (put accesses pc {:layout layout :field (access row slots layout)})
+          (if (reads op) :number (require-numeric slots (last uses))))
       (arithmetic op) (do (each src uses (require-numeric slots src)) :number)
       (comparison op) (do (each src uses (require-numeric slots src)) :scalar)
       (branches op) (decode/check (scalar? (slots (uses 0))) :unknown-branch)
@@ -145,8 +165,8 @@
           (put queued dst true)
           (array/push pending dst)))))
   (decode/check (all identity before) :unreachable-word)
-  # At least one read and write must actually lie on a path back to the
-  # header. The preheader dominates the header, and only the latch feeds it.
+  # Require a carried read and write of the same array. The preheader
+  # dominates the header, and only the latch feeds it.
   (def to-latch @{(region :latch) true})
   (def from-header @{(region :header) true})
   (for pc (region :header) (region :latch)
@@ -154,14 +174,15 @@
       (each dst ((rows pc) :successors) (put from-header dst true))))
   (loop [pc :down-to [(- (region :latch) 1) (region :header)]]
     (when (some to-latch ((rows pc) :successors)) (put to-latch pc true)))
-  (var carried-read false)
-  (var carried-write false)
-  (eachp [pc _] accesses
+  (def carried-reads @{})
+  (def carried-writes @{})
+  (eachp [pc info] accesses
     (when (and (from-header pc) (to-latch pc))
       (def op ((rows pc) :op))
-      (when (reads op) (set carried-read true))
-      (when (writes op) (set carried-write true))))
-  (decode/check (and carried-read carried-write) :no-carried-array-access)
+      (def identity (get-in info [:layout :identity]))
+      (when (reads op) (put carried-reads identity true))
+      (when (writes op) (put carried-writes identity true))))
+  (decode/check (some carried-reads (keys carried-writes)) :no-carried-array-access)
   (merge region {:rows rows :before before :after after :accesses accesses}))
 
 (defn verify [d]

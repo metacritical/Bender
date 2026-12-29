@@ -35,15 +35,15 @@
 #define NX_LOOP_ARRAY_TELEMETRY(...)
 #endif
 
-static int nx_loop_array_gc_room(const NfCtx *cx) {
+static int nx_loop_array_gc_room(const NfCtx *cx, size_t allocations) {
     const NfGcView *g = &cx->gc;
     const BenderFiber *f = cx->f;
     if (!g->next_collection || f->proc || f->heap_strict) return 0;
-    /* As for the forward scalar pass: one small-array birth and at most
-     * one cursor page per class. In-bounds numeric writes add no pressure
-     * and cannot invoke a barrier, so repeated checkpoints need no more. */
+    /* Budget one page for each small-array birth and one existing cursor
+     * page per class. The same bound covers a recovery's materializations.
+     * In-bounds numeric writes add no pressure and need no barrier. */
     const size_t pages = sizeof(f->young_top) / sizeof(f->young_top[0]);
-    const size_t margin = (pages + 1) * BENDER_NA_PAGE_SIZE;
+    const size_t margin = (pages + allocations) * BENDER_NA_PAGE_SIZE;
     const size_t interval = *g->gc_interval;
     const size_t minor = *g->gc_minor_threshold;
     if (*g->gc_major_live_blocks > (SIZE_MAX - interval) / BENDER_FULL_SCALE) return 0;
@@ -81,24 +81,25 @@ static inline int nx_loop_array_finite_input(Bender value) {
 (defn- field [index] (string "fields[" index "]"))
 (defn- unbox [id] (string "bender_unwrap_number(" (slot id) ")"))
 
-(defn- emit-recovery [out state born? width]
-  (when born?
-    # The constructor is the VM's own small-array allocation. There can be
-    # no collection up to this point, and all fields are numeric immediates.
-    # Rebase after the allocator and publish the very same array to all
-    # aliases, including any alias not read by subsequent bytecode.
-    (out "    Bender materialized = bender_wrap_array(bender_array_n(fields, " width "));")
-    (out "    s = f->data + f->frame;")
-    (eachp [id kind] state
-      (when (= kind :array)
-        (out "    " (slot id) " = materialized;")))
-    (out "    (void) materialized;")))
+(defn- emit-recovery [out plan state pc]
+  (each {:pc birth :identity identity :offset offset :width width} (plan :births)
+    (when (< birth pc)
+      # Each executed birth gets its own VM allocation, even if every alias
+      # is dead here. Publish it before recovering the next one in birth order.
+      (def name (string "materialized" birth))
+      (out "    Bender " name " = bender_wrap_array(bender_array_n(&" (field offset) ", " width "));")
+      (out "    s = f->data + f->frame;")
+      (eachp [id kind] state
+        (when (= kind identity)
+          (out "    " (slot id) " = " name ";")))
+      (out "    (void) " name ";"))))
 
 (defn- emit-row [out tag plan row]
   (def {:pc k :op op :args args :uses uses :defs defs :successors edges} row)
   (def dst (when-let [id (first defs)] (slot id)))
   (def arith (proof/arithmetic op))
   (def cmp (proof/comparison op))
+  (def access (get-in plan [:accesses k]))
   (defn tick [] (out "  NX_LOOP_ARRAY_TELEMETRY(++steps;)"))
   (cond
     (= op 'noop) nil
@@ -107,15 +108,16 @@ static inline int nx_loop_array_finite_input(Bender value) {
         (out "  " dst " = bender_wrap_nil();")
         (tick))
     (= k (plan :latch))
-    (do (out "  NX_LOOP_ARRAY_TELEMETRY(++" tag "_edges;)")
-        (out "  if (bender_native_poll(1)) {")
-        (out "    bender_native_set_pc(f, d->bytecode + " k ");")
-        (emit-recovery out ((plan :before) k) true (plan :width))
-         (out "    *pc = d->bytecode + " k "; NX_LOOP_ARRAY_TELEMETRY(" tag "_ops += steps;)")
-        (out "    return BENDER_NATIVE_INTERRUPT;")
-        (out "  }")
-        (tick)
-        (out "  goto L" (edges 0) ";"))
+    (do
+      (out "  NX_LOOP_ARRAY_TELEMETRY(++" tag "_edges;)")
+      (out "  if (bender_native_poll(1)) {")
+      (out "    bender_native_set_pc(f, d->bytecode + " k ");")
+      (emit-recovery out plan ((plan :before) k) k)
+      (out "    *pc = d->bytecode + " k "; NX_LOOP_ARRAY_TELEMETRY(" tag "_ops += steps;)")
+      (out "    return BENDER_NATIVE_INTERRUPT;")
+      (out "  }")
+      (tick)
+      (out "  goto L" (edges 0) ";"))
     (= op 'jmp)
     (do (tick) (out "  goto L" (edges 0) ";"))
     (branch-tests op)
@@ -123,7 +125,7 @@ static inline int nx_loop_array_finite_input(Bender value) {
         (out "  if (" (string/format (branch-tests op) (slot (uses 0))) ") goto L" (edges 1) ";"))
     (or (= op 'ret) (= op 'retn))
     (do (out "  if (commit) bender_native_set_pc(f, commit);")
-         (out "  *pc = d->bytecode + " k "; NX_LOOP_ARRAY_TELEMETRY(" tag "_ops += steps;)")
+        (out "  *pc = d->bytecode + " k "; NX_LOOP_ARRAY_TELEMETRY(" tag "_ops += steps;)")
         (out "  return BENDER_NATIVE_VM;"))
     (get-in plan [:pushes k])
     (do (eachp [offset id] uses
@@ -143,16 +145,16 @@ static inline int nx_loop_array_finite_input(Bender value) {
             # replaying would repeat the arithmetic and its FP effects.
             (out "    if (!isfinite(result)) {")
             (out "      if (commit) bender_native_set_pc(f, commit);")
-            (emit-recovery out ((plan :after) k) (> k (plan :birth)) (plan :width))
-             (out "      *pc = d->bytecode + " (+ k 1) ";")
-             (out "      NX_LOOP_ARRAY_TELEMETRY(" tag "_ops += steps; ++" tag "_fallbacks; ++" tag "_vmexits;)")
+            (emit-recovery out plan ((plan :after) k) k)
+            (out "      *pc = d->bytecode + " (+ k 1) ";")
+            (out "      NX_LOOP_ARRAY_TELEMETRY(" tag "_ops += steps; ++" tag "_fallbacks; ++" tag "_vmexits;)")
             (out "      return BENDER_NATIVE_VM;")
             (out "    } }"))))
-    (or (= op 'len) (get (plan :accesses) k))
+    access
     (do (if (= op 'len)
-          (out "  " dst " = bender_wrap_integer(" (plan :width) ");")
+          (out "  " dst " = bender_wrap_integer(" (get-in access [:layout :width]) ");")
           (do
-            (def cell (field ((plan :accesses) k)))
+            (def cell (field (access :field)))
             (if dst (out "  " dst " = " cell ";")
               (out "  " cell " = " (slot (last uses)) ";"))))
         (out "  commit = d->bytecode + " k ";")
@@ -188,11 +190,11 @@ static inline int nx_loop_array_finite_input(Bender value) {
   (out "#endif")
   (out "  NX_LOOP_ARRAY_TELEMETRY(++" tag "_entries;)")
   (out "  NfCtx ctx;")
-  (out "  if (*pc != d->bytecode || !bender_native_strip_call_ok(f, " (plan :width) ", 0) ||")
+  (out "  if (*pc != d->bytecode || !bender_native_strip_call_ok(f, " (plan :stack) ", 0) ||")
   (out "      !bender_native_frame_enter(&ctx, f, BENDER_NATIVE_FRAME_LOCAL_GC_VERSION, (uint32_t)sizeof(ctx)) ||")
-  (out "      (int64_t) f->stacktop + " (plan :width) " >= INT32_MAX ||")
-  (out "      (int64_t) f->stacktop + " (plan :width) " > f->capacity ||")
-  (out "      !nx_loop_array_gc_room(&ctx)) goto refuse;")
+  (out "      (int64_t) f->stacktop + " (plan :stack) " >= INT32_MAX ||")
+  (out "      (int64_t) f->stacktop + " (plan :stack) " > f->capacity ||")
+  (out "      !nx_loop_array_gc_room(&ctx, " (length (plan :births)) ")) goto refuse;")
   (out "  if (sizeof(double) != sizeof(uint64_t) || FLT_RADIX != 2 ||")
   (out "      DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024 ||")
   (out "      FLT_EVAL_METHOD != 0 || fegetround() != FE_TONEAREST) goto refuse;")
