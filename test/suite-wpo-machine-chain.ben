@@ -1,6 +1,7 @@
 # AI-authored offline proof and C-lowering checks. No host C build required.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/early-machine-chain :as chain)
+(import ../tools/wpo/early-machine-chain-vm :as linked)
 (start-suite)
 
 (def source `
@@ -315,5 +316,18 @@
    ["(* u v)" "(< u v)" :chain-return]]
   (def [graphs disassembly] (capture (string/replace old replacement forwarding-source)))
   (forwarding-refused graphs disassembly reason))
+
+# The linked adapter must be able to commit the entire arithmetic prefix
+# by writing exactly one VM slot. Broader leaves stay offline.
+(each op ["*" "+" "-" "/"]
+  (def [graphs d] (capture (string/replace "*" op forwarding-source)))
+  (def linked-code (checked (linked/emit graphs d)))
+  (assert (= "bender_ssa_chain_attach" (linked-code :symbol)))
+  (assert (= (chain/check graphs d) (linked-code :proof)))
+  (assert (string/find "BENDER_NATIVE_DEFER_PC" (linked-code :c))))
+(do
+  (def [graphs d] (capture (string/replace "(* u v)" "(+ (* u v) v)" forwarding-source)))
+  (checked (chain/emit-forwarding graphs d))
+  (assert (= {:ok false :reason :chain-vm-leaf} (linked/emit graphs d))))
 
 (end-suite)

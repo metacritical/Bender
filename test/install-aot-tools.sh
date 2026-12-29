@@ -134,6 +134,7 @@ case "$(uname -s):$(uname -m)" in
         test -s "$tools/wpo/early-call-representation.ben"
         test -s "$tools/wpo/early-call-tokens.ben"
         test -s "$tools/wpo/early-machine-chain.ben"
+        test -s "$tools/wpo/early-machine-chain-vm.ben"
         test -s "$tools/wpo/spec-candidates.ben"
         cat > named.ben <<'EOF'
 (import bender.clj.spec :as s)
