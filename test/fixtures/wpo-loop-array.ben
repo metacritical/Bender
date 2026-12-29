@@ -1,0 +1,82 @@
+# AI-authored runtime differential fixture.
+
+(defn wpo-loop-array-carry [n x]
+  (def a @[x 1])
+  (var alias a)
+  (for i 0 n
+    (put alias 0 (+ (get a 0) i))
+    (if (< i 3)
+      (put a 1 (+ (get alias 1) (get alias 0)))
+      (put alias 1 (- (get a 1) (get a 0)))))
+  (+ (get a 1) (length alias)))
+
+(defn wpo-loop-array-double [n x]
+  (def a @[x])
+  (for _ 0 n (put a 0 (+ (get a 0) (get a 0))))
+  (get a 0))
+
+(defn wpo-loop-array-escape [n x]
+  (def a @[x])
+  (for i 0 n (put a 0 (+ (get a 0) i)))
+  a)
+
+(defn wpo-loop-array-grow [n x]
+  (def a @[x])
+  (for i 0 n (put a 1 (+ (get a 0) i)))
+  (length a))
+
+(defn wpo-loop-array-variable [n x index]
+  (def a @[x])
+  (for i 0 n (put a index (+ (get a index) i)))
+  (get a index))
+
+(defn wpo-loop-array-per-iteration [n x]
+  (var total x)
+  (for i 0 n
+    (def a @[i])
+    (put a 0 (+ (get a 0) total))
+    (set total (get a 0)))
+  total)
+
+(defn fast-cases []
+  (for i 0 96
+    (assert (= (+ 7 (* 3 i)) (wpo-loop-array-carry 3 i)))
+    (assert (= (+ 1 (* 2 i)) (wpo-loop-array-carry 4 i)))
+    (assert (= (* 16 i) (wpo-loop-array-double 4 i))))
+  (assert (= 3 (wpo-loop-array-carry 0 100)))
+  (assert (= 3 (wpo-loop-array-carry -2 100)))
+  (assert (= (string (buffer/push-float64 @"" :le -0.0))
+             (string (buffer/push-float64 @"" :le (wpo-loop-array-double 4 -0.0)))))
+  (def x (wpo-loop-array-escape 3 10))
+  (def y (wpo-loop-array-escape 3 10))
+  (assert (not= x y))
+  (put x 0 80)
+  (assert (= 13 (get y 0)))
+  (assert (= 2 (wpo-loop-array-grow 3 10)))
+  (assert (= 13 (wpo-loop-array-variable 3 10 0)))
+  (assert (= 13 (wpo-loop-array-per-iteration 3 10)))
+  (print "loop array: branches, zero trips, signed zero, and unsupported shapes agree"))
+
+(defn recovery-cases []
+  (assert (= math/inf (wpo-loop-array-double 2 1e308)))
+  (def ref @[:still-live])
+  (assert (= ref (wpo-loop-array-double 0 ref)))
+  (def pc (find-index |(= 'puti (first $)) ((disasm wpo-loop-array-double) :bytecode)))
+  (assert pc)
+  (debug/fbreak wpo-loop-array-double pc)
+  (def stopped (fiber/new (fn [] (wpo-loop-array-double 2 3)) :d))
+  (resume stopped)
+  (assert (= :debug (fiber/status stopped)))
+  (assert (= pc (get-in (debug/stack stopped) [0 :pc])))
+  (debug/unfbreak wpo-loop-array-double pc)
+  (assert (= 12 (resume stopped)))
+  (def interval (gcinterval))
+  (gcsetinterval 1)
+  (for i 0 32 (assert (= (* 4 i) (wpo-loop-array-double 2 i))))
+  (gccollect)
+  (gcsetinterval interval)
+  (print "loop array: overflow, boxed fallback, breakpoint, and GC agree"))
+
+(case (get (dyn :args) 1)
+  "fast" (fast-cases)
+  "recover" (recovery-cases))
