@@ -3,6 +3,8 @@
 
 (def- arithmetic {:add "fadd" :sub "fsub" :mul "fmul" :div "fdiv"})
 (def- comparison {:lt "mi" :eq "eq" :gt "gt" :lte "ls" :gte "ge" :neq "ne"})
+(def- inverse {"mi" "pl" "eq" "ne" "gt" "le" "ls" "hi" "ge" "lt" "ne" "eq"
+               "hi" "ls" "lo" "hs" "vs" "vc"})
 
 # IEEE non-NaN encodings and these three Bender NANBOX64 values are the
 # only encodings synthesized by the body. The C unit asserts the ABI tags.
@@ -20,6 +22,31 @@
     (def word (+ (* 256 (bits j)) (bits (inc j))))
     (unless (zero? word)
       (line "movk x16, #" word ", lsl #" (* 16 (inc i))))))
+
+(defn- fast-constant [line dst storage value bits]
+  (def fp (= :number storage))
+  (def exponent (+ (* 16 (band 0x7f (bits 0))) (brshift (bits 1) 4)))
+  (cond
+    (all zero? bits)
+    (line (if fp "fmov " "mov ") dst ", xzr")
+    # FMOV's immediate has a four-bit fraction and exponent in [-3, 4].
+    # Even the smallest step (2^-7) needs at most seven decimal places.
+    (and fp (<= 1020 exponent 1027) (all zero? (slice bits 2)))
+    (do
+      (def scaled (* (math/abs value) 10000000))
+      # Print integer fields so the assembler always gets a decimal point.
+      (line "fmov " dst ", #" (if (neg? value) "-" "")
+            (string/format "%d.%07d" (math/floor (/ scaled 10000000)) (% scaled 10000000))))
+    (do
+      (def reg (if fp "x16" dst))
+      (var first-word true)
+      (for i 0 4
+        (def j (- 6 (* 2 i)))
+        (def word (+ (* 256 (bits j)) (bits (inc j))))
+        (unless (zero? word)
+          (line (if first-word "movz " "movk ") reg ", #" word ", lsl #" (* 16 i))
+          (set first-word false)))
+      (when fp (line "fmov " dst ", x16")))))
 
 (defn- floating? [home] (= :fp (home :class)))
 
@@ -42,13 +69,27 @@
     (= :stack (dst :kind)) (line "str " (src :reg) ", " (address (dst :offset)))
     (line (if (floating? dst) "fmov" "mov") " " (dst :reg) ", " (src :reg))))
 
-(defn- require-number [line miss bits]
-  (line "and x17, " bits ", #0x7fffffffffffffff")
-  (line "movz x8, #0x7ff0, lsl #48")
-  (line "cmp x17, x8")
-  (line "b.ls 1f")
-  (line "b " miss)
-  (line "1:"))
+(defn- miss-if [line miss condition short]
+  (if short
+    (line "b." condition " " miss)
+    (do
+      (line "b." (inverse condition) " 1f")
+      (line "b " miss)
+      (line "1:"))))
+
+(defn- require-number [line miss bits fast short]
+  (if fast
+    (do
+      # Compare |bits| to +inf in shifted integer space. Boxed tag families
+      # and both quiet and signaling NaNs must miss without an FP operation.
+      (line "movz x17, #0xffe0, lsl #48")
+      (line "cmp x17, " bits ", lsl #1")
+      (miss-if line miss "lo" short))
+    (do
+      (line "and x17, " bits ", #0x7fffffffffffffff")
+      (line "movz x8, #0x7ff0, lsl #48")
+      (line "cmp x17, x8")
+      (miss-if line miss "hi" false))))
 
 (defn- edge-copies [ins]
   (filter |(or (not= ($ :op) :move) (not= ($ :from) ($ :to))) (ins :parallel)))
@@ -70,7 +111,7 @@
           (set largest (max largest (length copies)))))))
   (if (> largest 1) largest 0))
 
-(defn- simultaneous [line miss copies snapshot]
+(defn- simultaneous [line miss copies snapshot fast short]
   (case (length copies)
     0 nil
     1 (let [{:from src :to dst :op op} (first copies)]
@@ -78,7 +119,7 @@
           (move-home line src dst)
           (do
             (read-bits line src)
-            (when (= :unbox-number op) (require-number line miss "x16"))
+            (when (= :unbox-number op) (require-number line miss "x16" fast short))
             (write-bits line dst))))
     (if (independent? copies)
       (each move copies (move-home line (move :from) (move :to)))
@@ -87,7 +128,7 @@
       # Read and validate all sources before writing any destination.
       (eachp [i move] copies
         (read-bits line (move :from))
-        (when (= :unbox-number (move :op)) (require-number line miss "x16"))
+        (when (= :unbox-number (move :op)) (require-number line miss "x16" fast short))
         (line "str x16, " (address (+ snapshot (* i 8)))))
       (eachp [i move] copies
         (line "ldr x16, " (address (+ snapshot (* i 8))))
@@ -108,10 +149,18 @@
            (let [byte offset] (+= offset 8) {:kind :stack :offset byte})))
        args))
 
-(defn- scalar [line miss ins flags-only defer-nan]
+(defn- scalar [line miss ins flags-only defer-nan fast short cached]
   (def {:op op :scalar p :literal literal} ins)
   (unless (and (= :const op) (or (function? (literal :value)) (cfunction? (literal :value))))
-    (each {:home home :reg r} (p :loads) (line "ldr " r ", " (address (home :offset))))
+    (each {:home home :reg r} (p :loads)
+      (def offset (home :offset))
+      # Scalar helpers may use GP scratch. Only reuse exact FP spill loads
+      # within a block of scalar operations.
+      (if (and cached (floating? home))
+        (unless (= offset (cached r))
+          (line "ldr " r ", " (address offset))
+          (put cached r offset))
+        (line "ldr " r ", " (address offset))))
     (def inputs (p :inputs))
     (def left (get inputs 0))
     (def right (get inputs 1))
@@ -120,46 +169,76 @@
       (= :const op)
       (do
         (def value (literal :value))
-        (immediate line (cond (number? value) (literal :number-bits)
-                              (nil? value) nil-bits
-                              value true-bits
-                              false-bits))
-        (line (if (= :number (literal :storage)) "fmov" "mov") " " dst ", x16"))
+        (def bits (cond (number? value) (literal :number-bits)
+                        (nil? value) nil-bits
+                        value true-bits
+                        false-bits))
+        (if fast
+          (fast-constant line dst (literal :storage) value bits)
+          (do
+            (immediate line bits)
+            (line (if (= :number (literal :storage)) "fmov" "mov") " " dst ", x16"))))
       (= :move op)
       (unless (= left dst)
         (line (if (= :number (get-in ins [:uses 0 :storage])) "fmov" "mov") " " dst ", " left))
       (= :box-number op) (line "fmov " dst ", " left)
       (= :unbox-number op)
-      (do (require-number line miss left) (line "fmov " dst ", " left))
+      (do (require-number line miss left fast short) (line "fmov " dst ", " left))
       (arithmetic op)
       (do
+        # Both entry paths require FPCR=0: FCMP neither flushes subnormals
+        # nor sets their input-denormal flag. Numeric inputs exclude sNaNs;
+        # deferred arithmetic can supply only quiet NaNs.
         (when (= :div op)
-          (line "fmov x16, " right)
-          (line "lsl x16, x16, #1") # +0 and -0
-          (line "cbnz x16, 1f")
-          (line "b " miss)
-          (line "1:"))
+          (if fast
+            (do
+              (line "fcmp " right ", #0.0") # Both zero signs; qNaN is unordered.
+              (miss-if line miss "eq" short))
+            (do
+              (line "fmov x16, " right)
+              (line "lsl x16, x16, #1") # +0 and -0
+              (line "cbnz x16, 1f")
+              (line "b " miss)
+              (line "1:"))))
         (line (arithmetic op) " " dst ", " left ", " right)
         (unless defer-nan
-          (line "fmov x16, " dst)
-          (require-number line miss "x16")))
+          (if fast
+            (do
+              (line "fcmp " dst ", " dst)
+              (miss-if line miss "vs" short))
+            (do
+              (line "fmov x16, " dst)
+              (require-number line miss "x16" false false)))))
       (comparison op)
       (do
         (line "fcmp " left ", " right)
         (when flags-only (break nil))
         (line "cset " dst ", " (comparison op))
         (line "movk " dst ", #0xfff9, lsl #48")))
-    (each {:home home :reg r} (p :stores) (line "str " r ", " (address (home :offset))))))
+    (when cached (put cached dst nil))
+    (each {:home home :reg r} (p :stores)
+      (def offset (home :offset))
+      (when cached
+        (each reg (keys cached)
+          (when (= offset (cached reg)) (put cached reg nil))))
+      (line "str " r ", " (address offset)))))
 
-(defn- branch [line ins block-label following condition]
+(defn- branch [line ins block-label following condition short]
   (def [yes no] (ins :targets))
   (when condition
-    # Use local conditional targets even for large CFGs. The immediately
-    # preceding FCMP supplies flags and its Boolean dies at this branch.
-    (line "b." condition " 1f")
-    (line "b " (block-label no))
-    (line "1:")
-    (unless (= following yes) (line "b " (block-label yes)))
+    # The preceding FCMP supplies flags and its Boolean dies at this branch.
+    (cond
+      (not short)
+      (do
+        (line "b." condition " 1f")
+        (line "b " (block-label no))
+        (line "1:")
+        (unless (= following yes) (line "b " (block-label yes))))
+      (= following yes)
+      (line "b." (inverse condition) " " (block-label no))
+      (do
+        (line "b." condition " " (block-label yes))
+        (unless (= following no) (line "b " (block-label no)))))
     (break nil))
   (when (= :boxed (get-in ins [:uses 0 :storage]))
     (def p (ins :scalar))
@@ -209,22 +288,25 @@
                 2 (when (has-key? hints id) (successors (if (hints id) 0 1)))))))
   result)
 
-(defn- visible-poll [line miss]
+(defn- visible-poll [line miss short]
   # Aligned 32-bit LDR is an atomic relaxed load on AArch64. Even when
   # quantum scheduling is disabled every original poll observes suspend.
   # w4 is private until a successful return; the VM budget is read-only.
   (line "ldr w16, [x1]")
-  (line "cbnz w16, 1f")
+  (line "cbnz w16, " (if short miss "1f"))
   (line "add w4, w4, #1")
   (line "cmp w4, #16, lsl #12")
-  (line "b.hi 1f")
+  (line "b.hi " (if short miss "1f"))
   (line "ldr w16, [x2]")
   (line "cbz w16, 2f")
   (line "ldr w16, [x3]")
   (line "cmp w16, w4")
-  (line "b.gt 2f")
-  (line "1:")
-  (line "b " miss)
+  (if short
+    (line "b.le " miss)
+    (do
+      (line "b.gt 2f")
+      (line "1:")
+      (line "b " miss)))
   (line "2:"))
 
 (defn- branch-condition [instructions outgoing]
@@ -236,10 +318,13 @@
                (not (has-value? outgoing (test :id))))
       condition)))
 
-(defn emit [cfg name args spill-bytes frame live &opt polling visible]
+(defn- emit-body [cfg name args spill-bytes frame live polling visible fast short]
   (def text @"")
+  (var slots 0)
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
-  (defn line [& pieces] (out "\t" #@pieces))
+  (defn line [& pieces]
+    (when short (++ slots))
+    (out "\t" #@pieces))
   (defn block-label [id] (string name "_" id))
   (def miss (block-label "miss"))
   (def exit (block-label "exit"))
@@ -272,10 +357,12 @@
     (def instructions (get-in cfg [:blocks id :instructions]))
     (def condition (branch-condition instructions ((live :out) id)))
     (def deferred (nan/deferred-guards instructions))
+    (def cached (when fast @{}))
     (eachp [index ins] instructions
       (case (ins :op)
         :entry
         (do
+          (when cached (table/clear cached))
           (each {:from src :to dst} (ins :after)
             (move-home line (inputs ((src :location) 1)) dst))
           # x1..x4 become free after the ABI moves. None is allocatable
@@ -292,20 +379,29 @@
           (line "str w16, [" (if polling "x19" "x0") "]")
           (line "b " exit))
         :poll
-        (if visible (visible-poll line miss)
-         (do
-          (unless polling (error :machine-arm64-safepoint))
-          (line "mov x0, x19")
-          (line "ldr x16, [x19, #8]")
-          (line "blr x16")
-          (line "cbnz w0, 1f")
-          (line "b " miss)
-          (line "1:")))
-        :branch (branch line ins block-label following condition)
+        (do
+          (when cached (table/clear cached))
+          (if visible (visible-poll line miss short)
+            (do
+              (unless polling (error :machine-arm64-safepoint))
+              (line "mov x0, x19")
+              (line "ldr x16, [x19, #8]")
+              (line "blr x16")
+              (if short
+                (line "cbz w0, " miss)
+                (do
+                  (line "cbnz w0, 1f")
+                  (line "b " miss)
+                  (line "1:"))))))
+        :branch (branch line ins block-label following condition short)
         :jump (unless (= following ((ins :targets) 0))
                 (line "b " (block-label ((ins :targets) 0))))
-        :parallel-copy (simultaneous line miss (edge-copies ins) spill-bytes)
-        (scalar line miss ins (and condition (= index (- (length instructions) 2))) (deferred index)))))
+        :parallel-copy
+        (do
+          (when cached (table/clear cached))
+          (simultaneous line miss (edge-copies ins) spill-bytes fast short))
+        (scalar line miss ins (and condition (= index (- (length instructions) 2))) (deferred index)
+                fast short cached))))
   (out miss ":")
   (line "fmov d0, xzr")
   (out exit ":")
@@ -323,4 +419,14 @@
     (out ".cfi_restore 30"))
   (line "ret")
   (out ".cfi_endproc")
-  (string text))
+  # B.cond and CBZ/CBNZ reach [-2^18, 2^18-1] instruction slots. All
+  # instructions between labels are emitted by line and are four bytes;
+  # only the alignment before the body can insert padding. Counting local
+  # labels as slots is conservative. Retry large bodies with long branches.
+  (if (and short (>= slots 262144))
+    (emit-body cfg name args spill-bytes frame live polling visible fast false)
+    (string text)))
+
+(defn emit [cfg name args spill-bytes frame live &opt polling visible]
+  (def fast (= "1" (os/getenv "BENDER_WPO_MACHINE_ARM64_FAST")))
+  (emit-body cfg name args spill-bytes frame live polling visible fast fast))
