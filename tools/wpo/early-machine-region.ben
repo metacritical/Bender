@@ -14,9 +14,7 @@
    :args (tuple #@(map (fn [kind i] [kind [:arg i]]) args (range (length args))))
    :result [(spec :result) :result]})
 
-(defn- build [batch root metadata costs &opt guarded]
-  (def selection (checked (if guarded (global/solve-guarded batch root guarded costs)
-                                    (global/solve batch costs))))
+(defn- lower-selection [batch root metadata selection &opt token]
   (def graphs @{})
   (each graph batch (put graphs (graph :path) graph))
   (def unboxes @{})
@@ -30,7 +28,10 @@
   (while (not (empty? pending))
     (def path (array/pop pending))
     (unless (region path)
-      (def entry (signature selection path))
+      (def abi (signature selection path))
+      (def entry (if (and token (= path root))
+                   (assoc abi :args (tuple #@(abi :args) [:boxed [:arg token]]))
+                   abi))
       (def graph (graphs path))
       (def calls @{})
       (def numeric @{})
@@ -56,6 +57,29 @@
            (checked (machine/lower graph (get-in selection [:storage path]) options)))))
   {:ok true :selection selection :functions (table/to-struct region)})
 
+(defn lower-guarded-call
+  `Plan the original forwarding caller and its capture-free child together.
+   The separately verified tail adapter supplies the checked child identity
+   in one additional boxed argument. The original closure's value ID,
+   storage, users and call coordinates are preserved.`
+  [caller child call guarded metadata costs]
+  (try
+    (do
+      (def path (caller :path))
+      (def target (child :path))
+      (def selection (checked (global/solve-guarded-region [caller child] path guarded costs)))
+      (def arity (length (get-in selection [:signatures path :args])))
+      (def constructors (filter |(= :closure ($ :op)) (caller :values)))
+      (unless (and (= {[path call] target} (selection :targets))
+                   (= 1 (length constructors)) (= target ((first constructors) :child-path))
+                   (= :boxed (get-in selection [:storage path ((first constructors) :id)])))
+        (error :region-callee-token))
+      (def rows (map |(if (= :closure ($ :op))
+                        (assoc (dissoc $ :child-path) :op :param :index arity) $)
+                     (caller :values)))
+      (lower-selection [(assoc caller :values (tuple #@rows)) child] path metadata selection arity))
+    ([why] {:ok false :reason (if (keyword? why) why :region-input)})))
+
 (defn lower
   `Produce machine CFGs for a closed entry and all transitive known callees,
    including recursive groups. Compute signatures, targets and conversions
@@ -64,7 +88,7 @@
    all caller-saved registers. Any unsupported member refuses the whole region.
    This plan does not authorize executing a private ABI from a boxed entry.`
   [batch root &opt metadata costs]
-  (try (build batch root (or metadata {}) costs)
+  (try (lower-selection batch root (or metadata {}) (checked (global/solve batch costs)))
     ([why] {:ok false :reason (if (keyword? why) why :region-input)})))
 
 (defn lower-guarded
@@ -72,6 +96,7 @@
    guarded parameter before entry and preserve the original VM fallback.`
   [batch root guarded metadata &opt costs]
   (try
-    (if (tuple? guarded) (build batch root metadata costs guarded)
+    (if (tuple? guarded)
+      (lower-selection batch root metadata (checked (global/solve-guarded batch root guarded costs)))
       {:ok false :reason :region-guards})
     ([why] {:ok false :reason (if (keyword? why) why :region-input)})))

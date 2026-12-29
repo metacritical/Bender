@@ -599,6 +599,15 @@ Additional switches select AI-authored live backends:
   and hint its branches. The live entry still checks both definitions
   and the original call and child backedge polls. With time slicing
   active, the coordinator leaves those polls to the VM.
+* `BENDER_WPO_MACHINE_GLOBAL_CALL=1` together with `BENDER_WPO_MACHINE_TAIL=1`
+  plans the forwarding caller and its child in one batch. A numeric
+  argument passed twice can be checked once at caller entry and stay
+  unboxed in both child positions. A flag used only as a predicate can
+  remain boxed. Check `:planner :guarded-global-call`, `:caller-signature`,
+  `:child-signature` and `:conversions` under `:guards :inline-tail :selection`.
+  Refusal retains the earlier child-only planning path. The live adapter
+  still checks the child definition and can restart the original VM
+  caller at PC zero.
 
 The tier reports `:backend` and `:selection`. Check `((handle :stats))`
 for actual entries, hits and misses. The physical path requires a

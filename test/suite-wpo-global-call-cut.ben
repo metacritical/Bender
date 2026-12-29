@@ -1,0 +1,130 @@
+# AI-authored checks of the guarded whole-batch call cut.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-inter-flow :as flow)
+(start-suite)
+
+(def root [0])
+(def child [0 0])
+
+(defn capture [form &opt outer?]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (assert (function? (compile form env "global-call-cut.ben")))
+  (if outer? batch (array/slice batch 1)))
+
+(defn row-for [batch path op]
+  (def graph (find |(= path ($ :path)) batch))
+  (find |(= op ($ :op)) (graph :values)))
+
+(defn select [batch guards &opt options]
+  (def plan (global/solve-guarded-region batch root guards options))
+  (assert (plan :ok) (plan :reason))
+  plan)
+
+(defn refused [batch guards reason]
+  (assert (= {:ok false :reason reason} (global/solve-guarded-region batch root guards))))
+
+# The Stage 1 branch and loop fixtures, without their outer compile thunk.
+(def branch (capture '(fn [p x y d]
+                       (let [child (fn [flag a b den] (if flag (/ (+ a b) den) a))]
+                         (child p y x d)))))
+(def loops (capture '(fn [n seed d]
+                      ((fn [k z den]
+                         (var i 0) (var s z)
+                         (while (< i k) (set s (/ s den)) (set i (+ i 1)))
+                         s)
+                       n seed d))))
+(each [batch guards args] [[branch [1 2 3] [:boxed :number :number :number]]
+                           [loops [0 1 2] [:number :number :number]]]
+  (def semantic (flow/analyze batch))
+  (assert (and (get-in semantic [:open-entries root])
+               (get-in semantic [:open-entries child])
+               (has-value? (get-in semantic [:effects child]) :unknown)))
+  (def plan (select batch guards))
+  (assert (= [root child] (tuple #@(sort (keys (plan :signatures))))))
+  (assert (= args (get-in plan [:signatures root :args])))
+  (assert (= {:args args :result :number :open? false :opaque? false}
+             (get-in plan [:signatures child])))
+  (assert (= :number (get-in plan [:signatures root :result])))
+  (def call ((row-for batch root :call) :id))
+  (assert (= {[root call] child} (plan :targets)))
+  (assert (= :number (get-in plan [:storage root call])))
+  (assert (get-in plan [:numeric [child :result]]))
+  (assert (get-in plan [:numeric-ops [child ((row-for batch child :div) :id)]]))
+  (assert (empty? (plan :conversions)))
+  (assert (= plan (select (reverse batch) guards)))
+  (assert (not (global/compatible? plan batch)))
+  (assert (= :global-storage-variant ((global/solve-guarded batch root guards) :reason))))
+(assert (= :number (get-in (select loops [0 1 2])
+                           [:storage child ((row-for loops child :phi) :id)])))
+
+(def unused (capture '(fn [unused] ((fn [ignored] 1) unused))))
+(def zero-guards (select unused []))
+(assert (= [:boxed] (get-in zero-guards [:signatures root :args])
+                    (get-in zero-guards [:signatures child :args])))
+
+# A numeric call result flows into a boxed merge. Move the least expensive
+# boxing site from the call result edge to the child return edge.
+(def mixed (capture '(fn [flag x other]
+                      (let [result ((fn [value] value) x)
+                            predicate (if flag result other)]
+                        (if predicate x 1)))))
+(def call ((row-for mixed root :call) :id))
+(def merge-row ((row-for mixed root :phi) :id))
+(def child-return ((row-for mixed child :return) :id))
+(each [result-weight return-weight result-kind site]
+    [[1 8 :number :call-result] [8 1 :boxed :return]]
+  (def plan (select mixed [1] {:weights {[root call 1] 8 [root call :result] result-weight
+                                        [root merge-row 0] 8 [root merge-row 1] 8
+                                        [child child-return 0] return-weight}}))
+  (assert (= [:number] (get-in plan [:signatures child :args])))
+  (assert (= result-kind (get-in plan [:signatures child :result])))
+  (assert (get-in plan [:numeric [root call]]))
+  (assert (= :boxed (get-in plan [:storage root call])))
+  (assert (= 1 (plan :cost) (length (plan :conversions))))
+  (def conversion (first (plan :conversions)))
+  (assert (= site (conversion :where)))
+  (assert (= :box-number (conversion :op))))
+
+(def multi-site (capture '(fn [p x y]
+                           (let [child (fn [a] (+ a 1))]
+                             (if p (child x) (child y))))))
+(assert (= 2 (length ((select multi-site [1 2]) :targets))))
+(refused multi-site [1] :global-storage-variant-result)
+
+(def incoming (capture '(do (def f (fn [x] ((fn [a] (+ a 1)) x))) (f 4)) true))
+(refused incoming [0] :global-storage-variant)
+(refused (capture '(fn [flag] (let [child (fn [] 7)] (if flag child (child)))))
+         [] :global-storage-region-escape)
+(refused (capture '(fn [f x] ((fn [callback a] (callback a)) f x)))
+         [1] :global-storage-region-call)
+(refused (capture '(fn [] (let [f (fn [] 4) apply-f (fn [callback] (callback))]
+                           (apply-f f))))
+         [] :global-storage-region-escape)
+(refused (capture '(fn [x y] ((fn [ignored z] (+ z 1)) [x y] x)))
+         [0] :global-storage-region-effect)
+(def capturing (capture '(fn [x] ((fn [] (+ x 1))))))
+(refused capturing [0] :global-storage-guard)
+(refused capturing [] :global-storage-region-effect)
+
+# A fresh target proof and an independent numeric-effect check are required.
+(def branch-call ((row-for branch root :call) :id))
+(refused (assoc-in branch [0 :values branch-call :args 0] 0)
+         [1 2 3] :global-storage-region-call)
+(def unproved (capture '(fn [x y] ((fn [a b] (+ b 1) a) x y))))
+(refused unproved [0] :global-storage-unproved-effects)
+(assert ((select unproved [0 1]) :ok))
+
+(def flag-read ((row-for branch child :read) :id))
+(refused (assoc-in branch [1 :values flag-read :args] [])
+         [1 2 3] :global-storage-region-effect)
+(def branch-return ((row-for branch child :return) :id))
+(refused (assoc-in branch [1 :values] (slice (get-in branch [1 :values]) 0 branch-return))
+         [1 2 3] :global-storage-region-effect)
+(refused (tuple #@branch {:path [1] :refusal :opaque})
+         [1 2 3] :global-storage-region-incomplete)
+(refused (tuple #@branch (assoc (unused 1) :path [1]))
+         [1 2 3] :global-storage-region-open)
+(end-suite)
