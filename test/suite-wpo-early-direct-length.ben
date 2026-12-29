@@ -65,9 +65,9 @@
   (def sites (length-sites graph))
   (assert (= 1 (length sites)))
   (assert (find |(= 'len ($ 0)) ((disasm run) :bytecode)) "the constant operand still executes LEN")
-  (def use (first (rows graph :add)))
-  (assert (= (if use (+ 10 expected) expected) (run)))
-  (when use (assert (= ((first sites) :id) ((use :args) 1))))
+  (def sum-row (first (rows graph :add)))
+  (assert (= (if sum-row (+ 10 expected) expected) (run)))
+  (when sum-row (assert (= ((first sites) :id) ((sum-row :args) 1))))
   (check-facts batch sites {:type :number :constant true :literal expected :range [expected expected]}))
 
 (def [shadowed shadow shadow-batch] (capture '(fn [length] (length "é"))))
