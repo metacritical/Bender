@@ -39,6 +39,7 @@ base commit available locally.
 ```sh
 python3 -B test/wpo-spec-clean.py --storage --out ../storage-check
 make NATIVE_EXECUTORS=1 test-wpo-spec test-wpo-aot-forward
+KNUCLEOTIDE_TABLE_REUSE=1 make NATIVE_EXECUTORS=1 test-game-knucleotide GAME_KNUCLEOTIDE_AOT_FLAGS=--native
 make NATIVE_EXECUTORS=1 test-native-registry-matching test-native-registry-hint-vm test-native-frame-v2
 make NATIVE_EXECUTORS=1 test-callgraph-golden CALLGRAPH_GOLDEN_BASE=cfd899cfe
 make NATIVE_EXECUTORS=1 -j6 -k test

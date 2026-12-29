@@ -60,6 +60,10 @@ def check(bender, native, work, env):
         raise ValueError('KNUCLEOTIDE_PORTS must be 0 or 1')
     source = HERE/'k-nucleotide.ben'
     image = work/'stock.img'
+    reuse = os.environ.get('KNUCLEOTIDE_TABLE_REUSE', '0')
+    if reuse not in ('0', '1') or (reuse == '1' and not native):
+        raise ValueError('KNUCLEOTIDE_TABLE_REUSE must be 0, or 1 with --native')
+    env['BENDER_WPO_TABLE_REUSE'] = reuse
     build_image(bender,source,image,work,env,native)
     arms = {'VM':[bender,'--no-jit',source], 'AOT':[image]}
     if want_ports == '1':

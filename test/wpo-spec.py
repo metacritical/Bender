@@ -121,8 +121,8 @@ def check(work, measure):
             assert re.search(rb"loop-strip-probe " + counters[1] + rb" refused=[1-9]\d* exits=[1-9]", result.stderr)
             print(counters[0].decode())
     print("PASS Spec WPO: public build, guards, execution, fallback, heap checks and VM parity")
+    check_results(run, work)
     if not measure:
-        check_results(run, work)
         return
     # Process time includes identical module/contract initialization in both arms.
     n = 10000000
