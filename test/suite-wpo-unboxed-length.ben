@@ -9,6 +9,14 @@
 (def mixed (disasm (fn [x a y z] (/ (- (+ x (* (length a) y)) 257) z))))
 (defn one [code] (disasm (asm {:arity 1 :bytecode code})))
 
+(var callbacks 0)
+(defn fake-definition [field] (++ callbacks) (plain field))
+(assert (nil? (leaf/verify fake-definition)))
+(assert (zero? callbacks))
+(assert (nil? (leaf/verify (table/setproto @{} (table #@(kvs plain))))))
+(each key [:bytecode :bytecode-words :constants :defs :environments]
+  (assert (nil? (leaf/verify (assoc plain key "")))))
+
 (each [d guards expected] [[plain [:array] 1]
                         [pair [:array :array] 2]
                         [mixed [:number :array :number :number] 1]

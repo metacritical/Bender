@@ -59,13 +59,14 @@
 #include "vm_clock.h"
 #endif
 /* AI-authored compile-only collector snapshot seam; absent in production. */
-#ifndef BENDER_NATIVE_RETURN_GC_HOOK
-#define BENDER_NATIVE_RETURN_GC_HOOK(F, NATIVE, PHASE) ((void)0)
-#endif
-#if defined(BENDER_NATIVE_PRIVATE_GATE_HOOK) && !defined(BENDER_PRIVATE_GATE_DEFAULTED)
+#if defined(BENDER_NATIVE_RETURN_GC_HOOK) || defined(BENDER_NATIVE_EDGE_RETURN_GC_HOOK) || \
+    (defined(BENDER_NATIVE_PRIVATE_GATE_HOOK) && !defined(BENDER_PRIVATE_GATE_DEFAULTED))
 const int bender_native_vm_gate_hook = 1;
 #else
 const int bender_native_vm_gate_hook = 0;
+#endif
+#ifndef BENDER_NATIVE_RETURN_GC_HOOK
+#define BENDER_NATIVE_RETURN_GC_HOOK(F, NATIVE, PHASE) ((void)0)
 #endif
 #ifndef BENDER_NATIVE_PRIVATE_GATE_HOOK
 #define BENDER_NATIVE_PRIVATE_GATE_HOOK(F, STAGE, PHASE) ((void)0)

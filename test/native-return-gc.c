@@ -3,6 +3,7 @@
  * the active VM fiber DURING the actual major collection triggered at return. */
 #include "state.h"
 #include "fiber.h"
+#include "native_frame.h"
 #include "superops.h"
 #include <assert.h>
 #include <stdint.h>
@@ -45,6 +46,9 @@ static int observer_finalize(void *data,size_t size) {
 }
 void test_return_gc_hook(BenderFiber *f,int native_path,int phase) {
     if (!observed(f)) return;
+    /* A return-only hook in the runtime excludes frame elision, even when
+     * a generated caller was compiled without that hook. */
+    assert(bender_native_vm_gate_hook && !bender_native_branch_room(f));
     assert(native_path>=0 && native_path<=2); assert(phase==0 || phase==1);
     BenderStackFrame *fr=bender_fiber_frame(f);
     int pc=(int)(fr->pc-fr->func->def->bytecode);

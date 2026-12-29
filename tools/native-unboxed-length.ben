@@ -12,16 +12,26 @@
     div "NXUC_DIV" divim "NXUC_DIV" divd "NXUC_DIV"})
 
 (defn- prove [d]
+  # Do not call a function masquerading as a definition, follow inherited
+  # metadata or ask a user-defined abstract for its length.
+  (decode/check (and (not (abstract? d)) (dictionary? d) (nil? (getproto d))) :length-leaf-record)
+  (each field [:bytecode :bytecode-words :constants :defs :environments]
+    (def items (d field))
+    (decode/check (and (not (abstract? items)) (indexed? items)) :length-leaf-pool))
+  (each field [:arity :min-arity :max-arity :slotcount :flags]
+    (decode/check (nat? (d field)) :length-leaf-metadata))
   (def n (d :arity))
   (def words (d :bytecode-words))
   (def size (length words))
-  (decode/check (and (int? n) (<= 1 n 4) (= n (d :min-arity) (d :max-arity))
+  (decode/check (and (<= 1 n 4) (= n (d :min-arity) (d :max-arity))
                      (<= n (d :slotcount) 48) (<= 2 size 48) (= size (length (d :bytecode)))
                      (decode/nat? (d :flags) 0x7fffffff)
                      # Only generation and source, name, symbol, env and line-map flags.
                      (zero? (band (d :flags) 0x1f23ffff))
                      (empty? (d :environments)) (empty? (d :defs)) (empty? (d :constants)))
                 :length-leaf-shape)
+  (each ins (d :bytecode)
+    (decode/check (and (not (abstract? ins)) (indexed? ins)) :length-leaf-row))
   (def graph (cfg/build d))
   (def flow (ssa/analyze graph))
   (def rows (graph :rows))
