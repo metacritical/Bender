@@ -1,0 +1,23 @@
+# AI-authored linked regression: emit the checked helper and the exact
+# assembled bytecode that will serve as its interpreter oracle.
+(import ../tools/native-helper-body :as helper)
+(import ../tools/wpo/aot-machine-helper :as machine)
+
+# The backedge clears the branch condition before returning to PC 0, so
+# both paths reach ret at PC 1. A one-poll budget expires at that backedge
+# after the arithmetic. The division's destination is overwritten in the
+# same checked run without reading the quotient.
+(def d (disasm (asm '{:name "helper-fp" :arity 6 :slotcount 6
+                      :bytecode [(jmpif 5 2) (ret 0)
+                                 (div 0 0 1) (add 0 2 3) (mul 0 0 4)
+                                 (ldf 5) (jmp -6)]})))
+(def built (helper/build "checked_helper" d {} (fn [_] nil) (fn [_] false)
+                          machine/prepare))
+(assert (and built (string/find "/* checked machine helper at 2 */" (built :c)))
+        "FP fixture must lower a checked helper run")
+
+(spit ((dyn :args) 1)
+  (string helper/prelude (built :c)
+          "\nenum { HELPER_ARITY = " (d :arity) ", HELPER_SLOTS = " (d :slotcount) " };\n"
+          "static const uint32_t helper_words[] = {"
+          (string/join (map |(string $ "u") (d :bytecode-words)) ", ") "};\n"))
