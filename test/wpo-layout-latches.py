@@ -8,6 +8,7 @@ WPO_MACHINE_BUILD, BENDER_BIN, CC and WPO_LOOP_ARRAY_CLIBS can override the
 build directory, CLI, compiler and probe link libraries respectively.
 """
 
+import json
 import os
 from pathlib import Path
 import re
@@ -19,6 +20,22 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve()
+
+
+def check_handoff(path, overflow):
+    # Only the registered activation contributes to this sidecar. A failed
+    # GET runs in the VM; the overflowed multiply must never run there.
+    evidence = json.loads(path.with_suffix(".sites.json").read_text())
+    assert evidence["schema"] == 1 and evidence["dropped"] == evidence["truncated"] == 0
+    sites = evidence["sites"]
+    assert all(row["name"] == "wpo-layout-latches-nested-cold" for row in sites)
+    exit_pc, opcode = (23, "JOP_ADD_IMMEDIATE") if overflow else (18, "JOP_GET")
+    assert [(r["pc"], r["op"], r["exits"]) for r in sites if r["exits"]] == [(exit_pc, opcode, 1)]
+    actual = sorted((r["pc"], r["dispatches"]) for r in sites if r["dispatches"])
+    # Both suffixes execute 23..36 and RET at 38. Only the overflow path
+    # executes the extra increment at 37; GET miss jumps from 19 to 23.
+    expected = ([] if overflow else [18, 19]) + list(range(23, 38 if overflow else 37)) + [38]
+    assert actual == [(pc, 1) for pc in expected], (path, actual)
 
 
 def check(work):
@@ -76,9 +93,17 @@ def check(work):
             "-iquote", ROOT / "src/core", "-I", lane / "image-native", "-DBENDER_NATIVE_TELEMETRY=1",
             *macros, "-DTEST_POLL_VIEW=" + view, ROOT / "test/wpo-layout-latches.c",
             BUILD / "libbender.a", *libs, "-o", probe)
-        output = run(probe, BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1")
+        def exercise(*args):
+            paths = [lane / (kind + ("-reject" if args else "")) for kind in ("index", "overflow")]
+            result = run(probe, *paths, *args, BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1")
+            if "nested-cold" in ids:
+                for overflow, path in enumerate(paths):
+                    check_handoff(path, overflow)
+            return result
+
+        output = exercise()
         if view == "1":
-            rejected = run(probe, "reject", BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1")
+            rejected = exercise("reject")
             assert rejected == output
         return output
 

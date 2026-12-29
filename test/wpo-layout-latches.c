@@ -1,6 +1,7 @@
 /* AI-authored differential for original conditional and nested loop-array polls. */
 #include "state.h"
 #include "fiber.h"
+#include "native_registry_internal.h"
 #include <assert.h>
 #include <fenv.h>
 #include <float.h>
@@ -224,7 +225,7 @@ static void check_cold_slots(BenderFiber *fiber, int overflow) {
 }
 
 static void check_cold(const Fixture *fixture, BenderFunction *oracle, BenderFunction *compiled,
-                       int overflow) {
+                       int overflow, const char *sites) {
     enum { INNER_STORE = 13, INDEX_READ = 18, SECOND_STORE = 21, MULTIPLY = 22,
            INNER_INCREMENT = 23, BUDGET = 8, PREFIX_POLLS = 3 };
     Bender args[] = {bender_wrap_integer(overflow ? 0 : 2),
@@ -282,10 +283,14 @@ static void check_cold(const Fixture *fixture, BenderFunction *oracle, BenderFun
     /* Exercise the registered handoff as well, without moving its saved PC. */
     const int exit_opcode = overflow ? JOP_ADD_IMMEDIATE : JOP_GET;
     const uint64_t exits = bender_native_exit_stat(exit_opcode);
+    /* Count only the registered handoff. The oracle shares its source
+     * locations and would otherwise mask a replay of the multiply. */
+    assert(bender_native_work_sites(sites));
     assert(!feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_DIVBYZERO));
     assert(step(linked, nil, BUDGET, 0, &actual) == BENDER_SIGNAL_OK);
     assert(fetestexcept(FE_DIVBYZERO | FE_OVERFLOW) == sticky);
     assert(!fesetenv(&saved));
+    bender_work_site_finish();
     assert(bender_native_exit_stat(exit_opcode) == exits + 1);
     assert(bender_vm.quantum_remaining == BUDGET - PREFIX_POLLS);
     assert(*fixture->entries == entries + 2 && *fixture->edges == edges + 2 * PREFIX_POLLS);
@@ -300,7 +305,8 @@ static void check_cold(const Fixture *fixture, BenderFunction *oracle, BenderFun
 
 int main(int argc, char **argv) {
     (void)argv;
-    reject_view = argc > 1;
+    assert(argc == 3 || argc == 4);
+    reject_view = argc == 4;
     bender_native_work_counters(1);
     assert(!bender_init());
     BenderTable *env = bender_core_env(NULL);
@@ -357,8 +363,8 @@ int main(int argc, char **argv) {
                           &NESTED_COLD_FALLBACKS, 2};
     BenderFunction *oracle = resolve(vm, cold.name);
     BenderFunction *compiled = link_fixture(&cold, oracle, native);
-    check_cold(&cold, oracle, compiled, 0);
-    check_cold(&cold, oracle, compiled, 1);
+    check_cold(&cold, oracle, compiled, 0, argv[1]);
+    check_cold(&cold, oracle, compiled, 1, argv[2]);
     expected_requests += 4; /* Direct and registered entries for each cold exit. */
 #endif
     assert(requests == (TEST_POLL_VIEW ? expected_requests : 0u));
