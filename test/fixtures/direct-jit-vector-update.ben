@@ -1,0 +1,78 @@
+# AI-authored differential fixture. Keep both exact-bytecode and source paths.
+(defn body [read-op index load updated stride delta]
+  ~[(lt 3 2 1) (jmpno 3 6) (,read-op ,load 0 ,index)
+    (addim ,updated ,load ,delta) (puti 0 ,updated ,index)
+    (addim 2 2 ,stride) (jmp -6)])
+
+(defn update [read-op index load updated stride delta &opt fail]
+  (def tail (if fail '[(ldn 7) (pusha 7) (ret 2)]
+                     ~[(push3 2 ,load ,updated) (mktup 7) (ret 7)]))
+  (asm {:arity 3 :bytecode (array/concat @[] (body read-op index load updated stride delta) tail)}))
+
+(def kernel (update 'inim 2 4 5 1 1))
+(defn show [f v bound start index]
+  (def [i raw added] (f v bound start))
+  (printf "%a %a %a %a" i raw added (in v index)))
+
+(defn source-update [v n]
+  (var i 0)
+  (while (< i n)
+    (put v 2 (+ (in v 2) 1))
+    (++ i))
+  (printf "%d %a" i (in v 2)))
+
+(defn errored [f expected-pc]
+  (def fiber (fiber/new f :e))
+  (resume fiber)
+  (assert (= :error (fiber/status fiber)))
+  (def saved (get-in (debug/stack fiber) [0 :pc]))
+  (assert (= saved expected-pc))
+  (printf "error pc %d" saved))
+
+(case (os/getenv "VECTOR_UPDATE_CASE")
+  "f64" (show kernel (tvec/from :f64 [9 9 -0.1]) 6147 -0.0 2)
+  "f32" (show kernel (tvec/from :f32 [9 9 -0.0]) 6147 0 2)
+  "array" (show kernel @[9 9 -0.1] 6147 0 2)
+  "source" (source-update (tvec/from :f64 [9 9 -0.1]) 6147)
+  "unsigned-index" (do
+    (def v (array/new-filled 256 101.25))
+    (show (update 'geti 255 4 4 3 -128) v 6146 0 255)
+    (assert (= 101.25 (in v 254))))
+  "float-rounding" (show kernel (tvec/from :f32 [9 9 16777216]) 6147 0 2)
+  "float-fractional" (show kernel (tvec/from :f32 [9 9 0.5]) 6147 0 2)
+  "int-vector" (show kernel (tvec/from :s32 [9 9 0]) 6147 0 2)
+  "weak-array" (do
+    (def v (array/weak 3))
+    (array/push v 9 9 0)
+    (show kernel v 6147 0 2))
+  "fractional-bound" (show kernel @[9 9 0] 6146.5 0 2)
+  "infinite-value" (show kernel (tvec/from :f64 [9 9 math/inf]) 6147 0 2)
+  "profile" (do
+    (debug/profile-start)
+    (show kernel @[9 9 0] 6147 0 2)
+    (debug/profile-stop))
+  "break" (do
+    (show kernel @[9 9 0] 6147 0 2)
+    (debug/fbreak kernel 4)
+    (def fiber (fiber/new (fn [] (show kernel @[9 9 0] 6147 0 2)) :d))
+    (resume fiber)
+    (assert (= :debug (fiber/status fiber)))
+    (printf "break pc %d" (get-in (debug/stack fiber) [0 :pc]))
+    (debug/unfbreak kernel 4)
+    (resume fiber)
+    (assert (= :dead (fiber/status fiber))))
+  "refuse-warm" (do
+    (show kernel @[9 9 0] 6147 0 2)
+    (errored (fn [] (kernel @[9] 6147 0)) 2)
+    (errored (fn [] (kernel (tvec/from :f64 [9]) 6147 0)) 2)
+    (errored (fn [] (kernel @[9 9 nil] 6147 0)) 3)
+    (show kernel (tvec/from :s32 [9 9 0]) 6147 0 2))
+  "saved-pc" (errored (fn [] ((update 'inim 2 4 5 1 1 true) @[9 9 0] 6147 0)) 4)
+  "quantum" (do
+    (ev/timeslice true)
+    (def done (ev/chan 2))
+    (ev/go (fn [] (ev/give done [0 (kernel @[9 9 0] 131073 0)])))
+    (ev/go (fn [] (ev/give done [1 (kernel (tvec/from :f64 [9 9 0]) 83117 0)])))
+    (each row (sort @[(ev/take done) (ev/take done)] |(< ($0 0) ($1 0)))
+      (print row)))
+  (error "unknown vector update fixture case"))

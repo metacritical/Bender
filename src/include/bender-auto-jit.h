@@ -344,15 +344,23 @@ static void bender_auto_jit_start(void) {
     if (report_enabled) atexit(aj_report);
 #if defined(BENDER_JIT_LOOP_PROBE) && !defined(AJ_USE_C)
     const char *loops = getenv("BENDER_JIT_LOOPS");
-    if (loops && !strcmp(loops, "1")) {
+    int all_loops = loops && !strcmp(loops, "1");
+    int (*loop)(const uint32_t *, unsigned, unsigned, Bender *) = all_loops ? aj_loop : NULL;
 #ifdef BENDER_AUTO_JIT_MAC
+    const char *vector_update = getenv("BENDER_JIT_VECTOR_UPDATE");
+    aj_vector_update_enabled = vector_update && !strcmp(vector_update, "1");
+    if (aj_vector_update_enabled && !all_loops) loop = aj_vector_update_loop;
+    if (all_loops) {
         const char *indexed = getenv("BENDER_JIT_INDEXED");
         aj_indexed_enabled = indexed && !strcmp(indexed, "1");
+    }
 #endif
+    if (loop) {
         if (aj_reporting) atexit(aj_loop_report);
-        bender_auto_jit_bind_loop(aj_enter, aj_loop);
+        bender_auto_jit_bind_loop(aj_enter, loop);
 #ifdef BENDER_AUTO_JIT_MAC
         if (aj_indexed_enabled) bender_auto_jit_enable_indexed(aj_enter);
+        if (aj_vector_update_enabled) bender_auto_jit_enable_vector_update(aj_enter);
 #endif
     }
 #endif

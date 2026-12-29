@@ -245,6 +245,12 @@ static inline int bj_fill_head(const uint32_t *target, int32_t delta) {
     return delta == -5 && (target[0] & 255u) == JOP_LESS_THAN && (target[3] & 255u) == JOP_PUT;
 }
 
+static inline int bj_vector_update_head(const uint32_t *target, int32_t delta) {
+    return delta == -6 && (target[0] & 255u) == JOP_LESS_THAN &&
+           ((target[2] & 255u) == JOP_IN_IMMEDIATE || (target[2] & 255u) == JOP_GET_INDEX) &&
+           (target[4] & 255u) == JOP_PUT_INDEX;
+}
+
 static inline int bj_reduction_word(uint32_t word) {
     switch (word & 255u) {
         case JOP_ADD: case JOP_ADD_NUM: case JOP_ADD_IMMEDIATE:
@@ -275,6 +281,8 @@ static inline int bj_counted_head(const uint32_t *target, int32_t delta) {
         return last == JOP_ADD_IMMEDIATE || last == JOP_SUBTRACT_IMMEDIATE ||
                last == JOP_MULTIPLY_IMMEDIATE;
     if (last != JOP_ADD_IMMEDIATE) return 0;
+    if (bj_vector_update_head(target, delta))
+        return bender_atomic_load_relaxed(&bender_jit_vector_update_enabled) != 0;
     /* The launcher separately opts the guarded indexed pilot in. */
     if (delta == -9 && op == JOP_LESS_THAN && (target[2] & 255u) == JOP_PUSH_2 &&
         (target[4] & 255u) == JOP_CALL && (target[5] & 255u) == JOP_CALL_1)
@@ -285,6 +293,7 @@ static inline int bj_counted_head(const uint32_t *target, int32_t delta) {
 #define BJ_MIN_LOOP_DELTA (-16)
 #define bj_counted_head(target, delta) 0
 #define bj_fill_head(target, delta) 0
+#define bj_vector_update_head(target, delta) 0
 #endif
 #define vm_jump_to(offset) do { \
     int32_t delta_ = (offset); \
@@ -297,9 +306,9 @@ static inline int bj_counted_head(const uint32_t *target, int32_t delta) {
         ((delta_ <= -16 && (unsigned)func->def->slotcount <= BJ_ARITHMETIC_SLOTS && bj_leaf_head(*pc)) || \
          ((unsigned)func->def->slotcount <= 64 && bj_counted_head(pc, delta_)))) { \
         int advance_ = bender_vm.auto_jit_loop(pc, (unsigned)-delta_, (unsigned)func->def->slotcount, stack); \
-        /* PUT commits its own PC, even if collection is not due. Native \
-         * fills make at least one store on success and must do the same. */ \
+        /* PUT and PUT_INDEX commit their own PC even without collection. */ \
         if (advance_ && bj_fill_head(pc, delta_)) bender_stack_frame(stack)->pc = pc + 3; \
+        if (advance_ && bj_vector_update_head(pc, delta_)) bender_stack_frame(stack)->pc = pc + 4; \
         pc += advance_; \
     } \
 } while (0)
