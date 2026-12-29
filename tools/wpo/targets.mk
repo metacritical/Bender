@@ -37,6 +37,11 @@ test-wpo-s32-flow: $(NATIVE_TEST_RUNTIME)
 test-wpo-f64-flow: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/wpo-s32-flow.py --f64 $(ARGS)
 
+.PHONY: test-wpo-vector-index
+test-wpo-vector-index: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+	$(BENDER_TARGET) --no-jit test/suite-wpo-vector-index.ben
+	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-vector-index.py $(ARGS)
+
 .PHONY: bench-wpo-storage
 bench-wpo-storage: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_storage.py $(ARGS)
