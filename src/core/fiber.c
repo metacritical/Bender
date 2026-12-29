@@ -445,7 +445,7 @@ void bender_fiber_stack_cache_clear(void) {
 /* Portable coroutine context switch for native-stack fibers.
  *
  * On x86_64/aarch64 we use a tiny cooperative register switch written as
- * file-scope inline asm; it lands in .text (W^X-safe), saves only the
+ * file-scope inline asm (a MASM object for MSVC x64); it saves only the
  * callee-saved registers + stack pointer, and makes no syscalls. The whole
  * "machine context" is the saved stack pointer: every other piece of state
  * lives on the coroutine's own stack. Other architectures fall back to
@@ -470,7 +470,13 @@ static void fiber_ctx_prime_unpoison(void *base, size_t size) {
 
 /* P3.6 lazy mapping: re-prime helper, declared early for reset. */
 static void bender_fiber_reprime(BenderFiber *fiber);
-#if defined(__x86_64__) || defined(__aarch64__)
+#if defined(BENDER_WINDOWS) && defined(_M_X64) && defined(_MSC_VER) && !defined(__clang__)
+#define BENDER_FIBER_WIN64_MASM
+#endif
+#if defined(BENDER_FIBER_WIN64_MASM)
+/* The swap and this frame initializer are supplied by fiber_win64.asm. */
+void bender_fiber_ctx_save_fp(void *frame);
+#elif defined(__x86_64__) || defined(__aarch64__)
 #if defined(__APPLE__)
   #define BENDER_CTX_SYM "_bender_fiber_ctx_swap"
 #else
@@ -546,12 +552,14 @@ __asm__(
   "  ret\n"
 );
 #endif
+#endif
 
+#if defined(BENDER_FIBER_WIN64_MASM) || defined(__x86_64__) || defined(__aarch64__)
 void bender_fiber_ctx_prime(BenderFiberCtx *ctx, void *base, size_t size,
                            void (*entry)(void)) {
   uintptr_t top = ((uintptr_t)base + size) & ~(uintptr_t)15;
   FIBER_CTX_PRIME_UNPOISON(base, size);
-#if defined(__x86_64__)
+#if defined(BENDER_FIBER_WIN64_MASM) || defined(__x86_64__)
 #ifdef BENDER_WINDOWS
   /* 32-byte home area, dummy return address, entry PC, eight GPRs,
    * vector registers and FP control. Entry RSP is 8 modulo 16. */
@@ -561,7 +569,11 @@ void bender_fiber_ctx_prime(BenderFiberCtx *ctx, void *base, size_t size,
   for (int i = 0; i < 8; i++) *--s = NULL;
   unsigned char *frame = (unsigned char *)s - 176;
   memset(frame, 0, 176);
+#ifdef BENDER_FIBER_WIN64_MASM
+  bender_fiber_ctx_save_fp(frame);
+#else
   __asm__ volatile("stmxcsr 160(%0)\n\tfnstcw 164(%0)" :: "r"(frame) : "memory");
+#endif
   ctx->sp = frame;
 #else
   /* entry's first instruction needs rsp%16 == 8 (as if reached by `call`).

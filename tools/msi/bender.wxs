@@ -149,6 +149,9 @@
                 <File Source="dist\bender.c"/>
             </Component>
             <Component Directory="CDir">
+                <File Source="dist\fiber_win64.asm"/>
+            </Component>
+            <Component Directory="CDir">
                 <File Source="dist\libbender.lib"/>
             </Component>
 
