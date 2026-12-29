@@ -147,7 +147,7 @@
 (reject (assoc graph :loops []) reference)
 (reject (assoc graph :path [-1]) reference)
 (reject graph (assoc reference :min-arity 2))
-(reject graph (assoc reference :constants [0]))
+(reject graph (assoc reference :constants ["reference"]))
 (reject graph (assoc reference :environments [-1]))
 (def add-row (find |(= :add ($ :op)) (graph :values)))
 (reject (assoc graph :values (replace-at (graph :values) (add-row :id) (assoc add-row :op :sub))) reference)
@@ -158,17 +158,15 @@
 (def unsupported (capture `
 (defn with-call [f n]
   (var i 0) (while (< i n) (f i) (set i (+ i 1))) i)
-(defn with-constant [n]
-  (var i 0) (while (< i n) (set i (+ i 0.5))) i)
 (defn with-optional [n &opt step]
   (var i 0) (while (< i n) (set i (+ i step))) i)
 (defn with-capture [n]
   (fn [step] (var i 0) (while (< i n) (set i (+ i step))) i))
 (defn with-boolean-result [n]
   (var i 0) (while (< i n) (set i (+ i 1))) (= i 3))
-[with-call with-constant with-optional with-capture with-boolean-result]
+[with-call with-optional with-capture with-boolean-result]
 `))
-(each path [[0] [1] [2] [3 0] [4]]
+(each path [[0] [1] [2 0] [3]]
   (assert (graph-at unsupported path))
   (assert (definition-at unsupported path))
   (reject (graph-at unsupported path) (definition-at unsupported path)))

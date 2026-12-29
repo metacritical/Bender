@@ -1,0 +1,11 @@
+# AI-authored linked fixture: each pool operand controls the returned sign.
+(defn constant-loop [n]
+  (var i 0)
+  (var total -0.0)
+  (while (< i n)
+    (set total (* total -0.5))
+    (set i (+ i 1)))
+  total)
+
+(each n [0 1 2 3]
+  (print (string/format "%a" (constant-loop n))))
