@@ -25,13 +25,14 @@ def check_results(run, work):
     # One linked consumer must handle both the candidate's layout and other
     # live results, without screening the producer's return value at the call.
     layouts = ("f64", "f32", "array")
-    expected = {layout: run(CLI, "--no-jit", RESULT_SOURCE, layout).stdout for layout in layouts}
+    expected = {layout: run(CLI, "--no-jit", RESULT_SOURCE, layout, BENDER_NATIVE_EXECUTORS="0").stdout
+                for layout in layouts}
     assert all(value == b"200000 200000\n" for value in expected.values())
-    for arm in ("off", "on", "no-strip"):
+    for arm in ("off", "on", "strip-off"):
         enabled = arm != "off"
         exe = work / ("result-" + arm)
         ldflags = "-DBENDER_NATIVE_LOOP_STRIP_PROBE"
-        if arm == "no-strip":
+        if arm == "strip-off":
             ldflags += " -DBENDER_NATIVE_LOOP_STRIPS=0"
         built = run(CLI, "--aot", RESULT_SOURCE, "--native", "--no-auto-pgo", "--no-jit",
                     "--native-telemetry", "--ldflags", ldflags,
@@ -50,19 +51,21 @@ def check_results(run, work):
                          r"if \(!\1\) NXLS_RETURN\(-1\);", body):
                 guarded.append(strip)
         assert len(guarded) == int(enabled)
+        # Match normal runs against a build with strips compiled out and
+        # runtime inline deopts forced. Other native frame code can still run.
+        fallback = {"BENDER_NATIVE_FORCE_DEOPT": "1", "BENDER_NATIVE_NO_CONTINUATION": "1"}
         for layout in layouts:
-            result = run(exe, layout)
+            result = run(exe, layout, **(fallback if arm == "strip-off" else {}))
             assert result.stdout == expected[layout]
-            if enabled:
+            if arm == "strip-off":
+                assert b"loop-strip-probe " not in result.stderr, result.stderr
+            elif enabled:
                 counts = re.search(rb"loop-strip-probe " + guarded[0].encode() + rb" refused=(\d+) exits=(\d+)",
                                    result.stderr)
-                if arm == "no-strip":
-                    assert counts is None, result.stderr
-                else:
-                    assert counts, result.stderr
-                    refused, exits = map(int, counts.groups())
-                    assert (exits > 0 if layout == "f64" else refused > 0 and exits == 0), result.stderr
-    print("PASS Spec WPO results: guarded caller strip, layout mismatch, forced fallback and VM parity")
+                assert counts, result.stderr
+                refused, exits = map(int, counts.groups())
+                assert (exits > 0 if layout == "f64" else refused > 0 and exits == 0), result.stderr
+    print("PASS Spec WPO results: caller strip hits, live kind refusals, and strip-off/forced-deopt VM parity")
 
 
 def check(work, measure):

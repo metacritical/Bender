@@ -27,7 +27,9 @@
         :as (when (or (symbol? value) (string? value)) (set alias value))
         :prefix (when (string? value) (set prefix value)))
       (+= i 2))
-    (if alias (string alias "/") prefix)))
+    (def path (get form 1))
+    (when (or (symbol? path) (string? path))
+      (module/import-prefix (string path) alias prefix))))
 
 (defn- unshadowed? [bindings alias names]
   (not (some (fn [name] (bindings (member alias name))) names)))
