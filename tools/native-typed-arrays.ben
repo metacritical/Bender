@@ -337,8 +337,8 @@
     (var pc 0)
     (while (< pc (length rs))
       (def r (rs pc))
-      (def state (at pc))
-      (when (if state (= 'clo (r :op)))
+      (def state (if (= 'clo (r :op)) (at pc)))
+      (when state
         (def child (closure-child [id ((r :args) 1)]))
         (when child
           (var slot (next state))
