@@ -286,6 +286,8 @@
        ["wpo-repeat-31b2bb9d1.json" "bench/results/wpo-repeat-31b2bb9d1.json"]
        ["wpo-feedback-06ed3d2be.json" "bench/results/wpo-feedback-06ed3d2be.json"]
        ["wpo-aot-loops-561871994.json" "bench/results/wpo-aot-loops-561871994.json"]
+       ["wpo-aot-arm-fb49580f0.json" "bench/results/wpo-aot-arm-fb49580f0.json"]
+       ["wpo-aot-nan-fb49580f0.json" "bench/results/wpo-aot-nan-fb49580f0.json"]
        ["wpo-feedback-561871994.json" "bench/results/wpo-feedback-561871994.json"]
        ["wpo-machine-a139dc9ef.csv" "bench/results/wpo-machine-a139dc9ef.csv"]
        ["wpo-machine-bd587c65c.csv" "bench/results/wpo-machine-bd587c65c.csv"]
@@ -314,6 +316,8 @@
               "href=\"wpo-panel-31b2bb9d1.csv\"" "href=\"wpo-repeat-31b2bb9d1.json\""
               "href=\"wpo-feedback-06ed3d2be.json\"" "href=\"wpo-machine-a139dc9ef.csv\""
               "id=\"stage-1-linked-aot-loops\"" "href=\"wpo-aot-loops-561871994.json\""
+              "id=\"physical-aarch64-and-nan-chaining-follow-up\""
+              "href=\"wpo-aot-arm-fb49580f0.json\"" "href=\"wpo-aot-nan-fb49580f0.json\""
               "id=\"stage-1-held-out-feedback-follow-up\"" "href=\"wpo-feedback-561871994.json\""
               "href=\"wpo-physical-4ea9afbe2.csv\""
               "href=\"wpo-machine-bd587c65c.csv\""
