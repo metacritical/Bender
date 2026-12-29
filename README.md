@@ -235,6 +235,15 @@ are AI-authored or AI-run, under the project maintainer's direction.
 
 ## Benchmarks
 
+### VM, JIT and native feedback · 29 December 2026
+
+In an AI-run [held-out comparison](docs/benchmarks.md#vm-and-native-feedback-on-held-out-inputs),
+VM + JIT reduced spectral norm at size 800 from 1,747.86 to 66.92 ms.
+Native WPO took 38.49 ms. VM + JIT was fastest on the float-vector
+update loop at 11.80 ms. Only the separate synthetic control recorded
+both JIT and trained native execution in one process. The loop JIT
+remains opt-in.
+
 ### Startup, HTTP, SQLite, local installs and CPU · 29 December 2026
 
 On an M2 Pro, Bender took 2.23 s from source, 1.16 s with native AOT

@@ -32,6 +32,13 @@ guarded consumers while retaining **6 implemented, 15 partial and 4 open**.
 In particular, a declared result kind can nominate a guarded load without
 establishing its representation on every incoming edge.
 
+The [held-out tier comparison](../benchmarks.md#vm-and-native-feedback-on-held-out-inputs)
+at `28ca40431` shows generated images executing ARM64 JIT batches with
+live captured bounds and indexed helpers. Five of seven applications
+recorded zero JIT entries. Only a separate synthetic driver exercised
+both native feedback and JIT in the same process. These measurements
+leave the direct machine-code generation rating partial.
+
 ## Compiler capabilities
 
 | Capability | Status | Execution evidence and boundary |

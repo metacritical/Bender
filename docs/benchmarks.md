@@ -342,6 +342,68 @@ python3 -B test/wpo-spec-clean.py --variants --measure --out ../variant-run
 python3 -B bench/wpo_spec_report.py --variants ../variant-run ../variants.csv
 ```
 
+## VM and native feedback on held-out inputs
+
+This AI-run macOS ARM64 comparison at `28ca40431` used six balanced
+launch orders per input. Times are whole-process medians in milliseconds.
+The VM columns use a `--dev` image; the native columns use `--production`
+with static or trained WPO. All modes checked the same output.
+The seven application sizes below are separate from the canonical Game
+scores. The last three rows measure two million updates in a controlled
+loop, trained with a double vector.
+
+| Input | VM | VM + JIT | VM + JIT + PGO | Native WPO | Native WPO + PGO | Native WPO + PGO + JIT |
+|---|---:|---:|---:|---:|---:|---:|
+| Mandelbrot 1,000 | 1246.00 | 278.04 | 279.22 | 105.52 | 104.57 | — |
+| Spectral norm 800 | 1747.86 | 66.92 | 65.94 | 38.49 | — | — |
+| N-body 300,000 | 806.05 | — | — | 54.56 | 54.04 | — |
+| Fannkuch 9 | 410.05 | — | — | 67.64 | 67.54 | — |
+| FASTA 100,000 | 207.96 | — | — | 122.63 | 121.93 | — |
+| Binary trees 13 | 143.84 | — | — | 79.14 | 79.19 | — |
+| K-nucleotide 400,000 | 1985.20 | — | — | 1751.43 | 1808.96 | — |
+| Double vector | 49.30 | 10.87 | 10.28 | 17.74 | — | — |
+| Float vector | 55.78 | 11.80 | 12.23 | 106.60 | 106.12 | — |
+| Ordinary array | 47.67 | 10.59 | 10.81 | 21.70 | 20.96 | — |
+
+The JIT beat the VM in every paired run on the two applications where it
+executed. Static native WPO won all 12 pairs against the JIT on those
+applications. On the three update loops the JIT won all 18 pairs against
+static native WPO. Earlier JIT warmup yielded mixed results, even with
+1,000,000 seeded entries on Mandelbrot and 224,000 on spectral norm.
+Trained WPO lost four of six K-nucleotide pairs to static WPO.
+
+A dash marks insufficient execution evidence. The probes recorded zero
+JIT entries alongside native execution in every row. The two missing
+native PGO cells also lacked an executed profile-guided branch. The
+[360 launches](../bench/results/wpo-modes-28ca40431.csv) retain all
+132 diagnostic timings and their exclusion reasons. Only qualified
+modes contribute to the table and paired wins.
+
+The separate [mixed control](../bench/results/wpo-mixed-28ca40431.csv)
+executes runtime-assembled functions from a compiled driver. The joint
+probe counted 2,015,625 JIT entries, 2,000,001 executions of hinted
+branches and 18 explicitly marked native retirements. All six modes
+qualified. In column order the medians were **157.02, 89.52, 91.47,
+185.59, 186.47 and 114.93 ms**. Adding JIT to trained WPO won 6/6 pairs.
+VM + JIT was faster still. This synthetic result establishes that both
+tiers can execute in one process; it supplies no application score.
+
+Build and training costs are separate. For example, the Mandelbrot VM
+image took 602 ms to build and 459 ms to train. Static WPO took 858 ms
+to build. The native PGO sequence took 946 ms for the initial build,
+492 ms for training and 938 ms for the rebuild. These are individual
+measurements. See the [method and execution checks](jit.md#reusing-jit-warmup-observations).
+Reproduce on Apple Silicon with Apple Clang and Python 3:
+
+```sh
+make clean
+make -j6 DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 all
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 bench-wpo-jit-modes ARGS="--out ../jit-modes"
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 bench-wpo-jit-modes ARGS="--only mixed --out ../jit-mixed"
+python3 -B bench/wpo_jit_report.py ../jit-modes/results.json ../jit-modes.csv
+python3 -B bench/wpo_jit_report.py ../jit-mixed/results.json ../jit-mixed.csv
+```
+
 ## Reusing checks and vector reads
 
 The AI-run macOS ARM64 experiment at `650d0849f` alternated two indices

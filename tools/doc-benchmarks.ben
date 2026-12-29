@@ -38,6 +38,8 @@
    ["wpo-results-66680aa1b.csv" "bench/results/wpo-results-66680aa1b.csv"]
    ["wpo-variants-5a838bc32.csv" "bench/results/wpo-variants-5a838bc32.csv"]
    ["wpo-layout-650d0849f.csv" "bench/results/wpo-layout-650d0849f.csv"]
+   ["wpo-modes-28ca40431.csv" "bench/results/wpo-modes-28ca40431.csv"]
+   ["wpo-mixed-28ca40431.csv" "bench/results/wpo-mixed-28ca40431.csv"]
    ["wpo-reuse-ed247de2e.csv" "bench/results/wpo-reuse-ed247de2e.csv"]
    ["wpo-feedback-561871994.json" "bench/results/wpo-feedback-561871994.json"]
    ["wpo-machine-a139dc9ef.csv" "bench/results/wpo-machine-a139dc9ef.csv"]

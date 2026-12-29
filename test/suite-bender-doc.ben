@@ -296,6 +296,8 @@
        ["wpo-results-66680aa1b.csv" "bench/results/wpo-results-66680aa1b.csv"]
        ["wpo-variants-5a838bc32.csv" "bench/results/wpo-variants-5a838bc32.csv"]
        ["wpo-layout-650d0849f.csv" "bench/results/wpo-layout-650d0849f.csv"]
+       ["wpo-modes-28ca40431.csv" "bench/results/wpo-modes-28ca40431.csv"]
+       ["wpo-mixed-28ca40431.csv" "bench/results/wpo-mixed-28ca40431.csv"]
        ["wpo-reuse-ed247de2e.csv" "bench/results/wpo-reuse-ed247de2e.csv"]
        ["wpo-feedback-561871994.json" "bench/results/wpo-feedback-561871994.json"]
        ["wpo-machine-a139dc9ef.csv" "bench/results/wpo-machine-a139dc9ef.csv"]
@@ -336,6 +338,8 @@
               "href=\"wpo-variants-5a838bc32.csv\"" "id=\"alternate-receiver-layouts\"" "22.41"
               "href=\"wpo-layout-650d0849f.csv\"" "id=\"reusing-checks-and-vector-reads\"" "10.2070"
               "href=\"wpo-reuse-ed247de2e.csv\"" "708.33"
+              "href=\"wpo-modes-28ca40431.csv\"" "id=\"vm-and-native-feedback-on-held-out-inputs\"" "278.04"
+              "href=\"wpo-mixed-28ca40431.csv\"" "2,015,625"
               "id=\"stage-1-held-out-feedback-follow-up\"" "href=\"wpo-feedback-561871994.json\""
               "href=\"wpo-physical-4ea9afbe2.csv\""
               "href=\"wpo-machine-bd587c65c.csv\""
