@@ -1,6 +1,7 @@
 # AI-authored lowering of closed call regions from one fresh storage cut.
 (import ./early-global-storage :as global)
 (import ./early-machine :as machine)
+(import ./early-call-representation :as calls)
 
 (defn- checked [answer]
   (unless (answer :ok) (error (answer :reason)))
@@ -14,7 +15,7 @@
    :args (tuple #@(map (fn [kind i] [kind [:arg i]]) args (range (length args))))
    :result [(spec :result) :result]})
 
-(defn- lower-selection [batch root metadata selection &opt token]
+(defn- lower-selection [batch root metadata selection]
   (def graphs @{})
   (each graph batch (put graphs (graph :path) graph))
   (def unboxes @{})
@@ -28,10 +29,7 @@
   (while (not (empty? pending))
     (def path (array/pop pending))
     (unless (region path)
-      (def abi (signature selection path))
-      (def entry (if (and token (= path root))
-                   (assoc abi :args (tuple #@(abi :args) [:boxed [:arg token]]))
-                   abi))
+      (def entry (signature selection path))
       (def graph (graphs path))
       (def calls @{})
       (def numeric @{})
@@ -57,28 +55,8 @@
            (checked (machine/lower graph (get-in selection [:storage path]) options)))))
   {:ok true :selection selection :functions (table/to-struct region)})
 
-(defn lower-guarded-call
-  `Plan the original forwarding caller and its capture-free child together.
-   The separately verified tail adapter supplies the checked child identity
-   in one additional boxed argument. The original closure's value ID,
-   storage, users and call coordinates are preserved.`
-  [caller child call guarded metadata costs]
-  (try
-    (do
-      (def path (caller :path))
-      (def target (child :path))
-      (def selection (checked (global/solve-guarded-region [caller child] path guarded costs)))
-      (def arity (length (get-in selection [:signatures path :args])))
-      (def constructors (filter |(= :closure ($ :op)) (caller :values)))
-      (unless (and (= {[path call] target} (selection :targets))
-                   (= 1 (length constructors)) (= target ((first constructors) :child-path))
-                   (= :boxed (get-in selection [:storage path ((first constructors) :id)])))
-        (error :region-callee-token))
-      (def rows (map |(if (= :closure ($ :op))
-                        (assoc (dissoc $ :child-path) :op :param :index arity) $)
-                     (caller :values)))
-      (lower-selection [(assoc caller :values (tuple #@rows)) child] path metadata selection arity))
-    ([why] {:ok false :reason (if (keyword? why) why :region-input)})))
+(def lower-guarded-call calls/lower-guarded-call)
+(def lower-guarded-calls calls/lower-guarded-calls)
 
 (defn lower
   `Produce machine CFGs for a closed entry and all transitive known callees,

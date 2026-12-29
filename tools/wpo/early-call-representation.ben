@@ -220,7 +220,8 @@
       (def result (lower-guarded-calls [caller child] path guarded [claim] metadata costs))
       (if (result :ok)
         (do
-          (need (= 1 (length (result :tokens))) :region-callee-token)
+          (need (and (= 1 (length (result :tokens)))
+                     (= (child :path) (get-in result [:tokens 0 :target]))) :region-callee-token)
           (dissoc result :tokens :sites))
         (if (has-value? [:region-call-sites :region-call-site :region-token-owner] (result :reason))
           {:ok false :reason :region-callee-token}

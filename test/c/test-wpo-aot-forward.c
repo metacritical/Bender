@@ -169,6 +169,18 @@ int main(void) {
     frame.child_pc[0] = JOP_RETURN;
     check_v2(&frame);
 
+    /* Fresh definitions share only the process-live descriptor. Recheck
+     * them even while no child publication would otherwise force refusal. */
+    ForwardFrame fresh = {0};
+    init_frame(&fresh);
+    bender_vm.fiber = &fresh.fiber;
+    assert(bender_native_register(&parent_fn, &forward.code));
+    assert(probe(&fresh, &generation) == &child_fn);
+    fresh.child.symbolmap_length = 1;
+    fresh.child.symbolmap = &invalid;
+    assert(probe(&fresh, &generation) == NULL);
+    init_frame(&frame);
+    bender_vm.fiber = &frame.fiber;
     assert(probe(&frame, &generation) == &child_fn);
     uint32_t attach_generation = frame.child.native_attach_gen;
     bender_native_registry_add(&child_code);

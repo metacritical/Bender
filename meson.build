@@ -708,6 +708,7 @@ install_data(
   'tools/wpo/early-machine-live.ben',
   'tools/wpo/physical-cfg.ben',
   'tools/wpo/early-machine-region.ben',
+  'tools/wpo/early-call-representation.ben',
   'tools/wpo/early-machine-entry.ben',
   'tools/wpo/early-machine-tail.ben',
   'tools/wpo/early-machine-tail-entry.ben',
