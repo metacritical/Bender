@@ -88,6 +88,9 @@ int main(int argc, char **argv) {
 #ifdef SHIFT_SPEC
     SHIFT_SPEC = 0;
 #endif
+#ifdef FILL_SPEC
+    FILL_SPEC = 0;
+#endif
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
     assert(!bender_dostring(env, argv[1], "fixture", NULL));
@@ -96,6 +99,8 @@ int main(int argc, char **argv) {
     BenderFunction *reverse = bender_unwrap_function(value);
     assert(bender_resolve(env, bender_csymbol("shift32!"), &value));
     BenderFunction *shift = bender_unwrap_function(value);
+    assert(bender_resolve(env, bender_csymbol("fill32!"), &value));
+    BenderFunction *fill = bender_unwrap_function(value);
 
     replay(reverse, &REVERSE_CODE, -0.0, 0.0, 4, 0, BENDER_SIGNAL_OK);
     /* Reverse charges three polls/iteration, shift charges two. */
@@ -104,7 +109,21 @@ int main(int argc, char **argv) {
     assert(turns && REVERSE_STRIP[2] && SHIFT_STRIP[2]);
     replay(reverse, &REVERSE_CODE, -0.0, 75, CAPACITY, 7, BENDER_SIGNAL_OK);
     replay(shift, &SHIFT_CODE, -0.0, 80, CAPACITY, 7, BENDER_SIGNAL_OK);
-    unsigned long refused = SHIFT_STRIP[0];
+#if FAST
+    unsigned long inducted = nxls_inducted_;
+#endif
+    replay(fill, &FILL_CODE, 0, 4, 4, 0, BENDER_SIGNAL_OK);
+#if FAST
+    assert(nxls_inducted_ - inducted == 4);
+    inducted = nxls_inducted_;
+#endif
+    unsigned long refused = FILL_STRIP[0];
+    replay(fill, &FILL_CODE, 0, 5, 4, 0, BENDER_SIGNAL_ERROR);
+    if (FAST) assert(FILL_STRIP[0] > refused);
+#if FAST
+    assert(nxls_inducted_ == inducted);
+#endif
+    refused = SHIFT_STRIP[0];
     replay(shift, &SHIFT_CODE, 0, 4, 4, 0, BENDER_SIGNAL_ERROR);
     if (FAST) assert(SHIFT_STRIP[0] > refused);
     refused = SHIFT_STRIP[0];

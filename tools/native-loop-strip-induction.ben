@@ -1,11 +1,12 @@
 # AI-authored induction bounds for guarded scalar S32 vector strips.
 #
-# At strip entry, establish 0 <= left <= right < length for each selected
-# receiver. The header's true edge gives left < right. Thus left + 1 and
-# right - 1 still lie in the closed interval of the header's endpoints.
-# Every latch must carry left + 1 and either right or right - 1. Inductively
-# the accessed interval stays within the original bounds, including after
-# an in-place poll refill. The terminating iteration does not enter the body.
+# At strip entry, establish 0 <= left <= right. On the header's true edge,
+# 0 <= left <= right - 1. The old left and right - 1 are strictly below
+# right; left + 1 and right may equal right. Check the largest possible key
+# for each receiver against its length.
+# Every latch must carry left + 1 and either right or right - 1, so the
+# initial right still bounds every later iteration, including after an
+# in-place poll refill. The terminating iteration does not enter the body.
 #
 # Facts name the current iteration's endpoint or its one-step successor.
 # They are killed by writes and meet by equality, including at diamonds.
@@ -113,7 +114,7 @@
       (def first-pc (+ h 2))
       (def incoming @{first-pc @{left :left right :right}})
       (def sites @{})
-      (def lengths @{})
+      (def bounds @{})
       (var pc first-pc)
       (while (< pc l)
         (def facts (incoming pc))
@@ -123,8 +124,13 @@
           (when site
             (def index (facts (site 1)))
             (when index
+              (def receiver (site 0))
               (put sites pc index)
-              (put lengths (site 0) true)))
+              (cond
+                (if (= index :right) true (= index :next-left))
+                (put bounds receiver :inclusive)
+                (not (get bounds receiver))
+                (put bounds receiver :exclusive))))
           # A read whose destination is its key uses the old key at this PC.
           (transfer row facts)
           (def successors (row :successors))
@@ -142,7 +148,7 @@
               false)
         (when (not (empty? sites))
           {:left left :right right :decreases (= :prev-right (back right))
-           :sites sites :lengths (sort (keys lengths))})))))
+           :sites sites :bounds bounds})))))
 
 # Inspect binary64 bits without comparisons or conversions: refusal must
 # not touch FPSR even for a fractional, subnormal or signaling NaN endpoint.
@@ -167,13 +173,16 @@
   (out "if (!nxls_induction_index_(bender_unwrap_number(s[" (string (proof :left)) "]), &nxls_ind_left_)"
        " || !nxls_induction_index_(bender_unwrap_number(s[" (string (proof :right)) "]), &nxls_ind_right_)"
        " || nxls_ind_left_ > nxls_ind_right_) NXLS_RETURN(-1);")
-  (def slots (proof :lengths))
+  (def bounds (proof :bounds))
+  (def slots (sort (keys bounds)))
   (var i 0)
   (while (< i (length slots))
     # The replaced double comparison must not lose an inexact conversion
     # of unusually large borrowed metadata. Owning S32 lengths are smaller.
-    (def length-name (string "nxls_n" (slots i) "_"))
-    (out "if ((uint64_t)" length-name " > UINT64_C(9007199254740992) || nxls_ind_right_ >= "
+    (def slot (slots i))
+    (def length-name (string "nxls_n" slot "_"))
+    (def upper-key (if (= :exclusive (bounds slot)) "nxls_ind_right_ - 1" "nxls_ind_right_"))
+    (out "if ((uint64_t)" length-name " > UINT64_C(9007199254740992) || " upper-key " >= "
          length-name ") NXLS_RETURN(-1); /* s32 induction bounds */")
     (++ i)))
 

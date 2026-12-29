@@ -23,9 +23,11 @@
      (row 'jmp [-6] [] [] [0])]))
 (def rotation-proof (proof rotation {3 [0 4] 4 [8 1]}))
 (assert (deep= @{3 :next-left 4 :left} (rotation-proof :sites))
-        "both old and next left are within the inclusive guard")
-(assert (= 0 (get-in rotation-proof [:lengths 0])) "guard the read's receiver")
-(assert (= 8 (get-in rotation-proof [:lengths 1])) "also guard the write's receiver")
+        "recognize both old and next left")
+(assert (= :inclusive (get-in rotation-proof [:bounds 0])) "the next-left read can reach right")
+(assert (= :exclusive (get-in rotation-proof [:bounds 8])) "the left write stays below right")
+(assert (= :inclusive (get-in (proof rotation {3 [0 4] 4 [0 1]}) [:bounds 0]))
+        "a later exclusive access must not replace the same receiver's inclusive bound")
 (assert (not (rotation-proof :decreases)) "the right endpoint is an invariant bound")
 
 (def reversal
@@ -38,6 +40,7 @@
 (def reversal-proof (proof reversal {2 [0 1] 3 [0 2]}))
 (assert (= :left (get-in reversal-proof [:sites 2])) "read old left")
 (assert (= :right (get-in reversal-proof [:sites 3])) "write old right")
+(assert (= :inclusive (get-in reversal-proof [:bounds 0])) "an inclusive access tightens the receiver bound")
 (assert (reversal-proof :decreases) "right decrements")
 
 (def branch

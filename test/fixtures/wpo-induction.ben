@@ -23,6 +23,14 @@
   i)
 (s/fdef shift32! :args (s/tuple (s/tvec :s32) number? number?) :ret number?)
 
+(defn fill32! [v low high]
+  (var i low)
+  (while (< i high)
+    (put v i i)
+    (++ i))
+  i)
+(s/fdef fill32! :args (s/tuple (s/tvec :s32) number? number?) :ret number?)
+
 (defn vec32 [xs] (tvec/from :s32 xs))
 (def v (vec32 [-2147483648 1 -1 2147483647 5]))
 (assert (= 2 (reverse32! v -0.0 4)))
@@ -31,6 +39,12 @@
 (assert (= 3 (reverse32! v 3 1)))
 (assert (= 4 (shift32! v -0.0 4)))
 (assert (deep= (tvec/to-array v) @[2147483647 -1 1 -2147483648 -2147483648]))
+
+# Only old left is accessed, so a one-past-end bound covers the whole vector.
+(def filled (vec32 [-1 -1 -1 -1]))
+(assert (= 4 (fill32! filled 0 (length filled))))
+(assert (deep= (tvec/to-array filled) @[0 1 2 3]))
+(assert (not (first (protect (fill32! filled 0 5)))))
 
 # The full range can be unsuitable even when the first iterations are valid.
 # Guard refusal must preserve stores before the eventual fault.
@@ -51,3 +65,4 @@
 (shift32! boxed 0 3)
 (assert (deep= boxed @[3 2 1 1]))
 (print "induction ok")
+(os/exit 0)
