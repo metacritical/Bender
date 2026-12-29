@@ -826,6 +826,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
         (if (p :vector) ((typed-fn "native-loop-strip-vector.ben" 'emit-kernel) out p (p :vector) tag))))
     (++ i))
   (lsa/prepare-induction out plans hs tag typed-plan?)
+  (lsa/prepare-reuse out plans hs tag)
   (var shifts false)
   (set i 0)
   (while (< i (length hs))

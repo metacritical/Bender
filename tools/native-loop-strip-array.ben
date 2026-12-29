@@ -26,8 +26,8 @@
 # region. Inside the strip nothing
 # can grow, shrink or reallocate an array (writes are in range only and no
 # other code runs), so each receiver's element pointer and count are read
-# once at entry; element VALUES are re-read at every access (the store helper
-# is an opaque call, so nothing is cached across a write, aliases included).
+# once at entry. By default element values are re-read at every access.
+# The opt-in block-local reuse pass separately proves disjoint array storage.
 # A read needs an exact integer key in [0, count) and a NUMBER element, a
 # write an in-range integer key (the helper's own check); every other case
 # jumps to `xb`, the caller's exit that publishes the state before this PC
@@ -45,6 +45,20 @@
 
 (defn- bytes [slot] (string "nxls_y" slot "_"))
 (defn- byte? [slot] (string "nxls_by" slot "_"))
+
+(def- reuse-enabled (= "1" (os/getenv "BENDER_WPO_ARRAY_REUSE")))
+(def- source-file (dyn :current-file))
+(var- reuse-module nil)
+
+(defn- reuse-fn [sym] (get-in reuse-module [sym :value]))
+
+(defn prepare-reuse [out plans hs tag]
+  (when (and reuse-enabled (not (dyn :native-machine-strips)))
+    (unless reuse-module
+      (set reuse-module
+        (require (string (with-dyns [:current-file source-file]
+                           (module/expand-path "native-loop-strip-array-reuse.ben" ":cur:/:all:"))))))
+    ((reuse-fn 'prepare) out plans hs tag)))
 
 # AI-authored: share the S32 endpoint proof, but use it only for the index
 # in the existing boxed-element path. In-range writes neither invalidate
@@ -183,7 +197,8 @@
         (out "if (bender_checktype(" v ", BENDER_ARRAY)) { " (elems slot) " = bender_unwrap_array(" v ")->data; "
              (cnt slot) " = bender_unwrap_array(" v ")->count; }")
         (out "else { " (elems slot) " = bender_unwrap_tuple(" v "); " (cnt slot) " = bender_tuple_length(" (elems slot) "); }")
-        (out "(void)" (elems slot) "; (void)" (cnt slot) ";")))))
+         (out "(void)" (elems slot) "; (void)" (cnt slot) ";"))
+       (when (p :array-reuse) ((reuse-fn 'entry) out p)))))
 
 (defn macros [out]
   (out "#if defined(BENDER_NATIVE_COMMIT_PROBE) && BENDER_NATIVE_COMMIT_PROBE")
@@ -247,6 +262,8 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
   (def op (row :op))
   (def args (row :args))
   (def recv (args 1))
+  (def proof (unless (p :bytes) (p :array-reuse)))
+  (def seed (if proof (get-in proof [:reuse pc])))
   (out "{")
   (def induced (induction-index out p pc))
   (def ix (if induced induced
@@ -264,12 +281,19 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
         (out "    if (!bender_checktype(nxls_el_, BENDER_NUMBER)) goto " xb ";")
         (out "    nxls_rv_ = bender_unwrap_number(nxls_el_);")
         (out "  }"))
-    (do (out "  Bender nxls_el_ = " (elems recv) "[" ix "];")
+    (do (def indent (if seed "    " "  "))
+        (when seed
+          (out "  /* array read reuse */")
+          (out "  if (" ((reuse-fn 'guard) seed) ") nxls_rv_ = bender_unwrap_number("
+               ((reuse-fn 'saved) seed) ");")
+          (out "  else {"))
+        (out indent "Bender nxls_el_ = " (elems recv) "[" ix "];")
         (if (if (get (p :numeric-prefixes) recv) (bounds/free? p pc recv) false)
-          (out "  /* WPO entry-proven numeric element. */\n#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n  "
-               (p :prefix-counter) "++;\n#endif")
-          (out "  if (!bender_checktype(nxls_el_, BENDER_NUMBER)) goto " xb ";"))
-        (out "  nxls_rv_ = bender_unwrap_number(nxls_el_);")))
+          (out indent "/* WPO entry-proven numeric element. */\n#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n"
+               indent (p :prefix-counter) "++;\n#endif")
+          (out indent "if (!bender_checktype(nxls_el_, BENDER_NUMBER)) goto " xb ";"))
+        (out indent "nxls_rv_ = bender_unwrap_number(nxls_el_);")
+        (when seed (out "  }"))))
   (when (if (= op 'call1) true (= op 'calli))
     # vm_superop_call: overflow check, the poll, then the container fast path
     # (no pending argument, push room). Charged only after every guard.
@@ -281,6 +305,7 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
     # reach-mode?); a vectorized typed strip still checks its chunk here.
      (charge-call out p xb))
   (out "  " (local (args 0) :num) " = nxls_rv_;")
+  (when proof ((reuse-fn 'after-read) out p pc seed))
   (if induced (induction-hit out p))
   (out "}"))
 
