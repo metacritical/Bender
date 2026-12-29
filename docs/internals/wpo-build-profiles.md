@@ -228,6 +228,17 @@ captured-state regression. With WPO off the profile sets all of these to `0`.
 | `BENDER_WPO_SCALAR` | Replace eligible temporary aggregates with scalar values |
 | `BENDER_WPO_SPEC` | Use [literal function contracts](../clj-spec.md#guarded-loop-specialization) to propose guarded vector and range specializations |
 
+`BENDER_WPO_UNBOXED_LENGTH_CFG=1` additionally enables forward branches
+and multiple returns in the array-length helpers described below. The
+AI-authored planner propagates operand requirements through copies and
+joins, then checks each SSA version against guarded slot inference.
+It passes array pointers, binary64 numbers and VM truth values to the
+helper. Each incoming edge writes its own inputs to fresh join locals.
+All arguments needed as arrays or numbers are guarded before the call;
+division checks and arithmetic run only on the selected path. Conflicting
+uses, backedges and incomplete predecessor coverage prevent specialization.
+This switch also defaults off and requires both parent switches.
+
 `BENDER_WPO_UNBOXED_LENGTH=1` extends `BENDER_WPO_UNBOXED` to selected
 calls that pass ordinary arrays and numbers to a straight-line function.
 The AI-authored pass derives input guards from the original `LEN` reads.

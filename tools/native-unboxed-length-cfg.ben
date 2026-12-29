@@ -1,0 +1,80 @@
+# AI-authored acyclic SSA lowering for the guarded array-count ABI.
+# Every live version has a distinct local. In a forward graph a phi's
+# destination is fresh on all incoming edges, so edge copies cannot cycle.
+(import ./wpo/slot-storage :as storage)
+
+(def- ctypes {:number "double " :array "const BenderArray *" :truth "int "})
+(defn- name-of [id] (string "ls_" id))
+
+(defn- index [plan]
+  (def defs @{})
+  (def transfers @{})
+  (def kinds (plan :storage))
+  (each value (get-in plan [:flow :values])
+    (def {:id id :kind kind :pc pc} value)
+    (case kind
+      :def (put defs pc id)
+      :phi
+      (unless (= :dead (kinds id))
+        (each {:pred pred :value input} (value :inputs)
+          (unless (and (< pred pc) (= (kinds input) (kinds id))) (error :length-edge))
+          (def copies (get transfers [pred pc] @[]))
+          (array/push copies [id input])
+          (put transfers [pred pc] copies)))))
+  [defs transfers])
+
+(defn- emit [out name plan math-ops]
+  (def [defs transfers] (index plan))
+  (def kinds (plan :storage))
+  (def guards (plan :guards))
+  (def params
+    (map (fn [i kind]
+           (string (ctypes (if (= :any kind) :truth kind)) (name-of i)))
+         (range (length guards)) guards))
+  (out "NX_WPO_UNBOXED_NOINLINE static int " name "(" (string/join params ", ") ", double *result) {")
+  (eachp [i kind] guards
+    (when (= :number kind)
+      (out "  if (!nx_wpo_chain_finite(" (name-of i) ")) return 0;")))
+  (eachp [id kind] kinds
+    (when (and (>= id (length guards)) (not= kind :dead))
+      (out "  " (ctypes kind) (name-of id) ";")))
+  (defn edge [pc next-pc]
+    (each [to from] (get transfers [pc next-pc] [])
+      (out "    " (name-of to) " = " (name-of from) ";"))
+    (out "    goto ls_pc_" (string next-pc) ";"))
+  (eachp [pc row] (plan :rows)
+    (def {:op op :args args :successors edges} row)
+    (def inputs (get-in plan [:flow :uses pc]))
+    (def lhs (when (first inputs) (name-of ((first inputs) :value))))
+    (def dest (defs pc))
+    (def dst (when dest (name-of dest)))
+    (when (pos? pc) (out "ls_pc_" (string pc) ":"))
+    (cond
+      (= 'ret op) (out "  *result = " lhs "; return 1;")
+      (or (= 'jmpif op) (= 'jmpno op))
+      (do
+        (out "  if (" (if (= op 'jmpno) "!" "") lhs ") {")
+        (edge pc (last edges))
+        (out "  }")
+        (edge pc (first edges)))
+      (do
+        (cond
+          (= 'jmp op) nil
+          (or (= 'movn op) (= 'movf op))
+          (unless (= :dead (kinds dest)) (out "  " dst " = " lhs ";"))
+          (= 'len op) (out "  " dst " = (double)" lhs "->count;")
+          (= 'ldi op) (unless (= :dead (kinds dest)) (out "  " dst " = " (string (args 1)) ".0;"))
+          (math-ops op)
+          (do
+            (def rhs (if (= 2 (length inputs)) (name-of ((inputs 1) :value)) (string (args 2) ".0")))
+            (when (= "NXUC_DIV" (math-ops op))
+              (out "  if (nx_wpo_chain_zero(" rhs ")) return 0;"))
+            (out "  " dst " = " (math-ops op) "(" lhs ", " rhs ");")
+            (out "  if (!nx_wpo_chain_finite(" dst ")) return 0;"))
+          (error :length-cfg-op))
+        (edge pc (first edges)))))
+  (out "}"))
+
+(defn candidate [d math-ops]
+  (when-let [plan (storage/plan d)]
+    [(assoc plan :cfg true) (fn [out name plan] (emit out name plan math-ops))]))
