@@ -7,6 +7,7 @@ Add --indexed for the separately scored alternating-index recurrence.
 Add --reuse-indices to include dominated index checks as a fourth arm.
 Use --local-frame to compare the same reused checks with local vs VM slots.
 Use --multi-header to compare these arms on a nested recurrence.
+Use --finite-index to compare guarded local indices with proven indices.
 WPO_MACHINE_BUILD can point at an alternate compatible runtime build directory.
 """
 
@@ -28,6 +29,17 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "bench/aot-loops"
 KERNEL = "layout-pair"
 AOT_ARMS = ("off", "on")
+INDEXED_SOURCE = "layout-indexed.ben"
+INDEXED_DRIVER = "layout-indexed-driver.ben"
+FINITE_INDEX_SWITCH = "BENDER_WPO_LOOP_FINITE_INDEX"
+FINITE_INDEX_EVIDENCE = {
+    "off": dict(index_guards=0, reused_guards=0, local_frames=0, poll_views=0,
+                proven_indices=0, unchecked_index_casts=0),
+    "local": dict(index_guards=2, reused_guards=9, local_frames=1, poll_views=0,
+                  proven_indices=0, unchecked_index_casts=0),
+    "proven": dict(index_guards=0, reused_guards=9, local_frames=1, poll_views=0,
+                   proven_indices=2, unchecked_index_casts=2),
+}
 WORKLOADS = {
     "short": dict(n=8, calls=65536, probe_calls=256),
     "long": dict(n=512, calls=1024, probe_calls=4),
@@ -54,6 +66,31 @@ def kernel_body(source, ident):
     body, marker, _ = source.partition(start)[2].partition(end)
     require(marker and b"static BenderNativeStep nx_" not in body, (ident, "kernel boundary"))
     return body
+
+
+def finite_index_evidence(source):
+    # Proof comments do not establish that a cast was emitted.
+    code = re.sub(rb"/\*.*?\*/|//[^\n]*", b" ", source, flags=re.S)
+    return dict(
+        proven_indices=source.count(b"/* WPO loop array proven index at PC "),
+        unchecked_index_casts=len(re.findall(
+            rb"(?m)^[ \t]*int index[0-9]+ = \(int\)bender_unwrap_number\(", code)),
+    )
+
+
+def aot_switches(arm, telemetry, multi_header=False):
+    # The nested baseline already has single-header admission and index
+    # reuse enabled. Only multi-header admission differs from "reuse".
+    local = arm in ("local", "view", "proven")
+    return {
+        "BENDER_WPO_LOOP_ARRAY": str(int(multi_header or arm != "off")),
+        "BENDER_WPO_LOOP_MULTI_HEADER": str(int(multi_header and arm != "off")),
+        "BENDER_WPO_LOOP_INDEX_REUSE": str(int(multi_header or arm == "reuse" or local)),
+        "BENDER_WPO_LOOP_LOCAL_FRAME": str(int(local)),
+        "BENDER_WPO_LOOP_POLL_VIEW": str(int(arm == "view")),
+        FINITE_INDEX_SWITCH: str(int(arm == "proven")),
+        "BENDER_WPO_SITES": str(int(telemetry)),
+    }
 
 
 def nested_polls(body, ident, optimized):
@@ -111,14 +148,17 @@ def profile(run, exe, path, args, expected, **settings):
 
 
 def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=False, poll_view=False,
-            multi_header=False):
-    if poll_view or multi_header:
+            multi_header=False, finite_index=False):
+    require(not (finite_index and (poll_view or multi_header)), "finite-index is a separate experiment")
+    if poll_view or multi_header or finite_index:
         local_frame = True
     if local_frame:
         indexed = reuse_indices = True
     base, candidate = ("reuse", "local") if local_frame else ("on", "reuse")
     if poll_view:
         base, candidate = "local", "view"
+    if finite_index:
+        base, candidate = "local", "proven"
     aot_arms = ("off", base, candidate) if reuse_indices else AOT_ARMS
     arms = (*aot_arms, "c")
     runtime = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve()
@@ -153,7 +193,7 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
     cflags = []
     if indexed:
         # Reuse the same driver, seed schedule, timing boundary and checksum.
-        kernel = SOURCE / ("layout-nested.ben" if multi_header else "layout-indexed.ben")
+        kernel = SOURCE / ("layout-nested.ben" if multi_header else INDEXED_SOURCE)
         _, marker, harness = ben.read_text().partition("(defn batch ")
         require(marker, "missing layout batch driver")
         ben = out / (kernel.stem + "-driver.ben")
@@ -169,12 +209,14 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
                   platform=platform.platform(), machine=platform.machine(), cpus=os.cpu_count(),
                   runtime=str(runtime), bender_sha256=digest(bender),
                   runtime_sha256=digest(runtime / "libbender.a"),
-                  cc_version=run([cc, "--version"]).stdout.decode().strip(),
-                  source_sha256={path.name: digest(path) for path in inputs},
-                  indices="alternating" if indexed else "fixed", reuse_indices=reuse_indices,
+                   cc_version=run([cc, "--version"]).stdout.decode().strip(),
+                   source_sha256={path.name: digest(path) for path in inputs},
+                   indices="alternating" if indexed else "fixed", reuse_indices=reuse_indices,
                    local_frame=local_frame, poll_view=poll_view, multi_header=multi_header,
-                  environment=settings, workloads=workloads, warmup_calls=64,
-                  load_before=os.getloadavg(), builds={}, checksums={}, probes={}, blocks=[])
+                   environment=settings, workloads=workloads, warmup_calls=64,
+                   load_before=os.getloadavg(), builds={}, checksums={}, probes={}, blocks=[])
+    if finite_index:
+        report["finite_index"] = True
 
     def build(label, argv, **options):
         result = run(argv, **options)
@@ -190,20 +232,14 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
         label = f"probe-{arm}" if telemetry else arm
         exe = out / label
         argv = [bender, "build", ben, "--production", "--no-pgo", "--no-incremental", "--no-jit", "-o", exe]
-        # The nested baseline has the single-header optimizer and index
-        # reuse enabled. Only multi-header admission differs from "reuse".
-        log, receipt = build(label, argv, BENDER_WPO_LOOP_ARRAY=str(int(multi_header or arm != "off")),
-                             BENDER_WPO_LOOP_MULTI_HEADER=str(int(multi_header and arm != "off")),
-                             BENDER_WPO_LOOP_INDEX_REUSE=str(int(multi_header or arm in ("reuse", "local", "view"))),
-                             BENDER_WPO_LOOP_LOCAL_FRAME=str(int(arm in ("local", "view"))),
-                             BENDER_WPO_LOOP_POLL_VIEW=str(int(arm == "view")),
-                             BENDER_WPO_SITES=str(int(telemetry)))
+        log, receipt = build(label, argv, **aot_switches(arm, telemetry, multi_header))
         selected = re.findall(rf"^native-executor (\d+) {KERNEL}(?: (\S+))?$", log, re.M)
         require(len(selected) == 1 and (selected[0][1] == "loop-array") == (arm != "off"),
                 (label, "unexpected executor selection", selected))
         ident, kind = selected[0]
         generated = out / f"{label}-native" / "native.c"
-        source = kernel_body(generated.read_bytes(), ident)
+        generated_source = generated.read_bytes()
+        source = kernel_body(generated_source, ident)
         guards = len(re.findall(rb"int index\d+ = nx_loop_array_index\(", source))
         reused = source.count(b"WPO loop array reused index guard at PC ")
         frames = source.count(b"/* WPO loop array local frame */")
@@ -213,19 +249,24 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
             receipt.update(backedge_pcs=pcs, loop_polls=len(pcs) if arm != "off" else 0)
             require(pcs == report["builds"]["probe-off"]["backedge_pcs"],
                     (label, "changed backedge PCs", pcs))
-        require(views == int(arm == "view"), (label, "poll view selection", views))
-        require(frames == int(arm in ("local", "view")), (label, "local frame selection", frames))
-        if indexed:
-            require(guards == {"off": 0, "on": 11, "reuse": 2, "local": 2, "view": 2}[arm],
-                    (label, "variable access guards", guards))
-            require(reused == (9 if arm in ("reuse", "local", "view") else 0), (label, "reused index guards", reused))
+        evidence = dict(index_guards=guards, reused_guards=reused, local_frames=frames, poll_views=views)
+        if finite_index:
+            evidence.update(finite_index_evidence(source))
+            require(evidence == FINITE_INDEX_EVIDENCE[arm], (label, "finite-index kernel evidence", evidence))
+        else:
+            require(views == int(arm == "view"), (label, "poll view selection", views))
+            require(frames == int(arm in ("local", "view")), (label, "local frame selection", frames))
+            if indexed:
+                require(guards == {"off": 0, "on": 11, "reuse": 2, "local": 2, "view": 2}[arm],
+                         (label, "variable access guards", guards))
+                require(reused == (9 if arm in ("reuse", "local", "view") else 0),
+                        (label, "reused index guards", reused))
         receipt.update(executor=dict(id=int(ident), kind=kind or None),
-                       generated_sha256=digest(generated), index_guards=guards, reused_guards=reused,
-                       local_frames=frames, poll_views=views)
+                       generated_sha256=digest(generated), **evidence)
         if not telemetry:
             require(receipt["executor"] == report["builds"][f"probe-{arm}"]["executor"],
                     (label, "executor selection differs from telemetry build"))
-            require(b"bender_native_work_event(" not in generated.read_bytes(),
+            require(b"bender_native_work_event(" not in generated_source,
                     (label, "generated site instrumentation"))
             refusal = run([exe, "--work-profile", out / f"{label}-unexpected.json", "0", "0"],
                           expected_status=2)
@@ -329,9 +370,10 @@ def main():
     experiments = parser.add_mutually_exclusive_group()
     experiments.add_argument("--poll-view", action="store_true", help="compare local slots with inline scheduler polls")
     experiments.add_argument("--multi-header", action="store_true", help="compare nested loops with two backedges")
+    experiments.add_argument("--finite-index", action="store_true", help="compare guarded and proven local indices")
     args = parser.parse_args()
     measure(args.out.resolve(), args.verify_only, args.indexed or args.reuse_indices, args.reuse_indices,
-            args.local_frame, args.poll_view, args.multi_header)
+            args.local_frame, args.poll_view, args.multi_header, args.finite_index)
 
 
 if __name__ == "__main__":
