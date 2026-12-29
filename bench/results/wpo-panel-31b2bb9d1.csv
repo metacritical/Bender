@@ -1,0 +1,353 @@
+run,suite,workload,arm,port,status,median_ms,samples_ms,load_flagged_blocks,jobs
+off,eight-row,recursion_fibonacci,bender-aot-native,True,accepted,0.033,0.034;0.034;0.033;0.032;0.033,,1
+off,eight-row,recursion_fibonacci,c,True,accepted,0.019581,0.018741;0.019588;0.019529;0.019681;0.019581,,1
+off,eight-row,recursion_fibonacci,rust,True,accepted,0.019137,0.018784;0.01921;0.019137;0.019531;0.018939,,1
+off,eight-row,recursion_fibonacci,julia,True,accepted,0.025375,0.025375;0.024875;0.024292;0.025375;0.025375,,1
+off,eight-row,recursion_fibonacci,go,True,accepted,0.02175,0.046542;0.021667000000000002;0.02175;0.021792000000000002;0.021707999999999998,,1
+off,eight-row,recursion_fibonacci,sbcl,True,accepted,0.04,0.04;0.041;0.04;0.042;0.04,,1
+off,eight-row,recursion_fibonacci,chez,True,accepted,0.037,0.037;0.037;0.037;0.037;0.037,,1
+off,eight-row,recursion_fibonacci,zig,True,accepted,0.019499,0.019853;0.019499;0.01927;0.019108;0.019843,,1
+off,eight-row,recursion_fibonacci,luajit,True,accepted,0.0439999,0.0439999;0.048;0.041;0.043;0.046,,1
+off,eight-row,recursion_fibonacci,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,eight-row,recursion_fibonacci,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,eight-row,parse_integers,bender-aot-native,True,accepted,0.068,0.068;0.068;0.069;0.069;0.068,,1
+off,eight-row,parse_integers,c,True,accepted,0.0597,0.059061;0.05914;0.0597;0.06377;0.061738,,1
+off,eight-row,parse_integers,rust,True,accepted,0.032168,0.03154;0.032291;0.032168;0.032897;0.031862,,1
+off,eight-row,parse_integers,julia,True,accepted,0.044375,0.044417;0.042625;0.044375;0.04475;0.044334,,1
+off,eight-row,parse_integers,go,True,accepted,0.049790999999999995,0.112541;0.049790999999999995;0.049333999999999996;0.049625;0.049917,,1
+off,eight-row,parse_integers,sbcl,True,accepted,0.09,0.088;0.093;0.09;0.091;0.086,,1
+off,eight-row,parse_integers,chez,True,accepted,0.213,0.215;0.213;0.21;0.258;0.211,,1
+off,eight-row,parse_integers,zig,True,accepted,0.059512,0.0618;0.05959;0.058489;0.058599;0.059512,,1
+off,eight-row,parse_integers,luajit,True,accepted,0.061,0.061;0.0600001;0.0600001;0.0649999;0.062,,1
+off,eight-row,parse_integers,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,eight-row,parse_integers,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,eight-row,userfunc_mandelbrot,bender-aot-native,True,accepted,0.048,0.048;0.049;0.046;0.048;0.048,,1
+off,eight-row,userfunc_mandelbrot,c,True,accepted,0.039101,0.039101;0.038862;0.038862;0.039101;0.041008,,1
+off,eight-row,userfunc_mandelbrot,rust,True,accepted,0.039917,0.039917;0.040084;0.039875;0.039958;0.039875,,1
+off,eight-row,userfunc_mandelbrot,julia,True,accepted,0.041916,0.041916;0.040667;0.041958;0.042167;0.041916,,1
+off,eight-row,userfunc_mandelbrot,go,True,accepted,0.042041,0.087667;0.042041;0.042042;0.039208;0.041999999999999996,,1
+off,eight-row,userfunc_mandelbrot,sbcl,True,accepted,0.048,0.048;0.05;0.049;0.047;0.048,,1
+off,eight-row,userfunc_mandelbrot,chez,True,accepted,0.089,0.089;0.089;0.091;0.095;0.087,,1
+off,eight-row,userfunc_mandelbrot,zig,True,accepted,0.038862,0.038862;0.038862;0.037909;0.038862;0.037909,,1
+off,eight-row,userfunc_mandelbrot,luajit,True,accepted,0.077,0.0749999;0.076;0.077;0.0779999;0.079,,1
+off,eight-row,userfunc_mandelbrot,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,eight-row,userfunc_mandelbrot,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,eight-row,recursion_quicksort,bender-aot-native,True,accepted,0.384,0.387;0.384;0.4;0.355;0.379,,1
+off,eight-row,recursion_quicksort,c,True,accepted,0.261068,0.262976;0.251055;0.261068;0.268936;0.256062,,1
+off,eight-row,recursion_quicksort,rust,True,accepted,0.259958,0.255042;0.261833;0.259209;0.26475;0.259958,,1
+off,eight-row,recursion_quicksort,julia,True,accepted,0.264208,0.264208;0.263666;0.263125;0.272125;0.265209,,1
+off,eight-row,recursion_quicksort,go,True,accepted,0.26537499999999997,0.344625;0.264209;0.26658299999999996;0.26033300000000004;0.26537499999999997,,1
+off,eight-row,recursion_quicksort,sbcl,True,accepted,0.334,0.322;0.347;0.334;0.34;0.317,,1
+off,eight-row,recursion_quicksort,chez,True,accepted,0.313,0.313;0.313;0.314;0.312;0.314,,1
+off,eight-row,recursion_quicksort,zig,True,accepted,0.259161,0.263929;0.259161;0.247955;0.257015;0.265121,,1
+off,eight-row,recursion_quicksort,luajit,True,accepted,0.356,0.345;0.362;0.356;0.356;0.371,,1
+off,eight-row,recursion_quicksort,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,eight-row,recursion_quicksort,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,eight-row,iteration_pi_sum,bender-aot-native,True,accepted,4.626,4.626;4.711;4.692;4.361;4.626,,1
+off,eight-row,iteration_pi_sum,c,True,accepted,4.462957,4.450083;4.441977;4.462957;4.87709;4.78816,,1
+off,eight-row,iteration_pi_sum,rust,True,accepted,4.770667,4.722292;4.826;4.652167;4.874834;4.770667,,1
+off,eight-row,iteration_pi_sum,julia,True,accepted,4.573792,4.58;4.573792;4.651916;4.283375;4.54575,,1
+off,eight-row,iteration_pi_sum,go,True,accepted,4.610959,4.606624999999999;4.610959;4.681042;4.6955;4.56475,,1
+off,eight-row,iteration_pi_sum,sbcl,True,accepted,4.569,4.569;4.778;4.408;4.686;4.453,,1
+off,eight-row,iteration_pi_sum,chez,True,accepted,4.716,4.726;4.6499999999999995;4.7509999999999994;4.528;4.716,,1
+off,eight-row,iteration_pi_sum,zig,True,accepted,4.624128,4.640102;4.578114;4.624128;4.570961;4.703045,,1
+off,eight-row,iteration_pi_sum,luajit,True,accepted,4.64,4.633;4.644;4.64;4.394;4.713,,1
+off,eight-row,iteration_pi_sum,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,eight-row,iteration_pi_sum,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,eight-row,matrix_statistics,bender-aot-native,True,accepted,4.062,4.037;4.062;4.074;3.915;4.062,,1
+off,eight-row,matrix_statistics,c,True,accepted,2.301931,2.159119;2.237082;2.351046;2.360106;2.301931,,1
+off,eight-row,matrix_statistics,rust,True,accepted,2.754834,2.673208;2.740292;2.792417;2.836375;2.754834,,1
+off,eight-row,matrix_statistics,julia,True,accepted,3.278958,3.218541;3.278958;3.156166;3.388417;3.350375,,1
+off,eight-row,matrix_statistics,go,True,accepted,4.3569580000000006,4.3569580000000006;4.33925;4.398875;4.343375;4.443541,,1
+off,eight-row,matrix_statistics,sbcl,True,accepted,146.702,143.649;150.256;146.702;150.947;145.969,,1
+off,eight-row,matrix_statistics,chez,True,accepted,18.55,18.493;18.358;18.55;18.593999999999998;18.683999999999997,,1
+off,eight-row,matrix_statistics,zig,True,accepted,2.022982,2.085924;2.006054;2.022982;1.971006;2.074003,,1
+off,eight-row,matrix_statistics,luajit,True,accepted,4.696,4.906;4.551;4.796;4.695;4.696,,1
+off,eight-row,matrix_statistics,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,eight-row,matrix_statistics,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,eight-row,matrix_multiply,bender-aot-native,True,accepted,94.449,95.128;94.234;94.449;95.431;92.162,,1
+off,eight-row,matrix_multiply,c,True,accepted,42.747974,42.747974;42.547941;42.970181;42.990923;42.272091,,1
+off,eight-row,matrix_multiply,rust,True,accepted,43.425792,44.617125;43.425792;43.327708;44.151;43.085917,,1
+off,eight-row,matrix_multiply,julia,True,accepted,41.438125,41.438125;41.292916;41.881125;42.300458;40.910583,,1
+off,eight-row,matrix_multiply,go,True,accepted,45.9805,45.923958;45.969291000000005;45.9805;47.168375;46.401958,,1
+off,eight-row,matrix_multiply,sbcl,True,accepted,6150.336,6150.336;6153.001;6137.581;6169.599;6149.234,,1
+off,eight-row,matrix_multiply,chez,True,accepted,930.131,932.819;913.06;917.366;930.131;940.5469999999999,,1
+off,eight-row,matrix_multiply,zig,True,accepted,43.24913,43.190956;43.129921;43.756008;43.24913;44.05117,,1
+off,eight-row,matrix_multiply,luajit,True,accepted,47.833,47.833;47.89;47.589;47.933;46.407,,1
+off,eight-row,matrix_multiply,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,eight-row,matrix_multiply,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,eight-row,print_to_file,bender-aot-native,True,accepted,5.317,5.248;5.317;5.361;5.356;5.202,,1
+off,eight-row,print_to_file,c,True,accepted,8.399963,8.19397;8.203983;8.617878;8.689165;8.399963,,1
+off,eight-row,print_to_file,rust,True,accepted,2.842375,2.724084;2.842375;2.838416;2.959916;2.933209,,1
+off,eight-row,print_to_file,julia,True,accepted,5.820083,5.820083;5.937208;5.725708;6.159292;5.776417,,1
+off,eight-row,print_to_file,go,True,accepted,7.654583000000001,7.553708;7.654583000000001;7.649375;7.819125;7.697875,,1
+off,eight-row,print_to_file,sbcl,True,accepted,6.547,6.649;6.444;6.575;6.547;6.504,,1
+off,eight-row,print_to_file,chez,True,accepted,37.592,35.728;37.881;37.422;37.921;37.592,,1
+off,eight-row,print_to_file,zig,True,accepted,8.494854,8.494854;8.383036;8.627892;8.352995;8.630991,,1
+off,eight-row,print_to_file,luajit,True,accepted,5.427,5.254;5.427;5.519;6.276;5.255,,1
+off,eight-row,print_to_file,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,eight-row,print_to_file,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+on,eight-row,recursion_fibonacci,bender-aot-native,True,accepted,0.033,0.066;0.032;0.032;0.033;0.034,,1
+on,eight-row,parse_integers,bender-aot-native,True,accepted,0.065,0.063;0.067;0.065;0.065;0.064,,1
+on,eight-row,userfunc_mandelbrot,bender-aot-native,True,accepted,0.047,0.046;0.049;0.047;0.047;0.046,,1
+on,eight-row,recursion_quicksort,bender-aot-native,True,accepted,0.377,0.395;0.35;0.391;0.361;0.377,,1
+on,eight-row,iteration_pi_sum,bender-aot-native,True,accepted,4.505,4.584;4.505;4.547;4.437;4.338,,1
+on,eight-row,matrix_statistics,bender-aot-native,True,accepted,3.937,3.885;3.975;3.937;4.009;3.883,,1
+on,eight-row,matrix_multiply,bender-aot-native,True,accepted,96.062,93.39;95.344;96.062;96.274;96.821,,1
+on,eight-row,print_to_file,bender-aot-native,True,accepted,5.225,4.994;5.315;5.227;5.225;5.168,,1
+repeat-on,eight-row,recursion_fibonacci,bender-aot-native,True,accepted,0.033,0.035;0.034;0.032;0.033;0.033,,1
+repeat-on,eight-row,parse_integers,bender-aot-native,True,accepted,0.068,0.068;0.071;0.068;0.069;0.067,,1
+repeat-on,eight-row,userfunc_mandelbrot,bender-aot-native,True,accepted,0.048,0.048;0.049;0.047;0.046;0.048,,1
+repeat-on,eight-row,recursion_quicksort,bender-aot-native,True,accepted,0.39,0.39;0.386;0.378;0.393;0.394,,1
+repeat-on,eight-row,iteration_pi_sum,bender-aot-native,True,accepted,4.8,4.8;4.801;4.833;4.724;4.632,,1
+repeat-on,eight-row,matrix_statistics,bender-aot-native,True,accepted,4.11,3.74;4.263;4.153;4.11;4.071,,1
+repeat-on,eight-row,matrix_multiply,bender-aot-native,True,accepted,95.566,97.121;96.911;95.566;94.891;94.219,,1
+repeat-on,eight-row,print_to_file,bender-aot-native,True,accepted,5.37,5.397;5.444;5.333;5.37;5.301,,1
+repeat-off,eight-row,recursion_fibonacci,bender-aot-native,True,accepted,0.034,0.073;0.034;0.032;0.036;0.032,,1
+repeat-off,eight-row,parse_integers,bender-aot-native,True,accepted,0.067,0.073;0.064;0.071;0.067;0.066,,1
+repeat-off,eight-row,userfunc_mandelbrot,bender-aot-native,True,accepted,0.048,0.045;0.045;0.048;0.048;0.049,,1
+repeat-off,eight-row,recursion_quicksort,bender-aot-native,True,accepted,0.374,0.38;0.358;0.374;0.379;0.361,,1
+repeat-off,eight-row,iteration_pi_sum,bender-aot-native,True,accepted,4.741,4.707;4.762;4.741;4.756;4.336,,1
+repeat-off,eight-row,matrix_statistics,bender-aot-native,True,accepted,4.182,4.231;4.063;4.176;4.24;4.182,,1
+repeat-off,eight-row,matrix_multiply,bender-aot-native,True,accepted,95.874,95.968;92.174;96.726;95.196;95.874,,1
+repeat-off,eight-row,print_to_file,bender-aot-native,True,accepted,5.311,5.311;5.228;5.36;5.393;5.241,,1
+off,extended,binarytrees,bender-aot-native,True,accepted,749.5989799499512,753.2620429992676;752.9878616333008;741.0082817077637;749.5989799499512;730.201005935669,,1
+off,extended,binarytrees,c,True,accepted,236.9239330291748,234.4517707824707;242.40517616271973;235.0459098815918;238.48581314086914;236.9239330291748,,1
+off,extended,binarytrees,rust,True,accepted,308.70699882507324,306.81920051574707;308.70699882507324;311.7220401763916;311.1121654510498;299.38578605651855,,1
+off,extended,binarytrees,julia,True,accepted,367.4299716949463,378.04174423217773;236.10401153564453;405.5159091949463;367.4299716949463;262.4859809875488,,1
+off,extended,binarytrees,go,True,accepted,326.1740207672119,330.0158977508545;326.1740207672119;326.62010192871094;304.699182510376;297.6350784301758,,1
+off,extended,binarytrees,sbcl,True,accepted,387.67123222351074,418.1802272796631;404.4039249420166;387.3329162597656;387.67123222351074;387.61305809020996,,1
+off,extended,binarytrees,chez,False,no port,,,,1
+off,extended,binarytrees,zig,True,accepted,299.4861602783203,316.9112205505371;310.626745223999;296.6957092285156;299.4861602783203;298.5949516296387,,1
+off,extended,binarytrees,luajit,True,accepted,531.688928604126,565.3219223022461;546.9839572906494;531.688928604126;531.5761566162109;522.3050117492676,,1
+off,extended,binarytrees,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,extended,binarytrees,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,extended,merkletrees,bender-aot-native,True,accepted,952.8439044952393,956.2413692474365;952.8439044952393;957.9448699951172;949.7509002685547;948.361873626709,,1
+off,extended,merkletrees,c,True,accepted,322.0510482788086,322.0510482788086;329.2710781097412;320.36828994750977;323.78101348876953;316.1120414733887,,1
+off,extended,merkletrees,rust,True,accepted,325.55317878723145,324.7361183166504;322.0651149749756;331.04991912841797;325.55317878723145;325.7718086242676,,1
+off,extended,merkletrees,julia,True,accepted,502.7122497558594,358.4439754486084;496.6421127319336;510.8470916748047;502.7122497558594;702.6889324188232,,1
+off,extended,merkletrees,go,True,accepted,520.9693908691406,523.1950283050537;520.9693908691406;543.2901382446289;511.63601875305176;469.836950302124,,1
+off,extended,merkletrees,sbcl,True,accepted,237.27893829345703,244.614839553833;241.7128086090088;236.15479469299316;237.27893829345703;231.2459945678711,,1
+off,extended,merkletrees,chez,False,no port,,,,1
+off,extended,merkletrees,zig,True,accepted,297.58310317993164,297.58310317993164;297.0080375671387;297.9168891906738;295.32384872436523;300.858736038208,,1
+off,extended,merkletrees,luajit,True,accepted,2441.833019256592,2417.1199798583984;2391.160726547241;2862.6859188079834;2629.863977432251;2441.833019256592,,1
+off,extended,merkletrees,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,extended,merkletrees,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,extended,nbody,bender-aot-native,True,accepted,1245.6960678100586,1255.1498413085938;1264.3227577209473;1245.6960678100586;1244.5189952850342;1236.1061573028564,,1
+off,extended,nbody,c,True,accepted,330.1980495452881,330.1980495452881;332.7460289001465;323.5290050506592;330.2168846130371;328.51195335388184,,1
+off,extended,nbody,rust,True,accepted,246.4427947998047,243.64376068115234;249.33719635009766;246.6728687286377;246.4427947998047;240.65017700195312,,1
+off,extended,nbody,julia,True,accepted,779.0992259979248,897.8512287139893;885.3020668029785;779.0992259979248;697.5440979003906;726.9630432128906,,1
+off,extended,nbody,go,True,accepted,534.5668792724609,538.4860038757324;539.2649173736572;534.5668792724609;530.2410125732422;527.3032188415527,,1
+off,extended,nbody,sbcl,True,accepted,467.3118591308594,466.3360118865967;472.99814224243164;467.3118591308594;472.96786308288574;461.03596687316895,,1
+off,extended,nbody,chez,False,no port,,,,1
+off,extended,nbody,zig,True,accepted,206.1789035797119,210.88624000549316;206.1789035797119;208.0690860748291;199.62334632873535;202.75211334228516,,1
+off,extended,nbody,luajit,True,accepted,658.2040786743164,658.2040786743164;663.1300449371338;653.4650325775146;661.3171100616455;650.6879329681396,,1
+off,extended,nbody,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,extended,nbody,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,extended,spectral-norm,bender-aot-native,True,accepted,358.7217330932617,356.3730716705322;363.97695541381836;358.7217330932617;356.1968803405762;361.94920539855957,,1
+off,extended,spectral-norm,c,True,accepted,282.8350067138672,289.7489070892334;282.4211120605469;287.2810363769531;278.3820629119873;282.8350067138672,,1
+off,extended,spectral-norm,rust,True,accepted,280.231237411499,286.5450382232666;284.5790386199951;280.0707817077637;280.231237411499;277.76312828063965,,1
+off,extended,spectral-norm,julia,True,accepted,580.1689624786377,674.7150421142578;551.96213722229;580.1689624786377;485.0320816040039;610.5449199676514,,1
+off,extended,spectral-norm,go,True,accepted,293.43104362487793,294.1601276397705;296.9348430633545;286.2999439239502;293.43104362487793;285.46714782714844,,1
+off,extended,spectral-norm,sbcl,False,no port,,,,1
+off,extended,spectral-norm,chez,False,no port,,,,1
+off,extended,spectral-norm,zig,True,accepted,283.70213508605957,283.20813179016113;284.8169803619385;283.70213508605957;274.975061416626;286.09180450439453,,1
+off,extended,spectral-norm,luajit,True,accepted,348.8900661468506,348.8900661468506;337.69893646240234;349.72071647644043;348.905086517334;339.9927616119385,,1
+off,extended,spectral-norm,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,extended,spectral-norm,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,extended,fannkuch-redux,bender-aot-native,True,accepted,603.8970947265625,610.2330684661865;633.6159706115723;603.8970947265625;602.9410362243652;597.3987579345703,,1
+off,extended,fannkuch-redux,c,True,accepted,173.2943058013916,174.35216903686523;170.1061725616455;173.95567893981934;173.2943058013916;164.49880599975586,,1
+off,extended,fannkuch-redux,rust,True,accepted,149.28221702575684,146.77095413208008;149.28221702575684;148.31089973449707;149.41167831420898;152.03523635864258,,1
+off,extended,fannkuch-redux,julia,True,accepted,442.88110733032227,442.88110733032227;567.2178268432617;482.4981689453125;426.0830879211426;424.882173538208,,1
+off,extended,fannkuch-redux,go,True,accepted,46.79703712463379,46.79703712463379;45.928955078125;47.46413230895996;37.40978240966797;46.94199562072754,,1
+off,extended,fannkuch-redux,sbcl,False,no port,,,,1
+off,extended,fannkuch-redux,chez,False,no port,,,,1
+off,extended,fannkuch-redux,zig,True,accepted,205.78384399414062,205.78384399414062;206.82406425476074;202.09789276123047;207.3211669921875;204.0092945098877,,1
+off,extended,fannkuch-redux,luajit,True,accepted,274.0368843078613,274.9209403991699;274.0368843078613;272.4189758300781;268.11909675598145;274.4739055633545,,1
+off,extended,fannkuch-redux,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,extended,fannkuch-redux,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,extended,nsieve,bender-aot-native,True,accepted,583.035945892334,572.3891258239746;591.4509296417236;579.7708034515381;588.3879661560059;583.035945892334,,1
+off,extended,nsieve,c,True,accepted,259.28306579589844,244.25530433654785;259.28306579589844;258.6638927459717;304.29983139038086;286.7469787597656,,1
+off,extended,nsieve,rust,True,accepted,266.2060260772705,262.48717308044434;281.68416023254395;262.23015785217285;284.0869426727295;266.2060260772705,,1
+off,extended,nsieve,julia,True,accepted,565.97900390625,572.6718902587891;565.97900390625;453.8257122039795;547.3458766937256;605.2079200744629,,1
+off,extended,nsieve,go,True,accepted,262.9218101501465,247.6191520690918;249.35102462768555;275.1619815826416;262.9218101501465;289.478063583374,,1
+off,extended,nsieve,sbcl,True,accepted,835.7329368591309,835.7329368591309;932.8749179840088;792.8111553192139;942.9821968078613;832.9038619995117,,1
+off,extended,nsieve,chez,False,no port,,,,1
+off,extended,nsieve,zig,True,accepted,268.8291072845459,252.3651123046875;270.73216438293457;249.420166015625;268.8291072845459;275.9108543395996,,1
+off,extended,nsieve,luajit,True,accepted,1029.651403427124,1089.5068645477295;1060.309886932373;1001.5571117401123;1014.1150951385498;1029.651403427124,,1
+off,extended,nsieve,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,extended,nsieve,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,extended,lru,bender-aot-native,True,accepted,4491.816759109497,4554.767847061157;4443.397998809814;4481.119155883789;4491.816759109497;4533.762216567993,,1
+off,extended,lru,c,True,accepted,334.3350887298584,330.7361602783203;334.05590057373047;334.3350887298584;341.0210609436035;336.76910400390625,,1
+off,extended,lru,rust,True,accepted,533.26416015625,538.1739139556885;533.26416015625;533.0660343170166;546.7209815979004;532.1710109710693,,1
+off,extended,lru,julia,True,accepted,927.7279376983643,927.7279376983643;1143.592119216919;861.0682487487793;1028.9766788482666;776.7229080200195,,1
+off,extended,lru,go,True,build failed: 1.go:8:2: no required module provides package github.com/elliotchance/orderedmap: go.mod file not found in current directory or any parent directory; see 'go help modules' ,,,,1
+off,extended,lru,sbcl,True,accepted,1021.9740867614746,1032.7627658843994;1021.9180583953857;1011.0859870910645;1040.795087814331;1021.9740867614746,,1
+off,extended,lru,chez,False,no port,,,,1
+off,extended,lru,zig,True,accepted,190.43874740600586,191.3430690765381;187.54196166992188;189.38183784484863;191.71786308288574;190.43874740600586,,1
+off,extended,lru,luajit,True,accepted,8601.454257965088,8746.707916259766;8614.436864852905;8601.454257965088;8571.546077728271;8554.154872894287,,1
+off,extended,lru,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,extended,lru,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,extended,coro-prime-sieve,bender-aot-native,True,accepted,188.22312355041504,194.83304023742676;188.22312355041504;186.16795539855957;184.1421127319336;200.18887519836426,,1
+off,extended,coro-prime-sieve,c,True,accepted,14.243125915527344,14.183759689331055;14.058113098144531;14.28985595703125;14.243125915527344;14.307975769042969,,1
+off,extended,coro-prime-sieve,rust,True,accepted,213.12808990478516,211.6861343383789;210.55269241333008;221.01712226867676;216.44282341003418;213.12808990478516,,1
+off,extended,coro-prime-sieve,julia,True,accepted,31772.200107574463,31516.007900238037;31892.47488975525;31772.200107574463;31940.796852111816;31522.40490913391,,1
+off,extended,coro-prime-sieve,go,True,accepted,125.52690505981445,125.52690505981445;127.03394889831543;124.21298027038574;122.11918830871582;126.79505348205566,,1
+off,extended,coro-prime-sieve,sbcl,True,accepted,39.43800926208496,39.9019718170166;36.885976791381836;39.43800926208496;57.482004165649414;39.37792778015137,,1
+off,extended,coro-prime-sieve,chez,False,no port,,,,1
+off,extended,coro-prime-sieve,zig,True,accepted,14.680862426757812,14.959096908569336;14.441967010498047;14.431238174438477;18.050193786621094;14.680862426757812,,1
+off,extended,coro-prime-sieve,luajit,True,accepted,53.112030029296875,63.58027458190918;52.37102508544922;53.112030029296875;53.13730239868164;52.93679237365723,,1
+off,extended,coro-prime-sieve,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,extended,coro-prime-sieve,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,extended,json-serde,bender-aot-native,True,accepted,782.1090221405029,791.1839485168457;803.9069175720215;782.1090221405029;760.6430053710938;763.0648612976074,,1
+off,extended,json-serde,c,True,accepted,203.29809188842773,200.958251953125;246.34313583374023;209.90896224975586;199.12481307983398;203.29809188842773,,1
+off,extended,json-serde,rust,True,accepted,100.65507888793945,111.83691024780273;95.64018249511719;111.91797256469727;98.37698936462402;100.65507888793945,,1
+off,extended,json-serde,julia,True,accepted,991.7750358581543,1003.4408569335938;987.4467849731445;991.7750358581543;1007.641077041626;991.6090965270996,,1
+off,extended,json-serde,go,True,accepted,100.62694549560547,100.62694549560547;100.27480125427246;100.08597373962402;101.43113136291504;102.08678245544434,,1
+off,extended,json-serde,sbcl,True,accepted,342.8609371185303,371.9649314880371;322.97682762145996;342.8609371185303;322.66902923583984;403.9449691772461,,1
+off,extended,json-serde,chez,False,no port,,,,1
+off,extended,json-serde,zig,True,accepted,199.43499565124512,196.59805297851562;199.6161937713623;199.43499565124512;198.60506057739258;202.40020751953125,,1
+off,extended,json-serde,luajit,True,accepted,491.1537170410156,488.8632297515869;543.1458950042725;492.07282066345215;483.2909107208252;491.1537170410156,,1
+off,extended,json-serde,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,extended,json-serde,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,extended,sha256,bender-aot-native,True,accepted,1249.1681575775146,1253.718614578247;1249.1681575775146;1252.321720123291;1243.8530921936035;1235.5608940124512,,1
+off,extended,sha256,c,True,accepted,190.97089767456055,190.97089767456055;196.95281982421875;189.21804428100586;210.48712730407715;189.5010471343994,,1
+off,extended,sha256,rust,True,accepted,206.85219764709473,207.68094062805176;208.48512649536133;206.85219764709473;199.72681999206543;200.54101943969727,,1
+off,extended,sha256,julia,True,accepted,483.0737113952637,502.52604484558105;483.0737113952637;679.2969703674316;453.51290702819824;475.5678176879883,,1
+off,extended,sha256,go,True,accepted,196.02203369140625,196.02203369140625;188.01212310791016;198.17614555358887;184.91101264953613;196.1531639099121,,1
+off,extended,sha256,sbcl,True,accepted,402.3921489715576,403.1658172607422;396.79789543151855;407.70697593688965;397.98617362976074;402.3921489715576,,1
+off,extended,sha256,chez,False,no port,,,,1
+off,extended,sha256,zig,True,accepted,182.40880966186523,183.45212936401367;182.40880966186523;184.0498447418213;172.59597778320312;177.16693878173828,,1
+off,extended,sha256,luajit,True,accepted,273.2579708099365,274.4429111480713;274.61791038513184;273.2579708099365;267.75503158569336;264.3280029296875,,1
+off,extended,sha256,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,extended,sha256,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,extended,opensimplex,bender-aot-native,True,accepted,330.3840160369873,334.9277973175049;327.6708126068115;330.3840160369873;324.0962028503418;357.9080104827881,,1
+off,extended,opensimplex,c,True,accepted,223.16598892211914,223.16598892211914;219.41614151000977;225.9383201599121;211.1496925354004;223.57773780822754,,1
+off,extended,opensimplex,rust,True,accepted,212.26024627685547,211.29274368286133;210.52122116088867;212.26024627685547;212.72516250610352;214.67876434326172,,1
+off,extended,opensimplex,julia,True,accepted,707.996129989624,732.2859764099121;707.996129989624;595.2730178833008;771.34108543396;638.1380558013916,,1
+off,extended,opensimplex,go,True,accepted,196.93994522094727,196.93994522094727;197.33905792236328;199.89919662475586;188.65299224853516;186.68007850646973,,1
+off,extended,opensimplex,sbcl,True,accepted,440.9611225128174,452.87108421325684;440.9611225128174;431.31422996520996;441.39909744262695;436.6910457611084,,1
+off,extended,opensimplex,chez,False,no port,,,,1
+off,extended,opensimplex,zig,True,accepted,200.26898384094238,215.05498886108398;200.26898384094238;198.2109546661377;199.9187469482422;200.46424865722656,,1
+off,extended,opensimplex,luajit,True,accepted,285.16316413879395,292.8807735443115;277.84013748168945;283.3740711212158;285.16316413879395;290.45796394348145,,1
+off,extended,opensimplex,natalie,True,skipped: natalie not executable (set NATALIE_BIN),,,,1
+off,extended,opensimplex,clojurenative,True,skipped: clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,,1
+off,game,fasta,bender-aot-native,True,accepted,954.476875,948.291084;955.481917;954.278;954.476875;956.172958,5,1
+off,game,fasta,c,True,accepted,133.93975,134.296125;134.023583;132.538375;133.93975;133.413167,5,1
+off,game,fasta,rust,True,accepted,133.292875,133.047958;133.937792;133.292875;133.228334;133.577208,5,1
+off,game,fasta,julia,True,accepted,950.271708,899.423792;1272.644542;950.271708;900.01725;1161.934292,5,1
+off,game,fasta,go,False,no port,,,,1
+off,game,fasta,sbcl,True,accepted,133.88925,133.88925;134.161208;133.918333;133.350458;133.391875,5,1
+off,game,fasta,chez,False,no port,,,,1
+off,game,fasta,zig,False,no port,,,,1
+off,game,fasta,luajit,False,no port,,,,1
+off,game,fasta,natalie,True,natalie not executable (set NATALIE_BIN),,,5,1
+off,game,fasta,clojurenative,True,clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,5,1
+off,game,binary-trees,bender-aot-native,True,accepted,738.114667,792.181834;732.776708;738.223208;730.0355;738.114667,4,1
+off,game,binary-trees,c,True,accepted,242.565458,241.475959;242.63925;242.517792;242.565458;294.284625,4,1
+off,game,binary-trees,rust,True,accepted,295.259916,293.311292;297.581833;292.275833;297.4485;295.259916,4,1
+off,game,binary-trees,julia,True,accepted,243.202792,344.982;237.951625;234.464292;243.202792;346.110458,4,1
+off,game,binary-trees,go,False,no port,,,,1
+off,game,binary-trees,sbcl,True,accepted,132.829541,184.80225;129.611625;132.829541;132.860875;132.759208,4,1
+off,game,binary-trees,chez,True,accepted,242.513791,347.638125;242.513791;241.159916;242.674959;238.258084,4,1
+off,game,binary-trees,zig,False,no port,,,,1
+off,game,binary-trees,luajit,True,accepted,789.230791,789.230791;792.965125;786.11775;785.998875;791.36425,4,1
+off,game,binary-trees,natalie,True,natalie not executable (set NATALIE_BIN),,,4,1
+off,game,binary-trees,clojurenative,True,clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,4,1
+off,game,mandelbrot,bender-aot-native,True,accepted,290.135959,298.299334;242.762709;290.135959;242.481584;293.092291,2,1
+off,game,mandelbrot,c,True,accepted,188.018584,188.195708;188.347084;188.018584;187.209458;187.683125,2,1
+off,game,mandelbrot,rust,True,accepted,184.654083,183.939708;182.0965;188.846875;187.727;184.654083,2,1
+off,game,mandelbrot,julia,True,accepted,297.880875,351.987375;296.903833;298.004625;297.880875;296.729041,2,1
+off,game,mandelbrot,go,False,no port,,,,1
+off,game,mandelbrot,sbcl,True,accepted,187.800667,188.449542;186.714625;187.800667;187.973791;181.476084,2,1
+off,game,mandelbrot,chez,True,accepted,242.77625,240.016791;242.962875;241.4315;242.77625;242.797875,2,1
+off,game,mandelbrot,zig,False,no port,,,,1
+off,game,mandelbrot,luajit,True,accepted,462.386625,462.737167;462.386625;460.151542;463.26375;460.479667,2,1
+off,game,mandelbrot,natalie,True,natalie not executable (set NATALIE_BIN),,,2,1
+off,game,mandelbrot,clojurenative,True,clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,2,1
+off,game,revcomp,bender-aot-native,True,accepted,133.746334,188.910292;133.785917;132.918791;133.515875;133.746334,0,1
+off,game,revcomp,c,True,accepted,188.769958,189.215333;189.489583;188.769958;188.664167;183.728625,0,1
+off,game,revcomp,rust,True,accepted,21.009875,21.009875;21.20925;21.857208;20.915041;20.159,0,1
+off,game,revcomp,julia,True,accepted,243.696,242.876875;243.696;244.064708;244.292291;242.612875,0,1
+off,game,revcomp,go,False,no port,,,,1
+off,game,revcomp,sbcl,True,accepted,78.776708,78.7485;78.624292;78.776708;78.828709;79.719916,0,1
+off,game,revcomp,chez,False,no port,,,,1
+off,game,revcomp,zig,False,no port,,,,1
+off,game,revcomp,luajit,False,no port,,,,1
+off,game,revcomp,natalie,True,natalie not executable (set NATALIE_BIN),,,0,1
+off,game,revcomp,clojurenative,True,clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,0,1
+off,game,k-nucleotide,bender-aot-native,True,accepted,1615.028708,1612.105792;1615.028708;1617.941;1617.846542;1612.172125,4,1
+off,game,k-nucleotide,c,True,accepted,242.8245,242.8245;243.517583;241.150042;242.89325;238.530583,4,1
+off,game,k-nucleotide,rust,True,accepted,242.836875,243.116125;242.836875;291.848375;242.646583;235.864042,4,1
+off,game,k-nucleotide,julia,True,accepted,1118.093084,1011.730375;1118.489;1118.093084;1116.760291;1164.406458,4,1
+off,game,k-nucleotide,go,False,no port,,,,1
+off,game,k-nucleotide,sbcl,True,accepted,1999.194625,1997.879166;1994.729375;2000.939375;2002.957417;1999.194625,4,1
+off,game,k-nucleotide,chez,False,no port,,,,1
+off,game,k-nucleotide,zig,False,no port,,,,1
+off,game,k-nucleotide,luajit,False,no port,,,,1
+off,game,k-nucleotide,natalie,True,natalie not executable (set NATALIE_BIN),,,4,1
+off,game,k-nucleotide,clojurenative,True,clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,4,1
+off,game,regex-redux,bender-aot-native,True,accepted,1121.667375,1173.4755;1120.729084;1121.667375;1122.405084;1119.409417,4,1
+off,game,regex-redux,c,True,accepted,1339.346166,1388.028542;1339.05525;1339.346166;1335.879417;1341.168458,4,1
+off,game,regex-redux,rust,True,accepted,297.979833,297.76875;296.444833;298.759083;298.26525;297.979833,4,1
+off,game,regex-redux,julia,True,accepted,462.2045,567.719292;460.956;514.825375;462.2045;406.309292,4,1
+off,game,regex-redux,go,False,no port,,,,1
+off,game,regex-redux,sbcl,True,accepted,627.668625,626.890875;627.668625;628.903833;624.582792;627.822375,4,1
+off,game,regex-redux,chez,False,no port,,,,1
+off,game,regex-redux,zig,False,no port,,,,1
+off,game,regex-redux,luajit,False,no port,,,,1
+off,game,regex-redux,natalie,True,natalie not executable (set NATALIE_BIN),,,4,1
+off,game,regex-redux,clojurenative,True,clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,4,1
+off,game,nbody,bender-aot-native,True,accepted,790.527584,790.411333;790.181791;791.892958;790.527584;793.404083,2,1
+off,game,nbody,c,True,accepted,242.572375,242.572375;242.733417;241.311959;240.903;242.591125,2,1
+off,game,nbody,rust,True,accepted,242.753542,243.4215;242.103958;242.929417;239.660042;242.753542,2,1
+off,game,nbody,julia,True,accepted,629.450166,629.450166;627.541209;622.025292;681.206542;675.54225,2,1
+off,game,nbody,go,False,no port,,,,1
+off,game,nbody,sbcl,True,accepted,297.914667,298.087625;293.677834;297.914667;298.886916;297.685084,2,1
+off,game,nbody,chez,True,accepted,2052.934292,2052.934292;2054.597916;2045.213666;2058.449542;2052.472958,2,1
+off,game,nbody,zig,False,no port,,,,1
+off,game,nbody,luajit,True,accepted,516.775042,517.939625;515.658083;516.947625;516.775042;514.088958,2,1
+off,game,nbody,natalie,True,natalie not executable (set NATALIE_BIN),,,2,1
+off,game,nbody,clojurenative,True,clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,2,1
+off,game,spectralnorm,bender-aot-native,True,accepted,1337.295958,1337.295958;1344.164792;1343.112417;1325.725917;1320.391708,5,1
+off,game,spectralnorm,c,True,accepted,1118.021209,1111.792667;1118.021209;1113.684625;1143.526583;1145.798084,5,1
+off,game,spectralnorm,rust,True,accepted,1119.02425,1122.920667;1122.220958;1119.02425;1095.943709;1099.457666,5,1
+off,game,spectralnorm,julia,True,accepted,1505.904167,1505.904167;1435.762375;1554.37025;1451.958458;1835.838333,5,1
+off,game,spectralnorm,go,False,no port,,,,1
+off,game,spectralnorm,sbcl,True,accepted,1494.002334,1500.223625;1441.570333;1448.084;1494.002334;1518.784542,5,1
+off,game,spectralnorm,chez,True,accepted,6936.789333,6936.789333;6938.477167;6934.591083;6930.747125;6983.603583,5,1
+off,game,spectralnorm,zig,False,no port,,,,1
+off,game,spectralnorm,luajit,True,accepted,1229.926541,1233.284041;1229.926541;1230.066291;1221.220208;1211.728458,5,1
+off,game,spectralnorm,natalie,True,natalie not executable (set NATALIE_BIN),,,5,1
+off,game,spectralnorm,clojurenative,True,clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,5,1
+off,game,fannkuch,bender-aot-native,True,accepted,628.929542,631.168458;628.929542;621.339;630.862291;621.140084,4,1
+off,game,fannkuch,c,True,accepted,208.077292,207.408959;210.464375;207.6395;208.077292;211.471375,4,1
+off,game,fannkuch,rust,True,accepted,211.010208,211.010208;211.026167;211.502041;202.047333;209.978959,4,1
+off,game,fannkuch,julia,True,accepted,373.086458,508.285;326.801459;325.314;373.086458;387.176,4,1
+off,game,fannkuch,go,False,no port,,,,1
+off,game,fannkuch,sbcl,True,accepted,267.254666,271.894458;210.480958;267.254666;270.957042;211.764875,4,1
+off,game,fannkuch,chez,True,accepted,507.058333,502.729666;507.1265;496.670125;510.785291;507.058333,4,1
+off,game,fannkuch,zig,False,no port,,,,1
+off,game,fannkuch,luajit,True,accepted,321.334416,331.226459;315.96275;321.334416;320.81875;324.874667,4,1
+off,game,fannkuch,natalie,True,natalie not executable (set NATALIE_BIN),,,4,1
+off,game,fannkuch,clojurenative,True,clojurenative / jank not executable (set CLOJURENATIVE_BIN),,,4,1
+on,extended,binarytrees,bender-aot-native,True,accepted,733.1998348236084,780.1129817962646;731.3809394836426;733.1998348236084;729.6030521392822;733.9529991149902,,1
+on,extended,merkletrees,bender-aot-native,True,accepted,923.2280254364014,930.2971363067627;924.5822429656982;918.6968803405762;922.9507446289062;923.2280254364014,,1
+on,extended,nbody,bender-aot-native,True,accepted,1091.2339687347412,1083.7650299072266;1094.3639278411865;1088.819980621338;1091.2339687347412;1097.9890823364258,,1
+on,extended,spectral-norm,bender-aot-native,True,accepted,346.69995307922363,346.0421562194824;348.0560779571533;346.69995307922363;346.6300964355469;360.62169075012207,,1
+on,extended,fannkuch-redux,bender-aot-native,True,accepted,599.8849868774414,595.0310230255127;602.8380393981934;599.8849868774414;601.7820835113525;598.5839366912842,,1
+on,extended,nsieve,bender-aot-native,True,accepted,573.0099678039551,593.2090282440186;557.703971862793;564.068078994751;639.9149894714355;573.0099678039551,,1
+on,extended,lru,bender-aot-native,True,accepted,4391.660213470459,4377.136945724487;4392.976999282837;4369.683027267456;4391.660213470459;4412.522077560425,,1
+on,extended,coro-prime-sieve,bender-aot-native,True,accepted,181.55717849731445,182.3139190673828;181.23507499694824;177.87504196166992;181.55717849731445;181.96511268615723,,1
+on,extended,json-serde,bender-aot-native,True,accepted,756.7758560180664,757.2243213653564;766.9451236724854;750.5848407745361;756.7758560180664;755.9211254119873,,1
+on,extended,sha256,bender-aot-native,True,accepted,1236.9561195373535,1236.9561195373535;1232.5382232666016;1225.9221076965332;1277.5697708129883;1247.7469444274902,,1
+on,extended,opensimplex,bender-aot-native,True,accepted,330.23715019226074,330.6570053100586;330.23715019226074;330.5058479309082;328.99999618530273;325.64401626586914,,1
+on,game,fasta,bender-aot-native,True,accepted,863.1295,863.95;854.599875;868.350667;859.2495;863.1295,2,1
+on,game,binary-trees,bender-aot-native,True,accepted,749.149667,749.149667;751.162792;745.894375;751.233875;743.733291,1,1
+on,game,mandelbrot,bender-aot-native,True,accepted,270.609833,270.609833;271.856166;266.693709;273.032208;269.221166,2,1
+on,game,revcomp,bender-aot-native,True,accepted,152.126875,152.22925;151.496875;152.822667;152.126875;144.229167,1,1
+on,game,k-nucleotide,bender-aot-native,True,accepted,1641.005208,1627.007708;1641.005208;1624.737166;1642.199916;1672.064708,4,1
+on,game,regex-redux,bender-aot-native,True,accepted,1157.171334,1162.135625;1164.115667;1152.60825;1110.698;1157.171334,0,1
+on,game,nbody,bender-aot-native,True,accepted,742.042291,689.104583;691.855875;748.563125;744.610666;742.042291,3,1
+on,game,spectralnorm,bender-aot-native,True,accepted,1340.078083,1348.991167;1340.078083;1350.169834;1318.687334;1326.759083,4,1
+on,game,fannkuch,bender-aot-native,True,accepted,625.625917,623.04775;631.469375;629.212166;621.283042;625.625917,5,1

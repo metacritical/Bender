@@ -279,6 +279,77 @@ their original measurement conditions.
 
 ## WPO comparison
 
+### Stage 1 profile feedback
+
+AI-run on macOS ARM64 at `06ed3d2be`. Each executable ran once per block,
+in all six possible orders across six blocks. Training used N=1,000.
+The timed runs used a different input, with profiling, JIT and incremental
+compilation off. Each output matched the interpreter byte for byte, including
+separate forced fallback checks. Times include process startup and writing
+stdout to a file. These are unscored controls.
+
+| Held-out workload | Native (ms) | Static production (ms) | Trained production (ms) | Accepted definitions | Emitted branch hints |
+|---|---:|---:|---:|---:|---:|
+| FASTA 700,000 | 915.10 | 735.62 | 743.36 | 9 | 6 |
+| N-body 500,000 | 83.79 | 75.57 | 75.71 | 5 | 1 |
+
+Static production uses `--production --no-pgo`. Profile feedback requires
+the WPO scalar planner, so there is no independent PGO-only arm for this
+path. The trained medians were slightly higher than static WPO on both rows.
+The six blocks give no evidence of a further speedup from training.
+[Samples and build hashes](../bench/results/wpo-feedback-06ed3d2be.json).
+
+In a separate FASTA N=1,000 execution profile, WPO reduced VM dispatches
+from 221,784 to 5,400 and exits from 16,604 to 737. The guarded indexed
+tail return removed 8,000 exits in `select-char`. The caller needed a
+second change to resume before a guarded core leaf call. Without it,
+8,000 exits moved to `emit-random`. The two switches are
+`BENDER_NATIVE_INDEX_TAIL` and `BENDER_NATIVE_LEAF_RESUME`. Each defaults
+to the direct WPO pass setting; set either to `0` at build time to disable it.
+
+The AI-run [standalone loop samples](../bench/results/wpo-machine-a139dc9ef.csv)
+use the machine implementation at `a139dc9ef`. Each row times 64 calls
+after warmup, paired with the VM over 12 blocks. Legacy, machine C and
+trained machine C ran separately. Reduction medians were 4.55, 5.57 and
+5.22 ms; midpoint integration medians were 7.08, 6.58 and 6.14 ms.
+All native attempts hit. The opposite results on the two kernels are a
+reason to keep machine C opt-in. The machine runs use host register allocation.
+
+Run separately from a local executor-enabled build with Python 3.10+ and
+Clang. Use a new `--out` directory for each comparison.
+
+```sh
+make NATIVE_EXECUTORS=1 bench-wpo-feedback ARGS="--out build/held-out"
+make NATIVE_EXECUTORS=1 test-wpo-sites ARGS="--all --extended"
+make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+BENDER_WPO_MACHINE_C=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+BENDER_WPO_MACHINE_C=1 BENDER_WPO_MACHINE_TRAIN=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+```
+
+### Serial panel at 31b2bb9d1
+
+The AI-run [five-block panel](../bench/results/wpo-panel-31b2bb9d1.csv)
+predates the feedback changes above. Each ratio is the geometric mean of
+Bender Native elapsed time divided by the named peer's elapsed time, on
+their matched rows only. Each cell gives WPO off → on, with the number
+of matched workloads in parentheses. Lower is faster.
+
+| Suite | C | SBCL | Chez |
+|---|---:|---:|---:|
+| Warm microbenchmarks | 1.31 → 1.29 (8) | 0.36 → 0.35 (8) | 0.39 → 0.39 (8) |
+| Extended | 3.79 → 3.67 (11) | 2.27 → 2.20 (9) | No matched ports |
+| Benchmarks Game | 2.26 → 2.25 (9) | 2.11 → 2.10 (9) | 0.80 → 0.78 (5) |
+
+One worker ran each suite. Warm elapsed time fell 1.77% and then rose
+0.37% in reverse order. Extended elapsed time fell 3.10%; Game fell
+0.51% under contention. All nine Game comparisons had load warnings.
+The [alternating Game pairs](../bench/results/wpo-repeat-31b2bb9d1.json)
+also encountered contention; pair −1 is warmup. The initial
+reverse-complement slowdown did not reproduce. The supplemental Go LRU
+run used `orderedmap` v1.8.0 and had a 1,751.83 ms median. The original
+missing-module failure remains in the panel. Missing ports, unavailable
+Natalie and ClojureNative executables and build failures are unscored.
+
 ### Serial follow-up: recursive regressions
 
 On 28 December 2026 the AI-run serial comparison used one compiler

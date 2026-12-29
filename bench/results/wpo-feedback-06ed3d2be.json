@@ -1,0 +1,143 @@
+{
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "compiler": "0b163a057351973126712e91f690922371a5d7b7e4264b47c6ee01a23ce8bf6d",
+  "revision": "06ed3d2be0d2dfc8b9fa1123ecd82be243f3811b",
+  "fasta": {
+    "training": "1000",
+    "held_out": "700000",
+    "source": "fbdae179d88bd90e32922eb7eceff4838ec825c8615f4e238ba6eb3efae11f30",
+    "arms": {
+      "native": {
+        "binary": "7358fd8dfb1e7b585dbcdf4ae2bd112b6a3ab24ffa5fb51e5f2fa4ff426a0e2f",
+        "generated": "bf525cdf473fcf20ffeb0f3c583b58c3906cc64cc4143f65464f28693180b4bd",
+        "branch_hints": 0,
+        "accepted": 0
+      },
+      "static": {
+        "binary": "d97eb3f1a0f8b44b1e5d79b8b0274743c7a13d0099e7c8c81710572a27ebca28",
+        "generated": "2319f2d6ac9136baa8e68498b76803e963e0fb7d24be228d2be6c9c3008c45b3",
+        "branch_hints": 0,
+        "accepted": 0
+      },
+      "trained": {
+        "binary": "36878db6ed56f7e8bf9774f29f5bd8b9253c56939fcb34fffbf95f081a2ee523",
+        "generated": "92cd35aa029a4b73503024a2e4beba8ea2ac7890b457996061c7b2621e2b5a8d",
+        "branch_hints": 6,
+        "accepted": 9
+      }
+    },
+    "blocks": [
+      {
+        "native": 916.314958,
+        "static": 737.805791,
+        "trained": 739.696458
+      },
+      {
+        "native": 907.260625,
+        "trained": 734.107834,
+        "static": 730.547917
+      },
+      {
+        "static": 726.126708,
+        "native": 913.892625,
+        "trained": 736.087083
+      },
+      {
+        "static": 733.438416,
+        "trained": 771.067458,
+        "native": 899.219625
+      },
+      {
+        "trained": 747.024209,
+        "native": 924.379,
+        "static": 756.008792
+      },
+      {
+        "trained": 785.258,
+        "static": 787.174791,
+        "native": 963.565875
+      }
+    ],
+    "cold": {
+      "binary": "59d98b34964399d839b22d0de802d5879900fe96c4a52298c2cf5dd38a3e6007",
+      "generated": "2319f2d6ac9136baa8e68498b76803e963e0fb7d24be228d2be6c9c3008c45b3",
+      "branch_hints": 0,
+      "accepted": 0
+    },
+    "output": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+    "median_ms": {
+      "native": 915.1037914999999,
+      "static": 735.6221035,
+      "trained": 743.3603335
+    }
+  },
+  "nbody": {
+    "training": "1000",
+    "held_out": "500000",
+    "source": "0422131ee696b259795dbcaf69bb0a9573e7e8e5cf55595e29669a11df0d2e69",
+    "arms": {
+      "native": {
+        "binary": "6b4e72491ee5aa85aa0e85c2ccd3a36b82c7173dbcf3a47ed3e990f034d56105",
+        "generated": "42f6e54595ce58fa76a69dee8b5df21c15c2a0de3a0adaf1961294822c2309f7",
+        "branch_hints": 0,
+        "accepted": 0
+      },
+      "static": {
+        "binary": "2181fa07d5b2f719fbe894dadfc4fa36b62b4b08d120bc0f4c93517492a609ed",
+        "generated": "a547f07edcfedea697ed04a846dfe77da19294602d7b46f598582c40517aa9fd",
+        "branch_hints": 0,
+        "accepted": 0
+      },
+      "trained": {
+        "binary": "e06af15ab94774674b9fc64a176a74318d22742807d16e8985972161bd42c87f",
+        "generated": "8f10415723e9011109fe648734056c94743b950e47edb21f3df98db320239c4c",
+        "branch_hints": 1,
+        "accepted": 5
+      }
+    },
+    "blocks": [
+      {
+        "native": 84.529417,
+        "static": 75.956,
+        "trained": 75.670042
+      },
+      {
+        "native": 83.147542,
+        "trained": 75.396167,
+        "static": 75.381166
+      },
+      {
+        "static": 75.385583,
+        "native": 83.402292,
+        "trained": 75.74125
+      },
+      {
+        "static": 75.746375,
+        "trained": 75.798042,
+        "native": 84.242334
+      },
+      {
+        "trained": 76.099042,
+        "native": 84.185042,
+        "static": 76.038
+      },
+      {
+        "trained": 75.428958,
+        "static": 75.348666,
+        "native": 83.016375
+      }
+    ],
+    "cold": {
+      "binary": "03cc52fbd0760b6a8085ade607136fb58036012ad326f657e429decd45818629",
+      "generated": "a547f07edcfedea697ed04a846dfe77da19294602d7b46f598582c40517aa9fd",
+      "branch_hints": 0,
+      "accepted": 0
+    },
+    "output": "7fee18aa4de449f07aa173bae7a37df103ff0317ed8055566e6f3c9358c09b2c",
+    "median_ms": {
+      "native": 83.793667,
+      "static": 75.565979,
+      "trained": 75.705646
+    }
+  }
+}

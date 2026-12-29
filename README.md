@@ -220,6 +220,15 @@ are AI-authored or AI-run, under the project maintainer's direction.
 
 ## Benchmarks
 
+### Stage 1 profile feedback · 29 December 2026
+
+In an [AI-run held-out comparison](docs/benchmarks.md#stage-1-profile-feedback)
+at `06ed3d2be`, static WPO reduced FASTA time from 915 to 736 ms and
+N-body from 83.8 to 75.6 ms. Training selected branch hints but added
+no measurable benefit on these two workloads. The earlier
+[full panel](docs/benchmarks.md#serial-panel-at-31b2bb9d1) still shows
+substantial gaps to C on extended and Benchmarks Game workloads.
+
 ### Stage 1 mutual recursion
 
 In the AI-run ARM64 [Takr comparison](docs/benchmarks.md#stage-1-mutual-recursion)
