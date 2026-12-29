@@ -149,7 +149,7 @@ static int machine_unbox(Bender box, double *out) {
       (line to " = bender_wrap_number(" from ");"))
     :unbox-number (line "if (!machine_unbox(" from ", &" to ")) return 0;")))
 
-(defn- emit-instruction [out indices ins prediction]
+(defn- emit-instruction [out indices ins prediction &opt defer-nan]
   (defn line [& pieces] (out "    " #@pieces))
   (def {:op op :uses uses :defs defs} ins)
   (def inputs (map vreg uses))
@@ -210,9 +210,8 @@ static int machine_unbox(Bender box, double *out) {
       (do
         (def right (inputs 1))
         (line "{")
-        # Every number producer (entry, literal, unboxing or arithmetic)
-        # rejects NaNs. Copies and private call transfers preserve this
-        # invariant, even at a loop header. No second input test is needed.
+         # When a result guard is deferred, the block proof ensures any
+         # NaN reaches a retained guard before it can be observed.
         (if-let [operator (check/arithmetic op)]
           (do
             (when (= :div op) (line "    if (" right " == 0.0) return 0;"))
@@ -220,7 +219,7 @@ static int machine_unbox(Bender box, double *out) {
             # with compiler inlining and adjacent operations across calls.
             (line "    MachineBinary64 left = " src ", right = " right ";")
             (line "    MachineBinary64 rounded = left " operator " right;")
-            (line "    if (machine_is_nan(rounded)) return 0;")
+             (unless defer-nan (line "    if (machine_is_nan(rounded)) return 0;"))
             (line "    " dst " = rounded;"))
           (line "    " dst " = bender_wrap_boolean(" src " " (check/comparison op) " " right ");"))
         (line "}")))))
@@ -288,6 +287,7 @@ static int machine_unbox(Bender box, double *out) {
 # The span planner has matched all instruction IDs and storage classes
 # against the original slot sequence. No guard can fail after publication.
 (defn span-body [out name span]
+  (def deferred-guards (comptime (get-in (require "./early-machine-nan") ['deferred-guards :value])))
   (def cfg (get-in span [:lowered :cfg]))
   (out "static inline int " name "(Bender *s) {")
   (out frame-fp)
@@ -295,9 +295,11 @@ static int machine_unbox(Bender box, double *out) {
     (when operand (out "    double " (vreg operand) ";")))
   (eachp [id slot] (span :inputs)
     (out "    if (!machine_unbox(s[" slot "], &v" id ")) return 0;"))
-  (each ins (get-in cfg [:blocks 0 :instructions])
+  (def instructions (get-in cfg [:blocks 0 :instructions]))
+  (def deferred (deferred-guards instructions))
+  (eachp [index ins] instructions
     (unless (or (= :entry (ins :op)) (= :return (ins :op)))
-      (emit-instruction out {} ins nil)))
+      (emit-instruction out {} ins nil (deferred index))))
   (each [slot id] (span :outputs)
     (out "    s[" slot "] = bender_wrap_number(v" id ");"))
   (out "    return 1;\n}"))
