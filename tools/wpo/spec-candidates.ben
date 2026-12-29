@@ -37,7 +37,7 @@
 # Keep the name-only implementation free of gensym-producing macros. Even
 # compiling this module when only BENDER_WPO_SPEC is enabled must not
 # renumber the application compiler's subsequent gensyms.
-(def- spec-members ["def" "fdef" "tuple" "cat" "tvec"])
+(def- spec-members ["def" "fdef" "tuple" "cat" "alt" "tvec"])
 (def- tester-members ["integers"])
 (def- max-name-steps 16)
 (def- max-name-depth 32)
@@ -195,20 +195,21 @@
     (put fuel 0 (- (fuel 0) 1))
     [form before level]))
 
+(defn- tagged-fields [form]
+  (assert (odd? (length form)))
+  (def tags @{})
+  (def out @[])
+  (for i 1 (length form)
+    (if (odd? i)
+      (do (assert (and (keyword? (form i)) (not (tags (form i)))))
+          (put tags (form i) true))
+      (array/push out (form i))))
+  out)
+
 (defn- fields [form s]
   (cond
     (call? form (member s "tuple")) (tuple/slice form 1)
-    (call? form (member s "cat"))
-    (do
-      (assert (odd? (length form)))
-      (def tags @{})
-      (def out @[])
-      (for i 1 (length form)
-        (if (odd? i)
-          (do (assert (and (keyword? (form i)) (not (tags (form i)))))
-              (put tags (form i) true))
-          (array/push out (form i))))
-      out)))
+    (call? form (member s "cat")) (tagged-fields form)))
 
 (defn- options [form]
   (assert (even? (length form)))
@@ -232,13 +233,27 @@
     # The emitted exact-integer guard rejects -0.0; it runs generically.
     [(+ 0 (field 1)) (+ 0 (field 2)) false]))
 
-(defn- expand-fields [resolved entries s t named-root out fuel]
+(defn- field-nomination [field s t]
+  (def kind (tvec-kind field s))
+  (if kind kind (integer-range field t)))
+
+(defn- intersect-alternatives [common branch]
+  # A nil nomination still occupies a proven argument slot.
+  (unless (= (length common) (length branch)) (break false))
+  (var slot 0)
+  (while (< slot (length common))
+    (unless (= (common slot) (branch slot)) (put common slot nil))
+    (++ slot))
+  true)
+
+(defn- expand-fields [resolved entries s t named-root out fuel &opt is-alt]
   (def [form before depth] resolved)
-  (def is-cat (call? form (member s "cat")))
-  (def max-size (+ 1 (* (if is-cat 2 1) max-named-fields)))
+  (def regex? (if is-alt true (call? form (member s "cat"))))
+  (def max-size (+ 1 (* (if regex? 2 1) max-named-fields)))
   (unless (if (tuple? form) (<= (length form) max-size)) (break false))
-  (def args (fields form s))
-  (unless args (break false))
+  (def args (if is-alt (tagged-fields form) (fields form s)))
+  (unless (if is-alt (pos? (length args)) args) (break false))
+  (var common nil)
   (var i 0)
   (var valid true)
   (while (if valid (< i (length args)))
@@ -246,23 +261,34 @@
     (def child (resolve-name original entries before (+ depth 1) fuel))
     (def field (get child 0))
     (def child-cat (call? field (member s "cat")))
-    # Only regex positions flatten. A tuple under a cat consumes one
-    # argument, as does any child of an outer tuple.
-    (def flatten? (if is-cat child-cat))
+    # Match fixed-cat-part in regex positions. A tuple is an opaque
+    # one-slot value, even if it contains a cat or alt.
+    (def child-alt (if regex? (call? field (member s "alt"))))
+    (def flatten? (if regex? (if child-cat true child-alt)))
+    (def slots (if is-alt @[] out))
+    (def nomination (unless flatten? (field-nomination field s t)))
     (set valid
       (cond
         (not child) false
-        flatten? (expand-fields child entries s t named-root out fuel)
-        (>= (length out) max-named-fields) false
-        (tvec-kind field s) true
-        (integer-range field t) true
+        flatten? (expand-fields child entries s t named-root slots fuel child-alt)
+        (>= (length slots) max-named-fields) false
+        nomination true
         (call? field (member s "tuple")) true
-        is-cat false
+        regex? false
         child-cat true
         named-root (if (not (keyword? original)) (symbol? field))
         true))
-    (when (if valid (not flatten?)) (array/push out field))
+    (when valid
+      (unless flatten? (array/push slots nomination))
+      (when is-alt
+        # Branches agree by slot, regardless of their tags or cat grouping.
+        (if common
+          (set valid (intersect-alternatives common slots))
+          (set common slots))))
     (++ i))
+  (when (if valid is-alt)
+    (unless (<= (+ (length out) (length common)) max-named-fields) (break false))
+    (array/concat out common))
   valid)
 
 (defn- candidate [form s t entries before]
@@ -290,12 +316,11 @@
   (def prefix-only (if entries (if (not resolved-args) (call? root (member s "cat")))))
   (for i 0 (length args)
     (def field (args i))
-    (def kind (tvec-kind field s))
-    (if kind
-      (put params i kind)
-      (do (def limits (integer-range field t))
-          (if limits (put ranges i limits)
-            (when (if prefix-only (not (call? field (member s "tuple")))) (break))))))
+    (def value (if resolved-args field (field-nomination field s t)))
+    (cond
+      (keyword? value) (put params i value)
+      value (put ranges i value)
+      (if prefix-only (not (call? field (member s "tuple")))) (break)))
   (when (or ret (next ranges) (some identity params))
     {:params params :ranges ranges :ret ret}))
 
