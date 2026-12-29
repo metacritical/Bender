@@ -404,6 +404,26 @@ python3 -B bench/wpo_jit_report.py ../jit-modes/results.json ../jit-modes.csv
 python3 -B bench/wpo_jit_report.py ../jit-mixed/results.json ../jit-mixed.csv
 ```
 
+## Signed vector induction
+
+At `41dc33f94`, the AI-run Apple Silicon Fannkuch control counted
+70,567 completed indexed accesses at size 7 after checking live signed
+integer endpoints. The generated executor source matched between the
+probe and timing builds. At size 10, the whole-process medians across
+eight blocks were **621.65 ms** for ordinary arrays, **540.61 ms** for
+inferred S32 vectors, **546.86 ms** with induction enabled, and
+**175.01 ms** for C. The two vector arms both used signed read propagation.
+Adding induction won only 2/8 pairs. This experiment covers the copy
+and initialization loops. The inner reversal has a separate switch.
+
+[Download all 32 launches](../bench/results/wpo-induction-41dc33f94.csv).
+Reproduce with Apple Clang and Python 3 from a clean macOS ARM64 checkout:
+
+```sh
+python3 -B test/wpo-spec-clean.py --induction --measure --out ../induction-run
+python3 -B bench/wpo_spec_report.py --induction ../induction-run ../induction.csv
+```
+
 ## Reusing checks and vector reads
 
 The AI-run macOS ARM64 experiment at `650d0849f` alternated two indices

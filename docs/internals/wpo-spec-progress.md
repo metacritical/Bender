@@ -38,7 +38,11 @@ remains the recommended compiler. Stage 2 stays experimental.
   validates the pending arguments. It keeps the original closure and
   pushes. Active V2 tracking, a possible child executor, or a failed live
   guard defers the tail call to the VM. This path does not cover general
-  interprocedural inlining.
+   interprocedural inlining. A warm forwarding proof may reuse the
+   child lookup only after a locked read confirms the same registry
+   generation. Each entry still checks the live child and its attachment;
+   publication invalidates the proof. The adapter checks the generation
+   again before commit.
   The [return and forwarding measurements](../benchmarks.md#guarded-return-predictions)
    include the cost of wrong predictions and the forwarding regression.
    The [alternate receiver test](../benchmarks.md#alternate-receiver-layouts)
@@ -73,6 +77,14 @@ retains a previous f64 load across writes only within a basic block
 and only if the source and intervening destinations have distinct owning
 blocks. Aliases and borrowed storage take the checked load. The original
 poll charges and recovery slots remain in both paths.
+
+The [signed induction run](../benchmarks.md#signed-vector-induction)
+recorded 70,567 completed accesses but only two paired wins. The linked
+follow-up at `2d1520e6e` observed 20 in-place refills with the scheduler
+feature enabled and zero with it disabled, in both induction modes.
+The differential collected between 97 interrupted turns per mode and
+checked that a failed S32 conversion after a successful store left
+exactly one committed store in the probe.
 
 `BENDER_WPO_NESTED_INDUCTION=1` independently selects eligible inner
 loops in a native strip. Each new invocation checks both live endpoints
