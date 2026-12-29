@@ -1,0 +1,128 @@
+# AI-authored ranking regressions using original VM counters and generated hooks.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/aot-machine-span :as span)
+(import ../tools/wpo/aot-machine-regions :as regions)
+(import ../tools/wpo/aot-region-cost :as costs)
+(import ../tools/wpo/profile-v2 :as v2)
+(start-suite)
+
+(defn stores [lo hi]
+  (seq [i :range [lo hi]]
+    ~(put sink ,i (+ (* x ,(+ i 2)) (* y ,(+ i 2))))))
+
+(defn compiled [source form]
+  (def thunk (compile form (make-env) source))
+  (thunk))
+
+(def loop-source "aot-region-cost-loop.ben")
+(def run-loop
+  (compiled loop-source
+    ~(fn [n x y sink]
+       ,#@(stores 0 5)
+       (var i 0)
+       (while (< i n)
+         ,#@(stores 5 12)
+         (set i (+ i 1)))
+       sink)))
+
+(def arms-source "aot-region-cost-arms.ben")
+(def run-arms
+  (compiled arms-source
+    ~(fn [flag x y sink]
+       (if flag
+         (do ,#@(stores 0 2) nil)
+         (do ,#@(stores 2 4) nil)))))
+
+(def dump (string (scratch-dir ".wpo-aot-region-cost") "/sites.jdn"))
+(debug/profile-stop)
+(debug/profile-start :wpo-vm)
+(run-loop 80 7 13 (array/new-filled 12 nil))
+(run-arms false 1 2 @[])
+(debug/profile-dump dump)
+(debug/profile-stop)
+(def raw (parse (slurp dump)))
+
+(defn profile-for [source]
+  (def row (last (find |(= source (get-in $ [0 0])) raw)))
+  (assert (= :vm (row :wpo-training)))
+  (v2/project row))
+
+(def d (disasm run-loop))
+(def profile (profile-for loop-source))
+(def candidates (span/plan d))
+(assert (= 12 (length candidates)))
+(def ranked (costs/rank d candidates profile))
+(assert (not (ranked :reason)) (describe ranked))
+(def decisions (ranked :decisions))
+(def loop-decisions (slice decisions 5))
+(assert (all |(= 80 ($ :traffic)) loop-decisions)
+        "the observed backedge proves earlier visits only through the loop body's fallthrough chain")
+(assert (all |(< ($ :traffic) 80) (take 5 decisions))
+        "the loop header's additional predecessor stops backedge propagation into the preheader")
+(assert (all |(not ($ :selected)) (take 5 decisions)) "hot late spans win over earlier spans")
+(assert (all |($ :selected) (take 6 loop-decisions)))
+(assert (not ((last loop-decisions) :selected)) "the original PC breaks equal-score budget ties")
+(assert (< (length (ranked :spans)) (length candidates)))
+(def selected (filter |($ :selected) decisions))
+(def used (sum (map |($ :growth) selected)))
+(assert (= used (ranked :used)))
+(assert (<= used (ranked :budget)))
+(assert (all |(> ($ :growth) (- (ranked :budget) used)) (filter |(not ($ :selected)) decisions)))
+(assert (deep= (map |($ :start) selected) (map |($ :start) (ranked :spans)))
+        "emission stays in original PC order")
+(assert (deep= ranked (costs/rank d candidates profile)) "deterministic ranking")
+
+(def arms (disasm run-arms))
+(def arms-profile (profile-for arms-source))
+(def arm-spans (span/plan arms))
+(assert (= 4 (length arm-spans)))
+(def arm-decisions ((costs/rank arms arm-spans arms-profile) :decisions))
+(assert (deep= @[0 0 1 0] (map |($ :traffic) arm-decisions))
+        "a nonzero branch counter prices its destination; it does not price continuation beyond a put")
+
+(defn replace-at [items pc value]
+  (def copy (array/slice items))
+  (put copy pc value)
+  copy)
+
+(def unknown-profile (assoc profile :edges (array/new-filled (length (profile :edges)) 0)))
+(defn rejected [info reason]
+  (assert (deep= {:spans candidates :reason reason} (costs/rank d candidates info))))
+(rejected nil :missing-v2-profile)
+(rejected false :malformed-v2-profile)
+(rejected (assoc profile :training :mixed) :requires-unsampled-vm-training)
+(rejected (assoc profile :sampled 8) :requires-unsampled-vm-training)
+(rejected (assoc profile :codegen (bxor (profile :codegen) 1)) :stale-codegen)
+(rejected (assoc profile :words (replace-at (profile :words) 0 (bxor 256 ((profile :words) 0))))
+          :word-or-site-mismatch)
+(rejected (assoc profile :edges (replace-at (profile :edges) 0 1)) :word-or-site-mismatch)
+(rejected (assoc profile :edges (replace-at (profile :edges) 0 0.5)) :malformed-v2-profile)
+(def branch-pc (find-index |(= 'jmpno ($ 0)) (d :bytecode)))
+(rejected (assoc profile :edges (replace-at (profile :edges) (* 2 branch-pc) 2147483647))
+          :saturated-edge-count)
+(rejected unknown-profile :no-proved-span-traffic)
+
+(def setting "BENDER_WPO_AOT_RANK_REGIONS")
+(def previous (os/getenv setting))
+(defn emitted [definition &opt info]
+  (def body @"")
+  (def hooks ((regions/prepare 42 definition info)
+    |(buffer/push-string body $ "\n") (fn [pc tag] (string "/*" pc ":" tag "*/"))))
+  [(string body) (if hooks (table/to-struct hooks))])
+(defer (os/setenv setting previous)
+  (os/setenv setting nil)
+  (def baseline (emitted d))
+  (assert (= baseline (emitted d profile)))
+  (os/setenv setting "true")
+  (assert (= baseline (emitted d profile)) "only the exact opt-in spelling enables ranking")
+  (os/setenv setting "1")
+  (each info [nil unknown-profile (assoc profile :training :mixed)]
+    (assert (= baseline (emitted d info)) "unusable evidence leaves the generated C and hooks identical"))
+  (def [body hooks] (emitted d profile))
+  (assert (< (length body) (length (baseline 0))))
+  (assert (deep= (sort (keys hooks)) (map |($ :start) (ranked :spans))))
+  (eachp [pc hook] hooks (assert (= hook ((baseline 1) pc)) "a retained guard and resume hook is unchanged"))
+  (def bad (assoc d :bytecode (replace-at (d :bytecode) 0 ['retn])))
+  (assert (= ["" nil] (emitted bad profile)) "matched words cannot rescue unverified symbolic bytecode"))
+
+(end-suite)

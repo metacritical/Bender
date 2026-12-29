@@ -4,10 +4,24 @@
 (import ./early-machine-c :as emitter)
 (import ./early-machine-entry :as live)
 
-(defn prepare [id d]
+(def- cost-file (string (module/expand-path "aot-region-cost.ben" ":cur:/:all:")))
+
+(defn- rank-spans [id d spans profile]
+  # Avoid compiling the optional module on the default path; loading macros
+  # during a build can otherwise perturb later gensym numbering.
+  ((module/value (require cost-file) 'select) id d spans profile))
+
+(defn prepare
+  `Build the emitter for transactional spans. When ranking is enabled,
+   profile is the caller's uniquely matched raw v2 :machine-profile row.`
+  [id d &opt profile]
   (fn [write-line site]
     (defn out [& parts] (write-line (string #@parts)))
-    (def spans (span/plan d))
+    (def candidates (span/plan d))
+    (when (empty? candidates) (break nil))
+    (def spans (if (= "1" (os/getenv "BENDER_WPO_AOT_RANK_REGIONS"))
+                 (rank-spans id d candidates profile)
+                 candidates))
     (when (empty? spans) (break nil))
     (def tag (string "nx_" id))
     (def hooks @{})
