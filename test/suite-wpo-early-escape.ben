@@ -298,4 +298,74 @@
            (escape/analyze (checked {[] (calling-root []) [0] identity-graph}) {[[] 1] [0]}))
         "a non-call value cannot claim a known target edge")
 
+(def both-pairs (pair-diamond 0 8))
+(def mixed-pair (-> (pair-diamond 0 6)
+                    (put-in [:values 10 :args] [4 6])
+                    (put-in [:values 10 :preds] [1 2])))
+(defn measure-join [item]
+  (def definitions (array/slice (item :values)))
+  (put definitions 12 (value 12 3 :const :function [] {:literal length}))
+  (put definitions 13 (value 13 3 :call :any [12 11]))
+  (array/push definitions (value 14 3 :return :bottom [13]))
+  (assoc item :values definitions))
+
+(def length-mixed (checked {[] (measure-join mixed-pair)}))
+(def length-pairs (checked {[] (measure-join both-pairs)}))
+(def opaque-effects [:allocate :suspend :throw :unknown])
+(def oversized-graphs @{})
+(for id 0 2048 (put oversized-graphs [id] :invalid))
+(def oversized-values (array/new-filled 65537 nil))
+(var length-calls 0)
+(var graph-probes 0)
+
+(defn truncated-length [items]
+  (++ length-calls)
+  (cond
+    (= items [4 6]) 1
+    (= items [8 4]) 1
+    (= items oversized-values) 1
+    (table? items) 0
+    (length items)))
+
+(defn counted-next [items cursor]
+  (when (= items oversized-graphs) (++ graph-probes))
+  (next items cursor))
+
+(defn shadow-env [fallback?]
+  (def env (make-env))
+  (put env *module-cache* (dyn *module-cache*))
+  (put env *module-make-env* (dyn *module-make-env*))
+  (put env 'length @{:value truncated-length})
+  (put env 'next @{:value counted-next})
+  (when fallback?
+    (put env 'make-env @{:value (fn [] (table/setproto @{} @{}))}))
+  env)
+
+(each fallback? [false true]
+  (def [loaded-verify loaded-escape]
+    (with-dyns [*module-cache* @{} *module-make-env* (fn [] (shadow-env fallback?))]
+      [(require "../tools/wpo/early-verify") (require "../tools/wpo/early-escape")]))
+  (def verify-graph (module/value loaded-verify 'verify))
+  (def pair-origins (module/value loaded-verify 'pair-origins))
+  (def escape-graphs (module/value loaded-escape 'analyze))
+  (assert (nil? (pair-origins (mixed-pair :values) 11 @[4]))
+          "a scalar in the last phi arm still invalidates the proof")
+  (assert-error "every phi arm consumes proof fuel"
+                (pair-origins (both-pairs :values) 11 @[3]))
+  (assert (= :pair-origin ((verify-graph mixed-pair) :reason)))
+  (assert (deep= (verify/verify both-pairs) (verify-graph both-pairs)))
+  (assert (= :size-budget ((verify-graph (assoc both-pairs :values oversized-values)) :reason)))
+  (assert (deep= (escape/analyze {[] both-pairs} {}) (escape-graphs {[] both-pairs} {}))
+          "both phi arms contribute their selected field to escape facts")
+  (assert (= opaque-effects (effects (escape-graphs length-mixed {}) []))
+          "a non-pair final arm keeps an otherwise direct length call opaque")
+  (assert (= (if fallback? opaque-effects [:allocate :throw])
+             (effects (escape-graphs length-pairs {}) []))
+          "all pair origins discharge opacity only when the builtin identity is verified")
+  (assert (= :alias-budget ((escape-graphs {[] (graph [] wide-succ wide-values)} {}) :reason)))
+  (assert (= :escape-size-budget ((escape-graphs oversized-graphs {}) :reason)))
+  (when fallback?
+    (assert (= 1025 graph-probes) "fallback counts only enough entries to reject an oversized dictionary")))
+(assert (zero? length-calls) "verifier and escape must never call the module-local length")
+
 (end-suite)

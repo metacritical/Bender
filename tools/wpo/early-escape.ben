@@ -7,6 +7,7 @@
 (def- max-work 2097152)
 (def- max-aliases 64)
 (def- control {:branch true :jump true :return true})
+(def- collection-count semantic/collection-count)
 
 (defn- require! [ok reason]
   (unless ok (error reason)))
@@ -26,7 +27,7 @@
 (defn- add-fact! [state facts pending key fact limit reason]
   (def row (or (facts key) (do (put facts key @{}) (facts key))))
   (unless (row fact)
-    (require! (< (length row) limit) reason)
+    (require! (< (collection-count row) limit) reason)
     (spend! state 1)
     (put row fact true)
     (array/push pending [key fact])))
@@ -35,7 +36,7 @@
   (while (not (empty? pending))
     (def [key fact] (array/pop pending))
     (def consumers (get edges key []))
-    (spend! state (length consumers))
+    (spend! state (collection-count consumers))
     (each to consumers (add-fact! state facts pending to fact limit reason))))
 
 (defn- alias! [state key origin]
@@ -53,21 +54,22 @@
   (and (number? index) (<= 0 index limit) (= index (math/floor index))))
 
 (defn- path? [path]
-  (and (tuple? path) (<= (length path) 1024)))
+  (and (tuple? path) (<= (collection-count path) 1024)))
 
 (defn- prefix? [prefix path]
-  (and (path? prefix) (path? path) (< (length prefix) (length path))
-       (= prefix (tuple/slice path 0 (length prefix)))))
+  (and (path? prefix) (path? path) (< (collection-count prefix) (collection-count path))
+       (= prefix (tuple/slice path 0 (collection-count prefix)))))
 
 (defn- index-graph! [state path graph]
   (require! (and (path? path) (dictionary? graph) (nil? (field graph :refusal))) :graph-input)
   (def graph-path (field graph :path))
-  (require! (and (indexed? graph-path) (<= (length graph-path) 1024)
+  (require! (and (indexed? graph-path) (<= (collection-count graph-path) 1024)
                  (= path (tuple/slice graph-path 0))) :graph-path)
   (def definitions (field graph :values))
   (def blocks (field graph :blocks))
   (require! (and (indexed? definitions) (indexed? blocks)) :graph-input)
-  (spend! state (+ 1 (length definitions) (length blocks) (length path)))
+  (def definition-count (collection-count definitions))
+  (spend! state (+ 1 definition-count (collection-count blocks) (collection-count path)))
   (def by-index @{})
   (def bindings @{})
   (def lexical @[])
@@ -80,7 +82,7 @@
     (put last-in-block (field value :block) value)
     (when (= op :param)
       (def index (or (field value :index) param-count))
-      (require! (and (natural? index (- (length definitions) 1))
+      (require! (and (natural? index (- definition-count 1))
                      (nil? (by-index index))) :parameter-index)
       (put by-index index key)
       (++ param-count))
@@ -99,21 +101,22 @@
 
 (defn- index-inputs! [state graphs targets]
   (require! (and (dictionary? graphs) (dictionary? targets)) :analysis-input)
-  (require! (and (<= (length graphs) max-functions) (<= (length targets) max-values))
+  (require! (and (<= (collection-count graphs max-functions) max-functions)
+                 (<= (collection-count targets max-values) max-values))
             :escape-size-budget)
   (def functions (state :functions))
   (var value-count 0)
   (eachp [path graph] graphs
     (def verified (index-graph! state path graph))
-    (+= value-count (length (verified :definitions)))
+    (+= value-count (collection-count (verified :definitions)))
     (require! (<= value-count max-values) :escape-size-budget)
     (put functions path verified))
   (eachp [key target] targets
-    (require! (and (tuple? key) (= 2 (length key)) (path? (key 0)) (path? target))
+    (require! (and (tuple? key) (= 2 (collection-count key)) (path? (key 0)) (path? target))
               :target-input)
-    (spend! state (+ 1 (length (key 0)) (length target)))
+    (spend! state (+ 1 (collection-count (key 0)) (collection-count target)))
     (def caller (functions (key 0)))
-    (require! (and caller (natural? (key 1) (- (length (caller :definitions)) 1))
+    (require! (and caller (natural? (key 1) (- (collection-count (caller :definitions)) 1))
                    (= :call (field ((caller :definitions) (key 1)) :op))) :target-site)))
 
 (defn- visible! [state key]
@@ -125,7 +128,7 @@
 
 (defn- expose-lexical! [state path]
   # An unavailable body may capture any declaration in its lexical chain.
-  (for depth 0 (+ 1 (length path))
+  (for depth 0 (+ 1 (collection-count path))
     (spend! state (+ 1 depth))
     (when-let [info ((state :functions) (tuple/slice path 0 depth))]
       (each binding (info :lexical)
@@ -139,7 +142,7 @@
 
 (defn- closure-child [state path value]
   (def child (field value :child-path))
-  (when (and (prefix? path child) (= (length child) (+ 1 (length path)))
+  (when (and (prefix? path child) (= (collection-count child) (+ 1 (collection-count path)))
              ((state :functions) child))
     child))
 
@@ -147,7 +150,7 @@
   (eachp [path info] (state :functions)
     (eachp [id value] (info :definitions)
       (when (= :closure (field value :op))
-        (spend! state (+ 1 (length path)))
+         (spend! state (+ 1 (collection-count path)))
         (when-let [child (closure-child state path value)]
           (append! (state :constructors) child [path id]))))))
 
@@ -156,7 +159,7 @@
   (effect! state path :throw)
   (def owner (field value :owner-path))
   (def binding (field value :binding))
-  (spend! state (+ 1 (length path)))
+  (spend! state (+ 1 (collection-count path)))
   (def declaration
     (when (and (prefix? owner path) (natural? binding 9007199254740991))
       (when-let [info ((state :functions) owner)] ((info :bindings) binding))))
@@ -165,7 +168,7 @@
       (append! (state :flow) declaration key)
       # A forwarded capture can be reached from any intervening closure,
       # including one whose own graph never reads the declaration.
-      (for depth (+ 1 (length owner)) (+ 1 (length path))
+      (for depth (+ 1 (collection-count owner)) (+ 1 (collection-count path))
         (spend! state (+ 1 depth))
         (def constructors ((state :constructors) (tuple/slice path 0 depth)))
         (if constructors
@@ -183,7 +186,7 @@
     (not= :const (field callee :op)) nil
     (not (function? (field callee :literal))) nil
     (not= :length ((semantic/transfer callee []) :intrinsic)) nil
-    (= 2 (semantic/collection-count args))
+    (= 2 (collection-count args))
     (verifier/pair-origins definitions (args 1) (state :fuel))))
 
 (defn- connect-call! [state targets path key definitions args]
@@ -192,7 +195,7 @@
   (if-let [callee (and target ((state :functions) target))]
     (do
       (def params (callee :params))
-      (require! (= (- (length args) 1) (length params)) :target-arity)
+      (require! (= (- (collection-count args) 1) (collection-count params)) :target-arity)
       (eachp [index param] params
         (append! (state :flow) [path (args (+ index 1))] param))
       (append! (state :flow) [target :result] key)
@@ -211,7 +214,7 @@
   (def op (field value :op))
   (def args (field value :args))
   (def flow (state :flow))
-  (spend! state (+ 1 (length args)))
+  (spend! state (+ 1 (collection-count args)))
   (cond
     (= op :param) nil
     (= op :capture) (capture! state path key value)
@@ -236,8 +239,9 @@
     (do
       (def constructors (verifier/pair-origins definitions (args 0) (state :fuel)))
       (require! constructors :pair-origin)
+      (def constructor-count (collection-count constructors))
       (var i 0)
-      (while (< i (length constructors))
+      (while (< i constructor-count)
         (append! flow [path ((field (constructors i) :args) (field value :index))] key)
         (++ i)))
     (= op :return)
@@ -297,7 +301,7 @@
   (def pending (state :visibility-work))
   (while (not (empty? pending))
     (def aliases (get (state :aliases) (array/pop pending) {}))
-    (spend! state (length aliases))
+    (spend! state (collection-count aliases))
     (eachp [origin _] aliases
       (unless (or (= origin :unknown) (escaped origin))
         (put escaped origin true)
@@ -314,7 +318,7 @@
   (def origins @{})
   (eachp [key _] (state :materialize-roots)
     (def aliases (get (state :aliases) key {}))
-    (spend! state (length aliases))
+    (spend! state (collection-count aliases))
     (eachp [origin _] aliases (put origins origin true)))
   origins)
 
@@ -323,7 +327,7 @@
   (def origins @[])
   (var escapes (or ((state :visible) key) (aliases :unknown) false))
   (var materialize (or ((state :materialize-roots) key) false))
-  (spend! state (length aliases))
+  (spend! state (collection-count aliases))
   (eachp [origin _] aliases
     (unless (= origin :unknown)
       (array/push origins origin)
