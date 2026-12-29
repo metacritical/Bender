@@ -1,0 +1,71 @@
+# AI-authored bridge from VM conditional counters to captured SSA cost sites.
+(import ./early-admit :as admit)
+(import ./early-profile-weights :as weights)
+(import ./profile-v2 :as v2)
+(import ../bytecode-types :as types)
+
+(def- need types/require!)
+
+(defn observe
+  `Translate a matched projected profile-v2 row (the shape produced by
+   profile-v2/project) for the original standalone [0] compiler capture and
+   its own disassembly. The caller must establish build and profile-row
+   identity, including source, definition and population. This rechecks
+   guarded admission, exact VM words, codegen generation and unsampled
+   VM-only training. It does not establish numeric eligibility or authorize
+   any transformation.
+
+   Returns {:ok true :edges {[path from to] count} :blocks {[path block] count}}
+   for early-profile-weights. Only observed conditional PCs contribute
+   edges. Both outcomes are present if either was observed, preserving a
+   measured zero on the other arm. A branch block's cost count is the sum
+   of its completed conditional transfers, which may undercount entries
+   if execution stopped before the transfer. Omit it if known incoming
+   edges already exceed that sum. No counts are propagated through jumps,
+   virtual joins, or returns. Unobserved sites retain default costs.
+
+   An invalid or stale row, failed admission or count overflow returns
+   {:ok false :reason keyword} with no observations.`
+  [graph reference info]
+  (try
+    (do
+      (need (and (dictionary? info) (nil? (getproto info))) :pc-weight-input)
+      (need (and (= :vm (info :training)) (nil? (info :sampled))) :pc-weight-training)
+      (v2/validate info)
+      (need (= [0] (graph :path)) :pc-weight-path)
+      (def proof (admit/check-guarded graph reference))
+      (need (proof :ok) (proof :reason))
+      (need (= (info :codegen) (band 3 (brshift (reference :flags) 29))) :pc-weight-codegen)
+      (def matched (v2/match-sites reference info))
+      (need matched :pc-weight-sites)
+      (def counts (matched :edges))
+      (def blocks (graph :blocks))
+      (def path (graph :path))
+      (def edges @{})
+      (def visits @{})
+      (def incoming @{})
+      (each row (graph :values)
+        (when (= :branch (row :op))
+          (def sites ((proof :pcs) (row :id)))
+          (need (= 1 (length sites)) :pc-weight-branch)
+          (def pc (first sites))
+          (def op (get-in reference [:bytecode pc 0]))
+          (def from (row :block))
+          (def [truthy falsy] ((blocks from) :succ))
+          (def arms (case op 'jmpno [truthy falsy] 'jmpif [falsy truthy]
+                          (error :pc-weight-branch)))
+          (def base (* 2 pc))
+          (def total (+ (counts base) (counts (inc base))))
+          (need (<= total weights/max-count) :pc-weight-overflow)
+          (when (pos? total)
+            (put visits from total)
+            (eachp [offset to] arms
+              (def traversals (counts (+ base offset)))
+              (put edges [path from to] traversals)
+              (put incoming to (+ (get incoming to 0) traversals))))))
+      (def block-counts @{})
+      (eachp [block total] visits
+        (when (<= (get incoming block 0) total)
+          (put block-counts [path block] total)))
+      {:ok true :edges (table/to-struct edges) :blocks (table/to-struct block-counts)})
+    ([why] {:ok false :reason (if (keyword? why) why :pc-weight-input)})))
