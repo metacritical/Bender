@@ -74,6 +74,14 @@ def verify_source(source, config):
     # The producer expands selected core fragments before emitting sections.
     boot = (ROOT / 'src/boot/boot.ben').read_text()
     inline_files = re.search(r'\(each header \[([^\]]+)\]', boot).group(1)
+    # boot.ben interleaves src/include headers with src/core sections and
+    # delimits both with a path comment followed by a matching #line.
+    section_end = re.compile(
+        r'\n/\* (?P<path>src/(?:core|include)/[^"\n]+) \*/\n#line 0 "(?P=path)"\n|'
+        r'\n#include "bender.h"|\n/\* Windows work around|'
+        r'\n#if defined\(BENDER_EV\) && defined\(BENDER_ROOT_TURN_REUSE\)\n\n/\* src/core/ev_root_driver|'
+        r'\nstatic const unsigned char bender_core_image_bytes'
+    )
     for name in source_sections():
         marker = '#line 0 "' + name + '"\n'
         expected = (ROOT / name).read_text().replace('#include "ev_root_driver.inc"', '')
@@ -84,9 +92,7 @@ def verify_source(source, config):
         expected = expected.replace('\r', '').strip()
         if text.count(marker) != 1:
             raise ValueError('missing or duplicate amalgamation section: ' + name)
-        segment = re.split(r'\n/\* src/core/|\n#include "bender.h"|'
-                           r'\n#if defined\(BENDER_EV\) && defined\(BENDER_ROOT_TURN_REUSE\)\n\n/\* src/core/ev_root_driver|\n/\* Windows work around|\nstatic const unsigned char bender_core_image_bytes',
-                           text.split(marker, 1)[1], maxsplit=1)[0].strip()
+        segment = section_end.split(text.split(marker, 1)[1], maxsplit=1)[0].strip()
         if segment != expected:
             raise ValueError('stale or mismatched amalgamation section: ' + name)
     configured = (ROOT / 'src/include/bender.h').read_text().replace(
