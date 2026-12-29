@@ -285,7 +285,7 @@ static void bender_lane_prepare_pool(BenderFunction *worker, int32_t count, int 
     }
     bender_schedule(dispatcher, bender_wrap_nil());
     /* active_tasks normally maps a scheduled fiber to true. Mark the
-     * owner dispatcher with its lane number until scheduler completion.
+     * owner dispatcher with its lane number until it consumes :stop.
      * It can still be queued when every worker has already joined. */
     bender_table_put(&bender_vm.active_tasks, bender_wrap_fiber(dispatcher), bender_wrap_integer(0));
 }

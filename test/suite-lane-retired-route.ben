@@ -73,4 +73,19 @@
         "routed operations across retirement use dead-target semantics")
 (assert-closed |(ev/try-give retiring [:pull]))
 
+# A kill through an old PID tuple returns without awaiting the writer.
+# Consuming that message must not wake the sender on its next wait.
+(def legacy (ev/chan 0))
+(def gate (ev/chan 1))
+(def wake (ev/chan 1))
+(ev/go (fn []
+         (proc/kill [:pid 999 7 legacy] :legacy)
+         (ev/give wake (ev/take gate))))
+(ev/sleep 0.01)
+(assert (= [:kill 7 :legacy] (ev/with-deadline 5 (ev/take legacy))))
+(ev/sleep 0.01)
+(assert (zero? (ev/count wake)) "kill left no parked writer")
+(ev/give gate :release)
+(assert (= :release (ev/with-deadline 5 (ev/take wake))))
+
 (end-suite)

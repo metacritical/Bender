@@ -3933,7 +3933,7 @@
                        (def p (proc/lane-lookup serial))
                        (def alive (if p (try (proc/alive?-local p) ([_] false)) false))
                        (if (= :core/channel (type x)) (ev/give x alive)))
-        :stop (break)
+        :stop (do (when (zero? lane-id) (proc/lane-dispatch-done)) (break))
         nil))
     (break))
   (var overflow nil)
@@ -4039,6 +4039,7 @@
               (when (pos? lane-id)
                 (each p (proc/lane-locals)
                   (proc/lane-stop-wake ctl p)))
+              (when (zero? lane-id) (proc/lane-dispatch-done))
               (break))
       nil)))
 

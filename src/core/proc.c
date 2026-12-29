@@ -3739,8 +3739,10 @@ BENDER_CORE_FN(cfun_proc_kill,
             if (0 == (int64_t) bender_unwrap_number(tup[1]) || !bender_checktype(tup[3], BENDER_ABSTRACT)) {
                 bender_panic("proc/kill needs a process object, not a local pid tuple");
             }
-            bender_channel_push((BenderChannel *) bender_unwrap_abstract(tup[3]),
-                                bender_proc_op3("kill", bender_unwrap_number(tup[2]), reason), 0);
+            /* Kill returns immediately. A parked writer would resume this
+             * caller from its next unrelated suspension. */
+            BenderChannel *legacy = bender_getabstract(tup, 3, &bender_channel_type);
+            bender_channel_push(legacy, bender_proc_op3("kill", bender_unwrap_number(tup[2]), reason), 2);
             return argv[0];
         }
         if (is_tuple && (NULL != local || bender_pid_lane(pid) == bender_self_lane())) {
@@ -4831,6 +4833,20 @@ void bender_proc_inbox_drain(void) {
     bender_inbox_draining = 0;
 }
 
+BENDER_CORE_FN(cfun_proc_lane_dispatch_done,
+              "(proc/lane-dispatch-done)",
+              "Internal: the owner dispatcher has consumed its terminal message.") {
+    bender_fixarity(argc, 0);
+    (void) argv;
+    if (bender_vm.root_fiber) {
+        Bender key = bender_wrap_fiber(bender_vm.root_fiber);
+        Bender marker = bender_table_get(&bender_vm.active_tasks, key);
+        if (bender_checktype(marker, BENDER_NUMBER) && bender_unwrap_number(marker) == 0)
+            bender_table_put(&bender_vm.active_tasks, key, bender_wrap_true());
+    }
+    return bender_wrap_nil();
+}
+
 BENDER_CORE_FN(cfun_proc_lane_inbox_attach,
               "(proc/lane-inbox-attach ctl lane-id)",
               "Internal (proc/lane-worker): make this VM's loop drain the lane "
@@ -4875,6 +4891,7 @@ static const BenderRegExt proc_cfuns_ext[] = {
     BENDER_CORE_REG("proc/lane-locals", cfun_proc_lane_locals),
     BENDER_CORE_REG("proc/lane-stop-wake", cfun_proc_lane_stop_wake),
     BENDER_CORE_REG("proc/lane-inbox-attach", cfun_proc_lane_inbox_attach),
+    BENDER_CORE_REG("proc/lane-dispatch-done", cfun_proc_lane_dispatch_done),
     BENDER_CORE_REG("proc/self-lane", cfun_proc_self_lane),
     BENDER_CORE_REG("proc/debug-pid-force-gen", cfun_proc_debug_pid_force_gen),
         BENDER_CORE_REG("proc/lanes", cfun_proc_lanes),

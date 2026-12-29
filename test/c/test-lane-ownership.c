@@ -151,7 +151,10 @@ static void check_unstarted_owner(BenderTable *env) {
             "  [seen (fn []"
             "    (setdyn :proc-lane-worker (fn [launch]"
             "      (worker launch)"
-            "      (when (zero? (launch 1)) (array/push seen :drained))))"
+            "      (when (zero? (launch 1))"
+            "        (array/push seen :drained)"
+            "        (ev/timeslice true)"
+            "        (while (< (length seen) 3) nil))))"
             "    (for i 0 2 (proc/lanes-start 1) (proc/lanes-stop))"
             "    (setdyn :proc-lane-worker worker))])",
             "lane-owner-queue", &fixture));
@@ -164,6 +167,10 @@ static void check_unstarted_owner(BenderTable *env) {
     bender_collect();
     bender_ev_drain_lane_exits();
     assert(bender_unwrap_array(items[0])->count == 2);
+    /* The custom wrappers are still runnable. Only the dispatchers'
+     * terminal messages were required to return from the drain. */
+    bender_array_push(bender_unwrap_array(items[0]), bender_wrap_true());
+    bender_loop();
     bender_gcunroot(fixture);
 }
 
