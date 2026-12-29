@@ -80,11 +80,15 @@
 (def output @"")
 (loop-array/emit output defs selected)
 (def c (string output))
-(assert (string/find "Bender fields[5];" c))
+(assert (string/find "double fields[5];" c))
+(assert (string/find "fields[0] = bender_unwrap_number(s[" c))
+(assert (string/find " = bender_wrap_number(fields[4]);" c))
 (assert (string/find "bender_native_strip_call_ok(f, 4, 0)" c))
 (assert (string/find "!nx_loop_array_gc_room(&ctx, 2)" c))
-(assert (string/find "bender_array_n(&fields[0], 1)" c))
-(assert (string/find "bender_array_n(&fields[1], 4)" c))
+(each {:pc pc :width width :offset offset} births
+  (assert (string/find (string "bender_array_n(boxed" pc ", " width ")") c))
+  (for j 0 width
+    (assert (string/find (string "boxed" pc "[" j "] = bender_wrap_number(fields[" (+ offset j) "]);") c))))
 
 (fast-cases)
 (recovery-cases)
