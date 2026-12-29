@@ -1,0 +1,91 @@
+# AI-authored linked differential fixture for single-block array read reuse.
+
+(defn reuse-scan [dst src out n]
+  (var i 0)
+  (while (< i n)
+    (def before (in src i))
+    (put dst i (+ before 4))
+    (put out i (+ before 8))
+    (def after (in src i))
+    (put out i (/ 1 after))
+    (++ i))
+  i)
+
+(defn changed-index [dst src n]
+  (var i 0)
+  (var sum 0)
+  (while (< i n)
+    (def before (in src i))
+    (put dst i (+ before 4))
+    (++ i)
+    (set sum (+ sum (in src i))))
+  sum)
+
+(defn bits [x]
+  (def bytes @"")
+  (buffer/push-float64 bytes :le x)
+  (string/join (map |(string/format "%02x" $) (reverse bytes)) ""))
+
+(defn scan [which]
+  (def src (if (= which "tuple") [2 4 8 -0.0] @[2 4 8 -0.0]))
+  (def dst (if (= which "alias-dst") src @[-1 -1 -1 -1]))
+  (def out (if (= which "alias-out") src @[-1 -1 -1 -1]))
+  (printf "%q" (reuse-scan dst src out 4))
+  (printf "%q" (map bits src))
+  (printf "%q" dst)
+  (printf "%q" (map bits out)))
+
+(defn fallback []
+  # The last store grows dst. Earlier stores must survive recovery, and the
+  # remaining writes and arithmetic must execute with the correct frame state.
+  (def grow @[-1 -1 -1])
+  (def out @[-1 -1 -1 -1])
+  (printf "%q %q %q" (reuse-scan grow @[2 4 8 16] out 4) grow out)
+  (def dst @[-1 -1 -1 -1])
+  (array/fill out -1)
+  (def failure (try (reuse-scan dst @[2 4 :bad 16] out 4)
+                    ([err] [:error err])))
+  # Include the actual error and all mutations, including the untouched suffix.
+  (printf "%q %q %q" failure dst out))
+
+(defn scheduled []
+  (ev/timeslice true)
+  (def n 6001)
+  (def src (array/new-filled n 2))
+  (def dst (array/new-filled n -1))
+  (def out (array/new-filled n -1))
+  (def turns @[])
+  (def finished (ev/chan 1))
+  (ev/go (fn []
+    (array/push turns :start)
+    (def result (reuse-scan dst src out n))
+    (array/push turns :finish)
+    (ev/give finished result)))
+  (ev/go (fn []
+    (assert (= 0.5 (out 0)))
+    (assert (= -1 (out (- n 1))))
+    (gccollect)
+    (put src (- n 1) 8)
+    (array/push turns :collected)))
+  (def result (ev/take finished))
+  (assert (deep= turns @[:start :collected :finish]))
+  (assert (all |(= 6 $) (slice dst 0 (- n 1))))
+  (assert (all |(= 0.5 $) (slice out 0 (- n 1))))
+  (printf "%q %q %q %q" turns result (dst (- n 1)) (out (- n 1))))
+
+# The C FP differential loads these same definitions without a CLI argument.
+(when-let [args (dyn :args)]
+  (case (get args 1)
+    "disjoint" (scan "disjoint")
+    "alias-dst" (scan "alias-dst")
+    "alias-out" (scan "alias-out")
+    "tuple" (scan "tuple")
+    "index" (let [dst @[-1 -1 -1]
+                  reads (filter |(= 'in (first $)) ((disasm changed-index) :bytecode))]
+              # The two index operands must name the same slot, which ++ overwrites.
+              (assert (= 2 (length reads)))
+              (assert (= (get-in reads [0 3]) (get-in reads [1 3])))
+              (printf "%q %q" (changed-index dst @[2 4 8 16] 3) dst))
+    "fallback" (fallback)
+    "scheduled" (scheduled)
+    (error "expected an array reuse test case")))
