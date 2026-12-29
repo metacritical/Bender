@@ -3,29 +3,98 @@
  * preserves suspended continuation order. A private root protects errors,
  * releases native blockers BEFORE any cleanup wait, then stops owned lanes.
  * Independent watchdog releases blockers on timeout and always marks failure. */
+#if defined(_WIN32) || defined(WIN32)
+#define BENDER_API
+#endif
 #include <bender.h>
-#include <assert.h>
-#include <pthread.h>
+#include "../../src/core/platform_atomic.h"
 #include <stdio.h>
 #include <stdlib.h>
-#include <unistd.h>
 
-static int entered, released, finished, timed_out, seen_lanes;
+#ifdef BENDER_WINDOWS
+#include <process.h>
+#include <windows.h>
+#else
+#include <pthread.h>
+#include <unistd.h>
+#endif
+
+static BenderAtomicInt entered, released, timed_out, seen_lanes;
 static int verdict, settled, stopped;
 
 static void release_all(void) {
-    __atomic_store_n(&released, 1, __ATOMIC_RELEASE);
+    bender_atomic_int_store_sc(&released, 1);
+}
+
+static void watchdog_expired(void) {
+    bender_atomic_int_store_sc(&timed_out, 1);
+    release_all();
+}
+
+#ifdef BENDER_WINDOWS
+typedef HANDLE WatchdogThread;
+static HANDLE finished;
+
+static unsigned __stdcall watchdog(void *unused) {
+    (void) unused;
+    if (WaitForSingleObject(finished, 5000) != WAIT_OBJECT_0) watchdog_expired();
+    return 0;
+}
+
+static int start_watchdog(WatchdogThread *timer) {
+    finished = CreateEvent(NULL, TRUE, FALSE, NULL);
+    if (!finished) return 0;
+    *timer = (HANDLE) _beginthreadex(NULL, 0, watchdog, NULL, 0, NULL);
+    if (*timer) return 1;
+    CloseHandle(finished);
+    return 0;
+}
+
+static int stop_watchdog(WatchdogThread timer) {
+    BOOL signaled = SetEvent(finished);
+    DWORD result = WaitForSingleObject(timer, INFINITE);
+    CloseHandle(timer);
+    CloseHandle(finished);
+    return signaled && result == WAIT_OBJECT_0;
+}
+
+static void sleep_one_ms(void) {
+    Sleep(1);
+}
+#else
+typedef pthread_t WatchdogThread;
+static BenderAtomicInt finished;
+
+static void sleep_one_ms(void) {
+    usleep(1000);
 }
 
 static void *watchdog(void *unused) {
     (void) unused;
     for (int i = 0; i < 5000; i++) {
-        if (__atomic_load_n(&finished, __ATOMIC_ACQUIRE)) return NULL;
-        usleep(1000);
+        if (bender_atomic_load(&finished)) return NULL;
+        sleep_one_ms();
     }
-    __atomic_store_n(&timed_out, 1, __ATOMIC_RELEASE);
-    release_all();
+    watchdog_expired();
     return NULL;
+}
+
+static int start_watchdog(WatchdogThread *timer) {
+    return !pthread_create(timer, NULL, watchdog, NULL);
+}
+
+static int stop_watchdog(WatchdogThread timer) {
+    bender_atomic_int_store_sc(&finished, 1);
+    return !pthread_join(timer, NULL);
+}
+#endif
+
+static int increment_entered(void) {
+#ifdef BENDER_WINDOWS
+    return (int) InterlockedIncrement(&entered);
+#else
+    return __atomic_add_fetch(&entered, 1, __ATOMIC_RELEASE);
+#endif
 }
 
 static Bender native_block(int32_t argc, Bender *argv) {
@@ -33,23 +102,26 @@ static Bender native_block(int32_t argc, Bender *argv) {
     int32_t lane = bender_getinteger(argv, 0);
     if (lane < 1 || lane > 2) bender_panic("fixture worker on unexpected lane");
     int bit = 1 << lane;
+#ifdef BENDER_WINDOWS
+    int prior = (int) InterlockedOr(&seen_lanes, bit);
+#else
     int prior = __atomic_fetch_or(&seen_lanes, bit, __ATOMIC_ACQ_REL);
+#endif
     if (prior & bit) bender_panic("fixture workers did not use distinct lanes");
-    int count = __atomic_add_fetch(&entered, 1, __ATOMIC_RELEASE);
+    int count = increment_entered();
     fprintf(stderr, "native-entered lane=%d count=%d mask=%d\n", lane, count,
-            __atomic_load_n(&seen_lanes, __ATOMIC_ACQUIRE));
-    while (!__atomic_load_n(&released, __ATOMIC_ACQUIRE)) usleep(1000);
+            (int) bender_atomic_load(&seen_lanes));
+    while (!bender_atomic_load(&released)) sleep_one_ms();
     return bender_wrap_nil();
 }
 
 static Bender wait_entered(int32_t argc, Bender *argv) {
     (void) argv;
     bender_fixarity(argc, 0);
-    while (__atomic_load_n(&entered, __ATOMIC_ACQUIRE) < 2 &&
-           !__atomic_load_n(&timed_out, __ATOMIC_ACQUIRE)) usleep(1000);
-    if (__atomic_load_n(&timed_out, __ATOMIC_ACQUIRE)) bender_panic("fixture watchdog before entered");
-    if (__atomic_load_n(&entered, __ATOMIC_ACQUIRE) != 2 ||
-        __atomic_load_n(&seen_lanes, __ATOMIC_ACQUIRE) != 6) bender_panic("fixture lane count/mask");
+    while (bender_atomic_load(&entered) < 2 && !bender_atomic_load(&timed_out)) sleep_one_ms();
+    if (bender_atomic_load(&timed_out)) bender_panic("fixture watchdog before entered");
+    if (bender_atomic_load(&entered) != 2 ||
+        bender_atomic_load(&seen_lanes) != 6) bender_panic("fixture lane count/mask");
     fprintf(stderr, "native-confirmed count=2 mask=6\n");
     return bender_wrap_true();
 }
@@ -58,8 +130,7 @@ static Bender release_workers(int32_t argc, Bender *argv) {
     (void) argv;
     bender_fixarity(argc, 0);
     fprintf(stderr, "explicit-release count=%d mask=%d\n",
-            __atomic_load_n(&entered, __ATOMIC_ACQUIRE),
-            __atomic_load_n(&seen_lanes, __ATOMIC_ACQUIRE));
+            (int) bender_atomic_load(&entered), (int) bender_atomic_load(&seen_lanes));
     release_all();
     return bender_wrap_nil();
 }
@@ -86,8 +157,11 @@ int main(int argc, char **argv) {
     bender_def(env, "fixture/release", bender_wrap_cfunction(release_workers), NULL);
     bender_def(env, "fixture/verdict", bender_wrap_cfunction(record_verdict), NULL);
     bender_def(env, "fixture/failure-stage", bender_wrap_integer(argc > 1 ? atoi(argv[1]) : 0), NULL);
-    pthread_t timer;
-    assert(!pthread_create(&timer, NULL, watchdog, NULL));
+    WatchdogThread timer;
+    if (!start_watchdog(&timer)) {
+        fputs("could not start the fixture watchdog\n", stderr);
+        return 2;
+    }
     const char *source =
         "(do (proc/lanes-start 2) "
         "(def root (fiber/current)) (def tasks0 (ev/all-tasks)) "
@@ -156,9 +230,11 @@ int main(int argc, char **argv) {
      * must itself release BEFORE cleanup waits and original error propagation. */
     int status = bender_dostring(env, source, "saturated-fixture", &value);
     release_all();
-    __atomic_store_n(&finished, 1, __ATOMIC_RELEASE);
-    assert(!pthread_join(timer, NULL));
-    int expired = __atomic_load_n(&timed_out, __ATOMIC_ACQUIRE);
+    if (!stop_watchdog(timer)) {
+        fputs("could not stop the fixture watchdog\n", stderr);
+        return 2;
+    }
+    int expired = (int) bender_atomic_load(&timed_out);
     bender_deinit();
     fprintf(stderr, "fixture-final status=%d verdict=%d watchdog=%d\n", status, verdict, expired);
     int stage = argc > 1 ? atoi(argv[1]) : 0;
