@@ -34,11 +34,11 @@ INDEXED_DRIVER = "layout-indexed-driver.ben"
 FINITE_INDEX_SWITCH = "BENDER_WPO_LOOP_FINITE_INDEX"
 FINITE_INDEX_EVIDENCE = {
     "off": dict(index_guards=0, reused_guards=0, local_frames=0, poll_views=0,
-                proven_indices=0, unchecked_index_casts=0),
+                proven_indices=0, unchecked_index_casts=0, index_branches=0),
     "local": dict(index_guards=2, reused_guards=9, local_frames=1, poll_views=0,
-                  proven_indices=0, unchecked_index_casts=0),
+                  proven_indices=0, unchecked_index_casts=0, index_branches=2),
     "proven": dict(index_guards=0, reused_guards=9, local_frames=1, poll_views=0,
-                   proven_indices=2, unchecked_index_casts=2),
+                   proven_indices=2, unchecked_index_casts=2, index_branches=0),
 }
 WORKLOADS = {
     "short": dict(n=8, calls=65536, probe_calls=256),
@@ -73,6 +73,7 @@ def finite_index_evidence(source):
     code = re.sub(rb"/\*.*?\*/|//[^\n]*", b" ", source, flags=re.S)
     return dict(
         proven_indices=source.count(b"/* WPO loop array proven index at PC "),
+        index_branches=len(re.findall(rb"\bif\s*\(\s*\(unsigned\)\s*index\d+\s*>=", code)),
         unchecked_index_casts=len(re.findall(
             rb"(?m)^[ \t]*int index[0-9]+ = \(int\)bender_unwrap_number\(", code)),
     )
@@ -129,6 +130,10 @@ def parse(result, expected=None, *, timed=False):
 def profile(run, exe, path, args, expected, **settings):
     bits, _ = parse(run([exe, "--work-profile", path, *args],
                         BENDER_WPO_SITES="1", **settings), expected)
+    return read_profile(path, bits)
+
+
+def read_profile(path, bits):
     work = json.loads(path.read_text())
     sidecar = path.with_suffix(".json.sites.json")
     sites = json.loads(sidecar.read_text())
@@ -209,14 +214,20 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
                   platform=platform.platform(), machine=platform.machine(), cpus=os.cpu_count(),
                   runtime=str(runtime), bender_sha256=digest(bender),
                   runtime_sha256=digest(runtime / "libbender.a"),
-                   cc_version=run([cc, "--version"]).stdout.decode().strip(),
-                   source_sha256={path.name: digest(path) for path in inputs},
-                   indices="alternating" if indexed else "fixed", reuse_indices=reuse_indices,
-                   local_frame=local_frame, poll_view=poll_view, multi_header=multi_header,
-                   environment=settings, workloads=workloads, warmup_calls=64,
-                   load_before=os.getloadavg(), builds={}, checksums={}, probes={}, blocks=[])
+                  cc_version=run([cc, "--version"]).stdout.decode().strip(),
+                  source_sha256={path.name: digest(path) for path in inputs},
+                  indices="alternating" if indexed else "fixed", reuse_indices=reuse_indices,
+                  local_frame=local_frame, poll_view=poll_view, multi_header=multi_header,
+                  environment=settings, workloads=workloads, warmup_calls=64,
+                  load_before=os.getloadavg(), builds={}, checksums={}, probes={}, blocks=[])
     if finite_index:
         report["finite_index"] = True
+        if not verify_only:
+            short = run(["git", "-C", ROOT, "log", "-1", "--format=%h"]).stdout.decode().strip()
+            require(runtime == (ROOT / "build").resolve()
+                    and run([bender, "-v"]).stdout.decode().strip().endswith("-" + short)
+                    and not run(["git", "-C", ROOT, "status", "--porcelain"]).stdout,
+                    "timing requires a clean checkout and matching in-tree runtime")
 
     def build(label, argv, **options):
         result = run(argv, **options)

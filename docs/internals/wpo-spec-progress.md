@@ -50,6 +50,14 @@ still runs and the original slot retains the sign of zero. Linked tests
 check an alternating key across interrupts, collection and resume, plus
 a proven access followed by a miss on an argument-supplied key.
 
+On Apple Silicon with Clang, Python 3 and the stock runtime, run
+`python3 -B test/wpo-spec-clean.py --finite-index --measure --out ../finite-run`
+from a clean checkout. This cleans and rebuilds, runs the linked checks,
+then compares ordinary WPO, guarded local slots, proven indices and
+strict C in 48 balanced blocks. It also runs the VM-owned chain control.
+Keep `layout/results.json` alongside the generated driver, `*-native/native.c`,
+probe profiles and site sidecars. The CSV exporter rechecks those files.
+
 The AI-authored nested timing control groups the alternating-index
 recurrence into inner loops of up to four updates. The `off` arm keeps
 the single-header optimizer and index reuse enabled. `reuse` adds

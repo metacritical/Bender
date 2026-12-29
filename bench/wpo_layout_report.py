@@ -8,7 +8,8 @@ import re
 import statistics
 
 from wpo_layout import (FINITE_INDEX_EVIDENCE, FINITE_INDEX_SWITCH, INDEXED_DRIVER, INDEXED_SOURCE,
-                        KERNEL, WORKLOADS, aot_switches, require)
+                        KERNEL, WORKLOADS, aot_switches, digest, finite_index_evidence,
+                        kernel_body, read_profile, require)
 
 
 MULTI_HEADER = "BENDER_WPO_LOOP_MULTI_HEADER"
@@ -53,7 +54,7 @@ def finite_index_experiment(report):
     for label, build in builds.items():
         env = build.get("environment", {})
         require(label not in ("proven", "probe-proven") and env.get(FINITE_INDEX_SWITCH, "0") == "0"
-                and "proven_indices" not in build and "unchecked_index_casts" not in build,
+                and not {"proven_indices", "unchecked_index_casts", "index_branches"} & build.keys(),
                 f"{label}: undeclared finite-index build")
     for name in WORKLOADS:
         probe = report.get("probes", {}).get(name, {})
@@ -117,6 +118,24 @@ def validate_finite_build(build, arm, label, telemetry):
     require(valid_sha256(build.get("generated_sha256")), f"{label}: finite-index generated source hash")
     for key, expected in FINITE_INDEX_EVIDENCE[arm].items():
         require(type(build.get(key)) is int and build[key] == expected, f"{label}: finite-index {key}")
+
+
+def verify_finite_files(report, root):
+    """Recheck the retained driver, generated C and profile files after schema validation."""
+    require(digest(root / INDEXED_DRIVER) == report["source_sha256"][INDEXED_DRIVER], "changed driver")
+    for label, build in report["builds"].items():
+        if label == "c":
+            continue
+        path = root / (label + "-native") / "native.c"
+        require(digest(path) == build["generated_sha256"], f"{label}: changed generated source")
+        code = kernel_body(path.read_bytes(), str(build["executor"]["id"]))
+        for key, count in finite_index_evidence(code).items():
+            require(count == build[key], f"{label}: generated {key} mismatch")
+    for name in WORKLOADS:
+        for arm in (*FINITE_INDEX_EVIDENCE, "forced", "proven_forced"):
+            receipt = report["probes"][name][arm]
+            require(read_profile(root / receipt["profile"], receipt["bits"]) == receipt,
+                    f"{name}/{arm}: profile mismatch")
 
 
 def validate_nested_build(build, arm, label, telemetry):
@@ -224,6 +243,10 @@ def samples(report):
                     f"{arm}: timed and probe executors differ")
     if nested:
         validate_partial_groups(report, arms)
+    if finite_index:
+        for prefix in ("", "probe-"):
+            require(builds[prefix + "local"]["generated_sha256"] != builds[prefix + "proven"]["generated_sha256"],
+                    "identical guarded and proven sources")
     orders = list(itertools.product(itertools.permutations(WORKLOADS), itertools.permutations(arms)))
     require(len(report["blocks"]) == len(orders), "missing launch orders")
     for name, workload in WORKLOADS.items():
@@ -283,7 +306,10 @@ if __name__ == "__main__":
     parser.add_argument("report", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    rows = list(samples(json.loads(args.report.read_text())))
+    report = json.loads(args.report.read_text())
+    rows = list(samples(report))
+    if report.get("finite_index"):
+        verify_finite_files(report, args.report.parent)
     with args.output.open("x", newline="") as dest:
         writer = csv.writer(dest, lineterminator="\n")
         writer.writerow(("revision", "workload", "n", "calls", "block", "workload_position",

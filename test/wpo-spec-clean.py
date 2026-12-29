@@ -25,6 +25,7 @@ def main():
     mode.add_argument("--nested", action="store_true", help="qualify nested S32 induction")
     mode.add_argument("--shadow", action="store_true", help="qualify nested S32 endpoint reuse")
     mode.add_argument("--variants", action="store_true", help="compare single and multiple receiver layouts")
+    mode.add_argument("--finite-index", action="store_true", help="qualify finite index proofs and VM-owned chains")
     parser.add_argument("--only", choices=("fannkuch", "nbody", "k-nucleotide"))
     args = parser.parse_args()
     if args.only and not args.storage:
@@ -69,7 +70,15 @@ def main():
 
     before = hashes()
     verify = "" if args.measure else " --verify-only"
-    if args.variants:
+    if args.finite_index:
+        make("-k", "test-wpo-layout-report", "test-wpo-loop-array", "test-wpo-machine-c",
+             "test-wpo-global-call", "test-install-aot", "test-bender-doc")
+        make("bench-wpo-layout", 'ARGS=--finite-index --out "$$SPEC_RESULTS/layout"' + verify)
+        if args.measure:
+            subprocess.run(["python3", "-B", "bench/wpo_layout_report.py", out / "layout/results.json",
+                            out / "layout.csv"], check=True, env=env)
+            make("bench-wpo-chain-vm", 'ARGS=--out "$$SPEC_RESULTS/chain"')
+    elif args.variants:
         if args.measure:
             make("test-wpo-vector-variants", 'ARGS=--results "$$SPEC_RESULTS/results.json"')
         else:

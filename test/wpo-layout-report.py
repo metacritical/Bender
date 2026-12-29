@@ -81,7 +81,8 @@ def layout_report(mode):
             env["BENDER_WPO_LOOP_MULTI_HEADER"] = "0"
             env["BENDER_WPO_LOOP_FINITE_INDEX"] = "1" if arm == "proven" else "0"
             casts = 2 if arm == "proven" else 0
-            build.update(proven_indices=casts, unchecked_index_casts=casts, generated_sha256="c" * 64)
+            build.update(proven_indices=casts, unchecked_index_casts=casts, index_branches=guards,
+                         generated_sha256=("d" if arm == "proven" else "c") * 64)
         report["builds"][label] = build
 
     elapsed = dict(zip(arms, (4.0, 3.0, 2.0, 1.0)))
@@ -162,8 +163,10 @@ static BenderNativeStep nx_1(void) {
   /* WPO loop array proven index at PC 24. */
   /*
   int index24 = (int)bender_unwrap_number(r[3]);
+  if ((unsigned) index24 >= 2u) return 0;
   */
   int index25 = nx_loop_array_index(r[3], 2);
+  if ((unsigned) index25 >= 2u) return 0;
 }
 static const BenderNativeCode nx_1_code = {};
 static BenderNativeStep nx_2(void) {
@@ -175,9 +178,9 @@ static BenderNativeStep nx_2(void) {
 static const BenderNativeCode nx_2_code = {};
 """
         self.assertEqual(finite_index_evidence(kernel_body(source, "1")),
-                         dict(proven_indices=1, unchecked_index_casts=0))
+                         dict(proven_indices=1, unchecked_index_casts=0, index_branches=1))
         self.assertEqual(finite_index_evidence(kernel_body(source, "2")),
-                         dict(proven_indices=2, unchecked_index_casts=2))
+                         dict(proven_indices=2, unchecked_index_casts=2, index_branches=0))
 
     def test_finite_index_mode_cannot_be_mislabelled(self):
         for value in (False, OMIT, 0):
@@ -220,6 +223,8 @@ static const BenderNativeCode nx_2_code = {};
             (("builds", "probe-proven", "executor", "kind"), None, "probe-proven: finite-index executor"),
             (("builds", "off", "executor", "kind"), "loop-array", "off: finite-index executor"),
             (("builds", "local", "generated_sha256"), "invalid", "local: finite-index generated source hash"),
+            (("builds", "proven", "generated_sha256"), "c" * 64, "identical guarded and proven sources"),
+            (("builds", "probe-proven", "index_branches"), 2, "probe-proven: finite-index index_branches"),
             (("builds", "off", "environment", "BENDER_WPO_LOOP_ARRAY"), "1", "off: finite-index switches"),
             (("builds", "local", "environment", FINITE_INDEX_SWITCH), "1", "local: finite-index switches"),
             (("builds", "probe-local", "environment", "BENDER_WPO_LOOP_INDEX_REUSE"), "0", "probe-local: finite-index switches"),
