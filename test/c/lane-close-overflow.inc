@@ -93,21 +93,14 @@ static void overflow_owner_callback(BenderEVGenericMessage msg) {
     overflow_owner_dispatched++;
 }
 
-static Bender overflow_fill_and_gate(int32_t argc, Bender *argv) {
-    (void) argv;
-    bender_fixarity(argc, 0);
-    assert(bender_vm.lane_id == 1);
-    /* Consume the inbox-attach wake before measuring this worker's refs. */
-    bender_loop1_poll_now();
-    BenderAtomicInt listeners = bender_atomic_load(&bender_vm.listener_count);
-    BenderAtomicInt posts = bender_atomic_load(&bender_vm.quantum_posts);
+static int fill_lane_selfpipe(BenderCallback callback) {
     /* Use complete callback records so normal draining can verify FIFO.
      * The public poster retries on EAGAIN, so fill via the descriptor. */
     struct {
         BenderEVGenericMessage msg;
         BenderCallback cb;
     } event = {0};
-    event.cb = overflow_fifo_callback;
+    event.cb = callback;
     for (;;) {
         ssize_t n = write(bender_vm.selfpipe[1], &event, sizeof(event));
         if (n == -1 && errno == EINTR) continue;
@@ -118,8 +111,20 @@ static Bender overflow_fill_and_gate(int32_t argc, Bender *argv) {
         event.msg.argi++;
     }
     assert(event.msg.argi > 0);
+    return event.msg.argi;
+}
+
+static Bender overflow_fill_and_gate(int32_t argc, Bender *argv) {
+    (void) argv;
+    bender_fixarity(argc, 0);
+    assert(bender_vm.lane_id == 1);
+    /* Consume the inbox-attach wake before measuring this worker's refs. */
+    bender_loop1_poll_now();
+    BenderAtomicInt listeners = bender_atomic_load(&bender_vm.listener_count);
+    BenderAtomicInt posts = bender_atomic_load(&bender_vm.quantum_posts);
+    int pipe_count = fill_lane_selfpipe(overflow_fifo_callback);
     assert(!pthread_mutex_lock(&overflow_gate_lock));
-    overflow_pipe_count = event.msg.argi;
+    overflow_pipe_count = pipe_count;
     overflow_worker = &bender_vm;
     assert(!pthread_cond_signal(&overflow_gate));
     while (!overflow_worker_released) {
@@ -202,12 +207,12 @@ static void run_lane_close_overflow(void) {
     bender_deinit();
 }
 
-static void check_lane_close_overflow(void) {
+static void run_lane_child(const char *name, void (*test)(void)) {
     pid_t child = fork();
     assert(child >= 0);
     if (!child) {
         alarm(12);
-        run_lane_close_overflow();
+        test();
         _exit(0);
     }
     int status;
@@ -217,9 +222,13 @@ static void check_lane_close_overflow(void) {
     } while (waited == -1 && errno == EINTR);
     assert(waited == child);
     if (!WIFEXITED(status) || WEXITSTATUS(status)) {
-        fprintf(stderr, "lane close overflow child failed: wait status %d\n", status);
+        fprintf(stderr, "%s child failed: wait status %d\n", name, status);
         abort();
     }
+}
+
+static void check_lane_close_overflow(void) {
+    run_lane_child("lane close overflow", run_lane_close_overflow);
 }
 #else
 static void check_lane_close_overflow(void) {}
