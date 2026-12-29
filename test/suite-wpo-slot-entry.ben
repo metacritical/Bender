@@ -1,0 +1,145 @@
+# AI-authored regression checks for caller-established slot SSA entry kinds.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/cfg)
+(import ../tools/wpo/ssa)
+(import ../tools/wpo/slot-types :as typing)
+(import ../tools/wpo/notes)
+(start-suite)
+
+(defn analyze [f]
+  (def d (disasm f))
+  (def graph (cfg/build d))
+  [d graph (ssa/analyze graph)])
+
+(defn definitions [graph flow solved op]
+  (seq [row :in (flow :values)
+        :when (and (= :def (row :kind)) (= op (get-in graph [:rows (row :pc) :op])))]
+    (get-in solved [:types (row :id)])))
+
+(defn lengths [f params]
+  (def [d graph flow] (analyze f))
+  (definitions graph flow (typing/infer-guarded d graph flow params) 'len))
+
+(defn variable-count? [fact]
+  (and (= :number (fact :type))
+       (not (fact :constant))
+       (= 0 (get-in fact [:range 0]))
+       (>= (get-in fact [:range 1] -1) 2147483647)))
+
+(defn read-count [x] (length x))
+(def [d graph flow] (analyze read-count))
+(def ordinary (typing/infer d graph flow))
+(assert (deep= ordinary (dissoc (typing/infer-guarded d graph flow [:any]) :entry-types)))
+(each [kind receiver expected]
+    [[:array @[1 2] 2] [:tuple [1 2 3] 3] [:buffer @"xy" 2]
+     [:string "é" 2] [:symbol (symbol "é") 2] [:keyword (keyword "é") 2]
+     [:table @{:x 1} 1] [:struct {:x 1 :y 2} 2]]
+  (def params [kind])
+  (def solved (typing/infer-guarded d graph flow params))
+  (assert (deep= params (solved :entry-types)))
+  (assert (deep= {:type kind} (get-in solved [:types 0])))
+  (assert (= :any (get-in solved [:types 1 :type])) "non-parameter entry slots remain Any")
+  (assert (= expected (read-count receiver)))
+  (assert (variable-count? (first (definitions graph flow solved 'len)))
+          "a type guard on a receiver supplies no exact count"))
+(assert (= :any ((first (lengths read-count [:number])) :type)))
+
+# Extract the first form of the canonical source. Installing its definition
+# compiles the actual body; this test does not call it or evaluate the script.
+(def fannkuch-path (string (module/expand-path "../bench/benchmarksgame/fannkuch.ben" ":cur:/:all:")))
+(def first-form (parse (slurp fannkuch-path)))
+(assert (deep= '(defn count-flips) (slice first-form 0 2)))
+(def fixture-env (make-env))
+((compile first-form fixture-env fannkuch-path))
+(def count-flips (get-in fixture-env ['count-flips :value]))
+(def [fannkuch-d fannkuch-graph fannkuch-flow] (analyze count-flips))
+(defn fannkuch-notes []
+  (def observed @[])
+  (assert (nil? (notes/scan fannkuch-d |(array/push observed $))))
+  observed)
+(def unguarded-notes (fannkuch-notes))
+(def unguarded-flips (typing/infer fannkuch-d fannkuch-graph fannkuch-flow))
+(def guarded-flips (typing/infer-guarded fannkuch-d fannkuch-graph fannkuch-flow [:array :array]))
+(def len-row (find |(= 'len ($ :op)) (fannkuch-graph :rows)))
+(assert len-row)
+(def len-pc (len-row :pc))
+(def operand-id (get-in fannkuch-flow [:uses len-pc 0 :value]))
+(assert (deep= @[:entry 0] (map |(get-in fannkuch-flow [:values operand-id $]) [:kind :slot])))
+(assert (deep= {:type :array} (typing/operand guarded-flips len-pc operand-id)))
+(assert (deep= @[{:type :any}] (definitions fannkuch-graph fannkuch-flow unguarded-flips 'len)))
+(def guarded-counts (definitions fannkuch-graph fannkuch-flow guarded-flips 'len))
+(assert (= 1 (length guarded-counts)))
+(assert (variable-count? (first guarded-counts)))
+(assert (some |(and (= :length-receiver ($ :kind)) (= len-pc ($ :pc))) unguarded-notes))
+(assert (deep= unguarded-notes (fannkuch-notes)))
+
+(def alias-counts
+  (asm '{:arity 2 :bytecode
+         [(len 2 0) (puti 1 2 1) (len 3 0) (push2 2 3) (mktup 4) (ret 4)]}))
+(def shared @[0])
+(assert (= [1 2] (alias-counts shared shared)) "a write through the other parameter grows the array")
+(assert (= [2 2] (alias-counts shared shared)) "the same entry kinds allow different counts")
+(assert (= [0 0] (alias-counts @[] @[0])) "guarded arguments may also be distinct")
+(def alias-facts (lengths alias-counts [:array :array]))
+(assert (= 2 (length alias-facts)))
+(assert (all variable-count? alias-facts))
+
+(def join-count
+  (asm '{:arity 3 :bytecode
+         [(jmpno 2 3) (movn 3 0) (jmp 2) (movn 3 1) (len 4 3) (ret 4)]}))
+(assert (= [1 3] [(join-count @[0] "abc" true) (join-count @[0] "abc" false)]))
+(assert (variable-count? (first (lengths join-count [:array :string :any]))))
+(assert (variable-count? (first (lengths join-count [:array :array :any]))))
+(assert (deep= @[{:type :any}] (lengths join-count [:array :any :any])))
+
+(def replaced-slot
+  (asm '{:arity 2 :bytecode
+         [(len 2 0) (movn 0 1) (len 3 0) (push2 2 3) (mktup 4) (ret 4)]}))
+(assert (= [1 3] (replaced-slot @[0] "abc")))
+(def replacement-facts (lengths replaced-slot [:array :any]))
+(assert (variable-count? (first replacement-facts)))
+(assert (deep= {:type :any} (replacement-facts 1)) "a write replaces the guarded SSA version")
+
+(def redefined-env (make-env))
+(put redefined-env 'length @{:value (fn [_] :replacement)})
+(def redefined-count (eval '(fn [x] [(length x)]) redefined-env))
+(assert (= [:replacement] (redefined-count @[0])))
+(assert (empty? (lengths redefined-count [:array])) "a redefined binding does not become LEN")
+
+(def [prefix-d prefix-graph prefix-flow] (analyze replaced-slot))
+(def numeric-prefix (typing/infer prefix-d prefix-graph prefix-flow 1))
+(def numeric-entry (typing/infer-guarded prefix-d prefix-graph prefix-flow [:number :any]))
+(def mixed-entry (typing/infer-guarded prefix-d prefix-graph prefix-flow [:number :array]))
+(assert (= 1 (numeric-prefix :guarded)))
+(assert (not (has-key? numeric-prefix :entry-types)))
+(assert (= 0 (mixed-entry :guarded)))
+(assert (deep= {:type :number} (get-in mixed-entry [:types 0])))
+(assert (deep= (dissoc numeric-prefix :guarded) (dissoc numeric-entry :guarded :entry-types)))
+(def [zero-d zero-graph zero-flow] (analyze (fn [] 0)))
+(assert (deep= [] ((typing/infer-guarded zero-d zero-graph zero-flow []) :entry-types)))
+
+(def abstract-input ((record/define "EntryGuardRecord" ['x]) :array))
+(assert (abstract? abstract-input))
+(each invalid [nil :array "array" @[:array] [] [:array :any] [nil] ['array]
+               [7] [:boolean] [:abstract] [:union] [{:type :array :exact-length 1}]
+               abstract-input [abstract-input]]
+  (assert-error-value "reject malformed guard tuples" :entry-guards
+    (typing/infer-guarded d graph flow invalid)))
+(each invalid [{:arity -1} {:arity 1.5} {:arity math/inf} {:arity abstract-input}
+               {:min-arity 0} {:max-arity 2} {:slotcount 0} {:slotcount 65537}
+               {:vararg true} {:structarg true} {:namedargs 0}
+               {:flags 0x10000} {:flags 0x1000000} {:flags 0x4000000}]
+  (assert-error-value (string "reject malformed fixed-arity metadata " (describe invalid)) :entry-guards
+    (typing/infer-guarded (merge d invalid) graph flow [:array])))
+(assert-error-value "reject missing vararg metadata" :entry-guards
+  (typing/infer-guarded (dissoc d :vararg) graph flow [:array]))
+(assert-error-value "reject a mismatched graph frame" :entry-guards
+  (typing/infer-guarded d (assoc graph :slotcount 65537) flow [:array]))
+(assert-error-value "reject an abstract definition input" :entry-guards
+  (typing/infer-guarded abstract-input graph flow [:array]))
+(assert-error-value "reject an abstract graph input" :entry-guards
+  (typing/infer-guarded d abstract-input flow [:array]))
+(assert-error-value "reject an abstract SSA input" :entry-guards
+  (typing/infer-guarded d graph abstract-input [:array]))
+
+(end-suite)
