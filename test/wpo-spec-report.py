@@ -106,6 +106,35 @@ class NamesReportTest(unittest.TestCase):
         self.write_records(build, run)
         self.export_names()
 
+    def test_layouts_require_distinct_images_and_exclusive_execution(self):
+        build, run = records()
+        build["commands"][2][2:] = ["test-wpo-spec-names", 'ARGS=--layouts --measure "$$SPEC_RESULTS/layouts.json"']
+        run["multiple"] = run["multiple_probe"] = "f" * 64
+        for case, data in run["panels"].items():
+            chosen = "_ordinary" if case in ("receiver", "result-array") else ""
+            data["dispatch"] = {data["strip"] + suffix: [0, int(suffix == chosen), 0]
+                                for suffix in ("", "_ordinary", "_alternate")}
+        self.write_records(build, run)
+
+        def layouts():
+            (self.directory / "layouts.json").write_text(json.dumps(run))
+            with contextlib.redirect_stdout(io.StringIO()):
+                export(self.directory, self.destination, name_layouts=True)
+
+        self.assert_rejected()
+        run["multiple_probe"] = run["probe"]
+        with self.assertRaises(ValueError):
+            layouts()
+        run["multiple_probe"] = run["multiple"]
+        receiver = run["panels"]["receiver"]
+        for bad in ([0, 1, 0], [1, 0, 0], [0, 0, 1], [0, False, 0]):
+            receiver["dispatch"][receiver["strip"]] = bad
+            with self.assertRaises(ValueError):
+                layouts()
+        receiver["dispatch"][receiver["strip"]] = [0, 0, 0]
+        layouts()
+        self.assertEqual(80, self.destination.read_text().count(",spec-name-layouts-"))
+
     def test_invalid_schema_identity_and_hashes(self):
         self.assert_bad_fields([
             (("build", "extra"), 0),

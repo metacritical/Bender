@@ -59,7 +59,23 @@ def probe(stderr, kind, strip, fields):
     return tuple(map(int, match.groups()))
 
 
-def check(work, measure=None):
+def time_pair(run, arms, args, expected):
+    def sample(arm):
+        start = time.perf_counter_ns()
+        observed = run(arms[arm], *args)
+        ms = (time.perf_counter_ns() - start) / 1e6
+        assert observed.stdout == expected and b"loop-strip-" not in observed.stderr
+        return ms
+
+    for arm in arms:
+        sample(arm)
+    blocks = [{arm: sample(arm) for arm in (reversed(arms) if i % 2 else arms)} for i in range(8)]
+    medians = {arm: statistics.median(b[arm] for b in blocks) for arm in arms}
+    wins = sum(b["on"] < b["off"] for b in blocks)
+    return dict(blocks_ms=blocks, median_ms=medians, wins=wins)
+
+
+def check(work, measure=None, layouts=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_"))}
     env.update(BENDER_NO_PROFILE="1", BENDER_PATH=str(ROOT / "lib"), BENDER_JIT="off",
                XDG_CACHE_HOME=str(work / "cache"), BENDER_NUM_THREADS="1")
@@ -122,11 +138,16 @@ def check(work, measure=None):
     # Use the same WPO passes as the public profile for the instrumented image.
     passes = {f"BENDER_WPO_{name}": "1" for name in
               ("TVEC_BOUNDS", "NEST", "DIRECT", "STATE", "UNBOXED", "RECURSIVE", "SCALAR", "PGO")}
-    build = run(*aot, "--native-telemetry", "--ldflags", "-DBENDER_NATIVE_LOOP_STRIP_PROBE",
-                "-o", exe, BENDER_WPO_SPEC="1", BENDER_WPO_SPEC_NAMES="1",
-                 BENDER_WPO_NOTES="1", BENDER_WPO_BUDGET="64", BENDER_WPO_INCREMENTAL="0", **passes)
-    probe_code, (bump,), (result,) = check_emission(exe, build, spec=True, names=True)
-    assert probe_code == public_source["enabled"], "the instrumented and ordinary executors differ"
+    def instrument(target, ordinary, **options):
+        build = run(*aot, "--native-telemetry", "--ldflags", "-DBENDER_NATIVE_LOOP_STRIP_PROBE",
+                    "-o", target, BENDER_WPO_SPEC="1", BENDER_WPO_SPEC_NAMES="1",
+                    BENDER_WPO_NOTES="1", BENDER_WPO_BUDGET="64", BENDER_WPO_INCREMENTAL="0",
+                    **passes, **options)
+        code, (arg_strip,), (ret_strip,) = check_emission(target, build, spec=True, names=True)
+        assert code == ordinary, "the instrumented and ordinary executors differ"
+        return code, arg_strip, ret_strip
+
+    probe_code, bump, result = instrument(exe, public_source["enabled"])
     reports = run_cases(exe)
 
     for case, strip, hit in (("valid", bump, True), ("receiver", bump, False),
@@ -140,20 +161,40 @@ def check(work, measure=None):
     active, refused, generic = probe(reports["range"], "spec-", bump, fields)
     assert active == 0 and refused > 0 and generic > 0, reports["range"]
     print("PASS named Spec WPO: opt-in emission, native hits, guarded fallbacks, and exact VM parity")
-    if measure is None:
-        return
-
     def digest(data):
         return hashlib.sha256(data).hexdigest()
 
+    # Keep both named predictions active. Only the receiver dispatch differs.
+    if layouts:
+        multi = work / "multiple"
+        settings = {"BENDER_WPO_VECTOR_VARIANTS": "1"}
+        build = run(CLI, "build", SOURCE, "--wpo", "--no-pgo", "--no-jit", "--no-incremental",
+                    "-o", multi, BENDER_WPO_NOTES="1", BENDER_WPO_SPEC_NAMES="1", **settings)
+        generated, _, _ = check_emission(multi, build, spec=True, names=True)
+        assert generated != probe_code
+        multi_probe = work / "multiple-probe"
+        multi_code, arg_strip, ret_strip = instrument(multi_probe, generated, **settings)
+        assert (arg_strip, ret_strip) == (bump, result)
+        run_cases(multi)
+        multi_reports = run_cases(multi_probe)
+        for case in CASES:
+            if case != "invalid":
+                check_dispatch(multi_reports[case], result if case.startswith("result-") else bump, case)
+        print("PASS named Spec layout dispatch: matching argument and return bodies, VM parity")
+    if measure is None:
+        return
+
     n = 2_000_000
-    arms = {"off": work / "disabled", "on": work / "enabled"}
+    arms = ({"off": work / "enabled", "on": multi} if layouts else
+            {"off": work / "disabled", "on": work / "enabled"})
     record = dict(revision=run("git", "rev-parse", "HEAD").stdout.decode().strip(),
                   compiler=run(CLI, "-v").stdout.decode().strip(), sha256=digest(CLI.read_bytes()),
                   fixture=digest(SOURCE.read_bytes()), iterations=n,
                   binaries={k: digest(exe.read_bytes()) for k, exe in arms.items()},
                   native={k: digest(v) for k, v in public_source.items()}, probe=digest(probe_code),
                   panels={})
+    if layouts:
+        record.update(multiple=digest(generated), multiple_probe=digest(multi_code))
     for case in ("valid", "range", "receiver", "result-f64", "result-array"):
         args = (case, str(n))
         expected = run(CLI, "--no-jit", SOURCE, *args).stdout
@@ -174,30 +215,35 @@ def check(work, measure=None):
         if case == "valid":
             assert counts["active"] > 0 and not counts["range-refused"]
 
-        def sample(arm):
-            start = time.perf_counter_ns()
-            observed = run(arms[arm], *args)
-            ms = (time.perf_counter_ns() - start) / 1e6
-            assert observed.stdout == expected and b"loop-strip-" not in observed.stderr
-            return ms
-
-        for arm in arms:
-            sample(arm)
-        blocks = [{arm: sample(arm) for arm in (reversed(arms) if i % 2 else arms)} for i in range(8)]
-        medians = {arm: statistics.median(b[arm] for b in blocks) for arm in arms}
-        wins = sum(b["on"] < b["off"] for b in blocks)
-        record["panels"][case] = dict(strip=strip, counts=counts, blocks_ms=blocks, median_ms=medians, wins=wins)
-        print(case, medians, wins, counts, flush=True)
+        panel = dict(strip=strip, counts=counts)
+        if layouts:
+            comparison = run(multi_probe, *args)
+            assert comparison.stdout == expected
+            panel["dispatch"] = check_dispatch(comparison.stderr, strip, case)
+        panel.update(time_pair(run, arms, args, expected))
+        record["panels"][case] = panel
+        print(case, panel["median_ms"], panel["wins"], counts, panel.get("dispatch", ""), flush=True)
     with measure.open("x") as stream:
         json.dump(record, stream, indent=2)
         stream.write("\n")
 
 
+def check_dispatch(stderr, strip, case):
+    chosen = "_ordinary" if case in ("receiver", "result-array") else ""
+    counters = {}
+    for suffix in ("", "_alternate", "_ordinary"):
+        values = probe(stderr, "", strip + suffix, ("refused", "exits", "interrupts"))
+        assert values == (0, int(chosen == suffix), 0), (case, suffix, values)
+        counters[strip + suffix] = values
+    return counters
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--measure", type=Path)
+    parser.add_argument("--layouts", action="store_true", help="compare one and multiple layouts with names on")
     args = parser.parse_args()
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         raise SystemExit("requires macOS arm64 and a native executor build")
     with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
-        check(Path(directory), args.measure)
+        check(Path(directory), args.measure, args.layouts)

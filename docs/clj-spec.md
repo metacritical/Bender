@@ -253,6 +253,18 @@ python3 -B test/wpo-spec-clean.py --names --measure --out ../named-run
 python3 -B bench/wpo_spec_report.py --names ../named-run ../named.csv
 ```
 
+To isolate the cost of selecting a layout, keep named Specs enabled
+in both arms. The AI-authored test checks the same generated C in each
+probe and timed pair. It requires one exit from the selected body and
+zero entries in the other two for each input. These timings include
+process startup. `off` uses the single predicted layout and `on` enables
+`BENDER_WPO_VECTOR_VARIANTS`.
+
+```sh
+python3 -B test/wpo-spec-clean.py --name-layouts --measure --out ../named-layouts
+python3 -B bench/wpo_spec_report.py --name-layouts ../named-layouts ../named-layouts.csv
+```
+
 ## Reproduce the checks
 
 Run `make -j4 all`, `build/bender test/suite-spec-reader.ben`,

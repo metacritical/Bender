@@ -18,6 +18,7 @@ def main():
     mode.add_argument("--storage", action="store_true", help="run the three storage controls instead")
     mode.add_argument("--results", action="store_true", help="qualify guarded return propagation and forwarding")
     mode.add_argument("--names", action="store_true", help="isolate named Spec candidate collection")
+    mode.add_argument("--name-layouts", action="store_true", help="isolate dispatch with named Specs enabled")
     mode.add_argument("--indices", action="store_true", help="qualify vector indices and isolate their N-body cost")
     mode.add_argument("--reuse", action="store_true", help="qualify guarded f64 load reuse")
     mode.add_argument("--induction", action="store_true", help="qualify guarded S32 induction ranges")
@@ -80,6 +81,8 @@ def main():
                         ("vector-reuse", "reuse") if args.reuse else ("induction", "induction"))
         make("test-wpo-" + target)
         make("bench-wpo-storage", 'ARGS=--out "$$SPEC_RESULTS/storage" --' + flag + verify)
+    elif args.name_layouts:
+        make("test-wpo-spec-names", 'ARGS=--layouts' + (' --measure "$$SPEC_RESULTS/layouts.json"' if args.measure else ''))
     elif args.names:
         if args.measure:
             make("bench-wpo-spec-names", 'ARGS="$$SPEC_RESULTS/names.json"')

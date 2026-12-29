@@ -18,14 +18,15 @@ def unique_object(pairs):
 
 
 def export(directory, destination, storage=False, results=False, indices=False, variants=False,
-           reuse=False, induction=False, nested=False, forward=False, shadow=False, names=False):
+           reuse=False, induction=False, nested=False, forward=False, shadow=False, names=False,
+           name_layouts=False):
     def read(path):
         return json.loads((directory / path).read_text(),
-                          object_pairs_hook=unique_object if names else None)
+                          object_pairs_hook=unique_object if names or name_layouts else None)
 
     build = read("forward.json" if forward else "build.json")
-    if names:
-        validate_names_build(build)
+    if names or name_layouts:
+        validate_names_build(build, name_layouts)
     elif not build["revision"].startswith(build["compiler"].split("-")[-1]):
         raise ValueError("inconsistent compiler identity")
     revision = build["revision"]
@@ -46,8 +47,8 @@ def export(directory, destination, storage=False, results=False, indices=False, 
 
     if forward:
         forward_panel(build, panel)
-    elif names:
-        name_panels(build, read("names.json"), panel)
+    elif names or name_layouts:
+        name_panels(build, read("layouts.json" if name_layouts else "names.json"), panel, name_layouts)
     elif results or variants:
         result_panels(build, read("results.json"), None if variants else read("forward.json"), panel)
     elif storage or indices or reuse or induction or nested or shadow:
@@ -92,7 +93,7 @@ def require_sha256(value, label):
         raise ValueError(f"invalid SHA-256: {label}")
 
 
-def validate_names_build(build):
+def validate_names_build(build, layouts=False):
     exact_keys(build, {"revision", "compiler", "sha256", "commands"}, "build.json")
     revision, compiler = build["revision"], build["compiler"]
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
@@ -107,13 +108,9 @@ def validate_names_build(build):
         require_sha256(digest, name)
     commands = build["commands"]
     prefix = ["make", "NATIVE_EXECUTORS=1"]
-    measure = ["bench-wpo-spec-names", 'ARGS="$$SPEC_RESULTS/names.json"']
-    if (not isinstance(commands, list) or len(commands) < 3
-            or any(not isinstance(cmd, list) or cmd[:2] != prefix or len(cmd) < 3
-                   or any(not isinstance(arg, str) or not arg.strip() for arg in cmd)
-                   for cmd in commands)
-            or commands[0] != prefix + ["clean"] or commands[1][-1] != "all"
-            or prefix + measure not in commands[2:]):
+    measure = (["test-wpo-spec-names", 'ARGS=--layouts --measure "$$SPEC_RESULTS/layouts.json"']
+               if layouts else ["bench-wpo-spec-names", 'ARGS="$$SPEC_RESULTS/names.json"'])
+    if commands != [prefix + ["clean"], prefix + ["-j6", "all"], prefix + measure]:
         raise ValueError("invalid named Spec build commands")
 
 
@@ -153,9 +150,21 @@ def validate_name_counts(name, counts):
         raise ValueError(f"inconsistent named Spec activation: {name}")
 
 
-def name_panels(build, run, panel):
-    exact_keys(run, {"revision", "compiler", "sha256", "fixture", "iterations",
-                     "binaries", "native", "probe", "panels"}, "names.json")
+def validate_dispatch(name, strip, dispatch):
+    chosen = "_ordinary" if name in ("receiver", "result-array") else ""
+    suffixes = ("", "_alternate", "_ordinary")
+    exact_keys(dispatch, {strip + suffix for suffix in suffixes}, f"{name} layout probes")
+    for suffix in suffixes:
+        counts = dispatch[strip + suffix]
+        if counts != [0, int(suffix == chosen), 0] or any(type(v) is not int for v in counts):
+            raise ValueError(f"unexpected layout execution: {name}/{suffix}")
+
+
+def name_panels(build, run, panel, layouts=False):
+    keys = {"revision", "compiler", "sha256", "fixture", "iterations", "binaries", "native", "probe", "panels"}
+    if layouts:
+        keys.update(("multiple", "multiple_probe"))
+    exact_keys(run, keys, "named Spec report")
     require_sha256(run["sha256"], "names compiler")
     require_sha256(run["fixture"], "names fixture")
     require_sha256(run["probe"], "names probe")
@@ -176,12 +185,19 @@ def name_panels(build, run, panel):
             or len({native["disabled"], native["enabled"], native["wpo-off"]}) != 3
             or native["enabled"] != run["probe"] or binaries["on"] == binaries["off"]):
         raise ValueError("inconsistent named Spec flag controls")
+    if layouts:
+        require_sha256(run["multiple"], "multiple layouts")
+        if run["multiple"] != run["multiple_probe"] or run["multiple"] in native.values():
+            raise ValueError("inconsistent named Spec layout builds")
 
     panels = run["panels"]
     exact_keys(panels, {"valid", "range", "receiver", "result-f64", "result-array"}, "named Spec panels")
     strips = {}
     for name, data in panels.items():
-        exact_keys(data, {"strip", "counts", "blocks_ms", "median_ms", "wins"}, name)
+        keys = {"strip", "counts", "blocks_ms", "median_ms", "wins"}
+        if layouts:
+            keys.add("dispatch")
+        exact_keys(data, keys, name)
         strip = data["strip"]
         if not isinstance(strip, str) or not re.fullmatch(r"nxls_nx_(?:0|[1-9][0-9]*)_(?:0|[1-9][0-9]*)", strip):
             raise ValueError(f"invalid named Spec strip: {name}")
@@ -189,6 +205,8 @@ def name_panels(build, run, panel):
         if strips.setdefault(root, strip) != strip:
             raise ValueError(f"mismatched named Spec strip: {name}")
         validate_name_counts(name, data["counts"])
+        if layouts:
+            validate_dispatch(name, strip, data["dispatch"])
 
         blocks = data["blocks_ms"]
         if not isinstance(blocks, list) or len(blocks) != 8:
@@ -204,8 +222,9 @@ def name_panels(build, run, panel):
     result_executor = strips["result-f64"].rsplit("_", 1)[0]
     if bump_executor == result_executor:
         raise ValueError("expected distinct named Spec executors")
+    prefix = "spec-name-layouts-" if layouts else "spec-names-"
     for name, data in panels.items():
-        paired("spec-names-" + name, run["iterations"], data, 8, panel)
+        paired(prefix + name, run["iterations"], data, 8, panel)
 
 
 def result_panels(build, returns, forward, panel):
@@ -317,6 +336,7 @@ if __name__ == "__main__":
     group.add_argument("--storage", action="store_true")
     group.add_argument("--results", action="store_true")
     group.add_argument("--names", action="store_true")
+    group.add_argument("--name-layouts", action="store_true")
     group.add_argument("--forward", action="store_true")
     group.add_argument("--indices", action="store_true")
     group.add_argument("--reuse", action="store_true")
