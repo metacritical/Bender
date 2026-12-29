@@ -35,8 +35,10 @@
 #include <mach/thread_act.h>
 #include <mach/thread_policy.h>
 #endif
-#ifdef _MSC_VER
+#ifdef BENDER_WINDOWS
 #include <windows.h>
+#endif
+#ifdef _MSC_VER
 typedef SRWLOCK BenderProcMutex;
 #define BENDER_PROC_MUTEX_INITIALIZER SRWLOCK_INIT
 #define bender_proc_mutex_lock AcquireSRWLockExclusive
@@ -297,28 +299,18 @@ static uint16_t bender_pid_exit_kind(uint64_t pid) {
     return BENDER_PID_EXIT_UNKNOWN;
 }
 
-/* lanes-stop: every proc living on a worker lane is gone with its VM, so its
- * slot is freed (generation bumped). A handle from this pool can then never
- * address a proc of the next one. Only shards 1..64 hold worker-lane pids
- * (a pid's shard is the lane it was created for), and the walk of a shard
- * stops as soon as its live count reaches 0, so the cost is bounded by the
- * high-water mark of shards that still hold live procs, and an idle shard
- * costs nothing. Returns the number of slots freed. */
-static int64_t bender_pid_sweep_worker_lanes(void) {
-    int64_t freed = 0;
-    for (int i = 1; i <= 64; i++) {
-        BenderPidShard *sh = &bender_pid_shards[i];
-        bender_proc_mutex_lock(&sh->lock);
-        for (uint32_t slot = 0; slot < sh->fresh && sh->live > 0; slot++) {
-            BenderPidSlot *s = bender_pid_slot_ref(sh, slot);
-            if (BENDER_PID_LANE_FREE != BENDER_PID_W_LANE(bender_atomic_u64_load(s, RELAXED))) {
-                bender_pid_free_locked(sh, s, slot, BENDER_PID_EXIT_UNKNOWN);
-                freed++;
-            }
+/* Invalidate the stopped pool's worker PIDs. Lane 0's VM and its processes
+ * outlive the pool. An idle shard costs nothing. */
+static void bender_pid_sweep_worker_lane(int32_t lane) {
+    BenderPidShard *sh = &bender_pid_shards[lane];
+    bender_proc_mutex_lock(&sh->lock);
+    for (uint32_t slot = 0; slot < sh->fresh && sh->live > 0; slot++) {
+        BenderPidSlot *s = bender_pid_slot_ref(sh, slot);
+        if (BENDER_PID_LANE_FREE != BENDER_PID_W_LANE(bender_atomic_u64_load(s, RELAXED))) {
+            bender_pid_free_locked(sh, s, slot, BENDER_PID_EXIT_UNKNOWN);
         }
-        bender_proc_mutex_unlock(&sh->lock);
     }
-    return freed;
+    bender_proc_mutex_unlock(&sh->lock);
 }
 
 static double bender_pid_live_total(void) {
@@ -438,56 +430,6 @@ static volatile BenderAtomicInt bender_lane_spawn_parked;
  * lane - 1) by ANY non-lane VM, so the count stays right when several
  * producers route. Reset at lanes-start (no worker runs yet). */
 static volatile BenderAtomicInt bender_lane_routed[64];
-
-/* Milestone 2a: pool-style join. Workers launch with a completion lock.
- * lanes-stop asks every dispatcher to exit and wakes locally parked procs
- * (best effort). On POSIX, it waits a bounded grace per worker, joins
- * workers that finished and detaches stragglers. On Windows, it checks
- * completion and detaches without waiting. The owner releases the launch
- * reference for workers already finished; stragglers keep the loop alive
- * and post a completion callback to release it when they exit. */
-typedef struct BenderLaneLaunch {
-#ifdef _MSC_VER
-    HANDLE thread;
-#else
-    pthread_t thread;
-#endif
-    BenderProcMutex lock;
-#ifndef _MSC_VER
-    pthread_cond_t cond;
-#endif
-    int exited;
-    int detached; /* lock-protected: transfers launch cleanup to worker */
-    BenderVM *owner;
-    BenderBuffer *buf;
-    uint32_t sandbox_flags;
-    int32_t lane_id;
-    BenderChannel *ctl; /* this lane's control channel; worker records it in TLS */
-} BenderLaneLaunch;
-
-static BENDER_THREAD_LOCAL BenderLaneLaunch **bender_lane_launches;
-
-/* Grace per worker lane when stopping: procs parked in a single recv
- * wake and finish quickly; procs in long loops hit the grace and are
- * detached instead. */
-#define BENDER_LANE_STOP_GRACE_SECONDS 2
-
-static void bender_lane_launch_free(BenderLaneLaunch *L) {
-#ifndef _MSC_VER
-    pthread_mutex_destroy(&L->lock);
-    pthread_cond_destroy(&L->cond);
-#endif
-    bender_free(L);
-}
-
-/* Runs on the launch owner after a detached worker has finished. The post
- * has its own event reference, released by self-pipe dispatch; this releases
- * the separate launch reference that otherwise keeps the owner loop alive. */
-static void bender_lane_detached_complete(BenderEVGenericMessage msg) {
-    BenderLaneLaunch *L = msg.argp;
-    bender_ev_dec_refcount();
-    bender_lane_launch_free(L);
-}
 
 static BENDER_THREAD_LOCAL BenderChannel *bender_lane_own_ctl;
 
@@ -870,16 +812,12 @@ static void bender_cc_consumer_clear(void) {
     bender_cc_consumer_gen = 0;
 }
 
-static void bender_cc_pool_stop(void);
-
 /* lanes-start: new generation, fresh producer tables and counters. */
 static void bender_cc_pool_start(int32_t count) {
     if (bender_cc_enabled < 0) {
         const char *e = getenv("BENDER_CODE_CACHE");
         bender_cc_enabled = (NULL != e && 0 == strcmp(e, "0")) ? 0 : 1;
     }
-    /* A previous start that failed part-way can leave live producers. */
-    bender_cc_pool_stop();
     /* Generations are positive int32 and never reused; once the space is
      * exhausted (2^31 pool starts) new pools simply run uncached. */
     BenderAtomicInt g = bender_atomic_inc(&bender_cc_generation_counter);
@@ -927,46 +865,6 @@ static void bender_cc_pool_stop(void) {
     bender_free(bender_cc_producers);
     bender_cc_producers = NULL;
     bender_cc_nproducers = 0;
-}
-
-static void bender_lane_stop_trace(int32_t lane);
-#ifdef _MSC_VER
-static DWORD WINAPI bender_lane_thread_body(LPVOID p) {
-#else
-static void *bender_lane_thread_body(void *p) {
-#endif
-    bender_vm.is_lane_vm = 1;
-    BenderLaneLaunch *L = p;
-    bender_vm.lane_id = L->lane_id;
-    bender_lane_own_ctl = L->ctl;
-    BenderEVGenericMessage args;
-    memset(&args, 0, sizeof(args));
-    args.tag = 0x1 /* :n — the caller never awaits us */
-        | 0x8 /* BENDER_THREAD_NODEINIT_FLAG — see ev.c */;
-    args.argi = L->sandbox_flags;
-    args.argp = L->buf;
-    args.fiber = NULL;
-    bender_go_thread_subr(args);
-    bender_lane_stop_trace(L->lane_id);
-    /* The worker VM is gone: so is every def its code cache installed. */
-    bender_cc_consumer_clear();
-    bender_proc_mutex_lock(&L->lock);
-    L->exited = 1;
-    int detached = L->detached;
-    BenderVM *owner = L->owner;
-#ifndef _MSC_VER
-    pthread_cond_broadcast(&L->cond);
-#endif
-    bender_proc_mutex_unlock(&L->lock);
-    bender_vm.is_lane_vm = 0;
-    bender_vm.lane_id = 0;
-    if (detached) {
-        BenderEVGenericMessage done = {0};
-        done.argp = L;
-        /* Final access to L: the owner callback may free it immediately. */
-        bender_ev_post_internal(owner, bender_lane_detached_complete, done);
-    }
-    return 0;
 }
 
 /* P-lanes: with lanes active, route round-robin to a worker VM. The
@@ -1246,14 +1144,12 @@ static Bender bender_spawn_batch_message(void) {
     return bender_wrap_tuple(bender_tuple_n(m, 4));
 }
 
-/* Push the pending batch. Never parks, never longjmps.
+/* Push the pending batch without parking.
  *
- * MODE 3, not 2. Mode 3 is the try-push: on a full queue it reports without
- * buffering AND calls bender_chan_unpack, so a refused attempt leaves no
- * unreconciled marshal buffer. Mode 2 is choice-write (select semantics) whose
- * pushes ignore their return value; used as a try-push it left the lane's
- * unmarshalled copy pointing into a dead marshal buffer and the next
- * collection died in bender_mark_fiber on a garbage abstract type pointer.
+ * Normally use mode 3: on a full queue it reports without buffering and
+ * calls bender_chan_unpack, so a refused attempt leaves no unreconciled
+ * marshal buffer. Mode 2 can report full after enqueuing, so shutdown
+ * uses it exactly once and ignores the return value.
  *
  * A batch cannot use the plan return (its other pids are already with the
  * program, so there is no frame to defer to) and bender_await is a longjmp, so
@@ -1261,15 +1157,19 @@ static Bender bender_spawn_batch_message(void) {
  * consumes ctl on its own thread. The message is gcrooted across the retry:
  * bender_loop1_poll_now can collect and it is otherwise reachable only from
  * this C local. */
-static void bender_spawn_batch_push(void) {
+static void bender_spawn_batch_push(int force) {
     if (NULL == bender_spawn_batch || 0 == bender_spawn_batch->count) return;
     BenderChannel *ctl = bender_spawn_batch_ctl;
     if (NULL == ctl) { bender_spawn_batch->count = 0; return; }
     Bender msg = bender_spawn_batch_message();
     bender_gcroot(msg);
     bender_spawn_batch_flushing = 1;
-    while (bender_channel_push(ctl, msg, 3)) {
-        bender_loop1_poll_now();
+    if (force) {
+        /* Shutdown must put :stop behind this batch without waiting for a
+         * dispatcher that may already be stuck in user code. */
+        (void) bender_channel_push(ctl, msg, 2);
+    } else {
+        while (bender_channel_push(ctl, msg, 3)) bender_loop1_poll_now();
     }
     bender_spawn_batch_flushing = 0;
     bender_gcunroot(msg);
@@ -1283,7 +1183,7 @@ void bender_proc_spawn_batch_flush_for(void *chan) {
     if (bender_spawn_batch_flushing) return;
     if (NULL == bender_spawn_batch_ctl) return;
     if (NULL != chan && chan != (void *) bender_spawn_batch_ctl) return;
-    bender_spawn_batch_push();
+    bender_spawn_batch_push(0);
 }
 
 
@@ -1391,7 +1291,7 @@ static Bender bender_proc_spawn_routed_send(BenderFunction *func, int32_t cap, i
             bender_gcroot(bender_wrap_array(bender_spawn_batch));
         }
         if (NULL != bender_spawn_batch_ctl && ctl != bender_spawn_batch_ctl) {
-            bender_spawn_batch_push();
+            bender_spawn_batch_push(0);
         }
         /* EAGER marshal: snapshot the closure HERE, where the spawn happens.
          * Deferring it to flush time would let the closure observe later
@@ -1410,11 +1310,11 @@ static Bender bender_proc_spawn_routed_send(BenderFunction *func, int32_t cap, i
                           bender_wrap_tuple(bender_tuple_n(e, 5)));
         Bender bpid = bender_proc_make_handle(lane + 1, rpid);
         if (bender_spawn_batch->count >= bender_spawn_batch_limit()) {
-            bender_spawn_batch_push();
+            bender_spawn_batch_push(0);
         }
         return bpid;
     }
-    bender_spawn_batch_push();
+    bender_spawn_batch_push(0);
 
     /* Try-mode never parks: preserve the immediate path when accepted. */
     int needs_write = bender_channel_push(ctl, spawn_msg, 3);
@@ -1505,7 +1405,7 @@ static Bender bender_proc_spawn_routed(BenderFunction *func, int32_t cap) {
         uint32_t tick_mask = (bender_spawn_batch_limit() > 1 &&
                               2 != bender_lane_policy) ? 15u : 3u;
         if (0 == (++spawn_tick & tick_mask)) {
-            bender_spawn_batch_push();
+            bender_spawn_batch_push(0);
             /* P2 wake: lane wakeups are now in-memory queue posts with no
              * capacity limit, so this drain no longer guards the pipe. It is
              * kept on purpose: it also paces a spawn burst, and without it
@@ -1919,6 +1819,7 @@ BENDER_CORE_FN(cfun_proc_lanes_start,
               "worker count, or a table {:count n :affinity bool}. With "
               "no argument: N = cpu-count - 1 (min 1), round-robin "
               "placement, no affinity (OS scheduling is usually right). "
+              "A count of 0 leaves an inactive pool inactive. "
               "After this, proc/spawn distributes new processes "
               "round-robin across the main VM and N worker VMs; "
               "proc/send/recv work unchanged across lanes. Returns the "
@@ -1954,14 +1855,10 @@ BENDER_CORE_FN(cfun_proc_lanes_start,
     return bender_wrap_number(bender_lanes_start_impl(count, affinity));
 }
 
-/* The actual lane startup, shared by proc/lanes-start and the lazy autostart.
- * `count`/`affinity` are already resolved by the caller. */
-/* M5: the lane-id -> ctl table and the directory's worker shards are process
- * global, so only one VM may own a running pool at a time. Taken (CAS) when
- * a pool starts, released when it stops. */
-static volatile BenderAtomicInt bender_pool_owner_taken = 0;
+#include "proc_lane_lifecycle.h"
 
 static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
+    if (0 == count) return 0;
     /* Resolve the boot-level dispatcher via the root dyn table
      * (boot.ben stores it: (setdyn :proc-lane-worker ...)). The
      * worker is a Bender function — the thread body accepts a
@@ -1982,158 +1879,9 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
             bender_panic("proc/lane-worker not registered (boot mismatch)");
         worker = (BenderFunction *) bender_unwrap_function(w);
     }
-    if (!bender_atomic_int_cas_acq_rel(&bender_pool_owner_taken, 0, 1)) {
-        bender_panic("a lane pool is already running in another VM of this "
-                     "process; stop it there (proc/lanes-stop) before starting "
-                     "another");
-    }
-    bender_lane_ctls = bender_calloc(1, sizeof(BenderChannel *) * count);
-    if (NULL == bender_lane_ctls) BENDER_OUT_OF_MEMORY;
-    bender_lane_launches = bender_calloc(1, sizeof(BenderLaneLaunch *) * count);
-    if (NULL == bender_lane_launches) {
-        bender_free(bender_lane_ctls);
-        bender_lane_ctls = NULL;
-        BENDER_OUT_OF_MEMORY;
-    }
-    /* Code cache: new pool generation; one cache per WORKER ctl. Lane 0's
-     * ctl gets none -- the main VM is both its producer and its consumer and
-     * routed spawns never target it -- nor does the :steal overflow queue. */
-    bender_cc_pool_start(count);
-    /* P0 per-lane probes restart with the pool (worker slots are written by
-     * their own threads once they run; none run yet). */
-    memset(bender_lane_probes, 0, sizeof(bender_lane_probes));
-    bender_p2_wake_counters_reset();
-    memset((void *) bender_lane_routed, 0, sizeof(bender_lane_routed));
-    for (int32_t i = 1; i < BENDER_LANE_PROBE_SLOTS; i++) {
-        bender_atomic_u64_store(&bender_registered_by_slot[i], 0, RELAXED);
-    }
-    for (int32_t i = 0; i < count; i++) {
-        /* Threaded control channel: marshals every boundary. */
-        BenderChannel *ctl = bender_channel_make_threaded_c(4096);
-        bender_gcroot(bender_wrap_abstract(ctl));
-        bender_lane_ctls[i] = ctl;
-        /* P1: any VM routes to lane i+1 by lane id through this table. */
-        bender_pid_publish_ctl(i + 1, ctl);
-        bender_cc_attach(i, ctl);
-        if (affinity) {
-            /* Pin to core i (cores 0..N-1); main VM keeps the last
-             * core unpinned for its own loop when count < cpu-count. */
-            Bender args[2];
-            args[0] = bender_wrap_number(i);
-            bender_lane_pin_core(i); /* main-side pin of the WORKER is
-            wrong from here: workers pin themselves at startup when
-            told (handled in the launch tuple below). */
-            (void) args;
-        }
-        {
-            Bender tup[3];
-            tup[0] = bender_wrap_abstract(ctl);
-            tup[1] = bender_wrap_number(i + 1);
-            tup[2] = bender_wrap_boolean(affinity);
-            Bender launch = bender_wrap_tuple(bender_tuple_n(tup, 3));
-            /* RAW-allocate the launch buffer: bender_buffer(256) would
-             * gcalloc the struct into THIS VM's slab, and the worker
-             * frees it with ITS slab directory absent — a raw free of
-             * a slab-interior pointer (the teardown abort). Both the
-             * struct and its data must be plain malloc here. */
-            BenderBuffer *buf = bender_malloc(sizeof(BenderBuffer));
-            if (NULL == buf) BENDER_OUT_OF_MEMORY;
-            bender_buffer_init(buf, 256);
-            /* Mirror ev/thread's buffer EXACTLY: the abstract
-             * registry table, then the RAW cfunction-registry copy,
-             * then the worker function, then the launch value. */
-            bender_marshal(buf, bender_wrap_table(bender_vm.abstract_registry),
-                          NULL, BENDER_MARSHAL_UNSAFE);
-            uint32_t count = (uint32_t) bender_vm.registry_count;
-            bender_buffer_push_bytes(buf, (uint8_t *) &count, sizeof(count));
-            bender_buffer_push_bytes(buf,
-                    (uint8_t *) bender_vm.registry,
-                    (int32_t) (bender_vm.registry_count * sizeof(BenderCFunRegistry)));
-            bender_marshal(buf, bender_wrap_function(worker), NULL,
-                          BENDER_MARSHAL_UNSAFE);
-            bender_marshal(buf, launch, NULL, BENDER_MARSHAL_UNSAFE);
-            BenderEVGenericMessage args;
-            memset(&args, 0, sizeof(args));
-            args.tag = 0x1; /* :n — return immediately */
-            args.argi = (uint32_t) bender_vm.sandbox_flags;
-            args.argp = buf;
-            args.fiber = NULL;
-            /* Milestone 2a: joinable launch. The buffer ownership and
-             * teardown inside bender_go_thread_subr are unchanged; we
-             * only wrap the thread so lanes-stop can join it. */
-            BenderLaneLaunch *L = bender_calloc(1, sizeof(BenderLaneLaunch));
-            if (NULL == L) BENDER_OUT_OF_MEMORY;
-            L->buf = buf;
-            L->sandbox_flags = (uint32_t) bender_vm.sandbox_flags;
-            L->lane_id = i + 1;
-            L->ctl = ctl;
-            L->owner = &bender_vm;
-#ifdef _MSC_VER
-            InitializeSRWLock(&L->lock);
-#else
-            pthread_mutex_init(&L->lock, NULL);
-            pthread_cond_init(&L->cond, NULL);
-#endif
-            BENDER_CALLPROF_NOTE(CALLPROF_LANE_START);
-            bender_lane_launches[i] = L;
-#ifdef _MSC_VER
-            L->thread = BENDER_CALLPROF_CREATE(CALLPROF_LANE_START,
-                    CreateThread(NULL, 0, bender_lane_thread_body, L, 0, NULL), NULL);
-            int launch_failed = NULL == L->thread;
-#else
-            int launch_failed = BENDER_CALLPROF_CREATE(CALLPROF_LANE_START,
-                    pthread_create(&L->thread, NULL, bender_lane_thread_body, L), 1);
-#endif
-            if (launch_failed) {
-                bender_lane_launches[i] = NULL;
-                bender_lane_launch_free(L);
-                /* Leave no live producer behind a failed start. */
-                bender_cc_pool_stop();
-                bender_atomic_store_release(&bender_pool_owner_taken, 0);
-                bender_panic("failed to spawn worker lane thread");
-            }
-            /* Same contract as bender_ev_threaded_call: hold the loop
-             * open while the worker lives. Dropped at join (or kept
-             * for detached stragglers, preserving today's semantics). */
-            bender_ev_inc_refcount();
-        }
-    }
-    /* Milestone 2c: the global overflow queue for the :steal policy.
-     * Main-homed and rooted like lane0_ctl; abandoned at stop. */
-    bender_lane_overflow = bender_channel_make_threaded_c(4096);
-    bender_gcroot(bender_wrap_abstract(bender_lane_overflow));
-    bender_lane_overflow_pushed = 0;
-    bender_lane_overflow_pulled = 0;
-    bender_lane_spawn_parked = 0;
-    /* Milestone 2c: hand each dispatcher its overflow queue via the
-     * control channel (marshaling it inside the launch tuple crashes
-     * the registry-dedup hash; a ctl message crosses the same way pid
-     * tuples always have). */
-    for (int32_t i = 0; i < count; i++) {
-        BenderChannel *ctl = bender_lane_ctls[i];
-        if (NULL == ctl) continue;
-        Bender tup[2];
-        tup[0] = bender_ckeywordv("overflow");
-        tup[1] = bender_wrap_abstract(bender_lane_overflow);
-        (void) bender_channel_push(ctl, bender_wrap_tuple(bender_tuple_n(tup, 2)), 0);
-    }
-    /* Lane 0: the main VM's inbound control channel, serviced by the
-     * same dispatcher running as a task on the main loop. Symmetry:
-     * every proc everywhere has a routable pid. */
-    bender_lane0_ctl = bender_channel_make_threaded_c(4096);
-    bender_gcroot(bender_wrap_abstract(bender_lane0_ctl));
-    bender_pid_publish_ctl(0, bender_lane0_ctl);
-    {
-        Bender tup[3];
-        tup[0] = bender_wrap_abstract(bender_lane0_ctl);
-        tup[1] = bender_wrap_number(0);
-        tup[2] = bender_wrap_boolean(0);
-        Bender args[1];
-        args[0] = bender_wrap_tuple(bender_tuple_n(tup, 3));
-        BenderFiber *disp = bender_fiber(worker, 64, 1, args);
-        bender_schedule(disp, bender_wrap_nil());
-    }
-    bender_lane_count = count;
+    bender_lane_acquire_pool();
+    BENDER_CALLPROF_NOTE(CALLPROF_LANE_START);
+    bender_lane_start_pool(worker, count, affinity);
     return count;
 }
 
@@ -2474,142 +2222,15 @@ BENDER_CORE_FN(cfun_proc_lane_pull,
     return item;
 }
 
-/* Stop the lanes and join workers. Shared by proc/lanes-stop and the natural
- * script-exit path: with lanes default-on, a script that ends without an
- * explicit stop would otherwise pin the process forever (every live worker
- * holds an event-loop reference, and live workers keep the loop alive by
- * design for stragglers). A program's last form is its program's end. */
-void bender_proc_lanes_stop_all(void) {
-    if (0 == bender_lane_count) return;
-    /* P1: stop routing to this pool's lanes first: a send by pid from now
-     * on finds no ctl and is dropped, as for any proc of a stopped lane. */
-    for (int32_t i = 0; i <= bender_lane_count && i < BENDER_PID_SHARDS; i++) {
-        bender_pid_retire_ctl(bender_pid_ctl_for(i));
-        bender_atomic_ptr_store_release(&bender_pid_lane_ctl[i], NULL);
-    }
-    /* Main dispatcher (lane 0) exits; the main VM itself keeps running. */
-    if (NULL != bender_lane0_ctl) {
-        Bender tup[1];
-        tup[0] = bender_ckeywordv("stop");
-        Bender msg = bender_wrap_tuple(bender_tuple_n(tup, 1));
-        (void) bender_channel_push(bender_lane0_ctl, msg, 0);
-    }
-    /* Workers: ask each dispatcher to exit (try-mode: never block the
-     * stop on a busy control channel). */
-    if (NULL != bender_lane_ctls) {
-        for (int32_t i = 0; i < bender_lane_count; i++) {
-            BenderChannel *ctl = bender_lane_ctls[i];
-            if (NULL == ctl) continue;
-            Bender tup[1];
-            tup[0] = bender_ckeywordv("stop");
-            Bender msg = bender_wrap_tuple(bender_tuple_n(tup, 1));
-            (void) bender_channel_push(ctl, msg, 3);
-        }
-    }
-    /* Code cache: retire the producer tables before the join loop, while
-     * every ctl is still rooted. From here pushes marshal plainly and
-     * cleanup decodes of leftover payloads use placeholders. */
-    bender_cc_pool_stop();
-    /* Bounded join: wait each worker's grace, join the finished,
-     * detach stragglers. A JOINED worker's ctl is unrooted here (the
-     * worker is gone); a straggler keeps its ctl rooted so the main
-     * VM's GC can never free a channel the straggler is using. */
-    if (NULL != bender_lane_launches) {
-        for (int32_t i = 0; i < bender_lane_count; i++) {
-            BenderLaneLaunch *L = bender_lane_launches[i];
-            if (NULL == L) continue;
-            bender_lane_launches[i] = NULL;
-            int done = 0;
-#ifndef BENDER_WINDOWS
-            struct timespec ts;
-            clock_gettime(CLOCK_REALTIME, &ts);
-            ts.tv_sec += BENDER_LANE_STOP_GRACE_SECONDS;
-            bender_proc_mutex_lock(&L->lock);
-            while (!L->exited) {
-                int rc = pthread_cond_timedwait(&L->cond, &L->lock, &ts);
-                if (ETIMEDOUT == rc) break;
-            }
-            done = L->exited;
-            if (!done) {
-                /* Transfer cleanup while holding the completion lock. The
-                 * worker may finish immediately after unlock; neither this
-                 * record nor its synchronization objects are ours then. */
-                L->detached = 1;
-                pthread_detach(L->thread);
-            }
-            bender_proc_mutex_unlock(&L->lock);
-            if (done) {
-                pthread_join(L->thread, NULL);
-                bender_ev_dec_refcount();
-                bender_lane_launch_free(L);
-            }
-#else
-            /* No bounded join on Windows: use the same late-completion
-             * ownership handoff instead of freeing a live worker's record. */
-            bender_proc_mutex_lock(&L->lock);
-            done = L->exited;
-            if (!done) L->detached = 1;
-#ifdef _MSC_VER
-            CloseHandle(L->thread);
-#else
-            pthread_detach(L->thread);
-#endif
-            bender_proc_mutex_unlock(&L->lock);
-            if (done) {
-                bender_ev_dec_refcount();
-                bender_lane_launch_free(L);
-            }
-#endif
-            if (done && NULL != bender_lane_ctls && NULL != bender_lane_ctls[i]) {
-                bender_gcunroot(bender_wrap_abstract(bender_lane_ctls[i]));
-                bender_lane_ctls[i] = NULL;
-            }
-        }
-        bender_free(bender_lane_launches);
-        bender_lane_launches = NULL;
-    }
-    /* Free the worker-ctl array; surviving (straggler) entries keep
-     * their roots and their channels alive. */
-    if (NULL != bender_lane_ctls) {
-        bender_free(bender_lane_ctls);
-        bender_lane_ctls = NULL;
-    }
-    /* Lane 0's dispatcher will process its :stop on an upcoming loop
-     * turn; until then the fiber's own stack keeps the channel alive
-     * through GC, so dropping our registry root here is sound. */
-    if (NULL != bender_lane0_ctl) {
-        /* The overflow queue is main-homed and rooted; abandon it. */
-    }
-    if (NULL != bender_lane_overflow) {
-        bender_gcunroot(bender_wrap_abstract(bender_lane_overflow));
-        bender_lane_overflow = NULL;
-        bender_lane_overflow_pushed = 0;
-        bender_lane_overflow_pulled = 0;
-    }
-    /* Lane 0's control channel root: dropped by the cfun on the same
-     * grounds as the detached ctls (fiber stack keeps it alive across
-     * the remaining loop turns). */
-    bender_lane0_ctl = NULL;
-    bender_lane_count = 0;
-    bender_lane_rr = 0;
-    /* P1 stale-handle isolation: every proc of a worker lane died with its
-     * VM, so its directory slot is freed now (generation bumped). A handle
-     * from this pool reads dead forever and cannot address a proc of the
-     * next pool, even one that reuses its slot. */
-    bender_pid_sweep_worker_lanes();
-    bender_atomic_store_release(&bender_pool_owner_taken, 0);
-}
-
 BENDER_CORE_FN(cfun_proc_lanes_stop,
               "(proc/lanes-stop)",
               "Stop the proc lanes and join the worker threads. Delivers "
               ":stop to every lane dispatcher (workers wake their locally "
               "parked procs best-effort via proc/try-send first), waits "
               "up to a bounded grace per worker for a clean exit, joins "
-              "the finished threads and detaches stragglers (procs in "
-              "endless loops keep their worker alive in the background, "
-              "as before). Joined workers drop their loop refcount, so a "
-              "script can reach a clean exit afterwards. Returns nil.") {
+              "the finished threads and detaches stragglers. A new pool "
+              "can start once all worker lanes have exited and the owner "
+              "has processed their completion. Returns nil.") {
     bender_fixarity(argc, 0);
     (void) argv;
     bender_proc_lanes_stop_all();

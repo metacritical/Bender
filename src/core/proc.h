@@ -120,6 +120,9 @@ void bender_proc_code_cache_mark(void);
  * explicit stop would otherwise pin the process forever). Deliberately
  * exported for the shared CLI, not declared in the installed public headers. */
 BENDER_API void bender_proc_lanes_stop_all(void);
+/* The owning VM keeps detached launches alive until workers report exit. */
+int bender_proc_lanes_exits_pending(void);
+void bender_proc_lanes_reap_exits(void);
 
 /* P1: a proc fiber completed (ev.c completion hook). O(1): drops the proc
  * from this VM's lane registry and frees its directory slot. */

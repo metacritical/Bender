@@ -8339,6 +8339,7 @@
      "src/core/arena.h"
      "src/core/gc_stack_window.h"
      "src/core/vector.h"
+     "src/core/marsh_claims.h"
      "src/core/fiber.h"
      "src/core/ev.h"
      "src/core/proc.h"
@@ -8629,7 +8630,7 @@
       (print "#line 0 \"" fname "\"\n")
       # ev.c includes the driver here only in the modular build.
       (var expanded (string/replace-all `#include "ev_root_driver.inc"` "" (slurp fname)))
-      (each header ["tvec_layout.h" "num_kind.h" "tvec_load.h" "tvec_foreign.h" "tvec_store.h" "tvec_fast.h" "tvec_index.h" "tvec_inline.h" "tvec_native.h" "tvec_lib.h" "tvec_print.h" "tvec_marshal.h" "pp_tvec.h" "pp_record.h" "pp_integer.h" "record_fast.h" "gc_nursery_census.c" "gc_nursery_lifecycle.h" "ev_turn_body.inc" "linalg_mps_training_vm.inc"]
+      (each header ["tvec_layout.h" "num_kind.h" "tvec_load.h" "tvec_foreign.h" "tvec_store.h" "tvec_fast.h" "tvec_index.h" "tvec_inline.h" "tvec_native.h" "tvec_lib.h" "tvec_print.h" "tvec_marshal.h" "pp_tvec.h" "pp_record.h" "pp_integer.h" "record_fast.h" "gc_nursery_census.c" "gc_nursery_lifecycle.h" "ev_turn_body.inc" "linalg_mps_training_vm.inc" "proc_lane_lifecycle.h"]
         (def directive (string "#include \"" header "\""))
         (when (string/find directive expanded)
           (set expanded (string/replace-all directive (slurp (string "src/core/" header)) expanded))))

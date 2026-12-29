@@ -1,0 +1,69 @@
+# AI-authored regression for zero-worker startup and delayed lane release.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(assert (= 0 (proc/lanes-start 0) (proc/lanes-start {:count 0}) (proc/lanes))
+        "zero workers leave the pool inactive")
+(proc/lanes-stop)
+
+(def parked (ev/thread-chan 1))
+(def release (ev/thread-chan 1))
+(def real-worker (dyn :proc-lane-worker))
+(defn gated-worker [launch]
+  (real-worker launch)
+  (when (pos? (launch 1))
+    (ev/give parked (launch 1))
+    (ev/take release)))
+
+(def root-env (fiber/getenv (fiber/root)))
+(def old-worker (get root-env :proc-lane-worker))
+(put root-env :proc-lane-worker gated-worker)
+(assert (= 1 (proc/lanes-start 1)) "zero-worker startup did not claim ownership")
+(put root-env :proc-lane-worker old-worker)
+
+(def local-ready (ev/chan 1))
+(def local-result (ev/chan 1))
+(def local (proc/spawn-local
+             (fn []
+               (ev/give local-ready (proc/self-pid))
+               (ev/give local-result (proc/recv)))))
+(def local-pid (ev/with-deadline 5 (ev/take local-ready)))
+(proc/lanes-stop)
+(assert (zero? (proc/lanes)) "a bounded stop leaves no active pool on the owner")
+(assert (= 1 (ev/with-deadline 5 (ev/take parked))) "the worker is still alive after stop")
+(assert (proc/alive? local-pid) "stopping dispatch does not stop lane 0's processes")
+
+(def [same-ok same-err] (protect (proc/lanes-start 1)))
+(when same-ok (proc/lanes-stop))
+(assert (and (not same-ok) (= "the previous lane pool is still stopping" same-err))
+        "the old worker's ID cannot be reused on the same VM")
+
+(def other (ev/thread-chan 1))
+(ev/thread (fn []
+             (setdyn :proc-lane-worker proc/lane-worker)
+             (def [ok err] (protect (proc/lanes-start 1)))
+             (when ok (proc/lanes-stop))
+             (ev/give other [ok (string err)]))
+           nil :n)
+(def [other-ok other-err] (ev/with-deadline 5 (ev/take other)))
+(assert (and (not other-ok) (= "the previous lane pool is still stopping" other-err))
+        "the old worker's ID cannot be reused on a different VM")
+
+(ev/give release true)
+(ev/with-deadline 5
+  (while (zero? (proc/lanes))
+    (def [ok err] (protect (proc/lanes-start 1)))
+    (unless ok
+      (unless (= "the previous lane pool is still stopping" err) (error err))
+      (ev/sleep 0.01))))
+(assert (= 1 (proc/lanes)) "completion releases the worker ID for the next pool")
+
+(defn send-to-local [pid]
+  (proc/spawn (fn [] (proc/send pid [:fresh-worker (proc/self-lane)]))))
+(send-to-local local-pid)
+(assert (deep= [:fresh-worker 1] (ev/with-deadline 5 (ev/take local-result)))
+        "the restarted pool reaches a pre-stop lane-0 PID")
+
+(proc/lanes-stop)
+(assert (not (proc/alive? local)) "the lane-0 proc finished normally")
+(end-suite)

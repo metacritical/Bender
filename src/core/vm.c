@@ -26,6 +26,7 @@
 #include <bender.h>
 #include "state.h"
 #include "fiber.h"
+#include "ev.h"
 #include "gc.h"
 #include "gc_fast.h"
 #include "gc_gen_barrier.h"
@@ -4961,6 +4962,11 @@ static void bender_deinit_impl(int for_exit);
 
 /* Clear all memory associated with the VM */
 void bender_deinit(void) {
+#ifdef BENDER_EV
+    /* A reusable VM must stay alive until its lanes have exited. The
+     * separate process-exit path must still be able to terminate stragglers. */
+    bender_ev_drain_lane_exits();
+#endif
     bender_deinit_impl(0);
 }
 

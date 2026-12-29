@@ -52,4 +52,8 @@ void bender_channel_set_code_cache(BenderChannel *channel, struct BenderCodeCach
 int bender_channel_proc_alive(BenderChannel *channel);
 #endif
 
+/* Explicit VM teardown: stop this VM's pool and drain its late exits while
+ * the poller, threaded channels and heap can still service worker activity. */
+void bender_ev_drain_lane_exits(void);
+
 #endif
