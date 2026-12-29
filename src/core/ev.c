@@ -3084,6 +3084,7 @@ typedef struct {
     int sleeping;          /* owner is (about to be) blocked in the poller */
     pthread_mutex_t fallback_lock;
     int fallback_pipe_prefix; /* unread older frames, or -1 if no overflow; under fallback_lock */
+    BenderEvqNode *fallback_end; /* last node of the current finite overflow batch */
 } BenderEvq;
 
 static int bender_p2_wake_flag = -1;
@@ -3216,6 +3217,7 @@ static void bender_evq_init(void) {
     q->sleeping = 0;
     bender_assert(!pthread_mutex_init(&q->fallback_lock, NULL), "failed to initialize event queue lock");
     q->fallback_pipe_prefix = -1;
+    q->fallback_end = NULL;
     bender_vm.p2_evq = q;
 }
 
@@ -3270,8 +3272,14 @@ static void bender_evq_drain(void) {
                 bender_ev_run_post(event);
                 continue;
             }
+            /* Snapshot the tail before dispatch. Reposts cannot extend this
+             * batch indefinitely and starve a later signal in the pipe. */
+            if (!q->fallback_end) q->fallback_end = __atomic_load_n(&q->tail, __ATOMIC_ACQUIRE);
             n = bender_evq_pop(q);
-            if (!bender_evq_nonempty(q)) q->fallback_pipe_prefix = -1;
+            if (n == q->fallback_end) {
+                q->fallback_end = NULL;
+                q->fallback_pipe_prefix = bender_evq_nonempty(q) ? bender_ev_selfpipe_count(&bender_vm) : -1;
+            }
             pthread_mutex_unlock(&q->fallback_lock);
         } else {
             n = bender_evq_pop(q);
@@ -4031,8 +4039,16 @@ void bender_ev_fork_prepare(void) {
         while (NULL != (node = bender_evq_pop(q))) {
             *overflow_at = node;
             overflow_at = &node->next;
+            /* A fork inside an overflow callback may have a later batch
+             * waiting behind the current batch and the readable pipe. */
+            if (node == q->fallback_end && later) {
+                *overflow_at = later;
+                overflow_at = pipe_tail;
+                later = NULL;
+            }
         }
         *overflow_at = later;
+        q->fallback_end = NULL;
         while (NULL != (node = pipe_head)) {
             pipe_head = node->next;
             bender_evq_push_node(q, node);

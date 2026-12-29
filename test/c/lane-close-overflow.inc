@@ -22,6 +22,50 @@ static int overflow_worker_released;
 
 enum { OVERFLOW_LATE_POSTS = 4 };
 
+/* Exercise the opposite pressure: internal callbacks keep the queue
+ * occupied while a later public frame waits in the pipe. */
+static int chain_count, public_count, prepare_during_drain;
+
+static void check_public_turn(BenderEVGenericMessage msg) {
+    (void) msg;
+    assert(chain_count == 2 && public_count == 0);
+    public_count++;
+}
+
+static void chain_turn(BenderEVGenericMessage msg) {
+    assert(msg.argi == chain_count++);
+    if (msg.argi == 0) bender_ev_post_event(NULL, check_public_turn, msg);
+    if (msg.argi < 30) {
+        msg.argi += 2;
+        bender_ev_post_internal(NULL, chain_turn, msg);
+    }
+    if (chain_count == 1 && prepare_during_drain) {
+        sigset_t all, old;
+        sigfillset(&all);
+        assert(!sigprocmask(SIG_BLOCK, &all, &old));
+        bender_ev_fork_prepare();
+        assert(!sigprocmask(SIG_SETMASK, &old, NULL));
+    }
+}
+
+static void check_overflow_batches(int prepare) {
+    sigset_t all, old;
+    sigfillset(&all);
+    assert(!sigprocmask(SIG_BLOCK, &all, &old));
+    chain_count = public_count = 0;
+    prepare_during_drain = prepare;
+    BenderEVGenericMessage msg = {0};
+    bender_ev_post_event(NULL, chain_turn, msg);
+    msg.argi = 1;
+    bender_ev_post_event(NULL, chain_turn, msg);
+    /* Before any worker exists, move the first two frames into the queue. */
+    bender_ev_fork_prepare();
+    assert(!sigprocmask(SIG_SETMASK, &old, NULL));
+    bender_loop();
+    assert(chain_count == 32 && public_count == 1);
+    assert(!bender_vm.listener_count && !bender_vm.quantum_posts);
+}
+
 static void overflow_late_callback(BenderEVGenericMessage msg) {
     assert(bender_vm.lane_id == 1);
     assert(overflow_dispatched == overflow_pipe_count + 2);
@@ -100,6 +144,8 @@ static void run_lane_close_overflow(void) {
     assert(!setenv("BENDER_P2_INBOX", "1", 1));
     assert(!setenv("BENDER_LANES", "0", 1));
     assert(!bender_init());
+    check_overflow_batches(0);
+    check_overflow_batches(1);
     bender_register("fixture/fill-and-gate", overflow_fill_and_gate);
     BenderTable *env = bender_core_env(NULL);
     bender_def(env, "fixture/fill-and-gate", bender_wrap_cfunction(overflow_fill_and_gate), NULL);
