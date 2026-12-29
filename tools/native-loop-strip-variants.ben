@@ -26,11 +26,13 @@
           (put flipped h {slot kind})))
       (when (= 2 (length flipped)) (break)))
     (unless (empty? flipped)
+      (defn skip-other [h] (if (flipped h) (skip h) true))
       (defn solve [kinds]
-        (with-dyns [:native-typed-array-slots kinds :native-strip-calls nil]
-          (strips/plan d eligible skip)))
+        # A nil binding would expose the inherited kind or resolver again.
+        (with-dyns [:native-typed-array-slots kinds :native-strip-calls false]
+          (strips/plan d eligible skip-other)))
       (def typed (solve flipped))
-      (def ordinary (solve nil))
+      (def ordinary (solve {}))
       (eachp [h candidate] flipped
         (def slot (first (keys candidate)))
         (def p (plans h))

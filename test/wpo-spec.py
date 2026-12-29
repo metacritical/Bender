@@ -133,6 +133,28 @@ def measure_results(run, work, output, probes, counters, variants):
         dest.write("\n")
 
 
+def live_layouts(run, source, work):
+    exe = work / "interrupt"
+    run(CLI, "--aot", source, "--native", "--no-auto-pgo", "--no-jit", "--native-telemetry",
+        "--ldflags", "-DBENDER_NATIVE_LOOP_STRIP_PROBE", "-o", exe,
+        BENDER_WPO_VECTOR_VARIANTS="1", BENDER_WPO_VECTOR_INDEX="1")
+    native = work / "interrupt-native"
+    mapping = (native / "native-executors.txt").read_text().splitlines()
+    ident, = (r.split()[0] for r in mapping if r.split()[1:] == ["bump!"])
+    code = (native / "native.c").read_text()
+    strip, = re.findall(rf"int32_t (nxls_nx_{ident}_\d+)\(", code)
+    assert strip + "_ordinary_b(" not in code
+    binary = work / "park"
+    run("cc", "-std=c99", "-O3", "-ffp-contract=off", "-fno-fast-math", "-UNDEBUG",
+        "-DBENDER_NATIVE_EXECUTORS", "-DBENDER_NATIVE_LOOP_STRIP_PROBE",
+        "-Ibuild", "-Isrc/include", "-Isrc/conf", "-iquote", "src/core", "-I", native,
+        f"-DCODE=nx_{ident}_code", f"-DFLOAT={strip}_probe_", f"-DDOUBLE={strip}_alternate_probe_",
+        f"-DARRAY={strip}_ordinary_probe_", "test/wpo-vector-variants-live.c", "build/libbender.a",
+        "-lm", "-lpthread", "-ldl", "-o", binary)
+    definition = source.read_text().split("(each v", 1)[0]
+    print(run(binary, definition, BENDER_QUANTUM_REFILL="0").stdout.decode().strip())
+
+
 def check(work, measure, results, variants):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_"))}
     env.update(BENDER_NO_PROFILE="1", BENDER_PATH=str(ROOT / "lib"), BENDER_JIT="off",
@@ -148,6 +170,7 @@ def check(work, measure, results, variants):
         source = ROOT / "test/fixtures/wpo-vector-variants.ben"
         expected = run(CLI, "--no-jit", source, BENDER_NATIVE_EXECUTORS="0").stdout
         assert expected == b"alternating layouts ok\n"
+        live_layouts(run, source, work)
         for mode in ("--wpo", "--no-wpo"):
             exe = work / ("mixed" + mode)
             run(CLI, "build", source, mode, "--no-pgo", "--no-jit", "-o", exe,

@@ -25,7 +25,7 @@ bench-wpo-spec-results: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/wpo-spec.py --results $(ARGS)
 
 .PHONY: test-wpo-vector-variants
-test-wpo-vector-variants: $(NATIVE_TEST_RUNTIME)
+test-wpo-vector-variants: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	$(PYTHON) -B test/wpo-spec.py --variants $(ARGS)
 
 .PHONY: bench-wpo-spec-layout

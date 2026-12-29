@@ -810,7 +810,8 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (set i 0)
   (while (< i (length hs))
     (def p (plans (hs i)))
-    (put p :bytes-variant (if (if (p :records) true (typed-plan? p)) false (boxed-receivers? p)))
+    (put p :bytes-variant (if (if (p :layout-suffix) true (if (p :records) true (typed-plan? p)))
+                            false (boxed-receivers? p)))
     (put p :sites (if (p :calls-cx) ((p :calls-cx) :sites) nil))
     (if (p :vector)
       # The batch updates only double locals, not the int64 shadows. A full
