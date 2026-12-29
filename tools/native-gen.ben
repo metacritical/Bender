@@ -149,7 +149,7 @@
        ", (uint32_t)sizeof(NfCtx))) return BENDER_NATIVE_VM;")
   (out "s = f->data + f->frame;")
   (out (gen-exit/prologue :xep (ictx :defer-pc)))
-  (if reuse ((reuse :locals) out))
+  (if reuse ((reuse :locals) out true))
   (out "switch (*pc - d->bytecode) {")
   (each k (range n) (out "case " (s k) ": goto L" (s k) ";"))
   (out "default: return BENDER_NATIVE_VM; }")

@@ -21,7 +21,9 @@
   previous)
 
 (defn install-value! [table key]
-  (replace! table key @["new" @{:child 19}] 4)
+  (def value @["new" @{:child 19}])
+  (assert (= false ((debug/page-info value) :old-object)))
+  (assert (= false (replace! table key value 1)))
   nil)
 
 (defn run [mode]
@@ -31,15 +33,26 @@
     "hit"
     (assert (= 42 (bump! @{"counter" 10} key 32)))
 
+    "loop-once"
+    (assert (= 11 (bump! @{"counter" 10} key 1)))
+
+    "light-once"
+    (do
+      (def t @{"counter" false})
+      (assert (= false (replace! t key true 1)))
+      (assert (= true (get t key))))
+
     "barrier"
     (do
       (def old @{"counter" false})
       (gccollect)
       (assert ((debug/page-info old) :old-object))
+      (def majors ((gcstats) :majors))
       (install-value! old key)
-      # A second major would hide a missing remembered-set barrier.
+      # Only the old holder can reach the young value after the helper returns.
       (debug/collect-fiber (fiber/current))
       (debug/collect-fiber (fiber/current))
+      (assert (= majors ((gcstats) :majors)) "the barrier must survive two minors without a major")
       (assert (deep= (get old key) @["new" @{:child 19}])))
 
     "fallback"
@@ -58,25 +71,28 @@
       (put weak key 20)
       (assert (= 24 (bump! weak key 4)))
       (assert (= 4 (bump! @[0] 0 4)))
-      (assert (= 4 (bump! @{:counter 0} :counter 4))))
+      (assert (= 4 (bump! @{:counter 0} :counter 4)))
+      (def bad @{"counter" "bad"})
+      (assert (not (first (protect (bump! bad key 1)))))
+      (assert (= "bad" (get bad key))))
 
     "callback"
     (do
-      (def t @{"counter" "bad"})
-      (assert (not (first (protect (bump! t key 1)))))
-      (assert (= "bad" (get t key)))
+      (def t (table/new 1))
       (var called 0)
       (put t key @{:+ (fn [_ n]
-                        (++ called)
-                        (put t key nil)
-                        (for i 0 32 (put t i i))
-                        (gccollect)
-                        (+ 20 n))})
+                         (++ called)
+                         (put t key nil)
+                         # This many inserts into a one-entry table force rehash.
+                         (for i 0 32 (put t i i))
+                         (gccollect)
+                         (eprint "wpo-table-reuse callback-rehashed")
+                         (+ 20 n))})
       (assert (= 21 (bump! t key 1)))
       (assert (= 1 called))
       (assert (= 33 (length t))))
 
-    (error "expected hit, barrier, fallback, or callback"))
+    (error "unknown table-reuse mode"))
   (print mode " ok"))
 
 (os/exit (do (run (get (dyn :args) 1)) 0))

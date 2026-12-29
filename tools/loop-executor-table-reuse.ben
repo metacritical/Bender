@@ -67,24 +67,62 @@
 
 (defn- bucket [pc] (string "nx_reuse_bucket_" pc))
 
-(defn locals [out sites]
+(defn- trace [out tier event pc &opt condition receiver]
+  (def message (string "wpo-table-reuse " tier " " event " " pc))
+  (out "#ifdef BENDER_NATIVE_TABLE_REUSE_TEST")
+  (out (if condition (string "if (" condition ") ") "")
+       (if receiver
+         (string "fprintf(stderr, \"" message " %d\\n\", (int) bender_unwrap_table(" receiver ")->capacity);")
+         (string "fputs(\"" message "\\n\", stderr);")))
+  (out "#endif"))
+
+(def- pressure-env "getenv(\"BENDER_NATIVE_TABLE_REUSE_TEST_PRESSURE\")")
+
+(defn locals [out d sites tier &opt resume?]
   (each pc (sort (keys (sites :reads)))
-    (out "BenderKV *" (bucket pc) " = NULL;")))
+    (out "BenderKV *" (bucket pc) " = NULL;"))
+  (when resume?
+    (each pc (sort (keys (sites :writes)))
+      (def lookup ((sites :writes) pc))
+      (def receiver (string "s[" (((d :bytecode) pc) 1) "]"))
+      (trace out tier "resume-empty" pc
+             (string "*pc == d->bytecode + " pc " && !" (bucket lookup)
+                     " && bender_checktype(" receiver ", BENDER_TABLE)")
+             receiver)
+      # A fresh entry at the successor of PUT must see the pressure paid.
+      (trace out tier "gc-paid" pc
+             (string "*pc == d->bytecode + " (+ pc 1) " && " pressure-env " && !bender_native_gc_due()")))))
 
-(defn get-arm [out sites pc dst]
+(defn get-arm [out sites pc dst tier]
   (when (get (sites :reads) pc)
-    (out "    if (bender_native_table_get_reuse(nxds_, nxkey_, &nxout_, &" (bucket pc) "))"
-         " s[" (string dst) "] = nxout_; else")))
+    (out "    if (bender_native_table_get_reuse(nxds_, nxkey_, &nxout_, &" (bucket pc) ")) {")
+    (trace out tier "borrowed" pc (bucket pc) "nxds_")
+    (out "      s[" (string dst) "] = nxout_; } else")))
 
-(defn put-arm [out sites pc]
+(defn put-arm [out sites pc tier]
   (when-let [lookup (get (sites :writes) pc)]
     # Clear the borrowed pointer even if a nil write has to remove the key.
     # The caller has committed this PUT PC. Keep the original query key for
     # the two barriers: an equal stored key is not necessarily the same object.
     (out "  BenderKV *nx_reused_ = " (bucket lookup) "; " (bucket lookup) " = NULL;")
     (out "  if (nx_reused_ && !bender_checktype(nxval_, BENDER_NIL)) {")
-    (out "    if (bender_native_force_deopt) { NX_BOUNDARY(" (string pc) "); }")
+    # The exit probes expect a replacement distinguishable from the old value.
+    (def before-write "!bender_equals(nx_reused_->value, nxval_)")
+    (out "    if (bender_native_force_deopt) {")
+    (trace out tier "force-exit" pc before-write)
+    (out "      NX_BOUNDARY(" (string pc) "); }")
+    # Inject real pressure only after this PUT has a live bucket. A prior VM
+    # checkpoint would otherwise pay it before the optimization is reached.
+    (out "#ifdef BENDER_NATIVE_TABLE_REUSE_TEST")
+    (out "    if (" pressure-env ") bender_gcpressure((size_t) 1 << 30);")
+    (out "#endif")
+    # JOP_PUT checks GC after its write. When due, give the VM the still
+    # unexecuted PUT, so it owns both the write and the ensuing collection.
+    (out "    if (" (if (= tier "loop") "bender_native_gc_due()" "nf_checkpoint_due(cx)") ") {")
+    (trace out tier "gc-exit" pc before-write)
+    (out "      NX_BOUNDARY(" (string pc) "); }")
     (out "    bender_native_table_kv_set(bender_unwrap_table(nxds_), nx_reused_, nxkey_, nxval_);")
+    (trace out tier "stored" pc)
     (out "#ifdef BENDER_NATIVE_TABLE_REUSE_PROBE")
     (out "    fputs(\"wpo-table-reuse committed\\n\", stderr);")
     (out "#endif")
@@ -93,6 +131,6 @@
 
 (defn hooks [d]
   (when-let [sites (plan d)]
-    {:locals (fn [out] (locals out sites))
-     :get (fn [out pc dst] (get-arm out sites pc dst))
-     :put (fn [out pc] (put-arm out sites pc))}))
+    {:locals (fn [out &opt resume?] (locals out d sites "light" resume?))
+     :get (fn [out pc dst] (get-arm out sites pc dst "light"))
+     :put (fn [out pc] (put-arm out sites pc "light"))}))

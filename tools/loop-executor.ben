@@ -516,7 +516,7 @@ static inline int nx_checkint(Bender x) {
   (if machine-frame (out machine-frame))
   (def dispatch-start (- (length b) 1))
   (tvec-lower/cache-declarations out tvec-cache)
-  (if reuse-plan (((reuse-module 'locals) :value) out reuse-plan))
+  (if reuse-plan (((reuse-module 'locals) :value) out d reuse-plan "loop" true))
   (if sealed-guard (((guard-module 'emit-entry) :value) out sealed-guard))
   (out "switch (*pc - d->bytecode) {")
   (each k (range (length (d :bytecode))) (out "case " (string k) ": goto L" (string k) ";"))
@@ -683,7 +683,7 @@ static inline int nx_checkint(Bender x) {
         # hash/compare callbacks) stay in the VM.
         (out "  } else {")
         (out "    Bender nxout_;")
-        (if reuse-plan (((reuse-module 'get-arm) :value) out reuse-plan k a))
+        (if reuse-plan (((reuse-module 'get-arm) :value) out reuse-plan k a "loop"))
         (out "    if (bender_native_table_get_fast(nxds_, nxkey_, &nxout_)) s[" (string a) "] = nxout_;")
         (record-lower/get-arm out a)
         (out "    else NX_BOUNDARY(" (string k) ");")
@@ -729,7 +729,7 @@ static inline int nx_checkint(Bender x) {
         (out "NX_TICK();")
         (out "{ Bender nxds_ = s[" (string a) "]; Bender nxkey_ = s[" (string c) "]; Bender nxval_ = s[" (string z) "];")
         (out "  bender_native_set_pc_inline(f, d->bytecode + " (string k) ");")
-        (if reuse-plan (((reuse-module 'put-arm) :value) out reuse-plan k))
+        (if reuse-plan (((reuse-module 'put-arm) :value) out reuse-plan k "loop"))
         (let [rec-put (record-lower/sst-put out d k)]
           (out "  if (!NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
           (out "      !NX_BUFFER_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&")
