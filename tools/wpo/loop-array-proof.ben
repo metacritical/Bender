@@ -47,12 +47,13 @@
        (empty? (get d :environments [])) (empty? (get d :defs []))
        (some |(= 'mkarr (get $ 0)) code)))
 
-(defn- discover [rows]
+(defn- discover [rows multi-header?]
   (def birth-pcs (map |($ :pc) (filter |(= 'mkarr ($ :op)) rows)))
   (decode/check (<= 1 (length birth-pcs) (length array-identities)) :array-count)
   (def last-birth (last birth-pcs))
   (def latches @[])
   (var header nil)
+  (var multiple-headers? false)
   (each {:pc pc :op op :successors edges} rows
     (when (<= pc last-birth)
       # No path can skip a birth, enter its pushes mid-span, or exit early.
@@ -60,11 +61,14 @@
       (decode/check (not (or (branches op) (= 'jmp op))) :preheader-jump))
     (each target edges
       (when (<= target pc)
-        # Match the VM's nonpositive taken offsets, including self-branches.
-        (decode/check (and (< last-birth target)
-                           (or (nil? header) (= header target))
-                           (or (= 'jmp op) (branches op))) :feedback-edge)
-        (set header target)
+         # Match the VM's nonpositive taken offsets, including self-branches.
+         (decode/check (and (< last-birth target)
+                            (if multi-header? true (or (nil? header) (= header target)))
+                            (or (= 'jmp op) (branches op))) :feedback-edge)
+         (when multi-header?
+           (when (if header (not= header target))
+             (set multiple-headers? true)))
+         (set header target)
         (array/push latches pc))))
   (decode/check header :missing-feedback)
   (def births @[])
@@ -88,7 +92,8 @@
       # The compiler can insert a literal load between PUSH3 and PUSH.
       # No operation may fall back with unmaterialized arguments pending.
       (> width 0) (decode/check (or (= op 'ldi) (= op 'ldc)) :interrupted-push-span)))
-  {:birth (first birth-pcs) :births births :header header :latches latches
+  {:birth (first birth-pcs) :births births
+   :header (unless multiple-headers? header) :latches latches
    :latch (when (= 1 (length latches)) (first latches))
    :pushes pushes-at :width total-width :stack stack})
 
@@ -142,11 +147,46 @@
   (when dst (put next dst result))
   next)
 
+# Keep additions gensym-neutral: loading this proof shares the image
+# compiler's gensym counter, even when the option is off.
+(defn- reachability [rows]
+  (def size (length rows))
+  (def paths @[])
+  (var pc 0)
+  (while (< pc size)
+    (def reached (array/new-filled size false))
+    (def pending (array/slice ((rows pc) :successors)))
+    # At most 64 PCs; each reached PC contributes its successors once.
+    (while (not (empty? pending))
+      (def dst (array/pop pending))
+      (unless (reached dst)
+        (put reached dst true)
+        (array/concat pending ((rows dst) :successors))))
+    (array/push paths reached)
+    (++ pc))
+  paths)
+
+(defn- carried-in-cycle? [rows accesses]
+  (def paths (reachability rows))
+  (def pcs (keys accesses))
+  (some (fn [read-pc]
+          (when (reads ((rows read-pc) :op))
+            (def identity (get-in accesses [read-pc :layout :identity]))
+            (def from-read (paths read-pc))
+            (some (fn [write-pc]
+                    (when (writes ((rows write-pc) :op))
+                      # Mutual reachability between distinct PCs proves a cycle.
+                      (when (if (from-read write-pc) ((paths write-pc) read-pc))
+                        (= identity (get-in accesses [write-pc :layout :identity])))))
+                  pcs)))
+        pcs))
+
 (defn- analyze [d]
   (def rows (map |(decode/decode d $) (range (length (d :bytecode-words)))))
   (def constants (get d :constants []))
   (decode/check (and (<= (length constants) 64) (all finite? constants)) :constant-pool)
-  (def region (discover rows))
+  (def multi-header? (= "1" (os/getenv "BENDER_WPO_LOOP_MULTI_HEADER")))
+  (def region (discover rows multi-header?))
   (def before (array/new-filled (length rows) nil))
   (def after (array/new-filled (length rows) nil))
   (def entry (array/new-filled (d :slotcount) nil))
@@ -179,30 +219,33 @@
     (def op (row :op))
     (when (or (= op 'len) (reads op) (writes op))
       (put accesses pc (access row (before pc) region))))
-  # A carried access must be on a path from the common header to some latch.
-  # Cut the taken backedges (including self-edges) for these ordered sweeps;
-  # the fixed point above still joins states along every edge.
-  (def {:header header :latches latches} region)
-  (def to-latch @{})
-  (each pc latches (put to-latch pc true))
-  (def last-latch (last latches))
-  (def from-header @{header true})
-  (for pc header last-latch
-    (when (from-header pc)
-      (each dst ((rows pc) :successors)
-        (when (< pc dst) (put from-header dst true)))))
-  (loop [pc :down-to [(- last-latch 1) header]]
-    (when (some |(and (< pc $) (to-latch $)) ((rows pc) :successors))
-      (put to-latch pc true)))
-  (def carried-reads @{})
-  (def carried-writes @{})
-  (eachp [pc info] accesses
-    (when (and (from-header pc) (to-latch pc))
-      (def op ((rows pc) :op))
-      (def identity (get-in info [:layout :identity]))
-      (when (reads op) (put carried-reads identity true))
-      (when (writes op) (put carried-writes identity true))))
-  (decode/check (some carried-reads (keys carried-writes)) :no-carried-array-access)
+  (if multi-header?
+    (decode/check (carried-in-cycle? rows accesses) :no-carried-array-access)
+    (do
+      # A carried access must be on a path from the common header to some latch.
+      # Cut the taken backedges (including self-edges) for these ordered sweeps;
+      # the fixed point above still joins states along every edge.
+      (def {:header header :latches latches} region)
+      (def to-latch @{})
+      (each pc latches (put to-latch pc true))
+      (def last-latch (last latches))
+      (def from-header @{header true})
+      (for pc header last-latch
+        (when (from-header pc)
+          (each dst ((rows pc) :successors)
+            (when (< pc dst) (put from-header dst true)))))
+      (loop [pc :down-to [(- last-latch 1) header]]
+        (when (some |(and (< pc $) (to-latch $)) ((rows pc) :successors))
+          (put to-latch pc true)))
+      (def carried-reads @{})
+      (def carried-writes @{})
+      (eachp [pc info] accesses
+        (when (and (from-header pc) (to-latch pc))
+          (def op ((rows pc) :op))
+          (def identity (get-in info [:layout :identity]))
+          (when (reads op) (put carried-reads identity true))
+          (when (writes op) (put carried-writes identity true))))
+      (decode/check (some carried-reads (keys carried-writes)) :no-carried-array-access)))
   (merge region {:rows rows :before before :after after :accesses accesses}))
 
 (defn verify [d]
