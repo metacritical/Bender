@@ -37,6 +37,17 @@ static void aj_scalar_int(uint32_t **out, unsigned dst, unsigned imm16) {
     *(*out)++ = 0x1e620120u | dst;                         /* scvtf Ddst,w9 */
 }
 
+static inline int aj_scalar_branch_matches(uint32_t compare, uint32_t branch) {
+    /* Match opcode and condition slot; require a nonnegative displacement. */
+    return (branch & 0x8000ffffu) == (JOP_JUMP_IF_NOT | (compare & 0xff00u));
+}
+
+static inline int aj_scalar_capture_head(const uint32_t *w, unsigned n) {
+    unsigned bound = (w[0] >> 8) & 255u;
+    return (w[1] & 255u) == JOP_LESS_THAN && (w[1] >> 24) == bound &&
+           aj_scalar_branch_matches(w[1], w[2]) && 2 + (w[2] >> 16) > n;
+}
+
 /* Admit the head test and at most one more test. The continuing path either
  * falls through or skips a single forward jmp out of the loop. The side exit
  * publishes the comparison and returns to the unexecuted conditional. */
@@ -46,9 +57,8 @@ static unsigned aj_scalar_test(AJScalarProof *p, uint32_t **out, const uint32_t 
     unsigned left = (word >> 16) & 255u, right = word >> 24;
     if (dst >= slots || pc + 1 >= n || p->exit_count == AJ_SCALAR_EXITS) return 0;
     uint32_t branch = w[pc + 1];
-    unsigned delta = branch >> 16;
-    if ((branch & 65535u) != (JOP_JUMP_IF_NOT | (dst << 8)) || delta >= 32768) return 0;
-    unsigned next = pc + 2, to = pc + 1 + delta;
+    if (!aj_scalar_branch_matches(word, branch)) return 0;
+    unsigned next = pc + 2, to = pc + 1 + (branch >> 16);
     int truth = to > n;
     if (!truth) {
         if (to != pc + 3 || to >= n || (w[next] & 255u) != JOP_JUMP ||
@@ -163,15 +173,14 @@ static int aj_scalar_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *co
     unsigned head = w[0] & 255u;
     int capture = head == JOP_LOAD_UPVALUE;
     if ((!capture && head != JOP_LESS_THAN_IMMEDIATE && head != JOP_GREATER_THAN_IMMEDIATE) ||
-        w[n] != (JOP_JUMP | ((0u - n) << 8))) return 0;
+        !aj_counted_latch(w, n)) return 0;
     uint32_t body[5 * AJ_OPS], *p = body;
     AJScalarProof proof = {0};
     unsigned pc = 0;
     aj_loop_rank(&proof.homes, w + capture, n - capture);
     if (capture) {
         unsigned bound = (w[0] >> 8) & 255u;
-        if (bound >= slots || (w[1] & 255u) != JOP_LESS_THAN || (w[1] >> 24) != bound ||
-            2 + (w[2] >> 16) <= n) return 0;
+        if (bound >= slots || !aj_scalar_capture_head(w, n)) return 0;
         /* Reproduce LDU at every head, even if the body overwrote its
          * destination. This also materializes the actual bound on a head exit. */
         unsigned home = aj_counted_home(&proof.homes, bound);
