@@ -79,7 +79,7 @@
           (spend 1)
           (append! arguments [target param] [path ((row :args) (+ i 1))])))))
   (each path paths
-    (def {:open? open? :opaque? opaque?} (entries path))
+    (def {:open? open? :opaque? opaque? :guarded-params guarded} (entries path))
     (def info (functions path))
     (def returns @[])
     (each row (info :rows)
@@ -93,6 +93,9 @@
         (put specs node [:merge (map |[path $] args)])
         (or (verifier/arithmetic op) (verifier/bitwise op))
         (put specs node [:all (map |[path $] args)])
+        # Only the private variant's checked incoming arguments are seeds.
+        (and (= op :param) guarded (guarded id))
+        (put specs node [:guard []])
         (and (= op :param) (not open?) (not opaque?) (arguments node))
         (put specs node [:merge (arguments node)])
         (and (= op :call) (targets node))
@@ -143,7 +146,7 @@
   (eachp [node [kind inputs]] specs
     (spend 1)
     (when (valid node)
-      (if (= kind :literal)
+      (if (or (= kind :literal) (= kind :guard))
         (ground node)
         (put counts node (if (= kind :all) (length inputs) 1)))))
   (while (not (empty? pending))

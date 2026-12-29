@@ -14,8 +14,9 @@
    :args (tuple #@(map (fn [kind i] [kind [:arg i]]) args (range (length args))))
    :result [(spec :result) :result]})
 
-(defn- build [batch root metadata costs]
-  (def selection (checked (global/solve batch costs)))
+(defn- build [batch root metadata costs &opt guarded]
+  (def selection (checked (if guarded (global/solve-guarded batch root guarded costs)
+                                    (global/solve batch costs))))
   (def graphs @{})
   (each graph batch (put graphs (graph :path) graph))
   (def unboxes @{})
@@ -64,4 +65,13 @@
    This plan does not authorize executing a private ABI from a boxed entry.`
   [batch root &opt metadata costs]
   (try (build batch root (or metadata {}) costs)
+    ([why] {:ok false :reason (if (keyword? why) why :region-input)})))
+
+(defn lower-guarded
+  `Lower a checked private scalar variant. The adapter must unbox every
+   guarded parameter before entry and preserve the original VM fallback.`
+  [batch root guarded metadata &opt costs]
+  (try
+    (if (tuple? guarded) (build batch root metadata costs guarded)
+      {:ok false :reason :region-guards})
     ([why] {:ok false :reason (if (keyword? why) why :region-input)})))

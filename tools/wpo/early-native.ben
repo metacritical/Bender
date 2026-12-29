@@ -117,7 +117,7 @@
   (def machine
     (when (and allow-tail polls (not (empty? polls)) (zero? eliminated)
                (empty? (optimized :recovery)) (= "1" (os/getenv "BENDER_WPO_MACHINE_C")))
-      (machine-entry/emit leaf reference polls required)))
+      (machine-entry/emit (optimized :batch) leaf reference polls required)))
   (def emitted (or machine legacy))
   (def entry (if (and polls (not machine)) (loop-entry/guard (legacy :c) reference) (emitted :c)))
   (def checks (guards (leaf :values) arity required polls machine))
@@ -126,7 +126,8 @@
    :representations (emitted :representations)
    :allocations-eliminated eliminated
    :guards (if polls
-              (assoc checks :loop (if machine (assoc loop-guard :backend :machine-c) loop-guard))
+               (assoc checks :loop (if machine (assoc loop-guard :backend :machine-c
+                                                      :selection (machine :selection)) loop-guard))
               checks)
    :effects (if polls
               {:native (assoc types/pure-effects :may-poll true :may-suspend false)

@@ -104,17 +104,45 @@
     (-= remaining amount)
     (need (>= remaining 0) :global-storage-budget)))
 
-(defn- solve-current [batch solution options]
+(def- scalar-ops
+  {:param true :const true :bind true :move true :read true :phi true
+   :branch true :jump true :return true :add true :sub true :mul true :div true
+   :lt true :gt true :lte true :gte true :eq true :neq true})
+
+(defn- guarded-boundaries [boundaries functions targets variant spend]
+  # A private clone may narrow its own external entry under mandatory runtime
+  # guards. It cannot change the interface of any other caller or callee.
+  (def [path ids] variant)
+  (def info (functions path))
+  (need (and info (tuple? ids) (<= (length ids) (length (info :params)))
+             (not (has-value? targets path))) :global-storage-variant)
+  (def guards @{})
+  (each id ids
+    (spend 1)
+    (need (and (natural? id (dec (length (info :rows)))) (not (guards id))
+               (= :param (((info :rows) id) :op))
+               (not ((boundaries :boxed-bindings) [path id]))) :global-storage-guard)
+    (put guards id true))
+  (each row (info :rows)
+    (spend 1)
+    (need (scalar-ops (row :op)) :global-storage-variant))
+  (put (boundaries :entries) path
+       {:open? false :opaque? false :guarded-params (table/to-struct guards)}))
+
+(defn- solve-current [batch solution options &opt variant]
   (try
     (do
       (def spend (fuel options))
       (def {:paths paths :functions functions :options opts :basis basis :boundaries boundaries}
         (prepare batch solution options spend))
       (def targets (solution :targets))
+      (when variant (guarded-boundaries boundaries functions targets variant spend))
       (def numbers (proof/prove paths functions targets (boundaries :entries) spend))
+      (when variant (need (numbers [(variant 0) :result]) :global-storage-variant-result))
       (proof/audit-effects paths functions (boundaries :entries) numbers spend)
       (def plan (storage-cut/select paths functions targets boundaries numbers opts spend))
-      (assoc plan :basis basis :targets targets :numeric (table/to-struct numbers)))
+      (assoc plan :basis (if variant (assoc basis :variant variant) basis)
+             :targets targets :numeric (table/to-struct numbers)))
     ([why] {:ok false :reason (if (keyword? why) why :global-storage-input)})))
 
 (defn analyze
@@ -156,6 +184,16 @@
    A refusal returns {:ok false :reason keyword} with no partial plan.`
   [batch &opt options]
   ((analyze batch options) :storage))
+
+(defn solve-guarded
+  `Plan a separate scalar entry for a function with no resolved incoming
+   calls. Each supplied parameter SSA ID requires a live numeric check.
+   Verify all operators and the result from these seeds and literals; retain
+   the original boxed entry for fallback. Ordinary solve never uses these
+   assumptions, and compatible? never reuses this variant as a static plan.`
+  [batch path ids &opt options]
+  (def solution (inference/analyze batch))
+  (if (solution :ok) (solve-current batch solution options [path ids]) solution))
 
 (defn compatible?
   `Check the immutable planning inputs again before reusing a plan. This

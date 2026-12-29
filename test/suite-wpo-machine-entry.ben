@@ -27,6 +27,9 @@
 (def legacy (build-loop source nil))
 (assert (and (artifact :ok) (legacy :ok)) (describe [(artifact :reason) (legacy :reason)]))
 (assert (= :machine-c (get-in artifact [:guards :loop :backend])))
+(assert (= :guarded-global (get-in artifact [:guards :loop :selection :planner])))
+(assert (= [:number :number :number :number :number]
+           (get-in artifact [:guards :loop :selection :signature :args])))
 (assert (nil? (get-in legacy [:guards :loop :backend])))
 (assert (string/find "machine_reserve_poll(run)" (artifact :c)))
 (assert (= (get-in artifact [:guards :loop :polls]) (get-in legacy [:guards :loop :polls])))

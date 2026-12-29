@@ -21,16 +21,17 @@
   (defn endpoint [node]
     (get endpoints (origin parents node spend) :boxed))
   (each path paths
-    (def {:open? open? :opaque? opaque?} (entries path))
+    (def {:open? open? :opaque? opaque? :guarded-params guarded} (entries path))
     (def private-abi? (not (or open? opaque?)))
     (def result [path :result])
-    (when (and private-abi? (numbers result)) (put endpoints result result))
+    (when (and private-abi? (numbers result)) (put endpoints result (if guarded :number result)))
     (each row ((functions path) :rows)
       (spend 1)
       (def {:id id :op op :args args} row)
       (def node [path id])
       (unless opaque?
         (cond
+          (and guarded (guarded id)) (put endpoints node :number)
           (and (proof/forward? row) (not (boxed-bindings node)))
           (put parents node [path (args 0)])
           (and (or (verifier/arithmetic op) (verifier/comparison op))

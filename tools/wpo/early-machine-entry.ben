@@ -1,21 +1,7 @@
 # AI-authored live adapter for one independently verified Stage 1 scalar loop.
-(import ./early-machine :as machine)
+(import ./early-machine-region :as region)
 (import ./early-machine-c :as emitter)
 (import ./early-inline-tail :as identity)
-(import ./early-verify :as verifier)
-
-(def- forwards {:bind true :read true :move true :phi true})
-(def- control {:branch true :jump true :return true})
-
-(defn- storage-for [row required]
-  (def op (row :op))
-  (def literal-number (and (= :const op) (number? (row :literal))))
-  (cond
-    (control op) nil
-    (or (verifier/arithmetic op) literal-number) :number
-    (not (required (row :id))) :boxed
-    (or (= :param op) (forwards op)) :number
-    (error :machine-entry-nonnumeric)))
 
 # The live loader supplies -O2 and disables fast math and FP contraction.
 # On these Clang targets the emitter's FENV_ACCESS pragma also preserves
@@ -91,31 +77,35 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
    supplies the paired disassembly, original-PC poll map, and the validated
    demand closure over this graph. Numeric parameters get runtime guards.
    Returns nil on backend refusal.`
-  [graph reference polls required]
+  [batch graph reference polls required &opt costs]
   (try
     (do
       (unless (and (not (empty? polls)) (empty? (reference :constants)))
         (break nil))
       (def rows (graph :values))
-      (def storage (map |(storage-for $ required) rows))
-      (def args (array/new-filled (reference :arity) nil))
-      (def numeric @{})
-      (def decisions @[])
+      (def path (graph :path))
+      (def guarded @[])
       (each row rows
-        (def {:id id :op op} row)
-        (when (= :param op)
-          (def index (row :index))
-          (put args index [(storage id) [:arg index]]))
-        (when (verifier/binary? op) (put numeric id true))
-        (when (= :phi op)
-          (array/push decisions {:value id :storage (storage id)})))
-      (def lowered (machine/lower graph storage
-                     {:entry {:abi :private-ssa :args (tuple #@args) :result [:number :result]}
-                      :numeric-ops numeric :polls polls
-                      :poll-abi {:abi :deferred-vm-poll :clobbers []}}))
+        (when (and (= :param (row :op)) (required (row :id)))
+          (array/push guarded (row :id))))
+      (def metadata {path {:polls polls :poll-abi {:abi :deferred-vm-poll :clobbers []}}})
+      (def planned (region/lower-guarded batch path (tuple #@guarded) metadata costs))
+      (unless (planned :ok) (break nil))
+      (def selection (planned :selection))
+      (def storage (get-in selection [:storage path]))
+      (def lowered (get-in planned [:functions path]))
       (def emitted (emitter/emit-one lowered nil true))
       (unless (emitted :ok) (break nil))
-      (def path (graph :path))
+      # Check the actual private ABI, independently of the cut's claims.
+      (def decisions @[])
+      (unless (= (reference :arity) (length (emitted :args))) (break nil))
+      (each row rows
+        (def {:id id :op op} row)
+        (when (and (= op :param)
+                   (not= (if (required id) :number :boxed) ((emitted :args) (row :index))))
+          (error :machine-entry-guard))
+        (when (= :phi op)
+          (array/push decisions {:value id :storage (storage id)})))
       (def sites (emitted :sites))
       (def expected (map (fn [[edge pc]] {:kind :poll :path path :edge edge :pc pc}) (pairs polls)))
       (unless (and (= [path] (emitted :paths))
@@ -123,5 +113,7 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
         (break nil))
       {:c (string supported-c "\n" (emitted :c) "\n" (identity/c-definition "loop" reference)
                   guards-c)
+       :selection {:planner :guarded-global :cost (selection :cost)
+                   :conversions (selection :conversions) :signature (get-in selection [:signatures path])}
        :representations (tuple #@decisions)})
     ([_] nil)))
