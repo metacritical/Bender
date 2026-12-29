@@ -310,6 +310,10 @@ test-wpo-scalar-cfg: $(NATIVE_TEST_RUNTIME)
 bench-wpo-feedback: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_feedback.py $(ARGS)
 
+.PHONY: test-wpo-read-feedback
+test-wpo-read-feedback: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B test/wpo-read-feedback.py
+
 .PHONY: test-wpo-profile-v2
 test-wpo-profile-v2: $(NATIVE_TEST_RUNTIME)
 	CC='$(HOSTCC)' sh test/wpo-profile-v2.sh

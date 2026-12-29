@@ -1067,6 +1067,7 @@ typedef struct {
     Bender sig;
     BenderArray *edges;
     BenderArray *receivers;
+    BenderArray *read_lengths;
     BenderArray *pce;
     /* AI-authored (P10 Phase C): param masks accumulated in the cache line
      * (exact every call, OR-flushed to pa on eviction). */
@@ -1150,6 +1151,11 @@ static void bender_profile_cache_fill(BenderTable *pt, BenderFuncDef *def, Bende
         c->edges = bender_checktype(edge, BENDER_ARRAY) ? bender_unwrap_array(edge) : NULL;
         edge = bender_table_get(e, bender_ckeywordv("receivers"));
         c->receivers = bender_checktype(edge, BENDER_ARRAY) ? bender_unwrap_array(edge) : NULL;
+        c->read_lengths = NULL;
+        if (bender_vm.profile_wpo) {
+            edge = bender_table_get(e, bender_ckeywordv("wpo-lengths"));
+            if (bender_checktype(edge, BENDER_ARRAY)) c->read_lengths = bender_unwrap_array(edge);
+        }
         edge = bender_table_get(e, bender_ckeywordv("calledges"));
         c->pce = bender_checktype(edge, BENDER_ARRAY) ? bender_unwrap_array(edge) : NULL;
     }
@@ -1844,19 +1850,27 @@ static void bender_profile_receiver(BenderFunction *func, int32_t pc, Bender rec
     if (!bender_profile_event_sampled()) return;
     BenderProfileCache *hit = bender_profile_hit(func);
     BenderArray *sites = NULL;
+    BenderArray *sizes = NULL;
     if (NULL != hit) {
         sites = hit->receivers;
+        sizes = hit->read_lengths;
     } else {
         BenderTable *entry = bender_profile_lookup(func);
         if (NULL != entry) {
             Bender field = bender_table_get(entry, bender_ckeywordv("receivers"));
             if (bender_checktype(field, BENDER_ARRAY)) sites = bender_unwrap_array(field);
+            if (bender_vm.profile_wpo) {
+                field = bender_table_get(entry, bender_ckeywordv("wpo-lengths"));
+                if (bender_checktype(field, BENDER_ARRAY)) sizes = bender_unwrap_array(field);
+            }
         }
     }
     if (NULL != sites && sites->count == func->def->bytecode_length) {
         uint32_t mask = (uint32_t) bender_unwrap_integer(sites->data[pc]);
         mask |= 1u << (uint32_t) bender_type(receiver);
         sites->data[pc] = bender_wrap_integer((int64_t) mask);
+        if (sizes && sizes->count == 3 * sites->count)
+            bender_profile_wpo_read(sizes, pc, func->def->bytecode[pc], receiver);
     }
 }
 

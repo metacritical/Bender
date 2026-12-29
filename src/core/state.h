@@ -614,6 +614,7 @@ uint64_t bender_poll_v2_generation_issue(void);
 void bender_profile_start(void);
 BENDER_API void bender_profile_wpo_start(void);
 void bender_profile_wpo_snapshot(BenderTable *entry, const BenderFuncDef *def);
+void bender_profile_wpo_read(BenderArray *sizes, int32_t pc, uint32_t word, Bender receiver);
 void bender_profile_wpo_export(BenderTable *info, BenderTable *entry);
 uint64_t bender_profile_wpo_checksum(const BenderBuffer *buf);
 void bender_profile_wpo_record(BenderTable *rec);

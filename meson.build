@@ -817,6 +817,7 @@ install_data(
   'tools/loop-executor-tvec.ben',
   'tools/loop-executor-record.ben',
   'tools/loop-executor-index-tail.ben',
+  'tools/loop-executor-read.ben',
   'tools/native-main-select.ben',
   'tools/native-numeric-loop.ben',
   'tools/native-tuple-read.ben',

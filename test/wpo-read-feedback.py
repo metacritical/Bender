@@ -1,0 +1,68 @@
+"""AI-authored linked VM training, native read execution and recovery checks."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+BENDER = ROOT / "build/bender"
+SOURCE = ROOT / "test/fixtures/wpo-read-feedback.ben"
+
+
+def check(base):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("BENDER_")}
+    env.update(XDG_CACHE_HOME=str(base / "cache"), BENDER_JIT="off",
+               BENDER_WPO_SITES="1", BENDER_WPO_PGO="1", BENDER_WPO_SCALAR="1",
+               BENDER_AUTO_PGO_MIN_CALLS="1", BENDER_WPO_DIRECT="1",
+               BENDER_WPO_INCREMENTAL="0", BENDER_NATIVE_EXECUTORS="1")
+    exe = base / "app"
+
+    def run(*args, **options):
+        result = subprocess.run(args, cwd=base, stdin=subprocess.DEVNULL, capture_output=True,
+                                env={**env, **options}, timeout=120)
+        if result.returncode:
+            raise RuntimeError((args, result.stdout, result.stderr))
+        return result.stdout
+
+    def build(hints, **settings):
+        run(BENDER, "--aot", SOURCE, "--native", "--native-telemetry", "--no-jit",
+            "-o", exe, **settings)
+        code = (base / "app-native/native.c").read_text()
+        assert code.count("WPO trained read") == hints, code.count("WPO trained read")
+
+    def oracle(mode):
+        return run(BENDER, "--no-jit", SOURCE, mode, BENDER_NO_PROFILE="1")
+
+    def profile(mode):
+        work = base / "out.json"
+        assert run(exe, "--work-profile", work, mode, BENDER_NO_PROFILE="1") == oracle(mode)
+        data = json.loads(Path(str(work) + ".sites.json").read_text())
+        assert data["dropped"] == data["truncated"] == 0
+        rows = [r for r in data["sites"] if r["name"] == "read-loop"]
+        return tuple(sum(row[k] for row in rows) for k in
+                     ("trained_read_hits", "trained_read_misses", "byte_reads"))
+
+    build(0)
+    assert profile("train") == (0, 0, 1200)
+    for mode, hints in [("train", 3), ("buf", 3), ("mixed", 0), ("vary", 0)]:
+        assert run(exe, mode, BENDER_WPO_TRAIN_VM="1") == oracle(mode)
+        build(hints)
+        if hints:
+            own = profile(mode)
+            other = profile("buf" if mode == "train" else "train")
+            assert own == (1200, 0, 0), own
+            assert other[:2] == (0, 1200), other
+        hits, misses, byte_reads = profile("held")
+        assert byte_reads > 0 and bool(hits) == bool(misses) == bool(hints)
+        assert run(exe, "held", BENDER_NO_PROFILE="1", BENDER_NATIVE_FORCE_DEOPT="1",
+                   BENDER_NATIVE_NO_CONTINUATION="1") == oracle("held")
+        print(mode, "held-out hits/misses/ordinary byte reads:", hits, misses, byte_reads)
+    build(0, BENDER_NATIVE_BYTE_READ="0", BENDER_NATIVE_TRAINED_READ="0")
+    assert profile("held") == (0, 0, 0)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+        check(Path(directory))

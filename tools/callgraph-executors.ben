@@ -730,6 +730,7 @@
                      :native-typed-array-slots (if typed-kinds (get typed-kinds id) nil)
                      :native-call-targets (vm-call-targets id ffi-alias-names)
                      :native-wpo-branches (get-in observations [id :likely])
+                     :native-wpo-reads (get-in observations [id :reads])
                     :native-wpo-unboxed (if unboxed
                       (((unboxed 'boxed) :value) (get unboxed-sites id)))
                     :native-wpo-direct (if wpo-direct

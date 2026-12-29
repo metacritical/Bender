@@ -87,6 +87,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/sa-types.ben
 BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
 	tools/loop-executor-index-tail.ben \
+	tools/loop-executor-read.ben \
 	tools/aot-wpo-feedback.ben \
 	tools/aot-compile-driver.ben \
 	tools/aot-compile-planner.ben \

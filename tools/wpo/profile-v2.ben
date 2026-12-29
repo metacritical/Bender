@@ -9,6 +9,8 @@
 (def- tags [:number :nil :boolean :fiber :string :symbol :keyword :array :tuple
             :table :struct :buffer :function :cfunction :abstract :pointer])
 (defn- tags? [v limit] (and (indexed? v) (<= (length v) limit) (all |(has-value? tags $) v)))
+(def- indexed-tags {:array true :tuple true :string true :symbol true :keyword true :buffer true})
+(def- read-ops {'get true 'geti true 'in true 'inim true})
 
 (defn validate [info]
   (def {:words words :edges edges :calledges calls :receivers receivers
@@ -25,6 +27,19 @@
   (each v receivers
     (valid (or (nil? v) (and (tags? v (length tags))
                             (= (length v) (length (distinct v))) (not (empty? v))))))
+  # Sparse, ordered original PCs. A missing length field is an older v2
+  # profile, with no permission to nominate a speculative read.
+  (def lengths (get info :lengths []))
+  (valid (and (indexed? lengths) (<= (length lengths) n)))
+  (var previous -1)
+  (each row lengths
+    (valid (sized? row 4))
+    (def [pc hits lo hi] row)
+    (valid (and (count? pc (dec n)) (> pc previous)
+                (counter? hits) (pos? hits) (counter? hi) (count? lo hi)
+                (or (> hits 1) (= lo hi))
+                (receivers pc) (some indexed-tags (receivers pc))))
+    (set previous pc))
   (each edge calls
     (valid (or (nil? edge) (= edge :open)
                (and (sized? edge 3) (string? (edge 0)) (not (empty? (edge 0)))
@@ -48,6 +63,7 @@
 (defn project [info]
   (validate {:words (info :wpo-words) :edges (info :edges) :calledges (info :calledges)
              :receivers (info :receivers) :signatures (info :signatures)
+             :lengths (get info :wpo-lengths [])
              :sampled (info :sampled)
              :calls (info :calls) :codegen (get info :codegen 0) :training (info :wpo-training)}))
 
@@ -84,8 +100,24 @@
       (= 'jmp op) (when (pos? no) (set coherent false))
       (pos? (+ yes no)) (set coherent false)))
   (unless coherent (break nil))
+  (def candidates @[])
+  (each [pc hits lo hi] (get info :lengths [])
+    (def ins (code pc))
+    (def tags-at-site (receivers pc))
+    (unless (read-ops (ins 0)) (set coherent false))
+    # A fixed size can fold an immediate bounds check. For a dynamic
+    # index guard against the observed bound as well as the live length.
+    (when (and (= :vm (info :training)) (<= 64 hits) (< hits site-max)
+               (= lo hi) (pos? lo) (= 1 (length tags-at-site))
+               (or (has-value? '[get in] (ins 0))
+                   (and (has-value? '[geti inim] (ins 0)) (< (ins 3) lo))))
+      (array/push candidates [(- hits) pc (first tags-at-site) lo])))
+  (unless coherent (break nil))
+  (def reads @{})
+  (each [cost pc tag size] (take 4 (sort candidates))
+    (put reads pc {:type tag :length size :attempts (- cost)}))
   # The capped total is only a lower bound. Keep the raw count in the
   # handoff, but omit that slot from the continuation planner's input.
   (def calledges (map |(if (and (indexed? $) (= site-max ($ 1))) nil $) observed-calls))
-  {:likely likely :calledges calledges :training (info :training)
+  {:likely likely :reads reads :calledges calledges :training (info :training)
    :signatures (info :signatures) :receivers receivers :edges (info :edges)})
