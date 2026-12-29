@@ -1617,7 +1617,7 @@ BENDER_CORE_FN(os_posix_fork,
 #endif
 #if defined(BENDER_EV) && !defined(BENDER_PLAN9)
     int fork_errno = errno;
-    if (!result) bender_ev_fork_child();
+    if (!result) bender_ev_fork_child(1);
     if (sigprocmask(SIG_SETMASK, &fork_previous, NULL))
         bender_panic("could not restore signals at fork");
     errno = fork_errno;

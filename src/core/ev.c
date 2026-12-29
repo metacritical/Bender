@@ -4041,11 +4041,12 @@ void bender_ev_fork_prepare(void) {
     }
 }
 
-void bender_ev_fork_backend(void) {
+void bender_ev_fork_backend(int prepared) {
     sigset_t all, previous;
     sigfillset(&all);
     bender_assert(!sigprocmask(SIG_BLOCK, &all, &previous), "block signals at fork");
-    bender_ev_fork_prepare();
+    /* After a prepared fork, new events in the shared pipe belong to the parent. */
+    if (!prepared) bender_ev_fork_prepare();
     BenderEvq *inherited = (BenderEvq *) bender_vm.p2_evq;
     bender_ev_cleanup_selfpipe();
 #ifdef BENDER_EV_EPOLL

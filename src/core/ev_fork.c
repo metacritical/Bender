@@ -29,8 +29,8 @@ void bender_ev_fork_check(void) {
         if (s->fork_watcher)
             bender_panic("cannot fork with a live filewatch; create watchers after fork");
 }
-void bender_ev_fork_child(void) {
-    bender_ev_fork_backend();
+void bender_ev_fork_child(int prepared) {
+    bender_ev_fork_backend(prepared);
     for (BenderStream *s = bender_fork_streams; s; s = s->fork_next) {
         if (s->flags & (BENDER_STREAM_CLOSED | BENDER_STREAM_UNREGISTERED)) continue;
         bender_ev_fork_register(s, s->fork_level);
