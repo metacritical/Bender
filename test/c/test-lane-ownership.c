@@ -15,6 +15,7 @@
 #include "state.h"
 
 #include "lane-close-overflow.inc"
+#include "lane-exit-overflow.inc"
 
 #if defined(BENDER_LANE_REQUIRE_JIT) && !(defined(BENDER_DIRECT_JIT) && defined(BENDER_JIT_LOOP_PROBE))
 #error "test-lane-jit-teardown needs a direct JIT build with DIRECT_JIT_LOOPS=1"
@@ -254,6 +255,7 @@ static void check_deinit_with_detached_lane(BenderTable *env) {
 
 int main(void) {
     check_lane_close_overflow();
+    check_lane_exit_overflow();
     assert(!bender_init());
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
