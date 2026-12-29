@@ -9,6 +9,7 @@ import statistics
 import sys
 
 import wpo_array_reuse_entry as entry
+import wpo_array_transfer as transfer
 
 
 def unique_object(pairs):
@@ -22,12 +23,16 @@ def unique_object(pairs):
 
 def export(directory, destination, storage=False, results=False, indices=False, variants=False,
            reuse=False, induction=False, nested=False, forward=False, shadow=False, names=False,
-           name_layouts=False, array_induction=False, array_reuse=False, array_reuse_entry=False):
+           name_layouts=False, array_induction=False, array_reuse=False, array_reuse_entry=False,
+           array_transfer=False):
     if array_reuse_entry and any((storage, results, indices, variants, reuse, induction, nested,
-                                  forward, shadow, names, name_layouts, array_induction, array_reuse)):
+                                  forward, shadow, names, name_layouts, array_induction, array_reuse, array_transfer)):
         raise ValueError("array reuse entry qualification requires a separate mode")
-    array_mode = ("array-reuse-entry" if array_reuse_entry else "array-reuse" if array_reuse else
-                  "array-induction" if array_induction else None)
+    if array_transfer and any((storage, results, indices, variants, reuse, induction, nested,
+                               forward, shadow, names, name_layouts, array_induction, array_reuse)):
+        raise ValueError("array transfer qualification requires a separate mode")
+    array_mode = ("array-transfer" if array_transfer else "array-reuse-entry" if array_reuse_entry else
+                  "array-reuse" if array_reuse else "array-induction" if array_induction else None)
 
     def read(path):
         return json.loads((directory / path).read_text(),
@@ -62,6 +67,8 @@ def export(directory, destination, storage=False, results=False, indices=False, 
         result_panels(build, read("results.json"), None if variants else read("forward.json"), panel)
     elif array_reuse_entry:
         array_reuse_entry_panel(build, read("storage/results.json"), directory / "storage/nbody", panel)
+    elif array_transfer:
+        array_transfer_panels(build, read("storage/results.json"), directory / "storage/fannkuch", panel)
     elif storage or indices or reuse or induction or nested or shadow or array_mode:
         extra = (array_mode.upper().replace("-", "_") if array_mode else
                  "NESTED_SHADOW" if shadow else "VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else
@@ -326,6 +333,22 @@ def array_reuse_entry_panel(build, report, work, panel):
     print("array-reuse-entry-nbody completed reuses", data["events"])
 
 
+def array_transfer_panels(build, report, work, panel):
+    exact_keys(report, {"revision", "platform", "compiler", "sha256", "cc", "workloads",
+                        "build_inputs", "bender_path", "cc_path"}, "array transfer storage report")
+    check_storage_compiler(build, report)
+    if (report["build_inputs"] != build["sha256"]
+            or any(not isinstance(report[key], str) or not report[key].strip() for key in ("cc", "platform"))):
+        raise ValueError("inconsistent array transfer build evidence")
+    exact_keys(report["workloads"], {"fannkuch"}, "array transfer workloads")
+    data = report["workloads"]["fannkuch"]
+    transfer.verify_artifacts(work, data, report["bender_path"], report["cc_path"])
+    label = "array-transfer-fannkuch"
+    for n in transfer.SIZES:
+        panel(label, n, transfer.panel_blocks(data["blocks"], n), data["median_ms"][str(n)], 8)
+    print(label, "copied elements", [(r["arm"], r["n"], r["copied"]) for r in data["probes"]])
+
+
 def storage_panels(build, report, panel, extra=None):
     check_storage_compiler(build, report)
     experiments = (("fannkuch", "S32_FLOW"), ("nbody", "F64_FLOW"), ("k-nucleotide", "TABLE_REUSE"))
@@ -445,6 +468,7 @@ if __name__ == "__main__":
     group.add_argument("--array-induction", action="store_true")
     group.add_argument("--array-reuse", action="store_true")
     group.add_argument("--array-reuse-entry", action="store_true")
+    group.add_argument("--array-transfer", action="store_true")
     group.add_argument("--nested", action="store_true")
     group.add_argument("--shadow", action="store_true")
     group.add_argument("--variants", action="store_true")

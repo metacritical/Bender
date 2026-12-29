@@ -1,0 +1,160 @@
+# AI-authored regressions for the original-PC counted copy proof.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/array-transfer :as transfer)
+(import ../tools/wpo/cfg)
+(start-suite)
+
+(defn assembled [code &opt arity]
+  (asm {:bytecode code :arity (or arity 3)}))
+
+(defn replaced [xs i x]
+  (def copy (array/slice xs))
+  (put copy i x)
+  copy)
+
+(def body '[(lt 4 3 2) (jmpno 4 5) (call1 5 1 3) (put 0 3 5) (addim 3 3 1) (jmp -5)])
+(def program [(tuple 'ldi 3 0) #@body (tuple 'ret 3)])
+(def baseline (disasm (assembled program)))
+(def copy-plan {:src 1 :dst 0 :index 3 :bound 2 :temp 5 :flag 4 :read-poll true})
+(assert (= {1 copy-plan} (transfer/plan baseline)))
+(assert (struct? (get (transfer/plan baseline) 1)) "slot plan is immutable")
+
+# Compile just the canonical first definition, without running the benchmark.
+(def fixture-path (string (module/expand-path "../bench/benchmarksgame/fannkuch.ben" ":cur:/:all:")))
+(def fixture-form (parse (slurp fixture-path)))
+(assert (deep= '(defn count-flips) (slice fixture-form 0 2)))
+(def fixture-env (make-env))
+((compile fixture-form fixture-env fixture-path))
+(def fannkuch (disasm (get-in fixture-env ['count-flips :value])))
+(assert (= {2 copy-plan} (transfer/plan fannkuch)))
+(assert (= {2 copy-plan} (transfer/plan (merge fannkuch {:name "renamed" :source "elsewhere"}))))
+
+(each op '[call1 in get]
+  (def copy (assembled (replaced program 3 (tuple op 5 1 3))))
+  (assert (= {1 (assoc copy-plan :read-poll (= op 'call1))} (transfer/plan (disasm copy))))
+  (def dst @[:old :old :old])
+  (assert (= 2 (copy dst @[:a nil :b] 2)))
+  (assert (deep= @[:a nil :old] dst) "copy uses the same index for the read and store"))
+
+(def entry-copy (assembled [#@body (tuple 'ret 3)] 4))
+(assert (= {0 copy-plan} (transfer/plan (disasm entry-copy))) "entry recurrence includes its synthetic edge")
+(def start-dst @[0 0 0])
+(assert (= 3 (entry-copy start-dst @[7 8 9] 3 1)))
+(assert (deep= @[0 8 9] start-dst) "a copy may start at a nonzero index")
+(assert (= 2 (entry-copy start-dst @[1 2 3] 0 2)))
+(assert (deep= @[0 8 9] start-dst) "a copy may execute zero iterations")
+
+(def same-receiver (replaced program 3 '(call1 5 0 3)))
+(assert (= {1 (assoc copy-plan :src 0)} (transfer/plan (disasm (assembled same-receiver)))))
+(def shared-temp (replaced (replaced same-receiver 3 '(get 4 0 3)) 4 '(put 0 3 4)))
+(def self-copy (assembled shared-temp))
+(assert (= {1 (assoc copy-plan :src 0 :temp 4 :read-poll false)}
+           (transfer/plan (disasm self-copy)))
+        "the compare flag and read temporary can reuse one slot independently of the receivers")
+(def self-array @[1 2 3])
+(assert (= 3 (self-copy self-array nil 3)))
+(assert (deep= @[1 2 3] self-array))
+
+(def branch-entry (assembled ['(jmpno 5 3) '(ldi 3 2) '(jmp 2) '(ldi 3 0) #@body '(ret 3)] 6))
+(assert (= {4 copy-plan} (transfer/plan (disasm branch-entry))) "both incoming index definitions reach the phi")
+(def joined-receiver
+  (assembled ['(jmpno 5 3) '(movn 6 1) '(jmp 2) '(movn 6 4)
+              '(ldi 3 0) #@(replaced body 2 '(in 5 6 3)) '(ret 3)] 6))
+(assert (= {5 (assoc copy-plan :src 6 :read-poll false)} (transfer/plan (disasm joined-receiver)))
+        "a receiver chosen before the loop is stable inside it")
+
+(def second-body (replaced (replaced body 2 '(get 5 0 3)) 3 '(put 1 3 5)))
+(def two-loops ['(ldi 3 0) #@body '(ldi 3 0) #@second-body '(ret 3)])
+(def second-plan (assoc copy-plan :src 0 :dst 1 :read-poll false))
+(assert (= {1 copy-plan 8 second-plan} (transfer/plan (disasm (assembled two-loops)))))
+(assert (= {8 second-plan}
+           (transfer/plan (disasm (assembled (replaced two-loops 5 '(addim 3 3 2))))))
+        "one rejected loop does not suppress a separate proven loop")
+
+# Reassemble each mutation of the canonical copy so its words and decoded
+# rows agree. The separate malformed-input cases below break that agreement.
+(each [offset ins]
+    '[[0 (lte 4 3 2)] [0 (lt 4 2 3)] [0 (lt 4 3 3)]
+      [0 (lt 3 3 2)] [0 (lt 4 3 0)] [0 (lt 4 3 1)] [0 (lt 4 3 4)] [0 (lt 4 3 5)]
+      [0 (lt 0 3 2)] [0 (lt 1 3 2)]
+      [1 (jmpif 4 5)] [1 (jmpno 5 5)] [1 (jmpno 4 4)]
+      [2 (calli 5 1 3)] [2 (geti 5 1 3)] [2 (call1 5 1 2)] [2 (get 5 3 3)]
+      [2 (call1 0 1 3)] [2 (call1 1 1 3)] [2 (call1 2 1 3)] [2 (call1 3 1 3)]
+      [3 (puti 0 3 5)] [3 (put 0 2 5)] [3 (put 0 3 4)] [3 (put 3 3 5)]
+      [4 (subim 3 3 1)] [4 (addim 3 3 0)] [4 (addim 3 3 2)] [4 (addim 3 3 -1)]
+      [4 (addim 3 2 1)] [4 (addim 4 3 1)] [5 (jmp -4)] [5 (jmp 1)]]
+  (def changed (disasm (assembled (replaced (fannkuch :bytecode) (+ 2 offset) ins) 2)))
+  (assert (cfg/build changed))
+  (assert (= {} (transfer/plan changed)) (string "reject changed loop row " (describe ins))))
+
+# The raw predecessor check applies to every interior PC, including dead edges.
+(for inside 1 6
+  (def jump (tuple 'jmpif 5 (+ inside 1)))
+  (def changed (disasm (assembled ['(ldi 3 0) jump #@body '(ret 3)] 6)))
+  (assert (= {} (transfer/plan changed)) (string "external entry at interior offset " inside)))
+(def dead-edge (disasm (assembled [#@program '(jmp -4)])))
+(assert (not (get-in (cfg/build dead-edge) [:reachable 8])))
+(assert (= {} (transfer/plan dead-edge)) "a dead predecessor still targets the store")
+(assert (= {} (transfer/plan (disasm (assembled ['(jmp 7) #@body '(ret 3)]))))
+        "unreachable counted copy")
+
+# The fused call adds one argument to any pending VM arguments.
+(assert (= {} (transfer/plan (disasm (assembled ['(ldi 3 0) '(push 0) #@body '(ret 3)]))))
+        "preexisting pending argument")
+(assert (= {} (transfer/plan
+                (disasm (assembled ['(ldi 3 0) '(jmpno 5 2) '(push 0) #@body '(ret 3)] 6))))
+        "conditionally pending argument")
+
+(defn altered [d field pc value]
+  (assoc d field (replaced (d field) pc value)))
+
+(each bad [(altered fannkuch :bytecode 4 '(call1 5 0 3))
+           (altered fannkuch :bytecode-words 4 (+ ((fannkuch :bytecode-words) 4) 128))
+           (altered fannkuch :bytecode 26 '(ret 4))
+           (altered fannkuch :bytecode-words 26 4)
+           (-> fannkuch (altered :bytecode 26 '(ret 99)) (altered :bytecode-words 26 0x6303))
+           (assoc fannkuch :bytecode-words (slice (fannkuch :bytecode-words) 0 26))
+           (assoc fannkuch :slotcount 5)
+           (assoc fannkuch :slotcount 65536)
+           (assoc fannkuch :arity 1)
+           (assoc fannkuch :structarg true)
+           (assoc fannkuch :flags (bor (fannkuch :flags) 0x20000))
+           (assoc fannkuch :flags (bor (fannkuch :flags) 0x8000000))
+           (assoc fannkuch :defs [{:environments [-1]}])
+           (assoc fannkuch :defs [{:environments [0]}])
+           (assoc fannkuch :environments [256])
+           (table/setproto @{} (merge @{} fannkuch))]
+  (assert (= {} (transfer/plan bad)) "reject malformed or unsafe original evidence"))
+
+(def dead-word (disasm (assembled [#@program '(retn)])))
+(assert (= {1 copy-plan} (transfer/plan dead-word)))
+(assert (= {} (transfer/plan (altered dead-word :bytecode-words 8 127)))
+        "CFG validates even an unreachable instruction outside the loop")
+
+# Reject malformed abstract containers and leaves before operations such as
+# the record's field lookup can run.
+(def fake-table ((record/define "TransferDefinition" ['bytecode 'bytecode-words])
+                 (baseline :bytecode) (baseline :bytecode-words)))
+(def fake-array ((record/define "TransferSeries" ['value]) (baseline :bytecode)))
+(def fake-number ((record/define "TransferNumber" ['value]) 3))
+(def fake-symbol ((record/define "TransferSymbol" ['value]) 'lt))
+(assert (and (abstract? fake-table) (abstract? fake-array)
+             (abstract? fake-number) (abstract? fake-symbol)))
+(each bad [nil 0 [] fake-table
+           (assoc baseline :bytecode fake-array)
+           (assoc baseline :bytecode-words fake-array)
+           (assoc baseline :environments fake-array)
+           (assoc baseline :environments [fake-number])
+           (assoc baseline :defs [fake-table])
+           (assoc baseline :defs [{:environments fake-array}])
+           (assoc baseline :defs [{:environments [fake-number]}])
+           (assoc baseline :constants fake-array)
+           (assoc baseline :slotcount fake-number)
+           (assoc baseline :flags fake-number)
+           (altered baseline :bytecode 1 fake-array)
+           (altered baseline :bytecode 1 (tuple fake-symbol 4 3 2))
+           (altered baseline :bytecode 1 (tuple 'lt 4 fake-number 2))
+           (altered baseline :bytecode-words 1 fake-number)]
+  (assert (= {} (transfer/plan bad)) "reject nonconcrete proof input"))
+
+(end-suite)
