@@ -21,6 +21,7 @@ PAIRS = 8
 # Fixed held-out inputs, sized using historical Game timings. The check inputs
 # and their independent output fixtures come from the canonical Game runner.
 SIZES = {"nbody": 110_000, "mandelbrot": 768, "spectralnorm": 512}
+LARGE = {"nbody": 900_000, "mandelbrot": 1536, "spectralnorm": 1792}
 REQUIRED = {"nbody": {"advance"}, "mandelbrot": {"mandel-iter"}, "spectralnorm": {"Au", "Atu"}}
 FORCED = {"BENDER_NATIVE_FORCE_DEOPT": "1", "BENDER_NATIVE_NO_CONTINUATION": "1"}
 
@@ -92,12 +93,12 @@ def probe_receipt(path, plan, workload):
     }
 
 
-def qualify(run, out, name, verify_only, receipt):
+def qualify(run, out, name, verify_only, receipt, sizes):
     case = game_case(name)
     check_size, = case.args
     args_by_size = {"check": [check_size]}
     if not verify_only:
-        args_by_size["held_out"] = [str(SIZES[name])]
+        args_by_size["held_out"] = [str(sizes[name])]
 
     oracle = {}
     receipt.update(
@@ -156,7 +157,7 @@ def qualify(run, out, name, verify_only, receipt):
     return commands, oracle.get("held_out")
 
 
-def measure(out, verify_only):
+def measure(out, verify_only, large=False):
     settings = dict(BENDER_JIT="off", BENDER_NO_PROFILE="1", BENDER_LANES="0",
                     BENDER_NUM_THREADS="1", BENDER_NATIVE_LOOP_STRIP="1",
                     BENDER_TOOLS=str(ROOT / "tools"), XDG_CACHE_HOME=str(out / "cache"), LC_ALL="C")
@@ -182,7 +183,7 @@ def measure(out, verify_only):
         compiler_sha256=sha256(BENDER.read_bytes()), platform=platform.platform(),
         logical_cpus=os.cpu_count(), workers=1, env=settings, forced_env=FORCED,
         metric="Fresh-process wall time, including output capture; on/off ratio (lower is faster)",
-        planned_pairs=0 if verify_only else PAIRS, verify_only=verify_only,
+        planned_pairs=0 if verify_only else PAIRS, verify_only=verify_only, large=large,
         status="qualifying", workloads={},
     )
 
@@ -197,7 +198,7 @@ def measure(out, verify_only):
         case_out = out / name
         case_out.mkdir()
         receipt = report["workloads"][name] = {}
-        qualified[name] = qualify(run, case_out, name, verify_only, receipt)
+        qualified[name] = qualify(run, case_out, name, verify_only, receipt, LARGE if large else SIZES)
         save()
 
     if not verify_only:
@@ -240,8 +241,9 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, required=True, help="empty directory for images and receipts")
     parser.add_argument("--verify-only", action="store_true",
                         help="build both image pairs and verify canonical check inputs without timing")
+    parser.add_argument("--large", action="store_true", help="use larger held-out inputs to reduce startup noise")
     args = parser.parse_args(argv)
-    measure(args.out.resolve(), args.verify_only)
+    measure(args.out.resolve(), args.verify_only, args.large)
 
 
 if __name__ == "__main__":
