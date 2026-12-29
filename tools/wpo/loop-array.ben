@@ -189,7 +189,7 @@ static inline int nx_loop_array_index(Bender value) {
            (out "  " dst " = bender_wrap_integer(" (get-in access [:layout :width]) ");")
            (do
              (def index-slot (access :index-slot))
-             (def index (string "index" (or index-guard k)))
+             (def index (string "index" (if index-guard index-guard k)))
              (when index-slot
                (if index-guard
                  (out "  /* WPO loop array reused index guard at PC " k " from PC " index-guard ". */")

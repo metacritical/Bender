@@ -1,6 +1,8 @@
 #!/bin/sh
 # AI-authored native differential. From a built checkout with native executors,
 # a C compiler and Python 3, run sh test/wpo-loop-array.sh.
+# Set BENDER_LOOP_ARRAY_BASELINE to a checkout of 6a1f230e2 to also check
+# that loading the loop-array modules leaves the disabled-mode gensym unchanged.
 set -eu
 
 bender=${BENDER_BIN:-./build/bender}
@@ -23,6 +25,24 @@ export LC_ALL=C BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_SCHED_FAIRTICK=0
 export BENDER_QUANTUM_REFILL=0 BENDER_WPO_SCALAR=0 BENDER_WPO_PGO=0
 export BENDER_NATIVE_EXECUTORS=1 XDG_CACHE_HOME="$root/cache"
 export BENDER_TOOLS="${BENDER_TOOLS:-$PWD/tools}"
+
+if [ -n "${BENDER_LOOP_ARRAY_BASELINE:-}" ]; then
+    probe_bender=$(command -v "$bender")
+    case "$probe_bender" in
+        /*) ;;
+        *) probe_bender="$PWD/$probe_bender" ;;
+    esac
+    # The emitter imports the proof. Use the same CLI to load both trees.
+    gensym_probe() (
+        CDPATH= cd "$1"
+        BENDER_TOOLS="$PWD/tools" BENDER_WPO_LOOP_ARRAY=1 BENDER_WPO_LOOP_INDEX_REUSE=0 \
+            "$probe_bender" --no-jit -e '(do (require "./tools/wpo/loop-array") (print (gensym)))' </dev/null
+    )
+    gensym_probe "$PWD" >"$root/current.gensym"
+    gensym_probe "$BENDER_LOOP_ARRAY_BASELINE" >"$root/baseline.gensym"
+    test -s "$root/current.gensym"
+    diff -u "$root/baseline.gensym" "$root/current.gensym"
+fi
 
 for mode in unset off on reuse; do
     mkdir -p "$root/$mode"
