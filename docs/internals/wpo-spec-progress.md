@@ -23,6 +23,28 @@ make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 bench-wpo-layout ARGS="--poll-view --
 python3 -B bench/wpo_layout_report.py ../poll-view/results.json ../poll-view.csv
 ```
 
+## Transitive calls in the portable backend
+
+The AI-authored `early-call-tokens.ben` computes an ordered suffix of
+boxed closure arguments for each function in a closed lexical region.
+`token-contract` identifies local constructors in SSA order followed by
+each child's suffix. `lower-guarded-calls-with-tokens` checks the entire
+mapping against the current storage plan before forwarding the arguments.
+It recomputes live GC roots at each call. The C executor checks actual
+closure identity before reserving that call's poll.
+
+The private ABI requires a provider of rooted closures that can preserve
+every constructor's effects and ordering. A single token cannot replace
+distinct identities across repeated activations. The live entry policy
+is unchanged. To check the offline provider, both branches of a three-level
+call chain, and rollback on late identity and poll failures, run:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-global-call test-wpo-machine-c test-install-aot
+```
+
 ## Evidence and limits
 
 * **Contracts.** [Function specs and replay](../clj-spec.md#function-contracts-and-replay)

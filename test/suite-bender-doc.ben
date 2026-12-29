@@ -297,6 +297,8 @@
        ["wpo-variants-5a838bc32.csv" "bench/results/wpo-variants-5a838bc32.csv"]
        ["wpo-layout-650d0849f.csv" "bench/results/wpo-layout-650d0849f.csv"]
        ["wpo-local-507d264e5.csv" "bench/results/wpo-local-507d264e5.csv"]
+       ["wpo-poll-a585943dc.csv" "bench/results/wpo-poll-a585943dc.csv"]
+       ["wpo-forward-ce360f5d2.csv" "bench/results/wpo-forward-ce360f5d2.csv"]
        ["wpo-modes-28ca40431.csv" "bench/results/wpo-modes-28ca40431.csv"]
        ["wpo-mixed-28ca40431.csv" "bench/results/wpo-mixed-28ca40431.csv"]
        ["wpo-induction-41dc33f94.csv" "bench/results/wpo-induction-41dc33f94.csv"]
@@ -340,6 +342,8 @@
               "href=\"wpo-variants-5a838bc32.csv\"" "id=\"alternate-receiver-layouts\"" "22.41"
               "href=\"wpo-layout-650d0849f.csv\"" "id=\"reusing-checks-and-vector-reads\"" "10.2070"
               "href=\"wpo-local-507d264e5.csv\"" "id=\"keeping-loop-slots-in-c-locals\"" "7.8825"
+              "href=\"wpo-poll-a585943dc.csv\"" "id=\"scheduler-checks-in-array-loops\"" "7.7390"
+              "href=\"wpo-forward-ce360f5d2.csv\"" "117.83"
               "href=\"wpo-reuse-ed247de2e.csv\"" "708.33"
               "href=\"wpo-modes-28ca40431.csv\"" "id=\"vm-and-native-feedback-on-held-out-inputs\"" "278.04"
               "href=\"wpo-mixed-28ca40431.csv\"" "2,015,625"

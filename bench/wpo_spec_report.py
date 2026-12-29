@@ -7,11 +7,11 @@ import statistics
 
 
 def export(directory, destination, storage=False, results=False, indices=False, variants=False,
-           reuse=False, induction=False, nested=False):
+           reuse=False, induction=False, nested=False, forward=False):
     def read(path):
         return json.loads((directory / path).read_text())
 
-    build = read("build.json")
+    build = read("forward.json" if forward else "build.json")
     revision = build["revision"]
     if not revision.startswith(build["compiler"].split("-")[-1]):
         raise ValueError("inconsistent compiler identity")
@@ -30,7 +30,9 @@ def export(directory, destination, storage=False, results=False, indices=False, 
                 rows.append([revision, label, n, block, position, arm, f"{ms:.6f}"])
         print(label, {arm: round(ms, 3) for arm, ms in medians.items()})
 
-    if results or variants:
+    if forward:
+        forward_panel(build, panel)
+    elif results or variants:
         result_panels(build, read("results.json"), None if variants else read("forward.json"), panel)
     elif storage or indices or reuse or induction or nested:
         extra = ("VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else
@@ -44,6 +46,26 @@ def export(directory, destination, storage=False, results=False, indices=False, 
         writer.writerows(rows)
 
 
+def paired(label, n, data, count, panel):
+    blocks = data["blocks_ms"]
+    if set(data["median_ms"]) != {"on", "off"}:
+        raise ValueError(f"missing timing arm: {label}")
+    for i, block in enumerate(blocks):
+        if list(block) != (["on", "off"] if i % 2 else ["off", "on"]):
+            raise ValueError(f"unexpected launch order: {label}/{i}")
+    if sum(b["on"] < b["off"] for b in blocks) != data["wins"]:
+        raise ValueError(f"win count mismatch: {label}")
+    panel(label, n, blocks, data["median_ms"], count)
+
+
+def forward_panel(forward, panel):
+    if forward["native_sha256"]["off"] == forward["native_sha256"]["on"]:
+        raise ValueError("expected distinct forwarding builds")
+    if forward["hits"] <= 0 or forward["misses"] < 0 or forward["hits"] + forward["misses"] != 400_000:
+        raise ValueError("incomplete forwarding counts")
+    paired("lexical-forward", 400_000, forward, 10, panel)
+
+
 def result_panels(build, returns, forward, panel):
     variants = forward is None
     if variants != returns.get("variants", False):
@@ -54,20 +76,8 @@ def result_panels(build, returns, forward, panel):
     if returns["sha256"] != build["sha256"]["bender"]:
         raise ValueError("result run used a different compiler")
     if (returns["iterations"] != 2_000_000 or returns["check_size"] != 200_000
-            or returns["builds"]["off"]["native"] == returns["builds"]["on"]["native"]
-            or (not variants and forward["native_sha256"]["off"] == forward["native_sha256"]["on"])):
+            or returns["builds"]["off"]["native"] == returns["builds"]["on"]["native"]):
         raise ValueError("expected distinct native builds and the checked workload sizes")
-
-    def paired(label, n, data, count):
-        blocks = data["blocks_ms"]
-        if set(data["median_ms"]) != {"on", "off"}:
-            raise ValueError(f"missing timing arm: {label}")
-        for i, block in enumerate(blocks):
-            if list(block) != (["on", "off"] if i % 2 else ["off", "on"]):
-                raise ValueError(f"unexpected launch order: {label}/{i}")
-        if sum(b["on"] < b["off"] for b in blocks) != data["wins"]:
-            raise ValueError(f"win count mismatch: {label}")
-        panel(label, n, blocks, data["median_ms"], count)
 
     for layout in ("f64", "f32", "array"):
         counters = returns["probes"][layout]
@@ -78,16 +88,14 @@ def result_panels(build, returns, forward, panel):
         if not valid:
             raise ValueError(f"missing execution or refusal evidence: {layout}")
         prefix = "vector-variants-" if variants else "spec-result-"
-        paired(prefix + layout, returns["iterations"], returns["panels"][layout], 8)
+        paired(prefix + layout, returns["iterations"], returns["panels"][layout], 8, panel)
     if variants:
         names = returns["probes"]
         root = names["f64"]["strip"]
         if names["f32"]["strip"] != root + "_alternate" or names["array"]["strip"] != root + "_ordinary":
             raise ValueError("layout execution counters do not identify the same header")
         return
-    if forward["hits"] <= 0 or forward["misses"] < 0 or forward["hits"] + forward["misses"] != 400_000:
-        raise ValueError("incomplete forwarding counts")
-    paired("lexical-forward", 400_000, forward, 10)
+    forward_panel(forward, panel)
 
 
 def storage_panels(build, report, panel, extra=None):
@@ -159,6 +167,7 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--storage", action="store_true")
     group.add_argument("--results", action="store_true")
+    group.add_argument("--forward", action="store_true")
     group.add_argument("--indices", action="store_true")
     group.add_argument("--reuse", action="store_true")
     group.add_argument("--induction", action="store_true")

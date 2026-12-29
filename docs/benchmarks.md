@@ -305,12 +305,20 @@ on. With cached descriptor checks (`8560464c4`) it took 33.23 and
 58.25 ms. The repeat at `66680aa1b` took 32.51 and 57.98 ms. Forwarding
 lost all ten alternating pairs in each run and remains off by default.
 
+At `ce360f5d2` the AI-authored cache reused a negative child lookup
+after checking the registry generation under lock. It again forwarded
+400,000 calls with zero misses. Medians were 32.54 ms off and 56.72 ms
+on. The single win in ten pairs came when the off build took 117.83 ms;
+the other nine off launches all finished in under 37 ms.
+[Download these 20 launches](../bench/results/wpo-forward-ce360f5d2.csv).
+
 [Download the 68 launches at 66680aa1b](../bench/results/wpo-results-66680aa1b.csv).
 Reproduce with Apple Clang and Python 3 from a clean checkout:
 
 ```sh
 python3 -B test/wpo-spec-clean.py --results --measure --out ../spec-results
 python3 -B bench/wpo_spec_report.py --results ../spec-results ../spec-results.csv
+python3 -B bench/wpo_spec_report.py --forward ../spec-results ../forward.csv
 ```
 
 ## Alternate receiver layouts
@@ -497,6 +505,22 @@ make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--local-frame 
 python3 -B bench/wpo_layout_report.py ../local-run/results.json ../local.csv
 xcrun llvm-objdump -d --disassemble-symbols=_nx_1 ../local-run/reuse ../local-run/local
 ```
+
+## Scheduler checks in array loops
+
+The AI-run follow-up at `a585943dc` kept the same local slots and index
+checks in both experimental builds. With time slicing off, borrowing
+the scheduler addresses once per invocation changed the short median
+from 12.803 to 12.775 ms (27/48 wins) and the long median from 7.7325
+to 7.7390 ms (23/48). Ordinary WPO took 17.2755 and 8.3925 ms; C took
+1.7550 and 3.9015 ms. The linked ARM64 executor still called
+`bender_native_poll_visible` on every backedge. This comparison measures
+a helper call with cached addresses. Separate linked tests exercised
+quantum debits, suspension and refused access to scheduler state.
+[Download all 384 timings](../bench/results/wpo-poll-a585943dc.csv).
+
+To reproduce at that revision, use the local-slot build above with
+`--poll-view` in place of `--local-frame`, and inspect `local` and `view`.
 
 ## Stage 1 mutual recursion
 
