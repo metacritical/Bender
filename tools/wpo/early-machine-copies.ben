@@ -1,0 +1,203 @@
+# AI-authored raw copy propagation for checked, call-free machine CFGs.
+(import ./early-machine-c-check :as check)
+(import ./early-machine-contract :as contract)
+(import ./early-machine-live :as live)
+
+(def- need contract/need)
+(def- cfg-fields
+  {:version true :entry true :abi true :path true :source true :blocks true
+   :order true :edges true :operands true :branch-hints true})
+(def- block-fields {:id true :edge true :succ true :start true :end true :instructions true})
+(def- instruction-fields {:op true :uses true :defs true :read true :write true :origin true})
+(def- extra-fields
+  {:entry {:abi true :origins true :fixed-defs true}
+   :const {:literal true}
+   :move {} :box-number {} :unbox-number {}
+   :add {:form true} :sub {:form true} :mul {:form true} :div {:form true}
+   :lt {:form true} :eq {:form true} :gt {:form true}
+   :lte {:form true} :gte {:form true} :neq {:form true}
+   :branch {:targets true} :jump {:targets true} :return {:fixed-uses true}
+   :parallel-copy {:moves true}
+   :poll {:abi true :pc true :clobbers true :safepoint true}})
+
+(defn- raw-move? [ins]
+  (and (= :move (ins :op))
+       (= :number (get-in ins [:uses 0 :storage]) (get-in ins [:defs 0 :storage]))))
+
+(defn- checked [lowered]
+  (def path (get-in lowered [:cfg :path]))
+  (check/check (struct path lowered) path))
+
+(defn- eligible? [lowered spend]
+  (def cfg (lowered :cfg))
+  (need (and (contract/known-fields? lowered {:ok true :cfg true :liveness true})
+             (contract/known-fields? cfg cfg-fields)) :machine-copy-shape)
+  (checked lowered)
+  (var found false)
+  (each block (cfg :blocks)
+    (need (contract/known-fields? block block-fields) :machine-copy-shape)
+    (each ins (block :instructions)
+      (spend 1)
+      (def extra (extra-fields (ins :op)))
+      # Also refuse unexpected metadata on otherwise known ops, including
+      # implicit operands or observations the copy analysis doesn't model.
+      (need (and extra (all |(or (instruction-fields $) (extra $)) (keys ins)))
+            :machine-copy-shape)
+      (when (raw-move? ins) (set found true))))
+  found)
+
+(defn- transfer [facts ins spend]
+  (spend 1)
+  (def defs (ins :defs))
+  (when (empty? defs) (break))
+  (def copy? (raw-move? ins))
+  (def dest ((first defs) :id))
+  (def src (when copy? (get-in ins [:uses 0 :id])))
+  (when (= src dest) (break)) # A raw self-copy doesn't change either endpoint.
+  # All definitions kill facts mentioning either endpoint. In particular,
+  # a parallel copy kills all its destinations together and generates no
+  # new facts, irrespective of how its moves will be scheduled.
+  (spend (+ (length defs) (length facts)))
+  (def written @{})
+  (each operand defs (put written (operand :id) true))
+  (each [to from] (pairs facts)
+    (when (or (written to) (written from)) (put facts to nil)))
+  (when copy? (put facts dest src)))
+
+(defn- incoming [preds outgoing spend]
+  (var facts nil)
+  (each pred preds
+    (spend 1)
+    (when-let [out (outgoing pred)]
+      (if facts
+        (do
+          (spend (length facts))
+          (each [to from] (pairs facts)
+            (unless (= from (out to)) (put facts to nil))))
+        (do
+          (spend (length out))
+          (set facts (merge @{} out))))))
+  facts)
+
+(defn- solve [cfg spend]
+  (def {:blocks blocks :entry entry} cfg)
+  (def preds (map (fn [_] @[]) blocks))
+  (eachp [id block] blocks
+    (each succ (block :succ) (array/push (preds succ) id)))
+  (def before (array/new-filled (length blocks) nil))
+  (def after (array/new-filled (length blocks) nil))
+  (def queued @{})
+  (def work @[entry])
+  # Unvisited outputs are top, not the empty set. Once reached, a block's
+  # output can only lose facts; transfer on the original instructions is
+  # monotone. Intersect at joins, including backedges when they are reached.
+  (while (not (empty? work))
+    (def id (array/pop work))
+    (put queued id nil)
+    (def block (blocks id))
+    (def facts (if (= entry id) @{} (incoming (preds id) after spend)))
+    (spend (+ 1 (length facts)))
+    (put before id (table/to-struct facts))
+    (each ins (block :instructions) (transfer facts ins spend))
+    (spend (length facts))
+    (def out (table/to-struct facts))
+    (unless (= out (after id))
+      (put after id out)
+      (each succ (block :succ)
+        (unless (queued succ)
+          (put queued succ true)
+          (array/push work succ)))))
+  before)
+
+(defn- rewrite-uses [cfg before spend]
+  (def operands (cfg :operands))
+  (defn rewrite-block [block]
+    (def entry-facts (before (block :id)))
+    (spend (length entry-facts))
+    (def facts (merge @{} entry-facts))
+    (def rewritten @[])
+    (each ins (block :instructions)
+      (def op (ins :op))
+      (def uses (ins :uses))
+      (spend (length uses))
+      (defn resolve-copy [operand]
+        (var id (operand :id))
+        (while (facts id)
+          (spend 1)
+          (set id (facts id)))
+        (operands id))
+      (def replacement
+        (if (or (empty? facts) (empty? uses) (= :parallel-copy op))
+          ins
+          (let [inputs (tuple #@(map resolve-copy uses))]
+            (cond
+              (= uses inputs) ins
+              (= :return op) (assoc ins :uses inputs
+                                        :fixed-uses [[(first inputs) (get-in ins [:fixed-uses 0 1])]])
+              (assoc ins :uses inputs)))))
+      (array/push rewritten replacement)
+      # Derive facts from the original reads, before any writes.
+      (transfer facts ins spend))
+    (assoc block :instructions (tuple #@rewritten)))
+  (assoc cfg :blocks (tuple #@(map rewrite-block (cfg :blocks)))))
+
+(defn- remove-dead [block outgoing spend]
+  (def instructions (block :instructions))
+  (spend (length outgoing))
+  (def needed @{})
+  (each id outgoing (put needed id true))
+  (def kept @[])
+  (loop [index :down-to [(dec (length instructions)) 0]]
+    (def ins (instructions index))
+    (def {:uses uses :defs defs} ins)
+    (spend (+ 1 (length uses) (length defs)))
+    (unless (and (raw-move? ins)
+                 (let [dest (get-in ins [:defs 0 :id])]
+                   (or (not (needed dest)) (= dest (get-in ins [:uses 0 :id])))))
+      (array/push kept ins)
+      (each operand defs (put needed (operand :id) nil))
+      (each operand uses (put needed (operand :id) true))))
+  (reverse kept))
+
+(defn- reposition [cfg bodies spend]
+  (def blocks (array #@(cfg :blocks)))
+  (def operands (array/new-filled (length (cfg :operands)) nil))
+  (var cursor 0)
+  (each id (cfg :order)
+    (def start cursor)
+    (def instructions @[])
+    (each ins (bodies id)
+      (spend (inc (length (ins :defs))))
+      (each operand (ins :defs) (put operands (operand :id) operand))
+      (array/push instructions (assoc ins :read cursor :write (inc cursor)))
+      (+= cursor 2))
+    (put blocks id (assoc (blocks id) :start start :end cursor
+                                     :instructions (tuple #@instructions))))
+  (assoc cfg :blocks (tuple #@blocks) :operands (tuple #@operands)))
+
+(defn fold
+  `Propagate raw binary64 copies and remove newly dead raw :move operations
+   in a private scalar CFG. Inline deferred polls and simultaneous edge
+   transfers retain their original operands and placement. Return the exact
+   original lowering on refusal, exhausted budget, or no eliminated moves.`
+  [lowered]
+  (try
+    (do
+      (def spend (contract/budget contract/default-work-limit))
+      (unless (eligible? lowered spend) (break lowered))
+      (def cfg (lowered :cfg))
+      (def rewritten (rewrite-uses cfg (solve cfg spend) spend))
+      # Use the new reads at the original positions to find live-out sets.
+      # A backward sweep can then discard dead copies, including local
+      # chains; every successor still sees the same live-out values.
+      (def outgoing ((live/analyze rewritten spend) :out))
+      (def bodies
+        (map (fn [block out] (remove-dead block out spend)) (rewritten :blocks) outgoing))
+      (unless (some (fn [id] (< (length (bodies id)) (length (get-in cfg [:blocks id :instructions]))))
+                    (cfg :order))
+        (break lowered))
+      (def result (reposition rewritten bodies spend))
+      (def candidate (assoc lowered :cfg result :liveness (live/analyze result spend)))
+      (checked candidate)
+      candidate)
+    ([_] lowered)))
