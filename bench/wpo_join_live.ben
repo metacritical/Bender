@@ -1,0 +1,86 @@
+# AI-authored paired benchmark for the standalone live pair-join tier.
+(import ../tools/wpo/early-tier :as tier)
+
+(def expected-build (os/getenv "WPO_JOIN_BUILD"))
+(assert (and expected-build (= expected-build bender/build))
+        (string/format "WPO_JOIN_BUILD=%q does not match bender/build=%q" expected-build bender/build))
+(def root (os/getenv "WPO_TIER_ROOT"))
+(def root-stat (and root (os/lstat root)))
+(assert (and (= :directory (get root-stat :mode))
+             (zero? (band 8r077 (root-stat :int-permissions)))
+             (empty? (os/dir root)))
+        "WPO_TIER_ROOT must be a fresh owner-only directory")
+(def headers (os/realpath "build"))
+(os/setenv "BENDER_WPO_PAIR_JOINS" "1")
+(os/setenv "BENDER_WPO_INCREMENTAL" "0")
+(ev/timeslice false)
+
+(def source "(fn [flag x y] (def p (if flag [(+ x 1) (* y 2)] [(- x 1) (* y 3)])) (- (get p 0) (get p 1)))")
+(def arms {:vm (tier/open-tier source [] [] 2147483647 nil nil)
+           :machine-c (tier/open-tier source [] [] 0 (os/realpath root) headers)})
+(assert (= :machine-c ((arms :machine-c) :backend)))
+
+(def pairs 10000)
+(def calls (* 2 pairs))
+(def inputs @[])
+(for i 0 pairs
+  (def x (+ 8 (* 7 i)))
+  (def y (+ 2 (* 2 i)))
+  (array/push inputs @[true x y] @[false x y]))
+# Pair i returns 5 + 3i and 1 + i. Sum 6 + 4i over 0 <= i < pairs.
+(def expected-checksum (* 2 pairs (+ pairs 2)))
+
+(defn warm-stack [n]
+  (if (zero? n) 0 (inc (warm-stack (dec n)))))
+
+(defn verify-results [name]
+  (def arm (arms name))
+  (assert (zero? (((arm :stats)) :prior)))
+  (def invoke (arm :invoke))
+  (gccollect)
+  (warm-stack 64)
+  # Install the live handle and verify both branches before taking samples.
+  (for i 0 pairs
+    (def index (* 2 i))
+    (def true-result (invoke (inputs index)))
+    (def false-result (invoke (inputs (inc index))))
+    (assert (and (= (+ 5 (* 3 i)) true-result) (= (inc i) false-result))
+            (string/format "%q pair %d: true=%q, false=%q" name i true-result false-result))))
+
+(defn measure [name block]
+  (def arm (arms name))
+  (def invoke (arm :invoke))
+  (gccollect)
+  (warm-stack 64)
+  (def before ((arm :stats)))
+  (var checksum 0)
+  (def start (os/clock :monotonic))
+  (each args inputs (+= checksum (invoke args)))
+  (def elapsed (* 1000 (- (os/clock :monotonic) start)))
+  (def after ((arm :stats)))
+  (def hits (- (after :native) (before :native)))
+  (def misses (- (after :misses) (before :misses)))
+  (assert (= expected-checksum checksum)
+          (string/format "block %d %q: expected checksum %d, got %q" block name expected-checksum checksum))
+  (assert (and (= calls (- (after :entries) (before :entries)))
+               (nil? (after :failure))
+               (if (= :vm name)
+                 (= 0 hits misses)
+                 (and (= calls (+ hits misses)) (>= (* 10 hits) (* 9 calls)))))
+          (string/format "block %d %q: %d hits, %d misses, stats=%q" block name hits misses after))
+  [elapsed hits misses])
+
+(defer (each arm (values arms) ((arm :invalidate)))
+  (verify-results :vm)
+  (verify-results :machine-c)
+  (print "block,order,calls,checksum,vm_ms,machine_c_ms,vm_hits,vm_misses,machine_c_hits,machine_c_misses")
+  (for block 0 12
+    (def vm-first (even? block))
+    (def results @{})
+    (each name (if vm-first [:vm :machine-c] [:machine-c :vm])
+      (put results name (measure name block)))
+    (def [vm-ms vm-hits vm-misses] (results :vm))
+    (def [machine-ms machine-hits machine-misses] (results :machine-c))
+    (printf "%d,%s,%d,%d,%.6f,%.6f,%d,%d,%d,%d"
+            block (if vm-first "vm-first" "machine-c-first") calls expected-checksum
+            vm-ms machine-ms vm-hits vm-misses machine-hits machine-misses)))
