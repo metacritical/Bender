@@ -214,11 +214,14 @@
                   [:cat :alt :star :plus :opt :and :or :nilable :coll-of :every :set
                    :every-kv :tuple :keys]))
           "s/fdef expects a valid Spec")
-  (when (= :ref (original :op))
-    # Preserve annotations on references, such as explicit test examples.
-    (eachp [field value] original
-      (unless (find |(= field $) [:op :name :form])
-        (set node (assoc node field value)))))
+  # resolve-spec has checked the entire alias chain for cycles. Match
+  # tester generation, which stops at the outermost explicit examples.
+  (var ref original)
+  (while (= :ref (ref :op))
+    (when (ref :examples)
+      (set node (assoc node :examples (ref :examples)))
+      (break))
+    (set ref (registry-table (ref :name))))
   node)
 
 (defn- fixed-cat-part [unresolved seen]
@@ -246,15 +249,21 @@
   [(assoc node :parts (tuple/slice parts))
    (if (= op :cat) (sum widths) (first widths))])
 
-(defn- contract-args [x arity]
+(defn- fixed-args [x]
   (def args (contract-spec x))
-  (def [node width]
-    (case (args :op)
-      :cat (fixed-cat-part args @{})
-      :tuple (do (def elements (args :specs))
-                 (assert (tuple? elements) "invalid s/tuple elements")
-                 [(assoc args :specs (tuple/slice (map contract-spec elements))) (length elements)])
-      (error "s/fdef :args must be s/tuple or fixed s/cat")))
+  (case (args :op)
+    :cat (fixed-cat-part args @{})
+    :tuple (do (def elements (args :specs))
+               (assert (tuple? elements) "invalid s/tuple elements")
+               [(assoc args :specs (tuple/slice (map contract-spec elements))) (length elements)])
+    (error "expected s/tuple or fixed s/cat")))
+
+(defn argument-count
+  "The arity of a fixed argument Spec, including nested fixed-width cat and alt."
+  [x] (in (fixed-args x) 1))
+
+(defn- contract-args [x arity]
+  (def [node width] (fixed-args x))
   (assert (= width arity) "s/fdef argument Spec does not match function arity")
   node)
 
@@ -300,6 +309,14 @@
   "Return the immutable contract registered for this function, or nil."
   [f]
   (when (function? f) (get contracts f)))
+
+(defn unregister
+  "Drop f's contract. Use for temporary contracts whose callbacks capture f:
+   a value referring back to its weak key keeps that key reachable."
+  [f]
+  (assert (function? f) "s/unregister expects a function")
+  (put contracts f nil)
+  nil)
 
 # --- regex matching ----------------------------------------------------------
 

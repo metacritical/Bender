@@ -178,6 +178,12 @@
       (assert (scalar? value) "unsupported scalar fixture argument")))
   cases)
 
+(defn- materialize [p contract-id initial]
+  (def rows (map (p :sample) (range (p :count))))
+  (validate-fixtures
+    {:version fixture-version :contract-id contract-id :seed initial
+     :arity (p :arity) :rows (tuple/slice rows)}))
+
 (defn fixtures
   ```
   Generate versioned, immutable argument rows for a fixed-arity s/tuple or simple s/cat.
@@ -189,10 +195,7 @@
   (assert (contract-id? contract-id) "provide a nonempty :contract-id")
   (def initial (if (nil? seed) 1 seed))
   (def p (plan args (if (nil? trials) 100 trials) initial true))
-  (def rows (map (p :sample) (range (p :count))))
-  (validate-fixtures
-    {:version fixture-version :contract-id contract-id :seed initial
-     :arity (p :arity) :rows (tuple/slice rows)}))
+  (materialize p contract-id initial))
 
 # Fixed-layout binary data only: magic, version byte, tagged ID, seed, arity,
 # row count, then tagged scalars. Lengths and f64 payloads are little-endian.
@@ -288,7 +291,8 @@
 
 (defn- same-failure? [original candidate]
   (and candidate (= (original :reason) (candidate :reason))
-       (= (original :phase) (candidate :phase))))
+       (= (original :phase) (candidate :phase))
+       (= (original :error) (candidate :error))))
 
 (defn- shrink-failure [failure probe budget]
   (var best failure)
@@ -343,7 +347,7 @@
     (unless (nil? callback) (require-function callback message)))
   (def budget (if (nil? shrink-budget) 100 shrink-budget))
   (assert (and (int? budget) (<= 0 budget max-trials)) "shrink budget must be between 0 and 100000")
-  (assert (= (cases :arity) (length (argument-fields args (s/registry) true)))
+  (assert (= (cases :arity) (s/argument-count args))
     "fixture arity does not match argument Spec")
   (def rows (cases :rows))
   (each row rows (s/assert args row))
@@ -378,3 +382,34 @@
    :available (length rows) :visited visited :tested tested :skipped skipped
    :trial trial :failure failure :shrunk (when (not= smallest failure) smallest)
    :shrink-attempts attempts :counterexample counterexample})
+
+(defn verify
+  ```
+  Check a trusted, terminating function's s/fdef using scalar fixtures.
+  Pass :contract-id to keep replayable failures. :cases accepts previously
+  generated fixtures and always requires an explicit matching :contract-id.
+  Evidence describes executed tests only. Enumeration covers the generator's
+  finite domain; skipped preconditions and exceptions are reported separately.
+  ```
+  [f &named cases contract-id trials seed reference compare shrink-budget]
+  (def c (or (s/contract f) (error "no s/fdef for function")))
+  (def args (c :args))
+  (unless (nil? cases)
+    (assert (and (contract-id? contract-id) (nil? trials) (nil? seed))
+            "replay requires :contract-id and does not accept :trials or :seed"))
+  (def id (if (nil? contract-id) :unversioned contract-id))
+  (assert (contract-id? id) "invalid :contract-id")
+  (def initial (if (nil? seed) 1 seed))
+  (def p (when (nil? cases) (plan args (if (nil? trials) 100 trials) initial true)))
+  (def rows (if p (materialize p id initial) cases))
+  (def report
+    (replay f args rows :contract-id id :requires (c :requires)
+            :ret (c :ret) :property (c :ensures) :reference reference
+            :compare compare :shrink-budget shrink-budget))
+  (def reason (get-in report [:failure :reason]))
+  (def evidence
+    (cond
+      (report :pass?) (cond (nil? p) :tested (p :exhaustive) :bounded :sampled)
+      (has-value? [:property :return :differential] reason) :violated
+      :unknown))
+  (assoc report :evidence evidence :counterexample (when contract-id (report :counterexample))))
