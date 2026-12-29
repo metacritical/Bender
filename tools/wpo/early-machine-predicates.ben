@@ -1,0 +1,131 @@
+# AI-authored raw Boolean storage planning for admitted portable C regions.
+(import ./early-machine-c-check :as check)
+(import ./early-machine-contract :as contract)
+
+(defn- exclude [node]
+  (when node (put node :blocked true)))
+
+(defn- connect [from to]
+  (if (and from to)
+    (do
+      (array/push (from :links) to)
+      (array/push (to :links) from))
+    (do (exclude from) (exclude to))))
+
+(defn- scan-instruction [ins path root registers entries spend]
+  (def {:op op :uses uses :defs defs} ins)
+  (def roots (get-in ins [:recovery :roots] []))
+  (spend (+ 1 (length uses) (length defs) (length roots)))
+  (defn node [operand] (registers (operand :id)))
+  (def inputs (map node uses))
+  (def outputs (map node defs))
+  (def output (first outputs))
+  # Only admitted poll roots can be rebuilt from a raw Boolean. Recovery
+  # neither establishes Boolean provenance nor connects different registers.
+  (unless (= :poll op)
+    (each operand roots (exclude (node operand))))
+  (case op
+    :entry
+    (eachp [index target] outputs
+      (when target
+        (if (= path root)
+          (exclude target)
+          (put target :argument [path index]))))
+    :const
+    (when output
+      (if (boolean? (get-in ins [:literal :value]))
+        (put output :ground true)
+        (exclude output)))
+    :move (connect (first inputs) output)
+    :parallel-copy
+    # Each pair constrains the same two storage locations regardless of
+    # order, old-value reads, or other moves on this edge.
+    (eachp [i move] (ins :moves)
+      (if (= :move (move :op))
+        (connect (inputs i) (outputs i))
+        (do (exclude (inputs i)) (exclude (outputs i)))))
+    :call
+    (do
+      (exclude (first inputs))
+      (exclude output)
+      (def parameters (entries (ins :target)))
+      (for i 1 (length inputs)
+        (connect (inputs i) (get parameters (dec i)))))
+    :branch nil
+    :poll nil
+    :jump nil
+    (do
+      (each input inputs (exclude input))
+      (if (and output (= :numeric (ins :form)) (check/comparison op))
+        (put output :ground true)
+        (each target outputs (exclude target))))))
+
+(defn- component [start spend]
+  # Admission checks reaching definitions. Within a closed component each
+  # definition must be a Boolean producer or transport another member.
+  # Transport alone, even around a cycle, cannot establish provenance.
+  (def members @[start])
+  (put start :seen true)
+  (var cursor 0)
+  (var grounded false)
+  (var blocked false)
+  (while (< cursor (length members))
+    (def node (members cursor))
+    (++ cursor)
+    (def links (node :links))
+    (spend (inc (length links)))
+    (when (node :ground) (set grounded true))
+    (when (node :blocked) (set blocked true))
+    (each neighbor links
+      (unless (neighbor :seen)
+        (put neighbor :seen true)
+        (array/push members neighbor))))
+  (when (and grounded (not blocked)) members))
+
+(defn plan
+  `Plan raw Boolean C storage after early-machine-c-check/check has admitted
+   this entire region (and checked any frame recovery maps). Do not modify
+   the machine CFG or use this result as admission. Every boxed vreg in a
+   component shares the same representation across all definitions, uses
+   and incoming private calls. The optional limit bounds work for the
+   entire analysis; failure returns no selected values or arguments.`
+  [functions root &opt limit]
+  (try
+    (do
+      (def spend (contract/budget (if (nil? limit) contract/default-work-limit limit)))
+      (def nodes @[])
+      (def registers @{})
+      (def entries @{})
+      (eachp [path lowered] functions
+        (def operands (get-in lowered [:cfg :operands]))
+        (spend (inc (length operands)))
+        (def local
+          (map (fn [operand]
+                 (when (= :boxed (get operand :storage))
+                   (def node @{:key [path (operand :id)] :links @[]})
+                   (array/push nodes node)
+                   node))
+               operands))
+        (put registers path local)
+        (def params (get-in lowered [:cfg :blocks 0 :instructions 0 :defs]))
+        (spend (length params))
+        (put entries path (map |(local ($ :id)) params)))
+      (eachp [path lowered] functions
+        (each body (get-in lowered [:cfg :blocks])
+          (spend 1)
+          (each ins (body :instructions)
+            (scan-instruction ins path root (registers path) entries spend))))
+      (def selected @{})
+      (def arguments @{})
+      (each node nodes
+        (spend 1)
+        (unless (node :seen)
+          (when-let [members (component node spend)]
+            (spend (length members))
+            (each member members
+              (put selected (member :key) true)
+              (when-let [arg (member :argument)]
+                (put arguments arg true))))))
+      {:ok true :values (table/to-struct selected) :arguments (table/to-struct arguments)
+       :count (length selected)})
+    ([reason] {:ok false :reason (if (keyword? reason) reason :machine-predicate-input)})))

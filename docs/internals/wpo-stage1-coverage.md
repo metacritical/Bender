@@ -121,6 +121,38 @@ The 13 compiler ratings remain three Implemented and ten Partial. The
 12 progressive SSA ratings remain three Implemented, five Partial and
 four Open.
 
+### Boolean storage in portable machine C
+
+`BENDER_WPO_MACHINE_PREDICATES=1` enables an AI-authored pass after
+machine CFG admission. It joins storage decisions across copies, loop
+phis and private call arguments. A group needs a Boolean literal or
+numeric comparison as a source. Every definition and use must agree;
+one unknown caller, root argument, function identity or incompatible
+conversion keeps the connected group boxed. Budget exhaustion keeps
+the entire original representation. The public entry is unchanged.
+
+The emitter uses C `int` for each selected value, including simultaneous
+phi temporaries and private arguments, and wraps the pre-copy Boolean
+when an interrupted poll publishes a frame. The selection comment
+counts virtual registers. Execution is checked separately. This pass
+covers admitted portable numeric regions; other backends and arbitrary
+object-valued calls retain their existing storage policies.
+
+On a supported Clang host with Python 3, run:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-machine-predicates
+make NATIVE_EXECUTORS=1 test-wpo-machine-predicates ARGS="250000 12"
+```
+
+The last command measures process CPU milliseconds for one million
+calls per arm per round, alternating order. It uses a pre-existing
+closure token. Constructor work and VM dispatch are outside the
+measurement. For application timing and peers see the
+[AOT comparison](../../bench/aot-loops/README.md).
+
 ## Verification
 
 Use the [integration ledger](wpo-progress.md) for exact commands and

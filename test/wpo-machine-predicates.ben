@@ -1,0 +1,69 @@
+# AI-authored fixture generator. Run from the checkout root:
+# BENDER_NO_PROFILE=1 build/bender --no-jit test/wpo-machine-predicates.ben <output-dir> [control]
+(import ../tools/wpo/early-machine-c :as c)
+(import ../tools/wpo/early-machine-region :as region)
+
+(def source `(fn [choose x y]
+  (let [pick (fn [predicate value]
+               (if predicate (/ value 3) (* value -1)))
+        squared (* x x)
+        predicate (if choose (< squared y) (if (< y 0) true (= squared y)))]
+    (pick predicate y)))`)
+
+(defn checked [result]
+  (assert (result :ok) (describe (dissoc result :c :functions)))
+  result)
+
+(def cli (slice (dyn :args) 1))
+(assert (or (= 1 (length cli)) (and (= 2 (length cli)) (= "control" (get cli 1))))
+        "expected an output directory and optional 'control'")
+(def output (first cli))
+(def control-only (= "control" (get cli 1)))
+
+(def env (make-env))
+(put env :wpo-ssa @[])
+(assert (function? (compile (first (parse-all source)) env "machine-predicates.ben")))
+(def batch (array/slice (env :wpo-ssa) 1))
+(def root [0])
+(def child [0 0])
+(def rows (get-in batch [0 :values]))
+(def calls (filter |(= :call ($ :op)) rows))
+(assert (= 1 (length calls)))
+(def call (first calls))
+(def guards (tuple #@(map |($ :id) (filter |(and (= :param ($ :op)) (pos? ($ :index))) rows))))
+(assert (= 2 (length guards)))
+(def claims [[root (call :id) (call :pc) child]])
+(def tokens ((checked (region/token-contract batch root guards claims)) :contract))
+(def lowered (checked (region/lower-guarded-calls-with-tokens batch root guards claims {} tokens)))
+(assert (= [child] (tuple #@(map |($ :target) (get-in tokens [:frames root])))))
+(assert (= :boxed (get-in lowered [:functions child :cfg :abi :args 0 0])))
+
+(defn emit [mode symbol file]
+  (os/setenv "BENDER_WPO_MACHINE_PREDICATES" mode)
+  (def artifact (checked (c/emit lowered root symbol)))
+  (assert (= [root child] (artifact :paths)))
+  (assert (= [:boxed :number :number :boxed] (artifact :args)))
+  (assert (= :number (artifact :result)))
+  (assert (= [{:kind :call :path root :target child :id (call :id) :anchor-pc (call :pc)}]
+             (artifact :sites)))
+  (def text (artifact :c))
+  (if (= mode "1")
+    (do
+      (assert (string/find "/* machine-predicates: " text) "expected the opt-in predicate rewrite")
+      (assert (string/find ", int arg_0, " text) "private child must consume an unboxed predicate")
+      (assert (string/find "int phi_0;" text) "predicate phi copies must use raw storage"))
+    (do
+      (assert (not (string/find "/* machine-predicates: " text)))
+      (assert (string/find ", Bender arg_0, double arg_1, double *result" text))
+      (assert (string/find "Bender phi_0;" text))))
+  (spit (string output "/" file) text))
+
+(emit "0" "bender_ssa_machine_predicate_control" "machine-predicate-control.c")
+(unless control-only (emit "1" "bender_ssa_machine_predicates" "machine-predicates.c"))
+(spit (string output "/machine-predicate-fixture.h")
+  (string "/* AI-authored differential fixture. */\n#include <bender.h>\n" c/context-c
+    "\nstatic const char fixture[] = " (string/format "%q" source) ";\n"
+    "typedef int PredicateEntry(const BenderSsaMachineContext *, Bender, int32_t,\n"
+    "                           const Bender *, double *, int32_t *);\n"
+    "extern PredicateEntry bender_ssa_machine_predicate_control;\n"
+    "extern PredicateEntry bender_ssa_machine_predicates;\n"))

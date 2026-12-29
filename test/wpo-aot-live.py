@@ -22,9 +22,10 @@ TOOLS = Path(os.environ.get("BENDER_TOOLS", ROOT / "tools")).resolve()
 SOURCE = ROOT / "test/fixtures/wpo-aot-machine.ben"
 
 
-def check(work, arm64):
+def check(work, arm64, predicates=False):
     env = {key: value for key, value in os.environ.items() if not key.startswith("BENDER_")}
     env.update(BENDER_TOOLS=str(TOOLS), BENDER_WPO_AOT_MACHINE="1", BENDER_WPO_AOT_RECOVERY="1",
+               BENDER_WPO_MACHINE_PREDICATES=str(int(predicates)),
                BENDER_WPO_AOT_MACHINE_ARM64="1" if arm64 else "0",
                BENDER_WPO_PGO="1", BENDER_WPO_SCALAR="1", BENDER_WPO_SITES="1",
                BENDER_JIT="off", BENDER_NO_PROFILE="1", BENDER_TIMESLICE="0",
@@ -49,11 +50,19 @@ def check(work, arm64):
         generated = exe.with_name(exe.name + "-native")
         manifest = dict(line.split(" ", 1)[::-1] for line in
                         (generated / "native-executors.txt").read_text().splitlines())
+        native = (generated / "native.c").read_text()
+        assert ("/* machine-predicates:" in native) == predicates
+        if predicates:
+            # The boxed executor is the independent frame oracle. Also check
+            # that the interrupted slot comes from the selected raw vreg.
+            for name in required:
+                body = native.split(f"static int machine_fn_{manifest[name]}(", 1)[1].split("\n}", 1)[0]
+                fields = re.findall(r"run->frame\[\d+\] = bender_wrap_boolean\((v\d+)\);", body)
+                assert fields and all(f"int {v};" in body and f"if ({v})" in body for v in fields), name
         if arm64:
             log = (result.stdout + result.stderr).decode()
             physical = {(ident, name): int(frame) for ident, name, frame in
                         re.findall(r"^wpo-machine-arm64 (\d+) (\S+) frame=(\d+)$", log, re.M)}
-            native = (generated / "native.c").read_text()
             for name in required:
                 ident = manifest[name]
                 label = f"Lnx_arm64_{ident}_raw:\\n"
@@ -132,10 +141,12 @@ def check(work, arm64):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--arm64", action="store_true", help="require the physical AArch64 backend")
+    backend = parser.add_mutually_exclusive_group()
+    backend.add_argument("--arm64", action="store_true", help="require the physical AArch64 backend")
+    backend.add_argument("--predicates", action="store_true", help="require raw Boolean C storage and exact recovery")
     args = parser.parse_args()
     if args.arm64 and (platform.machine() not in ("arm64", "aarch64")
                        or platform.system() not in ("Darwin", "Linux")):
         parser.error("--arm64 requires an AArch64 macOS/Linux host")
     with tempfile.TemporaryDirectory(prefix="aot-live-", dir=ROOT.parent) as folder:
-        check(Path(folder), args.arm64)
+        check(Path(folder), args.arm64, args.predicates)
