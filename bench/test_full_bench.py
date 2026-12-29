@@ -78,19 +78,22 @@ class FullBench(unittest.TestCase):
 
     def test_chez_lookup_and_version_use_the_selected_executable(self):
         langs = catalog.langs
-        ctx = langs.Ctx(catalog.ROOT, '/unused', lambda _msg: None)
-        paths = {'chezscheme': '/tools/chezscheme', 'custom-chez': '/tools/custom-chez',
-                 '/tools/custom-chez': '/tools/custom-chez'}
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name).resolve()
+        ctx = langs.Ctx(catalog.ROOT, str(root), lambda _msg: None)
+        tools = root / 'tools with spaces'
+        default = str(tools / 'chezscheme')
+        custom = str(tools / 'custom-chez')
+        paths = {'chezscheme': default, 'custom-chez': custom, custom: custom}
         with (patch.dict('os.environ', {}, clear=True),
-              patch('shutil.which', side_effect=paths.get) as which,
-              tempfile.TemporaryDirectory() as tmp):
+              patch('shutil.which', side_effect=paths.get) as which):
             cmd, _ = langs.b_chez(ctx)
-            self.assertEqual(cmd[0], '/tools/chezscheme')
+            self.assertEqual(cmd[0], default)
             self.assertEqual([call.args[0] for call in which.call_args_list], ['chez', 'chezscheme'])
             with patch.dict('os.environ', {'CHEZ_BIN': 'custom-chez'}):
                 cmd, _ = langs.b_chez(ctx)
-                self.assertEqual(cmd[0], '/tools/custom-chez')
-                root = Path(tmp)
+                self.assertEqual(cmd[0], custom)
                 (root / 'tak.sc').write_text('(display 7)\n')
                 self.assertEqual(suite.prepare('tak', 'chez', root, root, {}, []),
                                  [cmd[0], '--script', root / 'app.ss'])
@@ -108,7 +111,7 @@ class FullBench(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             write(out, entries, arms, {}, {}, {}, 5, {})
-            report = (out / 'README.md').read_text()
+            report = (out / 'README.md').read_text(encoding='utf-8')
             self.assertEqual(report.count('| Workload |'), 1)
             for text in ('| hello |', '| nbody |', 'Natalie AOT', 'ClojureNative'):
                 self.assertIn(text, report)
@@ -150,7 +153,7 @@ class FullBench(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             out = Path(temp)
             self.assertEqual(write(out, entries, ['c', 'stalin'], {}, {}, {}, 2, {}), 0)
-            table = (out / 'README.md').read_text()
+            table = (out / 'README.md').read_text(encoding='utf-8')
             csv = (out / 'results.csv').read_text()
         self.assertIn('| hello | — | — |', table)
         self.assertEqual(len(csv.splitlines()), 11)
