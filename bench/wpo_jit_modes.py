@@ -8,10 +8,13 @@ import platform
 import re
 import statistics
 import subprocess
+import sys
 import time
 
 from benchmarksgame.game_fasta_reference import render, write_verified_stdin
 from wpo_jit_report import copy_counts, linked_copy_counts
+from wpo_linked_copy_pairs import (ARMS, PROFILE, SWITCH, TIMER, pair_order, pair_reason,
+                                   pair_summary)
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "build/bender"
@@ -86,7 +89,21 @@ def linked_copy_site_count(log):
     return len(re.findall(rb"^wpo-jit-copy (\d+) (\d+)$", log, re.M))
 
 
-def measure(name, base, rounds, array_copy=False, linked_copy=False):
+def native_work(path, stderr):
+    stats = json.loads(path.read_text())["deterministic"]
+    hits, = re.findall(rb"^wpo-branch-hits: (\d+)$", stderr, re.M)
+    retired, = re.findall(rb"^wpo-retired: (\d+)$", stderr, re.M)
+    return dict(native_entries=stats["native_entries"], native_ops=stats["native_ops"],
+                branch_hits=int(hits), retired=int(retired))
+
+
+def check_timed_stderr(label, stderr, native):
+    if stderr and (not native or not re.fullmatch(
+            rb"native_init: registered [1-9][0-9]* wrappers\n", stderr)):
+        raise RuntimeError(f"{label}: unexpected timed diagnostics: {stderr[:500]}")
+
+
+def measure(name, base, rounds, array_copy=False, linked_copy=False, linked_pair_jobs=None):
     base.mkdir()
     layout = name == "update"
     mixed = name == "mixed"
@@ -148,8 +165,10 @@ def measure(name, base, rounds, array_copy=False, linked_copy=False):
         result, ms = run([exe, *train_args], dict(jit, BENDER_JIT_TRAIN="1",
                                                   BENDER_JIT_REPORT="1"), oracle)
         (base / (exe.name + ".training.log")).write_bytes(result.stderr)
-        profile, = re.findall(rb"^jit-profile: (J1:[0-9a-f]{32}(?::[0-9a-f]+)*\.)$", result.stderr, re.M)
+        profile, = re.findall(rf"^jit-profile: ({PROFILE})$".encode(), result.stderr, re.M)
         record.update(jit_train_ms=ms, records=profile.count(b":") - 1)
+        if linked_pair_jobs is not None:
+            record["profile_sha256"] = digest(profile)
         return profile.decode()
 
     vm, static, trained = (base / arm for arm in ("vm", "static", "trained"))
@@ -189,6 +208,7 @@ def measure(name, base, rounds, array_copy=False, linked_copy=False):
         "native+wpo+pgo": (trained, off),
         "native+wpo+pgo+jit": (trained, dict(jit, BENDER_JIT_PROFILE=residual)),
     }
+    held_out = []
     for kind in (("f64", "f32", "array") if layout else ("",)):
         args = [kind, size] if layout else [] if stdin_case else [size]
         if mixed:
@@ -223,12 +243,8 @@ def measure(name, base, rounds, array_copy=False, linked_copy=False):
                 run([exe, *args], dict(off, BENDER_NATIVE_FORCE_DEOPT="1",
                                        BENDER_NATIVE_NO_CONTINUATION="1"), wanted)
             (base / f"{label}.{kind or name}.work.log").write_bytes(result.stderr)
-            stats = json.loads(path.read_text())["deterministic"]
-            hits, = re.findall(rb"^wpo-branch-hits: (\d+)$", result.stderr, re.M)
-            retired, = re.findall(rb"^wpo-retired: (\d+)$", result.stderr, re.M)
-            work[label] = dict(native_entries=stats["native_entries"], native_ops=stats["native_ops"],
-                               branch_hits=int(hits), retired=int(retired))
-            if int(hits) and not info["builds"][exe.name]["branch_sites"]:
+            work[label] = native_work(path, result.stderr)
+            if work[label]["branch_hits"] and not info["builds"][exe.name]["branch_sites"]:
                 raise RuntimeError("branch hits without emitted sites")
         for arm, (exe, settings) in modes.items():
             result, _ = run([exe, *args], dict(settings, BENDER_JIT_REPORT="1"), wanted)
@@ -272,9 +288,7 @@ def measure(name, base, rounds, array_copy=False, linked_copy=False):
             for arm in order:
                 exe, settings = modes[arm]
                 r, row[arm] = run([exe, *args], settings, wanted)
-                if r.stderr and (exe == vm or not re.fullmatch(
-                        rb"native_init: registered [1-9][0-9]* wrappers\n", r.stderr)):
-                    raise RuntimeError(f"{arm}: unexpected timed diagnostics: {r.stderr[:500]}")
+                check_timed_stderr(arm, r.stderr, native=exe != vm)
             blocks.append(row)
         raw = {arm: statistics.median(b[arm] for b in blocks) for arm in modes} if rounds else {}
         medians = {arm: ms for arm, ms in raw.items() if arm not in disabled}
@@ -287,6 +301,69 @@ def measure(name, base, rounds, array_copy=False, linked_copy=False):
                                            unscored=disabled, blocks_ms=blocks, median_ms=medians)
         print(kind or name, "ms", {k: round(v, 3) for k, v in medians.items()},
               "entries", {k: v["entries"] for k, v in probes.items()}, "unscored", disabled, flush=True)
+        if linked_pair_jobs is not None:
+            held_out.append((kind or name, args, wanted))
+
+    def measure_linked_pairs():
+        build = info["builds"]["trained"]
+        probe = trained.with_suffix(".probe")
+        settings = dict(jit, BENDER_JIT="on")
+        runtime_env = {key: value for key, value in settings.items()
+                       if key.startswith("BENDER_") or key in ("LC_ALL", "XDG_CACHE_HOME")}
+        arm_settings = {arm: dict(settings, BENDER_JIT_PROFILE=residual, **{SWITCH: value})
+                        for arm, value in ARMS.items()}
+        info["linked_pair_execution"] = dict(
+            cwd=str(base), env=runtime_env, profiles=dict(launcher=residual, joint=joint),
+            binaries=dict(launcher=build["binary"], joint=build["telemetry"]),
+            stdin=dict(path=str(input_path), sha256=info["stdin"][size] if stdin_case else None))
+
+        def verify_inputs():
+            if (digest(trained.read_bytes()) != build["binary"]
+                    or digest(probe.read_bytes()) != build["telemetry"]
+                    or digest(source.read_bytes()) != info["source"]
+                    or (stdin_case and digest(input_path.read_bytes()) != info["stdin"][size])):
+                raise RuntimeError("linked-pair inputs changed")
+
+        verify_inputs()
+        for label, args, wanted in held_out:
+            path = base / f"linked-pairs.{label}.work.json"
+            commands = {key: [str(exe), *args] for key, exe in (("launcher", trained), ("joint", probe))}
+            probe_env = {"launcher": {"BENDER_JIT_REPORT": "1"},
+                         "joint": {"BENDER_JIT_REPORT": "1", "WPO_JOINT_REPORT": str(path)}}
+            evidence = {}
+            for arm, timed_env in arm_settings.items():
+                result, _ = run(commands["launcher"], dict(timed_env, **probe_env["launcher"]), wanted)
+                (base / f"linked-pairs.{label}.{arm}.log").write_bytes(result.stderr)
+                launcher = jit_counts(result.stderr.decode(), build["records"])
+                joint_settings = dict(timed_env, **probe_env["joint"])
+                joint_settings["BENDER_JIT_PROFILE"] = joint
+                result, _ = run(commands["joint"], joint_settings, wanted)
+                (base / f"linked-pairs.{label}.{arm}.work.log").write_bytes(result.stderr)
+                work = native_work(path, result.stderr)
+                # Both arms run with the same environment apart from the gate.
+                # Save this arm's fresh report before the other arm can write it.
+                path.rename(base / f"linked-pairs.{label}.{arm}.work.json")
+                evidence[arm] = dict(launcher=launcher, joint=jit_counts(
+                    result.stderr.decode(), info["joint_training"]["records"]), work=work)
+                result, _ = run(commands["launcher"], timed_env, wanted)
+                check_timed_stderr(arm, result.stderr, native=True)
+            reason = pair_reason(evidence, build, info["joint_training"]["records"], label)
+            blocks = []
+            for i in range(rounds):
+                block = {}
+                for arm in pair_order(i):
+                    result, block[arm] = run(commands["launcher"], arm_settings[arm], wanted)
+                    check_timed_stderr(arm, result.stderr, native=True)
+                blocks.append(block)
+            medians, wins = pair_summary(blocks, reason)
+            info["panels"][label]["linked_pairs"] = dict(
+                args=list(args), expected=digest(wanted), commands=commands, probe_env=probe_env,
+                probes=evidence, blocks_ms=blocks, unscored=reason, median_ms=medians, wins=wins)
+            print(label, "linked pairs", medians or reason, "wins", wins, flush=True)
+        verify_inputs()
+
+    if linked_pair_jobs is not None:
+        linked_pair_jobs.append((name, measure_linked_pairs))
     return info
 
 
@@ -303,11 +380,18 @@ def main():
     parser.add_argument("--array-copy", action="store_true", help="enable counted array copies in all JIT arms")
     parser.add_argument("--linked-copy", action="store_true",
                         help="emit native WPO calls to JIT array copies (requires --array-copy)")
+    parser.add_argument("--linked-pairs", action="store_true",
+                        help="run separate linked-copy on/off pairs (requires both copy switches and 6+ blocks)")
     args = parser.parse_args()
+    if args.linked_pairs and (not args.array_copy or not args.linked_copy or args.blocks < 6):
+        parser.error("--linked-pairs requires --array-copy, --linked-copy and at least six blocks")
     if args.linked_copy and not args.array_copy:
         parser.error("--linked-copy requires --array-copy")
     if args.blocks < 0 or args.blocks % 6:
         parser.error("use zero or a positive multiple of six")
+    names = args.only or list(CASES)
+    if args.linked_pairs and len(set(names)) != len(names):
+        parser.error("--linked-pairs requires distinct workloads")
     out = args.out.resolve()
     rev = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     version = subprocess.check_output([CLI, "-v"], text=True).strip()
@@ -320,15 +404,34 @@ def main():
                 for f in ("bender", "libbender.a", "libbender-vm.a", "bender.h")}
     result = dict(revision=rev, compiler=version, platform=platform.platform(),
                   sha256=hashes(), cases={})
+    linked_pair_jobs = [] if args.linked_pairs else None
+    if args.linked_pairs:
+        result["linked_pairs"] = dict(
+            authorship="AI-authored diagnostic", command=[sys.executable, *sys.argv],
+            options=dict(array_copy=args.array_copy, linked_copy=args.linked_copy,
+                         linked_pairs=args.linked_pairs, blocks=args.blocks, workloads=names),
+            timer=TIMER, switch=SWITCH, values=ARMS)
     failures = []
-    for name in args.only or CASES:
+    for name in names:
         try:
-            result["cases"][name] = measure(name, out / name, args.blocks, args.array_copy, args.linked_copy)
+            result["cases"][name] = measure(name, out / name, args.blocks, args.array_copy,
+                                            args.linked_copy, linked_pair_jobs)
         except Exception as exc:
             failures.append(name)
             result["cases"][name] = {"error": str(exc)}
             print(name, exc, flush=True)
         (out / "results.json").write_text(json.dumps(result, indent=2) + "\n")
+    pair_failures = []
+    # Keep all paired launches out of the six-mode experiment's schedule.
+    if not failures and linked_pair_jobs is not None:
+        for name, job in linked_pair_jobs:
+            try:
+                job()
+            except Exception as exc:
+                pair_failures.append(name)
+                result["cases"][name]["linked_pair_error"] = str(exc)
+                print(name, exc, flush=True)
+            (out / "results.json").write_text(json.dumps(result, indent=2) + "\n")
     if (result["sha256"] != hashes() or subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != rev
             or subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)):
@@ -336,7 +439,11 @@ def main():
     if failures:
         raise SystemExit(f"failed: {failures}")
     result["verified"] = True
+    if linked_pair_jobs is not None:
+        result["linked_pairs"]["verified"] = not pair_failures
     (out / "results.json").write_text(json.dumps(result, indent=2) + "\n")
+    if pair_failures:
+        raise SystemExit(f"linked pairs failed: {pair_failures}")
 
 
 if __name__ == "__main__":
