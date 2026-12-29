@@ -73,6 +73,9 @@ guarded native path can still specialize those operations at runtime.
 [Function contracts and replay](docs/clj-spec.md#function-contracts-and-replay)
 let you test pure functions against saved inputs. On supported targets,
 `--wpo` can use literal vector and integer Specs to select guarded loop code.
+The [storage comparison](docs/benchmarks.md#guarded-vector-reads-and-table-updates)
+shows where opt-in vector reads and string-key table updates helped. Ordinary
+arrays still won seven of eight N-body comparisons.
 For [profile-guided builds](docs/internals/pgo-auto.md#successive-wpo-feedback),
 run a `--production` binary on a training input with `BENDER_WPO_TRAIN_VM=1`,
 then rebuild at the same path to use observed branch and call frequencies.

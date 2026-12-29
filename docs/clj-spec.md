@@ -190,8 +190,12 @@ literal top-level `s/fdef` calls following a unique `defn` or `defn-`
 with explicit `:as` imports of the public modules. The alias names can
 vary. It skips functions with existing hints or ambiguous definitions.
 It reads literal `s/tvec` and `t/integers` fields of `s/tuple` or flat
-`s/cat` argument forms. Predicates, test results, effects and return
-declarations cannot authorize unchecked operations.
+`s/cat` argument forms. A literal `:ret (s/tvec :f64)` can also suggest
+a layout to a caller through resolved calls and tail wrappers. A known
+conflicting return takes precedence. If the result analysis fails to
+converge, the compiler retries without result candidates. Import matching
+is syntactic. Predicates, test results, effects and return declarations
+cannot authorize unchecked operations.
 
 Candidate notes indicate analysis only. Eligible loop strips check live
 vector kind, length and exact integer ranges before relying on them.

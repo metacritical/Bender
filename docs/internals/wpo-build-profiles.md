@@ -182,6 +182,21 @@ vector load available as an integer through compatible arithmetic, indexing
 and stores. It works with inferred, hinted and Spec-selected vectors.
 It defaults off even in production. `--no-wpo` switches it off.
 
+Two further independent, default-off experiments use `--wpo`:
+
+* `BENDER_WPO_F64_FLOW=1` permits direct scalar double reads only for
+  invariant, guarded, owning vectors without foreign NaN payloads. Existing
+  range and bounds checks precede this decision. Borrowed storage takes
+  the checked path.
+* `BENDER_WPO_TABLE_REUSE=1` can reuse a string-key lookup for the next
+  matching store in a boxed loop or light frame. Both operand slots must
+  survive a region without calls, mutation or polls. The store keeps both
+  GC barriers and exits before mutation if collection is due. A resumed
+  entry starts with no borrowed bucket.
+
+See the [balanced controls](../benchmarks.md#guarded-vector-reads-and-table-updates)
+for the application costs and check-size execution counts.
+
 `BENDER_WPO_BUDGET` overrides the scalar selection budget within planner
 limits. The internal `BENDER_WPO_PGO` switch also enables the budget
 planner. It remains on with `--no-pgo` when WPO is active; the planner

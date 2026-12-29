@@ -27,6 +27,11 @@ fallback, demonstrate actual execution, and measure representative workloads.
 Record planning, emitted code, execution counts and elapsed time separately.
 An isolated test or benchmark improvement cannot establish completeness.
 
+The AI-authored [Spec and storage update](wpo-spec-progress.md) adds
+guarded consumers while retaining **6 implemented, 15 partial and 4 open**.
+In particular, a declared result kind can nominate a guarded load without
+establishing its representation on every incoming edge.
+
 ## Compiler capabilities
 
 | Capability | Status | Execution evidence and boundary |
@@ -59,7 +64,7 @@ An isolated test or benchmark improvement cannot establish completeness.
 | Recursive specialization | Partial | Guarded raw ARM64 components support 1–3 numeric arguments, up to 16 slots and 64 instructions. A root tail call returns to the VM. Arbitrary signatures and effects remain open. |
 | General representation-specific SSA | Open | Storage annotations exist on verified subsets; there is no general physical SSA for all VM values. |
 | Universal typed SSA lowering | Open | Boxed lowering supports cyclic scalar CFGs with parallel copies. Exact full-frame slot binding and executable recovery cover only the opt-in linked machine C scalar loops at verified poll PCs. General effectful lowering and physical frame recovery remain open. |
-| Whole-program representation selection | Open | Guarded standalone and linked AOT scalar loops and physical leaves use the batch planner. An opt-in standalone forwarding caller and child now execute with one cut across call operands, results and child joins. General call graphs and cross-unit placement remain open. |
+| Whole-program representation selection | Open | Guarded standalone and linked AOT scalar loops and physical leaves use the batch planner. An opt-in forwarding caller and child can share a cut across call operands, results and child joins, including at a linked lexical tail call. General call graphs and cross-unit placement remain open. |
 | General allocation elimination | Open | Small aggregate elimination does not cover arbitrary object graphs and observable identity. |
 
 The 13 compiler ratings remain three Implemented and ten Partial. The

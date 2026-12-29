@@ -1,0 +1,45 @@
+# Stage 1 contracts, storage and linked execution
+
+This AI-authored update follows the user's request to carry useful types
+from executable specifications to guarded native execution. Stage 1
+remains the recommended compiler. Stage 2 stays experimental.
+
+## Evidence and limits
+
+* **Contracts.** [Function specs and replay](../clj-spec.md#function-contracts-and-replay)
+  record and exercise requirements. A bounded test result describes the
+  tested inputs. It cannot prove a type, an effect or an object's lifetime.
+* **Inference.** The compiler recognizes restricted literal declarations
+  without invoking user code. A vector result can flow through resolved
+  calls into the caller's private vector analysis. The caller checks the
+  actual vector before specialized access, including when a producer
+  violates its declaration. Public ABI hints and semantic SSA stay separate.
+* **Storage.** Checked signed reads can feed integer indices and stores.
+  Double reads can reuse a vector cleanliness check at strip entry. The
+  linked regression compares FP state, interrupted writes, slots, resume
+  PC and remaining quantum with VM execution. A typed source still has to
+  outperform the original program; see the [eight-block comparison](../benchmarks.md#guarded-vector-reads-and-table-updates).
+* **Lifetime.** A reused table bucket lives only from a successful own-key
+  lookup to a matching store. A callback that rehashes the table forces
+  a new lookup on resume. The substring allocation remains. General
+  storage placement and allocation elimination are open.
+* **Calls.** Linked forwarding admits an exact capture-free child and
+  validates the pending arguments. It keeps the original closure and
+  pushes. Active V2 tracking, a possible child executor, or a failed live
+  guard defers the tail call to the VM. This path does not cover general
+  interprocedural inlining.
+
+## Reproduce
+
+Use a clean macOS ARM64 checkout with Apple Clang and Python 3. The
+storage driver runs `make clean` and verifies the revision before testing.
+Keep Make invocations sequential. `test-callgraph-golden` also needs the
+base commit available locally.
+
+```sh
+python3 -B test/wpo-spec-clean.py --storage --out ../storage-check
+make NATIVE_EXECUTORS=1 test-wpo-spec test-wpo-aot-forward
+make NATIVE_EXECUTORS=1 test-native-registry-matching test-native-registry-hint-vm test-native-frame-v2
+make NATIVE_EXECUTORS=1 test-callgraph-golden CALLGRAPH_GOLDEN_BASE=cfd899cfe
+make NATIVE_EXECUTORS=1 -j6 -k test
+```

@@ -121,6 +121,54 @@ for ordinary arrays or for floating-point vector code.
 
 [Download individual measurements in milliseconds](../bench/results/wpo-spec-11436494b.csv).
 
+## Guarded vector reads and table updates
+
+**Clean Stage 1 build `1.0.0-18a9db162` · macOS ARM64 · Apple Clang 21.**
+The AI-run comparison used eight balanced blocks, one untimed warm-up per
+arm, and fresh processes with JIT, training and profiling disabled.
+The table gives medians in milliseconds, including startup. Each launch
+had to match the tracked output. These experiments leave the Game ports
+and the benchmark scores unchanged.
+
+| Workload | Ordinary WPO | Experiment off | Experiment on | C | On faster than off |
+|---|---:|---:|---:|---:|---:|
+| Fannkuch 10 | 625.52 | 966.37 | 543.67 | 174.81 | 8/8 |
+| N-body 5,000,000 | 726.26 | 823.22 | 728.89 | 248.77 | 8/8 |
+| K-nucleotide, FASTA 400,000 | 1,710.95 | 1,710.95 | 1,602.07 | 208.88 | 8/8 |
+
+For the first two rows, off and on use the same unhinted typed variant.
+`BENDER_WPO_S32_FLOW=1` kept signed Fannkuch reads available as integers.
+It beat ordinary arrays in eight blocks. `BENDER_WPO_F64_FLOW=1` allowed
+direct double reads from guarded vectors. It beat ordinary arrays in just
+one block. Neither variant used Spec declarations.
+
+K-nucleotide used the original program throughout. Off is ordinary WPO;
+the separate native build without WPO took 1,695.16 ms. With
+`BENDER_WPO_TABLE_REUSE=1`, an eligible update reuses the string-key bucket
+found by the preceding lookup. The program still creates the substring.
+The C port packs keys into integers, so the comparison includes a layout
+difference.
+
+Separate check-size probes counted one speculative loop entry in
+`fannkuch-core`, 2,000 in `advance`, and 21,991 committed table updates
+using a previous lookup. Loop entries do not count individual loads. The
+instrumented and timed on builds had identical generated executor C for
+each workload. The linked GC check forces a pending collection at the
+store; the VM performs that store and collects before the next instruction.
+These results supersede the first run at `962085cb6`, which lacked that
+checkpoint on the reuse path.
+
+[Download all 96 measurements in launch order](../bench/results/wpo-storage-18a9db162.csv).
+Reproduce on macOS ARM64 with Clang, Python 3 and a clean checkout. Use a
+fresh directory outside the checkout. The driver runs `make clean`, checks
+the compiler revision, exercises fallback, and checks build hashes again
+after timing. Omit `--measure` for correctness checks only.
+
+```sh
+python3 -B test/wpo-spec-clean.py --storage --measure --out ../storage-run
+python3 -B bench/wpo_spec_report.py --storage ../storage-run ../storage.csv
+```
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**

@@ -2,7 +2,7 @@
 
 The [AI-authored performance assessment](wpo-performance-report.md) preserves
 the 28 December 2026 response verbatim, including historical local links.
-Use the [site edition](../benchmark-performance.md) for portable data links.
+See [site data](../benchmark-performance.md) and [Spec progress](wpo-spec-progress.md).
 Keep follow-up measurements and implementation changes separate from this archive.
 
 ## Stage 1 after `e703669d1`

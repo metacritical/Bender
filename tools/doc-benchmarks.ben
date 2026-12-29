@@ -34,6 +34,7 @@
    ["wpo-machine-strips-1ba4f6a5d.json" "bench/results/wpo-machine-strips-1ba4f6a5d.json"]
    ["wpo-machine-large-a3d67422b.json" "bench/results/wpo-machine-large-a3d67422b.json"]
    ["wpo-spec-11436494b.csv" "bench/results/wpo-spec-11436494b.csv"]
+   ["wpo-storage-18a9db162.csv" "bench/results/wpo-storage-18a9db162.csv"]
    ["wpo-feedback-561871994.json" "bench/results/wpo-feedback-561871994.json"]
    ["wpo-machine-a139dc9ef.csv" "bench/results/wpo-machine-a139dc9ef.csv"]
    ["wpo-machine-bd587c65c.csv" "bench/results/wpo-machine-bd587c65c.csv"]
