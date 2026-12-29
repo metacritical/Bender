@@ -36,12 +36,14 @@ class PairCountTests(unittest.TestCase):
 
     def test_census(self):
         hits = 2 * N
-        lines = [f"pair-count-census {name} {hits} 0 {hits * pc} " + f"{hits} " * pc + "0"
+        lines = [f"pair-count-census {name} {hits} 0 0 0 {hits * pc} " + f"{hits} " * pc + "0"
                  for name, (pc, _) in RET.items()]
         log = "\n".join(lines)
         self.assertEqual(set(check_counts(log.encode())), set(RET))
         for bad in (lines[0], log + "\n" + lines[0], log[:-1] + "1", log.replace(" 0 ", " 1 ", 1),
-                    log.replace(str(hits), "0", 1), log.replace(str(3 * hits), "3", 1)):
+                    log.replace(" 0 0 0 ", " 0 1 0 ", 1), log.replace(" 0 0 0 ", " 0 0 1 ", 1),
+                    log.replace("pair-sum", "unknown"), log.replace(str(hits), "0", 1),
+                    log.replace(str(3 * hits), "3", 1)):
             with self.assertRaises(ValueError):
                 check_counts(bad.encode())
 

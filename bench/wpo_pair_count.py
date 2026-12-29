@@ -58,7 +58,9 @@ def check_counts(log):
         if not line.startswith("pair-count-census "):
             continue
         _, name, *fields = line.split()
-        hits, misses, ops, *pcs = map(int, fields)
+        hits, misses, shared_hits, shared_misses, ops, *pcs = map(int, fields)
+        if name not in RET or shared_hits or shared_misses:
+            raise ValueError(line)
         end = RET[name][0]
         # Each function runs once in each iteration, in both batches.
         if (name in counts or hits != 2 * N or misses or ops != hits * end
