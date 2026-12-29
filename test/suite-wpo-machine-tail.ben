@@ -8,6 +8,7 @@
 (start-suite)
 
 (def option "BENDER_WPO_MACHINE_TAIL")
+(def visible (= "1" (os/getenv "BENDER_WPO_MACHINE_C_POLL_VIEW")))
 (defn build [text enabled &opt training]
   (def previous (os/getenv option))
   (defer (os/setenv option previous)
@@ -37,6 +38,7 @@
   (assert (artifact :ok) (artifact :reason))
   (def contract (tail-contract artifact))
   (assert (= :machine-c (contract :backend)))
+  (assert (= visible (get-in contract [:selection :poll-view])))
   (assert (= [[0] [0 0]] (get-in contract [:selection :paths])))
   (def sites (get-in contract [:selection :sites]))
   (assert (= 1 (length (filter |(= :call ($ :kind)) sites))))
@@ -102,11 +104,32 @@
 
 static int requested, consumed, budget, mode;
 
+#ifdef TEST_TAIL_VIEW
+#include <bender-native-poll.h>
+static volatile BenderAtomicInt suspended;
+static volatile int32_t quantum, remaining;
+static int probe_view(uint32_t version, uint32_t size, BenderNativePollView *out) {
+    assert(version == BENDER_NATIVE_POLL_VIEW_VERSION && size == sizeof *out);
+    suspended = mode == 7;
+    quantum = 1;
+    remaining = budget + 1;
+    *out = (BenderNativePollView){&suspended, &quantum, &remaining};
+    return 1;
+}
+#define bender_native_poll_view probe_view
+#endif
+
 static int probe_room(int32_t count) {
+#ifdef TEST_TAIL_VIEW
+    assert(!requested && remaining == budget + 1);
+    requested = count;
+    return mode != 1;
+#else
     assert(count == requested || count == requested + 1);
     if (mode == 1 && count == requested) return 0;
     requested = count;
     return count <= budget;
+#endif
 }
 
 static void probe_consume(int32_t count) {
@@ -181,7 +204,8 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
   (def before (timeslice))
   (timeslice false)
   (defn install [artifact name ref &opt probe]
-    (def wrapped (if probe (assoc artifact :c (string probe-hooks "\n" (artifact :c) "\n" probe-driver))
+    (def wrapped (if probe (assoc artifact :c (string (if visible "#define TEST_TAIL_VIEW 1\n" "")
+                                                  probe-hooks "\n" (artifact :c) "\n" probe-driver))
                            artifact))
     (def installed (live/install wrapped (private-dir name) headers ref))
     (assert (installed :ok) (installed :reason))
@@ -248,12 +272,16 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
       (def args [n 1 3])
       (def hit (attempt args 10 (if (pos? n) 3 0) polls polls))
       (assert (and (hit :ok) (= (bits (hit :result)) (bits (apply loop-ref args))))))
-    (assert (= miss (attempt [0 1 3] 0 0 1 -1)) "call poll must have room")
-    (assert (= miss (attempt [5 1 3] 2 0 3 -1)) "backedge miss rolls back flags and all polls")
+    (assert (= miss (attempt [0 1 3] 0 0 (if visible 0 1) -1)) "call poll must have room")
+    (assert (= miss (attempt [5 1 3] 2 0 (if visible 0 3) -1)) "backedge miss rolls back flags and all polls")
+    (when visible
+      (assert (= miss (attempt [1 1 3] 10 7 0 -1)) "suspend at call")
+      (assert ((attempt [65535 1 1] 65536 0 65536 65536) :ok))
+      (assert (= miss (attempt [65536 1 1] 65537 0 0 -1)) "cap includes the call poll"))
     (assert (= miss (attempt [2 1 3] 10 1 3 -1)) "final recheck rolls back flags and all polls")
     (assert (= miss (attempt [2 1 3] 10 2 0 -1)) "nondefault FP rounding cannot enter")
-    (assert (= miss (attempt [2 1 0] 10 0 1 -1)) "numeric miss after reserving the call poll")
-    (assert (= miss (attempt [2 math/inf math/inf] 10 0 1 -1)) "NaN result must restore FP flags")
+    (assert (= miss (attempt [2 1 0] 10 0 (if visible 0 1) -1)) "numeric miss after reserving the call poll")
+    (assert (= miss (attempt [2 math/inf math/inf] 10 0 (if visible 0 1) -1)) "NaN result must restore FP flags")
     (each guard-mode [4 5 6]
       (assert (= miss (attempt [2 1 3] 10 guard-mode 0 -1)) "pending collection or short VM stack"))
     (live/invalidate probe))

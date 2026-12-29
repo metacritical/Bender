@@ -70,8 +70,9 @@
         (error :machine-tail-child-abi))
       (def call-id (proof :call-id))
       (def lowered-caller (checked (lower-caller caller (reference :arity) call-id child-cfg)))
+      (def visible (emitter/live-poll-view?))
       (def emitted (checked (emitter/emit {:ok true :functions {root lowered-caller path lowered-child}}
-                                         root "bender_ssa_machine_tail")))
+                                         root "bender_ssa_machine_tail" visible)))
       (def call-site
         {:kind :call :path root :target path :id call-id :anchor-pc (get-in caller [:values call-id :pc])})
       (def expected [call-site #@(map (fn [[edge pc]] {:kind :poll :path path :edge edge :pc pc})
@@ -86,7 +87,7 @@
       {:c (entry/emit emitted reference callee (shape :pair-guards)) :polls polls
        :pairs (get shape :pairs []) :pair-guards (get shape :pair-guards [])
        :training-identity captured
-       :selection {:paths (emitted :paths) :sites sites
+       :selection {:paths (emitted :paths) :sites sites :poll-view visible
                    :weighted-sites (length (get costs :weights {})) :branch-hints hints
                    :cost (selection :cost) :conversions (selection :conversions)
                    :child-signature (get-in selection [:signatures path])}
