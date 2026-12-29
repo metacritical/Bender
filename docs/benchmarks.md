@@ -204,6 +204,35 @@ python3 -B test/wpo-spec-clean.py --results --measure --out ../spec-results
 python3 -B bench/wpo_spec_report.py --results ../spec-results ../spec-results.csv
 ```
 
+## Alternate receiver layouts
+
+At `5a838bc32`, an AI-authored follow-up kept the double-vector Spec
+enabled in both builds. `BENDER_WPO_VECTOR_VARIANTS=1` let the caller
+choose a separately checked loop for the actual return layout. The
+compiler made that choice before any loop writes. These are macOS ARM64
+whole-process medians for two million updates, with eight alternating
+pairs per layout.
+
+| Actual return | Single layout (ms) | Multiple layouts (ms) | Multiple faster |
+|---|---:|---:|---:|
+| Double vector | 17.52 | 17.30 | 3/8 |
+| Float vector | 105.69 | 22.41 | 8/8 |
+| Ordinary array | 21.90 | 11.01 | 8/8 |
+
+The two mismatches improved consistently. The double-vector result
+shows no consistent gain. At 200,000 updates each selected loop recorded
+one exit and zero refusals. Interrupted runs checked the writes and
+remaining VM state. The experiment covers one invariant receiver in
+short, call-free loops and remains off by default.
+
+[Download all 48 launches](../bench/results/wpo-variants-5a838bc32.csv).
+Reproduce with Apple Clang and Python 3 from a clean checkout:
+
+```sh
+python3 -B test/wpo-spec-clean.py --variants --measure --out ../variant-run
+python3 -B bench/wpo_spec_report.py --variants ../variant-run ../variants.csv
+```
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**

@@ -17,9 +17,11 @@ remains the recommended compiler. Stage 2 stays experimental.
   A callee-first traversal carries an opaque leaf's nomination through
   acyclic wrappers. A separate analysis accumulates conflicting values
   across control-flow joins, pushed arguments, optional arguments and
-  immutable captures. It tracks up to 64 pending arguments. Spread
-  arguments can hide positions, and merged stack depths can conservatively
-  reject a usable prediction. If the bounded solver fails to converge, it
+   immutable captures. It tracks up to 64 pending arguments and keeps
+   register evidence separate for each known stack depth. An exact count
+   outside a resolved callee's arity cannot contradict a valid call.
+   Spread arguments can hide positions; equal-depth joins can still lose
+   precision. If the bounded solver fails to converge, it
   restarts ordinary analysis without return nominations. Predictions use
   the original disassembly's call sites; ordinary module analysis retains
   its resolved private edges.
@@ -38,7 +40,9 @@ remains the recommended compiler. Stage 2 stays experimental.
   guard defers the tail call to the VM. This path does not cover general
   interprocedural inlining.
   The [return and forwarding measurements](../benchmarks.md#guarded-return-predictions)
-  include the cost of wrong predictions and the forwarding regression.
+   include the cost of wrong predictions and the forwarding regression.
+   The [alternate receiver test](../benchmarks.md#alternate-receiver-layouts)
+   measures a separate dispatch path for two of those mismatches.
 
 ### Additional guarded experiments
 
