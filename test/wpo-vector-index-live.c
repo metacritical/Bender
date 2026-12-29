@@ -99,8 +99,16 @@ int main(int argc, char **argv) {
     unsigned long exits = STRIP[1];
     replay(fn, -0.0, 7, 0, 1, 4, BENDER_SIGNAL_OK);
     assert(STRIP[1] > exits);
-    replay(fn, 1, 41, 7, 0, 4, BENDER_SIGNAL_OK);
-    assert(turns && STRIP[2]);
+    /* Two array calls and the latch each charge one poll. A budget of 7
+     * always expires in boxed code at the first call (6 fresh polls after
+     * re-executing it). Also force expiry at the second call and the latch. */
+    for (int budget = 6; budget <= 8; ++budget) {
+        unsigned before = turns;
+        unsigned long interrupted = STRIP[2];
+        replay(fn, 1, 41, budget, 0, 4, BENDER_SIGNAL_OK);
+        assert(turns > before);
+        if (budget == 6) assert(STRIP[2] > interrupted);
+    }
     exits = STRIP[1];
     replay(fn, 2, 7, 0, 0, 1, BENDER_SIGNAL_ERROR);
     assert(STRIP[1] > exits);
