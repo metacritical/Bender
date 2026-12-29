@@ -3892,10 +3892,26 @@ void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
     if (!deinitializing) bender_proc_lanes_reap_exits();
 }
 
+/* Only wait for runnable owner dispatchers. A custom worker may instead
+ * park indefinitely on unrelated work. Queued tasks are GC roots even
+ * when the dispatcher hasn't yet attached its inbox. */
+static int bender_owner_dispatch_queued(void) {
+    BenderTask *tasks = bender_vm.spawn.data;
+    for (int32_t i = bender_vm.spawn.head; i != bender_vm.spawn.tail;
+            i = (i + 1 == bender_vm.spawn.capacity) ? 0 : i + 1) {
+        BenderFiber *fiber = tasks[i].fiber;
+        if (tasks[i].expected_sched_id != fiber->sched_id) continue;
+        Bender task = bender_table_get(&bender_vm.active_tasks, bender_wrap_fiber(fiber));
+        if (bender_checktype(task, BENDER_NUMBER) && bender_unwrap_number(task) == 0) return 1;
+    }
+    return 0;
+}
+
 void bender_ev_drain_lane_exits(void) {
     bender_proc_lanes_stop_all();
     bender_proc_lanes_reap_exits();
-    while (bender_proc_lanes_exits_pending() || bender_proc_lane0_drains_pending()) {
+    while (bender_proc_lanes_exits_pending() || bender_proc_lane0_drains_pending() ||
+            bender_owner_dispatch_queued()) {
         BenderFiber *interrupted = bender_loop1_turn(0);
         if (NULL != interrupted) bender_schedule(interrupted, bender_wrap_nil());
         bender_proc_lanes_reap_exits();

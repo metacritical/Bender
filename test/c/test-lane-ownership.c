@@ -142,6 +142,31 @@ static BenderSignal try_deinit(Bender *payload) {
     return sig;
 }
 
+static void check_unstarted_owner(BenderTable *env) {
+    /* pcall runs the launches synchronously, without a scheduler turn.
+     * Both owner dispatchers are still queued after their workers join. */
+    Bender fixture, value;
+    assert(!bender_dostring(env,
+            "(let [seen @[] worker (dyn :proc-lane-worker)]"
+            "  [seen (fn []"
+            "    (setdyn :proc-lane-worker (fn [launch]"
+            "      (worker launch)"
+            "      (when (zero? (launch 1)) (array/push seen :drained))))"
+            "    (for i 0 2 (proc/lanes-start 1) (proc/lanes-stop))"
+            "    (setdyn :proc-lane-worker worker))])",
+            "lane-owner-queue", &fixture));
+    bender_gcroot(fixture);
+    const Bender *items = bender_unwrap_tuple(fixture);
+    assert(BENDER_SIGNAL_OK == bender_pcall(bender_unwrap_function(items[1]), 0, NULL, &value, NULL));
+    assert(!bender_proc_lanes_exits_pending());
+    assert(!bender_proc_lane0_drains_pending());
+    assert(!bender_unwrap_array(items[0])->count);
+    bender_collect();
+    bender_ev_drain_lane_exits();
+    assert(bender_unwrap_array(items[0])->count == 2);
+    bender_gcunroot(fixture);
+}
+
 static void check_deinit_with_detached_lane(BenderTable *env) {
     bender_def(env, "fixture/interrupt-during-deinit",
             bender_wrap_cfunction(interrupt_during_deinit), NULL);
@@ -281,6 +306,7 @@ int main(void) {
             "lane-ownership", &result));
     assert(bender_vm.root_count == roots);
     assert(bender_vm.listener_count == listeners);
+    check_unstarted_owner(env);
     check_deinit_with_detached_lane(env);
 
     /* Explicit teardown releases process-wide ownership for a fresh VM. */
