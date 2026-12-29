@@ -105,11 +105,10 @@ static BytecodeBB *bender_bytecode_basic_blocks(BenderFuncDef *def, int32_t *n_b
     while (pc < len) {
         BytecodeBB bb;
         bb.start = pc;
-        uint32_t done;
-        do {
-            pc++;
-            done = (pc >= len) || (bitmap[pc >> 5] & (((uint32_t)1) << (pc & 0x1F)));
-        } while (!done);
+        /* Advance to the next leader or the exclusive end. Test the bound
+         * before indexing, including when len is a multiple of 32. */
+        ++pc;
+        while (pc < len && !bs_read_bit(bitmap, pc)) ++pc;
         bender_assert(pc <= len, "bad block end");
         bb.end = pc;
         bb.next[0] = -1;
