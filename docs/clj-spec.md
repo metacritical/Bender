@@ -204,7 +204,8 @@ immutable struct with `:fixture/tvec` for the kind and `:bytes` for the
 little-endian element bits. Export preserves signed zero and NaN payloads.
 Each vector can contain up to 4,096 elements. The limit on vector data
 is 16 MiB including five bytes per occurrence, applied separately to
-generator examples and the resulting rows. Generated successes with a
+generator examples, the resulting rows and the total vector input across
+shrink attempts. Each callback still gets its own copy. Generated successes with a
 vector domain are sampled evidence. Replay describes only the saved inputs.
 
 ## Guarded loop specialization

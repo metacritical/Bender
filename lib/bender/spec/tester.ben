@@ -229,6 +229,7 @@
 
 (defn- validate-fixtures [cases]
   (assert (struct? cases) "expected a fixture struct")
+  (assert (or (= 1 (cases :version)) (= 2 (cases :version))) "unsupported fixture version")
   (assert (contract-id? (cases :contract-id)) "expected a nonempty :contract-id")
   (def arity (cases :arity))
   (def seed (cases :seed))
@@ -448,7 +449,7 @@
   (def trial (when failure (- visited 1)))
   (def [smallest attempts]
     (if (and failure (not= :requires (failure :phase)))
-      (shrink-failure failure probe budget)
+      (shrink-failure failure probe (fixtures-data/shrink-limit (failure :args) budget))
       [failure 0]))
   (def counterexample
     (when failure

@@ -2,14 +2,26 @@
 # occurrences of one example get separate storage on each invocation.
 (import ./vector-fixtures :as vectors)
 
+(def- byte-limit (* 16 1024 1024))
+
+(defn- cost [value]
+  (if (struct? value) (+ 5 (vectors/validate value)) 0))
+
 (defn budget []
   # Include the wire header in the charge to bound empty snapshots too.
-  (var remaining (* 16 1024 1024))
+  (var remaining byte-limit)
   (fn [value]
     (when (struct? value)
-      (-= remaining (+ 5 (vectors/validate value)))
+      (-= remaining (cost value))
       (assert (>= remaining 0) "fixture vector byte limit exceeded"))
     value))
+
+(defn shrink-limit [row requested]
+  # Scalar shrinking leaves all vectors unchanged. Bound the cumulative
+  # input size independently of the number of callbacks a probe reaches.
+  (var size 0)
+  (each value row (+= size (cost value)))
+  (if (zero? size) requested (min requested (math/floor (/ byte-limit size)))))
 
 (defn vector-domain [spec kind charge]
   (def xs (or (spec :examples) (vectors/examples kind)))

@@ -6,8 +6,9 @@ remains the recommended compiler. Stage 2 stays experimental.
 
 ## Named contracts and deterministic fixtures
 
-The AI-authored fixed-width fixture planner generates scalar argument
-rows from nested cats and equal-width alternatives. It samples each
+The AI-authored fixed-width fixture planner generates scalar and
+[typed vector inputs](../clj-spec.md#typed-vector-fixtures) from nested
+cats and equal-width alternatives. It samples each
 alternative as a unit. Repeated aliases count against a shared expansion
 budget before materialization. `t/verify` records evidence separately
 from compiler inference. The optional compiler pass reads the unexpanded
@@ -19,6 +20,11 @@ guards. See the [contract rules](../clj-spec.md) and the
 In the [layout follow-up](../benchmarks.md#layout-selection-with-named-predictions),
 both ordinary-array cases selected the matching loop once. Neither
 vector loop ran on those inputs.
+
+The vector replay check supplies a saved `:f64` argument to the named
+`bump` contract, checks the original input in the postcondition and
+reference, and requires the instrumented guarded loop to execute.
+The saved data does not participate in compiler inference.
 
 ## Scheduler checks in call-free array loops
 

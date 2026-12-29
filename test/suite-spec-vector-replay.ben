@@ -156,6 +156,19 @@
 (assert-error "generation bounds explicit vector examples"
   (t/fixtures (s/tuple (t/examples (s/tvec :f64) [(tvec/new :f64 4097)])) :contract-id "wire"))
 
+# A single large example fits, but 512 occurrences exceed 16 MiB once
+# headers are counted. Exercise both expansion and the binary reader.
+(defn exceeds-limit? [attempt]
+  (try (do (attempt) false) ([err] (= "fixture vector byte limit exceeded" err))))
+(assert (exceeds-limit? (fn []
+  (t/fixtures (s/tuple (t/examples (s/tvec :f64) [(tvec/new :f64 4096)]) (t/integers 1 512))
+              :contract-id :aggregate :trials 512))))
+(assert (exceeds-limit? (fn []
+  (def bytes (wire-header 2 512))
+  (def payload (get-in limit-cases [:rows 0 0 :bytes]))
+  (repeat 512 (push-vector-field bytes 11 payload))
+  (t/import-fixtures bytes))))
+
 # Both argument slots originate from the same mutable example. Each callback,
 # each replay, and each scalar shrink probe must receive independent vectors.
 (def aliased (tvec/from :s32 [17]))

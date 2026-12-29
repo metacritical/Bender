@@ -118,5 +118,9 @@
 (repeat 511 (charge large))
 (assert (rejects? (fn [] (charge large))))
 (assert (= large ((rows/budget) large)))
+(assert (= 511 (rows/shrink-limit [large 17] 100000)))
+(assert (= 1 (rows/shrink-limit (array/new-filled 511 large) 100)))
+(assert (= 100 (rows/shrink-limit [large] 100)))
+(assert (= 100000 (rows/shrink-limit [17] 100000)))
 
 (end-suite)

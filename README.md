@@ -71,7 +71,8 @@ temporary collections. Run `BENDER_WPO_NOTES=1 build/bender build app.ben --wpo`
 to see which operands or joins still require generic VM operations. A
 guarded native path can still specialize those operations at runtime.
 [Function contracts and replay](docs/clj-spec.md#function-contracts-and-replay)
-let you test pure functions against saved inputs. On supported targets,
+let you test functions against saved inputs. [Typed vector fixtures](docs/clj-spec.md#typed-vector-fixtures)
+give the target and reference independent copies of each input. On supported targets,
 `--wpo` can use literal vector and integer Specs to select guarded loop code.
 The [storage comparison](docs/benchmarks.md#guarded-vector-reads-and-table-updates)
 shows where opt-in vector reads and string-key table updates helped. Ordinary
