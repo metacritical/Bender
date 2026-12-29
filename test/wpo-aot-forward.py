@@ -95,8 +95,8 @@ def check(work, output):
                        and (row["dispatches"] or row["entries"])}
             assert entered == fallback, (mode, settings, entered)
 
-    for mode, output in EXPECTED.items():
-        assert run(COMPILER, "--no-jit", SOURCE, mode).stdout == output, mode
+    for mode, oracle in EXPECTED.items():
+        assert run(COMPILER, "--no-jit", SOURCE, mode).stdout == oracle, mode
 
     for name, wpo, forward in (("disabled", "--wpo", "0"), ("no-wpo", "--no-wpo", "1")):
         binary, plans, log = build(name, wpo, forward)
