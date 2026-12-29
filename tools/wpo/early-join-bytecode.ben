@@ -1,0 +1,371 @@
+# AI-authored proof of scalar pair elimination against original VM instructions.
+(import ./cfg)
+(import ./early-verify :as verifier)
+(import ../bytecode-types :as types)
+
+(def- need types/require!)
+(def- layout [{:id 0 :succ [1 2]} {:id 1 :succ [3]} {:id 2 :succ [3]} {:id 3 :succ []}])
+(def- generic '{add :add sub :sub mul :mul div :div addd :add subd :sub muld :mul divd :div})
+(def- immediate '{addim :add subim :sub mulim :mul divim :div})
+(def- pushes '{push true push2 true push3 true})
+(def- allowed-vm '{movn true ldi true mktup true get true jmpif true jmpno true jmp true ret true})
+(def- intrinsics [+ - * / get])
+(def- reference-fields
+  {:arity true :min-arity true :max-arity true :slotcount true :name true :source true
+   :sourcemap true :symbolmap true :flags true :bytecode true :bytecode-words true
+   :constants true :defs true :environments true :vararg true :structarg true :namedargs true})
+(def- graph-fields {:path true :source true :blocks true :values true})
+(def- row-fields {:id true :block true :op true :type true :args true :pc true :line true :column true})
+(def- extras
+  {:param {:index true :name true :binding true} :read {:name true :binding true}
+   :bind {:name true :binding true} :const {:literal true :name true} :phi {:preds true}})
+(def- pair-fields (merge row-fields {:path true :source true :aliases true :joins true}))
+
+(defn- record? [x fields &opt additional]
+  (and (dictionary? x) (nil? (getproto x))
+       (<= (length x) (+ (length fields) (if additional (length additional) 0)))
+       (all |(or (fields $) (get additional $)) (keys x))))
+
+(defn- coordinate? [x]
+  (or (= -1 x) (types/natural? x 2147483647)))
+
+(defn- source-name? [source]
+  (or (nil? source) (and (string? source) (<= (length source) 4096))))
+
+(defn- source-site [row]
+  [(row :line) (row :column)])
+
+(defn- source-match [ref row pc]
+  (when-let [sites (ref :sourcemap)]
+    (def site (sites pc))
+    (need (= (source-site row) [(site 0) (site 1)]) :join-source-site)))
+
+(defn- check-reference [ref source]
+  (need (record? ref reference-fields) :join-reference)
+  (need (and (source-name? source) (source-name? (ref :source))
+             (= source (ref :source))) :join-source-name)
+  (each key [:constants :defs :environments]
+    (need (and (indexed? (ref key)) (empty? (ref key))) :join-reference-pools))
+  (types/identity ref) # At most 64 instructions and 64 slots, fixed arity.
+  (need (= 0 (band (ref :flags) 0xffff)) :join-function-tag)
+  (def code (ref :bytecode))
+  (def sites (ref :sourcemap))
+  (when (or source sites)
+    (need (and (string? source) (indexed? sites) (= (length sites) (length code)))
+          :join-source-map)
+    (each site sites
+      (need (and (indexed? site) (= 2 (length site)) (all coordinate? site))
+            :join-source-map)))
+  (def flow (cfg/build ref))
+  (need (all identity (flow :reachable)) :join-unreachable)
+  (def instructions (flow :rows))
+  (def branch-pcs @[])
+  (def merge-pcs @[])
+  (eachp [pc ins] instructions
+    (def op (ins :op))
+    (def sym (code pc))
+    (need (and (tuple? sym) (= :parens (tuple/type sym))) :join-symbolic)
+    (need (or (allowed-vm op) (generic op) (immediate op) (pushes op)) :join-opcode)
+    (each target (ins :successors) (need (> target pc) :join-cycle))
+    (when (has-value? '[jmpif jmpno] op)
+      (need (= 2 (length (ins :successors))) :join-branch)
+      (array/push branch-pcs pc))
+    (when (> (length ((flow :preds) pc)) 1) (array/push merge-pcs pc)))
+  (need (and (= 1 (length branch-pcs) (length merge-pcs))
+             (> (first merge-pcs) (first branch-pcs))
+             (= 2 (length ((flow :preds) (first merge-pcs)))))
+        :join-diamond)
+  {:instructions instructions :join (first merge-pcs)})
+
+(defn- check-graph [leaf arity end]
+  (need (and (struct? leaf) (record? leaf graph-fields)) :join-graph)
+  (def blocks (leaf :blocks))
+  (def rows (leaf :values))
+  (def path (leaf :path))
+  (def source (leaf :source))
+  (need (and (tuple? path) (= 1 (length path)) (= 0 (path 0))
+             (source-name? source)
+             (tuple? blocks) (= 4 (length blocks))
+             (tuple? rows) (<= 1 (length rows) 128)) :join-graph)
+  (eachp [id block] blocks
+    (need (and (struct? block) (record? block {:id true :succ true})) :join-block)
+    (def succ (block :succ))
+    (need (and (tuple? succ) (<= (length succ) 2) (all number? succ)
+               (= block (layout id))) :join-diamond))
+  (def grouped @[@[] @[] @[] @[]])
+  (var params 0)
+  (eachp [id row] rows
+    (need (and (struct? row) (nil? (struct/getproto row))) :join-row)
+    (def op (row :op))
+    (need (and (keyword? op) (record? row row-fields (extras op))) :join-row)
+    (def {:args args :block block :pc pc :type kind} row)
+    (need (and (tuple? args) (<= (length args) 2) (all number? args)
+               (types/natural? block 3) (types/natural? pc end)
+               (coordinate? (row :line)) (coordinate? (row :column))) :join-row)
+    (case op
+      :param (do
+               (need (and (= id params (row :index)) (< params arity)
+                          (= block pc 0) (= kind :any)) :join-parameter)
+               (++ params))
+      :const
+      (let [literal (row :literal)]
+        (need (or (and (= kind :number) (number? literal) (<= -32768 literal 32767)
+                       (= literal (math/floor literal)))
+                  (and (= kind :function) (function? literal) (has-value? intrinsics literal)))
+              :join-literal))
+      :phi
+      (let [preds (row :preds)]
+        (need (and (= 3 block) (tuple? preds) (= 2 (length preds)) (all number? preds))
+              :join-phi))
+      :read (need (= 1 (length args)) :join-read)
+      :move (need (= 3 block) :join-projection)
+      :branch (need (= block 0) :join-branch)
+      :jump (need (<= 1 block 2) :join-jump)
+      :return (need (and (= 3 block) (= 1 (length args))) :join-return)
+      :bind nil
+      (need (verifier/arithmetic op) :join-value))
+    (array/push (grouped block) row))
+  (need (= params arity) :join-arity)
+  (eachp [id term] [:branch :jump :jump :return]
+    (need (= term (get (last (grouped id)) :op)) :join-terminator))
+  (def verified (verifier/verify leaf))
+  (need (verified :ok) (verified :reason))
+  (def phis (filter |(= :phi ($ :op)) (grouped 3)))
+  (need (= 2 (length phis)) :join-phi)
+  grouped)
+
+(defn- number-token [x]
+  # Keep -0 distinct from +0 even though the VM's integer encoding has only +0.
+  [:number (string (buffer/push-float64 @"" :le x))])
+
+(defn- token [state index]
+  (def value (state index))
+  (need value :join-uninitialized)
+  value)
+
+(defn- numeric [value required]
+  (case (value 0)
+    :param (put required (value 1) true)
+    :number nil
+    :arith nil
+    (error :join-nonnumeric)))
+
+(defn- follow-vm [flow arity slots-count arm required]
+  (def {:instructions code :join join} flow)
+  (def slots (array/new-filled slots-count nil))
+  (for i 0 arity (put slots i [:param i]))
+  (def events @[@[] @[] @[] @[]])
+  (def pending @[])
+  (var pair nil)
+  (var push-start nil)
+  (var start 0)
+  (var block 0)
+  (var pc 0)
+  # Every continuation is strictly forward, so each path visits at most
+  # the bounded instruction count. Slots hold flat tokens, never trees.
+  (while (< pc (length code))
+    (def {:op op :args args :uses uses :defs defs :successors successors} (code pc))
+    (when (= pc join)
+      (need (and (= block arm) pair (empty? pending)) :join-merge)
+      (set block 3)
+      (set start pc))
+    (need (or (empty? pending) (pushes op) (= 'mktup op)) :join-push)
+    (def inputs (tuple #@(map |(token slots $) uses)))
+    (def event {:pc pc :start start :inputs inputs})
+    (var next-pc (inc pc))
+    (cond
+      (= op 'movn) (put slots (defs 0) (inputs 0))
+      (= op 'ldi) (put slots (defs 0) (number-token (args 1)))
+      (or (generic op) (immediate op))
+      (do
+        # Keep the constructor after all arm arithmetic.
+        (need (not (and (= block arm) pair)) :join-arithmetic-after-pair)
+        (def operands (if (immediate op)
+                        [(inputs 0) (number-token (args 2))]
+                        inputs))
+        (each input operands (numeric input required))
+        (def output [:arith pc block])
+        (put slots (defs 0) output)
+        (array/push (events block)
+                    (assoc event :op (or (generic op) (immediate op)) :inputs operands :result output)))
+      (pushes op)
+      (do
+        (need (and (= block arm) (not pair) (<= (+ (length pending) (length inputs)) 2))
+              :join-push)
+        (when (empty? pending) (set push-start pc))
+        (array/concat pending inputs))
+      (= op 'mktup)
+      (do
+        (need (and (= block arm) (not pair) (= 2 (length pending))
+                   (all |(and (= :arith ($ 0)) (= arm ($ 2))) pending))
+              :join-pair-field)
+        (def fields (tuple #@pending))
+        (set pair {:pc pc :push push-start :start start :fields fields})
+        (put slots (args 0) [:pair pc])
+        (array/clear pending))
+      (= op 'get)
+      (do
+        (need (and (= block 3) (= [:pair (pair :pc)] (inputs 0))) :join-projection)
+        (def field (index-of (inputs 1) [(number-token 0) (number-token 1)]))
+        (need field :join-projection-index)
+        (def output ((pair :fields) field))
+        (put slots (defs 0) output)
+        (array/push (events block) (assoc event :op :move :field field :result output)))
+      (has-value? '[jmpif jmpno] op)
+      (do
+        (need (and (= block 0) (= :param ((inputs 0) 0))) :join-branch)
+        (array/push (events 0) (assoc event :op :branch))
+        (set next-pc (successors (if (= (= arm 1) (= op 'jmpif)) 1 0)))
+        (need (< next-pc join) :join-diamond))
+      (= op 'jmp)
+      (do
+        (need (and (= block arm) pair (= [join] successors)) :join-jump)
+        (array/push (events arm) (assoc event :op :jump))
+        (set next-pc join))
+      (= op 'ret)
+      (do
+        (need (= 3 block) :join-return)
+        (numeric (inputs 0) required)
+        (array/push (events block) (assoc event :op :return))
+        (set next-pc (length code))))
+    (unless (or (= op 'movn) (= op 'ldi) (pushes op)) (set start next-pc))
+    (when (has-value? '[jmpif jmpno] op) (set block arm))
+    (set pc next-pc))
+  (need (and (= 3 block) (= :return (get (last (events 3)) :op))) :join-return)
+  (unless (= :jump (get (last (events arm)) :op))
+    (array/push (events arm) {:op :jump :pc join :fallthrough true}))
+  {:events events :pair pair})
+
+(defn- match-event [ref row event operands]
+  (def {:op op :pc anchor} row)
+  (def pc (get event :pc))
+  (need (= op (get event :op)) :join-operation)
+  (def generation-bias (if (>= (ref :flags) 0x60000000) 1 0))
+  (need (case op
+          :branch (= anchor (+ pc generation-bias))
+          :return (= anchor (inc pc))
+          :jump (= anchor pc)
+          (<= (event :start) anchor pc))
+        :join-anchor)
+  (unless (event :fallthrough) (source-match ref row pc))
+  (when (or (verifier/arithmetic op) (has-value? [:branch :return] op))
+    (need (= operands (event :inputs)) :join-operands)))
+
+(defn- match-path [ref flow grouped phis path arm]
+  (def pair (path :pair))
+  (def fields (pair :fields))
+  (def values (array/new-filled (apply + (map length grouped)) nil))
+  (def sources @[])
+  (var projections 0)
+  (each block [0 arm 3]
+    (def events (get-in path [:events block]))
+    (var cursor 0)
+    (each row (grouped block)
+      (def {:id id :op op :args args} row)
+      (case op
+        :param (put values id [:param (row :index)])
+        :const (when (= :number (row :type)) (put values id (number-token (row :literal))))
+        :bind (put values id (token values (args 0)))
+        :read (put values id (token values (args 0)))
+        :phi
+        (do
+          (def index (index-of arm (row :preds)))
+          (need index :join-phi-predecessor)
+          (def source (args index))
+          (def field (length sources))
+          (need (and (= (flow :join) (row :pc)) (= (fields field) (token values source)))
+                :join-phi-field)
+          (array/push sources source)
+          (put values id (fields field)))
+        (do
+          (def event (get events cursor))
+          (def operands (tuple #@(map |(token values $) args)))
+          (match-event ref row event operands)
+          (when (= op :move)
+            (def field (event :field))
+            (need (and (= [(get-in phis [field :id])] args)
+                       (= (operands 0) (event :result))) :join-projection-field)
+            (++ projections))
+          (when-let [result (event :result)] (put values id result))
+          (++ cursor))))
+    (need (= cursor (length events)) :join-unmatched-operation))
+  (need (> projections 0) :join-missing-projection)
+  (tuple #@sources))
+
+(defn- check-recipes [leaf ref recovery flow phis paths sources]
+  (need (and (tuple? recovery) (= 2 (length recovery))) :join-recovery)
+  (def rows (leaf :values))
+  (def fields (tuple #@(map |($ :id) phis)))
+  (def origins @[])
+  (def original-joins @[])
+  (eachp [i recipe] recovery
+    (need (and (struct? recipe) (record? recipe pair-fields)) :join-recipe)
+    (def {:id id :args args :block block :pc pc :aliases aliases :joins joins} recipe)
+    (def pair ((paths i) :pair))
+    (need (and (tuple? (recipe :path)) (= 1 (length (recipe :path)))
+               (= 0 ((recipe :path) 0)) (source-name? (recipe :source))
+               (= (recipe :source) (leaf :source))
+               (= :pair (recipe :op)) (= :tuple (recipe :type))
+               (= (inc i) block) (types/natural? id 255)
+               (types/natural? pc (pair :push)) (<= (pair :start) pc)
+               (tuple? args) (= 2 (length args)) (all number? args)
+               (= args (sources i))
+               (all |(and (verifier/arithmetic (get-in rows [$ :op]))
+                          (= block (get-in rows [$ :block]))) args)
+               (tuple? aliases) (<= (length aliases) 128)
+               (tuple? joins) (= 1 (length joins))) :join-recipe)
+    (source-match ref recipe (pair :push))
+    (source-match ref recipe (pair :pc))
+    (def join (joins 0))
+    (need (and (struct? join) (record? join {:original true :fields true})
+               (tuple? (join :fields)) (= 2 (length (join :fields)))
+               (all number? (join :fields)) (= fields (join :fields))) :join-recipe-join)
+    (def original (join :original))
+    (need (and (struct? original) (record? original row-fields (extras :phi))
+               (types/natural? (original :id) 255)
+               (= 3 (original :block)) (= :phi (original :op)) (= :tuple (original :type))
+               (= (flow :join) (original :pc))
+               (all |(= (source-site $) (source-site original)) phis)
+               (tuple? (original :args)) (= 2 (length (original :args)))
+               (all |(types/natural? $ 255) (original :args))
+               (tuple? (original :preds)) (= 2 (length (original :preds)))
+               (all number? (original :preds))) :join-recipe-join)
+    (each alias aliases
+      (need (and (struct? alias) (record? alias row-fields (extras :read))
+                 (has-value? [:bind :read :move] (alias :op)) (= :tuple (alias :type))
+                 (types/natural? (alias :id) 255)
+                 (tuple? (alias :args)) (= 1 (length (alias :args)))
+                 (types/natural? ((alias :args) 0) 255)) :join-recipe-alias))
+    (array/push origins id)
+    (array/push original-joins original))
+  (def original (original-joins 0))
+  (need (and (= original (original-joins 1)) (not= (origins 0) (origins 1))
+             (= [1 2] (tuple #@(sort (array/slice (original :preds)))))
+             (= (original :args) (tuple #@(map |(origins (dec $)) (original :preds)))))
+        :join-recipe-origins))
+
+(defn check
+  `Prove the rewritten scalar graph against a fresh disassembly of its
+   standalone child. Each arithmetic input from a parameter requires an
+   entry numeric guard, before any speculative operation; callers admitting
+   machine C must pass the guarded parameter indices from its entry ABI.
+   The three-argument form checks structural equivalence under those guards.
+   Success counts the two original allocation sites, one per path.`
+  [leaf reference recovery &opt guarded]
+  (try
+    (do
+      (need (struct? leaf) :join-graph)
+      (def flow (check-reference reference (struct/rawget leaf :source)))
+      (def arity (reference :arity))
+      (def grouped (check-graph leaf arity (length (flow :instructions))))
+      (def phis (filter |(= :phi ($ :op)) (grouped 3)))
+      (def required @{})
+      (def paths (map |(follow-vm flow arity (reference :slotcount) $ required) [1 2]))
+      (def sources (map (fn [path arm] (match-path reference flow grouped phis path arm)) paths [1 2]))
+      (check-recipes leaf reference recovery flow phis paths sources)
+      (unless (nil? guarded)
+        (need (and (tuple? guarded) (<= (length guarded) arity)
+                   (all |(types/natural? $ (dec arity)) guarded)
+                   (all |(has-value? guarded $) (keys required))) :join-numeric-guards))
+      {:ok true :allocations 2})
+    ([why] {:ok false :reason (if (keyword? why) why :join-input)})))

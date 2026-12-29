@@ -1,0 +1,133 @@
+# AI-authored checks for independent pair-diamond bytecode admission.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-join-bytecode :as proof)
+(import ../tools/wpo/early-pair-joins :as joined)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def thunk (compile form env "join-bytecode.ben"))
+  (assert (function? thunk) (describe thunk))
+  (def original (find |(= [0] ($ :path)) sink))
+  (def rewrite (joined/guarded original))
+  (assert rewrite "the tentative scalar rewrite supplies the graph and recipes")
+  [(rewrite :graph) (get-in (disasm thunk) [:defs 0]) (rewrite :recovery)])
+
+(defn replace-at [xs i value]
+  (def copy (array/slice xs))
+  (put copy i value)
+  (tuple #@copy))
+
+(defn change-row [leaf row & changes]
+  (assoc leaf :values (replace-at (leaf :values) (row :id) (assoc row #@changes))))
+
+(defn rows [leaf op]
+  (filter |(= op ($ :op)) (leaf :values)))
+
+(defn pc-of [ref op]
+  (index-of op (map first (ref :bytecode))))
+
+(defn change-bytecode [ref pc word ins]
+  (assoc ref :bytecode (replace-at (ref :bytecode) pc ins)
+             :bytecode-words (replace-at (ref :bytecode-words) pc word)))
+
+(defn refused [leaf ref recipes reason &opt message]
+  (def result (proof/check leaf ref recipes))
+  (assert (= {:ok false :reason reason} result)
+          (string (or message reason) ": " (describe result))))
+
+(def [leaf ref recipes]
+  (capture '(fn [flag x y]
+              (def p (if flag [(+ x 1) (* y 2)] [(- x 1) (* y 3)]))
+              (- (get p 0) (get p 1)))))
+(def success {:ok true :allocations 2})
+(assert (= success (proof/check leaf ref recipes) (proof/check leaf ref recipes [1 2]))
+        "both predecessor-specific field computations are proven under numeric guards")
+(assert (= {:ok false :reason :join-numeric-guards} (proof/check leaf ref recipes [1]))
+        "the emitted entry must guard every arithmetic parameter")
+
+(def [division division-ref division-recipes]
+  (capture '(fn [flag x y]
+              (def p (if flag [(/ x 3) (* y 2)] [(* x -1) (* y 3)]))
+              (- (get p 0) (get p 1)))))
+(assert (= success (proof/check division division-ref division-recipes [1 2]))
+        "division and a negative signed immediate retain exact operations")
+
+(def [unused unused-ref unused-recipes]
+  (capture '(fn [flag x y]
+              (def p (if flag [(+ x 1) (* y 2)] [(- x 1) (* y 3)]))
+              (get p 0))))
+(assert (= success (proof/check unused unused-ref unused-recipes [1 2]))
+        "both arm computations survive even if only one field is projected")
+(assert (= {:ok false :reason :join-numeric-guards}
+           (proof/check unused unused-ref unused-recipes [1]))
+        "an unprojected multiply still needs its numeric guard")
+(refused (change-row unused (first (rows unused :mul)) :op :sub)
+         unused-ref unused-recipes :join-operation "unused arithmetic cannot change")
+
+(def [left right] (rows leaf :phi))
+(def [project-left] (rows leaf :move))
+(def [branch] (rows leaf :branch))
+(def [ret] (rows leaf :return))
+(refused (change-row leaf left :args [(get-in right [:args 0]) (get-in left [:args 1])])
+         ref recipes :join-phi-field "a phi input is matched on the actual predecessor")
+(refused leaf (assoc ref :constants @[1]) recipes :join-reference-pools)
+(assert (= success
+           (proof/check (change-row leaf left :args (tuple #@(reverse (left :args)))
+                                             :preds (tuple #@(reverse (left :preds))))
+                        ref recipes))
+        "renumbering predecessor positions preserves the edge/value associations")
+(refused (change-row leaf project-left :args [(right :id)])
+         ref recipes :join-projection-field)
+(refused (change-row leaf branch :args [1]) ref recipes :join-operands)
+(refused (change-row leaf ret :args [(project-left :id)]) ref recipes :join-operands)
+(refused leaf ref
+         (replace-at recipes 0 (assoc (recipes 0) :args (tuple #@(reverse ((recipes 0) :args)))))
+         :join-recipe "recovery must preserve field-source order")
+(refused leaf ref (tuple #@(reverse recipes)) :join-recipe)
+(refused leaf ref [recipes] :join-recovery)
+
+(def branch-pc (pc-of ref 'jmpno))
+(def branch-word ((ref :bytecode-words) branch-pc))
+(def [branch-op condition offset] ((ref :bytecode) branch-pc))
+(refused leaf (change-bytecode ref branch-pc (dec branch-word) (tuple 'jmpif condition offset))
+         recipes :join-operation "a consistent reversed VM branch must still fail")
+(refused leaf (change-bytecode ref branch-pc (+ branch-word 256) (tuple branch-op 1 offset))
+         recipes :join-operands)
+
+(def add-pc (pc-of ref 'addim))
+(def add-word ((ref :bytecode-words) add-pc))
+(def [add-op dst src imm] ((ref :bytecode) add-pc))
+(def changed-immediate (tuple add-op dst src (inc imm)))
+(refused leaf (change-bytecode ref add-pc add-word changed-immediate)
+         recipes :raw-symbolic-mismatch)
+(refused leaf (change-bytecode ref add-pc (+ add-word 16777216) changed-immediate)
+         recipes :join-operands)
+
+(def load-pc (pc-of ref 'ldi))
+(def [load-op slot key] ((ref :bytecode) load-pc))
+(refused leaf (change-bytecode ref load-pc (+ ((ref :bytecode-words) load-pc) 65536)
+                              (tuple load-op slot (inc key)))
+         recipes :join-projection-field "an independently changed VM get key changes the field")
+(refused leaf (change-bytecode ref load-pc (+ ((ref :bytecode-words) load-pc) 131072)
+                              (tuple load-op slot (+ key 2)))
+         recipes :join-projection-index)
+
+(def push-pc (pc-of ref 'push2))
+(def [push-op first-slot second-slot] ((ref :bytecode) push-pc))
+(refused leaf (change-bytecode ref push-pc (+ 50 (* 256 second-slot) (* 65536 first-slot))
+                              (tuple push-op second-slot first-slot))
+         recipes :join-phi-field "push operand order supplies the tuple field order")
+(refused leaf (change-bytecode ref push-pc (+ 50 256 (* 65536 second-slot))
+                              (tuple push-op 1 second-slot))
+         recipes :join-pair-field "a raw parameter cannot be a tuple field")
+(def jump-pc (pc-of ref 'jmp))
+(refused leaf (change-bytecode ref jump-pc (+ 28 (* 256 (- 0x1000000 jump-pc)))
+                              (tuple 'jmp (- jump-pc)))
+         recipes :join-cycle "a synchronized raw and symbolic backedge is still refused")
+(refused leaf (assoc ref :environments @[-1]) recipes :join-reference-pools)
+(refused leaf (assoc ref :defs @[{}]) recipes :join-reference-pools)
+
+(end-suite)
