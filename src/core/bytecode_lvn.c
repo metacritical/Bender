@@ -449,8 +449,12 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                     continue;
                 }
 
-                /* AI-authored (bytecode increment 2): A = call B with an
-                 * immediate or constant argument; side effects. */
+                /* AI-authored: an immediate index is constant, but the
+                 * receiver can be mutated through an alias, and a read
+                 * can invoke user code. Give every read a fresh number
+                 * just like GET/IN. C is an unsigned operand, not a slot. */
+                case JOP_IN_IMMEDIATE:
+                case JOP_GET_INDEX:
                 case JOP_CALL_K:
                 case JOP_CALL_I: {
                     int32_t Bv = ctx.value_numbers[B];
@@ -567,9 +571,7 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                 case JOP_SHIFT_RIGHT_UNSIGNED_IMMEDIATE:
                 case JOP_BAND_IMMEDIATE:
                 case JOP_BOR_IMMEDIATE:
-                case JOP_BXOR_IMMEDIATE:
-                case JOP_IN_IMMEDIATE:
-                case JOP_GET_INDEX: {
+                case JOP_BXOR_IMMEDIATE: {
                     int32_t Bv = ctx.value_numbers[B];
                     int16_t C_imm = (int8_t) C; /* To 16 bit and sign extend */
                     uint16_t encoded_C = (uint16_t)C_imm;
