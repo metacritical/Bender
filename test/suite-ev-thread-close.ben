@@ -1,0 +1,28 @@
+# AI-authored regression for closing parked threaded channel operations.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn close-on-thread [chan]
+  (ev/thread (fn [ch] (ev/chan-close ch)) chan))
+
+(defn check-close [where close-channel operation wait-on choice?]
+  (def chan (ev/thread-chan 0))
+  (def done (ev/chan 1))
+  (def waiter (ev/go (fn [] (ev/give done (wait-on chan)))))
+  (def result
+    (ev/with-deadline 5
+      # An already closed channel never exercises the pending notification.
+      (while (not= :suspended (fiber/status waiter))
+        (ev/sleep 0.001))
+      (close-channel chan)
+      (ev/take done)))
+  (assert (= (when choice? [:close chan]) result)
+          (string where " close wakes a parked " operation)))
+
+(each [where close-channel] [[:same-vm ev/chan-close] [:other-vm close-on-thread]]
+  (check-close where close-channel "read-select" |(ev/select $) true)
+  (check-close where close-channel "write-select" |(ev/select [$ :value]) true)
+  (check-close where close-channel "take" ev/take false)
+  (check-close where close-channel "give" |(ev/give $ :value) false))
+
+(end-suite)
