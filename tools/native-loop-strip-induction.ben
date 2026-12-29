@@ -230,7 +230,7 @@
     return 1;
 }``)
 
-(defn- emit-bounds [out proof right fail comment]
+(defn- emit-bounds [out proof right fail annotation]
   (def bounds (proof :bounds))
   (def slots (sort (keys bounds)))
   (var i 0)
@@ -241,7 +241,7 @@
     (def length-name (string "nxls_n" slot "_"))
     (def upper-key (if (= :exclusive (bounds slot)) (string right " - 1") right))
     (out "if ((uint64_t)" length-name " > UINT64_C(9007199254740992) || " upper-key " >= "
-         length-name ") " fail "; /* " comment " */")
+         length-name ") " fail "; /* " annotation " */")
     (++ i)))
 
 (defn entry [out proof]
@@ -271,13 +271,24 @@
     (out "int64_t " (inner-left h) ", " (inner-right h) ";")
     (++ i)))
 
-(defn nested-entry [out h proof local xb]
+(defn nested-entry [out h proof local xb facts shadow]
   (def left (inner-left h))
   (def right (inner-right h))
-  (out "if (!nxls_induction_index_(" (local (proof :left) :num) ", &" left
-       ") || !nxls_induction_index_(" (local (proof :right) :num) ", &" right
-       ") || " left " >= " right ") goto " xb "; /* nested s32 induction entry */")
-  (emit-bounds out proof right (string "goto " xb) "nested s32 induction bounds"))
+  # Use the exact same per-body facts as the comparison. The proof of
+  # integrality is independent of the runtime S32 and length checks.
+  (def reuse (if (= "1" (os/getenv "BENDER_WPO_NESTED_SHADOW"))
+               (if (facts (proof :left)) (facts (proof :right)))))
+  (if reuse
+    (do
+      (out left " = " (shadow (local (proof :left) :num)) "; /* nested s32 exact shadows */")
+      (out right " = " (shadow (local (proof :right) :num)) ";")
+      (out "if (" left " < 0 || " right " > INT32_MAX || " left " >= " right
+           ") goto " xb "; /* nested s32 induction entry */"))
+    (out "if (!nxls_induction_index_(" (local (proof :left) :num) ", &" left
+         ") || !nxls_induction_index_(" (local (proof :right) :num) ", &" right
+         ") || " left " >= " right ") goto " xb "; /* nested s32 induction entry */"))
+  (emit-bounds out proof right (string "goto " xb) "nested s32 induction bounds")
+  (if reuse (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n++nxls_nested_shadows_;\n#endif")))
 
 (defn nested-index [site]
   (def h (site 0))

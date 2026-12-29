@@ -15,8 +15,10 @@ from wpo_spec_layout import AOT_FLAGS, FORCED, WPO
 FIXTURE = ROOT / "test/fixtures/wpo-nested-induction.ben"
 PROBE = ROOT / "test/fixtures/wpo-nested-induction-live.c"
 SWITCH = "BENDER_WPO_NESTED_INDUCTION"
+SHADOW = "BENDER_WPO_NESTED_SHADOW"
 SHIFT = "nested-shift32!"
 MIXED = "nested-mixed-step32!"
+PREFIX = "nested-prefix32!"
 
 
 def strip_bodies(code, ident):
@@ -63,13 +65,20 @@ def qualify(work, baseline):
     if baseline:
         assert off[2:] == build("baseline", baseline)[2:], "disabled emission differs from baseline"
     on = build("on", **{SWITCH: "1"})
-    assert on[3] == off[3], "enabling nested induction changed executor identities"
+    assert off[2:] == build("shadow-only", **{SHADOW: "1"})[2:]
+    assert on[2:] == build("shadow-off", **{SWITCH: "1", SHADOW: "0"})[2:]
+    shadow = build("shadow", **{SWITCH: "1", SHADOW: "1"})
+    assert shadow[3] == on[3] == off[3], "enabling nested induction changed executor identities"
 
     source = FIXTURE.read_text()
     definition = source[source.index(f"(defn {SHIFT}"):source.index(f"(s/fdef {SHIFT}")]
-    for enabled, (exe, native, raw_code, manifest) in enumerate((off, on)):
+    prefix_definition = source[source.index(f"(defn {PREFIX}"):source.index(f"(s/fdef {PREFIX}")]
+    for mode, (exe, native, raw_code, manifest) in enumerate((off, on, shadow)):
+        enabled = int(mode > 0)
         code = raw_code.decode()
         ids = dict(row.split(" ", 1)[::-1] for row in manifest.decode().splitlines())
+        prefix = strip_bodies(code, ids[PREFIX])
+        assert any("/* nested s32 exact shadows */" in body for body in prefix.values()) == (mode == 2)
         bodies = strip_bodies(code, ids[SHIFT])
         shift = outer_strip(bodies)
         mixed_bodies = strip_bodies(code, ids[MIXED])
@@ -98,6 +107,13 @@ def qualify(work, baseline):
         assert regular.stdout == expected
         events = re.findall(rb"^typed-nested-strip: inducted=(\d+)$", regular.stderr, re.M)
         assert bool(sum(map(int, events))) == bool(enabled), regular.stderr.decode()
+        reused = re.findall(rb"^typed-nested-strip: shadows=(\d+)$", regular.stderr, re.M)
+        if mode == 2:
+            assert sum(map(int, reused)) >= 3, regular.stderr
+            assert sum(map(int, events)) == checked, regular.stderr
+        else:
+            assert not reused
+            checked = sum(map(int, events))
         for refill in ("0", "1"):
             scheduled = run(exe, "refill", BENDER_QUANTUM_REFILL=refill, BENDER_SCHED_FAIRTICK="0")
             assert scheduled.stdout == b"refill ok\n" + expected, scheduled.stdout
@@ -115,8 +131,11 @@ def qualify(work, baseline):
                          {"BENDER_HEAP_VERIFY": "1", "BENDER_GC_VERIFY": "1"}):
             assert run(exe, **settings).stdout == expected
 
-        probe = work / f"probe-{enabled}"
+        probe = work / f"probe-{mode}"
         defines = [f"-DSHIFT_CODE=nx_{ids[SHIFT]}_code", f"-DSHIFT_STRIP={shift}_probe_"]
+        defines.extend([f"-DPREFIX_CODE=nx_{ids[PREFIX]}_code", f"-DSHADOW={int(mode == 2)}"])
+        if f"static int {outer_strip(prefix)}_spec_ = 1;" in code:
+            defines.append(f"-DPREFIX_SPEC={outer_strip(prefix)}_spec_")
         if f"static int {shift}_spec_ = 1;" in code:
             defines.append(f"-DSHIFT_SPEC={shift}_spec_")
         run(os.environ.get("CC", "cc"), "-std=c99", "-O3", "-fno-fast-math", "-ffp-contract=off",
@@ -124,7 +143,7 @@ def qualify(work, baseline):
             "-Ibuild", "-Isrc/include", "-Isrc/conf", "-iquote", "src/core", "-I", native,
             f"-DNESTED={enabled}", *defines, PROBE, "build/libbender.a",
             "-lm", "-lpthread", "-ldl", "-o", probe)
-        print(run(probe, definition, BENDER_QUANTUM_REFILL="0").stdout.decode().strip())
+        print(run(probe, definition, prefix_definition, BENDER_QUANTUM_REFILL="0").stdout.decode().strip())
     print("PASS linked nested S32 induction, unproven latch rejection and forced VM parity")
 
 

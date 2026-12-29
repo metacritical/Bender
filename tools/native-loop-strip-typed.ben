@@ -137,6 +137,15 @@ static void __attribute__((destructor)) nxls_typed_report_(void) {
 }
 #endif
 ``))
+  (if (if nested-induction-on (= "1" (os/getenv "BENDER_WPO_NESTED_SHADOW")) false)
+    (out ``
+#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
+static unsigned long nxls_nested_shadows_;
+static void __attribute__((destructor)) nxls_nested_shadow_report_(void) {
+    fprintf(stderr, "typed-nested-strip: shadows=%lu\n", nxls_nested_shadows_);
+}
+#endif
+``))
   (if nested-induction-on
     (out ``
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
