@@ -710,8 +710,9 @@
   (def spec-input
     (if (typed-arrays/spec-requested? unit-raw-forms)
       ((((array-region-module "wpo/spec-candidates.ben") 'prepare) :value) defs unit-raw-forms)))
-  (def typed-kinds (typed-arrays/kinds (if spec-input (spec-input :arrays) defs) call-map [core-call-map extern-call-map]
-                                       array-region-module))
+  (def typed-kinds (typed-arrays/kinds (if spec-input (spec-input :arrays) defs)
+                                       (if local-spec-sites local-spec-sites call-map)
+                                       [core-call-map extern-call-map] array-region-module))
   # AI-authored Phase 5A: light descriptors are defined above the callers.
   (def unboxed
     (if (= "1" (os/getenv "BENDER_WPO_UNBOXED"))

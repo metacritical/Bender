@@ -9,6 +9,7 @@
 (import ./callgraph-hints :prefix "")
 (import ./callgraph-ffi-census :prefix "")
 (import ./callgraph-walk :prefix "")
+(import ./callgraph-typed-arrays :as typed-arrays)
 
 (defn reachable-from [roots]
   (def seen @{})
@@ -42,6 +43,12 @@
 
   # validate hints (after the walk: hint-bad lines join the edge stream)
   (var nbad-hints (check-hints))
+  # AI-authored: preserve the original PC/target associations before
+  # redirecting endpoints. The duplicate's PC may be a different call in
+  # the real channel, even for functions with the same name and arity.
+  (set local-spec-sites nil)
+  (if (typed-arrays/spec-requested? unit-raw-forms)
+    (set local-spec-sites (typed-arrays/snapshot-sites call-map)))
 
   # Duplicate-channel call-site unification. A dup def (analysis-unit copy)
   # resolved its internal calls in the MODULE's namespace -- the canonical

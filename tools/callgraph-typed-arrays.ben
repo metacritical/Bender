@@ -68,6 +68,15 @@
     (++ m))
   want)
 
+(defn snapshot-sites [sites]
+  # Both the outer map and its per-PC tables change during unification.
+  (def local @{})
+  (var id (next sites))
+  (while (not (nil? id))
+    (put local id (table/clone (sites id)))
+    (set id (next sites id)))
+  local)
+
 (defn kinds
   `Definition id -> pc -> slot -> :f64|:f32, or nil when the program has no
   typed float arrays. name-maps: id -> {pc -> core/extern cfunction name}
