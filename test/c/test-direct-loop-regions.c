@@ -71,15 +71,29 @@ static void check_admission(void) {
     aj_capture_bound_enabled = 1;
     check_cold_refusal(wrong_capture, 4);
     aj_capture_bound_enabled = 0;
+    /* Preserve even the colliding worker-local indexed warmup record.
+     * The indexed planner clears that slot before checking a new shape. */
+    uint32_t indexed[] = {
+        fill[0], scalar[1], AE(JOP_PUSH_2, I, X), 0, JOP_CALL, JOP_CALL_1,
+        0, 0, ABC(JOP_ADD_IMMEDIATE, I, I, 2), JMP(-9)
+    };
+    aj_indexed_enabled = 1;
+    for (unsigned i = 0; i < AJ_INDEXED_SITES; ++i) aj_indexed_warm[i].hot = 11;
+    check_cold_refusal(indexed, AJ_INDEXED_DISTANCE);
+    for (unsigned i = 0; i < AJ_INDEXED_SITES; ++i) {
+        assert(aj_indexed_warm[i].hot == 11);
+        aj_indexed_warm[i].hot = 0;
+    }
+    aj_indexed_enabled = 0;
     puts("loop admission: impossible shapes leave frames and warm-plan slots untouched");
 }
 
 static void check_inverted_scalar_head(void) {
-    /* The conditional may enter the body via a forward skip, and the
-     * last body instruction need not be an induction update. */
+    /* A forward skip and a non-induction final ADD_IMMEDIATE also pass
+     * the VM's coarse immediate-scalar opcode screen. */
     static const uint32_t inverted[] = {
         ABC(JOP_GREATER_THAN_IMMEDIATE, TEST, I, 0), AE(JOP_JUMP_IF_NOT, TEST, 2),
-        JMP(4), ABC(JOP_ADD_IMMEDIATE, I, I, 1), AE(JOP_MOVE_NEAR, Y, I), JMP(-5)
+        JMP(4), ABC(JOP_ADD_IMMEDIATE, I, I, 1), ABC(JOP_ADD_IMMEDIATE, Y, I, 0), JMP(-5)
     };
     Bender frame[SLOTS];
     for (unsigned i = 1; i <= AJ_HOT; ++i) {
