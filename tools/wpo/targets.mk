@@ -388,6 +388,7 @@ test-wpo-physical-arm64: $(NATIVE_TEST_RUNTIME)
 .PHONY: bench-wpo-layout test-wpo-layout-report
 test-wpo-layout-report:
 	$(PYTHON) -B test/wpo-layout-polls.py
+	$(PYTHON) -B test/wpo-layout-report.py
 
 test-parallel-group: test-wpo-layout-report
 
