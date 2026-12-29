@@ -94,6 +94,34 @@ can use dynamic values or lexical closures. For example,
 `:read` of `f` and a numeric `:const` of `3` in the root graph. The read
 points through a `:bind` to a `:closure` for child `[0]`.
 
+### Length observations
+
+The AI-authored capture path records a specialized `LEN` as a `:call`
+with the resolved callee and receiver. Its PC is the emission cursor.
+Ordinary bytecode retains `LEN` even when nobody reads the result: an
+abstract receiver may invoke a callback or raise an error.
+
+The solver checks the boot environment, both image dictionaries and the
+unary `LEN; RET` definition before recognizing the intrinsic. Compiler
+modules and the boot runtime are trusted inputs. Missing or denied
+disassembly disables the proof. The verifier counts indexed operands
+using VM keys, so a local `length` binding cannot hide the last phi arm.
+The solver's fallback uses at most 31 key probes for an indexed count.
+
+On normal return, immutable text and known tuple shapes can give exact
+counts. Mutable containers give a nonnegative range. Unknown receivers
+retain generic dispatch. Escape analysis checks every incoming origin
+before treating a direct length observation as local. Lifetime analysis
+also requires a single local pair origin and records its receiver ID in
+`:pair-lengths` under `[path call-id]`. The original allocation and throw
+effects remain. This analysis alone removes no constructor or call.
+
+Run `make NATIVE_EXECUTORS=1 test-native-length` on a POSIX host with
+Python 3 and a C compiler for the counting callback differential. The
+ordinary suite includes the bytecode, facts, escape and lifetime cases.
+
+### Refusals
+
 Examples of refusals include mutation, global stores, dynamic bindings,
 loops, destructuring, and `if`/`do` rewritten directly into compound jump
 sequences in a condition. Calls with splices, known multi-arity or

@@ -150,7 +150,7 @@
   (eachp [path info] (state :functions)
     (eachp [id value] (info :definitions)
       (when (= :closure (field value :op))
-         (spend! state (+ 1 (collection-count path)))
+        (spend! state (+ 1 (collection-count path)))
         (when-let [child (closure-child state path value)]
           (append! (state :constructors) child [path id]))))))
 

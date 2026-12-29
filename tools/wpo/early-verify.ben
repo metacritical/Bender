@@ -41,14 +41,15 @@
   (if (table? row) (table/rawget row name) (struct/rawget row name)))
 
 (defn indexed-count
-  `Count a concrete tuple or array independently of the length binding.`
-  [items]
+  `Count a concrete tuple or array independently of the length binding.
+  Full-range search skips the small-row shortcut for a 31-probe bound.`
+  [items &opt full-range]
   # NEXT checks the VM's count even when the element is nil. Keep a small
   # search window for typical SSA operands without walking oversized inputs.
   (if (empty? items) 0
     (do
       (var lo 1)
-      (var hi (if (next items 7) 2147483647 8))
+      (var hi (if (if full-range true (next items 7)) 2147483647 8))
       (while (< lo hi)
         (def mid (+ lo (brshift (- hi lo) 1)))
         (if (next items (dec mid))
@@ -214,10 +215,10 @@
           # Charge every edge before enqueueing, including repeated inputs.
           # Strictly decreasing IDs exclude cyclic or unfinished phis even
           # before dominance and later rows have been checked.
-           (def argc (indexed-count args))
-           (spend fuel argc :pair-proof-budget)
-           (var i 0)
-           (while (if valid (< i argc))
+          (def argc (indexed-count args))
+          (spend fuel argc :pair-proof-budget)
+          (var i 0)
+          (while (if valid (< i argc))
             (def arg (args i))
             (if (natural? arg (dec id)) (array/push pending arg) (set valid false))
             (++ i)))

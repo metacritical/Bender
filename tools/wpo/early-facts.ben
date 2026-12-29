@@ -41,6 +41,9 @@
   # before invoking either binding. An arbitrary C function such as dyn
   # can return caller-controlled metadata without inspecting a function.
   (cond
+    (not= core root-env) nil
+    (not= load-image-dict (table/rawget (table/rawget core 'load-image-dict) :value)) nil
+    (not= make-image-dict (table/rawget (table/rawget core 'make-image-dict) :value)) nil
     (not (cfunction? inspect)) nil
     (not= inspect (table/rawget load-image-dict 'disasm)) nil
     (not= 'disasm (table/rawget make-image-dict inspect)) nil
@@ -63,7 +66,7 @@
   [items &opt limit]
   (unless (if (indexed? items) true (dictionary? items)) (error :collection-count))
   (if vm-length (vm-length items)
-    (if (indexed? items) (verifier/indexed-count items)
+    (if (indexed? items) (verifier/indexed-count items true)
       (do
         (def max-count (if limit limit 2147483647))
         (var size 0)
