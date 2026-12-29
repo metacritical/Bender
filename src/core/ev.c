@@ -3197,6 +3197,9 @@ static BenderEvqNode *bender_evq_pop(BenderEvq *q) {
 
 static int bender_evq_nonempty(BenderEvq *q) {
     BenderEvqNode *head = q->head;
+    /* pop leaves the next event at head. Only the stub is a sentinel:
+     * head == tail with no successor can still mean one pending event. */
+    if (head != &q->stub) return 1;
     if (NULL != __atomic_load_n(&head->next, __ATOMIC_SEQ_CST)) return 1;
     return __atomic_load_n(&q->tail, __ATOMIC_SEQ_CST) != head;
 }
