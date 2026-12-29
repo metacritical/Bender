@@ -1419,6 +1419,13 @@ including the 65,536-poll boundary. Run `make NATIVE_EXECUTORS=1
 test-wpo-machine-c` on the host described above. The ordinary suite
 also covers bytecode mismatches in `test/suite-wpo-tail-pair-proof.ben`.
 
+The AI-authored `test/suite-wpo-tail-arguments.ben` uses the same
+child and forwarding control with and without a pair. Across 32 calls
+the VM allocated 32 extra managed blocks (1,536 bytes on macOS ARM64).
+The two native paths had equal allocation counts. The target above
+includes the exact census with `BENDER_GC_SCOPED_FULLROOTS=0`, plus
+ordinary GC verification and forced fallback.
+
 ## Phases 17–22 — optional future expansions (deferred)
 
 The user may revisit these much later after Phase 16. See the
