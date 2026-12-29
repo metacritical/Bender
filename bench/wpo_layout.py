@@ -3,6 +3,7 @@
 From a native-executors build on a POSIX host with Python 3 and a C compiler:
     python3 -B bench/wpo_layout.py --out build/wpo-layout-run
 Add --verify-only for the differential and telemetry checks without timing.
+Add --indexed for the separately scored alternating-index recurrence.
 WPO_MACHINE_BUILD can point at an alternate compatible runtime build directory.
 """
 
@@ -71,7 +72,7 @@ def profile(run, exe, path, args, expected, **settings):
                 requested_bytes=gc["requested_bytes"])
 
 
-def measure(out, verify_only):
+def measure(out, verify_only, indexed=False):
     runtime = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve()
     bender = runtime / "bender"
     cc = shutil.which(os.environ.get("CC", "cc"))
@@ -100,6 +101,17 @@ def measure(out, verify_only):
 
     ben = SOURCE / "layout.ben"
     c = SOURCE / "layout.c"
+    inputs = [ben, c, Path(__file__).resolve()]
+    cflags = []
+    if indexed:
+        # Reuse the same driver, seed schedule, timing boundary and checksum.
+        kernel = SOURCE / "layout-indexed.ben"
+        _, marker, harness = ben.read_text().partition("(defn batch ")
+        require(marker, "missing layout batch driver")
+        ben = out / "layout-indexed-driver.ben"
+        ben.write_text(kernel.read_text() + "\n" + marker + harness)
+        inputs.extend([kernel, ben])
+        cflags.append("-DLAYOUT_INDEXED")
     workloads = {name: dict(**workload, iterations=workload["n"] * workload["calls"])
                  for name, workload in WORKLOADS.items()}
     report = dict(schema=1, authorship="AI-authored", verify_only=verify_only,
@@ -108,7 +120,8 @@ def measure(out, verify_only):
                   runtime=str(runtime), bender_sha256=digest(bender),
                   runtime_sha256=digest(runtime / "libbender.a"),
                   cc_version=run([cc, "--version"]).stdout.decode().strip(),
-                  source_sha256={path.name: digest(path) for path in (ben, c, Path(__file__).resolve())},
+                  source_sha256={path.name: digest(path) for path in inputs},
+                  indices="alternating" if indexed else "fixed",
                   environment=settings, workloads=workloads, warmup_calls=64,
                   load_before=os.getloadavg(), builds={}, checksums={}, probes={}, blocks=[])
 
@@ -133,8 +146,11 @@ def measure(out, verify_only):
                 (label, "unexpected executor selection", selected))
         ident, kind = selected[0]
         generated = out / f"{label}-native" / "native.c"
+        guards = len(re.findall(rb"int index\d+ = nx_loop_array_index\(", generated.read_bytes()))
+        if indexed:
+            require(guards == (11 if arm == "on" else 0), (label, "variable access guards", guards))
         receipt.update(executor=dict(id=int(ident), kind=kind or None),
-                       generated_sha256=digest(generated))
+                       generated_sha256=digest(generated), index_guards=guards)
         if not telemetry:
             require(receipt["executor"] == report["builds"][f"probe-{arm}"]["executor"],
                     (label, "executor selection differs from telemetry build"))
@@ -146,7 +162,7 @@ def measure(out, verify_only):
                     (label, refusal.stderr))
         return exe
 
-    build("c", [cc, "-std=c11", "-O3", "-fno-fast-math", "-ffp-contract=off", c, "-o", out / "c"])
+    build("c", [cc, "-std=c11", "-O3", "-fno-fast-math", "-ffp-contract=off", *cflags, c, "-o", out / "c"])
     probes = {arm: aot(arm, True) for arm in AOT_ARMS}
     images = {arm: aot(arm, False) for arm in AOT_ARMS}
     images["c"] = out / "c"
@@ -178,6 +194,9 @@ def measure(out, verify_only):
         require(on["kernel"]["vm_exits"] == 0 and forced["kernel"] is None,
                 (name, "unexpected loop-array fallback or forced execution", on, forced))
         saved = off["allocations"] - on["allocations"]
+        if indexed:
+            require(saved == 2 * workload["probe_calls"] and forced["allocations"] == off["allocations"],
+                    (name, "expected both arrays to be eliminated on each call", on, off, forced))
         require(saved > 0 and on["allocations"] < forced["allocations"],
                 (name, "loop-array did not reduce allocations", on, off, forced))
         report["probes"][name] = dict(vm_bits=probe_bits, c_bits=c_bits, **observed, forced=forced,
@@ -217,8 +236,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True, help="empty directory for results and build artifacts")
     parser.add_argument("--verify-only", action="store_true", help="verify without timing blocks")
+    parser.add_argument("--indexed", action="store_true", help="alternate both live element indices")
     args = parser.parse_args()
-    measure(args.out.resolve(), args.verify_only)
+    measure(args.out.resolve(), args.verify_only, args.indexed)
 
 
 if __name__ == "__main__":

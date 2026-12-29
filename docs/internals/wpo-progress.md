@@ -1334,12 +1334,17 @@ directory:
 
 ```sh
 make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--out build/layout-run"
+make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--indexed --out build/layout-indexed-run"
 ```
 
 The runner checks the JIT-disabled VM, ordinary production, loop-array
 production, forced fallback and strict C using binary64 checksums. It
 requires separate allocation and execution probes before measuring 12
 balanced blocks. Use `--verify-only` in `ARGS` to omit timing.
+The separate AI-authored `--indexed` variant swaps the two indices after
+each iteration, keeping the same seed sequence, operation order and timed
+loop sizes. It checks for 11 guarded accesses and two avoided allocations
+per probe call. Compare each variant against its own C and VM results.
 
 Run separately after `make -j4 NATIVE_EXECUTORS=1 all`. The physical
 tests and benchmark require little-endian AArch64, NANBOX64, macOS or
