@@ -771,7 +771,8 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
         (if typed nil ((typed-fn "native-loop-strip-typed.ben" 'support) out))
         (set typed true)
         # A batch bypasses the per-word saved-PC updates.
-        (put p :vector (if (if defer-pc true (p :inner)) nil ((typed-fn "native-loop-strip-vector.ben" 'plan) p)))
+         (put p :vector (if (if defer-pc true (p :inner)) nil ((typed-fn "native-loop-strip-vector.ben" 'plan) p)))
+         ((typed-fn "native-loop-strip-typed.ben" 'prepare-integers) p)
         (if (p :vector) ((typed-fn "native-loop-strip-vector.ben" 'emit-kernel) out p (p :vector) tag))))
     (++ i))
   (var shifts false)

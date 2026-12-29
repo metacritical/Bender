@@ -30,6 +30,7 @@
 (def- source-file (dyn :current-file))
 (def- extra-tvec (not= "0" (os/getenv "BENDER_NATIVE_TVEC_STRIP_EXTRA")))
 (def- hoist-bounds (= "1" (os/getenv "BENDER_WPO_TVEC_BOUNDS")))
+(def- s32-flow (= "1" (os/getenv "BENDER_WPO_S32_FLOW")))
 # As for boxed arrays, keep checks for wide intervals: a large speculative
 # upper bound would disable the strip for most otherwise valid receivers.
 (def- max-hoisted-index 1048575)
@@ -46,6 +47,22 @@
 (defn- tvkind [kind] (case kind :f64 "TV_F64" :f32 "TV_F32" :s32 "TV_S32" "TV_F64"))
 (defn- elems [slot] (string "nxls_e" slot "_"))
 (defn- cnt [slot] (string "nxls_n" slot "_"))
+
+(defn prepare-integers
+  "Mark only scalar loads from invariant s32 receivers guarded at entry.
+   An integer fact begins after the checked read, never at its source use."
+  [p]
+  (when (and s32-flow (not (p :vector)))
+    (def reads @{})
+    (loop [pc :range-to [(p :H) (p :L)]]
+      (def row ((p :rows) pc))
+      (def recv (get (row :args) 1))
+      (when (and (lsp/read-ops (row :op)) (= :s32 ((p :receivers) recv))
+                 (= :s32 ((p :guards) recv)) (not (has-value? (p :written) recv))
+                 (not (or (lsc/inside? p pc) (lsc/emits? p pc)
+                          (get (p :cread) pc) (get (get (p :records) :sites) pc))))
+        (put reads pc true)))
+    (put p :s32-reads reads)))
 
 (defn support
   "File-scope helpers, once per native.c."
@@ -161,6 +178,10 @@
     # the same shadow as +0.0. Neither the double nor its VM representation
     # is altered. Other failures still use this opcode's existing cold exit.
     proven (lsi/shadow (local key :num))
+    (and s32-flow (= :s32 ((p :receivers) recv)) (get ((p :int-facts) pc) key))
+    (do (def ix (lsi/shadow (local key :num)))
+        (out "  if ((uint64_t)" ix " >= (uint64_t)" (cnt recv) ") goto " xb ";")
+        ix)
     (do (index-guard out (local key :num) recv xb) "nxls_ix_")))
 
 (defn load-expr [kind ptr ix]
@@ -192,6 +213,14 @@
   (out "{")
   (def imm? (or (= op 'inim) (= op 'geti) (= op 'calli)))
   (def ix (index-expr out p pc recv (args 2) imm? local xb))
+  (when (get (p :s32-reads) pc)
+    # Preserve the old slot on every refused poll, including dst == key.
+    (def dst (local (args 0) :num))
+    (out "  int32_t nxls_raw_ = " (elems recv) "[" ix "];")
+    (when (lsp/call-read? op) (lsa/charge-call out p xb))
+    (out "  " (lsi/shadow dst) " = nxls_raw_; " dst " = nxls_i2d(nxls_raw_);")
+    (out "}")
+    (break))
   (def val-expr (load-expr kind (elems recv) ix))
   (if (or (= op 'call1) (= op 'calli))
     (do
@@ -211,8 +240,12 @@
   (out "{")
   (def imm? (= 'puti (row :op)))
   (def ix (index-expr out p pc recv (args (if imm? 2 1)) imm? local xb))
-  (def val (local (if imm? (args 1) (args 2)) :num))
-  (if (= kind :s32)
+  (def src (if imm? (args 1) (args 2)))
+  (def val (local src :num))
+  (cond
+    (and s32-flow (= kind :s32) (lr/i32? (get ((p :int-facts) pc) src)))
+    (out "  " (store-stmt kind (elems recv) ix (lsi/shadow val)))
+    (= kind :s32)
     (do
       (out "  double nxls_sv_ = " val ";")
       (out "  if (!(__builtin_isgreaterequal(nxls_sv_, -2147483648.0) && __builtin_islessequal(nxls_sv_, 2147483647.0))) goto " xb ";")

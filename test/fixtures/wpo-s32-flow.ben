@@ -1,0 +1,63 @@
+# AI-authored differential cases for values read from a guarded signed vector.
+(import bender.clj.spec :as s)
+
+(defn gather! [dst indices src n]
+  (var i 0)
+  (while (< i n)
+    (def k (indices i))
+    (put dst i (in src k))
+    (++ i))
+  i)
+(s/fdef gather! :args (s/tuple (s/tvec :s32) (s/tvec :s32) (s/tvec :s32) int?) :ret int?)
+
+(defn add-one! [v]
+  (var i 0)
+  (while (< i 4)
+    (put v i (+ 1 (in v i)))
+    (++ i))
+  i)
+(s/fdef add-one! :args (s/tuple (s/tvec :s32)) :ret int?)
+
+(defn chain [v initial n]
+  (var k initial)
+  (var i 0)
+  (while (< i n)
+    (set k (v k))
+    (++ i))
+  k)
+(s/fdef chain :args (s/tuple (s/tvec :s32) int? int?) :ret int?)
+
+(defn branch! [v flag replacement]
+  (var i 0)
+  (while (< i 4)
+    (def x (if flag (in v i) replacement))
+    (put v i x)
+    (++ i))
+  i)
+(s/fdef branch! :args (s/tuple (s/tvec :s32) boolean? number?) :ret int?)
+
+(defn vec32 [xs] (tvec/from :s32 xs))
+(def dst (vec32 [0 0 0 0]))
+(def src (vec32 [-2147483648 -1 0 2147483647]))
+(def idx (vec32 [3 2 1 0]))
+(assert (= 4 (gather! dst idx src 4)))
+(assert (deep= (tvec/to-array dst) @[2147483647 0 -1 -2147483648]))
+(assert (= 4 (gather! src idx src 4)))
+(assert (deep= (tvec/to-array src) @[2147483647 0 0 2147483647]))
+(each bad [-2147483648 -1 4 2147483647]
+  (def out (vec32 [42 42 42 42]))
+  (assert (not (first (protect (gather! out (vec32 [1 0 bad 3]) dst 4)))))
+  (assert (deep= (tvec/to-array out) @[0 2147483647 42 42])))
+(def wide (vec32 [0 -1 2147483647 10]))
+(assert (not (first (protect (add-one! wide)))))
+(assert (deep= (tvec/to-array wide) @[1 0 2147483647 10]))
+(assert (= 4 (branch! wide true 0.25)))
+(assert (not (first (protect (branch! wide false 0.25)))))
+(assert (deep= (tvec/to-array wide) @[1 0 2147483647 10]))
+(def cycle (vec32 [1 2 3 0]))
+(each n [0 1 2 127 128 129 65535 65536 65537 200003]
+  (assert (= (mod n 4) (chain cycle -0.0 n))))
+(assert (= 1 (chain @[1 0] 0 3)))
+(assert (= 0.25 (chain @[0.25] 0 1)))
+(assert (not (first (protect (chain cycle 1.5 1)))))
+(print "s32 ok")
