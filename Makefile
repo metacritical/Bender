@@ -1708,6 +1708,15 @@ test-force:
 
 # AI-authored: AOT suites link the runtime even when the CLI is already
 # built. Sibling prerequisites of test-parallel-group can run concurrently.
+ifneq ($(MINGW_COMPILER),)
+build/windows-test-timeout.exe: test/c/windows-test-timeout.c
+	@mkdir -p build
+	$(HOSTCC) $(BUILD_CFLAGS) $< -o $@
+build/test-proc-map-saturated.exe: test/c/test-proc-map-saturated.c $(BENDER_STATIC_LIBRARY) src/core/platform_atomic.h
+	$(HOSTCC) $(BUILD_CFLAGS) $< $(BENDER_STATIC_LIBRARY) $(CLIBS) -o $@
+$(TEST_LOG_DIR)/test/suite-lane-stop-wake.ben.log: build/windows-test-timeout.exe
+$(TEST_LOG_DIR)/test/suite-proc-map-saturated.ben.log: build/windows-test-timeout.exe build/test-proc-map-saturated.exe
+endif
 $(TEST_LOG_DIR)/test/%.log: test/% $(BENDER_TARGET) test-force | $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
 	@sh test/run-logged.sh test/$* $@ $(RUN) ./$(BENDER_TARGET) test/$*
 
