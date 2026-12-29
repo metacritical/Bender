@@ -1,6 +1,7 @@
 # AI-authored shadow rewrites. No VM instructions or compiler state are edited.
 (import ./early-verify :as verifier)
 (import ./early-global-storage :as storage)
+(import ./early-facts :as semantic)
 
 (def- graph-fields {:path true :source true :blocks true :values true})
 (def- block-fields {:id true :succ true})
@@ -10,6 +11,8 @@
    :owner-path true :child-path true :inline-path true :inline-id true :call-site true})
 (def- operations {:add true :sub true :mul true :div true :lt true :eq true :move true})
 (def- control {:branch true :jump true :return true})
+(def- forwards {:bind true :read true :move true})
+(def- immutable-kinds {:string true :keyword true :symbol true :tuple true})
 
 (defn- known-fields? [row allowed]
   (all allowed (keys row)))
@@ -21,7 +24,7 @@
   (and (known-fields? graph graph-fields)
        (all |(known-fields? $ block-fields) (graph :blocks))
        (all |(known-fields? $ row-fields) (graph :values))
-       (let [ends (array/new-filled (length (graph :blocks)) false)]
+       (let [ends (array/new-filled (verifier/indexed-count (graph :blocks)) false)]
          (each row (graph :values)
            (when (control (row :op)) (put ends (row :block) true)))
          (all identity ends))))
@@ -50,29 +53,81 @@
   (def op (row :op))
   (def args (row :args))
   (cond
-    (and (index-of op [:bind :read :move]) (= 1 (length args))) (known (args 0))
+    (forwards op) (unless (empty? args) (known (args 0)))
     (operations op) (numeric-result op (known (args 0)) (known (args 1)))))
 
+(defn- literal-field [row]
+  (if (table? row) (table/rawget row :literal) (struct/rawget row :literal)))
+
+(defn- immutable-width [literal]
+  (unless (abstract? literal)
+    (when (immutable-kinds (type literal))
+      # NEXT probes the VM's byte/slot count on these concrete types,
+      # without touching any tuple elements or calling ambient length.
+      (verifier/indexed-count literal))))
+
+(defn- receiver-width [row widths]
+  (def {:id id :op op :args args} row)
+  (cond
+    (= :pair op) 2
+    (= :const op) (immutable-width (literal-field row))
+    (forwards op)
+    (unless (empty? args)
+      (def input (args 0))
+      (when (< input id) (widths input)))
+    (= :phi op)
+    (let [size (widths (args 0))]
+      # Verification requires exactly one input per CFG predecessor. Strict
+      # row order rejects cycles and any input not yet independently proven.
+      (when size
+        (when (all (fn [input] (if (< input id) (= size (widths input)) false)) args)
+          size)))))
+
+(defn- length-literal [rows args widths]
+  (when (= 2 (verifier/indexed-count args))
+    (def width (widths (args 1)))
+    (when width
+      (def callee (rows (args 0)))
+      (when (= :const (callee :op))
+        (def literal (literal-field callee))
+        (cond
+          (abstract? literal) nil
+          (not (function? literal)) nil
+          (= :length ((semantic/transfer callee []) :intrinsic)) width)))))
+
 (defn- local-literals [rows uses]
-  # Only literal leaves seed facts. In particular, Phase 12's call-joined
-  # parameters and resolved call results are not proofs inside a generic body.
-  (def known (array/new-filled (length rows) nil))
+  # Use graph-local leaves and independently checked normal LEN results.
+  # Caller-joined parameters and resolved call results are not local proofs.
+  (def size (verifier/indexed-count rows))
+  (def widths (array/new-filled size nil))
+  (def known (array/new-filled size nil))
+  (def length-aliases (array/new-filled size false))
   (def pending @[])
   (eachp [id row] rows
-    (when (= :const (row :op))
-      (def literal (row :literal))
-      (when (or (number? literal) (boolean? literal))
-        (put known id literal)
-        (array/push pending id))))
+    (put widths id (receiver-width row widths))
+    (def op (row :op))
+    (def literal
+      (case op
+        :const (let [literal (literal-field row)]
+                 (unless (abstract? literal)
+                   (when (or (number? literal) (boolean? literal)) literal)))
+        :call (length-literal rows (row :args) widths)))
+    (unless (nil? literal)
+      (put known id literal)
+      (put length-aliases id (= :call op))
+      (array/push pending id)))
   (while (not (empty? pending))
     (each link (uses (array/pop pending))
       (def user (link :value))
       (when (nil? (known user))
-        (def literal (local-result (rows user) known))
+        (def row (rows user))
+        (def literal (local-result row known))
         (unless (nil? literal)
           (put known user literal)
+          (when (forwards (row :op))
+            (put length-aliases user (length-aliases ((row :args) 0))))
           (array/push pending user)))))
-  known)
+  [known length-aliases])
 
 (defn- lexical? [row]
   (or (row :binding) (row :name)))
@@ -86,15 +141,15 @@
                   (or (number? literal) (boolean? literal) (keyword? literal)
                       (= :nil (row :type))))))))
 
-(defn- live-values [path rows visibility]
-  (def live (array/new-filled (length rows) false))
+(defn- live-values [path rows visibility length-aliases]
+  (def live (array/new-filled (verifier/indexed-count rows) false))
   (def pending @[])
   (defn mark [id]
     (unless (live id)
       (put live id true)
       (array/push pending id)))
   (eachp [id row] rows
-    (unless (discardable? row (visibility [path id]))
+    (unless (if (length-aliases id) false (discardable? row (visibility [path id])))
       (mark id)))
   (while (not (empty? pending))
     (each operand ((rows (array/pop pending)) :args) (mark operand)))
@@ -104,16 +159,21 @@
   (def verified (verifier/verify graph))
   (unless (verified :ok) (error (verified :reason)))
   (def rows (graph :values))
-  (def known (local-literals rows (verified :uses)))
+  (def [known length-aliases] (local-literals rows (verified :uses)))
   (def rewritten
     (map (fn [row]
-           (def literal (known (row :id)))
-           (if (and (operations (row :op)) (not (lexical? row)) (not (nil? literal)))
+           (def id (row :id))
+           (def literal (known id))
+           # A length result can feed arithmetic, but its call and local
+           # forwards must remain available at their original anchors.
+           (if (and (operations (row :op)) (not (lexical? row))
+                    (if (length-aliases id) false (not (nil? literal))))
              (assoc row :op :const :literal literal :args [])
              row))
-         rows))
-  (def live (live-values (graph :path) rewritten visibility))
-  (def ids (array/new-filled (length rows) nil))
+          rows))
+  (def live (live-values (graph :path) rewritten visibility length-aliases))
+  (def size (verifier/indexed-count rows))
+  (def ids (array/new-filled size nil))
   (var next-id 0)
   (eachp [id _] rows
     (when (live id)
@@ -126,14 +186,14 @@
       (when (not= (row :op) ((rows id) :op)) (++ folded))
       (array/push survivors
         (assoc row :id (ids id) :args (tuple #@(map ids (row :args)))))))
-  (def removed (- (length rows) next-id))
+  (def removed (- size next-id))
   [(if (> (+ folded removed) 0) (assoc graph :values (tuple #@survivors)) graph)
    folded removed])
 
 (defn- rewrite-batch [batch solution]
-  (unless (and (indexed? batch) (<= 1 (length batch) 1024)) (error :batch-size))
+  (unless (and (indexed? batch) (<= 1 (verifier/indexed-count batch) 1024)) (error :batch-size))
   (unless (and (solution :ok) (dictionary? (solution :values))) (error :inference-input))
-  (def output (array/new (length batch)))
+  (def output (array/new (verifier/indexed-count batch)))
   (var folded 0)
   (var removed 0)
   (each graph batch
