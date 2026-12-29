@@ -25,6 +25,9 @@
 #include "ev.h"
 #include "proc.h"
 #endif
+
+#ifdef BENDER_EV
+
 /* P-lanes platform includes: OUTSIDE the BENDER_AMALG guard — the
  * amalgam skips per-file includes but still needs these. */
 #ifdef BENDER_APPLE
@@ -32,14 +35,22 @@
 #include <mach/thread_act.h>
 #include <mach/thread_policy.h>
 #endif
-#if defined(BENDER_LINUX) || defined(_GNU_SOURCE)
-#include <pthread.h>
-#include <sched.h>
+#ifdef _MSC_VER
+#include <windows.h>
+typedef SRWLOCK BenderProcMutex;
+#define BENDER_PROC_MUTEX_INITIALIZER SRWLOCK_INIT
+#define bender_proc_mutex_lock AcquireSRWLockExclusive
+#define bender_proc_mutex_unlock ReleaseSRWLockExclusive
 #else
 #include <pthread.h>
+#if defined(BENDER_LINUX) || defined(_GNU_SOURCE)
+#include <sched.h>
 #endif
-
-#ifdef BENDER_EV
+typedef pthread_mutex_t BenderProcMutex;
+#define BENDER_PROC_MUTEX_INITIALIZER PTHREAD_MUTEX_INITIALIZER
+#define bender_proc_mutex_lock pthread_mutex_lock
+#define bender_proc_mutex_unlock pthread_mutex_unlock
+#endif
 
 /* Forward: abstract type defined below (used by the getter). */
 extern const BenderAbstractType bender_proc_type;
@@ -126,7 +137,7 @@ typedef uint64_t BenderPidSlot;
 #define BENDER_PID_EXIT_KILLED 3
 
 typedef struct {
-    pthread_mutex_t lock;
+    BenderProcMutex lock;
     void *chunks[BENDER_PID_NCHUNKS];
     uint32_t fresh;     /* next never-used slot index (high-water mark) */
     uint32_t *free;     /* LIFO stack of freed slot indices */
@@ -135,11 +146,15 @@ typedef struct {
     uint32_t force_gen; /* debug hook: generation for the next allocation */
 } BenderPidShard;
 
-/* Statically initialized (GNU range designator), so no path ever locks an
- * uninitialized mutex. */
+/* Statically initialize every shard lock so there is no first-use check. */
+#ifdef _MSC_VER
+/* SRWLOCK_INIT is the zero initializer, so this also initializes every lock. */
+static BenderPidShard bender_pid_shards[BENDER_PID_SHARDS];
+#else
 static BenderPidShard bender_pid_shards[BENDER_PID_SHARDS] = {
-    [0 ... BENDER_PID_SHARDS - 1] = { .lock = PTHREAD_MUTEX_INITIALIZER }
+    [0 ... BENDER_PID_SHARDS - 1] = { .lock = BENDER_PROC_MUTEX_INITIALIZER }
 };
+#endif
 
 #define BENDER_PID_MAKE(origin, slot, gen) \
     (((uint64_t) (uint8_t) (origin) << 56) | ((uint64_t) (slot) << 32) | (uint64_t) (gen))
@@ -172,13 +187,13 @@ static BenderPidSlot *bender_pid_slot_ref(BenderPidShard *sh, uint32_t slot) {
 static uint64_t bender_pid_alloc(int32_t origin, int32_t lane) {
     if (origin < 0 || origin >= BENDER_PID_SHARDS) origin = 0;
     BenderPidShard *sh = &bender_pid_shards[origin];
-    pthread_mutex_lock(&sh->lock);
+    bender_proc_mutex_lock(&sh->lock);
     uint32_t slot;
     if (sh->nfree > 0) {
         slot = sh->free[--sh->nfree];
     } else {
         if (sh->fresh >= (1u << BENDER_PID_SLOT_BITS)) {
-            pthread_mutex_unlock(&sh->lock);
+            bender_proc_mutex_unlock(&sh->lock);
             bender_panic("pid directory: all 2^24 slots of this lane are live");
         }
         slot = sh->fresh++;
@@ -186,7 +201,7 @@ static uint64_t bender_pid_alloc(int32_t origin, int32_t lane) {
         if (NULL == bender_atomic_ptr_load_acquire(&sh->chunks[c])) {
             BenderPidSlot *chunk = malloc(BENDER_PID_CHUNK * sizeof(BenderPidSlot));
             if (NULL == chunk) {
-                pthread_mutex_unlock(&sh->lock);
+                bender_proc_mutex_unlock(&sh->lock);
                 BENDER_OUT_OF_MEMORY;
             }
             for (uint32_t i = 0; i < BENDER_PID_CHUNK; i++) {
@@ -206,7 +221,7 @@ static uint64_t bender_pid_alloc(int32_t origin, int32_t lane) {
     }
     bender_atomic_u64_store(s, BENDER_PID_W(gen, lane, 0), RELEASE);
     sh->live++;
-    pthread_mutex_unlock(&sh->lock);
+    bender_proc_mutex_unlock(&sh->lock);
     return BENDER_PID_MAKE(origin, slot, gen);
 }
 
@@ -256,14 +271,14 @@ static void bender_pid_free(uint64_t pid, uint16_t exit_kind) {
     if (origin >= BENDER_PID_SHARDS) return;
     BenderPidShard *sh = &bender_pid_shards[origin];
     uint32_t slot = BENDER_PID_SLOT(pid);
-    pthread_mutex_lock(&sh->lock);
+    bender_proc_mutex_lock(&sh->lock);
     BenderPidSlot *s = bender_pid_slot_ref(sh, slot);
     BenderPidSlot w = s ? bender_atomic_u64_load(s, RELAXED) : 0;
     if (NULL != s && BENDER_PID_W_GEN(w) == BENDER_PID_GEN(pid) &&
             BENDER_PID_LANE_FREE != BENDER_PID_W_LANE(w)) {
         bender_pid_free_locked(sh, s, slot, exit_kind);
     }
-    pthread_mutex_unlock(&sh->lock);
+    bender_proc_mutex_unlock(&sh->lock);
 }
 
 /* How a dead pid ended, while its slot has not been reused yet; else
@@ -293,7 +308,7 @@ static int64_t bender_pid_sweep_worker_lanes(void) {
     int64_t freed = 0;
     for (int i = 1; i <= 64; i++) {
         BenderPidShard *sh = &bender_pid_shards[i];
-        pthread_mutex_lock(&sh->lock);
+        bender_proc_mutex_lock(&sh->lock);
         for (uint32_t slot = 0; slot < sh->fresh && sh->live > 0; slot++) {
             BenderPidSlot *s = bender_pid_slot_ref(sh, slot);
             if (BENDER_PID_LANE_FREE != BENDER_PID_W_LANE(bender_atomic_u64_load(s, RELAXED))) {
@@ -301,7 +316,7 @@ static int64_t bender_pid_sweep_worker_lanes(void) {
                 freed++;
             }
         }
-        pthread_mutex_unlock(&sh->lock);
+        bender_proc_mutex_unlock(&sh->lock);
     }
     return freed;
 }
@@ -309,9 +324,9 @@ static int64_t bender_pid_sweep_worker_lanes(void) {
 static double bender_pid_live_total(void) {
     int64_t n = 0;
     for (int i = 0; i < BENDER_PID_SHARDS; i++) {
-        pthread_mutex_lock(&bender_pid_shards[i].lock);
+        bender_proc_mutex_lock(&bender_pid_shards[i].lock);
         n += bender_pid_shards[i].live;
-        pthread_mutex_unlock(&bender_pid_shards[i].lock);
+        bender_proc_mutex_unlock(&bender_pid_shards[i].lock);
     }
     return (double) n;
 }
@@ -320,9 +335,9 @@ static double bender_pid_live_total(void) {
  * gets generation `gen`, so tests can reach the retirement limit. */
 static void bender_pid_debug_force_gen(int32_t shard, uint32_t gen) {
     if (shard < 0 || shard >= BENDER_PID_SHARDS) return;
-    pthread_mutex_lock(&bender_pid_shards[shard].lock);
+    bender_proc_mutex_lock(&bender_pid_shards[shard].lock);
     bender_pid_shards[shard].force_gen = gen;
-    pthread_mutex_unlock(&bender_pid_shards[shard].lock);
+    bender_proc_mutex_unlock(&bender_pid_shards[shard].lock);
 }
 
 /* Every lane's control channel, by lane id (0 = the pool owner's lane-0
@@ -345,34 +360,34 @@ static BenderChannel *bender_pid_ctl_for(int32_t lane) {
  * lives and is reached through the current pool) instead of being pushed
  * into a channel nobody reads. Pinned ctls are never freed, so a pointer in
  * this set can never alias a newer channel. Bounded by pool starts x lanes. */
-static pthread_mutex_t bender_pid_retired_lock = PTHREAD_MUTEX_INITIALIZER;
+static BenderProcMutex bender_pid_retired_lock = BENDER_PROC_MUTEX_INITIALIZER;
 static void **bender_pid_retired_ctls;
 static size_t bender_pid_retired_count, bender_pid_retired_cap;
 
 static void bender_pid_retire_ctl(BenderChannel *ctl) {
     if (NULL == ctl) return;
-    pthread_mutex_lock(&bender_pid_retired_lock);
+    bender_proc_mutex_lock(&bender_pid_retired_lock);
     if (bender_pid_retired_count == bender_pid_retired_cap) {
         size_t ncap = bender_pid_retired_cap ? bender_pid_retired_cap * 2 : 32;
         void **n = realloc(bender_pid_retired_ctls, ncap * sizeof(void *));
         if (NULL == n) {
-            pthread_mutex_unlock(&bender_pid_retired_lock);
+            bender_proc_mutex_unlock(&bender_pid_retired_lock);
             BENDER_OUT_OF_MEMORY;
         }
         bender_pid_retired_ctls = n;
         bender_pid_retired_cap = ncap;
     }
     bender_pid_retired_ctls[bender_pid_retired_count++] = (void *) ctl;
-    pthread_mutex_unlock(&bender_pid_retired_lock);
+    bender_proc_mutex_unlock(&bender_pid_retired_lock);
 }
 
 static int bender_pid_is_retired_ctl(void *chan) {
     int hit = 0;
-    pthread_mutex_lock(&bender_pid_retired_lock);
+    bender_proc_mutex_lock(&bender_pid_retired_lock);
     for (size_t i = 0; i < bender_pid_retired_count && !hit; i++) {
         hit = (bender_pid_retired_ctls[i] == chan);
     }
-    pthread_mutex_unlock(&bender_pid_retired_lock);
+    bender_proc_mutex_unlock(&bender_pid_retired_lock);
     return hit;
 }
 
@@ -424,18 +439,23 @@ static volatile BenderAtomicInt bender_lane_spawn_parked;
  * producers route. Reset at lanes-start (no worker runs yet). */
 static volatile BenderAtomicInt bender_lane_routed[64];
 
-/* Milestone 2a: pool-style join. Workers launch on JOINABLE pthreads,
- * each with a completion sync. lanes-stop asks every dispatcher to
- * exit, wakes locally-parked procs (best effort), waits a bounded
- * grace per worker, joins the ones that finished and detaches
- * stragglers. A joined worker drops its launch refcount here; a detached
- * worker posts completion to release it when it eventually exits. Endless
- * stragglers still keep the owner loop alive. The launch record stays owned
- * until join or that completion callback, never merely until grace expires. */
+/* Milestone 2a: pool-style join. Workers launch with a completion lock.
+ * lanes-stop asks every dispatcher to exit and wakes locally parked procs
+ * (best effort). On POSIX, it waits a bounded grace per worker, joins
+ * workers that finished and detaches stragglers. On Windows, it checks
+ * completion and detaches without waiting. The owner releases the launch
+ * reference for workers already finished; stragglers keep the loop alive
+ * and post a completion callback to release it when they exit. */
 typedef struct BenderLaneLaunch {
+#ifdef _MSC_VER
+    HANDLE thread;
+#else
     pthread_t thread;
-    pthread_mutex_t lock;
+#endif
+    BenderProcMutex lock;
+#ifndef _MSC_VER
     pthread_cond_t cond;
+#endif
     int exited;
     int detached; /* lock-protected: transfers launch cleanup to worker */
     BenderVM *owner;
@@ -452,15 +472,21 @@ static BENDER_THREAD_LOCAL BenderLaneLaunch **bender_lane_launches;
  * detached instead. */
 #define BENDER_LANE_STOP_GRACE_SECONDS 2
 
+static void bender_lane_launch_free(BenderLaneLaunch *L) {
+#ifndef _MSC_VER
+    pthread_mutex_destroy(&L->lock);
+    pthread_cond_destroy(&L->cond);
+#endif
+    bender_free(L);
+}
+
 /* Runs on the launch owner after a detached worker has finished. The post
  * has its own event reference, released by self-pipe dispatch; this releases
  * the separate launch reference that otherwise keeps the owner loop alive. */
 static void bender_lane_detached_complete(BenderEVGenericMessage msg) {
     BenderLaneLaunch *L = msg.argp;
     bender_ev_dec_refcount();
-    pthread_mutex_destroy(&L->lock);
-    pthread_cond_destroy(&L->cond);
-    bender_free(L);
+    bender_lane_launch_free(L);
 }
 
 static BENDER_THREAD_LOCAL BenderChannel *bender_lane_own_ctl;
@@ -904,7 +930,11 @@ static void bender_cc_pool_stop(void) {
 }
 
 static void bender_lane_stop_trace(int32_t lane);
+#ifdef _MSC_VER
+static DWORD WINAPI bender_lane_thread_body(LPVOID p) {
+#else
 static void *bender_lane_thread_body(void *p) {
+#endif
     bender_vm.is_lane_vm = 1;
     BenderLaneLaunch *L = p;
     bender_vm.lane_id = L->lane_id;
@@ -920,12 +950,14 @@ static void *bender_lane_thread_body(void *p) {
     bender_lane_stop_trace(L->lane_id);
     /* The worker VM is gone: so is every def its code cache installed. */
     bender_cc_consumer_clear();
-    pthread_mutex_lock(&L->lock);
+    bender_proc_mutex_lock(&L->lock);
     L->exited = 1;
     int detached = L->detached;
     BenderVM *owner = L->owner;
+#ifndef _MSC_VER
     pthread_cond_broadcast(&L->cond);
-    pthread_mutex_unlock(&L->lock);
+#endif
+    bender_proc_mutex_unlock(&L->lock);
     bender_vm.is_lane_vm = 0;
     bender_vm.lane_id = 0;
     if (detached) {
@@ -934,7 +966,7 @@ static void *bender_lane_thread_body(void *p) {
         /* Final access to L: the owner callback may free it immediately. */
         bender_ev_post_internal(owner, bender_lane_detached_complete, done);
     }
-    return NULL;
+    return 0;
 }
 
 /* P-lanes: with lanes active, route round-robin to a worker VM. The
@@ -2036,14 +2068,25 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
             L->lane_id = i + 1;
             L->ctl = ctl;
             L->owner = &bender_vm;
+#ifdef _MSC_VER
+            InitializeSRWLock(&L->lock);
+#else
             pthread_mutex_init(&L->lock, NULL);
             pthread_cond_init(&L->cond, NULL);
-            BENDER_CALLPROF_NOTE(CALLPROF_LANE_START); bender_lane_launches[i] = L;
-            if (BENDER_CALLPROF_CREATE(CALLPROF_LANE_START, pthread_create(&L->thread, NULL, bender_lane_thread_body, L), 1)) {
+#endif
+            BENDER_CALLPROF_NOTE(CALLPROF_LANE_START);
+            bender_lane_launches[i] = L;
+#ifdef _MSC_VER
+            L->thread = BENDER_CALLPROF_CREATE(CALLPROF_LANE_START,
+                    CreateThread(NULL, 0, bender_lane_thread_body, L, 0, NULL), NULL);
+            int launch_failed = NULL == L->thread;
+#else
+            int launch_failed = BENDER_CALLPROF_CREATE(CALLPROF_LANE_START,
+                    pthread_create(&L->thread, NULL, bender_lane_thread_body, L), 1);
+#endif
+            if (launch_failed) {
                 bender_lane_launches[i] = NULL;
-                pthread_mutex_destroy(&L->lock);
-                pthread_cond_destroy(&L->cond);
-                bender_free(L);
+                bender_lane_launch_free(L);
                 /* Leave no live producer behind a failed start. */
                 bender_cc_pool_stop();
                 bender_atomic_store_release(&bender_pool_owner_taken, 0);
@@ -2481,7 +2524,7 @@ void bender_proc_lanes_stop_all(void) {
             struct timespec ts;
             clock_gettime(CLOCK_REALTIME, &ts);
             ts.tv_sec += BENDER_LANE_STOP_GRACE_SECONDS;
-            pthread_mutex_lock(&L->lock);
+            bender_proc_mutex_lock(&L->lock);
             while (!L->exited) {
                 int rc = pthread_cond_timedwait(&L->cond, &L->lock, &ts);
                 if (ETIMEDOUT == rc) break;
@@ -2494,27 +2537,27 @@ void bender_proc_lanes_stop_all(void) {
                 L->detached = 1;
                 pthread_detach(L->thread);
             }
-            pthread_mutex_unlock(&L->lock);
+            bender_proc_mutex_unlock(&L->lock);
             if (done) {
                 pthread_join(L->thread, NULL);
                 bender_ev_dec_refcount();
-                pthread_mutex_destroy(&L->lock);
-                pthread_cond_destroy(&L->cond);
-                bender_free(L);
+                bender_lane_launch_free(L);
             }
 #else
             /* No bounded join on Windows: use the same late-completion
              * ownership handoff instead of freeing a live worker's record. */
-            pthread_mutex_lock(&L->lock);
+            bender_proc_mutex_lock(&L->lock);
             done = L->exited;
             if (!done) L->detached = 1;
+#ifdef _MSC_VER
+            CloseHandle(L->thread);
+#else
             pthread_detach(L->thread);
-            pthread_mutex_unlock(&L->lock);
+#endif
+            bender_proc_mutex_unlock(&L->lock);
             if (done) {
                 bender_ev_dec_refcount();
-                pthread_mutex_destroy(&L->lock);
-                pthread_cond_destroy(&L->cond);
-                bender_free(L);
+                bender_lane_launch_free(L);
             }
 #endif
             if (done && NULL != bender_lane_ctls && NULL != bender_lane_ctls[i]) {
