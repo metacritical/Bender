@@ -22,7 +22,7 @@
   (assert (= 1 (length sites)) "exactly one captured call of the VM builtin")
   (first sites))
 
-(defn analyze [batch graph site check description]
+(defn analyze [batch graph site check description &opt immutable]
   (def path (graph :path))
   (def site-key [path (site :id)])
   (each [solve solver] [[inference/analyze "worklist"] [inter/analyze "interprocedural"]]
@@ -31,17 +31,19 @@
     (assert (report :ok) (string/format "%s: analysis succeeds (%q)" context (report :reason)))
     (check report (get-in report [:facts site-key]) context)
     (def effects (get-in report [:effects path]))
-    (assert (all |(has-value? effects $) [:throw :suspend :unknown])
-            (string context ": preserve the call's effects"))))
+    (if immutable
+      (assert (= [:throw] effects) (string context ": all origins have a builtin count"))
+      (assert (all |(has-value? effects $) [:throw :suspend :unknown])
+              (string context ": preserve the call's effects")))))
 
 (defn exact [expected]
   (fn [_ fact context]
     (assert (and (= :number (fact :type)) (fact :constant) (= expected (fact :literal)))
             (string/format "%s: expected exact length %d, got %q" context expected fact))))
 
-(defn check-length [batch check description]
+(defn check-length [batch check description &opt immutable]
   (def graph (graph-at batch [0]))
-  (analyze batch graph (length-site graph) check description))
+  (analyze batch graph (length-site graph) check description immutable))
 
 (def [text text-batch]
   (capture '(fn [choose] (length (if choose "é" "ab")))))
@@ -49,13 +51,13 @@
 (def text-graph (graph-at text-batch [0]))
 (assert (= :phi ((operand text-graph (length-site text-graph) 1) :op))
         "length consumes a join of distinct text literals")
-(check-length text-batch (exact 2) "same byte width across text literals")
+(check-length text-batch (exact 2) "same byte width across text literals" true)
 
 (def [mixed mixed-batch]
   (capture '(fn [choose-text choose-keyword]
               (length (if choose-text "é" (if choose-keyword :ab (quote [1 2])))))))
 (assert (= 2 (mixed true false) (mixed false true) (mixed false false)))
-(check-length mixed-batch (exact 2) "common length across string, keyword and tuple")
+(check-length mixed-batch (exact 2) "common length across string, keyword and tuple" true)
 
 (defn varying-length [shorter longer]
   (fn [_ fact context]
@@ -68,7 +70,7 @@
 (def [unequal unequal-batch]
   (capture '(fn [choose] (length (if choose "é" "a")))))
 (assert (= [2 1] [(unequal true) (unequal false)]))
-(check-length unequal-batch (varying-length 1 2) "different byte widths widen")
+(check-length unequal-batch (varying-length 1 2) "different byte widths widen" true)
 
 (defn unknown-result [_ fact context]
   (assert (= :any (fact :type)) (string/format "%s: expected unknown result, got %q" context fact)))

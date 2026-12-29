@@ -106,7 +106,12 @@
               (def n (if choose 11 13))
               (length (if choose [n 17] [19 23])))))
 (assert (= 2 (mixed-run true) (mixed-run false)))
-(check-opaque mixed) # A two-field literal on one arm does not prove a local origin.
+(def mixed-report (analyze mixed))
+(def mixed-call ((first (rows mixed :call)) :id))
+(assert (local? mixed-report ((first (rows mixed :pair)) :id)))
+(assert (= [[path mixed-call]] ((fact mixed-report mixed-call) :aliases)))
+(assert (not ((fact mixed-report mixed-call) :unknown-alias?)))
+(assert (= [:allocate :throw] (effects mixed-report)))
 
 (def [shadow-run shadow]
   (capture '(fn [choose length] (length [(if choose 11 13) 17]))))

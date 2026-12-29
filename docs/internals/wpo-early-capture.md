@@ -136,6 +136,12 @@ The AI-authored Stage 1 passes use these observations in different ways:
   survive. Every incoming syntactic edge must agree, including an arm
   that inference considers dead. Cycles and caller-only facts supply no
   width here. The rewrite leaves executable bytecode unchanged.
+* **Escape.** A direct call to the boot `length` function on local pairs,
+  immutable text or tuple literals cannot invoke an abstract method.
+  Escape analysis checks every incoming origin, including arms marked
+  unreachable by type inference. It keeps the call's throw effect and
+  any effects of building or hashing the receiver. Aliases that pass
+  through an unresolved call, a parameter or a cycle remain opaque.
 * **Storage.** The unguarded whole-batch solver proves a numeric result
   independently for an exact boot `length` call on local pairs or
   immutable text and tuple literals. A pair and a three-byte string

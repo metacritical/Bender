@@ -28,14 +28,17 @@
 (defn length-sites [graph]
   (filter (fn [row] (= length ((operand graph row 0) :literal))) (rows graph :call)))
 
-(defn check-facts [batch sites expected]
+(defn check-facts [batch sites expected &opt immutable]
   (each report [(inference/analyze batch) (inter/analyze batch)]
     (assert (report :ok))
     (each row sites
       (assert (deep= expected (get-in report [:facts [[0] (row :id)]]))))
-    (each effect [:throw :suspend :unknown]
-      (assert (has-value? (get-in report [:effects [0]]) effect)
-              "normal-result facts do not discharge the call's effects"))))
+    (def effects (get-in report [:effects [0]]))
+    (if immutable
+      (assert (= [:throw] effects) "a literal count keeps call setup without user dispatch")
+      (each effect [:throw :suspend :unknown]
+        (assert (has-value? effects effect)
+                "normal-result facts do not discharge the call's effects")))))
 
 (def unknown-form (parse "(fn [receiver]\n  (length receiver))"))
 (def [measure unknown unknown-batch] (capture unknown-form))
@@ -68,7 +71,7 @@
   (def sum-row (first (rows graph :add)))
   (assert (= (if sum-row (+ 10 expected) expected) (run)))
   (when sum-row (assert (= ((first sites) :id) ((sum-row :args) 1))))
-  (check-facts batch sites {:type :number :constant true :literal expected :range [expected expected]}))
+  (check-facts batch sites {:type :number :constant true :literal expected :range [expected expected]} true))
 
 (def [shadowed shadow shadow-batch] (capture '(fn [length] (length "é"))))
 (def shadow-call (first (rows shadow :call)))

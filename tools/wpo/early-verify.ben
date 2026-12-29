@@ -257,7 +257,7 @@
             (if (if (abstract? literal) false (immutable-count-kinds (type literal)))
               (put marks id :done)
               (set valid false)))
-          (if (count-forwards op) (not (empty? args)))
+          (if (count-forwards op) (pos? (indexed-count args)))
           (do
             # Phi inputs can appear later in the row list. Track completion
             # separately so shared origins are allowed and cycles are not.
