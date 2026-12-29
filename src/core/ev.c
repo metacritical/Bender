@@ -30,6 +30,7 @@
 #include "state.h"
 #include "fiber.h"
 #include "proc.h"
+#include "ev.h"
 #include "quantum_refill.h"
 #include "quantum_auto.h"
 #if defined(BENDER_EV) && defined(BENDER_ROOT_TURN_REUSE)
@@ -3126,7 +3127,7 @@ static void bender_register_stream(BenderStream *stream) {
     }
 }
 
-void bender_loop1_impl(int has_timeout, BenderTimestamp to) {
+static void bender_ev_poll_backend(int has_timeout, BenderTimestamp to) {
     ULONG_PTR completionKey = 0;
     DWORD num_bytes_transferred = 0;
     LPOVERLAPPED overlapped = NULL;
@@ -3248,7 +3249,7 @@ void bender_unregister_stream(BenderStream *stream) {
 }
 
 #define BENDER_EPOLL_MAX_EVENTS 64
-void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
+static void bender_ev_poll_backend(int has_timeout, BenderTimestamp timeout) {
     struct itimerspec its;
     if (bender_vm.timer_enabled || has_timeout) {
         memset(&its, 0, sizeof(its));
@@ -3486,7 +3487,7 @@ void bender_unregister_stream(BenderStream *stream) {
 
 #define BENDER_KQUEUE_MAX_EVENTS 512
 
-void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
+static void bender_ev_poll_backend(int has_timeout, BenderTimestamp timeout) {
     /* Poll for events */
     /* NOTE:
      * We calculate the timeout interval per iteration. When the interval
@@ -3681,7 +3682,7 @@ void bender_stream_level_triggered(BenderStream *stream) {
     (void) stream;
 }
 
-void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
+static void bender_ev_poll_backend(int has_timeout, BenderTimestamp timeout) {
 
     /* set event flags */
     for (size_t i = 0; i < bender_vm.stream_count; i++) {
@@ -3869,6 +3870,26 @@ void bender_ev_fork_register(BenderStream *stream, int level) {
 /*
  * End poll implementation
  */
+
+void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
+    if (!bender_proc_lanes_exits_pending()) {
+        bender_ev_poll_backend(has_timeout, timeout);
+        return;
+    }
+    /* Detached workers only set their exit status. While they hold the loop
+     * open, bound the OS wait so completion needs no self-pipe space or
+     * cross-thread access to the owner's event backend. */
+    BenderTimestamp check_by = ts_delta(ts_now(), 0.01);
+    if (!has_timeout || timeout > check_by) timeout = check_by;
+    bender_ev_poll_backend(1, timeout);
+    bender_proc_lanes_reap_exits();
+}
+
+void bender_ev_drain_lane_exits(void) {
+    bender_proc_lanes_stop_all();
+    bender_proc_lanes_reap_exits();
+    while (bender_proc_lanes_exits_pending()) bender_loop1_impl(0, 0);
+}
 
 /* P2 wake counters (proc/lanes-stats :pipe-writes :wake-signals
  * :event-posts), per TARGET lane slot: whoever posts counts against the VM

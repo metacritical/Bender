@@ -35,7 +35,7 @@
 
 (def [same-ok same-err] (protect (proc/lanes-start 1)))
 (when same-ok (proc/lanes-stop))
-(assert (and (not same-ok) (string/find "still stopping" (string same-err)))
+(assert (and (not same-ok) (= "the previous lane pool is still stopping" same-err))
         "the old worker's ID cannot be reused on the same VM")
 
 (def other (ev/thread-chan 1))
@@ -46,7 +46,7 @@
              (ev/give other [ok (string err)]))
            nil :n)
 (def [other-ok other-err] (ev/with-deadline 5 (ev/take other)))
-(assert (and (not other-ok) (string/find "still stopping" other-err))
+(assert (and (not other-ok) (= "the previous lane pool is still stopping" other-err))
         "the old worker's ID cannot be reused on a different VM")
 
 (ev/give release true)
@@ -54,7 +54,7 @@
   (while (zero? (proc/lanes))
     (def [ok err] (protect (proc/lanes-start 1)))
     (unless ok
-      (unless (string/find "still stopping" (string err)) (error err))
+      (unless (= "the previous lane pool is still stopping" err) (error err))
       (ev/sleep 0.01))))
 (assert (= 1 (proc/lanes)) "completion releases the worker ID for the next pool")
 

@@ -5,9 +5,85 @@
 
 #include <bender.h>
 #include "callprof.h"
+#include "ev.h"
+#include "proc.h"
 #include "state.h"
 
 void bender_lane_test_fail_create(int32_t lane);
+
+static void check_partial_marshal(BenderTable *env) {
+    Bender fixture;
+    /* One tuple fixes wire order: five threaded channels are encoded before
+     * the local proc rejects the launch. This also exercises journal spill. */
+    assert(!bender_dostring(env,
+            "(let [channels [(ev/thread-chan 1) (ev/thread-chan 1) (ev/thread-chan 1)"
+            "                 (ev/thread-chan 1) (ev/thread-chan 1)]"
+            "       p (proc/spawn-local (fn [] :done)) captures [channels p]]"
+            "  [channels (fn [_] captures)])",
+            "lane-ownership", &fixture));
+    bender_gcroot(fixture);
+    const Bender *values = bender_unwrap_tuple(fixture);
+    const Bender *channels = bender_unwrap_tuple(values[0]);
+    BenderAbstractHead *heads[5];
+    BenderAtomicInt before[5];
+    int exported[5];
+    for (int i = 0; i < 5; i++) {
+        heads[i] = bender_abstract_head(bender_unwrap_abstract(channels[i]));
+        before[i] = bender_atomic_load(&heads[i]->gc.data.refcount);
+        exported[i] = heads[i]->exported;
+    }
+    Bender key = bender_ckeywordv("proc-lane-worker");
+    Bender original = bender_table_get(env, key);
+    bender_gcroot(original);
+    bender_table_put(env, key, values[1]);
+    Bender result;
+    assert(!bender_dostring(env,
+            "(let [[ok err] (protect (proc/lanes-start 2))]"
+            "  (and (not ok) (string/find \"cannot marshal a local proc\" (string err))"
+            "       (zero? (proc/lanes))))",
+            "lane-ownership", &result));
+    assert(bender_truthy(result));
+    for (int i = 0; i < 5; i++) {
+        assert(bender_atomic_load(&heads[i]->gc.data.refcount) == before[i]);
+        assert(heads[i]->exported == exported[i]);
+    }
+    bender_table_put(env, key, original);
+    bender_gcunroot(original);
+    bender_gcunroot(fixture);
+}
+
+static int release_calls;
+
+static void release_for_deinit(BenderEVGenericMessage msg) {
+    release_calls++;
+    assert(!bender_channel_push(msg.argp, bender_wrap_true(), 2));
+}
+
+static void check_deinit_with_detached_lane(BenderTable *env) {
+    Bender fixture;
+    assert(!bender_dostring(env,
+            "(let [gate (ev/thread-chan 1)]"
+            "  [gate (fn []"
+            "    (setdyn :proc-lane-worker"
+            "      (fn [launch] (when (pos? (launch 1)) (ev/take gate))))"
+            "    (proc/lanes-start 1)"
+            "    (proc/lanes-stop))])",
+            "lane-ownership", &fixture));
+    bender_gcroot(fixture);
+    const Bender *values = bender_unwrap_tuple(fixture);
+    Bender result;
+    assert(BENDER_SIGNAL_OK == bender_pcall(bender_unwrap_function(values[1]), 0, NULL, &result, NULL));
+    assert(bender_proc_lanes_exits_pending());
+
+    /* No owner loop turn between posting the release and destroying the
+     * VM. Teardown must drive the poller until it has reaped the worker. */
+    BenderEVGenericMessage msg = {0};
+    msg.argp = bender_unwrap_abstract(values[0]);
+    bender_ev_post_event(&bender_vm, release_for_deinit, msg);
+    bender_deinit();
+    assert(release_calls == 1);
+    assert(!bender_proc_lanes_exits_pending());
+}
 
 int main(void) {
     assert(!bender_init());
@@ -32,6 +108,7 @@ int main(void) {
     assert(bender_vm.listener_count == listeners);
 
     bender_lane_test_fail_create(0);
+    check_partial_marshal(env);
     assert(!bender_dostring(env,
             "(let [started (proc/lanes-start 2)] (proc/lanes-stop) started)",
             "lane-ownership", &result));
@@ -52,8 +129,16 @@ int main(void) {
             "lane-ownership", &result));
     assert(bender_vm.root_count == roots);
     assert(bender_vm.listener_count == listeners);
-    bender_gcunroot(bender_wrap_table(env));
+    check_deinit_with_detached_lane(env);
+
+    /* Explicit teardown releases process-wide ownership for a fresh VM. */
+    assert(!bender_init());
+    env = bender_core_env(NULL);
+    assert(!bender_dostring(env,
+            "(let [started (proc/lanes-start 1)] (proc/lanes-stop) started)",
+            "lane-ownership", &result));
+    assert(bender_checktype(result, BENDER_NUMBER) && bender_unwrap_number(result) == 1);
     bender_deinit();
-    puts("PASS lane ownership after partial startup and detached completion");
+    puts("PASS lane ownership after partial startup, detached completion and VM teardown");
     return 0;
 }
