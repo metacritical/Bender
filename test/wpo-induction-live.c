@@ -44,6 +44,7 @@ static void replay(BenderFunction *fn, const BenderNativeCode *code,
         BenderSignal vm = resume(fibers[0], &x, budget);
         int flags = fetestexcept(FE_ALL_EXCEPT);
         int remaining = bender_vm.quantum_remaining;
+        if (vm == BENDER_SIGNAL_ERROR) bender_gcroot(x);
         assert(bender_native_register(fn, code));
         BenderSignal native = resume(fibers[1], &y, budget);
         assert(vm == native && flags == fetestexcept(FE_ALL_EXCEPT));
@@ -52,6 +53,11 @@ static void replay(BenderFunction *fn, const BenderNativeCode *code,
         if (vm != BENDER_SIGNAL_INTERRUPT) {
             assert(vm == expected_signal);
             assert(vm == BENDER_SIGNAL_OK ? bender_u64(x) == bender_u64(y) : bender_equals(x, y));
+            if (code == &OVERFLOW_CODE) {
+                assert(data[1][0] == INT32_MAX);
+                for (int i = 1; i < CAPACITY; ++i) assert(data[1][i] == i - CAPACITY / 2);
+            }
+            if (vm == BENDER_SIGNAL_ERROR) bender_gcunroot(x);
             break;
         }
         assert(++turns < 200);
@@ -64,6 +70,8 @@ static void replay(BenderFunction *fn, const BenderNativeCode *code,
             if (bender_u64(boxed) == bender_u64(vec[0])) boxed = vec[1];
             assert(bender_u64(boxed) == bender_u64(linked));
         }
+        /* Both parked fibers and both borrowed vectors remain rooted. */
+        bender_collect();
     }
     for (int arm = 0; arm < 2; arm++) {
         bender_tvec_unborrow(vec[arm]);
@@ -91,6 +99,9 @@ int main(int argc, char **argv) {
 #ifdef FILL_SPEC
     FILL_SPEC = 0;
 #endif
+#ifdef OVERFLOW_SPEC
+    OVERFLOW_SPEC = 0;
+#endif
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
     assert(!bender_dostring(env, argv[1], "fixture", NULL));
@@ -101,6 +112,8 @@ int main(int argc, char **argv) {
     BenderFunction *shift = bender_unwrap_function(value);
     assert(bender_resolve(env, bender_csymbol("fill32!"), &value));
     BenderFunction *fill = bender_unwrap_function(value);
+    assert(bender_resolve(env, bender_csymbol("fill32-overflow!"), &value));
+    BenderFunction *overflow = bender_unwrap_function(value);
 
     replay(reverse, &REVERSE_CODE, -0.0, 0.0, 4, 0, BENDER_SIGNAL_OK);
     /* Reverse charges three polls/iteration, shift charges two. */
@@ -122,6 +135,10 @@ int main(int argc, char **argv) {
     if (FAST) assert(FILL_STRIP[0] > refused);
 #if FAST
     assert(nxls_inducted_ == inducted);
+#endif
+    replay(overflow, &OVERFLOW_CODE, 0, 2, 2, 0, BENDER_SIGNAL_ERROR);
+#if FAST
+    assert(nxls_inducted_ - inducted == 1);
 #endif
     refused = SHIFT_STRIP[0];
     replay(shift, &SHIFT_CODE, 0, 4, 4, 0, BENDER_SIGNAL_ERROR);
