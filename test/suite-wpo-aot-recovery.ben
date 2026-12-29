@@ -1,0 +1,251 @@
+# AI-authored differential coverage of pre-jump recovery using original VM slots.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/aot-machine-recovery :as recovery)
+(import ../tools/wpo/early-machine-region :as region)
+(start-suite)
+
+(defn capture [form &opt mode]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (when mode (put env mode true))
+  (def thunk (compile form env "aot-machine-recovery.ben"))
+  (assert (function? thunk) (describe thunk))
+  [(find |(= [0] ($ :path)) batch) (get-in (disasm thunk) [:defs 0]) (thunk)])
+
+(def binary
+  {:add + :sub - :mul * :div / :lt < :eq = :gt > :lte <= :gte >= :neq not=
+   :band band :bor bor :bxor bxor})
+
+(defn semantic-run [plan args]
+  (def {:graph graph :sites sites} plan)
+  (def blocks (graph :blocks))
+  (def definitions (graph :values))
+  (def rows (map (fn [_] @[]) blocks))
+  (each row definitions (array/push (rows (row :block)) row))
+  (def state (array/new-filled (length definitions) nil))
+  (def snapshots @[])
+  (var block 0)
+  (var predecessor nil)
+  (var fuel 1024)
+  (var result nil)
+  (while (pos? fuel)
+    (-- fuel)
+    (def body (rows block))
+    (def succ ((blocks block) :succ))
+    (def writes @[])
+    (each phi body
+      (unless (= :phi (phi :op)) (break))
+      (def index (index-of predecessor (phi :preds)))
+      (array/push writes [(phi :id) (state ((phi :args) index))]))
+    (each [id value] writes (put state id value))
+    (each {:id id :index index :op op :args inputs :literal literal} body
+      (unless (= :phi op)
+        (put state id
+          (case op
+            :param (args index) :const literal
+            :read (state (inputs 0)) :bind (state (inputs 0)) :move (state (inputs 0))
+            :branch (if (state (inputs 0)) (succ 0) (succ 1))
+            :jump (succ 0)
+            :return (state (inputs 0))
+            ((binary op) (state (inputs 0)) (state (inputs 1)))))))
+    (def term (last body))
+    (def output (state (term :id)))
+    (when (= :return (term :op))
+      (set result {:result output :snapshots snapshots})
+      (break))
+    (when-let [site (sites [block output])]
+      (array/push snapshots [site (array/slice state)]))
+    (set predecessor block)
+    (set block output))
+  result)
+
+(defn same-value [a b]
+  (if (and (number? a) (number? b))
+    (= (string (buffer/push-float64 @"" :le a)) (string (buffer/push-float64 @"" :le b)))
+    (= a b)))
+
+(defn polls? [ref frame]
+  (def instr ((ref :bytecode) (frame :pc)))
+  (case (first instr)
+    'jmp true
+    'jmpif (get-in frame [:slots (instr 1)])
+    'jmpno (not (get-in frame [:slots (instr 1)]))
+    false))
+
+(defn compare-with-vm [plan ref runner args]
+  (def semantic (semantic-run plan args))
+  (assert semantic "reference semantic evaluation terminates")
+  (def snapshots (semantic :snapshots))
+  (def pcs (values (plan :polls)))
+  # A breakpoint sees the untouched original frame just before the jump.
+  # Single-step the jump itself to let the original interpreter continue.
+  (each pc pcs (debug/fbreak runner pc))
+  (defer (each pc pcs (debug/unfbreak runner pc))
+    (def fiber (fiber/new (fn [] (apply runner args)) :d))
+    (var result (resume fiber))
+    (var index 0)
+    (var fuel 1024)
+    (while (and (not= :dead (fiber/status fiber)) (pos? fuel))
+      (-- fuel)
+      (def frame (first (debug/stack fiber)))
+      (def pc (frame :pc))
+      (assert (and (= :debug (fiber/status fiber)) (index-of pc pcs)))
+      (when (polls? ref frame)
+        (def [site state] (snapshots index))
+        (++ index)
+        (assert (= pc (site :pc)) "VM and semantic SSA reach the same poll")
+        (each {:slot slot :kind kind :value id :literal literal} (site :slots)
+          (def expected (if (= :ssa kind) (state id) literal))
+          (def actual (get-in frame [:slots slot]))
+          (assert (same-value expected actual)
+                  (string/format "jump PC %d slot %d: %j vs. %j" pc slot expected actual))))
+      (set result (debug/step fiber))
+      (unless (or (= :dead (fiber/status fiber)) (index-of (get-in (debug/stack fiber) [0 :pc]) pcs))
+        (set result (resume fiber))))
+    (assert (and (= :dead (fiber/status fiber)) (= index (length snapshots))))
+    (assert (same-value result (semantic :result)))))
+
+(defn accepted [graph ref &opt scope]
+  (def plan (recovery/analyze graph ref scope))
+  (assert (plan :ok) (describe (plan :reason)))
+  (eachp [edge {:pc pc :live live :slots slots}] (plan :sites)
+    (assert (= pc (get-in plan [:polls edge]) (get-in plan [:recovery edge :pc])))
+    (def wanted (if (= scope :frame) (range (ref :slotcount)) live))
+    (assert (= (tuple #@wanted) (tuple #@(map |($ :slot) slots)))))
+  plan)
+
+(defn rejected [graph ref &opt scope reason]
+  (def plan (recovery/analyze graph ref scope))
+  (assert (and (= false (plan :ok)) (keyword? (plan :reason)) (= 2 (length plan))
+               (or (nil? reason) (= reason (plan :reason)))) (describe plan)))
+
+(def swap-form
+  '(do
+     (defn swap-loop [n x y flag]
+       (var i 0)
+       (var a x)
+       (var b y)
+       (while (< i n)
+         (def saved a)
+         (set a b)
+         (set b saved)
+         (set i (+ i 1)))
+       (if flag a b))
+     swap-loop))
+
+(def [swap ref] (capture swap-form))
+(each mode [nil :legacy-codegen :no-coalesce-codegen]
+  (def [graph d runner] (capture swap-form mode))
+  (def plan (accepted graph d :frame))
+  (each args [[0 11 29 true] [1 11 29 true] [4 11 29 false] [5 11 29 true]]
+    (compare-with-vm plan d runner args))
+  (def [edge site] (first (pairs (plan :sites))))
+  (def roots (get-in plan [:recovery edge :roots]))
+  (def bindings (map |($ :binding)
+    (filter |(and (= :bind ($ :op)) (index-of ($ :name) ['a 'b])) (graph :values))))
+  (def swap-phis (filter |(and (= :phi ($ :op)) (has-value? bindings ($ :binding)))
+                        (graph :values)))
+  (assert (= 2 (length swap-phis)))
+  (each phi swap-phis
+    (assert (index-of (phi :id) roots) "old swap-phi values are available as recovery roots"))
+  (def path (graph :path))
+  (def lowered (region/lower-guarded [(plan :graph)] path [0 1 2]
+    {path {:polls (plan :polls) :poll-abi {:abi :deferred-vm-poll :clobbers []}
+           :recovery (plan :recovery)}}))
+  (assert (lowered :ok) (describe (lowered :reason)))
+  (def edge-block (find |(= edge ($ :edge)) (get-in lowered [:functions path :cfg :blocks])))
+  (def [poll copy] (edge-block :instructions))
+  (assert (= :poll (poll :op)))
+  (assert (= :parallel-copy (copy :op)))
+  (assert (= (site :pc) (get-in poll [:recovery :pc])))
+  (assert (= roots (tuple #@(map |($ :id) (get-in poll [:recovery :roots]))))))
+
+(def [nested nested-ref nested-run]
+  (capture '(fn [n stop]
+    (var i 0) (var total 0)
+    (while (< i n)
+      (var j 0)
+      (while (< j stop)
+        (if (= j 0) (set total (+ total i)))
+        (set j (+ j 1)))
+      (set i (+ i 1)))
+    total)))
+(def nested-plan (accepted (dissoc nested :loops) nested-ref))
+(assert (= 2 (length (nested-plan :polls))))
+(each args [[0 1] [3 0] [3 2]] (compare-with-vm nested-plan nested-ref nested-run args))
+
+(def [literals literals-ref literals-run]
+  (capture '(fn [n initial]
+    (var i 0) (var x initial)
+    (while (< i n)
+      (set x -0.0)
+      (set i (+ i 1)))
+    x)))
+(def literal-plan (accepted literals literals-ref :frame))
+(each args [[0 2] [1 2] [3 2]] (compare-with-vm literal-plan literals-ref literals-run args))
+(def literal-site (first (values (literal-plan :sites))))
+(def recovered-zero (find |(= :literal ($ :kind)) (literal-site :slots)))
+(assert (same-value -0.0 (recovered-zero :literal)))
+(rejected literals (assoc literals-ref :constants [0.0]) :live :operand-identity)
+
+(def [branch branch-ref branch-run]
+  (capture '(fn [n mask]
+    (var i 0) (var total 0)
+    (while (< i n)
+      (if (< i mask)
+        (set total (+ (* i 2) total))
+        (set total (- (* i 3) total)))
+      (set i (+ i 1)))
+    total)))
+(def branch-plan (accepted branch branch-ref))
+(each args [[0 0] [4 0] [4 2] [4 4]]
+  (compare-with-vm branch-plan branch-ref branch-run args))
+# The arms leave different dead products in one VM slot. Neither product
+# dominates the latch, and the join has no SSA phi for that scratch slot.
+(rejected branch branch-ref :frame :recovery-unproved-slot)
+
+# Explicit taken-poll fixture for the genuine VM conditional jump. The
+# compiler currently emits its captured while backedges as plain jumps.
+(defn row [id block op kind pc args & fields]
+  (struct :id id :block block :op op :type kind :pc pc :args args
+          :line -1 :column -1 #@fields))
+
+(def conditional
+  {:path [0] :blocks [{:id 0 :succ [1]} {:id 1 :succ [1 2]} {:id 2 :succ []}]
+   :values [(row 0 0 :param :any 0 [] :index 0 :binding 0 :name 'n)
+            (row 1 0 :const :number 0 [] :literal 0)
+            (row 2 0 :jump :bottom 1 [])
+            (row 3 1 :phi :any 1 [1 5] :preds [0 1])
+            (row 4 1 :const :number 1 [] :literal 1)
+            (row 5 1 :add :any 1 [3 4])
+            (row 6 1 :lt :boolean 2 [5 0])
+            (row 7 1 :branch :bottom 3 [6])
+            (row 8 2 :return :any 5 [5])]})
+(def conditional-run
+  (asm {:arity 1 :bytecode '[(ldi 1 0) (addim 1 1 1) (lt 2 1 0) (jmpif 2 -2) (ret 1)]}))
+(def conditional-ref (disasm conditional-run))
+(def conditional-plan (accepted conditional conditional-ref))
+(assert (= {[1 1] 3} (conditional-plan :polls)))
+(assert (= [0 1 2] (get-in conditional-plan [:sites [1 1] :live]))
+        "resuming the original conditional still needs its condition slot")
+(each args [[0] [1] [4]] (compare-with-vm conditional-plan conditional-ref conditional-run args))
+
+(def poll-pc (first (values ((accepted swap ref) :polls))))
+(def words (array/slice (ref :bytecode-words)))
+(put words poll-pc (+ 256 (words poll-pc)))
+(rejected swap (assoc ref :bytecode-words words) :live :raw-symbolic-mismatch)
+(def instructions (array/slice (ref :bytecode)))
+(def copy-pc (- poll-pc 2))
+(def [op dst _] (instructions copy-pc))
+(put instructions copy-pc [op dst 0])
+(def forged (disasm (asm {:arity (ref :arity) :bytecode (map |(tuple #@$) instructions)})))
+(rejected swap (assoc ref :bytecode (forged :bytecode) :bytecode-words (forged :bytecode-words)))
+(def [with-call call-ref _]
+  (capture '(fn [f n] (var i 0) (while (< i n) (f i) (set i (+ i 1))) i)))
+(rejected with-call call-ref :live :unsupported-opcode)
+(def [straight straight-ref _] (capture '(fn [x] (+ x 1))))
+(rejected straight straight-ref :live :loop-polls)
+(rejected swap ref :unknown :recovery-scope)
+
+(end-suite)
