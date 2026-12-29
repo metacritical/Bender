@@ -48,26 +48,45 @@
 # The alternate functions use the same instruction words. Compare even the
 # bytes after a NUL and distinguish equal-width keywords and symbols.
 (def literal (build `(fn [] (length "a\0b"))`))
-(each text [`(fn [] (length "a\0c"))` `(fn [] (length "a"))`
-            `(fn [] (length :abc))` `(fn [] (length (quote abc)))`]
+(each [target text] [[literal `(fn [] (length "a\0c"))`] [literal `(fn [] (length "a"))`]
+                     [literal `(fn [] (length :abc))`] [literal `(fn [] (length (quote abc)))`]
+                     [(build `(fn [] (+ (length "ab") 256.5))`)
+                      `(fn [] (+ (length "ab") 257.5))`]]
   (def other (((build text) :reference)))
-  (assert (deep= ((disasm other) :bytecode-words) ((disasm ((literal :reference))) :bytecode-words)))
-  (def handle (install literal other))
+  (def original ((target :reference)))
+  (assert (deep= ((disasm other) :bytecode-words) ((disasm original) :bytecode-words)))
+  (def control (install target original))
+  (defer (live/invalidate control)
+    (prepare)
+    (assert (= (original) ((live/invoke control (target :key) []) :result))))
+  (def handle (install target other))
   (defer (live/invalidate handle)
     (prepare)
-    (assert (= miss (live/invoke handle (literal :key) [])))))
+    (assert (= miss (live/invoke handle (target :key) [])))))
 
 # Share the existing 3-argument GC, stack and FP probe. Its first input
 # indicates whether the first division is inexact; the third can miss late.
 (def division (build `(fn [flag x y] (/ (/ x (length :abc)) y))`))
-(def probe (assoc division :c (string "#define bender_ssa_leaf checked_join\n"
-                                      (division :c) "\n" (slurp "test/c/wpo-join-probe.c"))))
-(def handle (install probe ((division :reference))))
+(defn install-probe [artifact]
+  (def probe (assoc artifact :c (string "#define bender_ssa_leaf checked_join\n"
+                                         (artifact :c) "\n" (slurp "test/c/wpo-join-probe.c"))))
+  (install probe ((artifact :reference))))
+(def handle (install-probe division))
 (defer (live/invalidate handle)
   (each mode [0 1 2 3 4 5 6]
     (prepare)
     (def result (live/invoke handle (division :key) [true 1 (if (= mode 1) 0 1) mode]))
     (if (zero? mode) (assert (= (/ 1 3) (result :result))) (assert (= miss result)))))
+
+# 1/3 raises inexact. Infinity times zero then raises invalid. On refusal
+# the C probe checks that both flags disappeared and the prior one survived.
+(def product (build `(fn [flag x y] (+ (/ x (length :abc)) (* y (length ""))))`))
+(def nan-probe (install-probe product))
+(defer (live/invalidate nan-probe)
+  (prepare)
+  (assert (= (/ 1 3) ((live/invoke nan-probe (product :key) [true 1 1 0]) :result)))
+  (prepare)
+  (assert (= miss (live/invoke nan-probe (product :key) [true 1 math/inf 1]))))
 
 (def hot (tier/open-tier `(fn [x] (+ x (length :abc)))` [] [] 0 directory headers))
 (defer ((hot :invalidate))
