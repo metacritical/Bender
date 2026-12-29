@@ -14,7 +14,11 @@ from wpo_spec_layout import AOT_FLAGS, FORCED, WPO
 
 SWITCH = "BENDER_WPO_INDUCTION"
 FIXTURE = ROOT / "test/fixtures/wpo-induction.ben"
-FUNCTIONS = {"reverse32!": ("REVERSE", 4), "shift32!": ("SHIFT", 2)}
+FUNCTIONS = {
+    "reverse32!": ("REVERSE", 4),
+    "shift32!": ("SHIFT", 2),
+    "fill32!": ("FILL", 1),
+}
 
 
 def qualify(work, baseline):
@@ -62,6 +66,8 @@ def qualify(work, baseline):
         code = raw_code.decode()
         regular = run(exe)
         assert regular.stdout == expected
+        events = re.findall(rb"^typed-strip: reused=\d+ inducted=(\d+)$", regular.stderr, re.M)
+        assert bool(sum(map(int, events))) == bool(enabled), regular.stderr.decode()
         defines = []
         for name, (var, count) in FUNCTIONS.items():
             ident = ids[name]
@@ -73,7 +79,9 @@ def qualify(work, baseline):
             if enabled:
                 for variant in variants:
                     body = code.split(f"int32_t {variant}(", 1)[1].split("#undef NXLS_RETURN", 1)[0]
-                    assert body.count("/* s32 induction bounds */") == 1, body
+                    bounds, = [line for line in body.splitlines() if "/* s32 induction bounds */" in line]
+                    upper_key = "nxls_ind_right_ - 1" if var == "FILL" else "nxls_ind_right_"
+                    assert f"{upper_key} >= nxls_n" in bounds, bounds
                     assert body.count("/* s32 induction index */") == count, body
                     assert "double nxls_ky_" not in body, body
                     assert "++nxls_ind_left_;" in body, body

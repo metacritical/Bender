@@ -299,14 +299,21 @@ static void __attribute__((destructor)) nxls_typed_report_(void) {
     (out "  " (saved-index key) " = " ix ";"))
   ix)
 
+(defn- induction-site [p pc]
+  (if induction (get-in p [:induction :sites pc])))
+
+(defn- induction-hit [out p pc]
+  # A store can refuse its value, and a callable load can refuse its poll.
+  (if (induction-site p pc)
+    (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n  ++nxls_inducted_;\n#endif")))
+
 (defn- index-expr [out p pc recv key imm? local xb]
   (def proven (and hoist-bounds (get (p :tvec-bounds-sites) pc)))
   (def site (get (get (p :vector-index-proof) :sites) pc))
-  (def ind (if induction (get-in p [:induction :sites pc])))
+  (def ind (induction-site p pc))
   (cond
     ind
     (do (out "  /* s32 induction index */")
-        (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n  ++nxls_inducted_;\n#endif")
         ((get-in induction ['index-expr :value]) ind))
     site (checked-index out p site recv key local xb)
     imm?
@@ -359,6 +366,7 @@ static void __attribute__((destructor)) nxls_typed_report_(void) {
     (out "  int32_t nxls_raw_ = " (elems recv) "[" ix "];")
     (when (lsp/call-read? op) (lsa/charge-call out p xb))
     (out "  " (lsi/shadow dst) " = nxls_raw_; " dst " = nxls_i2d(nxls_raw_);")
+    (induction-hit out p pc)
     (out "}")
     (break))
   (def original (if (if (p :spec) (get (p :f64-direct) recv))
@@ -373,6 +381,7 @@ static void __attribute__((destructor)) nxls_typed_report_(void) {
       (lsa/charge-call out p xb)
       (out "  " (local (args 0) :num) " = nxls_rv_;"))
     (out "  " (local (args 0) :num) " = " val-expr ";"))
+  (induction-hit out p pc)
   (if (if vector-reuse (= kind :f64) false)
     (((vector-reuse 'after-read) :value) out p pc (local (args 0) :num)))
   (out "}"))
@@ -400,4 +409,5 @@ static void __attribute__((destructor)) nxls_typed_report_(void) {
       (out "  if ((double)nxls_si_ != nxls_sv_) goto " xb ";")
       (out "  " (elems recv) "[" ix "] = nxls_si_;"))
     (out "  " (store-stmt kind (elems recv) ix val)))
+  (induction-hit out p pc)
   (out "}"))
