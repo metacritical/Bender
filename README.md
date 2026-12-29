@@ -82,6 +82,9 @@ a correct double-vector prediction cut two million updates from 93.58 to
 to 21.83 ms. A separate [alternate-layout test](docs/benchmarks.md#alternate-receiver-layouts)
 reduced the ordinary-array time from 21.90 to 11.01 ms by selecting
 a matching loop at entry. This experiment remains opt-in.
+[Reusing index checks](docs/benchmarks.md#reusing-checks-and-vector-reads)
+helped short loops, but the long-loop variant still took 10.21 ms
+against ordinary WPO's 7.89 ms.
 For [profile-guided builds](docs/internals/pgo-auto.md#successive-wpo-feedback),
 run a `--production` binary on a training input with `BENDER_WPO_TRAIN_VM=1`,
 then rebuild at the same path to use observed branch and call frequencies.

@@ -233,6 +233,45 @@ python3 -B test/wpo-spec-clean.py --variants --measure --out ../variant-run
 python3 -B bench/wpo_spec_report.py --variants ../variant-run ../variants.csv
 ```
 
+## Reusing checks and vector reads
+
+The AI-run macOS ARM64 experiment at `650d0849f` alternated two indices
+in a loop over two small arrays. Each batch ran 524,288 iterations after
+64 warm-up calls and a collection. These are in-process batch medians
+over 48 blocks, with every launch order represented twice.
+
+| Iterations per call | Ordinary WPO (ms) | Eliminate arrays (ms) | Also reuse checks (ms) | C (ms) |
+|---:|---:|---:|---:|---:|
+| 8 | 16.3975 | 15.4500 | 15.0725 | 1.6525 |
+| 512 | 7.8935 | 10.3065 | 10.2070 | 3.6290 |
+
+Reusing nine checks left two index decodes. It beat elimination alone
+in 48/48 short and 39/48 long batches. Against ordinary WPO the same
+build won 48/48 short and **0/48 long**. Both optimized builds saved
+512 allocations in the short probe and eight in the long probe, with
+identical kernel work and no kernel exits to the VM. The remaining long
+loop penalty cannot be explained by repeated index checks alone.
+[Download 384 batch timings](../bench/results/wpo-layout-650d0849f.csv).
+
+In a separate AI-run N-body control at `ed247de2e`, the 1,000-step
+probe reused 40,000 double-vector loads across stores to distinct owning
+vectors. At five million steps the whole-process median fell from
+711.08 to 708.33 ms (6/8 wins). Ordinary arrays took 694.11 ms and C took
+241.66 ms. The small gain on the typed version still left it behind
+ordinary arrays. Both reuse passes remain opt-in.
+[Download 32 launches](../bench/results/wpo-reuse-ed247de2e.csv).
+
+Reproduce with Apple Clang and Python 3 in a clean checkout:
+
+```sh
+make clean
+make -j6 DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 all
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--reuse-indices --out ../layout-run"
+python3 -B bench/wpo_layout_report.py ../layout-run/results.json ../layout.csv
+python3 -B test/wpo-spec-clean.py --reuse --measure --out ../reuse-run
+python3 -B bench/wpo_spec_report.py --reuse ../reuse-run ../reuse.csv
+```
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**
