@@ -38,7 +38,8 @@ def run(exe, case="", args=(), **settings):
 def check(vm, temp):
     exe = build(vm, temp, "capture", FIXTURE)
     hard = build(vm, temp, "capture-off", FIXTURE, "--no-jit")
-    for case, expected in (("live", (5, 28)), ("short", (0, 0)), ("tiny", (1, 14)), ("refuse", (0, 0)),
+    for case, expected in (("live", (5, 28)), ("short", (0, 0)), ("tiny", (1, 14)),
+                           ("open", (1, 14)), ("refuse", (0, 0)),
                            ("break", (1, 14)), ("quantum", None)):
         actual, counts = run(exe, case)
         oracle, oracle_counts = run(hard, case)

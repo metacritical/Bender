@@ -6,7 +6,7 @@
 #include <bender-native-poll.h>
 
 BENDER_API void bender_auto_jit_enable_capture_bound(int (*)(BenderFuncDef *, Bender *));
-BENDER_API int bender_auto_jit_closed_bound(Bender *, uint32_t, Bender *);
+BENDER_API int bender_auto_jit_capture_bound(Bender *, uint32_t, Bender *);
 
 enum {
     AJ_COUNTED_SLOTS = 64, AJ_COUNTED_REGS = 16, AJ_COUNTED_BATCH = 128,
@@ -279,7 +279,7 @@ static int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots, Bender
     void *data = NULL;
     if (aj_vector_update_enabled && aj_vector_update_shape(w, n)) kind = AJ_LOOP_VECTOR_UPDATE;
     else if (head == JOP_LOAD_UPVALUE) {
-        if (!aj_capture_bound_enabled || !bender_auto_jit_closed_bound(frame, w[0], &captured) ||
+        if (!aj_capture_bound_enabled || !bender_auto_jit_capture_bound(frame, w[0], &captured) ||
             !aj_scalar_number_ok(captured)) return 0;
         kind = AJ_LOOP_SCALAR;
         /* The batch cannot call or yield with the snapshot live. It returns

@@ -15,10 +15,18 @@
         :defs [kernel {:arity 1 :environments [-1] :bytecode '[(setu 0 0 0) (retn)]}]
         :bytecode '[(clo 1 0) (clo 2 1) (push2 1 2) (mktup 1) (ret 1)]}))
 
+(defn make-open [runner]
+  (asm {:arity 1 :slotcount 4 :defs [kernel] :constants [runner]
+        :bytecode '[(clo 1 0) (ldc 2 0) (push 1) (call 3 2) (ret 3)]}))
+
+# Both ordinary calls keep their frames alive, so the defining frame is
+# a strict ancestor beyond the immediate caller.
 (def open
-  (asm {:arity 1 :slotcount 5 :defs [kernel]
-        :bytecode '[(clo 1 0) (ldi 2 0) (ldi 3 300)
-                    (push2 2 3) (call 4 1) (ret 4)]}))
+  (make-open (asm '{:arity 1 :slotcount 4
+                    :bytecode [(ldi 1 0) (ldi 2 300) (push2 1 2) (call 3 0) (ret 3)]})))
+
+(def cross-fiber-open
+  (make-open (fn [run] (resume (fiber/new (fn [] (run 0 300)) :d)))))
 
 (defn check-result [result expected]
   (assert (deep= result expected) (string "unexpected loop result: " (describe result)))
@@ -56,13 +64,16 @@
                                 (addim 0 0 1) (jmp -4) (ret 0)]}]}))
     (assert (= 270 ((make-counter 270))))
     (print "270"))
+  "open"
+  (check-result (open 270) '(270 270 false 292 false -31))
   "refuse"
   (do
-    (check-result (open 1000) '(301 7 true 323 true 1))
+    (check-result (cross-fiber-open 1000) '(301 7 true 323 true 1))
     # These bounds all permit enough VM iterations to become hot.
     (each bound [:upper math/inf 4294967297]
       (def [run _] (closed bound))
-      (check-result (run 0 300) '(301 7 true 323 true 1))))
+      (check-result (run 0 300) '(301 7 true 323 true 1))
+      (check-result (open bound) '(301 7 true 323 true 1))))
   "break"
   (do
     (def [run _] (closed 1000))
