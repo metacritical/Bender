@@ -5,6 +5,7 @@ From a native-executors build on a POSIX host with Python 3 and a C compiler:
 Add --verify-only for the differential and telemetry checks without timing.
 Add --indexed for the separately scored alternating-index recurrence.
 Add --reuse-indices to include dominated index checks as a fourth arm.
+Use --local-frame to compare the same reused checks with local vs VM slots.
 WPO_MACHINE_BUILD can point at an alternate compatible runtime build directory.
 """
 
@@ -72,8 +73,11 @@ def profile(run, exe, path, args, expected, **settings):
                 requested_bytes=gc["requested_bytes"])
 
 
-def measure(out, verify_only, indexed=False, reuse_indices=False):
-    aot_arms = (*AOT_ARMS, "reuse") if reuse_indices else AOT_ARMS
+def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=False):
+    if local_frame:
+        indexed = reuse_indices = True
+    base, candidate = ("reuse", "local") if local_frame else ("on", "reuse")
+    aot_arms = ("off", base, candidate) if reuse_indices else AOT_ARMS
     arms = (*aot_arms, "c")
     runtime = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve()
     bender = runtime / "bender"
@@ -124,6 +128,7 @@ def measure(out, verify_only, indexed=False, reuse_indices=False):
                   cc_version=run([cc, "--version"]).stdout.decode().strip(),
                   source_sha256={path.name: digest(path) for path in inputs},
                   indices="alternating" if indexed else "fixed", reuse_indices=reuse_indices,
+                  local_frame=local_frame,
                   environment=settings, workloads=workloads, warmup_calls=64,
                   load_before=os.getloadavg(), builds={}, checksums={}, probes={}, blocks=[])
 
@@ -142,7 +147,8 @@ def measure(out, verify_only, indexed=False, reuse_indices=False):
         exe = out / label
         argv = [bender, "build", ben, "--production", "--no-pgo", "--no-incremental", "--no-jit", "-o", exe]
         log, receipt = build(label, argv, BENDER_WPO_LOOP_ARRAY=str(int(arm != "off")),
-                             BENDER_WPO_LOOP_INDEX_REUSE=str(int(arm == "reuse")),
+                             BENDER_WPO_LOOP_INDEX_REUSE=str(int(arm in ("reuse", "local"))),
+                             BENDER_WPO_LOOP_LOCAL_FRAME=str(int(arm == "local")),
                              BENDER_WPO_SITES=str(int(telemetry)))
         selected = re.findall(rf"^native-executor (\d+) {KERNEL}(?: (\S+))?$", log, re.M)
         require(len(selected) == 1 and (selected[0][1] == "loop-array") == (arm != "off"),
@@ -152,12 +158,15 @@ def measure(out, verify_only, indexed=False, reuse_indices=False):
         source = generated.read_bytes()
         guards = len(re.findall(rb"int index\d+ = nx_loop_array_index\(", source))
         reused = source.count(b"WPO loop array reused index guard at PC ")
+        frames = source.count(b"/* WPO loop array local frame */")
+        require(frames == int(arm == "local"), (label, "local frame selection", frames))
         if indexed:
-            require(guards == {"off": 0, "on": 11, "reuse": 2}[arm],
+            require(guards == {"off": 0, "on": 11, "reuse": 2, "local": 2}[arm],
                     (label, "variable access guards", guards))
-            require(reused == (9 if arm == "reuse" else 0), (label, "reused index guards", reused))
+            require(reused == (9 if arm in ("reuse", "local") else 0), (label, "reused index guards", reused))
         receipt.update(executor=dict(id=int(ident), kind=kind or None),
-                       generated_sha256=digest(generated), index_guards=guards, reused_guards=reused)
+                       generated_sha256=digest(generated), index_guards=guards, reused_guards=reused,
+                       local_frames=frames)
         if not telemetry:
             require(receipt["executor"] == report["builds"][f"probe-{arm}"]["executor"],
                     (label, "executor selection differs from telemetry build"))
@@ -189,7 +198,7 @@ def measure(out, verify_only, indexed=False, reuse_indices=False):
         observed = {arm: profile(run, exe, out / f"probe-{name}-{arm}.json",
                                  [n, probe_calls], probe_bits)
                     for arm, exe in probes.items()}
-        forced = profile(run, probes["on"], out / f"probe-{name}-forced.json", [n, probe_calls],
+        forced = profile(run, probes[base], out / f"probe-{name}-forced.json", [n, probe_calls],
                          probe_bits, **FORCED)
         for arm, evidence in observed.items():
             kernel = evidence["kernel"]
@@ -197,16 +206,16 @@ def measure(out, verify_only, indexed=False, reuse_indices=False):
                     kernel["entries"] == workload["probe_calls"] and
                     kernel["ops"] > workload["n"] * workload["probe_calls"],
                     (name, arm, "missing linked kernel work", kernel))
-        on, off = observed["on"], observed["off"]
+        on, off = observed[base], observed["off"]
         if reuse_indices:
-            combined = observed["reuse"]
+            combined = observed[candidate]
             require(combined["kernel"] == on["kernel"] and combined["allocations"] == on["allocations"],
-                    (name, "reusing indices changed retired work or allocations", on, combined))
-            fallback = profile(run, probes["reuse"], out / f"probe-{name}-reuse-forced.json",
+                    (name, candidate, "changed retired work or allocations", on, combined))
+            fallback = profile(run, probes[candidate], out / f"probe-{name}-{candidate}-forced.json",
                                [n, probe_calls], probe_bits, **FORCED)
             require(fallback["kernel"] is None and fallback["allocations"] == off["allocations"],
                     (name, "unexpected work on forced fallback", fallback))
-            observed["reuse_forced"] = fallback
+            observed[candidate + "_forced"] = fallback
         require(on["kernel"]["vm_exits"] == 0 and forced["kernel"] is None,
                 (name, "unexpected loop-array fallback or forced execution", on, forced))
         saved = off["allocations"] - on["allocations"]
@@ -254,8 +263,10 @@ def main():
     parser.add_argument("--verify-only", action="store_true", help="verify without timing blocks")
     parser.add_argument("--indexed", action="store_true", help="alternate both live element indices")
     parser.add_argument("--reuse-indices", action="store_true", help="include the guarded index reuse arm")
+    parser.add_argument("--local-frame", action="store_true", help="compare reused indices with local slots")
     args = parser.parse_args()
-    measure(args.out.resolve(), args.verify_only, args.indexed or args.reuse_indices, args.reuse_indices)
+    measure(args.out.resolve(), args.verify_only, args.indexed or args.reuse_indices, args.reuse_indices,
+            args.local_frame)
 
 
 if __name__ == "__main__":

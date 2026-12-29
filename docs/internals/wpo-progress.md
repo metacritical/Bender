@@ -1336,6 +1336,8 @@ directory:
 make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--out build/layout-run"
 make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--indexed --out build/layout-indexed-run"
 make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--reuse-indices --out build/layout-reuse-run"
+make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--local-frame --out ../layout-local-run"
+python3 -B bench/wpo_layout_report.py ../layout-local-run/results.json ../layout-local.csv
 ```
 
 The runner checks the JIT-disabled VM, ordinary production, loop-array
@@ -1349,6 +1351,13 @@ array until the index slot changes. The alternating-index fixture must
 retain two checks and reuse nine. The runner compares retired work,
 allocation counts and forced fallback before timing. Both switches
 default off. Use `--verify-only` in `ARGS` to omit timing.
+The AI-authored `--local-frame` control holds both index optimizations
+constant and compares writing through to the VM with
+`BENDER_WPO_LOOP_LOCAL_FRAME=1`. Its other arms are ordinary production
+and strict C. Use a clean native-executors build on macOS ARM64 with
+Apple Clang and Python 3. The runner requires distinct generated bodies,
+matching checksums, matching work and allocation counts, and forced
+fallback before collecting timings.
 The separate AI-authored `--indexed` variant swaps the two indices after
 each iteration, keeping the same seed sequence, operation order and timed
 loop sizes. It checks for 11 guarded accesses and two avoided allocations

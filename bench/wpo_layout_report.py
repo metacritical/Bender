@@ -14,10 +14,13 @@ def samples(report):
     revision = report["revision"]
     require(re.fullmatch("[0-9a-f]{40}", revision) and report["reuse_indices"]
             and report["indices"] == "alternating" and not report["verify_only"], "wrong experiment")
-    arms = ("off", "on", "reuse", "c")
-    for arm, guards, reused in (("off", 0, 0), ("on", 11, 0), ("reuse", 2, 9)):
+    base, candidate = ("reuse", "local") if report.get("local_frame") else ("on", "reuse")
+    arms = ("off", base, candidate, "c")
+    for arm in arms[:3]:
+        guards, reused = {"off": (0, 0), "on": (11, 0), "reuse": (2, 9), "local": (2, 9)}[arm]
         for prefix in ("", "probe-"):
             build = report["builds"][prefix + arm]
+            require(build.get("local_frames", 0) == int(arm == "local"), f"{prefix}{arm}: local slots")
             require((build["index_guards"], build["reused_guards"]) == (guards, reused),
                     f"{prefix}{arm}: unexpected guards")
     orders = list(itertools.product(itertools.permutations(WORKLOADS), itertools.permutations(arms)))
@@ -25,21 +28,22 @@ def samples(report):
     for name, workload in WORKLOADS.items():
         require(all(report["workloads"][name][k] == v for k, v in workload.items()), name)
         probe = report["probes"][name]
+        forced = ("forced", candidate + "_forced")
         require(probe["vm_bits"] == probe["c_bits"]
-                and all(probe[k]["bits"] == probe["vm_bits"] for k in (*arms[:3], "forced", "reuse_forced")),
+                and all(probe[k]["bits"] == probe["vm_bits"] for k in (*arms[:3], *forced)),
                 f"{name}: probe output")
         expected = report["checksums"][name]["vm"]
         require(all(report["checksums"][name][k] == expected for k in (*arms, "off-forced",
-                    "on-forced", "reuse-forced")), f"{name}: output parity")
-        kernel = probe["on"]["kernel"]
-        require(kernel == probe["reuse"]["kernel"] and not kernel["vm_exits"]
+                    base + "-forced", candidate + "-forced")), f"{name}: output parity")
+        kernel = probe[base]["kernel"]
+        require(kernel == probe[candidate]["kernel"] and not kernel["vm_exits"]
                 and kernel["entries"] == workload["probe_calls"]
                 and kernel["ops"] > workload["probe_calls"] * workload["n"], f"{name}: execution")
-        require(probe["off"]["allocations"] - probe["reuse"]["allocations"]
+        require(probe["off"]["allocations"] - probe[candidate]["allocations"]
                 == probe["allocations_saved"] == 2 * workload["probe_calls"]
-                and probe["on"]["allocations"] == probe["reuse"]["allocations"]
+                and probe[base]["allocations"] == probe[candidate]["allocations"]
                 and all(probe[k]["kernel"] is None and probe[k]["allocations"] == probe["off"]["allocations"]
-                        for k in ("forced", "reuse_forced")), f"{name}: allocation or fallback")
+                        for k in forced), f"{name}: allocation or fallback")
         times = {arm: [] for arm in arms}
         for i, (block, (workloads, order)) in enumerate(zip(report["blocks"], orders), 1):
             row = block["samples"][name]
@@ -53,8 +57,8 @@ def samples(report):
                        position, arm, f"{ms:.6f}", expected)
         require({arm: statistics.median(t) for arm, t in times.items()} == report["median_ms"][name],
                 f"{name}: median mismatch")
-        print(name, report["median_ms"][name], "reuse wins",
-              {arm: sum(a < b for a, b in zip(times["reuse"], times[arm])) for arm in ("off", "on")})
+        print(name, report["median_ms"][name], candidate, "wins",
+              {arm: sum(a < b for a, b in zip(times[candidate], times[arm])) for arm in ("off", base)})
 
 
 if __name__ == "__main__":
