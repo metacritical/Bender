@@ -229,6 +229,49 @@
   (def origins (pair-origins definitions receiver fuel))
   (when origins (when (= 1 (indexed-count origins)) (first origins))))
 
+(def- immutable-count-kinds {:string true :symbol true :keyword true :tuple true})
+(def- count-forwards {:phi true :read true :bind true :move true})
+
+(defn immutable-count-receiver?
+  `True if all syntactic origins of a verifier-checked receiver have a
+   builtin immutable count. Spend proof fuel on every operand edge.`
+  [definitions receiver fuel]
+  (def pending @[receiver])
+  (def marks @{})
+  (var valid true)
+  (spend fuel 1 :length-proof-budget)
+  (while (if valid (not (empty? pending)))
+    (def id (array/pop pending))
+    (cond
+      (neg? id) (put marks (- -1 id) :done)
+      (= :visiting (marks id)) (set valid false)
+      (not (marks id))
+      (do
+        (def row (definitions id))
+        (def op (field row :op))
+        (def args (field row :args))
+        (cond
+          (= :pair op) (put marks id :done)
+          (= :const op)
+          (let [literal (field row :literal)]
+            (if (if (abstract? literal) false (immutable-count-kinds (type literal)))
+              (put marks id :done)
+              (set valid false)))
+          (if (count-forwards op) (not (empty? args)))
+          (do
+            # Phi inputs can appear later in the row list. Track completion
+            # separately so shared origins are allowed and cycles are not.
+            (def argc (indexed-count args))
+            (spend fuel argc :length-proof-budget)
+            (put marks id :visiting)
+            (array/push pending (- -1 id))
+            (var i 0)
+            (while (< i argc)
+              (array/push pending (args i))
+              (++ i)))
+          (set valid false)))))
+  valid)
+
 (defn- check-type [value arg-types]
   (def op (field value :op))
   (def kind (field value :type))

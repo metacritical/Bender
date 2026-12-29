@@ -130,11 +130,36 @@
   (assert (nil? (get-in mixed-plan [:basis :pair-lengths mixed-site])))
   (assert (= mixed-claim (get-in mixed-plan [:basis :immutable-lengths mixed-site])))
   (assert (get-in mixed-plan [:numeric mixed-site]))
-  (assert (= {:args [:boxed] :result :boxed :open? true :opaque? true}
+  (assert (= [:allocate :throw] (get-in mixed-analysis [:solution :effects path])))
+  (assert (= {:args [:boxed] :result :boxed :open? true :opaque? false}
              (get-in mixed-plan [:signatures path])))
-  (assert (all |(= :boxed $) (get-in mixed-plan [:storage path])))
-  (assert (empty? (mixed-plan :conversions))))
+  (assert (= :boxed (get-in mixed-plan [:storage path
+                                       ((find-op mixed-rows :param) :id)]))))
 (assert (= 2 (get-in (global/analyze only-pair) [:solution :facts mixed-site :literal])))
+
+(def [closed-run closed-batch]
+  (capture '(fn [flag]
+              (def measure (fn [choose]
+                             (def n (if choose 11 13))
+                             (length (if choose [n 17] "abc"))))
+              (def consume (fn [count] (+ count 3)))
+              (consume (measure (if flag true false))))))
+(assert (= [5 6] [(closed-run true) (closed-run false)]))
+(def closed-call (length-call (rows closed-batch measure)))
+(def closed-id (closed-call :id))
+(def closed-site [measure closed-id])
+(def closed-plan (planned closed-batch))
+(assert (get-in closed-plan [:basis :immutable-lengths closed-site]))
+(assert (= {:args [:boxed] :result :number :open? false :opaque? false}
+           (get-in closed-plan [:signatures measure])))
+(assert (= [:number] (get-in closed-plan [:signatures consume :args])))
+(assert (= :number (get-in closed-plan [:storage measure closed-id])))
+(assert (has-value? (closed-plan :conversions)
+                    {:where :call-result :path measure :value closed-id :index :result
+                     :op :unbox-number :from :boxed :to :number :cost 1}))
+(assert (= :region-unknown-call ((region/lower closed-batch measure) :reason)))
+(assert (= :global-storage-variant
+           ((global/solve-guarded closed-batch measure []) :reason)))
 
 # The verifier reads raw fields. A prototype must not turn a missing
 # literal into a proved receiver or reproduce the original storage basis.
@@ -161,7 +186,10 @@
   (assert (= 2 (get-in edited-analysis [:solution :facts mixed-site :literal])))
   (assert (nil? (get-in edited-plan [:basis :pair-lengths])))
   (assert (nil? (get-in edited-plan [:basis :immutable-lengths])))
-  (assert (nil? (get-in edited-plan [:numeric mixed-site]))))
+  (assert (nil? (get-in edited-plan [:numeric mixed-site])))
+  (assert (get-in edited-plan [:signatures path :opaque?]))
+  (assert (all |(= :boxed $) (get-in edited-plan [:storage path])))
+  (assert (empty? (edited-plan :conversions))))
 
 (def [literal-run literal-batch]
   (capture '(fn [a b c]
@@ -314,7 +342,9 @@
   (def edited-literal (edit-row literal-batch path literal-callee {:literal replacement}))
   (def changed-literal (planned edited-literal))
   (assert (nil? (get-in changed-literal [:basis :immutable-lengths])))
-  (assert (= (dissoc (literal-plan :basis) :immutable-lengths) (changed-literal :basis)))
+  (assert (= (get-in literal-plan [:basis :graphs]) (get-in changed-literal [:basis :graphs])))
+  (assert (= [:suspend :throw :unknown] (get-in changed-literal [:basis :effects path])))
+  (assert (get-in changed-literal [:signatures path :opaque?]))
   (assert (nil? (get-in changed-literal [:numeric literal-site])))
   (assert (not (global/compatible? literal-plan edited-literal)))
   (def edited (edit-row effect-batch path effect-callee {:literal replacement}))

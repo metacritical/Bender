@@ -1,0 +1,150 @@
+# AI-authored regressions for immutable receiver counts in semantic escape.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-escape :as escape)
+(import ../tools/wpo/early-lifetime :as lifetime)
+(import ../tools/wpo/early-verify :as verifier)
+(start-suite)
+
+(defn row [id block op kind args &opt extra]
+  (merge {:id id :block block :op op :type kind :args args :pc 0 :line 1 :column 1}
+         (or extra {})))
+
+(defn analyze [graph &opt targets]
+  (def checked (verifier/verify graph))
+  (assert (checked :ok) (describe checked))
+  (def result (escape/analyze {(graph :path) graph} (or targets {})))
+  (assert (result :ok) (describe result))
+  result)
+
+(defn fact [result path id] ((result :values) [path id]))
+
+(defn edit [graph id f]
+  (def definitions (array/slice (graph :values)))
+  (put definitions id (f (definitions id)))
+  (assoc graph :values definitions))
+
+# The phi is listed before its literal origin, and the branch is truthy.
+# Neither row order nor executable-edge inference can discharge that input.
+(defn diamond [literal]
+  {:path []
+   :blocks [{:id 0 :succ [1 2]} {:id 1 :succ [3]} {:id 2 :succ [3]} {:id 3 :succ []}]
+   :values [(row 0 0 :const :boolean [] {:literal true})
+            (row 1 0 :branch :bottom [0])
+            (row 2 1 :const :number [] {:literal 11})
+            (row 3 1 :const :number [] {:literal 17})
+            (row 4 1 :pair :tuple [2 3])
+            (row 5 1 :jump :bottom [])
+            (row 6 3 :phi :any [8 4] {:preds [2 1]})
+            (row 7 3 :bind :any [6])
+            (row 8 2 :const :any [] {:literal literal})
+            (row 9 2 :jump :bottom [])
+            (row 10 3 :move :any [7])
+            (row 11 3 :read :any [10])
+            (row 12 3 :const :function [] {:literal length})
+            (row 13 3 :call :any [12 11])
+            (row 14 3 :return :bottom [])]})
+
+(def count-origin {:aliases [[[] 13]] :unknown-alias? false :escape :local :materialize false})
+(each literal ["" "é" 'symbol :keyword (tuple @[1] nil)]
+  (def result (analyze (diamond literal)))
+  (assert (= [:allocate :throw] ((result :effects) [])))
+  (assert (= count-origin (fact result [] 13)))
+  (assert (= [[[] 4] [[] 8]] ((fact result [] 11) :aliases)))
+  (each id [2 3 4]
+    (assert (= :local ((fact result [] id) :escape)))))
+
+(def base (diamond "abc"))
+(def returned (analyze (edit base 14 |(assoc $ :args [13]))))
+(assert (= (assoc count-origin :escape :escapes :materialize true) (fact returned [] 13)))
+(assert (= :local ((fact returned [] 4) :escape)) "returning the count does not publish the pair")
+
+(def definitions (base :values))
+(def fuel @[6])
+(assert (verifier/immutable-count-receiver? definitions 11 fuel))
+(assert (= 0 (fuel 0)))
+(assert-error-value "both phi arms consume proof fuel" :length-proof-budget
+                    (verifier/immutable-count-receiver? definitions 11 @[5]))
+(def shared (-> base
+                (edit 0 |(assoc $ :type :keyword :literal :both))
+                (edit 6 |(assoc $ :args [0 0]))))
+(assert (= count-origin (fact (analyze shared) [] 13)) "a shared origin is not a cycle")
+(assert-error-value "duplicate edges also consume proof fuel" :length-proof-budget
+                    (verifier/immutable-count-receiver? (shared :values) 11 @[5]))
+
+(defn check-opaque [result &opt expected-effects]
+  (default expected-effects [:allocate :suspend :throw :unknown])
+  (assert (= expected-effects ((result :effects) [])))
+  (assert ((fact result [] 13) :unknown-alias?))
+  (assert ((fact result [] 4) :materialize)))
+
+(def AbstractReceiver (record/define "ImmutableEscapeReceiver" ['item]))
+(each literal [nil 3 @[1] @"abc" @{:item 1} {:item 1} (AbstractReceiver :item)]
+  (check-opaque (analyze (diamond literal))))
+(check-opaque (analyze (edit base 8 |(assoc $ :op :read :type :string)))
+              [:allocate :read-heap :suspend :throw :unknown])
+
+(defn inherit-literal [node literal]
+  (table/setproto (merge @{} (dissoc node :literal)) @{:literal literal}))
+
+# The standalone verifier accepts extra metadata, but only raw fields may
+# justify the proof. A missing literal stays missing even with a prototype.
+(check-opaque (analyze (edit base 8 |(inherit-literal $ "abc"))))
+(check-opaque (analyze (edit base 12 |(inherit-literal $ length))))
+(def clone (unmarshal (marshal length)))
+(assert (not= length clone))
+(check-opaque (analyze (edit base 12 |(assoc $ :literal clone))))
+(each args [[12] [12 11 11]]
+  (check-opaque (analyze (edit base 13 |(assoc $ :args args)))))
+(check-opaque (analyze base {[[] 13] [0]}))
+
+(defn capture [form]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env "wpo-immutable-escape.ben"))
+  (assert (function? thunk))
+  (assert (not (some |($ :refusal) batch)))
+  [(thunk) (find |(= [0] ($ :path)) batch) batch])
+
+(def [loop-run cyclic]
+  (capture '(fn [flag]
+              (var once flag)
+              (var receiver "abc")
+              (while once (set receiver receiver) (set once false))
+              (length receiver))))
+(def cyclic-call (find |(= :call ($ :op)) (cyclic :values)))
+(assert (= 3 (loop-run true) (loop-run false)))
+(assert (not (verifier/immutable-count-receiver? (cyclic :values)
+                                                ((cyclic-call :args) 1) @[100])))
+(assert ((fact (analyze cyclic) [0] (cyclic-call :id)) :unknown-alias?))
+
+(def [run effectful]
+  (capture '(fn [produce flag]
+              (length (if flag [(produce) 17] (do (produce) "abc"))))))
+(var calls 0)
+(defn produce [] (++ calls) :item)
+(assert (= [2 3 2] [(run produce true) (run produce false) calls]))
+(assert-error-value "the receiver evaluation still throws" :operand
+                    (run |(error :operand) false))
+(def effect-report (analyze effectful))
+(def count-call (last (filter |(= :call ($ :op)) (effectful :values))))
+(assert (= [:allocate :suspend :throw :unknown] ((effect-report :effects) [0])))
+(assert (= [[[0] (count-call :id)]] ((fact effect-report [0] (count-call :id)) :aliases)))
+(assert ((fact effect-report [0] (count-call :id)) :materialize))
+
+(def [_ retained batch]
+  (capture '(fn [flag]
+              (def n (if flag 11 13))
+              (def pair [n 17])
+              (length (if flag pair "abc"))
+              pair)))
+(def pair-id ((find |(= :pair ($ :op)) (retained :values)) :id))
+(def lifetime-report (lifetime/analyze batch))
+(assert (lifetime-report :ok) (describe lifetime-report))
+(assert (= [:allocate :throw] (get-in lifetime-report [:solution :effects [0]])))
+(assert (empty? (lifetime-report :pair-lengths)))
+(assert (empty? (lifetime-report :pair-length-joins)))
+(def requirements (get-in lifetime-report [:origins [[0] pair-id] :requirements]))
+(assert (all |(has-value? requirements $) [:phi-use :owner-return :visible :opaque-call]))
+(assert (not ((lifetime/pair-decision lifetime-report [0] pair-id) :ok)))
+(end-suite)
