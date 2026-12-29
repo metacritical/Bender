@@ -39,10 +39,11 @@ done
 diff -r "$root/unset/image-native" "$root/off/image-native"
 grep -E '^native-executor [0-9]+ wpo-loop-array-.* loop-array$' "$root/on/build.log" \
     | awk '{print $3}' | sort >"$root/selected"
-printf '%s\n' wpo-loop-array-carry wpo-loop-array-double >"$root/expected"
+printf '%s\n' wpo-loop-array-carry wpo-loop-array-double \
+    wpo-loop-array-index-flow wpo-loop-array-variable >"$root/expected"
 diff -u "$root/expected" "$root/selected"
 
-for workload in fast recover; do
+for workload in fast index recover; do
     env BENDER_NATIVE_EXECUTORS=0 "$bender" --no-jit "$fixture" "$workload" \
         >"$root/vm.$workload.out" 2>"$root/vm.$workload.err" </dev/null
     for lane in off on nochain forced verified; do
@@ -64,7 +65,8 @@ done
 
 id=$(awk '$2 == "wpo-loop-array-carry" {print $1}' "$root/on/image-native/native-executors.txt")
 double_id=$(awk '$2 == "wpo-loop-array-double" {print $1}' "$root/on/image-native/native-executors.txt")
-test -n "$id" && test -n "$double_id"
+index_id=$(awk '$2 == "wpo-loop-array-index-flow" {print $1}' "$root/on/image-native/native-executors.txt")
+test -n "$id" && test -n "$double_id" && test -n "$index_id"
 # Use the same generated file with telemetry on and with the release C flag.
 # The runtime library keeps its own counters on to verify recovery allocations.
 for telemetry in 1 0; do
@@ -73,6 +75,8 @@ for telemetry in 1 0; do
         -DBENDER_NATIVE_TELEMETRY="$telemetry" -DLOOP_ARRAY_ID="$id" -DLOOP_ARRAY_DOUBLE_ID="$double_id" \
         -DLOOP_ARRAY_CODE="nx_${id}_code" -DLOOP_ARRAY_OPS="nx_${id}_ops" -DLOOP_ARRAY_EDGES="nx_${id}_edges" \
         -DLOOP_ARRAY_DOUBLE_CODE="nx_${double_id}_code" \
+        -DLOOP_ARRAY_INDEX_ID="$index_id" -DLOOP_ARRAY_INDEX_CODE="nx_${index_id}_code" \
+        -DLOOP_ARRAY_INDEX_OPS="nx_${index_id}_ops" -DLOOP_ARRAY_INDEX_EDGES="nx_${index_id}_edges" \
         test/wpo-loop-array-guards.c build/libbender.a ${WPO_LOOP_ARRAY_CLIBS:--lm -ldl -lpthread} -o "$root/guards-$telemetry"
     "$root/guards-$telemetry"
 done
@@ -95,11 +99,12 @@ for name, steps in (("wpo-loop-array-carry", 13462), ("wpo-loop-array-double", 4
     assert ops("on")[name] == ops("nochain")[name] == ops("verified")[name] == steps
     assert steps != ops("forced").get(name, 0)
 
-def allocations(lane):
-    return profile(lane)["advisory_gc"]["allocations"]
+def allocations(lane, workload="fast"):
+    return profile(lane, workload)["advisory_gc"]["allocations"]
 
 assert allocations("off") - allocations("on") == 291
 assert allocations("off") == allocations("forced")
+assert allocations("on", "index") < allocations("off", "index")
 assert 0 < ops("on", "recover")["wpo-loop-array-double"] < ops("on")["wpo-loop-array-double"]
 assert profile("verified", "recover")["advisory_gc"]["major_cycles"] > 0
 print("loop array: 291 allocations avoided; fallback and GC-verified parity passed")

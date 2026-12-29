@@ -11,7 +11,7 @@
 (def- reads '{get true in true geti true inim true})
 (def- writes '{put true puti true})
 (def- moves '{movn true movf true})
-(def- literal-tags '{ldn :scalar ldt :scalar ldf :scalar})
+(def- literal-tags '{ldn :non-number ldt :non-number ldf :non-number})
 (def- array-identities [:array :array-2 :array-3 :array-4])
 (def- excluded-flags 0x0D030000) # FFI alias, env and non-fixed calling conventions.
 
@@ -22,7 +22,7 @@
   (or (= :number x) (number? x)))
 
 (defn- scalar? [x]
-  (or (numeric? x) (= :scalar x)))
+  (or (numeric? x) (= :non-number x) (= :scalar x)))
 
 (defn- require-numeric [slots id]
   (decode/check (numeric? (slots id)) :unknown-numeric-slot))
@@ -98,16 +98,24 @@
   (decode/check layout :foreign-receiver)
   layout)
 
-(defn- access [row slots layout]
+(defn- access [row slots region]
   (def {:op op :args args :uses uses} row)
-  (def index (if (or (= 'get op) (= 'in op) (= 'put op))
-               (slots (uses 1))
-               # geti/inim use their last byte; puti uses it, too.
-               (last args)))
-  (decode/check (decode/nat? index (- (layout :width) 1)) :unproved-index)
-  (+ (layout :offset) index))
+  (def layout (receiver row slots region))
+  (if (= op 'len)
+    {:layout layout}
+    (do
+      (def key (when (or (= 'get op) (= 'in op) (= 'put op)) (uses 1)))
+      # GETI, INIM and PUTI encode their index in the last byte.
+      (def index (if key (slots key) (last args)))
+      (if (decode/nat? index (- (layout :width) 1))
+        {:layout layout :field (+ (layout :offset) index)}
+        (do
+          # A key known to be invalid still refuses planning. If a key may
+          # be numeric, let the original-PC guard decide on the taken path.
+          (decode/check (and key (or (= index :number) (= index :scalar))) :unproved-index)
+          {:layout layout :index-slot key})))))
 
-(defn- transfer [row slots region constants accesses]
+(defn- transfer [row slots region constants]
   (def {:op op :pc pc :args args :uses uses :defs defs} row)
   (def dst (first defs))
   (def result
@@ -121,15 +129,11 @@
       (= op 'ldi) (args 1)
       (= op 'ldc) (constants (args 1))
       (literal-tags op) (literal-tags op)
-      (= op 'len) (do (def layout (receiver row slots region))
-                       (put accesses pc {:layout layout})
-                       (layout :width))
-      (or (reads op) (writes op))
-      (do (def layout (receiver row slots region))
-          (put accesses pc {:layout layout :field (access row slots layout)})
-          (if (reads op) :number (require-numeric slots (last uses))))
+      (= op 'len) ((receiver row slots region) :width)
+      (reads op) :number
+      (writes op) (require-numeric slots (last uses))
       (arithmetic op) (do (each src uses (require-numeric slots src)) :number)
-      (comparison op) (do (each src uses (require-numeric slots src)) :scalar)
+      (comparison op) (do (each src uses (require-numeric slots src)) :non-number)
       (branches op) (decode/check (scalar? (slots (uses 0))) :unknown-branch)
       (= op 'ret) (decode/check (scalar? (slots (uses 0))) :array-or-unknown-return)
       (or (= op 'retn) (= op 'jmp) (= op 'noop)) nil
@@ -150,7 +154,6 @@
   (put before 0 entry)
   (def pending @[0])
   (def queued @{0 true})
-  (def accesses @{})
   (var steps 0)
   (while (not (empty? pending))
     (++ steps)
@@ -158,7 +161,7 @@
     (def pc (array/pop pending))
     (put queued pc nil)
     (def row (rows pc))
-    (def out (transfer row (before pc) region constants accesses))
+    (def out (transfer row (before pc) region constants))
     (put after pc out)
     (each dst (row :successors)
       (def prior (before dst))
@@ -169,6 +172,13 @@
           (put queued dst true)
           (array/push pending dst)))))
   (decode/check (all identity before) :unreachable-word)
+  # Read results are numeric only on the passing path. Classify each access
+  # from the fixed point, after loop and branch joins have widened its key.
+  (def accesses @{})
+  (eachp [pc row] rows
+    (def op (row :op))
+    (when (or (= op 'len) (reads op) (writes op))
+      (put accesses pc (access row (before pc) region))))
   # A carried access must be on a path from the common header to some latch.
   # Cut the taken backedges (including self-edges) for these ordered sweeps;
   # the fixed point above still joins states along every edge.
