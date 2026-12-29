@@ -1,0 +1,160 @@
+# AI-authored differentials for sparse profile evidence in whole-batch storage.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-profile-weights :as profile)
+(import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-machine-region :as region)
+(start-suite)
+
+(def build "global-costs-suite:vm")
+
+(defn checked [result]
+  (assert (result :ok) (describe result))
+  (unless (result :ok) (error (result :reason)))
+  result)
+
+(defn capture [form]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env "global-costs.ben"))
+  (assert (function? thunk) (describe thunk))
+  (def captured (checked (profile/capture-identity batch build)))
+  [(thunk) batch {:version profile/version :identity (captured :identity)}])
+
+(defn row [batch path op]
+  (def graph (find |(= path ($ :path)) batch))
+  (or (find |(= op ($ :op)) (graph :values)) (error [path op])))
+
+(defn costs [batch packet]
+  ((checked (profile/costs batch build packet)) :costs))
+
+(defn refused [batch packet]
+  (assert (= {:ok false :reason :profile-weight-inconsistent}
+             (profile/costs batch build packet))))
+
+(def [diamond diamond-batch diamond-packet]
+  (capture '(fn [first-arm arithmetic?]
+              (def n (if first-arm 12 13))
+              (if arithmetic? (+ n 1) [n n]))))
+(for sample 0 20
+  (def first-arm (= sample 0))
+  (def arithmetic? (< sample 8))
+  (def n (if first-arm 12 13))
+  (assert (= (if arithmetic? (inc n) [n n]) (diamond first-arm arithmetic?))))
+
+(def phi (row diamond-batch [0] :phi))
+(def join (phi :block))
+(def arithmetic ((row diamond-batch [0] :add) :block))
+(def boxed-use ((row diamond-batch [0] :pair) :block))
+(def [first-pred second-pred] (phi :preds))
+(def first-edge [[0] first-pred join])
+(def second-edge [[0] second-pred join])
+(def first-input [[0] (phi :id) 0])
+(def second-input [[0] (phi :id) 1])
+(def use-blocks {[[0] arithmetic] 8 [[0] boxed-use] 12})
+(def sparse-diamond (assoc diamond-packet :blocks (assoc use-blocks [[0] join] 20)
+                           :edges {first-edge 1}))
+(def full-diamond (assoc sparse-diamond :edges {first-edge 1 second-edge 19}))
+(def sparse-diamond-costs (costs diamond-batch sparse-diamond))
+(assert (= sparse-diamond-costs (costs diamond-batch full-diamond)))
+(assert (= [1 19] (tuple #@(map (sparse-diamond-costs :weights) [first-input second-input]))))
+
+# An observed outgoing transfer is also evidence of reaching the join.
+# With no visit count and one fewer recorded transfer, it supplies a lower
+# bound of 18, without filling any other unobserved count from that estimate.
+(def outgoing-only
+  (assoc sparse-diamond :blocks use-blocks
+         :edges {first-edge 1 [[0] join arithmetic] 8 [[0] join boxed-use] 11}))
+(assert (= 18 (get-in (costs diamond-batch outgoing-only) [:weights second-input])))
+(def ambiguous (dissoc sparse-diamond :edges))
+(assert (= [nil nil]
+           (tuple #@(map ((costs diamond-batch ambiguous) :weights) [first-input second-input]))))
+(def sparse-cut (checked (global/solve diamond-batch sparse-diamond-costs)))
+(def ambiguous-cut (checked (global/solve diamond-batch (costs diamond-batch ambiguous))))
+(assert (= :number (get-in sparse-cut [:choices [[0] (phi :id)]])))
+(assert (= :boxed (get-in ambiguous-cut [:choices [[0] (phi :id)]])))
+(assert (= (sparse-cut :numeric) (ambiguous-cut :numeric)))
+(assert (= (sparse-cut :signatures) (ambiguous-cut :signatures)))
+(refused diamond-batch (assoc sparse-diamond :blocks
+                        (assoc (sparse-diamond :blocks) [[0] second-pred] 18)))
+
+(def [run-call call-batch call-packet]
+  (capture '(fn [flag]
+              (def leaf (fn [] 7))
+              (def consumer (fn [f flag]
+                              (def v (f))
+                              (if flag v :other)))
+              (consumer leaf (if flag true false)))))
+(for sample 0 12
+  (def flag (< sample 9))
+  (assert (= (if flag 7 :other) (run-call flag))))
+
+(def leaf-path [0 0])
+(def consumer-path [0 1])
+(def call (row call-batch consumer-path :call))
+(def call-site [consumer-path (call :id)])
+(def block-site [consumer-path (call :block)])
+(def branch-site [consumer-path ((row call-batch consumer-path :branch) :id) 0])
+(def result-site [consumer-path (call :id) :result])
+(def caller (find |(= consumer-path ($ :path)) call-batch))
+(def [yes no] (get-in caller [:blocks (call :block) :succ]))
+(def yes-edge [consumer-path (call :block) yes])
+(def no-edge [consumer-path (call :block) no])
+(def result-phi (row call-batch consumer-path :phi))
+(def number-edge [consumer-path ((result-phi :preds) 0) (result-phi :block)])
+(def entry-only (assoc call-packet :blocks {block-site 12} :edges {number-edge 9}))
+(def sparse-call (assoc entry-only :edges {number-edge 9 yes-edge 9 no-edge 3}))
+(def full-call (assoc sparse-call :calls {call-site {:attempts 12 :returns 12}}))
+(def sparse-call-costs (costs call-batch sparse-call))
+(assert (= sparse-call-costs (costs (reverse call-batch) full-call)))
+(assert (= 12 (get-in sparse-call-costs [:weights result-site])))
+(assert (= 12 (get-in sparse-call-costs [:weights [consumer-path (call :id) 0]])))
+
+# Every observed exit proves normal completion, and the visits bound has
+# the same count. This stops the cut treating the call result as a cheap
+# place to box. Compare the actual lowered caller and callee, not only costs.
+(def inferred-region (checked (region/lower call-batch consumer-path {} sparse-call-costs)))
+(def explicit-region (checked (region/lower (reverse call-batch) consumer-path {}
+                                (costs call-batch full-call))))
+(def entry-region (checked (region/lower call-batch consumer-path {} (costs call-batch entry-only))))
+(assert (= inferred-region explicit-region))
+(each [lowered abi location] [[inferred-region :boxed :return] [entry-region :number :call-result]]
+  (def selection (lowered :selection))
+  (def callee-abi (get-in lowered [:functions leaf-path :cfg :abi :result]))
+  (def code (mapcat |($ :instructions) (get-in lowered [:functions consumer-path :cfg :blocks])))
+  (def invoke (find |(= :call ($ :op)) code))
+  (assert (= leaf-path (invoke :target)))
+  (assert (= [abi :result] callee-abi (invoke :abi-result)))
+  (assert (= [location] (tuple #@(map |($ :where) (selection :conversions)))))
+  (assert (= :boxed (get-in selection [:signatures [0] :result]))))
+(assert (= (get-in inferred-region [:selection :numeric]) (get-in entry-region [:selection :numeric])))
+(assert (= (get-in inferred-region [:selection :targets]) (get-in entry-region [:selection :targets])))
+
+# Count entry, attempts and completion separately. The branch is after the
+# call, so even its non-call operands must not be priced at the entry count.
+(def stalls (assoc entry-only :edges {yes-edge 3 no-edge 0}
+                   :calls {call-site {:attempts 12 :returns 3}}))
+(assert (= [3 3] (tuple #@(map ((costs call-batch stalls) :weights) [result-site branch-site]))))
+(def attempts-only (assoc stalls :calls {call-site {:attempts 12}}))
+(assert (nil? (get-in (costs call-batch attempts-only) [:weights result-site])))
+(refused call-batch (assoc sparse-call :calls {call-site {:returns 11}}))
+(def stopped (assoc entry-only :edges {} :calls {call-site {:attempts 12 :returns 0}}))
+(assert (= 0 (get-in (costs call-batch stopped) [:weights branch-site])))
+(assert (= (global/solve call-batch) (global/solve call-batch (costs call-batch call-packet))))
+(assert (= {:ok false :reason :profile-weight-stale}
+           (profile/costs call-batch "global-costs-suite:other-vm" sparse-call)))
+
+# An independently counted later call also brackets earlier completion,
+# even when the two callees are unknown and the block has no visit count.
+(def [_ sequence-batch sequence-packet]
+  (capture '(fn [f g] (def a (f)) (g a))))
+(def sequence-graph (find |(= [0] ($ :path)) sequence-batch))
+(def [earlier later] (map |[[0] ($ :id)] (filter |(= :call ($ :op)) (sequence-graph :values))))
+(def sequence-counts {earlier {:attempts 5} later {:attempts 5 :returns 2}})
+(def sequence-costs (costs sequence-batch (assoc sequence-packet :calls sequence-counts)))
+(assert (= 5 (get-in sequence-costs [:weights (tuple #@earlier :result)])))
+(assert (= sequence-costs (costs sequence-batch (assoc sequence-packet :calls
+                             (assoc sequence-counts earlier {:attempts 5 :returns 5})))))
+(assert (empty? ((checked (global/solve sequence-batch sequence-costs)) :targets)))
+(refused sequence-batch (assoc sequence-packet :calls (assoc sequence-counts later {:attempts 6})))
+(end-suite)

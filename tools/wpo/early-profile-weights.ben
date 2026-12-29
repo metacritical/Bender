@@ -154,6 +154,12 @@
   (need (and graph (not (graph :refusal))) :profile-weight-site)
   graph)
 
+(defn- add-traversals [totals block traversals blocks]
+  (def total (+ (get totals block 0) traversals))
+  (when-let [visits (blocks block)]
+    (need (<= total visits) :profile-weight-inconsistent))
+  (put totals block total))
+
 (defn- check-observations [graphs blocks edges calls spend]
   (each dictionary [blocks edges calls]
     (need (plain? dictionary) :profile-weight-observations)
@@ -174,39 +180,84 @@
     (spend (length destinations))
     (need (has-value? destinations to) :profile-weight-site)
     (check-count traversals)
-    (each [totals endpoint] [[incoming to] [outgoing from]]
-      (def block [path endpoint])
-      (def total (+ (get totals block 0) traversals))
-      (when-let [visits (blocks block)]
-        (need (<= total visits) :profile-weight-inconsistent))
-      (put totals block total)))
-  (def call-rows @{})
+    (add-traversals incoming [path to] traversals blocks)
+    (add-traversals outgoing [path from] traversals blocks))
   (eachp [site counts] calls
     (def graph (check-site graphs site 2 spend))
     (def rows (graph :rows))
-    (def [path id] site)
+    (def id (site 1))
     (need (and (natural? id (dec (length rows))) (= :call ((rows id) :op)))
           :profile-weight-site)
     (need (and (plain? counts) (<= 1 (length counts) 2)
                (all call-keys (keys counts))) :profile-weight-call)
-    (each observed (values counts) (check-count observed))
-    (put call-rows path rows))
-  (eachp [path rows] call-rows
+    (each observed (values counts) (check-count observed)))
+  {:incoming incoming :outgoing outgoing})
+
+(defn- join-edges [graphs blocks edges flow spend]
+  # A visit or completed outgoing transfer implies an incoming transfer,
+  # except at function entry. Subtract measured inputs only when a single
+  # syntactic predecessor remains. Use the residual as a lower bound, not
+  # as a count of entries or completions in the predecessor's block.
+  (def inferred @{})
+  (def {:incoming incoming :outgoing outgoing} flow)
+  (unless (and (empty? blocks) (empty? edges))
+    (eachp [path graph] graphs
+      (def successors (get graph :successors []))
+      (spend (+ 1 (length successors)))
+      (def missing (array/new-filled (length successors) nil))
+      (eachp [from destinations] successors
+        (spend (length destinations))
+        (each to destinations
+          (when (and (pos? to) (nil? (edges [path from to])))
+            (put missing to (if (nil? (missing to)) from false)))))
+      (eachp [to from] missing
+        (when from
+          (def site [path to])
+          (def reached (max (get blocks site 0) (get outgoing site 0)))
+          (def residual (- reached (get incoming site 0)))
+          (when (pos? residual)
+            (check-count residual)
+            (put inferred [path from to] residual))))))
+  # Account for all inferred transfers together; never feed them back into
+  # inference itself. This keeps loops and sparse cycles order-independent.
+  (eachp [[path from _] traversals] inferred
+    (spend 1)
+    (add-traversals outgoing [path from] traversals blocks))
+  inferred)
+
+(defn- call-progress [path rows outgoing calls spend]
+  # Later call attempts (or returns, when attempts are missing) and
+  # outgoing transfers establish how many earlier calls finished.
+  (def lower @{})
+  (unless (and (empty? outgoing) (empty? calls))
     (spend (length rows))
-    (def call-limits @{})
-    # Verified SSA rows are in execution order within each block. An
-    # omitted count leaves the previous upper bound in force.
-    (each row rows
-      (when-let [counts (calls [path (row :id)])]
-        (def block (row :block))
-        (def site [path block])
-        (def limit (get call-limits block (get blocks site max-count)))
-        (def attempts (get counts :attempts limit))
-        (def returns (get counts :returns attempts))
-        (need (<= (get outgoing site 0) returns attempts limit) :profile-weight-inconsistent)
-        (put call-limits block returns)))))
+    (def progress @{})
+    (loop [id :down-to [(dec (length rows)) 0]]
+      (def {:op op :block block} (rows id))
+      (when (= op :call)
+        (def later (get progress block (get outgoing [path block] 0)))
+        (put lower id later)
+        (def counts (calls [path id]))
+        (put progress block (max later (get counts :attempts (get counts :returns 0)))))))
+  lower)
+
+(defn- call-weights [counts upper lower]
+  (def attempts (get counts :attempts))
+  (def returns (get counts :returns))
+  (def attempt-limit (or attempts upper))
+  (def return-limit (or returns attempt-limit))
+  (need (<= lower (or return-limit max-exact)
+            (or attempt-limit max-exact) (or upper max-exact))
+        :profile-weight-inconsistent)
+  # Only fill a missing phase when both bounds meet. In particular, a
+  # completion is not implied just because the call was attempted.
+  {:attempts (or attempts (when (= attempt-limit (max lower (or returns 0))) attempt-limit))
+   :returns (or returns (when (= return-limit lower) return-limit))
+   :after return-limit})
 
 (defn- operand-weights [graphs blocks edges calls options spend]
+  (def flow (check-observations graphs blocks edges calls spend))
+  (def inferred (join-edges graphs blocks edges flow spend))
   (def weights @{})
   (var remaining-capacity max-exact)
   (def multiplier (+ (options :box-cost) (options :unbox-cost)))
@@ -218,18 +269,24 @@
     (when (not (nil? observed)) (put weights [path id index] observed)))
   (eachp [path graph] graphs
     (spend 1)
-    (each row (get graph :rows [])
+    (def rows (get graph :rows []))
+    (def progress (call-progress path rows (flow :outgoing) calls spend))
+    (def after @{})
+    (each row rows
       (def {:id id :op op :block block :args args :preds preds} row)
       (spend (+ 1 (length args) (if (= op :call) 1 0)))
-      (def call (get calls [path id] {}))
-      (def visits (blocks [path block]))
+      (def visits (get after block (blocks [path block])))
+      (def call (when (= op :call)
+                  (call-weights (calls [path id]) visits (get progress id 0))))
       (eachp [i _] args
         (add path id i
              (case op
-               :phi (edges [path (preds i) block])
+               :phi (let [edge [path (preds i) block]] (get edges edge (inferred edge)))
                :call (call :attempts)
                visits)))
-      (when (= op :call) (add path id :result (call :returns)))))
+      (when (= op :call)
+        (add path id :result (call :returns))
+        (put after block (call :after)))))
   (table/to-struct weights))
 
 (defn costs
@@ -245,13 +302,17 @@
    each block's incoming edge total, outgoing edge total, and individual
    call counts cannot exceed its observed visits. Later call attempts cannot
    exceed earlier returns in the same block, and each call's returns and
-   attempts must be at least its block's observed outgoing edge total.
-   An explicit zero sets a zero cost. Missing observations retain unit
-   weight; block counts never fill missing phi edges or call counts. A
-   return operand uses its own block's count. Call operand indices include
-   the callee, and :result uses normal completions. No target is supplied
-   by the profile; a result weight at an unresolved call cannot create a
-   result-transfer edge.
+   attempts must cover its block's known outgoing traversals. A single
+   missing incoming edge can use the positive residual from observed
+   visits or outgoing traversals, after subtracting the other inputs.
+   Call attempts and normal completions can fill a missing phase only when
+   the bounds from block entry, neighboring calls and outgoing traversals
+   agree. Subsequent operands (including the return) use the tightest
+   known upper bound from the block's visits and preceding call counts.
+   Explicit zeros set zero costs; sites with no usable evidence retain
+   unit weight. Call operand indices include the callee. No target is
+   supplied by the profile; a result weight at an unresolved call cannot
+   create a result-transfer edge.
 
    Options :box-cost, :unbox-cost, :work-limit and :epoch have the storage
    solver's meanings. The work limit also independently bounds bridge
@@ -276,6 +337,5 @@
       (def blocks (get profile :blocks {}))
       (def edges (get profile :edges {}))
       (def calls (get profile :calls {}))
-      (check-observations graphs blocks edges calls spend)
       {:ok true :costs (assoc opts :weights (operand-weights graphs blocks edges calls opts spend))})
     ([why] {:ok false :reason (if (keyword? why) why :profile-weight-input)})))
