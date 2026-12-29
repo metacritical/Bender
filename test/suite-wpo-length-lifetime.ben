@@ -1,0 +1,162 @@
+# AI-authored regressions for observing local pair lengths in semantic SSA.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-lifetime :as lifetime)
+(start-suite)
+
+(def path [0])
+
+(defn capture [form]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env "wpo-length-lifetime.ben"))
+  (assert (function? thunk))
+  [(thunk) batch (find |(= path ($ :path)) batch)])
+
+(defn rows [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(defn analyzed [batch]
+  (def report (lifetime/analyze batch))
+  (assert (report :ok) (string/format "lifetime analysis failed: %q" report))
+  (assert (struct? (report :pair-lengths)))
+  report)
+
+(defn requirements [report graph]
+  (def pair (first (rows graph :pair)))
+  (get-in report [:origins [(graph :path) (pair :id)] :requirements]))
+
+(defn check-length [report graph call]
+  (def site [(graph :path) (call :id)])
+  (def receiver ((call :args) 1))
+  (assert (= receiver (get-in report [:pair-lengths site])))
+  (assert (has-value? (requirements report graph) :length-observation))
+  (assert (not (has-value? (requirements report graph) :opaque-call))))
+
+(defn check-opaque [batch graph]
+  (def report (analyzed batch))
+  (assert (empty? (report :pair-lengths)))
+  (assert (has-value? (requirements report graph) :opaque-call))
+  report)
+
+(defn with-row [batch graph replacement]
+  (def definitions (array/slice (graph :values)))
+  (put definitions (replacement :id) replacement)
+  (map |(if (= ($ :path) (graph :path)) (assoc $ :values definitions) $) batch))
+
+(def [run direct-batch direct]
+  (capture '(fn [flag]
+              (def pair [(if flag 11 13) 17])
+              (def alias pair)
+              (length alias))))
+(def direct-report (analyzed direct-batch))
+(def [direct-call] (rows direct :call))
+(def [callee receiver] (direct-call :args))
+(def [direct-pair] (rows direct :pair))
+(assert (= 2 (run true) (run false)))
+(check-length direct-report direct direct-call)
+(assert (= 1 (length (direct-report :pair-lengths))))
+(assert (= [:allocate :throw] (get-in direct-report [:solution :effects path])))
+(assert (= {:ok false :reason :no-projection}
+           (lifetime/pair-decision direct-report path (direct-pair :id))))
+(assert (= (direct-report :pair-lengths)
+           ((lifetime/analyze direct-batch (direct-report :work)) :pair-lengths)))
+(assert (= {:ok false :reason :lifetime-budget}
+           (lifetime/analyze direct-batch (dec (direct-report :work)))))
+
+# Reuse the same IDs with a different callee literal or arity.
+(def no-receiver (analyzed (with-row direct-batch direct (assoc direct-call :args [callee]))))
+(assert (empty? (no-receiver :pair-lengths)))
+(check-opaque (with-row direct-batch direct (assoc direct-call :args [callee receiver receiver]))
+              direct)
+(def callee-row ((direct :values) callee))
+(check-opaque (with-row direct-batch direct (assoc callee-row :literal (fn length [x] x))) direct)
+(check-length (analyzed direct-batch) direct direct-call)
+
+(def [_ indirect-batch indirect]
+  (capture '(fn [flag]
+              (def pair [(if flag 11 13) 17])
+              (def size length)
+              (size pair))))
+(check-opaque indirect-batch indirect)
+
+(def [_ joined-batch joined]
+  (capture '(fn [flag]
+              (def pair [(if flag 11 13) 17])
+              (length (if flag pair pair)))))
+(def joined-report (analyzed joined-batch))
+(check-length joined-report joined (first (rows joined :call)))
+(assert (has-value? (requirements joined-report joined) :phi-use))
+(assert (= :phi-use ((lifetime/pair-decision joined-report path
+                     ((first (rows joined :pair)) :id)) :reason)))
+
+(def [_ distinct-batch distinct-graph]
+  (capture '(fn [flag]
+              (def n (if flag 11 13))
+              (length (if flag [n 17] [19 n])))))
+(assert (= 2 (length (rows distinct-graph :pair))))
+(def distinct-report (check-opaque distinct-batch distinct-graph))
+(assert (has-value? (requirements distinct-report distinct-graph) :mixed-alias))
+
+(def [_ mixed-batch mixed]
+  (capture '(fn [flag]
+              (def n (if flag 11 13))
+              (length (if flag [n 17] "abc")))))
+(def [_ select-receiver] (rows mixed :branch))
+(def [number-join] (rows mixed :phi))
+# Use a proven truthy condition so only the pair arm contributes to normal
+# result facts. That cannot prove away the other arm for lifetime analysis.
+(def all-arms (with-row mixed-batch mixed (assoc select-receiver :args [(number-join :id)])))
+(def mixed-report (check-opaque all-arms mixed))
+(def mixed-call-id ((first (rows mixed :call)) :id))
+(assert (= 2 (get-in mixed-report [:solution :facts [path mixed-call-id] :literal])))
+
+(def [_ unknown-batch unknown]
+  (capture '(fn [flag receiver]
+              (def pair [(if flag 11 13) 17])
+              (length (if flag pair receiver)))))
+(def unknown-report (check-opaque unknown-batch unknown))
+(assert (has-value? (requirements unknown-report unknown) :unknown-alias))
+
+(def [_ nonlocal-batch nonlocal]
+  (capture '(fn [flag]
+              (def pair [(if flag 11 13) 17])
+              (def measure (fn [] (length pair)))
+              (measure))))
+(def nonlocal-report (check-opaque nonlocal-batch nonlocal))
+(assert (has-value? (requirements nonlocal-report nonlocal) :cross-frame))
+
+(def [_ other-batch _]
+  (capture '(do
+              (def measure (fn [value] 7))
+              (measure [(+ 1 2) 4]))))
+(def other-report (analyzed other-batch))
+(def other-root (find |(= [] ($ :path)) other-batch))
+(def other-id ((first (rows other-root :call)) :id))
+(assert (= [0] (get-in other-report [:solution :targets [[] other-id]])))
+(assert (empty? (other-report :pair-lengths)))
+
+(def [_ recovery-batch recovery]
+  (capture '(fn [flag]
+              (def pair [(if flag 11 13) 17])
+              (length pair)
+              (get pair 0))))
+(def recovery-report (analyzed recovery-batch))
+(check-length recovery-report recovery (first (rows recovery :call)))
+(assert (has-value? (requirements recovery-report recovery) :recovery)
+        "a later use must still recover the pair across the length call")
+
+(def [_ hash-batch hash-unsafe] (capture '(fn [item] (length [item 17]))))
+(def hash-report (analyzed hash-batch))
+(assert (all |(has-value? (requirements hash-report hash-unsafe) $)
+             [:unsafe-hash :opaque-frame :visible]))
+
+(def [_ returned-batch returned]
+  (capture '(fn [flag]
+              (def pair [(if flag 11 13) 17])
+              (length pair)
+              pair)))
+(def returned-report (analyzed returned-batch))
+(assert (all |(has-value? (requirements returned-report returned) $) [:visible :owner-return]))
+
+(end-suite)
