@@ -220,6 +220,15 @@
   (assert (= [nil nil nil] (nomination (prepare (string leaves body)))) body))
 (each mutation [`(sp/def ::index (tests/integers -3 7))` `(def sp/alt replacement)`]
   (assert (= [nil nil nil] (nomination (prepare (string leaves fixed-alt mutation)))) mutation))
+(assert (= expected (nomination (prepare (string leaves named-cat `(def make-choice sp/alt)`))))
+  "an unstable alternative constructor leaves unrelated named cats intact")
+(assert (= [:s32-array nil :f64-array]
+           (nomination (prepare
+             `(def tag :label)
+              (sp/fdef kernel :args (sp/cat :v (sp/tvec :s32)
+                                            :i (sp/alt tag (tests/integers 1 3)))
+                              :ret (sp/tvec :f64))`)))
+  "an opaque tag cannot discard the known direct prefix or return")
 (def unproven-layout (prepare
   `(sp/fdef kernel :args (sp/cat :unknown (sp/alt :a int? :b number?) :v (sp/tvec :s32))
                    :ret (sp/tvec :f64))`))

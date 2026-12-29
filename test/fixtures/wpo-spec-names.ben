@@ -6,7 +6,9 @@
 (s/def :named/vector :named/f64)
 (s/def :named/key (t/integers 0 3))
 (s/def :named/access (s/cat :v :named/vector :key :named/key))
-(s/def :named/cat (s/cat :access :named/access :n (t/integers 1 10000000)))
+(s/def :named/choice (s/alt :access :named/access
+                            :direct (s/cat :receiver (s/tvec :f64) :i (t/integers 0 3))))
+(s/def :named/cat (s/cat :access :named/choice :n (t/integers 1 10000000)))
 (s/def :named/args-alias :named/cat)
 (s/def :named/args :named/args-alias)
 (s/def :named/result-args (s/tuple keyword?))

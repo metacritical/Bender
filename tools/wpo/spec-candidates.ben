@@ -37,7 +37,7 @@
 # Keep the name-only implementation free of gensym-producing macros. Even
 # compiling this module when only BENDER_WPO_SPEC is enabled must not
 # renumber the application compiler's subsequent gensyms.
-(def- spec-members ["def" "fdef" "tuple" "cat" "alt" "tvec"])
+(def- spec-members ["def" "fdef" "tuple" "cat" "tvec"])
 (def- tester-members ["integers"])
 (def- max-name-steps 16)
 (def- max-name-depth 32)
@@ -196,15 +196,18 @@
     [form before level]))
 
 (defn- tagged-fields [form]
-  (assert (odd? (length form)))
+  (unless (odd? (length form)) (break nil))
   (def tags @{})
   (def out @[])
+  (var valid true)
   (for i 1 (length form)
     (if (odd? i)
-      (do (assert (and (keyword? (form i)) (not (tags (form i)))))
+      (do (unless (and (keyword? (form i)) (not (tags (form i))))
+            (set valid false)
+            (break))
           (put tags (form i) true))
       (array/push out (form i))))
-  out)
+  (when valid out))
 
 (defn- fields [form s]
   (cond
@@ -252,7 +255,8 @@
   (def max-size (+ 1 (* (if regex? 2 1) max-named-fields)))
   (unless (if (tuple? form) (<= (length form) max-size)) (break false))
   (def args (if is-alt (tagged-fields form) (fields form s)))
-  (unless (if is-alt (pos? (length args)) args) (break false))
+  (unless args (break false))
+  (when (if is-alt (empty? args)) (break false))
   (var common nil)
   (var i 0)
   (var valid true)
@@ -263,7 +267,7 @@
     (def child-cat (call? field (member s "cat")))
     # Match fixed-cat-part in regex positions. A tuple is an opaque
     # one-slot value, even if it contains a cat or alt.
-    (def child-alt (if regex? (call? field (member s "alt"))))
+    (def child-alt (if regex? (if (entries 'alt) (call? field (member s "alt")))))
     (def flatten? (if regex? (if child-cat true child-alt)))
     (def slots (if is-alt @[] out))
     (def nomination (unless flatten? (field-nomination field s t)))
@@ -359,7 +363,10 @@
       (imported form 'bender.clj.spec)
       (do
         (set s (when (unshadowed? bindings (form 3) ["fdef" "tuple" "cat" "tvec"]) (form 3)))
-        (set names-s (when scope (stable-name-alias? scope s spec-members))))
+        (set names-s (when scope (stable-name-alias? scope s spec-members)))
+        # A value reference to the alt constructor need only disable alt
+        # expansion. Registry keys are keywords, separate from this symbol.
+        (when names-s (put entries 'alt (not (scope (member s "alt"))))))
       (imported form 'bender.spec.tester)
       (do
         (set t (when (unshadowed? bindings (form 3) ["integers"]) (form 3)))

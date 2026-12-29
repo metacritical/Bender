@@ -232,7 +232,10 @@ and named candidates. The names experiment defaults to off.
 
 The compiler follows at most 16 earlier declarations per reference.
 Within a fixed `s/cat`, nested cats expand in argument order. A tuple
-field consumes one argument. Expansion stops at 32 nested steps including
+field consumes one argument. For a literal `s/alt` with equal known
+widths, the compiler keeps a vector kind or integer range only where
+every branch agrees for that argument. It never runs a branch to choose
+a prediction. Expansion stops at 32 nested steps including
 references, 512 visits or 64 argument slots. Unknown widths prevent
 position-dependent predictions beyond the known prefix.
 It skips ambiguous registrations, computed names and unproven `s/cat`
