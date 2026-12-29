@@ -133,9 +133,14 @@ static inline int nxls_spec_integral_(double x) {
     uint64_t bits;
     __builtin_memcpy(&bits, &x, sizeof(bits));
     unsigned exp = (unsigned)(bits >> 52) & 2047u;
-    if (exp < 1023u) return (bits << 1) == 0;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
     if (exp >= 1075u) return exp != 2047u;
-    return !(bits & ((UINT64_C(1) << (1075u - exp)) - 1));
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif``)
 
