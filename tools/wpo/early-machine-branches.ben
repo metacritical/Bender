@@ -37,6 +37,11 @@
   (need (and (= [1 2] (tuple #@(map |($ :block) calls)))
              (= children (tuple #@(map |($ :child-path) ctors))))
         :branch-call-layout)
+  # Only scalar, allocation-free loads/moves can precede or separate the
+  # two closure births we will commit in lexical order.
+  (def prefix (slice (reference :bytecode) 0 (inc ((last ctors) :pc))))
+  (need (all |(has-value? '[clo movn movf ldn ldi ldt ldf] (first $)) prefix)
+        :branch-call-constructor-order)
   (def dispatches (proof :call-sites))
   (def guards @{})
   (def claims
@@ -67,7 +72,8 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
 
     BenderFiber *f = bender_current_fiber();
     if (!(bender_native_s1a & 1) || !(bender_native_s1b & 1) ||
-        bender_native_registry_count() || !bender_native_machine_enter_ok(f)) return 0;
+        bender_native_registry_count() || !bender_native_machine_enter_ok(f) ||
+        !bender_native_branch_room(f)) return 0;
     int32_t child_slots = def->defs[0]->slotcount > def->defs[1]->slotcount
                         ? def->defs[0]->slotcount : def->defs[1]->slotcount;
     /* Slots cover either child's fixed argument pushes and its complete frame. */
@@ -89,9 +95,12 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
     int32_t polls;
     if (!bender_ssa_machine_branches(&context, argv[0], SSA_BRANCH_ARITY + 2, args, &result, &polls))
         return 0;
-    /* Exactly one arm can reach a CALL. Neither it nor its child can poll
-       again. The VM owns all polls on a miss, including a late interrupt. */
-    if (polls != 1 || !bender_native_poll_room(polls)) {
+    /* Exactly one arm can reach a CALL. Resolve its last poll check before
+       committing either birth. The child and the rest of the caller are
+       allocation-free (including frame and argument stack use), so the
+       two idle closure checkpoints also prove the later gates stay idle. */
+    if (polls != 1 || !bender_native_poll_room(polls) ||
+        !bender_native_branch_commit(f, def)) {
         (void)fesetenv(&saved);
         return 0;
     }

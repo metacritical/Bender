@@ -1707,6 +1707,14 @@ BENDER_API extern int bender_native_s4;
 BENDER_API int bender_native_s4_enter_ok(BenderFiber *f, int32_t maxp);
 BENDER_API int bender_native_machine_enter_ok(BenderFiber *f);
 BENDER_API int bender_native_machine_stack_room(BenderFiber *f, uintptr_t sp, size_t bytes);
+/* Private standalone branch adapter ABI. Room is a read-only proof for the
+ * current fiber. Commit rechecks room and replays the two capture-free
+ * JOP_CLOSURE births (defs[0], defs[1]) and their idle GC checkpoints.
+ * The adapter must prove this constructor order, root d through its original
+ * caller, resolve all other refusal points before commit, and permit no
+ * reentry. Returns zero before any allocation, or one after both births. */
+BENDER_API int bender_native_branch_room(BenderFiber *f);
+BENDER_API int bender_native_branch_commit(BenderFiber *f, const BenderFuncDef *d);
 BENDER_API int32_t bender_native_s4_force_budget(void);
 BENDER_API int bender_native_table_remove_fast(Bender ds, Bender key, Bender value);
 BENDER_API int32_t bender_native_core_predicate_n(Bender callee, Bender x, Bender *out);

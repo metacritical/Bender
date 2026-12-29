@@ -114,11 +114,12 @@
   (when (= 4 (length batch))
     (def branches (checked (machine-branches/emit (slice batch 1) reference)))
     (break {:ok true :reference thunk :c (branches :c) :fallback-pc 0
-            :representations (branches :representations) :allocations-eliminated 2
+            :representations (branches :representations) :allocations-eliminated 0
             :guards {:arity (reference :arity) :number-arguments (branches :number-arguments)
-                     :branch-calls {:polls-per-path 1 :original-function true
+                     :branch-calls {:polls-per-path 1 :closure-births 2 :original-function true
                                     :backend :machine-c :selection (branches :selection)}}
-            :effects {:native (assoc types/pure-effects :may-poll true :may-suspend false)
+            :effects {:native (assoc types/pure-effects :may-allocate true :may-write-heap true
+                                    :may-poll true :may-suspend false)
                       :fallback (assoc types/cold-effects :may-poll true :may-suspend true)}
             :materialization {:mode :restart :arguments :original-boxed :pc 0}
             :recovery []}))
