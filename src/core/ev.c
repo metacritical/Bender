@@ -3034,12 +3034,6 @@ static void bender_ev_run_post(BenderSelfPipeEvent event) {
     bender_quantum_auto_post_done();
 }
 
-/* Handle events from the self pipe inside the event loop. */
-static void bender_ev_handle_selfpipe(void) {
-    BenderSelfPipeEvent event;
-    while (bender_ev_read_selfpipe(&event)) bender_ev_run_post(event);
-}
-
 static void bender_ev_cleanup_selfpipe(void) {
     close(bender_vm.selfpipe[0]);
     close(bender_vm.selfpipe[1]);
@@ -3068,10 +3062,11 @@ static void bender_ev_cleanup_selfpipe(void) {
  * thread-pool completions; ordering among internal posts from one thread is
  * kept because they all take the queue. With BENDER_P2_WAKE=0 (read once),
  * internal posts prefer the pipe. Once it fills, they all join the queue
- * until the owner reads the pipe and consumes the overflow. The fallback
- * lock serializes the choice of destination and the owner's transition
- * back to pipe writes. It is never held when dispatching callbacks. The
- * signal-safe pipe writers do not participate in overflow ordering.
+ * until the owner consumes the overflow. The fallback lock serializes
+ * destination selection and pipe reads, so the first overflow post can
+ * record the older pipe prefix. Signal-safe writers keep writing directly
+ * to the pipe, but cannot extend that prefix. The lock is never held when
+ * dispatching callbacks.
  */
 typedef struct BenderEvqNode {
     struct BenderEvqNode *next;
@@ -3084,7 +3079,7 @@ typedef struct {
     BenderEvqNode stub;
     int sleeping;          /* owner is (about to be) blocked in the poller */
     pthread_mutex_t fallback_lock;
-    int fallback_pending; /* protected by fallback_lock */
+    int fallback_pipe_prefix; /* unread older frames, or -1 if no overflow; under fallback_lock */
 } BenderEvq;
 
 static int bender_p2_wake_flag = -1;
@@ -3117,6 +3112,41 @@ static int bender_ev_try_write_selfpipe(BenderVM *vm, const BenderSelfPipeEvent 
     bender_assert(written == (ssize_t) sizeof(*event), "failed to write event to self-pipe");
     (void) bender_atomic_u64_fetch_add(&bender_p2_pipe_writes[bender_p2_slot_of(vm)], 1, RELAXED);
     return 1;
+}
+
+static int bender_ev_selfpipe_count(BenderVM *vm) {
+    int bytes, status;
+    do {
+        status = ioctl(vm->selfpipe[0], FIONREAD, &bytes);
+    } while (status == -1 && errno == EINTR);
+    bender_assert(status == 0, "failed to count self-pipe events");
+    return bytes / (int) sizeof(BenderSelfPipeEvent);
+}
+
+/* Owner, under fallback_lock. Yield to overflow at its recorded boundary. */
+static int bender_evq_read_pipe(BenderEvq *q, BenderSelfPipeEvent *event) {
+    if (q->fallback_pipe_prefix == 0 || !bender_ev_read_selfpipe(event)) return 0;
+    if (q->fallback_pipe_prefix > 0) q->fallback_pipe_prefix--;
+    return 1;
+}
+
+/* Handle events from the self pipe inside the event loop. */
+static void bender_ev_handle_selfpipe(void) {
+    BenderSelfPipeEvent event;
+    if (bender_p2_wake_on()) {
+        while (bender_ev_read_selfpipe(&event)) bender_ev_run_post(event);
+        return;
+    }
+    BenderEvq *q = bender_vm.p2_evq;
+    /* Bound the readable batch even when callbacks or other writers refill
+     * it. The end-of-poll drain handles any pending overflow. */
+    for (int remaining = bender_ev_selfpipe_count(&bender_vm); remaining > 0; remaining--) {
+        pthread_mutex_lock(&q->fallback_lock);
+        int ready = bender_evq_read_pipe(q, &event);
+        pthread_mutex_unlock(&q->fallback_lock);
+        if (!ready) break;
+        bender_ev_run_post(event);
+    }
 }
 
 static void bender_evq_signal_pipe(BenderVM *vm) {
@@ -3178,7 +3208,7 @@ static void bender_evq_init(void) {
     q->tail = &q->stub;
     q->sleeping = 0;
     bender_assert(!pthread_mutex_init(&q->fallback_lock, NULL), "failed to initialize event queue lock");
-    q->fallback_pending = 0;
+    q->fallback_pipe_prefix = -1;
     bender_vm.p2_evq = q;
 }
 
@@ -3225,16 +3255,16 @@ static void bender_evq_drain(void) {
         if (fallback) {
             if (!bender_evq_nonempty(q)) break;
             pthread_mutex_lock(&q->fallback_lock);
-            /* The kernel may not have reported our pipe in this poll
-             * batch. Read older pipe posts before popping overflow; the
-             * same lock prevents a new burst from crossing this boundary. */
-            if (bender_ev_read_selfpipe(&event)) {
+            /* This poll batch may have omitted the pipe. Finish the older
+             * prefix before popping overflow, even if later frames are ready. */
+            if (q->fallback_pipe_prefix > 0) {
+                bender_assert(bender_evq_read_pipe(q, &event), "missing older self-pipe event");
                 pthread_mutex_unlock(&q->fallback_lock);
                 bender_ev_run_post(event);
                 continue;
             }
             n = bender_evq_pop(q);
-            if (!bender_evq_nonempty(q)) q->fallback_pending = 0;
+            if (!bender_evq_nonempty(q)) q->fallback_pipe_prefix = -1;
             pthread_mutex_unlock(&q->fallback_lock);
         } else {
             n = bender_evq_pop(q);
@@ -3967,6 +3997,8 @@ void bender_ev_fork_prepare(void) {
     BenderEvq *q = bender_vm.p2_evq;
     BenderEvqNode *pipe_head = NULL;
     BenderEvqNode **pipe_tail = &pipe_head;
+    BenderEvqNode **overflow_at = NULL;
+    int prefix = q->fallback_pipe_prefix;
     int fallback = !bender_p2_wake_on();
     BenderSelfPipeEvent event;
     while (bender_ev_read_selfpipe(&event)) {
@@ -3974,6 +4006,8 @@ void bender_ev_fork_prepare(void) {
         if (!node) { BENDER_OUT_OF_MEMORY; }
         node->ev = event;
         if (fallback) {
+            if (prefix == 0) overflow_at = pipe_tail;
+            prefix--;
             *pipe_tail = node;
             pipe_tail = &node->next;
         } else {
@@ -3981,19 +4015,22 @@ void bender_ev_fork_prepare(void) {
         }
     }
     if (pipe_head) {
-        /* The pipe prefix must still run before its overflow in both
+        /* Preserve the boundary between older and later pipe posts in both
          * processes. There are no foreign producers while forking. */
+        *pipe_tail = NULL;
+        if (!overflow_at) overflow_at = pipe_tail;
+        BenderEvqNode *later = *overflow_at;
         BenderEvqNode *node;
         while (NULL != (node = bender_evq_pop(q))) {
-            *pipe_tail = node;
-            pipe_tail = &node->next;
+            *overflow_at = node;
+            overflow_at = &node->next;
         }
-        *pipe_tail = NULL;
+        *overflow_at = later;
         while (NULL != (node = pipe_head)) {
             pipe_head = node->next;
             bender_evq_push_node(q, node);
         }
-        q->fallback_pending = 1;
+        q->fallback_pipe_prefix = 0;
     }
 }
 
@@ -4214,11 +4251,13 @@ void bender_ev_post_internal(BenderVM *vm, BenderCallback cb, BenderEVGenericMes
     int fallback = !bender_p2_wake_on();
     if (fallback) {
         pthread_mutex_lock(&q->fallback_lock);
-        if (!q->fallback_pending && bender_ev_try_write_selfpipe(vm, &event)) {
-            pthread_mutex_unlock(&q->fallback_lock);
-            return;
+        if (q->fallback_pipe_prefix < 0) {
+            if (bender_ev_try_write_selfpipe(vm, &event)) {
+                pthread_mutex_unlock(&q->fallback_lock);
+                return;
+            }
+            q->fallback_pipe_prefix = bender_ev_selfpipe_count(vm);
         }
-        q->fallback_pending = 1;
     }
     BenderEvqNode *n = bender_malloc(sizeof(BenderEvqNode));
     if (NULL == n) {

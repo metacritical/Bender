@@ -15,13 +15,32 @@ static pthread_cond_t overflow_gate = PTHREAD_COND_INITIALIZER;
 static BenderVM *overflow_worker;
 static int overflow_pipe_count;
 static int overflow_dispatched;
+static int overflow_late_dispatched;
 static int overflow_stop_returned;
 static int overflow_owner_dispatched;
 static int overflow_worker_released;
 
+enum { OVERFLOW_LATE_POSTS = 4 };
+
+static void overflow_late_callback(BenderEVGenericMessage msg) {
+    assert(bender_vm.lane_id == 1);
+    assert(overflow_dispatched == overflow_pipe_count + 2);
+    assert(msg.argi == overflow_late_dispatched++);
+    if (++msg.argi < OVERFLOW_LATE_POSTS) {
+        bender_ev_post_event(NULL, overflow_late_callback, msg);
+        assert(overflow_late_dispatched == msg.argi);
+    }
+}
+
 static void overflow_fifo_callback(BenderEVGenericMessage msg) {
     assert(bender_vm.lane_id == 1);
     assert(msg.argi == overflow_dispatched++);
+    if (overflow_dispatched == overflow_pipe_count) {
+        /* The older prefix has crossed the read end, but there is always
+         * another readable frame by the time the drain tries its next read. */
+        bender_ev_post_event(NULL, overflow_late_callback, (BenderEVGenericMessage) {0});
+        assert(overflow_late_dispatched == 0);
+    }
 }
 
 static void overflow_owner_callback(BenderEVGenericMessage msg) {
@@ -64,8 +83,9 @@ static Bender overflow_fill_and_gate(int32_t argc, Bender *argv) {
     }
     assert(!pthread_mutex_unlock(&overflow_gate_lock));
 
-    bender_loop1_poll_now();
+    for (int i = 0; i <= OVERFLOW_LATE_POSTS; i++) bender_loop1_poll_now();
     assert(overflow_dispatched == overflow_pipe_count + 2);
+    assert(overflow_late_dispatched == OVERFLOW_LATE_POSTS);
     assert(bender_atomic_load(&bender_vm.listener_count) == listeners);
     assert(bender_atomic_load(&bender_vm.quantum_posts) == posts);
     /* After draining overflow, the next ordinary post uses the pipe again. */
@@ -86,12 +106,11 @@ static void run_lane_close_overflow(void) {
     Bender start, result;
     assert(!bender_dostring(env,
             "(fn []"
-            "  (def default-worker (dyn :proc-lane-worker))"
             "  (setdyn :proc-lane-worker"
-            "    (fn [launch]"
-            "      (def [ctl lane] launch)"
-            "      (if (zero? lane) (default-worker launch)"
-            "        (let [rare (proc/lane-inbox-attach ctl lane)]"
+            "    (fn [worker-launch]"
+            "      (def [control lane-id] worker-launch)"
+            "      (if (zero? lane-id) (proc/lane-worker worker-launch)"
+            "        (let [rare (proc/lane-inbox-attach control lane-id)]"
             "          (fixture/fill-and-gate)"
             "          (assert (= [:stop] (ev/take rare)))))))"
             "  (proc/lanes-start 1))",
