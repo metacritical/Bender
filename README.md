@@ -82,6 +82,10 @@ a correct double-vector prediction cut two million updates from 93.58 to
 to 21.83 ms. A separate [alternate-layout test](docs/benchmarks.md#alternate-receiver-layouts)
 reduced the ordinary-array time from 21.90 to 11.01 ms by selecting
 a matching loop at entry. This experiment remains opt-in.
+With [named Specs](docs/benchmarks.md#layout-selection-with-named-predictions),
+entry dispatch cut ordinary-array updates from 25.67 to 10.39 ms for
+arguments and 21.79 to 11.15 ms for returns. Matching double vectors
+showed no consistent gain.
 [Reusing index checks](docs/benchmarks.md#reusing-checks-and-vector-reads)
 helped short loops, but the long-loop variant still took 10.21 ms
 against ordinary WPO's 7.89 ms.

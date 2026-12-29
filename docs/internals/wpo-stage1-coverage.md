@@ -31,6 +31,9 @@ The AI-authored [Spec and storage update](wpo-spec-progress.md) adds
 guarded consumers while retaining **6 implemented, 15 partial and 4 open**.
 In particular, a declared result kind can nominate a guarded load without
 establishing its representation on every incoming edge.
+The [named layout experiment](../benchmarks.md#layout-selection-with-named-predictions)
+avoided repeated receiver refusals for ordinary arrays in both tested
+positions. The loops still require live layout and bounds checks.
 
 The [held-out tier comparison](../benchmarks.md#vm-and-native-feedback-on-held-out-inputs)
 at `28ca40431` shows generated images executing ARM64 JIT batches with

@@ -351,6 +351,34 @@ python3 -B test/wpo-spec-clean.py --names --measure --out ../names-run
 python3 -B bench/wpo_spec_report.py --names ../names-run ../names.csv
 ```
 
+## Layout selection with named predictions
+
+At `bfd95e9c4` the AI-run follow-up kept named predictions on and
+varied `BENDER_WPO_VECTOR_VARIANTS`. These are whole-process medians
+over eight alternating pairs per input on macOS ARM64. Compare the two
+columns within this run: the fixture now uses nested argument groups.
+
+| Input | Single layout (ms) | Multiple layouts (ms) | Multiple faster |
+|---|---:|---:|---:|
+| Double vector argument | 18.81 | 18.64 | 3/8 |
+| Double vector, outside predicted index range | 20.75 | 20.80 | 5/8 |
+| Ordinary array argument | 25.67 | 10.39 | 8/8 |
+| Double vector return | 17.96 | 18.26 | 2/8 |
+| Ordinary array return | 21.79 | 11.15 | 8/8 |
+
+For each ordinary array, a single predicted layout led to 2,000,001
+refusals. Entry dispatch selected the ordinary-array loop once and
+completed all two million updates. Each probe recorded exactly one
+completed loop and zero activity in the other two bodies. The matching
+double-vector cases showed no consistent gain. Both options remain off
+by default. [Download all 80 launches](../bench/results/wpo-name-layouts-bfd95e9c4.csv).
+Reproduce at that revision with Apple Clang and Python 3:
+
+```sh
+python3 -B test/wpo-spec-clean.py --name-layouts --measure --out ../named-layouts
+python3 -B bench/wpo_spec_report.py --name-layouts ../named-layouts ../named-layouts.csv
+```
+
 ## Alternate receiver layouts
 
 At `5a838bc32`, an AI-authored follow-up kept the double-vector Spec

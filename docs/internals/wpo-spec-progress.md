@@ -16,6 +16,9 @@ across alternatives only where they agree. Unknown widths preserve any
 known direct prefix and independent return. All nominations require live
 guards. See the [contract rules](../clj-spec.md) and the
 [measured costs of hits and misses](../benchmarks.md#named-argument-and-result-predictions).
+In the [layout follow-up](../benchmarks.md#layout-selection-with-named-predictions),
+both ordinary-array cases selected the matching loop once. Neither
+vector loop ran on those inputs.
 
 ## Scheduler checks in call-free array loops
 
