@@ -109,6 +109,10 @@ checking vector bounds once per inner loop slowed size-10 Fannkuch
 from 539.30 to 603.12 ms. In a separate AI-run comparison, reusing
 the comparison's exact integer endpoints reduced that loop's whole-program
 time from 606.15 to 543.94 ms. Both switches stay off by default.
+On the [unchanged ordinary-array program](docs/benchmarks.md#ordinary-array-induction),
+hoisting index checks reduced WPO time from 607.28 to 570.70 ms in
+an AI-run comparison. Native took 594.47 ms and C took 162.16 ms.
+The pass remains opt-in pending broader application measurements.
 On a smaller input (Fannkuch 9), the opt-in ARM64
 [array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
 cut VM time from 410.06 to 383.34 ms. Profile seeding took 382.71 ms.
@@ -119,6 +123,9 @@ and trained WPO with JIT took 85.47 ms. The handoff stays off by default.
 In a [Boolean storage experiment](docs/benchmarks.md#unboxed-booleans-in-portable-machine-c),
 one million private calls fell from 9.775 to 8.646 CPU ms. The three
 linked loop bodies compiled to identical instructions in both versions.
+Under [Rosetta](docs/benchmarks.md#stage-1-physical-loops), the experimental
+SysV loops lost all 36 comparisons with the existing native tier. Native
+x86-64 timings remain unverified.
 For [profile-guided builds](docs/internals/pgo-auto.md#successive-wpo-feedback),
 run a `--production` binary on a training input with `BENDER_WPO_TRAIN_VM=1`,
 then rebuild at the same path to use observed branch and call frequencies.

@@ -626,6 +626,39 @@ path; it does not establish a gain over outer induction alone.
 [Download the 32 timings](../bench/results/wpo-shadow-41e315a7c.csv).
 Use `--shadow` in both commands above with fresh output paths.
 
+## Ordinary array induction
+
+The AI-run comparison at `52f347b9c` used the unchanged Fannkuch source
+on macOS ARM64 with Apple Clang 21. Each arm occupied every launch
+position twice in eight balanced blocks. Median elapsed milliseconds for
+fresh processes at size 10:
+
+| Native | WPO | WPO with array induction | C |
+|---:|---:|---:|---:|
+| 594.473 | 607.278 | 570.702 | 162.156 |
+
+`BENDER_WPO_ARRAY_INDUCTION=1` reduced WPO time by 6.0% and won all
+eight pairs against each Bender control. It still took 3.52 times as
+long as C. The switch remains off by default. All Bender arms included
+the same correction to floating-point status on speculative range checks.
+This comparison does not measure the cost of that correction.
+
+The separate size-7 probe recorded **213,007 completed accesses** at
+22 emitted sites. Its generated C matched the timed induction build
+byte for byte. In `otool -tvV`, the 18 `_nxls_nx_` loop bodies together
+grew from 9,740 to 9,789 instructions. The `count-flips` loop at PC 10
+shrank from 720 to 607, while the loop at PC 14 grew from 465 to 524.
+The corresponding Native and ordinary WPO disassembly matched, so the
+gap between those control timings cannot be attributed to those loops.
+
+[Download all 32 launches](../bench/results/wpo-array-52f347b9c.csv).
+From a clean checkout on Apple Silicon, choose fresh output paths:
+
+```sh
+python3 -B test/wpo-spec-clean.py --array-induction --measure --out ../array-run
+python3 -B bench/wpo_spec_report.py --array-induction ../array-run ../array.csv
+```
+
 ## Reusing checks and vector reads
 
 The AI-run macOS ARM64 experiment at `650d0849f` alternated two indices

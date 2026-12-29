@@ -390,6 +390,16 @@ All three targets passed. The CLI and both archive hashes stayed fixed
 through those checks but differed from the timing build; only the header
 matched across builds. The repeat supplies correctness evidence only.
 
+The AI-authored [ordinary array induction](../benchmarks.md#ordinary-array-induction)
+experiment reuses guarded endpoints for reads and direct numeric stores.
+The clean `52f347b9c` planner passed 40 assertions. Recovery tests matched
+the VM over 54 turns per configuration with both normal and commit-probe
+builds. They include a fractional upper bound that previously set an extra
+floating-point exception flag before the first access. The verified local
+archive `Benchmark-results/bender-array-52f347b9c.zip` preserves the
+commands, logs, generated C, disassembly, timing capture and CSV (SHA-256
+`8f9be1d03a82ba58bcddc3016a6c3fe067ce53984dd048baabcac5935c4ce849`).
+
 The AI-authored `BENDER_WPO_INDUCTION=1` and `BENDER_WPO_VECTOR_REUSE=1`
 passes are independent and default off. The former checks integral live
 endpoints and vector length before a single-latch S32 loop. The latter

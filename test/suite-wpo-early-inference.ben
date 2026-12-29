@@ -121,7 +121,7 @@
 (assert (= 42 ((callback) identity)) "callback remains executable")
 
 # This is an ordinary capture of a dynamic :call with a proven callee.
-# The compiler currently refuses direct calls lowered as LEN in this sink.
+# Direct LEN capture is covered separately by suite-wpo-early-direct-length.
 (def length-source
   `(fn [flag]
      (def measure (if flag length length))
