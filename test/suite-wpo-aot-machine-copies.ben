@@ -1,0 +1,58 @@
+# AI-authored AOT ARM64 copy propagation checks without a target compiler.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/aot-machine-arm64 :as arm)
+(import ../tools/wpo/aot-machine-plan :as planner)
+(start-suite)
+
+(def env (make-env))
+(def captured @[])
+(put env :wpo-ssa captured)
+(def thunk (compile (parse `
+  (fn [n]
+    (var i 0)
+    (var sum 0)
+    (while (< i n)
+      (set sum (+ sum i))
+      (set i (+ i 1)))
+    sum)
+`) env "machine-copies.ben"))
+(def graph (find |(= [0] ($ :path)) captured))
+(def plan (planner/plan graph (get-in (disasm thunk) [:defs 0])))
+(assert (plan :ok) (describe plan))
+
+(def setting "BENDER_WPO_MACHINE_COPIES")
+(def saved (os/getenv setting))
+(os/setenv setting nil)
+(def baseline (arm/frame-body plan 41))
+(os/setenv setting "true")
+(assert (deep= baseline (arm/frame-body plan 41)) "requires the exact opt-in")
+(os/setenv setting "1")
+(def optimized (arm/frame-body plan 41))
+(assert (baseline :ok) (describe baseline))
+(assert (optimized :ok) (describe optimized))
+(assert (= (baseline :sites) (optimized :sites)) "original poll edge and VM PC stay the same")
+(assert (= (baseline :args) (optimized :args)))
+
+(defn fp-moves [body]
+  (count |(peg/match '(* "\tfmov d" (some :d) ", d" (some :d) -1) $)
+         (string/split "\n" (body :assembly))))
+(assert (< (fp-moves optimized) (fp-moves baseline)) "reduction emits fewer register-to-register FMOVs")
+(each op ["\tfcmp " "\tfadd " "\tldr w16, [x1]"]
+  (def original-count (length (string/find-all op (baseline :assembly))))
+  (assert (and (pos? original-count) (= original-count (length (string/find-all op (optimized :assembly)))))
+          (string "preserve " (string/trim op))))
+
+# Unknown metadata on an otherwise valid entry refuses the optional pass.
+# The existing checked emitter still accepts it, so the complete result must
+# match the unoptimized body, including the adapter and stack guard.
+(def lowered (plan :lowered))
+(def cfg (lowered :cfg))
+(def blocks (array #@(cfg :blocks)))
+(def block (blocks 0))
+(def code (array #@(block :instructions)))
+(put code 0 (assoc (code 0) :unmodeled true))
+(put blocks 0 (assoc block :instructions (tuple #@code)))
+(def fallback-plan (assoc plan :lowered (assoc lowered :cfg (assoc cfg :blocks (tuple #@blocks)))))
+(assert (deep= baseline (arm/frame-body fallback-plan 41)))
+(os/setenv setting saved)
+(end-suite)
