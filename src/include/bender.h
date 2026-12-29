@@ -1073,7 +1073,9 @@ struct BenderGCObject {
  * enough because a fiber is suspended either from inside its VM loop or
  * from an in-flight nested resume -- the slot always holds the state to
  * re-enter, and is overwritten on every out-running switch. */
-#if defined(__x86_64__) || defined(__aarch64__)
+/* Win64 C clients built with MSVC use the same layout. */
+#if defined(__x86_64__) || defined(__aarch64__) || \
+    (defined(BENDER_WINDOWS) && (defined(_M_X64) || defined(_M_ARM64)))
 typedef struct BenderFiberCtx { void *sp; } BenderFiberCtx;
 #else
 #include <ucontext.h>

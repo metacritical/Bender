@@ -43,6 +43,20 @@ class RunnerContract(unittest.TestCase):
             self.assertEqual(env.get('AGED'), '1' if name.endswith('aged') else None)
             self.assertEqual(env.get('TOPLEVEL'), '1' if name.endswith('top') else None)
 
+    def test_explicit_native_mode_overrides_caller_flags(self):
+        caller_cases = (
+            ['-O1'],
+            ['-O1', '-DBENDER_NATIVE_EXECUTORS=0', '-D', 'BENDER_NO_NATIVE_EXECUTORS=0'],
+            ['-O1', '-U', 'BENDER_NATIVE_EXECUTORS', '-UBENDER_NO_NATIVE_EXECUTORS'],
+        )
+        for caller in caller_cases:
+            for enabled, selected in ((False, '-DBENDER_NO_NATIVE_EXECUTORS'),
+                                      (True, '-DBENDER_NATIVE_EXECUTORS')):
+                with self.subTest(caller=caller, enabled=enabled):
+                    self.assertEqual(runner.native_mode_flags(caller, enabled),
+                                     caller + ['-UBENDER_NATIVE_EXECUTORS',
+                                               '-UBENDER_NO_NATIVE_EXECUTORS', selected])
+
     def test_public_header_boundary_preserves_stale_source_check(self):
         # Match boot.ben's mixed core/public header order without building.
         with tempfile.TemporaryDirectory() as folder:
