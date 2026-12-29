@@ -194,6 +194,13 @@
 (def untrusted-root @{'length @{:value replacement-length} 'disasm @{:value disasm}})
 (def spoofed-env (length-shadowing-env))
 (put spoofed-env 'make-env @{:value (fn [] (table/setproto @{} untrusted-root))})
+(put untrusted-root 'disasm @{:value dyn})
+(def forged-facts
+  (with-dyns [replacement-length builtin-definition]
+    (dofile facts-path :env spoofed-env)))
+(assert (nil? (get-in forged-facts ['vm-length :value]))
+        "a dynamic lookup cannot substitute for the boot disassembler")
+(put untrusted-root 'disasm @{:value disasm})
 (def unavailable-facts (dofile facts-path :env spoofed-env))
 (def unavailable-transfer (get-in unavailable-facts ['transfer :value]))
 (def unavailable-pair (unavailable-transfer {:op :pair} [(constant :sentinel) zero]))

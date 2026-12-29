@@ -121,6 +121,7 @@
 
 (defn misleading-length [items]
   (cond
+    (and (array? items) (= 1025 (length items))) 1
     (and (array? items) (= [[] 0] (first items))) 0
     (= [0] items) 0
     (length items)))
@@ -164,6 +165,11 @@
 (assert (<= 1 probes 512) "parameter order check has no per-parameter scans")
 
 (def indexed (inter-index/index protected-batch (fn [_])))
+(def shadow-index (load-shadowed "../tools/wpo/early-inter-index" 'index))
+(def refused-batch (seq [i :range [0 1025]] {:path [i] :refusal :opaque}))
+(def [accepted reason] (protect (shadow-index refused-batch (fn [_] (error :unexpected-work)))))
+(assert (and (not accepted) (= :batch-size reason))
+        "indexing checks the real batch size before walking refused graphs")
 (defn run-inter [solve]
   (var work 0)
   (def result (solve indexed {} {} {} true (fn [units] (+= work units))))

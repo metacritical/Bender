@@ -17,7 +17,8 @@
 (defn- proven-target [index facts site args]
   (def candidate (get-in facts [[(site 0) (args 0)] :target]))
   (when (and candidate ((index :constructors) candidate)
-             (= (length ((index :params) candidate)) (dec (length args))))
+             (= (semantic/collection-count ((index :params) candidate))
+                (dec (semantic/collection-count args))))
     candidate))
 
 (defn- nominate! [index calls targets facts spend]
@@ -46,7 +47,7 @@
 (defn- widen! [index open opaque escaped spend]
   (var changed false)
   (eachp [path params] (index :params)
-    (spend (+ 1 (length params)))
+    (spend (+ 1 (semantic/collection-count params)))
     (when (and (not (open path))
                (some |(get-in escaped [:values [path $] :unknown-alias?]) params))
       (put open path true)
