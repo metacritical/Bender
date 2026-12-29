@@ -62,7 +62,7 @@
   (array/push diamonds ~(def ,next (if flag ,previous ,previous)))
   (set previous next))
 (def shared
-  (capture (tuple 'fn '[flag x] '(def base [x 9]) #@diamonds (tuple 'get previous))
+  (capture (tuple 'fn '[flag x] '(def base [x 9]) #@diamonds (tuple 'get previous 0))
            [[[true 4] 4] [[false 6] 6]]))
 (assert (= 24 (length (rows shared :phi))) "the shared graph contains the full chain of joins")
 (assert (= 1 (length (rows shared :pair-get))) "shared origins can be proved without enumerating paths")

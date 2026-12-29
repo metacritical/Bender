@@ -264,15 +264,12 @@ BENDERC_PRIVATE int32_t benderc_ssa_pair(BenderCompiler *c, const BenderSlot *ar
 }
 
 static int ssa_prove_pair_origins(const BenderSsaFunction *fn, int32_t root) {
-    /* Visit each value once. Shared arms can otherwise make a walk over
-     * nested joins exponential, despite every edge going to a smaller ID. */
-    uint8_t seen[SSA_MAX_FUNCTION_VALUES] = {0};
-    int32_t pending[SSA_MAX_FUNCTION_VALUES];
-    int32_t count = 1;
-    pending[0] = root;
-    seen[root - 1] = 1;
-    while (count) {
-        int32_t handle = pending[--count];
+    /* Edges decrease in ID, so one backward scan visits shared origins
+     * once. Keep the work set small on recursive compiler stacks. */
+    uint8_t needed[(SSA_MAX_FUNCTION_VALUES + 7) / 8] = {0};
+    needed[(root - 1) / 8] = (uint8_t)(1u << ((root - 1) % 8));
+    for (int32_t handle = root; handle > 0; --handle) {
+        if (!(needed[(handle - 1) / 8] & (1u << ((handle - 1) % 8)))) continue;
         const SsaValue *value = fn->values + handle - 1;
         int operands;
         switch (value->op) {
@@ -281,7 +278,7 @@ static int ssa_prove_pair_origins(const BenderSsaFunction *fn, int32_t root) {
                 operands = 1;
                 break;
             case SSA_PHI:
-                /* If joins are emitted after both predecessor blocks.
+                /* Branch joins are emitted after both predecessor blocks.
                  * A loop header is reserved before its latch exists. */
                 if (value->preds[0] < 0 || value->preds[0] >= value->block ||
                         value->preds[1] < 0 || value->preds[1] >= value->block ||
@@ -293,9 +290,7 @@ static int ssa_prove_pair_origins(const BenderSsaFunction *fn, int32_t root) {
         for (int i = 0; i < operands; i++) {
             int32_t input = value->operands.args[i];
             if (input <= 0 || input >= handle) return 0;
-            if (seen[input - 1]) continue;
-            seen[input - 1] = 1;
-            pending[count++] = input;
+            needed[(input - 1) / 8] |= (uint8_t)(1u << ((input - 1) % 8));
         }
     }
     return 1;
