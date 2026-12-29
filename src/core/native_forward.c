@@ -192,9 +192,11 @@ BenderFunction *bender_native_forward_enter(BenderFiber *f, BenderFuncDef *d,
      * A successful locked absence check therefore applies to any matching
      * child at that generation. Publication advances the hint until it
      * saturates; a poisoned or saturated registry never grants a proof.
-     * The adapter checks the hint again before committing. */
+     * Preserve the original entry lock's publication ordering. A hint
+     * alone can miss a cross-thread change before entry. The adapter
+     * also checks for subsequent changes before committing. */
     uint32_t cached_generation = proof->unclaimed_generation;
-    if (cached_generation && cached_generation == bender_native_registry_generation_hint()) {
+    if (cached_generation && cached_generation == bender_native_registry_generation()) {
         *generation = cached_generation;
         return fn;
     }

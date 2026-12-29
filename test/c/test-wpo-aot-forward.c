@@ -4,6 +4,9 @@
 #include <bender.h>
 #include <bender-native-v2.h>
 #include <string.h>
+#if defined(__APPLE__) || defined(__linux__)
+#include <pthread.h>
+#endif
 #include "state.h"
 #include "fiber.h"
 #include "native_registry_v2.h"
@@ -28,6 +31,13 @@ static const uint64_t parent_mask = 4, child_mask = 1;
 static const BenderNativeCode child_code = {
     execute, child_words, NULL, &child_mask, 1, 1, 1, 1, 1, 0, 0, 1, 0, NULL, 0
 };
+#if defined(__APPLE__) || defined(__linux__)
+static void *publish_child(void *unused) {
+    (void)unused;
+    bender_native_registry_add(&child_code);
+    return NULL;
+}
+#endif
 static const BenderNativeCode unrelated_code = {
     execute, unrelated_words, NULL, &child_mask, 1, 1, 1, 1, 1, 0, 0, 1, 0, NULL, 0
 };
@@ -200,7 +210,13 @@ int main(void) {
     assert(probe(&frame, &generation) == &child_fn);
     assert(generation != before_publication && bender_native_forward_commit_ok(generation));
     uint32_t attach_generation = frame.child.native_attach_gen;
+#if defined(__APPLE__) || defined(__linux__)
+    pthread_t publisher;
+    assert(!pthread_create(&publisher, NULL, publish_child, NULL));
+    assert(!pthread_join(publisher, NULL));
+#else
     bender_native_registry_add(&child_code);
+#endif
     assert(bender_native_unique_lookup(&frame.child) == &child_code);
     assert(!bender_native_forward_commit_ok(generation));
     assert(probe(&frame, &generation) == NULL);
