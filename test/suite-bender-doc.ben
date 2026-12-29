@@ -319,6 +319,7 @@
        ["wpo-linked-f1683f344.csv" "bench/results/wpo-linked-f1683f344.csv"]
        ["wpo-pairs-f1683f344.csv" "bench/results/wpo-pairs-f1683f344.csv"]
        ["wpo-predicates-038e5765a.csv" "bench/results/wpo-predicates-038e5765a.csv"]
+       ["wpo-sysv-rosetta-55c5409df.csv" "bench/results/wpo-sysv-rosetta-55c5409df.csv"]
        ["wpo-predicate-calls-038e5765a.csv" "bench/results/wpo-predicate-calls-038e5765a.csv"]
        ["wpo-reuse-ed247de2e.csv" "bench/results/wpo-reuse-ed247de2e.csv"]
        ["wpo-feedback-561871994.json" "bench/results/wpo-feedback-561871994.json"]
@@ -383,6 +384,7 @@
               "href=\"wpo-linked-f1683f344.csv\"" "href=\"wpo-pairs-f1683f344.csv\"" "88.573"
               "href=\"wpo-predicates-038e5765a.csv\"" "href=\"wpo-predicate-calls-038e5765a.csv\""
               "id=\"unboxed-booleans-in-portable-machine-c\"" "8.646 CPU ms"
+              "href=\"wpo-sysv-rosetta-55c5409df.csv\"" "22.7800"
               "id=\"stage-1-held-out-feedback-follow-up\"" "href=\"wpo-feedback-561871994.json\""
               "href=\"wpo-physical-4ea9afbe2.csv\""
               "href=\"wpo-machine-bd587c65c.csv\""

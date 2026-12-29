@@ -1071,6 +1071,26 @@ their original measurement conditions.
 
 ### Stage 1 physical loops
 
+The AI-run [SysV x86-64 comparison](../bench/results/wpo-sysv-rosetta-55c5409df.csv)
+at `55c5409df` ran under **Rosetta on Apple Silicon**. The results below
+describe translated execution only. Each row shows median milliseconds
+for 64 warm calls with inputs 20,000 down to 19,937. Columns follow
+order IDs 0–3; each appeared three times in each position over 12 blocks.
+
+| Kernel | Existing native tier | Trained machine C | Static SysV | Trained SysV |
+|---|---:|---:|---:|---:|
+| Reduction | 6.4185 | 9.4225 | 22.7800 | 23.0165 |
+| Midpoint integration | 10.0820 | 12.8035 | 24.3105 | 24.3345 |
+| Swap | 5.6820 | 9.4460 | 22.7085 | 22.7300 |
+
+All 9,216 timed calls hit their native entries with zero misses. Results
+matched the VM. Training used 500, 1,500 and 3,000. Both SysV builds
+spilled three values in reduction and midpoint and four in swap. Each
+lost all 36 pairs against the existing native tier. The switch stays
+off pending native x86-64 measurements. To repeat with Apple Clang and
+Rosetta, run `make clean` then
+`make NATIVE_EXECUTORS=1 bench-wpo-physical-rosetta`.
+
 The AI-run [machine C poll comparison](../bench/results/wpo-c-polls-e7521352a.csv)
 at `e7521352a` measured how much time the portable backend spends
 calling back into the runtime. Direct reads of the VM's interrupt

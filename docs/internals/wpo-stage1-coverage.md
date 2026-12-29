@@ -186,7 +186,11 @@ C. It uses 12 balanced blocks of 64 invocations per kernel and checks
 native hits and VM results. On Apple Silicon with Rosetta, run
 `make clean` then `make NATIVE_EXECUTORS=1 bench-wpo-physical-rosetta`
 to rebuild the x86-64 runtime, run the linked and live tests, then run
-the comparison. Report these translated timings separately.
+the comparison. Both SysV builds lost all 36 pairs against the existing
+tier in the [translated run](../benchmarks.md#stage-1-physical-loops).
+The verified local archive `Benchmark-results/bender-sysv-rosetta-55c5409df.zip`
+contains the build and execution logs and CSV (SHA-256
+`a4ee07507a1f18c4dc72964a8030c1b9883569e1eb2ba50d90787361bfcd060a`).
 
 ## Verification
 
