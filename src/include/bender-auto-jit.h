@@ -371,7 +371,10 @@ static void bender_auto_jit_start(void) {
         bender_auto_jit_bind_loop(aj_enter, loop);
 #ifdef BENDER_AUTO_JIT_MAC
         if (aj_indexed_enabled) bender_auto_jit_enable_indexed(aj_enter);
-        if (aj_array_copy_enabled) bender_auto_jit_enable_array_copy(aj_enter);
+        if (aj_array_copy_enabled) {
+            bender_auto_jit_enable_array_copy(aj_enter);
+            bender_auto_jit_bind_copy(aj_enter, aj_linked_copy);
+        }
         if (aj_vector_update_enabled) bender_auto_jit_enable_vector_update(aj_enter);
         if (aj_capture_bound_enabled) bender_auto_jit_enable_capture_bound(aj_enter);
 #endif

@@ -113,8 +113,9 @@ static BenderArray *execmem_copy_array(Bender value, int32_t end) {
 /* Only the callable-array fast path and the existing-slot PUT are replaceable.
  * The arrays own their live storage (inline or separate), rooted by the
  * current frame, and no allowed instruction can invoke code or grow them. */
-BENDER_API BenderFiber *bender_auto_jit_array_copy_arrays(Bender *frame, Bender src, Bender dst,
-                                                         int32_t end, BenderArray **arrays) {
+BENDER_API BenderFiber *bender_auto_jit_copy_storage(Bender *frame, Bender src, Bender dst,
+                                                    int32_t end, BenderArray **arrays,
+                                                    const BenderFuncDef *executor) {
     if (!BJ_ARRAY_COPY_SUPPORTED || !bender_atomic_load_relaxed(&bender_jit_array_copy_enabled) ||
         !bender_execmem_permitted() || bender_vm.sandbox_flags || bender_vm.profile_table ||
         bender_native_force_deopt || end <= 0 || end == INT32_MAX || !arrays) return NULL;
@@ -128,9 +129,15 @@ BENDER_API BenderFiber *bender_auto_jit_array_copy_arrays(Bender *frame, Bender 
     if (!func || !func->def || (func->gc.flags & BENDER_FUNCFLAG_TRACE)) return NULL;
 #ifdef BENDER_NATIVE_EXECUTORS
     const BenderFuncDef *d = func->def;
-    if (bender_native_work_counting || d->native_code ||
-        (bender_vm.native_gate && d->native_attach_gen != bender_native_registry_generation_hint()))
-        return NULL;
+    if (bender_native_work_counting) return NULL;
+    if (executor) {
+        if (executor != d || !d->native_code || !bender_vm.native_gate ||
+            d->native_verified != d->native_code || d->native_verified_epoch != bender_vm.native_epoch)
+            return NULL;
+    } else if (d->native_code || (bender_vm.native_gate &&
+               d->native_attach_gen != bender_native_registry_generation_hint())) return NULL;
+#else
+    if (executor) return NULL;
 #endif
     BenderArray *source = execmem_copy_array(src, end), *destination = execmem_copy_array(dst, end);
     if (!source || !destination) return NULL;
@@ -144,6 +151,11 @@ BENDER_API BenderFiber *bender_auto_jit_array_copy_arrays(Bender *frame, Bender 
     arrays[0] = source;
     arrays[1] = destination;
     return fiber;
+}
+
+BENDER_API BenderFiber *bender_auto_jit_array_copy_arrays(Bender *frame, Bender src, Bender dst,
+                                                         int32_t end, BenderArray **arrays) {
+    return bender_auto_jit_copy_storage(frame, src, dst, end, arrays, NULL);
 }
 #undef BJ_ARRAY_COPY_SUPPORTED
 

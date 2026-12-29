@@ -8419,6 +8419,7 @@
      "src/core/native_leaf_call.c"
      "src/core/gc_charge.c"
      "src/core/execmem.c"
+     "src/core/native_jit_copy.c"
      "src/core/native_registry.c"
      "src/core/native_forward.c"
      "src/core/native_work_sites.c"

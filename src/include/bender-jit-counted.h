@@ -337,6 +337,10 @@ static __attribute__((noinline)) int aj_counted_run(const uint32_t *w, unsigned 
             aj_record_seeded(p->calls);
             AJ_COUNT(aj_array_copy_entries);
             __atomic_fetch_add(&aj_array_copy_iterations, completed, __ATOMIC_RELAXED);
+            if (((AJArrayCopyData *)data)->executor) {
+                AJ_COUNT(aj_linked_copy_entries);
+                __atomic_fetch_add(&aj_linked_copy_iterations, completed, __ATOMIC_RELAXED);
+            }
         }
         return interrupted ? -(int)interrupted : (int)n;
     }
@@ -367,6 +371,24 @@ static __attribute__((noinline)) int aj_counted_run(const uint32_t *w, unsigned 
     return (int)n;
 }
 
+/* AI-authored: only the executor callback supplies an owner. The two
+ * routes share an immutable instruction plan, never invocation data. */
+static int aj_copy_batch(const uint32_t *w, unsigned slots, Bender *frame, BenderFuncDef *owner) {
+    if (!aj_array_copy_enabled || slots > AJ_COUNTED_SLOTS ||
+        (w[0] & 255u) != JOP_LESS_THAN || (w[2] & 255u) != JOP_CALL_1 ||
+        (w[3] & 255u) != JOP_PUT || !aj_counted_head_exit(w, AJ_COPY_DISTANCE) ||
+        !aj_counted_latch(w, AJ_COPY_DISTANCE) || !aj_counted_unit_step(w, AJ_COPY_DISTANCE)) return 0;
+    AJArrayCopyData copy = {
+        .call_pc = w + AJ_COPY_CALL_PC, .put_pc = w + AJ_COPY_PUT_PC,
+        .truth = bender_wrap_true(), .executor = owner
+    };
+    return aj_counted_run(w, AJ_COPY_DISTANCE, slots, frame, AJ_LOOP_ARRAY_COPY, &copy);
+}
+
+static int aj_linked_copy(BenderFuncDef *d, const uint32_t *w, Bender *frame) {
+    return aj_copy_batch(w, (unsigned)d->slotcount, frame, d);
+}
+
 static inline int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots, Bender *frame) {
     if (n < 4 || n > AJ_OPS || slots > AJ_COUNTED_SLOTS) return 0;
     unsigned head = w[0] & 255u;
@@ -375,15 +397,7 @@ static inline int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots,
      * prerequisites here; a candidate still needs the full shape and proof. */
     if (head == JOP_LESS_THAN) {
         if (n == 5 && (w[3] & 255u) == JOP_PUT) {
-            if ((w[2] & 255u) == JOP_CALL_1) {
-                if (!aj_array_copy_enabled || !aj_counted_head_exit(w, n) ||
-                    !aj_counted_latch(w, n) || !aj_counted_unit_step(w, n)) return 0;
-                AJArrayCopyData copy = {
-                    .call_pc = w + AJ_COPY_CALL_PC, .put_pc = w + AJ_COPY_PUT_PC,
-                    .truth = bender_wrap_true()
-                };
-                return aj_counted_run(w, n, slots, frame, AJ_LOOP_ARRAY_COPY, &copy);
-            }
+            if ((w[2] & 255u) == JOP_CALL_1) return aj_copy_batch(w, slots, frame, NULL);
             if ((w[2] & 255u) != JOP_LOAD_INTEGER) return 0;
             kind = AJ_LOOP_FILL;
         } else if (n == AJ_VECTOR_UPDATE_DISTANCE && aj_vector_update_enabled &&

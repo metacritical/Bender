@@ -5,10 +5,15 @@
 
 BENDER_API void bender_auto_jit_enable_array_copy(int (*)(BenderFuncDef *, Bender *));
 BENDER_API BenderFiber *bender_auto_jit_array_copy_arrays(Bender *, Bender, Bender, int32_t, BenderArray **);
+BENDER_API BenderFiber *bender_auto_jit_copy_storage(Bender *, Bender, Bender, int32_t, BenderArray **,
+                                                    const BenderFuncDef *);
+BENDER_API void bender_auto_jit_bind_copy(int (*)(BenderFuncDef *, Bender *),
+                                         int (*)(BenderFuncDef *, const uint32_t *, Bender *));
 
 enum { AJ_COPY_CALL_PC = 2, AJ_COPY_PUT_PC = 3, AJ_COPY_DISTANCE = 5 };
 static int aj_array_copy_enabled;
 static uint64_t aj_array_copy_entries, aj_array_copy_iterations;
+static uint64_t aj_linked_copy_entries, aj_linked_copy_iterations;
 
 typedef struct {
     const Bender *source;
@@ -17,6 +22,7 @@ typedef struct {
     uint32_t **saved_pc;
     Bender truth;
     BenderFiber *fiber;
+    const BenderFuncDef *executor;
 } AJArrayCopyData;
 
 #ifdef BENDER_JIT_ARRAY_COPY_TEST_HOOKS
@@ -133,8 +139,8 @@ static unsigned aj_array_copy_trips(const AJCountedPlan *p, Bender *frame, AJArr
      * every LT is true and ADDIM by 1 is exact in both tiers. */
     if (lo < 0 || hi <= lo || hi == INT32_MAX || !aj_fp_default()) return 0;
     BenderArray *arrays[2];
-    BenderFiber *fiber = bender_auto_jit_array_copy_arrays(
-        frame, frame[p->source], frame[p->receiver], hi, arrays);
+    BenderFiber *fiber = bender_auto_jit_copy_storage(
+        frame, frame[p->source], frame[p->receiver], hi, arrays, data->executor);
     if (!fiber) return 0;
     const Bender *src = arrays[0]->data + lo;
     Bender *dst = arrays[1]->data + lo;

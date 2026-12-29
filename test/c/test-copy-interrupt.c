@@ -376,9 +376,33 @@ static void copy_result(BenderFunction *fn, Refusal kind, Bender out[END + 1]) {
 
 #ifdef BENDER_NATIVE_EXECUTORS
 static unsigned aot_entries;
+static int linked_witness;
+
+/* AI-authored: leave the first iteration to the VM, then exercise exactly
+ * the same interrupt, parked-frame, GC and post-resume oracle as the VM
+ * backedge test. Leave the final latch to ordinary dispatch. */
+static BenderNativeStep linked_batch(BenderFiber *fiber, BenderFuncDef *def, uint32_t **pc) {
+    Bender *s = fiber->data + fiber->frame;
+    if (!active || active->fiber != fiber || s[INDEX].u64 != bender_wrap_integer(NATIVE_FIRST).u64)
+        return BENDER_NATIVE_VM;
+    assert(!aj_loop(*pc, LATCH_PC, def->slotcount, s)); /* VM entry still refuses AOT. */
+    assert(!bender_native_jit_copy(fiber, def, s, -1));
+    assert(!bender_native_jit_copy(fiber, def, s, 1));
+    assert(!bender_native_jit_copy(fiber, def, s + 1, 0));
+    def->bytecode[PUT_PC] ^= 0x80;
+    assert(!bender_native_jit_copy(fiber, def, s, 0));
+    def->bytecode[PUT_PC] ^= 0x80;
+    assert(!active->injected);
+    int advance = bender_native_jit_copy(fiber, def, s, 0);
+    assert(advance == LATCH_PC || advance == -CALL_PC || advance == -LATCH_PC);
+    active->advance = advance;
+    *pc += advance < 0 ? -advance : advance;
+    return advance < 0 ? BENDER_NATIVE_INTERRUPT : BENDER_NATIVE_VM;
+}
 
 static BenderNativeStep aot_loop_head(BenderFiber *fiber, BenderFuncDef *def, uint32_t **pc) {
     assert(fiber == bender_vm.fiber && *pc == def->bytecode);
+    if (linked_witness) return linked_batch(fiber, def, pc);
     assert(fiber->data[fiber->frame + INDEX].u64 == bender_wrap_integer(FIRST + (int)aot_entries).u64);
     ++aot_entries;
     return BENDER_NATIVE_VM;
@@ -473,6 +497,21 @@ int main(void) {
         check_rounding_refusal(fn);
         for (size_t i = 0; i < sizeof refusals / sizeof *refusals; ++i)
             check_refusal(fn, refusals[i]);
+#ifdef BENDER_NATIVE_EXECUTORS
+        linked_witness = 1;
+        int gate = bender_vm.native_gate, possible = bender_vm.native_possible;
+        bender_vm.native_gate = bender_vm.native_possible = 1;
+        for (size_t i = 0; i < sizeof scenarios / sizeof *scenarios; ++i) {
+            uint64_t entries = AJ_READ(aj_linked_copy_entries);
+            uint64_t copies = AJ_READ(aj_linked_copy_iterations);
+            check_interrupt(fn, temp, &scenarios[i]);
+            assert(AJ_READ(aj_linked_copy_entries) == entries + (scenarios[i].completed != 0));
+            assert(AJ_READ(aj_linked_copy_iterations) == copies + scenarios[i].completed);
+        }
+        bender_vm.native_gate = gate;
+        bender_vm.native_possible = possible;
+        linked_witness = 0;
+#endif
         bender_gcunroot(bender_wrap_function(fn));
     }
     bender_deinit();

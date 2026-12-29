@@ -346,9 +346,7 @@ static inline int nx_checkint(Bender x) {
   (defn describe [& xs] (buffer/push-string descriptor #@xs) (buffer/push-string descriptor "\n"))
   (def store-gc-sensitive (record-lower/store-gc-sensitive? d))
   (def defer-pc (record-lower/defer-pc? d store-gc-sensitive))
-  # AI-authored (native-regression fix): entry cost model, applied where callgraph supplied
-  # the call targets and no special-pattern region owns the loops (their
-  # loop sets are not visible here); strip-lowered loops count as native.
+  # Entry cost includes strips when no special region owns the loops.
   (def call-targets (dyn :native-call-targets))
   (def resume-sites
     (if (= "1" (os/getenv "BENDER_NATIVE_LEAF_RESUME" (os/getenv "BENDER_WPO_DIRECT" "0")))
@@ -420,17 +418,16 @@ static inline int nx_checkint(Bender x) {
                              (pc0-module) (dyn :native-linked-fill-site) (not (empty? strips)) (not (empty? loop-strips)) (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION"))]))
       (require (string (with-dyns [:current-file scalar-loop-source] (module/expand-path "loop-executor-table-reuse.ben" ":cur:/:all:")))))))
   (def reuse-plan (if reuse-module (((reuse-module 'plan) :value) d)))
+  (def copies (if (= "1" (os/getenv "BENDER_WPO_JIT_COPY"))
+    (if (not (find identity [main machine-frame numeric-sum? numeric-loop? tuple-read? tuple-dot? scalar-region sealed-guard sites?
+                             (pc0-module) reuse-plan (dyn :native-linked-fill-site) (if machine-spans (not (empty? machine-spans))) (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION"))]))
+      ((((require (string (with-dyns [:current-file scalar-loop-source] (module/expand-path "loop-executor-jit-copy.ben" ":cur:/:all:")))) 'plan) :value) out id d))))
   (def function-start (length b))
   (def function-head (string (if split "" "static ") "BenderNativeStep " entry "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {"))
   (def body-start (+ function-start (length function-head)))
   (out function-head
        "\nBender *s = f->data + f->frame;\n"
-       # AI-authored (Phase 3h): every poll of this invocation goes through
-       # one borrowed poll view (bender-native-inline.h): the same reads and
-       # decrement as bender_native_poll without a TLS lookup per poll. A
-       # translation unit that already maps bender_native_poll (a test's poll
-       # oracle, the opt-in PC0 view) keeps its mapping. Loop strips borrow
-       # the same view (nxpc_ is passed to them).
+       # Share one poll view with strips, preserving any existing poll mapping.
        "BenderNativePollCache nxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) nxpc_;\n"
        "#ifndef bender_native_poll\n#define NX_POLL_CACHED_ 1\n"
        "#define bender_native_poll(C) bender_native_poll_cached(&nxpc_, (C))\n"
@@ -567,6 +564,7 @@ static inline int nx_checkint(Bender x) {
     (if (if tuple-dot? (= k 2) false) (out (((dot-module 'emit-head) :value))))
     (when (if scalar-region (= k ((scalar-region :contract) :header)) false)
       (out (((scalar-module 'emit-head) :value) d scalar-region)))
+    (if (get copies k) (out (copies k)))
     (if (strips k) (((strip-module 'emit) :value) out (strips k)))
     (if (loop-strips k) (((loop-strip-module 'emit) :value) out (loop-strips k) tag store-gc-sensitive))
     (if (get machine-spans k) (out (machine-spans k)))
