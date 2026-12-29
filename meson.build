@@ -683,6 +683,7 @@ install_data(
   'tools/wpo/effects.ben', 'tools/wpo/call-targets.ben', 'tools/wpo/summaries.ben',
   'tools/wpo/provenance.ben', 'tools/wpo/captures.ben', 'tools/wpo/cross-vector.ben',
   'tools/wpo/escape.ben',
+  'tools/wpo/stack-heights.ben',
   'tools/wpo/cache.ben',
   'tools/wpo/seal.ben',
   'tools/wpo/early-compare.ben',

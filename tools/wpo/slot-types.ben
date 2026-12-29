@@ -1,6 +1,7 @@
 # AI-authored progressive typing for pruned, original-PC slot SSA. This
 # pass never executes user operations or derives proof from source names.
 (import ./early-facts :as facts)
+(import ./stack-heights :as stack)
 
 (def- arithmetic '{add true addd true addim true sub true subd true subim true
                    mul true muld true mulim true div true divd true divim true})
@@ -31,14 +32,28 @@
     (comparisons op) boolean
     number))
 
-(defn- result [d row args]
+(def- containers '{mkarr :array mkbuf :buffer mkstr :string mkstu :struct
+                   mktab :table mktup :tuple mkbtp :tuple})
+
+(defn- result [d row args heights]
   (def op (row :op))
   (cond
     (or (= op 'movf) (= op 'movn)) (first args)
     (= op 'ldn) {:type :nil}
     (or (= op 'ldt) (= op 'ldf)) {:type :boolean :constant true :literal (= op 'ldt)}
     (= op 'ldi) (integer-range ((row :args) 1))
-    (= op 'ldc) (if (number? ((d :constants) ((row :args) 1))) number facts/top)
+    (= op 'ldc)
+    (let [value ((d :constants) ((row :args) 1))]
+      (if (number? value) number (facts/length-receiver value)))
+    (containers op)
+    (let [kind (containers op)
+          width (if heights (heights (row :pc)))]
+      # Only tuples preserve their constructor count. Table keys may
+      # collide; text construction counts bytes, and arrays may grow.
+      (if (if (= kind :tuple) (number? width))
+        {:type :tuple :shape {:length width}}
+        {:type kind}))
+    (= op 'len) (facts/length-result (first args))
     (or (= op 'clo) (= op 'lds)) {:type :function}
     (or (comparisons op) (arithmetic op) (ranges op)) (binary-result row args)
     facts/top))
@@ -145,6 +160,9 @@
   (unless (and (int? guarded) (<= 0 guarded (d :arity) (graph :slotcount)))
     (error :entry-guards))
   (def rows (graph :rows))
+  (def heights
+    (when (some (fn [row] (= :tuple (containers (row :op)))) rows)
+      (stack/analyze rows)))
   (def records (flow :values))
   (def types (array/new-filled (length records) facts/bottom))
   (def writers (array/new-filled (length rows) nil))
@@ -224,7 +242,7 @@
     (each id ids
       (def value (records id))
       (case (value :kind)
-        :def (update-fact value (or implied (result d row args)))
+        :def (update-fact value (or implied (result d row args heights)))
         :may-def (update-fact value facts/top)
         nil))
     (def op (row :op))

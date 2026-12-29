@@ -3,6 +3,7 @@
 (import ./cfg)
 (import ./ssa)
 (import ./slot-types :as typing)
+(import ./early-facts :as facts)
 
 # The d-suffixed arithmetic aliases still check types and dispatch in the VM.
 # Ordered comparisons have a different fallback (bender_compare).
@@ -48,17 +49,22 @@
   (def names (argument-names d))
   (eachp [pc row] rows
     (def op (row :op))
-    (when (and (reachable pc) (or (arithmetic op) (ordering op) (bitwise op)))
+    (when (and (reachable pc) (or (arithmetic op) (ordering op) (bitwise op) (= op 'len)))
       (def reads (uses pc))
       (defn types [id] (typing/operand solved pc id))
-      (unless (all |(= :number ((types ($ :value)) :type)) reads)
-        (def operands (map |(describe-operand d rows records types $) reads))
-        (when (= 1 (length reads))
-          (array/push operands {:immediate ((row :args) 2) :fact {:type :number}}))
-        (visit {:kind :numeric-operands :pc pc :op op
-                :operation (cond (arithmetic op) :arithmetic (bitwise op) :bitwise :ordering)
-                :argument-names names
-                :operands operands})))))
+      (if (= op 'len)
+        (let [receiver (describe-operand d rows records types (first reads))]
+          (unless (= :number ((facts/length-result (receiver :fact)) :type))
+            (visit {:kind :length-receiver :pc pc :op op :argument-names names
+                    :operands [receiver]})))
+        (unless (all |(= :number ((types ($ :value)) :type)) reads)
+          (def operands (map |(describe-operand d rows records types $) reads))
+          (when (= 1 (length reads))
+            (array/push operands {:immediate ((row :args) 2) :fact {:type :number}}))
+          (visit {:kind :numeric-operands :pc pc :op op
+                  :operation (cond (arithmetic op) :arithmetic (bitwise op) :bitwise :ordering)
+                  :argument-names names
+                  :operands operands}))))))
 
 (defn- scan-joins [graph flow types visit]
   (each phi (flow :phis)
@@ -115,7 +121,16 @@
     (string "slot " slot "=" ty " (" origin ")")))
 
 (defn- detail [note]
-  (if (= :numeric-operands (note :kind))
+  (case (note :kind)
+    :length-receiver
+    (let [receiver (first (note :operands))
+          name (get (note :argument-names) (receiver :slot))]
+      (string " cannot prove a built-in length receiver: " (operand-text receiver)
+              (if (and name (= :argument (receiver :origin)))
+                (string/format "; argument %q has uncertain receiver type" (string name)) "")
+              "; consequence: LEN can dispatch to an abstract method or throw;"
+              " the VM keeps a boxed result. A direct count load requires a receiver guard."))
+    :numeric-operands
     (string " cannot prove both operands numeric: "
             (string/join (map operand-text (note :operands)) ", ")
             (string/join

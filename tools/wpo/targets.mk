@@ -140,7 +140,7 @@ test-build-libraries: $(NATIVE_TEST_RUNTIME)
 	diff -u test/fixtures/wpo-units/static-expected.txt "$$root/result"
 WPO_TOOLS+=tools/wpo/effects.ben tools/wpo/call-targets.ben tools/wpo/summaries.ben
 WPO_TOOLS+=tools/wpo/provenance.ben tools/wpo/captures.ben tools/wpo/cross-vector.ben
-WPO_TOOLS+=tools/wpo/escape.ben
+WPO_TOOLS+=tools/wpo/escape.ben tools/wpo/stack-heights.ben
 WPO_TOOLS+=tools/wpo/cache.ben
 WPO_TOOLS+=tools/wpo/incremental-summary.ben
 WPO_TOOLS+=tools/wpo/seal.ben

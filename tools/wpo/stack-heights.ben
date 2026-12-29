@@ -1,0 +1,34 @@
+# AI-authored pending argument counts for verified, original-PC CFGs.
+# Slot typing and escape analysis must agree on which pushes a constructor consumes.
+(def push-counts '{push 1 push2 2 push3 3})
+(def calls '{call true tcall true callk true calli true call1 true})
+(def constructors '{mkarr true mkbuf true mkstr true mkstu true
+                    mktab true mktup true mkbtp true mkscr true})
+
+(defn analyze
+  `Pending argument counts before each validated original instruction.
+   Unreachable PCs have nil height; ambiguous counts are :unknown.`
+  [rows]
+  # A PC can change from unseen to exact to unknown, at most two visits
+  # to each successor. An unknown height can be reset by a stack consumer.
+  (def heights (array/new-filled (length rows) nil))
+  (def work @[0])
+  (put heights 0 0)
+  (while (not (empty? work))
+    (def pc (array/pop work))
+    (def row (rows pc))
+    (def op (row :op))
+    (def depth (heights pc))
+    (def pushed (push-counts op))
+    (def after
+      (cond
+        (or (calls op) (constructors op)) 0
+        (or (= op 'pusha) (= op 'sig)) :unknown
+        (and pushed (number? depth)) (+ depth pushed)
+        depth))
+    (each succ (row :successors)
+      (def before (heights succ))
+      (unless (or (= before after) (= before :unknown))
+        (put heights succ (if (nil? before) after :unknown))
+        (array/push work succ))))
+  heights)

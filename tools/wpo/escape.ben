@@ -4,11 +4,11 @@
 (import ./ssa)
 (import ./provenance)
 (import ./call-targets :as targets)
+(import ./stack-heights :as stack)
 
-(def- push-counts '{push 1 push2 2 push3 3})
-(def- calls '{call true tcall true callk true calli true call1 true})
-(def- constructors '{mkarr true mkbuf true mkstr true mkstu true
-                      mktab true mktup true mkbtp true mkscr true})
+(def- push-counts stack/push-counts)
+(def- calls stack/calls)
+(def- constructors stack/constructors)
 (def- allocations '{mkarr true mktup true mkbtp true})
 (def- moves '{movn true movf true})
 (def- read-ops '{get true geti true in true inim true len true})
@@ -41,32 +41,6 @@
                   (case (mod word 128) 64 true 69 true 70 true false))
         (put out pc :unknown))))
   out)
-
-(defn- stack-heights [rows]
-  # Track the pending argument count, which supplies constructor arity.
-  # A PC can change from unseen to exact to unknown, at most two visits
-  # to each successor. An unknown height can be reset by a stack consumer.
-  (def heights (array/new-filled (length rows) nil))
-  (def work @[0])
-  (put heights 0 0)
-  (while (not (empty? work))
-    (def pc (array/pop work))
-    (def row (rows pc))
-    (def op (row :op))
-    (def depth (heights pc))
-    (def pushed (push-counts op))
-    (def after
-      (cond
-        (or (calls op) (constructors op)) 0
-        (or (= op 'pusha) (= op 'sig)) :unknown
-        (and pushed (number? depth)) (+ depth pushed)
-        depth))
-    (each succ (row :successors)
-      (def before (heights succ))
-      (unless (or (= before after) (= before :unknown))
-        (put heights succ (if (nil? before) after :unknown))
-        (array/push work succ))))
-  heights)
 
 (defn- value-facts [d graph flow arity]
   (def constants (get d :constants []))
@@ -243,7 +217,7 @@
 (defn- summarize [d graph flow arity budget depth]
   (def {:rows rows :reachable reachable} graph)
   (def uses (flow :uses))
-  (def heights (stack-heights rows))
+  (def heights (stack/analyze rows))
   (def facts (value-facts d graph flow arity))
   (def call-sites (known-calls d graph flow heights budget depth summarize))
   (def pushes (call-pushes rows call-sites))
@@ -386,7 +360,7 @@
 
 (defn- classify [d graph flow]
   (def rows (graph :rows))
-  (def heights (stack-heights rows))
+  (def heights (stack/analyze rows))
   (def facts (value-facts d graph flow nil))
   (def reads (read-sites rows (flow :uses) heights facts))
   (def call-sites (allocation-calls d graph flow heights facts))

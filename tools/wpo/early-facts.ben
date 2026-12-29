@@ -241,7 +241,22 @@
     (byte-length-kinds ta) (with-common-length {:type ta} a b)
     {:type ta}))
 
-(defn- length-result [receiver]
+(defn length-receiver
+  `Shallow VM constant fact for slot SSA. Never traverse a tuple or
+   inspect a mutable container's current count.`
+  [value]
+  (def kind (unless (abstract? value) (type value)))
+  (cond
+    (not (length-kinds kind)) top
+    (not vm-length) {:type kind}
+    (= kind :tuple) {:type kind :shape {:length (vm-length value)}}
+    (byte-length-kinds kind) {:type kind :exact-length (vm-length value)}
+    {:type kind}))
+
+(defn length-result
+  `Normal result of a verified LEN instruction or trusted builtin call.
+   The receiver fact does not justify skipping evaluation or dispatch.`
+  [receiver]
   # bender_lengthv reads a built-in receiver's int32 length/count. An
   # abstract receiver can instead call a method returning an arbitrary value.
   # Mutable containers supply neither an exact count nor a reusable read.
