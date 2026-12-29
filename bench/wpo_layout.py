@@ -164,7 +164,7 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
         guards = len(re.findall(rb"int index\d+ = nx_loop_array_index\(", source))
         reused = source.count(b"WPO loop array reused index guard at PC ")
         frames = source.count(b"/* WPO loop array local frame */")
-        views = source.count(b"bender_native_poll_visible(&loop_view, 1)")
+        views = source.count(b"bender_native_view_poll(&loop_view)")
         require(views == int(arm == "view"), (label, "poll view selection", views))
         require(frames == int(arm in ("local", "view")), (label, "local frame selection", frames))
         if indexed:

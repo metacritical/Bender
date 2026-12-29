@@ -62,7 +62,7 @@ def check(work):
             raise RuntimeError(f"Expected both fixtures to be admitted in {mode}:\n{output}")
         source = (lane / "image-native/native.c").read_text()
         assert source.count("/* WPO loop array local frame */") == 2 * int(local_frame)
-        assert source.count("bender_native_poll_visible(&loop_view, 1)") == 3 * int(view)
+        assert source.count("bender_native_view_poll(&loop_view)") == 3 * int(view)
 
         probe = lane / "probe"
         macros = [f"-D{name.upper()}_{member.upper()}=nx_{ident}_{member}"
