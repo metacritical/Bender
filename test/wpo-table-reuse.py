@@ -28,6 +28,9 @@ def check(work):
 
     expected = {mode: run(CLI, "--no-jit", FIXTURE, mode).stdout for mode in MODES}
     assert expected == {mode: f"{mode} ok\n".encode() for mode in MODES}, expected
+    run(CLI, "--no-jit", "-e", "(import ./tools/jit-executor-unit :as unit) "
+        "(assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))",
+        BENDER_WPO_TABLE_REUSE="1")
 
     generated = {}
     for name, switch in (("default", {}), ("off", {"BENDER_WPO_TABLE_REUSE": "0"}),
@@ -54,7 +57,8 @@ def check(work):
             for mode in MODES:
                 forced = run(image, mode, BENDER_NATIVE_FORCE_DEOPT="1")
                 assert forced.stdout == expected[mode] and MARKER not in forced.stderr, mode
-                verified = run(image, mode, BENDER_HEAP_VERIFY="1", BENDER_GC_VERIFY="1")
+                verified = run(image, mode, BENDER_HEAP_VERIFY="1", BENDER_GC_VERIFY="1",
+                               BENDER_GC_VERIFY_OLD_HOLDERS="1")
                 assert verified.stdout == expected[mode], mode
 
     assert generated["default"] == generated["off"], "explicit off changed default native code"

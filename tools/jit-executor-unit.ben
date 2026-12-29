@@ -25,7 +25,8 @@
   (each name ["BENDER_NATIVE_PC0_ENTRY" "BENDER_NATIVE_MAIN_REGION"
               "BENDER_NATIVE_TVEC" "BENDER_NATIVE_TVEC_REGION"
               "BENDER_NATIVE_NUMERIC_LOOP" "BENDER_NATIVE_SCALAR_LOOP"
-              "BENDER_NATIVE_DIVIDE" "BENDER_NATIVE_KNOWN_CALL"]
+              "BENDER_NATIVE_DIVIDE" "BENDER_NATIVE_KNOWN_CALL"
+              "BENDER_WPO_TABLE_REUSE" "BENDER_WPO_S32_FLOW" "BENDER_WPO_F64_FLOW"]
     (check (not= "1" (os/getenv name)) :unsupported-configuration))
   (check (and lx/eq-identity-on
               (= "1" (os/getenv "BENDER_NATIVE_TUPLE_READ" "1"))

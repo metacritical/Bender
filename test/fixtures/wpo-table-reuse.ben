@@ -31,8 +31,11 @@
     (do
       (def old @{"counter" false})
       (gccollect)
+      (assert ((debug/page-info old) :old-object))
       (install-value! old key)
-      (gccollect)
+      # A second major would hide a missing remembered-set barrier.
+      (debug/collect-fiber (fiber/current))
+      (debug/collect-fiber (fiber/current))
       (assert (deep= (get old key) @["new" @{:child 19}])))
 
     "fallback"
