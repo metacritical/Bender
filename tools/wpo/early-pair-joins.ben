@@ -1,0 +1,159 @@
+# AI-authored scalar replacement proof for closed, acyclic pair-valued joins.
+(import ./early-verify :as verifier)
+(import ./early-lifetime-cfg :as cfg)
+(import ./early-facts :as semantic)
+
+(def- forwards {:bind true :read true :move true})
+(def- local-uses {:phi-use true :mixed-alias true :projection true})
+(def- graph-fields {:path true :source true :blocks true :values true})
+(def- block-fields {:id true :succ true})
+(def- recipe-fields
+  {:id true :block true :op true :type true :args true :pc true :line true :column true
+   :preds true :name true :binding true})
+(def- row-fields
+  (merge recipe-fields {:index true :literal true :owner-path true :child-path true
+                        :inline-path true :inline-id true :call-site true}))
+
+(defn- need [ok reason]
+  (unless ok (error reason)))
+
+(defn- known-record? [record fields]
+  (and (struct? record) (nil? (struct/getproto record))
+       (<= (length record) (length fields)) (all fields (keys record))))
+
+(defn- safe-origin? [report path id args]
+  (def {:class class :loop loop-lifetime :requirements requirements}
+    (get-in report [:origins [path id]]))
+  (def facts (get-in report [:solution :facts]))
+  (and (= class :local-ssa) (= loop-lifetime :outside-loop)
+       (all local-uses requirements)
+       (all |(semantic/hash-safe-type? (get-in facts [[path $] :type])) args)))
+
+(defn- exact-local-origins? [report path id origins]
+  (def value (get-in report [:solution :values [path id]]))
+  (and (= :local (value :escape)) (false? (value :materialize))
+       (false? (value :unknown-alias?))
+       (= (value :aliases) (tuple #@(map |[path $] origins)))))
+
+(defn- prove [graph uses report]
+  (def {:path path :blocks blocks :values rows} graph)
+  (need (and (<= (length blocks) 128) (<= (length rows) 1024)
+             (known-record? graph graph-fields) (tuple? path)
+             (or (nil? (graph :source)) (string? (graph :source)))
+             (all |(known-record? $ block-fields) blocks))
+        :pair-join-shape)
+  (var fuel 32768)
+  (defn spend [amount]
+    (-= fuel amount)
+    (need (>= fuel 0) :pair-join-budget))
+  (def control (cfg/prepare graph spend))
+  (need (not (some |(cfg/in-loop? control ($ :id)) blocks)) :pair-join-cycle)
+
+  (def lineages @{})
+  (def pairs @[])
+  (def joins @[])
+  (def aliases @[])
+  (each row rows
+    (need (known-record? row row-fields) :pair-join-shape)
+    (def {:id id :op op :args args} row)
+    (spend (+ 1 (length args)))
+    (def origins
+      (cond
+        (= op :pair)
+        (do
+          (need (< (length pairs) 16) :pair-join-budget)
+          (need (safe-origin? report path id args) :pair-join-lifetime)
+          (array/push pairs row)
+          [id])
+        (and (= op :phi) (some lineages args))
+        (do
+          (need (and (= 2 (length args)) (all |(and (< $ id) (lineages $)) args))
+                :pair-join-inputs)
+          (array/push joins row)
+          (sort (distinct (array/concat @[] (lineages (args 0)) (lineages (args 1))))))
+        (and (forwards op) (= 1 (length args)) (lineages (args 0)))
+        (do
+          (need (< (args 0) id) :pair-join-inputs)
+          (array/push aliases row)
+          (lineages (args 0)))))
+    (when origins
+      (spend (length origins))
+      (need (and (known-record? row recipe-fields) (tuple? args)
+                 (or (nil? (row :name)) (symbol? (row :name)))
+                 (or (nil? (row :binding)) (number? (row :binding)))
+                 (if (= op :phi) (tuple? (row :preds)) (nil? (row :preds))))
+            :pair-join-shape)
+      (need (exact-local-origins? report path id origins) :pair-join-aliases)
+      (put lineages id origins)))
+  # One closed group per graph. The last join connects all constructors,
+  # so a successful result cannot overlap a separate ordinary pair plan.
+  (need (and (<= 2 (length pairs)) (not (empty? joins))
+             (= (length pairs) (length (lineages ((last joins) :id)))))
+        :pair-join-group)
+
+  (var joined-projection false)
+  (eachp [id origins] lineages
+    (each link (uses id)
+      (spend 1)
+      (def user (rows (link :value)))
+      (def op (user :op))
+      (cond
+        (= op :pair-get)
+        (when (> (length origins) 1) (set joined-projection true))
+        (and (or (forwards op) (= op :phi)) (lineages (user :id))) nil
+        (error :pair-join-use))))
+  (need joined-projection :pair-join-projection)
+  {:lineages lineages :pairs pairs :joins joins :aliases aliases})
+
+(defn- apply-plan [graph plan]
+  (def rows (graph :values))
+  (def lineages (plan :lineages))
+  (def ids @{})
+  (def fields @{})
+  (var next-id 0)
+  (eachp [id row] rows
+    (cond
+      (not (lineages id)) (do (put ids id next-id) (++ next-id))
+      (= :phi (row :op)) (do (put fields id [next-id (inc next-id)]) (+= next-id 2))))
+
+  (def out (array/new next-id))
+  (eachp [id row] rows
+    (def {:op op :args args} row)
+    (cond
+      (= op :pair)
+      (put fields id (tuple #@(map ids args)))
+      (and (= op :phi) (lineages id))
+      (for field 0 2
+        (def inputs (tuple #@(map |((fields $) field) args)))
+        (array/push out (assoc (dissoc row :binding :name)
+                              :id ((fields id) field) :type :any :args inputs)))
+      (lineages id)
+      (put fields id (fields (args 0)))
+      (and (= op :pair-get) (lineages (args 0)))
+      (array/push out (assoc (dissoc row :index) :id (ids id) :op :move
+                            :args [((fields (args 0)) (row :index))]))
+      (array/push out (assoc row :id (ids id) :args (tuple #@(map ids args))))))
+  (def rewritten (assoc graph :values (tuple #@out)))
+  (need ((verifier/verify rewritten) :ok) :pair-join-output)
+
+  (def recovery @[])
+  (each pair (plan :pairs)
+    (def origin (pair :id))
+    (defn contributes? [row] (has-value? (lineages (row :id)) origin))
+    (def aliases (tuple #@(filter contributes? (plan :aliases))))
+    (def joins
+      (map |{:original $ :fields (fields ($ :id))}
+           (filter contributes? (plan :joins))))
+    (array/push recovery
+      (assoc pair :path (graph :path) :source (graph :source)
+                  :args (fields origin) :aliases aliases :joins (tuple #@joins))))
+  {:graph rewritten :recovery (tuple #@recovery)})
+
+(defn rewrite-graph
+  `Try one verified graph using the lifetime report for its current batch.
+   Return the verified scalar graph and its recipes together, or nil.`
+  [graph checked report]
+  (def rows (graph :values))
+  (when (and (some |(= :phi ($ :op)) rows) (some |(= :pair ($ :op)) rows))
+    (try (apply-plan graph (prove graph (checked :uses) report))
+      ([_] nil))))

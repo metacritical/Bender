@@ -4,6 +4,7 @@
 (import ./early-lifetime :as lifetime)
 
 (def- forwards {:bind true :read true :move true})
+(def- join-file (string (module/expand-path "early-pair-joins.ben" ":cur:/:all:")))
 
 (defn- need [ok reason]
   (unless ok (error reason)))
@@ -57,9 +58,14 @@
     (when (and valid (= cursor (length aliases)) (or (not (empty? projections)) (not (empty? calls))))
       {:aliases aliases :projections projections :calls calls :pair pair})))
 
-(defn- rewrite-graph [graph recovery report]
+(defn- rewrite-graph [graph recovery report rewrite-joins]
   (def checked (verifier/verify graph))
   (need (checked :ok) (checked :reason))
+  (when rewrite-joins
+    (def joined (rewrite-joins graph checked report))
+    (when joined
+      (array/concat recovery (joined :recovery))
+      (break (joined :graph))))
   (def path (graph :path))
   (def rows (graph :values))
   (def deleted @{})
@@ -132,7 +138,10 @@
    the two element IDs in the output graph, in construction order. For
    discarded arguments, :placeholder is the new nil value's ID and :calls
    holds the original call rows, their output IDs and replaced operand
-   positions. These are semantic recipes, not native recovery maps.`
+   positions. With BENDER_WPO_PAIR_JOINS=1, a closed group of pair-valued
+   joins can use two scalar phis per join. Its recipes also hold :joins,
+   each with the :original phi row and its two output :fields IDs.
+   These are semantic recipes, not native recovery maps.`
   [batch solution]
   (try
     (do
@@ -149,7 +158,12 @@
       (def rewritten
         (if (or (not report) (not (report :ok)) (unmodeled-entry? batch (report :solution)))
           batch
-          (map |(if ($ :refusal) $ (rewrite-graph $ recovery report)) batch)))
+          (do
+            # Loading the optional proof on the default path would consume
+            # gensyms while compiling its macros.
+            (def rewrite-joins (when (= "1" (os/getenv "BENDER_WPO_PAIR_JOINS"))
+                                 (module/value (require join-file) 'rewrite-graph)))
+            (map |(if ($ :refusal) $ (rewrite-graph $ recovery report rewrite-joins)) batch))))
       {:ok true :batch (tuple #@rewritten) :count (length recovery)
        :recovery (tuple #@recovery)})
     ([reason] {:ok false :reason (if (keyword? reason) reason :pair-input)})))
