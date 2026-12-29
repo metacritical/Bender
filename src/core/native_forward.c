@@ -149,13 +149,8 @@ BenderFunction *bender_native_forward_enter(BenderFiber *f, BenderFuncDef *d,
     if (fn->def != child || (fn->gc.flags & BENDER_FUNCFLAG_TRACE) || child->native_code ||
             !native_forward_pushes_match(code, child->arity, slots, f->data + f->stackstart))
         return NULL;
-    /* The VM would probe the child at tail-frame entry. Look up the same
-     * unique match without attaching it or advancing its attempt generation. */
-    BenderNativeRegistrySnapshot snapshot = bender_native_registry_snapshot(child);
-    /* The saturated generation cannot distinguish further publication. */
-    if (snapshot.unique || snapshot.generation == UINT32_MAX) return NULL;
-    *generation = snapshot.generation;
-    return fn;
+    /* Leave any potential child executor to the VM's own attach probe. */
+    return bender_native_child_unclaimed(child, generation) ? fn : NULL;
 #else
     (void)f; (void)d; (void)code; (void)pc; (void)generation;
     return NULL;

@@ -154,6 +154,16 @@ int main(void) {
     assert(bender_native_try_attach(&frame.child));
     assert(frame.child.native_code == &child_code && probe(&frame, &generation) == NULL);
 
+    /* A second publication makes the match ambiguous. A fresh child with
+     * no attachment must still defer, even after a failed VM lookup. */
+    ForwardFrame other = {0};
+    init_frame(&other);
+    bender_vm.fiber = &other.fiber;
+    assert(bender_native_register(&parent_fn, &forward.code));
+    bender_native_registry_add(&child_code);
+    assert(!bender_native_try_attach(&other.child));
+    assert(!other.child.native_code && probe(&other, &generation) == NULL);
+
     bender_vm.fiber = NULL;
     bender_deinit();
     return 0;

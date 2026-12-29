@@ -409,6 +409,21 @@ static uint64_t native_def_key(const BenderFuncDef *d) {
                             d->constants_length, d->bytecode);
 }
 
+/* AI-authored: forwarding only needs proof of absence. Never construct the
+ * registry-sized candidate array on a possibly deep native stack. Defer to
+ * ordinary lazy attachment even on a collision or an ambiguous key. */
+int bender_native_child_unclaimed(const BenderFuncDef *child, uint32_t *generation) {
+    uint64_t key = native_def_key(child);
+    uint32_t bucket = (uint32_t)key & (BENDER_NATIVE_REGISTRY_BUCKETS - 1);
+    registry_lock();
+    int clear = !native_registry_poison && native_registry_gen != UINT32_MAX;
+    for (int32_t i = native_registry_buckets[bucket] - 1; clear && i >= 0; i = native_registry_chain[i])
+        if (native_registry_keys[i] == key) clear = 0;
+    if (clear) *generation = native_registry_gen;
+    registry_unlock();
+    return clear;
+}
+
 /* Cheap prefilter before whole-definition validation. */
 static int native_shape_prefilter(const BenderFuncDef *d, const BenderNativeCode *n) {
     return d->bytecode_length == n->length && d->slotcount == n->slotcount &&

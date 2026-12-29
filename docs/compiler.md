@@ -388,7 +388,7 @@ physical backend requires supported little-endian AArch64. The
 | Build-time switch | What it selects |
 |---|---|
 | `BENDER_WPO_AOT_MACHINE=1` | Try a machine C body at PC zero in an eligible registered executor. It handles a fixed-arity, call-free scalar loop with one numeric return. The public frame stays boxed. |
-| `BENDER_WPO_AOT_FORWARD=1` | With `--wpo`, try a linked machine C body at a fixed-arity tail call to its sole fresh, capture-free lexical child. Closure allocation and argument pushes still run in the VM. Exact definitions, boxed arguments, GC, FP and poll guards must pass. Active V2 frame tracking or an attached or uniquely matchable child executor leaves the original tail call to the VM. |
+| `BENDER_WPO_AOT_FORWARD=1` | With `--wpo`, try a linked machine C body at a fixed-arity tail call to its sole fresh, capture-free lexical child. Closure allocation and argument pushes still run in the VM. Exact definitions, boxed arguments, GC, FP and poll guards must pass. Active V2 frame tracking, an attached child executor or any matching child registry key leaves the original tail call to the VM. |
 | `BENDER_WPO_AOT_MACHINE_ARM64=1` | With `BENDER_WPO_AOT_MACHINE=1`, try the physical AArch64 backend for the same loop on supported Clang targets. It uses Bender's register allocator and the poll view. Keep machine C if physical lowering or the target check declines. |
 | `BENDER_WPO_MACHINE_NAN_CHAIN=1` | Coalesce verified NaN guards within straight-line arithmetic in machine C and physical AArch64 code. The retained guard still runs before the value can be observed. |
 | `BENDER_WPO_MACHINE_COPIES=1` | Try raw copy propagation before physical AArch64 AOT register assignment; use the original lowering if the folded body cannot be emitted. |
