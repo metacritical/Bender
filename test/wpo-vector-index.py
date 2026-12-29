@@ -38,13 +38,13 @@ def qualify(work, baseline):
                                f"{result.stderr.decode(errors='replace')[-6000:]}")
         return result
 
-    def build(name, value=None, source_cli=cli, tools=ROOT / "tools"):
+    def build(name, value=None, source_cli=cli, tools=ROOT / "tools", source=FIXTURE, spec="1"):
         exe = work / name
-        settings = dict(WPO, BENDER_WPO_SPEC="1", BENDER_WPO_TVEC_BOUNDS="0",
+        settings = dict(WPO, BENDER_WPO_SPEC=spec, BENDER_WPO_TVEC_BOUNDS="0",
                         BENDER_TOOLS=str(tools))
         if value is not None:
             settings[SWITCH] = value
-        run(source_cli, "--aot", FIXTURE, *AOT_FLAGS, "--native-telemetry",
+        run(source_cli, "--aot", source, *AOT_FLAGS, "--native-telemetry",
             "--ldflags", "-DBENDER_NATIVE_LOOP_STRIP_PROBE", "-o", exe, **settings)
         native = work / (name + "-native")
         code = (native / "native.c").read_bytes()
@@ -60,6 +60,23 @@ def qualify(work, baseline):
         reference = build("reference", source_cli=baseline / "build/bender",
                           tools=baseline / "tools")
         assert off[2:] == reference[2:], "disabled emission differs from baseline"
+        # The image compiler shares the VM's symbol counter with the analysis
+        # modules. Compare an ordinary typed, macro-using input as well as the
+        # explicit Spec fixture, using the same interpreter for both counters.
+        ordinary = ROOT / "test/fixtures/wpo-vector-variants.ben"
+        local = build("plain", "0", source=ordinary, spec="0")
+        prior = build("prior", source_cli=baseline / "build/bender", tools=baseline / "tools",
+                      source=ordinary, spec="0")
+        assert local[2:] == prior[2:], "ordinary typed emission differs from baseline"
+        assert run(local[0]).stdout == run(prior[0]).stdout == b"alternating layouts ok\n"
+
+        def counter(tree):
+            code = ('(def root (os/getenv "BENDER_TOOLS")) '
+                    '(def d (require (string root "/native-loop-strip"))) '
+                    '(def m (require (string root "/native-typed-arrays"))) (print (gensym))')
+            return run(cli, "--no-jit", "-e", code, BENDER_WPO_SPEC="0", BENDER_TOOLS=str(tree / "tools")).stdout
+
+        assert counter(ROOT) == counter(baseline), "typed analysis shifted subsequent generated symbols"
     assert b"tvec index shadow" not in off[2]
     on = build("on", "1")
     source = FIXTURE.read_text()
