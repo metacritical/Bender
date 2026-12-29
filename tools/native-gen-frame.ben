@@ -179,7 +179,7 @@
       (= op 'mkarr) (gen-alloc/emit-make out k (get ins 1) 'mkarr)
       (= op 'mktup) (gen-alloc/emit-make out k (get ins 1) 'mktup)
       (get calls k) (emit-call-op out k ins (get calls k) variant ctx)
-      (if (gen-ops/emit-op out d k ins (ctx :store-gc-sensitive)) nil
+      (if (gen-ops/emit-op out d k ins (ctx :store-gc-sensitive) (ctx :table-reuse)) nil
         (out "NX_BOUNDARY(" (s k) "); /* unsupported op */")))
     (++ k))
   # Control must not fall off the end of the body.

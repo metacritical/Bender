@@ -31,6 +31,7 @@ def main():
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("BENDER_", "JANET_", "WPO_", "MAKEFLAGS", "MFLAGS"))}
     env["XDG_CACHE_HOME"] = str(out / "cache")
+    (out / "cache").mkdir()
     env["SPEC_RESULTS"] = str(out)
     commands = []
 

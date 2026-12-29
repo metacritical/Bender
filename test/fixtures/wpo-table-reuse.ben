@@ -7,12 +7,16 @@
     (++ i))
   (get table key))
 
+(defn replace-one! [table key value]
+  (def previous (get table key))
+  (put table key value)
+  previous)
+
 (defn replace! [table key value n]
   (var previous nil)
   (var i 0)
   (while (< i n)
-    (set previous (get table key))
-    (put table key value)
+    (set previous (replace-one! table key value))
     (++ i))
   previous)
 

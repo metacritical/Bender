@@ -38,7 +38,7 @@
   (when-let [hooks (dyn :native-record-sst)]
     ((hooks which) d k ins)))
 
-(defn- emit-get [out d k ins a c z]
+(defn- emit-get [out d k ins a c z reuse]
   (out "{ Bender nxds_ = s[" (s c) "]; Bender nxkey_ = s[" (s z) "];")
   (when-let [rec (record-arm :get d k ins)]
     (out rec)
@@ -63,6 +63,7 @@
   (out "    } else s[" (s a) "] = bender_wrap_nil();")
   (out "  } else {")
   (out "    Bender nxout_;")
+  (if reuse ((reuse :get) out k a))
   (out "    if (bender_native_table_get_fast(nxds_, nxkey_, &nxout_)) s[" (s a) "] = nxout_;")
   (out "    else NX_BOUNDARY(" (s k) ");")
   (out "  } }"))
@@ -101,9 +102,10 @@
 # barrier), buffer byte store and existing-key table store; growth, insertion
 # and every error exit before any mutation. The PC is committed first so a
 # strict-heap barrier panic reports this instruction.
-(defn- emit-put [out k a c z key-expr val-expr rec any-table?]
+(defn- emit-put [out k a c z key-expr val-expr rec any-table? &opt reuse]
   (out "{ Bender nxds_ = s[" (s a) "]; Bender nxkey_ = " key-expr "; Bender nxval_ = " val-expr ";")
   (out "  bender_native_set_pc_inline(f, d->bytecode + " (s k) ");")
+  (if reuse ((reuse :put) out k))
   (when rec (out rec))
   (out (if rec "  if (!nxrh_ && !NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&"
          "  if (!NX_ARRAY_PUT(nxds_, nxkey_, nxval_ NX_COMMIT_NONE) &&"))
@@ -139,7 +141,7 @@
 (def- push-widths '{push 1 push2 2 push3 3})
 
 # Lower one non-call op. Returns true when handled.
-(defn emit-op [out d k ins &opt store-gc-sensitive]
+(defn emit-op [out d k ins &opt store-gc-sensitive reuse]
   (def op (bc/canonical-op (ins 0)))
   (def a (get ins 1))
   (def c (get ins 2))
@@ -177,9 +179,9 @@
     (= op 'len) (do (emit-len out k a c) true)
     (= op 'in) (do (emit-in out k a c z false) true)
     (= op 'inim) (do (emit-in out k a c z true) true)
-    (= op 'get) (do (emit-get out d k ins a c z) true)
+    (= op 'get) (do (emit-get out d k ins a c z reuse) true)
     (= op 'geti) (do (emit-geti out k a c z) true)
-    (= op 'put) (do (emit-put out k a c z (string "s[" c "]") (string "s[" z "]") (record-arm :put d k ins) true) true)
+    (= op 'put) (do (emit-put out k a c z (string "s[" c "]") (string "s[" z "]") (record-arm :put d k ins) true reuse) true)
     (= op 'puti) (do (emit-put out k a c z (string "bender_wrap_integer(" z ")") (string "s[" c "]") nil false) true)
     # Pushes write the argument stack directly, where the bytecode would put
     # them; capacity and maxstack are checked first and a short stack exits at
