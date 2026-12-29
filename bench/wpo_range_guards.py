@@ -12,6 +12,7 @@ import subprocess
 import time
 
 from wpo_spec_layout import FORCED, GAME, ROOT, SIZES, checked_output, sha256
+import wpo_prefix_guards as prefix
 
 
 BASE = "59b11d6718a9ba1be0d276eb8cb99cca72d8b820"
@@ -203,6 +204,8 @@ def run(out, name, env, revision, arms, comparator, *, arm_settings=None, verify
     for arm in arms:
         root = out / arm
         tools = dict(emitter=root / EMITTER, integer=root / INTEGER)
+        if comparator is prefix.compare_prefixes:
+            tools["bounds"] = root / prefix.MODULE
         tool_digests = {key: digest(path) for key, path in tools.items()}
         command = [CLI, "build", source, "--wpo", "--no-incremental", "--no-jit",
                    "--no-pgo", "-o", work / arm]
@@ -222,7 +225,7 @@ def run(out, name, env, revision, arms, comparator, *, arm_settings=None, verify
         launch(arm, large)
     sites = report["sites"] = comparator(*(code[a] for a in arms))
     if not sites:
-        print(name, "no speculative range sites; unscored", flush=True)
+        print(name, "no changed guard sites; unscored", flush=True)
         return report
     if verify_probes is not None:
         report["probes"] = {}
@@ -262,6 +265,7 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--shift", action="store_true", help="compare FP-safe mask and shift guards")
     modes.add_argument("--decode", action="store_true", help="compare shift checks with direct integer decoding")
+    modes.add_argument("--prefix", action="store_true", help="compare speculative array prefix tests")
     args = parser.parse_args()
     out = args.out.resolve()
     revision = git("rev-parse", "HEAD").decode().strip()
@@ -289,6 +293,9 @@ def main():
                                      for arm in arms},
                        verify_probes=verify_decode_probes)
     else:
+        if args.prefix:
+            base, module, comparator = prefix.BASE, prefix.MODULE, prefix.compare_prefixes
+            options = dict(verify_probes=prefix.verify_probes)
         (out / arms[0] / module).write_bytes(git("show", base + ":" + module))
     report = dict(revision=revision, previous_emitter=base, replaced_module=module, compiler=version,
                   cli=digest(CLI), library=digest(ROOT / "build/libbender.a"), workloads={})

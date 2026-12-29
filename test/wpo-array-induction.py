@@ -98,7 +98,7 @@ def qualify(work, commit_probe=False, decode=False):
                 f"-DBENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE={barrier}", *defines,
                 "-I", ROOT / "build", "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
                 "-iquote", ROOT / "src/core", "-I", native, SOURCE.with_name("wpo-array-induction-live.c"),
-                 ROOT / "build/libbender.a", *libs, "-o", probe)
+                ROOT / "build/libbender.a", *libs, "-o", probe)
             print(run(probe, definition, BENDER_QUANTUM_REFILL="0").stdout.decode().strip())
     # No WPO must suppress the experiment even when the caller opts in.
     run(CLI, "build", SOURCE, "--production", "--no-wpo", "--no-pgo", "--no-jit",

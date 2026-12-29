@@ -381,6 +381,13 @@ element after any earlier writes. Run `make clean`, then
 `make -j6 NATIVE_EXECUTORS=1 all` and
 `./build/bender --no-jit test/suite-wpo-nest.ben` with a C compiler
 on macOS arm64 for the linked floating-point and mutation checks.
+For the matched application comparison, use
+`make NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--prefix --out ../prefix-run"`
+with a fresh destination. The control substitutes only the bounds
+emitter from `1449bd497`. Generated C must match except for those
+guard expressions. Both arms must also complete equal, positive
+numbers of unchecked reads in each changed strip on both input sizes.
+Applications with no changed guard are checked and left unscored.
 
 The AI-authored [linked-copy experiment](../benchmarks.md#using-the-jit-inside-a-native-executor)
 confirmed simultaneous JIT execution and trained native decisions in an

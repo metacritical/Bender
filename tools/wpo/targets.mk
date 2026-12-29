@@ -101,6 +101,7 @@ bench-wpo-storage: $(NATIVE_TEST_RUNTIME)
 .PHONY: bench-wpo-range-guards test-wpo-range-decode
 test-wpo-range-decode: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/test_wpo_range_guards.py
+	$(PYTHON) -B bench/test_wpo_prefix_guards.py
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-native-spec-integral.ben
 	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-array-induction.py --decode $(if $(NATIVE_COMMIT_PROBE),--commit-probe)
 
