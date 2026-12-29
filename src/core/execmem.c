@@ -9,6 +9,7 @@
 #if defined(BENDER_JIT_LOOP_PROBE) && defined(__APPLE__) && defined(BENDER_DIRECT_ARM64) && defined(__clang__)
 #include "fiber.h"
 #include "gc.h"
+#include "gc_fast.h"
 #endif
 #include "native_registry_internal.h"
 #endif
@@ -72,6 +73,15 @@ BENDER_API void bender_auto_jit_bind_loop(BJEntry owner, BJLoop loop) {
 #if defined(__APPLE__) && defined(BENDER_DIRECT_ARM64) && defined(__clang__)
 volatile BenderAtomicInt bender_jit_indexed_enabled;
 volatile BenderAtomicInt bender_jit_capture_bound_enabled;
+volatile BenderAtomicInt bender_jit_array_copy_enabled;
+
+/* Direct JIT eligibility already excludes opcode, site and GC pressure
+ * instrumentation. Check the linked runtime's overwrite and poll policies. */
+#if !BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE && !defined(BENDER_NO_INTERPRETER_INTERRUPT)
+#define BJ_ARRAY_COPY_SUPPORTED 1
+#else
+#define BJ_ARRAY_COPY_SUPPORTED 0
+#endif
 
 BENDER_API void bender_auto_jit_enable_indexed(BJEntry owner) {
     if (owner && bender_vm.auto_jit_entry == owner && bender_vm.auto_jit_loop &&
@@ -84,6 +94,58 @@ BENDER_API void bender_auto_jit_enable_capture_bound(BJEntry owner) {
         bender_execmem_permitted())
         bender_atomic_store_release(&bender_jit_capture_bound_enabled, 1);
 }
+
+BENDER_API void bender_auto_jit_enable_array_copy(BJEntry owner) {
+    if (BJ_ARRAY_COPY_SUPPORTED && owner && bender_vm.auto_jit_entry == owner &&
+        bender_vm.auto_jit_loop && bender_execmem_permitted())
+        bender_atomic_store_release(&bender_jit_array_copy_enabled, 1);
+}
+
+static BenderArray *execmem_copy_array(Bender value, int32_t end) {
+    if (!bender_checktype(value, BENDER_ARRAY)) return NULL;
+    BenderArray *array = bender_unwrap_array(value);
+    if (!array || bender_gc_type(&array->gc) != BENDER_MEMORY_ARRAY ||
+        end > array->count || array->count > array->capacity || !array->data ||
+        (uintptr_t)array->data % _Alignof(Bender)) return NULL;
+    return array;
+}
+
+/* Only the callable-array fast path and the existing-slot PUT are replaceable.
+ * The arrays own their live storage (inline or separate), rooted by the
+ * current frame, and no allowed instruction can invoke code or grow them. */
+BENDER_API BenderFiber *bender_auto_jit_array_copy_arrays(Bender *frame, Bender src, Bender dst,
+                                                         int32_t end, BenderArray **arrays) {
+    if (!BJ_ARRAY_COPY_SUPPORTED || !bender_atomic_load_relaxed(&bender_jit_array_copy_enabled) ||
+        !bender_execmem_permitted() || bender_vm.sandbox_flags || bender_vm.profile_table ||
+        bender_native_force_deopt || end <= 0 || end == INT32_MAX || !arrays) return NULL;
+    BenderFiber *fiber = bender_vm.fiber;
+    if (!fiber || !fiber->data || fiber->frame < BENDER_FRAME_SIZE ||
+        fiber->frame >= fiber->capacity || frame != fiber->data + fiber->frame ||
+        fiber->stack_overflowed || fiber->stacktop != fiber->stackstart ||
+        fiber->stacktop >= fiber->maxstack ||
+        (fiber->flags & (BENDER_FIBER_BREAKPOINT | BENDER_FIBER_RESUME_NO_USEVAL))) return NULL;
+    BenderFunction *func = bender_stack_frame(frame)->func;
+    if (!func || !func->def || (func->gc.flags & BENDER_FUNCFLAG_TRACE)) return NULL;
+#ifdef BENDER_NATIVE_EXECUTORS
+    const BenderFuncDef *d = func->def;
+    if (bender_native_work_counting || d->native_code ||
+        (bender_vm.native_gate && d->native_attach_gen != bender_native_registry_generation_hint()))
+        return NULL;
+#endif
+    BenderArray *source = execmem_copy_array(src, end), *destination = execmem_copy_array(dst, end);
+    if (!source || !destination) return NULL;
+    uintptr_t from = (uintptr_t)source->data, to = (uintptr_t)destination->data;
+    size_t bytes = (size_t)end * sizeof(Bender);
+    /* The same array is safe: a store only rewrites the element just read.
+     * Distinct runtime-owned backings must not overlap in the live range. */
+    if (from > UINTPTR_MAX - bytes || to > UINTPTR_MAX - bytes ||
+        (source != destination && from < to + bytes && to < from + bytes) ||
+        bender_native_gc_due()) return NULL;
+    arrays[0] = source;
+    arrays[1] = destination;
+    return fiber;
+}
+#undef BJ_ARRAY_COPY_SUPPORTED
 
 /* Walk real ancestor links rather than trusting the environment's offset as
  * a frame pointer. Each step must step back over at least a frame header. */

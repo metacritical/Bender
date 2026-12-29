@@ -353,7 +353,9 @@ static void bender_auto_jit_start(void) {
     int (*loop)(const uint32_t *, unsigned, unsigned, Bender *) = all_loops ? aj_loop : NULL;
 #ifdef BENDER_AUTO_JIT_MAC
     const char *vector_update = getenv("BENDER_JIT_VECTOR_UPDATE");
+    const char *array_copy = getenv("BENDER_JIT_ARRAY_COPY");
     aj_vector_update_enabled = vector_update && !strcmp(vector_update, "1");
+    aj_array_copy_enabled = all_loops && array_copy && !strcmp(array_copy, "1");
     if (aj_vector_update_enabled && !all_loops) loop = aj_vector_update_loop;
     if (all_loops) {
         const char *indexed = getenv("BENDER_JIT_INDEXED");
@@ -369,6 +371,7 @@ static void bender_auto_jit_start(void) {
         bender_auto_jit_bind_loop(aj_enter, loop);
 #ifdef BENDER_AUTO_JIT_MAC
         if (aj_indexed_enabled) bender_auto_jit_enable_indexed(aj_enter);
+        if (aj_array_copy_enabled) bender_auto_jit_enable_array_copy(aj_enter);
         if (aj_vector_update_enabled) bender_auto_jit_enable_vector_update(aj_enter);
         if (aj_capture_bound_enabled) bender_auto_jit_enable_capture_bound(aj_enter);
 #endif
