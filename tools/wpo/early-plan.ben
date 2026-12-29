@@ -70,6 +70,7 @@
           (error :standalone-function))
         (def feedback
           (when (or (= "1" (os/getenv "BENDER_WPO_MACHINE_C"))
+                    (= "1" (os/getenv "BENDER_WPO_MACHINE_TAIL"))
                     (= "1" (os/getenv "BENDER_WPO_MACHINE_ARM64_LOOPS")))
             {:build (string (marshal inputs)) :evidence evidence}))
         (def leaf (native/compile-leaf form source-name (fresh-env) true feedback))
@@ -78,6 +79,29 @@
             (assoc plan :key (key-for plan)))
           leaf))
       ([why] {:ok false :reason (if (keyword? why) why :plan)}))))
+
+(defn- training-row [plan f stats calls]
+  (def rows (values stats))
+  (def callers (filter |(= f ($ :func)) rows))
+  (unless (and (= 1 (length callers)) (= calls ((first callers) :calls)))
+    (error :training-identity))
+  (def caller (first callers))
+  (unless (= :machine-c (get-in plan [:guards :inline-tail :backend]))
+    (break caller))
+  # The caller is rooted across profile-stop. Each invocation creates and
+  # tail-calls its sole child once. The child's closure is weak and may be
+  # gone after collection; its definition remains rooted through the caller.
+  (def reference (disasm f))
+  (def child (get-in reference [:defs 0]))
+  (unless (and (= 1 (length (reference :defs))) (not (caller :wpo-dead))
+               (deep= (caller :wpo-words) (reference :bytecode-words)))
+    (error :training-caller))
+  (def matches (filter |(and (= (child :source) ($ :id-source))
+                             (= (get-in child [:sourcemap 0 0]) ($ :id-line))
+                             (deep= (child :bytecode-words) ($ :wpo-words))) rows))
+  (unless (and (= 1 (length matches)) (false? ((first matches) :wpo-dead)))
+    (error :training-child))
+  (first matches))
 
 (defn train
   `Run a trusted standalone machine plan's original VM closure on a sequence
@@ -98,9 +122,7 @@
   (debug/profile-start :wpo-vm)
   (defer (set stats (debug/profile-stop))
     (each args samples (apply f args)))
-  (def matches (filter |(= f ($ :func)) (values stats)))
-  (unless (= 1 (length matches)) (error :training-identity))
-  (def row (first matches))
+  (def row (training-row plan f stats (length samples)))
   (def n (length (row :wpo-words)))
   (unless (and (pos? n) (= (length samples) (row :calls))
                (all nil? (row :calledges)))

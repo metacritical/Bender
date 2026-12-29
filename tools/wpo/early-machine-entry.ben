@@ -5,7 +5,7 @@
 (import ./early-pc-weights :as pc)
 (import ./early-profile-weights :as weights)
 
-(defn profile [batch graph reference feedback captured]
+(defn profile [batch graph reference feedback captured &opt child]
   # Profile the same post-rewrite graph checked against the original body.
   # Discard every hint and cost on any mismatch, even for a single site.
   (try
@@ -13,7 +13,7 @@
       (def evidence (feedback :evidence))
       (unless (and captured (struct? evidence) (= captured (evidence :identity)))
         (break nil))
-      (def observed (pc/observe graph reference (evidence :info)))
+      (def observed (pc/observe graph reference (evidence :info) child))
       (unless (observed :ok) (break nil))
       (def costs (weights/costs batch (feedback :build)
                    (assoc (dissoc observed :ok) :version weights/version :identity captured)))

@@ -8,11 +8,11 @@
 (start-suite)
 
 (def option "BENDER_WPO_MACHINE_TAIL")
-(defn build [text enabled]
+(defn build [text enabled &opt training]
   (def previous (os/getenv option))
   (defer (os/setenv option previous)
     (os/setenv option enabled)
-    (plan/build text [] [])))
+    (plan/build text [] [] training)))
 
 (def source `
 (fn [p x y d]
@@ -59,6 +59,31 @@
 (assert (string/find "machine_fn_1(run, depth + 1" (branch :c)))
 (assert (string/find "ssa_child_ok(def->defs[0])" (branch :c)))
 (assert (plan/compatible? branch source [] []))
+
+# Only the child has a conditional PC. Profile-stop may collect its fresh
+# closure; the caller roots the verified definition throughout training.
+(debug/profile-stop)
+(def hot (plan/train loops [[400 4 1] [127 6 1]]))
+(def cold (plan/train loops (array/new-filled 80 [0 7 1])))
+(def hot-plan (build loop-source "1" hot))
+(def cold-plan (build loop-source "1" cold))
+(defn selection [artifact] ((tail-contract artifact) :selection))
+(assert (= {1 true} ((selection hot-plan) :branch-hints)))
+(assert (= {1 false} ((selection cold-plan) :branch-hints)))
+(assert (pos? ((selection hot-plan) :weighted-sites)))
+(assert (string/find "__builtin_expect" (hot-plan :c)))
+(assert (not= (hot-plan :c) (cold-plan :c)))
+(assert (= (loops :representations) (hot-plan :representations) (cold-plan :representations)))
+(assert (= ((selection loops) :sites) ((selection hot-plan) :sites)))
+(each stale [(assoc-in hot [:info :words] [])
+             (assoc-in hot [:info :training] :mixed)
+             (assoc hot :identity (branch :training-identity))]
+  (def fallback (build loop-source "1" stale))
+  (assert (= (loops :key) (fallback :key)))
+  (assert (zero? ((selection fallback) :weighted-sites))))
+(def changed-caller (string/replace "n seed d))" "n d seed))" loop-source))
+(assert (not= changed-caller loop-source))
+(assert (= ((build changed-caller "1") :key) ((build changed-caller "1" hot) :key)))
 
 (def boolean-child "(fn [x] ((fn [a] (if a true false)) x))")
 (assert ((build boolean-child "0") :ok))
@@ -173,6 +198,11 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
   (def loop-ref ((loops :reference)))
   (def branch-handle (install branch "branch" branch-ref))
   (def loop-handle (install loops "loop" loop-ref))
+  (each [label candidate] [["trained" hot-plan] ["reversed" cold-plan]]
+    (def handle (install candidate label loop-ref))
+    (each args [[0 -0.0 1] [13 2 3] [95 -5 -2]]
+      (try-hit candidate handle loop-ref args))
+    (live/invalidate handle))
   (each args [[true 0 1 3] [false 97 -0.0 5] [true 0x1p-1022 0 2] [true 6 9 -3]]
     (try-hit branch branch-handle branch-ref args))
   (each args [[0 -0.0 2] [1 1 3] [4 1 3] [20 7 -2]]

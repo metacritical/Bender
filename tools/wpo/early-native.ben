@@ -71,12 +71,12 @@
       native-effects))
   {:native native-effects :fallback fallback})
 
-(defn- tail-plan [thunk batch reference]
+(defn- tail-plan [thunk batch reference feedback]
   (def machine-proof (when (= "1" (os/getenv "BENDER_WPO_MACHINE_TAIL"))
                        (inline-tail/check batch reference true)))
   (def machine
     (when (get machine-proof :ok)
-      (machine-tail/emit batch reference machine-proof (numeric-demands ((batch 2) :values)))))
+      (machine-tail/emit batch reference machine-proof (numeric-demands ((batch 2) :values)) feedback)))
   (def flat (if machine machine-proof (checked (inline-tail/check batch reference))))
   (def graph (flat :graph))
   (def arity (reference :arity))
@@ -88,6 +88,7 @@
   (def contract {:polls 1 :original-function true})
   (def with-polls (if polls (assoc contract :backedges polls) contract))
   {:ok true :reference thunk :c entry :fallback-pc 0
+   :training-identity (get emitted :training-identity)
    :representations (emitted :representations) :allocations-eliminated 1
    :guards (assoc (guards (graph :values) arity (numeric-demands (graph :values)) polls machine)
                   :inline-tail (if machine (assoc with-polls :backend :machine-c
@@ -107,7 +108,7 @@
   (def reference (get-in root [:defs 0]))
   (when (= 3 (length batch))
     (unless allow-tail (error :wrapper))
-    (break (tail-plan thunk batch reference)))
+    (break (tail-plan thunk batch reference feedback)))
   (def original (batch 1))
   (def optimized (checked (optimizer/optimize batch 0)))
   (def leaf (get-in optimized [:batch 1]))
