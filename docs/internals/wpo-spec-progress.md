@@ -361,6 +361,12 @@ machine backends, exercises the K-nucleotide control, compares golden
 output and runs the full suite. Each invocation records the compiler
 revision, artifact hashes, commands, elapsed seconds and exit statuses.
 Individual logs remain available after the next cleanup.
+The default comparison applies `test/fixtures/callgraph-golden-fp.patch`
+to a temporary copy of `cfd899cfe`. It adds the reviewed integer guard
+and helper to the reference emitter. The original reference generated
+different C in 80 cases after the FP correction. All generated files,
+logs and exit codes still go through the ordinary golden comparison.
+Use `--golden-base REV` to compare with an unmodified reference.
 
 ### Additional guarded experiments
 
@@ -407,6 +413,13 @@ and +3.44% on N-body. The verified local archive
 generated sources, hashes and all 48 launches (SHA-256
 `467faabe1fc1630beb7fef494485bcc2b0b292f214559c67abd8524563449599`).
 See [build profiles](wpo-build-profiles.md#everyday-commands) for the rerun.
+
+The `0b9dbc13b` follow-up keeps the signed-zero check in integer registers
+and replaces a variable mask with one bounded left shift. The AI-authored
+test checked 221,184 binary64 patterns with a pre-existing exception flag.
+The local archive `Benchmark-results/bender-range-shift-0b9dbc13b.zip`
+contains the verified results, generated C and ARM64 strip disassemblies
+(SHA-256 `33642cefa74bbf8578d063686a28faacaf66fd4b88fdad6d5372af0fb1be65db`).
 
 The AI-authored `BENDER_WPO_INDUCTION=1` and `BENDER_WPO_VECTOR_REUSE=1`
 passes are independent and default off. The former checks integral live
@@ -489,7 +502,7 @@ python3 -B test/wpo-spec-clean.py --storage --out ../storage-check
 make NATIVE_EXECUTORS=1 test-wpo-spec test-wpo-aot-forward
 KNUCLEOTIDE_TABLE_REUSE=1 make NATIVE_EXECUTORS=1 test-game-knucleotide GAME_KNUCLEOTIDE_AOT_FLAGS=--native
 make NATIVE_EXECUTORS=1 test-native-registry-matching test-native-registry-hint-vm test-native-frame-v2
-make NATIVE_EXECUTORS=1 test-callgraph-golden CALLGRAPH_GOLDEN_BASE=cfd899cfe
+make NATIVE_EXECUTORS=1 test-callgraph-golden CALLGRAPH_GOLDEN_BASE=cfd899cfe CALLGRAPH_GOLDEN_FP_FIX=1
 make NATIVE_EXECUTORS=1 -j6 -k test
 ```
 

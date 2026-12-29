@@ -19,7 +19,7 @@ def git(*args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, type=Path, help="new output directory outside checkout")
-    parser.add_argument("--golden-base", default="cfd899cfe")
+    parser.add_argument("--golden-base", help="compare directly with this revision, without the FP patch")
     parser.add_argument("--jit", action="store_true", help="qualify the opt-in loop JIT instead of production")
     args = parser.parse_args()
     out = args.out.resolve()
@@ -29,7 +29,7 @@ def main():
         parser.error("use a clean checkout and a fresh external directory")
     revision = git("rev-parse", "HEAD")
     short = git("log", "-1", "--format=%h")
-    golden = git("rev-parse", "--verify", args.golden_base + "^{commit}")
+    golden = git("rev-parse", "--verify", (args.golden_base or "cfd899cfe") + "^{commit}")
     out.mkdir(parents=True)
     (out / "aot").mkdir()
     (out / "cache").mkdir()
@@ -103,7 +103,8 @@ def main():
             run(label, [*make, "-s", "-k", *("test-" + t for t in targets.split())])
         run("game", [*make, "-s", "test-game-knucleotide", "GAME_KNUCLEOTIDE_AOT_FLAGS=--native"],
             KNUCLEOTIDE_TABLE_REUSE="1")
-        run("golden", [*make, "-s", "test-callgraph-golden", "CALLGRAPH_GOLDEN_BASE=" + golden])
+        run("golden", [*make, "-s", "test-callgraph-golden", "CALLGRAPH_GOLDEN_BASE=" + golden,
+                       "CALLGRAPH_GOLDEN_FP_FIX=" + ("0" if args.golden_base else "1")])
         run("full", [*make, "-j6", "-k", "test"])
     if before != identity():
         raise RuntimeError("runtime artifacts changed during qualification")

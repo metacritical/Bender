@@ -1,0 +1,39 @@
+diff --git a/tools/native-loop-strip-int.ben b/tools/native-loop-strip-int.ben
+--- a/tools/native-loop-strip-int.ben
++++ b/tools/native-loop-strip-int.ben
+@@ -122,3 +122,21 @@
+ #endif``)
+-
++
++(def spec-integral
++  ``#ifndef NXLS_SPEC_INTEGRAL
++#define NXLS_SPEC_INTEGRAL 1
++static inline int nxls_spec_integral_(double x) {
++    uint64_t bits;
++    __builtin_memcpy(&bits, &x, sizeof(bits));
++    unsigned exp = (unsigned)(bits >> 52) & 2047u;
++    if (exp < 1023u) {
++        /* Keep Clang from turning the bit test into a floating-point compare. */
++        __asm__("" : "+r"(bits));
++        return (bits << 1) == 0;
++    }
++    if (exp >= 1075u) return exp != 2047u;
++    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
++    return (bits << (64u - (1075u - exp))) == 0;
++}
++#endif``)
++
+ (def facts lr/facts)
+diff --git a/tools/native-loop-strip.ben b/tools/native-loop-strip.ben
+--- a/tools/native-loop-strip.ben
++++ b/tools/native-loop-strip.ben
+@@ -492,3 +492,4 @@
+       (def f ((p :hfinal) slot))
+-      (out "if (!nxls_inrange_(" (local slot :num) ", " (string (f 0)) ".0, " (string (f 1)) ".0, " (if (f 2) "1" "0")
++      (out "if (!nxls_spec_integral_(" (local slot :num) ") || "
++           "!nxls_inrange_(" (local slot :num) ", " (string (f 0)) ".0, " (string (f 1)) ".0, " (if (f 2) "1" "0")
+            ", &" (lsi/shadow (local slot :num)) ")) {")
+@@ -785,2 +786,3 @@
+   (out lsi/conv-helpers)
++  (out lsi/spec-integral)
+   (var nests false)

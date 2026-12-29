@@ -32,6 +32,17 @@ else
 fi
 mkdir "$root/base" "$root/head" "$root/out-base" "$root/out-head" "$root/profiles"
 git -C "$repo" archive "$base" tools | tar -x -C "$root/base"
+if test "${CALLGRAPH_GOLDEN_FP_FIX:-0}" = 1; then
+    test "$(git rev-parse "$base^{commit}")" = cfd899cfe457e99bcbaa4b63d6f4c7afbf482d03 || {
+        echo "callgraph-golden: FP correction requires the original Stage 1 reference" >&2
+        exit 2
+    }
+    # Apply the reviewed correction only to the disposable reference tools.
+    # Neither tool output nor the working-tree emitter is edited.
+    (cd "$root/base" && git apply --no-index "$repo/test/fixtures/callgraph-golden-fp.patch")
+    echo "callgraph-golden: reference includes the speculative FP correction"
+    base="$base + callgraph-golden-fp.patch"
+fi
 cp -R "$repo/tools" "$root/head/tools"
 # Callgraph reads these; nothing inherited from the caller may differ
 # between the two sides or leak into a run.

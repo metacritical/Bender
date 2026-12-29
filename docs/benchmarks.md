@@ -680,6 +680,16 @@ the small input with and without forced fallback and on every timed
 launch. Site counts describe emitted code; they do not count executions.
 [Download all 48 timings](../bench/results/wpo-range-b55be46cc.csv).
 
+At `0b9dbc13b`, a second AI-run comparison used the corrected guard
+on both sides and changed only the binary64 helper. Replacing the mask
+with one shift changed Fannkuch from **630.338 to 629.676 ms** (5/12
+wins) and N-body from **751.753 to 750.562 ms** (9/12). The ARM64 loop
+bodies totaled 9,740 versus 9,748 instructions on Fannkuch and 24,796
+versus 24,756 on N-body. Both median differences were below 0.2%.
+The shift keeps the zero test in integer registers; the timings do
+not establish a meaningful recovery of the earlier cost.
+[Download the 48 mask and shift timings](../bench/results/wpo-range-shift-0b9dbc13b.csv).
+
 ## Reusing checks and vector reads
 
 The AI-run macOS ARM64 experiment at `650d0849f` alternated two indices
