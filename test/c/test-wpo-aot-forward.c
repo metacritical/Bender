@@ -21,11 +21,15 @@ static uint32_t execute_v2(BenderNativeInvocationV2 *inv, BenderNativeExitV2 *ex
 
 static const uint32_t parent_words[] = {JOP_CLOSURE | (1u << 8), JOP_PUSH, JOP_TAILCALL | (1u << 8)};
 static const uint32_t child_words[] = {JOP_RETURN};
+static const uint32_t unrelated_words[] = {JOP_RETURN_NIL};
 static const uint64_t parent_mask = 4, child_mask = 1;
 /* Complete legacy positional initializer: must compile with
  * -Werror=missing-field-initializers on the unchanged descriptor layout. */
 static const BenderNativeCode child_code = {
     execute, child_words, NULL, &child_mask, 1, 1, 1, 1, 1, 0, 0, 1, 0, NULL, 0
+};
+static const BenderNativeCode unrelated_code = {
+    execute, unrelated_words, NULL, &child_mask, 1, 1, 1, 1, 1, 0, 0, 1, 0, NULL, 0
 };
 static const BenderNativeForwardCode forward = {
     {execute, parent_words, NULL, &parent_mask, 3, 2, 1, 1, 1, BENDER_FUNCDEF_FLAG_HASDEFS,
@@ -169,8 +173,8 @@ int main(void) {
     frame.child_pc[0] = JOP_RETURN;
     check_v2(&frame);
 
-    /* Fresh definitions share only the process-live descriptor. Recheck
-     * them even while no child publication would otherwise force refusal. */
+    /* Fresh definitions can share a descriptor's absence proof. Keep
+     * checking definition-specific metadata and attachments on this path. */
     ForwardFrame fresh = {0};
     init_frame(&fresh);
     bender_vm.fiber = &fresh.fiber;
@@ -179,9 +183,22 @@ int main(void) {
     fresh.child.symbolmap_length = 1;
     fresh.child.symbolmap = &invalid;
     assert(probe(&fresh, &generation) == NULL);
+    fresh.child.symbolmap_length = 0;
+    fresh.child.symbolmap = NULL;
+    assert(probe(&fresh, &generation) == &child_fn);
+    /* Explicit attachment has precedence without a registry publication. */
+    assert(bender_native_register(&child_fn, &child_code));
+    assert(bender_native_forward_commit_ok(generation));
+    assert(probe(&fresh, &generation) == NULL);
+
     init_frame(&frame);
     bender_vm.fiber = &frame.fiber;
     assert(probe(&frame, &generation) == &child_fn);
+    uint32_t before_publication = generation;
+    bender_native_registry_add(&unrelated_code);
+    assert(!bender_native_forward_commit_ok(before_publication));
+    assert(probe(&frame, &generation) == &child_fn);
+    assert(generation != before_publication && bender_native_forward_commit_ok(generation));
     uint32_t attach_generation = frame.child.native_attach_gen;
     bender_native_registry_add(&child_code);
     assert(bender_native_unique_lookup(&frame.child) == &child_code);
