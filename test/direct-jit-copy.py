@@ -116,6 +116,13 @@ def check_image(vm, work, cli_oracle):
     assert short_counts[1] == 36, short.stderr  # The VM executes iteration zero.
     assert re.findall(SEEDED, short.stderr, re.M) == [str(short_counts[0]).encode()], short.stderr
 
+    # The last element poisons every proposed batch. Same-image feedback
+    # must never let the compiler skip the live guard.
+    bad_oracle = run(command, work, "short-infinite", **COPY, BENDER_JIT="off")
+    bad = run(command, work, "short-infinite", **COPY, BENDER_JIT_PROFILE=profile)
+    assert compare(bad, bad_oracle, "seeded infinite source") == (0, 0), bad.stderr
+    assert re.findall(SEEDED, bad.stderr, re.M) == [b"0"], bad.stderr
+
     forced = run(command, work, **COPY, BENDER_JIT_PROFILE=profile, BENDER_NATIVE_FORCE_DEOPT="1")
     assert compare(forced, oracle, "seeded image forced fallback") == (0, 0), forced.stderr
     print("Image copy counters (entries, iterations):",

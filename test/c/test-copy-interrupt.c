@@ -6,6 +6,7 @@
 #include "../../src/core/fiber.h"
 #include <bender-auto-jit.h>
 #include <assert.h>
+#include <fenv.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -80,6 +81,7 @@ static BenderFunction *make_copy(unsigned temp) {
 
 static Bender source_value(int i) {
     if (i == NATIVE_FIRST) return (Bender){.u64 = UINT64_C(0x8000000000000000)};
+    if (i == NATIVE_FIRST + 1) return (Bender){.u64 = 1}; /* smallest subnormal */
     return bender_wrap_integer(10 + i);
 }
 
@@ -133,7 +135,9 @@ static void check_interrupt(BenderFunction *fn, unsigned temp, const Scenario *s
     assert(bender_continue(fiber, bender_wrap_nil(), &result) == BENDER_SIGNAL_INTERRUPT);
     active = NULL;
 
-    assert(injection.injected && injection.advance == -scenario->pc);
+    /* The last latch belongs to the VM and sees the last credit. */
+    int final = scenario->completed == END - NATIVE_FIRST;
+    assert(injection.injected && injection.advance == (final ? LATCH_PC : -scenario->pc));
     assert(bender_vm.quantum_remaining == (scenario->external ? scenario->credits : 0));
     assert(AJ_READ(aj_array_copy_entries) == entries + (scenario->completed != 0));
     assert(AJ_READ(aj_array_copy_iterations) == iterations + (uint64_t)scenario->completed);
@@ -164,7 +168,25 @@ static void check_interrupt(BenderFunction *fn, unsigned temp, const Scenario *s
         assert(destination->data[i].u64 == expected.u64);
     }
 
-    if (scenario->external) bender_interpreter_interrupt_handled(NULL);
+    if (scenario->external) {
+        bender_interpreter_interrupt_handled(NULL);
+    } else {
+        /* Run the identical function without the loop hook. The first
+         * interpreted CALL and JMP consume two credits before JIT entry. */
+        bender_vm.auto_jit_loop = NULL;
+        BenderFiber *oracle = fresh(fn, END);
+        bender_vm.quantum_inherit = scenario->credits + 2;
+        assert(bender_continue(oracle, bender_wrap_nil(), &result) == BENDER_SIGNAL_INTERRUPT);
+        assert(bender_vm.quantum_remaining == 0);
+        assert(bender_fiber_frame(oracle)->pc == frame->pc);
+        assert((oracle->flags & resume) == resume);
+        Bender *expected = oracle->data + oracle->frame;
+        for (unsigned i = INDEX; i <= temp; ++i) assert(expected[i].u64 == slots[i].u64);
+        assert(!memcmp(bender_unwrap_array(expected[DESTINATION])->data, destination->data,
+                       (END + 1) * sizeof(Bender)));
+        bender_vm.auto_jit_loop = observe_loop;
+        bender_gcunroot(bender_wrap_fiber(oracle));
+    }
     bender_vm.quantum = 0;
     /* The first unread element must see the mutation. A changed destination
      * element just behind the park detects replay of an already retired PUT. */
@@ -179,10 +201,25 @@ static void check_interrupt(BenderFunction *fn, unsigned temp, const Scenario *s
     assert(destination->count == END + 1);
     for (int i = 0; i <= END; ++i) {
         Bender expected = (i >= FIRST && i < END) ? source_value(i) : destination_value(i);
-        if (i == next) expected = unread;
+        if (i == next && next < END) expected = unread;
         if (i == next - 1) expected = retired;
         assert(destination->data[i].u64 == expected.u64);
     }
+    bender_gcunroot(bender_wrap_fiber(fiber));
+}
+
+static void check_rounding_refusal(BenderFunction *fn) {
+    BenderFiber *fiber = fresh(fn, END);
+    bender_collect();
+    uint64_t iterations = AJ_READ(aj_array_copy_iterations);
+    int rounding = fegetround();
+    assert(!fesetround(FE_DOWNWARD));
+    Bender result;
+    assert(bender_continue(fiber, bender_wrap_nil(), &result) == BENDER_SIGNAL_OK);
+    assert(fegetround() == FE_DOWNWARD && !fesetround(rounding));
+    assert(AJ_READ(aj_array_copy_iterations) == iterations);
+    for (int i = FIRST; i < END; ++i)
+        assert(bender_unwrap_array(result)->data[i].u64 == source_value(i).u64);
     bender_gcunroot(bender_wrap_fiber(fiber));
 }
 
@@ -192,6 +229,7 @@ int main(void) {
         {2, 0, LATCH_PC, 1},                        /* first latch */
         {3, 0, CALL_PC, 1},                         /* second CALL */
         {3, 1, CALL_PC, 0},                         /* auto_suspend wins over quantum */
+        {2 * (END - NATIVE_FIRST), 0, LATCH_PC, END - NATIVE_FIRST},
     };
     assert(!setenv("BENDER_JIT", "1", 1));
     assert(!setenv("BENDER_JIT_LOOPS", "1", 1));
@@ -211,6 +249,7 @@ int main(void) {
         prewarm(fn);
         for (size_t i = 0; i < sizeof scenarios / sizeof *scenarios; ++i)
             check_interrupt(fn, temp, &scenarios[i]);
+        check_rounding_refusal(fn);
         bender_gcunroot(bender_wrap_function(fn));
     }
     bender_deinit();

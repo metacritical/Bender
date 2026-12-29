@@ -58,6 +58,12 @@
     (put src 36 -0.0)
     (copy-prefix dst src 37)
     (snapshot "short dst" dst))
+  "short-infinite" (do
+    (def src (source 38))
+    (def dst (array/new-filled 38 sentinel))
+    (put src 36 math/inf)
+    (copy-prefix dst src 37)
+    (snapshot "infinite dst" dst))
   "source-bounds" (do
     (def [dst src] (warm))
     (array/push dst sentinel)
