@@ -40,6 +40,33 @@
 (assert (not= (artifact :key) (legacy :key)))
 (assert (plan/compatible? artifact source [] []))
 
+# Exercise the exact unsampled VM -> original PC -> machine CFG path. Even
+# identical loop words are insufficient when dependency or option bytes move.
+(debug/profile-stop)
+(def train-source "(fn [n] (var i 0) (while (< i n) (set i (+ i 1))) i)")
+(defn trained [evidence &opt deps opts]
+  (def old (os/getenv machine-option))
+  (defer (os/setenv machine-option old)
+    (os/setenv machine-option "1")
+    (plan/build train-source (or deps []) (or opts []) evidence)))
+(def static-loop (trained nil))
+(def hot (plan/train static-loop [[10000] [17]]))
+(def cold (plan/train static-loop (array/new-filled 100 [0])))
+(def hot-loop (trained hot))
+(def cold-loop (trained cold))
+(assert (= {1 true} (get-in hot-loop [:guards :loop :selection :branch-hints])))
+(assert (= {1 false} (get-in cold-loop [:guards :loop :selection :branch-hints])))
+(assert (pos? (get-in hot-loop [:guards :loop :selection :weighted-sites])))
+(assert (string/find "__builtin_expect" (hot-loop :c)))
+(assert (not= (hot-loop :c) (cold-loop :c)))
+(assert (= (hot-loop :representations) (cold-loop :representations)))
+(each refused [(trained hot ["changed"]) (trained hot [] ["changed"])
+               (trained (assoc hot :info (assoc (hot :info) :training :mixed)))
+               (trained (assoc hot :info (assoc (hot :info) :words [])))
+               (trained (assoc hot :identity (cold :info)))]
+  (assert (= (static-loop :c) (refused :c)))
+  (assert (= 0 (get-in refused [:guards :loop :selection :weighted-sites]))))
+
 (def swap-source `
 (fn [n m a b]
   (var i 0) (var x a) (var y b)
@@ -227,6 +254,16 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
 
   (def previous (os/getenv machine-option))
   (os/setenv machine-option "1")
+  (each [label training] [["trained-hot" hot] ["trained-cold" cold]]
+    (def trained-tier (tier/open-tier train-source [] [] 0 (private-dir label) headers training))
+    (assert (pos? (get-in trained-tier [:selection :weighted-sites])))
+    (each held-out [0 7 4097]
+      (gccollect)
+      (assert (= held-out ((trained-tier :invoke) [held-out]))))
+    (when require-hit (assert (= 3 (((trained-tier :stats)) :native))))
+    (assert (= 65537 ((trained-tier :invoke) [65537])))
+    (when require-hit (assert (= 1 (((trained-tier :stats)) :misses))))
+    ((trained-tier :invalidate)))
   (def entry-tier (tier/open-tier source [] [] 0 (private-dir "tier") headers))
   (os/setenv machine-option previous)
   (def cap-args [65537 1 1 0 math/inf])

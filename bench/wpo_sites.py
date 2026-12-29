@@ -84,7 +84,8 @@ def run_case(root, case, wpo):
             require(not extra.exists(), "sidecar enabled without opt-in")
             return result.stdout, work
         data = json.loads(extra.read_text())
-        require(data["schema"] == 1 and data["dropped"] == 0, f"{base.name}/{label}: incomplete data")
+        require(data["schema"] == 1 and data["dropped"] == data["truncated"] == 0,
+                f"{base.name}/{label}: incomplete data")
         sites = data["sites"]
         require(bool(sites), f"{base.name}/{label}: no original-PC counts")
         for row in sites:

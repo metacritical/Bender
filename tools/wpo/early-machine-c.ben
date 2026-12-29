@@ -121,7 +121,7 @@ static int machine_unbox(Bender box, double *out) {
       (line to " = bender_wrap_number(" from ");"))
     :unbox-number (line "if (!machine_unbox(" from ", &" to ")) return 0;")))
 
-(defn- emit-instruction [out indices ins]
+(defn- emit-instruction [out indices ins prediction]
   (defn line [& pieces] (out "    " #@pieces))
   (def {:op op :uses uses :defs defs} ins)
   (def inputs (map vreg uses))
@@ -168,7 +168,10 @@ static int machine_unbox(Bender box, double *out) {
                        (string "((void)&" src ", 1)")
                        (string "bender_truthy(" src ")")))
       (def [yes no] (ins :targets))
-      (line "if (" condition ") goto block_" yes ";")
+      (def test (if (and (boolean? prediction) (= :boxed ((first uses) :storage)))
+                  (string "__builtin_expect(!!(" condition "), " (if prediction 1 0) ")")
+                  condition))
+      (line "if (" test ") goto block_" yes ";")
       (line "goto block_" no ";"))
     :jump (line "goto block_" ((ins :targets) 0) ";")
     :return (do (line "*result = " src ";") (line "return 1;"))
@@ -207,7 +210,8 @@ static int machine_unbox(Bender box, double *out) {
   (def blocks (cfg :blocks))
   (each id (cfg :order)
     (unless (zero? id) (out "block_" id ":"))
-    (each ins ((blocks id) :instructions) (emit-instruction out indices ins)))
+    (each ins ((blocks id) :instructions)
+      (emit-instruction out indices ins (get-in cfg [:branch-hints id]))))
   (out "}")
   (out ""))
 

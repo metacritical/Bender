@@ -28,24 +28,11 @@
   (capture "pc-nested.ben"
     '(fn [x] (if (< x 0) (if (> x -10) (+ x 4) (- x 3)) (+ x 7)))))
 
-(defn start-training []
-  # Start the same collector as a production launcher when its entry point
-  # is visible. FFI-less builds still exercise the actual VM edge counters.
-  (def wpo
-    (compwhen (dyn 'ffi/native)
-      (when-let [cc (find |(not= :none $) (ffi/calling-conventions))
-                 entry (try (ffi/lookup (ffi/native) "bender_profile_wpo_start") ([_] nil))]
-        (def original (os/getenv "BENDER_WPO_TRAIN_VM"))
-        (os/setenv "BENDER_WPO_TRAIN_VM" "1")
-        (ffi/call entry (ffi/signature cc :void))
-        (os/setenv "BENDER_WPO_TRAIN_VM" original)
-        true)))
-  (unless wpo (debug/profile-start))
-  wpo)
-
 (def dir (scratch-dir ".wpo-pc-weights"))
 (def dump (string dir "/profile.jdn"))
-(def wpo-training (start-training))
+(debug/profile-stop)
+(debug/profile-start :wpo-vm)
+(assert (not (first (protect (debug/profile-start :wpo-vm)))))
 (def normal-results (map (normal :run) [4 0 2]))
 (def legacy-results (map (legacy :run) [4 0 2]))
 (def inverted-results (map (inverted :run) [3 -1]))
@@ -61,12 +48,8 @@
 (defn observation [fixture]
   (def reference (fixture :reference))
   (def raw (last (find |(= (reference :source) (get-in $ [0 0])) rows)))
-  (when wpo-training (assert (= :vm (raw :wpo-training))))
-  (v2/project
-    (if (raw :wpo-words)
-      raw
-      # Only the two v2 metadata fields are supplied by the harness here.
-      (assoc raw :wpo-words (reference :bytecode-words) :wpo-training :vm))))
+  (assert (= :vm (raw :wpo-training)))
+  (v2/project raw))
 
 (defn observe [fixture &opt info]
   (pc-weights/observe (fixture :graph) (fixture :reference) (or info (observation fixture))))

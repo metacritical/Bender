@@ -87,7 +87,7 @@
    :materialization {:mode :restart :arguments :original-boxed :pc 0}
    :recovery []})
 
-(defn- plan [thunk batch allow-tail]
+(defn- plan [thunk batch allow-tail feedback]
   (def root (disasm thunk))
   (unless (and (<= 2 (length batch) 3) (= [] ((batch 0) :path))
                (= [0] ((batch 1) :path)) (= 1 (length (root :defs)))
@@ -117,12 +117,13 @@
   (def machine
     (when (and allow-tail polls (not (empty? polls)) (zero? eliminated)
                (empty? (optimized :recovery)) (= "1" (os/getenv "BENDER_WPO_MACHINE_C")))
-      (machine-entry/emit (optimized :batch) leaf reference polls required)))
+      (machine-entry/emit (optimized :batch) leaf reference polls required feedback)))
   (def emitted (or machine legacy))
   (def entry (if (and polls (not machine)) (loop-entry/guard (legacy :c) reference) (emitted :c)))
   (def checks (guards (leaf :values) arity required polls machine))
   (def loop-guard {:original-function true :polls polls})
   {:ok true :reference thunk :c entry :fallback-pc 0
+   :training-identity (get machine :training-identity)
    :representations (emitted :representations)
    :allocations-eliminated eliminated
    :guards (if polls
@@ -139,12 +140,12 @@
 (defn compile-leaf
   `Internal same-compilation entry for the standalone shared plan. Uses a
   fresh caller-supplied compiler environment and preserves its original thunk.`
-  [form source env &opt allow-tail]
+  [form source env &opt allow-tail feedback]
   (def batch @[])
   (put env :wpo-ssa batch)
   (def thunk (compile form env source))
   (if (function? thunk)
-    (try (plan thunk batch allow-tail)
+    (try (plan thunk batch allow-tail feedback)
       ([why] {:ok false :reference thunk :reason (if (keyword? why) why :unsupported)}))
     {:ok false :reason :compile :error thunk}))
 

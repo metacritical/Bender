@@ -2,6 +2,32 @@
 (import ./early-machine-region :as region)
 (import ./early-machine-c :as emitter)
 (import ./early-inline-tail :as identity)
+(import ./early-pc-weights :as pc)
+(import ./early-profile-weights :as weights)
+
+(defn- profile [batch graph reference feedback captured]
+  # Profile the same post-rewrite graph checked against the original body.
+  # Discard every hint and cost on any mismatch, even for a single site.
+  (try
+    (do
+      (def evidence (feedback :evidence))
+      (unless (and captured (struct? evidence) (= captured (evidence :identity)))
+        (break nil))
+      (def observed (pc/observe graph reference (evidence :info)))
+      (unless (observed :ok) (break nil))
+      (def costs (weights/costs batch (feedback :build)
+                   (assoc (dissoc observed :ok) :version weights/version :identity captured)))
+      (unless (costs :ok) (break nil))
+      (def hints @{})
+      (def path (graph :path))
+      (def edges (observed :edges))
+      (each block (graph :blocks)
+        (when (= 2 (length (block :succ)))
+          (def [yes no] (map |(edges [path (block :id) $]) (block :succ)))
+          (when (and yes no (>= (+ yes no) 64) (>= (max yes no) (* 9 (min yes no))))
+            (put hints (block :id) (> yes no)))))
+      {:costs (costs :costs) :hints (table/to-struct hints)})
+    ([_] nil)))
 
 # The live loader supplies -O2 and disables fast math and FP contraction.
 # On these Clang targets the emitter's FENV_ACCESS pragma also preserves
@@ -77,7 +103,7 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
    supplies the paired disassembly, original-PC poll map, and the validated
    demand closure over this graph. Numeric parameters get runtime guards.
    Returns nil on backend refusal.`
-  [batch graph reference polls required &opt costs]
+  [batch graph reference polls required &opt feedback]
   (try
     (do
       (unless (and (not (empty? polls)) (empty? (reference :constants)))
@@ -89,12 +115,17 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
         (when (and (= :param (row :op)) (required (row :id)))
           (array/push guarded (row :id))))
       (def metadata {path {:polls polls :poll-abi {:abi :deferred-vm-poll :clobbers []}}})
+      (def captured (when feedback ((weights/capture-identity batch (feedback :build)) :identity)))
+      (def observations (when feedback (profile batch graph reference feedback captured)))
+      (def costs (get observations :costs))
       (def planned (region/lower-guarded batch path (tuple #@guarded) metadata costs))
       (unless (planned :ok) (break nil))
       (def selection (planned :selection))
       (def storage (get-in selection [:storage path]))
       (def lowered (get-in planned [:functions path]))
-      (def emitted (emitter/emit-one lowered nil true))
+      (def hints (get observations :hints {}))
+      (def annotated (assoc lowered :cfg (assoc (lowered :cfg) :branch-hints hints)))
+      (def emitted (emitter/emit-one annotated nil true))
       (unless (emitted :ok) (break nil))
       # Check the actual private ABI, independently of the cut's claims.
       (def decisions @[])
@@ -113,7 +144,9 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
         (break nil))
       {:c (string supported-c "\n" (emitted :c) "\n" (identity/c-definition "loop" reference)
                   guards-c)
-       :selection {:planner :guarded-global :cost (selection :cost)
+       :training-identity captured
+       :selection {:planner :guarded-global :cost (selection :cost) :branch-hints hints
+                   :weighted-sites (length (get costs :weights {}))
                    :conversions (selection :conversions) :signature (get-in selection [:signatures path])}
        :representations (tuple #@decisions)})
     ([_] nil)))
