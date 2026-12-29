@@ -105,6 +105,17 @@
               (def p (if flag [x 1] [2 y]))
               (get p 0))))
 (assert (= success (proof/check mixed mixed-ref mixed-recipes [1 2] mixed-original)))
+(eachp [i recipe] mixed-recipes
+  (def ctor (get-in mixed-original [:values (recipe :id)]))
+  (def forged (change-row mixed-original ctor :args (replace-at (ctor :args) i 0)))
+  (assert (= {:ok false :reason :join-capture-fields}
+             (proof/check mixed mixed-ref mixed-recipes [1 2] forged))
+          "the original constructor cannot substitute the flag for a field"))
+(def second-read (get-in mixed-original [:values (get-in (last (rows mixed-original :pair)) [:args 1])]))
+(assert (= {:ok false :reason :join-capture-source}
+           (proof/check mixed mixed-ref mixed-recipes [1 2]
+                        (change-row mixed-original second-read :args [1])))
+        "a retained field definition must agree across ID compaction")
 (assert (= {:ok false :reason :join-numeric-guards}
            (proof/check mixed mixed-ref mixed-recipes [1]))
         "the unprojected parameter on the other arm also needs a guard")

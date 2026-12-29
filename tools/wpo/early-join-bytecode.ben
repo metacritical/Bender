@@ -362,7 +362,20 @@
   (need (= join (get rows (join :id))) :join-capture-phi)
   (def aliases @[])
   (def lineage @{(join :id) true})
+  # Recipes use original constructor IDs, but their operands name the
+  # compacted scalar graph. Reconstruct the numbering independently. Up to
+  # the join only the two constructors disappear; each retained definition
+  # must still describe the same value with its inputs renumbered.
+  (def scalar-ids @{})
   (each row rows
+    (when (and (< (row :id) (join :id)) (not= :pair (row :op)))
+      (def id (length scalar-ids))
+      (def scalar (get (leaf :values) id))
+      (need (and (= scalar (assoc row :id id :args (tuple #@(map scalar-ids (row :args)))))
+                 (or (not (number? (row :literal)))
+                     (= (number-token (row :literal)) (number-token (scalar :literal)))))
+            :join-capture-source)
+      (put scalar-ids (row :id) id))
     (when (and (has-value? [:bind :read :move] (row :op))
                (lineage (first (row :args))))
       (array/push aliases row)
@@ -373,7 +386,9 @@
                (= (dissoc recipe :path :source :aliases :joins :args)
                   (dissoc original :args))
                (= (tuple #@aliases) (recipe :aliases)))
-          :join-capture-alias)))
+          :join-capture-alias)
+    (need (= (recipe :args) (tuple #@(map scalar-ids (original :args))))
+          :join-capture-fields)))
 
 (defn check
   `Prove the rewritten scalar graph against a fresh disassembly of its
