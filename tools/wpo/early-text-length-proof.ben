@@ -1,0 +1,365 @@
+# AI-authored admission for immutable text LEN against original VM instructions.
+(import ./cfg)
+(import ./early-facts :as semantic)
+(import ../bytecode-types :as types)
+
+(def- need types/require!)
+(def- reference-fields
+  {:arity true :min-arity true :max-arity true :slotcount true :name true
+   :source true :sourcemap true :symbolmap true :flags true :bytecode true
+   :bytecode-words true :constants true :defs true :environments true
+   :vararg true :structarg true :namedargs true})
+(def- graph-fields {:path true :source true :blocks true :values true})
+(def- row-fields {:id true :block true :op true :type true :args true :pc true :line true :column true})
+(def- lexical-fields {:name true :binding true})
+(def- row-extras
+  {:param (merge lexical-fields {:index true}) :bind lexical-fields :read lexical-fields
+   :const {:name true :literal true}})
+(def- arities {:param 0 :const 0 :bind 1 :read 1 :call 2 :return 1 :add 2 :sub 2 :mul 2 :div 2})
+(def- generic '{add :add sub :sub mul :mul div :div addd :add subd :sub muld :mul divd :div})
+(def- immediate '{addim :add subim :sub mulim :mul divim :div})
+(def- other-vm '{ldc true ldi true len true ret true movn true movf true})
+(def- text-kinds {:string true :keyword true :symbol true})
+(def- arithmetic-builtins {'+ [:add +] '- [:sub -] '* [:mul *] '/ [:div /]})
+
+# The boot predicates named after VM types also accept abstract type names.
+# Check the VM's abstract tag before inspecting any untrusted field.
+(defn- natural? [x limit]
+  (and (not (abstract? x)) (types/natural? x limit)))
+
+(defn- concrete? [x pred]
+  (and (not (abstract? x)) (pred x)))
+
+(defn- indexed-size? [x smallest largest]
+  (and (concrete? x indexed?) (<= smallest (length x) largest)))
+
+(defn- plain-record? [x fields &opt extra]
+  (and (concrete? x struct?) (nil? (struct/getproto x))
+       (<= (length x) (+ (length fields) (length (or extra {}))))
+       (do
+         (var field (next x nil))
+         (while (and (concrete? field keyword?) (or (fields field) (get extra field)))
+           (set field (next x field)))
+         (nil? field))))
+
+(defn- site [row] [(row :line) (row :column)])
+
+(defn- coordinate? [x]
+  (and (natural? x 2147483647) (> x 0)))
+
+(defn- position? [pos]
+  (and (concrete? pos tuple?) (= 2 (length pos)) (all coordinate? pos)))
+
+(defn- at-or-before? [[line column] [later-line later-column]]
+  (or (< line later-line) (and (= line later-line) (<= column later-column))))
+
+(defn- number-datum [value]
+  # Preserve exact literal bits, including signed zero.
+  [:number (string (buffer/push-float64 @"" :le value))])
+
+(defn- datum [literal]
+  (need (not (abstract? literal)) :text-length-literal)
+  (def kind (type literal))
+  (cond
+    (= :number kind) (number-datum literal)
+    (text-kinds kind)
+    (do
+      (def size ((semantic/length-receiver literal) :exact-length))
+      (need (natural? size 4096) :text-length-literal-budget)
+      # Equality is on the original kind and complete VM byte string.
+      # Never print or coerce a keyword, symbol, or NUL-containing string.
+      [kind literal size])
+    (error :text-length-literal)))
+
+(defn- check-reference [d source]
+  (need (plain-record? d reference-fields) :text-length-definition)
+  (def {:arity arity :slotcount slots :flags flags :constants pool :bytecode code
+        :bytecode-words words :sourcemap sites :symbolmap symbols} d)
+  (need (and (concrete? (d :source) string?) (= source (d :source))
+             (nil? (d :name))
+             (false? (d :vararg)) (false? (d :structarg)) (nil? (d :namedargs))
+             (natural? slots 64) (natural? arity slots)
+             (natural? (d :min-arity) slots) (natural? (d :max-arity) slots)
+             (= arity (d :min-arity) (d :max-arity))) :text-length-definition)
+  (need (or (nil? symbols) (indexed-size? symbols 1 128)) :text-length-symbolmap)
+  # Compiler generations 0..3, source and sourcemap, empty environment storage,
+  # and the symbol-map bit when present. No tags or execution-altering flags.
+  (need (and (natural? flags 0x7fffffff)
+             (= (band flags 0x1fffffff) (if symbols 0xd40000 0xd00000)))
+        :text-length-flags)
+  (need (and (indexed-size? (d :defs) 0 0) (indexed-size? (d :environments) 0 0)
+             (indexed-size? pool 0 64)) :text-length-pools)
+  (def constants (map datum pool))
+  (need (indexed-size? code 1 64) :text-length-code-budget)
+  (def end (length code))
+  (need (and (indexed-size? words end end) (all |(natural? $ 0xffffffff) words))
+        :text-length-words)
+  (need (and (indexed-size? sites end end) (all position? sites)) :text-length-sourcemap)
+  (each entry (or symbols [])
+    (need (and (concrete? entry tuple?) (= 4 (length entry))) :text-length-symbolmap)
+    (def [birth death slot name] entry)
+    (need (and (natural? birth (dec end)) (natural? death end) (<= birth death)
+               (natural? slot (dec slots)) (concrete? name symbol?))
+          :text-length-symbolmap))
+  (each ins code
+    (need (and (concrete? ins tuple?) (<= 1 (length ins) 4) (= :parens (tuple/type ins)))
+          :text-length-instruction)
+    (def op (ins 0))
+    (need (and (concrete? op symbol?) (or (other-vm op) (generic op) (immediate op)))
+          :text-length-opcode)
+    (for i 1 (length ins)
+      (need (concrete? (ins i) number?) :text-length-operand)))
+  (def instructions ((cfg/build d) :rows))
+  (eachp [pc ins] instructions
+    (need (= (ins :successors) (if (= pc (dec end)) [] [(inc pc)])) :text-length-control)
+    (eachp [i arg] (ins :args)
+      # The decoder checks value equality; also reject symbolic negative zero.
+      (when (zero? arg)
+        (need (= (number-datum arg) (number-datum ((code pc) (inc i)))) :text-length-operand))))
+  {:code instructions :constants constants :sites sites :symbols (or symbols [])})
+
+(defn- check-graph [graph]
+  (need (plain-record? graph graph-fields) :text-length-graph)
+  (def {:path path :source source :blocks blocks :values rows} graph)
+  (need (and (concrete? path tuple?) (= 1 (length path)) (natural? (path 0) 0)
+             (concrete? source string?) (<= 1 (length source) 4096)
+             (concrete? rows tuple?) (<= 1 (length rows) 128)
+             (concrete? blocks tuple?) (= 1 (length blocks))) :text-length-graph)
+  (def block (blocks 0))
+  (need (and (plain-record? block {:id true :succ true}) (natural? (block :id) 0)
+             (concrete? (block :succ) tuple?) (empty? (block :succ))) :text-length-block)
+  (eachp [id row] rows
+    (need (and (concrete? row struct?) (nil? (struct/getproto row))) :text-length-row)
+    (def {:op op :args args :type kind :pc pc} row)
+    (need (and (concrete? op keyword?) (arities op) (plain-record? row row-fields (row-extras op))
+               (natural? (row :id) id) (= id (row :id)) (natural? (row :block) 0)
+               (natural? pc 64) (position? (site row)) (concrete? kind keyword?)
+               (concrete? args tuple?) (= (arities op) (length args))
+               (all |(natural? $ (dec id)) args)) :text-length-row)
+    (when (has-value? [:param :bind :read] op)
+      (need (and (natural? (row :binding) 2147483646) (concrete? (row :name) symbol?))
+            :text-length-binding)))
+  rows)
+
+(defn- bare-literal? [token]
+  (and (= :literal (get token 0)) (= 2 (length token))))
+
+(defn- matches? [expected actual]
+  (if (bare-literal? expected)
+    (and (= :literal (get actual 0)) (= (expected 1) (actual 1)))
+    (= expected actual)))
+
+(defn- text? [token]
+  (and (= :literal (get token 0)) (text-kinds ((token 1) 0))))
+
+(defn- numeric? [token]
+  (case (get token 0)
+    :literal (= :number ((token 1) 0))
+    :param true
+    :numeric true
+    false))
+
+(defn- match-leaf [rows d vm]
+  (def {:code code :constants constants :sites sites :symbols symbols} vm)
+  (def end (length code))
+  (def arity (d :arity))
+  (def slots (array/new-filled (d :slotcount) nil))
+  (def tokens (array/new-filled (length rows) nil))
+  (def binding-slots @{})
+  (def names @{})
+  (def callees @{})
+  (def arithmetic @[])
+  (def counted @{})
+  (def lengths @{})
+  (def used-constants @{})
+  (var base-binding nil)
+  (var declared 0)
+  (var pc 0)
+
+  (defn use-slot [slot expected]
+    (def actual (slots slot))
+    (need (and actual (matches? expected actual)) :text-length-operands)
+    actual)
+
+  (defn load! [pos]
+    (def ins (get code pc))
+    (def op (get ins :op))
+    (need (and (= pos (get sites pc)) (or (= op 'ldi) (= op 'ldc))) :text-length-load)
+    (def args (ins :args))
+    (def operand (args 1))
+    (def value
+      (if (= op 'ldi) (number-datum operand)
+        (do (put used-constants operand true) (constants operand))))
+    (def token [:literal value pc])
+    (put slots (args 0) token)
+    (++ pc)
+    token)
+
+  (defn declare! [row]
+    (def name (row :name))
+    (def binding (row :binding))
+    (def entry (get symbols declared))
+    (unless base-binding (set base-binding binding))
+    # Without scope metadata a repeated spelling is ambiguous at a boundary.
+    (need (and entry (= name (entry 3)) (not (names name))
+               (= binding (+ base-binding declared))) :text-length-binding)
+    (put names name true)
+    (put binding-slots (row :id) entry)
+    (++ declared)
+    entry)
+
+  (defn check-operand-site [id pos]
+    (def row (rows id))
+    (when (or (= :const (row :op)) (= :read (row :op)))
+      # A quoted symbol records the nested quote location, whereas its LDC
+      # records the enclosing operation. Other admitted operands use its site.
+      (need (if (and (= :const (row :op)) (= :symbol (row :type)))
+              (at-or-before? pos (site row))
+              (= pos (site row))) :text-length-operand-anchor)))
+
+  (defn prepare! [pos]
+    (def loaded @[])
+    (while (has-value? '[ldc ldi] (get-in code [pc :op]))
+      (need (< (length loaded) 2) :text-length-load)
+      (array/push loaded (load! pos)))
+    loaded)
+
+  (eachp [id row] rows
+    (def {:op op :args args :type kind :pc anchor} row)
+    (def pos (site row))
+    (need (and (= anchor (if (= op :return) end pc))
+               (= (= op :param) (< id arity))
+               (= (= op :return) (= id (dec (length rows))))) :text-length-anchor)
+    (def value
+      (case op
+        :param
+        (do
+          (def [birth death slot] (declare! row))
+          (need (and (= kind :any) (natural? (row :index) (dec arity))
+                     (= id (row :index) slot) (= 0 birth) (= end death)
+                     (= pos (site (rows 0))) (at-or-before? pos (sites 0)))
+                :text-length-parameter)
+          (def token [:param id])
+          (put slots slot token)
+          token)
+        :const
+        (let [literal (row :literal)]
+          (if (= kind :function)
+            (do
+              (need (and (concrete? literal function?) (concrete? (row :name) symbol?))
+                    :text-length-callee)
+              (if (= 'length (row :name))
+                (do
+                  (need (= :length ((semantic/transfer row []) :intrinsic)) :text-length-callee)
+                  (put callees id true))
+                (do
+                  (def builtin (arithmetic-builtins (row :name)))
+                  (need (and builtin (= literal (builtin 1))) :text-length-callee)
+                  (array/push arithmetic [(builtin 0) pos])))
+              nil)
+            (let [constant (datum literal)]
+              (need (and (= kind (constant 0)) (nil? (row :name))) :text-length-literal)
+              [:literal constant])))
+        :bind
+        (do
+          (def input (args 0))
+          (def expected (tokens input))
+          (need (and expected (= kind ((rows input) :type))
+                     (at-or-before? pos (site (rows input)))) :text-length-binding)
+          (check-operand-site input pos)
+          (def [birth death slot] (declare! row))
+          (need (and (<= (max 0 (dec pc)) birth pc) (<= pc death)) :text-length-binding-anchor)
+          (cond
+            (bare-literal? expected)
+            (do
+              (need (= birth pc) :text-length-binding-anchor)
+              (need (= (load! pos) (slots slot)) :text-length-binding-slot))
+            (not= expected (slots slot))
+            (do
+              (def ins (get code pc))
+              (need (and (= birth pc) (= pos (get sites pc))
+                         (has-value? '[movn movf] (get ins :op))
+                         (= [slot] (ins :defs))) :text-length-binding-slot)
+              (put slots slot (use-slot ((ins :uses) 0) expected))
+              (++ pc)))
+          (use-slot slot expected))
+        :read
+        (let [input (args 0)
+              declaration (rows input)
+              entry (binding-slots input)]
+          (need (and entry (= kind (declaration :type))
+                     (= (row :binding) (declaration :binding))
+                     (= (row :name) (declaration :name))
+                     (<= (entry 0) pc (entry 1))) :text-length-binding)
+          (use-slot (entry 2) (tokens input)))
+        (do
+          (def loaded (prepare! pos))
+          (def ins (get code pc))
+          (def vm-op (get ins :op))
+          (def operands (if (= op :call) [(args 1)] args))
+          (need (= pos (get sites pc)) :text-length-operation-anchor)
+          (each input operands (check-operand-site input pos))
+          (need (case op
+                  :call (and (= vm-op 'len) (= kind :any) (callees (args 0))
+                             (= pos (site (rows (args 0)))))
+                  :return (and (= vm-op 'ret) (= kind :bottom) (= pc (dec end))
+                               (= pos (site (rows (args 0)))))
+                  (and (= op (or (generic vm-op) (immediate vm-op)))
+                       (= kind (if (all |(= :number ((rows $) :type)) operands) :number :any))
+                       (= [op pos] (last arithmetic))))
+                :text-length-operation)
+          (def actual @[])
+          (eachp [i slot] (ins :uses)
+            (array/push actual (use-slot slot (tokens (operands i)))))
+          (need (all |(has-value? actual $) loaded) :text-length-unused-load)
+          (when (immediate vm-op)
+            (def token [:literal (number-datum ((ins :args) 2))])
+            (need (= token (tokens (operands 1))) :text-length-operands)
+            (array/push actual token))
+          (def result
+            (if (= op :return)
+              (need (numeric? (actual 0)) :text-length-numeric)
+              (do
+                (if (= op :call)
+                  (do
+                    (def receiver (actual 0))
+                    (need (text? receiver) :text-length-receiver)
+                    (put lengths id ((receiver 1) 2))
+                    (put callees (args 0) nil)
+                    (put counted (args 1) true))
+                  (do
+                    (need (all numeric? actual) :text-length-numeric)
+                    (array/pop arithmetic)))
+                (def token [:numeric pc])
+                (put slots ((ins :defs) 0) token)
+                token)))
+          (++ pc)
+          result)))
+    (put tokens id value))
+
+  (need (and (= pc end) (= declared (length symbols))) :text-length-unmatched-code)
+  (need (= (length constants) (length used-constants)) :text-length-unused-constant)
+  (need (and (empty? callees) (empty? arithmetic)) :text-length-unused-callee)
+  (need (not (empty? lengths)) :text-length-missing)
+  # Text can only pass through lexical aliases to LEN. Require that every
+  # text row actually reaches one; an unused alias may not hide another use.
+  (for offset 1 (inc (length rows))
+    (def id (- (length rows) offset))
+    (when (text? (tokens id))
+      (need (counted id) :text-length-unused-text)
+      (when-let [input (get-in rows [id :args 0])]
+        (put counted input true))))
+  {:ok true :lengths (table/to-struct lengths) :return-pc (dec end)})
+
+(defn check
+  `Prove the original one-block [0] capture against the same compilation's
+   anonymous, fixed-arity disassembly. Return byte lengths keyed by original
+   SSA call ID and the physical RET PC. Numeric operations and the result
+   assume entry guards for numeric parameters; callers own those guards and
+   exact VM fallback. Inputs must already refer to the same compilation.`
+  [graph d]
+  (try
+    (do
+      (def rows (check-graph graph))
+      (match-leaf rows d (check-reference d (graph :source))))
+    ([why] {:ok false :reason (if (keyword? why) why :text-length-input)})))

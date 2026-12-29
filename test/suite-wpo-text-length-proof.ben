@@ -1,0 +1,219 @@
+# AI-authored capture and mutation regressions for original-slot text LEN admission.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-text-length-proof :as proof)
+(start-suite)
+
+(def source "wpo-text-length-proof.ben")
+
+(defn capture [text &opt replacement]
+  (def env (make-env))
+  (when replacement (put env 'length @{:value replacement}))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile (parse text) env source))
+  (assert (function? thunk) (describe thunk))
+  (def run (thunk))
+  (def leaf (find |(= [0] ($ :path)) batch))
+  (assert leaf)
+  [run leaf (disasm run)])
+
+(defn row-for [graph op]
+  (find |(= op ($ :op)) (graph :values)))
+
+(defn edit-at [items index item]
+  (def copy (array/slice items))
+  (put copy index item)
+  (if (tuple? items) (tuple #@copy) copy))
+
+(defn merge-record [original changes]
+  (table/to-struct (merge original changes)))
+
+(defn edit-row [graph row changes]
+  (assoc graph :values (edit-at (graph :values) (row :id) (merge-record row changes))))
+
+(defn accepts [graph d lengths]
+  (def ids (map |($ :id) (filter |(= :call ($ :op)) (graph :values))))
+  (def result (proof/check graph d))
+  (assert (= result {:ok true :lengths (table/to-struct (from-pairs (map tuple ids lengths)))
+                     :return-pc (dec (length (d :bytecode)))})
+          (string/format "%j" result)))
+
+(defn refuses [graph d why]
+  (def result (proof/check graph d))
+  (assert (and (false? (result :ok)) (keyword? (result :reason)))
+          (string/format "%s: %j" why result)))
+
+(def [run graph d]
+  (capture `(fn [x]
+              (def a "a\0b")
+              (def b a)
+              (def n (length b))
+              (- (/ (+ n x) 4) (* (length :é) 2)))`))
+(accepts graph d [3 2])
+(assert (= -2 (run 5)))
+
+(each [text counts expected] [[`(fn [] (length ""))` [0] 0]
+                              [`(fn [] (+ (length "é") 5))` [2] 7]
+                              [`(fn [] (+ (length "ab") -5))` [2] -3]
+                              [`(fn [] (+ (length "é") 256.5))` [2] 258.5]
+                              [`(fn [] (+ (length "!") -0))` [1] 1]
+                              [`(fn [] (def n (length :hi)) (def count n) count)` [2] 2]
+                              [`(fn [] (length "hi") 256.5)` [2] 256.5]
+                              [`(fn [] (do (def a "x") (length a)) (length :hi))` [1 2] 2]]
+  (def [f g ref] (capture text))
+  (accepts g ref counts)
+  (assert (= expected (f))))
+
+(def [params-run params-graph params-d]
+  (capture `(fn [x y] (def a x) (def b a) (+ b (length "ab")))`))
+(accepts params-graph params-d [2])
+(assert (= 12 (params-run 10 nil)))
+
+(def [count-text simple simple-d] (capture `(fn [] (length "a\0b"))`))
+(def simple-call (row-for simple :call))
+(def simple-ret (row-for simple :return))
+(def [callee literal] (map (simple :values) (simple-call :args)))
+(def [literals words code sites]
+  (map simple-d [:constants :bytecode-words :bytecode :sourcemap]))
+(assert (= 3 (count-text)))
+(each bad ["a\0x" "a" :a (symbol "a\0b") @"a\0b" [1 2 3]]
+  (refuses simple (assoc simple-d :constants @[bad]) "literal pool type and full contents")
+  (refuses (edit-row simple literal {:literal bad}) simple-d
+           (string "captured literal type and full contents: " (type bad))))
+(refuses simple (assoc simple-d :constants @[nil]) "nil pool entry")
+(refuses (assoc simple :values (edit-at (simple :values) (literal :id) (dissoc literal :literal)))
+         simple-d "missing captured literal")
+(def oversized (string/repeat "x" 4097))
+(refuses (edit-row simple literal {:literal oversized})
+         (assoc simple-d :constants @[oversized]) "bounded literal comparison")
+
+# This runtime may precede compiler support for symbol capture. Exercise the
+# proof with matching symbol evidence either way; use real capture when present.
+(def [sym-run sym-graph sym-d] (capture `(fn [] (length (quote é)))`))
+(assert (= 2 (sym-run)))
+(if (= :constant-kind (sym-graph :refusal))
+  (accepts (edit-row simple literal {:literal (symbol "a\0b") :type :symbol})
+           (assoc simple-d :constants @[(symbol "a\0b")]) [3])
+  (accepts sym-graph sym-d [2]))
+
+(var invoked 0)
+(def replacement (fn length [_] (++ invoked) 3))
+(def [_ changed changed-d] (capture `(fn [] (length "ab"))` replacement))
+(refuses changed changed-d "a replacement call does not lower as builtin LEN")
+(refuses (edit-row simple callee {:literal replacement}) simple-d "lookalike callee identity")
+(refuses (edit-row simple callee {:name 'renamed}) simple-d "direct builtin provenance")
+(refuses (edit-row simple simple-call {:args [(callee :id)]}) simple-d "unary call required")
+(refuses (edit-row simple simple-call {:args [(callee :id) (literal :id) (literal :id)]})
+         simple-d "extra call operand")
+(refuses (edit-row simple simple-call {:args [(literal :id) (callee :id)]})
+         simple-d "callee and receiver position")
+(refuses (edit-row simple simple-ret {:args [(callee :id)]}) simple-d "callee has another use")
+(refuses (edit-row simple simple-ret {:args [(literal :id)]}) simple-d "text has another use")
+(assert (= 0 invoked))
+
+(each [field bad] [[:path [1]] [:path @[0]] [:source "other.ben"]
+                 [:blocks [{:id 0 :succ [0]}]] [:blocks [{:id 0 :succ []} {:id 1 :succ []}]]
+                 [:values (tuple #@(array/new-filled 129 literal))]]
+  (refuses (assoc simple field bad) simple-d (string "graph " field)))
+(each [field bad] [[:slots 0] [:slotcount 65] [:arity 1] [:max-arity 99] [:vararg true]
+                 [:structarg true] [:namedargs 1] [:flags (bor (d :flags) 0x8000000)]
+                 [:flags (bor (simple-d :flags) 8)] [:name "named"]
+                 [:source "other.ben"] [:sourcemap nil] [:defs @[{}]]
+                 [:environments @[0]] [:constants (array/new-filled 65 "a\0b")]]
+  (refuses simple (assoc simple-d field bad) (string "definition " field)))
+(refuses simple (assoc simple-d :constants (array #@literals "surplus")) "unused pool entry")
+(refuses simple (assoc simple-d :bytecode-words (edit-at words 1 (bor 128 (words 1))))
+         "breakpoint raw bit")
+(refuses simple (assoc simple-d :bytecode-words (edit-at words 1 (+ 65536 (words 1))))
+         "raw/symbolic disagreement")
+(refuses simple (merge-record simple-d
+                              {:bytecode-words (edit-at words 1 (+ 65536 (words 1)))
+                               :bytecode (edit-at code 1 '(len 1 1))})
+         "decoded uninitialized source")
+(refuses simple (merge-record simple-d
+                              {:bytecode-words (edit-at words 1 (+ 131072 (words 1)))
+                               :bytecode (edit-at code 1 '(len 1 2))})
+         "decoded source slot outside frame")
+(refuses simple (merge-record simple-d
+                              {:bytecode-words (edit-at words 0 (+ 65536 (words 0)))
+                               :bytecode (edit-at code 0 '(ldc 0 1))})
+         "decoded pool operand outside pool")
+(refuses simple (merge-record simple-d
+                              {:bytecode-words (edit-at words 2 3)
+                               :bytecode (edit-at code 2 '(ret 0))})
+         "decoded return slot has wrong value")
+(refuses simple (merge-record simple-d
+                              {:bytecode-words (edit-at words 0 46)
+                               :bytecode (edit-at code 0 '(lds 0))})
+         "LOAD_SELF")
+(refuses simple (merge-record simple-d
+                              {:bytecode-words (edit-at words 2 28)
+                               :bytecode (edit-at code 2 '(jmp 0))})
+         "control flow")
+(refuses (edit-row simple simple-call {:pc 1}) simple-d "capture LEN anchor")
+(refuses (edit-row simple simple-ret {:pc 2}) simple-d "capture return anchor")
+(refuses simple (assoc simple-d :sourcemap (edit-at sites 1 [11 7])) "LEN source mapping")
+(refuses simple (assoc simple-d :sourcemap (edit-at sites 0 [11 7])) "LDC source mapping")
+(refuses simple (assoc simple-d :sourcemap (edit-at sites 2 [11 7])) "RET source mapping")
+(refuses (edit-row simple literal {:column (inc (literal :column))}) simple-d "literal source")
+
+(def read-row (row-for graph :read))
+(def bind-row (row-for graph :bind))
+(def add-row (row-for graph :add))
+(refuses (edit-row graph read-row {:binding (inc (read-row :binding))}) d "wrong lexical ID")
+(refuses (edit-row graph read-row {:name 'other}) d "wrong lexical name")
+(refuses (edit-row graph read-row {:args [((bind-row :args) 0)]}) d "read must use its declaration")
+(refuses (edit-row graph bind-row {:binding ((row-for graph :param) :binding)}) d "reused lexical ID")
+(refuses (edit-row graph add-row {:args (tuple/slice (reverse (add-row :args)))})
+         d "arithmetic operand order")
+(refuses (assoc d :source "fake") d "disassembly cannot stand in for a graph")
+(def symbolmap (d :symbolmap))
+(refuses graph (assoc d :symbolmap (edit-at symbolmap 1 '(0 9 0 a))) "wrong lexical slot")
+(refuses graph (assoc d :symbolmap (edit-at symbolmap 1 '(0 0 1 a))) "wrong lexical lifetime")
+
+# The rewired text operand has the original byte length. Its VM slot still
+# has to carry the value that the capture describes.
+(def [_ two-text two-d] (capture `(fn [] (def a "abc") (def b "xyz") (+ (length a) (length b)))`))
+(accepts two-text two-d [3 3])
+(def two-code (two-d :bytecode))
+(def two-words (two-d :bytecode-words))
+(def receiver-pc (find-index |(= 'len ($ 0)) two-code))
+(def receiver-ins (two-code receiver-pc))
+(refuses two-text (merge-record two-d
+                                {:bytecode (edit-at two-code receiver-pc
+                                                    (tuple 'len (receiver-ins 1) (inc (receiver-ins 2))))
+                                 :bytecode-words (edit-at two-words receiver-pc
+                                                          (+ 65536 (two-words receiver-pc)))})
+         "decoded LEN source with a distinct equal-length literal")
+
+# The physical proof checks a literal's bits even when the values compare equal.
+(def [_ zero-graph zero-d] (capture `(fn [] (+ (length "x") -0))`))
+(def zero-pool (zero-d :constants))
+(refuses zero-graph (assoc zero-d :constants (edit-at zero-pool 1 0)) "negative-zero pool mismatch")
+
+(each text [`(fn [x] (length x))`
+            `(fn [] (+ "text" (length "ab")))`
+            `(fn [flag] (length (if flag "a" "b")))`
+            `(fn [] (length "ab") (tuple 1 2))`
+            `(fn [] (var a "ab") (set a "xy") (length a))`
+            `(fn [] (def count length) (count "ab"))`
+            `(fn [] (def a "unused") (length "ab"))`
+            `(fn [x] (+ x 5))`]
+  (def [_ candidate reference] (capture text))
+  (refuses candidate reference text))
+
+# No input is called from validation. Abstracts and callable tables fail
+# closed as records, operands, numbers, or literal values.
+(def abstract-value ((record/define "TextLengthProofRecord" ['value]) 1))
+(def hostile @{:length replacement :get replacement :next replacement})
+(each bad [abstract-value hostile]
+  (refuses bad simple-d "malformed graph object")
+  (refuses simple bad "malformed disassembly object")
+  (refuses (edit-row simple simple-call {:pc bad}) simple-d "malformed PC")
+  (refuses simple (assoc simple-d :constants @[bad]) "malformed constant"))
+(def inherited (struct/with-proto {:literal "a\0b"} #@(kvs (dissoc literal :literal))))
+(refuses (assoc simple :values (edit-at (simple :values) (literal :id) inherited))
+         simple-d "inherited literal evidence")
+(assert (= 0 invoked))
+
+(end-suite)
