@@ -1122,6 +1122,12 @@ test-fork-signals: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)
 	BENDER_LANES=0 BENDER_P2_WAKE=1 $(RUN) ./build/test-fork-signals
 	BENDER_LANES=0 BENDER_P2_WAKE=0 $(RUN) ./build/test-fork-signals
 
+.PHONY: test-ev-selfpipe-saturation
+test-ev-selfpipe-saturation: $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) -Ibuild -Isrc/include -Isrc/core $(LDFLAGS) \
+		test/c/test-ev-selfpipe-saturation.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-ev-selfpipe-saturation
+	BENDER_LANES=0 $(RUN) ./build/test-ev-selfpipe-saturation
+
 # AI-authored parked CALL argument marshal regression.
 .PHONY: test-fiber-pending-marshal
 test-fiber-pending-marshal: $(BENDER_STATIC_LIBRARY)

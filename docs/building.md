@@ -112,6 +112,7 @@ make CFLAGS="-O2 -DBENDER_CALLPROF -DBENDER_CALLPROF_TEST" test-lane-ownership
 make clean
 make test-lane-stop
 make test-fork-signals
+make test-ev-selfpipe-saturation
 ```
 
 The first test injects startup failures and checks that explicit VM
@@ -124,6 +125,9 @@ and that continuous reposting on either path still lets the other run.
 The fork test requires POSIX signals and `fork`. It checks both wake
 backends with a 65,537-event burst so the final callback must wake the
 loop even when it is alone in the queue.
+The POSIX saturation test expects a child to abort promptly when the
+signal-safe public poster exhausts its retries on a full pipe. Internal
+callbacks use the overflow queue and must complete without aborting.
 
 On macOS arm64 with Apple Clang, separately exercise rebinding during
 explicit teardown and restoration after a failed teardown:
