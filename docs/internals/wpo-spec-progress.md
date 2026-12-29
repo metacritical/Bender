@@ -6,6 +6,15 @@ remains the recommended compiler. Stage 2 stays experimental.
 
 ## Scheduler checks in call-free array loops
 
+With `BENDER_WPO_LOOP_ARRAY=1`, the independent opt-in
+`BENDER_WPO_LOOP_MULTI_HEADER=1` extends the AI-authored allocation
+proof to nested and sequential loops. All array births must precede
+every loop. A read and a write of the same array must be mutually
+reachable. A write in one loop and a read only in a later loop do
+not qualify. The existing single-header check stays in use for loops
+whose backedges all target the same instruction. Each taken backedge
+retains its own scheduler poll and recovery PC.
+
 `BENDER_WPO_LOOP_POLL_VIEW=1` lets an eligible `BENDER_WPO_LOOP_ARRAY=1`
 executor borrow scheduler addresses for the current activation. It tests
 the live interrupt flag and charges the original quantum on each taken

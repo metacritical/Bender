@@ -61,14 +61,13 @@
       (decode/check (not (or (branches op) (= 'jmp op))) :preheader-jump))
     (each target edges
       (when (<= target pc)
-         # Match the VM's nonpositive taken offsets, including self-branches.
-         (decode/check (and (< last-birth target)
-                            (if multi-header? true (or (nil? header) (= header target)))
-                            (or (= 'jmp op) (branches op))) :feedback-edge)
-         (when multi-header?
-           (when (if header (not= header target))
-             (set multiple-headers? true)))
-         (set header target)
+        # Match the VM's nonpositive taken offsets, including self-branches.
+        (decode/check (and (< last-birth target)
+                           (if multi-header? true (or (nil? header) (= header target)))
+                           (or (= 'jmp op) (branches op))) :feedback-edge)
+        (when (if header (not= header target))
+          (set multiple-headers? true))
+        (set header target)
         (array/push latches pc))))
   (decode/check header :missing-feedback)
   (def births @[])
@@ -219,7 +218,7 @@
     (def op (row :op))
     (when (or (= op 'len) (reads op) (writes op))
       (put accesses pc (access row (before pc) region))))
-  (if multi-header?
+  (if (nil? (region :header))
     (decode/check (carried-in-cycle? rows accesses) :no-carried-array-access)
     (do
       # A carried access must be on a path from the common header to some latch.

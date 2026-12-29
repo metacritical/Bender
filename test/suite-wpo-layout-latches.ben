@@ -5,6 +5,8 @@
 # Check write-through C here. The linked differential runs both modes.
 (os/setenv "BENDER_WPO_LOOP_LOCAL_FRAME" "0")
 (os/setenv "BENDER_WPO_LOOP_POLL_VIEW" "0")
+(def previous-multi-header (os/getenv "BENDER_WPO_LOOP_MULTI_HEADER"))
+(os/setenv "BENDER_WPO_LOOP_MULTI_HEADER" "0")
 
 (def mixed-code
   '[(ldi 2 0) (push 1) (mkarr 3) (push 1) (mkarr 4) (movn 5 3) (movn 6 4)
@@ -121,3 +123,4 @@
 (assert (= 2 (length (string/find-all "bender_native_poll(1)" self-c))))
 (check-edge self-c 3 3 "bender_truthy(s[2])")
 (check-edge self-c 9 3 "bender_truthy(s[5])")
+(os/setenv "BENDER_WPO_LOOP_MULTI_HEADER" previous-multi-header)

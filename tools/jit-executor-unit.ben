@@ -31,7 +31,7 @@
               "BENDER_WPO_VECTOR_REUSE" "BENDER_WPO_INDUCTION"
               "BENDER_WPO_NESTED_INDUCTION" "BENDER_WPO_NESTED_SHADOW"
               "BENDER_WPO_LOOP_ARRAY" "BENDER_WPO_LOOP_INDEX_REUSE" "BENDER_WPO_LOOP_LOCAL_FRAME"
-              "BENDER_WPO_LOOP_POLL_VIEW"]
+              "BENDER_WPO_LOOP_POLL_VIEW" "BENDER_WPO_LOOP_MULTI_HEADER"]
     (check (not= "1" (os/getenv name)) :unsupported-configuration))
   (check (and lx/eq-identity-on
               (= "1" (os/getenv "BENDER_NATIVE_TUPLE_READ" "1"))
