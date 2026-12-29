@@ -1,11 +1,13 @@
 """AI-authored linked differential for guarded array LEN calls.
 
 Run with python3 -B test/wpo-unboxed-length.py on a host with native
-executors and a C compiler. WPO_MACHINE_BUILD selects a matching build
-directory (CLI, headers and archive); CC and WPO_MACHINE_CLIBS override the
-compiler and runtime libraries. Set BENDER_AOT_TEST_ROOT to retain artifacts.
+executors and a C compiler. Pass --cfg for mixed SSA control flow.
+WPO_MACHINE_BUILD selects a matching build directory (CLI, headers and
+archive); CC and WPO_MACHINE_CLIBS override the compiler and runtime
+libraries. Set BENDER_AOT_TEST_ROOT to retain artifacts.
 """
 
+import argparse
 import os
 from pathlib import Path
 import re
@@ -16,9 +18,10 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE = ROOT / "test/fixtures/wpo-unboxed-length.ben"
 MARKER = b"/* WPO guarded array length call */"
+CFG_MARKER = b"/* WPO mixed SSA length CFG */"
 CALLERS = ("plain-caller", "scaled-caller", "paired-caller")
+CFG_CALLERS = ("array-phi-caller", "numeric-phi-caller", "early-return-caller")
 # A cold call may refuse (for instance, when GC is due). Each accepted
 # call can count at most once. Fallback-only cases must print no length row.
 CASES = {
@@ -31,15 +34,31 @@ CASES = {
     "zero": 0,
     "scheduled": 4000,
 }
+CFG_CASES = {
+    "array-phi-left": 32,
+    "array-phi-right": 32,
+    "numeric-phi-left": 32,
+    "numeric-phi-right": 32,
+    "return-divide": 32,
+    "return-add": 32,
+    "alias-mutation": 192,
+    "nonarray": 0,
+    "numeric-method": 0,
+    "errors": 0,
+    "nonfinite": 0,
+    "taken-zero": 0,
+    "untaken-zero": 32,
+    "untaken-negative-zero": 32,
+}
 
 
-def marked_callers(generated):
+def marked_callers(generated, callers, markers):
     native = (generated / "native.c").read_bytes()
     ids = {name: ident.encode() for ident, name in
            (line.split(" ", 1) for line in
             (generated / "native-executors.txt").read_text().splitlines())}
-    marked = set()
-    for caller in CALLERS:
+    marked = {marker: set() for marker in markers}
+    for caller in callers:
         if caller not in ids:
             raise RuntimeError(f"{generated}: missing executor for {caller}")
         symbol = b"nx_" + ids[caller]
@@ -47,12 +66,19 @@ def marked_callers(generated):
         body, end, _ = body.partition(b"static const BenderNativeCode " + symbol + b"_code =")
         if not start or not end:
             raise RuntimeError(f"{generated}: missing boxed executor body for {caller}")
-        if MARKER in body:
-            marked.add(caller)
-    return native.count(MARKER), marked
+        for marker in markers:
+            if marker in body:
+                marked[marker].add(caller)
+    return {marker: (native.count(marker), marked[marker]) for marker in markers}
 
 
-def qualify(work):
+def qualify(work, cfg):
+    fixture = ROOT / "test/fixtures" / (
+        "wpo-unboxed-length-cfg.ben" if cfg else "wpo-unboxed-length.ben"
+    )
+    callers = CFG_CALLERS if cfg else CALLERS
+    cases = CFG_CASES if cfg else CASES
+    markers = (MARKER, CFG_MARKER) if cfg else (MARKER,)
     build = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve()
     cli = build / "bender"
     cc = shlex.split(os.environ.get("CC", "cc"))
@@ -83,7 +109,7 @@ def qualify(work):
     def link(name, **settings):
         image = work / name
         generated = work / (name + "-native")
-        run(cli, "--aot", FIXTURE, "--native", "--no-auto-pgo", "--no-jit", "-c",
+        run(cli, "--aot", fixture, "--native", "--no-auto-pgo", "--no-jit", "-c",
             "-o", image, **settings)
         # Match the CLI's native link flags while allowing a separate,
         # internally consistent runtime build for qualification.
@@ -93,20 +119,26 @@ def qualify(work):
             "-I", build, "-I", build.parent / "src/include", "-I", build.parent / "src/conf",
             image.with_suffix(".c"), generated / "native.c", build / "libbender.a",
             *libs, "-o", image)
-        return image, marked_callers(generated)
+        return image, marked_callers(generated, callers, markers)
 
-    oracle = {case: run(cli, "--no-jit", FIXTURE, case) for case in CASES}
+    oracle = {case: run(cli, "--no-jit", fixture, case) for case in cases}
+    cfg_opt_in = {"BENDER_WPO_UNBOXED_LENGTH_CFG": "1"} if cfg else {}
+    length_on = {"BENDER_WPO_UNBOXED": "1", "BENDER_WPO_UNBOXED_LENGTH": "1"}
     variants = {
-        "unset": {"BENDER_WPO_UNBOXED": "1"},
-        "off": {"BENDER_WPO_UNBOXED": "1", "BENDER_WPO_UNBOXED_LENGTH": "0"},
-        "parent-off": {"BENDER_WPO_UNBOXED": "0", "BENDER_WPO_UNBOXED_LENGTH": "1"},
-        "on": {"BENDER_WPO_UNBOXED": "1", "BENDER_WPO_UNBOXED_LENGTH": "1"},
+        "unset": {"BENDER_WPO_UNBOXED": "1", **cfg_opt_in},
+        "off": {"BENDER_WPO_UNBOXED": "1", "BENDER_WPO_UNBOXED_LENGTH": "0", **cfg_opt_in},
+        "parent-off": {**length_on, "BENDER_WPO_UNBOXED": "0", **cfg_opt_in},
     }
+    if cfg:
+        variants["parent-unset"] = {"BENDER_WPO_UNBOXED_LENGTH": "1", **cfg_opt_in}
+        variants["cfg-unset"] = length_on
+        variants["cfg-off"] = {**length_on, "BENDER_WPO_UNBOXED_LENGTH_CFG": "0"}
+    variants["on"] = {**length_on, **cfg_opt_in}
     problems = []
 
     def check(image, label, **settings):
         hits = {}
-        for case, ceiling in CASES.items():
+        for case, ceiling in cases.items():
             actual = run(image, case, **settings)
             if b"registration refused" in actual.stderr:
                 raise RuntimeError(f"{label}/{case}: {actual.stderr!r}")
@@ -127,30 +159,36 @@ def qualify(work):
                 problems.append(f"on/{case}: expected 1..{ceiling} native hits, got {rows!r}")
             elif rows:
                 problems.append(f"{label}/{case}: expected no length counter row, got {rows!r}")
-        print(f"{label}: matched VM in {len(CASES)} cases; length hits {hits}")
+        print(f"{label}: matched VM in {len(cases)} cases; length hits {hits}")
 
     for label, settings in variants.items():
-        image, (total, marked) = link(label, **settings)
-        if label == "on":
-            missing = set(CALLERS) - marked
-            if missing:
-                problems.append(f"on: missing guarded array length marker in {', '.join(sorted(missing))}")
-        elif total:
-            problems.append(f"{label}: emitted {total} guarded array length markers")
+        image, evidence = link(label, **settings)
+        for marker, (total, marked) in evidence.items():
+            text = marker.decode()
+            if label == "on":
+                missing = set(callers) - marked
+                if missing:
+                    problems.append(f"on: missing {text} marker in {', '.join(sorted(missing))}")
+            elif total:
+                problems.append(f"{label}: emitted {total} {text} markers")
         check(image, label)
         if label == "on":
             check(image, "forced-deopt", BENDER_NATIVE_FORCE_DEOPT="1")
     if problems:
         raise SystemExit("\n".join(problems))
-    print("WPO guarded array LEN: boxed call sites, live counts and VM fallback passed")
+    mode = " CFG" if cfg else ""
+    print(f"WPO guarded array LEN{mode}: boxed call sites, live counts and VM fallback passed")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cfg", action="store_true", help="test mixed SSA control flow")
+    args = parser.parse_args()
     retention = os.environ.get("BENDER_AOT_TEST_ROOT")
     parent = Path(retention).resolve() if retention else ROOT.parent
     scratch = Path(tempfile.mkdtemp(prefix="wpo-unboxed-length-", dir=parent))
     try:
-        qualify(scratch)
+        qualify(scratch, args.cfg)
     finally:
         if retention:
             print(f"WPO guarded array LEN artifacts: {scratch}", flush=True)
