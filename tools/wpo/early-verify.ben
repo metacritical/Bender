@@ -238,7 +238,9 @@
   [definitions receiver fuel]
   (def pending @[receiver])
   (def marks @{})
-  (var valid true)
+  # Only the traversal itself may enqueue negative completion markers.
+  (def last-id (dec (indexed-count definitions)))
+  (var valid (natural? receiver last-id))
   (spend fuel 1 :length-proof-budget)
   (while (if valid (not (empty? pending)))
     (def id (array/pop pending))
@@ -266,8 +268,9 @@
             (put marks id :visiting)
             (array/push pending (- -1 id))
             (var i 0)
-            (while (< i argc)
-              (array/push pending (args i))
+            (while (if valid (< i argc))
+              (def arg (args i))
+              (if (natural? arg last-id) (array/push pending arg) (set valid false))
               (++ i)))
           (set valid false)))))
   valid)
