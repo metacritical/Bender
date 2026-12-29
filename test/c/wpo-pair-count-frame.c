@@ -27,8 +27,35 @@ static const Pair count = {&COUNT_CODE, COUNT_BODY, 2, 3};
 static const Pair observe = {&OBSERVE_CODE, OBSERVE_BODY, 2, 5};
 static const Pair sum = {&SUM_CODE, SUM_BODY, 4, 6};
 
-enum Mode { NORMAL, PRESSURE, PENDING_INTERRUPT, FORCED, ROUNDING, INTERIOR, CHANGED_WORD,
-            SHORT_NATIVE, SHORT_VM, STEPPING };
+enum Mode { NORMAL, PRESSURE, CHECKPOINT, PENDING_INTERRUPT, FORCED, ROUNDING, INTERIOR,
+            CHANGED_WORD, SHORT_NATIVE, SHORT_VM, STEPPING };
+
+static size_t major_threshold(void) {
+    return bender_vm.gc_interval + bender_vm.gc_major_live_blocks * BENDER_FULL_SCALE;
+}
+
+#ifdef PAIR_COUNT_CHECKPOINT
+static BenderFiber *checkpoint_fiber;
+static unsigned checkpoint_phases;
+static uint64_t checkpoint_collections;
+
+void pair_count_checkpoint(BenderFiber *fiber, int stage, int phase) {
+    if (fiber != checkpoint_fiber || stage != 0) return;
+    assert((unsigned)phase == checkpoint_phases);
+    ++checkpoint_phases;
+    assert(fiber->stacktop == fiber->stackstart + 2);
+    const Bender *args = fiber->data + fiber->stackstart;
+    assert(bender_unwrap_integer(args[0]) == INT32_MIN);
+    assert(bender_unwrap_integer(args[1]) == INT32_MAX);
+    const uint64_t collections = bender_native_stat(BENDER_NATIVE_STAT_GC_MAJOR);
+    if (!phase) {
+        checkpoint_collections = collections;
+        bender_vm.next_collection = major_threshold();
+    } else {
+        assert(collections == checkpoint_collections + 1);
+    }
+}
+#endif
 
 typedef struct {
     int flags;
@@ -148,9 +175,8 @@ static void check(const Pair *pair, BenderFunction *fn, enum Mode mode,
     memcpy(&snapshot, frame, sizeof snapshot);
 
     bender_vm.fiber = fiber;
-    if (mode == PRESSURE)
-        bender_vm.next_collection = bender_vm.gc_interval +
-                                    bender_vm.gc_major_live_blocks * BENDER_FULL_SCALE - 1;
+    if (mode == PRESSURE) bender_vm.next_collection = major_threshold() - 1;
+    if (mode == CHECKPOINT) assert(bender_native_machine_enter_ok(fiber));
     if (mode == PENDING_INTERRUPT) bender_interpreter_interrupt(NULL);
     const int32_t maxstack = fiber->maxstack;
     if (mode == SHORT_VM) fiber->maxstack = top + 1;
@@ -200,7 +226,15 @@ static void check(const Pair *pair, BenderFunction *fn, enum Mode mode,
     frame->pc = pc;
     d->native_code = NULL;
     Bender got;
+#ifdef PAIR_COUNT_CHECKPOINT
+    assert(mode == CHECKPOINT);
+    checkpoint_fiber = fiber;
+#endif
     assert(bender_continue(fiber, bender_wrap_nil(), &got) == BENDER_SIGNAL_OK);
+#ifdef PAIR_COUNT_CHECKPOINT
+    checkpoint_fiber = NULL;
+    assert(checkpoint_phases == 2);
+#endif
     same_fp(vm_fp);
     assert(bender_u64(got) == bender_u64(want));
     assert(hash_calls == (hit ? 0 : vm_hashes));
@@ -223,8 +257,11 @@ int main(void) {
     bender_gcroot(key);
     bender_collect();
 
-    Bender one = bender_wrap_integer(1), zero = bender_wrap_number(-0.0);
     Bender lo = bender_wrap_integer(INT32_MIN), hi = bender_wrap_integer(INT32_MAX);
+#ifdef PAIR_COUNT_CHECKPOINT
+    check(&count, count_fn, CHECKPOINT, lo, hi, 0, 0);
+#else
+    Bender one = bender_wrap_integer(1), zero = bender_wrap_number(-0.0);
     check(&count, count_fn, NORMAL, lo, hi, 1, 0);
     check(&count, count_fn, PENDING_INTERRUPT, zero, one, 1, 0);
     check(&observe, observe_fn, NORMAL, one, zero, 1, 0);
@@ -247,12 +284,17 @@ int main(void) {
     check(&sum, sum_fn, SHORT_NATIVE, one, one, 0, 0);
     check(&observe, observe_fn, SHORT_VM, one, zero, 0, 0);
     check(&count, count_fn, STEPPING, one, one, 0, 0);
+#endif
 
     bender_gcunroot(key);
     bender_gcunroot(bender_wrap_function(sum_fn));
     bender_gcunroot(bender_wrap_function(observe_fn));
     bender_gcunroot(bender_wrap_function(count_fn));
     bender_deinit();
+#ifdef PAIR_COUNT_CHECKPOINT
+    puts("pair-count frame: checkpoint hook refusal and VM PUSH2 collection passed");
+#else
     puts("pair-count frame: exact slots, FP state, GC headroom and VM replay passed");
+#endif
     return 0;
 }

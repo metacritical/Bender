@@ -1,4 +1,4 @@
-# AI-authored: linked pair-count parity, rejection controls and debugger replay.
+# AI-authored: linked pair-count parity, rejection controls, scheduler and debugger replay.
 (defn pair-count [x y] (length [x y]))
 (defn pair-observe [x y] (def p [x y]) (length p) (get p 1))
 (defn pair-sum [x y] (def p [x y]) (+ (get p 0) (length p)))
@@ -52,9 +52,30 @@
   (assert (= 2 (resume task)))
   (print "pair-count step parity"))
 
+(defn scheduled []
+  (ev/timeslice true)
+  (def status (ev/chan 1))
+  (def resume-task (ev/chan))
+  (ev/go (fn []
+           (warm-stack 64)
+           (gccollect)
+           (hits)
+           (ev/give status :ready)
+           (ev/take resume-task)
+           (misses)
+           (ev/give status :done))
+         nil status)
+  # Synchronize the two phases without relying on task or timer order.
+  (assert (= :ready (ev/take status)))
+  (gccollect)
+  (ev/give resume-task true)
+  (assert (= :done (ev/take status)))
+  (print "pair-count scheduled parity"))
+
 (warm-stack 64)
 (gccollect)
 (case (get (dyn :args) 1)
   "misses" (misses)
   "step" (step-pair)
+  "scheduled" (scheduled)
   (hits))

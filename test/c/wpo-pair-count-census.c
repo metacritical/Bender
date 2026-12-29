@@ -25,23 +25,30 @@ static void observe_event(BenderFuncDef *d, int32_t pc, int event);
 static const BenderNativeCode *const codes[] = {
     &MEMBER(COUNT_TAG, _code), &MEMBER(OBSERVE_TAG, _code), &MEMBER(SUM_TAG, _code)
 };
-static BENDER_THREAD_LOCAL uint64_t hits[3], misses[3];
+static BENDER_THREAD_LOCAL uint64_t hits[3], misses[3], shared_hits[3], shared_misses[3];
 
 static void observe_event(BenderFuncDef *d, int32_t pc, int event) {
     if (event != BENDER_WORK_MACHINE_HIT && event != BENDER_WORK_MACHINE_MISS) return;
     for (unsigned i = 0; i < sizeof codes / sizeof *codes; ++i) {
         if (d->native_code != codes[i]) continue;
         assert(pc == 0);
-        if (event == BENDER_WORK_MACHINE_HIT) ++hits[i];
-        else ++misses[i];
+        const BenderFiber *fiber = bender_current_fiber();
+        assert(fiber);
+        if (event == BENDER_WORK_MACHINE_HIT) {
+            ++hits[i];
+            shared_hits[i] += !!fiber->shared_stack;
+        } else {
+            ++misses[i];
+            shared_misses[i] += !!fiber->shared_stack;
+        }
         return;
     }
 }
 
-static void report(const char *name, uint64_t hit, uint64_t miss, uint64_t ops,
+static void report(const char *name, unsigned i, uint64_t ops,
                    const uint64_t *retired, const uint8_t *overflow, int length) {
-    fprintf(stderr, "pair-count-census %s %" PRIu64 " %" PRIu64 " %" PRIu64,
-            name, hit, miss, ops);
+    fprintf(stderr, "pair-count-census %s %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64,
+            name, hits[i], misses[i], shared_hits[i], shared_misses[i], ops);
     for (int pc = 0; pc < length; ++pc) {
         assert(!overflow[pc]);
         fprintf(stderr, " %" PRIu64, retired[pc]);
@@ -49,7 +56,7 @@ static void report(const char *name, uint64_t hit, uint64_t miss, uint64_t ops,
     fputc('\n', stderr);
 }
 
-#define REPORT(name, tag, i) report(name, hits[i], misses[i], MEMBER(tag, _ops), \
+#define REPORT(name, tag, i) report(name, i, MEMBER(tag, _ops), \
     MEMBER(tag, _retired), MEMBER(tag, _retired_overflow), codes[i]->length)
 
 __attribute__((destructor)) static void report_pair_counts(void) {
