@@ -5,6 +5,7 @@
 (import ./early-machine-region :as region)
 (import ./early-machine-c-check :as machine-c)
 (import ./early-machine-entry :as machine-entry)
+(import ./aot-machine-recovery :as recovery)
 (import ./early-profile-weights :as weights)
 (import ../bytecode-types :as types)
 
@@ -137,11 +138,12 @@
          :hints (evidence :hints)}))
     ([_] nil)))
 
-(defn- lower [graph d polls required &opt feedback]
+(defn- lower [graph d polls required feedback maps]
   (def path (graph :path))
   (def params (filter |(= :param ($ :op)) (graph :values)))
   (def guarded (tuple #@(keep |(when (required ($ :id)) ($ :id)) params)))
-  (def metadata {path {:polls polls :poll-abi {:abi :deferred-vm-poll :clobbers []}}})
+  (def meta {:polls polls :poll-abi {:abi :deferred-vm-poll :clobbers []}})
+  (def metadata {path (if maps (assoc meta :recovery (maps :recovery)) meta)})
   (def costs (get feedback :costs))
   (def hints (get feedback :hints {}))
   # A single member has no resolved incoming calls or lexical dependencies.
@@ -151,8 +153,8 @@
   (def body (get-in planned [:functions path]))
   (def lowered (assoc body :cfg (assoc (body :cfg) :branch-hints hints)))
   # Check what the C consumer will actually use, independently of the cost
-  # cut's claims. Its checker also rejects generic operations and recovery.
-  (def abi (machine-c/check {path lowered} path))
+  # cut's claims. Only a matched, whole-frame proof permits recovery.
+  (def abi (machine-c/check {path lowered} path maps))
   (def args (tuple #@(map |(if (required ($ :id)) :number :boxed) params)))
   (def origins (get-in lowered [:cfg :blocks 0 :instructions 0 :origins]))
   (need (and (= (d :arity) (length args)) (= [path] (abi :paths)) (= args (abi :args))
@@ -162,7 +164,7 @@
   (def sites (abi :sites))
   (need (and (= (length expected) (length sites)) (all |(has-value? sites $) expected))
         :machine-polls)
-  {:ok true :lowered lowered :polls polls :required required
+  {:ok true :lowered lowered :polls polls :required required :resume maps
    :selection {:planner :guarded-global :cost (selection :cost)
                :signature (get-in selection [:signatures path])
                :conversions (selection :conversions) :branch-hints hints
@@ -179,18 +181,26 @@
    Optional :vm profile-v2 projected info must already have been uniquely
    matched to this definition by the caller. Stale or unusable evidence
    leaves the unweighted plan. Native runtime guards, exact bytecode
-   identity at registration and transactional poll commit remain mandatory.`
-  [graph d &opt observed]
+   identity at registration and transactional poll commit remain mandatory.
+   With resumable=true, require exact full-frame recovery at every poll;
+   only the registered C frame adapter can consume that lowering.`
+  [graph d &opt observed resumable]
   (try
     (do
       (check-definition d)
       (def constants (pool-bits (d :constants)))
       (def [paired-graph proof] (paired graph d))
       (def polls (check-polls paired-graph d proof))
+      (def maps
+        (when resumable
+          (def admitted (checked (recovery/analyze graph d :frame)))
+          (need (and (= paired-graph (admitted :graph)) (= polls (admitted :polls)))
+                :machine-recovery-mismatch)
+          (assoc admitted :slotcount (d :slotcount))))
       (def required (numeric-demands (paired-graph :values)))
       (def lowered
         (or (when-let [feedback (when observed (profile paired-graph d observed))]
-              (try (lower paired-graph d polls required feedback) ([_] nil)))
-            (lower paired-graph d polls required)))
+              (try (lower paired-graph d polls required feedback maps) ([_] nil)))
+            (lower paired-graph d polls required nil maps)))
       (assoc lowered :constant-bits constants))
     ([reason] {:ok false :reason (if (keyword? reason) reason :machine-plan-input)})))

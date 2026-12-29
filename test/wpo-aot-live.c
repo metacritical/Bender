@@ -68,7 +68,7 @@ static void reset_polls(int remaining, int suspend_at_poll) {
 
 static void start(Frame *frame, BenderFunction *fn, const BenderNativeCode *code, const double *args,
                   int remaining, int suspend_at_poll, int force_boxed) {
-    assert(code->length <= FRAME_WORDS && code->slotcount < FRAME_SLOTS);
+    assert(code->length <= FRAME_WORDS && code->slotcount + BENDER_FRAME_SIZE < FRAME_SLOTS);
     assert(!code->constants_length);
     memset(frame, 0, sizeof *frame);
     memcpy(frame->words, code->words, code->length * sizeof *code->words);
@@ -84,7 +84,7 @@ static void start(Frame *frame, BenderFunction *fn, const BenderNativeCode *code
     fn->def = &frame->def;
     frame->fiber.data = frame->stack;
     frame->fiber.frame = BENDER_FRAME_SIZE;
-    frame->fiber.stacktop = frame->fiber.stackstart = BENDER_FRAME_SIZE + code->slotcount;
+    frame->fiber.stacktop = frame->fiber.stackstart = 2 * BENDER_FRAME_SIZE + code->slotcount;
     frame->fiber.capacity = frame->fiber.maxstack = BENDER_FRAME_SIZE + FRAME_SLOTS;
     bender_fiber_frame(&frame->fiber)->func = fn;
     bender_fiber_frame(&frame->fiber)->pc = frame->pc;

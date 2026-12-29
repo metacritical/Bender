@@ -34,7 +34,22 @@
     int available = bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION,
                                            sizeof run.view, &run.view);
     if (fesetenv(&saved) || !available || !run.view.auto_suspend ||
-        !run.view.quantum || !run.view.remaining || *run.view.quantum) return 0;
+        !run.view.quantum || !run.view.remaining) return 0;
+``)
+
+(def- shadow-countdown ``
+    if (frame->pc != d->bytecode ||
+        f->stackstart != (int64_t)f->frame + d->slotcount + BENDER_FRAME_SIZE) return 0;
+    for (int32_t i = d->arity; i < d->slotcount; ++i)
+        if (bender_u64(s[i]) != bender_u64(bender_wrap_nil())) return 0;
+    /* No callback, collection, refill or fiber change inside this region.
+       The suspension flag stays live. Only the current thread can debit
+       remaining; commit it once on a successful return or interrupt. */
+    volatile int32_t *remaining = run.view.remaining;
+    volatile int32_t shadow = *remaining;
+    if (*run.view.quantum && shadow <= 0) return 0;
+    run.view.remaining = &shadow;
+    run.frame = s;
 ``)
 
 (defn- return-site [code]
@@ -65,6 +80,7 @@
   (out "    fenv_t saved; if (fegetenv(&saved)) return 0;")
   (out "    " (get body :run-type "MachineRun") " run = {0};")
   (out acquire-view)
+  (out (if (plan :resume) shadow-countdown "    if (*run.view.quantum) return 0;"))
   (when (body :stack-guard) (out (body :stack-guard)))
   (def arguments @[])
   (eachp [i kind] (body :args)
@@ -75,14 +91,20 @@
         (array/push arguments (string ", arg" i)))
       (array/push arguments (string ", s[" i "]"))))
   (out "    double result;")
-  (out "    if (!" (body :name) "(&run, 0" #@arguments ", &result) ||")
-  (out "        (run.polls && !bender_native_view_room(&run.view, run.polls))) {")
-  (out "        (void)fesetenv(&saved); return 0;")
-  (out "    }")
+  (out "    int status = " (body :name) "(&run, 0" #@arguments ", &result);")
+  (if (plan :resume)
+    (do
+      (out "    if (!status) { (void)fesetenv(&saved); return 0; }")
+      (out "    if (*run.view.quantum) *remaining = shadow;")
+      (out "    if (status < 0) { *edges = run.polls; return status; }"))
+    (do
+      (out "    if (!status || (run.polls && !bender_native_view_room(&run.view, run.polls))) {")
+      (out "        (void)fesetenv(&saved); return 0;")
+      (out "    }")))
   # No callbacks, allocation, suspension or observable capture in the
   # admitted body. Only the return slot is live at the unexecuted ret.
   (out "    s[" slot "] = bender_wrap_number(result);")
-  (out "    bender_native_view_consume(&run.view, run.polls);")
+  (unless (plan :resume) (out "    bender_native_view_consume(&run.view, run.polls);"))
   (out "    *edges = run.polls; return 1;")
   (out "}\n#endif")
   (string text))
@@ -90,11 +112,12 @@
 (defn- emit [id info observed out site]
   (def d (info :d))
   (def [pc slot] (return-site (d :bytecode)))
-  (def plan (planner/plan (info :semantic-ssa) d observed))
+  (def resumable (= "1" (os/getenv "BENDER_WPO_AOT_RECOVERY")))
+  (def plan (planner/plan (info :semantic-ssa) d observed resumable))
   (unless (plan :ok) (error (plan :reason)))
-  (def body (emitter/frame-body (plan :lowered) id))
+  (def body (emitter/frame-body (plan :lowered) id (plan :resume)))
   (def portable (adapter id body slot plan))
-  (def physical (when (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE_ARM64"))
+  (def physical (when (and (not resumable) (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE_ARM64")))
                   (arm/frame-body plan id)))
   (def helper
     (if (get physical :ok)
@@ -103,14 +126,21 @@
       portable))
   (when (get physical :ok)
     (print "wpo-machine-arm64 " id " " (info :name) " frame=" (physical :frame-bytes)))
+  (when resumable
+    (print "wpo-machine-recovery " id " " (info :name) " slots=" (d :slotcount)))
   (def hook (string "#ifdef NX_MACHINE_FRAME_" id "\n"
     "if (*pc == d->bytecode) {\n"
     "  int32_t edges;\n"
-    "  if (nx_machine_" id "(f, d, s, &edges)) {\n"
+    "  int status = nx_machine_" id "(f, d, s, &edges);\n"
+    "  if (status) {\n"
     "#if BENDER_NATIVE_TELEMETRY\n"
     "    nxl_edges_ += (uint64_t)edges;\n"
     "#endif\n"
-    "    " (site 0 "MACHINE_HIT") "NX_BOUNDARY(" pc ");\n"
+    (if resumable
+      (string "    if (status < 0) { " (site "-1 - status" "MACHINE_RECOVER")
+              "NX_EXIT(-1 - status,BENDER_NATIVE_INTERRUPT); }\n") "")
+    "    " (site 0 "MACHINE_HIT") "\n"
+    "    NX_BOUNDARY(" pc ");\n"
     "  }\n"
     "  " (site 0 "MACHINE_MISS") "\n"
     "}\n#endif"))

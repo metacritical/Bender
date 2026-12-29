@@ -46,7 +46,6 @@
   (def from (storage uses))
   (def to (storage defs))
   (defn shape [n m] (need (and (= n (length uses)) (= m (length defs))) :machine-c-operands))
-  (need (not (ins :recovery)) :machine-c-recovery)
   (need (or (not (ins :safepoint)) (= :call op) (= :poll op)) :machine-c-safepoint)
   (check-origin (ins :origin))
   (case op
@@ -175,7 +174,29 @@
         (when (zero? (indegree to)) (array/push ready to)))))
   (need (= n visited) :machine-c-cycle))
 
-(defn- check-body [cfg args targets spend]
+(defn- check-recovery [maps edge ins operands referenced spend]
+  (def site (get-in maps [:sites edge]))
+  (def slots (get site :slots))
+  (def record (ins :recovery))
+  (need (and site (plain-struct? record) (tuple? slots)
+             (= (ins :pc) (site :pc) (record :pc) (get-in maps [:polls edge]))
+             (= (length slots) (maps :slotcount))) :machine-c-recovery)
+  (spend (length slots))
+  (def ids @{})
+  (eachp [i slot] slots
+    (need (= i (slot :slot)) :machine-c-recovery)
+    (case (slot :kind)
+      :ssa (do (need (natural? (slot :value) (dec (length operands))) :machine-c-recovery)
+               (put ids (slot :value) true)
+               (put referenced (slot :value) true))
+      :literal (let [x (slot :literal)]
+                 (need (or (nil? x) (boolean? x) (number? x)) :machine-c-recovery))
+      (error :machine-c-recovery)))
+  (def expected {:pc (ins :pc) :roots (tuple #@(sort (keys ids)))})
+  (need (and (= expected (get-in maps [:recovery edge]))
+             (= record (contract/recovery expected operands spend))) :machine-c-recovery))
+
+(defn- check-body [cfg args targets spend maps]
   (def {:path path :blocks blocks :order order :operands operands} cfg)
   (need (and (tuple? blocks) (<= 1 (length blocks) 512)
              (tuple? order) (= (length blocks) (length order)) (= 0 (first order))
@@ -211,6 +232,9 @@
       (need (and (all operand? uses) (all operand? defs)
                  (= (length defs) (length (distinct defs)))) :machine-c-operands)
       (each operand uses (put referenced (operand :id) true))
+      (if (and maps (= :poll op))
+        (check-recovery maps edge ins operands referenced spend)
+        (need (not (ins :recovery)) :machine-c-recovery))
       (need (= (contract/control? op) (contract/control? (if (= index (dec (length instructions))) exit nil)))
             :machine-c-control)
       (when (or (= :poll op) (= :parallel-copy op))
@@ -242,7 +266,7 @@
   (live/analyze cfg spend)
   sites)
 
-(defn check [functions root]
+(defn check [functions root &opt maps]
   (need (and (plain-struct? functions) (<= 1 (length functions) 64)
              (path? root) (has-key? functions root)) :machine-c-region)
   (def spend (contract/budget 1048576))
@@ -255,8 +279,13 @@
     (def path (array/pop pending))
     (unless (seen path)
       (put seen path true)
-      (each site (check-body ((functions path) :cfg) (targets path) targets spend)
+      (each site (check-body ((functions path) :cfg) (targets path) targets spend maps)
         (when (= :call (site :kind)) (array/push pending (site :target)))
         (array/push sites site))))
   (need (= (length paths) (length seen)) :machine-c-region)
+  (when maps
+    (need (and (= [root] paths) (= root (get-in maps [:graph :path]))
+               (all |(= :poll ($ :kind)) sites)
+               (= (length sites) (length (maps :sites)) (length (maps :recovery))
+                  (length (maps :polls)))) :machine-c-recovery))
   {:paths paths :sites (tuple #@sites) :args (tuple #@(map first (targets root)))})

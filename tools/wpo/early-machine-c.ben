@@ -225,7 +225,29 @@ static int machine_unbox(Bender box, double *out) {
           (line "    " dst " = bender_wrap_boolean(" src " " (check/comparison op) " " right ");"))
         (line "}")))))
 
-(defn- emit-body [out indices cfg &opt frame]
+# A shadow countdown makes late arithmetic/conversion refusals reversible.
+# On a trip, materialize the original frame before *any* edge parallel copy.
+# From this point to the native interrupt exit there are no more guards.
+(defn- emit-interrupt [out cfg site]
+  (out "    if (run->polls >= 65536) return 0;")
+  (out "    ++run->polls;")
+  (out "    if (bender_native_view_poll(&run->view)) {")
+  (each slot (site :slots)
+    (def expression
+      (if (= :ssa (slot :kind))
+        (let [operand ((cfg :operands) (slot :value))]
+          (if (= :number (operand :storage))
+            (string "bender_wrap_number(" (vreg operand) ")")
+            (vreg operand)))
+        (let [x (slot :literal)]
+          (if (number? x)
+            (string "bender_wrap_number("
+                    (const-expr {:value x :number-bits (check/literal-bits x)}) ")")
+            (const-expr {:value x})))))
+    (out "        run->frame[" (slot :slot) "] = " expression ";"))
+  (out "        return -" (inc (site :pc)) ";\n    }"))
+
+(defn- emit-body [out indices cfg &opt frame maps]
   (out (body-declaration (indices (cfg :path)) (cfg :abi)) " {")
   (when frame (out frame-fp))
   (out "    (void)run;")
@@ -242,7 +264,9 @@ static int machine_unbox(Bender box, double *out) {
     (def instructions ((blocks id) :instructions))
     (def deferred (if frame (nan/deferred-guards instructions) {}))
     (eachp [index ins] instructions
-      (emit-instruction out indices ins (get-in cfg [:branch-hints id]) (deferred index))))
+      (if (and maps (= :poll (ins :op)))
+        (emit-interrupt out cfg (get-in maps [:sites ((blocks id) :edge)]))
+        (emit-instruction out indices ins (get-in cfg [:branch-hints id]) (deferred index)))))
   (out "}")
   (out ""))
 
@@ -280,7 +304,7 @@ static int machine_unbox(Bender box, double *out) {
   (out binary64-c)
   (out "typedef double MachineBinary64;")
   (out "#include <bender-native-inline.h>")
-  (out "typedef struct { int32_t polls; BenderNativePollView view; } MachineRun;")
+  (out "typedef struct { int32_t polls; BenderNativePollView view; Bender *frame; } MachineRun;")
   (out (poll-code true true))
   (out bits-code)
   (out nan-code)
@@ -310,17 +334,17 @@ static int machine_unbox(Bender box, double *out) {
 # boxed arguments. Share one set of helpers per translation unit; give each
 # checked, call-free CFG its own private function. The embedding adapter owns
 # the FP environment, poll transaction, numeric guards and return PC.
-(defn frame-body [lowered id]
+(defn frame-body [lowered id &opt maps]
   (def cfg (lowered :cfg))
   (def path (cfg :path))
   (contract/need (and (true? (lowered :ok)) (nat? id)) :machine-frame-input)
-  (def plan (check/check (table/to-struct (table path lowered)) path))
+  (def plan (check/check (table/to-struct (table path lowered)) path maps))
   (contract/need (and (not (empty? (plan :sites)))
                       (all |(= :poll ($ :kind)) (plan :sites))) :machine-frame-effect)
   (def text @"")
   (defn out [& parts] (buffer/push-string text (string #@parts "\n")))
   (frame-helpers out)
-  (emit-body out {path id} cfg true)
+  (emit-body out {path id} cfg true maps)
   (assoc plan :body (string text) :name (function-name id)))
 
 (defn- emit-c [functions root name plan local visible]

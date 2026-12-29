@@ -4,6 +4,7 @@ Requires Clang and a native-executors build on a supported binary64 NaN-boxing
 host. Run with `python3 -B test/wpo-aot-live.py`; WPO_MACHINE_BUILD and
 BENDER_TOOLS may override the build and tools directories for qualification.
 """
+import json
 import os
 from pathlib import Path
 import shlex
@@ -46,6 +47,32 @@ def check(work):
         "-iquote", ROOT / "src/core", "-I", generated, *defines,
         ROOT / "test/wpo-aot-live.c", BUILD / "libbender.a", *libs, "-o", probe)
     print(run(probe).decode().strip())
+
+    # A real scheduler turn also tests the VM's reserved next-frame header,
+    # attachment, interrupt delivery, parked GC roots and resumed jump.
+    env.update(BENDER_TIMESLICE="1", BENDER_WPO_SITES="1",
+               BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1", BENDER_NUM_THREADS="1")
+    fixture = ROOT / "test/fixtures/wpo-aot-live.ben"
+    exe = work / "fibers"
+    report = work / "work.json"
+    expected = run(BUILD / "bender", "--no-jit", fixture)
+    run(BUILD / "bender", "build", fixture, "--production", "--no-pgo", "--no-jit",
+        "--no-incremental", "-o", exe)
+    for force in ("0", "1"):
+        env["BENDER_NATIVE_FORCE_DEOPT"] = force
+        actual = run(exe, "--work-profile", report)
+        assert actual == expected, (force, actual, expected)
+        data = json.loads((work / "work.json.sites.json").read_text())
+        assert not data["dropped"] and not data["truncated"]
+        stops = [r for r in data["sites"] if r["machine_recoveries"]]
+        if force == "0":
+            assert len(stops) == 1, stops
+            row = stops[0]
+            assert row["name"] == "rotate" and row["op"] == "JOP_JUMP", row
+            assert 0 < row["machine_recoveries"] <= row["interrupts"], row
+            print("AOT scheduled recovery:", row["machine_recoveries"], "at PC", row["pc"])
+        else:
+            assert not stops and not any(r["machine_hits"] for r in data["sites"])
 
 
 if __name__ == "__main__":

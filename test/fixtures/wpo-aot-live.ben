@@ -1,0 +1,28 @@
+# AI-authored. A competing fiber forces expiry and collects while a frame
+# is parked. Preserve the signed zero through simultaneous loop carries.
+(defn rotate [n x y]
+  (var i 0)
+  (var a x)
+  (var b y)
+  (while (< i n)
+    (def saved a)
+    (set a b)
+    (set b saved)
+    (set i (+ i 1)))
+  a)
+
+(ev/timeslice true)
+(def done (ev/chan 2))
+(def turns @[])
+(ev/go (fn []
+  (for k 0 8
+    (array/push turns [:a k (string/format "%a" (rotate (+ 1000 k) -0.0 7))]))
+  (ev/give done true)))
+(ev/go (fn []
+  (for k 0 8
+    (gccollect)
+    (array/push turns [:b k (string/format "%a" (rotate (+ 1037 k) 3 -0.0))]))
+  (ev/give done true)))
+(ev/take done)
+(ev/take done)
+(printf "%q" turns)

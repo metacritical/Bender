@@ -101,7 +101,7 @@ def run_case(root, case, wpo, machine=False, regions=False):
                   for k in ("entries", "dispatches", "exits", "interrupts", "labels",
                             "boundaries", "number_misses", "int32_misses", "backedge_polls",
                             "byte_reads", "trained_read_hits", "trained_read_misses", "inline_hits",
-                            "machine_hits", "machine_misses", "span_hits", "span_misses")}
+                             "machine_hits", "machine_misses", "machine_recoveries", "span_hits", "span_misses")}
         if case.name == "fasta":
             require(totals["labels"] > 0 and totals["boundaries"] > 0
                     and totals["backedge_polls"] > 0, "missing generated events")

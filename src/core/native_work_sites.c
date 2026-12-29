@@ -176,7 +176,7 @@ void bender_work_site_finish(void) {
                 ",\"trained_read_hits\":%" PRIu64 ",\"trained_read_misses\":%" PRIu64
                 ",\"inline_hits\":%" PRIu64 ",\"machine_hits\":%" PRIu64
                 ",\"machine_misses\":%" PRIu64 ",\"span_hits\":%" PRIu64
-                ",\"span_misses\":%" PRIu64 "}",
+                ",\"span_misses\":%" PRIu64 ",\"machine_recoveries\":%" PRIu64 "}",
                 r->line, r->column, r->pc, r->word, r->words,
                 op < sizeof(ops) / sizeof(*ops) ? ops[op] : "DEBUG",
                 r->counts[BENDER_WORK_DISPATCH], r->counts[BENDER_WORK_ENTER],
@@ -187,7 +187,7 @@ void bender_work_site_finish(void) {
                 r->counts[BENDER_WORK_READ_HIT], r->counts[BENDER_WORK_READ_MISS],
                 r->counts[BENDER_WORK_INLINE_HIT], r->counts[BENDER_WORK_MACHINE_HIT],
                 r->counts[BENDER_WORK_MACHINE_MISS], r->counts[BENDER_WORK_SPAN_HIT],
-                r->counts[BENDER_WORK_SPAN_MISS]);
+                r->counts[BENDER_WORK_SPAN_MISS], r->counts[BENDER_WORK_MACHINE_RECOVER]);
         sep = ",";
     }
     fprintf(out, "]}\n");
