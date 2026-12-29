@@ -1,6 +1,7 @@
 # AI-authored tests for the validated auto-PGO handoff.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/observations :as obs)
+(import ../tools/wpo/profile-v2 :as v2)
 (start-suite)
 (def path (os/realpath "test/suite-wpo-observations.ben"))
 (def defs [{:source path :d {:flags 0x20000000 :sourcemap [[7 1]]}}])
@@ -47,14 +48,34 @@
 (assert (empty? ((evidence (assoc observed :training :mixed)) :likely)))
 (assert (nil? (evidence observed true)))
 (defn swap [xs i x] (def a (array/slice xs)) (put a i x) a)
+(assert (empty? ((evidence (assoc observed :edges (swap (observed :edges) 0 2147483647))) :likely)))
 (assert (nil? (evidence (assoc observed :words (swap words (dec n) 0)))))
 (assert (nil? (evidence (assoc observed :edges (swap (observed :edges) 2 7)))))
-(assert (nil? (evidence (assoc observed :calledges (swap (observed :calledges) 0 ["foo" 2 1])))))
+(assert (nil? (evidence (assoc observed :calledges (swap (observed :calledges) 0 ["foo" 2 0])))))
+(assert (nil? (evidence (assoc observed :receivers (swap (observed :receivers) 0 [:array])))))
+(assert (v2/validate (merge observed {:calls 2147483648 :signatures [[[:number] 2147483648]]})))
 (each [field value] [[:words []] [:words (swap words 0 4294967296)]
                      [:edges []] [:edges (swap (observed :edges) 0 -1)]
-                     [:edges (swap (observed :edges) 0 0.5)] [:training :unknown]
+                     [:edges (swap (observed :edges) 0 0.5)] [:training :unknown] [:sampled 16]
                      [:receivers (swap (observed :receivers) 0 [:unknown])]
+                     [:receivers (swap (observed :receivers) 0 [])]
+                     [:receivers (swap (observed :receivers) 0 [:array :array])]
                      [:signatures [[[:number] 101]]] [:signatures [[[:number] 50] [[:number] 50]]]
+                     [:calledges (swap (observed :calledges) 0 ["foo" 2 1])]
                      [:calledges (swap (observed :calledges) 0 ["foo" 2 3])]]
   (assert (not (first (protect (envelope [(entry (assoc observed field value))])))) (string field)))
+
+(def call-body (disasm (fn [f x] (def y (f x)) (+ y 1))))
+(def call-n (length (call-body :bytecode)))
+(defn call-sites [training total native-count]
+  (def call-row (merge observed
+    {:words (call-body :bytecode-words) :training training
+     :edges (array/new-filled (* 2 call-n) 0)
+     :calledges (swap (array/new-filled call-n nil) 0 ["foo" total native-count])
+     :receivers (swap (array/new-filled call-n nil) 0 [:array])}))
+  (v2/match-sites call-body (v2/validate call-row)))
+(assert (deep= ["foo" 64 0] (get-in (call-sites :vm 64 0) [:calledges 0])))
+(assert (deep= ["foo" 64 10] (get-in (call-sites :mixed 64 10) [:calledges 0])))
+(assert (nil? (get-in (call-sites :mixed 2147483647 10) [:calledges 0])))
+(assert (deep= [:array] (get-in (call-sites :vm 64 0) [:receivers 0])))
 (end-suite)

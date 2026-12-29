@@ -77,8 +77,10 @@
 
 (defn- codegen-env []
   (def env (os/environ))
+  # Training mode is a property of the recorded run, not of the build.
   (def names (filter (fn [key]
-                      (or (and (string/has-prefix? "BENDER_WPO_" key)
+                      (or (and (not= "BENDER_WPO_TRAIN_VM" key)
+                               (string/has-prefix? "BENDER_WPO_" key)
                                (not (find |(string/find $ key)
                                           ["_REPORT" "_MANIFEST" "_TRACE" "_DEBUG" "_LOG"])))
                           (string/has-prefix? "BENDER_NATIVE_" key)
@@ -144,7 +146,7 @@
                  (integer-range? line -1 0x7fffffff)
                  (integer-range? calls 0 9007199254740991)
                  (integer-range? codegen 0 3)) "invalid profile values")
-    (when (and source name (>= line 0))
+    (when (and source name (not (empty? source)) (not (empty? name)) (>= line 0))
       (def canonical (or (get normalized source)
                          (do (def path (try (os/realpath source) ([_] false)))
                              (put normalized source path)

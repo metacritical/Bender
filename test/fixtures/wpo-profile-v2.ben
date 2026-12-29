@@ -15,4 +15,24 @@
       (set sum (- sum i)))
     (++ i))
   sum)
-(print (accumulate 2000 (scan-number (get (dyn :args) 1 "1999"))))
+(def workload (get (dyn :args) 1 "1999"))
+(if (= workload "reuse")
+  (do
+    # Each compilation has the same source identity and branch PC, but
+    # a different body. Collection makes their FuncDef addresses reusable.
+    (def rounds 600)
+    (for i 0 rounds
+      (def form (parse (string "(fn recycled [x] (if x " i " 0))")))
+      (def f ((compile form (make-env) "wpo-reuse")))
+      (assert (= i (f true)))
+      (f false)
+      (gccollect))
+    (def profile (debug/profile-stop))
+    (var seen 0)
+    (each row (values profile)
+      (when (= "recycled" (row :id-name))
+        (++ seen)
+        (assert (= 2 (row :calls)) "counts crossed definitions sharing an address")))
+    (assert (< 0 seen rounds) "fixture did not observe address reuse")
+    (print "WPO FuncDef reuse passed"))
+  (print (accumulate 2000 (scan-number workload))))
