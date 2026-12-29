@@ -1,0 +1,113 @@
+# AI-authored Stage 1 adapter. A machine body can replace work between
+# entry and the single original return, never an arbitrary resumed PC.
+(import ./aot-machine-plan :as planner)
+(import ./early-machine-c :as emitter)
+(import ./early-machine-entry :as live)
+
+(def- enabled ``
+#include <float.h>
+#if defined(__clang__) && !defined(_MSC_VER) && defined(BENDER_NANBOX_64) && \
+    (defined(__aarch64__) || defined(__x86_64__)) && \
+    FLT_EVAL_METHOD == 0 && FLT_RADIX == 2 && DBL_MANT_DIG == 53 && \
+    DBL_MAX_EXP == 1024 && DBL_MIN_EXP == -1021 && \
+    !defined(BENDER_NATIVE_RETIRE_HOOK) && !BENDER_NATIVE_RETIRE_CENSUS && \
+    !BENDER_NATIVE_COMMIT_PROBE && !defined(bender_native_poll)
+``)
+
+(def- frame-guards ``
+    const BenderStackFrame *frame = (const BenderStackFrame *)(s - BENDER_FRAME_SIZE);
+    const BenderNativeCode *code = d->native_code;
+    if (code != expected || !frame->func || frame->func->def != d ||
+        frame->env || (frame->func->gc.flags & BENDER_FUNCFLAG_TRACE) ||
+        d->environments_length || d->constants_length || d->defs_length || d->named_args_count ||
+        bender_native_force_deopt || !bender_native_s4_enter_ok(f, 0) ||
+        bender_native_gc_due() || !ssa_machine_fp_ok()) return 0;
+    /* The descriptor has already passed registry validation. Check its
+       immutable words against this live body again before bypassing labels. */
+    if (d->bytecode_length != code->length || d->flags != code->flags ||
+        d->slotcount != code->slotcount || d->arity != code->arity ||
+        d->min_arity != code->min_arity || d->max_arity != code->max_arity ||
+        memcmp(d->bytecode, code->words, sizeof(*code->words) * code->length)) return 0;
+    fenv_t saved;
+    if (fegetenv(&saved)) return 0;
+    MachineRun run = {0};
+    int available = bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION,
+                                           sizeof run.view, &run.view);
+    if (fesetenv(&saved) || !available || !run.view.auto_suspend ||
+        !run.view.quantum || !run.view.remaining || *run.view.quantum) return 0;
+``)
+
+(defn- return-site [code]
+  (var site nil)
+  (eachp [pc ins] code
+    (case (first ins)
+      'ret (do (when site (error :multiple-returns)) (set site [pc (ins 1)]))
+      'retn (error :nil-return)
+      'jmp (when (zero? (+ pc (ins 1))) (error :reentered-pc-zero))
+      'jmpif (when (zero? (+ pc (ins 2))) (error :reentered-pc-zero))
+      'jmpno (when (zero? (+ pc (ins 2))) (error :reentered-pc-zero))))
+  (or site (error :missing-return)))
+
+(defn- adapter [id body slot]
+  (def text @"")
+  (defn out [& parts] (buffer/push-string text (string #@parts "\n")))
+  (out enabled)
+  (out "#define NX_MACHINE_FRAME_" id " 1")
+  (out "static const BenderNativeCode nx_" id "_code;")
+  (out (body :body))
+  (out "#ifndef BENDER_AOT_MACHINE_FP\n#define BENDER_AOT_MACHINE_FP")
+  (out live/fp-control-c "\n#endif")
+  (out "static int nx_machine_" id "(BenderFiber *f, BenderFuncDef *d, Bender *s, int32_t *edges) {")
+  (out emitter/frame-fp)
+  (out "    const BenderNativeCode *expected = &nx_" id "_code;")
+  (out frame-guards)
+  (def arguments @[])
+  (eachp [i kind] (body :args)
+    (if (= :number kind)
+      (do
+        (out "    double arg" i "; if (!machine_unbox(s[" i "], &arg" i ")) return 0;")
+        (array/push arguments (string ", arg" i)))
+      (array/push arguments (string ", s[" i "]"))))
+  (out "    double result;")
+  (out "    if (!" (body :name) "(&run, 0" #@arguments ", &result) ||")
+  (out "        (run.polls && !bender_native_view_room(&run.view, run.polls))) {")
+  (out "        (void)fesetenv(&saved); return 0;")
+  (out "    }")
+  # No callbacks, allocation, suspension or observable capture in the
+  # admitted body. Only the return slot is live at the unexecuted ret.
+  (out "    s[" slot "] = bender_wrap_number(result);")
+  (out "    bender_native_view_consume(&run.view, run.polls);")
+  (out "    *edges = run.polls; return 1;")
+  (out "}\n#endif")
+  (string text))
+
+(defn- emit [id info observed out site]
+  (def d (info :d))
+  (def [pc slot] (return-site (d :bytecode)))
+  (def plan (planner/plan (info :semantic-ssa) d observed))
+  (unless (plan :ok) (error (plan :reason)))
+  (def body (emitter/frame-body (plan :lowered) id))
+  (def helper (adapter id body slot))
+  (def hook (string "#ifdef NX_MACHINE_FRAME_" id "\n"
+    "if (*pc == d->bytecode) {\n"
+    "  int32_t edges;\n"
+    "  if (nx_machine_" id "(f, d, s, &edges)) {\n"
+    "#if BENDER_NATIVE_TELEMETRY\n"
+    "    nxl_edges_ += (uint64_t)edges;\n"
+    "#endif\n"
+    "    " (site 0 "MACHINE_HIT") "NX_BOUNDARY(" pc ");\n"
+    "  }\n"
+    "  " (site 0 "MACHINE_MISS") "\n"
+    "}\n#endif"))
+  (print "wpo-machine-frame " id " " (info :name) " return=" pc
+         " polls=" (length (plan :polls)) " weighted=" (get-in plan [:selection :weighted-sites] 0))
+  (out helper)
+  hook)
+
+(defn prepare [id info observed]
+  (fn [out site]
+    (try (emit id info observed out site)
+      ([reason]
+        (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
+          (eprint "wpo-machine-refused " id " " (info :name) " " reason))
+        nil))))

@@ -1,0 +1,100 @@
+"""AI-authored linked Stage 1 AOT tests. Requires a supported Clang host."""
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+COMPILER = ROOT / "build/bender"
+SOURCE = ROOT / "test/fixtures/wpo-aot-machine.ben"
+
+
+def check(base):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("BENDER_")}
+    env.update(BENDER_TOOLS=str(ROOT / "tools"), BENDER_WPO_AOT_MACHINE="1",
+               BENDER_WPO_SITES="1", BENDER_JIT="off", BENDER_AUTO_PGO_MIN_CALLS="1",
+               BENDER_TIMESLICE="0", XDG_CACHE_HOME=str(base / "cache"))
+    exe = base / "app"
+    report = base / "work.json"
+
+    def run(*args, **options):
+        p = subprocess.run(args, stdin=subprocess.DEVNULL, cwd=base, capture_output=True,
+                           timeout=180, env={**env, **options})
+        if p.returncode:
+            raise RuntimeError((args, p.stdout, p.stderr))
+        return p
+
+    def build(*flags, **settings):
+        p = run(COMPILER, "build", SOURCE, "--no-jit", "--no-incremental", *flags,
+                "-o", exe, **settings)
+        log = (p.stdout + p.stderr).decode()
+        code = (base / "app-native/native.c").read_bytes()
+        plans = dict(re.findall(r"^wpo-machine-frame \d+ (\S+) .* weighted=(\d+)$", log, re.M))
+        return plans, code, log
+
+    def oracle(n):
+        return run(COMPILER, "--no-jit", SOURCE, str(n), BENDER_NO_PROFILE="1").stdout
+
+    def profile(n, hits, **options):
+        p = run(exe, "--work-profile", report, str(n), BENDER_NO_PROFILE="1", **options)
+        assert p.stdout == oracle(n), (n, p.stdout)
+        data = json.loads(report.with_suffix(".json.sites.json").read_text())
+        assert data["dropped"] == data["truncated"] == 0
+        expected = dict(zip(("accumulate", "exchange", "divide-down", "mutate"), hits))
+        actual = {}
+        for row in data["sites"]:
+            counts = row["machine_hits"], row["machine_misses"]
+            if any(counts):
+                assert row["name"] in expected and row["pc"] == 0
+                assert row["name"] not in actual
+                actual[row["name"]] = counts
+        assert actual == {k: v for k, v in expected.items() if any(v)}, (actual, expected)
+        print(n, options, "machine hits/misses:", actual)
+
+    none = [(0, 0)] * 4
+    own = [(4, 1), (4, 0), (4, 4), (0, 0)]
+    refused = [(0, 5), (0, 4), (0, 8), (0, 0)]
+    for flags, settings in [(("--no-wpo", "--no-pgo"), {}),
+                            (("--production", "--no-pgo"), {"BENDER_WPO_AOT_MACHINE": "0"})]:
+        plans, code, _ = build(*flags, **settings)
+        assert not plans and b"nx_machine_" not in code
+        profile(83, none)
+    plans, cold, _ = build("--production")
+    assert plans == dict.fromkeys(("accumulate", "exchange", "divide-down"), "0"), plans
+    assert run(exe, "500", BENDER_WPO_TRAIN_VM="1").stdout == oracle(500)
+    plans, trained, log = build("--production")
+    assert "WPO feedback accepted" in log, log
+    assert int(plans["accumulate"]) > 0 and int(plans["exchange"]) > 0, plans
+    assert b"__builtin_expect" in trained and trained != cold
+    assert trained == build("--production", BENDER_WPO_NOTES="1")[1]
+    profile(83, own)
+    profile(0, own)
+    profile(65536, own, BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1")
+    profile(65537, [(0, 5), (0, 4), (4, 4), (0, 0)])
+    profile(83, refused, BENDER_TIMESLICE="1")
+    profile(83, refused, BENDER_NATIVE_FORCE_DEOPT="1", BENDER_NATIVE_NO_CONTINUATION="1")
+    assert cold == build("--production", "--no-pgo")[1]
+    generated = base / "app-native"
+    manifest = dict(line.split(" ", 1)[::-1] for line in
+                    (generated / "native-executors.txt").read_text().splitlines())
+    ident = int(manifest["divide-down"])
+    libs = shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -lpthread -ldl"))
+    for override in (0, 1):
+        probe = base / f"probe-{override}"
+        run("clang", "-std=c99", "-O3", "-fno-trapping-math", "-ffp-contract=off",
+            "-UNDEBUG", "-I", ROOT / "build", "-I", ROOT / "src/include",
+            "-I", ROOT / "src/conf", "-iquote", ROOT / "src/core", "-I", generated,
+            f"-DCODE=nx_{ident}_code", f"-DBODY=nx_machine_{ident}",
+            f"-DOVERRIDE={override}", ROOT / "test/wpo-aot-machine-guards.c",
+            ROOT / "build/libbender.a", *libs, "-o", probe)
+        print(run(probe, BENDER_NO_PROFILE="1").stdout.decode().strip())
+    print("Stage 1 AOT machine: matched VM feedback, byte identity and recovery passed")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
+        check(Path(folder))

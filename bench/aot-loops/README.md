@@ -1,5 +1,31 @@
 # Stage 1 AOT loop peers
 
+## Linked application comparison
+
+Use a Clang host with native executors, Python 3, SBCL and Chez Scheme
+(`chez`, `chezscheme` or `CHEZ_BIN`). Run each command separately from the
+repository root. Choose a new output directory for each run.
+
+```sh
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-aot-machine
+make NATIVE_EXECUTORS=1 bench-wpo-aot-loops ARGS="--out build/aot-loops"
+```
+
+The AI-authored [runner](../wpo_aot_loops.py) checks [the application](loops.ben)
+against the interpreter and forced fallback. It builds separate instrumented
+images to measure machine entries, then checks that timed images omit site
+events and match the same weighted-site counts. Both trained builds use VM
+observations from 64 calls at `n=500`. All Bender arms disable JIT and
+time slicing. The timed comparison uses `n=20000`, 512 calls, 14 serial
+blocks and seven arms. Each arm occupies each position twice and each
+ordered pair occurs twice as adjacent arms. `results.json` retains individual
+times, load averages, checksums, machine counts and build identities.
+Add `--verify-only` inside `ARGS` for a 64-call correctness check.
+These controls are unscored.
+
+## Peer contract
+
 These AI-authored C, SBCL, and Chez Scheme implementations mirror `reduction`,
 `midpoint`, and `swap` at the end of [`../wpo_semantic_loops.ben`](../wpo_semantic_loops.ben).
 The kernel bounds, counters, and numeric state are binary64. The midpoint

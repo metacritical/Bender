@@ -17,7 +17,7 @@ typedef struct BenderSsaMachineContext {
 } BenderSsaMachineContext;
 ``)
 
-(def- preamble ``
+(def- binary64-c ``
 #include <bender.h>
 #include <fenv.h>
 #include <float.h>
@@ -31,7 +31,9 @@ typedef struct BenderSsaMachineContext {
 #error The early machine region requires binary64 evaluation
 #endif
 typedef char machine_binary64_size[sizeof(double) == sizeof(uint64_t) ? 1 : -1];
+``)
 
+(def- preamble (string binary64-c "\n\n" ``
 #if defined(__clang__) && !defined(_MSC_VER)
 #pragma STDC FENV_ACCESS ON
 #pragma STDC FP_CONTRACT OFF
@@ -41,6 +43,15 @@ typedef double MachineBinary64;
 #else
 typedef volatile double MachineBinary64;
 #endif
+``))
+
+# Frame bodies share a translation unit with the boxed executors. Clang
+# needs explicit exception semantics even with FENV_ACCESS under the AOT
+# driver's -fno-trapping-math. Keep these directives at block scope.
+(def frame-fp ``
+#pragma STDC FENV_ACCESS ON
+#pragma STDC FP_CONTRACT OFF
+#pragma clang fp exceptions(strict)
 ``)
 
 (defn- identity-code [visible]
@@ -55,10 +66,11 @@ typedef struct MachineRun {
     int32_t polls;
 `` (if visible "    BenderNativePollView view;\n" "") "} MachineRun;\n"))
 
-(defn- poll-code [visible]
+(defn- poll-code [visible &opt frame]
   (string (if visible "static inline" "static") `` int machine_reserve_poll(MachineRun *run) {
     if (run->polls >= 65536 || `` (if visible
-      "!bender_native_poll_room_visible(&run->view, run->polls + 1)"
+      (if frame "!bender_native_view_room(&run->view, run->polls + 1)"
+        "!bender_native_poll_room_visible(&run->view, run->polls + 1)")
       "!run->context->poll_room ||\n        !run->context->poll_room(run->context->user, run->polls + 1)")
     ``) return 0;
     ++run->polls;
@@ -213,8 +225,9 @@ static int machine_unbox(Bender box, double *out) {
           (line "    " dst " = bender_wrap_boolean(" src " " (check/comparison op) " " right ");"))
         (line "}")))))
 
-(defn- emit-body [out indices cfg]
+(defn- emit-body [out indices cfg &opt frame]
   (out (body-declaration (indices (cfg :path)) (cfg :abi)) " {")
+  (when frame (out frame-fp))
   (out "    (void)run;")
   (out "    if (depth >= 32) return 0;")
   (each operand (cfg :operands)
@@ -259,6 +272,32 @@ static int machine_unbox(Bender box, double *out) {
   (out "    *polls = run.polls;")
   (out "    return 1;")
   (out "}"))
+
+# AOT frame executors already have a validated, rooted closure and original
+# boxed arguments. Share one set of helpers per translation unit; give each
+# checked, call-free CFG its own private function. The embedding adapter owns
+# the FP environment, poll transaction, numeric guards and return PC.
+(defn frame-body [lowered id]
+  (def cfg (lowered :cfg))
+  (def path (cfg :path))
+  (contract/need (and (true? (lowered :ok)) (nat? id)) :machine-frame-input)
+  (def plan (check/check (table/to-struct (table path lowered)) path))
+  (contract/need (and (not (empty? (plan :sites)))
+                      (all |(= :poll ($ :kind)) (plan :sites))) :machine-frame-effect)
+  (def text @"")
+  (defn out [& parts] (buffer/push-string text (string #@parts "\n")))
+  (out "#ifndef BENDER_AOT_MACHINE_HELPERS\n#define BENDER_AOT_MACHINE_HELPERS")
+  (out binary64-c)
+  (out "typedef double MachineBinary64;")
+  (out "#include <bender-native-inline.h>")
+  (out "typedef struct { int32_t polls; BenderNativePollView view; } MachineRun;")
+  (out (poll-code true true))
+  (out bits-code)
+  (out nan-code)
+  (out unbox-code)
+  (out "#endif")
+  (emit-body out {path id} cfg true)
+  (assoc plan :body (string text) :name (function-name id)))
 
 (defn- emit-c [functions root name plan local visible]
   (def {:paths paths :args args :sites sites} plan)

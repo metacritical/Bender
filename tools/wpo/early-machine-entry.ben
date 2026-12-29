@@ -41,7 +41,7 @@
     DBL_MAX_EXP == 1024 && DBL_MIN_EXP == -1021
 ``)
 
-(def- guards-c ``
+(def fp-control-c ``
 /* The machine entry requires masked traps and gradual underflow as well as
    nearest rounding. Observe control registers without clearing sticky flags. */
 static int ssa_machine_fp_ok(void) {
@@ -55,7 +55,9 @@ static int ssa_machine_fp_ok(void) {
     return (mxcsr & ~63u) == 0x1f80u;
 #endif
 }
+``)
 
+(def- guards-c (string fp-control-c "\n\n" ``
 static int ssa_machine_poll_room(void *user, int32_t count) {
     (void)user;
     return bender_native_poll_room(count);
@@ -96,7 +98,7 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
     return 0;
 }
 #endif
-``)
+``))
 
 (defn emit
   `Try the opt-in C machine backend after legacy loop admission. The caller

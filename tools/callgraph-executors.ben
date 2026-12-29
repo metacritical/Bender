@@ -803,7 +803,12 @@
         (if (if helper-plan (get (helper-plan :shapes) id) false)
           ((helper-fn 'emit-shape) id (info :d))
           (s1a-emit-shape id (info :d)))
-        (with-dyns [:native-linked-fill-site
+        (with-dyns [:native-machine-frame
+                     (if (if full-tier (info :semantic-ssa) false)
+                       (if (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE"))
+                         ((((array-region-module "wpo/aot-machine-frame.ben") 'prepare) :value)
+                          id info (get-in observations [id :machine-profile]))))
+                     :native-linked-fill-site
                      (if fusion-site?
                        (((format-fusion 'combined) :value)
                          (if fill-site? ((fill 'emit-site) :value)))
