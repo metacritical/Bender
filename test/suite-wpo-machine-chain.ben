@@ -113,14 +113,17 @@
   (assert (not= before after))
   (assert (= (get-in before [:definitions leaf :words]) (get-in after [:definitions leaf :words]))))
 
-# Freeze plain tables as dictionaries; reject prototypes, cycles, non-data
+# Only compiler-shaped structs are allowed. Reject tables, prototypes, cycles, non-data
 # values, fake instruction syntax, and oversized/deep inputs before matching.
 (do
   (def table-graph (struct/to-table (batch 0)))
   (def table-ref (struct/to-table reference))
-  (assert (= emitted (chain/emit [table-graph (batch 1) (batch 2)] table-ref)))
-  (table/setproto table-graph @{:path root})
-  (refused [table-graph (batch 1) (batch 2)] reference :chain-snapshot-prototype)
+  (refused [table-graph (batch 1) (batch 2)] reference :chain-snapshot-type)
+  (refused batch table-ref :chain-snapshot-type)
+  (def sparse (table/new 8192))
+  (for i 0 2048 (put sparse i i))
+  (for i 0 2048 (put sparse i nil))
+  (refused batch (assoc reference :symbolmap sparse) :chain-snapshot-type)
   (refused batch (assoc-in reference [:defs 0] (struct/with-proto (definitions 1)))
            :chain-snapshot-prototype)
   (def cyclic-array @[])
@@ -128,7 +131,7 @@
   (refused (assoc-in batch [2 :values] cyclic-array) reference :chain-snapshot-cycle)
   (def cyclic-map @{})
   (put cyclic-map :defs @[cyclic-map])
-  (refused batch cyclic-map :chain-snapshot-cycle)
+  (refused batch cyclic-map :chain-snapshot-type)
   (def Abstract (record/define "ChainAbstract" '[defs]))
   (refused batch (Abstract (reference :defs)) :chain-snapshot-type)
   (refused batch (assoc-in reference [:defs 0 :bytecode 0] (Abstract [])) :chain-snapshot-type)

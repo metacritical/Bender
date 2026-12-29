@@ -27,7 +27,10 @@
     # type. Reject it before any type predicate, lookup, length or iteration.
     (need (not (abstract? value)) :chain-snapshot-type)
     (def kind (type value))
-    (def mutable (or (= :table kind) (= :array kind)))
+    # Compiler capture and disasm both produce structs. A mutable table
+    # may have arbitrarily many tombstones even with a small live count;
+    # reject it before the first lookup. Only arrays need cycle detection.
+    (def mutable (= :array kind))
     (when mutable
       (need (not (active value)) :chain-snapshot-cycle)
       (put active value true))
@@ -43,18 +46,16 @@
             (let [t (if (= :brackets (tuple/type value)) (tuple/brackets #@items)
                                                         (tuple #@items))]
               (tuple/setmap t #@(tuple/sourcemap value)))))
-        (or (= :table kind) (= :struct kind))
+        (= :struct kind)
         (do
           (need (nil? (getproto value)) :chain-snapshot-prototype)
-          (def rawget (if (= :table kind) table/rawget struct/rawget))
           (def fields @{})
-          # Do not iterate a caller's hash table: its keys may be abstract and
-          # even a nearly empty table may have arbitrary allocated capacity.
+          # Do not copy arbitrary caller keys or invoke abstract getters.
           (-= room (length snapshot-fields))
           (need (>= room 0) :chain-snapshot-budget)
           (need (<= (length value) (length snapshot-fields)) :chain-snapshot-field)
           (each field-name snapshot-fields
-            (def field (rawget value field-name))
+            (def field (struct/rawget value field-name))
             (unless (nil? field) (put fields field-name (copy field (inc depth)))))
           (need (= (length fields) (length value)) :chain-snapshot-field)
           (table/to-struct fields))

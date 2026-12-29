@@ -40,6 +40,11 @@ both CALL PCs separately from their SSA anchors. The AI-authored compiled
 differential exercises the two-poll path and refuses a different closure
 from the same definition. The fixture supplies rooted closures separately
 and checks output against VM execution of the original constructors.
+Validation and lowering share a bounded immutable copy of the compiler
+graphs and disassembly. The proof retains all three original instruction
+streams, flags, arities, child positions and numeric constant bits. Only
+structs can supply record fields: a small mutable table can have a large
+backing store after deletions.
 
 The private ABI requires a provider of rooted closures that can preserve
 every constructor's effects and ordering. A single token cannot replace
