@@ -1,15 +1,21 @@
 /* AI-authored differential on linked Stage 1 AOT frame recovery. */
+#if TEST_ARM64 && defined(__linux__)
+#define _GNU_SOURCE
+#endif
 #include "state.h"
 #include "fiber.h"
 #include <assert.h>
 #include <fenv.h>
 #include <math.h>
+#if TEST_ARM64
+#include <pthread.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <bender-native-inline.h>
 
 /* Disable the independent loop strips so the oracle executes boxed labels.
-   Inject auto_suspend immediately before the same poll in each executor. */
+   The portable body can inject at any poll; physical polls execute inline. */
 #define BENDER_NATIVE_LOOP_STRIPS 0
 static int machine_polls, boxed_polls, interrupt_at;
 
@@ -61,10 +67,30 @@ static Bender *slots(Frame *frame) {
 static void reset_polls(int remaining, int suspend_at_poll) {
     bender_vm.quantum = 1;
     bender_vm.quantum_remaining = remaining;
-    __atomic_store_n(&bender_vm.auto_suspend, 0, __ATOMIC_RELAXED);
+    __atomic_store_n(&bender_vm.auto_suspend, suspend_at_poll == 1, __ATOMIC_RELAXED);
     machine_polls = boxed_polls = 0;
     interrupt_at = suspend_at_poll;
 }
+
+#if TEST_ARM64
+static void set_probe_stack_bounds(BenderFiber *fiber) {
+    /* A spilled leaf checks the active stack mapping before moving SP. This
+       direct probe runs on the thread stack instead of a VM-managed stack. */
+    void *base;
+    size_t size;
+#ifdef __APPLE__
+    size = pthread_get_stacksize_np(pthread_self());
+    base = (char *)pthread_get_stackaddr_np(pthread_self()) - size;
+#else
+    pthread_attr_t attr;
+    assert(!pthread_getattr_np(pthread_self(), &attr));
+    assert(!pthread_attr_getstack(&attr, &base, &size));
+    assert(!pthread_attr_destroy(&attr));
+#endif
+    fiber->native_stack = fiber->native_stack_base = base;
+    fiber->native_stack_size = size;
+}
+#endif
 
 static void start(Frame *frame, BenderFunction *fn, const BenderNativeCode *code, const double *args,
                   int remaining, int suspend_at_poll, int force_boxed) {
@@ -86,6 +112,9 @@ static void start(Frame *frame, BenderFunction *fn, const BenderNativeCode *code
     frame->fiber.frame = BENDER_FRAME_SIZE;
     frame->fiber.stacktop = frame->fiber.stackstart = 2 * BENDER_FRAME_SIZE + code->slotcount;
     frame->fiber.capacity = frame->fiber.maxstack = BENDER_FRAME_SIZE + FRAME_SLOTS;
+#if TEST_ARM64
+    set_probe_stack_bounds(&frame->fiber);
+#endif
     bender_fiber_frame(&frame->fiber)->func = fn;
     bender_fiber_frame(&frame->fiber)->pc = frame->pc;
     for (int i = 0; i < code->arity; ++i) slots(frame)[i] = bender_wrap_number(args[i]);
@@ -142,6 +171,7 @@ static void check_interrupt(const BenderNativeCode *code, MachineBody body, cons
     int resume_budget = suspend_at_poll ? expected_left : 19;
     int resume_polls = iterations - (expected_polls - 1);
     int latch = code->length - 2;
+    assert(!TEST_ARM64 || TEST_LATE_SUSPEND || suspend_at_poll <= 1);
     assert((code->words[latch] & 0xff) == JOP_JUMP);
 
     Frame frame;
@@ -159,24 +189,49 @@ static void check_interrupt(const BenderNativeCode *code, MachineBody body, cons
     start(&frame, &fn, code, args, remaining, suspend_at_poll, 0);
     int32_t edges = -1;
     int step = body(&frame.fiber, &frame.def, slots(&frame), &edges);
-    assert(step == -(latch + 1));
-    assert(machine_polls == expected_polls && boxed_polls == 0);
+    assert(step == -(latch + 1) && edges == expected_polls);
+    assert(machine_polls == (TEST_ARM64 ? 0 : expected_polls) && boxed_polls == 0);
     compare(snapshot(&frame, -step - 1), interrupted, code->slotcount);
 
     start(&frame, &fn, code, args, remaining, suspend_at_poll, 0);
     assert(code->execute(&frame.fiber, &frame.def, &frame.pc) == BENDER_NATIVE_INTERRUPT);
-    assert(machine_polls == expected_polls && boxed_polls == 0);
+    assert(machine_polls == (TEST_ARM64 ? 0 : expected_polls) && boxed_polls == 0);
     compare(snapshot(&frame, frame.pc - frame.words), interrupted, code->slotcount);
     compare(resume_to_ret(&frame, resume_budget, resume_polls), resumed, code->slotcount);
 
     /* The resumed result also agrees bit for bit with an uninterrupted body. */
     start(&frame, &fn, code, args, 19, 0, 0);
     assert(body(&frame.fiber, &frame.def, slots(&frame), &edges) == 1);
-    assert(edges == iterations && machine_polls == iterations && boxed_polls == 0);
+    assert(edges == iterations && machine_polls == (TEST_ARM64 ? 0 : iterations) && boxed_polls == 0);
     Snapshot completed = snapshot(&frame, code->length - 1);
     Bender actual = return_value(code, completed);
     assert(completed.flags == resumed.flags && completed.remaining == 19 - iterations);
     assert(!memcmp(&actual, &expected, sizeof actual));
+    bender_vm.fiber = NULL;
+}
+
+static void check_admission_refusal(void) {
+    const BenderNativeCode *code = &EXCHANGE_CODE;
+    const double args[] = {5, 29, -0.0};
+    Frame frame;
+    BenderFunction fn = {0};
+    for (int guard = 0; guard < 4; ++guard) {
+        start(&frame, &fn, code, args, 19, 0, 0);
+        switch (guard) {
+            case 0: frame.words[1] ^= 0x100; break;
+            case 1: slots(&frame)[code->arity] = bender_wrap_number(17); break;
+            case 2: bender_vm.quantum_remaining = 0; break;
+            case 3: assert(!fesetround(FE_DOWNWARD)); break;
+        }
+        Snapshot initial = snapshot(&frame, 0);
+        int rounding = fegetround();
+        int32_t edges = -1;
+        assert(EXCHANGE_BODY(&frame.fiber, &frame.def, slots(&frame), &edges) == 0);
+        assert(machine_polls == 0 && boxed_polls == 0 && edges == -1);
+        assert(fegetround() == rounding);
+        compare(snapshot(&frame, frame.pc - frame.words), initial, code->slotcount);
+        assert(!fesetround(FE_TONEAREST));
+    }
     bender_vm.fiber = NULL;
 }
 
@@ -190,7 +245,7 @@ static void check_division_fallback(void) {
     int32_t edges = -1;
     assert(DIVIDE_BODY(&frame.fiber, &frame.def, slots(&frame), &edges) == 0);
     /* Three polls passed and inexact was raised before division by zero. */
-    assert(machine_polls == 3 && boxed_polls == 0 && edges == -1);
+    assert(machine_polls == (TEST_ARM64 ? 0 : 3) && boxed_polls == 0 && edges == -1);
     compare(snapshot(&frame, frame.pc - frame.words), initial, code->slotcount);
 
     start(&frame, &fn, code, args, 19, 0, 1);
@@ -203,7 +258,7 @@ static void check_division_fallback(void) {
 
     start(&frame, &fn, code, args, 19, 0, 0);
     assert(code->execute(&frame.fiber, &frame.def, &frame.pc) == BENDER_NATIVE_VM);
-    assert(machine_polls == 3 && boxed_polls == 5);
+    assert(machine_polls == (TEST_ARM64 ? 0 : 3) && boxed_polls == 5);
     compare(snapshot(&frame, frame.pc - frame.words), expected, code->slotcount);
     bender_vm.fiber = NULL;
 }
@@ -212,12 +267,18 @@ int main(void) {
     assert(!bender_init());
     const double exchange[] = {5, 29, -0.0};
     const double divide[] = {3, 10};
+    /* An armed budget expires after two polls. The late-suspend probe makes
+       the flag pending at poll three, before that poll debits the shadow. */
+    int suspend_at_poll = (TEST_ARM64 && !TEST_LATE_SUSPEND) ? 1 : 3;
     check_interrupt(&EXCHANGE_CODE, EXCHANGE_BODY, exchange, 5, 2, 0, FE_INVALID);
-    check_interrupt(&EXCHANGE_CODE, EXCHANGE_BODY, exchange, 5, 13, 3, FE_INVALID);
+    check_interrupt(&EXCHANGE_CODE, EXCHANGE_BODY, exchange, 5, 13, suspend_at_poll, FE_INVALID);
     check_interrupt(&DIVIDE_CODE, DIVIDE_BODY, divide, 3, 2, 0, FE_INVALID | FE_INEXACT);
-    check_interrupt(&DIVIDE_CODE, DIVIDE_BODY, divide, 3, 13, 3, FE_INVALID | FE_INEXACT);
+    check_interrupt(&DIVIDE_CODE, DIVIDE_BODY, divide, 3, 13, suspend_at_poll, FE_INVALID | FE_INEXACT);
+    check_admission_refusal();
     check_division_fallback();
     bender_deinit();
-    puts("Stage 1 AOT live recovery: frame, PC, FP flags, quantum, resume and fallback match");
+    const char *mode = TEST_LATE_SUSPEND ? "physical AArch64 with late suspend" :
+                       TEST_ARM64 ? "physical AArch64" : "portable";
+    printf("Stage 1 AOT live recovery (%s): frame, PC, FP flags, quantum, resume and fallback match\n", mode);
     return 0;
 }
