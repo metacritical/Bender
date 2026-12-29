@@ -1,0 +1,162 @@
+# AI-authored regressions for checked multi-call representation selection.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-call-representation :as calls)
+(import ../tools/wpo/early-machine-region :as region)
+(import ../tools/wpo/early-machine-c :as c)
+(import ../tools/wpo/early-global-storage :as global)
+(start-suite)
+
+(def root [0])
+(def left [0 0])
+(def right [0 1])
+
+(defn capture [form]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (assert (function? (compile form env "call-representation.ben")))
+  (array/slice batch 1))
+
+(defn graph [batch path] (find |(= path ($ :path)) batch))
+(defn rows [batch path] ((graph batch path) :values))
+(defn op-ids [batch path op] (map |($ :id) (filter |(= op ($ :op)) (rows batch path))))
+
+(defn claim [batch path id target]
+  [path id (get-in (graph batch path) [:values id :pc]) target])
+
+(defn checked [result]
+  (assert (result :ok) (result :reason))
+  result)
+
+(def batch
+  (capture '(fn [flag x other]
+             (let [early (fn [v] (+ v 1))
+                   late (fn [v] (+ v 2))
+                   a (if flag (early x) (early x))
+                   b (late a)
+                   predicate (if flag b other)]
+               (if predicate (+ b 1) x)))))
+(def [call-a call-b call-c] (op-ids batch root :call))
+(def claims [(claim batch root call-a left) (claim batch root call-b left)
+             (claim batch root call-c right)])
+(def guards [1])
+(def initial (checked (calls/plan batch root guards claims)))
+(def mixed (find |(not (get-in initial [:selection :numeric [root $]]))
+                 (op-ids batch root :phi)))
+(assert mixed)
+(def right-return (first (op-ids batch right :return)))
+(def root-add (first (op-ids batch root :add)))
+(def mixed-row ((rows batch root) mixed))
+(def numeric-index (find-index |(get-in initial [:selection :numeric [root $]]) (mixed-row :args)))
+(assert numeric-index)
+
+# The late result feeds both a boxed phi and a numeric consumer. A single
+# cut can pay on the predecessor edge or on both sides of the value's uses.
+(each [receive phi expect]
+    [[20 1 :phi-edge] [1 20 :call-result]]
+  (def options {:weights {[root call-c :result] receive [root mixed numeric-index] phi
+                           [right right-return 0] 20}})
+  (def plan (checked (calls/plan batch root guards claims options)))
+  (def selection (plan :selection))
+  (assert (= selection (global/solve-guarded-region batch root guards options)))
+  (assert (calls/compatible? plan (reverse batch) root guards (reverse claims) options))
+  (assert (not (calls/compatible? plan batch root guards claims (assoc options :epoch 1))))
+  (def conversions (selection :conversions))
+  (def boxing (find |(= :box-number ($ :op)) conversions))
+  (assert (= expect (boxing :where)))
+  (def lowered (checked (calls/lower-guarded-calls batch root guards claims {} options)))
+  (assert (= selection (lowered :selection)))
+  (assert (= (plan :sites) (lowered :sites)))
+  (assert (= [left right] (tuple #@(map |($ :target) (lowered :tokens)))))
+  (assert (= [3 4] (tuple #@(map |($ :index) (lowered :tokens)))))
+  (def cfg (get-in lowered [:functions root :cfg]))
+  (def instructions (mapcat |($ :instructions) (cfg :blocks)))
+  (each instruction instructions
+    (when (= :call (instruction :op))
+      (def id (get-in instruction [:origin :value]))
+      (def site (get-in plan [:sites [root id]]))
+      (def abi (site :abi))
+      (assert (= (site :pc) (get-in instruction [:origin :anchor-pc])))
+      (assert (= (site :target) (instruction :target)))
+      (assert (= (abi :args)
+                 (tuple #@(map (fn [[v loc]] [(v :storage) loc]) (instruction :fixed-uses)))))
+      (assert (= (abi :result) (instruction :abi-result)))))
+  (if (= expect :phi-edge)
+    (do
+      (assert (= 1 (selection :cost) (length conversions)))
+      (def edge [(boxing :pred) (boxing :block)])
+      (assert (= [((mixed-row :preds) numeric-index) (mixed-row :block)] edge))
+      (def edge-block (get-in cfg [:edges edge]))
+      (def copy (find |(= :parallel-copy ($ :op)) (get-in cfg [:blocks edge-block :instructions])))
+      (def move (find |(= mixed (get-in $ [:origin :value])) (copy :moves)))
+      (assert (= :box-number (move :op)))
+      (assert (= (boxing :input) (get-in move [:from :id]))))
+    (do
+      (assert (= 2 (selection :cost) (length conversions)))
+      (assert (= [root call-c :result right]
+                 (tuple #@(map boxing [:path :value :index :target]))))
+      (def unbox (find |(= :unbox-number ($ :op)) conversions))
+      (assert (= [root root-add :operand]
+                 (tuple #@(map unbox [:path :value :where]))))
+      (def invoke-index (find-index |(and (= :call ($ :op))
+                                          (= call-c (get-in $ [:origin :value]))) instructions))
+      (def invoke (instructions invoke-index))
+      (def copy (instructions (inc invoke-index)))
+      (assert (= :box-number (copy :op)))
+      (assert (= (invoke :defs) (copy :uses)))
+      (assert (= call-c (get-in copy [:defs 0 :id])))))
+  (def emitted (checked (c/emit lowered root)))
+  (assert (= [root left right] (emitted :paths)))
+  (assert (= [:boxed :number :boxed :boxed :boxed] (emitted :args)))
+  (assert (= 3 (length (filter |(= :call ($ :kind)) (emitted :sites))))))
+
+(defn refused [batch claims reason]
+  (assert (= {:ok false :reason reason} (calls/plan batch root guards claims))))
+
+(refused batch [(claims 0) (claims 0) (claims 2)] :region-call-conflict)
+(refused batch [(claims 0) (claims 1)] :region-call-sites)
+(refused batch [(claims 0) (claims 1) (claim batch root call-c left)] :region-call-site)
+(def conflicting (assoc-in batch [0 :values call-b :pc] (get-in claims [0 2])))
+(refused conflicting [(claim conflicting root call-a left) (claim conflicting root call-b left)
+                      (claim conflicting root call-c right)] :region-call-conflict)
+(assert (not (calls/compatible? initial conflicting root guards claims)))
+(def swapped
+  (assoc-in (assoc-in batch [0 :values mixed :args] (reverse (mixed-row :args)))
+            [0 :values mixed :preds] (reverse (mixed-row :preds))))
+(assert ((calls/plan swapped root guards claims) :ok))
+(assert (not (calls/compatible? initial swapped root guards claims)))
+(assert (not (calls/compatible? (assoc-in initial [:selection :cost] 999)
+                                batch root guards claims)))
+(assert (= {:ok false :reason :region-metadata}
+           (calls/lower-guarded-calls batch root guards claims {root {:calls {}}})))
+(assert (= {:ok false :reason :global-storage-budget}
+           (calls/plan batch root guards claims {:work-limit 1})))
+(assert (= initial (calls/plan batch root guards claims)))
+
+# The same anchor PC in another function still identifies a separate call.
+# The whole chain shares a selection without a token owner for the middle frame.
+(def chain (capture '(fn [x] ((fn [a] ((fn [b] (+ b 1)) a)) x))))
+(def middle-call (first (op-ids chain left :call)))
+(def entry-call (first (op-ids chain root :call)))
+(def tip [0 0 0])
+(def chain-with-shared-pc
+  (assoc-in chain [1 :values middle-call :pc]
+            (get-in (graph chain root) [:values entry-call :pc])))
+(def chain-claims [(claim chain-with-shared-pc root entry-call left)
+                   (claim chain-with-shared-pc left middle-call tip)])
+(def planned-chain (checked (calls/plan chain-with-shared-pc root [0] chain-claims)))
+(each path [root left tip]
+  (assert (= [:number] (get-in planned-chain [:selection :signatures path :args])))
+  (assert (= :number (get-in planned-chain [:selection :signatures path :result]))))
+(assert (empty? (get-in planned-chain [:selection :conversions])))
+(assert (= {:ok false :reason :region-token-owner}
+           (calls/lower-guarded-calls chain-with-shared-pc root [0] chain-claims {})))
+
+# The two-body owner keeps its original API and the same symbolic lowering.
+(def pair (capture '(fn [x] ((fn [y] (+ y 1)) x))))
+(def pair-call (first (op-ids pair root :call)))
+(def joint (checked (calls/lower-guarded-calls pair root [0] [(claim pair root pair-call left)] {})))
+(assert (= (dissoc joint :tokens :sites)
+           (checked (calls/lower-guarded-call (pair 0) (pair 1) pair-call [0] {} nil))
+           (checked (region/lower-guarded-call (pair 0) (pair 1) pair-call [0] {} nil))))
+(end-suite)
