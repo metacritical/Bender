@@ -15,6 +15,7 @@ import time
 from benchmarksgame.game_fasta_reference import write_verified_stdin
 from wpo_spec_layout import C_FLAGS, FORCED, GAME, ROOT, SIZES, checked_output, typed_source
 import wpo_array_reuse_entry as entry
+import wpo_array_transfer as transfer
 
 
 SWITCHES = {"fannkuch": "S32_FLOW", "nbody": "F64_FLOW", "k-nucleotide": "TABLE_REUSE"}
@@ -253,13 +254,16 @@ def main():
     special.add_argument("--array-reuse", action="store_true", help="compare ordinary array read reuse on canonical N-body")
     special.add_argument("--array-reuse-entry", action="store_true",
                          help="compare per-read and entry alias guards for ordinary array reuse on canonical N-body")
+    special.add_argument("--array-transfer", action="store_true",
+                         help="compare ordinary array transfer on canonical Fannkuch")
     special.add_argument("--nested", action="store_true", help="isolate inner-loop S32 induction")
     special.add_argument("--shadow", action="store_true", help="reuse integral inner-loop endpoints")
     parser.add_argument("--verify-only", action="store_true")
     args = parser.parse_args()
     if any((args.indices, args.reuse, args.induction, args.nested, args.shadow,
-            args.array_induction, args.array_reuse, args.array_reuse_entry)):
-        case = "fannkuch" if args.induction or args.nested or args.shadow or args.array_induction else "nbody"
+            args.array_induction, args.array_reuse, args.array_reuse_entry, args.array_transfer)):
+        case = ("fannkuch" if any((args.induction, args.nested, args.shadow, args.array_induction,
+                                   args.array_transfer)) else "nbody")
         if args.only and args.only != case:
             parser.error(f"this control only applies to {case}")
         args.only = case
@@ -270,9 +274,22 @@ def main():
     if not rev.startswith(version.rsplit("-", 1)[-1]) or subprocess.check_output(
             ["git", "-C", ROOT, "status", "--porcelain"]):
         raise ValueError("requires a clean checkout and a matching clean build")
+    cc = os.environ.get("CC", "cc")
+    if args.array_transfer:
+        cc_path = shutil.which(cc)
+        if cc_path is None:
+            raise ValueError(f"C compiler not found: {cc}")
+        cc = str(Path(cc_path).absolute())
     report = dict(revision=rev, platform=platform.platform(), compiler=version, sha256=digest(CLI),
-                  cc=subprocess.check_output([os.environ.get("CC", "cc"), "--version"], text=True),
-                  workloads={})
+                  cc=subprocess.check_output([cc, "--version"], text=True), workloads={})
+    if args.array_transfer:
+        build_inputs = transfer.toolchain_hashes()
+        report.update(bender_path=str(CLI), cc_path=cc, build_inputs=build_inputs)
+        report["workloads"]["fannkuch"] = transfer.measure(out / "fannkuch", args.verify_only, str(CLI), cc)
+        if build_inputs != transfer.toolchain_hashes() or build_inputs["bender"] != report["sha256"]:
+            raise ValueError("array transfer build inputs changed during measurement")
+        (out / "results.json").write_text(json.dumps(report, indent=2) + "\n")
+        return
     for name in ([args.only] if args.only else SWITCHES):
         report["workloads"][name] = measure(out / name, name, args.verify_only,
                                            args.indices, args.reuse, args.induction, args.nested, args.shadow,
