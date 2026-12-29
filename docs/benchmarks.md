@@ -556,6 +556,19 @@ quantum debits, suspension and refused access to scheduler state.
 To reproduce at that revision, use the local-slot build above with
 `--poll-view` in place of `--local-frame`, and inspect `local` and `view`.
 
+At `34991176e`, the AI-authored emitter switched to the forced-inline
+helper after validating all three scheduler addresses. The short median
+changed from 12.9485 to 12.8455 ms (36/48 wins); the long median changed
+from 7.8620 to 7.8475 ms (30/48). The two arms recorded identical kernel
+work and saved 512 and eight allocations respectively versus ordinary
+WPO in the short and long probes. Time slicing remained off. These small
+differences do not justify enabling the switch by default.
+
+In the timed ARM64 image, `nx_1` tested `w27` at offset 1252 and branched
+to the runtime helper only on refusal. Separate LLDB runs of both sizes
+stopped there with `w27 = 1`, confirming the inline path was selected.
+Debugger runs are excluded from the [384 timings](../bench/results/wpo-inline-poll-34991176e.csv).
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**

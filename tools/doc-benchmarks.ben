@@ -40,6 +40,7 @@
    ["wpo-layout-650d0849f.csv" "bench/results/wpo-layout-650d0849f.csv"]
    ["wpo-local-507d264e5.csv" "bench/results/wpo-local-507d264e5.csv"]
    ["wpo-poll-a585943dc.csv" "bench/results/wpo-poll-a585943dc.csv"]
+   ["wpo-inline-poll-34991176e.csv" "bench/results/wpo-inline-poll-34991176e.csv"]
    ["wpo-forward-ce360f5d2.csv" "bench/results/wpo-forward-ce360f5d2.csv"]
    ["wpo-modes-28ca40431.csv" "bench/results/wpo-modes-28ca40431.csv"]
    ["wpo-mixed-28ca40431.csv" "bench/results/wpo-mixed-28ca40431.csv"]
