@@ -48,20 +48,32 @@
 (defn- elems [slot] (string "nxls_e" slot "_"))
 (defn- cnt [slot] (string "nxls_n" slot "_"))
 
+# Keep this opt-in analysis free of gensym-producing macros. This module
+# shares the compiler process with unannotated typed applications.
+(defn- signed-read? [p pc]
+  (def row ((p :rows) pc))
+  (def recv (get (row :args) 1))
+  (cond
+    (not (lsp/read-ops (row :op))) false
+    (not= :s32 ((p :receivers) recv)) false
+    (not= :s32 ((p :guards) recv)) false
+    (has-value? (p :written) recv) false
+    (lsc/inside? p pc) false
+    (lsc/emits? p pc) false
+    (get (p :cread) pc) false
+    (get (get (p :records) :sites) pc) false
+    true))
+
 (defn prepare-integers
   "Mark only scalar loads from invariant s32 receivers guarded at entry.
    An integer fact begins after the checked read, never at its source use."
   [p]
-  (when (and s32-flow (not (p :vector)))
+  (when (if s32-flow (not (p :vector)) false)
     (def reads @{})
-    (loop [pc :range-to [(p :H) (p :L)]]
-      (def row ((p :rows) pc))
-      (def recv (get (row :args) 1))
-      (when (and (lsp/read-ops (row :op)) (= :s32 ((p :receivers) recv))
-                 (= :s32 ((p :guards) recv)) (not (has-value? (p :written) recv))
-                 (not (or (lsc/inside? p pc) (lsc/emits? p pc)
-                          (get (p :cread) pc) (get (get (p :records) :sites) pc))))
-        (put reads pc true)))
+    (var pc (p :H))
+    (while (<= pc (p :L))
+      (if (signed-read? p pc) (put reads pc true))
+      (++ pc))
     (put p :s32-reads reads)))
 
 (defn support
@@ -178,7 +190,7 @@
     # the same shadow as +0.0. Neither the double nor its VM representation
     # is altered. Other failures still use this opcode's existing cold exit.
     proven (lsi/shadow (local key :num))
-    (and s32-flow (= :s32 ((p :receivers) recv)) (get ((p :int-facts) pc) key))
+    (if s32-flow (if (= :s32 ((p :receivers) recv)) (get ((p :int-facts) pc) key)))
     (do (def ix (lsi/shadow (local key :num)))
         (out "  if ((uint64_t)" ix " >= (uint64_t)" (cnt recv) ") goto " xb ";")
         ix)
@@ -243,7 +255,7 @@
   (def src (if imm? (args 1) (args 2)))
   (def val (local src :num))
   (cond
-    (and s32-flow (= kind :s32) (lr/i32? (get ((p :int-facts) pc) src)))
+    (if s32-flow (if (= kind :s32) (lr/i32? (get ((p :int-facts) pc) src))))
     (out "  " (store-stmt kind (elems recv) ix (lsi/shadow val)))
     (= kind :s32)
     (do
