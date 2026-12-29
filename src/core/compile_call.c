@@ -246,6 +246,17 @@ static int benderc_fold_string(BenderFopts opts, BenderSlot *slots, BenderSlot *
     return 1;
 }
 
+/* The optimizer tag selects LEN even for a nonstandard tagged definition.
+ * Only capture a call when its resolved callee has the same operation. */
+static int ssa_length_definition(const BenderFuncDef *def) {
+    return def->flags == (BENDER_FUN_LENGTH | BENDER_FUNCDEF_FLAG_HASNAME) &&
+           def->arity == 1 && def->min_arity == 1 && def->max_arity == 1 &&
+           def->slotcount == 1 && !def->constants_length && !def->environments_length &&
+           !def->defs_length && !def->named_args_count && !def->native_code &&
+           def->bytecode_length == 2 && def->bytecode &&
+           def->bytecode[0] == JOP_LENGTH && def->bytecode[1] == JOP_RETURN;
+}
+
 /* Compile a call or tailcall instruction */
 BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, BenderSlot fun, const Bender *form) {
     BenderSlot retslot;
@@ -295,8 +306,16 @@ BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, Ben
             const BenderFunOptimizer *o = benderc_funopt(f->def->flags);
             if (o && (!o->can_optimize || o->can_optimize(opts, slots))) {
                 specialized = 1;
-                if (c->ssa_sink)
-                    ssa_value = benderc_ssa_binary(c, f->def->flags & BENDER_FUNCDEF_FLAG_TAG, slots);
+                if (c->ssa_sink) {
+                    uint32_t tag = f->def->flags & BENDER_FUNCDEF_FLAG_TAG;
+                    /* Capture before slot materialization, using the original
+                     * emission cursor. Unknown receivers can throw or dispatch,
+                     * so retain the ordinary opaque call and its actual callee. */
+                    if (tag == BENDER_FUN_LENGTH && ssa_length_definition(f->def))
+                        ssa_value = benderc_ssa_call(c, fun, slots);
+                    else
+                        ssa_value = benderc_ssa_binary(c, tag, slots);
+                }
                 retslot = o->optimize(opts, slots);
             } else if (function_can_inline(opts, f, slots)) {
                 /* Function inlining */
