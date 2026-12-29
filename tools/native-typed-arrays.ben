@@ -14,9 +14,10 @@
 #  - moves (movn) of a typed slot;
 #  - calls between compiled definitions: an unhinted parameter takes the kind
 #    every known call site passes; a call's result takes the callee's return
-#    kind (its hint, or the kind every `ret` agrees on, through tail calls).
-# A slot is typed only if every definition of it in the function agrees
-# (flow-insensitive; a parameter's entry value counts as a definition).
+#    kind (its hint, or the kind every `ret` agrees on, through tail calls);
+#  - a private Spec result only fills in an unknown return kind, and never
+#    replaces a hint or contradicts a known return.
+# At a control-flow join, a slot keeps its kind only if the incoming states agree.
 (import ./native-tvec-decode :as dec)
 
 (def- extra-tvec (not= "0" (os/getenv "BENDER_NATIVE_TVEC_STRIP_EXTRA")))
@@ -76,15 +77,15 @@
   (if ok args nil))
 
 (defn analyze
-  `Map definition id -> @{pc @{slot :f64|:f32}}: before pc, the slot holds
-  that typed float array kind on every path. defs: id -> @{:d :hint};
-  call-map: id -> {pc -> callee id}; extern-maps: tables id -> {pc -> core
-  or extern cfunction name}.`
+  `Map definition id -> @{pc @{slot :f64|:f32|:s32}}: kind candidates
+  before each pc. defs: id -> @{:d :hint :spec-return}; call-map: id ->
+  {pc -> callee id}; extern-maps: tables id -> {pc -> core or extern cfunction name}.`
   [defs call-map extern-maps]
   (def n (length defs))
   (def rows (map (fn [info] (rows-of (info :d))) defs))
   (def hinted-params (map (fn [info] (param-hints (info :hint))) defs))
   (def hinted-rets (map (fn [info] (if (dictionary? (info :hint)) (hint-kinds ((info :hint) :returns)) nil)) defs))
+  (def spec-rets (map (fn [info] (hint-kinds (info :spec-return))) defs))
   (def params (map (fn [h] (array/slice h)) hinted-params))
   (def rets (array/slice hinted-rets))
   (def kinds (array/new-filled n nil))
@@ -192,6 +193,8 @@
       (def rs (rows id))
       (when rs
         (var rk :none)
+        (def candidate (spec-rets id))
+        (var candidate-status nil)
         (each r rs
           (def op (r :op))
           (def pc (r :pc))
@@ -208,9 +211,17 @@
                 (put t i (if (has-key? t i) (if (= (t i) ak) ak nil) ak)))
               (put (seen-args tid) :opaque true)))
           (def rv (case op 'ret (get (k pc) ((r :args) 0)) 'retn nil 'tcall (if tid (rets tid) nil) :skip))
-          (if (not= rv :skip) (set rk (if (= rk :none) rv (if (= rk rv) rk nil)))))
+          (if (not= rv :skip)
+            (do
+              # `nil` in the dataflow means unknown, except for a live `retn`.
+              (if candidate
+                (if (k pc)
+                  (if (if (= op 'retn) true (if rv (not= rv candidate)))
+                    (set candidate-status :conflict)
+                    (if (nil? candidate-status) (set candidate-status :seen)))))
+              (set rk (if (= rk :none) rv (if (= rk rv) rk nil))))))
         (when (nil? (hinted-rets id))
-          (def nr (if (= rk :none) nil rk))
+          (def nr (if (= rk :none) nil (if rk rk (if (= candidate-status :seen) candidate))))
           (when (not= nr (rets id)) (put rets id nr) (set changed true)))))
     # Unhinted parameters: the kind every known call site passes. A function
     # with no known call site keeps its hints only.
