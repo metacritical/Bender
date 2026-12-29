@@ -1,0 +1,94 @@
+# AI-authored regressions for same-compilation AOT pair-diamond planning.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/aot-join-frame :as join)
+(import ../tools/wpo/early-machine-c :as emitter)
+(start-suite)
+
+(defn capture [text path]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile (tuple/slice @['do #@(parse-all text)] 0) env "aot-join.ben"))
+  (assert (function? thunk) (describe thunk))
+  (def graph (find |(= path ($ :path)) batch))
+  (def definition (reduce (fn [d index] (get-in d [:defs index])) (disasm thunk) path))
+  (assert graph (string "missing capture at " (describe path)))
+  (assert (= "diamond" (get definition :name)) (describe path))
+  [graph definition])
+
+(defn check-plan [[graph definition]]
+  (def result (join/plan graph definition))
+  (assert (true? (result :ok)) (describe (result :reason)))
+  (def pc (result :return-pc))
+  (def bytecode (definition :bytecode))
+  (assert (= pc (dec (length bytecode))))
+  (assert (= (tuple 'ret (result :return-slot)) (bytecode pc)))
+  (assert (= [:boxed :number :number] (result :args)))
+  (def fields (result :hash-fields))
+  (assert (and (tuple? fields) (= 2 (length fields)) (not= (fields 0) (fields 1))))
+  # The emitter checks that both incoming edges supply the two numeric phi
+  # fields in the promised tuple hash order.
+  (def emitted (emitter/emit-one (result :lowered) nil nil nil fields))
+  (assert (emitted :ok) (describe (emitted :reason)))
+  (assert (= (result :args) (emitted :args)))
+  (assert (empty? (emitted :sites)))
+  result)
+
+(defn reject [graph definition context]
+  (def result (join/plan graph definition))
+  (assert (and (false? (result :ok)) (keyword? (result :reason)))
+          (string context ": " (describe result))))
+
+(defn replace-at [xs index value]
+  (def copy (array/slice xs))
+  (put copy index value)
+  (tuple #@copy))
+
+(def source "(defn diamond [flag x y] (def p (if flag [(+ x 1) (* y 2)] [(- x 1) (* y 3)])) (- (get p 0) (get p 1)))")
+(def variant (string/replace "(- x 1)" "(* x -1)" (string/replace "(+ x 1)" "(/ x 3)" source)))
+(def prefix "(defn before-diamond [x] x)\n")
+(def first-child (capture source [0]))
+(def second-child (capture (string prefix source) [1]))
+(def second-variant (capture (string prefix variant) [1]))
+
+(let [option "BENDER_WPO_PAIR_JOINS" saved (os/getenv option)]
+  (defer (os/setenv option saved)
+    (os/setenv option "0")
+    (each unit [first-child second-child]
+      (def result (check-plan unit))
+      (assert (= [17 6] [(result :return-pc) (result :return-slot)])))
+    (check-plan second-variant)
+    (os/setenv option "1")
+    (check-plan second-child)))
+
+(def [graph definition] second-child)
+(def [variant-graph variant-definition] second-variant)
+(reject graph variant-definition "same-path disassembly from the variant")
+(reject variant-graph definition "same-path capture from the variant")
+
+(def add-pc (index-of 'addim (map first (definition :bytecode))))
+(assert (number? add-pc))
+(def [op dst src imm] (get-in definition [:bytecode add-pc]))
+(def changed-symbolic (replace-at (definition :bytecode) add-pc (tuple op dst src (inc imm))))
+(def changed-words (replace-at (definition :bytecode-words) add-pc
+                              (+ (get-in definition [:bytecode-words add-pc]) 0x1000000)))
+(reject graph (assoc definition :bytecode-words changed-words) "changed raw word")
+(reject graph (assoc definition :bytecode changed-symbolic) "changed symbolic instruction")
+(reject graph (assoc definition :bytecode-words changed-words :bytecode changed-symbolic)
+        "matching word and symbolic edits still change a captured operand")
+
+(def branch (find |(= :branch ($ :op)) (graph :values)))
+(assert branch)
+(def shifted (assoc branch :pc (+ 2 (branch :pc))))
+(reject (assoc graph :values (replace-at (graph :values) (branch :id) shifted))
+        definition "shifted branch anchor")
+
+(each [text context]
+  [[(string/replace "(get p 1)))" "(get p 1)) p)" source) "escaping joined pair"]
+   [(string/replace "[(+ x 1)" "[(do (print x) (+ x 1))" source) "observable effect in one arm"]
+   ["(defn diamond [flag x y] (def p [(+ x 1) (* y 2)]) (- (get p 0) (get p 1)))"
+    "pair projections without a diamond"]]
+  (def [candidate d] (capture text [0]))
+  (reject candidate d context))
+
+(end-suite)
