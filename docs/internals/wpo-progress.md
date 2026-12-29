@@ -1306,13 +1306,17 @@ tail call and backedge polls. The C compiler may implement the transfer
 as a call. No native tail jump is assumed.
 
 `BENDER_WPO_LOOP_ARRAY=1` independently enables a linked AOT executor for
-one preheader allocation of one to four numeric elements. It requires a
+up to four preheader arrays of one to four numeric elements each. It requires a
 single unconditional backedge, fixed indices, unambiguous aliases and no
 escape. Its bytecode analysis tracks slot aliases to a fixed point. It
-materializes the array once for all aliases at an interrupted latch or
-after an overflowing operation. Recovery resumes at the unexecuted jump
-or the instruction after the arithmetic, respectively. The linked fixture
-avoided 291 allocations. Forced fallback restored the baseline count.
+stores fields as raw doubles on the fast path. At an interrupted latch
+or after an overflowing operation it boxes the fields of each array
+already constructed and materializes one object for all aliases of that
+array. Recovery resumes at the unexecuted jump or the instruction after
+the arithmetic, respectively. The original linked fixture avoided 291
+allocations. The separate two-array fixture avoided 132 across 66 calls.
+Forced fallback restored the baseline counts. A sequence of pushes that
+could exit with pending arguments still requires ordinary execution.
 This local analysis does not place arbitrary cross-function object graphs.
 
 Run separately after `make -j4 NATIVE_EXECUTORS=1 all`. The physical
