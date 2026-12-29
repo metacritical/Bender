@@ -39,6 +39,12 @@ recorded zero JIT entries. Only a separate synthetic driver exercised
 both native feedback and JIT in the same process. These measurements
 leave the direct machine-code generation rating partial.
 
+The [controlled local-slot comparison](../benchmarks.md#keeping-loop-slots-in-c-locals)
+at `507d264e5` measured faster execution with up to 64 local slots in
+verified call-free array loops. The host C compiler still chooses physical
+registers. The optimization preserves tagged slots and copies the complete
+frame on exit, so general representation selection remains open.
+
 ## Compiler capabilities
 
 | Capability | Status | Execution evidence and boundary |

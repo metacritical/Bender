@@ -463,6 +463,41 @@ python3 -B test/wpo-spec-clean.py --reuse --measure --out ../reuse-run
 python3 -B bench/wpo_spec_report.py --reuse ../reuse-run ../reuse.csv
 ```
 
+## Keeping loop slots in C locals
+
+At `507d264e5` the AI-run macOS ARM64 follow-up repeated the alternating
+index test above, holding array elimination and index reuse constant in
+the two experimental builds. Each batch ran 524,288 iterations.
+
+| Iterations per call | Ordinary WPO (ms) | Write through to VM (ms) | Local slots (ms) | C (ms) |
+|---:|---:|---:|---:|---:|
+| 8 | 17.5150 | 16.1020 | 13.0375 | 1.8005 |
+| 512 | 8.4860 | 10.9020 | 7.8825 | 3.9770 |
+
+Local slots beat each Bender comparison in all 48 paired blocks at
+both sizes. Both experimental builds saved 512 allocations in the short
+probe and eight in the long one. They executed the same number of kernel
+operations with zero exits to the VM. The long loop still took 1.98× C time.
+[Download the 384 batch timings](../bench/results/wpo-local-507d264e5.csv).
+
+In the ARM64 disassembly of `_nx_1`, from the first `fsub` through the
+call to `bender_native_poll`, the write-through version contained 31
+loads and 31 stores. The local version contained 14 loads and four stores.
+These are static instruction counts. Saving more floating-point registers
+increased the executor's stack frame from 336 to 384 bytes. The compiler
+still publishes the full VM frame before recovery, interruption or return.
+
+Reproduce with Apple Clang, Xcode command line tools and Python 3:
+
+```sh
+make clean
+make -j6 DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 all
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-wpo-loop-array
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--local-frame --out ../local-run"
+python3 -B bench/wpo_layout_report.py ../local-run/results.json ../local.csv
+xcrun llvm-objdump -d --disassemble-symbols=_nx_1 ../local-run/reuse ../local-run/local
+```
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**

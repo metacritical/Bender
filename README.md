@@ -85,6 +85,9 @@ a matching loop at entry. This experiment remains opt-in.
 [Reusing index checks](docs/benchmarks.md#reusing-checks-and-vector-reads)
 helped short loops, but the long-loop variant still took 10.21 ms
 against ordinary WPO's 7.89 ms.
+In a [follow-up with local slots](docs/benchmarks.md#keeping-loop-slots-in-c-locals),
+the long loop took 7.88 ms versus 8.49 ms for ordinary WPO and 3.98 ms
+for C. This opt-in path publishes the full frame on recovery.
 For [profile-guided builds](docs/internals/pgo-auto.md#successive-wpo-feedback),
 run a `--production` binary on a training input with `BENDER_WPO_TRAIN_VM=1`,
 then rebuild at the same path to use observed branch and call frequencies.
