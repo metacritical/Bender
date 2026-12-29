@@ -243,7 +243,10 @@
     (def nc (max 64 (* 16 (math/floor (/ (/ l1 2) (* 8 8 16))))))
     # A k-panel of B (KC x NC doubles) in a quarter of L2.
     (def kc (max 64 (* 4 (math/floor (/ (/ l2 4) (* 8 nc 4))))))
-    (def hw (max 1 (or (ci :perf-cores) 1)))
+    # BENDER_SINGLE_THREADED_BIT in bender.h: worker VMs need thread-local state.
+    (def hw (if (zero? (band bender/config-bits 0x2))
+              (max 1 (or (ci :perf-cores) 1))
+              1))
     # BENDER_NUM_THREADS (like OMP_NUM_THREADS): a resource cap on the
     # automatic choice, read once; a non-positive-integer value is ignored.
     (def env (compwhen (dyn 'os/getenv)
