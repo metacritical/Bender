@@ -199,6 +199,17 @@
 (def positive-zero (edit-row call-batch [0] literal-id {:literal 0.0}))
 (def negative-zero (edit-row call-batch [0] literal-id {:literal -0.0}))
 (refused :profile-weight-stale negative-zero (packet positive-zero))
+# Parse the forms separately so their source coordinates and source ID agree.
+(each [parens brackets select]
+    [["(1 2)" "[1 2]" identity] ["((1 2))" "([1 2])" first]]
+  (def [parens-thunk parens-batch] (capture (parse (string "(fn [] (quote " parens "))"))))
+  (def [brackets-thunk brackets-batch] (capture (parse (string "(fn [] (quote " brackets "))"))))
+  (assert (= :parens (tuple/type (select ((parens-thunk))))))
+  (assert (= :brackets (tuple/type (select ((brackets-thunk))))))
+  (def bracket-profile (packet brackets-batch))
+  (options brackets-batch (unmarshal (marshal bracket-profile)))
+  (refused :profile-weight-stale brackets-batch (packet parens-batch))
+  (refused :profile-weight-stale parens-batch bracket-profile))
 (refused :profile-weight-stale
          (edit-row call-batch [0] literal-id {:pc -1}) calls-only)
 (def [_ opaque-batch] (capture '(fn [x] (identity x))))

@@ -69,7 +69,8 @@
       (indexed? value)
       (do
         (spend (length value))
-        [(type value) (tuple #@(map |(frozen-data $ spend (inc depth)) value))])
+        [(if (tuple? value) (tuple/type value) (type value))
+         (tuple #@(map |(frozen-data $ spend (inc depth)) value))])
       (plain? value)
       (do
         (spend (length value))
