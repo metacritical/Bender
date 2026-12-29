@@ -1,0 +1,157 @@
+# AI-authored guarded mixed-argument leaf calls. The descriptor and argument
+# tags are checked at the original call. No inferred fact escapes this body.
+(import ./native-tvec-decode :as decode)
+(import ./wpo/cfg)
+(import ./wpo/ssa)
+(import ./wpo/slot-types :as typing)
+
+(def- math-ops
+  '{add "NXUC_ADD" addim "NXUC_ADD" addd "NXUC_ADD"
+    sub "NXUC_SUB" subim "NXUC_SUB" subd "NXUC_SUB"
+    mul "NXUC_MUL" mulim "NXUC_MUL" muld "NXUC_MUL"
+    div "NXUC_DIV" divim "NXUC_DIV" divd "NXUC_DIV"})
+
+(defn- prove [d]
+  (def n (d :arity))
+  (def words (d :bytecode-words))
+  (def size (length words))
+  (decode/check (and (int? n) (<= 1 n 4) (= n (d :min-arity) (d :max-arity))
+                     (<= n (d :slotcount) 48) (<= 2 size 48) (= size (length (d :bytecode)))
+                     (decode/nat? (d :flags) 0x7fffffff)
+                     # Only generation and source, name, symbol, env and line-map flags.
+                     (zero? (band (d :flags) 0x1f23ffff))
+                     (empty? (d :environments)) (empty? (d :defs)) (empty? (d :constants)))
+                :length-leaf-shape)
+  (def graph (cfg/build d))
+  (def flow (ssa/analyze graph))
+  (def rows (graph :rows))
+  (def params (array/new-filled n :number))
+  (def records (flow :values))
+  (var lengths 0)
+  (var arithmetic false)
+  (eachp [pc row] rows
+    (def op (row :op))
+    (decode/check (if (= pc (dec size)) (= op 'ret)
+                    (or (= op 'len) (= op 'ldi) (math-ops op))) :length-leaf-op)
+    (when (math-ops op) (set arithmetic true))
+    (when (= op 'len)
+      (def read (get-in flow [:uses pc 0]))
+      (def receiver (records (read :value)))
+      (decode/check (and (= :entry (receiver :kind)) (= (read :slot) (receiver :slot))
+                         (< (read :slot) n)) :length-leaf-argument)
+      (put params (read :slot) :array)
+      (++ lengths)))
+  (decode/check (pos? lengths) :length-leaf-missing)
+  (def guards (tuple #@params))
+  (def solved (typing/infer-guarded d graph flow guards))
+  (decode/check (and (= guards (solved :entry-types)) (all identity (solved :executable)))
+                :length-leaf-coverage)
+  (eachp [pc row] rows
+    (def expected (if (= 'len (row :op)) :array :number))
+    (def reads (get-in flow [:uses pc]))
+    (decode/check (= (tuple #@(map |($ :slot) reads)) (row :uses)) :length-leaf-operands)
+    (each read reads
+      (decode/check (= expected ((typing/operand solved pc (read :value)) :type))
+                    :length-leaf-kind)))
+  {:guards guards :rows rows :count lengths :arithmetic arithmetic})
+
+(defn verify [d]
+  (try (prove d) ([_] nil)))
+
+(def prelude ```
+#if defined(NXUC_BINARY) && defined(BENDER_NANBOX_64)
+static inline int nx_wpo_length_room(BenderFiber *f) {
+  uintptr_t sp;
+#if defined(__aarch64__)
+  __asm__ volatile("mov %0, sp" : "=r"(sp));
+#else
+  __asm__ volatile("mov %%rsp, %0" : "=r"(sp));
+#endif
+  /* CALL owns pending pushed arguments. The scalar-loop entry gate would
+   * reject them. Check hooks, stepping, V2 and GC here; nx_wpo_unboxed_ok
+   * separately checks the original function, arity and VM frame room. */
+  return bender_native_machine_stack_room(f, sp, 32u * 1024u) &&
+         bender_native_branch_room(f);
+}
+#endif
+#ifdef BENDER_WPO_UNBOXED_PROBE
+static BENDER_THREAD_LOCAL uint64_t nx_wpo_length_hits;
+static void __attribute__((destructor)) nx_wpo_length_report(void) {
+  if (nx_wpo_length_hits)
+    fprintf(stderr, "wpo-unboxed length=%" PRIu64 "\n", nx_wpo_length_hits);
+}
+#define NX_WPO_LENGTH_HIT() (++nx_wpo_length_hits)
+#else
+#define NX_WPO_LENGTH_HIT() ((void)0)
+#endif
+```)
+
+(defn- slot [id] (string "v" id))
+
+(defn- emit-body [out name plan]
+  (def guards (plan :guards))
+  (def rows (plan :rows))
+  (def params (map (fn [i kind] (if (= :array kind) (string "const BenderArray *a" i)
+                                    (string "double v" i))) (range (length guards)) guards))
+  (out "NX_WPO_UNBOXED_NOINLINE static int " name "(" (string/join params ", ") ", double *result) {")
+  (each id (sort (distinct (mapcat |($ :defs) rows)))
+    (when (not= :number (get guards id)) (out "  double " (slot id) ";")))
+  (eachp [i kind] guards
+    (when (= :number kind) (out "  if (!nx_wpo_chain_finite(" (slot i) ")) return 0;")))
+  (each row rows
+    (def {:op op :args args :defs defs :uses uses} row)
+    (def dst (slot (first defs)))
+    (def lhs (slot (first uses)))
+    (case op
+      'len (out "  " dst " = (double)a" (string (first uses)) "->count;")
+      'ldi (out "  " dst " = " (string (args 1)) ".0;")
+      'ret (out "  *result = " lhs "; return 1;")
+      (do
+        (def rhs (if (= 2 (length uses)) (slot (uses 1)) (string (args 2) ".0")))
+        (when (= "NXUC_DIV" (math-ops op))
+          (out "  if (nx_wpo_chain_zero(" rhs ")) return 0;"))
+        (out "  " dst " = " (math-ops op) "(" lhs ", " rhs ");")
+        (out "  if (!nx_wpo_chain_finite(" dst ")) return 0;"))))
+  (out "}"))
+
+(defn- boxed [out site pc dst argv fused]
+  (def guards (site :guards))
+  (def args (map |(string "(" argv ")[" $ "]") (range (length guards))))
+  (def checks (map (fn [arg kind] (string "bender_checktype(" arg ", "
+                                          (if (= :array kind) "BENDER_ARRAY" "BENDER_NUMBER") ")"))
+                   args guards))
+  (def inputs (map (fn [arg kind] (string "bender_unwrap_" (if (= :array kind) "array" "number")
+                                          "(" arg ")")) args guards))
+  # Int32 counts and signed LDI operands convert exactly to binary64. Only
+  # arithmetic can leave sticky flags behind when the final poll refuses.
+  (def save-fp (site :arithmetic))
+  (out "  /* WPO guarded array length call */")
+  (out "#if defined(NXUC_BINARY) && defined(BENDER_NANBOX_64)")
+  (out "  if (nxargc_ == " (string (length guards))
+       (if fused " && f->stacktop < f->capacity && f->stacktop < f->maxstack" "")
+       " && " (string/join checks " && ")
+       " && nx_wpo_chain_fp_ok() && bender_native_poll_room(1)"
+       " && nx_wpo_length_room(f)"
+       " && nx_wpo_unboxed_ok(f, nxcallee_, &" (site :code) ", nxargc_)) {")
+  (out "    double result;")
+  (when save-fp
+    (out "    fenv_t saved;")
+    (out "    if (fegetenv(&saved) == 0) {"))
+  (out "      if (" (site :fn) "(" (string/join inputs ", ") ", &result) && bender_native_poll_room(1)) {")
+  (out "        bender_native_poll_consume(1);")
+  (out "        s[" (string dst) "] = bender_wrap_number(result);")
+  (out "        f->stacktop = f->stackstart;")
+  (out "        NX_RETIRE(" (string pc) "); NX_WPO_LENGTH_HIT();")
+  (out "        goto L" (string (inc pc)) ";")
+  (out "      }")
+  (when save-fp
+    (out "      (void)fesetenv(&saved);")
+    (out "    }"))
+  (out "  }")
+  (out "#endif")
+  (out "  NX_BOUNDARY(" (string pc) "); }")
+  true)
+
+(defn candidate [d]
+  (when-let [plan (verify d)]
+    {:d d :length-plan plan :emit emit-body :boxed boxed :prelude prelude}))

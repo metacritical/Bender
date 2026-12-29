@@ -1,0 +1,83 @@
+# AI-authored tests for the mixed array and binary64 calling convention.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-unboxed-length :as leaf)
+(import ../tools/native-unboxed-calls :as calls)
+(start-suite)
+
+(def plain (disasm (fn [a] (length a))))
+(def pair (disasm (fn [a b] (+ (length a) (length b)))))
+(def mixed (disasm (fn [x a y z] (/ (- (+ x (* (length a) y)) 257) z))))
+(defn one [code] (disasm (asm {:arity 1 :bytecode code})))
+
+(each [d guards expected] [[plain [:array] 1]
+                        [pair [:array :array] 2]
+                        [mixed [:number :array :number :number] 1]
+                        [(disasm (fn [a] (* -2 (length a)))) [:array] 1]
+                        [(disasm (fn [a] (+ (length a) (length a)))) [:array] 2]
+                        [(one '[(len 0 0) (mulim 0 0 -2) (ret 0)]) [:array] 1]]
+  (def plan (leaf/verify d))
+  (assert plan (describe (d :bytecode)))
+  (assert (= guards (get plan :guards)))
+  (assert (= expected (get plan :count)))
+  (def generated @"")
+  (defn line [& xs] (buffer/push-string generated #@xs "\n"))
+  ((get (leaf/candidate d) :emit) line "helper" plan)
+  (assert (= expected (length (string/find-all "->count" generated))))
+  (assert (string/find "*result =" generated)))
+
+(each bad [(fn [a] (+ a 1))
+           (fn [a] (+ (length a) a))
+           (fn [a] (length a) a)
+           (fn [a] (length (get a 0)))
+           (fn [a] (length (length a)))
+           (fn [a] (if a (length a) 0))
+           (fn [a] (put a 0 1) (length a))
+           (fn [a] (length a) (yield a))
+           (fn [a & more] (+ (length a) (length more)))
+           (fn [_ _ _ _ e] (length e))]
+  (assert (nil? (leaf/verify (disasm bad)))))
+(each bad [(one '[(len 1 0) (len 0 1) (ret 0)])
+           (one '[(ldi 0 1) (len 1 0) (ret 1)])
+           (one '[(len 1 0) (add 1 1 2) (ret 1)])
+           (assoc plain :bytecode-words [447 259])
+           (assoc plain :bytecode-words [65855 259])
+           (assoc plain :bytecode '[(len 1 1) (ret 1)])
+           (assoc plain :slotcount 49)
+           (assoc plain :max-arity 2)
+           (assoc plain :constants [1])
+           (assoc plain :environments [-1])]
+  (assert (nil? (leaf/verify bad))))
+(each bit [0x10000 0x20000 0x1000000 0x4000000 0x8000000 0x10000000]
+  (assert (nil? (leaf/verify (assoc plain :flags (bor bit (plain :flags)))))))
+
+# A length call cannot be chained as an all-double call or claimed by
+# an all-double strip resolver, even when both kinds share the caller.
+(def option "BENDER_WPO_UNBOXED_LENGTH")
+(def saved (os/getenv option))
+(def caller (disasm (asm {:arity 3 :bytecode '[(call1 3 0 2) (call1 4 1 3) (ret 4)]})))
+(def defs [{:d caller} {:d plain} {:d (disasm (fn [x] (+ x 1)))}])
+(defer (os/setenv option saved)
+  (each enabled [nil "0" "yes" "1"]
+    (os/setenv option enabled)
+    (def code @"")
+    (def per ((calls/plan code defs [0] {0 {0 1 1 2}} identity) 0))
+    (def resolve ((calls/strip per nil) :resolve))
+    (assert (nil? (resolve 0)))
+    (assert (= :unboxed ((resolve 1) :kind)))
+    (assert (nil? (get-in per [1 :chain])))
+    (assert (= (= "1" enabled) (not (nil? (per 0)))))
+    (when (= "1" enabled)
+      (assert (= [:array] (get-in per [0 :guards])))
+      (assert (nil? (get-in per [0 :chain])))
+      (defn out [& xs] (buffer/push-string code #@xs "\n"))
+      (assert ((calls/boxed per) out 0 3 "nxargv_" true))
+      (each text ["BENDER_ARRAY" "bender_unwrap_array" "nx_wpo_length_room"
+                  "NX_BOUNDARY(0)" "NX_RETIRE(0)"]
+        (assert (string/find text code)))
+      (assert (nil? (string/find "fesetenv(&saved)" code)))
+      (def arithmetic ((calls/plan code [(defs 0) {:d (disasm (fn [a] (/ (length a) 3)))}]
+                                  [0] {0 {0 1}} identity) 0))
+      (assert ((calls/boxed arithmetic) out 0 3 "nxargv_" true))
+      (assert (string/find "fegetenv(&saved)" code))
+      (assert (string/find "fesetenv(&saved)" code)))))
+(end-suite)

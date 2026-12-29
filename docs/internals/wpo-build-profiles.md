@@ -228,6 +228,25 @@ captured-state regression. With WPO off the profile sets all of these to `0`.
 | `BENDER_WPO_SCALAR` | Replace eligible temporary aggregates with scalar values |
 | `BENDER_WPO_SPEC` | Use [literal function contracts](../clj-spec.md#guarded-loop-specialization) to propose guarded vector and range specializations |
 
+`BENDER_WPO_UNBOXED_LENGTH=1` extends `BENDER_WPO_UNBOXED` to selected
+calls that pass ordinary arrays and numbers to a straight-line function.
+The AI-authored pass derives input guards from the original `LEN` reads.
+Slot SSA checks every use under those guards. On each call the helper reads
+the current count, including after another fiber resized the array. It can
+also evaluate numeric `+`, `-`, `*` and `/` in bytecode order. A refusal
+restores any speculative floating-point status and leaves the call and its
+arguments for the VM. The switch defaults off and `--no-wpo` clears it.
+
+The helper accepts one to four fixed arguments, at most 48 slots and 48
+instructions, and no constant pool, captures or nested calls. It requires
+an eligible boxed caller, a matching live executor descriptor and a
+supported 64-bit NaN-boxed build. A receiver guard supplies no exact size
+or alias guarantee. The unguarded diagnostics still report unknown inputs.
+The Fannkuch `count-flips` regression checks inference only; the loop in
+that function is outside this helper's scope. On Apple Silicon with Apple
+Clang and Python 3, run `make clean`, `make -j6 NATIVE_EXECUTORS=1 all`,
+then `make NATIVE_EXECUTORS=1 test-wpo-unboxed-length test-install-aot`.
+
 The optional [loop-array passes](wpo-spec-progress.md#scheduler-checks-in-call-free-array-loops)
 require `BENDER_WPO_LOOP_ARRAY=1`. `BENDER_WPO_LOOP_FINITE_INDEX=1`
 requests a proof that each possible index fits the selected array.
