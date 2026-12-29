@@ -646,6 +646,7 @@
       (def cid (get-in (feedback :call-map) [eid k]))
       (def cd (if (number? cid) (get-in defs [cid :d])))
       (def names (get name-ids target []))
+      (def prior (get-in (feedback :inline-sites) [eid k]))
       # Resolve the target through the static call graph, then require the
       # observation to agree. A dynamic call stays dynamic however hot it is.
       (when (and cd (= 1 (length names)) (= cid (names 0))
@@ -656,6 +657,8 @@
                  (< -1 k (- (length bc) 1)) (inline-call? op)
                  (or (= 'call op) (= 1 (cd :arity)))
                  (not (get-in sites [eid k]))
+                 (if prior (prior :helper) true)
+                 (not (get-in (feedback :unboxed-sites) [eid k]))
                  (not (find |(get $ target) (feedback :skip-names))))
         # Charge the body, guard and descriptor per site, even when a
         # descriptor is shared. V2 never supplies specialized variants.

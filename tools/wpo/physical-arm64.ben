@@ -40,19 +40,34 @@ _Static_assert(BENDER_NANBOX_TAGBITS == UINT64_C(0xffff800000000000) &&
     (string "argv[" i "].number")
     (string "argv[" i "].u64")))
 
-(defn- guarded-unit [export body args assembly]
+(def- poll-state ``
+#include <stddef.h>
+typedef struct Arm64PollState {
+    int hit;
+    int32_t polls;
+    int (*tick)(struct Arm64PollState *);
+    const BenderSsaMachineContext *context;
+} Arm64PollState;
+_Static_assert(offsetof(Arm64PollState, tick) == 8, "poll callback offset");
+static int arm64_tick(Arm64PollState *s) {
+    return s->polls < 65536 && s->context->poll_room(s->context->user, ++s->polls);
+}
+``)
+
+(defn- guarded-unit [export body args assembly polling]
   (def text @"")
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
   (out preamble)
   (out c/context-c)
   (out platform-checks)
+  (when polling (out poll-state))
   # The raw body and its labels are local to this translation unit/object.
   # One exported entry is available, with the same call shape as the C backend.
   (out "__asm__(")
   (each instruction (string/split "\n" assembly)
     (unless (empty? instruction) (out "    " (string/format "%q" (string instruction "\n")))))
   (out ");")
-  (out "extern double " export "_body(int *"
+  (out "extern double " export "_body(" (if polling "Arm64PollState *" "int *")
        #@(map |(if (= :number $) ", double" ", uint64_t") args)
        ") __asm__(\"" body "\");")
   (out "#endif")
@@ -77,15 +92,20 @@ _Static_assert(BENDER_NANBOX_TAGBITS == UINT64_C(0xffff800000000000) &&
       (out "        UINT64_C(0x7ff0000000000000)) return 0;")))
   (out "    uint64_t fpsr;")
   (out "    __asm__ volatile(\"mrs %0, fpsr\" : \"=r\"(fpsr) :: \"memory\");")
-  (out "    int hit = 0;")
-  (out "    double result = " export "_body(&hit"
+  (if polling
+    (do (out "    if (!context->poll_room) return 0;")
+        (out "    Arm64PollState state = {0, 0, arm64_tick, context};"))
+    (out "    int hit = 0;"))
+  (out "    double result = " export "_body(" (if polling "&state" "&hit")
        #@(map (fn [kind i] (string ", " (call-arg kind i))) args (range (length args))) ");")
-  (out "    if (!hit) {")
+  (out (if polling
+         "    if (!state.hit || (state.polls && !context->poll_room(context->user, state.polls))) {"
+         "    if (!hit) {"))
   (out "        __asm__ volatile(\"msr fpsr, %0\" :: \"r\"(fpsr) : \"memory\");")
   (out "        return 0;")
   (out "    }")
   (out "    *out = result;")
-  (out "    *polls = 0;")
+  (out "    *polls = " (if polling "state.polls" "0") ";")
   (out "    return 1;")
   (out "#else")
   (out "    (void)context; (void)callee; (void)argc; (void)argv; (void)out; (void)polls;")
@@ -98,16 +118,28 @@ _Static_assert(BENDER_NANBOX_TAGBITS == UINT64_C(0xffff800000000000) &&
   (and bits (= (band (bits 0) 0x7f) 0x7f) (>= (bits 1) 0xf0)
        (or (> (bits 1) 0xf0) (some pos? (slice bits 2)))))
 
-(defn- build [plan export]
+(defn- build [plan export &opt polls]
   (def cfg (plan :cfg))
   (def path (cfg :path))
   (need (= :arm64 (get-in plan [:allocation :target])) :machine-arm64-target)
   (def {:args args :sites sites} (check/check (struct path plan) path))
-  (need (empty? sites) :machine-arm64-safepoint)
+  (if polls
+    (do
+      (need (and (struct? polls) (not (empty? polls)) (= (length sites) (length polls)))
+            :machine-arm64-polls)
+      (each [edge pc] (pairs polls)
+        (need (has-value? sites {:kind :poll :path path :edge edge :pc pc}) :machine-arm64-polls)))
+    (need (empty? sites) :machine-arm64-safepoint))
   # Verify the supplied operand rewrites against fresh CFG liveness and the
   # target's register pool. In particular, never emit caller-provided register
   # text or a forged SP offset.
   (def fresh (live/analyze cfg (contract/budget contract/default-work-limit)))
+  # The callback cannot collect or reenter. Still refuse any poll requiring
+  # a root, and ensure the default volatile allocation leaves no live register.
+  (each point (values (fresh :points))
+    (need (empty? (point :gc-roots)) :machine-arm64-root)
+    (each id (point :live-through)
+      (need (= :stack (get-in plan [:allocation :homes id :kind])) :machine-arm64-poll-spill)))
   (def replay (physical/assign (assoc plan :liveness fresh) :arm64 {} (plan :register-budget)))
   (need (and (= (replay :cfg) cfg) (= (replay :allocation) (plan :allocation)))
         :machine-arm64-physical)
@@ -116,12 +148,25 @@ _Static_assert(BENDER_NANBOX_TAGBITS == UINT64_C(0xffff800000000000) &&
       (need (not (nan-literal? (get-in ins [:literal :number-bits]))) :machine-arm64-nan-literal)))
   (def spill-bytes (get-in plan [:allocation :stack-bytes]))
   (def frame (+ spill-bytes (* 16 (math/ceil (/ (asm/snapshot-slots cfg) 2)))))
-  (need (<= frame 4096) :machine-arm64-frame)
+  (def total (+ frame (if polls 32 0)))
+  (need (<= total 4096) :machine-arm64-frame)
   (def body (string "L" export "_raw"))
-  (def assembly (asm/emit cfg body args spill-bytes frame))
-  {:ok true :symbol export :root path :paths [path] :args args :result :number :sites []
-   :cflags ["-std=c11" #@c/cflags] :c (guarded-unit export body args assembly)
-   :assembly assembly :frame-bytes frame})
+  (def assembly (asm/emit cfg body args spill-bytes frame polls))
+  {:ok true :symbol export :root path :paths [path] :args args :result :number :sites sites
+   :cflags ["-std=c11" #@c/cflags] :c (guarded-unit export body args assembly polls)
+   :assembly assembly :frame-bytes total})
+
+(defn emit-deferred
+  `Additional opt-in for scalar loops with independently verified original
+   edge-to-PC mappings. The callback may only check cumulative room without
+   consuming polls, collecting, mutating FP state or reentering the VM.
+   The caller commits the returned count once on success.`
+  [plan polls]
+  (try
+    (do
+      (need (and (true? (plan :ok)) polls) :machine-arm64-polls)
+      (build plan "bender_ssa_arm64" polls))
+    ([reason] {:ok false :reason (if (keyword? reason) reason :machine-arm64-input)})))
 
 (defn emit
   `Emit a guarded AArch64 scalar entry from physical-cfg/plan, target :arm64.

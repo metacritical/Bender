@@ -84,7 +84,8 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
                  (= :file (os/stat (string include-directory "/bender.h") :mode)))
             :include-directory)
       (def runner (build-leaf (plan :c) directory include-directory link-flags
-                              (get-in plan [:guards :physical])))
+                               (or (get-in plan [:guards :physical])
+                                   (= :arm64 (get-in plan [:guards :loop :backend])))))
       (def handle @{})
       (put handles handle {:key (plan :key) :runner runner
                            :reference (when with-reference reference)})

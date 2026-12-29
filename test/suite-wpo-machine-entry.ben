@@ -7,7 +7,10 @@
 (import ../tools/wpo/early-tier :as tier)
 (start-suite)
 
-(def machine-option "BENDER_WPO_MACHINE_C")
+(def physical (= "1" (os/getenv "BENDER_MACHINE_TEST_ARM64_LOOPS")))
+(def backend (if physical :arm64 :machine-c))
+(def machine-option (if physical "BENDER_WPO_MACHINE_ARM64_LOOPS" "BENDER_WPO_MACHINE_C"))
+(os/setenv (if physical "BENDER_WPO_MACHINE_C" "BENDER_WPO_MACHINE_ARM64_LOOPS") "0")
 (defn build-loop [text enabled]
   (def previous (os/getenv machine-option))
   (defer (os/setenv machine-option previous)
@@ -26,12 +29,15 @@
 (def artifact (build-loop source "1"))
 (def legacy (build-loop source nil))
 (assert (and (artifact :ok) (legacy :ok)) (describe [(artifact :reason) (legacy :reason)]))
-(assert (= :machine-c (get-in artifact [:guards :loop :backend])))
+(assert (= backend (get-in artifact [:guards :loop :backend])))
 (assert (= :guarded-global (get-in artifact [:guards :loop :selection :planner])))
 (assert (= [:number :number :number :number :number]
            (get-in artifact [:guards :loop :selection :signature :args])))
 (assert (nil? (get-in legacy [:guards :loop :backend])))
-(assert (string/find "machine_reserve_poll(run)" (artifact :c)))
+(assert (string/find (if physical "blr x16" "machine_reserve_poll(run)") (artifact :c)))
+(when physical
+  (assert (pos? (get-in artifact [:guards :loop :selection :spills])))
+  (assert (zero? (% (get-in artifact [:guards :loop :selection :frame-bytes]) 16))))
 (assert (= (get-in artifact [:guards :loop :polls]) (get-in legacy [:guards :loop :polls])))
 (assert (= 1 (length (get-in artifact [:guards :loop :polls]))))
 (assert (= 0 (artifact :fallback-pc) (artifact :allocations-eliminated)))
@@ -57,7 +63,7 @@
 (assert (= {1 true} (get-in hot-loop [:guards :loop :selection :branch-hints])))
 (assert (= {1 false} (get-in cold-loop [:guards :loop :selection :branch-hints])))
 (assert (pos? (get-in hot-loop [:guards :loop :selection :weighted-sites])))
-(assert (string/find "__builtin_expect" (hot-loop :c)))
+(assert (string/find (if physical "arm64_tick" "__builtin_expect") (hot-loop :c)))
 (assert (not= (hot-loop :c) (cold-loop :c)))
 (assert (= (hot-loop :representations) (cold-loop :representations)))
 (each refused [(trained hot ["changed"]) (trained hot [] ["changed"])
@@ -78,7 +84,7 @@
   x)
 `)
 (def swaps (build-loop swap-source "1"))
-(assert (= :machine-c (get-in swaps [:guards :loop :backend])))
+(assert (= backend (get-in swaps [:guards :loop :backend])))
 (assert (= 2 (length (get-in swaps [:guards :loop :polls]))))
 
 (each text [
@@ -254,6 +260,24 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
 
   (def previous (os/getenv machine-option))
   (os/setenv machine-option "1")
+  (when physical
+    # The ninth FP argument arrives on the stack above the saved frame.
+    (def wide `(fn [n a b c d e f g h]
+      (var i 0) (var total 0)
+      (while (< i n)
+        (set total (+ total (+ (+ (+ a b) (+ c d)) (+ (+ e f) (+ g h)))))
+        (set i (+ i 1))) total)`)
+    (def t (tier/open-tier wide [] [] 0 (private-dir "wide") headers))
+    (assert (= :arm64 (t :backend)))
+    (gccollect)
+    (assert (= 360 ((t :invoke) [10 1 2 3 4 5 6 7 8])))
+    (assert (= 1 (((t :stats)) :native)))
+    (ev/timeslice true)
+    (assert (= 72 ((t :invoke) [2 1 2 3 4 5 6 7 8])))
+    (ev/timeslice false)
+    (assert (= 1 (((t :stats)) :native)))
+    (assert (zero? (((t :stats)) :misses)))
+    ((t :invalidate)))
   (each [label training] [["trained-hot" hot] ["trained-cold" cold]]
     (def trained-tier (tier/open-tier train-source [] [] 0 (private-dir label) headers training))
     (assert (pos? (get-in trained-tier [:selection :weighted-sites])))
