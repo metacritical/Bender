@@ -373,18 +373,16 @@ void bender_proc_lanes_stop_all(void) {
     int32_t count = bender_lane_count;
     if (0 == count) return;
     bender_atomic_store_release(&bender_lane_pool_state, BENDER_LANE_POOL_STOPPING);
-    for (int32_t lane = 0; lane <= count; lane++) {
-        bender_pid_retire_ctl(bender_pid_ctl_for(lane));
-        bender_atomic_ptr_store_release(&bender_pid_lane_ctl[lane], NULL);
-    }
+    /* Commit the owner's pending spawn batch before sealing the controls.
+     * Close linearizes against writers that already have a ctl pointer;
+     * unpublishing alone cannot stop those writers. The reader generates
+     * :stop only after all accepted items have drained. */
     bender_spawn_batch_push(1);
-    Bender stop = bender_ckeywordv("stop");
-    Bender msg = bender_wrap_tuple(bender_tuple_n(&stop, 1));
-    /* Append even if a ctl is full: mode 2 never parks the owner. Lane
-     * 0's dispatcher exits without waking or killing the owner's procs. */
-    (void) bender_channel_push_for_shutdown(bender_lane0_ctl, msg);
-    for (int32_t i = 0; i < count; i++) {
-        (void) bender_channel_push_for_shutdown(bender_lane_ctls[i], msg);
+    for (int32_t lane = 0; lane <= count; lane++) {
+        BenderChannel *ctl = bender_pid_ctl_for(lane);
+        bender_channel_close(ctl);
+        bender_pid_retire_ctl(ctl);
+        bender_atomic_ptr_store_release(&bender_pid_lane_ctl[lane], NULL);
     }
     bender_cc_pool_stop();
     /* Explicit teardown drives the scheduler to service dependencies on

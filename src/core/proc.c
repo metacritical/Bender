@@ -1190,8 +1190,8 @@ static void bender_spawn_batch_push(int force) {
     bender_gcroot(msg);
     bender_spawn_batch_flushing = 1;
     if (force) {
-        /* Shutdown must put :stop behind this batch without waiting for a
-         * dispatcher that may already be stuck in user code. */
+        /* Shutdown must seal the ctl after this batch without waiting for
+         * a dispatcher that may already be stuck in user code. */
         if (!bender_channel_push_for_shutdown(ctl, msg)) bender_spawn_batch_discard();
     } else {
         while (bender_channel_push(ctl, msg, 3)) bender_loop1_poll_now();
@@ -2253,9 +2253,9 @@ BENDER_CORE_FN(cfun_proc_lane_pull,
 
 BENDER_CORE_FN(cfun_proc_lanes_stop,
               "(proc/lanes-stop)",
-              "Stop the proc lanes and join the worker threads. Delivers "
-              ":stop to every lane dispatcher (workers wake their locally "
-              "parked procs best-effort via proc/try-send first), waits "
+              "Stop the proc lanes and join the worker threads. Seals each "
+              "control channel so dispatchers drain accepted work before "
+              "waking worker procs with :lane-stop. Waits "
               "up to a bounded grace per worker for a clean exit, joins "
               "the finished threads and detaches stragglers. A new pool "
               "can start once all worker lanes have exited and the owner "
@@ -3354,10 +3354,15 @@ static void bender_mb_count_channel(Bender msg) {
  * the [:spawn] and the forward (a batched backlog under the drain's build
  * bound does it every time: test/suite-p2-self-fwd-fifo.ben). Such a
  * forward is now [:proc-fwd-self serial msg], counted per serial here until
- * the drain delivers it; while a serial's count is non-zero, every later
- * send from this VM to it takes the same ctl path, behind the earlier ones.
+ * its original ctl drains it. While a serial's count is nonzero, later
+ * sends must use that same ctl or be refused. Lane 0 can restart and
+ * publish a new ctl before the old one drains.
  * Open addressing on serial+1 (0 = empty, ~0 = deleted), thread-local. */
-typedef struct { uint64_t key; uint32_t n; } BenderSelfFwd;
+typedef struct {
+    uint64_t key;
+    BenderChannel *ctl; /* Published controls are pinned for process life. */
+    uint32_t n;
+} BenderSelfFwd;
 static BENDER_THREAD_LOCAL BenderSelfFwd *bender_sf_tab = NULL;
 static BENDER_THREAD_LOCAL uint32_t bender_sf_cap = 0, bender_sf_used = 0, bender_sf_live = 0;
 #define BENDER_SF_DEAD (~(uint64_t) 0)
@@ -3399,9 +3404,12 @@ static void bender_sf_rehash(uint32_t cap) {
     }
     bender_free(old);
 }
-static void bender_sf_inc(uint64_t serial) {
+static void bender_sf_inc(uint64_t serial, BenderChannel *ctl) {
     BenderSelfFwd *e = bender_sf_find(serial);
-    if (NULL != e) { e->n++; return; }
+    if (NULL != e) {
+        e->n++;
+        return;
+    }
     if ((bender_sf_used + 1) * 2 > bender_sf_cap) {
         uint32_t cap = 16;
         while ((bender_sf_live + 1) * 4 > cap) cap *= 2;
@@ -3413,25 +3421,35 @@ static void bender_sf_inc(uint64_t serial) {
     while (0 != bender_sf_tab[i].key && BENDER_SF_DEAD != bender_sf_tab[i].key) i = (i + 1) & mask;
     if (0 == bender_sf_tab[i].key) bender_sf_used++;
     bender_sf_tab[i].key = key;
+    bender_sf_tab[i].ctl = ctl;
     bender_sf_tab[i].n = 1;
     bender_sf_live++;
 }
-static void bender_sf_dec(uint64_t serial) {
-    BenderSelfFwd *e = bender_sf_find(serial);
-    if (NULL == e) return;
-    if (--e->n > 0) return;
+static void bender_sf_remove(BenderSelfFwd *e) {
     e->key = BENDER_SF_DEAD;
+    e->ctl = NULL;
     if (0 == --bender_sf_live) {
         memset(bender_sf_tab, 0, sizeof(BenderSelfFwd) * bender_sf_cap);
         bender_sf_used = 0;
     }
 }
 
-/* Forward msg for pid to this VM's own lane ctl as a counted self-forward.
- * -1: no ctl to forward to (the caller goes on as before). */
-static int bender_proc_send_self_fwd(uint64_t pid, Bender msg, int try_mode) {
-    BenderChannel *dest = bender_pid_ctl_for(bender_self_lane());
-    if (NULL == dest) return -1;
+static void bender_sf_dec(uint64_t serial, BenderChannel *ctl) {
+    BenderSelfFwd *e = bender_sf_find(serial);
+    if (NULL != e && e->ctl == ctl && 0 == --e->n) bender_sf_remove(e);
+}
+
+/* A failed decode can leave no serial to decrement. After the ctl reaches
+ * its terminal message, none of its forwards can still precede a send. */
+static void bender_sf_forget_ctl(BenderChannel *ctl) {
+    for (uint32_t i = 0; 0 != bender_sf_live && i < bender_sf_cap; i++) {
+        BenderSelfFwd *e = &bender_sf_tab[i];
+        if (e->ctl == ctl) bender_sf_remove(e);
+    }
+}
+
+/* Forward msg for pid to this VM's own lane ctl as a counted self-forward. */
+static int bender_proc_send_self_fwd(BenderChannel *dest, uint64_t pid, Bender msg, int try_mode) {
     uint64_t serial = (uint64_t) bender_pid_serial(pid);
     Bender payload = bender_proc_op3("proc-fwd-self", (double) serial, msg);
     int pending = bender_channel_push(dest, payload, try_mode ? 3 : 0);
@@ -3439,7 +3457,7 @@ static int bender_proc_send_self_fwd(uint64_t pid, Bender msg, int try_mode) {
     /* Only accepted forwards are counted. In particular, a closed ctl or a
      * pack error must not leave an entry for a message that never queued.
      * Only this VM drains its own ctl, so count before it can yield. */
-    bender_sf_inc(serial);
+    bender_sf_inc(serial, dest);
     if (pending) bender_await();
     return 1;
 }
@@ -3460,14 +3478,14 @@ static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, BenderChanne
     Bender payload = msg;
     /* Earlier sends from this VM to pid are still queued on its own ctl
      * (self-forwards): stay behind them. */
+    BenderSelfFwd *pending = NULL;
     if (0 != bender_sf_live && 0 != pid &&
-            NULL != bender_sf_find((uint64_t) bender_pid_serial(pid)) &&
             BENDER_PID_ORIGIN(pid) == bender_self_lane() &&
+            NULL != (pending = bender_sf_find((uint64_t) bender_pid_serial(pid))) &&
             (NULL == local || NULL == local->fiber || bender_fiber_can_resume(local->fiber))) {
-        int r = bender_proc_send_self_fwd(pid, msg, try_mode);
-        if (r >= 0) return r;
-        /* The ctl was unpublished, but its accepted forwards may be on the
-         * far side of a drain budget. The mailbox cannot take this send yet. */
+        dest = bender_pid_ctl_for(BENDER_PID_ORIGIN(pid));
+        if (dest == pending->ctl) return bender_proc_send_self_fwd(dest, pid, msg, try_mode);
+        /* Neither the mailbox nor a new ctl can take this send yet. */
         if (bender_pid_lane(pid) < 0) return 1;
         if (try_mode) return 0;
         bender_panic("cannot send ahead of a pending forward on a stopped lane");
@@ -3496,12 +3514,11 @@ static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, BenderChanne
          * push -- including the one that carried this handle to us --
          * flushes the spawner's pending batch first (ev.c
          * bender_channel_push). */
-        if (lane == bender_self_lane() && bender_self_fifo_on()) {
-            int r = bender_proc_send_self_fwd(pid, msg, try_mode);
-            if (r >= 0) return r;
-        }
         dest = bender_pid_ctl_for(lane);
         if (NULL == dest) return 1;
+        if (lane == bender_self_lane() && bender_self_fifo_on()) {
+            return bender_proc_send_self_fwd(dest, pid, msg, try_mode);
+        }
         payload = bender_proc_op3("proc-fwd", bender_pid_serial(pid), msg);
     }
     if (try_mode) return 0 == bender_channel_push(dest, payload, 3);
@@ -3561,8 +3578,8 @@ BENDER_CORE_FN(cfun_proc_try_send,
               "Like `proc/send`, but never blocks: delivers when the "
               "mailbox has room (or a reader is parked) and reports "
               "`true`; returns `false` on a full mailbox or when an earlier "
-              "self-forward on an unpublished lane is still pending. Handles and "
-              "pid tuples route the same way, also without blocking; a "
+              "self-forward on a retired control channel is still pending. "
+              "Handles and pid tuples route the same way, also without blocking; a "
               "send to a dead proc is dropped and reports `true`.") {
     bender_fixarity(argc, 2);
     if (bender_vm.coerce_error) {
@@ -4185,10 +4202,9 @@ static int bender_p2_inbox_on(void) {
 }
 
 /* The attachment being drained (the "current" one). A VM normally drains
- * one ctl, but lane 0 can hold two for a moment: proc/lanes-stop queues
- * :stop on the old lane-0 ctl, and a lanes-start right after it (same fiber,
- * no loop turn yet) attaches the new one while the old still has its :stop
- * (and possibly late deliveries) to process. */
+ * one ctl, but lane 0 can hold more: proc/lanes-stop seals the old ctl,
+ * and a restart can attach the new one while the old has accepted work
+ * to drain before its synthetic :stop. */
 static BENDER_THREAD_LOCAL BenderChannel *bender_inbox_ctl = NULL;
 static BENDER_THREAD_LOCAL BenderChannel *bender_inbox_rare = NULL;
 static BENDER_THREAD_LOCAL int32_t bender_inbox_lane = 0;
@@ -4288,6 +4304,7 @@ static void bender_inbox_stop_finish(void) {
     bender_inbox_ctl = NULL;
     bender_inbox_rare = NULL;
     bender_inbox_env = NULL;
+    bender_sf_forget_ctl(ctl);
     bender_channel_set_drainer(ctl, NULL);
     Bender tup[1];
     tup[0] = bender_ckeywordv("stop");
@@ -4310,11 +4327,12 @@ static int bender_inbox_stop_step(int32_t limit) {
     }
     int32_t end = bender_inbox_stop_next + limit;
     if (end > arr->count) end = arr->count;
+    Bender stop = bender_ckeywordv("lane-stop");
     for (int32_t i = bender_inbox_stop_next; i < end; i++) {
         BenderProcess *p = (BenderProcess *) bender_unwrap_abstract(arr->data[i]);
-        /* The ctl drain has reached its terminal message. Wakes go directly
-         * into the mailboxes, never back into a closing or retired ctl. */
-        (void) bender_proc_send_local(p, bender_ckeywordv("lane-stop"), 1);
+        /* Append the terminal wake behind accepted mailbox traffic even
+         * when the receiver has filled its mailbox. */
+        bender_inbox_deliver(p, stop);
     }
     bender_inbox_stop_next = end;
     if (end < arr->count) {
@@ -4448,7 +4466,9 @@ static void bender_inbox_dispatch(Bender msg) {
         /* A counted self-forward (bender_proc_send_self_fwd): uncount it
          * first, so the delivery below and any send it causes see the
          * count of what is still queued. */
-        if (bender_checktype(a1, BENDER_NUMBER)) bender_sf_dec((uint64_t) bender_unwrap_number(a1));
+        if (bender_checktype(a1, BENDER_NUMBER)) {
+            bender_sf_dec((uint64_t) bender_unwrap_number(a1), bender_inbox_ctl);
+        }
         bender_inbox_deliver(bender_lane_lookup_serial(a1), a2);
     } else if (bender_inbox_op_is(op, "spawn")) {
         bender_inbox_spawn(a1, a2, a3, len > 4 ? tup[4] : nil, len > 4);
@@ -4716,6 +4736,9 @@ static void bender_inbox_maybe_collect(void) {
  * so no later push posts a wakeup into this VM's freed state. Pushes after
  * this only queue. Part of the rare-op guard (BENDER_INBOX_RARE_GUARD). */
 void bender_proc_inbox_detach_all(void) {
+    bender_free(bender_sf_tab);
+    bender_sf_tab = NULL;
+    bender_sf_cap = bender_sf_used = bender_sf_live = 0;
     if (!bender_rare_guard_on()) return;
     for (int i = 0; i < bender_inbox_nslots; i++) {
         if (NULL != bender_inbox_slots[i].ctl) bender_channel_set_drainer(bender_inbox_slots[i].ctl, NULL);
@@ -4734,6 +4757,16 @@ void bender_proc_inbox_detach_all(void) {
  * with any inbox attached, every turn drains (and may collect). */
 int bender_proc_inbox_attached(void) {
     return 0 != bender_inbox_nslots;
+}
+
+/* Worker completion does not imply that the owner's closed inbox has
+ * crossed its own terminal message. Explicit teardown must keep pumping. */
+int bender_proc_lane0_drains_pending(void) {
+    for (int i = 0; i < bender_inbox_nslots; i++) {
+        BenderInboxSlot *slot = &bender_inbox_slots[i];
+        if (0 == slot->lane && bender_pid_is_retired_ctl(slot->ctl)) return 1;
+    }
+    return 0;
 }
 
 int bender_proc_inbox_pending(void) {
