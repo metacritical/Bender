@@ -9,7 +9,18 @@
 (assert (= 2 (plan :width)))
 (assert (= 2 (count |(= :array $) ((plan :before) (plan :latch)))))
 (assert (proof/verify (disasm wpo-loop-array-double)))
-(each f [wpo-loop-array-escape wpo-loop-array-grow wpo-loop-array-variable
+(assert (not (some |($ :index-slot) (values (plan :accesses)))))
+(def variable-plan (proof/verify (disasm wpo-loop-array-variable)))
+(assert (= 3 (count |($ :index-slot) (values (variable-plan :accesses)))))
+(def flow-plan (proof/verify (disasm wpo-loop-array-index-flow)))
+(assert (= 2 (length (flow-plan :births))))
+(each op ['put 'in]
+  (def row (find |(= op ($ :op)) (flow-plan :rows)))
+  (def access (get-in flow-plan [:accesses (row :pc)]))
+  (assert (= ((row :uses) 1) (access :index-slot)))
+  (assert (= 1 (get-in access [:layout :offset])))
+  (assert (= 4 (get-in access [:layout :width]))))
+(each f [wpo-loop-array-escape wpo-loop-array-grow
          wpo-loop-array-per-iteration
          (fn [n x f]
            (def a @[x])
@@ -36,4 +47,5 @@
 (assert (empty? ((loop-array/select defs {1 true} number?) :ids)))
 
 (fast-cases)
+(index-cases)
 (recovery-cases)
