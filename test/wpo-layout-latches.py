@@ -62,7 +62,7 @@ def check(work):
     (work / "latch-cases.ben").symlink_to(ROOT / "test/wpo-layout-latches.ben")
     main = work / "main.ben"
     main.write_text("(import ./latch-cases :as fixture)\n"
-                    "(tuple fixture/single fixture/multiple fixture/nested fixture/nested-cold)\n")
+                    "(tuple fixture/single fixture/multiple fixture/nested fixture/wide fixture/nested-cold)\n")
     bender = os.environ.get("BENDER_BIN", BUILD / "bender")
     compiler = shlex.split(os.environ.get("CC", "cc"))
     libs = shlex.split(os.environ.get("WPO_LOOP_ARRAY_CLIBS", "-lm -ldl -lpthread"))
@@ -82,7 +82,7 @@ def check(work):
     def linked_probe(lane, ids, local_frame, view):
         source = (lane / "image-native/native.c").read_text()
         assert source.count("/* WPO loop array local frame */") == len(ids) * int(local_frame)
-        latches = 3 + 2 * len(ids.keys() & {"nested", "nested-cold"})
+        latches = 3 + 2 * len(ids.keys() & {"nested", "wide", "nested-cold"})
         assert source.count("bender_native_view_poll(&loop_view)") == latches * int(view)
 
         probe = lane / "probe"
@@ -115,7 +115,7 @@ def check(work):
 
     for mode, local_frame, view in (("write-through", "0", "0"), ("local-frame", "1", "0"),
                                     ("view", "0", "1"), ("local-view", "1", "1")):
-        lane, ids = build(mode, single_header | {"nested", "nested-cold"}, BENDER_WPO_LOOP_MULTI_HEADER="1",
+        lane, ids = build(mode, single_header | {"nested", "wide", "nested-cold"}, BENDER_WPO_LOOP_MULTI_HEADER="1",
                           BENDER_WPO_LOOP_LOCAL_FRAME=local_frame, BENDER_WPO_LOOP_POLL_VIEW=view)
         results.append(linked_probe(lane, ids, local_frame, view))
     assert len(set(results)) == 1

@@ -41,6 +41,13 @@
           (geti 8 4 0) (geti 12 6 0) (add 8 8 12)
           (geti 12 5 1) (add 8 8 12) (ret 8)]}))
 
+# Preserve relative branches while putting both latches in the second
+# mask word and the final return at the end of the admission budget.
+(def wide
+  (asm {:name "wpo-layout-latches-wide" :arity 3 :slotcount 13
+        :bytecode (array/concat (array/new-filled 102 '(noop))
+                                ((disasm nested) :bytecode))}))
+
 # On the final inner trip, GET can miss after a write to the first array.
 # If GET succeeds, commit a write to the second array before multiplying.
 # The multiply's source stays intact so replay would raise overflow again.

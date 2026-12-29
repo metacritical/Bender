@@ -34,6 +34,9 @@ Multiple headers may use up to 128 bytecode words. The second 64-bit
 entry mask is always zero, so only PC 0 can enter the executor. The
 single-header limit remains 64 words. Both proofs allow at most 64
 slots and 1,024 dataflow steps.
+The linked differential parks a 128-word function at PCs 115 and 121,
+compares aliases and slots before and after collection, then verifies
+that the VM resumes without a second native entry.
 
 The AI-authored nested timing control groups the alternating-index
 recurrence into inner loops of up to four updates. The `off` arm keeps

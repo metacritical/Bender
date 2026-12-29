@@ -357,6 +357,16 @@ int main(int argc, char **argv) {
     };
     run(&nested, vm, native, nested_cases, sizeof nested_cases / sizeof *nested_cases);
     expected_requests += sizeof nested_cases / sizeof *nested_cases;
+    const Fixture wide = {"wide", &WIDE_CODE, &WIDE_ENTRIES, &WIDE_EDGES, &WIDE_FALLBACKS, 2};
+    assert(wide.code->length == 128 && wide.code->region_mask_words == 2);
+    assert(wide.code->region_mask[0] == 1 && wide.code->region_mask[1] == 0);
+    Scenario wide_cases[sizeof nested_cases / sizeof *nested_cases];
+    memcpy(wide_cases, nested_cases, sizeof nested_cases);
+    for (size_t i = 0; i < sizeof wide_cases / sizeof *wide_cases; ++i) {
+        if (wide_cases[i].pc >= 0) wide_cases[i].pc += 102;
+    }
+    run(&wide, vm, native, wide_cases, sizeof wide_cases / sizeof *wide_cases);
+    expected_requests += sizeof wide_cases / sizeof *wide_cases;
 #endif
 #ifdef NESTED_COLD_CODE
     const Fixture cold = {"nested-cold", &NESTED_COLD_CODE, &NESTED_COLD_ENTRIES, &NESTED_COLD_EDGES,
