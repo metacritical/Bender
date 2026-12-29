@@ -164,8 +164,8 @@
 
 (defn entry [out proof]
   (out "int64_t nxls_ind_left_, nxls_ind_right_;")
-  (out "if (!nxls_induction_index_(bender_unwrap_number(s[" (proof :left) "]), &nxls_ind_left_)"
-       " || !nxls_induction_index_(bender_unwrap_number(s[" (proof :right) "]), &nxls_ind_right_)"
+  (out "if (!nxls_induction_index_(bender_unwrap_number(s[" (string (proof :left)) "]), &nxls_ind_left_)"
+       " || !nxls_induction_index_(bender_unwrap_number(s[" (string (proof :right)) "]), &nxls_ind_right_)"
        " || nxls_ind_left_ > nxls_ind_right_) NXLS_RETURN(-1);")
   (def slots (proof :lengths))
   (var i 0)

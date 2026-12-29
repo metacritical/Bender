@@ -30,9 +30,9 @@ def qualify(work, baseline):
                BENDER_NATIVE_RECURSIVE="0")
     cli = ROOT / "build/bender"
 
-    def run(*cmd, **settings):
+    def run(*cmd, cwd=ROOT, **settings):
         result = subprocess.run(cmd, env=dict(env, **settings), capture_output=True,
-                                timeout=180, cwd=ROOT)
+                                timeout=180, cwd=cwd)
         if result.returncode:
             raise RuntimeError(f"{cmd}: {result.returncode}\n"
                                f"{result.stderr.decode(errors='replace')[-6000:]}")
@@ -73,10 +73,10 @@ def qualify(work, baseline):
         assert run(local[0]).stdout == run(prior[0]).stdout == b"vector reuse ok\n"
 
         def counter(tree):
-            code = ('(def root (os/getenv "BENDER_TOOLS")) '
-                    '(def d (require (string root "/native-loop-strip"))) '
-                    '(def m (require (string root "/native-typed-arrays"))) (print (gensym))')
-            return run(cli, "--no-jit", "-e", code, BENDER_WPO_SPEC="0", BENDER_TOOLS=str(tree / "tools")).stdout
+            code = ('(def d (require "./tools/native-loop-strip")) '
+                    '(def m (require "./tools/native-typed-arrays")) (print (gensym))')
+            return run(cli, "--no-jit", "-e", code, cwd=tree, BENDER_WPO_SPEC="0",
+                       BENDER_TOOLS=str(tree / "tools")).stdout
 
         assert counter(ROOT) == counter(baseline), "typed analysis shifted subsequent generated symbols"
     assert b"tvec index shadow" not in off[2]
