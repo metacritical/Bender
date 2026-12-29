@@ -1,4 +1,5 @@
 /* AI-authored regression adapted from the independent review's real sweep. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include "../../build/c/bender.c"
 int main(int argc, char **argv) {

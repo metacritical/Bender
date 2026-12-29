@@ -3,6 +3,7 @@
  * pressure charge, trim, weak arrays and collections. The allocator hooks
  * abort if any free or realloc ever receives a pointer inside a GC slab page,
  * which is where inline elements live. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>

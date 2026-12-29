@@ -23,6 +23,8 @@
  * Fast-path hits go to stderr only (they differ by construction). The
  * fast build must take no hit on the host and construction phases and some
  * hits on the fiber phases; the slow build must take none. */
+/* Enable the amalgamation's POSIX interfaces before libc freezes its feature set. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>

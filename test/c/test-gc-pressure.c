@@ -1,4 +1,5 @@
 /* AI-authored C1a independent legacy-delta oracle regression. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>

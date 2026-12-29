@@ -1,4 +1,5 @@
 /* AI-authored free-cell poison, including the last cell on a page. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <sanitizer/asan_interface.h>

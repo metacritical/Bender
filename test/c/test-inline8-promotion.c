@@ -1,5 +1,6 @@
 /* AI-authored matched VM birth/promotion fixture for the checked-in inline8
  * experiment. It does not exercise the archived variable-width patch. */
+#include "../../src/core/bender-features.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include INLINE8_PROMOTION_AMALGAMATION

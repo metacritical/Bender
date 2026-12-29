@@ -1,4 +1,5 @@
 /* AI-authored independent review test: live frame locals */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include "../../build/c/bender.c"
 

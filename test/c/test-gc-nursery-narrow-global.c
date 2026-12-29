@@ -1,4 +1,5 @@
 /* AI-authored regression: NARROW retains pruning even in global minors. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include "../../build/c/bender.c"
 

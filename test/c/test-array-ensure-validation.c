@@ -1,6 +1,7 @@
 /* AI-authored actual-source ensure contract tests. Watched allocator never
  * executes a zero/giant resize. Test-only OOM escape preserves fatal semantics
  * outside this harness; all hooks disarmed before VM/GC cleanup. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>

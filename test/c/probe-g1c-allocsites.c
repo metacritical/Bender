@@ -3,6 +3,7 @@
  * Build from repo root: cc -O2 -g -Isrc/include -Isrc/conf
  *   test/c/probe-g1c-residual.c -lm -lpthread -ldl -o tmp/residual-probe
  * Run with unchanged churn workload path as argv[1]. */
+#include "../../src/core/bender-features.h"
 #include "g1c-allocation-tracker.h"
 #include "../../build/c/bender.c"
 #include <malloc/malloc.h>

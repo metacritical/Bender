@@ -1,4 +1,5 @@
 /* AI-authored B4 synthetic-only lifecycle fixtures. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 /* B5b: the amalgamation splices the helpers in; request the fixture first. */
 #define BENDER_NP_TEST_LIFECYCLE 1

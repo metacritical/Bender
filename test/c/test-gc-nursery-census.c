@@ -1,4 +1,5 @@
 /* AI-authored isolated reporting fixture: no census policy is exercised. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include "../../build/c/bender.c"
 int main(void) {

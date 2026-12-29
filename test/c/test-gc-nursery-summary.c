@@ -1,4 +1,5 @@
 /* AI-authored B2a focused edge-hook and fail-closed regression fixture. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include "../../build/c/bender.c"
 #include <pthread.h>

@@ -1,4 +1,5 @@
 /* AI-authored focused C3a fixture. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include <signal.h>
 #include <sys/wait.h>

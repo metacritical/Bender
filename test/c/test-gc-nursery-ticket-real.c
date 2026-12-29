@@ -1,4 +1,5 @@
 /* AI-authored B1 collection seam fixture. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include "../../build/c/bender.c"
 int main(void) {

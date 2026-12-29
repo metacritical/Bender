@@ -1,5 +1,6 @@
 /* AI-authored integration: real proc death, exported values and shared pages.
  * No page flags or ownership fields are synthesized by this fixture. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include "../../build/c/bender.c"
 int main(void) {

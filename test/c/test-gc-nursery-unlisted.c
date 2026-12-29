@@ -2,6 +2,7 @@
  * seams and the walkers that must see them. Modes: (none) full run,
  * "off" switch off, "double" and "hole" verifier corruption, "mixed" mixed
  * exit, "teardown" deinit with unlisted pages left. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include "../../build/c/bender.c"
 
