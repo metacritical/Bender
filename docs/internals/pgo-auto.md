@@ -202,8 +202,21 @@ handles nested inline trees and per-value variants.
 
 The optional `:lengths` rows are `[pc attempts shortest longest]` for
 indexed reads. Counts include invalid keys. VM training can nominate up to
-four reads per definition, ordered by frequency. Each needs at least 64
-unsaturated observations of one receiver type with one positive length.
+four reads per definition, ordered by frequency. By default each needs
+at least 64 unsaturated observations of one receiver type with one
+positive length.
+
+`BENDER_NATIVE_TWO_LENGTH_READ=1` also admits two positive sizes for
+the same receiver tag, each observed at least 64 times. Set the option
+for both the training build and the rebuild. The optional v2 field
+`:length-distribution` contains ordered `[pc shortest-count longest-count]`
+rows. A singleton has zero in the last column. Counts must sum to the
+corresponding range's attempt count. A third length, empty receiver,
+non-indexed operand or saturated counter makes the row `[pc :open]`.
+An exclusively non-indexed read can have an open row without a range.
+Earlier profiles with just a minimum and maximum cannot nominate two
+sizes. The more frequent size goes first; each live length comparison
+has its own index bound. An intermediate length still misses.
 `BENDER_NATIVE_TRAINED_READ=0` disables these guards. The live tag, length
 and key must match before loading. A miss continues through the usual
 read cases. `BENDER_NATIVE_BYTE_READ` controls the independent string,

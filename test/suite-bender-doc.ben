@@ -288,6 +288,7 @@
        ["wpo-machine-a139dc9ef.csv" "bench/results/wpo-machine-a139dc9ef.csv"]
        ["wpo-machine-bd587c65c.csv" "bench/results/wpo-machine-bd587c65c.csv"]
        ["wpo-poll-view-a544f4f1e.csv" "bench/results/wpo-poll-view-a544f4f1e.csv"]
+       ["wpo-c-polls-e7521352a.csv" "bench/results/wpo-c-polls-e7521352a.csv"]
        ["wpo-physical-4ea9afbe2.csv" "bench/results/wpo-physical-4ea9afbe2.csv"]
        ["lru-ed25335e3.json" "bench/results/lru-ed25335e3.json"]
        ["sieve-ed25335e3.json" "bench/results/sieve-ed25335e3.json"]
@@ -313,6 +314,7 @@
               "href=\"wpo-physical-4ea9afbe2.csv\""
               "href=\"wpo-machine-bd587c65c.csv\""
               "href=\"wpo-poll-view-a544f4f1e.csv\"" "id=\"stage-1-physical-loops\""
+              "href=\"wpo-c-polls-e7521352a.csv\""
               "href=\"mutual-time-808124235.json\"" "2,398.51"
               "href=\"raw-mutual-time-c376c0929.json\"" "559.95"
               "href=\"raw-mutual-work-c376c0929.json\"" "7,046"

@@ -40,9 +40,9 @@ An isolated test or benchmark improvement cannot establish completeness.
 | Inlining | Partial | The shared inliner remaps cyclic CFGs and loop metadata. Live execution covers verified arithmetic and loop children at a forwarding tail call. The machine C variant keeps separate bodies and can use validated child VM branch counts. General effects and nested calls remain unsupported there. |
 | Stack allocation | Partial | Fixed storage covers selected small arrays and tuples. Escaping values need managed identity. |
 | Escape analysis | Partial | Lexical summaries and local aliases can remove allocations. Backward argument demand proves when a closed callee does not observe a pair operand in semantic SSA. Open entries and unknown effects limit propagation. |
-| Register allocation | Partial | Direct arithmetic uses ARM64 and SysV x86-64 linear scan. The shared allocator drives live AArch64 scalar leaves and opt-in standalone loops, including spills and phi transfers. The optional read-only poll view avoids callback clobbers. Machine calls with scanned roots remain open. Portable C uses the host allocator. |
+| Register allocation | Partial | Direct arithmetic uses ARM64 and SysV x86-64 linear scan. The shared allocator drives live scalar leaves on both architectures and standalone AArch64 loops, including spills and phi transfers. The optional read-only poll view avoids callback clobbers. Machine calls with scanned roots remain open. Portable C uses the host allocator. |
 | Generational GC | Implemented | Runtime barriers and collection verification remain mandatory for optimized code. |
-| Direct machine-code generation | Partial | Direct JIT regions cover selected shapes. The standalone AArch64 tier emits guarded assembly for scalar leaves and call-free loops. General native AOT emits C. |
+| Direct machine-code generation | Partial | Direct JIT regions cover selected shapes. The standalone tier emits guarded assembly for AArch64 and SysV x86-64 scalar leaves and AArch64 call-free loops. General native AOT emits C. |
 | Optimization diagnostics | Implemented | Opt-in notes identify uncertain arguments, generic dispatch, boxed results and missing guards. They describe unguarded VM facts; they do not count executions. |
 
 ## Progressive typed SSA
@@ -59,7 +59,7 @@ An isolated test or benchmark improvement cannot establish completeness.
 | Recursive specialization | Partial | Guarded raw ARM64 components support 1–3 numeric arguments, up to 16 slots and 64 instructions. A root tail call returns to the VM. Arbitrary signatures and effects remain open. |
 | General representation-specific SSA | Open | Storage annotations exist on verified subsets; there is no general physical SSA for all VM values. |
 | Universal typed SSA lowering | Open | Boxed lowering supports cyclic scalar CFGs with parallel copies. General effectful control flow and native recovery remain incomplete. |
-| Whole-program representation selection | Open | Guarded standalone scalar loops and AArch64 leaves use the batch planner. A forwarding caller and callee execute with a separately planned child ABI. General executable cross-function cuts and cross-unit placement remain open. |
+| Whole-program representation selection | Open | Guarded standalone scalar loops and physical leaves use the batch planner. A forwarding caller and callee execute with a separately planned child ABI. General executable cross-function cuts and cross-unit placement remain open. |
 | General allocation elimination | Open | Small aggregate elimination does not cover arbitrary object graphs and observable identity. |
 
 The 13 compiler ratings remain three Implemented and ten Partial. The

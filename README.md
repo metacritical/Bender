@@ -226,6 +226,8 @@ In an [AI-run ARM64 comparison](docs/benchmarks.md#stage-1-physical-loops),
 direct interrupt checks kept loop values in registers. Median time for
 64 calls fell from 4.62 to 3.10 ms for reduction and from 7.28 to
 5.39 ms for midpoint integration versus existing standalone C.
+In a separate machine C run, the trained reduction took 5.11 ms with
+callback polling and 2.74 ms with direct interrupt checks.
 These [standalone backends](docs/compiler.md#trying-ssa-on-a-standalone-function)
 remain opt-in. The results do not change the application benchmark scores.
 

@@ -367,6 +367,14 @@ and explains which native instruction needs a guard. For example,
 `right`, generic operator dispatch, boxed VM slots and the missing proof
 for binary64 addition. Bitwise notes explain the signed 32-bit requirement.
 
+With `BENDER_WPO_NOTES=1 build/bender build app.ben --production`,
+look for `kind=indexed-read-variant` and `kind=ranked-inline`. These
+notes name the original PC and slots. A read note shows the observed
+length range and live checks. An inline note can explain why a hot call
+still needs generic dispatch, which other optimization owns it, or how
+many growth units remain. Enabling notes preserves profile compatibility.
+Use the site counters to check which selected paths actually ran.
+
 ### Compiling generated C in parallel
 
 By default the compiler emits a launcher and one `native.c`. For a larger
@@ -498,6 +506,13 @@ Additional switches select AI-authored live backends:
 * `BENDER_WPO_MACHINE_ARM64=1` uses Bender's physical register allocator
   and AArch64 assembly for admitted acyclic numeric leaves. Inspect
   `:guards :physical :selection` for `:spills` and `:frame-bytes`.
+* `BENDER_WPO_MACHINE_SYSV=1` selects the corresponding x86-64 SysV
+  leaf backend. Look for `:backend :sysv-x64`. It handles mixed boxed
+  and double arguments, stack arguments and spills. Calls, loops and
+  managed roots remain outside this backend. Run `make NATIVE_EXECUTORS=1
+  test-wpo-physical-sysv` on an x86-64 macOS or Linux host with
+  `/usr/bin/clang`. Live execution has been checked under Rosetta on
+  macOS; Linux execution still needs qualification.
 * `BENDER_WPO_MACHINE_ARM64_LOOPS=1` separately enables the physical
   backend for admitted standalone scalar loops. Use it in place of
   `BENDER_WPO_MACHINE_C=1` in the example above. The same verified
@@ -531,7 +546,7 @@ Additional switches select AI-authored live backends:
 
 The tier reports `:backend` and `:selection`. Check `((handle :stats))`
 for actual entries, hits and misses. The physical path requires a
-little-endian AArch64 NaN-boxed macOS or Linux runtime with native
+little-endian AArch64 or x86-64 NaN-boxed macOS or Linux runtime with native
 executors, matching headers and Clang. An emitted plan can still miss
 under profiling, at a breakpoint, with GC due, with insufficient VM or
 native stack space, or when a live numeric or floating-point check fails.

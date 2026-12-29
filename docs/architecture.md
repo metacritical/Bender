@@ -92,6 +92,9 @@ unboxing guards and keep the public entry boxed. Machine C delegates
 register assignment to the host compiler. The AI-authored AArch64
 backend assigns physical registers and aligned spills for acyclic
 scalar leaves and, with a separate opt-in, call-free scalar loops.
+The SysV x86-64 backend uses the same allocation and parallel-copy
+passes for acyclic numeric leaves. It checks floating-point controls
+before entry and restores SSE status on refusal.
 Checked VM branch counts can weight storage choices and guide ARM64 block
 layout. General closed recursive machine components have differential
 tests; their live entry and recovery remain open.

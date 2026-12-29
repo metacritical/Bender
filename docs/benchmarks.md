@@ -281,6 +281,31 @@ their original measurement conditions.
 
 ### Stage 1 physical loops
 
+The AI-run [machine C poll comparison](../bench/results/wpo-c-polls-e7521352a.csv)
+at `e7521352a` measured how much time the portable backend spends
+calling back into the runtime. Direct reads of the VM's interrupt
+state reduced elapsed time in all 12 blocks of each kernel, both with
+and without a profile. Median milliseconds for 64 warm calls on macOS ARM64:
+
+| Kernel | Static callback | Trained callback | Static poll view | Trained poll view |
+|---|---:|---:|---:|---:|
+| Reduction | 5.45 | 5.11 | 3.19 | 2.74 |
+| Midpoint integration | 6.65 | 6.33 | 4.35 | 4.18 |
+| Swap | 5.42 | 5.07 | 3.10 | 2.73 |
+
+Columns correspond to order IDs 0–3. Each appeared in every position
+three times per kernel. All 9,216 timed calls hit and all checksums
+matched the VM. This run used the same kernels, inputs and order as
+the AArch64 comparison below, in a separate process. Compare arms
+within each run. The one-minute host load before the C run was 7.54
+on 12 logical CPUs. Both comparisons disabled time slicing and excluded
+compilation, training and installation. Neither measures application
+speedups or active-quantum performance.
+
+```sh
+BENDER_BENCH_C_POLLS=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+```
+
 In the AI-run [balanced comparison](../bench/results/wpo-poll-view-a544f4f1e.csv)
 at `a544f4f1e`, reading the VM's interrupt state directly let the
 AArch64 allocator keep loop values in registers. This version checked
@@ -308,6 +333,10 @@ Run on a little-endian AArch64 NANBOX64 build with Clang:
 ```sh
 BENDER_BENCH_POLL_VIEW=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
 ```
+
+This command pins the machine C arm to callback polling even if the
+shell enables the C poll view. The runner verifies each selected backend
+and polling mode before timing.
 
 The first AI-run [AArch64 loop comparison](../bench/results/wpo-machine-bd587c65c.csv)
 at `bd587c65c` measured the cost of calling back into C to check interrupt

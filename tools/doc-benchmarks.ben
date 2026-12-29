@@ -30,6 +30,7 @@
    ["wpo-machine-a139dc9ef.csv" "bench/results/wpo-machine-a139dc9ef.csv"]
    ["wpo-machine-bd587c65c.csv" "bench/results/wpo-machine-bd587c65c.csv"]
    ["wpo-poll-view-a544f4f1e.csv" "bench/results/wpo-poll-view-a544f4f1e.csv"]
+   ["wpo-c-polls-e7521352a.csv" "bench/results/wpo-c-polls-e7521352a.csv"]
    ["wpo-physical-4ea9afbe2.csv" "bench/results/wpo-physical-4ea9afbe2.csv"]
    ["stage1-work-ec487bdaf.json" "bench/results/stage1-work-ec487bdaf.json"]
    ["stage1-nest-591194daf.json" "bench/results/stage1-nest-591194daf.json"]
