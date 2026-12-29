@@ -591,6 +591,53 @@ make -j6 NATIVE_EXECUTORS=1 all
 python3 bench/wpo_aot_loops.py --arm64 --nan-chain --fast --copies --out build/fast-24819837c
 ```
 
+### Machine strips and helpers on applications
+
+The AI-run comparison at `1ba4f6a5dbb099f176edff9b09ec36ced86e218c`
+used three Benchmarks Game sources for an unscored, single-worker Bender
+AOT diagnostic on macOS 26.6.2 ARM64. Each workload ran in eight serial
+pairs at its held-out input, alternating which arm ran first. Fresh-process
+wall time includes startup and output capture and excludes compilation.
+Every timed stdout matched the VM byte for byte. Both arms also matched at
+check and held-out sizes in forced-deoptimization runs with continuations
+disabled.
+
+| Workload | Held-out N | Off median (ms) | On median (ms) | Median paired on/off | On wins |
+|---|---:|---:|---:|---:|---:|
+| N-body | 110,000 | 24.35 | 24.42 | 1.0097 | 3/8 |
+| Mandelbrot | 768 | 61.46 | 61.37 | 0.9982 | 5/8 |
+| Spectral norm | 512 | 19.28 | 19.29 | 1.0005 | 4/8 |
+
+Lower ratios are faster; the geometric mean of the three median ratios
+was 1.0028. Separate instrumented runs at the held-out sizes recorded
+31,900,030 `strip_ops` events for N-body and 20,973,568 for spectral norm
+inside unboxed loop strips. Mandelbrot recorded 143,983,750 `helper_ops`
+events in `mandel-iter` and zero `strip_ops`. The helper events count
+arithmetic attempts at original bytecode sites, including work in helper
+invocations that may later fall back; they do not count completed helper
+calls. The off arm recorded neither kind of event.
+
+With eight pairs per workload on one host and process medians of about
+19–61 ms, the small differences do not establish a repeatable speedup.
+The comparison toggled both switches together, so it cannot isolate
+either effect. The recorded one-minute load was 3.43 at pair boundaries.
+This comparison has no cross-runtime peers or Game scores and does not
+support enabling either switch by default.
+[Download the samples, probe counts, load readings and build hashes](../bench/results/wpo-machine-strips-1ba4f6a5d.json).
+
+To rerun, use a fresh checkout of the measured revision on ARM64 macOS
+with Clang, Python 3.10+, native executors and a fresh output directory. The
+runner builds both arms with `--production --no-pgo --no-jit --no-incremental`
+and keeps ordinary loop strips on (`BENDER_NATIVE_LOOP_STRIP=1`).
+It sets `BENDER_WPO_AOT_STRIPS` and `BENDER_WPO_AOT_HELPERS` together to `0`
+or `1`, with `BENDER_WPO_SITES=0` for timing and `1` for separate probes.
+The fallback checks use `BENDER_NATIVE_FORCE_DEOPT=1` and
+`BENDER_NATIVE_NO_CONTINUATION=1`.
+
+```sh
+make NATIVE_EXECUTORS=1 bench-wpo-machine-strips ARGS="--out build/strips-1ba4f6a5d"
+```
+
 ### Stage 1 held-out feedback follow-up
 
 A separate AI-run comparison at `561871994` used the same three arms as
