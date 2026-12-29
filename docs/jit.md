@@ -87,6 +87,7 @@ compiled image. Build it from a clean tree with Apple Clang and Python 3:
 make clean
 make -j6 DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 all
 make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-direct-jit-feedback
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-direct-jit-vector-update
 build/bender build bench/benchmarksgame/mandelbrot.ben --dev -o build/mandel
 BENDER_JIT_LOOPS=1 BENDER_JIT_TRAIN=1 build/mandel 200 > /dev/null 2> build/jit.log
 profile=$(sed -n 's/^jit-profile: //p' build/jit.log)
@@ -103,6 +104,14 @@ the live bytecode, argument guards and poll state. A match counts a warmup
 decision; check `auto-jit` for actual compilation and entry counts. These
 observations are independent of native WPO profile ranking. A `--no-jit`
 image cannot consume them.
+
+On the same build, `BENDER_JIT_VECTOR_UPDATE=1` independently enables a
+counted loop with one constant-index numeric read, immediate addition
+and store to the same index. It checks the live receiver on each entry.
+Ordinary arrays and owning double vectors use binary64. Single-precision
+vectors require a proof that every stored result is exact in binary32.
+Misses leave the current iteration to bytecode. Each batch covers at
+most 128 iterations and leaves the final latch poll to the VM.
 
 For the AI-authored matched comparison on the same clean build, run:
 

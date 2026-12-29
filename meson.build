@@ -285,6 +285,7 @@ core_src = [
   'src/core/lazyseq_pull.c',
   'src/core/fn_multi.c',
   'src/core/tvec.c',
+  'src/core/jit_vector_update.c',
   'src/core/io.c',
   'src/core/marsh.c',
   'src/core/math.c',
@@ -660,6 +661,7 @@ install_data('lib/bender/math/linalg.ben', install_dir : join_paths(bender_path,
 install_man('bender.1')
 install_headers('src/include/bender-jit-loop-homes.h', subdir: 'bender')
 install_headers('src/include/bender-jit-feedback.h', subdir: 'bender')
+install_headers('src/include/bender-jit-vector-update.h', subdir: 'bender')
 install_headers('src/include/bender-jit-scan.h', 'src/include/bender-auto-jit.h', 'src/include/bender-jit-direct.h', 'src/include/bender-jit-loop.h', 'src/include/bender-jit-counted.h', 'src/include/bender-jit-scalar-loop.h', 'src/include/bender-jit-fill-loop.h', 'src/include/bender-jit-indexed.h', 'src/include/bender-jit-c-leaf.h', 'src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-inline.h', 'src/include/bender-native-helper.h', 'src/include/bender-native-rec.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', 'src/include/bender-native-frame.h', 'src/include/bender-native-alloc.h', 'src/include/bender-native-record.h', 'src/include/bender-native-gc-gate.h', subdir: 'bender')
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))
 # Complete Make BENDER_INSTALLED_TOOLS closure and executor headers.
@@ -957,6 +959,7 @@ aot_install_build = join_paths(get_option('libdir'), 'bender', 'build')
 install_data(jconf, install_dir : aot_install_build)
 install_data('src/include/bender-jit-loop-homes.h', install_dir : aot_install_build)
 install_data('src/include/bender-jit-feedback.h', install_dir : aot_install_build)
+install_data('src/include/bender-jit-vector-update.h', install_dir : aot_install_build)
 install_data(
   'src/include/bender-jit-scan.h', 'src/include/bender-auto-jit.h', 'src/include/bender-jit-direct.h', 'src/include/bender-jit-loop.h', 'src/include/bender-jit-counted.h', 'src/include/bender-jit-scalar-loop.h', 'src/include/bender-jit-fill-loop.h', 'src/include/bender-jit-indexed.h', 'src/include/bender-jit-c-leaf.h',
   'src/include/bender-native-v2.h', 'src/include/bender-native-private.h',

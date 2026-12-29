@@ -8,6 +8,10 @@ static uint64_t aj_loop_entries, aj_loop_ops;
 #ifdef BENDER_AUTO_JIT_MAC
 #include <bender-jit-counted.h>
 #include <bender-jit-indexed.h>
+
+static int aj_vector_update_loop(const uint32_t *target, unsigned distance, unsigned slots, Bender *frame) {
+    return aj_vector_update_shape(target, distance) ? aj_counted_loop(target, distance, slots, frame) : 0;
+}
 #endif
 #ifdef AJ_HAS_FEEDBACK
 static void aj_feedback_dump(void) {
@@ -55,6 +59,10 @@ static void aj_loop_report(void) {
         fprintf(stderr, "direct-indexed: entries=%llu iterations=%llu\n",
                 (unsigned long long)AJ_READ(aj_indexed_entries),
                 (unsigned long long)AJ_READ(aj_indexed_iterations));
+    if (aj_vector_update_enabled)
+        fprintf(stderr, "direct-vector-update: entries=%llu iterations=%llu\n",
+                (unsigned long long)AJ_READ(aj_vector_update_entries),
+                (unsigned long long)AJ_READ(aj_vector_update_iterations));
 #endif
 }
 static __attribute__((noinline)) int aj_prepare_loop(const uint32_t *target, unsigned distance,

@@ -13,13 +13,14 @@ enum {
     AJ_COUNTED_SITES = 16, AJ_COUNTED_CODE = 2 * AJ_COUNTED_SLOTS + 21 * AJ_OPS + 80
 };
 typedef unsigned (*AJCountedBody)(Bender *, unsigned, const BenderNativePollView *, void *, unsigned);
-typedef enum { AJ_LOOP_REDUCTION, AJ_LOOP_SCALAR, AJ_LOOP_FILL } AJLoopKind;
+typedef enum { AJ_LOOP_REDUCTION, AJ_LOOP_SCALAR, AJ_LOOP_FILL, AJ_LOOP_VECTOR_UPDATE } AJLoopKind;
 
 typedef struct {
     uint32_t words[AJ_OPS + 1];
     uint64_t inputs;
     uint32_t hash;
     unsigned distance, slots, counter, bound, condition, sum, receiver, stride, calls;
+    unsigned load, updated, index;
     int refused;
     AJCountedBody run;
 } AJCountedPlan;
@@ -203,11 +204,13 @@ static unsigned aj_counted_trips(const AJCountedPlan *plan, const Bender *frame)
 
 #include <bender-jit-scalar-loop.h>
 #include <bender-jit-fill-loop.h>
+#include <bender-jit-vector-update.h>
 
 static unsigned aj_loop_trips(const AJCountedPlan *p, const Bender *frame, AJLoopKind kind,
-                              void **data, unsigned *array) {
+                              void **data, unsigned *format) {
     if (kind == AJ_LOOP_SCALAR) return aj_scalar_guard(p, frame) ? AJ_COUNTED_BATCH : 0;
-    if (kind == AJ_LOOP_FILL) return aj_fill_trips(p, frame, data, array);
+    if (kind == AJ_LOOP_FILL) return aj_fill_trips(p, frame, data, format);
+    if (kind == AJ_LOOP_VECTOR_UPDATE) return aj_vector_update_trips(p, frame, data, format);
     return aj_counted_trips(p, frame);
 }
 
@@ -229,7 +232,7 @@ static __attribute__((noinline)) int aj_counted_prepare(const uint32_t *w, unsig
     AJCountedPlan *p = aj_counted_warm + id;
     uint32_t code[AJ_COUNTED_CODE];
     static int (*const encode[])(AJCountedPlan *, const uint32_t *, uint32_t *) = {
-        aj_counted_encode, aj_scalar_encode, aj_fill_encode
+        aj_counted_encode, aj_scalar_encode, aj_fill_encode, aj_vector_update_encode
     };
     int words = 0;
     if (!aj_counted_match(p, w, n, slots, hash)) {
@@ -239,8 +242,8 @@ static __attribute__((noinline)) int aj_counted_prepare(const uint32_t *w, unsig
         p->refused = !words;
     }
     void *data;
-    unsigned array;
-    if (p->refused || !aj_loop_trips(p, frame, kind, &data, &array) ||
+    unsigned format;
+    if (p->refused || !aj_loop_trips(p, frame, kind, &data, &format) ||
         !aj_hot(++p->calls, AJ_HOT, 2, slots, 0, n, w)) return 0;
     unsigned empty = AJ_EMPTY;
     if (!__atomic_compare_exchange_n(aj_counted_phase + id, &empty, AJ_BUILDING, 0,
@@ -262,7 +265,8 @@ static __attribute__((noinline)) int aj_counted_prepare(const uint32_t *w, unsig
 static int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots, Bender *frame) {
     if (n < 5 || n > AJ_OPS || slots > AJ_COUNTED_SLOTS) return 0;
     AJLoopKind kind = AJ_LOOP_REDUCTION;
-    if ((w[0] & 255u) == JOP_LESS_THAN_IMMEDIATE ||
+    if (aj_vector_update_enabled && aj_vector_update_shape(w, n)) kind = AJ_LOOP_VECTOR_UPDATE;
+    else if ((w[0] & 255u) == JOP_LESS_THAN_IMMEDIATE ||
         (w[0] & 255u) == JOP_GREATER_THAN_IMMEDIATE) kind = AJ_LOOP_SCALAR;
     else if (n == 5 && (w[3] & 255u) == JOP_PUT) kind = AJ_LOOP_FILL;
     uint32_t hash = aj_counted_hash(w, n, slots);
@@ -281,11 +285,12 @@ static int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots, Bender
     }
     if (!p) return 0;
     void *data = NULL;
-    unsigned array = 0;
+    unsigned format = 0;
     BenderNativePollView view;
-    unsigned trips = aj_loop_trips(p, frame, kind, &data, &array);
+    unsigned trips = aj_loop_trips(p, frame, kind, &data, &format);
     if (!trips || !bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION, sizeof view, &view)) return 0;
-    unsigned result = p->run(frame, trips, &view, data, array);
+    if (kind == AJ_LOOP_VECTOR_UPDATE && !bender_native_poll_room_visible(&view, 0)) return 0;
+    unsigned result = p->run(frame, trips, &view, data, format);
     if (kind == AJ_LOOP_SCALAR) {
         if (aj_reporting) {
             aj_note_entry();
@@ -294,12 +299,16 @@ static int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots, Bender
         }
         return (int)(result & 255);
     }
-    frame[p->condition] = bender_wrap_boolean(1);
+    if (kind != AJ_LOOP_VECTOR_UPDATE || (p->condition != p->load && p->condition != p->updated))
+        frame[p->condition] = bender_wrap_boolean(1);
     if (aj_reporting) {
         aj_note_entry();
         if (kind == AJ_LOOP_FILL) {
             AJ_COUNT(aj_fill_entries);
             __atomic_fetch_add(&aj_fill_iterations, trips - result, __ATOMIC_RELAXED);
+        } else if (kind == AJ_LOOP_VECTOR_UPDATE) {
+            AJ_COUNT(aj_vector_update_entries);
+            __atomic_fetch_add(&aj_vector_update_iterations, trips - result, __ATOMIC_RELAXED);
         } else {
             AJ_COUNT(aj_counted_entries);
             __atomic_fetch_add(&aj_counted_iterations, trips - result, __ATOMIC_RELAXED);
