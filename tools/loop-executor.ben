@@ -293,6 +293,11 @@ static inline int nx_checkint(Bender x) {
   (def b @"")
   (defn out [& xs] (buffer/push-string b #@xs) (buffer/push-string b "\n"))
   (def tag (string "nx_" id))
+  # Opt-in build and runtime. A label visit can still fail a guard or run a
+  # whole strip, so it must never be reported as a retired operation.
+  (def sites? (= "1" (os/getenv "BENDER_WPO_SITES")))
+  (defn site [k event]
+    (if sites? (string "bender_native_work_event(d," k ",BENDER_WORK_" event "); ") ""))
   (def tvec-cache (tvec-lower/cache-plan d))
   (def main (if (main-region/selected? d) (main-region/module) nil))
   (def main-plan (if main (((main 'plan) :value) d) nil))
@@ -476,14 +481,14 @@ static inline int nx_checkint(Bender x) {
          "")
        "NX_ENTRY();"
        "\n#define NX_EXIT(K,R) do { *pc = d->bytecode + (K); NX_FLUSH(); return (R); } while (0)"
-       "\n#define NX_NUM(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } } while (0)"
-       "\n#define NX_BOUNDARY(K) do { NX_VMEXIT(); NX_EXIT(K,BENDER_NATIVE_VM); } while (0)"
+       "\n#define NX_NUM(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { " (site "K" "NUMBER_MISS") "NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } } while (0)"
+       "\n#define NX_BOUNDARY(K) do { " (site "K" "BOUNDARY") "NX_VMEXIT(); NX_EXIT(K,BENDER_NATIVE_VM); } while (0)"
        # int32-domain guard for the bitwise family: number, integral, and
        # representable in int32. Integral doubles pass (Bender accepts
        # them); anything else exits to the VM at the original PC so the
        # boxed op raises identically.
-       "\n#define NX_INT32(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } { double nxd_ = bender_unwrap_number(s[S]); "
-       "if (!(nxd_ >= -2147483648.0 && nxd_ <= 2147483647.0 && nxd_ == (double)(int32_t)nxd_)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } } } while (0)"
+       "\n#define NX_INT32(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { " (site "K" "NUMBER_MISS") "NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } { double nxd_ = bender_unwrap_number(s[S]); "
+       "if (!(nxd_ >= -2147483648.0 && nxd_ <= 2147483647.0 && nxd_ == (double)(int32_t)nxd_)) { " (site "K" "INT32_MISS") "NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } } } while (0)"
        (if (= shift-use :unsigned) shift-lower/uint32-guard "")
        "")
   (if main (((main 'entry-hook) :value) out main-plan))
@@ -500,7 +505,7 @@ static inline int nx_checkint(Bender x) {
     # VM frame; the two local doubles never hold a heap pointer. Deopt at
     # this unexecuted head on any failed guard. The bound makes all adds
     # exact integers; it also prevents int32 counter overflow.
-    (out "L2:;")
+    (out "L2:;" (site 2 "LABEL"))
     (out "if (!bender_checktype(s[0], BENDER_NUMBER) || !bender_checktype(s[1], BENDER_NUMBER) || !bender_checktype(s[2], BENDER_NUMBER)) { NX_FALLBACK(); NX_EXIT(2,BENDER_NATIVE_VM); }")
     (out "double nxn_ = bender_unwrap_number(s[0]), nxsum_ = bender_unwrap_number(s[1]), nxi_ = bender_unwrap_number(s[2]);")
     (out "if (!(nxn_ >= 0.0 && nxn_ <= 1000000.0 && nxn_ == floor(nxn_) && nxi_ >= 0.0 && nxi_ <= nxn_ && nxi_ == floor(nxi_) && nxsum_ >= 0.0 && nxsum_ <= 500000000000.0 && nxsum_ == floor(nxsum_))) { NX_FALLBACK(); NX_EXIT(2,BENDER_NATIVE_VM); }")
@@ -517,7 +522,7 @@ static inline int nx_checkint(Bender x) {
     # On interruption, materialize the scanned VM slots and leave PC at
     # the unexecuted backedge. Without interruption, the doubles stay raw.
     (out "  NX_TICK(); NX_TICK(); NX_TICK(); NX_EDGE();")
-    (out "  if (bender_native_poll(1)) {")
+    (out "  " (site 6 "BACKEDGE_POLL") "if (bender_native_poll(1)) {")
     (out "    s[1] = bender_wrap_number(nxsum_); s[2] = bender_wrap_number(nxi_);")
     (out "    s[3] = bender_wrap_true(); NX_EXIT(6,BENDER_NATIVE_INTERRUPT);")
     (out "  }")
@@ -533,7 +538,7 @@ static inline int nx_checkint(Bender x) {
     (def a (get ins 1))
     (def c (get ins 2))
     (def z (get ins 3))
-    (unless (and numeric-sum? (= k 2)) (out "L" (string k) ":;"))
+    (unless (and numeric-sum? (= k 2)) (out "L" (string k) ":;" (site k "LABEL")))
     (when (if numeric-loop? (= k 2) false) (out (numeric-loop/emit-head)))
     (if (if tuple-read? (= k 2) false) (out (((tuple-module 'emit-head) :value))))
     (if (if tuple-dot? (= k 2) false) (out (((dot-module 'emit-head) :value))))
@@ -893,7 +898,7 @@ static inline int nx_checkint(Bender x) {
                         'jmpni (string "bender_checktype(s[" a "], BENDER_NIL)")
                         (string "!bender_checktype(s[" a "], BENDER_NIL)")) ") {"))
         (when (<= delta 0)
-          (out "NX_EDGE(); if (bender_native_poll(1)) NX_EXIT(" (string k) ",BENDER_NATIVE_INTERRUPT);"))
+          (out "NX_EDGE(); " (site k "BACKEDGE_POLL") "if (bender_native_poll(1)) NX_EXIT(" (string k) ",BENDER_NATIVE_INTERRUPT);"))
         (out "goto L" (string (+ k delta)) ";")
         (unless (= op 'jmp) (out "}")))
       (or (= op 'ret) (= op 'retn)) (out "NX_BOUNDARY(" (string k) ");")

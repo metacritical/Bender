@@ -135,7 +135,10 @@ extern int bender_oph_prev;
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
 #if defined(BENDER_NATIVE_EXECUTORS) && BENDER_NATIVE_TELEMETRY
-#define BENDER_DISPATCH_TICK() (++bender_vm.native_interp_dispatches)
+#define BENDER_DISPATCH_TICK() do { \
+    ++bender_vm.native_interp_dispatches; \
+    if (bender_vm.work_sites) bender_work_site_tick(func->def, pc, BENDER_WORK_DISPATCH); \
+} while (0)
 #else
 #define BENDER_DISPATCH_TICK() ((void)0)
 #endif
@@ -4349,7 +4352,7 @@ int bender_init(void) {
     bender_vm.native_continuation_refusals = 0;
     bender_vm.native_returns = 0;
     bender_vm.native_interp_calls = 0;
-    bender_vm.native_interp_dispatches = 0;
+    bender_vm.native_interp_dispatches = 0; bender_vm.work_sites = NULL;
 #ifdef BENDER_ALLOC_COUNT
     bender_vm.alloc_count_buffers = 0;
 #endif
@@ -4937,6 +4940,7 @@ static void bender_deinit_impl(int for_exit) {
         }
     }
 #endif
+    bender_work_site_finish();
     BENDER_SITE_DEINIT();
 #ifdef BENDER_EV
     /* Publish shutdown before profile flushing or GC can stall the loop. */

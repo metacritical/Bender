@@ -294,6 +294,7 @@ core_src = [
   'src/core/gc_gen_old.c',
   'src/core/execmem.c',
   'src/core/native_registry.c',
+  'src/core/native_work_sites.c',
   'src/core/native_registry_v2.c',
   'src/core/native_activation_v2.c',
   'src/core/native_return.c',

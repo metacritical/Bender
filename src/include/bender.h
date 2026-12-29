@@ -1743,6 +1743,15 @@ BENDER_API uint64_t bender_native_stat(int which);
  * Telemetry-enabled native images call it from main(); call it before any
  * bytecode runs and before other threads start. */
 BENDER_API void bender_native_work_counters(int on);
+/* Start a bounded diagnostic sidecar for this VM after init. Requires work
+ * counters. Writes <work_path>.sites.json before VM teardown. */
+BENDER_API int bender_native_work_sites(const char *work_path);
+/* Optional generated executor events at original bytecode PCs. */
+enum BenderWorkEvent {
+    BENDER_WORK_LABEL, BENDER_WORK_BOUNDARY, BENDER_WORK_NUMBER_MISS,
+    BENDER_WORK_INT32_MISS, BENDER_WORK_BACKEDGE_POLL, BENDER_WORK_EVENT_COUNT
+};
+BENDER_API void bender_native_work_event(BenderFuncDef *def, int32_t pc, int event);
 BENDER_API uint64_t bender_native_exit_stat(int opcode);
 /* bender_native_stat indexes */
 #define BENDER_NATIVE_STAT_ATTACH_ATTEMPTS 0

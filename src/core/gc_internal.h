@@ -442,12 +442,21 @@ extern int bender_native_work_counting;
 #endif
 /* The allocation work counters: always under BENDER_ALLOC_COUNT (a
  * measurement build), otherwise like the ticks above. */
-#ifdef BENDER_ALLOC_COUNT
-#define BENDER_WORK_ALLOC(size) do { \
-    bender_vm.work_allocations++; bender_vm.work_alloc_bytes += (size); } while (0)
+#if defined(BENDER_NATIVE_EXECUTORS) && BENDER_NATIVE_TELEMETRY
+void bender_work_site_alloc(int kind, size_t bytes);
+#define BENDER_WORK_BIRTH(kind, size) do { if (bender_vm.work_sites) \
+    bender_work_site_alloc((kind), (size)); } while (0)
 #else
-#define BENDER_WORK_ALLOC(size) do { if (BENDER_WORK_COUNTING()) { \
-    bender_vm.work_allocations++; bender_vm.work_alloc_bytes += (size); } } while (0)
+#define BENDER_WORK_BIRTH(kind, size) ((void)0)
+#endif
+#ifdef BENDER_ALLOC_COUNT
+#define BENDER_WORK_ALLOC(kind, size) do { \
+    bender_vm.work_allocations++; bender_vm.work_alloc_bytes += (size); \
+    BENDER_WORK_BIRTH(kind, size); } while (0)
+#else
+#define BENDER_WORK_ALLOC(kind, size) do { if (BENDER_WORK_COUNTING()) { \
+    bender_vm.work_allocations++; bender_vm.work_alloc_bytes += (size); \
+    BENDER_WORK_BIRTH(kind, size); } } while (0)
 #endif
 /* The inline allocation fast path (gc_alloc_fast.h) counts only under
  * BENDER_ALLOC_COUNT; otherwise counted allocations take the slow path

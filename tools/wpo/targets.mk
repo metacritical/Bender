@@ -211,6 +211,10 @@ test-wpo-compare:
 	$(PYTHON) -B bench/test_wpo_compare.py
 
 .PHONY: test-wpo-evidence
+.PHONY: test-wpo-sites
+test-wpo-sites: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/wpo_sites.py $(ARGS)
+
 test-wpo-evidence: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_evidence.py $(ARGS)
 

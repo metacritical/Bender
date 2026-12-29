@@ -13,6 +13,12 @@ typedef struct {
 uint32_t bender_native_registry_generation_hint(void);
 /* AI-authored (P3h): see bender_native_work_counters (native_registry.c). */
 extern int bender_native_work_counting;
+enum BenderSiteEvent {
+    BENDER_WORK_DISPATCH = BENDER_WORK_EVENT_COUNT, BENDER_WORK_ENTER,
+    BENDER_WORK_EXIT, BENDER_WORK_INTERRUPT, BENDER_WORK_SITE_COUNT
+};
+void bender_work_site_tick(BenderFuncDef *def, const uint32_t *pc, int event);
+void bender_work_site_finish(void);
 /* AI-authored (native-regression fix): inline twin of bender_native_region_allowed for the VM's
  * attach points, where `n` is known non-NULL. */
 static inline int bender_native_region_bit(const BenderNativeCode *n, uint32_t pc) {

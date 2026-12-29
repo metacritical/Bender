@@ -178,6 +178,7 @@ struct BenderVM {
     uint64_t native_attach_ambiguous;
     uint64_t native_attach_nomatch;
     uint64_t native_vm_exits;
+    struct BenderWorkSites *work_sites;
     uint64_t native_exit_opcodes[256];
     /* Native-to-native continuation accounting. `native_continuations` counts
      * call edges where bender_native_call_enter pushed the callee frame instead
