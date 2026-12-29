@@ -1,6 +1,8 @@
 # AI-authored solver tests use a tiny finite lattice to isolate scheduling.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/early-worklist :as solver)
+(import ../tools/wpo/early-inter-index :as inter-index)
+(import ../tools/wpo/early-inter-worklist :as inter-solver)
 (start-suite)
 (defn combine [a b]
   (cond (= a :bottom) b (= b :bottom) a (= a b) a :any))
@@ -116,4 +118,59 @@
 (assert (implicit-result :ok) "the verifier allows an implicit exit")
 (assert (deep= {:type :any} (get-in implicit-result [:facts [[] 2]]))
         "a call with an unmodeled exit does not assume all returns are explicit")
+
+(defn misleading-length [items]
+  (cond
+    (and (array? items) (= [[] 0] (first items))) 0
+    (= [0] items) 0
+    (length items)))
+(defn load-shadowed [path binding]
+  (def env (make-env))
+  (put env 'length @{:value misleading-length})
+  (get-in (dofile (first (module/find path)) :env env) [binding :value]))
+(def protected-batch
+  [(graph [] [(assoc (row 0 :const []) :literal 42) (row 1 :return [0])])])
+(def shadow-infer (load-shadowed "../tools/wpo/early-worklist" 'infer))
+(def expected-facts (solver/infer protected-batch))
+(assert (= 42 (get-in expected-facts [:facts [[] 1] :literal])))
+(assert (deep= expected-facts (shadow-infer protected-batch))
+        "a rebound length cannot skip queued work or change its budget charge")
+
+# Reload with no disassembler and count key probes instead of timing a
+# large graph. Size checks must reject oversized inputs before iteration;
+# checking parameter order must not recount a growing array.
+(var probes 0)
+(defn counted-next [xs &opt i]
+  (++ probes)
+  (next xs i))
+(defn restricted-env []
+  (def env (make-env))
+  (put env *module-cache* (dyn *module-cache*))
+  (put env *module-make-env* (dyn *module-make-env*))
+  (put env 'make-env @{:value (fn [] (table/setproto @{} @{}))})
+  (put env 'next @{:value counted-next})
+  env)
+(def restricted-infer
+  (with-dyns [*module-cache* @{} *module-make-env* restricted-env]
+    (get-in (require "../tools/wpo/early-worklist") ['infer :value])))
+(def oversized (array/new-filled 32769 nil))
+(set probes 0)
+(assert (= :value-budget ((restricted-infer [(graph [] oversized)] 1) :reason)))
+(assert (<= 1 probes 93) "three bounded counts before value refusal")
+(def parameters (seq [i :range [0 1024]] (assoc (row i :param []) :index i)))
+(array/push parameters (row 1024 :return [0]))
+(set probes 0)
+(assert (= :work-budget ((restricted-infer [(graph [] parameters)] 1) :reason)))
+(assert (<= 1 probes 512) "parameter order check has no per-parameter scans")
+
+(def indexed (inter-index/index protected-batch (fn [_])))
+(defn run-inter [solve]
+  (var work 0)
+  (def result (solve indexed {} {} {} true (fn [units] (+= work units))))
+  [result work])
+(def shadow-inter (load-shadowed "../tools/wpo/early-inter-worklist" 'solve))
+(def expected-inter (run-inter inter-solver/solve))
+(assert (= 42 (get-in expected-inter [0 :facts [[] :result] :literal])))
+(assert (deep= expected-inter (run-inter shadow-inter))
+        "the interprocedural solver completes and charges the same work despite the rebinding")
 (end-suite)

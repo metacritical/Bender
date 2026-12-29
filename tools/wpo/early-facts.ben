@@ -7,6 +7,7 @@
 (def- number-fact {:type :number})
 (def- boolean-fact {:type :boolean})
 (def- function-fact {:type :function})
+(def- length-function-fact {:type :function :intrinsic :length})
 (def- tuple-fact {:type :tuple})
 (def- max-union-types 4)
 (def- max-shape-depth 2)
@@ -15,14 +16,66 @@
 (def- max-natural 9007199254740991)
 
 # Sorted once here, so the order in a union does not depend on the worklist.
-(def- kinds [:boolean :cfunction :function :keyword :nil :number :string :symbol :tuple])
+(def- kinds [:array :boolean :buffer :cfunction :function :keyword :nil
+             :number :string :struct :symbol :table :tuple])
+(def- length-kinds {:array true :buffer true :keyword true :string true
+                    :struct true :symbol true :table true :tuple true})
 (def- scalar-kinds {:boolean true :keyword true :nil true :string true :symbol true})
+
+(defn- vm-length-definition? [code]
+  # Only BENDER_FUN_LENGTH | BENDER_FUNCDEF_FLAG_HASNAME is allowed.
+  # In particular, FFI_ALIAS can dispatch a pool constant before LEN runs.
+  (cond
+    (not= 0x80008 (code :flags)) false
+    (not (= 1 (code :arity) (code :min-arity) (code :max-arity) (code :slotcount))) false
+    (not (deep= @[] (code :constants))) false
+    (= '((len 0 0) (ret 0)) (tuple/slice (code :bytecode) 0))))
+
+(defn- root-length []
+  # make-env without a parent uses the boot environment. Do not resolve
+  # length or disasm in the environment used to load this module.
+  (def core (table/getproto (make-env)))
+  (def candidate (table/rawget (table/rawget core 'length) :value))
+  (def inspect (table/rawget (table/rawget core 'disasm) :value))
+  (when (cfunction? inspect)
+    # The root table itself is mutable. Verify the definition before saving
+    # its identity or executing it.
+    (when (vm-length-definition? (inspect candidate)) candidate)))
+
+(def- vm-length
+  # Disassembly may be missing or denied by the sandbox. In that case do
+  # not recognize length calls or derive exact sizes from tuple literals.
+  (let [probe (fiber/new root-length :ie)
+        candidate (resume probe)]
+    (when (= :dead (fiber/status probe)) candidate)))
+
+# AI-authored: NEXT on a concrete array or tuple checks an index against
+# the VM's count, even when its element is nil. Find the first absent key
+# without walking untrusted input before the solver checks its size budget.
+(defn- indexed-count [items]
+  (var lo 0)
+  (var hi 2147483647)
+  (while (< lo hi)
+    (def mid (+ lo (brshift (- hi lo) 1)))
+    (if (next items (dec mid))
+      (set lo (inc mid))
+      (set hi mid)))
+  lo)
+
+(defn collection-count
+  `Size the worklists' concrete collections independently of ambient length.
+  Without disassembly, use at most 31 key probes on indexed input. Only
+  the solver's own bounded graph dictionary needs iteration.`
+  [items]
+  (unless (if (indexed? items) true (dictionary? items)) (error :collection-count))
+  (if vm-length (vm-length items)
+    (if (indexed? items) (indexed-count items) (reduce (fn [n _] (inc n)) 0 items))))
 
 (defn hash-safe-type?
   `True for proven VM types whose tuple-element hash cannot invoke a callback.`
   [kind]
   # The tuple case uses the stored hash; it does not revisit its elements.
-  (has-value? kinds kind))
+  (has-value? [:boolean :cfunction :function :keyword :nil :number :string :symbol :tuple] kind))
 
 (defn- field [row key]
   (if (table? row) (table/rawget row key) (struct/rawget row key)))
@@ -61,15 +114,18 @@
     (= kind :number) (number-constant x)
     (scalar-kinds kind) (scalar-constant kind x)
     (= kind :tuple)
-    (if (< depth max-shape-depth)
-      (let [size (length x)]
+    (if (if vm-length (< depth max-shape-depth))
+      (let [size (vm-length x)]
         {:type :tuple
          :shape (if (<= size max-shape-elements)
                   {:length size :elements (tuple #@(map |(literal-fact $ (+ depth 1)) x))}
                   {:length size})})
       tuple-fact)
-    (= kind :function) function-fact
+    # Function equality is identity here. A source name or a function with
+    # equivalent code is not evidence that this is the core length function.
+    (= kind :function) (if (= x vm-length) length-function-fact function-fact)
     (= kind :cfunction) {:type :cfunction}
+    (length-kinds kind) {:type kind}
     top))
 
 # Nonconstant interval endpoints use a fixed grid. Round a hull outward
@@ -96,6 +152,8 @@
                            (canonical-zero (upper-endpoint hi))]}
     number-fact))
 
+(def- builtin-length-range (bounded-range 0 2147483647))
+
 (defn- contains-kind? [fact kind]
   (if (= :union (fact :type))
     (has-value? (fact :types) kind)
@@ -115,9 +173,9 @@
 
 (defn- join-types [a b]
   (def types (filter |(or (contains-kind? a $) (contains-kind? b $)) kinds))
-  (if (<= (length types) max-union-types)
-    {:type :union :types (tuple #@types)}
-    top))
+  (if (get types max-union-types)
+    top
+    {:type :union :types (tuple #@types)}))
 
 (defn- same-constant? [a b]
   (and (a :constant) (b :constant)
@@ -144,7 +202,10 @@
         (bounded-range (min (ra 0) (rb 0)) (max (ra 1) (rb 1)))
         number-fact))
     (= ta :function)
-    (if (and (a :target) (= (a :target) (b :target))) a function-fact)
+    (cond
+      (= :length (a :intrinsic) (b :intrinsic)) length-function-fact
+      (and (a :target) (= (a :target) (b :target))) a
+      function-fact)
     (= ta :tuple)
     (let [sa (a :shape) sb (b :shape)]
       (if (and sa sb (= (sa :length) (sb :length)))
@@ -156,13 +217,40 @@
         tuple-fact))
     {:type ta}))
 
+(defn- length-result [receiver]
+  # bender_lengthv reads a built-in receiver's int32 length/count. An
+  # abstract receiver can instead call a method returning an arbitrary value.
+  # Mutable containers supply neither an exact count nor a reusable read.
+  (def kind (receiver :type))
+  (cond
+    (= kind :bottom) bottom
+    (= kind :union)
+    (if (all length-kinds (receiver :types)) builtin-length-range top)
+    (length-kinds kind)
+    (let [size (cond
+                 (= kind :tuple) (get-in receiver [:shape :length])
+                 (receiver :constant) (vm-length (receiver :literal)))]
+      (if (nil? size) builtin-length-range (number-constant size)))
+    top))
+
+(defn- call-result [args]
+  (if (if vm-length (= 2 (vm-length args)))
+    (let [callee (args 0)]
+      (cond
+        (= :bottom (callee :type)) bottom
+        (= :length (callee :intrinsic)) (length-result (args 1))
+        top))
+    top))
+
 (defn- natural? [n]
   (and (not (abstract? n)) (number? n) (<= 0 n max-natural) (= n (math/floor n))))
 
 (defn- closure-fact [path]
   # The graph verifier does not validate this optional row field. The caller
   # still matches the lexical path against the containing compilation unit.
-  (if (and (indexed? path) (<= 1 (length path) max-path-depth) (all natural? path))
+  (if (and (indexed? path)
+           (if (nil? (get path max-path-depth)) (not (empty? path)))
+           (all natural? path))
     {:type :function :target (tuple #@(map canonical-zero path))}
     function-fact))
 
@@ -255,9 +343,10 @@
 
 (defn transfer
   `Infer one verified semantic row from canonical facts in operand order.
-  Control markers produce bottom; parameters and calls are supplied by the
-  caller. A capture or operand-less read retains only its verified leaf
-  type. A closure target describes a child path, never closure identity.
+  Control markers produce bottom; the solver supplies parameters and
+  modeled local calls. A builtin call fact describes its normal result only.
+  A capture or operand-less read retains only its verified leaf type.
+  A closure target describes a child path, never closure identity.
   :constant marks known scalars, including nil with no :literal field.
   Exact negative zero has :negative-zero true in addition to its literal.`
   [value arg-facts]
@@ -270,6 +359,7 @@
     (= op :const)
     (let [literal (field value :literal)]
       (if (nil? literal) (leaf-fact (field value :type)) (literal-fact literal 0)))
+    (= op :call) (call-result arg-facts)
     (= op :closure) (closure-fact (field value :child-path))
     (= op :pair)
     (if (some |(= :bottom ($ :type)) arg-facts)

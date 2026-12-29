@@ -86,8 +86,8 @@
   (eachp [path _] graphs (enter path 0))
 
   (var cursor 0)
-  (while (< cursor (length todo))
-    (def node (todo cursor))
+  # Every queued node is a tuple; nil means the cursor reached the end.
+  (while (def node (get todo cursor))
     (++ cursor)
     (put pending node nil)
     (def [path id event] node)
@@ -95,12 +95,12 @@
     (def incoming (get inputs node []))
     (cond
       (= id :result)
-      (do (spend (+ 1 (length incoming)))
+      (do (spend (+ 1 (semantic/collection-count incoming)))
           (join! node (incoming-fact incoming)))
       (= event :flow)
       (let [succ (get-in graph [:blocks id :succ])
             end (last ((block-rows path) id))]
-        (spend (+ 1 (length succ)))
+        (spend (+ 1 (semantic/collection-count succ)))
         (if (and executable? (= :branch (get end :op)))
           (each i (semantic/branch-edges (read-fact [path ((end :args) 0)]))
             (take-edge path id (succ i)))
@@ -108,14 +108,13 @@
       (let [row ((graph :values) id)
             op (row :op)
             args (row :args)]
-        (spend (+ 1 (length args) (length incoming)))
+        (spend (+ 1 (semantic/collection-count args) (semantic/collection-count incoming)))
         (when (reached [path (row :block) :flow])
           (def candidate
             (cond
               (and (= :param op) (open path)) semantic/top
               (not (empty? incoming)) (incoming-fact incoming)
-              (or (= :capture op) (= :call op)) semantic/top
-              (= :param op) semantic/bottom
+              (or (= :capture op) (= :param op)) (if (= :capture op) semantic/top semantic/bottom)
               (= :return op) (if (empty? args) semantic/top (read-fact [path (args 0)]))
               (= :phi op) (semantic/transfer row (phi-inputs path row))
               (= :closure op)
