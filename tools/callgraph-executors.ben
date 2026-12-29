@@ -188,6 +188,7 @@
         ((((array-region-module "wpo/observations.ben") 'options) :value)
           wpo-profile-file defs name-ids)))))
   (def observations (get feedback :sites))
+  (def profile-decisions (if feedback (dyn :wpo-profile-decisions)))
   # Loop executors remain selected exactly as before. Leaf (no-loop) executors
   # are a separate PGO-gated tier: only definitions with enough observed calls
   # and a native run at entry are emitted. Without a profile no leaf executor is
@@ -707,16 +708,18 @@
   (def unboxed
     (if (= "1" (os/getenv "BENDER_WPO_UNBOXED"))
       (array-region-module "native-unboxed-calls.ben")))
-  (def rank-inline
+  (def inline-feedback
     (if (if s1a-plan (if observations (next observations) false) false)
       (if (> (feedback :budget) 0)
-        (((array-region-module "wpo/inline-feedback.ben") 'rank) :value))))
+        (array-region-module "wpo/inline-feedback.ben"))))
+  (def rank-inline (get-in inline-feedback ['rank :value]))
   (def boxed-executors
-    (if (if unboxed true rank-inline)
+    (if (if unboxed true (if rank-inline true profile-decisions))
       (filter (fn [id]
                 (not (find identity [(get light-set id) (get-in mutual-plan [:reps id]) (get captured-plans id)
                                     (get raw-selected id) (get private-plans id) (get s4-ids id) (get s1a-shape id)])))
               executors)))
+  (def inline-decisions (if rank-inline (if profile-decisions @{})))
   (def unboxed-sites
     (if unboxed
       (((unboxed 'plan) :value)
@@ -747,6 +750,7 @@
            :shape-key->id ((helper-fn 'shape-keys) defs s1a-shape)
            :feedback {:budget (min 256 (feedback :budget)) :observations observations
                       :rank rank-inline :executors boxed-executors :call-map call-map
+                      :decisions inline-decisions
                       :inline-sites sites :unboxed-sites unboxed-sites
                       :skip-names [native-direct-names ffi-alias-names]}}))
       (buffer/push-string cout (plan :c))
@@ -765,6 +769,17 @@
       (while (< i (length (plan :lines)))
         (print ((plan :lines) i))
         (++ i))))
+  (if profile-decisions
+    (array/push profile-decisions
+      {:observations observations :boxed boxed-executors :inline-decisions inline-decisions
+       :inline-enabled (if s1a-plan true false)
+       :inline-min-calls (if s1a-plan (get-in (s1a-module) ['min-site-calls :value]))
+       :inline-refusal (get-in inline-feedback ['refusal :value])
+       :read-enabled (= "1" (os/getenv "BENDER_NATIVE_TRAINED_READ" "1"))
+       :owners [[:light light-set] [:mutual (get-in mutual-plan [:reps])]
+                [:captured captured-plans] [:raw-recursive raw-selected] [:private private-plans]
+                [:specialized-leaf s4-ids] [:shape-only s1a-shape]
+                [:loop-array (get loop-array-selection :claims)] [:recursive claimed]]}))
   (timing/finish timings stage-start "executor-call-plan" (length defs))
   (set stage-start (timing/start timings))
   (each id executors
