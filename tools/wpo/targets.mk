@@ -78,7 +78,7 @@ test-wpo-nested-induction: $(NATIVE_TEST_RUNTIME)
 .PHONY: test-wpo-array-induction
 test-wpo-array-induction: test-wpo-spec-report $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	$(BENDER_TARGET) --no-jit test/suite-wpo-array-induction.ben
-	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-array-induction.py $(if $(NATIVE_COMMIT_PROBE),--commit-probe)
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-array-induction.py $(if $(NATIVE_COMMIT_PROBE),--commit-probe)
 
 .PHONY: bench-wpo-storage
 .PHONY: bench-wpo-jit-modes test-wpo-jit-report test-wpo-jit-copy
@@ -102,7 +102,7 @@ bench-wpo-storage: $(NATIVE_TEST_RUNTIME)
 test-wpo-range-decode: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/test_wpo_range_guards.py
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-native-spec-integral.ben
-	$(PYTHON) -B test/wpo-array-induction.py --decode $(if $(filter 1,$(NATIVE_COMMIT_PROBE)),--commit-probe)
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-array-induction.py --decode $(if $(NATIVE_COMMIT_PROBE),--commit-probe)
 
 bench-wpo-range-guards: $(NATIVE_TEST_RUNTIME)
 	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B bench/wpo_range_guards.py $(ARGS)
