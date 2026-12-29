@@ -125,6 +125,30 @@ grep -q ':live-authority :none' census.txt
 # array-scan verifier, and leave its typed original PCs beside generated C.
 case "$(uname -s):$(uname -m)" in
     Darwin:arm64)
+        # Both passes load modules lazily. Use only the staged library and
+        # compare the public opt-out against the same typed input.
+        test -s "$tools/wpo/early-call-representation.ben"
+        test -s "$tools/native-loop-strip-index.ben"
+        cat > index.ben <<'EOF'
+(defn bump! {:hint {:params [:f64-array :double :double]}} [v k n]
+  (var i 0)
+  (while (< i n) (put v k (+ (in v k) 1)) (++ i))
+  (in v k))
+(print (bump! (double-array 4) 2 1000))
+EOF
+        for mode in wpo no-wpo; do
+            BENDER_WPO_VECTOR_INDEX=1 BENDER_WPO_TVEC_BOUNDS=0 \
+                BENDER_PATH="$prefix/lib/bender" "$prefix/bin/bender" build index.ben \
+                "--$mode" --no-pgo --no-jit -o "index-$mode" > "index-$mode.log" 2>&1 || {
+                cat "index-$mode.log" >&2; exit 1; }
+            test "$(./index-$mode)" = 1000
+            test -s "index-$mode-native/native.c"
+        done
+        grep -q 'tvec index dominated bounds' index-wpo-native/native.c
+        if grep -q 'tvec index dominated bounds' index-no-wpo-native/native.c; then
+            echo 'index proof unexpectedly enabled by --no-wpo' >&2
+            exit 1
+        fi
         cat > scan.ben <<'EOF'
 (defn prefix [features threshold]
   (var i 0)

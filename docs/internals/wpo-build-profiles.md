@@ -182,12 +182,17 @@ vector load available as an integer through compatible arithmetic, indexing
 and stores. It works with inferred, hinted and Spec-selected vectors.
 It defaults off even in production. `--no-wpo` switches it off.
 
-Two further independent, default-off experiments use `--wpo`:
+Three further independent, default-off experiments use `--wpo`:
 
 * `BENDER_WPO_F64_FLOW=1` permits direct scalar double reads only for
   invariant, guarded, owning vectors without foreign NaN payloads. Existing
   range and bounds checks precede this decision. Borrowed storage takes
   the checked path.
+* `BENDER_WPO_VECTOR_INDEX=1` uses a proven integer or a previously
+  checked index in scalar float and double vector loops. A repeated
+  access skips its bounds check only if every incoming path has checked
+  the same receiver and unchanged key. The original numeric slot retains
+  its bits, including negative zero. Loop headers and reentry start fresh.
 * `BENDER_WPO_TABLE_REUSE=1` can reuse a string-key lookup for the next
   matching store in a boxed loop or light frame. Both operand slots must
   survive a region without calls, mutation or polls. The store keeps both
@@ -196,6 +201,12 @@ Two further independent, default-off experiments use `--wpo`:
 
 See the [balanced controls](../benchmarks.md#guarded-vector-reads-and-table-updates)
 for the application costs and check-size execution counts.
+
+To qualify the index pass on macOS ARM64 with Apple Clang and Python 3,
+run `make clean`, `make -j6 NATIVE_EXECUTORS=1 all`, then
+`make NATIVE_EXECUTORS=1 test-wpo-vector-index test-install-aot`.
+The linked check compares FP flags, vector contents, frame slots and poll
+budgets against the VM. The install check builds outside the checkout.
 
 `BENDER_WPO_BUDGET` overrides the scalar selection budget within planner
 limits. The internal `BENDER_WPO_PGO` switch also enables the budget

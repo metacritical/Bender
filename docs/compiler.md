@@ -376,6 +376,11 @@ still needs generic dispatch, which other optimization owns it, or how
 many growth units remain. Enabling notes preserves profile compatibility.
 Use the site counters to check which selected paths actually ran.
 
+With `BENDER_WPO_SITES=1`, the site report records `forward_hits` and
+`forward_misses` at the original tail call. These count committed
+forwards and refusals after entry. A call for which the compiler emitted
+no forwarding executor increments neither counter.
+
 ### Trying the linked AOT machine backends
 
 The AI-authored Stage 1 machine paths are experimental build-time opt-ins
