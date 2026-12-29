@@ -81,7 +81,7 @@ def jit_counts(log, records=None):
     return counts
 
 
-def measure(name, base, rounds):
+def measure(name, base, rounds, array_copy=False):
     base.mkdir()
     layout = name == "update"
     mixed = name == "mixed"
@@ -97,13 +97,15 @@ def measure(name, base, rounds):
                BENDER_AUTO_PGO_MIN_CALLS="1", LC_ALL="C")
     quiet = dict(env, BENDER_NO_PROFILE="1")
     jit = dict(quiet, BENDER_JIT_LOOPS="1", BENDER_JIT_INDEXED="1",
-               BENDER_JIT_VECTOR_UPDATE="1", BENDER_JIT_CAPTURE_BOUND="1")
+               BENDER_JIT_VECTOR_UPDATE="1", BENDER_JIT_CAPTURE_BOUND="1",
+               BENDER_JIT_ARRAY_COPY=str(int(array_copy)))
     off = dict(quiet, BENDER_JIT="off")
     stdin_case = name == "k-nucleotide"
     train_args = ["f64", train] if layout else [] if stdin_case else [train]
     if mixed:
         train_args.extend(["2", "f64", "1"])
-    info = dict(source=digest(source.read_bytes()), training=train_args, builds={}, panels={})
+    info = dict(source=digest(source.read_bytes()), training=train_args, builds={}, panels={},
+                array_copy=array_copy)
     input_path = Path(os.devnull)
     if stdin_case:
         input_path = GAME / "expected/input.1000.fa"
@@ -275,6 +277,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--only", choices=(*CASES, *CONTROLS), action="append")
     parser.add_argument("--blocks", type=int, default=6, help="multiple of six; 0 for verification only")
+    parser.add_argument("--array-copy", action="store_true", help="enable counted array copies in all JIT arms")
     args = parser.parse_args()
     if args.blocks < 0 or args.blocks % 6:
         parser.error("use zero or a positive multiple of six")
@@ -293,7 +296,7 @@ def main():
     failures = []
     for name in args.only or CASES:
         try:
-            result["cases"][name] = measure(name, out / name, args.blocks)
+            result["cases"][name] = measure(name, out / name, args.blocks, args.array_copy)
         except Exception as exc:
             failures.append(name)
             result["cases"][name] = {"error": str(exc)}

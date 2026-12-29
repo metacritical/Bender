@@ -37,6 +37,27 @@ class Evidence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "native counters"):
             list(rows(self.report))
 
+    def test_copy_counts_require_completed_work(self):
+        case = self.report["cases"]["sample"]
+        case["array_copy"] = True
+        for probe in self.probes.values():
+            probe["regions"] = ["direct-copy: entries=0 iterations=0"]
+        probe = self.probes["vm+jit"]
+        probe["regions"] = ["direct-copy: entries=2 iterations=8"]
+        samples = list(rows(self.report))
+        self.assertEqual(samples[6][-3:], (1, 2, 8))
+        case["array_copy"] = False
+        with self.assertRaisesRegex(ValueError, "copy counts"):
+            list(rows(self.report))
+        case["array_copy"] = True
+        for entries, iterations in ((2, 1), (0, 1), (3, 3)):
+            probe["regions"] = [f"direct-copy: entries={entries} iterations={iterations}"]
+            with self.assertRaisesRegex(ValueError, "copy counts"):
+                list(rows(self.report))
+        probe["regions"] = []
+        with self.assertRaisesRegex(ValueError, "copy report"):
+            list(rows(self.report))
+
     def test_incorrect_paired_wins(self):
         self.panel["wins"]["vm+jit vs vm"] = 1
         with self.assertRaisesRegex(ValueError, "paired wins"):

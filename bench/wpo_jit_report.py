@@ -14,7 +14,22 @@ HEADER = ("revision", "case", "layout", "args", "block", "position", "mode", "el
           "unscored_reason", "native_observations", "native_probe_entries", "jit_probe_entries",
           "jit_probe_compiled", "jit_probe_compile_ns", "jit_warmup_matches",
           "jit_seeded_entries", "native_probe_ops", "native_pgo_branch_hits", "joint_probe_jit_entries",
-          "native_probe_retired")
+           "native_probe_retired")
+COPY_HEADER = ("array_copy_enabled", "copy_probe_entries", "copy_probe_iterations")
+
+
+def copy_counts(probe, enabled):
+    packets = [line for line in probe["regions"] if line.startswith("direct-copy:")]
+    if not packets and not enabled:
+        return 0, 0
+    match = re.fullmatch(r"direct-copy: entries=(\d+) iterations=(\d+)", packets[0]) if len(packets) == 1 else None
+    if not match:
+        raise ValueError("missing or malformed array copy report")
+    entries, iterations = map(int, match.groups())
+    if (entries > probe["entries"] or entries > iterations or bool(entries) != bool(iterations)
+            or (entries and not enabled)):
+        raise ValueError("impossible array copy counts")
+    return entries, iterations
 
 
 def validate_jit(probe, context, records=None):
@@ -37,6 +52,11 @@ def rows(report):
             or not re.fullmatch("[a-f0-9]{40}", rev)):
         raise ValueError("incomplete run or inconsistent revision")
     for workload, case in report["cases"].items():
+        has_copy = "array_copy" in case
+        if has_copy and type(case["array_copy"]) is not bool:
+            raise ValueError("invalid array copy switch")
+        if has_copy != ("array_copy" in next(iter(report["cases"].values()))):
+            raise ValueError("mixed report formats")
         builds = case["builds"]
         if (builds["cold"]["accepted"] or builds["static"]["accepted"] or builds["static"]["branch_sites"]
                 or builds["static"]["flags"] != ["--production", "--no-pgo"]
@@ -68,6 +88,12 @@ def rows(report):
                     validate_jit(jit, f"{layout}/{mode}", builds[label]["records"] if "+pgo" in mode else None)
                 if combined:
                     validate_jit(joint, f"{layout}/joint", case["joint_training"]["records"])
+                    if has_copy:
+                        copy_counts(joint, case["array_copy"])
+                extra = ()
+                if has_copy:
+                    counts = copy_counts(jit, case["array_copy"]) if jit else ("", "")
+                    extra = (int(case["array_copy"]), *counts)
                 if work:
                     if any(type(work[k]) is not int or work[k] < 0 for k in (
                             "native_entries", "native_ops", "retired", "branch_hits")):
@@ -94,8 +120,8 @@ def rows(report):
                            i + 1, list(blocks[i]).index(mode) + 1, mode, f"{ms:.6f}", reason,
                            evidence if label == "trained" else "", work.get("native_entries", ""),
                            jit.get("entries", ""), jit.get("compiled", ""), jit.get("compile-ns", ""),
-                           jit.get("matches", ""), jit.get("seeded", ""), work.get("native_ops", ""),
-                            work.get("branch_hits", ""), joint.get("entries", ""), work.get("retired", ""))
+                            jit.get("matches", ""), jit.get("seeded", ""), work.get("native_ops", ""),
+                            work.get("branch_hits", ""), joint.get("entries", ""), work.get("retired", ""), *extra)
             if set(data["median_ms"]) != qualified or set(data["unscored"]) != set(MODES) - qualified:
                 raise ValueError(f"{layout}: unexpected scoring labels")
             expected = {f"{a} vs {b}": sum(row[a] < row[b] for row in blocks)
@@ -112,7 +138,7 @@ def main():
     samples = list(rows(json.loads(args.report.read_text())))
     with args.output.open("x", newline="") as dest:
         writer = csv.writer(dest, lineterminator="\n")
-        writer.writerow(HEADER)
+        writer.writerow(HEADER + (COPY_HEADER if len(samples[0]) > len(HEADER) else ()))
         writer.writerows(samples)
     print(f"Verified {len(samples)} launches, {sum(bool(r[8]) for r in samples)} diagnostic only")
 
