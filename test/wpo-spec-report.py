@@ -4,13 +4,16 @@ import hashlib
 import io
 import json
 from pathlib import Path
-import runpy
+import sys
 import tempfile
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-export = runpy.run_path(str(ROOT / "bench/wpo_spec_report.py"))["export"]
+sys.path.insert(0, str(ROOT / "bench"))
+from wpo_spec_report import export
+from wpo_spec_array_reuse_entry import ArrayReuseEntryReportTest, ArrayReuseEntryWiringTest
+
 MISSING = object()
 PANELS = ("valid", "range", "receiver", "result-f64", "result-array")
 
