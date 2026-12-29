@@ -137,6 +137,13 @@ def clean_environment(out):
     return env
 
 
+def native_mode_flags(flags, enabled):
+    # bender.h enables the tier by default on supported hosts. Clear both
+    # caller definitions before selecting the requested ABI explicitly.
+    selected = '-DBENDER_NATIVE_EXECUTORS' if enabled else '-DBENDER_NO_NATIVE_EXECUTORS'
+    return flags + ['-UBENDER_NATIVE_EXECUTORS', '-UBENDER_NO_NATIVE_EXECUTORS', selected]
+
+
 def run(out, label, argv, env):
     if (out / 'provenance.json').exists():
         frozen = json.loads((out / 'provenance.json').read_text())
@@ -220,15 +227,17 @@ def main():
     seal(out, [runtime_source])
     producer = None
     for mode in ('off', 'on'):
-        mode_flags = flags + ['-UBENDER_NATIVE_EXECUTORS']
-        if mode == 'on':
-            mode_flags += ['-DBENDER_NATIVE_EXECUTORS']
+        enabled = mode == 'on'
+        mode_flags = native_mode_flags(flags, enabled)
+        abi_mismatch = (
+            '!defined(BENDER_NATIVE_EXECUTORS) || defined(BENDER_NO_NATIVE_EXECUTORS)' if enabled
+            else 'defined(BENDER_NATIVE_EXECUTORS) || !defined(BENDER_NO_NATIVE_EXECUTORS)'
+        )
         abi = out / (mode + '-abi.c')
         abi.write_text('#include "' + str(ROOT / 'test/native-pure-fallback-abi.h') + '"\n'
                        '#include <assert.h>\n#include <stdio.h>\n'
-                       + ('#ifndef' if mode == 'on' else '#ifdef')
-                       + ' BENDER_NATIVE_EXECUTORS\n#error native ABI mismatch\n#endif\n'
-                       + '#ifdef BENDER_NATIVE_LEAF_OBSERVE_TEST\n#error production seam enabled\n#endif\n'
+                       f'#if {abi_mismatch}\n#error native ABI mismatch\n#endif\n'
+                       '#ifdef BENDER_NATIVE_LEAF_OBSERVE_TEST\n#error production seam enabled\n#endif\n'
                        + 'int main(void) { const size_t local[] = PURE_FALLBACK_ABI_VALUES;\n'
                        + 'for (size_t i=0; i<sizeof(local)/sizeof(*local); i++) {\n'
                        + 'assert(local[i] == pure_fallback_runtime_abi[i]); printf("%zu ", local[i]); }\n'
@@ -266,7 +275,7 @@ def main():
                 cli, out, json.loads(membership.read_text())['artifact_root']], env)
         native_flag = '-DPURE_NATIVE_C="' + producer['native'] + '/native.c"'
         case_env = dict(env, BENDER_NO_PROFILE='1', BENDER_GC_ARENA='1')
-        if mode == 'on':
+        if enabled:
             case_env['BENDER_NATIVE_EXECUTORS'] = '1'
         for name, fixture in FIXTURES.items():
             binary = out / (mode + '-' + name)
