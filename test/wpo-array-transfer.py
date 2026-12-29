@@ -47,7 +47,7 @@ def executor_sites(generated):
         if not start or not end:
             raise RuntimeError(f"{generated}: missing boxed executor for {name}")
         counts[name] = body.count(MARKER)
-    return native.count(MARKER), counts, ids["copy-in"]
+    return native.count(MARKER), counts, ids["copy-in"], ids["copy-call"]
 
 
 def qualify(work):
@@ -124,7 +124,7 @@ def qualify(work):
         generated = work / f"{label}-native"
         native = generated / "native.c"
         launcher = output.with_suffix(".c")
-        total, counts, copy_in = executor_sites(generated)
+        total, counts, copy_in, copy_call = executor_sites(generated)
         if label == "on":
             wanted = dict.fromkeys(EXPECTED_SITES, 1) | {"shifted-copy": 0}
             if total != len(EXPECTED_SITES) or counts != wanted:
@@ -142,6 +142,9 @@ def qualify(work):
         full_barrier = work / "full-barrier"
         link(full_barrier, launcher, native, "-DBENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE=1")
         compare(full_barrier, "full-barrier")
+        census = work / "census"
+        link(census, launcher, native, "-DBENDER_NATIVE_RETIRE_CENSUS=1")
+        compare(census, "census")
 
         # The normal archive does not export the commit-probe PUT ABI.
         # Compile the real generated source in that mode and check that
@@ -153,7 +156,11 @@ def qualify(work):
 
         seam = work / "seam"
         run(*cc, *flags, "-I", generated, f"-DARRAY_TRANSFER_CODE=nx_{copy_in}_code",
+            "-DBENDER_WPO_ARRAY_TRANSFER_RETIRE_TEST",
+            "-DBENDER_NATIVE_RETIRE_CENSUS=1", f"-DARRAY_CALL_CODE=nx_{copy_call}_code",
+            f"-DARRAY_CALL_RETIRED=nx_{copy_call}_retired",
             C_FIXTURE, *bind, "-o", seam)
+        probe(run(seam, FIXTURE, "full-frame"), "C differential", "full-frame", minimum=3, maximum=3)
         for case in ("overlap", "room", "room-exact"):
             probe(run(seam, FIXTURE, case), "C differential", case)
 

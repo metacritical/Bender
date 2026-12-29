@@ -418,10 +418,12 @@ static inline int nx_checkint(Bender x) {
                              (pc0-module) (dyn :native-linked-fill-site) (not (empty? strips)) (not (empty? loop-strips)) (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION"))]))
       (require (string (with-dyns [:current-file scalar-loop-source] (module/expand-path "loop-executor-table-reuse.ben" ":cur:/:all:")))))))
   (def reuse-plan (if reuse-module (((reuse-module 'plan) :value) d)))
-  (def copies (if (= "1" (os/getenv "BENDER_WPO_JIT_COPY"))
+  (def copy-file (if (= "1" (os/getenv "BENDER_WPO_JIT_COPY")) "loop-executor-jit-copy.ben"
+                   (if (not store-gc-sensitive) (if (= "1" (os/getenv "BENDER_WPO_ARRAY_TRANSFER")) "loop-executor-array-transfer.ben"))))
+  (def copies (if copy-file
     (if (not (find identity [main machine-frame numeric-sum? numeric-loop? tuple-read? tuple-dot? scalar-region sealed-guard sites?
                              (pc0-module) reuse-plan (dyn :native-linked-fill-site) (if machine-spans (not (empty? machine-spans))) (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION"))]))
-      ((((require (string (with-dyns [:current-file scalar-loop-source] (module/expand-path "loop-executor-jit-copy.ben" ":cur:/:all:")))) 'plan) :value) out id d))))
+      ((((require (string (with-dyns [:current-file scalar-loop-source] (module/expand-path copy-file ":cur:/:all:")))) 'plan) :value) out id d))))
   (def function-start (length b))
   (def function-head (string (if split "" "static ") "BenderNativeStep " entry "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {"))
   (def body-start (+ function-start (length function-head)))

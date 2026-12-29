@@ -24,6 +24,7 @@ test-wpo-spec: $(NATIVE_TEST_RUNTIME)
 .PHONY: test-wpo-spec-names bench-wpo-spec-names test-wpo-spec-report
 test-wpo-spec-report:
 	$(PYTHON) -B test/wpo-spec-report.py
+	$(PYTHON) -B bench/test_wpo_storage_array_transfer.py
 	$(PYTHON) -B bench/test_wpo_range_guards.py
 	$(PYTHON) -B bench/test_wpo_prefix_guards.py
 	$(PYTHON) -B bench/test_wpo_guard_report.py
@@ -81,6 +82,11 @@ test-wpo-nested-induction: $(NATIVE_TEST_RUNTIME)
 test-wpo-array-induction: test-wpo-spec-report $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	$(BENDER_TARGET) --no-jit test/suite-wpo-array-induction.ben
 	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-array-induction.py $(if $(NATIVE_COMMIT_PROBE),--commit-probe)
+
+.PHONY: test-wpo-array-transfer
+test-wpo-array-transfer: test-wpo-spec-report $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-array-transfer.ben
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-array-transfer.py
 
 .PHONY: test-wpo-array-reuse
 test-wpo-array-reuse: test-wpo-spec-report $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
@@ -164,6 +170,7 @@ WPO_TOOLS+=tools/wpo/early-c-emit.ben tools/wpo/early-c-pair.ben tools/wpo/early
 WPO_TOOLS+=tools/wpo/early-representation.ben tools/wpo/early-representation-cut.ben
 WPO_TOOLS+=tools/wpo/slot-types.ben
 WPO_TOOLS+=tools/wpo/slot-storage.ben
+WPO_TOOLS+=tools/wpo/array-transfer.ben
 WPO_TOOLS+=tools/wpo/physical-scan.ben
 WPO_TOOLS+=tools/wpo/early-machine.ben tools/wpo/early-machine-contract.ben tools/wpo/early-machine-live.ben
 WPO_TOOLS+=tools/wpo/physical-cfg.ben

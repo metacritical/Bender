@@ -187,6 +187,13 @@ EOF
         BENDER_WPO_PAIR_COUNT=1 "$prefix/bin/bender" --no-jit -e '
           (import ./tools/jit-executor-unit :as unit :exit true)
           (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))'
+        BENDER_WPO_ARRAY_TRANSFER=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/loop-executor :as lx :exit true)
+          (import ./tools/jit-executor-unit :as unit :exit true)
+          (def d (disasm (fn [src dst]
+            (def n (length dst)) (for i 0 n (put dst i (src i))) dst)))
+          (assert (string/find "/* WPO array transfer */" (lx/emit 7 d)))
+          (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))'
         BENDER_WPO_JIT_COPY=1 "$prefix/bin/bender" --no-jit -e '
           (import ./tools/loop-executor :as lx :exit true)
           (def d (disasm (fn [src dst]

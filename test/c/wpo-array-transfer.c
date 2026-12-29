@@ -64,6 +64,29 @@ static void insufficient_room(BenderFunction *fn, int budget) {
         assert(bender_unwrap_integer(dst->data[i]) == (i < budget ? 7 + i : -1));
 }
 
+/* The fused container read does not push. An active frame may end exactly
+ * at capacity, even though an ordinary push would need to grow the stack. */
+static void full_frame(BenderFunction *fn) {
+    BenderArray *src = numbers(3, 7, 1);
+    BenderArray *dst = numbers(3, -1, 0);
+    BenderFiber *fiber = make_fiber(fn, dst, src);
+    assert(bender_native_register(fn, &ARRAY_CALL_CODE));
+    int32_t capacity = fiber->capacity;
+    fiber->capacity = fiber->stacktop;
+    BenderNativePollView view = {0};
+    assert(bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION, sizeof(view), &view));
+    *view.quantum = 1;
+    *view.remaining = 7;
+    uint32_t *pc = fn->def->bytecode;
+    BenderNativeStep result = ARRAY_CALL_CODE.execute(fiber, fn->def, &pc);
+    fiber->capacity = capacity;
+    *view.quantum = 0;
+    assert(result == BENDER_NATIVE_VM && pc == fn->def->bytecode + 7);
+    assert(*view.remaining == 1);
+    for (int i = 0; i < 3; i++) assert(bender_unwrap_integer(dst->data[i]) == 7 + i);
+    for (int k = 1; k <= 6; k++) assert(ARRAY_CALL_RETIRED[k] == (k <= 2 ? 4 : 3));
+}
+
 int main(int argc, char **argv) {
     assert(argc == 3 && !bender_init());
     FILE *source = fopen(argv[1], "rb");
@@ -81,7 +104,10 @@ int main(int argc, char **argv) {
     assert(bender_resolve(env, bender_csymbol("copy-in"), &binding));
     BenderFunction *fn = bender_unwrap_function(binding);
 
-    if (!strcmp(argv[2], "overlap")) {
+    if (!strcmp(argv[2], "full-frame")) {
+        assert(bender_resolve(env, bender_csymbol("copy-call"), &binding));
+        full_frame(bender_unwrap_function(binding));
+    } else if (!strcmp(argv[2], "overlap")) {
         overlap(fn, 0);
         overlap(fn, 1);
     } else if (!strcmp(argv[2], "room")) {

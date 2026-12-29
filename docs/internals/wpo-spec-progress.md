@@ -105,6 +105,58 @@ The vector replay check supplies a saved `:f64` argument to the named
 reference, and requires the instrumented guarded loop to execute.
 The saved data does not participate in compiler inference.
 
+## Counted transfers between ordinary arrays
+
+The AI-authored `BENDER_WPO_ARRAY_TRANSFER=1` experiment recognizes a
+counted loop with an increasing unit index, a callable-array, `in` or
+`get` read and a `put` at that same index. Slot SSA must prove the
+induction recurrence, the exact read feeding the store, stable receiver
+and bound versions, an empty argument stack and no entry into the body
+from another edge. The proof uses original bytecode, independent of
+function names or annotations.
+
+At the loop header, the linked executor checks that between 1 and 128
+iterations remain. The endpoints must be exact, nonnegative int32 values
+and the final index must be legal for `put`. Both operands must be arrays
+with sufficient elements. A self-copy is allowed; separate arrays must
+have disjoint backing ranges. The helper scans the source tags before any
+change. Only normal binary64 values and signed zeros qualify. No store
+can grow the destination, add a GC edge or trigger a collection. Forced
+deoptimization, full barriers, commit probes and insufficient poll room
+leave the original paths available.
+
+An `in` or `get` iteration needs one backedge poll. A callable read also
+needs one call poll. The reservation covers at most 256 polls. The
+callable array uses the VM's in-slot key and can run with `stacktop`
+equal to capacity, subject to the separate `maxstack` check. Success
+publishes the last value, updated index, false comparison and last store
+PC, then charges the polls. The comparison wins
+when the read and flag share a slot. An earlier refusal can still allow a
+shorter suffix on re-entry. The switch defaults off. `--no-wpo` clears
+it; the explicit linked JIT copy experiment takes priority if requested.
+
+Ordinary retirement census builds also bypass transfers because the
+boxed fallback omits credits for these instructions. Only the linked
+test defines `BENDER_WPO_ARRAY_TRANSFER_RETIRE_TEST` to verify that a
+committed batch credits each original instruction, including the final
+comparison and branch. These counts cover the batch alone. The benchmark
+uses a separate copied-element counter and times uninstrumented binaries.
+
+On macOS ARM64 with Apple Clang and Python 3.9+, from a clean checkout
+with a fresh external output directory:
+
+```sh
+python3 -B test/wpo-spec-clean.py --array-transfer --measure --out ../transfer-run
+python3 -B bench/wpo_spec_report.py --array-transfer ../transfer-run ../transfer.csv
+make NATIVE_EXECUTORS=1 test-install-aot
+```
+
+The runner cleans and rebuilds, runs `test-wpo-array-transfer` and uses
+eight balanced blocks per input size. It checks the unchanged Fannkuch
+program and C peer against both reference outputs. Probe and timed C
+must agree in each WPO arm. The verifier requires 35,280 copied elements
+at size 7 and 36,288,000 at size 10 when enabled, and zero when disabled.
+
 ## Scheduler checks in call-free array loops
 
 With `BENDER_WPO_LOOP_ARRAY=1`, the independent opt-in
