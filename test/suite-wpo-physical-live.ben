@@ -1,0 +1,93 @@
+# AI-authored live checks. For native x86-64 Linux/macOS, run from repo root
+# with an executor-enabled NANBOX64 VM and its matching build headers:
+# BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD=build BENDER_NATIVE_FORCE_DEOPT=0 \
+#   ./build/bender --no-jit test/suite-wpo-physical-live.ben
+# Repeat with BENDER_NATIVE_FORCE_DEOPT=1 to require every native attempt to
+# refuse and replay the VM. The SysV loader uses /usr/bin/clang. On Apple
+# silicon, use an x86-64 Bender executable under Rosetta and its headers.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-plan :as plan)
+(import ../tools/wpo/early-live :as live)
+(import ../tools/wpo/early-tier :as tier)
+(start-suite)
+(def backend (when (has-value? [:macos :linux] (os/which))
+               (case (os/arch) :aarch64 :arm64 :x64 :sysv-x64 nil)))
+(def arm-option "BENDER_WPO_MACHINE_ARM64")
+(def sysv-option "BENDER_WPO_MACHINE_SYSV")
+(def [switch other-switch] (get {:sysv-x64 [sysv-option arm-option]} backend [arm-option sysv-option]))
+(def previous (os/getenv switch))
+(def previous-other (os/getenv other-switch))
+(def select-source "(fn [p a b] (if p (+ a b) (- b a)))")
+(def spill-source
+  (string "(fn [x] "
+    #@(map |(string "(def t" $ " (* x " (inc $) "))") (range 22))
+    (reduce (fn [lhs i] (string "(+ " lhs " t" i ")")) "t0" (range 1 22)) ")"))
+(defn bits [x] (string (buffer/push-float64 @"" :be x)))
+(os/setenv switch "0")
+(os/setenv other-switch "1")
+(def legacy (plan/build select-source [] []))
+(assert (legacy :ok))
+(assert (nil? (get-in legacy [:guards :physical])))
+(os/setenv other-switch previous-other)
+(os/setenv switch "1")
+(def choose (plan/build select-source [] []))
+(def spill (plan/build spill-source [] []))
+(assert (and (choose :ok) (spill :ok)))
+(assert (= backend (get-in choose [:guards :physical :backend])))
+(when backend
+  (assert (not= (legacy :key) (choose :key)))
+  (assert (= [:boxed :number :number] (get-in choose [:guards :physical :selection :signature :args])))
+  (assert (pos? (get-in spill [:guards :physical :selection :spills])))
+  (assert (= (get {:arm64 0 :sysv-x64 8} backend) (% (get-in spill [:guards :physical :selection :frame-bytes]) 16)))
+  (def spill-instructions (get {:arm64 ["str d" "ldr d"] :sysv-x64 ["movq %xmm" "(%rsp), %xmm"]} backend))
+  (assert (all |(string/find $ (spill :c)) spill-instructions)))
+(each source ["(fn [a] (+ a 1.25))" "(fn [a] (var i 0) (while (< i a) (set i (+ i 1))) i)"
+              "(fn [a] (band a 7))"]
+  (def alternative (plan/build source [] []))
+  (assert (and (alternative :ok) (nil? (get-in alternative [:guards :physical]))))
+  (assert (not= :sysv-x64 (get-in alternative [:guards :loop :backend]))))
+(when (and backend (os/getenv "BENDER_MACHINE_BUILD"))
+  (def headers (os/realpath (os/getenv "BENDER_MACHINE_BUILD")))
+  (def scratch (fresh-root "physical-live"))
+  (array/push scratch-roots scratch)
+  (defn directory [name]
+    (def dir (string scratch "/" name))
+    (assert (os/mkdir dir))
+    (os/chmod dir 8r700)
+    dir)
+  (def forced (= "1" (os/getenv "BENDER_NATIVE_FORCE_DEOPT")))
+  (defn exercise [name source artifact samples]
+    (def ref ((artifact :reference)))
+    (def t (tier/open-tier source [] [] 0 (directory name) headers))
+    (assert (= backend (t :backend)))
+    (each args samples
+      (gccollect)
+      (assert (= (bits (apply ref args)) (bits ((t :invoke) args)))))
+    (def counts ((t :stats)))
+    (assert (nil? (counts :failure)) (string/format "%s live installation: %j" name counts))
+    (assert (= (if forced 0 (length samples)) (counts :native)))
+    (assert (= (if forced (length samples) 0) (counts :misses)))
+    ((t :invalidate)))
+  (exercise "choose" select-source choose
+            [[false 4 7] [nil 3 -2] [0 -0.0 -0.0] [:ok 0x1p-1022 0x1p-1022]])
+  (exercise "spill" spill-source spill [[3] [-0.0] [0x1p-1022] [-0.25]])
+  (def ref ((choose :reference)))
+  (def other (((plan/build "(fn [p a b] (if p (- a b) (+ b a)))" [] []) :reference)))
+  (each [name f] [["stale" other] ["valid" ref]]
+    (def installed (live/install choose (directory name) headers f))
+    (assert (installed :ok))
+    (def handle (installed :handle))
+    (defn attempt [args] (live/invoke handle (choose :key) args))
+    (assert (= :guard ((attempt [true :oops 1]) :reason)))
+    (assert (= :guard ((attempt [true math/nan 1]) :reason)))
+    (assert (= :guard ((attempt [true math/inf (- math/inf)]) :reason)))
+    (assert (= :guard ((attempt [true 3]) :reason)))
+    (gccollect)
+    (assert (= (and (= f ref) (not forced)) ((attempt [true 3 1]) :ok)))
+    (debug/profile-start :wpo-vm)
+    (def profiled (attempt [true 3 1]))
+    (debug/profile-stop)
+    (assert (= :guard (profiled :reason)))
+    (live/invalidate handle)))
+(os/setenv switch previous)
+(end-suite)

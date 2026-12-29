@@ -1,0 +1,60 @@
+# AI-authored linked fixture. No hints. tvec/from takes a dynamic kind;
+# existing double-array constructor propagation cannot select a layout.
+(import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+
+(defn bump [v key n]
+  (var i 0)
+  (while (< i n)
+    (put v key (+ (in v key) 1))
+    (++ i))
+  i)
+
+(s/fdef bump :args (s/cat :v (s/tvec :f64) :key (t/integers 0 3) :n int?)
+        :ret int? :ensures (fn [_ _] (error "postcondition executed during normal calls")))
+
+(defn parity-sum [v n]
+  (var i 0)
+  (var total 0)
+  (while (< i n)
+    (+= total (band (length v) 1))
+    (++ i))
+  total)
+(s/fdef parity-sum :args (s/tuple (s/tvec :f64) int?) :ret int?)
+
+(defn twice [x] (+ x x))
+(s/fdef twice :args (s/tuple (t/integers -8 8)) :ret int?
+        :ensures (fn [[x] value] (= (* 2 x) value)))
+
+(defn run [n]
+  (def v (tvec/from :f64 [0 0 0 0 0]))
+  (assert (= n (bump v 2 n)))
+  (assert (= n (in v 2)))
+  (print n " " (in v 2)))
+
+(defn main [& argv]
+  (if (> (length argv) 1)
+    (run (scan-number (in argv 1)))
+    (do
+      (run 200000)
+      (assert (= :bounded ((t/verify twice) :evidence)))
+      (def v (tvec/from :f64 [0 0 0 0 0]))
+      (assert (= 23 (parity-sum v 23)))
+      (bump v 4 19)
+      (bump v -0.0 5)
+      (assert (= 19 (in v 4)))
+      (assert (= 5 (in v 0)))
+      (assert (not (first (protect (bump v 0.5 2)))))
+      (assert (not (first (protect (bump v 5 2)))))
+      (def short (tvec/from :f64 [0]))
+      (assert (= 0 (bump short 3 0)))
+      (assert (not (first (protect (bump short 3 1)))))
+      (bump short 0 4)
+      (assert (= 4 (in short 0)))
+      (each other [@[0 0 0 0] (float-array 4) (int-array 4)]
+        (bump other 1 123)
+        (assert (= 123 (in other 1))))
+      (gccollect)
+      (assert (s/contract bump))
+      (print "fallback ok"))))
+(os/exit (do (main #@(dyn :args)) 0))

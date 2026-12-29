@@ -1,0 +1,234 @@
+# AI-authored plan and native differential checks. Run from the repo root:
+# BENDER_MACHINE_BUILD=<x86-64 NANBOX64 build with libbender.a and bender.h> \
+#   <host Bender> --no-jit test/suite-wpo-physical-sysv.ben
+# Set CC to Clang (defaults to clang). Native execution needs x86-64 Linux
+# or macOS (including Rosetta); without BENDER_MACHINE_BUILD, run plan checks.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/physical-cfg :as physical)
+(import ../tools/wpo/physical-sysv :as sysv)
+(import ../tools/wpo/early-machine-c :as portable)
+(import ../tools/wpo/early-machine-contract :as contract)
+(import ../tools/wpo/early-verify :as verify)
+(start-suite)
+
+(defn checked [result]
+  (unless (result :ok) (error (describe result)))
+  result)
+
+(defn abi [args]
+  {:abi :private-ssa
+   :args (tuple #@(map (fn [kind i] [kind [:arg i]]) args (range (length args))))
+   :result [:number :result]})
+
+(defn captured-plan [source args &opt budget target]
+  (def env (make-env))
+  (put env :wpo-ssa @[])
+  (def thunk (compile (parse source) env "machine-sysv.ben"))
+  (unless (function? thunk) (error (describe thunk)))
+  (def graph (find |(= [0] ($ :path)) (env :wpo-ssa)))
+  (when (graph :refusal) (error (describe graph)))
+  (def rows (graph :values))
+  (defn storage [row]
+    (def {:op op :type value-type :args inputs} row)
+    (cond
+      (contract/control? op) nil
+      (= :param op) (args (row :index))
+      (or (= :bind op) (= :read op) (= :move op)) (storage (rows (first inputs)))
+      (or (has-value? [:number :any] value-type) (number? (row :literal))) :number
+      :boxed))
+  (def numeric @{})
+  (each row rows
+    (when (verify/binary? (row :op)) (put numeric (row :id) true)))
+  (physical/plan graph (map storage rows) {:entry (abi args) :numeric-ops numeric}
+                 (or target :sysv-x64) {} budget))
+
+(defn emit [name plan]
+  (checked (sysv/emit (checked plan) (string "bender_ssa_sysv_" name))))
+
+(def leaf-source "(fn [x y z w] (/ (+ (* x y) z) w))")
+(def leaf-plan (checked (captured-plan leaf-source [:number :number :number :number])))
+(def leaf (emit "leaf" leaf-plan))
+(assert (= (leaf :frame-bytes) (get-in leaf-plan [:allocation :stack-bytes])))
+(assert (< (string/find "movq %xmm1, %xmm2" (leaf :assembly))
+           (string/find "movq %xmm0, %xmm1" (leaf :assembly)))
+        "move the old XMM1 argument before overwriting it")
+(def constant-source "(fn [] -0.0)")
+(def constant (emit "constant" (captured-plan constant-source [])))
+(def compare-source `
+  (fn [a b]
+    (+ (+ (+ (if (< a b) 1 0) (if (= a b) 2 0))
+          (+ (if (> a b) 4 0) (if (<= a b) 8 0)))
+       (+ (if (>= a b) 16 0) (if (not= a b) 32 0))))
+`)
+(def comparisons (emit "comparisons" (captured-plan compare-source [:number :number])))
+(assert (string/find "ucomisd " (comparisons :assembly)))
+(assert (nil? (string/find "%sil" (comparisons :assembly))) "dead comparison flags feed branches directly")
+
+(def stack-only {:gp 0 :fp 0})
+(defn row [id block op value-type args &opt fields]
+  (merge {:id id :block block :op op :type value-type :args args :pc id :line 1 :column 1}
+         (or fields {})))
+
+# Reversing parameter IDs creates a real incoming XMM1/XMM2 cycle. At
+# division the live LHS cannot be overwritten, so the result reuses the RHS.
+(def alias-source "(fn [a b c] (- (+ (/ a b) a) c))")
+(def alias-graph
+  {:path [0] :blocks [{:id 0 :succ []}]
+   :values [(row 0 0 :param :number [] {:index 2})
+            (row 1 0 :param :number [] {:index 1})
+            (row 2 0 :param :number [] {:index 0})
+            (row 3 0 :div :number [2 1])
+            (row 4 0 :add :number [3 2])
+            (row 5 0 :sub :number [4 0])
+            (row 6 0 :return :bottom [5])]})
+(def alias-leaf
+  (emit "alias" (physical/plan alias-graph [:number :number :number :number :number :number nil]
+                 {:entry (abi [:number :number :number]) :numeric-ops {3 true 4 true 5 true}}
+                 :sysv-x64 {})))
+(assert (string/find "movq %xmm2, %xmm8" (alias-leaf :assembly)) "break the incoming register cycle")
+(assert (string/find "divsd %xmm2, %xmm0" (alias-leaf :assembly)) "protect the RHS until division")
+
+# A successor reads the same predicate as its predecessor. The first
+# comparison must materialize a Boolean that survives the first branch.
+(def reused-source "(fn [a b] (def p (< a b)) (if p (if p a b) b))")
+(def reused-graph
+  {:path [0] :blocks [{:id 0 :succ [1 2]} {:id 1 :succ [3 4]} {:id 2 :succ []}
+                     {:id 3 :succ []} {:id 4 :succ []}]
+   :values [(row 0 0 :param :number [] {:index 0})
+            (row 1 0 :param :number [] {:index 1})
+            (row 2 0 :lt :boolean [0 1])
+            (row 3 0 :branch :bottom [2])
+            (row 4 1 :branch :bottom [2])
+            (row 5 2 :return :bottom [1])
+            (row 6 3 :return :bottom [0])
+            (row 7 4 :return :bottom [1])]})
+(def reused-plan
+  (checked (physical/plan reused-graph [:number :number :boxed nil nil nil nil nil]
+             {:entry (abi [:number :number]) :numeric-ops {2 true}} :sysv-x64 {} stack-only)))
+(def reused (emit "reused" reused-plan))
+(assert (string/find "setb %sil" (reused :assembly)))
+
+# Two phis must read the original operands on both edges. One boxes a
+# number; the other can miss while unboxing. The result can miss too.
+(def copies-source "(fn [condition a b] (if condition (- a b) (- b a)))")
+(def copies-graph
+  {:path [0] :blocks [{:id 0 :succ [1 2]} {:id 1 :succ [3]} {:id 2 :succ [3]} {:id 3 :succ []}]
+   :values [(row 0 0 :param :any [] {:index 0})
+            (row 1 0 :param :number [] {:index 1})
+            (row 2 0 :param :number [] {:index 2})
+            (row 3 0 :branch :bottom [0])
+            (row 4 1 :jump :bottom [])
+            (row 5 2 :jump :bottom [])
+            (row 6 3 :phi :number [1 2] {:preds [1 2]})
+            (row 7 3 :phi :number [2 1] {:preds [1 2]})
+            (row 8 3 :sub :number [6 7])
+            (row 9 3 :return :bottom [8])]})
+(def copies-storage [:boxed :number :boxed nil nil nil :boxed :number :number nil])
+(def copies-options {:entry (abi [:boxed :number :boxed])
+                     :unboxes {[7 0] true [8 0] true} :numeric-ops {8 true}})
+(def copies (emit "copies" (physical/plan copies-graph copies-storage copies-options :sysv-x64 {} stack-only)))
+
+# Keep 22 numeric producers live, and exhaust the incoming XMM bank.
+(def spill-source
+  (string "(fn [" (string/join (map |(string "a" $) (range 10)) " ") "]"
+    #@(map (fn [i] (string "(def t" i " (* a" (% i 10) " " (+ i 1.25) "))")) (range 22))
+    (reduce (fn [left i] (string "(+ " left " t" i ")")) "t0" (range 1 22)) ")"))
+(def spill-plan (checked (captured-plan spill-source (array/new-filled 10 :number))))
+(def spill (emit "spill" spill-plan))
+(assert (> (get-in spill-plan [:allocation :spills]) 0))
+
+# %rdi is reserved for the status pointer. The fourth/fifth boxed args
+# overlap allocator registers (%r8/%r9); overflow GP and XMM args interleave.
+(def mixed-source `
+  (fn [b0 a0 b1 a1 b2 a2 b3 a3 b4 a4 b5 a5 b6 a6 b7 a7 b8 a8 b9 a9]
+    (+ (+ (if b0 a0 a5) (if b1 a1 (- 0 a6)))
+       (+ (+ (if b3 a3 a7) (if b4 a4 a8))
+          (+ (if b5 a9 a2) (if b9 a8 a9)))))
+`)
+(def mixed-plan (checked (captured-plan mixed-source (map |(if (even? $) :boxed :number) (range 20)))))
+(def mixed (emit "mixed" mixed-plan))
+(assert (= (mixed :frame-bytes) (get-in mixed-plan [:allocation :stack-bytes])))
+
+(assert (= leaf (emit "leaf" leaf-plan)))
+(assert (= leaf (emit "leaf" (assoc leaf-plan :liveness {:forged true}))))
+(assert (= :machine-sysv-symbol ((sysv/emit leaf-plan "bender_ssa_sysv_bad;") :reason)))
+(assert (= :machine-sysv-target ((sysv/emit (captured-plan constant-source [] nil :arm64)) :reason)))
+(assert (= :machine-sysv-physical ((sysv/emit (assoc-in leaf-plan [:allocation :stack-bytes] 65536)) :reason)))
+(def entry-path [:cfg :blocks 0 :instructions 0])
+(def forged (assoc-in leaf-plan [#@entry-path :after 0 :to :reg] :xmm15))
+(assert (= :machine-sysv-physical ((sysv/emit forged) :reason)))
+(def leaf-instructions (get-in leaf-plan [:cfg :blocks 0 :instructions]))
+(def multiply (find |(= :mul ((leaf-instructions $) :op)) (range (length leaf-instructions))))
+(def forged-scratch (assoc-in leaf-plan [:cfg :blocks 0 :instructions multiply :scalar :output] :xmm8))
+(assert (= :machine-sysv-physical ((sysv/emit forged-scratch) :reason)))
+(def forged-origin (assoc-in leaf-plan [:cfg :blocks 0 :instructions multiply :origin :inline-path] [1]))
+(assert (= :machine-c-inline ((sysv/emit forged-origin) :reason)))
+(def forged-recovery (assoc-in leaf-plan [:cfg :blocks 0 :instructions multiply :recovery] {:pc 1}))
+(assert (= :machine-c-recovery ((sysv/emit forged-recovery) :reason)))
+(def forged-cycle
+  (-> reused-plan
+      (assoc-in [:cfg :blocks 4 :succ] [1])
+      (assoc-in [:cfg :blocks 4 :instructions 0 :targets] [1])
+      (assoc-in [:cfg :blocks 4 :instructions 0 :op] :jump)
+      (assoc-in [:cfg :blocks 4 :instructions 0 :uses] [])))
+(def cycle-result (sysv/emit forged-cycle))
+(assert (= :machine-c-cycle (cycle-result :reason)) (string/format "unpolled cycle: %j" cycle-result))
+(def nan-graph
+  {:path [0] :blocks [{:id 0 :succ []}]
+   :values [(row 0 0 :const :number [] {:literal (/ 0 0)})
+            (row 1 0 :return :bottom [0])]})
+(def nan-plan (checked (physical/plan nan-graph [:number nil] {:entry (abi [])} :sysv-x64 {})))
+(assert (= :machine-sysv-nan-literal ((sysv/emit nan-plan) :reason)))
+(def with-poll
+  (checked (physical/plan copies-graph copies-storage
+             (assoc copies-options :polls {[1 3] 4} :poll-abi {:abi :deferred-vm-poll :clobbers []})
+             :sysv-x64 {2 0})))
+(assert (= :machine-sysv-safepoint ((sysv/emit with-poll) :reason)))
+
+(when-let [build (os/getenv "BENDER_MACHINE_BUILD")]
+  (assert (and (has-value? [:macos :linux] (os/which))
+               (or (= :x64 (os/arch))
+                   (and (= :macos (os/which)) (= :aarch64 (os/arch)))))
+          "native differential needs x86-64 Linux or macOS")
+  (def scratch (fresh-root "bender-physical-sysv"))
+  (array/push scratch-roots scratch)
+  (def artifacts [leaf constant alias-leaf comparisons reused copies spill mixed])
+  (def sources [leaf-source constant-source alias-source compare-source reused-source copies-source
+                spill-source mixed-source])
+  (def files (map (fn [artifact]
+                    (def path (string scratch "/" (artifact :symbol) ".c"))
+                    (spit path (artifact :c))
+                    path)
+                  artifacts))
+  (spit (string scratch "/fixture.h")
+    (string portable/context-c
+            #@(map |(string "extern int " ($ :symbol)
+                           "(const BenderSsaMachineContext *, Bender, int32_t, const Bender *, double *, int32_t *);\n")
+                   artifacts)
+            "static const char *fixture = "
+            (string/format "%q" (string "(tuple " (string/join sources " ") ")")) ";\n"))
+  (def cc (os/getenv "CC" "clang"))
+  (def arch (if (= :macos (os/which)) ["-arch" "x86_64"] []))
+  (def flags [cc #@arch #@(leaf :cflags) "-O2" "-Wall" "-Wextra" "-Werror" "-UNDEBUG"
+              (string "-I" build) (string "-I" scratch)])
+  (def libs [(string build "/libbender.a") "-lm" "-ldl" "-lpthread"])
+  (def executable (string scratch "/compare"))
+  (def status (os/execute [#@flags #@files "test/c/wpo-physical-sysv.c" #@libs "-o" executable] :p))
+  (assert (= 0 status) "assemble and link actual SysV code")
+  (when (= 0 status)
+    (os/setenv "BENDER_JIT" "off")
+    (os/setenv "BENDER_NATIVE_EXECUTORS" "0")
+    (assert (= 0 (os/execute [executable] :p)) "guarded x86-64 code matches the VM"))
+  (def fallback (string scratch "/fallback"))
+  (def fallback-status
+    (os/execute [#@flags "-U__SSE2__" "-DSSA_SYSV_TEST_FALLBACK" (first files)
+                 "test/c/wpo-physical-sysv.c" #@libs "-o" fallback] :p))
+  (assert (= 0 fallback-status) "compile without an eligible assembly target")
+  (when (= 0 fallback-status)
+    (assert (= 0 (os/execute [fallback] :p)) "an unsupported build always misses"))
+  (def diagnostic (string scratch "/fast-math.err"))
+  (with [err (file/open diagnostic :w)]
+    (assert (not= 0 (os/execute [#@flags "-ffast-math" "-fsyntax-only" (first files)] :p {:err err}))))
+  (assert (string/find "requires strict floating-point semantics" (string (slurp diagnostic)))))
+
+(end-suite)

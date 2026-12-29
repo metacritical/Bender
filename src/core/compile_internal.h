@@ -34,7 +34,7 @@
 #define BENDER_COMPILE_INTERNAL_H
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "compile.h"
 #endif

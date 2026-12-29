@@ -683,12 +683,17 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
         (out "#endif")))
   (out iter ":;")
   (if (p :vector) ((typed-fn "native-loop-strip-vector.ben" 'emit-call) out p (p :vector) tag))
+  # AI-authored: only replace a complete checked run in this strip variant.
+  (def machine (if (dyn :native-machine-strips) ((dyn :native-machine-strips) p targets local)))
   (set pc h)
   (while (< pc l)
     (def row (rows pc))
     (if (targets pc) (out (pc-label p pc) ":;"))
-    (if (jump? row) (emit-jump out p pc row) (emit-op out p pc row))
-    (++ pc))
+    (def run (if machine (machine pc)))
+    (if run
+      (do (out (run :code)) (set pc (run :end)))
+      (do (if (jump? row) (emit-jump out p pc row) (emit-op out p pc row))
+          (++ pc))))
   # A conditional latch leaves the loop on its fallthrough without a poll.
   (def lrow (rows l))
   # A forward jump from the body may target the latch itself (review finding 1).
@@ -766,7 +771,8 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
         (if typed nil ((typed-fn "native-loop-strip-typed.ben" 'support) out))
         (set typed true)
         # A batch bypasses the per-word saved-PC updates.
-        (put p :vector (if (if defer-pc true (p :inner)) nil ((typed-fn "native-loop-strip-vector.ben" 'plan) p)))
+         (put p :vector (if (if defer-pc true (p :inner)) nil ((typed-fn "native-loop-strip-vector.ben" 'plan) p)))
+         ((typed-fn "native-loop-strip-typed.ben" 'prepare-integers) p)
         (if (p :vector) ((typed-fn "native-loop-strip-vector.ben" 'emit-kernel) out p (p :vector) tag))))
     (++ i))
   (var shifts false)
@@ -818,8 +824,14 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
           (if (lsp/compare-ops (row :op)) (each u (row :uses) (put compared u true)))
           (if (lsp/compare-imm-ops (row :op)) (put compared ((row :uses) 0) true)))
         (eachp [slot g] (p :guards)
-          (if (if (= g :num) (if (written slot) true (compared slot)) false)
-            (put hc slot (bounds/candidate p slot (written slot)))))
+          # Spec is a suggestion even if the formal slot has been reused.
+          # Only speculate on invariant numeric inputs; hfinal is independently
+          # widened and checked against the current value at every strip entry.
+          (if (= g :num)
+            (do (def interval (if (written slot) nil (get (dyn :native-spec-ranges) slot)))
+                (if interval (put hc slot interval)
+                  (if (if (written slot) true (compared slot))
+                    (put hc slot (bounds/candidate p slot (written slot))))))))
         (put p :hcands hc)
         (put p :spec flag)
         (def spec (lsi/facts p))

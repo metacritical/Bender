@@ -53,7 +53,7 @@
  * Compile with -DBENDER_NO_STACK_SHRINK to remove the pass. */
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "gc.h"

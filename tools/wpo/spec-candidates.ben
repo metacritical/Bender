@@ -1,0 +1,115 @@
+# AI-authored Stage 1: recognize *candidates* in the original, unexpanded
+# source. Do not evaluate contracts, predicates, macros, or a second copy of
+# the application. Spelling (including a shadowed import) is never evidence.
+# Only consumers with independent live-value guards may use these results.
+
+(def- kinds {:f64 :f64-array :f32 :f32-array :s32 :s32-array})
+
+(defn- call? [x head]
+  (and (tuple? x) (= :parens (tuple/type x)) (= head (get x 0))))
+
+(defn- imported [form target]
+  (when (and (call? form 'import) (= 4 (length form))
+             (= (form 1) target) (= :as (form 2)) (symbol? (form 3)))
+    (form 3)))
+
+(defn- member [alias name] (when alias (symbol alias "/" name)))
+
+(defn- fields [form s]
+  (cond
+    (call? form (member s "tuple")) (tuple/slice form 1)
+    (call? form (member s "cat"))
+    (do
+      (assert (odd? (length form)))
+      (def tags @{})
+      (def out @[])
+      (for i 1 (length form)
+        (if (odd? i)
+          (do (assert (and (keyword? (form i)) (not (tags (form i)))))
+              (put tags (form i) true))
+          (array/push out (form i))))
+      out)))
+
+(defn- options [form]
+  (assert (even? (length form)))
+  (def opts @{})
+  (for i 2 (length form)
+    (when (even? i)
+      (def k (form i))
+      (assert (and (has-value? [:args :ret :requires :ensures :effects] k)
+                   (not (get opts k)) (get form (+ i 1))))
+      (put opts k (form (+ i 1)))))
+  (assert (opts :ret))
+  opts)
+
+(defn- candidate [form s t]
+  (def args (fields ((options form) :args) s))
+  (assert args)
+  (def params (array/new-filled (length args) nil))
+  (def ranges @{})
+  (for i 0 (length args)
+    (def field (args i))
+    (cond
+      (and (call? field (member s "tvec")) (= 2 (length field)) (kinds (field 1)))
+      (put params i (kinds (field 1)))
+      (and t (call? field (member t "integers")) (= 3 (length field))
+           (int? (field 1)) (int? (field 2)) (<= (field 1) (field 2)))
+      # The emitted exact-integer guard rejects -0.0; it runs generically.
+      (put ranges i [(+ 0 (field 1)) (+ 0 (field 2)) false])))
+  (when (or (next ranges) (some identity params))
+    {:params params :ranges ranges}))
+
+(defn- collect [forms]
+  (var s nil)
+  (var t nil)
+  (def seen @{})
+  (def declarations @{})
+  (each form forms
+    (cond
+      (imported form 'bender.clj.spec) (set s (form 3))
+      (imported form 'bender.spec.tester) (set t (form 3))
+      (and (or (call? form 'defn) (call? form 'defn-)) (symbol? (get form 1)))
+      (do (def k (string (form 1)))
+          (put seen k (+ 1 (get seen k 0))))
+      (and s (call? form (member s "fdef")) (symbol? (get form 1)))
+      (do (def k (string (form 1)))
+          (put declarations k
+            (if (or (declarations k) (not= 1 (seen k))) :skip
+              (or (try (candidate form s t) ([_] nil)) :skip))))))
+  (eachp [k n] seen (unless (= n 1) (put declarations k :skip)))
+  declarations)
+
+(defn prepare
+  "Return a private input for guarded tvec propagation and ranges by id.
+  Never write candidates into public hints, semantic SSA or ABI admission."
+  [defs sources]
+  (def declarations @{})
+  (eachp [path forms] sources (put declarations path (collect forms)))
+  (def matches @{})
+  (for id 0 (length defs)
+    (def row (defs id))
+    (def site [(row :source) (row :name)])
+    (when (dictionary? (get-in declarations site))
+      (put matches site (if (matches site) :ambiguous id))))
+  (def arrays (array/slice defs))
+  (def ranges @{})
+  (each site (sort (keys matches))
+    (def id (matches site))
+    (when (number? id)
+      (def row (defs id))
+      (def d (row :d))
+      (def c (get-in declarations site))
+      (def arity (length (c :params)))
+      (when (and (= arity (d :arity) (d :min-arity) (d :max-arity))
+                 (not (or (d :vararg) (d :structarg) (d :namedargs) (row :hint))))
+        (def private (table/clone row))
+        (put private :hint {:params (c :params)})
+        (put arrays id private)
+        (put ranges id (c :ranges))
+        (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
+          (for i 0 arity
+            (def value (or ((c :params) i) ((c :ranges) i)))
+            (when value
+              (eprint "wpo-spec candidate " (row :name) " param=" i " " (string/format "%j" value)
+                      " requires live strip guard; fallback on mismatch")))))))
+  {:arrays arrays :ranges ranges})

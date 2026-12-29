@@ -1,0 +1,76 @@
+# AI-authored Stage 1 indexed reads. Keep module loading free of gensyms.
+# Every arm re-reads the live length and data. Never cache a buffer/array
+# pointer across a call, resize, poll or write.
+(def- bytes-on (= "1" (os/getenv "BENDER_NATIVE_BYTE_READ" (os/getenv "BENDER_WPO_DIRECT" "0"))))
+(def- trained-on (= "1" (os/getenv "BENDER_NATIVE_TRAINED_READ" "1")))
+(def- text "bender_checktype(nxds_, BENDER_STRING) || bender_checktype(nxds_, BENDER_SYMBOL) || bender_checktype(nxds_, BENDER_KEYWORD)")
+
+(defn get-bytes [out a k site]
+  (if bytes-on
+    (do
+      (out "  } else if (" text ") {")
+      (out "    BenderString nxstr_ = bender_unwrap_string(nxds_);")
+      (out "    int32_t nxix_ = bender_checkint(nxkey_) ? bender_unwrap_integer(nxkey_) : -1;")
+      (out "    if ((uint32_t)nxix_ < (uint32_t)bender_string_length(nxstr_)) {")
+      (out "      s[" (string a) "] = bender_wrap_integer(nxstr_[nxix_]); " (site k "BYTE_READ"))
+      (out "    } else s[" (string a) "] = bender_wrap_nil();"))))
+
+# The ordinary IN key checks precede the trained receiver guard. An exit
+# here cannot reach that guard's miss arm.
+(defn key-miss [k site]
+  (if (if trained-on (get (dyn :native-wpo-reads) k))
+    (site k "READ_MISS") ""))
+
+(defn in-bytes [out a k site]
+  (if bytes-on
+    (do
+      (out "} else if (" text ") {")
+      (out "  BenderString nxstr_ = bender_unwrap_string(nxds_);")
+      (out "  if (nxi_ >= bender_string_length(nxstr_)) { NX_BOUNDARY(" (string k) "); }")
+      (out "  s[" (string a) "] = bender_wrap_integer(nxstr_[nxi_]); " (site k "BYTE_READ"))
+      (out "} else if (bender_checktype(nxds_, BENDER_BUFFER)) {")
+      (out "  BenderBuffer *nxbuf_ = bender_unwrap_buffer(nxds_);")
+      (out "  if (nxi_ >= nxbuf_->count) { NX_BOUNDARY(" (string k) "); }")
+      (out "  s[" (string a) "] = bender_wrap_integer(nxbuf_->data[nxi_]); " (site k "BYTE_READ")))))
+
+(def- layouts
+  {:array ["ARRAY" "bender_unwrap_array(nxds_)->count" "bender_unwrap_array(nxds_)->data"]
+   :tuple ["TUPLE" "bender_tuple_length(bender_unwrap_tuple(nxds_))" "bender_unwrap_tuple(nxds_)"]
+   :buffer ["BUFFER" "bender_unwrap_buffer(nxds_)->count" "bender_unwrap_buffer(nxds_)->data"]
+   :string ["STRING" "bender_string_length(bender_unwrap_string(nxds_))" "bender_unwrap_string(nxds_)"]
+   :symbol ["SYMBOL" "bender_string_length(bender_unwrap_string(nxds_))" "bender_unwrap_string(nxds_)"]
+   :keyword ["KEYWORD" "bender_string_length(bender_unwrap_string(nxds_))" "bender_unwrap_string(nxds_)"]})
+
+# Prefix an existing read ladder; mismatches run the complete original
+# ladder, including the record and abstract fallbacks. IN already established
+# an exact nonnegative int32 index. GET still needs the full key check.
+(defn begin [out id op k a z site]
+  (def plan (if trained-on (get (dyn :native-wpo-reads) k)))
+  (if plan
+    (do
+      (def tag (plan :type))
+      # Destructuring and case would consume names before user compilation.
+      (def layout (layouts tag))
+      (def kind (layout 0))
+      (def size (layout 1))
+      (def data (layout 2))
+      (def limit (string (plan :length)))
+      (def alternate (plan :alternate-length))
+      (def idx (if (= op 'get) "bender_unwrap_integer(nxkey_)"
+                 (if (= op 'in) "nxi_" (string z))))
+      (def read (string data "[" idx "]"))
+      (print "wpo-read " id " " k " " tag " " limit " " (plan :attempts)
+             (if alternate (string " alternate=" alternate) ""))
+      (out "if (!BENDER_NA_UNLIKELY(!(bender_checktype(nxds_, BENDER_" kind ")")
+      (if (= op 'get) (out "    && bender_checkint(nxkey_)"))
+      # Each index test belongs to its own live length guard. An index
+      # valid only at the larger size must still miss at the smaller one.
+      (out "    && ((" size " == " limit " && (uint32_t)(" idx ") < " limit "u)")
+      (if alternate
+        (out "        || (" size " == " (string alternate) " && (uint32_t)(" idx ") < "
+             (string alternate) "u)"))
+      (out "    )))) { /* WPO trained read */")
+      (out "  s[" (string a) "] = " (if (has-value? [:array :tuple] tag) read
+                                    (string "bender_wrap_integer(" read ")")) "; " (site k "READ_HIT"))
+      (out "} else { " (site k "READ_MISS"))
+      true)))

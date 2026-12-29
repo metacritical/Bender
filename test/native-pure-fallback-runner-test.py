@@ -43,33 +43,56 @@ class RunnerContract(unittest.TestCase):
             self.assertEqual(env.get('AGED'), '1' if name.endswith('aged') else None)
             self.assertEqual(env.get('TOPLEVEL'), '1' if name.endswith('top') else None)
 
-    def test_stale_source_refused_before_fixture_execution(self):
-        # Tiny synthetic source only: no build, VM, or historical malformed input.
+    def test_explicit_native_mode_overrides_caller_flags(self):
+        caller_cases = (
+            ['-O1'],
+            ['-O1', '-DBENDER_NATIVE_EXECUTORS=0', '-D', 'BENDER_NO_NATIVE_EXECUTORS=0'],
+            ['-O1', '-U', 'BENDER_NATIVE_EXECUTORS', '-UBENDER_NO_NATIVE_EXECUTORS'],
+        )
+        for caller in caller_cases:
+            for enabled, selected in ((False, '-DBENDER_NO_NATIVE_EXECUTORS'),
+                                      (True, '-DBENDER_NATIVE_EXECUTORS')):
+                with self.subTest(caller=caller, enabled=enabled):
+                    self.assertEqual(runner.native_mode_flags(caller, enabled),
+                                     caller + ['-UBENDER_NATIVE_EXECUTORS',
+                                               '-UBENDER_NO_NATIVE_EXECUTORS', selected])
+
+    def test_public_header_boundary_preserves_stale_source_check(self):
+        # Match boot.ben's mixed core/public header order without building.
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            for name in ('src/core', 'src/include', 'build/c'):
+            for name in ('src/boot', 'src/core', 'src/include', 'build/c'):
                 (root / name).mkdir(parents=True)
-            core = root / 'src/core/vm.c'
-            core.write_text('int current_source;\n')
+            sections = {
+                'src/core/linalg_ane.h': '/* src/include/api.h */\nint current_source;\n',
+                'src/include/api.h': 'int public_declaration;\n',
+                'src/core/vm.c': 'int other_source;\n',
+            }
+            for name, content in sections.items():
+                (root / name).write_text(content)
             config = root / 'config.h'
             config.write_text('/* test config */\n')
             (root / 'src/include/bender.h').write_text('#include "benderconf.h"\n')
             (root / 'build/bender.h').write_text(config.read_text() + '\n')
             source = root / 'build/c/bender.c'
-            source.write_text('/* Amalgamated */\n#line 0 "src/core/vm.c"\n'
-                              + core.read_text() + 'static const unsigned char bender_core_image_bytes[] = {};\n')
+            amalgamated_sections = ''.join(f'\n/* {name} */\n#line 0 "{name}"\n\n{content}\n'
+                                           for name, content in sections.items())
+            source.write_text('/* Amalgamated */\n' + amalgamated_sections
+                              + 'static const unsigned char bender_core_image_bytes[] = {};\n')
             boot = root / 'src/boot/boot.ben'
-            boot.parent.mkdir(parents=True)
-            boot.write_text('(each header ["sample.h"] nil)')
-            with mock.patch.object(runner, 'ROOT', root), mock.patch.object(
-                    runner, 'source_sections', return_value=['src/core/vm.c']):
+            boot.write_text('  # Create amalgamation\n'
+                            '(def local-headers ["src/core/linalg_ane.h" "src/include/api.h"])\n'
+                            '(def core-sources ["src/core/vm.c"])\n'
+                            '(each header ["sample.h"] nil)\n')
+            with mock.patch.object(runner, 'ROOT', root):
                 runner.verify_source(source, config)
                 source.write_text(source.read_text().replace('int current_source;', 'int stale_source;'))
                 argv = [str(PATH), '--cc', sys.executable, '--config', str(config),
                         '--out', str(root / 'out')]
                 with mock.patch.object(sys, 'argv', argv), mock.patch.object(
                         runner, 'input_hashes', return_value={}), mock.patch.object(runner, 'run') as run:
-                    with self.assertRaisesRegex(ValueError, 'stale or mismatched amalgamation'):
+                    with self.assertRaisesRegex(ValueError,
+                                                r'stale or mismatched amalgamation section: src/core/linalg_ane\.h'):
                         runner.main()
                     self.assertEqual([call.args[1] for call in run.call_args_list], ['configured-source'])
                     self.assertFalse((root / 'out/off-abi.c').exists())

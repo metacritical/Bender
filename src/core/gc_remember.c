@@ -36,7 +36,7 @@
  * stays empty until then. */
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include <bender-native-alloc.h>
 #include "state.h"

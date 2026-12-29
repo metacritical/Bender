@@ -29,7 +29,7 @@
  * single leaf emits and patches exactly the generation-2 jump. */
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "compile.h"
 #include "compile_internal.h"

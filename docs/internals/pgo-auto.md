@@ -193,8 +193,57 @@ and a 90% majority. Both successors and the original poll stay present.
 At a call PC, a unique observed name must agree with the static call graph
 and both descriptors must qualify. The default WPO threshold is 64 calls;
 `BENDER_EXECUTOR_EDGE_MIN_CALLS` overrides it. The live guard remains required.
-Signatures and receiver tags are retained for diagnostics. This path never
-seeds inference. The ordinary PGO parity gate remains independent.
+The AI-authored inliner also ranks observed non-tail sites by call count.
+It charges eight units for the guard plus the callee's words, constants and
+frame slots. Its separate budget is `min(BENDER_WPO_BUDGET, 256)`. A hot
+site still needs a unique, statically resolved target, a supported body
+and the live descriptor, stack and poll checks. The existing planner
+handles nested inline trees and per-value variants.
+
+With `BENDER_WPO_AOT_MACHINE=1`, the AI-authored linked loop planner can
+also use matched VM transfers to price conversions and guide branch layout.
+The graph, source PCs, actual bytecode, live descriptor, constants and
+admission guards remain independent of those costs.
+
+`BENDER_WPO_AOT_REGIONS=1 BENDER_WPO_AOT_RANK_REGIONS=1` ranks verified
+boxed arithmetic spans by estimated dispatches per growth unit. The
+per-function budget is 256 units. It charges for the hook, guards,
+instructions and slot conversions. Transfer counts apply at their
+source and destination. A later visit can establish a lower bound along
+a unique preceding fallthrough chain. Missing traffic remains unknown.
+The ranker rejects mixed, sampled, saturated and incompatible evidence.
+Without usable counts the unranked selection stays intact. Build and
+rebuild with the same switches; set `BENDER_WPO_TRAIN_VM=1` when running
+the training executable. `BENDER_WPO_NOTES=1` reports estimates, decisions
+and fallback reasons. Use `span_hits` to distinguish actual execution
+from estimated traffic: a loop strip can bypass a boxed hook entirely.
+Run `make NATIVE_EXECUTORS=1 test-wpo-aot-machine` on a supported Clang
+host with Python 3 to reproduce the linked ranking and fallback checks.
+
+The optional `:lengths` rows are `[pc attempts shortest longest]` for
+indexed reads. Counts include invalid keys. VM training can nominate up to
+four reads per definition, ordered by frequency. By default each needs
+at least 64 unsaturated observations of one receiver type with one
+positive length.
+
+`BENDER_NATIVE_TWO_LENGTH_READ=1` also admits two positive sizes for
+the same receiver tag, each observed at least 64 times. Set the option
+for both the training build and the rebuild. The optional v2 field
+`:length-distribution` contains ordered `[pc shortest-count longest-count]`
+rows. A singleton has zero in the last column. Counts must sum to the
+corresponding range's attempt count. A third length, empty receiver,
+non-indexed operand or saturated counter makes the row `[pc :open]`.
+An exclusively non-indexed read can have an open row without a range.
+Earlier profiles with just a minimum and maximum cannot nominate two
+sizes. The more frequent size goes first; each live length comparison
+has its own index bound. An intermediate length still misses.
+`BENDER_NATIVE_TRAINED_READ=0` disables these guards. The live tag, length
+and key must match before loading. A miss continues through the usual
+read cases. `BENDER_NATIVE_BYTE_READ` controls the independent string,
+symbol and keyword `get` and byte sequence `in` paths, defaulting to
+`BENDER_WPO_DIRECT`. Invalid `get` indices return nil; an invalid `in`
+resumes the VM at the original instruction to raise the error.
+Feedback never seeds inference. The ordinary PGO parity gate remains independent.
 
 `bender build --production` and `bender build --wpo` use the WPO cache
 without invoking automatic parity replay. `--no-pgo` disables that cache.
@@ -207,3 +256,7 @@ real linked builds in an isolated cache, including a parity-gated build,
 workload reversal, forced fallback, stale inputs and malformed observations.
 `make test-wpo-profile-v2` verifies a change in branch direction after
 retraining, call selection, held-out output, checksum refusal and `--no-pgo`.
+With Python 3 and a native-executor build, run
+`make NATIVE_EXECUTORS=1 test-wpo-inline-feedback` and
+`make NATIVE_EXECUTORS=1 test-wpo-read-feedback` separately. These count
+completed inlines and guarded read hits at original PCs on held-out inputs.

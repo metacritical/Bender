@@ -10,6 +10,25 @@
 
 (def- extra-tvec (not= "0" (os/getenv "BENDER_NATIVE_TVEC_STRIP_EXTRA")))
 
+# Lazy load: even compiling the candidate collector advances gensym in the
+# VM shared with the subsequent image compiler. Keep other programs unchanged.
+(defn spec-requested? [sources]
+  (var found false)
+  (if (= "1" (os/getenv "BENDER_WPO_SPEC"))
+    (do (def units (values sources))
+        (var i 0)
+        (while (if found false (< i (length units)))
+          (def forms (units i))
+          (var j 0)
+          (while (if found false (< j (length forms)))
+            (def form (forms j))
+            (if (tuple? form)
+              (if (symbol? (get form 0))
+                (if (string/has-suffix? "/fdef" (string (form 0))) (set found true))))
+            (++ j))
+          (++ i))))
+  found)
+
 (defn- typed-kw? [k]
   (if (= k :f64-array) true
     (if (= k :f32-array) true

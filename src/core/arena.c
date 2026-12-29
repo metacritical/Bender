@@ -31,7 +31,7 @@
  * Bender commits explicitly instead of relying on overcommit. */
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "arena.h"
 #endif

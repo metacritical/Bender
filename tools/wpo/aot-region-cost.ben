@@ -1,0 +1,104 @@
+# AI-authored. Profile pricing for already-verified transactional spans.
+(import ./cfg)
+(import ./profile-v2 :as v2)
+(import ../bytecode-types :as types)
+
+(def- need types/require!)
+(def- growth-budget 256)
+(def- saturated-count 2147483647)
+(def- transfers '{jmp true jmpif true jmpno true jmpni true jmpnn true})
+
+(defn- matched-edges [d info]
+  (need (not (nil? info)) :missing-v2-profile)
+  (need (and (dictionary? info) (nil? (getproto info))) :malformed-v2-profile)
+  (need (and (= :vm (info :training)) (nil? (info :sampled))) :requires-unsampled-vm-training)
+  (v2/validate info)
+  (need (= (info :codegen) (band 3 (brshift (d :flags) 29))) :stale-codegen)
+  (def matched (v2/match-sites d info))
+  (need matched :word-or-site-mismatch)
+  (def counts (matched :edges))
+  (need (all |(< $ saturated-count) counts) :saturated-edge-count)
+  counts)
+
+(defn- visits-by-pc [flow counts]
+  (def {:rows rows :preds preds :reachable reachable} flow)
+  (def n (length rows))
+  (def incoming (array/new-filled n 0))
+  (def outgoing (array/new-filled n 0))
+  (eachp [pc row] rows
+    (def fallthrough (counts (* pc 2)))
+    (def taken (counts (inc (* pc 2))))
+    (when (pos? (+ fallthrough taken))
+      (need (and (reachable pc) (transfers (row :op))) :impossible-edge-count)
+      # CFG lists the fallthrough first and taken target last (possibly the
+      # same PC). v2 already checked that JMP has no fallthrough count.
+      (when (pos? fallthrough) (+= (incoming (inc pc)) fallthrough))
+      (when (pos? taken) (+= (incoming (last (row :successors))) taken))
+      (put outgoing pc (+ fallthrough taken))))
+  (def visits (array/new-filled n 0))
+  (loop [pc :down-to [(dec n) 0]]
+    # The same execution may contribute on entry and on exit. A later
+    # visit implies an earlier visit only down a unique fallthrough chain.
+    # Never forward an entry count through instructions that can fail,
+    # suspend or branch, or propagate an observed count through a join.
+    (def next-pc (inc pc))
+    (def later
+      (if (and (< next-pc n) (= [next-pc] ((rows pc) :successors))
+               (deep= @[pc] (preds next-pc)))
+        (visits next-pc)
+        0))
+    (put visits pc (max (incoming pc) (outgoing pc) later)))
+  visits)
+
+(defn- price [block visits]
+  (def {:start start :end end :inputs inputs :outputs outputs} block)
+  (def ins (get-in block [:lowered :cfg :blocks 0 :instructions]))
+  # Growth units approximate native code size: fixed hook/FP checks, then
+  # guards/operations, input unboxes and output writes. The budget is fixed
+  # per function; these units are not bytes or predicted cycles.
+  (def growth (+ 16 (* 3 (- (length ins) 2)) (* 2 (length inputs)) (length outputs)))
+  (def traffic (visits start))
+  {:start start :end end :traffic traffic :growth growth
+   :work (* traffic (- end start))})
+
+(defn rank
+  `Select among span/plan's verified original-PC spans. The caller supplies
+   the uniquely matched raw v2 row, and retains ownership of build and row
+   identity. Only observed control transfers price candidates. Zero or
+   missing traffic means unknown, not cold. Without usable evidence, return
+   the original spans in order. Profile data never changes a span body.`
+  [d spans profile]
+  (try
+    (do
+      (def edges (matched-edges d profile))
+      (def visits (visits-by-pc (cfg/build d) edges))
+      (def prices (map |(price $ visits) spans))
+      (need (some |(pos? ($ :traffic)) prices) :no-proved-span-traffic)
+      # Rank by estimated boxed dispatches per growth unit. Original PC
+      # breaks ties, including candidates with no proved traffic.
+      (def selected @{})
+      (var remaining growth-budget)
+      (def ordered (sort-by |[(- (/ ($ :work) ($ :growth))) ($ :start)] (array/slice prices)))
+      (each item ordered
+        (when (<= (item :growth) remaining)
+          (-= remaining (item :growth))
+          (put selected (item :start) true)))
+      {:spans (tuple #@(filter |(selected ($ :start)) spans))
+       :budget growth-budget :used (- growth-budget remaining)
+       :decisions (map |(assoc $ :selected (true? (selected ($ :start)))) prices)})
+    ([why] {:spans spans :reason (if (keyword? why) why :malformed-v2-profile)})))
+
+(defn select [id d spans profile]
+  (def result (rank d spans profile))
+  (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
+    (if-let [why (result :reason)]
+      (eprint "wpo-span-rank " id " " (d :name) " legacy=" why)
+      (do
+        (eprint "wpo-span-rank " id " " (d :name)
+                " growth=" (result :used) "/" (result :budget))
+        (each item (result :decisions)
+          (def {:start start :end end :traffic hits :growth growth :work work :selected picked} item)
+          (eprint "wpo-span-rank " id " " (d :name) " pc=" start " resume=" end
+                  " traffic=" (if (pos? hits) hits "unknown") " work-estimate=" work
+                  " growth=" growth " decision=" (if picked :selected :growth-budget))))))
+  (result :spans))

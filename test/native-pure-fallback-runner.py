@@ -74,6 +74,14 @@ def verify_source(source, config):
     # The producer expands selected core fragments before emitting sections.
     boot = (ROOT / 'src/boot/boot.ben').read_text()
     inline_files = re.search(r'\(each header \[([^\]]+)\]', boot).group(1)
+    # boot.ben interleaves src/include headers with src/core sections and
+    # delimits both with a path comment followed by a matching #line.
+    section_end = re.compile(
+        r'\n/\* (?P<path>src/(?:core|include)/[^"\n]+) \*/\n#line 0 "(?P=path)"\n|'
+        r'\n#include "bender.h"|\n/\* Windows work around|'
+        r'\n#if defined\(BENDER_EV\) && defined\(BENDER_ROOT_TURN_REUSE\)\n\n/\* src/core/ev_root_driver|'
+        r'\nstatic const unsigned char bender_core_image_bytes'
+    )
     for name in source_sections():
         marker = '#line 0 "' + name + '"\n'
         expected = (ROOT / name).read_text().replace('#include "ev_root_driver.inc"', '')
@@ -84,9 +92,7 @@ def verify_source(source, config):
         expected = expected.replace('\r', '').strip()
         if text.count(marker) != 1:
             raise ValueError('missing or duplicate amalgamation section: ' + name)
-        segment = re.split(r'\n/\* src/core/|\n#include "bender.h"|'
-                           r'\n#if defined\(BENDER_EV\) && defined\(BENDER_ROOT_TURN_REUSE\)\n\n/\* src/core/ev_root_driver|\n/\* Windows work around|\nstatic const unsigned char bender_core_image_bytes',
-                           text.split(marker, 1)[1], maxsplit=1)[0].strip()
+        segment = section_end.split(text.split(marker, 1)[1], maxsplit=1)[0].strip()
         if segment != expected:
             raise ValueError('stale or mismatched amalgamation section: ' + name)
     configured = (ROOT / 'src/include/bender.h').read_text().replace(
@@ -129,6 +135,13 @@ def clean_environment(out):
     # No BENDER_NO_PROFILE: bootstrap and actual-emitter production need PGO.
     env['BENDER_LANES'] = '0'
     return env
+
+
+def native_mode_flags(flags, enabled):
+    # bender.h enables the tier by default on supported hosts. Clear both
+    # caller definitions before selecting the requested ABI explicitly.
+    selected = '-DBENDER_NATIVE_EXECUTORS' if enabled else '-DBENDER_NO_NATIVE_EXECUTORS'
+    return flags + ['-UBENDER_NATIVE_EXECUTORS', '-UBENDER_NO_NATIVE_EXECUTORS', selected]
 
 
 def run(out, label, argv, env):
@@ -214,15 +227,17 @@ def main():
     seal(out, [runtime_source])
     producer = None
     for mode in ('off', 'on'):
-        mode_flags = flags + ['-UBENDER_NATIVE_EXECUTORS']
-        if mode == 'on':
-            mode_flags += ['-DBENDER_NATIVE_EXECUTORS']
+        enabled = mode == 'on'
+        mode_flags = native_mode_flags(flags, enabled)
+        abi_mismatch = (
+            '!defined(BENDER_NATIVE_EXECUTORS) || defined(BENDER_NO_NATIVE_EXECUTORS)' if enabled
+            else 'defined(BENDER_NATIVE_EXECUTORS) || !defined(BENDER_NO_NATIVE_EXECUTORS)'
+        )
         abi = out / (mode + '-abi.c')
         abi.write_text('#include "' + str(ROOT / 'test/native-pure-fallback-abi.h') + '"\n'
                        '#include <assert.h>\n#include <stdio.h>\n'
-                       + ('#ifndef' if mode == 'on' else '#ifdef')
-                       + ' BENDER_NATIVE_EXECUTORS\n#error native ABI mismatch\n#endif\n'
-                       + '#ifdef BENDER_NATIVE_LEAF_OBSERVE_TEST\n#error production seam enabled\n#endif\n'
+                       f'#if {abi_mismatch}\n#error native ABI mismatch\n#endif\n'
+                       '#ifdef BENDER_NATIVE_LEAF_OBSERVE_TEST\n#error production seam enabled\n#endif\n'
                        + 'int main(void) { const size_t local[] = PURE_FALLBACK_ABI_VALUES;\n'
                        + 'for (size_t i=0; i<sizeof(local)/sizeof(*local); i++) {\n'
                        + 'assert(local[i] == pure_fallback_runtime_abi[i]); printf("%zu ", local[i]); }\n'
@@ -260,7 +275,7 @@ def main():
                 cli, out, json.loads(membership.read_text())['artifact_root']], env)
         native_flag = '-DPURE_NATIVE_C="' + producer['native'] + '/native.c"'
         case_env = dict(env, BENDER_NO_PROFILE='1', BENDER_GC_ARENA='1')
-        if mode == 'on':
+        if enabled:
             case_env['BENDER_NATIVE_EXECUTORS'] = '1'
         for name, fixture in FIXTURES.items():
             binary = out / (mode + '-' + name)

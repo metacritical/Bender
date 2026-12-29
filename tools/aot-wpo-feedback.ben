@@ -77,9 +77,10 @@
 
 (defn- codegen-env []
   (def env (os/environ))
-  # Training mode is a property of the recorded run, not of the build.
+  # Training mode belongs to the recorded run. Late diagnostics only
+  # describe existing decisions and must be able to inspect the same data.
   (def names (filter (fn [key]
-                      (or (and (not= "BENDER_WPO_TRAIN_VM" key)
+                      (or (and (not (has-value? ["BENDER_WPO_TRAIN_VM" "BENDER_WPO_NOTES"] key))
                                (string/has-prefix? "BENDER_WPO_" key)
                                (not (find |(string/find $ key)
                                           ["_REPORT" "_MANIFEST" "_TRACE" "_DEBUG" "_LOG"])))

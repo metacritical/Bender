@@ -62,6 +62,65 @@ from the historical language panel. They cannot replace its scored rows.
   including different RNGs and kernels. It cannot explain the historical
   2.19× ratio by itself.
 
+## Spec and vector layouts
+
+The AI-authored controls isolate three questions: can a contract select a
+guarded native loop, does an explicit typed allocation help a whole
+application, and can signed-vector reads stay in integer registers through
+later operations? Canonical Game sources and scores stay unchanged.
+
+Run from a clean, disposable macOS ARM64 checkout with Apple Clang, Make
+and Python 3.10+. The driver runs `make clean`, rebuilds Stage 1 with native
+executors, verifies the revision printed by `build/bender -v` and uses new
+output and cache directories. Each Make invocation finishes before the next.
+Use a new destination outside the checkout:
+
+```sh
+python3 -B test/wpo-spec-clean.py --measure --out ../spec-measurement
+python3 -B bench/wpo_spec_report.py ../spec-measurement ../spec-measurement.csv
+```
+
+Omit `--measure` for correctness only. The driver invokes
+`make test-wpo-spec` or `make bench-wpo-spec`, `make test-wpo-s32-flow`
+and `make bench-wpo-spec-layout`. The probe builds exercise live native
+execution, range refusals, fallback, aliases and failed stores. Separate
+timed builds exclude instrumentation, JIT and training. Each timed launch
+includes process startup, and its output must match the oracle.
+
+**Clean build `1.0.0-11436494b` · macOS ARM64 · Apple Clang 21.**
+Whole-process medians in milliseconds, 12 balanced blocks. The ordinary
+arm keeps the original Game source. The typed variants change allocations
+and declarations only. Spec off/on compile the same typed source with the
+same contracts; the switch controls whether the compiler consults them.
+
+| Workload | Ordinary WPO | Typed, hinted | Typed, inferred | Spec off | Spec on | C |
+|---|---:|---:|---:|---:|---:|---:|
+| Fannkuch 10 | 590.25 | 908.47 | 907.79 | 906.35 | 909.26 | 164.07 |
+| N-body 5,000,000 | 688.43 | 768.78 | 768.42 | 770.53 | 773.68 | 234.30 |
+
+Ordinary arrays beat the inferred typed layout in all 12 blocks on each
+workload. Hinted and inferred typed builds generated identical executor C.
+The Spec pass proposed six Fannkuch and 18 N-body parameter kinds; Spec
+off/on also emitted identical executor C. The workloads already supplied
+the relevant kind information through their constructors.
+
+Two independent paired controls used the same clean compiler:
+
+| Change | Input | Off (ms) | On (ms) | On faster |
+|---|---|---:|---:|---:|
+| `BENDER_WPO_SPEC` | 10,000,000 updates, vector kind opaque to ordinary inference | 405.97 | 51.59 | 8/8 |
+| `BENDER_WPO_S32_FLOW` | Typed, inferred Fannkuch 10 | 902.14 | 508.32 | 10/10 |
+
+The first control combines a vector-kind and index-range candidate. The
+probe counted one specialized entry and four range refusals followed by
+four generic entries. The second uses no declarations. It propagates
+checked signed loads as integer operands; generated store-check sites fell
+from 17 to four. These are static sites, not counts of executed checks.
+The signed optimization remains opt-in. This run establishes no speedup
+for ordinary arrays or for floating-point vector code.
+
+[Download individual measurements in milliseconds](../bench/results/wpo-spec-11436494b.csv).
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**
@@ -279,6 +338,128 @@ their original measurement conditions.
 
 ## WPO comparison
 
+### Stage 1 physical loops
+
+The AI-run [machine C poll comparison](../bench/results/wpo-c-polls-e7521352a.csv)
+at `e7521352a` measured how much time the portable backend spends
+calling back into the runtime. Direct reads of the VM's interrupt
+state reduced elapsed time in all 12 blocks of each kernel, both with
+and without a profile. Median milliseconds for 64 warm calls on macOS ARM64:
+
+| Kernel | Static callback | Trained callback | Static poll view | Trained poll view |
+|---|---:|---:|---:|---:|
+| Reduction | 5.45 | 5.11 | 3.19 | 2.74 |
+| Midpoint integration | 6.65 | 6.33 | 4.35 | 4.18 |
+| Swap | 5.42 | 5.07 | 3.10 | 2.73 |
+
+Columns correspond to order IDs 0–3. Each appeared in every position
+three times per kernel. All 9,216 timed calls hit and all checksums
+matched the VM. This run used the same kernels, inputs and order as
+the AArch64 comparison below, in a separate process. Compare arms
+within each run. The one-minute host load before the C run was 7.54
+on 12 logical CPUs. Both comparisons disabled time slicing and excluded
+compilation, training and installation. Neither measures application
+speedups or active-quantum performance.
+
+```sh
+BENDER_BENCH_C_POLLS=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+```
+
+In the AI-run [balanced comparison](../bench/results/wpo-poll-view-a544f4f1e.csv)
+at `a544f4f1e`, reading the VM's interrupt state directly let the
+AArch64 allocator keep loop values in registers. This version checked
+suspension and quantum at every original backedge. It beat existing
+standalone C in all 12 blocks of each kernel. Median milliseconds per
+64 calls on macOS ARM64:
+
+| Kernel | Existing standalone C | Machine C | ARM64 callback | ARM64 poll view | Spills, callback → view |
+|---|---:|---:|---:|---:|---:|
+| Reduction | 4.62 | 5.00 | 6.90 | 3.10 | 3 → 0 |
+| Midpoint integration | 7.28 | 6.16 | 9.17 | 5.39 | 3 → 0 |
+| Swap | 3.85 | 4.99 | 6.61 | 2.80 | 4 → 0 |
+
+The last three arms shared VM training inputs of 500, 1,500 and 3,000.
+Timed inputs ranged from 19,937 through 20,000. Each native arm ran
+in every position three times. All 9,216 timed calls hit, and every
+input matched its untimed VM result before measurement. The reduction
+object showed `fcmp` and `b.mi`, register moves for the two loop
+values and direct loads for the poll. Its raw body made no calls or
+stack accesses. These opt-in standalone results measure no change to
+ordinary `--wpo` application performance.
+
+Run on a little-endian AArch64 NANBOX64 build with Clang:
+
+```sh
+BENDER_BENCH_POLL_VIEW=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+```
+
+This command pins the machine C arm to callback polling even if the
+shell enables the C poll view. The runner verifies each selected backend
+and polling mode before timing.
+
+The first AI-run [AArch64 loop comparison](../bench/results/wpo-machine-bd587c65c.csv)
+at `bd587c65c` measured the cost of calling back into C to check interrupt
+room on every backedge. The allocator spilled values live across those
+calls. On macOS ARM64, the median milliseconds for 64 calls were:
+
+| Kernel | Existing standalone C | Trained machine C | ARM64 | Trained ARM64 |
+|---|---:|---:|---:|---:|
+| Reduction | 4.83 | 5.13 | 10.09 | 10.02 |
+| Midpoint integration | 7.17 | 6.05 | 9.79 | 9.81 |
+
+Each backend ran separately over 12 blocks, alternating with VM execution.
+All requested native calls hit and every block matched its VM checksum.
+Changing block order using the profile did little to offset the cost of
+the callback. These standalone measurements leave canonical scores unchanged.
+
+Reproduce the four arms separately with a native executor build on an
+AArch64 NANBOX64 host using Clang:
+
+```sh
+make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+BENDER_WPO_MACHINE_C=1 BENDER_WPO_MACHINE_TRAIN=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+BENDER_WPO_MACHINE_ARM64_LOOPS=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+BENDER_WPO_MACHINE_ARM64_LOOPS=1 BENDER_WPO_MACHINE_TRAIN=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+```
+
+### Stage 1 physical execution
+
+The AI-run [live tier comparison](../bench/results/wpo-physical-4ea9afbe2.csv)
+at `4ea9afbe2` on macOS ARM64 includes the boxed coordinator, argument
+checks and entry guards. Installation and initial checks are outside the
+timing window. The three arms ran in all six orders twice. The table gives
+median milliseconds per block. Every requested native call hit.
+
+| Case | Calls | VM | Existing standalone C | Candidate |
+|---|---:|---:|---:|---:|
+| Weighted sum | 16,384 | 3.26 | 6.90 | 7.74 |
+| 22 live products | 16,384 | 4.78 | 7.48 | 7.84 |
+| Reduction through a forwarding caller | 64 | 6.83 | 4.78 | 5.64 |
+
+The first two candidates ran Bender-generated AArch64 instructions.
+The allocator spilled ten values in the second case. The third candidate
+used two separately lowered machine C bodies. All three took longer than
+the previous standalone C path. The two short leaves also took longer
+than the VM. These backends remain opt-in. This comparison does not
+isolate instruction cost or change any scored benchmark.
+
+A separate original-PC profile of the canonical JSON check found 990
+dynamic string reads executed in the new WPO byte path. VM exits fell
+from 2,950 to 1,873 and dispatches from 44,975 to 43,889. The coroutine
+sieve still had 59,613 dispatches and zero native entries in both modes.
+
+Use little-endian AArch64, NANBOX64, a system Clang compiler on macOS
+or Linux and Python 3. Run separately:
+
+```sh
+make -j4 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-physical-arm64
+make NATIVE_EXECUTORS=1 test-wpo-machine-c
+make NATIVE_EXECUTORS=1 test-wpo-loop-array
+make -s NATIVE_EXECUTORS=1 bench-wpo-physical
+make NATIVE_EXECUTORS=1 test-wpo-sites ARGS="--all --extended"
+```
+
 ### Stage 1 profile feedback
 
 AI-run on macOS ARM64 at `06ed3d2be`. Each executable ran once per block,
@@ -326,10 +507,255 @@ BENDER_WPO_MACHINE_C=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
 BENDER_WPO_MACHINE_C=1 BENDER_WPO_MACHINE_TRAIN=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
 ```
 
+### Stage 1 linked AOT loops
+
+The AI-run macOS ARM64 comparison at `561871994` timed 512 calls per
+kernel after 64 warmup calls, cycling through inputs 19,937–20,000.
+The Bender arms ran with JIT and time slicing off.
+Each of the seven arms ran once per serial block, twice in each position
+and twice immediately before every other arm across 14 blocks. Times are
+in-process batch medians in milliseconds, including calls and checksum
+accumulation. Build, startup and warmup are outside the timing window.
+The trained machine build used 64 VM calls at nominal N=500.
+
+| Kernel | Native, WPO off | Ordinary WPO | Machine | Trained machine | C | SBCL | Chez |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Reduction | 9.07 | 9.05 | 10.12 | 9.99 | 9.07 | 8.96 | 36.86 |
+| Midpoint integration | 9.11 | 9.05 | 26.78 | 26.76 | 10.93 | 11.96 | 17.59 |
+| Swap | 9.01 | 9.08 | 9.31 | 9.35 | 9.10 | 9.03 | 9.18 |
+
+Every timed checksum matched the VM. Separate instrumented runs recorded
+576 hits per kernel (64 warmup calls plus the same 512 calls used for
+timing) and zero misses in both machine builds. Against ordinary WPO, both
+machine builds won 0/14 reduction pairs and 0/14 midpoint pairs;
+they won 1/14 and 2/14 swap pairs, respectively. `otool -tvV` showed nine
+NaN bit checks and two division-by-zero checks per iteration in the
+trained portable midpoint body (`_machine_fn_2`). Ordinary WPO's faster
+midpoint executable had a separate loop strip. The disassembly describes
+the generated code; the run did not isolate the cost of those checks.
+
+The three kernels are unscored controls from one host, whose recorded
+one-minute load was 3.83–3.85. A separate instrumentation probe before the
+GC admission correction saw zero loop-machine attempts across all 14
+canonical applications at check size with `BENDER_WPO_AOT_MACHINE=1`.
+The canonical workloads and scores are unchanged; the results do not
+support enabling the loop machine by default.
+[Download all AOT loop samples, load, probes and build hashes](../bench/results/wpo-aot-loops-561871994.json).
+
+#### Physical AArch64 and NaN chaining follow-up
+
+Two AI-run comparisons at `fb49580f0` on macOS 26.6.2 ARM64 added
+untrained and trained physical AArch64 arms to the linked application.
+In each run, nine arms ran in 18 serial blocks: each arm occupied each
+position twice and immediately preceded each other arm twice. The timed
+images had site instrumentation off. Each kernel timed 512 calls after
+64 warmup calls, with JIT and time slicing off for Bender. The trained
+builds used 64 VM calls at nominal N=500. The table gives in-process
+batch medians in milliseconds, excluding build, startup and warmup.
+Native without WPO, C, SBCL and Chez Scheme are also in the downloads.
+
+| NaN chaining | Kernel | Ordinary WPO | Portable machine C | Trained portable C | Physical AArch64 | Trained physical AArch64 |
+|---|---|---:|---:|---:|---:|---:|
+| Off | Reduction | 9.04 | 9.98 | 10.04 | 24.04 | 24.14 |
+| Off | Midpoint integration | 8.98 | 26.64 | 26.76 | 42.44 | 42.37 |
+| Off | Swap | 9.01 | 9.31 | 9.31 | 21.75 | 21.59 |
+| On | Reduction | 9.03 | 9.98 | 9.96 | 24.13 | 24.15 |
+| On | Midpoint integration | 9.07 | 15.48 | 15.43 | 25.12 | 25.23 |
+| On | Swap | 8.99 | 9.35 | 9.33 | 21.75 | 21.87 |
+
+All timed checksums matched the VM in both runs. In separate instrumented
+images, each of the four machine arms recorded 576 hits and zero misses
+per kernel. The runner checked the linked calls to the physical poll-view
+assembly in the timed and probe AArch64 images.
+
+Ordinary WPO had lower medians than both machine backends, with or without
+training, for every kernel in both runs. All four machine arms won 0/18
+same-block pairs against WPO for reduction and midpoint. For swap, the
+untrained and trained portable arms won 2/18 and 2/18 with chaining off,
+and 3/18 and 2/18 with it on; both physical arms won 0/18 in either run.
+Midpoint machine medians were lower in the chaining-on run, but the toggle
+was measured in separate runs, not paired within blocks. Recorded
+one-minute load was 2.65–2.71 with chaining off and 3.80–4.04 with it on.
+The comparison does not isolate the cost of the NaN checks. These three
+kernels are unscored controls from one host and do not support default
+enablement of either machine backend.
+
+[Download the chaining-off results](../bench/results/wpo-aot-arm-fb49580f0.json) ·
+[Download the chaining-on results](../bench/results/wpo-aot-nan-fb49580f0.json).
+Both downloads include the full arm order, timings, load, checksums,
+probe counts and build identities.
+
+To rerun, use a fresh checkout of `fb49580f0` on AArch64 macOS or Linux with Clang,
+Python 3.10+, SBCL, Chez Scheme and an AArch64-capable `objdump` or
+`llvm-objdump`. From that checkout's root, use a fresh output directory
+for each run:
+
+```sh
+make -j6 NATIVE_EXECUTORS=1 all
+python3 bench/wpo_aot_loops.py --arm64 --out build/arm-fb49580f0
+python3 bench/wpo_aot_loops.py --arm64 --nan-chain --out build/nan-fb49580f0
+```
+
+#### Optimized physical AArch64 follow-up
+
+The AI-run comparison at `24819837c` used the same nine arms and 18
+balanced serial blocks on macOS 26.6.2 ARM64. NaN chaining was on for
+both machine backends. The two physical arms also used compact AArch64
+instruction selection (`--fast`) and raw copy propagation before register
+allocation (`--copies`). Each in-process batch timed 512 calls after
+64 warmup calls, cycling through N=19,937–20,000. The trained builds used
+64 VM calls at nominal N=500. Bender ran with JIT and time slicing off.
+Build, startup and warmup were outside the timing window.
+
+| Kernel | Native, WPO off | Ordinary WPO | Portable machine C | Trained portable C | Optimized AArch64 | Trained optimized AArch64 | C | SBCL | Chez |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Reduction | 8.97 | 8.96 | 9.97 | 9.93 | 15.07 | 15.02 | 8.88 | 8.87 | 36.37 |
+| Midpoint integration | 8.94 | 8.98 | 15.39 | 15.42 | 22.41 | 22.44 | 10.82 | 11.85 | 17.49 |
+| Swap | 8.91 | 8.94 | 9.28 | 9.24 | 15.01 | 14.93 | 8.90 | 8.91 | 9.09 |
+
+The table gives medians in milliseconds. All timed checksums matched the
+VM bit for bit, and the VM checksum for each kernel was identical to the
+earlier chaining-on run. Forced fallback also matched the VM. Separate
+instrumented images recorded 576 hits and zero misses per kernel in all
+four machine arms. Each optimized physical arm lost all 18 same-block
+pairs to ordinary WPO and to its corresponding portable C arm for every
+kernel. Its medians were roughly 1.7× WPO's for reduction and swap and
+2.5× for midpoint. Training made little difference to those medians.
+
+Compared with the earlier [chaining-on run](../bench/results/wpo-aot-nan-fb49580f0.json),
+the physical medians were about 38% lower for reduction, 11% for midpoint
+and 31–32% for swap. The runs used different revisions and were not
+paired; one-minute load at block boundaries was 2.68–3.35 here versus
+3.80–4.04 earlier. The comparison cannot isolate the effect of either
+optimization. These three unscored controls do not support enabling the
+physical backend by default.
+
+The [optimized-run receipt](../bench/results/wpo-aot-fast-24819837c.json)
+includes all samples, checksums, load readings, build hashes and
+`linked_arm64` call targets in the timed and probe images. Their entry
+instructions show direct `fmov` from `xzr` for zero rather than moving zero
+through `x16` as in the earlier receipt. Swap also loads `1.0` and `2.0`
+with immediate `fmov`, and reduction and midpoint branch directly on
+`fcmp` flags with `b.pl`. Disassembling the linked timed midpoint body
+also shows `fcmp` against `#0.0` followed by `b.eq` for division by zero,
+and `fcmp` of a raw result against itself followed by `b.vs` for NaN.
+The instructions confirm selection in the linked code; the timings
+do not measure the cost of individual instructions.
+
+To rerun, use the same prerequisites as above in a fresh checkout of
+`24819837c`, with a fresh output directory:
+
+```sh
+make -j6 NATIVE_EXECUTORS=1 all
+python3 bench/wpo_aot_loops.py --arm64 --nan-chain --fast --copies --out build/fast-24819837c
+```
+
+### Machine strips and helpers on applications
+
+The AI-run linked Bender AOT comparison at
+`a3d67422b64f531f6604781d0b5be9b0961fda48` used three Benchmarks Game
+sources on macOS 26.6.2 ARM64 with one worker. The on arm enables machine
+arithmetic in unboxed loop strips and guarded helpers together. Both arms
+keep ordinary loop strips enabled. Each workload ran in eight serial pairs
+at its larger held-out input, alternating which arm ran first.
+Fresh-process wall time includes startup and output capture and excludes
+compilation. The JIT-disabled VM matched the canonical check fixtures.
+All linked outputs matched the VM byte for byte, including both arms in
+forced-deoptimization checks with continuations disabled at both sizes.
+
+| Workload | Held-out N | Off median (ms) | On median (ms) | Median paired on/off | On wins |
+|---|---:|---:|---:|---:|---:|
+| N-body | 900,000 | 132.39 | 132.89 | 1.0068 | 2/8 |
+| Mandelbrot | 1,536 | 217.81 | 219.20 | 0.9951 | 5/8 |
+| Spectral norm | 1,792 | 144.43 | 144.38 | 0.9985 | 5/8 |
+
+The paired column takes the median of the eight within-pair on/off
+ratios; below 1 means on was faster. The geometric mean of those three
+paired medians was 1.0001. Dividing the arm medians instead gives a
+geometric mean of 1.0033. The distinction is visible in Mandelbrot:
+the on arm had the higher per-arm median (1.0064× off), even
+though it was faster in five pairs and its median paired ratio was 0.9951.
+
+Separate instrumented builds had the same selection plans as the timed
+builds. The held-out probes validated these events against the selected
+definitions and original bytecode PCs:
+
+| Workload | `strip_ops` | `helper_ops` | `helper_returns` |
+|---|---:|---:|---:|
+| N-body | 261,000,030 | 0 | 0 |
+| Mandelbrot | 0 | 575,829,200 | 2,359,296 |
+| Spectral norm | 256,908,288 | 0 | 0 |
+
+N-body's strip events came from `advance` and `offset-momentum`;
+spectral norm's came from `Au`, `Atu` and `main`. Mandelbrot's helper
+arithmetic and returns came from `mandel-iter`, with returns at its
+original `JOP_RETURN` (PC 22). `helper_ops` includes arithmetic in helper
+attempts that may later fall back. `helper_returns` counts successful
+helper returns after executing machine arithmetic; the caller can
+still decline. The off probes recorded zero for all three counters.
+
+The recorded one-minute load ranged from 3.19 to 3.91 at pair boundaries.
+Eight pairs per workload on one host with sub-percent median paired
+differences do not establish a repeatable speedup. Toggling both switches
+together cannot isolate their effects. This unscored comparison has no
+cross-runtime peers or Game scores and provides no basis for changing the
+defaults.
+[Download the samples, probe counts, load readings and build hashes](../bench/results/wpo-machine-large-a3d67422b.json).
+
+The [earlier AI-run comparison at `1ba4f6a5d`](../bench/results/wpo-machine-strips-1ba4f6a5d.json)
+used smaller inputs and yielded a paired geometric mean of 1.0028. That
+revision did not count helper returns separately and allowed the C
+compiler to discard helper arithmetic whose result was overwritten.
+The current build retains that arithmetic for its floating-point effects.
+Stdout checks alone cannot detect a missing floating-point exception flag.
+
+To rerun, use a fresh checkout of the measured revision on ARM64 macOS
+with Clang, Python 3.10+, native executors and a fresh output directory. The
+runner builds both arms with `--production --no-pgo --no-jit --no-incremental`
+and keeps ordinary loop strips on (`BENDER_NATIVE_LOOP_STRIP=1`).
+It sets `BENDER_WPO_AOT_STRIPS` and `BENDER_WPO_AOT_HELPERS` together to `0`
+or `1`, with `BENDER_WPO_SITES=0` for timing and `1` for separate probes.
+The fallback checks use `BENDER_NATIVE_FORCE_DEOPT=1` and
+`BENDER_NATIVE_NO_CONTINUATION=1`.
+
+```sh
+make NATIVE_EXECUTORS=1 bench-wpo-machine-strips ARGS="--large --out build/strips-large-a3d67422b"
+```
+
+### Stage 1 held-out feedback follow-up
+
+A separate AI-run comparison at `561871994` used the same three arms as
+the earlier held-out study: native without WPO, static production WPO,
+and trained production WPO. Training used N=1,000. Each held-out
+application ran in all six arm orders, with startup and stdout writes
+included. Every timed output and each forced fallback preflight matched
+the interpreter.
+
+| Held-out workload | Native (ms) | Static (ms) | Trained (ms) | Trained wins vs. static | Accepted definitions | Branch hints |
+|---|---:|---:|---:|---:|---:|---:|
+| FASTA 700,000 | 936.57 | 756.61 | 743.95 | 5/6 | 9 | 6 |
+| N-body 500,000 | 87.12 | 79.36 | 79.08 | 4/6 | 5 | 1 |
+
+Both WPO arms beat native in all six paired blocks for each application.
+The trained medians were 1.7% and 0.35% lower than static, respectively.
+These small differences come from six blocks per application on one host
+without recorded load for this run; they do not establish a repeatable
+training benefit or qualify the loop machine. These comparisons are unscored.
+[Download all feedback samples, output and build hashes](../bench/results/wpo-feedback-561871994.json).
+
+To rerun the two comparisons at the measured revision, use a Clang host
+with native executors and Python 3.10+; the loop comparison also needs
+SBCL and Chez Scheme. Use fresh output directories:
+
+```sh
+make NATIVE_EXECUTORS=1 bench-wpo-aot-loops ARGS="--out build/aot-loops"
+make NATIVE_EXECUTORS=1 bench-wpo-feedback ARGS="--out build/held-out"
+```
+
 ### Serial panel at 31b2bb9d1
 
 The AI-run [five-block panel](../bench/results/wpo-panel-31b2bb9d1.csv)
-predates the feedback changes above. Each ratio is the geometric mean of
+predates the profile feedback experiments. Each ratio is the geometric mean of
 Bender Native elapsed time divided by the named peer's elapsed time, on
 their matched rows only. Each cell gives WPO off → on, with the number
 of matched workloads in parentheses. Lower is faster.

@@ -8,7 +8,7 @@
  * moves). SPDX-License-Identifier: MIT */
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "util.h"
 #include "gc.h"

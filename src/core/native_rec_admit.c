@@ -5,7 +5,7 @@
  * never needs the VM layout. Shape-specific checks (entry PC, argument tags)
  * stay in the generated code. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "fiber.h"

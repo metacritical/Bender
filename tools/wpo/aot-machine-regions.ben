@@ -1,0 +1,61 @@
+# AI-authored: transactional arithmetic inside otherwise boxed executors.
+(import ./aot-machine-span :as span)
+(import ./aot-machine-frame :as frame)
+(import ./early-machine-c :as emitter)
+(import ./early-machine-entry :as live)
+
+(def- cost-file (string (module/expand-path "aot-region-cost.ben" ":cur:/:all:")))
+
+(defn- rank-spans [id d spans profile]
+  # Avoid compiling the optional module on the default path; loading macros
+  # during a build can otherwise perturb later gensym numbering.
+  ((module/value (require cost-file) 'select) id d spans profile))
+
+(defn prepare
+  `Build the emitter for transactional spans. When ranking is enabled,
+   profile is the caller's uniquely matched raw v2 :machine-profile row.`
+  [id d &opt profile]
+  (fn [write-line site]
+    (defn out [& parts] (write-line (string #@parts)))
+    (def candidates (span/plan d))
+    (when (empty? candidates) (break nil))
+    (def spans (if (= "1" (os/getenv "BENDER_WPO_AOT_RANK_REGIONS"))
+                 (rank-spans id d candidates profile)
+                 candidates))
+    (when (empty? spans) (break nil))
+    (def tag (string "nx_" id))
+    (def hooks @{})
+    (out frame/enabled)
+    (out "#define NX_MACHINE_SPANS_" id " 1")
+    (out "static const BenderNativeCode " tag "_code;")
+    (emitter/frame-helpers out)
+    (out "#ifndef BENDER_AOT_MACHINE_FP\n#define BENDER_AOT_MACHINE_FP")
+    (out live/fp-control-c "\n#endif")
+    (each block spans
+      (def {:start start :end end} block)
+      (def name (string tag "_span_" start))
+      (emitter/span-body out name block)
+      (print "wpo-machine-span " id " " (d :name) " pc=" start " resume=" end)
+      (put hooks start
+        (string "#ifdef NX_MACHINE_SPANS_" id "\n"
+          "{\n" emitter/frame-fp "\n"
+          "  fenv_t saved;\n"
+          "  const BenderStackFrame *frame = (const BenderStackFrame *)(s - BENDER_FRAME_SIZE);\n"
+          "  if (d->native_code == &" tag "_code && d->slotcount == " tag "_code.slotcount &&\n"
+          "      d->bytecode_length == " tag "_code.length &&\n"
+          "      !memcmp(d->bytecode + " start ", " tag "_words + " start ", "
+          (- end start) " * sizeof(uint32_t)) &&\n"
+          "      frame->func && frame->func->def == d && !frame->env &&\n"
+          "      !(frame->func->gc.flags & BENDER_FUNCFLAG_TRACE) &&\n"
+          "      bender_native_machine_enter_ok(f) && ssa_machine_fp_ok() && !fegetenv(&saved)) {\n"
+          "    if (" name "(s)) {\n"
+          "#if BENDER_NATIVE_TELEMETRY\n"
+          "      nxl_ops_ += " (- end start) ";\n#endif\n"
+          "      " (site start "SPAN_HIT") "goto L" end ";\n"
+          "    }\n"
+          "    (void)fesetenv(&saved);\n"
+          "  }\n"
+          "  " (site start "SPAN_MISS") "\n"
+          "}\n#endif")))
+    (out "#endif")
+    hooks))

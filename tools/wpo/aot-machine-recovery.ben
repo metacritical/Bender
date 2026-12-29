@@ -1,0 +1,119 @@
+# AI-authored recovery at an original VM jump, before the semantic edge copies.
+(import ./cfg)
+(import ./early-admit :as admit)
+(import ./early-loop-proof-cfg :as spans)
+(import ./early-verify :as verify)
+(import ./aot-machine-recovery-values :as values)
+(import ../bytecode-types :as types)
+
+(def- need types/require!)
+
+(defn- pair-original [graph d]
+  (def proof (admit/check-guarded graph d))
+  (when (proof :ok) (break [graph proof]))
+  # Some named functions were captured before an unused LOAD_SELF was
+  # removed. Retest the proposal against the unchanged original bytecode.
+  (need (and (= :anchor (proof :reason)) (string? (d :name))) (proof :reason))
+  (def adjusted (assoc graph :values
+    (tuple #@(map |(if (= :param ($ :op)) $ (assoc $ :pc (dec ($ :pc))))
+                  (graph :values)))))
+  (def checked (admit/check-guarded adjusted d))
+  (need (checked :ok) (checked :reason))
+  [adjusted checked])
+
+(defn- original-spans [graph d flow proof]
+  (def grouped (map (fn [_] @[]) (graph :blocks)))
+  (def immediate @{})
+  (def rows (flow :rows))
+  (each row (graph :values)
+    (array/push (grouped (row :block)) row)
+    (def op (row :op))
+    (when (verify/binary? op)
+      (def [pc] (get-in proof [:pcs (row :id)]))
+      (def mnemonic ((rows pc) :op))
+      (unless (= mnemonic (admit/binary op))
+        (need (= op (get immediate mnemonic op)) :recovery-correspondence)
+        (put immediate mnemonic op))))
+  # Reuse the admission span walk to locate even elided semantic transfers.
+  # Operand and source checks already ran in admission; this walk must agree
+  # on every claim rather than independently accepting a different pairing.
+  (def layout (spans/plan graph d grouped flow
+    {:binary admit/binary :immediate immediate :scaffold values/scaffold
+     :check-source (fn [_ _ _] nil)}))
+  (need (and (deep= (proof :pcs) (layout :pcs)) (= (proof :polls) (layout :polls)))
+        :recovery-correspondence)
+  layout)
+
+(defn- poll-pcs [rows polls]
+  (need (and (struct? polls) (not (empty? polls))) :loop-polls)
+  (def by-pc @{})
+  (eachp [edge pc] polls
+    (need (not (by-pc pc)) :recovery-poll)
+    (put by-pc pc edge))
+  # A conditional polls on its taken arm only; CFG rows put that arm last.
+  (var count-polls 0)
+  (each row rows
+    (def pc (row :pc))
+    (def target (last (row :successors)))
+    (when (and target (<= target pc))
+      (need (and (by-pc pc) (index-of (row :op) ['jmp 'jmpif 'jmpno])) :recovery-poll)
+      (++ count-polls)))
+  (need (= count-polls (length by-pc)) :recovery-poll)
+  by-pc)
+
+(defn- live-at [flow]
+  (def {:rows rows :preds preds :reachable reachable} flow)
+  (need (all identity reachable) :recovery-unreachable)
+  (def live (map (fn [_] @{}) rows))
+  (def work @[])
+  (defn mark [pc slot]
+    (unless ((live pc) slot)
+      (put (live pc) slot true)
+      (array/push work [pc slot])))
+  (each row rows
+    (need (empty? (row :may-defs)) :recovery-conditional-write)
+    (each slot (row :uses) (mark (row :pc) slot)))
+  (while (not (empty? work))
+    (def [pc slot] (array/pop work))
+    (each pred (preds pc)
+      (unless (index-of slot ((rows pred) :defs)) (mark pred slot))))
+  live)
+
+(defn analyze
+  `Independently admit original captured SSA and same-compilation disasm,
+   then recover VM slots at every pre-jump poll. :graph is the paired graph
+   to lower (possibly with normalized anchors). :polls maps semantic edges
+   to original jump PCs; :sites maps the same edges to {:pc, :live, :slots}.
+   :live contains the sorted VM live-in slot IDs at the unexecuted jump.
+   Each sorted :slots entry is {:slot s :kind :ssa :value id} or
+   {:slot s :kind :literal :literal x}; a nil literal has no :literal field.
+   SSA IDs refer to predecessor values before any successor phi copies.
+   :recovery contains edge -> {:pc, :roots} for early-machine lowering.
+
+   Default scope :live proves bytecode continuation slots. Scope :frame
+   also requires exact values in every debugger-visible frame slot. Both
+   refuse the entire plan if any requested slot cannot be proved.
+   Consumers must preserve each SSA root through allocation and materialize
+   it according to its checked representation. Admission does not establish
+   machine numeric guards, poll debits, or runtime definition identity.`
+  [graph d &opt scope]
+  (try
+    (do
+      (default scope :live)
+      (need (index-of scope [:live :frame]) :recovery-scope)
+      (def [paired proof] (pair-original graph d))
+      (def polls (proof :polls))
+      (def flow (cfg/build d))
+      (def by-pc (poll-pcs (flow :rows) polls))
+      (def layout (original-spans paired d flow proof))
+      (def live (live-at flow))
+      (def sites (values/recover paired d flow layout by-pc live (= :frame scope)))
+      (def recovery @{})
+      (eachp [edge site] sites
+        (def ids @{})
+        (each slot (site :slots)
+          (when (= :ssa (slot :kind)) (put ids (slot :value) true)))
+        (put recovery edge {:pc (site :pc) :roots (tuple #@(sort (keys ids)))}))
+      {:ok true :graph paired :polls polls :sites sites
+       :recovery (table/to-struct recovery)})
+    ([reason] {:ok false :reason (if (keyword? reason) reason :recovery-input)})))

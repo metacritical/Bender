@@ -1,0 +1,53 @@
+# AI-authored application version of the standalone semantic loop experiment.
+# Keep the kernel bodies and arithmetic order identical across all arms.
+(defn reduction [n]
+  (var i 0)
+  (var sum 0)
+  (while (< i n)
+    (set sum (+ sum i))
+    (set i (+ i 1)))
+  sum)
+
+(defn midpoint [n]
+  (var i 0)
+  (var sum 0)
+  (while (< i n)
+    (def x (/ (+ (* 2 i) 1) (* 2 n)))
+    (set sum (+ sum (/ 4 (+ 1 (* x x)))))
+    (set i (+ i 1)))
+  (/ sum n))
+
+(defn swap [n]
+  (var i 0)
+  (var a 1)
+  (var b 2)
+  (while (< i n)
+    (def old a)
+    (set a b)
+    (set b old)
+    (set i (+ i 1)))
+  a)
+
+(defn run [kernel n calls]
+  (var checksum 0)
+  (for i 0 calls
+    (+= checksum (kernel (- n (% i 64)))))
+  checksum)
+
+(def args (dyn :args))
+(def n (scan-number (args 1)))
+(def calls (scan-number (args 2)))
+(def timed (= "time" (get args 3)))
+(defn measure [kernel-name kernel]
+  (run kernel n 64)
+  (gccollect)
+  (def start (os/clock :monotonic))
+  (def checksum (run kernel n calls))
+  (def ms (* 1000 (- (os/clock :monotonic) start)))
+  (def bits (buffer/push-float64 @"" :be checksum))
+  (printf "%s,%s,%.6f" kernel-name
+          (string/join (map |(string/format "%02x" $) bits))
+          (if timed ms 0)))
+(measure "reduction" reduction)
+(measure "midpoint" midpoint)
+(measure "swap" swap)

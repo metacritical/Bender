@@ -70,6 +70,9 @@ shows where `--wpo` can specialize numeric branches, closure calls and
 temporary collections. Run `BENDER_WPO_NOTES=1 build/bender build app.ben --wpo`
 to see which operands or joins still require generic VM operations. A
 guarded native path can still specialize those operations at runtime.
+[Function contracts and replay](docs/clj-spec.md#function-contracts-and-replay)
+let you test pure functions against saved inputs. On supported targets,
+`--wpo` can use literal vector and integer Specs to select guarded loop code.
 For [profile-guided builds](docs/internals/pgo-auto.md#successive-wpo-feedback),
 run a `--production` binary on a training input with `BENDER_WPO_TRAIN_VM=1`,
 then rebuild at the same path to use observed branch and call frequencies.
@@ -220,6 +223,17 @@ are AI-authored or AI-run, under the project maintainer's direction.
 
 ## Benchmarks
 
+### Stage 1 physical loops · 29 December 2026
+
+In an [AI-run ARM64 comparison](docs/benchmarks.md#stage-1-physical-loops),
+direct interrupt checks kept loop values in registers. Median time for
+64 calls fell from 4.62 to 3.10 ms for reduction and from 7.28 to
+5.39 ms for midpoint integration versus existing standalone C.
+In a separate machine C run, the trained reduction took 5.11 ms with
+callback polling and 2.74 ms with direct interrupt checks.
+These [standalone backends](docs/compiler.md#trying-ssa-on-a-standalone-function)
+remain opt-in. The results do not change the application benchmark scores.
+
 ### Stage 1 profile feedback · 29 December 2026
 
 In an [AI-run held-out comparison](docs/benchmarks.md#stage-1-profile-feedback)
@@ -348,6 +362,25 @@ with the 18 December multi-language panel above.
 scalar loops. In an AI-run ARM64 qualification, reduction and midpoint
 integration ran 1.73× and 4.46× faster than the JIT-disabled VM.
 [Scope and measurements](docs/benchmarks.md#stage-1-semantic-ssa-loops).
+
+**Stage 1 linked AOT loops and feedback:** In an AI-run macOS ARM64 screen
+at `561871994`, trained portable midpoint took **26.76 ms** versus
+**9.05 ms** for ordinary WPO and lost all 14 pairs. A separate check-size
+probe recorded zero loop-machine attempts across 14 canonical applications.
+These results do not support enabling the loop machine by default.
+[Loop measurements](docs/benchmarks.md#stage-1-linked-aot-loops).
+In a separate [held-out WPO feedback test](docs/benchmarks.md#stage-1-held-out-feedback-follow-up),
+training beat static WPO in 5/6 FASTA pairs and 4/6 N-body pairs. The
+incremental effects were small, and the canonical scores are unchanged.
+
+**Stage 1 linked machine strips and helpers:** The AI-run ARM64 comparison
+at `a3d67422b` enabled both switches together. The geometric mean of the
+three median paired on/off ratios was **1.0001×**. Separate probes confirmed
+**261,000,030** N-body and **256,908,288** spectral norm strip operations,
+and **575,829,200** Mandelbrot helper arithmetic events with **2,359,296**
+successful helper returns. The unscored comparison did not establish a
+repeatable speedup.
+[Results and rerun instructions](docs/benchmarks.md#machine-strips-and-helpers-on-applications).
 
 **Stage 1 FASTA:** In an AI-run ARM64 qualification at `75c3bee90`
 (N=700,000), WPO reduced paired elapsed time by 8.3% versus native

@@ -7891,11 +7891,6 @@
 
   (setdyn *args* args)
 
-  (when (and (= "build" (get args 0)) (not= :file (os/stat "build" :mode)))
-    (def dir (or (aot-tools-dir) (aot-die "build tools missing; set BENDER_TOOLS")))
-    (def tool (dofile (string dir "/wpo/build-profile.ben") :env (make-env)))
-    (aot-compile #@((get-in tool ['configure :value]) (array/slice args 1)))
-    (os/exit 0))
   (when (and (> (length args) 0) (= "doc" (in args 0)) (not (os/stat "doc")))
     (doc-run (array/slice args 1))
     (os/exit 0))
@@ -7915,6 +7910,11 @@
     (loop [i :down-to [(- (length paths) 1) 1]]
       (module/add-syspath (get paths i)))
     (setdyn *syspath* (first paths)))
+  (when (and (= "build" (get args 0)) (not= :file (os/stat "build" :mode)))
+    (def dir (or (aot-tools-dir) (aot-die "build tools missing; set BENDER_TOOLS")))
+    (def tool (dofile (string dir "/wpo/build-profile.ben") :env (make-env)))
+    (aot-compile #@((get-in tool ['configure :value]) (array/slice args 1)))
+    (os/exit 0))
   (if-let [jprofile (getenv-alias "BENDER_PROFILE")] (setdyn *profilepath* jprofile))
   (apply-color
     (and
@@ -8289,7 +8289,7 @@
 
   # Create amalgamation
 
-  (def feature-header "src/core/features.h")
+  (def feature-header "src/core/bender-features.h")
 
   (def local-headers
     ["src/include/bender-native-v2.h"

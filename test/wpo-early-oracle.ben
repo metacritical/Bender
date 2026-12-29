@@ -1,4 +1,4 @@
-# AI-authored independent evaluation of the strict numeric shadow subset.
+# AI-authored independent evaluation of the scalar and local-pair shadow subset.
 # Never invoke captured functions or user methods. Unsupported values and
 # control paths are errors, never assumed to have the expected result.
 (import ../tools/wpo/early-verify :as verifier)
@@ -12,6 +12,8 @@
       (put graphs (graph :path) graph)))
   (var fuel 32768)
   (def counts @{})
+  (def calls @[])
+  (var pair-count 0)
   (defn execute [path params depth]
     (assert (< depth 32) "oracle recursion limit")
     (def graph (graphs path))
@@ -42,13 +44,20 @@
               :bind (first args)
               :read (first args)
               :move (first args)
-              :phi (previous (ids (index-of pred (v :preds))))
+               :phi (previous (ids (index-of pred (v :preds))))
+               :pair (do
+                       (assert (all |(has-value? [:number :boolean :keyword :nil :string :tuple] (type $))
+                                    args) "unsupported pair element")
+                       (++ pair-count)
+                       (tuple #@args))
+               :pair-get ((args 0) (v :index))
               :jump (set destination (first successors))
               :branch (set destination (successors (if (first args) 0 1)))
               :return (do (set returned true) (set result (get args 0)))
               :call (do
-                      (def key [path (v :id)])
-                      (put counts key (inc (get counts key 0)))
+                       (def key [path (v :id)])
+                       (put counts key (inc (get counts key 0)))
+                       (array/push calls [path (v :pc)])
                       (assert (struct? (first args)) "opaque callee")
                       (execute ((first args) :child) (array/slice args 1) (inc depth)))
               (do
@@ -65,4 +74,4 @@
         (set block destination)))
     result)
   (def result (execute entry-path arguments 0))
-  {:result result :counts (table/to-struct counts)})
+  {:result result :counts (table/to-struct counts) :calls (tuple #@calls) :pairs pair-count})

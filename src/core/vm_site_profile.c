@@ -22,7 +22,7 @@
 
 /* AI-authored extraction of the existing per-PC diagnostic profiler. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "superops.h"
 #include "vm_site_profile.h"

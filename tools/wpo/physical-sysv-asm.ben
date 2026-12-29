@@ -1,0 +1,203 @@
+# AI-authored SysV x86-64 instruction selection for a checked physical CFG.
+(import ./early-copies :as copies)
+
+(def- arithmetic {:add "addsd" :sub "subsd" :mul "mulsd" :div "divsd"})
+# Both UCOMISD inputs are guaranteed non-NaN by entry, unbox and producer guards.
+(def- comparison {:lt "b" :eq "e" :gt "a" :lte "be" :gte "ae" :neq "ne"})
+(def- inverse {"b" "ae" "e" "ne" "a" "be" "be" "a" "ae" "b" "ne" "e"})
+(def- nil-bits "fff8800000000001")
+(def- false-bits "fff9000000000000")
+(def- true-bits "fff9000000000001")
+# Outside both incoming ABI banks and the physical allocator's pools.
+(def- copy-scratch {:kind :register :reg :xmm8})
+
+(defn- address [offset] (string offset "(%rsp)"))
+(defn- operand [home]
+  (case (home :kind)
+    :register (string "%" (home :reg))
+    :stack (address (home :offset))
+    (error :machine-sysv-home)))
+
+(defn- mov [line src dst]
+  (unless (= src dst) (line "movq " src ", " dst)))
+
+(defn- require-number [line miss bits]
+  # %rsi is free after entry; %rcx is never an input to a checked conversion.
+  (mov line bits "%rsi")
+  (line "btrq $63, %rsi")
+  (line "movabsq $0x7ff0000000000000, %rcx")
+  (line "cmpq %rcx, %rsi")
+  (line "ja " miss))
+
+(defn- incoming [args frame]
+  # %rdi is the private hit pointer. The two argument register banks
+  # exhaust independently. Overflow slots follow source order above the
+  # return address, which is itself above the private frame.
+  (def gp-regs [:rsi :rdx :rcx :r8 :r9])
+  (def fp-regs [:xmm0 :xmm1 :xmm2 :xmm3 :xmm4 :xmm5 :xmm6 :xmm7])
+  (var gp 0)
+  (var fp 0)
+  (var offset (+ frame 8))
+  (map (fn [kind]
+         (cond
+           (and (= :number kind) (< fp (length fp-regs)))
+           (let [r (fp-regs fp)] (++ fp) {:kind :register :reg r})
+           (and (= :boxed kind) (< gp (length gp-regs)))
+           (let [r (gp-regs gp)] (++ gp) {:kind :register :reg r})
+           (let [byte offset] (+= offset 8) {:kind :stack :offset byte})))
+       args))
+
+(defn- entry-copies [ins args frame]
+  (def inputs (incoming args frame))
+  (map (fn [{:from src :to dst}]
+         {:op :move :from (inputs ((src :location) 1)) :to dst})
+       (ins :after)))
+
+(defn- transfer [line miss op src dst]
+  (when (= :unbox-number op)
+    (mov line (operand src) "%rax")
+    (require-number line miss "%rax")
+    (mov line "%rax" (operand dst))
+    (break nil))
+  (if (and (= :stack (src :kind)) (= :stack (dst :kind)))
+    (do (mov line (operand src) "%rax") (mov line "%rax" (operand dst)))
+    (mov line (operand src) (operand dst))))
+
+(defn- simultaneous [line miss moves]
+  # Registers and stack addresses alias regardless of their value storage.
+  (def pending @[])
+  (each {:from src :to dst :op op} moves
+    (def from (dissoc src :class))
+    (def to (dissoc dst :class))
+    # A checked conversion cannot be discarded as a self move. In this
+    # allocator only a plain move can share a home with its source.
+    (when (and (= from to) (not= :move op)) (error :machine-sysv-copy))
+    (array/push pending [op to from]))
+  (each [op dst src] (copies/schedule pending copy-scratch)
+    # A synthetic cycle save preserves raw bits. The original move still
+    # performs any required conversion when it consumes the scratch value.
+    (transfer line miss (if (= dst copy-scratch) :move op) src dst)))
+
+(defn- reload [line p]
+  (each {:home home :reg r} (p :loads)
+    (mov line (operand home) (string "%" r))))
+
+(defn- literal-bits [literal]
+  (def value (literal :value))
+  (cond (number? value) (string #@(map |(string/format "%02x" $) (literal :number-bits)))
+        (nil? value) nil-bits
+        value true-bits
+        false-bits))
+
+(defn- scalar [line miss ins flags-only]
+  (def {:op op :scalar p :literal literal} ins)
+  # Admission has proved that captured function literals are dead.
+  (when (and (= :const op) (or (function? (literal :value)) (cfunction? (literal :value))))
+    (break nil))
+  (reload line p)
+  (def [left right] (map |(string "%" $) (p :inputs)))
+  (def dst (string "%" (p :output)))
+  (cond
+    (= :const op)
+    (do (line "movabsq $0x" (literal-bits literal) ", %rax") (mov line "%rax" dst))
+    (or (= :move op) (= :box-number op)) (mov line left dst)
+    (= :unbox-number op) (do (require-number line miss left) (mov line left dst))
+    (arithmetic op)
+    (do
+      (when (= :div op)
+        (mov line right "%rax")
+        (line "shlq $1, %rax") # +0 and -0
+        (line "jz " miss))
+      # A dying RHS can share the destination's home. Keep it intact until
+      # the SSE two-operand instruction has consumed both original inputs.
+      (def work (if (and (= dst right) (not= left right)) "%xmm0" dst))
+      (mov line left work)
+      (line (arithmetic op) " " right ", " work)
+      (mov line work "%rax")
+      (require-number line miss "%rax")
+      (mov line work dst))
+    (comparison op)
+    (do
+      (line "ucomisd " right ", " left)
+      (when flags-only (break nil))
+      (line "set" (comparison op) " %sil")
+      (line "movzbq %sil, %rsi")
+      (line "movabsq $0x" false-bits ", " dst)
+      (line "orq %rsi, " dst))
+    (error :machine-sysv-op))
+  (each {:home home :reg r} (p :stores)
+    (mov line (string "%" r) (operand home))))
+
+(defn- branch-condition [instructions outgoing]
+  (when (and (>= (length instructions) 2) (= :branch ((last instructions) :op)))
+    (def producer (instructions (- (length instructions) 2)))
+    (def condition (comparison (producer :op)))
+    (def test (get-in (last instructions) [:uses 0]))
+    (when (and condition (= test (get-in producer [:defs 0]))
+               (not (has-value? outgoing (test :id))))
+      condition)))
+
+(defn- branch [line ins block-label following condition]
+  (def [yes no] (ins :targets))
+  (when condition
+    (if (= following yes)
+      (line "j" (inverse condition) " " (block-label no))
+      (do (line "j" condition " " (block-label yes))
+          (unless (= following no) (line "jmp " (block-label no)))))
+    (break nil))
+  (when (= :boxed (get-in ins [:uses 0 :storage]))
+    (def p (ins :scalar))
+    (reload line p)
+    (def test (string "%" (get-in p [:inputs 0])))
+    # Test tag families, including noncanonical payloads. Numeric zero is
+    # truthy; for booleans only the low payload bit determines truthiness.
+    (mov line test "%rsi")
+    (line "shrq $47, %rsi")
+    (line "cmpl $0x1fff1, %esi")
+    (line "je " (block-label no))
+    (line "cmpl $0x1fff2, %esi")
+    (line "jne 1f")
+    (line "testq $1, " test)
+    (line "jz " (block-label no))
+    (line "1:"))
+  (unless (= following yes) (line "jmp " (block-label yes))))
+
+(defn emit [cfg name args frame liveness]
+  (def text @"")
+  (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
+  (defn line [& pieces] (out "\t" #@pieces))
+  (defn block-label [id] (string name "_" id))
+  (def miss (block-label "miss"))
+  (def exit (block-label "exit"))
+  (out ".text")
+  (out ".p2align 4")
+  (out name ":")
+  (out ".cfi_startproc")
+  (line "subq $" frame ", %rsp")
+  (out ".cfi_def_cfa_offset " (+ frame 8))
+  (def order (cfg :order))
+  (eachp [position id] order
+    (def following (get order (inc position)))
+    (out (block-label id) ":")
+    (def instructions (get-in cfg [:blocks id :instructions]))
+    (def condition (branch-condition instructions ((liveness :out) id)))
+    (eachp [index ins] instructions
+      (case (ins :op)
+        :entry (simultaneous line miss (entry-copies ins args frame))
+        :parallel-copy (simultaneous line miss (ins :parallel))
+        :return
+        (do (mov line (operand (get-in ins [:before 0 :from])) "%xmm0")
+            (line "movl $1, (%rdi)")
+            (line "jmp " exit))
+        :branch (branch line ins block-label following condition)
+        :jump (unless (= following ((ins :targets) 0))
+                (line "jmp " (block-label ((ins :targets) 0))))
+        (scalar line miss ins (and condition (= index (- (length instructions) 2)))))))
+  (out miss ":")
+  (line "pxor %xmm0, %xmm0")
+  (out exit ":")
+  (line "addq $" frame ", %rsp")
+  (out ".cfi_def_cfa_offset 8")
+  (line "retq")
+  (out ".cfi_endproc")
+  (string text))

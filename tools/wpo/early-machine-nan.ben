@@ -1,0 +1,61 @@
+# AI-authored NaN guard coalescing for checked early-machine blocks.
+
+(def- propagates? {:add true :sub true :mul true :div true})
+
+(defn- raw-number? [operand] (= :number (get operand :storage)))
+
+(defn- raw-literal? [literal]
+  (def bits (get literal :number-bits))
+  (when (and (= :number (get literal :storage)) (string? bits) (= 8 (length bits)))
+    (def head (+ (* 256 (band 0x7f (bits 0))) (bits 1)))
+    (or (< head 0x7ff0)
+        (and (= head 0x7ff0) (all zero? (slice bits 2))))))
+
+(defn deferred-guards
+  `Return the instruction indices whose NaN result guard can be omitted.
+   Use only verified blocks with binary64 operations, masked traps and exact
+   FP rollback on an arithmetic or zero-divisor miss. Analyze each block
+   separately, before any result is boxed, published or used for recovery.`
+  [instructions]
+  (unless (= "1" (os/getenv "BENDER_WPO_MACHINE_NAN_CHAIN")) (break {}))
+  (def deferred @{})
+  # A marked vreg at this point must feed a retained guard before any
+  # observation. Facts refer to the value at this program point, so every
+  # write kills the old destination fact, even if its vreg is reused.
+  (var required @{})
+  (var index (length instructions))
+  (while (pos? index)
+    (-- index)
+    (def {:op op :uses uses :defs defs :recovery recovery :safepoint safepoint
+          :clobbers clobbers :form form :literal literal :moves moves} (instructions index))
+    (cond
+      (or recovery safepoint (not (empty? (or clobbers [])))) (set required @{})
+      (and (propagates? op) (= :numeric form) (= 2 (length uses)) (= 1 (length defs))
+           (all raw-number? uses) (raw-number? (first defs)))
+      (do
+        (def dst ((first defs) :id))
+        (when (required dst) (put deferred index true))
+        (put required dst nil)
+        # Either operand's NaN propagates. A division's separate zero check
+        # can miss first, but it also rolls back without publishing anything.
+        (each src uses (put required (src :id) true)))
+      (and (or (and (= :move op) (= 1 (length defs) (length uses)))
+               (and (= :parallel-copy op) (= (length moves) (length defs) (length uses))
+                    (all |(= :move ($ :op)) moves)))
+           (all raw-number? uses) (all raw-number? defs))
+      (do
+        # Parallel sources are read before any destination is written.
+        (def sources (filter identity (map (fn [src dst] (when (required (dst :id)) src))
+                                           uses defs)))
+        (each dst defs (put required (dst :id) nil))
+        (each src sources (put required (src :id) true)))
+      (and (= :const op) (= 1 (length defs))
+           (or (and (raw-number? (first defs)) (raw-literal? literal))
+               # Admission requires captured function literals to be dead;
+               # neither backend emits their definitions.
+               (function? (get literal :value)) (cfunction? (get literal :value))))
+      (put required ((first defs) :id) nil)
+      # No facts cross unknown instructions, comparisons, calls, polls,
+      # recovery, representation changes or control flow.
+      (set required @{})))
+  (table/to-struct deferred))

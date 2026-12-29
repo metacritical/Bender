@@ -173,6 +173,22 @@
       (set all-bind false)))
   (if all-bind named false))
 
+# AI-authored: the compiler publishes finalized FuncDef paths, root first.
+# A macro can compile other code in the same env before that publication.
+# Index only the successful outer compile's suffix, starting at its root.
+# Use the registry's path format without adding any gensym-consuming macros.
+(defn- semantic-paths [sink]
+  (def by-path @{})
+  (var i (length sink))
+  (while (> i 0)
+    (-- i)
+    (def graph (sink i))
+    (def path (graph :path))
+    (if (empty? path)
+      (do (put by-path "" graph) (set i 0))
+      (put by-path (string "/" (string/join (map string path) "/")) graph)))
+  by-path)
+
 (defn analyze-unit [f]
   (when (get analyzed-files f) (break))
   (put analyzed-files f true)
@@ -269,9 +285,24 @@
         env noexpand-heads expanded)))
   (put unit-forms f expanded)
   (put unit-envs f env)
+  # The build-profile driver sets WPO_PGO from WPO, even without ranking.
+  (def capture (if sfm-gated false
+                 (if (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE"))
+                   (= "1" (os/getenv "BENDER_WPO_PGO")) false)))
+  (var semantic-by-path nil)
   (defn compile-forms [fs]
-    (try (compile (tuple/slice @['do #@fs] 0) env f)
-      ([e] [:thrown e])))
+    # Every attempt owns its sink. The env is also used later for runtime
+    # evaluation; remove our setting even after a thrown or returned error.
+    (def sink (when capture @[]))
+    (def previous (when sink (table/rawget env :wpo-ssa)))
+    (when sink (put env :wpo-ssa sink))
+    (def attempt
+      (try (compile (tuple/slice @['do #@fs] 0) env f)
+        ([e] [:thrown e])))
+    (when sink
+      (put env :wpo-ssa previous)
+      (set semantic-by-path (when (function? attempt) (semantic-paths sink))))
+    attempt)
   (def first-res (if sfm-gated (get sfm-info :thunk) (compile-forms program-forms)))
   (def res
     (if (= :function (type first-res)) first-res
@@ -285,7 +316,7 @@
     (array/push edges ["uncompiled" f -1 (string (get thunk :error))])
     (do (put unit-hint-paths f (get env :analysis-retained-hint-paths))
       (put unit-profile-paths f (get env :analysis-retained-profile-paths))
-      (register-def (disasm thunk) f ""))))
+      (register-def (disasm thunk) f "" nil semantic-by-path))))
 
 (defn analyze-all
   `Analyze the entry files, then every import file they reach.`

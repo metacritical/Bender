@@ -87,6 +87,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/sa-types.ben
 BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
 	tools/loop-executor-index-tail.ben \
+	tools/loop-executor-read.ben \
 	tools/aot-wpo-feedback.ben \
 	tools/aot-compile-driver.ben \
 	tools/aot-compile-planner.ben \
@@ -313,7 +314,7 @@ BENDER_JIT_HEADERS+=src/include/bender-jit-scan.h src/include/bender-jit-loop-ho
 BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-inline.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h src/include/bender-native-frame.h src/include/bender-native-alloc.h src/include/bender-native-record.h src/include/bender-native-gc-gate.h $(BENDERCONF_HEADER)
 
 BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training_vm.inc src/core/linalg_rt.h src/core/linalg_metal.h src/core/linalg_ane.h src/core/tvec.h src/core/tvec_layout.h src/core/num_kind.h src/core/tvec_load.h src/core/tvec_store.h src/core/tvec_index.h src/core/tvec_inline.h src/core/tvec_foreign.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_record.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
-                   src/core/features.h \
+                   src/core/bender-features.h \
 					src/core/buffer_bulk.h \
 					src/core/gc_fast.h \
 					src/core/gc_gen_barrier.h \
@@ -677,7 +678,10 @@ build/bender-jit-indexed.h: src/include/bender-jit-indexed.h
 build/bender-jit-c-leaf.h: src/include/bender-jit-c-leaf.h
 	cp $< $@
 
-build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER) $(BENDER_JIT_HEADERS:src/include/%=build/%) $(BENDER_BUILD_MODE_STAMPS)
+build/bender-native-poll.h: src/include/bender-native-poll.h
+	cp $< $@
+
+build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER) $(BENDER_JIT_HEADERS:src/include/%=build/%) build/bender-native-poll.h $(BENDER_BUILD_MODE_STAMPS)
 	$(RUN) ./$(BENDER_TARGET) tools/patch-header.ben src/include/bender.h $(BENDERCONF_HEADER) $@ $(if $(filter 1,$(NO_JIT)),--no-jit)
 ifneq ($(NATIVE_EXECUTORS_OFF),)
 	{ printf '/* make NATIVE_EXECUTORS=0: this runtime has no native executor tier. */\n#ifndef BENDER_NO_NATIVE_EXECUTORS\n#define BENDER_NO_NATIVE_EXECUTORS 1\n#endif\n'; cat $@; } > $@.tmp && mv -f $@.tmp $@
@@ -1631,6 +1635,11 @@ test-run-vm-inline: $(BENDER_TARGET)
 # group, TEST_SERIAL_SUITES). Everything `make test` ran before still runs.
 test-parallel-group: test-gc-young-pages test-gc-gen-barrier test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-defensive-runtime test-array-ensure $(TEST_SLOW_LOGS) test-abstract-head-audit test-abstract-discriminator test-record-gc test-record-gc-mutant test-record-native test-record-fast test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_PARALLEL_LOGS) $(TEST_EXAMPLE_LOGS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-run-vm-inline test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 test-parallel-group: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-general-step1 test-native-loop-nests test-native-int-ranges test-native-strip-reach test-aot-same-file-macros $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-aot-clj
+test-parallel-group: test-feature-headers
+
+.PHONY: test-feature-headers
+test-feature-headers:
+	$(CC) -std=c11 -Isrc/core -fsyntax-only test/c/test-feature-headers.c
 
 # (TEST_SERIAL_SUITES, TEST_*_LOGS: defined with TEST_SCRIPTS above.)
 # A log is never "up to date": every `make test` reruns every suite.

@@ -2,7 +2,7 @@
  * groups identical source locations. Never use it as a callee identity,
  * edge frequency, proof of type, or evidence that a guard succeeded. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "gc.h"
@@ -172,14 +172,26 @@ void bender_work_site_finish(void) {
                 ",\"exits\":%" PRIu64 ",\"interrupts\":%" PRIu64
                 ",\"labels\":%" PRIu64 ",\"boundaries\":%" PRIu64
                 ",\"number_misses\":%" PRIu64 ",\"int32_misses\":%" PRIu64
-                ",\"backedge_polls\":%" PRIu64 "}",
+                ",\"backedge_polls\":%" PRIu64 ",\"byte_reads\":%" PRIu64
+                ",\"trained_read_hits\":%" PRIu64 ",\"trained_read_misses\":%" PRIu64
+                ",\"inline_hits\":%" PRIu64 ",\"machine_hits\":%" PRIu64
+                ",\"machine_misses\":%" PRIu64 ",\"span_hits\":%" PRIu64
+                ",\"span_misses\":%" PRIu64 ",\"machine_recoveries\":%" PRIu64
+                ",\"strip_ops\":%" PRIu64 ",\"helper_ops\":%" PRIu64
+                ",\"helper_returns\":%" PRIu64 "}",
                 r->line, r->column, r->pc, r->word, r->words,
                 op < sizeof(ops) / sizeof(*ops) ? ops[op] : "DEBUG",
                 r->counts[BENDER_WORK_DISPATCH], r->counts[BENDER_WORK_ENTER],
                 r->counts[BENDER_WORK_EXIT], r->counts[BENDER_WORK_INTERRUPT],
                 r->counts[BENDER_WORK_LABEL], r->counts[BENDER_WORK_BOUNDARY],
                 r->counts[BENDER_WORK_NUMBER_MISS], r->counts[BENDER_WORK_INT32_MISS],
-                r->counts[BENDER_WORK_BACKEDGE_POLL]);
+                r->counts[BENDER_WORK_BACKEDGE_POLL], r->counts[BENDER_WORK_BYTE_READ],
+                r->counts[BENDER_WORK_READ_HIT], r->counts[BENDER_WORK_READ_MISS],
+                r->counts[BENDER_WORK_INLINE_HIT], r->counts[BENDER_WORK_MACHINE_HIT],
+                r->counts[BENDER_WORK_MACHINE_MISS], r->counts[BENDER_WORK_SPAN_HIT],
+                r->counts[BENDER_WORK_SPAN_MISS], r->counts[BENDER_WORK_MACHINE_RECOVER],
+                r->counts[BENDER_WORK_STRIP_OP], r->counts[BENDER_WORK_HELPER_OP],
+                r->counts[BENDER_WORK_HELPER_RETURN]);
         sep = ",";
     }
     fprintf(out, "]}\n");

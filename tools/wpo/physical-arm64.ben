@@ -1,0 +1,252 @@
+# AI-authored guarded AArch64 backend for scalar physical-cfg plans.
+(import ./physical-arm64-asm :as asm)
+(import ./physical-cfg :as physical)
+(import ./early-machine-c :as c)
+(import ./early-machine-c-check :as check)
+(import ./early-machine-contract :as contract)
+(import ./early-machine-live :as live)
+
+(def- need contract/need)
+(def- identifier (peg/compile '(* "bender_ssa_arm64" (any (+ :a :d "_")) -1)))
+
+(def platform-condition ``defined(__clang__) && defined(__aarch64__) && !defined(__arm64e__) && \
+    (defined(__APPLE__) || defined(__ELF__)) && defined(BENDER_NANBOX_64) && \
+    !defined(BENDER_BIG_ENDIAN) && UINTPTR_MAX == UINT64_MAX && \
+    FLT_EVAL_METHOD == 0 && FLT_RADIX == 2 && DBL_MANT_DIG == 53 && \
+    DBL_MAX_EXP == 1024 && DBL_MIN_EXP == -1021``)
+
+(def- preamble (string ``
+#include <bender.h>
+#include <float.h>
+#include <stdint.h>
+
+#if `` platform-condition ``
+
+#define SSA_ARM64_SUPPORTED 1
+#endif
+``))
+
+(def platform-checks ``
+#if defined(__FAST_MATH__) || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__)
+#error The AArch64 scalar region requires strict floating-point semantics
+#endif
+_Static_assert(sizeof(double) == 8 && sizeof(Bender) == 8, "scalar region word size");
+_Static_assert(BENDER_NANBOX_TAGBITS == UINT64_C(0xffff800000000000) &&
+               bender_nanbox_tag(BENDER_NIL) == UINT64_C(0xfff8800000000000) &&
+               bender_nanbox_tag(BENDER_BOOLEAN) == UINT64_C(0xfff9000000000000),
+               "scalar region NANBOX64 ABI");
+``)
+
+(defn- call-arg [kind i]
+  (if (= :number kind)
+    (string "argv[" i "].number")
+    (string "argv[" i "].u64")))
+
+(def- poll-state ``
+#include <stddef.h>
+typedef struct Arm64PollState {
+    int hit;
+    int32_t polls;
+    int (*tick)(struct Arm64PollState *);
+    const BenderSsaMachineContext *context;
+} Arm64PollState;
+_Static_assert(offsetof(Arm64PollState, tick) == 8, "poll callback offset");
+static int arm64_tick(Arm64PollState *s) {
+    return s->polls < 65536 && s->context->poll_room(s->context->user, ++s->polls);
+}
+``)
+
+(def view-state ``
+#include <stddef.h>
+#include <bender-native-poll.h>
+typedef struct Arm64PollState {
+    int hit;
+    int32_t polls;
+    BenderNativePollView view;
+    Bender *frame;
+} Arm64PollState;
+_Static_assert(sizeof(BenderAtomicInt) == 4 && sizeof(int) == 4 &&
+               offsetof(Arm64PollState, hit) == 0 && offsetof(Arm64PollState, polls) == 4 &&
+               offsetof(Arm64PollState, view.auto_suspend) == 8 &&
+               offsetof(Arm64PollState, view.quantum) == 16 &&
+               offsetof(Arm64PollState, view.remaining) == 24 &&
+               offsetof(Arm64PollState, frame) == 32, "poll view layout");
+``)
+
+(defn- raw-body-c [export body args assembly state-pointer]
+  (def text @"")
+  (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
+  # The raw body and its labels are local to this translation unit/object.
+  (out "__asm__(")
+  (each instruction (string/split "\n" assembly)
+    (unless (empty? instruction) (out "    " (string/format "%q" (string instruction "\n")))))
+  (out ");")
+  (out "extern double " export "_body(" state-pointer
+       #@(map |(if (= :number $) ", double" ", uint64_t") args)
+       ") __asm__(\"" body "\");")
+  (string text))
+
+(defn- guarded-unit [export body args assembly polling visible]
+  (def text @"")
+  (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
+  (out preamble)
+  (out c/context-c)
+  (out "#if defined(SSA_ARM64_SUPPORTED)")
+  (out platform-checks)
+  (when polling (out (if visible view-state poll-state)))
+  (out (raw-body-c export body args assembly (if polling "Arm64PollState *" "int *")))
+  (out "#endif")
+  (out "BENDER_EXPORT int " export "(const BenderSsaMachineContext *context, Bender callee,")
+  (out "    int32_t argc, const Bender *argv, double *out, int32_t *polls) {")
+  (out "#if defined(SSA_ARM64_SUPPORTED)")
+  (out "    if (!context || !context->functions || context->function_count != 1 ||")
+  (out "        !out || !polls || argc != " (length args) (if (empty? args) "" " || !argv") " ||")
+  (out "        !bender_checktype(callee, BENDER_FUNCTION)) return 0;")
+  (out "    const BenderFunction *fn = bender_unwrap_function(callee);")
+  (out "    if (!fn || fn != context->functions[0] || (fn->gc.flags & BENDER_FUNCFLAG_TRACE)) return 0;")
+  (out "    const BenderFuncDef *def = fn->def;")
+  (out "    if (!def || def->native_code || def->environments_length ||")
+  (out "        def->arity != argc || def->min_arity != argc || def->max_arity != argc) return 0;")
+  (out "    uint64_t fpcr;")
+  (out "    __asm__ volatile(\"mrs %0, fpcr\" : \"=r\"(fpcr));")
+  (out "    if (fpcr != 0) return 0;")
+  (when (empty? args) (out "    (void)argv;"))
+  (eachp [i kind] args
+    (when (= :number kind)
+      (out "    if ((argv[" i "].u64 & UINT64_C(0x7fffffffffffffff)) >")
+      (out "        UINT64_C(0x7ff0000000000000)) return 0;")))
+  (out "    uint64_t fpsr;")
+  (out "    __asm__ volatile(\"mrs %0, fpsr\" : \"=r\"(fpsr) :: \"memory\");")
+  (if polling
+    (do (out "    if (!context->poll_room) return 0;")
+        (if visible
+          (do
+            (out "    Arm64PollState state = {0};")
+            (out "    int available = bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION, sizeof state.view, &state.view);")
+            # FPSR is caller-saved. Acquisition is invisible on both paths.
+            (out "    __asm__ volatile(\"msr fpsr, %0\" :: \"r\"(fpsr) : \"memory\");")
+            (out "    if (!available || !state.view.auto_suspend || !state.view.quantum || !state.view.remaining) return 0;"))
+          (out "    Arm64PollState state = {0, 0, arm64_tick, context};")))
+    (out "    int hit = 0;"))
+  (out "    double result = " export "_body(" (if polling "&state" "&hit")
+       #@(map (fn [kind i] (string ", " (call-arg kind i))) args (range (length args))) ");")
+  (out (if polling
+         "    if (!state.hit || (state.polls && !context->poll_room(context->user, state.polls))) {"
+         "    if (!hit) {"))
+  (out "        __asm__ volatile(\"msr fpsr, %0\" :: \"r\"(fpsr) : \"memory\");")
+  (out "        return 0;")
+  (out "    }")
+  (out "    *out = result;")
+  (out "    *polls = " (if polling "state.polls" "0") ";")
+  (out "    return 1;")
+  (out "#else")
+  (out "    (void)context; (void)callee; (void)argc; (void)argv; (void)out; (void)polls;")
+  (out "    return 0;")
+  (out "#endif")
+  (out "}")
+  (string text))
+
+(defn- nan-literal? [bits]
+  (and bits (= (band (bits 0) 0x7f) 0x7f) (>= (bits 1) 0xf0)
+       (or (> (bits 1) 0xf0) (some pos? (slice bits 2)))))
+
+(defn- checked-body [plan export polls visible &opt maps]
+  (def cfg (plan :cfg))
+  (def path (cfg :path))
+  (need (= :arm64 (get-in plan [:allocation :target])) :machine-arm64-target)
+  (when maps (need (and polls visible) :machine-arm64-recovery))
+  (def {:args args :sites sites} (check/check (struct path plan) path maps))
+  (if polls
+    (do
+      (need (and (struct? polls) (not (empty? polls)) (= (length sites) (length polls)))
+            :machine-arm64-polls)
+      (each [edge pc] (pairs polls)
+        (need (has-value? sites {:kind :poll :path path :edge edge :pc pc}) :machine-arm64-polls)))
+    (need (empty? sites) :machine-arm64-safepoint))
+  # Verify the supplied operand rewrites against fresh CFG liveness and the
+  # target's register pool. In particular, never emit caller-provided register
+  # text or a forged SP offset.
+  (def fresh (live/analyze cfg (contract/budget contract/default-work-limit)))
+  # The callback cannot collect or reenter. Still refuse any poll requiring
+  # a root, and ensure the default volatile allocation leaves no live register.
+  (each point (values (fresh :points))
+    (unless maps (need (empty? (point :gc-roots)) :machine-arm64-root))
+    (unless visible
+      (each id (point :live-through)
+        (need (= :stack (get-in plan [:allocation :homes id :kind])) :machine-arm64-poll-spill))))
+  (def replay (if visible
+                (physical/assign-poll-view (assoc plan :liveness fresh) (plan :register-budget) maps)
+                (physical/assign (assoc plan :liveness fresh) :arm64 {} (plan :register-budget))))
+  (need (and (= (replay :cfg) cfg) (= (replay :allocation) (plan :allocation)))
+        :machine-arm64-physical)
+  (each block (cfg :blocks)
+    (each ins (block :instructions)
+      (need (not (nan-literal? (get-in ins [:literal :number-bits]))) :machine-arm64-nan-literal)))
+  (def spill-bytes (get-in plan [:allocation :stack-bytes]))
+  (def frame (+ spill-bytes (* 16 (math/ceil (/ (asm/snapshot-slots cfg) 2)))))
+  (def callback (and polls (not visible)))
+  (def total (+ frame (if callback 32 0)))
+  (need (<= total 4096) :machine-arm64-frame)
+  (def body (string "L" export "_raw"))
+  (def resume (when maps {:sites (maps :sites) :homes (get-in replay [:allocation :homes])}))
+  (def assembly (asm/emit cfg body args spill-bytes frame fresh callback visible resume))
+  {:ok true :root path :paths [path] :args args :result :number :sites sites
+   :raw-label body :assembly assembly :frame-bytes total})
+
+(defn- build [plan export &opt polls visible]
+  (def body (checked-body plan export polls visible))
+  (assoc (dissoc body :raw-label) :symbol export :cflags ["-std=c11" #@c/cflags]
+         :c (guarded-unit export (body :raw-label) (body :args) (body :assembly) polls visible)))
+
+(defn frame-poll-view
+  `Emit a checked, call-free poll-view leaf for one AOT executor. Its caller
+   owns frame guards, argument checks, FP rollback and poll commit.`
+  [plan polls id &opt maps]
+  (need (and (true? (plan :ok)) polls (contract/natural? id)) :machine-arm64-frame-input)
+  (def name (string "nx_arm64_" id))
+  (def body (checked-body plan name polls true maps))
+  (assoc body :name name
+         :raw-c (raw-body-c name (body :raw-label) (body :args) (body :assembly) "Arm64PollState *")))
+
+(defn emit-deferred
+  `Additional opt-in for scalar loops with independently verified original
+   edge-to-PC mappings. The callback may only check cumulative room without
+   consuming polls, collecting, mutating FP state or reentering the VM.
+   The caller commits the returned count once on success. With visible=true
+   use the current VM's poll view at every edge and the supplied VM room
+   callback only for final validation. No custom per-edge policy is allowed.`
+  [plan polls &opt visible]
+  (try
+    (do
+      (need (and (true? (plan :ok)) polls) :machine-arm64-polls)
+      (build plan "bender_ssa_arm64" polls visible))
+    ([reason] {:ok false :reason (if (keyword? reason) reason :machine-arm64-input)})))
+
+(defn emit
+  `Emit a guarded AArch64 scalar entry from physical-cfg/plan, target :arm64.
+   Use :private-ssa with canonical [:arg i] slots and a [:number :result].
+   Supports acyclic call-free CFGs, numeric arithmetic/comparisons, scalar
+   conversions, branches and phi transfers. Calls, polls, recovery and inline
+   origins are refused. Optional C symbol starts with bender_ssa_arm64.
+
+   Compile :c with the returned :cflags and matching Bender headers. Clang
+   little-endian AArch64 Mach-O/ELF LP64 NANBOX64 builds use :assembly, embedded
+   in the translation unit so its raw entry is local. Other builds miss.
+
+   The exported entry shares the early-machine-c signature. The caller must
+   independently pair the CFG with current bytecode, root/pin the verified
+   closure and place it as the sole member of context->functions. It must
+   ensure room for the private frame (up to 4096 bytes), establish VM
+   admission (stack, GC, instrumentation, no elided polls or other effects)
+   and replay the original entry on miss. This artifact does
+   not register itself with the VM. A hit writes the result and zero polls;
+   a miss leaves both outputs and FP status/control unchanged.`
+  [plan &opt export-name]
+  (try
+    (if (true? (get plan :ok))
+      (let [export (or export-name "bender_ssa_arm64")]
+        (need (and (string? export) (<= (length export) 96) (peg/match identifier export))
+              :machine-arm64-symbol)
+        (build plan export))
+      {:ok false :reason (or (get plan :reason) :machine-arm64-plan)})
+    ([reason] {:ok false :reason (if (keyword? reason) reason :machine-arm64-input)})))

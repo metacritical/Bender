@@ -7,7 +7,7 @@
 #include <signal.h>
 #include <sys/wait.h>
 #include <pthread.h>
-#include "../../src/core/features.h"
+#include "../../src/core/bender-features.h"
 #include "../../src/core/state.h"
 #include "../../src/core/native_activation_v2.h"
 static BenderFuncDef definition;

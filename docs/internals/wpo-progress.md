@@ -1225,8 +1225,8 @@ phi assignment and invalidates them at each new dynamic definition.
 The early optimizer solves arguments and results over verified calls,
 checks visibility and unknown effects, and repeats inference after rewrites.
 It prices conversions across closed calls and recursive components within
-one batch. This is a plan: executable cross-function ABI selection remains
-open. The guarded C emitter consumes per-function cuts after independently
+one batch. General executable cross-function ABI selection remains open.
+The guarded C emitter consumes per-function cuts after independently
 checking scalar operands. Both the C and boxed lowerers schedule parallel
 copies on the selected edge, including swaps.
 
@@ -1253,8 +1253,9 @@ make NATIVE_EXECUTORS=1 test-wpo-early-native
 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
 ```
 
-The benchmark alternates order across twelve blocks after one warm-up per
-arm. Both arms run through the same coordinator with the JIT disabled.
+The default paired benchmark alternates order across twelve blocks after
+one warm-up per arm. Both arms run through the same coordinator with the
+JIT disabled.
 Each timed arm performs 64 calls with inputs 20,000 down to 19,937. It
 checks the hexadecimal binary64 checksum and requires every optimized
 call to hit native code. The benchmark disables time slicing in both arms.
@@ -1274,12 +1275,342 @@ on the CFG including synthetic phi edges, and allocates inclusive interval
 hulls for ARM64 or SysV x86-64. Boxed roots require distinct scanned frame
 slots while live together. Other values live across calls spill. The plan
 includes scalar reloads and stores, simultaneous ABI moves and phi copies.
-Native backends still need to resolve those moves, publish roots and emit
-machine instructions. Existing direct JIT paths retain their own allocators.
+The AI-authored AArch64 emitter resolves the moves for acyclic scalar
+regions with no safepoints. Other targets and calls requiring scanned
+roots still need a machine consumer. Existing direct JIT paths retain
+their own allocators.
 
 After `make all`, run `build/bender test/suite-wpo-lifetime.ben`,
 `build/bender test/suite-wpo-machine-cfg.ben` and
 `build/bender test/suite-wpo-physical-scan.ben` from the checkout root.
+
+### Live physical code, tail calls and loop arrays
+
+For acyclic leaves, the AI-authored `early-physical-entry` adapter takes a
+verified standalone leaf from the guarded global cut through machine
+lowering, CFG liveness, linear scan and AArch64 assembly. It checks the
+generated ABI against the numeric parameter demands and verifies the
+original closure's words, arity, flags and empty constant pool. The
+assembler uses AAPCS64 argument locations, caller-saved registers,
+separate scratch registers and a 16-byte aligned frame. Overlapping
+parallel phi copies snapshot their sources before writing destinations.
+No managed pointer has to survive a safepoint in this subset. A miss
+restores floating-point status before boxed replay.
+
+`BENDER_WPO_MACHINE_TAIL=1` keeps a verified forwarding caller and its
+capture-free numeric child separate. The child ABI comes from a guarded
+storage cut on the child. The caller passes a private stack token for the
+elided closure. Both original definitions remain reachable through the
+rooted caller. The adapter checks their bytecode and reserves the original
+tail call and backedge polls. The C compiler may implement the transfer
+as a call. No native tail jump is assumed.
+
+`BENDER_WPO_LOOP_ARRAY=1` independently enables a linked AOT executor for
+up to four preheader arrays of one to four numeric elements each. It requires
+a common loop header, fixed indices, unambiguous aliases and no escape.
+Multiple conditional and unconditional jumps can return to the header.
+Only taken transfers with nonpositive offsets poll. The linked latch test
+compares the original PC, remaining budget, alias identity across collection
+and resumed result with the VM. Bytecode analysis tracks slot aliases to a
+fixed point. The executor
+stores fields as raw doubles on the fast path. At an interrupted latch
+or after an overflowing operation it boxes the fields of each array
+already constructed and materializes one object for all aliases of that
+array. Recovery resumes at the unexecuted jump or the instruction after
+the arithmetic, respectively. The original linked fixture avoided 291
+allocations. The separate two-array fixture avoided 132 across 66 calls.
+Forced fallback restored the baseline counts. A sequence of pushes that
+could exit with pending arguments still requires ordinary execution.
+This local analysis does not place arbitrary cross-function object graphs.
+
+For the AI-authored two-array comparison, use a native-executors build
+on a POSIX host with Python 3, a binary64 C11 compiler and a new output
+directory:
+
+```sh
+make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--out build/layout-run"
+```
+
+The runner checks the JIT-disabled VM, ordinary production, loop-array
+production, forced fallback and strict C using binary64 checksums. It
+requires separate allocation and execution probes before measuring 12
+balanced blocks. Use `--verify-only` in `ARGS` to omit timing.
+
+Run separately after `make -j4 NATIVE_EXECUTORS=1 all`. The physical
+tests and benchmark require little-endian AArch64, NANBOX64, macOS or
+Linux, and Clang as the system C compiler. The loop-array check also uses
+Python 3. The benchmark requires successful live hits in both native arms.
+
+```sh
+make NATIVE_EXECUTORS=1 test-wpo-physical-arm64
+make NATIVE_EXECUTORS=1 test-wpo-machine-c
+make NATIVE_EXECUTORS=1 test-wpo-loop-array
+make -s NATIVE_EXECUTORS=1 bench-wpo-physical
+```
+
+### Standalone physical loops and cross-call pair proofs at `78eac37bd`
+
+* **AArch64 standalone loops** (`18e6f26ea`, `97efb232b`): the AI-authored
+  `BENDER_WPO_MACHINE_ARM64_LOOPS=1` path requires the existing scalar-loop
+  proof and rechecks the exact original edge-to-PC poll map and the
+  chosen guarded ABI. Physical lowering applies CFG liveness, AArch64
+  register allocation, aligned spills and parallel phi transfers.
+  Validated VM counts feed storage costs and can order whole blocks after
+  allocation. All edges still execute their original transfers. This is
+  a call-free scalar subset without scanned roots or partial-frame
+  recovery; the generated private frame is capped at 4,096 bytes.
+  On entry the adapter checks the original function and bytecode,
+  VM and native stack headroom, pending GC, profiling, debugging and
+  forced fallback. The entry also checks the numeric operands and FP mode.
+* **Deferred polling** (`5e7d5fb97`, `1bb0acee5`): the default ARM64
+  loop plan calls the cumulative room check at each verified poll and
+  spills values live across the callback. With `BENDER_WPO_MACHINE_POLL_VIEW=1`,
+  assembly reads the current VM's suspension flag and quantum state
+  using the versioned view. It uses a private count, requires strictly
+  more remaining credit than polls when a quantum is active, and leaves
+  VM state untouched during the attempt. This avoids the per-edge C
+  call. In both modes, comparisons whose result dies at the branch can
+  use flags directly, and independent phi moves can avoid stack snapshots.
+  Both poll modes cap successful deferred polls at 65,536 and recheck a
+  nonzero total before committing and boxing the result. A guard or
+  poll refusal restores FP status, publishes no result and debits no
+  credit; the coordinator replays the original boxed arguments from
+  PC zero. It bypasses deferred native plans entirely under time slicing.
+* **Forwarding child training** (`bd587c65c`): the AI-authored
+  `BENDER_WPO_MACHINE_TAIL=1` adapter trains by invoking the original
+  caller once per sample. The caller roots the sole child definition
+  even if its freshly created closure is collected. `early-plan/train`
+  matches a unique child VM row by source, line and exact words and checks
+  sample coverage. Replanning validates the row against the build and
+  verified child graph, codegen and original conditional PCs. Hot and
+  reversed samples can change child branch hints without changing its ABI,
+  poll sites or guards. Stale or inconsistent evidence retains the
+  static artifact. The live adapter still checks both definitions and
+  commits the original call poll together with any child backedge polls.
+* **Semantic pairs at dead arguments** (`3ae670c53`, `5f7bc2080`): the
+  AI-authored pass recomputes backward argument demand on the exact
+  batch through aliases, joins and verified parameter edges, including
+  closed relay cycles. It erases eligible immutable pairs and substitutes
+  `nil` only for proven unobserved arguments, preserving element
+  evaluation, the call and its original PC. Recipes retain element
+  values and original call operands for semantic recovery. An observable
+  use, open or opaque call, capture, typed formal or live alias at a
+  recovery boundary can require the original pair. The oracle checks
+  results, pair counts and call order; standalone native admission
+  refuses cross-call recipes and retains the original bytecode at this
+  base. General interprocedural allocation elimination remains open.
+
+On macOS AArch64 with Clang, the AI-authored assembler suite passed
+24/24 assertions. The loop suites passed 106/106 with callback polls
+and 115/115 with the poll view, with native hits required under stock
+guards. The poll-view fixture had no spills or private stack frame;
+the callback fixture required spills.
+The child suite passed 133/133 with required native hits and heap/GC
+verification, and 105/105 under forced fallback. The semantic argument
+suite passed 90/90 with heap/GC verification. To reproduce the focused
+checks from a matching build:
+
+```sh
+make NATIVE_EXECUTORS=1 test-wpo-physical-arm64 test-wpo-machine-c
+BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 build/bender --no-jit test/suite-wpo-lifetime-arguments.ben
+```
+
+See [Stage 1 physical execution](../benchmarks.md#stage-1-physical-execution)
+for timing methodology. These checks qualify supported paths and
+fallback; they do not establish a throughput change or alter phase status.
+
+### Live argument removal and shared C polls
+
+At `542167849` the AI-authored private machine C adapter began using
+the same backward argument demand analysis as the semantic optimizer.
+It independently simulates the original pushes, tuple allocations and
+tail transfer and checks their order and operands against the captured
+caller. A guarded child may observe other arguments. Each removed pair
+has a constructor PC and ordered caller parameters, and all its uses
+must flow to unobserved parameters. The runtime rejects nonnumbers,
+NaNs and subnormals before elision because tuple hashing can call user
+code or change FP flags. Recovery is a restart from the original boxed
+entry. This proof does not permit general frame reconstruction.
+
+`ce590bfad` connects the private C poll view to both bodies. The call
+and loop backedges share one reservation counter. A successful final
+room check precedes the only debit. Direct AI-run macOS ARM64 checks
+passed for callback (137/137) and view (140/140) forwarding calls,
+including the 65,536-poll boundary. Run `make NATIVE_EXECUTORS=1
+test-wpo-machine-c` on the host described above. The ordinary suite
+also covers bytecode mismatches in `test/suite-wpo-tail-pair-proof.ben`.
+
+The AI-authored `test/suite-wpo-tail-arguments.ben` uses the same
+child and forwarding control with and without a pair. Across 32 calls
+the VM allocated 32 extra managed blocks (1,536 bytes on macOS ARM64).
+The two native paths had equal allocation counts. The target above
+includes the exact census with `BENDER_GC_SCOPED_FULLROOTS=0`, plus
+ordinary GC verification and forced fallback.
+
+### Physical leaves and profile decisions
+
+The AI-authored SysV backend (`b5084c6c0`, `bc93fa5f0`) replays
+physical allocation against a fresh liveness analysis. It handles
+independent integer and SSE argument registers, stack arguments, spills
+and simultaneous moves. The macOS Rosetta differential at `c2c8a2d87`
+checked results and SSE status from identical initial flags. It passed
+28 checks, plus 49 live and 49 forced-deoptimization checks. Rerun on
+Apple Silicon with Rosetta and Clang using
+`make NATIVE_EXECUTORS=1 test-wpo-physical-rosetta`. The backend has
+no managed calls or loops. A successful leaf reports zero polls.
+
+The same 126 assertions passed against the `e51d6bca2` amalgamation
+on Debian amd64 with Clang 14, running under translation on Apple
+Silicon. The AI-authored `test-wpo-physical-linux` target rebuilds the
+ELF runtime with JIT disabled. This checks ABI and loader correctness;
+translated execution is unsuitable for native x86-64 timing claims.
+
+The independent Win64 portability change supplies a MASM context switch
+for `build_win`. The AI-run Wine check compared the switch against the
+GNU implementation, including nonvolatile registers and floating-point
+controls. On Windows use an x64 Visual Studio Developer Command Prompt,
+run `build_win`, then `build_win test-context`. Microsoft toolchain
+qualification is separate from the Wine checks.
+
+`d223b81e5` uses a lower bound on traversals when a join has exactly
+one unmeasured input. It bounds costs after calls by earlier observed
+progress, filling missing call attempts or returns only when their
+bounds agree. These weights never authorize a type or target.
+
+`04e83adf7` uses exact one- or two-length histograms from `44ee4f314`.
+The optional two-size guard checks each live length with its own index
+bound. In the linked regression, both trained string sizes and a buffer
+resized across collection produced 3,000 hits apiece. With string
+training, a held-out bounds test produced 26 hits, 19 misses and 15
+ordinary byte reads. Training on three lengths produced no variant.
+The linked diagnostics in `ad169c801` explain ranked-inline ownership,
+budget and operand decisions while retaining generated C byte for byte.
+See [profile compatibility and rerun commands](pgo-auto.md).
+
+### Linked Stage 1 AOT machine execution
+
+The AI-authored [machine frame adapter](../../tools/wpo/aot-machine-frame.ben)
+installs a PC-zero body in an eligible registered Stage 1 executor.
+`BENDER_WPO_AOT_MACHINE=1` uses original semantic capture, the guarded
+storage planner and a separate check of the lowered ABI against the
+original fixed-arity, call-free scalar loop. Profile counts can guide
+storage and branch layout. At entry the adapter checks the live frame,
+descriptor, exact bytecode, numeric inputs and floating-point controls.
+The [constant-pool check](../../tools/wpo/aot-machine-plan.ben) compares
+the length and exact boxed binary64 words before speculative execution,
+including signed zero. It admits up to 64 finite normal numbers or
+signed zeros. On a normal hit the helper publishes the numeric result
+and goes to the original return.
+
+* `BENDER_WPO_AOT_MACHINE_ARM64=1` uses the physical backend for eligible
+  loops on supported little-endian AArch64 Clang targets. It uses
+  allocated registers, aligned spills, checked parallel phi transfers
+  and inline poll-view checks. If physical planning or the compile-target
+  check declines, machine C is available. Both deferred modes refuse
+  active time slicing and recheck poll room before committing.
+* `BENDER_WPO_MACHINE_NAN_CHAIN=1` coalesces guards only along verified
+  block-local binary64 arithmetic chains that reach a retained guard
+  before observation. `BENDER_WPO_MACHINE_COPIES=1` tries raw copy
+  propagation and fresh liveness before physical allocation, with the
+  original body as a fallback. `BENDER_WPO_MACHINE_ARM64_FAST=1` selects
+  more compact arithmetic checks and range-checked short branches.
+* `BENDER_WPO_AOT_REGIONS=1` independently lifts bounded scalar arithmetic
+  spans inside eligible otherwise boxed WPO executors. Each span is a
+  straight-line run ending before a control-flow or effect boundary. It
+  publishes every last slot write only on success and resumes at the
+  first instruction after the run. A late refusal restores FP state and
+  falls through to the original start label with every input unchanged.
+* `BENDER_WPO_AOT_RECOVERY=1` requires full-frame recipes and selects
+  machine C even when physical AArch64 is requested. Each taken backward
+  edge polls with the live suspension flag and a private quantum
+  countdown. If the poll interrupts, the helper materializes all slots,
+  including debugger-visible dead slots, before the edge copies. It
+  keeps FP flags from completed work, commits the countdown once and
+  reports the ordinary native interrupt at the still-unexecuted original
+  jump. A successful return also commits the countdown once. A late
+  arithmetic or conversion miss restores FP state, discards the private
+  countdown and replays from PC zero.
+
+At `f3dedfc25`, the C consumer checks the recipe against the exact slot
+count, original PC and ordered slot-to-value bindings retained in the
+admitted lowering. Each slot names a pre-copy SSA value or an exact
+literal, with numeric literals compared as binary64 bytes. The
+[planner suite](../../test/suite-wpo-aot-machine-plan.ben) rejects swapped
+sources with the same live ID set, an added slot, and changing a
+`-0.0` literal to `+0.0`.
+
+Build and run with site events enabled as [described above](#ai-authored-stage-1-execution-diagnostics).
+In the original-PC sidecar, successful machine returns and refusals are
+attributed to the entry PC (zero) as `machine_hits` and `machine_misses`.
+`machine_recoveries` counts machine interrupts at the original jump PC,
+where they also contribute to `interrupts`. `span_hits` and `span_misses`
+belong to the span's starting PC. Build logs report emitted candidates
+separately. Check `dropped` and `truncated` before interpreting absence.
+
+On macOS ARM64 at `6ea28286d`, the AI-authored
+[linked C recovery harness](../../test/wpo-aot-live.c) passed the full
+frame, original PC, FP flags, quantum, resume and late fallback
+differentials. The scheduled fiber regression recorded 16 recoveries at
+`rotate` PC 9 and matched VM output, including the forced fallback
+control. The same revision passed 542 byte-identical callgraph golden
+cases.
+
+On a native-executors Clang build with Python 3, the focused gates are:
+
+```sh
+make NATIVE_EXECUTORS=1 test-wpo-aot-machine
+make NATIVE_EXECUTORS=1 test-wpo-aot-arm64
+```
+
+The first target covers the recovery harness and scheduler fixture,
+constant-pool mutation, planner refusals, and linked span rollback and
+boxed replay. The second requires a supported AArch64 macOS or Linux
+host and compares the physical body, including its combined opt-in
+instruction and copy changes, with C fallback and VM results.
+
+The check-size combined panel passed at `fb49580f0`:
+
+```sh
+make -s NATIVE_EXECUTORS=1 test-wpo-sites ARGS='--all --extended --machine --regions --out build/sites-combined-fb49580f0'
+```
+
+Across the panel there were zero whole-loop machine attempts. The 201
+interior span hits all came from Mandelbrot `main`. This panel checks
+output and site accounting with time slicing off. The focused linked
+tests establish execution on supported fixtures; the panel provides
+no basis for default enablement.
+
+### Arithmetic in unboxed strips and guarded helpers
+
+At `1ba4f6a5d` two AI-authored Stage 1 consumers reuse the same checked
+[machine graph](../../tools/wpo/aot-machine-span.ben) as boxed spans.
+`BENDER_WPO_AOT_STRIPS=1` splits at integer shadow updates and inlined
+call sites. Existing strip guards, lazy slot publication and original
+polls still apply. `BENDER_WPO_AOT_HELPERS=1` requires numeric inputs on
+every incoming edge and retains the helper's live identity and stack
+checks. These switches are independent. The ordinary C compiler assigns
+physical registers. The sidecar counts arithmetic separately at each
+original PC, including work in helpers that later refuse.
+
+The AI-run check-size comparison with both enabled observed 290,030
+`strip_ops` in N-body, 800,400 in spectral norm and 9,765,750 `helper_ops`
+in Mandelbrot. Output matched the VM, canonical fixtures and forced
+fallback. The separate linked strip fixture covers a scheduler park,
+collection, array aliases and a late exit. On an AArch64 native-executors
+Clang build with Python 3, use fresh output directories and run separately:
+
+```sh
+make NATIVE_EXECUTORS=1 test-wpo-machine-strips
+make NATIVE_EXECUTORS=1 bench-wpo-machine-strips ARGS='--verify-only --out build/strip-check'
+make NATIVE_EXECUTORS=1 bench-wpo-machine-strips ARGS='--large --out build/strip-large'
+```
+
+The independent [boxed span ranker](../../tools/wpo/aot-region-cost.ben)
+selected six of twelve candidates in the linked VM-trained test. The
+selected PCs recorded 102 hits on a shorter input and 102 refusals
+under forced deoptimization. Notes preserved generated C byte for byte;
+`--no-pgo` restored the original selection. See the
+[profile guide](pgo-auto.md) for the switches and limitations.
 
 ## Phases 17–22 — optional future expansions (deferred)
 

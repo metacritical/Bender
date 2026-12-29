@@ -1,5 +1,6 @@
 # AI-authored standalone machine-loop qualification. From the checkout root:
 # BENDER_MACHINE_BUILD=./build ./build/bender --no-jit test/suite-wpo-machine-entry.ben
+# Repeat with BENDER_WPO_MACHINE_C_POLL_VIEW=1 to exercise the C poll view.
 # BENDER_MACHINE_EXPECT_LIVE=1 also requires hits with unmodified VM guards.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/early-plan :as plan)
@@ -7,7 +8,12 @@
 (import ../tools/wpo/early-tier :as tier)
 (start-suite)
 
-(def machine-option "BENDER_WPO_MACHINE_C")
+(def physical (= "1" (os/getenv "BENDER_MACHINE_TEST_ARM64_LOOPS")))
+(def poll-option (if physical "BENDER_WPO_MACHINE_POLL_VIEW" "BENDER_WPO_MACHINE_C_POLL_VIEW"))
+(def visible (= "1" (os/getenv poll-option)))
+(def backend (if physical :arm64 :machine-c))
+(def machine-option (if physical "BENDER_WPO_MACHINE_ARM64_LOOPS" "BENDER_WPO_MACHINE_C"))
+(os/setenv (if physical "BENDER_WPO_MACHINE_C" "BENDER_WPO_MACHINE_ARM64_LOOPS") "0")
 (defn build-loop [text enabled]
   (def previous (os/getenv machine-option))
   (defer (os/setenv machine-option previous)
@@ -26,12 +32,27 @@
 (def artifact (build-loop source "1"))
 (def legacy (build-loop source nil))
 (assert (and (artifact :ok) (legacy :ok)) (describe [(artifact :reason) (legacy :reason)]))
-(assert (= :machine-c (get-in artifact [:guards :loop :backend])))
+(assert (= backend (get-in artifact [:guards :loop :backend])))
 (assert (= :guarded-global (get-in artifact [:guards :loop :selection :planner])))
 (assert (= [:number :number :number :number :number]
            (get-in artifact [:guards :loop :selection :signature :args])))
 (assert (nil? (get-in legacy [:guards :loop :backend])))
-(assert (string/find "machine_reserve_poll(run)" (artifact :c)))
+(assert (= visible (get-in artifact [:guards :loop :selection :poll-view])))
+(def reserve-code
+  (if physical
+    (if visible "ldr w16, [x1]" "blr x16")
+    (if visible "bender_native_poll_room_visible(&run->view" "machine_reserve_poll(run)")))
+(assert (string/find reserve-code (artifact :c)))
+(unless physical
+  (def uses-callback (string/find "run->context->poll_room" (artifact :c)))
+  (assert (= visible (nil? uses-callback))))
+(when physical
+  (assert ((if visible zero? pos?) (get-in artifact [:guards :loop :selection :spills])))
+  (when visible
+    (assert (nil? (string/find "blr x16" (artifact :c))))
+    (assert (zero? (get-in artifact [:guards :loop :selection :frame-bytes])))
+    (assert (nil? (string/find "cset " (artifact :c)))))
+  (assert (zero? (% (get-in artifact [:guards :loop :selection :frame-bytes]) 16))))
 (assert (= (get-in artifact [:guards :loop :polls]) (get-in legacy [:guards :loop :polls])))
 (assert (= 1 (length (get-in artifact [:guards :loop :polls]))))
 (assert (= 0 (artifact :fallback-pc) (artifact :allocations-eliminated)))
@@ -57,7 +78,7 @@
 (assert (= {1 true} (get-in hot-loop [:guards :loop :selection :branch-hints])))
 (assert (= {1 false} (get-in cold-loop [:guards :loop :selection :branch-hints])))
 (assert (pos? (get-in hot-loop [:guards :loop :selection :weighted-sites])))
-(assert (string/find "__builtin_expect" (hot-loop :c)))
+(assert (string/find (cond visible "bender_native_poll_view" physical "arm64_tick" "__builtin_expect") (hot-loop :c)))
 (assert (not= (hot-loop :c) (cold-loop :c)))
 (assert (= (hot-loop :representations) (cold-loop :representations)))
 (each refused [(trained hot ["changed"]) (trained hot [] ["changed"])
@@ -78,7 +99,7 @@
   x)
 `)
 (def swaps (build-loop swap-source "1"))
-(assert (= :machine-c (get-in swaps [:guards :loop :backend])))
+(assert (= backend (get-in swaps [:guards :loop :backend])))
 (assert (= 2 (length (get-in swaps [:guards :loop :polls]))))
 
 (each text [
@@ -105,19 +126,56 @@
 
 static int requested, consumed, budget, refuse_recheck;
 
+#ifdef TEST_POLL_VIEW
+#include <bender-native-poll.h>
+static int test_mode, acquired;
+static volatile BenderAtomicInt suspended;
+static volatile int32_t quantum, remaining;
+static int test_view(uint32_t version, uint32_t bytes, BenderNativePollView *view) {
+    assert(version == BENDER_NATIVE_POLL_VIEW_VERSION && bytes == sizeof *view);
+    assert(!acquired && !view->auto_suspend && !view->quantum && !view->remaining);
+    ++acquired;
+    suspended = test_mode == 4;
+    quantum = test_mode != 6;
+    remaining = test_mode == 7 ? -1 : budget + 1;
+    *view = (BenderNativePollView){&suspended, &quantum, &remaining};
+    if (test_mode == 8) view->auto_suspend = NULL;
+    if (test_mode == 9) view->quantum = NULL;
+    if (test_mode == 10) view->remaining = NULL;
+    assert(!feraiseexcept(FE_INVALID)); /* acquisition may clobber FP flags */
+#ifdef TEST_C_POLL_VIEW
+    assert(!fesetround(FE_UPWARD));
+#endif
+    return test_mode != 5;
+}
+#define bender_native_poll_view test_view
+#endif
+
 static int test_enter_ok(BenderFiber *f, int32_t count) {
     return f && count == 0;
 }
 
 static int test_room(int32_t count) {
+#ifdef TEST_POLL_VIEW
+    /* Only the final recheck can reach this function. */
+    assert(!requested);
+    requested = count;
+    return !refuse_recheck;
+#else
     assert(count == requested || count == requested + 1);
     if (refuse_recheck && count == requested) return 0;
     requested = count;
     return count <= budget;
+#endif
 }
 
 static void test_consume(int32_t count) {
-    assert(consumed == -1 && count == requested && count <= budget);
+    assert(consumed == -1 && count == requested);
+#ifdef TEST_POLL_VIEW
+    assert(!quantum || count < remaining);
+#else
+    assert(count <= budget);
+#endif
     consumed = count;
 }
 
@@ -139,6 +197,11 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
     requested = 0;
     consumed = -1;
     refuse_recheck = mode == 1;
+#ifdef TEST_POLL_VIEW
+    test_mode = mode;
+    acquired = 0;
+    remaining = budget + 1;
+#endif
     fenv_t saved;
     assert(!fegetenv(&saved));
     assert(!feclearexcept(FE_ALL_EXCEPT));
@@ -147,12 +210,17 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
     int before = fetestexcept(FE_ALL_EXCEPT);
     Bender result = bender_wrap_nil();
     int hit = test_leaf(argc - 4, argv, &result);
+#ifdef TEST_POLL_VIEW
+    assert(!fetestexcept(FE_INVALID));
+    assert(remaining == (mode == 7 ? -1 : budget + 1));
+    if (mode >= 4) assert(acquired == 1);
+#endif
     assert(requested == expected_requests && consumed == expected_commit);
     assert(hit == (expected_commit >= 0));
+    assert(fegetround() == (mode == 2 ? FE_DOWNWARD : FE_TONEAREST));
     if (!hit) {
         assert(bender_checktype(result, BENDER_NIL));
         assert(fetestexcept(FE_ALL_EXCEPT) == before);
-        assert(fegetround() == (mode == 2 ? FE_DOWNWARD : FE_TONEAREST));
     } else if (mode == 3) {
         assert(fetestexcept(FE_DIVBYZERO | FE_INEXACT) == (FE_DIVBYZERO | FE_INEXACT));
     }
@@ -217,7 +285,9 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
     # Keep stock installation above; these hooks make per-attempt poll/FP
     # assertions deterministic even with executors disabled in the VM build.
     (defn install-probe [candidate name ref]
-      (def code (string test-hooks "\n" (candidate :c) "\n" test-driver))
+      (def code (string (if visible "#define TEST_POLL_VIEW 1\n" "")
+                        (if (and visible (not physical)) "#define TEST_C_POLL_VIEW 1\n" "")
+                        test-hooks "\n" (candidate :c) "\n" test-driver))
       (live/install (assoc candidate :c code) (private-dir name) headers ref))
     (def checked (install-probe artifact "poll-fp" reference))
     (assert (checked :ok) (checked :reason))
@@ -229,16 +299,25 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
         (def polls (first args))
         (def hit (attempt args 20 (if (= args (cases 2)) 3 0) polls polls))
         (assert (and (hit :ok) (= (bits (hit :result)) (bits (apply reference args))))))
-      (assert (= miss (attempt (cases 4) 1 0 2 -1)) "exhausted quantum debits no polls")
+      (assert (= miss (attempt (cases 4) 1 0 (if visible 0 2) -1)) "exhausted quantum debits no polls")
+      (when visible
+        (assert (= miss (attempt (cases 4) 2 0 0 -1)) "remaining equal to polls")
+        (assert ((attempt (cases 4) 3 0 3 3) :ok) "one spare poll")
+        (assert (= miss (attempt (cases 4) 10 4 0 -1)) "suspension")
+        (assert (= miss (attempt (cases 4) 10 5 0 -1)) "unsupported view")
+        (assert ((attempt (cases 4) 0 6 3 3) :ok) "disabled quantum")
+        (assert (= miss (attempt (cases 4) 10 7 0 -1)) "negative remaining")
+        (each mode [8 9 10]
+          (assert (= miss (attempt (cases 4) 10 mode 0 -1)) "incomplete view")))
       (assert (= miss (attempt (cases 4) 10 1 3 -1)) "failed final recheck rolls back FP state")
       (assert (= miss (attempt (cases 4) 10 2 0 -1)) "nondefault rounding cannot enter")
       (assert (= miss (attempt [2 true 1 0 3] 10 0 0 -1)) "type mismatch cannot enter")
       (assert (= miss (attempt [2 1 1 0 math/nan] 10 0 0 -1)) "NaN cannot enter")
-      (assert (= miss (attempt [2 1 1 0 1] 10 0 1 -1)) "zero divisor bails after a poll")
+      (assert (= miss (attempt [2 1 1 0 1] 10 0 (if visible 0 1) -1)) "zero divisor bails after a poll")
       (def at-limit [65536 1 1 0 math/inf])
       (def capped (attempt at-limit 70000 0 65536 65536))
       (assert (and (capped :ok) (= (bits (capped :result)) (bits (apply reference at-limit)))))
-      (assert (= miss (attempt [65537 1 1 0 math/inf] 70000 0 65536 -1)) "hard cap")
+      (assert (= miss (attempt [65537 1 1 0 math/inf] 70000 0 (if visible 0 65536) -1)) "hard cap")
       (live/invalidate (checked :handle)))
     (def swap-ref ((swaps :reference)))
     (def swap-probe (install-probe swaps "swaps" swap-ref))
@@ -254,6 +333,24 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
 
   (def previous (os/getenv machine-option))
   (os/setenv machine-option "1")
+  (when physical
+    # The ninth FP argument arrives on the stack above the saved frame.
+    (def wide `(fn [n a b c d e f g h]
+      (var i 0) (var total 0)
+      (while (< i n)
+        (set total (+ total (+ (+ (+ a b) (+ c d)) (+ (+ e f) (+ g h)))))
+        (set i (+ i 1))) total)`)
+    (def t (tier/open-tier wide [] [] 0 (private-dir "wide") headers))
+    (assert (= :arm64 (t :backend)))
+    (gccollect)
+    (assert (= 360 ((t :invoke) [10 1 2 3 4 5 6 7 8])))
+    (assert (= 1 (((t :stats)) :native)))
+    (ev/timeslice true)
+    (assert (= 72 ((t :invoke) [2 1 2 3 4 5 6 7 8])))
+    (ev/timeslice false)
+    (assert (= 1 (((t :stats)) :native)))
+    (assert (zero? (((t :stats)) :misses)))
+    ((t :invalidate)))
   (each [label training] [["trained-hot" hot] ["trained-cold" cold]]
     (def trained-tier (tier/open-tier train-source [] [] 0 (private-dir label) headers training))
     (assert (pos? (get-in trained-tier [:selection :weighted-sites])))

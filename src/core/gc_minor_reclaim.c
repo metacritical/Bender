@@ -27,7 +27,7 @@
  * registry cannot grow (out of memory) minors fall back to the old behavior:
  * quarantine everything until the next major. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "gc.h"

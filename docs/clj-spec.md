@@ -117,6 +117,90 @@ inspect the inputs without running the target.
   The tester runs code in the current process, with no sandbox or timeout.
   Use pure, terminating functions and immutable examples.
 
+## Function contracts and replay
+
+The AI-authored contract API registers a fixed-arity Bender function by
+identity. Registration uses `disasm` for arity checks and therefore requires
+assembler access. It never calls the target, precondition or postcondition.
+Calling the function still uses its ordinary semantics.
+
+```bender
+(import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+(defn square [x] (* x x))
+(s/fdef square :args (s/cat :x (t/integers -1000 1000))
+        :ret int? :effects [:pure]
+        :ensures (fn [[x] result] (and (>= result 0) (= result (square (- x))))))
+(def report (t/verify square :contract-id :square/v1 :trials 2001))
+(assert (and (report :pass?) (= 2001 (report :tested))))
+(def args-spec ((s/contract square) :args))
+(def cases (t/fixtures args-spec :contract-id :square/v1 :trials 40 :seed 42))
+(def saved (t/export-fixtures cases))
+(assert ((t/verify square :cases (t/import-fixtures saved) :contract-id :square/v1) :pass?))
+```
+
+`s/contract` returns a struct or nil. `:requires` takes the original argument
+tuple; false or nil skips that row. `:ensures` takes the tuple and result.
+Effects are declarations only. Duplicate declarations raise an error.
+Use `s/unregister` to release temporary contracts, especially when a
+callback captures its target and keeps the weak registry key alive.
+
+- `t/verify` reports `:bounded` for a successful full traversal of the
+  generator's finite domain, `:sampled` for other generated successes,
+  `:tested` for successful replay, `:violated` for a failed check and
+  `:unknown` for exceptions or zero accepted rows. Inspect `:tested`,
+  `:skipped` and `:failure`. These are test results, never semantic proofs.
+- Use `:reference` with a trusted second implementation and optionally
+  `:compare` with a two-result predicate. The default is `deep=`. Provide
+  `:contract-id` to retain an exportable, one-row `:counterexample` on
+  failure. Shrinking tries smaller int32 inputs with a default budget of
+  100 probes. It preserves the precondition, reason, phase and exception
+  value. The report keeps the original failure and any `:shrunk` case.
+- Fixture IDs are caller-managed. Change the ID when the contract changes.
+  `t/import-fixtures` reads versioned binary data without evaluation;
+  replay checks ID, arity and argument validity. Use binary file I/O.
+  Supported inputs are nil, booleans, numbers, 64-bit integers, strings,
+  keywords and symbols. Import rejects floating-point bits the host cannot
+  represent exactly. Supply the oracle again when replaying. Generation
+  supports flat `s/cat` and `s/tuple`; saved rows can also replay against
+  nested fixed-width `s/cat` and `s/alt` parts. Use `t/check` for explicit
+  examples with structured values.
+
+## Guarded loop specialization
+
+`s/tvec` checks the actual kind of a native `:s32`, `:f32` or `:f64` vector.
+For example, this contract can help even when the caller supplies the vector
+through a dynamic interface:
+
+```bender
+(import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+(defn bump [v key n]
+  (var i 0)
+  (while (< i n)
+    (put v key (+ (in v key) 1))
+    (++ i))
+  i)
+(s/fdef bump :args (s/tuple (s/tvec :f64) (t/integers 0 3) int?) :ret int?)
+```
+
+Build with `BENDER_PATH="$PWD/lib" BENDER_WPO_NOTES=1 build/bender build app.ben --wpo`
+from a checkout. Look for `wpo-spec candidate`. The compiler recognizes
+literal top-level `s/fdef` calls following a unique `defn` or `defn-`
+with explicit `:as` imports of the public modules. The alias names can
+vary. It skips functions with existing hints or ambiguous definitions.
+It reads literal `s/tvec` and `t/integers` fields of `s/tuple` or flat
+`s/cat` argument forms. Predicates, test results, effects and return
+declarations cannot authorize unchecked operations.
+
+Candidate notes indicate analysis only. Eligible loop strips check live
+vector kind, length and exact integer ranges before relying on them.
+A mismatch takes checked code or resumes the ordinary executor. The
+compiler never silently converts an ordinary array into a typed vector.
+`BENDER_WPO_SPEC=0` disables only this source of candidates. The separate
+`BENDER_WPO_S32_FLOW=1` experiment propagates integer values from guarded
+signed-vector loads. See [measurements and rerun commands](benchmarks.md#spec-and-vector-layouts).
+
 ## Reproduce the checks
 
 Run `make -j4 all`, `build/bender test/suite-spec-reader.ben`,

@@ -34,11 +34,12 @@
  * removal fast path. Every helper refuses without touching any state. */
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "fiber.h"
 #include "gc.h"
+#include "vm_gc_gate_impl.h"
 #endif
 
 /* Run-time kill switch (BENDER_NATIVE_S4=<mask>, read once by the VM with the
@@ -81,6 +82,28 @@ BENDER_API int bender_native_s4_enter_ok(BenderFiber *f, int32_t maxp) {
     (void) f; (void) maxp;
     return 0;
 #endif
+}
+
+/* AI-authored: a speculative region has no collection checkpoint of its
+ * own. Do not consume the pressure oracle's first observation of an epoch
+ * here; the actual VM return or fallback checkpoint still owns it. */
+BENDER_API int bender_native_machine_enter_ok(BenderFiber *f) {
+    return f && f == bender_vm.fiber && !bender_native_force_deopt &&
+           bender_native_s4_enter_ok(f, 0) && !vm_gc_due_at(&bender_vm, f);
+}
+
+/* AI-authored: check the caller's actual SP against the current mapping,
+ * without growing or committing pages. A shared fiber has no private mapping.
+ * The physical leaf cannot switch fibers or call out while it uses this room. */
+BENDER_API int bender_native_machine_stack_room(BenderFiber *f, uintptr_t sp, size_t bytes) {
+    if (!f || f != bender_vm.fiber) return 0;
+    uintptr_t base = (uintptr_t)(f->shared_stack ? bender_vm.shared_stack_base : f->native_stack_base);
+    uintptr_t usable = (uintptr_t)(f->shared_stack ? bender_vm.shared_stack : f->native_stack);
+    uintptr_t low = (uintptr_t)(f->shared_stack ? bender_vm.shared_stack_committed : f->native_stack_committed);
+    size_t size = f->shared_stack ? bender_vm.shared_stack_size : f->native_stack_size;
+    if (!low) low = usable;
+    return base && usable >= base && low >= usable && sp >= low &&
+           sp - base < size && bytes <= sp - low;
 }
 
 /* `put ds key nil` on a table with a key whose hash and comparison are pure

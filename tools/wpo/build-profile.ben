@@ -108,9 +108,11 @@ Advanced compilation and explicit profile training: bender --aot`)
   (def wpo (and native (not (flags "--no-wpo"))
                 (or (= profile "--production") (flags "--wpo"))))
   (def ranking (and wpo (not (flags "--no-pgo"))))
-  (each pass ["TVEC_BOUNDS" "NEST" "DIRECT" "STATE" "UNBOXED" "RECURSIVE" "SCALAR"]
+  (each pass ["TVEC_BOUNDS" "NEST" "DIRECT" "STATE" "UNBOXED" "RECURSIVE" "SCALAR" "SPEC"]
     (def key (string "BENDER_WPO_" pass))
     (os/setenv key (if wpo (os/getenv key "1") "0")))
+  # The signed-vector flow experiment remains opt-in, including in production.
+  (unless wpo (os/setenv "BENDER_WPO_S32_FLOW" "0"))
   # The budget planner also works with an empty observation set.
   (os/setenv "BENDER_WPO_PGO" (if wpo "1" "0"))
   (when wpo
@@ -120,5 +122,7 @@ Advanced compilation and explicit profile training: bender --aot`)
   # Never trigger legacy profile collection or replay through a build profile.
   (def argv @[source "--no-auto-pgo" "-o" output])
   (when native (array/push argv "--native"))
+  (when (and native (= "1" (os/getenv "BENDER_WPO_SITES")))
+    (array/push argv "--native-telemetry"))
   (when (flags "--no-jit") (array/push argv "--no-jit"))
   [argv ranking])

@@ -1073,7 +1073,9 @@ struct BenderGCObject {
  * enough because a fiber is suspended either from inside its VM loop or
  * from an in-flight nested resume -- the slot always holds the state to
  * re-enter, and is overwritten on every out-running switch. */
-#if defined(__x86_64__) || defined(__aarch64__)
+/* Win64 C clients built with MSVC use the same layout. */
+#if defined(__x86_64__) || defined(__aarch64__) || \
+    (defined(BENDER_WINDOWS) && (defined(_M_X64) || defined(_M_ARM64)))
 typedef struct BenderFiberCtx { void *sp; } BenderFiberCtx;
 #else
 #include <ucontext.h>
@@ -1679,6 +1681,8 @@ BENDER_API Bender bender_numeric_divide_shared(double lhs, double rhs);
 #endif
 BENDER_API extern int bender_native_s4;
 BENDER_API int bender_native_s4_enter_ok(BenderFiber *f, int32_t maxp);
+BENDER_API int bender_native_machine_enter_ok(BenderFiber *f);
+BENDER_API int bender_native_machine_stack_room(BenderFiber *f, uintptr_t sp, size_t bytes);
 BENDER_API int32_t bender_native_s4_force_budget(void);
 BENDER_API int bender_native_table_remove_fast(Bender ds, Bender key, Bender value);
 BENDER_API int32_t bender_native_core_predicate_n(Bender callee, Bender x, Bender *out);
@@ -1749,7 +1753,12 @@ BENDER_API int bender_native_work_sites(const char *work_path);
 /* Optional generated executor events at original bytecode PCs. */
 enum BenderWorkEvent {
     BENDER_WORK_LABEL, BENDER_WORK_BOUNDARY, BENDER_WORK_NUMBER_MISS,
-    BENDER_WORK_INT32_MISS, BENDER_WORK_BACKEDGE_POLL, BENDER_WORK_EVENT_COUNT
+    BENDER_WORK_INT32_MISS, BENDER_WORK_BACKEDGE_POLL, BENDER_WORK_BYTE_READ,
+    BENDER_WORK_READ_HIT, BENDER_WORK_READ_MISS, BENDER_WORK_INLINE_HIT,
+    BENDER_WORK_MACHINE_HIT, BENDER_WORK_MACHINE_MISS,
+    BENDER_WORK_SPAN_HIT, BENDER_WORK_SPAN_MISS, BENDER_WORK_MACHINE_RECOVER,
+    BENDER_WORK_STRIP_OP, BENDER_WORK_HELPER_OP, BENDER_WORK_HELPER_RETURN,
+    BENDER_WORK_EVENT_COUNT
 };
 BENDER_API void bender_native_work_event(BenderFuncDef *def, int32_t pc, int event);
 BENDER_API uint64_t bender_native_exit_stat(int opcode);

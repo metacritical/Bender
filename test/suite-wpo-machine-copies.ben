@@ -1,0 +1,164 @@
+# AI-authored machine copy propagation tests, including non-SSA definitions.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-machine-c-check :as check)
+(import ../tools/wpo/early-machine-contract :as contract)
+(import ../tools/wpo/early-machine-copies :as copies)
+(import ../tools/wpo/early-machine-live :as live)
+(start-suite)
+
+(def a {:kind :vreg :id 0 :storage :number})
+(def b {:kind :vreg :id 1 :storage :number})
+(def flag {:kind :vreg :id 2 :storage :boxed})
+(def x {:kind :vreg :id 3 :storage :number})
+(def y {:kind :vreg :id 4 :storage :number})
+(def z {:kind :vreg :id 5 :storage :number})
+(def boxed {:kind :vreg :id 6 :storage :boxed})
+(def slots [[:number [:arg 0]] [:number [:arg 1]] [:boxed [:arg 2]]])
+(def entry {:op :entry :uses [] :defs [a b flag] :abi :private-ssa :origins []
+            :fixed-defs [[a [:arg 0]] [b [:arg 1]] [flag [:arg 2]]]})
+(defn copy [src dst] {:op :move :uses [src] :defs [dst]})
+(defn ret [src] {:op :return :uses [src] :defs [] :fixed-uses [[src :result]]})
+(defn jump [to] {:op :jump :uses [] :defs [] :targets [to]})
+(defn branch [yes no] {:op :branch :uses [flag] :defs [] :targets [yes no]})
+(defn add [lhs rhs dst] {:op :add :form :numeric :uses [lhs rhs] :defs [dst]})
+
+(defn fresh-live [cfg] (live/analyze cfg (contract/budget contract/default-work-limit)))
+
+(defn fixture [bodies &opt edges]
+  (def exits (or edges {}))
+  (def edge-names (invert exits))
+  (var position 0)
+  (def operands (array/new-filled 7 nil))
+  (def blocks @[])
+  (eachp [id body] bodies
+    (def start position)
+    (def instructions @[])
+    (each ins body
+      (each operand (ins :defs) (put operands (operand :id) operand))
+      (array/push instructions (assoc ins :read position :write (inc position)))
+      (+= position 2))
+    (array/push blocks
+      {:id id :edge (get edge-names id) :succ (get (last body) :targets [])
+       :start start :end position :instructions (tuple #@instructions)}))
+  (def cfg {:version :early-machine-v1 :entry 0 :path [0] :edges exits
+            :abi {:abi :private-ssa :args slots :result [:number :result]}
+            :blocks (tuple #@blocks) :order (tuple #@(range (length blocks)))
+            :operands (tuple #@operands)})
+  (def lowered {:ok true :cfg cfg :liveness (fresh-live cfg)})
+  (check/check {[0] lowered} [0])
+  lowered)
+
+(defn instructions [lowered id] (get-in lowered [:cfg :blocks id :instructions]))
+(defn without-positions [ins] (dissoc ins :read :write))
+(defn assert-layout [lowered]
+  (def cfg (lowered :cfg))
+  (var position 0)
+  (each block (cfg :blocks)
+    (assert (= position (block :start)))
+    (each ins (block :instructions)
+      (assert (= [position (inc position)] [(ins :read) (ins :write)]))
+      (+= position 2))
+    (assert (= position (block :end))))
+  (assert (= (fresh-live cfg) (lowered :liveness))))
+
+(def straight
+  (fixture [[entry (copy a x) (copy x y) (copy y y) (copy flag boxed) (ret y)]]))
+(def folded-straight (copies/fold (assoc straight :liveness {})))
+(assert (= [entry (copy flag boxed) (ret a)]
+           (tuple #@(map without-positions (instructions folded-straight 0))))
+        "transitive raw copies and a self-copy disappear; a boxed move stays")
+(assert (= [a b flag nil nil nil boxed] (get-in folded-straight [:cfg :operands])))
+(assert (= [4] (get-in folded-straight [:liveness :values 0 :uses]))
+        "both the return use and its fixed ABI input now refer to a")
+(assert-layout folded-straight)
+(assert (= folded-straight (copies/fold folded-straight)))
+
+(def agreed
+  (fixture [[entry (branch 1 2)]
+            [(copy a x) (jump 3)]
+            [(copy a x) (jump 3)]
+            [(ret x)]]))
+(def folded-agreed (copies/fold agreed))
+(assert (= (ret a) (without-positions (last (instructions folded-agreed 3))))
+        "both incoming definitions establish the same equality")
+(assert (= [1 1] (tuple #@(map |(length (instructions folded-agreed $)) [1 2]))))
+(assert (= [0] (get-in folded-agreed [:liveness :in 3])))
+(assert-layout folded-agreed)
+
+(def disagreed
+  (fixture [[entry (copy a x) (branch 1 2)]
+            [(jump 3)]
+            [(copy b x) (jump 3)]
+            [(ret x)]]))
+(assert (= disagreed (copies/fold disagreed)) "one predecessor redefines the destination")
+
+(def reassigned
+  (fixture [[entry (copy a x) (add a b a) (copy x y) (ret y)]]))
+(def folded-reassigned (copies/fold reassigned))
+(assert (= [entry (copy a x) (add a b a) (ret x)]
+           (tuple #@(map without-positions (instructions folded-reassigned 0))))
+        "rewriting cannot use the new value of a to replace its earlier snapshot")
+
+(def poll {:op :poll :uses [] :defs [] :pc 42 :abi :deferred-vm-poll
+           :clobbers [] :safepoint true})
+(def swap {:op :parallel-copy :uses [a b] :defs [b a]
+           :moves [{:op :move :from a :to b} {:op :move :from b :to a}]})
+(def loop-body
+  (fixture [[entry (copy a x) (copy b y) (jump 1)]
+            [(add x y z) (branch 3 2)]
+            [(ret z)]
+            [poll (jump 1)]]
+           {[1 1] 3}))
+(def folded-loop (copies/fold loop-body))
+(assert (= (add a b z) (without-positions (first (instructions folded-loop 1))))
+        "unmodified facts stay available through a backedge and inline poll")
+(assert (= [0 1 2] (get-in folded-loop [:liveness :in 1])))
+(def poll-ins (first (instructions folded-loop 3)))
+(assert (= poll (without-positions poll-ins)))
+(assert (get-in folded-loop [:liveness :points (poll-ins :read)]))
+(assert (not (get-in folded-loop [:liveness :points (get-in loop-body [:cfg :blocks 3 :start])])))
+(assert-layout folded-loop)
+
+(def rotating
+  (fixture [[entry (copy a x) (jump 1)]
+            [(copy x y) (add a y z) (branch 3 2)]
+            [(ret z)]
+            [poll swap (jump 1)]]
+           {[1 1] 3}))
+(def folded-rotating (copies/fold rotating))
+(assert (= (add a x z) (without-positions (first (instructions folded-rotating 1))))
+        "the parallel writes invalidate the alias for x but allow the local copy to disappear")
+(assert (= [poll swap (jump 1)] (tuple #@(map without-positions (instructions folded-rotating 3)))))
+(assert-layout folded-rotating)
+
+(def opaque-source
+  (fixture [[entry (copy a x) (jump 2)]
+            [(copy b y) (ret y)]
+            [{:op :parallel-copy :uses [x] :defs [b] :moves [{:op :move :from x :to b}]} (jump 1)]]
+           {[0 1] 2}))
+(def folded-opaque (copies/fold opaque-source))
+(assert (= [(ret b)] (tuple #@(map without-positions (instructions folded-opaque 1)))))
+(assert (= (instructions opaque-source 0) (instructions folded-opaque 0))
+        "a parallel input keeps its defining copy")
+(assert (= (without-positions (first (instructions opaque-source 2)))
+           (without-positions (first (instructions folded-opaque 2)))))
+
+(defn bad-shape [f]
+  (def code (array #@(instructions straight 0)))
+  (put code 1 (f (code 1)))
+  (def cfg (straight :cfg))
+  (def block ((cfg :blocks) 0))
+  (assoc straight :cfg (assoc cfg :blocks [(assoc block :instructions (tuple #@code))])))
+
+(each change [|(assoc $ :op :unknown)
+              |(assoc $ :op :call :form :runtime)
+              |(assoc $ :recovery {:pc 1 :roots [a]})
+              |(assoc $ :clobbers [:volatile])
+              |(assoc $ :safepoint true)
+              |(assoc $ :extra true)
+              |(assoc $ :uses [boxed])
+              |(assoc $ :read 100)]
+  (def bad (bad-shape change))
+  (assert (= bad (copies/fold bad)) "refusal returns the original lowering"))
+
+(end-suite)

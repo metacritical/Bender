@@ -8,6 +8,8 @@
 (import ./early-inline-tail :as inline-tail)
 (import ./early-loop-entry :as loop-entry)
 (import ./early-machine-entry :as machine-entry)
+(import ./early-machine-tail :as machine-tail)
+(import ./early-physical-entry :as physical-entry)
 (import ../bytecode-types :as types)
 
 (def- forwards {:bind true :read true :move true :phi true})
@@ -69,19 +71,32 @@
       native-effects))
   {:native native-effects :fallback fallback})
 
-(defn- tail-plan [thunk batch reference]
-  (def flat (checked (inline-tail/check batch reference)))
+(defn- tail-plan [thunk batch reference feedback]
+  (def machine-proof (when (= "1" (os/getenv "BENDER_WPO_MACHINE_TAIL"))
+                       (inline-tail/check batch reference true)))
+  (def machine
+    (when (get machine-proof :ok)
+      (machine-tail/emit batch reference machine-proof (numeric-demands ((batch 2) :values)) feedback)))
+  (def flat (if machine machine-proof (checked (inline-tail/check batch reference))))
   (def graph (flat :graph))
   (def arity (reference :arity))
-  (def polls (flat :polls))
-  (def emitted (checked (emitter/emit graph arity true polls)))
-  (def entry (if polls (loop-entry/guard (emitted :c) reference ((reference :defs) 0))
-                       (inline-tail/guard (emitted :c) reference)))
-  (def contract {:polls 1 :original-function true})
+  (def polls (if machine (machine :polls) (flat :polls)))
+  (def emitted (or machine (checked (emitter/emit graph arity true polls))))
+  (def entry (cond machine (machine :c)
+                   polls (loop-entry/guard (emitted :c) reference ((reference :defs) 0))
+                   (inline-tail/guard (emitted :c) reference)))
+  (def pair-sites (get machine :pairs []))
+  (def contract (if (empty? pair-sites) {:polls 1 :original-function true}
+                  {:polls 1 :original-function true :pairs pair-sites
+                   :numeric-pair-elements (machine :pair-guards)}))
+  (def with-polls (if polls (assoc contract :backedges polls) contract))
   {:ok true :reference thunk :c entry :fallback-pc 0
-   :representations (emitted :representations) :allocations-eliminated 1
-   :guards (assoc (guards (graph :values) arity (numeric-demands (graph :values)) polls) :inline-tail
-                  (if polls (assoc contract :backedges polls) contract))
+   :training-identity (get emitted :training-identity)
+   :representations (emitted :representations) :allocations-eliminated (inc (length pair-sites))
+   :guards (assoc (guards (graph :values) arity (numeric-demands (graph :values)) polls machine)
+                  :inline-tail (if machine (assoc with-polls :backend :machine-c
+                                                            :selection (machine :selection))
+                                           with-polls))
    :effects {:native (assoc types/pure-effects :may-poll true :may-suspend false)
              :fallback (assoc types/cold-effects :may-poll true :may-suspend true)}
    :materialization {:mode :restart :arguments :original-boxed :pc 0}
@@ -96,7 +111,7 @@
   (def reference (get-in root [:defs 0]))
   (when (= 3 (length batch))
     (unless allow-tail (error :wrapper))
-    (break (tail-plan thunk batch reference)))
+    (break (tail-plan thunk batch reference feedback)))
   (def original (batch 1))
   (def optimized (checked (optimizer/optimize batch 0)))
   (def leaf (get-in optimized [:batch 1]))
@@ -114,22 +129,32 @@
   (def legacy (checked (emitter/emit leaf arity nil polls)))
   (def eliminated (get proof :allocations 0))
   (def required (numeric-demands (leaf :values)))
+  (def physical-option (cond polls "BENDER_WPO_MACHINE_ARM64_LOOPS"
+                             (= :x64 (os/arch)) "BENDER_WPO_MACHINE_SYSV"
+                             "BENDER_WPO_MACHINE_ARM64"))
+  (def physical
+    (when (and allow-tail (zero? eliminated) (empty? (optimized :recovery))
+               (= "1" (os/getenv physical-option)))
+      (physical-entry/emit (optimized :batch) leaf reference required polls (when polls feedback))))
   (def machine
-    (when (and allow-tail polls (not (empty? polls)) (zero? eliminated)
+    (when (and allow-tail polls (not physical) (not (empty? polls)) (zero? eliminated)
                (empty? (optimized :recovery)) (= "1" (os/getenv "BENDER_WPO_MACHINE_C")))
       (machine-entry/emit (optimized :batch) leaf reference polls required feedback)))
-  (def emitted (or machine legacy))
-  (def entry (if (and polls (not machine)) (loop-entry/guard (legacy :c) reference) (emitted :c)))
-  (def checks (guards (leaf :values) arity required polls machine))
+  (def emitted (or machine physical legacy))
+  (def entry (if (and polls (not machine) (not physical)) (loop-entry/guard (legacy :c) reference) (emitted :c)))
+  (def checks (guards (leaf :values) arity required (or polls physical) (or machine physical)))
   (def loop-guard {:original-function true :polls polls})
   {:ok true :reference thunk :c entry :fallback-pc 0
-   :training-identity (get machine :training-identity)
+   :training-identity (get emitted :training-identity)
    :representations (emitted :representations)
    :allocations-eliminated eliminated
-   :guards (if polls
-               (assoc checks :loop (if machine (assoc loop-guard :backend :machine-c
-                                                      :selection (machine :selection)) loop-guard))
-              checks)
+   :guards (cond (and physical polls) (assoc checks :loop (assoc loop-guard :backend :arm64
+                                                                 :selection (physical :selection)))
+                 physical (assoc checks :physical {:original-function true :backend (physical :backend)
+                                                   :selection (physical :selection)})
+                 polls (assoc checks :loop (if machine (assoc loop-guard :backend :machine-c
+                                                              :selection (machine :selection)) loop-guard))
+                 checks)
    :effects (if polls
               {:native (assoc types/pure-effects :may-poll true :may-suspend false)
                :fallback (assoc types/cold-effects :may-poll true :may-suspend true)}

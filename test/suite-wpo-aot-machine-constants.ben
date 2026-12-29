@@ -1,0 +1,51 @@
+# AI-authored admission tests for Stage 1 numeric pool identity.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/aot-machine-plan :as machine)
+(import ../tools/wpo/early-machine-c-check :as machine-c)
+(import ../tools/wpo/early-machine-entry :as standalone)
+(start-suite)
+
+(def source (string/replace "suite-wpo-aot-machine-constants.ben"
+                            "fixtures/wpo-aot-machine-constants.ben" (dyn :current-file)))
+(def fixture (slurp source))
+
+(defn capture [text legacy]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (when legacy (put env :legacy-codegen true))
+  (def thunk (compile (tuple 'do #@(parse-all text)) env source))
+  (assert (function? thunk) (describe thunk))
+  [(find |(= [0] ($ :path)) batch) (get-in (disasm thunk) [:defs 0])])
+
+(each legacy [false true]
+  (def [graph reference] (capture fixture legacy))
+  (def pool (reference :constants))
+  (def result (machine/plan graph reference))
+  (assert (result :ok) (describe result))
+  (assert (= (length pool) (length (result :constant-bits)) 2))
+  (assert (= (tuple #@(map machine-c/literal-bits pool)) (result :constant-bits)))
+  (assert (nil? (standalone/emit [graph] graph reference (result :polls) (result :required))))
+  (def guard (machine/constant-guard result))
+  (assert (string/find "UINT64_C(0x8000000000000000)" guard))
+  (assert (string/find "UINT64_C(0xbfe0000000000000)" guard))
+
+  (def negative-zero (machine-c/literal-bits -0.0))
+  (def index (index-of negative-zero (result :constant-bits)))
+  (assert index)
+  (defn change [value]
+    (def copy (array #@pool))
+    (put copy index value)
+    (machine/plan graph (assoc reference :constants copy)))
+
+  # A different finite payload (including signed zero) stays in the domain
+  # but cannot prove correspondence with this same captured semantic graph.
+  (each value [0.0 1.0]
+    (assert (= :operand-identity ((change value) :reason))))
+  (each value [1e-320 -1e-320 math/inf (/ 0.0 0.0) false nil "ref" @[]]
+    (assert (= :constants ((change value) :reason))))
+  (assert (not ((machine/plan graph (assoc reference :constants [])) :ok)))
+  (assert (= :constants ((machine/plan graph (assoc reference :constants
+    (array/new-filled 65 1))) :reason))))
+
+(end-suite)

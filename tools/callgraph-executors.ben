@@ -188,6 +188,7 @@
         ((((array-region-module "wpo/observations.ben") 'options) :value)
           wpo-profile-file defs name-ids)))))
   (def observations (get feedback :sites))
+  (def profile-decisions (if feedback (dyn :wpo-profile-decisions)))
   # Loop executors remain selected exactly as before. Leaf (no-loop) executors
   # are a separate PGO-gated tier: only definitions with enough observed calls
   # and a native run at entry are emitted. Without a profile no leaf executor is
@@ -207,6 +208,22 @@
   # aliases, so leave those wrappers to the existing tier.
   (def ffi-alias-names @{})
   (each a ffi-aliases (put ffi-alias-names (a :bender) true))
+  (def loop-array
+    (if (if full-tier (= "1" (os/getenv "BENDER_WPO_LOOP_ARRAY")) false)
+      (array-region-module "wpo/loop-array.ben")))
+  (def loop-array-selection
+    (if loop-array
+      (do
+        (def blocked @{})
+        (var li 0)
+        (while (< li (length defs))
+          (def lnm (string (get-in defs [li :d :name] "")))
+          (if (if (get claimed li) true
+                (if (get recursive-ok li) true
+                  (if (get ffi-alias-names lnm) true (get native-direct-names lnm))))
+            (put blocked li true))
+          (++ li))
+        (((loop-array 'select) :value) defs blocked loop-executor/primitive-constant?))))
   (when (if full-tier true regions)
     (each id (range (length defs))
       (def d ((get defs id) :d))
@@ -226,8 +243,9 @@
       (def fill-covered (if fill (((fill 'candidate?) :value) d) false))
       (def fusion-covered (if format-fusion (((format-fusion 'candidate?) :value) d) false))
       (def covered (if full-tier true (if fill-covered true fusion-covered)))
-      (def picked (if covered true (if part true (if (empty? (((regions 'heads) :value) d))
+      (def picked-base (if covered true (if part true (if (empty? (((regions 'heads) :value) d))
                      (if affine-eligible true (if clip (((clip 'candidate?) :value) d) false)) true))))
+      (def picked (if (get-in loop-array-selection [:claims id]) false picked-base))
       (def loop-eligible (if part true (if picked (loop-executor/eligible? d) false)))
       (def leaf-eligible (and (not loop-eligible)
                               (not (get ffi-alias-names (d :name)))
@@ -448,6 +466,11 @@
           (eachk nm ffi-alias-names (put skip nm true))
           ((helper-fn 'plan)
             {:defs defs :executors executors :executor-keys executor-keys
+             :machine-helper
+             (if full-tier
+               (if (= "1" (os/getenv "BENDER_WPO_AOT_HELPERS"))
+                 (if (= "1" (os/getenv "BENDER_WPO_PGO"))
+                   (((array-region-module "wpo/aot-machine-helper.ben") 'prepare) :value))))
              :call-map call-map :extern-call-map extern-call-map :shape s1a-shape
              :shape-key->id ((helper-fn 'shape-keys) defs s1a-shape)
              :taken (s1a-plan :sites) :skip-names skip})))
@@ -576,6 +599,13 @@
   # light-frame tier, selected after every other plan so it never competes
   # for a definition that already has a descriptor. No profile counts.
   (def light-taken @{})
+  (if loop-array
+    (do
+      (def ids (keys (loop-array-selection :claims)))
+      (var li 0)
+      (while (< li (length ids))
+        (put light-taken (ids li) true)
+        (++ li))))
   (each id executors (put light-taken id true))
   (each id (keys (or claimed {})) (put light-taken id true))
   # The generated recursive executors (native-recursive) keep their definitions.
@@ -677,19 +707,31 @@
   (setdyn :native-record-sst record-sst-before)
   (timing/finish timings stage-start "executor-light-emit" (length (light-plan :ids)))
   (set stage-start (timing/start timings))
-  (def typed-kinds (typed-arrays/kinds defs call-map [core-call-map extern-call-map]
+  (def spec-input
+    (if (typed-arrays/spec-requested? unit-raw-forms)
+      ((((array-region-module "wpo/spec-candidates.ben") 'prepare) :value) defs unit-raw-forms)))
+  (def typed-kinds (typed-arrays/kinds (if spec-input (spec-input :arrays) defs) call-map [core-call-map extern-call-map]
                                        array-region-module))
   # AI-authored Phase 5A: light descriptors are defined above the callers.
   (def unboxed
     (if (= "1" (os/getenv "BENDER_WPO_UNBOXED"))
       (array-region-module "native-unboxed-calls.ben")))
+  (def inline-feedback
+    (if (if s1a-plan (if observations (next observations) false) false)
+      (if (> (feedback :budget) 0)
+        (array-region-module "wpo/inline-feedback.ben"))))
+  (def rank-inline (get-in inline-feedback ['rank :value]))
+  (def boxed-executors
+    (if (if unboxed true (if rank-inline true profile-decisions))
+      (filter (fn [id]
+                (not (find identity [(get light-set id) (get-in mutual-plan [:reps id]) (get captured-plans id)
+                                    (get raw-selected id) (get private-plans id) (get s4-ids id) (get s1a-shape id)])))
+              executors)))
+  (def inline-decisions (if rank-inline (if profile-decisions @{})))
   (def unboxed-sites
     (if unboxed
       (((unboxed 'plan) :value)
-        cout defs (filter (fn [id]
-                       (not (find identity [(get light-set id) (get-in mutual-plan [:reps id]) (get captured-plans id)
-                                           (get raw-selected id) (get private-plans id) (get s4-ids id) (get s1a-shape id)])))
-                    executors)
+        cout defs boxed-executors
         call-map
         (fn [id]
           (def light (get (light-plan :rep) id))
@@ -699,6 +741,53 @@
             body (body :code-id)
             (get executor-keys id) id
             (get s1a-shape id) id)))))
+  # AI-authored: rank only the boxed call ladder's remaining sites. Its
+  # selected inlines may replace boxed helper calls; keep the helper bodies
+  # available to the strip resolver above.
+  (if rank-inline
+    (do
+      (def descriptor-keys (merge @{} executor-keys))
+      (var id (next s4-ids))
+      (while id
+        (put descriptor-keys id (native-gen/key-of loop-executor/primitive-constant? (get-in defs [id :d])))
+        (set id (next s4-ids id)))
+      (def sites (s1a-plan :sites))
+      (def plan
+        ((get (get (s1a-module) 'plan) :value)
+          {:defs defs :executors executors :executor-keys descriptor-keys :name-ids name-ids
+           :shape-key->id ((helper-fn 'shape-keys) defs s1a-shape)
+           :feedback {:budget (min 256 (feedback :budget)) :observations observations
+                      :rank rank-inline :executors boxed-executors :call-map call-map
+                      :decisions inline-decisions
+                      :inline-sites sites :unboxed-sites unboxed-sites
+                      :skip-names [native-direct-names ffi-alias-names]}}))
+      (buffer/push-string cout (plan :c))
+      (def shape-ids (sort (keys (plan :shape))))
+      (var i 0)
+      (while (< i (length shape-ids))
+        (put s1a-shape (shape-ids i) true)
+        (array/push executors (shape-ids i))
+        (++ i))
+      (def planned (plan :sites))
+      (set id (next planned))
+      (while id
+        (put sites id (merge @{} (get sites id @{}) (planned id)))
+        (set id (next planned id)))
+      (set i 0)
+      (while (< i (length (plan :lines)))
+        (print ((plan :lines) i))
+        (++ i))))
+  (if profile-decisions
+    (array/push profile-decisions
+      {:observations observations :boxed boxed-executors :inline-decisions inline-decisions
+       :inline-enabled (if s1a-plan true false)
+       :inline-min-calls (if s1a-plan (get-in (s1a-module) ['min-site-calls :value]))
+       :inline-refusal (get-in inline-feedback ['refusal :value])
+       :read-enabled (= "1" (os/getenv "BENDER_NATIVE_TRAINED_READ" "1"))
+       :owners [[:light light-set] [:mutual (get-in mutual-plan [:reps])]
+                [:captured captured-plans] [:raw-recursive raw-selected] [:private private-plans]
+                [:specialized-leaf s4-ids] [:shape-only s1a-shape]
+                [:loop-array (get loop-array-selection :claims)] [:recursive claimed]]}))
   (timing/finish timings stage-start "executor-call-plan" (length defs))
   (set stage-start (timing/start timings))
   (each id executors
@@ -722,14 +811,33 @@
         (if (if helper-plan (get (helper-plan :shapes) id) false)
           ((helper-fn 'emit-shape) id (info :d))
           (s1a-emit-shape id (info :d)))
-        (with-dyns [:native-linked-fill-site
+        (with-dyns [:native-machine-frame
+                     (if (if full-tier (info :semantic-ssa) false)
+                       (if (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE"))
+                         ((((array-region-module "wpo/aot-machine-frame.ben") 'prepare) :value)
+                          id info (get-in observations [id :machine-profile]))))
+                     :native-machine-strips
+                     (if full-tier
+                       (if (= "1" (os/getenv "BENDER_WPO_AOT_STRIPS"))
+                         (if (= "1" (os/getenv "BENDER_WPO_PGO"))
+                           ((((array-region-module "wpo/aot-machine-strips.ben") 'prepare) :value)
+                            id (info :d)))))
+                     :native-machine-regions
+                     (if full-tier
+                       (if (= "1" (os/getenv "BENDER_WPO_AOT_REGIONS"))
+                         (if (= "1" (os/getenv "BENDER_WPO_PGO"))
+                            ((((array-region-module "wpo/aot-machine-regions.ben") 'prepare) :value)
+                             id (info :d) (get-in observations [id :machine-profile])))))
+                     :native-linked-fill-site
                      (if fusion-site?
                        (((format-fusion 'combined) :value)
                          (if fill-site? ((fill 'emit-site) :value)))
                        (if fill-site? ((fill 'emit-site) :value)))
                      :native-typed-array-slots (if typed-kinds (get typed-kinds id) nil)
+                     :native-spec-ranges (if spec-input (get (spec-input :ranges) id) nil)
                      :native-call-targets (vm-call-targets id ffi-alias-names)
                      :native-wpo-branches (get-in observations [id :likely])
+                     :native-wpo-reads (get-in observations [id :reads])
                     :native-wpo-unboxed (if unboxed
                       (((unboxed 'boxed) :value) (get unboxed-sites id)))
                     :native-wpo-direct (if wpo-direct
@@ -753,6 +861,10 @@
   (timing/finish timings stage-start "executor-emit" (- (length executors) (length light-set)))
   (set stage-start (timing/start timings))
   (if (empty? scalar-ids) nil (array/concat executors scalar-ids))
+  (if loop-array
+    (do
+      (((loop-array 'emit) :value) cout defs loop-array-selection)
+      (array/concat executors (loop-array-selection :ids))))
   (when private-env
     (buffer/push-string cout "static void nx_private_register_all(void) {\n")
     (each id executors

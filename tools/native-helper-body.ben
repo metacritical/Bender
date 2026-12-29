@@ -186,6 +186,9 @@
       (put f a nil)))
   (defn truth [i] (if (= :bool (f i)) (C i) (string "bender_truthy(" (R i) ")")))
   (defn poll [] (out "    if (++np > budget || bender_native_helper_suspended(g)) return 0;"))
+  (defn completed []
+    (if (cx :helper-events)
+      (out "    if (nxmh_ran_) bender_native_work_event(fn->def," pc ",BENDER_WORK_HELPER_RETURN);")))
   (defn int32! [i] (out "    if (!bender_checkintrange(" (X i) ")) return 0;"))
   (defn uint32! [i] (out "    if (!bender_checkuintrange(" (X i) ")) return 0;"))
   (def next1 [[(+ pc 1) st]])
@@ -240,7 +243,7 @@
         (out "      if (++np > budget) return 0;"))
       (set fail true))
     (if (nil? dst)
-      (out "      *out = nxv; *polls = np; return 1; }")
+      (do (completed) (out "      *out = nxv; *polls = np; return 1; }"))
       (do (out "      " (R dst) " = nxv; }") (when (slot-ok dst) (put f dst nil))))
     (put st :p @[]))
   (def succ
@@ -422,8 +425,8 @@
         (when (slot-ok (ins 1)) (put f (ins 1) nil))
         next1)
       (= op 'ret)
-      (do (when (slot-ok (ins 1)) (out "    *out = " (R (ins 1)) "; *polls = np; return 1;")) @[])
-      (= op 'retn) (do (out "    *out = bender_wrap_nil(); *polls = np; return 1;") @[])
+      (do (when (slot-ok (ins 1)) (completed) (out "    *out = " (R (ins 1)) "; *polls = np; return 1;")) @[])
+      (= op 'retn) (do (completed) (out "    *out = bender_wrap_nil(); *polls = np; return 1;") @[])
       (= op 'jmp)
       (let [t (jump-target pc ins)]
         (if (<= t pc) (poll))
@@ -488,7 +491,7 @@
 # info {:fn :code ...} or nil; `callable?`: pc -> true when the callee is a
 # known core function. Returns {:c text :calls classification
 # :ops reachable-count} or nil.
-(defn build [fname d cmap resolve callable?]
+(defn build [fname d cmap resolve callable? &opt machine]
   (def bc (d :bytecode))
   (def n (length bc))
   (def nslots (d :slotcount))
@@ -551,12 +554,27 @@
               (if (= op 'jmp) (put targets (+ pc (ins 1)) true)
                 (if (get branch op) (put targets (+ pc (ins 2)) true))))
             (++ pc))
+          # AI-authored: consume checked machine runs only after the existing
+          # fixpoint establishes raw inputs on every incoming edge.
+          (def runs (if machine (machine fname d states targets)))
+          (if (if runs (not (empty? runs)) false)
+            (if (= "1" (os/getenv "BENDER_WPO_SITES"))
+              (do (put cx :helper-events true) (out "    int nxmh_ran_ = 0; (void)nxmh_ran_;"))))
           (set pc 0)
           (while (< pc n)
-            (when (states pc)
-              (if (get targets pc) (out "L" pc ":;"))
-              (xfer cx pc (st-clone (states pc)) b))
-            (++ pc))
+            (def run (if runs (runs pc)))
+            (if (if (states pc) (get targets pc) false) (out "L" pc ":;"))
+            (if run
+              (do
+                (out "#if (defined(__clang__) || defined(__GNUC__)) && (defined(__aarch64__) || defined(__x86_64__)) && !defined(_MSC_VER)")
+                (out (run :code))
+                (out "#else")
+                (while (< pc (run :end))
+                  (xfer cx pc (st-clone (states pc)) b)
+                  (++ pc))
+                (out "#endif"))
+              (do (if (states pc) (xfer cx pc (st-clone (states pc)) b))
+                  (++ pc))))
           (out "#endif")
           (out "}")
           # nx_int_rem (exact integer `%`, tools/native-exact-divide.ben)

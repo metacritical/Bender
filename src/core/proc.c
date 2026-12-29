@@ -12,7 +12,7 @@
  * no registry yet. */
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include "callprof.h"
 #include <stdio.h>
 #include <bender.h>

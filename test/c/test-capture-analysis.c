@@ -4,7 +4,7 @@
 #ifdef C1_AMALGAMATION
 #include C1_AMALGAMATION
 #else
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "bytecode_capture_model.h"

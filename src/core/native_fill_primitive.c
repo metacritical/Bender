@@ -1,7 +1,7 @@
 /* AI-authored linked fast paths for two core primitives. No generic C call,
  * C frame, callback, retained pointer or unchecked buffer write. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "state.h"
 #include "fiber.h"

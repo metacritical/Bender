@@ -1,0 +1,48 @@
+# AI-authored. A competing fiber forces expiry and collects while a frame
+# is parked. Preserve the signed zero through simultaneous loop carries.
+(defn rotate [n x y token]
+  (var i 0)
+  (var a x)
+  (var b y)
+  (while (< i n)
+    (def saved a)
+    (set a b)
+    (set b saved)
+    (set i (+ i 1)))
+  # The heap reference is live across the interrupt and is used only as
+  # a boxed predicate, after the other fiber has had a chance to collect.
+  (* (if token a b) 1))
+
+# Keep all sixteen carries live across the poll and pass more than eight
+# floating-point arguments. Recover spilled values on the real fiber stack.
+(defn spill-recovery [n a b c d e f g h j k l m p q r s]
+  (var a a) (var b b) (var c c) (var d d)
+  (var e e) (var f f) (var g g) (var h h)
+  (var j j) (var k k) (var l l) (var m m)
+  (var p p) (var q q) (var r r) (var s s)
+  (var i 0)
+  (while (< i n)
+    (set a (+ a 1))  (set b (+ b 2))  (set c (+ c 3))  (set d (+ d 4))
+    (set e (+ e 5))  (set f (+ f 6))  (set g (+ g 7))  (set h (+ h 8))
+    (set j (+ j 9))  (set k (+ k 10)) (set l (+ l 11)) (set m (+ m 12))
+    (set p (+ p 13)) (set q (+ q 14)) (set r (+ r 15)) (set s (+ s 16))
+    (set i (+ i 1)))
+  (+ (+ (+ (* a b) (* c d)) (+ (* e f) (* g h)))
+     (+ (+ (* j k) (* l m)) (+ (* p q) (* r s)))))
+
+(ev/timeslice true)
+(def done (ev/chan 2))
+(def turns @[])
+(ev/go (fn []
+  (for k 0 8
+    (array/push turns [:a k (string/format "%a" (rotate (+ 1000 k) -0.0 7 @[k]))])
+    (array/push turns [:spill k (spill-recovery (+ 821 k) 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15)]))
+  (ev/give done true)))
+(ev/go (fn []
+  (for k 0 8
+    (gccollect)
+    (array/push turns [:b k (string/format "%a" (rotate (+ 1037 k) 3 -0.0 @[k]))]))
+  (ev/give done true)))
+(ev/take done)
+(ev/take done)
+(printf "%q" turns)

@@ -2,6 +2,11 @@
 (import ./early-verify :as verifier)
 
 (def- forwards {:bind true :move true :read true})
+(def- control {:branch true :jump true :return true})
+
+(defn scalar-op? [op]
+  (or (control op) (forwards op) (= op :param) (= op :const) (= op :phi)
+      (verifier/arithmetic op) (verifier/comparison op)))
 
 (defn forward? [row]
   (and (forwards (row :op)) (not (empty? (row :args)))))
@@ -13,6 +18,72 @@
 (defn- append! [lists node item]
   (unless (lists node) (put lists node @[]))
   (array/push (lists node) item))
+
+(defn- audit-closure! [rows uses closure child calls called spend]
+  (def pending @[closure])
+  (while (not (empty? pending))
+    (def refs (uses (array/pop pending)))
+    (spend (+ 1 (length refs)))
+    (each {:value user :index index} refs
+      (cond
+        (forward? (rows user)) (array/push pending user)
+        (and (zero? index) (= child (calls user)))
+        (do
+          (put calls user nil)
+          (put called child true))
+        (error :global-storage-region-escape)))))
+
+(defn close-guarded-region!
+  `Prove that all entries except root are reached only by fresh lexical
+   calls. Verify all closure uses and exclude effects except direct calls,
+   local closure construction and scalar primitives. The caller must prove
+   the numeric operands independently before accepting the guarded plan.`
+  [batch functions targets root entries spend]
+  (unless (= (length batch) (length functions))
+    (error :global-storage-region-incomplete))
+  (def called @{})
+  (each graph batch
+    (def {:path path :values rows :blocks blocks} graph)
+    (def uses ((verifier/verify graph) :uses))
+    (unless uses (error :global-storage-region-shape))
+    (def calls @{})
+    (def closures @[])
+    (def terminators @{})
+    (each row rows
+      (def {:id id :op op :args args} row)
+      (spend (+ 1 (length args)))
+      (cond
+        (= op :closure)
+        (do
+          (unless (and (empty? args) (functions (row :child-path)))
+            (error :global-storage-region-closure))
+          (array/push closures row))
+        (= op :call)
+        (do
+          (def target (targets [path id]))
+          (unless target (error :global-storage-region-call))
+          (put calls id target))
+        (control op) (put terminators (row :block) true)
+        (and (scalar-op? op) (or (not= op :read) (forward? row))) nil
+        (error :global-storage-region-effect)))
+    (spend (length blocks))
+    (unless (= (length blocks) (length terminators))
+      (error :global-storage-region-effect))
+    (each row closures
+      (audit-closure! rows uses (row :id) (row :child-path) calls called spend))
+    (unless (empty? calls) (error :global-storage-region-call)))
+
+  # Each accepted call uses its own lexical child, whose only constructor
+  # and dominance were verified by fresh inference. With root the sole
+  # uncalled body, there is no disconnected or independently open entry.
+  # Escape flags in the unguarded analysis can reflect either opaque
+  # arithmetic or unknown *argument values* from the root, rather than an
+  # escaping closure. The independent use check above distinguishes these.
+  (eachp [path _] functions
+    (spend 1)
+    (unless (or (= root path) (called path))
+      (error :global-storage-region-open))
+    (put entries path {:open? false :opaque? false})))
 
 (defn boundaries
   `Find boxed interfaces and lexical materialization points in a fresh report.`

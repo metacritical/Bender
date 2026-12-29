@@ -5,7 +5,7 @@
 (import ./early-pc-weights :as pc)
 (import ./early-profile-weights :as weights)
 
-(defn- profile [batch graph reference feedback captured]
+(defn profile [batch graph reference feedback captured &opt child]
   # Profile the same post-rewrite graph checked against the original body.
   # Discard every hint and cost on any mismatch, even for a single site.
   (try
@@ -13,7 +13,7 @@
       (def evidence (feedback :evidence))
       (unless (and captured (struct? evidence) (= captured (evidence :identity)))
         (break nil))
-      (def observed (pc/observe graph reference (evidence :info)))
+      (def observed (pc/observe graph reference (evidence :info) child))
       (unless (observed :ok) (break nil))
       (def costs (weights/costs batch (feedback :build)
                    (assoc (dissoc observed :ok) :version weights/version :identity captured)))
@@ -41,7 +41,7 @@
     DBL_MAX_EXP == 1024 && DBL_MIN_EXP == -1021
 ``)
 
-(def- guards-c ``
+(def fp-control-c ``
 /* The machine entry requires masked traps and gradual underflow as well as
    nearest rounding. Observe control registers without clearing sticky flags. */
 static int ssa_machine_fp_ok(void) {
@@ -55,7 +55,9 @@ static int ssa_machine_fp_ok(void) {
     return (mxcsr & ~63u) == 0x1f80u;
 #endif
 }
+``)
 
+(def- guards-c (string fp-control-c "\n\n" ``
 static int ssa_machine_poll_room(void *user, int32_t count) {
     (void)user;
     return bender_native_poll_room(count);
@@ -96,7 +98,7 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
     return 0;
 }
 #endif
-``)
+``))
 
 (defn emit
   `Try the opt-in C machine backend after legacy loop admission. The caller
@@ -125,7 +127,8 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
       (def lowered (get-in planned [:functions path]))
       (def hints (get observations :hints {}))
       (def annotated (assoc lowered :cfg (assoc (lowered :cfg) :branch-hints hints)))
-      (def emitted (emitter/emit-one annotated nil true))
+      (def visible (emitter/live-poll-view?))
+      (def emitted (emitter/emit-one annotated nil true visible))
       (unless (emitted :ok) (break nil))
       # Check the actual private ABI, independently of the cut's claims.
       (def decisions @[])
@@ -145,7 +148,7 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
       {:c (string supported-c "\n" (emitted :c) "\n" (identity/c-definition "loop" reference)
                   guards-c)
        :training-identity captured
-       :selection {:planner :guarded-global :cost (selection :cost) :branch-hints hints
+       :selection {:planner :guarded-global :cost (selection :cost) :branch-hints hints :poll-view visible
                    :weighted-sites (length (get costs :weights {}))
                    :conversions (selection :conversions) :signature (get-in selection [:signatures path])}
        :representations (tuple #@decisions)})

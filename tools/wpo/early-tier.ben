@@ -52,8 +52,10 @@
         (when attempt (++ misses))
         # Never catch and retry a VM error or yield.
         (apply reference args))))
-  {:invoke invoke :invalidate invalidate :backend (get-in current [:guards :loop :backend])
-   :selection (get-in current [:guards :loop :selection])
+  (def backend (or (get-in current [:guards :physical]) (get-in current [:guards :loop])
+                   (get-in current [:guards :inline-tail])))
+  {:invoke invoke :invalidate invalidate :backend (get backend :backend)
+   :selection (get backend :selection)
    :validate (fn [text deps opts]
                (unless (or revoked (plan/compatible? current text deps opts)) (invalidate))
                (not revoked))

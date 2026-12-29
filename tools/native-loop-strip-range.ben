@@ -264,6 +264,7 @@
            (= op 'ldi) [(args 1) (args 1) false]
            (= op 'ldc) (if (p :consts) (konst? (get (p :consts) (args 1))) nil)
            (= op 'len) [0 2147483647 false]
+           (get (p :s32-reads) pc) [-2147483648 2147483647 false]
            (if (= op 'movn) true (= op 'movf)) (facts (uses 0))
            (arith-ops op) (arith (arith-ops op) (facts (uses 0)) (facts (uses 1)))
            (arith-imm-ops op) (arith (arith-imm-ops op) (facts (uses 0)) [(args 2) (args 2) false])

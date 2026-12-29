@@ -1,0 +1,117 @@
+# AI-authored backward argument demand for verified semantic call edges.
+
+(def- forwards {:bind true :read true :move true :phi true})
+(def- graph-fields {:path true :source true :blocks true :values true :loops true})
+(def- block-fields {:id true :succ true})
+(def- loop-fields {:preheader true :header true :body true :latch true :exit true})
+(def- row-fields
+  {:id true :block true :op true :type true :args true :pc true :line true :column true
+   :preds true :index true :name true :binding true :literal true :owner-path true :child-path true
+   :inline-path true :inline-id true :call-site true})
+
+(defn- modeled? [graph]
+  # The semantic verifier allows extensions. A hidden use in one of those
+  # extensions could observe an argument or refer to an ID we renumber.
+  (and (all graph-fields (keys graph))
+       (all |(all block-fields (keys $)) (graph :blocks))
+       (all |(all loop-fields (keys $)) (get graph :loops []))
+       (all |(all row-fields (keys $)) (graph :values))))
+
+(defn- propagate-demand [graphs formals targets bindings spend]
+  (def sources @{})
+  (def observed @{})
+  (def pending @[])
+  (def transfers @{})
+  (defn link! [node input]
+    (unless (sources node) (put sources node @[]))
+    (array/push (sources node) input))
+  (defn observe! [node]
+    (unless (observed node)
+      (put observed node true)
+      (array/push pending node)))
+
+  (eachp [path graph] graphs
+    (each row (graph :values)
+      (def {:op op :id id :args args} row)
+      (def node [path id])
+      (spend (+ 1 (length args)))
+      (cond
+        (= :param op)
+        (when (not= :any (row :type)) (observe! node))
+
+        (forwards op)
+        (each arg args (link! node [path arg]))
+
+        (= :call op)
+        (do
+          (def params (formals (targets node)))
+          (eachp [position arg] args
+            (def input [path arg])
+            (if (and (pos? position) params)
+              (do
+                (def formal (params (dec position)))
+                (link! formal input)
+                (put transfers [path id position] formal))
+              (observe! input))))
+
+        (= :capture op)
+        (let [owner (row :owner-path)]
+          (when-let [declaration (bindings [owner (row :binding)])]
+            (observe! [owner (declaration :id)])))
+
+        (each arg args (observe! [path arg])))))
+  (while (not (empty? pending))
+    (def inputs (get sources (array/pop pending) []))
+    (spend (+ 1 (length inputs)))
+    (each input inputs (observe! input)))
+
+  (def result @{})
+  (eachp [site formal] transfers
+    (spend 1)
+    (unless (observed formal) (put result site true)))
+  (table/to-struct result))
+
+(defn- parameters [path graph]
+  (map |[path ($ :id)] (filter |(= :param ($ :op)) (graph :values))))
+
+(defn guarded-tail
+  `For a private caller with one independently verified capture-free leaf.
+   The child has no calls or captures, including on a guarded miss: the
+   adapter restarts the original boxed caller before any VM operation.`
+  [caller child call-id]
+  (def root (caller :path))
+  (def path (child :path))
+  (var left 2097152)
+  (defn spend [work] (-= left work) (when (neg? left) (error :lifetime-budget)))
+  (unless (and (modeled? caller) (modeled? child)
+               (not (some |(has-value? [:call :capture :closure] ($ :op)) (child :values))))
+    (error :lifetime-tail))
+  (propagate-demand {root caller path child} {path (parameters path child)}
+                    {[root call-id] path} {} spend))
+
+(defn discarded
+  `Map [caller-path call-id operand-index] to true when a verified closed
+   callee never observes that argument. Operand zero (the callable) is
+   always observed. Only for the exact batch used by the shared solution.
+
+   Solve demand backwards through forwards, phi edges and parameter edges.
+   All other uses, including every return and lexical capture, seed demand.
+   A cycle without a demand stays unobserved; no exit or termination claim
+   is made. No call, check, safepoint or frame recovery is proved removable.`
+  [graphs solution bindings spend]
+  # An unsupported graph may observe declarations outside its own frame.
+  (if (and (empty? (solution :refusals))
+           (all (fn [graph]
+                  (spend (+ 1 (length (graph :blocks)) (length (graph :values))))
+                  (modeled? graph))
+                (values graphs)))
+    (do
+      (def formals @{})
+      (eachp [path graph] graphs
+        (spend (+ 1 (length (graph :values))))
+        (def effects (get-in solution [:effects path]))
+        (when (and effects (not (get-in solution [:open-entries path]))
+                   (not (has-value? effects :unknown)) (not (has-value? effects :suspend)))
+          (put formals path (parameters path graph))))
+      (propagate-demand graphs formals (solution :targets) bindings spend))
+    {}))

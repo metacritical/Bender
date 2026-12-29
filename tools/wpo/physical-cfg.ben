@@ -6,15 +6,19 @@
   (unless (result :ok) (error (result :reason)))
   result)
 
-(defn- intervals [live slots]
+(defn- intervals [live slots inline-polls]
   (def crosses @{})
   (def roots @{})
   (eachp [_ point] (live :points)
     # A safepoint can clobber every volatile register, even if its current
     # implementation happens to preserve some of them.
-    (when (or (point :gc-roots) (point :clobbers))
+    (when (and (not inline-polls) (or (point :gc-roots) (point :clobbers)))
       (each id (point :live-through) (put crosses id true)))
-    (each id (or (point :gc-roots) []) (put roots id true)))
+    # Only the linked recovery leaf can keep boxed values in volatile
+    # homes: no callback or collection occurs before it publishes the
+    # entire interrupted frame. Recovery uses still extend the intervals.
+    (unless (= :frame-recovery inline-polls)
+      (each id (or (point :gc-roots) []) (put roots id true))))
   (def spans @[])
   (eachp [id value] (live :values)
     (when value
@@ -42,7 +46,39 @@
                 :after (tuple #@(map output (or (ins :fixed-defs) []))))
     (assoc base :scalar
            (checked (scan/rewrite allocation (map |($ :id) (ins :uses))
-                                  (get-in ins [:defs 0 :id]))))))
+                                   (get-in ins [:defs 0 :id]))))))
+
+(defn- allocate [lowered target slots budget inline-polls]
+  (def cfg (lowered :cfg))
+  (def allocation (checked (scan/allocate (intervals (lowered :liveness) slots inline-polls) target budget)))
+  (defn assign-block [block]
+    (defn assign-ins [ins]
+      (physical allocation (dissoc ins :inputs :outputs :parallel :before :after :scalar)))
+    (assoc block :instructions (tuple #@(map assign-ins (block :instructions)))))
+  (assoc lowered :allocation allocation
+                 :register-budget (table/to-struct (merge @{} (or budget {})))
+                  :cfg (assoc cfg :blocks (tuple #@(map assign-block (cfg :blocks))))))
+
+(defn assign
+  `Assign homes and rewrite operands of an already verified, lowered CFG.
+   Consumers checking an existing plan must use fresh liveness.`
+  [lowered target slots &opt budget]
+  (allocate lowered target slots budget false))
+
+(defn assign-poll-view
+  `For AArch64 *only* when every poll is an inline VM view load. The
+   emitter must independently verify the CFG and may never call out.`
+  [lowered &opt budget maps]
+  (each block (get-in lowered [:cfg :blocks])
+    (each ins (block :instructions)
+      (when (or (= :call (ins :op))
+                (and (ins :recovery) (not (and maps (= :poll (ins :op)))))
+                (and (ins :safepoint)
+                     (not (and (= :poll (ins :op)) (= :deferred-vm-poll (ins :abi))
+                               (= [] (ins :clobbers))
+                               (or (not maps) (ins :recovery))))))
+        (error :poll-view-call))))
+  (allocate lowered :arm64 {} budget (if maps :frame-recovery true)))
 
 (defn plan
   `Lower and allocate a verified graph. Supply the machine/lower storage
@@ -52,14 +88,5 @@
    aliases and cycles, reserve outgoing argument space separately from
    spills, and publish the scanned frame before any safepoint.`
   [graph storage options target slots &opt budget]
-  (try
-    (do
-      (def lowered (checked (machine/lower graph storage options)))
-      (def cfg (lowered :cfg))
-      (def live (lowered :liveness))
-      (def allocation (checked (scan/allocate (intervals live slots) target budget)))
-      (defn assign [block]
-        (assoc block :instructions (tuple #@(map |(physical allocation $) (block :instructions)))))
-      (assoc lowered :allocation allocation
-                     :cfg (assoc cfg :blocks (tuple #@(map assign (cfg :blocks))))))
+  (try (assign (checked (machine/lower graph storage options)) target slots budget)
     ([why] {:ok false :reason (if (keyword? why) why :physical-cfg)})))

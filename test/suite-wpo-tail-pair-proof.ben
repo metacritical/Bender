@@ -1,0 +1,44 @@
+# AI-authored tests of the correspondence between the captured caller,
+# its separately verified child and the original argument stack.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-inline-tail :as tail)
+(start-suite)
+
+(defn capture [text]
+  (def batch @[])
+  (def env (make-env))
+  (put env :wpo-ssa batch)
+  (def thunk (compile (parse text) env "tail-pair-proof.ben"))
+  (assert (function? thunk))
+  [(tuple #@batch) (disasm (thunk))])
+
+(def [batch reference] (capture "(fn [x y] ((fn [_ z] (+ z 1)) [x y] x))"))
+(def result (tail/check batch reference true))
+(assert (result :ok) (result :reason))
+(assert (= [0 1] (get-in result [:arguments :pair-guards])))
+(assert (= 2 (get-in result [:arguments :pairs 0 :pc])))
+(assert (not ((tail/check batch reference) :ok)))
+(def rows ((batch 1) :values))
+(def pair (find |(= :pair ($ :op)) rows))
+(def call (find |(= :call ($ :op)) rows))
+(defn reject [candidate disassembly]
+  (assert (not ((tail/check candidate disassembly true) :ok))))
+
+# A mismatched tuple, call stack or tail target must never be inferred from
+# the SSA graph alone. Include consistent words from another real function.
+(each source ["(fn [x y] ((fn [_ z] (+ z 1)) [y x] x))"
+              "(fn [x y] ((fn [_ z] (+ z 1)) [x y] y))"
+              "(fn [x y] ((fn [_ z] (+ z 1)) x [x y]))"
+              "(fn [x y] ((fn [_ z] (+ z 1)) [x y x] x))"
+              "(fn [x y] ((fn [_ z] (+ z 1)) [x y] (y)))"]
+  (def [other disassembly] (capture source))
+  (reject batch disassembly)
+  (reject other reference))
+(reject (assoc-in batch [1 :values (pair :id) :pc] 0) reference)
+(reject (assoc-in batch [1 :values (pair :id) :args] (tuple #@(reverse (pair :args)))) reference)
+(reject (assoc-in batch [1 :values (call :id) :args 2] (pair :id)) reference)
+(reject (assoc-in batch [1 :values (call :id) :extra-use] (pair :id)) reference)
+(def [observed observed-ref]
+  (capture "(fn [x y] ((fn [p z] (if p z 0)) [x y] x))"))
+(reject observed observed-ref)
+(end-suite)

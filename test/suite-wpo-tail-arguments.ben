@@ -1,0 +1,294 @@
+# AI-authored: portable planning checks and optional live machine-tail checks.
+# From the repository root, with the native-executors build and its headers:
+# BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD=./build BENDER_MACHINE_EXPECT_LIVE=1 \
+#   BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 ./build/bender --no-jit test/suite-wpo-tail-arguments.ben
+# Repeat with BENDER_NATIVE_FORCE_DEOPT=1 in place of BENDER_MACHINE_EXPECT_LIVE=1.
+# Repeat the mandatory-hit run with BENDER_GC_SCOPED_FULLROOTS=0 for the
+# exact managed-allocation census; the default nursery batches its counters.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-plan :as plan)
+(import ../tools/wpo/early-live :as live)
+(import ../tools/wpo/early-tier :as tier)
+(start-suite)
+
+(def option "BENDER_WPO_MACHINE_TAIL")
+(defn with-option [enabled run]
+  (def previous (os/getenv option))
+  (defer (os/setenv option previous)
+    (os/setenv option enabled)
+    (run)))
+
+(def source "(fn [x y] ((fn [_ z] (+ z 1)) [x y] x))")
+(def forwarding "(fn [x y] ((fn [_ z] (+ z 1)) y x))")
+(def examples
+  [["basic" source [[0 1]] [0 1] [8 2]]
+   ["aliases" `
+     (fn [x y]
+       (let [a x pair [a y] alias pair callee (fn [_ z] (+ z 1))]
+         (callee alias a)))
+     ` [[0 1]] [0 1] [8 2]]
+   ["repeated" `
+     (fn [x y]
+       (let [pair [x y]]
+         ((fn [a b z] (+ z 1)) pair pair x)))
+     ` [[0 1]] [0 1] [8 2]]
+   ["multiple" `
+     (fn [x y w]
+       (let [a [x y] b [w w] c a]
+         ((fn [p q r z] (+ z 1)) c b a x)))
+     ` [[0 1] [2 2]] [0 1 2] [8 2 3]]])
+
+(defn build [text &opt enabled]
+  (with-option (or enabled "1") (fn [] (plan/build text [] []))))
+
+(defn tail [artifact] (get-in artifact [:guards :inline-tail]))
+(defn reference [artifact] ((artifact :reference)))
+
+(def plans
+  (map (fn [[name text expected-pairs guarded-slots args]]
+         (def artifact (build text))
+         (assert (artifact :ok) [name (artifact :reason)])
+         (def contract (tail artifact))
+         (def removed (contract :pairs))
+         (def bytecode ((disasm (reference artifact)) :bytecode))
+         (def tuples (filter |(= 'mktup (first (bytecode $))) (range (length bytecode))))
+         (assert (= :machine-c (contract :backend)))
+         (assert (= 1 (contract :polls)))
+         (assert (= (inc (length expected-pairs)) (artifact :allocations-eliminated)))
+         (assert (= expected-pairs (tuple #@(map |($ :parameters) removed))))
+         (assert (deep= tuples (map |($ :pc) removed)))
+         (assert (= guarded-slots (contract :numeric-pair-elements)))
+         (assert (= [0] (get-in artifact [:guards :number-arguments])))
+         (assert (= [[0] [0 0]] (get-in contract [:selection :paths])))
+         (def sites (get-in contract [:selection :sites]))
+         (assert (= 1 (length sites)))
+         (assert (= [:call [0] [0 0] (dec (length bytecode))]
+                    (tuple #@(map (first sites) [:kind :path :target :anchor-pc]))))
+         (assert (= {:mode :restart :arguments :original-boxed :pc 0}
+                    (artifact :materialization)))
+         (assert (empty? (artifact :recovery)))
+         (assert (false? (get-in artifact [:effects :native :may-allocate])))
+         (assert (true? (get-in artifact [:effects :fallback :may-allocate])))
+         [name artifact args])
+       examples))
+(def basic (get-in plans [0 1]))
+(def plain (build forwarding))
+(assert (= :machine-c ((tail plain) :backend)))
+(assert (= 1 (plain :allocations-eliminated)))
+(assert (nil? (get-in (build source "0") [:guards :inline-tail :pairs])))
+
+# Truthiness must be preserved even if the child does not return the argument.
+# The forwarding-only control shows this conditional child is machine eligible.
+(def observing (build "(fn [x y] ((fn [p z] (if p (+ z 1) (- z 1))) y x))"))
+(assert (= :machine-c ((tail observing) :backend)))
+(each [text expected]
+  [["(fn [x y] ((fn [p z] (if p (+ z 1) (- z 1))) [x y] x))" 9]
+   ["(fn [x y] (let [p [x y]] ((fn [a b z] (if b (+ z 1) z)) p p x)))" 9]
+   ["(fn [x y] ((fn [p z] (+ (p 1) z)) [x y] x))" 10]
+   ["(fn [x y] ((fn [p z] p) [x y] x))" [8 2]]]
+  (def candidate (build text))
+  (assert (nil? (get-in candidate [:guards :inline-tail :pairs])) text)
+  (assert (= expected ((eval (parse text)) 8 2))))
+
+(def probe-hooks ``
+#include <assert.h>
+#include <bender.h>
+#include <fenv.h>
+
+enum { HIT, NO_CALL_ROOM, NO_COMMIT_ROOM, NONDEFAULT_ROUNDING, GC_DUE };
+static int mode, checks, consumed;
+
+static int probe_room(int32_t count) {
+    assert(count == 1);
+    ++checks;
+    return mode != NO_CALL_ROOM && !(mode == NO_COMMIT_ROOM && checks == 2);
+}
+
+static void probe_consume(int32_t count) {
+    assert(count == 1 && checks == 2);
+    ++consumed;
+}
+
+static int probe_gc_due(void) { return mode == GC_DUE; }
+
+#define bender_native_poll_room probe_room
+#define bender_native_poll_consume probe_consume
+#define bender_native_gc_due probe_gc_due
+#define bender_ssa_leaf probe_leaf
+``)
+
+(def probe-driver ``
+#undef bender_ssa_leaf
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    /* The last three operands configure the probe rather than the leaf. */
+    assert(argc == 6);
+    mode = bender_unwrap_integer(argv[3]);
+    int expected_checks = bender_unwrap_integer(argv[4]);
+    int expected_hit = bender_unwrap_integer(argv[5]);
+    checks = consumed = 0;
+    fenv_t saved;
+    assert(!fegetenv(&saved));
+    int rounding = mode == NONDEFAULT_ROUNDING ? FE_DOWNWARD : FE_TONEAREST;
+    assert(!fesetround(rounding));
+    assert(!feclearexcept(FE_ALL_EXCEPT));
+    assert(!feraiseexcept(FE_DIVBYZERO));
+    int flags = fetestexcept(FE_ALL_EXCEPT);
+    Bender result = bender_wrap_number(-17);
+    int hit = probe_leaf(3, argv, &result);
+    assert(checks == expected_checks && consumed == expected_hit && hit == expected_hit);
+    assert(fegetround() == rounding);
+    assert(fetestexcept(FE_ALL_EXCEPT) == (hit ? flags | FE_INEXACT : flags));
+    if (!hit) assert(bender_unwrap_number(result) == -17);
+    assert(!fesetenv(&saved));
+    if (hit) *out = result;
+    return hit;
+}
+``)
+
+(def miss {:ok false :reason :guard})
+(defn bits [n] (string (buffer/push-float64 @"" :be n)))
+
+(defn check-stale [install original]
+  (def canonical (disasm original))
+  (each [name changed same-caller? expected]
+    [["caller" (string/replace "[x y] x))" "[x y] y))" source) false 3]
+     ["child" (string/replace "(+ z 1)" "(- z 1)" source) true 7]]
+    (def stale (reference (build changed)))
+    (assert (= expected (stale 8 2)))
+    (def other (disasm stale))
+    (assert (= same-caller? (deep= (canonical :bytecode-words) (other :bytecode-words))))
+    (assert (= (not same-caller?)
+               (deep= (get-in canonical [:defs 0 :bytecode-words])
+                      (get-in other [:defs 0 :bytecode-words]))))
+    (def handle (install basic name stale))
+    (gccollect)
+    (assert (= miss (live/invoke handle (basic :key) [8 2])))
+    (live/invalidate handle)))
+
+(defn check-poll-fp [install original]
+  (def probe (assoc basic :c (string probe-hooks "\n" (basic :c) "\n" probe-driver)))
+  (def handle (install probe "poll-fp" original))
+  # 2^53 + 1 is inexact under round-to-nearest.
+  (def x 0x1p53)
+  (defn attempt [y mode checks hit]
+    (gccollect)
+    (live/invoke handle (probe :key) [x y mode checks hit]))
+  (def hit (attempt 2 0 2 1))
+  (assert (and (hit :ok) (= (bits x) (bits (hit :result)))))
+  (assert (= miss (attempt 2 1 1 0)) "call poll lacks room")
+  (assert (= miss (attempt 2 2 2 0)) "final poll check rolls back inexact arithmetic")
+  (assert (= miss (attempt 2 3 0 0)) "nondefault FP rounding")
+  (assert (= miss (attempt 2 4 0 0)) "pending GC")
+  (assert (= miss (attempt @[] 0 0 0)) "pair-only operand tag checked before polling")
+  # Numeric hashing adds +0.0. Conservatively reject NaNs and subnormals
+  # before even checking poll room, while allowing signed zero and infinity.
+  (each y [math/nan 0x1p-1074]
+    (assert (= miss (attempt y 0 0 0)) "potential FP effects from tuple hashing"))
+  (each y [-0.0 math/inf]
+    (def safe (attempt y 0 2 1))
+    (assert (and (safe :ok) (= (bits x) (bits (safe :result))))))
+  (live/invalidate handle))
+
+(defn check-allocations [install]
+  # Both VM paths allocate the same closure; both live paths use the same
+  # adapter. Comparing against plain forwarding isolates the discarded tuple.
+  (def count 32)
+  (defn sample [invoke]
+    (gccollect)
+    (def before (gcstats))
+    (var successes 0)
+    (repeat count (when (= 9 (invoke)) (++ successes)))
+    (def after (gcstats))
+    (assert (= count successes))
+    (assert (= (before :pauses) (after :pauses)) "no collections during allocation census")
+    [(- (after :blocks) (before :blocks))
+     (- (after :allocated-since-major) (before :allocated-since-major))])
+  (defn compare [artifact name]
+    (def original (reference artifact))
+    (def handle (install artifact name original))
+    (def key (artifact :key))
+    (def args [8 2])
+    (def vm (sample (fn [] (original 8 2))))
+    (def native-path (sample (fn [] (get (live/invoke handle key args) :result))))
+    (live/invalidate handle)
+    [vm native-path])
+  (def interval (gcinterval))
+  (defer (gcsetinterval interval)
+    (gcsetinterval 0)
+    (def [with-vm with-live] (compare basic "allocation-pair"))
+    (def [without-vm without-live] (compare plain "allocation-control"))
+    (def vm-usage (string/format "VM tuple/control: %q / %q" with-vm without-vm))
+    (assert (= count (- (with-vm 0) (without-vm 0))) vm-usage)
+    (assert (> (with-vm 1) (without-vm 1)) vm-usage)
+    (assert (= with-live without-live)
+            (string/format "live tuple/control: %q / %q" with-live without-live))))
+
+(defn check-tier [private-dir headers require-hit force]
+  (def current
+    (with-option "1"
+      (fn [] (tier/open-tier source [] [] 0 (private-dir "tier") headers))))
+  (assert (= :machine-c (current :backend)))
+  (def invoke (current :invoke))
+  (gccollect)
+  (assert (= 9 (invoke [8 2])))
+  (each y [@"boxed pair element" math/nan 0x1p-1074]
+    (gccollect)
+    (assert (= 9 (invoke [8 y]))))
+  (def calls @[])
+  (def receiver @{:+ (fn [_ rhs] (array/push calls rhs) (yield :observed) 12)})
+  (def task (fiber/new (fn [] (invoke [receiver @[]]))))
+  (assert (= :observed (resume task)))
+  (assert (= 12 (resume task)))
+  (assert (= [1] (tuple #@calls)))
+  (def stats ((current :stats)))
+  (assert (nil? (stats :failure)))
+  (assert (= 5 (+ (stats :native) (stats :misses))))
+  (when require-hit (assert (= 1 (stats :native))))
+  (when force (assert (= 0 (stats :native))))
+  ((current :invalidate)))
+
+(defn qualify-host [headers timeslice require-hit force]
+  (def scratch (fresh-root "bender-tail-arguments"))
+  (array/push scratch-roots scratch)
+  (defn private-dir [name]
+    (def dir (string scratch "/" name))
+    (unless (os/mkdir dir) (error :scratch))
+    (os/chmod dir 8r700)
+    dir)
+  (defn install [artifact name original]
+    (def installed (live/install artifact (private-dir name) headers original))
+    (assert (installed :ok) [name (installed :reason)])
+    (installed :handle))
+  (def before (timeslice))
+  (defer (timeslice before)
+    (timeslice false)
+    (each [name artifact args] plans
+      (def original (reference artifact))
+      (def handle (install artifact name original))
+      (gccollect)
+      (def hit (live/invoke handle (artifact :key) args))
+      (if (hit :ok)
+        (assert (and (not force) (= (bits (apply original args)) (bits (hit :result)))))
+        (assert (and (not require-hit) (= miss hit))))
+      (def wrong-slots @[#@args])
+      (put wrong-slots (dec (length args)) @[])
+      (assert (= miss (live/invoke handle (artifact :key) wrong-slots)))
+      (live/invalidate handle))
+    (when require-hit
+      (def original (reference basic))
+      (check-stale install original)
+      (check-poll-fp install original)
+      (when (= "0" (os/getenv "BENDER_GC_SCOPED_FULLROOTS"))
+        (check-allocations install)))
+    (check-tier private-dir headers require-hit force)))
+
+(def headers (os/getenv "BENDER_MACHINE_BUILD"))
+(def timeslice (get-in root-env ['ev/timeslice :value]))
+(def require-hit (= "1" (os/getenv "BENDER_MACHINE_EXPECT_LIVE")))
+(def force (has-value? ["1" "2"] (os/getenv "BENDER_NATIVE_FORCE_DEOPT")))
+(def host (and headers timeslice (has-value? [:macos :linux] (os/which))
+               (= :file (os/stat (string headers "/bender.h") :mode))))
+(assert (or (not require-hit) (and host (not force)))
+        "mandatory hits require matching host headers and native executors")
+(when host (qualify-host (os/realpath headers) timeslice require-hit force))
+(end-suite)

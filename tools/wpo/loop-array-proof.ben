@@ -1,0 +1,199 @@
+# AI-authored proof over the original words. Each small array has a distinct
+# birth in the straight-line preheader. Every recovery slot must identify the
+# same birth along all incoming paths. Numeric slots keep their VM representation.
+(import ../native-tvec-decode :as decode)
+
+(def arithmetic
+  '{add "+" addd "+" addim "+" sub "-" subd "-" subim "-" mul "*" muld "*" mulim "*"})
+(def comparison '{lt "<" ltim "<" lte "<=" gt ">" gtim ">" gte ">="})
+(def branches '{jmpif true jmpno true jmpni true jmpnn true})
+(def- pushes '{push true push2 true push3 true})
+(def- reads '{get true in true geti true inim true})
+(def- writes '{put true puti true})
+(def- moves '{movn true movf true})
+(def- literal-tags '{ldn :scalar ldt :scalar ldf :scalar})
+(def- array-identities [:array :array-2 :array-3 :array-4])
+(def- excluded-flags 0x0D030000) # FFI alias, env and non-fixed calling conventions.
+
+(defn- finite? [x]
+  (and (number? x) (< (- math/inf) x math/inf)))
+
+(defn- numeric? [x]
+  (or (= :number x) (number? x)))
+
+(defn- scalar? [x]
+  (or (numeric? x) (= :scalar x)))
+
+(defn- require-numeric [slots id]
+  (decode/check (numeric? (slots id)) :unknown-numeric-slot))
+
+(defn- join [lhs rhs]
+  (cond
+    (= lhs rhs) lhs
+    (or (has-value? array-identities lhs) (has-value? array-identities rhs)) (error :ambiguous-alias)
+    (and (numeric? lhs) (numeric? rhs)) :number
+    (and (scalar? lhs) (scalar? rhs)) :scalar
+    nil))
+
+(defn- shape? [d]
+  (def words (d :bytecode-words))
+  (def code (d :bytecode))
+  (def argc (d :arity))
+  (and (indexed? words) (indexed? code)
+       (= (length words) (length code)) (<= 5 (length words) 64)
+       (decode/nat? argc 8) (= argc (d :min-arity) (d :max-arity))
+       (decode/nat? (d :slotcount) 64) (<= argc (d :slotcount))
+       (decode/nat? (d :flags) 4294967295) (zero? (band (d :flags) excluded-flags))
+       (empty? (get d :environments [])) (empty? (get d :defs []))
+       (some |(= 'mkarr (get $ 0)) code)))
+
+(defn- discover [rows]
+  (def birth-pcs (map |($ :pc) (filter |(= 'mkarr ($ :op)) rows)))
+  (decode/check (<= 1 (length birth-pcs) (length array-identities)) :array-count)
+  (def last-birth (last birth-pcs))
+  (def latches @[])
+  (var header nil)
+  (each {:pc pc :op op :successors edges} rows
+    (when (<= pc last-birth)
+      # No path can skip a birth, enter its pushes mid-span, or exit early.
+      (decode/check (deep= edges @[(+ pc 1)]) :nonlinear-preheader)
+      (decode/check (not (or (branches op) (= 'jmp op))) :preheader-jump))
+    (each target edges
+      (when (<= target pc)
+        # Match the VM's nonpositive taken offsets, including self-branches.
+        (decode/check (and (< last-birth target)
+                           (or (nil? header) (= header target))
+                           (or (= 'jmp op) (branches op))) :feedback-edge)
+        (set header target)
+        (array/push latches pc))))
+  (decode/check header :missing-feedback)
+  (def births @[])
+  (def pushes-at @{})
+  (var total-width 0)
+  (var stack 0)
+  (var width 0)
+  (for pc 0 (+ last-birth 1)
+    (def {:op op :uses uses} (rows pc))
+    (cond
+      (pushes op)
+      (do (put pushes-at pc (+ total-width width))
+          (+= width (length uses)))
+      (= op 'mkarr)
+      (do (decode/check (<= 1 width 4) :array-width)
+          (array/push births {:pc pc :identity (array-identities (length births))
+                              :offset total-width :width width})
+          (+= total-width width)
+          (set stack (max stack width))
+          (set width 0))
+      # The compiler can insert a literal load between PUSH3 and PUSH.
+      # No operation may fall back with unmaterialized arguments pending.
+      (> width 0) (decode/check (or (= op 'ldi) (= op 'ldc)) :interrupted-push-span)))
+  {:birth (first birth-pcs) :births births :header header :latches latches
+   :latch (when (= 1 (length latches)) (first latches))
+   :pushes pushes-at :width total-width :stack stack})
+
+(defn- receiver [row slots region]
+  (def identity (slots ((row :uses) 0)))
+  (def layout (find |(= identity ($ :identity)) (region :births)))
+  (decode/check layout :foreign-receiver)
+  layout)
+
+(defn- access [row slots layout]
+  (def {:op op :args args :uses uses} row)
+  (def index (if (or (= 'get op) (= 'in op) (= 'put op))
+               (slots (uses 1))
+               # geti/inim use their last byte; puti uses it, too.
+               (last args)))
+  (decode/check (decode/nat? index (- (layout :width) 1)) :unproved-index)
+  (+ (layout :offset) index))
+
+(defn- transfer [row slots region constants accesses]
+  (def {:op op :pc pc :args args :uses uses :defs defs} row)
+  (def dst (first defs))
+  (def result
+    (cond
+      (pushes op) (do (decode/check (get-in region [:pushes pc]) :unexpected-push)
+                       (each src uses (require-numeric slots src)))
+      (= op 'mkarr) ((find |(= pc ($ :pc)) (region :births)) :identity)
+      (moves op) (do (def src (slots (uses 0)))
+                     (decode/check src :unknown-move)
+                     src)
+      (= op 'ldi) (args 1)
+      (= op 'ldc) (constants (args 1))
+      (literal-tags op) (literal-tags op)
+      (= op 'len) (do (def layout (receiver row slots region))
+                       (put accesses pc {:layout layout})
+                       (layout :width))
+      (or (reads op) (writes op))
+      (do (def layout (receiver row slots region))
+          (put accesses pc {:layout layout :field (access row slots layout)})
+          (if (reads op) :number (require-numeric slots (last uses))))
+      (arithmetic op) (do (each src uses (require-numeric slots src)) :number)
+      (comparison op) (do (each src uses (require-numeric slots src)) :scalar)
+      (branches op) (decode/check (scalar? (slots (uses 0))) :unknown-branch)
+      (= op 'ret) (decode/check (scalar? (slots (uses 0))) :array-or-unknown-return)
+      (or (= op 'retn) (= op 'jmp) (= op 'noop)) nil
+      (error :unsupported-operation)))
+  (def next (array/slice slots))
+  (when dst (put next dst result))
+  next)
+
+(defn- analyze [d]
+  (def rows (map |(decode/decode d $) (range (length (d :bytecode-words)))))
+  (def constants (get d :constants []))
+  (decode/check (and (<= (length constants) 64) (all finite? constants)) :constant-pool)
+  (def region (discover rows))
+  (def before (array/new-filled (length rows) nil))
+  (def after (array/new-filled (length rows) nil))
+  (def entry (array/new-filled (d :slotcount) nil))
+  (for arg 0 (d :arity) (put entry arg :number))
+  (put before 0 entry)
+  (def pending @[0])
+  (def queued @{0 true})
+  (def accesses @{})
+  (var steps 0)
+  (while (not (empty? pending))
+    (++ steps)
+    (decode/check (<= steps 1024) :flow-budget)
+    (def pc (array/pop pending))
+    (put queued pc nil)
+    (def row (rows pc))
+    (def out (transfer row (before pc) region constants accesses))
+    (put after pc out)
+    (each dst (row :successors)
+      (def prior (before dst))
+      (def new (if prior (map join prior out) out))
+      (unless (deep= new prior)
+        (put before dst new)
+        (unless (queued dst)
+          (put queued dst true)
+          (array/push pending dst)))))
+  (decode/check (all identity before) :unreachable-word)
+  # A carried access must be on a path from the common header to some latch.
+  # Cut the taken backedges (including self-edges) for these ordered sweeps;
+  # the fixed point above still joins states along every edge.
+  (def {:header header :latches latches} region)
+  (def to-latch @{})
+  (each pc latches (put to-latch pc true))
+  (def last-latch (last latches))
+  (def from-header @{header true})
+  (for pc header last-latch
+    (when (from-header pc)
+      (each dst ((rows pc) :successors)
+        (when (< pc dst) (put from-header dst true)))))
+  (loop [pc :down-to [(- last-latch 1) header]]
+    (when (some |(and (< pc $) (to-latch $)) ((rows pc) :successors))
+      (put to-latch pc true)))
+  (def carried-reads @{})
+  (def carried-writes @{})
+  (eachp [pc info] accesses
+    (when (and (from-header pc) (to-latch pc))
+      (def op ((rows pc) :op))
+      (def identity (get-in info [:layout :identity]))
+      (when (reads op) (put carried-reads identity true))
+      (when (writes op) (put carried-writes identity true))))
+  (decode/check (some carried-reads (keys carried-writes)) :no-carried-array-access)
+  (merge region {:rows rows :before before :after after :accesses accesses}))
+
+(defn verify [d]
+  (when (shape? d) (try (analyze d) ([_] nil))))

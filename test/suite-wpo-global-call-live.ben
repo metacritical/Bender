@@ -1,0 +1,209 @@
+# AI-authored portable guarded-global call regression. From the checkout root:
+# BENDER_NO_PROFILE=1 ./build/bender --no-jit test/suite-wpo-global-call-live.ben
+# For linked qualification add BENDER_MACHINE_BUILD=./build BENDER_MACHINE_EXPECT_LIVE=1.
+# Repeat with BENDER_MACHINE_EXPECT_LIVE=0 BENDER_NATIVE_FORCE_DEOPT=1 for forced VM fallback.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-plan :as plan)
+(import ../tools/wpo/early-live :as live)
+(import ../tools/wpo/early-tier :as tier)
+(start-suite)
+
+(def tail-option "BENDER_WPO_MACHINE_TAIL")
+(def global-option "BENDER_WPO_MACHINE_GLOBAL_CALL")
+(defn with-options [tail global body]
+  (def old-tail (os/getenv tail-option))
+  (def old-global (os/getenv global-option))
+  (defer (do (os/setenv tail-option old-tail) (os/setenv global-option old-global))
+    (os/setenv tail-option tail)
+    (os/setenv global-option global)
+    (body)))
+
+(defn build [text &opt evidence]
+  (with-options "1" "1" (fn [] (plan/build text [] [] evidence))))
+
+(def branch-source `
+(fn [x flag d y]
+  (let [child (fn [flag a b again den]
+                (if flag (/ (- (+ a again) b) den) a))]
+    (child flag y x y d)))
+`)
+(def loop-source `
+(fn [seed d n]
+  (let [child (fn [k z den]
+                (var i 0) (var s z)
+                (while (< i k) (set s (/ s den)) (set i (+ i 1)))
+                s)]
+    (child n seed d)))
+`)
+
+(defn selection [artifact] (get-in artifact [:guards :inline-tail :selection]))
+(def branch (build branch-source))
+(def loops (build loop-source))
+(each artifact [branch loops]
+  (assert (artifact :ok) (artifact :reason))
+  (def contract (get-in artifact [:guards :inline-tail]))
+  (assert (= :machine-c (get contract :backend)))
+  (def selected (selection artifact))
+  (assert (= :guarded-global-call (get selected :planner)))
+  (assert (= [[0] [0 0]] (get selected :paths)))
+  (def sites (filter |(= :call ($ :kind)) (get selected :sites [])))
+  (assert (= 1 (length sites)))
+  (assert (= [0] (get (first sites) :path)))
+  (assert (= [0 0] (get (first sites) :target)))
+  (assert (= 1 (get contract :polls) (artifact :allocations-eliminated)))
+  (assert (= {:mode :restart :arguments :original-boxed :pc 0} (artifact :materialization)))
+  (assert (empty? (artifact :recovery)))
+  (def conversions (get selected :conversions))
+  (assert (tuple? conversions))
+  (assert (empty? conversions) "raw forwarding needs no conversions across the call")
+  (assert (= 0 (get selected :cost)))
+  (assert (= :number (get-in selected [:caller-signature :result])
+                     (get-in selected [:child-signature :result]))))
+
+# The public signature has one slot per caller parameter; the private boxed
+# child token is additional. The flag stays boxed on both sides of the call.
+(assert (= [:number :boxed :number :number]
+           (get-in (selection branch) [:caller-signature :args])))
+(assert (= [:boxed :number :number :number :number]
+           (get-in (selection branch) [:child-signature :args])))
+(assert (= [0 2 3] (get-in branch [:guards :number-arguments])))
+(assert (= [:number :number :number]
+           (get-in (selection loops) [:caller-signature :args])
+           (get-in (selection loops) [:child-signature :args])))
+(assert (empty? (get-in branch [:guards :inline-tail :backedges])))
+(def polls (get-in loops [:guards :inline-tail :backedges]))
+(assert (= 1 (length polls)))
+(eachp [edge pc] polls
+  (assert (has-value? (get (selection loops) :sites [])
+                      {:kind :poll :path [0 0] :edge edge :pc pc})))
+
+(def old-machine (with-options "1" "0" (fn [] (plan/build branch-source [] []))))
+(def old-inline (with-options "0" "1" (fn [] (plan/build branch-source [] []))))
+(assert (and (old-machine :ok) (old-inline :ok)))
+(assert (= :machine-c (get-in old-machine [:guards :inline-tail :backend])))
+(assert (not= :guarded-global-call (get (selection old-machine) :planner)))
+(assert (nil? (get-in old-inline [:guards :inline-tail :backend])))
+(assert (not= (branch :key) (old-machine :key)))
+
+(defn bits [n] (string (buffer/push-float64 @"" :be n)))
+(def branch-cases [[[6 true 3 9] 4]
+                   [[6 :enabled 3 9] 4]
+                   [[6 0 3 9] 4]
+                   [[97 false 5 -0.0] -0.0]
+                   [[-2 nil 3 9] 9]])
+(def held-out [[[-0.0 2 0] -0.0]
+                [[1 3 1] 0.3333333333333333]
+                [[9 2 7] 0.0703125]
+                [[16 -2 9] -0.03125]])
+(def branch-ref ((branch :reference)))
+(def loop-ref ((loops :reference)))
+(each [ref cases] [[branch-ref branch-cases] [loop-ref held-out]]
+  (each [args expected] cases
+    (assert (= (bits expected) (bits (apply ref args))))))
+
+(debug/profile-stop)
+(def hot (plan/train loops [[4 1 400] [6 1 127]]))
+(def cold (plan/train loops (array/new-filled 80 [7 1 0])))
+(def hot-plan (build loop-source hot))
+(def cold-plan (build loop-source cold))
+(assert (= {1 true} (get (selection hot-plan) :branch-hints)))
+(assert (= {1 false} (get (selection cold-plan) :branch-hints)))
+(assert (not= (hot-plan :c) (cold-plan :c)))
+(each trained [hot-plan cold-plan]
+  (assert (= :guarded-global-call (get (selection trained) :planner)))
+  (assert (pos? (get (selection trained) :weighted-sites 0)))
+  (assert (= (get (selection loops) :sites) (get (selection trained) :sites)))
+  (assert (= (loops :representations) (trained :representations)))
+  (assert (= (get (selection loops) :caller-signature) (get (selection trained) :caller-signature))))
+
+(each stale [(assoc-in hot [:info :words] [])
+             (assoc-in hot [:info :training] :mixed)
+             (assoc hot :identity (branch :training-identity))]
+  (def rebuilt (build loop-source stale))
+  (assert (= (loops :key) (rebuilt :key)))
+  (assert (= 0 (get (selection rebuilt) :weighted-sites))))
+# Change only the caller's forwarding order; unchanged child words alone
+# cannot qualify the old profile.
+(def changed-caller (string/replace "(child n seed d)" "(child n d seed)" loop-source))
+(assert (not= changed-caller loop-source))
+(def changed (build changed-caller))
+(assert (changed :ok) (changed :reason))
+(assert (= (changed :key) ((build changed-caller hot) :key)))
+
+(defn warm-stack [n]
+  (if (zero? n) 0 (inc (warm-stack (dec n)))))
+
+(defn qualify-host [headers timeslice require-hit force]
+  (def scratch (fresh-root "bender-global-call-live"))
+  (array/push scratch-roots scratch)
+  (defn private-dir [name]
+    (def dir (string scratch "/" name))
+    (unless (os/mkdir dir) (error :scratch))
+    (os/chmod dir 8r700)
+    dir)
+  (def miss {:ok false :reason :guard})
+  (def before (timeslice))
+  (defer (timeslice before)
+    (timeslice false)
+    (each [name artifact ref cases]
+      [["branch" branch branch-ref branch-cases]
+       ["hot" hot-plan loop-ref held-out]
+       ["cold" cold-plan loop-ref held-out]]
+      (def installed (live/install artifact (private-dir name) headers ref))
+      (assert (installed :ok) (installed :reason))
+      (def handle (installed :handle))
+      (when handle
+        (defer (live/invalidate handle)
+          (each [args expected] cases
+            (gccollect)
+            # Native entry needs pre-existing VM stack room for both frames.
+            (warm-stack 64)
+            (def attempt (live/invoke handle (artifact :key) args))
+            (if (attempt :ok)
+              (assert (and (not force) (= (bits expected) (bits (attempt :result))))
+                      (string/format "%j" [name args expected attempt]))
+              (assert (and (not require-hit) (= miss attempt))
+                      (string/format "%j" [name args attempt]))))
+          (when (= name "branch")
+            (assert (= miss (live/invoke handle (artifact :key) [6 true 3])))
+            (assert (= miss (live/invoke handle (artifact :key) [6 true 0 9])))))))
+
+    (def current (with-options "1" "1"
+                   (fn [] (tier/open-tier loop-source [] [] 0 (private-dir "tier") headers hot))))
+    (defer ((current :invalidate))
+      (assert (= :guarded-global-call (get-in current [:selection :planner])))
+      # The receiver fails the caller's numeric guard but is valid for VM
+      # division. Its yield and recorded operand verify one correctly replayed call.
+      (def calls @[])
+      (def receiver @{:/ (fn [_ rhs] (array/push calls rhs) (yield :observed) 12)})
+      (def task
+        (fiber/new (fn []
+          (gccollect)
+          (warm-stack 64)
+          (def result ((current :invoke) [9 2 7]))
+          (def fallback-result ((current :invoke) [receiver 3 1]))
+          [result fallback-result])))
+      (assert (= :observed (resume task)))
+      (def [result fallback-result] (resume task))
+      (assert (= (bits (loop-ref 9 2 7)) (bits result)))
+      (assert (= 12 fallback-result))
+      (assert (= [3] (tuple #@calls)))
+      (def stats ((current :stats)))
+      (assert (pos? (stats :misses)))
+      (when require-hit
+        (assert (= 1 (stats :native) (stats :misses)) (string/format "%j" stats)))
+      (when force
+        (assert (= 0 (stats :native)))
+        (assert (= 2 (stats :misses)))))))
+
+(defn qualify [build-dir timeslice require-hit force]
+  (def host (and timeslice build-dir (has-value? [:macos :linux] (os/which))
+                 (= :file (os/stat (string build-dir "/bender.h") :mode))))
+  (assert (or (not require-hit) (and host (not force)))
+          "mandatory hits require matching host headers and enabled native execution")
+  (when host (qualify-host (os/realpath build-dir) timeslice require-hit force)))
+
+(qualify (os/getenv "BENDER_MACHINE_BUILD") (get-in root-env ['ev/timeslice :value])
+         (= "1" (os/getenv "BENDER_MACHINE_EXPECT_LIVE"))
+         (has-value? ["1" "2"] (os/getenv "BENDER_NATIVE_FORCE_DEOPT")))
+(end-suite)

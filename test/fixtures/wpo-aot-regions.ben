@@ -1,0 +1,13 @@
+# AI-authored. Two arithmetic runs separated by an observable write.
+(defn update [n x y divisor sink]
+  (var value x)
+  (for i 0 n
+    (set value (+ (* value y) (* i y)))
+    (put sink 0 value)
+    (set value (/ (- (* value y) (* i x)) divisor)))
+  value)
+
+(def sink @[0])
+(each divisor [3 0 -0.0 7]
+  (def result (update 8 1 2 divisor sink))
+  (printf "%a %a" result (sink 0)))

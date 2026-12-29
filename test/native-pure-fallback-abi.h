@@ -1,6 +1,6 @@
 /* AI-authored ABI witness for the focused runner's runtime and fixture TUs.
  * Test runtime only: never included by production Make rules. */
-#include "features.h"
+#include "bender-features.h"
 #include <stddef.h>
 #include <bender.h>
 #include "state.h"

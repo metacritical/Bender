@@ -1,0 +1,183 @@
+# AI-authored must-equalities between original frame slots and SSA values.
+(import ./early-loop-proof-cfg :as spans)
+(import ./early-verify :as verify)
+(import ../bytecode-types :as types)
+
+(def- need types/require!)
+(def scaffold '{movn true movf true ldn true ldt true ldf true ldi true ldc true})
+(def- forwards {:read true :bind true :move true})
+(def- moves '{movn true movf true})
+(def- controls '{jmp true jmpif true jmpno true ret true retn true})
+
+(defn- literal [value]
+  # Number equality alone loses the sign of zero and NaN payloads.
+  (if (number? value)
+    [:number (string (buffer/push-float64 @"" :le value))]
+    [:scalar value]))
+
+(defn- identities [definitions]
+  (def ids (array/new-filled (length definitions) nil))
+  (eachp [id row] definitions
+    (def op (row :op))
+    (put ids id
+      (cond
+        (forwards op) (ids ((row :args) 0))
+        (= :const op) (unless (function? (row :literal)) (literal (row :literal)))
+        id)))
+  ids)
+
+(defn- phi-transfers [graph ids]
+  (def phis (map (fn [_] @[]) (graph :blocks)))
+  (each row (graph :values)
+    (when (= :phi (row :op)) (array/push (phis (row :block)) row)))
+  (def transfers @{})
+  (each block (graph :blocks)
+    (def from (block :id))
+    (each to (block :succ)
+      (put transfers [from to]
+        (map |[($ :id) (ids (spans/phi-input $ from))] (phis to)))))
+  transfers)
+
+(defn- transfer [entry copies spend]
+  (if (empty? copies)
+    entry
+    (map (fn [before]
+           (spend (+ 1 (* 2 (length copies))))
+           (var after before)
+           (each [out _] copies (set after (dissoc after out)))
+           # Read every input in the old state, including self and swap inputs.
+           (each [out input] copies
+             (when (before input) (set after (assoc after out true))))
+           after)
+         entry)))
+
+(defn- intersect [old incoming spend]
+  (if (nil? old)
+    incoming
+    (map (fn [a b]
+           (spend (inc (length a)))
+           (var kept a)
+           (each id (keys a) (unless (b id) (set kept (dissoc kept id))))
+           kept)
+         old incoming)))
+
+(defn- execute [entry actions d literals spend]
+  (def slots (array/slice entry))
+  (each [instruction row] actions
+    (spend 1)
+    (def {:op op :defs defs :uses uses :args operands} instruction)
+    (cond
+      (and row (verify/binary? (row :op)))
+      (do
+        (need (= 1 (length defs)) :recovery-write)
+        (def id (row :id))
+        # Prior iterations may have left copies of this result in other
+        # slots. The current SSA value no longer identifies those copies.
+        (spend (length slots))
+        (eachp [slot facts] slots
+          (when (facts id) (put slots slot (dissoc facts id))))
+        (put slots (defs 0) (struct id true)))
+      (moves op)
+      (put slots (defs 0) (slots (uses 0)))
+      (scaffold op)
+      (do
+        (def value (case op
+          'ldn nil 'ldt true 'ldf false 'ldi (operands 1)
+          'ldc ((d :constants) (operands 1))
+          (error :recovery-write)))
+        (def token (literal value))
+        (put literals token {:kind :literal :literal value})
+        (put slots (defs 0) (struct token true)))
+      (and row (controls op)) (need (empty? defs) :recovery-write)
+      (error :recovery-write)))
+  slots)
+
+(defn- dominators [blocks spend]
+  (def incoming (map (fn [_] @[]) blocks))
+  (each block blocks
+    (each to (block :succ) (array/push (incoming to) (block :id))))
+  (def top (table/to-struct (zipcoll (range (length blocks))
+                                    (array/new-filled (length blocks) true))))
+  (def doms (array/new-filled (length blocks) top))
+  (put doms 0 {0 true})
+  (var changed true)
+  (while changed
+    (set changed false)
+    (for block 1 (length blocks)
+      (var candidates (doms block))
+      (each id (keys candidates)
+        (spend (inc (length (incoming block))))
+        (unless (or (= id block) (all |((doms $) id) (incoming block)))
+          (set candidates (dissoc candidates id))))
+      (when (not= (length candidates) (length (doms block)))
+        (set changed true)
+        (put doms block candidates))))
+  doms)
+
+(defn- materializer [facts literals definitions dominates]
+  # Prefer a proven literal (no register needed). Otherwise use a canonical
+  # dominating SSA producer, deterministically choosing the lowest ID.
+  (var known nil)
+  (var id nil)
+  (each fact (keys facts)
+    (if (number? fact)
+      (when (and (dominates ((definitions fact) :block)) (or (nil? id) (< fact id)))
+        (set id fact))
+      (do (need (not known) :recovery-ambiguous-literal)
+          (set known (literals fact))
+          (need known :recovery-literal))))
+  (or known (when id {:kind :ssa :value id})))
+
+(defn recover [graph d flow layout by-pc live full-frame]
+  (def definitions (graph :values))
+  (def literal-nil (literal nil))
+  (def literals @{literal-nil {:kind :literal}})
+  (def ids (identities definitions))
+  (def transfers (phi-transfers graph ids))
+  (def {:entry entry :nodes nodes} layout)
+  (def initial (array/new-filled (flow :slotcount) (struct literal-nil true)))
+  (each row definitions
+    (when (= :param (row :op)) (put initial (row :index) (struct (row :id) true))))
+  (def before @{entry initial})
+  (def work @[entry])
+  (def queued @{entry true})
+  (var fuel 262144)
+  (defn spend [units]
+    (-= fuel units)
+    (need (>= fuel 0) :recovery-work-budget))
+  # Every slot fact must hold on all incoming paths. First arrivals provide
+  # the starting set; intersections can only remove facts on later arrivals.
+  (while (not (empty? work))
+    (def node (array/pop work))
+    (put queued node nil)
+    (def {:actions actions :outgoing outgoing} (nodes node))
+    (def after (execute (before node) actions d literals spend))
+    (each target outgoing
+      (def candidate (transfer after (transfers [(node 0) (target 0)]) spend))
+      (def old (before target))
+      (def joined (intersect old candidate spend))
+      (unless (deep= old joined)
+        (put before target joined)
+        (unless (queued target)
+          (put queued target true)
+          (array/push work target)))))
+  (def doms (dominators (graph :blocks) spend))
+  (def sites @{})
+  (eachp [node span] nodes
+    (when-let [[instruction _] (last (span :actions))]
+      (def pc (instruction :pc))
+      (when-let [edge (by-pc pc)]
+        (def from (node 0))
+        (need (and (= from (edge 0)) (not (sites edge))) :recovery-poll)
+        (def state (execute (before node) (span :actions) d literals spend))
+        (def live-slots (tuple #@(sort (keys (live pc)))))
+        (def wanted (if full-frame (range (flow :slotcount)) live-slots))
+        (def slots @[])
+        (each slot wanted
+          (spend (inc (length (state slot))))
+          (def recipe (materializer (state slot) literals definitions (doms from)))
+          (need recipe :recovery-unproved-slot)
+          (array/push slots (assoc recipe :slot slot)))
+        (put sites edge {:pc pc :live live-slots :slots (tuple #@slots)}))))
+  (need (= (length sites) (length by-pc)) :recovery-poll)
+  (table/to-struct sites))

@@ -41,9 +41,10 @@ image without either native tier. See [JIT backends](jit.md) for platform
 support. A regular script named `build` takes precedence; run the command
 from another directory in that case.
 
-`--wpo` enables seven experimental passes on a release build: bounds
+`--wpo` enables experimental passes on a release build: bounds
 hoisting, nested-loop scalarization, guarded direct calls, captured state,
-unboxed helpers, recursion and scalar replacement. Each has its own
+unboxed helpers, recursion, scalar replacement and
+[guarded Spec specialization](clj-spec.md#guarded-loop-specialization). Each has its own
 eligibility checks. `--no-wpo` disables these passes in production.
 Production raises the scalar selection budget from 64 to 256. Compatible
 cached observations can rank candidates; `--no-pgo` skips them. These
@@ -339,7 +340,14 @@ the compiler can still decline a site.
   aliases preserve write order. Forward branches can select different
   local collections. The compiler tracks aliases separately along each
   path and charges polls for the indexed calls actually taken. Loops,
-  escaping collections or pending GC can prevent removal.
+  escaping collections or pending GC can prevent removal. The separate
+  AI-authored semantic SSA pass can also remove an immutable pair
+  passed to a verified closed callee at an argument the callee never
+  observes. It retains element evaluation and call order, and replaces
+  only the proven dead operands with `nil`. This cross-call rewrite is
+  checked in semantic SSA. The private machine C tail adapter can also
+  elide pairs built from incoming numeric arguments after separately
+  matching the original bytecode. Other cases keep the VM fallback.
 
 To inspect a trusted input from a checkout, run
 `build/bender tools/wpo/driver.ben app.ben`. The report counts typed
@@ -359,6 +367,66 @@ and explains which native instruction needs a guard. For example,
 `(+ left right)` with two unknown parameters reports both `left` and
 `right`, generic operator dispatch, boxed VM slots and the missing proof
 for binary64 addition. Bitwise notes explain the signed 32-bit requirement.
+
+With `BENDER_WPO_NOTES=1 build/bender build app.ben --production`,
+look for `kind=indexed-read-variant` and `kind=ranked-inline`. These
+notes name the original PC and slots. A read note shows the observed
+length range and live checks. An inline note can explain why a hot call
+still needs generic dispatch, which other optimization owns it, or how
+many growth units remain. Enabling notes preserves profile compatibility.
+Use the site counters to check which selected paths actually ran.
+
+### Trying the linked AOT machine backends
+
+The AI-authored Stage 1 machine paths are experimental build-time opt-ins
+for a native-executors build. Use the switches below with
+`build/bender build app.ben --production --no-jit`. The generated C
+requires Clang with binary64 NaN boxing on AArch64 or x86-64; the
+physical backend requires supported little-endian AArch64. The
+`--production` profile leaves these paths off by default.
+
+| Build-time switch | What it selects |
+|---|---|
+| `BENDER_WPO_AOT_MACHINE=1` | Try a machine C body at PC zero in an eligible registered executor. It handles a fixed-arity, call-free scalar loop with one numeric return. The public frame stays boxed. |
+| `BENDER_WPO_AOT_MACHINE_ARM64=1` | With `BENDER_WPO_AOT_MACHINE=1`, try the physical AArch64 backend for the same loop on supported Clang targets. It uses Bender's register allocator and the poll view. Keep machine C if physical lowering or the target check declines. |
+| `BENDER_WPO_MACHINE_NAN_CHAIN=1` | Coalesce verified NaN guards within straight-line arithmetic in machine C and physical AArch64 code. The retained guard still runs before the value can be observed. |
+| `BENDER_WPO_MACHINE_COPIES=1` | Try raw copy propagation before physical AArch64 AOT register assignment; use the original lowering if the folded body cannot be emitted. |
+| `BENDER_WPO_MACHINE_ARM64_FAST=1` | Select compact checked AArch64 instructions for numeric guards and range-checked short branches in the physical AOT body. |
+| `BENDER_WPO_AOT_REGIONS=1` | Independently try straight-line numeric spans inside a mixed boxed executor on a WPO-enabled build. Calls and effects remain at their original labels. A successful span publishes its last slot writes and jumps to the first instruction after the span; a miss runs the boxed code from the span's start. |
+| `BENDER_WPO_AOT_RANK_REGIONS=1` | With `BENDER_WPO_AOT_REGIONS=1`, use matched VM branch counts to prioritize verified spans under a code growth budget. Without usable evidence, retain the existing selection. |
+| `BENDER_WPO_AOT_STRIPS=1` | Use the shared machine graph for two or more consecutive arithmetic instructions in an existing AArch64 unboxed loop strip. Integer operations with shadow values, inline calls, polls and effects retain their existing emitters. |
+| `BENDER_WPO_AOT_HELPERS=1` | Use the graph for runs of at least three arithmetic operations in an identity-guarded helper when all incoming operands already have raw numeric locals. Preserve the helper's boxed outputs and poll budget. |
+| `BENDER_WPO_LOOP_ARRAY=1` | Keep one to four nonescaping arrays of up to four numbers each in raw double fields across a loop. The arrays must be created before the loop. Indices must be fixed and all backedges must share one header. Interrupts reconstruct the arrays and their aliases at the taken jump. |
+| `BENDER_WPO_AOT_RECOVERY=1` | With `BENDER_WPO_AOT_MACHINE=1`, require a complete recovery recipe at every original backward-jump poll and use machine C, including under active time slicing. A poll interrupt restores the boxed frame and exits at the original jump before it executes. This mode takes precedence over physical AArch64. |
+
+For whole-loop admission, Bender pairs captured SSA with the original
+bytecode and checks the registered function, frame and arguments that
+require numeric values. The constant pool may contain up to 64 finite
+normal numbers or signed zeros. The live guard compares its length and every
+boxed word bit for bit, distinguishing `-0.0` from `+0.0`. Compatible VM
+observations may weight storage and branch layout; these guards still run.
+Without recovery, machine C and physical AArch64 defer poll credit and
+refuse active time slicing. A machine guard miss leaves the frame and poll
+credit intact and uses the original PC-zero path.
+
+`wpo-machine-frame`, `wpo-machine-arm64`, `wpo-machine-recovery` and
+`wpo-machine-span` report emitted plans. For execution counts, set
+`BENDER_WPO_SITES=1` at build time. `bender build` enables native
+telemetry for this setting; with `--aot --native`, pass
+`--native-telemetry` explicitly. Then run
+`BENDER_WPO_SITES=1 BENDER_NO_PROFILE=1 ./app --work-profile work.json`.
+In `work.json.sites.json`, `machine_hits` and `machine_misses` use PC
+zero. `machine_recoveries` uses the original interrupted jump PC and is
+counted separately from return hits; `span_hits` and `span_misses` use
+the span's first PC. `strip_ops` and `helper_ops` count arithmetic
+executed at individual original PCs. A helper can subsequently refuse
+and replay, so its count includes speculative work. `helper_returns`
+counts successful helper returns after at least one such run, at the
+helper's return or tail-call PC. A caller can still decline later.
+Both raw paths use the host C compiler for register allocation. Check
+`dropped` and `truncated` before using the counts. See the
+[linked loop comparisons](benchmarks.md#stage-1-linked-aot-loops) and
+[application measurements](benchmarks.md#machine-strips-and-helpers-on-applications).
 
 ### Compiling generated C in parallel
 
@@ -449,15 +517,18 @@ through the branch and the join, then boxes the Boolean once at return.
 The live loader treats `false` as a successful return and reserves `nil`
 for fallback.
 
-With time slicing disabled, the live tier can run a scalar `while` in
-generated C. Under active time slicing, the coordinator bypasses the
-native adapter so that extra calls cannot move a suspension point. The
-compiler verifies its operations, operands, branch directions and poll
-sites against the original bytecode. A successful call charges the polls
-it actually encountered. An interrupt, a failed guard or an attempt to
-exceed 65,536 backedges sends the original arguments to the VM at PC zero.
-Only loops with no externally visible changes before return can use this
-recovery strategy. See the [loop measurements](benchmarks.md#stage-1-semantic-ssa-loops).
+With time slicing disabled, the live tier can run a verified scalar
+`while` in generated C or, with a separate opt-in, AArch64 assembly.
+Under active time slicing, the coordinator bypasses the deferred loop
+adapter even after warm-up. The compiler verifies operations, operands,
+branch directions and poll sites against the original bytecode. A
+successful loop call charges only the polls actually taken. An
+interrupt, a failed guard or an attempt to exceed 65,536 backedge polls
+restarts the original bytecode at PC zero with the original boxed
+arguments. A failed attempt leaves poll credit and floating-point
+state unchanged. This restart strategy requires a call-free loop with
+no externally visible effects before return. See the
+[loop measurements](benchmarks.md#stage-1-semantic-ssa-loops).
 
 To train the AI-authored machine C backend on the original VM function and
 inspect a fresh plan, run this in a dedicated process:
@@ -474,13 +545,78 @@ BENDER_WPO_MACHINE_C=1 build/bender --no-jit -e '
 `p/train` executes each supplied argument vector once under
 `debug/profile-start :wpo-vm`. It refuses an already active collector.
 Pass the same evidence as the optional last argument to `early-tier/open-tier`
-to execute the result. The compiler rechecks the build, graph, bytecode and
-branch polarity before applying counts to the storage planner. Missing or
-rejected evidence leaves static costs. `:weighted-sites` counts operands
-whose costs were supplied; it does not imply a change of representation.
-`:branch-hints` maps block IDs to the predicted truth value. Both arms and
-all runtime checks remain executable. `BENDER_WPO_MACHINE_C=0` selects
-the earlier standalone lowering.
+to execute the result. The compiler rechecks input identity (source,
+dependencies and options), the graph, exact bytecode and original-PC
+branch polarity before applying costs and hints. Missing or rejected
+evidence leaves static costs. `:weighted-sites` counts operands whose
+costs were supplied; it does not imply a representation change.
+`:branch-hints` maps block IDs to predicted truth values. Both arms
+and all runtime checks remain executable. With both machine loop
+backends disabled, admitted loops use the earlier standalone C lowering.
+
+Additional switches select AI-authored live backends:
+
+* `BENDER_WPO_MACHINE_ARM64=1` uses Bender's physical register allocator
+  and AArch64 assembly for admitted acyclic numeric leaves. Inspect
+  `:guards :physical :selection` for `:spills` and `:frame-bytes`.
+* `BENDER_WPO_MACHINE_SYSV=1` selects the corresponding x86-64 SysV
+  leaf backend. Look for `:backend :sysv-x64`. It handles mixed boxed
+  and double arguments, stack arguments and spills. Calls, loops and
+  managed roots remain outside this backend. Run `make NATIVE_EXECUTORS=1
+  test-wpo-physical-sysv` on an x86-64 macOS or Linux host with
+  `/usr/bin/clang`. On Apple Silicon with Rosetta and Xcode command
+  line tools, `make NATIVE_EXECUTORS=1 test-wpo-physical-rosetta`
+  builds a temporary x86-64 VM for the same checks. On Linux x86-64
+  with `/usr/bin/clang` and `ar`, run `make NATIVE_EXECUTORS=1
+  test-wpo-physical-linux` to build a temporary ELF runtime. Both
+  checks passed on translated x86-64, including forced VM replay.
+* `BENDER_WPO_MACHINE_ARM64_LOOPS=1` separately enables the physical
+  backend for admitted standalone scalar loops. Use it in place of
+  `BENDER_WPO_MACHINE_C=1` in the example above. The same verified
+  counts can guide block layout. Inspect `:guards :loop` for backend
+  `:arm64` and the selection details. If physical lowering declines,
+  the planner can still use machine C when enabled or the earlier C
+  lowering.
+* `BENDER_WPO_MACHINE_POLL_VIEW=1` changes polling for the physical
+  loop backend only. By default the assembly calls a room check at each
+  verified edge, spilling values live across it. With the poll view it
+  reads suspension and quantum state at those edges, so live scalar
+  values can stay in registers. It still rechecks the accumulated poll
+  count before committing and refuses entry if the view is unavailable.
+  Verify the selected mode in `:guards :loop :selection :poll-view`.
+* `BENDER_WPO_MACHINE_C_POLL_VIEW=1` enables the equivalent read-only
+  poll checks for private machine C loops and forwarding calls. The
+  65,536 limit includes the tail call and all child backedges.
+* `BENDER_WPO_MACHINE_TAIL=1` emits two private C bodies for a forwarding
+  tail call to a capture-free numeric child. Inspect the `:selection` in
+  `:guards :inline-tail` for the child signature and original poll sites.
+  In `(fn [x y] ((fn [_ z] (+ z 1)) [x y] x))` the first formal is
+  unused. The adapter can omit both the closure and pair. Inspect
+  `:guards :inline-tail :pairs` for the constructor PCs and source
+  parameters. To preserve hash callbacks and floating-point flags,
+  nonnumbers, NaNs and subnormal pair elements take the VM path.
+  For this variant `p/train` invokes the original caller and selects the
+  exact child VM profile row. Counts can weight the child's storage plan
+  and hint its branches. The live entry still checks both definitions
+  and the original call and child backedge polls. With time slicing
+  active, the coordinator leaves those polls to the VM.
+* `BENDER_WPO_MACHINE_GLOBAL_CALL=1` together with `BENDER_WPO_MACHINE_TAIL=1`
+  plans the forwarding caller and its child in one batch. A numeric
+  argument passed twice can be checked once at caller entry and stay
+  unboxed in both child positions. A flag used only as a predicate can
+  remain boxed. Check `:planner :guarded-global-call`, `:caller-signature`,
+  `:child-signature` and `:conversions` under `:guards :inline-tail :selection`.
+  Refusal retains the earlier child-only planning path. The live adapter
+  still checks the child definition and can restart the original VM
+  caller at PC zero.
+
+The tier reports `:backend` and `:selection`. Check `((handle :stats))`
+for actual entries, hits and misses. The physical path requires a
+little-endian AArch64 or x86-64 NaN-boxed macOS or Linux runtime with native
+executors, matching headers and Clang. An emitted plan can still miss
+under profiling, at a breakpoint, with GC due, with insufficient VM or
+native stack space, or when a live numeric or floating-point check fails.
+See the [qualification commands](benchmarks.md#stage-1-physical-execution).
 
 The two branches can also have different representations. In
 `(fn [flag x y] (if flag (+ x y) (< x y)))` the arithmetic result is a

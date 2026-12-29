@@ -1,0 +1,196 @@
+# AI-authored Stage 1 feedback diagnostics. The driver supplies an empty
+# dynamic :wpo-profile-decisions array before AOT and calls report after
+# emission. The snapshots describe decisions already made for original PCs.
+# Keep loading and reporting gensym-free: mkimage still compiles user code
+# after the callgraph tool, in the same process.
+
+(def- reads '{get true geti true in true inim true})
+(def- calls '{call true call1 true calli true callk true})
+
+(defn- site-text [id info pc op]
+  (def d (info :d))
+  (def location (get-in d [:sourcemap pc]))
+  (def line (get location 0))
+  (def column (get location 1))
+  (def source (d :source))
+  (string (string/format "wpo-note source=%q function=%q definition=%d pc=%d"
+                         (if source source (info :source)) (info :name) id pc)
+          (if (if (nat? line) (if (pos? line) (nat? column) false) false)
+            (string " line=" line " column=" column) "")
+          " op=" op))
+
+(defn- read-operands [ins]
+  (string "receiver slot " (ins 2) ", "
+          (if (has-value? '[geti inim] (ins 0)) "index immediate " "index slot ")
+          (ins 3) ", result slot " (ins 1)))
+
+(defn- call-operands [ins]
+  (def op (ins 0))
+  (string "callee slot " (ins 2) ", result slot " (ins 1)
+          (cond
+            (= op 'call1) (string ", argument slot " (ins 3))
+            (= op 'calli) (string ", argument immediate " (ins 3))
+            (= op 'callk) (string ", argument constant #" (ins 3))
+            ", arguments from pending pushes")))
+
+(defn- read-detail [reason tags observed]
+  (cond
+    (= reason :disabled) "enable BENDER_NATIVE_TRAINED_READ to allow guarded indexed-read variants."
+    (= reason :no-boxed-executor) "this definition has no boxed executor to install the guarded read."
+    (= reason :no-matched-profile) "train this function and rebuild with a compatible v2 profile for its exact source, definition and bytecode."
+    (= reason :no-receiver-observation) "exercise this exact read during VM training to observe its receiver and live length."
+    (= reason :no-length-observation)
+    (string "no indexed length samples for receiver tags " tags
+            "; exercise this read with an indexed receiver during VM training.")
+    (= reason :mixed-training) "mixed VM/native training cannot establish representative receiver lengths; train this site with BENDER_WPO_TRAIN_VM=1."
+    (= reason :cold)
+    (string "needs at least " (observed :read-min-samples)
+            " indexed length samples at this PC; exercise the read more often during training.")
+    (= reason :saturated) "the length sample counter is saturated; train with a shorter representative workload."
+    (= reason :varying-length) "receiver length varied; two sizes require exact counts and BENDER_NATIVE_TWO_LENGTH_READ=1 during training and rebuild."
+    (= reason :cold-length) (string "each length needs at least " (observed :read-min-samples) " VM samples.")
+    (= reason :open-length) "length distribution is open; this variant supports up to two positive lengths."
+    (= reason :empty-receiver) "an empty receiver was sampled; this variant needs positive lengths."
+    (= reason :mixed-receivers) "the site needs one observed indexed receiver tag; if appropriate, split different receiver types across read sites."
+    (= reason :immediate-out-of-bounds) "the immediate index is outside the observed length; verify the index and the receiver size."
+    (= reason :site-limit)
+    (string "only the " (observed :read-site-limit) " hottest qualifying read PCs in this definition get variants.")))
+
+(defn- read-note [context owner observed pc ins]
+  (def plan (get-in observed [:reads pc]))
+  (def evidence (get-in observed [:read-decisions pc]))
+  (def rejected (get evidence :reason))
+  (def tags (string/join (map string (get-in observed [:receivers pc] [])) "|"))
+  (def reason (cond
+                owner :no-boxed-executor
+                (not (context :read-enabled)) :disabled
+                plan :selected
+                evidence (if rejected rejected :site-limit)
+                (nil? observed) :no-matched-profile
+                (= :mixed (observed :training)) :mixed-training
+                (empty? tags) :no-receiver-observation
+                :no-length-observation))
+  (string " kind=indexed-read-variant decision=" reason ": " (read-operands ins)
+          (if evidence
+            (string "; " (evidence :hits) " indexed length samples, receiver tags " tags
+                    ", observed length " (evidence :lo) ".." (evidence :hi)) "")
+          (if owner (string "; owner=" owner) "")
+          (if (= reason :selected)
+            (string "; guarded fast path checks live receiver tag " (plan :type)
+                    ", live length = " (plan :length)
+                    (if (plan :alternate-length) (string " or " (plan :alternate-length)) "") ", and "
+                    (if (has-value? '[get in] (ins 0)) "an exact nonnegative int32 index " "the immediate index ")
+                    "< " (if (plan :alternate-length) "the matched length" (plan :length))
+                    "; a miss uses ordinary read behavior.")
+            (string "; no trained read variant: " (read-detail reason tags observed)))))
+
+(defn- inline-detail [reason decision min-calls]
+  (cond
+    (= reason :disabled) "the Stage 1 inliner is disabled; enable BENDER_NATIVE_S1A for ranked inlining."
+    (= reason :no-boxed-executor) "this definition has no boxed call ladder to install a ranked inline."
+    (= reason :no-matched-profile) "train this function and rebuild with a compatible v2 profile for its exact source, definition and bytecode."
+    (= reason :no-call-observation) "exercise this call PC during training to record a target and count."
+    (= reason :open-target) "training left this call edge open; if intended, give distinct targets separate call sites."
+    (= reason :saturated) "the call count is saturated; train with a shorter representative workload."
+    (= reason :cold) (string "needs at least " min-calls " observed calls at this PC; exercise the call more often during training.")
+    (= reason :unresolved-target) "static analysis did not resolve the callee slot to one local definition; use a direct call if the callee is known."
+    (= reason :ambiguous-target) "the observed name does not identify one unambiguous local definition."
+    (= reason :target-disagrees) "the observed target and the statically resolved definition disagree; retrain after changing call targets."
+    (= reason :no-callee-words) "the resolved definition has no exact bytecode words for a live identity guard."
+    (= reason :not-closed-fixed-arity) "the target must have a closed fixed-arity body with no nested definitions, captures, or special arguments."
+    (= reason :unsupported-call) "this opcode, position, or arity does not support the ranked inline call ladder."
+    (= reason :legacy-inline-owner) "a legacy inline already owns this call PC."
+    (= reason :unboxed-owner) "the unboxed call path already owns this call PC."
+    (= reason :linked-or-ffi-owner) "a direct native or FFI alias path already owns this target."
+    (= reason :unsupported-body)
+    (string "generic pure-body analysis stopped at callee pc " (decision :body-pc)
+            " (" (decision :body-op) "); a smaller forward-only helper may be eligible.")
+    (= reason :budget)
+    (string
+      (if decision
+        (string "the hotter sites get priority; this site needs "
+                (if (decision :minimum) (string "at least " (decision :minimum)) (decision :cost))
+                " growth units, with " (decision :remaining) " remaining.")
+        "the configured inline budget is zero.")
+      " BENDER_WPO_BUDGET controls the inline budget up to 256 units.")))
+
+(defn- inline-note [context owner observed defs id pc ins]
+  (def slot (get-in observed [:raw-calledges pc]))
+  (def min-calls (context :inline-min-calls))
+  (def decision (get-in context [:inline-decisions [id pc]]))
+  (def cutoff (get-in context [:inline-decisions :cutoff]))
+  (def fail (context :inline-refusal))
+  (def refusal (if fail (fail slot min-calls)))
+  (def saturated (if (indexed? slot) (nil? (get-in observed [:calledges pc])) false))
+  (def reason (cond
+                owner :no-boxed-executor
+                (not (context :inline-enabled)) :disabled
+                (nil? observed) :no-matched-profile
+                saturated :saturated
+                refusal refusal
+                decision (decision :reason)
+                :budget))
+  (def static-id (get decision :callee))
+  (string " kind=ranked-inline decision=" reason ": " (call-operands ins)
+          (if (indexed? slot)
+            (string/format "; observed target %q, %d calls (%d native)" (slot 0) (slot 1) (slot 2)) "")
+          (if static-id
+            (string/format "; static target %q (definition %d)"
+                           (string (get-in defs [static-id :d :name])) static-id) "")
+          (if owner (string "; owner=" owner) "")
+          (if (= reason :selected)
+            (string "; cost " (decision :cost) ", remaining " (decision :remaining)
+                    "; guard requires live callee descriptor identity, arity " (decision :argc)
+                    ", stack space, no tracing/profiling/breakpoints or forced deoptimization, and room for "
+                    (decision :polls) " polls; inline-body value checks still apply. Refusal uses the ordinary call path.")
+            (string "; keeping an existing call path: "
+                    (inline-detail reason (if decision decision cutoff) min-calls)))))
+
+(defn- scan-definition [defs id context owner visit]
+  (def observed (get-in context [:observations id]))
+  (if (if owner observed true)
+    (do
+      (def info (defs id))
+      (def code (get-in info [:d :bytecode]))
+      (var pc 0)
+      (while (< pc (length code))
+        (def ins (code pc))
+        (def op (ins 0))
+        (def read? (if (reads op) (if owner (get-in observed [:receivers pc]) true) false))
+        (def call? (if (calls op) (if owner (get-in observed [:raw-calledges pc]) true) false))
+        (if (if read? true call?)
+          (visit (fn []
+                   (string (site-text id info pc op)
+                           (if read? (read-note context owner observed pc ins)
+                             (inline-note context owner observed defs id pc ins))))))
+        (++ pc)))))
+
+(defn report
+  `Print bounded diagnostics for profile-based decisions after Stage 1 emits.
+   This consumes one run's decision snapshots and never invokes a planner.`
+  [defs snapshots out]
+  (var printed 0)
+  (var omitted 0)
+  (defn visit [message]
+    (if (< printed 200)
+      (do (++ printed) (out (message)))
+      (++ omitted)))
+  (var i 0)
+  (while (< i (length snapshots))
+    (def context (snapshots i))
+    (def boxed @{})
+    (def boxed-ids (context :boxed))
+    (var j 0)
+    (while (< j (length boxed-ids))
+      (put boxed (boxed-ids j) true)
+      (++ j))
+    (var id 0)
+    (while (< id (length defs))
+      (def owner
+        (unless (boxed id)
+          (def tier (some (fn [entry] (if (get (entry 1) id) (entry 0))) (get context :owners [])))
+          (if tier tier :no-boxed-executor)))
+      (scan-definition defs id context owner visit)
+      (++ id))
+    (++ i))
+  (when (pos? omitted) (out (string "wpo-note-summary kind=profile-decisions omitted=" omitted))))

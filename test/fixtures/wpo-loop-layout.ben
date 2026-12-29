@@ -1,0 +1,69 @@
+# AI-authored fixture for distinct loop-invariant arrays.
+(defn wpo-loop-layout-pair [n x early middle late]
+  (def a @[(* x early)])
+  (var alias-a a)
+  (def b @[(get alias-a 0) (* middle middle) 3 4])
+  (var alias-b b)
+  (for i 0 n
+    (put alias-a 0 (+ (get a 0) (get alias-b 1)))
+    (if (< i 2)
+      (put b 1 (+ (get b 1) 1))
+      (put alias-b 1 (- (get b 1) 1)))
+    (put b 3 (* (get alias-a 0) late)))
+  (+ (get a 0) (get b 0) (get b 3) (get b 2) (length alias-a) (length alias-b)))
+
+(defn wpo-loop-layout-same-width [n x]
+  (def a @[x 8])
+  (var alias-a a)
+  (def b @[x 3])
+  (var alias-b b)
+  (var stale 2)
+  (for i 0 n
+    # Both branches write an array alias; LENGTH replaces it with a scalar
+    # before the backedge can interrupt.
+    (if (< i 1) (set stale a) (set stale alias-a))
+    (put a 0 (+ (get stale 0) (get alias-b 1)))
+    (set stale (length stale))
+    (put alias-b 1 (+ (get b 1) stale)))
+  (+ (get a 0) (get b 1) stale))
+
+(defn fast-cases []
+  (for x 0 64
+    (assert (= (+ (* 4 x) 53) (wpo-loop-layout-pair 3 x 1 2 2))))
+  (assert (= 32 (wpo-loop-layout-pair 0 10 1 2 2)))
+  (assert (= 32 (wpo-loop-layout-pair -2 10 1 2 2)))
+  (print "loop layout: distinct fields, widths, branches and zero trips agree"))
+
+(defn recovery-cases []
+  (assert (= 60 (wpo-loop-layout-same-width 5 10)))
+  # Failure before any birth, between the births, and after both births.
+  (assert (= math/inf (wpo-loop-layout-pair 0 1e308 2 2 2)))
+  (assert (= math/inf (wpo-loop-layout-pair 1 10 1 1e308 2)))
+  (assert (= math/inf (wpo-loop-layout-pair 1 1e308 1 2 2)))
+  (assert (= math/inf (wpo-loop-layout-pair 3 0 1 2 math/inf)))
+  (def code ((disasm wpo-loop-layout-pair) :bytecode))
+  (def pc (find-index |(= 'puti (first $)) code))
+  (assert pc)
+  (debug/fbreak wpo-loop-layout-pair pc)
+  (def stopped (fiber/new (fn [] (wpo-loop-layout-pair 3 10 1 2 2)) :d))
+  (resume stopped)
+  (assert (= :debug (fiber/status stopped)))
+  (assert (= pc (get-in (debug/stack stopped) [0 :pc])))
+  (debug/unfbreak wpo-loop-layout-pair pc)
+  (assert (= 93 (resume stopped)))
+  (print "loop layout: overflow, entry refusal and original breakpoint agree"))
+
+(defn pressure-cases []
+  # Run separately: installing a breakpoint permanently disables native
+  # execution for that VM, even after the breakpoint is cleared.
+  (def interval (gcinterval))
+  (gcsetinterval 1)
+  (for x 0 16
+    (assert (= (+ (* 4 x) 53) (wpo-loop-layout-pair 3 x 1 2 2))))
+  (gcsetinterval interval)
+  (print "loop layout: eager GC agrees"))
+
+(case (get (dyn :args) 1)
+  "fast" (fast-cases)
+  "recover" (recovery-cases)
+  "pressure" (pressure-cases))

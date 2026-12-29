@@ -50,7 +50,7 @@
  * its slot before its birth is kept (it may provide the shown value). */
 
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "compile.h"
 #include "util.h"

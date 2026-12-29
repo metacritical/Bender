@@ -1,0 +1,46 @@
+# AI-authored linked regression. A refused top-level graph contains multiple
+# independently admissible loops, a late numeric refusal and an effectful loop.
+(defn accumulate [n start]
+  (var i 0)
+  (var total start)
+  (while (< i n)
+    (set total (+ total i))
+    (set i (+ i 1)))
+  total)
+
+(defn exchange [n x y]
+  (var i 0)
+  (var a x)
+  (var b y)
+  (while (< i n)
+    (def old a)
+    (set a b)
+    (set b old)
+    (set i (+ i 1)))
+  a)
+
+(defn divide-down [n x]
+  (var i 0)
+  (var total x)
+  (while (< i n)
+    (set total (/ total (- 3 i)))
+    (set i (+ i 1)))
+  total)
+
+(defn mutate [n cell]
+  (var i 0)
+  (while (< i n)
+    (put cell 0 (+ (cell 0) 1))
+    (set i (+ i 1)))
+  (cell 0))
+
+(def n (scan-number ((dyn :args) 1)))
+(def cell @[0])
+(repeat 4
+  (print (string/format "%a" (accumulate n 1)))
+  (print (string/format "%a" (exchange n -0.0 2)))
+  (print (string/format "%a" (divide-down 3 10)))
+  (print (string/format "%a" (divide-down 5 10)))
+  (print (mutate n cell)))
+# Numeric demand is guarded even when a zero-trip loop returns an object.
+(print (accumulate 0 "untouched"))

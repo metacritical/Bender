@@ -1,0 +1,39 @@
+# AI-authored regression for the production loop-array proof.
+(import ../tools/wpo/loop-array-proof :as proof)
+(import ../tools/wpo/loop-array :as loop-array)
+(import ./fixtures/wpo-loop-array :prefix "")
+
+(def carry (disasm wpo-loop-array-carry))
+(def plan (proof/verify carry))
+(assert (< (plan :birth) (plan :header) (plan :latch)))
+(assert (= 2 (plan :width)))
+(assert (= 2 (count |(= :array $) ((plan :before) (plan :latch)))))
+(assert (proof/verify (disasm wpo-loop-array-double)))
+(each f [wpo-loop-array-escape wpo-loop-array-grow wpo-loop-array-variable
+         wpo-loop-array-per-iteration
+         (fn [n x f]
+           (def a @[x])
+           (for i 0 n (put a 0 (+ (get a 0) i)))
+           (f a))]
+  (assert (nil? (proof/verify (disasm f)))))
+(def words (array/slice (carry :bytecode-words)))
+(put words (plan :latch) (+ 128 (words (plan :latch))))
+(assert (nil? (proof/verify (assoc carry :bytecode-words words))))
+
+# Even a dead alias has to be reconstructed for an interrupt. This bytecode
+# reaches the same latch with different materialization slots.
+(def ambiguous
+  (asm '{:arity 2 :slotcount 7 :bytecode
+         [(ldi 2 0) (push 1) (mkarr 3)
+          (lt 4 2 0) (jmpno 4 8) (ltim 4 2 1) (jmpno 4 2) (movn 5 3)
+          (geti 6 3 0) (puti 3 6 0) (addim 2 2 1) (jmp -8) (ret 1)]}))
+(assert (nil? (proof/verify (disasm ambiguous))))
+
+(def defs [{:d carry} {:d (disasm wpo-loop-array-carry)}])
+(def selected (loop-array/select defs {} number?))
+(assert (deep= @[0] (selected :ids)))
+(assert (= 2 (length (selected :claims))))
+(assert (empty? ((loop-array/select defs {1 true} number?) :ids)))
+
+(fast-cases)
+(recovery-cases)

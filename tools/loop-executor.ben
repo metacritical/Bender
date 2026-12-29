@@ -13,6 +13,7 @@
 (import ./loop-executor-tvec :as tvec-lower)
 (import ./loop-executor-record :as record-lower)
 (import ./loop-executor-index-tail :as index-tail)
+(import ./loop-executor-read :as read-lower)
 (import ./native-numeric-loop :as numeric-loop)
 
 # Load verified scalar lowering only on explicit opt-in; disabled codegen keeps
@@ -405,6 +406,15 @@ static inline int nx_checkint(Bender x) {
          (string/join mask ",") "};"))
   (if main (((main 'capture-decl) :value) out tag main-plan (length (d :bytecode))))
   (if (empty? loop-strips) nil (((loop-strip-module 'emit-functions) :value) out loop-strips tag defer-pc))
+  (def machine-frame (if (dyn :native-machine-frame)
+                       (if (find identity [main split (pc0-module) (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION"))])
+                         nil ((dyn :native-machine-frame) out site))))
+  (def machine-spans (if (dyn :native-machine-regions)
+                       (if (find identity [main split machine-frame numeric-sum? numeric-loop?
+                                           tuple-read? tuple-dot? scalar-region sealed-guard
+                                           defer-pc store-gc-sensitive (pc0-module)
+                                           (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION"))])
+                         nil ((dyn :native-machine-regions) out site))))
   (def function-start (length b))
   (def function-head (string (if split "" "static ") "BenderNativeStep " entry "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {"))
   (def body-start (+ function-start (length function-head)))
@@ -498,6 +508,7 @@ static inline int nx_checkint(Bender x) {
        (if (= shift-use :unsigned) shift-lower/uint32-guard "")
        "")
   (if main (((main 'entry-hook) :value) out main-plan))
+  (if machine-frame (out machine-frame))
   (def dispatch-start (- (length b) 1))
   (tvec-lower/cache-declarations out tvec-cache)
   (if sealed-guard (((guard-module 'emit-entry) :value) out sealed-guard))
@@ -552,6 +563,7 @@ static inline int nx_checkint(Bender x) {
       (out (((scalar-module 'emit-head) :value) d scalar-region)))
     (if (strips k) (((strip-module 'emit) :value) out (strips k)))
     (if (loop-strips k) (((loop-strip-module 'emit) :value) out (loop-strips k) tag store-gc-sensitive))
+    (if (get machine-spans k) (out (machine-spans k)))
     (if store-gc-sensitive (record-lower/guard-gc-checkpoint out op k c (get inline-sites k) tvec-lower/enabled))
     (if defer-pc (record-lower/commit-read out op k c))
     (tvec-lower/emit out k op a c z tvec-cache)
@@ -591,10 +603,9 @@ static inline int nx_checkint(Bender x) {
          (out "if (!nxenv_ || nxenv_->length <= " (string z) " || (nxenv_->offset < 0 && !bender_env_valid(nxenv_))) { NX_BOUNDARY(" (string k) "); }")
          (out "s[" (string a) "] = nxenv_->offset > 0 ? nxenv_->as.fiber->data[nxenv_->offset + " (string z) "] : nxenv_->as.values[" (string z) "];")
          (out "NX_TICK(); NX_RETIRE(" (string k) "); }"))
-      # Native `in` / `inim`: ARRAY and TUPLE with an in-range
-      # non-negative integer index are read directly; EVERYTHING else
-      # (tables, structs, strings, buffers, negative or fractional or
-      # out-of-range indices, non-indexable values) exits to the VM at
+      # Native `in` / `inim`: arrays, tuples and enabled byte receivers
+      # with an in-range non-negative integer index are read directly.
+      # Unsupported types and invalid indices exit to the VM at
       # this exact PC so bender_in performs it and raises identically.
       # Pure read -- no allocation, no GC write barrier, no collection --
       # which is why `in` can be native here while `put` cannot. This is
@@ -609,13 +620,15 @@ static inline int nx_checkint(Bender x) {
                        (string "(double)(uint32_t)(" z ")")
                        (string "bender_unwrap_number(s[" z "])")))
         (out "{ Bender nxds_ = s[" (string c) "];")
+        (def early-miss (read-lower/key-miss k site))
         (unless (= op 'inim)
-          (out "if (!bender_checktype(s[" (string z) "], BENDER_NUMBER)) { " (record-lower/in-miss k a c z) "}"))
+          (out "if (!bender_checktype(s[" (string z) "], BENDER_NUMBER)) { " early-miss (record-lower/in-miss k a c z) "}"))
         # Range first: converting an out-of-range or NaN double to int32 is UB.
         (out "double nxk_ = " keyexpr ";")
-        (out "if (!(nxk_ >= 0.0 && nxk_ <= 2147483647.0)) { NX_BOUNDARY(" (string k) "); }")
+        (out "if (!(nxk_ >= 0.0 && nxk_ <= 2147483647.0)) { " early-miss "NX_BOUNDARY(" (string k) "); }")
         (out "int32_t nxi_ = (int32_t) nxk_;")
-        (out "if (nxk_ != (double) nxi_) { NX_BOUNDARY(" (string k) "); }")
+        (out "if (nxk_ != (double) nxi_) { " early-miss "NX_BOUNDARY(" (string k) "); }")
+        (def trained (read-lower/begin out id op k a z site))
         (out "if (bender_checktype(nxds_, BENDER_ARRAY)) {")
         (out "  BenderArray *nxa_ = bender_unwrap_array(nxds_);")
         (out "  if (nxi_ >= nxa_->count) { NX_BOUNDARY(" (string k) "); }")
@@ -624,14 +637,16 @@ static inline int nx_checkint(Bender x) {
         (out "  const Bender *nxt_ = bender_unwrap_tuple(nxds_);")
         (out "  if (nxi_ >= bender_tuple_length(nxt_)) { NX_BOUNDARY(" (string k) "); }")
         (out "  s[" (string a) "] = nxt_[nxi_];")
-        (out "} else { NX_BOUNDARY(" (string k) "); } }"))
+        (read-lower/in-bytes out a k site)
+        (out "} else { NX_BOUNDARY(" (string k) "); } " (if trained "} " "") "}"))
 
-      # Guarded `get`: for arrays/tuples only, with bender_get's int32 key and
+      # Guarded `get`: for indexed receivers, with bender_get's int32 key and
       # nil-on-invalid-index rule. Other receivers fall back before effects.
       (= op 'get)
       (do
         (out "NX_TICK();")
         (out "{ Bender nxds_ = s[" (string c) "]; Bender nxkey_ = s[" (string z) "];")
+        (def trained (read-lower/begin out id op k a z site))
         (record-lower/sst-get out d k)
         (out "  if (bender_checktype(nxds_, BENDER_ARRAY)) {")
         (out "    BenderArray *nxa_ = bender_unwrap_array(nxds_);")
@@ -653,6 +668,7 @@ static inline int nx_checkint(Bender x) {
         (out "      int32_t nxi_ = bender_unwrap_integer(nxkey_);")
         (out "      s[" (string a) "] = ((uint32_t)nxi_ < (uint32_t)nxb_->count) ? bender_wrap_integer(nxb_->data[nxi_]) : bender_wrap_nil();")
         (out "    } else s[" (string a) "] = bender_wrap_nil();")
+        (read-lower/get-bytes out a k site)
         # Table reads with pure keys (primitives plus identity-hashed array,
         # buffer, table, function, cfunction, fiber and pointer keys; see
         # bender_native_pure_key_p in table.c) are pure: bender_table_get
@@ -664,7 +680,7 @@ static inline int nx_checkint(Bender x) {
         (out "    if (bender_native_table_get_fast(nxds_, nxkey_, &nxout_)) s[" (string a) "] = nxout_;")
         (record-lower/get-arm out a)
         (out "    else NX_BOUNDARY(" (string k) ");")
-        (out "  } }"))
+        (out "  } " (if trained "} " "") "}"))
 
       # Native `geti`: immediate-index read with bender_getindex semantics.
       # Arrays, tuples, strings/symbols/keywords, and buffers are read
@@ -675,6 +691,7 @@ static inline int nx_checkint(Bender x) {
       (do
         (out "NX_TICK();")
         (out "{ Bender nxds_ = s[" (string c) "];")
+        (def trained (read-lower/begin out id op k a z site))
         (out "if (bender_checktype(nxds_, BENDER_ARRAY)) {")
         (out "  BenderArray *nxa_ = bender_unwrap_array(nxds_);")
         (out "  s[" (string a) "] = ((uint32_t)(" (string z) ") < (uint32_t)nxa_->count) ? nxa_->data[" (string z) "] : bender_wrap_nil();")
@@ -689,7 +706,7 @@ static inline int nx_checkint(Bender x) {
         (out "} else if (bender_checktype(nxds_, BENDER_BUFFER)) {")
         (out "  BenderBuffer *nxb_ = bender_unwrap_buffer(nxds_);")
         (out "  s[" (string a) "] = ((uint32_t)(" (string z) ") < (uint32_t)nxb_->count) ? bender_wrap_integer(nxb_->data[" (string z) "]) : bender_wrap_nil();")
-        (out "} else { NX_BOUNDARY(" (string k) "); } }"))
+        (out "} else { NX_BOUNDARY(" (string k) "); } " (if trained "} " "") "}"))
 
       # Guarded `put`: an in-range array index performs exactly bender_put's
       # store plus generational barrier. An already-present primitive table
@@ -900,10 +917,10 @@ static inline int nx_checkint(Bender x) {
         (out "NX_TICK();")
         (unless (= op 'jmp)
           (def likely (get (dyn :native-wpo-branches) k))
-          (def condition (case op
-                        'jmpif (string "bender_truthy(s[" a "])")
-                        'jmpno (string "!bender_truthy(s[" a "])")
-                        'jmpni (string "bender_checktype(s[" a "], BENDER_NIL)")
+          (def condition (cond
+                        (= op 'jmpif) (string "bender_truthy(s[" a "])")
+                        (= op 'jmpno) (string "!bender_truthy(s[" a "])")
+                        (= op 'jmpni) (string "bender_checktype(s[" a "], BENDER_NIL)")
                         (string "!bender_checktype(s[" a "], BENDER_NIL)")))
           (if likely
             (do

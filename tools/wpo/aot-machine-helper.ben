@@ -1,0 +1,85 @@
+# AI-authored. A helper's proven numeric locals can enter the same scalar
+# machine graph as an executor span without a new frame or boxing adapter.
+# Keep the enclosing live-identity checks, call budget and polls unchanged.
+(import ./aot-machine-span :as span)
+(import ./early-machine-c-check :as check)
+(import ./early-machine-contract :as contract)
+
+(def- need contract/need)
+
+(def- ops {:mul "mul" :add "add" :sub "sub" :div "div"})
+
+(defn- arithmetic [out op name lhs rhs]
+  # Even a dead destination must set sticky flags. Pin source order and
+  # prevent constant folding, contraction and deletion under nontrapping
+  # host flags. Other targets retain the ordinary helper translation.
+  (def mnemonic (ops op))
+  (need mnemonic :helper-op)
+  (out "#if defined(__aarch64__)")
+  (out "      double " name "; __asm__ volatile(\"f" mnemonic " %d0, %d1, %d2\""
+       " : \"=w\"(" name ") : \"w\"(" lhs "), \"w\"(" rhs "));")
+  (out "#elif defined(__AVX__)")
+  (out "      double " name "; __asm__ volatile(\"v" mnemonic "sd %2, %1, %0\""
+       " : \"=x\"(" name ") : \"x\"(" lhs "), \"x\"(" rhs "));")
+  (out "#else")
+  (out "      double " name " = " lhs "; __asm__ volatile(\"" mnemonic "sd %1, %0\""
+       " : \"+x\"(" name ") : \"x\"(" rhs "));")
+  (out "#endif"))
+
+(defn- emit [block states targets sites]
+  (def {:start start :end end} block)
+  (def text @"")
+  (defn out [& parts] (buffer/push-string text (string #@parts "\n")))
+  (def names @{})
+  (eachp [id slot] (block :inputs)
+    (need (= :num (get-in states [start :f slot])) :helper-boxed-input)
+    (put names id (string "hx" slot)))
+  (out "    { /* checked machine helper at " start " */")
+  (var pc start)
+  (each ins (get-in block [:lowered :cfg :blocks 0 :instructions])
+    (def op (ins :op))
+    (unless (or (= :entry op) (= :return op))
+      (need (and (< pc end) (states pc) (or (= pc start) (not (targets pc)))
+                 (= pc (get-in ins [:origin :anchor-pc]))) :helper-control)
+      (def row ((block :rows) (- pc start)))
+      (def id (get-in ins [:defs 0 :id]))
+      (def name (string "nxmh_" id))
+      (if (= op :const)
+        (do
+          (def value (get-in ins [:literal :value]))
+          (need (and (int? value) (= value (last (row :args)))) :helper-literal)
+          (out "      double " name " = nxh_k((double)(" value "));"))
+        (do
+          (def [lhs rhs] (map |(names ($ :id)) (ins :uses)))
+          (def operator (check/arithmetic op))
+          (need (and operator lhs rhs) :helper-arithmetic)
+          (arithmetic out op name lhs rhs)))
+      (put names id name)
+      (out "      (void)" name ";")
+      # Inline immediates share the original arithmetic PC. A standalone
+      # load occupies its own PC but never counts as an arithmetic operation.
+      (when (or (not= :const op) (= 'ldi (row :op)))
+        (when (and sites (not= :const op))
+          (out "      bender_native_work_event(fn->def," pc ",BENDER_WORK_HELPER_OP);"))
+        (++ pc))))
+  (need (= end pc) :helper-order)
+  (each [slot id] (block :outputs)
+    (need (names id) :helper-write)
+    (out "      hx" slot " = " (names id) "; hr" slot " = bender_wrap_number(hx" slot ");"))
+  (when sites (out "      nxmh_ran_ = 1;"))
+  (out "    }")
+  (string text))
+
+(defn prepare [fname d states targets]
+  (def runs @{})
+  (each block (span/plan d)
+    (def start (block :start))
+    (try
+      (do
+        (def code (emit block states targets (= "1" (os/getenv "BENDER_WPO_SITES"))))
+        (put runs start {:code code :end (block :end)})
+        (print "wpo-machine-helper " fname " " (d :name) " pc=" start " resume=" (block :end)))
+      ([reason]
+        (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
+          (eprint "wpo-machine-helper-refused " fname " " (d :name) " pc=" start " " reason)))))
+  runs)

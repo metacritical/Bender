@@ -4,7 +4,7 @@
  * valid. An annotation is an expectation, NEVER an unchecked numeric proof.
  * Keep this pass separate from analysis-only dead-definition retention. */
 #ifndef BENDER_AMALG
-#include "features.h"
+#include "bender-features.h"
 #include <bender.h>
 #include "compile.h"
 #include "compile_internal.h"

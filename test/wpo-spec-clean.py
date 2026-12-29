@@ -1,0 +1,67 @@
+"""AI-authored clean qualification driver. Run from a disposable checkout."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, required=True, help="new directory outside the checkout")
+    parser.add_argument("--measure", action="store_true", help="include uninstrumented timings")
+    args = parser.parse_args()
+    os.chdir(ROOT)
+    out = args.out.resolve()
+    if out == ROOT or ROOT in out.parents:
+        parser.error("choose a new directory outside the checkout so make clean preserves the evidence")
+    if subprocess.check_output(["git", "status", "--porcelain"]):
+        parser.error("qualification requires a clean checkout")
+    rev = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    short = subprocess.check_output(["git", "log", "-1", "--format=%h"], text=True).strip()
+    out.mkdir(parents=True)
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("BENDER_", "JANET_", "WPO_", "MAKEFLAGS", "MFLAGS"))}
+    env["XDG_CACHE_HOME"] = str(out / "cache")
+    env["SPEC_RESULTS"] = str(out)
+    commands = []
+
+    def make(*targets):
+        cmd = ["make", "NATIVE_EXECUTORS=1", *targets]
+        print(" ".join(cmd), flush=True)
+        commands.append(cmd)
+        subprocess.run(cmd, check=True, env=env)
+
+    make("clean")
+    if (ROOT / "build").exists():
+        raise RuntimeError("cleanup left a build directory")
+    make("-j6", "all")
+    version = subprocess.check_output(["build/bender", "-v"], env=env, text=True).strip()
+    print(f"compiler {version} source {rev}", flush=True)
+    if not version.endswith("-" + short):
+        raise RuntimeError("stale compiler")
+
+    def hashes():
+        return {name: hashlib.sha256((ROOT / "build" / name).read_bytes()).hexdigest()
+                for name in ("bender", "libbender.a", "bender.h")}
+
+    before = hashes()
+    if args.measure:
+        make("bench-wpo-spec", 'ARGS="$$SPEC_RESULTS/guard.json"')
+        make("test-wpo-s32-flow", 'ARGS=--out "$$SPEC_RESULTS/signed.json"')
+    else:
+        make("test-wpo-spec")
+        make("test-wpo-s32-flow")
+    make("bench-wpo-spec-layout", 'ARGS=--out "$$SPEC_RESULTS/layout"' + ("" if args.measure else " --verify-only"))
+    if hashes() != before or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != rev:
+        raise RuntimeError("build inputs changed during qualification")
+    (out / "build.json").write_text(json.dumps(dict(revision=rev, compiler=version, sha256=before,
+                                                   commands=commands), indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

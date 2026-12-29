@@ -1,0 +1,112 @@
+# AI-authored linked regression for arithmetic subregions inside native loop strips.
+
+(defn bits [x]
+  (def bytes @"")
+  (buffer/push-float64 bytes :le x)
+  (string/join (map |(string/format "%02x" $) (reverse bytes)) ""))
+
+# Load special inputs at run time so the linked image's literal serializer
+# does not get to canonicalize them before they reach the strip.
+(defn f64 [& be]
+  (def bytes (buffer (marshal 1.5)))
+  (for i 0 8 (put bytes (- 8 i) (be i)))
+  (unmarshal bytes))
+
+(defn strip-fp [x divisor scale n]
+  (var value x)
+  (var i 0)
+  (while (< i n)
+    (set value (/ (* (/ value divisor) scale) 3))
+    (++ i))
+  value)
+
+(defn fp []
+  (def neg-zero (f64 0x80 0 0 0 0 0 0 0))
+  (def qnan (f64 0x7f 0xf8 0 0 0 0 0 0x22))
+  (def snan (f64 0x7f 0xf0 0 0 0 0 0 0x11))
+  (print :negative-zero " " (bits (strip-fp neg-zero 1 3 7)))
+  (print :negative-infinity " " (bits (strip-fp 1 neg-zero 3 7)))
+  (print :zero-over-zero " " (bits (strip-fp 0 0 3 7)))
+  (print :quiet-nan " " (bits (strip-fp qnan 1 3 7)))
+  (print :signaling-nan " " (bits (strip-fp snan 1 3 7)))
+  (print :finite " " (bits (strip-fp 0.7 1.25 0.9 7)))
+  (print :zero-trip " " (bits (strip-fp snan 1 3 0))))
+
+(defn strip-branch [seed n branch-at stop-at scale]
+  (var i 0)
+  (var value seed)
+  (while (< i n)
+    (when (> i branch-at)
+      (set value (/ (* (- value scale) scale) 3)))
+    # The false branch jumps directly to the first op in this second run.
+    (set value (+ (/ (* value scale) 3) scale))
+    (when (= i stop-at) (break))
+    (++ i))
+  [i (bits value)])
+
+(defn branch []
+  (printf "%q" (strip-branch 1.75 400 129 257 1.5))
+  (printf "%q" (strip-branch 2.75 11 5 -1 1.25))
+  (printf "%q" (strip-branch 3.75 400 129 0 1.5)))
+
+(defn strip-shift [dst src n scale]
+  (var i 0)
+  (while (< i n)
+    # Compute the next index before the read. Its integer shadow belongs to
+    # the original emitter and must not prevent the following FP run.
+    (def next-i (+ i 1))
+    (def old (in src i))
+    (put dst next-i (/ (* (+ old scale) scale) 3))
+    (set i next-i))
+  i)
+
+(defn mutation []
+  (def same @[2 0 0 0 0 0 0 0 0])
+  (printf "%q" (strip-shift same same 8 1.75))
+  (printf "%q" (map bits same))
+  # Destination grows only at the last write. The earlier writes must be
+  # committed and execution must resume with the value for that last write.
+  (def grow (array/new-filled 135 0))
+  (def src (array/new-filled 135 2))
+  (put src 134 4)
+  (printf "%q" (strip-shift grow src 135 1.75))
+  (printf "%q" [(length grow) (bits (grow 134)) (bits (grow 135))])
+  # A late non-number guards out after the first 133 writes. The VM raises
+  # the arithmetic error and leaves both the completed writes and the
+  # untouched destination suffix observable.
+  (def dst (array/new-filled 136 0))
+  (put src 133 :bad)
+  (printf "%q" (try (strip-shift dst src 135 1.75) ([_] :arithmetic-error)))
+  (printf "%q" [(bits (dst 133)) (bits (dst 134)) (bits (dst 135))]))
+
+(defn strip-spin [n seed scale]
+  (def root @["live after collection"])
+  (var i 0)
+  (var value seed)
+  (while (< i n)
+    (set value (+ (/ (* value scale) 3) seed))
+    (++ i))
+  [(bits value) (root 0)])
+
+(defn scheduled []
+  (ev/timeslice true)
+  (def turns @[])
+  (def finished (ev/chan 1))
+  (ev/go (fn []
+    (array/push turns :start)
+    (def result (strip-spin 6001 0.125 2.5))
+    (array/push turns :finish)
+    (ev/give finished result)))
+  (ev/go (fn []
+    (gccollect)
+    (array/push turns :collected)))
+  (def result (ev/take finished))
+  (assert (deep= turns @[:start :collected :finish]))
+  (printf "%q %q" turns result))
+
+(case ((dyn :args) 1)
+  "fp" (fp)
+  "branch" (branch)
+  "mutation" (mutation)
+  "scheduled" (scheduled)
+  (error "expected fp, branch, mutation, or scheduled"))

@@ -145,13 +145,18 @@
 (import ./callgraph-linkage :prefix "" :fresh true)
 (import ./callgraph-native-lib :prefix "" :fresh true)
 (timing/finish timings stage-start "native-lib-setup" 0)
-(when emit-native-lib-dir
+(def profile-decisions (when (= "1" (os/getenv "BENDER_WPO_NOTES")) @[]))
+(defn- emit-stage-one []
   (if (dyn :wpo-seal)
     (do
       (def select-sealed (get-in (require "./wpo/seal") ['select-definitions :value]))
       (with-dyns [:wpo-seal (select-sealed (dyn :wpo-seal) (args 0) defs name-ids)]
         (emit-native-lib emit-native-lib-dir timings)))
     (emit-native-lib emit-native-lib-dir timings)))
+(when emit-native-lib-dir
+  (if profile-decisions
+    (with-dyns [:wpo-profile-decisions profile-decisions] (emit-stage-one))
+    (emit-stage-one)))
 
 # --- SA diagnostics print (fact computation ran at the native-lib boundary
 # above). Prints only under BENDER_SA_REPORT=1|2|3.
@@ -180,4 +185,6 @@
 # only after emitters and other reports so the notes cannot affect selection.
 (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
   (def report-notes (get-in (require "./wpo/notes") ['report :value]))
-  (report-notes defs eprint))
+  (report-notes defs eprint)
+  (when (not (empty? profile-decisions))
+    ((get-in (require "./wpo/profile-notes") ['report :value]) defs profile-decisions eprint)))
