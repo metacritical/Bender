@@ -1466,6 +1466,99 @@ The linked diagnostics in `ad169c801` explain ranked-inline ownership,
 budget and operand decisions while retaining generated C byte for byte.
 See [profile compatibility and rerun commands](pgo-auto.md).
 
+### Linked Stage 1 AOT machine execution
+
+The AI-authored [machine frame adapter](../../tools/wpo/aot-machine-frame.ben)
+installs a PC-zero body in an eligible registered Stage 1 executor.
+`BENDER_WPO_AOT_MACHINE=1` uses original semantic capture, the guarded
+storage planner and a separate check of the lowered ABI against the
+original fixed-arity, call-free scalar loop. Profile counts can guide
+storage and branch layout. At entry the adapter checks the live frame,
+descriptor, exact bytecode, numeric inputs and floating-point controls.
+The [constant-pool check](../../tools/wpo/aot-machine-plan.ben) compares
+the length and exact boxed binary64 words before speculative execution,
+including signed zero. It admits up to 64 finite normal numbers or
+signed zeros. On a normal hit the helper publishes the numeric result
+and goes to the original return.
+
+* `BENDER_WPO_AOT_MACHINE_ARM64=1` uses the physical backend for eligible
+  loops on supported little-endian AArch64 Clang targets. It uses
+  allocated registers, aligned spills, checked parallel phi transfers
+  and inline poll-view checks. If physical planning or the compile-target
+  check declines, machine C is available. Both deferred modes refuse
+  active time slicing and recheck poll room before committing.
+* `BENDER_WPO_MACHINE_NAN_CHAIN=1` coalesces guards only along verified
+  block-local binary64 arithmetic chains that reach a retained guard
+  before observation. `BENDER_WPO_MACHINE_COPIES=1` tries raw copy
+  propagation and fresh liveness before physical allocation, with the
+  original body as a fallback. `BENDER_WPO_MACHINE_ARM64_FAST=1` selects
+  more compact arithmetic checks and range-checked short branches.
+* `BENDER_WPO_AOT_REGIONS=1` independently lifts bounded scalar arithmetic
+  spans inside eligible otherwise boxed WPO executors. Each span is a
+  straight-line run ending before a control-flow or effect boundary. It
+  publishes every last slot write only on success and resumes at the
+  first instruction after the run. A late refusal restores FP state and
+  falls through to the original start label with every input unchanged.
+* `BENDER_WPO_AOT_RECOVERY=1` requires full-frame recipes and selects
+  machine C even when physical AArch64 is requested. Each taken backward
+  edge polls with the live suspension flag and a private quantum
+  countdown. If the poll interrupts, the helper materializes all slots,
+  including debugger-visible dead slots, before the edge copies. It
+  keeps FP flags from completed work, commits the countdown once and
+  reports the ordinary native interrupt at the still-unexecuted original
+  jump. A successful return also commits the countdown once. A late
+  arithmetic or conversion miss restores FP state, discards the private
+  countdown and replays from PC zero.
+
+At `f3dedfc25`, the C consumer checks the recipe against the exact slot
+count, original PC and ordered slot-to-value bindings retained in the
+admitted lowering. Each slot names a pre-copy SSA value or an exact
+literal, with numeric literals compared as binary64 bytes. The
+[planner suite](../../test/suite-wpo-aot-machine-plan.ben) rejects swapped
+sources with the same live ID set, an added slot, and changing a
+`-0.0` literal to `+0.0`.
+
+Build and run with site events enabled as [described above](#ai-authored-stage-1-execution-diagnostics).
+In the original-PC sidecar, successful machine returns and refusals are
+attributed to the entry PC (zero) as `machine_hits` and `machine_misses`.
+`machine_recoveries` counts machine interrupts at the original jump PC,
+where they also contribute to `interrupts`. `span_hits` and `span_misses`
+belong to the span's starting PC. Build logs report emitted candidates
+separately. Check `dropped` and `truncated` before interpreting absence.
+
+On macOS ARM64 at `6ea28286d`, the AI-authored
+[linked C recovery harness](../../test/wpo-aot-live.c) passed the full
+frame, original PC, FP flags, quantum, resume and late fallback
+differentials. The scheduled fiber regression recorded 16 recoveries at
+`rotate` PC 9 and matched VM output, including the forced fallback
+control. The same revision passed 542 byte-identical callgraph golden
+cases.
+
+On a native-executors Clang build with Python 3, the focused gates are:
+
+```sh
+make NATIVE_EXECUTORS=1 test-wpo-aot-machine
+make NATIVE_EXECUTORS=1 test-wpo-aot-arm64
+```
+
+The first target covers the recovery harness and scheduler fixture,
+constant-pool mutation, planner refusals, and linked span rollback and
+boxed replay. The second requires a supported AArch64 macOS or Linux
+host and compares the physical body, including its combined opt-in
+instruction and copy changes, with C fallback and VM results.
+
+The check-size combined panel passed at `fb49580f0`:
+
+```sh
+make -s NATIVE_EXECUTORS=1 test-wpo-sites ARGS='--all --extended --machine --regions --out build/sites-combined-fb49580f0'
+```
+
+Across the panel there were zero whole-loop machine attempts. The 201
+interior span hits all came from Mandelbrot `main`. This panel checks
+output and site accounting with time slicing off. The focused linked
+tests establish execution on supported fixtures; the panel provides
+no basis for default enablement.
+
 ## Phases 17–22 — optional future expansions (deferred)
 
 The user may revisit these much later after Phase 16. See the

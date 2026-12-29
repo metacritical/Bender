@@ -375,6 +375,47 @@ still needs generic dispatch, which other optimization owns it, or how
 many growth units remain. Enabling notes preserves profile compatibility.
 Use the site counters to check which selected paths actually ran.
 
+### Trying the linked AOT machine backends
+
+The AI-authored Stage 1 machine paths are experimental build-time opt-ins
+for a native-executors build. Use the switches below with
+`build/bender build app.ben --production --no-jit`. The generated C
+requires Clang with binary64 NaN boxing on AArch64 or x86-64; the
+physical backend requires supported little-endian AArch64. The
+`--production` profile leaves these paths off by default.
+
+| Build-time switch | What it selects |
+|---|---|
+| `BENDER_WPO_AOT_MACHINE=1` | Try a machine C body at PC zero in an eligible registered executor. It handles a fixed-arity, call-free scalar loop with one numeric return. The public frame stays boxed. |
+| `BENDER_WPO_AOT_MACHINE_ARM64=1` | With `BENDER_WPO_AOT_MACHINE=1`, try the physical AArch64 backend for the same loop on supported Clang targets. It uses Bender's register allocator and the poll view. Keep machine C if physical lowering or the target check declines. |
+| `BENDER_WPO_MACHINE_NAN_CHAIN=1` | Coalesce verified NaN guards within straight-line arithmetic in machine C and physical AArch64 code. The retained guard still runs before the value can be observed. |
+| `BENDER_WPO_MACHINE_COPIES=1` | Try raw copy propagation before physical AArch64 AOT register assignment; use the original lowering if the folded body cannot be emitted. |
+| `BENDER_WPO_MACHINE_ARM64_FAST=1` | Select compact checked AArch64 instructions for numeric guards and range-checked short branches in the physical AOT body. |
+| `BENDER_WPO_AOT_REGIONS=1` | Independently try straight-line numeric spans inside a mixed boxed executor on a WPO-enabled build. Calls and effects remain at their original labels. A successful span publishes its last slot writes and jumps to the first instruction after the span; a miss runs the boxed code from the span's start. |
+| `BENDER_WPO_AOT_RECOVERY=1` | With `BENDER_WPO_AOT_MACHINE=1`, require a complete recovery recipe at every original backward-jump poll and use machine C, including under active time slicing. A poll interrupt restores the boxed frame and exits at the original jump before it executes. This mode takes precedence over physical AArch64. |
+
+For whole-loop admission, Bender pairs captured SSA with the original
+bytecode and checks the registered function, frame and arguments that
+require numeric values. The constant pool may contain up to 64 finite
+normal numbers or signed zeros. The live guard compares its length and every
+boxed word bit for bit, distinguishing `-0.0` from `+0.0`. Compatible VM
+observations may weight storage and branch layout; these guards still run.
+Without recovery, machine C and physical AArch64 defer poll credit and
+refuse active time slicing. A machine guard miss leaves the frame and poll
+credit intact and uses the original PC-zero path.
+
+`wpo-machine-frame`, `wpo-machine-arm64`, `wpo-machine-recovery` and
+`wpo-machine-span` report emitted plans. For execution counts, set
+`BENDER_WPO_SITES=1` at build time. `bender build` enables native
+telemetry for this setting; with `--aot --native`, pass
+`--native-telemetry` explicitly. Then run
+`BENDER_WPO_SITES=1 BENDER_NO_PROFILE=1 ./app --work-profile work.json`.
+In `work.json.sites.json`, `machine_hits` and `machine_misses` use PC
+zero. `machine_recoveries` uses the original interrupted jump PC and is
+counted separately from return hits; `span_hits` and `span_misses` use
+the span's first PC. Check `dropped` and `truncated` before using the
+counts. See the [linked checks and panel results](internals/wpo-progress.md#linked-stage-1-aot-machine-execution).
+
 ### Compiling generated C in parallel
 
 By default the compiler emits a launcher and one `native.c`. For a larger

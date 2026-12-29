@@ -33,16 +33,16 @@ An isolated test or benchmark improvement cannot establish completeness.
 |---|---|---|
 | Type inference | Partial | Fresh semantic batches propagate arguments and results through verified recursive call edges. Unknown calls and externally visible entries can still yield `any`. |
 | Flow-sensitive refinement | Partial | Slot SSA intersects incoming path facts, refines finite ranges and preserves unchanged versions through backedges. Redefinitions invalidate dependent tests. Native coverage varies by consumer. |
-| Unboxed arithmetic | Partial | Numeric leaves and caller arithmetic use doubles. Dynamic operations can still require VM slots. |
+| Unboxed arithmetic | Partial | Numeric leaves and caller arithmetic use doubles. Opt-in linked AOT spans keep arithmetic in doubles and publish boxed slot writes at verified boundaries. Dynamic operations can still require VM slots. |
 | Specialized arrays | Implemented | Typed vectors have specialized access and guarded bounds paths. Ordinary mutable arrays retain tagged elements. |
 | Representation selection | Partial | Per-function minimum cuts price conversions on individual phi edges including latches. Native truth-only Boolean/number joins use a predicate bit. Mixed payloads still require fallback. |
 | Native calling conventions | Partial | Numeric helpers can return predicates. Opt-in ARM64 raw recursion passes doubles between guarded peers. Other light frames remain tagged. |
 | Inlining | Partial | The shared inliner remaps cyclic CFGs and loop metadata. Live execution covers verified arithmetic and loop children at a forwarding tail call. The machine C variant keeps separate bodies and can use validated child VM branch counts. General effects and nested calls remain unsupported there. |
 | Stack allocation | Partial | Fixed storage covers selected small arrays and tuples. Escaping values need managed identity. |
 | Escape analysis | Partial | Lexical summaries and local aliases can remove allocations. Backward argument demand proves when a closed callee does not observe a pair operand in semantic SSA. Open entries and unknown effects limit propagation. |
-| Register allocation | Partial | Direct arithmetic uses ARM64 and SysV x86-64 linear scan. The shared allocator drives live scalar leaves on both architectures and standalone AArch64 loops, including spills and phi transfers. The optional read-only poll view avoids callback clobbers. Machine calls with scanned roots remain open. Portable C uses the host allocator. |
+| Register allocation | Partial | Direct arithmetic uses ARM64 and SysV x86-64 linear scan. The shared allocator drives live scalar leaves on both architectures and standalone and opt-in linked AArch64 loops, including spills and phi transfers. The read-only poll view avoids callback clobbers. Machine calls with scanned roots remain open. Portable C uses the host allocator. |
 | Generational GC | Implemented | Runtime barriers and collection verification remain mandatory for optimized code. |
-| Direct machine-code generation | Partial | Direct JIT regions cover selected shapes. The standalone tier emits guarded assembly for AArch64 and SysV x86-64 scalar leaves and AArch64 call-free loops. General native AOT emits C. |
+| Direct machine-code generation | Partial | Direct JIT regions cover selected shapes. The standalone tier emits guarded assembly for AArch64 and SysV x86-64 scalar leaves and AArch64 call-free loops. Registered AOT executors can opt into physical AArch64 scalar-loop bodies with C fallback. General native AOT emits C. |
 | Optimization diagnostics | Implemented | Opt-in notes identify uncertain arguments, generic dispatch, boxed results and missing guards. They describe unguarded VM facts; they do not count executions. |
 
 ## Progressive typed SSA
@@ -53,13 +53,13 @@ An isolated test or benchmark improvement cannot establish completeness.
 | SSA construction | Implemented | Supported bytecode has versioned values, pruned joins and explicit conditional writes. |
 | Interprocedural analysis | Implemented | Conservative target and effect summaries. An unresolved call stays open. |
 | Escape analysis | Partial | Fresh values can be tracked through selected lexical calls; summaries alone cannot authorize removal. |
-| Unboxed numeric specialization | Partial | Numeric and checked int32 operations execute in native leaves. The standalone physical loop subset handles guarded binary64 arithmetic with verified backedge polls. General loops still rely on other executors. |
+| Unboxed numeric specialization | Partial | Numeric and checked int32 operations execute in native leaves. Standalone and opt-in linked loop subsets handle guarded binary64 arithmetic with verified backedge polls. Linked machine C can reconstruct the full frame at an interrupted jump. General loops still rely on other executors. |
 | Scalar replacement | Partial | Local array writes preserve order and aliases through bounded forward joins. An opt-in loop pass handles one preheader numeric array with fixed indices and materializes aliases at interruption. The private machine C tail adapter can skip immutable numeric pairs passed only to unobserved child arguments. Arbitrary object graphs, growth and heap-reference writes fall back. |
 | Direct-call specialization | Partial | Up to four captured targets at a join can use live descriptor checks alongside unresolved alternatives. |
 | Recursive specialization | Partial | Guarded raw ARM64 components support 1–3 numeric arguments, up to 16 slots and 64 instructions. A root tail call returns to the VM. Arbitrary signatures and effects remain open. |
 | General representation-specific SSA | Open | Storage annotations exist on verified subsets; there is no general physical SSA for all VM values. |
-| Universal typed SSA lowering | Open | Boxed lowering supports cyclic scalar CFGs with parallel copies. General effectful control flow and native recovery remain incomplete. |
-| Whole-program representation selection | Open | Guarded standalone scalar loops and physical leaves use the batch planner. A forwarding caller and callee execute with a separately planned child ABI. General executable cross-function cuts and cross-unit placement remain open. |
+| Universal typed SSA lowering | Open | Boxed lowering supports cyclic scalar CFGs with parallel copies. Exact full-frame slot binding and executable recovery cover only the opt-in linked machine C scalar loops at verified poll PCs. General effectful lowering and physical frame recovery remain open. |
+| Whole-program representation selection | Open | Guarded standalone and linked AOT scalar loops and physical leaves use the batch planner. A forwarding caller and callee execute with a separately planned child ABI. General executable cross-function cuts and cross-unit placement remain open. |
 | General allocation elimination | Open | Small aggregate elimination does not cover arbitrary object graphs and observable identity. |
 
 The 13 compiler ratings remain three Implemented and ten Partial. The
@@ -80,14 +80,17 @@ The AI-authored profile and machine checks below run individually from a
 checkout with a local C compiler and Python 3. Machine execution requires a
 supported Clang target, matching runtime headers and native executors.
 The physical checks require little-endian AArch64 with NaN-boxed values
-on macOS or Linux, and require hits under stock guards for both loop
-polling modes. The separate lifetime suite compares the semantic
-rewrite with the original VM result and checks intentional native refusal.
+on macOS or Linux. The standalone physical loop check requires hits
+under stock guards for both polling modes. The separate lifetime suite
+compares the semantic rewrite with the original VM result and checks
+intentional native refusal.
 
 ```sh
 make -j4 NATIVE_EXECUTORS=1 all
 make NATIVE_EXECUTORS=1 test-wpo-machine-c
 make NATIVE_EXECUTORS=1 test-wpo-physical-arm64
+make NATIVE_EXECUTORS=1 test-wpo-aot-machine
+make NATIVE_EXECUTORS=1 test-wpo-aot-arm64
 build/bender --no-jit test/suite-wpo-lifetime-arguments.ben
 make NATIVE_EXECUTORS=1 test-native-index-tail
 make NATIVE_EXECUTORS=1 test-wpo-profile-v2
@@ -107,3 +110,10 @@ limit of 32. Check `dropped` and `truncated` before interpreting a result.
 Labels count visits before guards; retired instructions and VM dispatches
 are separate events. Allocation totals include the entire VM, including
 the allocations that preceded counter setup.
+
+The [linked AOT execution record](wpo-progress.md#linked-stage-1-aot-machine-execution)
+keeps fixture results separate from the combined panel. The C recovery
+fixture at `6ea28286d` matched VM output with 16 scheduled recoveries at
+`rotate` PC 9. The check-size panel at `fb49580f0` passed with no whole-loop
+machine attempts and 201 span hits, all in Mandelbrot `main`. These are
+opt-in paths; the panel leaves the ratings and defaults unchanged.

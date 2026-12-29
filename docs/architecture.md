@@ -99,6 +99,19 @@ Checked VM branch counts can weight storage choices and guide ARM64 block
 layout. General closed recursive machine components have differential
 tests; their live entry and recovery remain open.
 
+The AI-authored [linked AOT machine planner](../tools/wpo/aot-machine-plan.ben)
+also uses the guarded batch plan for selected call-free scalar loops in
+registered application executors. It pairs the captured graph with exact
+bytecode, verifies the private ABI and original poll PCs, and guards the
+live numeric constant pool by length and exact binary64 words. The same
+boxed entry can try generated C or a physical AArch64 poll-view body.
+Independently, [interior arithmetic spans](../tools/wpo/aot-machine-span.ben)
+lift consecutive bytecode operations from otherwise boxed executors.
+They split at control-flow and effect boundaries and keep their writes
+private until the entire span succeeds. On refusal, the original span
+executes from its first instruction. Both linked paths are opt-in; see
+the [AOT machine switches](compiler.md#trying-the-linked-aot-machine-backends).
+
 Try the [standalone SSA example](compiler.md#trying-ssa-on-a-standalone-function)
 to see whether a particular input uses the verified lowering or the
 reference function.
@@ -122,6 +135,20 @@ earlier effects and lets the VM perform the outstanding call poll once.
 When every return is Boolean, the last helper can return a predicate
 directly to a loop. The integer `-1` requests recovery. A predicate ends
 the numeric chain so that `false` can never become numeric zero.
+
+In the opt-in linked machine C recovery mode, the
+[recovery analysis](../tools/wpo/aot-machine-recovery.ben) proves a recipe
+for every frame slot at each original backward-jump poll. The C lowering
+binds each destination slot to its exact pre-copy SSA value or literal
+bits. This keeps swapped sources and the two zero signs distinct even
+when the set of live operands is unchanged. A poll interrupt boxes and
+publishes the full frame before any edge copies, commits the private
+quantum countdown once and exits through the ordinary interrupt path at
+the original jump. The jump remains to be executed when the fiber resumes.
+A late numeric refusal restores floating-point state and discards the
+countdown without publishing slots, so the ordinary PC-zero path can
+replay. The physical AOT body uses deferred polling and has no executable
+frame recovery.
 
 In selected nested loops, Stage 1 checks the numeric tags of up to 16
 elements per fixed receiver at entry. It still loads each value at the
