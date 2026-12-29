@@ -1,0 +1,3530 @@
+{
+  "schema": 1,
+  "authorship": "AI-authored",
+  "scope": "Unscored Bender AOT on/off diagnostic; no cross-runtime peers or Game scores",
+  "revision": "a3d67422b64f531f6604781d0b5be9b0961fda48",
+  "compiler_sha256": "4ad35f256a11705e89ee7b3c282ac5d04f4480c36a3ea88dfe96764e622f69ee",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "logical_cpus": 12,
+  "workers": 1,
+  "env": {
+    "BENDER_JIT": "off",
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_LANES": "0",
+    "BENDER_NUM_THREADS": "1",
+    "BENDER_NATIVE_LOOP_STRIP": "1",
+    "BENDER_TOOLS": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/tools",
+    "XDG_CACHE_HOME": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/strips-large-a3d67422b/cache",
+    "LC_ALL": "C"
+  },
+  "forced_env": {
+    "BENDER_NATIVE_FORCE_DEOPT": "1",
+    "BENDER_NATIVE_NO_CONTINUATION": "1"
+  },
+  "metric": "Fresh-process wall time, including output capture; on/off ratio (lower is faster)",
+  "planned_pairs": 8,
+  "verify_only": false,
+  "large": true,
+  "status": "complete",
+  "workloads": {
+    "nbody": {
+      "source": "bench/benchmarksgame/nbody.ben",
+      "source_sha256": "0422131ee696b259795dbcaf69bb0a9573e7e8e5cf55595e29669a11df0d2e69",
+      "inputs": {
+        "check": {
+          "args": [
+            "1000"
+          ],
+          "vm_stdout_sha256": "76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7"
+        },
+        "held_out": {
+          "args": [
+            "900000"
+          ],
+          "vm_stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+        }
+      },
+      "builds": {
+        "timed-off": {
+          "argv": [
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/bender",
+            "build",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+            "--production",
+            "--no-pgo",
+            "--no-jit",
+            "--no-incremental",
+            "-o",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/strips-large-a3d67422b/nbody/timed-off"
+          ],
+          "env": {
+            "BENDER_WPO_AOT_STRIPS": "0",
+            "BENDER_WPO_AOT_HELPERS": "0",
+            "BENDER_WPO_SITES": "0"
+          },
+          "build_log": "timed-off.log",
+          "bytes": 5958440,
+          "binary_sha256": "f38f3abf1c8f543a035f3eb6e85f4be14c838d0d8e693ca03bd088bf6f2f3825",
+          "native_c_sha256": "f55eecc36d0552e6469f3fcb5ada079ccbb2bebd1afc5722cffb30d56a89911c",
+          "strip_plan": [],
+          "runs": {
+            "check": {
+              "stdout_sha256": "76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7",
+              "forced_stdout_sha256": "76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7"
+            },
+            "held_out": {
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef",
+              "forced_stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            }
+          }
+        },
+        "timed-on": {
+          "argv": [
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/bender",
+            "build",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+            "--production",
+            "--no-pgo",
+            "--no-jit",
+            "--no-incremental",
+            "-o",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/strips-large-a3d67422b/nbody/timed-on"
+          ],
+          "env": {
+            "BENDER_WPO_AOT_STRIPS": "1",
+            "BENDER_WPO_AOT_HELPERS": "1",
+            "BENDER_WPO_SITES": "0"
+          },
+          "build_log": "timed-on.log",
+          "bytes": 5958440,
+          "binary_sha256": "eaa04afe00166935c8c5fad8bf8ff5a3ed11edec86e67d1e3768de1c2717a3d0",
+          "native_c_sha256": "f736d4f795d34c65972a24d0e200f25550de8d6ad06b62c9b76eec677e1797bc",
+          "strip_plan": [
+            [
+              "strip_ops",
+              "2",
+              "offset-momentum",
+              5,
+              9,
+              11
+            ],
+            [
+              "strip_ops",
+              "2",
+              "offset-momentum",
+              5,
+              13,
+              15
+            ],
+            [
+              "strip_ops",
+              "2",
+              "offset-momentum",
+              5,
+              17,
+              19
+            ],
+            [
+              "strip_ops",
+              "2",
+              "offset-momentum",
+              5,
+              17,
+              20
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              2,
+              17,
+              23
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              2,
+              25,
+              27
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              2,
+              29,
+              32
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              2,
+              35,
+              38
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              2,
+              41,
+              44
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              2,
+              47,
+              50
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              2,
+              53,
+              56
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              2,
+              59,
+              62
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              7,
+              17,
+              23
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              7,
+              25,
+              27
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              7,
+              29,
+              32
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              7,
+              35,
+              38
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              7,
+              41,
+              44
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              7,
+              47,
+              50
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              7,
+              53,
+              56
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              7,
+              59,
+              62
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              69,
+              73,
+              75
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              69,
+              78,
+              80
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              69,
+              83,
+              85
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              3,
+              15,
+              18
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              3,
+              19,
+              22
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              3,
+              19,
+              23
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              3,
+              37,
+              43
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              3,
+              45,
+              47
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              3,
+              45,
+              48
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              24,
+              37,
+              43
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              24,
+              45,
+              47
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              24,
+              45,
+              48
+            ]
+          ],
+          "runs": {
+            "check": {
+              "stdout_sha256": "76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7",
+              "forced_stdout_sha256": "76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7"
+            },
+            "held_out": {
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef",
+              "forced_stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            }
+          }
+        },
+        "probe-off": {
+          "argv": [
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/bender",
+            "build",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+            "--production",
+            "--no-pgo",
+            "--no-jit",
+            "--no-incremental",
+            "-o",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/strips-large-a3d67422b/nbody/probe-off"
+          ],
+          "env": {
+            "BENDER_WPO_AOT_STRIPS": "0",
+            "BENDER_WPO_AOT_HELPERS": "0",
+            "BENDER_WPO_SITES": "1"
+          },
+          "build_log": "probe-off.log",
+          "bytes": 6009960,
+          "binary_sha256": "4bf62edd99a2c4de789614c54c86af2fec69e8aa60c0b30ba27f416940d37235",
+          "native_c_sha256": "3bbd74cb5bd049667572ea8135ef56a09115c71235cfe7549f60a1a35227b13a",
+          "strip_plan": [],
+          "runs": {
+            "check": {
+              "stdout_sha256": "76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7",
+              "work_profile": "probe-off-check.json",
+              "work_profile_sha256": "6d07ad60f14e1d9d588895784ddef71b975dfc9191713c16d47f3fc1ce10a8be",
+              "sites": "probe-off-check.json.sites.json",
+              "sites_sha256": "40775abdbd2df69c59301e03eae28f3fff0ab290e2315ada8d02c06d9912da1e",
+              "strip_ops": 0,
+              "helper_ops": 0,
+              "helper_returns": 0,
+              "strip_sites": [],
+              "helper_return_sites": [],
+              "machine_misses": 0
+            },
+            "held_out": {
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef",
+              "work_profile": "probe-off-held_out.json",
+              "work_profile_sha256": "fff1d41ebd55a101279f720965d8b0630d59803346e93ba2942fe87961a1f317",
+              "sites": "probe-off-held_out.json.sites.json",
+              "sites_sha256": "93a5bfeb8081b9bd48e711587d652e2c0b58818ff2a32ae281bde7de146749a6",
+              "strip_ops": 0,
+              "helper_ops": 0,
+              "helper_returns": 0,
+              "strip_sites": [],
+              "helper_return_sites": [],
+              "machine_misses": 0
+            }
+          }
+        },
+        "probe-on": {
+          "argv": [
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/bender",
+            "build",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+            "--production",
+            "--no-pgo",
+            "--no-jit",
+            "--no-incremental",
+            "-o",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/strips-large-a3d67422b/nbody/probe-on"
+          ],
+          "env": {
+            "BENDER_WPO_AOT_STRIPS": "1",
+            "BENDER_WPO_AOT_HELPERS": "1",
+            "BENDER_WPO_SITES": "1"
+          },
+          "build_log": "probe-on.log",
+          "bytes": 6026472,
+          "binary_sha256": "1ea4ab92cfa4f029d85d7cbf8c1430ea8885260cd0f92dffdc6e8b5432501488",
+          "native_c_sha256": "29e0aefbdd47da486638b036f8aef7a8f491cc79d6d644e5f40dde6e773071c1",
+          "strip_plan": [
+            [
+              "strip_ops",
+              "2",
+              "offset-momentum",
+              5,
+              9,
+              11
+            ],
+            [
+              "strip_ops",
+              "2",
+              "offset-momentum",
+              5,
+              13,
+              15
+            ],
+            [
+              "strip_ops",
+              "2",
+              "offset-momentum",
+              5,
+              17,
+              19
+            ],
+            [
+              "strip_ops",
+              "2",
+              "offset-momentum",
+              5,
+              17,
+              20
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              2,
+              17,
+              23
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              2,
+              25,
+              27
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              2,
+              29,
+              32
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              2,
+              35,
+              38
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              2,
+              41,
+              44
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              2,
+              47,
+              50
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              2,
+              53,
+              56
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              2,
+              59,
+              62
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              7,
+              17,
+              23
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              7,
+              25,
+              27
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              7,
+              29,
+              32
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              7,
+              35,
+              38
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              7,
+              41,
+              44
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              7,
+              47,
+              50
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              7,
+              53,
+              56
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              7,
+              59,
+              62
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              69,
+              73,
+              75
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              69,
+              78,
+              80
+            ],
+            [
+              "strip_ops",
+              "3",
+              "advance",
+              69,
+              83,
+              85
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              3,
+              15,
+              18
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              3,
+              19,
+              22
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              3,
+              19,
+              23
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              3,
+              37,
+              43
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              3,
+              45,
+              47
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              3,
+              45,
+              48
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              24,
+              37,
+              43
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              24,
+              45,
+              47
+            ],
+            [
+              "strip_ops",
+              "4",
+              "energy",
+              24,
+              45,
+              48
+            ]
+          ],
+          "runs": {
+            "check": {
+              "stdout_sha256": "76de83d6d51a74f82828547423f516e7815cfe8cfea6290a2831aa173f806de7",
+              "work_profile": "probe-on-check.json",
+              "work_profile_sha256": "9feac272bd167cfa08fdbc5cbbee2b87966490c95b14a9f4870eb41182c61a15",
+              "sites": "probe-on-check.json.sites.json",
+              "sites_sha256": "39a89a94631a5b72c98d5dc5033424bbccffb5187701d11d1f79f36fdc73914c",
+              "strip_ops": 290030,
+              "helper_ops": 0,
+              "helper_returns": 0,
+              "strip_sites": [
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 76,
+                  "column": 29,
+                  "pc": 41,
+                  "word": 336795146,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 81,
+                  "column": 25,
+                  "pc": 73,
+                  "word": 218107402,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 5000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 74,
+                  "column": 18,
+                  "pc": 31,
+                  "word": 370152456,
+                  "words": 89,
+                  "op": "JOP_SUBTRACT",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 82,
+                  "column": 15,
+                  "pc": 79,
+                  "word": 235670790,
+                  "words": 89,
+                  "op": "JOP_ADD",
+                  "strip_ops": 5000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 76,
+                  "column": 29,
+                  "pc": 42,
+                  "word": 253105674,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 72,
+                  "column": 19,
+                  "pc": 18,
+                  "word": 286330634,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 71,
+                  "column": 15,
+                  "pc": 17,
+                  "word": 269423368,
+                  "words": 89,
+                  "op": "JOP_SUBTRACT",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 78,
+                  "column": 29,
+                  "pc": 53,
+                  "word": 336729610,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 76,
+                  "column": 18,
+                  "pc": 43,
+                  "word": 370152456,
+                  "words": 89,
+                  "op": "JOP_SUBTRACT",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "offset-momentum",
+                  "line": 57,
+                  "column": 12,
+                  "pc": 17,
+                  "word": 185207818,
+                  "words": 34,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 5,
+                  "helper_ops": 0,
+                  "definition_id": "2"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 78,
+                  "column": 29,
+                  "pc": 54,
+                  "word": 253105674,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "offset-momentum",
+                  "line": 57,
+                  "column": 5,
+                  "pc": 18,
+                  "word": 201721350,
+                  "words": 34,
+                  "op": "JOP_ADD",
+                  "strip_ops": 5,
+                  "helper_ops": 0,
+                  "definition_id": "2"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 73,
+                  "column": 22,
+                  "pc": 25,
+                  "word": 253038602,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 78,
+                  "column": 18,
+                  "pc": 55,
+                  "word": 370152454,
+                  "words": 89,
+                  "op": "JOP_ADD",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 75,
+                  "column": 29,
+                  "pc": 35,
+                  "word": 336729610,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "offset-momentum",
+                  "line": 56,
+                  "column": 5,
+                  "pc": 14,
+                  "word": 201655558,
+                  "words": 34,
+                  "op": "JOP_ADD",
+                  "strip_ops": 5,
+                  "helper_ops": 0,
+                  "definition_id": "2"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 75,
+                  "column": 29,
+                  "pc": 36,
+                  "word": 253105674,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 82,
+                  "column": 25,
+                  "pc": 78,
+                  "word": 218107402,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 5000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "offset-momentum",
+                  "line": 55,
+                  "column": 12,
+                  "pc": 9,
+                  "word": 185207818,
+                  "words": 34,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 5,
+                  "helper_ops": 0,
+                  "definition_id": "2"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 77,
+                  "column": 29,
+                  "pc": 47,
+                  "word": 336664074,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 75,
+                  "column": 18,
+                  "pc": 37,
+                  "word": 370152456,
+                  "words": 89,
+                  "op": "JOP_SUBTRACT",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "offset-momentum",
+                  "line": 55,
+                  "column": 5,
+                  "pc": 10,
+                  "word": 201589766,
+                  "words": 34,
+                  "op": "JOP_ADD",
+                  "strip_ops": 5,
+                  "helper_ops": 0,
+                  "definition_id": "2"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 81,
+                  "column": 15,
+                  "pc": 74,
+                  "word": 235670790,
+                  "words": 89,
+                  "op": "JOP_ADD",
+                  "strip_ops": 5000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 72,
+                  "column": 16,
+                  "pc": 21,
+                  "word": 269423878,
+                  "words": 89,
+                  "op": "JOP_ADD",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 83,
+                  "column": 15,
+                  "pc": 84,
+                  "word": 235670790,
+                  "words": 89,
+                  "op": "JOP_ADD",
+                  "strip_ops": 5000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 72,
+                  "column": 16,
+                  "pc": 22,
+                  "word": 336925958,
+                  "words": 89,
+                  "op": "JOP_ADD",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 77,
+                  "column": 29,
+                  "pc": 48,
+                  "word": 253105674,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 72,
+                  "column": 29,
+                  "pc": 19,
+                  "word": 303173642,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 77,
+                  "column": 18,
+                  "pc": 49,
+                  "word": 370152454,
+                  "words": 89,
+                  "op": "JOP_ADD",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 79,
+                  "column": 29,
+                  "pc": 59,
+                  "word": 336795146,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 74,
+                  "column": 29,
+                  "pc": 29,
+                  "word": 336664074,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 79,
+                  "column": 29,
+                  "pc": 60,
+                  "word": 253105674,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "offset-momentum",
+                  "line": 56,
+                  "column": 12,
+                  "pc": 13,
+                  "word": 185207818,
+                  "words": 34,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 5,
+                  "helper_ops": 0,
+                  "definition_id": "2"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 83,
+                  "column": 25,
+                  "pc": 83,
+                  "word": 218107402,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 5000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 72,
+                  "column": 39,
+                  "pc": 20,
+                  "word": 320017418,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 79,
+                  "column": 18,
+                  "pc": 61,
+                  "word": 370152454,
+                  "words": 89,
+                  "op": "JOP_ADD",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 74,
+                  "column": 29,
+                  "pc": 30,
+                  "word": 253105674,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 73,
+                  "column": 16,
+                  "pc": 26,
+                  "word": 268439308,
+                  "words": 89,
+                  "op": "JOP_DIVIDE",
+                  "strip_ops": 10000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                }
+              ],
+              "helper_return_sites": [],
+              "machine_misses": 0
+            },
+            "held_out": {
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef",
+              "work_profile": "probe-on-held_out.json",
+              "work_profile_sha256": "9cfedb3e1ebbe29ae90e990ac4c12f45702a24008238328152bed27b1bc4d339",
+              "sites": "probe-on-held_out.json.sites.json",
+              "sites_sha256": "85bb4af3685824a38485c20060743cabf5918661d9dd5df4fd8690fb9fac188a",
+              "strip_ops": 261000030,
+              "helper_ops": 0,
+              "helper_returns": 0,
+              "strip_sites": [
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 76,
+                  "column": 29,
+                  "pc": 41,
+                  "word": 336795146,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 81,
+                  "column": 25,
+                  "pc": 73,
+                  "word": 218107402,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 4500000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 74,
+                  "column": 18,
+                  "pc": 31,
+                  "word": 370152456,
+                  "words": 89,
+                  "op": "JOP_SUBTRACT",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 82,
+                  "column": 15,
+                  "pc": 79,
+                  "word": 235670790,
+                  "words": 89,
+                  "op": "JOP_ADD",
+                  "strip_ops": 4500000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 76,
+                  "column": 29,
+                  "pc": 42,
+                  "word": 253105674,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 72,
+                  "column": 19,
+                  "pc": 18,
+                  "word": 286330634,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 71,
+                  "column": 15,
+                  "pc": 17,
+                  "word": 269423368,
+                  "words": 89,
+                  "op": "JOP_SUBTRACT",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 78,
+                  "column": 29,
+                  "pc": 53,
+                  "word": 336729610,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 76,
+                  "column": 18,
+                  "pc": 43,
+                  "word": 370152456,
+                  "words": 89,
+                  "op": "JOP_SUBTRACT",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "offset-momentum",
+                  "line": 57,
+                  "column": 12,
+                  "pc": 17,
+                  "word": 185207818,
+                  "words": 34,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 5,
+                  "helper_ops": 0,
+                  "definition_id": "2"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 78,
+                  "column": 29,
+                  "pc": 54,
+                  "word": 253105674,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "offset-momentum",
+                  "line": 57,
+                  "column": 5,
+                  "pc": 18,
+                  "word": 201721350,
+                  "words": 34,
+                  "op": "JOP_ADD",
+                  "strip_ops": 5,
+                  "helper_ops": 0,
+                  "definition_id": "2"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 73,
+                  "column": 22,
+                  "pc": 25,
+                  "word": 253038602,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 78,
+                  "column": 18,
+                  "pc": 55,
+                  "word": 370152454,
+                  "words": 89,
+                  "op": "JOP_ADD",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 75,
+                  "column": 29,
+                  "pc": 35,
+                  "word": 336729610,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "offset-momentum",
+                  "line": 56,
+                  "column": 5,
+                  "pc": 14,
+                  "word": 201655558,
+                  "words": 34,
+                  "op": "JOP_ADD",
+                  "strip_ops": 5,
+                  "helper_ops": 0,
+                  "definition_id": "2"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 75,
+                  "column": 29,
+                  "pc": 36,
+                  "word": 253105674,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 82,
+                  "column": 25,
+                  "pc": 78,
+                  "word": 218107402,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 4500000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "offset-momentum",
+                  "line": 55,
+                  "column": 12,
+                  "pc": 9,
+                  "word": 185207818,
+                  "words": 34,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 5,
+                  "helper_ops": 0,
+                  "definition_id": "2"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 77,
+                  "column": 29,
+                  "pc": 47,
+                  "word": 336664074,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 75,
+                  "column": 18,
+                  "pc": 37,
+                  "word": 370152456,
+                  "words": 89,
+                  "op": "JOP_SUBTRACT",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "offset-momentum",
+                  "line": 55,
+                  "column": 5,
+                  "pc": 10,
+                  "word": 201589766,
+                  "words": 34,
+                  "op": "JOP_ADD",
+                  "strip_ops": 5,
+                  "helper_ops": 0,
+                  "definition_id": "2"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 81,
+                  "column": 15,
+                  "pc": 74,
+                  "word": 235670790,
+                  "words": 89,
+                  "op": "JOP_ADD",
+                  "strip_ops": 4500000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 72,
+                  "column": 16,
+                  "pc": 21,
+                  "word": 269423878,
+                  "words": 89,
+                  "op": "JOP_ADD",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 83,
+                  "column": 15,
+                  "pc": 84,
+                  "word": 235670790,
+                  "words": 89,
+                  "op": "JOP_ADD",
+                  "strip_ops": 4500000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 72,
+                  "column": 16,
+                  "pc": 22,
+                  "word": 336925958,
+                  "words": 89,
+                  "op": "JOP_ADD",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 77,
+                  "column": 29,
+                  "pc": 48,
+                  "word": 253105674,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 72,
+                  "column": 29,
+                  "pc": 19,
+                  "word": 303173642,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 77,
+                  "column": 18,
+                  "pc": 49,
+                  "word": 370152454,
+                  "words": 89,
+                  "op": "JOP_ADD",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 79,
+                  "column": 29,
+                  "pc": 59,
+                  "word": 336795146,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 74,
+                  "column": 29,
+                  "pc": 29,
+                  "word": 336664074,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 79,
+                  "column": 29,
+                  "pc": 60,
+                  "word": 253105674,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "offset-momentum",
+                  "line": 56,
+                  "column": 12,
+                  "pc": 13,
+                  "word": 185207818,
+                  "words": 34,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 5,
+                  "helper_ops": 0,
+                  "definition_id": "2"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 83,
+                  "column": 25,
+                  "pc": 83,
+                  "word": 218107402,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 4500000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 72,
+                  "column": 39,
+                  "pc": 20,
+                  "word": 320017418,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 79,
+                  "column": 18,
+                  "pc": 61,
+                  "word": 370152454,
+                  "words": 89,
+                  "op": "JOP_ADD",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 74,
+                  "column": 29,
+                  "pc": 30,
+                  "word": 253105674,
+                  "words": 89,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/nbody.ben",
+                  "name": "advance",
+                  "line": 73,
+                  "column": 16,
+                  "pc": 26,
+                  "word": 268439308,
+                  "words": 89,
+                  "op": "JOP_DIVIDE",
+                  "strip_ops": 9000000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                }
+              ],
+              "helper_return_sites": [],
+              "machine_misses": 0
+            }
+          }
+        }
+      },
+      "pairs": [
+        {
+          "pair": 1,
+          "order": [
+            "off",
+            "on"
+          ],
+          "load_before": [
+            3.18798828125,
+            4.5947265625,
+            4.35986328125
+          ],
+          "runs": {
+            "off": {
+              "elapsed_ns": 137549584,
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            },
+            "on": {
+              "elapsed_ns": 138882541,
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            }
+          },
+          "load_after": [
+            3.18798828125,
+            4.5947265625,
+            4.35986328125
+          ],
+          "on_over_off": 1.0096907381413818
+        },
+        {
+          "pair": 2,
+          "order": [
+            "on",
+            "off"
+          ],
+          "load_before": [
+            3.18798828125,
+            4.5947265625,
+            4.35986328125
+          ],
+          "runs": {
+            "on": {
+              "elapsed_ns": 131646083,
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            },
+            "off": {
+              "elapsed_ns": 130872541,
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            }
+          },
+          "load_after": [
+            3.18798828125,
+            4.5947265625,
+            4.35986328125
+          ],
+          "on_over_off": 1.0059106516469334
+        },
+        {
+          "pair": 3,
+          "order": [
+            "off",
+            "on"
+          ],
+          "load_before": [
+            3.18798828125,
+            4.5947265625,
+            4.35986328125
+          ],
+          "runs": {
+            "off": {
+              "elapsed_ns": 131460250,
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            },
+            "on": {
+              "elapsed_ns": 133646250,
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            }
+          },
+          "load_after": [
+            3.18798828125,
+            4.5947265625,
+            4.35986328125
+          ],
+          "on_over_off": 1.016628600660656
+        },
+        {
+          "pair": 4,
+          "order": [
+            "on",
+            "off"
+          ],
+          "load_before": [
+            3.18798828125,
+            4.5947265625,
+            4.35986328125
+          ],
+          "runs": {
+            "on": {
+              "elapsed_ns": 131441083,
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            },
+            "off": {
+              "elapsed_ns": 130811667,
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            }
+          },
+          "load_after": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "on_over_off": 1.0048116197464252
+        },
+        {
+          "pair": 5,
+          "order": [
+            "off",
+            "on"
+          ],
+          "load_before": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "runs": {
+            "off": {
+              "elapsed_ns": 132524209,
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            },
+            "on": {
+              "elapsed_ns": 134055292,
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            }
+          },
+          "load_after": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "on_over_off": 1.0115532325116539
+        },
+        {
+          "pair": 6,
+          "order": [
+            "on",
+            "off"
+          ],
+          "load_before": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "runs": {
+            "on": {
+              "elapsed_ns": 133445500,
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            },
+            "off": {
+              "elapsed_ns": 132419125,
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            }
+          },
+          "load_after": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "on_over_off": 1.0077509574240127
+        },
+        {
+          "pair": 7,
+          "order": [
+            "off",
+            "on"
+          ],
+          "load_before": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "runs": {
+            "off": {
+              "elapsed_ns": 132356917,
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            },
+            "on": {
+              "elapsed_ns": 132329333,
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            }
+          },
+          "load_after": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "on_over_off": 0.9997915938159847
+        },
+        {
+          "pair": 8,
+          "order": [
+            "on",
+            "off"
+          ],
+          "load_before": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "runs": {
+            "on": {
+              "elapsed_ns": 131496667,
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            },
+            "off": {
+              "elapsed_ns": 153078458,
+              "stdout_sha256": "78207164e8d44ce9319d9d34289798d2abeae8a97fb2c42a6a7ecd4c9e9e90ef"
+            }
+          },
+          "load_after": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "on_over_off": 0.8590148393054756
+        }
+      ],
+      "median_ms": {
+        "off": 132.388021,
+        "on": 132.8874165
+      },
+      "median_paired_on_over_off": 1.006830804535473
+    },
+    "mandelbrot": {
+      "source": "bench/benchmarksgame/mandelbrot.ben",
+      "source_sha256": "36fa0ae7b0ed9e7078ca6e7ae56a992f2a085e53da67528a531742da00c72dc6",
+      "inputs": {
+        "check": {
+          "args": [
+            "200"
+          ],
+          "vm_stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5"
+        },
+        "held_out": {
+          "args": [
+            "1536"
+          ],
+          "vm_stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+        }
+      },
+      "builds": {
+        "timed-off": {
+          "argv": [
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/bender",
+            "build",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+            "--production",
+            "--no-pgo",
+            "--no-jit",
+            "--no-incremental",
+            "-o",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/strips-large-a3d67422b/mandelbrot/timed-off"
+          ],
+          "env": {
+            "BENDER_WPO_AOT_STRIPS": "0",
+            "BENDER_WPO_AOT_HELPERS": "0",
+            "BENDER_WPO_SITES": "0"
+          },
+          "build_log": "timed-off.log",
+          "bytes": 5759176,
+          "binary_sha256": "79ce154c3032fa427ad6433a4639e6eb6fa3743a902a797ceaa34f033ef45cbb",
+          "native_c_sha256": "388cfe29ec56a71b0c9554b909a1f85b4f1de85faafd34ff2696c345dd80e6d4",
+          "strip_plan": [],
+          "runs": {
+            "check": {
+              "stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+              "forced_stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5"
+            },
+            "held_out": {
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639",
+              "forced_stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            }
+          }
+        },
+        "timed-on": {
+          "argv": [
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/bender",
+            "build",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+            "--production",
+            "--no-pgo",
+            "--no-jit",
+            "--no-incremental",
+            "-o",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/strips-large-a3d67422b/mandelbrot/timed-on"
+          ],
+          "env": {
+            "BENDER_WPO_AOT_STRIPS": "1",
+            "BENDER_WPO_AOT_HELPERS": "1",
+            "BENDER_WPO_SITES": "0"
+          },
+          "build_log": "timed-on.log",
+          "bytes": 5759176,
+          "binary_sha256": "7b1232826e275b0666e0293f10102d04b63cb7c597ed865551cf94455e3beae1",
+          "native_c_sha256": "1c32f55af2355c8d7c4121b07ca79dc8dd5b47fccd4c91c44c62a7333ef6bbf5",
+          "strip_plan": [
+            [
+              "helper_ops",
+              "nx_hb_1",
+              "mandel-iter",
+              null,
+              6,
+              17
+            ],
+            [
+              "strip_ops",
+              "1",
+              "mandel-iter",
+              3,
+              6,
+              9
+            ],
+            [
+              "strip_ops",
+              "1",
+              "mandel-iter",
+              3,
+              10,
+              17
+            ]
+          ],
+          "runs": {
+            "check": {
+              "stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+              "forced_stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5"
+            },
+            "held_out": {
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639",
+              "forced_stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            }
+          }
+        },
+        "probe-off": {
+          "argv": [
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/bender",
+            "build",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+            "--production",
+            "--no-pgo",
+            "--no-jit",
+            "--no-incremental",
+            "-o",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/strips-large-a3d67422b/mandelbrot/probe-off"
+          ],
+          "env": {
+            "BENDER_WPO_AOT_STRIPS": "0",
+            "BENDER_WPO_AOT_HELPERS": "0",
+            "BENDER_WPO_SITES": "1"
+          },
+          "build_log": "probe-off.log",
+          "bytes": 5776664,
+          "binary_sha256": "e5ca65fd25d17d6d0f047866359531b193d8349a9b4886cc2e86378921df4ec0",
+          "native_c_sha256": "041ecab8c36c1c7f0c6a068c224b26fac0d0a3fd3d7d29dd7af7f2bdb4a65f63",
+          "strip_plan": [],
+          "runs": {
+            "check": {
+              "stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+              "work_profile": "probe-off-check.json",
+              "work_profile_sha256": "e7d8a737817ab87f21fe566f5dca94086ead116d9ae65bfdcba9f093ed6a8a58",
+              "sites": "probe-off-check.json.sites.json",
+              "sites_sha256": "6a3bdc455aac6ea0296437a4d741d53b138088408c9c9f6e500eb9d1220f2eaf",
+              "strip_ops": 0,
+              "helper_ops": 0,
+              "helper_returns": 0,
+              "strip_sites": [],
+              "helper_return_sites": [],
+              "machine_misses": 0
+            },
+            "held_out": {
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639",
+              "work_profile": "probe-off-held_out.json",
+              "work_profile_sha256": "476cdd47b7360a0de0628fd96a9fb2bd2f177f5dc138ff8a4848676c7cea46fc",
+              "sites": "probe-off-held_out.json.sites.json",
+              "sites_sha256": "0a8e448845f0672349a32065b02b0da3809468b8a7899d8f807695b545bad67b",
+              "strip_ops": 0,
+              "helper_ops": 0,
+              "helper_returns": 0,
+              "strip_sites": [],
+              "helper_return_sites": [],
+              "machine_misses": 0
+            }
+          }
+        },
+        "probe-on": {
+          "argv": [
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/bender",
+            "build",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+            "--production",
+            "--no-pgo",
+            "--no-jit",
+            "--no-incremental",
+            "-o",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/strips-large-a3d67422b/mandelbrot/probe-on"
+          ],
+          "env": {
+            "BENDER_WPO_AOT_STRIPS": "1",
+            "BENDER_WPO_AOT_HELPERS": "1",
+            "BENDER_WPO_SITES": "1"
+          },
+          "build_log": "probe-on.log",
+          "bytes": 5776664,
+          "binary_sha256": "53e9401cc3e5eaa1090b40e77b3d499c1e36fa82143db0d2f95171760a23d6eb",
+          "native_c_sha256": "d7623183fdc4708d5cda5ee74811652618b40f69a50214ee9ec1cd96b1be94b6",
+          "strip_plan": [
+            [
+              "helper_ops",
+              "nx_hb_1",
+              "mandel-iter",
+              null,
+              6,
+              17
+            ],
+            [
+              "strip_ops",
+              "1",
+              "mandel-iter",
+              3,
+              6,
+              9
+            ],
+            [
+              "strip_ops",
+              "1",
+              "mandel-iter",
+              3,
+              10,
+              17
+            ]
+          ],
+          "runs": {
+            "check": {
+              "stdout_sha256": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+              "work_profile": "probe-on-check.json",
+              "work_profile_sha256": "4707321634addadd66db6d0251f5a619ac5b359a9fe80a8ec778c8a8c688d232",
+              "sites": "probe-on-check.json.sites.json",
+              "sites_sha256": "36da231aef50b540aff8bb05dd0f864e84fcb8ec97eba80637f3fb3a169df6ba",
+              "strip_ops": 0,
+              "helper_ops": 9765750,
+              "helper_returns": 40000,
+              "strip_sites": [
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 33,
+                  "column": 15,
+                  "pc": 14,
+                  "word": 50530314,
+                  "words": 23,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 0,
+                  "helper_ops": 976575,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 26,
+                  "column": 14,
+                  "pc": 7,
+                  "word": 33687306,
+                  "words": 23,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 0,
+                  "helper_ops": 976575,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 28,
+                  "column": 16,
+                  "pc": 12,
+                  "word": 117770248,
+                  "words": 23,
+                  "op": "JOP_SUBTRACT",
+                  "strip_ops": 0,
+                  "helper_ops": 976575,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 33,
+                  "column": 25,
+                  "pc": 15,
+                  "word": 33688074,
+                  "words": 23,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 0,
+                  "helper_ops": 976575,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 27,
+                  "column": 23,
+                  "pc": 8,
+                  "word": 33753098,
+                  "words": 23,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 0,
+                  "helper_ops": 976575,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 28,
+                  "column": 13,
+                  "pc": 13,
+                  "word": 525062,
+                  "words": 23,
+                  "op": "JOP_ADD",
+                  "strip_ops": 0,
+                  "helper_ops": 976575,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 25,
+                  "column": 14,
+                  "pc": 6,
+                  "word": 50529546,
+                  "words": 23,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 0,
+                  "helper_ops": 976575,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 33,
+                  "column": 12,
+                  "pc": 16,
+                  "word": 168298758,
+                  "words": 23,
+                  "op": "JOP_ADD",
+                  "strip_ops": 0,
+                  "helper_ops": 976575,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 27,
+                  "column": 13,
+                  "pc": 11,
+                  "word": 17433094,
+                  "words": 23,
+                  "op": "JOP_ADD",
+                  "strip_ops": 0,
+                  "helper_ops": 976575,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 27,
+                  "column": 16,
+                  "pc": 10,
+                  "word": 134810122,
+                  "words": 23,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 0,
+                  "helper_ops": 976575,
+                  "definition_id": "1"
+                }
+              ],
+              "helper_return_sites": [
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 18,
+                  "column": 1,
+                  "pc": 22,
+                  "word": 1027,
+                  "words": 23,
+                  "op": "JOP_RETURN",
+                  "strip_ops": 0,
+                  "helper_ops": 0,
+                  "definition_id": "1",
+                  "helper_returns": 40000
+                }
+              ],
+              "machine_misses": 0
+            },
+            "held_out": {
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639",
+              "work_profile": "probe-on-held_out.json",
+              "work_profile_sha256": "76760c4e3ea5d66595405b3d4a318c6d17c7593cc1747ccb09ecc5a70bcfa629",
+              "sites": "probe-on-held_out.json.sites.json",
+              "sites_sha256": "7e301c8742642e267cdfc03c19c7467ad90faf00ac4181546aeaa21022327401",
+              "strip_ops": 0,
+              "helper_ops": 575829200,
+              "helper_returns": 2359296,
+              "strip_sites": [
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 33,
+                  "column": 15,
+                  "pc": 14,
+                  "word": 50530314,
+                  "words": 23,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 0,
+                  "helper_ops": 57582920,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 26,
+                  "column": 14,
+                  "pc": 7,
+                  "word": 33687306,
+                  "words": 23,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 0,
+                  "helper_ops": 57582920,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 28,
+                  "column": 16,
+                  "pc": 12,
+                  "word": 117770248,
+                  "words": 23,
+                  "op": "JOP_SUBTRACT",
+                  "strip_ops": 0,
+                  "helper_ops": 57582920,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 33,
+                  "column": 25,
+                  "pc": 15,
+                  "word": 33688074,
+                  "words": 23,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 0,
+                  "helper_ops": 57582920,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 27,
+                  "column": 23,
+                  "pc": 8,
+                  "word": 33753098,
+                  "words": 23,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 0,
+                  "helper_ops": 57582920,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 28,
+                  "column": 13,
+                  "pc": 13,
+                  "word": 525062,
+                  "words": 23,
+                  "op": "JOP_ADD",
+                  "strip_ops": 0,
+                  "helper_ops": 57582920,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 25,
+                  "column": 14,
+                  "pc": 6,
+                  "word": 50529546,
+                  "words": 23,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 0,
+                  "helper_ops": 57582920,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 33,
+                  "column": 12,
+                  "pc": 16,
+                  "word": 168298758,
+                  "words": 23,
+                  "op": "JOP_ADD",
+                  "strip_ops": 0,
+                  "helper_ops": 57582920,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 27,
+                  "column": 13,
+                  "pc": 11,
+                  "word": 17433094,
+                  "words": 23,
+                  "op": "JOP_ADD",
+                  "strip_ops": 0,
+                  "helper_ops": 57582920,
+                  "definition_id": "1"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 27,
+                  "column": 16,
+                  "pc": 10,
+                  "word": 134810122,
+                  "words": 23,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 0,
+                  "helper_ops": 57582920,
+                  "definition_id": "1"
+                }
+              ],
+              "helper_return_sites": [
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/mandelbrot.ben",
+                  "name": "mandel-iter",
+                  "line": 18,
+                  "column": 1,
+                  "pc": 22,
+                  "word": 1027,
+                  "words": 23,
+                  "op": "JOP_RETURN",
+                  "strip_ops": 0,
+                  "helper_ops": 0,
+                  "definition_id": "1",
+                  "helper_returns": 2359296
+                }
+              ],
+              "machine_misses": 0
+            }
+          }
+        }
+      },
+      "pairs": [
+        {
+          "pair": 1,
+          "order": [
+            "off",
+            "on"
+          ],
+          "load_before": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "runs": {
+            "off": {
+              "elapsed_ns": 239195083,
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            },
+            "on": {
+              "elapsed_ns": 227893125,
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            }
+          },
+          "load_after": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "on_over_off": 0.9527500404345687
+        },
+        {
+          "pair": 2,
+          "order": [
+            "on",
+            "off"
+          ],
+          "load_before": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "runs": {
+            "on": {
+              "elapsed_ns": 219222709,
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            },
+            "off": {
+              "elapsed_ns": 216328958,
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            }
+          },
+          "load_after": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "on_over_off": 1.0133766233922321
+        },
+        {
+          "pair": 3,
+          "order": [
+            "off",
+            "on"
+          ],
+          "load_before": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "runs": {
+            "off": {
+              "elapsed_ns": 219737375,
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            },
+            "on": {
+              "elapsed_ns": 220577791,
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            }
+          },
+          "load_after": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "on_over_off": 1.00382463838935
+        },
+        {
+          "pair": 4,
+          "order": [
+            "on",
+            "off"
+          ],
+          "load_before": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "runs": {
+            "on": {
+              "elapsed_ns": 219722042,
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            },
+            "off": {
+              "elapsed_ns": 216629750,
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            }
+          },
+          "load_after": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "on_over_off": 1.014274549086633
+        },
+        {
+          "pair": 5,
+          "order": [
+            "off",
+            "on"
+          ],
+          "load_before": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "runs": {
+            "off": {
+              "elapsed_ns": 217426250,
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            },
+            "on": {
+              "elapsed_ns": 216130166,
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            }
+          },
+          "load_after": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "on_over_off": 0.9940389718352775
+        },
+        {
+          "pair": 6,
+          "order": [
+            "on",
+            "off"
+          ],
+          "load_before": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "runs": {
+            "on": {
+              "elapsed_ns": 215848292,
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            },
+            "off": {
+              "elapsed_ns": 216700250,
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            }
+          },
+          "load_after": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "on_over_off": 0.9960684955370379
+        },
+        {
+          "pair": 7,
+          "order": [
+            "off",
+            "on"
+          ],
+          "load_before": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "runs": {
+            "off": {
+              "elapsed_ns": 218183917,
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            },
+            "on": {
+              "elapsed_ns": 216573667,
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            }
+          },
+          "load_after": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "on_over_off": 0.9926197584948482
+        },
+        {
+          "pair": 8,
+          "order": [
+            "on",
+            "off"
+          ],
+          "load_before": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "runs": {
+            "on": {
+              "elapsed_ns": 219185000,
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            },
+            "off": {
+              "elapsed_ns": 220537084,
+              "stdout_sha256": "e8d9d3f88b6f05e40c4c062e03c4af794a9743b597d91580006e090f0ca23639"
+            }
+          },
+          "load_after": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "on_over_off": 0.993869130871432
+        }
+      ],
+      "median_ms": {
+        "off": 217.8050835,
+        "on": 219.2038545
+      },
+      "median_paired_on_over_off": 0.9950537336861577
+    },
+    "spectralnorm": {
+      "source": "bench/benchmarksgame/spectralnorm.ben",
+      "source_sha256": "67afa84b45bf3d9fe7a67d860331a945b6f5a968a1abc7e61d9fd5c4c42022ca",
+      "inputs": {
+        "check": {
+          "args": [
+            "100"
+          ],
+          "vm_stdout_sha256": "a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6"
+        },
+        "held_out": {
+          "args": [
+            "1792"
+          ],
+          "vm_stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+        }
+      },
+      "builds": {
+        "timed-off": {
+          "argv": [
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/bender",
+            "build",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+            "--production",
+            "--no-pgo",
+            "--no-jit",
+            "--no-incremental",
+            "-o",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/strips-large-a3d67422b/spectralnorm/timed-off"
+          ],
+          "env": {
+            "BENDER_WPO_AOT_STRIPS": "0",
+            "BENDER_WPO_AOT_HELPERS": "0",
+            "BENDER_WPO_SITES": "0"
+          },
+          "build_log": "timed-off.log",
+          "bytes": 5809304,
+          "binary_sha256": "4328be8721332b8e5f588455c61e1ed3096c0d6b51caa5568621018d83f174c8",
+          "native_c_sha256": "29121fa9febb18abbbdd0e24f4dd7b11cebf26c762b29df69931ac5362e779d3",
+          "strip_plan": [],
+          "runs": {
+            "check": {
+              "stdout_sha256": "a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6",
+              "forced_stdout_sha256": "a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6"
+            },
+            "held_out": {
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+              "forced_stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            }
+          }
+        },
+        "timed-on": {
+          "argv": [
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/bender",
+            "build",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+            "--production",
+            "--no-pgo",
+            "--no-jit",
+            "--no-incremental",
+            "-o",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/strips-large-a3d67422b/spectralnorm/timed-on"
+          ],
+          "env": {
+            "BENDER_WPO_AOT_STRIPS": "1",
+            "BENDER_WPO_AOT_HELPERS": "1",
+            "BENDER_WPO_SITES": "0"
+          },
+          "build_log": "timed-on.log",
+          "bytes": 5809304,
+          "binary_sha256": "222edda15a2fd92a3956a155a7f8601a60e9e86e51458aa20775cb0d2bf3e6c7",
+          "native_c_sha256": "356f82ecc941cc981f110a4cba4683a135b3fc9c2026c48b6448edaec77c63d1",
+          "strip_plan": [
+            [
+              "strip_ops",
+              "2",
+              "Au",
+              1,
+              12,
+              14
+            ],
+            [
+              "strip_ops",
+              "2",
+              "Au",
+              1,
+              12,
+              15
+            ],
+            [
+              "strip_ops",
+              "2",
+              "Au",
+              6,
+              12,
+              14
+            ],
+            [
+              "strip_ops",
+              "2",
+              "Au",
+              6,
+              12,
+              15
+            ],
+            [
+              "strip_ops",
+              "3",
+              "Atu",
+              1,
+              12,
+              14
+            ],
+            [
+              "strip_ops",
+              "3",
+              "Atu",
+              1,
+              12,
+              15
+            ],
+            [
+              "strip_ops",
+              "3",
+              "Atu",
+              6,
+              12,
+              14
+            ],
+            [
+              "strip_ops",
+              "3",
+              "Atu",
+              6,
+              12,
+              15
+            ],
+            [
+              "strip_ops",
+              "5",
+              "main",
+              37,
+              41,
+              43
+            ],
+            [
+              "strip_ops",
+              "5",
+              "main",
+              37,
+              45,
+              47
+            ],
+            [
+              "strip_ops",
+              "5",
+              "main",
+              37,
+              45,
+              48
+            ]
+          ],
+          "runs": {
+            "check": {
+              "stdout_sha256": "a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6",
+              "forced_stdout_sha256": "a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6"
+            },
+            "held_out": {
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+              "forced_stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            }
+          }
+        },
+        "probe-off": {
+          "argv": [
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/bender",
+            "build",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+            "--production",
+            "--no-pgo",
+            "--no-jit",
+            "--no-incremental",
+            "-o",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/strips-large-a3d67422b/spectralnorm/probe-off"
+          ],
+          "env": {
+            "BENDER_WPO_AOT_STRIPS": "0",
+            "BENDER_WPO_AOT_HELPERS": "0",
+            "BENDER_WPO_SITES": "1"
+          },
+          "build_log": "probe-off.log",
+          "bytes": 5827368,
+          "binary_sha256": "f8c8fabb8e4fb556495294592ad3aad16201a6227a03852f0e0c1c58d9ce7d2e",
+          "native_c_sha256": "e31ddb7ba5d09b7f12c3d2e46d4612e53fa8d5620d33436b44dbcfedfd388b76",
+          "strip_plan": [],
+          "runs": {
+            "check": {
+              "stdout_sha256": "a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6",
+              "work_profile": "probe-off-check.json",
+              "work_profile_sha256": "5f09c93ff05fb35c77d01c56549e19a59a8abcbee8292c3fab3d305e55a94be1",
+              "sites": "probe-off-check.json.sites.json",
+              "sites_sha256": "e905d8113f64a2b3fc11ed385e8682e86ea3083c66fccdcd2b4930ac1ff00a26",
+              "strip_ops": 0,
+              "helper_ops": 0,
+              "helper_returns": 0,
+              "strip_sites": [],
+              "helper_return_sites": [],
+              "machine_misses": 0
+            },
+            "held_out": {
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+              "work_profile": "probe-off-held_out.json",
+              "work_profile_sha256": "260a4d4f54226c38a516eb6cd17b339bd9875648125cc5d888e9ac43b67da57e",
+              "sites": "probe-off-held_out.json.sites.json",
+              "sites_sha256": "7ae6232ace4f3219a0d2367f8136d11bb9de6870ad230d632791c863f93a8179",
+              "strip_ops": 0,
+              "helper_ops": 0,
+              "helper_returns": 0,
+              "strip_sites": [],
+              "helper_return_sites": [],
+              "machine_misses": 0
+            }
+          }
+        },
+        "probe-on": {
+          "argv": [
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/bender",
+            "build",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+            "--production",
+            "--no-pgo",
+            "--no-jit",
+            "--no-incremental",
+            "-o",
+            "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/build/strips-large-a3d67422b/spectralnorm/probe-on"
+          ],
+          "env": {
+            "BENDER_WPO_AOT_STRIPS": "1",
+            "BENDER_WPO_AOT_HELPERS": "1",
+            "BENDER_WPO_SITES": "1"
+          },
+          "build_log": "probe-on.log",
+          "bytes": 5827368,
+          "binary_sha256": "1e68dc815abd22d63c89722400dd68053531903e6ac9e5668c3b9231f57603e0",
+          "native_c_sha256": "bd1ef10db3e6303b310ef6e48d26c981fd9cf89726ed574c872f7236b9c76477",
+          "strip_plan": [
+            [
+              "strip_ops",
+              "2",
+              "Au",
+              1,
+              12,
+              14
+            ],
+            [
+              "strip_ops",
+              "2",
+              "Au",
+              1,
+              12,
+              15
+            ],
+            [
+              "strip_ops",
+              "2",
+              "Au",
+              6,
+              12,
+              14
+            ],
+            [
+              "strip_ops",
+              "2",
+              "Au",
+              6,
+              12,
+              15
+            ],
+            [
+              "strip_ops",
+              "3",
+              "Atu",
+              1,
+              12,
+              14
+            ],
+            [
+              "strip_ops",
+              "3",
+              "Atu",
+              1,
+              12,
+              15
+            ],
+            [
+              "strip_ops",
+              "3",
+              "Atu",
+              6,
+              12,
+              14
+            ],
+            [
+              "strip_ops",
+              "3",
+              "Atu",
+              6,
+              12,
+              15
+            ],
+            [
+              "strip_ops",
+              "5",
+              "main",
+              37,
+              41,
+              43
+            ],
+            [
+              "strip_ops",
+              "5",
+              "main",
+              37,
+              45,
+              47
+            ],
+            [
+              "strip_ops",
+              "5",
+              "main",
+              37,
+              45,
+              48
+            ]
+          ],
+          "runs": {
+            "check": {
+              "stdout_sha256": "a95e11fa07f7b196ef488e73f67afbbbc16cf6a2c6de5f8d54ea49821fe604e6",
+              "work_profile": "probe-on-check.json",
+              "work_profile_sha256": "618c5236f59e36bd6a6c863f7523511887e193df28867111b63c3125eaaec93a",
+              "sites": "probe-on-check.json.sites.json",
+              "sites_sha256": "ce565baf06280c3031a8e1cb674e8c5ec63986c7f6a6923480c595a04ff966c0",
+              "strip_ops": 800400,
+              "helper_ops": 0,
+              "helper_returns": 0,
+              "strip_sites": [
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+                  "name": "main",
+                  "line": 38,
+                  "column": 13,
+                  "pc": 41,
+                  "word": 168233738,
+                  "words": 59,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 100,
+                  "helper_ops": 0,
+                  "definition_id": "5"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+                  "name": "Au",
+                  "line": 12,
+                  "column": 16,
+                  "pc": 13,
+                  "word": 184944134,
+                  "words": 20,
+                  "op": "JOP_ADD",
+                  "strip_ops": 200000,
+                  "helper_ops": 0,
+                  "definition_id": "2"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+                  "name": "Atu",
+                  "line": 19,
+                  "column": 16,
+                  "pc": 13,
+                  "word": 184944134,
+                  "words": 20,
+                  "op": "JOP_ADD",
+                  "strip_ops": 200000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+                  "name": "main",
+                  "line": 38,
+                  "column": 5,
+                  "pc": 42,
+                  "word": 184812550,
+                  "words": 59,
+                  "op": "JOP_ADD",
+                  "strip_ops": 100,
+                  "helper_ops": 0,
+                  "definition_id": "5"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+                  "name": "Au",
+                  "line": 12,
+                  "column": 22,
+                  "pc": 12,
+                  "word": 151653130,
+                  "words": 20,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 200000,
+                  "helper_ops": 0,
+                  "definition_id": "2"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+                  "name": "main",
+                  "line": 39,
+                  "column": 5,
+                  "pc": 46,
+                  "word": 184878342,
+                  "words": 59,
+                  "op": "JOP_ADD",
+                  "strip_ops": 100,
+                  "helper_ops": 0,
+                  "definition_id": "5"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+                  "name": "main",
+                  "line": 39,
+                  "column": 12,
+                  "pc": 45,
+                  "word": 168233738,
+                  "words": 59,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 100,
+                  "helper_ops": 0,
+                  "definition_id": "5"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+                  "name": "Atu",
+                  "line": 19,
+                  "column": 22,
+                  "pc": 12,
+                  "word": 151653130,
+                  "words": 20,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 200000,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                }
+              ],
+              "helper_return_sites": [],
+              "machine_misses": 0
+            },
+            "held_out": {
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f",
+              "work_profile": "probe-on-held_out.json",
+              "work_profile_sha256": "05f8a64a012f2a221e65924d37fb74f72d4b3f7e0fdb7baf861ad1f4f0ad1d16",
+              "sites": "probe-on-held_out.json.sites.json",
+              "sites_sha256": "d1cb8af7550fcaee5c324d0525fb1e4301b900a6859837b50d8f6e6b36c8909b",
+              "strip_ops": 256908288,
+              "helper_ops": 0,
+              "helper_returns": 0,
+              "strip_sites": [
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+                  "name": "main",
+                  "line": 38,
+                  "column": 13,
+                  "pc": 41,
+                  "word": 168233738,
+                  "words": 59,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 1792,
+                  "helper_ops": 0,
+                  "definition_id": "5"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+                  "name": "Au",
+                  "line": 12,
+                  "column": 16,
+                  "pc": 13,
+                  "word": 184944134,
+                  "words": 20,
+                  "op": "JOP_ADD",
+                  "strip_ops": 64225280,
+                  "helper_ops": 0,
+                  "definition_id": "2"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+                  "name": "Atu",
+                  "line": 19,
+                  "column": 16,
+                  "pc": 13,
+                  "word": 184944134,
+                  "words": 20,
+                  "op": "JOP_ADD",
+                  "strip_ops": 64225280,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+                  "name": "main",
+                  "line": 38,
+                  "column": 5,
+                  "pc": 42,
+                  "word": 184812550,
+                  "words": 59,
+                  "op": "JOP_ADD",
+                  "strip_ops": 1792,
+                  "helper_ops": 0,
+                  "definition_id": "5"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+                  "name": "Au",
+                  "line": 12,
+                  "column": 22,
+                  "pc": 12,
+                  "word": 151653130,
+                  "words": 20,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 64225280,
+                  "helper_ops": 0,
+                  "definition_id": "2"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+                  "name": "main",
+                  "line": 39,
+                  "column": 5,
+                  "pc": 46,
+                  "word": 184878342,
+                  "words": 59,
+                  "op": "JOP_ADD",
+                  "strip_ops": 1792,
+                  "helper_ops": 0,
+                  "definition_id": "5"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+                  "name": "main",
+                  "line": 39,
+                  "column": 12,
+                  "pc": 45,
+                  "word": 168233738,
+                  "words": 59,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 1792,
+                  "helper_ops": 0,
+                  "definition_id": "5"
+                },
+                {
+                  "source": "/private/var/folders/v6/lmp2f1ws4jl76bjbhzm0tcwm0000gn/T/opencode/bender-aot-machine/bench/benchmarksgame/spectralnorm.ben",
+                  "name": "Atu",
+                  "line": 19,
+                  "column": 22,
+                  "pc": 12,
+                  "word": 151653130,
+                  "words": 20,
+                  "op": "JOP_MULTIPLY",
+                  "strip_ops": 64225280,
+                  "helper_ops": 0,
+                  "definition_id": "3"
+                }
+              ],
+              "helper_return_sites": [],
+              "machine_misses": 0
+            }
+          }
+        }
+      },
+      "pairs": [
+        {
+          "pair": 1,
+          "order": [
+            "off",
+            "on"
+          ],
+          "load_before": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "runs": {
+            "off": {
+              "elapsed_ns": 144353209,
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            },
+            "on": {
+              "elapsed_ns": 143718875,
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            }
+          },
+          "load_after": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "on_over_off": 0.9956056813395815
+        },
+        {
+          "pair": 2,
+          "order": [
+            "on",
+            "off"
+          ],
+          "load_before": [
+            3.8134765625,
+            4.70068359375,
+            4.3984375
+          ],
+          "runs": {
+            "on": {
+              "elapsed_ns": 144406250,
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            },
+            "off": {
+              "elapsed_ns": 144808542,
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            }
+          },
+          "load_after": [
+            3.908203125,
+            4.70556640625,
+            4.40185546875
+          ],
+          "on_over_off": 0.9972219042161201
+        },
+        {
+          "pair": 3,
+          "order": [
+            "off",
+            "on"
+          ],
+          "load_before": [
+            3.908203125,
+            4.70556640625,
+            4.40185546875
+          ],
+          "runs": {
+            "off": {
+              "elapsed_ns": 146392125,
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            },
+            "on": {
+              "elapsed_ns": 148818708,
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            }
+          },
+          "load_after": [
+            3.908203125,
+            4.70556640625,
+            4.40185546875
+          ],
+          "on_over_off": 1.0165759121264208
+        },
+        {
+          "pair": 4,
+          "order": [
+            "on",
+            "off"
+          ],
+          "load_before": [
+            3.908203125,
+            4.70556640625,
+            4.40185546875
+          ],
+          "runs": {
+            "on": {
+              "elapsed_ns": 145797375,
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            },
+            "off": {
+              "elapsed_ns": 143356958,
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            }
+          },
+          "load_after": [
+            3.908203125,
+            4.70556640625,
+            4.40185546875
+          ],
+          "on_over_off": 1.0170233592707791
+        },
+        {
+          "pair": 5,
+          "order": [
+            "off",
+            "on"
+          ],
+          "load_before": [
+            3.908203125,
+            4.70556640625,
+            4.40185546875
+          ],
+          "runs": {
+            "off": {
+              "elapsed_ns": 144391667,
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            },
+            "on": {
+              "elapsed_ns": 144351500,
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            }
+          },
+          "load_after": [
+            3.908203125,
+            4.70556640625,
+            4.40185546875
+          ],
+          "on_over_off": 0.9997218191268614
+        },
+        {
+          "pair": 6,
+          "order": [
+            "on",
+            "off"
+          ],
+          "load_before": [
+            3.908203125,
+            4.70556640625,
+            4.40185546875
+          ],
+          "runs": {
+            "on": {
+              "elapsed_ns": 143558542,
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            },
+            "off": {
+              "elapsed_ns": 144471791,
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            }
+          },
+          "load_after": [
+            3.908203125,
+            4.70556640625,
+            4.40185546875
+          ],
+          "on_over_off": 0.9936787036854828
+        },
+        {
+          "pair": 7,
+          "order": [
+            "off",
+            "on"
+          ],
+          "load_before": [
+            3.908203125,
+            4.70556640625,
+            4.40185546875
+          ],
+          "runs": {
+            "off": {
+              "elapsed_ns": 143880250,
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            },
+            "on": {
+              "elapsed_ns": 146373583,
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            }
+          },
+          "load_after": [
+            3.908203125,
+            4.70556640625,
+            4.40185546875
+          ],
+          "on_over_off": 1.017329223434071
+        },
+        {
+          "pair": 8,
+          "order": [
+            "on",
+            "off"
+          ],
+          "load_before": [
+            3.908203125,
+            4.70556640625,
+            4.40185546875
+          ],
+          "runs": {
+            "on": {
+              "elapsed_ns": 143902125,
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            },
+            "off": {
+              "elapsed_ns": 145535750,
+              "stdout_sha256": "a1c719a1eb113f34314469d275635aa2dbdc6aa02020cd8a6aa4503813e8528f"
+            }
+          },
+          "load_after": [
+            3.908203125,
+            4.70556640625,
+            4.40185546875
+          ],
+          "on_over_off": 0.9887750947791178
+        }
+      ],
+      "median_ms": {
+        "off": 144.431729,
+        "on": 144.378875
+      },
+      "median_paired_on_over_off": 0.9984718616714907
+    }
+  },
+  "summary": {
+    "median_paired_on_over_off": {
+      "nbody": 1.006830804535473,
+      "mandelbrot": 0.9950537336861577,
+      "spectralnorm": 0.9984718616714907
+    },
+    "geometric_mean_on_over_off": 1.000106583543158
+  }
+}

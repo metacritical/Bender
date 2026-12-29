@@ -593,41 +593,62 @@ python3 bench/wpo_aot_loops.py --arm64 --nan-chain --fast --copies --out build/f
 
 ### Machine strips and helpers on applications
 
-The AI-run comparison at `1ba4f6a5dbb099f176edff9b09ec36ced86e218c`
-used three Benchmarks Game sources for an unscored, single-worker Bender
-AOT diagnostic on macOS 26.6.2 ARM64. Each workload ran in eight serial
-pairs at its held-out input, alternating which arm ran first. Fresh-process
-wall time includes startup and output capture and excludes compilation.
-Every timed stdout matched the VM byte for byte. Both arms also matched at
-check and held-out sizes in forced-deoptimization runs with continuations
-disabled.
+The AI-run linked Bender AOT comparison at
+`a3d67422b64f531f6604781d0b5be9b0961fda48` used three Benchmarks Game
+sources on macOS 26.6.2 ARM64 with one worker. The on arm enables machine
+arithmetic in unboxed loop strips and guarded helpers together. Both arms
+keep ordinary loop strips enabled. Each workload ran in eight serial pairs
+at its larger held-out input, alternating which arm ran first.
+Fresh-process wall time includes startup and output capture and excludes
+compilation. The JIT-disabled VM matched the canonical check fixtures.
+All linked outputs matched the VM byte for byte, including both arms in
+forced-deoptimization checks with continuations disabled at both sizes.
 
 | Workload | Held-out N | Off median (ms) | On median (ms) | Median paired on/off | On wins |
 |---|---:|---:|---:|---:|---:|
-| N-body | 110,000 | 24.35 | 24.42 | 1.0097 | 3/8 |
-| Mandelbrot | 768 | 61.46 | 61.37 | 0.9982 | 5/8 |
-| Spectral norm | 512 | 19.28 | 19.29 | 1.0005 | 4/8 |
+| N-body | 900,000 | 132.39 | 132.89 | 1.0068 | 2/8 |
+| Mandelbrot | 1,536 | 217.81 | 219.20 | 0.9951 | 5/8 |
+| Spectral norm | 1,792 | 144.43 | 144.38 | 0.9985 | 5/8 |
 
-Lower ratios are faster; the geometric mean of the three median ratios
-was 1.0028. Separate instrumented runs at the held-out sizes recorded
-31,900,030 `strip_ops` events for N-body and 20,973,568 for spectral norm
-inside unboxed loop strips. Mandelbrot recorded 143,983,750 `helper_ops`
-events in `mandel-iter` and zero `strip_ops`. The helper events count
-arithmetic attempts at original bytecode sites, including work in helper
-invocations that may later fall back; they do not count completed helper
-calls. The off arm recorded neither kind of event. This early revision
-also permitted the C compiler to discard helper arithmetic whose result
-was overwritten before use. Output checks alone could not detect a
-missing floating-point exception flag. Later revisions explicitly retain
-the operations and count successful helper returns separately.
+The paired column takes the median of the eight within-pair on/off
+ratios; below 1 means on was faster. The geometric mean of those three
+paired medians was 1.0001. Dividing the arm medians instead gives a
+geometric mean of 1.0033. The distinction is visible in Mandelbrot:
+the on arm had the higher per-arm median (1.0064× off), even
+though it was faster in five pairs and its median paired ratio was 0.9951.
 
-With eight pairs per workload on one host and process medians of about
-19–61 ms, the small differences do not establish a repeatable speedup.
-The comparison toggled both switches together, so it cannot isolate
-either effect. The recorded one-minute load was 3.43 at pair boundaries.
-This comparison has no cross-runtime peers or Game scores and does not
-support enabling either switch by default.
-[Download the samples, probe counts, load readings and build hashes](../bench/results/wpo-machine-strips-1ba4f6a5d.json).
+Separate instrumented builds had the same selection plans as the timed
+builds. The held-out probes validated these events against the selected
+definitions and original bytecode PCs:
+
+| Workload | `strip_ops` | `helper_ops` | `helper_returns` |
+|---|---:|---:|---:|
+| N-body | 261,000,030 | 0 | 0 |
+| Mandelbrot | 0 | 575,829,200 | 2,359,296 |
+| Spectral norm | 256,908,288 | 0 | 0 |
+
+N-body's strip events came from `advance` and `offset-momentum`;
+spectral norm's came from `Au`, `Atu` and `main`. Mandelbrot's helper
+arithmetic and returns came from `mandel-iter`, with returns at its
+original `JOP_RETURN` (PC 22). `helper_ops` includes arithmetic in helper
+attempts that may later fall back. `helper_returns` counts successful
+helper returns after executing machine arithmetic; the caller can
+still decline. The off probes recorded zero for all three counters.
+
+The recorded one-minute load ranged from 3.19 to 3.91 at pair boundaries.
+Eight pairs per workload on one host with sub-percent median paired
+differences do not establish a repeatable speedup. Toggling both switches
+together cannot isolate their effects. This unscored comparison has no
+cross-runtime peers or Game scores and provides no basis for changing the
+defaults.
+[Download the samples, probe counts, load readings and build hashes](../bench/results/wpo-machine-large-a3d67422b.json).
+
+The [earlier AI-run comparison at `1ba4f6a5d`](../bench/results/wpo-machine-strips-1ba4f6a5d.json)
+used smaller inputs and yielded a paired geometric mean of 1.0028. That
+revision did not count helper returns separately and allowed the C
+compiler to discard helper arithmetic whose result was overwritten.
+The current build retains that arithmetic for its floating-point effects.
+Stdout checks alone cannot detect a missing floating-point exception flag.
 
 To rerun, use a fresh checkout of the measured revision on ARM64 macOS
 with Clang, Python 3.10+, native executors and a fresh output directory. The
@@ -639,7 +660,7 @@ The fallback checks use `BENDER_NATIVE_FORCE_DEOPT=1` and
 `BENDER_NATIVE_NO_CONTINUATION=1`.
 
 ```sh
-make NATIVE_EXECUTORS=1 bench-wpo-machine-strips ARGS="--out build/strips-1ba4f6a5d"
+make NATIVE_EXECUTORS=1 bench-wpo-machine-strips ARGS="--large --out build/strips-large-a3d67422b"
 ```
 
 ### Stage 1 held-out feedback follow-up
