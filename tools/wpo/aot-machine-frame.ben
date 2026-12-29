@@ -159,7 +159,9 @@
         (def pair-count
           (if (= "1" (os/getenv "BENDER_WPO_PAIR_COUNT"))
             (if (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE"))
-              ((module/value (require pair-count-module) 'emit) id info out site))))
+              (if (= 1 (length (get-in info [:semantic-ssa :blocks] [])))
+                (if (some (fn [row] (= :pair (row :op))) (get-in info [:semantic-ssa :values] []))
+                  ((module/value (require pair-count-module) 'emit) id info out site))))))
         (if pair-count
           pair-count
           (if (and (= "1" (os/getenv "BENDER_WPO_PAIR_JOINS"))

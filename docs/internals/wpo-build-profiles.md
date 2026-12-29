@@ -217,6 +217,15 @@ application builds retain their current bytecode owners. With
 can try the guarded body at PC 0. The normal eligibility and profile
 thresholds still apply.
 
+`BENDER_WPO_PAIR_COUNT=1` and `BENDER_WPO_AOT_MACHINE=1` opt into an
+AI-authored experiment for straight-line functions that take the length
+of a local two-field tuple. Both fields must pass exact signed 32-bit
+integer guards. A hit skips the tuple allocation and returns its length,
+a projected field or the sum of a field and the length. Other inputs
+resume the original bytecode at entry. `--no-wpo` clears the switch.
+On Apple Silicon with Apple Clang and Python 3, run `make clean` followed
+by `make NATIVE_EXECUTORS=1 test-wpo-pair-count` for the linked differential.
+
 The separate `BENDER_WPO_S32_FLOW=1` experiment keeps a checked signed
 vector load available as an integer through compatible arithmetic, indexing
 and stores. It works with inferred, hinted and Spec-selected vectors.

@@ -10,6 +10,12 @@ static void observe_event(BenderFuncDef *d, int32_t pc, int event);
  * the GC checkpoint guard deliberately refuses when work sites are active. */
 #define BENDER_NATIVE_RETIRE_CENSUS 1
 #define bender_native_work_event observe_event
+#ifdef PAIR_COUNT_VM
+/* The image calls the registration cfunction during initialization. Keep
+ * that binding, but reject both explicit and lazy executor attachment. */
+#define bender_native_register(fn, code) ((void)(fn), (void)(code), 0)
+#define bender_native_registry_add(code) ((void)(code))
+#endif
 #include "native.c"
 #undef bender_native_work_event
 

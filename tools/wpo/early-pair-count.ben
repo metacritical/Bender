@@ -111,11 +111,15 @@
   (need (and (position? param-site) (= pair-site (sites 0))
              (at-or-before? param-site pair-site)) :pair-count-source)
   (def symbols @[])
+  # Binding IDs are assigned across the compilation unit. Value IDs and
+  # physical slots restart at zero, even for later top-level definitions.
+  (def base ((rows 0) :binding))
+  (need (types/natural? base (- 2147483646 (if bound? 2 1))) :pair-count-binding)
   (for index 0 2
     (def name ((rows id) :name))
     (need (and (symbol? name) (or (= index 0) (not= name ((rows 0) :name))))
           :pair-count-binding)
-    (take-row :param :any [] 0 param-site {:index index :name name :binding index})
+    (take-row :param :any [] 0 param-site {:index index :name name :binding (+ base index)})
     (array/push symbols [0 end index name]))
   (def direct-callee
     (when (not bound?) (builtin 'length length 1 (sites length-pc))))
@@ -130,7 +134,7 @@
       (need (and (position? site) (at-or-before? param-site site)
                  (at-or-before? site pair-site)) :pair-count-source)
       (array/push symbols [2 end 2 name])
-      (take-row :bind :tuple [pair] 3 site {:name name :binding 2})))
+      (take-row :bind :tuple [pair] 3 site {:name name :binding (+ base 2)})))
   (def symbol-map (d :symbolmap))
   (need (and (indexed? symbol-map) (= (length symbols) (length symbol-map))
              (= (tuple #@symbols) (tuple #@symbol-map))) :pair-count-symbols)

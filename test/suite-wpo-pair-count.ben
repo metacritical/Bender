@@ -66,6 +66,18 @@
   (capture "(fn sum-second [a b] (def pair [a b]) (+ (get pair 1) (length pair)))"))
 (check sum-second second-d :add 1 4 6 5)
 
+# Sibling functions share compilation-unit binding numbers.
+(let [env (make-env) batch @[]]
+  (put env :wpo-ssa batch)
+  (def thunk (compile (parse (string "[" direct " " observe " " sum-source "]"))
+                      env "wpo-siblings.ben"))
+  (def siblings (thunk))
+  (each index [1 2]
+    (def sibling (find |(= [index] ($ :path)) batch))
+    (assert (pos? (get-in sibling [:values 0 :binding])))
+    (check sibling (disasm (siblings index))
+           (if (= 1 index) :field :add) (- 2 index) (* index 2) (+ 4 index) 5)))
+
 (defn reject [candidate reference]
   (def result (pair-count/plan candidate reference))
   (assert (and (struct? result) (false? (result :ok)) (keyword? (result :reason))
@@ -122,6 +134,11 @@
 (def pair-id (get-in (pair-count/plan graph d) [:recipe :pair-id]))
 (def length-id (get-in (pair-count/plan graph d) [:recipe :length-id]))
 (def projection-id (get-in (pair-count/plan field-graph field-d) [:recipe :projection-id]))
+(assert (= :pair-count-value
+           ((pair-count/plan (assoc-in field-graph [:values 7 :binding] 0) field-d) :reason)))
+(assert (= :pair-count-binding
+           ((pair-count/plan (assoc-in graph [:values 0 :binding] -1) d) :reason)))
+(assert (= :pair-count-pools ((pair-count/plan graph (assoc d :constants @[1])) :reason)))
 (each [path value] [[[:values pair-id :args] [4 3]]
                     [[:values pair-id :pc] 0]
                     [[:values pair-id :extra-use] 0]

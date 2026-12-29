@@ -27,7 +27,8 @@ static const Pair count = {&COUNT_CODE, COUNT_BODY, 2, 3};
 static const Pair observe = {&OBSERVE_CODE, OBSERVE_BODY, 2, 5};
 static const Pair sum = {&SUM_CODE, SUM_BODY, 4, 6};
 
-enum Mode { NORMAL, PRESSURE, PENDING_INTERRUPT, FORCED, ROUNDING, INTERIOR, CHANGED_WORD };
+enum Mode { NORMAL, PRESSURE, PENDING_INTERRUPT, FORCED, ROUNDING, INTERIOR, CHANGED_WORD,
+            SHORT_NATIVE, SHORT_VM, STEPPING };
 
 typedef struct {
     int flags;
@@ -151,6 +152,10 @@ static void check(const Pair *pair, BenderFunction *fn, enum Mode mode,
         bender_vm.next_collection = bender_vm.gc_interval +
                                     bender_vm.gc_major_live_blocks * BENDER_FULL_SCALE - 1;
     if (mode == PENDING_INTERRUPT) bender_interpreter_interrupt(NULL);
+    const int32_t maxstack = fiber->maxstack;
+    if (mode == SHORT_VM) fiber->maxstack = top + 1;
+    if (mode == SHORT_NATIVE) fiber->native_stack_size = 1;
+    bender_vm.native_stepping = mode == STEPPING;
     bender_native_force_deopt = mode == FORCED;
     const size_t pressure = bender_vm.next_collection;
     const uint64_t allocations = bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS);
@@ -187,6 +192,8 @@ static void check(const Pair *pair, BenderFunction *fn, enum Mode mode,
 
     if (mode == CHANGED_WORD) d->bytecode[pair->length_pc] = pair->code->words[pair->length_pc];
     bender_native_force_deopt = 0;
+    bender_vm.native_stepping = 0;
+    fiber->maxstack = maxstack;
     bender_vm.fiber = NULL;
     fiber->native_stack_base = fiber->native_stack = NULL;
     fiber->native_stack_size = 0;
@@ -228,6 +235,7 @@ int main(void) {
     check(&count, count_fn, NORMAL, one, bender_wrap_number(2147483648.0), 0, 0);
     check(&count, count_fn, NORMAL, one, bender_wrap_number(INFINITY), 0, 0);
     check(&count, count_fn, NORMAL, bender_nanbox_from_bits(UINT64_C(0x7ff0000000000001)), one, 0, 0);
+    check(&count, count_fn, NORMAL, one, bender_wrap_number(NAN), 0, 0);
     check(&count, count_fn, NORMAL, one, key, 0, 1);
     check(&observe, observe_fn, NORMAL, key, zero, 0, 1);
     check(&sum, sum_fn, NORMAL, one, key, 0, 1);
@@ -236,6 +244,9 @@ int main(void) {
     check(&count, count_fn, INTERIOR, one, one, 0, 0);
     check(&count, count_fn, CHANGED_WORD, one, one, 0, 0);
     check(&count, count_fn, PRESSURE, one, one, 0, 0);
+    check(&sum, sum_fn, SHORT_NATIVE, one, one, 0, 0);
+    check(&observe, observe_fn, SHORT_VM, one, zero, 0, 0);
+    check(&count, count_fn, STEPPING, one, one, 0, 0);
 
     bender_gcunroot(key);
     bender_gcunroot(bender_wrap_function(sum_fn));

@@ -137,12 +137,26 @@ case "$(uname -s):$(uname -m)" in
         test -s "$tools/wpo/early-machine-predicates.ben"
         test -s "$tools/wpo/early-machine-chain-vm.ben"
         test -s "$tools/wpo/aot-join-frame.ben"
+        test -s "$tools/wpo/early-pair-count.ben"
+        test -s "$tools/wpo/aot-pair-count.ben"
         test -s "$tools/wpo/loop-array-indices.ben"
         test -s "$tools/loop-executor-jit-copy.ben"
         # Emit and link with only the installed modules, public headers
         # and static runtime. This catches accidental private includes.
         mkdir chain-test
         ln -s "$tools" tools
+        cat > pair-count.ben <<'EOF'
+(defn count-two [x y] (length [x y]))
+(print (count-two 11 23))
+EOF
+        BENDER_EXECUTOR_LEAF_MIN_CALLS=0 BENDER_WPO_AOT_MACHINE=1 BENDER_WPO_PAIR_COUNT=1 \
+            "$prefix/bin/bender" build pair-count.ben --wpo --no-pgo --no-jit --no-incremental \
+            -o pair-on >pair-on.log 2>&1 || { cat pair-on.log >&2; exit 1; }
+        grep -Eq '^wpo-machine-pair-count [0-9]+ count-two return=3 length=2$' pair-on.log
+        test "$(./pair-on)" = 2
+        BENDER_WPO_PAIR_COUNT=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/jit-executor-unit :as unit :exit true)
+          (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))'
         BENDER_WPO_JIT_COPY=1 "$prefix/bin/bender" --no-jit -e '
           (import ./tools/loop-executor :as lx :exit true)
           (def d (disasm (fn [src dst]

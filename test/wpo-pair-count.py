@@ -77,13 +77,16 @@ def qualify(work):
     def generate(name, enabled):
         image = work / name
         result = run(COMPILER, "--aot", SOURCE, "--native", "--no-jit", "--no-auto-pgo",
-                     "--native-telemetry", "-c", "-o", image, BENDER_WPO_PAIR_COUNT=enabled)
+                     "--native-telemetry", "-c", "-o", image, BENDER_WPO_PAIR_COUNT=enabled,
+                     BENDER_WPO_NOTES="1")
         log = (result.stdout + result.stderr).decode()
         plans = re.findall(r"^wpo-machine-pair-count (\d+) (\S+) return=(\d+) length=(\d+)$",
                            log, re.M)
         expected = {name: (ret, length) for name, (_, ret, length, _, _) in SITES.items()}
         if enabled == "0":
             expected = {}
+        if bool(re.search(r"^wpo-pair-count-refused \d+ pair-escape ", log, re.M)) != (enabled == "1"):
+            raise ValueError(f"missing or unexpected pair escape diagnosis in {image}")
         actual = {name: (int(ret), int(length)) for _, name, ret, length in plans}
         ids = {name: ident for ident, name, _, _ in plans}
         if actual != expected or len(plans) != len(expected) or len(set(ids.values())) != len(expected):
@@ -108,6 +111,13 @@ def qualify(work):
     run(*flags, "-DBENDER_AOT_NATIVE_INIT", off.with_suffix(".c"), off_generated / "native.c",
         *libs, "-o", off)
     on, generated, ids = generate("on", "1")
+    # Exercise each preprocessor gate separately. Keep the generated source
+    # unchanged so a missing guard in any emitted definition is visible.
+    for option in (None, "-DBENDER_NATIVE_COMMIT_PROBE=1", "-DBENDER_NATIVE_RETIRE_HOOK(P)=((void)0)",
+                   "-Dbender_native_poll=custom_poll", "-U__clang__"):
+        text = run(*flags, *([option] if option else []), "-E", generated / "native.c").stdout
+        if (b"nx_pair_count_" in text) != (option is None):
+            raise ValueError(f"unexpected pair frame eligibility with {option}")
     tags = []
     members = []
     for name, (prefix, _, _, _, _) in SITES.items():
@@ -117,10 +127,10 @@ def qualify(work):
     witness = ROOT / "test/c/wpo-pair-count-census.c"
     vm = work / "force-vm"
     for exe in (on, vm):
-        # Use the same embedded image and C executor source. Without the
-        # launcher registration, the image executes entirely in the VM.
-        register = ["-DBENDER_AOT_NATIVE_INIT"] if exe == on else []
-        run(*flags, "-I", generated, *register, *tags, on.with_suffix(".c"), witness, *libs, "-o", exe)
+        # The embedded image requires native_init even when the registry refuses every body.
+        control = ["-DPAIR_COUNT_VM"] if exe == vm else []
+        run(*flags, "-I", generated, "-DBENDER_AOT_NATIVE_INIT", *control, *tags,
+            on.with_suffix(".c"), witness, *libs, "-o", exe)
 
     forced = dict(BENDER_NATIVE_FORCE_DEOPT="1", BENDER_NATIVE_NO_CONTINUATION="1")
     for execution, exe, settings in (("off", off, {}), ("on", on, {}),
