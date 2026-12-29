@@ -174,9 +174,20 @@ test-wpo-aot-machine: $(NATIVE_TEST_RUNTIME)
 	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-machine-constants.py
 
 .PHONY: test-wpo-machine-strips bench-wpo-machine-strips
-test-wpo-machine-strips: $(NATIVE_TEST_RUNTIME)
+test-wpo-machine-strips: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+	$(PYTHON) -B bench/test_wpo_machine_strips.py
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-raw-runs.ben
 	$(PYTHON) -B test/wpo-machine-strip.py
+	@set -e; root=$$(mktemp -d "$(CURDIR)/build/wpo-helper-fp.XXXXXXXX"); \
+	trap 'rm -rf "$$root"' EXIT; \
+	for sites in 0 1; do \
+	  BENDER_NO_PROFILE=1 BENDER_WPO_SITES=$$sites $(BENDER_TARGET) --no-jit \
+	    test/wpo-helper-fp.ben "$$root/wpo-helper-fp-generated.h"; \
+	  $(HOSTCC) -std=c99 -O3 -fno-trapping-math -ffp-contract=off -UNDEBUG \
+	    -Ibuild -Isrc/include -Isrc/conf -I"$$root" -DTEST_HELPER_SITES=$$sites \
+	    test/wpo-helper-fp.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o "$$root/probe"; \
+	  BENDER_JIT=off BENDER_NO_PROFILE=1 "$$root/probe"; \
+	done
 
 bench-wpo-machine-strips: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_machine_strips.py $(ARGS)
