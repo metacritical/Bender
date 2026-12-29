@@ -1438,6 +1438,19 @@ Apple Silicon with Rosetta and Clang using
 `make NATIVE_EXECUTORS=1 test-wpo-physical-rosetta`. The backend has
 no managed calls or loops. A successful leaf reports zero polls.
 
+The same 126 assertions passed against the `e51d6bca2` amalgamation
+on Debian amd64 with Clang 14, running under translation on Apple
+Silicon. The AI-authored `test-wpo-physical-linux` target rebuilds the
+ELF runtime with JIT disabled. This checks ABI and loader correctness;
+translated execution is unsuitable for native x86-64 timing claims.
+
+The independent Win64 portability change supplies a MASM context switch
+for `build_win`. The AI-run Wine check compared the switch against the
+GNU implementation, including nonvolatile registers and floating-point
+controls. On Windows use an x64 Visual Studio Developer Command Prompt,
+run `build_win`, then `build_win test-context`. Microsoft toolchain
+qualification is separate from the Wine checks.
+
 `d223b81e5` uses a lower bound on traversals when a join has exactly
 one unmeasured input. It bounds costs after calls by earlier observed
 progress, filling missing call attempts or returns only when their

@@ -12,6 +12,7 @@
 @if "%1"=="help" goto HELP
 @if "%1"=="clean" goto CLEAN
 @if "%1"=="test" goto TEST
+@if "%1"=="test-context" goto TESTCONTEXT
 @if "%1"=="dist" goto DIST
 @if "%1"=="install" goto INSTALL
 @if "%1"=="all" goto ALL
@@ -48,6 +49,14 @@ if not exist build\core mkdir build\core
 if not exist build\c mkdir build\c
 if not exist build\boot mkdir build\boot
 
+@rem MSVC x64 uses a separate switch object. Clang keeps its inline assembly.
+@set "BENDER_CONTEXT_OBJ="
+if not defined CLANG (
+    ml64 /nologo /c /Fobuild\fiber_win64.obj src\core\fiber_win64.asm
+    @if errorlevel 1 goto :BUILDFAIL
+    @set "BENDER_CONTEXT_OBJ=build\fiber_win64.obj"
+)
+
 @rem Build the bootstrap interpreter
 for %%f in (src\core\*.c) do (
     %BENDER_COMPILE% /DBENDER_BOOTSTRAP /Fobuild\boot\%%~nf.obj %%f
@@ -57,7 +66,7 @@ for %%f in (src\boot\*.c) do (
     %BENDER_COMPILE% /DBENDER_BOOTSTRAP /Fobuild\boot\%%~nf.obj %%f
     @if errorlevel 1 goto :BUILDFAIL
 )
-%BENDER_LINK% /out:build\bender_boot.exe build\boot\*.obj
+%BENDER_LINK% /out:build\bender_boot.exe build\boot\*.obj %BENDER_CONTEXT_OBJ%
 @if errorlevel 1 goto :BUILDFAIL
 @rem note that there is no default syspath being baked in
 build\bender_boot . > build\c\bender.c
@@ -74,11 +83,11 @@ rc /nologo /fobuild\bender_win.res bender_win.rc
 @if errorlevel 1 goto :BUILDFAIL
 
 @rem Link everything to main client
-%BENDER_LINK% /out:bender.exe build\bender.obj build\shell.obj build\bender_win.res
+%BENDER_LINK% /out:bender.exe build\bender.obj build\shell.obj build\bender_win.res %BENDER_CONTEXT_OBJ%
 @if errorlevel 1 goto :BUILDFAIL
 
 @rem Build static library (libbender.lib)
-%BENDER_LINK_STATIC% /out:build\libbender.lib build\bender.obj
+%BENDER_LINK_STATIC% /out:build\libbender.lib build\bender.obj %BENDER_CONTEXT_OBJ%
 @if errorlevel 1 goto :BUILDFAIL
 
 echo === Successfully built bender.exe for Windows ===
@@ -88,15 +97,15 @@ exit /b 0
 
 @rem Not using correct command line
 :BADCMD
-@echo You must open a "Visual Studio .NET Command Prompt" to run this script
+@echo You must open an x64 Visual Studio Developer Command Prompt to run this script
 exit /b 1
 
 @rem Show help
 :HELP
 @echo.
-@echo Usage: build_windows [subcommand=clean,help,test,dist]
+@echo Usage: build_win [subcommand=clean,help,test,test-context,dist]
 @echo.
-@echo Script to build bender on windows. Must be run from the Visual Studio
+@echo Script to build bender on Windows x64. Use the x64 Visual Studio
 @echo command prompt.
 exit /b 0
 
@@ -117,6 +126,16 @@ for %%f in (test/suite*.ben) do (
 )
 exit /b 0
 
+@rem Test the context switch and prime from the built static library.
+:TESTCONTEXT
+ml64 /nologo /c /Fobuild\windows-fiber-probe.obj test\c\windows-fiber-switch.asm
+@if errorlevel 1 goto TESTFAIL
+cl /nologo /O2 /W3 /MD /Isrc\include /Isrc\conf /Fobuild\windows-fiber-switch.obj /Febuild\windows-fiber-switch.exe test\c\windows-fiber-switch.c build\windows-fiber-probe.obj build\libbender.lib
+@if errorlevel 1 goto TESTFAIL
+build\windows-fiber-switch.exe
+@if errorlevel 1 goto TESTFAIL
+exit /b 0
+
 @rem Build a dist directory
 :DIST
 mkdir dist
@@ -125,6 +144,8 @@ bender.exe tools\removecr.ben dist\doc.html
 bender.exe tools\removecr.ben build\c\bender.c
 
 copy build\c\bender.c dist\bender.c
+copy src\core\fiber_win64.asm dist\fiber_win64.asm
+@if errorlevel 1 goto BUILDFAIL
 copy src\mainclient\shell.c dist\shell.c
 copy bender.exe dist\bender.exe
 copy LICENSE dist\LICENSE

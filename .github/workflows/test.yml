@@ -117,6 +117,9 @@ jobs:
       - name: Build the project
         shell: cmd
         run: build_win
+      - name: Test Win64 fiber context switching
+        shell: cmd
+        run: build_win test-context
       - name: Test the project
         shell: cmd
         run: build_win test
