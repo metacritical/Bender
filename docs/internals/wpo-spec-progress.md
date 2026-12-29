@@ -135,8 +135,13 @@ fields depend on open numeric arguments. `early-join-bytecode.ben` tracks
 VM slots, pending pushes, the two tuple births and every arithmetic
 operation along both paths. The tier requires the original SSA bindings
 in the recovery records, matching field order at the two scalar phis and
-numeric entry guards for every arithmetic argument. A branch condition
-can remain boxed. This proof is limited to a single diamond, 64 VM words,
+numeric entry guards for every arithmetic argument. Either field can
+also come directly from a parameter, a lexical alias or an immediate
+integer load. Both fields contribute guard demands even if only one is
+read, because tuple hashing observes both. The matcher checks parameter
+identity and compares the binary64 bits of numeric literals, including
+the sign of zero. A branch condition used only for control can remain
+boxed. This proof is limited to a single diamond, 64 VM words,
 64 VM slots, 32 parameters, 128 SSA values and no calls or backedges.
 These conditional facts never enter the public function signature.
 
@@ -179,8 +184,12 @@ planner tests, links the generated executors and compares their outputs
 to the no-JIT VM. A direct frame test checks the complete stack, PC,
 pending interrupt, remaining quantum, allocation count and FP flags
 across hits and refusals. A separate instrumented image counts committed
-operations per PC on both paths and checks that forced fallback retires
-none. The fixture sets `BENDER_EXECUTOR_LEAF_MIN_CALLS=0` in both arms
+operations per PC on both paths. Forced fallback retires no operations
+in the arithmetic fixture. In the parameter and immediate fixture the
+original executor can still re-enter at interior PCs, so the regression
+checks the full per-PC vector, including zero retirements at both tuple
+constructors and the initial branch. The fixture sets
+`BENDER_EXECUTOR_LEAF_MIN_CALLS=0` in both arms
 to exercise eligible leaves without a training file.
 
 For a clean paired comparison use a disposable checkout and a new external
