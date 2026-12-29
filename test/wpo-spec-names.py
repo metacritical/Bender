@@ -75,7 +75,7 @@ def time_pair(run, arms, args, expected):
     return dict(blocks_ms=blocks, median_ms=medians, wins=wins)
 
 
-def check(work, measure=None, layouts=False):
+def check(work, measure=None, layouts=False, gensym_base=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_"))}
     env.update(BENDER_NO_PROFILE="1", BENDER_PATH=str(ROOT / "lib"), BENDER_JIT="off",
                XDG_CACHE_HOME=str(work / "cache"), BENDER_NUM_THREADS="1")
@@ -86,6 +86,22 @@ def check(work, measure=None, layouts=False):
             raise RuntimeError(f"{cmd}: {result.returncode}\n{result.stderr.decode(errors='replace')[-4000:]}")
         assert POISON not in result.stdout and POISON not in result.stderr, (cmd, result)
         return result
+
+    if gensym_base:
+        # The collector is self-contained. Load the two revisions at the
+        # same relative path in independent CLIs with the same boot image.
+        module = "tools/wpo/spec-candidates.ben"
+        prior = run("git", "show", f"{gensym_base}:{module}").stdout
+        symbols = []
+        for label, source in (("base", prior), ("current", (ROOT / module).read_bytes())):
+            folder = work / label
+            folder.mkdir()
+            (folder / "collector.ben").write_bytes(source)
+            symbols.append(subprocess.check_output(
+                [CLI, "--no-jit", "-e", "(import ./collector :as c :exit true) (print (gensym))"],
+                cwd=folder, env=env, timeout=30))
+        assert symbols[0] and symbols[0] == symbols[1], symbols
+        print("PASS collector gensym parity", gensym_base, symbols[0].strip())
 
     # Plain source execution in the CLI has no attached AOT executors.
     oracle = {case: run(CLI, "--no-jit", SOURCE, case).stdout
@@ -242,8 +258,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--measure", type=Path)
     parser.add_argument("--layouts", action="store_true", help="compare one and multiple layouts with names on")
+    parser.add_argument("--gensym-base", help="compare collector import with this local Git revision")
     args = parser.parse_args()
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         raise SystemExit("requires macOS arm64 and a native executor build")
     with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
-        check(Path(directory), args.measure, args.layouts)
+        check(Path(directory), args.measure, args.layouts, args.gensym_base)

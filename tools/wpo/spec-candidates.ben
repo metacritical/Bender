@@ -285,16 +285,17 @@
              s))
   (def params (array/new-filled (length args) nil))
   (def ranges @{})
-  # An unproven cat can retain a separate return nomination at its legacy
-  # arity, but no syntactic sibling has a proven flattened position.
-  (unless (if entries (if (not resolved-args) (call? root (member s "cat"))))
-    (for i 0 (length args)
-      (def field (args i))
-      (def kind (tvec-kind field s))
-      (if kind
-        (put params i kind)
-        (do (def limits (integer-range field t))
-            (when limits (put ranges i limits))))))
+  # A later opaque cat field cannot move an earlier direct argument.
+  # After the first unknown width only the independent return survives.
+  (def prefix-only (if entries (if (not resolved-args) (call? root (member s "cat")))))
+  (for i 0 (length args)
+    (def field (args i))
+    (def kind (tvec-kind field s))
+    (if kind
+      (put params i kind)
+      (do (def limits (integer-range field t))
+          (if limits (put ranges i limits)
+            (when (if prefix-only (not (call? field (member s "tuple")))) (break))))))
   (when (or ret (next ranges) (some identity params))
     {:params params :ranges ranges :ret ret}))
 

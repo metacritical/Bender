@@ -164,6 +164,11 @@
 (assert (= :f64-array (get-in unproven-layout [:arrays 0 :spec-return])))
 (assert (nil? (get-in unproven-layout [:arrays 0 :hint]))
   "a cat without a proven layout can retain a return but not a sibling's syntactic position")
+(each tail ["int?" ":unresolved" "(sp/alt :x int? :y number?)"]
+  (assert (= [:s32-array nil :f64-array]
+             (nomination (prepare (string "(sp/fdef kernel :args (sp/cat :v (sp/tvec :s32) :i "
+                                          tail ") :ret (sp/tvec :f64))"))))
+    "an opaque later field cannot move a direct vector at the start of a cat"))
 (assert (= [nil nil nil]
            (nomination
              (prepare (string leaves

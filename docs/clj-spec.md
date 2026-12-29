@@ -226,6 +226,10 @@ it actually receives. Setting `BENDER_WPO_SPEC=0` disables both literal
 and named candidates. The names experiment defaults to off.
 
 The compiler follows at most 16 earlier declarations per reference.
+Within a fixed `s/cat`, nested cats expand in argument order. A tuple
+field consumes one argument. Expansion stops at 32 nested steps including
+references, 512 visits or 64 argument slots. Unknown widths prevent
+position-dependent predictions beyond the known prefix.
 It skips ambiguous registrations, computed names and unproven `s/cat`
 field widths. Prefer `s/tuple` for a mix of named fields and predicates.
 Independent of inference, native application builds retain the Bender
@@ -264,6 +268,11 @@ process startup. `off` uses the single predicted layout and `on` enables
 python3 -B test/wpo-spec-clean.py --name-layouts --measure --out ../named-layouts
 python3 -B bench/wpo_spec_report.py --name-layouts ../named-layouts ../named-layouts.csv
 ```
+
+With the pre-experiment revision in the local Git history, run
+`make NATIVE_EXECUTORS=1 test-wpo-spec-names ARGS="--gensym-base b7c337200"`
+after the clean build to compare the next compiler-generated symbol
+after importing each collector.
 
 ## Reproduce the checks
 
