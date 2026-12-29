@@ -113,6 +113,37 @@
                      [0 1 2]))
   "a conflicting actual remains evidence against a Spec result returned through that parameter")
 
+(defn pushed-result [code pc]
+  (def site (assoc (assembled-row 3 code) :hint {:params [:unknown :f32-array]}))
+  (get-in (arrays/analyze [site arg-nomination] [{pc 1} {}] []) [0 (+ pc 1) 3]))
+(assert (= :f64 (pushed-result '[(jmpif 2 3) (push 1) (retn) (call 3 0) (ret 3)] 3))
+  "a push on a path that cannot reach the call is not argument evidence")
+(assert (= :f64 (pushed-result '[(push 1) (mkarr 3) (call 3 0) (ret 3)] 2))
+  "an array constructor consumes the pending push")
+(assert (= :f64 (pushed-result '[(push 1) (mktup 3) (call 3 0) (ret 3)] 2))
+  "a tuple constructor consumes the pending push")
+(assert (= :f64 (pushed-result '[(pusha 2) (call1 3 0 1) (ret 3)] 1))
+  "a fused argument after a spread has no known formal position")
+(assert (= :f64 (pushed-result '[(jmpif 2 3) (push 1) (jmp 2) (push 2) (call 3 0) (ret 3)] 4))
+  "distinct push origins at a branch join are opaque")
+(assert (= :f32 (pushed-result '[(push 1) (jmp 2) (retn) (call 3 0) (ret 3)] 3))
+  "an agreeing push snapshot survives a jump")
+(def fused-caller
+  (assoc (assembled-row 3 '[(push 1) (call1 3 0 2) (ret 3)])
+         :hint {:params [:unknown :f64-array :f32-array]}))
+(assert (= :f64 (get-in (arrays/analyze [fused-caller (assembled-row 2 '[(ret 0)])]
+                                      [{1 1} {}] [])
+                      [0 2 3]))
+  "a fused call appends its slot after the already pending argument")
+
+(each stale [{:d {:bytecode []}} (assembled-row 0 '[(retn)])]
+  (assert (nil? (get-in (arrays/analyze [f64-arg stale arg-leaf] [{0 2} {0 2} {}] [])
+                       [2 0 0]))
+    "a stale recorded edge must not silently disappear from parameter consensus"))
+(assert (nil? (caller-result (arrays/analyze [caller producer] [{(call :pc) 99} {}]
+                                             [[{(call :pc) "float-array"} {}]])))
+  "an invalid recorded callee ID must not become a return kind or fall back to an extern")
+
 (def mixed-ctor
   (assembled-row 2 '[(jmpif 0 3) (call1 2 1 0) (jmp 2) (movn 2 1) (movn 3 2) (ret 3)]))
 (defn mixed-ctor-result [kind]
@@ -132,6 +163,24 @@
                                              result-sites [])))
   "a resolved call with an opaque return still permits a guarded candidate")
 
+(when (arrays/hint-kinds :s32-array)
+  (defn captured-result [owner-code &opt child-code]
+    (def owner (disasm (asm {:arity 2 :bytecode owner-code
+                             :defs [{:arity 2 :environments [-1]
+                                     :bytecode (or child-code
+                                                   '[(jmpif 0 3) (ldu 2 0 2) (jmp 2)
+                                                     (movn 2 1) (ret 2)])}]})))
+    (def reader {:d ((owner :defs) 0) :spec-return :f64-array})
+    (caller-result (arrays/analyze [caller {:d owner} reader] [{(call :pc) 2} {} {}]
+                                  [[{} {0 "float-array"} {}]])))
+  (assert (nil? (captured-result '[(call1 2 0 1) (clo 3 0) (ret 3)]))
+    "an immutable captured kind survives a join with an opaque return")
+  (assert (= :f64 (captured-result '[(call1 2 0 1) (clo 3 0) (movn 2 1) (ret 3)]))
+    "a later write invalidates evidence from the closure-creation snapshot")
+  (assert (= :f64 (captured-result '[(call1 2 0 1) (clo 3 0) (ret 3)]
+                                   '[(setu 1 0 2) (ldu 2 0 2) (ret 2)]))
+    "an upvalue write invalidates evidence from the closure-creation snapshot"))
+
 # The taken arm reaches the same ret only after more than 64 backward edges.
 # The fallthrough's unknown value must not hide that arm's known nil.
 (def delayed-return
@@ -139,6 +188,19 @@
                                  (array/new-filled 69 '(jmp -1)))))
 (assert (nil? (result-kind (assoc delayed-return :spec-return :f64-array)))
   "late-arriving reachable evidence cannot be dropped at a local iteration cap")
+
+(def chain-defs @[caller])
+(def chain-sites @[{(call :pc) 1}])
+(def chain-externs @[{}])
+(for i 1 40
+  (array/push chain-defs forward)
+  (array/push chain-sites {(tail :pc) (+ i 1)})
+  (array/push chain-externs {}))
+(array/push chain-defs (assoc constructor :spec-return :f32-array))
+(array/push chain-sites {})
+(array/push chain-externs {((call-row constructor 'tcall) :pc) "float-array"})
+(assert (= :f32 (caller-result (arrays/analyze chain-defs chain-sites [chain-externs])))
+  "still-growing resolved evidence can settle through more than 32 call edges")
 
 (when (arrays/hint-kinds :s32-array)
   # An opaque base return makes each candidate alternate with the absence
