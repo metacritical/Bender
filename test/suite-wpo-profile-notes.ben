@@ -84,7 +84,18 @@
               "100 indexed length samples" "live receiver tag string" "live length = 9"
               "exact nonnegative int32 index < 9" "ordinary read behavior")
 (require-text rendered (reads 1) :site-limit "index immediate 1" "4 hottest")
-(require-text rendered (reads 5) :varying-length "length 9..10" "stable-size path")
+(require-text rendered (reads 5) :varying-length "length 9..10" "exact counts" "BENDER_NATIVE_TWO_LENGTH_READ")
+(def size-option "BENDER_NATIVE_TWO_LENGTH_READ")
+(def old-size-option (os/getenv size-option))
+(os/setenv size-option "1")
+(def two (with-evidence (merge profile
+  {:lengths [[(reads 0) 200 4 6] [(reads 1) 130 3 4] [(reads 2) 400 4 7]]
+   :length-distribution [[(reads 0) 80 120] [(reads 1) 63 67] [(reads 2) :open]]})))
+(os/setenv size-option old-size-option)
+(def two-lines (lines (assoc context :observations {0 two})))
+(require-text two-lines (reads 0) :selected "live length = 6 or 4" "index < the matched length")
+(require-text two-lines (reads 1) :cold-length "each length needs at least 64 VM samples")
+(require-text two-lines (reads 2) :open-length "up to two positive lengths")
 (require-text rendered (reads 6) :no-length-observation "no indexed length samples for receiver tags string")
 (require-text rendered (calls 0) :unresolved-target "callee slot 2" "observed target \"leaf\"" "direct call")
 (require-text rendered (calls 1) :unboxed-owner "static target \"leaf\" (definition 1)" "unboxed call path")

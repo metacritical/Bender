@@ -55,13 +55,21 @@
       (def size (layout 1))
       (def data (layout 2))
       (def limit (string (plan :length)))
+      (def alternate (plan :alternate-length))
       (def idx (if (= op 'get) "bender_unwrap_integer(nxkey_)"
                  (if (= op 'in) "nxi_" (string z))))
       (def read (string data "[" idx "]"))
-      (print "wpo-read " id " " k " " tag " " limit " " (plan :attempts))
-      (out "if (!BENDER_NA_UNLIKELY(!(bender_checktype(nxds_, BENDER_" kind ") && " size " == " limit)
+      (print "wpo-read " id " " k " " tag " " limit " " (plan :attempts)
+             (if alternate (string " alternate=" alternate) ""))
+      (out "if (!BENDER_NA_UNLIKELY(!(bender_checktype(nxds_, BENDER_" kind ")")
       (if (= op 'get) (out "    && bender_checkint(nxkey_)"))
-      (out "    && (uint32_t)(" idx ") < " limit "u))) { /* WPO trained read */")
+      # Each index test belongs to its own live length guard. An index
+      # valid only at the larger size must still miss at the smaller one.
+      (out "    && ((" size " == " limit " && (uint32_t)(" idx ") < " limit "u)")
+      (if alternate
+        (out "        || (" size " == " (string alternate) " && (uint32_t)(" idx ") < "
+             (string alternate) "u)"))
+      (out "    )))) { /* WPO trained read */")
       (out "  s[" (string a) "] = " (if (has-value? [:array :tuple] tag) read
                                     (string "bender_wrap_integer(" read ")")) "; " (site k "READ_HIT"))
       (out "} else { " (site k "READ_MISS"))

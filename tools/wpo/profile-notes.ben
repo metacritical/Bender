@@ -47,8 +47,10 @@
     (string "needs at least " (observed :read-min-samples)
             " indexed length samples at this PC; exercise the read more often during training.")
     (= reason :saturated) "the length sample counter is saturated; train with a shorter representative workload."
-    (= reason :varying-length) "receiver length varied; exercise a stable-size path if that reflects the workload."
-    (= reason :empty-receiver) "only zero-length receivers were sampled; this variant needs a positive observed length."
+    (= reason :varying-length) "receiver length varied; two sizes require exact counts and BENDER_NATIVE_TWO_LENGTH_READ=1 during training and rebuild."
+    (= reason :cold-length) (string "each length needs at least " (observed :read-min-samples) " VM samples.")
+    (= reason :open-length) "length distribution is open; this variant supports up to two positive lengths."
+    (= reason :empty-receiver) "an empty receiver was sampled; this variant needs positive lengths."
     (= reason :mixed-receivers) "the site needs one observed indexed receiver tag; if appropriate, split different receiver types across read sites."
     (= reason :immediate-out-of-bounds) "the immediate index is outside the observed length; verify the index and the receiver size."
     (= reason :site-limit)
@@ -75,9 +77,11 @@
           (if owner (string "; owner=" owner) "")
           (if (= reason :selected)
             (string "; guarded fast path checks live receiver tag " (plan :type)
-                    ", live length = " (plan :length) ", and "
+                    ", live length = " (plan :length)
+                    (if (plan :alternate-length) (string " or " (plan :alternate-length)) "") ", and "
                     (if (has-value? '[get in] (ins 0)) "an exact nonnegative int32 index " "the immediate index ")
-                    "< " (plan :length) "; a miss uses ordinary read behavior.")
+                    "< " (if (plan :alternate-length) "the matched length" (plan :length))
+                    "; a miss uses ordinary read behavior.")
             (string "; no trained read variant: " (read-detail reason tags observed)))))
 
 (defn- inline-detail [reason decision min-calls]
