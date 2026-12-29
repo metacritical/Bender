@@ -692,6 +692,7 @@ install_data(
   'tools/wpo/early-profile-weights.ben',
   'tools/wpo/early-pc-weights.ben',
   'tools/wpo/early-lifetime.ben',
+  'tools/wpo/early-lifetime-arguments.ben',
   'tools/wpo/early-lifetime-cfg.ben',
   'tools/wpo/recursive-components.ben',
   'tools/wpo/early-c-pair.ben',
