@@ -1700,14 +1700,43 @@ static Bender bender_chan_close_result(BenderChannel *channel, int pending_mode)
     return bender_wrap_nil();
 }
 
+/* The close walk and its callbacks clear slots in place: a posted slot
+ * keeps its fiber root and reverse GC edge until the owner consumes it.
+ * The channel is closed, so these queues can shrink but cannot grow. */
+static void bender_chan_close_clear(BenderQueue *queue, BenderChannelPending *slot) {
+    slot->thread = NULL;
+    slot->reg = NULL;
+    BenderChannelPending *entries = queue->data;
+    while (queue->head != queue->tail && !entries[queue->head].reg) {
+        queue->head = (queue->head + 1) % queue->capacity;
+    }
+}
+
+static void bender_chan_close_resume(BenderChannel *channel, BenderChannelPending *pending) {
+    if (pending->sched_id == pending->fiber->sched_id && bender_fiber_can_resume(pending->fiber)) {
+        bender_schedule(pending->fiber, bender_chan_close_result(channel, pending->mode));
+    }
+}
+
 /* Callback to use for scheduling a fiber from another thread. */
 static void bender_thread_chan_cb(BenderEVGenericMessage msg) {
-    uint32_t sched_id = (uint32_t) msg.argi;
-    BenderFiber *fiber = msg.fiber;
     int mode = msg.tag;
     BenderChannel *channel = (BenderChannel *) msg.argp;
     Bender x = msg.argj;
     bender_chan_lock(channel);
+    if (mode == BENDER_CP_MODE_CLOSE) {
+        BenderQueue *queue = bender_unwrap_boolean(x) ? &channel->write_pending : &channel->read_pending;
+        BenderChannelPending *slot = (BenderChannelPending *) queue->data + msg.argi;
+        BenderChannelPending pending = *slot;
+        bender_chan_close_resume(channel, &pending);
+        bender_chanpend_claim_threaded(&pending);
+        bender_chan_close_clear(queue, slot);
+        bender_chan_unlock(channel);
+        bender_gcunroot(bender_wrap_fiber(pending.fiber));
+        return;
+    }
+    uint32_t sched_id = (uint32_t) msg.argi;
+    BenderFiber *fiber = msg.fiber;
     if (fiber->sched_id == sched_id) {
         if (mode == BENDER_CP_MODE_CHOICE_READ) {
             bender_assert(!bender_chan_unpack(channel, &x, 0), "packing error");
@@ -1719,17 +1748,18 @@ static void bender_thread_chan_cb(BenderEVGenericMessage msg) {
             bender_schedule(fiber, x);
         } else if (mode == BENDER_CP_MODE_WRITE) {
             bender_schedule(fiber, bender_wrap_channel(channel));
-        } else { /* (mode == BENDER_CP_MODE_CLOSE) */
-            bender_schedule(fiber, bender_chan_close_result(channel, bender_unwrap_integer(x)));
         }
-    } else if (mode != BENDER_CP_MODE_CLOSE) {
+    } else {
         /* Fiber has already been canceled or resumed. */
         /* Resend event to another waiting thread, depending on mode */
+        /* Once sealed, close alone owns the pending queues. A canceled
+         * delivery still needs to dispose of or return its packed item. */
         int is_read = (mode == BENDER_CP_MODE_CHOICE_READ) || (mode == BENDER_CP_MODE_READ);
         if (is_read) {
             BenderChannelPending reader;
             int sent = 0;
-            while (!bender_q_pop(&channel->read_pending, &reader, sizeof(reader))) {
+            while (!channel->closed &&
+                    !bender_q_pop(&channel->read_pending, &reader, sizeof(reader))) {
                 bender_chanpend_claim_threaded(&reader);
                 BenderVM *vm = reader.thread;
                 if (!vm) continue;
@@ -1779,7 +1809,8 @@ static void bender_thread_chan_cb(BenderEVGenericMessage msg) {
             }
         } else {
             BenderChannelPending writer;
-            while (!bender_q_pop(&channel->write_pending, &writer, sizeof(writer))) {
+            while (!channel->closed &&
+                    !bender_q_pop(&channel->write_pending, &writer, sizeof(writer))) {
                 bender_chanpend_claim_threaded(&writer);
                 BenderVM *vm = writer.thread;
                 if (!vm) continue;
@@ -2569,46 +2600,109 @@ BENDER_CORE_FN(cfun_channel_new_isolated,
     return bender_wrap_abstract(ichan);
 }
 
-/* The close notification carries the pending mode, but it is never
- * reposted if a different select clause already resumed the fiber. */
+#ifndef BENDER_WINDOWS
+static void bender_ev_handle_selfpipe(void);
+static int bender_p2_slot_of_any(BenderVM *vm);
+#endif
+
+/* Close can send an entire queue to one VM. Try the fallback pipe only
+ * once while the channel lock protects the destination's lifetime. */
+static int bender_chan_close_try_post(BenderVM *vm, BenderCallback cb, BenderEVGenericMessage msg) {
+#ifndef BENDER_WINDOWS
+    if (!bender_p2_wake_on() || NULL == vm->p2_evq) {
+        BenderSelfPipeEvent event = {0};
+        event.msg = msg;
+        event.cb = cb;
+        bender_atomic_inc(&vm->listener_count);
+        bender_quantum_auto_post(vm);
+        ssize_t written;
+        do {
+            written = write(vm->selfpipe[1], &event, sizeof(event));
+        } while (written == -1 && errno == EINTR);
+        if (written == -1 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            bender_quantum_auto_post_abort(vm);
+            bender_atomic_dec(&vm->listener_count);
+            return 0;
+        }
+        bender_assert(written == (ssize_t) sizeof(event), "failed to write close event to self-pipe");
+        (void) bender_atomic_u64_fetch_add(&bender_p2_pipe_writes[bender_p2_slot_of_any(vm)], 1, RELAXED);
+        return 1;
+    }
+#endif
+    bender_ev_post_internal(vm, cb, msg);
+    return 1;
+}
+
+static void bender_chan_close_wait_for_pipe(BenderChannel *channel) {
+#ifndef BENDER_WINDOWS
+    /* The receiver may already be waiting on this lock. Poll our own I/O
+     * as well so two VMs closing channels for each other can make progress. */
+    bender_chan_unlock(channel);
+    bender_ev_handle_selfpipe();
+    struct timespec pause = {0, 200000};
+    nanosleep(&pause, NULL);
+    bender_chan_lock(channel);
+#else
+    (void) channel;
+#endif
+}
+
+/* Keep unsent slots in their original queues across retries so owner
+ * teardown can still find them and null their VM. Skip those slots:
+ * teardown already released their roots and may still be freeing the
+ * fibers, so let channel deinit reclaim the registrations. */
 static void bender_chan_close_waiters(BenderChannel *channel, BenderQueue *queue) {
     int threaded = bender_chan_is_threaded(channel);
-    BenderChannelPending pending;
-    while (!bender_q_pop(queue, &pending, sizeof(pending))) {
-        if (pending.thread != &bender_vm) {
-            bender_chanpend_claim_threaded(&pending);
-            if (pending.thread) {
-                BenderEVGenericMessage msg;
-                msg.fiber = pending.fiber;
-                msg.argp = channel;
-                msg.tag = BENDER_CP_MODE_CLOSE;
-                msg.argi = (int32_t) pending.sched_id;
-                msg.argj = bender_wrap_integer(pending.mode);
-                bender_ev_post_internal(pending.thread, bender_thread_chan_cb, msg);
+    for (int32_t i = queue->head; i != queue->tail;) {
+        BenderChannelPending *slot = (BenderChannelPending *) queue->data + i;
+        BenderChannelPending pending = *slot;
+        if (pending.thread == &bender_vm) {
+            bender_chan_close_clear(queue, slot);
+            if (threaded) {
+                bender_chanpend_claim_threaded(&pending);
+                bender_chan_close_resume(channel, &pending);
+                bender_gcunroot(bender_wrap_fiber(pending.fiber));
+            } else if (bender_chanpend_claim_plain(&pending)) {
+                bender_chan_close_resume(channel, &pending);
             }
-            continue;
+        } else if (pending.thread) {
+            BenderEVGenericMessage msg = {0};
+            msg.argp = channel;
+            msg.tag = BENDER_CP_MODE_CLOSE;
+            msg.argi = i;
+            msg.argj = bender_wrap_boolean(queue == &channel->write_pending);
+            if (!bender_chan_close_try_post(pending.thread, bender_thread_chan_cb, msg)) {
+                bender_chan_close_wait_for_pipe(channel);
+                continue;
+            }
         }
-        if (threaded) {
-            bender_chanpend_claim_threaded(&pending);
-        } else if (!bender_chanpend_claim_plain(&pending)) {
-            continue;
-        }
-        if (bender_fiber_can_resume(pending.fiber) && pending.sched_id == pending.fiber->sched_id) {
-            bender_schedule(pending.fiber, bender_chan_close_result(channel, pending.mode));
-        }
-        if (threaded) bender_gcunroot(bender_wrap_fiber(pending.fiber));
+        i = (i + 1) % queue->capacity;
+    }
+}
+
+static void bender_chan_close_notify_drainer(BenderChannel *channel) {
+    while (channel->drain_vm &&
+            !bender_atomic_int_exchange_sc(&channel->drain_signal, 1)) {
+        BenderEVGenericMessage msg = {0};
+        if (bender_chan_close_try_post(channel->drain_vm, NULL, msg)) return;
+        bender_atomic_int_store_sc(&channel->drain_signal, 0);
+        bender_chan_close_wait_for_pipe(channel);
     }
 }
 
 void bender_channel_close(BenderChannel *channel) {
     bender_chan_lock(channel);
-    if (!channel->closed) {
-        channel->closed = 1;
-        if (channel->lane_control) bender_chan_drain_notify(channel);
-        bender_chan_close_waiters(channel, &channel->write_pending);
-        bender_chan_close_waiters(channel, &channel->read_pending);
+    if (channel->closed) {
+        bender_chan_unlock(channel);
+        return;
     }
+    BENDER_CHAN_INFLIGHT_ACQUIRE(channel);
+    channel->closed = 1;
+    if (channel->lane_control) bender_chan_close_notify_drainer(channel);
+    bender_chan_close_waiters(channel, &channel->write_pending);
+    bender_chan_close_waiters(channel, &channel->read_pending);
     bender_chan_unlock(channel);
+    BENDER_CHAN_INFLIGHT_DROP(channel);
 }
 
 BENDER_CORE_FN(cfun_channel_close,
