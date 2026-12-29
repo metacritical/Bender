@@ -151,7 +151,8 @@
   (def planned (checked (region/lower-guarded [graph] path guarded metadata costs)))
   (def selection (planned :selection))
   (def body (get-in planned [:functions path]))
-  (def lowered (assoc body :cfg (assoc (body :cfg) :branch-hints hints)))
+  (def hinted (assoc body :cfg (assoc (body :cfg) :branch-hints hints)))
+  (def lowered (if maps (assoc hinted :frame-recipes (machine-c/frame-recipes maps)) hinted))
   # Check what the C consumer will actually use, independently of the cost
   # cut's claims. Only a matched, whole-frame proof permits recovery.
   (def abi (machine-c/check {path lowered} path maps))

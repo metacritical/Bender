@@ -27,6 +27,21 @@
 (defn literal-bits [n]
   (string (buffer/push-float64 @"" :be n)))
 
+(defn frame-recipes
+  `Bind each source slot to its exact pre-copy value when lowering the
+   original proof. A set of live IDs alone cannot distinguish a swap.
+   Normalize numeric literals to bytes so signed zeros remain distinct.`
+  [maps]
+  (def snapshot @{})
+  (eachp [edge site] (maps :sites)
+    (def slots @[])
+    (each recipe (site :slots)
+      (def x (recipe :literal))
+      (array/push slots
+        (if (number? x) (assoc recipe :literal [:binary64 (literal-bits x)]) recipe)))
+    (put snapshot edge [(site :pc) (tuple #@slots)]))
+  [(maps :slotcount) (table/to-struct snapshot)])
+
 (defn function-literal? [value] (or (function? value) (cfunction? value)))
 
 (defn- check-literal [literal kind]
@@ -285,6 +300,7 @@
   (need (= (length paths) (length seen)) :machine-c-region)
   (when maps
     (need (and (= [root] paths) (= root (get-in maps [:graph :path]))
+               (= (get-in functions [root :frame-recipes]) (frame-recipes maps))
                (all |(= :poll ($ :kind)) sites)
                (= (length sites) (length (maps :sites)) (length (maps :recovery))
                   (length (maps :polls)))) :machine-c-recovery))
