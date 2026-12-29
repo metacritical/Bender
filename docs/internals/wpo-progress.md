@@ -1398,6 +1398,27 @@ See [Stage 1 physical execution](../benchmarks.md#stage-1-physical-execution)
 for timing methodology. These checks qualify supported paths and
 fallback; they do not establish a throughput change or alter phase status.
 
+### Live argument removal and shared C polls
+
+At `542167849` the AI-authored private machine C adapter began using
+the same backward argument demand analysis as the semantic optimizer.
+It independently simulates the original pushes, tuple allocations and
+tail transfer and checks their order and operands against the captured
+caller. A guarded child may observe other arguments. Each removed pair
+has a constructor PC and ordered caller parameters, and all its uses
+must flow to unobserved parameters. The runtime rejects nonnumbers,
+NaNs and subnormals before elision because tuple hashing can call user
+code or change FP flags. Recovery is a restart from the original boxed
+entry. This proof does not permit general frame reconstruction.
+
+`ce590bfad` connects the private C poll view to both bodies. The call
+and loop backedges share one reservation counter. A successful final
+room check precedes the only debit. Direct AI-run macOS ARM64 checks
+passed for callback (137/137) and view (140/140) forwarding calls,
+including the 65,536-poll boundary. Run `make NATIVE_EXECUTORS=1
+test-wpo-machine-c` on the host described above. The ordinary suite
+also covers bytecode mismatches in `test/suite-wpo-tail-pair-proof.ben`.
+
 ## Phases 17–22 — optional future expansions (deferred)
 
 The user may revisit these much later after Phase 16. See the

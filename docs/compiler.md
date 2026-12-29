@@ -344,8 +344,9 @@ the compiler can still decline a site.
   passed to a verified closed callee at an argument the callee never
   observes. It retains element evaluation and call order, and replaces
   only the proven dead operands with `nil`. This cross-call rewrite is
-  checked in semantic SSA. Standalone native admission leaves this
-  case in the original bytecode.
+  checked in semantic SSA. The private machine C tail adapter can also
+  elide pairs built from incoming numeric arguments after separately
+  matching the original bytecode. Other cases keep the VM fallback.
 
 To inspect a trusted input from a checkout, run
 `build/bender tools/wpo/driver.ben app.ben`. The report counts typed
@@ -511,9 +512,17 @@ Additional switches select AI-authored live backends:
   values can stay in registers. It still rechecks the accumulated poll
   count before committing and refuses entry if the view is unavailable.
   Verify the selected mode in `:guards :loop :selection :poll-view`.
+* `BENDER_WPO_MACHINE_C_POLL_VIEW=1` enables the equivalent read-only
+  poll checks for private machine C loops and forwarding calls. The
+  65,536 limit includes the tail call and all child backedges.
 * `BENDER_WPO_MACHINE_TAIL=1` emits two private C bodies for a forwarding
   tail call to a capture-free numeric child. Inspect the `:selection` in
   `:guards :inline-tail` for the child signature and original poll sites.
+  In `(fn [x y] ((fn [_ z] (+ z 1)) [x y] x))` the first formal is
+  unused. The adapter can omit both the closure and pair. Inspect
+  `:guards :inline-tail :pairs` for the constructor PCs and source
+  parameters. To preserve hash callbacks and floating-point flags,
+  nonnumbers, NaNs and subnormal pair elements take the VM path.
   For this variant `p/train` invokes the original caller and selects the
   exact child VM profile row. Counts can weight the child's storage plan
   and hint its branches. The live entry still checks both definitions

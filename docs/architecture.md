@@ -187,9 +187,11 @@ counts in one fixture; the elapsed-time comparison is separate.
 The AI-authored early semantic optimizer also replaces an immutable pair
 passed to a verified closed callee whose formal never observes it. The
 rewrite retains element evaluation and the call, substituting `nil` only
-at proven dead arguments. Its proof and recovery recipe are checked in
-semantic SSA; cross-call pair replacement at this revision does not
-authorize a live native call.
+at proven dead arguments. The private machine C adapter separately
+checks the original push sequence, tuple constructors, call target and
+child bytecode before it can skip allocations. Its supported pairs
+contain incoming numbers whose hashing cannot change floating-point
+status. Any miss restarts the caller with its original arguments.
 
 ## Who assigns registers?
 
@@ -211,7 +213,9 @@ allocation. Its loop mode normally calls a room check at each verified
 poll, spilling values live across the callback. The opt-in
 `BENDER_WPO_MACHINE_POLL_VIEW=1` reads suspension and quantum state
 directly at the same edges, allowing scalars to remain in registers.
-Both modes recheck deferred credit before committing it. See the
+Both modes recheck deferred credit before committing it. Machine C can
+use the same VM view with `BENDER_WPO_MACHINE_C_POLL_VIEW=1`, including
+across a verified forwarding call. See the
 [standalone backend switches](compiler.md#trying-ssa-on-a-standalone-function).
 
 Portable C leaves register assignment to the host compiler. On supported
