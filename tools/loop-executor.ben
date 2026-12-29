@@ -609,13 +609,14 @@ static inline int nx_checkint(Bender x) {
                        (string "(double)(uint32_t)(" z ")")
                        (string "bender_unwrap_number(s[" z "])")))
         (out "{ Bender nxds_ = s[" (string c) "];")
+        (def early-miss (read-lower/key-miss k site))
         (unless (= op 'inim)
-          (out "if (!bender_checktype(s[" (string z) "], BENDER_NUMBER)) { " (record-lower/in-miss k a c z) "}"))
+          (out "if (!bender_checktype(s[" (string z) "], BENDER_NUMBER)) { " early-miss (record-lower/in-miss k a c z) "}"))
         # Range first: converting an out-of-range or NaN double to int32 is UB.
         (out "double nxk_ = " keyexpr ";")
-        (out "if (!(nxk_ >= 0.0 && nxk_ <= 2147483647.0)) { NX_BOUNDARY(" (string k) "); }")
+        (out "if (!(nxk_ >= 0.0 && nxk_ <= 2147483647.0)) { " early-miss "NX_BOUNDARY(" (string k) "); }")
         (out "int32_t nxi_ = (int32_t) nxk_;")
-        (out "if (nxk_ != (double) nxi_) { NX_BOUNDARY(" (string k) "); }")
+        (out "if (nxk_ != (double) nxi_) { " early-miss "NX_BOUNDARY(" (string k) "); }")
         (def trained (read-lower/begin out id op k a z site))
         (out "if (bender_checktype(nxds_, BENDER_ARRAY)) {")
         (out "  BenderArray *nxa_ = bender_unwrap_array(nxds_);")
@@ -905,10 +906,10 @@ static inline int nx_checkint(Bender x) {
         (out "NX_TICK();")
         (unless (= op 'jmp)
           (def likely (get (dyn :native-wpo-branches) k))
-          (def condition (case op
-                        'jmpif (string "bender_truthy(s[" a "])")
-                        'jmpno (string "!bender_truthy(s[" a "])")
-                        'jmpni (string "bender_checktype(s[" a "], BENDER_NIL)")
+          (def condition (cond
+                        (= op 'jmpif) (string "bender_truthy(s[" a "])")
+                        (= op 'jmpno) (string "!bender_truthy(s[" a "])")
+                        (= op 'jmpni) (string "bender_checktype(s[" a "], BENDER_NIL)")
                         (string "!bender_checktype(s[" a "], BENDER_NIL)")))
           (if likely
             (do

@@ -11,8 +11,15 @@
       (out "  } else if (" text ") {")
       (out "    BenderString nxstr_ = bender_unwrap_string(nxds_);")
       (out "    int32_t nxix_ = bender_checkint(nxkey_) ? bender_unwrap_integer(nxkey_) : -1;")
-      (out "    s[" (string a) "] = (uint32_t)nxix_ < (uint32_t)bender_string_length(nxstr_) ? bender_wrap_integer(nxstr_[nxix_]) : bender_wrap_nil();")
-      (out "    " (site k "BYTE_READ")))))
+      (out "    if ((uint32_t)nxix_ < (uint32_t)bender_string_length(nxstr_)) {")
+      (out "      s[" (string a) "] = bender_wrap_integer(nxstr_[nxix_]); " (site k "BYTE_READ"))
+      (out "    } else s[" (string a) "] = bender_wrap_nil();"))))
+
+# The ordinary IN key checks precede the trained receiver guard. An exit
+# here cannot reach that guard's miss arm.
+(defn key-miss [k site]
+  (if (if trained-on (get (dyn :native-wpo-reads) k))
+    (site k "READ_MISS") ""))
 
 (defn in-bytes [out a k site]
   (if bytes-on
@@ -42,9 +49,14 @@
   (if plan
     (do
       (def tag (plan :type))
-      (def [kind size data] (layouts tag))
+      # Destructuring and case would consume names before user compilation.
+      (def layout (layouts tag))
+      (def kind (layout 0))
+      (def size (layout 1))
+      (def data (layout 2))
       (def limit (string (plan :length)))
-      (def idx (case op 'get "bender_unwrap_integer(nxkey_)" 'in "nxi_" (string z)))
+      (def idx (if (= op 'get) "bender_unwrap_integer(nxkey_)"
+                 (if (= op 'in) "nxi_" (string z))))
       (def read (string data "[" idx "]"))
       (print "wpo-read " id " " k " " tag " " limit " " (plan :attempts))
       (out "if (!BENDER_NA_UNLIKELY(!(bender_checktype(nxds_, BENDER_" kind ") && " size " == " limit)

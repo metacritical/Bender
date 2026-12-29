@@ -35,18 +35,19 @@ def check(base):
     def oracle(mode):
         return run(BENDER, "--no-jit", SOURCE, mode, BENDER_NO_PROFILE="1")
 
-    def profile(mode):
+    def profile(mode, function="read-loop"):
         work = base / "out.json"
         assert run(exe, "--work-profile", work, mode, BENDER_NO_PROFILE="1") == oracle(mode)
         data = json.loads(Path(str(work) + ".sites.json").read_text())
         assert data["dropped"] == data["truncated"] == 0
-        rows = [r for r in data["sites"] if r["name"] == "read-loop"]
+        rows = [r for r in data["sites"] if r["name"] == function]
         return tuple(sum(row[k] for row in rows) for k in
                      ("trained_read_hits", "trained_read_misses", "byte_reads"))
 
     build(0)
     assert profile("train") == (0, 0, 1200)
-    for mode, hints in [("train", 3), ("buf", 3), ("mixed", 0), ("vary", 0)]:
+    assert profile("invalid") == (0, 0, 40)
+    for mode, hints in [("train", 4), ("buf", 4), ("mixed", 0), ("vary", 0)]:
         assert run(exe, mode, BENDER_WPO_TRAIN_VM="1") == oracle(mode)
         build(hints)
         if hints:
@@ -54,6 +55,8 @@ def check(base):
             other = profile("buf" if mode == "train" else "train")
             assert own == (1200, 0, 0), own
             assert other[:2] == (0, 1200), other
+            assert profile("invalid", "invalid") == (0, 5, 0)
+            assert profile("invalid") == ((40, 20, 0) if mode == "train" else (0, 60, 40))
         hits, misses, byte_reads = profile("held")
         assert byte_reads > 0 and bool(hits) == bool(misses) == bool(hints)
         assert run(exe, "held", BENDER_NO_PROFILE="1", BENDER_NATIVE_FORCE_DEOPT="1",

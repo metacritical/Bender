@@ -17,6 +17,7 @@
   result)
 (defn run [xs n]
   (var total 0)
+  (repeat 20 (+= total (invalid xs 1)))
   (for j 0 100 (+= total (read-loop xs (% j n) n)))
   (print total))
 (case (get (dyn :args) 1)
@@ -24,6 +25,11 @@
   "buf" (run @"abcd" 4)
   "mixed" (do (run "abcd" 4) (run @"abcd" 4))
   "vary" (do (run "abcd" 4) (run "abcdef" 6))
+  "invalid" (each key [-1 1.5 :key 2147483648 9]
+              (print (read-loop "abcd" key 4))
+              (def [ok message] (protect (invalid "abcd" key)))
+              (assert (not ok))
+              (print message))
   (do
     (each xs ["a\xFFcd" @"abcd" 'abcd :abcd @[1 2 3 4] [1 2 3 4] "abcde"]
       (each k [0 -0.0 3 -1 4 1.5 2147483648 :key math/inf math/nan]
