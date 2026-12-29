@@ -54,16 +54,22 @@
     (++ pc))
   (if ok rows nil))
 
+(def- fused-calls '{call1 1 callk 1 calli 1})
 (def- call-ops '{call true tcall true call1 true callk true calli true})
-(def- stack-consumers '{mkarr true mkbuf true mkstr true mkstu true
+(def- stack-consumers '{call true tcall true call1 true callk true calli true
+                        mkarr true mkbuf true mkstr true mkstu true
                        mktab true mktup true mkbtp true mkscr true})
-(def- opaque-stack-ops '{pusha true sig true prop true res true cncl true})
+(def- opaque-stack-ops '{sig true prop true res true cncl true})
 (def- push-counts '{push 1 push2 2 push3 3})
+(def- push-limit 64)
 
-(defn- pending-pushes [rs]
+(defn- push-depth [pending]
+  (cond (tuple? pending) (length pending) (number? pending) pending))
+
+(defn- pending-pushes [rs spec?]
   # As in wpo/provenance, calls and constructors drain the pending stack.
-  # Retain a push snapshot only when all incoming states agree on its origin.
-  # Each PC can acquire one exact tuple and then become opaque.
+  # A tuple requires unanimous origins. For Spec evidence, keep the height
+  # alone if just the origins disagree. Height loss is also irreversible.
   (def at @{0 []})
   (def work @[0])
   (while (not (empty? work))
@@ -72,22 +78,27 @@
     (def op (r :op))
     (def before (at pc))
     (def args (r :args))
+    (def count (push-counts op))
     (def after (cond
-                 (call-ops op) []
-                 (stack-consumers op) []
-                 (opaque-stack-ops op) :opaque
-                 (= before :opaque) :opaque
-                 (> (+ (length before) (get push-counts op 0)) 64) :opaque
-                 (= op 'push) (tuple #@before [pc (args 0)])
-                 (= op 'push2) (tuple #@before [pc (args 0)] [pc (args 1)])
-                 (= op 'push3) (tuple #@before [pc (args 0)] [pc (args 1)] [pc (args 2)])
-                 before))
+                  (stack-consumers op) []
+                  (if (opaque-stack-ops op) true (= op 'pusha)) :opaque
+                  (nil? count) before
+                  (= before :opaque) :opaque
+                  (> (+ (push-depth before) count) push-limit) :opaque
+                  (number? before) (+ before count)
+                  (= op 'push) (tuple #@before [pc (args 0)])
+                  (= op 'push2) (tuple #@before [pc (args 0)] [pc (args 1)])
+                  (tuple #@before [pc (args 0)] [pc (args 1)] [pc (args 2)])))
     (def successors (r :successors))
     (var i 0)
     (while (< i (length successors))
       (def succ (successors i))
       (def old (at succ))
-      (def joined (cond (nil? old) after (= old after) old :opaque))
+      (def joined (cond (nil? old) after
+                        (= old after) old
+                        spec? (do (def depth (push-depth old))
+                                  (if (if depth (= depth (push-depth after))) depth :opaque))
+                        :opaque))
       (unless (= old joined)
         (put at succ joined)
         (array/push work succ))
@@ -155,14 +166,16 @@
     (def rs (rows site-id))
     (def sites (recorded-targets (if rs rs []) (get call-map site-id) n opaque-targets))
     (array/push targets sites)
-    (array/push pushed (unless (empty? sites) (pending-pushes rs)))
+    (array/push pushed (unless (empty? sites) (pending-pushes rs spec-rets)))
     (++ site-id))
   # AI-authored: resolve closure parent links via callgraph's pre-order def
   # tree and track immutable upvalue slots so module-level `def` typed
   # vectors (read via `ldu`) propagate their element kind into callees.
   (def parent @{})
   (def closure-child @{})
-  (defn mark-children [pid]
+  (def root-of (if extra-tvec (when spec-rets @{})))
+  (defn mark-children [pid root]
+    (when root-of (put root-of pid root))
     (def kids (or (get-in defs [pid :d :defs]) []))
     (var cid (+ pid 1))
     (var sz 1)
@@ -170,20 +183,19 @@
     (while (and (< ki (length kids)) (< cid n))
       (put parent cid pid)
       (put closure-child [pid ki] cid)
-      (def csz (mark-children cid))
+      (def csz (mark-children cid root))
       (+= cid csz)
       (+= sz csz)
       (++ ki))
     sz)
   (var rid 0)
-  (while (< rid n) (+= rid (mark-children rid)))
+  (while (< rid n) (+= rid (mark-children rid rid)))
   (defn resolve-up [id e u]
     (var cur-id id)
     (var cur-e e)
     (var owner nil)
-    (var steps 0)
-    (while (and (nil? owner) (< steps 32))
-      (++ steps)
+    (while (nil? owner)
+      # Pre-order parents have smaller ids, even for inherited environments.
       (def pid (parent cur-id))
       (when (nil? pid) (break))
       (def envs (or (get-in defs [cur-id :d :environments]) []))
@@ -195,25 +207,29 @@
         (break)))
     owner)
   (def mutated-env @{})
-  (var capture-evidence? (if extra-tvec (not (nil? spec-rets)) false))
+  (def opaque-capture-roots (when root-of @{}))
   (when extra-tvec
     (for id 0 n
       (def rs (rows id))
-      (if (if rs (empty? rs) true)
-        (if (not (empty? (get-in defs [id :d :environments] [])))
-          (set capture-evidence? false)))
+      (def root (get root-of id))
+      # An unresolved write can affect ancestors in this lexical tree only.
+      (when (if root (if rs (empty? rs) true))
+        (unless (empty? (get-in defs [id :d :environments] []))
+          (put opaque-capture-roots root true)))
       (each r (or (rows id) [])
         (when (= (r :op) 'setu)
           (def o (resolve-up id ((r :args) 1) ((r :args) 2)))
           (if o
             (put mutated-env [(o 0) (o 1)] true)
-            (set capture-evidence? false))))))
+            (when root (put opaque-capture-roots root true)))))))
   (def after-closure
-    (when capture-evidence?
-      (map (fn [info rs]
-             (when (if rs (not (empty? (get-in info [:d :defs] []))))
+    (when root-of
+      (map (fn [id]
+             (def rs (rows id))
+             (when (if rs (if (opaque-capture-roots (root-of id)) false
+                            (not (empty? (get-in defs [id :d :defs] [])))))
                (writes-after-closure rs)))
-           defs rows)))
+           (range n))))
   (var env-evidence @{})
   (var env-kinds @{})
   (defn capture-observations [next-env id at writes]
@@ -227,7 +243,7 @@
         (when child
           (var slot (next state))
           (while (not (nil? slot))
-            (unless (if (writes slot) true (mutated-env [id slot]))
+            (unless (if (< slot 0) true (if (writes slot) true (mutated-env [id slot])))
               (def key [child slot])
               (put next-env key (merge-evidence (next-env key) (state slot))))
             (set slot (next state slot)))))
@@ -251,6 +267,7 @@
     # empties, including paths reached by long chains of backward edges.
     (def rs (rows id))
     (def at @{})
+    (def push-shapes (when evidence? (pushed id)))
     (when rs
       (def entry @{})
       (def initial (if evidence? (arg-evidence id) (params id)))
@@ -289,6 +306,24 @@
         # A possible clobber loses unanimity, but the unchanged path can
         # still carry contrary evidence.
         (unless evidence? (each s (r :may-defs) (put out s nil)))
+        (when push-shapes
+          # Negative keys hold may-evidence for pending argument positions.
+          # A spread preserves this prefix but makes later positions unknown.
+          (cond
+            (if (stack-consumers op) true (opaque-stack-ops op))
+            (do (var s (next st))
+                (while (not (nil? s))
+                  (when (< s 0) (put out s nil))
+                  (set s (next st s))))
+            (push-counts op)
+            (do (def depth (push-depth (push-shapes pc)))
+                (when depth
+                  (def args (r :args))
+                  (def count (min (length args) (- push-limit depth)))
+                  (var i 0)
+                  (while (< i count)
+                    (put out (bnot (+ depth i)) (st (args i)))
+                    (++ i))))))
         (each succ (r :successors)
           (def old (at succ))
           (def new
@@ -315,7 +350,7 @@
     (var evidence-changed false)
     (def seen-args (map (fn [_] @{}) defs))
     (def seen-evidence (when spec-rets (map (fn [_] @{}) defs)))
-    (def next-env-evidence (if capture-evidence? @{}))
+    (def next-env-evidence (when after-closure @{}))
     (for id 0 n
       (def k (slot-kinds id false))
       (def observed (when spec-rets (slot-kinds id true)))
@@ -336,25 +371,39 @@
             (def tid ((targets id) pc))
             (when (if tid (not= tid :opaque))
               (def pending (get (pushed id) pc))
-              # Fused calls append one argument. Only call1 supplies a slot
-              # observation; callk/calli's last actual counts as unknown.
-              (def args (if (tuple? pending)
-                          (if (= op 'call1) (tuple #@pending [pc ((r :args) 2)]) pending)))
-              (if args
-                (for i 0 (arities tid)
-                  (def t (seen-args tid))
-                  (def arg (get args i))
-                  (def ak (or (when arg (get-in k arg)) :unknown-arg))
-                  # A table drops nil values. Store disagreement and missing
-                  # evidence explicitly so a later site cannot restart a vote.
-                  (def prev (t i))
-                  (put t i (if (and prev (not= prev ak)) :unknown-arg ak))
-                  (when (and spec-rets arg)
-                    (def obs (get-in observed arg))
-                    (when obs
-                      (def seen (seen-evidence tid))
-                      (put seen i (merge-evidence (seen i) obs)))))
-                (put (seen-args tid) :opaque true)))
+               # Fused calls append one argument to the already pending stack.
+               (def args (if (tuple? pending)
+                           (if (= op 'call1) (tuple #@pending [pc ((r :args) 2)]) pending)))
+               (def t (seen-args tid))
+               (unless args (put t :opaque true))
+               (when (if args true spec-rets)
+                 (def arity (arities tid))
+                 (def st (get observed pc))
+                 (def depth (when spec-rets (push-depth pending)))
+                 (def argc (when depth (+ depth (get fused-calls op 0))))
+                 # Both VM frame paths nil-fill omitted fixed slots on a
+                 # valid call. Rest/keyword storage begins *after* fixed arity.
+                 (def optional (when (if argc (< argc arity))
+                                 (def min-arity (get-in defs [tid :d :min-arity]))
+                                 (def max-arity (get-in defs [tid :d :max-arity]))
+                                 (and (number? max-arity) (dec/nat? min-arity argc)
+                                      (<= argc max-arity))))
+                 (for i 0 arity
+                   (when args
+                     (def arg (get args i))
+                     (def ak (or (when arg (get-in k arg)) :unknown-arg))
+                     # A table drops nil; keep a sticky disagreement marker.
+                     (def prev (t i))
+                     (put t i (if (and prev (not= prev ak)) :unknown-arg ak)))
+                   (when st
+                     (def obs (cond
+                                (if optional (>= i argc)) (evidence-bits :non-vector)
+                                (if (= i depth) (= op 'call1)) (st ((r :args) 2))
+                                (if (= i depth) (= op 'calli)) (evidence-bits :non-vector)
+                                (st (bnot i))))
+                     (when obs
+                       (def seen (seen-evidence tid))
+                       (put seen i (merge-evidence (seen i) obs)))))))
             # Keep the ordinary tail-constructor and nil rules when Spec is off.
             (def rv (case op
                       'ret (get state ((r :args) 0))
@@ -405,7 +454,7 @@
         (unless (deep= observed (arg-evidence tid))
           (put arg-evidence tid observed)
           (set evidence-changed true))))
-    (when (if capture-evidence? (not (deep= next-env-evidence env-evidence)))
+    (when (if after-closure (not (deep= next-env-evidence env-evidence)))
       (set env-evidence next-env-evidence)
       (set evidence-changed true))
     # Give still-growing independent evidence more time to travel through

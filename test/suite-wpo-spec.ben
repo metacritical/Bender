@@ -112,22 +112,49 @@
 (assert (nil? (get-in (arrays/analyze [f64-arg f32-arg f64-arg arg-nomination] arg-sites [])
                      [0 1 2]))
   "a conflicting actual remains evidence against a Spec result returned through that parameter")
+(assert (nil? (get-in (arrays/analyze [f64-arg missing-arg f64-arg arg-nomination] arg-sites [])
+                     [0 1 2]))
+  "a valid call with an omitted optional actual supplies known nil")
 
-(defn pushed-result [code pc]
+(defn pushed-result [code pc &opt leaf]
   (def site (assoc (assembled-row 3 code) :hint {:params [:unknown :f32-array]}))
-  (get-in (arrays/analyze [site arg-nomination] [{pc 1} {}] []) [0 (+ pc 1) 3]))
-(assert (= :f64 (pushed-result '[(jmpif 2 3) (push 1) (retn) (call 3 0) (ret 3)] 3))
+  (get-in (arrays/analyze [site (or leaf arg-nomination)] [{pc 1} {}] []) [0 (+ pc 1) 3]))
+(assert (= :f64 (pushed-result '[(jmpif 2 3) (push 1) (retn) (call1 3 0 2) (ret 3)] 3))
   "a push on a path that cannot reach the call is not argument evidence")
-(assert (= :f64 (pushed-result '[(push 1) (mkarr 3) (call 3 0) (ret 3)] 2))
+(assert (= :f64 (pushed-result '[(push 1) (mkarr 3) (call1 3 0 2) (ret 3)] 2))
   "an array constructor consumes the pending push")
-(assert (= :f64 (pushed-result '[(push 1) (mktup 3) (call 3 0) (ret 3)] 2))
+(assert (= :f64 (pushed-result '[(push 1) (mktup 3) (call1 3 0 2) (ret 3)] 2))
   "a tuple constructor consumes the pending push")
 (assert (= :f64 (pushed-result '[(pusha 2) (call1 3 0 1) (ret 3)] 1))
   "a fused argument after a spread has no known formal position")
-(assert (= :f64 (pushed-result '[(jmpif 2 3) (push 1) (jmp 2) (push 2) (call 3 0) (ret 3)] 4))
-  "distinct push origins at a branch join are opaque")
+(assert (nil? (pushed-result '[(push 1) (movn 1 2) (pusha 2) (call 3 0) (ret 3)] 3))
+  "a spread preserves fixed-prefix evidence sampled before the push source was clobbered")
+(def branch-pushes '[(jmpif 2 3) (push 1) (jmp 2) (push 2) (call 3 0) (ret 3)])
+(assert (nil? (pushed-result branch-pushes 4))
+  "distinct push origins retain contrary evidence at the same argument position")
+(assert (nil? (pushed-result branch-pushes 4 arg-leaf))
+  "distinct push origins still prevent ordinary kind agreement")
+(assert (= :f32 (pushed-result branch-pushes 4 (assoc arg-leaf :spec-return :f32-array)))
+  "compatible evidence still permits a Spec result across distinct push origins")
 (assert (= :f32 (pushed-result '[(push 1) (jmp 2) (retn) (call 3 0) (ret 3)] 3))
   "an agreeing push snapshot survives a jump")
+(def second-optional {:d (disasm (fn [_ &opt x] x)) :spec-return :f64-array})
+(assert (nil? (pushed-result '[(call1 3 0 2) (ret 3)] 0 second-optional))
+  "a fused slot argument counts toward arity before an omitted optional slot")
+(assert (nil? (pushed-result '[(push 2) (calli 3 0 7) (ret 3)] 1 second-optional))
+  "calli contributes a known integer in the position after existing pushes")
+(assert (nil? (pushed-result '[(jmpif 2 3) (push 2) (jmp 2) (push 1) (calli 3 0 7) (ret 3)] 4
+                            second-optional))
+  "a fused integer keeps its position after a join with agreeing height")
+(assert (= :f64 (pushed-result '[(push 2) (calli 3 0 7) (ret 3)] 1
+                              (assoc second-optional :d (disasm (fn [x _] x)))))
+  "the fused integer does not also count as evidence against a previous argument")
+(assert (= :f64 (pushed-result '[(pusha 2) (calli 3 0 7) (ret 3)] 1))
+  "calli does not prove an integer's position or a nil omission after a spread")
+(each leaf [(fn [x & rest] x) (fn [x &keys opts] x)]
+  (assert (= :f64 (pushed-result '[(call1 3 0 2) (ret 3)] 0
+                                {:d (disasm leaf) :spec-return :f64-array}))
+    "a rest or keyword collector does not imply an omitted fixed argument"))
 (def fused-caller
   (assoc (assembled-row 3 '[(push 1) (call1 3 0 2) (ret 3)])
          :hint {:params [:unknown :f64-array :f32-array]}))
@@ -164,22 +191,40 @@
   "a resolved call with an opaque return still permits a guarded candidate")
 
 (when (arrays/hint-kinds :s32-array)
-  (defn captured-result [owner-code &opt child-code]
+  (def mixed-reader '[(jmpif 0 3) (ldu 2 0 2) (jmp 2) (movn 2 1) (ret 2)])
+  (def capture-owner-code '[(call1 2 0 1) (clo 3 0) (ret 3)])
+  (defn captured-result [owner-code &opt child-code unrelated]
     (def owner (disasm (asm {:arity 2 :bytecode owner-code
-                             :defs [{:arity 2 :environments [-1]
-                                     :bytecode (or child-code
-                                                   '[(jmpif 0 3) (ldu 2 0 2) (jmp 2)
-                                                     (movn 2 1) (ret 2)])}]})))
+                              :defs [{:arity 2 :environments [-1]
+                                      :bytecode (or child-code mixed-reader)}]})))
     (def reader {:d ((owner :defs) 0) :spec-return :f64-array})
-    (caller-result (arrays/analyze [caller {:d owner} reader] [{(call :pc) 2} {} {}]
+    (def defs @[caller {:d owner} reader])
+    (when unrelated (array/push defs unrelated))
+    (caller-result (arrays/analyze defs [{(call :pc) 2} {} {}]
                                   [[{} {0 "float-array"} {}]])))
-  (assert (nil? (captured-result '[(call1 2 0 1) (clo 3 0) (ret 3)]))
+  (assert (nil? (captured-result capture-owner-code))
     "an immutable captured kind survives a join with an opaque return")
   (assert (= :f64 (captured-result '[(call1 2 0 1) (clo 3 0) (movn 2 1) (ret 3)]))
     "a later write invalidates evidence from the closure-creation snapshot")
-  (assert (= :f64 (captured-result '[(call1 2 0 1) (clo 3 0) (ret 3)]
-                                   '[(setu 1 0 2) (ldu 2 0 2) (ret 2)]))
-    "an upvalue write invalidates evidence from the closure-creation snapshot"))
+  (assert (= :f64 (captured-result capture-owner-code
+                                    '[(setu 1 0 2) (ldu 2 0 2) (ret 2)]))
+    "an upvalue write invalidates evidence from the closure-creation snapshot")
+  (def undecodable {:d (assoc (arg-site :d) :environments [-1] :bytecode-words [])})
+  (assert (nil? (captured-result capture-owner-code nil undecodable))
+    "an undecodable capture user cannot suppress capture evidence in another lexical tree")
+  (var child {:arity 2 :environments [0] :bytecode mixed-reader})
+  (for depth 1 35
+    (set child {:arity 2 :environments [(if (= depth 34) -1 0)] :defs [child]
+                :bytecode '[(clo 2 0) (ret 2)]}))
+  (var scope (disasm (asm {:arity 2 :defs [child] :bytecode capture-owner-code})))
+  (def deep-defs @[caller])
+  (while scope
+    (def next-scope (get (scope :defs) 0))
+    (array/push deep-defs (if next-scope {:d scope} {:d scope :spec-return :f64-array}))
+    (set scope next-scope))
+  (assert (nil? (caller-result (arrays/analyze deep-defs [{(call :pc) (- (length deep-defs) 1)}]
+                                              [[{} {0 "float-array"}]])))
+    "known capture evidence survives more than 32 lexical links"))
 
 # The taken arm reaches the same ret only after more than 64 backward edges.
 # The fallthrough's unknown value must not hide that arm's known nil.
