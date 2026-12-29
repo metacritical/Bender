@@ -272,6 +272,15 @@ probe uses the same generated C as the timed image. It must confirm at
 least 594,000 guarded hits out of 600,000 warmup and measured calls.
 These controls are separate from application scores.
 
+`make NATIVE_EXECUTORS=1 test-wpo-length-coverage ARGS="--out ../length-sites"`
+emits C for two positive controls, the nine Game programs and five
+extended programs. It compares WPO, straight-line helpers and branch
+helpers. Use a fresh output directory. This census records emission;
+`test-wpo-unboxed-length` separately runs the linked controls and
+checks call retirement, stack state, GC, poll debit and FP rollback
+before replay. `make NATIVE_EXECUTORS=1 test-wpo-physical-rosetta`
+also runs the call-state check with an x86-64 runtime on Apple Silicon.
+
 The optional [loop-array passes](wpo-spec-progress.md#scheduler-checks-in-call-free-array-loops)
 require `BENDER_WPO_LOOP_ARRAY=1`. `BENDER_WPO_LOOP_FINITE_INDEX=1`
 requests a proof that each possible index fits the selected array.

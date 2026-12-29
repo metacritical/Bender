@@ -131,6 +131,32 @@ The 13 compiler ratings remain three Implemented and ten Partial. The
 12 progressive SSA ratings remain three Implemented, five Partial and
 four Open.
 
+### Mixed storage across array length calls
+
+The AI-authored `slot-storage` pass selects array pointers, binary64
+numbers and projected truth values by slot SSA version in bounded,
+forward-only helpers. Each phi requires agreement on all predecessors.
+Conflicts, unsupported effects and incomplete coverage leave the call
+boxed. The caller checks the live descriptor, argument tags, stack,
+polls, FP controls and GC before it can skip a callee frame. Numeric
+guards use integer bits: a speculative FP comparison can set x86 MXCSR
+status for a subnormal argument on an untaken branch.
+
+The [controlled call comparison](../benchmarks.md#calling-array-length-helpers)
+improved, but none of the 14 application builds emitted these helpers.
+The ordinary `count-flips` function, for example, includes a loop and
+writes through an array argument. General physical SSA and whole-program
+representation selection remain open.
+
+The local `Benchmark-results` archives retain the AI-run captures. Each
+CSV was regenerated from its extracted archive and compared byte for byte.
+
+| Archive | SHA-256 |
+|---|---|
+| `bender-join-length-5dc736a4a.zip` | `b8d0c6fcb3089f3451ed2df29f8c562f3308c3a6491d29a25912b3a33d5706be` |
+| `bender-array-entry-abf6919b6.zip` | `c9ce7f287e7d18c9203b014fd34318764008893f3ba007beec1dadebcc2a4eeb` |
+| `bender-array-length-dbb090196.zip` | `fe2f585774906aff2e72af6f70d9e2e26f5b54be5b6cb82b5177a3db9622f7ad` |
+
 ### Boolean storage in portable machine C
 
 `BENDER_WPO_MACHINE_PREDICATES=1` enables an AI-authored pass after

@@ -1042,6 +1042,36 @@ remains opt-in and separate from application scores.
 [Download all 72 timings](../bench/results/wpo-join-length-5dc736a4a.csv) ·
 [Rerun and verify](internals/wpo-spec-progress.md)
 
+## Calling array length helpers
+
+At `dbb090196`, the AI-run macOS ARM64 benchmark alternated arrays of
+length 3 and 5 and used a second array of length 7. Each of 100,000
+iterations called three helpers: read one count, scale a count with
+numeric arguments, and combine two counts. All six programs checked
+the result `2490225000` after the same warmup. The Bender builds kept
+the caller boxed and disabled competing loop and private-call paths.
+
+| Native | WPO | WPO with length helpers | C | SBCL | Chez |
+|---:|---:|---:|---:|---:|---:|
+| 14.404 ms | 14.3135 ms | 7.8605 ms | 0.200 ms | 1.844 ms | 0.9835 ms |
+
+The guarded calls reduced median WPO time by **45.1%**, winning all 12
+blocks against both Bender controls and losing all 12 against each peer.
+The three linked helpers contained 3, 47 and 22 ARM64 instructions,
+excluding caller guards. A separate probe compiled from the same C
+recorded all 600,000 calls across warmup and measurement, with zero
+hits in the controls.
+
+This measures the straight-line implementation before the later
+floating-point guard correction. At `8d30927d5`, a separate emission
+check found **zero eligible sites** across nine Game programs and five
+extended programs, even with branch support enabled. Each program's
+generated executor C was byte-identical across the three configurations.
+No application speedup is attributed to these helpers.
+
+[Download all 72 timings](../bench/results/wpo-array-length-dbb090196.csv) ·
+[Rerun and verify](internals/wpo-build-profiles.md#wpo-controls-for-compiler-engineers)
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**

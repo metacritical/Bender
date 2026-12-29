@@ -130,6 +130,9 @@ the AI-authored pair-count experiment reduced WPO time from 21.879 to
 14.487 ms. C took 0.2055 ms, SBCL 0.540 ms and Chez 1.220 ms.
 When a [branch selected the pair](docs/benchmarks.md#length-after-a-branch),
 the guarded version took 14.0805 ms against 23.355 ms for ordinary WPO.
+An AI-run [array-length call benchmark](docs/benchmarks.md#calling-array-length-helpers)
+fell from 14.3135 to 7.8605 ms. The compiler found no eligible calls in
+the 14 applications checked, so the result applies only to the control.
 On a smaller input (Fannkuch 9), the opt-in ARM64
 [array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
 cut VM time from 410.06 to 383.34 ms. Profile seeding took 382.71 ms.

@@ -74,10 +74,14 @@ def qualify(work):
             libs += ["-framework", framework]
     libs = shlex.split(os.environ.get("WPO_MACHINE_CLIBS", shlex.join(libs)))
     image = work / "length-guard"
+    source = build.parent / "src"
+    if not (source / "core/state.h").is_file():
+        # The Rosetta runner builds this checkout's amalgamation in scratch.
+        source = ROOT / "src"
     run(*cc, "-std=c99", "-O3", "-fwrapv", "-fno-fast-math", "-ffp-contract=off",
         "-UNDEBUG", "-DBENDER_NATIVE_TELEMETRY=0", "-DBENDER_NATIVE_LOOP_STRIPS=0",
-        "-I", generated, "-I", build, "-I", build.parent / "src/include",
-        "-I", build.parent / "src/conf", "-I", build.parent / "src/core",
+        "-I", generated, "-I", build, "-I", source / "include",
+        "-I", source / "conf", "-I", source / "core",
         *(f"-D{tag}={symbol}" for tag, symbol in symbols.items()),
         ROOT / "test/c/wpo-length-guard.c", build / "libbender.a", *libs, "-o", image)
     # The AOT analysis compiles a single `do`; compiling the forms separately
