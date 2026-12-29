@@ -262,6 +262,24 @@
 
 (def chain-tail (assembled-row 2 '[(push2 0 1) (tcall 0)]))
 (def chain-move (assembled-row 2 '[(push2 0 1) (call 2 0) (movn 3 2) (ret 3)]))
+(defn check-chain [defs sites]
+  # A fresh ordinary fallback would also suppress a contrary nomination.
+  # Require a separate prediction to survive in this very same analysis.
+  (def probe (length defs))
+  (array/push defs caller producer)
+  (array/push sites {(call :pc) (+ 1 probe)} {})
+  (def kinds (arrays/analyze defs sites []))
+  (assert (= :f64 (get-in kinds [probe (+ 1 (call :pc)) ((call :defs) 0)])))
+  (caller-result kinds))
+(def arg-chain @[caller (assoc chain-tail :hint {:params [:unknown :f32-array]})])
+(def arg-edges @[{(call :pc) 1} {1 2}])
+(for i 2 41
+  (array/push arg-chain chain-tail)
+  (array/push arg-edges {1 (+ i 1)}))
+(array/push arg-chain (assembled-row 2 '[(ret 1)]))
+(array/push arg-edges {})
+(assert (= :f32 (check-chain arg-chain arg-edges))
+        "parameter evidence can grow for more than 32 rounds while unrelated nominations survive")
 (defn reverse-chain-result [leaf &opt first-nomination]
   (def defs @[caller])
   (def sites @[{(call :pc) 1}])
@@ -273,7 +291,7 @@
     (array/push sites {1 (+ id 1)}))
   (array/push defs leaf)
   (array/push sites {})
-  (caller-result (arrays/analyze defs sites [])))
+  (check-chain defs sites))
 (def opaque-leaf (assembled-row 2 '[(ret 1)]))
 (assert (= :f64 (reverse-chain-result (assoc opaque-leaf :spec-return :f64-array)))
   "a leaf nomination travels through more than 64 caller-first wrapper edges without other kind evidence")

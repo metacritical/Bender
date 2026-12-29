@@ -230,7 +230,7 @@
 (defn- infer [defs call-map extern-maps spec-rets]
   (def n (length defs))
   (def rows (map (fn [info] (rows-of (info :d))) defs))
-  (def arities (map (fn [info] (or (get-in info [:d :arity]) 0)) defs))
+  (def arities (map (fn [info] (get-in info [:d :arity] 0)) defs))
   (def hinted-params (map (fn [info] (param-hints (info :hint))) defs))
   (def hinted-rets (map (fn [info] (if (dictionary? (info :hint)) (hint-kinds ((info :hint) :returns)) nil)) defs))
   (def params (map (fn [h] (array/slice h)) hinted-params))
@@ -257,7 +257,7 @@
   (def root-of (if extra-tvec (when spec-rets @{})))
   (defn mark-children [pid root]
     (when root-of (put root-of pid root))
-    (def kids (or (get-in defs [pid :d :defs]) []))
+    (def kids (get-in defs [pid :d :defs] []))
     (var cid (+ pid 1))
     (var sz 1)
     (var ki 0)
@@ -447,7 +447,7 @@
         (var rk :none)
         (def candidate (get spec-rets id))
         (var candidate-status nil)
-        (var returned (or (evidence-bits (hinted-rets id)) 0))
+        (var returned (get evidence-bits (hinted-rets id) 0))
         (each r rs
           (def op (r :op))
           (def pc (r :pc))
@@ -464,7 +464,7 @@
               (if args
                 (for i 0 arity
                   (def arg (get args i))
-                  (def ak (or (when arg (get-in k arg)) :unknown-arg))
+                  (def ak (if arg (get-in k arg :unknown-arg) :unknown-arg))
                   # A table drops nil; keep a sticky disagreement marker.
                   (def prev (t i))
                   (put t i (if (and prev (not= prev ak)) :unknown-arg ak)))
