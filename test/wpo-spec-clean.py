@@ -78,6 +78,8 @@ def main():
             subprocess.run(["python3", "-B", "bench/wpo_layout_report.py", out / "layout/results.json",
                             out / "layout.csv"], check=True, env=env)
             make("bench-wpo-chain-vm", 'ARGS=--out "$$SPEC_RESULTS/chain"')
+            subprocess.run(["python3", "-B", "bench/wpo_chain_report.py", out / "chain",
+                            out / "chain.csv"], check=True, env=env)
     elif args.variants:
         if args.measure:
             make("test-wpo-vector-variants", 'ARGS=--results "$$SPEC_RESULTS/results.json"')

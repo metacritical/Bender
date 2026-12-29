@@ -5,7 +5,7 @@ import hashlib
 import io
 import json
 import math
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import statistics
 import struct
@@ -42,7 +42,8 @@ def validate_commands(commands):
     if (len(generate) != 5 or generate[1:3] != ["--no-jit", "test/wpo-chain-vm.ben"]
             or generate[4] != "(* u v)"):
         raise ValueError("missing multiplication chain generation command")
-    cli, source = Path(generate[0]), Path(generate[3])
+    # Captures come from macOS even when the report runs on Windows.
+    cli, source = PurePosixPath(generate[0]), PurePosixPath(generate[3])
     work, build = source.parent, cli.parent
     if (not cli.is_absolute() or cli.name != "bender" or build.name != "build"
             or not source.is_absolute() or source.name != "chain.c"):
@@ -67,7 +68,7 @@ def validate_commands(commands):
     # Allow compiler launchers (e.g. ccache clang), but require visible,
     # counter-free arguments: extra options or response files are unverified.
     if (not compiler or compiler[-1].startswith(("-", "@"))
-            or any(Path(arg).name not in {"ccache", "sccache", "distcc", "icecc"} for arg in compiler[:-1])
+            or any(PurePosixPath(arg).name not in {"ccache", "sccache", "distcc", "icecc"} for arg in compiler[:-1])
             or timed[-len(suffix):] != suffix):
         raise ValueError("unexpected timed compile arguments; expected no execution counters")
     if (probe != compiler + COMPILE_FLAGS + ["-DCHAIN_PROBE"] + link_args + [str(work / "probe")]
@@ -100,7 +101,7 @@ def export(directory, destination):
     retained = ("chain.c", "probe.csv", "samples.csv")
     if not isinstance(hashes, dict) or any(
         not isinstance(hashes.get(name), str) or not re.fullmatch(r"[0-9a-f]{64}", hashes[name])
-        for name in (*retained, "probe", "bench")
+        for name in (*retained, "probe", "bench", "check", "bender", "libbender.a", "bender.h")
     ):
         raise ValueError("invalid artifact hashes")
     if hashes["probe"] == hashes["bench"]:

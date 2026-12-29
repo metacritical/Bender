@@ -154,6 +154,7 @@ make clean
 make -j6 NATIVE_EXECUTORS=1 all
 make NATIVE_EXECUTORS=1 test-wpo-global-call test-wpo-machine-c test-install-aot
 make NATIVE_EXECUTORS=1 bench-wpo-chain-vm ARGS="--out ../chain-control"
+python3 -B bench/wpo_chain_report.py ../chain-control ../chain.csv
 ```
 
 The last target reruns `test-wpo-chain-vm`'s linked checks and records
@@ -164,6 +165,10 @@ zero control entries and requires at least 99% successful arithmetic
 entries in each attached batch. `samples.csv` times the same work with
 those counters compiled out. Both use a single multiplication per leaf.
 Use a clean checkout and rebuild the in-tree runtime at the same revision.
+For offline export retain `chain.c`, `build.json`, `probe.csv` and
+`samples.csv` together. The exporter checks the recorded compiler commands,
+file hashes, analytical checksum and alternating order of all 12 pairs.
+Run `make test-wpo-chain-report` to check rejection of altered captures.
 
 ## Evidence and limits
 

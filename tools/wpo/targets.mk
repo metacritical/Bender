@@ -299,7 +299,12 @@ test-wpo-aot-arm64: $(NATIVE_TEST_RUNTIME)
 bench-wpo-aot-loops: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_aot_loops.py $(ARGS)
 
-.PHONY: test-wpo-chain-vm bench-wpo-chain-vm
+.PHONY: test-wpo-chain-report test-wpo-chain-vm bench-wpo-chain-vm
+test-wpo-chain-report:
+	$(PYTHON) -B test/wpo-chain-report.py
+
+test-parallel-group bench-wpo-chain-vm: test-wpo-chain-report
+
 test-wpo-chain-vm bench-wpo-chain-vm: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-chain-vm.py $(if $(filter bench-%,$@),--bench $(ARGS))

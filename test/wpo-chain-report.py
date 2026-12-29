@@ -123,6 +123,7 @@ class ChainReportTest(unittest.TestCase):
     def test_bad_identity_or_command_receipt(self):
         for reason, mutate in [
             ("revision/version", lambda r: r.update(version="1.0.0-012345678")),
+            ("artifact hashes", lambda r: r["sha256"].pop("libbender.a")),
             ("distinct", lambda r: r["sha256"].update(probe=r["sha256"]["bench"])),
             ("timed compile", lambda r: r["commands"][-6].insert(2, "-DCHAIN_PROBE=0")),
             ("timed compile", lambda r: r["commands"][-6].insert(2, "-DBENDER_CHAIN_HIT()=tick()")),
