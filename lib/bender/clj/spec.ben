@@ -7,6 +7,7 @@
 
 (import ./spec/regex :as regex)
 (def- registry-table @{})
+(def- contracts (table/weak-keys 0))
 (def- absent @[])
 (def- missing @[])
 (declare conform-value unform-value unform-node)
@@ -147,6 +148,14 @@
   (struct :op :tuple :specs (tuple/slice ss)
           :form (string "(s/tuple" (string/join (map |(string " " (describe-of $)) ss) "") ")")))
 
+(defn- tvec-kind? [kind] (or (= kind :s32) (= kind :f32) (= kind :f64)))
+
+(defn tvec
+  "Match a native typed vector with element kind :s32, :f32, or :f64."
+  [kind]
+  (assert (tvec-kind? kind) "s/tvec expects :s32, :f32, or :f64")
+  (struct :op :tvec :element-kind kind :form (string "(s/tvec :" kind ")")))
+
 (defn- norm-keywords [xs]
   (if (nil? xs) [] (tuple/slice (map normalize-name xs))))
 
@@ -184,6 +193,113 @@
   (or (and (struct? x) (not (nil? (get x :op))))
       (and (keyword? x) (not (nil? (get registry-table (normalize-name x)))))
       (predicate? x)))
+
+# --- function contracts ------------------------------------------------------
+
+(defn- fixed-arity [f]
+  (assert (function? f) "s/fdef expects fixed-arity Bender functions")
+  (def arity (disasm f :arity))
+  (assert (and (= arity (disasm f :min-arity) (disasm f :max-arity))
+               (not (disasm f :vararg)) (not (disasm f :structarg)))
+          "s/fdef does not support optional or variadic functions")
+  arity)
+
+(defn- contract-spec [x]
+  (def original (specify x))
+  (var node (resolve-spec original))
+  (assert (case (node :op)
+            :pred (predicate? (node :pred))
+            :tvec (tvec-kind? (node :element-kind))
+            (find |(= $ (node :op))
+                  [:cat :alt :star :plus :opt :and :or :nilable :coll-of :every :set
+                   :every-kv :tuple :keys]))
+          "s/fdef expects a valid Spec")
+  (when (= :ref (original :op))
+    # Preserve annotations on references, such as explicit test examples.
+    (eachp [field value] original
+      (unless (find |(= field $) [:op :name :form])
+        (set node (assoc node field value)))))
+  node)
+
+(defn- fixed-cat-part [unresolved seen]
+  (def node (contract-spec unresolved))
+  (def op (node :op))
+  (assert (not (find |(= op $) [:star :plus :opt])) "s/fdef expects a fixed s/cat")
+  (unless (or (= op :cat) (= op :alt)) (break [node 1]))
+  # Resolve refs in regex positions once so registering a new named spec
+  # cannot change the width of an existing contract.
+  (def name (when (= :ref (unresolved :op)) (unresolved :name)))
+  (when name
+    (assert (not (get seen name)) "cyclic regex argument Spec in s/fdef")
+    (put seen name true))
+  (def parts @[])
+  (def widths @[])
+  (assert (tuple? (node :parts)) "invalid s/cat or s/alt parts")
+  (each [tag child] (node :parts)
+    (def [part width] (fixed-cat-part child seen))
+    (array/push parts [tag part])
+    (array/push widths width))
+  (when name (put seen name nil))
+  (when (= op :alt)
+    (assert (and (not (empty? widths)) (all |(= $ (first widths)) widths))
+            "s/fdef expects a fixed s/cat"))
+  [(assoc node :parts (tuple/slice parts))
+   (if (= op :cat) (sum widths) (first widths))])
+
+(defn- contract-args [x arity]
+  (def args (contract-spec x))
+  (def [node width]
+    (case (args :op)
+      :cat (fixed-cat-part args @{})
+      :tuple (do (def elements (args :specs))
+                 (assert (tuple? elements) "invalid s/tuple elements")
+                 [(assoc args :specs (tuple/slice (map contract-spec elements))) (length elements)])
+      (error "s/fdef :args must be s/tuple or fixed s/cat")))
+  (assert (= width arity) "s/fdef argument Spec does not match function arity")
+  node)
+
+(defn- contract-effects [effects]
+  (assert (and (or (tuple? effects) (array? effects)) (all keyword? effects)
+               (= (length effects) (length (distinct effects))))
+          "s/fdef :effects must be a sequence of distinct keywords")
+  (tuple/slice effects))
+
+(defn fdef
+  "Register a contract for f by identity and return f. Requires :args and :ret;
+   optional :requires takes the raw argument tuple, and :ensures takes that
+   tuple and the result. :effects declares effect keywords. Registration
+   inspects metadata; calling f does not run contract checks."
+  [f & options]
+  (def arity (fixed-arity f))
+  (assert (nil? (get contracts f)) "s/fdef already declared for this function")
+  (assert (even? (length options)) "s/fdef expects keyword/value pairs")
+  (def fields @{})
+  (for i 0 (/ (length options) 2)
+    (def option (in options (* 2 i)))
+    (assert (find |(= option $) [:args :ret :requires :ensures :effects])
+            "unknown s/fdef option")
+    (assert (nil? (get fields option)) "duplicate s/fdef option")
+    (def value (in options (+ 1 (* 2 i))))
+    (assert (not (nil? value)) "s/fdef option value must not be nil")
+    (put fields option value))
+  (assert (and (fields :args) (fields :ret)) "s/fdef requires :args and :ret")
+  (def requires (fields :requires))
+  (def ensures (fields :ensures))
+  (unless (nil? requires)
+    (assert (= (fixed-arity requires) 1) "s/fdef :requires takes one argument"))
+  (unless (nil? ensures)
+    (assert (= (fixed-arity ensures) 2) "s/fdef :ensures takes two arguments"))
+  (def effects (fields :effects))
+  (put contracts f
+       (struct :args (contract-args (fields :args) arity) :ret (contract-spec (fields :ret))
+               :requires requires :ensures ensures
+               :effects (unless (nil? effects) (contract-effects effects))))
+  f)
+
+(defn contract
+  "Return the immutable contract registered for this function, or nil."
+  [f]
+  (when (function? f) (get contracts f)))
 
 # --- regex matching ----------------------------------------------------------
 
@@ -243,6 +359,9 @@
   (def resolved (or (resolve-spec spec) spec))
   (case (get resolved :op)
     :pred (if (pred-ok? (get resolved :pred) value) value invalid)
+    :tvec (if (and (= :core/tvec (type value))
+                   (= (resolved :element-kind) (tvec/kind value)))
+            value invalid)
     :cat (regex-top resolved value)
     :alt (regex-top resolved value)
     :star (regex-top resolved value)

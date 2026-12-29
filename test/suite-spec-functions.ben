@@ -1,0 +1,119 @@
+# AI-authored regressions for function contracts and typed-vector Specs.
+(import ./helper :prefix "" :exit true)
+(import ../lib/bender/clj/spec :as s :exit true)
+(import ../lib/bender/spec/tester :as t :exit true)
+(start-suite)
+
+(defn square [x] (* x x))
+(def bounded (t/integers -10 10))
+(def square-args (s/cat :x bounded))
+(defn needs-positive [[x]] (> x 0))
+(defn square-result [[x] result] (= result (* x x)))
+(def effects @[:pure])
+(def register s/fdef)
+(assert (and (function? register) (nil? (s/contract square))))
+(assert (= square (register square :args square-args :ret int?
+                            :requires needs-positive :ensures square-result :effects effects)))
+(def square-contract (s/contract square))
+(assert (struct? square-contract))
+(assert (= square-args (square-contract :args)))
+(assert (= int? (get-in square-contract [:ret :pred])))
+(assert (= needs-positive (square-contract :requires)))
+(assert (= square-result (square-contract :ensures)))
+(put effects 0 :mutated)
+(assert (= [:pure] (square-contract :effects)) "effects are immutable")
+(assert (= 121 (square -11)) "normal function calls do not check contracts")
+(assert-error "same function cannot be registered twice"
+  (s/fdef square :args square-args :ret string?))
+(assert (= square-contract (s/contract square)) "a rejected redefinition preserves the contract")
+
+(defn adder [n] (fn same-body [x] (+ x n)))
+(def plus-one (adder 1))
+(def other-plus-one (adder 1))
+(s/fdef plus-one :args (s/tuple int?) :ret int?)
+(gccollect)
+(assert (= :tuple (get-in (s/contract plus-one) [:args :op])))
+(assert (nil? (s/contract other-plus-one)) "another instance of the same closure has no contract")
+(assert (= 2 (other-plus-one 1)) "unannotated calls are unchanged")
+(s/fdef other-plus-one :args (s/tuple number?) :ret number?)
+(assert (not= (s/contract plus-one) (s/contract other-plus-one)))
+(assert (nil? ((s/contract plus-one) :effects)))
+(assert (nil? ((s/contract plus-one) :requires)))
+(assert (nil? ((s/contract plus-one) :ensures)))
+(assert (nil? (s/contract int?)))
+
+(def never-call (fn [] (error "target must not run")))
+(def never-check (fn [_] (error "callback or predicate must not run")))
+(def never-ensure (fn [_ _] (error "postcondition must not run")))
+(s/fdef never-call :args (s/cat) :ret never-check :requires never-check :ensures never-ensure)
+(assert (struct? (s/contract never-call)) "registration and inspection never invoke contract code")
+
+(s/def :contract-test/nested (s/cat :a int? :b int?))
+(def pair-target (fn [a b] [a b]))
+(s/fdef pair-target :args (s/cat :pair :contract-test/nested) :ret tuple?)
+(s/def :contract-test/nested (s/+ int?))
+(assert (s/valid? ((s/contract pair-target) :args) [1 2])
+        "rebinding a named regex cannot change a registered arity")
+(def choice-target (fn [x] x))
+(s/def :contract-test/text string?)
+(def text-examples (t/examples :contract-test/text ["a"]))
+(s/fdef choice-target :args (s/cat :choice (s/alt :int int? :text text-examples)) :ret int?)
+(assert (s/valid? ((s/contract choice-target) :args) ["a"]))
+(assert (= (text-examples :examples)
+           (get-in (s/contract choice-target) [:args :parts 0 1 :parts 1 1 :examples])))
+
+(defn unregistered [x] x)
+(s/def :contract-test/cycle (s/cat :cycle :contract-test/cycle))
+(each bad-options
+  [[:args (s/tuple int?)]
+   [:ret int?]
+   [:args (s/tuple int?) :ret]
+   [:args int? :ret int?]
+   [:args (s/tuple) :ret int?]
+   [:args (s/cat :a int? :b int?) :ret int?]
+   [:args (s/tuple int?) :args (s/tuple int?) :ret int?]
+   [:args (s/tuple int?) :ret 42]
+   [:args (s/tuple int?) :ret :contract-test/unregistered]
+   [:args (s/tuple int?) :ret {:op :unknown}]
+   [:args (s/tuple int?) :ret int? :unknown true]
+   [:args (s/tuple int?) :ret int? :requires nil]
+   [:args (s/tuple int?) :ret int? :requires 42]
+   [:args (s/tuple int?) :ret int? :requires (fn [_ _] true)]
+   [:args (s/tuple int?) :ret int? :ensures (fn [_] true)]
+   [:args (s/tuple int?) :ret int? :ensures (fn [_ &opt _] true)]
+   [:args (s/tuple int?) :ret int? :effects :pure]
+   [:args (s/tuple int?) :ret int? :effects [:pure 1]]
+   [:args (s/tuple int?) :ret int? :effects [:pure :pure]]
+   [:args (s/cat :x (s/? int?)) :ret int?]
+   [:args (s/cat :x (s/* int?)) :ret int?]
+   [:args (s/cat :x :contract-test/nested) :ret int?]
+   [:args :contract-test/cycle :ret int?]
+   [:args (s/cat :x (s/alt :a int? :b (s/cat :a int? :b int?))) :ret int?]]
+  (assert-error (string "reject malformed options: " (describe bad-options))
+    (apply s/fdef unregistered bad-options))
+  (assert (nil? (s/contract unregistered)) "rejected declaration leaves no partial contract"))
+
+(each invalid-target [int? 42 (fn [x &opt _] x) (fn [x & _] x) (fn [x &] x) (fn [x &named _] x)]
+  (assert-error "only fixed-arity Bender functions can have contracts"
+    (s/fdef invalid-target :args (s/tuple int?) :ret int?)))
+
+(each [kind vector-value] [[:s32 (int-array 0)] [:f32 (float-array 2)] [:f64 (double-array 2)]]
+  (def value-spec (s/tvec kind))
+  (assert (= :tvec (value-spec :op)))
+  (assert (= kind (value-spec :element-kind)))
+  (assert (= (string "(s/tvec :" kind ")") (s/describe value-spec)))
+  (assert (= vector-value (s/conform value-spec vector-value)))
+  (assert (= vector-value (s/unform value-spec vector-value)))
+  (assert (nil? (s/explain-data value-spec vector-value)))
+  (each other [nil 0 [] @[0] @{:element-kind kind} (short-array 1)
+               (tvec/new (if (= kind :s32) :f32 :s32) 1)]
+    (assert (not (s/valid? value-spec other)))
+    (assert (s/explain-data value-spec other))))
+(assert-error "unsupported vector element kind" (s/tvec :s64))
+(assert-error "kind must be a keyword" (s/tvec "s32"))
+(def vector-target (fn [v] v))
+(s/fdef vector-target :args (s/tuple (s/tvec :s32)) :ret (s/tvec :s32))
+(assert (= :s32 (get-in (s/contract vector-target) [:args :specs 0 :element-kind])))
+(assert (= :s32 (get-in (s/contract vector-target) [:ret :element-kind])))
+
+(end-suite)
