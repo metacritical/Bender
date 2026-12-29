@@ -16,6 +16,22 @@ Three choices answer different questions:
 
 ## Everyday commands
 
+To measure the speculative range guard correction separately from array
+induction, use a clean Apple Silicon checkout with Git history including
+`59b11d671`, Python 3 and Apple Clang. The AI-authored comparison uses
+one runtime and two private copies of the tools. Only the earlier copy of
+`native-loop-strip.ben` comes from history. Both builds disable array
+induction, PGO and the JIT. The runner checks generated C differences,
+normal and forced outputs, and alternates whole-process order over 12
+pairs. Workloads without changed sites remain unscored. The previous
+emitter is for measurement only: it can set extra FP exception flags.
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--out ../range-guards"
+```
+
 Examples assume `bender` is on `PATH`. From a checkout substitute
 `./build/bender`. Use `bender --help` for the
 general interface and `bender build --help` for the profile interface.

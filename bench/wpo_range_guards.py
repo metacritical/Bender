@@ -1,0 +1,129 @@
+"""AI-authored paired control for the speculative integer conversion fix."""
+import argparse
+import csv
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import statistics
+import subprocess
+import time
+
+from wpo_spec_layout import FORCED, GAME, ROOT, SIZES, checked_output
+
+
+BASE = "59b11d6718a9ba1be0d276eb8cb99cca72d8b820"
+EMITTER = "tools/native-loop-strip.ben"
+CLI = ROOT / "build/bender"
+HELPER = re.compile(rb"^#ifndef NXLS_SPEC_INTEGRAL\n.*?^#endif\n", re.M | re.S)
+GUARD = re.compile(rb"!nxls_spec_integral_\((nxls_d\d+_)\) \|\| (?=!nxls_inrange_\(\1,)")
+
+
+def git(*args):
+    return subprocess.check_output(["git", "-C", ROOT, *args])
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def compare(before, after):
+    """Only the integral test and its helper may change in generated C."""
+    clean, sites = GUARD.subn(b"", after)
+    if (b"/* array induction index */" in after or sites != after.count(b"!nxls_inrange_(")
+            or HELPER.sub(b"", clean) != HELPER.sub(b"", before)):
+        raise ValueError("unexpected difference outside speculative range guards")
+    return sites
+
+
+def run(out, name, env, revision):
+    source = GAME / (name + ".ben")
+    small, large = SIZES[name]
+    expected = {small: GAME / f"expected/{name}.{small}.out",
+                large: GAME / f"expected/perf/{name}.{large}.out"}
+    work = out / name
+    work.mkdir()
+    arms = ("previous", "corrected")
+    report = dict(source=digest(source), expected={n: digest(p) for n, p in expected.items()},
+                  builds={}, samples=[])
+
+    def launch(arm, n, extra=None):
+        start = time.perf_counter_ns()
+        result = subprocess.run([work / arm, str(n)], cwd=work, capture_output=True,
+                                env={**env, **(extra or {})}, timeout=120)
+        elapsed = time.perf_counter_ns() - start
+        checked_output(result, expected[n].read_bytes(), native=True)
+        return elapsed
+
+    code = {}
+    for arm in arms:
+        root = out / arm
+        command = [CLI, "build", source, "--wpo", "--no-incremental", "--no-jit",
+                   "--no-pgo", "-o", work / arm]
+        settings = dict(BENDER_TOOLS=str(root / "tools"), XDG_CACHE_HOME=str(root / "cache"))
+        with (work / (arm + ".log")).open("xb") as log:
+            subprocess.run(command, env={**env, **settings}, cwd=work, stdout=log,
+                           stderr=subprocess.STDOUT, check=True, timeout=240)
+        native = work / (arm + "-native") / "native.c"
+        code[arm] = native.read_bytes()
+        report["builds"][arm] = dict(binary=digest(work / arm), native=digest(native),
+                                      emitter=digest(root / EMITTER), command=list(map(str, command)))
+        launch(arm, small)
+        launch(arm, small, FORCED)
+        launch(arm, large)
+    sites = report["sites"] = compare(*(code[a] for a in arms))
+    if not sites:
+        print(name, "no speculative range sites; unscored", flush=True)
+        return report
+    for block in range(12):
+        for pos, arm in enumerate(arms if block % 2 == 0 else arms[::-1]):
+            report["samples"].append(dict(revision=revision, workload=name, n=large, sites=sites,
+                                          block=block + 1, position=pos + 1, arm=arm,
+                                          elapsed_ms=launch(arm, large) / 1e6))
+    samples = [[s["elapsed_ms"] for s in report["samples"] if s["arm"] == a] for a in arms]
+    report["wins"] = sum(b < a for a, b in zip(*samples))
+    report["median_ms"] = dict(zip(arms, map(statistics.median, samples)))
+    print(name, sites, report["median_ms"], "corrected wins", report["wins"], flush=True)
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, required=True)
+    out = parser.parse_args().out.resolve()
+    revision = git("rev-parse", "HEAD").decode().strip()
+    version = subprocess.check_output([CLI, "-v"], text=True).strip()
+    if (git("status", "--porcelain") or not revision.startswith(version.split("-")[-1])
+            or out == ROOT or ROOT in out.parents):
+        parser.error("requires a matching clean build and fresh external directory")
+    out.mkdir(parents=True)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_", "WPO_"))}
+    env.update(BENDER_NO_PROFILE="1", BENDER_JIT="off", BENDER_NUM_THREADS="1",
+               BENDER_PATH=str(ROOT / "lib"), LC_ALL="C")
+    for arm in ("previous", "corrected"):
+        root = out / arm
+        shutil.copytree(ROOT / "tools", root / "tools")
+        for sub in ("build", "lib", "src"):
+            (root / sub).symlink_to(ROOT / sub, target_is_directory=True)
+        (root / "cache").mkdir()
+    (out / "previous" / EMITTER).write_bytes(git("show", BASE + ":" + EMITTER))
+    report = dict(revision=revision, previous_emitter=BASE, compiler=version,
+                  cli=digest(CLI), library=digest(ROOT / "build/libbender.a"), workloads={})
+    for name in SIZES:
+        report["workloads"][name] = run(out, name, env, revision)
+    if digest(CLI) != report["cli"] or digest(ROOT / "build/libbender.a") != report["library"]:
+        raise ValueError("runtime changed during comparison")
+    rows = [s for item in report["workloads"].values() for s in item["samples"]]
+    (out / "results.json").write_text(json.dumps(report, indent=2) + "\n")
+    if not rows:
+        raise ValueError("no comparison exercised a changed emitter site")
+    with (out / "timings.csv").open("x", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+if __name__ == "__main__":
+    main()

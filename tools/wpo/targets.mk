@@ -97,6 +97,10 @@ bench-wpo-jit-modes: test-wpo-jit-report $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STAT
 bench-wpo-storage: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_storage.py $(ARGS)
 
+.PHONY: bench-wpo-range-guards
+bench-wpo-range-guards: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/wpo_range_guards.py $(ARGS)
+
 .PHONY: test-wpo-notes
 test-wpo-notes: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/wpo-notes.py
