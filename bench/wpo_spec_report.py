@@ -7,7 +7,7 @@ import statistics
 
 
 def export(directory, destination, storage=False, results=False, indices=False, variants=False,
-           reuse=False, induction=False, nested=False, forward=False, shadow=False):
+           reuse=False, induction=False, nested=False, forward=False, shadow=False, names=False):
     def read(path):
         return json.loads((directory / path).read_text())
 
@@ -32,6 +32,8 @@ def export(directory, destination, storage=False, results=False, indices=False, 
 
     if forward:
         forward_panel(build, panel)
+    elif names:
+        name_panels(build, read("names.json"), panel)
     elif results or variants:
         result_panels(build, read("results.json"), None if variants else read("forward.json"), panel)
     elif storage or indices or reuse or induction or nested or shadow:
@@ -64,6 +66,28 @@ def forward_panel(forward, panel):
     if forward["hits"] <= 0 or forward["misses"] < 0 or forward["hits"] + forward["misses"] != 400_000:
         raise ValueError("incomplete forwarding counts")
     paired("lexical-forward", 400_000, forward, 10, panel)
+
+
+def name_panels(build, run, panel):
+    native = run["native"]
+    panels = run["panels"]
+    if (run["revision"] != build["revision"] or run["compiler"] != build["compiler"]
+            or run["sha256"] != build["sha256"]["bender"] or run["iterations"] != 2_000_000
+            or native["enabled"] != run["probe"] or native["enabled"] == native["disabled"]
+            or native["absent"] != native["disabled"] or run["binaries"]["on"] == run["binaries"]["off"]
+            or set(panels) != {"valid", "range", "receiver", "result-f64", "result-array"}):
+        raise ValueError("inconsistent named Spec experiment")
+    for name, data in panels.items():
+        c = data["counts"]
+        strip = panels["result-f64" if name.startswith("result-") else "valid"]["strip"]
+        mismatch = name in ("receiver", "result-array")
+        if (any(type(v) is not int or v < 0 for v in c.values()) or data["strip"] != strip
+                or (mismatch and (not c["refused"] or c["exits"]))
+                or (not mismatch and not c["exits"])
+                or (name == "valid" and (not c["active"] or c["range-refused"] or c["generic-active"]))
+                or (name == "range" and (c["active"] or not c["range-refused"] or not c["generic-active"]))):
+            raise ValueError(f"inconsistent named Spec execution: {name}")
+        paired("spec-names-" + name, run["iterations"], data, 8, panel)
 
 
 def result_panels(build, returns, forward, panel):
@@ -174,6 +198,7 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--storage", action="store_true")
     group.add_argument("--results", action="store_true")
+    group.add_argument("--names", action="store_true")
     group.add_argument("--forward", action="store_true")
     group.add_argument("--indices", action="store_true")
     group.add_argument("--reuse", action="store_true")

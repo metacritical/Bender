@@ -1,0 +1,16 @@
+# AI-authored: native replacement must respect identity even with no
+# eligible Spec candidates or recognized WPO import alias.
+(import bender.clj.spec :prefix "contract-")
+(defn identity-leaf [x] x)
+(defn precondition [xs] (= 1 (length xs)))
+(defn postcondition [xs x] (= x (in xs 0)))
+(def alias1 identity-leaf)
+(def alias2 alias1)
+(def pre precondition)
+(def post postcondition)
+(contract-fdef alias2 :args (contract-tuple int?) :ret int? :requires pre :ensures post)
+(def metadata (contract-contract identity-leaf))
+(assert (= precondition (metadata :requires)))
+(assert (= postcondition (metadata :ensures)))
+(assert (and (precondition [42]) (postcondition [42] 42)))
+(print (identity-leaf 42))

@@ -229,10 +229,11 @@ The compiler follows at most 16 earlier declarations per reference.
 It skips ambiguous registrations, computed names and unproven `s/cat`
 field widths. Prefer `s/tuple` for a mix of named fields and predicates.
 Independent of inference, native application builds retain the Bender
-function for a directly named top-level `s/fdef` target and its named
-`:requires` and `:ensures` callbacks. A C wrapper would lose the identity
-and arity that registration needs. Indirect registrations through macros
-or aliases are outside this check.
+function for a visible top-level `s/fdef` target and its named
+`:requires` and `:ensures` callbacks, including simple aliases and custom
+import prefixes. A C wrapper would lose the identity and arity that
+registration needs. Macro-generated registrations and computed function
+values are outside this check.
 
 To check the collector and linked fallback on Apple Silicon with Apple
 Clang and Python 3:
@@ -241,6 +242,15 @@ Clang and Python 3:
 make clean
 make -j6 NATIVE_EXECUTORS=1 all
 make NATIVE_EXECUTORS=1 test-wpo-spec-names
+```
+
+To compare two million updates with name resolution off and on, use
+fresh output paths. The clean runner checks the VM result and compares
+generated C between the instrumented and timed builds before timing:
+
+```sh
+python3 -B test/wpo-spec-clean.py --names --measure --out ../named-run
+python3 -B bench/wpo_spec_report.py --names ../named-run ../named.csv
 ```
 
 ## Reproduce the checks

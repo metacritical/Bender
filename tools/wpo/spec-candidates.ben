@@ -100,7 +100,7 @@
         (put scope :opaque true))
       # The registry is shared across imports. A computed write in any
       # scanned unit makes all name-derived nominations ambiguous.
-      (when (has-value? '[use merge-module eval eval-string defglobal] head) (break false))
+      (when (has-value? '[use merge-module eval eval-string defglobal require] head) (break false))
       (when (if (= depth 0)
               (if (has-value? binding-ops head) (not (symbol? (get form 1)))))
         (put scope :opaque true))

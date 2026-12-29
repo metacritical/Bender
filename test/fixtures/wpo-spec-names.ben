@@ -53,21 +53,22 @@
   (assert (= kind (if (= :core/tvec (type v)) (tvec/kind v) (type v))))
   (print i " " (in v 2)))
 
-(defn check-bump [v key]
-  (print (bump v key 128) " " (in v key)))
+(def size (scan-number (get (dyn :args) 2 "128")))
+(defn check-bump [v key n]
+  (print (bump v key n) " " (in v key)))
 
 (assert (= :value (predicate-control :value)))
 (assert (= 1 (literal-control (tvec/from :f64 [0]))))
 (case (in (dyn :args) 1)
-  "valid" (check-bump (tvec/from :f64 [0 0 0 0 0]) 2)
-  "range" (check-bump (tvec/from :f64 [0 0 0 0 0]) 4)
-  "receiver" (check-bump @[0 0 0 0 0] 2)
+  "valid" (check-bump (tvec/from :f64 [0 0 0 0 0]) 2 size)
+  "range" (check-bump (tvec/from :f64 [0 0 0 0 0]) 4 size)
+  "receiver" (check-bump @[0 0 0 0 0] 2 size)
   "invalid" (do
     (def v (tvec/from :f64 [0 0 0 0 0]))
     (def [ok message] (protect (bump v 0.5 1)))
     (assert (and (not ok) (string? message)))
     (print message)
     (print (string/format "%j" (tvec/to-tuple v))))
-  "result-f64" (update-result :f64 128)
-  "result-array" (update-result :array 128)
+  "result-f64" (update-result :f64 size)
+  "result-array" (update-result :array size)
   (error "unknown named Spec case"))

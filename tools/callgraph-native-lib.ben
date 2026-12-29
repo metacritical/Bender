@@ -29,11 +29,14 @@
 # can only prevent replacement; no import or predicate is evaluated.
 (defn- contract-bindings [forms]
   (def keep @{})
+  (def aliases @{})
   (var i 0)
   (while (< i (length forms))
     (def form (forms i))
     (def head (if (tuple? form) (get form 0)))
-    (if (if (symbol? head) (if (= 'fdef head) true (string/has-suffix? "/fdef" (string head))))
+    # A custom import prefix can be an arbitrary string. A suffix match
+    # on an unrelated call can only leave that target boxed.
+    (if (if (symbol? head) (string/has-suffix? "fdef" (string head)))
       (do
         (def target (get form 1))
         (if (symbol? target) (put keep (string target) true))
@@ -43,7 +46,24 @@
           (if (if (symbol? callback) (has-value? [:requires :ensures] (form j)))
             (put keep (string callback) true))
           (+= j 2))))
+    (when (if (has-value? '[def def- var var- set] head)
+            (if (symbol? (get form 1)) (symbol? (last form))))
+      (def name (string (form 1)))
+      (if (not (aliases name)) (put aliases name @[]))
+      (array/push (aliases name) (string (last form))))
     (++ i))
+  # Retain all possible targets of a visible alias, including rebinding.
+  # Mark on enqueue so each alias edge is considered at most once.
+  (def work (keys keep))
+  (while (pos? (length work))
+    (def targets (get aliases (array/pop work) []))
+    (var j 0)
+    (while (< j (length targets))
+      (def target (targets j))
+      (unless (keep target)
+        (put keep target true)
+        (array/push work target))
+      (++ j)))
   keep)
 
 # AI-authored: true when mkimage will keep the boxed original of kernel
