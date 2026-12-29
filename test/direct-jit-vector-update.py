@@ -26,7 +26,7 @@ def run(vm, case, hard_off=False, fixture=FIXTURE, args=(), **controls):
 
 def check(vm):
     admitted = ("f64", "f32", "array", "source", "unsigned-index", "break", "refuse-warm",
-                "saved-pc", "quantum")
+                "saved-pc", "quantum", "switch")
     refused = ("float-rounding", "float-fractional", "int-vector", "weak-array", "fractional-bound",
                "infinite-value", "profile")
     for case in (*admitted, *refused):
@@ -36,6 +36,8 @@ def check(vm):
         assert counts is not None, (case, actual.stderr)
         if case in admitted:
             assert counts[1] > 0, (case, actual.stderr)
+            if case == "switch":
+                assert counts[1] == 6147 - 256 + 3 * 10, actual.stderr
         else:
             assert counts == (0, 0), (case, actual.stderr)
         print(f"{case}: {counts[0]} entries, {counts[1]} iterations")

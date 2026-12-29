@@ -108,6 +108,19 @@ int main(void) {
            frame[5].number == -16640.0 && cell->u64 == frame[5].u64);
     *view.quantum = 0;
 
+    /* Observe the last writes before the VM's next comparison overwrites
+     * the condition slot. It may be recycled for either temporary. */
+    for (unsigned cond = 4; cond <= 5; ++cond) {
+        memcpy(changed, words, sizeof words);
+        changed[0] = WORD(JOP_LESS_THAN, cond, 2u, 1u);
+        changed[1] = WORD(JOP_JUMP_IF_NOT, cond, 6u, 0u);
+        frame[2] = *cell = bender_wrap_integer(0);
+        for (unsigned i = 1; i < AJ_HOT; ++i) refused(changed, frame, cell, sizeof *cell);
+        assert(enter(changed, frame) == AJ_VECTOR_UPDATE_DISTANCE);
+        assert(frame[4].number == -16256 && frame[5].number == -16384);
+        assert(cell->u64 == frame[5].u64);
+    }
+
     bender_gcunroot(boxed);
     bender_deinit();
     puts("vector update guards and poll accounting agree");

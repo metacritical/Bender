@@ -243,6 +243,11 @@ static __attribute__((noinline)) int aj_counted_prepare(const uint32_t *w, unsig
     }
     void *data;
     unsigned format;
+    /* No executable allocation when the linked VM cannot provide polls. */
+    if (kind == AJ_LOOP_VECTOR_UPDATE) {
+        BenderNativePollView view;
+        if (!bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION, sizeof view, &view)) return 0;
+    }
     if (p->refused || !aj_loop_trips(p, frame, kind, &data, &format) ||
         !aj_hot(++p->calls, AJ_HOT, 2, slots, 0, n, w)) return 0;
     unsigned empty = AJ_EMPTY;

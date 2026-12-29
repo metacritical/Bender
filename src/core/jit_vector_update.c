@@ -8,6 +8,7 @@
 #if defined(BENDER_JIT_LOOP_PROBE) && defined(__APPLE__) && defined(BENDER_DIRECT_ARM64) && defined(__clang__)
 #ifndef BENDER_AMALG
 #include "state.h"
+#include "util.h"
 #include "execmem.h"
 #include "gc.h"
 #include "gc_fast.h"
@@ -19,9 +20,13 @@ extern BENDER_API const BenderAbstractType bender_tvec_type;
 volatile BenderAtomicInt bender_jit_vector_update_enabled;
 
 BENDER_API void bender_auto_jit_enable_vector_update(int (*owner)(BenderFuncDef *, Bender *)) {
+#if BENDER_GC_PRESSURE_ORACLE
+    (void)owner;
+#else
     if (owner && bender_vm.auto_jit_entry == owner && bender_vm.auto_jit_loop &&
         bender_execmem_permitted())
         bender_atomic_store_release(&bender_jit_vector_update_enabled, 1);
+#endif
 }
 
 /* The caller borrows one checked cell only until its next VM dispatch.

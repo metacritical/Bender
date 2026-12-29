@@ -33,6 +33,14 @@
   "f64" (show kernel (tvec/from :f64 [9 9 -0.1]) 6147 -0.0 2)
   "f32" (show kernel (tvec/from :f32 [9 9 -0.0]) 6147 0 2)
   "array" (show kernel @[9 9 -0.1] 6147 0 2)
+  "switch" (do
+    (def a @[9 9 0])
+    (show kernel a 6147 0 2)
+    (show kernel (double-array [9 9 0.25]) 11 0 2)
+    (show kernel (float-array [9 9 7]) 11 0 2)
+    (put a 65535 0)
+    (show kernel a 11 0 2)
+    (assert (= 6158 (in a 2))))
   "source" (source-update (tvec/from :f64 [9 9 -0.1]) 6147)
   "unsigned-index" (do
     (def v (array/new-filled 256 101.25))
