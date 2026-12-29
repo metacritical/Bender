@@ -7,7 +7,7 @@ import statistics
 
 
 def export(directory, destination, storage=False, results=False, indices=False, variants=False,
-           reuse=False, induction=False):
+           reuse=False, induction=False, nested=False):
     def read(path):
         return json.loads((directory / path).read_text())
 
@@ -32,8 +32,9 @@ def export(directory, destination, storage=False, results=False, indices=False, 
 
     if results or variants:
         result_panels(build, read("results.json"), None if variants else read("forward.json"), panel)
-    elif storage or indices or reuse or induction:
-        extra = "VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else "INDUCTION" if induction else None
+    elif storage or indices or reuse or induction or nested:
+        extra = ("VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else
+                 "NESTED_INDUCTION" if nested else "INDUCTION" if induction else None)
         storage_panels(build, read("storage/results.json"), panel, extra)
     else:
         layout_panels(build, read("layout/results.json"), read("guard.json"), read("signed.json"), panel)
@@ -95,7 +96,7 @@ def storage_panels(build, report, panel, extra=None):
         raise ValueError("storage run used a different compiler")
     experiments = (("fannkuch", "S32_FLOW"), ("nbody", "F64_FLOW"), ("k-nucleotide", "TABLE_REUSE"))
     if extra:
-        experiments = (("fannkuch" if extra == "INDUCTION" else "nbody", extra),)
+        experiments = (("fannkuch" if extra in ("INDUCTION", "NESTED_INDUCTION") else "nbody", extra),)
     for name, switch in experiments:
         data = report["workloads"][name]
         first = "native" if name == "k-nucleotide" else "ordinary"
@@ -103,6 +104,10 @@ def storage_panels(build, report, panel, extra=None):
         builds = data["builds"]
         key = "BENDER_WPO_" + switch
         shared = {"BENDER_WPO_" + ("S32_FLOW" if name == "fannkuch" else "F64_FLOW"): "1"} if extra else {}
+        if extra == "NESTED_INDUCTION":
+            shared["BENDER_WPO_INDUCTION"] = "1"
+            if data["probe"] != "nested induction indices":
+                raise ValueError("missing inner-loop evidence")
         if (set(data["median_ms"]) != set(arms) or data["events"] <= 0
                 or builds["on-probe"]["native"] != builds["on"]["native"]
                 or builds["on"]["source"] != builds["off"]["source"]
@@ -157,6 +162,7 @@ if __name__ == "__main__":
     group.add_argument("--indices", action="store_true")
     group.add_argument("--reuse", action="store_true")
     group.add_argument("--induction", action="store_true")
+    group.add_argument("--nested", action="store_true")
     group.add_argument("--variants", action="store_true")
     args = parser.parse_args()
     export(**vars(args))

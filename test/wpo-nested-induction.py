@@ -98,6 +98,16 @@ def qualify(work, baseline):
         assert regular.stdout == expected
         events = re.findall(rb"^typed-nested-strip: inducted=(\d+)$", regular.stderr, re.M)
         assert bool(sum(map(int, events))) == bool(enabled), regular.stderr.decode()
+        for refill in ("0", "1"):
+            scheduled = run(exe, "refill", BENDER_QUANTUM_REFILL=refill, BENDER_SCHED_FAIRTICK="0")
+            assert scheduled.stdout == b"refill ok\n" + expected, scheduled.stdout
+            if enabled:
+                grants, = re.findall(rb"^typed-nested-strip: refills=(\d+)$", scheduled.stderr, re.M)
+                assert bool(int(grants)) == (refill == "1"), scheduled.stderr
+                if refill == "1":
+                    total, = re.findall(rb"^typed-nested-strip: inducted=(\d+)$", scheduled.stderr, re.M)
+                    assert int(total) - sum(map(int, events)) == 8192, scheduled.stderr
+                print("nested refill", refill, "grants", int(grants))
         for name in (shift, mixed):
             assert re.search(rf"loop-strip-probe {name} refused=\d+ exits=[1-9]\d*",
                              regular.stderr.decode()), regular.stderr.decode()

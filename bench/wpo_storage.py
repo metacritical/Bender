@@ -23,14 +23,14 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def measure(work, name, verify, indices=False, reuse=False, induction=False):
+def measure(work, name, verify, indices=False, reuse=False, induction=False, nested=False):
     work.mkdir()
     table = name == "k-nucleotide"
     small, large = (1000, 400000) if table else SIZES[name]
     original = GAME / f"{name}.ben"
     controlled = original if table else work / "typed.ben"
     switch = "BENDER_WPO_" + ("VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else
-                              "INDUCTION" if induction else SWITCHES[name])
+                              "NESTED_INDUCTION" if nested else "INDUCTION" if induction else SWITCHES[name])
     if table:
         write_verified_stdin(work / "input.fa")
     else:
@@ -57,8 +57,10 @@ def measure(work, name, verify, indices=False, reuse=False, induction=False):
         settings = {switch: str(int(arm == "on"))}
         if (indices or reuse) and arm in ("off", "on"):
             settings["BENDER_WPO_F64_FLOW"] = "1"
-        if induction and arm in ("off", "on"):
+        if (induction or nested) and arm in ("off", "on"):
             settings["BENDER_WPO_S32_FLOW"] = "1"
+            if nested:
+                settings["BENDER_WPO_INDUCTION"] = "1"
         if arm == "c":
             cmd = [cc, *C_FLAGS, src, "-o", target, "-lm"]
         elif probe:
@@ -82,8 +84,8 @@ def measure(work, name, verify, indices=False, reuse=False, induction=False):
             code = generated.read_text()
             marker = {"fannkuch": "int32_t nxls_raw_", "nbody": "->foreign_nan || !",
                       "k-nucleotide": "if (bender_native_table_get_reuse("}[name]
-            if induction:
-                marker = "/* s32 induction index */"
+            if induction or nested:
+                marker = "/* nested s32 induction index */" if nested else "/* s32 induction index */"
                 if ("int32_t nxls_raw_" in code) != (arm in ("off", "on")):
                     raise ValueError(f"{name}/{arm}: wrong signed-vector flow selection")
             if indices or reuse:
@@ -112,6 +114,8 @@ def measure(work, name, verify, indices=False, reuse=False, induction=False):
                 raise ValueError(f"{name}: probe result differs")
             if table:
                 return result.stderr.splitlines().count(b"wpo-table-reuse committed")
+            if nested:
+                return sum(map(int, re.findall(rb"^typed-nested-strip: inducted=(\d+)$", result.stderr, re.M)))
             if induction or reuse:
                 counts = re.findall(rb"^typed-strip: reused=(\d+) inducted=(\d+)$", result.stderr, re.M)
                 return sum(int(row[int(induction)]) for row in counts)
@@ -145,7 +149,8 @@ def measure(work, name, verify, indices=False, reuse=False, induction=False):
             for rotation in (order, order[::-1]):
                 blocks.append({a: launch(a, large) for a in rotation})
     result = dict(small=small, large=large, builds=builds, checks={n: digest(f) for n, f in expected.items()},
-                  probe="reused loads" if reuse else "induction indices" if induction else
+                  probe="nested induction indices" if nested else
+                  "reused loads" if reuse else "induction indices" if induction else
                   "committed stores" if table else "speculative strip entries", events=events,
                   blocks_ms=blocks, median_ms={a: statistics.median(b[a] for b in blocks) for a in arms}
                   if blocks else {}, wins=sum(b["on"] < b["off"] for b in blocks))
@@ -164,10 +169,11 @@ def main():
                         help="compare N-body index lowering with F64 flow on in both typed arms")
     special.add_argument("--reuse", action="store_true", help="compare N-body guarded f64 load reuse")
     special.add_argument("--induction", action="store_true", help="compare Fannkuch S32 induction checks")
+    special.add_argument("--nested", action="store_true", help="isolate inner-loop S32 induction")
     parser.add_argument("--verify-only", action="store_true")
     args = parser.parse_args()
-    if args.indices or args.reuse or args.induction:
-        case = "fannkuch" if args.induction else "nbody"
+    if args.indices or args.reuse or args.induction or args.nested:
+        case = "fannkuch" if args.induction or args.nested else "nbody"
         if args.only and args.only != case:
             parser.error(f"this control only applies to {case}")
         args.only = case
@@ -183,7 +189,7 @@ def main():
                   workloads={})
     for name in ([args.only] if args.only else SWITCHES):
         report["workloads"][name] = measure(out / name, name, args.verify_only,
-                                           args.indices, args.reuse, args.induction)
+                                           args.indices, args.reuse, args.induction, args.nested)
         (out / "results.json").write_text(json.dumps(report, indent=2) + "\n")
 
 

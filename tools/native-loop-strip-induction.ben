@@ -186,7 +186,10 @@
     (while (< i (length hs))
       (def h (hs i))
       (def l ((p :inner) h))
-      (def entry (inner-entry p h l))
+      # Fresh entry duplicates the header test. A backward false edge
+      # might be another loop's latch with its own unique cold label.
+      (def exits ((rows (+ h 1)) :successors))
+      (def entry (if (= 2 (length exits)) (if (> (exits 1) l) (inner-entry p h l))))
       (when entry
         # At this compare both operand locals are numeric in both strip
         # passes; unlike the outer guard, neither need be an entry argument.

@@ -628,6 +628,8 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (out "bender_native_view_consume(&nxls_view_, nxls_done_);")
   (out "if (bender_native_view_poll(&nxls_view_)) {")
   (emit-expiry out p (nest/interrupt-code b) b)
+  (if (get-in p [:nested-induction :headers t])
+    (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n  ++nxls_nested_refills_;\n#endif"))
   (out "}")
   (out "NXLS_RETIRE(" (string b) ");")
   (emit-reserve out p t t)

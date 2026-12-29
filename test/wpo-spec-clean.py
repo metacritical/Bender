@@ -20,6 +20,7 @@ def main():
     mode.add_argument("--indices", action="store_true", help="qualify vector indices and isolate their N-body cost")
     mode.add_argument("--reuse", action="store_true", help="qualify guarded f64 load reuse")
     mode.add_argument("--induction", action="store_true", help="qualify guarded S32 induction ranges")
+    mode.add_argument("--nested", action="store_true", help="qualify nested S32 induction")
     mode.add_argument("--variants", action="store_true", help="compare single and multiple receiver layouts")
     parser.add_argument("--only", choices=("fannkuch", "nbody", "k-nucleotide"))
     args = parser.parse_args()
@@ -67,8 +68,9 @@ def main():
             make("test-wpo-vector-variants", 'ARGS=--results "$$SPEC_RESULTS/results.json"')
         else:
             make("test-wpo-vector-variants")
-    elif args.indices or args.reuse or args.induction:
+    elif args.indices or args.reuse or args.induction or args.nested:
         target, flag = (("vector-index", "indices") if args.indices else
+                        ("nested-induction", "nested") if args.nested else
                         ("vector-reuse", "reuse") if args.reuse else ("induction", "induction"))
         make("test-wpo-" + target)
         make("bench-wpo-storage", 'ARGS=--out "$$SPEC_RESULTS/storage" --' + flag + verify)

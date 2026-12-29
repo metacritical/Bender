@@ -53,6 +53,7 @@ static void replay(BenderFunction *fn, double low, double high, int rounds,
         BenderSignal vm = resume(fibers[0], &x, budget);
         int flags = fetestexcept(FE_ALL_EXCEPT);
         int remaining = bender_vm.quantum_remaining;
+        if (vm == BENDER_SIGNAL_ERROR) bender_gcroot(x);
         assert(bender_native_register(fn, &SHIFT_CODE));
         BenderSignal native = resume(fibers[1], &y, budget);
         assert(vm == native && flags == fetestexcept(FE_ALL_EXCEPT));
@@ -61,6 +62,7 @@ static void replay(BenderFunction *fn, double low, double high, int rounds,
         if (vm != BENDER_SIGNAL_INTERRUPT) {
             assert(vm == expected);
             assert(vm == BENDER_SIGNAL_OK ? bender_u64(x) == bender_u64(y) : bender_equals(x, y));
+            if (vm == BENDER_SIGNAL_ERROR) bender_gcunroot(x);
             break;
         }
         assert(++turns < 500);
@@ -73,6 +75,7 @@ static void replay(BenderFunction *fn, double low, double high, int rounds,
             if (bender_u64(boxed) == bender_u64(vec[0])) boxed = vec[1];
             assert(bender_u64(boxed) == bender_u64(linked));
         }
+        bender_collect();
     }
     if (expected_hits >= 0) assert(hits() - start == (NESTED ? (unsigned long)expected_hits : 0));
     for (int side = 0; side < 2; side++) {

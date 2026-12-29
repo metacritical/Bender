@@ -55,6 +55,11 @@ test-wpo-vector-reuse test-wpo-induction: test-%: $(NATIVE_TEST_RUNTIME) $(BENDE
 	$(BENDER_TARGET) --no-jit test/suite-$*.ben
 	CC='$(HOSTCC)' $(PYTHON) -B test/$*.py $(ARGS)
 
+.PHONY: test-wpo-nested-induction
+test-wpo-nested-induction: $(NATIVE_TEST_RUNTIME)
+	$(BENDER_TARGET) --no-jit test/suite-wpo-induction.ben
+	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-nested-induction.py $(ARGS)
+
 .PHONY: bench-wpo-storage
 .PHONY: bench-wpo-jit-modes test-wpo-jit-report
 test-wpo-jit-report:

@@ -140,9 +140,10 @@ static void __attribute__((destructor)) nxls_typed_report_(void) {
   (if nested-induction-on
     (out ``
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
-static unsigned long nxls_nested_inducted_;
+static unsigned long nxls_nested_inducted_, nxls_nested_refills_;
 static void __attribute__((destructor)) nxls_nested_induction_report_(void) {
     fprintf(stderr, "typed-nested-strip: inducted=%lu\n", nxls_nested_inducted_);
+    fprintf(stderr, "typed-nested-strip: refills=%lu\n", nxls_nested_refills_);
 }
 #endif
 ``))

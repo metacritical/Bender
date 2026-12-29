@@ -74,11 +74,20 @@ and only if the source and intervening destinations have distinct owning
 blocks. Aliases and borrowed storage take the checked load. The original
 poll charges and recovery slots remain in both paths.
 
+`BENDER_WPO_NESTED_INDUCTION=1` independently selects eligible inner
+loops in a native strip. Each new invocation checks both live endpoints
+after its first successful comparison. A failed check resumes at the
+first body instruction. The AI-authored Fannkuch control keeps S32
+flow and the outer induction switch on in both typed builds. It requires
+successful inner-loop accesses in a separate probe before taking timings.
+
 On macOS ARM64 with Apple Clang and Python 3, use fresh output directories:
 
 ```sh
 python3 -B test/wpo-spec-clean.py --induction --measure --out ../induction-run
 python3 -B bench/wpo_spec_report.py --induction ../induction-run ../induction.csv
+python3 -B test/wpo-spec-clean.py --nested --measure --out ../nested-run
+python3 -B bench/wpo_spec_report.py --nested ../nested-run ../nested.csv
 python3 -B test/wpo-spec-clean.py --reuse --measure --out ../reuse-run
 python3 -B bench/wpo_spec_report.py --reuse ../reuse-run ../reuse.csv
 ```
