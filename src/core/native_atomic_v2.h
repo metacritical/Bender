@@ -2,27 +2,17 @@
 #ifndef BENDER_NATIVE_ATOMIC_V2_H
 #define BENDER_NATIVE_ATOMIC_V2_H
 #ifdef BENDER_NATIVE_EXECUTORS
-#if defined(_MSC_VER)
-#include <windows.h>
-static size_t nv2_count_load(size_t *p) { return *(volatile size_t *)p; }
-static void nv2_count_add(size_t *p) {
-#ifdef _WIN64
-    InterlockedIncrement64((volatile LONG64 *)p);
-#else
-    InterlockedIncrement((volatile LONG *)p);
+#ifndef BENDER_AMALG
+#include "platform_atomic.h"
 #endif
+static size_t nv2_count_load(size_t *p) {
+    return bender_atomic_size_load(p, RELAXED);
+}
+static void nv2_count_add(size_t *p) {
+    (void)bender_atomic_size_fetch_add(p, 1, RELAXED);
 }
 static void nv2_count_sub(size_t *p) {
-#ifdef _WIN64
-    InterlockedDecrement64((volatile LONG64 *)p);
-#else
-    InterlockedDecrement((volatile LONG *)p);
-#endif
+    (void)bender_atomic_size_fetch_add(p, (size_t)-1, RELAXED);
 }
-#else
-static size_t nv2_count_load(size_t *p) { return __atomic_load_n(p, __ATOMIC_RELAXED); }
-static void nv2_count_add(size_t *p) { (void)__atomic_fetch_add(p, 1, __ATOMIC_RELAXED); }
-static void nv2_count_sub(size_t *p) { (void)__atomic_fetch_sub(p, 1, __ATOMIC_RELAXED); }
-#endif
 #endif
 #endif

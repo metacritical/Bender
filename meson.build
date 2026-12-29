@@ -34,7 +34,9 @@ native_cc = meson.get_compiler('c', native : true)
 if cc.get_id() == 'msvc'
   add_project_arguments('/std:c11', language : 'c', native : false)
 endif
-if meson.is_cross_build() and native_cc.get_id() == 'msvc'
+# bender-boot is a native:true target even in a non-cross build. Meson
+# keeps its project arguments separate from the host runtime's arguments.
+if native_cc.get_id() == 'msvc'
   add_project_arguments('/std:c11', language : 'c', native : true)
 endif
 
@@ -436,10 +438,11 @@ bender_boot = executable('bender-boot', core_src, boot_src, native_win64_context
 # Build bender.c
 benderc = custom_target('benderc',
   input : [bender_boot, 'src/boot/boot.ben'],
-  depend_files : ['src/core/native_binding_v2.inc', 'src/core/native_registry_v2.h',
+  depend_files : ['src/core/platform_atomic.h', 'src/core/native_binding_v2.inc', 'src/core/native_registry_v2.h',
                   'src/core/native_recovery_v2.inc', 'src/core/native_frame_v2.inc', 'src/core/native_atomic_v2.h', 'src/core/native_activation_v2.h',
                   'src/core/ev_turn_body.inc', 'src/core/ev_root_driver.inc',
                   'src/core/parse_dispatch.inc',
+                  'src/core/proc_lane_lifecycle.h', 'src/core/marsh_claims.h', 'src/core/proc.h',
                    'src/boot/module-namespaces.ben',
                    'src/clj/core.ben', 'src/clj/maps.ben', 'src/clj/colls.ben', 'src/clj/lazy.ben',
                    'src/clj/prelude.ben', 'lib/bender/clj/base.ben', 'lib/bender/clj/collections.ben',
@@ -566,6 +569,9 @@ docs = custom_target('docs',
   command : [bender_nativeclient, '@INPUT@'])
 
 # Tests
+if get_option('single_threaded') and get_option('reduced_os')
+  test('minimal-runtime', bender_nativeclient, args : files('test/minimal-runtime.ben'))
+endif
 test_files = [
   'test/suite-array.ben',
   'test/suite-asm.ben',

@@ -215,6 +215,7 @@ BENDERGC_PRIVATE void bender_stamp_log_end(size_t start) {
 
 BENDERGC_PRIVATE void bender_gc_epoch_next(void) {
     bender_gc_epoch = (bender_gc_epoch % 15) + 1;
+#ifdef BENDER_EV
     /* Re-base the proc-chain depth for a fresh, non-nested collection.
      * bender_procat_mark balances its own ++/--, but a longjmp out of the
      * mark phase (bender_env_maybe_detach allocates, and an allocation
@@ -225,6 +226,7 @@ BENDERGC_PRIVATE void bender_gc_epoch_next(void) {
      * marking, so a nested collection correctly leaves the outer walk's
      * depth alone. */
     if (!bender_vm.gc_mark_phase) bender_proc_mark_depth = 0;
+#endif
     /* Threaded-abstract visit cycle (Erlang-parity residual O(n) fix):
      * this function runs exactly once at the start of EVERY collection
      * (fiber minor, proc minor, global minor, full major), so bumping

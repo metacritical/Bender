@@ -680,7 +680,6 @@ recur:
     /* Pending-registration reverse edge: parked fibers pin their
      * channels (see bender_ev_chanpends_mark). */
     bender_ev_chanpends_mark(fiber);
-#endif
 
     /* Supervisor channel: fibers hold their sup channel outside any
      * Bender-visible value once wired (proc spawn, ev/go and tasklet
@@ -695,6 +694,7 @@ recur:
      * first full collect after the fiber dies. */
     if (NULL != fiber->supervisor_channel)
         bender_mark(bender_wrap_abstract(fiber->supervisor_channel));
+#endif
 
     /* Explicit tail recursion */
     if (fiber->child) {

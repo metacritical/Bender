@@ -24,7 +24,10 @@ src/core/ev.c:1 a threaded channel (bender_chan_inflight_release)
 src/core/proc.c:6 a lane ctl channel and proc mailbox/supervisor channels (known core types)
 '
 
-actual=$(grep -rc 'bender_abstract_head(' src --include='*.c' --include='*.h' --include='*.inc' \
+# BusyBox grep has no --include. /dev/null keeps the filename on the last
+# batch even when find passes just one file.
+actual=$(find src -type f \( -name '*.c' -o -name '*.h' -o -name '*.inc' \) \
+    -exec grep -c 'bender_abstract_head(' /dev/null {} + \
     | grep -v ':0$' | grep -v '^src/core/linalg_native_gen.c:' | sort)
 tools=$(grep -rl 'bender_abstract_head(' tools 2>/dev/null || true)
 expected=$(printf '%s\n' "$allowed" | sed -n 's/^\(src\/[^ ]*:[0-9]*\) .*/\1/p' | sort)

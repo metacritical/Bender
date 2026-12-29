@@ -21,6 +21,10 @@
 #endif
 
 static volatile BenderAtomicInt execmem_forbidden;
+#ifdef BENDER_EV
+/* Keep the teardown state available in standalone execmem builds. */
+BENDER_THREAD_LOCAL int bender_explicit_deinit;
+#endif
 #ifdef BENDER_DIRECT_JIT
 typedef int (*BJEntry)(BenderFuncDef *, Bender *);
 static BJEntry execmem_compiler;
@@ -45,18 +49,21 @@ int bender_execmem_permitted(void) {
 }
 
 void bender_execmem_init_vm(void) {
+    bender_vm.auto_jit_entry = NULL;
 #ifdef BENDER_JIT_LOOP_PROBE
     bender_vm.auto_jit_loop = NULL;
 #endif
 #ifdef BENDER_DIRECT_JIT
-    bender_vm.auto_jit_entry = bender_atomic_load(&execmem_forbidden) ? NULL :
-                               __atomic_load_n(&execmem_compiler, __ATOMIC_ACQUIRE);
+#ifdef BENDER_EV
+    /* A teardown callback must not reload the process-wide hooks. */
+    if (bender_explicit_deinit) return;
+#endif
+    if (!bender_atomic_load(&execmem_forbidden))
+        bender_vm.auto_jit_entry = __atomic_load_n(&execmem_compiler, __ATOMIC_ACQUIRE);
 #ifdef BENDER_JIT_LOOP_PROBE
     if (bender_vm.auto_jit_entry)
         bender_vm.auto_jit_loop = __atomic_load_n(&execmem_loop, __ATOMIC_ACQUIRE);
 #endif
-#else
-    bender_vm.auto_jit_entry = NULL;
 #endif
 }
 
@@ -238,6 +245,9 @@ BENDER_API int bender_auto_jit_callee_ok(BenderFiber *fiber, BenderFunction *cal
  * require it, even when runtime options skip JIT startup for a particular run. */
 BENDER_API int bender_auto_jit_bind_direct(BenderBuildConfig c, size_t def_size, size_t pc_offset,
                                           int (*entry)(BenderFuncDef *, Bender *)) {
+#ifdef BENDER_EV
+    if (bender_explicit_deinit) return 0;
+#endif
     if (entry && bender_execmem_permitted() && c.major == BENDER_VERSION_MAJOR &&
         c.minor == BENDER_VERSION_MINOR && c.patch == BENDER_VERSION_PATCH &&
         c.bits == BENDER_CURRENT_CONFIG_BITS && def_size == sizeof(BenderFuncDef) &&

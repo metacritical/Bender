@@ -1,0 +1,116 @@
+(os/setenv "BENDER_SPAWN_BATCH" "16")
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def ready (ev/thread-chan 1))
+(def release (ev/thread-chan 1))
+(def real-worker (dyn :proc-lane-worker))
+(def root-env (fiber/getenv (fiber/root)))
+(defn gated-worker [launch]
+  (when (pos? (launch 1))
+    (ev/give ready (launch 0))
+    (ev/take release))
+  (real-worker launch))
+(defn start-gated-lane []
+  (put root-env :proc-lane-worker gated-worker)
+  (proc/lanes-start 1)
+  (put root-env :proc-lane-worker real-worker)
+  (ev/with-deadline 5 (ev/take ready)))
+(defn assert-closed [action]
+  (def [ok err] (protect (action)))
+  (assert (and (not ok) (= "cannot write to closed channel" err))))
+
+(def closed (start-gated-lane))
+(def replies (ev/thread-chan 1))
+(def committed (proc/spawn (fn [] (ev/give replies (proc/recv)))))
+(assert (proc/try-send committed :accepted) "the route flushes the spawn before forwarding")
+(def committed-depth (ev/count closed))
+(def rejected (proc/spawn (fn [] (proc/recv))))
+(assert (= committed-depth (ev/count closed)) "the second spawn is still staged")
+(ev/chan-close closed)
+
+(def fence (ev/thread-chan 1))
+(ev/give fence :unrelated)
+(assert (= :unrelated (ev/take fence)) "flushing the rejected batch does not fail an unrelated write")
+(assert (not (proc/alive? rejected)) "the rejected batch releases its PID reservations")
+(assert (proc/alive? committed) "the accepted spawn keeps its PID")
+(assert-closed |(proc/send committed :late))
+(assert-closed |(proc/try-send committed :late))
+(assert-closed |(proc/kill committed :late))
+(assert-closed |(ev/give closed [:pull]))
+(assert-closed |(ev/try-give closed [:pull]))
+(ev/give release true)
+(assert (= :accepted (ev/with-deadline 5 (ev/take replies)))
+        "closing the control preserves the accepted spawn and forward")
+(proc/lanes-stop)
+
+# Keep the worker from consuming its PID while a foreign VM routes across
+# stop. The producer releases the dispatcher after it sees unpublication.
+(def retiring (start-gated-lane))
+(def target (proc/spawn (fn [] (proc/recv))))
+(def target-pid (proc/pid target))
+(def sending (ev/thread-chan 1))
+(def result (ev/thread-chan 1))
+(ev/thread (fn []
+             (def [ok value]
+               (protect
+                 (proc/send target :first)
+                 (ev/give sending true)
+                 (while (proc/alive? target)
+                   (proc/send target :racing)
+                   (proc/try-send target-pid :racing)
+                   (proc/kill target :racing)
+                   (ev/sleep 0.001))
+                 [(= target (proc/send target :late))
+                  (proc/try-send target-pid :late)
+                  (= target (proc/kill target :late))]))
+             (ev/give release true)
+             (ev/give result [ok value]))
+           nil :n)
+(ev/with-deadline 5 (ev/take sending))
+(proc/lanes-stop)
+(assert (deep= [true [true true true]] (ev/with-deadline 5 (ev/take result)))
+        "routed operations across retirement use dead-target semantics")
+(assert-closed |(ev/try-give retiring [:pull]))
+
+# A kill through an old PID tuple returns without awaiting the writer.
+# Consuming that message must not wake the sender on its next wait.
+(def legacy (ev/chan 0))
+(def gate (ev/chan 1))
+(def wake (ev/chan 1))
+(ev/go (fn []
+         (proc/kill [:pid 999 7 legacy] :legacy)
+         (ev/give wake (ev/take gate))))
+(ev/sleep 0.01)
+(assert (= [:kill 7 :legacy] (ev/with-deadline 5 (ev/take legacy))))
+(ev/sleep 0.01)
+(assert (zero? (ev/count wake)) "kill left no parked writer")
+(ev/give gate :release)
+(assert (= :release (ev/with-deadline 5 (ev/take wake))))
+(ev/chan-close legacy)
+(assert-closed |(proc/kill [:pid 999 7 legacy] :late))
+
+# AI-authored: a caller-supplied channel is not a supervisor. Resolve it
+# from the shared environment so strict spawn cannot copy it at launch.
+(import ../examples/proc :as procx)
+(let [shared (table/getproto (curenv))
+      report (ev/thread-chan 1)]
+  (each capacity [0 1]
+    (def plain (ev/chan capacity))
+    (put shared :test-legacy-kill plain)
+    # Observe the process exit directly. protect would allocate the message
+    # on a nested fiber rather than in the isolated process body.
+    (def p (proc/spawn-isolated
+             (fn []
+               (def ctl (get (table/getproto (curenv)) :test-legacy-kill))
+               (proc/kill [:pid 999 7 ctl] @{:reason :private})
+               :done)))
+    (procx/monitor-chan p :kill-result report)
+    (def down (ev/with-deadline 5 (ev/take report)))
+    (assert (and (= :down (down 0)) (string? (down 2))
+                 (string/has-prefix? "strict proc value escaping" (down 2)))
+            (string "legacy kill checks heap isolation: " (down 2)))
+    (put shared :test-legacy-kill nil)
+    (assert (zero? (ev/count plain)) "a refused kill queues nothing")))
+
+(end-suite)

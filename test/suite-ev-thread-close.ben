@@ -1,0 +1,63 @@
+# AI-authored regression for closing parked threaded channel operations.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn close-on-thread [chan]
+  (ev/thread (fn [ch] (ev/chan-close ch)) chan))
+
+(defn check-close [where close-channel operation wait-on choice?]
+  (def chan (ev/thread-chan 0))
+  (def done (ev/chan 1))
+  (def waiter (ev/go (fn [] (ev/give done (wait-on chan)))))
+  (def result
+    (ev/with-deadline 5
+      # An already closed channel never exercises the pending notification.
+      (while (not= :suspended (fiber/status waiter))
+        (ev/sleep 0.001))
+      (close-channel chan)
+      (ev/take done)))
+  (assert (= (when choice? [:close chan]) result)
+          (string where " close wakes a parked " operation)))
+
+(each [where close-channel] [[:same-vm ev/chan-close] [:other-vm close-on-thread]]
+  (check-close where close-channel "read-select" |(ev/select $) true)
+  (check-close where close-channel "write-select" |(ev/select [$ :value]) true)
+  (check-close where close-channel "take" ev/take false)
+  (check-close where close-channel "give" |(ev/give $ :value) false))
+
+(defn check-close-burst []
+  # Duplicate clauses create enough pending notifications to fill the pipe
+  # without needing a separate fiber for each notification. The first
+  # notification wins each select; the rest must release only their own roots.
+  (def writer-count (if (= :linux (os/which)) 384 32))
+  (def clause-count 128)
+  (def chan (ev/thread-chan 0))
+  (def clauses (seq [_ :range [0 clause-count]] [chan 1]))
+  (def done (ev/chan writer-count))
+  (for i 0 writer-count
+    (ev/go (fn [] (ev/give done [i (apply ev/select clauses)])))
+    (while (< (ev/count chan) (* (inc i) clause-count))
+      (ev/sleep 0.001)))
+  (close-on-thread chan)
+  (for i 0 writer-count
+    # The worker posts in pending-queue order, and the receiver schedules
+    # in that same order despite duplicate clauses and pipe backpressure.
+    (assert (= [i [:close chan]] (ev/take done))
+            (string "foreign close wakes writer " i " in queue order"))))
+
+# A fresh process is needed because BENDER_P2_WAKE is read once. A parent
+# deadline bounds the regression even if the child's event loop deadlocks.
+(when (has-value? [:linux :macos] (os/which))
+  (if (= "1" (os/getenv "BENDER_TEST_CLOSE_BURST"))
+    (check-close-burst)
+    (let [run (filter next (string/split " " (os/getenv "SUBRUN" "")))
+          child (os/spawn [#@run (dyn *executable*) (dyn :current-file)] :ep
+                          (merge @{} (os/environ)
+                                 {"BENDER_TEST_CLOSE_BURST" "1" "BENDER_P2_WAKE" "0"}))
+          waited (protect (ev/with-deadline 60 (os/proc-wait child)))]
+      # The original wait still owns the child after cancellation.
+      (unless (waited 0) (protect (os/proc-kill child)))
+      (assert (= [true 0] waited)
+              (string "foreign close over a full self-pipe exits cleanly: " (describe waited))))))
+
+(end-suite)

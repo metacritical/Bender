@@ -259,6 +259,14 @@ else ifeq ($(UNAME), Linux)
 	LINUX_TARGET:=$(shell $(CC) -dumpmachine 2>/dev/null)
 ifneq ($(filter arm%,$(filter-out arm64%,$(LINUX_TARGET))),)
 	CLIBS+=-latomic
+	# GCC 15 / binutils 2.46 double-count the VM's TLS offset in ARM
+	# local-dynamic relocations in PIC amalgamations. Use glibc's TLS
+	# descriptors when supported. Keep dynamic loading available.
+ifneq ($(findstring linux-gnueabi,$(LINUX_TARGET)),)
+	ARM_TLS_FLAGS:=$(shell $(CC) -mtls-dialect=gnu2 -x c -c /dev/null -o /dev/null 2>/dev/null && echo -mtls-dialect=gnu2)
+	BOOT_CFLAGS+=$(ARM_TLS_FLAGS)
+	BUILD_CFLAGS+=$(ARM_TLS_FLAGS)
+endif
 endif
 ifneq ($(filter s390%,$(LINUX_TARGET)),)
 	# musl exposes ucontext_t under X/Open in strict C99, including in
@@ -334,6 +342,7 @@ BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-nat
 
 BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training_vm.inc src/core/linalg_rt.h src/core/linalg_metal.h src/core/linalg_ane.h src/core/tvec.h src/core/tvec_layout.h src/core/num_kind.h src/core/tvec_load.h src/core/tvec_store.h src/core/tvec_index.h src/core/tvec_inline.h src/core/tvec_foreign.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_record.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
                    src/core/bender-features.h \
+                   src/core/platform_atomic.h \
 					src/core/buffer_bulk.h \
 					src/core/gc_fast.h \
 					src/core/gc_gen_barrier.h \
@@ -593,7 +602,9 @@ build/.amalgamation-mode: amalgamation-mode-check
 # Now the reason we bootstrap in the first place
 build/core/gc_nursery.boot.o build/core/gc_nursery.bin.o: src/core/gc_nursery_walk.c src/core/gc_nursery_census.c
 build/core/ev.boot.o build/core/ev.bin.o: $(BENDER_EV_TURN_INCLUDES)
-build/c/bender.c: $(BENDER_EV_TURN_INCLUDES)
+build/c/bender.c: $(BENDER_EV_TURN_INCLUDES) src/core/platform_atomic.h
+build/core/proc.boot.o build/core/proc.bin.o build/c/bender.c: src/core/proc_lane_lifecycle.h src/core/marsh_claims.h src/core/proc.h
+build/core/marsh.boot.o build/core/marsh.bin.o: src/core/marsh_claims.h
 build/core/parse.boot.o build/core/parse.bin.o build/c/bender.c: src/core/parse_dispatch.inc
 build/c/bender.c: $(LINALG_SOURCES) $(CLJ_SOURCES) src/core/linalg_native_gen.c src/core/gc_nursery_ticket.h src/core/gc_nursery_unlisted.c src/core/gc_nursery_lifecycle.h src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h src/core/gc_slab_classes.h $(BENDER_BOOT) src/boot/boot.ben src/boot/module-namespaces.ben src/core/native_activation_v2.c src/core/native_atomic_v2.h src/core/native_activation_v2.h src/core/native_registry_v2.h src/core/native_registry_v2.c src/core/native_binding_v2.inc src/core/native_frame_v2.inc src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
 	$(RUN) $(BENDER_BOOT) $(BENDER_BOOT_FLAGS) > $@
@@ -796,6 +807,15 @@ $(BENDER_VM_STATIC_LIBRARY): $(BENDER_CLI_OBJECTS) $(BENDER_TARGET_OBJECTS) $(BE
 ##### Testing #####
 ###################
 
+.PHONY: test-minimal-runtime
+test-minimal-runtime:
+	@set -e; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+	meson setup "$$dir" --buildtype=release -Dsingle_threaded=true -Dnanbox=false \
+		-Ddynamic_modules=false -Ddocstrings=false -Dnet=false -Dsourcemaps=false \
+		-Dpeg=false -Dassembler=false -Dint_types=false -Dreduced_os=true -Dffi=false; \
+	ninja -C "$$dir" -t clean; ninja -C "$$dir"; \
+	meson test -C "$$dir" --print-errorlogs minimal-runtime
+
 # Testing assumes HOSTCC=CC
 
 TEST_SCRIPTS=$(wildcard test/suite*.ben)
@@ -896,6 +916,14 @@ test-parallel-group: test-idiomatic-runner test-panel-pgo
 .PHONY: test-lane-stop
 test-lane-stop: $(BENDER_TARGET)
 	sh test/suite-lane-stop-straggler.sh
+
+.PHONY: test-lane-ownership test-lane-jit-teardown
+test-lane-ownership: LANE_TEST_FLAGS=-DBENDER_CALLPROF -DBENDER_CALLPROF_TEST
+test-lane-jit-teardown: LANE_TEST_FLAGS=-DBENDER_LANE_REQUIRE_JIT
+test-lane-ownership test-lane-jit-teardown: $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) $(LANE_TEST_FLAGS) -UNDEBUG -Isrc/core \
+		test/c/test-lane-ownership.c $(BENDER_STATIC_LIBRARY) $(LDFLAGS) $(CLIBS) -o build/test-lane-ownership
+	BENDER_LANES=0 BENDER_NO_PROFILE=1 $(PYTHON) -c 'import subprocess; subprocess.run(["./build/test-lane-ownership"], check=True, timeout=35)'
 
 # Full default/off/explicit lane matrix, with per-process watchdogs and logs.
 # Select a fresh evidence directory on each run.
@@ -1093,7 +1121,14 @@ test-number-locale: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)
 test-fork-signals: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)
 	$(HOSTCC) $(BUILD_CFLAGS) -Ibuild -Isrc/include -Isrc/core $(LDFLAGS) \
 		test/c/test-fork-signals.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-fork-signals
-	BENDER_LANES=0 $(RUN) ./build/test-fork-signals
+	BENDER_LANES=0 BENDER_P2_WAKE=1 $(RUN) ./build/test-fork-signals
+	BENDER_LANES=0 BENDER_P2_WAKE=0 $(RUN) ./build/test-fork-signals
+
+.PHONY: test-ev-selfpipe-saturation
+test-ev-selfpipe-saturation: $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) -Ibuild -Isrc/include -Isrc/core $(LDFLAGS) \
+		test/c/test-ev-selfpipe-saturation.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-ev-selfpipe-saturation
+	BENDER_LANES=0 $(RUN) ./build/test-ev-selfpipe-saturation
 
 # AI-authored parked CALL argument marshal regression.
 .PHONY: test-fiber-pending-marshal
@@ -1692,6 +1727,15 @@ test-force:
 
 # AI-authored: AOT suites link the runtime even when the CLI is already
 # built. Sibling prerequisites of test-parallel-group can run concurrently.
+ifneq ($(MINGW_COMPILER),)
+build/windows-test-timeout.exe: test/c/windows-test-timeout.c
+	@mkdir -p build
+	$(HOSTCC) $(BUILD_CFLAGS) $< -o $@
+build/test-proc-map-saturated.exe: test/c/test-proc-map-saturated.c $(BENDER_STATIC_LIBRARY) src/core/platform_atomic.h
+	$(HOSTCC) $(BUILD_CFLAGS) $< $(BENDER_STATIC_LIBRARY) $(CLIBS) -o $@
+$(TEST_LOG_DIR)/test/suite-lane-stop-wake.ben.log: build/windows-test-timeout.exe
+$(TEST_LOG_DIR)/test/suite-proc-map-saturated.ben.log: build/windows-test-timeout.exe build/test-proc-map-saturated.exe
+endif
 $(TEST_LOG_DIR)/test/%.log: test/% $(BENDER_TARGET) test-force | $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
 	@sh test/run-logged.sh test/$* $@ $(RUN) ./$(BENDER_TARGET) test/$*
 

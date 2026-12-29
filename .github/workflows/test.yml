@@ -8,7 +8,7 @@ permissions:
 jobs:
   release:
     if: github.event_name == 'push' && github.repository == 'metacritical/Bender' && github.ref == 'refs/heads/master'
-    needs: [test-posix, test-native-regressions, test-posix-sanitizers, test-windows, test-windows-sanitizers, test-windows-min, test-mingw, test-mingw-linux, test-arm-linux, test-s390x-linux, test-cosmo]
+    needs: [test-posix, test-native-regressions, test-posix-sanitizers, test-windows, test-windows-atomic-x86, test-windows-sanitizers, test-windows-min, test-mingw, test-mingw-linux, test-arm-linux, test-s390x-linux, test-cosmo]
     permissions:
       contents: write
       pages: write
@@ -100,6 +100,20 @@ jobs:
       - name: Test the project
         run: make test
 
+  test-windows-atomic-x86:
+    name: MSVC x86 atomic widths and pointer publication
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@master
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+      - shell: cmd
+        run: |
+          cl /nologo /std:c11 /O2 /W3 /Isrc\include /Isrc\conf test\c\msvc-atomics.c
+          if errorlevel 1 exit /b 1
+          msvc-atomics.exe
+
   test-windows:
     name: Build and test on Windows
     strategy:
@@ -114,6 +128,12 @@ jobs:
       - name: Compile the public Win64 fiber context header
         shell: cmd
         run: cl /nologo /Zs /Isrc\include /Isrc\conf test\c\windows-fiber-context.c
+      - name: Check MSVC atomic counters and pointer publication
+        shell: cmd
+        run: |
+          cl /nologo /std:c11 /O2 /W3 /Isrc\include /Isrc\conf test\c\msvc-atomics.c
+          if errorlevel 1 exit /b 1
+          msvc-atomics.exe
       - name: Build the project
         shell: cmd
         run: build_win
@@ -169,8 +189,10 @@ jobs:
         shell: cmd
         run: |
           meson setup build_meson_min --buildtype=release -Dsingle_threaded=true -Dnanbox=false -Ddynamic_modules=false -Ddocstrings=false -Dnet=false -Dsourcemaps=false -Dpeg=false -Dassembler=false -Dint_types=false -Dreduced_os=true -Dffi=false
-          cd build_meson_min
-          ninja
+          if errorlevel 1 exit /b 1
+          ninja -C build_meson_min
+          if errorlevel 1 exit /b 1
+          meson test -C build_meson_min --print-errorlogs minimal-runtime
 
   test-mingw:
     name: Build on Windows with Mingw
@@ -214,9 +236,17 @@ jobs:
           sudo apt-get install libstdc++6:i386 libgcc-s1:i386
           sudo apt-get install gcc-mingw-w64-x86-64-win32 wine wine32 wine64
       - name: Compile the project
+        id: mingw-build
         run: make clean && make CC=x86_64-w64-mingw32-gcc LD=x86_64-w64-mingw32-gcc UNAME=MINGW RUN=wine
+      - name: Emit, cross-link, and run AOT images
+        run: sh test/wine-aot-smoke.sh x86_64-w64-mingw32-gcc
       - name: Test the project
-        run: make test CC=x86_64-w64-mingw32-gcc LD=x86_64-w64-mingw32-gcc UNAME=MINGW RUN="sh test/run-wine.sh" VERBOSE=1
+        if: ${{ !cancelled() && steps.mingw-build.outcome == 'success' }}
+        env:
+          BENDER_TEST_WINE_HOST_CC: "1"
+        run: |
+          echo "::notice title=Wine AOT coverage::The multiseed suite checks nested C emission and profile merging. PGO transaction and release checks require a compiler callable from the Windows process; this job provides a Linux-hosted MinGW compiler."
+          make -k test CC=x86_64-w64-mingw32-gcc LD=x86_64-w64-mingw32-gcc UNAME=MINGW RUN="sh test/run-wine.sh" VERBOSE=1
 
   test-arm-linux:
     name: Build and test ARM32 cross compilation
