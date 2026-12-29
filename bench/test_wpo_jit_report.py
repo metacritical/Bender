@@ -1,7 +1,7 @@
 """AI-authored offline negative checks for the six-mode execution gates."""
 import unittest
 
-from wpo_jit_report import MODES, rows
+from wpo_jit_report import MODES, PAIRS, rows
 
 
 class Evidence(unittest.TestCase):
@@ -16,6 +16,7 @@ class Evidence(unittest.TestCase):
         self.probes = {k: dict(entries=2, compiled=1, records=1, matches=1, seeded=2)
                        for k in (*MODES, "joint") if "+jit" in k or k == "joint"}
         self.panel = dict(args=["10"], blocks_ms=times, diagnostic_ms=dict(times[0]),
+                          wins={f"{a} vs {b}": 0 for a, b in PAIRS},
                           median_ms=dict(times[0]), work=self.work, probes=self.probes, unscored={})
         case = dict(builds=builds, joint_training=dict(records=1), panels={"sample": self.panel})
         self.report = dict(verified=True, compiler="1.0.0-aaaaaaaaa", revision="a" * 40,
@@ -29,6 +30,16 @@ class Evidence(unittest.TestCase):
     def test_guard_exit_after_tick(self):
         self.work["static"].update(native_entries=1, native_ops=1, retired=0)
         with self.assertRaisesRegex(ValueError, "scoring"):
+            list(rows(self.report))
+
+    def test_invalid_native_counter(self):
+        self.work["trained"]["branch_hits"] = -1
+        with self.assertRaisesRegex(ValueError, "native counters"):
+            list(rows(self.report))
+
+    def test_incorrect_paired_wins(self):
+        self.panel["wins"]["vm+jit vs vm"] = 1
+        with self.assertRaisesRegex(ValueError, "paired wins"):
             list(rows(self.report))
 
     def test_joint_counters(self):
@@ -46,6 +57,9 @@ class Evidence(unittest.TestCase):
             list(rows(self.report))
         self.panel["unscored"]["vm+jit+pgo"] = "no seeded entries"
         del self.panel["median_ms"]["vm+jit+pgo"]
+        with self.assertRaisesRegex(ValueError, "paired wins"):
+            list(rows(self.report))
+        del self.panel["wins"]["vm+jit+pgo vs vm+jit"]
         samples = list(rows(self.report))
         self.assertEqual(len(samples), 36)
         self.assertEqual(sum(bool(row[8]) for row in samples), 6)

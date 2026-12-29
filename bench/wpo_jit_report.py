@@ -8,6 +8,8 @@ import statistics
 
 
 MODES = ("vm", "vm+jit", "vm+jit+pgo", "native+wpo", "native+wpo+pgo", "native+wpo+pgo+jit")
+PAIRS = (("vm+jit", "vm"), ("vm+jit+pgo", "vm+jit"), ("native+wpo", "vm+jit"),
+         ("native+wpo+pgo", "native+wpo"), ("native+wpo+pgo+jit", "native+wpo+pgo"))
 HEADER = ("revision", "case", "layout", "args", "block", "position", "mode", "elapsed_ms",
           "unscored_reason", "native_observations", "native_probe_entries", "jit_probe_entries",
           "jit_probe_compiled", "jit_probe_compile_ns", "jit_warmup_matches",
@@ -50,6 +52,7 @@ def rows(report):
             for i, block in enumerate(blocks):
                 if list(block) != [MODES[(i + x) % 6] for x in (0, 1, 5, 2, 4, 3)]:
                     raise ValueError(f"{layout}: order mismatch in block {i + 1}")
+            qualified = set()
             for mode in MODES:
                 times = [b[mode] for b in blocks]
                 if (not all(0 < t < float("inf") for t in times)
@@ -65,8 +68,12 @@ def rows(report):
                     validate_jit(jit, f"{layout}/{mode}", builds[label]["records"] if "+pgo" in mode else None)
                 if combined:
                     validate_jit(joint, f"{layout}/joint", case["joint_training"]["records"])
-                if work and work["branch_hits"] and not builds[label]["branch_sites"]:
-                    raise ValueError(f"{layout}/{mode}: branch work without emitted hints")
+                if work:
+                    if any(type(work[k]) is not int or work[k] < 0 for k in (
+                            "native_entries", "native_ops", "retired", "branch_hits")):
+                        raise ValueError(f"{layout}/{mode}: invalid native counters")
+                    if work["branch_hits"] and not builds[label]["branch_sites"]:
+                        raise ValueError(f"{layout}/{mode}: branch work without emitted hints")
                 if combined and (case["joint_training"]["records"] != joint["records"]
                                  or joint["records"] != jit["records"]):
                     raise ValueError(f"{layout}/{mode}: inconsistent joint training")
@@ -79,6 +86,8 @@ def rows(report):
                 if (bool(reason) == scored or (mode in data["median_ms"]) != scored
                         or (scored and data["median_ms"][mode] != statistics.median(times))):
                     raise ValueError(f"{layout}/{mode}: inconsistent scoring")
+                if scored:
+                    qualified.add(mode)
                 for i, ms in enumerate(times):
                     yield (rev, workload, layout if workload == "update" else "",
                            " ".join(data["args"]) or "stdin:" + str(max(map(int, case["stdin"]))),
@@ -86,7 +95,13 @@ def rows(report):
                            evidence if label == "trained" else "", work.get("native_entries", ""),
                            jit.get("entries", ""), jit.get("compiled", ""), jit.get("compile-ns", ""),
                            jit.get("matches", ""), jit.get("seeded", ""), work.get("native_ops", ""),
-                           work.get("branch_hits", ""), joint.get("entries", ""), work.get("retired", ""))
+                            work.get("branch_hits", ""), joint.get("entries", ""), work.get("retired", ""))
+            if set(data["median_ms"]) != qualified or set(data["unscored"]) != set(MODES) - qualified:
+                raise ValueError(f"{layout}: unexpected scoring labels")
+            expected = {f"{a} vs {b}": sum(row[a] < row[b] for row in blocks)
+                        for a, b in PAIRS if a in qualified and b in qualified}
+            if data["wins"] != expected:
+                raise ValueError(f"{layout}: inconsistent paired wins")
 
 
 def main():
