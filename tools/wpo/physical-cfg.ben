@@ -42,7 +42,21 @@
                 :after (tuple #@(map output (or (ins :fixed-defs) []))))
     (assoc base :scalar
            (checked (scan/rewrite allocation (map |($ :id) (ins :uses))
-                                  (get-in ins [:defs 0 :id]))))))
+                                   (get-in ins [:defs 0 :id]))))))
+
+(defn assign
+  `Assign homes and rewrite operands of an already verified, lowered CFG.
+   Consumers checking an existing plan must use fresh liveness.`
+  [lowered target slots &opt budget]
+  (def cfg (lowered :cfg))
+  (def allocation (checked (scan/allocate (intervals (lowered :liveness) slots) target budget)))
+  (defn assign-block [block]
+    (defn assign-ins [ins]
+      (physical allocation (dissoc ins :inputs :outputs :parallel :before :after :scalar)))
+    (assoc block :instructions (tuple #@(map assign-ins (block :instructions)))))
+  (assoc lowered :allocation allocation
+                 :register-budget (table/to-struct (merge @{} (or budget {})))
+                 :cfg (assoc cfg :blocks (tuple #@(map assign-block (cfg :blocks))))))
 
 (defn plan
   `Lower and allocate a verified graph. Supply the machine/lower storage
@@ -52,14 +66,5 @@
    aliases and cycles, reserve outgoing argument space separately from
    spills, and publish the scanned frame before any safepoint.`
   [graph storage options target slots &opt budget]
-  (try
-    (do
-      (def lowered (checked (machine/lower graph storage options)))
-      (def cfg (lowered :cfg))
-      (def live (lowered :liveness))
-      (def allocation (checked (scan/allocate (intervals live slots) target budget)))
-      (defn assign [block]
-        (assoc block :instructions (tuple #@(map |(physical allocation $) (block :instructions)))))
-      (assoc lowered :allocation allocation
-                     :cfg (assoc cfg :blocks (tuple #@(map assign (cfg :blocks))))))
+  (try (assign (checked (machine/lower graph storage options)) target slots budget)
     ([why] {:ok false :reason (if (keyword? why) why :physical-cfg)})))

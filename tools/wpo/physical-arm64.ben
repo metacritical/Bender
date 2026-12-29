@@ -1,0 +1,153 @@
+# AI-authored guarded AArch64 backend for scalar physical-cfg plans.
+(import ./physical-arm64-asm :as asm)
+(import ./physical-cfg :as physical)
+(import ./early-machine-c :as c)
+(import ./early-machine-c-check :as check)
+(import ./early-machine-contract :as contract)
+(import ./early-machine-live :as live)
+
+(def- need contract/need)
+(def- identifier (peg/compile '(* "bender_ssa_arm64" (any (+ :a :d "_")) -1)))
+
+(def- preamble ``
+#include <bender.h>
+#include <float.h>
+#include <stdint.h>
+
+#if defined(__clang__) && defined(__aarch64__) && !defined(__arm64e__) && \
+    (defined(__APPLE__) || defined(__ELF__)) && defined(BENDER_NANBOX_64) && \
+    !defined(BENDER_BIG_ENDIAN) && UINTPTR_MAX == UINT64_MAX && \
+    FLT_EVAL_METHOD == 0 && FLT_RADIX == 2 && DBL_MANT_DIG == 53 && \
+    DBL_MAX_EXP == 1024 && DBL_MIN_EXP == -1021
+#define SSA_ARM64_SUPPORTED 1
+#endif
+``)
+
+(def- platform-checks ``
+#if defined(SSA_ARM64_SUPPORTED)
+#if defined(__FAST_MATH__) || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__)
+#error The AArch64 scalar region requires strict floating-point semantics
+#endif
+_Static_assert(sizeof(double) == 8 && sizeof(Bender) == 8, "scalar region word size");
+_Static_assert(BENDER_NANBOX_TAGBITS == UINT64_C(0xffff800000000000) &&
+               bender_nanbox_tag(BENDER_NIL) == UINT64_C(0xfff8800000000000) &&
+               bender_nanbox_tag(BENDER_BOOLEAN) == UINT64_C(0xfff9000000000000),
+               "scalar region NANBOX64 ABI");
+``)
+
+(defn- call-arg [kind i]
+  (if (= :number kind)
+    (string "argv[" i "].number")
+    (string "argv[" i "].u64")))
+
+(defn- guarded-unit [export body args assembly]
+  (def text @"")
+  (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
+  (out preamble)
+  (out c/context-c)
+  (out platform-checks)
+  # The raw body and its labels are local to this translation unit/object.
+  # One exported entry is available, with the same call shape as the C backend.
+  (out "__asm__(")
+  (each instruction (string/split "\n" assembly)
+    (unless (empty? instruction) (out "    " (string/format "%q" (string instruction "\n")))))
+  (out ");")
+  (out "extern double " export "_body(int *"
+       #@(map |(if (= :number $) ", double" ", uint64_t") args)
+       ") __asm__(\"" body "\");")
+  (out "#endif")
+  (out "BENDER_EXPORT int " export "(const BenderSsaMachineContext *context, Bender callee,")
+  (out "    int32_t argc, const Bender *argv, double *out, int32_t *polls) {")
+  (out "#if defined(SSA_ARM64_SUPPORTED)")
+  (out "    if (!context || !context->functions || context->function_count != 1 ||")
+  (out "        !out || !polls || argc != " (length args) (if (empty? args) "" " || !argv") " ||")
+  (out "        !bender_checktype(callee, BENDER_FUNCTION)) return 0;")
+  (out "    const BenderFunction *fn = bender_unwrap_function(callee);")
+  (out "    if (!fn || fn != context->functions[0] || (fn->gc.flags & BENDER_FUNCFLAG_TRACE)) return 0;")
+  (out "    const BenderFuncDef *def = fn->def;")
+  (out "    if (!def || def->native_code || def->environments_length ||")
+  (out "        def->arity != argc || def->min_arity != argc || def->max_arity != argc) return 0;")
+  (out "    uint64_t fpcr;")
+  (out "    __asm__ volatile(\"mrs %0, fpcr\" : \"=r\"(fpcr));")
+  (out "    if (fpcr != 0) return 0;")
+  (when (empty? args) (out "    (void)argv;"))
+  (eachp [i kind] args
+    (when (= :number kind)
+      (out "    if ((argv[" i "].u64 & UINT64_C(0x7fffffffffffffff)) >")
+      (out "        UINT64_C(0x7ff0000000000000)) return 0;")))
+  (out "    uint64_t fpsr;")
+  (out "    __asm__ volatile(\"mrs %0, fpsr\" : \"=r\"(fpsr) :: \"memory\");")
+  (out "    int hit = 0;")
+  (out "    double result = " export "_body(&hit"
+       #@(map (fn [kind i] (string ", " (call-arg kind i))) args (range (length args))) ");")
+  (out "    if (!hit) {")
+  (out "        __asm__ volatile(\"msr fpsr, %0\" :: \"r\"(fpsr) : \"memory\");")
+  (out "        return 0;")
+  (out "    }")
+  (out "    *out = result;")
+  (out "    *polls = 0;")
+  (out "    return 1;")
+  (out "#else")
+  (out "    (void)context; (void)callee; (void)argc; (void)argv; (void)out; (void)polls;")
+  (out "    return 0;")
+  (out "#endif")
+  (out "}")
+  (string text))
+
+(defn- nan-literal? [bits]
+  (and bits (= (band (bits 0) 0x7f) 0x7f) (>= (bits 1) 0xf0)
+       (or (> (bits 1) 0xf0) (some pos? (slice bits 2)))))
+
+(defn- build [plan export]
+  (def cfg (plan :cfg))
+  (def path (cfg :path))
+  (need (= :arm64 (get-in plan [:allocation :target])) :machine-arm64-target)
+  (def {:args args :sites sites} (check/check (struct path plan) path))
+  (need (empty? sites) :machine-arm64-safepoint)
+  # Verify the supplied operand rewrites against fresh CFG liveness and the
+  # target's register pool. In particular, never emit caller-provided register
+  # text or a forged SP offset.
+  (def fresh (live/analyze cfg (contract/budget contract/default-work-limit)))
+  (def replay (physical/assign (assoc plan :liveness fresh) :arm64 {} (plan :register-budget)))
+  (need (and (= (replay :cfg) cfg) (= (replay :allocation) (plan :allocation)))
+        :machine-arm64-physical)
+  (each block (cfg :blocks)
+    (each ins (block :instructions)
+      (need (not (nan-literal? (get-in ins [:literal :number-bits]))) :machine-arm64-nan-literal)))
+  (def spill-bytes (get-in plan [:allocation :stack-bytes]))
+  (def frame (+ spill-bytes (* 16 (math/ceil (/ (asm/snapshot-slots cfg) 2)))))
+  (need (<= frame 4096) :machine-arm64-frame)
+  (def body (string "L" export "_raw"))
+  (def assembly (asm/emit cfg body args spill-bytes frame))
+  {:ok true :symbol export :root path :paths [path] :args args :result :number :sites []
+   :cflags ["-std=c11" #@c/cflags] :c (guarded-unit export body args assembly)
+   :assembly assembly :frame-bytes frame})
+
+(defn emit
+  `Emit a guarded AArch64 scalar entry from physical-cfg/plan, target :arm64.
+   Use :private-ssa with canonical [:arg i] slots and a [:number :result].
+   Supports acyclic call-free CFGs, numeric arithmetic/comparisons, scalar
+   conversions, branches and phi transfers. Calls, polls, recovery and inline
+   origins are refused. Optional C symbol starts with bender_ssa_arm64.
+
+   Compile :c with the returned :cflags and matching Bender headers. Clang
+   little-endian AArch64 Mach-O/ELF LP64 NANBOX64 builds use :assembly, embedded
+   in the translation unit so its raw entry is local. Other builds miss.
+
+   The exported entry shares the early-machine-c signature. The caller must
+   independently pair the CFG with current bytecode, root/pin the verified
+   closure and place it as the sole member of context->functions. It must
+   ensure room for the private frame (up to 4096 bytes), establish VM
+   admission (stack, GC, instrumentation, no elided polls or other effects)
+   and replay the original entry on miss. This artifact does
+   not register itself with the VM. A hit writes the result and zero polls;
+   a miss leaves both outputs and FP status/control unchanged.`
+  [plan &opt export-name]
+  (try
+    (if (true? (get plan :ok))
+      (let [export (or export-name "bender_ssa_arm64")]
+        (need (and (string? export) (<= (length export) 96) (peg/match identifier export))
+              :machine-arm64-symbol)
+        (build plan export))
+      {:ok false :reason (or (get plan :reason) :machine-arm64-plan)})
+    ([reason] {:ok false :reason (if (keyword? reason) reason :machine-arm64-input)})))

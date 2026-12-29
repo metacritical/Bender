@@ -1,0 +1,18 @@
+# AI-authored: priority for matched WPO v2 call sites. Counts measure work
+# observed at the caller's original PC, including real native continuations
+# in mixed runs. A name in this list is a hint; the inliner proves the target.
+
+(defn rank [observations executors min-calls]
+  (def hot @[])
+  (each eid executors
+    (when-let [calls (get-in observations [eid :calledges])]
+      (eachp [pc slot] calls
+        # match-sites already removed saturated counts. nil and :open
+        # provide no preference, even when the enclosing function is hot.
+        (when (and (indexed? slot) (>= (slot 1) min-calls))
+          (array/push hot [eid pc (slot 0) (slot 1)])))))
+  (sort hot (fn [a b]
+    (cond
+      (not= (a 3) (b 3)) (> (a 3) (b 3))
+      (not= (a 0) (b 0)) (< (a 0) (b 0))
+      (< (a 1) (b 1))))))

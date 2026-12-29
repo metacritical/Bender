@@ -1,0 +1,48 @@
+# AI-authored planner regression for the matched WPO v2 handoff.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/inline-feedback :as inline-feedback)
+(import ../tools/wpo/profile-v2 :as v2)
+(start-suite)
+
+(def inliner (dofile "tools/native-inline.ben"))
+(def plan (get-in inliner ['plan :value]))
+(defn leaf [x] (if x 1 2))
+(defn caller [f x]
+  (def a (f x))
+  (def b (f x))
+  (+ a b))
+(def d (disasm caller))
+(def n (length (d :bytecode)))
+(def pc (filter |(has-value? '[call call1 calli callk] (get-in d [:bytecode $ 0])) (range n)))
+(assert (= 2 (length pc)))
+(def defs [{:d d} {:d (disasm leaf)}])
+(def opts {:defs defs :executors [0] :executor-keys {} :name-ids {"leaf" [1]}})
+(def plain (plan opts))
+(defn plan-with [edges static-targets &opt budget]
+  (def calls (array/new-filled n nil))
+  (eachp [i edge] edges (put calls (pc i) edge))
+  (def info {:words (d :bytecode-words) :calls 1 :training :vm :signatures :open
+             :calledges calls :edges (array/new-filled (* 2 n) 0)
+             :receivers (array/new-filled n nil)})
+  (def sites {0 (v2/match-sites d (v2/validate info))})
+  (plan (assoc opts :feedback
+    {:budget (or budget 24) :observations sites :executors [0] :rank inline-feedback/rank
+     :call-map {0 static-targets} :skip-names []})))
+
+(def equal-targets {(pc 0) 1 (pc 1) 1})
+(def equal-counts [["leaf" 128 0] ["leaf" 128 0]])
+(def chosen (plan-with equal-counts equal-targets))
+(assert (get-in chosen [:sites 0 (pc 0)]) "equal weights use original-PC order")
+(assert (nil? (get-in chosen [:sites 0 (pc 1)])) "second site would exceed the budget")
+(assert (get-in (plan-with [["leaf" 128 0] ["leaf" 192 0]] equal-targets)
+                [:sites 0 (pc 1)]) "the higher count wins")
+(each [edges targets budget]
+  [[[:open ["leaf" 2147483647 0]] equal-targets nil]
+   [[nil ["leaf" 63 0]] equal-targets nil]
+   [[["other" 999 0] nil] equal-targets nil]
+   [equal-counts {} nil]
+   [equal-counts equal-targets 1]]
+  (def refused (plan-with edges targets budget))
+  (assert (= (refused :c) (plain :c)) "refused evidence leaves emitted C unchanged")
+  (assert (empty? (refused :sites)) "refused evidence installs no site"))
+(end-suite)

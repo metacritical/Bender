@@ -1,0 +1,20 @@
+# AI-authored: two equally sized, statically resolvable callees. The caller
+# hits each original PC at different frequencies as the split moves.
+(defn inline-first [x]
+  (if (= x "unseen") 7 1))
+
+(defn inline-second [x]
+  (if (= x "unseen") 19 3))
+
+(defn inline-driver [n split value]
+  (var sum 0)
+  (var i 0)
+  (while (< i n)
+    (if (< i split)
+      (+= sum (inline-first value))
+      (+= sum (inline-second value)))
+    (++ i))
+  sum)
+
+(def args (dyn :args))
+(print (inline-driver 512 (scan-number (args 1)) (args 2)))
