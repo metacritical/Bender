@@ -146,6 +146,19 @@
 (assert (nil? (pushed-result '[(jmpif 2 3) (push 2) (jmp 2) (push 1) (calli 3 0 7) (ret 3)] 4
                             second-optional))
   "a fused integer keeps its position after a join with agreeing height")
+(assert (nil? (pushed-result '[(jmpif 2 2) (push 2) (calli 3 0 7) (ret 3)] 2 second-optional))
+  "unequal push depths give the second optional parameter either nil or a fused integer")
+(assert (nil? (pushed-result '[(jmpif 2 2) (push 2) (call1 3 0 2) (ret 3)] 2 second-optional))
+  "an omitted optional slot on the shorter path is still evidence when the longer actual is unknown")
+(assert (nil? (pushed-result '[(jmpif 2 2) (push 2) (push2 2 1) (call 3 0) (ret 3)] 3
+                            (assoc second-optional :d (disasm (fn [_ x &opt _last] x)))))
+  "pushes after a join contribute evidence at every reachable position")
+(def branch-spread '[(jmpif 2 3) (push 2) (jmp 2) (pusha 2) (calli 3 0 7) (ret 3)])
+(assert (nil? (pushed-result branch-spread 4 second-optional))
+  "a spread cannot erase a fused integer positioned on another path")
+(assert (= :f64 (pushed-result branch-spread 4
+                               (assoc second-optional :d (disasm (fn [x &opt _] x)))))
+  "a mixed spread does not supply a fused integer at an unknown position")
 (assert (= :f64 (pushed-result '[(push 2) (calli 3 0 7) (ret 3)] 1
                               (assoc second-optional :d (disasm (fn [x _] x)))))
   "the fused integer does not also count as evidence against a previous argument")

@@ -63,13 +63,23 @@
 (def- push-counts '{push 1 push2 2 push3 3})
 (def- push-limit 64)
 
-(defn- push-depth [pending]
-  (cond (tuple? pending) (length pending) (number? pending) pending))
+(defn- next-push-depth [pending depth]
+  (if (struct? pending)
+    (next pending depth)
+    (when (if (nil? depth) (tuple? pending)) (length pending))))
+
+(defn- collect-push-depths [out pending count]
+  (var depth (next-push-depth pending nil))
+  (while (not (nil? depth))
+    (def shifted (+ depth count))
+    (when (<= shifted push-limit) (put out shifted true))
+    (set depth (next-push-depth pending depth))))
 
 (defn- pending-pushes [rs spec?]
   # As in wpo/provenance, calls and constructors drain the pending stack.
-  # A tuple requires unanimous origins. For Spec evidence, keep the height
-  # alone if just the origins disagree. Height loss is also irreversible.
+  # A tuple requires unanimous origins. At a disagreement, Spec keeps the
+  # bounded set of positioned depths. Opaque paths contribute no depth and
+  # cannot erase depths from other paths.
   (def at @{0 []})
   (def work @[0])
   (while (not (empty? work))
@@ -84,8 +94,10 @@
                   (if (opaque-stack-ops op) true (= op 'pusha)) :opaque
                   (nil? count) before
                   (= before :opaque) :opaque
-                  (> (+ (push-depth before) count) push-limit) :opaque
-                  (number? before) (+ before count)
+                  (struct? before) (do (def depths @{})
+                                      (collect-push-depths depths before count)
+                                      (if (empty? depths) :opaque (table/to-struct depths)))
+                  (> (+ (length before) count) push-limit) :opaque
                   (= op 'push) (tuple #@before [pc (args 0)])
                   (= op 'push2) (tuple #@before [pc (args 0)] [pc (args 1)])
                   (tuple #@before [pc (args 0)] [pc (args 1)] [pc (args 2)])))
@@ -96,14 +108,45 @@
       (def old (at succ))
       (def joined (cond (nil? old) after
                         (= old after) old
-                        spec? (do (def depth (push-depth old))
-                                  (if (if depth (= depth (push-depth after))) depth :opaque))
+                        spec? (do (def depths @{})
+                                  (collect-push-depths depths old 0)
+                                  (collect-push-depths depths after 0)
+                                  (table/to-struct depths))
                         :opaque))
       (unless (= old joined)
         (put at succ joined)
         (array/push work succ))
       (++ i)))
   at)
+
+(defn- note-evidence [out slot bits]
+  (when bits (put out slot (merge-evidence (out slot) bits))))
+
+(defn- observe-arguments [seen state pending r callee arity]
+  (def op (r :op))
+  (def extra (get fused-calls op 0))
+  (def fused (case op
+               'call1 (state ((r :args) 2))
+               'calli (evidence-bits :non-vector)
+               nil))
+  (def min-arity (get callee :min-arity))
+  (def max-arity (get callee :max-arity))
+  # A valid call nil-fills omitted fixed slots. That suffix starts at the
+  # smallest valid argc; rest/keyword storage is outside this fixed arity.
+  (var first-omitted arity)
+  (var depth (next-push-depth pending nil))
+  (while (not (nil? depth))
+    (when (< depth arity) (note-evidence seen depth fused))
+    (def argc (+ depth extra))
+    (when (if (< argc first-omitted)
+            (and (number? max-arity) (dec/nat? min-arity argc) (<= argc max-arity)))
+      (set first-omitted argc))
+    (set depth (next-push-depth pending depth)))
+  (var i 0)
+  (while (< i arity)
+    (note-evidence seen i (state (bnot i)))
+    (when (>= i first-omitted) (note-evidence seen i (evidence-bits :non-vector)))
+    (++ i)))
 
 (defn- recorded-targets [rs sites n opaque-targets]
   # A stale PC still accounts for an unknown incoming edge to its reported
@@ -347,6 +390,7 @@
         (when push-shapes
           # Negative keys hold may-evidence for pending argument positions.
           # A spread preserves this prefix but makes later positions unknown.
+          # A push on a shorter path can share a position with a deeper prefix.
           (cond
             (if (stack-consumers op) true (opaque-stack-ops op))
             (do (var s (next st))
@@ -354,14 +398,16 @@
                   (when (< s 0) (put out s nil))
                   (set s (next st s))))
             (push-counts op)
-            (do (def depth (push-depth (push-shapes pc)))
-                (when depth
-                  (def args (r :args))
+            (do (def shape (push-shapes pc))
+                (def args (r :args))
+                (var depth (next-push-depth shape nil))
+                (while (not (nil? depth))
                   (def count (min (length args) (- push-limit depth)))
                   (var i 0)
                   (while (< i count)
-                    (put out (bnot (+ depth i)) (st (args i)))
-                    (++ i))))))
+                    (note-evidence out (bnot (+ depth i)) (st (args i)))
+                    (++ i))
+                  (set depth (next-push-depth shape depth))))))
         (each succ (r :successors)
           (def old (at succ))
           (def new
@@ -410,39 +456,23 @@
             (def tid ((targets id) pc))
             (when (if tid (not= tid :opaque))
               (def pending (get (pushed id) pc))
-               # Fused calls append one argument to the already pending stack.
-               (def args (if (tuple? pending)
-                           (if (= op 'call1) (tuple #@pending [pc ((r :args) 2)]) pending)))
-               (def t (seen-args tid))
-               (unless args (put t :opaque true))
-               (when (if args true spec-rets)
-                 (def arity (arities tid))
-                 (def st (get observed pc))
-                 (def depth (when spec-rets (push-depth pending)))
-                 (def argc (when depth (+ depth (get fused-calls op 0))))
-                 # Both VM frame paths nil-fill omitted fixed slots on a
-                 # valid call. Rest/keyword storage begins *after* fixed arity.
-                 (def optional (when (if argc (< argc arity))
-                                 (def min-arity (get-in defs [tid :d :min-arity]))
-                                 (def max-arity (get-in defs [tid :d :max-arity]))
-                                 (and (number? max-arity) (dec/nat? min-arity argc)
-                                      (<= argc max-arity))))
-                 (for i 0 arity
-                   (when args
-                     (def arg (get args i))
-                     (def ak (or (when arg (get-in k arg)) :unknown-arg))
-                     # A table drops nil; keep a sticky disagreement marker.
-                     (def prev (t i))
-                     (put t i (if (and prev (not= prev ak)) :unknown-arg ak)))
-                   (when st
-                     (def obs (cond
-                                (if optional (>= i argc)) (evidence-bits :non-vector)
-                                (if (= i depth) (= op 'call1)) (st ((r :args) 2))
-                                (if (= i depth) (= op 'calli)) (evidence-bits :non-vector)
-                                (st (bnot i))))
-                     (when obs
-                       (def seen (seen-evidence tid))
-                       (put seen i (merge-evidence (seen i) obs)))))))
+              # Fused calls append one argument to the already pending stack.
+              (def args (if (tuple? pending)
+                          (if (= op 'call1) (tuple #@pending [pc ((r :args) 2)]) pending)))
+              (def t (seen-args tid))
+              (def arity (arities tid))
+              (if args
+                (for i 0 arity
+                  (def arg (get args i))
+                  (def ak (or (when arg (get-in k arg)) :unknown-arg))
+                  # A table drops nil; keep a sticky disagreement marker.
+                  (def prev (t i))
+                  (put t i (if (and prev (not= prev ak)) :unknown-arg ak)))
+                (put t :opaque true))
+              (when spec-rets
+                (def st (get observed pc))
+                (when st (observe-arguments (seen-evidence tid) st pending r
+                                             (get-in defs [tid :d]) arity))))
             # Keep the ordinary tail-constructor and nil rules when Spec is off.
             (def rv (case op
                       'ret (get state ((r :args) 0))
