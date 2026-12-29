@@ -138,6 +138,9 @@ With `BENDER_JIT_REPORT=1`, `direct-copy` counts only entries completing
 at least one store and the number of completed copies. The experiment
 is off by default. Use `--array-copy` with `bench-wpo-jit-modes` to enable
 it in each JIT arm and retain those counts in the CSV.
+The [held-out copy comparison](benchmarks.md#counted-array-copies-in-the-jit)
+recorded 362,849 JIT entries for Fannkuch 9 and zero copy entries for
+Mandelbrot and spectral norm. Static native WPO led on all three inputs.
 
 In generated images, `BENDER_JIT_LOOPS=1 BENDER_JIT_CAPTURE_BOUND=1`
 allows a scalar loop to load its numeric upper bound from a closure.

@@ -40,7 +40,10 @@ both native feedback and JIT in the same process. These measurements
 leave the direct machine-code generation rating partial.
 The [admission follow-up](../benchmarks.md#filtering-unsupported-jit-loops)
 at `745abeba4` retained execution on Mandelbrot and spectral norm, with
-no JIT execution on Fannkuch. The separate [nested S32 experiment](../benchmarks.md#signed-vector-induction)
+no JIT execution on Fannkuch. At `b7c337200` the [copy JIT](../benchmarks.md#counted-array-copies-in-the-jit)
+completed 2,902,785 Fannkuch copies in the VM image. All three combined
+native application probes still recorded zero JIT entries. The separate
+[nested S32 experiment](../benchmarks.md#signed-vector-induction)
 executed 142,440 guarded accesses in its check run and regressed on all
 eight timing pairs. Reusing the comparison's integer endpoints at
 `41e315a7c` won all eight pairs against that nested implementation.

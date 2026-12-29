@@ -434,6 +434,43 @@ applications ran JIT code alongside native feedback.
 including the 72 diagnostic timings. Use the clean build above with
 `ARGS="--only fannkuch --only mandelbrot --only spectralnorm --blocks 12 --out ../jit-admission"`.
 
+## Counted array copies in the JIT
+
+The AI-run macOS ARM64 comparison at `b7c337200` used 12 balanced
+blocks per input. Times include process startup and JIT compilation.
+All modes used the same held-out inputs. The additional copy path is
+opt-in. A dash means that a probe did not confirm execution of every
+requested feature.
+
+| Input | VM (ms) | VM + JIT (ms) | VM + JIT + PGO (ms) | Static WPO (ms) | Trained WPO (ms) | Trained WPO + JIT (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| Fannkuch 9 | 410.06 | 383.34 | 382.71 | 68.08 | 67.22 | — |
+| Mandelbrot 1000 | 1229.43 | 279.36 | 280.32 | 104.28 | 104.79 | — |
+| Spectral norm 800 | 1735.93 | 66.09 | 66.30 | 38.84 | — | — |
+
+On Fannkuch the JIT completed 2,902,785 copies in 362,849 entries.
+With profile seeding it completed 2,903,040 copies in 362,880 seeded
+entries. Seeding won 9/12 pairs there and 6/12 on each other input.
+Mandelbrot and spectral norm used other JIT paths and recorded zero
+copies. VM + JIT beat the VM in all 36 pairs and lost all 36 to static
+WPO. Spectral norm executed no profile-hinted native branch. None of
+the combined native runs entered JIT code.
+
+In a separate Fannkuch control on the same build with copies disabled,
+the VM took 405.43 ms. Enabling JIT took 418.10 ms with zero entries.
+That diagnostic time is excluded from scoring. Download the
+[72 control launches](../bench/results/wpo-copy-control-b7c337200.csv)
+and [216 experimental launches](../bench/results/wpo-copy-b7c337200.csv).
+Reproduce on Apple Silicon with Apple Clang and Python 3:
+
+```sh
+make qualify-stage1-clean ARGS="--jit --out ../copy-qualification"
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 bench-wpo-jit-modes ARGS="--only fannkuch --blocks 12 --out ../copy-control"
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 bench-wpo-jit-modes ARGS="--array-copy --only fannkuch --only mandelbrot --only spectralnorm --blocks 12 --out ../copy-enabled"
+python3 -B bench/wpo_jit_report.py ../copy-control/results.json ../copy-control.csv
+python3 -B bench/wpo_jit_report.py ../copy-enabled/results.json ../copy-enabled.csv
+```
+
 ## Signed vector induction
 
 At `41dc33f94`, the AI-run Apple Silicon Fannkuch control counted

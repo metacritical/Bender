@@ -306,6 +306,8 @@
        ["wpo-nested-02924f508.csv" "bench/results/wpo-nested-02924f508.csv"]
        ["wpo-shadow-41e315a7c.csv" "bench/results/wpo-shadow-41e315a7c.csv"]
        ["wpo-admission-745abeba4.csv" "bench/results/wpo-admission-745abeba4.csv"]
+       ["wpo-copy-control-b7c337200.csv" "bench/results/wpo-copy-control-b7c337200.csv"]
+       ["wpo-copy-b7c337200.csv" "bench/results/wpo-copy-b7c337200.csv"]
        ["wpo-reuse-ed247de2e.csv" "bench/results/wpo-reuse-ed247de2e.csv"]
        ["wpo-feedback-561871994.json" "bench/results/wpo-feedback-561871994.json"]
        ["wpo-machine-a139dc9ef.csv" "bench/results/wpo-machine-a139dc9ef.csv"]
@@ -356,6 +358,8 @@
               "href=\"wpo-nested-02924f508.csv\"" "142,440"
               "href=\"wpo-shadow-41e315a7c.csv\"" "18,508" "543.94"
               "href=\"wpo-admission-745abeba4.csv\"" "id=\"filtering-unsupported-jit-loops\"" "440.73"
+              "href=\"wpo-copy-control-b7c337200.csv\"" "id=\"counted-array-copies-in-the-jit\""
+              "href=\"wpo-copy-b7c337200.csv\"" "2,902,785" "383.34"
               "id=\"stage-1-held-out-feedback-follow-up\"" "href=\"wpo-feedback-561871994.json\""
               "href=\"wpo-physical-4ea9afbe2.csv\""
               "href=\"wpo-machine-bd587c65c.csv\""

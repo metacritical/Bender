@@ -93,6 +93,10 @@ checking vector bounds once per inner loop slowed size-10 Fannkuch
 from 539.30 to 603.12 ms. In a separate AI-run comparison, reusing
 the comparison's exact integer endpoints reduced that loop's whole-program
 time from 606.15 to 543.94 ms. Both switches stay off by default.
+On a smaller input (Fannkuch 9), the opt-in ARM64
+[array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
+cut VM time from 410.06 to 383.34 ms. Profile seeding took 382.71 ms.
+Static WPO took 68.08 ms. The combined native run had zero JIT entries.
 For [profile-guided builds](docs/internals/pgo-auto.md#successive-wpo-feedback),
 run a `--production` binary on a training input with `BENDER_WPO_TRAIN_VM=1`,
 then rebuild at the same path to use observed branch and call frequencies.
