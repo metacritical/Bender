@@ -1,0 +1,227 @@
+# AI-authored whole-batch storage regressions for compiled pair length.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-machine-region :as region)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env "wpo-global-storage-length.ben"))
+  (assert (function? thunk))
+  (assert (not (some |($ :refusal) batch)))
+  [(thunk) batch])
+
+(defn rows [batch path]
+  ((find |(= path ($ :path)) batch) :values))
+
+(defn find-op [definitions op]
+  (find |(= op ($ :op)) definitions))
+
+(defn length-call [definitions]
+  (def call (find (fn [row]
+                   (and (= :call (row :op))
+                        (= length ((definitions ((row :args) 0)) :literal))))
+                 definitions))
+  (assert call)
+  call)
+
+(defn edit-row [batch path id changes]
+  (map (fn [graph]
+         (if (= path (graph :path))
+           (let [copy (array/slice (graph :values))]
+             (put copy id (merge (copy id) changes))
+             (assoc graph :values copy))
+           graph))
+       batch))
+
+(defn planned [batch &opt opts]
+  (def plan (global/solve batch opts))
+  (assert (plan :ok) (describe plan))
+  plan)
+
+(def [run batch]
+  (capture '(fn [choose]
+              (def measure (fn [flag]
+                             (def n (if flag 11 13))
+                             (length (if flag [n 17] [19 n]))))
+              (def consume (fn [count] (+ count 3)))
+              (consume (measure (if choose true false))))))
+(assert (= 5 (run true) (run false)))
+(def measure [0 0])
+(def consume [0 1])
+(def caller [0])
+(def measured (rows batch measure))
+(def observed (length-call measured))
+(def observed-id (observed :id))
+(def site [measure observed-id])
+(def [callee receiver] (observed :args))
+(def constructor-ids (map |($ :id) (filter |(= :pair ($ :op)) measured)))
+(def analysis (global/analyze batch))
+(def plan (analysis :storage))
+(assert (plan :ok) (describe plan))
+(assert (= :any (observed :type)))
+(assert (= :phi ((measured receiver) :op)))
+(assert (= 2 (length constructor-ids)))
+(def proof (get-in plan [:basis :pair-lengths site]))
+(assert (= {:intrinsic :length :callee callee :receiver receiver
+            :origins (tuple #@(reverse constructor-ids))}
+           proof))
+(assert (= [:allocate :throw] (get-in analysis [:solution :effects measure])))
+(assert (= [true :number :number :number]
+           [(get-in plan [:numeric site]) (get-in plan [:storage measure observed-id])
+            (get-in plan [:signatures measure :result]) (get-in plan [:signatures consume :result])]))
+(assert (= [:number] (get-in plan [:signatures consume :args])))
+(assert (= :boxed (get-in plan [:signatures caller :result])))
+(assert (nil? (get-in plan [:targets site])))
+(assert (= [{:where :call-result :path measure :value observed-id :index :result
+             :op :unbox-number :from :boxed :to :number :cost 1}]
+           (tuple #@(filter |(and (= measure ($ :path)) (= observed-id ($ :value)))
+                            (plan :conversions)))))
+(assert (= 4 (length (filter |(and (= measure ($ :path))
+                                   (has-value? constructor-ids ($ :value))
+                                   (= :box-number ($ :op)))
+                            (plan :conversions))))
+        "pair construction still receives boxed fields")
+
+(def return-id ((find-op measured :return) :id))
+(def boxed-plan (planned batch {:weights {[measure observed-id :result] 20}}))
+(assert (= :boxed (get-in boxed-plan [:storage measure observed-id])))
+(assert (get-in boxed-plan [:numeric site]) "the cut can keep a proven numeric value boxed")
+(assert (not (find |(and (= measure ($ :path)) (= observed-id ($ :value)))
+                   (boxed-plan :conversions))))
+(assert (find |(and (= :return ($ :where)) (= measure ($ :path))
+                    (= return-id ($ :value)) (= :unbox-number ($ :op)))
+              (boxed-plan :conversions)))
+(assert (= :region-unknown-call ((region/lower batch measure) :reason))
+        "storage does not admit native length calls")
+(assert (global/compatible? plan (reverse batch)))
+(assert (not (global/compatible? (assoc-in plan [:basis :pair-lengths site :origins] []) batch)))
+
+# The other arm is a nonlocal value even though semantic length is numeric
+# for both VM values. Probe again with only the pair arm executable.
+(def [mixed mixed-batch]
+  (capture '(fn [flag]
+              (def n (if flag 11 13))
+              (length (if flag [n 17] "abc")))))
+(assert (= [2 3] [(mixed true) (mixed false)]))
+(def path [0])
+(def mixed-rows (rows mixed-batch path))
+(def mixed-site [path ((length-call mixed-rows) :id)])
+(def mixed-branches (filter |(= :branch ($ :op)) mixed-rows))
+(def only-pair (edit-row mixed-batch path ((last mixed-branches) :id)
+                         {:args [((find-op mixed-rows :phi) :id)]}))
+(each candidate [mixed-batch only-pair]
+  (def mixed-analysis (global/analyze candidate))
+  (def mixed-plan (mixed-analysis :storage))
+  (assert (mixed-plan :ok) (describe mixed-plan))
+  (assert (= :number (get-in mixed-analysis [:solution :facts mixed-site :type])))
+  (assert (nil? (get-in mixed-plan [:basis :pair-lengths mixed-site])))
+  (assert (nil? (get-in mixed-plan [:numeric mixed-site])))
+  (assert (get-in mixed-plan [:signatures path :opaque?])))
+(assert (= 2 (get-in (global/analyze only-pair) [:solution :facts mixed-site :literal])))
+
+(def [shadow shadow-batch]
+  (capture '(fn [length flag]
+              (def n (if flag 11 13))
+              (length [n 17]))))
+(assert (= :shadow (shadow (fn length [_] :shadow) true)))
+(def [indirect indirect-batch]
+  (capture '(fn [flag]
+              (def n (if flag 11 13))
+              (def count-pair length)
+              (count-pair [n 17]))))
+(assert (= 2 (indirect true)))
+(each rejected [shadow-batch indirect-batch]
+  (def refused (planned rejected))
+  (def id ((find-op (rows rejected path) :call) :id))
+  (assert (nil? (get-in refused [:basis :pair-lengths])))
+  (assert (nil? (get-in refused [:numeric [path id]])))
+  (assert (get-in refused [:signatures path :opaque?])))
+
+(def [open open-batch]
+  (capture '(fn [flag]
+              (def n (if flag 11 13))
+              (length [n 17]))))
+(assert (= 2 (open true) (open false)))
+(def open-plan (planned open-batch))
+(assert (get-in open-plan [:numeric [path :result]]))
+(assert (= {:args [:boxed] :result :boxed :open? true :opaque? false}
+           (get-in open-plan [:signatures path])))
+(assert (= :global-storage-variant ((global/solve-guarded open-batch path []) :reason)))
+
+(def [_ guarded-batch]
+  (capture '(do (def measure (fn [flag]
+                              (def n (if flag 11 13))
+                              (length [n 17])))
+                (measure true))))
+(assert (= :global-storage-region-effect ((global/solve-guarded-region guarded-batch [] []) :reason)))
+(assert (= :global-storage-region-call
+           ((global/solve-guarded-region
+              (last (capture '(do (def measure (fn [] (length "abc"))) (measure))))
+              [] []) :reason)))
+
+# The receiver's construction can execute arbitrary code. Both the operand
+# call and allocation stay observable, and a proven result cannot unbox
+# an opaque frame. That frame also isolates literal replacement from any
+# changes in the already-opaque effect and calling-convention facts.
+(def [effectful effect-batch]
+  (capture '(fn [produce flag]
+              (def pair [(produce) 17])
+              (def alias pair)
+              (length (if flag pair alias)))))
+(var effects 0)
+(defn produce [] (++ effects) :item)
+(assert (= [2 2 2] [(effectful produce true) (effectful produce false) effects]))
+(assert-error "the builtin cannot skip evaluation of its receiver" (effectful |(error :operand) false))
+(def effect-rows (rows effect-batch path))
+(def effect-call (length-call effect-rows))
+(def effect-id (effect-call :id))
+(def effect-site [path effect-id])
+(def [effect-callee effect-receiver] (effect-call :args))
+(def effect-pair ((find-op effect-rows :pair) :id))
+(def effect-analysis (global/analyze effect-batch))
+(def effect-plan (effect-analysis :storage))
+(assert (effect-plan :ok) (describe effect-plan))
+(assert (get-in effect-plan [:numeric effect-site]))
+(assert (= {:args [:boxed :boxed] :result :boxed :open? true :opaque? true}
+           (get-in effect-plan [:signatures path])))
+(assert (all |(= :boxed $) (get-in effect-plan [:storage path])))
+(assert (empty? (effect-plan :conversions)))
+(assert (= [:allocate :suspend :throw :unknown] (get-in effect-analysis [:solution :effects path])))
+
+(def cloned-length (unmarshal (marshal length)))
+(assert (not= cloned-length length))
+(assert (= (tuple #@((disasm length) :bytecode)) (tuple #@((disasm cloned-length) :bytecode))))
+(each replacement [cloned-length (fn length [value] value)]
+  (def edited (edit-row effect-batch path effect-callee {:literal replacement}))
+  (def changed (planned edited))
+  (assert (= (dissoc (effect-plan :basis) :pair-lengths)
+             (dissoc (changed :basis) :pair-lengths))
+          "only the exact builtin identity distinguishes these planning inputs")
+  (assert (not (get-in changed [:numeric effect-site])))
+  (assert (not (global/compatible? effect-plan edited))))
+(def wrong-arity (edit-row effect-batch path effect-id
+                           {:args [effect-callee effect-receiver effect-receiver]}))
+(assert (not (get-in (planned wrong-arity) [:numeric effect-site])))
+(assert (not (global/compatible? effect-plan wrong-arity)))
+
+# In the opaque frame, switching the SSA operand from the joined alias
+# straight to its constructor leaves all cut endpoints and equation counts
+# identical. Tight fuel therefore isolates the cost of walking the phi.
+(def direct-batch (edit-row effect-batch path effect-id {:args [effect-callee effect-pair]}))
+(assert (= (dissoc effect-plan :basis) (dissoc (planned direct-batch) :basis)))
+(var lo 0)
+(var hi 1024)
+(assert ((global/solve direct-batch {:work-limit hi}) :ok))
+(while (< lo hi)
+  (def mid (math/floor (/ (+ lo hi) 2)))
+  (if ((global/solve direct-batch {:work-limit mid}) :ok)
+    (set hi mid)
+    (set lo (inc mid))))
+(def limited (global/analyze effect-batch {:work-limit hi}))
+(assert (get-in limited [:solution :ok]))
+(assert (= {:ok false :reason :global-storage-budget} (limited :storage)))
+(assert (= effect-plan (planned effect-batch)))
+(end-suite)

@@ -81,9 +81,10 @@
             (link [path id i] (endpoint [path input])
                   (if (nil? parameter) :boxed (endpoint [target parameter]))
                   {:where :call-operand :target target :parameter parameter :input input}))
-          (when target
-            (link [path id :result] (endpoint [target :result]) (endpoint node)
-                  {:where :call-result :target target})))
+          # Calls without a private target use a boxed ABI, even when the
+          # builtin's normal result has been independently proven numeric.
+          (link [path id :result] (if target (endpoint [target :result]) :boxed) (endpoint node)
+                {:where :call-result :target target}))
         (= :return op)
         (when-not (empty? args)
           (link [path id 0] (endpoint [path (args 0)]) (endpoint [path :result])
