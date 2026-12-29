@@ -181,6 +181,13 @@
   # narrowing is keyed by this, never by the id, because one descriptor
   # attaches to every structurally identical definition.
   (def executor-keys @{})
+  # Keep automatic WPO observations out of the legacy inference profile.
+  (def feedback (if full-tier
+    (if (= "1" (os/getenv "BENDER_WPO_SCALAR"))
+      (if (= "1" (os/getenv "BENDER_WPO_PGO"))
+        ((((array-region-module "wpo/observations.ben") 'options) :value)
+          wpo-profile-file defs name-ids)))))
+  (def observations (get feedback :sites))
   # Loop executors remain selected exactly as before. Leaf (no-loop) executors
   # are a separate PGO-gated tier: only definitions with enough observed calls
   # and a native run at entry are emitted. Without a profile no leaf executor is
@@ -190,7 +197,7 @@
     (def bucket (and profile-index (get profile-index (info :name))))
     (if bucket
       (reduce (fn [a row] (+ a (get row :calls 0))) 0 bucket)
-      0))
+      (if (get observations id) (get-in feedback [:counts id]) 0)))
   (def leaf-min-calls
     (let [raw (os/getenv "BENDER_EXECUTOR_LEAF_MIN_CALLS")
           n (if raw (scan-number raw) nil)]
@@ -306,7 +313,9 @@
     (def info (get defs id))
     (def d (info :d))
     (def bucket (and profile-index (get profile-index (info :name))))
-    (def ce (and bucket (fold-calledges bucket)))
+    (def ce (if bucket (fold-calledges bucket) (get-in observations [id :calledges])))
+    (def threshold (if bucket edge-min-calls
+                     (if (os/getenv "BENDER_EXECUTOR_EDGE_MIN_CALLS") edge-min-calls 64)))
     (when ce
       (def cmap (or (get call-map id) @{}))
       (def pcs @{})
@@ -314,7 +323,7 @@
         (def slot (get ce pc))
         (when (and (indexed? slot) (= 3 (length slot))
                    (string? (slot 0)) (number? (slot 1))
-                   (>= (slot 1) edge-min-calls))
+                    (>= (slot 1) threshold))
           (def cname (slot 0))
           # Unique-name requirement: the same anti-ambiguity rule the
           # registry enforces at attach time (an ambiguous structural match
@@ -591,10 +600,8 @@
     (if (if full-tier (= "1" (os/getenv "BENDER_WPO_SCALAR")) false)
       (do
         (def emit-scalar (((array-region-module "native-aggregate-scalar.ben") 'emit) :value))
-        (if (= "1" (os/getenv "BENDER_WPO_PGO"))
-          (emit-scalar cout defs light-taken loop-executor/primitive-constant?
-            ((((array-region-module "wpo/observations.ben") 'options) :value)
-              wpo-profile-file defs name-ids))
+        (if feedback
+          (emit-scalar cout defs light-taken loop-executor/primitive-constant? feedback)
           (emit-scalar cout defs light-taken loop-executor/primitive-constant?)))
       []))
   (timing/finish timings stage-start "executor-scalar-plan-emit" (length scalar-ids))
@@ -718,7 +725,8 @@
                          (if fill-site? ((fill 'emit-site) :value)))
                        (if fill-site? ((fill 'emit-site) :value)))
                      :native-typed-array-slots (if typed-kinds (get typed-kinds id) nil)
-                    :native-call-targets (vm-call-targets id ffi-alias-names)
+                     :native-call-targets (vm-call-targets id ffi-alias-names)
+                     :native-wpo-branches (get-in observations [id :likely])
                     :native-wpo-unboxed (if unboxed
                       (((unboxed 'boxed) :value) (get unboxed-sites id)))
                     :native-wpo-direct (if wpo-direct

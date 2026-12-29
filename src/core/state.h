@@ -332,6 +332,8 @@ struct BenderVM {
      * (collector lives in vm.c). The table is marked as a root while
      * active. */
     BenderTable *profile_table;
+    int profile_wpo; /* 0 ordinary, 1 mixed, 2 explicit VM training */
+    uint64_t profile_wpo_checksum;
 
     /* Garbage collection */
     void *blocks;
@@ -601,7 +603,8 @@ extern BENDER_THREAD_LOCAL BenderVM bender_vm;
 /* AI-authored (native-regression fix): recompute the combined native dispatch gate after a
  * write of bender_vm.native_possible or bender_vm.native_stepping. */
 #define bender_native_gate_refresh() \
-    (bender_vm.native_gate = bender_vm.native_possible && bender_vm.native_stepping == 0)
+    (bender_vm.native_gate = bender_vm.native_possible && bender_vm.native_stepping == 0 && \
+                             bender_vm.profile_wpo != 2)
 #endif
 
 void bender_poll_v2_generation_activate(void);
@@ -610,6 +613,11 @@ uint64_t bender_poll_v2_generation_issue(void);
 
 /* PGO type-profile collector (implemented in vm.c). */
 void bender_profile_start(void);
+BENDER_API void bender_profile_wpo_start(void);
+void bender_profile_wpo_snapshot(BenderTable *entry, const BenderFuncDef *def);
+void bender_profile_wpo_export(BenderTable *info, BenderTable *entry);
+uint64_t bender_profile_wpo_checksum(const BenderBuffer *buf);
+void bender_profile_wpo_record(BenderTable *rec);
 /* VM-local AOT auto-PGO destination; never exported to child processes. */
 BENDER_API void bender_profile_auto_output(const char *path);
 Bender bender_profile_stop(void);

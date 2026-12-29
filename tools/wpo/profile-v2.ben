@@ -1,0 +1,75 @@
+# AI-authored, data-only Stage 1 feedback. Project exactly the fields that
+# survive the cache handoff. Never turn an observed target or type into proof.
+(defn- valid [ok] (unless ok (error "invalid WPO v2 site observations")))
+(defn- counter? [n] (and (number? n) (<= 0 n 2147483647) (= n (math/trunc n))))
+(defn- sized? [v n] (and (indexed? v) (= n (length v))))
+(def- tags [:number :nil :boolean :fiber :string :symbol :keyword :array :tuple
+            :table :struct :buffer :function :cfunction :abstract :pointer])
+(defn- tags? [v limit] (and (indexed? v) (<= (length v) limit) (all |(has-value? tags $) v)))
+
+(defn validate [info]
+  (def {:words words :edges edges :calledges calls :receivers receivers
+        :training training :signatures signatures} info)
+  (valid (and (indexed? words) (<= 1 (length words) 1024)
+              (has-value? [:vm :mixed] training)))
+  (def n (length words))
+  (valid (and (sized? edges (* 2 n)) (sized? calls n) (sized? receivers n)
+              (all counter? edges)))
+  (each word words
+    (valid (and (number? word) (<= 0 word 4294967295) (= word (math/trunc word)))))
+  (each v receivers (valid (or (nil? v) (tags? v 32))))
+  (each edge calls
+    (valid (or (nil? edge) (= edge :open)
+               (and (sized? edge 3) (string? (edge 0)) (not (empty? (edge 0)))
+                    (counter? (edge 1)) (counter? (edge 2)) (<= (edge 2) (edge 1))
+                    (pos? (edge 1))))))
+  (unless (= signatures :open)
+    (valid (and (indexed? signatures) (<= (length signatures) 8)))
+    (def seen @{})
+    (var total 0)
+    (each pair signatures
+      (valid (and (sized? pair 2) (tags? (pair 0) 8)
+                  (counter? (pair 1)) (pos? (pair 1))))
+      (def signature (tuple #@(pair 0)))
+      (valid (not (seen signature)))
+      (put seen signature true)
+      (+= total (pair 1)))
+    (valid (= total (info :calls))))
+  info)
+
+(defn project [info]
+  (valid (nil? (info :sampled)))
+  (validate {:words (info :wpo-words) :edges (info :edges) :calledges (info :calledges)
+             :receivers (info :receivers) :signatures (info :signatures)
+             :calls (info :calls) :codegen (get info :codegen 0) :training (info :wpo-training)}))
+
+(def- branches {'jmpif true 'jmpno true 'jmpni true 'jmpnn true})
+(def- call-ops {'call true 'call1 true 'callk true 'calli true})
+
+(defn match-sites [d info]
+  # The VM uses [fallthrough, taken] for each original PC. Require the
+  # complete bytecode, even when the two observed PCs look identical.
+  (def words (info :words))
+  (def n (length words))
+  (def code (d :bytecode))
+  (unless (and (sized? code n) (sized? (d :bytecode-words) n)
+               (deep= (tuple #@words) (tuple #@(d :bytecode-words)))) (break nil))
+  (def likely @{})
+  (var coherent true)
+  (eachp [pc ins] code
+    (def op (ins 0))
+    (def no ((info :edges) (* 2 pc)))
+    (def yes ((info :edges) (+ 1 (* 2 pc))))
+    (when (and ((info :calledges) pc) (not (call-ops op))) (set coherent false))
+    (cond
+      (branches op)
+      # Mixed training sees only interpreter branches; those can be entirely
+      # dominated by misses. Never extrapolate them to the native fast path.
+      (when (and (= :vm (info :training)) (>= (+ no yes) 64)
+                 (< (max no yes) 2147483647) (>= (max no yes) (* 9 (min no yes))))
+        (put likely pc (if (> yes no) :taken :fallthrough)))
+      (= 'jmp op) (when (pos? no) (set coherent false))
+      (pos? (+ yes no)) (set coherent false)))
+  (unless coherent (break nil))
+  {:likely likely :calledges (info :calledges) :training (info :training)
+   :signatures (info :signatures) :receivers (info :receivers) :edges (info :edges)})

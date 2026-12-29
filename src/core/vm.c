@@ -1084,6 +1084,7 @@ static BENDER_THREAD_LOCAL BenderProfileCache bender_profile_cache[BENDER_PROFIL
  * guard-backed shaping decisions (see pgo-cheap-profiling.md). */
 static BENDER_THREAD_LOCAL unsigned long long bender_profile_event_tick;
 static int bender_profile_event_sampled(void) {
+    if (bender_vm.profile_wpo) return 1; /* No scaling of the warm prefix. */
     unsigned long long t = bender_profile_event_tick++;
     return t < 4096 || (t & 15) == 0;
 }
@@ -1418,6 +1419,7 @@ static BenderTable *bender_profile_entry(BenderFunction *func) {
          * Large definitions remain explicitly unobserved rather than having
          * their PCs aliased to unrelated sites. */
         if (func->def->bytecode_length <= BENDER_PROFILE_EDGE_MAXPC) {
+            if (bender_vm.profile_wpo) bender_profile_wpo_snapshot(e, func->def);
             BenderArray *edges = bender_array(func->def->bytecode_length * 2);
             bender_gcroot(bender_wrap_array(edges));
             for (i = 0; i < func->def->bytecode_length * 2; i++)
@@ -2041,6 +2043,10 @@ Bender bender_profile_stop(void) {
         }
     }
     bender_vm.profile_table = NULL;
+    bender_vm.profile_wpo = 0;
+#ifdef BENDER_NATIVE_EXECUTORS
+    bender_native_gate_refresh();
+#endif
     bender_native_calls_refresh();
     memset(bender_profile_cache, 0, sizeof(bender_profile_cache));
     bender_profile_maybe_stats();
@@ -2123,6 +2129,7 @@ BenderArray *bender_profile_rows(void) {
                 uint32_t rm = (uint32_t) bender_unwrap_integer(bender_table_get(e, bender_ckeywordv("rets")));
                 bender_gcroot(bender_wrap_table(info));
                 bender_table_put(info, bender_ckeywordv("calls"), bender_wrap_integer(calls));
+                if (bender_vm.profile_wpo) bender_profile_wpo_export(info, e);
                 {
                     /* Generation 0 (pre-increment codegen) rows stay exactly
                      * as before: absence means generation 0 to readers. */
@@ -2378,6 +2385,7 @@ void bender_profile_dump(const char *path) {
     buf = bender_buffer(0);
     bender_gcroot(bender_wrap_buffer(buf));
     bender_pretty(buf, 8, BENDER_PRETTY_NOTRUNC, bender_wrap_array(out));
+    if (bender_vm.profile_wpo) bender_vm.profile_wpo_checksum = bender_profile_wpo_checksum(buf);
     f = fopen(path, "wb");
     if (NULL == f) bender_panicf("could not open profile output %s", path);
     fwrite(buf->data, 1, (size_t) buf->count, f);
@@ -4295,6 +4303,7 @@ Bender bender_mcall(const char *name, int32_t argc, Bender *argv) {
 
 /* Setup VM */
 int bender_init(void) {
+    bender_vm.profile_wpo = 0;
     bender_execmem_init_vm();
     bender_native_activation_v2_init(); BN_VM_INIT();
     bender_poll_v2_generation_clear();
@@ -4796,6 +4805,7 @@ static int bender_auto_workload_write(const char *dest) {
     bender_gcroot(bender_wrap_table(rec));
     bender_table_put(rec, bender_ckeywordv("version"), bender_wrap_integer(1));
     bender_table_put(rec, bender_ckeywordv("source"), bender_ckeywordv("auto-pgo"));
+    if (bender_vm.profile_wpo) bender_profile_wpo_record(rec);
     bender_table_put(rec, bender_ckeywordv("args"),
                     bender_stringv(joined->data, joined->count));
     bender_table_put(rec, bender_ckeywordv("argv"), bender_wrap_array(args));

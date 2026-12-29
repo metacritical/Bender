@@ -1,0 +1,18 @@
+# AI-authored training/held-out branches, including two loops and a call.
+(defn adjust [x n]
+  (var i 0)
+  (var y x)
+  (while (< i n)
+    (set y (+ y 3))
+    (++ i))
+  y)
+(defn accumulate [n limit]
+  (var sum 0)
+  (var i 0)
+  (while (< i n)
+    (if (< i limit)
+      (set sum (+ sum (adjust i 2)))
+      (set sum (- sum i)))
+    (++ i))
+  sum)
+(print (accumulate 2000 (scan-number (get (dyn :args) 1 "1999"))))

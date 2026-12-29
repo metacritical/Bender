@@ -295,6 +295,7 @@ core_src = [
   'src/core/execmem.c',
   'src/core/native_registry.c',
   'src/core/native_work_sites.c',
+  'src/core/profile_wpo.c',
   'src/core/native_registry_v2.c',
   'src/core/native_activation_v2.c',
   'src/core/native_return.c',
@@ -699,6 +700,7 @@ install_data(
   'tools/wpo/unit-shared.ben',
   'tools/wpo/unit-library.ben',
   'tools/wpo/observations.ben', 'tools/wpo/budget.ben',
+  'tools/wpo/profile-v2.ben',
   install_dir : join_paths(get_option('libdir'), 'bender', 'tools', 'wpo')
 )
 install_data(

@@ -892,11 +892,18 @@ static inline int nx_checkint(Bender x) {
         (def delta (if (= op 'jmp) a c))
         (out "NX_TICK();")
         (unless (= op 'jmp)
-          (out "if (" (case op
+          (def likely (get (dyn :native-wpo-branches) k))
+          (def condition (case op
                         'jmpif (string "bender_truthy(s[" a "])")
                         'jmpno (string "!bender_truthy(s[" a "])")
                         'jmpni (string "bender_checktype(s[" a "], BENDER_NIL)")
-                        (string "!bender_checktype(s[" a "], BENDER_NIL)")) ") {"))
+                        (string "!bender_checktype(s[" a "], BENDER_NIL)")))
+          (if likely
+            (do
+              (print "wpo-branch " id " " k " " likely)
+              (out "if (" (if (= likely :taken) "!BENDER_NA_UNLIKELY(!(" "BENDER_NA_UNLIKELY((")
+                   condition "))) { /* WPO branch */"))
+            (out "if (" condition ") {")))
         (when (<= delta 0)
           (out "NX_EDGE(); " (site k "BACKEDGE_POLL") "if (bender_native_poll(1)) NX_EXIT(" (string k) ",BENDER_NATIVE_INTERRUPT);"))
         (out "goto L" (string (+ k delta)) ";")

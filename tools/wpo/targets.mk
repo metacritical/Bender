@@ -200,6 +200,7 @@ test-wpo-native-partition: $(NATIVE_TEST_RUNTIME)
 test-wpo-incremental-summary: $(BENDER_TARGET)
 	sh test/wpo-incremental-summary.sh
 WPO_TOOLS+=tools/wpo/observations.ben tools/wpo/budget.ben
+WPO_TOOLS+=tools/wpo/profile-v2.ben
 define install_wpo_tools
 mkdir -p '$(DESTDIR)$(LIBDIR)/bender/tools/wpo'
 cp $(WPO_TOOLS) '$(DESTDIR)$(LIBDIR)/bender/tools/wpo'
@@ -295,6 +296,10 @@ test-wpo-scalar-cfg: $(NATIVE_TEST_RUNTIME)
 	BENDER_CODEGEN_SUPEROPS=0 CC='$(HOSTCC)' WPO_SCALAR_CLIBS='$(CLIBS)' sh test/wpo-scalar-cfg.sh
 
 .PHONY: test-wpo-feedback
+.PHONY: test-wpo-profile-v2
+test-wpo-profile-v2: $(NATIVE_TEST_RUNTIME)
+	CC='$(HOSTCC)' sh test/wpo-profile-v2.sh
+
 test-wpo-feedback: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
 	CC='$(HOSTCC)' sh test/wpo-feedback.sh

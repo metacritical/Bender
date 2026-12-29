@@ -33,10 +33,12 @@ cat > "$root/toolchain/tools/callgraph.ben" <<'BEN'
   (if (= "--wpo-profile" (args j))
     (do
       (def data (parse (slurp (args (+ j 1)))))
-      (assert (= 1 (data :version)))
+      (assert (= 2 (data :version)))
+      (assert (string? (get-in data [:provenance :workload])))
       (assert (= :auto-pgo (get-in data [:provenance :kind])))
       (printf "wpo-test input=%q" (get-in data [:provenance :argv]))
       (each row (data :rows)
+        (assert (= (* 2 (length (get-in row [1 :words]))) (length (get-in row [1 :edges]))))
         (printf "wpo-test calls=%d name=%s" (get-in row [1 :calls]) (get-in row [0 2])))
       (+= j 2))
     (do (array/push forward (args j)) (++ j))))
