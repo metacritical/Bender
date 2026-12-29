@@ -1,0 +1,63 @@
+# AI-authored: check the emitted speculative integer guard over binary64
+# inputs. Run from the checkout root: ./build/bender test/suite-native-spec-integral.ben
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-loop-strip-int :as strip)
+(start-suite)
+
+(when (and (has-value? [:aarch64 :x64] (os/arch))
+           (has-value? [:macos :linux] (os/which))
+           (empty? (os/getenv "SUBRUN" "")))
+  (def root (fresh-root "bender-native-spec-integral"))
+  (array/push scratch-roots root)
+  (def source (string root "/guard.c"))
+  (def binary (string root "/guard.exe"))
+  (spit source (string "#include <stdint.h>\n" strip/spec-integral "\n" `
+#include <fenv.h>
+#include <inttypes.h>
+#include <stdio.h>
+#include <string.h>
+
+/* Leave the guard itself under the default compiler FP settings. */
+static __attribute__((noinline)) int check_guard(double x) {
+    return nxls_spec_integral_(x);
+}
+
+static int check(uint64_t bits, int expected, int flags) {
+    double x;
+    memcpy(&x, &bits, sizeof(x));
+    int actual = check_guard(x);
+    int after = fetestexcept(FE_ALL_EXCEPT);
+    if (actual == expected && after == flags) return 1;
+    fprintf(stderr, "%016" PRIx64 ": expected %d with flags %x, got %d with flags %x\n",
+            bits, expected, (unsigned)flags, actual, (unsigned)after);
+    return 0;
+}
+
+int main(void) {
+    if (feclearexcept(FE_ALL_EXCEPT) || feraiseexcept(FE_DIVBYZERO)) return 1;
+    int flags = fetestexcept(FE_ALL_EXCEPT);
+    if (!(flags & FE_DIVBYZERO)) return 1;
+    for (unsigned sign = 0; sign < 2; ++sign) {
+        for (unsigned exp = 0; exp < 2048; ++exp) {
+            uint64_t base = ((uint64_t)sign << 63) | ((uint64_t)exp << 52);
+            int finite_at_least_one = exp >= 1023 && exp < 2047;
+            if (!check(base, finite_at_least_one || exp == 0, flags)) return 1;
+            for (unsigned bit = 0; bit < 52; ++bit) {
+                /* This fraction bit has weight 2^(exp - 1023 - 52 + bit). */
+                int expected = finite_at_least_one && exp + bit >= 1075;
+                if (!check(base | (UINT64_C(1) << bit), expected, flags)) return 1;
+            }
+            if (!check(base | UINT64_C(0x000fffffffffffff),
+                       exp >= 1075 && exp < 2047, flags)) return 1;
+        }
+    }
+    return 0;
+}
+`))
+  (def cc (os/getenv "CC" "cc"))
+  (def status (os/execute [cc "-std=c99" "-O2" "-fno-fast-math" source "-lm" "-o" binary] :p))
+  (assert (zero? status) "emitted speculative integral guard compiles")
+  (when (zero? status)
+    (assert (zero? (os/execute [binary] :p)) "binary64 classification preserves FP status")))
+
+(end-suite)

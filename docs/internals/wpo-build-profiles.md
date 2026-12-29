@@ -30,7 +30,16 @@ emitter is for measurement only: it can set extra FP exception flags.
 make clean
 make -j6 NATIVE_EXECUTORS=1 all
 make NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--out ../range-guards"
+make NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--shift --out ../range-shift"
 ```
+
+The `--shift` experiment requires `b55be46cc` in Git history. Both arms
+reject fractional and nonfinite values before conversion. The runner
+replaces `native-loop-strip-int.ben` in the mask arm, verifies that only
+the body of the emitted binary64 helper changes, then times the original
+mask against the single-shift implementation. Run the boundary and FP
+status checks with `build/bender --no-jit test/suite-native-spec-integral.ben`
+on native macOS or Linux ARM64 or x86-64 with Clang or GCC.
 
 Examples assume `bender` is on `PATH`. From a checkout substitute
 `./build/bender`. Use `bender --help` for the

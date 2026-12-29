@@ -15,7 +15,9 @@ from wpo_spec_layout import FORCED, GAME, ROOT, SIZES, checked_output
 
 
 BASE = "59b11d6718a9ba1be0d276eb8cb99cca72d8b820"
+MASK = "b55be46cc8d9aeca2a616ef03cd65dde5fa457ad"
 EMITTER = "tools/native-loop-strip.ben"
+INTEGER = "tools/native-loop-strip-int.ben"
 CLI = ROOT / "build/bender"
 HELPER = re.compile(rb"^#ifndef NXLS_SPEC_INTEGRAL\n.*?^#endif\n", re.M | re.S)
 GUARD = re.compile(rb"!nxls_spec_integral_\((nxls_d\d+_)\) \|\| (?=!nxls_inrange_\(\1,)")
@@ -38,14 +40,26 @@ def compare(before, after):
     return sites
 
 
-def run(out, name, env, revision):
+def compare_helpers(before, after):
+    """Require identical code outside the binary64 classifier."""
+    old, new = HELPER.findall(before), HELPER.findall(after)
+    if not old and not new and before == after and b"!nxls_inrange_(" not in after:
+        return 0
+    sites = len(GUARD.findall(after))
+    if (not old or len(old) != len(new) or len(set(old)) != 1 or len(set(new)) != 1
+            or old == new or before.replace(old[0], new[0]) != after
+            or b"/* array induction index */" in after or sites != after.count(b"!nxls_inrange_(")):
+        raise ValueError("expected only a change to the integral helper")
+    return sites
+
+
+def run(out, name, env, revision, arms, comparator):
     source = GAME / (name + ".ben")
     small, large = SIZES[name]
     expected = {small: GAME / f"expected/{name}.{small}.out",
                 large: GAME / f"expected/perf/{name}.{large}.out"}
     work = out / name
     work.mkdir()
-    arms = ("previous", "corrected")
     report = dict(source=digest(source), expected={n: digest(p) for n, p in expected.items()},
                   builds={}, samples=[])
 
@@ -69,11 +83,12 @@ def run(out, name, env, revision):
         native = work / (arm + "-native") / "native.c"
         code[arm] = native.read_bytes()
         report["builds"][arm] = dict(binary=digest(work / arm), native=digest(native),
-                                      emitter=digest(root / EMITTER), command=list(map(str, command)))
+                                      emitter=digest(root / EMITTER), integer=digest(root / INTEGER),
+                                      command=list(map(str, command)))
         launch(arm, small)
         launch(arm, small, FORCED)
         launch(arm, large)
-    sites = report["sites"] = compare(*(code[a] for a in arms))
+    sites = report["sites"] = comparator(*(code[a] for a in arms))
     if not sites:
         print(name, "no speculative range sites; unscored", flush=True)
         return report
@@ -85,14 +100,16 @@ def run(out, name, env, revision):
     samples = [[s["elapsed_ms"] for s in report["samples"] if s["arm"] == a] for a in arms]
     report["wins"] = sum(b < a for a, b in zip(*samples))
     report["median_ms"] = dict(zip(arms, map(statistics.median, samples)))
-    print(name, sites, report["median_ms"], "corrected wins", report["wins"], flush=True)
+    print(name, sites, report["median_ms"], arms[1], "wins", report["wins"], flush=True)
     return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
-    out = parser.parse_args().out.resolve()
+    parser.add_argument("--shift", action="store_true", help="compare FP-safe mask and shift guards")
+    args = parser.parse_args()
+    out = args.out.resolve()
     revision = git("rev-parse", "HEAD").decode().strip()
     version = subprocess.check_output([CLI, "-v"], text=True).strip()
     if (git("status", "--porcelain") or not revision.startswith(version.split("-")[-1])
@@ -102,17 +119,20 @@ def main():
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_", "WPO_"))}
     env.update(BENDER_NO_PROFILE="1", BENDER_JIT="off", BENDER_NUM_THREADS="1",
                BENDER_PATH=str(ROOT / "lib"), LC_ALL="C")
-    for arm in ("previous", "corrected"):
+    arms = ("mask", "shift") if args.shift else ("previous", "corrected")
+    for arm in arms:
         root = out / arm
         shutil.copytree(ROOT / "tools", root / "tools")
         for sub in ("build", "lib", "src"):
             (root / sub).symlink_to(ROOT / sub, target_is_directory=True)
         (root / "cache").mkdir()
-    (out / "previous" / EMITTER).write_bytes(git("show", BASE + ":" + EMITTER))
-    report = dict(revision=revision, previous_emitter=BASE, compiler=version,
+    base, module = (MASK, INTEGER) if args.shift else (BASE, EMITTER)
+    (out / arms[0] / module).write_bytes(git("show", base + ":" + module))
+    report = dict(revision=revision, previous_emitter=base, replaced_module=module, compiler=version,
                   cli=digest(CLI), library=digest(ROOT / "build/libbender.a"), workloads={})
     for name in SIZES:
-        report["workloads"][name] = run(out, name, env, revision)
+        report["workloads"][name] = run(out, name, env, revision, arms,
+                                        compare_helpers if args.shift else compare)
     if digest(CLI) != report["cli"] or digest(ROOT / "build/libbender.a") != report["library"]:
         raise ValueError("runtime changed during comparison")
     rows = [s for item in report["workloads"].values() for s in item["samples"]]

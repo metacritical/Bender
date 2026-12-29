@@ -24,6 +24,7 @@ test-wpo-spec: $(NATIVE_TEST_RUNTIME)
 .PHONY: test-wpo-spec-names bench-wpo-spec-names test-wpo-spec-report
 test-wpo-spec-report:
 	$(PYTHON) -B test/wpo-spec-report.py
+	$(PYTHON) -B bench/test_wpo_range_guards.py
 
 test-parallel-group: test-wpo-spec-report
 
