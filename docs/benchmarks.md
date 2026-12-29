@@ -659,6 +659,27 @@ python3 -B test/wpo-spec-clean.py --array-induction --measure --out ../array-run
 python3 -B bench/wpo_spec_report.py --array-induction ../array-run ../array.csv
 ```
 
+## Speculative integer checks
+
+An AI-run comparison at `b55be46cc` isolated the cost of preserving
+floating-point exception flags. Converting a fractional loop bound such
+as 2.5 to an integer can set `FE_INEXACT` even if the loop body never
+runs. The corrected guard checks the binary64 bits before conversion.
+The earlier implementation is a diagnostic control only.
+
+| Workload | Guard sites | Earlier (ms) | Corrected (ms) | Change | Corrected wins |
+|---|---:|---:|---:|---:|---:|
+| Fannkuch 10 | 8 | 629.565 | 633.774 | +0.67% | 4/12 |
+| N-body 5,000,000 | 20 | 725.142 | 750.088 | +3.44% | 1/12 |
+
+These are medians from 12 alternating pairs of fresh macOS ARM64
+processes per workload. Both WPO builds used the same runtime with
+array induction, PGO and JIT disabled. Generated C differed only in
+the guard and its helper. Both builds matched the expected output on
+the small input with and without forced fallback and on every timed
+launch. Site counts describe emitted code; they do not count executions.
+[Download all 48 timings](../bench/results/wpo-range-b55be46cc.csv).
+
 ## Reusing checks and vector reads
 
 The AI-run macOS ARM64 experiment at `650d0849f` alternated two indices

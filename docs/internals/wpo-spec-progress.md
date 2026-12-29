@@ -400,6 +400,14 @@ archive `Benchmark-results/bender-array-52f347b9c.zip` preserves the
 commands, logs, generated C, disassembly, timing capture and CSV (SHA-256
 `8f9be1d03a82ba58bcddc3016a6c3fe067ce53984dd048baabcac5935c4ce849`).
 
+The AI-run [guard comparison](../benchmarks.md#speculative-integer-checks)
+at `b55be46cc` isolated the cost of that correction: +0.67% on Fannkuch
+and +3.44% on N-body. The verified local archive
+`Benchmark-results/bender-range-b55be46cc.zip` contains the build logs,
+generated sources, hashes and all 48 launches (SHA-256
+`467faabe1fc1630beb7fef494485bcc2b0b292f214559c67abd8524563449599`).
+See [build profiles](wpo-build-profiles.md#everyday-commands) for the rerun.
+
 The AI-authored `BENDER_WPO_INDUCTION=1` and `BENDER_WPO_VECTOR_REUSE=1`
 passes are independent and default off. The former checks integral live
 endpoints and vector length before a single-latch S32 loop. The latter

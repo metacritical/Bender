@@ -310,6 +310,7 @@
        ["wpo-nested-02924f508.csv" "bench/results/wpo-nested-02924f508.csv"]
        ["wpo-shadow-41e315a7c.csv" "bench/results/wpo-shadow-41e315a7c.csv"]
        ["wpo-array-52f347b9c.csv" "bench/results/wpo-array-52f347b9c.csv"]
+       ["wpo-range-b55be46cc.csv" "bench/results/wpo-range-b55be46cc.csv"]
        ["wpo-names-e96d7a343.csv" "bench/results/wpo-names-e96d7a343.csv"]
        ["wpo-name-layouts-bfd95e9c4.csv" "bench/results/wpo-name-layouts-bfd95e9c4.csv"]
        ["wpo-admission-745abeba4.csv" "bench/results/wpo-admission-745abeba4.csv"]
@@ -376,6 +377,7 @@
               "href=\"wpo-nested-02924f508.csv\"" "142,440"
               "href=\"wpo-shadow-41e315a7c.csv\"" "18,508" "543.94"
               "href=\"wpo-array-52f347b9c.csv\"" "id=\"ordinary-array-induction\"" "213,007" "570.702"
+              "href=\"wpo-range-b55be46cc.csv\"" "id=\"speculative-integer-checks\"" "750.088" "+3.44%"
               "href=\"wpo-names-e96d7a343.csv\"" "id=\"named-argument-and-result-predictions\"" "2,000,001"
               "href=\"wpo-name-layouts-bfd95e9c4.csv\"" "id=\"layout-selection-with-named-predictions\"" "10.39"
               "href=\"wpo-admission-745abeba4.csv\"" "id=\"filtering-unsupported-jit-loops\"" "440.73"
