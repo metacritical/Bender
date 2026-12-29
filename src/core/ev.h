@@ -15,6 +15,10 @@
 /* Blocking give (mode 0), try-give (mode 3), supervisor push (mode 2).
  * Nonzero = caller must bender_await (value pends); zero = done. */
 int bender_channel_push(BenderChannel *channel, Bender x, int mode);
+/* Internal routed control write: same modes and ordering as push, but a
+ * closed channel rejects the value with a distinct result. */
+#define BENDER_CHANNEL_PUSH_CLOSED (-1)
+int bender_channel_push_routed(BenderChannel *channel, Bender x, int mode);
 /* Lane shutdown: append without parking, even past the limit. Return 0
  * if the control channel was already closed. The caller orders any batch. */
 int bender_channel_push_for_shutdown(BenderChannel *channel, Bender x);

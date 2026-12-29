@@ -1152,11 +1152,13 @@ static Bender bender_spawn_batch_message(void) {
     return bender_wrap_tuple(bender_tuple_n(m, 4));
 }
 
-/* A closed ctl never took ownership of the eager entry buffers. Release
- * the transit claims in each complete image while shutting down its lane. */
+/* A closed ctl never took ownership of the reservations or eager images. */
 static void bender_spawn_batch_discard(void) {
     for (int32_t i = 0; i < bender_spawn_batch->count; i++) {
         const Bender *entry = bender_unwrap_tuple(bender_spawn_batch->data[i]);
+        uint64_t pid = bender_pid_from_serial(bender_unwrap_integer(entry[4]),
+                bender_unwrap_number(entry[1]));
+        bender_pid_free(pid, BENDER_PID_EXIT_UNKNOWN);
         BenderBuffer *buf = bender_unwrap_buffer(entry[3]);
         BenderTryState state;
         BenderSignal signal = bender_try(&state);
@@ -1169,19 +1171,9 @@ static void bender_spawn_batch_discard(void) {
     }
 }
 
-/* Push the pending batch without parking.
- *
- * Normally use mode 3: on a full queue it reports without buffering and
- * calls bender_chan_unpack, so a refused attempt leaves no unreconciled
- * marshal buffer. Mode 2 can report full after enqueuing, so shutdown
- * uses it exactly once and ignores the return value.
- *
- * A batch cannot use the plan return (its other pids are already with the
- * program, so there is no frame to defer to) and bender_await is a longjmp, so
- * backpressure here is drain-and-retry. It terminates because the target lane
- * consumes ctl on its own thread. The message is gcrooted across the retry:
- * bender_loop1_poll_now can collect and it is otherwise reachable only from
- * this C local. */
+/* The owner staged these spawns while the ctl had room and already handed
+ * out their PIDs. Append the batch once, even if other writers filled the
+ * ctl in the meantime. New spawns on a full ctl still take the parked plan. */
 static void bender_spawn_batch_push(int force) {
     if (NULL == bender_spawn_batch || 0 == bender_spawn_batch->count) return;
     BenderChannel *ctl = bender_spawn_batch_ctl;
@@ -1189,13 +1181,9 @@ static void bender_spawn_batch_push(int force) {
     Bender msg = bender_spawn_batch_message();
     bender_gcroot(msg);
     bender_spawn_batch_flushing = 1;
-    if (force) {
-        /* Shutdown must seal the ctl after this batch without waiting for
-         * a dispatcher that may already be stuck in user code. */
-        if (!bender_channel_push_for_shutdown(ctl, msg)) bender_spawn_batch_discard();
-    } else {
-        while (bender_channel_push(ctl, msg, 3)) bender_loop1_poll_now();
-    }
+    int accepted = force ? bender_channel_push_for_shutdown(ctl, msg) :
+        BENDER_CHANNEL_PUSH_CLOSED != bender_channel_push_routed(ctl, msg, 2);
+    if (!accepted) bender_spawn_batch_discard();
     bender_spawn_batch_flushing = 0;
     bender_gcunroot(msg);
     bender_spawn_batch->count = 0;
@@ -3321,6 +3309,18 @@ static Bender bender_proc_op3(const char *op, double serial, Bender arg) {
     return bender_wrap_tuple(bender_tuple_n(t, 3));
 }
 
+static int bender_proc_push_routed(BenderChannel *ctl, uint64_t pid, Bender payload, int mode) {
+    int result = bender_channel_push_routed(ctl, payload, mode);
+    /* Stop marks the pool stopping before it seals any ctl. A sender can
+     * hold a closed ctl even after its lane has been published again. */
+    if (BENDER_CHANNEL_PUSH_CLOSED == result &&
+            BENDER_LANE_POOL_STOPPING != bender_atomic_int_load_sc(&bender_lane_pool_state) &&
+            ctl == bender_pid_ctl_for(bender_pid_lane(pid))) {
+        bender_panic("cannot write to closed channel");
+    }
+    return result;
+}
+
 /* Deliver msg to pid. try_mode: never block; returns 0 only when a live
  * target's queue refused the message. Blocking mode may suspend the caller
  * (bender_await does not return here). A dead pid "succeeds": the message is
@@ -3448,11 +3448,21 @@ static void bender_sf_forget_ctl(BenderChannel *ctl) {
     }
 }
 
+static int bender_proc_send_behind_retired_forward(uint64_t pid, int try_mode) {
+    if (bender_pid_lane(pid) < 0) return 1;
+    if (try_mode) return 0;
+    bender_panic("cannot send ahead of a pending forward on a stopped lane");
+}
+
 /* Forward msg for pid to this VM's own lane ctl as a counted self-forward. */
 static int bender_proc_send_self_fwd(BenderChannel *dest, uint64_t pid, Bender msg, int try_mode) {
     uint64_t serial = (uint64_t) bender_pid_serial(pid);
     Bender payload = bender_proc_op3("proc-fwd-self", (double) serial, msg);
-    int pending = bender_channel_push(dest, payload, try_mode ? 3 : 0);
+    int pending = bender_proc_push_routed(dest, pid, payload, try_mode ? 3 : 0);
+    if (BENDER_CHANNEL_PUSH_CLOSED == pending) {
+        if (NULL == bender_sf_find(serial)) return 1;
+        return bender_proc_send_behind_retired_forward(pid, try_mode);
+    }
     if (try_mode && pending) return 0;
     /* Only accepted forwards are counted. In particular, a closed ctl or a
      * pack error must not leave an entry for a message that never queued.
@@ -3486,9 +3496,7 @@ static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, BenderChanne
         dest = bender_pid_ctl_for(BENDER_PID_ORIGIN(pid));
         if (dest == pending->ctl) return bender_proc_send_self_fwd(dest, pid, msg, try_mode);
         /* Neither the mailbox nor a new ctl can take this send yet. */
-        if (bender_pid_lane(pid) < 0) return 1;
-        if (try_mode) return 0;
-        bender_panic("cannot send ahead of a pending forward on a stopped lane");
+        return bender_proc_send_behind_retired_forward(pid, try_mode);
     }
     /* A local object is its own authority, independently of pool routing. */
     if (NULL != local) return bender_proc_send_local(local, payload, try_mode);
@@ -3520,6 +3528,11 @@ static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, BenderChanne
             return bender_proc_send_self_fwd(dest, pid, msg, try_mode);
         }
         payload = bender_proc_op3("proc-fwd", bender_pid_serial(pid), msg);
+        int pushed = bender_proc_push_routed(dest, pid, payload, try_mode ? 3 : 0);
+        if (BENDER_CHANNEL_PUSH_CLOSED == pushed) return 1;
+        if (try_mode) return 0 == pushed;
+        if (pushed) bender_await();
+        return 1;
     }
     if (try_mode) return 0 == bender_channel_push(dest, payload, 3);
     if (bender_channel_push(dest, payload, 0)) bender_await();
@@ -3749,7 +3762,9 @@ BENDER_CORE_FN(cfun_proc_kill,
             }
             BenderChannel *ctl = bender_pid_ctl_for(lane);
             if (NULL != ctl) {
-                bender_channel_push(ctl, bender_proc_op3("kill", bender_pid_serial(pid), reason), 0);
+                /* Kill queues the request and returns without parking. */
+                (void) bender_proc_push_routed(ctl, pid,
+                        bender_proc_op3("kill", bender_pid_serial(pid), reason), 2);
             }
             return argv[0];
         }
