@@ -1883,14 +1883,14 @@ int bender_channel_drain_pending(BenderChannel *channel) {
     return bender_atomic_int_load_sc(&channel->drain_signal);
 }
 
-static int bender_channel_push_with_lock(BenderChannel *channel, Bender x, int mode, int allow_closed) {
+static int bender_channel_push_with_lock(BenderChannel *channel, Bender x, int mode, int report_closed) {
     BenderChannelPending reader;
     int is_empty;
     BENDER_CHAN_INFLIGHT_ACQUIRE(channel);
     if (channel->closed) {
         bender_chan_unlock(channel);
         BENDER_CHAN_INFLIGHT_DROP(channel);
-        if (allow_closed) return -1;
+        if (report_closed) return BENDER_CHANNEL_PUSH_CLOSED;
         bender_panic("cannot write to closed channel");
     }
     /* P3.4: plain (non-packing) channels share by reference, so a
@@ -2114,7 +2114,7 @@ static BENDER_NO_RETURN void bender_chan_foreign_lane_panic(BenderChannel *chann
                    : "plain ev/chan used from a foreign lane (it takes no lock and copies nothing, so a blocking write parks forever and a buffered one silently loses the value -- use ev/thread-chan across lanes)"));
 }
 
-int bender_channel_push(BenderChannel *channel, Bender x, int mode) {
+static int bender_channel_push_ordered(BenderChannel *channel, Bender x, int mode, int report_closed) {
     /* ORDERING: nothing may overtake a pending spawn batch. A push to the
      * batch's own lane ctl must follow it, and so must any push that can
      * carry a handle to another VM (P1 review M4): a lane that received the
@@ -2129,7 +2129,15 @@ int bender_channel_push(BenderChannel *channel, Bender x, int mode) {
      * the non-isolated fast path. */
     if (bender_chan_foreign_lane(channel)) bender_chan_foreign_lane_panic(channel);
     bender_chan_lock(channel);
-    return bender_channel_push_with_lock(channel, x, mode, 0);
+    return bender_channel_push_with_lock(channel, x, mode, report_closed);
+}
+
+int bender_channel_push(BenderChannel *channel, Bender x, int mode) {
+    return bender_channel_push_ordered(channel, x, mode, 0);
+}
+
+int bender_channel_push_routed(BenderChannel *channel, Bender x, int mode) {
+    return bender_channel_push_ordered(channel, x, mode, 1);
 }
 
 int bender_channel_push_for_shutdown(BenderChannel *channel, Bender x) {
