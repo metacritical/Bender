@@ -1,0 +1,141 @@
+# AI-authored checks for transactional NaN guard coalescing.
+# Optional compiled span check: BENDER_MACHINE_BUILD=./build ./build/bender
+# --no-jit test/suite-wpo-machine-nan.ben (matching headers/archive and Clang).
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/aot-machine-arm64 :as arm)
+(import ../tools/wpo/aot-machine-plan :as planner)
+(import ../tools/wpo/aot-machine-span :as span)
+(import ../tools/wpo/early-machine-c :as c)
+(import ../tools/wpo/early-machine-nan :as nan)
+(start-suite)
+
+(def setting "BENDER_WPO_MACHINE_NAN_CHAIN")
+(def saved (os/getenv setting))
+
+(defn operand [id &opt storage] {:id id :storage (or storage :number)})
+(def a (operand 0))
+(def b (operand 1))
+(def x (operand 2))
+(def y (operand 3))
+(def z (operand 4))
+(def boxed (operand 5 :boxed))
+(defn binary [op lhs rhs dst] {:op op :form :numeric :uses [lhs rhs] :defs [dst]})
+(defn move [src dst] {:op :move :uses [src] :defs [dst]})
+(defn literal [dst n] {:op :const :uses [] :defs [dst]
+                      :literal {:storage :number :number-bits (string (buffer/push-float64 @"" :be n))}})
+(def multiply (binary :mul a b x))
+(def divide (binary :div a x z))
+(def chain [multiply (literal y 2.0) (binary :sub x y y) (binary :add a y x) divide])
+
+(os/setenv setting nil)
+(assert (= {} (nan/deferred-guards chain)) "disabled by default")
+(os/setenv setting "true")
+(assert (= {} (nan/deferred-guards chain)) "only the exact opt-in enables the pass")
+(os/setenv setting "1")
+(assert (= {0 true 2 true 3 true} (nan/deferred-guards chain))
+        "following both operands and in-place writes proves the whole add/sub/mul/div chain")
+(assert (= {0 true 1 true} (nan/deferred-guards [multiply (binary :div a x y) (binary :add y b z)])))
+(assert (= {0 true} (nan/deferred-guards [multiply (move x y) (move b x) (binary :add y a z)]))
+        "a raw copy preserves the value even if the producer's register is overwritten")
+(assert (= {} (nan/deferred-guards [multiply (move b x) divide])) "a write kills the previous value")
+(assert (= {} (nan/deferred-guards [multiply (literal x 3.0) divide])))
+(assert (= {} (nan/deferred-guards [multiply (binary :add a b z)])) "an unrelated guard proves nothing")
+(assert (= {} (nan/deferred-guards [(binary :add a b z) divide])) "a dead producer still needs its guard")
+
+(def swap
+  {:op :parallel-copy :uses [x y] :defs [y x]
+   :moves [{:from x :to y :op :move} {:from y :to x :op :move}]})
+(assert (= {0 true} (nan/deferred-guards [multiply swap (binary :add y a z)])))
+(assert (= {} (nan/deferred-guards [multiply swap divide])) "parallel destinations do not feed each other")
+
+(each stop [{:op :branch}
+            {:op :jump}
+            {:op :return}
+            {:op :poll :safepoint true}
+            {:op :checkpoint :recovery {:roots [x]}}
+            {:op :call}
+            {:op :unknown}
+            (binary :lt a b boxed)
+            (assoc (move b y) :recovery {:roots [x]})
+            (assoc (move x y) :clobbers [:volatile])
+            (assoc (move x boxed) :op :box-number)
+            (assoc (move boxed y) :op :unbox-number)
+            (assoc swap :moves [(assoc (get-in swap [:moves 0]) :op :unbox-number)
+                               (get-in swap [:moves 1])])
+            (literal y (/ 0.0 0.0))]
+  (assert (= {} (nan/deferred-guards [multiply stop divide])) (string "barrier " (stop :op))))
+(assert (= {} (nan/deferred-guards [(assoc multiply :safepoint true) divide])))
+(assert (= {} (nan/deferred-guards [multiply (assoc divide :recovery {:roots [x]})])))
+(assert (= {} (nan/deferred-guards [multiply (assoc divide :form :runtime)])))
+
+# Compile an ordinary loop through the verified AOT pipeline. Dependency joins
+# can cover independent producers; loop-carried values retain their own checks.
+(def env (make-env))
+(def captured @[])
+(put env :wpo-ssa captured)
+(def thunk (compile (parse `
+  (fn [n]
+    (var i 0)
+    (var sum 0)
+    (while (< i n)
+      (def x (/ (+ (* 2 i) 1) (* 2 n)))
+      (set sum (+ sum (/ 4 (+ 1 (* x x)))))
+      (set i (+ i 1)))
+    (/ sum n))
+`) env "machine-nan.ben"))
+(assert (function? thunk) (describe thunk))
+(def graph (find |(= [0] ($ :path)) captured))
+(def plan (planner/plan graph (get-in (disasm thunk) [:defs 0])))
+(assert (plan :ok) (describe plan))
+(def leaf (arm/frame-body plan 39))
+(assert (leaf :ok) (describe leaf))
+
+(def span-closure (fn [lhs rhs addend divisor] (/ (+ (* lhs rhs) addend) divisor)))
+(def block (first (span/plan (disasm span-closure))))
+(assert (block :lowered))
+(defn emit-span [name]
+  (def code @"")
+  (defn out [& pieces] (buffer/push-string code (string #@pieces "\n")))
+  (c/span-body out name block)
+  (string code))
+(def optimized-span (emit-span "optimized"))
+(os/setenv setting "0")
+(def baseline-span (emit-span "baseline"))
+(def baseline-arm (arm/frame-body plan 39))
+(os/setenv setting saved)
+
+(defn occurrences [needle text] (length (string/find-all needle text)))
+(def asm-check "and x17, x16, #0x7fffffffffffffff")
+(def baseline-checks (occurrences asm-check (baseline-arm :assembly)))
+(def optimized-checks (occurrences asm-check (leaf :assembly)))
+(assert (= 10 baseline-checks) (string "baseline NaN checks: " baseline-checks))
+(assert (= 3 optimized-checks) (string "optimized NaN checks: " optimized-checks))
+(assert (= 3 (occurrences "cbnz x16, 1f" (leaf :assembly))
+             (occurrences "cbnz x16, 1f" (baseline-arm :assembly))) "keep each zero-divisor guard")
+(assert (= (leaf :sites) (baseline-arm :sites)))
+(assert (= 3 (occurrences "machine_is_nan(rounded)" baseline-span)))
+(assert (= 1 (occurrences "machine_is_nan(rounded)" optimized-span)))
+(assert (= 1 (occurrences " == 0.0) return 0;" optimized-span)))
+
+(when (and (os/getenv "BENDER_MACHINE_BUILD") (has-value? [:aarch64 :x64] (os/arch))
+           (has-value? [:macos :linux] (os/which)))
+  (def build (os/getenv "BENDER_MACHINE_BUILD"))
+  (def scratch (fresh-root "bender-machine-nan"))
+  (array/push scratch-roots scratch)
+  (def helpers @"")
+  (c/frame-helpers |(buffer/push-string helpers $ "\n"))
+  # The span helper is private. Replicate the adapter's saved-environment and
+  # rollback convention around both variants to compare all published slots.
+  (spit (string scratch "/fixture.h") (string helpers baseline-span optimized-span))
+  (def executable (string scratch "/compare"))
+  (def cc (os/getenv "CC" "clang"))
+  (def status (os/execute [cc "-std=c99" #@c/cflags "-O2" "-Wall" "-Wextra" "-Werror"
+                          "-Wno-unused-function" "-UNDEBUG"
+                          (string "-I" build) "-Isrc/include" (string "-I" scratch)
+                          "test/c/wpo-machine-nan.c" (string build "/libbender.a")
+                          "-lm" "-ldl" "-lpthread" "-o" executable] :p))
+  (assert (zero? status) "compile and link both generated span variants")
+  (when (zero? status)
+    (assert (zero? (os/execute [executable] :p)) "match result bits, slots and FP flags on hit and miss")))
+
+(end-suite)
