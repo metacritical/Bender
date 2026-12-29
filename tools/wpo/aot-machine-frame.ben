@@ -3,6 +3,7 @@
 (import ./aot-machine-plan :as planner)
 (import ./early-machine-c :as emitter)
 (import ./early-machine-entry :as live)
+(import ./aot-machine-arm64 :as arm)
 
 (def enabled ``
 #include <float.h>
@@ -19,7 +20,7 @@
     const BenderNativeCode *code = d->native_code;
     if (code != expected || !frame->func || frame->func->def != d ||
         frame->env || (frame->func->gc.flags & BENDER_FUNCFLAG_TRACE) ||
-        d->environments_length || d->constants_length || d->defs_length || d->named_args_count ||
+        d->environments_length || d->defs_length || d->named_args_count ||
         !bender_native_machine_enter_ok(f) || !ssa_machine_fp_ok()) return 0;
     /* The descriptor has already passed registry validation. Check its
        immutable words against this live body again before bypassing labels. */
@@ -27,9 +28,9 @@
         d->slotcount != code->slotcount || d->arity != code->arity ||
         d->min_arity != code->min_arity || d->max_arity != code->max_arity ||
         memcmp(d->bytecode, code->words, sizeof(*code->words) * code->length)) return 0;
-    fenv_t saved;
-    if (fegetenv(&saved)) return 0;
-    MachineRun run = {0};
+``)
+
+(def- acquire-view ``
     int available = bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION,
                                            sizeof run.view, &run.view);
     if (fesetenv(&saved) || !available || !run.view.auto_suspend ||
@@ -47,7 +48,7 @@
       'jmpno (when (zero? (+ pc (ins 2))) (error :reentered-pc-zero))))
   (or site (error :missing-return)))
 
-(defn- adapter [id body slot]
+(defn- adapter [id body slot plan]
   (def text @"")
   (defn out [& parts] (buffer/push-string text (string #@parts "\n")))
   (out enabled)
@@ -60,11 +61,17 @@
   (out emitter/frame-fp)
   (out "    const BenderNativeCode *expected = &nx_" id "_code;")
   (out frame-guards)
+  (out (planner/constant-guard plan))
+  (out "    fenv_t saved; if (fegetenv(&saved)) return 0;")
+  (out "    " (get body :run-type "MachineRun") " run = {0};")
+  (out acquire-view)
+  (when (body :stack-guard) (out (body :stack-guard)))
   (def arguments @[])
   (eachp [i kind] (body :args)
     (if (= :number kind)
       (do
-        (out "    double arg" i "; if (!machine_unbox(s[" i "], &arg" i ")) return 0;")
+        (out "    double arg" i "; if (!" (get body :unbox "machine_unbox")
+             "(s[" i "], &arg" i ")) return 0;")
         (array/push arguments (string ", arg" i)))
       (array/push arguments (string ", s[" i "]"))))
   (out "    double result;")
@@ -86,7 +93,16 @@
   (def plan (planner/plan (info :semantic-ssa) d observed))
   (unless (plan :ok) (error (plan :reason)))
   (def body (emitter/frame-body (plan :lowered) id))
-  (def helper (adapter id body slot))
+  (def portable (adapter id body slot plan))
+  (def physical (when (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE_ARM64"))
+                  (arm/frame-body plan id)))
+  (def helper
+    (if (get physical :ok)
+      (string "#include <float.h>\n#if " (physical :guard) "\n"
+              (adapter id physical slot plan) "\n#else\n" portable "\n#endif")
+      portable))
+  (when (get physical :ok)
+    (print "wpo-machine-arm64 " id " " (info :name) " frame=" (physical :frame-bytes)))
   (def hook (string "#ifdef NX_MACHINE_FRAME_" id "\n"
     "if (*pc == d->bytecode) {\n"
     "  int32_t edges;\n"
