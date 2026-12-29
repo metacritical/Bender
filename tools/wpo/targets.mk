@@ -297,16 +297,19 @@ test-wpo-global-call: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-call-representation.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-global-call-cut.ben
 	@set -e; live=1; \
+	  headers=$$(mktemp -d "$(CURDIR)/build/branch-headers.XXXXXXXX"); \
+	  trap 'rm -rf "$$headers"' EXIT; \
+	  cp build/bender.h src/include/bender-native-*.h "$$headers/"; \
 	  if ! /usr/bin/cc -dM -E -x c /dev/null | grep -q '^#define __clang__ '; then \
 	    echo 'System cc lacks Clang FP support; checking machine-call fallback only'; live=0; \
 	  fi; \
 	  for suite in global-call-live machine-branches; do \
 	  for view in 0 1; do \
-	    BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NO_PROFILE=1 BENDER_MACHINE_EXPECT_LIVE=$$live \
+	    BENDER_MACHINE_BUILD="$$headers" BENDER_NO_PROFILE=1 BENDER_MACHINE_EXPECT_LIVE=$$live \
 	      BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_WPO_MACHINE_C_POLL_VIEW=$$view \
 	      $(BENDER_TARGET) --no-jit test/suite-wpo-$$suite.ben; \
 	  done; \
-	  BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NO_PROFILE=1 BENDER_MACHINE_EXPECT_LIVE=0 \
+	  BENDER_MACHINE_BUILD="$$headers" BENDER_NO_PROFILE=1 BENDER_MACHINE_EXPECT_LIVE=0 \
 	    BENDER_NATIVE_FORCE_DEOPT=1 $(BENDER_TARGET) --no-jit test/suite-wpo-$$suite.ben; \
 	done
 

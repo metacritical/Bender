@@ -1,6 +1,7 @@
 # AI-authored caller/child identity, differential and transaction checks.
 # From the checkout root: BENDER_NO_PROFILE=1 ./build/bender --no-jit test/suite-wpo-machine-branches.ben
-# For linked checks add BENDER_MACHINE_BUILD=./build BENDER_MACHINE_EXPECT_LIVE=1.
+# For linked checks use make NATIVE_EXECUTORS=1 test-wpo-global-call;
+# the probe also needs the native frame and V2 headers.
 # Repeat with BENDER_WPO_MACHINE_C_POLL_VIEW=1 and separately with
 # BENDER_MACHINE_EXPECT_LIVE=0 BENDER_NATIVE_FORCE_DEOPT=1.
 (import ./helper :prefix "" :exit true)
