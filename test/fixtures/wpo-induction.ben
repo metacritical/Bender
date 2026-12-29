@@ -1,0 +1,53 @@
+# AI-authored differential fixture for guarded S32 induction ranges.
+(import bender.clj.spec :as s)
+
+(defn reverse32! [v low high]
+  (var i low)
+  (var j high)
+  (while (< i j)
+    (def a (v i))
+    (def b (v j))
+    (put v i b)
+    (put v j a)
+    (++ i)
+    (-- j))
+  i)
+(s/fdef reverse32! :args (s/tuple (s/tvec :s32) number? number?) :ret number?)
+
+(defn shift32! [v low high]
+  (var i low)
+  (while (< i high)
+    (def next-i (+ i 1))
+    (put v i (v next-i))
+    (set i next-i))
+  i)
+(s/fdef shift32! :args (s/tuple (s/tvec :s32) number? number?) :ret number?)
+
+(defn vec32 [xs] (tvec/from :s32 xs))
+(def v (vec32 [-2147483648 1 -1 2147483647 5]))
+(assert (= 2 (reverse32! v -0.0 4)))
+(assert (deep= (tvec/to-array v) @[5 2147483647 -1 1 -2147483648]))
+(assert (= (- math/inf) (/ 1 (reverse32! v -0.0 0.0))))
+(assert (= 3 (reverse32! v 3 1)))
+(assert (= 4 (shift32! v -0.0 4)))
+(assert (deep= (tvec/to-array v) @[2147483647 -1 1 -2147483648 -2147483648]))
+
+# The full range can be unsuitable even when the first iterations are valid.
+# Guard refusal must preserve stores before the eventual fault.
+(def short (vec32 [1 2 3 4]))
+(assert (not (first (protect (shift32! short 0 4)))))
+(assert (deep= (tvec/to-array short) @[2 3 4 4]))
+(assert (not (first (protect (reverse32! short 0 4)))))
+(assert (deep= (tvec/to-array short) @[2 3 4 4]))
+(def fractional (vec32 [1 2 3 4]))
+(assert (= 3 (shift32! fractional 0 2.5)))
+(assert (deep= (tvec/to-array fractional) @[2 3 4 4]))
+(each bad [-1 0.5 4]
+  (assert (not (first (protect (reverse32! short bad 5))))))
+
+(def boxed @[1 2 3 4])
+(reverse32! boxed 0 3)
+(assert (deep= boxed @[4 3 2 1]))
+(shift32! boxed 0 3)
+(assert (deep= boxed @[3 2 1 1]))
+(print "induction ok")

@@ -35,6 +35,9 @@
 (def- plan-indexes
   (if (= "1" (os/getenv "BENDER_WPO_VECTOR_INDEX"))
     (((require "./native-loop-strip-index") 'plan) :value)))
+(def- induction
+  (if (= "1" (os/getenv "BENDER_WPO_INDUCTION"))
+    (require "./native-loop-strip-induction")))
 # As for boxed arrays, keep checks for wide intervals: a large speculative
 # upper bound would disable the strip for most otherwise valid receivers.
 (def- max-hoisted-index 1048575)
@@ -68,6 +71,24 @@
 (defn- guarded-read? [p pc kind]
   (def row ((p :rows) pc))
   (if (lsp/read-ops (row :op)) (guarded-access? p pc ((row :args) 1) kind) false))
+
+(defn- induction-access [p pc]
+  (def row ((p :rows) pc))
+  (def op (row :op))
+  (def args (row :args))
+  (cond
+    (= :slot (lsp/read-ops op))
+    (if (guarded-access? p pc (args 1) :s32) [(args 1) (args 2)])
+    (= :slot (lsp/write-ops op))
+    (if (guarded-access? p pc (args 0) :s32) [(args 0) (args 1)])))
+
+(defn prepare-induction
+  "Plan this body and return the C update to emit on its latch's backedge."
+  [p]
+  (when induction
+    (def proof ((get-in induction ['plan :value]) p (fn [pc] (induction-access p pc))))
+    (put p :induction proof)
+    (if proof ((get-in induction ['advance :value]) proof))))
 
 (defn prepare-integers
   "Mark only scalar loads from invariant s32 receivers guarded at entry.
@@ -106,6 +127,7 @@
   (out "  if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }")
   (out "  float f; memcpy(&f, &u, 4); return (double)f;")
   (out "}")
+  (if induction (out (get-in induction ['support :value])))
   (out "#endif"))
 
 (defn- access-bound [p pc]
@@ -230,6 +252,7 @@
            (cnt slot) " = " tv "->length;")
       (out "(void)" (elems slot) "; (void)" (cnt slot) ";")))
   (bounds-entry out p)
+  (if (p :induction) ((get-in induction ['entry :value]) out (p :induction)))
   (if (if plan-indexes (not (p :vector)) false) (index-entry out p)))
 
 (defn- index-guard [out key-local recv xb]
@@ -262,7 +285,11 @@
 (defn- index-expr [out p pc recv key imm? local xb]
   (def proven (and hoist-bounds (get (p :tvec-bounds-sites) pc)))
   (def site (get (get (p :vector-index-proof) :sites) pc))
+  (def ind (get-in p [:induction :sites pc]))
   (cond
+    ind
+    (do (out "  /* s32 induction index */")
+        ((get-in induction ['index-expr :value]) ind))
     site (checked-index out p site recv key local xb)
     imm?
     (do

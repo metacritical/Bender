@@ -1,0 +1,68 @@
+# AI-authored must-analysis tests. The linked fixture covers real decoded rows.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-loop-strip-induction :as induction)
+(start-suite)
+
+(defn row [op args uses defs successors]
+  {:op op :args args :uses uses :defs defs :successors successors})
+
+(defn prefix [exit]
+  @[(row 'lt [3 1 2] [1 2] [3] [1])
+    (row 'jmpno [3 (- exit 1)] [3] [] [2 exit])])
+
+(defn proof [rows accesses]
+  (induction/plan {:H 0 :L (- (length rows) 1) :rows rows :guards {1 :num 2 :num}}
+                  (fn [pc] (get accesses pc))))
+
+(def rotation
+  (array/concat (prefix 7)
+    [(row 'addim [4 1 1] [1] [4] [3])
+     (row 'call1 [5 0 4] [0 4] [5] [4])
+     (row 'put [8 1 5] [8 1 5] [] [5])
+     (row 'movn [1 4] [4] [1] [6])
+     (row 'jmp [-6] [] [] [0])]))
+(def rotation-proof (proof rotation {3 [0 4] 4 [8 1]}))
+(assert (deep= @{3 :next-left 4 :left} (rotation-proof :sites))
+        "both old and next left are within the inclusive guard")
+(assert (= 0 (get-in rotation-proof [:lengths 0])) "guard the read's receiver")
+(assert (= 8 (get-in rotation-proof [:lengths 1])) "also guard the write's receiver")
+(assert (not (rotation-proof :decreases)) "the right endpoint is an invariant bound")
+
+(def reversal
+  (array/concat (prefix 7)
+    [(row 'in [4 0 1] [0 1] [4] [3])
+     (row 'put [0 2 4] [0 2 4] [] [4])
+     (row 'addim [1 1 1] [1] [1] [5])
+     (row 'subim [2 2 1] [2] [2] [6])
+     (row 'jmp [-6] [] [] [0])]))
+(def reversal-proof (proof reversal {2 [0 1] 3 [0 2]}))
+(assert (= :left (get-in reversal-proof [:sites 2])) "read old left")
+(assert (= :right (get-in reversal-proof [:sites 3])) "write old right")
+(assert (reversal-proof :decreases) "right decrements")
+
+(def branch
+  (array/concat (prefix 8)
+    [(row 'jmpno [7 2] [7] [] [3 4])
+     (row 'addim [4 1 1] [1] [4] [4])
+     (row 'get [5 0 4] [0 4] [5] [5])
+     (row 'get [1 0 1] [0 1] [1] [6])
+     (row 'addim [1 1 1] [1] [1] [7])
+     (row 'jmp [-7] [] [] [0])]))
+(assert (nil? (proof branch {4 [0 4] 5 [0 1]})) "read-def kills its own key for the latch")
+(put branch 5 (row 'get [5 0 1] [0 1] [5] [6]))
+(def branch-proof (proof branch {4 [0 4] 5 [0 1]}))
+(assert (nil? (get-in branch-proof [:sites 4])) "a conditional definition cannot prove the join")
+(assert (= :left (get-in branch-proof [:sites 5])) "a fact on both paths survives the join")
+
+(put branch 3 (row 'jmp [4] [] [] [7]))
+(assert (nil? (proof branch {5 [0 1]})) "a path to the latch can bypass the update")
+
+(put rotation 1 (row 'jmpno [3 2] [3] [] [2 3]))
+(assert (nil? (proof rotation {3 [0 4]})) "the false edge must leave the loop")
+(put rotation 1 (row 'jmpno [3 6] [3] [] [2 7]))
+(put rotation 0 (row 'gt [3 2 1] [2 1] [3] [1]))
+(assert (= :next-left (get-in (proof rotation {3 [0 4]}) [:sites 3])) "normalize swapped gt")
+(put rotation 5 (row 'movn [1 4] [4] [1] [2]))
+(assert (nil? (proof rotation {3 [0 4]})) "no unproved interior backedges")
+
+(end-suite)
