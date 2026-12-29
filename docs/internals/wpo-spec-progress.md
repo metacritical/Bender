@@ -37,6 +37,16 @@ are opt-in. With `BENDER_WPO_NOTES=1`, `wpo-pair-count-refused`
 identifies a failed proof for a candidate. Only the separate execution
 probe establishes hits and retirements.
 
+The [AI-run pair benchmark](../benchmarks.md#length-of-a-local-pair)
+at `68b813208` verified all three bodies in the timed, probe and census
+images and their absence in both Bender controls. The local archive
+`Benchmark-results/bender-pair-count-68b813208.zip` contains the
+workloads, runtime, compiler arguments, generated C, linked images,
+disassembly, logs and CSV (SHA-256
+`8f9785035b04e76557871a63c2d3d80961b640747d13e6af9ad5368e300d0af2`).
+Re-exporting the extracted capture with the original Clang executable
+and archived runtime reproduced the tracked CSV byte for byte.
+
 ## Named contracts and deterministic fixtures
 
 The AI-authored fixed-width fixture planner generates scalar and

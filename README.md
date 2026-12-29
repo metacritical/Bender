@@ -120,6 +120,9 @@ An AI-run [follow-up](docs/benchmarks.md#decoding-integer-bounds) measured
 709.66 to 686.55 ms on N-body and 598.59 to 591.90 ms on Fannkuch with
 direct integer decoding. It remains opt-in; both application targets
 are still out of reach in these runs.
+On a [local tuple benchmark](docs/benchmarks.md#length-of-a-local-pair),
+the AI-authored pair-count experiment reduced WPO time from 21.879 to
+14.487 ms. C took 0.2055 ms, SBCL 0.540 ms and Chez 1.220 ms.
 On a smaller input (Fannkuch 9), the opt-in ARM64
 [array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
 cut VM time from 410.06 to 383.34 ms. Profile seeding took 382.71 ms.

@@ -356,7 +356,7 @@ the compiler can still decline a site.
   backedge invalidates the exact count. Mutable arrays retain a live
   length read. A user-defined `length` can still run arbitrary code.
   The analysis preserves the call's effects. Skipping a local tuple
-  allocation requires a [separate guarded proof](internals/wpo-spec-progress.md#length-of-a-local-pair).
+  allocation requires a [separate guarded proof](benchmarks.md#length-of-a-local-pair).
 
 To inspect a trusted input from a checkout, run
 `build/bender tools/wpo/driver.ben app.ben`. The report counts typed

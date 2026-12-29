@@ -951,6 +951,34 @@ counts. This small test does not establish an application speedup.
 The probe totals repeat across rows. The [rerun instructions](internals/wpo-spec-progress.md#scalar-fields-at-branch-joins)
 include the offline checks. The experiment stays off by default.
 
+## Length of a local pair
+
+The AI-run comparison at `68b813208` timed 100,000 iterations on macOS
+ARM64. Each iteration called three functions: return a pair's length,
+observe its length and return the second field, then add the length to
+the first field. Every timed batch followed an identical warmup and
+returned `14900550000`. Compilation and startup were outside the timer.
+
+| Native | WPO | WPO with pair counts | C | SBCL | Chez |
+|---:|---:|---:|---:|---:|---:|
+| 21.8095 ms | 21.879 ms | 14.487 ms | 0.2055 ms | 0.540 ms | 1.220 ms |
+
+Skipping the tuple allocation cut median WPO time by **33.8%**. It
+won all 12 balanced blocks against each Bender control and lost all 12
+against each peer. The leaf threshold was zero in every Bender build.
+The experiment stays opt-in and separate from application scores.
+
+Apple Clang emitted 134, 134 and 144 ARM64 instructions in the three
+guarded helpers. The corresponding C functions used 2, 1 and 2. The C
+peer uses fixed-width integers and needs no managed entry or recovery
+checks. A separate instrumented run counted 600,000 private-stack hits
+across warmup and measurement, zero misses, zero shared-stack entries
+and 2,800,000 retired bytecode operations. The VM handled each return.
+
+[Download all 72 timings](../bench/results/wpo-pair-count-68b813208.csv) ·
+[Guards and GC limitations](internals/wpo-spec-progress.md#length-of-a-local-pair) ·
+[Rerun and verify](internals/wpo-build-profiles.md#everyday-commands)
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**
