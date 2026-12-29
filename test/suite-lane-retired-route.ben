@@ -92,17 +92,24 @@
 
 # AI-authored: a caller-supplied channel is not a supervisor. Resolve it
 # from the shared environment so strict spawn cannot copy it at launch.
+(import ../examples/proc :as procx)
 (let [shared (table/getproto (curenv))
       report (ev/thread-chan 1)]
   (each capacity [0 1]
     (def plain (ev/chan capacity))
     (put shared :test-legacy-kill plain)
-    (proc/spawn-isolated
-      (fn []
-        (def ctl (get (table/getproto (curenv)) :test-legacy-kill))
-        (def [ok err] (protect (proc/kill [:pid 999 7 ctl] @{:reason :private})))
-        (ev/give report (and (not ok) (string/has-prefix? "strict proc value escaping" err)))))
-    (assert (ev/with-deadline 5 (ev/take report)) "legacy kill checks heap isolation")
+    # Observe the process exit directly. protect would allocate the message
+    # on a nested fiber rather than in the isolated process body.
+    (def p (proc/spawn-isolated
+             (fn []
+               (def ctl (get (table/getproto (curenv)) :test-legacy-kill))
+               (proc/kill [:pid 999 7 ctl] @{:reason :private})
+               :done)))
+    (procx/monitor-chan p :kill-result report)
+    (def down (ev/with-deadline 5 (ev/take report)))
+    (assert (and (= :down (down 0)) (string? (down 2))
+                 (string/has-prefix? "strict proc value escaping" (down 2)))
+            (string "legacy kill checks heap isolation: " (down 2)))
     (put shared :test-legacy-kill nil)
     (assert (zero? (ev/count plain)) "a refused kill queues nothing")))
 
