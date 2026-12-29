@@ -22,6 +22,15 @@
                     :struct true :symbol true :table true :tuple true})
 (def- scalar-kinds {:boolean true :keyword true :nil true :string true :symbol true})
 
+(defn- vm-length-definition? [code]
+  # Only BENDER_FUN_LENGTH | BENDER_FUNCDEF_FLAG_HASNAME is allowed.
+  # In particular, FFI_ALIAS can dispatch a pool constant before LEN runs.
+  (cond
+    (not= 0x80008 (code :flags)) false
+    (not (= 1 (code :arity) (code :min-arity) (code :max-arity) (code :slotcount))) false
+    (not (deep= @[] (code :constants))) false
+    (= '((len 0 0) (ret 0)) (tuple/slice (code :bytecode) 0))))
+
 (defn- root-length []
   # make-env without a parent uses the boot environment. Do not resolve
   # length or disasm in the environment used to load this module.
@@ -29,16 +38,9 @@
   (def candidate (table/rawget (table/rawget core 'length) :value))
   (def inspect (table/rawget (table/rawget core 'disasm) :value))
   (when (cfunction? inspect)
-    (def code (inspect candidate))
-    (cond
-      # The root table itself is mutable. Check the VM's BENDER_FUN_LENGTH
-      # tag, the unary ABI, and the entire LEN/RET body before saving identity.
-      (not= 8 (band (code :flags) 65535)) nil
-      (not (= 1 (code :arity) (code :min-arity) (code :max-arity) (code :slotcount))) nil
-      (code :vararg) nil
-      (code :structarg) nil
-      (code :namedargs) nil
-      (deep= @['(len 0 0) '(ret 0)] (code :bytecode)) candidate)))
+    # The root table itself is mutable. Verify the definition before saving
+    # its identity or executing it.
+    (when (vm-length-definition? (inspect candidate)) candidate)))
 
 (def- vm-length
   # Disassembly may be missing or denied by the sandbox. In that case do
@@ -46,6 +48,13 @@
   (let [probe (fiber/new root-length :ie)
         candidate (resume probe)]
     (when (= :dead (fiber/status probe)) candidate)))
+
+(defn collection-count
+  `Size the worklists' concrete collections independently of ambient length.
+  When sandboxing denies disassembly, boot reduce counts via VM iteration.`
+  [items]
+  (unless (if (indexed? items) true (dictionary? items)) (error :collection-count))
+  (if vm-length (vm-length items) (reduce (fn [n _] (inc n)) 0 items)))
 
 (defn hash-safe-type?
   `True for proven VM types whose tuple-element hash cannot invoke a callback.`

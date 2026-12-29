@@ -18,15 +18,16 @@
   (def seen @{})
   (var total-values 0)
   (var total-blocks 0)
-  (need (and (indexed? batch) (<= 1 (length batch) 1024)) :batch-size)
+  (need (and (indexed? batch) (<= 1 (semantic/collection-count batch) 1024)) :batch-size)
   (each graph batch
     (def path (graph :path))
-    (need (and (tuple? path) (<= (length path) 128) (not (seen path))) :function-path)
+    (need (and (tuple? path) (<= (semantic/collection-count path) 128) (not (seen path)))
+          :function-path)
     (put seen path true)
     (unless (graph :refusal)
-      (+= total-values (length (graph :values)))
+      (+= total-values (semantic/collection-count (graph :values)))
       (need (<= total-values 32768) :value-budget)
-      (+= total-blocks (length (graph :blocks)))
+      (+= total-blocks (semantic/collection-count (graph :blocks)))
       (need (<= total-blocks max-edges) :edge-budget)
       (def result (verifier/verify graph))
       (need (result :ok) (result :reason))
@@ -38,7 +39,7 @@
       (each v (graph :values)
         (array/push (rows (v :block)) v)
         (case (v :op)
-          :param (do (need (= (length ps) (v :index)) :parameter-order)
+          :param (do (need (= (semantic/collection-count ps) (v :index)) :parameter-order)
                      (array/push ps (v :id)))
           :return (array/push rs (v :id))))
       (need (not (empty? rs)) :missing-return)
@@ -70,7 +71,7 @@
       (when (= :closure (origin :op))
         (def child (origin :child-path))
         (when (and (tuple? child) (graphs child))
-          (need (and (= (length child) (inc (length path)))
+          (need (and (= (semantic/collection-count child) (inc (semantic/collection-count path)))
                      (= path (tuple/slice child 0 -2)) (not (owners child))) :child-identity)
           (put owners child true)
           (def todo @[(origin :id)])
@@ -84,7 +85,8 @@
                 (index-of (user :op) [:read :bind :move])
                 (array/push todo (user :id))
                 (and (= :call (user :op)) (= 0 (link :index))
-                     (= (length (params child)) (dec (length (user :args)))))
+                     (= (semantic/collection-count (params child))
+                        (dec (semantic/collection-count (user :args)))))
                 (do (put targets [path (user :id)] child)
                     (put private child true))
                 (put escaped child true))))))))
@@ -96,7 +98,7 @@
   (def [targets private] (resolve graphs checked params))
   # A refused sibling can capture a lexical alias without publishing a
   # capture row. Retain direct targets but widen all externally supplied args.
-  (when (< (length graphs) (length batch)) (table/clear private))
+  (when (< (semantic/collection-count graphs) (semantic/collection-count batch)) (table/clear private))
   (def {:bottom bottom :top top :join combine :transfer transfer :branch-edges branch-edges} lattice)
   (def opaque-ops (if (lattice :infer-calls) [:param :capture] [:param :call :capture]))
   # Value keys are [path id]. Block events use [path block :flow], which
@@ -169,8 +171,8 @@
   (each graph batch
     (when (graphs (graph :path)) (enter (graph :path) 0)))
   (var cursor 0)
-  (while (< cursor (length todo))
-    (def key (todo cursor))
+  # Every queued key is a tuple; nil means the cursor reached the end.
+  (while (def key (get todo cursor))
     (++ cursor)
     (put pending key nil)
     (def [path id event] key)
@@ -179,7 +181,7 @@
       (do
         (def succ (get-in graph [:blocks id :succ]))
         (def terminator (last ((block-rows path) id)))
-        (spend (+ 1 (length succ)))
+        (spend (+ 1 (semantic/collection-count succ)))
         (when (reached key)
           (if (and branch-edges (= :branch (get terminator :op)))
             (each index (branch-edges (facts [path ((terminator :args) 0)]))
@@ -190,7 +192,7 @@
         (def op (v :op))
         (def args (v :args))
         (def incoming (get inputs key []))
-        (spend (+ 1 (length incoming) (length args)))
+        (spend (+ 1 (semantic/collection-count incoming) (semantic/collection-count args)))
         (when (reached [path (v :block) :flow])
           (def candidate
             (cond
