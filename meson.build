@@ -34,7 +34,9 @@ native_cc = meson.get_compiler('c', native : true)
 if cc.get_id() == 'msvc'
   add_project_arguments('/std:c11', language : 'c', native : false)
 endif
-if meson.is_cross_build() and native_cc.get_id() == 'msvc'
+# bender-boot is a native:true target even in a non-cross build. Meson
+# keeps its project arguments separate from the host runtime's arguments.
+if native_cc.get_id() == 'msvc'
   add_project_arguments('/std:c11', language : 'c', native : true)
 endif
 
