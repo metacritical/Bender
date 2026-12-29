@@ -1,0 +1,164 @@
+# AI-authored live owner for two verified alternatives of one lexical caller.
+(import ./early-admit :as admission)
+(import ./early-inline-tail :as identity)
+(import ./early-machine-c :as emitter)
+(import ./early-machine-entry :as entry)
+(import ./early-machine-region :as region)
+(import ../bytecode-types :as types)
+
+(def option "BENDER_WPO_MACHINE_BRANCH_CALLS")
+(def- paths [[0] [0 0] [0 1]])
+(def- root (paths 0))
+(def- need types/require!)
+
+(defn- checked [result]
+  (need (result :ok) (result :reason))
+  result)
+
+(defn- param-origin [rows id]
+  (var current id)
+  (while (has-value? [:bind :read] (get-in rows [current :op]))
+    (def input (get-in rows [current :args 0]))
+    (need (and input (< input current)) :branch-call-argument)
+    (set current input))
+  (need (= :param (get-in rows [current :op])) :branch-call-argument)
+  current)
+
+(defn- check-caller [caller reference]
+  (def rows (caller :values))
+  (def blocks (caller :blocks))
+  (need (and (<= 1 (length rows) 64) (= 4 (length blocks))
+             (= [[1 2] [3] [3] []] (tuple #@(map |($ :succ) blocks))))
+        :branch-call-layout)
+  (def proof (checked (admission/check-branch-calls caller reference)))
+  (def calls (filter |(= :call ($ :op)) rows))
+  (def ctors (filter |(= :closure ($ :op)) rows))
+  (def children (tuple/slice paths 1))
+  (need (and (= [1 2] (tuple #@(map |($ :block) calls)))
+             (= children (tuple #@(map |($ :child-path) ctors))))
+        :branch-call-layout)
+  (def dispatches (proof :call-sites))
+  (def guards @{})
+  (def claims
+    (tuple #@(map (fn [row]
+                    (def id (row :id))
+                    (def {:anchor-pc anchor :target target} (dispatches id))
+                    (each input (slice (row :args) 1)
+                      (put guards (param-origin rows input) true))
+                    [root id anchor target])
+                  calls)))
+  (need (= children (tuple #@(sort (map last claims)))) :branch-call-targets)
+  {:claims claims :guards (tuple #@(sort (keys guards))) :dispatches dispatches :ctors ctors})
+
+(def- adapter-c ``
+static int ssa_branch_poll_room(void *user, int32_t count) {
+    (void)user;
+    return bender_native_poll_room(count);
+}
+
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    if (argc != SSA_BRANCH_ARITY + 1 || !argv || !out ||
+        !bender_checktype(argv[0], BENDER_FUNCTION)) return 0;
+    const BenderFunction *caller = bender_unwrap_function(argv[0]);
+    const BenderFuncDef *def = caller->def;
+    if ((caller->gc.flags & BENDER_FUNCFLAG_TRACE) || !ssa_branch_caller_ok(def) ||
+        !def->defs || def->defs[0] == def->defs[1] ||
+        !ssa_branch_left_ok(def->defs[0]) || !ssa_branch_right_ok(def->defs[1])) return 0;
+
+    BenderFiber *f = bender_current_fiber();
+    if (!(bender_native_s1a & 1) || !(bender_native_s1b & 1) ||
+        bender_native_registry_count() || !bender_native_machine_enter_ok(f)) return 0;
+    int32_t child_slots = def->defs[0]->slotcount > def->defs[1]->slotcount
+                        ? def->defs[0]->slotcount : def->defs[1]->slotcount;
+    /* Slots cover either child's fixed argument pushes and its complete frame. */
+    int64_t end = (int64_t)f->stackstart + def->slotcount + child_slots + 2 * BENDER_FRAME_SIZE;
+    if (f->maxstack < end || f->capacity < end || !ssa_machine_fp_ok()) return 0;
+
+    /* argv[0] roots both definitions. These allocation-free, identity-only
+       tokens stay on the C stack and never escape into VM state or helpers. */
+    BenderFunction left = {.def = def->defs[0]}, right = {.def = def->defs[1]};
+    const BenderFunction *functions[] = {caller, &left, &right};
+    const BenderSsaMachineContext context = {functions, 3, ssa_branch_poll_room, NULL};
+    Bender args[SSA_BRANCH_ARITY + 2];
+    memcpy(args, argv + 1, SSA_BRANCH_ARITY * sizeof(Bender));
+    args[SSA_BRANCH_ARITY] = bender_wrap_function(&left);
+    args[SSA_BRANCH_ARITY + 1] = bender_wrap_function(&right);
+    fenv_t saved;
+    if (fegetenv(&saved)) return 0;
+    double result;
+    int32_t polls;
+    if (!bender_ssa_machine_branches(&context, argv[0], SSA_BRANCH_ARITY + 2, args, &result, &polls))
+        return 0;
+    /* Exactly one arm can reach a CALL. Neither it nor its child can poll
+       again. The VM owns all polls on a miss, including a late interrupt. */
+    if (polls != 1 || !bender_native_poll_room(polls)) {
+        (void)fesetenv(&saved);
+        return 0;
+    }
+    bender_native_poll_consume(polls);
+    *out = bender_wrap_number(result);
+    return 1;
+}
+#else
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    (void)argc; (void)argv; (void)out;
+    return 0;
+}
+#endif
+``)
+
+(defn emit
+  `Consume the multi-call cut for a same-compilation diamond with two
+   capture-free numeric children. Ordinary CALLs only, one per arm.
+   A refusal carries no native entry and leaves the boxed reference intact.`
+  [batch reference]
+  (try
+    (do
+      (need (= paths (tuple #@(map |($ :path) batch))) :branch-call-layout)
+      (def [caller left right] batch)
+      (def children (reference :defs))
+      (need (= 2 (length children)) :branch-call-defs)
+      (eachp [index graph] [left right]
+        (def child (children index))
+        (need (and (= 1 (length (graph :blocks))) (empty? (child :constants)))
+              :branch-call-child)
+        (checked (admission/check-guarded graph child)))
+      (def {:claims claims :guards guards :dispatches dispatches :ctors ctors}
+        (check-caller caller reference))
+      (def lowered (checked (region/lower-guarded-calls batch root guards claims {})))
+      (def selection (lowered :selection))
+      (def signatures (selection :signatures))
+      (def arity (reference :arity))
+      (def expected-tokens
+        (tuple #@(map (fn [row index] {:value (row :id) :pc (row :pc) :target (row :child-path)
+                                     :index (+ arity index)})
+                     ctors [0 1])))
+      (need (= expected-tokens (lowered :tokens)) :branch-call-tokens)
+      (def visible (emitter/live-poll-view?))
+      (def emitted (checked (emitter/emit lowered root "bender_ssa_machine_branches" visible)))
+      (def args
+        (tuple #@(map |(if (has-value? guards $) :number :boxed) (range arity))))
+      (def sites (emitted :sites))
+      (def expected-sites
+        (map (fn [[path id anchor target]]
+               {:kind :call :path path :id id :anchor-pc anchor :target target}) claims))
+      (need (and (= paths (emitted :paths)) (= args (get-in signatures [root :args]))
+                 (= (tuple #@args :boxed :boxed) (emitted :args))
+                 (= 2 (length sites)) (all |(has-value? sites $) expected-sites))
+            :branch-call-abi)
+      {:ok true
+       :c (string entry/supported-c "\n" (emitted :c) "\n"
+                  (identity/c-definition "branch_caller" reference)
+                  (identity/c-definition "branch_left" (children 0))
+                  (identity/c-definition "branch_right" (children 1))
+                  entry/fp-control-c "\n#define SSA_BRANCH_ARITY " arity "\n" adapter-c)
+       :selection {:planner :guarded-global-branch-calls :paths paths :sites sites
+                   :dispatches dispatches :tokens expected-tokens :poll-view visible
+                   :signatures signatures :cost (selection :cost)
+                   :conversions (selection :conversions)}
+       :representations (tuple #@(map (fn [row]
+                                       {:path root :value (row :id)
+                                        :storage (get-in selection [:storage root (row :id)])})
+                                     (filter |(= :phi ($ :op)) (caller :values))))
+       :number-arguments guards})
+    ([why] {:ok false :reason (if (keyword? why) why :branch-call-input)})))

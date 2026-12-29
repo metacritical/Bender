@@ -32,7 +32,7 @@
 # The live loader supplies -O2 and disables fast math and FP contraction.
 # On these Clang targets the emitter's FENV_ACCESS pragma also preserves
 # rounding and exception behavior. Other toolchains compile the miss stub.
-(def- supported-c ``
+(def supported-c ``
 #include <bender.h>
 #include <float.h>
 #if defined(__clang__) && !defined(_MSC_VER) && \

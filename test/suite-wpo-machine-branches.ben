@@ -1,0 +1,262 @@
+# AI-authored caller/child identity, differential and transaction checks.
+# From the checkout root: BENDER_NO_PROFILE=1 ./build/bender --no-jit test/suite-wpo-machine-branches.ben
+# For linked checks add BENDER_MACHINE_BUILD=./build BENDER_MACHINE_EXPECT_LIVE=1.
+# Repeat with BENDER_WPO_MACHINE_C_POLL_VIEW=1 and separately with
+# BENDER_MACHINE_EXPECT_LIVE=0 BENDER_NATIVE_FORCE_DEOPT=1.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-machine-branches :as branches)
+(import ../tools/wpo/early-plan :as plan)
+(import ../tools/wpo/early-live :as live)
+(import ../tools/wpo/early-tier :as tier)
+(start-suite)
+
+(def source `
+(fn [flag x den]
+  (let [left (fn [a d] (/ (/ a d) (- d 3)))
+        right (fn [a d] (* a d))
+        result (if flag (left x den) (right x den))]
+    result))
+`)
+(defn with-option [enable body]
+  (def previous (os/getenv branches/option))
+  (defer (os/setenv branches/option previous)
+    (os/setenv branches/option enable)
+    (body)))
+(defn build [text &opt enable]
+  (with-option enable |(plan/build text [] [])))
+
+(def on (build source "1"))
+(def off (build source))
+(assert (on :ok) (on :reason))
+(assert (not (off :ok)))
+(assert (deep= (disasm (on :reference)) (disasm (off :reference))))
+(assert (plan/compatible? on source [] []))
+(assert (= {:mode :restart :arguments :original-boxed :pc 0} (on :materialization)))
+(assert (empty? (on :recovery)))
+(assert (= [1 2] (get-in on [:guards :number-arguments])))
+(assert (= 2 (on :allocations-eliminated)))
+(def contract (get-in on [:guards :branch-calls]))
+(def selection (contract :selection))
+(assert (= :machine-c (contract :backend)))
+(assert (= 1 (contract :polls-per-path)))
+(assert (= :guarded-global-branch-calls (selection :planner)))
+(assert (= [[0] [0 0] [0 1]] (selection :paths)))
+(assert (= [:boxed :number :number] (get-in selection [:signatures [0] :args])))
+(assert (= [3 4] (tuple #@(map |($ :index) (selection :tokens)))))
+(def oracle ((on :reference)))
+(def reference (disasm oracle))
+(each site (selection :sites)
+  (def {:pc pc :anchor-pc anchor :target target} (get-in selection [:dispatches (site :id)]))
+  (assert (= :call (site :kind)))
+  (assert (= anchor (site :anchor-pc)))
+  (assert (= target (site :target)))
+  (assert (= 'call (get-in reference [:bytecode pc 0]))))
+(assert (= 2 (length (selection :sites))))
+
+# Keep the existing single-child machine owner independently selectable.
+(do
+  (def tail-option "BENDER_WPO_MACHINE_TAIL")
+  (def global-option "BENDER_WPO_MACHINE_GLOBAL_CALL")
+  (def old-tail (os/getenv tail-option))
+  (def old-global (os/getenv global-option))
+  (defer (do (os/setenv tail-option old-tail) (os/setenv global-option old-global))
+    (os/setenv tail-option "1")
+    (os/setenv global-option "0")
+    (def single "(fn [x] ((fn [y] (+ y 1)) x))")
+    (def before (build single))
+    (def after (build single "1"))
+    (assert (= :machine-c (get-in after [:guards :inline-tail :backend])))
+    (assert (= (before :key) (after :key)))))
+
+(each text [(string/replace "(/ a d)" "(/ x d)" source) # child captures x
+            (string/replace "(right x den)" "(left x den)" source) # same target
+            (string/replace "(right x den)" "(right den)" source) # wrong arity / superop
+            (string/replace "(left x den)" "(left (+ x den) den)" source)] # non-forwarded actual
+  (def declined (build text "1"))
+  (assert (and (not (declined :ok)) (function? (declined :reference))
+               (nil? (declined :c)) (nil? (declined :key)))))
+
+# Independent raw-word pairing must reject changes to captured SSA before using
+# the representation planner, even if a changed graph still type-checks.
+(do
+  (def batch @[])
+  (def env (make-env))
+  (put env :wpo-ssa batch)
+  (def thunk (compile (first (parse-all source)) env "branch-calls.ben"))
+  (def raw (array/slice batch 1))
+  (def paired (get-in (disasm thunk) [:defs 0]))
+  (def proven (branches/emit raw paired))
+  (assert (proven :ok) (proven :reason))
+  (def call (find |(= :call ($ :op)) (get-in raw [0 :values])))
+  (def [callee x den] (call :args))
+  (def changed (assoc-in raw [0 :values (call :id) :args] [callee den x]))
+  (assert (= :branch-call-operands ((branches/emit changed paired) :reason)))
+  (def shifted (assoc-in raw [0 :values (call :id) :pc] (inc (call :pc))))
+  (assert (= :branch-call-anchor ((branches/emit shifted paired) :reason))))
+
+(def probe-prefix ``
+#include <bender.h>
+#include <assert.h>
+#include <fenv.h>
+
+static int mode, requested, consumed;
+
+#ifdef TEST_BRANCH_VIEW
+#include <bender-native-poll.h>
+static volatile BenderAtomicInt suspended;
+static volatile int32_t quantum, remaining;
+static int probe_view(uint32_t version, uint32_t size, BenderNativePollView *out) {
+    assert(version == BENDER_NATIVE_POLL_VIEW_VERSION && size == sizeof *out);
+    suspended = 0;
+    quantum = 1;
+    remaining = mode == 3 ? 1 : 2;
+    *out = (BenderNativePollView){&suspended, &quantum, &remaining};
+    return 1;
+}
+#define bender_native_poll_view probe_view
+#endif
+
+static int probe_room(int32_t count) {
+    assert(count == 1);
+    ++requested;
+#ifdef TEST_BRANCH_VIEW
+    assert(requested == 1 && remaining == 2);
+    return mode != 2;
+#else
+    assert(requested <= 2);
+    if (requested == 1) return mode != 3;
+    return mode != 2;
+#endif
+}
+
+static void probe_consume(int32_t count) {
+    assert(count == 1 && consumed == 0);
+    consumed = count;
+}
+
+#define bender_native_poll_room probe_room
+#define bender_native_poll_consume probe_consume
+#define bender_ssa_leaf probe_leaf
+``)
+
+(def probe-suffix ``
+#undef bender_ssa_leaf
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    assert(argc == 5);
+    mode = bender_unwrap_integer(argv[4]);
+    requested = consumed = 0;
+    fenv_t saved;
+    assert(!fegetenv(&saved));
+    assert(!feclearexcept(FE_ALL_EXCEPT));
+    assert(!feraiseexcept(FE_DIVBYZERO));
+    const int before = fetestexcept(FE_ALL_EXCEPT);
+    Bender result = bender_wrap_nil();
+    int hit = probe_leaf(argc - 1, argv, &result);
+    assert(hit == (mode == 0) && consumed == hit);
+#ifdef TEST_BRANCH_VIEW
+    assert(requested == (mode == 0 || mode == 2));
+#else
+    assert(requested == (mode == 0 || mode == 2 ? 2 : 1));
+#endif
+    if (hit) {
+        assert((fetestexcept(FE_ALL_EXCEPT) & before) == before);
+        assert(!!fetestexcept(FE_INEXACT) == !!bender_truthy(argv[1]));
+        *out = result;
+    } else {
+        assert(bender_checktype(result, BENDER_NIL));
+        assert(fetestexcept(FE_ALL_EXCEPT) == before);
+    }
+    assert(!fesetenv(&saved));
+    return hit;
+}
+``)
+
+(defn bits [n] (string (buffer/push-float64 @"" :be n)))
+(def miss {:ok false :reason :guard})
+(defn warm-stack [n] (if (zero? n) 0 (inc (warm-stack (dec n)))))
+
+(defn linked [headers timeslice require-hit force]
+  (def scratch (fresh-root "bender-machine-branches"))
+  (array/push scratch-roots scratch)
+  (defn directory [name]
+    (def path (string scratch "/" name))
+    (assert (os/mkdir path))
+    (os/chmod path 8r700)
+    path)
+  (defn install [name artifact ref]
+    (def installed (live/install artifact (directory name) headers ref))
+    (assert (installed :ok) (installed :reason))
+    (installed :handle))
+  (debug/profile-stop)
+  (def previous (timeslice))
+  (defer (timeslice previous)
+    (timeslice false)
+    (def handle (install "linked" on oracle))
+    (defer (live/invalidate handle)
+      (each args [[true 1 7] [:truthy 9 5] [0 2 6] [false -0.0 3] [nil 1 3]]
+        (gccollect)
+        (warm-stack 64)
+        (def attempt (live/invoke handle (on :key) args))
+        (if (attempt :ok)
+          (assert (and (not force) (= (bits (apply oracle args)) (bits (attempt :result)))))
+          (assert (and (not require-hit) (= miss attempt)))))
+      (assert (= miss (live/invoke handle (on :key) [true 1 3])) "late zero divisor after 1/3")
+      (assert (= miss (live/invoke handle (on :key) [true 1 7 0])))
+      (debug/profile-start :wpo-vm)
+      (defer (debug/profile-stop)
+        (assert (= miss (live/invoke handle (on :key) [true 1 7])))))
+
+    (each [name original replacement caller-equal?]
+      [["stale-right" "(* a d)" "(- a d)" true]
+       ["stale-caller" "(right x den)" "(right den x)" false]]
+      (def changed (((build (string/replace original replacement source) "1") :reference)))
+      (def dis (disasm changed))
+      (assert (= caller-equal? (deep= (reference :bytecode-words) (dis :bytecode-words))))
+      (assert (deep= (get-in reference [:defs 0 :bytecode-words]) (get-in dis [:defs 0 :bytecode-words])))
+      (assert (= (not caller-equal?)
+                 (deep= (get-in reference [:defs 1 :bytecode-words]) (get-in dis [:defs 1 :bytecode-words]))))
+      (def stale (install name on changed))
+      (defer (live/invalidate stale)
+        (each flag [true false]
+          (assert (= miss (live/invoke stale (on :key) [flag 1 7]))))))
+
+    (when require-hit
+      (def probe (assoc on :c (string (if (selection :poll-view) "#define TEST_BRANCH_VIEW 1\n" "")
+                                      probe-prefix "\n" (on :c) "\n" probe-suffix)))
+      (def handle (install "poll-and-fp" probe oracle))
+      (defer (live/invalidate handle)
+        (each [flag den mode] [[true 7 0] [false 7 0] [true 3 1] [true 7 2] [true 7 3]]
+          (gccollect)
+          (warm-stack 64)
+          (def attempt (live/invoke handle (on :key) [flag 1 den mode]))
+          (if (zero? mode)
+            (assert (and (attempt :ok) (= (bits (oracle flag 1 den)) (bits (attempt :result)))))
+            (assert (= miss attempt))))))
+
+    (def current (with-option "1" |(tier/open-tier source [] [] 0 (directory "tier") headers)))
+    (defer ((current :invalidate))
+      (assert (= :guarded-global-branch-calls (get-in current [:selection :planner])))
+      (gccollect)
+      (warm-stack 64)
+      (assert (= (bits (oracle true 1 3)) (bits ((current :invoke) [true 1 3]))))
+      (assert (= 1 (((current :stats)) :misses)))
+      (def calls @[])
+      (def recv @{:/ (fn [_ rhs] (array/push calls rhs) (yield :observed) 12)})
+      (def task (fiber/new |((current :invoke) [true recv 7])))
+      (assert (= :observed (resume task)))
+      (assert (= 3 (resume task)))
+      (assert (= [7] (tuple #@calls)))
+      (timeslice true)
+      (assert (= 3 ((current :invoke) [false 1 3])))
+      (assert (= 0 (((current :stats)) :native)))
+      (assert (= 2 (((current :stats)) :misses))))))
+
+(def headers (os/getenv "BENDER_MACHINE_BUILD"))
+(def timeslice (get-in root-env ['ev/timeslice :value]))
+(def mandatory (= "1" (os/getenv "BENDER_MACHINE_EXPECT_LIVE")))
+(def forced (has-value? ["1" "2"] (os/getenv "BENDER_NATIVE_FORCE_DEOPT")))
+(def host (and timeslice headers (has-value? [:macos :linux] (os/which))
+               (= :file (os/stat (string headers "/bender.h") :mode))))
+(assert (or (not mandatory) (and host (not forced))))
+(when host (linked (os/realpath headers) timeslice mandatory forced))
+(end-suite)

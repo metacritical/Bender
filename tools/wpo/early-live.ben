@@ -23,7 +23,7 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
 (defn- absolute? [path]
   (and (string? path) (string/has-prefix? "/" path) (nil? (string/find "\0" path))))
 
-(defn- build-leaf [code directory include-directory link-flags physical sysv]
+(defn- build-leaf [code directory include-directory link-flags physical sysv strict-fp]
   # native retains the mapping for the process lifetime. Give each load a
   # new absolute path, even after the caller has removed its build directory.
   (def nonce (string/join (map |(string/format "%02x" $) (os/cryptorand 16))))
@@ -40,7 +40,7 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
     (def argv [(if sysv "/usr/bin/clang" "/usr/bin/cc")
                (if physical "-std=c11" "-std=c99") "-O2"
                "-fno-fast-math" "-ffp-contract=off"
-               #@(if physical ["-frounding-math" "-ftrapping-math"] [])
+                #@(if (or physical strict-fp) ["-frounding-math" "-ftrapping-math"] [])
                #@link-flags "-I" include-directory "-o" image source])
     (def [compiled status]
       (protect
@@ -57,8 +57,8 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
   `Build and load a trusted immutable plan with the system C compiler.
    The caller supplies a fresh, empty, owner-only absolute build directory and
    the absolute directory of the running VM's build headers. Returns an opaque
-   per-VM handle on success. Physical, loop and tail plans require the instantiated
-   original function whose identity the emitted guard checks on every call.
+    per-VM handle on success. Physical, loop, tail and branch-call plans require
+    the instantiated original function for the entry identity check.
    Code is compiled anew for every installation.`
   [plan build-directory include-directory &opt reference]
   (try
@@ -66,7 +66,8 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
       (need (and (struct? plan) (nil? (struct/getproto plan)) (true? (plan :ok))
                  (string? (plan :key)) (string? (plan :c)) (= 0 (plan :fallback-pc)))
             :plan)
-      (def with-reference (or (get-in plan [:guards :inline-tail :original-function])
+       (def branch-calls (get-in plan [:guards :branch-calls :original-function]))
+       (def with-reference (or branch-calls (get-in plan [:guards :inline-tail :original-function])
                               (get-in plan [:guards :physical :original-function])
                               (get-in plan [:guards :loop :original-function])))
       (when with-reference (need (function? reference) :reference))
@@ -89,7 +90,7 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
       (def runner (build-leaf (plan :c) directory include-directory link-flags
                                (or (get-in plan [:guards :physical])
                                    (= :arm64 (get-in plan [:guards :loop :backend])))
-                               sysv))
+                                sysv branch-calls))
       (def handle @{})
       (put handles handle {:key (plan :key) :runner runner
                            :reference (when with-reference reference)})
