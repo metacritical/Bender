@@ -1859,6 +1859,7 @@ linalg-native: $(BENDER_TARGET)
 test-linalg-native-fresh: $(BENDER_TARGET)
 	@mkdir -p build/linalg-fresh
 	BENDER_NATIVE_EXECUTORS=0 BENDER_NATIVE_TVEC=0 BENDER_NATIVE_CONT_STATIC=0 \
+	 BENDER_WPO_RANGE_DECODE=1 BENDER_WPO_NEST=1 BENDER_WPO_PAIR_COUNT=1 \
 	 BENDER_NATIVE_CAPTURED_STATE_LEAF=1 BENDER_NATIVE_S1A=0 BENDER_EXECUTOR_LEAF_MIN_CALLS=0 \
 	 $(RUN) ./$(BENDER_TARGET) tools/linalg-native-gen.ben build/linalg-fresh/fresh.c build/linalg-fresh
 	cmp build/linalg-fresh/fresh.c src/core/linalg_native_gen.c

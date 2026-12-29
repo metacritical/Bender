@@ -17,6 +17,7 @@
 # opt-in PGO/leaf thresholds must not change the checked-in artifact.
 (each k (keys (os/environ))
   (when (or (string/has-prefix? "BENDER_NATIVE_" k)
+            (string/has-prefix? "BENDER_WPO_" k)
             (string/has-prefix? "BENDER_EXEC" k)
             (= "BENDER_INLINE_DEBUG" k))
     (os/setenv k nil)))
