@@ -3,6 +3,25 @@
 #include "fiber.h"
 #include <assert.h>
 #include <stdio.h>
+#include <bender-native-poll.h>
+static unsigned requests, grants;
+static int reject_view;
+#if TEST_POLL_VIEW
+static int request_view(uint32_t version, uint32_t size, BenderNativePollView *view) {
+    assert(!view->auto_suspend && !view->quantum && !view->remaining);
+    ++requests;
+    if (reject_view) {
+        /* A failed accessor can leave partial output. The caller must
+         * disable the view even when the first field was already set. */
+        view->auto_suspend = &bender_vm.auto_suspend;
+        return 0;
+    }
+    int ok = bender_native_poll_view(version, size, view);
+    if (ok) ++grants;
+    return ok;
+}
+#define bender_native_poll_view request_view
+#endif
 #include "native.c"
 
 #ifdef BENDER_NO_INTERPRETER_INTERRUPT
@@ -175,7 +194,9 @@ static void run(const Fixture *fixture, BenderTable *vm, BenderTable *native,
     for (size_t i = 0; i < count; ++i) check(fixture, oracle, compiled, scenarios + i);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    (void)argv;
+    reject_view = argc > 1;
     bender_native_work_counters(1);
     assert(!bender_init());
     BenderTable *env = bender_core_env(NULL);
@@ -205,6 +226,10 @@ int main(void) {
     };
     run(&single, vm, native, singles, sizeof singles / sizeof *singles);
     run(&multiple, vm, native, multiples, sizeof multiples / sizeof *multiples);
+    assert(requests == (TEST_POLL_VIEW ? 13u : 0u));
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(_MSC_VER) && !defined(BENDER_PLAN9) && !defined(BENDER_USE_STDATOMIC)
+    assert(grants == (reject_view ? 0u : requests));
+#endif
     bender_deinit();
     puts("loop-array latches: original polls, budgets, parked PCs, aliases and resume agree with the VM");
     return 0;

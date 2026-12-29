@@ -4,6 +4,25 @@ This AI-authored update follows the user's request to carry useful types
 from executable specifications to guarded native execution. Stage 1
 remains the recommended compiler. Stage 2 stays experimental.
 
+## Scheduler checks in call-free array loops
+
+`BENDER_WPO_LOOP_POLL_VIEW=1` lets an eligible `BENDER_WPO_LOOP_ARRAY=1`
+executor borrow scheduler addresses for the current activation. It tests
+the live interrupt flag and charges the original quantum on each taken
+backedge. A refused view uses the runtime poll helper. The AI-authored
+latch differential checks both slot modes, including a failed accessor
+that leaves partial output. The timing comparison keeps index reuse and
+local slots enabled in both experimental arms. On macOS ARM64 with Apple
+Clang and Python 3, run:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 all
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-wpo-loop-array
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 bench-wpo-layout ARGS="--poll-view --out ../poll-view"
+python3 -B bench/wpo_layout_report.py ../poll-view/results.json ../poll-view.csv
+```
+
 ## Evidence and limits
 
 * **Contracts.** [Function specs and replay](../clj-spec.md#function-contracts-and-replay)

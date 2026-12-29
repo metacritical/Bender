@@ -48,11 +48,13 @@ def check(work):
     compiler = shlex.split(os.environ.get("CC", "cc"))
     libs = shlex.split(os.environ.get("WPO_LOOP_ARRAY_CLIBS", "-lm -ldl -lpthread"))
     results = []
-    for mode, local_frame in (("write-through", "0"), ("local-frame", "1")):
+    for mode, local_frame, view in (("write-through", "0", "0"), ("local-frame", "1", "0"),
+                                    ("view", "0", "1"), ("local-view", "1", "1")):
         lane = work / mode
         lane.mkdir()
         output = run(bender, "build", main, "--production", "--no-pgo", "--no-incremental",
-                     "--no-jit", "-o", lane / "image", BENDER_WPO_LOOP_LOCAL_FRAME=local_frame)
+                     "--no-jit", "-o", lane / "image", BENDER_WPO_LOOP_LOCAL_FRAME=local_frame,
+                     BENDER_WPO_LOOP_POLL_VIEW=view)
         selected = re.findall(r"^native-executor (\d+) wpo-layout-latches-(\S+) loop-array$",
                               output, re.M)
         ids = {name: ident for ident, name in selected}
@@ -60,6 +62,7 @@ def check(work):
             raise RuntimeError(f"Expected both fixtures to be admitted in {mode}:\n{output}")
         source = (lane / "image-native/native.c").read_text()
         assert source.count("/* WPO loop array local frame */") == 2 * int(local_frame)
+        assert source.count("bender_native_poll_visible(&loop_view, 1)") == 3 * int(view)
 
         probe = lane / "probe"
         macros = [f"-D{name.upper()}_{member.upper()}=nx_{ident}_{member}"
@@ -67,9 +70,12 @@ def check(work):
         run(*compiler, "-std=c99", "-O2", "-ffp-contract=off", "-fno-fast-math", "-UNDEBUG",
             "-I", BUILD, "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
             "-iquote", ROOT / "src/core", "-I", lane / "image-native", "-DBENDER_NATIVE_TELEMETRY=1",
-            *macros, ROOT / "test/wpo-layout-latches.c", BUILD / "libbender.a", *libs, "-o", probe)
+            *macros, "-DTEST_POLL_VIEW=" + view, ROOT / "test/wpo-layout-latches.c",
+            BUILD / "libbender.a", *libs, "-o", probe)
         results.append(run(probe, BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1"))
-    assert results[0] == results[1]
+        if view == "1":
+            results.append(run(probe, "reject", BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1"))
+    assert len(set(results)) == 1
     print(results[0], end="")
 
 

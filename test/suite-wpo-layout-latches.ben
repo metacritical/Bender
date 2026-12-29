@@ -4,6 +4,7 @@
 
 # Check write-through C here. The linked differential runs both modes.
 (os/setenv "BENDER_WPO_LOOP_LOCAL_FRAME" "0")
+(os/setenv "BENDER_WPO_LOOP_POLL_VIEW" "0")
 
 (def mixed-code
   '[(ldi 2 0) (push 1) (mkarr 3) (push 1) (mkarr 4) (movn 5 3) (movn 6 4)

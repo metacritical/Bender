@@ -73,10 +73,14 @@ def profile(run, exe, path, args, expected, **settings):
                 requested_bytes=gc["requested_bytes"])
 
 
-def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=False):
+def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=False, poll_view=False):
+    if poll_view:
+        local_frame = True
     if local_frame:
         indexed = reuse_indices = True
     base, candidate = ("reuse", "local") if local_frame else ("on", "reuse")
+    if poll_view:
+        base, candidate = "local", "view"
     aot_arms = ("off", base, candidate) if reuse_indices else AOT_ARMS
     arms = (*aot_arms, "c")
     runtime = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve()
@@ -128,7 +132,7 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
                   cc_version=run([cc, "--version"]).stdout.decode().strip(),
                   source_sha256={path.name: digest(path) for path in inputs},
                   indices="alternating" if indexed else "fixed", reuse_indices=reuse_indices,
-                  local_frame=local_frame,
+                   local_frame=local_frame, poll_view=poll_view,
                   environment=settings, workloads=workloads, warmup_calls=64,
                   load_before=os.getloadavg(), builds={}, checksums={}, probes={}, blocks=[])
 
@@ -147,8 +151,9 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
         exe = out / label
         argv = [bender, "build", ben, "--production", "--no-pgo", "--no-incremental", "--no-jit", "-o", exe]
         log, receipt = build(label, argv, BENDER_WPO_LOOP_ARRAY=str(int(arm != "off")),
-                             BENDER_WPO_LOOP_INDEX_REUSE=str(int(arm in ("reuse", "local"))),
-                             BENDER_WPO_LOOP_LOCAL_FRAME=str(int(arm == "local")),
+                             BENDER_WPO_LOOP_INDEX_REUSE=str(int(arm in ("reuse", "local", "view"))),
+                             BENDER_WPO_LOOP_LOCAL_FRAME=str(int(arm in ("local", "view"))),
+                             BENDER_WPO_LOOP_POLL_VIEW=str(int(arm == "view")),
                              BENDER_WPO_SITES=str(int(telemetry)))
         selected = re.findall(rf"^native-executor (\d+) {KERNEL}(?: (\S+))?$", log, re.M)
         require(len(selected) == 1 and (selected[0][1] == "loop-array") == (arm != "off"),
@@ -159,14 +164,16 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
         guards = len(re.findall(rb"int index\d+ = nx_loop_array_index\(", source))
         reused = source.count(b"WPO loop array reused index guard at PC ")
         frames = source.count(b"/* WPO loop array local frame */")
-        require(frames == int(arm == "local"), (label, "local frame selection", frames))
+        views = source.count(b"bender_native_poll_visible(&loop_view, 1)")
+        require(views == int(arm == "view"), (label, "poll view selection", views))
+        require(frames == int(arm in ("local", "view")), (label, "local frame selection", frames))
         if indexed:
-            require(guards == {"off": 0, "on": 11, "reuse": 2, "local": 2}[arm],
+            require(guards == {"off": 0, "on": 11, "reuse": 2, "local": 2, "view": 2}[arm],
                     (label, "variable access guards", guards))
-            require(reused == (9 if arm in ("reuse", "local") else 0), (label, "reused index guards", reused))
+            require(reused == (9 if arm in ("reuse", "local", "view") else 0), (label, "reused index guards", reused))
         receipt.update(executor=dict(id=int(ident), kind=kind or None),
                        generated_sha256=digest(generated), index_guards=guards, reused_guards=reused,
-                       local_frames=frames)
+                       local_frames=frames, poll_views=views)
         if not telemetry:
             require(receipt["executor"] == report["builds"][f"probe-{arm}"]["executor"],
                     (label, "executor selection differs from telemetry build"))
@@ -264,9 +271,10 @@ def main():
     parser.add_argument("--indexed", action="store_true", help="alternate both live element indices")
     parser.add_argument("--reuse-indices", action="store_true", help="include the guarded index reuse arm")
     parser.add_argument("--local-frame", action="store_true", help="compare reused indices with local slots")
+    parser.add_argument("--poll-view", action="store_true", help="compare local slots with inline scheduler polls")
     args = parser.parse_args()
     measure(args.out.resolve(), args.verify_only, args.indexed or args.reuse_indices, args.reuse_indices,
-            args.local_frame)
+            args.local_frame, args.poll_view)
 
 
 if __name__ == "__main__":
