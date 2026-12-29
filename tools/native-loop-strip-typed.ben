@@ -32,6 +32,9 @@
 (def- hoist-bounds (= "1" (os/getenv "BENDER_WPO_TVEC_BOUNDS")))
 (def- s32-flow (= "1" (os/getenv "BENDER_WPO_S32_FLOW")))
 (def- f64-flow (= "1" (os/getenv "BENDER_WPO_F64_FLOW")))
+(def- plan-indexes
+  (if (= "1" (os/getenv "BENDER_WPO_VECTOR_INDEX"))
+    (((require "./native-loop-strip-index") 'plan) :value)))
 # As for boxed arrays, keep checks for wide intervals: a large speculative
 # upper bound would disable the strip for most otherwise valid receivers.
 (def- max-hoisted-index 1048575)
@@ -51,11 +54,8 @@
 
 # Keep this opt-in analysis free of gensym-producing macros. This module
 # shares the compiler process with unannotated typed applications.
-(defn- guarded-read? [p pc kind]
-  (def row ((p :rows) pc))
-  (def recv (get (row :args) 1))
+(defn- guarded-access? [p pc recv kind]
   (cond
-    (not (lsp/read-ops (row :op))) false
     (not= kind ((p :receivers) recv)) false
     (not= kind ((p :guards) recv)) false
     (has-value? (p :written) recv) false
@@ -64,6 +64,10 @@
     (get (p :cread) pc) false
     (get (get (p :records) :sites) pc) false
     true))
+
+(defn- guarded-read? [p pc kind]
+  (def row ((p :rows) pc))
+  (if (lsp/read-ops (row :op)) (guarded-access? p pc ((row :args) 1) kind) false))
 
 (defn prepare-integers
   "Mark only scalar loads from invariant s32 receivers guarded at entry.
@@ -177,6 +181,40 @@
       (++ i))
     (put p :f64-direct recvs)))
 
+# Use the variant's own shadow facts. Entry-hoisted accesses keep their
+# existing lowering, and batch kernels never use scalar shadow proofs.
+(defn- index-access [p pc]
+  (when (not (get (p :tvec-bounds-sites) pc))
+    (def row ((p :rows) pc))
+    (def op (row :op))
+    (def read (lsp/read-ops op))
+    (def mode (if read read (lsp/write-ops op)))
+    (when mode
+      (def args (row :args))
+      (def recv (args (if read 1 0)))
+      (def kind ((p :receivers) recv))
+      (when (if (= kind :f64) true (= kind :f32))
+        (when (guarded-access? p pc recv kind)
+          [recv mode (args (if read 2 (if (= mode :imm) 2 1)))])))))
+
+(defn- saved-index [slot] (string "nxls_vix" slot "_"))
+
+(defn- index-entry [out p]
+  (def proof (plan-indexes p (fn [pc] (index-access p pc))))
+  (put p :vector-index-proof proof)
+  (var slots (sort (keys (proof :lengths))))
+  (var i 0)
+  (while (< i (length slots))
+    # Owning vectors already obey this; a borrowed vector's length need not.
+    # Refuse with the frame untouched rather than remove an inexact cast.
+    (out "if ((uint64_t)" (cnt (slots i)) " > UINT64_C(9007199254740992)) NXLS_RETURN(-1); /* tvec index shadow length */")
+    (++ i))
+  (set slots (sort (keys (proof :saved))))
+  (set i 0)
+  (while (< i (length slots))
+    (out "int64_t " (saved-index (slots i)) " = 0;")
+    (++ i)))
+
 (defn entry
   "Typed receiver guards and data pointer/length setup."
   [out0 p]
@@ -191,7 +229,8 @@
       (out (ctype kind) " *" (elems slot) " = (" (ctype kind) " *)" tv "->data; int64_t "
            (cnt slot) " = " tv "->length;")
       (out "(void)" (elems slot) "; (void)" (cnt slot) ";")))
-  (bounds-entry out p))
+  (bounds-entry out p)
+  (if (if plan-indexes (not (p :vector)) false) (index-entry out p)))
 
 (defn- index-guard [out key-local recv xb]
   # tv_fast_index: a number, an exact integer, 0 <= key < length. Quiet
@@ -201,9 +240,30 @@
   (out "  int64_t nxls_ix_ = (int64_t)nxls_ky_;")
   (out "  if ((double)nxls_ix_ != nxls_ky_) goto " xb ";"))
 
+(defn- checked-index [out p site recv key local xb]
+  (def mode (site :mode))
+  (def ix
+    (cond
+      (= mode :imm) (string key)
+      (= mode :range) (lsi/shadow (local key :num))
+      (= mode :checked) (saved-index key)
+      (do (index-guard out (local key :num) recv xb) "nxls_ix_")))
+  (cond
+    (site :dominated) (out "  /* tvec index dominated bounds */")
+    (= mode :imm) (out "  if ((int64_t)" ix " >= " (cnt recv) ") goto " xb ";")
+    (not= mode :double)
+    (out "  if ((uint64_t)" ix " >= (uint64_t)" (cnt recv) ") goto " xb "; /* tvec index shadow bounds */"))
+  # This shadow is only used by the index analysis. It is never published,
+  # and it cannot overwrite a range shadow or the double (notably -0.0).
+  (if (if (site :seed) (get-in p [:vector-index-proof :saved key]) false)
+    (out "  " (saved-index key) " = " ix ";"))
+  ix)
+
 (defn- index-expr [out p pc recv key imm? local xb]
   (def proven (and hoist-bounds (get (p :tvec-bounds-sites) pc)))
+  (def site (get (get (p :vector-index-proof) :sites) pc))
   (cond
+    site (checked-index out p site recv key local xb)
     imm?
     (do
       (unless proven
