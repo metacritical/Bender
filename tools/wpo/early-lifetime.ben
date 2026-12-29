@@ -115,7 +115,25 @@
     (put flags (if (= path (origin 0)) :owner-return :return-transfer) true)
     (when open? (put flags :open-return true))))
 
-(defn- scan! [state path row]
+(defn- length-observation? [state path definitions args]
+  (when (= 2 (verifier/indexed-count args))
+    (def callee (definitions (args 0)))
+    # Keep these guards gensym-neutral: this module shares the image
+    # compiler's gensym counter.
+    (cond
+      (not= :const (callee :op)) false
+      (not (function? (callee :literal))) false
+      (not= :length ((semantic/transfer callee []) :intrinsic)) false
+      (do
+        # Unlike normal-result facts, the verifier proof walks every incoming
+        # arm. The fresh alias solution must agree on a single local origin.
+        (def receiver (args 1))
+        (def value (get-in state [:solution :values [path receiver]]))
+        (when (false? (value :unknown-alias?))
+          (when-let [origin (verifier/pair-origin definitions receiver (state :fuel))]
+            (= [[path (origin :id)]] (value :aliases))))))))
+
+(defn- scan! [state path definitions row]
   (def {:id id :op op :args args :block block} row)
   (def {:solution solution :spend spend :aliases aliases :discarded-arguments discarded} state)
   (def site [path id])
@@ -138,6 +156,11 @@
         (= :pair op) (contain! state site node :contained)
         (= :call op)
         (cond
+          (if (nil? target)
+            (if (= 1 position) (length-observation? state path definitions args)))
+          (do
+            (put (state :pair-lengths) site arg)
+            (note! state node :length-observation))
           (or (nil? target) (opaque? solution target)) (note! state node :opaque-call)
           (pos? position)
           (note! state node (if (discarded [path id position])
@@ -201,12 +224,13 @@
   (need (and (not (abstract? limit)) (number? limit)
              (= limit (math/floor limit)) (<= 0 limit default-work-limit))
         :lifetime-limit)
-  (var work 0)
+  (def fuel @[limit])
   (defn spend [amount]
-    (+= work amount)
-    (need (<= work limit) :lifetime-budget))
+    (put fuel 0 (- (fuel 0) amount))
+    (need (>= (fuel 0) 0) :lifetime-budget))
   (def indexed {:solution flow :rows @{} :reasons @{} :aliases @{} :contains @{}
-                :bindings @{} :constructors @{} :uses @{} :spend spend})
+                :bindings @{} :constructors @{} :uses @{} :pair-lengths @{}
+                :spend spend :fuel fuel})
   (def graphs @{})
   (each graph batch
     (unless (graph :refusal) (put graphs (graph :path) graph)))
@@ -217,7 +241,8 @@
       {}))
   (def state (assoc indexed :discarded-arguments discarded))
   (eachp [path graph] graphs
-    (each row (graph :values) (scan! state path row)))
+    (def definitions (graph :values))
+    (each row definitions (scan! state path definitions row)))
   (def cyclic (crossings! state graphs))
   (spread-containment! state)
   (def origins @{})
@@ -225,7 +250,8 @@
     (when (= :pair (row :op))
       (put origins origin (report-origin ((state :reasons) origin) (cyclic origin)))))
   {:ok true :origins (table/to-struct origins) :discarded-arguments discarded
-   :solution flow :work work})
+   :pair-lengths (table/to-struct (state :pair-lengths))
+   :solution flow :work (- limit (fuel 0))})
 
 (defn analyze
   `Classify runtime pair allocation sites [path id] in one fresh semantic
@@ -246,6 +272,10 @@
    identity or physical VM slot liveness. :iteration-local does not imply
    safety when :class requires materialization or escape.
 
+   :pair-lengths maps [path call-id] to the receiver ID for direct builtin
+   length observations of a proven local pair origin. This classifies the
+   receiver use; it does not discharge any other lifetime requirements.
+
    The result contains the fresh :solution; both are for this exact batch
    and must be recomputed after any edit. No native stack allocation, VM
    frame state maps, ABI or deoptimization recipes are certified here.
@@ -254,7 +284,9 @@
   (def flow (inter/analyze batch))
   (if (flow :ok)
     (try (plan batch flow (or work-limit default-work-limit))
-      ([why] {:ok false :reason (if (keyword? why) why :lifetime-input)}))
+      ([why] {:ok false :reason (cond (= :pair-proof-budget why) :lifetime-budget
+                                    (keyword? why) why
+                                    :lifetime-input)}))
     flow))
 
 (defn pair-decision
