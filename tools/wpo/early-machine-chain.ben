@@ -10,8 +10,61 @@
 (def- need types/require!)
 (def- pushes '{push true push2 true push3 true})
 
-(defn- plain? [value]
-  (and (dictionary? value) (nil? (getproto value))))
+(def- snapshot-fields
+  [:path :source :blocks :values :refusal
+   :id :succ :block :op :type :args :pc :line :column :index :name :binding
+   :literal :preds :child-path :owner-path
+   :arity :min-arity :max-arity :slotcount :sourcemap :symbolmap :flags
+   :bytecode :bytecode-words :constants :defs :environments :vararg :structarg :namedargs])
+
+(defn- snapshots [batch reference]
+  (var room 65536)
+  (def active @{})
+  (defn copy [value depth]
+    (-- room)
+    (need (and (>= room 0) (< depth 24)) :chain-snapshot-budget)
+    # `type` can report an abstract's registered name instead of its VM
+    # type. Reject it before any type predicate, lookup, length or iteration.
+    (need (not (abstract? value)) :chain-snapshot-type)
+    (def kind (type value))
+    (def mutable (or (= :table kind) (= :array kind)))
+    (when mutable
+      (need (not (active value)) :chain-snapshot-cycle)
+      (put active value true))
+    (def result
+      (cond
+        (or (= :tuple kind) (= :array kind))
+        (do
+          (need (<= (length value) room) :chain-snapshot-budget)
+          (def items (map |(copy $ (inc depth)) value))
+          # Arrays become immutable data tuples, never paren instructions.
+          (if (= :array kind)
+            (tuple/brackets #@items)
+            (let [t (if (= :brackets (tuple/type value)) (tuple/brackets #@items)
+                                                        (tuple #@items))]
+              (tuple/setmap t #@(tuple/sourcemap value)))))
+        (or (= :table kind) (= :struct kind))
+        (do
+          (need (nil? (getproto value)) :chain-snapshot-prototype)
+          (def rawget (if (= :table kind) table/rawget struct/rawget))
+          (def fields @{})
+          # Do not iterate a caller's hash table: its keys may be abstract and
+          # even a nearly empty table may have arbitrary allocated capacity.
+          (-= room (length snapshot-fields))
+          (need (>= room 0) :chain-snapshot-budget)
+          (need (<= (length value) (length snapshot-fields)) :chain-snapshot-field)
+          (each field-name snapshot-fields
+            (def field (rawget value field-name))
+            (unless (nil? field) (put fields field-name (copy field (inc depth)))))
+          (need (= (length fields) (length value)) :chain-snapshot-field)
+          (table/to-struct fields))
+        (has-value? [:number :boolean :nil :function] kind) value
+        (has-value? [:string :symbol :keyword] kind)
+        (do (-= room (length value)) (need (>= room 0) :chain-snapshot-budget) value)
+        (error :chain-snapshot-type)))
+    (when mutable (put active value nil))
+    result)
+  [(copy batch 0) (copy reference 0)])
 
 (defn- checked [result]
   (need (result :ok) (result :reason))
@@ -46,21 +99,25 @@
     (array/push kinds kind)))
 
 (defn- check-frame [graph reference target]
-  (need (and (plain? graph) (plain? reference)
-             (= 1 (length (graph :blocks)))
-             (all plain? (graph :blocks))) :chain-frame)
+  (need (and (struct? graph) (struct? reference) (= 1 (length (graph :blocks)))) :chain-frame)
   (def matched
     (checked (if target (admission/check-chain-caller graph reference)
                         (admission/check-guarded graph reference))))
   (def rows (graph :values))
-  (need (all plain? rows) :chain-frame)
   (def ctors (filter |(= :closure ($ :op)) rows))
   (def calls (filter |(= :call ($ :op)) rows))
   (def expected-count (if target 1 0))
   (need (= expected-count (length ctors) (length calls)) :chain-call-count)
   (def path (graph :path))
   (def pcs (matched :pcs))
-  (def base {:arity (reference :arity) :slotcount (reference :slotcount) :pcs pcs})
+  (def flags (reference :flags))
+  # The shared identity helper validates scalars and encodes numeric constant
+  # bits. Its input is normally leaf-only; retain the true flags and exact
+  # lexical definition slots in the proof after validating the caller.
+  (def scalar (if target (assoc reference :defs [] :flags (band flags (bnot 0x200000))) reference))
+  (def definition (assoc (types/identity scalar) :flags flags :defs (if target [target] [])))
+  (def base {:arity (reference :arity) :slotcount (reference :slotcount) :pcs pcs
+             :identity definition})
   (if target
     (do
       (def ctor (first ctors))
@@ -89,38 +146,43 @@
       (assoc base :events [birth site] :claim [path id anchor target]))
     (do (check-values rows nil) base)))
 
+(defn- check-snapshots [batch reference]
+  (need (and (tuple? batch) (= 3 (length batch)) (all struct? batch)
+             (= paths (tuple #@(map |($ :path) batch)))) :chain-paths)
+  (def middle (get-in reference [:defs 0]))
+  (def leaf (get-in middle [:defs 0]))
+  (def leaf-frame (check-frame (batch 2) leaf nil))
+  (def middle-frame (check-frame (batch 1) middle (paths 2)))
+  (def root-frame (check-frame (batch 0) reference (paths 1)))
+  (def frames [root-frame middle-frame leaf-frame])
+  (def claims [(root-frame :claim) (middle-frame :claim)])
+  (def slots (map |($ :slotcount) frames))
+  {:ok true :paths paths :guards (tuple #@(range (root-frame :arity)))
+   :arities (table/to-struct (zipcoll paths (map |($ :arity) frames)))
+   :definitions (table/to-struct (zipcoll paths (map |($ :identity) frames)))
+   :pcs (table/to-struct (zipcoll paths (map |($ :pcs) frames)))
+   :claims claims :events (tuple #@(root-frame :events) #@(middle-frame :events))
+   :slotcounts (table/to-struct (zipcoll paths slots))
+   :stack-slots (sum slots) :stack-frames (length frames) :poll-count (length claims)})
+
 (defn check
   `Independently check [root middle leaf] and the root's disasm dictionary
    against the exact lexical tree [0] -> [0 0] -> [0 0 0]. The proof assumes
    all source arguments at the root are numbers; :guards gives their IDs.
    :claims carries semantic CALL anchors, while :events lists actual CLO
    and CALL PCs in VM execution order (including argument PUSH locations).
-   :pcs maps each path to its matched semantic operation PCs. PC and slot
-   numbers are local to each path. Stack metadata gives the peak sum of
-   VM value slots and the number of frame headers; the pushed arguments
-   already occupy the leading slots of each next frame. :poll-count counts
+   :pcs maps each path to its matched semantic operation PCs. :definitions
+   binds those sites to immutable per-path words, flags, call shape, and
+   constant bits. PC and slot numbers are local to each path. Stack metadata
+   gives the peak sum of VM value slots and the number of frame headers.
+   Pushed arguments occupy the leading slots of each next frame. :poll-count counts
    ordinary CALL polls on completion, separately from CLO/PUSH GC checks.
    The proof does not establish the runtime conditions for bypassing any
    of those VM operations, or moving/eliding the two real closure births.`
   [batch reference]
   (try
-    (do
-      (need (and (indexed? batch) (= 3 (length batch)) (all plain? batch)
-                 (= paths (tuple #@(map |($ :path) batch)))) :chain-paths)
-      (def middle (get-in reference [:defs 0]))
-      (def leaf (get-in middle [:defs 0]))
-      (def leaf-frame (check-frame (batch 2) leaf nil))
-      (def middle-frame (check-frame (batch 1) middle (paths 2)))
-      (def root-frame (check-frame (batch 0) reference (paths 1)))
-      (def frames [root-frame middle-frame leaf-frame])
-      (def claims [(root-frame :claim) (middle-frame :claim)])
-      (def slots (map |($ :slotcount) frames))
-      {:ok true :paths paths :guards (tuple #@(range (root-frame :arity)))
-       :arities (table/to-struct (zipcoll paths (map |($ :arity) frames)))
-       :pcs (table/to-struct (zipcoll paths (map |($ :pcs) frames)))
-       :claims claims :events (tuple #@(root-frame :events) #@(middle-frame :events))
-       :slotcounts (table/to-struct (zipcoll paths slots))
-       :stack-slots (sum slots) :stack-frames (length frames) :poll-count (length claims)})
+    (let [[graphs original] (snapshots batch reference)]
+      (check-snapshots graphs original))
     ([why] {:ok false :reason (if (keyword? why) why :chain-input)})))
 
 (defn- token [birth index]
@@ -138,9 +200,10 @@
   [batch reference]
   (try
     (do
-      (def proof (checked (check batch reference)))
+      (def [graphs original] (snapshots batch reference))
+      (def proof (check-snapshots graphs original))
       (def {:claims claims :guards guards :arities arities :events events} proof)
-      (def coverage ((checked (region/token-contract batch root guards claims)) :contract))
+      (def coverage ((checked (region/token-contract graphs root guards claims)) :contract))
       (def [middle leaf] (tuple/slice paths 1))
       (def own (token (events 0) (arities root)))
       (def nested (token (events 2) (arities middle)))
@@ -148,7 +211,7 @@
                 middle [nested] leaf []}
                (coverage :frames)) :chain-token-coverage)
       (def lowered (checked (region/lower-guarded-calls-with-tokens
-                              batch root guards claims {} coverage)))
+                              graphs root guards claims {} coverage)))
       (def signatures (get-in lowered [:selection :signatures]))
       (each path paths
         (need (= (numeric-args (arities path)) (get-in signatures [path :args])) :chain-abi)
