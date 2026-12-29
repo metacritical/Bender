@@ -62,12 +62,21 @@ static void release_for_deinit(BenderEVGenericMessage msg) {
 static void check_deinit_with_detached_lane(BenderTable *env) {
     Bender fixture;
     assert(!bender_dostring(env,
-            "(let [gate (ev/thread-chan 1)]"
-            "  [gate (fn []"
+            "(let [io-gate (ev/thread-chan 1) task-gate (ev/thread-chan 1)]"
+            "  [io-gate (fn []"
             "    (setdyn :proc-lane-worker"
-            "      (fn [launch] (when (pos? (launch 1)) (ev/take gate))))"
+            "      (fn [&opt launch] (when (pos? (launch 1))"
+            "        (ev/take io-gate) (ev/take task-gate))))"
             "    (proc/lanes-start 1)"
-            "    (proc/lanes-stop))])",
+            "    (proc/lanes-stop)"
+            "    (ev/go (fn []"
+            "      (ev/sleep 0.01)"
+            "      (def [ok err] (protect (proc/lanes-start 1)))"
+            "      (unless (and (not ok) (= err \"cannot start a lane pool during VM teardown\"))"
+            "        (eprint \"unexpected restart result during VM teardown\" [ok err])"
+            "        (os/exit 1 true))"
+            "      (ev/give task-gate :released)))"
+            "    nil)])",
             "lane-ownership", &fixture));
     bender_gcroot(fixture);
     const Bender *values = bender_unwrap_tuple(fixture);
@@ -75,8 +84,8 @@ static void check_deinit_with_detached_lane(BenderTable *env) {
     assert(BENDER_SIGNAL_OK == bender_pcall(bender_unwrap_function(values[1]), 0, NULL, &result, NULL));
     assert(bender_proc_lanes_exits_pending());
 
-    /* No owner loop turn between posting the release and destroying the
-     * VM. Teardown must drive the poller until it has reaped the worker. */
+    /* The worker needs both an I/O callback and a queued owner fiber that
+     * wakes from a timer. Neither runs before explicit VM teardown. */
     BenderEVGenericMessage msg = {0};
     msg.argp = bender_unwrap_abstract(values[0]);
     bender_ev_post_event(&bender_vm, release_for_deinit, msg);
@@ -93,6 +102,20 @@ int main(void) {
     assert(!bender_dostring(env, "(proc/lanes)", "lane-ownership", &result));
     size_t roots = bender_vm.root_count;
     BenderAtomicInt listeners = bender_vm.listener_count;
+
+    uint32_t creates = callprof_test_creates();
+    assert(!bender_dostring(env,
+            "(let [worker (dyn :proc-lane-worker)]"
+            "  (setdyn :proc-lane-worker (fn [x y] [x y]))"
+            "  (def [ok err] (protect (proc/lanes-start 2)))"
+            "  (setdyn :proc-lane-worker worker)"
+            "  (and (not ok) (= err \"proc/lane-worker must accept a launch tuple\")"
+            "       (zero? (proc/lanes))))",
+            "lane-ownership", &result));
+    assert(bender_truthy(result));
+    assert(callprof_test_creates() == creates);
+    assert(bender_vm.root_count == roots);
+    assert(bender_vm.listener_count == listeners);
 
     bender_lane_test_fail_create(2);
     assert(!bender_dostring(env,

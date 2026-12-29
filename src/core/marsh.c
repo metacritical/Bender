@@ -513,7 +513,12 @@ static void marshal_one_abstract(MarshalState *st, Bender x, int flags) {
         /* Increment refcount before sending message. This prevents a "death in transit" problem
          * where a message is garbage collected while in transit between two threads - i.e., the sending threads
          * loses the reference and runs a garbage collection before the receiving thread gets the message. */
-        bender_marshal_claim(st->claims, abstract);
+        if (NULL != st->claims) {
+            bender_marshal_claim(st->claims, abstract);
+        } else {
+            bender_abstract_incref(abstract);
+            bender_abstract_head(abstract)->exported = 1;
+        }
         pushbyte(st, LB_THREADED_ABSTRACT);
         pushbytes(st, (uint8_t *) &abstract, sizeof(abstract));
         MARK_SEEN();
@@ -794,7 +799,7 @@ static void marshal_one(MarshalState *st, Bender x, int flags) {
 
 /* The caller owns the state: a longjmp must not invalidate locals changed
  * by the encoder and used by this cleanup. */
-static void bender_marshal_run(MarshalState *st, Bender x, int flags, int owns_claims) {
+static void bender_marshal_run(MarshalState *st, Bender x, int flags) {
     /* Phase 2a root discipline: suspend collections for the whole
      * operation. The marshal state (output buffer, seen tables, id
      * vectors) lives in C/struct scratch the collector cannot see; a
@@ -809,19 +814,20 @@ static void bender_marshal_run(MarshalState *st, Bender x, int flags, int owns_c
      * for the whole script, so the leak was live at gccollect; the
      * interpreter wiped it at each form's bender_continue exit). */
     int lock = bender_gclock();
-    int32_t claim_mark = st->claims->count;
+    int32_t claim_mark = NULL == st->claims ? 0 : st->claims->count;
     int32_t buffer_mark = st->buf->count;
     bender_table_init(&st->seen, 0);
-    bender_active_marshal = st;
+    if (NULL != st->claims) bender_active_marshal = st;
     BenderTryState tstate;
     BenderSignal sig = bender_try(&tstate);
     if (!sig) marshal_one(st, x, flags);
-    bender_active_marshal = st->parent;
-    if (sig) {
-        bender_marshal_claims_rollback(st->claims, claim_mark);
-        st->buf->count = buffer_mark;
+    if (NULL != st->claims) {
+        bender_active_marshal = st->parent;
+        if (sig) {
+            bender_marshal_claims_rollback(st->claims, claim_mark);
+            st->buf->count = buffer_mark;
+        }
     }
-    if (owns_claims) bender_marshal_claims_finish(st->claims, !sig);
     bender_table_deinit(&st->seen);
     bender_v_free(st->seen_envs);
     bender_v_free(st->seen_defs);
@@ -838,7 +844,6 @@ static void bender_marshal_run(MarshalState *st, Bender x, int flags, int owns_c
 
 void bender_marshal_with_claims(BenderBuffer *buf, Bender x, BenderTable *rreg,
         int flags, BenderMarshalClaims *claims) {
-    BenderMarshalClaims local_claims = {0};
     MarshalState st = {0};
     st.buf = buf;
     st.rreg = rreg;
@@ -857,8 +862,8 @@ void bender_marshal_with_claims(BenderBuffer *buf, Bender x, BenderTable *rreg,
             }
         }
     }
-    st.claims = NULL == claims ? &local_claims : claims;
-    bender_marshal_run(&st, x, flags, NULL == claims);
+    st.claims = claims;
+    bender_marshal_run(&st, x, flags);
 }
 
 void bender_marshal(BenderBuffer *buf, Bender x, BenderTable *rreg, int flags) {

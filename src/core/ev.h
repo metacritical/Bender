@@ -15,6 +15,9 @@
 /* Blocking give (mode 0), try-give (mode 3), supervisor push (mode 2).
  * Nonzero = caller must bender_await (value pends); zero = done. */
 int bender_channel_push(BenderChannel *channel, Bender x, int mode);
+/* Lane shutdown: append without parking, even past the limit. Return 0
+ * if the control channel was already closed. The caller orders any batch. */
+int bender_channel_push_for_shutdown(BenderChannel *channel, Bender x);
 /* proc/kill support: cancel a recv-parked reader with an error. */
 int bender_channel_cancel_reader(BenderChannel *channel, BenderFiber *fiber, Bender reason);
 /* P2 mailbox: park a suspended same-VM fiber as a plain reader on channel,
@@ -46,14 +49,20 @@ BenderEVGenericMessage bender_go_thread_subr(BenderEVGenericMessage args);
 /* P-lanes: C-level threaded channel constructor (the struct is
  * private to ev.c). */
 BenderChannel *bender_channel_make_threaded_c(int32_t limit);
+BenderChannel *bender_channel_make_lane_ctl(int32_t limit);
 /* P-lanes code cache: attach a worker ctl's cache (proc.c owns the type). */
 struct BenderCodeCache;
 void bender_channel_set_code_cache(BenderChannel *channel, struct BenderCodeCache *cc);
 int bender_channel_proc_alive(BenderChannel *channel);
-#endif
 
 /* Explicit VM teardown: stop this VM's pool and drain its late exits while
  * the poller, threaded channels and heap can still service worker activity. */
 void bender_ev_drain_lane_exits(void);
+int bender_vm_is_deinitializing(void);
 
+/* Defer finalization of a threaded abstract to its registered home VM.
+ * The caller has already dropped the final claim. */
+void bender_abstract_post_home_teardown(void *abst);
+
+#endif
 #endif

@@ -26,6 +26,7 @@
 #include "util.h"
 #include "gc.h"
 #include "state.h"
+#include "ev.h"
 #endif
 
 #ifdef BENDER_EV
@@ -339,6 +340,25 @@ void bender_abstract_home_teardown_cb(BenderEVGenericMessage msg) {
      * home VM's purge purges the poisoned-type entry in place. */
     bender_gc_release((BenderGCObject *) head);
 }
+
+void bender_abstract_post_home_teardown(void *abst) {
+    BenderAbstractHead *head = bender_abstract_head(abst);
+    /* A VM may have exited or its TLS address may have been reused.
+     * Resolve both address and generation, and pin registration through
+     * the post. Without a live home, retain the block. */
+    abstract_home_take();
+    BenderAbstractHomeEntry *entry = abstract_homes;
+    while (entry && (entry->vm != head->home_vm ||
+            entry->generation != head->home_vm_generation)) {
+        entry = entry->next;
+    }
+    if (entry && !entry->vm->gc_teardown_inline) {
+        BenderEVGenericMessage msg = {0};
+        msg.argp = abst;
+        bender_ev_post_internal(entry->vm, bender_abstract_home_teardown_cb, msg);
+    }
+    abstract_home_drop();
+}
 #endif
 
 int32_t bender_abstract_decref_maybe_free(void *abst) {
@@ -395,31 +415,7 @@ int32_t bender_abstract_decref_maybe_free(void *abst) {
                 bender_gc_release((BenderGCObject *) head);
                 return result;
             }
-            /* A home may enter teardown (or leave and have its TLS VM
-             * address reused) between this foreign sweep and the post.
-             * Resolve identity under the lifetime lock; hold it through
-             * the write so shutdown cannot close the pipe mid-post. A
-             * stopped home cannot safely finalize foreign-held values:
-             * retain this last block until process exit instead. */
-            abstract_home_take();
-            BenderAbstractHomeEntry *entry = abstract_homes;
-            while (entry && (entry->vm != head->home_vm ||
-                    entry->generation != head->home_vm_generation))
-                entry = entry->next;
-            if (NULL == entry) {
-                abstract_home_drop();
-                return result;
-            }
-            BenderVM *target = entry->vm;
-            if (target->gc_teardown_inline) {
-                abstract_home_drop();
-                return result;
-            }
-            BenderEVGenericMessage msg;
-            memset(&msg, 0, sizeof(msg));
-            msg.argp = abst;
-            bender_ev_post_internal(target, bender_abstract_home_teardown_cb, msg);
-            abstract_home_drop();
+            bender_abstract_post_home_teardown(abst);
             return result;
         }
         if (head->type->gc) {

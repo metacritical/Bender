@@ -888,7 +888,7 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity);
  * sandboxed embedder that forbids threads keeps working single-threaded. */
 static void bender_lanes_maybe_autostart(void) {
     static BENDER_THREAD_LOCAL int attempted = 0;
-    if (attempted || bender_lane_count > 0) return;
+    if (attempted || bender_lane_count > 0 || bender_vm_is_deinitializing()) return;
     attempted = 1;
     /* Uniform core/proc handles are retained, but autostart remains opt-in.
      * The default-on release audit passed short-run correctness and shutdown
@@ -1144,6 +1144,23 @@ static Bender bender_spawn_batch_message(void) {
     return bender_wrap_tuple(bender_tuple_n(m, 4));
 }
 
+/* A closed ctl never took ownership of the eager entry buffers. Release
+ * the transit claims in each complete image while shutting down its lane. */
+static void bender_spawn_batch_discard(void) {
+    for (int32_t i = 0; i < bender_spawn_batch->count; i++) {
+        const Bender *entry = bender_unwrap_tuple(bender_spawn_batch->data[i]);
+        BenderBuffer *buf = bender_unwrap_buffer(entry[3]);
+        BenderTryState state;
+        BenderSignal signal = bender_try(&state);
+        if (!signal) {
+            bender_unmarshal(buf->data, buf->count,
+                    BENDER_MARSHAL_UNSAFE | BENDER_MARSHAL_DECREF, NULL, NULL);
+        }
+        bender_restore(&state);
+        if (signal) bender_eprintf("lane shutdown: could not discard spawn entry: %v\n", state.payload);
+    }
+}
+
 /* Push the pending batch without parking.
  *
  * Normally use mode 3: on a full queue it reports without buffering and
@@ -1167,7 +1184,7 @@ static void bender_spawn_batch_push(int force) {
     if (force) {
         /* Shutdown must put :stop behind this batch without waiting for a
          * dispatcher that may already be stuck in user code. */
-        (void) bender_channel_push(ctl, msg, 2);
+        if (!bender_channel_push_for_shutdown(ctl, msg)) bender_spawn_batch_discard();
     } else {
         while (bender_channel_push(ctl, msg, 3)) bender_loop1_poll_now();
     }
@@ -1859,6 +1876,7 @@ BENDER_CORE_FN(cfun_proc_lanes_start,
 
 static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
     if (0 == count) return 0;
+    if (bender_vm_is_deinitializing()) bender_panic("cannot start a lane pool during VM teardown");
     /* Resolve the boot-level dispatcher via the root dyn table
      * (boot.ben stores it: (setdyn :proc-lane-worker ...)). The
      * worker is a Bender function — the thread body accepts a
@@ -1878,6 +1896,9 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
         if (!bender_checktype(w, BENDER_FUNCTION))
             bender_panic("proc/lane-worker not registered (boot mismatch)");
         worker = (BenderFunction *) bender_unwrap_function(w);
+    }
+    if (!bender_function_accepts(worker, 1)) {
+        bender_panic("proc/lane-worker must accept a launch tuple");
     }
     bender_lane_acquire_pool();
     BENDER_CALLPROF_NOTE(CALLPROF_LANE_START);

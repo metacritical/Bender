@@ -6,6 +6,14 @@
         "zero workers leave the pool inactive")
 (proc/lanes-stop)
 
+(defn restart-lanes [count]
+  (ev/with-deadline 5
+    (while (zero? (proc/lanes))
+      (def [ok err] (protect (proc/lanes-start count)))
+      (unless ok
+        (unless (= "the previous lane pool is still stopping" err) (error err))
+        (ev/sleep 0.01)))))
+
 (def parked (ev/thread-chan 1))
 (def release (ev/thread-chan 1))
 (def real-worker (dyn :proc-lane-worker))
@@ -50,12 +58,7 @@
         "the old worker's ID cannot be reused on a different VM")
 
 (ev/give release true)
-(ev/with-deadline 5
-  (while (zero? (proc/lanes))
-    (def [ok err] (protect (proc/lanes-start 1)))
-    (unless ok
-      (unless (= "the previous lane pool is still stopping" err) (error err))
-      (ev/sleep 0.01))))
+(restart-lanes 1)
 (assert (= 1 (proc/lanes)) "completion releases the worker ID for the next pool")
 
 (defn send-to-local [pid]
@@ -66,4 +69,39 @@
 
 (proc/lanes-stop)
 (assert (not (proc/alive? local)) "the lane-0 proc finished normally")
+
+# Closing one exposed ctl is terminal for its dispatcher. The other worker
+# still needs its own [:stop], and neither lane may pin a subsequent pool.
+(restart-lanes 2)
+(def waiting (ev/thread-chan 2))
+(def stopped (ev/thread-chan 2))
+(defn park-worker []
+  (proc/spawn (fn []
+                (def lane (proc/self-lane))
+                (ev/give waiting lane)
+                (ev/give stopped [lane (proc/recv)]))))
+(def left (park-worker))
+(def right (park-worker))
+(def ready-lanes (ev/with-deadline 5 [(ev/take waiting) (ev/take waiting)]))
+(assert (deep= @[1 2] (sorted ready-lanes)) "one process is parked per worker")
+(def closed-ctl (proc/lane-ctl left))
+# With batching enabled, leave an eager entry pending for this ctl when it
+# closes. With batching disabled it may finish before closure.
+(defn queue-worker [anchor ch]
+  (proc/spawn (fn [] [(proc/lane anchor) (ev/count ch)])))
+(def queued (queue-worker left waiting))
+(ev/chan-close closed-ctl)
+(proc/lanes-stop)
+(def [write-ok write-error] (protect (ev/give closed-ctl [:stop])))
+(assert (and (not write-ok) (= "cannot write to closed channel" write-error))
+        "ordinary writes to a closed lane control still fail")
+(def completions (ev/with-deadline 5 [(ev/take stopped) (ev/take stopped)]))
+(assert (and (deep= @[1 2] (sorted (map first completions)))
+             (all |(= :lane-stop ($ 1)) completions))
+        "the closed lane and the other lane both wake their parked processes")
+(assert (all |(not (proc/alive? $)) [left right queued])
+        "all old worker handles are dead after stopping")
+(restart-lanes 1)
+(assert (= 1 (proc/lanes)) "a closed ctl does not strand pool ownership")
+(proc/lanes-stop)
 (end-suite)
