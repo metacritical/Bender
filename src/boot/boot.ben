@@ -7008,7 +7008,7 @@
 # the process is killed (os/proc-kill: SIGKILL on POSIX, handle close on
 # Windows). The limit scales with the recorded run's wall time. Returns the
 # exit code, or :timeout.
-(defn- aot-null-device [] (if (= :windows (os/which)) "NUL" "/dev/null"))
+(defn- aot-null-device [] (if (has-value? [:windows :mingw] (os/which)) "NUL" "/dev/null"))
 
 (defn- aot-replay-floor [default]
   (def v (os/getenv "BENDER_AUTO_PGO_REPLAY_MIN_SEC"))
