@@ -36,7 +36,8 @@ def run(work, bench):
         if name == "bench" and not bench:
             break
         binary = work / name
-        execute(*compiler, "-std=c99", "-O2", "-UNDEBUG", "-Wall", "-Wextra", *flags,
+        # state.h includes unused static V2 counter helpers in this client.
+        execute(*compiler, "-std=c99", "-O2", "-UNDEBUG", "-Wall", "-Wextra", "-Wno-unused-function", *flags,
                 "-I", work, "-I", BUILD, "-I", "src/include", "-I", "src/conf", "-iquote",
                 "src/core", harness, archive, "-lm", "-ldl", "-lpthread", "-o", binary)
         output = execute(binary)

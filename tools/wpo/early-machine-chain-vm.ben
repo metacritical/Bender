@@ -5,6 +5,7 @@
 (import ../native-tvec-decode :as decode)
 
 (def- adapter ``
+#include "native_registry_v2.h"
 #ifndef BENDER_CHAIN_ATTEMPT
 #define BENDER_CHAIN_ATTEMPT() ((void)0)
 #endif
@@ -38,7 +39,8 @@ int bender_ssa_chain_attach(BenderFunction *root) {
     BenderFuncDef *middle = root->def->defs[0];
     if (!chain_matches(middle, 1, NULL)) return 0;
     BenderFuncDef *leaf = middle->defs[0];
-    if (!chain_matches(leaf, 2, NULL)) return 0;
+    if (!chain_matches(leaf, 2, NULL) || bender_native_v2_attached(root->def) ||
+        bender_native_v2_attached(middle) || bender_native_v2_attached(leaf)) return 0;
     return bender_native_register(bender_thunk(leaf), &chain_code);
 }
 

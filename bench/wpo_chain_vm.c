@@ -8,11 +8,6 @@
 #include <string.h>
 #include <time.h>
 
-#ifndef CHAIN_SOURCE
-#define CHAIN_SOURCE "(fn [x y] (let [middle (fn [a b] (let [leaf (fn [u v] (* u v))" \
-                     " n (leaf a b)] n)) n (middle x y)] n))"
-#endif
-
 static uint64_t bench_attempts;
 static uint64_t bench_hits;
 #define BENDER_CHAIN_ATTEMPT() (++bench_attempts)
