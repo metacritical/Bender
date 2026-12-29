@@ -135,6 +135,7 @@
     (local slot t)))
 (defn- lit [x] (string x ".0"))
 (defn- pc-label [p pc] (string "nxls_" (p :H) "_pc" pc "_"))
+(defn- inner-entry-label [p pc] (string (pc-label p pc) "entry"))
 
 # AI-authored (Phase 3h step 8): `facts` (the integer facts at the exit's PC,
 # tools/native-loop-strip-range.ben) publish a slot known to be an exact
@@ -241,7 +242,10 @@
       (emit-back-edge out p pc target))
     (inside? p target)
     (do (out "NXLS_TICK(); NXLS_RETIRE(" (string pc) ");")
-        (out (if taken (string "if (" taken ") ") "") "goto " (pc-label p target) ";"))
+        (out (if taken (string "if (" taken ") ") "") "goto "
+             (if (get-in p [:nested-induction :headers target])
+               (inner-entry-label p target)
+               (pc-label p target)) ";"))
     taken
     (do (out "if (" taken ") {")
         (emit-exit out p pc target)
@@ -605,6 +609,9 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
 (set emit-back-edge
   (fn [out p b t]
     (put (p :resume) t true)
+    (def inner-proof (get-in p [:nested-induction :headers t]))
+    (if inner-proof
+      ((typed-fn "native-loop-strip-induction.ben" 'nested-advance) out t inner-proof))
     (out "NXLS_TICK(); NXLS_EDGE();")
     (def k (string (+ 1 ((p :reach) t))))
     (out "if (__builtin_expect(nxls_done_ + " k " <= nxls_cap_ - nxls_last_, 1)) { nxls_done_++; NXLS_RETIRE(" (string b) "); goto " (pc-label p t) "; }")
@@ -676,6 +683,9 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (if (p :spec) (out "if (!__atomic_load_n(&" (p :spec) ", __ATOMIC_RELAXED)) " (p :generic-call)))
   (def advance (if (typed-plan? p) ((typed-fn "native-loop-strip-typed.ben" 'prepare-induction) p)))
   (emit-entry out p)
+  (def nested (p :nested-induction))
+  (if nested
+    ((typed-fn "native-loop-strip-induction.ben" 'nested-decls) out nested))
   (if (p :spec-counter)
     (do (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE")
         (out "int nxls_probed_ = 0;")
@@ -696,6 +706,19 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (set pc h)
   (while (< pc l)
     (def row (rows pc))
+    (def inner-proof (get-in nested [:headers pc]))
+    (when inner-proof
+      # Fresh entries execute the original test before guarding. Latch
+      # crossings (even after a refill) go straight to the regular test.
+      # Both true edges meet at the first body PC with live integer shadows.
+      (if (inner-proof :enter-by-jump) (out (inner-entry-label p pc) ":;"))
+      (def body (+ pc 2))
+      (emit-op out p pc row)
+      (emit-jump out p (+ pc 1) (rows (+ pc 1)))
+      ((typed-fn "native-loop-strip-induction.ben" 'nested-entry)
+       out pc inner-proof local (xb-label p body))
+      (put targets body true)
+      (out "goto " (pc-label p body) ";"))
     (if (targets pc) (out (pc-label p pc) ":;"))
     (def run (if machine (machine pc)))
     (if run
@@ -745,6 +768,13 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (out "NXLS_RETIRE(" (string l) ");")
   (out "goto " top ";")
   (each k (p :cold) (emit-exit-before out p k))
+  (if nested
+    (do (def hs (sort (keys (nested :headers))))
+        (var i 0)
+        (while (< i (length hs))
+          (def body (+ (hs i) 2))
+          (if (not (has-value? (p :cold) body)) (emit-exit-before out p body))
+          (++ i))))
   (var bi 0)
   (while (< bi (length (p :cold-back)))
     (emit-back-cold out p (((p :cold-back) bi) 0) (((p :cold-back) bi) 1))

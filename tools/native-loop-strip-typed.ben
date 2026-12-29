@@ -38,8 +38,10 @@
 (def- vector-reuse
   (if (= "1" (os/getenv "BENDER_WPO_VECTOR_REUSE"))
     (require "./native-loop-strip-reuse")))
+(def- induction-on (= "1" (os/getenv "BENDER_WPO_INDUCTION")))
+(def- nested-induction-on (= "1" (os/getenv "BENDER_WPO_NESTED_INDUCTION")))
 (def- induction
-  (if (= "1" (os/getenv "BENDER_WPO_INDUCTION"))
+  (if (if induction-on true nested-induction-on)
     (require "./native-loop-strip-induction")))
 # As for boxed arrays, keep checks for wide intervals: a large speculative
 # upper bound would disable the strip for most otherwise valid receivers.
@@ -85,14 +87,6 @@
     (= :slot (lsp/write-ops op))
     (if (guarded-access? p pc (args 0) :s32) [(args 0) (args 1)])))
 
-(defn prepare-induction
-  "Plan this body and return the C update to emit on its latch's backedge."
-  [p]
-  (when induction
-    (def proof ((get-in induction ['plan :value]) p (fn [pc] (induction-access p pc))))
-    (put p :induction proof)
-    (if proof ((get-in induction ['advance :value]) proof))))
-
 (defn prepare-integers
   "Mark only scalar loads from invariant s32 receivers guarded at entry.
    An integer fact begins after the checked read, never at its source use."
@@ -131,7 +125,7 @@
   (out "  float f; memcpy(&f, &u, 4); return (double)f;")
   (out "}")
   (if induction (out (get-in induction ['support :value])))
-  (if (if induction true vector-reuse)
+  (if (if induction-on true vector-reuse)
     (out ``
 #if defined(BENDER_NATIVE_LOOP_STRIP_PROBE)
 static unsigned long nxls_reused_, nxls_inducted_;
@@ -140,6 +134,15 @@ static unsigned long nxls_reused_, nxls_inducted_;
 #endif
 static void __attribute__((destructor)) nxls_typed_report_(void) {
     fprintf(stderr, "typed-strip: reused=%lu inducted=%lu\n", nxls_reused_, nxls_inducted_);
+}
+#endif
+``))
+  (if nested-induction-on
+    (out ``
+#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
+static unsigned long nxls_nested_inducted_;
+static void __attribute__((destructor)) nxls_nested_induction_report_(void) {
+    fprintf(stderr, "typed-nested-strip: inducted=%lu\n", nxls_nested_inducted_);
 }
 #endif
 ``))
@@ -167,6 +170,21 @@ static void __attribute__((destructor)) nxls_typed_report_(void) {
             (def fact (get facts key))
             (when (lr/within? fact 0 max-hoisted-index) (fact 1)))))
       (when hi [recv hi imm?]))))
+
+(defn prepare-induction
+  "Plan this body and return the C update for a non-nested induction latch."
+  [p]
+  (when nested-induction-on
+    (put p :nested-induction
+         ((get-in induction ['nested-plan :value]) p
+          (fn [pc]
+            (def site (induction-access p pc))
+            # Prefer an existing entry-hoisted bound to an inner guard.
+            (if site (if (if hoist-bounds (access-bound p pc) false) nil site))))))
+  (when induction-on
+    (def proof ((get-in induction ['plan :value]) p (fn [pc] (induction-access p pc))))
+    (put p :induction proof)
+    (if proof ((get-in induction ['advance :value]) proof))))
 
 (defn- bounds-entry [out p]
   # :int-facts belongs to the particular body being emitted. Any speculative
@@ -300,18 +318,25 @@ static void __attribute__((destructor)) nxls_typed_report_(void) {
   ix)
 
 (defn- induction-site [p pc]
-  (if induction (get-in p [:induction :sites pc])))
+  (if induction-on (get-in p [:induction :sites pc])))
 
 (defn- induction-hit [out p pc]
   # A store can refuse its value, and a callable load can refuse its poll.
-  (if (induction-site p pc)
+  (cond
+    (get-in p [:nested-induction :sites pc])
+    (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n  ++nxls_nested_inducted_;\n#endif")
+    (induction-site p pc)
     (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n  ++nxls_inducted_;\n#endif")))
 
 (defn- index-expr [out p pc recv key imm? local xb]
   (def proven (and hoist-bounds (get (p :tvec-bounds-sites) pc)))
   (def site (get (get (p :vector-index-proof) :sites) pc))
   (def ind (induction-site p pc))
+  (def nested (get-in p [:nested-induction :sites pc]))
   (cond
+    nested
+    (do (out "  /* nested s32 induction index */")
+        ((get-in induction ['nested-index :value]) nested))
     ind
     (do (out "  /* s32 induction index */")
         ((get-in induction ['index-expr :value]) ind))
