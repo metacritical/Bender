@@ -1,0 +1,37 @@
+# AI-authored regression for caught channel header decode errors on a worker lane.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def image (marshal (ev/thread-chan 1)))
+# An empty channel with a small limit ends with four one-byte fields:
+# flags, closed, limit, and count.
+(def before-flags (buffer/slice image 0 (- (length image) 4)))
+(def before-count (buffer/slice image 0 (- (length image) 1)))
+(def invalid-count (buffer/push-byte (buffer before-count) 2))
+(def results (ev/thread-chan 1))
+
+(assert (= 1 (proc/lanes-start 1)))
+(proc/spawn
+  (fn []
+    (ev/timeslice false)
+    (gcsetinterval 0)
+    # Both truncations raise the same error. Compare their allocation
+    # charges so the check does not depend on what malloc left in a payload.
+    (defn sample [bytes]
+      (def before ((gcstats) :allocated-since-major))
+      (def result (try (unmarshal bytes) ([err] err)))
+      [result (- ((gcstats) :allocated-since-major) before)])
+    (sample before-flags) # Warm the statistics and error paths.
+    (ev/give results [(proc/self-lane)
+                      (sample before-flags)
+                      (sample before-count)
+                      (try (unmarshal invalid-count) ([err] err))]))
+  1)
+(def [lane control truncated invalid] (ev/with-deadline 5 (ev/take results)))
+(assert (= 1 lane) "decode ran on the worker lane")
+(assert (= "unexpected end of source" (truncated 0)) "a missing count is rejected")
+(assert (deep= control truncated) "reading the header did not allocate a channel")
+(assert (= "invalid channel count" invalid) "a count above the limit is rejected")
+(proc/lanes-stop)
+
+(end-suite)

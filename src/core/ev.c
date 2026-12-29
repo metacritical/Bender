@@ -2761,17 +2761,21 @@ static void *bender_chanat_unmarshal(BenderMarshalContext *ctx) {
     /* Old dumps carry 0/1 (threaded bit only); bit1 clear preserves them. */
     int is_threaded = (flags & 1) != 0;
     int isolated = (flags & 2) != 0;
+    uint8_t is_closed = bender_unmarshal_byte(ctx);
+    int32_t limit = bender_unmarshal_int(ctx);
+    int32_t count = bender_unmarshal_int(ctx);
+    if (count < 0) bender_panic("invalid negative channel count");
+    if (count > limit) bender_panic("invalid channel count");
+
+    /* A header decode error must leave no uninitialized channel for the
+     * threaded registry's teardown walk. Register before decoding items
+     * so their backreferences can still resolve to this channel. */
     BenderChannel *abst;
     if (is_threaded) {
         abst = bender_unmarshal_abstract_threaded(ctx, sizeof(BenderChannel));
     } else {
         abst = bender_unmarshal_abstract(ctx, sizeof(BenderChannel));
     }
-    uint8_t is_closed = bender_unmarshal_byte(ctx);
-    int32_t limit = bender_unmarshal_int(ctx);
-    int32_t count = bender_unmarshal_int(ctx);
-    if (count < 0) bender_panic("invalid negative channel count");
-    if (count > limit) bender_panic("invalid channel count");
     bender_chan_init(abst, limit, is_threaded, isolated);
     /* Detached only when this unmarshal happens ON A WORKER LANE. Every
      * proc/spawn onto a lane sends the closure through a threaded control
