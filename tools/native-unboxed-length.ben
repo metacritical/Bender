@@ -71,6 +71,11 @@
 
 (def prelude ```
 #if defined(NXUC_BINARY) && defined(BENDER_NANBOX_64)
+/* Guard even untaken inputs without touching FP state. All non-number
+ * tags live in NaN space; infinities and numeric NaNs also require replay. */
+static inline int nx_wpo_length_finite(Bender x) {
+  return (x.u64 & UINT64_C(0x7fffffffffffffff)) < UINT64_C(0x7ff0000000000000);
+}
 static inline int nx_wpo_length_room(BenderFiber *f) {
   uintptr_t sp;
 #if defined(__aarch64__)
@@ -130,9 +135,11 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
   (def args (map |(string "(" argv ")[" $ "]") (range (length guards))))
   (def checks (filter identity
                 (map (fn [arg kind]
-                       (unless (= :any kind)
-                         (string "bender_checktype(" arg ", "
-                                 (if (= :array kind) "BENDER_ARRAY" "BENDER_NUMBER") ")")))
+                       (case kind
+                         :array (string "bender_checktype(" arg ", BENDER_ARRAY)")
+                         :number (string "nx_wpo_length_finite(" arg ")")
+                         :any nil
+                         (error :length-abi)))
                      args guards)))
   (def inputs (map (fn [arg kind]
                      (string (case kind :array "bender_unwrap_array" :number "bender_unwrap_number"

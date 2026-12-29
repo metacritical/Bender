@@ -87,5 +87,13 @@
                                   [0] {0 {0 1}} identity) 0))
       (assert ((calls/boxed arithmetic) out 0 3 "nxargv_" true))
       (assert (string/find "fegetenv(&saved)" code))
-      (assert (string/find "fesetenv(&saved)" code)))))
+      (assert (string/find "fesetenv(&saved)" code))
+      (def mixed ((calls/plan code [{:d (disasm (asm {:arity 3 :bytecode '[(call 2 0) (ret 2)]}))}
+                                     {:d (disasm (fn [a x] (+ (length a) x)))}]
+                              [0] {0 {0 1}} identity) 0))
+      (def guard @"")
+      (assert ((calls/boxed mixed) (fn [& xs] (buffer/push-string guard #@xs "\n"))
+                                   0 2 "nxargv_" false))
+      (assert (string/find "nx_wpo_length_finite((nxargv_)[1])" guard))
+      (assert (nil? (string/find "BENDER_NUMBER" guard))))))
 (end-suite)
