@@ -89,9 +89,11 @@ static __attribute__((noinline)) int aj_prepare_loop(const uint32_t *target, uns
 static int aj_loop(const uint32_t *target, unsigned distance, unsigned slots, Bender *frame) {
 #ifdef BENDER_AUTO_JIT_MAC
     unsigned head = target[0] & 255u;
-    if (aj_indexed_enabled && distance == AJ_INDEXED_DISTANCE &&
-        head == JOP_LESS_THAN && (target[2] & 255u) == JOP_PUSH_2)
-        return aj_indexed_loop(target, slots, frame);
+    if (distance == AJ_INDEXED_DISTANCE && head == JOP_LESS_THAN &&
+        aj_indexed_enabled && (target[2] & 255u) == JOP_PUSH_2) {
+        return aj_counted_head_exit(target, distance) && aj_counted_unit_step(target, distance) &&
+               aj_counted_latch(target, distance) ? aj_indexed_loop(target, slots, frame) : 0;
+    }
     if (distance >= 5 && (head == JOP_LESS_THAN || head == JOP_LESS_THAN_IMMEDIATE ||
                           head == JOP_GREATER_THAN_IMMEDIATE))
         return aj_counted_loop(target, distance, slots, frame);

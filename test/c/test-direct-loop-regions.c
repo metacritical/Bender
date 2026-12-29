@@ -29,6 +29,81 @@ static void reset(Bender *frame, double i, double x) {
     frame[X] = bender_wrap_number(x);
 }
 
+static void check_cold_refusal(const uint32_t *w, unsigned n) {
+    Bender frame[SLOTS], before[SLOTS];
+    reset(frame, 0, 2);
+    memcpy(before, frame, sizeof frame);
+    for (unsigned i = 0; i < 2; ++i) assert(!aj_loop(w, n, SLOTS, frame));
+    assert(!memcmp(frame, before, sizeof frame));
+    assert(!AJ_READ(aj_published));
+    for (unsigned i = 0; i < AJ_COUNTED_SITES; ++i)
+        assert(!aj_counted_warm[i].distance);
+}
+
+static void check_admission(void) {
+    /* A full-copy loop, as in Fannkuch, passes the VM's five-word fill
+     * screen. The CALL_1 rules it out before populating the warm table. */
+    const uint32_t copy[] = {
+        fill[0], fill[1], ABC(JOP_CALL_1, LITERAL, X, I), fill[3],
+        ABC(JOP_ADD_IMMEDIATE, I, I, 1), fill[5]
+    };
+    check_cold_refusal(copy, 5);
+
+    const uint32_t wrong_step[] = {
+        fill[0], fill[1], fill[2], ABC(JOP_ADD, Y, Y, LITERAL),
+        ABC(JOP_ADD_IMMEDIATE, I, I, 2), fill[5]
+    };
+    check_cold_refusal(wrong_step, 5);
+
+    uint32_t changed[sizeof scalar / sizeof *scalar];
+    memcpy(changed, scalar, sizeof changed);
+    changed[1] = AE(JOP_JUMP_IF_NOT, ESCAPE, 9);
+    check_cold_refusal(changed, 9);
+    changed[1] = scalar[1];
+    changed[9] ^= 0x80u;
+    check_cold_refusal(changed, 9);
+
+    const uint32_t wrong_capture[] = {
+        ABC(JOP_LOAD_UPVALUE, LIMIT, 0, 0),
+        ABC(JOP_LESS_THAN, TEST, I, X), /* comparison does not read LIMIT */
+        AE(JOP_JUMP_IF_NOT, TEST, 3), ABC(JOP_ADD_IMMEDIATE, I, I, 1), JMP(-4)
+    };
+    aj_capture_bound_enabled = 1;
+    check_cold_refusal(wrong_capture, 4);
+    aj_capture_bound_enabled = 0;
+    /* Preserve even the colliding worker-local indexed warmup record.
+     * The indexed planner clears that slot before checking a new shape. */
+    uint32_t indexed[] = {
+        fill[0], scalar[1], AE(JOP_PUSH_2, I, X), 0, JOP_CALL, JOP_CALL_1,
+        0, 0, ABC(JOP_ADD_IMMEDIATE, I, I, 2), JMP(-9)
+    };
+    aj_indexed_enabled = 1;
+    for (unsigned i = 0; i < AJ_INDEXED_SITES; ++i) aj_indexed_warm[i].hot = 11;
+    check_cold_refusal(indexed, AJ_INDEXED_DISTANCE);
+    for (unsigned i = 0; i < AJ_INDEXED_SITES; ++i) {
+        assert(aj_indexed_warm[i].hot == 11);
+        aj_indexed_warm[i].hot = 0;
+    }
+    aj_indexed_enabled = 0;
+    puts("loop admission: impossible shapes leave frames and warm-plan slots untouched");
+}
+
+static void check_inverted_scalar_head(void) {
+    /* A forward skip and a non-induction final ADD_IMMEDIATE also pass
+     * the VM's coarse immediate-scalar opcode screen. */
+    static const uint32_t inverted[] = {
+        ABC(JOP_GREATER_THAN_IMMEDIATE, TEST, I, 0), AE(JOP_JUMP_IF_NOT, TEST, 2),
+        JMP(4), ABC(JOP_ADD_IMMEDIATE, I, I, 1), ABC(JOP_ADD_IMMEDIATE, Y, I, 0), JMP(-5)
+    };
+    Bender frame[SLOTS];
+    for (unsigned i = 1; i <= AJ_HOT; ++i) {
+        reset(frame, 0, 2);
+        assert(aj_loop(inverted, 5, SLOTS, frame) == (i == AJ_HOT ? 1 : 0));
+    }
+    assert(frame[I].number == 1 && frame[Y].number == 1);
+    assert(frame[TEST].u64 == bender_wrap_true().u64);
+}
+
 static void check_scalar(const AJCountedPlan *p, double i, double x, unsigned done,
                           unsigned exit, int32_t enabled, int32_t remaining, BenderAtomicInt suspend) {
     Bender frame[SLOTS], oracle[SLOTS];
@@ -153,6 +228,7 @@ static void spilled_loop(int descending) {
 }
 
 int main(void) {
+    check_admission();
     spilled_loop(0);
     spilled_loop(1);
     uint32_t code[AJ_COUNTED_CODE];
@@ -199,6 +275,7 @@ int main(void) {
         assert(frame[I].number == (pass == 1 ? 5 : 2));
         assert(AJ_READ(aj_published) == (pass ? 2u : 1u));
     }
+    check_inverted_scalar_head();
 
     p.distance = 5;
     words = aj_fill_encode(&p, fill, code);

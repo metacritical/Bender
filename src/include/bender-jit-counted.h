@@ -89,6 +89,19 @@ static void aj_counted_poll(uint32_t **emit, uint32_t *start) {
     *emit = out;
 }
 
+static inline int aj_counted_head_exit(const uint32_t *w, unsigned n) {
+    return w[1] == (JOP_JUMP_IF_NOT | (w[0] & 0xff00u) | (n << 16));
+}
+
+static inline int aj_counted_latch(const uint32_t *w, unsigned n) {
+    return w[n] == (JOP_JUMP | ((0u - n) << 8));
+}
+
+static inline int aj_counted_unit_step(const uint32_t *w, unsigned n) {
+    unsigned counter = (w[0] >> 16) & 255u;
+    return w[n - 1] == (JOP_ADD_IMMEDIATE | (counter << 8) | (counter << 16) | (1u << 24));
+}
+
 static int aj_counted_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *code) {
     unsigned n = plan->distance;
     plan->condition = (w[0] >> 8) & 255u;
@@ -98,9 +111,8 @@ static int aj_counted_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *c
     if (counter >= plan->slots || bound >= plan->slots || cond >= plan->slots ||
         counter == bound || cond == counter || cond == bound ||
         (w[0] & 255u) != JOP_LESS_THAN ||
-        w[1] != (JOP_JUMP_IF_NOT | (cond << 8) | (n << 16)) ||
-        w[n - 1] != (JOP_ADD_IMMEDIATE | (counter << 8) | (counter << 16) | (1u << 24)) ||
-        w[n] != (JOP_JUMP | ((0u - n) << 8))) return 0;
+        !aj_counted_head_exit(w, n) || !aj_counted_unit_step(w, n) || !aj_counted_latch(w, n))
+        return 0;
 
     uint32_t body[4 * AJ_OPS], *p = body;
     AJCountedProof proof = {0};
@@ -277,21 +289,15 @@ static __attribute__((noinline)) int aj_counted_prepare(const uint32_t *w, unsig
     return 1;
 }
 
-static int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots, Bender *frame) {
-    if (n < 4 || n > AJ_OPS || slots > AJ_COUNTED_SLOTS) return 0;
-    unsigned head = w[0] & 255u;
-    AJLoopKind kind = AJ_LOOP_REDUCTION;
+static __attribute__((noinline)) int aj_counted_run(const uint32_t *w, unsigned n, unsigned slots,
+                                                     Bender *frame, AJLoopKind kind) {
     Bender captured;
     void *data = NULL;
-    if (aj_vector_update_enabled && aj_vector_update_shape(w, n)) kind = AJ_LOOP_VECTOR_UPDATE;
-    else if (head == JOP_LOAD_UPVALUE) {
-        if (!aj_capture_bound_enabled) return 0;
-        kind = AJ_LOOP_SCALAR;
+    if (kind == AJ_LOOP_SCALAR && (w[0] & 255u) == JOP_LOAD_UPVALUE) {
         /* The batch cannot call or yield with the snapshot live. It returns
          * to the VM at a latch that must poll or at the original side branch. */
         data = &captured;
-    } else if (head == JOP_LESS_THAN_IMMEDIATE || head == JOP_GREATER_THAN_IMMEDIATE) kind = AJ_LOOP_SCALAR;
-    else if (n == 5 && (w[3] & 255u) == JOP_PUT) kind = AJ_LOOP_FILL;
+    }
     uint32_t hash = aj_counted_hash(w, n, slots);
     const AJCountedPlan *p = NULL;
     for (unsigned probe = 0; probe < AJ_COUNTED_SITES; ++probe) {
@@ -340,5 +346,36 @@ static int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots, Bender
         }
     }
     return (int)n;
+}
+
+static inline int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots, Bender *frame) {
+    if (n < 4 || n > AJ_OPS || slots > AJ_COUNTED_SLOTS) return 0;
+    unsigned head = w[0] & 255u;
+    AJLoopKind kind;
+    /* The VM's opcode screen is intentionally coarse. Check only fixed
+     * prerequisites here; a candidate still needs the full shape and proof. */
+    if (head == JOP_LESS_THAN) {
+        if (n == 5 && (w[3] & 255u) == JOP_PUT) {
+            /* A copy loop also reaches the fill opcode screen. */
+            if ((w[2] & 255u) != JOP_LOAD_INTEGER) return 0;
+            kind = AJ_LOOP_FILL;
+        } else if (n == AJ_VECTOR_UPDATE_DISTANCE && aj_vector_update_enabled &&
+                   aj_vector_update_shape(w, n)) {
+            kind = AJ_LOOP_VECTOR_UPDATE;
+        } else {
+            if (!aj_counted_unit_step(w, n)) return 0;
+            kind = AJ_LOOP_REDUCTION;
+        }
+        if (!aj_counted_head_exit(w, n)) return 0;
+    } else {
+        if (head == JOP_LOAD_UPVALUE) {
+            if (!aj_capture_bound_enabled || !aj_scalar_capture_head(w, n)) return 0;
+        } else if ((head != JOP_LESS_THAN_IMMEDIATE && head != JOP_GREATER_THAN_IMMEDIATE) ||
+                   !aj_scalar_branch_matches(w[0], w[1])) {
+            return 0;
+        }
+        kind = AJ_LOOP_SCALAR;
+    }
+    return aj_counted_latch(w, n) ? aj_counted_run(w, n, slots, frame, kind) : 0;
 }
 #endif
