@@ -1,0 +1,119 @@
+# AI-authored proof and emission regressions for loop-array latch edges.
+(import ../tools/wpo/loop-array-proof :as proof)
+(import ../tools/wpo/loop-array :as loop-array)
+
+(def mixed-code
+  '[(ldi 2 0) (push 1) (mkarr 3) (push 1) (mkarr 4) (movn 5 3) (movn 6 4)
+    (lt 7 2 0) (jmpno 7 14)
+    (geti 8 5 0) (addim 8 8 1) (puti 3 8 0) (addim 2 2 1)
+    (ltim 7 2 3) (jmpif 7 -7)
+    (geti 8 4 0) (addim 8 8 4) (puti 6 8 0)
+    (lt 7 2 0) (jmpno 7 3) (noop) (jmp -14)
+    (geti 8 5 0) (geti 7 6 0) (add 8 8 7) (ret 8)])
+
+(defn mixed [code] (asm {:arity 2 :slotcount 9 :bytecode code}))
+
+(defn emit [d]
+  (def defs [{:d d}])
+  (def selected (loop-array/select defs {} number?))
+  (assert (deep= @[0] (selected :ids)))
+  (def output @"")
+  (loop-array/emit output defs selected)
+  (string output))
+
+(defn check-edge [c pc target &opt test]
+  (def pad (if test "  " ""))
+  (def taken (if test (string "  if (" test ") {\n") ""))
+  (def fallthrough (if test "  }\n  NX_LOOP_ARRAY_TELEMETRY(++steps;)\n" ""))
+  (def start
+    (string/find (string taken
+                         pad "  NX_LOOP_ARRAY_TELEMETRY(++nx_0_edges;)\n"
+                         pad "  if (bender_native_poll(1)) {\n"
+                         pad "    bender_native_set_pc(f, d->bytecode + " pc ");\n")
+                 c))
+  (assert start)
+  (def end
+    (string/find (string pad "    *pc = d->bytecode + " pc "; NX_LOOP_ARRAY_TELEMETRY(nx_0_ops += steps;)\n"
+                         pad "    return BENDER_NATIVE_INTERRUPT;\n"
+                         pad "  }\n"
+                         pad "  NX_LOOP_ARRAY_TELEMETRY(++steps;)\n"
+                         pad "  goto L" target ";\n"
+                         fallthrough)
+                 c start))
+  (assert end)
+  (string/slice c start end))
+
+(def f (mixed mixed-code))
+(def d (disasm f))
+(def plan (proof/verify d))
+(assert (= 7 (plan :header)))
+(assert (deep= @[14 21] (plan :latches)))
+(assert (nil? (plan :latch)))
+(assert (= 20 (f 0 10)))
+(assert (= 22 (f 2 10)))
+(assert (= 27 (f 3 10)))
+(assert (= 37 (f 5 10)))
+(def c (emit d))
+(assert (= 2 (length (string/find-all "bender_native_poll(1)" c))))
+(assert (string/find "if (!bender_truthy(s[7])) goto L22;" c))
+(each [pc recovery] [[14 (check-edge c 14 7 "bender_truthy(s[7])")]
+                     [21 (check-edge c 21 7)]]
+  (each [slot identity materialized] [[3 :array 2] [4 :array-2 4] [5 :array 2] [6 :array-2 4]]
+    (assert (= identity (get-in plan [:before pc slot])))
+    (assert (string/find (string "s[" slot "] = materialized" materialized ";") recovery)))
+  (assert (< (string/find "bender_array_n(boxed2, 1)" recovery)
+             (string/find "bender_array_n(boxed4, 1)" recovery))))
+
+# Another header, reentry at a birth, and a different birth in one latch's
+# alias slot all fail admission. Reads confined to exits do not carry.
+(each replacements [{21 '(jmp -13)} {21 '(jmp -19)} {20 '(movn 5 4)}
+                    {9 '(ldi 8 0) 15 '(ldi 8 0)}]
+  (def code (array/slice mixed-code))
+  (eachp [pc word] replacements (put code pc word))
+  (assert (nil? (proof/verify (disasm (mixed code))))))
+
+# The carried accesses can lie exclusively on the path to the first latch.
+(def early-carry
+  (asm '{:arity 2 :slotcount 6 :bytecode
+         [(push 1) (mkarr 2) (ldi 3 0) (lt 4 3 0) (jmpno 4 10)
+          (addim 3 3 1) (ltim 4 3 2) (jmpno 4 5)
+          (geti 5 2 0) (addim 5 5 1) (puti 2 5 0) (jmp -8)
+          (noop) (jmp -10) (geti 5 2 0) (ret 5)]}))
+(assert (= 11 (early-carry 3 10)))
+(assert (deep= @[11 13] ((proof/verify (disasm early-carry)) :latches)))
+
+# Each branch has both outcomes, and false is non-nil.
+(defn conditional [op load]
+  (asm {:arity 2 :slotcount 7 :bytecode
+        ['(ldi 2 0) '(push 1) '(mkarr 3) '(geti 4 3 0)
+         '(addim 4 4 1) '(puti 3 4 0) '(addim 2 2 1) '(lt 5 2 0)
+         '(jmpno 5 3) (tuple load 6) (tuple op 6 -7) '(ret 4)]}))
+
+(each [op take fall-through test]
+      [['jmpif 'ldt 'ldf "bender_truthy(s[6])"]
+       ['jmpno 'ldf 'ldt "!bender_truthy(s[6])"]
+       ['jmpni 'ldn 'ldf "bender_checktype(s[6], BENDER_NIL)"]
+       ['jmpnn 'ldf 'ldn "!bender_checktype(s[6], BENDER_NIL)"]]
+  (def branch (conditional op take))
+  (assert (= 12 (branch 2 10)))
+  (assert (= 11 ((conditional op fall-through) 2 10)))
+  (def d (disasm branch))
+  (def plan (proof/verify d))
+  (assert (= 10 (plan :latch)))
+  (assert (deep= @[10] (plan :latches)))
+  (def c (emit d))
+  (assert (= 1 (length (string/find-all "bender_native_poll(1)" c))))
+  (check-edge c 10 3 test))
+
+# Offset zero is a VM poll site too. This guard falls through at runtime.
+(def self-branch
+  (asm '{:arity 2 :slotcount 6 :bytecode
+         [(ldf 2) (push 1) (mkarr 3) (jmpif 2 0) (geti 4 3 0) (addim 4 4 1)
+          (puti 3 4 0) (subim 0 0 1) (gtim 5 0 0) (jmpif 5 -6) (ret 4)]}))
+(assert (= 12 (self-branch 2 10)))
+(def self-def (disasm self-branch))
+(assert (deep= @[3 9] ((proof/verify self-def) :latches)))
+(def self-c (emit self-def))
+(assert (= 2 (length (string/find-all "bender_native_poll(1)" self-c))))
+(check-edge self-c 3 3 "bender_truthy(s[2])")
+(check-edge self-c 9 3 "bender_truthy(s[5])")
