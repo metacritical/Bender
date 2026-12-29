@@ -39,6 +39,7 @@ cat > "$root/toolchain/tools/callgraph.ben" <<'BEN'
       (printf "wpo-test input=%q" (get-in data [:provenance :argv]))
       (each row (data :rows)
         (assert (= (* 2 (length (get-in row [1 :words]))) (length (get-in row [1 :edges]))))
+        (assert (not (empty? (get-in row [0 2]))))
         (printf "wpo-test calls=%d name=%s" (get-in row [1 :calls]) (get-in row [0 2])))
       (+= j 2))
     (do (array/push forward (args j)) (++ j))))
@@ -67,6 +68,10 @@ cat > source.ben <<'BEN'
 (import ./dep)
 (defn alpha [x] (def pair @[x dep/bias]) (+ (get pair 0) (get pair 1)))
 (defn beta [x] (def pair @[x dep/bias]) (+ (get pair 1) (get pair 0)))
+# An assembled function may have an empty name even with a project source
+# map. It must be omitted from the ranking handoff.
+(def nameless (asm (assoc (disasm (fn [] 42)) :name "")))
+(assert (= 42 (nameless)))
 (var total 0)
 (def train-a (= "A" (get (dyn :args) 1)))
 (for i 0 101
