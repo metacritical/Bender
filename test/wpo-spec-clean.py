@@ -25,6 +25,8 @@ def main():
     mode.add_argument("--induction", action="store_true", help="qualify guarded S32 induction ranges")
     mode.add_argument("--array-induction", action="store_true", help="qualify ordinary array induction")
     mode.add_argument("--array-reuse", action="store_true", help="qualify ordinary array read reuse")
+    mode.add_argument("--array-reuse-entry", action="store_true",
+                      help="qualify ordinary array read reuse with an entry alias guard")
     mode.add_argument("--nested", action="store_true", help="qualify nested S32 induction")
     mode.add_argument("--shadow", action="store_true", help="qualify nested S32 endpoint reuse")
     mode.add_argument("--variants", action="store_true", help="compare single and multiple receiver layouts")
@@ -115,8 +117,10 @@ def main():
             make("test-wpo-vector-variants", 'ARGS=--results "$$SPEC_RESULTS/results.json"')
         else:
             make("test-wpo-vector-variants")
-    elif args.indices or args.reuse or args.induction or args.nested or args.shadow or args.array_induction or args.array_reuse:
-        target, flag = (("array-reuse", "array-reuse") if args.array_reuse else
+    elif any((args.indices, args.reuse, args.induction, args.nested, args.shadow,
+              args.array_induction, args.array_reuse, args.array_reuse_entry)):
+        target, flag = (("array-reuse", "array-reuse-entry") if args.array_reuse_entry else
+                        ("array-reuse", "array-reuse") if args.array_reuse else
                         ("array-induction", "array-induction") if args.array_induction else
                         ("vector-index", "indices") if args.indices else
                         ("nested-induction", "shadow") if args.shadow else

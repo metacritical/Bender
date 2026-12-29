@@ -8,6 +8,8 @@ import re
 import statistics
 import sys
 
+import wpo_array_reuse_entry as entry
+
 
 def unique_object(pairs):
     obj = {}
@@ -20,8 +22,12 @@ def unique_object(pairs):
 
 def export(directory, destination, storage=False, results=False, indices=False, variants=False,
            reuse=False, induction=False, nested=False, forward=False, shadow=False, names=False,
-           name_layouts=False, array_induction=False, array_reuse=False):
-    array_mode = "array-reuse" if array_reuse else "array-induction" if array_induction else None
+           name_layouts=False, array_induction=False, array_reuse=False, array_reuse_entry=False):
+    if array_reuse_entry and any((storage, results, indices, variants, reuse, induction, nested,
+                                  forward, shadow, names, name_layouts, array_induction, array_reuse)):
+        raise ValueError("array reuse entry qualification requires a separate mode")
+    array_mode = ("array-reuse-entry" if array_reuse_entry else "array-reuse" if array_reuse else
+                  "array-induction" if array_induction else None)
 
     def read(path):
         return json.loads((directory / path).read_text(),
@@ -54,6 +60,8 @@ def export(directory, destination, storage=False, results=False, indices=False, 
         name_panels(build, read("layouts.json" if name_layouts else "names.json"), panel, name_layouts)
     elif results or variants:
         result_panels(build, read("results.json"), None if variants else read("forward.json"), panel)
+    elif array_reuse_entry:
+        array_reuse_entry_panel(build, read("storage/results.json"), directory / "storage/nbody", panel)
     elif storage or indices or reuse or induction or nested or shadow or array_mode:
         extra = (array_mode.upper().replace("-", "_") if array_mode else
                  "NESTED_SHADOW" if shadow else "VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else
@@ -119,7 +127,8 @@ def validate_spec_build(build, layouts=False, array_mode=None):
                if layouts else ["bench-wpo-spec-names", 'ARGS="$$SPEC_RESULTS/names.json"'])
     expected = [prefix + ["clean"], prefix + ["-j6", "all"]]
     if array_mode:
-        expected.append(prefix + ["test-wpo-" + array_mode])
+        target = "array-reuse" if array_mode == "array-reuse-entry" else array_mode
+        expected.append(prefix + ["test-wpo-" + target])
         measure = ["bench-wpo-storage", 'ARGS=--out "$$SPEC_RESULTS/storage" --' + array_mode]
     if commands != [*expected, prefix + measure]:
         raise ValueError("invalid Spec build commands")
@@ -292,10 +301,33 @@ def verify_array_reuse(work, data):
             raise ValueError(f"unverified reuse at N={n}")
 
 
-def storage_panels(build, report, panel, extra=None):
+def check_storage_compiler(build, report):
     if (report["revision"] != build["revision"] or report["compiler"] != build["compiler"]
             or report["sha256"] != build["sha256"]["bender"]):
         raise ValueError("storage run used a different compiler")
+
+
+def array_reuse_entry_panel(build, report, work, panel):
+    exact_keys(report, {"revision", "platform", "compiler", "sha256", "cc", "workloads"}, "storage report")
+    check_storage_compiler(build, report)
+    exact_keys(report["workloads"], {"nbody"}, "array reuse entry workloads")
+    data = report["workloads"]["nbody"]
+    exact_keys(data, {"small", "large", "builds", "checks", "probe", "events", "blocks_ms",
+                      "median_ms", "wins", "outputs", "probe_logs"}, "array reuse entry report")
+    entry.verify_artifacts(work, data)
+    blocks = data["blocks_ms"]
+    if not isinstance(blocks, list) or len(blocks) != 8 or type(data["wins"]) is not int:
+        raise ValueError("invalid array reuse entry timings")
+    for timings in [data["median_ms"], *blocks]:
+        exact_keys(timings, set(entry.ARMS), "array reuse entry timing arms")
+        if any(type(ms) not in (int, float) or not 0 < ms <= sys.float_info.max for ms in timings.values()):
+            raise ValueError("invalid array reuse entry timing")
+    storage_panel(data, entry.ARMS, "array-reuse-entry-nbody", panel)
+    print("array-reuse-entry-nbody completed reuses", data["events"])
+
+
+def storage_panels(build, report, panel, extra=None):
+    check_storage_compiler(build, report)
     experiments = (("fannkuch", "S32_FLOW"), ("nbody", "F64_FLOW"), ("k-nucleotide", "TABLE_REUSE"))
     if extra:
         experiments = (("fannkuch" if extra in ("INDUCTION", "NESTED_INDUCTION", "NESTED_SHADOW", "ARRAY_INDUCTION") else "nbody", extra),)
@@ -356,15 +388,19 @@ def storage_panels(build, report, panel, extra=None):
                 or builds["on"]["settings"] != {key: "1", **shared}
                 or builds["on"]["sites"] <= 0 or builds["off"]["sites"] or builds[first]["sites"]):
             raise ValueError(f"unmatched builds or missing execution evidence: {name}")
-        blocks = data["blocks_ms"]
-        for i, block in enumerate(blocks):
-            order = [arms[(i // 2 + j) % 4] for j in (0, 1, 3, 2)]
-            if list(block) != (order[::-1] if i % 2 else order):
-                raise ValueError(f"unexpected launch order: {name}/{i}")
-        if sum(b["on"] < b["off"] for b in blocks) != data["wins"]:
-            raise ValueError(f"paired win count mismatch: {name}")
         label = extra.lower().replace("_", "-") + "-" + name if extra else name
-        panel(label, data["large"], blocks, data["median_ms"], 8)
+        storage_panel(data, arms, label, panel)
+
+
+def storage_panel(data, arms, label, panel):
+    blocks = data["blocks_ms"]
+    for i, block in enumerate(blocks):
+        order = [arms[(i // 2 + j) % 4] for j in (0, 1, 3, 2)]
+        if list(block) != (order[::-1] if i % 2 else order):
+            raise ValueError(f"unexpected launch order: {label}/{i}")
+    if sum(b["on"] < b["off"] for b in blocks) != data["wins"]:
+        raise ValueError(f"paired win count mismatch: {label}")
+    panel(label, data["large"], blocks, data["median_ms"], 8)
 
 
 def layout_panels(build, layout, guard, signed, panel):
@@ -408,6 +444,7 @@ if __name__ == "__main__":
     group.add_argument("--induction", action="store_true")
     group.add_argument("--array-induction", action="store_true")
     group.add_argument("--array-reuse", action="store_true")
+    group.add_argument("--array-reuse-entry", action="store_true")
     group.add_argument("--nested", action="store_true")
     group.add_argument("--shadow", action="store_true")
     group.add_argument("--variants", action="store_true")
