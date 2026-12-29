@@ -323,9 +323,12 @@ static BenderNativeStep bender_native_trampoline(BenderFiber *f, BenderFuncDef *
 /* vm_native_body(), the native entry slow path: vm_native_attach.h. */
 #endif
 
-/* Keep the disabled interpreter path inline and unchanged. Both paths use
- * exactly this expression, including auto_suspend's short circuit. */
-#define vm_poll_condition(COND) vm_poll_at((&bender_vm), (COND))
+/* Check the teardown guard only when the poll word is nonzero. Teardown
+ * turns are unowned (no dormant quantum to arm) and still debit fuel. */
+#define vm_suspend_poll_pending() \
+    (bender_atomic_load_relaxed(&bender_vm.auto_suspend) && !BENDER_VM_DEFERS_INTERRUPTS())
+#define vm_poll_condition(COND) ((COND) && (vm_suspend_poll_pending() || \
+    (bender_vm.quantum && --bender_vm.quantum_remaining <= 0)))
 BENDER_HOT int bender_native_poll(int condition) {
 #ifdef BENDER_NO_INTERPRETER_INTERRUPT
     (void)condition;
@@ -350,7 +353,7 @@ BENDER_API int bender_native_poll_room(int32_t n) {
     (void)n;
     return 1;
 #else
-    if (bender_atomic_load_relaxed(&bender_vm.auto_suspend)) return 0;
+    if (vm_suspend_poll_pending()) return 0;
     if (!bender_vm.quantum) return 1;
     return bender_vm.quantum_remaining > n;
 #endif
@@ -4960,14 +4963,13 @@ int bender_vm_is_deinitializing(void) {
     return bender_explicit_deinit;
 }
 
-/* Keep the deferred count in the caller across the unwind boundary. */
-static BenderSignal bender_deinit_explicit(uint32_t *deferred_interrupts, Bender *payload) {
+static BenderSignal bender_deinit_explicit(Bender *payload) {
     BenderTryState state;
     BenderSignal sig = bender_try(&state);
     if (!sig) {
         /* A reusable VM stays alive until its lanes exit. Process exit has
          * a separate path that can terminate stragglers. */
-        bender_ev_drain_lane_exits(deferred_interrupts);
+        bender_ev_drain_lane_exits();
         bender_deinit_impl(0);
     }
     bender_restore(&state);
@@ -4980,13 +4982,27 @@ static BenderSignal bender_deinit_explicit(uint32_t *deferred_interrupts, Bender
 void bender_deinit(void) {
 #ifdef BENDER_EV
     if (bender_explicit_deinit) return;
+    /* Generated native polls may borrow the raw interrupt counter. Run
+     * teardown tasks via bytecode, which can defer its effect. */
+    int (*jit_entry)(BenderFuncDef *, Bender *) = bender_vm.auto_jit_entry;
+    int (*jit_loop)(const uint32_t *, unsigned, unsigned, Bender *) = bender_vm.auto_jit_loop;
     bender_explicit_deinit = 1;
-    uint32_t deferred_interrupts = 0;
+    bender_vm.auto_jit_entry = NULL;
+    bender_vm.auto_jit_loop = NULL;
+#ifdef BENDER_NATIVE_EXECUTORS
+    bender_native_gate_refresh();
+#endif
     Bender payload;
-    BenderSignal sig = bender_deinit_explicit(&deferred_interrupts, &payload);
-    bender_ev_restore_deferred_interrupts(deferred_interrupts);
+    BenderSignal sig = bender_deinit_explicit(&payload);
     bender_explicit_deinit = 0;
-    if (sig) bender_signalv(sig, payload);
+    if (sig) {
+        bender_vm.auto_jit_entry = jit_entry;
+        bender_vm.auto_jit_loop = jit_loop;
+#ifdef BENDER_NATIVE_EXECUTORS
+        bender_native_gate_refresh();
+#endif
+        bender_signalv(sig, payload);
+    }
 #else
     bender_deinit_impl(0);
 #endif

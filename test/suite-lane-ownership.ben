@@ -168,4 +168,74 @@
         "the closed ctl drains its reserved spawn and both forwards before the stop wake")
 (restart-lanes 1)
 (proc/lanes-stop)
+
+# The receiver must become runnable several drain budgets before the
+# counted forward reaches it. Keep the lane in user code until the writes
+# are parked, then hold it again while the owner closes and unpublishes.
+(restart-lanes 1)
+(def split-ready (ev/thread-chan 1))
+(def split-target (ev/thread-chan 1))
+(def split-send (ev/thread-chan 1))
+(def split-held (ev/thread-chan 1))
+(def split-release (ev/thread-chan 1))
+(def split-result (ev/thread-chan 1))
+(def split-sender
+  (proc/spawn (fn []
+                (ev/timeslice false)
+                (ev/give split-ready true)
+                (wait-without-draining split-send)
+                (def target (ev/take split-target))
+                (ev/go (fn []
+                         (ev/give split-held true)
+                         (wait-without-draining split-release)))
+                # A full ctl accepts the forward and parks this sender.
+                (proc/send target :counted))))
+(ev/with-deadline 5 (ev/take split-ready))
+(def split-ctl (proc/lane-ctl split-sender))
+(def split-receiver
+  (proc/spawn (fn []
+                # Use a tuple that must resolve via the local registry.
+                (def self-route [:pid (proc/self-lane) (proc/serial (proc/self)) nil])
+                (def sent? (proc/try-send self-route :late-try))
+                (def [ok err] (protect (proc/send self-route :late-send)))
+                (ev/give split-result
+                         [sent? ok (string err) (proc/recv) (proc/recv) (proc/recv)]))))
+(ev/give split-target split-receiver)
+
+(def ctl-cap (ev/capacity split-ctl))
+(while (< (ev/count split-ctl) ctl-cap)
+  (ev/give split-ctl [:pull]))
+# Each blocked select appends all its writes. Pad past the possible
+# fairness and pre-poll drains, without needing thousands of processes.
+(def pad-writers 24)
+(def pad-clauses (array/new-filled 512 [split-ctl [:pull]]))
+(def choice-acks (ev/chan pad-writers))
+(repeat pad-writers
+  (ev/go (fn [] (ev/give choice-acks (apply ev/select pad-clauses)))))
+(def plain-ack (ev/thread-chan 1))
+(ev/thread (fn []
+             (def result (ev/give split-ctl [:proc-fwd (proc/serial split-receiver) :parked]))
+             (ev/give plain-ack (= result split-ctl))) nil :n)
+(ev/with-deadline 5
+  (while (< (ev/count split-ctl) (+ ctl-cap (* pad-writers (length pad-clauses)) 1))
+    (ev/sleep 0.001)))
+(ev/give split-send true)
+(ev/with-deadline 5 (ev/take split-held))
+(ev/chan-close split-ctl)
+(proc/lanes-stop)
+(ev/give split-release true)
+
+(assert (ev/with-deadline 5 (ev/take plain-ack))
+        "close acknowledges a parked plain writer from another VM")
+(def replies
+  (ev/with-deadline 5
+    (seq [_ :range [0 pad-writers]] (ev/take choice-acks))))
+(assert (all |(deep= [:give split-ctl] $) replies)
+        "close acknowledges accepted choice writes")
+(assert (deep= [false false "cannot send ahead of a pending forward on a stopped lane"
+                :parked :counted :lane-stop]
+               (ev/with-deadline 5 (ev/take split-result)))
+        "a send after unpublish cannot pass a self-forward across a drain budget")
+(restart-lanes 1)
+(proc/lanes-stop)
 (end-suite)

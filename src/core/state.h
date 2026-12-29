@@ -598,12 +598,22 @@ struct BenderVM {
 };
 
 extern BENDER_THREAD_LOCAL BenderVM bender_vm;
+#ifdef BENDER_EV
+/* Explicit VM teardown still runs owner tasks that can release workers.
+ * Their scheduler and bytecode polls defer embedder interrupts without
+ * modifying the counter used by requesters and acknowledgements. */
+int bender_vm_is_deinitializing(void);
+#define BENDER_VM_DEFERS_INTERRUPTS() bender_vm_is_deinitializing()
+#else
+#define BENDER_VM_DEFERS_INTERRUPTS() 0
+#endif
+
 #ifdef BENDER_NATIVE_EXECUTORS
 /* AI-authored: refresh after changing native availability, stepping or
  * the WPO training mode. */
 #define bender_native_gate_refresh() \
     (bender_vm.native_gate = bender_vm.native_possible && bender_vm.native_stepping == 0 && \
-                             bender_vm.profile_wpo != 2)
+                             bender_vm.profile_wpo != 2 && !BENDER_VM_DEFERS_INTERRUPTS())
 #endif
 
 void bender_poll_v2_generation_activate(void);
@@ -650,7 +660,8 @@ void bender_profile_note_stdout(const void *bytes, size_t len);
  * external-quiesce test. */
 #define BENDER_AUTO_SUSPEND_ARM ((BenderAtomicInt) 0x40000000)
 #define bender_vm_quiesce_pending() \
-    (0 != (bender_atomic_load_relaxed(&bender_vm.auto_suspend) & ~BENDER_AUTO_SUSPEND_ARM))
+    (0 != (bender_atomic_load_relaxed(&bender_vm.auto_suspend) & ~BENDER_AUTO_SUSPEND_ARM) && \
+     !BENDER_VM_DEFERS_INTERRUPTS())
 
 /* Process-exit teardown (gc.c): every finalizer, no GC memory freed. */
 void bender_clear_memory_for_exit(void);
