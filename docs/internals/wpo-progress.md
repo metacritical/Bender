@@ -1335,12 +1335,20 @@ directory:
 ```sh
 make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--out build/layout-run"
 make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--indexed --out build/layout-indexed-run"
+make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--reuse-indices --out build/layout-reuse-run"
 ```
 
 The runner checks the JIT-disabled VM, ordinary production, loop-array
 production, forced fallback and strict C using binary64 checksums. It
 requires separate allocation and execution probes before measuring 12
-balanced blocks. Use `--verify-only` in `ARGS` to omit timing.
+balanced blocks. The AI-authored `--reuse-indices` experiment adds a
+fourth arm, `BENDER_WPO_LOOP_ARRAY=1 BENDER_WPO_LOOP_INDEX_REUSE=1`,
+and exercises all 24 launch orders twice. Within a basic block an earlier
+successful index check covers a later access to an equally wide or wider
+array until the index slot changes. The alternating-index fixture must
+retain two checks and reuse nine. The runner compares retired work,
+allocation counts and forced fallback before timing. Both switches
+default off. Use `--verify-only` in `ARGS` to omit timing.
 The separate AI-authored `--indexed` variant swaps the two indices after
 each iteration, keeping the same seed sequence, operation order and timed
 loop sizes. It checks for 11 guarded accesses and two avoided allocations

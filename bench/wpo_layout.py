@@ -4,6 +4,7 @@ From a native-executors build on a POSIX host with Python 3 and a C compiler:
     python3 -B bench/wpo_layout.py --out build/wpo-layout-run
 Add --verify-only for the differential and telemetry checks without timing.
 Add --indexed for the separately scored alternating-index recurrence.
+Add --reuse-indices to include dominated index checks as a fourth arm.
 WPO_MACHINE_BUILD can point at an alternate compatible runtime build directory.
 """
 
@@ -25,7 +26,6 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "bench/aot-loops"
 KERNEL = "layout-pair"
 AOT_ARMS = ("off", "on")
-ARMS = (*AOT_ARMS, "c")
 WORKLOADS = {
     "short": dict(n=8, calls=65536, probe_calls=256),
     "long": dict(n=512, calls=1024, probe_calls=4),
@@ -72,7 +72,9 @@ def profile(run, exe, path, args, expected, **settings):
                 requested_bytes=gc["requested_bytes"])
 
 
-def measure(out, verify_only, indexed=False):
+def measure(out, verify_only, indexed=False, reuse_indices=False):
+    aot_arms = (*AOT_ARMS, "reuse") if reuse_indices else AOT_ARMS
+    arms = (*aot_arms, "c")
     runtime = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve()
     bender = runtime / "bender"
     cc = shutil.which(os.environ.get("CC", "cc"))
@@ -121,7 +123,7 @@ def measure(out, verify_only, indexed=False):
                   runtime_sha256=digest(runtime / "libbender.a"),
                   cc_version=run([cc, "--version"]).stdout.decode().strip(),
                   source_sha256={path.name: digest(path) for path in inputs},
-                  indices="alternating" if indexed else "fixed",
+                  indices="alternating" if indexed else "fixed", reuse_indices=reuse_indices,
                   environment=settings, workloads=workloads, warmup_calls=64,
                   load_before=os.getloadavg(), builds={}, checksums={}, probes={}, blocks=[])
 
@@ -139,18 +141,23 @@ def measure(out, verify_only, indexed=False):
         label = f"probe-{arm}" if telemetry else arm
         exe = out / label
         argv = [bender, "build", ben, "--production", "--no-pgo", "--no-incremental", "--no-jit", "-o", exe]
-        log, receipt = build(label, argv, BENDER_WPO_LOOP_ARRAY=str(int(arm == "on")),
+        log, receipt = build(label, argv, BENDER_WPO_LOOP_ARRAY=str(int(arm != "off")),
+                             BENDER_WPO_LOOP_INDEX_REUSE=str(int(arm == "reuse")),
                              BENDER_WPO_SITES=str(int(telemetry)))
         selected = re.findall(rf"^native-executor (\d+) {KERNEL}(?: (\S+))?$", log, re.M)
-        require(len(selected) == 1 and (selected[0][1] == "loop-array") == (arm == "on"),
+        require(len(selected) == 1 and (selected[0][1] == "loop-array") == (arm != "off"),
                 (label, "unexpected executor selection", selected))
         ident, kind = selected[0]
         generated = out / f"{label}-native" / "native.c"
-        guards = len(re.findall(rb"int index\d+ = nx_loop_array_index\(", generated.read_bytes()))
+        source = generated.read_bytes()
+        guards = len(re.findall(rb"int index\d+ = nx_loop_array_index\(", source))
+        reused = source.count(b"WPO loop array reused index guard at PC ")
         if indexed:
-            require(guards == (11 if arm == "on" else 0), (label, "variable access guards", guards))
+            require(guards == {"off": 0, "on": 11, "reuse": 2}[arm],
+                    (label, "variable access guards", guards))
+            require(reused == (9 if arm == "reuse" else 0), (label, "reused index guards", reused))
         receipt.update(executor=dict(id=int(ident), kind=kind or None),
-                       generated_sha256=digest(generated), index_guards=guards)
+                       generated_sha256=digest(generated), index_guards=guards, reused_guards=reused)
         if not telemetry:
             require(receipt["executor"] == report["builds"][f"probe-{arm}"]["executor"],
                     (label, "executor selection differs from telemetry build"))
@@ -163,8 +170,8 @@ def measure(out, verify_only, indexed=False):
         return exe
 
     build("c", [cc, "-std=c11", "-O3", "-fno-fast-math", "-ffp-contract=off", *cflags, c, "-o", out / "c"])
-    probes = {arm: aot(arm, True) for arm in AOT_ARMS}
-    images = {arm: aot(arm, False) for arm in AOT_ARMS}
+    probes = {arm: aot(arm, True) for arm in aot_arms}
+    images = {arm: aot(arm, False) for arm in aot_arms}
     images["c"] = out / "c"
     vm = [bender, "--no-jit", ben]
     for name, workload in workloads.items():
@@ -191,6 +198,15 @@ def measure(out, verify_only, indexed=False):
                     kernel["ops"] > workload["n"] * workload["probe_calls"],
                     (name, arm, "missing linked kernel work", kernel))
         on, off = observed["on"], observed["off"]
+        if reuse_indices:
+            combined = observed["reuse"]
+            require(combined["kernel"] == on["kernel"] and combined["allocations"] == on["allocations"],
+                    (name, "reusing indices changed retired work or allocations", on, combined))
+            fallback = profile(run, probes["reuse"], out / f"probe-{name}-reuse-forced.json",
+                               [n, probe_calls], probe_bits, **FORCED)
+            require(fallback["kernel"] is None and fallback["allocations"] == off["allocations"],
+                    (name, "unexpected work on forced fallback", fallback))
+            observed["reuse_forced"] = fallback
         require(on["kernel"]["vm_exits"] == 0 and forced["kernel"] is None,
                 (name, "unexpected loop-array fallback or forced execution", on, forced))
         saved = off["allocations"] - on["allocations"]
@@ -204,9 +220,9 @@ def measure(out, verify_only, indexed=False):
 
     if not verify_only:
         # Each order runs twice, once with each workload order. Each arm
-        # occupies each position four times per workload over the 12 blocks.
+        # occupies each position equally often over the 12 or 48 blocks.
         for workload_order in (list(workloads), list(reversed(workloads))):
-            for order in itertools.permutations(ARMS):
+            for order in itertools.permutations(arms):
                 block = dict(order=order, workload_order=workload_order, samples={},
                              load_before=os.getloadavg())
                 for name in workload_order:
@@ -221,7 +237,7 @@ def measure(out, verify_only, indexed=False):
                 report["blocks"].append(block)
     report["median_ms"] = {
         name: {arm: statistics.median(block["samples"][name][arm]["ms"] for block in report["blocks"])
-               for arm in ARMS}
+               for arm in arms}
         for name in workloads
     } if report["blocks"] else {}
     report["load_after"] = os.getloadavg()
@@ -237,8 +253,9 @@ def main():
     parser.add_argument("--out", type=Path, required=True, help="empty directory for results and build artifacts")
     parser.add_argument("--verify-only", action="store_true", help="verify without timing blocks")
     parser.add_argument("--indexed", action="store_true", help="alternate both live element indices")
+    parser.add_argument("--reuse-indices", action="store_true", help="include the guarded index reuse arm")
     args = parser.parse_args()
-    measure(args.out.resolve(), args.verify_only, args.indexed)
+    measure(args.out.resolve(), args.verify_only, args.indexed or args.reuse_indices, args.reuse_indices)
 
 
 if __name__ == "__main__":
