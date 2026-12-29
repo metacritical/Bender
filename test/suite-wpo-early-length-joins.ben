@@ -1,0 +1,144 @@
+# AI-authored regressions for length facts through real semantic SSA joins.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-inference :as inference)
+(import ../tools/wpo/early-inter-flow :as inter)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env "wpo-early-length-joins.ben"))
+  (assert (function? thunk))
+  (assert (not (some |($ :refusal) batch)) "the actual compiler captured the entire fixture")
+  [(thunk) batch])
+
+(defn graph-at [batch path] (find |(= path ($ :path)) batch))
+(defn calls [graph] (filter |(= :call ($ :op)) (graph :values)))
+(defn operand [graph row index] ((graph :values) ((row :args) index)))
+
+(defn length-site [graph]
+  (def sites (filter |(= length ((operand graph $ 0) :literal)) (calls graph)))
+  (assert (= 1 (length sites)) "exactly one captured call of the VM builtin")
+  (first sites))
+
+(defn analyze [batch graph site check description]
+  (def path (graph :path))
+  (def site-key [path (site :id)])
+  (each [solve solver] [[inference/analyze "worklist"] [inter/analyze "interprocedural"]]
+    (def report (solve batch))
+    (def context (string solver ": " description))
+    (assert (report :ok) (string/format "%s: analysis succeeds (%q)" context (report :reason)))
+    (check report (get-in report [:facts site-key]) context)
+    (def effects (get-in report [:effects path]))
+    (assert (all |(has-value? effects $) [:throw :suspend :unknown])
+            (string context ": preserve the call's effects"))))
+
+(defn exact [expected]
+  (fn [_ fact context]
+    (assert (and (= :number (fact :type)) (fact :constant) (= expected (fact :literal)))
+            (string/format "%s: expected exact length %d, got %q" context expected fact))))
+
+(defn check-length [batch check description]
+  (def graph (graph-at batch [0]))
+  (analyze batch graph (length-site graph) check description))
+
+(def [text text-batch]
+  (capture '(fn [choose] (length (if choose "é" "ab")))))
+(assert (= 2 (text true) (text false)) "the VM counts UTF-8 bytes")
+(def text-graph (graph-at text-batch [0]))
+(assert (= :phi ((operand text-graph (length-site text-graph) 1) :op))
+        "length consumes a join of distinct text literals")
+(check-length text-batch (exact 2) "same byte width across text literals")
+
+(def [mixed mixed-batch]
+  (capture '(fn [choose-text choose-keyword]
+              (length (if choose-text "é" (if choose-keyword :ab (quote [1 2])))))))
+(assert (= 2 (mixed true false) (mixed false true) (mixed false false)))
+(check-length mixed-batch (exact 2) "common length across string, keyword and tuple")
+
+(defn varying-length [shorter longer]
+  (fn [_ fact context]
+    (def bounds (fact :range))
+    (assert (and (= :number (fact :type)) (not (fact :constant))
+                 (or (nil? bounds) (<= (bounds 0) shorter longer (bounds 1))))
+            (string/format "%s: expected length to cover %d and %d, got %q"
+                           context shorter longer fact))))
+
+(def [unequal unequal-batch]
+  (capture '(fn [choose] (length (if choose "é" "a")))))
+(assert (= [2 1] [(unequal true) (unequal false)]))
+(check-length unequal-batch (varying-length 1 2) "different byte widths widen")
+
+(defn unknown-result [_ fact context]
+  (assert (= :any (fact :type)) (string/format "%s: expected unknown result, got %q" context fact)))
+
+# Semantic capture accepts an array through a parameter, but refuses a
+# mutable array literal. Exercise a live mutable value on that open edge.
+(def [open open-batch]
+  (capture '(fn [choose receiver] (length (if choose "é" receiver)))))
+(def items @[1 2])
+(assert (= 2 (open true items) (open false items)))
+(array/push items 3)
+(assert (= [2 3] [(open true items) (open false items)]) "the mutable arm reads its live count")
+(assert-error "the unknown arm may throw" (open false false))
+(check-length open-batch unknown-result "an unknown receiver supplies no length fact")
+
+(def [shadowed shadowed-batch]
+  (capture '(fn [choose length] (length (if choose "é" "ab")))))
+(def observed @[])
+(def shadow-length (fn length [receiver] (array/push observed receiver) :shadow))
+(assert (= :shadow (shadowed true shadow-length) (shadowed false shadow-length)))
+(assert (deep= @["é" "ab"] observed) "the replacement callee still sees both receivers")
+(def shadow-graph (graph-at shadowed-batch [0]))
+(def shadow-site (first (calls shadow-graph)))
+(assert (= :read ((operand shadow-graph shadow-site 0) :op)) "the shadow is a lexical callee")
+(analyze shadowed-batch shadow-graph shadow-site unknown-result "shadowed length callee")
+
+(each [replacement width check description]
+  [["abc" 3 (exact 3) "equal byte widths survive a backedge"]
+   ["abcd" 4 (varying-length 3 4) "different byte widths widen on a backedge"]]
+  (def [loop-run loop-batch]
+    (capture ~(fn [n]
+                (var i 0)
+                (var receiver "漢")
+                (while (< i n)
+                  (set receiver ,replacement)
+                  (set i (+ i 1)))
+                (length receiver))))
+  (assert (= [3 width width] [(loop-run 0) (loop-run 1) (loop-run 4)]))
+  (def loop-graph (graph-at loop-batch [0]))
+  (def loop-site (length-site loop-graph))
+  (def loop-phi (operand loop-graph (operand loop-graph loop-site 1) 0))
+  (def loop-info (first (loop-graph :loops)))
+  (assert (and (= :phi (loop-phi :op)) (= (loop-info :header) (loop-phi :block))
+               (has-value? (loop-phi :preds) (loop-info :latch)))
+          "the length receiver reads a phi with an actual backedge")
+  (analyze loop-batch loop-graph loop-site check description))
+
+# The helper containing the relay has no opaque calls. In both solvers, the
+# two lexical calls feed the same parameter and return facts flow to length.
+(def [forwarded forwarded-batch]
+  (capture '(fn [choose]
+              (def select (fn [flag]
+                            (def relay (fn [receiver] receiver))
+                            (if flag (relay "é") (relay "ab"))))
+              (length (select choose)))))
+(assert (= 2 (forwarded true) (forwarded false)))
+(def forward-graph (graph-at forwarded-batch [0]))
+(def forward-length (length-site forward-graph))
+(def select-call (operand forward-graph forward-length 1))
+(def relay-calls (calls (graph-at forwarded-batch [0 0])))
+(assert (= :call (select-call :op)))
+(assert (= 2 (length relay-calls)))
+(analyze forwarded-batch forward-graph forward-length
+  (fn [report fact context]
+    (assert (= [0 0] (get-in report [:targets [[0] (select-call :id)]]))
+            (string context ": length receives the result of a resolved closure call"))
+    (each relay-call relay-calls
+      (assert (= [0 0 0] (get-in report [:targets [[0 0] (relay-call :id)]]))
+              (string context ": both calls resolve to the relay")))
+    ((exact 2) report fact context))
+  "common byte width flows through closure arguments and returns")
+
+(end-suite)
