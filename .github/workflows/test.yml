@@ -236,9 +236,17 @@ jobs:
           sudo apt-get install libstdc++6:i386 libgcc-s1:i386
           sudo apt-get install gcc-mingw-w64-x86-64-win32 wine wine32 wine64
       - name: Compile the project
+        id: mingw-build
         run: make clean && make CC=x86_64-w64-mingw32-gcc LD=x86_64-w64-mingw32-gcc UNAME=MINGW RUN=wine
+      - name: Emit, cross-link, and run AOT images
+        run: sh test/wine-aot-smoke.sh x86_64-w64-mingw32-gcc
       - name: Test the project
-        run: make test CC=x86_64-w64-mingw32-gcc LD=x86_64-w64-mingw32-gcc UNAME=MINGW RUN="sh test/run-wine.sh" VERBOSE=1
+        if: ${{ !cancelled() && steps.mingw-build.outcome == 'success' }}
+        env:
+          BENDER_TEST_WINE_HOST_CC: "1"
+        run: |
+          echo "::notice title=Wine AOT coverage::The multiseed suite checks nested C emission and profile merging. PGO transaction and release checks require a compiler callable from the Windows process; this job provides a Linux-hosted MinGW compiler."
+          make -k test CC=x86_64-w64-mingw32-gcc LD=x86_64-w64-mingw32-gcc UNAME=MINGW RUN="sh test/run-wine.sh" VERBOSE=1
 
   test-arm-linux:
     name: Build and test ARM32 cross compilation
