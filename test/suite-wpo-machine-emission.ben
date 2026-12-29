@@ -5,6 +5,7 @@
 (import ../tools/wpo/early-machine :as machine)
 (import ../tools/wpo/early-machine-c :as c)
 (import ../tools/wpo/early-machine-region :as region)
+(import ../tools/wpo/early-machine-chain :as chain)
 (import ../tools/wpo/early-verify :as verify)
 (start-suite)
 
@@ -233,13 +234,27 @@
 # Compilation needs host headers, the archive and a C99 compiler. Keep the
 # graph checks above in the ordinary suite, including cross builds.
 (when-let [build (os/getenv "BENDER_MACHINE_BUILD")]
+# AI-authored: pair each original lexical body with its own capture before
+# emitting the machine code exercised below. No source-level annotations.
+(def chain-source `(fn [x y]
+  (let [middle (fn [a b]
+                 (let [leaf (fn [u v] (* u v))
+                       n (leaf (- a b) (+ b 2))]
+                   (+ n b)))
+        n (middle (+ x 1) y)]
+    (- n x)))`)
+(def chain-env (make-env))
+(put chain-env :wpo-ssa @[])
+(def chain-thunk (compile (first (parse-all chain-source)) chain-env "machine-emission.ben"))
+(def chain-code (checked (chain/emit (array/slice (chain-env :wpo-ssa) 1)
+                                     (get-in (disasm chain-thunk) [:defs 0]))))
 (def scratch (fresh-root "bender-machine-emission"))
 (array/push scratch-roots scratch)
 (def cc (os/getenv "CC" "cc"))
 (def flags [cc "-std=c99" "-O2" "-Wall" "-Wextra" "-Werror" "-UNDEBUG"
             (string "-I" build) "-Isrc/include" "-Isrc/conf"])
 (def emissions [call-code rec-code leaf-code constant-code swap-code mixed-code diamond-code fan-code
-                transitive-code])
+                transitive-code chain-code])
 (def files (map (fn [artifact]
                   (def path (string scratch "/" (artifact :symbol) ".c"))
                   (spit path (artifact :c))
@@ -249,7 +264,8 @@
   " (tuple square caller recurse " leaf-source " (fn [] -0.0)"
   " (fn [n x y] (var a x) (var b y) (var i 0)"
   " (while (< i n) (def tmp a) (set a b) (set b tmp) (set i (+ i 1))) a)"
-  " (fn [condition x] (if condition x x)) " fan-source " (fn [a] (/ a 2)) " transitive-source ")"))
+  " (fn [condition x] (if condition x x)) " fan-source " (fn [a] (/ a 2)) " transitive-source
+  " " chain-source ")"))
 (def harness (string scratch "/compare.c"))
 (spit harness
   (string
@@ -454,6 +470,7 @@ int main(void) {
     diamond_args[0] = bender_wrap_false();
     hit(bender_ssa_machine_diamond, &diamond, f[6], 2, diamond_args, 0);
     check_transitive(f[9]);
+    check_chain(f[10]);
     bender_deinit();
     return 0;
 }

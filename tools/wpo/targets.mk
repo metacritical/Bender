@@ -130,6 +130,7 @@ WPO_TOOLS+=tools/wpo/physical-cfg.ben
 WPO_TOOLS+=tools/wpo/early-machine-region.ben tools/wpo/early-call-representation.ben
 WPO_TOOLS+=tools/wpo/early-call-tokens.ben
 WPO_TOOLS+=tools/wpo/early-machine-branches.ben
+WPO_TOOLS+=tools/wpo/early-machine-chain.ben
 WPO_TOOLS+=tools/wpo/aot-machine-frame.ben tools/wpo/aot-machine-plan.ben
 WPO_TOOLS+=tools/wpo/aot-forward-plan.ben tools/wpo/aot-forward-executor.ben
 WPO_TOOLS+=tools/wpo/aot-machine-span.ben tools/wpo/aot-machine-regions.ben
@@ -290,6 +291,7 @@ bench-wpo-aot-loops: $(NATIVE_TEST_RUNTIME)
 .PHONY: test-wpo-machine-c
 test-wpo-machine-c: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-chain.ben
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" CC='$(HOSTCC)' \
 	  $(BENDER_TARGET) --no-jit test/suite-wpo-machine-emission.ben
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_MACHINE_EXPECT_LIVE=1 \

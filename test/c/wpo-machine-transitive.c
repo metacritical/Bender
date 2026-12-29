@@ -6,6 +6,52 @@ static Bender rooted_closure(BenderFuncDef *def) {
     return closure;
 }
 
+/* AI-authored differential for the independently matched straight-line
+ * chain. The provider is offline: the VM runs its own closure constructors. */
+static void check_chain(Bender root) {
+    BenderFunction *entry = bender_unwrap_function(root);
+    assert(entry->def->defs_length == 1);
+    BenderFuncDef *middle = entry->def->defs[0];
+    assert(middle->defs_length == 1);
+    Bender args[4];
+    args[2] = rooted_closure(middle);
+    args[3] = rooted_closure(middle->defs[0]);
+    Bender other = rooted_closure(middle->defs[0]);
+    bender_collect();
+    const BenderFunction *verified[] = {
+        entry, bender_unwrap_function(args[2]), bender_unwrap_function(args[3])
+    };
+    Budget budget = {2, 0};
+    BenderSsaMachineContext context = {verified, 3, room, &budget};
+    const double cases[][2] = {{-0.0, -2.0}, {0.0, -0.0}, {1.25, -7.25},
+                               {-1.0, 0x1p-1074}, {DBL_MAX, 1.0}};
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        args[0] = bender_wrap_number(cases[i][0]);
+        args[1] = bender_wrap_number(cases[i][1]);
+        double expected = vm(root, 2, args), out = 0;
+        int32_t polls = -1;
+        budget.last_request = 0;
+        assert(bender_ssa_machine_chain(&context, root, 4, args, &out, &polls));
+        assert(bits(expected) == bits(out) && polls == 2 && budget.last_request == 2);
+    }
+    /* DBL_MAX + 1 sets inexact before either call. A second-poll refusal
+     * and a different closure with the same definition must undo it. */
+    assert(!feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_DIVBYZERO));
+    budget.limit = 1;
+    budget.last_request = 0;
+    miss(bender_ssa_machine_chain, &context, root, 4, args);
+    assert(budget.last_request == 2);
+    budget.limit = 2;
+    budget.last_request = 0;
+    Bender leaf = args[3];
+    args[3] = other;
+    miss(bender_ssa_machine_chain, &context, root, 4, args);
+    assert(budget.last_request == 1);
+    bender_gcunroot(other);
+    bender_gcunroot(leaf);
+    bender_gcunroot(args[2]);
+}
+
 static void check_transitive(Bender root) {
     BenderFunction *entry = bender_unwrap_function(root);
     assert(entry->def->defs_length == 2);

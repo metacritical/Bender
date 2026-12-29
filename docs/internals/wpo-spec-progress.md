@@ -33,6 +33,14 @@ mapping against the current storage plan before forwarding the arguments.
 It recomputes live GC roots at each call. The C executor checks actual
 closure identity before reserving that call's poll.
 
+For a straight-line chain of three capture-free functions,
+`early-machine-chain.ben` checks each graph against its own original
+bytecode. It records constructor order, pushed slots, frame sizes and
+both CALL PCs separately from their SSA anchors. The AI-authored compiled
+differential exercises the two-poll path and refuses a different closure
+from the same definition. The fixture supplies rooted closures separately
+and checks output against VM execution of the original constructors.
+
 The private ABI requires a provider of rooted closures that can preserve
 every constructor's effects and ordering. A single token cannot replace
 distinct identities across repeated activations. The live entry policy
