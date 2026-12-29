@@ -72,11 +72,12 @@ supported standalone functions, the verifier checks the graph against
 the original compilation. The [representation planner](../tools/wpo/early-representation.ben)
 weighs conversions across connected numeric joins. A cheaper representation
 does not prove a value numeric. A Boolean and a number can meet in a boxed
-slot; a verified numeric path can carry doubles. The opt-in standalone C
-tier also handles scalar loops with time slicing off when it can match every operand and poll
-to the original bytecode. It schedules simultaneous phi assignments and
-charges backedge polls only after a successful call. On refusal, the
-reference function starts at PC zero with the original arguments.
+slot; a verified numeric path can carry doubles. The opt-in standalone
+tier also handles scalar loops with time slicing off when it can match
+every operand and poll to the original bytecode. It schedules simultaneous
+phi assignments and charges backedge polls only after a successful call.
+On refusal, the reference function starts at PC zero with the original
+arguments.
 
 The [interprocedural solver](../tools/wpo/early-inter-flow.ben) revisits
 known calls and recursive groups after rewrites. The
@@ -85,14 +86,15 @@ conversions across calls and joins, keeping open interfaces boxed.
 [Machine CFG lowering](../tools/wpo/early-machine-region.ben) uses one
 fresh plan for a closed group of functions. Each call carries its boxed
 function and the argument and result locations selected for its callee.
-The opt-in AArch64 backend assigns physical registers and aligned spills
-to acyclic scalar leaves. The opt-in machine C backend uses a
-separate guarded entry in the batch planner for standalone numeric loops.
-It checks the selected argument layout against the unboxing guards, keeps
-the public entry boxed and delegates register assignment to the host C
-compiler. A second live adapter admits a verified forwarding caller and
-its capture-free numeric child. General closed recursive components have
-differential tests and still lack live entry and recovery.
+The opt-in machine C and AArch64 backends use a guarded batch-planner
+entry for standalone numeric loops, check the private ABI against the
+unboxing guards and keep the public entry boxed. Machine C delegates
+register assignment to the host compiler. The AI-authored AArch64
+backend assigns physical registers and aligned spills for acyclic
+scalar leaves and, with a separate opt-in, call-free scalar loops.
+Checked VM branch counts can weight storage choices and guide ARM64 block
+layout. General closed recursive machine components have differential
+tests; their live entry and recovery remain open.
 
 Try the [standalone SSA example](compiler.md#trying-ssa-on-a-standalone-function)
 to see whether a particular input uses the verified lowering or the
@@ -147,10 +149,14 @@ to 128 transfers. A nested tail call can replace its virtual frame after
 the original poll. On interruption, the executor reconstructs the frame
 chain, tail flags and pending arguments. The root tail call stays in the VM.
 
-The optional early SSA tier can also inline a capture-free branching
-child in a function that only forwards arguments to it. The live guard
-checks both definitions. Success consumes one poll; a miss restarts the
-caller at PC zero. This path excludes arithmetic and nested calls.
+The optional early SSA tier also supports one forwarding tail call
+to a capture-free child. Its machine C variant keeps two private
+bodies and uses a separately planned numeric ABI for the child. The
+live guard checks both definitions. Success charges the original tail
+call poll and any verified child backedge polls; a miss restarts the
+caller at PC zero with its original arguments. The child may do scalar
+arithmetic and loop; further calls and captured state remain outside
+this adapter. Training uses the child's own original VM branch PCs.
 
 ## What each WPO pass needs
 
@@ -178,6 +184,13 @@ The dynamic-read test recorded 12,067 managed allocations versus 12,581
 with the pass disabled or fallback forced. This measures allocation
 counts in one fixture; the elapsed-time comparison is separate.
 
+The AI-authored early semantic optimizer also replaces an immutable pair
+passed to a verified closed callee whose formal never observes it. The
+rewrite retains element evaluation and the call, substituting `nil` only
+at proven dead arguments. Its proof and recovery recipe are checked in
+semantic SSA; cross-call pair replacement at this revision does not
+authorize a live native call.
+
 ## Who assigns registers?
 
 The bytecode compiler allocates VM frame slots. The direct ARM64 and
@@ -192,6 +205,14 @@ each numeric slot keeps a stable location across the backedge. Sixteen
 registers hold the most useful values, with excess slots on the native
 stack. An early branch can still recover a value last written in the
 previous iteration. See [JIT backends](jit.md#automatic-leaf-tier).
+
+The standalone AArch64 machine backend uses its own CFG liveness and
+allocation. Its loop mode normally calls a room check at each verified
+poll, spilling values live across the callback. The opt-in
+`BENDER_WPO_MACHINE_POLL_VIEW=1` reads suspension and quantum state
+directly at the same edges, allowing scalars to remain in registers.
+Both modes recheck deferred credit before committing it. See the
+[standalone backend switches](compiler.md#trying-ssa-on-a-standalone-function).
 
 Portable C leaves register assignment to the host compiler. On supported
 Clang builds, strict floating-point scopes allow scalar locals while
