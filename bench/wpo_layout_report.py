@@ -15,6 +15,11 @@ def samples(report):
     require(re.fullmatch("[0-9a-f]{40}", revision) and report["reuse_indices"]
             and report["indices"] == "alternating" and not report["verify_only"], "wrong experiment")
     base, candidate = ("reuse", "local") if report.get("local_frame") else ("on", "reuse")
+    nested = report.get("multi_header", False)
+    if nested:
+        require(nested is True and report["local_frame"] and not report["poll_view"]
+                and "layout-nested.ben" in report["source_sha256"]
+                and "-DLAYOUT_NESTED" in report["builds"]["c"]["argv"], "wrong nested experiment")
     if report.get("poll_view"):
         require(report["local_frame"], "poll view comparison requires local slots")
         base, candidate = "local", "view"
@@ -23,10 +28,19 @@ def samples(report):
         guards, reused = {"off": (0, 0), "on": (11, 0), "reuse": (2, 9), "local": (2, 9), "view": (2, 9)}[arm]
         for prefix in ("", "probe-"):
             build = report["builds"][prefix + arm]
+            env = build["environment"]
+            require(env.get("BENDER_WPO_LOOP_MULTI_HEADER", "0") == str(int(nested and arm != "off")),
+                    f"{prefix}{arm}: multi-header switch")
+            if nested:
+                require(env["BENDER_WPO_LOOP_ARRAY"] == env["BENDER_WPO_LOOP_INDEX_REUSE"] == "1"
+                        and env["BENDER_WPO_LOOP_LOCAL_FRAME"] == str(int(arm == "local"))
+                        and env["BENDER_WPO_LOOP_POLL_VIEW"] == "0"
+                        and env["BENDER_WPO_SITES"] == str(int(bool(prefix)))
+                        and (build["executor"]["kind"] == "loop-array") == (arm != "off")
+                        and build["loop_polls"] == 2 * int(arm != "off"), f"{prefix}{arm}: nested selection")
             require(build.get("local_frames", 0) == int(arm in ("local", "view")), f"{prefix}{arm}: local slots")
             require(build.get("poll_views", 0) == int(arm == "view"), f"{prefix}{arm}: poll selection")
             if report.get("poll_view"):
-                env = build["environment"]
                 require(env["BENDER_WPO_LOOP_POLL_VIEW"] == str(int(arm == "view"))
                         and all(env["BENDER_WPO_LOOP_" + key] == str(int(arm != "off"))
                                 for key in ("ARRAY", "INDEX_REUSE", "LOCAL_FRAME")),
@@ -63,7 +77,7 @@ def samples(report):
                 ms = row[arm]["ms"]
                 require(row[arm]["bits"] == expected and 0 < ms < float("inf"), (name, i, arm))
                 times[arm].append(ms)
-                yield (revision, name, workload["n"], workload["calls"], i, workloads.index(name) + 1,
+                yield (revision, "nested-" + name if nested else name, workload["n"], workload["calls"], i, workloads.index(name) + 1,
                        position, arm, f"{ms:.6f}", expected)
         require({arm: statistics.median(t) for arm, t in times.items()} == report["median_ms"][name],
                 f"{name}: median mismatch")

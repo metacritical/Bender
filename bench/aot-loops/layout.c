@@ -23,7 +23,15 @@ static double layout_pair(double n, double seed) {
 #ifdef LAYOUT_INDEXED
     unsigned key = 0;
 #endif
+#ifdef LAYOUT_NESTED
+    double i = 0;
+    while (i < n) {
+        double end = i + 4;
+        if (end > n) end = n;
+        for (; i < end; ++i) {
+#else
     for (double i = 0; i < n; ++i) {
+#endif
 #ifdef LAYOUT_INDEXED
         unsigned other = 1 - key;
         alias_a[key] = a[key] * 0.875 + b[key] * 0.125;
@@ -36,6 +44,9 @@ static double layout_pair(double n, double seed) {
         b[1] = alias_b[1] * 0.75 + (alias_a[0] * 0.125 + i * 0.000244140625);
         alias_b[0] = a[1];
         a[1] = alias_a[1] * 0.75 + alias_b[1] * 0.25;
+#endif
+#ifdef LAYOUT_NESTED
+        }
 #endif
     }
     return (a[0] + alias_a[1]) + (alias_b[0] + b[1]);

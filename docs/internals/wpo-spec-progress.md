@@ -15,6 +15,21 @@ not qualify. The existing single-header check stays in use for loops
 whose backedges all target the same instruction. Each taken backedge
 retains its own scheduler poll and recovery PC.
 
+The AI-authored nested timing control groups the alternating-index
+recurrence into inner loops of up to four updates. The `off` arm keeps
+the single-header optimizer and index reuse enabled. `reuse` adds
+multiple headers and `local` additionally uses compiler-local slots.
+The runner compares the VM, generated executors and strict C by output
+bits, including partial groups. On Apple Silicon with Clang and Python 3:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-loop-array
+make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--multi-header --out ../nested-layout"
+python3 -B bench/wpo_layout_report.py ../nested-layout/results.json ../nested-layout.csv
+```
+
 `BENDER_WPO_LOOP_POLL_VIEW=1` lets an eligible `BENDER_WPO_LOOP_ARRAY=1`
 executor borrow scheduler addresses for the current activation. It tests
 the live interrupt flag and charges the original quantum on each taken

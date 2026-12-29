@@ -6,6 +6,7 @@ Add --verify-only for the differential and telemetry checks without timing.
 Add --indexed for the separately scored alternating-index recurrence.
 Add --reuse-indices to include dominated index checks as a fourth arm.
 Use --local-frame to compare the same reused checks with local vs VM slots.
+Use --multi-header to compare these arms on a nested recurrence.
 WPO_MACHINE_BUILD can point at an alternate compatible runtime build directory.
 """
 
@@ -73,8 +74,9 @@ def profile(run, exe, path, args, expected, **settings):
                 requested_bytes=gc["requested_bytes"])
 
 
-def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=False, poll_view=False):
-    if poll_view:
+def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=False, poll_view=False,
+            multi_header=False):
+    if poll_view or multi_header:
         local_frame = True
     if local_frame:
         indexed = reuse_indices = True
@@ -115,13 +117,15 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
     cflags = []
     if indexed:
         # Reuse the same driver, seed schedule, timing boundary and checksum.
-        kernel = SOURCE / "layout-indexed.ben"
+        kernel = SOURCE / ("layout-nested.ben" if multi_header else "layout-indexed.ben")
         _, marker, harness = ben.read_text().partition("(defn batch ")
         require(marker, "missing layout batch driver")
-        ben = out / "layout-indexed-driver.ben"
+        ben = out / (kernel.stem + "-driver.ben")
         ben.write_text(kernel.read_text() + "\n" + marker + harness)
         inputs.extend([kernel, ben])
         cflags.append("-DLAYOUT_INDEXED")
+        if multi_header:
+            cflags.append("-DLAYOUT_NESTED")
     workloads = {name: dict(**workload, iterations=workload["n"] * workload["calls"])
                  for name, workload in WORKLOADS.items()}
     report = dict(schema=1, authorship="AI-authored", verify_only=verify_only,
@@ -132,7 +136,7 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
                   cc_version=run([cc, "--version"]).stdout.decode().strip(),
                   source_sha256={path.name: digest(path) for path in inputs},
                   indices="alternating" if indexed else "fixed", reuse_indices=reuse_indices,
-                   local_frame=local_frame, poll_view=poll_view,
+                   local_frame=local_frame, poll_view=poll_view, multi_header=multi_header,
                   environment=settings, workloads=workloads, warmup_calls=64,
                   load_before=os.getloadavg(), builds={}, checksums={}, probes={}, blocks=[])
 
@@ -150,8 +154,11 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
         label = f"probe-{arm}" if telemetry else arm
         exe = out / label
         argv = [bender, "build", ben, "--production", "--no-pgo", "--no-incremental", "--no-jit", "-o", exe]
-        log, receipt = build(label, argv, BENDER_WPO_LOOP_ARRAY=str(int(arm != "off")),
-                             BENDER_WPO_LOOP_INDEX_REUSE=str(int(arm in ("reuse", "local", "view"))),
+        # The nested baseline has the single-header optimizer and index
+        # reuse enabled. Only multi-header admission differs from "reuse".
+        log, receipt = build(label, argv, BENDER_WPO_LOOP_ARRAY=str(int(multi_header or arm != "off")),
+                             BENDER_WPO_LOOP_MULTI_HEADER=str(int(multi_header and arm != "off")),
+                             BENDER_WPO_LOOP_INDEX_REUSE=str(int(multi_header or arm in ("reuse", "local", "view"))),
                              BENDER_WPO_LOOP_LOCAL_FRAME=str(int(arm in ("local", "view"))),
                              BENDER_WPO_LOOP_POLL_VIEW=str(int(arm == "view")),
                              BENDER_WPO_SITES=str(int(telemetry)))
@@ -165,6 +172,10 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
         reused = source.count(b"WPO loop array reused index guard at PC ")
         frames = source.count(b"/* WPO loop array local frame */")
         views = source.count(b"bender_native_view_poll(&loop_view)")
+        if multi_header:
+            polls = source.count(b"if (bender_native_poll(1)) {")
+            require(polls == 2 * int(arm != "off"), (label, "expected two backedges", polls))
+            receipt["loop_polls"] = polls
         require(views == int(arm == "view"), (label, "poll view selection", views))
         require(frames == int(arm in ("local", "view")), (label, "local frame selection", frames))
         if indexed:
@@ -190,6 +201,11 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
     images = {arm: aot(arm, False) for arm in aot_arms}
     images["c"] = out / "c"
     vm = [bender, "--no-jit", ben]
+    if multi_header:
+        for length in ("0", "1", "3", "5", "9"):
+            expected, _ = parse(run([*vm, length, "7"]))
+            for image in images.values():
+                parse(run([image, length, "7"]), expected)
     for name, workload in workloads.items():
         n, calls, probe_calls = (str(workload[key]) for key in ("n", "calls", "probe_calls"))
         oracle, _ = parse(run([*vm, n, calls]))
@@ -271,10 +287,12 @@ def main():
     parser.add_argument("--indexed", action="store_true", help="alternate both live element indices")
     parser.add_argument("--reuse-indices", action="store_true", help="include the guarded index reuse arm")
     parser.add_argument("--local-frame", action="store_true", help="compare reused indices with local slots")
-    parser.add_argument("--poll-view", action="store_true", help="compare local slots with inline scheduler polls")
+    experiments = parser.add_mutually_exclusive_group()
+    experiments.add_argument("--poll-view", action="store_true", help="compare local slots with inline scheduler polls")
+    experiments.add_argument("--multi-header", action="store_true", help="compare nested loops with two backedges")
     args = parser.parse_args()
     measure(args.out.resolve(), args.verify_only, args.indexed or args.reuse_indices, args.reuse_indices,
-            args.local_frame, args.poll_view)
+            args.local_frame, args.poll_view, args.multi_header)
 
 
 if __name__ == "__main__":
