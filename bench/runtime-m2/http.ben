@@ -1,0 +1,11 @@
+(def reply "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\nConnection: keep-alive\r\n\r\nhello")
+(defn handle [stream]
+  (defer (:close stream)
+    (def b @"")
+    (while (:read stream 4096 b)
+      (when (> (length b) 8192) (break))
+      (when (string/find "\r\n\r\n" b)
+        (unless (string/has-prefix? "GET / HTTP/1.1\r\n" b) (break))
+        (:write stream reply)
+        (buffer/clear b)))))
+(net/server "127.0.0.1" (last (dyn *args*)) handle)

@@ -1,5 +1,114 @@
 # Benchmarks across languages
 
+## Runtime comparison
+
+AI-run on 29 December 2026, Apple M2 Pro (12 CPU cores), macOS 26.6.2
+ARM64. Bender `aecec01d3`, Bun 1.4.3, Deno 2.9.9, Node.js 26.15.1
+and npm 11.21.3. Each cell is a median. Lower times are better.
+
+| Runtime | CLI startup (ms) | Local install (ms) | SQLite 10k (ms) | CPU 100M (ms) |
+|---|---:|---:|---:|---:|
+| Bender source / VM | 13.28 | 14.68 | 4.54 | 2234 |
+| Bender native AOT | 12.89 | 12.91 | 4.73 | 1162 |
+| Bender AOT + WPO | 13.36 | 13.33 | 4.56 | 1274 |
+| Bun | 12.82 | 10.75 | 3.81 | 3966 |
+| Deno | 23.63 | 15.00 | 6.25 | 852 |
+| Node.js / npm | 69.03 | 307.01 | 3.41 | 3718 |
+
+Native AOT completed this arithmetic loop in about 52% of the source
+time. Adding whole-program optimization (WPO) gave no further improvement.
+Startup and SQLite differences between Bender modes were small in these runs.
+
+* **Startup:** 20 fresh processes after one discarded launch per mode,
+  measured from spawn through exit. Each runs a trivial file or its prebuilt
+  executable. Filesystem caches were warm. Compilation is excluded.
+* **Local install:** five fresh directories per mode after one discarded
+  trial, including process launch. Bender runs a source or compiled
+  `bundle/install` driver. Bun, Deno and npm install a local `file:`
+  dependency. The harness checks installed file contents. Managers can link
+  or copy files and perform different manifest and lockfile work. This tiny
+  package has no dependencies; registry downloads and large dependency
+  graphs are outside this test.
+* **SQLite:** seven processes, one in-memory transaction each, timing
+  BEGIN through COMMIT for 10,000 executions of a prepared default-row
+  insert. The harness verifies the row count. Bender calls system SQLite
+  3.51.0 through FFI; Bun uses `bun:sqlite` 3.51.0; Deno and Node use
+  `node:sqlite` 3.55.0. Binding overhead and engine versions differ.
+  No disk durability, startup or table creation is timed.
+* **CPU:** three fresh processes, timing only 100 million dependent
+  updates of `x = (x * 16807) % 2147483647` from 1. The final value must
+  be 1209575029. This measures one scalar loop including any in-loop JIT
+  warmup. Other numeric, parallel and allocation-heavy workloads can differ.
+
+### HTTP throughput
+
+| Server | Median requests/s | Observed range |
+|---|---:|---:|
+| Bender source / VM, minimal TCP | 117,198 | 108,313–129,999 |
+| Bender native AOT, minimal TCP | 122,943 | 108,990–124,277 |
+| Bender AOT + WPO, minimal TCP | 112,805 | 107,163–118,277 |
+| Node.js, minimal TCP | 115,261 | 111,342–128,417 |
+| Bun.serve | 97,332 | 89,961–98,452 |
+| Deno.serve | 92,706 | 75,655–102,583 |
+| Node.js node:http | 91,683 | 84,717–94,838 |
+
+The closest control is Node's minimal TCP responder. Both minimal handlers
+recognize a fixed GET request and send a prebuilt response. They omit most
+HTTP parsing, request bodies and pipelining. The three built-in HTTP servers
+do more protocol work. These figures cannot establish a production HTTP
+ranking or a maximum service capacity.
+
+Each of three trials used a new server process, one second of warmup and
+four timed seconds. A four-thread C client on the same machine drove 64
+loopback HTTP/1.1 keep-alive connections, one outstanding request each,
+without TLS. It checked status 200, content length and the five-byte body
+`hello`. Closing sockets with requests outstanding caused Bender to log
+connection resets at teardown. The client shares CPU with the server;
+latency percentiles and client saturation were not measured.
+
+The ranges overlap. Compiler diagnostics reported an unknown stream
+parameter type for `handle` and required resumable VM polls for the
+`defer` loop. The build emitted an executor for `defer` with lazy attachment,
+zero native kernels and zero WPO scalar selections. A standalone binary
+can still use VM fallback. Executor use was not instrumented.
+
+### Earlier measurements
+
+The preliminary local build `0aed9fc76` had the same compiler sources.
+Its CLI test used inline evaluation instead of a file. Medians over 20
+fresh processes after one warmup were Bender 8.14 ms (`-e nil`), Bun
+11.13 ms (`-e 0`), Deno 17.59 ms (`eval 0`) and Node 50.77 ms (`-e 0`).
+Only summary values were retained for those launches.
+
+The first HTTP comparison gave median requests/s of 130,674 for Bender
+source, 127,781 for Node TCP, 115,785 for Bun, 107,855 for Deno and
+94,154 for Node HTTP. A separate three-mode comparison gave 133,184
+for Bender source, 132,065 for AOT and 131,666 for AOT + WPO. These
+short sessions illustrate run-to-run variation; the tables above use
+only the new upstream run.
+
+### Reproduce the runtime comparison
+
+Use the [benchmark harness and sources](https://github.com/metacritical/Bender/tree/master/bench/runtime-m2)
+with the compiler revision above. From the repository root on macOS ARM64
+with Python 3.10+, Clang and the listed runtimes on PATH:
+
+```sh
+make -j6 NATIVE_EXECUTORS=1 all
+cd bench/runtime-m2
+python3 run.py
+```
+
+The harness overwrites `samples.json`. Save the
+[published samples](https://github.com/metacritical/Bender/blob/master/bench/runtime-m2/samples.json)
+before rerunning. It rotates runtime order, sets `BENDER_NO_PROFILE=1`
+and builds each executable with `--release --no-pgo --no-incremental`
+plus `--no-wpo` or `--wpo`. Source mode uses the default runtime,
+including any automatic specialization. The SQLite fixture uses the macOS
+system library. The HTTP client requires unused loopback ports 26500–26526.
+
+## Historical baseline
+
 The [raw Stage 1 samples](../bench/results/stage1-recursion-02bae21bb/results.json)
 describe revision `02bae21bb`. They predate the [unified core environment](architecture.md).
 Use them as a historical baseline. They do not measure the startup cost

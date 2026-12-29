@@ -1,0 +1,4 @@
+(def args (dyn *args*))
+(setdyn *syspath* (last args))
+(assert (= (dyn *syspath*) (os/getenv "BENDER_PATH")))
+(bundle/install "./pkg")
