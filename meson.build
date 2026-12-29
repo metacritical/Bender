@@ -828,6 +828,7 @@ install_data(
   'tools/native-helper.ben',
   'tools/native-helper-body.ben',
   'tools/loop-executor-call.ben',
+  'tools/loop-executor-table-reuse.ben',
   'tools/native-call-edge.ben',
   'tools/native-gen.ben',
   'tools/native-gen-select.ben',

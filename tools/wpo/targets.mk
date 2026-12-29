@@ -33,6 +33,11 @@ test-wpo-s32-flow: $(NATIVE_TEST_RUNTIME)
 test-wpo-notes: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/wpo-notes.py
 
+.PHONY: test-wpo-table-reuse
+test-wpo-table-reuse: $(NATIVE_TEST_RUNTIME)
+	$(BENDER_TARGET) --no-jit test/suite-wpo-table-reuse.ben
+	$(PYTHON) -B test/wpo-table-reuse.py
+
 .PHONY: test-build-profiles
 test-build-profiles: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/build-profiles.py
