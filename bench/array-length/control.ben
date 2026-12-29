@@ -1,0 +1,57 @@
+# AI-authored controlled workload for guarded array LEN leaves.
+# Keep the three leaves identical to test/fixtures/wpo-unboxed-length.ben.
+(defn plain-count [items] (length items))
+(defn scaled-count [offset items multiplier divisor]
+  (/ (- (+ offset (* (length items) multiplier)) 257) divisor))
+(defn paired-count [left right] (+ (* (length left) 3) (length right)))
+
+(defn batch [n a3 a5 b]
+  (var total 0)
+  (for i 0 n
+    (def a (if (= 0 (band i 1)) a3 a5))
+    (+= total (+ (plain-count a)
+                 (scaled-count i a 4 2)
+                 (paired-count a b))))
+  total)
+
+(defn time-batch [n a3 a5 b]
+  # Each iteration contributes i/2 - 103.5, plus 12 on odd i.
+  (def expected (+ (/ (* n (dec n)) 4) (* -103.5 n) (* 12 (math/floor (/ n 2)))))
+  (assert (= expected (batch n a3 a5 b)))
+  (gccollect)
+  (def start (os/clock :monotonic))
+  (def result (batch n a3 a5 b))
+  (def ms (* 1000 (- (os/clock :monotonic) start)))
+  (assert (= expected result))
+  (if (= result (math/floor result))
+    (printf "%.0f,%.6f" result ms)
+    (printf "%.1f,%.6f" result ms)))
+
+(defn check-lengths [a3 a5 b]
+  (assert (= 3 (plain-count a3)))
+  (assert (= -122.5 (scaled-count 0 a3 4 2)))
+  (assert (= 16 (paired-count a3 b)))
+  (assert (= 5 (plain-count a5)))
+  (assert (= -118 (scaled-count 1 a5 4 2)))
+  (assert (= 22 (paired-count a5 b)))
+  (array/push a3 0)
+  (array/pop b)
+  (assert (= 4 (plain-count a3)))
+  (assert (= -120.5 (scaled-count 0 a3 4 2)))
+  (assert (= 18 (paired-count a3 b)))
+  (print "ok"))
+
+(def args (dyn :args))
+(def usage "usage: control.ben N (decimal integer, 1 <= N <= 1000000) or --check")
+(assert (= 2 (length args)) usage)
+(def arg (get args 1))
+(def a3 @[0 0 0])
+(def a5 @[0 0 0 0 0])
+(def b @[0 0 0 0 0 0 0])
+(if (= arg "--check")
+  (check-lengths a3 a5 b)
+  (do
+    (assert (and (pos? (length arg)) (all |(<= 48 $ 57) arg)) usage)
+    (def n (scan-number arg))
+    (assert (and (int? n) (<= 1 n 1000000)) usage)
+    (time-batch n a3 a5 b)))

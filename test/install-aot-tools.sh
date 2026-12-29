@@ -161,6 +161,20 @@ case "$(uname -s):$(uname -m)" in
         test -s array-no-wpo-native/native.c
         if grep -Fq '/* array read reuse */' array-no-wpo-native/native.c; then exit 1; fi
         cmp array-wpo.out array-no-wpo.out
+        cp "$here/test/fixtures/wpo-unboxed-length.ben" length.ben
+        for mode in wpo no-wpo; do
+            BENDER_WPO_UNBOXED=1 BENDER_WPO_UNBOXED_LENGTH=1 \
+                BENDER_NATIVE_S1A=0 BENDER_NATIVE_S4=0 BENDER_NATIVE_LOOP_STRIP=0 \
+                BENDER_NATIVE_SCALAR_STRIPS=0 BENDER_NATIVE_PRIVATE_CALLS=0 \
+                "$prefix/bin/bender" build length.ben "--$mode" \
+                --no-pgo --no-jit --no-incremental -o "length-$mode" >"length-$mode.log" 2>&1 ||
+                { cat "length-$mode.log" >&2; exit 1; }
+            "./length-$mode" scaled >"length-$mode.out"
+        done
+        grep -Fq '/* WPO guarded array length call */' length-wpo-native/native.c
+        test -s length-no-wpo-native/native.c
+        if grep -Fq '/* WPO guarded array length call */' length-no-wpo-native/native.c; then exit 1; fi
+        cmp length-wpo.out length-no-wpo.out
         cat > pair-count.ben <<'EOF'
 (defn count-two [x y] (length [x y]))
 (print (count-two 11 23))
@@ -201,6 +215,11 @@ EOF
             "(fn [flag x y] (def p (if flag [x y] [y x])) (+ (get p 0) (length p)))" [] []))
           (assert (= :machine-c (get-in artifact [:guards :pair-joins :backend])) (artifact :reason))
           (assert (= 1 (length (get-in artifact [:recovery 0 :lengths]))))'
+        BENDER_WPO_UNBOXED_LENGTH=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/native-unboxed-length :as leaf :exit true)
+          (import ./tools/jit-executor-unit :as unit :exit true)
+          (assert (= [:array :number] ((leaf/verify (disasm (fn [a x] (+ x (length a))))) :guards)))
+          (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))'
         BENDER_WPO_TEXT_LENGTH=1 "$prefix/bin/bender" --no-jit -e '
           (import ./tools/wpo/early-plan :as plan :exit true)
           (def artifact (plan/build "(fn [x] (+ x (length :abc)))" [] []))

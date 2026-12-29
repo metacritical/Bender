@@ -150,12 +150,12 @@
           (set implied {:type :boolean :constant true :literal truth})))))
   implied)
 
-(defn infer
-  `Solve a validated cfg/build and ssa/analyze pair for the same disassembly.
-  The optional numeric entry count is exclusively for guarded native callers.
-  Unsupported definitions and unresolved conditional writes yield Any. No representation,
-  effect, termination or recovery claim follows from a semantic fact alone.`
-  [d graph flow &opt guarded]
+(def- entry-facts
+  {:any facts/top :number number :array {:type :array} :tuple {:type :tuple}
+   :buffer {:type :buffer} :string {:type :string} :symbol {:type :symbol}
+   :keyword {:type :keyword} :table {:type :table} :struct {:type :struct}})
+
+(defn- solve [d graph flow &opt guarded params]
   (default guarded 0)
   (unless (and (int? guarded) (<= 0 guarded (d :arity) (graph :slotcount)))
     (error :entry-guards))
@@ -174,7 +174,10 @@
   (def queue @[])
   (each value records
     (if (= :entry (value :kind))
-      (put types (value :id) (if (< (value :slot) guarded) number facts/top))
+      (let [slot (value :slot)]
+        (put types (value :id)
+             (if params (entry-facts (get params slot :any))
+               (if (< slot guarded) number facts/top))))
       (do
         (def pc (value :pc))
         (unless (writers pc) (put writers pc @[]))
@@ -265,3 +268,59 @@
          rows))
   {:types (tuple #@types) :visits visits :guarded guarded
    :executable (tuple #@executable) :edges (tuple #@edges) :paths (tuple #@tests)})
+
+(defn infer
+  `Solve a validated cfg/build and ssa/analyze pair for the same disassembly.
+  The optional numeric entry count is exclusively for guarded native callers.
+  Unsupported definitions and unresolved conditional writes yield Any. No representation,
+  effect, termination or recovery claim follows from a semantic fact alone.`
+  [d graph flow &opt guarded]
+  (solve d graph flow guarded))
+
+# This module loads on ordinary analysis paths. Keep new validation free
+# of gensym-producing macros so those paths retain their compile-order IDs.
+(defn- plain-record? [value]
+  (cond
+    (abstract? value) false
+    (dictionary? value) (nil? (getproto value))
+    false))
+
+(defn- check-entry [d graph flow params]
+  (cond
+    (abstract? params) (error :entry-guards)
+    (not (tuple? params)) (error :entry-guards)
+    (not (plain-record? d)) (error :entry-guards)
+    (not (plain-record? graph)) (error :entry-guards)
+    (not (plain-record? flow)) (error :entry-guards))
+  (def arity (d :arity))
+  (def slots (d :slotcount))
+  (def flags (d :flags))
+  (cond
+    (not (nat? arity)) (error :entry-guards)
+    (not (nat? slots)) (error :entry-guards)
+    # Use the slot SSA frame budget, also bounding the parameter scan.
+    (not (<= arity slots 65536)) (error :entry-guards)
+    (not= slots (graph :slotcount)) (error :entry-guards)
+    (not (= arity (d :min-arity) (d :max-arity))) (error :entry-guards)
+    (not= arity (length params)) (error :entry-guards)
+    (not (= false (d :vararg) (d :structarg))) (error :entry-guards)
+    (not (nil? (d :namedargs))) (error :entry-guards)
+    (not (int? flags)) (error :entry-guards)
+    # VARARG, STRUCTARG and NAMEDARGS must agree with the disasm fields.
+    (not (zero? (band flags 0x05010000))) (error :entry-guards))
+  (unless (all (fn [kind]
+                 (cond (abstract? kind) false
+                       (keyword? kind) (entry-facts kind)
+                       false))
+               params)
+    (error :entry-guards)))
+
+(defn infer-guarded
+  `Solve a validated cfg/build and ssa/analyze pair for a fixed-arity entry.
+  params is an immutable tuple of exact VM kinds, one per argument; :any
+  leaves that argument unconstrained. The caller must establish every guard.
+  Entry facts describe kinds only, with no count, identity, or alias claim.
+  The result carries :entry-types and a zero legacy :guarded count.`
+  [d graph flow params]
+  (check-entry d graph flow params)
+  (assoc (solve d graph flow 0 params) :entry-types params))

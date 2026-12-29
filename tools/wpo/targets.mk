@@ -733,6 +733,18 @@ test-wpo-unboxed-parity: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
 	CC='$(HOSTCC)' sh test/wpo-unboxed-parity.sh
 
+.PHONY: test-wpo-unboxed-length test-wpo-array-length-report bench-wpo-array-length
+test-wpo-array-length-report:
+	$(PYTHON) -B bench/test_wpo_array_length.py
+
+bench-wpo-array-length: test-wpo-unboxed-length test-wpo-array-length-report
+	$(PYTHON) -B bench/wpo_array_length.py $(ARGS)
+
+test-wpo-unboxed-length: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-unboxed-length.ben
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-unboxed-length.py
+
 .PHONY: test-wpo-state
 test-wpo-state: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }

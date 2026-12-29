@@ -1,0 +1,102 @@
+# AI-authored linked differential fixture for guarded array LEN leaves.
+(defn plain-count [items] (length items))
+(defn scaled-count [offset items multiplier divisor]
+  (/ (- (+ offset (* (length items) multiplier)) 257) divisor))
+(defn paired-count [left right] (+ (* (length left) 3) (length right)))
+
+# Keep a normal, non-tail call to each leaf at the same static site for
+# accepted and refused inputs. The loops also warm the fiber stack.
+(defn plain-caller [items n mutate]
+  (var total 0)
+  (for i 0 n
+    (set total (+ total (plain-count items)))
+    (when mutate
+      (if (< i (/ n 2))
+        (array/push items i)
+        (array/pop items))))
+  total)
+
+(defn scaled-caller [offset items multiplier divisor n]
+  (var result nil)
+  (for _ 0 n (set result (scaled-count offset items multiplier divisor)))
+  result)
+
+(defn paired-caller [left right n]
+  (var result nil)
+  (for _ 0 n (set result (paired-count left right)))
+  result)
+
+(defn observe-error [tag thunk]
+  (def f (fiber/new thunk :e))
+  (def value (resume f))
+  (assert (= :error (fiber/status f)))
+  (def frames (map |[($ :name) ($ :pc)] (debug/stack f)))
+  (printf "%s %q %q" tag value frames))
+
+(defn scheduled []
+  (def items @[0])
+  (def done (ev/chan))
+  (def n 4000)
+  (defn expiries [] (get-in (proc/lanes-stats) [:lanes 0 :quantum-expiries]))
+  (ev/timeslice true)
+  (def before (expiries))
+  (ev/go (fn [] (ev/give done (plain-caller items n false))))
+  (ev/go (fn [] (array/push items 1)))
+  (def total (ev/take done))
+  (ev/timeslice false)
+  # Both lengths must have been seen: another fiber changed the same array
+  # before the caller finished. The exact scheduling point may differ.
+  (assert (> (expiries) before))
+  (assert (< n total (* 2 n)))
+  (print "scheduler saw both lengths"))
+
+(case (get (dyn :args) 1)
+  "plain"
+  (do
+    (def items @[])
+    (assert (= 256 (plain-caller items 32 true)))
+    (assert (= 0 (length items)))
+    (print "array grew and shrank"))
+
+  "scaled"
+  (do
+    (assert (= 3.5 (scaled-caller 259 @[0 1 2] 4 4 32)))
+    (print "array length with numeric arguments"))
+
+  "paired"
+  (do
+    (def items @[0 1 2])
+    (assert (= 11 (paired-caller items @[0 1] 32)))
+    (assert (= 12 (paired-caller items items 32)))
+    (print "lengths from distinct and aliased arrays"))
+
+  "nonarray"
+  (do
+    (printf "tuple, text, abstract: %d %d %d"
+      (plain-caller [4 5] 32 false)
+      (plain-caller "bender" 32 false)
+      (plain-caller (tvec/new :u8 7) 32 false))
+    (assert (= 16 (paired-caller @[1 2 3] "bender!" 32))))
+
+  "errors"
+  (do
+    (observe-error "bad length" (fn [] (plain-caller nil 32 false)))
+    (observe-error "bad multiplier" (fn [] (scaled-caller 259 @[1 2] :bad 4 32)))
+    (observe-error "bad divisor" (fn [] (scaled-caller 259 @[1 2] 3 :bad 32))))
+
+  "numeric-method"
+  (do
+    (var calls 0)
+    (def value @{:r* (fn [_ n] (++ calls) (* n 3))})
+    (assert (= 2 (scaled-caller 259 @[1 2] value 4 32)))
+    (assert (= 32 calls))
+    (print "numeric method ran once per call"))
+
+  "zero"
+  (do
+    (assert (= math/inf (scaled-caller 259 @[1 2] 3 0 32)))
+    (assert (= (- math/inf) (scaled-caller 259 @[1 2] 3 -0.0 32)))
+    (print "signed zero divisors"))
+
+  "scheduled" (scheduled)
+  (error "expected a length leaf test case"))
