@@ -12,8 +12,10 @@
 #endif
 
 #ifdef BENDER_EV
-/* Blocking give (mode 0), try-give (mode 3), supervisor push (mode 2).
- * Nonzero = caller must bender_await (value pends); zero = done. */
+/* Only blocking gives (0) and choices (1) park a writer. Try (3)
+ * refuses a full buffer. Supervisor (2) and deferred pushes append
+ * past the limit; only supervisor events bypass strict-heap checks. */
+#define BENDER_CHANNEL_PUSH_DEFERRED 4
 int bender_channel_push(BenderChannel *channel, Bender x, int mode);
 /* Internal routed control write: same modes and ordering as push, but a
  * closed channel rejects the value with a distinct result. */

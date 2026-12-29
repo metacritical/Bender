@@ -2082,8 +2082,8 @@ static int bender_channel_push_with_lock(BenderChannel *channel, Bender x, int m
             bender_chan_unlock(channel);
             bender_panicf("channel overflow: %v", x);
         } else if (bender_q_count(&channel->items) > channel->limit) {
-            /* No root fiber, we are in completion on a root fiber. Don't block. */
-            if (mode == 2) {
+            /* Supervisor completion and fire-and-forget requests don't await. */
+            if (mode == 2 || mode == BENDER_CHANNEL_PUSH_DEFERRED) {
                 bender_chan_drain_notify(channel);
                 bender_chan_unlock(channel);
                 BENDER_CHAN_INFLIGHT_DROP(channel);

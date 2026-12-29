@@ -87,5 +87,23 @@
 (assert (zero? (ev/count wake)) "kill left no parked writer")
 (ev/give gate :release)
 (assert (= :release (ev/with-deadline 5 (ev/take wake))))
+(ev/chan-close legacy)
+(assert-closed |(proc/kill [:pid 999 7 legacy] :late))
+
+# AI-authored: a caller-supplied channel is not a supervisor. Resolve it
+# from the shared environment so strict spawn cannot copy it at launch.
+(let [shared (table/getproto (curenv))
+      report (ev/thread-chan 1)]
+  (each capacity [0 1]
+    (def plain (ev/chan capacity))
+    (put shared :test-legacy-kill plain)
+    (proc/spawn-isolated
+      (fn []
+        (def ctl (get (table/getproto (curenv)) :test-legacy-kill))
+        (def [ok err] (protect (proc/kill [:pid 999 7 ctl] @{:reason :private})))
+        (ev/give report (and (not ok) (string/has-prefix? "strict proc value escaping" err)))))
+    (assert (ev/with-deadline 5 (ev/take report)) "legacy kill checks heap isolation")
+    (put shared :test-legacy-kill nil)
+    (assert (zero? (ev/count plain)) "a refused kill queues nothing")))
 
 (end-suite)

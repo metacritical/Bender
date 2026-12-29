@@ -3742,7 +3742,8 @@ BENDER_CORE_FN(cfun_proc_kill,
             /* Kill returns immediately. A parked writer would resume this
              * caller from its next unrelated suspension. */
             BenderChannel *legacy = bender_getabstract(tup, 3, &bender_channel_type);
-            bender_channel_push(legacy, bender_proc_op3("kill", bender_unwrap_number(tup[2]), reason), 2);
+            bender_channel_push(legacy, bender_proc_op3("kill", bender_unwrap_number(tup[2]), reason),
+                                BENDER_CHANNEL_PUSH_DEFERRED);
             return argv[0];
         }
         if (is_tuple && (NULL != local || bender_pid_lane(pid) == bender_self_lane())) {
