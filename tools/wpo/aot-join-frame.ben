@@ -1,0 +1,148 @@
+# AI-authored: guarded scalar fields at a join inside a registered VM frame.
+(import ./early-join-entry :as join)
+(import ./early-machine-c :as emitter)
+(import ./early-machine-entry :as live)
+(import ./aot-machine-plan :as planner)
+(import ./cfg)
+(import ../bytecode-types :as types)
+
+(def- need types/require!)
+
+(defn- arm [rows start end]
+  # Only after the independent bytecode proof. Count the actual prefix,
+  # excluding the unexecuted RET that remains owned by the VM.
+  (def pcs @[0])
+  (var pc start)
+  (while (< pc end)
+    (array/push pcs pc)
+    (def succ ((rows pc) :successors))
+    (need (and (= 1 (length succ)) (< pc (first succ))) :join-path)
+    (set pc (first succ)))
+  (need (= pc end) :join-path)
+  (tuple #@pcs))
+
+(defn plan
+  `Pair the original named definition and its semantic capture from the
+   same compilation. The private region has no lexical or call edges.`
+  [graph d]
+  (try
+    (do
+      (def path (get graph :path))
+      (def captured (get graph :values))
+      (need (and (struct? graph) (nil? (getproto graph))
+                 (tuple? path) (<= 1 (length path) 32)
+                 (all |(types/natural? $ 65535) path)
+                 (tuple? captured) (<= (length captured) 128)
+                 (string? (d :name))) :join-capture)
+      # The optimizer deletes the unused LOAD_SELF of a named function.
+      # Rebase just the proposed anchors. The proof checks both complete
+      # paths against the unchanged words, operands and source positions.
+      (defn rebase [row]
+        (need (and (struct? row) (nil? (getproto row))) :join-row)
+        (if (= :param (row :op)) row (assoc row :pc (dec (row :pc)))))
+      (def private (assoc graph :path [0] :values (tuple #@(map rebase captured))))
+      (def lowered (join/lower private d planner/numeric-demands))
+      (def rows ((cfg/build d) :rows))
+      (def first-ins (first rows))
+      (def last-ins (last rows))
+      (def end (dec (length rows)))
+      (need (and (has-value? '[jmpno jmpif] (first-ins :op))
+                 (= 'ret (last-ins :op))) :join-entry)
+      (def [fallthrough target] (first-ins :successors))
+      (def yes (= 'jmpif (first-ins :op)))
+      (assoc lowered :ok true :source-path path :return-pc end
+             :return-slot (first (last-ins :uses)) :condition (first (first-ins :uses))
+             :truthy (arm rows (if yes target fallthrough) end)
+             :falsey (arm rows (if yes fallthrough target) end)))
+    ([why] {:ok false :reason (if (keyword? why) why :join-input)})))
+
+(def- enabled ``
+#include <float.h>
+#if defined(__clang__) && !defined(_MSC_VER) && defined(BENDER_NANBOX_64) && \
+    (defined(__aarch64__) || defined(__x86_64__)) && \
+    FLT_EVAL_METHOD == 0 && FLT_RADIX == 2 && DBL_MANT_DIG == 53 && \
+    DBL_MAX_EXP == 1024 && DBL_MIN_EXP == -1021 && \
+    !defined(BENDER_NATIVE_RETIRE_HOOK) && !BENDER_NATIVE_COMMIT_PROBE && \
+    !defined(bender_native_poll)
+``)
+
+(def- guards ``
+    if (d->native_code != expected || !d->bytecode ||
+        d->bytecode_length != expected->length || d->flags != expected->flags ||
+        d->arity != expected->arity || d->min_arity != expected->min_arity ||
+        d->max_arity != expected->max_arity || d->slotcount != expected->slotcount ||
+        d->environments_length || d->defs_length || d->named_args_count || d->constants_length ||
+        memcmp(d->bytecode, expected->words, sizeof(uint32_t) * expected->length)) return 0;
+    if (!bender_native_machine_enter_ok(f) || f->frame < BENDER_FRAME_SIZE ||
+        f->stackstart != (int64_t)f->frame + d->slotcount + BENDER_FRAME_SIZE ||
+        (int64_t)f->stackstart + 2 > f->capacity || (int64_t)f->stackstart + 2 > f->maxstack)
+        return 0;
+    const BenderStackFrame *frame = (const BenderStackFrame *)(s - BENDER_FRAME_SIZE);
+    if (frame->pc != d->bytecode || frame->env || !frame->func || frame->func->def != d ||
+        (frame->func->gc.flags & BENDER_FUNCFLAG_TRACE) ||
+        !bender_native_branch_room(f) || !ssa_machine_fp_ok()) return 0;
+    fenv_t saved;
+    if (fegetenv(&saved)) return 0;
+    MachineRun run = {0};
+``)
+
+(def- stack ``
+    uintptr_t nx_join_sp;
+#if defined(__aarch64__)
+    __asm__ volatile("mov %0, sp" : "=r"(nx_join_sp));
+#else
+    __asm__ volatile("mov %%rsp, %0" : "=r"(nx_join_sp));
+#endif
+``)
+
+(defn- retire [pcs]
+  (string/join (map |(string "NX_TICK(); NX_RETIRE(" $ ");") pcs) "\n        "))
+
+(defn emit [id info out site]
+  (def artifact (plan (info :semantic-ssa) (info :d)))
+  (need (artifact :ok) (artifact :reason))
+  (def body (emitter/frame-body (artifact :lowered) id nil (artifact :hash-fields)))
+  (need (= (body :args) (artifact :args)) :join-frame-abi)
+  (def text @"")
+  (defn line [& pieces] (buffer/push-string text (string #@pieces "\n")))
+  (line enabled)
+  (line "#define NX_JOIN_FRAME_" id " 1")
+  (line "static const BenderNativeCode nx_" id "_code;")
+  (line (body :body))
+  (line "#ifndef BENDER_AOT_MACHINE_FP\n#define BENDER_AOT_MACHINE_FP")
+  (line live/fp-control-c "\n#endif")
+  (line "static __attribute__((noinline)) int nx_join_" id
+        "(BenderFiber *f, BenderFuncDef *d, Bender *s) {")
+  (line emitter/frame-fp)
+  (line "    const BenderNativeCode *expected = &nx_" id "_code;")
+  (line guards)
+  (def arguments @[])
+  (eachp [i kind] (body :args)
+    (if (= kind :number)
+      (do
+        (line "    double arg" i "; if (!machine_unbox(s[" i "], &arg" i ")) return 0;")
+        (array/push arguments (string ", arg" i)))
+      (array/push arguments (string ", s[" i "]"))))
+  (line "    double result;")
+  (line "    if (!" (body :name) "(&run, 0" #@arguments ", &result)) {")
+  (line "        (void)fesetenv(&saved); return 0;\n    }")
+  # No suspension, calls, closure captures or collection between the first
+  # guard and RET. Its operand is the only live slot at this boundary.
+  (line "    int taken = bender_truthy(s[" (artifact :condition) "]) ? 1 : 2;")
+  (line "    s[" (artifact :return-slot) "] = bender_wrap_number(result);")
+  (line "    return taken;\n}\n#endif")
+  (def hook
+    (string "#ifdef NX_JOIN_FRAME_" id "\n"
+            "if (*pc == d->bytecode) {\n" stack "\n"
+            "    int nx_join_taken = bender_native_machine_stack_room(f, nx_join_sp, 32u * 1024u) ? "
+            "nx_join_" id "(f, d, s) : 0;\n"
+            "    if (nx_join_taken) {\n"
+            "      if (nx_join_taken == 1) {\n        " (retire (artifact :truthy)) "\n"
+            "      } else {\n        " (retire (artifact :falsey)) "\n      }\n"
+            "      " (site 0 "MACHINE_HIT") "NX_BOUNDARY(" (artifact :return-pc) ");\n    }\n"
+            "    " (site 0 "MACHINE_MISS") "NX_FALLBACK(); NX_EXIT(0,BENDER_NATIVE_VM);\n"
+            "}\n#endif"))
+  (out (string text))
+  (print "wpo-machine-join " id " " (info :name) " return=" (artifact :return-pc)
+         " fields=2 sites=2")
+  hook)

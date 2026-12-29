@@ -185,9 +185,12 @@ within a basic block. Both default off. `--no-wpo` disables them.
 
 `BENDER_WPO_PAIR_JOINS=1` separately enables [scalar replacement of
 joined pairs](wpo-spec-progress.md#scalar-fields-at-branch-joins) in the
-semantic optimizer. The standalone machine C differential exercises
-this rewrite. Automatic entry into production code still requires a
-matching bytecode and recovery proof. The switch defaults off.
+semantic optimizer and guarded machine C entry for standalone numeric
+diamonds. The switch defaults off. `--no-wpo` clears it. Production
+application builds retain their current bytecode owners. With
+`BENDER_WPO_AOT_MACHINE=1` as well, an already selected leaf executor
+can try the guarded body at PC 0. The normal eligibility and profile
+thresholds still apply.
 
 The separate `BENDER_WPO_S32_FLOW=1` experiment keeps a checked signed
 vector load available as an integer through compatible arithmetic, indexing

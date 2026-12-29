@@ -125,6 +125,7 @@ WPO_TOOLS+=tools/wpo/early-inter-flow.ben tools/wpo/early-inter-index.ben tools/
 WPO_TOOLS+=tools/wpo/early-budget.ben
 WPO_TOOLS+=tools/wpo/early-inline.ben tools/wpo/early-inline-tail.ben tools/wpo/early-fold.ben tools/wpo/early-optimize.ben
 WPO_TOOLS+=tools/wpo/early-pair.ben tools/wpo/early-pair-joins.ben
+WPO_TOOLS+=tools/wpo/early-join-bytecode.ben tools/wpo/early-join-entry.ben
 WPO_TOOLS+=tools/wpo/early-lower.ben tools/wpo/early-copies.ben
 WPO_TOOLS+=tools/wpo/early-loop-entry.ben
 WPO_TOOLS+=tools/wpo/early-loop-proof.ben tools/wpo/early-loop-proof-cfg.ben
@@ -142,6 +143,7 @@ WPO_TOOLS+=tools/wpo/early-machine-branches.ben
 WPO_TOOLS+=tools/wpo/early-machine-chain.ben
 WPO_TOOLS+=tools/wpo/early-machine-chain-vm.ben
 WPO_TOOLS+=tools/wpo/aot-machine-frame.ben tools/wpo/aot-machine-plan.ben
+WPO_TOOLS+=tools/wpo/aot-join-frame.ben
 WPO_TOOLS+=tools/wpo/aot-forward-plan.ben tools/wpo/aot-forward-executor.ben
 WPO_TOOLS+=tools/wpo/aot-machine-span.ben tools/wpo/aot-machine-regions.ben
 WPO_TOOLS+=tools/wpo/aot-region-cost.ben
@@ -243,8 +245,13 @@ bench-wpo-semantic-loops: $(NATIVE_TEST_RUNTIME)
 	WPO_TIER_ROOT="$$root" XDG_CACHE_HOME="$$root" BENDER_WPO_INCREMENTAL=0 \
 	BENDER_NO_PROFILE=1 BENDER_TIMESLICE=0 BENDER_QUANTUM_REFILL=0 $(BENDER_TARGET) --no-jit bench/wpo_semantic_loops.ben
 
-.PHONY: test-wpo-aot-machine
-test-wpo-aot-machine: $(NATIVE_TEST_RUNTIME)
+.PHONY: test-wpo-aot-machine test-wpo-aot-join
+test-wpo-aot-join: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-join.ben
+	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-join.py $(ARGS)
+
+test-wpo-aot-machine: $(NATIVE_TEST_RUNTIME) test-wpo-aot-join
 	$(PYTHON) -B bench/test_wpo_aot_loops.py
 	BENDER_MACHINE_BUILD=build BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-nan.ben
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
@@ -309,8 +316,33 @@ test-wpo-chain-vm bench-wpo-chain-vm: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIB
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-chain-vm.py $(if $(filter bench-%,$@),--bench $(ARGS))
 
-.PHONY: test-wpo-machine-c
-test-wpo-machine-c: $(NATIVE_TEST_RUNTIME) test-wpo-chain-vm
+.PHONY: test-wpo-machine-c test-wpo-join-live bench-wpo-join-live test-wpo-join-report
+test-wpo-join-report:
+	$(PYTHON) -B test/wpo-join-report.py
+	$(PYTHON) -B test/wpo-join-export.py
+
+test-parallel-group: test-wpo-join-report
+
+test-wpo-join-live: $(NATIVE_TEST_RUNTIME) test-wpo-join-report
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-join-bytecode.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-pair-joins.ben
+	@set -e; headers=$$(mktemp -d "$(CURDIR)/build/join-headers.XXXXXXXX"); \
+	  trap 'rm -rf "$$headers"' EXIT; \
+	  cp build/bender.h src/include/bender-native-*.h "$$headers/"; \
+	  BENDER_NO_PROFILE=1 BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 \
+	    $(BENDER_TARGET) --no-jit test/wpo-join-live.ben "$$headers"
+
+bench-wpo-join-live: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@set -e; test -z "$$(git status --porcelain)" || { echo 'requires a clean checkout' >&2; exit 1; }; \
+	  root=$$(mktemp -d "$(CURDIR)/build/ssa-join.XXXXXXXX"); \
+	  trap 'rm -rf "$$root"' EXIT; mkdir -m 700 "$$root/live"; \
+	  WPO_JOIN_BUILD="$$(git log -1 --format=%h)" WPO_TIER_ROOT="$$root/live" XDG_CACHE_HOME="$$root" \
+	    BENDER_NO_PROFILE=1 BENDER_TIMESLICE=0 BENDER_QUANTUM_REFILL=0 \
+	    $(BENDER_TARGET) --no-jit bench/wpo_join_live.ben
+
+test-wpo-machine-c: $(NATIVE_TEST_RUNTIME) test-wpo-chain-vm test-wpo-join-live
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-chain.ben
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" CC='$(HOSTCC)' \

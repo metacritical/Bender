@@ -14,6 +14,7 @@
 (import ../bytecode-types :as types)
 
 (def- forwards {:bind true :read true :move true :phi true})
+(def- join-file (string (module/expand-path "early-join-entry.ben" ":cur:/:all:")))
 
 (defn- checked [result]
   (unless (result :ok) (error (result :reason)))
@@ -127,6 +128,21 @@
     (unless allow-tail (error :wrapper))
     (break (tail-plan thunk batch reference feedback)))
   (def original (batch 1))
+  (when (cond (not allow-tail) false
+              (not= "1" (os/getenv "BENDER_WPO_PAIR_JOINS")) false
+              (not (some (fn [row] (= :pair (row :op))) (get original :values []))) false
+              (some (fn [row] (= :phi (row :op))) (original :values)))
+    (def emit (module/value (require join-file) 'emit))
+    (def joined (emit original reference numeric-demands))
+    (def contract (guards (joined :rows) (reference :arity) (joined :required) nil true))
+    (break {:ok true :reference thunk :c (joined :c) :fallback-pc 0
+            :representations (joined :representations) :allocations-eliminated 2
+            :guards (assoc contract :pair-joins {:original-function true :backend :machine-c
+                                                 :selection (joined :selection)})
+            :effects {:native (assoc types/pure-effects :may-suspend false :may-poll false)
+                      :fallback (assoc types/cold-effects :may-suspend true :may-poll true)}
+            :materialization {:mode :restart :arguments :original-boxed :pc 0}
+            :recovery (joined :recovery)}))
   (def optimized (checked (optimizer/optimize batch 0)))
   (def leaf (get-in optimized [:batch 1]))
   (def proof

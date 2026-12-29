@@ -1,0 +1,75 @@
+# AI-authored differential and timing fixture. Preserve the ordinary VM calls.
+(defn diamond [flag x y]
+  (def p (if flag [(+ x 1) (* y 2)] [(- x 1) (* y 3)]))
+  (- (get p 0) (get p 1)))
+
+(defn divide-join [flag x y]
+  (def p (if flag [(/ x 3) (* y 2)] [(* x -1) (* y 3)]))
+  (/ (get p 0) (get p 1)))
+
+(defn warm-stack [n] (if (zero? n) 0 (inc (warm-stack (dec n)))))
+
+(defn check []
+  (gccollect)
+  (warm-stack 64)
+  (assert (= 5 (diamond true 8 2)))
+  (assert (= 1 (diamond nil 8 2)))
+  (assert (= 5 (diamond 0 8 2)))
+  (assert (= 1 (diamond false 8 2)))
+  (assert (= (/ 1 6) (divide-join true 1 1)))
+  (assert (= -1 (divide-join false 3 1)))
+  (defn bits [n] (string (buffer/push-float64 @"" :be n)))
+  (assert (= (bits -0.0) (bits (divide-join false 0 1))))
+  (assert (= (bits -0x1p-1073) (bits (diamond true -1 0x1p-1074))))
+  # A late miss must reach the original division. Preserve VM error/result
+  # behavior and compare stdout byte-for-byte in the external driver.
+  (pp (protect (divide-join true 1 0)))
+  (def calls @[])
+  (def receiver @{:+ (fn [_ n] (array/push calls n) (yield :paused) 17)})
+  (def task (fiber/new (fn [] (diamond true receiver 2))))
+  (assert (= :paused (resume task)))
+  (gccollect)
+  (assert (= 13 (resume task)))
+  (assert (= [1] (tuple #@calls)))
+  (print "join parity"))
+
+(defn batch [inputs]
+  (var checksum 0)
+  (each args inputs
+    (+= checksum (diamond (args 0) (args 1) (args 2))))
+  checksum)
+
+(defn time-batch []
+  (def inputs @[])
+  (for i 0 10000
+    (def x (+ 8 (* 7 i)))
+    (def y (+ 2 (* 2 i)))
+    (array/push inputs @[true x y] @[false x y]))
+  (gccollect)
+  (warm-stack 64)
+  (assert (= 200040000 (batch inputs)))
+  (gccollect)
+  (def start (os/clock :monotonic))
+  (def checksum (batch inputs))
+  (def elapsed (* 1000 (- (os/clock :monotonic) start)))
+  (assert (= 200040000 checksum))
+  (printf "%d,%.6f" checksum elapsed))
+
+(defn step-join []
+  (debug/fbreak diamond 4)
+  (def task (fiber/new (fn [] (diamond true 8 2)) :d))
+  (resume task)
+  (assert (= :debug (fiber/status task)))
+  (assert (= 4 (get-in (debug/stack task) [0 :pc])))
+  (debug/step task)
+  (assert (= :debug (fiber/status task)))
+  (assert (= 5 (get-in (debug/stack task) [0 :pc])))
+  (debug/unfbreak diamond 4)
+  (gccollect)
+  (assert (= 5 (resume task)))
+  (print "join step parity"))
+
+(case (get (dyn :args) 1)
+  "time" (time-batch)
+  "step" (step-join)
+  (check))

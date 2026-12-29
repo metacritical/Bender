@@ -100,6 +100,10 @@ On the flat loop, [proving the remaining two indices](docs/benchmarks.md#proving
 slowed short batches from 10.87 to 11.09 ms and left long batches at 7.24 ms.
 The [experimental call adapter](docs/benchmarks.md#arithmetic-after-two-vm-calls)
 also regressed: 26.40 ms versus 15.14 ms for the VM. Both stay off by default.
+In a [guarded tuple test](docs/benchmarks.md#scalar-fields-at-a-branch-join),
+eliminating one allocation per call inside an existing AOT frame cut
+20,000 calls from 2.15 to 1.31 ms. The standalone tier took 6.86 ms
+against 3.60 ms for the VM. The optimization remains opt-in.
 In a [nested-loop experiment](docs/benchmarks.md#signed-vector-induction),
 checking vector bounds once per inner loop slowed size-10 Fannkuch
 from 539.30 to 603.12 ms. In a separate AI-run comparison, reusing

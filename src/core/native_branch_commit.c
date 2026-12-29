@@ -5,6 +5,7 @@
 #include <bender.h>
 #include "state.h"
 #include "native_activation_v2.h"
+#include "native_frame.h"
 #include "gc_internal.h"
 #include "vm_gc_gate_impl.h"
 #endif
@@ -21,6 +22,9 @@ static int branch_below_limit(size_t pressure, size_t limit, size_t margin) {
 BENDER_API int bender_native_branch_room(BenderFiber *f) {
 #ifdef BENDER_BRANCH_COMMIT_SUPPORTED
     BenderVM *vm = &bender_vm;
+    /* A PUSH2 hook can observe the otherwise skippable checkpoint or force
+     * collection. Check the runtime's translation unit, not generated C. */
+    if (bender_native_vm_gate_hook || vm->native_stepping) return 0;
     /* Even an unrelated attachment enables argument/frame hooks. A frame
      * record can still need retiring once the last attachment disappears. */
     if (NV2_FRAME_ENABLED() || nv2_count_load(&nv2_frame_total)) return 0;

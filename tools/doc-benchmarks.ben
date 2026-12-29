@@ -44,6 +44,7 @@
    ["wpo-multi-header-03a7660ae.csv" "bench/results/wpo-multi-header-03a7660ae.csv"]
    ["wpo-finite-index-c608d07d7.csv" "bench/results/wpo-finite-index-c608d07d7.csv"]
    ["wpo-chain-c608d07d7.csv" "bench/results/wpo-chain-c608d07d7.csv"]
+   ["wpo-joins-8eca59d9a.csv" "bench/results/wpo-joins-8eca59d9a.csv"]
    ["wpo-forward-ce360f5d2.csv" "bench/results/wpo-forward-ce360f5d2.csv"]
    ["wpo-modes-28ca40431.csv" "bench/results/wpo-modes-28ca40431.csv"]
    ["wpo-mixed-28ca40431.csv" "bench/results/wpo-mixed-28ca40431.csv"]

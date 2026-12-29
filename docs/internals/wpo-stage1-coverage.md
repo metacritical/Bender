@@ -65,9 +65,16 @@ removed two guards but regressed in 47/48 short batches. Neither result
 supports enabling these experiments by default.
 
 The AI-authored [pair join pass](wpo-spec-progress.md#scalar-fields-at-branch-joins)
-can select two scalar fields across an acyclic branch. It has standalone
-machine C execution evidence. The original VM continues to allocate, and
-the general allocation elimination rating remains open.
+can select two scalar fields across an acyclic branch. The standalone
+live tier and registered AOT frames share an independent bytecode proof
+for numeric diamonds. A hit eliminates one tuple on the taken path.
+The AOT executor commits only the result and returns to the original
+`ret`. The VM fallback still allocates, and general allocation
+elimination remains open.
+The [paired execution check](../benchmarks.md#scalar-fields-at-a-branch-join)
+at `8eca59d9a` won all 12 linked pairs and lost all 12 standalone pairs.
+It used an explicit zero leaf threshold and does not establish production
+selection frequency.
 
 The [controlled local-slot comparison](../benchmarks.md#keeping-loop-slots-in-c-locals)
 at `507d264e5` measured faster execution with up to 64 local slots in
@@ -134,11 +141,13 @@ compares the semantic rewrite with the original VM result and checks
 intentional native refusal.
 
 ```sh
+make clean
 make -j4 NATIVE_EXECUTORS=1 all
 make NATIVE_EXECUTORS=1 test-wpo-machine-c
 make NATIVE_EXECUTORS=1 test-wpo-global-call
 make NATIVE_EXECUTORS=1 test-wpo-physical-arm64
 make NATIVE_EXECUTORS=1 test-wpo-aot-machine
+make NATIVE_EXECUTORS=1 test-wpo-aot-join
 make NATIVE_EXECUTORS=1 test-wpo-aot-arm64
 build/bender --no-jit test/suite-wpo-lifetime-arguments.ben
 make NATIVE_EXECUTORS=1 test-native-index-tail

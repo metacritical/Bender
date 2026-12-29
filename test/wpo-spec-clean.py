@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 
 
@@ -26,6 +27,7 @@ def main():
     mode.add_argument("--shadow", action="store_true", help="qualify nested S32 endpoint reuse")
     mode.add_argument("--variants", action="store_true", help="compare single and multiple receiver layouts")
     mode.add_argument("--finite-index", action="store_true", help="qualify finite index proofs and VM-owned chains")
+    mode.add_argument("--pair-joins", action="store_true", help="qualify standalone and AOT pair diamonds")
     parser.add_argument("--only", choices=("fannkuch", "nbody", "k-nucleotide"))
     args = parser.parse_args()
     if args.only and not args.storage:
@@ -69,8 +71,34 @@ def main():
                 for name in ("bender", "libbender.a", "bender.h")}
 
     before = hashes()
+    controls = {}
     verify = "" if args.measure else " --verify-only"
-    if args.finite_index:
+    if args.pair_joins:
+        make("-k", "test-wpo-machine-c", "test-wpo-global-call", "test-wpo-early-live",
+             "test-wpo-early-tier", "test-wpo-loop-array", "test-install-aot", "test-bender-doc")
+        make("test-wpo-aot-join")
+        if args.measure:
+            make("test-wpo-aot-join", 'ARGS=--out "$$SPEC_RESULTS/aot-joins"')
+            source = Path("bench/wpo_join_control.c")
+            shutil.copyfile(source, out / source.name)
+            binary = out / "join-control"
+            cmd = ["/usr/bin/cc", "-std=c99", "-O2", "-ffp-contract=off", "-fno-fast-math",
+                   "-frounding-math", "-ftrapping-math", "-Wall", "-Wextra", "-Werror",
+                   str(source), "-o", str(binary)]
+            commands.append(cmd)
+            subprocess.run(cmd, check=True, env=env)
+            cmd = ["make", "-s", "NATIVE_EXECUTORS=1", "bench-wpo-join-live"]
+            commands.append(cmd)
+            with (out / "joins.csv").open("xb") as stream:
+                subprocess.run(cmd, stdout=stream, check=True, env=env)
+            commands.append([str(binary)])
+            with (out / "control.csv").open("xb") as stream:
+                subprocess.run(commands[-1], stdout=stream, check=True, env=env)
+            subprocess.run(["python3", "-B", "bench/wpo_join_report.py", out / "joins.csv",
+                            "--control", out / "control.csv"], check=True, env=env)
+            controls = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                        for p in (source, binary, out / "joins.csv", out / "control.csv")}
+    elif args.finite_index:
         make("-k", "test-wpo-layout-report", "test-wpo-loop-array", "test-wpo-machine-c",
              "test-wpo-global-call", "test-install-aot", "test-bender-doc")
         make("bench-wpo-layout", 'ARGS=--finite-index --out "$$SPEC_RESULTS/layout"' + verify)
@@ -123,8 +151,13 @@ def main():
     if (hashes() != before or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != rev
             or subprocess.check_output(["git", "status", "--porcelain"])):
         raise RuntimeError("build inputs changed during qualification")
-    (out / "build.json").write_text(json.dumps(dict(revision=rev, compiler=version, sha256=before,
-                                                   commands=commands), indent=2) + "\n")
+    receipt = dict(revision=rev, compiler=version, sha256=before, commands=commands)
+    if controls:
+        receipt["pair_join_files"] = controls
+    (out / "build.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    if controls:
+        subprocess.run(["python3", "-B", "bench/wpo_join_export.py", out, out / "combined.csv"],
+                       check=True, env=env)
 
 
 if __name__ == "__main__":

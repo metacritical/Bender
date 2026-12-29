@@ -23,7 +23,7 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
 (defn- absolute? [path]
   (and (string? path) (string/has-prefix? "/" path) (nil? (string/find "\0" path))))
 
-(defn- build-leaf [code directory include-directory link-flags physical sysv branch-calls]
+(defn- build-leaf [code directory include-directory link-flags physical sysv checked-stack]
   # native retains the mapping for the process lifetime. Give each load a
   # new absolute path, even after the caller has removed its build directory.
   (def nonce (string/join (map |(string/format "%02x" $) (os/cryptorand 16))))
@@ -40,8 +40,8 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
     (def argv [(if sysv "/usr/bin/clang" "/usr/bin/cc")
                (if physical "-std=c11" "-std=c99") "-O2"
                "-fno-fast-math" "-ffp-contract=off"
-                #@(if (or physical branch-calls) ["-frounding-math" "-ftrapping-math"] [])
-                #@(if branch-calls ["-Wframe-larger-than=2048" "-Werror"] [])
+                 #@(if (or physical checked-stack) ["-frounding-math" "-ftrapping-math"] [])
+                 #@(if checked-stack ["-Wframe-larger-than=2048" "-Werror"] [])
                #@link-flags "-I" include-directory "-o" image source])
     (def [compiled status]
       (protect
@@ -58,7 +58,7 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
   `Build and load a trusted immutable plan with the system C compiler.
    The caller supplies a fresh, empty, owner-only absolute build directory and
    the absolute directory of the running VM's build headers. Returns an opaque
-   per-VM handle on success. Physical, loop, tail and branch-call plans require
+   per-VM handle on success. Physical, loop, tail, pair-join and branch-call plans require
    the instantiated original function for the entry identity check.
    Code is compiled anew for every installation.`
   [plan build-directory include-directory &opt reference]
@@ -67,10 +67,11 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
       (need (and (struct? plan) (nil? (struct/getproto plan)) (true? (plan :ok))
                  (string? (plan :key)) (string? (plan :c)) (= 0 (plan :fallback-pc)))
             :plan)
-       (def branch-calls (get-in plan [:guards :branch-calls :original-function]))
-       (def with-reference (or branch-calls (get-in plan [:guards :inline-tail :original-function])
-                              (get-in plan [:guards :physical :original-function])
-                              (get-in plan [:guards :loop :original-function])))
+      (def checked-stack (get-in plan [:guards :pair-joins :original-function]
+                                 (get-in plan [:guards :branch-calls :original-function])))
+      (def with-reference (or checked-stack (get-in plan [:guards :inline-tail :original-function])
+                             (get-in plan [:guards :physical :original-function])
+                             (get-in plan [:guards :loop :original-function])))
       (when with-reference (need (function? reference) :reference))
       (def sysv (= :sysv-x64 (get-in plan [:guards :physical :backend])))
       (def link-flags
@@ -91,27 +92,35 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
       (def runner (build-leaf (plan :c) directory include-directory link-flags
                                (or (get-in plan [:guards :physical])
                                    (= :arm64 (get-in plan [:guards :loop :backend])))
-                                sysv branch-calls))
+                               sysv checked-stack))
       (def handle @{})
       (put handles handle {:key (plan :key) :runner runner
                            :reference (when with-reference reference)})
       {:ok true :handle handle :fallback-pc 0})
     ([why] (failure (if (keyword? why) why :build-directory)))))
 
-(defn invoke
-  `Try a live leaf with the coordinator's current key and a tuple or array of
-  arguments. Stale keys and guard misses return a reason to the caller.`
-  [handle current-key args]
+(defn- attempt [handle current-key args diagnostic]
   (def entry (get handles handle))
   (cond
-    (nil? entry) (failure :invalidated)
-    (not= current-key (entry :key)) (failure :stale-key)
-    (not (and (indexed? args) (<= (length args) 256))) (failure :guard)
+    (nil? entry) (when diagnostic (failure :invalidated))
+    (not= current-key (entry :key)) (when diagnostic (failure :stale-key))
+    (not (and (indexed? args) (<= (length args) 256))) (when diagnostic (failure :guard))
     (let [reference (entry :reference)
           result (if reference
                    (apply (entry :runner) reference args)
                    (apply (entry :runner) args))]
-      (if (nil? result) (failure :guard) {:ok true :result result}))))
+      (if diagnostic (if (nil? result) (failure :guard) {:ok true :result result}) result))))
+
+(defn invoke
+  `Diagnostic invocation. Return a result record or a refusal reason.`
+  [handle current-key args]
+  (attempt handle current-key args true))
+
+(defn invoke-scalar
+  `Tier invocation. Nil alone signals a miss; false is a successful value.
+   Do not allocate a diagnostic record or hash the numeric result on return.`
+  [handle current-key args]
+  (attempt handle current-key args false))
 
 (defn invalidate
   `Permanently revoke a handle. The native module remains mapped.`

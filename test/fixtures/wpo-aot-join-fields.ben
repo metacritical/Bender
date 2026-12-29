@@ -1,0 +1,23 @@
+# AI-authored: both fields are hashed even if only one is projected.
+(defn swap-fields [flag x y]
+  (def p (if flag [x y] [y x]))
+  (- (get p 0) (get p 1)))
+
+(defn project-field [flag x y]
+  (def p (if flag [x 1] [2 y]))
+  (get p 0))
+
+(defn bits [n] (string (buffer/push-float64 @"" :be n)))
+(defn warm [n] (if (zero? n) 0 (inc (warm (dec n)))))
+
+(gccollect)
+(warm 64)
+(assert (= 6 (swap-fields true 8 2)))
+(assert (= -6 (swap-fields false 8 2)))
+(assert (= (bits -0.0) (bits (project-field true -0.0 8))))
+(assert (= 2 (project-field false 8 0x1p-1074)))
+(when (= "miss" (get (dyn :args) 1))
+  # These two calls require fallback, including the unprojected field.
+  (assert (= 2 (project-field false 8 :opaque)))
+  (assert (= :boxed (project-field true :boxed 8))))
+(print "joined field parity")

@@ -1,0 +1,230 @@
+# AI-authored checks for independent pair-diamond bytecode admission.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-join-bytecode :as proof)
+(import ../tools/wpo/early-pair-joins :as joined)
+(start-suite)
+
+(defn capture-original [form]
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def thunk (compile form env "join-bytecode.ben"))
+  (assert (function? thunk) (describe thunk))
+  [(find |(= [0] ($ :path)) sink) (get-in (disasm thunk) [:defs 0])])
+
+(defn capture [form]
+  (def [original ref] (capture-original form))
+  (def rewrite (joined/guarded original))
+  (assert rewrite "the tentative scalar rewrite supplies the graph and recipes")
+  [(rewrite :graph) ref (rewrite :recovery) original])
+
+(defn replace-at [xs i value]
+  (def copy (array/slice xs))
+  (put copy i value)
+  (tuple #@copy))
+
+(defn change-row [leaf row & changes]
+  (assoc leaf :values (replace-at (leaf :values) (row :id) (assoc row #@changes))))
+
+(defn rows [leaf op]
+  (filter |(= op ($ :op)) (leaf :values)))
+
+(defn pc-of [ref op]
+  (index-of op (map first (ref :bytecode))))
+
+(defn change-bytecode [ref pc word ins]
+  (assoc ref :bytecode (replace-at (ref :bytecode) pc ins)
+             :bytecode-words (replace-at (ref :bytecode-words) pc word)))
+
+(defn refused [leaf ref recipes reason &opt message]
+  (def result (proof/check leaf ref recipes))
+  (assert (= {:ok false :reason reason} result)
+          (string (or message reason) ": " (describe result))))
+
+(def [leaf ref recipes original]
+  (capture '(fn [flag x y]
+              (def p (if flag [(+ x 1) (* y 2)] [(- x 1) (* y 3)]))
+              (- (get p 0) (get p 1)))))
+(def success {:ok true :allocations 2})
+(assert (= success (proof/check leaf ref recipes [1 2] original)))
+(each aliases [[] (assoc-in (get-in recipes [0 :aliases]) [0 :args] [0])]
+  (def forged (assoc-in recipes [0 :aliases] aliases))
+  (assert (= :join-capture-alias ((proof/check leaf ref forged [1 2] original) :reason))))
+(assert (= success (proof/check leaf ref recipes) (proof/check leaf ref recipes [1 2]))
+        "both predecessor-specific field computations are proven under numeric guards")
+(assert (= {:ok false :reason :join-numeric-guards} (proof/check leaf ref recipes [1]))
+        "the emitted entry must guard every arithmetic parameter")
+
+(def [division division-ref division-recipes]
+  (capture '(fn [flag x y]
+              (def p (if flag [(/ x 3) (* y 2)] [(* x -1) (* y 3)]))
+              (- (get p 0) (get p 1)))))
+(assert (= success (proof/check division division-ref division-recipes [1 2]))
+        "division and a negative signed immediate retain exact operations")
+
+(def [unused unused-ref unused-recipes]
+  (capture '(fn [flag x y]
+              (def p (if flag [(+ x 1) (* y 2)] [(- x 1) (* y 3)]))
+              (get p 0))))
+(assert (= success (proof/check unused unused-ref unused-recipes [1 2]))
+        "both arm computations survive even if only one field is projected")
+(assert (= {:ok false :reason :join-numeric-guards}
+           (proof/check unused unused-ref unused-recipes [1]))
+        "an unprojected multiply still needs its numeric guard")
+(refused (change-row unused (first (rows unused :mul)) :op :sub)
+         unused-ref unused-recipes :join-operation "unused arithmetic cannot change")
+
+(def [direct direct-ref direct-recipes direct-original]
+  (capture '(fn [flag x y]
+              (def p (if flag [x y] [y x]))
+              (- (get p 0) (get p 1)))))
+(assert (= success (proof/check direct direct-ref direct-recipes [1 2] direct-original)))
+(def [direct-left direct-right] (rows direct :phi))
+(refused (change-row direct direct-left :args (direct-right :args))
+         direct-ref direct-recipes :join-phi-field "parameter tokens preserve field order")
+(refused (change-row direct direct-left :args [2 1])
+         direct-ref direct-recipes :join-phi-field "parameter tokens preserve branch order")
+(def direct-push (pc-of direct-ref 'push2))
+(def [direct-push-op direct-slot other-slot] ((direct-ref :bytecode) direct-push))
+(def swapped-push (tuple direct-push-op other-slot direct-slot))
+(refused direct
+         (change-bytecode direct-ref direct-push ((direct-ref :bytecode-words) direct-push) swapped-push)
+         direct-recipes :raw-symbolic-mismatch)
+(refused direct
+         (change-bytecode direct-ref direct-push (+ 50 (* 256 other-slot) (* 65536 direct-slot)) swapped-push)
+         direct-recipes :join-phi-field "synchronized bytecode must still agree with the SSA fields")
+(def fresh-slot (direct-ref :slotcount))
+(refused direct
+         (change-bytecode (assoc direct-ref :slotcount (inc fresh-slot)) direct-push
+                          (+ 50 (* 256 fresh-slot) (* 65536 other-slot))
+                          (tuple direct-push-op fresh-slot other-slot))
+         direct-recipes :join-uninitialized "an in-range but uninitialized source is unknown")
+
+(def [mixed mixed-ref mixed-recipes mixed-original]
+  (capture '(fn [flag x y]
+              (def p (if flag [x 1] [2 y]))
+              (get p 0))))
+(assert (= success (proof/check mixed mixed-ref mixed-recipes [1 2] mixed-original)))
+(eachp [i recipe] mixed-recipes
+  (def ctor (get-in mixed-original [:values (recipe :id)]))
+  (def forged (change-row mixed-original ctor :args (replace-at (ctor :args) i 0)))
+  (assert (= {:ok false :reason :join-capture-fields}
+             (proof/check mixed mixed-ref mixed-recipes [1 2] forged))
+          "the original constructor cannot substitute the flag for a field"))
+(def second-read (get-in mixed-original [:values (get-in (last (rows mixed-original :pair)) [:args 1])]))
+(assert (= {:ok false :reason :join-capture-source}
+           (proof/check mixed mixed-ref mixed-recipes [1 2]
+                        (change-row mixed-original second-read :args [1])))
+        "a retained field definition must agree across ID compaction")
+(assert (= {:ok false :reason :join-numeric-guards}
+           (proof/check mixed mixed-ref mixed-recipes [1]))
+        "the unprojected parameter on the other arm also needs a guard")
+(def unprojected (get-in mixed [:values (get-in mixed-recipes [1 :args 1])]))
+(refused (change-row mixed unprojected :args [1])
+         mixed-ref mixed-recipes :join-phi-field "an unprojected parameter must match on its actual edge")
+
+(def [alias alias-ref alias-recipes alias-original]
+  (capture '(fn [flag x y]
+              (def a x)
+              (def b a)
+              (def p (if flag [b 0] [(* y 3) -32768]))
+              (get p 0))))
+(assert (= success (proof/check alias alias-ref alias-recipes [1 2] alias-original))
+        "a chain of local aliases can feed fields opposite existing arithmetic")
+(def alias-binding (find |(= 'b ($ :name)) (rows alias :bind)))
+(refused (change-row alias alias-binding :args [2])
+         alias-ref alias-recipes :join-phi-field "alias metadata cannot hide a different parameter")
+(def zero-field (get-in alias [:values (get-in alias-recipes [0 :args 1])]))
+(assert (= :const (zero-field :op)))
+(refused (change-row alias zero-field :literal -0.0)
+         alias-ref alias-recipes :join-phi-field "an LDI zero cannot prove an SSA negative zero")
+(def zero-load (pc-of alias-ref 'ldi))
+(def [zero-op zero-slot zero-immediate] ((alias-ref :bytecode) zero-load))
+(def zero-word ((alias-ref :bytecode-words) zero-load))
+(assert (= 0 zero-immediate))
+(refused alias (change-bytecode alias-ref zero-load zero-word (tuple zero-op zero-slot -0.0))
+         alias-recipes :raw-symbolic-mismatch "symbolic negative zero cannot describe an LDI zero")
+(refused alias (change-bytecode alias-ref zero-load (+ zero-word 65536) (tuple zero-op zero-slot 1))
+         alias-recipes :join-phi-field "an unprojected LDI field must match the captured literal")
+
+(def [negative-zero negative-zero-ref negative-zero-recipes]
+  (capture '(fn [flag x y]
+              (def p (if flag [x -0.0] [2 y]))
+              (get p 0))))
+(refused negative-zero negative-zero-ref negative-zero-recipes :join-reference-pools
+         "an actual negative zero requires the unsupported constant pool")
+
+(def [unknown-original]
+  (capture-original '(fn [flag x y]
+                       (def unknown "unknown")
+                       (def p (if flag [x unknown] [2 y]))
+                       (get p 0))))
+(assert (nil? (joined/guarded unknown-original)) "aliases of nonnumeric fields must be refused")
+
+(def [left right] (rows leaf :phi))
+(def [project-left] (rows leaf :move))
+(def [branch] (rows leaf :branch))
+(def [ret] (rows leaf :return))
+(refused (change-row leaf left :args [(get-in right [:args 0]) (get-in left [:args 1])])
+         ref recipes :join-phi-field "a phi input is matched on the actual predecessor")
+(refused leaf (assoc ref :constants @[1]) recipes :join-reference-pools)
+(assert (= success
+           (proof/check (change-row leaf left :args (tuple #@(reverse (left :args)))
+                                             :preds (tuple #@(reverse (left :preds))))
+                        ref recipes))
+        "renumbering predecessor positions preserves the edge/value associations")
+(refused (change-row leaf project-left :args [(right :id)])
+         ref recipes :join-projection-field)
+(refused (change-row leaf branch :args [1]) ref recipes :join-operands)
+(refused (change-row leaf ret :args [(project-left :id)]) ref recipes :join-operands)
+(refused leaf ref
+         (replace-at recipes 0 (assoc (recipes 0) :args (tuple #@(reverse ((recipes 0) :args)))))
+         :join-recipe "recovery must preserve field-source order")
+(refused leaf ref (tuple #@(reverse recipes)) :join-recipe)
+(refused leaf ref [recipes] :join-recovery)
+
+(def branch-pc (pc-of ref 'jmpno))
+(def branch-word ((ref :bytecode-words) branch-pc))
+(def [branch-op condition offset] ((ref :bytecode) branch-pc))
+(refused leaf (change-bytecode ref branch-pc (dec branch-word) (tuple 'jmpif condition offset))
+         recipes :join-operation "a consistent reversed VM branch must still fail")
+(refused leaf (change-bytecode ref branch-pc (+ branch-word 256) (tuple branch-op 1 offset))
+         recipes :join-operands)
+
+(def add-pc (pc-of ref 'addim))
+(def add-word ((ref :bytecode-words) add-pc))
+(def [add-op dst src imm] ((ref :bytecode) add-pc))
+(def changed-immediate (tuple add-op dst src (inc imm)))
+(refused leaf (change-bytecode ref add-pc add-word changed-immediate)
+         recipes :raw-symbolic-mismatch)
+(refused leaf (change-bytecode ref add-pc (+ add-word 16777216) changed-immediate)
+         recipes :join-operands)
+
+(def load-pc (pc-of ref 'ldi))
+(def [load-op slot key] ((ref :bytecode) load-pc))
+(refused leaf (change-bytecode ref load-pc (+ ((ref :bytecode-words) load-pc) 65536)
+                              (tuple load-op slot (inc key)))
+         recipes :join-projection-field "an independently changed VM get key changes the field")
+(refused leaf (change-bytecode ref load-pc (+ ((ref :bytecode-words) load-pc) 131072)
+                              (tuple load-op slot (+ key 2)))
+         recipes :join-projection-index)
+
+(def push-pc (pc-of ref 'push2))
+(def make-pc (pc-of ref 'mktup))
+(refused leaf (change-bytecode ref make-pc (+ 69 (* 256 0xffffff)) '(mktup 16777215))
+         recipes :slot-bound "the tuple destination cannot grow the proof's slot vector")
+(def [push-op first-slot second-slot] ((ref :bytecode) push-pc))
+(refused leaf (change-bytecode ref push-pc (+ 50 (* 256 second-slot) (* 65536 first-slot))
+                              (tuple push-op second-slot first-slot))
+         recipes :join-phi-field "push operand order supplies the tuple field order")
+(refused leaf (change-bytecode ref push-pc (+ 50 256 (* 65536 second-slot))
+                               (tuple push-op 1 second-slot))
+          recipes :join-phi-field "a raw parameter cannot replace an arithmetic result")
+(def jump-pc (pc-of ref 'jmp))
+(refused leaf (change-bytecode ref jump-pc (+ 28 (* 256 (- 0x1000000 jump-pc)))
+                              (tuple 'jmp (- jump-pc)))
+         recipes :join-cycle "a synchronized raw and symbolic backedge is still refused")
+(refused leaf (assoc ref :environments @[-1]) recipes :join-reference-pools)
+(refused leaf (assoc ref :defs @[{}]) recipes :join-reference-pools)
+
+(end-suite)

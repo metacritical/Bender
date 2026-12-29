@@ -4,6 +4,7 @@
 (import ./early-machine-c :as emitter)
 (import ./early-machine-entry :as live)
 (import ./aot-machine-arm64 :as arm)
+(def- join-module (string (module/expand-path "aot-join-frame.ben" ":cur:/:all:")))
 
 (def enabled ``
 #include <float.h>
@@ -151,7 +152,12 @@
 
 (defn prepare [id info observed]
   (fn [out site]
-    (try (emit id info observed out site)
+    (try
+      (if (and (= "1" (os/getenv "BENDER_WPO_PAIR_JOINS"))
+               (= 4 (length (get-in info [:semantic-ssa :blocks] [])))
+               (some (fn [row] (= :pair (row :op))) (get-in info [:semantic-ssa :values] [])))
+        ((module/value (require join-module) 'emit) id info out site)
+        (emit id info observed out site))
       ([reason]
         (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
           (eprint "wpo-machine-refused " id " " (info :name) " " reason))
