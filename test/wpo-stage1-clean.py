@@ -33,8 +33,13 @@ def main():
     out.mkdir(parents=True)
     (out / "aot").mkdir()
     (out / "cache").mkdir()
+    # Make exports command-line assignments into the recipe environment.
+    # ARGS belongs to this driver; a second make would otherwise pass
+    # --jit and the qualification output directory to individual runners.
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("BENDER_", "JANET_", "WPO_", "MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES"))}
+           if k not in ("ARGS", "MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "GNUMAKEFLAGS",
+                        "DIRECT_JIT_LOOPS", "NATIVE_COMMIT_PROBE", "NATIVE_EXECUTORS")
+           and not k.startswith(("BENDER_", "JANET_", "WPO_"))}
     env.update(XDG_CACHE_HOME=str(out / "cache"), BENDER_AOT_TEST_ROOT=str(out / "aot"))
     commands = {}
     make = ["make", "NATIVE_EXECUTORS=1"]
@@ -74,7 +79,8 @@ def main():
     (out / "build.json").write_text(json.dumps(before, indent=2) + "\n")
     if args.jit:
         for target in ("direct-jit-indexed", "direct-jit-capture", "direct-jit-feedback",
-                       "direct-jit-vector-update", "direct-jit", "wpo-jit-report", "build-profiles",
+                       "direct-jit-vector-update", "direct-jit-regions", "direct-jit-counted",
+                       "direct-jit", "wpo-jit-report", "build-profiles",
                        "install-aot"):
             run(target, [*make, "-s", "test-" + target])
     else:
@@ -88,7 +94,8 @@ def main():
             "feedback": "wpo-notes wpo-feedback wpo-profile-v2 wpo-read-feedback wpo-inline-feedback "
                         "wpo-pgo-cycle wpo-jit-report",
             "native": "native-call-resume native-entry-cost native-captured-state native-frame-v2 "
-                      "native-registry-matching native-registry-hint-vm wpo-aot-forward",
+                      "native-registry-matching native-registry-hint-vm native-registry-hint "
+                      "native-registry-concurrent native-registry-overflow wpo-aot-forward",
             "machine": "wpo-machine-c wpo-aot-machine wpo-machine-strips wpo-global-call wpo-loop-array "
                        "wpo-aot-arm64 wpo-physical-arm64 wpo-physical-rosetta",
         }
