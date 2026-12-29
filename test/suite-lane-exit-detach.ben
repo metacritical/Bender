@@ -1,0 +1,41 @@
+# AI-authored regression: a lane must detach its losing threaded select clauses.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(assert (= 1 (proc/lanes-start 1)))
+(def close-loser (ev/thread-chan 1))
+(def open-loser (ev/thread-chan 1))
+(def write-loser (ev/thread-chan 1))
+(def selected (ev/thread-chan 1))
+(ev/give write-loser :first)
+
+(proc/spawn
+  (fn []
+    # The local sender cannot run until select has parked on every clause.
+    (ev/timeslice false)
+    (def winner (ev/chan))
+    (ev/go (fn [] (ev/give winner :won)))
+    (def [op ch value] (ev/select close-loser open-loser [write-loser :accepted] winner))
+    (ev/give selected [(proc/self-lane) op (= ch winner) value]))
+  1)
+(assert (deep= [1 :take true :won] (ev/with-deadline 5 (ev/take selected)))
+        "the worker resumed from the local clause")
+(proc/lanes-stop)
+
+# A joined worker has cleared its lane ID. A stray post to its old VM
+# would increment the lane-zero counter on either wake backend.
+(defn posts []
+  (def stats ((:lanes (proc/lanes-stats)) 0))
+  (+ (stats :event-posts) (stats :pipe-writes)))
+(def before (posts))
+(ev/chan-close close-loser)
+(assert (= before (posts)) "closing the loser did not post to the exited worker")
+(assert (= nil (ev/take close-loser)) "the loser is closed")
+
+(ev/give open-loser :preserved)
+(assert (= :preserved (ev/try-take open-loser)) "a detached reader does not swallow a give")
+(assert (= :first (ev/try-take write-loser)) "the first buffered value stays first")
+(assert (= :accepted (ev/try-take write-loser)) "the losing write's accepted value stays queued")
+(assert (= before (posts)) "later channel operations did not post to the exited worker")
+
+(end-suite)

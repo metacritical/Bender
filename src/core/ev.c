@@ -1565,6 +1565,58 @@ static int bender_chanat_gcperthread(void *p, size_t s) {
     return 0;
 }
 
+/* A lane leaving its event loop must remove its open-channel entries:
+ * leaving a NULL target in a read queue would swallow a later give.
+ * Keep the indices in closed queues stable for other VMs' close callbacks. */
+static void bender_chan_detach_lane_queue(BenderQueue *queue, int closed) {
+    BenderChannelPending *entries = queue->data;
+    int32_t write = queue->head;
+    for (int32_t read = queue->head; read != queue->tail; read = (read + 1) % queue->capacity) {
+        BenderChannelPending *pending = entries + read;
+        if (pending->thread == &bender_vm) {
+            bender_chanpend_claim_threaded(pending);
+            bender_gcunroot(bender_wrap_fiber(pending->fiber));
+            if (closed) memset(pending, 0, sizeof(*pending));
+        } else if (!closed) {
+            if (write != read) entries[write] = *pending;
+            write = (write + 1) % queue->capacity;
+        }
+    }
+    if (closed) {
+        while (queue->head != queue->tail && !entries[queue->head].reg) {
+            queue->head = (queue->head + 1) % queue->capacity;
+        }
+    } else {
+        queue->tail = write;
+    }
+}
+
+/* Lane shutdown skips full VM teardown. The registry owns a reference to
+ * each threaded channel used here; visit only channels and keep that
+ * registry ownership intact. Posts consume their listener ref on this VM.
+ * Checking it under the channel lock protects roots for close callbacks
+ * that have posted but still refer to a queue slot. On normal shutdown
+ * let the loop deliver those events, then try again. A failed worker
+ * will not run its loop again and can remove its remaining slots directly. */
+static int bender_chan_detach_lane(int failed) {
+    BenderTable *abstracts = &bender_vm.threaded_abstracts;
+    for (int32_t i = 0; i < abstracts->capacity; i++) {
+        Bender key = abstracts->data[i].key;
+        if (!bender_checktype(key, BENDER_ABSTRACT)) continue;
+        BenderChannel *channel = bender_unwrap_abstract(key);
+        if (bender_abstract_head(channel)->type != &bender_channel_type) continue;
+        bender_chan_lock(channel);
+        if (!failed && channel->closed && bender_atomic_load(&bender_vm.listener_count)) {
+            bender_chan_unlock(channel);
+            return 0;
+        }
+        bender_chan_detach_lane_queue(&channel->read_pending, channel->closed);
+        bender_chan_detach_lane_queue(&channel->write_pending, channel->closed);
+        bender_chan_unlock(channel);
+    }
+    return failed || bender_loop_done();
+}
+
 static void bender_chanat_mark_fq(BenderQueue *fq) {
     BenderChannelPending *pending = fq->data;
 /* A stale entry (its fiber was resumed some other way, e.g. by another
@@ -5097,7 +5149,9 @@ BenderEVGenericMessage bender_go_thread_subr(BenderEVGenericMessage args) {
         }
         fiber->supervisor_channel = bender_vm.user;
         bender_schedule(fiber, value);
-        bender_loop();
+        do {
+            bender_loop();
+        } while ((flags & BENDER_THREAD_LANE_FLAG) && !bender_chan_detach_lane(0));
         args.tag = BENDER_EV_TCTAG_NIL;
         bender_restore(&tstate);
     } else {
@@ -5129,10 +5183,12 @@ BenderEVGenericMessage bender_go_thread_subr(BenderEVGenericMessage args) {
     }
     bender_buffer_deinit(buffer);
     bender_free(buffer);
-    /* Lane workers have separate shutdown ownership and skip full VM
-     * teardown, which can race jointly owned state. Public :t only sets
-     * the task ID; it neither changes arity nor skips deinit. */
-    if (!(flags & BENDER_THREAD_LANE_FLAG)) {
+    /* Normal lane exit already detached its channel waiters. On failure
+     * detach before returning to the thread body, which publishes exit.
+     * Leave jointly owned VM state to the lane shutdown protocol. */
+    if (flags & BENDER_THREAD_LANE_FLAG) {
+        if (signal) bender_chan_detach_lane(1);
+    } else {
         bender_deinit();
     }
     return args;
