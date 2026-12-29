@@ -161,10 +161,15 @@ callback captures its target and keeps the weak registry key alive.
   replay checks ID, arity and argument validity. Use binary file I/O.
   Supported inputs are nil, booleans, numbers, 64-bit integers, strings,
   keywords and symbols. Import rejects floating-point bits the host cannot
-  represent exactly. Supply the oracle again when replaying. Generation
-  supports flat `s/cat` and `s/tuple`; saved rows can also replay against
-  nested fixed-width `s/cat` and `s/alt` parts. Use `t/check` for explicit
-  examples with structured values.
+  represent exactly. Supply the oracle again when replaying.
+- `t/fixtures` and `t/verify` accept `s/tuple` and fixed `s/cat` arguments.
+  Nested cats flatten in argument order. Equal-width `s/alt` branches
+  supply whole groups of arguments, so a row cannot combine fields from
+  different branches. Every branch needs scalar generators, even with
+  a single trial. Use `t/check` for explicit examples with structured values.
+  The AI-authored fixed-width check for contracts and fixtures limits a
+  cat to 64 levels and 4,096 expanded nodes and reference steps. Repeated
+  references count each time, even when the branch consumes no arguments.
 
 ## Guarded loop specialization
 

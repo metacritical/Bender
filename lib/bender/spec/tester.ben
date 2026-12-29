@@ -123,6 +123,9 @@
   {:size size :at at :sample-group sample-group :edges []
    :finite (all |($ :finite) arms)})
 
+(defn- scalar? [value]
+  (has-value? [:nil :boolean :number :string :keyword :symbol :core/s64 :core/u64] (type value)))
+
 (defn- plan [args trials seed &opt mixed-corners?]
   (assert (and (int? trials) (<= 1 trials max-trials)) "trials must be between 1 and 100000")
   (assert (and (int? seed) (>= seed 0)) "seed must be a nonnegative int32")
@@ -132,6 +135,13 @@
   (def arg-spec (resolve-node (s/spec args) registry mixed-corners?))
   (def rng (math/rng seed))
   (def domains @[])
+  (defn add-domain [unresolved out]
+    (def d (domain unresolved registry))
+    # Explicit examples are the entire edge list. Check every arm even
+    # when the requested trial count reaches only the first alternative.
+    (when mixed-corners?
+      (assert (all scalar? (d :edges)) "unsupported scalar fixture argument"))
+    (array/push out d))
   (defn collect [unresolved out]
     (def node (resolve-node unresolved registry true))
     (case (node :op)
@@ -147,11 +157,11 @@
              (unless (empty? (first branches))
                (def arms (map |(product-plan $ trials rng true) branches))
                (array/push out (alternative-domain arms trials rng))))
-      (array/push out (domain unresolved registry))))
+      (add-domain unresolved out)))
   (if (and mixed-corners? (= :cat (arg-spec :op)))
     (collect arg-spec domains)
     (each field (argument-fields arg-spec)
-      (array/push domains (domain field registry))))
+      (add-domain field domains)))
   (def product (product-plan domains trials rng mixed-corners?))
   (defn sample [index]
     (def inputs ((product :sample) index))
@@ -207,9 +217,6 @@
 
 (defn- contract-id? [id]
   (and (or (string? id) (keyword? id) (symbol? id)) (not (empty? id))))
-
-(defn- scalar? [value]
-  (has-value? [:nil :boolean :number :string :keyword :symbol :core/s64 :core/u64] (type value)))
 
 (defn- validate-fixtures [cases]
   (assert (struct? cases) "expected a fixture struct")
