@@ -131,6 +131,33 @@ BENDER_API void bender_native_gc_gate_vm(BenderVM *vm, BenderFiber *f) {
 
 #else /* !BENDER_NATIVE_EXECUTORS */
 
+/* AI-authored: generated descriptors can still reference the light-frame ABI
+ * when linked against a VM-only runtime. Refuse entry without touching the
+ * context or fiber, and keep the helpers inert. */
+BENDER_API uint32_t bender_native_frame_version(void) {
+    return 0;
+}
+
+BENDER_API int bender_native_frame_enter(NfCtx *cx, BenderFiber *f, uint32_t version,
+                                         uint32_t size) {
+    (void) cx; (void) f; (void) version; (void) size;
+    return 0;
+}
+
+BENDER_API int bender_native_frame_grow(NfCtx *cx, int32_t needtop) {
+    (void) cx; (void) needtop;
+    return 0;
+}
+
+BENDER_API int bender_native_frame_trip(NfCtx *cx, uint32_t *pc) {
+    (void) cx; (void) pc;
+    return 1;
+}
+
+BENDER_API void bender_native_gc_gate_vm(BenderVM *vm, BenderFiber *f) {
+    (void) vm; (void) f;
+}
+
 void bender_native_calls_refresh(void) {}
 void bender_native_calls_traced(int delta) { (void) delta; }
 void bender_native_calls_code_mutated(void) {}

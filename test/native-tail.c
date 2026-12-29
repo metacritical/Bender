@@ -147,6 +147,13 @@ int main(int argc, char **argv) {
     fn_pair = nxh_lookup("L/pair");
 
 #ifdef TEST_NATIVE_DISABLED
+    /* Generated code must link to the light-frame ABI even when the runtime
+     * cannot enter a frame. The disabled helpers must not use frame state. */
+    assert(bender_native_frame_version() == 0);
+    assert(!bender_native_frame_enter(NULL, NULL, BENDER_NATIVE_FRAME_VERSION, sizeof(NfCtx)));
+    assert(!bender_native_frame_grow(NULL, 32));
+    assert(bender_native_frame_trip(NULL, NULL));
+    bender_native_gc_gate_vm(NULL, NULL);
     assert(!bender_native_register(ts, &NX_CODE(tail_step)));
     assert(!bender_native_register(fn_coord, &NX_CODE(coord)));
     puts("default-off: tail-site caller and callee shape registration refused");
