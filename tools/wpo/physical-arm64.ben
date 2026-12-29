@@ -9,22 +9,24 @@
 (def- need contract/need)
 (def- identifier (peg/compile '(* "bender_ssa_arm64" (any (+ :a :d "_")) -1)))
 
-(def- preamble ``
+(def platform-condition ``defined(__clang__) && defined(__aarch64__) && !defined(__arm64e__) && \
+    (defined(__APPLE__) || defined(__ELF__)) && defined(BENDER_NANBOX_64) && \
+    !defined(BENDER_BIG_ENDIAN) && UINTPTR_MAX == UINT64_MAX && \
+    FLT_EVAL_METHOD == 0 && FLT_RADIX == 2 && DBL_MANT_DIG == 53 && \
+    DBL_MAX_EXP == 1024 && DBL_MIN_EXP == -1021``)
+
+(def- preamble (string ``
 #include <bender.h>
 #include <float.h>
 #include <stdint.h>
 
-#if defined(__clang__) && defined(__aarch64__) && !defined(__arm64e__) && \
-    (defined(__APPLE__) || defined(__ELF__)) && defined(BENDER_NANBOX_64) && \
-    !defined(BENDER_BIG_ENDIAN) && UINTPTR_MAX == UINT64_MAX && \
-    FLT_EVAL_METHOD == 0 && FLT_RADIX == 2 && DBL_MANT_DIG == 53 && \
-    DBL_MAX_EXP == 1024 && DBL_MIN_EXP == -1021
+#if `` platform-condition ``
+
 #define SSA_ARM64_SUPPORTED 1
 #endif
-``)
+``))
 
-(def- platform-checks ``
-#if defined(SSA_ARM64_SUPPORTED)
+(def platform-checks ``
 #if defined(__FAST_MATH__) || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__)
 #error The AArch64 scalar region requires strict floating-point semantics
 #endif
@@ -54,7 +56,7 @@ static int arm64_tick(Arm64PollState *s) {
 }
 ``)
 
-(def- view-state ``
+(def view-state ``
 #include <stddef.h>
 #include <bender-native-poll.h>
 typedef struct Arm64PollState {
@@ -62,28 +64,35 @@ typedef struct Arm64PollState {
     int32_t polls;
     BenderNativePollView view;
 } Arm64PollState;
-_Static_assert(sizeof(BenderAtomicInt) == 4 && offsetof(Arm64PollState, polls) == 4 &&
+_Static_assert(sizeof(BenderAtomicInt) == 4 && sizeof(int) == 4 &&
+               offsetof(Arm64PollState, hit) == 0 && offsetof(Arm64PollState, polls) == 4 &&
                offsetof(Arm64PollState, view.auto_suspend) == 8 &&
                offsetof(Arm64PollState, view.quantum) == 16 &&
                offsetof(Arm64PollState, view.remaining) == 24, "poll view layout");
 ``)
+
+(defn- raw-body-c [export body args assembly state-pointer]
+  (def text @"")
+  (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
+  # The raw body and its labels are local to this translation unit/object.
+  (out "__asm__(")
+  (each instruction (string/split "\n" assembly)
+    (unless (empty? instruction) (out "    " (string/format "%q" (string instruction "\n")))))
+  (out ");")
+  (out "extern double " export "_body(" state-pointer
+       #@(map |(if (= :number $) ", double" ", uint64_t") args)
+       ") __asm__(\"" body "\");")
+  (string text))
 
 (defn- guarded-unit [export body args assembly polling visible]
   (def text @"")
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
   (out preamble)
   (out c/context-c)
+  (out "#if defined(SSA_ARM64_SUPPORTED)")
   (out platform-checks)
   (when polling (out (if visible view-state poll-state)))
-  # The raw body and its labels are local to this translation unit/object.
-  # One exported entry is available, with the same call shape as the C backend.
-  (out "__asm__(")
-  (each instruction (string/split "\n" assembly)
-    (unless (empty? instruction) (out "    " (string/format "%q" (string instruction "\n")))))
-  (out ");")
-  (out "extern double " export "_body(" (if polling "Arm64PollState *" "int *")
-       #@(map |(if (= :number $) ", double" ", uint64_t") args)
-       ") __asm__(\"" body "\");")
+  (out (raw-body-c export body args assembly (if polling "Arm64PollState *" "int *")))
   (out "#endif")
   (out "BENDER_EXPORT int " export "(const BenderSsaMachineContext *context, Bender callee,")
   (out "    int32_t argc, const Bender *argv, double *out, int32_t *polls) {")
@@ -139,7 +148,7 @@ _Static_assert(sizeof(BenderAtomicInt) == 4 && offsetof(Arm64PollState, polls) =
   (and bits (= (band (bits 0) 0x7f) 0x7f) (>= (bits 1) 0xf0)
        (or (> (bits 1) 0xf0) (some pos? (slice bits 2)))))
 
-(defn- build [plan export &opt polls visible]
+(defn- checked-body [plan export polls visible]
   (def cfg (plan :cfg))
   (def path (cfg :path))
   (need (= :arm64 (get-in plan [:allocation :target])) :machine-arm64-target)
@@ -177,9 +186,23 @@ _Static_assert(sizeof(BenderAtomicInt) == 4 && offsetof(Arm64PollState, polls) =
   (need (<= total 4096) :machine-arm64-frame)
   (def body (string "L" export "_raw"))
   (def assembly (asm/emit cfg body args spill-bytes frame fresh callback visible))
-  {:ok true :symbol export :root path :paths [path] :args args :result :number :sites sites
-   :cflags ["-std=c11" #@c/cflags] :c (guarded-unit export body args assembly polls visible)
-   :assembly assembly :frame-bytes total})
+  {:ok true :root path :paths [path] :args args :result :number :sites sites
+   :raw-label body :assembly assembly :frame-bytes total})
+
+(defn- build [plan export &opt polls visible]
+  (def body (checked-body plan export polls visible))
+  (assoc (dissoc body :raw-label) :symbol export :cflags ["-std=c11" #@c/cflags]
+         :c (guarded-unit export (body :raw-label) (body :args) (body :assembly) polls visible)))
+
+(defn frame-poll-view
+  `Emit a checked, call-free poll-view leaf for one AOT executor. Its caller
+   owns frame guards, argument checks, FP rollback and poll commit.`
+  [plan polls id]
+  (need (and (true? (plan :ok)) polls (contract/natural? id)) :machine-arm64-frame-input)
+  (def name (string "nx_arm64_" id))
+  (def body (checked-body plan name polls true))
+  (assoc body :name name
+         :raw-c (raw-body-c name (body :raw-label) (body :args) (body :assembly) "Arm64PollState *")))
 
 (defn emit-deferred
   `Additional opt-in for scalar loops with independently verified original

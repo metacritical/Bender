@@ -1,0 +1,71 @@
+# AI-authored physical body alternative for the Stage 1 AOT frame adapter.
+(import ./early-machine-contract :as contract)
+(import ./physical-arm64 :as arm)
+(import ./physical-cfg :as physical)
+
+(def- guard
+  (string arm/platform-condition " && !defined(BENDER_PLAN9) && !defined(BENDER_USE_STDATOMIC)"))
+
+(def- helpers ``
+#ifndef BENDER_AOT_MACHINE_ARM64_HELPERS
+#define BENDER_AOT_MACHINE_ARM64_HELPERS
+#include <fenv.h>
+#include <string.h>
+#include <bender-native-inline.h>
+``)
+
+(def- unbox ``
+static inline int nx_arm64_unbox(Bender box, double *out) {
+    if ((box.u64 & UINT64_C(0x7fffffffffffffff)) > UINT64_C(0x7ff0000000000000))
+        return 0;
+    *out = bender_unwrap_number(box);
+    return 1;
+}
+#endif
+``)
+
+(defn- stack-guard [bytes]
+  (when (pos? bytes)
+    (string ``
+    /* The leaf changes SP in assembly. Stay inside the committed private
+       mapping, leaving up to 512 additional bytes for its AAPCS64 arguments. */
+    uintptr_t sp;
+    __asm__ volatile("mov %0, sp" : "=r"(sp));
+    uintptr_t low = (uintptr_t)(f->native_stack_committed ?
+                                 f->native_stack_committed : f->native_stack);
+    uintptr_t base = (uintptr_t)f->native_stack_base;
+    if (!low || !base || sp < low || sp < base || sp - base >= f->native_stack_size ||
+        sp - low < `` bytes ``u + 512u) return 0;
+``)))
+
+(defn- adapter [body]
+  (def {:args args :name name} body)
+  (def indices (range (length args)))
+  (string helpers "\n" arm/platform-checks "\n" arm/view-state "\n" unbox "\n" (body :raw-c)
+    "static inline __attribute__((always_inline)) int " name "(Arm64PollState *run, unsigned depth"
+    #@(map (fn [kind i] (string (if (= :number kind) ", double arg" ", Bender arg") i))
+           args indices)
+    ", double *result) {\n"
+    "    (void)depth;\n"
+    "    double value = " name "_body(run"
+    #@(map (fn [kind i] (string ", arg" i (if (= :boxed kind) ".u64" ""))) args indices)
+    ");\n"
+    "    if (!run->hit) return 0;\n"
+    "    *result = value;\n"
+    "    return 1;\n}\n"))
+
+(defn frame-body
+  `Build a physical replacement for aot-machine-frame's C body. Keep the
+   same call shape; use the returned state type and numeric unbox helper.
+   Emit the adapter only under :guard and apply :stack-guard before the call.
+   The caller retains the generated C body for compile-target or plan fallback.`
+  [plan id]
+  (try
+    (do
+      (contract/need (true? (plan :ok)) :machine-arm64-frame-input)
+      (def assigned (physical/assign-poll-view (plan :lowered)))
+      (def body (arm/frame-poll-view assigned (plan :polls) id))
+      (assoc body :guard guard :body (adapter body)
+                  :stack-guard (stack-guard (body :frame-bytes))
+                  :run-type "Arm64PollState" :unbox "nx_arm64_unbox"))
+    ([reason] {:ok false :reason (if (keyword? reason) reason :machine-arm64-frame-input)})))
