@@ -1843,7 +1843,7 @@ static void bender_profile_edge(BenderFunction *func, int32_t pc, int taken) {
 
 /* Observe the receiver BEFORE a potentially effectful read: bender_in/get
  * may raise or invoke user code. The observation itself is allocation-free,
- * uses only type bits (no raw GC pointer), and does not change the VM PC. */
+ * uses only type and length, and does not change the VM PC. */
 static void bender_profile_receiver(BenderFunction *func, int32_t pc, Bender receiver) {
     if (pc < 0 || pc >= func->def->bytecode_length ||
         func->def->bytecode_length > BENDER_PROFILE_EDGE_MAXPC) return;
@@ -1869,7 +1869,7 @@ static void bender_profile_receiver(BenderFunction *func, int32_t pc, Bender rec
         uint32_t mask = (uint32_t) bender_unwrap_integer(sites->data[pc]);
         mask |= 1u << (uint32_t) bender_type(receiver);
         sites->data[pc] = bender_wrap_integer((int64_t) mask);
-        if (sizes && sizes->count == 3 * sites->count)
+        if (sizes)
             bender_profile_wpo_read(sizes, pc, func->def->bytecode[pc], receiver);
     }
 }
