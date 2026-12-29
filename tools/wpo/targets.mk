@@ -423,12 +423,19 @@ test-wpo-physical-linux: build/c/bender.c build/bender.h
 test-wpo-physical-rosetta: build/c/bender.c build/bender.h
 	CC=/usr/bin/clang BENDER_MACHINE_BUILD="$(CURDIR)/build" sh test/wpo-sysv-rosetta.sh
 
+.PHONY: bench-wpo-physical-rosetta
+bench-wpo-physical-rosetta: build/c/bender.c build/bender.h
+	CC=/usr/bin/clang BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_BENCH_SYSV_LOOPS=1 sh test/wpo-sysv-rosetta.sh
+
 .PHONY: test-wpo-physical-sysv
 test-wpo-physical-sysv: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	$(BENDER_TARGET) -e '(assert (and (= :x64 (os/arch)) (has-value? [:linux :macos] (os/which))) "requires x86-64 SysV")'
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" CC=/usr/bin/clang \
 	  $(BENDER_TARGET) --no-jit test/suite-wpo-physical-sysv.ben
+	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NATIVE_FORCE_DEOPT=0 \
+	  BENDER_MACHINE_TEST_SYSV_LOOPS=1 BENDER_MACHINE_EXPECT_LIVE=1 \
+	  $(BENDER_TARGET) --no-jit test/suite-wpo-machine-entry.ben
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NATIVE_FORCE_DEOPT=0 \
 	  BENDER_GC_VERIFY=1 BENDER_HEAP_VERIFY=1 $(BENDER_TARGET) --no-jit test/suite-wpo-physical-live.ben
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NATIVE_FORCE_DEOPT=1 \

@@ -1,4 +1,4 @@
-# AI-authored guarded SysV x86-64 backend for acyclic scalar physical-cfg plans.
+# AI-authored guarded SysV x86-64 backend for scalar physical-cfg plans.
 (import ./physical-sysv-asm :as asm)
 (import ./physical-cfg :as physical)
 (import ./early-machine-c :as c)
@@ -36,17 +36,43 @@ _Static_assert(BENDER_NANBOX_TAGBITS == UINT64_C(0xffff800000000000) &&
                "scalar region NANBOX64 ABI");
 ``)
 
-(defn- guarded-unit [export body args assembly]
+(def- poll-state ``
+#include <stddef.h>
+typedef struct SysvPollState {
+    int hit;
+    int32_t polls;
+    int (*tick)(struct SysvPollState *);
+    const BenderSsaMachineContext *context;
+} SysvPollState;
+_Static_assert(offsetof(SysvPollState, hit) == 0 &&
+               offsetof(SysvPollState, tick) == 8, "poll state layout");
+
+static int sysv_poll_room(const BenderSsaMachineContext *context, int32_t count) {
+    /* MXCSR status is caller-saved. Only region arithmetic contributes flags. */
+    uint32_t mxcsr;
+    __asm__ volatile("stmxcsr %0" : "=m"(mxcsr) :: "memory");
+    int room = context->poll_room(context->user, count);
+    __asm__ volatile("ldmxcsr %0" :: "m"(mxcsr) : "memory");
+    return room;
+}
+
+static int sysv_tick(SysvPollState *state) {
+    return state->polls < 65536 && sysv_poll_room(state->context, ++state->polls);
+}
+``)
+
+(defn- guarded-unit [export body args assembly polling]
   (def text @"")
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
   (out preamble)
   (out c/context-c)
   (out platform-checks)
+  (when polling (out poll-state))
   (out "__asm__(")
   (each instruction (string/split "\n" assembly)
     (unless (empty? instruction) (out "    " (string/format "%q" (string instruction "\n")))))
   (out ");")
-  (out "extern double " export "_body(int *"
+  (out "extern double " export "_body(" (if polling "SysvPollState *" "int *")
        #@(map |(if (= :number $) ", double" ", uint64_t") args)
        ") __asm__(\"" body "\");")
   (out "#endif")
@@ -72,17 +98,22 @@ _Static_assert(BENDER_NANBOX_TAGBITS == UINT64_C(0xffff800000000000) &&
   (out "    /* Nearest rounding, masked exceptions, gradual underflow (no FTZ/DAZ). */")
   (out "    if ((mxcsr & ~UINT32_C(0x003f)) != UINT32_C(0x1f80) ||")
   (out "        (x87 & UINT16_C(0x0c3f)) != UINT16_C(0x003f)) return 0;")
-  (out "    int hit = 0;")
-  (out "    double result = " export "_body(&hit"
+  (if polling
+    (do (out "    if (!context->poll_room) return 0;")
+        (out "    SysvPollState state = {0, 0, sysv_tick, context};"))
+    (out "    int hit = 0;"))
+  (out "    double result = " export "_body(" (if polling "&state" "&hit")
        #@(map (fn [kind i] (string ", argv[" i "]" (if (= :number kind) ".number" ".u64")))
               args (range (length args))) ");")
-  (out "    if (!hit) {")
-  (out "        /* The raw leaf uses SSE2 only; x87 status and control are untouched. */")
+  (if polling
+    (out "    if (!state.hit || (state.polls && !sysv_poll_room(context, state.polls))) {")
+    (do (out "    if (!hit) {")
+        (out "        /* The raw leaf uses SSE2 only; x87 status and control are untouched. */")))
   (out "        __asm__ volatile(\"ldmxcsr %0\" :: \"m\"(mxcsr) : \"memory\");")
   (out "        return 0;")
   (out "    }")
   (out "    *out = result;")
-  (out "    *polls = 0;")
+  (out "    *polls = " (if polling "state.polls" "0") ";")
   (out "    return 1;")
   (out "#else")
   (out "    (void)context; (void)callee; (void)argc; (void)argv; (void)out; (void)polls;")
@@ -95,29 +126,69 @@ _Static_assert(BENDER_NANBOX_TAGBITS == UINT64_C(0xffff800000000000) &&
   (and bits (= (band (bits 0) 0x7f) 0x7f) (>= (bits 1) 0xf0)
        (or (> (bits 1) 0xf0) (some pos? (slice bits 2)))))
 
-(defn- build [plan export]
+(defn- check-polls [sites polls]
+  (need (struct? polls) :machine-sysv-polls)
+  (need (nil? (struct/getproto polls)) :machine-sysv-polls)
+  (need (not (empty? polls)) :machine-sysv-polls)
+  (need (= (length sites) (length polls)) :machine-sysv-polls)
+  # check/check already proved the poll blocks are edge-local and that
+  # removing their outgoing edges breaks every cycle.
+  (need (all (fn [site]
+               (if (= :poll (site :kind))
+                 (= (site :pc) (polls (site :edge)))
+                 false))
+             sites)
+        :machine-sysv-polls))
+
+(defn- build [plan export polls polling]
   (def cfg (plan :cfg))
   (def path (cfg :path))
   (need (= :sysv-x64 (get-in plan [:allocation :target])) :machine-sysv-target)
   (def {:args args :sites sites} (check/check (struct path plan) path))
-  (need (empty? sites) :machine-sysv-safepoint)
+  (if polling
+    (check-polls sites polls)
+    (need (empty? sites) :machine-sysv-safepoint))
   # Recompute liveness and allocation before using any physical registers,
   # offsets or operand moves supplied in the plan.
   (def fresh (live/analyze cfg (contract/budget contract/default-work-limit)))
+  (def points (when polling (values (fresh :points))))
+  (when polling
+    (need (all (fn [point] (empty? (point :gc-roots))) points) :machine-sysv-root))
   (def replay (physical/assign (assoc plan :liveness fresh) :sysv-x64 {} (plan :register-budget)))
   (need (and (= (replay :cfg) cfg) (= (replay :allocation) (plan :allocation)))
         :machine-sysv-physical)
+  (when polling
+    (def homes (get-in replay [:allocation :homes]))
+    (need (all (fn [point]
+                 (all (fn [id] (= :stack (get-in homes [id :kind]))) (point :live-through)))
+               points)
+          :machine-sysv-poll-spill))
   (each block (cfg :blocks)
     (each ins (block :instructions)
       (when (= :const (ins :op))
         (need (not (nan-literal? (get-in ins [:literal :number-bits]))) :machine-sysv-nan-literal))))
-  (def frame (get-in plan [:allocation :stack-bytes]))
+  (def spill-frame (get-in plan [:allocation :stack-bytes]))
+  # Keep the allocator's pre-call alignment and reserve a separate slot
+  # for the private hit/state pointer, which the callback may clobber.
+  (def frame (+ spill-frame (if polling 16 0)))
   (need (<= frame 4096) :machine-sysv-frame)
   (def body (string "L" export "_raw"))
-  (def assembly (asm/emit cfg body args frame fresh))
+  (def assembly (asm/emit cfg body args frame fresh (when polling spill-frame)))
   {:ok true :symbol export :root path :paths [path] :args args :result :number :sites sites
-   :cflags ["-std=c11" #@c/cflags] :c (guarded-unit export body args assembly)
+   :cflags ["-std=c11" #@c/cflags] :c (guarded-unit export body args assembly polling)
    :assembly assembly :frame-bytes frame})
+
+(defn- emit-checked [plan export-name polls polling]
+  (try
+    (do
+      (when polling (need (true? (get plan :ok)) :machine-sysv-polls))
+      (if (true? (get plan :ok))
+        (let [export (or export-name "bender_ssa_sysv")]
+          (need (and (string? export) (<= (length export) 96) (peg/match identifier export))
+                :machine-sysv-symbol)
+          (build plan export polls polling))
+        {:ok false :reason (or (get plan :reason) :machine-sysv-plan)}))
+    ([reason] {:ok false :reason (if (keyword? reason) reason :machine-sysv-input)})))
 
 (defn emit
   `Emit a guarded SysV x86-64 scalar leaf from physical-cfg/plan, target
@@ -136,11 +207,18 @@ _Static_assert(BENDER_NANBOX_TAGBITS == UINT64_C(0xffff800000000000) &&
    the untouched original entry. A hit writes a number and zero polls.
    Both outputs and floating-point status/control are preserved on miss.`
   [plan &opt export-name]
-  (try
-    (if (true? (get plan :ok))
-      (let [export (or export-name "bender_ssa_sysv")]
-        (need (and (string? export) (<= (length export) 96) (peg/match identifier export))
-              :machine-sysv-symbol)
-        (build plan export))
-      {:ok false :reason (or (get plan :reason) :machine-sysv-plan)})
-    ([reason] {:ok false :reason (if (keyword? reason) reason :machine-sysv-input)})))
+  (emit-checked plan export-name nil false))
+
+(defn emit-deferred
+  `Opt into scalar loops with independently verified original edge-to-PC
+   mappings. Use physical-cfg/assign with :sysv-x64 and no frame roots.
+   Calls, recovery and boxed values live across a poll are refused.
+
+   The context callback checks cumulative room without consuming polls,
+   collecting, changing FP state or reentering the VM. The caller commits
+   the returned count once on success. A miss preserves both outputs and
+   floating-point state; replay starts at PC zero. The identity and stack
+   admission requirements of emit still apply, with room for the callback
+   in addition to :frame-bytes.`
+  [plan polls &opt export-name]
+  (emit-checked plan export-name polls true))

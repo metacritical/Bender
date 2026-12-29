@@ -73,11 +73,12 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
                              (get-in plan [:guards :physical :original-function])
                              (get-in plan [:guards :loop :original-function])))
       (when with-reference (need (function? reference) :reference))
-      (def sysv (= :sysv-x64 (get-in plan [:guards :physical :backend])))
+      (def loop-backend (get-in plan [:guards :loop :backend]))
+      (def sysv (= :sysv-x64 (get-in plan [:guards :physical :backend] loop-backend)))
       (def link-flags
         (case (os/which)
           # Apple's compiler driver can select arm64 even from a Rosetta VM.
-          :macos ["-bundle" "-undefined" "dynamic_lookup" #@(if sysv ["-arch" "x86_64"] [])]
+          :macos ["-bundle" "-undefined" "dynamic_lookup" #@(if (= :x64 (os/arch)) ["-arch" "x86_64"] [])]
           :linux ["-shared" "-fPIC" "-Wl,-Bsymbolic-functions"]
           (error :unsupported-host)))
       (need (absolute? build-directory) :build-directory)
@@ -91,7 +92,7 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
             :include-directory)
       (def runner (build-leaf (plan :c) directory include-directory link-flags
                                (or (get-in plan [:guards :physical])
-                                   (= :arm64 (get-in plan [:guards :loop :backend])))
+                                   (has-value? [:arm64 :sysv-x64] loop-backend))
                                sysv checked-stack))
       (def handle @{})
       (put handles handle {:key (plan :key) :runner runner

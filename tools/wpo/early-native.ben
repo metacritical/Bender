@@ -159,7 +159,8 @@
   (def legacy (checked (emitter/emit leaf arity nil polls)))
   (def eliminated (get proof :allocations 0))
   (def required (numeric-demands (leaf :values)))
-  (def physical-option (cond polls "BENDER_WPO_MACHINE_ARM64_LOOPS"
+  (def physical-option (cond polls (if (= :x64 (os/arch)) "BENDER_WPO_MACHINE_SYSV_LOOPS"
+                                     "BENDER_WPO_MACHINE_ARM64_LOOPS")
                              (= :x64 (os/arch)) "BENDER_WPO_MACHINE_SYSV"
                              "BENDER_WPO_MACHINE_ARM64"))
   (def physical
@@ -178,7 +179,7 @@
    :training-identity (get emitted :training-identity)
    :representations (emitted :representations)
    :allocations-eliminated eliminated
-   :guards (cond (and physical polls) (assoc checks :loop (assoc loop-guard :backend :arm64
+   :guards (cond (and physical polls) (assoc checks :loop (assoc loop-guard :backend (physical :backend)
                                                                  :selection (physical :selection)))
                  physical (assoc checks :physical {:original-function true :backend (physical :backend)
                                                    :selection (physical :selection)})
