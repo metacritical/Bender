@@ -9,7 +9,9 @@
     (var i low)
     (while (< i end)
       (def next-i (+ i 1))
-      (put v i (+ bias (v next-i)))
+      # A direct read leaves the latch as the only poll. A callable
+      # receiver can exhaust the strip reservation at the body call.
+      (put v i (+ bias (in v next-i)))
       (set i next-i))
     (set last-i i)
     (++ end)
@@ -24,7 +26,9 @@
     (while (< i high)
       (put v i (+ 1 (v i)))
       # One reaching path to the latch does not carry old i + 1.
-      (set i (if (= i 0) (+ i 2) (+ i 1))))
+      # Keep a single shared latch so the nest itself remains eligible.
+      (when (= i 0) (++ i))
+      (++ i))
     (++ pass))
   pass)
 (s/fdef nested-mixed-step32! :args (s/tuple (s/tvec :s32) number? number?) :ret number?)
