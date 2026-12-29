@@ -197,6 +197,36 @@ vector load available as an integer through compatible arithmetic, indexing
 and stores. It works with inferred, hinted and Spec-selected vectors.
 It defaults off even in production. `--no-wpo` switches it off.
 
+The AI-authored `BENDER_WPO_ARRAY_INDUCTION=1` experiment applies the
+endpoint proof to ordinary arrays. A strict comparison and the update on
+every path to the latch must prove which keys are safe. It checks each
+invariant receiver's length separately, including the upper endpoint for
+reads of `i + 1` or a descending `j`. Integer copies supply the indices.
+The original doubles remain available for comparisons and VM recovery.
+Aliased accesses still reload elements, and stores that require a barrier
+still use the runtime helper. Inner loops check their bounds again on
+each new invocation. This pass defaults off and `--no-wpo` clears it.
+
+To run the linked comparison with Apple Clang and Python 3 on macOS arm64,
+use a clean disposable checkout. The driver cleans before rebuilding.
+The canonical Fannkuch port runs unchanged in all three Bender builds.
+The CSV preserves Native, WPO off/on for this pass, and C in launch order.
+
+```sh
+python3 -B test/wpo-spec-clean.py --array-induction --measure --out ../array-run
+python3 -B bench/wpo_spec_report.py --array-induction ../array-run ../array.csv
+```
+
+The C fixture compares the VM and linked frames with normal and forced
+array barriers. For a separate run with commit probes in both the
+runtime and the linked frame comparison:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 NATIVE_COMMIT_PROBE=1 all
+make NATIVE_EXECUTORS=1 NATIVE_COMMIT_PROBE=1 test-wpo-array-induction
+```
+
 Four further independent, default-off experiments use `--wpo`:
 
 * `BENDER_WPO_F64_FLOW=1` permits direct scalar double reads only for

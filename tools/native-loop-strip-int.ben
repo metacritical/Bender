@@ -123,7 +123,7 @@ static inline __attribute__((always_inline)) int nxls_u32ok_(double x, int64_t *
 
 (def facts lr/facts)
 
-# AI-authored: decline fractional and nonfinite Spec candidates without
+# AI-authored: decline fractional and nonfinite speculative inputs without
 # converting them. Even a loop that executes zero iterations must not set
 # FPSR by converting a fractional key or comparing a signaling NaN.
 (def spec-integral

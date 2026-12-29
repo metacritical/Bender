@@ -23,19 +23,20 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def measure(work, name, verify, indices=False, reuse=False, induction=False, nested=False, shadow=False):
+def measure(work, name, verify, indices=False, reuse=False, induction=False, nested=False, shadow=False,
+            array_induction=False):
     work.mkdir()
     table = name == "k-nucleotide"
     small, large = (1000, 400000) if table else SIZES[name]
     original = GAME / f"{name}.ben"
-    controlled = original if table else work / "typed.ben"
+    controlled = original if table or array_induction else work / "typed.ben"
     nested = nested or shadow
-    switch = "BENDER_WPO_" + ("NESTED_SHADOW" if shadow else
+    switch = "BENDER_WPO_" + ("ARRAY_INDUCTION" if array_induction else "NESTED_SHADOW" if shadow else
                               "VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else
                               "NESTED_INDUCTION" if nested else "INDUCTION" if induction else SWITCHES[name])
     if table:
         write_verified_stdin(work / "input.fa")
-    else:
+    elif not array_induction:
         controlled.write_text(typed_source(name, original.read_text(), hinted=False))
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_", "WPO_"))}
     env.update(LC_ALL="C", BENDER_NO_PROFILE="1", BENDER_PATH=str(ROOT / "lib"),
@@ -45,7 +46,7 @@ def measure(work, name, verify, indices=False, reuse=False, induction=False, nes
     expected = {small: GAME / "expected" / ("knucleotide.1000.out" if table else f"{name}.{small}.out"),
                 large: GAME / "expected/perf" / f"{name}.{large}.out"}
     cc = os.environ.get("CC", "cc")
-    arms = ("native" if table else "ordinary", "off", "on", "c")
+    arms = ("native" if table or array_induction else "ordinary", "off", "on", "c")
     builds = {}
     source = GAME / f"ports/c/{name}.c"
 
@@ -88,6 +89,8 @@ def measure(work, name, verify, indices=False, reuse=False, induction=False, nes
             code = generated.read_text()
             marker = {"fannkuch": "int32_t nxls_raw_", "nbody": "->foreign_nan || !",
                       "k-nucleotide": "if (bender_native_table_get_reuse("}[name]
+            if array_induction:
+                marker = "/* array induction index */"
             if induction or nested:
                 marker = "/* nested s32 induction index */" if nested else "/* s32 induction index */"
                 if shadow:
@@ -121,6 +124,8 @@ def measure(work, name, verify, indices=False, reuse=False, induction=False, nes
                 raise ValueError(f"{name}: probe result differs")
             if table:
                 return result.stderr.splitlines().count(b"wpo-table-reuse committed")
+            if array_induction:
+                return sum(map(int, re.findall(rb"^array-strip: inducted=(\d+)$", result.stderr, re.M)))
             if nested:
                 if shadow:
                     builds["on-probe"]["accesses"] = sum(map(int, re.findall(
@@ -163,7 +168,8 @@ def measure(work, name, verify, indices=False, reuse=False, induction=False, nes
             for rotation in (order, order[::-1]):
                 blocks.append({a: launch(a, large) for a in rotation})
     result = dict(small=small, large=large, builds=builds, checks={n: digest(f) for n, f in expected.items()},
-                  probe="nested shadow entries" if shadow else "nested induction indices" if nested else
+                   probe="array induction accesses" if array_induction else
+                   "nested shadow entries" if shadow else "nested induction indices" if nested else
                   "reused loads" if reuse else "induction indices" if induction else
                   "committed stores" if table else "speculative strip entries", events=events,
                   blocks_ms=blocks, median_ms={a: statistics.median(b[a] for b in blocks) for a in arms}
@@ -183,12 +189,13 @@ def main():
                         help="compare N-body index lowering with F64 flow on in both typed arms")
     special.add_argument("--reuse", action="store_true", help="compare N-body guarded f64 load reuse")
     special.add_argument("--induction", action="store_true", help="compare Fannkuch S32 induction checks")
+    special.add_argument("--array-induction", action="store_true", help="compare ordinary array induction on the canonical Fannkuch source")
     special.add_argument("--nested", action="store_true", help="isolate inner-loop S32 induction")
     special.add_argument("--shadow", action="store_true", help="reuse integral inner-loop endpoints")
     parser.add_argument("--verify-only", action="store_true")
     args = parser.parse_args()
-    if args.indices or args.reuse or args.induction or args.nested or args.shadow:
-        case = "fannkuch" if args.induction or args.nested or args.shadow else "nbody"
+    if args.indices or args.reuse or args.induction or args.nested or args.shadow or args.array_induction:
+        case = "fannkuch" if args.induction or args.nested or args.shadow or args.array_induction else "nbody"
         if args.only and args.only != case:
             parser.error(f"this control only applies to {case}")
         args.only = case
@@ -204,7 +211,8 @@ def main():
                   workloads={})
     for name in ([args.only] if args.only else SWITCHES):
         report["workloads"][name] = measure(out / name, name, args.verify_only,
-                                           args.indices, args.reuse, args.induction, args.nested, args.shadow)
+                                           args.indices, args.reuse, args.induction, args.nested, args.shadow,
+                                           args.array_induction)
         (out / "results.json").write_text(json.dumps(report, indent=2) + "\n")
 
 

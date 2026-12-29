@@ -1,4 +1,4 @@
-"""AI-authored standalone tests for exporting named Spec evidence."""
+"""AI-authored standalone tests for exporting Spec and storage evidence."""
 import contextlib
 import hashlib
 import io
@@ -48,6 +48,71 @@ def records():
         run["panels"][name] = dict(strip="nxls_nx_131_3" if result else "nxls_nx_125_1",
                                    counts=counts, blocks_ms=blocks, median_ms=dict(off=2.5, on=1.25), wins=6)
     return build, run
+
+
+class ArrayInductionReportTest(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        (self.root / "storage").mkdir()
+        build, run = records()
+        build["commands"] = build["commands"][:2] + [
+            ["make", "NATIVE_EXECUTORS=1", "test-wpo-array-induction"],
+            ["make", "NATIVE_EXECUTORS=1", "bench-wpo-storage",
+             'ARGS=--out "$$SPEC_RESULTS/storage" --array-induction']]
+        (self.root / "build.json").write_text(json.dumps(build))
+        times = dict(native=4, off=3, on=2, c=1)
+        blocks = []
+        for i in range(4):
+            order = [list(times)[(i + j) % 4] for j in (0, 1, 3, 2)]
+            for launch in (order, order[::-1]):
+                blocks.append({a: times[a] for a in launch})
+        def digest(path):
+            return hashlib.sha256((ROOT / "bench/benchmarksgame" / path).read_bytes()).hexdigest()
+        self.builds = {}
+        for arm in (*times, "on-probe"):
+            enabled = arm.startswith("on")
+            self.builds[arm] = dict(source=digest("ports/c/fannkuch.c" if arm == "c" else "fannkuch.ben"), sites=int(enabled),
+                native=run["native"]["enabled" if enabled else "disabled"],
+                binary=hashlib.sha256(arm.encode()).hexdigest(),
+                settings={"BENDER_WPO_ARRAY_INDUCTION": str(int(enabled))})
+        self.builds["on-probe"]["settings"].update({"BENDER_WPO_" + name: "1" for name in (
+            "TVEC_BOUNDS", "NEST", "DIRECT", "STATE", "UNBOXED", "RECURSIVE", "SCALAR", "SPEC", "PGO")})
+        self.data = dict(builds=self.builds, small=7, large=10, probe="array induction accesses",
+                         checks={"7": digest("expected/fannkuch.7.out"), "10": digest("expected/perf/fannkuch.10.out")},
+                         events=40, blocks_ms=blocks, median_ms=times, wins=8)
+        self.report = dict(revision=run["revision"], compiler=run["compiler"], sha256=run["sha256"],
+                           workloads={"fannkuch": self.data})
+
+    def write_csv(self):
+        (self.root / "storage/results.json").write_text(json.dumps(self.report))
+        with contextlib.redirect_stdout(io.StringIO()):
+            export(self.root, self.root / "rows.csv", array_induction=True)
+
+    def test_balanced_canonical_rows(self):
+        self.write_csv()
+        rows = (self.root / "rows.csv").read_text().splitlines()
+        self.assertEqual(33, len(rows))
+        self.assertIn(",array-induction-fannkuch,10,1,1,native,", rows[1])
+
+    def test_reject_missing_execution_and_mismatched_controls(self):
+        for record, field, bad in [
+            (self.data, "events", 0), (self.data, "events", True), (self.data, "large", 9),
+            (self.data, "checks", {}), (self.builds["c"], "source", "a" * 64),
+            (self.data, "wins", 7), (self.data, "blocks_ms", self.data["blocks_ms"][::-1]),
+            (self.builds["native"], "source", "f" * 64),
+            (self.builds["on-probe"], "settings", self.builds["on"]["settings"]),
+            (self.builds["on-probe"], "binary", self.builds["on"]["binary"]),
+            (self.builds["on-probe"], "sites", 0), (self.builds["off"], "sites", 1),
+            (self.builds["on"], "native", self.builds["off"]["native"]),
+        ]:
+            with self.subTest(field=field, bad=bad):
+                previous, record[field] = record[field], bad
+                with self.assertRaises(ValueError):
+                    self.write_csv()
+                record[field] = previous
+                self.assertFalse((self.root / "rows.csv").exists())
 
 
 class NamesReportTest(unittest.TestCase):
