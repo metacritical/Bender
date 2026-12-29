@@ -56,7 +56,7 @@ static int aj_parse_feedback(const char *s) {
     if (strncmp(s, aj_feedback_id, 35)) return 0;
     s += 35;
     unsigned count = 0;
-    while (*s) {
+    while (*s != '.') {
         if (*s++ != ':' || count == AJ_PROFILE_MAX) return 0;
         AJFeedback *p = aj_feedback + count++;
         if (!aj_read_hex(&s, 2, &p->kind) || p->kind > 3 ||
@@ -68,6 +68,7 @@ static int aj_parse_feedback(const char *s) {
         for (unsigned i = 0; i + 1 < count; ++i)
             if (!memcmp(aj_feedback + i, p, sizeof(*p))) return 0;
     }
+    if (s[1]) return 0;
     aj_feedback_count = count; /* Publish only a complete, bounded input. */
     return 1;
 }

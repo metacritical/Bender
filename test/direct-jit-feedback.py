@@ -30,7 +30,7 @@ def check(path):
         return p.stderr
 
     training = run(n=512, BENDER_JIT_TRAIN="1")
-    profile, = re.findall(r"^jit-profile: (J1:[0-9a-f]{32}:[0-9a-f:]+)$", training, re.M)
+    profile, = re.findall(r"^jit-profile: (J1:[0-9a-f]{32}:[0-9a-f:]+\.)$", training, re.M)
     assert "compiled=0 entries=0" in run()
     seeded = run(BENDER_JIT_PROFILE=profile)
     assert "compiled=1 entries=4" in seeded and "matches=1 rejected=0" in seeded, seeded
@@ -41,11 +41,11 @@ def check(path):
     changed = path / "different.ben"
     changed.write_text(fixture.read_text().replace("(print total)", '(print (string total))'))
     assert "rejected=1" in run(build("other", changed), BENDER_JIT_PROFILE=profile)
-    for malformed in (profile[:-1], profile + ":", profile + profile[35:],
+    for malformed in (profile[:35], profile[:-1], profile[:-2] + ".", profile + ":", profile[:-1] + profile[35:],
                       profile[:36] + "ff" + profile[38:], "", "J2" + profile[2:]):
         rejected = run(BENDER_JIT_PROFILE=malformed)
         assert "records=0 matches=0 rejected=1" in rejected and "compiled=0 entries=0" in rejected
-    altered = profile[:-1] + ("0" if profile[-1] != "0" else "1")
+    altered = profile[:-2] + ("0" if profile[-2] != "0" else "1") + "."
     assert "matches=0 rejected=0" in run(BENDER_JIT_PROFILE=altered)
     print("PASS JIT feedback: four cold hits; guards, stale, duplicate, truncated and changed records")
 

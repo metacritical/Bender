@@ -104,6 +104,21 @@ decision; check `auto-jit` for actual compilation and entry counts. These
 observations are independent of native WPO profile ranking. A `--no-jit`
 image cannot consume them.
 
+For the AI-authored matched comparison on the same clean build, run:
+
+```sh
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 bench-wpo-jit-modes ARGS="--out ../jit-modes"
+```
+
+Use a fresh output directory. The runner trains on smaller inputs,
+checks held-out results against the VM, and records JIT entries on
+separate runs. Six launch orders compare VM, VM with JIT, VM with
+profile-guided JIT warmup, static native WPO, and trained native WPO
+with the JIT disabled and enabled. A training run with no matching
+observations leaves the corresponding profile-only comparison unscored.
+The `--only` option takes `mandelbrot`, `spectralnorm`, `nbody`,
+`fannkuch` or `update`. Use `--blocks 0` for verification only.
+
 Starting or resuming a fiber does not trigger this automatic tier. A fiber
 can call an eligible function through the usual dispatch and share its compiled
 code with other fibers. The function runs against the current fiber's frame.

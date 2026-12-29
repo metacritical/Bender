@@ -704,7 +704,7 @@ build/bender-native-poll.h: src/include/bender-native-poll.h
 
 build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER) $(BENDER_JIT_HEADERS:src/include/%=build/%) build/bender-native-poll.h $(BENDER_BUILD_MODE_STAMPS)
 	$(RUN) ./$(BENDER_TARGET) tools/patch-header.ben src/include/bender.h $(BENDERCONF_HEADER) $@ $(if $(filter 1,$(NO_JIT)),--no-jit)
-ifeq ($(DIRECT_JIT_LOOPS),1)
+ifeq ($(DIRECT_JIT_LOOPS)$(NATIVE_COMMIT_PROBE),1)
 	{ printf '#ifndef BENDER_JIT_LOOP_PROBE\n#define BENDER_JIT_LOOP_PROBE 1\n#endif\n'; cat $@; } > $@.tmp && mv -f $@.tmp $@
 endif
 ifneq ($(NATIVE_EXECUTORS_OFF),)

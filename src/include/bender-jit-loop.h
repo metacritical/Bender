@@ -34,7 +34,7 @@ static void aj_feedback_dump(void) {
         const AJIndexedPlan *p = aj_indexed_plans + i;
         aj_write_shape(3, p->slots, 0, AJ_INDEXED_DISTANCE, p->words);
     }
-    fputc('\n', stderr);
+    fputs(".\n", stderr);
     funlockfile(stderr);
 }
 #endif
