@@ -246,6 +246,20 @@ The Fannkuch `count-flips` regression checks inference only; the loop in
 that function is outside this helper's scope. On Apple Silicon with Apple
 Clang and Python 3, run `make clean`, `make -j6 NATIVE_EXECUTORS=1 all`,
 then `make NATIVE_EXECUTORS=1 test-wpo-unboxed-length test-install-aot`.
+To exercise the return-only GC hook, use `make NATIVE_EXECUTORS=1 test-native-return-gc`.
+With SBCL and Chez Scheme available, measure in a clean checkout:
+
+```sh
+make NATIVE_EXECUTORS=1 bench-wpo-array-length ARGS="--out ../length-run"
+python3 -B bench/wpo_array_length.py --verify ../length-run --csv ../length.csv
+```
+
+The AI-authored driver isolates three calls per iteration in a boxed caller,
+disabling competing loop and private call paths in every Bender arm.
+It checks both array sizes, mutation and the checksum independently. The
+probe uses the same generated C as the timed image. It must confirm at
+least 594,000 guarded hits out of 600,000 warmup and measured calls.
+These controls are separate from application scores.
 
 The optional [loop-array passes](wpo-spec-progress.md#scheduler-checks-in-call-free-array-loops)
 require `BENDER_WPO_LOOP_ARRAY=1`. `BENDER_WPO_LOOP_FINITE_INDEX=1`
