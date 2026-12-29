@@ -6,11 +6,13 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 import bender_modes
+from clean_builds import OutputBusy, lock_output
 import measure
 import pgo
 import run as panel
@@ -191,7 +193,7 @@ class PanelPGO(unittest.TestCase):
         data.mkdir()
         output = '1.23' if comparator == 'numeric' else name
         for size in ('check', 'bench'):
-            (data / f'fixture-{size}.out').write_text(output + '\n')
+            (data / f'fixture-{size}.out').write_bytes((output + '\n').encode('utf-8'))
         self.man['benchmarks'][name] = {
             'check': ['fixture', 'check'], 'bench': ['fixture', 'bench'], 'cmp': comparator,
             'expected': {size: str(data / f'fixture-{size}.out') for size in ('check', 'bench')},
@@ -305,6 +307,20 @@ class PanelPGO(unittest.TestCase):
         self.suite.expand_bender(man)
         pgo_entries = [e['benchmark'] for e in man['entries'] if e['lang'] == bender_modes.PGO]
         self.assertCountEqual(pgo_entries, expected)
+
+
+class LivePrerequisites(unittest.TestCase):
+    def test_output_lock_fails_closed_without_flock(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(sys.modules, {'fcntl': None}):
+            with self.assertRaisesRegex(OutputBusy, r'POSIX fcntl\.flock'), lock_output(tmp):
+                self.fail('entered the output directory without a lock')
+            self.assertFalse((Path(tmp) / '.panel.lock').exists())
+
+    def test_measurement_requires_wait4_before_launch(self):
+        with patch.object(measure, 'os', object()), patch.object(measure, 'spin') as spin:
+            with self.assertRaisesRegex(OSError, 'POSIX wait4'):
+                measure.run_once(['unused'], {}, None)
+            spin.assert_not_called()
 
 
 if __name__ == '__main__':
