@@ -236,6 +236,42 @@
          (assoc calls-only :calls {[[] call-id] {:attempts 3 :returns 4}}))
 (refused :profile-weight-inconsistent call-batch
          (assoc calls-only :blocks {[[] 0] 3} :calls {[[] call-id] {:returns 4}}))
+
+# Each outgoing traversal ran every call in the block to normal completion.
+(def [_ branch-call-batch] (capture '(fn [f x] (def y (f x)) (if y 1 2))))
+(def branch-call (find-row branch-call-batch [0] :call))
+(assert (= 0 (branch-call :block)))
+(def branch-call-site [[0] (branch-call :id)])
+(def branch-call-profile
+  (assoc (packet branch-call-batch) :blocks {[[0] 0] 10} :edges {[[0] 0 1] 10}))
+(refused :profile-weight-inconsistent branch-call-batch
+         (assoc branch-call-profile :calls {branch-call-site {:attempts 0 :returns 0}}))
+(options branch-call-batch
+         (assoc branch-call-profile :calls {branch-call-site {:attempts 10 :returns 10}}))
+(def split-edge-profile
+  (assoc (dissoc branch-call-profile :blocks) :edges {[[0] 0 1] 6 [[0] 0 2] 4}))
+(each counts [{:attempts 9} {:returns 9} {:attempts 10 :returns 9}]
+  (refused :profile-weight-inconsistent branch-call-batch
+           (assoc split-edge-profile :calls {branch-call-site counts})))
+(each counts [{:attempts 10} {:returns 10}]
+  (options branch-call-batch (assoc split-edge-profile :calls {branch-call-site counts})))
+
+# Later calls cannot run more often than earlier calls in the same block,
+# including when an intermediate site or an individual count was omitted.
+(def [_ sequential-batch]
+  (capture '(fn [f g h x] (def a (f x)) (def b (g a)) (h b))))
+(def sequential-graph (find |(= [0] ($ :path)) sequential-batch))
+(def sequential-calls (filter |(= :call ($ :op)) (sequential-graph :values)))
+(assert (= [0 0 0] (tuple #@(map |($ :block) sequential-calls))))
+(def [first-site middle-site last-site] (map |[[0] ($ :id)] sequential-calls))
+(def sequential-profile (packet sequential-batch))
+(each calls [{first-site {:returns 7} last-site {:attempts 8}}
+             {first-site {:attempts 7} last-site {:returns 8}}
+             {first-site {:attempts 8} middle-site {:returns 7} last-site {:attempts 8}}]
+  (refused :profile-weight-inconsistent sequential-batch (assoc sequential-profile :calls calls)))
+(options sequential-batch
+         (assoc sequential-profile :calls {first-site {:returns 8} last-site {:attempts 8 :returns 7}}))
+
 (each observed [-1 0.5 math/inf math/nan "3"]
   (refused :profile-weight-count call-batch (assoc calls-only :blocks {[[] 0] observed})))
 (refused :profile-weight-overflow call-batch

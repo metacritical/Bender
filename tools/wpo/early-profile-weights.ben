@@ -176,25 +176,35 @@
     (check-count traversals)
     (each [totals endpoint] [[incoming to] [outgoing from]]
       (def block [path endpoint])
+      (def total (+ (get totals block 0) traversals))
       (when-let [visits (blocks block)]
-        (def total (+ (get totals block 0) traversals))
-        (need (<= total visits) :profile-weight-inconsistent)
-        (put totals block total))))
+        (need (<= total visits) :profile-weight-inconsistent))
+      (put totals block total)))
+  (def call-rows @{})
   (eachp [site counts] calls
     (def graph (check-site graphs site 2 spend))
     (def rows (graph :rows))
-    (def id (site 1))
+    (def [path id] site)
     (need (and (natural? id (dec (length rows))) (= :call ((rows id) :op)))
           :profile-weight-site)
     (need (and (plain? counts) (<= 1 (length counts) 2)
                (all call-keys (keys counts))) :profile-weight-call)
     (each observed (values counts) (check-count observed))
-    (def attempts (counts :attempts))
-    (def returns (counts :returns))
-    (def visits (blocks [(site 0) ((rows id) :block)]))
-    (need (and (<= (or returns 0) (or attempts max-count))
-               (<= (or attempts 0) (or visits max-count))
-               (<= (or returns 0) (or visits max-count))) :profile-weight-inconsistent)))
+    (put call-rows path rows))
+  (eachp [path rows] call-rows
+    (spend (length rows))
+    (def call-limits @{})
+    # Verified SSA rows are in execution order within each block. An
+    # omitted count leaves the previous upper bound in force.
+    (each row rows
+      (when-let [counts (calls [path (row :id)])]
+        (def block (row :block))
+        (def site [path block])
+        (def limit (get call-limits block (get blocks site max-count)))
+        (def attempts (get counts :attempts limit))
+        (def returns (get counts :returns attempts))
+        (need (<= (get outgoing site 0) returns attempts limit) :profile-weight-inconsistent)
+        (put call-limits block returns)))))
 
 (defn- operand-weights [graphs blocks edges calls options spend]
   (def weights @{})
@@ -232,7 +242,10 @@
              :calls {[path call-id] {:attempts n :returns n}}}.
    Any observation dictionary and either individual call count may be
    omitted. Counts must be exact integers 0..max-count in one population;
-   overlapping observed counts must respect block visits and call attempts.
+   each block's incoming edge total, outgoing edge total, and individual
+   call counts cannot exceed its observed visits. Later call attempts cannot
+   exceed earlier returns in the same block, and each call's returns and
+   attempts must be at least its block's observed outgoing edge total.
    An explicit zero sets a zero cost. Missing observations retain unit
    weight; block counts never fill missing phi edges or call counts. A
    return operand uses its own block's count. Call operand indices include
