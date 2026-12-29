@@ -137,7 +137,7 @@
                (not (has-value? outgoing (test :id))))
       condition)))
 
-(defn- branch [line ins block-label following condition]
+(defn- branch [line ins block-label following condition polling]
   (def [yes no] (ins :targets))
   (when condition
     (if (= following yes)
@@ -149,20 +149,50 @@
     (def p (ins :scalar))
     (reload line p)
     (def test (string "%" (get-in p [:inputs 0])))
+    (def false-fallthrough (if polling (= following no) false))
+    (def false-target (if false-fallthrough "2f" (block-label no)))
     # Test tag families, including noncanonical payloads. Numeric zero is
     # truthy; for booleans only the low payload bit determines truthiness.
     (mov line test "%rsi")
     (line "shrq $47, %rsi")
     (line "cmpl $0x1fff1, %esi")
-    (line "je " (block-label no))
+    (line "je " false-target)
     (line "cmpl $0x1fff2, %esi")
     (line "jne 1f")
     (line "testq $1, " test)
-    (line "jz " (block-label no))
-    (line "1:"))
+    (line "jz " false-target)
+    (line "1:")
+    (when false-fallthrough
+      (line "jmp " (block-label yes))
+      (line "2:")
+      (break nil)))
   (unless (= following yes) (line "jmp " (block-label yes))))
 
-(defn emit [cfg name args frame liveness]
+(defn- layout [cfg]
+  # Place whole blocks in traces. Hints only choose a successor's
+  # position; original successor IDs and edge transfers are unchanged.
+  # Keep this opt-in layout gensym-neutral when the module is loaded.
+  (def order (cfg :order))
+  (def hints (get cfg :branch-hints {}))
+  (when (empty? hints) (break order))
+  (def placed @{})
+  (def result @[])
+  (var position 0)
+  (while (< position (length order))
+    (var id (order position))
+    (while (if id (not (placed id)) false)
+      (put placed id true)
+      (array/push result id)
+      (def successors (get-in cfg [:blocks id :succ]))
+      (def hint (get hints id))
+      (set id (cond
+                (= 1 (length successors)) (first successors)
+                (= 2 (length successors))
+                (cond (true? hint) (successors 0) (false? hint) (successors 1)))))
+    (++ position))
+  result)
+
+(defn emit [cfg name args frame liveness &opt state-offset]
   (def text @"")
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
   (defn line [& pieces] (out "\t" #@pieces))
@@ -175,7 +205,8 @@
   (out ".cfi_startproc")
   (line "subq $" frame ", %rsp")
   (out ".cfi_def_cfa_offset " (+ frame 8))
-  (def order (cfg :order))
+  (when state-offset (mov line "%rdi" (address state-offset)))
+  (def order (if state-offset (layout cfg) (cfg :order)))
   (eachp [position id] order
     (def following (get order (inc position)))
     (out (block-label id) ":")
@@ -187,9 +218,18 @@
         :parallel-copy (simultaneous line miss (ins :parallel))
         :return
         (do (mov line (operand (get-in ins [:before 0 :from])) "%xmm0")
+            (when state-offset (mov line (address state-offset) "%rdi"))
             (line "movl $1, (%rdi)")
             (line "jmp " exit))
-        :branch (branch line ins block-label following condition)
+        :poll
+        (do (unless state-offset (error :machine-sysv-safepoint))
+            # All values live across this call already have spill homes.
+            # The state pointer lives in its own slot, outside that area.
+            (mov line (address state-offset) "%rdi")
+            (line "callq *8(%rdi)")
+            (line "testl %eax, %eax")
+            (line "jz " miss))
+        :branch (branch line ins block-label following condition state-offset)
         :jump (unless (= following ((ins :targets) 0))
                 (line "jmp " (block-label ((ins :targets) 0))))
         (scalar line miss ins (and condition (= index (- (length instructions) 2)))))))
