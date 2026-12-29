@@ -98,14 +98,16 @@
 (def probe-prefix ``
 #include <bender.h>
 #include <bender-native-frame.h>
+#include <bender-native-v2.h>
 #include <assert.h>
 #include <fenv.h>
 
 enum {
     HIT, NUMERIC_MISS, FINAL_POLL_MISS, CALL_POLL_MISS,
-    NEAR_PRESSURE, LATE_PRESSURE, GC_DUE
+    NEAR_PRESSURE, LATE_PRESSURE, GC_DUE, SHORT_NATIVE_STACK, LATE_OVERFLOW, V2_ACTIVE
 };
 static int mode, requested, consumed;
+static int allocation_stats = -1;
 /* Test-only mutable view of the current VM's otherwise read-only counters. */
 static size_t *pressure, near_limit;
 
@@ -133,6 +135,7 @@ static int probe_room(int32_t count) {
     if (requested == 1) return mode != CALL_POLL_MISS;
 #endif
     if (mode == LATE_PRESSURE) *pressure = near_limit;
+    if (mode == LATE_OVERFLOW) bender_current_fiber()->stack_overflowed = 1;
     return mode != FINAL_POLL_MISS;
 }
 
@@ -141,17 +144,70 @@ static void probe_consume(int32_t count) {
     consumed = count;
 }
 
+static int probe_stack_room(BenderFiber *f, uintptr_t sp, size_t bytes) {
+    assert(bytes >= 32u * 1024u);
+    return bender_native_machine_stack_room(f, sp, mode == SHORT_NATIVE_STACK ? SIZE_MAX : bytes);
+}
+
 #define bender_native_poll_room probe_room
 #define bender_native_poll_consume probe_consume
+#define bender_native_machine_stack_room probe_stack_room
 #define bender_ssa_leaf probe_leaf
 ``)
 
 (def probe-suffix ``
 #undef bender_ssa_leaf
+
+static uint32_t unrelated_executor(BenderNativeInvocationV2 *inv, BenderNativeExitV2 *exit) {
+    (void)inv;
+    (void)exit;
+    assert(0 && "the unrelated function must not run");
+    return 1;
+}
+
+static Bender attach_unrelated(void) {
+    const uint64_t mask = 1, captures = 0;
+    BenderFuncDef *def = bender_funcdef_alloc();
+    def->bytecode = bender_malloc(sizeof(uint32_t));
+    assert(def->bytecode);
+    def->bytecode[0] = JOP_RETURN_NIL;
+    def->bytecode_length = 1;
+    def->slotcount = 2;
+    def->max_arity = 0;
+    BenderFunction *fn = bender_thunk(def);
+    const Bender box = bender_wrap_function(fn);
+    bender_gcroot(box);
+    const BenderNativeCodeV2 code = {
+        .abi = BENDER_NATIVE_V2_ABI, .size = sizeof code,
+        .capabilities = BENDER_NATIVE_V2_BOUND_POLL | BENDER_NATIVE_V2_PRIVATE,
+        .words = def->bytecode, .length = 1, .slotcount = 2,
+        .region_mask = &mask, .known_capture_mask = &captures, .region_mask_words = 1,
+        .execute = unrelated_executor
+    };
+    uint64_t id;
+    assert(bender_native_register_v2(fn, &code, &id) == BENDER_NATIVE_V2_OK && id);
+    return box;
+}
+
 BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
     assert(argc == 5);
     mode = bender_unwrap_integer(argv[4]);
     requested = consumed = 0;
+    const Bender unrelated = mode == V2_ACTIVE ? attach_unrelated() : bender_wrap_nil();
+    bender_native_work_counters(1);
+    if (allocation_stats < 0) {
+        /* Calibrate against a real allocation outside every measured attempt.
+           An installed header does not report whether the runtime counts it. */
+        assert(mode == HIT);
+        const uint64_t count = bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS);
+        const uint64_t bytes = bender_native_stat(BENDER_NATIVE_STAT_ALLOC_BYTES);
+        (void)bender_thunk(bender_unwrap_function(argv[0])->def->defs[0]);
+        const uint64_t births = bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS) - count;
+        assert(births <= 1);
+        assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOC_BYTES) - bytes ==
+               births * sizeof(BenderFunction));
+        allocation_stats = births != 0;
+    }
     fenv_t saved;
     assert(!fegetenv(&saved));
     assert(!feclearexcept(FE_ALL_EXCEPT));
@@ -180,7 +236,6 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
         *pressure = major;
         assert(bender_native_gc_due());
     }
-    bender_native_work_counters(1);
     const uint64_t count = bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS);
     const uint64_t bytes = bender_native_stat(BENDER_NATIVE_STAT_ALLOC_BYTES);
     const uint64_t majors = bender_native_stat(BENDER_NATIVE_STAT_GC_MAJOR);
@@ -189,18 +244,23 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
     Bender result = bender_wrap_nil();
     int hit = probe_leaf(argc - 1, argv, &result);
     assert(hit == (mode == HIT) && consumed == hit);
+    const int reached_final = mode == HIT || mode == FINAL_POLL_MISS ||
+                              mode == LATE_PRESSURE || mode == LATE_OVERFLOW;
 #ifdef TEST_BRANCH_VIEW
-    assert(requested == (mode == HIT || mode == FINAL_POLL_MISS || mode == LATE_PRESSURE));
+    assert(requested == reached_final);
 #else
-    assert(requested == (mode == HIT || mode == FINAL_POLL_MISS || mode == LATE_PRESSURE ? 2 :
-                         mode == NEAR_PRESSURE || mode == GC_DUE ? 0 : 1));
+    assert(requested == (reached_final ? 2 : mode == NUMERIC_MISS || mode == CALL_POLL_MISS));
 #endif
-    assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS) - count == 2u * hit);
-    assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOC_BYTES) - bytes == 2u * hit * sizeof(BenderFunction));
+    assert(fiber->stack_overflowed == (mode == LATE_OVERFLOW));
+    if (mode == LATE_OVERFLOW) fiber->stack_overflowed = 0;
+    if (allocation_stats) {
+        assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS) - count == 2u * hit);
+        assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOC_BYTES) - bytes == 2u * hit * sizeof(BenderFunction));
+    }
     assert(bender_native_stat(BENDER_NATIVE_STAT_GC_MAJOR) == majors);
     assert(bender_native_stat(BENDER_NATIVE_STAT_GC_MINOR) == minors);
     assert(bender_native_stat(BENDER_NATIVE_STAT_GC_FIBER_MINOR) == scoped);
-    if (mode >= NEAR_PRESSURE) {
+    if (mode == NEAR_PRESSURE || mode == LATE_PRESSURE || mode == GC_DUE) {
         assert(*pressure == (mode == GC_DUE ? major :
                              mode == NEAR_PRESSURE ? entry_limit : near_limit));
         *pressure = saved_pressure;
@@ -209,6 +269,7 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
     }
     pressure = NULL;
     bender_native_work_counters(0);
+    if (mode == V2_ACTIVE) bender_gcunroot(unrelated);
     if (hit) {
         assert((fetestexcept(FE_ALL_EXCEPT) & before) == before);
         assert(!!fetestexcept(FE_INEXACT) == !!bender_truthy(argv[1]));
@@ -271,20 +332,6 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
         (each flag [true false]
           (assert (= miss (live/invoke stale (on :key) [flag 1 7]))))))
 
-    (when require-hit
-      (def probe (assoc on :c (string (if (selection :poll-view) "#define TEST_BRANCH_VIEW 1\n" "")
-                                      probe-prefix "\n" (on :c) "\n" probe-suffix)))
-      (def handle (install "poll-and-fp" probe oracle))
-      (defer (live/invalidate handle)
-        (each [flag den mode] [[true 7 0] [false 7 0] [true 3 1] [true 7 2]
-                              [true 7 3] [true 7 4] [true 7 5] [true 7 6]]
-          (gccollect)
-          (warm-stack 64)
-          (def attempt (live/invoke handle (on :key) [flag 1 den mode]))
-          (if (zero? mode)
-            (assert (and (attempt :ok) (= (bits (oracle flag 1 den)) (bits (attempt :result)))))
-            (assert (= miss attempt))))))
-
     (def current (with-option "1" |(tier/open-tier source [] [] 0 (directory "tier") headers)))
     (defer ((current :invalidate))
       (assert (= :guarded-global-branch-calls (get-in current [:selection :planner])))
@@ -307,7 +354,26 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
       (timeslice true)
       (assert (= 3 ((current :invoke) [false 1 3])))
       (assert (= (after-hit :native) (((current :stats)) :native)))
-      (assert (= (inc (after-hit :misses)) (((current :stats)) :misses))))))
+      (assert (= (inc (after-hit :misses)) (((current :stats)) :misses))))
+
+    (when require-hit
+      (timeslice false)
+      (def probe (assoc on :c (string (if (selection :poll-view) "#define TEST_BRANCH_VIEW 1\n" "")
+                                      probe-prefix "\n" (on :c) "\n" probe-suffix)))
+      (def handle (install "entry-and-commit" probe oracle))
+      (defer (live/invalidate handle)
+        # Register V2 last: its frame bookkeeping can outlive the test call.
+        (each [flag den mode] [[true 7 0] [false 7 0] [true 3 1] [true 7 2]
+                              [true 7 3] [true 7 4] [true 7 5] [true 7 6]
+                              [true 7 7] [true 7 8] [true 7 9]]
+          (gccollect)
+          (warm-stack 64)
+          (def attempt (live/invoke handle (on :key) [flag 1 den mode]))
+          (if (zero? mode)
+            (assert (and (attempt :ok) (= (bits (oracle flag 1 den)) (bits (attempt :result)))))
+            (assert (= miss attempt))))
+        (gccollect)
+        (gccollect)))))
 
 (def headers (os/getenv "BENDER_MACHINE_BUILD"))
 (def timeslice (get-in root-env ['ev/timeslice :value]))

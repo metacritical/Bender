@@ -61,25 +61,10 @@ static int ssa_branch_poll_room(void *user, int32_t count) {
     return bender_native_poll_room(count);
 }
 
-BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
-    if (argc != SSA_BRANCH_ARITY + 1 || !argv || !out ||
-        !bender_checktype(argv[0], BENDER_FUNCTION)) return 0;
-    const BenderFunction *caller = bender_unwrap_function(argv[0]);
+/* Keep the scratch frame and all machine work below the stack check. */
+static __attribute__((noinline)) int ssa_branch_attempt(
+        BenderFiber *f, const BenderFunction *caller, const Bender *argv, Bender *out) {
     const BenderFuncDef *def = caller->def;
-    if ((caller->gc.flags & BENDER_FUNCFLAG_TRACE) || !ssa_branch_caller_ok(def) ||
-        !def->defs || def->defs[0] == def->defs[1] ||
-        !ssa_branch_left_ok(def->defs[0]) || !ssa_branch_right_ok(def->defs[1])) return 0;
-
-    BenderFiber *f = bender_current_fiber();
-    if (!(bender_native_s1a & 1) || !(bender_native_s1b & 1) ||
-        bender_native_registry_count() || !bender_native_machine_enter_ok(f) ||
-        !bender_native_branch_room(f)) return 0;
-    int32_t child_slots = def->defs[0]->slotcount > def->defs[1]->slotcount
-                        ? def->defs[0]->slotcount : def->defs[1]->slotcount;
-    /* Slots cover either child's fixed argument pushes and its complete frame. */
-    int64_t end = (int64_t)f->stackstart + def->slotcount + child_slots + 2 * BENDER_FRAME_SIZE;
-    if (f->maxstack < end || f->capacity < end || !ssa_machine_fp_ok()) return 0;
-
     /* argv[0] roots both definitions. These allocation-free, identity-only
        tokens stay on the C stack and never escape into VM state or helpers. */
     BenderFunction left = {.def = def->defs[0]}, right = {.def = def->defs[1]};
@@ -107,6 +92,38 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
     bender_native_poll_consume(polls);
     *out = bender_wrap_number(result);
     return 1;
+}
+
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    if (argc != SSA_BRANCH_ARITY + 1 || !argv || !out ||
+        !bender_checktype(argv[0], BENDER_FUNCTION)) return 0;
+    BenderFiber *f = bender_current_fiber();
+    uintptr_t sp;
+#if defined(__aarch64__)
+    __asm__ volatile("mov %0, sp" : "=r"(sp));
+#else
+    __asm__ volatile("mov %%rsp, %0" : "=r"(sp));
+#endif
+    /* This path has two machine bodies at most. The loader caps generated
+       frames at 2 KiB; reserve 32 KiB of already committed stack for them,
+       the adapter, ABI red zone and bounded runtime/fenv/allocator calls.
+       An SP outside a known fiber mapping cannot satisfy this check. */
+    if (!bender_native_machine_stack_room(f, sp, 32u * 1024u)) return 0;
+
+    const BenderFunction *caller = bender_unwrap_function(argv[0]);
+    const BenderFuncDef *def = caller->def;
+    if ((caller->gc.flags & BENDER_FUNCFLAG_TRACE) || !ssa_branch_caller_ok(def) ||
+        !def->defs || def->defs[0] == def->defs[1] ||
+        !ssa_branch_left_ok(def->defs[0]) || !ssa_branch_right_ok(def->defs[1])) return 0;
+    if (!(bender_native_s1a & 1) || !(bender_native_s1b & 1) ||
+        bender_native_registry_count() || !bender_native_machine_enter_ok(f) ||
+        !bender_native_branch_room(f)) return 0;
+    int32_t child_slots = def->defs[0]->slotcount > def->defs[1]->slotcount
+                        ? def->defs[0]->slotcount : def->defs[1]->slotcount;
+    /* Slots cover either child's fixed argument pushes and its complete frame. */
+    int64_t end = (int64_t)f->stackstart + def->slotcount + child_slots + 2 * BENDER_FRAME_SIZE;
+    if (f->maxstack < end || f->capacity < end || !ssa_machine_fp_ok()) return 0;
+    return ssa_branch_attempt(f, caller, argv, out);
 }
 #else
 BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {

@@ -7,8 +7,9 @@
 #include "gc_internal.h"
 #include "vm_gc_gate_impl.h"
 #endif
+/* Debug funcframe can refresh/reallocate an otherwise sufficient VM stack. */
 #if defined(BENDER_NATIVE_EXECUTORS) && !BENDER_NURSERY_PAGES && \
-        !BENDER_GC_PRESSURE_ORACLE && !defined(BENDER_NATIVE_V2_TEST)
+        !BENDER_GC_PRESSURE_ORACLE && !defined(BENDER_NATIVE_V2_TEST) && !defined(BENDER_DEBUG)
 #define BENDER_BRANCH_COMMIT_SUPPORTED 1
 
 static int branch_below_limit(size_t pressure, size_t limit, size_t margin) {
@@ -19,7 +20,10 @@ static int branch_below_limit(size_t pressure, size_t limit, size_t margin) {
 BENDER_API int bender_native_branch_room(BenderFiber *f) {
 #ifdef BENDER_BRANCH_COMMIT_SUPPORTED
     BenderVM *vm = &bender_vm;
-    if (!f || f != vm->fiber || f->proc || f->heap_strict ||
+    /* Even an unrelated attachment enables argument/frame hooks. A frame
+     * record can still need retiring once the last attachment disappears. */
+    if (NV2_FRAME_ENABLED() || nv2_count_load(&nv2_frame_total)) return 0;
+    if (!f || f != vm->fiber || f->proc || f->heap_strict || f->stack_overflowed ||
             vm->gc_alloc_ctx || vm->work_sites || vm_gc_due_at(vm, f)) return 0;
 
     /* A new young cursor can sync every old cursor of this fiber. Budget
@@ -68,6 +72,7 @@ BENDER_API int bender_native_branch_commit(BenderFiber *f, const BenderFuncDef *
         * proves that this real checkpoint cannot collect: without the
          * original frames, an invariant failure is fatal, never a retry. */
         (void)bender_thunk(d->defs[i]);
+        bender_assert(!f->stack_overflowed, "branch closure exceeded its native stack budget");
         bender_assert(!vm_gc_due_at(&bender_vm, f), "branch closure exceeded its GC budget");
         bender_native_maybe_collect();
     }
