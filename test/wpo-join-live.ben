@@ -1,0 +1,116 @@
+# AI-authored same-VM pair-join regression. Pass the absolute build include path.
+# Requires a live machine-C host and an executor-enabled VM. Run with
+# BENDER_NO_PROFILE=1 and --no-jit so the reference executes in the VM.
+(import ../tools/wpo/early-plan :as plan)
+(import ../tools/wpo/early-live :as live)
+
+(def include-directory (or (get (dyn *args*) 1) (os/realpath "build")))
+(def option "BENDER_WPO_PAIR_JOINS")
+(def source "(fn [flag x y] (def p (if flag [(+ x 1) (* y 2)] [(- x 1) (* y 3)])) (- (get p 0) (get p 1)))")
+(def variant (string/replace "(- x 1)" "(* x -1)" (string/replace "(+ x 1)" "(/ x 3)" source)))
+(def escapes (string/replace "(- (get p 0) (get p 1))" "(- (get p 0) (get p 1)) p" source))
+
+(defn build [text setting]
+  (def previous (os/getenv option))
+  (defer (os/setenv option previous)
+    (os/setenv option setting)
+    (plan/build text [] [])))
+
+(defn assert-refused [artifact]
+  (assert (and (not (artifact :ok)) (function? (artifact :reference))
+               (nil? (artifact :c)) (nil? (artifact :key)))
+          (string/format "expected refusal with VM reference: %q" (artifact :reason))))
+
+(defn join-plan [text]
+  (def artifact (build text "1"))
+  (assert (artifact :ok) (string/format "pair join plan refused: %q" (artifact :reason)))
+  (def contract (get-in artifact [:guards :pair-joins]))
+  (assert (true? (contract :original-function)))
+  (assert (= :machine-c (contract :backend)))
+  (assert (= 2 (artifact :allocations-eliminated) (length (artifact :recovery))))
+  (assert (= 0 (artifact :fallback-pc)))
+  (assert (= {:mode :restart :arguments :original-boxed :pc 0} (artifact :materialization)))
+  (each setting [nil "0" "true"]
+    (def refused (build text setting))
+    (assert-refused refused)
+    (assert (deep= (disasm (artifact :reference)) (disasm (refused :reference)))
+            "the opt-in preserves original VM bytecode"))
+  artifact)
+
+(def first-plan (join-plan source))
+(def second-plan (join-plan variant))
+(def escaped (build escapes "1"))
+(assert-refused escaped)
+(def vm-escaped ((escaped :reference)))
+(assert (= [[9 4] [7 6]] [(vm-escaped true 8 2) (vm-escaped false 8 2)]))
+
+(defn bits [x] (string (buffer/push-float64 @"" :be x)))
+(defn warm-stack [n] (if (zero? n) 0 (inc (warm-stack (dec n)))))
+(def guard-miss {:ok false :reason :guard})
+(def sample [true 8 2])
+(def samples
+  [[true 8 2] [false 8 2] [nil 8 2] [0 8 2] [:enabled 8 2]
+   # The variant produces negative zero in both arms for these inputs.
+   [true -0.0 0.0] [false 0.0 0.0]
+   # Cancellation of the first field exposes a subnormal in the base source.
+   [true -1 0x1p-1074] [false 1 -0x1p-1074]
+   [true 0x1p-1074 -0x1p-1074] [false -0x1p-1074 0x1p-1074]])
+
+(defn exercise [artifact other-plan directory]
+  (var reference ((artifact :reference)))
+  (def key (artifact :key))
+  (assert (= :reference ((live/install artifact directory include-directory) :reason)))
+  (def installed (live/install artifact directory include-directory reference))
+  (assert (installed :ok) (string/format "pair join install failed: %q" installed))
+  (assert (= 0 (installed :fallback-pc)))
+  (def handle (installed :handle))
+  (defn invoke [args] (live/invoke handle key args))
+  (defn assert-hit [args expected]
+    (gccollect)
+    (warm-stack 64)
+    (def hit (invoke args))
+    (assert (and (hit :ok) (= (bits expected) (bits (hit :result))))
+            (string/format "pair join mismatch: args=%q VM=%q native=%q" args expected hit)))
+  (defer (live/invalidate handle)
+    (each args samples (assert-hit args (apply reference args)))
+    (each args [[true :wrong 2] [false 8 :wrong] [true 8] [true 8 2 0]]
+      (assert (= guard-miss (invoke args))))
+
+    (def expected (apply reference sample))
+    (def other ((other-plan :reference)))
+    (assert (not= expected (apply other sample)))
+    (def wrong (live/install artifact directory include-directory other))
+    (assert (wrong :ok) (wrong :reason))
+    (defer (live/invalidate (wrong :handle))
+      (assert (= guard-miss (live/invoke (wrong :handle) key sample))))
+
+    (def task (fiber/new (fn [] (apply reference sample)) :d))
+    (debug/fbreak reference 0)
+    (defer (debug/unfbreak reference 0)
+      (assert (= guard-miss (invoke sample)) "the original entry word has changed")
+      (resume task)
+      (assert (= :debug (fiber/status task)))
+      (assert (= 0 (get-in (debug/stack task) [0 :pc]))))
+    (assert (= (bits expected) (bits (resume task))))
+
+    # The handle must keep the original closure usable across collection.
+    (set reference nil)
+    (assert-hit sample expected)
+    (live/invalidate handle)
+    (assert (= {:ok false :reason :invalidated} (invoke sample)))))
+
+(def root
+  (with [output (file/temp)]
+    (def template (string (or (os/getenv "TMPDIR") "/tmp") "/bender-wpo-join-live.XXXXXXXX"))
+    (assert (= 0 (os/execute ["/usr/bin/mktemp" "-d" template] :e {:out output})))
+    (file/seek output :set)
+    (string/trimr (string (file/read output :all)) "\n")))
+
+(defer (assert (= 0 (os/execute ["/bin/rm" "-rf" root])))
+  (def previous-timeslice (ev/timeslice))
+  (defer (ev/timeslice previous-timeslice)
+    (ev/timeslice false)
+    (exercise first-plan second-plan root)
+    (exercise second-plan first-plan root)))
+
+(print "Live pair-join machine C checks passed")
