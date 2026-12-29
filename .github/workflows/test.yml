@@ -111,6 +111,9 @@ jobs:
         uses: actions/checkout@master
       - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@v1
+      - name: Compile the public Win64 fiber context header
+        shell: cmd
+        run: cl /nologo /Zs /Isrc\include /Isrc\conf test\c\windows-fiber-context.c
       - name: Build the project
         shell: cmd
         run: build_win
