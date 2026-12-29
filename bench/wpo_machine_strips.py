@@ -22,7 +22,20 @@ PAIRS = 8
 # and their independent output fixtures come from the canonical Game runner.
 SIZES = {"nbody": 110_000, "mandelbrot": 768, "spectralnorm": 512}
 LARGE = {"nbody": 900_000, "mandelbrot": 1536, "spectralnorm": 1792}
-REQUIRED = {"nbody": {"advance"}, "mandelbrot": {"mandel-iter"}, "spectralnorm": {"Au", "Atu"}}
+REQUIRED = {
+    "nbody": ("strip_ops", {"advance"}),
+    "mandelbrot": ("helper_ops", {"mandel-iter"}),
+    "spectralnorm": ("strip_ops", {"Au", "Atu"}),
+}
+ARITHMETIC_OPS = {
+    f"JOP_{op}{suffix}"
+    for op in ("ADD", "SUBTRACT", "MULTIPLY", "DIVIDE")
+    for suffix in ("", "_IMMEDIATE", "_NUM")
+}
+RETURN_OPS = {"JOP_RETURN", "JOP_RETURN_NIL", "JOP_TAILCALL"}
+OPCODES = tuple(re.findall(
+    r"X\((JOP_\w+)\)", (ROOT / "src/core/vm_op_labels.h").read_text(),
+))
 FORCED = {"BENDER_NATIVE_FORCE_DEOPT": "1", "BENDER_NATIVE_NO_CONTINUATION": "1"}
 
 
@@ -55,7 +68,35 @@ def selected_strips(log):
     ])
 
 
-def probe_receipt(path, plan, workload):
+def probe_plan(plan, log, generated):
+    """Bind planned PCs to unique logged definitions and their emitted bytecode."""
+    ids_by_name = {}
+    for ident, name in re.findall(rb"^def (\d+) (\S+) arity \S+ slots \S+ instrs \d+$", log, re.MULTILINE):
+        ids_by_name.setdefault(name.decode(), []).append(ident.decode())
+    words_by_id = {
+        ident.decode(): tuple(map(int, words.split(b",")))
+        for ident, words in re.findall(
+            rb"^static const uint32_t nx_(\d+)_words\[\] = \{([\d,]+)\};$", generated, re.MULTILINE,
+        )
+    }
+    definitions = {}
+    selected = {}
+    for field, ident, name, _, start, resume in plan:
+        if field == "helper_ops":
+            ident = ident.removeprefix("nx_hb_")
+        # The site format has no definition ID. Do not join by name unless
+        # the build registry makes the name unambiguous.
+        require(ids_by_name.get(name) == [ident],
+                f"{name}: missing or ambiguous build definition {ident}: {ids_by_name.get(name)}")
+        words = words_by_id.get(ident, ())
+        require(0 <= start < resume <= len(words),
+                f"{name}/{ident}: missing bytecode or invalid PC range [{start}, {resume})")
+        definitions[name] = (ident, words)
+        selected.setdefault((field, ident), set()).update(range(start, resume))
+    return definitions, selected
+
+
+def probe_receipt(path, workload, source, definitions, selected):
     sidecar = path.with_name(path.name + ".sites.json")
     raw = sidecar.read_bytes()
     data = json.loads(raw)
@@ -63,24 +104,60 @@ def probe_receipt(path, plan, workload):
             f"{sidecar}: incomplete site telemetry")
     require(bool(data["sites"]), f"{sidecar}: no original-PC counts")
     strip_sites = []
+    return_sites = []
+    seen = set()
+    observed = set()
+    returned = set()
     for row in data["sites"]:
-        require(0 <= row["pc"] < row["words"] and row["op"].startswith("JOP_"),
+        pc, size, op = row["pc"], row["words"], row["op"]
+        require(type(pc) is int and type(size) is int and 0 <= pc < size
+                and isinstance(op, str) and op.startswith("JOP_"),
                 f"{sidecar}: invalid original PC: {row}")
+        returns = row.get("helper_returns", 0)
+        for field, count in (("strip_ops", row["strip_ops"]), ("helper_ops", row["helper_ops"]),
+                             ("helper_returns", returns), ("machine_misses", row["machine_misses"])):
+            require(type(count) is int and count >= 0, f"{sidecar}: invalid {field}: {row}")
+        name = row["name"]
+        executed = row["strip_ops"] or row["helper_ops"] or returns
+        if not executed and name not in definitions:
+            continue
+        require(name in definitions, f"{sidecar}: unplanned machine definition: {row}")
+        require(row["source"] == str(source), f"{sidecar}: wrong source for {name}: {row['source']}")
+        ident, words = definitions[name]
+        word = row["word"]
+        require(type(word) is int and size == len(words) and word == words[pc],
+                f"{sidecar}: PC does not match definition {name}/{ident}: {row}")
+        opcode = word & 0xff
+        require(opcode < len(OPCODES) and OPCODES[opcode] == op,
+                f"{sidecar}: opcode does not match definition {name}/{ident}: {row}")
+        require((ident, pc) not in seen, f"{sidecar}: ambiguous site for {name}/{ident} at PC {pc}")
+        seen.add((ident, pc))
+        if not executed:
+            continue
+        site = {k: row[k] for k in (
+            "source", "name", "line", "column", "pc", "word", "words", "op", "strip_ops", "helper_ops"
+        )}
+        site["definition_id"] = ident
         for field in ("strip_ops", "helper_ops"):
-            require(type(row[field]) is int and row[field] >= 0, f"{sidecar}: invalid {field}: {row}")
-        if row["strip_ops"] or row["helper_ops"]:
-            strip_sites.append({k: row[k] for k in (
-                "source", "name", "line", "column", "pc", "word", "words", "op", "strip_ops", "helper_ops"
-            )})
-    # Emission includes cold variants, untaken PCs and literal loads.
-    # Demand real arithmetic in every selected workload's hot functions.
-    expected = {(field, name, pc) for field, _, name, _, start, resume in plan for pc in range(start, resume)}
-    observed = {(field, row["name"], row["pc"]) for row in strip_sites
-                for field in ("strip_ops", "helper_ops") if row[field]}
-    require(observed <= expected, f"{sidecar}: unexpected PCs {sorted(observed - expected)}")
-    if plan:
-        missing = REQUIRED[workload] - {name for _, name, _ in observed}
-        require(not missing, f"{sidecar}: missing hot functions {sorted(missing)}")
+            if site[field]:
+                require(pc in selected.get((field, ident), ()) and op in ARITHMETIC_OPS,
+                        f"{sidecar}: unexpected {field} arithmetic PC {name}/{ident}:{pc} ({op})")
+                observed.add((field, ident))
+        if site["strip_ops"] or site["helper_ops"]:
+            strip_sites.append(site)
+        if returns:
+            require(("helper_ops", ident) in selected and op in RETURN_OPS,
+                    f"{sidecar}: unexpected helper_returns PC {name}/{ident}:{pc} ({op})")
+            return_sites.append(dict(site, helper_returns=returns))
+            returned.add(ident)
+    if selected:
+        backend, hot = REQUIRED[workload]
+        missing = sorted(name for name in hot if name not in definitions
+                         or (backend, definitions[name][0]) not in observed)
+        require(not missing, f"{sidecar}: missing hot {backend} arithmetic in {missing}")
+        if backend == "helper_ops":
+            missing = sorted(name for name in hot if definitions[name][0] not in returned)
+            require(not missing, f"{sidecar}: missing hot helper_returns in {missing}")
     return {
         "work_profile": path.name,
         "work_profile_sha256": sha256(path.read_bytes()),
@@ -88,7 +165,9 @@ def probe_receipt(path, plan, workload):
         "sites_sha256": sha256(raw),
         "strip_ops": sum(row["strip_ops"] for row in strip_sites),
         "helper_ops": sum(row["helper_ops"] for row in strip_sites),
+        "helper_returns": sum(row["helper_returns"] for row in return_sites),
         "strip_sites": strip_sites,
+        "helper_return_sites": return_sites,
         "machine_misses": sum(row["machine_misses"] for row in data["sites"]),
     }
 
@@ -124,7 +203,8 @@ def qualify(run, out, name, verify_only, receipt, sizes):
             build = [BENDER, "build", case.source, *BUILD_FLAGS, "-o", exe]
             logfile = out / f"{exe.name}.log"
             proc = run(build, log=logfile, **settings)
-            plan = selected_strips(proc.stdout + proc.stderr)
+            log = proc.stdout + proc.stderr
+            plan = selected_strips(log)
             require(bool(plan) == (arm == "on"),
                     f"{name}/{exe.name}: expected machine strip selection only in the enabled arm")
             generated = (out / f"{exe.name}-native/native.c").read_bytes()
@@ -134,6 +214,7 @@ def qualify(run, out, name, verify_only, receipt, sizes):
             else:
                 require(plan == receipt["builds"][f"timed-{arm}"]["strip_plan"],
                         f"{name}/{arm}: machine strip selection differs between timed and probe images")
+                definitions, selected = probe_plan(plan, log, generated)
             runs = {}
             receipt["builds"][exe.name] = dict(
                 argv=list(map(str, build)), env=settings, build_log=logfile.name,
@@ -146,7 +227,9 @@ def qualify(run, out, name, verify_only, receipt, sizes):
                     profile = out / f"{exe.name}-{label}.json"
                     proc = run([exe, "--work-profile", profile, *args], BENDER_WPO_SITES="1")
                     stdout = checked_output(proc, oracle[label], run_label)
-                    runs[label] = dict(stdout_sha256=stdout, **probe_receipt(profile, plan, name))
+                    runs[label] = dict(stdout_sha256=stdout, **probe_receipt(
+                        profile, name, case.source, definitions, selected,
+                    ))
                 else:
                     command = [exe, *args]
                     stdout = checked_output(run(command), oracle[label], run_label)
