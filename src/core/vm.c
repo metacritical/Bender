@@ -55,6 +55,7 @@
 #include "vm_poll_impl.h"
 #include "quantum_refill.h"
 #include "quantum_auto.h"
+#include "vm_clock.h"
 #endif
 /* AI-authored compile-only collector snapshot seam; absent in production. */
 #ifndef BENDER_NATIVE_RETURN_GC_HOOK
@@ -4540,9 +4541,6 @@ int bender_init(void) {
     /* Auto suspension */
     bender_vm.auto_suspend = 0;
 
-    /* M4b-2 quantum driver: ON by default (Step 2 preemptive
-     * reductions); BENDER_TIMESLICE=0 restores fully cooperative
-     * scheduling per process, ev/timeslice toggles per VM. */
     bender_vm.quantum = 0;
     bender_vm.quantum_remaining = 0;
     /* AI-authored automatic quantum: armed until an owned turn proves the
@@ -4551,12 +4549,16 @@ int bender_init(void) {
     bender_vm.quantum_posts = 0;
     bender_vm.quantum_io = 0;
     bender_quantum_charge_init();
+#ifdef BENDER_EV
+    /* The event loop requeues a fiber when its quantum expires.
+     * BENDER_TIMESLICE=0 restores cooperative scheduling. */
     {
         const char *tsenv = getenv("BENDER_TIMESLICE");
         if (NULL == tsenv || strcmp(tsenv, "0") != 0) {
             bender_vm.quantum = 1;
         }
     }
+#endif
 
     /* Dynamic bindings */
     bender_vm.top_dyns = NULL;
@@ -4699,9 +4701,14 @@ static BENDER_THREAD_LOCAL char *bender_auto_workload_src_hash;
 static BENDER_THREAD_LOCAL int64_t bender_auto_workload_start_ms;
 
 static int64_t bender_auto_now_ms(void) {
+#ifdef BENDER_GETTIME
     struct timespec ts;
     if (0 != bender_gettime(&ts, BENDER_TIME_MONOTONIC)) return 0;
     return (int64_t) ts.tv_sec * 1000 + (int64_t) (ts.tv_nsec / 1000000);
+#else
+    uint64_t ns;
+    return bender_clock_now_ns(&ns) ? (int64_t) (ns / 1000000) : 0;
+#endif
 }
 
 static BENDER_THREAD_LOCAL char *bender_auto_workload_path_tag;

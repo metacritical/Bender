@@ -3752,10 +3752,18 @@
   (each x (parse-all str) (set ret (eval x env)))
   ret)
 
+(defmacro compwhen
+  "Check the condition `cnd` at compile time -- if truthy, compile `(upscope #@body)`, else compile nil."
+  [cnd & body]
+  (if (eval cnd)
+    ~(upscope ,#@body)))
+
 ###
 ###
 ### P-lanes: VM-per-core proc parallelism
 ###
+
+(compwhen (dyn 'proc/spawn-prepare)
 
 (defn proc/spawn
   "Spawn a zero-argument process with mailbox capacity (default 16).
@@ -4057,8 +4065,7 @@
 (defn proc/alive-lane?
   "Same as proc/alive?."
   [p]
-  (proc/alive?-local p))
-
+  (proc/alive?-local p)))
 
 
 (def load-image-dict
@@ -4083,12 +4090,6 @@
   (if (eval cnd)
     tru
     fals))
-
-(defmacro compwhen
-  "Check the condition `cnd` at compile time -- if truthy, compile `(upscope #@body)`, else compile nil."
-  [cnd & body]
-  (if (eval cnd)
-    ~(upscope ,#@body)))
 
 (defn make-image
   ``Create an image from an environment returned by `require`.
@@ -5246,7 +5247,7 @@
     array.
     ``
     [& bodies]
-    ~(,ev/go-gather ,(seq [body :in bodies] ~(fn :ev/gather [] ,body)))))
+    ~(,ev/go-gather ,(seq [body :in bodies] ~(fn :ev/gather [] ,body))))
 
   # Actor callbacks run directly: no nested protected fiber around an await
   # on a shared process stack. Unexpected worker death is a generic failure.
@@ -5485,7 +5486,7 @@
     re-raise; `timeout` applies per result.``
     [p func arglist &opt timeout]
     (def chans (map (fn [args] (pool/submit p func args)) arglist))
-    (map (fn [ch] (pool/collect ch timeout)) chans))
+    (map (fn [ch] (pool/collect ch timeout)) chans)))
 
 (compwhen (dyn 'net/listen)
   (defn net/server
@@ -5583,7 +5584,7 @@
   (defmacro ffi/defbind :flycheck
     "Generate bindings for native functions in a convenient manner."
     [name ret-type & body]
-    ~(as-macro ,ffi/defbind-alias ,name ,name ,ret-type ,#@body)))
+    ~(as-macro ,ffi/defbind-alias ,name ,name ,ret-type ,#@body))
 
   (defn- ffi/struct-field-hint
     "Boxed Bender type of an ffi primitive field (what ffi/read returns)."
@@ -5671,7 +5672,7 @@
     (unless (dyn *flychecking*)
       (def menv (curenv))
       (each f forms (eval f menv)))
-    (tuple 'do #@forms))
+    (tuple 'do #@forms)))
 
 ###
 ###
@@ -6324,13 +6325,7 @@
 ### cc-style driver.
 ###
 
-(defn- aot-die [msg &opt code]
-  (eprint "bender --aot: " msg)
-  (os/exit (or code 2))
-  nil)
-
-(defn- aot-words [s]
-  (filter (fn [w] (not (empty? w))) (string/split " " (or s ""))))
+(compwhen (dyn 'os/stat)
 
 (defn- aot-exe-root
   `Best-effort repo/install root from the running executable path,
@@ -6370,7 +6365,9 @@
                (= :file (os/stat (string d "/callgraph.ben") :mode))
                (= :file (os/stat (string d "/mkimage.ben") :mode)))
       (set found d)))
-  found)
+  found))
+
+(compwhen (dyn 'os/execute)
 
 # AI-authored outer stage totals include any nested callgraph measurements.
 (defn- aot-timing [path stage start]
@@ -6530,7 +6527,17 @@
 # --profile-aggregate compares against the same shape.
 (defn- development-source-identity [paths]
   (try (map (fn [path] [(os/realpath path) (string (slurp path))]) paths)
-    ([_] nil)))
+    ([_] nil))))
+
+(compwhen (and (dyn 'os/execute) (dyn 'ev/with-deadline) (dyn 'int/u64))
+
+(defn- aot-die [msg &opt code]
+  (eprint "bender --aot: " msg)
+  (os/exit (or code 2))
+  nil)
+
+(defn- aot-words [s]
+  (filter (fn [w] (not (empty? w))) (string/split " " (or s ""))))
 
 (defn- aot-cache-key [out]
   # basename sanitized exactly like the binary's bender_aot_key:
@@ -7869,20 +7876,21 @@
                    [ndir stage]))
       (aot-clean [out cfile] [stage]))
     (os/exit code))
-  math/inf)
+  math/inf))
 
-(defn- doc-run [subargs]
-  (def tooldir (aot-tools-dir))
-  (def path (and tooldir (string tooldir "/bender-doc.ben")))
-  (unless (and path (os/stat path))
-    (eprint "bender doc: cannot locate tools/bender-doc.ben (set BENDER_TOOLS)")
-    (os/exit 2))
-  (def env (make-env))
-  (def argv (tuple path #@subargs))
-  (put env *args* argv)
-  (dofile path :exit true :env env)
-  (run-main env argv)
-  math/inf)
+(compwhen (dyn 'aot-tools-dir)
+  (defn- doc-run [subargs]
+    (def tooldir (aot-tools-dir))
+    (def path (and tooldir (string tooldir "/bender-doc.ben")))
+    (unless (and path (os/stat path))
+      (eprint "bender doc: cannot locate tools/bender-doc.ben (set BENDER_TOOLS)")
+      (os/exit 2))
+    (def env (make-env))
+    (def argv (tuple path #@subargs))
+    (put env *args* argv)
+    (dofile path :exit true :env env)
+    (run-main env argv)
+    math/inf))
 
 (defn cli-main
   `Entrance for the Bender CLI tool. Call this function with the command line
@@ -7891,9 +7899,10 @@
 
   (setdyn *args* args)
 
-  (when (and (> (length args) 0) (= "doc" (in args 0)) (not (os/stat "doc")))
-    (doc-run (array/slice args 1))
-    (os/exit 0))
+  (compwhen (dyn 'doc-run)
+    (when (and (> (length args) 0) (= "doc" (in args 0)) (not (os/stat "doc")))
+      (doc-run (array/slice args 1))
+      (os/exit 0)))
 
   (var should-repl nil)
   (var no-file true)
@@ -7910,11 +7919,12 @@
     (loop [i :down-to [(- (length paths) 1) 1]]
       (module/add-syspath (get paths i)))
     (setdyn *syspath* (first paths)))
-  (when (and (= "build" (get args 0)) (not= :file (os/stat "build" :mode)))
-    (def dir (or (aot-tools-dir) (aot-die "build tools missing; set BENDER_TOOLS")))
-    (def tool (dofile (string dir "/wpo/build-profile.ben") :env (make-env)))
-    (aot-compile #@((get-in tool ['configure :value]) (array/slice args 1)))
-    (os/exit 0))
+  (compwhen (dyn 'aot-compile)
+    (when (and (= "build" (get args 0)) (not= :file (os/stat "build" :mode)))
+      (def dir (or (aot-tools-dir) (aot-die "build tools missing; set BENDER_TOOLS")))
+      (def tool (dofile (string dir "/wpo/build-profile.ben") :env (make-env)))
+      (aot-compile #@((get-in tool ['configure :value]) (array/slice args 1)))
+      (os/exit 0)))
   (if-let [jprofile (getenv-alias "BENDER_PROFILE")] (setdyn *profilepath* jprofile))
   (apply-color
     (and
@@ -8073,35 +8083,43 @@
        (fn [i &] (each l (bundle/list) (print l)) (set no-file false) (if (= nil should-repl) (set should-repl false)) 1)
        (fn [i &] (eprint "--list not supported with reduced os") 1))
       "d" (fn [&] (setdyn *debug* true) (setdyn *redef* true) 1)
-      "-aot" (fn [i &]
-               (set no-file false)
-               (set should-repl false)
-               (aot-compile (array/slice args (+ i 1)))
-               math/inf)
-      "-doc" (fn [i &]
-               (set no-file false)
-               (set should-repl false)
-               (doc-run (array/slice args (+ i 1)))
-               (os/exit 0)
-               math/inf)
+      "-aot"
+      (compif (dyn 'aot-compile)
+        (fn [i &]
+          (set no-file false)
+          (set should-repl false)
+          (aot-compile (array/slice args (+ i 1)))
+          math/inf)
+        (fn [&] (eprint "--aot is unavailable in this build") (os/exit 2)))
+      "-doc"
+      (compif (dyn 'doc-run)
+        (fn [i &]
+          (set no-file false)
+          (set should-repl false)
+          (doc-run (array/slice args (+ i 1)))
+          (os/exit 0)
+          math/inf)
+        (fn [&] (eprint "--doc is unavailable in this build") (os/exit 2)))
       "-profile-aggregate"
-      (fn [i &]
-        (set no-file false)
-        (set should-repl false)
-        (def source (in args (+ i 1)))
-        (unless source
-          (eprint "bender --profile-aggregate: missing source path")
-          (os/exit 2))
-        (def status (development-profile-aggregate source))
-        (if (= status :busy)
-          # Name the lock so a lock left by a crashed aggregation is
-          # recoverable by hand.
-          (eprint "bender --profile-aggregate: busy: "
-                  (development-profile-source-dir source) "/aggregate.lock"
-                  " exists (remove it if no aggregation is running)")
-          (eprint "bender --profile-aggregate: " status))
-        (os/exit (if (= status :published) 0 1))
-        math/inf)
+      (compif (dyn 'development-profile-aggregate)
+        (fn [i &]
+          (set no-file false)
+          (set should-repl false)
+          (def source (in args (+ i 1)))
+          (unless source
+            (eprint "bender --profile-aggregate: missing source path")
+            (os/exit 2))
+          (def status (development-profile-aggregate source))
+          (if (= status :busy)
+            # Name the lock so a lock left by a crashed aggregation is
+            # recoverable by hand.
+            (eprint "bender --profile-aggregate: busy: "
+                    (development-profile-source-dir source) "/aggregate.lock"
+                    " exists (remove it if no aggregation is running)")
+            (eprint "bender --profile-aggregate: " status))
+          (os/exit (if (= status :published) 0 1))
+          math/inf)
+        (fn [&] (eprint "--profile-aggregate is unavailable in this build") (os/exit 2)))
      "w" (fn [i &] (setdyn *lint-warn* (get-lint-level i)) 2)
      "x" (fn [i &] (setdyn *lint-error* (get-lint-level i)) 2)
      "R" (fn [&] (setdyn *profilepath* nil) 1)})
@@ -8131,47 +8149,50 @@
             (if compile-only
               (flycheck arg :exit exit-on-error :env env)
               (do
-                # AI-authored change: development collection is opt-in. A
-                # plain run neither starts the VM profiler (which turns off
-                # the native call/return fast paths for the whole process)
-                # nor touches the profile cache. BENDER_PROFILE=1 without an
-                # output path publishes a source-bound diagnostic run file;
-                # BENDER_NO_PROFILE still suppresses that file. Explicit
-                # BENDER_PROFILE_OUT keeps its legacy dump point. Diagnostics
-                # are never gateable, and they are never merged in the
-                # foreground (see `--profile-aggregate`).
-                (def explicit-profile (getenv-alias "BENDER_PROFILE"))
-                (def explicit-output (getenv-alias "BENDER_PROFILE_OUT"))
-                (var dev-output nil)
-                (var initial-source nil)
-                (when (and explicit-profile (not explicit-output)
-                           (not (getenv-alias "BENDER_NO_PROFILE")))
-                  (set dev-output (development-profile-path arg))
-                  (when dev-output
-                    (set initial-source (development-source-identity [arg]))
-                    (unless initial-source (set dev-output nil)))
-                  (when (and dev-output (os/stat dev-output))
-                    (set dev-output nil)))
-                (when explicit-profile
-                  (debug/profile-start))
+                (compwhen (dyn 'development-profile-path)
+                  # AI-authored change: development collection is opt-in. A
+                  # plain run neither starts the VM profiler (which turns off
+                  # the native call/return fast paths for the whole process)
+                  # nor touches the profile cache. BENDER_PROFILE=1 without an
+                  # output path publishes a source-bound diagnostic run file;
+                  # BENDER_NO_PROFILE still suppresses that file. Explicit
+                  # BENDER_PROFILE_OUT keeps its legacy dump point. Diagnostics
+                  # are never gateable, and they are never merged in the
+                  # foreground (see `--profile-aggregate`).
+                  (def explicit-profile (getenv-alias "BENDER_PROFILE"))
+                  (def explicit-output (getenv-alias "BENDER_PROFILE_OUT"))
+                  (var dev-output nil)
+                  (var initial-source nil)
+                  (when (and explicit-profile (not explicit-output)
+                             (not (getenv-alias "BENDER_NO_PROFILE")))
+                    (set dev-output (development-profile-path arg))
+                    (when dev-output
+                      (set initial-source (development-source-identity [arg]))
+                      (unless initial-source (set dev-output nil)))
+                    (when (and dev-output (os/stat dev-output))
+                      (set dev-output nil)))
+                  (when explicit-profile
+                    (debug/profile-start)))
                 (dofile arg :exit exit-on-error :env env)
-                (when explicit-output (debug/profile-dump explicit-output))
+                (compwhen (dyn 'development-profile-path)
+                  (when explicit-output (debug/profile-dump explicit-output)))
                 (run-main env subargs)
-                (when dev-output
-                  # The second read proves the bytes did not change during
-                  # the run; observations of changed code never publish.
-                  (try (do (def pending (string dev-output ".pending"))
-                           (debug/profile-dump pending)
-                           (if (and (> (or (os/stat pending :size) 0) 0)
-                                    (deep= initial-source (development-source-identity [arg])))
-                             (do (spit (string dev-output ".meta")
-                                       (string/format "%j" initial-source))
-                                 (os/rename pending dev-output)
-                                 (development-profile-prune dev-output))
-                             # Unpublishable observations stay private: drop
-                             # this run's own reservation instead of leaking it.
-                             (when (os/stat pending) (os/rm pending))))
-                    ([_] nil)))))))
+                (compwhen (dyn 'development-profile-path)
+                  (when dev-output
+                    # The second read proves the bytes did not change during
+                    # the run; observations of changed code never publish.
+                    (try (do (def pending (string dev-output ".pending"))
+                             (debug/profile-dump pending)
+                             (if (and (> (or (os/stat pending :size) 0) 0)
+                                      (deep= initial-source (development-source-identity [arg])))
+                               (do (spit (string dev-output ".meta")
+                                         (string/format "%j" initial-source))
+                                   (os/rename pending dev-output)
+                                   (development-profile-prune dev-output))
+                               # Unpublishable observations stay private: drop
+                               # this run's own reservation instead of leaking it.
+                               (when (os/stat pending) (os/rm pending))))
+                      ([_] nil))))))))
         (set i lenargs))))
 
   (if (or should-repl no-file)

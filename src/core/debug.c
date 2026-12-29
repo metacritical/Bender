@@ -753,6 +753,7 @@ BENDER_CORE_FN(cfun_debug_pin_page,
     return argv[0];
 }
 
+#ifdef BENDER_EV
 BENDER_CORE_FN(cfun_debug_collect_proc,
               "(debug/collect-proc p)",
               "P3.4: run a per-proc major for strict process `p` (frees "
@@ -779,6 +780,7 @@ BENDER_CORE_FN(cfun_debug_collect_proc,
     bender_collect_process(proc);
     return bender_wrap_nil();
 }
+#endif
 
 /* Module entry point */
 void bender_lib_debug(BenderTable *env) {
@@ -801,7 +803,9 @@ void bender_lib_debug(BenderTable *env) {
         BENDER_CORE_REG("debug/fiber-owner", cfun_debug_fiber_owner),
         BENDER_CORE_REG("debug/fiber-nursery", cfun_debug_fiber_nursery),
         BENDER_CORE_REG("debug/collect-fiber", cfun_debug_collect_fiber),
+#ifdef BENDER_EV
         BENDER_CORE_REG("debug/collect-proc", cfun_debug_collect_proc),
+#endif
         BENDER_CORE_REG("debug/page-info", cfun_debug_page_info),
         BENDER_CORE_REG("debug/arena-stats", cfun_debug_arena_stats),
         BENDER_CORE_REG("debug/fiber-stack-stats", cfun_debug_fiber_stack_stats),

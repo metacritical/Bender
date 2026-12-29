@@ -46,6 +46,7 @@
 #include "gc_stats.h"
 #include "gc_minor_reclaim.h"
 #include "gc_gen_barrier.h"
+#include "vm_clock.h"
 #endif
 
 /* Minor collection (Phase 2b-iii policy): mark from the same roots (old-
@@ -67,10 +68,13 @@ uint64_t bender_probe_now_ns(void) {
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&count);
     return (uint64_t) ((double) count.QuadPart * 1e9 / (double) freq.QuadPart);
-#else
+#elif defined(CLOCK_MONOTONIC)
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    if (0 != clock_gettime(CLOCK_MONOTONIC, &ts)) return 0;
     return (uint64_t) ts.tv_sec * 1000000000ull + (uint64_t) ts.tv_nsec;
+#else
+    uint64_t ns;
+    return bender_clock_now_ns(&ns) ? ns : 0;
 #endif
 }
 

@@ -246,7 +246,8 @@
     (def hw (max 1 (or (ci :perf-cores) 1)))
     # BENDER_NUM_THREADS (like OMP_NUM_THREADS): a resource cap on the
     # automatic choice, read once; a non-positive-integer value is ignored.
-    (def env (scan-number (or (os/getenv "BENDER_NUM_THREADS") "")))
+    (def env (compwhen (dyn 'os/getenv)
+               (scan-number (or (os/getenv "BENDER_NUM_THREADS") ""))))
     (def cap (if (and env (> env 0) (= env (math/floor env))) env nil))
     (set la-blocks {:kc kc :nc nc :cores hw :auto (if cap (min hw cap) hw)}))
   la-blocks)
