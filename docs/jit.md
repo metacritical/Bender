@@ -88,10 +88,11 @@ make clean
 make -j6 DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 all
 make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-direct-jit-feedback
 make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-direct-jit-vector-update
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-direct-jit-capture
 build/bender build bench/benchmarksgame/mandelbrot.ben --dev -o build/mandel
-BENDER_JIT_LOOPS=1 BENDER_JIT_TRAIN=1 build/mandel 200 > /dev/null 2> build/jit.log
+BENDER_JIT_LOOPS=1 BENDER_JIT_CAPTURE_BOUND=1 BENDER_JIT_TRAIN=1 build/mandel 200 > /dev/null 2> build/jit.log
 profile=$(sed -n 's/^jit-profile: //p' build/jit.log)
-BENDER_JIT_LOOPS=1 BENDER_JIT_REPORT=1 BENDER_JIT_PROFILE="$profile" build/mandel 600 > /dev/null
+BENDER_JIT_LOOPS=1 BENDER_JIT_CAPTURE_BOUND=1 BENDER_JIT_REPORT=1 BENDER_JIT_PROFILE="$profile" build/mandel 600 > /dev/null
 ```
 
 Training exports up to 32 published bytecode shapes on stderr. The same
@@ -124,6 +125,15 @@ Ordinary arrays and owning double vectors use binary64. Single-precision
 vectors require a proof that every stored result is exact in binary32.
 Misses leave the current iteration to bytecode. Each batch covers at
 most 128 iterations and leaves the final latch poll to the VM.
+
+In generated images, `BENDER_JIT_LOOPS=1 BENDER_JIT_CAPTURE_BOUND=1`
+allows a scalar loop to load its numeric upper bound from a closure.
+The AI-authored guard rereads that value from a detached environment
+or a verified ancestor frame on the current fiber before each batch.
+The batch cannot call or yield. The original load destination is restored
+even when the loop uses it as scratch space. Cross-fiber open captures
+and unsupported operands stay in the VM. `direct-scalar` includes this
+path. Both flags are required for the captured-bound experiment.
 
 For the AI-authored matched comparison on the same clean build, run:
 

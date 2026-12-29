@@ -81,7 +81,8 @@ def measure(name, base, rounds):
                BENDER_TOOLS=str(ROOT / "tools"), BENDER_NUM_THREADS="1", BENDER_LANES="0",
                BENDER_AUTO_PGO_MIN_CALLS="1", LC_ALL="C")
     quiet = dict(env, BENDER_NO_PROFILE="1")
-    jit = dict(quiet, BENDER_JIT_LOOPS="1", BENDER_JIT_INDEXED="1", BENDER_JIT_VECTOR_UPDATE="1")
+    jit = dict(quiet, BENDER_JIT_LOOPS="1", BENDER_JIT_INDEXED="1",
+               BENDER_JIT_VECTOR_UPDATE="1", BENDER_JIT_CAPTURE_BOUND="1")
     off = dict(quiet, BENDER_JIT="off")
     stdin_case = name == "k-nucleotide"
     train_args = ["f64", train] if layout else [] if stdin_case else [train]

@@ -707,6 +707,13 @@ build/bender-jit-c-leaf.h: src/include/bender-jit-c-leaf.h
 build/bender-native-poll.h: src/include/bender-native-poll.h
 	cp $< $@
 
+# Generated loop launchers reference runtime helpers even with the flags off.
+# Refresh both candidate archives on incremental header and runtime builds.
+ifeq ($(DIRECT_JIT_LOOPS),1)
+build/bender.h: | $(BENDER_STATIC_LIBRARY)
+$(BENDER_STATIC_LIBRARY): | $(BENDER_VM_STATIC_LIBRARY)
+endif
+
 build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER) $(BENDER_JIT_HEADERS:src/include/%=build/%) build/bender-native-poll.h $(BENDER_BUILD_MODE_STAMPS)
 	$(RUN) ./$(BENDER_TARGET) tools/patch-header.ben src/include/bender.h $(BENDERCONF_HEADER) $@ $(if $(filter 1,$(NO_JIT)),--no-jit)
 ifeq ($(DIRECT_JIT_LOOPS),1)
@@ -2513,6 +2520,11 @@ test-direct-jit-vector-update: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/b
 	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -ffp-contract=off -frounding-math test/c/test-jit-vector-update.c \
 		$(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-jit-vector-update
 	$(PYTHON) -B test/direct-jit-vector-update.py --vm "$(BENDER_TARGET)" --guard-test build/test-jit-vector-update
+
+.PHONY: test-direct-jit-capture
+test-direct-jit-capture: $(NATIVE_TEST_RUNTIME)
+	@test "$(DIRECT_JIT_LOOPS)" = 1 || { echo "requires DIRECT_JIT_LOOPS=1 on macOS ARM64" >&2; exit 1; }
+	$(PYTHON) -B test/direct-jit-capture.py --vm "$(BENDER_TARGET)"
 
 .PHONY: test-direct-jit-feedback
 test-direct-jit-feedback: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h

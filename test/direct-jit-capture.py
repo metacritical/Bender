@@ -55,6 +55,7 @@ def check(vm, temp):
     assert counts == (5, 28) and len(profiles) == 1, trained.stderr
     seeded, counts = run(exe, "short", BENDER_JIT_PROFILE=profiles[0].decode())
     assert seeded.stdout == run(hard, "short")[0].stdout and counts == (2, 11), seeded.stderr
+    assert re.findall(rb"^jit-seeded: entries=(\d+)$", seeded.stderr, re.M) == [b"2"], seeded.stderr
     refused, counts = run(exe, "refuse", BENDER_JIT_PROFILE=profiles[0].decode())
     assert counts == (0, 0), refused.stderr
 

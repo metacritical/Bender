@@ -230,8 +230,12 @@ static int aj_counted_match(const AJCountedPlan *plan, const uint32_t *words,
            !memcmp(plan->words, words, (n + 1) * sizeof(*words));
 }
 
+static int aj_read_bound(Bender *frame, uint32_t word, Bender *bound) {
+    return bender_auto_jit_capture_bound(frame, word, bound) && aj_scalar_number_ok(*bound);
+}
+
 static __attribute__((noinline)) int aj_counted_prepare(const uint32_t *w, unsigned n, unsigned slots,
-        Bender *frame, unsigned id, uint32_t hash, AJLoopKind kind) {
+        Bender *frame, unsigned id, uint32_t hash, AJLoopKind kind, Bender *bound) {
     if (AJ_READ(aj_blocked)) return 0;
     AJCountedPlan *p = aj_counted_warm + id;
     uint32_t code[AJ_COUNTED_CODE];
@@ -245,6 +249,8 @@ static __attribute__((noinline)) int aj_counted_prepare(const uint32_t *w, unsig
         words = encode[kind](p, w, code);
         p->refused = !words;
     }
+    /* Reject unsupported shapes before walking the defining frame chain. */
+    if (p->refused || (bound && !aj_read_bound(frame, w[0], bound))) return 0;
     void *data;
     unsigned format;
     /* No executable allocation when the linked VM cannot provide polls. */
@@ -252,7 +258,7 @@ static __attribute__((noinline)) int aj_counted_prepare(const uint32_t *w, unsig
         BenderNativePollView view;
         if (!bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION, sizeof view, &view)) return 0;
     }
-    if (p->refused || !aj_loop_trips(p, frame, kind, &data, &format) ||
+    if (!aj_loop_trips(p, frame, kind, &data, &format) ||
         !aj_hot(++p->calls, AJ_HOT, 2, slots, 0, n, w)) return 0;
     unsigned empty = AJ_EMPTY;
     if (!__atomic_compare_exchange_n(aj_counted_phase + id, &empty, AJ_BUILDING, 0,
@@ -279,8 +285,7 @@ static int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots, Bender
     void *data = NULL;
     if (aj_vector_update_enabled && aj_vector_update_shape(w, n)) kind = AJ_LOOP_VECTOR_UPDATE;
     else if (head == JOP_LOAD_UPVALUE) {
-        if (!aj_capture_bound_enabled || !bender_auto_jit_capture_bound(frame, w[0], &captured) ||
-            !aj_scalar_number_ok(captured)) return 0;
+        if (!aj_capture_bound_enabled) return 0;
         kind = AJ_LOOP_SCALAR;
         /* The batch cannot call or yield with the snapshot live. It returns
          * to the VM at a latch that must poll or at the original side branch. */
@@ -294,9 +299,11 @@ static int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots, Bender
         unsigned phase = __atomic_load_n(aj_counted_phase + id, __ATOMIC_ACQUIRE);
         if (phase == AJ_BUILDING) return 0;
         if (phase == AJ_EMPTY) {
-            if (!aj_counted_prepare(w, n, slots, frame, id, hash, kind)) return 0;
+            if (!aj_counted_prepare(w, n, slots, frame, id, hash, kind, data)) return 0;
         } else if (phase != AJ_READY || !aj_counted_match(aj_counted_plans + id, w, n, slots, hash)) {
             continue;
+        } else if (data && !aj_read_bound(frame, w[0], &captured)) {
+            return 0;
         }
         p = aj_counted_plans + id;
         break;
