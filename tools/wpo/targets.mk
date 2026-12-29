@@ -306,6 +306,10 @@ test-wpo-scalar-cfg: $(NATIVE_TEST_RUNTIME)
 	BENDER_CODEGEN_SUPEROPS=0 CC='$(HOSTCC)' WPO_SCALAR_CLIBS='$(CLIBS)' sh test/wpo-scalar-cfg.sh
 
 .PHONY: test-wpo-feedback
+.PHONY: bench-wpo-feedback
+bench-wpo-feedback: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/wpo_feedback.py $(ARGS)
+
 .PHONY: test-wpo-profile-v2
 test-wpo-profile-v2: $(NATIVE_TEST_RUNTIME)
 	CC='$(HOSTCC)' sh test/wpo-profile-v2.sh
