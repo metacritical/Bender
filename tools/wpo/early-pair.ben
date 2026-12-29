@@ -1,4 +1,4 @@
-# AI-authored local scalar replacement for pre-slot semantic SSA.
+# AI-authored scalar replacement for pre-slot semantic SSA.
 (import ./early-facts :as semantic)
 (import ./early-verify :as verifier)
 (import ./early-lifetime :as lifetime)
@@ -23,51 +23,64 @@
   (some (fn [graph]
           (some (fn [row]
                   (when (= :param (row :op))
-                    (def key [(graph :path) (row :id)])
-                    (and (get-in solution [:values key :unknown-alias?])
-                         (not= :any (get-in solution [:facts key :type])))))
+                    (def node [(graph :path) (row :id)])
+                    (and (get-in solution [:values node :unknown-alias?])
+                         (not= :any (get-in solution [:facts node :type])))))
                 (get graph :values [])))
         batch))
 
-(defn- plan-pair [rows uses solution path pair]
+(defn- plan-pair [rows uses report path pair]
   (def id (pair :id))
+  (def {:solution solution :discarded-arguments discarded} report)
   (def safe-element?
     (fn [arg]
       (semantic/hash-safe-type? (get-in solution [:facts [path arg] :type]))))
   (when (all safe-element? (pair :args))
     (def aliases @[id])
     (def projections @[])
+    (def calls @[])
     (var cursor 0)
-    (while (< cursor (length aliases))
+    (var valid true)
+    (while (and valid (< cursor (length aliases)))
       (def alias (aliases cursor))
       (unless (local-origin? solution path id alias) (break))
-      (def links (uses alias))
-      (when (find |(let [op ((rows ($ :value)) :op)]
-                     (not (or (forwards op) (= :pair-get op))))
-                  links)
-        (break))
-      (each link links
+      (each link (uses alias)
         (def user (rows (link :value)))
-        (if (= :pair-get (user :op))
-          (array/push projections user)
-          (array/push aliases (user :id))))
+        (def op (user :op))
+        (cond
+          (forwards op) (array/push aliases (user :id))
+          (= :pair-get op) (array/push projections user)
+          (and (= :call op) (discarded [path (user :id) (link :index)]))
+          (array/push calls link)
+          (do (set valid false) (break))))
       (++ cursor))
-    (when (and (= cursor (length aliases)) (not (empty? projections)))
-      {:aliases aliases :projections projections :pair pair})))
+    (when (and valid (= cursor (length aliases)) (or (not (empty? projections)) (not (empty? calls))))
+      {:aliases aliases :projections projections :calls calls :pair pair})))
 
-(defn- rewrite-graph [graph solution recovery report]
+(defn- rewrite-graph [graph recovery report]
   (def checked (verifier/verify graph))
   (need (checked :ok) (checked :reason))
   (def path (graph :path))
   (def rows (graph :values))
   (def deleted @{})
   (def replacements @{})
+  (def call-args @{})
   (def plans @[])
   (each row rows
     (when (and (= :pair (row :op))
                ((lifetime/pair-decision report path (row :id)) :ok))
-      (when-let [plan (plan-pair rows (checked :uses) solution path row)]
+      (when-let [plan (plan-pair rows (checked :uses) report path row)]
         (each id (plan :aliases) (put deleted id true))
+        (unless (empty? (plan :calls))
+          # Retain a nil placeholder for the dead formals. The original call
+          # and operands remain in the semantic recovery recipe.
+          (def placeholder (row :id))
+          (put deleted placeholder nil)
+          (put replacements placeholder (assoc (dissoc row :literal) :op :const :type :nil :args []))
+          (each {:value call-id :index position} (plan :calls)
+            (unless (call-args call-id)
+              (put call-args call-id (array/slice ((rows call-id) :args))))
+            (put (call-args call-id) position placeholder)))
         (each projection (plan :projections)
           (put replacements (projection :id)
                (-> projection
@@ -87,28 +100,39 @@
       (eachp [id old] rows
         (when-let [new-id (new-ids id)]
           (def row (get replacements id old))
+          (def args (get call-args id (row :args)))
           (array/push out
-            (assoc row :id new-id :args (tuple #@(map new-ids (row :args)))))))
+            (assoc row :id new-id :args (tuple #@(map new-ids args))))))
       (def rewritten (assoc graph :values (tuple #@out)))
       (def rechecked (verifier/verify rewritten))
       (need (rechecked :ok) (rechecked :reason))
       (each plan plans
         (def pair (plan :pair))
-        (array/push recovery
+        (def recipe
           (assoc pair :path path :source (graph :source)
                       :args (tuple #@(map new-ids (pair :args)))
-                      :aliases (tuple #@(map rows (slice (plan :aliases) 1))))))
+                      :aliases (tuple #@(map rows (slice (plan :aliases) 1)))))
+        (def calls (plan :calls))
+        (array/push recovery
+          (if (empty? calls)
+            recipe
+            (let [sites (map (fn [{:value id :index position}]
+                               {:original (rows id) :id (new-ids id) :position position})
+                             calls)]
+              (assoc recipe :placeholder (new-ids (pair :id)) :calls (tuple #@sites))))))
       rewritten)))
 
 (defn rewrite
-  `Scalar-replace local runtime pairs using a fresh early-inference solution
-  for this exact batch. Keep element-evaluation rows and projection anchors.
+  `Scalar-replace runtime pairs with local projections or verified discarded
+   arguments. Keep element-evaluation rows, projection anchors and calls.
   Unproven individual candidates and refused graphs are left as captured.
 
   Every :recovery row records one original :pair site, its function :path
   and :source, and its original forwarding rows in :aliases. Its :args are
-  the two element IDs in the output graph, in construction order. These
-  recipes describe semantic recovery at this pass boundary.`
+   the two element IDs in the output graph, in construction order. For
+   discarded arguments, :placeholder is the new nil value's ID and :calls
+   holds the original call rows, their output IDs and replaced operand
+   positions. These are semantic recipes, not native recovery maps.`
   [batch solution]
   (try
     (do
@@ -123,9 +147,9 @@
         (when (some |(some (fn [row] (= :pair (row :op))) (get $ :values [])) batch)
           (lifetime/analyze batch)))
       (def rewritten
-        (if (or (not report) (not (report :ok)) (unmodeled-entry? batch solution))
+        (if (or (not report) (not (report :ok)) (unmodeled-entry? batch (report :solution)))
           batch
-          (map |(if ($ :refusal) $ (rewrite-graph $ solution recovery report)) batch)))
+          (map |(if ($ :refusal) $ (rewrite-graph $ recovery report)) batch)))
       {:ok true :batch (tuple #@rewritten) :count (length recovery)
        :recovery (tuple #@recovery)})
     ([reason] {:ok false :reason (if (keyword? reason) reason :pair-input)})))
