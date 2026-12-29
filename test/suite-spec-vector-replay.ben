@@ -48,7 +48,7 @@
 (def choice (t/fixtures choice-args :contract-id :vector/choice))
 (assert (= 2 (choice :version)))
 (assert (= 3 (choice :arity)))
-(assert (= (tuple [false :scalar 3] [(snapshot :f32 (vector-bytes example-f32)) :vector 3])
+(assert (= (tuple '[false :scalar 3] (tuple/brackets (snapshot :f32 (vector-bytes example-f32)) :vector 3))
            (choice :rows)))
 (def choice-copy (t/import-fixtures (t/export-fixtures choice)))
 (assert (= choice choice-copy))
@@ -100,7 +100,7 @@
 (eachp [i [kind _ bytes]] wire-data
   (assert (= (snapshot kind bytes) (get-in wire-copy [:rows 0 i]))))
 (defn byte-row [a b c] [(vector-bytes a) (vector-bytes b) (vector-bytes c)])
-(def expected-bytes (apply tuple/brackets (map |($ 2) wire-data)))
+(def expected-bytes (apply tuple (map |($ 2) wire-data)))
 (assert ((t/replay byte-row wire-args wire-copy :contract-id "wire"
             :property (fn [args result] (= expected-bytes result (apply byte-row args)))) :pass?))
 
@@ -163,7 +163,7 @@
 (def mutation-args (s/tuple aliased-example aliased-example (t/examples int? [64])))
 (def mutation-cases (t/fixtures mutation-args :contract-id :vector/mutation))
 (def original-snapshot (snapshot :s32 "\x11\0\0\0"))
-(def original-row [original-snapshot original-snapshot 64])
+(def original-row (tuple/brackets original-snapshot original-snapshot 64))
 (assert (= (tuple original-row) (mutation-cases :rows)))
 (def seen-vectors @[])
 (defn mutate-pair [a b marker]
@@ -199,7 +199,7 @@
 (assert (= original-row (get-in mismatch [:failure :args])))
 (assert (= 65 (get-in mismatch [:failure :actual])))
 (assert (= 64 (get-in mismatch [:failure :expected])))
-(def shrunk-row [original-snapshot original-snapshot 5])
+(def shrunk-row (tuple/brackets original-snapshot original-snapshot 5))
 (assert (= shrunk-row (get-in mismatch [:shrunk :args])))
 (assert (pos? (mismatch :shrink-attempts)))
 (def witness (mismatch :counterexample))
