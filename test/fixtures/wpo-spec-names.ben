@@ -63,6 +63,17 @@
 (assert (= :value (predicate-control :value)))
 (assert (= 1 (literal-control (tvec/from :f64 [0]))))
 (case (in (dyn :args) 1)
+  "replay" (do
+    # Execute a saved input through the same named, guarded target. The
+    # postcondition and reference must receive the original vector.
+    (def args (s/tuple (t/examples (s/tvec :f64) [(double-array 4)])
+                       (t/integers 2 2) (t/integers 128 128)))
+    (def rows (t/import-fixtures (t/export-fixtures (t/fixtures args :contract-id :bump/v1))))
+    (def report (t/replay bump ((s/contract bump) :args) rows :contract-id :bump/v1
+                  :ret int? :property (fn [[v key n] result] (and (zero? (in v key)) (= n result)))
+                  :reference (fn [v key n] (+ (in v key) n))))
+    (assert (and (report :pass?) (= 1 (report :tested))))
+    (print "replay 1"))
   "valid" (check-bump (tvec/from :f64 [0 0 0 0 0]) 2 size)
   "range" (check-bump (tvec/from :f64 [0 0 0 0 0]) 4 size)
   "receiver" (check-bump @[0 0 0 0 0] 2 size)

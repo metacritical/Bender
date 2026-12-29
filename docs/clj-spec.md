@@ -160,16 +160,52 @@ callback captures its target and keeps the weak registry key alive.
   `t/import-fixtures` reads versioned binary data without evaluation;
   replay checks ID, arity and argument validity. Use binary file I/O.
   Supported inputs are nil, booleans, numbers, 64-bit integers, strings,
-  keywords and symbols. Import rejects floating-point bits the host cannot
-  represent exactly. Supply the oracle again when replaying.
+  keywords, symbols and typed vectors. Import rejects scalar floating-point
+  bits the host cannot represent exactly. Supply the oracle again when replaying.
 - `t/fixtures` and `t/verify` accept `s/tuple` and fixed `s/cat` arguments.
   Nested cats flatten in argument order. Equal-width `s/alt` branches
   supply whole groups of arguments, so a row cannot combine fields from
-  different branches. Every branch needs scalar generators, even with
+  different branches. Every branch needs supported generators, even with
   a single trial. Use `t/check` for explicit examples with structured values.
   The AI-authored fixed-width check for contracts and fixtures limits a
   cat to 64 levels and 4,096 expanded nodes and reference steps. Repeated
   references count each time, even when the branch consumes no arguments.
+
+### Typed vector fixtures
+
+The AI-authored fixture generator samples `s/tvec` fields of kind `:s32`,
+`:f32` or `:f64` at lengths 0, 1, 2 and 4. Supply `t/examples` to exercise
+particular values. For example, this checks a mutating function against
+the input before the update:
+
+```bender
+(import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+(defn increment-first [v]
+  (put v 0 (+ 1 (in v 0)))
+  (in v 0))
+(s/fdef increment-first :args (s/tuple (s/tvec :f64)) :ret number?
+        :requires (fn [[v]] (pos? (length v)))
+        :ensures (fn [[v] result] (= result (+ 1 (in v 0)))))
+(def report (t/verify increment-first :contract-id :first/v1))
+(assert (and (= :sampled (report :evidence)) (= 3 (report :tested))
+             (= 1 (report :skipped))))
+```
+
+The target, precondition, postcondition and reference each get fresh
+argument vectors. Repeated arguments are independent, even when two
+examples use the same object. To test aliasing, construct the aliases
+inside the function. For vector results, supply `:compare tvec/equal?`
+when comparing elements. Only int32 arguments shrink.
+
+Scalar rows retain the version 1 format. A collection containing vectors
+uses version 2. Rows and failure arguments store each vector as a plain
+immutable struct with `:fixture/tvec` for the kind and `:bytes` for the
+little-endian element bits. Export preserves signed zero and NaN payloads.
+Each vector can contain up to 4,096 elements. The limit on vector data
+is 16 MiB including five bytes per occurrence, applied separately to
+generator examples and the resulting rows. Generated successes with a
+vector domain are sampled evidence. Replay describes only the saved inputs.
 
 ## Guarded loop specialization
 

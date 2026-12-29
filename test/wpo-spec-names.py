@@ -14,7 +14,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "build/bender"
 SOURCE = ROOT / "test/fixtures/wpo-spec-names.ben"
-CASES = ("valid", "range", "receiver", "invalid", "result-f64", "result-array")
+CASES = ("valid", "range", "receiver", "invalid", "result-f64", "result-array", "replay")
 POISON = b"named Spec predicate executed"
 
 
@@ -107,7 +107,9 @@ def check(work, measure=None, layouts=False, gensym_base=None):
     oracle = {case: run(CLI, "--no-jit", SOURCE, case).stdout
               for case in CASES}
     for case in CASES:
-        if case != "invalid":
+        if case == "replay":
+            assert oracle[case] == b"replay 1\n"
+        elif case != "invalid":
             assert oracle[case] == b"128 128\n", (case, oracle[case])
 
     def run_cases(exe):
@@ -174,6 +176,8 @@ def check(work, measure=None, layouts=False, gensym_base=None):
     fields = ("active", "range-refused", "generic-active")
     active, refused, generic = probe(reports["valid"], "spec-", bump, fields)
     assert active > 0 and refused == 0 and generic == 0, reports["valid"]
+    active, refused, generic = probe(reports["replay"], "spec-", bump, fields)
+    assert active == 1 and refused == generic == 0, reports["replay"]
     active, refused, generic = probe(reports["range"], "spec-", bump, fields)
     assert active == 0 and refused > 0 and generic > 0, reports["range"]
     print("PASS named Spec WPO: opt-in emission, native hits, guarded fallbacks, and exact VM parity")

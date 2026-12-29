@@ -1,6 +1,7 @@
 # AI-authored typed vector snapshot and wire codec regressions.
 (import ./helper :prefix "" :exit true)
 (import ../lib/bender/spec/vector-fixtures :as v :exit true)
+(import ../lib/bender/spec/fixture-rows :as rows :exit true)
 (start-suite)
 
 (defn rejects? [attempt] (try (do (attempt) false) ([_] true)))
@@ -8,7 +9,7 @@
 (defn decode [bytes]
   (var pos 0)
   (defn take-bytes [n]
-    (assert (<= n (- (length bytes) pos)) "truncated fixture")
+    (when (> n (- (length bytes) pos)) (error "truncated fixture"))
     (def start pos)
     (+= pos n)
     start)
@@ -109,5 +110,13 @@
 
 (each bad-wire ["\x0b\x08\x00\x00" "\x0b\x08\x00\x00\x00" "\x0a\x04\x00\x00\x00abc"]
   (assert (rejects? (fn [] (decode bad-wire)))))
+
+# Reusing the same snapshot still costs five header bytes and its full
+# payload per occurrence. Distinct plans have independent limits.
+(def charge (rows/budget))
+(def large (v/snapshot (tvec/new :f64 4096)))
+(repeat 511 (charge large))
+(assert (rejects? (fn [] (charge large))))
+(assert (= large ((rows/budget) large)))
 
 (end-suite)

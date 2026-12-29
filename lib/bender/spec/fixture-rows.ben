@@ -1,0 +1,30 @@
+# AI-authored immutable fixture rows. Vector data is by value: even repeated
+# occurrences of one example get separate storage on each invocation.
+(import ./vector-fixtures :as vectors)
+
+(defn budget []
+  # Include the wire header in the charge to bound empty snapshots too.
+  (var remaining (* 16 1024 1024))
+  (fn [value]
+    (when (struct? value)
+      (-= remaining (+ 5 (vectors/validate value)))
+      (assert (>= remaining 0) "fixture vector byte limit exceeded"))
+    value))
+
+(defn vector-domain [spec kind charge]
+  (def xs (or (spec :examples) (vectors/examples kind)))
+  (def edges
+    (map (fn [v]
+           (assert (and (= :core/tvec (type v)) (= kind (tvec/kind v)))
+             "expected a matching vector example")
+           (charge (vectors/snapshot v)))
+         xs))
+  {:size (length edges) :edges edges :at (fn [i] (in edges i)) :finite false})
+
+(defn fresh [row]
+  (if (some struct? row)
+    (tuple/brackets #@(map |(if (struct? $) (vectors/restore $) $) row))
+    row))
+
+(defn version [rows]
+  (if (some |(some struct? $) rows) 2 1))
