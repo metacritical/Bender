@@ -17,6 +17,30 @@ sys.path.insert(0, str(ROOT / "bench"))
 from wpo_spec_layout import AOT_FLAGS, FORCED, GAME, SIZES, WPO, checked_output, typed_source
 
 
+def live_double(run, fixture, work, name, code):
+    directory = work / (name + "-native")
+    ids = dict(row.split(" ", 1)[::-1] for row in
+               (directory / "native-executors.txt").read_text().splitlines())
+    ident = ids["touch!"]
+    strip, = re.findall(rf"int32_t (nxls_nx_{ident}_\d+)\(", code)
+    if name == "on":
+        fast = code.split("int32_t " + strip + "(")[1].split("#undef NXLS_RETURN")[0]
+        generic = code.split("int32_t " + strip + "_g(")[1].split("#undef NXLS_RETURN")[0]
+        assert fast.rindex("nxls_inrange_(") < fast.index("->foreign_nan || !nxls_tv0_->block")
+        assert "nxls_ld_f64_(" not in fast and "= nxls_e0_[" in fast
+        assert "nxls_ld_f64_(nxls_e0_" in generic and "->foreign_nan" not in generic
+    binary = work / ("probe-" + name)
+    run("cc", "-std=c99", "-O3", "-ffp-contract=off", "-UNDEBUG",
+        "-DBENDER_NATIVE_EXECUTORS", "-DBENDER_NATIVE_LOOP_STRIP_PROBE",
+        "-Ibuild", "-Isrc/include", "-Isrc/conf", "-iquote", "src/core", "-I", directory,
+        f"-DCODE=nx_{ident}_code", f"-DCOUNTERS={strip}_spec_probe_", f"-DSTRIP={strip}_probe_",
+        f"-DFAST={int(name == 'on')}", "test/wpo-f64-live.c", "build/libbender.a",
+        "-lm", "-lpthread", "-ldl", "-o", binary)
+    source = fixture.read_text()
+    definition = source[source.index("(defn touch!"):source.index("(s/fdef touch!")]
+    print(name, run(binary, definition, BENDER_QUANTUM_REFILL="0").stdout.decode().strip())
+
+
 def qualify(work, output, f64):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_"))}
     env.update(BENDER_NO_PROFILE="1", BENDER_PATH=str(ROOT / "lib"), BENDER_JIT="off",
@@ -47,6 +71,8 @@ def qualify(work, output, f64):
     for name in pair:
         exe = work / name
         code = build(fixture, exe, name == "on", True)
+        if f64:
+            live_double(run, fixture, work, name, code)
         if f64 and name == "on":
             assert re.search(r"double nxls_rv_ = nxls_e1_\[", code)
             assert "nxls_ld_f64_(nxls_e1_" in code

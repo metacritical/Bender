@@ -51,13 +51,13 @@
 
 # Keep this opt-in analysis free of gensym-producing macros. This module
 # shares the compiler process with unannotated typed applications.
-(defn- signed-read? [p pc]
+(defn- guarded-read? [p pc kind]
   (def row ((p :rows) pc))
   (def recv (get (row :args) 1))
   (cond
     (not (lsp/read-ops (row :op))) false
-    (not= :s32 ((p :receivers) recv)) false
-    (not= :s32 ((p :guards) recv)) false
+    (not= kind ((p :receivers) recv)) false
+    (not= kind ((p :guards) recv)) false
     (has-value? (p :written) recv) false
     (lsc/inside? p pc) false
     (lsc/emits? p pc) false
@@ -73,7 +73,7 @@
     (def reads @{})
     (var pc (p :H))
     (while (<= pc (p :L))
-      (if (signed-read? p pc) (put reads pc true))
+      (if (guarded-read? p pc :s32) (put reads pc true))
       (++ pc))
     (put p :s32-reads reads)))
 
@@ -160,8 +160,22 @@
 # each read. No raw byte writes or user callbacks run inside the strip,
 # including on in-place quantum refill. Ordinary f64 stores preserve the
 # invariant even with aliases (src/core/tvec_foreign.h).
-(defn- direct-f64? [p kind]
-  (if f64-flow (if (p :spec) (= kind :f64))))
+(defn guard-f64-reads [out p]
+  # Run after the existing range checks, in their original FP order.
+  (when (if f64-flow (p :spec))
+    (def recvs @{})
+    (var pc (p :H))
+    (while (< pc (p :L))
+      (if (guarded-read? p pc :f64)
+        (put recvs (get-in p [:rows pc :args 1]) true))
+      (++ pc))
+    (def slots (sort (keys recvs)))
+    (var i 0)
+    (while (< i (length slots))
+      (def tv (string "nxls_tv" (slots i) "_"))
+      (out "if (" tv "->foreign_nan || !" tv "->block) " (p :generic-call))
+      (++ i))
+    (put p :f64-direct recvs)))
 
 (defn entry
   "Typed receiver guards and data pointer/length setup."
@@ -174,8 +188,6 @@
       (def tv (string "nxls_tv" slot "_"))
       (out "BenderTVec *" tv " = nxls_tv_(s[" slot "], " (tvkind kind) ");")
       (out "if (!" tv ") NXLS_RETURN(-1);")
-      (if (direct-f64? p kind)
-        (out "if (" tv "->foreign_nan || !" tv "->block) " (p :generic-call)))
       (out (ctype kind) " *" (elems slot) " = (" (ctype kind) " *)" tv "->data; int64_t "
            (cnt slot) " = " tv "->length;")
       (out "(void)" (elems slot) "; (void)" (cnt slot) ";")))
@@ -244,7 +256,7 @@
     (out "  " (lsi/shadow dst) " = nxls_raw_; " dst " = nxls_i2d(nxls_raw_);")
     (out "}")
     (break))
-  (def val-expr (if (direct-f64? p kind)
+  (def val-expr (if (if (p :spec) (get (p :f64-direct) recv))
                   (plain-load-expr kind (elems recv) ix)
                   (load-expr kind (elems recv) ix)))
   (if (or (= op 'call1) (= op 'calli))

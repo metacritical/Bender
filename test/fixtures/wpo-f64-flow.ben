@@ -1,6 +1,15 @@
 # AI-authored: compare scalar f64 copies bit-for-bit with VM loads. The
 # reverse traversal makes same-receiver stores visible to subsequent reads.
 (import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+(defn touch! [v key n]
+  (var i 0)
+  (while (< i n)
+    (put v key (+ (in v key) 1))
+    (++ i))
+  i)
+(s/fdef touch! :args (s/tuple (s/tvec :f64) (t/integers 0 3) int?) :ret int?)
+(assert (= 7 (touch! (double-array 4) 1 7)))
 (defn reverse-copy! [dst src]
   (var i 0)
   (while (< i 4)
