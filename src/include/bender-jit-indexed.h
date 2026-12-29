@@ -238,6 +238,7 @@ static int aj_indexed_loop(const uint32_t *w, unsigned slots, Bender *frame) {
     bender_native_poll_consume_visible(&view, (int32_t)(3 * count - 1));
     if (aj_reporting) {
         aj_note_entry();
+        aj_record_seeded(p->hot);
         AJ_COUNT(aj_indexed_entries);
         __atomic_fetch_add(&aj_indexed_iterations, count, __ATOMIC_RELAXED);
     }

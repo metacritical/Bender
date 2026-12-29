@@ -279,7 +279,10 @@ static inline int aj_execute(AJPlan *p, Bender *slots) {
 #else
     p->run(slots);
 #endif
-    if (aj_reporting) aj_note_entry();
+    if (aj_reporting) {
+        aj_note_entry();
+        aj_record_seeded(p->calls);
+    }
     return (int)p->len; /* materialized frame, resume at first unexecuted PC */
 }
 

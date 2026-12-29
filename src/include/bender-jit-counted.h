@@ -296,6 +296,7 @@ static int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots, Bender
     if (!trips || !bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION, sizeof view, &view)) return 0;
     if (kind == AJ_LOOP_VECTOR_UPDATE && !bender_native_poll_room_visible(&view, 0)) return 0;
     unsigned result = p->run(frame, trips, &view, data, format);
+    if (aj_reporting) aj_record_seeded(p->calls);
     if (kind == AJ_LOOP_SCALAR) {
         if (aj_reporting) {
             aj_note_entry();

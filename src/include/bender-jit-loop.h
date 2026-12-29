@@ -16,6 +16,8 @@ static int aj_vector_update_loop(const uint32_t *target, unsigned distance, unsi
 #ifdef AJ_HAS_FEEDBACK
 static void aj_feedback_dump(void) {
     if (aj_reporting)
+        fprintf(stderr, "jit-seeded: entries=%llu\n", (unsigned long long)AJ_READ(aj_seeded_entries));
+    if (aj_reporting)
         fprintf(stderr, "jit-feedback: records=%u matches=%u rejected=%d\n",
                 aj_feedback_count, AJ_READ(aj_feedback_uses), aj_feedback_rejected);
     if (!aj_feedback_training) return;

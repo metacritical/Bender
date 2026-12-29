@@ -36,6 +36,7 @@ def check_mixed_profile(run):
     seeded = run(layout="f64", BENDER_JIT_PROFILE=profile)
     assert "jit-feedback: records=2 matches=2 rejected=0" in seeded, seeded
     assert "auto-jit: compiled=2 entries=5 " in seeded, seeded
+    assert "jit-seeded: entries=5\n" in seeded, seeded
     # One bytecode iteration reaches the first backedge; native runs the last three.
     assert vector_counts(seeded) == (1, 3), seeded
 
@@ -43,6 +44,7 @@ def check_mixed_profile(run):
     refused = run(layout="s32", BENDER_JIT_PROFILE=profile)
     assert "jit-feedback: records=2 matches=1 rejected=0" in refused, refused
     assert "auto-jit: compiled=1 entries=4 " in refused and vector_counts(refused) == (0, 0), refused
+    assert "jit-seeded: entries=4\n" in refused, refused
 
     # Prove the complete first record is usable by itself. A partial second
     # record must invalidate the whole profile, including that first record.
@@ -63,6 +65,7 @@ def check_mixed_profile(run):
                           race, re.M)
     assert feedback and 2 <= int(feedback[1]) <= 2 * workers, race
     assert published and published[1] == published[2], race
+    assert f"jit-seeded: entries={published[1]}\n" in race, race
     entries, iterations = vector_counts(race)
     assert 0 < entries < int(published[2]) and iterations > 0, race
 
@@ -108,6 +111,7 @@ def check(path, commit_fallback):
         print("PASS commit-probe launcher: VM result, no direct entries or feedback")
         return
     training = run(n=512, BENDER_JIT_TRAIN="1")
+    assert "jit-seeded: entries=0\n" in training, training
     profile = profile_from(training)
     assert "compiled=0 entries=0" in run()
     seeded = run(BENDER_JIT_PROFILE=profile)

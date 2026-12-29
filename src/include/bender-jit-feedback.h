@@ -15,6 +15,14 @@ typedef struct {
 } AJFeedback;
 static AJFeedback aj_feedback[AJ_PROFILE_MAX];
 static unsigned aj_feedback_count, aj_feedback_uses;
+static uint64_t aj_seeded_entries;
+/* Calls is the winning publisher's immutable warmup count. Only a profile
+ * match can publish at one. Count the execution after the machine call,
+ * including on a worker different from the publisher. */
+_Static_assert(AJ_EARLY > 1 && AJ_HOT > 1, "distinguish ordinary warmup");
+static inline void aj_record_seeded(unsigned calls) {
+    if (calls == 1) AJ_COUNT(aj_seeded_entries);
+}
 static int aj_feedback_rejected, aj_feedback_training;
 static char aj_feedback_id[36];
 
@@ -109,6 +117,7 @@ static int aj_hot(unsigned calls, unsigned threshold, unsigned kind, unsigned sl
 }
 #define AJ_HAS_FEEDBACK 1
 #else
+#define aj_record_seeded(calls) ((void)0)
 #define aj_feedback_start() ((void)0)
 #define aj_hot(calls, threshold, kind, slots, arity, n, words) ((calls) >= (threshold))
 #endif
