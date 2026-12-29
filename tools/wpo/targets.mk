@@ -385,8 +385,13 @@ test-wpo-physical-arm64: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_MACHINE_EXPECT_LIVE=1 \
 	  BENDER_MACHINE_TEST_ARM64_LOOPS=1 BENDER_WPO_MACHINE_POLL_VIEW=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-entry.ben
 
-.PHONY: bench-wpo-layout
-bench-wpo-layout: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+.PHONY: bench-wpo-layout test-wpo-layout-report
+test-wpo-layout-report:
+	$(PYTHON) -B test/wpo-layout-polls.py
+
+test-parallel-group: test-wpo-layout-report
+
+bench-wpo-layout: test-wpo-layout-report $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	$(PYTHON) -B bench/wpo_layout.py $(ARGS)
 
 test-wpo-loop-array: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)

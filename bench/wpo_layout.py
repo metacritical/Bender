@@ -44,6 +44,33 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def nested_polls(source, ident, optimized):
+    # The batch driver has its own polls, including several alternatives
+    # for the same call. Only examine the selected kernel's descriptor.
+    tag = b"nx_" + ident.encode("ascii")
+    start = b"static BenderNativeStep " + tag + b"("
+    end = b"static const BenderNativeCode " + tag + b"_code ="
+    require(source.count(start) == source.count(end) == 1, (ident, "ambiguous kernel"))
+    body, marker, _ = source.partition(start)[2].partition(end)
+    require(marker and b"static BenderNativeStep nx_" not in body, (ident, "kernel boundary"))
+    parts = body.split(b"if (bender_native_poll(1))")
+    require(len(parts) == 3, (ident, "expected two backedges", len(parts) - 1))
+    pcs = []
+    for part in parts[1:]:
+        if optimized:
+            recovery, ret, _ = part.partition(b"return BENDER_NATIVE_INTERRUPT;")
+            saved = re.findall(rb"bender_native_set_pc\(f, d->bytecode \+ (\d+)\);", recovery)
+            resume = re.findall(rb"\*pc = d->bytecode \+ (\d+);", recovery)
+            require(ret and len(saved) == 1 and saved == resume, (ident, "poll recovery", saved, resume))
+            pcs.append(int(saved[0]))
+        else:
+            exit_site = re.match(rb"\s*NX_EXIT\((\d+),\s*BENDER_NATIVE_INTERRUPT\);", part)
+            require(exit_site, (ident, "missing baseline poll exit"))
+            pcs.append(int(exit_site[1]))
+    require(pcs[0] != pcs[1], (ident, "duplicate backedge", pcs))
+    return pcs
+
+
 def parse(result, expected=None, *, timed=False):
     bits, ms = result.stdout.decode("ascii").strip().split(",")
     require(re.fullmatch(r"[0-9a-f]{16}", bits), (result.args, bits))
@@ -173,9 +200,10 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
         frames = source.count(b"/* WPO loop array local frame */")
         views = source.count(b"bender_native_view_poll(&loop_view)")
         if multi_header:
-            polls = source.count(b"if (bender_native_poll(1)) {")
-            require(polls == 2 * int(arm != "off"), (label, "expected two backedges", polls))
-            receipt["loop_polls"] = polls
+            pcs = nested_polls(source, ident, arm != "off")
+            receipt.update(backedge_pcs=pcs, loop_polls=len(pcs) if arm != "off" else 0)
+            require(pcs == report["builds"]["probe-off"]["backedge_pcs"],
+                    (label, "changed backedge PCs", pcs))
         require(views == int(arm == "view"), (label, "poll view selection", views))
         require(frames == int(arm in ("local", "view")), (label, "local frame selection", frames))
         if indexed:
@@ -202,10 +230,12 @@ def measure(out, verify_only, indexed=False, reuse_indices=False, local_frame=Fa
     images["c"] = out / "c"
     vm = [bender, "--no-jit", ben]
     if multi_header:
+        report["partial_groups"] = {}
         for length in ("0", "1", "3", "5", "9"):
             expected, _ = parse(run([*vm, length, "7"]))
-            for image in images.values():
-                parse(run([image, length, "7"]), expected)
+            row = report["partial_groups"][length] = {"vm": expected}
+            for arm, image in images.items():
+                row[arm], _ = parse(run([image, length, "7"]), expected)
     for name, workload in workloads.items():
         n, calls, probe_calls = (str(workload[key]) for key in ("n", "calls", "probe_calls"))
         oracle, _ = parse(run([*vm, n, calls]))
