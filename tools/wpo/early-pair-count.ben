@@ -1,0 +1,199 @@
+# AI-authored proof for guarded pair cardinality and at most one projection.
+(import ./cfg)
+(import ./early-lifetime :as lifetime)
+(import ../bytecode-types :as types)
+
+(def- reference-fields
+  {:arity true :min-arity true :max-arity true :slotcount true :name true
+   :source true :sourcemap true :symbolmap true :flags true :bytecode true
+   :bytecode-words true :constants true :defs true :environments true
+   :vararg true :structarg true})
+
+(defn- need [ok reason]
+  (unless ok (error reason)))
+
+(defn- plain-struct? [value]
+  (and (struct? value) (nil? (struct/getproto value))))
+
+(defn- position? [site]
+  (and (tuple? site) (= 2 (length site))
+       (all |(types/natural? $ 2147483647) site)))
+
+(defn- at-or-before? [[line column] [next-line next-column]]
+  (or (< line next-line) (and (= line next-line) (<= column next-column))))
+
+(defn- check-reference [graph d]
+  (need (and (plain-struct? d) (all reference-fields (keys d))
+             (string? (d :name)) (not (empty? (d :name)))
+             (string? (d :source)) (= (d :source) (graph :source))
+             (= 0x60dc0000 (d :flags))
+             (= 2 (d :arity) (d :min-arity) (d :max-arity))
+             (false? (d :vararg)) (false? (d :structarg)))
+        :pair-count-definition)
+  (each pool-key [:constants :defs :environments]
+    (need (and (indexed? (d pool-key)) (empty? (d pool-key))) :pair-count-pools))
+  (def code (d :bytecode))
+  (need (indexed? code) :pair-count-bytecode)
+  (def end (length code))
+  (def result (case end 4 :length 6 :field 7 :add nil))
+  (need (and result (all |(and (tuple? $) (= :parens (tuple/type $))) code))
+        :pair-count-bytecode)
+  (need (= (d :slotcount) (if (= result :length) 4 6)) :pair-count-slots)
+  (def sites (d :sourcemap))
+  (need (and (indexed? sites) (= end (length sites)) (all position? sites))
+        :pair-count-source)
+
+  # Decode the original words independently of the pattern below. The
+  # decoder checks the disassembly operands, slot bounds and breakpoint bits.
+  (def rows ((cfg/build d) :rows))
+  (def length-pc (if (= result :add) 4 2))
+  (def index-pc (case result :field 3 :add 2 nil))
+  (def field (when index-pc (get-in rows [index-pc :args 1])))
+  (when index-pc (need (types/natural? field 1) :pair-count-index))
+  (def body
+    (case result
+      :length '[(len 3 2) (ret 3)]
+      :field (tuple '(len 3 2) (tuple 'ldi 4 field) '(get 5 2 4) '(ret 5))
+      :add (tuple (tuple 'ldi 3 field) '(get 4 2 3) '(len 3 2) '(add 5 4 3) '(ret 5))))
+  (need (= (tuple #@code) (tuple '(push2 0 1) '(mktup 2) #@body))
+        :pair-count-bytecode)
+  {:result result :field field :length-pc length-pc :index-pc index-pc
+   :return-pc (dec end) :return-slot (get-in rows [(dec end) :args 0])})
+
+(defn- match-graph [graph d layout]
+  (def {:result result :field field :length-pc length-pc :index-pc index-pc
+        :return-pc return-pc} layout)
+  (def rows (graph :values))
+  (def sites (d :sourcemap))
+  (def end (+ return-pc 1))
+  (def bound? (not= result :length))
+  (need (and (tuple? rows) (= (case result :length 8 :field 14 :add 16) (length rows)))
+        :pair-count-values)
+  # Named functions record anchors before the unused leading LOAD_SELF is
+  # removed. The pair anchors at PUSH2, GET at its index load, and the
+  # semantic return is recorded after the VM RET. BIND has no instruction.
+  (var id 0)
+  (defn take-row [op kind args pc [line column] &opt extra]
+    # Matching every row and operand also closes the use set: no other
+    # aliases, uses of the pair, calls or instructions may be present.
+    (def row (rows id))
+    (need (and (plain-struct? row)
+               (= row (table/to-struct
+                        (merge {:id id :block 0 :op op :type kind :args args
+                                :pc pc :line line :column column} (or extra {})))))
+          :pair-count-value)
+    (++ id)
+    (row :id))
+  (defn read-binding [declaration pc site]
+    (def row (rows declaration))
+    (take-row :read (row :type) [declaration] pc site
+              {:name (row :name) :binding (row :binding)}))
+  (defn builtin [name literal pc site]
+    (take-row :const :function [] pc site {:name name :literal literal}))
+  (defn row-position [row] [(row :line) (row :column)])
+  (defn length-value [callee receiver]
+    (take-row :call :any [callee receiver] (inc length-pc) (sites length-pc)))
+  (defn project [binding]
+    (def site (sites (inc index-pc)))
+    (def anchor (inc index-pc))
+    (need (= site (sites index-pc)) :pair-count-source)
+    (builtin 'get get anchor site)
+    (def receiver (read-binding binding anchor site))
+    (def index-row (rows id))
+    (take-row :const :number [] anchor site {:literal field})
+    # The indexed GET's only materialized constant must match its LDI.
+    (need (= (string (buffer/push-float64 @"" :le (index-row :literal)))
+             (string (buffer/push-float64 @"" :le field))) :pair-count-index)
+    (take-row :pair-get :any [receiver] anchor site {:index field}))
+
+  (def param-site (row-position (rows 0)))
+  (def pair-site (sites 1))
+  (need (and (position? param-site) (= pair-site (sites 0))
+             (at-or-before? param-site pair-site)) :pair-count-source)
+  (def symbols @[])
+  (for index 0 2
+    (def name ((rows id) :name))
+    (need (and (symbol? name) (or (= index 0) (not= name ((rows 0) :name))))
+          :pair-count-binding)
+    (take-row :param :any [] 0 param-site {:index index :name name :binding index})
+    (array/push symbols [0 end index name]))
+  (def direct-callee
+    (when (not bound?) (builtin 'length length 1 (sites length-pc))))
+  (def fields [(read-binding 0 1 pair-site) (read-binding 1 1 pair-site)])
+  (def pair (take-row :pair :tuple fields 1 pair-site))
+  (def binding
+    (when bound?
+      (def row (rows id))
+      (def name (row :name))
+      (def site (row-position row))
+      (need (symbol? name) :pair-count-binding)
+      (need (and (position? site) (at-or-before? param-site site)
+                 (at-or-before? site pair-site)) :pair-count-source)
+      (array/push symbols [2 end 2 name])
+      (take-row :bind :tuple [pair] 3 site {:name name :binding 2})))
+  (def symbol-map (d :symbolmap))
+  (need (and (indexed? symbol-map) (= (length symbols) (length symbol-map))
+             (= (tuple #@symbols) (tuple #@symbol-map))) :pair-count-symbols)
+
+  (when (= result :add) (builtin '+ + 3 (sites 5)))
+  (var projection (when (= result :add) (project binding)))
+  (def length-callee
+    (if bound? (builtin 'length length (inc length-pc) (sites length-pc)) direct-callee))
+  (def receiver (if bound? (read-binding binding (inc length-pc) (sites length-pc)) pair))
+  (def observed (length-value length-callee receiver))
+  (when (= result :field) (set projection (project binding)))
+  (def result-id
+    (case result
+      :length observed
+      :field projection
+      :add (take-row :add :any [projection observed] 6 (sites 5))))
+  (need (= (row-position (rows result-id)) (sites return-pc)) :pair-count-source)
+  (def returned (take-row :return :bottom [result-id] (inc end) (sites return-pc)))
+  (need (= id (length rows)) :pair-count-values)
+
+  {:path (graph :path) :source (graph :source) :name (d :name)
+   :pair-id pair :pair-pc 1 :pair-slot 2 :field-ids fields :parameter-ids [0 1]
+   :binding-id binding :length-id observed :length-pc length-pc :length-receiver-id receiver
+   :projection-id projection :projection-pc (when projection (inc index-pc))
+   :projection-receiver-id (when projection (get-in rows [projection :args 0]))
+   :projected-field-id (when projection (fields field))
+   :result-id result-id :return-id returned})
+
+(defn- check-lifetime [graph recipe]
+  (def report (lifetime/analyze [graph]))
+  (need (report :ok) :pair-count-lifetime)
+  (def {:path path :pair-id pair :binding-id binding :length-id observed
+        :length-receiver-id receiver :projection-receiver-id projection-receiver} recipe)
+  # The generic report retains allocation, hash and call effects. Its
+  # observation identifies the origin; exact code and the consumer's numeric
+  # guards supply the additional facts required to virtualize this pair.
+  (need (= receiver (get-in report [:pair-lengths [path observed]])) :pair-count-observation)
+  (each id (if binding [pair binding receiver projection-receiver] [pair receiver])
+    (def alias (get-in report [:solution :values [path id]]))
+    (need (and (false? (alias :unknown-alias?)) (= [[path pair]] (alias :aliases)))
+          :pair-count-origin)))
+
+(defn plan
+  `Prove one named pair-count definition against the original disasm at the
+   captured graph's path. The caller supplies both from the same compile.
+   The fresh lifetime report establishes the single receiver origin. The
+   exact SSA and original instructions establish all uses and effects; in
+   particular the captured builtin call is LEN, with no VM CALL.
+
+   The immutable recipe preserves original value IDs and PCs. :field is
+   the original argument index, and :add returns that argument plus two.
+   A consumer must guard both boxed inputs as finite exact int32 numbers
+   and preserve normal VM execution on guard failure.`
+  [graph d]
+  (try
+    (do
+      (need (and (plain-struct? graph) (= 4 (length graph))
+                 (tuple? (graph :path)) (not (empty? (graph :path)))
+                 (= [{:id 0 :succ []}] (graph :blocks))) :pair-count-graph)
+      (def layout (check-reference graph d))
+      (def recipe (match-graph graph d layout))
+      (check-lifetime graph recipe)
+      {:ok true :return-pc (layout :return-pc) :return-slot (layout :return-slot)
+       :result (layout :result) :field (layout :field) :length-pc (layout :length-pc)
+       :recipe recipe})
+    ([reason] {:ok false :reason (if (keyword? reason) reason :pair-count-input)})))
