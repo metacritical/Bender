@@ -9,7 +9,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench"))
-from wpo_layout import WORKLOADS
+from wpo_layout import FINITE_INDEX_SWITCH, WORKLOADS, finite_index_evidence, kernel_body
 from wpo_layout_report import samples
 
 
@@ -19,9 +19,11 @@ OMIT = object()
 
 def layout_report(mode):
     nested = mode == "nested"
+    finite_index = mode == "finite-index"
     base, candidate = {
         "reuse": ("on", "reuse"), "local": ("reuse", "local"),
         "poll": ("local", "view"), "nested": ("reuse", "local"),
+        "finite-index": ("local", "proven"),
     }[mode]
     arms = ("off", base, candidate, "c")
     kernel_source = "layout-nested" if nested else "layout-indexed"
@@ -37,8 +39,10 @@ def layout_report(mode):
     }
     if mode != "reuse":
         report["local_frame"] = True
-    if mode in ("poll", "nested"):
+    if mode in ("poll", "nested", "finite-index"):
         report["poll_view"] = mode == "poll"
+    if finite_index:
+        report.update(finite_index=True, multi_header=False)
     if nested:
         report["multi_header"] = True
         report["partial_groups"] = {
@@ -48,9 +52,11 @@ def layout_report(mode):
     if nested:
         c_flags.append("-DLAYOUT_NESTED")
     report["builds"]["c"] = {"argv": ["cc", *c_flags, "/checkout/bench/aot-loops/layout.c", "-o", "/run/c"]}
+    if finite_index:
+        report["builds"]["c"]["environment"] = {}
     for arm, telemetry in product(arms[:3], (False, True)):
         label = f"probe-{arm}" if telemetry else arm
-        guards, reused = {"off": (0, 0), "on": (11, 0)}.get(arm, (2, 9))
+        guards, reused = {"off": (0, 0), "on": (11, 0), "proven": (0, 9)}.get(arm, (2, 9))
         env = {
             "BENDER_WPO_LOOP_ARRAY": str(int(nested or arm != "off")),
             "BENDER_WPO_LOOP_INDEX_REUSE": str(int(nested or arm not in ("off", "on"))),
@@ -63,14 +69,19 @@ def layout_report(mode):
             index_guards=guards, reused_guards=reused,
         )
         if mode != "reuse":
-            build["local_frames"] = int(arm in ("local", "view"))
+            build["local_frames"] = int(arm in ("local", "view", "proven"))
             env["BENDER_WPO_LOOP_LOCAL_FRAME"] = str(build["local_frames"])
-        if mode in ("poll", "nested"):
+        if mode in ("poll", "nested", "finite-index"):
             build["poll_views"] = int(arm == "view")
             env["BENDER_WPO_LOOP_POLL_VIEW"] = str(build["poll_views"])
         if nested:
             env["BENDER_WPO_LOOP_MULTI_HEADER"] = str(int(arm != "off"))
             build.update(loop_polls=2 * int(arm != "off"), backedge_pcs=[17, 53])
+        if finite_index:
+            env["BENDER_WPO_LOOP_MULTI_HEADER"] = "0"
+            env["BENDER_WPO_LOOP_FINITE_INDEX"] = "1" if arm == "proven" else "0"
+            casts = 2 if arm == "proven" else 0
+            build.update(proven_indices=casts, unchecked_index_casts=casts, generated_sha256="c" * 64)
         report["builds"][label] = build
 
     elapsed = dict(zip(arms, (4.0, 3.0, 2.0, 1.0)))
@@ -136,6 +147,120 @@ class LayoutReport(unittest.TestCase):
                 self.assertEqual([row[8] for row in rows[:4]], ["4.000000", "3.000000", "2.000000", "1.000000"])
                 report["multi_header"] = False
                 self.assertEqual(self.rows(report), rows)
+
+    def test_finite_index_sample_rows(self):
+        rows = self.rows(layout_report("finite-index"))
+        self.assertEqual(len(rows), 384)
+        self.assertEqual({row[1] for row in rows}, {"finite-index-short", "finite-index-long"})
+        self.assertEqual(tuple(row[7] for row in rows[:4]), ("off", "local", "proven", "c"))
+        self.assertEqual(rows[-1], (REVISION, "finite-index-long", 512, 1024, 48, 1, 4,
+                                    "off", "4.000000", "0000000000000002"))
+
+    def test_finite_index_generated_evidence(self):
+        source = b"""
+static BenderNativeStep nx_1(void) {
+  /* WPO loop array proven index at PC 24. */
+  /*
+  int index24 = (int)bender_unwrap_number(r[3]);
+  */
+  int index25 = nx_loop_array_index(r[3], 2);
+}
+static const BenderNativeCode nx_1_code = {};
+static BenderNativeStep nx_2(void) {
+  /* WPO loop array proven index at PC 24. */
+  int index24 = (int)bender_unwrap_number(r[3]);
+  /* WPO loop array proven index at PC 30. */
+  int index30 = (int)bender_unwrap_number(r[4]);
+}
+static const BenderNativeCode nx_2_code = {};
+"""
+        self.assertEqual(finite_index_evidence(kernel_body(source, "1")),
+                         dict(proven_indices=1, unchecked_index_casts=0))
+        self.assertEqual(finite_index_evidence(kernel_body(source, "2")),
+                         dict(proven_indices=2, unchecked_index_casts=2))
+
+    def test_finite_index_mode_cannot_be_mislabelled(self):
+        for value in (False, OMIT, 0):
+            self.reject(layout_report("finite-index"), "mode", ("finite_index",), value, "finite.index")
+        for flag in ("poll_view", "multi_header"):
+            self.reject(layout_report("finite-index"), "conflicting mode", (flag,), True, "wrong finite-index")
+        for mode in ("reuse", "local", "poll", "nested"):
+            self.reject(layout_report(mode), "wrong experiment", ("finite_index",), True, "finite-index")
+
+        markers = (
+            (("builds", "probe-proven"), {}),
+            (("builds", "local", "environment", FINITE_INDEX_SWITCH), "1"),
+            (("builds", "probe-off", "proven_indices"), 0),
+            (("builds", "probe-local", "unchecked_index_casts"), 0),
+            (("probes", "long", "proven_forced"), {}),
+            (("checksums", "short", "proven-forced"), "0000000000000001"),
+            (("environment",), {FINITE_INDEX_SWITCH: "1"}),
+        )
+        for path, value in markers:
+            self.reject(layout_report("local"), "finite-index marker", path, value, "undeclared .*finite-index")
+        report = layout_report("poll")
+        rows = self.rows(report)
+        report["finite_index"] = False
+        for arm in ("off", "local", "view", "probe-off", "probe-local", "probe-view"):
+            report["builds"][arm]["environment"][FINITE_INDEX_SWITCH] = "0"
+        self.assertEqual(self.rows(report), rows)
+
+    def test_finite_index_build_receipts(self):
+        cases = (
+            (("source_sha256", "layout-indexed-driver.ben"), OMIT, "finite-index source hashes"),
+            (("builds", "c", "argv", 5), "-DLAYOUT_NESTED", "finite-index C build"),
+            (("builds", "c", "argv", 3), "-ffast-math", "finite-index C build"),
+            (("builds", "c", "argv", -3), "/alternate/layout.c", "finite-index C build"),
+            (("builds", "c", "environment", FINITE_INDEX_SWITCH), "1", "finite-index C build"),
+            (("builds", "probe-proven"), OMIT, "finite-index build labels"),
+            (("builds", "local", "argv", 2), "/other/layout-indexed-driver.ben", "local: finite-index build inputs"),
+            (("builds", "proven", "argv", 2), "/run/layout-driver.ben", "proven: finite-index build command"),
+            (("builds", "probe-proven", "argv", -1), "/run/proven", "probe-proven: finite-index build command"),
+            (("builds", "proven", "executor", "id"), 2, "proven: timed and probe executors differ"),
+            (("builds", "probe-proven", "executor", "kind"), None, "probe-proven: finite-index executor"),
+            (("builds", "off", "executor", "kind"), "loop-array", "off: finite-index executor"),
+            (("builds", "local", "generated_sha256"), "invalid", "local: finite-index generated source hash"),
+            (("builds", "off", "environment", "BENDER_WPO_LOOP_ARRAY"), "1", "off: finite-index switches"),
+            (("builds", "local", "environment", FINITE_INDEX_SWITCH), "1", "local: finite-index switches"),
+            (("builds", "probe-local", "environment", "BENDER_WPO_LOOP_INDEX_REUSE"), "0", "probe-local: finite-index switches"),
+            (("builds", "proven", "environment", "BENDER_WPO_LOOP_MULTI_HEADER"), "1", "proven: undeclared nested build"),
+            (("builds", "proven", "environment", "BENDER_WPO_LOOP_POLL_VIEW"), "1", "proven: finite-index switches"),
+            (("builds", "proven", "environment", FINITE_INDEX_SWITCH), OMIT, "proven: finite-index switches"),
+            (("builds", "probe-proven", "environment", "BENDER_WPO_SITES"), "0", "probe-proven: finite-index switches"),
+            (("builds", "probe-proven", "environment", "BENDER_NATIVE_FORCE_DEOPT"), "1", "probe-proven: finite-index switches"),
+        )
+        for path, value, error in cases:
+            self.reject(layout_report("finite-index"), "build", path, value, error)
+        for prefix, arm in product(("", "probe-"), ("local", "proven")):
+            guarded = arm == "local"
+            for field, invalid in (("index_guards", 0 if guarded else 2), ("reused_guards", 8),
+                                   ("proven_indices", 2 if guarded else 0),
+                                   ("unchecked_index_casts", 2 if guarded else 0),
+                                   ("local_frames", True), ("poll_views", OMIT)):
+                label = prefix + arm
+                self.reject(layout_report("finite-index"), "kernel evidence", ("builds", label, field),
+                            invalid, f"{label}: finite-index {field}")
+
+    def test_finite_index_probe_and_timed_output(self):
+        cases = (
+            (("probes", "short", "proven", "kernel", "id"), 2, "short/proven: finite-index probe executor"),
+            (("probes", "short", "proven", "kernel", "name"), "batch", "short/proven: finite-index probe executor"),
+            (("probes", "short", "local", "kernel", "ops"), 2559, "short: execution"),
+            (("probes", "long", "local", "kernel", "vm_exits"), 1, "long: execution"),
+            (("probes", "long", "proven", "native_ops"), 0, "long/proven: finite-index probe work"),
+            (("probes", "long", "proven_forced", "profile"), "probe-long-proven.json", "long/proven_forced: finite-index probe receipt"),
+            (("probes", "long", "proven_forced", "kernel"), {}, "long: allocation or fallback"),
+            (("probes", "long", "forced", "bits"), "aaaaaaaaaaaaaaaa", "long: probe output"),
+            (("probes", "long", "view"), {}, "long: wrong finite-index probe labels"),
+            (("checksums", "short", "local-forced"), OMIT, "short: output parity"),
+            (("checksums", "short", "proven-forced"), "aaaaaaaaaaaaaaaa", "short: output parity"),
+            (("checksums", "short", "vm"), "invalid", "short: invalid checksum bits"),
+            (("blocks", 47, "samples", "long", "proven", "bits"), "aaaaaaaaaaaaaaaa", "long: block 48 proven output"),
+            (("blocks", 47, "samples", "long", "c", "ms"), True, "long: block 48 c output"),
+            (("blocks", 47), OMIT, "missing launch orders"),
+        )
+        for path, value, error in cases:
+            self.reject(layout_report("finite-index"), "measurements", path, value, error)
 
     def test_nested_mode_cannot_be_downgraded(self):
         for value in (False, OMIT, 0):
