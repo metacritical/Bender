@@ -4964,8 +4964,6 @@ static int bender_auto_workload_publish(const char *pending, const char *complet
 static void bender_deinit_impl(int for_exit);
 
 #ifdef BENDER_EV
-static BENDER_THREAD_LOCAL int bender_explicit_deinit;
-
 int bender_vm_is_deinitializing(void) {
     return bender_explicit_deinit;
 }
@@ -4990,7 +4988,8 @@ void bender_deinit(void) {
 #ifdef BENDER_EV
     if (bender_explicit_deinit) return;
     /* Generated native polls may borrow the raw interrupt counter. Run
-     * teardown tasks via bytecode, which can defer its effect. */
+     * teardown tasks via bytecode, which can defer its effect. The
+     * executable-memory binders leave the hooks disabled during the drain. */
     int (*jit_entry)(BenderFuncDef *, Bender *) = bender_vm.auto_jit_entry;
     int (*jit_loop)(const uint32_t *, unsigned, unsigned, Bender *) = bender_vm.auto_jit_loop;
     bender_explicit_deinit = 1;

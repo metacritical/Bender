@@ -1,5 +1,7 @@
-/* AI-authored regression; link against a BENDER_CALLPROF_TEST library built
- * with BENDER_CALLPROF enabled (as for test-callprof-routes). */
+/* AI-authored regression. The startup fault injection requires BENDER_CALLPROF
+ * and BENDER_CALLPROF_TEST. For live JIT binding coverage, compile and link
+ * against a direct-JIT runtime without those flags, matching its loop probe
+ * setting (BENDER_JIT_LOOP_PROBE). */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -7,10 +9,19 @@
 #include <bender.h>
 #include "callprof.h"
 #include "ev.h"
+#include "execmem.h"
 #include "proc.h"
 #include "state.h"
 
+#if defined(BENDER_CALLPROF) && defined(BENDER_CALLPROF_TEST)
+#define TEST_LANE_CREATE_FAILURE 1
 void bender_lane_test_fail_create(int32_t lane);
+#endif
+
+#if defined(BENDER_DIRECT_JIT) && defined(BENDER_JIT_LOOP_PROBE)
+BENDER_API void bender_auto_jit_bind_loop(int (*)(BenderFuncDef *, Bender *),
+                                         int (*)(const uint32_t *, unsigned, unsigned, Bender *));
+#endif
 
 static void check_partial_marshal(BenderTable *env) {
     Bender fixture;
@@ -55,6 +66,41 @@ static void check_partial_marshal(BenderTable *env) {
 
 static int release_calls;
 
+static int fixture_jit_entry(BenderFuncDef *def, Bender *frame) {
+    (void) def;
+    (void) frame;
+    return 0;
+}
+
+static int fixture_jit_loop(const uint32_t *pc, unsigned distance, unsigned slots, Bender *frame) {
+    (void) pc;
+    (void) distance;
+    (void) slots;
+    (void) frame;
+    return 0;
+}
+
+#ifdef BENDER_DIRECT_JIT
+static int bind_fixture_jit_entry(void) {
+    return bender_auto_jit_bind_direct(bender_config_current(), sizeof(BenderFuncDef),
+                                      offsetof(BenderFuncDef, bytecode), fixture_jit_entry);
+}
+#endif
+
+static void check_jit_suppressed(void) {
+    assert(bender_vm_is_deinitializing());
+    assert(!bender_vm.auto_jit_entry && !bender_vm.auto_jit_loop);
+#ifdef BENDER_DIRECT_JIT
+    assert(!bind_fixture_jit_entry());
+#ifdef BENDER_JIT_LOOP_PROBE
+    bender_auto_jit_bind_loop(fixture_jit_entry, fixture_jit_loop);
+#endif
+    assert(!bender_vm.auto_jit_entry && !bender_vm.auto_jit_loop);
+#endif
+    bender_execmem_init_vm();
+    assert(!bender_vm.auto_jit_entry && !bender_vm.auto_jit_loop);
+}
+
 static BenderAtomicInt pending_interrupts(void) {
     return bender_atomic_load(&bender_vm.auto_suspend) & ~BENDER_AUTO_SUSPEND_ARM;
 }
@@ -62,7 +108,7 @@ static BenderAtomicInt pending_interrupts(void) {
 static Bender interrupt_during_deinit(int32_t argc, const Bender *argv) {
     (void) argv;
     bender_fixarity(argc, 0);
-    assert(bender_vm_is_deinitializing());
+    check_jit_suppressed();
     assert(pending_interrupts() == 1);
     /* Acknowledge a preexisting request and post new ones while an owner
      * task is running. Its next bytecode safepoint must still make progress. */
@@ -75,6 +121,7 @@ static Bender interrupt_during_deinit(int32_t argc, const Bender *argv) {
 
 static void release_for_deinit(BenderEVGenericMessage msg) {
     release_calls++;
+    check_jit_suppressed();
     assert(pending_interrupts() == 2);
     bender_interpreter_interrupt_handled(NULL);
     bender_interpreter_interrupt_handled(NULL);
@@ -124,6 +171,21 @@ static void check_deinit_with_detached_lane(BenderTable *env) {
     assert(BENDER_SIGNAL_OK == bender_pcall(bender_unwrap_function(values[1]), 0, NULL, &result, NULL));
     assert(bender_proc_lanes_exits_pending());
 
+    /* Use real bindings where supported and exercise hook rollback even
+     * in the call-profile build, where direct JIT dispatch is compiled out. */
+#ifdef BENDER_DIRECT_JIT
+    assert(bind_fixture_jit_entry());
+#else
+    bender_vm.auto_jit_entry = fixture_jit_entry;
+#endif
+#if defined(BENDER_DIRECT_JIT) && defined(BENDER_JIT_LOOP_PROBE)
+    bender_auto_jit_bind_loop(fixture_jit_entry, fixture_jit_loop);
+#else
+    bender_vm.auto_jit_loop = fixture_jit_loop;
+#endif
+    assert(bender_vm.auto_jit_entry == fixture_jit_entry);
+    assert(bender_vm.auto_jit_loop == fixture_jit_loop);
+
     /* A scheduler-side panic (reporting completion to a closed channel)
      * unwinds teardown while the worker is still waiting. The guard and the
      * embedder's pending request must both survive a retry correctly. */
@@ -132,6 +194,8 @@ static void check_deinit_with_detached_lane(BenderTable *env) {
     assert(bender_checktype(result, BENDER_STRING));
     assert(!strcmp((const char *) bender_unwrap_string(result), "cannot write to closed channel"));
     assert(!bender_vm_is_deinitializing());
+    assert(bender_vm.auto_jit_entry == fixture_jit_entry);
+    assert(bender_vm.auto_jit_loop == fixture_jit_loop);
     assert(bender_proc_lanes_exits_pending());
     assert(pending_interrupts() == 2);
     assert(bender_vm_quiesce_pending());
@@ -144,6 +208,7 @@ static void check_deinit_with_detached_lane(BenderTable *env) {
     bender_deinit();
     assert(release_calls == 1);
     assert(!bender_vm_is_deinitializing());
+    assert(!bender_vm.auto_jit_entry && !bender_vm.auto_jit_loop);
     assert(!bender_vm_quiesce_pending());
     assert(!bender_proc_lanes_exits_pending());
 }
@@ -157,7 +222,9 @@ int main(void) {
     size_t roots = bender_vm.root_count;
     BenderAtomicInt listeners = bender_vm.listener_count;
 
+#ifdef TEST_LANE_CREATE_FAILURE
     uint32_t creates = callprof_test_creates();
+#endif
     assert(!bender_dostring(env,
             "(let [worker (dyn :proc-lane-worker)]"
             "  (setdyn :proc-lane-worker (fn [x y] [x y]))"
@@ -167,10 +234,13 @@ int main(void) {
             "       (zero? (proc/lanes))))",
             "lane-ownership", &result));
     assert(bender_truthy(result));
+#ifdef TEST_LANE_CREATE_FAILURE
     assert(callprof_test_creates() == creates);
+#endif
     assert(bender_vm.root_count == roots);
     assert(bender_vm.listener_count == listeners);
 
+#ifdef TEST_LANE_CREATE_FAILURE
     bender_lane_test_fail_create(2);
     assert(!bender_dostring(env,
             "(let [[ok err] (protect (proc/lanes-start 3))]"
@@ -185,6 +255,7 @@ int main(void) {
     assert(bender_vm.listener_count == listeners);
 
     bender_lane_test_fail_create(0);
+#endif
     check_partial_marshal(env);
     assert(!bender_dostring(env,
             "(let [started (proc/lanes-start 2)] (proc/lanes-stop) started)",
@@ -210,6 +281,12 @@ int main(void) {
 
     /* Explicit teardown releases process-wide ownership for a fresh VM. */
     assert(!bender_init());
+#ifdef BENDER_DIRECT_JIT
+    assert(bender_vm.auto_jit_entry == fixture_jit_entry);
+#ifdef BENDER_JIT_LOOP_PROBE
+    assert(bender_vm.auto_jit_loop == fixture_jit_loop);
+#endif
+#endif
     env = bender_core_env(NULL);
     assert(!bender_dostring(env,
             "(let [started (proc/lanes-start 1)] (proc/lanes-stop) started)",

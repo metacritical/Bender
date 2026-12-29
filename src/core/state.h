@@ -602,6 +602,7 @@ extern BENDER_THREAD_LOCAL BenderVM bender_vm;
 /* Explicit VM teardown still runs owner tasks that can release workers.
  * Their scheduler and bytecode polls defer embedder interrupts without
  * modifying the counter used by requesters and acknowledgements. */
+extern BENDER_THREAD_LOCAL int bender_explicit_deinit;
 int bender_vm_is_deinitializing(void);
 #define BENDER_VM_DEFERS_INTERRUPTS() bender_vm_is_deinitializing()
 #else
