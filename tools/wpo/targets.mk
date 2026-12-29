@@ -276,8 +276,12 @@ test-wpo-aot-join: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-join.ben
 	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-join.py $(ARGS)
 
-.PHONY: test-wpo-pair-count
-test-wpo-pair-count: $(NATIVE_TEST_RUNTIME)
+.PHONY: test-wpo-pair-count test-wpo-pair-report
+test-wpo-pair-report:
+	$(PYTHON) -B bench/test_wpo_pair_report.py
+
+test-parallel-group: test-wpo-pair-report
+test-wpo-pair-count: $(NATIVE_TEST_RUNTIME) test-wpo-pair-report
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	$(PYTHON) -B bench/test_wpo_pair_count.py
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-pair-count.ben

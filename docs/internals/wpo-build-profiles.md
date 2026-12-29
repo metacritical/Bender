@@ -262,6 +262,22 @@ startup, compilation and the separate retirement probe. A hit omits
 one allocation and can change subsequent collection or finalizer timing.
 The comparison is separate from the application scores.
 
+Keep the full output directory. From the same clean checkout, use
+Python 3.9+ to verify the saved compiler invocations, linked bodies,
+generated C, census, launch order and summaries before exporting:
+
+```sh
+make test-wpo-pair-report
+python3 -B bench/wpo_pair_report.py ../pair-count-run ../pair-count.csv \
+    --revision "$(git rev-parse HEAD)" --runtime-dir build --compiler-file "$(command -v clang)"
+```
+
+If `CC` was set, pass its executable to `--compiler-file`. For archived
+runs, supply the original revision and use `--source-root` to select the
+matching source checkout. Omitting `--runtime-dir` or `--compiler-file`
+leaves that external input's digest unchecked. The offline verifier
+reads the retained disassembly and never executes a captured program.
+
 The separate `BENDER_WPO_S32_FLOW=1` experiment keeps a checked signed
 vector load available as an integer through compatible arithmetic, indexing
 and stores. It works with inferred, hinted and Spec-selected vectors.
