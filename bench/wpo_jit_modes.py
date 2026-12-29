@@ -31,17 +31,44 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def telemetry_command(exe):
-    # Recompile the two exact translation units saved by the timed build.
-    # An independent --production build with telemetry changes the PGO key.
+def telemetry_command(exe, record):
+    # A new --production build with telemetry changes the PGO key. Instrument
+    # a copy of the saved C at the generated profile-hinted branches only.
+    source = exe.parent / (exe.name + "-native/native.c")
+    text = source.read_bytes()
+    if digest(text) != record["native"] or digest(exe.with_suffix(".c").read_bytes()) != record["image"]:
+        raise RuntimeError("saved translation units changed")
+    instrumented, sites = re.subn(rb"(?m)^([ \t]*if \([^\n]+ \{ /\* WPO branch \*/)$",
+                                  rb"wpo_measure_branch();\n\1", text)
+    if sites != text.count(b"/* WPO branch */") or (sites and not record["accepted"]):
+        raise RuntimeError("unexpected profile-guided branch emission")
+    record["branch_sites"] = sites
+    probe = source.with_name("measure.c")
+    probe.write_bytes(b"void wpo_measure_branch(void);\n" + instrumented)
+    record["instrumented"] = digest(probe.read_bytes())
     frameworks = ("Metal", "Foundation", "MetalPerformanceShaders",
                   "MetalPerformanceShadersGraph", "IOSurface")
     return [os.environ.get("CC", "cc"), "-O3", "-fwrapv", "-fno-math-errno",
             "-fno-trapping-math", "-ffp-contract=off", "-w", "-DBENDER_AOT_NATIVE_INIT",
             "-DBENDER_AOT_TRAINED=1", "-DBENDER_NATIVE_TELEMETRY=1", "-I", ROOT / "build",
-            "-I", ROOT / "src/include", exe.with_suffix(".c"), exe.parent / (exe.name + "-native/native.c"),
+            "-I", ROOT / "src/include", exe.with_suffix(".c"), probe, ROOT / "bench/wpo_jit_probe.c",
             ROOT / "build/libbender.a", *(x for f in frameworks for x in ("-framework", f)),
             "-lm", "-lpthread", "-o", exe.with_suffix(".probe")]
+
+
+def jit_counts(log, records=None):
+    values, = re.findall(r"^auto-jit: (.+)$", log, re.M)
+    counts = {k: int(v) for k, v in re.findall(r"([\w-]+)=(\d+)", values)}
+    counts["regions"] = re.findall(r"^direct-.+$", log, re.M)
+    if records is not None:
+        feedback, = re.findall(r"^jit-feedback: records=(\d+) matches=(\d+) rejected=0$", log, re.M)
+        counts["records"], counts["matches"] = map(int, feedback)
+        entries, = re.findall(r"^jit-seeded: entries=(\d+)$", log, re.M)
+        counts["seeded"] = int(entries)
+        if (counts["records"] != records or counts["seeded"] > counts["entries"]
+                or (counts["seeded"] and not counts["matches"])):
+            raise RuntimeError("inconsistent JIT feedback")
+    return counts
 
 
 def measure(name, base, rounds):
@@ -87,12 +114,12 @@ def measure(name, base, rounds):
             record["native"] = digest((base / (target.name + "-native/native.c")).read_bytes())
         return accepted
 
-    def train_jit(exe):
+    def train_jit(exe, record):
         result, ms = run([exe, *train_args], dict(jit, BENDER_JIT_TRAIN="1",
                                                   BENDER_JIT_REPORT="1"), oracle)
         (base / (exe.name + ".training.log")).write_bytes(result.stderr)
         profile, = re.findall(rb"^jit-profile: (J1:[0-9a-f]{32}(?::[0-9a-f]+)*\.)$", result.stderr, re.M)
-        info["builds"][exe.name].update(jit_train_ms=ms, records=profile.count(b":") - 1)
+        record.update(jit_train_ms=ms, records=profile.count(b":") - 1)
         return profile.decode()
 
     vm, static, trained = (base / arm for arm in ("vm", "static", "trained"))
@@ -101,18 +128,25 @@ def measure(name, base, rounds):
     if not layout and oracle != (GAME / f"expected/{check}.{train}.out").read_bytes():
         raise RuntimeError(f"{name} failed canonical check")
     build(vm, "vm", "--dev")
-    profile = train_jit(vm)
-    if build(static, "static", "--production", "--no-pgo", "--no-jit"):
+    profile = train_jit(vm, info["builds"]["vm"])
+    if build(static, "static", "--production", "--no-pgo"):
         raise RuntimeError("unexpected static feedback")
     if build(trained, "cold", "--production"):
         raise RuntimeError("unexpected cached feedback")
     _, info["native_train_ms"] = run([trained, *train_args], dict(env, BENDER_JIT="off",
                                                                  BENDER_WPO_TRAIN_VM="1"), oracle)
     accepted = build(trained, "trained", "--production")
-    residual = train_jit(trained)
+    residual = train_jit(trained, info["builds"]["trained"])
     for exe in (static, trained):
-        run(telemetry_command(exe), quiet)
-        info["builds"][exe.name]["telemetry"] = digest(exe.with_suffix(".probe").read_bytes())
+        record = info["builds"][exe.name]
+        run(telemetry_command(exe, record), quiet)
+        record["telemetry"] = digest(exe.with_suffix(".probe").read_bytes())
+    # The diagnostic executable has its own UUID. Train it independently,
+    # then require the exact same residual shapes as the timed launcher.
+    info["joint_training"] = {}
+    joint = train_jit(trained.with_suffix(".probe"), info["joint_training"])
+    if sorted(joint[:-1].split(":")[2:]) != sorted(residual[:-1].split(":")[2:]):
+        raise RuntimeError("residual JIT training differs between probe and timed build")
     if stdin_case:
         input_path = base / "input.fa"
     modes = {
@@ -131,36 +165,51 @@ def measure(name, base, rounds):
         if name == "fasta" and wanted != render(int(size)):
             raise RuntimeError("held-out FASTA output differs from the independent oracle")
         probes, disabled, work = {}, {}, {}
-        for exe in (static, trained):
-            path = base / f"{exe.name}.{kind or name}.work.json"
-            run([exe.with_suffix(".probe"), "--work-profile", path, *args], off, wanted)
-            work[exe.name] = json.loads(path.read_text())["deterministic"]
-            run([exe, *args], dict(off, BENDER_NATIVE_FORCE_DEOPT="1",
-                                   BENDER_NATIVE_NO_CONTINUATION="1"), wanted)
+        for label, exe in (("static", static), ("trained", trained), ("joint", trained)):
+            path = base / f"{label}.{kind or name}.work.json"
+            probe = exe.with_suffix(".probe")
+            if label == "joint":
+                # Only generated native counters run. The --work-profile
+                # switch would suppress JIT and change VM dispatch policy.
+                settings = dict(jit, BENDER_JIT_REPORT="1", BENDER_JIT_PROFILE=joint,
+                                WPO_JOINT_REPORT=str(path))
+                result, _ = run([probe, *args], settings, wanted)
+                probes["joint"] = jit_counts(result.stderr.decode(), info["joint_training"]["records"])
+            else:
+                result, _ = run([probe, "--work-profile", path, *args], off, wanted)
+                # Output parity under deopt controls. Some executors may
+                # still run; the no-JIT VM above supplies the actual oracle.
+                run([exe, *args], dict(off, BENDER_NATIVE_FORCE_DEOPT="1",
+                                       BENDER_NATIVE_NO_CONTINUATION="1"), wanted)
+            (base / f"{label}.{kind or name}.work.log").write_bytes(result.stderr)
+            stats = json.loads(path.read_text())["deterministic"]
+            hits, = re.findall(rb"^wpo-branch-hits: (\d+)$", result.stderr, re.M)
+            work[label] = dict(native_entries=stats["native_entries"], native_ops=stats["native_ops"],
+                               branch_hits=int(hits))
+            if int(hits) and not info["builds"][exe.name]["branch_sites"]:
+                raise RuntimeError("branch hits without emitted sites")
         for arm, (exe, settings) in modes.items():
             result, _ = run([exe, *args], dict(settings, BENDER_JIT_REPORT="1"), wanted)
             (base / f"{arm}.{kind or name}.log").write_bytes(result.stderr)
             text = result.stderr.decode()
             if "+jit" in arm:
-                values, = re.findall(r"^auto-jit: (.+)$", text, re.M)
-                counts = {k: int(v) for k, v in re.findall(r"([\w-]+)=(\d+)", values)}
-                counts["regions"] = re.findall(r"^direct-.+$", text, re.M)
-                if not counts["entries"]:
+                records = info["builds"][exe.name]["records"] if "BENDER_JIT_PROFILE" in settings else None
+                counts = jit_counts(text, records)
+                if not counts["entries"] or not counts["compiled"]:
                     disabled[arm] = "JIT enabled, zero machine-code entries"
-                if "BENDER_JIT_PROFILE" in settings:
-                    feedback, = re.findall(r"^jit-feedback: records=(\d+) matches=(\d+) rejected=0$", text, re.M)
-                    counts["records"], counts["matches"] = map(int, feedback)
-                    if counts["records"] != info["builds"][exe.name]["records"]:
-                        raise RuntimeError(f"{arm}: profile record count changed")
-                    if exe == vm and not counts["matches"]:
-                        disabled[arm] = "no matching JIT warmup observation"
+                elif exe == vm and records is not None and not counts["seeded"]:
+                    disabled[arm] = "no execution of a feedback-seeded JIT plan"
+                elif exe == trained and not probes["joint"]["entries"]:
+                    disabled[arm] = "no JIT entry alongside native work"
                 probes[arm] = counts
             elif "auto-jit:" in text:
                 raise RuntimeError(f"{arm}: unexpected JIT")
-            if exe != vm and not work[exe.name]["native_entries"]:
-                disabled[arm] = "no native executor entry in telemetry build"
-            if exe == trained and not accepted:
-                disabled[arm] = "no accepted native training evidence"
+            if exe != vm:
+                evidence = work["joint" if "+jit" in arm else exe.name]
+                if not evidence["native_entries"] or not evidence["native_ops"]:
+                    disabled[arm] = "no measured native executor work"
+                elif exe == trained and (not accepted or not evidence["branch_hits"]):
+                    disabled[arm] = "no executed profile-guided branch observed"
             # Warm the filesystem separately from diagnostic runs.
             run([exe, *args], settings, wanted)
         # Keep diagnostic overhead samples even for unconsumed configurations.

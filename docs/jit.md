@@ -101,7 +101,8 @@ applicable, and all instruction words through the exit boundary. A changed
 UUID, malformed record, duplicate or truncated input invalidates the
 profile. An unmatched shape uses ordinary warmup. The launcher still checks
 the live bytecode, argument guards and poll state. A match counts a warmup
-decision; check `auto-jit` for actual compilation and entry counts. These
+decision. `jit-seeded` counts actual machine-code entries on plans the
+winning publisher compiled on the first qualifying observation. These
 observations are independent of native WPO profile ranking. A `--no-jit`
 image cannot consume them.
 
@@ -145,10 +146,17 @@ sizes are smaller than the canonical performance inputs. These results
 are separate from the Game scores.
 
 `results.json` records every launch, the two training costs, build times,
-accepted native observations and per-process JIT counters. The runner
-recompiles the saved launcher and executor C with telemetry for separate
-`--work-profile` checks, which disable JIT. Native counts describe those
-checks only. The uninstrumented binaries also run with forced fallback.
+accepted native observations and per-process JIT counters. Both native
+builds include the same launcher JIT policy. Separate probes recompile
+the saved launcher and a copy of executor C with counters at profile-hinted
+branches. Native scores require executed operations. Profile-guided native
+scores also require an executed hinted branch. This conservative rule can
+exclude profiles useful only for other optimizations. `--work-profile`
+disables JIT, so the combined probe sets an executor report destination
+directly and checks for work by both tiers in one process. It trains with
+its own UUID and must produce the same residual shapes. The uninstrumented
+binaries also check output with deoptimization and continuation controls;
+some executors can still run under those controls.
 Zero-entry JIT configurations and missing training evidence are marked
 unscored. Their elapsed times remain in `diagnostic_ms` to show the cost
 of enabling an unused path. The combined mode requires accepted native

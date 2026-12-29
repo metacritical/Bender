@@ -52,7 +52,11 @@ test-wpo-vector-reuse test-wpo-induction: test-%: $(NATIVE_TEST_RUNTIME) $(BENDE
 	CC='$(HOSTCC)' $(PYTHON) -B test/$*.py $(ARGS)
 
 .PHONY: bench-wpo-storage
-.PHONY: bench-wpo-jit-modes
+.PHONY: bench-wpo-jit-modes test-wpo-jit-report
+test-wpo-jit-report:
+	$(PYTHON) -B bench/test_wpo_jit_report.py
+
+bench-wpo-jit-modes: test-wpo-jit-report
 bench-wpo-jit-modes: $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STATIC_LIBRARY)
 	@test "$(DIRECT_JIT_LOOPS)" = 1 || { echo "requires DIRECT_JIT_LOOPS=1 on macOS ARM64" >&2; exit 1; }
 	$(PYTHON) -B bench/wpo_jit_modes.py $(ARGS)

@@ -10,7 +10,8 @@ import statistics
 MODES = ("vm", "vm+jit", "vm+jit+pgo", "native+wpo", "native+wpo+pgo", "native+wpo+pgo+jit")
 HEADER = ("revision", "case", "layout", "args", "block", "position", "mode", "elapsed_ms",
           "unscored_reason", "native_observations", "native_probe_entries", "jit_probe_entries",
-          "jit_probe_compiled", "jit_probe_compile_ns", "jit_warmup_matches")
+          "jit_probe_compiled", "jit_probe_compile_ns", "jit_warmup_matches",
+          "jit_seeded_entries", "native_probe_ops", "native_pgo_branch_hits", "joint_probe_jit_entries")
 
 
 def rows(report):
@@ -21,7 +22,10 @@ def rows(report):
         raise ValueError("incomplete run or inconsistent revision")
     for workload, case in report["cases"].items():
         builds = case["builds"]
-        if builds["cold"]["accepted"] or builds["static"]["accepted"]:
+        if (builds["cold"]["accepted"] or builds["static"]["accepted"] or builds["static"]["branch_sites"]
+                or builds["static"]["flags"] != ["--production", "--no-pgo"]
+                or builds["cold"]["flags"] != builds["trained"]["flags"]
+                or builds["trained"]["flags"] != ["--production"]):
             raise ValueError(f"{workload}: unexpected profile on cold build")
         if set(case["panels"]) != ({"array", "f32", "f64"} if workload == "update" else {workload}):
             raise ValueError(f"{workload}: missing panel")
@@ -39,15 +43,26 @@ def rows(report):
                     raise ValueError(f"{layout}/{mode}: timing mismatch")
                 label = "vm" if mode.startswith("vm") else "static" if mode == "native+wpo" else "trained"
                 evidence = builds[label]["accepted"]
-                native = "" if label == "vm" else data["work"][label]["native_entries"]
+                combined = mode == "native+wpo+pgo+jit"
+                work = {} if label == "vm" else data["work"]["joint" if combined else label]
+                joint = data["probes"]["joint"] if combined else {}
                 jit = data["probes"][mode] if "+jit" in mode else {}
                 if "+jit" in mode and "+pgo" in mode:
                     if (jit["records"] != builds[label]["records"]
-                            or (jit["matches"] and not jit["records"])):
+                            or (jit["matches"] and not jit["records"])
+                            or not 0 <= jit["seeded"] <= jit["entries"]
+                            or (jit["seeded"] and not jit["matches"])):
                         raise ValueError(f"{layout}/{mode}: inconsistent warmup feedback")
-                scored = (native != 0 and (label != "trained" or evidence > 0)
+                if work and work["branch_hits"] and not builds[label]["branch_sites"]:
+                    raise ValueError(f"{layout}/{mode}: branch work without emitted hints")
+                if combined and (case["joint_training"]["records"] != joint["records"]
+                                 or joint["records"] != jit["records"]):
+                    raise ValueError(f"{layout}/{mode}: inconsistent joint training")
+                scored = ((label == "vm" or (work["native_entries"] > 0 and work["native_ops"] > 0))
+                          and (label != "trained" or (evidence > 0 and work["branch_hits"] > 0))
+                          and (not combined or joint["entries"] > 0)
                           and ("+jit" not in mode or (jit["entries"] > 0 and jit["compiled"] > 0))
-                          and (mode != "vm+jit+pgo" or jit["matches"] > 0))
+                          and (mode != "vm+jit+pgo" or jit["seeded"] > 0))
                 reason = data["unscored"].get(mode, "")
                 if (bool(reason) == scored or (mode in data["median_ms"]) != scored
                         or (scored and data["median_ms"][mode] != statistics.median(times))):
@@ -56,8 +71,10 @@ def rows(report):
                     yield (rev, workload, layout if workload == "update" else "",
                            " ".join(data["args"]) or "stdin:" + str(max(map(int, case["stdin"]))),
                            i + 1, list(blocks[i]).index(mode) + 1, mode, f"{ms:.6f}", reason,
-                           evidence if label == "trained" else "", native, jit.get("entries", ""),
-                           jit.get("compiled", ""), jit.get("compile-ns", ""), jit.get("matches", ""))
+                           evidence if label == "trained" else "", work.get("native_entries", ""),
+                           jit.get("entries", ""), jit.get("compiled", ""), jit.get("compile-ns", ""),
+                           jit.get("matches", ""), jit.get("seeded", ""), work.get("native_ops", ""),
+                           work.get("branch_hits", ""), joint.get("entries", ""))
 
 
 def main():
