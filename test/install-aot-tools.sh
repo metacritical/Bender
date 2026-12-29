@@ -150,12 +150,14 @@ case "$(uname -s):$(uname -m)" in
         ln -s "$tools" tools
         cp "$here/test/fixtures/wpo-array-reuse.ben" array-reuse.ben
         for mode in wpo no-wpo; do
-            BENDER_WPO_ARRAY_REUSE=1 "$prefix/bin/bender" build array-reuse.ben "--$mode" \
+            BENDER_WPO_ARRAY_REUSE=1 BENDER_WPO_ARRAY_REUSE_ENTRY=1 \
+                "$prefix/bin/bender" build array-reuse.ben "--$mode" \
                 --no-pgo --no-jit --no-incremental -o "array-$mode" >"array-$mode.log" 2>&1 ||
                 { cat "array-$mode.log" >&2; exit 1; }
             "./array-$mode" disjoint >"array-$mode.out"
         done
         grep -Fq '/* array read reuse */' array-wpo-native/native.c
+        grep -Fq '/* array reuse entry guard */' array-wpo-native/native.c
         test -s array-no-wpo-native/native.c
         if grep -Fq '/* array read reuse */' array-no-wpo-native/native.c; then exit 1; fi
         cmp array-wpo.out array-no-wpo.out

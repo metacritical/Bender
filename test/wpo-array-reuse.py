@@ -72,7 +72,8 @@ def check(work):
 
     missing = []
     for mode, settings in (("default", {}), ("off", {"BENDER_WPO_ARRAY_REUSE": "0"}),
-                           ("on", {"BENDER_WPO_ARRAY_REUSE": "1"})):
+                           ("on", {"BENDER_WPO_ARRAY_REUSE": "1"}),
+                           ("entry", {"BENDER_WPO_ARRAY_REUSE": "1", "BENDER_WPO_ARRAY_REUSE_ENTRY": "1"})):
         base = work / mode
         _, log = run(compiler, "--aot", FIXTURE, "--native", "--native-telemetry",
                      "--no-auto-pgo", "--no-jit", "-c", "-o", base, **settings)
@@ -87,8 +88,10 @@ def check(work):
             assert loop and name in executors, f"{mode}: no strip emitted for {name}\n{log}"
             kernels[name] = f"nxls_nx_{executors[name]}_{loop[1]}"
 
-        enabled = mode == "on"
-        has_marker = MARKER in native.read_text()
+        enabled = mode in ("on", "entry")
+        code = native.read_text()
+        assert ("/* array reuse entry guard */" in code) == (mode == "entry")
+        has_marker = MARKER in code
         if enabled and not has_marker:
             missing.append("generated C marker")
         if not enabled:
@@ -142,7 +145,7 @@ def check_strip(stem, diagnostics, case):
 
 def check_reuse(mode, case, diagnostics, missing):
     counts = list(map(int, REUSED.findall(diagnostics)))
-    if mode != "on":
+    if mode not in ("on", "entry"):
         assert not any(counts), (mode, case, diagnostics)
     elif case in ("disjoint", "scheduled", "fp"):
         if not any(counts):

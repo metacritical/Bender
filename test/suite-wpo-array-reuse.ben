@@ -4,6 +4,9 @@
 
 (def switch "BENDER_WPO_ARRAY_REUSE")
 (def previous (os/getenv switch))
+(def entry-switch "BENDER_WPO_ARRAY_REUSE_ENTRY")
+(def prior-entry (os/getenv entry-switch))
+(os/setenv entry-switch nil)
 (os/setenv switch "1")
 (def strip (require "../tools/native-loop-strip"))
 (def reuse (require "../tools/native-loop-strip-array-reuse"))
@@ -148,14 +151,31 @@
   (put env *module-make-env* (dyn *module-make-env*))
   env)
 
-(defn disabled-c [setting]
+(defn emitted-c [setting &opt entry]
   (os/setenv switch setting)
+  (os/setenv entry-switch entry)
   (with-dyns [*module-cache* @{} *module-make-env* isolated-env]
     ((emit fixture (require "../tools/native-loop-strip")) 1)))
-(def off (disabled-c "0"))
-(assert (= off (disabled-c nil)) "unset and explicitly disabled emission are byte-identical")
+(def off (emitted-c "0"))
+(assert (= off (emitted-c nil) (emitted-c nil "1")) "entry mode requires array reuse")
 (assert (not (string/find "array-reuse: reused=" off)) "no probe in disabled output")
 (assert (not (string/find marker off)) "no optimized site in disabled output")
+(assert (= c (emitted-c "1" "0") (emitted-c "1" "true")) "the new policy is opt-in")
+(def entry-c (emitted-c "1" "1"))
+(def entry-at (assert (string/find "/* array reuse entry guard */" entry-c)))
+(assert (< entry-at (string/find marker entry-c)))
+(assert (string/find (string "#define NXLS_BYTES() return " stem "_b(") (string/slice entry-c 0 entry-at)))
+(assert (string/find (string "if (!(bender_checktype(s[0], BENDER_ARRAY) && "
+                             "nxls_array_ranges_disjoint_(nxls_e0_, nxls_n0_, nxls_e1_, nxls_n1_))) NXLS_BYTES();")
+                     entry-c))
+(assert (not (string/find "nxls_areuse_ok" entry-c)) "no conditional reload at a proven site")
+(assert (string/find (string marker "\n  nxls_rv_ = bender_unwrap_number(" saved ");\n"
+                            "  nxls_done_++;\n") entry-c) "the call still consumes its poll")
+(assert (string/find (string ">= (uint64_t)nxls_n0_) goto " cold-label ";") entry-c))
+(assert (string/find (string "NXLS_RETURN(" site ");") entry-c))
+(os/setenv switch nil)
+(assert (= :unsupported-configuration (((get-in unit ['emit :value]) 1 identity) :reason)))
 (os/setenv switch previous)
+(os/setenv entry-switch prior-entry)
 
 (end-suite)

@@ -60,8 +60,15 @@ NXLS_INLINE int nxls_array_ranges_disjoint_(const Bender *a, int32_t na,
 (defn guard [seed] (string "nxls_areuse_ok" seed "_"))
 (defn saved [seed] (string "nxls_areuse_value" seed "_"))
 
+(def- entry-enabled (= "1" (os/getenv "BENDER_WPO_ARRAY_REUSE_ENTRY")))
+(defn entry-guard? [p]
+  # The byte-capable twin also accepts arrays and tuples, reloading every
+  # element. Only use it when the existing strip has emitted that twin.
+  (and entry-enabled (p :bytes-variant) (not (p :bytes))))
+
 (defn entry [out p]
   (def seeds (get-in p [:array-reuse :seeds]))
+  (def checked @{})
   (each seed (sort (keys seeds))
     (def [source targets] (seeds seed))
     # A :seq receiver may be a tuple on this path. Check for ARRAY only for
@@ -72,7 +79,15 @@ NXLS_INLINE int nxls_array_ranges_disjoint_(const Bender *a, int32_t na,
       (array/push checks
         (string "nxls_array_ranges_disjoint_(nxls_e" source "_, nxls_n" source
                 "_, nxls_e" target "_, nxls_n" target "_)")))
-    (out "const int " (guard seed) " = " (string/join checks " && ") ";")
+    (def condition (string/join checks " && "))
+    (if (entry-guard? p)
+      (unless (checked condition)
+        # No load, store, poll reservation or slot publication precedes
+        # this fallback. All source and destination views are invariant.
+        (out "/* array reuse entry guard */")
+        (out "if (!(" condition ")) NXLS_BYTES();")
+        (put checked condition true))
+      (out "const int " (guard seed) " = " condition ";"))
     (out "Bender " (saved seed) " = {0};")))
 
 (defn after-read [out p pc seed]
@@ -82,5 +97,6 @@ NXLS_INLINE int nxls_array_ranges_disjoint_(const Bender *a, int32_t na,
     (out "  " (saved pc) " = nxls_el_;"))
   (when seed
     (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE")
-    (out "  if (" (guard seed) ") __atomic_fetch_add(&" (p :array-reuse-counter) ", 1, __ATOMIC_RELAXED);")
+    (out "  " (if (entry-guard? p) "" (string "if (" (guard seed) ") "))
+         "__atomic_fetch_add(&" (p :array-reuse-counter) ", 1, __ATOMIC_RELAXED);")
     (out "#endif")))

@@ -282,7 +282,12 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
                   "nxls_ix_"))))
   # A byte element is an integer number (bender_wrap_integer of the byte).
   (out "  double nxls_rv_;")
-  (if (p :bytes)
+  (cond
+    (if seed ((reuse-fn 'entry-guard?) p))
+    (do
+      (out "  /* array read reuse */")
+      (out "  nxls_rv_ = bender_unwrap_number(" ((reuse-fn 'saved) seed) ");"))
+    (p :bytes)
     (do (out "  if (" (byte? recv) ") nxls_rv_ = (double)" (bytes recv) "[" ix "];")
         (out "  else {")
         (out "    Bender nxls_el_ = " (elems recv) "[" ix "];")
