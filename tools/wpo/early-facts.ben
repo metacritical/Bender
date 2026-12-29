@@ -20,6 +20,7 @@
              :number :string :struct :symbol :table :tuple])
 (def- length-kinds {:array true :buffer true :keyword true :string true
                     :struct true :symbol true :table true :tuple true})
+(def- byte-length-kinds {:keyword true :string true :symbol true})
 (def- scalar-kinds {:boolean true :keyword true :nil true :string true :symbol true})
 
 (defn- vm-length-definition? [code]
@@ -176,11 +177,26 @@
     :union (if (or (contains-kind? fact :boolean) (contains-kind? fact :nil)) [0 1] [0])
     [0]))
 
+(defn- immutable-length [fact]
+  (def kind (fact :type))
+  (cond
+    (= kind :tuple) (get-in fact [:shape :length])
+    # Only trusted LEN on these actual VM literals reads a byte count.
+    (if (byte-length-kinds kind) (if (fact :constant) vm-length))
+    (vm-length (fact :literal))
+    (fact :exact-length)))
+
+(defn- with-common-length [joined a b]
+  (def size (immutable-length a))
+  (if (if size (= size (immutable-length b)))
+    (assoc joined :exact-length size)
+    joined))
+
 (defn- join-types [a b]
   (def types (filter |(or (contains-kind? a $) (contains-kind? b $)) kinds))
   (if (get types max-union-types)
     top
-    {:type :union :types (tuple #@types)}))
+    (with-common-length {:type :union :types (tuple #@types)} a b)))
 
 (defn- same-constant? [a b]
   (and (a :constant) (b :constant)
@@ -189,9 +205,10 @@
 
 (defn join
   `Least upper bound of two facts in this module's bounded domain. A union
-  carries only its sorted type tuple. Tuple shapes keep common length and
-  join retained elements positionally. Numeric ranges enclose finite values
-  and say nothing about the sign of zero.`
+  carries its sorted type tuple. A join can also keep an exact immutable
+  length common to both inputs when the result loses their literal or tuple
+  shape. Tuple shapes join retained elements positionally. Numeric ranges
+  enclose finite values and say nothing about the sign of zero.`
   [a b]
   (def ta (a :type))
   (def tb (b :type))
@@ -220,6 +237,7 @@
                    :elements (tuple #@(map join (sa :elements) (sb :elements)))}
                   {:length (sa :length)})}
         tuple-fact))
+    (byte-length-kinds ta) (with-common-length {:type ta} a b)
     {:type ta}))
 
 (defn- length-result [receiver]
@@ -227,15 +245,13 @@
   # abstract receiver can instead call a method returning an arbitrary value.
   # Mutable containers supply neither an exact count nor a reusable read.
   (def kind (receiver :type))
+  (def size (immutable-length receiver))
   (cond
     (= kind :bottom) bottom
+    size (number-constant size)
     (= kind :union)
     (if (all length-kinds (receiver :types)) builtin-length-range top)
-    (length-kinds kind)
-    (let [size (cond
-                 (= kind :tuple) (get-in receiver [:shape :length])
-                 (receiver :constant) (vm-length (receiver :literal)))]
-      (if (nil? size) builtin-length-range (number-constant size)))
+    (length-kinds kind) builtin-length-range
     top))
 
 (defn- call-result [args]
@@ -369,7 +385,13 @@
     (= op :pair)
     (if (some |(= :bottom ($ :type)) arg-facts)
       bottom
-      {:type :tuple :shape {:length 2 :elements (tuple #@(map |(dissoc $ :shape) arg-facts))}})
+      # Dropping nested tuple shapes also drops tuple length. Do the same
+      # after widening to a union so the truncation stays monotone.
+      (let [elements (map |(if (contains-kind? $ :tuple)
+                             (dissoc $ :shape :exact-length)
+                             $)
+                          arg-facts)]
+        {:type :tuple :shape {:length 2 :elements (tuple #@elements)}}))
     (= op :pair-get)
     (let [receiver (arg-facts 0)]
       (if (= :bottom (receiver :type))
