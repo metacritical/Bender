@@ -108,6 +108,29 @@
     (live/invalidate handle)
     (assert (= {:ok false :reason :invalidated} (invoke sample)))))
 
+(defn joined-lengths [directory]
+  (def key "BENDER_WPO_JOIN_LENGTH")
+  (def previous (os/getenv key))
+  (def prefix "(fn [flag x y] (def p (if flag [x y] [y x])) ")
+  (defer (os/setenv key previous)
+    (each [expr n] [["(length p)" 1]
+                    ["(length p) (get p 1)" 1]
+                    ["(+ (get p 0) (length p))" 1]
+                    ["(+ (length p) (length p))" 2]]
+      (def text (string prefix expr ")"))
+      (each off [nil "0" "true"]
+        (os/setenv key off)
+        (assert-refused (build text "1")))
+      (os/setenv key "1")
+      (def artifact (join-plan text))
+      (def [left right] (artifact :recovery))
+      (assert (= n (length (left :lengths))))
+      (assert (= (left :lengths) (right :lengths)))
+      (assert (plan/compatible? artifact text [] []))
+      (assert (not (plan/compatible? (assoc artifact :recovery [(dissoc left :lengths) right])
+                                     text [] [])))
+      (exercise artifact first-plan directory))))
+
 (defn probe [directory]
   (def text (string/replace "(- (get p" "(/ (get p" variant))
   (def artifact (join-plan text))
@@ -215,6 +238,7 @@
     (exercise second-plan first-plan root)
     (exercise swapped projected root)
     (exercise projected swapped root)
+    (joined-lengths root)
     # A nonnumeric unprojected field must fall back before tuple hashing.
     (let [reference ((projected :reference))
           installed (live/install projected root include-directory reference)

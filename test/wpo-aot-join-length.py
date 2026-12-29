@@ -22,7 +22,7 @@ WITNESS = ROOT / "test/c/wpo-aot-join-length-census.c"
 SITES = {
     "get-join": ("GET", 10, 5, (2, 6), 1),
     "length-join": ("LENGTH", 11, 6, (3, 8), 2),
-    "mixed-join": ("MIXED", 17, 5, (2, 6), 2),
+    "mixed-join": ("MIXED", 21, 7, (4, 10), 2),
 }
 MODES = {"hits": (), "misses": ("misses",), "step": ("step",)}
 

@@ -4,7 +4,9 @@
   (length p))
 
 (defn mixed-join [flag x y]
-  (def p (if flag [x y] [y x]))
+  # An entry run of at least three instructions keeps this longer leaf
+  # eligible for the existing executor. Exercise arithmetic before PUSH2.
+  (def p (if flag [(* x 2) (* y 2)] [(* y 2) (* x 2)]))
   (def n (length p))
   (def scaled (* (get p 0) n))
   (def m (length p))

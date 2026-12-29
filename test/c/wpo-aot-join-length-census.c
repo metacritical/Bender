@@ -59,8 +59,8 @@ __attribute__((destructor)) static void report_joins(void) {
     REPORT("get-join", GET_TAG, 0);
 #ifdef LENGTH_TAG
     assert(codes[1]->length > 10 && (codes[1]->words[10] & 0xff) == JOP_LENGTH);
-    assert(codes[2]->length > 12 && (codes[2]->words[8] & 0xff) == JOP_LENGTH &&
-           (codes[2]->words[12] & 0xff) == JOP_LENGTH);
+    assert(codes[2]->length > 16 && (codes[2]->words[12] & 0xff) == JOP_LENGTH &&
+           (codes[2]->words[16] & 0xff) == JOP_LENGTH);
     REPORT("length-join", LENGTH_TAG, 1);
     REPORT("mixed-join", MIXED_TAG, 2);
 #endif
