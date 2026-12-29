@@ -40,7 +40,8 @@
   (when (number? value)
     (need (= (literal :number-bits) (literal-bits value)) :machine-c-literal)))
 
-(defn- check-op [ins path block index successors args targets]
+(defn- check-op [ins path block index args targets]
+  (def {:id id :succ successors :edge edge} block)
   (def {:op op :uses uses :defs defs} ins)
   (def from (storage uses))
   (def to (storage defs))
@@ -52,7 +53,7 @@
     :entry
     (do
       (shape 0 (length args))
-      (need (and (= 0 block index) (= :private-ssa (ins :abi))
+      (need (and (= 0 id index) (= :private-ssa (ins :abi))
                  (= to (tuple #@(map first args))) (= (fixed defs args) (ins :fixed-defs)))
             :machine-c-entry)
       (each origin (ins :origins) (check-origin origin)))
@@ -88,8 +89,8 @@
     (do
       (shape 0 0)
       (need (and (= :deferred-vm-poll (ins :abi)) (true? (ins :safepoint))
-                 (natural? (ins :pc))) :machine-c-poll)
-      {:kind :poll :path path :pc (ins :pc)})
+                 (= [] (ins :clobbers)) (natural? (ins :pc))) :machine-c-poll)
+      {:kind :poll :path path :pc (ins :pc) :edge edge})
     :branch (do (shape 1 0) (need (= successors (ins :targets)) :machine-c-control))
     :jump (do (shape 0 0) (need (= successors (ins :targets)) :machine-c-control))
     :return
@@ -120,6 +121,29 @@
              (all |(and (tuple? $) (contract/storage? (first $))) args)
              (= args (arg-slots (map first args)))) :machine-c-abi)
   args)
+
+(defn- check-edges [blocks edges spend]
+  (def n (length blocks))
+  (need (and (plain-struct? edges) (< (length edges) n)) :machine-c-edge)
+  (spend (+ n (length edges)))
+  (def predecessors (map (fn [_] @[]) blocks))
+  (eachp [id block] blocks
+    (each to (block :succ)
+      (spend 1)
+      (array/push (predecessors to) id)))
+  (var edge-count 0)
+  (eachp [id block] blocks
+    (def edge (block :edge))
+    (when-not (nil? edge)
+      (++ edge-count)
+      # Edge-local polls and copies must execute only for the declared edge.
+      (need (and (tuple? edge) (= 2 (length edge))
+                 (natural? (edge 0) (dec n)) (natural? (edge 1) (dec n))
+                 (= [(edge 0)] (tuple #@(predecessors id)))
+                 (= [(edge 1)] (block :succ))
+                 (nil? ((blocks (edge 0)) :edge)) (nil? ((blocks (edge 1)) :edge))
+                 (= id (edges edge))) :machine-c-edge)))
+  (need (= edge-count (length edges)) :machine-c-edge))
 
 (defn- check-flow [blocks order polled spend]
   (def n (length blocks))
@@ -176,10 +200,6 @@
                (tuple? instructions) (not (empty? instructions))) :machine-c-block)
     (spend (length instructions))
     (def edge (block :edge))
-    (when edge
-      (need (and (tuple? edge) (= 2 (length edge)) (= [(edge 1)] successors)
-                 (natural? (edge 0) (dec (length blocks)))
-                 (has-value? ((blocks (edge 0)) :succ) id)) :machine-c-edge))
     (def exit ((last instructions) :op))
     (need (= ({:jump 1 :branch 2 :return 0} exit) (length successors)) :machine-c-control)
     (when (zero? id) (need (= :entry ((first instructions) :op)) :machine-c-entry))
@@ -200,13 +220,14 @@
           (need (= index (- (length instructions) 2)) :machine-c-copies)))
       (when (and edge (not (or (= :poll op) (= :parallel-copy op) (= :jump op))))
         (error :machine-c-edge))
-      (when-let [site (check-op ins path id index successors args targets)]
-        (array/push sites (if (= :poll op) (assoc site :edge edge) site)))
+      (when-let [site (check-op ins path block index args targets)]
+        (array/push sites site))
       # Capture records the resolved builtin alongside a lowered primitive.
       # No live function literal may be synthesized from its compiler object.
       (when (and (= :const op) (function-literal? (get-in ins [:literal :value])))
         (array/push function-literals ((first defs) :id)))))
   (need (not (some referenced function-literals)) :machine-c-literal)
+  (check-edges blocks (cfg :edges) spend)
   (check-flow blocks order polled spend)
   # Reuse the machine's liveness check; never trust the caller's supplied
   # intervals. A use with no reaching definition reaches the CFG entry.
