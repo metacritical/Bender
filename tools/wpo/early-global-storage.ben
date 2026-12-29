@@ -105,8 +105,8 @@
   {:paths paths :functions functions :options opts :boundaries boundaries
    :basis {:version :early-global-storage-v1 :graphs (table/to-struct snapshots) :options opts
            :targets targets :effects (solution :effects)
-            :pair-lengths (unless (empty? pair-lengths) (table/to-struct pair-lengths))
-            :immutable-lengths (unless (empty? immutable-lengths) (table/to-struct immutable-lengths))
+           :pair-lengths (unless (empty? pair-lengths) (table/to-struct pair-lengths))
+           :immutable-lengths (unless (empty? immutable-lengths) (table/to-struct immutable-lengths))
            :entries (table/to-struct (boundaries :entries))
            :boxed-bindings (table/to-struct (boundaries :boxed-bindings))}})
 

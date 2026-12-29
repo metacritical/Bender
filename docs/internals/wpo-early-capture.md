@@ -111,10 +111,14 @@ The solver's fallback uses at most 31 key probes for an indexed count.
 On normal return, immutable text and known tuple shapes can give exact
 counts. Mutable containers give a nonnegative range. Unknown receivers
 retain generic dispatch. Escape analysis checks every incoming origin
-before treating a direct length observation as local. Lifetime analysis
-also requires a single local pair origin and records its receiver ID in
-`:pair-lengths` under `[path call-id]`. The original allocation and throw
-effects remain. This analysis alone removes no constructor or call.
+before treating a direct length observation as local. For a single local
+pair origin, lifetime analysis records the receiver ID in `:pair-lengths`
+under `[path call-id]`. When several local pairs reach that site, the
+pass records `:pair-length-joins` only if the independently verified
+origins match the complete alias set. A joined observation retains
+the phi and mixed-alias restrictions on scalar replacement. The original
+allocation and throw effects remain. This analysis alone removes no
+constructor or call.
 
 The AI-authored Stage 1 passes use these observations in different ways:
 
@@ -133,8 +137,12 @@ The AI-authored Stage 1 passes use these observations in different ways:
   that inference considers dead. Cycles and caller-only facts supply no
   width here. The rewrite leaves executable bytecode unchanged.
 * **Storage.** The unguarded whole-batch solver proves a numeric result
-  independently for an exact boot `length` call on local pairs. The call
-  still returns a box. A cut can put an unbox after normal completion,
+  independently for an exact boot `length` call on local pairs or
+  immutable text and tuple literals. A pair and a three-byte string
+  can establish a numeric result without establishing a common count.
+  The storage basis distinguishes `:pair-lengths` from `:immutable-lengths`
+  when any origin is a literal. The call still returns a box.
+  A cut can put an unbox after normal completion,
   or keep the result boxed until a later use. The solver checks the
   original graph and all receiver origins again before reusing the plan.
   Open interfaces and opaque frames retain their existing protections.

@@ -136,6 +136,15 @@
   (assert (empty? (mixed-plan :conversions))))
 (assert (= 2 (get-in (global/analyze only-pair) [:solution :facts mixed-site :literal])))
 
+# The verifier reads raw fields. A prototype must not turn a missing
+# literal into a proved receiver or reproduce the original storage basis.
+(def inherited
+  (with-row mixed-batch path mixed-string
+    (fn [row] (table/setproto (merge @{} (dissoc row :literal)) @{:literal "abc"}))))
+(def inherited-result (global/analyze inherited))
+(assert (= {:ok false :reason :graph-shape} (inherited-result :solution) (inherited-result :storage)))
+(assert (not (global/compatible? (planned mixed-batch) inherited)))
+
 # A missing, abstract, or mutable leaf on the pruned arm is still an
 # obligation. Even a fresh exact inference fact cannot substitute for it.
 (def LengthRecord (record/define "StorageLengthRecord" ['item]))
