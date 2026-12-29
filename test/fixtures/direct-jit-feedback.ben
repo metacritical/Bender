@@ -1,12 +1,51 @@
-# AI-authored: the same residual leaf on a hot training and a cold test run.
-(defn main [&]
+# AI-authored: use the same residual bytecode in hot training and cold replay.
+(defn vector-update [n x layout ready start]
+  (def v (tvec/from (keyword layout) [9 7 x]))
+  # Keep the six-op backedge and the observable scratch slots exact.
+  (def update
+    (asm '{:arity 3 :bytecode [(lt 3 2 1) (jmpno 3 6) (inim 4 0 2)
+                              (addim 5 4 1) (puti 0 5 2) (addim 2 2 1) (jmp -6)
+                              (push3 2 4 5) (mktup 7) (ret 7)]}))
+  (when ready
+    (ev/give ready :ready)
+    (ev/take start))
+  (def [i raw added] (update v n 0))
+  (assert (= 9 (in v 0)))
+  (assert (= 7 (in v 1)))
+  [i raw added (in v 2)])
+
+(defn exercise [[n x layout ready start]]
+  (def vector-result (when (not= layout "leaf") (vector-update n x layout ready start)))
   (def f (asm '{:arity 1 :bytecode [(addim 0 0 1) (addim 0 0 1)
                                     (addim 0 0 1) (addim 0 0 1)
                                     (addim 0 0 1) (addim 0 0 1)
                                     (addim 0 0 1) (addim 0 0 1) (ret 0)]}))
-  (def n (scan-number (in (dyn :args) 1)))
-  (def x (scan-number (in (dyn :args) 2)))
   (var total 0)
   (for i 0 n (+= total (f x)))
   (assert (= total (* n (+ x 8))))
-  (print total))
+  [total vector-result])
+
+(defn show [[total vector-result]]
+  (if vector-result
+    (do
+      (def [i raw added stored] vector-result)
+      (printf "%d %d %d %d %d" total i raw added stored))
+    (print total)))
+
+(defn main [&]
+  (def args (dyn :args))
+  (def n (scan-number (in args 1)))
+  (def x (scan-number (in args 2)))
+  (def layout (get args 3 "leaf"))
+  (def workers (scan-number (get args 4 "1")))
+  (if (= workers 1)
+    (show (exercise [n x layout nil nil]))
+    (do
+      (def ready (ev/thread-chan workers))
+      (def start (ev/thread-chan workers))
+      (def threads (seq [i :range [0 workers]]
+                     (thread/new exercise [n (+ x i) layout ready start])))
+      # Every worker has its own receiver and has assembled the same loop.
+      (repeat workers (assert (= :ready (ev/take ready))))
+      (repeat workers (ev/give start :go))
+      (each thread threads (show (thread/join thread))))))
