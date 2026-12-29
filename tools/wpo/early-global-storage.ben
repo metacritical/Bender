@@ -108,7 +108,7 @@
   (def [path ids kind] variant)
   (def info (functions path))
   (need (and info (tuple? ids) (<= (length ids) (length (info :params)))
-              (not (has-value? targets path))) :global-storage-variant)
+             (not (has-value? targets path))) :global-storage-variant)
   (def guards @{})
   (each id ids
     (spend 1)
@@ -131,7 +131,7 @@
       (def {:paths paths :functions functions :options opts :basis basis :boundaries boundaries}
         (prepare batch solution options spend))
       (def targets (solution :targets))
-       (when variant (guarded-boundaries batch boundaries functions targets variant spend))
+      (when variant (guarded-boundaries batch boundaries functions targets variant spend))
       (def numbers (proof/prove paths functions targets (boundaries :entries) spend))
       (when variant (need (numbers [(variant 0) :result]) :global-storage-variant-result))
       (proof/audit-effects paths functions (boundaries :entries) numbers spend)

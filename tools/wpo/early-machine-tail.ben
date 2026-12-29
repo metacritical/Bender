@@ -34,13 +34,29 @@
     {:entry abi :unboxes (table/to-struct unboxes)
      :calls {call-id (assoc child-abi :target path :args slots :clobbers [:volatile])}}))
 
-(defn emit
+(defn- caller-guards [caller call guarded]
+  # Original word pairing already proved a straight-line forwarding site.
+  # Trace demands back through aliases, collapsing repeated arguments.
+  (def rows (caller :values))
+  (def inputs ((rows call) :args))
+  (def ids @{})
+  (each param guarded
+    (var id (inputs (inc (param :index))))
+    (while (has-value? [:read :bind :move] ((rows id) :op))
+      (def src (get-in rows [id :args 0]))
+      (unless (and src (< src id)) (error :machine-tail-forward))
+      (set id src))
+    (unless (= :param ((rows id) :op)) (error :machine-tail-guard))
+    (put ids id true))
+  (tuple #@(sort (keys ids))))
+
+(defn- attempt
   `Lower a caller and its numeric child separately after early-inline-tail/check.
    Both retain their own path and original PC coordinates. Keep the legacy
    policy (bounded scalar child, fixed arities and capture-free forwarding).
    No exposed child closures, additional calls, or resumable
    machine frames. A backend refusal leaves ordinary tail planning available.`
-  [batch reference proof required &opt feedback]
+  [batch reference proof required feedback joint]
   (try
     (do
       (def shape (proof :arguments))
@@ -54,13 +70,19 @@
       (def numbers (tuple #@(map |($ :id) guarded)))
       (def metadata (if (empty? polls) {}
                       {path {:polls polls :poll-abi {:abi :deferred-vm-poll :clobbers []}}}))
-      # The input identity covers the original caller and child source,
-      # dependencies and options. The guarded cut is local to the child.
+      # Training is observed on the child. Its path-qualified weights can
+      # price that part of the joint cut; caller edges retain unit weight.
       (def captured (when feedback ((weights/capture-identity [child] (feedback :build)) :identity)))
       (def observed (when feedback (standalone/profile [child] child callee feedback captured true)))
       (def costs (get observed :costs))
       (def hints (get observed :hints {}))
-      (def planned (checked (region/lower-guarded [child] path numbers metadata costs)))
+      (def call-id (proof :call-id))
+      (def planned (checked (if joint
+                             (region/lower-guarded-call caller child call-id
+                               (caller-guards caller call-id guarded) metadata costs)
+                             (region/lower-guarded [child] path numbers metadata costs))))
+      (def selection (planned :selection))
+      (def caller-signature (get-in selection [:signatures root]))
       (def lowered (get-in planned [:functions path]))
       (def lowered-child (assoc lowered :cfg (assoc (lowered :cfg) :branch-hints hints)))
       (def child-cfg (lowered-child :cfg))
@@ -68,8 +90,8 @@
       (unless (and (= (callee :arity) (length child-args))
                    (all |(= :number (first (child-args ($ :index)))) guarded))
         (error :machine-tail-child-abi))
-      (def call-id (proof :call-id))
-      (def lowered-caller (checked (lower-caller caller (reference :arity) call-id child-cfg)))
+      (def lowered-caller (if joint (get-in planned [:functions root])
+                            (checked (lower-caller caller (reference :arity) call-id child-cfg))))
       (def visible (emitter/live-poll-view?))
       (def emitted (checked (emitter/emit {:ok true :functions {root lowered-caller path lowered-child}}
                                          root "bender_ssa_machine_tail" visible)))
@@ -78,19 +100,28 @@
       (def expected [call-site #@(map (fn [[edge pc]] {:kind :poll :path path :edge edge :pc pc})
                                       (pairs polls))])
       (def sites (emitted :sites))
+      (def expected-args (if joint (caller-signature :args)
+                            (array/new-filled (reference :arity) :boxed)))
       (unless (and (= [root path] (emitted :paths))
-                   (= (tuple #@(array/new-filled (inc (reference :arity)) :boxed)) (emitted :args))
+                   (= (length expected-args) (reference :arity))
+                   (= (tuple #@expected-args :boxed) (emitted :args))
                    (= (length expected) (length sites)) (all |(has-value? sites $) expected))
         (error :machine-tail-sites))
-      (def selection (planned :selection))
       (def storage (get-in selection [:storage path]))
+      (def report {:paths (emitted :paths) :sites sites :poll-view visible
+                   :weighted-sites (length (get costs :weights {})) :branch-hints hints
+                   :cost (selection :cost) :conversions (selection :conversions)
+                   :child-signature (get-in selection [:signatures path])})
       {:c (entry/emit emitted reference callee (shape :pair-guards)) :polls polls
        :pairs (get shape :pairs []) :pair-guards (get shape :pair-guards [])
        :training-identity captured
-       :selection {:paths (emitted :paths) :sites sites :poll-view visible
-                   :weighted-sites (length (get costs :weights {})) :branch-hints hints
-                   :cost (selection :cost) :conversions (selection :conversions)
-                   :child-signature (get-in selection [:signatures path])}
+        :selection (if joint (assoc report :planner :guarded-global-call
+                                          :caller-signature caller-signature) report)
        :representations (tuple #@(map |{:path path :value ($ :id) :storage (storage ($ :id))}
                                      (filter |(= :phi ($ :op)) (child :values))))})
     ([_] nil)))
+
+(defn emit [batch reference proof required &opt feedback]
+  (or (when (= "1" (os/getenv "BENDER_WPO_MACHINE_GLOBAL_CALL"))
+        (attempt batch reference proof required feedback true))
+      (attempt batch reference proof required feedback false)))
