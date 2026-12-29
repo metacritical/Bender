@@ -121,6 +121,8 @@ int main(void) {
     bender_execmem_forbid();
     require(bender_init() == 0, "cannot initialize Bender");
     bender_vm.quantum = 0;
+    /* Isolate arithmetic entry from the independent RET fusion policy. */
+    bender_vm.native_continuation = 0;
     require(!bender_vm.auto_jit_entry && !bender_vm.auto_jit_loop, "JIT must be disabled");
     require(!bender_native_force_deopt, "forced native deoptimization must be disabled");
 

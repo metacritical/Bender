@@ -89,7 +89,11 @@ static Bender step(BenderFiber *fiber, int budget, int calls, BenderSignal signa
     bender_vm.quantum = 1;
     bender_vm.quantum_inherit = budget;
     Bender out;
-    assert(bender_continue(fiber, bender_wrap_integer(999), &out) == signal);
+    /* A non-nil initial resume replaces the first parameter. Only inject
+     * the sentinel on a parked CALL, which must ignore the resume value. */
+    Bender input = bender_fiber_status(fiber) == BENDER_STATUS_NEW
+        ? bender_wrap_nil() : bender_wrap_integer(999);
+    assert(bender_continue(fiber, input, &out) == signal);
     assert(bender_vm.quantum_remaining == budget - calls - (signal == BENDER_SIGNAL_INTERRUPT));
     assert(bender_vm.native_interp_calls == interp_calls + (uint64_t)calls);
     assert(bender_vm.native_continuations == native_calls);
@@ -203,6 +207,7 @@ static void check_interrupt(BenderFunction *oracle, BenderFunction *compiled,
         case CHANGE_PUSH_WORD:
             /* The root PUSH_2 has already run; swap its source slots. */
             *push = JOP_PUSH_2 | (1u << 8);
+            bender_native_invalidate();
             break;
         case CHANGE_CALLEE_SLOT:
             /* At the middle poll, the root has already called its original
@@ -217,6 +222,7 @@ static void check_interrupt(BenderFunction *oracle, BenderFunction *compiled,
      * resume path as well, after the explicit collection of parked fibers. */
     finish_pair(vm, linked, 3 - budget, -0.0, edit == KEEP_CALLER, 1);
     *push = original_push;
+    if (edit == CHANGE_PUSH_WORD) bender_native_invalidate();
     assert(chain_attempts == attempts + 1);
     drop_pair(vm, linked);
 }
