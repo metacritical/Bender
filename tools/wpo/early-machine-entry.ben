@@ -125,7 +125,8 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
       (def lowered (get-in planned [:functions path]))
       (def hints (get observations :hints {}))
       (def annotated (assoc lowered :cfg (assoc (lowered :cfg) :branch-hints hints)))
-      (def emitted (emitter/emit-one annotated nil true))
+      (def visible (emitter/live-poll-view?))
+      (def emitted (emitter/emit-one annotated nil true visible))
       (unless (emitted :ok) (break nil))
       # Check the actual private ABI, independently of the cut's claims.
       (def decisions @[])
@@ -145,7 +146,7 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
       {:c (string supported-c "\n" (emitted :c) "\n" (identity/c-definition "loop" reference)
                   guards-c)
        :training-identity captured
-       :selection {:planner :guarded-global :cost (selection :cost) :branch-hints hints
+       :selection {:planner :guarded-global :cost (selection :cost) :branch-hints hints :poll-view visible
                    :weighted-sites (length (get costs :weights {}))
                    :conversions (selection :conversions) :signature (get-in selection [:signatures path])}
        :representations (tuple #@decisions)})

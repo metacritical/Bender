@@ -1225,8 +1225,8 @@ phi assignment and invalidates them at each new dynamic definition.
 The early optimizer solves arguments and results over verified calls,
 checks visibility and unknown effects, and repeats inference after rewrites.
 It prices conversions across closed calls and recursive components within
-one batch. This is a plan: executable cross-function ABI selection remains
-open. The guarded C emitter consumes per-function cuts after independently
+one batch. General executable cross-function ABI selection remains open.
+The guarded C emitter consumes per-function cuts after independently
 checking scalar operands. Both the C and boxed lowerers schedule parallel
 copies on the selected edge, including swaps.
 
@@ -1253,8 +1253,9 @@ make NATIVE_EXECUTORS=1 test-wpo-early-native
 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
 ```
 
-The benchmark alternates order across twelve blocks after one warm-up per
-arm. Both arms run through the same coordinator with the JIT disabled.
+The default paired benchmark alternates order across twelve blocks after
+one warm-up per arm. Both arms run through the same coordinator with the
+JIT disabled.
 Each timed arm performs 64 calls with inputs 20,000 down to 19,937. It
 checks the hexadecimal binary64 checksum and requires every optimized
 call to hit native code. The benchmark disables time slicing in both arms.
@@ -1285,15 +1286,16 @@ After `make all`, run `build/bender test/suite-wpo-lifetime.ben`,
 
 ### Live physical code, tail calls and loop arrays
 
-The AI-authored `early-physical-entry` adapter takes a verified standalone
-leaf from the guarded global cut through machine lowering, CFG liveness,
-linear scan and AArch64 assembly. It checks the generated ABI against
-the numeric parameter demands and verifies the original closure's words,
-arity, flags and empty constant pool. The assembler uses AAPCS64 argument
-locations, caller-saved registers, separate scratch registers and a
-16-byte aligned frame. Parallel phi copies snapshot their sources before
-writing destinations. No managed pointer has to survive a safepoint in
-this subset. A miss restores floating-point status before boxed replay.
+For acyclic leaves, the AI-authored `early-physical-entry` adapter takes a
+verified standalone leaf from the guarded global cut through machine
+lowering, CFG liveness, linear scan and AArch64 assembly. It checks the
+generated ABI against the numeric parameter demands and verifies the
+original closure's words, arity, flags and empty constant pool. The
+assembler uses AAPCS64 argument locations, caller-saved registers,
+separate scratch registers and a 16-byte aligned frame. Overlapping
+parallel phi copies snapshot their sources before writing destinations.
+No managed pointer has to survive a safepoint in this subset. A miss
+restores floating-point status before boxed replay.
 
 `BENDER_WPO_MACHINE_TAIL=1` keeps a verified forwarding caller and its
 capture-free numeric child separate. The child ABI comes from a guarded
@@ -1324,6 +1326,77 @@ make NATIVE_EXECUTORS=1 test-wpo-machine-c
 make NATIVE_EXECUTORS=1 test-wpo-loop-array
 make -s NATIVE_EXECUTORS=1 bench-wpo-physical
 ```
+
+### Standalone physical loops and cross-call pair proofs at `78eac37bd`
+
+* **AArch64 standalone loops** (`18e6f26ea`, `97efb232b`): the AI-authored
+  `BENDER_WPO_MACHINE_ARM64_LOOPS=1` path requires the existing scalar-loop
+  proof and rechecks the exact original edge-to-PC poll map and the
+  chosen guarded ABI. Physical lowering applies CFG liveness, AArch64
+  register allocation, aligned spills and parallel phi transfers.
+  Validated VM counts feed storage costs and can order whole blocks after
+  allocation. All edges still execute their original transfers. This is
+  a call-free scalar subset without scanned roots or partial-frame
+  recovery; the generated private frame is capped at 4,096 bytes.
+  On entry the adapter checks the original function and bytecode,
+  VM and native stack headroom, pending GC, profiling, debugging and
+  forced fallback. The entry also checks the numeric operands and FP mode.
+* **Deferred polling** (`5e7d5fb97`, `1bb0acee5`): the default ARM64
+  loop plan calls the cumulative room check at each verified poll and
+  spills values live across the callback. With `BENDER_WPO_MACHINE_POLL_VIEW=1`,
+  assembly reads the current VM's suspension flag and quantum state
+  using the versioned view. It uses a private count, requires strictly
+  more remaining credit than polls when a quantum is active, and leaves
+  VM state untouched during the attempt. This avoids the per-edge C
+  call. In both modes, comparisons whose result dies at the branch can
+  use flags directly, and independent phi moves can avoid stack snapshots.
+  Both poll modes cap successful deferred polls at 65,536 and recheck a
+  nonzero total before committing and boxing the result. A guard or
+  poll refusal restores FP status, publishes no result and debits no
+  credit; the coordinator replays the original boxed arguments from
+  PC zero. It bypasses deferred native plans entirely under time slicing.
+* **Forwarding child training** (`bd587c65c`): the AI-authored
+  `BENDER_WPO_MACHINE_TAIL=1` adapter trains by invoking the original
+  caller once per sample. The caller roots the sole child definition
+  even if its freshly created closure is collected. `early-plan/train`
+  matches a unique child VM row by source, line and exact words and checks
+  sample coverage. Replanning validates the row against the build and
+  verified child graph, codegen and original conditional PCs. Hot and
+  reversed samples can change child branch hints without changing its ABI,
+  poll sites or guards. Stale or inconsistent evidence retains the
+  static artifact. The live adapter still checks both definitions and
+  commits the original call poll together with any child backedge polls.
+* **Semantic pairs at dead arguments** (`3ae670c53`, `5f7bc2080`): the
+  AI-authored pass recomputes backward argument demand on the exact
+  batch through aliases, joins and verified parameter edges, including
+  closed relay cycles. It erases eligible immutable pairs and substitutes
+  `nil` only for proven unobserved arguments, preserving element
+  evaluation, the call and its original PC. Recipes retain element
+  values and original call operands for semantic recovery. An observable
+  use, open or opaque call, capture, typed formal or live alias at a
+  recovery boundary can require the original pair. The oracle checks
+  results, pair counts and call order; standalone native admission
+  refuses cross-call recipes and retains the original bytecode at this
+  base. General interprocedural allocation elimination remains open.
+
+On macOS AArch64 with Clang, the AI-authored assembler suite passed
+24/24 assertions. The loop suites passed 106/106 with callback polls
+and 115/115 with the poll view, with native hits required under stock
+guards. The poll-view fixture had no spills or private stack frame;
+the callback fixture required spills.
+The child suite passed 133/133 with required native hits and heap/GC
+verification, and 105/105 under forced fallback. The semantic argument
+suite passed 90/90 with heap/GC verification. To reproduce the focused
+checks from a matching build:
+
+```sh
+make NATIVE_EXECUTORS=1 test-wpo-physical-arm64 test-wpo-machine-c
+BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 build/bender --no-jit test/suite-wpo-lifetime-arguments.ben
+```
+
+See [Stage 1 physical execution](../benchmarks.md#stage-1-physical-execution)
+for timing methodology. These checks qualify supported paths and
+fallback; they do not establish a throughput change or alter phase status.
 
 ## Phases 17–22 — optional future expansions (deferred)
 
