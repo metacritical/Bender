@@ -1,0 +1,172 @@
+# AI-authored counted copy recognition over original VM PCs and slot SSA.
+(import ./cfg)
+(import ./ssa)
+(import ./stack-heights :as stack)
+(import ../bytecode-types :as types)
+
+(def- need types/require!)
+(def- frame-flags 0x60fcffff) # Codegen, tags and metadata; no capture or special calling convention.
+
+(defn- plain-dictionary? [x]
+  (and (not (abstract? x))
+       (cond
+         (struct? x) (nil? (struct/getproto x))
+         (table? x) (nil? (table/getproto x)))))
+
+(defn- concrete? [x pred]
+  (and (not (abstract? x)) (pred x)))
+
+(defn- natural? [x limit]
+  (and (not (abstract? x)) (types/natural? x limit)))
+
+(defn- pool [d field limit]
+  (def xs (get d field))
+  (if (nil? xs)
+    []
+    (do
+      (need (and (concrete? xs indexed?) (<= (length xs) limit)) field)
+      xs)))
+
+(defn- verify-input [d]
+  # Boot type predicates can also match abstract type names. Check the
+  # actual tag before cfg/build reads or operates on untrusted containers
+  # and leaves. The CFG still decodes the original input independently.
+  (need (plain-dictionary? d) :array-transfer-definition)
+  (def slots (get d :slotcount))
+  (def argc (get d :arity))
+  (def lo (get d :min-arity))
+  (def hi (get d :max-arity))
+  (def flags (get d :flags))
+  (need (and (natural? slots 65536)
+             (natural? argc slots) (natural? lo slots) (natural? hi slots)
+             (= argc lo hi)
+             (natural? flags 0x7fffffff) (zero? (band flags (bnot frame-flags)))
+             (false? (get d :vararg)) (false? (get d :structarg))
+             (nil? (get d :namedargs))) :array-transfer-frame)
+  (def words (pool d :bytecode-words 16384))
+  (def code (pool d :bytecode 16384))
+  # Bound preflight traversal to inputs the SSA analysis can support.
+  (need (and (= (length words) (length code)) (<= 7 (length words))
+             (<= (* (length words) slots) 262144)) :array-transfer-size)
+  (each word words (need (not (abstract? word)) :array-transfer-word))
+  (each ins code
+    (need (and (concrete? ins indexed?) (<= 1 (length ins) 4)
+               (concrete? (ins 0) symbol?)) :array-transfer-instruction)
+    (for operand 1 (length ins)
+      (need (concrete? (ins operand) number?) :array-transfer-operand)))
+  # Constant values are opaque to cfg/build; only the pool is inspected.
+  (pool d :constants 65536)
+  (each env (pool d :environments 256)
+    (need (concrete? env number?) :array-transfer-environment))
+  (var env-budget 65536)
+  (each child (pool d :defs 65536)
+    (need (plain-dictionary? child) :array-transfer-child)
+    (def envs (pool child :environments (min env-budget 256)))
+    (-= env-budget (length envs))
+    (each env envs (need (concrete? env number?) :array-transfer-environment))))
+
+(defn- match-words [rows header]
+  (def comparison (rows header))
+  (when (= 'lt (comparison :op))
+    (def branch (rows (+ header 1)))
+    (def read (rows (+ header 2)))
+    (def store (rows (+ header 3)))
+    (def step (rows (+ header 4)))
+    (def latch (rows (+ header 5)))
+    (when (and (= 'jmpno (branch :op)) (has-value? '[call1 in get] (read :op))
+               (= 'put (store :op)) (= 'addim (step :op)) (= 'jmp (latch :op)))
+      (def [flag index bound] (comparison :args))
+      (def [temp src read-key] (read :args))
+      (def [dst write-key write-value] (store :args))
+      (def roles @{src true dst true index true bound true temp true flag true})
+      (when (and (= (branch :args) [flag 5]) (= (latch :args) [-5])
+                 (= (step :args) [index index 1]) (= index read-key write-key)
+                 (= temp write-value)
+                 (= (length roles) (- 6 (if (= src dst) 1 0) (if (= flag temp) 1 0))))
+        {:src src :dst dst :index index :bound bound :temp temp :flag flag
+         :read-poll (= 'call1 (read :op))}))))
+
+(defn- single-entry? [preds header]
+  # Include even dead incoming edges. The matched words already fix every
+  # outgoing edge, so these predecessor checks cover all possible entries.
+  (var pc (+ header 1))
+  (while (and (< pc (+ header 6)) (deep= @[(dec pc)] (preds pc))) (++ pc))
+  (= pc (+ header 6)))
+
+(defn- use-record [flow pc operand]
+  (get-in flow [:values (get-in flow [:uses pc operand :value])]))
+
+(defn- defined-at? [record kind pc slot]
+  (and (= kind (record :kind)) (= pc (record :pc)) (= slot (record :slot))))
+
+(defn- outside? [record header latch]
+  (def pc (record :pc))
+  (or (= :entry (record :kind)) (< pc header) (> pc latch)))
+
+(defn- recurrence? [graph flow header loop-plan induction]
+  (def latch (+ header 5))
+  (def step (dec latch))
+  (def index (loop-plan :index))
+  (and (defined-at? induction :phi header index)
+       (do
+         (def incoming @[])
+         (when (zero? header) (array/push incoming :entry))
+         (each pc (get-in graph [:preds header])
+           (when (get-in graph [:reachable pc]) (array/push incoming pc)))
+         (def edges (induction :inputs))
+         (and (> (length incoming) 1)
+              (deep= incoming (map |($ :pred) edges))
+              (has-value? incoming latch)
+              (all (fn [{:pred pred :value id}]
+                     (def record (get-in flow [:values id]))
+                     (if (= pred latch)
+                       (defined-at? record :def step index)
+                       (and (= index (record :slot)) (outside? record header latch))))
+                   edges)))))
+
+(defn- uses-match? [graph flow header loop-plan]
+  (def branch (+ header 1))
+  (def read (+ header 2))
+  (def store (+ header 3))
+  (def step (+ header 4))
+  (def latch (+ header 5))
+  (def induction (use-record flow header 0))
+  (def id (induction :id))
+  (and (defined-at? (use-record flow branch 0) :def header (loop-plan :flag))
+       (defined-at? (use-record flow store 2) :def read (loop-plan :temp))
+       (= id ((use-record flow read 1) :id) ((use-record flow store 1) :id)
+          ((use-record flow step 0) :id))
+       (outside? (use-record flow header 1) header latch) # Bound
+       (outside? (use-record flow read 0) header latch) # Source receiver
+       (outside? (use-record flow store 0) header latch) # Destination receiver
+       (recurrence? graph flow header loop-plan induction)))
+
+(defn plan
+  `Return an immutable dictionary of original loop header PCs to counted copy
+   plans with :src, :dst, :index, :bound, :temp, :flag and :read-poll. Slot flow
+   does not establish runtime types, bounds or effects; the consumer must guard
+   them. :read-poll marks a callable-array read's VM poll. Unsupported input
+   returns {}.`
+  [d]
+  (try
+    (do
+      (verify-input d)
+      (def graph (cfg/build d))
+      (def {:rows rows :preds preds :reachable reachable} graph)
+      (def candidates @{})
+      (for header 0 (- (length rows) 6)
+        (when (reachable header)
+          (def candidate (match-words rows header))
+          (when (and candidate (single-entry? preds header))
+            (put candidates header candidate))))
+      (def result @{})
+      (unless (empty? candidates)
+        (def flow (ssa/analyze graph))
+        (def heights (stack/analyze rows))
+        (eachp [header candidate] candidates
+          # CALL1 appends to any pending arguments. Require an empty stack at
+          # entry, which also holds for every inner instruction before the call.
+          (when (and (= 0 (heights header)) (uses-match? graph flow header candidate))
+            (put result header candidate))))
+      (table/to-struct result))
+    ([_] {})))

@@ -92,7 +92,7 @@ def main():
             "storage": "wpo-spec wpo-spec-names wpo-s32-flow wpo-f64-flow wpo-table-reuse wpo-bounds "
                        "wpo-vector-index wpo-vector-variants wpo-vector-reuse wpo-induction "
                        "wpo-nested-induction wpo-array-induction wpo-range-decode wpo-array-reuse "
-                       "build-profiles wpo-loop-parity native-tvec",
+                       "wpo-array-transfer build-profiles wpo-loop-parity native-tvec",
             "docs": "feature-headers bender-doc install-aot aot-clj build-libraries",
             "feedback": "wpo-notes wpo-feedback wpo-profile-v2 wpo-read-feedback wpo-inline-feedback "
                         "wpo-pgo-cycle wpo-jit-report",
