@@ -53,3 +53,22 @@ two million times. Only the double vector matches the declaration. Both
 the float vector and ordinary array exercise the cost of a wrong prediction.
 The second times a pair of capture-free tail calls repeated 200,000 times.
 Both use alternating launches and count execution in separate probe builds.
+Export the 68 launches with
+`python3 -B bench/wpo_spec_report.py --results ../spec-results ../spec-results.csv`.
+
+## Representation across calls
+
+The AI-authored [call planner](../../tools/wpo/early-call-representation.ben)
+checks every declared call against a fresh storage selection. It matches
+the caller, value, anchor PC and target and prices both sides of the
+private ABI. A boxed function argument carries each child identity. A
+wrong target or an omitted site rejects the plan. Numeric conversion at
+a join belongs to a particular predecessor; conversion of a call result
+belongs to the successful continuation.
+
+`make NATIVE_EXECUTORS=1 test-wpo-global-call` checks the choices at
+multiple call sites. `make NATIVE_EXECUTORS=1 test-wpo-machine-c` compares
+separate compiled C bodies with the VM, including a second-call refusal
+after the first call changed FP status. Only the single-child forwarding
+owner has a linked entry for this selection. Nested constructors without
+a verified source of live closure identities stop at planning.

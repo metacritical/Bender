@@ -6,7 +6,7 @@ from pathlib import Path
 import statistics
 
 
-def export(directory, destination, storage=False):
+def export(directory, destination, storage=False, results=False):
     def read(path):
         return json.loads((directory / path).read_text())
 
@@ -29,7 +29,9 @@ def export(directory, destination, storage=False):
                 rows.append([revision, label, n, block, position, arm, f"{ms:.6f}"])
         print(label, {arm: round(ms, 3) for arm, ms in medians.items()})
 
-    if storage:
+    if results:
+        result_panels(build, read("results.json"), read("forward.json"), panel)
+    elif storage:
         storage_panels(build, read("storage/results.json"), panel)
     else:
         layout_panels(build, read("layout/results.json"), read("guard.json"), read("signed.json"), panel)
@@ -37,6 +39,40 @@ def export(directory, destination, storage=False):
         writer = csv.writer(f, lineterminator="\n")
         writer.writerow(["revision", "experiment", "n", "block", "position", "arm", "elapsed_ms"])
         writer.writerows(rows)
+
+
+def result_panels(build, returns, forward, panel):
+    for report in (returns, forward):
+        if report["revision"] != build["revision"] or report["compiler"] != build["compiler"]:
+            raise ValueError("mixed revisions in result run")
+    if returns["sha256"] != build["sha256"]["bender"]:
+        raise ValueError("result run used a different compiler")
+    if (returns["iterations"] != 2_000_000 or returns["check_size"] != 200_000
+            or returns["builds"]["off"]["native"] == returns["builds"]["on"]["native"]
+            or forward["native_sha256"]["off"] == forward["native_sha256"]["on"]):
+        raise ValueError("expected distinct native builds and the checked workload sizes")
+
+    def paired(label, n, data, count):
+        blocks = data["blocks_ms"]
+        for i, block in enumerate(blocks):
+            if list(block) != (["on", "off"] if i % 2 else ["off", "on"]):
+                raise ValueError(f"unexpected launch order: {label}/{i}")
+        if sum(b["on"] < b["off"] for b in blocks) != data["wins"]:
+            raise ValueError(f"win count mismatch: {label}")
+        panel(label, n, blocks, data["median_ms"], count)
+
+    for layout in ("f64", "f32", "array"):
+        counters = returns["probes"][layout]
+        if layout == "f64":
+            valid = counters["exits"] > 0
+        else:
+            valid = counters["exits"] == 0 and counters["refused"] > 0
+        if not valid:
+            raise ValueError(f"missing execution or refusal evidence: {layout}")
+        paired("spec-result-" + layout, returns["iterations"], returns["panels"][layout], 8)
+    if forward["hits"] <= 0 or forward["misses"] < 0 or forward["hits"] + forward["misses"] != 400_000:
+        raise ValueError("incomplete forwarding counts")
+    paired("lexical-forward", 400_000, forward, 10)
 
 
 def storage_panels(build, report, panel):
@@ -95,6 +131,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("destination", type=Path)
-    parser.add_argument("--storage", action="store_true")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--storage", action="store_true")
+    group.add_argument("--results", action="store_true")
     args = parser.parse_args()
-    export(args.directory, args.destination, args.storage)
+    export(args.directory, args.destination, args.storage, args.results)
