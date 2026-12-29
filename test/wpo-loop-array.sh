@@ -18,7 +18,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-unset BENDER_WPO_LOOP_ARRAY BENDER_WPO_LOOP_INDEX_REUSE
+unset BENDER_WPO_LOOP_ARRAY BENDER_WPO_LOOP_INDEX_REUSE BENDER_WPO_LOOP_LOCAL_FRAME
 unset BENDER_NATIVE_FORCE_DEOPT BENDER_NATIVE_NO_CONTINUATION
 unset BENDER_HEAP_VERIFY BENDER_GC_VERIFY
 export LC_ALL=C BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_SCHED_FAIRTICK=0
@@ -44,14 +44,16 @@ if [ -n "${BENDER_LOOP_ARRAY_BASELINE:-}" ]; then
     diff -u "$root/baseline.gensym" "$root/current.gensym"
 fi
 
-for mode in unset off on reuse; do
+for mode in unset off on reuse local-off local; do
     mkdir -p "$root/$mode"
-    unset BENDER_WPO_LOOP_INDEX_REUSE
+    unset BENDER_WPO_LOOP_INDEX_REUSE BENDER_WPO_LOOP_LOCAL_FRAME
     case "$mode" in
         unset) unset BENDER_WPO_LOOP_ARRAY ;;
-        off) export BENDER_WPO_LOOP_ARRAY=0 BENDER_WPO_LOOP_INDEX_REUSE=1 ;;
+        off) export BENDER_WPO_LOOP_ARRAY=0 BENDER_WPO_LOOP_INDEX_REUSE=1 BENDER_WPO_LOOP_LOCAL_FRAME=1 ;;
         on) export BENDER_WPO_LOOP_ARRAY=1 ;;
         reuse) export BENDER_WPO_LOOP_ARRAY=1 BENDER_WPO_LOOP_INDEX_REUSE=1 ;;
+        local-off) export BENDER_WPO_LOOP_ARRAY=1 BENDER_WPO_LOOP_INDEX_REUSE=1 BENDER_WPO_LOOP_LOCAL_FRAME=0 ;;
+        local) export BENDER_WPO_LOOP_ARRAY=1 BENDER_WPO_LOOP_INDEX_REUSE=1 BENDER_WPO_LOOP_LOCAL_FRAME=1 ;;
     esac
     "$bender" --aot "$fixture" --native --native-telemetry --no-auto-pgo --no-jit \
         -o "$root/$mode/image" >"$root/$mode/build.log" 2>&1 </dev/null || {
@@ -59,9 +61,11 @@ for mode in unset off on reuse; do
         exit 1
     }
 done
-unset BENDER_WPO_LOOP_INDEX_REUSE
+unset BENDER_WPO_LOOP_INDEX_REUSE BENDER_WPO_LOOP_LOCAL_FRAME
 diff -r "$root/unset/image-native" "$root/off/image-native"
+diff -r "$root/reuse/image-native" "$root/local-off/image-native"
 diff -u "$root/on/image-native/native-executors.txt" "$root/reuse/image-native/native-executors.txt"
+diff -u "$root/reuse/image-native/native-executors.txt" "$root/local/image-native/native-executors.txt"
 grep -E '^native-executor [0-9]+ wpo-loop-array-.* loop-array$' "$root/on/build.log" \
     | awk '{print $3}' | sort >"$root/selected"
 printf '%s\n' wpo-loop-array-carry wpo-loop-array-double \
@@ -71,12 +75,13 @@ diff -u "$root/expected" "$root/selected"
 for workload in fast index repeat recover; do
     env BENDER_NATIVE_EXECUTORS=0 "$bender" --no-jit "$fixture" "$workload" \
         >"$root/vm.$workload.out" 2>"$root/vm.$workload.err" </dev/null
-    for lane in off on reuse nochain forced verified; do
+    for lane in off on reuse local nochain forced verified local-verified; do
         mode=$lane
         case "$lane" in
             nochain) mode=on; set -- BENDER_NATIVE_NO_CONTINUATION=1 ;;
             forced) mode=on; set -- BENDER_NATIVE_FORCE_DEOPT=1 ;;
             verified) mode=reuse; set -- BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 ;;
+            local-verified) mode=local; set -- BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 ;;
             *) set -- ;;
         esac
         env "$@" "$root/$mode/image" --work-profile "$root/$lane.$workload.json" "$workload" \
@@ -94,20 +99,25 @@ double_id=$(awk '$2 == "wpo-loop-array-double" {print $1}' "$manifest")
 index_id=$(awk '$2 == "wpo-loop-array-index-flow" {print $1}' "$manifest")
 variable_id=$(awk '$2 == "wpo-loop-array-variable" {print $1}' "$manifest")
 test -n "$id" && test -n "$double_id" && test -n "$index_id" && test -n "$variable_id"
-# Use the same generated file with telemetry on and with the release C flag.
+# Use both generated slot modes with telemetry on and with the release C flag.
 # The runtime library keeps its own counters on to verify recovery allocations.
-for telemetry in 1 0; do
-    "${CC:-cc}" -std=c99 -O2 -ffp-contract=off -fno-fast-math -UNDEBUG \
-        -Ibuild -Isrc/include -Isrc/conf -iquote src/core -I"$root/reuse/image-native" \
-        -DBENDER_NATIVE_TELEMETRY="$telemetry" -DLOOP_ARRAY_ID="$id" -DLOOP_ARRAY_DOUBLE_ID="$double_id" \
-        -DLOOP_ARRAY_CODE="nx_${id}_code" -DLOOP_ARRAY_OPS="nx_${id}_ops" -DLOOP_ARRAY_EDGES="nx_${id}_edges" \
-        -DLOOP_ARRAY_DOUBLE_CODE="nx_${double_id}_code" \
-        -DLOOP_ARRAY_INDEX_ID="$index_id" -DLOOP_ARRAY_INDEX_CODE="nx_${index_id}_code" \
-        -DLOOP_ARRAY_VARIABLE_CODE="nx_${variable_id}_code" \
-        -DLOOP_ARRAY_INDEX_OPS="nx_${index_id}_ops" -DLOOP_ARRAY_INDEX_EDGES="nx_${index_id}_edges" \
-        test/wpo-loop-array-guards.c build/libbender.a ${WPO_LOOP_ARRAY_CLIBS:--lm -ldl -lpthread} -o "$root/guards-$telemetry"
-    "$root/guards-$telemetry"
+for mode in reuse local; do
+    for telemetry in 1 0; do
+        "${CC:-cc}" -std=c99 -O2 -ffp-contract=off -fno-fast-math -UNDEBUG \
+            -Ibuild -Isrc/include -Isrc/conf -iquote src/core -I"$root/$mode/image-native" \
+            -DBENDER_NATIVE_TELEMETRY="$telemetry" -DLOOP_ARRAY_ID="$id" -DLOOP_ARRAY_DOUBLE_ID="$double_id" \
+            -DLOOP_ARRAY_CODE="nx_${id}_code" -DLOOP_ARRAY_OPS="nx_${id}_ops" -DLOOP_ARRAY_EDGES="nx_${id}_edges" \
+            -DLOOP_ARRAY_DOUBLE_CODE="nx_${double_id}_code" \
+            -DLOOP_ARRAY_INDEX_ID="$index_id" -DLOOP_ARRAY_INDEX_CODE="nx_${index_id}_code" \
+            -DLOOP_ARRAY_VARIABLE_CODE="nx_${variable_id}_code" \
+            -DLOOP_ARRAY_INDEX_OPS="nx_${index_id}_ops" -DLOOP_ARRAY_INDEX_EDGES="nx_${index_id}_edges" \
+            test/wpo-loop-array-guards.c build/libbender.a ${WPO_LOOP_ARRAY_CLIBS:--lm -ldl -lpthread} \
+            -o "$root/$mode/guards-$telemetry"
+        "$root/$mode/guards-$telemetry"
+    done
 done
+
+BENDER_BIN="$bender" python3 -B test/wpo-layout-latches.py "$root/latches"
 
 python3 - "$root" <<'PY'
 import json
@@ -142,6 +152,21 @@ assert marker not in baseline and reused.count(marker) > 1
 assert len(re.findall(guard, baseline)) == len(re.findall(guard, reused)) + reused.count(marker)
 assert ">= 1u" in reused  # Narrower writes still need a guard.
 
+local_marker = "/* WPO loop array local frame */"
+source = (root / "local/image-native/native.c").read_text()
+assert source.count(local_marker) == len((root / "expected").read_text().splitlines())
+localized = repeat_source("local")
+assert local_marker not in reused and localized.count(local_marker) == 1
+assert localized.count(marker) == reused.count(marker)
+assert len(re.findall(guard + "local", localized)) == len(re.findall(guard, reused))
+assert localized.count("bender_native_poll(1)") == reused.count("bender_native_poll(1)")
+# Recovery must publish before the PC commit and the materializations that follow it.
+observations = list(re.finditer(r"(?m)^ +(?:if \(commit\) )?bender_native_set_pc\(", localized))
+assert observations
+for observation in observations:
+    assert re.search(r"memcpy\(&s\[\d+\], &local\d+, sizeof\(Bender\)\);\s*$",
+                     localized[:observation.start()])
+
 def repeat_row(lane):
     return next(row for row in profile(lane, "repeat")["top_native_ops"] if row["name"] == repeat_name)
 
@@ -161,6 +186,11 @@ assert allocations("off") - allocations("on") == 291
 assert allocations("off") == allocations("forced")
 assert allocations("on", "index") < allocations("off", "index")
 assert allocations("on", "repeat") == allocations("reuse", "repeat")
+for workload in ("fast", "index", "repeat", "recover"):
+    for before, after in (("reuse", "local"), ("verified", "local-verified")):
+        baseline, localized = profile(before, workload), profile(after, workload)
+        for field in ("deterministic", "top_native_ops", "top_vm_exits", "advisory_gc"):
+            assert baseline[field] == localized[field], (workload, field)
 assert 0 < ops("on", "recover")["wpo-loop-array-double"] < ops("on")["wpo-loop-array-double"]
 assert profile("verified", "recover")["advisory_gc"]["major_cycles"] > 0
 print("loop array: 291 allocations avoided; fallback and GC-verified parity passed")
