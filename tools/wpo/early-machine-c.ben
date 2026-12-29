@@ -5,6 +5,9 @@
 (def cflags ["-fno-fast-math" "-frounding-math" "-ftrapping-math" "-ffp-contract=off"])
 (def- entry-name (peg/compile '(* "bender_ssa_machine" (any (+ :a :d "_")) -1)))
 
+(defn live-poll-view? []
+  (= "1" (os/getenv "BENDER_WPO_MACHINE_C_POLL_VIEW")))
+
 (def context-c ``
 typedef struct BenderSsaMachineContext {
     const BenderFunction *const *functions;
@@ -40,7 +43,8 @@ typedef volatile double MachineBinary64;
 #endif
 ``)
 
-(def- identity-code ``
+(defn- identity-code [visible]
+  (string ``
 static int machine_is_function(Bender actual, const BenderFunction *expected) {
     return expected && bender_checktype(actual, BENDER_FUNCTION)
         && bender_unwrap_function(actual) == expected;
@@ -49,16 +53,28 @@ static int machine_is_function(Bender actual, const BenderFunction *expected) {
 typedef struct MachineRun {
     const BenderSsaMachineContext *context;
     int32_t polls;
-} MachineRun;
-``)
+`` (if visible "    BenderNativePollView view;\n" "") "} MachineRun;\n"))
 
-(def- poll-code ``
-static int machine_reserve_poll(MachineRun *run) {
-    if (run->polls >= 65536 || !run->context->poll_room ||
-        !run->context->poll_room(run->context->user, run->polls + 1)) return 0;
+(defn- poll-code [visible]
+  (string (if visible "static inline" "static") `` int machine_reserve_poll(MachineRun *run) {
+    if (run->polls >= 65536 || `` (if visible
+      "!bender_native_poll_room_visible(&run->view, run->polls + 1)"
+      "!run->context->poll_room ||\n        !run->context->poll_room(run->context->user, run->polls + 1)")
+    ``) return 0;
     ++run->polls;
     return 1;
 }
+``))
+
+(def- open-view ``
+    BenderNativePollView view = {0};
+    int available = bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION,
+                                            sizeof view, &view);
+    /* The accessor may clobber caller-saved FP state. Undo that on
+       both paths, so only the machine arithmetic can contribute flags. */
+    if (fesetenv(&saved) || !available || !view.auto_suspend ||
+        !view.quantum || !view.remaining) return 0;
+    MachineRun run = {context, 0, view};
 ``)
 
 (def- bits-code ``
@@ -215,7 +231,7 @@ static int machine_unbox(Bender box, double *out) {
   (out "}")
   (out ""))
 
-(defn- emit-entry [out name function-count root-index args local]
+(defn- emit-entry [out name function-count root-index args local visible]
   (out (if local "static" "BENDER_EXPORT") " int " name "(const BenderSsaMachineContext *context, Bender callee,")
   (out "    int32_t argc, const Bender *argv, double *out, int32_t *polls) {")
   (out "    if (!context || !context->functions || context->function_count != " function-count
@@ -230,7 +246,7 @@ static int machine_unbox(Bender box, double *out) {
       (out "    if (!machine_unbox(argv[" i "], &arg_" i ")) return 0;")))
   (out "    fenv_t saved;")
   (out "    if (fegetenv(&saved)) return 0;")
-  (out "    MachineRun run = {context, 0};")
+  (out (if visible open-view "    MachineRun run = {context, 0};"))
   (out "    double result;")
   (out "    if (!" (function-name root-index) "(&run, 0"
        #@(map (fn [kind i] (if (= :number kind) (string ", arg_" i) (string ", argv[" i "]")))
@@ -244,7 +260,7 @@ static int machine_unbox(Bender box, double *out) {
   (out "    return 1;")
   (out "}"))
 
-(defn- emit-c [functions root name plan local]
+(defn- emit-c [functions root name plan local visible]
   (def {:paths paths :args args :sites sites} plan)
   (def cfgs (map |(get-in functions [$ :cfg]) paths))
   (def ops @{})
@@ -261,9 +277,10 @@ static int machine_unbox(Bender box, double *out) {
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
   (def indices (zipcoll paths (range (length paths))))
   (out preamble)
+  (when visible (out "#include <bender-native-poll.h>"))
   (out context-c)
-  (out identity-code)
-  (unless (empty? sites) (out poll-code))
+  (out (identity-code visible))
+  (unless (empty? sites) (out (poll-code visible)))
   (when (ops :number-literal) (out bits-code))
   (when (or (some check/arithmetic (keys ops)) (some check/comparison (keys ops))
             (ops :number-literal) (ops :box-number) (ops :unbox-number))
@@ -272,17 +289,18 @@ static int machine_unbox(Bender box, double *out) {
   (eachp [index cfg] cfgs (out (body-declaration index (cfg :abi)) ";"))
   (out "")
   (each cfg cfgs (emit-body out indices cfg))
-  (emit-entry out name (length paths) (indices root) args local)
+  (emit-entry out name (length paths) (indices root) args local visible)
   (string text))
 
-(defn- build [functions root export-name &opt local]
+(defn- build [functions root export-name local visible]
   (def name (or export-name "bender_ssa_machine"))
   (contract/need (and (string? name) (<= (length name) 96) (peg/match entry-name name))
                  :machine-c-symbol)
   (def plan (check/check functions root))
+  (def inline-polls (and (true? visible) (not (empty? (plan :sites)))))
   (table/to-struct
     (merge plan {:ok true :symbol name :root root :result :number :cflags cflags
-                 :c (emit-c functions root name plan local)})))
+                  :c (emit-c functions root name plan local inline-polls)})))
 
 (defn emit
   `Emit one C99 translation unit from early-machine-region/lower. The export is:
@@ -315,22 +333,28 @@ static int machine_unbox(Bender box, double *out) {
    on miss. Successful FP effects are live immediately: if a later gate can
    reject a hit, the embedder must also restore the invocation's FP state.
    Require working C fenv, IEEE binary64 layout and gradual underflow, and
-   masked FP traps. NaNs, division by zero, depth and poll exhaustion miss.`
-  [region root &opt export-name]
+   masked FP traps. NaNs, division by zero, depth and poll exhaustion miss.
+
+   Only a private live adapter may pass visible=true. This borrows the
+   current VM's poll view for all sites, bypasses the custom poll_room callback
+   and misses if the view is unavailable. The live adapter must still do its
+   final runtime room recheck and consume exactly the returned count on hit.`
+  [region root &opt export-name visible]
   (try
     (if (true? (get region :ok))
-      (build (region :functions) root export-name)
+      (build (region :functions) root export-name nil visible)
       {:ok false :reason (or (get region :reason) :machine-c-region)})
     ([reason] {:ok false :reason (if (keyword? reason) reason :machine-c-input)})))
 
 (defn emit-one
   `Emit a standalone private numeric entry from early-machine/lower.
    Any call without a member body is refused. See emit for the live contract.
-   Pass local=true for an internal entry called only by the same C unit.`
-  [lowered &opt export-name local]
+   Pass local=true for an internal entry called only by the same C unit.
+   The private live adapter may also pass visible=true as for emit.`
+  [lowered &opt export-name local visible]
   (try
     (if (true? (get lowered :ok))
       (let [root (get-in lowered [:cfg :path])]
-        (build (table/to-struct (table root lowered)) root export-name local))
+        (build (table/to-struct (table root lowered)) root export-name local visible))
       {:ok false :reason (or (get lowered :reason) :machine-c-function)})
     ([reason] {:ok false :reason (if (keyword? reason) reason :machine-c-input)})))
