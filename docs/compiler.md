@@ -377,6 +377,14 @@ and explains which native instruction needs a guard. For example,
 `right`, generic operator dispatch, boxed VM slots and the missing proof
 for binary64 addition. Bitwise notes explain the signed 32-bit requirement.
 
+For `(defn size-of [items] (length items))`, `kind=length-receiver`
+identifies `items` at the original `len` instruction. Before the compiler
+can load a count directly, it needs to know the receiver's layout.
+An abstract method can return a nonnumeric value or throw. A hint alone
+leaves that possibility open. In contrast, after constructing an array
+locally, the compiler knows its length is numeric even when a write
+can change the count between two reads.
+
 With `BENDER_WPO_NOTES=1 build/bender build app.ben --production`,
 look for `kind=indexed-read-variant` and `kind=ranked-inline`. These
 notes name the original PC and slots. A read note shows the observed

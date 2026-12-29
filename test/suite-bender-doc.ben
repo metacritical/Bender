@@ -475,7 +475,8 @@
 (def public-compiler (string (slurp (string src-site "/g-compiler.html"))))
 (each marker ["bootstrap interpreter" "kernel.a" "Attach native executor"
               "Stage 1 is the default and recommended compiler" "Stage 2 is experimental"
-              "Application executable" "BENDER_STAGE2_DISABLE=1" "test-wpo-stage2"]
+              "Application executable" "BENDER_STAGE2_DISABLE=1" "test-wpo-stage2"
+              "kind=length-receiver"]
   (assert (contains? public-compiler marker) (string "public bootstrap guide: " marker)))
 (assert (contains? public-compiler "native-part-1.c") "public compiler guide includes the build graph")
 (each file ["native-partition" "aot-compile-objects" "aot-compile-cache"]

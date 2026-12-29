@@ -116,6 +116,47 @@ also requires a single local pair origin and records its receiver ID in
 `:pair-lengths` under `[path call-id]`. The original allocation and throw
 effects remain. This analysis alone removes no constructor or call.
 
+The AI-authored Stage 1 passes use these observations in different ways:
+
+* **Final bytecode.** Slot SSA and escape analysis share the incoming
+  argument counts in `tools/wpo/stack-heights.ben`. A constructor with
+  differing incoming counts or a spliced argument list has unknown
+  arity. A subsequent stack consumer resets the count. Only immutable
+  tuples preserve their constructor arity. `BENDER_WPO_NOTES=1` reports
+  `kind=length-receiver` at a `len` whose receiver might dispatch. For
+  example, `count-flips` in Fannkuch receives `q` as an unguarded
+  parameter at PC 0, even though the source has an array hint.
+* **Shadow folding.** For `(+ (length (if flag "é" "ab")) 5)`, a
+  graph-local proof of both byte counts allows the addition to become
+  `7`. The call, evaluation of the receiver, aliases and recovery anchors
+  survive. Every incoming syntactic edge must agree, including an arm
+  that inference considers dead. Cycles and caller-only facts supply no
+  width here. The rewrite leaves executable bytecode unchanged.
+* **Storage.** The unguarded whole-batch solver proves a numeric result
+  independently for an exact boot `length` call on local pairs. The call
+  still returns a box. A cut can put an unbox after normal completion,
+  or keep the result boxed until a later use. The solver checks the
+  original graph and all receiver origins again before reusing the plan.
+  Open interfaces and opaque frames retain their existing protections.
+  This plan does not admit a call into a native machine region.
+* **Profile costs.** The bridge checks the build ID, graph, storage
+  basis and intrinsic identity. A cloned function with identical
+  bytecode cannot stand in for the boot function. In the synthetic
+  regression, ten attempts and three normal returns give a result
+  conversion weight of three. Missing returns retain the default
+  weight unless control flow establishes the count. Observations
+  cannot establish that a result is numeric.
+
+For division of small integer ranges, the solver removes each signed
+remainder before dividing to get an integral endpoint. It then rounds
+outward using the remainder's sign. This avoids raising `FE_INEXACT`
+for a quotient such as `1 / 3` in the host compiler. A proven signed
+zero denominator and nonzero small integer numerator determine the
+sign of infinity without host division. The original program still
+performs its own division. Run `make NATIVE_EXECUTORS=1 test-wpo-early-native`
+after a clean native build to check floating-point status and all four
+rounding modes on a host with C99 floating-point environment support.
+
 Run `make NATIVE_EXECUTORS=1 test-native-length` on a POSIX host with
 Python 3 and a C compiler for the counting callback differential. The
 ordinary suite includes the bytecode, facts, escape and lifetime cases.

@@ -12,7 +12,8 @@ prefix="$root/prefix"
 ${MAKE:-make} install PREFIX="$prefix" LDCONFIG= > "$root/install.log" 2>&1 || {
     cat "$root/install.log" >&2; echo "make install failed" >&2; exit 1; }
 tools="$prefix/lib/bender/tools"
-printf '%s\n' '(defn square [x] (* x x)) (error (square 7))' > "$root/wpo.ben"
+test -s "$tools/wpo/stack-heights.ben"
+printf '%s\n' '(defn square [x] (* x x)) (defn size-of [items] (length items)) (error (square (size-of "example")))' > "$root/wpo.ben"
 "$prefix/bin/bender" "$tools/wpo/driver.ben" "$root/wpo.ben" > "$root/wpo.out"
 grep -q '^path=root/0 .* reads=[1-9]' "$root/wpo.out"
 ./build/bender tools/wpo/driver.ben "$root/wpo.ben" > "$root/wpo.repo"
@@ -20,6 +21,7 @@ cmp "$root/wpo.repo" "$root/wpo.out"
 BENDER_WPO_NOTES=1 "$prefix/bin/bender" "$tools/callgraph.ben" "$root/wpo.ben" \
     > "$root/notes.stdout" 2> "$root/notes.stderr"
 grep -q '^wpo-note .*function="square" .*pc=0 .*kind=numeric-operands ' "$root/notes.stderr"
+grep -q '^wpo-note .*function="size-of" .*pc=0 .*kind=length-receiver .*argument "items"' "$root/notes.stderr"
 # Every relative module a tool imports (including ./wpo/cfg) -- including the
 # tools/callgraph-*.ben phase modules callgraph.ben imports -- and the
 # template callgraph slurps from its own directory, must be installed with it.
