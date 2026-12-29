@@ -1,0 +1,18 @@
+# AI-authored frame-executor fixture. The loop selects this definition even
+# without a training profile; its last instruction consumes a staged argument.
+(defn index-tail-step [callee index]
+  (var i 0)
+  (while (< i 2) (++ i))
+  (callee index))
+
+(defn index-tail-caller [step callee index]
+  [(step callee index)])
+
+(defn index-tail-relay [step callee index]
+  (step callee index))
+
+(defn index-tail-via-relay [relay step callee index]
+  [(relay step callee index)])
+
+# Receiver evidence for the profiled emission's supported site.
+(for i 0 32 (index-tail-caller index-tail-step "test" 2))

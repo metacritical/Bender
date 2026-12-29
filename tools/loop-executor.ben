@@ -12,6 +12,7 @@
 (import ./loop-executor-shift :as shift-lower)
 (import ./loop-executor-tvec :as tvec-lower)
 (import ./loop-executor-record :as record-lower)
+(import ./loop-executor-index-tail :as index-tail)
 (import ./native-numeric-loop :as numeric-loop)
 
 # Load verified scalar lowering only on explicit opt-in; disabled codegen keeps
@@ -351,6 +352,7 @@ static inline int nx_checkint(Bender x) {
                (region-mask (d :bytecode) (native-run-lengths-s1a (d :bytecode) receivers inline-sites cont-pcs) worth)
                (region-mask (d :bytecode) nil worth))))
   (def field-pcs (if field-hint-on (field-read-pcs d receivers) @{}))
+  (def index-tail-pcs (index-tail/sites (d :bytecode) receivers))
   (def has-eq (if eq-identity-on (has-eq-op? (d :bytecode)) false))
   (def s3-used (if has-eq true (not (empty? field-pcs))))
   # nil, :signed or :unsigned. The boxed main region lowers its own shifts.
@@ -368,6 +370,7 @@ static inline int nx_checkint(Bender x) {
   (if (if (empty? strips) (not (empty? loop-strips)) true) (out "#include <float.h>\n#include <math.h>\n#include <bender-native-poll.h>"))
   # AI-authored (Phase 3h): inline poll, store and frame-PC fast paths.
   (out "#include <bender-native-inline.h>")
+  (if (not (empty? index-tail-pcs)) (out index-tail/prelude))
   # AI-authored (G1 Step 5): fail closed on code generated for another
   # native alloc ABI (the literal is the generator's, not the macro).
   (out "#include <bender-native-alloc.h>\n#if BENDER_NATIVE_ALLOC_ABI != 2u\n#error \"regenerate: native alloc ABI changed\"\n#endif")
@@ -790,12 +793,13 @@ static inline int nx_checkint(Bender x) {
         (out "  else { NX_BOUNDARY(" (string k) "); }")
         (out "  s[" (string a) "] = ((nxi_ >= 0 && nxi_ < nxl_) ? bender_wrap_integer(nxi_) : bender_wrap_nil()); }"))
 
-      # Division always reaches the VM boundary below. Native S4b division
-      # is quarantined: C can change NaN sign/payload relative to the VM.
-      # AI-authored (S1-b): a planned tail site (tools/native-inline-tree.ben)
-      # carries its complete C, ending in this same boundary on refusal.
-      (if (= op 'tcall) (if inline-sites (if (get inline-sites k) ((get inline-sites k) :tail-c) nil) nil) nil)
-      (out ((get inline-sites k) :tail-c))
+      (= op 'tcall)
+      (do
+        (if (get index-tail-pcs k) (index-tail/emit out k a))
+        # A planned S1-b tail site includes its own VM boundary on refusal.
+        (def tail-c (get (get inline-sites k) :tail-c))
+        (if tail-c (out tail-c)
+          (out "NX_BOUNDARY(" (string k) "); /* tcall: VM executes once */")))
       # AI-authored (Phase 3b): exact native division, floor division, mod
       # and rem (tools/native-exact-divide.ben: the VM's C expressions behind
       # an opaque operand barrier, so no literal can be folded).
