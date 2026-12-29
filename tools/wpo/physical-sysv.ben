@@ -1,0 +1,146 @@
+# AI-authored guarded SysV x86-64 backend for acyclic scalar physical-cfg plans.
+(import ./physical-sysv-asm :as asm)
+(import ./physical-cfg :as physical)
+(import ./early-machine-c :as c)
+(import ./early-machine-c-check :as check)
+(import ./early-machine-contract :as contract)
+(import ./early-machine-live :as live)
+
+(def- need contract/need)
+(def- identifier (peg/compile '(* "bender_ssa_sysv" (any (+ :a :d "_")) -1)))
+
+(def- preamble ``
+#include <bender.h>
+#include <float.h>
+#include <stdint.h>
+
+#if defined(__clang__) && defined(__x86_64__) && defined(__SSE2__) && \
+    (defined(__ELF__) || (defined(__APPLE__) && defined(__MACH__))) && \
+    !defined(_WIN32) && defined(BENDER_NANBOX_64) && !defined(BENDER_BIG_ENDIAN) && \
+    UINTPTR_MAX == UINT64_MAX && FLT_EVAL_METHOD == 0 && FLT_RADIX == 2 && \
+    DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024 && DBL_MIN_EXP == -1021
+#define SSA_SYSV_SUPPORTED 1
+#endif
+``)
+
+(def- platform-checks ``
+#if defined(SSA_SYSV_SUPPORTED)
+#if defined(__FAST_MATH__) || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__)
+#error The SysV scalar region requires strict floating-point semantics
+#endif
+_Static_assert(sizeof(int) == 4 && sizeof(double) == 8 && sizeof(Bender) == 8,
+               "scalar region word size");
+_Static_assert(BENDER_NANBOX_TAGBITS == UINT64_C(0xffff800000000000) &&
+               bender_nanbox_tag(BENDER_NIL) == UINT64_C(0xfff8800000000000) &&
+               bender_nanbox_tag(BENDER_BOOLEAN) == UINT64_C(0xfff9000000000000),
+               "scalar region NANBOX64 ABI");
+``)
+
+(defn- guarded-unit [export body args assembly]
+  (def text @"")
+  (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
+  (out preamble)
+  (out c/context-c)
+  (out platform-checks)
+  (out "__asm__(")
+  (each instruction (string/split "\n" assembly)
+    (unless (empty? instruction) (out "    " (string/format "%q" (string instruction "\n")))))
+  (out ");")
+  (out "extern double " export "_body(int *"
+       #@(map |(if (= :number $) ", double" ", uint64_t") args)
+       ") __asm__(\"" body "\");")
+  (out "#endif")
+  (out "BENDER_EXPORT int " export "(const BenderSsaMachineContext *context, Bender callee,")
+  (out "    int32_t argc, const Bender *argv, double *out, int32_t *polls) {")
+  (out "#if defined(SSA_SYSV_SUPPORTED)")
+  (out "    if (!context || !context->functions || context->function_count != 1 ||")
+  (out "        !out || !polls || argc != " (length args) (if (empty? args) "" " || !argv") " ||")
+  (out "        !bender_checktype(callee, BENDER_FUNCTION)) return 0;")
+  (out "    const BenderFunction *fn = bender_unwrap_function(callee);")
+  (out "    if (!fn || fn != context->functions[0] || (fn->gc.flags & BENDER_FUNCFLAG_TRACE)) return 0;")
+  (out "    const BenderFuncDef *def = fn->def;")
+  (out "    if (!def || def->native_code || def->environments_length ||")
+  (out "        def->arity != argc || def->min_arity != argc || def->max_arity != argc) return 0;")
+  (when (empty? args) (out "    (void)argv;"))
+  (eachp [i kind] args
+    (when (= :number kind)
+      (out "    if ((argv[" i "].u64 & UINT64_C(0x7fffffffffffffff)) >")
+      (out "        UINT64_C(0x7ff0000000000000)) return 0;")))
+  (out "    uint32_t mxcsr;")
+  (out "    uint16_t x87;")
+  (out "    __asm__ volatile(\"stmxcsr %0\\n\\tfnstcw %1\" : \"=m\"(mxcsr), \"=m\"(x87) :: \"memory\");")
+  (out "    /* Nearest rounding, masked exceptions, gradual underflow (no FTZ/DAZ). */")
+  (out "    if ((mxcsr & ~UINT32_C(0x003f)) != UINT32_C(0x1f80) ||")
+  (out "        (x87 & UINT16_C(0x0c3f)) != UINT16_C(0x003f)) return 0;")
+  (out "    int hit = 0;")
+  (out "    double result = " export "_body(&hit"
+       #@(map (fn [kind i] (string ", argv[" i "]" (if (= :number kind) ".number" ".u64")))
+              args (range (length args))) ");")
+  (out "    if (!hit) {")
+  (out "        /* The raw leaf uses SSE2 only; x87 status and control are untouched. */")
+  (out "        __asm__ volatile(\"ldmxcsr %0\" :: \"m\"(mxcsr) : \"memory\");")
+  (out "        return 0;")
+  (out "    }")
+  (out "    *out = result;")
+  (out "    *polls = 0;")
+  (out "    return 1;")
+  (out "#else")
+  (out "    (void)context; (void)callee; (void)argc; (void)argv; (void)out; (void)polls;")
+  (out "    return 0;")
+  (out "#endif")
+  (out "}")
+  (string text))
+
+(defn- nan-literal? [bits]
+  (and bits (= (band (bits 0) 0x7f) 0x7f) (>= (bits 1) 0xf0)
+       (or (> (bits 1) 0xf0) (some pos? (slice bits 2)))))
+
+(defn- build [plan export]
+  (def cfg (plan :cfg))
+  (def path (cfg :path))
+  (need (= :sysv-x64 (get-in plan [:allocation :target])) :machine-sysv-target)
+  (def {:args args :sites sites} (check/check (struct path plan) path))
+  (need (empty? sites) :machine-sysv-safepoint)
+  # Recompute liveness and allocation before using any physical registers,
+  # offsets or operand moves supplied in the plan.
+  (def fresh (live/analyze cfg (contract/budget contract/default-work-limit)))
+  (def replay (physical/assign (assoc plan :liveness fresh) :sysv-x64 {} (plan :register-budget)))
+  (need (and (= (replay :cfg) cfg) (= (replay :allocation) (plan :allocation)))
+        :machine-sysv-physical)
+  (each block (cfg :blocks)
+    (each ins (block :instructions)
+      (when (= :const (ins :op))
+        (need (not (nan-literal? (get-in ins [:literal :number-bits]))) :machine-sysv-nan-literal))))
+  (def frame (get-in plan [:allocation :stack-bytes]))
+  (need (<= frame 4096) :machine-sysv-frame)
+  (def body (string "L" export "_raw"))
+  (def assembly (asm/emit cfg body args frame fresh))
+  {:ok true :symbol export :root path :paths [path] :args args :result :number :sites sites
+   :cflags ["-std=c11" #@c/cflags] :c (guarded-unit export body args assembly)
+   :assembly assembly :frame-bytes frame})
+
+(defn emit
+  `Emit a guarded SysV x86-64 scalar leaf from physical-cfg/plan, target
+   :sysv-x64. The private CFG ABI uses canonical [:arg i] slots and a
+   [:number :result]. Calls, polls, cycles, recovery and inline origins
+   are refused. The optional export name starts with bender_ssa_sysv.
+
+   Compile :c using the returned :cflags and matching Bender headers. The
+   raw entry is local to a Clang x86-64 SysV NANBOX64 Mach-O/ELF object.
+   Other builds emit only the public entry, which always misses.
+
+   The public entry shares the early-machine-c signature. Independently
+   pair the CFG with current bytecode, root and pin the verified closure
+   as context->functions[0], establish normal VM admission and reserve room
+   for the adapter, outgoing arguments and :frame-bytes. On miss, replay
+   the untouched original entry. A hit writes a number and zero polls.
+   Both outputs and floating-point status/control are preserved on miss.`
+  [plan &opt export-name]
+  (try
+    (if (true? (get plan :ok))
+      (let [export (or export-name "bender_ssa_sysv")]
+        (need (and (string? export) (<= (length export) 96) (peg/match identifier export))
+              :machine-sysv-symbol)
+        (build plan export))
+      {:ok false :reason (or (get plan :reason) :machine-sysv-plan)})
+    ([reason] {:ok false :reason (if (keyword? reason) reason :machine-sysv-input)})))
