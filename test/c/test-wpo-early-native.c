@@ -33,6 +33,23 @@ static Bender run_vm(Bender fn, int argc, Bender *args) {
     return out;
 }
 
+/* An empty tuple and an empty string share length +0. Inferring that
+ * result must not divide by zero to recover its sign in the host VM. */
+static void test_empty_length(BenderTable *env) {
+    Bender infer = evaluate(env,
+        "(import ./tools/wpo/early-facts :as facts)\n"
+        "(do (defn literal [v] (facts/transfer {:op :const :type :any :literal v} []))"
+        "  (def receiver (facts/join (literal \"\") (literal [])))"
+        "  (def operands [(literal length) receiver])"
+        "  (fn [] ((facts/transfer {:op :call :type :any} operands) :literal)))");
+    assert(!feclearexcept(FE_ALL_EXCEPT));
+    Bender result = run_vm(infer, 0, NULL);
+    assert(!(fetestexcept(FE_DIVBYZERO | FE_INVALID)));
+    assert(bender_checktype(result, BENDER_NUMBER));
+    assert(bender_unwrap_number(result) == 0 && !signbit(bender_unwrap_number(result)));
+    bender_gcunroot(infer);
+}
+
 static void compare(Bender fn, Leaf *leaf, int argc, Bender *args) {
     Bender out = bender_wrap_nil();
     assert(leaf(argc, args, &out) == 1);
@@ -103,6 +120,7 @@ int main(void) {
     bender_init();
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
+    test_empty_length(env);
     Bender sub = evaluate(env, source_sub);
     Bender predicate = evaluate(env, source_predicate);
     Bender mixed = evaluate(env, source_mixed);

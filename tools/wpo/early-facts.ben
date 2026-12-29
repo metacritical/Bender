@@ -101,7 +101,8 @@
   (cond
     (not= x x) number-fact
     (= x 0)
-    (if (< (/ 1 x) 0)
+    # Inspect the sign without raising FE_DIVBYZERO in the compiler.
+    (if (= 0x80 (get (buffer/push-float64 @"" :be x) 0))
       {:type :number :constant true :literal x :negative-zero true :range [0 0]}
       {:type :number :constant true :literal x :range [0 0]})
     (finite? x) {:type :number :constant true :literal x :range [x x]}
