@@ -144,7 +144,7 @@ static inline int nx_loop_array_index(Bender value) {
   (when (<= target pc)
     (out "  NX_LOOP_ARRAY_TELEMETRY(++" tag "_edges;)")
     (out (if visible?
-           "  if (bender_native_poll_visible(&loop_view, 1)) {"
+           "  if (have_loop_view ? bender_native_view_poll(&loop_view) : bender_native_poll(1)) {"
            "  if (bender_native_poll(1)) {"))
     # The poll only checks scheduler state; a trip exposes the original word
     # and can allocate while recovering. Publish before either operation.
@@ -282,8 +282,8 @@ static inline int nx_loop_array_index(Bender value) {
   # backedge still samples suspension and charges the original poll.
   (when visible?
     (out "  BenderNativePollView loop_view = {0};")
-    (out "  if (!bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION, sizeof loop_view, &loop_view))")
-    (out "    loop_view.auto_suspend = NULL;"))
+    (out "  const int have_loop_view = bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION, sizeof loop_view, &loop_view)")
+    (out "      && loop_view.auto_suspend && loop_view.quantum && loop_view.remaining;"))
   (when local-count
     (out "  /* WPO loop array local frame */")
     (emit-frame-copy out local-count false))
@@ -343,7 +343,7 @@ static inline int nx_loop_array_index(Bender value) {
       (def reuse-indices? (= "1" (os/getenv "BENDER_WPO_LOOP_INDEX_REUSE")))
       (def local-frame? (= "1" (os/getenv "BENDER_WPO_LOOP_LOCAL_FRAME")))
       (def visible? (= "1" (os/getenv "BENDER_WPO_LOOP_POLL_VIEW")))
-      (if visible? (out "#include <bender-native-poll.h>"))
+      (if visible? (out "#include <bender-native-inline.h>"))
       (out preamble)
       (each id ids
         (def d (get-in defs [id :d]))
