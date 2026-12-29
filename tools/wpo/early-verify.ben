@@ -285,7 +285,7 @@
     (do
       (def literal (field value :literal))
       (if (= kind :symbol)
-        (require! (and (not (abstract? literal)) (symbol? literal)) :semantic-type)
+        (require! (if (abstract? literal) false (symbol? literal)) :semantic-type)
         (when (not (nil? literal))
           (require! (type-fits? (type literal) kind) :semantic-type))))
     (or (arithmetic op) (bitwise op))

@@ -79,14 +79,14 @@
         (def params @[])
         (def row-basis @[])
         (def guarded
-          (when (and variant (or (= path (variant 0)) (= :region (get variant 2))))
+          (when (if variant (if (= :region (get variant 2)) true (= path (variant 0))))
             {:calls @{} :pairs @{} :receivers @{}}))
         (each row rows
           (def id (row :id))
           (def op (row :op))
           (cond
             (= :param op) (array/push params id)
-            (and (= :call op) (or guarded (nil? variant)))
+            (if (= :call op) (if variant guarded true))
             (let [site [path id]]
               (unless (targets site)
                 (when-let [checked (proof/length-claim rows (row :args) spend guarded)]
