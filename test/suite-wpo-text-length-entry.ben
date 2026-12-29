@@ -1,0 +1,62 @@
+# AI-authored private text count storage and original-bytecode checks.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-plan :as plan)
+(import ../tools/jit-executor-unit :as unit)
+(start-suite)
+
+(def option "BENDER_WPO_TEXT_LENGTH")
+(def prior (os/getenv option))
+(defn build [text setting]
+  (defer (os/setenv option prior)
+    (os/setenv option setting)
+    (plan/build text [] [])))
+
+(each [text args expected widths guards]
+  [[`(fn [] (length ""))` [] 0 [0] []]
+   [`(fn [x] (def y (quote café)) (* x (length y)))` [3] 15 [5] [0]]
+   [`(fn [x] (def y "a\0b") (def z y) (+ x (length z)))` [7] 10 [3] [0]]
+   [`(fn [x unused] (+ x (+ (length "a") (length :é))))` [4 nil] 7 [1 2] [0]]
+   [`(fn [x] (def n (length :abc)) (- (/ x n) 256.5))` [6] -254.5 [3] [0]]
+   [`(fn [flag x y] (/ (/ x (length :abc)) y))` [nil 3 2] 0.5 [3] [1 2]]]
+  (def result (build text "1"))
+  (assert (result :ok) (string/format "%q: %q" text (result :reason)))
+  (def run ((result :reference)))
+  (assert (= expected (apply run args)))
+  (def instructions ((disasm run) :bytecode))
+  (def reps (result :representations))
+  (assert (= widths (tuple #@(map |($ :length) reps))))
+  (assert (all |(= :number ($ :storage)) reps))
+  (assert (all |(= 'len (get-in instructions [($ :pc) 0])) reps))
+  (assert (all |(<= ($ :anchor-pc) ($ :pc)) reps))
+  (assert (= guards (get-in result [:guards :number-arguments])))
+  (assert (= :machine-c (get-in result [:guards :text-length :backend])))
+  (assert (= :number (get-in result [:guards :text-length :selection :signature :result])))
+  (assert (= 0 (result :fallback-pc) (result :allocations-eliminated)))
+  (assert (empty? (result :recovery)))
+  (assert (plan/compatible? result text [] []))
+  (assert (not (plan/compatible? (assoc result :representations []) text [] [])))
+  (assert (string/find "text_pool_ok(d)" (result :c)))
+  (each off [nil "0" "true"]
+    (def refused (build text off))
+    (assert (not (refused :ok)))
+    (assert (nil? (refused :c)))
+    (assert (deep= (disasm (refused :reference)) (disasm (result :reference))))))
+
+(each text [`(fn [x] (length x))`
+            `(fn [] (length (quote [1 2])))`
+            `(fn [] (length [1 2]))`
+            `(fn [x] (length (if x "a" :b)))`
+            `(fn [x] (def y "a") (length y) (+ y x))`
+            `(fn [length] (length "a"))`
+            (string `(fn [] (length "` (string/repeat "a" 4097) `"))`)
+            (string `(fn [] (+ (length "` (string/repeat "a" 2048) `") (length "`
+                    (string/repeat "b" 2049) `")))`)]
+  (def refused (build text "1"))
+  (assert (not (refused :ok)))
+  (assert (nil? (refused :c)))
+  (assert (function? (refused :reference))))
+
+(defer (os/setenv option prior)
+  (os/setenv option "1")
+  (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason))))
+(end-suite)

@@ -24,7 +24,8 @@
   (unless (current :ok) (error (current :reason)))
   (def key (current :key))
   (def reference ((current :reference)))
-   (def branch (get-in current [:guards :pair-joins] (get-in current [:guards :branch-calls])))
+   (def branch (get-in current [:guards :text-length]
+                       (get-in current [:guards :pair-joins] (get-in current [:guards :branch-calls]))))
    (def deferred (or branch (get-in current [:guards :loop])
                     (get-in current [:guards :inline-tail :backedges])))
   (def prior (or (plan/observations current {:key key :count (previous key)}) 0))

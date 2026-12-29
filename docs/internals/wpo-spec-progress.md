@@ -47,6 +47,42 @@ disassembly, logs and CSV (SHA-256
 Re-exporting the extracted capture with the original Clang executable
 and archived runtime reproduced the tracked CSV byte for byte.
 
+## Immutable text counts in standalone functions
+
+The AI-authored SSA capture pins quoted symbols through compilation and
+records the actual symbol in `:literal`. For example, `(length (quote café))`
+counts five UTF-8 bytes. The name of a lexical binding supplies no literal
+evidence. Guarded storage selection checks the boot function and every
+syntactic receiver origin, including aliases and both arms of a join.
+It can price a numeric conversion after a normal boxed return even when
+the possible lengths differ. For a constructed pair, it additionally
+checks field hashing, capture visibility and every use. The ordinary
+machine region still refuses to call a builtin through a lexical ABI.
+
+`BENDER_WPO_TEXT_LENGTH=1` separately enables an AI-authored standalone
+machine C path for one straight-line anonymous function. For example,
+`(fn [x] (+ x (length :abc)))` can add the binary64 value 3 after checking
+`x`. The independent bytecode matcher follows original VM slots, sources,
+bindings and constants. The private graph receives the count only when
+the storage proof identifies the same literal. The plan records both
+the SSA anchor and the physical `LEN` PC; an intervening `LDC` can make
+them differ. The machine backend recomputes storage and requires a
+call-free, poll-free body. The live adapter checks the bytecode and the
+entire constant pool, including tags and bytes after embedded NULs.
+A miss preserves the original arguments and restarts the VM at PC 0.
+
+The path accepts at most 32 parameters, 64 slots, 64 instructions, 128
+SSA rows and 4,096 text bytes across the constant pool. Mutable receivers,
+dynamic lengths, joins and nested functions remain outside this proof.
+The switch defaults off. It has no application timing or linked AOT claim.
+For the native differential on macOS ARM64 with Apple Clang, run:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-text-length-live test-install-aot
+```
+
 ## Named contracts and deterministic fixtures
 
 The AI-authored fixed-width fixture planner generates scalar and

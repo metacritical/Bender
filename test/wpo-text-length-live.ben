@@ -1,0 +1,93 @@
+# AI-authored same-process machine-C differential for immutable literal LEN.
+(import ../tools/wpo/early-plan :as plan)
+(import ../tools/wpo/early-live :as live)
+(import ../tools/wpo/early-tier :as tier)
+(def headers (get (dyn *args*) 1))
+(def directory (get (dyn *args*) 2))
+(def miss {:ok false :reason :guard})
+(os/setenv "BENDER_WPO_TEXT_LENGTH" "1")
+(ev/timeslice false)
+
+(defn build [text]
+  (def artifact (plan/build text [] []))
+  (assert (artifact :ok) (string/format "%q: %q" text (artifact :reason)))
+  artifact)
+(defn install [artifact reference]
+  (def installed (live/install artifact directory headers reference))
+  (assert (installed :ok) (describe installed))
+  (installed :handle))
+(defn bits [x] (string (buffer/push-float64 @"" :be x)))
+(defn room [n] (if (zero? n) 0 (inc (room (dec n)))))
+(defn prepare [] (gccollect) (room 64))
+
+(each [text args] [[`(fn [] (length ""))` []]
+                   [`(fn [x] (* x (length "a\0b")))` [-0.0]]
+                   [`(fn [x] (def s (quote café)) (+ x (length s)))` [11]]
+                   [`(fn [x] (+ x (+ (length "é") (length :abc))))` [0.5]]
+                   [`(fn [x] (def n (length :abc)) (- (/ x n) 256.5))` [6]]]
+  (def artifact (build text))
+  (def reference ((artifact :reference)))
+  (def key (artifact :key))
+  (def handle (install artifact reference))
+  (defer (live/invalidate handle)
+    (def expected (apply reference args))
+    (prepare)
+    (def hit (live/invoke handle key args))
+    (assert (hit :ok) (string/format "%q: %q" text hit))
+    (assert (= (bits expected) (bits (hit :result))))
+    (assert (= miss (live/invoke handle key [1 2 3])))
+    (assert (= miss (live/invoke handle key [:wrong])))
+    (assert (= :stale-key ((live/invoke handle "stale" args) :reason)))
+    (def pc (get-in artifact [:representations 0 :pc]))
+    (debug/fbreak reference pc)
+    (defer (debug/unfbreak reference pc)
+      (assert (= miss (live/invoke handle key args))))
+    (debug/profile-start :wpo-vm)
+    (defer (debug/profile-stop) (assert (= miss (live/invoke handle key args))))))
+
+# The alternate functions use the same instruction words. Compare even the
+# bytes after a NUL and distinguish equal-width keywords and symbols.
+(def literal (build `(fn [] (length "a\0b"))`))
+(each text [`(fn [] (length "a\0c"))` `(fn [] (length "a"))`
+            `(fn [] (length :abc))` `(fn [] (length (quote abc)))`]
+  (def other (((build text) :reference)))
+  (assert (deep= ((disasm other) :bytecode-words) ((disasm ((literal :reference))) :bytecode-words)))
+  (def handle (install literal other))
+  (defer (live/invalidate handle)
+    (prepare)
+    (assert (= miss (live/invoke handle (literal :key) [])))))
+
+# Share the existing 3-argument GC, stack and FP probe. Its first input
+# indicates whether the first division is inexact; the third can miss late.
+(def division (build `(fn [flag x y] (/ (/ x (length :abc)) y))`))
+(def probe (assoc division :c (string "#define bender_ssa_leaf checked_join\n"
+                                      (division :c) "\n" (slurp "test/c/wpo-join-probe.c"))))
+(def handle (install probe ((division :reference))))
+(defer (live/invalidate handle)
+  (each mode [0 1 2 3 4 5 6]
+    (prepare)
+    (def result (live/invoke handle (division :key) [true 1 (if (= mode 1) 0 1) mode]))
+    (if (zero? mode) (assert (= (/ 1 3) (result :result))) (assert (= miss result)))))
+
+(def hot (tier/open-tier `(fn [x] (+ x (length :abc)))` [] [] 0 directory headers))
+(defer ((hot :invalidate))
+  (def invoke (hot :invoke))
+  (invoke [1])
+  (prepare)
+  (def before ((hot :stats)))
+  (assert (= 10 (invoke [7])))
+  (assert (= (inc (before :native)) (((hot :stats)) :native)))
+  (var calls 0)
+  (def receiver @{:+ (fn [_ n] (++ calls) (yield n) 42)})
+  (def task (fiber/new |(invoke [receiver])))
+  (assert (= 3 (resume task)))
+  (gccollect)
+  (assert (= 42 (resume task)))
+  (assert (= calls 1))
+  (def after ((hot :stats)))
+  (assert (= (inc (before :misses)) (after :misses)))
+  (ev/timeslice true)
+  (assert (= 8 (invoke [5])))
+  (assert (= (after :native) (((hot :stats)) :native)))
+  (assert (= (after :misses) (((hot :stats)) :misses))))
+(print "PASS text LEN: machine hits, identity, FP rollback, fallback and scheduled replay")

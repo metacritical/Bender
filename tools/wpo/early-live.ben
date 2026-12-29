@@ -67,8 +67,9 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
       (need (and (struct? plan) (nil? (struct/getproto plan)) (true? (plan :ok))
                  (string? (plan :key)) (string? (plan :c)) (= 0 (plan :fallback-pc)))
             :plan)
-      (def checked-stack (get-in plan [:guards :pair-joins :original-function]
-                                 (get-in plan [:guards :branch-calls :original-function])))
+      (def checked-stack (get-in plan [:guards :text-length :original-function]
+                                 (get-in plan [:guards :pair-joins :original-function]
+                                         (get-in plan [:guards :branch-calls :original-function]))))
       (def with-reference (or checked-stack (get-in plan [:guards :inline-tail :original-function])
                              (get-in plan [:guards :physical :original-function])
                              (get-in plan [:guards :loop :original-function])))

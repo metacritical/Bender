@@ -82,6 +82,9 @@ The broader inference pass can also keep an exact length across a
 branch, loop or resolved lexical call when all incoming immutable
 values have that length. Those facts alone authorize no allocation
 removal. Unknown or mutable inputs still need runtime checks.
+The opt-in [standalone text count](wpo-spec-progress.md#immutable-text-counts-in-standalone-functions)
+path checks a straight-line function's original slots and literal pool
+before lowering its `LEN` results. General builtin calls remain boxed.
 
 The [controlled local-slot comparison](../benchmarks.md#keeping-loop-slots-in-c-locals)
 at `507d264e5` measured faster execution with up to 64 local slots in

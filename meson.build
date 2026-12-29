@@ -705,6 +705,8 @@ install_data(
   'tools/wpo/early-pair-joins.ben',
   'tools/wpo/early-join-bytecode.ben',
   'tools/wpo/early-join-entry.ben',
+  'tools/wpo/early-text-length-proof.ben',
+  'tools/wpo/early-text-length-entry.ben',
   'tools/wpo/early-lower.ben',
   'tools/wpo/early-copies.ben',
   'tools/wpo/early-loop-entry.ben',
