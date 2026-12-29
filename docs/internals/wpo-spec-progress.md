@@ -424,6 +424,17 @@ An inactive strip is recorded as zero only when its independent
 activation, refusal and generic counters are all zero in both arms.
 Applications with no changed guard are checked and left unscored.
 
+At `6649c8d50` the [AI-run comparisons](../benchmarks.md#decoding-integer-bounds)
+verified 24 prefix and 48 decoder launches. The decoder probes agreed
+on 3,628,801 active strip entries for Fannkuch 10 and 10,000,003 for
+N-body 5,000,000, with no range refusals or generic activations.
+Ordinary and commit-probe builds passed the decoder refusal and
+54-turn frame differentials. The local archive
+`Benchmark-results/bender-guards-6649c8d50.zip` retains generated C,
+linked images, ARM64 disassembly, counters, logs and timings (SHA-256
+`37574c16b4e6f3b4c2ae7364e4c35d4bffe52b0d90dfc248017cfec16b211755`).
+Both CSVs were verified again after extracting the archive.
+
 The AI-authored [linked-copy experiment](../benchmarks.md#using-the-jit-inside-a-native-executor)
 confirmed simultaneous JIT execution and trained native decisions in an
 application. Fannkuch 9 regressed from 65.195 to 85.469 ms. The independent

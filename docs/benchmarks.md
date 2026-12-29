@@ -690,6 +690,41 @@ The shift keeps the zero test in integer registers; the timings do
 not establish a meaningful recovery of the earlier cost.
 [Download the 48 mask and shift timings](../bench/results/wpo-range-shift-0b9dbc13b.csv).
 
+## Decoding integer bounds
+
+At `6649c8d50`, two AI-run comparisons each changed one kind of guard.
+The first replaced a floating-point prefix check that could signal on
+an unread NaN. The second used the corrected prefix in both builds and
+enabled `BENDER_WPO_RANGE_DECODE=1` in one. That experiment decodes
+integer bounds from binary64 bits and retains the original double for
+recovery. The corrected prefix is the default. Decoding remains opt-in.
+
+| Change | Workload | Sites | Before (ms) | After (ms) | Change in median | Wins |
+|---|---|---:|---:|---:|---:|---:|
+| Prefix | N-body 5,000,000 | 14 | 718.485 | 711.364 | −0.99% | 9/12 |
+| Prefix | Fannkuch 10 | 0 | unscored | unscored | — | — |
+| Decode | N-body 5,000,000 | 20 | 709.662 | 686.547 | −3.26% | 11/12 |
+| Decode | Fannkuch 10 | 8 | 598.586 | 591.896 | −1.12% | 11/12 |
+
+Each scored row uses 12 alternating pairs of fresh macOS ARM64
+processes. These are separate runs; the percentage differences cannot
+be added. All builds matched the reference output, including forced
+fallback on the small input. JIT, PGO and ordinary array induction were
+off. Separate probes verified the changed loops at both sizes. For
+example, only one of the two N-body strips with prefix guards executed
+the unchecked reads: 180,000 at size 1,000 and 899,999,946 at size
+5,000,000 in each build. The second strip had zero activations.
+
+Across 22 linked N-body strip bodies the prefix fix removed 70 `fcmp`
+instructions. Direct decoding then reduced static `fcvtzs` conversions
+from 50 to 30. Fannkuch's 18 strip bodies grew from 9,748 to 9,766
+instructions with decoding. These counts describe the compiled code.
+The timing panel and application scores are unchanged.
+
+[Prefix timings](../bench/results/wpo-range-prefix-6649c8d50.csv) ·
+[Decoder timings](../bench/results/wpo-range-decode-6649c8d50.csv) ·
+[Rerun and verify](internals/wpo-build-profiles.md#everyday-commands)
+
 ## Reusing checks and vector reads
 
 The AI-run macOS ARM64 experiment at `650d0849f` alternated two indices

@@ -116,6 +116,10 @@ The pass remains opt-in pending broader application measurements.
 In a separate [FP guard comparison](docs/benchmarks.md#speculative-integer-checks),
 preserving floating-point status cost 3.44% on N-body. The correction
 stays enabled to preserve VM behavior.
+An AI-run [follow-up](docs/benchmarks.md#decoding-integer-bounds) measured
+709.66 to 686.55 ms on N-body and 598.59 to 591.90 ms on Fannkuch with
+direct integer decoding. It remains opt-in; both application targets
+are still out of reach in these runs.
 On a smaller input (Fannkuch 9), the opt-in ARM64
 [array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
 cut VM time from 410.06 to 383.34 ms. Profile seeding took 382.71 ms.
