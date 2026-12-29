@@ -6,7 +6,7 @@ from pathlib import Path
 import statistics
 
 
-def export(directory, destination, storage=False, results=False):
+def export(directory, destination, storage=False, results=False, indices=False, variants=False):
     def read(path):
         return json.loads((directory / path).read_text())
 
@@ -29,10 +29,10 @@ def export(directory, destination, storage=False, results=False):
                 rows.append([revision, label, n, block, position, arm, f"{ms:.6f}"])
         print(label, {arm: round(ms, 3) for arm, ms in medians.items()})
 
-    if results:
-        result_panels(build, read("results.json"), read("forward.json"), panel)
-    elif storage:
-        storage_panels(build, read("storage/results.json"), panel)
+    if results or variants:
+        result_panels(build, read("results.json"), None if variants else read("forward.json"), panel)
+    elif storage or indices:
+        storage_panels(build, read("storage/results.json"), panel, indices)
     else:
         layout_panels(build, read("layout/results.json"), read("guard.json"), read("signed.json"), panel)
     with destination.open("x", newline="") as f:
@@ -42,18 +42,23 @@ def export(directory, destination, storage=False, results=False):
 
 
 def result_panels(build, returns, forward, panel):
-    for report in (returns, forward):
+    variants = forward is None
+    if variants != returns.get("variants", False):
+        raise ValueError("wrong result experiment")
+    for report in ([returns] if variants else [returns, forward]):
         if report["revision"] != build["revision"] or report["compiler"] != build["compiler"]:
             raise ValueError("mixed revisions in result run")
     if returns["sha256"] != build["sha256"]["bender"]:
         raise ValueError("result run used a different compiler")
     if (returns["iterations"] != 2_000_000 or returns["check_size"] != 200_000
             or returns["builds"]["off"]["native"] == returns["builds"]["on"]["native"]
-            or forward["native_sha256"]["off"] == forward["native_sha256"]["on"]):
+            or (not variants and forward["native_sha256"]["off"] == forward["native_sha256"]["on"])):
         raise ValueError("expected distinct native builds and the checked workload sizes")
 
     def paired(label, n, data, count):
         blocks = data["blocks_ms"]
+        if set(data["median_ms"]) != {"on", "off"}:
+            raise ValueError(f"missing timing arm: {label}")
         for i, block in enumerate(blocks):
             if list(block) != (["on", "off"] if i % 2 else ["off", "on"]):
                 raise ValueError(f"unexpected launch order: {label}/{i}")
@@ -63,32 +68,42 @@ def result_panels(build, returns, forward, panel):
 
     for layout in ("f64", "f32", "array"):
         counters = returns["probes"][layout]
-        if layout == "f64":
+        if variants or layout == "f64":
             valid = counters["exits"] > 0
         else:
             valid = counters["exits"] == 0 and counters["refused"] > 0
         if not valid:
             raise ValueError(f"missing execution or refusal evidence: {layout}")
-        paired("spec-result-" + layout, returns["iterations"], returns["panels"][layout], 8)
+        prefix = "vector-variants-" if variants else "spec-result-"
+        paired(prefix + layout, returns["iterations"], returns["panels"][layout], 8)
+    if variants:
+        names = returns["probes"]
+        root = names["f64"]["strip"]
+        if names["f32"]["strip"] != root + "_alternate" or names["array"]["strip"] != root + "_ordinary":
+            raise ValueError("layout execution counters do not identify the same header")
+        return
     if forward["hits"] <= 0 or forward["misses"] < 0 or forward["hits"] + forward["misses"] != 400_000:
         raise ValueError("incomplete forwarding counts")
     paired("lexical-forward", 400_000, forward, 10)
 
 
-def storage_panels(build, report, panel):
+def storage_panels(build, report, panel, indices=False):
     if (report["revision"] != build["revision"] or report["compiler"] != build["compiler"]
             or report["sha256"] != build["sha256"]["bender"]):
         raise ValueError("storage run used a different compiler")
-    for name, switch in (("fannkuch", "S32_FLOW"), ("nbody", "F64_FLOW"), ("k-nucleotide", "TABLE_REUSE")):
+    experiments = (("fannkuch", "S32_FLOW"), ("nbody", "F64_FLOW"), ("k-nucleotide", "TABLE_REUSE"))
+    for name, switch in ((("nbody", "VECTOR_INDEX"),) if indices else experiments):
         data = report["workloads"][name]
         first = "native" if name == "k-nucleotide" else "ordinary"
         arms = [first, "off", "on", "c"]
         builds = data["builds"]
         key = "BENDER_WPO_" + switch
+        shared = {"BENDER_WPO_F64_FLOW": "1"} if indices else {}
         if (set(data["median_ms"]) != set(arms) or data["events"] <= 0
                 or builds["on-probe"]["native"] != builds["on"]["native"]
                 or builds["on"]["source"] != builds["off"]["source"]
-                or builds["off"]["settings"] != {key: "0"} or builds["on"]["settings"] != {key: "1"}
+                or builds["off"]["settings"] != {key: "0", **shared}
+                or builds["on"]["settings"] != {key: "1", **shared}
                 or builds["on"]["sites"] <= 0 or builds["off"]["sites"] or builds[first]["sites"]):
             raise ValueError(f"unmatched builds or missing execution evidence: {name}")
         blocks = data["blocks_ms"]
@@ -98,7 +113,7 @@ def storage_panels(build, report, panel):
                 raise ValueError(f"unexpected launch order: {name}/{i}")
         if sum(b["on"] < b["off"] for b in blocks) != data["wins"]:
             raise ValueError(f"paired win count mismatch: {name}")
-        panel(name, data["large"], blocks, data["median_ms"], 8)
+        panel("vector-index-" + name if indices else name, data["large"], blocks, data["median_ms"], 8)
 
 
 def layout_panels(build, layout, guard, signed, panel):
@@ -134,5 +149,7 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--storage", action="store_true")
     group.add_argument("--results", action="store_true")
+    group.add_argument("--indices", action="store_true")
+    group.add_argument("--variants", action="store_true")
     args = parser.parse_args()
-    export(args.directory, args.destination, args.storage, args.results)
+    export(**vars(args))
