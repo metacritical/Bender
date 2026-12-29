@@ -162,14 +162,14 @@
     (collect arg-spec domains)
     (each field (argument-fields arg-spec)
       (add-domain field domains)))
-  (def product (product-plan domains trials rng mixed-corners?))
+  (def layout (product-plan domains trials rng mixed-corners?))
   (defn sample [index]
-    (def inputs ((product :sample) index))
+    (def inputs ((layout :sample) index))
     (def row (tuple/brackets (splice inputs)))
     (s/assert args row)
     row)
-  {:count (min (product :size) trials) :sample sample :arity (or arity (length domains))
-   :exhaustive (and (product :finite) (<= (product :size) trials))})
+  {:count (min (layout :size) trials) :sample sample :arity (or arity (length domains))
+   :exhaustive (and (layout :finite) (<= (layout :size) trials))})
 
 (defn generate :shadow
   "Generate argument tuples without calling a target. Defaults: 100 trials, seed 1."

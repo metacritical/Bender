@@ -18,10 +18,10 @@
 (s/def :nested-fixture/values (t/examples :nested-fixture/int [10 20]))
 (s/def :nested-fixture/choice
   (s/alt :number (s/cat :value :nested-fixture/values
-                       :kind (t/examples keyword? [:number]))
+                        :kind (t/examples |(= $ :number) [:number]))
          :text (s/cat :empty (s/cat)
                      :inner (s/cat :value (t/examples string? ["a" "b"])
-                                   :kind (t/examples keyword? [:text])))))
+                                    :kind (t/examples |(= $ :text) [:text])))))
 (def args (s/cat :flag boolean? :choice :nested-fixture/choice :end (t/examples keyword? [:done])))
 (def cases (t/fixtures args :contract-id :choice/v1 :seed 42 :trials 8))
 (assert (= 4 (cases :arity) (s/argument-count args)))
@@ -45,6 +45,8 @@
 (assert (= 4 (mismatch :trial)))
 (assert (= '[false "a" :text :done] (get-in mismatch [:failure :args])))
 (def invalid-row (assoc loaded :rows '([false 10 :text :done])))
+(assert (not (s/valid? args (first (invalid-row :rows))))
+  "the arm predicate, independently of the generator, excludes the mismatched label")
 (assert-error "replay refuses an arity-correct row mixed across arms"
   (t/replay pack args invalid-row :contract-id :choice/v1 :ret tuple?))
 
