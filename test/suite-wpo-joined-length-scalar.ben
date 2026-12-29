@@ -1,0 +1,200 @@
+# AI-authored regressions for private guarded scalarization of joined length reads.
+(import ./helper :prefix "" :exit true)
+(import ./wpo-early-oracle :as oracle)
+(import ../tools/wpo/early-lifetime :as lifetime)
+(import ../tools/wpo/early-pair-joins :as joins)
+(import ../tools/wpo/early-verify :as verifier)
+(start-suite)
+
+(def option "BENDER_WPO_JOIN_LENGTH")
+(def source "joined-length-scalar.ben")
+
+(defn enabled [setting f]
+  (def old (os/getenv option))
+  (defer (os/setenv option old)
+    (os/setenv option setting)
+    (f)))
+
+(defn capture [form]
+  (def env (make-env))
+  (def plain ((compile form env source)))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def run ((compile form env source)))
+  (def graph (find |(= [0] ($ :path)) batch))
+  (assert ((verifier/verify graph) :ok) (describe graph))
+  (assert (deep= (disasm plain) (disasm run)) "capture preserves original bytecode")
+  [graph run])
+
+(defn sites [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(defn change-row [graph row]
+  (def rows (array/slice (graph :values)))
+  (put rows (row :id) row)
+  (assoc graph :values (tuple #@rows)))
+
+(defn anchor [row]
+  (select-keys row [:block :pc :line :column]))
+
+(defn replacement [after before op]
+  (find |(= (anchor before) (anchor $)) (sites after op)))
+
+(defn check-rewrite [original run length-count projection-count outcomes]
+  (def bytecode (disasm run))
+  (def calls (sites original :call))
+  (def projections (sites original :pair-get))
+  (assert (= length-count (length calls)))
+  (assert (= projection-count (length projections)))
+  (assert (= length-count (length (filter |(= 'len (first $)) (bytecode :bytecode)))))
+
+  (def result (enabled "1" (fn [] (joins/guarded original))))
+  (assert result "a fresh diamond qualifies for the private variant")
+  (def {:graph scalar :recovery recipes} result)
+  (assert ((verifier/verify scalar) :ok))
+  (assert (= (dissoc original :values) (dissoc scalar :values)))
+  (assert (all |(empty? (sites scalar $)) [:pair :pair-get :call]))
+  (assert (= 2 (length recipes)))
+  (def lengths (get-in recipes [0 :lengths]))
+  (assert (and (tuple? lengths) (= length-count (length lengths))
+               (= lengths (get-in recipes [1 :lengths]))))
+  (def report (lifetime/analyze [original]))
+  (assert (report :ok))
+  (def origins (tuple #@(map |($ :id) (sites original :pair))))
+  (eachp [i call] calls
+    (def [callee-id receiver] (call :args))
+    (def callee ((original :values) callee-id))
+    (def number-row ((scalar :values) ((lengths i) :id)))
+    (assert (= {:original call :callee callee :id (number-row :id)} (lengths i))
+            "both recipes list exactly the original call, callee and output ID in call order")
+    (assert (= {:receiver receiver :origins origins}
+               (get-in report [:pair-length-joins [(original :path) (call :id)]])))
+    (assert (= (assoc call :id (number-row :id) :op :const :type :number :literal 2 :args [])
+               number-row)
+            "the replacement is numeric two at the original call anchor")
+    (assert (= 'len (first ((bytecode :bytecode) (call :pc))))))
+  (def new-length-ids (map |($ :id) lengths))
+  (def original-consts (filter |(not= length ($ :literal)) (sites original :const)))
+  (def scalar-consts (filter |(not (has-value? new-length-ids ($ :id))) (sites scalar :const)))
+  (assert (deep= (map |(dissoc $ :id) original-consts) (map |(dissoc $ :id) scalar-consts))
+          "only the eliminated calls' callee constants are removed")
+
+  (def [join] (sites original :phi))
+  (def phis (sites scalar :phi))
+  (def fields (tuple #@(map |($ :id) phis)))
+  (assert (= 2 (length phis)))
+  (eachp [i phi] phis
+    (assert (= (anchor join) (anchor phi)))
+    (assert (= (join :preds) (phi :preds)))
+    (assert (= (phi :args) (tuple #@(map |(($ :args) i) recipes)))))
+  (each recipe recipes
+    (assert (= [{:original join :fields fields}] (recipe :joins))))
+  (each projection projections
+    (assert (= [(fields (projection :index))] ((replacement scalar projection :move) :args))))
+  (each row (filter |(verifier/arithmetic ($ :op)) (original :values))
+    (assert (replacement scalar row (row :op)) "both arms' arithmetic keeps its original anchor"))
+  (each [args want] outcomes
+    (def interpreted (oracle/run [scalar] [0] args))
+    (assert (= want (run #@args) (interpreted :result)))
+    (assert (zero? (interpreted :pairs))))
+  (assert (deep= bytecode (disasm run)) "forming the private variant leaves VM bytecode intact")
+  result)
+
+(def [direct direct-run]
+  (capture '(fn [flag x y]
+              (length (if flag [(+ x 1) y] [y (- x 1)])))))
+(check-rewrite direct direct-run 1 0 [[[true 13 22] 2] [[false 13 22] 2]])
+
+(def [mixed mixed-run]
+  (capture '(fn [flag x y]
+              (def p (if flag [x (+ y 1)] [y (- x 1)]))
+              (def alias p)
+              (def first-length (length alias))
+              (def first-field (get p 0))
+              (+ (+ first-length first-field) (length p)))))
+(def mixed-result
+  (check-rewrite mixed mixed-run 2 1 [[[true 13 22] 17] [[false 13 22] 26]]))
+
+(def [projection]
+  (capture '(fn [flag]
+              (def p (if flag [(+ 1 2) 4] [(- 8 1) 6]))
+              (get p 0))))
+(def projection-result (enabled nil (fn [] (joins/guarded projection))))
+(assert projection-result)
+(assert (= projection-result (enabled "1" (fn [] (joins/guarded projection)))))
+(each recipe (projection-result :recovery)
+  (assert (not (has-value? (keys recipe) :lengths))))
+(assert (deep= (sort (keys (get-in projection-result [:recovery 0])))
+               (sort (keys (dissoc (get-in mixed-result [:recovery 0]) :lengths))))
+        "length evidence is the only new recovery key")
+(each setting [nil "0" "true"]
+  (enabled setting
+    (fn []
+      (assert (nil? (joins/guarded direct)))
+      (assert (nil? (joins/guarded mixed))))))
+(def [hash-safe]
+  (capture '(fn [flag]
+              (def p (if flag [(+ 1 2) 4] [(- 8 1) 6]))
+              (def field (get p 0))
+              (+ field (length p)))))
+(def hash-safe-report (lifetime/analyze [hash-safe]))
+(enabled "1"
+  (fn []
+    (assert (joins/rewrite-graph projection (verifier/verify projection)
+                                 (lifetime/analyze [projection])))
+    (assert (joins/guarded hash-safe))
+    (assert (= 1 (length (hash-safe-report :pair-length-joins))))
+    (assert (all |(= :local-ssa ($ :class)) (values (hash-safe-report :origins))))
+    (assert (nil? (joins/rewrite-graph hash-safe (verifier/verify hash-safe)
+                                       hash-safe-report))
+            "enabling guarded length leaves the unguarded shadow alone")))
+
+(defn refused [graph reason]
+  (assert ((verifier/verify graph) :ok) "negative test reaches the guarded proof")
+  (assert (nil? (enabled "1" (fn [] (joins/guarded graph)))) reason))
+
+(def [call other-call] (sites mixed :call))
+(def [callee-id receiver] (call :args))
+(def callee ((mixed :values) callee-id))
+(refused (change-row mixed (assoc callee :literal (fn length [x] (length x))))
+         "a function named length with the same behavior is not the builtin")
+(refused (change-row mixed (assoc call :args [callee-id receiver receiver]))
+         "the trusted builtin must receive exactly one argument")
+(refused (change-row mixed (assoc call :args [callee-id 1]))
+         "a call on an unrelated receiver is refused even with a valid projection")
+(refused (change-row mixed (assoc other-call :args [callee-id ((other-call :args) 1)]))
+         "the same callee definition cannot be removed for multiple uses")
+(refused (change-row mixed (struct/to-table call))
+         "a verified mutable call row is not accepted")
+(refused (change-row mixed (assoc callee :args @[]))
+         "the callee's operands must also be immutable")
+(def param ((mixed :values) 1))
+(def incomplete (change-row mixed (assoc param :binding 0)))
+(assert (= :binding-metadata ((lifetime/analyze [incomplete]) :reason)))
+(refused incomplete "refuse a verified graph when fresh lifetime analysis is unavailable")
+
+(each [form reason]
+  [['(fn [flag x y length]
+       (def p (if flag [x y] [y x]))
+       (length p))
+    "an indirect callee may inspect the joined pair"]
+   ['(fn [flag x y]
+       (def p (if flag [x y] [y x]))
+       (length p)
+       p)
+    "the joined pair itself cannot escape"]
+   ['(fn [flag x other]
+       (length (if flag [x 1] other)))
+    "every incoming receiver must be a local pair constructor"]
+   ['(fn [flag x y]
+       (def p (if flag (do (def q [x y]) (length q) q) [y x]))
+       (get p 0))
+    "a trusted call on a predecessor's pair is not a joined use"]
+   ['(fn [flag x y]
+       (def p (if flag [x "field"] [y 2]))
+       (length p))
+    "an unprojected field must still satisfy the guarded field rules"]]
+  (def [graph] (capture form))
+  (refused graph reason))
+
+(end-suite)
