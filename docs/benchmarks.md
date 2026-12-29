@@ -281,6 +281,34 @@ their original measurement conditions.
 
 ### Stage 1 physical loops
 
+In the AI-run [balanced comparison](../bench/results/wpo-poll-view-a544f4f1e.csv)
+at `a544f4f1e`, reading the VM's interrupt state directly let the
+AArch64 allocator keep loop values in registers. This version checked
+suspension and quantum at every original backedge. It beat existing
+standalone C in all 12 blocks of each kernel. Median milliseconds per
+64 calls on macOS ARM64:
+
+| Kernel | Existing standalone C | Machine C | ARM64 callback | ARM64 poll view | Spills, callback → view |
+|---|---:|---:|---:|---:|---:|
+| Reduction | 4.62 | 5.00 | 6.90 | 3.10 | 3 → 0 |
+| Midpoint integration | 7.28 | 6.16 | 9.17 | 5.39 | 3 → 0 |
+| Swap | 3.85 | 4.99 | 6.61 | 2.80 | 4 → 0 |
+
+The last three arms shared VM training inputs of 500, 1,500 and 3,000.
+Timed inputs ranged from 19,937 through 20,000. Each native arm ran
+in every position three times. All 9,216 timed calls hit, and every
+input matched its untimed VM result before measurement. The reduction
+object showed `fcmp` and `b.mi`, register moves for the two loop
+values and direct loads for the poll. Its raw body made no calls or
+stack accesses. These opt-in standalone results measure no change to
+ordinary `--wpo` application performance.
+
+Run on a little-endian AArch64 NANBOX64 build with Clang:
+
+```sh
+BENDER_BENCH_POLL_VIEW=1 make -s NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+```
+
 The first AI-run [AArch64 loop comparison](../bench/results/wpo-machine-bd587c65c.csv)
 at `bd587c65c` measured the cost of calling back into C to check interrupt
 room on every backedge. The allocator spilled values live across those

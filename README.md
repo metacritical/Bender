@@ -220,6 +220,15 @@ are AI-authored or AI-run, under the project maintainer's direction.
 
 ## Benchmarks
 
+### Stage 1 physical loops · 29 December 2026
+
+In an [AI-run ARM64 comparison](docs/benchmarks.md#stage-1-physical-loops),
+direct interrupt checks kept loop values in registers. Median time for
+64 calls fell from 4.62 to 3.10 ms for reduction and from 7.28 to
+5.39 ms for midpoint integration versus existing standalone C.
+These [standalone backends](docs/compiler.md#trying-ssa-on-a-standalone-function)
+remain opt-in. The results do not change the application benchmark scores.
+
 ### Stage 1 profile feedback · 29 December 2026
 
 In an [AI-run held-out comparison](docs/benchmarks.md#stage-1-profile-feedback)
