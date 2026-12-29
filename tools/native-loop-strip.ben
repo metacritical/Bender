@@ -674,6 +674,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
          "NXLS_RETURN(-1)"))
   (out "(void)d;")
   (if (p :spec) (out "if (!__atomic_load_n(&" (p :spec) ", __ATOMIC_RELAXED)) " (p :generic-call)))
+  (def advance (if (typed-plan? p) ((typed-fn "native-loop-strip-typed.ben" 'prepare-induction) p)))
   (emit-entry out p)
   (if (p :spec-counter)
     (do (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE")
@@ -712,6 +713,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   # Latch: one poll per crossing. Crossings 1..cap-last of a chunk were
   # reserved; the cap-th with nxls_last_ set is the quantum's final poll,
   # performed for real with the frame published (the boxed jmp's poll).
+  (if advance (out advance))
   (out "NXLS_EDGE(); NXLS_TICK(); nxls_it_ = 1;")
   (def latch ((p :a) :latch))
   # A nest's inner latches poll like body sites (see emit-back-edge).

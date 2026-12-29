@@ -1,0 +1,187 @@
+# AI-authored induction bounds for guarded scalar S32 vector strips.
+#
+# At strip entry, establish 0 <= left <= right < length for each selected
+# receiver. The header's true edge gives left < right. Thus left + 1 and
+# right - 1 still lie in the closed interval of the header's endpoints.
+# Every latch must carry left + 1 and either right or right - 1. Inductively
+# the accessed interval stays within the original bounds, including after
+# an in-place poll refill. The terminating iteration does not enter the body.
+#
+# Facts name the current iteration's endpoint or its one-step successor.
+# They are killed by writes and meet by equality, including at diamonds.
+# C carries the two integer endpoints separately; the original operations
+# still compute the doubles used for publication, comparison and recovery.
+
+(defn- edges? [rows h l]
+  # The enclosing strip planner excludes entry at any interior PC. Check
+  # that every interior edge here is forward except the single known latch.
+  (var valid true)
+  (var pc h)
+  (while (<= pc l)
+    (def successors ((rows pc) :successors))
+    (var i 0)
+    (while (< i (length successors))
+      (def target (successors i))
+      (if (<= h target pc)
+        (if (if (= pc l) (= target h) false) nil (set valid false)))
+      (++ i))
+    (++ pc))
+  (if valid (has-value? ((rows l) :successors) h) false))
+
+(defn- endpoints [p]
+  (def h (p :H))
+  (def l (p :L))
+  (def rows (p :rows))
+  (def cmp (rows h))
+  (def branch (rows (+ h 1)))
+  (def op (cmp :op))
+  (def sides (cmp :uses))
+  (def jumps (branch :successors))
+  (when
+    (if (< (+ h 1) l)
+      (if (if (= op 'lt) true (= op 'gt))
+        (if (= 'jmpno (branch :op))
+          (if (= (first (cmp :defs)) (first (branch :uses)))
+            (if (= (first jumps) (+ h 2))
+              (not (<= h (jumps 1) l))
+              false)
+            false)
+          false)
+        false)
+      false)
+    (def left (sides (if (= op 'lt) 0 1)))
+    (def right (sides (if (= op 'lt) 1 0)))
+    (def condition (first (cmp :defs)))
+    (when (if (not= left right)
+            (if (if (= left condition) true (= right condition)) false
+              (if (= :num ((p :guards) left)) (= :num ((p :guards) right)) false))
+            false)
+      [left right])))
+
+(defn- result [row facts]
+  (def op (row :op))
+  (def src (first (row :uses)))
+  (def value (get facts src))
+  (cond
+    (if (= op 'movn) true (= op 'movf)) value
+    (if (= op 'addim) true (= op 'subim))
+    (do
+      (def imm ((row :args) 2))
+      (def delta (if (= op 'addim) imm (- imm)))
+      (cond
+        (if (= value :left) (= delta 1) false) :next-left
+        (if (= value :right) (= delta -1) false) :prev-right
+        nil))
+    nil))
+
+(defn- transfer [row facts]
+  (def defs (row :defs))
+  (def maybe (get row :may-defs []))
+  (def value (result row facts))
+  (var i 0)
+  (while (< i (length defs)) (put facts (defs i) nil) (++ i))
+  (set i 0)
+  (while (< i (length maybe)) (put facts (maybe i) nil) (++ i))
+  (if (if value (= 1 (length defs)) false) (put facts (defs 0) value)))
+
+(defn- meet-edge [incoming target facts]
+  (def prior (incoming target))
+  (if prior
+    (do
+      (def slots (keys prior))
+      (var i 0)
+      (while (< i (length slots))
+        (def slot (slots i))
+        (if (= (prior slot) (facts slot)) nil (put prior slot nil))
+        (++ i)))
+    (put incoming target (table/clone facts))))
+
+(defn plan
+  "Recognize a strict endpoint loop and return the selected S32 index sites.
+   `access` identifies a guarded scalar slot-key access as [receiver key]."
+  [p access]
+  (when (if (p :vector) false
+          (if (p :inner) false
+            (if (p :latches) false
+              (if (p :calls-cx) false (not (p :fmas))))))
+    (def h (p :H))
+    (def l (p :L))
+    (def rows (p :rows))
+    (def pair (endpoints p))
+    (when (if pair (edges? rows h l) false)
+      (def [left right] pair)
+      (def first-pc (+ h 2))
+      (def incoming @{first-pc @{left :left right :right}})
+      (def sites @{})
+      (def lengths @{})
+      (var pc first-pc)
+      (while (< pc l)
+        (def facts (incoming pc))
+        (when facts
+          (def row (rows pc))
+          (def site (access pc))
+          (when site
+            (def index (facts (site 1)))
+            (when index
+              (put sites pc index)
+              (put lengths (site 0) true)))
+          # A read whose destination is its key uses the old key at this PC.
+          (transfer row facts)
+          (def successors (row :successors))
+          (var i 0)
+          (while (< i (length successors))
+            (def target (successors i))
+            (if (<= first-pc target l) (meet-edge incoming target facts))
+            (++ i)))
+        (++ pc))
+      (def back (incoming l))
+      (when (if back
+              (if (= :next-left (back left))
+                (if (= :right (back right)) true (= :prev-right (back right)))
+                false)
+              false)
+        (when (not (empty? sites))
+          {:left left :right right :decreases (= :prev-right (back right))
+           :sites sites :lengths (sort (keys lengths))})))))
+
+# Inspect binary64 bits without comparisons or conversions: refusal must
+# not touch FPSR even for a fractional, subnormal or signaling NaN endpoint.
+# Accept both zeros and nonnegative exact signed-32 indices.
+(def support
+  ``NXLS_INLINE int nxls_induction_index_(double x, int64_t *index) {
+    uint64_t bits;
+    memcpy(&bits, &x, sizeof(bits));
+    if ((bits << 1) == 0) { *index = 0; return 1; }
+    unsigned exp = (unsigned)(bits >> 52);
+    if (exp < 1023u || exp > 1053u) return 0;
+    unsigned shift = 1075u - exp;
+    uint64_t sig = (bits & UINT64_C(0x000fffffffffffff)) | (UINT64_C(1) << 52);
+    uint64_t n = sig >> shift;
+    if ((n << shift) != sig) return 0;
+    *index = (int64_t)n;
+    return 1;
+}``)
+
+(defn entry [out proof]
+  (out "int64_t nxls_ind_left_, nxls_ind_right_;")
+  (out "if (!nxls_induction_index_(bender_unwrap_number(s[" (proof :left) "]), &nxls_ind_left_)"
+       " || !nxls_induction_index_(bender_unwrap_number(s[" (proof :right) "]), &nxls_ind_right_)"
+       " || nxls_ind_left_ > nxls_ind_right_) NXLS_RETURN(-1);")
+  (def slots (proof :lengths))
+  (var i 0)
+  (while (< i (length slots))
+    # The replaced double comparison must not lose an inexact conversion
+    # of unusually large borrowed metadata. Owning S32 lengths are smaller.
+    (def length-name (string "nxls_n" (slots i) "_"))
+    (out "if ((uint64_t)" length-name " > UINT64_C(9007199254740992) || nxls_ind_right_ >= "
+         length-name ") NXLS_RETURN(-1); /* s32 induction bounds */")
+    (++ i)))
+
+(def index-expr
+  {:left "nxls_ind_left_" :right "nxls_ind_right_"
+   :next-left "(nxls_ind_left_ + 1)" :prev-right "(nxls_ind_right_ - 1)"})
+
+(defn advance [proof]
+  (if (proof :decreases)
+    "++nxls_ind_left_; --nxls_ind_right_;"
+    "++nxls_ind_left_;"))
