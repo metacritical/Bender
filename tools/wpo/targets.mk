@@ -183,6 +183,10 @@ bench-wpo-physical: $(NATIVE_TEST_RUNTIME)
 	BENDER_WPO_MACHINE_ARM64=0 BENDER_WPO_MACHINE_TAIL=0 BENDER_WPO_MACHINE_C=0 \
 	BENDER_NO_PROFILE=1 BENDER_TIMESLICE=0 BENDER_QUANTUM_REFILL=0 $(BENDER_TARGET) --no-jit bench/wpo_physical.ben
 
+.PHONY: test-wpo-physical-linux
+test-wpo-physical-linux: build/c/bender.c build/bender.h
+	BENDER_MACHINE_BUILD="$(CURDIR)/build" sh test/wpo-sysv-linux.sh
+
 .PHONY: test-wpo-physical-rosetta
 test-wpo-physical-rosetta: build/c/bender.c build/bender.h
 	CC=/usr/bin/clang BENDER_MACHINE_BUILD="$(CURDIR)/build" sh test/wpo-sysv-rosetta.sh
