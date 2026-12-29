@@ -140,6 +140,8 @@ case "$(uname -s):$(uname -m)" in
         # and static runtime. This catches accidental private includes.
         mkdir chain-test
         ln -s "$tools" tools
+        cp "$here/test/wpo-pair-join-machine.ben" chain-test/join.ben
+        "$prefix/bin/bender" --no-jit -e '(import ./chain-test/join :as j :exit true) (j/emit) nil'
         cp "$here/test/wpo-chain-vm.ben" chain-test/emit.ben
         "$prefix/bin/bender" --no-jit chain-test/emit.ben chain.c > chain.flags
         cat > chain-main.c <<'EOF'

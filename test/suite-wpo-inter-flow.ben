@@ -4,6 +4,7 @@
 (import ../tools/wpo/early-inference :as baseline)
 (import ../tools/wpo/early-inline :as inline)
 (import ../tools/wpo/early-optimize :as optimizer)
+(import ../tools/wpo/early-pair :as pair)
 (start-suite)
 
 (defn capture [form]
@@ -98,6 +99,33 @@
 (assert (= :any (get-in observed-report [:summaries [0 0] :args 0 :type])))
 (assert (= :any (get-in observed-report [:facts observed-site :type])))
 (assert (has-value? (get-in observed-report [:effects [0 0]]) :unknown))
+
+# Projecting the same apparent target on two arms is insufficient once
+# an observer can call the enclosing closure with another function.
+(def [joined joined-batch]
+  (capture '(fn [observe]
+              (def run (fn [next again v]
+                         (def p (if again [next 1] [next 2]))
+                         (if again v ((get p 0) next true v))))
+              (observe)
+              (run run false 17))))
+(def joined-report (analyzed joined-batch))
+(def joined-site (site joined-batch [0 0] 0))
+(set other nil)
+(assert (= 17 ((joined)
+               (fn []
+                 (def frame (find |(get-in $ [:locals 'run]) (debug/stack (fiber/current))))
+                 (set other ((get-in frame [:locals 'run]) (fn [_ _ _] :alternate) false 0))))))
+(assert (= :alternate other))
+(assert (= [0 0] (get-in joined-report [:speculative-targets joined-site])))
+(assert (nil? (get-in joined-report [:targets joined-site])))
+(assert (= :any (get-in joined-report [:facts joined-site :type])))
+(let [option "BENDER_WPO_PAIR_JOINS" saved (os/getenv option)]
+  (defer (os/setenv option saved)
+    (os/setenv option "1")
+    (def preserved (pair/rewrite joined-batch joined-report))
+    (assert (and (preserved :ok) (zero? (preserved :count))))
+    (assert (= 2 (length (ops (preserved :batch) [0 0] :pair))))))
 
 (def [opaque opaque-batch]
   (capture '(fn [callback]

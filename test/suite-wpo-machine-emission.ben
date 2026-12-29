@@ -6,6 +6,7 @@
 (import ../tools/wpo/early-machine-c :as c)
 (import ../tools/wpo/early-machine-region :as region)
 (import ../tools/wpo/early-machine-chain :as chain)
+(import ./wpo-pair-join-machine :as joined)
 (import ../tools/wpo/early-verify :as verify)
 (start-suite)
 
@@ -254,7 +255,7 @@
 (def flags [cc "-std=c99" "-O2" "-Wall" "-Wextra" "-Werror" "-UNDEBUG"
             (string "-I" build) "-Isrc/include" "-Isrc/conf"])
 (def emissions [call-code rec-code leaf-code constant-code swap-code mixed-code diamond-code fan-code
-                transitive-code chain-code])
+                transitive-code chain-code (joined/emit)])
 (def files (map (fn [artifact]
                   (def path (string scratch "/" (artifact :symbol) ".c"))
                   (spit path (artifact :c))
@@ -265,7 +266,7 @@
   " (fn [n x y] (var a x) (var b y) (var i 0)"
   " (while (< i n) (def tmp a) (set a b) (set b tmp) (set i (+ i 1))) a)"
   " (fn [condition x] (if condition x x)) " fan-source " (fn [a] (/ a 2)) " transitive-source
-  " " chain-source ")"))
+  " " chain-source " " joined/source ")"))
 (def harness (string scratch "/compare.c"))
 (spit harness
   (string
@@ -336,6 +337,7 @@ static void miss(Entry entry, BenderSsaMachineContext *ctx, Bender root,
 }
 ``
     "\n" (slurp "test/c/wpo-machine-transitive.c") "\n"
+    (slurp "test/c/wpo-machine-pair-join.c") "\n"
     ``
 int main(void) {
     assert(!bender_init());
@@ -471,6 +473,7 @@ int main(void) {
     hit(bender_ssa_machine_diamond, &diamond, f[6], 2, diamond_args, 0);
     check_transitive(f[9]);
     check_chain(f[10]);
+    check_pair_join(f[11], clone);
     bender_deinit();
     return 0;
 }

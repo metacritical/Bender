@@ -99,6 +99,34 @@ make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 bench-wpo-layout ARGS="--poll-view --
 python3 -B bench/wpo_layout_report.py ../poll-view/results.json ../poll-view.csv
 ```
 
+## Scalar fields at branch joins
+
+The AI-authored semantic capture pass follows both sides of a completed
+branch when `get` or `in` projects field 0 or 1. Every path must reach
+an immutable pair. A backward scan uses one bit per SSA definition.
+An independent verifier checks all incoming operands and charges repeated
+edges against its work budget. Escape analysis propagates every possible
+source of the selected field, including when the predecessor order differs
+from the block order.
+
+With `BENDER_WPO_PAIR_JOINS=1`, the semantic optimizer can replace one
+closed group of local pairs with two scalar phis at each join. It keeps
+both field computations in the original arms and records the original
+constructors, aliases and joins for recovery. The proof requires safe
+hashing, exact local aliases, no cycles and no materialization requirement.
+It admits at most 16 constructors, 128 blocks and 1,024 values per graph.
+Outside those limits the existing single-origin pass still runs.
+
+On macOS ARM64 with Apple Clang and Python 3, run `make clean`, then
+`make -j6 NATIVE_EXECUTORS=1 all` and
+`make NATIVE_EXECUTORS=1 test-wpo-machine-c test-install-aot`. The
+standalone differential passes the transformed graph through storage
+selection and the machine C backend. It checks both zero signs, the
+inexact flag from division in just one arm, and refusal on the wrong
+closure, arity or rounding mode. The original VM bytecode still allocates
+the selected pair. Automatic native entry for these joins needs a separate
+proof matching the bytecode and recovery state.
+
 ## Transitive calls in the portable backend
 
 The AI-authored `early-call-tokens.ben` computes an ordered suffix of

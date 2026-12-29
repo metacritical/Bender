@@ -183,6 +183,12 @@ requests a proof that each possible index fits the selected array.
 `BENDER_WPO_LOOP_INDEX_REUSE=1` separately reuses a computed index
 within a basic block. Both default off. `--no-wpo` disables them.
 
+`BENDER_WPO_PAIR_JOINS=1` separately enables [scalar replacement of
+joined pairs](wpo-spec-progress.md#scalar-fields-at-branch-joins) in the
+semantic optimizer. The standalone machine C differential exercises
+this rewrite. Automatic entry into production code still requires a
+matching bytecode and recovery proof. The switch defaults off.
+
 The separate `BENDER_WPO_S32_FLOW=1` experiment keeps a checked signed
 vector load available as an integer through compatible arithmetic, indexing
 and stores. It works with inferred, hinted and Spec-selected vectors.

@@ -101,6 +101,22 @@
 (assert (deep= (disasm run) (disasm ((compile form (make-env) source)))) "VM bytecode is unchanged")
 (assert (= 0 ((rewrite after "1") :count)) "rewriting a scalar graph again is a no-op")
 
+# Reorder the inputs and their matching predecessor IDs. Definition order
+# alone cannot determine which pair is selected at the join.
+(def swapped-rows (array/slice (original :values)))
+(put swapped-rows (join :id) (assoc join :preds (tuple #@(reverse (join :preds)))
+                                       :args (tuple #@(reverse (join :args)))))
+(def swapped [(before 0) (assoc original :values (tuple #@swapped-rows))])
+(def reordered (rewrite swapped "1"))
+(assert (= 2 (reordered :count)))
+(each [flag want] [[true -1] [false 3]]
+  (assert (= want ((oracle/run (reordered :batch) path [flag]) :result))))
+
+# The semantic verifier permits extension metadata. Without a schema for
+# external value references, renumbering could invalidate that metadata.
+(def annotated [(before 0) (assoc original :external-value (join :id))])
+(assert (= 0 ((rewrite annotated "1") :count)))
+
 (def [nested-run nested-before]
   (capture '(fn [outer inner]
               (def p (if outer (if inner [(+ 1 2) 4] [(+ 4 5) 6]) [(+ 7 8) 10]))
