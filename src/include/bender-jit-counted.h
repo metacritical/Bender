@@ -5,6 +5,9 @@
 
 #include <bender-native-poll.h>
 
+BENDER_API void bender_auto_jit_enable_capture_bound(int (*)(BenderFuncDef *, Bender *));
+BENDER_API int bender_auto_jit_closed_bound(Bender *, uint32_t, Bender *);
+
 enum {
     AJ_COUNTED_SLOTS = 64, AJ_COUNTED_REGS = 16, AJ_COUNTED_BATCH = 128,
     /* Per input: two loads/stores. Per op: up to five body words, four
@@ -41,6 +44,7 @@ static unsigned aj_counted_phase[AJ_COUNTED_SITES];
 static uint64_t aj_counted_entries, aj_counted_iterations;
 static uint64_t aj_scalar_entries, aj_scalar_iterations;
 static uint64_t aj_fill_entries, aj_fill_iterations;
+static int aj_capture_bound_enabled;
 
 #include <bender-jit-loop-homes.h>
 
@@ -244,7 +248,7 @@ static __attribute__((noinline)) int aj_counted_prepare(const uint32_t *w, unsig
     void *data;
     unsigned format;
     /* No executable allocation when the linked VM cannot provide polls. */
-    if (kind == AJ_LOOP_VECTOR_UPDATE) {
+    if (kind == AJ_LOOP_VECTOR_UPDATE || (w[0] & 255u) == JOP_LOAD_UPVALUE) {
         BenderNativePollView view;
         if (!bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION, sizeof view, &view)) return 0;
     }
@@ -268,11 +272,20 @@ static __attribute__((noinline)) int aj_counted_prepare(const uint32_t *w, unsig
 }
 
 static int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots, Bender *frame) {
-    if (n < 5 || n > AJ_OPS || slots > AJ_COUNTED_SLOTS) return 0;
+    if (n < 4 || n > AJ_OPS || slots > AJ_COUNTED_SLOTS) return 0;
+    unsigned head = w[0] & 255u;
     AJLoopKind kind = AJ_LOOP_REDUCTION;
+    Bender captured;
+    void *data = NULL;
     if (aj_vector_update_enabled && aj_vector_update_shape(w, n)) kind = AJ_LOOP_VECTOR_UPDATE;
-    else if ((w[0] & 255u) == JOP_LESS_THAN_IMMEDIATE ||
-        (w[0] & 255u) == JOP_GREATER_THAN_IMMEDIATE) kind = AJ_LOOP_SCALAR;
+    else if (head == JOP_LOAD_UPVALUE) {
+        if (!aj_capture_bound_enabled || !bender_auto_jit_closed_bound(frame, w[0], &captured) ||
+            !aj_scalar_number_ok(captured)) return 0;
+        kind = AJ_LOOP_SCALAR;
+        /* The batch cannot call or yield with the snapshot live. It returns
+         * to the VM at a latch that must poll or at the original side branch. */
+        data = &captured;
+    } else if (head == JOP_LESS_THAN_IMMEDIATE || head == JOP_GREATER_THAN_IMMEDIATE) kind = AJ_LOOP_SCALAR;
     else if (n == 5 && (w[3] & 255u) == JOP_PUT) kind = AJ_LOOP_FILL;
     uint32_t hash = aj_counted_hash(w, n, slots);
     const AJCountedPlan *p = NULL;
@@ -289,7 +302,6 @@ static int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots, Bender
         break;
     }
     if (!p) return 0;
-    void *data = NULL;
     unsigned format = 0;
     BenderNativePollView view;
     unsigned trips = aj_loop_trips(p, frame, kind, &data, &format);

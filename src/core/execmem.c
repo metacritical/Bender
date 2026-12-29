@@ -6,6 +6,8 @@
 #include "state.h"
 #include "util.h"
 #include "execmem.h"
+#include "fiber.h"
+#include "gc.h"
 #include "native_registry_internal.h"
 #endif
 #include <bender-native-helper.h>
@@ -67,11 +69,38 @@ BENDER_API void bender_auto_jit_bind_loop(BJEntry owner, BJLoop loop) {
 
 #if defined(__APPLE__) && defined(BENDER_DIRECT_ARM64) && defined(__clang__)
 volatile BenderAtomicInt bender_jit_indexed_enabled;
+volatile BenderAtomicInt bender_jit_capture_bound_enabled;
 
 BENDER_API void bender_auto_jit_enable_indexed(BJEntry owner) {
     if (owner && bender_vm.auto_jit_entry == owner && bender_vm.auto_jit_loop &&
         bender_execmem_permitted())
         bender_atomic_store_release(&bender_jit_indexed_enabled, 1);
+}
+
+BENDER_API void bender_auto_jit_enable_capture_bound(BJEntry owner) {
+    if (owner && bender_vm.auto_jit_entry == owner && bender_vm.auto_jit_loop &&
+        bender_execmem_permitted())
+        bender_atomic_store_release(&bender_jit_capture_bound_enabled, 1);
+}
+
+/* Resolve LDU against this invocation's actual closure. Reject open or
+ * unvalidated environments before inspecting their union: only offset zero
+ * is already known to be detached. The launcher receives a boxed copy. */
+BENDER_API int bender_auto_jit_closed_bound(Bender *frame, uint32_t word, Bender *bound) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    if (bender_native_work_counting) return 0;
+#endif
+    BenderFiber *fiber = bender_vm.fiber;
+    if (!fiber || fiber->frame < BENDER_FRAME_SIZE || frame != fiber->data + fiber->frame ||
+        (word & 255u) != JOP_LOAD_UPVALUE) return 0;
+    BenderFunction *func = bender_stack_frame(frame)->func;
+    int32_t eindex = (word >> 16) & 255u, vindex = word >> 24;
+    if (!func || !func->def || eindex >= func->def->environments_length) return 0;
+    BenderFuncEnv *env = func->envs[eindex];
+    if (!env || bender_gc_type(&env->gc) != BENDER_MEMORY_FUNCENV || env->offset != 0 ||
+        vindex >= env->length || !env->as.values) return 0;
+    *bound = env->as.values[vindex];
+    return 1;
 }
 
 /* Only skip a closed helper when PUSH2, call-frame installation and

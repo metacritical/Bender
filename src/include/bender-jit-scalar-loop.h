@@ -3,7 +3,7 @@
 #ifndef BENDER_JIT_SCALAR_LOOP_H
 #define BENDER_JIT_SCALAR_LOOP_H
 
-enum { AJ_SCALAR_EXP = 32, AJ_SCALAR_EXITS = 2 };
+enum { AJ_SCALAR_EXP = 32, AJ_SCALAR_EXITS = 2, AJ_SCALAR_CAPTURE = 25 };
 #define AJ_SCALAR_LIMIT UINT64_C(0x41f0000000000000)
 
 typedef struct {
@@ -57,11 +57,18 @@ static unsigned aj_scalar_test(AJScalarProof *p, uint32_t **out, const uint32_t 
     }
     unsigned l = aj_scalar_read(p, left, slots);
     if (!l) return 0;
-    aj_scalar_int(out, 24, (right >= 128 ? 65280u : 0u) | right);
+    unsigned r = 24;
+    if (op == JOP_LESS_THAN) {
+        r = aj_scalar_read(p, right, slots);
+        if (!r) return 0;
+        r = aj_loop_source(out, r, AJ_LOOP_RIGHT);
+    } else {
+        aj_scalar_int(out, 24, (right >= 128 ? 65280u : 0u) | right);
+    }
     l = aj_loop_source(out, l, AJ_LOOP_LEFT);
-    *(*out)++ = 0x1e602000u | (24u << 16) | (l << 5); /* fcmp Dl,d24 */
+    *(*out)++ = 0x1e602000u | (r << 16) | (l << 5);   /* fcmp Dl,Dr */
     /* Both operands are finite. ARM conditions LT/GE and GT/LE invert. */
-    unsigned cc = op == JOP_LESS_THAN_IMMEDIATE ? 11u : 12u;
+    unsigned cc = op == JOP_GREATER_THAN_IMMEDIATE ? 12u : 11u;
     uint64_t bit = UINT64_C(1) << dst;
     p->homes.dirty |= bit;
     p->boolean |= bit;
@@ -153,13 +160,29 @@ static void aj_scalar_write_exit(uint32_t **out, const AJCountedProof *p, AJScal
 
 static int aj_scalar_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *code) {
     unsigned n = plan->distance, slots = plan->slots;
-    if (((w[0] & 255u) != JOP_LESS_THAN_IMMEDIATE &&
-         (w[0] & 255u) != JOP_GREATER_THAN_IMMEDIATE) ||
+    unsigned head = w[0] & 255u;
+    int capture = head == JOP_LOAD_UPVALUE;
+    if ((!capture && head != JOP_LESS_THAN_IMMEDIATE && head != JOP_GREATER_THAN_IMMEDIATE) ||
         w[n] != (JOP_JUMP | ((0u - n) << 8))) return 0;
     uint32_t body[5 * AJ_OPS], *p = body;
     AJScalarProof proof = {0};
-    aj_loop_rank(&proof.homes, w, n);
-    for (unsigned pc = 0; pc < n;) {
+    unsigned pc = 0;
+    aj_loop_rank(&proof.homes, w + capture, n - capture);
+    if (capture) {
+        unsigned bound = (w[0] >> 8) & 255u;
+        if (bound >= slots || (w[1] & 255u) != JOP_LESS_THAN || (w[1] >> 24) != bound ||
+            2 + (w[2] >> 16) <= n) return 0;
+        /* Reproduce LDU at every head, even if the body overwrote its
+         * destination. This also materializes the actual bound on a head exit. */
+        unsigned home = aj_counted_home(&proof.homes, bound);
+        *p++ = 0x1e604000u | (AJ_SCALAR_CAPTURE << 5) | aj_loop_dest(home);
+        aj_loop_save(&p, home);
+        proof.homes.dirty |= UINT64_C(1) << bound;
+        proof.exp[bound] = AJ_SCALAR_EXP;
+        pc = aj_scalar_test(&proof, &p, w, 1, n, slots);
+        if (!pc) return 0;
+    }
+    for (; pc < n;) {
         unsigned op = w[pc] & 255u;
         if (op == JOP_LESS_THAN_IMMEDIATE || op == JOP_GREATER_THAN_IMMEDIATE) {
             pc = aj_scalar_test(&proof, &p, w, pc, n, slots);
@@ -176,6 +199,8 @@ static int aj_scalar_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *co
     aj_counted_poll_view(&out);
     *out++ = 0x2a0103e2u;                                  /* mov w2,w1 */
     *out++ = 0xd2f07c0eu;                                  /* movz x14,#0x83e0,lsl #48 */
+    if (capture)
+        *out++ = 0xfd400060u | AJ_SCALAR_CAPTURE;           /* ldr d25,[x3] */
     aj_loop_inputs(&out, homes);
     uint32_t *start = out;
     memcpy(out, body, (size_t)(p - body) * sizeof(*p));
@@ -218,10 +243,14 @@ static int aj_scalar_encode(AJCountedPlan *plan, const uint32_t *w, uint32_t *co
     return (int)(out - code);
 }
 
+static int aj_scalar_number_ok(Bender value) {
+    return (value.u64 & UINT64_C(0x7fffffffffffffff)) <= AJ_SCALAR_LIMIT;
+}
+
 static unsigned aj_scalar_guard(const AJCountedPlan *plan, const Bender *frame) {
     for (uint64_t bits = plan->inputs; bits; bits &= bits - 1) {
         unsigned s = (unsigned)__builtin_ctzll(bits);
-        if ((frame[s].u64 & UINT64_C(0x7fffffffffffffff)) > AJ_SCALAR_LIMIT) return 0;
+        if (!aj_scalar_number_ok(frame[s])) return 0;
     }
     return aj_fp_default();
 }

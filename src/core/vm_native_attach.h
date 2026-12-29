@@ -240,7 +240,9 @@ static inline int bj_leaf_head(uint32_t op) {
 #define BJ_NO_PENDING_AOT 1
 #endif
 #if defined(__APPLE__) && defined(BENDER_DIRECT_ARM64) && defined(__clang__)
-#define BJ_MIN_LOOP_DELTA (-5)
+#define BJ_MIN_LOOP_DELTA (-4)
+extern volatile BenderAtomicInt bender_jit_capture_bound_enabled;
+
 static inline int bj_fill_head(const uint32_t *target, int32_t delta) {
     return delta == -5 && (target[0] & 255u) == JOP_LESS_THAN && (target[3] & 255u) == JOP_PUT;
 }
@@ -264,10 +266,14 @@ static inline int bj_reduction_word(uint32_t word) {
 }
 
 static inline int bj_counted_head(const uint32_t *target, int32_t delta) {
-    if (delta > -5 || delta < -32) return 0;
+    if (delta > BJ_MIN_LOOP_DELTA || delta < -32) return 0;
     unsigned op = target[0] & 255u;
-    if ((op != JOP_LESS_THAN && op != JOP_LESS_THAN_IMMEDIATE &&
-         op != JOP_GREATER_THAN_IMMEDIATE) ||
+    if (op == JOP_LOAD_UPVALUE)
+        return bender_atomic_load_relaxed(&bender_jit_capture_bound_enabled) &&
+               (target[1] & 255u) == JOP_LESS_THAN &&
+               (target[2] & 255u) == JOP_JUMP_IF_NOT && (target[-delta] & 255u) == JOP_JUMP;
+    if (delta > -5 ||
+        (op != JOP_LESS_THAN && op != JOP_LESS_THAN_IMMEDIATE && op != JOP_GREATER_THAN_IMMEDIATE) ||
         (target[1] & 255u) != JOP_JUMP_IF_NOT || (target[-delta] & 255u) != JOP_JUMP) return 0;
     if (bj_fill_head(target, delta)) {
 #if BENDER_GC_PRESSURE_ORACLE || BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE

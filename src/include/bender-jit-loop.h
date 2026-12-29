@@ -93,6 +93,8 @@ static int aj_loop(const uint32_t *target, unsigned distance, unsigned slots, Be
     if (distance >= 5 && (head == JOP_LESS_THAN || head == JOP_LESS_THAN_IMMEDIATE ||
                           head == JOP_GREATER_THAN_IMMEDIATE))
         return aj_counted_loop(target, distance, slots, frame);
+    if (aj_capture_bound_enabled && head == JOP_LOAD_UPVALUE)
+        return aj_counted_loop(target, distance, slots, frame);
 #endif
     if (distance < 16 || slots > AJ_SLOTS) return 0;
     /* Select a slot without scanning the block. A collision can only cost
