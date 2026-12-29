@@ -25,6 +25,7 @@
 #include "callprof.h"
 #include <bender.h>
 #include "util.h"
+#include "platform_atomic.h"
 #include "gc.h"
 #include "state.h"
 #include "fiber.h"
@@ -287,7 +288,7 @@ struct BenderChannel {
      * one wakeup per drain. Both read and written under the channel lock
      * (the flag is also cleared lock-free by the drainer before a drain). */
     BenderVM *drain_vm;
-    int drain_signal;
+    BenderAtomicInt drain_signal;
 #ifdef BENDER_WINDOWS
     CRITICAL_SECTION lock;
 #else
@@ -1828,7 +1829,7 @@ static void bender_chan_inflight_release(BenderChannel *channel) {
 static void bender_chan_drain_notify(BenderChannel *channel) {
     BenderVM *vm = channel->drain_vm;
     if (NULL == vm) return;
-    if (0 == __atomic_exchange_n(&channel->drain_signal, 1, __ATOMIC_SEQ_CST)) {
+    if (0 == bender_atomic_int_exchange_sc(&channel->drain_signal, 1)) {
         BenderEVGenericMessage m;
         memset(&m, 0, sizeof(m));
         bender_ev_post_internal(vm, NULL, m);
@@ -1838,19 +1839,19 @@ static void bender_chan_drain_notify(BenderChannel *channel) {
 void bender_channel_set_drainer(BenderChannel *channel, BenderVM *vm) {
     bender_chan_lock(channel);
     channel->drain_vm = vm;
-    __atomic_store_n(&channel->drain_signal, 0, __ATOMIC_SEQ_CST);
+    bender_atomic_int_store_sc(&channel->drain_signal, 0);
     bender_chan_unlock(channel);
 }
 
 void bender_channel_drain_begin(BenderChannel *channel) {
-    __atomic_store_n(&channel->drain_signal, 0, __ATOMIC_SEQ_CST);
+    bender_atomic_int_store_sc(&channel->drain_signal, 0);
 }
 
 /* P2 inbox wakeup fix: nonzero when a push since the last drain began may
  * have relied on a wakeup that was consumed without a drain (see proc.c
  * bender_p2_inbox_recheck_on). 0 means every push since then posted one. */
 int bender_channel_drain_pending(BenderChannel *channel) {
-    return __atomic_load_n(&channel->drain_signal, __ATOMIC_SEQ_CST);
+    return bender_atomic_int_load_sc(&channel->drain_signal);
 }
 
 static int bender_channel_push_with_lock(BenderChannel *channel, Bender x, int mode) {
@@ -3872,9 +3873,9 @@ void bender_ev_fork_register(BenderStream *stream, int level) {
 /* P2 wake counters (proc/lanes-stats :pipe-writes :wake-signals
  * :event-posts), per TARGET lane slot: whoever posts counts against the VM
  * that will run the event. Process-global and atomic (any thread posts). */
-uint64_t bender_p2_pipe_writes[BENDER_LANE_PROBE_SLOTS];
-uint64_t bender_p2_wake_signals[BENDER_LANE_PROBE_SLOTS];
-uint64_t bender_p2_event_posts[BENDER_LANE_PROBE_SLOTS];
+BENDER_ATOMIC_U64_ALIGN uint64_t bender_p2_pipe_writes[BENDER_LANE_PROBE_SLOTS];
+BENDER_ATOMIC_U64_ALIGN uint64_t bender_p2_wake_signals[BENDER_LANE_PROBE_SLOTS];
+BENDER_ATOMIC_U64_ALIGN uint64_t bender_p2_event_posts[BENDER_LANE_PROBE_SLOTS];
 
 static int bender_p2_slot_of_any(BenderVM *vm) {
     int l = vm->lane_id;
@@ -3883,9 +3884,9 @@ static int bender_p2_slot_of_any(BenderVM *vm) {
 
 void bender_p2_wake_counters_reset(void) {
     for (int i = 0; i < BENDER_LANE_PROBE_SLOTS; i++) {
-        __atomic_store_n(&bender_p2_pipe_writes[i], 0, __ATOMIC_RELAXED);
-        __atomic_store_n(&bender_p2_wake_signals[i], 0, __ATOMIC_RELAXED);
-        __atomic_store_n(&bender_p2_event_posts[i], 0, __ATOMIC_RELAXED);
+        bender_atomic_u64_store(&bender_p2_pipe_writes[i], 0, RELAXED);
+        bender_atomic_u64_store(&bender_p2_wake_signals[i], 0, RELAXED);
+        bender_atomic_u64_store(&bender_p2_event_posts[i], 0, RELAXED);
     }
 }
 
@@ -3898,8 +3899,8 @@ void bender_ev_post_event(BenderVM *vm, BenderCallback cb, BenderEVGenericMessag
     bender_atomic_inc(&vm->listener_count);
     /* AI-authored: lock-free, signal-safe; arms a dormant quantum. */
     bender_quantum_auto_post(vm);
-    /* Relaxed add: no allocation, no lock, safe in a signal handler. */
-    __atomic_add_fetch(&bender_p2_pipe_writes[bender_p2_slot_of_any(vm)], 1, __ATOMIC_RELAXED);
+    /* Counter only: no allocation or lock; safe in a signal handler. */
+    (void)bender_atomic_u64_fetch_add(&bender_p2_pipe_writes[bender_p2_slot_of_any(vm)], 1, RELAXED);
 #ifdef BENDER_WINDOWS
     BenderHandle iocp = vm->iocp;
     BenderSelfPipeEvent *event = bender_malloc(sizeof(BenderSelfPipeEvent));
@@ -4008,11 +4009,11 @@ void bender_ev_post_internal(BenderVM *vm, BenderCallback cb, BenderEVGenericMes
     int slot = bender_p2_slot_of(vm);
     bender_atomic_inc(&vm->listener_count);
     bender_quantum_auto_post(vm); /* AI-authored: arms a dormant quantum */
-    __atomic_add_fetch(&bender_p2_event_posts[slot], 1, __ATOMIC_RELAXED);
+    (void)bender_atomic_u64_fetch_add(&bender_p2_event_posts[slot], 1, RELAXED);
     bender_evq_push_node(q, n);
     if (vm != &bender_vm && __atomic_load_n(&q->sleeping, __ATOMIC_SEQ_CST) &&
             __atomic_exchange_n(&q->sleeping, 0, __ATOMIC_SEQ_CST)) {
-        __atomic_add_fetch(&bender_p2_wake_signals[slot], 1, __ATOMIC_RELAXED);
+        (void)bender_atomic_u64_fetch_add(&bender_p2_wake_signals[slot], 1, RELAXED);
         bender_evq_signal(vm);
     }
 #endif

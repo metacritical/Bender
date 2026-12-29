@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <bender.h>
 #include "util.h"
+#include "platform_atomic.h"
 #include "gc.h"
 #include "state.h"
 #include "fiber.h"
@@ -126,7 +127,7 @@ typedef uint64_t BenderPidSlot;
 
 typedef struct {
     pthread_mutex_t lock;
-    BenderPidSlot *chunks[BENDER_PID_NCHUNKS];
+    void *chunks[BENDER_PID_NCHUNKS];
     uint32_t fresh;     /* next never-used slot index (high-water mark) */
     uint32_t *free;     /* LIFO stack of freed slot indices */
     uint32_t nfree, capfree;
@@ -162,8 +163,7 @@ static uint64_t bender_pid_from_serial(int32_t lane, double serial) {
 }
 
 static BenderPidSlot *bender_pid_slot_ref(BenderPidShard *sh, uint32_t slot) {
-    BenderPidSlot *chunk = __atomic_load_n(&sh->chunks[slot >> BENDER_PID_CHUNK_BITS],
-                                           __ATOMIC_ACQUIRE);
+    BenderPidSlot *chunk = bender_atomic_ptr_load_acquire(&sh->chunks[slot >> BENDER_PID_CHUNK_BITS]);
     return (NULL == chunk) ? NULL : &chunk[slot & (BENDER_PID_CHUNK - 1)];
 }
 
@@ -183,7 +183,7 @@ static uint64_t bender_pid_alloc(int32_t origin, int32_t lane) {
         }
         slot = sh->fresh++;
         uint32_t c = slot >> BENDER_PID_CHUNK_BITS;
-        if (NULL == sh->chunks[c]) {
+        if (NULL == bender_atomic_ptr_load_acquire(&sh->chunks[c])) {
             BenderPidSlot *chunk = malloc(BENDER_PID_CHUNK * sizeof(BenderPidSlot));
             if (NULL == chunk) {
                 pthread_mutex_unlock(&sh->lock);
@@ -192,19 +192,19 @@ static uint64_t bender_pid_alloc(int32_t origin, int32_t lane) {
             for (uint32_t i = 0; i < BENDER_PID_CHUNK; i++) {
                 chunk[i] = BENDER_PID_W(0, BENDER_PID_LANE_FREE, 0);
             }
-            __atomic_store_n(&sh->chunks[c], chunk, __ATOMIC_RELEASE);
+            bender_atomic_ptr_store_release(&sh->chunks[c], chunk);
         }
     }
-    BenderPidSlot *s = &sh->chunks[slot >> BENDER_PID_CHUNK_BITS][slot & (BENDER_PID_CHUNK - 1)];
+    BenderPidSlot *s = bender_pid_slot_ref(sh, slot);
     /* A fresh slot starts at generation 1; a freed slot already carries its
      * next generation (bender_pid_free_locked). */
-    uint32_t gen = BENDER_PID_W_GEN(*s);
+    uint32_t gen = BENDER_PID_W_GEN(bender_atomic_u64_load(s, RELAXED));
     if (0 == gen) gen = 1u;
     if (0 != sh->force_gen) {
         gen = sh->force_gen;
         sh->force_gen = 0;
     }
-    __atomic_store_n(s, BENDER_PID_W(gen, lane, 0), __ATOMIC_RELEASE);
+    bender_atomic_u64_store(s, BENDER_PID_W(gen, lane, 0), RELEASE);
     sh->live++;
     pthread_mutex_unlock(&sh->lock);
     return BENDER_PID_MAKE(origin, slot, gen);
@@ -218,7 +218,7 @@ static int32_t bender_pid_lane(uint64_t pid) {
     if (origin >= BENDER_PID_SHARDS) return -1;
     BenderPidSlot *s = bender_pid_slot_ref(&bender_pid_shards[origin], BENDER_PID_SLOT(pid));
     if (NULL == s) return -1;
-    BenderPidSlot w = __atomic_load_n(s, __ATOMIC_ACQUIRE);
+    BenderPidSlot w = bender_atomic_u64_load(s, ACQUIRE);
     if (BENDER_PID_W_GEN(w) != BENDER_PID_GEN(pid)) return -1;
     uint32_t lane = BENDER_PID_W_LANE(w);
     return (BENDER_PID_LANE_FREE == lane) ? -1 : (int32_t) lane;
@@ -227,14 +227,14 @@ static int32_t bender_pid_lane(uint64_t pid) {
 /* Free a slot (shard lock held, slot live). */
 static void bender_pid_free_locked(BenderPidShard *sh, BenderPidSlot *s, uint32_t slot,
                                    uint16_t exit_kind) {
-    uint32_t next = BENDER_PID_W_GEN(*s) + 1;
+    uint32_t next = BENDER_PID_W_GEN(bender_atomic_u64_load(s, RELAXED)) + 1;
     if (next > BENDER_PID_GEN_LIMIT) {
         /* Retired, never reused: serials stay unique for the life of the
          * process. gen LIMIT+1 matches no pid. */
-        __atomic_store_n(s, BENDER_PID_W(BENDER_PID_GEN_LIMIT + 1u, BENDER_PID_LANE_FREE, exit_kind),
-                         __ATOMIC_RELEASE);
+        bender_atomic_u64_store(s, BENDER_PID_W(BENDER_PID_GEN_LIMIT + 1u, BENDER_PID_LANE_FREE, exit_kind),
+                                RELEASE);
     } else {
-        __atomic_store_n(s, BENDER_PID_W(next, BENDER_PID_LANE_FREE, exit_kind), __ATOMIC_RELEASE);
+        bender_atomic_u64_store(s, BENDER_PID_W(next, BENDER_PID_LANE_FREE, exit_kind), RELEASE);
         if (sh->nfree == sh->capfree) {
             uint32_t ncap = sh->capfree ? sh->capfree * 2 : 1024;
             uint32_t *nf = realloc(sh->free, ncap * sizeof(uint32_t));
@@ -258,8 +258,9 @@ static void bender_pid_free(uint64_t pid, uint16_t exit_kind) {
     uint32_t slot = BENDER_PID_SLOT(pid);
     pthread_mutex_lock(&sh->lock);
     BenderPidSlot *s = bender_pid_slot_ref(sh, slot);
-    if (NULL != s && BENDER_PID_W_GEN(*s) == BENDER_PID_GEN(pid) &&
-            BENDER_PID_LANE_FREE != BENDER_PID_W_LANE(*s)) {
+    BenderPidSlot w = s ? bender_atomic_u64_load(s, RELAXED) : 0;
+    if (NULL != s && BENDER_PID_W_GEN(w) == BENDER_PID_GEN(pid) &&
+            BENDER_PID_LANE_FREE != BENDER_PID_W_LANE(w)) {
         bender_pid_free_locked(sh, s, slot, exit_kind);
     }
     pthread_mutex_unlock(&sh->lock);
@@ -273,7 +274,7 @@ static uint16_t bender_pid_exit_kind(uint64_t pid) {
     if (origin >= BENDER_PID_SHARDS) return BENDER_PID_EXIT_UNKNOWN;
     BenderPidSlot *s = bender_pid_slot_ref(&bender_pid_shards[origin], BENDER_PID_SLOT(pid));
     if (NULL == s) return BENDER_PID_EXIT_UNKNOWN;
-    BenderPidSlot w = __atomic_load_n(s, __ATOMIC_ACQUIRE);
+    BenderPidSlot w = bender_atomic_u64_load(s, ACQUIRE);
     uint32_t gen = BENDER_PID_W_GEN(w);
     int next_gen = (gen == BENDER_PID_GEN(pid) + 1u) ||
                    (BENDER_PID_GEN(pid) == BENDER_PID_GEN_LIMIT && gen == BENDER_PID_GEN_LIMIT + 1u);
@@ -294,8 +295,8 @@ static int64_t bender_pid_sweep_worker_lanes(void) {
         BenderPidShard *sh = &bender_pid_shards[i];
         pthread_mutex_lock(&sh->lock);
         for (uint32_t slot = 0; slot < sh->fresh && sh->live > 0; slot++) {
-            BenderPidSlot *s = &sh->chunks[slot >> BENDER_PID_CHUNK_BITS][slot & (BENDER_PID_CHUNK - 1)];
-            if (BENDER_PID_LANE_FREE != BENDER_PID_W_LANE(*s)) {
+            BenderPidSlot *s = bender_pid_slot_ref(sh, slot);
+            if (BENDER_PID_LANE_FREE != BENDER_PID_W_LANE(bender_atomic_u64_load(s, RELAXED))) {
                 bender_pid_free_locked(sh, s, slot, BENDER_PID_EXIT_UNKNOWN);
                 freed++;
             }
@@ -331,11 +332,11 @@ static void bender_pid_debug_force_gen(int32_t shard, uint32_t gen) {
  * exported threaded abstracts are quarantined, never freed): a sender that
  * loaded a pointer just before lanes-stop cleared it still holds a valid
  * channel, and a ctl pointer is never reused for another channel. */
-static BenderChannel *bender_pid_lane_ctl[BENDER_PID_SHARDS];
+static void *bender_pid_lane_ctl[BENDER_PID_SHARDS];
 
 static BenderChannel *bender_pid_ctl_for(int32_t lane) {
     if (lane < 0 || lane >= BENDER_PID_SHARDS) return NULL;
-    return __atomic_load_n(&bender_pid_lane_ctl[lane], __ATOMIC_ACQUIRE);
+    return bender_atomic_ptr_load_acquire(&bender_pid_lane_ctl[lane]);
 }
 
 /* Ctls of stopped pools (P1 review L2). A pid tuple carrying one is ours
@@ -378,7 +379,7 @@ static int bender_pid_is_retired_ctl(void *chan) {
 /* Publish a lane's ctl for routing by lane id, pinned for process life. */
 static void bender_pid_publish_ctl(int32_t lane, BenderChannel *ctl) {
     bender_abstract_head(ctl)->exported = 1;
-    __atomic_store_n(&bender_pid_lane_ctl[lane], ctl, __ATOMIC_RELEASE);
+    bender_atomic_ptr_store_release(&bender_pid_lane_ctl[lane], ctl);
 }
 
 /* M1: a VM started by ev/thread (or a lane, before it knows its id) marks
@@ -1527,12 +1528,12 @@ static int32_t bender_self_lane(void) {
  * SUM of their registries rather than whichever VM wrote last. Worker slots
  * restart at lanes-start (their VMs are new); slot 0 keeps its running total
  * across pools, since the main VM's registry outlives them. */
-static int64_t bender_registered_by_slot[BENDER_LANE_PROBE_SLOTS];
+BENDER_ATOMIC_U64_ALIGN static uint64_t bender_registered_by_slot[BENDER_LANE_PROBE_SLOTS];
 
 static void bender_lane_registry_count(int64_t delta) {
     int32_t slot = bender_vm.lane_id;
     if (slot < 0 || slot >= BENDER_LANE_PROBE_SLOTS) slot = 0;
-    __atomic_add_fetch(&bender_registered_by_slot[slot], delta, __ATOMIC_RELAXED);
+    (void)bender_atomic_u64_fetch_add(&bender_registered_by_slot[slot], (uint64_t)delta, RELAXED);
 }
 
 static void bender_lane_registry_put(BenderProcess *proc) {
@@ -1926,7 +1927,7 @@ BENDER_CORE_FN(cfun_proc_lanes_start,
 /* M5: the lane-id -> ctl table and the directory's worker shards are process
  * global, so only one VM may own a running pool at a time. Taken (CAS) when
  * a pool starts, released when it stops. */
-static volatile int bender_pool_owner_taken = 0;
+static volatile BenderAtomicInt bender_pool_owner_taken = 0;
 
 static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
     /* Resolve the boot-level dispatcher via the root dyn table
@@ -1949,14 +1950,10 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
             bender_panic("proc/lane-worker not registered (boot mismatch)");
         worker = (BenderFunction *) bender_unwrap_function(w);
     }
-    {
-        int expected = 0;
-        if (!__atomic_compare_exchange_n(&bender_pool_owner_taken, &expected, 1, 0,
-                                         __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-            bender_panic("a lane pool is already running in another VM of this "
-                         "process; stop it there (proc/lanes-stop) before starting "
-                         "another");
-        }
+    if (!bender_atomic_int_cas_acq_rel(&bender_pool_owner_taken, 0, 1)) {
+        bender_panic("a lane pool is already running in another VM of this "
+                     "process; stop it there (proc/lanes-stop) before starting "
+                     "another");
     }
     bender_lane_ctls = bender_calloc(1, sizeof(BenderChannel *) * count);
     if (NULL == bender_lane_ctls) BENDER_OUT_OF_MEMORY;
@@ -1976,7 +1973,7 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
     bender_p2_wake_counters_reset();
     memset((void *) bender_lane_routed, 0, sizeof(bender_lane_routed));
     for (int32_t i = 1; i < BENDER_LANE_PROBE_SLOTS; i++) {
-        __atomic_store_n(&bender_registered_by_slot[i], 0, __ATOMIC_RELAXED);
+        bender_atomic_u64_store(&bender_registered_by_slot[i], 0, RELAXED);
     }
     for (int32_t i = 0; i < count; i++) {
         /* Threaded control channel: marshals every boundary. */
@@ -2049,7 +2046,7 @@ static int32_t bender_lanes_start_impl(int32_t count, int affinity) {
                 bender_free(L);
                 /* Leave no live producer behind a failed start. */
                 bender_cc_pool_stop();
-                __atomic_store_n(&bender_pool_owner_taken, 0, __ATOMIC_RELEASE);
+                bender_atomic_store_release(&bender_pool_owner_taken, 0);
                 bender_panic("failed to spawn worker lane thread");
             }
             /* Same contract as bender_ev_threaded_call: hold the loop
@@ -2211,11 +2208,11 @@ static Bender bender_lane_probe_value(int32_t lane) {
     bender_struct_put(kv, bender_ckeywordv("mbox-marshals"), bender_wrap_number(pr->mb_marshal));
     bender_struct_put(kv, bender_ckeywordv("mbox-shared"), bender_wrap_number(pr->mb_shared));
     bender_struct_put(kv, bender_ckeywordv("pipe-writes"), bender_wrap_number((double)
-            __atomic_load_n(&bender_p2_pipe_writes[lane], __ATOMIC_RELAXED)));
+            bender_atomic_u64_load(&bender_p2_pipe_writes[lane], RELAXED)));
     bender_struct_put(kv, bender_ckeywordv("wake-signals"), bender_wrap_number((double)
-            __atomic_load_n(&bender_p2_wake_signals[lane], __ATOMIC_RELAXED)));
+            bender_atomic_u64_load(&bender_p2_wake_signals[lane], RELAXED)));
     bender_struct_put(kv, bender_ckeywordv("event-posts"), bender_wrap_number((double)
-            __atomic_load_n(&bender_p2_event_posts[lane], __ATOMIC_RELAXED)));
+            bender_atomic_u64_load(&bender_p2_event_posts[lane], RELAXED)));
     bender_struct_put(kv, bender_ckeywordv("live-procs"),
             bender_wrap_number(pr->procs_spawned - pr->procs_done));
     bender_struct_put(kv, bender_ckeywordv("procs-spawned"), bender_wrap_number(pr->procs_spawned));
@@ -2227,7 +2224,7 @@ static Bender bender_lane_probe_value(int32_t lane) {
     bender_struct_put(kv, bender_ckeywordv("wakes"), bender_wrap_number(pr->wakes));
     bender_struct_put(kv, bender_ckeywordv("fair-ticks"), bender_wrap_number(pr->fair_ticks));
     bender_struct_put(kv, bender_ckeywordv("registered"), bender_wrap_number((double)
-            __atomic_load_n(&bender_registered_by_slot[lane], __ATOMIC_RELAXED)));
+            bender_shift_signed64(bender_atomic_u64_load(&bender_registered_by_slot[lane], RELAXED))));
     bender_struct_put(kv, bender_ckeywordv("scoped-minors"), bender_wrap_number(pr->sm_proc));
     bender_struct_put(kv, bender_ckeywordv("scoped-minor-ms"), bender_wrap_number(pr->sm_proc_ns / 1e6));
     bender_struct_put(kv, bender_ckeywordv("scoped-minors-other"), bender_wrap_number(pr->sm_other));
@@ -2445,7 +2442,7 @@ void bender_proc_lanes_stop_all(void) {
      * on finds no ctl and is dropped, as for any proc of a stopped lane. */
     for (int32_t i = 0; i <= bender_lane_count && i < BENDER_PID_SHARDS; i++) {
         bender_pid_retire_ctl(bender_pid_ctl_for(i));
-        __atomic_store_n(&bender_pid_lane_ctl[i], NULL, __ATOMIC_RELEASE);
+        bender_atomic_ptr_store_release(&bender_pid_lane_ctl[i], NULL);
     }
     /* Main dispatcher (lane 0) exits; the main VM itself keeps running. */
     if (NULL != bender_lane0_ctl) {
@@ -2557,7 +2554,7 @@ void bender_proc_lanes_stop_all(void) {
      * from this pool reads dead forever and cannot address a proc of the
      * next pool, even one that reuses its slot. */
     bender_pid_sweep_worker_lanes();
-    __atomic_store_n(&bender_pool_owner_taken, 0, __ATOMIC_RELEASE);
+    bender_atomic_store_release(&bender_pool_owner_taken, 0);
 }
 
 BENDER_CORE_FN(cfun_proc_lanes_stop,
