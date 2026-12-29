@@ -358,6 +358,10 @@ static void bender_auto_jit_start(void) {
     if (all_loops) {
         const char *indexed = getenv("BENDER_JIT_INDEXED");
         aj_indexed_enabled = indexed && !strcmp(indexed, "1");
+#ifdef BENDER_JIT_IMAGE
+        const char *capture_bound = getenv("BENDER_JIT_CAPTURE_BOUND");
+        aj_capture_bound_enabled = capture_bound && !strcmp(capture_bound, "1");
+#endif
     }
 #endif
     if (loop) {
@@ -366,6 +370,7 @@ static void bender_auto_jit_start(void) {
 #ifdef BENDER_AUTO_JIT_MAC
         if (aj_indexed_enabled) bender_auto_jit_enable_indexed(aj_enter);
         if (aj_vector_update_enabled) bender_auto_jit_enable_vector_update(aj_enter);
+        if (aj_capture_bound_enabled) bender_auto_jit_enable_capture_bound(aj_enter);
 #endif
     }
 #endif

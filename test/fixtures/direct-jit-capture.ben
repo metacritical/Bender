@@ -1,0 +1,102 @@
+# AI-authored fixture. Keep the exact LDU/LT/JMPNO head and two observable
+# exits. Slot 3 is both the capture destination and body scratch; slots 2
+# and 5 can be inherited on a partial iteration's side exit.
+(def kernel
+  {:arity 2 :slotcount 9 :environments [-1]
+   :bytecode '[(ldi 2 0) (ldi 5 -1) (ldf 6) (ldi 7 -2)
+               (ldu 3 0 0) (lt 4 2 3) (jmpno 4 9)
+               (addim 3 0 7) (sub 7 2 1) (gtim 6 7 0)
+               (jmpno 6 2) (jmp 4)
+               (addim 5 2 23) (addim 2 2 1) (jmp -10)
+               (push3 2 3 4) (push3 5 6 7) (mktup 8) (ret 8)]})
+
+(def closed
+  (asm {:arity 1 :slotcount 3
+        :defs [kernel {:arity 1 :environments [-1] :bytecode '[(setu 0 0 0) (retn)]}]
+        :bytecode '[(clo 1 0) (clo 2 1) (push2 1 2) (mktup 1) (ret 1)]}))
+
+(defn make-open [runner]
+  (asm {:arity 1 :slotcount 4 :defs [kernel] :constants [runner]
+        :bytecode '[(clo 1 0) (ldc 2 0) (push 1) (call 3 2) (ret 3)]}))
+
+# Both ordinary calls keep their frames alive, so the defining frame is
+# a strict ancestor beyond the immediate caller.
+(def open
+  (make-open (asm '{:arity 1 :slotcount 4
+                    :bytecode [(ldi 1 0) (ldi 2 300) (push2 1 2) (call 3 0) (ret 3)]})))
+
+(def cross-fiber-open
+  (make-open (fn [run] (resume (fiber/new (fn [] (run 0 300)) :d)))))
+
+(defn check-result [result expected]
+  (assert (deep= result expected) (string "unexpected loop result: " (describe result)))
+  (print (describe result)))
+
+(defn warm []
+  (def [run _] (closed 270))
+  (check-result (run 0 10000) '(270 270 false 292 false -9731)))
+
+(case (os/getenv "DIRECT_CAPTURE_CASE")
+  "live"
+  (do
+    (def [first change] (closed 270))
+    (def [second _] (closed 7.5))
+    (check-result (first 0 10000) '(270 270 false 292 false -9731))
+    (check-result (second 0.5 10000) '(8 7.5 false 30 false -9993))
+    (change 4)
+    (check-result (first 0 10000) '(4 4 false 26 false -9997))
+    (change 20)
+    (check-result (first -0.5 4) '(5 6.5 true 27 true 1))
+    (change 1)
+    (check-result (first 0 10000) '(1 1 false 23 false -10000)))
+  "short"
+  (do
+    (def [first _] (closed 9))
+    (def [second _] (closed 3.5))
+    (check-result (first 0 10000) '(9 9 false 31 false -9992))
+    (check-result (second 0 10000) '(4 3.5 false 26 false -9997)))
+  "tiny"
+  (do
+    (def make-counter
+      (asm '{:arity 1 :slotcount 2 :bytecode [(clo 1 0) (ret 1)]
+             :defs [{:arity 0 :environments [-1]
+                     :bytecode [(ldi 0 0) (ldu 1 0 0) (lt 2 0 1) (jmpno 2 3)
+                                (addim 0 0 1) (jmp -4) (ret 0)]}]}))
+    (assert (= 270 ((make-counter 270))))
+    (print "270"))
+  "open"
+  (check-result (open 270) '(270 270 false 292 false -31))
+  "refuse"
+  (do
+    (check-result (cross-fiber-open 1000) '(301 7 true 323 true 1))
+    # These bounds all permit enough VM iterations to become hot.
+    (each bound [:upper math/inf 4294967297]
+      (def [run _] (closed bound))
+      (check-result (run 0 300) '(301 7 true 323 true 1))
+      (check-result (open bound) '(301 7 true 323 true 1))))
+  "break"
+  (do
+    (def [run _] (closed 1000))
+    (warm)
+    (debug/fbreak run 11)
+    (def f (fiber/new (fn [] (run 0.5 260)) :d))
+    (resume f)
+    (assert (= :debug (fiber/status f)))
+    (assert (= 11 (get-in (debug/stack f) [0 :pc])))
+    (debug/unfbreak run 11)
+    (check-result (resume f) '(261 7.5 true 283 true 1)))
+  "quantum"
+  (do
+    (warm)
+    (ev/timeslice true)
+    (def [run change] (closed 100000))
+    (def done (ev/chan 1))
+    (ev/go (fn [] (ev/give done (run 0 100000))))
+    (ev/go (fn [] (change 0)))
+    (def result (ev/take done))
+    (assert (< 0 (result 0) 100000))
+    (assert (= 0 (result 1)))
+    (print (describe result)))
+  (error "unknown captured-bound case"))
+
+(os/exit 0)
