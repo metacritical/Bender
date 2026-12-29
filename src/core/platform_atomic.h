@@ -2,7 +2,10 @@
 #ifndef BENDER_PLATFORM_ATOMIC_H
 #define BENDER_PLATFORM_ATOMIC_H
 
-#ifndef BENDER_AMALG
+#if defined(_MSC_VER)
+#include <stdint.h>
+#include <stddef.h>
+#elif !defined(BENDER_AMALG)
 #include <bender.h>
 #endif
 
@@ -18,13 +21,21 @@
 #define bender_atomic_int_exchange_sc(p, v) _InterlockedExchange((p), (v))
 #define bender_atomic_int_store_sc(p, v) ((void)_InterlockedExchange((p), (v)))
 
-static inline int bender_atomic_int_cas_acq_rel(volatile BenderAtomicInt *p,
-        BenderAtomicInt expected, BenderAtomicInt desired) {
+/* BenderAtomicInt is long on Windows. Keep this layer usable without
+ * pulling in the Win64-only public fiber context in an x86 test. */
+static inline int bender_atomic_int_cas_acq_rel(volatile long *p, long expected, long desired) {
     return _InterlockedCompareExchange(p, desired, expected) == expected;
 }
 
+#ifdef _WIN64
 #define bender_atomic_ptr_load_acquire(p) _InterlockedCompareExchangePointer((p), NULL, NULL)
 #define bender_atomic_ptr_store_release(p, v) ((void)_InterlockedExchangePointer((p), (v)))
+#else
+#define bender_atomic_ptr_load_acquire(p) \
+    ((void *)(intptr_t)_InterlockedCompareExchange((volatile long *)(p), 0, 0))
+#define bender_atomic_ptr_store_release(p, v) \
+    ((void)_InterlockedExchange((volatile long *)(p), (long)(intptr_t)(v)))
+#endif
 
 #define bender_atomic_u64_load(p, order) \
     ((uint64_t)_InterlockedCompareExchange64((volatile __int64 *)(p), 0, 0))

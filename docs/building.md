@@ -116,6 +116,12 @@ Run `build_win` and then `build_win test`. Installer packaging via
 The bare checkout binary can find the repository's source libraries with
 `bender.exe -m lib script.ben`.
 
+The AI-authored atomic publication test runs under both x64 and x86 MSVC
+tools. From the corresponding Developer Command Prompt, run
+`cl /nologo /std:c11 /O2 /W3 /Isrc\include /Isrc\conf test\c\msvc-atomics.c`
+and `msvc-atomics.exe`. The x86 job exercises the atomic primitives only;
+the Windows runtime still needs the x64 fiber context.
+
 ## Embedding
 
 The Make build generates `build/c/bender.c`. Use it with the patched public

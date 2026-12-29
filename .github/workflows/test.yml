@@ -8,7 +8,7 @@ permissions:
 jobs:
   release:
     if: github.event_name == 'push' && github.repository == 'metacritical/Bender' && github.ref == 'refs/heads/master'
-    needs: [test-posix, test-native-regressions, test-posix-sanitizers, test-windows, test-windows-sanitizers, test-windows-min, test-mingw, test-mingw-linux, test-arm-linux, test-s390x-linux, test-cosmo]
+    needs: [test-posix, test-native-regressions, test-posix-sanitizers, test-windows, test-windows-atomic-x86, test-windows-sanitizers, test-windows-min, test-mingw, test-mingw-linux, test-arm-linux, test-s390x-linux, test-cosmo]
     permissions:
       contents: write
       pages: write
@@ -99,6 +99,20 @@ jobs:
         run: make clean && make
       - name: Test the project
         run: make test
+
+  test-windows-atomic-x86:
+    name: MSVC x86 atomic widths and pointer publication
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@master
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+      - shell: cmd
+        run: |
+          cl /nologo /std:c11 /O2 /W3 /Isrc\include /Isrc\conf test\c\msvc-atomics.c
+          if errorlevel 1 exit /b 1
+          msvc-atomics.exe
 
   test-windows:
     name: Build and test on Windows
