@@ -1,6 +1,7 @@
 # AI-authored regressions for observing local pair lengths in semantic SSA.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/early-lifetime :as lifetime)
+(import ../tools/wpo/early-pair :as pair)
 (start-suite)
 
 (def path [0])
@@ -20,6 +21,7 @@
   (def report (lifetime/analyze batch))
   (assert (report :ok) (string/format "lifetime analysis failed: %q" report))
   (assert (struct? (report :pair-lengths)))
+  (assert (struct? (report :pair-length-joins)))
   report)
 
 (defn requirements [report graph]
@@ -30,14 +32,32 @@
   (def site [(graph :path) (call :id)])
   (def receiver ((call :args) 1))
   (assert (= receiver (get-in report [:pair-lengths site])))
+  (assert (nil? (get-in report [:pair-length-joins site])))
   (assert (has-value? (requirements report graph) :length-observation))
   (assert (not (has-value? (requirements report graph) :opaque-call))))
 
 (defn check-opaque [batch graph]
   (def report (analyzed batch))
   (assert (empty? (report :pair-lengths)))
+  (assert (empty? (report :pair-length-joins)))
   (assert (has-value? (requirements report graph) :opaque-call))
   report)
+
+(defn pair-ids [graph]
+  (tuple #@(map |($ :id) (rows graph :pair))))
+
+(defn check-join [report graph call ids]
+  (def site [(graph :path) (call :id)])
+  (def receiver ((call :args) 1))
+  (def observation (get-in report [:pair-length-joins site]))
+  (assert (struct? observation))
+  (assert (tuple? (observation :origins)))
+  (assert (= {:receiver receiver :origins ids} observation))
+  (assert (nil? (get-in report [:pair-lengths site])))
+  (each id ids
+    (def reqs (get-in report [:origins [(graph :path) id] :requirements]))
+    (assert (all |(has-value? reqs $) [:joined-length-observation :mixed-alias :phi-use]))
+    (assert (not ((lifetime/pair-decision report (graph :path) id) :ok)))))
 
 (defn with-row [batch graph replacement]
   (def definitions (array/slice (graph :values)))
@@ -90,13 +110,80 @@
 (assert (= :phi-use ((lifetime/pair-decision joined-report path
                      ((first (rows joined :pair)) :id)) :reason)))
 
-(def [_ distinct-batch distinct-graph]
+(def [run-distinct distinct-batch distinct-graph]
   (capture '(fn [flag]
               (def n (if flag 11 13))
               (length (if flag [n 17] [19 n])))))
-(assert (= 2 (length (rows distinct-graph :pair))))
-(def distinct-report (check-opaque distinct-batch distinct-graph))
-(assert (has-value? (requirements distinct-report distinct-graph) :mixed-alias))
+(def distinct-ids (pair-ids distinct-graph))
+(def [distinct-call] (rows distinct-graph :call))
+(def [distinct-callee distinct-receiver] (distinct-call :args))
+(def distinct-report (analyzed distinct-batch))
+(assert (= 2 (length distinct-ids) (run-distinct true) (run-distinct false)))
+(check-join distinct-report distinct-graph distinct-call distinct-ids)
+(assert (= 1 (length (distinct-report :pair-length-joins))))
+(each id distinct-ids
+  (def flags (get-in distinct-report [:origins [path id] :requirements]))
+  (assert (not (has-value? flags :opaque-call)))
+  (assert (= {:ok false :reason :phi-use} (lifetime/pair-decision distinct-report path id))))
+(assert (= (distinct-report :pair-length-joins)
+           ((lifetime/analyze distinct-batch (distinct-report :work)) :pair-length-joins)))
+(assert (= {:ok false :reason :lifetime-budget}
+           (lifetime/analyze distinct-batch (dec (distinct-report :work)))))
+
+# Reusing the same site and provenance does not confer callee trust.
+(def distinct-callee-row ((distinct-graph :values) distinct-callee))
+(check-opaque (with-row distinct-batch distinct-graph
+                (assoc distinct-callee-row :literal (fn length [x] (length x))))
+              distinct-graph)
+(check-opaque (with-row distinct-batch distinct-graph
+                (assoc distinct-call :args [distinct-callee distinct-receiver distinct-receiver]))
+              distinct-graph)
+(def incomplete (tuple #@distinct-batch {:path [1] :refusal :unavailable}))
+(def refused-report (check-opaque incomplete distinct-graph))
+(assert (has-value? (requirements refused-report distinct-graph) :incomplete-capture))
+(check-join (analyzed distinct-batch) distinct-graph distinct-call distinct-ids)
+
+(def [run-nested nested-batch nested-graph]
+  (capture '(fn [outer inner repeat?]
+              (def n (if outer 11 13))
+              (def left [n 17])
+              (length left)
+              (def receiver (if outer
+                              (if inner left [19 n])
+                              (if repeat? left [n 23])))
+              (def alias receiver)
+              (length alias))))
+(def nested-report (analyzed nested-batch))
+(def [plain-call merged-call] (rows nested-graph :call))
+(assert (= 3 (length (pair-ids nested-graph))))
+(assert (= 2 (run-nested true true false) (run-nested true false false)
+             (run-nested false false true) (run-nested false false false)))
+(check-length nested-report nested-graph plain-call)
+(check-join nested-report nested-graph merged-call (pair-ids nested-graph))
+(assert (= (nested-report :pair-length-joins)
+           ((analyzed (reverse nested-batch)) :pair-length-joins)))
+
+# Repeat the proof at distinct sites sharing a deep forwarding chain. The
+# same graph with untrusted callees never spends lifetime fuel on these proofs.
+(def alias-forms @['(def alias0 (if flag [n 17] [19 n]))])
+(for i 1 25
+  (array/push alias-forms ['def (symbol "alias" i) (symbol "alias" (dec i))]))
+(def calls (array/new-filled 8 '(length alias24)))
+(def [_ budget-batch budget-graph]
+  (capture ~(fn [flag] (def n (if flag 11 13)) ,#@alias-forms ,#@calls)))
+(def budget-report (analyzed budget-batch))
+(assert (= 8 (length (budget-report :pair-length-joins))))
+(def opaque-rows
+  (map (fn [row]
+         (if (= length (row :literal)) (assoc row :literal (fn length [x] x)) row))
+       (budget-graph :values)))
+(def opaque-batch
+  (map |(if (= path ($ :path)) (assoc $ :values opaque-rows) $) budget-batch))
+(def opaque-budget (check-opaque opaque-batch budget-graph))
+(assert (= {:ok false :reason :lifetime-budget}
+           (lifetime/analyze budget-batch (opaque-budget :work))))
+(assert (= (budget-report :pair-length-joins)
+           ((lifetime/analyze budget-batch (budget-report :work)) :pair-length-joins)))
 
 (def [_ mixed-batch mixed]
   (capture '(fn [flag]
@@ -111,12 +198,57 @@
 (def mixed-call-id ((first (rows mixed :call)) :id))
 (assert (= 2 (get-in mixed-report [:solution :facts [path mixed-call-id] :literal])))
 
+(def [_ hidden-batch hidden]
+  (capture '(fn [outer inner]
+              (def n (if outer 11 13))
+              (length (if outer (if inner [n 17] [19 n]) "abc")))))
+(def [_ hidden-branch] (rows hidden :branch))
+(def [number-phi] (rows hidden :phi))
+(def hidden-report (check-opaque
+                     (with-row hidden-batch hidden (assoc hidden-branch :args [(number-phi :id)]))
+                     hidden))
+(def hidden-call (first (rows hidden :call)))
+(assert (= 2 (get-in hidden-report [:solution :facts [path (hidden-call :id)] :literal])))
+
 (def [_ unknown-batch unknown]
   (capture '(fn [flag receiver]
               (def pair [(if flag 11 13) 17])
               (length (if flag pair receiver)))))
 (def unknown-report (check-opaque unknown-batch unknown))
 (assert (has-value? (requirements unknown-report unknown) :unknown-alias))
+
+# The alias solution alone is not a proof of a pair-only forwarding chain.
+(def [_ projection-batch projection]
+  (capture '(fn [flag]
+              (def n (if flag 11 13))
+              (def left [n 17])
+              (def right [19 n])
+              (def outer [right 0])
+              (length (if flag left (get outer 0))))))
+(def projection-report (check-opaque projection-batch projection))
+(def [left-id right-id] (pair-ids projection))
+(def projection-receiver (get-in (first (rows projection :call)) [:args 1]))
+(def projected-value (get-in projection-report [:solution :values [path projection-receiver]]))
+(assert (false? (projected-value :unknown-alias?)))
+(assert (= [[path left-id] [path right-id]] (projected-value :aliases)))
+
+(def [run-cyclic cyclic-batch cyclic]
+  (capture '(fn [flag replace?]
+              (def n (if flag 11 13))
+              (var repeat? flag)
+              (var receiver [n 17])
+              (while repeat?
+                (set receiver (if replace? [19 n] receiver))
+                (set repeat? false))
+              (length receiver))))
+(def cyclic-report (check-opaque cyclic-batch cyclic))
+(assert (= 2 (run-cyclic true true) (run-cyclic true false) (run-cyclic false true)))
+(def cyclic-receiver (get-in (first (rows cyclic :call)) [:args 1]))
+(def cyclic-value (get-in cyclic-report [:solution :values [path cyclic-receiver]]))
+(assert (false? (cyclic-value :unknown-alias?)))
+(assert (= (tuple #@(map |[path $] (pair-ids cyclic))) (cyclic-value :aliases)))
+(def loop-origin (get-in cyclic-report [:origins [path (last (pair-ids cyclic))]]))
+(assert (has-value? (loop-origin :requirements) :loop-carried))
 
 (def [_ nonlocal-batch nonlocal]
   (capture '(fn [flag]
@@ -145,6 +277,51 @@
 (check-length recovery-report recovery (first (rows recovery :call)))
 (assert (has-value? (requirements recovery-report recovery) :recovery)
         "a later use must still recover the pair across the length call")
+
+(def [run-join-recovery join-recovery-batch join-recovery]
+  (capture '(fn [flag]
+              (def n (if flag 11 13))
+              (def receiver (if flag [n 17] [19 n]))
+              (length receiver)
+              (get receiver 0))))
+(def join-recovery-report (analyzed join-recovery-batch))
+(def join-recovery-ids (pair-ids join-recovery))
+(check-join join-recovery-report join-recovery (first (rows join-recovery :call)) join-recovery-ids)
+(assert (= [11 19] [(run-join-recovery true) (run-join-recovery false)]))
+(each id join-recovery-ids
+  (def origin (get-in join-recovery-report [:origins [path id]]))
+  (assert (= :materialize (origin :class)))
+  (assert (has-value? (origin :requirements) :recovery)))
+(def rewritten (pair/rewrite join-recovery-batch (join-recovery-report :solution)))
+(assert (rewritten :ok))
+(assert (= 0 (rewritten :count)))
+(assert (= (tuple #@join-recovery-batch) (rewritten :batch)))
+
+(def [_ discarded-batch discarded]
+  (capture '(fn [drop? flag]
+              (def sink (fn [_] 7))
+              (def n (if flag 11 13))
+              (def left [n 17])
+              (if drop?
+                (sink left)
+                (length (if flag left [19 n]))))))
+(def discarded-report (analyzed discarded-batch))
+(check-join discarded-report discarded (last (rows discarded :call)) (pair-ids discarded))
+(assert (has-value? (requirements discarded-report discarded) :discarded-argument))
+(assert (= :frame-lifetime ((lifetime/pair-decision discarded-report path ((pair-ids discarded) 0)) :reason)))
+
+(def [_ observable-batch observable]
+  (capture '(fn [flag observe]
+              (def n (if flag 11 13))
+              (def receiver (if flag [n 17] [19 n]))
+              (length receiver)
+              (observe receiver)
+              receiver)))
+(def observable-report (analyzed observable-batch))
+(check-join observable-report observable (first (rows observable :call)) (pair-ids observable))
+(each id (pair-ids observable)
+  (def reqs (get-in observable-report [:origins [path id] :requirements]))
+  (assert (all |(has-value? reqs $) [:opaque-call :opaque-frame :owner-return :visible :recovery])))
 
 (def [_ hash-batch hash-unsafe] (capture '(fn [item] (length [item 17]))))
 (def hash-report (analyzed hash-batch))
