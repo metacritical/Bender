@@ -23,6 +23,7 @@ test-wpo-spec: $(NATIVE_TEST_RUNTIME)
 
 .PHONY: test-wpo-spec-names bench-wpo-spec-names test-wpo-spec-report
 test-wpo-spec-report:
+	$(PYTHON) -B test/meson-aot-manifest.py
 	$(PYTHON) -B test/wpo-spec-report.py
 	$(PYTHON) -B bench/test_wpo_storage_array_transfer.py
 	$(PYTHON) -B bench/test_wpo_range_guards.py
