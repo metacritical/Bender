@@ -69,7 +69,8 @@
         (unless (and (tuple? form) (= :parens (tuple/type form)) (= 'fn (get form 0)))
           (error :standalone-function))
         (def feedback
-          (when (= "1" (os/getenv "BENDER_WPO_MACHINE_C"))
+          (when (or (= "1" (os/getenv "BENDER_WPO_MACHINE_C"))
+                    (= "1" (os/getenv "BENDER_WPO_MACHINE_ARM64_LOOPS")))
             {:build (string (marshal inputs)) :evidence evidence}))
         (def leaf (native/compile-leaf form source-name (fresh-env) true feedback))
         (if (leaf :ok)

@@ -125,23 +125,25 @@
   (def legacy (checked (emitter/emit leaf arity nil polls)))
   (def eliminated (get proof :allocations 0))
   (def required (numeric-demands (leaf :values)))
+  (def physical
+    (when (and allow-tail (zero? eliminated) (empty? (optimized :recovery))
+               (= "1" (os/getenv (if polls "BENDER_WPO_MACHINE_ARM64_LOOPS" "BENDER_WPO_MACHINE_ARM64"))))
+      (physical-entry/emit (optimized :batch) leaf reference required polls (when polls feedback))))
   (def machine
-    (when (and allow-tail polls (not (empty? polls)) (zero? eliminated)
+    (when (and allow-tail polls (not physical) (not (empty? polls)) (zero? eliminated)
                (empty? (optimized :recovery)) (= "1" (os/getenv "BENDER_WPO_MACHINE_C")))
       (machine-entry/emit (optimized :batch) leaf reference polls required feedback)))
-  (def physical
-    (when (and allow-tail (nil? polls) (zero? eliminated) (empty? (optimized :recovery))
-               (= "1" (os/getenv "BENDER_WPO_MACHINE_ARM64")))
-      (physical-entry/emit (optimized :batch) leaf reference required)))
   (def emitted (or machine physical legacy))
-  (def entry (if (and polls (not machine)) (loop-entry/guard (legacy :c) reference) (emitted :c)))
+  (def entry (if (and polls (not machine) (not physical)) (loop-entry/guard (legacy :c) reference) (emitted :c)))
   (def checks (guards (leaf :values) arity required (or polls physical) (or machine physical)))
   (def loop-guard {:original-function true :polls polls})
   {:ok true :reference thunk :c entry :fallback-pc 0
-   :training-identity (get machine :training-identity)
+   :training-identity (get emitted :training-identity)
    :representations (emitted :representations)
    :allocations-eliminated eliminated
-   :guards (cond physical (assoc checks :physical {:original-function true :backend :arm64
+   :guards (cond (and physical polls) (assoc checks :loop (assoc loop-guard :backend :arm64
+                                                                 :selection (physical :selection)))
+                 physical (assoc checks :physical {:original-function true :backend :arm64
                                                    :selection (physical :selection)})
                  polls (assoc checks :loop (if machine (assoc loop-guard :backend :machine-c
                                                               :selection (machine :selection)) loop-guard))

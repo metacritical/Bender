@@ -17,7 +17,10 @@
   (when profile
     (assert (pos? (get-in native [:selection :weighted-sites])))
     (assert (not (empty? (get-in native [:selection :branch-hints])))))
-  (when (= "1" (os/getenv "BENDER_WPO_MACHINE_C"))
+  (cond
+    (= "1" (os/getenv "BENDER_WPO_MACHINE_ARM64_LOOPS"))
+    (assert (= :arm64 (native :backend)) "physical benchmark must use the ARM64 backend")
+    (= "1" (os/getenv "BENDER_WPO_MACHINE_C"))
     (assert (= :machine-c (native :backend)) "machine benchmark must use machine emission"))
   (def inputs (map (fn [offset] [(- n offset)]) (range calls)))
   (defn run [arm]

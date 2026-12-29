@@ -5,7 +5,7 @@
 (import ./early-pc-weights :as pc)
 (import ./early-profile-weights :as weights)
 
-(defn- profile [batch graph reference feedback captured]
+(defn profile [batch graph reference feedback captured]
   # Profile the same post-rewrite graph checked against the original body.
   # Discard every hint and cost on any mismatch, even for a single site.
   (try

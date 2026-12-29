@@ -1,10 +1,16 @@
-# AI-authored live entry for a call-free, effect-free scalar machine CFG.
+# AI-authored live entry for a scalar machine CFG with no managed calls.
 (import ./early-machine-region :as region)
+(import ./early-machine-entry :as machine)
+(import ./early-profile-weights :as weights)
 (import ./early-inline-tail :as identity)
 (import ./physical-cfg :as physical)
 (import ./physical-arm64 :as arm)
 
 (def- entry ``
+static int ssa_physical_room(void *user, int32_t count) {
+    (void)user;
+    return bender_native_poll_room(count);
+}
 BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
 #if defined(SSA_ARM64_SUPPORTED)
     if (argc < 1 || !argv || !out || !bender_checktype(argv[0], BENDER_FUNCTION)) return 0;
@@ -24,10 +30,11 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
     if (!low || !base || sp < low || sp < base || sp - base >= f->native_stack_size ||
         sp - low < SSA_SPILL_BYTES + 8192u + 8u * (unsigned)argc) return 0;
     const BenderFunction *functions[] = {fn};
-    const BenderSsaMachineContext context = {functions, 1, NULL, NULL};
+    const BenderSsaMachineContext context = {functions, 1, ssa_physical_room, NULL};
     int32_t polls;
     double result;
     if (!bender_ssa_arm64(&context, argv[0], argc - 1, argv + 1, &result, &polls)) return 0;
+    bender_native_poll_consume(polls);
     *out = bender_wrap_number(result);
     return 1;
 #else
@@ -40,8 +47,9 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
 (defn emit
   `Called after both the captured and the optimized graph have been
    independently admitted against the same reference. The public entry
-   stays boxed. No allocations, resumable edges, or deferred polls.`
-  [batch graph reference required]
+   stays boxed. Only independently verified deferred poll edges may
+   interrupt; they replay from PC zero on a miss.`
+  [batch graph reference required &opt polls feedback]
   (try
     (do
       (unless (and (= :aarch64 (os/arch)) (has-value? [:macos :linux] (os/which))
@@ -51,11 +59,18 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
       (def path (graph :path))
       (def params (filter |(= :param ($ :op)) (graph :values)))
       (def guarded (tuple #@(map |($ :id) (filter |(required ($ :id)) params))))
-      (def planned (region/lower-guarded batch path guarded {}))
+      (def metadata (if polls {path {:polls polls :poll-abi {:abi :deferred-vm-poll :clobbers []}}} {}))
+      (def captured (when feedback ((weights/capture-identity batch (feedback :build)) :identity)))
+      (def observations (when feedback (machine/profile batch graph reference feedback captured)))
+      (def costs (get observations :costs))
+      (def hints (get observations :hints {}))
+      (def planned (region/lower-guarded batch path guarded metadata costs))
       (unless (planned :ok) (break nil))
-      (def assigned (physical/assign (get-in planned [:functions path]) :arm64 {}))
-      (def emitted (arm/emit assigned))
-      (unless (and (emitted :ok) (= [path] (emitted :paths)) (empty? (emitted :sites))
+      (def lowered (get-in planned [:functions path]))
+      (def annotated (assoc lowered :cfg (assoc (lowered :cfg) :branch-hints hints)))
+      (def assigned (physical/assign annotated :arm64 {}))
+      (def emitted (if polls (arm/emit-deferred assigned polls) (arm/emit assigned)))
+      (unless (and (emitted :ok) (= [path] (emitted :paths))
                    (= (reference :arity) (length params) (length (emitted :args)))
                    (all |(= (if (required ($ :id)) :number :boxed)
                             ((emitted :args) ($ :index))) params))
@@ -63,7 +78,11 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
       (def storage (get-in planned [:selection :storage path]))
       {:c (string (emitted :c) "\n#include <string.h>\n" (identity/c-definition "scalar" reference)
                   "#define SSA_SPILL_BYTES " (emitted :frame-bytes) "u\n" entry)
+       :training-identity captured
        :selection {:planner :guarded-global :frame-bytes (emitted :frame-bytes)
+                   :branch-hints hints :weighted-sites (length (get costs :weights {}))
+                   :cost (get-in planned [:selection :cost])
+                   :conversions (get-in planned [:selection :conversions])
                    :spills (get-in assigned [:allocation :spills])
                    :signature (get-in planned [:selection :signatures path])}
        :representations (tuple #@(map |{:value ($ :id) :storage (storage ($ :id))}
