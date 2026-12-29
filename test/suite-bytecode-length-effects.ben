@@ -1,0 +1,53 @@
+# AI-authored regression: discarded LEN must retain its errors and effects.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn compile-case [form level no-coalesce]
+  (def env (make-env))
+  (put env :optimize level)
+  (put env :no-coalesce-codegen no-coalesce)
+  ((compile form env "length-effects.ben")))
+
+(defn outcome [f & args]
+  (try [:ok (f #@args)] ([err] [:error err])))
+
+(def discard-form '(fn [x] (length x) :after))
+(def ordered-form
+  '(fn [x log]
+     (array/push log :before)
+     (length (do (array/push log :operand) x))
+     (array/push log :after)
+     :after))
+
+(def LengthEffectsRecord (record/define "LengthEffectsRecord" ['field]))
+(def record-value (LengthEffectsRecord :value))
+
+(defn ordered-outcome [f x]
+  (def log @[])
+  (def result (outcome f x log))
+  [result log])
+
+(def reference (compile-case discard-form -1 false))
+(def ordered-reference (compile-case ordered-form -1 false))
+(def invalid (outcome reference false))
+(def unsupported (outcome reference stdout))
+(assert (= :error (invalid 0)) "unoptimized LEN rejects a boolean")
+(assert (= :error (unsupported 0)) "unoptimized LEN rejects an abstract with no length")
+(assert (deep= (ordered-outcome ordered-reference false) [invalid @[:before :operand]])
+        "the error follows the operand effect and prevents the trailing effect")
+(assert (deep= (ordered-outcome ordered-reference record-value) [[:ok :after] @[:before :operand :after]])
+        "a lengthable abstract completes with all effects in order")
+
+# Cover DSE by itself, with value numbering, and with generation-2 liveness.
+(each [level no-coalesce] [[0 false] [1 false] [1 true]]
+  (def discard (compile-case discard-form level no-coalesce))
+  (def ordered (compile-case ordered-form level no-coalesce))
+  (assert (deep= invalid (outcome discard false)) "discarded LEN retains the direct type error")
+  (assert (deep= unsupported (outcome discard stdout)) "discarded LEN retains the abstract dispatch error")
+  (assert (= 1 (count |(= 'len (first $)) ((disasm ordered) :bytecode)))
+          "the optimized function has exactly one LEN")
+  (each x [false stdout @[1 2] record-value]
+    (assert (deep= (ordered-outcome ordered-reference x) (ordered-outcome ordered x))
+            (string "effects run in order without replay for " (type x)))))
+
+(end-suite)

@@ -30,10 +30,9 @@
  * its earlier dead writes survived (a for-loop binding copy that value
  * numbering made dead, for example). Here live-in(b) = use(b) | (live-out(b)
  * & ~def(b)) and live-out(b) is the union of the successors' live-in; the
- * removal scan of each block starts from live-out(b). Captured slots, pinned
- * (side-effecting) instructions and the per-instruction rules are those of
- * the generation-2 pass. Only definitions stamped generation 3 or later use
- * it, so generation-2 (kill switch) and hand-assembled code are unchanged.
+ * removal scan of each block starts from live-out(b). Both scans use the
+ * same captured-slot and pinning rules in bytecode_movopt.c. Only
+ * definitions stamped generation 3 or later use kill-aware liveness.
  *
  * Debug locals (debug/stack): a symbol-map entry shows a slot over a pc
  * range. When a store to a named slot is removed, the binding would show a
@@ -63,11 +62,10 @@ int bender_bytecode_dse_killaware(const BenderFuncDef *def) {
     return gen >= 3;
 }
 
-/* Instructions whose removal can never hide an error or a method call:
- * the only ones the kill-aware deadness may remove. Everything else that
- * the pass removes (arithmetic, compares, get/in/length, ...) can raise on
- * bad operands or dispatch to methods of tables and abstract types, so it
- * keeps the generation-2 deadness. */
+/* Only these instructions can be removed using kill-aware deadness.
+ * Other removable instructions (arithmetic, compares, get/in, ...) still
+ * use generation-2 deadness. Pinned instructions such as LEN are kept
+ * regardless of which liveness result is used. */
 int bender_bytecode_dse_cannot_fault(uint32_t op) {
     switch (op) {
         case JOP_MOVE_NEAR:
