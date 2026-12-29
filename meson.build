@@ -946,6 +946,7 @@ install_data(
   'tools/native-loop-strip-index.ben',
   'tools/native-loop-strip-variants.ben',
   'tools/native-loop-strip-reuse.ben',
+  'tools/native-loop-strip-array-reuse.ben',
   'tools/native-loop-strip-induction.ben',
   'tools/native-loop-strip-record.ben',
   'tools/native-loop-strip-vector.ben',
