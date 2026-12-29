@@ -1,7 +1,9 @@
 """AI-authored linked differential and optional paired VM chain control."""
 import argparse
+import csv
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import shlex
@@ -29,6 +31,16 @@ def run(work, bench):
 
     cli = BUILD / "bender"
     archive = BUILD / "libbender.a"
+    runtime = [cli, archive, BUILD / "bender.h"]
+    def identity():
+        revision = execute("git", "rev-parse", "HEAD").strip()
+        version = execute(cli, "-v").strip()
+        if bench and (BUILD != (ROOT / "build").resolve() or execute("git", "status", "--porcelain")
+                      or not version.endswith("-" + execute("git", "log", "-1", "--format=%h").strip())):
+            raise RuntimeError("benchmark requires a clean checkout and matching in-tree runtime")
+        return revision, version, [digest(p) for p in runtime]
+
+    before = identity()
     source = work / "chain.c"
     compiler = shlex.split(os.environ.get("CC", "cc"))
     def compile_case(directory, expr):
@@ -49,19 +61,26 @@ def run(work, bench):
         link(case / "check", "test/wpo-chain-vm.c", [*flags, f"-DCHAIN_EXPECTED={expected}"])
         execute(case / "check")
     flags = compile_case(work, "(* u v)")
-    for name, harness in (("check", "test/wpo-chain-vm.c"), ("bench", "bench/wpo_chain_vm.c")):
-        if name == "bench" and not bench:
+    for name, filename in (("check", "check.log"), ("probe", "probe.csv"), ("bench", "samples.csv")):
+        if name != "check" and not bench:
             break
         binary = work / name
-        link(binary, harness, flags)
+        harness = "test/wpo-chain-vm.c" if name == "check" else "bench/wpo_chain_vm.c"
+        link(binary, harness, [*flags, "-DCHAIN_PROBE"] if name == "probe" else flags)
         output = execute(binary)
-        (work / ("samples.csv" if name == "bench" else "check.log")).write_text(output)
+        (work / filename).write_text(output)
         print(output, end="")
-    files = [cli, archive, BUILD / "bender.h", source, work / "check"]
+    files = [*runtime, source, work / "check"]
     if bench:
-        files.extend([work / "bench", work / "samples.csv"])
-    receipt = {"revision": execute("git", "rev-parse", "HEAD").strip(),
-               "version": execute(cli, "-v").strip(), "commands": commands,
+        files.extend(work / p for p in ("probe", "bench", "probe.csv", "samples.csv"))
+        probe, timed = [list(csv.reader(p.read_text().splitlines())) for p in files[-2:]]
+        if (len(timed) != 25 or [r[:5] for r in probe] != [r[:5] for r in timed]
+                or probe[0][5:] != ["attempts", "hits"] or timed[0][5:] != ["ms"]
+                or any(len(r) != 6 or not math.isfinite(float(r[5])) or float(r[5]) <= 0 for r in timed[1:])):
+            raise RuntimeError("probe and timed chain work disagree or timing is invalid")
+    if before != identity():
+        raise RuntimeError("checkout or runtime changed during linked checks")
+    receipt = {"revision": before[0], "version": before[1], "commands": commands,
                "sha256": {p.name: digest(p) for p in files}}
     (work / "build.json").write_text(json.dumps(receipt, indent=2) + "\n")
 

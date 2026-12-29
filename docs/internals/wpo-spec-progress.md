@@ -145,9 +145,11 @@ make NATIVE_EXECUTORS=1 bench-wpo-chain-vm ARGS="--out ../chain-control"
 The last target reruns `test-wpo-chain-vm`'s linked checks and records
 alternating pairs of 200,000 calls each. The same Bender loop calls
 independent copies of the original function with varying numeric inputs.
-The runner checks the exact result bits, zero control entries and at
-least 99% successful arithmetic entries in each attached batch. This
-control measures a single multiplication per leaf.
+The runner checks the exact result bits in two builds. `probe.csv` records
+zero control entries and requires at least 99% successful arithmetic
+entries in each attached batch. `samples.csv` times the same work with
+those counters compiled out. Both use a single multiplication per leaf.
+Use a clean checkout and rebuild the in-tree runtime at the same revision.
 
 ## Evidence and limits
 

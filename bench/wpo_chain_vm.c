@@ -8,10 +8,12 @@
 #include <string.h>
 #include <time.h>
 
+#ifdef CHAIN_PROBE
 static uint64_t bench_attempts;
 static uint64_t bench_hits;
 #define BENDER_CHAIN_ATTEMPT() (++bench_attempts)
 #define BENDER_CHAIN_HIT() (++bench_hits)
+#endif
 #include "chain.c"
 
 enum { BLOCKS = 12, CALLS = 200000, WARMUP_CALLS = 20000 };
@@ -80,12 +82,19 @@ static void run_batch(BenderFunction *batch, BenderFunction *root, int attached,
     bender_collect();
     require(bender_vm.native_gate, "native gate must be open in both modes");
 
+    Bender result;
+#ifdef CHAIN_PROBE
     bench_attempts = 0;
     bench_hits = 0;
-    Bender result;
+#else
     uint64_t start = monotonic_ns();
+#endif
     BenderSignal signal = bender_continue(fiber, bender_wrap_nil(), &result);
+#ifndef CHAIN_PROBE
     uint64_t elapsed = monotonic_ns() - start;
+#endif
+    require(chain_leaf(root)->native_code == (attached ? &chain_code : NULL),
+            "leaf ownership changed during batch");
     if (signal != BENDER_SIGNAL_OK) {
         fprintf(stderr, "wpo_chain_vm: %s block %d: batch signal %d\n", mode, block, signal);
         bender_stacktrace(fiber, result);
@@ -99,6 +108,7 @@ static void run_batch(BenderFunction *batch, BenderFunction *root, int attached,
                 ", expected %016" PRIx64 "\n", mode, block, bits, expected);
         exit(EXIT_FAILURE);
     }
+#ifdef CHAIN_PROBE
     /* One entry is possible per root call. Allow occasional guard refusals
      * (such as GC pressure), but require at least 99% native coverage. */
     uint64_t work = (uint64_t)calls;
@@ -112,9 +122,13 @@ static void run_batch(BenderFunction *batch, BenderFunction *root, int attached,
         exit(EXIT_FAILURE);
     }
     if (block != 0)
-        printf("%d,%d,%s,%d,%" PRIu64 ",%" PRIu64 ",%016" PRIx64 ",%.6f\n",
-               block, order, mode, calls, bench_attempts, bench_hits, bits,
-               (double)elapsed / 1e6);
+        printf("%d,%d,%s,%d,%016" PRIx64 ",%" PRIu64 ",%" PRIu64 "\n",
+               block, order, mode, calls, bits, bench_attempts, bench_hits);
+#else
+    if (block != 0)
+        printf("%d,%d,%s,%d,%016" PRIx64 ",%.6f\n",
+               block, order, mode, calls, bits, (double)elapsed / 1e6);
+#endif
 }
 
 int main(void) {
@@ -147,7 +161,11 @@ int main(void) {
     run_batch(batch, roots[1], 1, 0, 0, WARMUP_CALLS, expected);
 
     expected = expected_bits(CALLS);
-    puts("block,order,mode,calls,attempts,hits,bits,ms");
+#ifdef CHAIN_PROBE
+    puts("block,order,mode,calls,bits,attempts,hits");
+#else
+    puts("block,order,mode,calls,bits,ms");
+#endif
     for (int block = 1; block <= BLOCKS; ++block) {
         int first = (block - 1) % 2;
         run_batch(batch, roots[first], first, block, 1, CALLS, expected);
