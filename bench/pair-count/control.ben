@@ -1,0 +1,27 @@
+# AI-authored controlled workload. All three operations consume both fields.
+(defn pair-count [x y] (length [x y]))
+(defn pair-observe [x y] (def p [x y]) (length p) (get p 1))
+(defn pair-sum [x y] (def p [x y]) (+ (get p 0) (length p)))
+
+(defn batch [n]
+  (var total 0)
+  (for i 0 n
+    (def x (- i 1000))
+    (def y (+ (* i 2) 3))
+    (+= total (pair-count x y))
+    (+= total (pair-observe x y))
+    (+= total (pair-sum x y)))
+  total)
+
+(defn time-batch [n]
+  (assert (and (int? n) (<= 1 n 1000000)))
+  (def expected (- (/ (* 3 n (dec n)) 2) (* 993 n)))
+  (assert (= expected (batch n)))
+  (gccollect)
+  (def start (os/clock :monotonic))
+  (def result (batch n))
+  (def ms (* 1000 (- (os/clock :monotonic) start)))
+  (assert (= expected result))
+  (printf "%.0f,%.6f" result ms))
+
+(time-batch (scan-number (get (dyn :args) 1)))
