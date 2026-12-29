@@ -15,6 +15,7 @@
 
 /* Compile-only collection-boundary observation; absent in normal builds. */
 #ifndef BENDER_NATIVE_PRIVATE_GATE_HOOK
+#define BENDER_PRIVATE_GATE_DEFAULTED
 #define BENDER_NATIVE_PRIVATE_GATE_HOOK(fiber, stage, phase) ((void)0)
 #endif
 

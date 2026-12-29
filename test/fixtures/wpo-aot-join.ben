@@ -55,4 +55,21 @@
   (assert (= 200040000 checksum))
   (printf "%d,%.6f" checksum elapsed))
 
-(if (= "time" (get (dyn :args) 1)) (time-batch) (check))
+(defn step-join []
+  (debug/fbreak diamond 4)
+  (def task (fiber/new (fn [] (diamond true 8 2)) :d))
+  (resume task)
+  (assert (= :debug (fiber/status task)))
+  (assert (= 4 (get-in (debug/stack task) [0 :pc])))
+  (debug/step task)
+  (assert (= :debug (fiber/status task)))
+  (assert (= 5 (get-in (debug/stack task) [0 :pc])))
+  (debug/unfbreak diamond 4)
+  (gccollect)
+  (assert (= 5 (resume task)))
+  (print "join step parity"))
+
+(case (get (dyn :args) 1)
+  "time" (time-batch)
+  "step" (step-join)
+  (check))

@@ -7,6 +7,7 @@
 #include <bender-native-gc-gate.h>
 #include <assert.h>
 #include <fenv.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
@@ -15,7 +16,8 @@
 
 enum Mode {
     TRUE_HIT, FALSE_HIT, LATE_ZERO, BAD_WORD, SHORT_VM, SHORT_NATIVE, PRESSURE,
-    RESUMED, BREAKPOINT, TRACE, PENDING, ROUNDING, NO_OWNER, FORCED, MODE_COUNT
+    RESUMED, BREAKPOINT, TRACE, PENDING, ROUNDING, NO_OWNER, FORCED, STEPPING,
+    LATE_NAN, SUBNORMAL, MODE_COUNT
 };
 
 static void mapping(BenderFiber *fiber) {
@@ -63,11 +65,14 @@ static void run(enum Mode mode) {
     s[0] = bender_wrap_boolean(mode != FALSE_HIT);
     s[1] = bender_wrap_number(mode == FALSE_HIT ? 0.0 : 1.0);
     s[2] = bender_wrap_number(mode == LATE_ZERO ? 0.0 : 1.0);
+    if (mode == LATE_NAN) s[1] = s[2] = bender_wrap_number(INFINITY);
+    if (mode == SUBNORMAL) s[1] = bender_wrap_number(0x1.8p-1021);
     for (int i = 3; i < 7; ++i) s[i] = bender_wrap_nil();
     if (mode == BAD_WORD) words[9] ^= 0x80;
     if (mode == BREAKPOINT) fiber.flags |= BENDER_FIBER_BREAKPOINT;
     if (mode == TRACE) fn.gc.flags |= BENDER_FUNCFLAG_TRACE;
     bender_vm.fiber = &fiber;
+    bender_vm.native_stepping = mode == STEPPING;
     bender_vm.quantum = 1;
     bender_vm.quantum_remaining = 1;
     __atomic_store_n(&bender_vm.auto_suspend, 1, __ATOMIC_RELAXED);
@@ -80,18 +85,23 @@ static void run(enum Mode mode) {
     const uint64_t allocations = bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS);
     Bender expected[sizeof data / sizeof *data];
     memcpy(expected, data, sizeof data);
-    if (mode == TRUE_HIT) expected[fiber.frame + 6] = bender_wrap_number(0x1.5555555555555p-3);
-    if (mode == FALSE_HIT) expected[fiber.frame + 6] = bender_wrap_number(-0.0);
+    int hit = mode <= FALSE_HIT || mode == SUBNORMAL;
+#ifdef EXPECT_GATE_HOOK
+    hit = 0;
+#endif
+    if (hit && mode == TRUE_HIT) expected[fiber.frame + 6] = bender_wrap_number(0x1.5555555555555p-3);
+    if (hit && mode == FALSE_HIT) expected[fiber.frame + 6] = bender_wrap_number(-0.0);
+    if (hit && mode == SUBNORMAL) expected[fiber.frame + 6] = bender_wrap_number(0x1p-1023);
     fenv_t saved;
     assert(!fegetenv(&saved));
     if (mode == ROUNDING) assert(!fesetround(FE_DOWNWARD));
     assert(!feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_DIVBYZERO));
     uint32_t *pc = words;
     assert(code->execute(&fiber, &d, &pc) == BENDER_NATIVE_VM);
-    assert(fetestexcept(FE_ALL_EXCEPT) == (FE_DIVBYZERO | (mode == TRUE_HIT ? FE_INEXACT : 0)));
+    assert(fetestexcept(FE_ALL_EXCEPT) == (FE_DIVBYZERO | (hit && mode == TRUE_HIT ? FE_INEXACT : 0)));
     assert(fegetround() == (mode == ROUNDING ? FE_DOWNWARD : FE_TONEAREST));
     assert(!fesetenv(&saved));
-    assert(pc == words + (mode <= FALSE_HIT ? 17 : 0));
+    assert(pc == words + (hit ? 17 : 0));
     assert(!memcmp(data, expected, sizeof data));
     assert(bender_vm.quantum_remaining == 1);
     assert(__atomic_load_n(&bender_vm.auto_suspend, __ATOMIC_RELAXED));
@@ -99,6 +109,7 @@ static void run(enum Mode mode) {
     assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS) == allocations);
     bender_vm.next_collection = initial;
     bender_vm.fiber = NULL;
+    bender_vm.native_stepping = 0;
     bender_native_force_deopt = 0;
     __atomic_store_n(&bender_vm.auto_suspend, 0, __ATOMIC_RELAXED);
 }
@@ -108,6 +119,10 @@ int main(void) {
     assert(!bender_init());
     for (int mode = 0; mode < MODE_COUNT; ++mode) run((enum Mode)mode);
     bender_deinit();
+#ifdef EXPECT_GATE_HOOK
+    puts("AOT join transaction: instrumented VM retained all checkpoints");
+#else
     puts("AOT join transaction: original PC, slots, pending suspension, FP and allocation checks passed");
+#endif
     return 0;
 }

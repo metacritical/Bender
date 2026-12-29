@@ -87,11 +87,21 @@ def qualify(work, measure):
                  "-I", ROOT / "src/conf"]
         if instrumented and not measure:
             frame = work / "frame"
-            run(os.environ.get("CC", "clang"), *flags, "-I", generated, "-iquote", ROOT / "src/core",
-                f"-DDIVIDE_CODE=nx_{ids['divide-join']}_code", ROOT / "test/c/wpo-aot-join-frame.c",
-                BUILD / "libbender.a", *shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -lpthread -ldl")),
-                "-o", frame)
-            print(run(frame).stdout.decode().strip())
+            cc = os.environ.get("CC", "clang")
+            # Compile only the runtime with this checkpoint hook. Generated
+            # code has no way to see the macro in the other translation unit.
+            hooked = work / "hooked.o"
+            run(cc, "-O0", "-std=c99", "-DBENDER_NATIVE_EXECUTORS", "-I", BUILD,
+                "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
+                "-DBENDER_NATIVE_PRIVATE_GATE_HOOK(F,S,P)=((void)0)",
+                "-c", BUILD / "c/bender.c", "-o", hooked)
+            for runtime in (BUILD / "libbender.a", hooked):
+                run(cc, *flags, "-I", generated, "-iquote", ROOT / "src/core",
+                    *(["-DEXPECT_GATE_HOOK"] if runtime == hooked else []),
+                    f"-DDIVIDE_CODE=nx_{ids['divide-join']}_code", ROOT / "test/c/wpo-aot-join-frame.c",
+                    runtime, *shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -lpthread -ldl")),
+                    "-o", frame)
+                print(run(frame).stdout.decode().strip())
         if instrumented:
             flags.extend(["-I", generated, f"-DJOIN_TAG=nx_{ids['diamond']}",
                           f"-DDIVIDE_TAG=nx_{ids['divide-join']}"])
@@ -119,10 +129,21 @@ def qualify(work, measure):
             if label == "forced":
                 if row["native_ops"]:
                     raise ValueError((label, row))
-            elif label == "stock":
+            elif label in ("stock", "scheduled"):
                 expected = (3, 2) if name == "diamond" else (1, 2)
                 if (row["truthy"], row["falsey"]) != expected:
                     raise ValueError((name, label, row))
+    if not measure:
+        stepped = run(probe, "step")
+        if (stepped.stdout != run(COMPILER, "--no-jit", SOURCE, "step").stdout
+                or stepped.stdout != b"join step parity\n"
+                or any(s["native_ops"] for s in census(stepped.stderr).values())):
+            raise ValueError(("step", stepped.stdout, stepped.stderr))
+        for settings in (dict(BENDER_NATIVE_NO_CONTINUATION="1"), dict(BENDER_NATIVE_FORCE_DEOPT="1")):
+            proc = run(probe, **settings)
+            if proc.stdout != oracle or (("BENDER_NATIVE_FORCE_DEOPT" in settings) !=
+                                         all(not row["native_ops"] for row in census(proc.stderr).values())):
+                raise ValueError((settings, proc.stdout, proc.stderr))
     witness = run(probe, "time")
     elapsed(witness.stdout)
     evidence["batch"] = counts = census(witness.stderr)

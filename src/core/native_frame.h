@@ -15,6 +15,9 @@
  * loads. */
 void bender_native_calls_refresh(void);
 
+/* Owned by vm.c: a separately compiled executor cannot detect VM-only hooks. */
+extern const int bender_native_vm_gate_hook;
+
 /* A function gained (+1) or lost (-1) its TRACE flag. */
 void bender_native_calls_traced(int delta);
 

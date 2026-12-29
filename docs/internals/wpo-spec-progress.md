@@ -168,6 +168,11 @@ installed the frame. A successful entry publishes the return slot, counts
 only the traversed PCs and leaves the `ret` to the ordinary return path.
 Any guard miss leaves the frame and PC unchanged. Work-site profiling
 disables this optimization because it can observe the omitted allocation.
+The runtime also refuses entry during debugger stepping and when the VM
+has a private checkpoint hook. A hit avoids the tuple's allocation debt.
+This can delay later collections and weak-reference clearing, and change
+allocation statistics. Entry requires room for the skipped checkpoints
+without an intervening collection.
 
 On the same host, `make NATIVE_EXECUTORS=1 test-wpo-aot-join` runs the
 planner tests, links the generated executors and compares their outputs
