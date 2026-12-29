@@ -96,6 +96,10 @@ for C. This opt-in path publishes the full frame on recovery.
 On a [nested version](docs/benchmarks.md#eliminating-arrays-across-nested-loops),
 eliminating arrays alone slowed long loops from 8.39 to 10.76 ms.
 With local slots the same workload took 7.74 ms, versus 4.29 ms for C.
+On the flat loop, [proving the remaining two indices](docs/benchmarks.md#proving-alternating-indices)
+slowed short batches from 10.87 to 11.09 ms and left long batches at 7.24 ms.
+The [experimental call adapter](docs/benchmarks.md#arithmetic-after-two-vm-calls)
+also regressed: 26.40 ms versus 15.14 ms for the VM. Both stay off by default.
 In a [nested-loop experiment](docs/benchmarks.md#signed-vector-induction),
 checking vector bounds once per inner loop slowed size-10 Fannkuch
 from 539.30 to 603.12 ms. In a separate AI-run comparison, reusing

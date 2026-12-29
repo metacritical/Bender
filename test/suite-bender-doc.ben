@@ -300,6 +300,8 @@
        ["wpo-poll-a585943dc.csv" "bench/results/wpo-poll-a585943dc.csv"]
        ["wpo-inline-poll-34991176e.csv" "bench/results/wpo-inline-poll-34991176e.csv"]
        ["wpo-multi-header-03a7660ae.csv" "bench/results/wpo-multi-header-03a7660ae.csv"]
+       ["wpo-finite-index-c608d07d7.csv" "bench/results/wpo-finite-index-c608d07d7.csv"]
+       ["wpo-chain-c608d07d7.csv" "bench/results/wpo-chain-c608d07d7.csv"]
        ["wpo-forward-ce360f5d2.csv" "bench/results/wpo-forward-ce360f5d2.csv"]
        ["wpo-modes-28ca40431.csv" "bench/results/wpo-modes-28ca40431.csv"]
        ["wpo-mixed-28ca40431.csv" "bench/results/wpo-mixed-28ca40431.csv"]
@@ -354,6 +356,8 @@
               "href=\"wpo-poll-a585943dc.csv\"" "id=\"scheduler-checks-in-array-loops\"" "7.7390"
               "href=\"wpo-inline-poll-34991176e.csv\"" "7.8475"
               "href=\"wpo-multi-header-03a7660ae.csv\"" "id=\"eliminating-arrays-across-nested-loops\"" "7.7355"
+              "href=\"wpo-finite-index-c608d07d7.csv\"" "id=\"proving-alternating-indices\"" "11.0935"
+              "href=\"wpo-chain-c608d07d7.csv\"" "id=\"arithmetic-after-two-vm-calls\"" "26.398"
               "href=\"wpo-forward-ce360f5d2.csv\"" "117.83"
               "href=\"wpo-reuse-ed247de2e.csv\"" "708.33"
               "href=\"wpo-modes-28ca40431.csv\"" "id=\"vm-and-native-feedback-on-held-out-inputs\"" "278.04"

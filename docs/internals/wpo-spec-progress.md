@@ -63,6 +63,10 @@ then compares ordinary WPO, guarded local slots, proven indices and
 strict C in 48 balanced blocks. It also runs the VM-owned chain control.
 Keep `layout/results.json` alongside the generated driver, `*-native/native.c`,
 probe profiles and site sidecars. The CSV exporter rechecks those files.
+The [measured comparison](../benchmarks.md#proving-alternating-indices)
+at `c608d07d7` found a short-loop regression and equal long-loop medians.
+The [chain control](../benchmarks.md#arithmetic-after-two-vm-calls)
+lost every pair even after separating instrumentation from timing.
 
 The AI-authored nested timing control groups the alternating-index
 recurrence into inner loops of up to four updates. The `off` arm keeps

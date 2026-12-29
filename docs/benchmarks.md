@@ -714,6 +714,57 @@ make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--multi-header --out ../nested-la
 python3 -B bench/wpo_layout_report.py ../nested-layout/results.json ../nested-layout.csv
 ```
 
+## Proving alternating indices
+
+At `c608d07d7`, the AI-run comparison returned to the flat alternating
+index loop. Both experimental builds eliminated two arrays, used local
+slots and reused nine previous checks. The second also proved the two
+remaining indices in bounds. Each batch performed 524,288 updates.
+Times are medians of 48 balanced blocks on macOS ARM64 with Apple Clang
+21, excluding startup and compilation.
+
+| Calls × updates per call | Ordinary WPO (ms) | Local slots (ms) | With proof (ms) | Strict C (ms) |
+|---|---:|---:|---:|---:|
+| 65,536 × 8 | 16.1215 | 10.8655 | 11.0935 | 1.6470 |
+| 1,024 × 512 | 7.8700 | 7.2430 | 7.2430 | 3.6500 |
+
+Both local builds beat ordinary WPO in all 48 pairs at each size. Adding
+the proof won 1/48 short pairs and 18/48 long pairs, with one long tie.
+The short median regressed 2.1%. Host load was high: the one-minute
+average went from 18.08 to 15.61 on a 12-CPU host. The pass stays opt-in.
+
+The generated C lost both range branches. In `otool -tv`, the `_nx_1`
+body shrank from 1,095 to 1,053 instructions including recovery code and
+gained two `fcvtzs` conversions. These are static counts. Separate probes
+recorded 79,872 short and 73,824 long native operations, zero kernel
+exits and 512 and eight allocations saved respectively in each local
+build. The VM, C and forced fallback checks agreed on result bits.
+
+[Download all 384 timings](../bench/results/wpo-finite-index-c608d07d7.csv).
+
+## Arithmetic after two VM calls
+
+In a second AI-run control at `c608d07d7`, the VM constructed both
+closures, charged both call polls and installed all three frames.
+The experimental adapter checked the frames and forwarded arguments
+before executing a single multiplication. The original return ran in the
+VM. JIT and native return fusion were disabled throughout.
+
+After a 20,000-call warmup per mode, 200,000 calls took **15.138 ms**
+in the VM and **26.398 ms** with the adapter, a 74.4% slowdown. The VM
+won all 12 alternating pairs, including the slower first block. A
+separate instrumented binary recorded 199,307 successful entries in
+200,000 attempts in every attached batch and zero control attempts.
+All checksums were `4312f2acbefde9c0`. The adapter remains experimental.
+
+[Download the 24 timings and separate probe counts](../bench/results/wpo-chain-c608d07d7.csv).
+To reproduce both comparisons from a clean checkout on Apple Silicon
+with Apple Clang, Python 3 and interpreter interrupts enabled:
+
+```sh
+python3 -B test/wpo-spec-clean.py --finite-index --measure --out ../finite-run
+```
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**

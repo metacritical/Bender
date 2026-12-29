@@ -59,6 +59,15 @@ The [linked lexical chain](wpo-spec-progress.md#vm-owned-forwarding-calls)
 uses three real frames as the source of guarded arguments and closure
 identities. Both CALLs remain in the VM. Only the arithmetic write in
 the final frame retires in this experimental executor.
+The [linked timing control](../benchmarks.md#arithmetic-after-two-vm-calls)
+lost all 12 pairs. The [finite-index proof](../benchmarks.md#proving-alternating-indices)
+removed two guards but regressed in 47/48 short batches. Neither result
+supports enabling these experiments by default.
+
+The AI-authored [pair join pass](wpo-spec-progress.md#scalar-fields-at-branch-joins)
+can select two scalar fields across an acyclic branch. It has standalone
+machine C execution evidence. The original VM continues to allocate, and
+the general allocation elimination rating remains open.
 
 The [controlled local-slot comparison](../benchmarks.md#keeping-loop-slots-in-c-locals)
 at `507d264e5` measured faster execution with up to 64 local slots in
