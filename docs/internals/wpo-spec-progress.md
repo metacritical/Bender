@@ -133,6 +133,11 @@ after its first successful comparison. A failed check resumes at the
 first body instruction. The AI-authored Fannkuch control keeps S32
 flow and the outer induction switch on in both typed builds. It requires
 successful inner-loop accesses in a separate probe before taking timings.
+At `02924f508` the AI-run probe counted 142,440 such accesses. The
+linked differential matched the VM across 55 interrupted turns per mode,
+including FP status and all parked slots. It recorded 20 scheduler refills
+with refill enabled and zero when disabled. Despite these checks, enabling
+nested induction lost 8/8 timing pairs (539.30 to 603.12 ms).
 
 On macOS ARM64 with Apple Clang and Python 3, use fresh output directories:
 

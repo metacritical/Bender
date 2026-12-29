@@ -412,6 +412,28 @@ python3 -B bench/wpo_jit_report.py ../jit-modes/results.json ../jit-modes.csv
 python3 -B bench/wpo_jit_report.py ../jit-mixed/results.json ../jit-mixed.csv
 ```
 
+## Filtering unsupported JIT loops
+
+The AI-run follow-up at `745abeba4` rejected impossible loop shapes
+before hashing the bytecode. In 12 balanced blocks, size-9 Fannkuch took
+414.69 ms in the VM and 440.73 ms with JIT enabled. That 26.04 ms gap
+was smaller than the previous 54.09 ms gap. The runs used different
+revisions, so this is an observation across runs. Both JIT probes still
+recorded zero entries for Fannkuch. Static and trained WPO took 68.51
+and 67.56 ms respectively; trained WPO won 10/12 pairs.
+
+| Held-out workload | VM (ms) | VM + JIT (ms) | VM + JIT + PGO (ms) | Static WPO (ms) |
+|---|---:|---:|---:|---:|
+| Mandelbrot 1000 | 1237.19 | 280.67 | 281.63 | 105.84 |
+| Spectral norm 800 | 1795.11 | 67.30 | 66.99 | 39.36 |
+
+VM + JIT beat the VM in all 24 pairs and lost all 24 to static WPO.
+Seeding won 6/12 and 7/12 against unseeded JIT. None of the three
+applications ran JIT code alongside native feedback.
+[Download all 216 launches](../bench/results/wpo-admission-745abeba4.csv),
+including the 72 diagnostic timings. Use the clean build above with
+`ARGS="--only fannkuch --only mandelbrot --only spectralnorm --blocks 12 --out ../jit-admission"`.
+
 ## Signed vector induction
 
 At `41dc33f94`, the AI-run Apple Silicon Fannkuch control counted
@@ -431,6 +453,18 @@ Reproduce with Apple Clang and Python 3 from a clean macOS ARM64 checkout:
 python3 -B test/wpo-spec-clean.py --induction --measure --out ../induction-run
 python3 -B bench/wpo_spec_report.py --induction ../induction-run ../induction.csv
 ```
+
+The AI-run nested-loop follow-up at `02924f508` kept signed read
+propagation and outer induction enabled in both vector builds. At size 7
+the probe counted 142,440 completed accesses in the inner reversal.
+At size 10 checking both endpoints once per inner invocation slowed
+Fannkuch from 539.30 to 603.12 ms, losing all eight pairs. Ordinary
+arrays took 615.09 ms and C took 173.50 ms. Generated C already had
+integer values for the comparison, but the new entry guard decoded
+both doubles again. Nested induction stays disabled by default.
+[Download all 32 launches](../bench/results/wpo-nested-02924f508.csv).
+For this control replace `--induction` with `--nested` in both commands
+and choose fresh output paths.
 
 ## Reusing checks and vector reads
 

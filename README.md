@@ -88,6 +88,9 @@ against ordinary WPO's 7.89 ms.
 In a [follow-up with local slots](docs/benchmarks.md#keeping-loop-slots-in-c-locals),
 the long loop took 7.88 ms versus 8.49 ms for ordinary WPO and 3.98 ms
 for C. This opt-in path publishes the full frame on recovery.
+In a [nested-loop experiment](docs/benchmarks.md#signed-vector-induction),
+checking vector bounds once per inner loop slowed size-10 Fannkuch
+from 539.30 to 603.12 ms. The experiment stays off by default.
 For [profile-guided builds](docs/internals/pgo-auto.md#successive-wpo-feedback),
 run a `--production` binary on a training input with `BENDER_WPO_TRAIN_VM=1`,
 then rebuild at the same path to use observed branch and call frequencies.

@@ -38,6 +38,11 @@ live captured bounds and indexed helpers. Five of seven applications
 recorded zero JIT entries. Only a separate synthetic driver exercised
 both native feedback and JIT in the same process. These measurements
 leave the direct machine-code generation rating partial.
+The [admission follow-up](../benchmarks.md#filtering-unsupported-jit-loops)
+at `745abeba4` retained execution on Mandelbrot and spectral norm, with
+no JIT execution on Fannkuch. The separate [nested S32 experiment](../benchmarks.md#signed-vector-induction)
+executed 142,440 guarded accesses in its check run and regressed on all
+eight timing pairs. These experiments remain opt-in.
 
 The [controlled local-slot comparison](../benchmarks.md#keeping-loop-slots-in-c-locals)
 at `507d264e5` measured faster execution with up to 64 local slots in

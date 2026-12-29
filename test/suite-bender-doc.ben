@@ -302,6 +302,8 @@
        ["wpo-modes-28ca40431.csv" "bench/results/wpo-modes-28ca40431.csv"]
        ["wpo-mixed-28ca40431.csv" "bench/results/wpo-mixed-28ca40431.csv"]
        ["wpo-induction-41dc33f94.csv" "bench/results/wpo-induction-41dc33f94.csv"]
+       ["wpo-nested-02924f508.csv" "bench/results/wpo-nested-02924f508.csv"]
+       ["wpo-admission-745abeba4.csv" "bench/results/wpo-admission-745abeba4.csv"]
        ["wpo-reuse-ed247de2e.csv" "bench/results/wpo-reuse-ed247de2e.csv"]
        ["wpo-feedback-561871994.json" "bench/results/wpo-feedback-561871994.json"]
        ["wpo-machine-a139dc9ef.csv" "bench/results/wpo-machine-a139dc9ef.csv"]
@@ -348,6 +350,8 @@
               "href=\"wpo-modes-28ca40431.csv\"" "id=\"vm-and-native-feedback-on-held-out-inputs\"" "278.04"
               "href=\"wpo-mixed-28ca40431.csv\"" "2,015,625"
               "href=\"wpo-induction-41dc33f94.csv\"" "id=\"signed-vector-induction\"" "70,567"
+              "href=\"wpo-nested-02924f508.csv\"" "142,440"
+              "href=\"wpo-admission-745abeba4.csv\"" "id=\"filtering-unsupported-jit-loops\"" "440.73"
               "id=\"stage-1-held-out-feedback-follow-up\"" "href=\"wpo-feedback-561871994.json\""
               "href=\"wpo-physical-4ea9afbe2.csv\""
               "href=\"wpo-machine-bd587c65c.csv\""
