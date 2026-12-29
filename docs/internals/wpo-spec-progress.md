@@ -197,6 +197,11 @@ cmp ../join-run/combined.csv ../join-recheck.csv
 exporter verifies the retained sources, generated C, binaries and sample
 hashes, command sequence and probe totals. Probe columns repeat one
 capture's totals across the 12 rows; do not sum them.
+The [AI-run comparison](../benchmarks.md#scalar-fields-at-a-branch-join)
+at `8eca59d9a` is retained under `Benchmark-results/bender-joins-8eca59d9a.zip`
+(SHA-256 `dafc8f1176f41d53ed8fbcae527e64c58a89b3c35c6ba1dea31cbee9e498269b`).
+The archived sources, binaries, disassembly excerpts and receipts yielded
+the same CSV after extraction.
 
 The standalone arms use `early-tier` and the same original source. The VM threshold
 prevents installation and the machine threshold installs before timing.

@@ -765,6 +765,41 @@ with Apple Clang, Python 3 and interpreter interrupts enabled:
 python3 -B test/wpo-spec-clean.py --finite-index --measure --out ../finite-run
 ```
 
+## Scalar fields at a branch join
+
+The AI-run comparison at `8eca59d9a` used Apple Silicon and Apple Clang.
+Each call chooses one of two numeric pairs and subtracts the second
+field from the first. Both fields are computed on the taken path.
+The guarded implementation carries the numbers through the join and
+skips one tuple allocation. Both comparisons below timed 12 alternating
+pairs of batches, with 20,000 calls and checksum `200040000` per batch.
+
+| Caller | Control median | Guarded median | Guarded wins |
+|---|---:|---:|---:|
+| Existing AOT executor, pair joins off/on | 2.1545 ms | 1.3070 ms | 12/12 |
+| Standalone tier, VM/machine C | 3.6035 ms | 6.8555 ms | 0/12 |
+
+The linked path cut elapsed time by **39.3%**. Both images enabled
+machine planning and set the leaf threshold to zero to select an executor
+without training. Each launch warmed up with a separate batch. The timed
+images disabled telemetry. A separate probe recorded 20,000 hits per arm
+of the branch across warmup and measurement, with 460,000 retired operations.
+The original `ret` remained outside these counts. Forced fallback retired
+zero operations, and an interior breakpoint stopped at the tuple constructor.
+
+The standalone path took **90.2% longer** despite 240,000 native hits
+and zero misses. It includes tier lookup and dispatch. A separate strict
+C99 control took **0.0295 ms** per batch of indirect calls. It has no
+managed frames or fallback checks and was timed independently. ARM64
+disassembly shows 10 instructions in `_pair_join`, 56 in the linked
+`_machine_fn_1` and 158 in its `_nx_join_1` adapter, including descriptor,
+stack, collection and FP checks across the entry path. These are static
+counts. This small test does not establish an application speedup.
+
+[Download the 12 blocks](../bench/results/wpo-joins-8eca59d9a.csv).
+The probe totals repeat across rows. The [rerun instructions](internals/wpo-spec-progress.md#scalar-fields-at-branch-joins)
+include the offline checks. The experiment stays off by default.
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**

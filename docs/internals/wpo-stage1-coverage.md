@@ -71,6 +71,10 @@ for numeric diamonds. A hit eliminates one tuple on the taken path.
 The AOT executor commits only the result and returns to the original
 `ret`. The VM fallback still allocates, and general allocation
 elimination remains open.
+The [paired execution check](../benchmarks.md#scalar-fields-at-a-branch-join)
+at `8eca59d9a` won all 12 linked pairs and lost all 12 standalone pairs.
+It used an explicit zero leaf threshold and does not establish production
+selection frequency.
 
 The [controlled local-slot comparison](../benchmarks.md#keeping-loop-slots-in-c-locals)
 at `507d264e5` measured faster execution with up to 64 local slots in
