@@ -48,6 +48,10 @@ extern "C" {
 /* Use the same entry symbol. A runtime that predates the view refuses this
  * request on version mismatch before reading or writing the context. */
 #define BENDER_NATIVE_FRAME_GC_VERSION (BENDER_NATIVE_FRAME_VERSION | 0x80000000u)
+/* GC view for an executor that makes no light calls and cannot run under
+ * profiling. Entry checks the VM's execution guards independently of the
+ * continuation switch. The layout and the meaning of okp are unchanged. */
+#define BENDER_NATIVE_FRAME_LOCAL_GC_VERSION (BENDER_NATIVE_FRAME_VERSION | 0xC0000000u)
 BENDER_API uint32_t bender_native_frame_version(void);
 
 /* One depth constant for every platform (decision recorded in the design

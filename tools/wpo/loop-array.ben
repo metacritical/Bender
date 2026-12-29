@@ -10,6 +10,7 @@
 #include <bender-native-helper.h>
 #include <float.h>
 #include <fenv.h>
+#include <math.h>
 #if BENDER_NATIVE_ALLOC_ABI != 2u
 #error Regenerate WPO loop arrays: native allocation ABI changed
 #endif
@@ -20,6 +21,18 @@
 #if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC push_options
 #pragma GCC optimize ("fp-contract=off", "rounding-math", "trapping-math")
+#endif
+
+#ifndef BENDER_NATIVE_TELEMETRY
+#define BENDER_NATIVE_TELEMETRY 1
+#endif
+#if BENDER_NATIVE_TELEMETRY
+#define NX_LOOP_ARRAY_COUNTER BENDER_THREAD_LOCAL uint64_t
+#define NX_LOOP_ARRAY_TELEMETRY(...) __VA_ARGS__
+#else
+/* The shared stats accessor still names these counters. */
+#define NX_LOOP_ARRAY_COUNTER const uint64_t
+#define NX_LOOP_ARRAY_TELEMETRY(...)
 #endif
 
 static int nx_loop_array_gc_room(const NfCtx *cx) {
@@ -86,7 +99,7 @@ static inline int nx_loop_array_finite_input(Bender value) {
   (def dst (when-let [id (first defs)] (slot id)))
   (def arith (proof/arithmetic op))
   (def cmp (proof/comparison op))
-  (defn tick [] (out "  ++steps;"))
+  (defn tick [] (out "  NX_LOOP_ARRAY_TELEMETRY(++steps;)"))
   (cond
     (= op 'noop) nil
     (= op 'mkarr)
@@ -94,11 +107,11 @@ static inline int nx_loop_array_finite_input(Bender value) {
         (out "  " dst " = bender_wrap_nil();")
         (tick))
     (= k (plan :latch))
-    (do (out "  ++" tag "_edges;")
+    (do (out "  NX_LOOP_ARRAY_TELEMETRY(++" tag "_edges;)")
         (out "  if (bender_native_poll(1)) {")
         (out "    bender_native_set_pc(f, d->bytecode + " k ");")
         (emit-recovery out ((plan :before) k) true (plan :width))
-        (out "    *pc = d->bytecode + " k "; " tag "_ops += steps;")
+         (out "    *pc = d->bytecode + " k "; NX_LOOP_ARRAY_TELEMETRY(" tag "_ops += steps;)")
         (out "    return BENDER_NATIVE_INTERRUPT;")
         (out "  }")
         (tick)
@@ -110,7 +123,7 @@ static inline int nx_loop_array_finite_input(Bender value) {
         (out "  if (" (string/format (branch-tests op) (slot (uses 0))) ") goto L" (edges 1) ";"))
     (or (= op 'ret) (= op 'retn))
     (do (out "  if (commit) bender_native_set_pc(f, commit);")
-        (out "  *pc = d->bytecode + " k "; " tag "_ops += steps;")
+         (out "  *pc = d->bytecode + " k "; NX_LOOP_ARRAY_TELEMETRY(" tag "_ops += steps;)")
         (out "  return BENDER_NATIVE_VM;"))
     (get-in plan [:pushes k])
     (do (eachp [offset id] uses
@@ -131,8 +144,8 @@ static inline int nx_loop_array_finite_input(Bender value) {
             (out "    if (!isfinite(result)) {")
             (out "      if (commit) bender_native_set_pc(f, commit);")
             (emit-recovery out ((plan :after) k) (> k (plan :birth)) (plan :width))
-            (out "      *pc = d->bytecode + " (+ k 1) "; " tag "_ops += steps;")
-            (out "      ++" tag "_fallbacks; ++" tag "_vmexits;")
+             (out "      *pc = d->bytecode + " (+ k 1) ";")
+             (out "      NX_LOOP_ARRAY_TELEMETRY(" tag "_ops += steps; ++" tag "_fallbacks; ++" tag "_vmexits;)")
             (out "      return BENDER_NATIVE_VM;")
             (out "    } }"))))
     (or (= op 'len) (get (plan :accesses) k))
@@ -159,7 +172,7 @@ static inline int nx_loop_array_finite_input(Bender value) {
 
 (defn- emit-one [out id d plan]
   (def tag (string "nx_" id))
-  (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
+  (out "static NX_LOOP_ARRAY_COUNTER " tag "_entries, " tag "_edges, " tag "_fallbacks, "
        tag "_ops, " tag "_vmexits, " tag "_conts;")
   (out "static const uint32_t " tag "_words[] = {" (string/join (map string (d :bytecode-words)) ",") "};")
   (out "static const BenderNativeConstant " tag "_constants[] = {")
@@ -173,11 +186,10 @@ static inline int nx_loop_array_finite_input(Bender value) {
   (out "#else")
   (out "  typedef volatile double nx_loop_array_f64;")
   (out "#endif")
-  (out "  ++" tag "_entries;")
+  (out "  NX_LOOP_ARRAY_TELEMETRY(++" tag "_entries;)")
   (out "  NfCtx ctx;")
   (out "  if (*pc != d->bytecode || !bender_native_strip_call_ok(f, " (plan :width) ", 0) ||")
-  (out "      !bender_native_frame_enter(&ctx, f, BENDER_NATIVE_FRAME_GC_VERSION, (uint32_t)sizeof(ctx)) ||")
-  (out "      !*ctx.okp || *ctx.profilep ||")
+  (out "      !bender_native_frame_enter(&ctx, f, BENDER_NATIVE_FRAME_LOCAL_GC_VERSION, (uint32_t)sizeof(ctx)) ||")
   (out "      (int64_t) f->stacktop + " (plan :width) " >= INT32_MAX ||")
   (out "      (int64_t) f->stacktop + " (plan :width) " > f->capacity ||")
   (out "      !nx_loop_array_gc_room(&ctx)) goto refuse;")
@@ -189,7 +201,7 @@ static inline int nx_loop_array_finite_input(Bender value) {
     (out "  if (!nx_loop_array_finite_input(" (slot arg) ")) goto refuse;"))
   (out "  Bender fields[" (plan :width) "];")
   (out "  uint32_t *commit = NULL;")
-  (out "  uint64_t steps = 0;")
+  (out "  NX_LOOP_ARRAY_TELEMETRY(uint64_t steps = 0;)")
   (def labels @{})
   (each {:op op :successors edges} (plan :rows)
     (when (= 'jmp op) (put labels (edges 0) true))
@@ -198,7 +210,7 @@ static inline int nx_loop_array_finite_input(Bender value) {
     (when (labels (row :pc)) (out "L" (row :pc) ":;"))
     (emit-row out tag plan row))
   (out "refuse:")
-  (out "  ++" tag "_fallbacks; ++" tag "_vmexits;")
+  (out "  NX_LOOP_ARRAY_TELEMETRY(++" tag "_fallbacks; ++" tag "_vmexits;)")
   (out "  return BENDER_NATIVE_VM;")
   (out "}")
   (out "static const BenderNativeCode " tag "_code = {" tag ", " tag "_words, "
@@ -244,4 +256,6 @@ static inline int nx_loop_array_finite_input(Bender value) {
         (def d (get-in defs [id :d]))
         (emit-one out id d (get-in selected [:plans id]))
         (print "native-executor " id " " (d :name) " loop-array"))
+      (out "#undef NX_LOOP_ARRAY_TELEMETRY")
+      (out "#undef NX_LOOP_ARRAY_COUNTER")
       (out gen/postamble))))

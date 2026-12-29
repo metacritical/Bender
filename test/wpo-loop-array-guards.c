@@ -53,6 +53,28 @@ static void guards(BenderFunction *fn) {
     f->capacity = f->stacktop;
     expect_refusal(f, fn->def);
     f->capacity = capacity;
+
+    int native_gate = bender_vm.native_gate;
+    assert(native_gate && !bender_native_force_deopt);
+    bender_vm.native_gate = 0;
+    expect_refusal(f, fn->def);
+    bender_vm.native_gate = native_gate;
+
+    bender_native_force_deopt = 1;
+    expect_refusal(f, fn->def);
+    bender_native_force_deopt = 0;
+
+    assert(!bender_vm.native_traced && !bender_vm.native_code_mutated && !bender_vm.profile_table);
+    bender_vm.native_traced = 1;
+    expect_refusal(f, fn->def);
+    bender_vm.native_traced = 0;
+    bender_vm.native_code_mutated = 1;
+    expect_refusal(f, fn->def);
+    bender_vm.native_code_mutated = 0;
+    bender_vm.profile_table = bender_table(0);
+    expect_refusal(f, fn->def);
+    bender_vm.profile_table = NULL;
+
     bender_vm.fiber = NULL;
     bender_gcunroot(bender_wrap_fiber(f));
 }
@@ -69,7 +91,11 @@ static void overflow(BenderFunction *fn) {
     assert(store < end && store > d->bytecode + 2);
     uint32_t *pc = d->bytecode;
     uint64_t allocations = bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS);
+    assert(bender_vm.native_continuation);
+    bender_vm.native_continuation = 0;
     assert(LOOP_ARRAY_DOUBLE_CODE.execute(f, d, &pc) == BENDER_NATIVE_VM);
+    assert(!bender_vm.native_calls_ok);
+    bender_vm.native_continuation = 1;
     assert(pc == store && bender_fiber_frame(f)->pc == store - 2);
     Bender *slots = f->data + f->frame;
     Bender a = slots[(*store >> 8) & 0xFF], pending = slots[(*store >> 16) & 0xFF];
@@ -122,7 +148,9 @@ static void interrupt(BenderFunction *fn) {
     uint64_t allocations = bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS);
     assert(bender_continue(native, bender_wrap_nil(), &b) == BENDER_SIGNAL_INTERRUPT);
     assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS) == allocations + 1);
+#if BENDER_NATIVE_TELEMETRY
     assert(LOOP_ARRAY_OPS > 0 && LOOP_ARRAY_EDGES == 2);
+#endif
     assert(bender_vm.quantum_remaining == 0 && bender_equals(a, b));
     compare_pause(vm, native);
 
@@ -135,6 +163,16 @@ static void interrupt(BenderFunction *fn) {
     assert(bender_equals(a, b) && bender_unwrap_number(b) == -5);
     bender_gcunroot(bender_wrap_fiber(vm));
     bender_gcunroot(bender_wrap_fiber(native));
+}
+#endif
+
+#if !BENDER_NATIVE_TELEMETRY
+static void expect_zero_counters(int32_t id) {
+    Bender arg = bender_wrap_integer(id);
+    BenderTuple counters = bender_unwrap_tuple(cfun_executor_stats(1, &arg));
+    assert(bender_tuple_length(counters) == 6);
+    for (int i = 0; i < 6; ++i)
+        assert(bender_unwrap_number(counters[i]) == 0);
 }
 #endif
 
@@ -157,7 +195,11 @@ int main(void) {
 #ifndef BENDER_NO_INTERPRETER_INTERRUPT
     interrupt(fn);
 #endif
+#if !BENDER_NATIVE_TELEMETRY
+    expect_zero_counters(LOOP_ARRAY_ID);
+    expect_zero_counters(LOOP_ARRAY_DOUBLE_ID);
+#endif
     bender_deinit();
-    puts("loop array: entry refusals and original interrupt frames agree");
+    puts("loop array: entry refusals, continuation-off recovery and original interrupt frames agree");
     return 0;
 }

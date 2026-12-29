@@ -45,9 +45,10 @@ diff -u "$root/expected" "$root/selected"
 for workload in fast recover; do
     env BENDER_NATIVE_EXECUTORS=0 "$bender" --no-jit "$fixture" "$workload" \
         >"$root/vm.$workload.out" 2>"$root/vm.$workload.err" </dev/null
-    for lane in off on forced verified; do
+    for lane in off on nochain forced verified; do
         mode=$lane
         case "$lane" in
+            nochain) mode=on; set -- BENDER_NATIVE_NO_CONTINUATION=1 ;;
             forced) mode=on; set -- BENDER_NATIVE_FORCE_DEOPT=1 ;;
             verified) mode=on; set -- BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 ;;
             *) set -- ;;
@@ -64,12 +65,17 @@ done
 id=$(awk '$2 == "wpo-loop-array-carry" {print $1}' "$root/on/image-native/native-executors.txt")
 double_id=$(awk '$2 == "wpo-loop-array-double" {print $1}' "$root/on/image-native/native-executors.txt")
 test -n "$id" && test -n "$double_id"
-"${CC:-cc}" -std=c99 -O2 -ffp-contract=off -fno-fast-math -UNDEBUG \
-    -Ibuild -Isrc/include -Isrc/conf -iquote src/core -I"$root/on/image-native" \
-    -DLOOP_ARRAY_CODE="nx_${id}_code" -DLOOP_ARRAY_OPS="nx_${id}_ops" -DLOOP_ARRAY_EDGES="nx_${id}_edges" \
-    -DLOOP_ARRAY_DOUBLE_CODE="nx_${double_id}_code" \
-    test/wpo-loop-array-guards.c build/libbender.a ${WPO_LOOP_ARRAY_CLIBS:--lm -ldl -lpthread} -o "$root/guards"
-"$root/guards"
+# Use the same generated file with telemetry on and with the release C flag.
+# The runtime library keeps its own counters on to verify recovery allocations.
+for telemetry in 1 0; do
+    "${CC:-cc}" -std=c99 -O2 -ffp-contract=off -fno-fast-math -UNDEBUG \
+        -Ibuild -Isrc/include -Isrc/conf -iquote src/core -I"$root/on/image-native" \
+        -DBENDER_NATIVE_TELEMETRY="$telemetry" -DLOOP_ARRAY_ID="$id" -DLOOP_ARRAY_DOUBLE_ID="$double_id" \
+        -DLOOP_ARRAY_CODE="nx_${id}_code" -DLOOP_ARRAY_OPS="nx_${id}_ops" -DLOOP_ARRAY_EDGES="nx_${id}_edges" \
+        -DLOOP_ARRAY_DOUBLE_CODE="nx_${double_id}_code" \
+        test/wpo-loop-array-guards.c build/libbender.a ${WPO_LOOP_ARRAY_CLIBS:--lm -ldl -lpthread} -o "$root/guards-$telemetry"
+    "$root/guards-$telemetry"
+done
 
 python3 - "$root" <<'PY'
 import json
@@ -86,7 +92,7 @@ def ops(lane, workload="fast"):
 
 for name, steps in (("wpo-loop-array-carry", 13462), ("wpo-loop-array-double", 4171)):
     # Exact retired words from both arms, zero trips, and full recurrence.
-    assert ops("on")[name] == ops("verified")[name] == steps
+    assert ops("on")[name] == ops("nochain")[name] == ops("verified")[name] == steps
     assert steps != ops("forced").get(name, 0)
 
 def allocations(lane):

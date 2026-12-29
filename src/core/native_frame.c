@@ -26,12 +26,8 @@ BENDER_API uint32_t bender_native_frame_version(void) {
     return BENDER_NATIVE_FRAME_VERSION;
 }
 
-void bender_native_calls_refresh(void) {
-    BenderVM *vm = &bender_vm;
-    uint32_t ok = 1;
-    if (!vm->native_continuation || !vm->native_gate) ok = 0;
-    /* P10 Phase C: profiling no longer steps light calls aside; light
-     * frames record at their IEP entry/returns while profiling. */
+static uint32_t native_frame_refresh(BenderVM *vm) {
+    uint32_t ok = vm->native_gate != 0;
     /* The forced-deoptimization differential (BENDER_NATIVE_FORCE_DEOPT) turns
      * every identity-guarded fast path off, light calls included. */
     if (bender_native_force_deopt) ok = 0;
@@ -39,10 +35,14 @@ void bender_native_calls_refresh(void) {
 #ifdef NV2_FRAME_ENABLED
     if (NV2_FRAME_ENABLED()) ok = 0;
 #endif
-    vm->native_calls_ok = ok;
-    /* P10 Phase C: generated-code-visible profiling word (independent of
-     * the step-aside computation above, which is unchanged in step 1). */
+    vm->native_calls_ok = ok && vm->native_continuation;
+    /* P10 Phase C: light frames record at IEP entry and return while profiling. */
     vm->native_profile_on = (NULL != vm->profile_table) ? 1u : 0u;
+    return ok;
+}
+
+void bender_native_calls_refresh(void) {
+    native_frame_refresh(&bender_vm);
 }
 
 void bender_native_calls_traced(int delta) {
@@ -65,11 +65,13 @@ BENDER_API int bender_native_frame_enter(NfCtx *cx, BenderFiber *f, uint32_t ver
                                          uint32_t size) {
     /* Generated code compiled against another layout of the frame ABI fails
      * closed: the entry declines and the VM runs the function. */
-    if ((version != BENDER_NATIVE_FRAME_VERSION && version != BENDER_NATIVE_FRAME_GC_VERSION) ||
+    int local_gc = version == BENDER_NATIVE_FRAME_LOCAL_GC_VERSION;
+    if ((!local_gc && version != BENDER_NATIVE_FRAME_VERSION && version != BENDER_NATIVE_FRAME_GC_VERSION) ||
             size != (uint32_t) sizeof(NfCtx)) return 0;
     BenderVM *vm = &bender_vm;
+    uint32_t execution_ok = native_frame_refresh(vm);
+    if (local_gc && (!execution_ok || vm->native_profile_on)) return 0;
     BenderNativePollCache init = BENDER_NATIVE_POLL_CACHE_INIT;
-    bender_native_calls_refresh();
     cx->f = f;
     cx->vm = vm;
     cx->okp = &vm->native_calls_ok;
@@ -85,7 +87,7 @@ BENDER_API int bender_native_frame_enter(NfCtx *cx, BenderFiber *f, uint32_t ver
     cx->gc.next_collection = NULL;
 #if !BENDER_GC_PRESSURE_ORACLE
     /* The view stores addresses, never a snapshot of counts or thresholds. */
-    if (version == BENDER_NATIVE_FRAME_GC_VERSION) {
+    if (local_gc || version == BENDER_NATIVE_FRAME_GC_VERSION) {
         cx->gc = (NfGcView) {
             .next_collection = &vm->next_collection,
             .gc_interval = &vm->gc_interval,
