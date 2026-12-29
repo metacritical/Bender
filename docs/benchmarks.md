@@ -615,7 +615,11 @@ inside unboxed loop strips. Mandelbrot recorded 143,983,750 `helper_ops`
 events in `mandel-iter` and zero `strip_ops`. The helper events count
 arithmetic attempts at original bytecode sites, including work in helper
 invocations that may later fall back; they do not count completed helper
-calls. The off arm recorded neither kind of event.
+calls. The off arm recorded neither kind of event. This early revision
+also permitted the C compiler to discard helper arithmetic whose result
+was overwritten before use. Output checks alone could not detect a
+missing floating-point exception flag. Later revisions explicitly retain
+the operations and count successful helper returns separately.
 
 With eight pairs per workload on one host and process medians of about
 19–61 ms, the small differences do not establish a repeatable speedup.

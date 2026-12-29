@@ -418,9 +418,13 @@ zero. `machine_recoveries` uses the original interrupted jump PC and is
 counted separately from return hits; `span_hits` and `span_misses` use
 the span's first PC. `strip_ops` and `helper_ops` count arithmetic
 executed at individual original PCs. A helper can subsequently refuse
-and replay, so its count includes speculative work. Both raw paths use
-the host C compiler for register allocation. Check `dropped` and `truncated` before using the
-counts. See the [linked checks and panel results](internals/wpo-progress.md#linked-stage-1-aot-machine-execution).
+and replay, so its count includes speculative work. `helper_returns`
+counts successful helper returns after at least one such run, at the
+helper's return or tail-call PC. A caller can still decline later.
+Both raw paths use the host C compiler for register allocation. Check
+`dropped` and `truncated` before using the counts. See the
+[linked loop comparisons](benchmarks.md#stage-1-linked-aot-loops) and
+[application measurements](benchmarks.md#machine-strips-and-helpers-on-applications).
 
 ### Compiling generated C in parallel
 

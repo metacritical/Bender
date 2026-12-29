@@ -4,9 +4,27 @@
 (import ./aot-machine-span :as span)
 (import ./early-machine-c-check :as check)
 (import ./early-machine-contract :as contract)
-(import ../native-exact-divide :as exact)
 
 (def- need contract/need)
+
+(def- ops {:mul "mul" :add "add" :sub "sub" :div "div"})
+
+(defn- arithmetic [out op name lhs rhs]
+  # Even a dead destination must set sticky flags. Pin source order and
+  # prevent constant folding, contraction and deletion under nontrapping
+  # host flags. Other targets retain the ordinary helper translation.
+  (def mnemonic (ops op))
+  (need mnemonic :helper-op)
+  (out "#if defined(__aarch64__)")
+  (out "      double " name "; __asm__ volatile(\"f" mnemonic " %d0, %d1, %d2\""
+       " : \"=w\"(" name ") : \"w\"(" lhs "), \"w\"(" rhs "));")
+  (out "#elif defined(__AVX__)")
+  (out "      double " name "; __asm__ volatile(\"v" mnemonic "sd %2, %1, %0\""
+       " : \"=x\"(" name ") : \"x\"(" lhs "), \"x\"(" rhs "));")
+  (out "#else")
+  (out "      double " name " = " lhs "; __asm__ volatile(\"" mnemonic "sd %1, %0\""
+       " : \"+x\"(" name ") : \"x\"(" rhs "));")
+  (out "#endif"))
 
 (defn- emit [block states targets sites]
   (def {:start start :end end} block)
@@ -35,12 +53,7 @@
           (def [lhs rhs] (map |(names ($ :id)) (ins :uses)))
           (def operator (check/arithmetic op))
           (need (and operator lhs rhs) :helper-arithmetic)
-          # Retain operand order and the same opaque literal treatment as
-          # the enclosing helper, including signed zeros and NaN payloads.
-          (def expression (if (= 1 (length (row :uses)))
-                            (string lhs " " operator " " rhs)
-                            (exact/ordered operator lhs rhs)))
-          (out "      double " name " = " expression ";")))
+          (arithmetic out op name lhs rhs)))
       (put names id name)
       (out "      (void)" name ";")
       # Inline immediates share the original arithmetic PC. A standalone
@@ -53,6 +66,7 @@
   (each [slot id] (block :outputs)
     (need (names id) :helper-write)
     (out "      hx" slot " = " (names id) "; hr" slot " = bender_wrap_number(hx" slot ");"))
+  (when sites (out "      nxmh_ran_ = 1;"))
   (out "    }")
   (string text))
 
