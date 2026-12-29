@@ -79,6 +79,9 @@ class NativePeerCoverage(unittest.TestCase):
             (out / 'manifest.json').write_text(json.dumps(manifest))
             with (patch.object(game, 'command', side_effect=lambda _r, _m, _c, arm, _s: ([arm], {})),
                   patch.object(game, 'PairSampler') as sampler,
+                  # The synthetic launches have no host load. Windows Python
+                  # also lacks this POSIX API. Leave real measurements alone.
+                  patch.object(game.os, 'getloadavg', create=True, return_value=(0., 0., 0.)),
                   patch.object(game.t, 'run', side_effect=launch),
                   contextlib.redirect_stdout(io.StringIO())):
                 sampler.return_value.finish.return_value = []
