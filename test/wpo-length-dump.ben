@@ -1,4 +1,4 @@
-# AI-authored VM collector and dump regression, independent of WPO admission.
+# AI-authored linked VM dump regression: make NATIVE_EXECUTORS=1 test-wpo-profile-v2
 (import ./helper :prefix "" :exit true)
 (start-suite)
 

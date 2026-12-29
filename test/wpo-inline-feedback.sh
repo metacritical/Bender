@@ -11,7 +11,7 @@ export XDG_CACHE_HOME="$root/cache" BENDER_JIT=off BENDER_AUTO_PGO_MIN_CALLS=1
 export BENDER_WPO_BUDGET=24 BENDER_WPO_INCREMENTAL=0 BENDER_NATIVE_S1A=1
 export BENDER_WPO_SITES=1
 unset BENDER_NO_PROFILE BENDER_AUTO_PGO BENDER_PROFILE BENDER_PROFILE_OUT
-unset BENDER_NATIVE_FORCE_DEOPT BENDER_NATIVE_NO_CONTINUATION BENDER_WPO_TRAIN_VM
+unset BENDER_NATIVE_FORCE_DEOPT BENDER_NATIVE_NO_CONTINUATION BENDER_WPO_TRAIN_VM BENDER_WPO_NOTES
 cd "$root"
 trap 'if [ "$?" -eq 0 ]; then rm -rf "$root"; else echo "inspect $root" >&2; fi' EXIT
 build() {
@@ -46,6 +46,12 @@ for n in 128 384; do
     grep -q "if ($stem(bender_unwrap_function(nxcallee_)->def" app-native/native.c
     grep -q 'bender_native_inline_ok(f, nxcallee_, &nx_' app-native/native.c
     pc=$(awk '/^wpo-inline / { print $3 }' "$n.log")
+    cp app-native/native.c plain.c
+    (export BENDER_WPO_NOTES=1; build) >notes.log 2>&1
+    cmp plain.c app-native/native.c
+    grep -q "function=\"inline-driver\" .*pc=$pc .*kind=ranked-inline decision=selected: callee slot .*observed target \"$winner\"" notes.log
+    grep -q 'function="inline-driver" .*kind=ranked-inline decision=budget: .*growth units' notes.log
+    if grep -q 'kind=ranked-inline' "$n.log"; then exit 1; fi
     oracle 197 unseen >expected
     for enabled in 1 0; do
         BENDER_NO_PROFILE=1 BENDER_NATIVE_S1A=$enabled ./app --work-profile work.json 197 unseen >actual

@@ -11,6 +11,7 @@ bench-wpo-nest: $(NATIVE_TEST_RUNTIME)
 WPO_TOOLS=tools/wpo/driver.ben tools/wpo/report.ben tools/wpo/cfg.ben tools/wpo/ssa.ben tools/wpo/identity.ben
 WPO_TOOLS+=tools/wpo/build-profile.ben
 WPO_TOOLS+=tools/wpo/notes.ben
+WPO_TOOLS+=tools/wpo/profile-notes.ben
 
 .PHONY: test-wpo-notes
 test-wpo-notes: $(NATIVE_TEST_RUNTIME)
@@ -378,7 +379,9 @@ test-wpo-read-feedback: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/wpo-read-feedback.py
 
 .PHONY: test-wpo-profile-v2
-test-wpo-profile-v2: $(NATIVE_TEST_RUNTIME)
+test-wpo-profile-v2: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+	CC='$(HOSTCC)' BENDER_TEST_RUNTIME="$(BENDER_STATIC_LIBRARY)" BENDER_GC_VERIFY=1 \
+	  $(BENDER_TARGET) --no-jit test/wpo-length-dump.ben
 	CC='$(HOSTCC)' sh test/wpo-profile-v2.sh
 
 test-wpo-feedback: $(NATIVE_TEST_RUNTIME)
