@@ -117,6 +117,7 @@ For the AI-authored matched comparison on the same clean build, run:
 
 ```sh
 make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 bench-wpo-jit-modes ARGS="--out ../jit-modes"
+python3 -B bench/wpo_jit_report.py ../jit-modes/results.json ../jit-modes.csv
 ```
 
 Use a fresh output directory. The runner trains on smaller inputs,

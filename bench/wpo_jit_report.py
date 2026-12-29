@@ -1,0 +1,77 @@
+"""AI-authored offline validation and CSV export for wpo_jit_modes.py."""
+import argparse
+import csv
+import json
+from pathlib import Path
+import re
+import statistics
+
+
+MODES = ("vm", "vm+jit", "vm+jit+pgo", "native+wpo", "native+wpo+pgo", "native+wpo+pgo+jit")
+HEADER = ("revision", "case", "layout", "args", "block", "position", "mode", "elapsed_ms",
+          "unscored_reason", "native_observations", "native_probe_entries", "jit_probe_entries",
+          "jit_probe_compiled", "jit_probe_compile_ns", "jit_warmup_matches")
+
+
+def rows(report):
+    rev = report["revision"]
+    if (not report.get("verified") or not report["cases"]
+            or not rev.startswith(report["compiler"].rsplit("-", 1)[-1])
+            or not re.fullmatch("[a-f0-9]{40}", rev)):
+        raise ValueError("incomplete run or inconsistent revision")
+    for workload, case in report["cases"].items():
+        builds = case["builds"]
+        if builds["cold"]["accepted"] or builds["static"]["accepted"]:
+            raise ValueError(f"{workload}: unexpected profile on cold build")
+        if set(case["panels"]) != ({"array", "f32", "f64"} if workload == "update" else {workload}):
+            raise ValueError(f"{workload}: missing panel")
+        for layout, data in case["panels"].items():
+            blocks = data["blocks_ms"]
+            if not blocks or len(blocks) % 6:
+                raise ValueError(f"{layout}: incomplete launch orders")
+            for i, block in enumerate(blocks):
+                if list(block) != [MODES[(i + x) % 6] for x in (0, 1, 5, 2, 4, 3)]:
+                    raise ValueError(f"{layout}: order mismatch in block {i + 1}")
+            for mode in MODES:
+                times = [b[mode] for b in blocks]
+                if (not all(0 < t < float("inf") for t in times)
+                        or statistics.median(times) != data["diagnostic_ms"][mode]):
+                    raise ValueError(f"{layout}/{mode}: timing mismatch")
+                label = "vm" if mode.startswith("vm") else "static" if mode == "native+wpo" else "trained"
+                evidence = builds[label]["accepted"]
+                native = "" if label == "vm" else data["work"][label]["native_entries"]
+                jit = data["probes"][mode] if "+jit" in mode else {}
+                if "+jit" in mode and "+pgo" in mode:
+                    if (jit["records"] != builds[label]["records"]
+                            or (jit["matches"] and not jit["records"])):
+                        raise ValueError(f"{layout}/{mode}: inconsistent warmup feedback")
+                scored = (native != 0 and (label != "trained" or evidence > 0)
+                          and ("+jit" not in mode or (jit["entries"] > 0 and jit["compiled"] > 0))
+                          and (mode != "vm+jit+pgo" or jit["matches"] > 0))
+                reason = data["unscored"].get(mode, "")
+                if (bool(reason) == scored or (mode in data["median_ms"]) != scored
+                        or (scored and data["median_ms"][mode] != statistics.median(times))):
+                    raise ValueError(f"{layout}/{mode}: inconsistent scoring")
+                for i, ms in enumerate(times):
+                    yield (rev, workload, layout if workload == "update" else "",
+                           " ".join(data["args"]) or "stdin:" + str(max(map(int, case["stdin"]))),
+                           i + 1, list(blocks[i]).index(mode) + 1, mode, f"{ms:.6f}", reason,
+                           evidence if label == "trained" else "", native, jit.get("entries", ""),
+                           jit.get("compiled", ""), jit.get("compile-ns", ""), jit.get("matches", ""))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("report", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    samples = list(rows(json.loads(args.report.read_text())))
+    with args.output.open("x", newline="") as dest:
+        writer = csv.writer(dest, lineterminator="\n")
+        writer.writerow(HEADER)
+        writer.writerows(samples)
+    print(f"Verified {len(samples)} launches, {sum(bool(r[8]) for r in samples)} diagnostic only")
+
+
+if __name__ == "__main__":
+    main()
