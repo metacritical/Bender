@@ -31,6 +31,8 @@ make clean
 make -j6 NATIVE_EXECUTORS=1 all
 make NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--out ../range-guards"
 make NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--shift --out ../range-shift"
+make NATIVE_EXECUTORS=1 test-wpo-range-decode
+make NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--decode --out ../range-decode"
 ```
 
 The `--shift` experiment requires `b55be46cc` in Git history. Both arms
@@ -40,6 +42,18 @@ the body of the emitted binary64 helper changes, then times the original
 mask against the single-shift implementation. Run the boundary and FP
 status checks with `build/bender --no-jit test/suite-native-spec-integral.ben`
 on native macOS or Linux ARM64 or x86-64 with Clang or GCC.
+
+The AI-authored `--decode` comparison uses the current emitter for both
+arms. `BENDER_WPO_RANGE_DECODE=1` compares singleton integer ranges by
+their binary64 bits when negative zero is excluded. For other ranges
+it checks the exponent and fractional bits and produces the signed
+integer directly. Both paths keep the original double. The switch
+defaults off and `--no-wpo` clears it. The runner verifies the emitted
+bounds, zero policy and output slots, then relinks each timed source
+with separate counters. The small inputs must exercise speculation and
+agree on active, refused and generic counts before timing the large inputs.
+The linked differential also checks fractional inputs, interruption,
+recovery and FP status against the VM.
 
 Examples assume `bender` is on `PATH`. From a checkout substitute
 `./build/bender`. Use `bender --help` for the

@@ -11,7 +11,7 @@
   (array/push scratch-roots root)
   (def source (string root "/guard.c"))
   (def binary (string root "/guard.exe"))
-  (spit source (string "#include <stdint.h>\n" strip/spec-integral "\n" `
+  (spit source (string "#include <stdint.h>\n" strip/spec-integral "\n" strip/decode-helper "\n" `
 #include <fenv.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -22,12 +22,47 @@ static __attribute__((noinline)) int check_guard(double x) {
     return nxls_spec_integral_(x);
 }
 
+/* Same constant arguments as the emitted checks. Exercise both constant
+   propagation and the general decoder against a numeric oracle. */
+static __attribute__((noinline)) int decode(double x, int i, int64_t *out) {
+    switch (i) {
+        case 0: return nxls_decode_(x, 5, 5, 0, 5.0, out);
+        case 1: return nxls_decode_(x, 0, 0, 0, 0.0, out);
+        case 2: return nxls_decode_(x, 0, 0, 1, 0.0, out);
+        case 3: return nxls_decode_(x, 0, INT32_MAX, 0, 0.0, out);
+        case 4: return nxls_decode_(x, INT32_MIN, INT32_MAX, 1, -2147483648.0, out);
+        case 5: return nxls_decode_(x, -19, -3, 0, -19.0, out);
+        default: return nxls_decode_(x, -9007199254740991, 9007199254740991, 0,
+                                     -9007199254740991.0, out);
+    }
+}
+
+static int check_decode(double x, uint64_t bits, int integral, int flags) {
+    static const double bounds[][2] = {{5,5}, {0,0}, {0,0}, {0,2147483647},
+        {-2147483648,2147483647}, {-19,-3}, {-9007199254740991,9007199254740991}};
+    for (int i = 0; i < 7; i++) {
+        int64_t shadow = INT64_MIN;
+        int got = decode(x, i, &shadow);
+        int after = fetestexcept(FE_ALL_EXCEPT);
+        int ok = integral && x >= bounds[i][0] && x <= bounds[i][1] &&
+                 (bits != (UINT64_C(1) << 63) || i == 2 || i == 4);
+        int64_t want = ok ? (int64_t)x : INT64_MIN;
+        if (got != ok || shadow != want || after != flags) {
+            fprintf(stderr, "decoder %d: %016" PRIx64 " expected %d/%" PRId64
+                    ", got %d/%" PRId64 " flags %x/%x\n", i, bits, ok, want, got,
+                    shadow, (unsigned)flags, (unsigned)after);
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static int check(uint64_t bits, int expected, int flags) {
     double x;
     memcpy(&x, &bits, sizeof(x));
     int actual = check_guard(x);
     int after = fetestexcept(FE_ALL_EXCEPT);
-    if (actual == expected && after == flags) return 1;
+    if (actual == expected && after == flags) return check_decode(x, bits, expected, flags);
     fprintf(stderr, "%016" PRIx64 ": expected %d with flags %x, got %d with flags %x\n",
             bits, expected, (unsigned)flags, actual, (unsigned)after);
     return 0;
@@ -37,6 +72,13 @@ int main(void) {
     if (feclearexcept(FE_ALL_EXCEPT) || feraiseexcept(FE_DIVBYZERO)) return 1;
     int flags = fetestexcept(FE_ALL_EXCEPT);
     if (!(flags & FE_DIVBYZERO)) return 1;
+    const double edges[] = {-2147483649.0, -2147483648.0, -20, -19, -3, -2, 4, 5, 6,
+                            2147483646, 2147483647, 2147483648.0};
+    for (unsigned i = 0; i < sizeof(edges)/sizeof(edges[0]); ++i) {
+        uint64_t bits;
+        memcpy(&bits, &edges[i], sizeof(bits));
+        if (!check(bits, 1, flags)) return 1;
+    }
     for (unsigned sign = 0; sign < 2; ++sign) {
         for (unsigned exp = 0; exp < 2048; ++exp) {
             uint64_t base = ((uint64_t)sign << 63) | ((uint64_t)exp << 52);
@@ -55,7 +97,7 @@ int main(void) {
 }
 `))
   (def cc (os/getenv "CC" "cc"))
-  (def status (os/execute [cc "-std=c99" "-O2" "-fno-fast-math" source "-lm" "-o" binary] :p))
+  (def status (os/execute [cc "-std=c99" "-O2" "-fno-fast-math" "-ftrapping-math" source "-lm" "-o" binary] :p))
   (assert (zero? status) "emitted speculative integral guard compiles")
   (when (zero? status)
     (assert (zero? (os/execute [binary] :p)) "binary64 classification preserves FP status")))
