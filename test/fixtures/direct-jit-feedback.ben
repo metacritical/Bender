@@ -1,0 +1,12 @@
+# AI-authored: the same residual leaf on a hot training and a cold test run.
+(defn main [&]
+  (def f (asm '{:arity 1 :bytecode [(addim 0 0 1) (addim 0 0 1)
+                                    (addim 0 0 1) (addim 0 0 1)
+                                    (addim 0 0 1) (addim 0 0 1)
+                                    (addim 0 0 1) (addim 0 0 1) (ret 0)]}))
+  (def n (scan-number (in (dyn :args) 1)))
+  (def x (scan-number (in (dyn :args) 2)))
+  (var total 0)
+  (for i 0 n (+= total (f x)))
+  (assert (= total (* n (+ x 8))))
+  (print total))

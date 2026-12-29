@@ -78,6 +78,32 @@ recognizes only the guarded spectral-norm loop shape described in
 [Full execution contract](internals/auto-jit.md) ·
 [Matched timings](../bench/micro/desktop-jit/backend-screen.md)
 
+### Reusing JIT warmup observations
+
+The AI-authored macOS ARM64 experiment uses the direct launcher in a
+compiled image. Build it from a clean tree with Apple Clang and Python 3:
+
+```sh
+make clean
+make -j6 DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 all
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-direct-jit-feedback
+build/bender build bench/benchmarksgame/mandelbrot.ben --dev -o build/mandel
+BENDER_JIT_LOOPS=1 BENDER_JIT_TRAIN=1 build/mandel 200 > /dev/null 2> build/jit.log
+profile=$(sed -n 's/^jit-profile: //p' build/jit.log)
+BENDER_JIT_LOOPS=1 BENDER_JIT_REPORT=1 BENDER_JIT_PROFILE="$profile" build/mandel 600 > /dev/null
+```
+
+Training exports up to 32 published bytecode shapes on stderr. The same
+executable can compile a matching shape on its first qualifying entry.
+The record binds the Mach-O UUID, plan kind, slot count, arity where
+applicable, and all instruction words through the exit boundary. A changed
+UUID, malformed record, duplicate or truncated input invalidates the
+profile. An unmatched shape uses ordinary warmup. The launcher still checks
+the live bytecode, argument guards and poll state. A match counts a warmup
+decision; check `auto-jit` for actual compilation and entry counts. These
+observations are independent of native WPO profile ranking. A `--no-jit`
+image cannot consume them.
+
 Starting or resuming a fiber does not trigger this automatic tier. A fiber
 can call an eligible function through the usual dispatch and share its compiled
 code with other fibers. The function runs against the current fiber's frame.

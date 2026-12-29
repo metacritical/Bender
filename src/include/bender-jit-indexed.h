@@ -210,7 +210,7 @@ static int aj_indexed_loop(const uint32_t *w, unsigned slots, Bender *frame) {
     if (!count || !bender_native_poll_room_visible(&view, (int32_t)(3 * count - 1))) return 0;
     if (!p->run) {
         AJIndexedPlan *warm = aj_indexed_warm + id;
-        if (++warm->hot < AJ_HOT) return 0;
+        if (!aj_hot(++warm->hot, AJ_HOT, 3, slots, 0, AJ_INDEXED_DISTANCE, w)) return 0;
         unsigned empty = AJ_EMPTY;
         if (!__atomic_compare_exchange_n(aj_indexed_phase + id, &empty, AJ_BUILDING, 0,
                                          __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;

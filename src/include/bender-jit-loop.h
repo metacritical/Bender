@@ -9,6 +9,35 @@ static uint64_t aj_loop_entries, aj_loop_ops;
 #include <bender-jit-counted.h>
 #include <bender-jit-indexed.h>
 #endif
+#ifdef AJ_HAS_FEEDBACK
+static void aj_feedback_dump(void) {
+    if (aj_reporting)
+        fprintf(stderr, "jit-feedback: records=%u matches=%u rejected=%d\n",
+                aj_feedback_count, AJ_READ(aj_feedback_uses), aj_feedback_rejected);
+    if (!aj_feedback_training) return;
+    _Static_assert(AJ_SITES + AJ_COUNTED_SITES + AJ_INDEXED_SITES <= AJ_PROFILE_MAX,
+                   "size the feedback table for all published plans");
+    flockfile(stderr);
+    fprintf(stderr, "jit-profile: %s", aj_feedback_id);
+    for (unsigned i = 0; i < AJ_SITES; ++i) {
+        if (__atomic_load_n(aj_phase + i, __ATOMIC_ACQUIRE) != AJ_READY) continue;
+        const AJPlan *p = aj_plans + i;
+        aj_write_shape(p->loop, p->slots, p->arity, p->len, p->words);
+    }
+    for (unsigned i = 0; i < AJ_COUNTED_SITES; ++i) {
+        if (__atomic_load_n(aj_counted_phase + i, __ATOMIC_ACQUIRE) != AJ_READY) continue;
+        const AJCountedPlan *p = aj_counted_plans + i;
+        aj_write_shape(2, p->slots, 0, p->distance, p->words);
+    }
+    for (unsigned i = 0; i < AJ_INDEXED_SITES; ++i) {
+        if (__atomic_load_n(aj_indexed_phase + i, __ATOMIC_ACQUIRE) != AJ_READY) continue;
+        const AJIndexedPlan *p = aj_indexed_plans + i;
+        aj_write_shape(3, p->slots, 0, AJ_INDEXED_DISTANCE, p->words);
+    }
+    fputc('\n', stderr);
+    funlockfile(stderr);
+}
+#endif
 static void aj_loop_report(void) {
     fprintf(stderr, "direct-loop: entries=%llu ops=%llu\n",
             (unsigned long long)AJ_READ(aj_loop_entries), (unsigned long long)AJ_READ(aj_loop_ops));

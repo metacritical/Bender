@@ -89,6 +89,7 @@ static uint64_t aj_compile_ns;
 #define AJ_COUNT(x) (void)__atomic_fetch_add(&(x), 1, __ATOMIC_RELAXED)
 #define AJ_READ(x) __atomic_load_n(&(x), __ATOMIC_RELAXED)
 
+#include <bender-jit-feedback.h>
 #include <bender-jit-direct.h>
 #if !defined(AJ_USE_C) && (defined(BENDER_DIRECT_ARM64) || defined(BENDER_DIRECT_X64))
 #define AJ_LINEAR_SCAN 1
@@ -231,7 +232,7 @@ static __attribute__((noinline)) int aj_prepare(const uint32_t *w, unsigned n, u
     if (!aj_guard(p->inputs, slots, loop)) return 0;
     {
         unsigned hot = aj_early && !loop ? AJ_EARLY : AJ_HOT;
-        if (++p->calls < hot) return 0;
+        if (!aj_hot(++p->calls, hot, loop, count_slots, arity, n, w)) return 0;
         unsigned empty = AJ_EMPTY;
         if (!__atomic_compare_exchange_n(&aj_phase[id], &empty, AJ_BUILDING, 0,
                                          __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
@@ -331,6 +332,7 @@ static void bender_auto_jit_start(void) {
     const char *report = getenv("BENDER_JIT_REPORT");
     int report_enabled = report && !strcmp(report, "1");
     if (report_enabled) aj_reporting = 1;
+    aj_feedback_start();
 #ifdef AJ_REQUIRE_DIRECT
     if (!bender_auto_jit_bind_direct(bender_config_current(), sizeof(BenderFuncDef),
                                     offsetof(BenderFuncDef, bytecode), aj_enter)) {

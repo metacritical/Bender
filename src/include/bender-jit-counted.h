@@ -241,7 +241,7 @@ static __attribute__((noinline)) int aj_counted_prepare(const uint32_t *w, unsig
     void *data;
     unsigned array;
     if (p->refused || !aj_loop_trips(p, frame, kind, &data, &array) ||
-        ++p->calls < AJ_HOT) return 0;
+        !aj_hot(++p->calls, AJ_HOT, 2, slots, 0, n, w)) return 0;
     unsigned empty = AJ_EMPTY;
     if (!__atomic_compare_exchange_n(aj_counted_phase + id, &empty, AJ_BUILDING, 0,
                                      __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
