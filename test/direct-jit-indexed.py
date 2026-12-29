@@ -1,4 +1,4 @@
-"""AI-authored exact source parity and two-profile/five-launch indexed-loop screen."""
+"""AI-authored source and image parity and two-profile/five-launch indexed-loop screen."""
 import argparse
 import json
 import os
@@ -35,8 +35,42 @@ def counts(log):
     return tuple(map(int, row.groups())) if row else None
 
 
+def image_correctness(vm, work, want):
+    def build(source, name):
+        image = work / name
+        run([vm, "build", source, "--dev", "--no-incremental", "-o", image],
+            BENDER_TOOLS=str(ROOT / "tools"), XDG_CACHE_HOME=str(work / "cache"))
+        return image
+
+    fixture = build(FIXTURE, "captures")
+    reports = {}
+    for case in ("captured", "capture-changed", "capture-other-fiber"):
+        oracle, _ = run([fixture], INDEXED_CASE=case, BENDER_JIT="off")
+        hot, _ = run([fixture], INDEXED_CASE=case)
+        assert counts(oracle.stderr) is None, oracle.stderr
+        assert hot.stdout == oracle.stdout, (case, hot.stdout, oracle.stdout)
+        reports[case] = counts(hot.stderr)
+    assert reports["captured"] and all(reports["captured"]), reports
+    assert reports["captured"] == reports["capture-changed"], reports
+    assert reports["capture-other-fiber"] == (0, 0), reports
+
+    image = build(SOURCE, "dev")
+    oracle, _ = run([image, "100"], BENDER_JIT="off")
+    assert oracle.stdout == want and counts(oracle.stderr) is None, oracle.stderr
+    trained, _ = run([image, "100"], BENDER_JIT_TRAIN="1")
+    observed = counts(trained.stderr)
+    assert trained.stdout == want and observed and observed[1] > 300000, trained.stderr
+    profiles = re.findall(rb"^jit-profile: (J1:[0-9a-f]{32}(?::[0-9a-f]+)+\.)$", trained.stderr, re.M)
+    assert len(profiles) == 1, trained.stderr
+    seeded, _ = run([image, "100"], BENDER_JIT_PROFILE=profiles[0].decode())
+    observed = counts(seeded.stderr)
+    assert seeded.stdout == want and observed and observed[1] > 300000, seeded.stderr
+    assert re.search(rb"^jit-seeded: entries=[1-9]\d*$", seeded.stderr, re.M), seeded.stderr
+
+
 def correctness(vm):
-    for case in ("normal", "changed", "error", "bounds", "saved-pc", "quantum", "break", "profile", "short", "gc"):
+    for case in ("normal", "changed", "error", "bounds", "saved-pc", "quantum", "break", "profile", "short", "gc",
+                 "captured"):
         checks = (dict(BENDER_HEAP_VERIFY="1", BENDER_GC_VERIFY="1", BENDER_GC_VERIFY_OLD_HOLDERS="1")
                   if case == "gc" else {})
         oracle, _ = run([vm, "--no-jit", FIXTURE], INDEXED_CASE=case, **checks)
@@ -44,7 +78,7 @@ def correctness(vm):
         assert counts(oracle.stderr) is None, oracle.stderr
         assert hot.stdout == oracle.stdout, (case, hot.stdout, oracle.stdout)
         observed = counts(hot.stderr)
-        if case in ("profile", "short", "bounds"):
+        if case in ("profile", "short", "bounds", "captured"):
             assert observed == (0, 0), hot.stderr
         else:
             assert observed and observed[1] > 0, (case, hot.stderr)
@@ -61,6 +95,7 @@ def correctness(vm):
     assert b"auto-jit: compiled=2 " in p.stderr, p.stderr
     with TemporaryDirectory(prefix="bender-indexed-") as temporary:
         work = Path(temporary)
+        image_correctness(vm, work, want)
         src = work / "game-bits.ben"
         src.write_text(SOURCE.read_text().split("(defn main ", 1)[0] + """
 (def n 525)
