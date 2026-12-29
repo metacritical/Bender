@@ -24,8 +24,9 @@ typedef struct BenderProcess {
      * when fiber->supervisor_channel is non-NULL, and suite-proc test
      * 11's late-monitor path depends on that event being buffered
      * even when nobody monitored during the proc's life. */
-    BenderChannel *mbox;
-    BenderChannel *sup;  /* plain completion channel (embeds fiber) */
+    /* GC also needs this layout when the public EV typedefs are absent. */
+    struct BenderChannel *mbox;
+    struct BenderChannel *sup;  /* plain completion channel (embeds fiber) */
     int32_t mbox_cap;   /* capacity for the lazy mbox allocation */
     BenderFiber *fiber;  /* the process fiber (ev/go-scheduled) */
     /* P1 directory pid: origin lane | slot | generation (proc.c, "pid
