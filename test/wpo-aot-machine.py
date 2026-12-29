@@ -96,7 +96,8 @@ def check(base):
     mixed = ROOT / "test/fixtures/wpo-aot-regions.ben"
     expected = run(COMPILER, "--no-jit", mixed, BENDER_NO_PROFILE="1").stdout
     for enabled in ("0", "1"):
-        _, code, log = build("--production", "--no-pgo", source=mixed,
+        # Keep the older AArch64 loop strip from owning both spans.
+        _, code, log = build("--production", "--no-pgo", source=mixed, BENDER_NATIVE_LOOP_STRIP="0",
                              BENDER_WPO_AOT_MACHINE="0", BENDER_WPO_AOT_REGIONS=enabled)
         assert (b"_span_" in code) == (enabled == "1"), log
         for force in ("0", "1", "2"):
@@ -113,7 +114,7 @@ def check(base):
             elif force == "0":
                 assert counts == {4: (32, 0), 8: (16, 16)}, counts
             else:
-                assert not any(hit for hit, _ in counts.values()), counts
+                assert counts == {4: (0, 32), 8: (0, 32)}, counts
             print("interior spans", enabled, "force", force, counts)
 
 
