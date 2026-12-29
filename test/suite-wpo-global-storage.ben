@@ -62,6 +62,24 @@
 (assert (= :region-open ((region/lower mutual-batch []) :reason)))
 (assert (= :region-metadata ((region/lower mutual-batch [0] {[1] {:calls {}}}) :reason)))
 
+# A guarded entry has its own ABI; the same function remains open to the VM.
+(def [_ guarded-batch] (capture '(fn [flag x] (if flag (+ x 1) x))))
+(def unguarded (planned guarded-batch))
+(def guarded (global/solve-guarded guarded-batch [0] [1]))
+(assert (guarded :ok) (guarded :reason))
+(assert (= [:boxed :number] (get-in guarded [:signatures [0] :args])))
+(assert (= :number (get-in guarded [:signatures [0] :result])))
+(assert (not (global/compatible? guarded guarded-batch)))
+(assert (= unguarded (planned guarded-batch)))
+(assert (= [:boxed :boxed] (get-in unguarded [:signatures [0] :args])))
+(each bad [[] [0] [2] [1 1] [-1] [99] @[1]]
+  (assert (not ((global/solve-guarded guarded-batch [0] bad) :ok)) (describe bad)))
+(assert (not ((global/solve-guarded mutual-batch [0] [3]) :ok)))
+(def [_ outgoing] (capture '(fn [f x] (f x))))
+(assert (not ((global/solve-guarded outgoing [0] [1]) :ok)))
+(def [_ called-batch] (capture '(do (def f (fn [x] (+ x 1))) (f 5))))
+(assert (not ((global/solve-guarded called-batch [0] [0]) :ok)))
+
 (def [mixed mixed-batch]
   (capture '(do (def left (fn [f g done v] (if done v (g f g true v))))
                 (def right (fn [f g done v] (if done (f f g true v) :untaken)))

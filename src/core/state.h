@@ -178,6 +178,7 @@ struct BenderVM {
     uint64_t native_attach_ambiguous;
     uint64_t native_attach_nomatch;
     uint64_t native_vm_exits;
+    struct BenderWorkSites *work_sites;
     uint64_t native_exit_opcodes[256];
     /* Native-to-native continuation accounting. `native_continuations` counts
      * call edges where bender_native_call_enter pushed the callee frame instead
@@ -245,9 +246,8 @@ struct BenderVM {
     int native_possible;
     /* AI-authored (native-regression fix): bender_vm.native_stepping counts nested
      * single-step resumes (vm.c's bender_step), which never enter native
-     * code. native_gate is the combined dispatch gate, kept equal to
-     * (native_possible && native_stepping == 0) by
-     * bender_native_gate_refresh at every write of either field. It
+     * code. native_gate combines native_possible, native_stepping and
+     * the WPO VM-training mode through bender_native_gate_refresh. It
      * lives in the VM struct (whose address run_vm already holds) so the
      * per-dispatch gate is one load: a separate thread-local would cost
      * a TLS-descriptor call on every dispatch on some targets (Mach-O
@@ -331,6 +331,8 @@ struct BenderVM {
      * (collector lives in vm.c). The table is marked as a root while
      * active. */
     BenderTable *profile_table;
+    int profile_wpo; /* 0 ordinary, 1 mixed, 2 explicit VM training */
+    uint64_t profile_wpo_checksum;
 
     /* Garbage collection */
     void *blocks;
@@ -597,10 +599,11 @@ struct BenderVM {
 
 extern BENDER_THREAD_LOCAL BenderVM bender_vm;
 #ifdef BENDER_NATIVE_EXECUTORS
-/* AI-authored (native-regression fix): recompute the combined native dispatch gate after a
- * write of bender_vm.native_possible or bender_vm.native_stepping. */
+/* AI-authored: refresh after changing native availability, stepping or
+ * the WPO training mode. */
 #define bender_native_gate_refresh() \
-    (bender_vm.native_gate = bender_vm.native_possible && bender_vm.native_stepping == 0)
+    (bender_vm.native_gate = bender_vm.native_possible && bender_vm.native_stepping == 0 && \
+                             bender_vm.profile_wpo != 2)
 #endif
 
 void bender_poll_v2_generation_activate(void);
@@ -609,6 +612,11 @@ uint64_t bender_poll_v2_generation_issue(void);
 
 /* PGO type-profile collector (implemented in vm.c). */
 void bender_profile_start(void);
+BENDER_API void bender_profile_wpo_start(void);
+void bender_profile_wpo_snapshot(BenderTable *entry, const BenderFuncDef *def);
+void bender_profile_wpo_export(BenderTable *info, BenderTable *entry);
+uint64_t bender_profile_wpo_checksum(const BenderBuffer *buf);
+void bender_profile_wpo_record(BenderTable *rec);
 /* VM-local AOT auto-PGO destination; never exported to child processes. */
 BENDER_API void bender_profile_auto_output(const char *path);
 Bender bender_profile_stop(void);

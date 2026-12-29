@@ -294,6 +294,8 @@ core_src = [
   'src/core/gc_gen_old.c',
   'src/core/execmem.c',
   'src/core/native_registry.c',
+  'src/core/native_work_sites.c',
+  'src/core/profile_wpo.c',
   'src/core/native_registry_v2.c',
   'src/core/native_activation_v2.c',
   'src/core/native_return.c',
@@ -676,6 +678,11 @@ install_data(
   'tools/wpo/early-machine-live.ben',
   'tools/wpo/physical-cfg.ben',
   'tools/wpo/early-machine-region.ben',
+  'tools/wpo/early-machine-entry.ben',
+  'tools/wpo/early-machine-c.ben',
+  'tools/wpo/early-machine-c-check.ben',
+  'tools/wpo/early-profile-weights.ben',
+  'tools/wpo/early-pc-weights.ben',
   'tools/wpo/early-lifetime.ben',
   'tools/wpo/early-lifetime-cfg.ben',
   'tools/wpo/recursive-components.ben',
@@ -698,6 +705,7 @@ install_data(
   'tools/wpo/unit-shared.ben',
   'tools/wpo/unit-library.ben',
   'tools/wpo/observations.ben', 'tools/wpo/budget.ben',
+  'tools/wpo/profile-v2.ben',
   install_dir : join_paths(get_option('libdir'), 'bender', 'tools', 'wpo')
 )
 install_data(
@@ -808,6 +816,7 @@ install_data(
   'tools/loop-executor-shift.ben',
   'tools/loop-executor-tvec.ben',
   'tools/loop-executor-record.ben',
+  'tools/loop-executor-index-tail.ben',
   'tools/native-main-select.ben',
   'tools/native-numeric-loop.ben',
   'tools/native-tuple-read.ben',

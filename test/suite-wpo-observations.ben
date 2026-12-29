@@ -1,6 +1,7 @@
 # AI-authored tests for the validated auto-PGO handoff.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/observations :as obs)
+(import ../tools/wpo/profile-v2 :as v2)
 (start-suite)
 (def path (os/realpath "test/suite-wpo-observations.ben"))
 (def defs [{:source path :d {:flags 0x20000000 :sourcemap [[7 1]]}}])
@@ -20,4 +21,61 @@
   (assert (not (first (protect (read-rows [bad])))) "invalid row rejected"))
 (each text ["{}" "{} {}" "(error :unsafe)" "{:version 1 :rows @[]}"]
   (assert (not (first (protect (obs/parse text)))) "invalid envelope rejected"))
+
+# V2 binds the entire body, even words with no samples. Only the
+# unsampled VM training population can nominate a branch direction.
+(def body (disasm (fn [x] (if x 2 1))))
+(def project [{:source path :d body}])
+(def line (get-in body [:sourcemap 0 0]))
+(def words (body :bytecode-words))
+(def n (length words))
+(def observed {:calls 100 :codegen (band 3 (brshift (body :flags) 29))
+               :words words :training :vm :signatures [[[:number] 100]]
+               :receivers (array/new-filled n nil) :calledges (array/new-filled n nil)
+               :edges [97 3 #@(array/new-filled (- (* n 2) 2) 0)]})
+(defn envelope [rows]
+  (obs/parse (string/format "%j" {:version 2 :rows rows
+    :provenance {:kind :auto-pgo :profile "run" :compatibility "abc" :workload "work"
+                 :argv @["x"] :stdout-hash "1234567890abcdef"}})))
+(defn entry [info] [[path line "pick"] info])
+(defn evidence [info &opt duplicate]
+  (def sites @{})
+  (def rows (if duplicate [(entry info) (entry info)] [(entry info)]))
+  (def counts (obs/match-counts (envelope rows) project names sites))
+  (assert (= (length counts) (length sites)))
+  (sites 0))
+(assert (= :fallthrough (get-in (evidence observed) [:likely 0])))
+(assert (empty? ((evidence (assoc observed :training :mixed)) :likely)))
+(assert (nil? (evidence observed true)))
+(defn swap [xs i x] (def a (array/slice xs)) (put a i x) a)
+(assert (empty? ((evidence (assoc observed :edges (swap (observed :edges) 0 2147483647))) :likely)))
+(assert (nil? (evidence (assoc observed :words (swap words (dec n) 0)))))
+(assert (nil? (evidence (assoc observed :edges (swap (observed :edges) 2 7)))))
+(assert (nil? (evidence (assoc observed :calledges (swap (observed :calledges) 0 ["foo" 2 0])))))
+(assert (nil? (evidence (assoc observed :receivers (swap (observed :receivers) 0 [:array])))))
+(assert (v2/validate (merge observed {:calls 2147483648 :signatures [[[:number] 2147483648]]})))
+(each [field value] [[:words []] [:words (swap words 0 4294967296)]
+                     [:edges []] [:edges (swap (observed :edges) 0 -1)]
+                     [:edges (swap (observed :edges) 0 0.5)] [:training :unknown] [:sampled 16]
+                     [:receivers (swap (observed :receivers) 0 [:unknown])]
+                     [:receivers (swap (observed :receivers) 0 [])]
+                     [:receivers (swap (observed :receivers) 0 [:array :array])]
+                     [:signatures [[[:number] 101]]] [:signatures [[[:number] 50] [[:number] 50]]]
+                     [:calledges (swap (observed :calledges) 0 ["foo" 2 1])]
+                     [:calledges (swap (observed :calledges) 0 ["foo" 2 3])]]
+  (assert (not (first (protect (envelope [(entry (assoc observed field value))])))) (string field)))
+
+(def call-body (disasm (fn [f x] (def y (f x)) (+ y 1))))
+(def call-n (length (call-body :bytecode)))
+(defn call-sites [training total native-count]
+  (def call-row (merge observed
+    {:words (call-body :bytecode-words) :training training
+     :edges (array/new-filled (* 2 call-n) 0)
+     :calledges (swap (array/new-filled call-n nil) 0 ["foo" total native-count])
+     :receivers (swap (array/new-filled call-n nil) 0 [:array])}))
+  (v2/match-sites call-body (v2/validate call-row)))
+(assert (deep= ["foo" 64 0] (get-in (call-sites :vm 64 0) [:calledges 0])))
+(assert (deep= ["foo" 64 10] (get-in (call-sites :mixed 64 10) [:calledges 0])))
+(assert (nil? (get-in (call-sites :mixed 2147483647 10) [:calledges 0])))
+(assert (deep= [:array] (get-in (call-sites :vm 64 0) [:receivers 0])))
 (end-suite)

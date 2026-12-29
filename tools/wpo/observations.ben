@@ -2,6 +2,7 @@
 # this data file. Never feed these counts to inference or guard generation.
 (import ../callgraph-profile-identity :as ids)
 (import ../callgraph-profile :as profiles)
+(import ./profile-v2 :as v2)
 
 (defn- check [ok reason]
   (unless ok (error (string "invalid --wpo-profile: " reason))))
@@ -13,12 +14,15 @@
   (def forms (parse-all text))
   (check (= 1 (length forms)) "expected one data form")
   (def object (forms 0))
-  (check (and (dictionary? object) (= 1 (object :version))) "version")
+  (check (and (dictionary? object) (has-value? [1 2] (object :version))) "version")
   (def p (object :provenance))
   (check (and (dictionary? p) (= :auto-pgo (p :kind))
               (text? (p :profile)) (text? (p :compatibility))
               (indexed? (p :argv)) (every? (map string? (p :argv)))) "provenance")
   (def rows (object :rows))
+  (when (= 2 (object :version))
+    (check (and (text? (p :workload)) (text? (p :stdout-hash))
+                (peg/match '(* (16 (range "09" "af")) -1) (p :stdout-hash))) "workload"))
   (check (and (indexed? rows) (<= (length rows) 262144)) "rows")
   (each row rows
     (check (and (indexed? row) (= 2 (length row))) "row")
@@ -26,10 +30,11 @@
     (check (and (indexed? key) (= 3 (length key)) (text? (key 0))
                 (count? (key 1)) (text? (key 2))) "identity")
     (check (and (dictionary? info) (count? (info :calls))
-                (nat? (info :codegen)) (<= (info :codegen) 3)) "counts or generation"))
+                (nat? (info :codegen)) (<= (info :codegen) 3)) "counts or generation")
+    (when (= 2 (object :version)) (v2/validate info)))
   object)
 
-(defn match-counts [object defs names]
+(defn match-counts [object defs names &opt sites]
   (def counts @{})
   (def seen @{})
   (each [key info] (object :rows)
@@ -40,24 +45,29 @@
       (def entry (defs id))
       (def d (entry :d))
       (if (seen id)
-        (put counts id nil)
+        (do (put counts id nil) (when sites (put sites id nil)))
         (when (and (not (entry :name-duplicate))
                    (= line (get-in d [:sourcemap 0 0]))
                    (= (info :codegen) (profiles/codegen-generation d))
                    (ids/profile-source-matches? (entry :source) source))
-          (put counts id (info :calls))))
+          (if (= 2 (object :version))
+            (when-let [observed (v2/match-sites d info)]
+              (when sites (put sites id observed))
+              (put counts id (info :calls)))
+            (put counts id (info :calls)))))
       (put seen id true)))
   counts)
 
 (defn options [path defs names]
   (def budget (scan-number (or (os/getenv "BENDER_WPO_BUDGET") "64")))
   (unless (and (nat? budget) (<= budget 65536)) (error "invalid BENDER_WPO_BUDGET"))
+  (def sites @{})
   (def counts (if path
     (do
       (def object (parse (slurp path)))
-      (def accepted (match-counts object defs names))
+      (def accepted (match-counts object defs names sites))
       (print "wpo-profile compatibility=" (get-in object [:provenance :compatibility])
              " accepted=" (length accepted) " rejected=" (- (length (object :rows)) (length accepted)))
       accepted)
     @{}))
-  {:budget budget :counts counts})
+  {:budget budget :counts counts :sites sites})

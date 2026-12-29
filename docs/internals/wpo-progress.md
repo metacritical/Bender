@@ -1189,6 +1189,31 @@ slots through guarded loads. The registry rejects combining this contract
 with upvalue stores or light frames. The numeric prefix shares the VM's
 exact remainder rule for integers with magnitude below 2^53.
 
+## AI-authored Stage 1 execution diagnostics
+
+Build with `BENDER_WPO_SITES=1` and `--native --native-telemetry`, then run
+`BENDER_NO_PROFILE=1 BENDER_WPO_SITES=1 ./app --work-profile work.json`.
+The additional `work.json.sites.json` is a main-VM snapshot at teardown.
+Use separate uninstrumented binaries for timings. The ordinary work report
+still counts chained entries; `entries` here counts VM-to-trampoline entries.
+`exits` uses the returned frame's PC, including when the trampoline changed
+frames. `dispatches` counts interpreter dispatches, `interrupts` counts
+trampoline interrupts. The generated boxed executor additionally records
+label visits, explicit VM boundaries, number and int32 guard exits and
+ordinary backward jump polls. A visited label may fail a guard or run a
+whole strip. Other tiers and internal retries have no label census.
+Allocation rows use `BenderMemoryType` and requested bytes across the VM;
+add the prior counts for initialization. No allocation is attributed to
+the last dispatched PC. Labels group by source site and word; names and
+paths are byte strings escaped into JSON. `truncated` counts rows exceeding
+the label limit. `dropped` reports overflow or exhaustion of the bounded
+16,384-site table. These diagnostic groups cannot identify a live closure.
+
+Reproduce with `make test-wpo-sites ARGS=--all` on a native executor host
+with Python 3 and a C compiler. The runner uses the nine Game reference
+inputs, both WPO modes, checks stdout and reconciles counts with the work
+report; FASTA also runs with forced fallback and continuations disabled.
+
 ## AI-authored shared Stage 1 SSA pipeline
 
 The original compilation now records supported `while` graphs. Header

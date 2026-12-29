@@ -170,7 +170,7 @@ BENDER_GC_ALLOC_FORCE_INLINE void *bender_gcalloc_fast_class_charge(enum BenderM
      * BENDER_ALLOC_COUNT build; otherwise a counted allocation never comes
      * here (bender_gcalloc_inline). */
 #ifdef BENDER_ALLOC_COUNT
-    BENDER_WORK_ALLOC(size);
+    BENDER_WORK_ALLOC(type, size);
     if (type == BENDER_MEMORY_BUFFER) bender_vm.alloc_count_buffers++;
 #endif
     mem->flags = type;

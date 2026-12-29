@@ -135,7 +135,10 @@ extern int bender_oph_prev;
 #define BENDER_NATIVE_TELEMETRY 1
 #endif
 #if defined(BENDER_NATIVE_EXECUTORS) && BENDER_NATIVE_TELEMETRY
-#define BENDER_DISPATCH_TICK() (++bender_vm.native_interp_dispatches)
+#define BENDER_DISPATCH_TICK() do { \
+    ++bender_vm.native_interp_dispatches; \
+    if (bender_vm.work_sites) bender_work_site_tick(func->def, pc, BENDER_WORK_DISPATCH); \
+} while (0)
 #else
 #define BENDER_DISPATCH_TICK() ((void)0)
 #endif
@@ -469,7 +472,8 @@ BENDER_API void bender_native_alias_after_call(void) {
 
 /* P10 Phase C forward declarations (recorded after successful pushes). */
 static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_t argc);
-static void bender_profile_calledge(BenderFunction *func, int32_t pc, BenderFunction *callee);
+static void bender_profile_calledge(BenderFunction *func, int32_t pc, BenderFunction *callee,
+                                    int native);
 
 /* ---- Native-to-native continuation (v1): call-enter and native return ----
  *
@@ -574,7 +578,7 @@ static int native_call_enter_impl(BenderFiber *fiber, Bender callee, int32_t arg
                     BenderStackFrame *cframe2 = (BenderStackFrame *)
                         (fiber->data + newframe->prevframe - BENDER_FRAME_SIZE);
                     if (NULL != cframe2->func)
-                        bender_profile_calledge(cframe2->func, caller_pc, callee_now);
+                        bender_profile_calledge(cframe2->func, caller_pc, callee_now, 1);
                 }
             }
         }
@@ -1081,6 +1085,7 @@ static BENDER_THREAD_LOCAL BenderProfileCache bender_profile_cache[BENDER_PROFIL
  * guard-backed shaping decisions (see pgo-cheap-profiling.md). */
 static BENDER_THREAD_LOCAL unsigned long long bender_profile_event_tick;
 static int bender_profile_event_sampled(void) {
+    if (bender_vm.profile_wpo) return 1; /* No scaling of the warm prefix. */
     unsigned long long t = bender_profile_event_tick++;
     return t < 4096 || (t & 15) == 0;
 }
@@ -1178,7 +1183,16 @@ static int bender_profile_def_flush_on(void) {
 void bender_profile_def_freed(BenderFuncDef *def) {
     uint32_t ln = bender_profile_line(def);
     BenderProfileCache *c = &bender_profile_cache[ln];
-    if (c->def != def || !c->live || !bender_profile_def_flush_on()) return;
+    if (bender_vm.profile_wpo && bender_vm.profile_table && !bender_vm.gc_teardown_inline) {
+        /* Keep the old row available for export until the address is
+         * reused. A WPO row must never span two definitions, even when
+         * their source identities (or their words) happen to coincide. */
+        Bender entry = bender_table_get(bender_vm.profile_table, bender_wrap_pointer(def));
+        if (bender_checktype(entry, BENDER_TABLE))
+            bender_table_put_raw(bender_unwrap_table(entry), bender_ckeywordv("wpo-dead"),
+                                 bender_wrap_true());
+    }
+    if (c->def != def || !c->live || (!bender_vm.profile_wpo && !bender_profile_def_flush_on())) return;
     /* VM teardown frees everything, entries included: just forget the
      * line. So does a line of a table that is no longer the live one. */
     if (bender_vm.gc_teardown_inline || c->pt != bender_vm.profile_table) {
@@ -1275,16 +1289,26 @@ static int bender_profile_entry_matches(BenderTable *e, BenderFunction *func) {
     return 1;
 }
 
+static BenderTable *bender_profile_lookup(BenderFunction *func) {
+    Bender value = bender_table_get(bender_vm.profile_table, bender_wrap_pointer(func->def));
+    if (!bender_checktype(value, BENDER_TABLE)) return NULL;
+    BenderTable *entry = bender_unwrap_table(value);
+    if (bender_vm.profile_wpo &&
+            bender_truthy(bender_table_get(entry, bender_ckeywordv("wpo-dead"))))
+        return NULL;
+    return entry;
+}
+
 static BenderTable *bender_profile_entry(BenderFunction *func) {
     BenderTable *pt = bender_vm.profile_table;
     Bender key = bender_wrap_pointer(func->def);
-    Bender v = bender_table_get(pt, key);
-    if (!bender_checktype(v, BENDER_NIL) && bender_profile_weak_func_on() &&
-            !bender_profile_entry_matches(bender_unwrap_table(v), func)) {
+    BenderTable *existing = bender_profile_lookup(func);
+    if (NULL != existing && bender_profile_weak_func_on() &&
+            !bender_profile_entry_matches(existing, func)) {
         /* A dead def's entry at a reused address: start this def's own. */
-        v = bender_wrap_nil();
+        existing = NULL;
     }
-    if (bender_checktype(v, BENDER_NIL)) {
+    if (NULL == existing) {
         int i;
         BenderTable *e = bender_table(4);
         BenderArray *pa;
@@ -1325,6 +1349,10 @@ static BenderTable *bender_profile_entry(BenderFunction *func) {
                                      BENDER_FUNCDEF_FLAG_CODEGEN_MASK) >>
                                      BENDER_FUNCDEF_FLAG_CODEGEN_SHIFT)));
         bender_table_put_raw(e, bender_ckeywordv("calls"), bender_wrap_integer(0));
+        /* The GC sweep must be able to update an existing key without
+         * allocating, even for a definition too large to export. */
+        if (bender_vm.profile_wpo)
+            bender_table_put_raw(e, bender_ckeywordv("wpo-dead"), bender_wrap_false());
         for (i = 0; i < BENDER_PROFILE_MAXPARAMS; i++)
             bender_array_push(pa, bender_wrap_integer(0));
         bender_table_put_raw(e, bender_ckeywordv("params"), bender_wrap_array(pa));
@@ -1415,6 +1443,7 @@ static BenderTable *bender_profile_entry(BenderFunction *func) {
          * Large definitions remain explicitly unobserved rather than having
          * their PCs aliased to unrelated sites. */
         if (func->def->bytecode_length <= BENDER_PROFILE_EDGE_MAXPC) {
+            if (bender_vm.profile_wpo) bender_profile_wpo_snapshot(e, func->def);
             BenderArray *edges = bender_array(func->def->bytecode_length * 2);
             bender_gcroot(bender_wrap_array(edges));
             for (i = 0; i < func->def->bytecode_length * 2; i++)
@@ -1468,8 +1497,8 @@ static BenderTable *bender_profile_entry(BenderFunction *func) {
         bender_profile_cache_fill(pt, func->def, e);
         return e;
     }
-    bender_profile_cache_fill(pt, func->def, bender_unwrap_table(v));
-    return bender_unwrap_table(v);
+    bender_profile_cache_fill(pt, func->def, existing);
+    return existing;
 }
 
 static void bender_profile_call(BenderFunction *func, const Bender *argv, int32_t argc) {
@@ -1786,9 +1815,9 @@ static void bender_profile_edge(BenderFunction *func, int32_t pc, int taken) {
     if (NULL != hit) {
         edges = hit->edges;
     } else {
-        Bender value = bender_table_get(bender_vm.profile_table, bender_wrap_pointer(func->def));
-        if (bender_checktype(value, BENDER_TABLE)) {
-            Bender edge = bender_table_get(bender_unwrap_table(value), bender_ckeywordv("edges"));
+        BenderTable *entry = bender_profile_lookup(func);
+        if (NULL != entry) {
+            Bender edge = bender_table_get(entry, bender_ckeywordv("edges"));
             if (bender_checktype(edge, BENDER_ARRAY)) edges = bender_unwrap_array(edge);
         }
     }
@@ -1810,7 +1839,7 @@ static void bender_profile_edge(BenderFunction *func, int32_t pc, int taken) {
  * may raise or invoke user code. The observation itself is allocation-free,
  * uses only type bits (no raw GC pointer), and does not change the VM PC. */
 static void bender_profile_receiver(BenderFunction *func, int32_t pc, Bender receiver) {
-    if (pc < 0 || pc >= BENDER_PROFILE_EDGE_MAXPC ||
+    if (pc < 0 || pc >= func->def->bytecode_length ||
         func->def->bytecode_length > BENDER_PROFILE_EDGE_MAXPC) return;
     if (!bender_profile_event_sampled()) return;
     BenderProfileCache *hit = bender_profile_hit(func);
@@ -1818,9 +1847,9 @@ static void bender_profile_receiver(BenderFunction *func, int32_t pc, Bender rec
     if (NULL != hit) {
         sites = hit->receivers;
     } else {
-        Bender entry = bender_table_get(bender_vm.profile_table, bender_wrap_pointer(func->def));
-        if (bender_checktype(entry, BENDER_TABLE)) {
-            Bender field = bender_table_get(bender_unwrap_table(entry), bender_ckeywordv("receivers"));
+        BenderTable *entry = bender_profile_lookup(func);
+        if (NULL != entry) {
+            Bender field = bender_table_get(entry, bender_ckeywordv("receivers"));
             if (bender_checktype(field, BENDER_ARRAY)) sites = bender_unwrap_array(field);
         }
     }
@@ -1847,8 +1876,9 @@ static void bender_profile_receiver(BenderFunction *func, int32_t pc, Bender rec
  * lookup-only: it never creates a profile entry. A caller that has not been
  * profiled yet simply records nothing. The one allocation is the 3-element
  * monomorphic record, created at most once per PC. */
-static void bender_profile_calledge(BenderFunction *func, int32_t pc, BenderFunction *callee) {
-    if (pc < 0 || pc >= BENDER_PROFILE_EDGE_MAXPC ||
+static void bender_profile_calledge(BenderFunction *func, int32_t pc, BenderFunction *callee,
+                                   int native) {
+    if (pc < 0 || pc >= func->def->bytecode_length ||
         func->def->bytecode_length > BENDER_PROFILE_EDGE_MAXPC) return;
     if (!bender_profile_event_sampled()) return;
     BenderProfileCache *hit = bender_profile_hit(func);
@@ -1856,9 +1886,9 @@ static void bender_profile_calledge(BenderFunction *func, int32_t pc, BenderFunc
     if (NULL != hit) {
         sites = hit->pce;
     } else {
-        Bender entry = bender_table_get(bender_vm.profile_table, bender_wrap_pointer(func->def));
-        if (bender_checktype(entry, BENDER_TABLE)) {
-            Bender field = bender_table_get(bender_unwrap_table(entry), bender_ckeywordv("calledges"));
+        BenderTable *entry = bender_profile_lookup(func);
+        if (NULL != entry) {
+            Bender field = bender_table_get(entry, bender_ckeywordv("calledges"));
             if (bender_checktype(field, BENDER_ARRAY)) sites = bender_unwrap_array(field);
         }
     }
@@ -1871,10 +1901,13 @@ static void bender_profile_calledge(BenderFunction *func, int32_t pc, BenderFunc
     /* An unnamed callee cannot be resolved by the build's name-keyed
      * selection, so it opens the slot rather than being recorded. */
     const uint8_t *name = callee->def->name;
-    if (NULL == name) {
+    if (NULL == name || (bender_vm.profile_wpo && !bender_string_length(name))) {
         sites->data[pc] = bender_wrap_true();
         return;
     }
+    /* Legacy profiles count descriptor availability, while WPO counts
+     * the dispatches actually taken through the native continuation. */
+    if (!bender_vm.profile_wpo) native = NULL != callee->def->native_code;
     if (bender_checktype(slot, BENDER_ARRAY)) {
         BenderArray *rec = bender_unwrap_array(slot);
         if (rec->count != 3) return;
@@ -1885,7 +1918,7 @@ static void bender_profile_calledge(BenderFunction *func, int32_t pc, BenderFunc
         }
         int64_t total = bender_unwrap_integer(rec->data[1]);
         if (total < INT32_MAX) rec->data[1] = bender_wrap_integer(total + 1);
-        if (NULL != callee->def->native_code) {
+        if (native) {
             int64_t nat = bender_unwrap_integer(rec->data[2]);
             if (nat < INT32_MAX) rec->data[2] = bender_wrap_integer(nat + 1);
         }
@@ -1897,7 +1930,7 @@ static void bender_profile_calledge(BenderFunction *func, int32_t pc, BenderFunc
     bender_gcroot(bender_wrap_array(rec));
     bender_array_push(rec, bender_wrap_string(name));
     bender_array_push(rec, bender_wrap_integer(1));
-    bender_array_push(rec, bender_wrap_integer(NULL != callee->def->native_code ? 1 : 0));
+    bender_array_push(rec, bender_wrap_integer(native));
     sites->data[pc] = bender_wrap_array(rec);
     bender_gc_barrier_array(sites, sites->data[pc]);
     bender_gcunroot(bender_wrap_array(rec));
@@ -1977,6 +2010,10 @@ void bender_native_leaf_observe(BenderCFunction key, int32_t argc,
 
 void bender_profile_start(void) {
     bender_profile_flush();
+    bender_vm.profile_wpo = 0;
+#ifdef BENDER_NATIVE_EXECUTORS
+    bender_native_gate_refresh();
+#endif
     bender_vm.profile_table = bender_table(0);
     bender_native_calls_refresh(); /* AI-authored: light calls step aside while profiling */
     memset(bender_profile_cache, 0, sizeof(bender_profile_cache));
@@ -2038,6 +2075,10 @@ Bender bender_profile_stop(void) {
         }
     }
     bender_vm.profile_table = NULL;
+    bender_vm.profile_wpo = 0;
+#ifdef BENDER_NATIVE_EXECUTORS
+    bender_native_gate_refresh();
+#endif
     bender_native_calls_refresh();
     memset(bender_profile_cache, 0, sizeof(bender_profile_cache));
     bender_profile_maybe_stats();
@@ -2120,6 +2161,7 @@ BenderArray *bender_profile_rows(void) {
                 uint32_t rm = (uint32_t) bender_unwrap_integer(bender_table_get(e, bender_ckeywordv("rets")));
                 bender_gcroot(bender_wrap_table(info));
                 bender_table_put(info, bender_ckeywordv("calls"), bender_wrap_integer(calls));
+                if (bender_vm.profile_wpo) bender_profile_wpo_export(info, e);
                 {
                     /* Generation 0 (pre-increment codegen) rows stay exactly
                      * as before: absence means generation 0 to readers. */
@@ -2131,7 +2173,7 @@ BenderArray *bender_profile_rows(void) {
                     Bender edges = bender_table_get(e, bender_ckeywordv("edges"));
                     if (bender_checktype(edges, BENDER_ARRAY)) {
                         /* P10 Phase B: scale sampled edge counts back up. */
-                        if (bender_profile_event_tick >= 4096) {
+                        if (!bender_vm.profile_wpo && bender_profile_event_tick >= 4096) {
                             BenderArray *raw = bender_unwrap_array(edges);
                             BenderArray *scaled = bender_array(raw->count);
                             int32_t ei;
@@ -2176,7 +2218,7 @@ BenderArray *bender_profile_rows(void) {
                             Bender slot = raw->data[ci];
                             if (bender_checktype(slot, BENDER_BOOLEAN))
                                 bender_array_push(decoded, bender_ckeywordv("open"));
-                            else if (bender_profile_event_tick >= 4096 &&
+                            else if (!bender_vm.profile_wpo && bender_profile_event_tick >= 4096 &&
                                      bender_checktype(slot, BENDER_ARRAY)) {
                                 /* P10 Phase B: scaled copy of the record. */
                                 BenderArray *rec = bender_unwrap_array(slot);
@@ -2375,6 +2417,7 @@ void bender_profile_dump(const char *path) {
     buf = bender_buffer(0);
     bender_gcroot(bender_wrap_buffer(buf));
     bender_pretty(buf, 8, BENDER_PRETTY_NOTRUNC, bender_wrap_array(out));
+    if (bender_vm.profile_wpo) bender_vm.profile_wpo_checksum = bender_profile_wpo_checksum(buf);
     f = fopen(path, "wb");
     if (NULL == f) bender_panicf("could not open profile output %s", path);
     fwrite(buf->data, 1, (size_t) buf->count, f);
@@ -3071,7 +3114,7 @@ vm_native_slow:
                                        (func->def->flags & BENDER_FUNCDEF_FLAG_VARARG)
                                        ? func->def->arity + 1
                                        : callargc);
-                    bender_profile_calledge(calledge_caller, calledge_pc, func);
+                    bender_profile_calledge(calledge_caller, calledge_pc, func, 0);
                 }
             }
             stack = fiber->data + fiber->frame;
@@ -3555,7 +3598,7 @@ static int vm_redirect_call(BenderFiber *fiber, Bender *io, BenderFunction *call
                                    ? callee_func->def->arity + 1
                                    : callargc);
                 if (!tail) {
-                    bender_profile_calledge(caller, (int32_t)(pc - caller->def->bytecode), callee_func);
+                    bender_profile_calledge(caller, (int32_t)(pc - caller->def->bytecode), callee_func, 0);
                 }
             }
             *io = bender_wrap_function(callee_func); /* the clause, for a multi-arity callee */
@@ -4292,6 +4335,7 @@ Bender bender_mcall(const char *name, int32_t argc, Bender *argv) {
 
 /* Setup VM */
 int bender_init(void) {
+    bender_vm.profile_wpo = 0;
     bender_execmem_init_vm();
     bender_native_activation_v2_init(); BN_VM_INIT();
     bender_poll_v2_generation_clear();
@@ -4349,7 +4393,7 @@ int bender_init(void) {
     bender_vm.native_continuation_refusals = 0;
     bender_vm.native_returns = 0;
     bender_vm.native_interp_calls = 0;
-    bender_vm.native_interp_dispatches = 0;
+    bender_vm.native_interp_dispatches = 0; bender_vm.work_sites = NULL;
 #ifdef BENDER_ALLOC_COUNT
     bender_vm.alloc_count_buffers = 0;
 #endif
@@ -4793,6 +4837,7 @@ static int bender_auto_workload_write(const char *dest) {
     bender_gcroot(bender_wrap_table(rec));
     bender_table_put(rec, bender_ckeywordv("version"), bender_wrap_integer(1));
     bender_table_put(rec, bender_ckeywordv("source"), bender_ckeywordv("auto-pgo"));
+    if (bender_vm.profile_wpo) bender_profile_wpo_record(rec);
     bender_table_put(rec, bender_ckeywordv("args"),
                     bender_stringv(joined->data, joined->count));
     bender_table_put(rec, bender_ckeywordv("argv"), bender_wrap_array(args));
@@ -4937,6 +4982,7 @@ static void bender_deinit_impl(int for_exit) {
         }
     }
 #endif
+    bender_work_site_finish();
     BENDER_SITE_DEINIT();
 #ifdef BENDER_EV
     /* Publish shutdown before profile flushing or GC can stall the loop. */

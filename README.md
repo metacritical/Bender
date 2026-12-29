@@ -70,6 +70,10 @@ shows where `--wpo` can specialize numeric branches, closure calls and
 temporary collections. Run `BENDER_WPO_NOTES=1 build/bender build app.ben --wpo`
 to see which operands or joins still require generic VM operations. A
 guarded native path can still specialize those operations at runtime.
+For [profile-guided builds](docs/internals/pgo-auto.md#successive-wpo-feedback),
+run a `--production` binary on a training input with `BENDER_WPO_TRAIN_VM=1`,
+then rebuild at the same path to use observed branch and call frequencies.
+Use `--no-pgo` for a static build and `BENDER_NO_PROFILE=1` for timed runs.
 See the [capability review](docs/internals/wpo-stage1-coverage.md) for
 remaining limits and the [workload diagnostics](docs/benchmarks.md#workload-diagnostics)
 for unscored LRU, coroutine sieve and matrix comparisons.
@@ -215,6 +219,15 @@ and backend support. Compiler/runtime work and measurements cited here
 are AI-authored or AI-run, under the project maintainer's direction.
 
 ## Benchmarks
+
+### Stage 1 profile feedback · 29 December 2026
+
+In an [AI-run held-out comparison](docs/benchmarks.md#stage-1-profile-feedback)
+at `06ed3d2be`, static WPO reduced FASTA time from 915 to 736 ms and
+N-body from 83.8 to 75.6 ms. Training selected branch hints but added
+no measurable benefit on these two workloads. The earlier
+[full panel](docs/benchmarks.md#serial-panel-at-31b2bb9d1) still shows
+substantial gaps to C on extended and Benchmarks Game workloads.
 
 ### Stage 1 mutual recursion
 

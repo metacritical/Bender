@@ -171,24 +171,39 @@ dependency closure cannot be determined (for example, a dynamic loader
 expression, user-defined macro, foreign C input or arbitrary linker flag),
 WPO feedback is unavailable and the build can proceed with static ranking.
 
-The AOT driver passes `--wpo-profile PATH` to callgraph only for validated
-evidence. The temporary file contains one JDN value:
+The AI-authored v2 handoff (`--wpo-profile PATH`) contains a single JDN
+value. Its provenance records the build stamp, workload digest (arguments,
+stdin presence and bytes, stdout hash), and path. A workload checksum covers
+the original dump bytes. These checks detect stale or mixed files; they
+provide no authentication. Each accepted row must match a unique project
+definition by source, line, name, code generation and every bytecode word.
+The runtime snapshots at most 1,024 words per definition. Longer bodies
+receive static planning. The old v1 count-only handoff remains readable by
+the tool, but old build epochs cannot supply v2 observations.
 
-```janet
-{:version 1
- :provenance {:kind :auto-pgo :profile "cache-path.jdn"
-              :compatibility "stamp" :argv @["workload"] :stdout-hash "hash"}
- :rows @[@[["source.ben" 10 "function-name"] {:calls 42 :codegen 3}]]}
-```
+Rows contain calls, joint argument signatures, per-PC receiver tags,
+call edges and `[fallthrough, taken]` branch counters. WPO training records
+these events without the legacy 1-in-16 sampling. A mixed run observes only
+branches that reached the interpreter. For branch layout, run the training
+binary with `BENDER_WPO_TRAIN_VM=1` to bypass frame executors while its WPO
+collector is active, then rebuild with the same output path and options.
+This does not disable independent native kernels. Boxed frame executors
+hint a direction only for unsaturated branches with at least 64 observations
+and a 90% majority. Both successors and the original poll stay present.
+At a call PC, a unique observed name must agree with the static call graph
+and both descriptors must qualify. The default WPO threshold is 64 calls;
+`BENDER_EXECUTOR_EDGE_MIN_CALLS` overrides it. The live guard remains required.
+Signatures and receiver tags are retained for diagnostics. This path never
+seeds inference. The ordinary PGO parity gate remains independent.
 
-Only original function identities and counts cross this interface. Counts
-are ranking hints; callgraph must still match an unambiguous definition and
-verify each specialization independently. WPO feedback does not seed types
-or stand in for the ordinary PGO parity gate. `--no-auto-pgo` disables WPO
-collection and reuse. `BENDER_NO_PROFILE` disables collection at runtime.
-Plain, release, packed, `-c`, `-S`, and `-E` builds do not use the WPO cache.
+`bender build --production` and `bender build --wpo` use the WPO cache
+without invoking automatic parity replay. `--no-pgo` disables that cache.
+For low-level `--aot`, `--no-auto-pgo` disables collection and reuse.
+`BENDER_NO_PROFILE=1` disables runtime collection; use it for timed runs.
 
 On a native-executor host with a C compiler and POSIX `cksum`, run
 `make test-wpo-feedback` to verify the collector and handoff using successive
 real linked builds in an isolated cache, including a parity-gated build,
 workload reversal, forced fallback, stale inputs and malformed observations.
+`make test-wpo-profile-v2` verifies a change in branch direction after
+retraining, call selection, held-out output, checksum refusal and `--no-pgo`.

@@ -1,0 +1,394 @@
+# AI-authored compiled differential checks. From the checkout root:
+# BENDER_MACHINE_BUILD=./build ./build/bender test/suite-wpo-machine-emission.ben
+# Uses CC (default cc), the matching Bender build headers and libbender.a.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-machine :as machine)
+(import ../tools/wpo/early-machine-c :as c)
+(import ../tools/wpo/early-machine-region :as region)
+(import ../tools/wpo/early-verify :as verify)
+(start-suite)
+
+(defn capture [source]
+  (def env (make-env))
+  (put env :wpo-ssa @[])
+  (def thunk (compile (tuple 'do #@(parse-all source)) env "machine-emission.ben"))
+  (or (and (function? thunk) (env :wpo-ssa)) (error (describe thunk))))
+
+(defn checked [result]
+  (assert (result :ok) (describe (dissoc result :c :functions)))
+  (unless (result :ok) (error (result :reason)))
+  result)
+
+(defn abi [arity]
+  {:abi :private-ssa :args (tuple #@(map |[:number [:arg $]] (range arity)))
+   :result [:number :result]})
+
+(defn lower-leaf [source arity]
+  (def graph (find |(= [0] ($ :path)) (capture source)))
+  (def kinds (map (fn [r]
+                    (cond
+                      (has-value? [:branch :jump :return] (r :op)) nil
+                      (and (= :const (r :op)) (not (number? (r :literal)))) :boxed
+                      :number))
+                  (graph :values)))
+  (def ops (filter |(verify/binary? ($ :op)) (graph :values)))
+  (def numeric (table/to-struct (zipcoll (map |($ :id) ops) (array/new-filled (length ops) true))))
+  (checked (machine/lower graph kinds {:entry (abi arity) :numeric-ops numeric})))
+
+(def fixture-defs `
+  (def square (fn [x] (* x x)))
+  (def caller (fn [f x d] (/ (+ (f x) (f x)) d)))
+  (def recurse (fn [self n x] (if (< 0 n) (self self (- n 1) x) x)))
+`)
+(def call-batch (capture (string fixture-defs "(+ (caller square 3 2) (recurse recurse 5 7))")))
+(def call-region (checked (region/lower call-batch [1])))
+(def call-code (checked (c/emit call-region [1] "bender_ssa_machine_calls")))
+(def rec-code (checked (c/emit (checked (region/lower call-batch [2])) [2] "bender_ssa_machine_rec")))
+(assert (= [[0] [1]] (call-code :paths)))
+(assert (= [:boxed :number :number] (call-code :args)))
+(assert (= [:call :call] (tuple #@(map |($ :kind) (call-code :sites)))))
+(assert (= [[0] [0]] (tuple #@(map |($ :target) (call-code :sites)))))
+(assert (= call-code (c/emit call-region [1] "bender_ssa_machine_calls")))
+(assert (= call-code (c/emit (dissoc call-region :selection) [1] "bender_ssa_machine_calls"))
+        "the storage/cost report does not authorize executing a generated call")
+(assert (string/find "unsigned depth, double arg_0, double *result" (call-code :c)))
+(assert (= 2 (length (string/find-all "if (!machine_fn_0(run, depth + 1, v" (call-code :c)))))
+(assert (= :machine-c-call-target ((c/emit-one (get-in call-region [:functions [1]])) :reason)))
+(assert (= :machine-c-symbol ((c/emit call-region [1] "bender_ssa_machine;\n") :reason)))
+
+(def leaf-source "(fn [x y z w] (/ (+ (* x y) z) w))")
+(def leaf (lower-leaf leaf-source 4))
+(def leaf-code (checked (c/emit-one leaf "bender_ssa_machine_leaf")))
+(def constant-code (checked (c/emit-one (lower-leaf "(fn [] -0.0)" 0) "bender_ssa_machine_constant")))
+
+(defn row [id block op kind args &opt fields]
+  (merge {:id id :block block :op op :type kind :args args :pc id :line 1 :column 1} (or fields {})))
+
+# Use actual vreg-to-vreg swaps on the latch edge. Merely sequential copies
+# would overwrite a phi before the next phi reads it.
+(def swap-graph
+  {:path [0]
+   :blocks [{:id 0 :succ [1]} {:id 1 :succ [2 3]} {:id 2 :succ [1]} {:id 3 :succ []}]
+   :values [(row 0 0 :param :number [] {:index 0})
+            (row 1 0 :param :number [] {:index 1})
+            (row 2 0 :param :number [] {:index 2})
+            (row 3 0 :const :number [] {:literal 0})
+            (row 4 0 :const :number [] {:literal 1})
+            (row 5 0 :jump :bottom [])
+            (row 6 1 :phi :number [1 7] {:preds [0 2]})
+            (row 7 1 :phi :number [2 6] {:preds [0 2]})
+            (row 8 1 :phi :number [3 11] {:preds [0 2]})
+            (row 9 1 :lt :boolean [8 0])
+            (row 10 1 :branch :bottom [9])
+            (row 11 2 :add :number [8 4])
+            (row 12 2 :jump :bottom [])
+            (row 13 3 :return :bottom [6])]})
+(def swap-storage [:number :number :number :number :number nil :number :number :number
+                   :boxed nil :number nil nil])
+(def swap-options {:entry (abi 3) :numeric-ops {9 true 11 true}
+                   :polls {[2 1] 12} :poll-abi {:abi :deferred-vm-poll :clobbers []}})
+(def swap (checked (machine/lower swap-graph swap-storage swap-options)))
+(def swap-code (checked (c/emit-one swap "bender_ssa_machine_swap")))
+(def mixed-storage (array/slice swap-storage))
+(put mixed-storage 7 :boxed)
+(def mixed (checked (machine/lower swap-graph mixed-storage (assoc swap-options :unboxes {[6 1] true}))))
+(def mixed-code (checked (c/emit-one mixed "bender_ssa_machine_mixed")))
+(assert (= [{:kind :poll :path [0] :pc 12 :edge [2 1]}] (swap-code :sites)))
+(assert (string/find "double phi_0;" (swap-code :c)))
+(assert (string/find "Bender phi_1;" (mixed-code :c)))
+(assert (= :machine-c-poll
+           ((c/emit-one (checked (machine/lower swap-graph swap-storage
+                                  (assoc-in swap-options [:poll-abi :abi] :vm-poll)))) :reason)))
+(assert (= :machine-c-recovery
+           ((c/emit-one (checked (machine/lower swap-graph swap-storage
+                                  (assoc swap-options :recovery {[2 1] {:pc 12 :roots [6]}})))) :reason)))
+
+(defn replace-block [lowered id edit]
+  (def cfg (lowered :cfg))
+  (def blocks (array/slice (cfg :blocks)))
+  (put blocks id (edit (blocks id)))
+  (assoc lowered :cfg (assoc cfg :blocks (tuple #@blocks))))
+
+(defn replace-ins [lowered id index edit]
+  (replace-block lowered id
+    (fn [block]
+      (def instructions (array/slice (block :instructions)))
+      (put instructions index (edit (instructions index)))
+      (assoc block :instructions (tuple #@instructions)))))
+
+(def diamond
+  (checked (machine/lower
+    {:path [0]
+     :blocks [{:id 0 :succ [1 2]} {:id 1 :succ [3]} {:id 2 :succ [3]} {:id 3 :succ []}]
+     :values [(row 0 0 :param :any [] {:index 0})
+              (row 1 0 :param :number [] {:index 1})
+              (row 2 0 :branch :bottom [0])
+              (row 3 1 :jump :bottom [])
+              (row 4 2 :jump :bottom [])
+              (row 5 3 :return :bottom [1])]}
+    [:boxed :number nil nil nil nil]
+    {:entry (assoc (abi 2) :args [[:boxed [:arg 0]] [:number [:arg 1]]])
+     :polls {[1 3] 3} :poll-abi {:abi :deferred-vm-poll :clobbers []}})))
+(def diamond-code (checked (c/emit-one diamond "bender_ssa_machine_diamond")))
+(assert (= [{:kind :poll :path [0] :pc 3 :edge [1 3]}] (diamond-code :sites)))
+
+(def diamond-edges (get-in diamond [:cfg :edges]))
+(def poll-edge (diamond-edges [1 3]))
+(def other-edge (diamond-edges [2 3]))
+# Keep the forged edge map consistent with the rewired jump. The poll block
+# still declares [1 3], but both arms can now reach it.
+(def shared-poll
+  (replace-block (assoc-in diamond [:cfg :edges]
+                  (assoc (dissoc diamond-edges [2 3]) [2 poll-edge] other-edge))
+    other-edge
+    (fn [block]
+      (assoc block :edge [2 poll-edge] :succ [poll-edge]
+             :instructions [(assoc (first (block :instructions)) :targets [poll-edge])]))))
+(assert (= {:ok false :reason :machine-c-edge} (c/emit-one shared-poll))
+        "a synthetic poll block cannot be reached by the other arm")
+(def extra-predecessor
+  (replace-block diamond 2
+    (fn [block]
+      (def targets [other-edge poll-edge])
+      (def condition (get-in diamond [:cfg :blocks 0 :instructions 1 :uses]))
+      (assoc block :succ targets
+             :instructions [(assoc (first (block :instructions))
+                              :op :branch :targets targets :uses condition)]))))
+(assert (= {:ok false :reason :machine-c-edge} (c/emit-one extra-predecessor))
+        "an original block cannot add an undeclared predecessor to a poll block")
+(each edges [(dissoc diamond-edges [1 3])
+             (assoc diamond-edges [1 3] other-edge)
+             (assoc diamond-edges [0 3] poll-edge)]
+  (assert (= {:ok false :reason :machine-c-edge} (c/emit-one (assoc-in diamond [:cfg :edges] edges)))
+          "an emitted poll requires an exact edge-map entry"))
+(assert (= {:ok false :reason :machine-c-poll}
+           (c/emit-one (replace-ins diamond poll-edge 0 |(assoc $ :pc -1)))))
+(assert (= {:ok false :reason :machine-c-poll}
+           (c/emit-one (replace-ins diamond poll-edge 0 |(assoc $ :clobbers [:volatile])))))
+
+(def latch (get-in swap [:cfg :edges [2 1]]))
+(assert (= :machine-c-copies
+           ((c/emit-one (replace-ins swap latch 1 |(assoc $ :moves (reverse ($ :moves))))) :reason)))
+(assert (= :machine-c-entry
+           ((c/emit-one (replace-ins leaf 0 0 |(assoc $ :fixed-defs []))) :reason)))
+(assert (= :machine-c-inline
+           ((c/emit-one (replace-ins leaf 0 1 |(assoc $ :origin {:inline-path [1]}))) :reason)))
+(def bad-target
+  (let [lowered (get-in call-region [:functions [1]])
+        index (find |(= :call (get-in lowered [:cfg :blocks 0 :instructions $ :op]))
+                    (range (length (get-in lowered [:cfg :blocks 0 :instructions]))))]
+    (replace-ins lowered 0 index |(assoc $ :target [99]))))
+(assert (= :machine-c-call-target
+           ((c/emit (assoc call-region :functions
+                          (assoc (call-region :functions) [1] bad-target)) [1]) :reason)))
+
+# Compilation needs host headers, the archive and a C99 compiler. Keep the
+# graph checks above in the ordinary suite, including cross builds.
+(when-let [build (os/getenv "BENDER_MACHINE_BUILD")]
+(def scratch (fresh-root "bender-machine-emission"))
+(array/push scratch-roots scratch)
+(def cc (os/getenv "CC" "cc"))
+(def flags [cc "-std=c99" "-O2" "-Wall" "-Wextra" "-Werror" "-UNDEBUG"
+            (string "-I" build) "-Isrc/include" "-Isrc/conf"])
+(def emissions [call-code rec-code leaf-code constant-code swap-code mixed-code diamond-code])
+(def files (map (fn [artifact]
+                  (def path (string scratch "/" (artifact :symbol) ".c"))
+                  (spit path (artifact :c))
+                  path)
+                emissions))
+(def fixture-source (string fixture-defs
+  " (tuple square caller recurse " leaf-source " (fn [] -0.0)"
+  " (fn [n x y] (var a x) (var b y) (var i 0)"
+  " (while (< i n) (def tmp a) (set a b) (set b tmp) (set i (+ i 1))) a)"
+  " (fn [condition x] (if condition x x)))"))
+(def harness (string scratch "/compare.c"))
+(spit harness
+  (string
+    ``
+#include <assert.h>
+#include <bender.h>
+#include <fenv.h>
+#include <float.h>
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+``
+    "\n" c/context-c "\n"
+    #@(map |(string "extern int " ($ :symbol)
+                   "(const BenderSsaMachineContext *, Bender, int32_t, const Bender *, double *, int32_t *);\n")
+           emissions)
+    "static const char *fixture = " (string/format "%q" fixture-source) ";\n"
+    ``
+typedef int (*Entry)(const BenderSsaMachineContext *, Bender, int32_t,
+                     const Bender *, double *, int32_t *);
+
+typedef struct {
+    int limit;
+    int last_request;
+} Budget;
+
+static int room(void *user, int32_t count) {
+    Budget *budget = user;
+    assert(count == budget->last_request + 1);
+    budget->last_request = count; /* test log only; no budget is consumed */
+    return count <= budget->limit;
+}
+
+static uint64_t bits(double value) {
+    uint64_t raw;
+    memcpy(&raw, &value, sizeof raw);
+    return raw;
+}
+
+static double vm(Bender fn, int argc, const Bender *args) {
+    Bender out;
+    assert(bender_pcall(bender_unwrap_function(fn), argc, args, &out, NULL) == BENDER_SIGNAL_OK);
+    assert(bender_checktype(out, BENDER_NUMBER));
+    return bender_unwrap_number(out);
+}
+
+static void hit(Entry entry, BenderSsaMachineContext *ctx, Bender root,
+                int argc, const Bender *args, int expected_polls) {
+    double want = vm(root, argc, args);
+    double out = 9999;
+    int32_t polls = -99;
+    Budget *budget = ctx->user;
+    if (budget) budget->last_request = 0;
+    assert(entry(ctx, root, argc, args, &out, &polls));
+    assert(bits(out) == bits(want));
+    assert(polls == expected_polls);
+    if (budget) assert(budget->last_request == expected_polls);
+}
+
+static void miss(Entry entry, BenderSsaMachineContext *ctx, Bender root,
+                 int argc, const Bender *args) {
+    double out = -0.0;
+    int32_t polls = -99;
+    int flags = fetestexcept(FE_ALL_EXCEPT);
+    assert(!entry(ctx, root, argc, args, &out, &polls));
+    assert(bits(out) == bits(-0.0) && polls == -99);
+    assert(fetestexcept(FE_ALL_EXCEPT) == flags);
+}
+
+int main(void) {
+    assert(!bender_init());
+    BenderTable *env = bender_core_env(NULL);
+    bender_gcroot(bender_wrap_table(env));
+    Bender bundle;
+    assert(!bender_dostring(env, fixture, "machine-emission.ben", &bundle));
+    bender_gcroot(bundle);
+    const Bender *f = bender_unwrap_tuple(bundle);
+    Bender clone;
+    assert(!bender_dostring(env, "(fn [x] (* x x))", "other-closure.ben", &clone));
+    bender_gcroot(clone);
+
+    Budget budget = {64, 0};
+    const BenderFunction *verified[] = {bender_unwrap_function(f[0]), bender_unwrap_function(f[1])};
+    BenderSsaMachineContext calls = {verified, 2, room, &budget};
+    const double call_cases[] = {-0.0, 0x1p-537, 7.25, -109.75, DBL_MAX, INFINITY};
+    for (size_t i = 0; i < sizeof call_cases / sizeof *call_cases; i++) {
+        Bender args[] = {f[0], bender_wrap_number(call_cases[i]), bender_wrap_number(2)};
+        hit(bender_ssa_machine_calls, &calls, f[1], 3, args, 2);
+    }
+    Bender call_args[] = {f[0], bender_wrap_number(DBL_MAX), bender_wrap_number(2)};
+    assert(!feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_DIVBYZERO));
+    budget.limit = 1;
+    budget.last_request = 0;
+    miss(bender_ssa_machine_calls, &calls, f[1], 3, call_args);
+    assert(budget.last_request == 2); /* overflow from the first call was rolled back */
+    budget.limit = 64;
+    budget.last_request = 0;
+    call_args[0] = clone;
+    miss(bender_ssa_machine_calls, &calls, f[1], 3, call_args);
+    assert(!budget.last_request); /* matching code is insufficient without live identity */
+    call_args[0] = bender_wrap_nil();
+    miss(bender_ssa_machine_calls, &calls, f[1], 3, call_args);
+    call_args[0] = f[0];
+    miss(bender_ssa_machine_calls, &calls, f[0], 3, call_args);
+    calls.poll_room = NULL;
+    miss(bender_ssa_machine_calls, &calls, f[1], 3, call_args);
+    calls.poll_room = room;
+    verified[0] = NULL;
+    miss(bender_ssa_machine_calls, &calls, f[1], 3, call_args);
+
+    const BenderFunction *rec_fn[] = {bender_unwrap_function(f[2])};
+    BenderSsaMachineContext rec = {rec_fn, 1, room, &budget};
+    for (int n = 0; n < 20; n++) {
+        Bender args[] = {f[2], bender_wrap_number(n), bender_wrap_number(-0.0)};
+        hit(bender_ssa_machine_rec, &rec, f[2], 3, args, n);
+    }
+    budget.last_request = 0;
+    Bender deep[] = {f[2], bender_wrap_number(100), bender_wrap_number(5)};
+    miss(bender_ssa_machine_rec, &rec, f[2], 3, deep);
+    assert(budget.last_request == 32);
+
+    const BenderFunction *leaf_fn[] = {bender_unwrap_function(f[3])};
+    BenderSsaMachineContext leaf = {leaf_fn, 1, NULL, NULL};
+    const double input[][4] = {
+        {0x1.0000000000001p+0, 0x1.fffffffffffffp-1, -1, 1}, /* fusion would not yield zero */
+        {-0.0, 2, -0.0, 7}, {0x1p-1074, 1, 0, 1},
+        {3.25, 9, 1, -11}, {INFINITY, 1, 0, 1}, {DBL_MAX, 2, -1, 3}
+    };
+    for (size_t i = 0; i < sizeof input / sizeof *input; i++) {
+        Bender args[4];
+        for (unsigned j = 0; j < 4; j++) args[j] = bender_wrap_number(input[i][j]);
+        hit(bender_ssa_machine_leaf, &leaf, f[3], 4, args, 0);
+    }
+    Bender leaf_args[] = {bender_wrap_number(DBL_MAX), bender_wrap_number(2),
+                          bender_wrap_number(1), bender_wrap_number(-0.0)};
+    assert(!feclearexcept(FE_ALL_EXCEPT));
+    miss(bender_ssa_machine_leaf, &leaf, f[3], 4, leaf_args);
+    leaf_args[3] = bender_wrap_number(1);
+    assert(!fesetround(FE_DOWNWARD));
+    miss(bender_ssa_machine_leaf, &leaf, f[3], 4, leaf_args);
+    assert(fegetround() == FE_DOWNWARD);
+    assert(!fesetround(FE_TONEAREST));
+    leaf_args[0] = bender_wrap_number(NAN);
+    miss(bender_ssa_machine_leaf, &leaf, f[3], 4, leaf_args);
+    leaf_args[0] = bender_wrap_true();
+    miss(bender_ssa_machine_leaf, &leaf, f[3], 4, leaf_args);
+    miss(bender_ssa_machine_leaf, &leaf, f[3], 3, leaf_args);
+
+    const BenderFunction *constant_fn[] = {bender_unwrap_function(f[4])};
+    BenderSsaMachineContext constant = {constant_fn, 1, NULL, NULL};
+    hit(bender_ssa_machine_constant, &constant, f[4], 0, NULL, 0);
+
+    const BenderFunction *swap_fn[] = {bender_unwrap_function(f[5])};
+    BenderSsaMachineContext swap = {swap_fn, 1, room, &budget};
+    for (int n = 0; n < 20; n++) {
+        Bender args[] = {bender_wrap_number(n), bender_wrap_number(-0.0),
+                         bender_wrap_number(5)};
+        hit(bender_ssa_machine_swap, &swap, f[5], 3, args, n);
+        hit(bender_ssa_machine_mixed, &swap, f[5], 3, args, n);
+    }
+    budget.limit = 2;
+    budget.last_request = 0;
+    Bender swap_args[] = {bender_wrap_number(5), bender_wrap_number(1), bender_wrap_number(2)};
+    miss(bender_ssa_machine_swap, &swap, f[5], 3, swap_args);
+    assert(budget.last_request == 3);
+
+    const BenderFunction *diamond_fn[] = {bender_unwrap_function(f[6])};
+    BenderSsaMachineContext diamond = {diamond_fn, 1, room, &budget};
+    Bender diamond_args[] = {bender_wrap_true(), bender_wrap_number(5)};
+    hit(bender_ssa_machine_diamond, &diamond, f[6], 2, diamond_args, 1);
+    diamond_args[0] = bender_wrap_false();
+    hit(bender_ssa_machine_diamond, &diamond, f[6], 2, diamond_args, 0);
+    bender_deinit();
+    return 0;
+}
+``))
+
+(def executable (string scratch "/compare"))
+(def cstatus (os/execute [#@flags #@c/cflags #@files harness (string build "/libbender.a")
+                          "-lm" "-ldl" "-lpthread" "-o" executable] :p))
+(assert (= 0 cstatus) "all emitted translation units compile and link with the C VM oracle")
+(when (= 0 cstatus)
+  (os/setenv "BENDER_JIT" "off")
+  (os/setenv "BENDER_NATIVE_EXECUTORS" "0")
+  (assert (= 0 (os/execute [executable] :p)) "emitted paths agree bitwise with the interpreter"))
+(def diagnostic (string scratch "/fast-math.err"))
+(with [err (file/open diagnostic :w)]
+  (assert (not= 0 (os/execute [#@flags "-ffast-math" "-fsyntax-only" (first files)] :p {:err err}))))
+(assert (string/find "requires strict floating-point semantics" (string (slurp diagnostic)))))
+
+(end-suite)

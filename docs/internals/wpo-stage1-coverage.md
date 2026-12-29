@@ -59,7 +59,7 @@ An isolated test or benchmark improvement cannot establish completeness.
 | Recursive specialization | Partial | Guarded raw ARM64 components support 1–3 numeric arguments, up to 16 slots and 64 instructions. A root tail call returns to the VM. Arbitrary signatures and effects remain open. |
 | General representation-specific SSA | Open | Storage annotations exist on verified subsets; there is no general physical SSA for all VM values. |
 | Universal typed SSA lowering | Open | Boxed lowering supports cyclic scalar CFGs with parallel copies. General effectful control flow and native recovery remain incomplete. |
-| Whole-program representation selection | Open | The optimizer plans storage across closed calls and recursive components in one compilation batch. Cross-unit placement and executable adoption of the planned calling conventions remain unverified. |
+| Whole-program representation selection | Open | The live standalone machine C tier uses the batch planner for guarded scalar loops. Closed calls and recursive components execute in differential tests. Cross-unit placement and live multi-function admission remain open. |
 | General allocation elimination | Open | Small aggregate elimination does not cover arbitrary object graphs and observable identity. |
 
 ## Verification
@@ -71,3 +71,27 @@ and `test-wpo-scalar` compares allocation counts against disabled and forced
 fallback controls. `test-wpo-evidence` captures execution profiles separately
 from the timing runs. The [benchmark guide](../benchmarks.md) describes the
 three unscored workload diagnostics and their comparison limits.
+
+The AI-authored profile and machine checks below run individually from a
+checkout with a local C compiler and Python 3. Machine execution requires a
+supported Clang target, matching runtime headers and native executors. The
+live test requires hits with the stock runtime guards.
+
+```sh
+make -j4 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-machine-c
+make NATIVE_EXECUTORS=1 test-native-index-tail
+make NATIVE_EXECUTORS=1 test-wpo-profile-v2
+make NATIVE_EXECUTORS=1 test-wpo-feedback
+make NATIVE_EXECUTORS=1 test-wpo-pgo-cycle
+make NATIVE_EXECUTORS=1 test-wpo-sites ARGS="--all --extended"
+```
+
+The last command checks original-PC counts against the work profile.
+`BENDER_WPO_SITES=1` requests generated events at build time. Use the same
+setting with `BENDER_NO_PROFILE=1 ./app --work-profile work.json` at run
+time for `work.json.sites.json`. The table holds 16,384 rows with a probe
+limit of 32. Check `dropped` and `truncated` before interpreting a result.
+Labels count visits before guards; retired instructions and VM dispatches
+are separate events. Allocation totals include the entire VM, including
+the allocations that preceded counter setup.

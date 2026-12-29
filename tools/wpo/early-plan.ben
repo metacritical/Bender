@@ -55,8 +55,9 @@
    :guards/:loop takes the
    original function as its private leading C ABI argument; the live tier
    supplies it for identity, stack and call-poll checks.
+   Optional evidence from train is used only for an exact machine variant.
    Refusals contain no native artifact or key.`
-  [source-text dependencies options]
+  [source-text dependencies options &opt evidence]
   (if-not (inputs? source-text dependencies options)
     {:ok false :reason :inputs}
     (try
@@ -67,12 +68,46 @@
         (def form (forms 0))
         (unless (and (tuple? form) (= :parens (tuple/type form)) (= 'fn (get form 0)))
           (error :standalone-function))
-         (def leaf (native/compile-leaf form source-name (fresh-env) true))
+        (def feedback
+          (when (= "1" (os/getenv "BENDER_WPO_MACHINE_C"))
+            {:build (string (marshal inputs)) :evidence evidence}))
+        (def leaf (native/compile-leaf form source-name (fresh-env) true feedback))
         (if (leaf :ok)
           (let [plan (assoc leaf :inputs inputs)]
             (assoc plan :key (key-for plan)))
           leaf))
       ([why] {:ok false :reason (if (keyword? why) why :plan)}))))
+
+(defn train
+  `Run a trusted standalone machine plan's original VM closure on a sequence
+   of training argument vectors. Use a dedicated VM without an active profiler.
+   Returns branch-only evidence for a later build. No automatic training,
+   replay of macros or reuse of the VM's mutable profile table.`
+  [plan samples]
+  (unless (and (plan? plan) (= (plan :key) (key-for plan)) (plan :training-identity)
+               (indexed? samples) (<= 1 (length samples) 1048576))
+    (error :training-plan))
+  (def f ((plan :reference)))
+  (def arity ((disasm f) :arity))
+  (each args samples
+    (unless (and (indexed? args) (= arity (length args))
+                 (all |(and (not (abstract? $)) (or (number? $) (boolean? $) (nil? $))) args))
+      (error :training-sample)))
+  (var stats nil)
+  (debug/profile-start :wpo-vm)
+  (defer (set stats (debug/profile-stop))
+    (each args samples (apply f args)))
+  (def matches (filter |(= f ($ :func)) (values stats)))
+  (unless (= 1 (length matches)) (error :training-identity))
+  (def row (first matches))
+  (def n (length (row :wpo-words)))
+  (unless (and (pos? n) (= (length samples) (row :calls))
+               (all nil? (row :calledges)))
+    (error :training-coverage))
+  {:identity (plan :training-identity)
+   :info {:words (tuple #@(row :wpo-words)) :training :vm :codegen (get row :codegen 0)
+          :calls (row :calls) :edges (tuple #@(row :edges)) :signatures :open
+          :receivers (tuple #@(array/new-filled n nil)) :calledges (tuple #@(row :calledges))}})
 
 (defn compatible?
   `Compare the exact inputs and plan artifact without compiling or running code.`

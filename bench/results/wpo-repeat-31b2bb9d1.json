@@ -1,0 +1,420 @@
+{
+  "game": {
+    "fasta": [
+      {
+        "pair": -1,
+        "on": 897.348167,
+        "off": 963.4405,
+        "flagged": true
+      },
+      {
+        "pair": 0,
+        "off": 911.69025,
+        "on": 862.308375,
+        "flagged": true
+      },
+      {
+        "pair": 1,
+        "on": 850.946125,
+        "off": 964.362167,
+        "flagged": true
+      },
+      {
+        "pair": 2,
+        "off": 967.818292,
+        "on": 840.700292,
+        "flagged": true
+      },
+      {
+        "pair": 3,
+        "on": 854.491375,
+        "off": 918.372125,
+        "flagged": true
+      },
+      {
+        "pair": 4,
+        "off": 931.934083,
+        "on": 844.406083,
+        "flagged": true
+      },
+      {
+        "pair": 5,
+        "on": 886.1925,
+        "off": 968.818916,
+        "flagged": true
+      }
+    ],
+    "binary-trees": [
+      {
+        "pair": -1,
+        "on": 773.857125,
+        "off": 766.59875,
+        "flagged": true
+      },
+      {
+        "pair": 0,
+        "off": 739.499084,
+        "on": 743.28825,
+        "flagged": true
+      },
+      {
+        "pair": 1,
+        "on": 745.801958,
+        "off": 735.329583,
+        "flagged": true
+      },
+      {
+        "pair": 2,
+        "off": 741.96425,
+        "on": 725.023125,
+        "flagged": true
+      },
+      {
+        "pair": 3,
+        "on": 731.9155,
+        "off": 739.317708,
+        "flagged": true
+      },
+      {
+        "pair": 4,
+        "off": 730.803667,
+        "on": 728.3985,
+        "flagged": true
+      },
+      {
+        "pair": 5,
+        "on": 738.134333,
+        "off": 779.636959,
+        "flagged": true
+      }
+    ],
+    "mandelbrot": [
+      {
+        "pair": -1,
+        "on": 264.725417,
+        "off": 251.475208,
+        "flagged": true
+      },
+      {
+        "pair": 0,
+        "off": 256.204125,
+        "on": 270.444208,
+        "flagged": true
+      },
+      {
+        "pair": 1,
+        "on": 255.080666,
+        "off": 267.724542,
+        "flagged": true
+      },
+      {
+        "pair": 2,
+        "off": 258.324042,
+        "on": 270.339084,
+        "flagged": true
+      },
+      {
+        "pair": 3,
+        "on": 265.32575,
+        "off": 270.461042,
+        "flagged": true
+      },
+      {
+        "pair": 4,
+        "off": 253.974416,
+        "on": 260.95825,
+        "flagged": true
+      },
+      {
+        "pair": 5,
+        "on": 267.588125,
+        "off": 265.932167,
+        "flagged": true
+      }
+    ],
+    "revcomp": [
+      {
+        "pair": -1,
+        "on": 146.857583,
+        "off": 147.81125,
+        "flagged": true
+      },
+      {
+        "pair": 0,
+        "off": 150.797208,
+        "on": 149.151625,
+        "flagged": true
+      },
+      {
+        "pair": 1,
+        "on": 140.207333,
+        "off": 143.967167,
+        "flagged": true
+      },
+      {
+        "pair": 2,
+        "off": 143.236125,
+        "on": 148.110041,
+        "flagged": true
+      },
+      {
+        "pair": 3,
+        "on": 151.109625,
+        "off": 150.786458,
+        "flagged": true
+      },
+      {
+        "pair": 4,
+        "off": 149.085667,
+        "on": 142.539541,
+        "flagged": true
+      },
+      {
+        "pair": 5,
+        "on": 146.254708,
+        "off": 149.143125,
+        "flagged": true
+      }
+    ],
+    "k-nucleotide": [
+      {
+        "pair": -1,
+        "on": 1622.679792,
+        "off": 1599.55,
+        "flagged": true
+      },
+      {
+        "pair": 0,
+        "off": 1623.4065,
+        "on": 1645.018916,
+        "flagged": true
+      },
+      {
+        "pair": 1,
+        "on": 1618.713875,
+        "off": 1627.539834,
+        "flagged": true
+      },
+      {
+        "pair": 2,
+        "off": 1649.980709,
+        "on": 1597.4435,
+        "flagged": true
+      },
+      {
+        "pair": 3,
+        "on": 1609.430459,
+        "off": 1622.841584,
+        "flagged": true
+      },
+      {
+        "pair": 4,
+        "off": 1604.53075,
+        "on": 1616.83125,
+        "flagged": true
+      },
+      {
+        "pair": 5,
+        "on": 1650.17525,
+        "off": 1658.802417,
+        "flagged": true
+      }
+    ],
+    "regex-redux": [
+      {
+        "pair": -1,
+        "on": 1131.083875,
+        "off": 1122.56275,
+        "flagged": true
+      },
+      {
+        "pair": 0,
+        "off": 1121.685,
+        "on": 1147.165917,
+        "flagged": true
+      },
+      {
+        "pair": 1,
+        "on": 1109.437834,
+        "off": 1131.933542,
+        "flagged": true
+      },
+      {
+        "pair": 2,
+        "off": 1148.87675,
+        "on": 1135.223167,
+        "flagged": true
+      },
+      {
+        "pair": 3,
+        "on": 1152.361875,
+        "off": 1147.603542,
+        "flagged": true
+      },
+      {
+        "pair": 4,
+        "off": 1110.749208,
+        "on": 1106.47575,
+        "flagged": true
+      },
+      {
+        "pair": 5,
+        "on": 1128.7515,
+        "off": 1129.079125,
+        "flagged": true
+      }
+    ],
+    "nbody": [
+      {
+        "pair": -1,
+        "on": 743.46725,
+        "off": 831.259208,
+        "flagged": true
+      },
+      {
+        "pair": 0,
+        "off": 779.389083,
+        "on": 739.443459,
+        "flagged": true
+      },
+      {
+        "pair": 1,
+        "on": 730.343916,
+        "off": 786.021167,
+        "flagged": true
+      },
+      {
+        "pair": 2,
+        "off": 781.444792,
+        "on": 723.591375,
+        "flagged": true
+      },
+      {
+        "pair": 3,
+        "on": 688.23475,
+        "off": 821.605875,
+        "flagged": true
+      },
+      {
+        "pair": 4,
+        "off": 768.526875,
+        "on": 749.210792,
+        "flagged": true
+      },
+      {
+        "pair": 5,
+        "on": 684.599583,
+        "off": 793.268916,
+        "flagged": true
+      }
+    ],
+    "spectralnorm": [
+      {
+        "pair": -1,
+        "on": 1316.599625,
+        "off": 1330.372458,
+        "flagged": true
+      },
+      {
+        "pair": 0,
+        "off": 1307.508417,
+        "on": 1309.505333,
+        "flagged": true
+      },
+      {
+        "pair": 1,
+        "on": 1326.396875,
+        "off": 1299.9785,
+        "flagged": true
+      },
+      {
+        "pair": 2,
+        "off": 1315.909042,
+        "on": 1330.988583,
+        "flagged": true
+      },
+      {
+        "pair": 3,
+        "on": 1328.176333,
+        "off": 1319.956417,
+        "flagged": true
+      },
+      {
+        "pair": 4,
+        "off": 1328.60725,
+        "on": 1348.443584,
+        "flagged": true
+      },
+      {
+        "pair": 5,
+        "on": 1290.341875,
+        "off": 1365.893084,
+        "flagged": true
+      }
+    ],
+    "fannkuch": [
+      {
+        "pair": -1,
+        "on": 615.626708,
+        "off": 621.158,
+        "flagged": true
+      },
+      {
+        "pair": 0,
+        "off": 617.769333,
+        "on": 599.395042,
+        "flagged": true
+      },
+      {
+        "pair": 1,
+        "on": 618.335042,
+        "off": 597.205958,
+        "flagged": true
+      },
+      {
+        "pair": 2,
+        "off": 615.677458,
+        "on": 620.463792,
+        "flagged": true
+      },
+      {
+        "pair": 3,
+        "on": 594.869,
+        "off": 619.218791,
+        "flagged": true
+      },
+      {
+        "pair": 4,
+        "off": 619.976083,
+        "on": 623.199833,
+        "flagged": true
+      },
+      {
+        "pair": 5,
+        "on": 611.335542,
+        "off": 625.730084,
+        "flagged": true
+      }
+    ]
+  },
+  "go-lru": {
+    "check_ms": 525.5696773529053,
+    "verified_ms": [
+      1803.6019802093506,
+      1718.3849811553955,
+      1751.8260478973389,
+      1875.9269714355469,
+      1707.6449394226074
+    ],
+    "env": {
+      "OMP_NUM_THREADS": "1",
+      "VECLIB_MAXIMUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "GOMAXPROCS": "1",
+      "JULIA_NUM_THREADS": "1",
+      "RAYON_NUM_THREADS": "1"
+    },
+    "version": "orderedmap v1.8.0"
+  }
+}

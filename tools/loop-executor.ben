@@ -12,6 +12,7 @@
 (import ./loop-executor-shift :as shift-lower)
 (import ./loop-executor-tvec :as tvec-lower)
 (import ./loop-executor-record :as record-lower)
+(import ./loop-executor-index-tail :as index-tail)
 (import ./native-numeric-loop :as numeric-loop)
 
 # Load verified scalar lowering only on explicit opt-in; disabled codegen keeps
@@ -293,6 +294,11 @@ static inline int nx_checkint(Bender x) {
   (def b @"")
   (defn out [& xs] (buffer/push-string b #@xs) (buffer/push-string b "\n"))
   (def tag (string "nx_" id))
+  # Opt-in build and runtime. A label visit can still fail a guard or run a
+  # whole strip, so it must never be reported as a retired operation.
+  (def sites? (= "1" (os/getenv "BENDER_WPO_SITES")))
+  (defn site [k event]
+    (if sites? (string "bender_native_work_event(d," k ",BENDER_WORK_" event "); ") ""))
   (def tvec-cache (tvec-lower/cache-plan d))
   (def main (if (main-region/selected? d) (main-region/module) nil))
   (def main-plan (if main (((main 'plan) :value) d) nil))
@@ -343,14 +349,18 @@ static inline int nx_checkint(Bender x) {
   # the call targets and no special-pattern region owns the loops (their
   # loop sets are not visible here); strip-lowered loops count as native.
   (def call-targets (dyn :native-call-targets))
+  (def resume-sites
+    (if (= "1" (os/getenv "BENDER_NATIVE_LEAF_RESUME" (os/getenv "BENDER_WPO_DIRECT" "0")))
+      (call-ladder/resume-sites d cont-pcs) cont-pcs))
   (def worth (if (and call-targets strip-module)
                (entry-admit/worth d (merge strips loop-strips) call-targets
-                                  inline-sites cont-pcs)
+                                  inline-sites resume-sites)
                nil))
   (def mask (if main (((main 'mask) :value) main-plan (length (d :bytecode))) (if s1a-on
-               (region-mask (d :bytecode) (native-run-lengths-s1a (d :bytecode) receivers inline-sites cont-pcs) worth)
+               (region-mask (d :bytecode) (native-run-lengths-s1a (d :bytecode) receivers inline-sites resume-sites) worth)
                (region-mask (d :bytecode) nil worth))))
   (def field-pcs (if field-hint-on (field-read-pcs d receivers) @{}))
+  (def index-tail-pcs (index-tail/sites (d :bytecode) receivers))
   (def has-eq (if eq-identity-on (has-eq-op? (d :bytecode)) false))
   (def s3-used (if has-eq true (not (empty? field-pcs))))
   # nil, :signed or :unsigned. The boxed main region lowers its own shifts.
@@ -368,6 +378,7 @@ static inline int nx_checkint(Bender x) {
   (if (if (empty? strips) (not (empty? loop-strips)) true) (out "#include <float.h>\n#include <math.h>\n#include <bender-native-poll.h>"))
   # AI-authored (Phase 3h): inline poll, store and frame-PC fast paths.
   (out "#include <bender-native-inline.h>")
+  (if (not (empty? index-tail-pcs)) (out index-tail/prelude))
   # AI-authored (G1 Step 5): fail closed on code generated for another
   # native alloc ABI (the literal is the generator's, not the macro).
   (out "#include <bender-native-alloc.h>\n#if BENDER_NATIVE_ALLOC_ABI != 2u\n#error \"regenerate: native alloc ABI changed\"\n#endif")
@@ -476,14 +487,14 @@ static inline int nx_checkint(Bender x) {
          "")
        "NX_ENTRY();"
        "\n#define NX_EXIT(K,R) do { *pc = d->bytecode + (K); NX_FLUSH(); return (R); } while (0)"
-       "\n#define NX_NUM(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } } while (0)"
-       "\n#define NX_BOUNDARY(K) do { NX_VMEXIT(); NX_EXIT(K,BENDER_NATIVE_VM); } while (0)"
+       "\n#define NX_NUM(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { " (site "K" "NUMBER_MISS") "NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } } while (0)"
+       "\n#define NX_BOUNDARY(K) do { " (site "K" "BOUNDARY") "NX_VMEXIT(); NX_EXIT(K,BENDER_NATIVE_VM); } while (0)"
        # int32-domain guard for the bitwise family: number, integral, and
        # representable in int32. Integral doubles pass (Bender accepts
        # them); anything else exits to the VM at the original PC so the
        # boxed op raises identically.
-       "\n#define NX_INT32(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } { double nxd_ = bender_unwrap_number(s[S]); "
-       "if (!(nxd_ >= -2147483648.0 && nxd_ <= 2147483647.0 && nxd_ == (double)(int32_t)nxd_)) { NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } } } while (0)"
+       "\n#define NX_INT32(S,K) do { if (!bender_checktype(s[S], BENDER_NUMBER)) { " (site "K" "NUMBER_MISS") "NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } { double nxd_ = bender_unwrap_number(s[S]); "
+       "if (!(nxd_ >= -2147483648.0 && nxd_ <= 2147483647.0 && nxd_ == (double)(int32_t)nxd_)) { " (site "K" "INT32_MISS") "NX_FALLBACK(); NX_EXIT(K,BENDER_NATIVE_VM); } } } while (0)"
        (if (= shift-use :unsigned) shift-lower/uint32-guard "")
        "")
   (if main (((main 'entry-hook) :value) out main-plan))
@@ -500,7 +511,7 @@ static inline int nx_checkint(Bender x) {
     # VM frame; the two local doubles never hold a heap pointer. Deopt at
     # this unexecuted head on any failed guard. The bound makes all adds
     # exact integers; it also prevents int32 counter overflow.
-    (out "L2:;")
+    (out "L2:;" (site 2 "LABEL"))
     (out "if (!bender_checktype(s[0], BENDER_NUMBER) || !bender_checktype(s[1], BENDER_NUMBER) || !bender_checktype(s[2], BENDER_NUMBER)) { NX_FALLBACK(); NX_EXIT(2,BENDER_NATIVE_VM); }")
     (out "double nxn_ = bender_unwrap_number(s[0]), nxsum_ = bender_unwrap_number(s[1]), nxi_ = bender_unwrap_number(s[2]);")
     (out "if (!(nxn_ >= 0.0 && nxn_ <= 1000000.0 && nxn_ == floor(nxn_) && nxi_ >= 0.0 && nxi_ <= nxn_ && nxi_ == floor(nxi_) && nxsum_ >= 0.0 && nxsum_ <= 500000000000.0 && nxsum_ == floor(nxsum_))) { NX_FALLBACK(); NX_EXIT(2,BENDER_NATIVE_VM); }")
@@ -517,7 +528,7 @@ static inline int nx_checkint(Bender x) {
     # On interruption, materialize the scanned VM slots and leave PC at
     # the unexecuted backedge. Without interruption, the doubles stay raw.
     (out "  NX_TICK(); NX_TICK(); NX_TICK(); NX_EDGE();")
-    (out "  if (bender_native_poll(1)) {")
+    (out "  " (site 6 "BACKEDGE_POLL") "if (bender_native_poll(1)) {")
     (out "    s[1] = bender_wrap_number(nxsum_); s[2] = bender_wrap_number(nxi_);")
     (out "    s[3] = bender_wrap_true(); NX_EXIT(6,BENDER_NATIVE_INTERRUPT);")
     (out "  }")
@@ -533,7 +544,7 @@ static inline int nx_checkint(Bender x) {
     (def a (get ins 1))
     (def c (get ins 2))
     (def z (get ins 3))
-    (unless (and numeric-sum? (= k 2)) (out "L" (string k) ":;"))
+    (unless (and numeric-sum? (= k 2)) (out "L" (string k) ":;" (site k "LABEL")))
     (when (if numeric-loop? (= k 2) false) (out (numeric-loop/emit-head)))
     (if (if tuple-read? (= k 2) false) (out (((tuple-module 'emit-head) :value))))
     (if (if tuple-dot? (= k 2) false) (out (((dot-module 'emit-head) :value))))
@@ -790,12 +801,13 @@ static inline int nx_checkint(Bender x) {
         (out "  else { NX_BOUNDARY(" (string k) "); }")
         (out "  s[" (string a) "] = ((nxi_ >= 0 && nxi_ < nxl_) ? bender_wrap_integer(nxi_) : bender_wrap_nil()); }"))
 
-      # Division always reaches the VM boundary below. Native S4b division
-      # is quarantined: C can change NaN sign/payload relative to the VM.
-      # AI-authored (S1-b): a planned tail site (tools/native-inline-tree.ben)
-      # carries its complete C, ending in this same boundary on refusal.
-      (if (= op 'tcall) (if inline-sites (if (get inline-sites k) ((get inline-sites k) :tail-c) nil) nil) nil)
-      (out ((get inline-sites k) :tail-c))
+      (= op 'tcall)
+      (do
+        (if (get index-tail-pcs k) (index-tail/emit out k a))
+        # A planned S1-b tail site includes its own VM boundary on refusal.
+        (def tail-c (get (get inline-sites k) :tail-c))
+        (if tail-c (out tail-c)
+          (out "NX_BOUNDARY(" (string k) "); /* tcall: VM executes once */")))
       # AI-authored (Phase 3b): exact native division, floor division, mod
       # and rem (tools/native-exact-divide.ben: the VM's C expressions behind
       # an opaque operand barrier, so no literal can be folded).
@@ -887,13 +899,20 @@ static inline int nx_checkint(Bender x) {
         (def delta (if (= op 'jmp) a c))
         (out "NX_TICK();")
         (unless (= op 'jmp)
-          (out "if (" (case op
+          (def likely (get (dyn :native-wpo-branches) k))
+          (def condition (case op
                         'jmpif (string "bender_truthy(s[" a "])")
                         'jmpno (string "!bender_truthy(s[" a "])")
                         'jmpni (string "bender_checktype(s[" a "], BENDER_NIL)")
-                        (string "!bender_checktype(s[" a "], BENDER_NIL)")) ") {"))
+                        (string "!bender_checktype(s[" a "], BENDER_NIL)")))
+          (if likely
+            (do
+              (print "wpo-branch " id " " k " " likely)
+              (out "if (" (if (= likely :taken) "!BENDER_NA_UNLIKELY(!(" "BENDER_NA_UNLIKELY((")
+                   condition "))) { /* WPO branch */"))
+            (out "if (" condition ") {")))
         (when (<= delta 0)
-          (out "NX_EDGE(); if (bender_native_poll(1)) NX_EXIT(" (string k) ",BENDER_NATIVE_INTERRUPT);"))
+          (out "NX_EDGE(); " (site k "BACKEDGE_POLL") "if (bender_native_poll(1)) NX_EXIT(" (string k) ",BENDER_NATIVE_INTERRUPT);"))
         (out "goto L" (string (+ k delta)) ";")
         (unless (= op 'jmp) (out "}")))
       (or (= op 'ret) (= op 'retn)) (out "NX_BOUNDARY(" (string k) ");")

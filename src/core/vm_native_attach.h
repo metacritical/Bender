@@ -159,6 +159,8 @@
                         ndef_->native_verified_epoch != bender_vm.native_epoch) && \
                         !bender_native_revalidate(ndef_)) break; \
                 uint32_t *npc = pc; \
+                if (VM_COUNTING && bender_vm.work_sites) \
+                    bender_work_site_tick(ndef_, pc, BENDER_WORK_ENTER); \
                 /* Opt-in executors commit their own VM-visible effects. \
                  * Entry at a pure word must not change the saved PC that \
                  * a subsequent argument push exposes to collection. */ \
@@ -171,6 +173,9 @@
                  * and constants agree, and probe the frame it returned \
                  * into: a return is a lazy-attach point (C1). */ \
                 func = bender_stack_frame(stack)->func; \
+                if (VM_COUNTING && bender_vm.work_sites) \
+                    bender_work_site_tick(func->def, pc, result == BENDER_NATIVE_VM \
+                                          ? BENDER_WORK_EXIT : BENDER_WORK_INTERRUPT); \
                 vm_native_attach(); \
                 native_here += native_here; \
                 if (result != BENDER_NATIVE_VM || !bender_native_defers_pc(fiber)) vm_commit(); \

@@ -57,6 +57,8 @@ WPO_TOOLS+=tools/wpo/physical-scan.ben
 WPO_TOOLS+=tools/wpo/early-machine.ben tools/wpo/early-machine-contract.ben tools/wpo/early-machine-live.ben
 WPO_TOOLS+=tools/wpo/physical-cfg.ben
 WPO_TOOLS+=tools/wpo/early-machine-region.ben
+WPO_TOOLS+=tools/wpo/early-machine-entry.ben tools/wpo/early-machine-c.ben tools/wpo/early-machine-c-check.ben
+WPO_TOOLS+=tools/wpo/early-profile-weights.ben tools/wpo/early-pc-weights.ben
 WPO_TOOLS+=tools/wpo/early-lifetime.ben tools/wpo/early-lifetime-cfg.ben
 WPO_TOOLS+=tools/wpo/recursive-components.ben
 WPO_TOOLS+=tools/wpo/early-plan.ben tools/wpo/early-live.ben tools/wpo/early-tier.ben
@@ -141,6 +143,14 @@ bench-wpo-semantic-loops: $(NATIVE_TEST_RUNTIME)
 	WPO_TIER_ROOT="$$root" XDG_CACHE_HOME="$$root" BENDER_WPO_INCREMENTAL=0 \
 	BENDER_NO_PROFILE=1 BENDER_TIMESLICE=0 BENDER_QUANTUM_REFILL=0 $(BENDER_TARGET) --no-jit bench/wpo_semantic_loops.ben
 
+.PHONY: test-wpo-machine-c
+test-wpo-machine-c: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" CC='$(HOSTCC)' \
+	  $(BENDER_TARGET) --no-jit test/suite-wpo-machine-emission.ben
+	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_MACHINE_EXPECT_LIVE=1 \
+	  $(BENDER_TARGET) --no-jit test/suite-wpo-machine-entry.ben
+
 .PHONY: test-wpo-early-live test-wpo-early-tier
 test-wpo-early-live: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) test/wpo-early-live.ben "$(CURDIR)/build" </dev/null
@@ -200,6 +210,7 @@ test-wpo-native-partition: $(NATIVE_TEST_RUNTIME)
 test-wpo-incremental-summary: $(BENDER_TARGET)
 	sh test/wpo-incremental-summary.sh
 WPO_TOOLS+=tools/wpo/observations.ben tools/wpo/budget.ben
+WPO_TOOLS+=tools/wpo/profile-v2.ben
 define install_wpo_tools
 mkdir -p '$(DESTDIR)$(LIBDIR)/bender/tools/wpo'
 cp $(WPO_TOOLS) '$(DESTDIR)$(LIBDIR)/bender/tools/wpo'
@@ -211,6 +222,10 @@ test-wpo-compare:
 	$(PYTHON) -B bench/test_wpo_compare.py
 
 .PHONY: test-wpo-evidence
+.PHONY: test-wpo-sites
+test-wpo-sites: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/wpo_sites.py $(ARGS)
+
 test-wpo-evidence: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_evidence.py $(ARGS)
 
@@ -291,6 +306,14 @@ test-wpo-scalar-cfg: $(NATIVE_TEST_RUNTIME)
 	BENDER_CODEGEN_SUPEROPS=0 CC='$(HOSTCC)' WPO_SCALAR_CLIBS='$(CLIBS)' sh test/wpo-scalar-cfg.sh
 
 .PHONY: test-wpo-feedback
+.PHONY: bench-wpo-feedback
+bench-wpo-feedback: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/wpo_feedback.py $(ARGS)
+
+.PHONY: test-wpo-profile-v2
+test-wpo-profile-v2: $(NATIVE_TEST_RUNTIME)
+	CC='$(HOSTCC)' sh test/wpo-profile-v2.sh
+
 test-wpo-feedback: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
 	CC='$(HOSTCC)' sh test/wpo-feedback.sh

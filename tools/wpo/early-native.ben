@@ -7,6 +7,7 @@
 (import ./early-verify :as verifier)
 (import ./early-inline-tail :as inline-tail)
 (import ./early-loop-entry :as loop-entry)
+(import ./early-machine-entry :as machine-entry)
 (import ../bytecode-types :as types)
 
 (def- forwards {:bind true :read true :move true :phi true})
@@ -15,8 +16,7 @@
   (unless (result :ok) (error (result :reason)))
   result)
 
-(defn- guards [rows arity &opt deferred]
-  # Describe the emitted checks. Only the emitted leaf authorizes native entry.
+(defn- numeric-demands [rows]
   (def required (array/new-filled (length rows) false))
   (def work @[])
   (each row rows
@@ -28,6 +28,10 @@
       (put required id true)
       (when (forwards ((rows id) :op))
         (array/concat work ((rows id) :args)))))
+  required)
+
+(defn- guards [rows arity required &opt deferred machine]
+  # Describe the emitted checks. Only the emitted leaf authorizes native entry.
   (def numbers @[])
   (def misses @[])
   (def extra-misses @[])
@@ -36,12 +40,14 @@
     (when (and (= :param op) (required (row :id)))
       (array/push numbers (row :index)))
     (when (verifier/arithmetic op)
-      (def checks
-        (case op
-          :add [:dual-nan :nanbox32-nan-result]
-          :mul [:dual-nan :nanbox32-nan-result]
-          :div [:zero-divisor :nanbox32-nan-result]
-          [:nanbox32-nan-result]))
+      (def checks (if machine
+                    (if (= :div op) [:nan-operands :zero-divisor :nan-result]
+                                    [:nan-operands :nan-result])
+                    (case op
+                      :add [:dual-nan :nanbox32-nan-result]
+                      :mul [:dual-nan :nanbox32-nan-result]
+                      :div [:zero-divisor :nanbox32-nan-result]
+                      [:nanbox32-nan-result])))
       (array/push misses {:value (row :id) :checks checks}))
     (def extra (cond (verifier/bitwise op) [:int32-operands]
                      (or (emitter/comparison-nan-miss op) (and deferred (verifier/comparison op)))
@@ -74,14 +80,14 @@
   (def contract {:polls 1 :original-function true})
   {:ok true :reference thunk :c entry :fallback-pc 0
    :representations (emitted :representations) :allocations-eliminated 1
-   :guards (assoc (guards (graph :values) arity polls) :inline-tail
+   :guards (assoc (guards (graph :values) arity (numeric-demands (graph :values)) polls) :inline-tail
                   (if polls (assoc contract :backedges polls) contract))
    :effects {:native (assoc types/pure-effects :may-poll true :may-suspend false)
              :fallback (assoc types/cold-effects :may-poll true :may-suspend true)}
    :materialization {:mode :restart :arguments :original-boxed :pc 0}
    :recovery []})
 
-(defn- plan [thunk batch allow-tail]
+(defn- plan [thunk batch allow-tail feedback]
   (def root (disasm thunk))
   (unless (and (<= 2 (length batch) 3) (= [] ((batch 0) :path))
                (= [0] ((batch 1) :path)) (= 1 (length (root :defs)))
@@ -104,13 +110,26 @@
   (def polls (proof :polls))
   (when (and (leaf :loops) (or (not allow-tail) (not polls) (empty? polls)))
     (error :loop-proof))
-  (def emitted (checked (emitter/emit leaf arity nil polls)))
+  # Require the existing scalar-loop admission before trying another backend.
+  (def legacy (checked (emitter/emit leaf arity nil polls)))
   (def eliminated (get proof :allocations 0))
-  (def checks (guards (leaf :values) arity polls))
-  {:ok true :reference thunk :c (if polls (loop-entry/guard (emitted :c) reference) (emitted :c)) :fallback-pc 0
+  (def required (numeric-demands (leaf :values)))
+  (def machine
+    (when (and allow-tail polls (not (empty? polls)) (zero? eliminated)
+               (empty? (optimized :recovery)) (= "1" (os/getenv "BENDER_WPO_MACHINE_C")))
+      (machine-entry/emit (optimized :batch) leaf reference polls required feedback)))
+  (def emitted (or machine legacy))
+  (def entry (if (and polls (not machine)) (loop-entry/guard (legacy :c) reference) (emitted :c)))
+  (def checks (guards (leaf :values) arity required polls machine))
+  (def loop-guard {:original-function true :polls polls})
+  {:ok true :reference thunk :c entry :fallback-pc 0
+   :training-identity (get machine :training-identity)
    :representations (emitted :representations)
    :allocations-eliminated eliminated
-   :guards (if polls (assoc checks :loop {:original-function true :polls polls}) checks)
+   :guards (if polls
+               (assoc checks :loop (if machine (assoc loop-guard :backend :machine-c
+                                                      :selection (machine :selection)) loop-guard))
+              checks)
    :effects (if polls
               {:native (assoc types/pure-effects :may-poll true :may-suspend false)
                :fallback (assoc types/cold-effects :may-poll true :may-suspend true)}
@@ -121,12 +140,12 @@
 (defn compile-leaf
   `Internal same-compilation entry for the standalone shared plan. Uses a
   fresh caller-supplied compiler environment and preserves its original thunk.`
-  [form source env &opt allow-tail]
+  [form source env &opt allow-tail feedback]
   (def batch @[])
   (put env :wpo-ssa batch)
   (def thunk (compile form env source))
   (if (function? thunk)
-    (try (plan thunk batch allow-tail)
+    (try (plan thunk batch allow-tail feedback)
       ([why] {:ok false :reference thunk :reason (if (keyword? why) why :unsupported)}))
     {:ok false :reason :compile :error thunk}))
 

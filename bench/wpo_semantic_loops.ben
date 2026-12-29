@@ -1,6 +1,7 @@
 # AI-authored paired execution gate for the opt-in Stage 1 standalone tier.
 # Both arms use the same coordinator. No JIT, saved counts or timed builds.
 (import ../tools/wpo/early-tier :as tier)
+(import ../tools/wpo/early-plan :as plan)
 (def root (os/getenv "WPO_TIER_ROOT"))
 (def headers (os/realpath "build"))
 (def n 20000)
@@ -10,7 +11,14 @@
   (assert (os/mkdir directory))
   (os/chmod directory 8r700)
   (def vm (tier/open-tier source [] [] 2147483647 nil nil))
-  (def native (tier/open-tier source [] [] 0 directory headers))
+  (def profile (when (= "1" (os/getenv "BENDER_WPO_MACHINE_TRAIN"))
+                 (plan/train (plan/build source [] []) [[500] [1500] [3000]])))
+  (def native (tier/open-tier source [] [] 0 directory headers profile))
+  (when profile
+    (assert (pos? (get-in native [:selection :weighted-sites])))
+    (assert (not (empty? (get-in native [:selection :branch-hints])))))
+  (when (= "1" (os/getenv "BENDER_WPO_MACHINE_C"))
+    (assert (= :machine-c (native :backend)) "machine benchmark must use machine emission"))
   (def inputs (map (fn [offset] [(- n offset)]) (range calls)))
   (defn run [arm]
     (def invoke (arm :invoke))

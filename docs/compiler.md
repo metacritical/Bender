@@ -459,6 +459,29 @@ exceed 65,536 backedges sends the original arguments to the VM at PC zero.
 Only loops with no externally visible changes before return can use this
 recovery strategy. See the [loop measurements](benchmarks.md#stage-1-semantic-ssa-loops).
 
+To train the AI-authored machine C backend on the original VM function and
+inspect a fresh plan, run this in a dedicated process:
+
+```sh
+BENDER_WPO_MACHINE_C=1 build/bender --no-jit -e '
+  (import ./tools/wpo/early-plan :as p)
+  (def src "(fn [n] (var i 0) (while (< i n) (set i (+ i 1))) i)")
+  (def sample (p/train (p/build src [] []) [[10000] [17]]))
+  (def revised (p/build src [] [] sample))
+  (pp (get-in revised [:guards :loop :selection]))'
+```
+
+`p/train` executes each supplied argument vector once under
+`debug/profile-start :wpo-vm`. It refuses an already active collector.
+Pass the same evidence as the optional last argument to `early-tier/open-tier`
+to execute the result. The compiler rechecks the build, graph, bytecode and
+branch polarity before applying counts to the storage planner. Missing or
+rejected evidence leaves static costs. `:weighted-sites` counts operands
+whose costs were supplied; it does not imply a change of representation.
+`:branch-hints` maps block IDs to the predicted truth value. Both arms and
+all runtime checks remain executable. `BENDER_WPO_MACHINE_C=0` selects
+the earlier standalone lowering.
+
 The two branches can also have different representations. In
 `(fn [flag x y] (if flag (+ x y) (< x y)))` the arithmetic result is a
 double and the comparison result is a Boolean. Each branch converts its

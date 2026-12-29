@@ -485,13 +485,24 @@ BENDER_CORE_FN(cfun_debug_step,
  * vm.c). BENDER_PROFILE=1 in the environment auto-starts collection for
  * script runs (see cli-main in boot.ben); dump with an explicit path. */
 BENDER_CORE_FN(cfun_debug_profile_start,
-              "(debug/profile-start)",
+              "(debug/profile-start &opt mode)",
               "Start the VM type-profile collector (PGO phase 1). Records "
               "observed parameter and return types per function while "
-              "active. Returns nil.") {
-    bender_fixarity(argc, 0);
-    (void) argv;
-    bender_profile_start();
+              "active. Use :wpo-vm for an exclusive unsampled training "
+              "session with bytecode snapshots and frame executors disabled. Returns nil.") {
+    bender_arity(argc, 0, 1);
+    if (argc) {
+        if (!bender_equals(argv[0], bender_ckeywordv("wpo-vm")))
+            bender_panic("expected :wpo-vm");
+        if (bender_vm.profile_table) bender_panic("profile already active");
+        bender_profile_start();
+        bender_vm.profile_wpo = 2;
+#ifdef BENDER_NATIVE_EXECUTORS
+        bender_native_gate_refresh();
+#endif
+    } else {
+        bender_profile_start();
+    }
     return bender_wrap_nil();
 }
 

@@ -18,9 +18,9 @@
   `Build a single trusted plan. Supply a private new directory per live
   compilation and the runtime's header directory. Incremental mode persists
   only entry counts. Call :save at a workload boundary.`
-  [source dependencies options threshold directory headers]
+  [source dependencies options threshold directory headers &opt evidence]
   (assert (and (int? threshold) (<= 0 threshold 2147483647)))
-  (def current (plan/build source dependencies options))
+  (def current (plan/build source dependencies options evidence))
   (unless (current :ok) (error (current :reason)))
   (def key (current :key))
   (def reference ((current :reference)))
@@ -52,7 +52,8 @@
         (when attempt (++ misses))
         # Never catch and retry a VM error or yield.
         (apply reference args))))
-  {:invoke invoke :invalidate invalidate
+  {:invoke invoke :invalidate invalidate :backend (get-in current [:guards :loop :backend])
+   :selection (get-in current [:guards :loop :selection])
    :validate (fn [text deps opts]
                (unless (or revoked (plan/compatible? current text deps opts)) (invalidate))
                (not revoked))

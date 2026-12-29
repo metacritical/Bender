@@ -890,6 +890,7 @@
   # AI-authored: share the launcher/VM collector, with a single new slot for
   # this binary even if it also passed the legacy type profile parity gate.
   (buffer/push-string out "#undef BENDER_AOT_TRAINED\n")
+  (buffer/push-string out "void bender_profile_wpo_start(void);\n#define bender_profile_start bender_profile_wpo_start\n")
   (buffer/push-string out "#define bender_aot_key(base, cap, exe) snprintf(base, cap, \"%s\", \""
                       wpo-feedback "\")\n"))
 (buffer/push-string out "static const unsigned char bender_aot_image[] = {")
@@ -947,6 +948,14 @@
       if (work_path) bender_native_work_counters(1);
 #endif
       bender_init();
+#if defined(BENDER_AOT_NATIVE_INIT) && (!defined(BENDER_NATIVE_TELEMETRY) || BENDER_NATIVE_TELEMETRY)
+      if (work_path && getenv("BENDER_WPO_SITES") && !strcmp(getenv("BENDER_WPO_SITES"), "1")
+          && !bender_native_work_sites(work_path)) {
+          fprintf(stderr, "work sites require a writable --work-profile file and telemetry runtime\n");
+          bender_deinit();
+          return 2;
+      }
+#endif
 #if defined(BENDER_IMAGE_FORBID_JIT) || defined(BENDER_NO_JIT)
       bender_sandbox(BENDER_SANDBOX_FFI_JIT);
 #else

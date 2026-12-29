@@ -355,7 +355,7 @@ BENDER_HOT BENDERGC_PRIVATE void *bender_gcalloc_slow_charge(enum BenderMemoryTy
     }
 
     /* Requested bytes, not slab occupancy or external buffer storage. */
-    BENDER_WORK_ALLOC(size);
+    BENDER_WORK_ALLOC(type, size);
 #ifdef BENDER_ALLOC_COUNT
     if (type == BENDER_MEMORY_BUFFER) bender_vm.alloc_count_buffers++;
 #endif

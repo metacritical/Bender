@@ -53,7 +53,9 @@ eight-operation minimum. Its use here illustrates a type check.
 `--no-jit` on a native build keeps AOT. Neither release profile runs
 the application to train it. `--no-pgo` skips cached observations;
 the planner must reject stale evidence. Profile counts can influence
-selection but cannot establish type, identity or lifetime.
+selection but cannot establish type, identity or lifetime. The
+[v2 feedback path](internals/pgo-auto.md#successive-wpo-feedback) also
+uses verified call frequencies and can hint branch direction after VM training.
 
 ## Two views of the program
 
@@ -83,8 +85,12 @@ conversions across calls and joins, keeping open interfaces boxed.
 [Machine CFG lowering](../tools/wpo/early-machine-region.ben) uses one
 fresh plan for a closed group of functions. Each call carries its boxed
 function and the argument and result locations selected for its callee.
-These locations remain symbolic. The standalone C emitter still uses
-local storage decisions.
+These locations remain symbolic. The opt-in machine C backend now uses a
+separate guarded entry in the batch planner for standalone numeric loops.
+It checks the selected argument layout against the unboxing guards, keeps
+the public entry boxed and delegates register assignment to the host C
+compiler. Closed multi-function bodies have differential tests; the live
+adapter currently admits only one function.
 
 Try the [standalone SSA example](compiler.md#trying-ssa-on-a-standalone-function)
 to see whether a particular input uses the verified lowering or the

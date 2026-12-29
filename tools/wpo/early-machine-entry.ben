@@ -1,0 +1,152 @@
+# AI-authored live adapter for one independently verified Stage 1 scalar loop.
+(import ./early-machine-region :as region)
+(import ./early-machine-c :as emitter)
+(import ./early-inline-tail :as identity)
+(import ./early-pc-weights :as pc)
+(import ./early-profile-weights :as weights)
+
+(defn- profile [batch graph reference feedback captured]
+  # Profile the same post-rewrite graph checked against the original body.
+  # Discard every hint and cost on any mismatch, even for a single site.
+  (try
+    (do
+      (def evidence (feedback :evidence))
+      (unless (and captured (struct? evidence) (= captured (evidence :identity)))
+        (break nil))
+      (def observed (pc/observe graph reference (evidence :info)))
+      (unless (observed :ok) (break nil))
+      (def costs (weights/costs batch (feedback :build)
+                   (assoc (dissoc observed :ok) :version weights/version :identity captured)))
+      (unless (costs :ok) (break nil))
+      (def hints @{})
+      (def path (graph :path))
+      (def edges (observed :edges))
+      (each block (graph :blocks)
+        (when (= 2 (length (block :succ)))
+          (def [yes no] (map |(edges [path (block :id) $]) (block :succ)))
+          (when (and yes no (>= (+ yes no) 64) (>= (max yes no) (* 9 (min yes no))))
+            (put hints (block :id) (> yes no)))))
+      {:costs (costs :costs) :hints (table/to-struct hints)})
+    ([_] nil)))
+
+# The live loader supplies -O2 and disables fast math and FP contraction.
+# On these Clang targets the emitter's FENV_ACCESS pragma also preserves
+# rounding and exception behavior. Other toolchains compile the miss stub.
+(def- supported-c ``
+#include <bender.h>
+#include <float.h>
+#if defined(__clang__) && !defined(_MSC_VER) && \
+    (defined(__aarch64__) || defined(__x86_64__)) && \
+    FLT_EVAL_METHOD == 0 && FLT_RADIX == 2 && DBL_MANT_DIG == 53 && \
+    DBL_MAX_EXP == 1024 && DBL_MIN_EXP == -1021
+``)
+
+(def- guards-c ``
+/* The machine entry requires masked traps and gradual underflow as well as
+   nearest rounding. Observe control registers without clearing sticky flags. */
+static int ssa_machine_fp_ok(void) {
+#if defined(__aarch64__)
+    uint64_t fpcr;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
+    return fpcr == 0;
+#else
+    unsigned mxcsr;
+    __asm__ volatile("stmxcsr %0" : "=m"(mxcsr));
+    return (mxcsr & ~63u) == 0x1f80u;
+#endif
+}
+
+static int ssa_machine_poll_room(void *user, int32_t count) {
+    (void)user;
+    return bender_native_poll_room(count);
+}
+
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    if (argc < 1 || !argv || !out || !bender_checktype(argv[0], BENDER_FUNCTION)) return 0;
+    const BenderFunction *fn = bender_unwrap_function(argv[0]);
+    if ((fn->gc.flags & BENDER_FUNCFLAG_TRACE) || !ssa_loop_ok(fn->def)) return 0;
+    BenderFiber *f = bender_current_fiber();
+    if (!f || bender_native_force_deopt || bender_native_registry_count()
+        || !bender_native_s4_enter_ok(f, 0) || bender_native_gc_due()) return 0;
+    int64_t end = (int64_t)f->stackstart + fn->def->slotcount + 2 * BENDER_FRAME_SIZE;
+    if (f->maxstack < end || f->capacity < end || !ssa_machine_fp_ok()) return 0;
+
+    /* The adapter's leading boxed argument roots the verified closure.
+       The body cannot reenter the VM or allocate before commit. */
+    const BenderFunction *functions[] = {fn};
+    const BenderSsaMachineContext context = {functions, 1, ssa_machine_poll_room, NULL};
+    fenv_t saved;
+    if (fegetenv(&saved)) return 0;
+    double result;
+    int32_t polls;
+    if (!bender_ssa_machine(&context, argv[0], argc - 1, argv + 1, &result, &polls)) return 0;
+    /* Room can disappear asynchronously. Restore flags before replaying an
+       otherwise successful attempt without debiting any of its polls. */
+    if (polls && !bender_native_poll_room(polls)) {
+        (void)fesetenv(&saved);
+        return 0;
+    }
+    bender_native_poll_consume(polls);
+    *out = bender_wrap_number(result);
+    return 1;
+}
+#else
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    (void)argc; (void)argv; (void)out;
+    return 0;
+}
+#endif
+``)
+
+(defn emit
+  `Try the opt-in C machine backend after legacy loop admission. The caller
+   supplies the paired disassembly, original-PC poll map, and the validated
+   demand closure over this graph. Numeric parameters get runtime guards.
+   Returns nil on backend refusal.`
+  [batch graph reference polls required &opt feedback]
+  (try
+    (do
+      (unless (and (not (empty? polls)) (empty? (reference :constants)))
+        (break nil))
+      (def rows (graph :values))
+      (def path (graph :path))
+      (def guarded @[])
+      (each row rows
+        (when (and (= :param (row :op)) (required (row :id)))
+          (array/push guarded (row :id))))
+      (def metadata {path {:polls polls :poll-abi {:abi :deferred-vm-poll :clobbers []}}})
+      (def captured (when feedback ((weights/capture-identity batch (feedback :build)) :identity)))
+      (def observations (when feedback (profile batch graph reference feedback captured)))
+      (def costs (get observations :costs))
+      (def planned (region/lower-guarded batch path (tuple #@guarded) metadata costs))
+      (unless (planned :ok) (break nil))
+      (def selection (planned :selection))
+      (def storage (get-in selection [:storage path]))
+      (def lowered (get-in planned [:functions path]))
+      (def hints (get observations :hints {}))
+      (def annotated (assoc lowered :cfg (assoc (lowered :cfg) :branch-hints hints)))
+      (def emitted (emitter/emit-one annotated nil true))
+      (unless (emitted :ok) (break nil))
+      # Check the actual private ABI, independently of the cut's claims.
+      (def decisions @[])
+      (unless (= (reference :arity) (length (emitted :args))) (break nil))
+      (each row rows
+        (def {:id id :op op} row)
+        (when (and (= op :param)
+                   (not= (if (required id) :number :boxed) ((emitted :args) (row :index))))
+          (error :machine-entry-guard))
+        (when (= :phi op)
+          (array/push decisions {:value id :storage (storage id)})))
+      (def sites (emitted :sites))
+      (def expected (map (fn [[edge pc]] {:kind :poll :path path :edge edge :pc pc}) (pairs polls)))
+      (unless (and (= [path] (emitted :paths))
+                   (= (length expected) (length sites)) (all |(has-value? sites $) expected))
+        (break nil))
+      {:c (string supported-c "\n" (emitted :c) "\n" (identity/c-definition "loop" reference)
+                  guards-c)
+       :training-identity captured
+       :selection {:planner :guarded-global :cost (selection :cost) :branch-hints hints
+                   :weighted-sites (length (get costs :weights {}))
+                   :conversions (selection :conversions) :signature (get-in selection [:signatures path])}
+       :representations (tuple #@decisions)})
+    ([_] nil)))

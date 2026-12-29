@@ -1,0 +1,21 @@
+# AI-authored entry-cost regression. The original continuation set is shared
+# with call lowering and must never acquire a synthetic edge.
+(import ./helper :prefix "" :exit true)
+(import ../tools/loop-executor-call :as ladder)
+(import ../tools/loop-executor-plan :as plan)
+(start-suite)
+(def conts @{0 true})
+(def code '[(call 2 1) (push2 0 2) (ldc 3 0) (call 2 3) (add 4 4 2) (ret 4)])
+(defn estimate [constants &opt bc]
+  (ladder/resume-sites {:bytecode (or bc code) :constants constants} conts))
+(def candidate (estimate [scan-number]))
+(assert (deep= @{0 true 3 true} candidate))
+(assert (deep= @{0 true} conts))
+(assert (= 2 ((plan/native-run-lengths-s1a code nil nil conts) 1)))
+(assert (= 4 ((plan/native-run-lengths-s1a code nil nil candidate) 1)))
+(assert (deep= conts (estimate [print])))
+(assert (deep= conts (estimate ["scan-number"])))
+(assert (deep= conts (estimate [scan-number] '[(push 2) (ldc 2 0) (call 3 1) (ret 3)])))
+(assert (deep= conts (estimate [scan-number] '[(push 2) (ldc 2 0) (call 3 2)])))
+(assert (deep= conts (estimate [scan-number] '[(push 2) (ldc 2 0) (tcall 2) (ret 3)])))
+(end-suite)

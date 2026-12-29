@@ -1,0 +1,99 @@
+# AI-authored guarded JOP_TAILCALL lowering for ordinary indexed containers.
+# No gensym-producing macros: switching this off preserves the old emitter.
+
+(def- enabled (= "1" (os/getenv "BENDER_NATIVE_INDEX_TAIL" (os/getenv "BENDER_WPO_DIRECT" "0"))))
+(def- indexed-types '{:array true :tuple true :string true :buffer true})
+
+# Receiver evidence only controls where to emit. It never proves a live type.
+(defn sites [bytecode receivers]
+  (def out @{})
+  (if (if enabled (not= :cold receivers) false)
+    (do
+      (def n (length bytecode))
+      (def profiled (if (indexed? receivers) (= n (length receivers)) false))
+      (var k 0)
+      (while (< k n)
+        (if (= 'tcall ((bytecode k) 0))
+          (if (if profiled
+                (let [seen (receivers k)]
+                  (if (indexed? seen) (some indexed-types seen) false))
+                true)
+            (put out k true)))
+        (set k (+ k 1)))))
+  out)
+
+(def prelude
+  ``#if !defined(BENDER_NATIVE_INDEX_TAIL) || BENDER_NATIVE_INDEX_TAIL
+#ifndef NX_INDEX_TAIL_DEFINED
+#define NX_INDEX_TAIL_DEFINED
+/* Inspect the binary64 representation so an invalid index does not raise FP
+ * exceptions before the VM's poll. Both signs of zero index element zero. */
+static inline int32_t nx_index_tail_key(Bender key) {
+#if !defined(BENDER_NANBOX_64)
+    /* On NaN-box64 the accepted bit ranges already exclude every tag;
+     * bender_checktype(key, BENDER_NUMBER) could compare a signaling NaN. */
+    if (!bender_checktype(key, BENDER_NUMBER)) return -1;
+#if defined(BENDER_NANBOX_32)
+    /* Decode the high word as bender_unwrap_number does, without an FP load. */
+    key.tagged.type -= BENDER_DOUBLE_OFFSET;
+#endif
+#endif
+    uint64_t bits = bender_u64(key);
+    if ((bits << 1) == 0) return 0;
+    /* Positive values in [1, 2^31) only. Also rejects infinities and NaNs. */
+    if (bits < UINT64_C(0x3ff0000000000000) ||
+        bits >= UINT64_C(0x41e0000000000000)) return -1;
+    unsigned exponent = (unsigned)(bits >> 52) - 1023;
+    unsigned shift = 52 - exponent;
+    uint64_t mantissa = (bits & UINT64_C(0x000fffffffffffff)) | (UINT64_C(1) << 52);
+    if (mantissa & ((UINT64_C(1) << shift) - 1)) return -1;
+    return (int32_t)(mantissa >> shift);
+}
+
+/* The indexed bender_in reads need neither a callback nor an allocation. */
+static inline int nx_index_tail_read(Bender callee, Bender key, Bender *value) {
+    int32_t index = nx_index_tail_key(key);
+    if (index < 0) return 0;
+    /* Use tag tests rather than bender_type's NaN-box64 FP classification. */
+    if (bender_checktype(callee, BENDER_STRING)) {
+        const uint8_t *str = bender_unwrap_string(callee);
+        if (index >= bender_string_length(str)) return 0;
+        *value = bender_wrap_integer(str[index]);
+    } else if (bender_checktype(callee, BENDER_ARRAY)) {
+        BenderArray *array = bender_unwrap_array(callee);
+        if (index >= array->count) return 0;
+        *value = array->data[index];
+    } else if (bender_checktype(callee, BENDER_TUPLE)) {
+        const Bender *tuple = bender_unwrap_tuple(callee);
+        if (index >= bender_tuple_length(tuple)) return 0;
+        *value = tuple[index];
+    } else if (bender_checktype(callee, BENDER_BUFFER)) {
+        BenderBuffer *buffer = bender_unwrap_buffer(callee);
+        if (index >= buffer->count) return 0;
+        *value = bender_wrap_integer(buffer->data[index]);
+    } else {
+        return 0;
+    }
+    return 1;
+}
+#endif
+#endif``)
+
+(defn emit [out k slot]
+  (out "#if !defined(BENDER_NATIVE_INDEX_TAIL) || BENDER_NATIVE_INDEX_TAIL")
+  (out "{ Bender nxtr_;")
+  (out "  if (!f->stack_overflowed && f->stacktop <= f->maxstack &&")
+  (out "      f->stacktop - f->stackstart == 1 &&")
+  (out "      nx_index_tail_read(s[" (string slot) "], f->data[f->stackstart], &nxtr_) &&")
+  (out "      bender_native_tail_return_ok(f)) {")
+  (out "    if (bender_native_poll(1)) NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT);")
+  # Match vm_commit then call_nonfn's argument pop. The shared return helper
+  # pops the frame, roots the result in the caller, and checks GC at its CALL.
+  (out "    bender_native_set_pc_inline(f, d->bytecode + " (string k) ");")
+  (out "    f->stacktop = f->stackstart;")
+  (out "    NX_TICK(); NX_RETIRE(" (string k) "); NX_FLUSH();")
+  (out "    bender_native_tail_return(f, nxtr_, pc);")
+  (out "    return BENDER_NATIVE_FRAME;")
+  (out "  }")
+  (out "}")
+  (out "#endif"))

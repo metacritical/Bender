@@ -100,6 +100,21 @@
   (let [nm (leaf-cfunction-name d k c)]
     (if nm (if (get leaf-names nm) true false) false)))
 
+# A native return may resume just before a guarded core leaf. Include
+# these calls in the entry cost estimate only; they are never continuation
+# edges and still require the live C function and argument guards.
+(def- leaf-call-ops {'call true 'call1 true 'calli true 'callk true})
+(defn resume-sites [d conts]
+  (def result (if conts (merge @{} conts) @{}))
+  (def bc (d :bytecode))
+  (var pc 1)
+  (while (< pc (- (length bc) 1))
+    (def ins (bc pc))
+    (if (leaf-call-ops (ins 0))
+      (if (leaf-site? d pc (ins 2)) (put result pc true)))
+    (set pc (+ pc 1)))
+  result)
+
 (defn- emit-leaf-cfun [out k a fused]
   (def ks (string k))
   (out "    { extern int bender_native_leaf_call(BenderFiber *, Bender, int32_t, const Bender *, uint32_t *, Bender *);")

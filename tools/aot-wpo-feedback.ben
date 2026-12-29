@@ -3,7 +3,8 @@
 # Each binary gets its own slot, so a trained binary can replace older
 # observations without accumulating their counts or overwriting a live run.
 
-(def- version 1)
+(import ./wpo/profile-v2 :as v2)
+(def- version 2)
 (def- max-bytes (* 32 1024 1024))
 (def- retained-epochs 4)
 
@@ -76,8 +77,10 @@
 
 (defn- codegen-env []
   (def env (os/environ))
+  # Training mode is a property of the recorded run, not of the build.
   (def names (filter (fn [key]
-                      (or (and (string/has-prefix? "BENDER_WPO_" key)
+                      (or (and (not= "BENDER_WPO_TRAIN_VM" key)
+                               (string/has-prefix? "BENDER_WPO_" key)
                                (not (find |(string/find $ key)
                                           ["_REPORT" "_MANIFEST" "_TRACE" "_DEBUG" "_LOG"])))
                           (string/has-prefix? "BENDER_NATIVE_" key)
@@ -124,9 +127,10 @@
 (defn- small-file? [path]
   (and (= :file (os/lstat path :mode)) (<= 1 (or (os/lstat path :size) 0) max-bytes)))
 
-(defn- count-rows [path sources]
+(defn- count-rows [path sources digest checksum]
   (assert (small-file? path) "invalid profile file")
-  (def raw (read-one (slurp path)))
+  (def bytes (string (slurp path)))
+  (def raw (read-one bytes))
   (assert (indexed? raw) "expected profile rows")
   (def rows @{})
   (def ambiguous @{})
@@ -142,7 +146,7 @@
                  (integer-range? line -1 0x7fffffff)
                  (integer-range? calls 0 9007199254740991)
                  (integer-range? codegen 0 3)) "invalid profile values")
-    (when (and source name (>= line 0))
+    (when (and source name (not (empty? source)) (not (empty? name)) (>= line 0))
       (def canonical (or (get normalized source)
                          (do (def path (try (os/realpath source) ([_] false)))
                              (put normalized source path)
@@ -151,14 +155,18 @@
         (def key [canonical line name])
         (if (get rows key)
           (put ambiguous key true)
-          (put rows key @[@[source line name] {:calls calls :codegen codegen}])))))
+          (put rows key @[@[source line name] info])))))
   (when (next ambiguous)
     (eprint "bender --aot: WPO feedback omitting " (length ambiguous) " ambiguous profile identities"))
-  (def eligible (filter |(not (get ambiguous $)) (sort (keys rows))))
-  (assert (not (empty? eligible)) "no unambiguous project call counts")
-  (map |(get rows $) eligible))
+  (def eligible (filter |(and (not (get ambiguous $)) (get-in rows [$ 1 :wpo-words]))
+                        (sort (keys rows))))
+  (assert (not (empty? eligible)) "no unambiguous project bytecode observations")
+  (assert (= checksum (digest bytes)) "profile and workload checksum mismatch")
+  (map (fn [key]
+         (def [id info] (rows key))
+         [id (v2/project info)]) eligible))
 
-(defn- observation [path stamp scope sources workload]
+(defn- observation [path stamp scope sources workload digest]
   (assert (small-file? (string path ".workload")) "invalid or missing workload record")
   (def record (workload path read-one))
   (def stdout-hash (get record :stdout-hash))
@@ -175,8 +183,10 @@
   (assert (get record :replayable) "non-replayable workload")
   {:version version
    :provenance {:kind :auto-pgo :profile path :compatibility stamp
-                :argv (get record :argv) :stdout-hash stdout-hash}
-   :rows (count-rows path sources)})
+                 :argv (get record :argv) :stdout-hash stdout-hash
+                 :workload (digest (string/format "%j" [(record :argv) (record :has-stdin)
+                                                        (record :stdin-bytes) stdout-hash]))}
+   :rows (count-rows path sources digest (record :wpo-checksum))})
 
 (defn- epoch-files [dir scope]
   (def prefix (string "wpo-" scope "-"))
@@ -200,7 +210,7 @@
     (def path (string dir "/" name))
     (when (has-value? (get epochs name) name)
       (def evidence
-        (try (observation path stamp scope sources workload)
+        (try (observation path stamp scope sources workload (helpers :digest))
           ([why] (eprint "bender --aot: WPO feedback rejected " name ": " why) nil)))
       (when evidence
         (def dest (string stage "/wpo-profile-" (os/getpid) ".jdn"))

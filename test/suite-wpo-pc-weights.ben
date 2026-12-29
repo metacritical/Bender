@@ -1,0 +1,143 @@
+# AI-authored regressions driven by real VM branch counters and SSA captures.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-pc-weights :as pc-weights)
+(import ../tools/wpo/early-profile-weights :as weights)
+(import ../tools/wpo/profile-v2 :as v2)
+(start-suite)
+
+(defn capture [source form &opt mode]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (when mode (put env mode true))
+  (def thunk (compile form env source))
+  (def run (thunk))
+  {:run run :graph (batch 1) :batch batch :reference (disasm run)})
+
+(def counted
+  '(fn [n]
+     (var i 0) (var sum 0)
+     (while (< i n) (set sum (+ sum i)) (set i (+ i 1)))
+     sum))
+(def normal (capture "pc-counted.ben" counted))
+(def legacy (capture "pc-legacy.ben" counted :legacy-codegen))
+(def inverted
+  (capture "pc-inverted.ben"
+    '(fn [n] (var i 0) (while (not (< n i)) (set i (+ i 1))) i)))
+(def nested
+  (capture "pc-nested.ben"
+    '(fn [x] (if (< x 0) (if (> x -10) (+ x 4) (- x 3)) (+ x 7)))))
+
+(def dir (scratch-dir ".wpo-pc-weights"))
+(def dump (string dir "/profile.jdn"))
+(debug/profile-stop)
+(debug/profile-start :wpo-vm)
+(assert (not (first (protect (debug/profile-start :wpo-vm)))))
+(def normal-results (map (normal :run) [4 0 2]))
+(def legacy-results (map (legacy :run) [4 0 2]))
+(def inverted-results (map (inverted :run) [3 -1]))
+(def nested-results (map (nested :run) [-1 -2 5]))
+(debug/profile-dump dump)
+(debug/profile-stop)
+(def rows (parse (slurp dump)))
+(debug/profile-start :wpo-vm)
+(debug/profile-start)
+((normal :run) 1)
+(assert (not (some |($ :wpo-words) (values (debug/profile-stop))))
+        "an ordinary profiling session clears VM-only training")
+(assert (= [6 0 1] (tuple #@normal-results)))
+(assert (= [6 0 1] (tuple #@legacy-results)))
+(assert (= [4 0] (tuple #@inverted-results)))
+(assert (= [3 2 12] (tuple #@nested-results)))
+
+(defn observation [fixture]
+  (def reference (fixture :reference))
+  (def raw (last (find |(= (reference :source) (get-in $ [0 0])) rows)))
+  (assert (= :vm (raw :wpo-training)))
+  (v2/project raw))
+
+(defn observe [fixture &opt info]
+  (pc-weights/observe (fixture :graph) (fixture :reference) (or info (observation fixture))))
+
+(defn view-costs [fixture observed]
+  (def batch (fixture :batch))
+  (def build "pc-weights-suite:original-vm")
+  (def captured (weights/capture-identity batch build))
+  (assert (captured :ok) (describe captured))
+  (def profile (assoc (dissoc observed :ok) :version weights/version :identity (captured :identity)))
+  (def costs (weights/costs batch build profile))
+  (assert (costs :ok) (describe costs))
+  (get-in costs [:costs :weights]))
+
+(defn opcode-pcs [fixture op]
+  (keep (fn [[pc instruction]] (when (= op (instruction 0)) pc))
+        (pairs (get-in fixture [:reference :bytecode]))))
+
+(defn vm-edge [observed pc]
+  (def counts (observed :edges))
+  [(counts (* 2 pc)) (counts (inc (* 2 pc)))])
+
+(each [fixture opcode body-count exit-count] [[normal 'jmpno 6 3] [legacy 'jmpno 6 3]
+                                               [inverted 'jmpif 4 2]]
+  (def info (observation fixture))
+  (def [pc] (opcode-pcs fixture opcode))
+  (assert (= [body-count exit-count] (vm-edge info pc)))
+  (assert (= [0 body-count] (vm-edge info (first (opcode-pcs fixture 'jmp)))))
+  (def graph (fixture :graph))
+  (def [{:header header :body body :exit exit}] (graph :loops))
+  (def observed (observe fixture info))
+  (assert (= {:ok true :edges {[[0] header body] body-count [[0] header exit] exit-count}
+              :blocks {[[0] header] (+ body-count exit-count)}} observed)
+          "source loop body and exit map correctly for either VM polarity")
+  (def costs (view-costs fixture observed))
+  (def test-row (find |(= :lt ($ :op)) (graph :values)))
+  (def phi (find |(= :phi ($ :op)) (graph :values)))
+  (assert (= (+ body-count exit-count) (costs [[0] (test-row :id) 0])))
+  (assert (nil? (costs [[0] (phi :id) 1])) "an unconditional backedge is not projected"))
+
+(def nested-info (observation nested))
+(def [outer-pc inner-pc] (sort (opcode-pcs nested 'jmpno)))
+(assert (= [2 1] (vm-edge nested-info outer-pc)))
+(assert (= [2 0] (vm-edge nested-info inner-pc)))
+(def nested-weights (observe nested nested-info))
+(assert (= {:ok true :blocks {[[0] 0] 3 [[0] 1] 2}
+            :edges {[[0] 0 1] 2 [[0] 0 2] 1 [[0] 1 3] 2 [[0] 1 4] 0}}
+           nested-weights) "keep the measured zero and omit the split-return joins")
+
+(defn replace-at [xs index value]
+  (def copy (array/slice xs))
+  (put copy index value)
+  copy)
+
+(defn count-at [info pc offset value]
+  (assoc info :edges (replace-at (info :edges) (+ (* 2 pc) offset) value)))
+
+(def unvisited (observe nested (count-at nested-info inner-pc 0 0)))
+(assert (and (unvisited :ok) (= {[[0] 0 1] 2 [[0] 0 2] 1} (unvisited :edges))
+             (= {[[0] 0] 3} (unvisited :blocks))) "an all-zero site has no observation")
+(def partial-observation (observe nested (count-at nested-info inner-pc 0 1)))
+(assert (and (partial-observation :ok) (= 1 (get-in partial-observation [:edges [[0] 1 3]]))
+             (= {[[0] 0] 3} (partial-observation :blocks))) "an incoming transfer need not complete its next branch")
+(view-costs nested partial-observation)
+
+(defn refuse [info reason]
+  (assert (= {:ok false :reason reason} (observe nested info))))
+(refuse (assoc nested-info :training :mixed) :pc-weight-training)
+(refuse (assoc nested-info :sampled 16) :pc-weight-training)
+(refuse (assoc nested-info :codegen 0) :pc-weight-codegen)
+(def words (nested-info :words))
+(refuse (assoc nested-info :words (replace-at words (dec (length words)) 0)) :pc-weight-sites)
+(refuse (count-at nested-info 0 0 1) :pc-weight-sites)
+(refuse (count-at nested-info inner-pc 0 0.5) :pc-weight-input)
+(refuse (count-at nested-info inner-pc 0 2147483647) :pc-weight-overflow)
+(refuse (count-at (count-at nested-info inner-pc 0 weights/max-count) inner-pc 1 1)
+        :pc-weight-overflow)
+
+(def graph (nested :graph))
+(def reference (nested :reference))
+(def branch (find |(= :branch ($ :op)) (graph :values)))
+(def bad-rows (replace-at (graph :values) (branch :id) (assoc branch :pc (inc (branch :pc)))))
+(assert (= {:ok false :reason :anchor}
+           (pc-weights/observe (assoc graph :values bad-rows) reference nested-info))
+        "matching profile words cannot establish an unproven semantic branch")
+(end-suite)

@@ -59,7 +59,7 @@ BENDER_NA_INLINE void *bender_young_alloc_fast(BenderFiber *req, enum BenderMemo
     if (BENDER_NA_UNLIKELY(NULL == mem)) return NULL;
     BENDER_SLAB_UNPOISON(mem, slot);
 #ifdef BENDER_ALLOC_COUNT
-    BENDER_WORK_ALLOC(size);
+    BENDER_WORK_ALLOC(type, size);
 #endif
     bender_young_charge(req, slot, charge);
     bender_native_young_header(mem, (int32_t) type);
