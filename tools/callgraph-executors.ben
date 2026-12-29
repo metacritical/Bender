@@ -195,9 +195,8 @@
   (defn- def-profile-calls [id]
     (def info (get defs id))
     (def bucket (and profile-index (get profile-index (info :name))))
-    (if bucket
-      (reduce (fn [a row] (+ a (get row :calls 0))) 0 bucket)
-      (if (get observations id) (get-in feedback [:counts id]) 0)))
+    (if (get observations id) (get-in feedback [:counts id])
+      (if bucket (reduce (fn [a row] (+ a (get row :calls 0))) 0 bucket) 0)))
   (def leaf-min-calls
     (let [raw (os/getenv "BENDER_EXECUTOR_LEAF_MIN_CALLS")
           n (if raw (scan-number raw) nil)]
@@ -313,9 +312,13 @@
     (def info (get defs id))
     (def d (info :d))
     (def bucket (and profile-index (get profile-index (info :name))))
-    (def ce (if bucket (fold-calledges bucket) (get-in observations [id :calledges])))
-    (def threshold (if bucket edge-min-calls
-                     (if (os/getenv "BENDER_EXECUTOR_EDGE_MIN_CALLS") edge-min-calls 64)))
+    # Never fill gaps, saturated slots or :open observations in a matching
+    # WPO row with counts from a different legacy training population.
+    (def observed (get observations id))
+    (def ce (if observed (observed :calledges) (if bucket (fold-calledges bucket))))
+    (def threshold (if observed
+                     (if (os/getenv "BENDER_EXECUTOR_EDGE_MIN_CALLS") edge-min-calls 64)
+                     edge-min-calls))
     (when ce
       (def cmap (or (get call-map id) @{}))
       (def pcs @{})

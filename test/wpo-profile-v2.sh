@@ -43,7 +43,7 @@ for n in 1999 1; do
     if [ "$n" = 1999 ]; then
         grep ' adjust 1999$' app-native/native-continuations.txt
     fi
-    for held in 1 1999; do
+    for held in 1 847 1999; do
         BENDER_NO_PROFILE=1 "$bender" --no-jit "$src" "$held" >oracle
         BENDER_NO_PROFILE=1 ./app "$held" >actual
         cmp oracle actual

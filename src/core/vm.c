@@ -2010,6 +2010,10 @@ void bender_native_leaf_observe(BenderCFunction key, int32_t argc,
 
 void bender_profile_start(void) {
     bender_profile_flush();
+    bender_vm.profile_wpo = 0;
+#ifdef BENDER_NATIVE_EXECUTORS
+    bender_native_gate_refresh();
+#endif
     bender_vm.profile_table = bender_table(0);
     bender_native_calls_refresh(); /* AI-authored: light calls step aside while profiling */
     memset(bender_profile_cache, 0, sizeof(bender_profile_cache));
