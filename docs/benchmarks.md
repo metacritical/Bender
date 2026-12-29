@@ -466,6 +466,19 @@ both doubles again. Nested induction stays disabled by default.
 For this control replace `--induction` with `--nested` in both commands
 and choose fresh output paths.
 
+At `41e315a7c` both typed builds used nested induction. The AI-run
+comparison varied only `BENDER_WPO_NESTED_SHADOW`, which reuses exact
+integer endpoints from the comparison while retaining the range and
+length checks. At size 7 the probe counted 18,508 entries using those
+integers and 142,440 completed accesses. At size 10, reusing the integers
+reduced the median from **606.15 to 543.94 ms**, winning 8/8 pairs.
+Ordinary arrays took 625.35 ms and C took 175.22 ms. The earlier
+outer-only result of 539.30 ms came from a different revision. This
+comparison establishes a gain over repeated decoding within the nested
+path; it does not establish a gain over outer induction alone.
+[Download the 32 timings](../bench/results/wpo-shadow-41e315a7c.csv).
+Use `--shadow` in both commands above with fresh output paths.
+
 ## Reusing checks and vector reads
 
 The AI-run macOS ARM64 experiment at `650d0849f` alternated two indices

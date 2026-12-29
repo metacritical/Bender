@@ -182,6 +182,13 @@ The AI-authored guard retains the signed range and length checks. If
 either fact is missing it still checks both original doubles. The linked
 test reloads an endpoint from the mutated vector and compares generic
 body interruption, recovery and short-vector failures with the VM.
+At `41e315a7c` the AI-run differential passed 55 interrupted turns
+and 27 turns with a generic prefix per mode, with 20 enabled and
+zero disabled refills. The timed and instrumented executors had
+identical C. At size 7 the probe recorded 18,508 entries using exact
+integers and 142,440 completed accesses. The [size-10
+comparison](../benchmarks.md#signed-vector-induction) took 606.15 ms
+without reuse and 543.94 ms with it (8/8 wins).
 
 On macOS ARM64 with Apple Clang and Python 3, use fresh output directories:
 

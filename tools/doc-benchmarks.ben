@@ -46,6 +46,7 @@
    ["wpo-mixed-28ca40431.csv" "bench/results/wpo-mixed-28ca40431.csv"]
    ["wpo-induction-41dc33f94.csv" "bench/results/wpo-induction-41dc33f94.csv"]
    ["wpo-nested-02924f508.csv" "bench/results/wpo-nested-02924f508.csv"]
+   ["wpo-shadow-41e315a7c.csv" "bench/results/wpo-shadow-41e315a7c.csv"]
    ["wpo-admission-745abeba4.csv" "bench/results/wpo-admission-745abeba4.csv"]
    ["wpo-reuse-ed247de2e.csv" "bench/results/wpo-reuse-ed247de2e.csv"]
    ["wpo-feedback-561871994.json" "bench/results/wpo-feedback-561871994.json"]

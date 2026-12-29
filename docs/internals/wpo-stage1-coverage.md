@@ -42,7 +42,10 @@ The [admission follow-up](../benchmarks.md#filtering-unsupported-jit-loops)
 at `745abeba4` retained execution on Mandelbrot and spectral norm, with
 no JIT execution on Fannkuch. The separate [nested S32 experiment](../benchmarks.md#signed-vector-induction)
 executed 142,440 guarded accesses in its check run and regressed on all
-eight timing pairs. These experiments remain opt-in.
+eight timing pairs. Reusing the comparison's integer endpoints at
+`41e315a7c` won all eight pairs against that nested implementation.
+Neither run establishes a general benefit from nested induction.
+These experiments remain opt-in.
 
 The [controlled local-slot comparison](../benchmarks.md#keeping-loop-slots-in-c-locals)
 at `507d264e5` measured faster execution with up to 64 local slots in
