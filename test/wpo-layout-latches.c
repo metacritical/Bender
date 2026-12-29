@@ -6,8 +6,17 @@
 #include "native.c"
 
 #ifdef BENDER_NO_INTERPRETER_INTERRUPT
-#error This regression requires interpreter interrupts.
-#endif
+int main(void) {
+    puts("loop-array latches: skipped (interpreter interrupts disabled)");
+    return 0;
+}
+#else
+
+enum { SCRATCH_SLOT = 9, SCRATCH_COUNT = 3 };
+
+typedef struct {
+    Bender vm[SCRATCH_COUNT], native[SCRATCH_COUNT];
+} Scratch;
 
 typedef struct {
     const char *name;
@@ -53,7 +62,17 @@ static BenderSignal step(BenderFiber *fiber, Bender input, int budget, int suspe
     return signal;
 }
 
-static void compare_parked(BenderFiber *vm, BenderFiber *native, const Scenario *scenario, int arrays) {
+static void compare_scalar(Bender a, Bender b) {
+    if (bender_checktype(a, BENDER_NUMBER)) {
+        assert(bender_checktype(b, BENDER_NUMBER));
+        assert(bender_u64(a) == bender_u64(b));
+    } else {
+        assert(bender_equals(a, b));
+    }
+}
+
+static void compare_parked(BenderFiber *vm, BenderFiber *native, const Scenario *scenario, int arrays,
+                           const Scratch *scratch) {
     BenderStackFrame *vf = bender_fiber_frame(vm), *nf = bender_fiber_frame(native);
     assert(vf->pc == vf->func->def->bytecode + scenario->pc);
     assert(nf->pc == nf->func->def->bytecode + scenario->pc);
@@ -65,8 +84,9 @@ static void compare_parked(BenderFiber *vm, BenderFiber *native, const Scenario 
     BenderArray *vm_objects[3] = {NULL}, *native_objects[3] = {NULL};
     int aliases[3] = {0};
     for (int i = 0; i < vf->func->def->slotcount; ++i) {
+        if (scratch && i >= SCRATCH_SLOT && i < SCRATCH_SLOT + SCRATCH_COUNT) continue;
         if (!bender_checktype(v[i], BENDER_ARRAY)) {
-            assert(bender_equals(v[i], n[i]));
+            compare_scalar(v[i], n[i]);
             continue;
         }
         assert(bender_checktype(n[i], BENDER_ARRAY));
@@ -80,16 +100,40 @@ static void compare_parked(BenderFiber *vm, BenderFiber *native, const Scenario 
         native_objects[width] = b;
         ++aliases[width];
         for (int j = 0; j < width; ++j)
-            assert(bender_equals(a->data[j], b->data[j]));
+            compare_scalar(a->data[j], b->data[j]);
     }
     for (int width = 1; width <= arrays; ++width)
         assert(aliases[width] == 2);
+    if (scratch) {
+        assert(!memcmp(v + SCRATCH_SLOT, scratch->vm, sizeof scratch->vm));
+        assert(!memcmp(n + SCRATCH_SLOT, scratch->native, sizeof scratch->native));
+        assert(!strcmp((const char *) bender_unwrap_string(v[SCRATCH_SLOT]), "loop-frame-root"));
+        assert(!strcmp((const char *) bender_unwrap_string(n[SCRATCH_SLOT]), "loop-frame-root"));
+    }
 }
 
 static void check(const Fixture *fixture, BenderFunction *oracle, BenderFunction *compiled,
                   const Scenario *scenario) {
     BenderFiber *vm = spawn(oracle, scenario), *native = spawn(compiled, scenario);
     Bender a, b, nil = bender_wrap_nil();
+    Scratch scratch;
+    const Scratch *expected_scratch = NULL;
+    if (fixture->arrays == 2) {
+        assert(oracle->def->slotcount == SCRATCH_SLOT + SCRATCH_COUNT + 1);
+        scratch.vm[0] = bender_cstringv("loop-frame-root");
+        scratch.vm[1] = bender_wrap_number(-0.0);
+#ifdef BENDER_NANBOX_64
+        scratch.vm[2] = bender_nanbox_from_bits(UINT64_C(0x7ff0000000000042));
+#else
+        scratch.vm[2] = nil;
+#endif
+        memcpy(vm->data + vm->frame + SCRATCH_SLOT, scratch.vm, sizeof scratch.vm);
+        memcpy(scratch.native, scratch.vm, sizeof scratch.vm);
+        /* A distinct managed object prevents the oracle from rooting this one. */
+        scratch.native[0] = bender_cstringv("loop-frame-root");
+        memcpy(native->data + native->frame + SCRATCH_SLOT, scratch.native, sizeof scratch.native);
+        expected_scratch = &scratch;
+    }
     const int interrupted = scenario->pc >= 0;
     const int polls = interrupted ? (scenario->suspend ? 1 : scenario->budget) : scenario->polls;
     const int remaining = scenario->suspend ? scenario->budget : scenario->budget - polls;
@@ -107,9 +151,9 @@ static void check(const Fixture *fixture, BenderFunction *oracle, BenderFunction
 
     if (interrupted) {
         assert(bender_checktype(a, BENDER_NIL));
-        compare_parked(vm, native, scenario, fixture->arrays);
+        compare_parked(vm, native, scenario, fixture->arrays, expected_scratch);
         bender_collect();
-        compare_parked(vm, native, scenario, fixture->arrays);
+        compare_parked(vm, native, scenario, fixture->arrays, expected_scratch);
         /* Resume at the original latch, so its tripped poll executes again.
          * Both runs must consume all of the remaining original polls. */
         const int resume_budget = scenario->polls - polls + 2;
@@ -168,3 +212,4 @@ int main(void) {
     puts("loop-array latches: original polls, budgets, parked PCs, aliases and resume agree with the VM");
     return 0;
 }
+#endif

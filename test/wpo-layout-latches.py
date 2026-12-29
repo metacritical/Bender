@@ -1,9 +1,10 @@
-"""AI-authored linked differential for production loop-array latch handling.
+"""AI-authored linked differential for both production loop-array frame modes.
 
 Run `python3 -B test/wpo-layout-latches.py` from a checkout built with native
-executors and interpreter interrupts on a POSIX host with a C compiler.
-WPO_MACHINE_BUILD, CC and WPO_LOOP_ARRAY_CLIBS can override the build
-directory, compiler and probe link libraries respectively.
+executors on a POSIX host with a C compiler. The parked-frame checks require
+interpreter interrupts. An optional directory argument retains the artifacts.
+WPO_MACHINE_BUILD, BENDER_BIN, CC and WPO_LOOP_ARRAY_CLIBS can override the
+build directory, CLI, compiler and probe link libraries respectively.
 """
 
 import os
@@ -11,6 +12,7 @@ from pathlib import Path
 import re
 import shlex
 import subprocess
+import sys
 import tempfile
 
 
@@ -42,26 +44,40 @@ def check(work):
     (work / "latch-cases.ben").symlink_to(ROOT / "test/wpo-layout-latches.ben")
     main = work / "main.ben"
     main.write_text("(import ./latch-cases :as fixture)\n(tuple fixture/single fixture/multiple)\n")
-    output = run(BUILD / "bender", "build", main,
-                 "--production", "--no-pgo", "--no-incremental", "--no-jit", "-o", work / "image")
-    selected = re.findall(r"^native-executor (\d+) wpo-layout-latches-(\S+) loop-array$",
-                          output, re.M)
-    ids = {name: ident for ident, name in selected}
-    if len(selected) != 2 or set(ids) != {"single", "multiple"}:
-        raise RuntimeError(f"Expected both fixtures to be admitted as loop-array executors:\n{output}")
-
+    bender = os.environ.get("BENDER_BIN", BUILD / "bender")
     compiler = shlex.split(os.environ.get("CC", "cc"))
     libs = shlex.split(os.environ.get("WPO_LOOP_ARRAY_CLIBS", "-lm -ldl -lpthread"))
-    probe = work / "probe"
-    macros = [f"-D{name.upper()}_{member.upper()}=nx_{ident}_{member}"
-              for name, ident in ids.items() for member in ("code", "entries", "edges", "fallbacks")]
-    run(*compiler, "-std=c99", "-O2", "-ffp-contract=off", "-fno-fast-math", "-UNDEBUG",
-        "-I", BUILD, "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
-        "-iquote", ROOT / "src/core", "-I", work / "image-native", "-DBENDER_NATIVE_TELEMETRY=1",
-        *macros, ROOT / "test/wpo-layout-latches.c", BUILD / "libbender.a", *libs, "-o", probe)
-    print(run(probe, BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1"), end="")
+    results = []
+    for mode, local_frame in (("write-through", "0"), ("local-frame", "1")):
+        lane = work / mode
+        lane.mkdir()
+        output = run(bender, "build", main, "--production", "--no-pgo", "--no-incremental",
+                     "--no-jit", "-o", lane / "image", BENDER_WPO_LOOP_LOCAL_FRAME=local_frame)
+        selected = re.findall(r"^native-executor (\d+) wpo-layout-latches-(\S+) loop-array$",
+                              output, re.M)
+        ids = {name: ident for ident, name in selected}
+        if len(selected) != 2 or set(ids) != {"single", "multiple"}:
+            raise RuntimeError(f"Expected both fixtures to be admitted in {mode}:\n{output}")
+        source = (lane / "image-native/native.c").read_text()
+        assert source.count("/* WPO loop array local frame */") == 2 * int(local_frame)
+
+        probe = lane / "probe"
+        macros = [f"-D{name.upper()}_{member.upper()}=nx_{ident}_{member}"
+                  for name, ident in ids.items() for member in ("code", "entries", "edges", "fallbacks")]
+        run(*compiler, "-std=c99", "-O2", "-ffp-contract=off", "-fno-fast-math", "-UNDEBUG",
+            "-I", BUILD, "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
+            "-iquote", ROOT / "src/core", "-I", lane / "image-native", "-DBENDER_NATIVE_TELEMETRY=1",
+            *macros, ROOT / "test/wpo-layout-latches.c", BUILD / "libbender.a", *libs, "-o", probe)
+        results.append(run(probe, BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1"))
+    assert results[0] == results[1]
+    print(results[0], end="")
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory(prefix="loop-latches-", dir=ROOT.parent) as folder:
-        check(Path(folder))
+    if len(sys.argv) == 2:
+        work = Path(sys.argv[1]).resolve()
+        work.mkdir()
+        check(work)
+    else:
+        with tempfile.TemporaryDirectory(prefix="loop-latches-", dir=ROOT.parent) as folder:
+            check(Path(folder))
