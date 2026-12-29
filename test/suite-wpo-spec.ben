@@ -138,6 +138,31 @@
   "compatible evidence still permits a Spec result across distinct push origins")
 (assert (= :f32 (pushed-result '[(push 1) (jmp 2) (retn) (call 3 0) (ret 3)] 3))
   "an agreeing push snapshot survives a jump")
+(def joined-short '[(jmpif 2 3) (push 1) (jmp 2) (push2 2 2) (call 3 0) (ret 3)])
+(def fixed-two-first (assoc arg-nomination :d (disasm (fn [x _] x))))
+(def optional-second-first (assoc arg-nomination :d (disasm (fn [x &opt _] x))))
+(assert (= :f64 (pushed-result joined-short 4 fixed-two-first))
+  "the too-short path cannot supply a contrary first argument")
+(assert (nil? (pushed-result joined-short 4 optional-second-first))
+  "the same first argument vetoes the nomination when the shorter call is valid")
+(assert (nil? (pushed-result joined-short 4
+                             (assoc fixed-two-first :d (assoc (fixed-two-first :d) :max-arity nil))))
+  "incomplete arity metadata cannot discard contrary evidence")
+(def fixed-one-first (assoc arg-nomination :d (disasm (fn [x] x))))
+(assert (= :f64 (pushed-result '[(jmpif 2 3) (push2 1 2) (jmp 2) (push 2) (call 3 0) (ret 3)] 4
+                               fixed-one-first))
+  "the too-long path cannot supply a contrary first argument")
+(assert (= :f64
+           (pushed-result '[(jmpif 2 4) (movn 3 1) (push 2) (jmp 2) (movn 3 2) (call1 3 0 3) (ret 3)] 5
+                          fixed-one-first))
+  "a shared fused call samples the slot from the matching push depth")
+(assert (= :f64
+           (pushed-result '[(jmpif 2 4) (movn 3 1) (push 2) (jmp 2) (movn 3 2) (push 3) (call 3 0) (ret 3)] 6
+                          fixed-one-first))
+  "a shared push samples the slot from the matching push depth")
+(assert (nil? (pushed-result '[(push 1) (push 2) (jmpif 2 -1) (call 3 0) (ret 3)] 3
+                             (assoc arg-nomination :d ((assembled-row 65 '[(ret 0)]) :d))))
+  "depth widening in a push loop preserves an already-positioned contradiction")
 (def second-optional {:d (disasm (fn [_ &opt x] x)) :spec-return :f64-array})
 (assert (nil? (pushed-result '[(call1 3 0 2) (ret 3)] 0 second-optional))
   "a fused slot argument counts toward arity before an omitted optional slot")

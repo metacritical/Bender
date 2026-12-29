@@ -63,23 +63,9 @@
 (def- push-counts '{push 1 push2 2 push3 3})
 (def- push-limit 64)
 
-(defn- next-push-depth [pending depth]
-  (if (struct? pending)
-    (next pending depth)
-    (when (if (nil? depth) (tuple? pending)) (length pending))))
-
-(defn- collect-push-depths [out pending count]
-  (var depth (next-push-depth pending nil))
-  (while (not (nil? depth))
-    (def shifted (+ depth count))
-    (when (<= shifted push-limit) (put out shifted true))
-    (set depth (next-push-depth pending depth))))
-
-(defn- pending-pushes [rs spec?]
+(defn- pending-pushes [rs]
   # As in wpo/provenance, calls and constructors drain the pending stack.
-  # A tuple requires unanimous origins. At a disagreement, Spec keeps the
-  # bounded set of positioned depths. Opaque paths contribute no depth and
-  # cannot erase depths from other paths.
+  # Ordinary inference requires unanimous push origins.
   (def at @{0 []})
   (def work @[0])
   (while (not (empty? work))
@@ -94,9 +80,6 @@
                   (if (opaque-stack-ops op) true (= op 'pusha)) :opaque
                   (nil? count) before
                   (= before :opaque) :opaque
-                  (struct? before) (do (def depths @{})
-                                      (collect-push-depths depths before count)
-                                      (if (empty? depths) :opaque (table/to-struct depths)))
                   (> (+ (length before) count) push-limit) :opaque
                   (= op 'push) (tuple #@before [pc (args 0)])
                   (= op 'push2) (tuple #@before [pc (args 0)] [pc (args 1)])
@@ -108,10 +91,6 @@
       (def old (at succ))
       (def joined (cond (nil? old) after
                         (= old after) old
-                        spec? (do (def depths @{})
-                                  (collect-push-depths depths old 0)
-                                  (collect-push-depths depths after 0)
-                                  (table/to-struct depths))
                         :opaque))
       (unless (= old joined)
         (put at succ joined)
@@ -122,31 +101,71 @@
 (defn- note-evidence [out slot bits]
   (when bits (put out slot (merge-evidence (out slot) bits))))
 
-(defn- observe-arguments [seen state pending r callee arity]
+(defn- merge-slot-evidence [out state]
+  (eachp [s bits] state (note-evidence out s bits))
+  out)
+
+(defn- joined-slot-evidence [states]
+  (when states
+    (def first (next states))
+    (var depth (next states first))
+    (if (nil? depth) (states first)
+      (do (def joined (table/clone (states first)))
+          (while (not (nil? depth))
+            (merge-slot-evidence joined (states depth))
+            (set depth (next states depth)))
+          joined))))
+
+(defn- push-evidence [out state r depth]
+  # Negative keys hold argument snapshots. Spreads and overflow preserve the
+  # known prefix but leave subsequent positions and the final argc unknown.
+  (def op (r :op))
+  (def count (push-counts op))
+  (cond
+    (if (stack-consumers op) true (opaque-stack-ops op))
+    (do (var s (next state))
+        (while (not (nil? s))
+          (when (< s 0) (put out s nil))
+          (set s (next state s)))
+        (if (stack-consumers op) 0 :opaque))
+    (= op 'pusha) :opaque
+    (if count (not= depth :opaque))
+    (do (def args (r :args))
+        (def positioned (min count (- push-limit depth)))
+        (var i 0)
+        (while (< i positioned)
+          (note-evidence out (bnot (+ depth i)) (state (args i)))
+          (++ i))
+        (if (= positioned count) (+ depth count) :opaque))
+    depth))
+
+(defn- observe-arguments [seen states r callee arity]
   (def op (r :op))
   (def extra (get fused-calls op 0))
-  (def fused (case op
-               'call1 (state ((r :args) 2))
-               'calli (evidence-bits :non-vector)
-               nil))
   (def min-arity (get callee :min-arity))
   (def max-arity (get callee :max-arity))
-  # A valid call nil-fills omitted fixed slots. That suffix starts at the
-  # smallest valid argc; rest/keyword storage is outside this fixed arity.
-  (var first-omitted arity)
-  (var depth (next-push-depth pending nil))
+  # A normal function checks argc before entry. Missing/malformed arity
+  # metadata (including a multi-arity dispatcher) cannot reject a depth or
+  # prove an omission. Rest and keyword collectors are outside fixed arity.
+  (def known-arity (and (dec/nat? min-arity arity) (dec/nat? max-arity 2147483647)
+                        (<= arity max-arity)))
+  (var depth (next states))
   (while (not (nil? depth))
-    (when (< depth arity) (note-evidence seen depth fused))
-    (def argc (+ depth extra))
-    (when (if (< argc first-omitted)
-            (and (number? max-arity) (dec/nat? min-arity argc) (<= argc max-arity)))
-      (set first-omitted argc))
-    (set depth (next-push-depth pending depth)))
-  (var i 0)
-  (while (< i arity)
-    (note-evidence seen i (state (bnot i)))
-    (when (>= i first-omitted) (note-evidence seen i (evidence-bits :non-vector)))
-    (++ i)))
+    (def state (states depth))
+    (def argc (when (not= depth :opaque) (+ depth extra)))
+    (when (if known-arity (if argc (<= min-arity argc max-arity) true) true)
+      (when (if argc (< depth arity))
+        (def fused (case op
+                     'call1 (state ((r :args) 2))
+                     'calli (evidence-bits :non-vector)))
+        (note-evidence seen depth fused))
+      (var i 0)
+      (while (< i arity)
+        (note-evidence seen i (state (bnot i)))
+        (when (if known-arity (if argc (>= i argc)))
+          (note-evidence seen i (evidence-bits :non-vector)))
+        (++ i)))
+    (set depth (next states depth))))
 
 (defn- recorded-targets [rs sites n opaque-targets]
   # A stale PC still accounts for an unknown incoming edge to its reported
@@ -246,7 +265,7 @@
     (def rs (rows site-id))
     (def sites (recorded-targets (if rs rs []) (get call-map site-id) n opaque-targets))
     (array/push targets sites)
-    (array/push pushed (unless (empty? sites) (pending-pushes rs spec-rets)))
+    (array/push pushed (unless (empty? sites) (pending-pushes rs)))
     (++ site-id))
   (def return-order (when spec-rets (spec-return-order targets)))
   # AI-authored: resolve closure parent links via callgraph's pre-order def
@@ -342,25 +361,30 @@
       (= tid :opaque) nil
       tid (ret-evidence tid)
       (evidence-bits (constructor-kinds (callee-name id pc)))))
-  (defn slot-kinds [id evidence?]
+  (defn slot-kinds [id evidence? &opt track-arguments?]
     # Unanimous kinds can only disappear at an initialized join; evidence
     # bits can only accumulate. Revisit changed inputs until the worklist
     # empties, including paths reached by long chains of backward edges.
     (def rs (rows id))
     (def at @{})
-    (def push-shapes (when evidence? (pushed id)))
     (when rs
       (def entry @{})
       (def initial (if evidence? (arg-evidence id) (params id)))
       (for i 0 (arities id) (put entry i (get initial i)))
-      (put at 0 entry)
-      (def pending (if (empty? rs) @[] @[0]))
-      (def queued @{0 true})
+      # Only private actual evidence partitions by depth. Track locals as
+      # well as snapshots so a shared push or fused call samples its own
+      # paths. Depths 0..push-limit plus :opaque bound the worklist domain.
+      (put at 0 (if track-arguments? @{0 entry} entry))
+      (def start (if track-arguments? [0 0] 0))
+      (def pending (if (empty? rs) @[] @[start]))
+      (def queued @{start true})
       (while (not (empty? pending))
-        (def pc (array/pop pending))
-        (put queued pc nil)
+        (def key (array/pop pending))
+        (put queued key nil)
+        (def pc (if track-arguments? (key 0) key))
+        (def depth (when track-arguments? (key 1)))
         (def r (rs pc))
-        (def st (at pc))
+        (def st (if track-arguments? ((at pc) depth) (at pc)))
         (def out (table/clone st))
         (def op (r :op))
         (each s (r :defs)
@@ -387,43 +411,25 @@
         # A possible clobber loses unanimity, but the unchanged path can
         # still carry contrary evidence.
         (unless evidence? (each s (r :may-defs) (put out s nil)))
-        (when push-shapes
-          # Negative keys hold may-evidence for pending argument positions.
-          # A spread preserves this prefix but makes later positions unknown.
-          # A push on a shorter path can share a position with a deeper prefix.
-          (cond
-            (if (stack-consumers op) true (opaque-stack-ops op))
-            (do (var s (next st))
-                (while (not (nil? s))
-                  (when (< s 0) (put out s nil))
-                  (set s (next st s))))
-            (push-counts op)
-            (do (def shape (push-shapes pc))
-                (def args (r :args))
-                (var depth (next-push-depth shape nil))
-                (while (not (nil? depth))
-                  (def count (min (length args) (- push-limit depth)))
-                  (var i 0)
-                  (while (< i count)
-                    (note-evidence out (bnot (+ depth i)) (st (args i)))
-                    (++ i))
-                  (set depth (next-push-depth shape depth))))))
+        (def next-depth (when track-arguments? (push-evidence out st r depth)))
         (each succ (r :successors)
-          (def old (at succ))
+          (def old (if track-arguments? (get (at succ) next-depth) (at succ)))
           (def new
             (cond
               (nil? old) out
-              evidence? (do (def j (table/clone old))
-                            (eachp [s k] out (put j s (merge-evidence (j s) k)))
-                            j)
+              evidence? (merge-slot-evidence (table/clone old) out)
               (do (def j @{})
                   (eachp [s k] old (if (= k (out s)) (put j s k)))
                   j)))
           (unless (and old (deep= old new))
-            (put at succ new)
-            (unless (queued succ)
-              (put queued succ true)
-              (array/push pending succ))))))
+            (if track-arguments?
+              (do (unless (at succ) (put at succ @{}))
+                  (put (at succ) next-depth new))
+              (put at succ new))
+            (def succ-key (if track-arguments? [succ next-depth] succ))
+            (unless (queued succ-key)
+              (put queued succ-key true)
+              (array/push pending succ-key))))))
     at)
   (var changed true)
   (var rounds 0)
@@ -438,11 +444,15 @@
     (for index 0 n
       (def id (if return-order (return-order index) index))
       (def k (slot-kinds id false))
-      (def observed (when spec-rets (slot-kinds id true)))
+      (def track-arguments? (when spec-rets (not (empty? (targets id)))))
+      (def observed (when spec-rets (slot-kinds id true track-arguments?)))
+      (def evidence-at (if track-arguments?
+                         (fn [pc] (joined-slot-evidence (observed pc)))
+                         observed))
       (put kinds id k)
       (def rs (rows id))
       (def writes (get after-closure id))
-      (if writes (capture-observations next-env-evidence id observed writes))
+      (if writes (capture-observations next-env-evidence id evidence-at writes))
       (when rs
         (var rk :none)
         (def candidate (get spec-rets id))
@@ -470,9 +480,9 @@
                   (put t i (if (and prev (not= prev ak)) :unknown-arg ak)))
                 (put t :opaque true))
               (when spec-rets
-                (def st (get observed pc))
-                (when st (observe-arguments (seen-evidence tid) st pending r
-                                             (get-in defs [tid :d]) arity))))
+                (def states (get observed pc))
+                (when states (observe-arguments (seen-evidence tid) states r
+                                                 (get-in defs [tid :d]) arity))))
             # Keep the ordinary tail-constructor and nil rules when Spec is off.
             (def rv (case op
                       'ret (get state ((r :args) 0))
@@ -482,7 +492,7 @@
             (when (not= rv :skip)
               (when spec-rets
                 (def obs (case op
-                           'ret (get (observed pc) ((r :args) 0))
+                           'ret (get (evidence-at pc) ((r :args) 0))
                            'retn (evidence-bits :non-vector)
                            'tcall (call-evidence id pc)))
                 (set returned (merge-evidence returned obs)))
