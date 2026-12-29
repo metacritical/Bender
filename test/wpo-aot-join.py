@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 from statistics import median
 import subprocess
 import tempfile
@@ -84,6 +85,13 @@ def qualify(work, measure):
         flags = ["-std=c99", "-O3", "-fno-trapping-math", "-ffp-contract=off", "-UNDEBUG",
                  "-DBENDER_AOT_NATIVE_INIT", "-I", BUILD, "-I", ROOT / "src/include",
                  "-I", ROOT / "src/conf"]
+        if instrumented and not measure:
+            frame = work / "frame"
+            run(os.environ.get("CC", "clang"), *flags, "-I", generated, "-iquote", ROOT / "src/core",
+                f"-DDIVIDE_CODE=nx_{ids['divide-join']}_code", ROOT / "test/c/wpo-aot-join-frame.c",
+                BUILD / "libbender.a", *shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -lpthread -ldl")),
+                "-o", frame)
+            print(run(frame).stdout.decode().strip())
         if instrumented:
             flags.extend(["-I", generated, f"-DJOIN_TAG=nx_{ids['diamond']}",
                           f"-DDIVIDE_TAG=nx_{ids['divide-join']}"])
@@ -128,6 +136,9 @@ def qualify(work, measure):
         if run(exe).stdout != oracle:
             raise ValueError(exe)
     if measure:
+        retained = work / SOURCE.relative_to(ROOT)
+        retained.parent.mkdir(parents=True)
+        shutil.copyfile(SOURCE, retained)
         files = [SOURCE, probe, *arms.values(), *(work / (name + "-native/native.c")
                                                 for name in ("probe", *arms))]
         before = {str(path.relative_to(work)) if path != SOURCE else str(path.relative_to(ROOT)):

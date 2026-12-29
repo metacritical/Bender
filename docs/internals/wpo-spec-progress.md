@@ -157,6 +157,27 @@ pressure, breakpoints, late division failure, method dispatch and resume.
 The diagnostic `early-live/invoke` API still returns a result struct.
 `early-tier` uses `invoke-scalar` where only nil denotes a miss.
 
+The AI-authored AOT consumer requires both `BENDER_WPO_AOT_MACHINE=1`
+and `BENDER_WPO_PAIR_JOINS=1` in a WPO build. It runs only inside an
+existing leaf executor. For a named function, the compiler can remove an
+unused `LOAD_SELF` after semantic capture. The planner adjusts the
+proposed anchors and repeats the full proof against the original words.
+The first instruction must branch on an argument and both arms must
+reach the same final `ret`. The caller already paid the CALL poll and
+installed the frame. A successful entry publishes the return slot, counts
+only the traversed PCs and leaves the `ret` to the ordinary return path.
+Any guard miss leaves the frame and PC unchanged. Work-site profiling
+disables this optimization because it can observe the omitted allocation.
+
+On the same host, `make NATIVE_EXECUTORS=1 test-wpo-aot-join` runs the
+planner tests, links the generated executors and compares their outputs
+to the no-JIT VM. A direct frame test checks the complete stack, PC,
+pending interrupt, remaining quantum, allocation count and FP flags
+across hits and refusals. A separate instrumented image counts committed
+operations per PC on both paths and checks that forced fallback retires
+none. The fixture sets `BENDER_EXECUTOR_LEAF_MIN_CALLS=0` in both arms
+to exercise eligible leaves without a training file.
+
 For a clean paired comparison use a disposable checkout and a new external
 output directory:
 
@@ -165,7 +186,7 @@ python3 -B test/wpo-spec-clean.py --pair-joins --measure --out ../join-run
 python3 -B bench/wpo_join_report.py ../join-run/joins.csv --control ../join-run/control.csv
 ```
 
-Both arms use `early-tier` and the same original source. The VM threshold
+The standalone arms use `early-tier` and the same original source. The VM threshold
 prevents installation and the machine threshold installs before timing.
 Twelve alternating blocks each measure 20,000 calls per arm. The report
 requires the analytical checksum, zero VM attempts, at least 90% native
@@ -173,7 +194,12 @@ hits per machine sample. The clean driver checks compiler and runtime
 hashes before and after the run. Timings include standalone tier dispatch.
 The separate strict C99 process prebuilds the same inputs, checks each
 result, and times 12 batches of indirect calls to a non-inlined function.
-The C median provides context only. Paired wins compare the two Bender arms.
+The C median provides context only. The linked comparison times two
+additional AOT images with telemetry disabled. They use identical input
+rows and an ordinary Bender caller, with pair joins off and on. Each
+launch warms up for 20,000 calls before timing 20,000 more. Compare
+paired wins within each experiment; the standalone and linked callers
+perform different dispatch work.
 
 ## Transitive calls in the portable backend
 

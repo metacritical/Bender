@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 
 
@@ -75,9 +76,11 @@ def main():
     if args.pair_joins:
         make("-k", "test-wpo-machine-c", "test-wpo-global-call", "test-wpo-early-live",
              "test-wpo-early-tier", "test-wpo-loop-array", "test-install-aot", "test-bender-doc")
-        make("test-wpo-aot-join", *(['ARGS=--out "$$SPEC_RESULTS/aot-joins"'] if args.measure else []))
+        make("test-wpo-aot-join")
         if args.measure:
+            make("test-wpo-aot-join", 'ARGS=--out "$$SPEC_RESULTS/aot-joins"')
             source = Path("bench/wpo_join_control.c")
+            shutil.copyfile(source, out / source.name)
             binary = out / "join-control"
             cmd = ["/usr/bin/cc", "-std=c99", "-O2", "-ffp-contract=off", "-fno-fast-math",
                    "-frounding-math", "-ftrapping-math", "-Wall", "-Wextra", "-Werror",

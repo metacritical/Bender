@@ -66,9 +66,11 @@ supports enabling these experiments by default.
 
 The AI-authored [pair join pass](wpo-spec-progress.md#scalar-fields-at-branch-joins)
 can select two scalar fields across an acyclic branch. The standalone
-live tier has an independent bytecode proof for numeric diamonds. A
-warmed tier hit eliminates one tuple on the taken path. The VM fallback
-still allocates, and general allocation elimination remains open.
+live tier and registered AOT frames share an independent bytecode proof
+for numeric diamonds. A hit eliminates one tuple on the taken path.
+The AOT executor commits only the result and returns to the original
+`ret`. The VM fallback still allocates, and general allocation
+elimination remains open.
 
 The [controlled local-slot comparison](../benchmarks.md#keeping-loop-slots-in-c-locals)
 at `507d264e5` measured faster execution with up to 64 local slots in
@@ -135,11 +137,13 @@ compares the semantic rewrite with the original VM result and checks
 intentional native refusal.
 
 ```sh
+make clean
 make -j4 NATIVE_EXECUTORS=1 all
 make NATIVE_EXECUTORS=1 test-wpo-machine-c
 make NATIVE_EXECUTORS=1 test-wpo-global-call
 make NATIVE_EXECUTORS=1 test-wpo-physical-arm64
 make NATIVE_EXECUTORS=1 test-wpo-aot-machine
+make NATIVE_EXECUTORS=1 test-wpo-aot-join
 make NATIVE_EXECUTORS=1 test-wpo-aot-arm64
 build/bender --no-jit test/suite-wpo-lifetime-arguments.ben
 make NATIVE_EXECUTORS=1 test-native-index-tail
