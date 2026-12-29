@@ -58,7 +58,7 @@
 (import ./native-exact-divide :as exact-divide)
 
 (def- max-inline-ops 200)
-(def- min-site-calls 64)
+(def min-site-calls 64)
 (def- max-variants 4)
 (def- inline-site-overhead 8) # WPO growth estimate for a guard and dispatcher
 
@@ -116,8 +116,8 @@
 
 # Abstract interpretation over the callee's bytecode (forward jumps only).
 # Returns {:reach [bool...] :pred {pc taken?} :kinds {pc kind} :calls n} or nil
-# when the body cannot be inlined.
-(defn analyze [cd args-abs &opt ext]
+# when the body cannot be inlined. `refuse` can record the first rejected PC.
+(defn analyze [cd args-abs &opt ext refuse]
   (def bc (cd :bytecode))
   (def K (or (cd :constants) []))
   (def n (length bc))
@@ -245,7 +245,8 @@
         (set ok false)))
     (++ pc))
   (if ok {:reach reach :pred pred :kinds kinds :calls calls :headroom headroom
-            :ext-used ext-used :allocs allocs} nil))
+          :ext-used ext-used :allocs allocs}
+    (do (if refuse (refuse (dec pc))) nil)))
 
 (defn- cs [x] (string x))
 
@@ -639,43 +640,72 @@
                   (emit-site eid k cd cname cid cdef ckey code-id vslot vals variants)))))))))
   (when-let [feedback (opts :feedback)]
     (var remaining (feedback :budget))
-    (each [eid k target calls] ((feedback :rank) (feedback :observations) (feedback :executors) min-site-calls)
-      (when (< remaining inline-site-overhead) (break))
+    (def decisions (feedback :decisions))
+    (defn analyze-ranked [eid k target]
       (def bc (get-in defs [eid :d :bytecode]))
       (def op (get-in bc [k 0]))
       (def cid (get-in (feedback :call-map) [eid k]))
       (def cd (if (number? cid) (get-in defs [cid :d])))
       (def names (get name-ids target []))
       (def prior (get-in (feedback :inline-sites) [eid k]))
-      # Resolve the target through the static call graph, then require the
-      # observation to agree. A dynamic call stays dynamic however hot it is.
-      (when (and cd (= 1 (length names)) (= cid (names 0))
-                 (= target (string (cd :name))) (not (get-in defs [cid :name-duplicate]))
-                 (cd :bytecode-words) (closed-callee? cd)
-                 (not (cd :structarg)) (not (cd :namedargs))
-                 (= 0 (band (cd :flags) 0x20000)) # BENDER_FUNCDEF_FLAG_NEEDSENV
-                 (< -1 k (- (length bc) 1)) (inline-call? op)
-                 (or (= 'call op) (= 1 (cd :arity)))
-                 (not (get-in sites [eid k]))
-                 (if prior (prior :helper) true)
-                 (not (get-in (feedback :unboxed-sites) [eid k]))
-                 (not (find |(get $ target) (feedback :skip-names))))
-        # Charge the body, guard and descriptor per site, even when a
-        # descriptor is shared. V2 never supplies specialized variants.
-        (def cost (+ inline-site-overhead (length (cd :bytecode))
-                     (length (or (cd :constants) [])) (cd :slotcount)))
-        (when (<= cost remaining)
-          # Only plan the pure, generic body. Nested trees are left to the
-          # legacy planner; they can emit during analysis and need a separate
-          # cost model.
-          (when-let [pl (analyze cd (array/new-filled (cd :arity) nil))]
-            (def ckey (string/format "%j" (descriptor-key cd)))
-            (def code-id (or (get key->id ckey) (get shape-key->id ckey) cid))
-            (def fname (string "nx_inl_" eid "_" k "_g"))
-            (emit-site eid k cd target cid cd ckey code-id nil nil [[nil fname pl]])
-            (-= remaining cost)
-            (array/push lines (string "wpo-inline " eid " " k " " target
-                                      " calls=" calls " cost=" cost " remaining=" remaining)))))))
+      (var reason :unresolved-target)
+      (defn require-inline [ok why]
+        (if ok true (do (set reason why) false)))
+      # A name and a hot profile never substitute for a static target.
+      (if (and cd (require-inline (= 1 (length names)) :ambiguous-target)
+               (require-inline (= cid (names 0)) :target-disagrees)
+               (require-inline (= target (string (cd :name))) :target-disagrees)
+               (require-inline (not (get-in defs [cid :name-duplicate])) :ambiguous-target)
+               (require-inline (cd :bytecode-words) :no-callee-words)
+               (require-inline (closed-callee? cd) :not-closed-fixed-arity)
+               (require-inline (not (cd :structarg)) :not-closed-fixed-arity)
+               (require-inline (not (cd :namedargs)) :not-closed-fixed-arity)
+               (require-inline (= 0 (band (cd :flags) 0x20000)) :not-closed-fixed-arity)
+               (require-inline (< -1 k (- (length bc) 1)) :unsupported-call)
+               (require-inline (inline-call? op) :unsupported-call)
+               (require-inline (or (= 'call op) (= 1 (cd :arity))) :unsupported-call)
+               (require-inline (not (get-in sites [eid k])) :legacy-inline-owner)
+               (require-inline (if prior (prior :helper) true) :legacy-inline-owner)
+               (require-inline (not (get-in (feedback :unboxed-sites) [eid k])) :unboxed-owner)
+               (require-inline (not (find |(get $ target) (feedback :skip-names))) :linked-or-ffi-owner))
+        (do
+          # Charge the body, guard and descriptor even if a descriptor is shared.
+          (def cost (+ inline-site-overhead (length (cd :bytecode))
+                       (length (or (cd :constants) [])) (cd :slotcount)))
+          (if (<= cost remaining)
+            (do
+              # Only analyze the generic body. Nested trees can emit during
+              # analysis and have a separate cost model in the legacy planner.
+              (var refused-pc nil)
+              (def refuse (if decisions (fn [pc] (set refused-pc pc))))
+              (if-let [pl (analyze cd (array/new-filled (cd :arity) nil) nil refuse)]
+                {:reason :selected :callee cid :cost cost :argc (cd :arity)
+                 :polls (+ 1 (pl :calls)) :body pl}
+                {:reason :unsupported-body :callee cid :body-pc refused-pc
+                 :body-op (if refused-pc (get-in cd [:bytecode refused-pc 0]))}))
+            {:reason :budget :cost cost :remaining remaining :callee cid}))
+        {:reason reason :callee cid}))
+    (each [eid k target calls] ((feedback :rank) (feedback :observations) (feedback :executors) min-site-calls)
+      (when (< remaining inline-site-overhead)
+        (if decisions
+          (put decisions :cutoff {:reason :budget :minimum inline-site-overhead :remaining remaining}))
+        (break))
+      (def decision (analyze-ranked eid k target))
+      (if (= :selected (decision :reason))
+        (do
+          (def cid (decision :callee))
+          (def cd (get-in defs [cid :d]))
+          (def cost (decision :cost))
+          (def ckey (string/format "%j" (descriptor-key cd)))
+          (def code-id (or (get key->id ckey) (get shape-key->id ckey) cid))
+          (def fname (string "nx_inl_" eid "_" k "_g"))
+          (emit-site eid k cd target cid cd ckey code-id nil nil [[nil fname (decision :body)]])
+          (-= remaining cost)
+          (array/push lines (string "wpo-inline " eid " " k " " target
+                                    " calls=" calls " cost=" cost " remaining=" remaining))
+          (if decisions
+            (put decisions [eid k] (assoc (dissoc decision :body) :remaining remaining))))
+        (if decisions (put decisions [eid k] decision)))))
   (def head @"")
   (when (not (empty? fwd))
     (buffer/push-string head "/* AI-authored (S1-a) call-tree inline bodies (tools/native-inline.ben). */\n#include <string.h>\n")

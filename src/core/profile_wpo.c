@@ -11,6 +11,20 @@
 #include <string.h>
 #include <stdio.h>
 
+enum {
+    WPO_LENGTH_HITS,
+    WPO_LENGTH_MIN,
+    WPO_LENGTH_MAX,
+    WPO_LENGTH_MIN_HITS,
+    WPO_LENGTH_STRIDE,
+    WPO_LENGTH_UNKNOWN = -1
+};
+
+static int wpo_is_indexed_read(uint32_t word) {
+    uint32_t op = word & 0xff;
+    return op == JOP_GET || op == JOP_GET_INDEX || op == JOP_IN || op == JOP_IN_IMMEDIATE;
+}
+
 void bender_profile_wpo_start(void) {
     bender_profile_start();
     const char *mode = getenv("BENDER_WPO_TRAIN_VM");
@@ -29,11 +43,11 @@ void bender_profile_wpo_snapshot(BenderTable *entry, const BenderFuncDef *def) {
     bender_gcunroot(bender_wrap_array(words));
     /* Preallocate only for definitions that have indexed read sites. */
     for (int32_t pc = 0; pc < def->bytecode_length; ++pc) {
-        uint32_t op = def->bytecode[pc] & 0xff;
-        if (op != JOP_GET && op != JOP_GET_INDEX && op != JOP_IN && op != JOP_IN_IMMEDIATE) continue;
-        BenderArray *sizes = bender_array(3 * def->bytecode_length);
+        if (!wpo_is_indexed_read(def->bytecode[pc])) continue;
+        int32_t slots = WPO_LENGTH_STRIDE * def->bytecode_length;
+        BenderArray *sizes = bender_array(slots);
         bender_gcroot(bender_wrap_array(sizes));
-        for (int32_t i = 0; i < 3 * def->bytecode_length; ++i)
+        for (int32_t i = 0; i < slots; ++i)
             bender_array_push(sizes, bender_wrap_integer(0));
         bender_table_put_raw(entry, bender_ckeywordv("wpo-lengths"), bender_wrap_array(sizes));
         bender_gcunroot(bender_wrap_array(sizes));
@@ -44,9 +58,9 @@ void bender_profile_wpo_snapshot(BenderTable *entry, const BenderFuncDef *def) {
 /* No getter, callback, allocation, payload pointer or borrowed reference.
  * Count attempts before the access, including invalid indices. */
 void bender_profile_wpo_read(BenderArray *sizes, int32_t pc, uint32_t word, Bender receiver) {
-    uint32_t op = word & 0xff;
-    if (op != JOP_GET && op != JOP_GET_INDEX && op != JOP_IN && op != JOP_IN_IMMEDIATE) return;
+    if (pc < 0 || pc >= sizes->count / WPO_LENGTH_STRIDE || !wpo_is_indexed_read(word)) return;
     int32_t length;
+    Bender *row = sizes->data + WPO_LENGTH_STRIDE * pc;
     switch (bender_type(receiver)) {
         case BENDER_ARRAY: length = bender_unwrap_array(receiver)->count; break;
         case BENDER_TUPLE: length = bender_tuple_length(bender_unwrap_tuple(receiver)); break;
@@ -54,13 +68,30 @@ void bender_profile_wpo_read(BenderArray *sizes, int32_t pc, uint32_t word, Bend
         case BENDER_STRING:
         case BENDER_KEYWORD:
         case BENDER_SYMBOL: length = bender_string_length(bender_unwrap_string(receiver)); break;
-        default: return;
+        default:
+            row[WPO_LENGTH_MIN_HITS] = bender_wrap_integer(WPO_LENGTH_UNKNOWN);
+            return;
     }
-    Bender *row = sizes->data + 3 * pc;
-    int32_t count = bender_unwrap_integer(row[0]);
-    if (count < INT32_MAX) row[0] = bender_wrap_integer(count + 1);
-    if (!count || length < bender_unwrap_integer(row[1])) row[1] = bender_wrap_integer(length);
-    if (!count || length > bender_unwrap_integer(row[2])) row[2] = bender_wrap_integer(length);
+    int32_t hits = bender_unwrap_integer(row[WPO_LENGTH_HITS]);
+    int32_t lo = bender_unwrap_integer(row[WPO_LENGTH_MIN]);
+    int32_t hi = bender_unwrap_integer(row[WPO_LENGTH_MAX]);
+    int32_t lo_hits = bender_unwrap_integer(row[WPO_LENGTH_MIN_HITS]);
+    /* In an exact row the two lengths are the extrema, so only the count
+     * of the lower bin needs its own slot. A third length or any unknown
+     * attempt permanently invalidates the distribution, but not the range. */
+    if (lo_hits != WPO_LENGTH_UNKNOWN) {
+        if (length <= 0 || hits >= INT32_MAX - 1 ||
+                (lo != hi && length != lo && length != hi)) {
+            row[WPO_LENGTH_MIN_HITS] = bender_wrap_integer(WPO_LENGTH_UNKNOWN);
+        } else if (!hits || length < lo) {
+            row[WPO_LENGTH_MIN_HITS] = bender_wrap_integer(1);
+        } else if (length == lo) {
+            row[WPO_LENGTH_MIN_HITS] = bender_wrap_integer(lo_hits + 1);
+        }
+    }
+    if (hits < INT32_MAX) row[WPO_LENGTH_HITS] = bender_wrap_integer(hits + 1);
+    if (!hits || length < lo) row[WPO_LENGTH_MIN] = bender_wrap_integer(length);
+    if (!hits || length > hi) row[WPO_LENGTH_MAX] = bender_wrap_integer(length);
 }
 
 void bender_profile_wpo_export(BenderTable *info, BenderTable *entry) {
@@ -74,17 +105,46 @@ void bender_profile_wpo_export(BenderTable *info, BenderTable *entry) {
         BenderArray *sizes = bender_unwrap_array(raw);
         BenderArray *rows = bender_array(0);
         bender_gcroot(bender_wrap_array(rows));
-        for (int32_t i = 0; i < sizes->count; i += 3) {
-            if (!bender_unwrap_integer(sizes->data[i])) continue;
-            BenderArray *row = bender_array(4);
-            bender_gcroot(bender_wrap_array(row));
-            bender_array_push(row, bender_wrap_integer(i / 3));
-            for (int j = 0; j < 3; ++j) bender_array_push(row, sizes->data[i + j]);
-            bender_array_push(rows, bender_wrap_array(row));
-            bender_gcunroot(bender_wrap_array(row));
+        BenderArray *distributions = bender_array(0);
+        bender_gcroot(bender_wrap_array(distributions));
+        for (int32_t i = 0; i < sizes->count; i += WPO_LENGTH_STRIDE) {
+            const Bender *stats = sizes->data + i;
+            int32_t pc = i / WPO_LENGTH_STRIDE;
+            int32_t hits = bender_unwrap_integer(stats[WPO_LENGTH_HITS]);
+            int32_t lo_hits = bender_unwrap_integer(stats[WPO_LENGTH_MIN_HITS]);
+            if (hits) {
+                BenderArray *row = bender_array(4);
+                bender_gcroot(bender_wrap_array(row));
+                bender_array_push(row, bender_wrap_integer(pc));
+                bender_array_push(row, stats[WPO_LENGTH_HITS]);
+                bender_array_push(row, stats[WPO_LENGTH_MIN]);
+                bender_array_push(row, stats[WPO_LENGTH_MAX]);
+                bender_array_push(rows, bender_wrap_array(row));
+                bender_gcunroot(bender_wrap_array(row));
+            }
+            if (lo_hits) {
+                /* Exact bins follow the existing [pc hits lo hi] row's
+                 * length order. An open site can also have no range row. */
+                int open = lo_hits == WPO_LENGTH_UNKNOWN;
+                BenderArray *row = bender_array(open ? 2 : 3);
+                bender_gcroot(bender_wrap_array(row));
+                bender_array_push(row, bender_wrap_integer(pc));
+                if (open) {
+                    bender_array_push(row, bender_ckeywordv("open"));
+                } else {
+                    bender_array_push(row, stats[WPO_LENGTH_MIN_HITS]);
+                    bender_array_push(row, bender_wrap_integer(hits - lo_hits));
+                }
+                bender_array_push(distributions, bender_wrap_array(row));
+                bender_gcunroot(bender_wrap_array(row));
+            }
         }
         bender_table_put(info, bender_ckeywordv("wpo-lengths"), bender_wrap_array(rows));
         bender_gcunroot(bender_wrap_array(rows));
+        if (distributions->count)
+            bender_table_put(info, bender_ckeywordv("wpo-length-distribution"),
+                             bender_wrap_array(distributions));
+        bender_gcunroot(bender_wrap_array(distributions));
     }
 }
 

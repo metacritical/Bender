@@ -1,0 +1,146 @@
+# AI-authored regression for Stage 1's opt-in decisions and late formatting.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/inline-feedback :as inline)
+(import ../tools/wpo/profile-v2 :as v2)
+(import ../tools/wpo/profile-notes :as notes)
+(start-suite)
+
+(defn leaf [x] (if x 1 2))
+(defn probe [xs index f]
+  (def a (f index))
+  (def b (f index))
+  (def c (f index))
+  (def d (f index))
+  (def e (f index))
+  (def g (f index))
+  (+ a b c d e g (get xs index) (in xs 1) (get xs index) (get xs index)
+     (get xs index) (get xs index) (get xs index)))
+
+(def body (disasm probe))
+(def code (body :bytecode))
+(def n (length code))
+(def reads (filter |(has-value? '[get geti in inim] (get-in code [$ 0])) (range n)))
+(def calls (filter |(has-value? '[call call1 calli callk] (get-in code [$ 0])) (range n)))
+(assert (= 7 (length reads)))
+(assert (= 6 (length calls)))
+(assert (= 'inim (get-in code [(reads 1) 0])))
+(def tags (array/new-filled n nil))
+(each pc reads (put tags pc [:string]))
+(def edges (array/new-filled n nil))
+(eachp [i count] [230 200 180 120 63 2147483647]
+  (put edges (calls i) ["leaf" count 0]))
+(def profile
+  (v2/validate
+    {:words (body :bytecode-words) :edges (array/new-filled (* 2 n) 0) :calledges edges
+     :training :vm :receivers tags :signatures :open :calls 1
+     :lengths [[(reads 0) 100 9 9] [(reads 1) 91 9 9] [(reads 2) 120 9 9]
+               [(reads 3) 110 9 9] [(reads 4) 101 9 9] [(reads 5) 80 9 10]]}))
+(def undecorated (v2/match-sites body profile))
+(defn with-evidence [profile]
+  (with-dyns [:wpo-profile-decisions @[]] (v2/match-sites body profile)))
+(def observed (with-evidence profile))
+(assert (deep= undecorated (dissoc observed :read-decisions :raw-calledges :read-min-samples :read-site-limit)))
+(assert (nil? (get-in observed [:calledges (calls 5)])))
+
+(def planner (get-in (dofile "tools/native-inline.ben") ['plan :value]))
+(def defs [{:name "probe" :d body} {:name "leaf" :d (disasm leaf)}])
+(def feedback
+  {:budget 24 :observations {0 observed} :executors [0] :rank inline/rank :skip-names []
+   :call-map {0 {(calls 1) 1 (calls 2) 1 (calls 3) 1}}
+   :unboxed-sites {0 {(calls 1) true}}})
+(def opts {:defs defs :executors [0] :executor-keys {} :name-ids {"leaf" [1]}})
+(def decisions @{})
+(def normal (planner (assoc opts :feedback feedback)))
+(def noted (planner (assoc opts :feedback (assoc feedback :decisions decisions))))
+(assert (deep= normal noted) "decisions do not change emitted C, sites, shapes, or selection lines")
+(assert (= :unresolved-target (get-in decisions [[0 (calls 0)] :reason])))
+(assert (= :unboxed-owner (get-in decisions [[0 (calls 1)] :reason])))
+(assert (= :selected (get-in decisions [[0 (calls 2)] :reason])))
+(assert (= :budget (get-in decisions [[0 (calls 3)] :reason])))
+(def cutoff-decisions @{})
+(def winner-cost (get-in decisions [[0 (calls 2)] :cost]))
+(planner (assoc opts :feedback (merge feedback {:budget winner-cost :decisions cutoff-decisions})))
+(assert (= {:reason :budget :minimum 8 :remaining 0} (cutoff-decisions :cutoff)))
+
+(def context
+  {:boxed [0] :observations {0 observed} :inline-decisions decisions
+   :inline-min-calls 64 :inline-refusal inline/refusal :read-enabled true :inline-enabled true})
+(defn lines [snapshot]
+  (def output @[])
+  (notes/report defs [snapshot] |(array/push output $))
+  output)
+(def rendered (lines context))
+(assert (deep= rendered (lines context)))
+(assert (= 13 (length rendered)))
+(defn line-for [output pc reason]
+  (def marker (string "decision=" reason ":"))
+  (find |(and (string/find (string " pc=" pc " ") $) (string/find marker $)) output))
+(defn require-text [output pc reason & fragments]
+  (def line (line-for output pc reason))
+  (assert line (string "missing " reason " at PC " pc))
+  (each fragment fragments (assert (string/find fragment line) line)))
+(require-text rendered (reads 0) :selected "function=\"probe\"" " line=" " column=" " op=get "
+              "receiver slot 0" "index slot 1"
+              "100 indexed length samples" "live receiver tag string" "live length = 9"
+              "exact nonnegative int32 index < 9" "ordinary read behavior")
+(require-text rendered (reads 1) :site-limit "index immediate 1" "4 hottest")
+(require-text rendered (reads 5) :varying-length "length 9..10" "stable-size path")
+(require-text rendered (reads 6) :no-length-observation "no indexed length samples for receiver tags string")
+(require-text rendered (calls 0) :unresolved-target "callee slot 2" "observed target \"leaf\"" "direct call")
+(require-text rendered (calls 1) :unboxed-owner "static target \"leaf\" (definition 1)" "unboxed call path")
+(require-text rendered (calls 2) :selected "guard requires live callee descriptor identity" "ordinary call path")
+(require-text rendered (calls 3) :budget "growth units" "remaining" "BENDER_WPO_BUDGET")
+(require-text (lines (assoc context :inline-decisions cutoff-decisions))
+              (calls 3) :budget "at least 8 growth units, with 0 remaining")
+(require-text rendered (calls 4) :cold "63 calls" "64 observed calls")
+(require-text rendered (calls 5) :saturated "call count" "shorter representative workload")
+(require-text (lines (merge context {:boxed [] :owners [[:light {0 true}]]}))
+              (reads 0) :no-boxed-executor "owner=light")
+(require-text (lines (assoc context :observations {}))
+              (reads 0) :no-matched-profile "exact source, definition and bytecode")
+(require-text (lines (assoc context :read-enabled false))
+              (reads 0) :disabled "BENDER_NATIVE_TRAINED_READ")
+
+(def changed-tags (array/slice tags))
+(put changed-tags (reads 0) [:array :string])
+(def changed (with-evidence
+               (merge profile {:receivers changed-tags
+                               :lengths [[(reads 0) 100 9 9] [(reads 1) 100 1 1]
+                                         [(reads 2) 63 9 9]]})))
+(def refused (lines (assoc context :observations {0 changed})))
+(require-text refused (reads 0) :mixed-receivers "receiver tags array|string")
+(require-text refused (reads 1) :immediate-out-of-bounds "index immediate 1" "observed length 1..1")
+(require-text refused (reads 2) :cold "63 indexed length samples" "64 indexed length samples")
+(require-text (lines (assoc context :observations {0 (with-evidence (assoc profile :training :mixed))}))
+              (reads 0) :mixed-training "BENDER_WPO_TRAIN_VM=1")
+
+(defn unsupported-leaf [x] (var a @[]) (array/push a x) a)
+(def unsupported (assoc (disasm unsupported-leaf) :name "leaf"))
+(def unsupported-decisions @{})
+(planner (merge opts {:defs [(defs 0) {:name "leaf" :d unsupported}]
+                      :feedback (merge feedback {:budget 100 :decisions unsupported-decisions})}))
+(def failed-body (get unsupported-decisions [0 (calls 2)]))
+(assert (= :unsupported-body (failed-body :reason)))
+(assert (= (failed-body :body-op) (get-in unsupported [:bytecode (failed-body :body-pc) 0])))
+
+# Compare separate compiler processes at the point that mkimage would next
+# compile the user program. Loading and using the formatter must be neutral.
+(def gensym-probe
+  ``
+  (do
+    (if (= "1" (os/getenv "BENDER_TEST_PROFILE_NOTES"))
+      (do
+        (def module-env (require "./tools/wpo/profile-notes"))
+        (def report (get-in module-env ['report :value]))
+        (report [{:name "probe" :d (disasm (fn [xs i] (get xs i)))}] [{:boxed [0]}] (fn [_] nil))))
+    (print (gensym)))
+  ``)
+(defn gensym-output [enabled]
+  (def proc (os/spawn [(dyn :executable) "-e" gensym-probe] :ep
+                     (merge (os/environ) {"BENDER_TEST_PROFILE_NOTES" enabled} {:out :pipe})))
+  (def [status text] (ev/gather (os/proc-wait proc) (ev/read (proc :out) :all)))
+  (assert (zero? status))
+  (string text))
+(assert (= (gensym-output "0") (gensym-output "1")))
+
+(end-suite)

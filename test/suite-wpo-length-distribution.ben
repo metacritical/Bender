@@ -1,0 +1,138 @@
+# AI-authored VM collector and dump regression, independent of WPO admission.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def tmp (scratch-dir (string (os/getenv "TMPDIR" "/tmp") "/bender-length-distribution")))
+(def launcher (string tmp "/collector.c"))
+(def collector (string tmp "/collector"))
+(def dump (string tmp "/profile.jdn"))
+(spit launcher ```
+#include <bender.h>
+
+/* Same collector start as the generated WPO launcher. */
+void bender_profile_wpo_start(void);
+void bender_profile_start(void);
+void bender_profile_dump(const char *path);
+
+int main(int argc, char **argv) {
+    Bender out;
+    bender_init();
+    BenderTable *env = bender_core_env(NULL);
+    if (argc == 4) bender_profile_wpo_start();
+    else bender_profile_start();
+    int status = bender_dostring(env, argv[1], "length-distribution-fixture", &out);
+    if (status == BENDER_SIGNAL_OK) bender_profile_dump(argv[2]);
+    else bender_eprintf("%v\n", out);
+    bender_deinit();
+    return status;
+}
+```)
+(def runtime (os/getenv "BENDER_TEST_RUNTIME" "build/libbender.a"))
+(def cc (os/getenv "CC" "cc"))
+(def platform-libs
+  (case (os/which)
+    :macos ["-ldl" "-framework" "Foundation" "-framework" "Metal"
+            "-framework" "MetalPerformanceShaders" "-framework" "MetalPerformanceShadersGraph"
+            "-framework" "IOSurface"]
+    :linux ["-ldl" "-lrt"]
+    []))
+(assert (= 0 (os/execute [cc "-std=c99" "-Isrc/include" "-Isrc/conf" launcher
+                         runtime #@platform-libs "-lm" "-lpthread" "-o" collector] :p))
+        "link VM collector")
+
+(def fixture ```
+(defn length-exact [xs ys] [(get xs 0) (in ys 0)])
+(for i 0 5000 (length-exact @[1 2 3 4] "s"))
+(for i 0 65 (length-exact @[1 2] "s"))
+(length-exact @[1 2 3 4] "s")
+(defn length-invalid-index [xs k] (in xs k))
+(assert (= 1 (length-invalid-index @[1 2] 0)))
+(assert (not (first (protect (length-invalid-index @[1 2 3 4] 999)))))
+(assert (= 1 (length-invalid-index @[1 2 3 4] 0)))
+(defn length-third [xs] (get xs 0))
+(each value [@[1] @[1 2 3] @[1 2] @[1 2 3]] (length-third value))
+(defn length-zero [xs] (get xs 0))
+(length-zero @[])
+(length-zero @[1 2])
+(defn length-mixed [xs] (get xs 0))
+(length-mixed @{0 1})
+(length-mixed @[1 2])
+(defn length-table [xs] (get xs 0))
+(length-table @{0 1})
+(defn length-unobserved [xs enabled] (when enabled (get xs 0)))
+(length-unobserved @[1] false)
+(defn length-no-read [xs] (+ xs 1))
+(length-no-read 1)
+(def length-too-large
+  (asm {:name "length-too-large" :arity 1 :slotcount 3
+        :bytecode ['(ldi 1 0) '(get 2 0 1) #@(array/new-filled 1024 '(ldi 1 0)) '(ret 2)]}))
+(assert (= 1 (length-too-large @[1 2])))
+(defn length-replace [n]
+  (def f (eval '(fn length-repeated [xs] (get xs 0))))
+  (f (array/new-filled n 1))
+  f)
+(for n 1 33
+  (length-replace n)
+  (gccollect))
+(def length-last (length-replace 33))
+(defn length-ephemeral []
+  (def f (eval '(fn length-dead [xs] (get xs 0))))
+  (f @[1])
+  (f @[1 2]))
+(length-ephemeral)
+(gccollect)
+```)
+
+(defn collect [wpo]
+  (def env (merge @{} (os/environ) {"BENDER_WPO_TRAIN_VM" "1" "BENDER_PROFILE_DEF_FLUSH" "0"
+                                    "BENDER_PROFILE_WEAK_FUNC" "1"}))
+  (assert (= 0 (os/execute [collector fixture dump #@(if wpo ["wpo"] [])] :e env))
+          "run collector")
+  (parse (slurp dump)))
+
+(defn index-by-name [rows]
+  (def by-name @{})
+  (each [id info] rows
+    (when-let [name (get id 2)] (put by-name name info)))
+  by-name)
+
+(def wpo (collect true))
+(def profiles (index-by-name wpo))
+(defn payloads [rows] (tuple #@(map |(tuple/slice $ 1) rows)))
+(defn check [name ranges bins]
+  (def info (profiles name))
+  (def lengths (info :wpo-lengths))
+  (assert (= :vm (info :wpo-training)))
+  (assert (deep= (payloads lengths) ranges) (string/format "%s ranges: %j" name lengths))
+  (def distributions (info :wpo-length-distribution))
+  (assert (deep= (payloads distributions) bins) (string/format "%s bins: %j" name distributions))
+  (assert (deep= (map first lengths) (map first distributions))
+          (string name " has matching ordered PCs")))
+
+(check "length-exact" [[5066 2 4] [5066 1 1]] [[65 5001] [5066 0]])
+(check "length-invalid-index" [[3 2 4]] [[1 2]])
+(check "length-third" [[4 1 3]] [[:open]])
+(check "length-zero" [[2 0 2]] [[:open]])
+(check "length-mixed" [[1 2 2]] [[:open]])
+(check "length-dead" [[2 1 2]] [[1 1]])
+(def table-only (profiles "length-table"))
+(assert (empty? (table-only :wpo-lengths)))
+(assert (deep= [[:open]] (payloads (table-only :wpo-length-distribution))))
+(each name ["length-no-read" "length-unobserved" "length-too-large"]
+  (assert (nil? (get-in profiles [name :wpo-length-distribution]))))
+(assert (get profiles "length-too-large") "large function has a generic profile row")
+(assert (nil? (get-in profiles ["length-too-large" :wpo-words])))
+
+(def repeated (filter |(= "length-repeated" (get-in $ [0 2])) wpo))
+(assert (some |(deep= [[1 33 33]] (payloads (get-in $ [1 :wpo-lengths]))) repeated)
+        "latest definition has its own length observation")
+(each [_ info] repeated
+  (assert (= 1 (info :calls)) "reused definitions never merge")
+  (assert (deep= [[1 0]] (payloads (info :wpo-length-distribution)))
+          "reused definitions retain one observation per surviving entry"))
+
+(def legacy (collect false))
+(assert (get (index-by-name legacy) "length-exact") "ordinary collector records the function")
+(each [_ info] legacy
+  (assert (not (or (info :wpo-lengths) (info :wpo-length-distribution)))))
+(end-suite)
