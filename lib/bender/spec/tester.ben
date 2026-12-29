@@ -48,33 +48,20 @@
       {:size (length xs) :at (fn [i] (in xs i)) :edges xs
        :finite (and (not (spec :examples)) (or (= pred boolean?) (= pred nil?)))})))
 
-(defn- argument-fields [args registry &opt fixed?]
-  (def arg-spec (resolve-node (s/spec args) registry fixed?))
+(defn- argument-fields [arg-spec]
   (case (arg-spec :op)
     :tuple (arg-spec :specs)
-    :cat (do
-           (def fields (map |($ 1) (arg-spec :parts)))
-           (when fixed?
-             (each field fields
-               (assert (not (has-value? [:cat :alt :star :plus :opt]
-                                       ((resolve-node field registry true) :op)))
-                 "expected a value Spec per s/cat argument")))
-           fields)
+    :cat (map |($ 1) (arg-spec :parts))
     (error "expected s/tuple or fixed-arity s/cat argument spec")))
 
 (def- max-trials 100000)
 
-(defn- plan [args trials seed &opt mixed-corners?]
-  (assert (and (int? trials) (<= 1 trials max-trials)) "trials must be between 1 and 100000")
-  (assert (and (int? seed) (>= seed 0)) "seed must be a nonnegative int32")
-  (def registry (s/registry))
-  (def fields (argument-fields args registry mixed-corners?))
-  (def domains (map |(domain $ registry) fields))
+(defn- product-plan [domains trials rng mixed-corners?]
   (var size 1)
-  (var exhaustive true)
+  (var finite true)
   (each d domains
     (set size (min (+ trials 1) (* size (d :size))))
-    (unless (d :finite) (set exhaustive false)))
+    (unless (d :finite) (set finite false)))
   (def enumerate (<= size trials))
   (var corners 0)
   (when (and mixed-corners? (not enumerate))
@@ -83,7 +70,6 @@
       (when (> (length (d :edges)) 1)
         (set combinations (min 16 (* 2 combinations)))))
     (when (> combinations 2) (set corners (min trials combinations))))
-  (def rng (math/rng seed))
   (defn sample [index]
     # Visit corners in complementary pairs, starting with all lower and
     # all upper edges. Bound this pass before visiting other edges and RNG rows.
@@ -94,22 +80,86 @@
     (each d domains
       (def n (d :size))
       (def edges (d :edges))
-      (array/push inputs
+      (def sample-group (d :sample-group))
+      (def value
         (cond
           enumerate (do (def digit (mod rank n))
                         (set rank (math/floor (/ rank n)))
                         ((d :at) digit))
+          sample-group (sample-group index)
           corner? (if (= 1 (length edges)) (in edges 0)
                     (do (def digit (mod (+ rank index) 2))
                         (set rank (math/floor (/ rank 2)))
                         (in edges digit)))
           (< edge-index (length edges)) (in edges edge-index)
-          ((d :at) (math/floor (* n (math/rng-uniform rng)))))))
+          ((d :at) (math/floor (* n (math/rng-uniform rng))))))
+      (if sample-group
+        (each arg value (array/push inputs arg))
+        (array/push inputs value)))
+    inputs)
+  {:size size :sample sample :finite finite})
+
+(defn- alternative-domain [arms trials rng]
+  # A ranked alternative is a sum of whole-arm products, in declaration order.
+  (var size 0)
+  (def ends @[])
+  (each arm arms
+    (set size (min (+ trials 1) (+ size (arm :size))))
+    (array/push ends size))
+  (defn at [rank]
+    (var lo 0)
+    (var hi (length ends))
+    (while (< lo hi)
+      (def mid (math/floor (/ (+ lo hi) 2)))
+      (if (< rank (in ends mid)) (set hi mid) (set lo (+ mid 1))))
+    (def start (if (zero? lo) 0 (in ends (- lo 1))))
+    (((in arms lo) :sample) (- rank start)))
+  (defn sample-group [index]
+    # Visit each arm's first two rows before choosing arms with the seeded RNG.
+    (def n (length arms))
+    (def visit (math/floor (/ index n)))
+    (def arm-index (if (< visit 2) (mod index n) (math/floor (* n (math/rng-uniform rng)))))
+    (((in arms arm-index) :sample) visit))
+  {:size size :at at :sample-group sample-group :edges []
+   :finite (all |($ :finite) arms)})
+
+(defn- plan [args trials seed &opt mixed-corners?]
+  (assert (and (int? trials) (<= 1 trials max-trials)) "trials must be between 1 and 100000")
+  (assert (and (int? seed) (>= seed 0)) "seed must be a nonnegative int32")
+  # Use the runtime's fixed-width rules, including alias cycles and regex widths.
+  (def arity (when mixed-corners? (s/argument-count args)))
+  (def registry (s/registry))
+  (def arg-spec (resolve-node (s/spec args) registry mixed-corners?))
+  (def rng (math/rng seed))
+  (def domains @[])
+  (defn collect [unresolved out]
+    (def node (resolve-node unresolved registry true))
+    (case (node :op)
+      :cat (each [_ child] (node :parts) (collect child out))
+      :alt (do
+             (def branches
+               (map (fn [[_ child]]
+                      (def fields @[])
+                      (collect child fields)
+                      fields)
+                    (node :parts)))
+             # Equal-width zero-argument arms all produce the same empty row.
+             (unless (empty? (first branches))
+               (def arms (map |(product-plan $ trials rng true) branches))
+               (array/push out (alternative-domain arms trials rng))))
+      (array/push out (domain unresolved registry))))
+  (if (and mixed-corners? (= :cat (arg-spec :op)))
+    (collect arg-spec domains)
+    (each field (argument-fields arg-spec)
+      (array/push domains (domain field registry))))
+  (def product (product-plan domains trials rng mixed-corners?))
+  (defn sample [index]
+    (def inputs ((product :sample) index))
     (def row (tuple/brackets (splice inputs)))
     (s/assert args row)
     row)
-  {:count (min size trials) :sample sample :arity (length fields)
-   :exhaustive (and exhaustive enumerate)})
+  {:count (min (product :size) trials) :sample sample :arity (or arity (length domains))
+   :exhaustive (and (product :finite) (<= (product :size) trials))})
 
 (defn generate :shadow
   "Generate argument tuples without calling a target. Defaults: 100 trials, seed 1."
@@ -186,7 +236,8 @@
 
 (defn fixtures
   ```
-  Generate versioned, immutable argument rows for a fixed-arity s/tuple or simple s/cat.
+  Generate versioned, immutable argument rows for s/tuple or fixed-arity s/cat.
+  Nested cats and equal-width alt arms consume flat arguments in input order.
   Provide a nonempty string, keyword or symbol :contract-id and change it when
   the contract changes. Arguments can be nil, booleans, numbers, strings,
   keywords, symbols or boxed 64-bit integers. Defaults: :trials 100, :seed 1.
