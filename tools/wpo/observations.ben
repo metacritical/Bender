@@ -56,6 +56,7 @@
               # counts for the semantic machine planner's independent replay.
               (when sites
                 (def machine? (or (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE"))
+                                  (= "1" (os/getenv "BENDER_WPO_AOT_FORWARD"))
                                   (and (= "1" (os/getenv "BENDER_WPO_AOT_REGIONS"))
                                        (= "1" (os/getenv "BENDER_WPO_AOT_RANK_REGIONS")))))
                 (put sites id (if machine? (assoc observed :machine-profile info) observed)))

@@ -471,8 +471,9 @@
         (put recursive-claims id nil)
         (put recursive-ok id true))))
   (timing/finish timings stage-start "native-raw-recursion-plan" (if raw-module (length defs) 0))
+  (def forwarded @{})
   (def executors (emit-executors cout outdir recursive-claims recursive-ok raw-module raw-plans raw-owners timings
-                                (if partition (partition :choose))))
+                                (if partition (partition :choose)) forwarded))
   (set stage-start (timing/start timings))
   # AI-authored: generated native-recursion executors, on by default for
   # native libraries; BENDER_NATIVE_RECURSIVE=0 turns them off (nothing is
@@ -655,7 +656,10 @@
   # Stage 2: publish linked descriptors so the VM's lazy structural
   # attachment can find actual imported/unmarshaled/evaluated functions.
   (each id executors
-    (buffer/push-string cout (string "    bender_native_registry_add(&nx_" id "_code);\n")))
+    (buffer/push-string cout
+      (if (get forwarded id)
+        (string "    bender_native_forward_registry_add(&nx_" id "_forward);\n")
+        (string "    bender_native_registry_add(&nx_" id "_code);\n"))))
   (if fib-frame (buffer/push-string cout ((fib-frame 'publish) :value)) nil)
   (each e recursive-emits (buffer/push-string cout (e :publish)))
   (when (= "1" (os/getenv "BENDER_NATIVE_PRIVATE_CALLS"))

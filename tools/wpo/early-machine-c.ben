@@ -125,8 +125,9 @@ static int machine_unbox(Bender box, double *out) {
 (defn- c-type [kind] (if (= :number kind) "double" "Bender"))
 (defn- function-name [index] (string "machine_fn_" index))
 
-(defn- body-declaration [index abi]
+(defn- body-declaration [index abi &opt forward]
   (string "static int " (function-name index) "(MachineRun *run, unsigned depth"
+          (if forward ", BenderFunction *forward_target" "")
           #@(map (fn [slot i] (string ", " (c-type (first slot)) " arg_" i))
                  (abi :args) (range (length (abi :args))))
           ", double *result)"))
@@ -150,7 +151,7 @@ static int machine_unbox(Bender box, double *out) {
       (line to " = bender_wrap_number(" from ");"))
     :unbox-number (line "if (!machine_unbox(" from ", &" to ")) return 0;")))
 
-(defn- emit-instruction [out indices ins prediction &opt defer-nan]
+(defn- emit-instruction [out indices ins prediction &opt defer-nan forward]
   (defn line [& pieces] (out "    " #@pieces))
   (def {:op op :uses uses :defs defs} ins)
   (def inputs (map vreg uses))
@@ -187,7 +188,9 @@ static int machine_unbox(Bender box, double *out) {
     :call
     (do
       (def target (indices (ins :target)))
-      (line "if (!machine_is_function(" src ", run->context->functions[" target "])) return 0;")
+      (if forward
+        (line "if (bender_u64(" src ") != bender_u64(bender_wrap_function(forward_target))) return 0;")
+        (line "if (!machine_is_function(" src ", run->context->functions[" target "])) return 0;"))
       (line "if (!machine_reserve_poll(run)) return 0;")
       (line "if (!" (function-name target) "(run, depth + 1"
             #@(map |(string ", " $) (slice inputs 1)) ", &" dst ")) return 0;"))
@@ -247,8 +250,8 @@ static int machine_unbox(Bender box, double *out) {
     (out "        run->frame[" (slot :slot) "] = " expression ";"))
   (out "        return -" (inc (site :pc)) ";\n    }"))
 
-(defn- emit-body [out indices cfg &opt frame maps]
-  (out (body-declaration (indices (cfg :path)) (cfg :abi)) " {")
+(defn- emit-body [out indices cfg &opt frame maps forward]
+  (out (body-declaration (indices (cfg :path)) (cfg :abi) forward) " {")
   (when frame (out frame-fp))
   (out "    (void)run;")
   (out "    if (depth >= 32) return 0;")
@@ -266,7 +269,7 @@ static int machine_unbox(Bender box, double *out) {
     (eachp [index ins] instructions
       (if (and maps (= :poll (ins :op)))
         (emit-interrupt out cfg (get-in maps [:sites ((blocks id) :edge)]))
-        (emit-instruction out indices ins (get-in cfg [:branch-hints id]) (deferred index)))))
+        (emit-instruction out indices ins (get-in cfg [:branch-hints id]) (deferred index) forward))))
   (out "}")
   (out ""))
 
@@ -346,6 +349,29 @@ static int machine_unbox(Bender box, double *out) {
   (frame-helpers out)
   (emit-body out {path id} cfg true maps)
   (assoc plan :body (string text) :name (function-name id)))
+
+(defn forward-frame-body [region id]
+  # The adapter supplies the VM-created closure as the extra boxed operand
+  # and independently proves it belongs to the exact live lexical child.
+  (def root [0])
+  (def child [0 0])
+  (def functions (region :functions))
+  (def plan (check/check functions root))
+  (def calls (filter |(= :call ($ :kind)) (plan :sites)))
+  (contract/need (and (true? (region :ok)) (nat? id) (= [root child] (plan :paths))
+                      (= 1 (length calls)) (= root (get-in calls [0 :path]))
+                      (= child (get-in calls [0 :target]))
+                      (= :boxed (last (plan :args)))
+                      (all |(if (= :poll ($ :kind)) (= child ($ :path)) true) (plan :sites)))
+                 :machine-forward-effect)
+  (def caller-name (string "forward_" id))
+  (def indices {root caller-name child (string caller-name "_child")})
+  (def text @"")
+  (defn out [& parts] (buffer/push-string text (string #@parts "\n")))
+  (frame-helpers out)
+  (emit-body out indices (get-in functions [child :cfg]) true)
+  (emit-body out indices (get-in functions [root :cfg]) true nil true)
+  (assoc plan :body (string text) :name (function-name caller-name)))
 
 (defn- emit-c [functions root name plan local visible]
   (def {:paths paths :args args :sites sites} plan)

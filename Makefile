@@ -452,6 +452,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/gc_charge.c \
 				   src/core/execmem.c \
 				   src/core/native_registry.c \
+				   src/core/native_forward.c \
 				   src/core/native_work_sites.c \
 				   src/core/profile_wpo.c \
                    src/core/native_registry_v2.c \
@@ -2577,6 +2578,7 @@ test-native-registry-hint-vm:
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} CC='$(HOSTCC)' sh test/suite-native-registry-hint-vm.sh
 
 .PHONY: test-native-registry-matching test-native-registry-matching-tsan
+test-native-registry-hint-vm test-native-registry-matching test-native-registry-matching-tsan: export REGISTRY_TEST_CLIBS = $(CLIBS)
 test-native-registry-matching:
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} CC='$(HOSTCC)' sh test/suite-native-registry-matching.sh
 

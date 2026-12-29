@@ -45,6 +45,8 @@
 (def- decimal-id '(+ "0" (* (range "19") (between 0 9 (range "09")))))
 (def- registry-ref
   (peg/compile ~(* "\n    bender_native_registry_add(&nx_" (<- ,decimal-id) "_code);")))
+(def- forward-registry-ref
+  (peg/compile ~(* "\n    bender_native_forward_registry_add(&nx_" (<- ,decimal-id) "_forward);")))
 (def- stats-ref
   (peg/compile ~(* "\ncase " (<- ,decimal-id :id) ": a=nx_" (backmatch :id) "_entries;")))
 (def- descriptor-ref (peg/compile ~(* "&nx_" (<- ,decimal-id) "_code" (not (range "az" "AZ" "09" "__")))))
@@ -87,7 +89,9 @@
   (def remainder (- bytes executor-bytes))
   (def [loads owners] (buckets spans remainder jobs))
   (def members (seq [_ :range [0 (length loads)]] @[]))
-  (def registered (referenced-ids text "\n    bender_native_registry_add(&nx_" registry-ref))
+  (def registered
+    (merge (referenced-ids text "\n    bender_native_registry_add(&nx_" registry-ref)
+           (referenced-ids text "\n    bender_native_forward_registry_add(&nx_" forward-registry-ref)))
   (def stats (referenced-ids text "\ncase " stats-ref))
   (var descriptor-edges 0)
   (var light-edges 0)
