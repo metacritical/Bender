@@ -111,7 +111,8 @@ Advanced compilation and explicit profile training: bender --aot`)
   (each pass ["TVEC_BOUNDS" "NEST" "DIRECT" "STATE" "UNBOXED" "RECURSIVE" "SCALAR" "SPEC"]
     (def key (string "BENDER_WPO_" pass))
     (os/setenv key (if wpo (os/getenv key "1") "0")))
-  # The signed-vector flow experiment remains opt-in, including in production.
+  # Vector flow experiments remain opt-in, including in production.
+  (unless wpo (os/setenv "BENDER_WPO_F64_FLOW" "0"))
   (unless wpo (os/setenv "BENDER_WPO_S32_FLOW" "0"))
   # The budget planner also works with an empty observation set.
   (os/setenv "BENDER_WPO_PGO" (if wpo "1" "0"))

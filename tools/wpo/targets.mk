@@ -29,6 +29,10 @@ bench-wpo-spec-layout: $(NATIVE_TEST_RUNTIME)
 test-wpo-s32-flow: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/wpo-s32-flow.py $(ARGS)
 
+.PHONY: test-wpo-f64-flow
+test-wpo-f64-flow: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B test/wpo-s32-flow.py --f64 $(ARGS)
+
 .PHONY: test-wpo-notes
 test-wpo-notes: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/wpo-notes.py

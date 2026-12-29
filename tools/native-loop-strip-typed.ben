@@ -31,6 +31,7 @@
 (def- extra-tvec (not= "0" (os/getenv "BENDER_NATIVE_TVEC_STRIP_EXTRA")))
 (def- hoist-bounds (= "1" (os/getenv "BENDER_WPO_TVEC_BOUNDS")))
 (def- s32-flow (= "1" (os/getenv "BENDER_WPO_S32_FLOW")))
+(def- f64-flow (= "1" (os/getenv "BENDER_WPO_F64_FLOW")))
 # As for boxed arrays, keep checks for wide intervals: a large speculative
 # upper bound would disable the strip for most otherwise valid receivers.
 (def- max-hoisted-index 1048575)
@@ -154,6 +155,14 @@
   (each slot (sort (keys bounds))
     (out "if (" (cnt slot) " <= " (bounds slot) ") NXLS_RETURN(-1); /* tvec bounds */")))
 
+# AI-authored: reuse the existing scalar twin. Only the speculative body
+# can bypass the VM's NaN canonicalization. The generic body always checks
+# each read. No raw byte writes or user callbacks run inside the strip,
+# including on in-place quantum refill. Ordinary f64 stores preserve the
+# invariant even with aliases (src/core/tvec_foreign.h).
+(defn- direct-f64? [p kind]
+  (if f64-flow (if (p :spec) (= kind :f64))))
+
 (defn entry
   "Typed receiver guards and data pointer/length setup."
   [out0 p]
@@ -165,6 +174,8 @@
       (def tv (string "nxls_tv" slot "_"))
       (out "BenderTVec *" tv " = nxls_tv_(s[" slot "], " (tvkind kind) ");")
       (out "if (!" tv ") NXLS_RETURN(-1);")
+      (if (direct-f64? p kind)
+        (out "if (" tv "->foreign_nan || !" tv "->block) " (p :generic-call)))
       (out (ctype kind) " *" (elems slot) " = (" (ctype kind) " *)" tv "->data; int64_t "
            (cnt slot) " = " tv "->length;")
       (out "(void)" (elems slot) "; (void)" (cnt slot) ";")))
@@ -233,7 +244,9 @@
     (out "  " (lsi/shadow dst) " = nxls_raw_; " dst " = nxls_i2d(nxls_raw_);")
     (out "}")
     (break))
-  (def val-expr (load-expr kind (elems recv) ix))
+  (def val-expr (if (direct-f64? p kind)
+                  (plain-load-expr kind (elems recv) ix)
+                  (load-expr kind (elems recv) ix)))
   (if (or (= op 'call1) (= op 'calli))
     (do
       (out "  double nxls_rv_ = " val-expr ";")
