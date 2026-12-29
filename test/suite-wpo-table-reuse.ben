@@ -1,0 +1,29 @@
+# AI-authored: admission must prove a callback-, poll-, and mutation-free
+# path from GET to PUT with unchanged receiver and key slots.
+(import ./helper :prefix "" :exit true)
+(import ../tools/loop-executor-table-reuse :as reuse)
+(start-suite)
+
+(defn plan [bc] (reuse/plan {:bytecode bc}))
+
+(def branch (plan '[(get 2 0 1) (jmpnn 2 2) (ldi 2 0)
+                   (addim 2 2 1) (put 0 1 2) (ret 0)]))
+(assert (= 0 (get (branch :writes) 4)) "nil-default diamond reuses the original probe")
+(assert (get (branch :reads) 0) "GET PC zero is a valid producer")
+(assert (plan '[(get 3 0 1) (movf 3 4) (put 0 1 2) (ret 0)])
+        "unrelated slot writes are safe")
+
+(each [description bc]
+      '[["different table" [(get 2 0 1) (put 3 1 2) (ret 0)]]
+        ["different key" [(get 2 0 1) (put 0 3 2) (ret 0)]]
+        ["GET overwrites receiver" [(get 0 0 1) (put 0 1 2) (ret 0)]]
+        ["key overwritten by forward move" [(get 2 0 1) (movf 3 1) (put 0 1 2) (ret 0)]]
+        ["receiver overwritten by arithmetic" [(get 2 0 1) (addim 0 2 1) (put 0 1 2) (ret 0)]]
+        ["alias may mutate" [(get 2 0 1) (put 3 1 4) (put 0 1 2) (ret 0)]]
+        ["callback or GC" [(get 2 0 1) (call1 4 3 2) (put 0 1 2) (ret 0)]]
+        ["backedge poll" [(get 2 0 1) (jmpnn 2 -1) (put 0 1 2) (ret 0)]]
+        ["branch skips PUT" [(get 2 0 1) (jmpnn 2 2) (put 0 1 2) (ret 0)]]
+        ["external branch enters after GET" [(jmp 2) (get 2 0 1) (addim 2 2 1) (put 0 1 2) (ret 0)]]]
+  (assert (nil? (plan bc)) description))
+
+(end-suite)

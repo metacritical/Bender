@@ -1,0 +1,92 @@
+# AI-authored: reuse a boxed string GET's own-table probe at a later PUT.
+# Only the generic boxed emitter uses this plan. The live receiver and key
+# slots cannot change, and every surviving path between the two PCs stays
+# inside callback-free, non-allocating operations with no backedge poll.
+# Numeric type refusals exit before executing any overload; the C local
+# dies on exit, and a later native entry at PUT starts with a null bucket.
+
+(import ./loop-executor-plan :as boxed)
+(import ./bytecode-compat :as compat)
+
+(def- slot-writes
+  '{movn true ldi true ldc true ldn true ldt true ldf true})
+
+(defn- jump-delta [row]
+  (if (= 'jmp (row 0)) (row 1)
+    (if (boxed/branches (row 0)) (row 2))))
+
+(defn- jump-edges [bc]
+  (def edges @[])
+  (each pc (range (length bc))
+    (when-let [delta (jump-delta (bc pc))]
+      (array/push edges [pc (+ pc delta)])))
+  edges)
+
+(defn- outside-entry? [edges start stop]
+  (some (fn [[from to]]
+          (and (< start to) (<= to stop)
+               (or (< from start) (>= from stop))))
+        edges))
+
+(defn- matching-put [bc start ds key]
+  (var furthest start)
+  (var matched nil)
+  (for pc (+ start 1) (- (length bc) 1)
+    (def row (bc pc))
+    (def op (compat/canonical-op (row 0)))
+    (def delta (jump-delta row))
+    (cond
+      (= op 'put)
+      (do (when (and (<= furthest pc) (= ds (row 1)) (= key (row 2)))
+            (set matched pc))
+          (break))
+      delta
+      (if (<= delta 0) (break) (set furthest (max furthest (+ pc delta))))
+      (= op 'noop) nil
+      (or (slot-writes op) (boxed/arithmetic op) (= op 'movf))
+      (let [dst (row (if (= op 'movf) 2 1))]
+        (when (or (= dst ds) (= dst key)) (break)))
+      (break)))
+  matched)
+
+(defn plan [d]
+  (def bc (d :bytecode))
+  (def edges (jump-edges bc))
+  (def reads @{})
+  (def writes @{})
+  (each pc (range (length bc))
+    (def row (bc pc))
+    (when (= 'get (row 0))
+      (def [_ dst ds key] row)
+      (unless (or (= dst ds) (= dst key))
+        (when-let [store (matching-put bc pc ds key)]
+          (unless (outside-entry? edges pc store)
+            (put reads pc true)
+            (put writes store pc))))))
+  (unless (empty? reads) {:reads reads :writes writes}))
+
+(defn- bucket [pc] (string "nx_reuse_bucket_" pc))
+
+(defn locals [out plan]
+  (each pc (sort (keys (plan :reads)))
+    (out "BenderKV *" (bucket pc) " = NULL;")))
+
+(defn get-arm [out plan pc dst]
+  (when (get (plan :reads) pc)
+    (out "    if (bender_native_table_get_reuse(nxds_, nxkey_, &nxout_, &" (bucket pc) "))"
+         " s[" (string dst) "] = nxout_; else")))
+
+(defn put-arm [out plan pc]
+  (when-let [lookup (get (plan :writes) pc)]
+    # Clear the borrowed pointer even if a nil write has to remove the key.
+    # The caller has committed this PUT PC. Keep the original query key for
+    # the two barriers: an equal stored key is not necessarily the same object.
+    (out "  BenderKV *nx_reused_ = " (bucket lookup) "; " (bucket lookup) " = NULL;")
+    (out "  if (nx_reused_ && !bender_checktype(nxval_, BENDER_NIL)) {")
+    (out "    if (bender_native_force_deopt) { NX_BOUNDARY(" (string pc) "); }")
+    (out "    bender_native_table_kv_set(bender_unwrap_table(nxds_), nx_reused_, nxkey_, nxval_);")
+    (out "#ifdef BENDER_NATIVE_TABLE_REUSE_PROBE")
+    (out "    fputs(\"wpo-table-reuse committed\\n\", stderr);")
+    (out "#endif")
+    (out "    goto L" (string (+ pc 1)) ";")
+    (out "  }")))
