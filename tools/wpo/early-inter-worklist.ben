@@ -114,8 +114,7 @@
             (cond
               (and (= :param op) (open path)) semantic/top
               (not (empty? incoming)) (incoming-fact incoming)
-              (or (= :capture op) (= :call op)) semantic/top
-              (= :param op) semantic/bottom
+              (or (= :capture op) (= :param op)) (if (= :capture op) semantic/top semantic/bottom)
               (= :return op) (if (empty? args) semantic/top (read-fact [path (args 0)]))
               (= :phi op) (semantic/transfer row (phi-inputs path row))
               (= :closure op)

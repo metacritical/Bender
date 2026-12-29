@@ -98,6 +98,7 @@
   # capture row. Retain direct targets but widen all externally supplied args.
   (when (< (length graphs) (length batch)) (table/clear private))
   (def {:bottom bottom :top top :join combine :transfer transfer :branch-edges branch-edges} lattice)
+  (def opaque-ops (if (lattice :infer-calls) [:param :capture] [:param :call :capture]))
   # Value keys are [path id]. Block events use [path block :flow], which
   # also gates argument flow from calls in that block.
   (def facts @{})
@@ -198,7 +199,7 @@
               (reduce combine bottom
                       (map (fn [[src gate]] (if (or (nil? gate) (reached gate)) (facts src) bottom))
                            incoming))
-              (index-of op [:param :call :capture]) top
+              (index-of op opaque-ops) top
               (= :return op) (if (empty? args) top (facts [path (args 0)]))
               (= :phi op) (transfer v (phi-inputs path v))
               (transfer v (map |(facts [path $]) args))))
@@ -220,6 +221,7 @@
   [batch &opt limit open-paths]
   (try (solve-batch batch
                     {:top semantic/top :bottom semantic/bottom
-                     :join semantic/join :transfer semantic/transfer :branch-edges semantic/branch-edges}
+                     :join semantic/join :transfer semantic/transfer :branch-edges semantic/branch-edges
+                     :infer-calls true}
                     (or limit default-work-limit) open-paths)
     ([why] {:ok false :reason (if (keyword? why) why :invalid-batch)})))

@@ -7,6 +7,7 @@
 (def- number-fact {:type :number})
 (def- boolean-fact {:type :boolean})
 (def- function-fact {:type :function})
+(def- length-function-fact {:type :function :intrinsic :length})
 (def- tuple-fact {:type :tuple})
 (def- max-union-types 4)
 (def- max-shape-depth 2)
@@ -15,14 +16,17 @@
 (def- max-natural 9007199254740991)
 
 # Sorted once here, so the order in a union does not depend on the worklist.
-(def- kinds [:boolean :cfunction :function :keyword :nil :number :string :symbol :tuple])
+(def- kinds [:array :boolean :buffer :cfunction :function :keyword :nil
+             :number :string :struct :symbol :table :tuple])
+(def- length-kinds {:array true :buffer true :keyword true :string true
+                    :struct true :symbol true :table true :tuple true})
 (def- scalar-kinds {:boolean true :keyword true :nil true :string true :symbol true})
 
 (defn hash-safe-type?
   `True for proven VM types whose tuple-element hash cannot invoke a callback.`
   [kind]
   # The tuple case uses the stored hash; it does not revisit its elements.
-  (has-value? kinds kind))
+  (has-value? [:boolean :cfunction :function :keyword :nil :number :string :symbol :tuple] kind))
 
 (defn- field [row key]
   (if (table? row) (table/rawget row key) (struct/rawget row key)))
@@ -68,8 +72,11 @@
                   {:length size :elements (tuple #@(map |(literal-fact $ (+ depth 1)) x))}
                   {:length size})})
       tuple-fact)
-    (= kind :function) function-fact
+    # Function equality is identity here. A source name or a function with
+    # equivalent code is not evidence that this is the core length function.
+    (= kind :function) (if (= x length) length-function-fact function-fact)
     (= kind :cfunction) {:type :cfunction}
+    (length-kinds kind) {:type kind}
     top))
 
 # Nonconstant interval endpoints use a fixed grid. Round a hull outward
@@ -95,6 +102,8 @@
     {:type :number :range [(canonical-zero (- (upper-endpoint (- lo))))
                            (canonical-zero (upper-endpoint hi))]}
     number-fact))
+
+(def- builtin-length-range (bounded-range 0 2147483647))
 
 (defn- contains-kind? [fact kind]
   (if (= :union (fact :type))
@@ -144,7 +153,10 @@
         (bounded-range (min (ra 0) (rb 0)) (max (ra 1) (rb 1)))
         number-fact))
     (= ta :function)
-    (if (and (a :target) (= (a :target) (b :target))) a function-fact)
+    (cond
+      (= :length (a :intrinsic) (b :intrinsic)) length-function-fact
+      (and (a :target) (= (a :target) (b :target))) a
+      function-fact)
     (= ta :tuple)
     (let [sa (a :shape) sb (b :shape)]
       (if (and sa sb (= (sa :length) (sb :length)))
@@ -155,6 +167,31 @@
                   {:length (sa :length)})}
         tuple-fact))
     {:type ta}))
+
+(defn- length-result [receiver]
+  # bender_lengthv reads a built-in receiver's int32 length/count. An
+  # abstract receiver can instead call a method returning an arbitrary value.
+  # Mutable containers supply neither an exact count nor a reusable read.
+  (def kind (receiver :type))
+  (cond
+    (= kind :bottom) bottom
+    (= kind :union)
+    (if (all length-kinds (receiver :types)) builtin-length-range top)
+    (length-kinds kind)
+    (let [size (cond
+                 (= kind :tuple) (get-in receiver [:shape :length])
+                 (receiver :constant) (length (receiver :literal)))]
+      (if (nil? size) builtin-length-range (number-constant size)))
+    top))
+
+(defn- call-result [args]
+  (if (= 2 (length args))
+    (let [callee (args 0)]
+      (cond
+        (= :bottom (callee :type)) bottom
+        (= :length (callee :intrinsic)) (length-result (args 1))
+        top))
+    top))
 
 (defn- natural? [n]
   (and (not (abstract? n)) (number? n) (<= 0 n max-natural) (= n (math/floor n))))
@@ -255,9 +292,10 @@
 
 (defn transfer
   `Infer one verified semantic row from canonical facts in operand order.
-  Control markers produce bottom; parameters and calls are supplied by the
-  caller. A capture or operand-less read retains only its verified leaf
-  type. A closure target describes a child path, never closure identity.
+  Control markers produce bottom; the solver supplies parameters and
+  modeled local calls. A builtin call fact describes its normal result only.
+  A capture or operand-less read retains only its verified leaf type.
+  A closure target describes a child path, never closure identity.
   :constant marks known scalars, including nil with no :literal field.
   Exact negative zero has :negative-zero true in addition to its literal.`
   [value arg-facts]
@@ -270,6 +308,7 @@
     (= op :const)
     (let [literal (field value :literal)]
       (if (nil? literal) (leaf-fact (field value :type)) (literal-fact literal 0)))
+    (= op :call) (call-result arg-facts)
     (= op :closure) (closure-fact (field value :child-path))
     (= op :pair)
     (if (some |(= :bottom ($ :type)) arg-facts)

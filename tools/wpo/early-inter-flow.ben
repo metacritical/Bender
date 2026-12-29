@@ -127,8 +127,9 @@
 (defn analyze
   `Infer argument and normal-result semantic facts for one fresh compilation
    sink. Argument positions follow fixed arity; a result joins all executable
-   returns. Open entries take unknown arguments. Unresolved calls, implicit
-   exits and callees with unknown effects supply unknown results.
+   returns. Open entries take unknown arguments. Implicit exits and callees
+   with unknown effects supply unknown results. Unresolved calls lack result
+   facts unless the semantic transfer proves a builtin's normal return.
 
    :facts, :targets and :summaries are for this batch only. :speculative-targets
    contains rejected nominations, never proof. These facts describe values and
