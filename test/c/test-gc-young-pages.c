@@ -151,6 +151,17 @@ static int native_snap_delta_eq(NativeSnap a0, NativeSnap a1, NativeSnap b0, Nat
            a1.blocks - a0.blocks == b1.blocks - b0.blocks;
 }
 
+/* AI-authored: the native inline tiers require eight-byte elements at
+ * offset 32. A different ABI must refuse every inline attempt. Exercise
+ * the same real constructors and accounting in both cases. */
+static char **checked_cursor(BenderFiber *f) {
+    char **top = bender_young_native_cursor(f);
+    int compatible = BENDER_ARRAY_INLINE_OFFSET == BENDER_NA_ARRAY_INLINE_OFFSET &&
+                     sizeof(Bender) == 8;
+    REQUIRE(top == (compatible ? f->young_top : NULL));
+    return top;
+}
+
 static Bender cfun_native_births(int32_t argc, Bender *argv) {
     (void) argv;
     bender_fixarity(argc, 0);
@@ -158,8 +169,7 @@ static Bender cfun_native_births(int32_t argc, Bender *argv) {
     REQUIRE(NULL != f && NULL == f->proc && !f->heap_strict);
     /* Past the shy threshold, so the fiber has young cursors. */
     for (int i = 0; i < 200; i++) (void) bender_array(2);
-    char **yt = bender_young_native_cursor(f);
-    REQUIRE(yt == f->young_top);
+    char **yt = checked_cursor(f);
     bender_vm.gc_alloc_ctx = f;
     REQUIRE(NULL == bender_young_native_cursor(f));
     bender_vm.gc_alloc_ctx = NULL;
@@ -178,10 +188,10 @@ static Bender cfun_native_births(int32_t argc, Bender *argv) {
             else na = bender_array(n);
         }
         NativeSnap a2 = native_snap(f);
-        REQUIRE(inline_hits > 900);
+        REQUIRE(yt ? inline_hits > 900 : inline_hits == 0);
         REQUIRE(native_snap_delta_eq(a0, a1, a1, a2));
         REQUIRE(ra->gc.flags == na->gc.flags && ra->capacity == na->capacity && ra->count == na->count);
-        REQUIRE((char *) ra->data - (char *) ra == (char *) na->data - (char *) na);
+        if (yt) REQUIRE((char *) ra->data - (char *) ra == (char *) na->data - (char *) na);
         /* mkarr n: bender_array_n versus the inline birth (header charge). */
         int32_t k = n < 3 ? n : 3;
         NativeSnap b0 = native_snap(f);
@@ -240,8 +250,7 @@ static Bender cfun_partial_cursor(int32_t argc, Bender *argv) {
     bender_fixarity(argc, 0);
     BenderFiber *f = bender_vm.fiber;
     for (int i = 0; i < 200; i++) (void) bender_array(2);
-    char **top = bender_young_native_cursor(f);
-    REQUIRE(top == f->young_top);
+    char **top = checked_cursor(f);
 
     size_t size = sizeof(BenderArray) + 2 * sizeof(Bender);
     BenderArray *live = bender_array(2);
