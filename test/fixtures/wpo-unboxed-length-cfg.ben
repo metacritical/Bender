@@ -1,0 +1,136 @@
+# AI-authored linked differential fixture for guarded array LEN with mixed SSA control flow.
+(defn array-phi [flag a b x] (+ x (length (if flag a b))))
+(defn numeric-phi [flag a b x] (+ x (if flag (length a) (length b))))
+(defn early-return [flag a x] (if flag (/ (length a) x) (+ x (length a))))
+
+# Use one non-tail leaf call site per caller for successful and refused inputs.
+(defn array-phi-caller [flag a b x]
+  (var result nil)
+  (for _ 0 32 (set result (array-phi flag a b x)))
+  result)
+
+(defn numeric-phi-caller [flag a b x]
+  (var result nil)
+  (for _ 0 32 (set result (numeric-phi flag a b x)))
+  result)
+
+(defn early-return-caller [flag a x]
+  (var result nil)
+  (for _ 0 32 (set result (early-return flag a x)))
+  result)
+
+(defn observe-error [tag thunk]
+  (def f (fiber/new thunk :e))
+  (def value (resume f))
+  (assert (= :error (fiber/status f)))
+  (def frames (map |[($ :name) ($ :pc)] (debug/stack f)))
+  (printf "%s %q %q" tag value frames))
+
+(def left @[1 2 3])
+(def right @[4])
+
+(case (get (dyn :args) 1)
+  "array-phi-left"
+  (do
+    (assert (= 3.5 (array-phi-caller 0 left right 0.5)))
+    (print "zero selected the left array"))
+
+  "array-phi-right"
+  (do
+    (assert (= 1.5 (array-phi-caller nil left right 0.5)))
+    (print "nil selected the right array"))
+
+  "numeric-phi-left"
+  (do
+    (def flag @{:+ (fn [_ _] (error "flag method must not run"))})
+    (assert (= 3.5 (numeric-phi-caller flag left right 0.5)))
+    (print "a method-bearing table selected the left count"))
+
+  "numeric-phi-right"
+  (do
+    (assert (= 1.5 (numeric-phi-caller false left right 0.5)))
+    (print "false selected the right count"))
+
+  "return-divide"
+  (do
+    (assert (= 1.5 (early-return-caller true left 2)))
+    (print "returned the quotient"))
+
+  "return-add"
+  (do
+    (assert (= 5 (early-return-caller false left 2)))
+    (print "returned the sum"))
+
+  "alias-mutation"
+  (do
+    (def items @[])
+    (def alias items)
+    (assert (= 2 (array-phi-caller true items alias 2)))
+    (assert (= 2 (numeric-phi-caller false items alias 2)))
+    (array/push alias 9 10)
+    (assert (= 4 (array-phi-caller false items alias 2)))
+    (assert (= 4 (numeric-phi-caller true items alias 2)))
+    (array/pop items)
+    (assert (= 3 (array-phi-caller true items alias 2)))
+    (assert (= 3 (numeric-phi-caller false items alias 2)))
+    (print "both joins saw alias growth and shrinkage"))
+
+  "nonarray"
+  (do
+    # Untaken arms still need entry guards. VM fallback must skip them.
+    (assert (= 5 (array-phi-caller true left nil 2)))
+    (assert (= 3 (array-phi-caller false false right 2)))
+    (assert (= 5 (numeric-phi-caller true left nil 2)))
+    (assert (= 3 (numeric-phi-caller false false right 2)))
+    (assert (= 4 (array-phi-caller true [7 8] right 2)))
+    (assert (= 6 (numeric-phi-caller nil left "abcd" 2)))
+    (assert (= 4 (early-return-caller false "ab" 2)))
+    (assert (= 7 (early-return-caller true (tvec/new :u8 14) 2)))
+    (print "selected and unselected non-arrays fell back"))
+
+  "numeric-method"
+  (do
+    (var additions 0)
+    (var divisions 0)
+    (def custom @{:+ (fn [_ n] (++ additions) (+ n 10))
+                  :r/ (fn [_ n] (++ divisions) (/ n 2))})
+    (assert (= 13 (array-phi-caller true left right custom)))
+    (assert (= 11 (numeric-phi-caller false left right custom)))
+    (assert (= 13 (early-return-caller nil left custom)))
+    (assert (= 1.5 (early-return-caller true left custom)))
+    (assert (= 96 additions))
+    (assert (= 32 divisions))
+    (print "arithmetic methods ran once per selected operation"))
+
+  "errors"
+  (do
+    (observe-error "nil array" (fn [] (array-phi-caller true nil right 2)))
+    (observe-error "false array" (fn [] (numeric-phi-caller false left false 2)))
+    (observe-error "nil number" (fn [] (early-return-caller false left nil)))
+    (observe-error "false divisor" (fn [] (early-return-caller true left false))))
+
+  "nonfinite"
+  (do
+    (assert (= math/inf (array-phi-caller true left right math/inf)))
+    (assert (= math/inf (numeric-phi-caller false left right math/inf)))
+    (assert (= 0 (early-return-caller true left math/inf)))
+    (assert (= math/inf (early-return-caller false left math/inf)))
+    (print "nonfinite numbers fell back"))
+
+  "taken-zero"
+  (do
+    (assert (= math/inf (early-return-caller true left 0)))
+    (assert (= (- math/inf) (early-return-caller 0 left -0.0)))
+    (print "taken division by either signed zero fell back"))
+
+  "untaken-zero"
+  (do
+    (assert (= 3 (early-return-caller nil left 0)))
+    (print "untaken division accepted zero"))
+
+  "untaken-negative-zero"
+  (do
+    (assert (= 3 (early-return-caller false left -0.0)))
+    (print "untaken division accepted negative zero"))
+
+  (error "expected a length CFG test case"))

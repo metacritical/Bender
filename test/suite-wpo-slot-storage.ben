@@ -1,0 +1,141 @@
+# AI-authored checks for selecting storage on the original slot graph.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/slot-storage :as storage)
+(start-suite)
+
+(defn plan-for [f]
+  (def plan (storage/plan (disasm f)))
+  (assert (struct? plan))
+  (assert (tuple? (plan :guards)))
+  (assert (tuple? (plan :storage)))
+  (assert (= (length (plan :storage)) (length (get-in plan [:flow :values]))))
+  plan)
+
+(defn storage-at [plan kind pc slot]
+  (def value
+    (find |(and (= kind ($ :kind)) (= pc ($ :pc)) (= slot ($ :slot)))
+          (get-in plan [:flow :values])))
+  (get-in plan [:storage (value :id)]))
+
+(def straight
+  (asm '{:arity 4 :bytecode
+         [(len 0 0) (movf 0 4) (movn 5 3) (add 4 4 1) (ret 4)]}))
+(def straight-plan (plan-for straight))
+(assert (= [:array :number :any :any] (straight-plan :guards)))
+(assert (= [:array :number :dead :dead :dead :dead :number :number :dead :number]
+           (straight-plan :storage)))
+(assert (= 1 (straight-plan :count)))
+(assert (= true (straight-plan :arithmetic)))
+(assert (= 12 (straight @[1 2] 10 {} nil)))
+
+(def joins
+  (asm '{:arity 4 :bytecode
+         [(jmpno 2 3) (movn 4 0) (jmp 2) (movf 1 4) (len 5 4)
+          (jmpif 3 3) (addim 6 5 -2) (jmp 2) (mulim 6 5 2) (ret 6)]}))
+(def joins-plan (plan-for joins))
+(assert (= [:array :array :any :any] (joins-plan :guards)))
+(assert (= [:array :array :truth :truth] (tuple/slice (joins-plan :storage) 0 4)))
+(assert (= :array (storage-at joins-plan :phi 4 4)))
+(assert (= :number (storage-at joins-plan :phi 9 6)))
+(assert (= [[2 3] [7 8]]
+           (tuple #@(map |(tuple #@(map |($ :pred) ($ :inputs)))
+                         (get-in joins-plan [:flow :phis])))))
+(def receiver @[1])
+(assert (= -1 (joins receiver receiver :truthy nil)))
+(array/push receiver 2 3)
+(assert (= 6 (joins @[] receiver false 0)) "a zero flag is truthy")
+(assert (= 3 (length receiver)) "the lengths follow changes to input arrays")
+
+(def truth-join
+  (asm '{:arity 4 :bytecode
+         [(jmpif 1 3) (movn 4 2) (jmp 2) (movf 3 4) (jmpno 4 3)
+          (len 0 0) (ret 0) (ldi 5 -8) (ret 5)]}))
+(def truth-plan (plan-for truth-join))
+(assert (= [:array :any :any :any] (truth-plan :guards)))
+(assert (= :truth (storage-at truth-plan :phi 4 4)))
+(assert (= :truth (storage-at truth-plan :def 1 4) (storage-at truth-plan :def 3 4)))
+(assert (= false (truth-plan :arithmetic)))
+(assert (= 2 (truth-join @[1 2] nil "" false)))
+(assert (= -8 (truth-join @[1 2] {} true nil)))
+
+(def dead-copy
+  (asm '{:arity 3 :bytecode
+         [(jmpno 1 3) (movn 3 2) (jmp 2) (movn 3 4) (movn 5 3)
+          (len 4 0) (divim 5 4 3) (ret 4)]}))
+(def dead-plan (plan-for dead-copy))
+(assert (= [:array :any :any] (dead-plan :guards)))
+(assert (= :dead (storage-at dead-plan :phi 4 3)
+                 (storage-at dead-plan :def 4 5)
+                 (storage-at dead-plan :entry nil 4)))
+(assert (= :number (storage-at dead-plan :def 6 5)) "unused arithmetic retains FP effects")
+(assert (= true (dead-plan :arithmetic)))
+(assert (= 1 (dead-copy @[1] false :unused)))
+
+(def math-forms
+  (asm '{:arity 2 :bytecode
+         [(len 2 0) (len 3 0) (addd 2 2 3) (sub 2 2 1) (subd 2 2 1)
+          (subim 2 2 -8) (mul 2 2 1) (muld 2 2 1) (div 2 2 1)
+          (divd 2 2 1) (divim 2 2 2) (ret 2)]}))
+(def math-plan (plan-for math-forms))
+(assert (= 2 (math-plan :count)))
+(assert (= [:array :number] (math-plan :guards)))
+(assert (= 4 (math-forms @[0 0] 2)))
+
+(each [reason code]
+      [["mixed array and numeric phi" '[(jmpno 1 3) (movn 3 0) (jmp 2)
+                                        (ldi 3 0) (len 4 3) (ret 4)]]
+       ["missing initialized phi input" '[(jmpno 1 2) (movn 3 0) (len 4 3) (ret 4)]]
+       ["mixed truth and numeric phi" '[(len 4 0) (jmpno 1 3) (movn 3 2) (jmp 2)
+                                        (ldi 3 0) (jmpno 3 2) (ret 4) (ret 4)]]
+       ["combined array and truth demand" '[(jmpno 0 2) (jmp 1) (len 3 0) (ret 3)]]
+       ["combined numeric and truth demand" '[(jmpno 1 2) (jmp 1) (len 3 0)
+                                             (add 3 3 1) (ret 3)]]
+       ["combined array and numeric demand" '[(len 3 0) (add 3 3 0) (ret 3)]]
+       ["numeric branch producer" '[(len 3 0) (jmpno 3 2) (ldi 3 0) (ret 3)]]
+       ["uninitialized branch producer" '[(jmpif 3 2) (jmp 1) (len 3 0) (ret 3)]]
+       ["uninitialized return operand" '[(len 3 0) (ret 4)]]
+       ["opaque array value" '[(geti 3 0 0) (len 4 3) (ret 4)]]
+       ["array mutation" '[(puti 0 1 2) (len 3 0) (ret 3)]]
+       ["unreachable code" '[(jmp 2) (ldi 3 0) (len 3 0) (ret 3)]]
+       ["backedge" '[(len 3 0) (jmpno 1 -1) (ret 3)]]
+       ["self edge" '[(len 3 0) (jmpno 1 0) (ret 3)]]
+       ["non-ret exit" '[(len 3 0) (jmpno 1 2) (retn) (ret 3)]]
+       ["missing LEN" '[(ldi 3 0) (ret 3)]]]
+  (assert (nil? (storage/plan (disasm (asm {:arity 3 :bytecode code})))) reason))
+
+(def d (disasm straight))
+(def abstract-input ((record/define "SlotStorageAbstractInput" '[field]) 0))
+(var dispatched false)
+(def hostile (fn [_] (set dispatched true) nil))
+(assert (nil? (storage/plan hostile)))
+(assert (nil? (storage/plan abstract-input)))
+(assert (nil? (storage/plan (table/setproto (merge @{} d) @{}))))
+(each field [:arity :min-arity :max-arity :slotcount :flags :vararg :structarg :namedargs
+             :bytecode :bytecode-words :environments :defs :constants]
+  (assert (nil? (storage/plan (assoc d field abstract-input))) (string "abstract " field))
+  (assert (nil? (storage/plan (assoc d field hostile))) (string "callable " field)))
+(assert (not dispatched))
+(each invalid [{:arity 0} {:arity 5} {:min-arity 3} {:max-arity 5}
+               {:slotcount 49} {:slotcount 6.5} {:flags 0x10000} {:flags 0x20000}
+               {:vararg true} {:structarg true} {:namedargs 0}
+               {:constants [1]} {:environments [0]} {:defs [{}]}]
+  (assert (nil? (storage/plan (merge d invalid))) (string "bad metadata " (describe invalid))))
+(each invalid [abstract-input hostile '(len 0 1) (tuple 'len 0 abstract-input)
+               (tuple 'len 0 hostile)]
+  (def rows (array #@(d :bytecode)))
+  (put rows 0 invalid)
+  (assert (nil? (storage/plan (assoc d :bytecode rows))) "bad symbolic row"))
+(each invalid [abstract-input hostile 0x100000000 (bor 128 (get-in d [:bytecode-words 0]))]
+  (def words (array #@(d :bytecode-words)))
+  (put words 0 invalid)
+  (assert (nil? (storage/plan (assoc d :bytecode-words words))) "bad instruction word"))
+(assert (not dispatched))
+
+(defn many-moves [n]
+  (def code @['(len 1 0)])
+  (for _ 0 n (array/push code '(movn 1 1)))
+  (array/push code '(ret 1))
+  (disasm (asm {:arity 1 :bytecode code})))
+(assert (storage/plan (many-moves 46)))
+(assert (nil? (storage/plan (many-moves 47))))
+(end-suite)

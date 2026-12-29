@@ -1,0 +1,161 @@
+# AI-authored representation selection for bounded acyclic array LEN bodies.
+(import ../native-tvec-decode :as decode)
+(import ./cfg)
+(import ./ssa)
+(import ./slot-types :as typing)
+
+(def- arithmetic-ops
+  '{add true addim true addd true sub true subim true subd true
+    mul true mulim true muld true div true divim true divd true})
+(def- other-ops '{len true ldi true movn true movf true jmp true jmpif true jmpno true ret true})
+
+(defn- plain-indexed? [value]
+  (and (not (abstract? value)) (indexed? value)))
+
+(defn- plain-int? [value]
+  (and (not (abstract? value)) (int? value)))
+
+(defn- check-shape [d]
+  (decode/check (and (not (abstract? d)) (dictionary? d) (nil? (getproto d)))
+                :storage-definition)
+  (def n (d :arity))
+  (def min-arity (d :min-arity))
+  (def max-arity (d :max-arity))
+  (def slots (d :slotcount))
+  (def words (d :bytecode-words))
+  (def code (d :bytecode))
+  (def flags (d :flags))
+  (decode/check (and (plain-int? n) (plain-int? min-arity) (plain-int? max-arity)
+                     (<= 1 n 4) (= n min-arity max-arity)
+                     (plain-int? slots) (<= n slots 48)
+                     (plain-indexed? words) (plain-indexed? code) (<= 2 (length words) 48)
+                     (= (length words) (length code))
+                     (false? (d :vararg)) (false? (d :structarg)) (nil? (d :namedargs))
+                     (plain-int? flags) (<= 0 flags 0x7fffffff)
+                     # Only generation and source, name, symbol, env and line-map flags.
+                     (zero? (band flags 0x1f23ffff)))
+                :storage-shape)
+  (each pool [:environments :defs :constants]
+    (def contents (d pool))
+    (decode/check (or (nil? contents) (and (plain-indexed? contents) (empty? contents)))
+                  :storage-pool))
+  # Validate leaf types before the shared decoder reads or compares them.
+  (each word words
+    (decode/check (and (not (abstract? word)) (decode/nat? word 4294967295))
+                  :storage-word))
+  (each ins code
+    (decode/check (and (plain-indexed? ins) (<= 1 (length ins) 4) (symbol? (ins 0)))
+                  :storage-instruction)
+    (for i 1 (length ins)
+      (decode/check (plain-int? (ins i)) :storage-instruction-operand))))
+
+(defn- check-graph [graph]
+  (decode/check (all identity (graph :reachable)) :storage-unreachable)
+  (var lengths 0)
+  (var arithmetic false)
+  (eachp [pc row] (graph :rows)
+    (def op (row :op))
+    (def successors (row :successors))
+    (decode/check (or (other-ops op) (arithmetic-ops op)) :storage-opcode)
+    (decode/check (= (= op 'ret) (empty? successors)) :storage-exit)
+    (each target successors
+      (decode/check (> target pc) :storage-forward))
+    (when (= op 'len) (++ lengths))
+    (when (arithmetic-ops op) (set arithmetic true)))
+  (decode/check (pos? lengths) :storage-missing-length)
+  [lengths arithmetic])
+
+(defn- operand-kind [op]
+  (cond
+    (= op 'len) :array
+    (or (= op 'ret) (arithmetic-ops op)) :number
+    (or (= op 'jmpno) (= op 'jmpif)) :truth))
+
+(defn- require-kind [storage id kind]
+  (def current (storage id))
+  (decode/check (or (= current :dead) (= current kind)) :storage-conflict)
+  (put storage id kind))
+
+(defn- propagate-kind [storage dst src kind]
+  (decode/check (< src dst) :storage-order)
+  (require-kind storage src kind))
+
+(defn- select-storage [graph flow arity]
+  (def rows (graph :rows))
+  (def records (flow :values))
+  (def uses (flow :uses))
+  (def storage (array/new-filled (length records) :dead))
+  (eachp [pc row] rows
+    (def reads (uses pc))
+    (decode/check (= (tuple #@(map |($ :slot) reads)) (row :uses)) :storage-operands)
+    (when-let [kind (operand-kind (row :op))]
+      (each read reads (require-kind storage (read :value) kind))))
+
+  # IDs follow original PC order in forward graphs, so every move/phi
+  # input precedes its result. Propagate each result's needs once.
+  (var id (dec (length records)))
+  (while (>= id 0)
+    (def record (records id))
+    (def pc (record :pc))
+    (def kind (storage id))
+    (case (record :kind)
+      :entry
+      (decode/check (or (= :dead kind) (< (record :slot) arity)) :storage-entry-slot)
+      :phi
+      (do
+        (def inputs (record :inputs))
+        (def preds ((graph :preds) pc))
+        (decode/check (and (pos? (length preds)) (= (length inputs) (length preds)))
+                      :storage-phi-coverage)
+        (eachp [i input] inputs
+          (decode/check (= (input :pred) (preds i)) :storage-phi-predecessor)
+          (unless (= kind :dead) (propagate-kind storage id (input :value) kind))))
+      :def
+      (let [op ((rows pc) :op)]
+        (if (or (= op 'movn) (= op 'movf))
+          (unless (= kind :dead) (propagate-kind storage id ((first (uses pc)) :value) kind))
+          # Retain every arithmetic operation for its FP effects, even
+          # when the result has no consumers. LEN and LDI also produce numbers.
+          (require-kind storage id :number)))
+      (error :storage-opaque))
+    (-- id))
+  (tuple #@storage))
+
+(defn- semantic-kind [kind]
+  (if (= kind :truth) :any kind))
+
+(defn- check-types [d graph flow guards storage]
+  (def solved (typing/infer-guarded d graph flow guards))
+  (decode/check (and (= guards (solved :entry-types)) (all identity (solved :executable)))
+                :storage-type-coverage)
+  (eachp [id kind] storage
+    (unless (= kind :dead)
+      (decode/check (= (semantic-kind kind) (get-in solved [:types id :type])) :storage-value-kind)))
+  (eachp [pc row] (graph :rows)
+    (when-let [kind (operand-kind (row :op))]
+      (each read ((flow :uses) pc)
+        (decode/check (= (semantic-kind kind) ((typing/operand solved pc (read :value)) :type))
+                      :storage-operand-kind)))))
+
+(defn- prove [d]
+  (check-shape d)
+  (def graph (cfg/build d))
+  (def [lengths arithmetic] (check-graph graph))
+  (def flow (ssa/analyze graph))
+  (def arity (d :arity))
+  (def storage (select-storage graph flow arity))
+  (def guards
+    (tuple #@(map (fn [id]
+                    (def kind (storage id))
+                    (if (or (= kind :number) (= kind :array)) kind :any))
+                  (range arity))))
+  (check-types d graph flow guards storage)
+  {:guards guards :storage storage :rows (graph :rows) :flow flow
+   :count lengths :arithmetic arithmetic})
+
+(defn plan
+  `Select representations by SSA ID from a full original disassembly, or return nil.
+  The caller must establish :guards and project :truth inputs using VM truthiness.
+  :rows and :flow refer to the original PCs and values, including dead copies.`
+  [d]
+  (try (prove d) ([_] nil)))

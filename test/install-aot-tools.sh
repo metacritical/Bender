@@ -220,6 +220,14 @@ EOF
           (import ./tools/jit-executor-unit :as unit :exit true)
           (assert (= [:array :number] ((leaf/verify (disasm (fn [a x] (+ x (length a))))) :guards)))
           (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))'
+        BENDER_WPO_UNBOXED_LENGTH_CFG=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/native-unboxed-length :as leaf :exit true)
+          (import ./tools/jit-executor-unit :as unit :exit true)
+          (def d (disasm (fn [flag a b] (length (if flag a b)))))
+          (def plan ((leaf/candidate d) :length-plan))
+          (assert (plan :cfg))
+          (assert (= [:any :array :array] (plan :guards)))
+          (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))'
         BENDER_WPO_TEXT_LENGTH=1 "$prefix/bin/bender" --no-jit -e '
           (import ./tools/wpo/early-plan :as plan :exit true)
           (def artifact (plan/build "(fn [x] (+ x (length :abc)))" [] []))

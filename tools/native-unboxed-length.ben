@@ -4,6 +4,7 @@
 (import ./wpo/cfg)
 (import ./wpo/ssa)
 (import ./wpo/slot-types :as typing)
+(def- cfg-file (string (module/expand-path "native-unboxed-length-cfg.ben" ":cur:/:all:")))
 
 (def- math-ops
   '{add "NXUC_ADD" addim "NXUC_ADD" addd "NXUC_ADD"
@@ -127,15 +128,21 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
 (defn- boxed [out site pc dst argv fused]
   (def guards (site :guards))
   (def args (map |(string "(" argv ")[" $ "]") (range (length guards))))
-  (def checks (map (fn [arg kind] (string "bender_checktype(" arg ", "
-                                          (if (= :array kind) "BENDER_ARRAY" "BENDER_NUMBER") ")"))
-                   args guards))
-  (def inputs (map (fn [arg kind] (string "bender_unwrap_" (if (= :array kind) "array" "number")
-                                          "(" arg ")")) args guards))
+  (def checks (filter identity
+                (map (fn [arg kind]
+                       (unless (= :any kind)
+                         (string "bender_checktype(" arg ", "
+                                 (if (= :array kind) "BENDER_ARRAY" "BENDER_NUMBER") ")")))
+                     args guards)))
+  (def inputs (map (fn [arg kind]
+                     (string (case kind :array "bender_unwrap_array" :number "bender_unwrap_number"
+                                        :any "bender_truthy" (error :length-abi))
+                             "(" arg ")")) args guards))
   # Int32 counts and signed LDI operands convert exactly to binary64. Only
   # arithmetic can leave sticky flags behind when the final poll refuses.
   (def save-fp (site :arithmetic))
   (out "  /* WPO guarded array length call */")
+  (when (site :cfg) (out "  /* WPO mixed SSA length CFG */"))
   (out "#if defined(NXUC_BINARY) && defined(BENDER_NANBOX_64)")
   (out "  if (nxargc_ == " (string (length guards))
        (if fused " && f->stacktop < f->capacity && f->stacktop < f->maxstack" "")
@@ -163,5 +170,9 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
   true)
 
 (defn candidate [d]
-  (when-let [plan (verify d)]
-    {:d d :length-plan plan :emit emit-body :boxed boxed :prelude prelude}))
+  (if-let [plan (verify d)]
+    {:d d :length-plan plan :emit emit-body :boxed boxed :prelude prelude}
+    (when (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_CFG"))
+      (def offer (module/value (require cfg-file) 'candidate))
+      (when-let [[cfg-plan emitter] (offer d math-ops)]
+        {:d d :length-plan cfg-plan :emit emitter :boxed boxed :prelude prelude}))))
