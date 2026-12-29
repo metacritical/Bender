@@ -77,11 +77,40 @@
     (set id (next sites id)))
   local)
 
+(defn- add-ordinary [private ordinary]
+  # Keep the original channel's ordinary constructor and hint results.
+  # Branch successors can share a slot table; never mutate one in place.
+  (var id (next ordinary))
+  (while (not (nil? id))
+    (def states (ordinary id))
+    (def predictions (private id))
+    (if predictions
+      (do
+        (var pc (next states))
+        (while (not (nil? pc))
+          (put predictions pc (merge (get predictions pc {}) (states pc)))
+          (set pc (next states pc))))
+      (put private id states))
+    (set id (next ordinary id)))
+  private)
+
 (defn kinds
   `Definition id -> pc -> slot -> :f64|:f32, or nil when the program has no
   typed float arrays. name-maps: id -> {pc -> core/extern cfunction name}
   tables; load: (load "file.ben") -> module env.`
-  [defs call-map name-maps load]
-  (if (wanted? defs name-maps)
-    ((((load "native-typed-arrays.ben") 'analyze) :value) defs call-map name-maps)
-    nil))
+  [defs call-map name-maps load &opt local private]
+  (def input (if private private defs))
+  (if (wanted? input name-maps)
+    (do
+      (def analyze (((load "native-typed-arrays.ben") 'analyze) :value))
+      (var changed false)
+      (if (if local private)
+        (do (var i 0)
+            (while (if changed false (< i (length defs)))
+              (if (not= (defs i) (private i)) (set changed true))
+              (++ i))))
+      # An unused fdef must not disable recovered module-private call edges.
+      # Only guard nominations use pre-unification PC/target associations.
+      (if changed
+        (add-ordinary (analyze private local name-maps) (analyze defs call-map name-maps))
+        (analyze input call-map name-maps)))))
