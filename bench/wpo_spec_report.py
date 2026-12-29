@@ -6,7 +6,8 @@ from pathlib import Path
 import statistics
 
 
-def export(directory, destination, storage=False, results=False, indices=False, variants=False):
+def export(directory, destination, storage=False, results=False, indices=False, variants=False,
+           reuse=False, induction=False):
     def read(path):
         return json.loads((directory / path).read_text())
 
@@ -31,8 +32,9 @@ def export(directory, destination, storage=False, results=False, indices=False, 
 
     if results or variants:
         result_panels(build, read("results.json"), None if variants else read("forward.json"), panel)
-    elif storage or indices:
-        storage_panels(build, read("storage/results.json"), panel, indices)
+    elif storage or indices or reuse or induction:
+        extra = "VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else "INDUCTION" if induction else None
+        storage_panels(build, read("storage/results.json"), panel, extra)
     else:
         layout_panels(build, read("layout/results.json"), read("guard.json"), read("signed.json"), panel)
     with destination.open("x", newline="") as f:
@@ -87,18 +89,20 @@ def result_panels(build, returns, forward, panel):
     paired("lexical-forward", 400_000, forward, 10)
 
 
-def storage_panels(build, report, panel, indices=False):
+def storage_panels(build, report, panel, extra=None):
     if (report["revision"] != build["revision"] or report["compiler"] != build["compiler"]
             or report["sha256"] != build["sha256"]["bender"]):
         raise ValueError("storage run used a different compiler")
     experiments = (("fannkuch", "S32_FLOW"), ("nbody", "F64_FLOW"), ("k-nucleotide", "TABLE_REUSE"))
-    for name, switch in ((("nbody", "VECTOR_INDEX"),) if indices else experiments):
+    if extra:
+        experiments = (("fannkuch" if extra == "INDUCTION" else "nbody", extra),)
+    for name, switch in experiments:
         data = report["workloads"][name]
         first = "native" if name == "k-nucleotide" else "ordinary"
         arms = [first, "off", "on", "c"]
         builds = data["builds"]
         key = "BENDER_WPO_" + switch
-        shared = {"BENDER_WPO_F64_FLOW": "1"} if indices else {}
+        shared = {"BENDER_WPO_" + ("S32_FLOW" if name == "fannkuch" else "F64_FLOW"): "1"} if extra else {}
         if (set(data["median_ms"]) != set(arms) or data["events"] <= 0
                 or builds["on-probe"]["native"] != builds["on"]["native"]
                 or builds["on"]["source"] != builds["off"]["source"]
@@ -113,7 +117,8 @@ def storage_panels(build, report, panel, indices=False):
                 raise ValueError(f"unexpected launch order: {name}/{i}")
         if sum(b["on"] < b["off"] for b in blocks) != data["wins"]:
             raise ValueError(f"paired win count mismatch: {name}")
-        panel("vector-index-" + name if indices else name, data["large"], blocks, data["median_ms"], 8)
+        label = extra.lower().replace("_", "-") + "-" + name if extra else name
+        panel(label, data["large"], blocks, data["median_ms"], 8)
 
 
 def layout_panels(build, layout, guard, signed, panel):
@@ -150,6 +155,8 @@ if __name__ == "__main__":
     group.add_argument("--storage", action="store_true")
     group.add_argument("--results", action="store_true")
     group.add_argument("--indices", action="store_true")
+    group.add_argument("--reuse", action="store_true")
+    group.add_argument("--induction", action="store_true")
     group.add_argument("--variants", action="store_true")
     args = parser.parse_args()
     export(**vars(args))

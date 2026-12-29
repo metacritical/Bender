@@ -40,6 +40,34 @@ remains the recommended compiler. Stage 2 stays experimental.
   The [return and forwarding measurements](../benchmarks.md#guarded-return-predictions)
   include the cost of wrong predictions and the forwarding regression.
 
+### Additional guarded experiments
+
+The AI-authored `BENDER_WPO_INDUCTION=1` and `BENDER_WPO_VECTOR_REUSE=1`
+passes are independent and default off. The former checks integral live
+endpoints and vector length before a single-latch S32 loop. The latter
+retains a previous f64 load across writes only within a basic block
+and only if the source and intervening destinations have distinct owning
+blocks. Aliases and borrowed storage take the checked load. The original
+poll charges and recovery slots remain in both paths.
+
+On macOS ARM64 with Apple Clang and Python 3, use fresh output directories:
+
+```sh
+python3 -B test/wpo-spec-clean.py --induction --measure --out ../induction-run
+python3 -B bench/wpo_spec_report.py --induction ../induction-run ../induction.csv
+python3 -B test/wpo-spec-clean.py --reuse --measure --out ../reuse-run
+python3 -B bench/wpo_spec_report.py --reuse ../reuse-run ../reuse.csv
+```
+
+The separate `BENDER_WPO_MACHINE_BRANCH_CALLS=1` experiment admits one
+acyclic two-arm caller with two distinct, closed numeric children. The
+adapter verifies all three bytecode images, requires VM and native stack
+room, checks collection pressure and V2 state, and commits two real
+closure allocations plus the selected call poll on success. Refusals
+leave the caller at its original entry. Run `make NATIVE_EXECUTORS=1
+test-wpo-global-call` after a clean native build to exercise the two poll
+implementations and forced fallback.
+
 ## Reproduce
 
 Use a clean macOS ARM64 checkout with Apple Clang and Python 3. The
@@ -80,6 +108,6 @@ belongs to the successful continuation.
 `make NATIVE_EXECUTORS=1 test-wpo-global-call` checks the choices at
 multiple call sites. `make NATIVE_EXECUTORS=1 test-wpo-machine-c` compares
 separate compiled C bodies with the VM, including a second-call refusal
-after the first call changed FP status. Only the single-child forwarding
-owner has a linked entry for this selection. Nested constructors without
-a verified source of live closure identities stop at planning.
+after the first call changed FP status. The single-child forwarding path
+and the optional two-arm path above have linked entries. Other nested
+constructors without verified live closure identities stop at planning.

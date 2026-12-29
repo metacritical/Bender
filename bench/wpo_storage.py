@@ -23,13 +23,14 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def measure(work, name, verify, indices=False):
+def measure(work, name, verify, indices=False, reuse=False, induction=False):
     work.mkdir()
     table = name == "k-nucleotide"
     small, large = (1000, 400000) if table else SIZES[name]
     original = GAME / f"{name}.ben"
     controlled = original if table else work / "typed.ben"
-    switch = "BENDER_WPO_" + ("VECTOR_INDEX" if indices else SWITCHES[name])
+    switch = "BENDER_WPO_" + ("VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else
+                              "INDUCTION" if induction else SWITCHES[name])
     if table:
         write_verified_stdin(work / "input.fa")
     else:
@@ -54,8 +55,10 @@ def measure(work, name, verify, indices=False):
         target = work / (arm + ("-probe" if probe else ""))
         src = source if arm == "c" else original if arm == arms[0] else controlled
         settings = {switch: str(int(arm == "on"))}
-        if indices and arm in ("off", "on"):
+        if (indices or reuse) and arm in ("off", "on"):
             settings["BENDER_WPO_F64_FLOW"] = "1"
+        if induction and arm in ("off", "on"):
+            settings["BENDER_WPO_S32_FLOW"] = "1"
         if arm == "c":
             cmd = [cc, *C_FLAGS, src, "-o", target, "-lm"]
         elif probe:
@@ -79,8 +82,14 @@ def measure(work, name, verify, indices=False):
             code = generated.read_text()
             marker = {"fannkuch": "int32_t nxls_raw_", "nbody": "->foreign_nan || !",
                       "k-nucleotide": "if (bender_native_table_get_reuse("}[name]
-            if indices:
+            if induction:
+                marker = "/* s32 induction index */"
+                if ("int32_t nxls_raw_" in code) != (arm in ("off", "on")):
+                    raise ValueError(f"{name}/{arm}: wrong signed-vector flow selection")
+            if indices or reuse:
                 marker = "/* tvec index "
+                if reuse:
+                    marker = ") NXLS_VECTOR_REUSE_TEST_HIT();"
                 info["dominated"] = code.count("/* tvec index dominated bounds */")
                 info["fp_indices"] = code.count("double nxls_ky_ = ")
                 if ("->foreign_nan || !" in code) != (arm in ("off", "on")):
@@ -103,6 +112,9 @@ def measure(work, name, verify, indices=False):
                 raise ValueError(f"{name}: probe result differs")
             if table:
                 return result.stderr.splitlines().count(b"wpo-table-reuse committed")
+            if induction or reuse:
+                counts = re.findall(rb"^typed-strip: reused=(\d+) inducted=(\d+)$", result.stderr, re.M)
+                return sum(int(row[int(induction)]) for row in counts)
             fn = "advance" if name == "nbody" else "fannkuch-core"
             manifest = (work / "on-probe-native/native-executors.txt").read_text()
             ident, = re.findall(rf"^(\d+) {fn}$", manifest, re.M)
@@ -133,7 +145,8 @@ def measure(work, name, verify, indices=False):
             for rotation in (order, order[::-1]):
                 blocks.append({a: launch(a, large) for a in rotation})
     result = dict(small=small, large=large, builds=builds, checks={n: digest(f) for n, f in expected.items()},
-                  probe="committed stores" if table else "speculative strip entries", events=events,
+                  probe="reused loads" if reuse else "induction indices" if induction else
+                  "committed stores" if table else "speculative strip entries", events=events,
                   blocks_ms=blocks, median_ms={a: statistics.median(b[a] for b in blocks) for a in arms}
                   if blocks else {}, wins=sum(b["on"] < b["off"] for b in blocks))
     if table:
@@ -146,14 +159,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--only", choices=SWITCHES)
-    parser.add_argument("--indices", action="store_true",
+    special = parser.add_mutually_exclusive_group()
+    special.add_argument("--indices", action="store_true",
                         help="compare N-body index lowering with F64 flow on in both typed arms")
+    special.add_argument("--reuse", action="store_true", help="compare N-body guarded f64 load reuse")
+    special.add_argument("--induction", action="store_true", help="compare Fannkuch S32 induction checks")
     parser.add_argument("--verify-only", action="store_true")
     args = parser.parse_args()
-    if args.indices:
-        if args.only and args.only != "nbody":
-            parser.error("--indices only applies to nbody")
-        args.only = "nbody"
+    if args.indices or args.reuse or args.induction:
+        case = "fannkuch" if args.induction else "nbody"
+        if args.only and args.only != case:
+            parser.error(f"this control only applies to {case}")
+        args.only = case
     out = args.out.resolve()
     out.mkdir(parents=True)
     rev = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip()
@@ -165,7 +182,8 @@ def main():
                   cc=subprocess.check_output([os.environ.get("CC", "cc"), "--version"], text=True),
                   workloads={})
     for name in ([args.only] if args.only else SWITCHES):
-        report["workloads"][name] = measure(out / name, name, args.verify_only, args.indices)
+        report["workloads"][name] = measure(out / name, name, args.verify_only,
+                                           args.indices, args.reuse, args.induction)
         (out / "results.json").write_text(json.dumps(report, indent=2) + "\n")
 
 

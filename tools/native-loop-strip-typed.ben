@@ -131,6 +131,18 @@
   (out "  float f; memcpy(&f, &u, 4); return (double)f;")
   (out "}")
   (if induction (out (get-in induction ['support :value])))
+  (if (if induction true vector-reuse)
+    (out ``
+#if defined(BENDER_NATIVE_LOOP_STRIP_PROBE)
+static unsigned long nxls_reused_, nxls_inducted_;
+#ifndef NXLS_VECTOR_REUSE_TEST_HIT
+#define NXLS_VECTOR_REUSE_TEST_HIT() ((void)++nxls_reused_)
+#endif
+static void __attribute__((destructor)) nxls_typed_report_(void) {
+    fprintf(stderr, "typed-strip: reused=%lu inducted=%lu\n", nxls_reused_, nxls_inducted_);
+}
+#endif
+``))
   (out "#endif"))
 
 (defn- access-bound [p pc]
@@ -294,6 +306,7 @@
   (cond
     ind
     (do (out "  /* s32 induction index */")
+        (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n  ++nxls_inducted_;\n#endif")
         ((get-in induction ['index-expr :value]) ind))
     site (checked-index out p site recv key local xb)
     imm?

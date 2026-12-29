@@ -18,6 +18,8 @@ def main():
     mode.add_argument("--storage", action="store_true", help="run the three storage controls instead")
     mode.add_argument("--results", action="store_true", help="qualify guarded return propagation and forwarding")
     mode.add_argument("--indices", action="store_true", help="qualify vector indices and isolate their N-body cost")
+    mode.add_argument("--reuse", action="store_true", help="qualify guarded f64 load reuse")
+    mode.add_argument("--induction", action="store_true", help="qualify guarded S32 induction ranges")
     mode.add_argument("--variants", action="store_true", help="compare single and multiple receiver layouts")
     parser.add_argument("--only", choices=("fannkuch", "nbody", "k-nucleotide"))
     args = parser.parse_args()
@@ -65,9 +67,11 @@ def main():
             make("test-wpo-vector-variants", 'ARGS=--results "$$SPEC_RESULTS/results.json"')
         else:
             make("test-wpo-vector-variants")
-    elif args.indices:
-        make("test-wpo-vector-index")
-        make("bench-wpo-storage", 'ARGS=--out "$$SPEC_RESULTS/storage" --indices' + verify)
+    elif args.indices or args.reuse or args.induction:
+        target, flag = (("vector-index", "indices") if args.indices else
+                        ("vector-reuse", "reuse") if args.reuse else ("induction", "induction"))
+        make("test-wpo-" + target)
+        make("bench-wpo-storage", 'ARGS=--out "$$SPEC_RESULTS/storage" --' + flag + verify)
     elif args.results:
         if args.measure:
             make("bench-wpo-spec-results", 'ARGS="$$SPEC_RESULTS/results.json"')
