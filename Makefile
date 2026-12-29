@@ -258,6 +258,14 @@ else ifeq ($(UNAME), Linux)
 	LINUX_TARGET:=$(shell $(CC) -dumpmachine 2>/dev/null)
 ifneq ($(filter arm%,$(filter-out arm64%,$(LINUX_TARGET))),)
 	CLIBS+=-latomic
+	# GCC 15 / binutils 2.46 double-count the VM's TLS offset in ARM
+	# local-dynamic relocations in PIC amalgamations. Use glibc's TLS
+	# descriptors when supported. Keep dynamic loading available.
+ifneq ($(findstring linux-gnueabi,$(LINUX_TARGET)),)
+	ARM_TLS_FLAGS:=$(shell $(CC) -mtls-dialect=gnu2 -x c -c /dev/null -o /dev/null 2>/dev/null && echo -mtls-dialect=gnu2)
+	BOOT_CFLAGS+=$(ARM_TLS_FLAGS)
+	BUILD_CFLAGS+=$(ARM_TLS_FLAGS)
+endif
 endif
 ifneq ($(filter s390%,$(LINUX_TARGET)),)
 	# musl exposes ucontext_t under X/Open in strict C99, including in

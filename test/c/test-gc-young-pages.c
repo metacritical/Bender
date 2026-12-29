@@ -92,7 +92,8 @@ static void test_dir_remove(void) {
     static const size_t homes[DIR_TEST_N] = {14, 15, 15, 0, 13, 15, 14};
     int found[DIR_TEST_N] = {0};
     /* Distinct page-aligned bases (never dereferenced) with the wanted homes. */
-    for (uintptr_t base = (uintptr_t) 1 << 40, got = 0; got < DIR_TEST_N; base += BENDER_SLAB_PAGE_SIZE) {
+    const uintptr_t first = UINTPTR_MAX > UINT32_MAX ? (uintptr_t) (UINT64_C(1) << 40) : 0x10000000u;
+    for (uintptr_t base = first, got = 0; got < DIR_TEST_N; base += BENDER_SLAB_PAGE_SIZE) {
         size_t h = bender_slab_dir_hash(base) & 15u;
         for (int k = 0; k < DIR_TEST_N; k++) {
             if (!found[k] && homes[k] == h) { keys[k] = base; found[k] = 1; got++; break; }

@@ -286,7 +286,14 @@ static int bender_arena_os_untrim(BenderLaneArena *a, char *p, size_t n) {
 static int bender_arena_ctz64(uint64_t x) {
 #ifdef _MSC_VER
     unsigned long i;
+#ifdef _WIN64
     _BitScanForward64(&i, x);
+#else
+    if (!_BitScanForward(&i, (unsigned long) x)) {
+        _BitScanForward(&i, (unsigned long) (x >> 32));
+        return 32 + (int) i;
+    }
+#endif
     return (int) i;
 #else
     return __builtin_ctzll(x);
