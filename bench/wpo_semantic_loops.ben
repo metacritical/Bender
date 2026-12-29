@@ -1,5 +1,5 @@
 # AI-authored paired execution gate for the opt-in Stage 1 standalone tier.
-# Both arms use the same coordinator. No JIT, saved counts or timed builds.
+# All arms use the same coordinator. No JIT, saved counts or timed builds.
 (import ../tools/wpo/early-tier :as tier)
 (import ../tools/wpo/early-plan :as plan)
 (def root (os/getenv "WPO_TIER_ROOT"))
@@ -56,11 +56,18 @@
 # Each of the four native arms appears in every position and follows
 # every other arm once per four blocks. Use the VM for untimed oracles.
 (def orders [[0 1 3 2] [1 2 0 3] [2 3 1 0] [3 0 2 1]])
+(def compare-c (= "1" (os/getenv "BENDER_BENCH_C_POLLS")))
 (defn balanced [name source]
+  # Historical ARM64 comparison: legacy / trained C / ARM64 callback / view.
+  # C-only comparison: static callback / trained callback / static view / trained view.
+  (defn trained? [index] (if compare-c (odd? index) (pos? index)))
+  (defn machine-c? [index] (or compare-c (= index 1)))
+  (defn view? [index] (if compare-c (>= index 2) (= index 3)))
   (defn configure [index]
-    (os/setenv "BENDER_WPO_MACHINE_C" (if (= index 1) "1" "0"))
-    (os/setenv "BENDER_WPO_MACHINE_ARM64_LOOPS" (if (>= index 2) "1" "0"))
-    (os/setenv "BENDER_WPO_MACHINE_POLL_VIEW" (if (= index 3) "1" "0")))
+    (os/setenv "BENDER_WPO_MACHINE_C" (if (machine-c? index) "1" "0"))
+    (os/setenv "BENDER_WPO_MACHINE_C_POLL_VIEW" (if (and compare-c (view? index)) "1" "0"))
+    (os/setenv "BENDER_WPO_MACHINE_ARM64_LOOPS" (if (and (not compare-c) (>= index 2)) "1" "0"))
+    (os/setenv "BENDER_WPO_MACHINE_POLL_VIEW" (if (and (not compare-c) (view? index)) "1" "0")))
   (configure 1)
   (def evidence (plan/train (plan/build source [] []) [[500] [1500] [3000]]))
   (configure 0)
@@ -71,12 +78,12 @@
            (def dir (string root "/" name index))
            (assert (os/mkdir dir))
            (os/chmod dir 8r700)
-           (def arm (tier/open-tier source [] [] 0 dir headers (when (pos? index) evidence)))
-           (assert (= ((tuple nil :machine-c :arm64 :arm64) index) (arm :backend)))
-           (when (pos? index)
-             (assert (pos? (get-in arm [:selection :weighted-sites])))
-             (assert (not (empty? (get-in arm [:selection :branch-hints])))))
-           (when (>= index 2) (assert (= (= index 3) (get-in arm [:selection :poll-view]))))
+           (def arm (tier/open-tier source [] [] 0 dir headers (when (trained? index) evidence)))
+           (assert (= (if (machine-c? index) :machine-c (when (pos? index) :arm64)) (arm :backend)))
+           (when (arm :backend)
+             (assert (= (trained? index) (pos? (get-in arm [:selection :weighted-sites]))))
+             (assert (= (trained? index) (not (empty? (get-in arm [:selection :branch-hints])))))
+             (assert (= (view? index) (get-in arm [:selection :poll-view]))))
            arm)
          (range 4)))
   (def inputs (map |[(- n $)] (range calls)))
@@ -102,16 +109,21 @@
     (def order (orders (% block 4)))
     (def times @{})
     (each id order (put times id (run (arms id))))
-    (printf "%s,%d,%s,%d,%d,%a,%d,%d,%.6f,%.6f,%.6f,%.6f"
+    (printf "%s,%d,%s,%d,%d,%a,%s%.6f,%.6f,%.6f,%.6f"
             name block (string/join (map string order)) n calls expected
-            (get-in arms [2 :selection :spills]) (get-in arms [3 :selection :spills])
+            (if compare-c "" (string (get-in arms [2 :selection :spills]) ","
+                                     (get-in arms [3 :selection :spills]) ","))
             (times 0) (times 1) (times 2) (times 3)))
   (each arm arms ((arm :invalidate)))
   ((vm :invalidate)))
 
-(def compare-polls (= "1" (os/getenv "BENDER_BENCH_POLL_VIEW")))
+(def compare-arm (= "1" (os/getenv "BENDER_BENCH_POLL_VIEW")))
+(assert (not (and compare-arm compare-c)) "select one balanced comparison")
+(def compare-polls (or compare-arm compare-c))
 (def measure (if compare-polls balanced paired))
-(print (if compare-polls
+(print (cond compare-c
+  "kernel,block,order,max_n,native_hits_per_arm,checksum,static_callback_ms,trained_callback_ms,static_view_ms,trained_view_ms"
+  compare-arm
   "kernel,block,order,max_n,native_hits_per_arm,checksum,callback_spills,view_spills,legacy_ms,portable_ms,callback_ms,view_ms"
   "kernel,block,max_n,native_calls,checksum,vm_ms,ssa_ms"))
 (measure "reduction"
