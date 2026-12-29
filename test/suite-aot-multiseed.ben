@@ -29,7 +29,7 @@
   (each path [(string binary ".c") (string binary "-native/native.c")]
     (assert (> (or (os/stat path :size) 0) 0) (string "emitted " path)))
   (def profiles
-    (seq [workload ["42" "7"]]
+    (seq [workload :in ["42" "7"]]
       (def profile (string root "/profile-" workload ".jdn"))
       (def profile-env (merge @{} env {"BENDER_PROFILE" "1" "BENDER_PROFILE_OUT" profile}))
       (assert (= 0 (os/execute ["./build/bender" source workload] :e profile-env))
