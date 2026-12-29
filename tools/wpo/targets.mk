@@ -343,7 +343,20 @@ bench-wpo-join-live: $(NATIVE_TEST_RUNTIME)
 	    BENDER_NO_PROFILE=1 BENDER_TIMESLICE=0 BENDER_QUANTUM_REFILL=0 \
 	    $(BENDER_TARGET) --no-jit bench/wpo_join_live.ben
 
-test-wpo-machine-c: $(NATIVE_TEST_RUNTIME) test-wpo-chain-vm test-wpo-join-live
+.PHONY: test-wpo-machine-predicates
+test-wpo-machine-predicates: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-predicates.ben
+	@set -e; dir=$$(mktemp -d "$(CURDIR)/build/predicate.XXXXXXXX"); \
+	  trap 'rm -rf "$$dir"' EXIT; \
+	  BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/wpo-machine-predicates.ben "$$dir"; \
+	  $(HOSTCC) -std=c99 -O2 -Wall -Wextra -Werror -UNDEBUG -fno-fast-math -frounding-math -ftrapping-math -ffp-contract=off \
+	    -Ibuild -I"$$dir" $(LDFLAGS) "$$dir/machine-predicate-control.c" "$$dir/machine-predicates.c" \
+	    test/c/wpo-machine-predicates.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o "$$dir/compare"; \
+	  BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_NATIVE_EXECUTORS=0 "$$dir/compare" $(ARGS)
+	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-live.py --predicates
+
+test-wpo-machine-c: $(NATIVE_TEST_RUNTIME) test-wpo-chain-vm test-wpo-join-live test-wpo-machine-predicates
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-chain.ben
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" CC='$(HOSTCC)' \

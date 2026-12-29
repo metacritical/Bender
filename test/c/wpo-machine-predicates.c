@@ -159,8 +159,8 @@ static void benchmark(const BenderSsaMachineContext *context, Bender root, Bende
             assert(checksum == (double)batches); /* Each batch: 4 - 12 + 12 - 3 = 1. */
             double calls = 4.0 * batches;
             double seconds = (double)(end - start) / CLOCKS_PER_SEC;
-            printf("%s round=%lu calls=%.0f ns/call=%.2f checksum=%.0f\n",
-                   mode->name, round + 1, calls, 1e9 * seconds / calls, checksum);
+            printf("%s round=%lu calls=%.0f cpu_ms=%.6f checksum=%.0f\n",
+                   mode->name, round + 1, calls, 1e3 * seconds, checksum);
         }
     }
 }
@@ -213,6 +213,7 @@ int main(int argc, char **argv) {
     args[1] = bender_wrap_number(NAN);
     check_fallback(&context, root, args, 0, -2, 0);
     assert(!fesetenv(&saved));
+    puts("PASS private Boolean calls, bitwise results, FP status and fallback");
     if (batches) benchmark(&context, root, token, batches, rounds);
     bender_gcunroot(alternate);
     bender_gcunroot(token);

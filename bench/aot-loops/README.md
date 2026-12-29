@@ -7,6 +7,7 @@ Use a Clang host with native executors, Python 3, SBCL and Chez Scheme
 repository root. Choose a new output directory for each run.
 
 ```sh
+make clean
 make -j6 NATIVE_EXECUTORS=1 all
 make NATIVE_EXECUTORS=1 test-wpo-aot-machine
 make NATIVE_EXECUTORS=1 bench-wpo-aot-loops ARGS="--out build/aot-loops"
@@ -27,6 +28,14 @@ uses 18 serial blocks. Each design places each arm in each position twice,
 with every ordered pair adjacent twice. The runner requires the physical
 selection for every kernel and checks the linked executor calls to the
 physical poll-view assembly in both probe and timed images.
+
+For a separate nine-arm comparison, use
+`make NATIVE_EXECUTORS=1 bench-wpo-aot-loops ARGS="--predicates --out ../predicate-loops"`.
+This adds `machine-predicates` and `trained-predicates` to the default
+arms. The AI-authored runner requires an integer comparison result and
+direct branch in each generated machine body. Compare each against
+its matching boxed machine C arm and keep ordinary WPO as the application
+baseline. Clang can optimize the two forms to identical instructions.
 
 Add `--nan-chain` independently to enable `BENDER_WPO_MACHINE_NAN_CHAIN=1`
 for every machine variant in the selected comparison. With `--arm64`, use
