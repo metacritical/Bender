@@ -256,6 +256,13 @@ static void check_deinit_with_detached_lane(BenderTable *env) {
 int main(void) {
     check_lane_close_overflow();
     check_lane_exit_overflow();
+#ifdef BENDER_LANE_OVERFLOW_ONLY
+#ifdef BENDER_WINDOWS
+#error "test-lane-overflow requires POSIX fork and self-pipes"
+#endif
+    puts("PASS saturated lane close and exit, stale select delivery and FIFO drain");
+    return 0;
+#endif
     assert(!bender_init());
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));

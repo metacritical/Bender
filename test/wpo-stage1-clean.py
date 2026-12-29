@@ -81,7 +81,7 @@ def main():
         for target in ("direct-jit-indexed", "direct-jit-capture", "direct-jit-feedback",
                        "direct-jit-vector-update", "direct-jit-copy", "direct-jit-regions", "direct-jit-counted",
                        "direct-jit", "wpo-jit-copy", "wpo-jit-report", "build-profiles",
-                       "install-aot"):
+                       "install-aot", "lane-jit-teardown"):
             run(target, [*make, "-s", "test-" + target])
     else:
         for suite in ("wpo-spec", "native-typed-arrays"):

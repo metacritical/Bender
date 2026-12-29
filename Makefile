@@ -917,13 +917,21 @@ test-parallel-group: test-idiomatic-runner test-panel-pgo
 test-lane-stop: $(BENDER_TARGET)
 	sh test/suite-lane-stop-straggler.sh
 
-.PHONY: test-lane-ownership test-lane-jit-teardown
+.PHONY: test-lane-ownership test-lane-jit-teardown test-lane-overflow
+# The forked overflow checks use the normal runtime. Fault injection and
+# direct-JIT teardown separately require their matching library builds.
+ifeq ($(strip $(RUN)$(MINGW_COMPILER)),)
+ifneq ($(filter Linux Darwin,$(UNAME)),)
+test-parallel-group: test-lane-overflow
+endif
+endif
+test-lane-overflow: LANE_TEST_FLAGS=-DBENDER_LANE_OVERFLOW_ONLY
 test-lane-ownership: LANE_TEST_FLAGS=-DBENDER_CALLPROF -DBENDER_CALLPROF_TEST
 test-lane-jit-teardown: LANE_TEST_FLAGS=-DBENDER_LANE_REQUIRE_JIT
-test-lane-ownership test-lane-jit-teardown: $(BENDER_STATIC_LIBRARY)
+test-lane-ownership test-lane-jit-teardown test-lane-overflow: $(BENDER_STATIC_LIBRARY)
 	$(HOSTCC) $(BUILD_CFLAGS) $(LANE_TEST_FLAGS) -UNDEBUG -Isrc/core \
-		test/c/test-lane-ownership.c $(BENDER_STATIC_LIBRARY) $(LDFLAGS) $(CLIBS) -o build/test-lane-ownership
-	BENDER_LANES=0 BENDER_NO_PROFILE=1 $(PYTHON) -c 'import subprocess; subprocess.run(["./build/test-lane-ownership"], check=True, timeout=35)'
+		test/c/test-lane-ownership.c $(BENDER_STATIC_LIBRARY) $(LDFLAGS) $(CLIBS) -o build/$@
+	BENDER_LANES=0 BENDER_NO_PROFILE=1 $(PYTHON) -c 'import subprocess; subprocess.run(["./build/$@"], check=True, timeout=35)'
 
 # Full default/off/explicit lane matrix, with per-process watchdogs and logs.
 # Select a fresh evidence directory on each run.

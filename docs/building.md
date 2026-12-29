@@ -102,6 +102,15 @@ Use a separate build directory rather than sharing Make's `build/`.
 
 ## Lane startup and shutdown checks
 
+On native Linux and macOS, `make test` runs the AI-authored pipe
+saturation checks with the ordinary event-loop runtime. To repeat them
+alone, run `make clean` followed by `make test-lane-overflow` with a
+POSIX C compiler and Python 3. Each child has a 12-second watchdog.
+The shutdown case closes a channel while a worker's pipe is full.
+Only the live reader may resume from that close. A reader already
+waiting on another channel must receive its own release. After worker
+exit, a second channel must still deliver a newly sent value.
+
 The AI-authored ownership test requires a POSIX C compiler, Python 3
 and an event-loop build with the thread creation test hooks enabled.
 Run in a disposable checkout:
