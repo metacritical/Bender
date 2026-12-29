@@ -72,13 +72,16 @@ def qualify(work, baseline):
         assert local[2:] == prior[2:], "ordinary typed emission differs from baseline"
         assert run(local[0]).stdout == run(prior[0]).stdout == b"vector reuse ok\n"
 
-        def counter(tree):
-            code = ('(def d (require "./tools/native-loop-strip")) '
-                    '(def m (require "./tools/native-typed-arrays")) (print (gensym))')
+        def counter(tree, preload):
+            code = '(def m (require "./tools/native-typed-arrays")) (print (gensym))'
+            if preload:
+                code = '(def d (require "./tools/native-loop-strip")) ' + code
             return run(cli, "--no-jit", "-e", code, cwd=tree, BENDER_WPO_SPEC="0",
                        BENDER_TOOLS=str(tree / "tools")).stdout
 
-        assert counter(ROOT) == counter(baseline), "typed analysis shifted subsequent generated symbols"
+        for preload in (False, True):
+            assert counter(ROOT, preload) == counter(baseline, preload), (
+                "typed analysis shifted subsequent generated symbols", preload)
     assert b"tvec index shadow" not in off[2]
     on = build("on", "1")
     source = FIXTURE.read_text()

@@ -116,6 +116,11 @@
             (set depth (next states depth)))
           joined))))
 
+# Keep this lookup outside the fixed-point loop. Creating a closure over
+# each iteration makes the compiler re-expand the loop's macros.
+(defn- evidence-at [observed pc partitioned?]
+  (if partitioned? (joined-slot-evidence (observed pc)) (observed pc)))
+
 (defn- push-evidence [out state r depth]
   # Negative keys hold argument snapshots. Spreads and overflow preserve the
   # known prefix but leave subsequent positions and the final argc unknown.
@@ -332,12 +337,12 @@
            (range n))))
   (var env-evidence @{})
   (var env-kinds @{})
-  (defn capture-observations [next-env id at writes]
+  (defn capture-observations [next-env id at writes partitioned?]
     (def rs (rows id))
     (var pc 0)
     (while (< pc (length rs))
       (def r (rs pc))
-      (def state (if (= 'clo (r :op)) (at pc)))
+      (def state (if (= 'clo (r :op)) (evidence-at at pc partitioned?)))
       (when state
         (def child (closure-child [id ((r :args) 1)]))
         (when child
@@ -446,13 +451,10 @@
       (def k (slot-kinds id false))
       (def track-arguments? (when spec-rets (not (empty? (targets id)))))
       (def observed (when spec-rets (slot-kinds id true track-arguments?)))
-      (def evidence-at (if track-arguments?
-                         (fn [pc] (joined-slot-evidence (observed pc)))
-                         observed))
       (put kinds id k)
       (def rs (rows id))
       (def writes (get after-closure id))
-      (if writes (capture-observations next-env-evidence id evidence-at writes))
+      (if writes (capture-observations next-env-evidence id observed writes track-arguments?))
       (when rs
         (var rk :none)
         (def candidate (get spec-rets id))
@@ -492,7 +494,7 @@
             (when (not= rv :skip)
               (when spec-rets
                 (def obs (case op
-                           'ret (get (evidence-at pc) ((r :args) 0))
+                           'ret (get (evidence-at observed pc track-arguments?) ((r :args) 0))
                            'retn (evidence-bits :non-vector)
                            'tcall (call-evidence id pc)))
                 (set returned (merge-evidence returned obs)))
