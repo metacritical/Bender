@@ -265,4 +265,55 @@
   (def [graphs disassembly] (capture (string/replace old replacement source)))
   (refused graphs disassembly reason))
 
+# Bind each call result to keep ordinary CALL followed by RET in the bytecode.
+(def forwarding-source `
+(fn [x y]
+  (let [middle (fn [a b]
+                 (let [leaf (fn [u v] (* u v))
+                       n (leaf a b)] n))
+        n (middle x y)] n))
+`)
+
+(defn forwarding-refused [graphs disassembly reason]
+  (def artifact (chain/emit-forwarding graphs disassembly))
+  (assert (= {:ok false :reason reason} artifact) (describe artifact)))
+
+(do
+  (def [graphs disassembly] (capture forwarding-source))
+  (def artifact (checked (chain/emit-forwarding graphs disassembly)))
+  (assert (= artifact (chain/emit graphs disassembly)))
+  (def proof (artifact :proof))
+  (assert (= {root 2 middle 2 leaf 2} (proof :arities)))
+  (eachp [i caller] [disassembly (get-in disassembly [:defs 0])]
+    (assert (= '((clo 2 0) (push2 0 1) (call 3 2) (ret 3)) (tuple/slice (caller :bytecode))))
+    (def call (get-in proof [:events (+ (* 2 i) 1)]))
+    (assert (= 2 (call :pc) (call :anchor-pc)))
+    (assert (= [2] (get-in proof [:pcs (paths i) (call :id)])))
+    (assert (= [{:pc 1 :slots [0 1]}] (call :pushes))))
+  (each location [[:constants] [:defs 0 :constants] [:defs 0 :defs 0 :constants]]
+    (def with-constant (assoc-in disassembly location @[0]))
+    (checked (chain/check graphs with-constant))
+    (forwarding-refused graphs with-constant :chain-forwarding-constants))
+  (def call-id (get-in proof [:events 3 :id]))
+  (forwarding-refused (assoc-in graphs [1 :values call-id :pc] 3) disassembly :branch-call-anchor)
+  (def words (get-in disassembly [:defs 0 :defs 0 :bytecode-words]))
+  (def original-word (words 0))
+  (put words 0 (bxor original-word 128))
+  (assert (= original-word (get-in proof [:definitions leaf :words 0])))
+  (forwarding-refused graphs disassembly :breakpoint))
+
+# These pairs come from the compiler, so a refusal cannot rely on a mismatch
+# between the semantic graph and its original bytecode.
+(each [old replacement reason]
+  [["(middle x y)" "(middle y x)" :chain-forwarding-shape]
+   ["(leaf a b)" "(leaf (+ a b) b)" :chain-forwarding-shape]
+   ["n (middle x y)] n" "n (middle x y)] (+ n x)" :chain-forwarding-shape]
+   ["n (leaf a b)] n" "n (leaf a b)] a" :chain-forwarding-shape]
+   ["n (leaf a b)] n" "] (leaf a b)" :unsupported-opcode]
+   ["(fn [x y]" "(fn [x y z]" :chain-forwarding-arity]
+   ["(* u v)" "(+ u 123456)" :chain-forwarding-constants]
+   ["(* u v)" "(< u v)" :chain-return]]
+  (def [graphs disassembly] (capture (string/replace old replacement forwarding-source)))
+  (forwarding-refused graphs disassembly reason))
+
 (end-suite)
