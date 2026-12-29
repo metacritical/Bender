@@ -9,6 +9,7 @@
 (import ./early-loop-entry :as loop-entry)
 (import ./early-machine-entry :as machine-entry)
 (import ./early-machine-tail :as machine-tail)
+(import ./early-machine-branches :as machine-branches)
 (import ./early-physical-entry :as physical-entry)
 (import ../bytecode-types :as types)
 
@@ -104,11 +105,24 @@
 
 (defn- plan [thunk batch allow-tail feedback]
   (def root (disasm thunk))
-  (unless (and (<= 2 (length batch) 3) (= [] ((batch 0) :path))
-               (= [0] ((batch 1) :path)) (= 1 (length (root :defs)))
-               (deep= @['(clo 0 0) '(ret 0)] (root :bytecode)))
+  (def branch-calls (and allow-tail (= "1" (os/getenv machine-branches/option))))
+  (unless (and (<= 2 (length batch) (if branch-calls 4 3)) (= [] ((batch 0) :path))
+                (= [0] ((batch 1) :path)) (= 1 (length (root :defs)))
+                (deep= @['(clo 0 0) '(ret 0)] (root :bytecode)))
     (error :wrapper))
   (def reference (get-in root [:defs 0]))
+  (when (= 4 (length batch))
+    (def branches (checked (machine-branches/emit (slice batch 1) reference)))
+    (break {:ok true :reference thunk :c (branches :c) :fallback-pc 0
+            :representations (branches :representations) :allocations-eliminated 0
+            :guards {:arity (reference :arity) :number-arguments (branches :number-arguments)
+                     :branch-calls {:polls-per-path 1 :closure-births 2 :original-function true
+                                    :backend :machine-c :selection (branches :selection)}}
+            :effects {:native (assoc types/pure-effects :may-allocate true :may-write-heap true
+                                    :may-poll true :may-suspend false)
+                      :fallback (assoc types/cold-effects :may-poll true :may-suspend true)}
+            :materialization {:mode :restart :arguments :original-boxed :pc 0}
+            :recovery []}))
   (when (= 3 (length batch))
     (unless allow-tail (error :wrapper))
     (break (tail-plan thunk batch reference feedback)))
