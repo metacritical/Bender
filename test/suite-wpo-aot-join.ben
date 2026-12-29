@@ -48,8 +48,9 @@
 (def variant (string/replace "(- x 1)" "(* x -1)" (string/replace "(+ x 1)" "(/ x 3)" source)))
 (def prefix "(defn before-diamond [x] x)\n")
 (def first-child (capture source [0]))
-(def second-child (capture (string prefix source) [1]))
-(def second-variant (capture (string prefix variant) [1]))
+# Retain both functions in the thunk even with unused-definition removal.
+(def second-child (capture (string prefix source "\n[before-diamond diamond]") [1]))
+(def second-variant (capture (string prefix variant "\n[before-diamond diamond]") [1]))
 
 (let [option "BENDER_WPO_PAIR_JOINS" saved (os/getenv option)]
   (defer (os/setenv option saved)
@@ -62,6 +63,9 @@
     (check-plan second-child)))
 
 (def [graph definition] second-child)
+(def checked (join/plan graph definition))
+(assert (= [0 1 2 3 4 5 6 12 13 14 15 16] (checked :truthy)))
+(assert (= [0 7 8 9 10 11 12 13 14 15 16] (checked :falsey)))
 (def [variant-graph variant-definition] second-variant)
 (reject graph variant-definition "same-path disassembly from the variant")
 (reject variant-graph definition "same-path capture from the variant")

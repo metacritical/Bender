@@ -347,17 +347,19 @@ static int machine_unbox(Bender box, double *out) {
 # boxed arguments. Share one set of helpers per translation unit; give each
 # checked, call-free CFG its own private function. The embedding adapter owns
 # the FP environment, poll transaction, numeric guards and return PC.
-(defn frame-body [lowered id &opt maps]
+(defn frame-body [lowered id &opt maps hash-fields]
   (def cfg (lowered :cfg))
   (def path (cfg :path))
   (contract/need (and (true? (lowered :ok)) (nat? id)) :machine-frame-input)
   (def plan (check/check (table/to-struct (table path lowered)) path maps))
-  (contract/need (and (not (empty? (plan :sites)))
-                      (all |(= :poll ($ :kind)) (plan :sites))) :machine-frame-effect)
+  (contract/need (if hash-fields
+                   (if maps false (empty? (plan :sites)))
+                   (and (not (empty? (plan :sites)))
+                        (all |(= :poll ($ :kind)) (plan :sites)))) :machine-frame-effect)
   (def text @"")
   (defn out [& parts] (buffer/push-string text (string #@parts "\n")))
   (frame-helpers out)
-  (emit-body out {path id} cfg true maps)
+  (emit-body out {path id} cfg true maps nil hash-fields)
   (assoc plan :body (string text) :name (function-name id)))
 
 (defn forward-frame-body [region id]

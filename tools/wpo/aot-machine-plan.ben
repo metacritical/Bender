@@ -100,7 +100,7 @@
   (need (and (empty? remaining) (= polls (table/to-struct mapped))) :poll-correspondence)
   polls)
 
-(defn- numeric-demands [rows]
+(defn numeric-demands [rows]
   (def required (array/new-filled (length rows) false))
   (def work @[])
   (each row rows

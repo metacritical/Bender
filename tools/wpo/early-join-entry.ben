@@ -5,6 +5,7 @@
 (import ./early-inline-tail :as identity)
 (import ./early-machine-region :as region)
 (import ./early-machine-c :as emitter)
+(import ./early-machine-c-check :as machine)
 (import ../bytecode-types :as types)
 
 (def- need types/require!)
@@ -58,7 +59,10 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
 #endif
 ``)
 
-(defn emit [original reference demands]
+(defn lower
+  `Prove a private, call-free diamond for either a live closure or a VM frame.
+   Neither consumer may publish any intermediate value on a miss.`
+  [original reference demands]
   (def variant (joins/guarded original))
   (need variant :pair-join-shape)
   (def {:graph leaf :recovery recipes} variant)
@@ -86,14 +90,21 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
     (each ins (block :instructions)
       (when (= :parallel-copy (ins :op)) (array/push edges (block :edge)))))
   (need (= [[1 3] [2 3]] (tuple #@edges)) :pair-join-edges)
-  (def code (checked (emitter/emit-one body nil true false phis)))
+  (def code (machine/check {path body} path))
   (need (and (= [path] (code :paths)) (empty? (code :sites))
+             (deep= (map |[($ :id) ($ :index)] params)
+                    (map |[($ :value) ($ :index)] (get-in body [:cfg :blocks 0 :instructions 0 :origins])))
              (= abi (code :args) (get-in selection [:signatures path :args])))
-        :pair-join-abi)
-  {:c (string entry/supported-c "\n" (code :c) "\n"
-              (identity/c-definition "join" reference) entry/fp-control-c
-              "\n#define SSA_JOIN_ARITY " arity "\n" adapter)
+         :pair-join-abi)
+  {:lowered body :hash-fields phis :args abi
    :representations (tuple #@(map |{:value $ :storage (storage $)} phis))
    :selection {:planner :guarded-global :signature (get-in selection [:signatures path])
                :cost (selection :cost) :conversions (selection :conversions)}
    :rows rows :required required :recovery recipes})
+
+(defn emit [original reference demands]
+  (def plan (lower original reference demands))
+  (def code (checked (emitter/emit-one (plan :lowered) nil true false (plan :hash-fields))))
+  (assoc plan :c (string entry/supported-c "\n" (code :c) "\n"
+                         (identity/c-definition "join" reference) entry/fp-control-c
+                         "\n#define SSA_JOIN_ARITY " (reference :arity) "\n" adapter)))

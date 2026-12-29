@@ -75,6 +75,7 @@ def main():
     if args.pair_joins:
         make("-k", "test-wpo-machine-c", "test-wpo-global-call", "test-wpo-early-live",
              "test-wpo-early-tier", "test-wpo-loop-array", "test-install-aot", "test-bender-doc")
+        make("test-wpo-aot-join", *(['ARGS=--out "$$SPEC_RESULTS/aot-joins"'] if args.measure else []))
         if args.measure:
             source = Path("bench/wpo_join_control.c")
             binary = out / "join-control"
