@@ -2548,9 +2548,10 @@ BENDER_CORE_FN(cfun_channel_new_isolated,
 
 BENDER_CORE_FN(cfun_channel_close,
               "(ev/chan-close chan)",
-              "Close a channel `chan`. Once closed, causes all pending "
-              "reads and writes to return nil. Closing an internal lane "
-              "control channel also stops its dispatcher. Returns `chan`.") {
+              "Close a channel `chan`. Wakes pending readers and writers "
+              "with the closed result. An internal lane control channel "
+              "acknowledges accepted writes and drains them before stopping "
+              "its dispatcher. Returns `chan`.") {
     bender_fixarity(argc, 1);
     BenderChannel *channel = bender_getchannel(argv, 0);
     bender_chan_lock(channel);
@@ -2565,7 +2566,10 @@ BENDER_CORE_FN(cfun_channel_close,
                 BenderEVGenericMessage msg;
                 msg.fiber = writer.fiber;
                 msg.argp = channel;
-                msg.tag = BENDER_CP_MODE_CLOSE;
+                /* Lane controls drain items already appended by parked
+                 * writers. Acknowledge the original write, just as a pop
+                 * would. No writer can join the queue after this close. */
+                msg.tag = channel->lane_control ? writer.mode : BENDER_CP_MODE_CLOSE;
                 msg.argi = (int32_t) writer.sched_id;
                 msg.argj = bender_wrap_nil();
                 if (vm) {
@@ -2576,7 +2580,11 @@ BENDER_CORE_FN(cfun_channel_close,
                  * held by this queue entry, release it now. */
                 bender_chanpend_claim_threaded(&writer);
                 if (bender_fiber_can_resume(writer.fiber) && writer.sched_id == writer.fiber->sched_id) {
-                    if (writer.mode == BENDER_CP_MODE_CHOICE_WRITE) {
+                    if (channel->lane_control) {
+                        Bender result = writer.mode == BENDER_CP_MODE_CHOICE_WRITE
+                            ? make_write_result(channel) : bender_wrap_channel(channel);
+                        bender_schedule(writer.fiber, result);
+                    } else if (writer.mode == BENDER_CP_MODE_CHOICE_WRITE) {
                         bender_schedule(writer.fiber, make_close_result(channel));
                     } else {
                         bender_schedule(writer.fiber, bender_wrap_nil());
@@ -3915,33 +3923,13 @@ void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
     if (!bender_vm_is_deinitializing()) bender_proc_lanes_reap_exits();
 }
 
-/* Interrupt requests and acknowledgements change the counter atomically.
- * During drain, acknowledgements can make the temporarily masked counter
- * negative. Take and restore the low count bits modulo the arm bit so those
- * acknowledgements still cancel their original requests. The arm bit is
- * scheduler state, not part of the embedder's interrupt count. */
-#define BENDER_EV_INTERRUPT_COUNT_MASK ((uint32_t) BENDER_AUTO_SUSPEND_ARM - 1u)
-
-void bender_ev_drain_lane_exits(uint32_t *deferred_interrupts) {
+void bender_ev_drain_lane_exits(void) {
     bender_proc_lanes_stop_all();
     bender_proc_lanes_reap_exits();
     while (bender_proc_lanes_exits_pending()) {
-        uint32_t pending = (uint32_t) bender_atomic_int_exchange_sc(&bender_vm.auto_suspend, 0);
-        *deferred_interrupts = (*deferred_interrupts + pending) & BENDER_EV_INTERRUPT_COUNT_MASK;
         BenderFiber *interrupted = bender_loop1_turn(0);
         if (NULL != interrupted) bender_schedule(interrupted, bender_wrap_nil());
         bender_proc_lanes_reap_exits();
-    }
-}
-
-void bender_ev_restore_deferred_interrupts(uint32_t deferred_interrupts) {
-    if (0 == deferred_interrupts) return;
-    for (;;) {
-        BenderAtomicInt current = bender_atomic_int_load_sc(&bender_vm.auto_suspend);
-        uint32_t count = ((uint32_t) current + deferred_interrupts) & BENDER_EV_INTERRUPT_COUNT_MASK;
-        BenderAtomicInt arm = current < 0 ? 0 : current & BENDER_AUTO_SUSPEND_ARM;
-        if (bender_atomic_int_cas_acq_rel(&bender_vm.auto_suspend, current,
-                arm | (BenderAtomicInt) count)) return;
     }
 }
 

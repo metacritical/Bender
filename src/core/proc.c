@@ -3462,9 +3462,15 @@ static int bender_proc_send_pid(uint64_t pid, BenderProcess *local, BenderChanne
      * (self-forwards): stay behind them. */
     if (0 != bender_sf_live && 0 != pid &&
             NULL != bender_sf_find((uint64_t) bender_pid_serial(pid)) &&
+            BENDER_PID_ORIGIN(pid) == bender_self_lane() &&
             (NULL == local || NULL == local->fiber || bender_fiber_can_resume(local->fiber))) {
         int r = bender_proc_send_self_fwd(pid, msg, try_mode);
         if (r >= 0) return r;
+        /* The ctl was unpublished, but its accepted forwards may be on the
+         * far side of a drain budget. The mailbox cannot take this send yet. */
+        if (bender_pid_lane(pid) < 0) return 1;
+        if (try_mode) return 0;
+        bender_panic("cannot send ahead of a pending forward on a stopped lane");
     }
     /* A local object is its own authority, independently of pool routing. */
     if (NULL != local) return bender_proc_send_local(local, payload, try_mode);
@@ -3516,7 +3522,8 @@ BENDER_CORE_FN(cfun_proc_send,
               "so cross-kind delivery works if the sender honors the "
               "receiver's convention: proc bodies take single values, "
               "tasklet loops take [tag payload reply] triples. Blocks at "
-              "capacity. Returns `p`.") {
+              "capacity. Errors if the lane stopped accepting forwards and "
+              "an earlier self-forward is still pending. Returns `p`.") {
     bender_fixarity(argc, 2);
     if (bender_vm.coerce_error) {
         bender_panic("cannot proc/send inside bender_call");
@@ -3553,7 +3560,8 @@ BENDER_CORE_FN(cfun_proc_try_send,
               "(proc/try-send p msg)",
               "Like `proc/send`, but never blocks: delivers when the "
               "mailbox has room (or a reader is parked) and reports "
-              "`true`; returns `false` on a full mailbox. Handles and "
+              "`true`; returns `false` on a full mailbox or when an earlier "
+              "self-forward on an unpublished lane is still pending. Handles and "
               "pid tuples route the same way, also without blocking; a "
               "send to a dead proc is dropped and reports `true`.") {
     bender_fixarity(argc, 2);

@@ -58,9 +58,7 @@ int bender_channel_proc_alive(BenderChannel *channel);
 
 /* Explicit VM teardown: stop this VM's pool and drain its late exits while
  * the poller, threaded channels and heap can still service worker activity. */
-void bender_ev_drain_lane_exits(uint32_t *deferred_interrupts);
-void bender_ev_restore_deferred_interrupts(uint32_t deferred_interrupts);
-int bender_vm_is_deinitializing(void);
+void bender_ev_drain_lane_exits(void);
 
 /* Defer finalization of a threaded abstract to its registered home VM.
  * The caller has already dropped the final claim. */

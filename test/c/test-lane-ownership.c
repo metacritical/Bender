@@ -55,11 +55,30 @@ static void check_partial_marshal(BenderTable *env) {
 
 static int release_calls;
 
+static BenderAtomicInt pending_interrupts(void) {
+    return bender_atomic_load(&bender_vm.auto_suspend) & ~BENDER_AUTO_SUSPEND_ARM;
+}
+
+static Bender interrupt_during_deinit(int32_t argc, const Bender *argv) {
+    (void) argv;
+    bender_fixarity(argc, 0);
+    assert(bender_vm_is_deinitializing());
+    assert(pending_interrupts() == 1);
+    /* Acknowledge a preexisting request and post new ones while an owner
+     * task is running. Its next bytecode safepoint must still make progress. */
+    bender_interpreter_interrupt_handled(NULL);
+    bender_interpreter_interrupt(NULL);
+    bender_interpreter_interrupt(NULL);
+    assert(pending_interrupts() == 2);
+    return bender_wrap_nil();
+}
+
 static void release_for_deinit(BenderEVGenericMessage msg) {
     release_calls++;
-    /* This callback acknowledges the request even though the scheduler is
-     * temporarily running with it masked. */
+    assert(pending_interrupts() == 2);
     bender_interpreter_interrupt_handled(NULL);
+    bender_interpreter_interrupt_handled(NULL);
+    assert(pending_interrupts() == 0);
     assert(!bender_channel_push(msg.argp, bender_wrap_true(), 2));
 }
 
@@ -73,6 +92,8 @@ static BenderSignal try_deinit(Bender *payload) {
 }
 
 static void check_deinit_with_detached_lane(BenderTable *env) {
+    bender_def(env, "fixture/interrupt-during-deinit",
+            bender_wrap_cfunction(interrupt_during_deinit), NULL);
     Bender fixture;
     assert(!bender_dostring(env,
             "(let [io-gate (ev/thread-chan 1) task-gate (ev/thread-chan 1)"
@@ -84,7 +105,10 @@ static void check_deinit_with_detached_lane(BenderTable *env) {
             "        (ev/take io-gate) (ev/take task-gate))))"
             "    (proc/lanes-start 1)"
             "    (proc/lanes-stop)"
-            "    (ev/go (fn [] :done) nil closed-supervisor)"
+            "    (ev/go (fn []"
+            "      (fixture/interrupt-during-deinit)"
+            "      (for [i 0 32] i)"
+            "      :done) nil closed-supervisor)"
             "    (ev/go (fn []"
             "      (ev/sleep 0.01)"
             "      (def [ok err] (protect (proc/lanes-start 1)))"
@@ -109,7 +133,8 @@ static void check_deinit_with_detached_lane(BenderTable *env) {
     assert(!strcmp((const char *) bender_unwrap_string(result), "cannot write to closed channel"));
     assert(!bender_vm_is_deinitializing());
     assert(bender_proc_lanes_exits_pending());
-    assert((bender_atomic_load(&bender_vm.auto_suspend) & ~BENDER_AUTO_SUSPEND_ARM) == 1);
+    assert(pending_interrupts() == 2);
+    assert(bender_vm_quiesce_pending());
 
     /* The worker needs both an I/O callback and a queued owner fiber that
      * wakes from a timer. Neither runs before explicit VM teardown. */
