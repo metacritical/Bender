@@ -57,6 +57,15 @@
       (put b i (+ i j))))
   acc)
 
+# The prefix guard examines slot 0 but the loop never consumes it.
+(defn skip-first [a b]
+  (var acc 0)
+  (for i 1 4
+    (for j 0 4
+      (+= acc (get a i))
+      (put b i (+ i j))))
+  acc)
+
 (defn render [x]
   (cond
     (number? x)
@@ -90,6 +99,7 @@
 (def aliased @[1])
 (def shared-prefix @[1 2 3 4])
 (emit :prefix [(prefix-nest shared-prefix shared-prefix) shared-prefix])
+(emit :skip (skip-first @[snan 1 2 3] @[0 0 0 0]))
 (each a [@[1 2 :tag 4] @[1 2] [1 2 3 4] @[snan -0.0 1 2]]
   (def b @[0 0 0 0])
   (emit :prefix-check [(outcome (fn [] (prefix-nest a b))) b]))

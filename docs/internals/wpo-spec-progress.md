@@ -370,6 +370,18 @@ Use `--golden-base REV` to compare with an unmodified reference.
 
 ### Additional guarded experiments
 
+The AI-authored nested-loop regression in `test/suite-wpo-nest.ben`
+compares VM and linked execution on aliased arrays. The loop reads
+indices 1 through 3. A signaling NaN at index 0 previously raised
+`FE_INVALID` during the speculative scan, even though the VM never
+read that element. The ARM64 NaN-boxed prefix guard now tests unsigned
+bits. Finite numbers, both zero signs and infinities qualify; every NaN
+and nonnumber goes to the checked loop. Each read still reloads the
+element after any earlier writes. Run `make clean`, then
+`make -j6 NATIVE_EXECUTORS=1 all` and
+`./build/bender --no-jit test/suite-wpo-nest.ben` with a C compiler
+on macOS arm64 for the linked floating-point and mutation checks.
+
 The AI-authored [linked-copy experiment](../benchmarks.md#using-the-jit-inside-a-native-executor)
 confirmed simultaneous JIT execution and trained native decisions in an
 application. Fannkuch 9 regressed from 65.195 to 85.469 ms. The independent
