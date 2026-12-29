@@ -126,21 +126,28 @@ int bender_native_forward_matches(BenderFuncDef *d, const BenderNativeCode *code
     return native_forward_shape(d, code, NULL);
 }
 
-/* AI-authored: cache only the successful typed publication and static
- * verification of an immutable process-lifetime descriptor. No heap, VM,
- * frame or registry absence facts survive. A miss checks the typed registry
- * before treating the base code as the first member of a larger object. */
-static int native_forward_live_shape(BenderFuncDef *d, const BenderNativeCode *code) {
-    static BENDER_THREAD_LOCAL const BenderNativeForwardCode *verified[4];
+typedef struct {
+    const BenderNativeForwardCode *descriptor;
+    uint32_t unclaimed_generation; /* zero: no successful absence check */
+} NativeForwardProof;
+
+/* AI-authored: cache typed publication and static verification of an
+ * immutable process-lifetime descriptor. A miss checks the typed registry
+ * before treating the base code as the first member of a larger object.
+ * Every use still matches the two live definitions. */
+static NativeForwardProof *native_forward_live_proof(BenderFuncDef *d, const BenderNativeCode *code) {
+    static BENDER_THREAD_LOCAL NativeForwardProof verified[4];
     static BENDER_THREAD_LOCAL unsigned next;
     for (unsigned i = 0; i < 4; i++) {
-        const BenderNativeForwardCode *entry = verified[i];
-        if (entry && &entry->code == code)
-            return native_forward_shape(d, code, entry);
+        NativeForwardProof *entry = verified + i;
+        if (entry->descriptor && &entry->descriptor->code == code)
+            return native_forward_shape(d, code, entry->descriptor) ? entry : NULL;
     }
-    if (!bender_native_forward_matches(d, code)) return 0;
-    verified[next++ & 3u] = (const BenderNativeForwardCode *)code;
-    return 1;
+    if (!bender_native_forward_matches(d, code)) return NULL;
+    NativeForwardProof *entry = verified + (next++ & 3u);
+    entry->descriptor = (const BenderNativeForwardCode *)code;
+    entry->unclaimed_generation = 0;
+    return entry;
 }
 #else
 int bender_native_forward_matches(BenderFuncDef *d, const BenderNativeCode *code) {
@@ -158,10 +165,11 @@ BenderFunction *bender_native_forward_enter(BenderFiber *f, BenderFuncDef *d,
             d->bytecode_length != code->length || code->length < 2 ||
             pc != d->bytecode + (code->length - 1) ||
             f->frame < BENDER_FRAME_SIZE || f->stack_overflowed || bender_vm.native_stepping ||
-            NV2_FRAME_ENABLED() ||
-            !bender_native_tail_return_ok(f) || vm_gc_due_at(&bender_vm, f) ||
-            !native_forward_live_shape(d, code))
+            NV2_FRAME_ENABLED() || !bender_native_tail_return_ok(f) || vm_gc_due_at(&bender_vm, f))
         return NULL;
+
+    NativeForwardProof *proof = native_forward_live_proof(d, code);
+    if (!proof) return NULL;
 
     Bender *slots = f->data + f->frame;
     const BenderStackFrame *frame = bender_stack_frame(slots);
@@ -179,8 +187,26 @@ BenderFunction *bender_native_forward_enter(BenderFiber *f, BenderFuncDef *d,
     if (fn->def != child || (fn->gc.flags & BENDER_FUNCFLAG_TRACE) || child->native_code ||
             !native_forward_pushes_match(code, child->arity, slots, f->data + f->stackstart))
         return NULL;
+
+    /* The exact live child match fixed every input to its registry key.
+     * A successful locked absence check therefore applies to any matching
+     * child at that generation. Publication advances the hint until it
+     * saturates; a poisoned or saturated registry never grants a proof.
+     * Preserve the original entry lock's publication ordering. A hint
+     * alone can miss a cross-thread change before entry. The adapter
+     * also checks for subsequent changes before committing. */
+    uint32_t cached_generation = proof->unclaimed_generation;
+    if (cached_generation && cached_generation == bender_native_registry_generation()) {
+        *generation = cached_generation;
+        return fn;
+    }
     /* Leave any potential child executor to the VM's own attach probe. */
-    return bender_native_child_unclaimed(child, generation) ? fn : NULL;
+    if (!bender_native_child_unclaimed(child, generation)) {
+        proof->unclaimed_generation = 0;
+        return NULL;
+    }
+    proof->unclaimed_generation = *generation;
+    return fn;
 #else
     (void)f; (void)d; (void)code; (void)pc; (void)generation;
     return NULL;
