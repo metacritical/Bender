@@ -165,6 +165,7 @@ WPO_TOOLS+=tools/wpo/early-machine-chain.ben
 WPO_TOOLS+=tools/wpo/early-machine-chain-vm.ben
 WPO_TOOLS+=tools/wpo/aot-machine-frame.ben tools/wpo/aot-machine-plan.ben
 WPO_TOOLS+=tools/wpo/aot-join-frame.ben
+WPO_TOOLS+=tools/wpo/early-pair-count.ben tools/wpo/aot-pair-count.ben
 WPO_TOOLS+=tools/wpo/aot-forward-plan.ben tools/wpo/aot-forward-executor.ben
 WPO_TOOLS+=tools/wpo/aot-machine-span.ben tools/wpo/aot-machine-regions.ben
 WPO_TOOLS+=tools/wpo/aot-region-cost.ben
@@ -273,7 +274,18 @@ test-wpo-aot-join: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-join.ben
 	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-join.py $(ARGS)
 
-test-wpo-aot-machine: $(NATIVE_TEST_RUNTIME) test-wpo-aot-join
+.PHONY: test-wpo-pair-count
+test-wpo-pair-count: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	$(PYTHON) -B bench/test_wpo_pair_count.py
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-pair-count.ben
+	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-pair-count.py
+
+.PHONY: bench-wpo-pair-count
+bench-wpo-pair-count: test-wpo-pair-count
+	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B bench/wpo_pair_count.py $(ARGS)
+
+test-wpo-aot-machine: $(NATIVE_TEST_RUNTIME) test-wpo-aot-join test-wpo-pair-count
 	$(PYTHON) -B bench/test_wpo_aot_loops.py
 	$(PYTHON) -B bench/test_wpo_predicate_report.py
 	BENDER_MACHINE_BUILD=build BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-nan.ben

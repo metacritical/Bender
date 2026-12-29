@@ -1,0 +1,159 @@
+# AI-authored regressions for matching pair-count SSA to the original words.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-pair-count :as pair-count)
+(import ../tools/wpo/early-lifetime :as lifetime)
+(start-suite)
+
+(defn capture [text &opt source]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile (parse text) env (or source "wpo-pair-count.ben")))
+  (assert (function? thunk))
+  [(find |(= [0] ($ :path)) batch) (disasm (thunk))])
+
+(defn check [graph d result field length-pc return-pc return-slot]
+  (def before (lifetime/analyze [graph]))
+  (defn snapshot []
+    (map |(tuple #@(d $))
+         [:bytecode :bytecode-words :sourcemap :symbolmap :constants :defs :environments]))
+  (def original (snapshot))
+  (def proof (pair-count/plan graph d))
+  (assert (and (struct? proof) (proof :ok)) (describe proof))
+  (assert (= [result field length-pc return-pc return-slot]
+             (tuple #@(map proof [:result :field :length-pc :return-pc :return-slot]))))
+  (def recipe (proof :recipe))
+  (assert (struct? recipe))
+  (def rows (graph :values))
+  (def pair (rows (recipe :pair-id)))
+  (def observed (rows (recipe :length-id)))
+  (assert (= (recipe :field-ids) (pair :args)))
+  (assert (= 2 (recipe :pair-slot)))
+  (assert (= '(mktup 2) (get-in d [:bytecode (recipe :pair-pc)])))
+  (assert (= (graph :path) (recipe :path)))
+  (assert (= (d :source) (recipe :source)))
+  (assert (= (d :name) (recipe :name)))
+  (assert (= :call (observed :op)))
+  (assert (= (recipe :length-receiver-id)
+             (get-in before [:pair-lengths [(recipe :path) (recipe :length-id)]])))
+  (assert (= [(recipe :result-id)] (get-in rows [(recipe :return-id) :args])))
+  (if (nil? field)
+    (assert (nil? (recipe :projection-id)))
+    (do
+      (assert (= :pair-get (get-in rows [(recipe :projection-id) :op])))
+      (assert (= field (get-in rows [(recipe :projection-id) :index])))
+      (assert (= (recipe :projection-receiver-id)
+                 (get-in rows [(recipe :projection-id) :args 0])))
+      (assert (= (get-in pair [:args field]) (recipe :projected-field-id)))
+      (assert (= 'get (get-in d [:bytecode (recipe :projection-pc) 0])))))
+  (assert (deep= original (snapshot)))
+  (assert (= (get-in before [:solution :effects])
+             (get-in (lifetime/analyze [graph]) [:solution :effects]))))
+
+(def direct "(fn pair-count [x y] (length [x y]))")
+(def observe "(fn pair-observe [x y] (def p [x y]) (length p) (get p 1))")
+(def sum-source "(fn pair-sum [x y] (def p [x y]) (+ (get p 0) (length p)))")
+(def [graph d] (capture direct))
+(def [field-graph field-d] (capture observe))
+(def [sum-graph sum-d] (capture sum-source))
+(check graph d :length nil 2 3 3)
+(check field-graph field-d :field 1 2 5 5)
+(check sum-graph sum-d :add 0 4 6 5)
+(def [first-field first-d]
+  (capture "(fn observe-first [a b]\n (def pair\n [a b])\n (length pair)\n (get pair 0))"))
+(check first-field first-d :field 0 2 5 5)
+(def [sum-second second-d]
+  (capture "(fn sum-second [a b] (def pair [a b]) (+ (get pair 1) (length pair)))"))
+(check sum-second second-d :add 1 4 6 5)
+
+# Sibling functions share compilation-unit binding numbers.
+(let [env (make-env) batch @[]]
+  (put env :wpo-ssa batch)
+  (def thunk (compile (parse (string "[" direct " " observe " " sum-source "]"))
+                      env "wpo-siblings.ben"))
+  (def siblings (thunk))
+  (each index [1 2]
+    (def sibling (find |(= [index] ($ :path)) batch))
+    (assert (pos? (get-in sibling [:values 0 :binding])))
+    (check sibling (disasm (siblings index))
+           (if (= 1 index) :field :add) (- 2 index) (* index 2) (+ 4 index) 5)))
+
+(defn reject [candidate reference]
+  (def result (pair-count/plan candidate reference))
+  (assert (and (struct? result) (false? (result :ok)) (keyword? (result :reason))
+               (= 2 (length result))) (describe result)))
+
+(each text ["(fn [x y] (length [x y]))"
+            "(fn reversed [x y] (length [y x]))"
+            "(fn duplicate [x y] (length [x x]))"
+            "(fn three [x y] (length [x y x]))"
+            "(fn varargs [x y & more] (length [x y]))"
+            "(fn constant [x y] (length [x 99]))"
+            "(fn actual-call [x y] (length (tuple x y)))"
+            "(fn callback [x y] (def p [x y]) (x p) (length p))"
+            "(fn closure [x y] (def p [x y]) (fn [] (length p)))"
+            "(fn escaped [x y] (def p [x y]) (length p) p)"
+            "(fn branch [x y] (def p [x y]) (if x (length p) (get p 1)))"
+            "(fn bad-index [x y] (def p [x y]) (length p) (get p 2))"
+            "(fn dynamic-index [x y] (def p [x y]) (length p) (get p y))"
+            "(fn extra-use [x y] (def p [x y]) (length p) (get p 0) (get p 1))"
+            "(fn wrong-operator [x y] (def p [x y]) (- (get p 0) (length p)))"
+            "(fn wrong-order [x y] (def p [x y]) (+ (length p) (get p 0)))"]
+  (def [other other-d] (capture text))
+  (reject other other-d)
+  (reject graph other-d)
+  (reject other d))
+(def [other-source other-d] (capture direct "different-source.ben"))
+(reject other-source d)
+(reject graph other-d)
+(def [other-sites other-site-d] (capture (string "\n" direct)))
+(reject other-sites d)
+(reject graph other-site-d)
+
+# Corrupt each side independently, including otherwise valid bytecode and
+# uses that could not have come from the captured definition.
+(each [path value] [[[:flags] (bor (d :flags) 1)]
+                    [[:slotcount] 5]
+                    [[:name] nil]
+                    [[:constants] @[1]]
+                    [[:defs] @[d]]
+                    [[:environments] @[0]]
+                    [[:bytecode 0] '(push2 1 0)]
+                    [[:bytecode 0] '[push2 0 1]]
+                    [[:bytecode 2] '(len 3 1)]
+                    [[:bytecode-words 0] (bor 128 (get-in d [:bytecode-words 0]))]
+                    [[:bytecode-words 3] 515]
+                    [[:sourcemap 0] '(99 1)]
+                    [[:sourcemap 2] '(99 1)]
+                    [[:symbolmap 0] '(0 4 0 z)]]
+  (reject graph (assoc-in d path value)))
+(reject graph (-> d
+                 (assoc-in [:bytecode 0] '(push2 1 0))
+                 (assoc-in [:bytecode-words 0] 0x132)))
+
+(def pair-id (get-in (pair-count/plan graph d) [:recipe :pair-id]))
+(def length-id (get-in (pair-count/plan graph d) [:recipe :length-id]))
+(def projection-id (get-in (pair-count/plan field-graph field-d) [:recipe :projection-id]))
+(assert (= :pair-count-value
+           ((pair-count/plan (assoc-in field-graph [:values 7 :binding] 0) field-d) :reason)))
+(assert (= :pair-count-binding
+           ((pair-count/plan (assoc-in graph [:values 0 :binding] -1) d) :reason)))
+(assert (= :pair-count-pools ((pair-count/plan graph (assoc d :constants @[1])) :reason)))
+(each [path value] [[[:values pair-id :args] [4 3]]
+                    [[:values pair-id :pc] 0]
+                    [[:values pair-id :extra-use] 0]
+                    [[:values length-id :args] [2 4]]
+                    [[:values length-id :pc] 2]
+                    [[:values length-id :op] :unknown]
+                    [[:values 2 :literal] (fn length [xs] xs)]
+                    [[:values 7 :args] [pair-id]]
+                    [[:blocks 0 :succ] [0]]
+                    [[:path] []]]
+  (reject (assoc-in graph path value) d))
+(reject (assoc-in field-graph [:values projection-id :index] 0) field-d)
+(reject (assoc-in field-graph [:values projection-id :args] [7]) field-d)
+(reject (assoc-in sum-graph [:values 14 :args] [13 10]) sum-d)
+(reject (assoc-in sum-graph [:values 9 :literal] -0.0) sum-d)
+(reject graph nil)
+(reject nil d)
+(end-suite)

@@ -748,6 +748,8 @@ install_data(
   'tools/wpo/early-machine-copies.ben',
   'tools/wpo/aot-machine-frame.ben',
   'tools/wpo/aot-join-frame.ben',
+  'tools/wpo/early-pair-count.ben',
+  'tools/wpo/aot-pair-count.ben',
   'tools/wpo/aot-forward-plan.ben',
   'tools/wpo/aot-forward-executor.ben',
   'tools/wpo/aot-machine-plan.ben',
