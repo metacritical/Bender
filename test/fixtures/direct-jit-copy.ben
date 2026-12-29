@@ -1,0 +1,138 @@
+# AI-authored differential for the source form recognized by the direct copy JIT.
+(defn copy-prefix [dst src n]
+  (for i 0 n (put dst i (src i))))
+
+(def warm-size 1027)
+(def grown-size 6151)
+(def sentinel -10000.5)
+
+(defn extend-source [src count]
+  (for i (length src) count
+    (array/push src (/ (- i 241) 17)))
+  src)
+
+(defn source [count]
+  (extend-source (array/new count) count))
+
+(defn snapshot [label values]
+  (print label " " (length values))
+  (each value values
+    (if (number? value)
+      (printf "%a" value)
+      (printf "%q" value))))
+
+(defn warm []
+  (def src (source (+ warm-size 1)))
+  (def dst (array/new-filled (+ warm-size 1) sentinel))
+  (put src 510 -0.0)
+  (put src 511 2.2250738585072014e-308)
+  (copy-prefix dst src warm-size)
+  (snapshot "warm dst" dst)
+  [dst src])
+
+(defn grow-between-calls [dst src mixed]
+  (extend-source src (+ grown-size 1))
+  (for i (length dst) (+ grown-size 1)
+    (array/push dst sentinel))
+  # Both old and newly allocated slots must use the live data on this call.
+  (put src 0 19.5)
+  (put src (- grown-size 1) -0.0)
+  (when (= mixed :source)
+    (put src (- grown-size 317) :late)
+    (put src (- grown-size 316) nil)
+    (put src (- grown-size 315) "fallback"))
+  (when (= mixed :destination)
+    (put dst (- grown-size 317) :old-value))
+  (copy-prefix dst src grown-size)
+  (snapshot "grown src" src)
+  (snapshot "grown dst" dst))
+
+(case (os/getenv "DIRECT_COPY_CASE" "normal")
+  "normal" (let [[dst src] (warm)] (grow-between-calls dst src nil))
+  "mixed-source" (let [[dst src] (warm)] (grow-between-calls dst src :source))
+  "mixed-destination" (let [[dst src] (warm)] (grow-between-calls dst src :destination))
+  "warm" (do (warm) nil)
+  "short" (do
+    (def src (source 38))
+    (def dst (array/new-filled 38 sentinel))
+    (put src 36 -0.0)
+    (copy-prefix dst src 37)
+    (snapshot "short dst" dst))
+  "short-infinite" (do
+    (def src (source 38))
+    (def dst (array/new-filled 38 sentinel))
+    (put src 36 math/inf)
+    (copy-prefix dst src 37)
+    (snapshot "infinite dst" dst))
+  "source-bounds" (do
+    (def [dst src] (warm))
+    (array/push dst sentinel)
+    (def fiber (fiber/new (fn [] (copy-prefix dst src (length dst))) :e))
+    (def message (resume fiber))
+    (assert (= (fiber/status fiber) :error))
+    (assert (= (dst warm-size) (src warm-size)))
+    (assert (= (dst (+ warm-size 1)) sentinel))
+    (printf "source bounds pc %d" (get-in (debug/stack fiber) [0 :pc]))
+    (print message)
+    (snapshot "partial dst" dst))
+  "destination-growth" (do
+    (def [_ src] (warm))
+    (def dst (array/new-filled (- warm-size 51) sentinel))
+    (copy-prefix dst src warm-size)
+    (assert (= warm-size (length dst)))
+    (snapshot "extended dst" dst))
+  "weak-source" (do
+    (def [dst _] (warm))
+    (def src (extend-source (array/weak warm-size) warm-size))
+    (put src 516 -0.0)
+    (copy-prefix dst src warm-size)
+    (snapshot "strong dst" dst))
+  "weak-destination" (do
+    (def [_ src] (warm))
+    (def dst (array/weak warm-size))
+    (for i 0 warm-size (array/push dst sentinel))
+    (copy-prefix dst src warm-size)
+    (snapshot "weak dst" dst))
+  "same-array" (do
+    (def [_ src] (warm))
+    (copy-prefix src src warm-size)
+    (snapshot "same array" src))
+  "aliased-slot" (do
+    # CALL_1 overwrites the bound, so treating it as an invariant is wrong.
+    (def copy-moving-bound
+      (asm {:arity 4 :bytecode
+            '[(lt 4 3 2) (jmpno 4 5) (call1 2 1 3) (put 0 3 2)
+              (addim 3 3 1) (jmp -5) (ret 3)]}))
+    (def src (array/new-filled warm-size warm-size))
+    (def dst (array/new-filled warm-size sentinel))
+    (put src 521 522)
+    (assert (= 522 (copy-moving-bound dst src warm-size 0)))
+    (snapshot "changing bound dst" dst))
+  "quantum" (do
+    (warm)
+    (def src (source grown-size))
+    (def dst (array/new-filled grown-size sentinel))
+    (def done (ev/chan 2))
+    (ev/timeslice true)
+    (ev/go (fn []
+      (copy-prefix dst src grown-size)
+      (ev/give done :copied)))
+    (ev/go (fn []
+      (while (= (dst 0) sentinel) nil)
+      (ev/give done (if (= (dst (- grown-size 1)) sentinel) :partial :finished))))
+    (def first-result (ev/take done))
+    (def second-result (ev/take done))
+    (assert (= first-result :partial))
+    (assert (= second-result :copied))
+    (print first-result)
+    (snapshot "scheduled dst" dst))
+  "gc" (do
+    (def [dst src] (warm))
+    (gccollect)
+    (put src 791 (array :retained 19))
+    (copy-prefix dst src warm-size)
+    (put src 791 -7)
+    (gccollect)
+    (assert (deep= (dst 791) @[:retained 19]))
+    (snapshot "collected dst" dst))
+  (error "unknown direct copy fixture case"))

@@ -1,4 +1,5 @@
 /* AI-authored C3a-3 side-state classification and verifier mutation fixture. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include <signal.h>
 #include <sys/wait.h>

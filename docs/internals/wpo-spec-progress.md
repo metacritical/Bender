@@ -1,0 +1,382 @@
+# Stage 1 contracts, storage and linked execution
+
+This AI-authored update follows the user's request to carry useful types
+from executable specifications to guarded native execution. Stage 1
+remains the recommended compiler. Stage 2 stays experimental.
+
+## Named contracts and deterministic fixtures
+
+The AI-authored fixed-width fixture planner generates scalar and
+[typed vector inputs](../clj-spec.md#typed-vector-fixtures) from nested
+cats and equal-width alternatives. It samples each
+alternative as a unit. Repeated aliases count against a shared expansion
+budget before materialization. `t/verify` records evidence separately
+from compiler inference. The optional compiler pass reads the unexpanded
+source, takes only positions with known widths, and keeps a prediction
+across alternatives only where they agree. Unknown widths preserve any
+known direct prefix and independent return. All nominations require live
+guards. See the [contract rules](../clj-spec.md) and the
+[measured costs of hits and misses](../benchmarks.md#named-argument-and-result-predictions).
+In the [layout follow-up](../benchmarks.md#layout-selection-with-named-predictions),
+both ordinary-array cases selected the matching loop once. Neither
+vector loop ran on those inputs.
+
+The vector replay check supplies a saved `:f64` argument to the named
+`bump` contract, checks the original input in the postcondition and
+reference, and requires the instrumented guarded loop to execute.
+The saved data does not participate in compiler inference.
+
+## Scheduler checks in call-free array loops
+
+With `BENDER_WPO_LOOP_ARRAY=1`, the independent opt-in
+`BENDER_WPO_LOOP_MULTI_HEADER=1` extends the AI-authored allocation
+proof to nested and sequential loops. All array births must precede
+every loop. A read and a write of the same array must be mutually
+reachable. A write in one loop and a read only in a later loop do
+not qualify. The existing single-header check stays in use for loops
+whose backedges all target the same instruction. Each taken backedge
+retains its own scheduler poll and recovery PC.
+Multiple headers may use up to 128 bytecode words. The second 64-bit
+entry mask is always zero, so only PC 0 can enter the executor. The
+single-header limit remains 64 words. Both proofs allow at most 64
+slots and 1,024 dataflow steps.
+The linked differential parks a 128-word function at PCs 115 and 121,
+compares aliases and slots before and after collection, then verifies
+that the VM resumes without a second native entry.
+
+`BENDER_WPO_LOOP_FINITE_INDEX=1` separately enables an AI-authored
+fixed-point analysis for these PC-0-only executors. Each slot starts
+unknown. The analysis tracks sets of exact integers from −4 through 4
+from immediate loads, fixed array lengths, moves and exact addition,
+subtraction and multiplication. Joins include all backedges. A value
+outside this domain makes the result unknown, and unfinished analysis
+after 1,024 steps keeps all checks. A dynamic access can omit its check
+only when every incoming key fits that particular array. The arithmetic
+still runs and the original slot retains the sign of zero. Linked tests
+check an alternating key across interrupts, collection and resume, plus
+a proven access followed by a miss on an argument-supplied key.
+
+On Apple Silicon with Clang, Python 3 and the stock runtime, run
+`python3 -B test/wpo-spec-clean.py --finite-index --measure --out ../finite-run`
+from a clean checkout. This cleans and rebuilds, runs the linked checks,
+then compares ordinary WPO, guarded local slots, proven indices and
+strict C in 48 balanced blocks. It also runs the VM-owned chain control.
+Keep `layout/results.json` alongside the generated driver, `*-native/native.c`,
+probe profiles and site sidecars. The CSV exporter rechecks those files.
+The [measured comparison](../benchmarks.md#proving-alternating-indices)
+at `c608d07d7` found a short-loop regression and equal long-loop medians.
+The [chain control](../benchmarks.md#arithmetic-after-two-vm-calls)
+lost every pair even after separating instrumentation from timing.
+
+The AI-authored nested timing control groups the alternating-index
+recurrence into inner loops of up to four updates. The `off` arm keeps
+the single-header optimizer and index reuse enabled. `reuse` adds
+multiple headers and `local` additionally uses compiler-local slots.
+The runner compares the VM, generated executors and strict C by output
+bits, including partial groups. The [nested results](../benchmarks.md#eliminating-arrays-across-nested-loops)
+show a long-loop regression with write-through slots and a gain with local
+slots. The exporter requires all six differential lengths, including
+length six for a two-update tail. On Apple Silicon with Clang and Python 3:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-loop-array
+make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--multi-header --out ../nested-layout"
+python3 -B bench/wpo_layout_report.py ../nested-layout/results.json ../nested-layout.csv
+```
+
+`BENDER_WPO_LOOP_POLL_VIEW=1` lets an eligible `BENDER_WPO_LOOP_ARRAY=1`
+executor borrow scheduler addresses for the current activation. It tests
+the live interrupt flag and charges the original quantum on each taken
+backedge. A refused view uses the runtime poll helper. The AI-authored
+latch differential checks both slot modes, including a failed accessor
+that leaves partial output. The timing comparison keeps index reuse and
+local slots enabled in both experimental arms. On macOS ARM64 with Apple
+Clang and Python 3, run:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 all
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-wpo-loop-array
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 bench-wpo-layout ARGS="--poll-view --out ../poll-view"
+python3 -B bench/wpo_layout_report.py ../poll-view/results.json ../poll-view.csv
+```
+
+## Scalar fields at branch joins
+
+The AI-authored semantic capture pass follows both sides of a completed
+branch when `get` or `in` projects field 0 or 1. Every path must reach
+an immutable pair. A backward scan uses one bit per SSA definition.
+An independent verifier checks all incoming operands and charges repeated
+edges against its work budget. Escape analysis propagates every possible
+source of the selected field, including when the predecessor order differs
+from the block order.
+
+With `BENDER_WPO_PAIR_JOINS=1`, the semantic optimizer can replace one
+closed group of local pairs with two scalar phis at each join. It keeps
+both field computations in the original arms and records the original
+constructors, aliases and joins for recovery. The proof requires safe
+hashing, exact local aliases, no cycles and no materialization requirement.
+It admits at most 16 constructors, 128 blocks and 1,024 values per graph.
+Outside those limits the existing single-origin pass still runs.
+
+On macOS ARM64 with Apple Clang and Python 3, run `make clean`, then
+`make -j6 NATIVE_EXECUTORS=1 all` and
+`make NATIVE_EXECUTORS=1 test-wpo-machine-c test-install-aot`. The
+standalone differential passes the transformed graph through storage
+selection and the machine C backend. It checks both zero signs, the
+inexact flag from division in just one arm, and refusal on the wrong
+closure, arity or rounding mode. The original VM bytecode still allocates
+the selected pair. Automatic native entry for these joins needs a separate
+proof matching the bytecode and recovery state.
+
+## Transitive calls in the portable backend
+
+The AI-authored `early-call-tokens.ben` computes an ordered suffix of
+boxed closure arguments for each function in a closed lexical region.
+`token-contract` identifies local constructors in SSA order followed by
+each child's suffix. `lower-guarded-calls-with-tokens` checks the entire
+mapping against the current storage plan before forwarding the arguments.
+It recomputes live GC roots at each call. The C executor checks actual
+closure identity before reserving that call's poll.
+
+For a straight-line chain of three capture-free functions,
+`early-machine-chain.ben` checks each graph against its own original
+bytecode. It records constructor order, pushed slots, frame sizes and
+both CALL PCs separately from their SSA anchors. The AI-authored compiled
+differential exercises the two-poll path and refuses a different closure
+from the same definition. The fixture supplies rooted closures separately
+and checks output against VM execution of the original constructors.
+The narrower `emit-forwarding` gate also requires two arguments per
+function, empty constant pools, and exactly `clo`, `push2`, `call`, `ret`
+in both callers. Validation and lowering share a bounded immutable copy of the compiler
+graphs and disassembly. The proof retains all three original instruction
+streams, flags, arities, child positions and numeric constant bits. Only
+structs can supply record fields: a small mutable table can have a large
+backing store after deletions.
+
+### VM-owned forwarding calls
+
+The AI-authored `early-machine-chain-vm.ben` generates an experimental
+linked adapter for a private lexical tree. The owner explicitly calls
+`bender_ssa_chain_attach` with a rooted function and keeps the generated
+code mapped for the VM's lifetime. The adapter checks existing ownership,
+including explicit V2 registrations. The compiler never installs it by
+default. Only the innermost definition receives an entry at PC 0.
+
+The VM executes both constructors, argument pushes, CALL polls and
+frame installations, including their collection checks. At the leaf the
+adapter verifies adjacent frames, both saved CALL PCs, all three original
+instruction streams, both actual closure identities and the bits of the
+forwarded arguments. The two machine call sites correspond to polls the
+VM has already paid. The adapter performs no further scheduler debit.
+A guard miss keeps the leaf at its first instruction, preserving both
+births. A hit writes one arithmetic result and leaves the original RET
+to the normal return path. The linked controls disable native return
+fusion to isolate this effect. This experiment retains the cost of both
+VM calls and both allocations.
+
+On Apple Silicon with Apple Clang, Python 3, interpreter interrupts and
+the stock runtime, check the private ABI, linked adapter, installation
+and fallback with:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-global-call test-wpo-machine-c test-install-aot
+make NATIVE_EXECUTORS=1 bench-wpo-chain-vm ARGS="--out ../chain-control"
+python3 -B bench/wpo_chain_report.py ../chain-control ../chain.csv
+```
+
+The last target reruns `test-wpo-chain-vm`'s linked checks and records
+alternating pairs of 200,000 calls each. The same Bender loop calls
+independent copies of the original function with varying numeric inputs.
+The runner checks the exact result bits in two builds. `probe.csv` records
+zero control entries and requires at least 99% successful arithmetic
+entries in each attached batch. `samples.csv` times the same work with
+those counters compiled out. Both use a single multiplication per leaf.
+Use a clean checkout and rebuild the in-tree runtime at the same revision.
+For offline export retain `chain.c`, `build.json`, `probe.csv` and
+`samples.csv` together. The exporter checks the recorded compiler commands,
+file hashes, analytical checksum and alternating order of all 12 pairs.
+Run `make test-wpo-chain-report` to check rejection of altered captures.
+
+## Evidence and limits
+
+* **Contracts.** [Function specs and replay](../clj-spec.md#function-contracts-and-replay)
+  record and exercise requirements. A bounded test result describes the
+  tested inputs. It cannot prove a type, an effect or an object's lifetime.
+* **Inference.** The compiler recognizes restricted literal declarations
+  without invoking user code. A vector result can flow through resolved
+  calls into the caller's private vector analysis. The caller checks the
+  actual vector before specialized access, including when a producer
+  violates its declaration. Public ABI hints and semantic SSA stay separate.
+  A callee-first traversal carries an opaque leaf's nomination through
+  acyclic wrappers. A separate analysis accumulates conflicting values
+  across control-flow joins, pushed arguments, optional arguments and
+   immutable captures. It tracks up to 64 pending arguments and keeps
+   register evidence separate for each known stack depth. An exact count
+   outside a resolved callee's arity cannot contradict a valid call.
+   Spread arguments can hide positions; equal-depth joins can still lose
+   precision. If the bounded solver fails to converge, it
+  restarts ordinary analysis without return nominations. Predictions use
+  the original disassembly's call sites; ordinary module analysis retains
+  its resolved private edges.
+* **Storage.** Checked signed reads can feed integer indices and stores.
+  Double reads can reuse a vector cleanliness check at strip entry. The
+  linked regression compares FP state, interrupted writes, slots, resume
+  PC and remaining quantum with VM execution. A typed source still has to
+  outperform the original program; see the [eight-block comparison](../benchmarks.md#guarded-vector-reads-and-table-updates).
+* **Lifetime.** A reused table bucket lives only from a successful own-key
+  lookup to a matching store. A callback that rehashes the table forces
+  a new lookup on resume. The substring allocation remains. General
+  storage placement and allocation elimination are open.
+* **Calls.** Linked forwarding admits an exact capture-free child and
+  validates the pending arguments. It keeps the original closure and
+  pushes. Active V2 tracking, a possible child executor, or a failed live
+  guard defers the tail call to the VM. This path does not cover general
+   interprocedural inlining. A warm forwarding proof may reuse the
+   child lookup only after a locked read confirms the same registry
+   generation. Each entry still checks the live child and its attachment;
+   publication invalidates the proof. The adapter checks the generation
+   again before commit.
+  The [return and forwarding measurements](../benchmarks.md#guarded-return-predictions)
+   include the cost of wrong predictions and the forwarding regression.
+   The [alternate receiver test](../benchmarks.md#alternate-receiver-layouts)
+   measures a separate dispatch path for two of those mismatches.
+
+### Clean Stage 1 integration checks
+
+Use a disposable clean checkout on Apple Silicon with Apple Clang,
+Python 3, Rosetta, the normal full-suite dependencies and the historical
+`cfd899cfe` Git commit available locally for the callgraph comparison.
+The AI-authored runner removes previous builds and test installation
+outputs. Run these in order, with fresh external output directories:
+
+```sh
+make qualify-stage1-clean ARGS="--jit --out ../stage1-jit"
+make qualify-stage1-clean ARGS="--out ../stage1-native"
+```
+
+The first invocation checks direct JIT execution, feedback and installation.
+The second rebuilds with the production JIT policy, checks native and
+machine backends, exercises the K-nucleotide control, compares golden
+output and runs the full suite. Each invocation records the compiler
+revision, artifact hashes, commands, elapsed seconds and exit statuses.
+Individual logs remain available after the next cleanup.
+
+### Additional guarded experiments
+
+The AI-authored `BENDER_WPO_INDUCTION=1` and `BENDER_WPO_VECTOR_REUSE=1`
+passes are independent and default off. The former checks integral live
+endpoints and vector length before a single-latch S32 loop. The latter
+retains a previous f64 load across writes only within a basic block
+and only if the source and intervening destinations have distinct owning
+blocks. Aliases and borrowed storage take the checked load. The original
+poll charges and recovery slots remain in both paths.
+
+The [signed induction run](../benchmarks.md#signed-vector-induction)
+recorded 70,567 completed accesses but only two paired wins. The linked
+follow-up at `2d1520e6e` observed 20 in-place refills with the scheduler
+feature enabled and zero with it disabled, in both induction modes.
+The differential collected between 97 interrupted turns per mode and
+checked that a failed S32 conversion after a successful store left
+exactly one committed store in the probe.
+
+`BENDER_WPO_NESTED_INDUCTION=1` independently selects eligible inner
+loops in a native strip. Each new invocation checks both live endpoints
+after its first successful comparison. A failed check resumes at the
+first body instruction. The AI-authored Fannkuch control keeps S32
+flow and the outer induction switch on in both typed builds. It requires
+successful inner-loop accesses in a separate probe before taking timings.
+At `02924f508` the AI-run probe counted 142,440 such accesses. The
+linked differential matched the VM across 55 interrupted turns per mode,
+including FP status and all parked slots. It recorded 20 scheduler refills
+with refill enabled and zero when disabled. Despite these checks, enabling
+nested induction lost 8/8 timing pairs (539.30 to 603.12 ms).
+
+`BENDER_WPO_NESTED_SHADOW=1` additionally reuses both exact integer
+endpoints when the current strip already uses them for the comparison.
+The AI-authored guard retains the signed range and length checks. If
+either fact is missing it still checks both original doubles. The linked
+test reloads an endpoint from the mutated vector and compares generic
+body interruption, recovery and short-vector failures with the VM.
+At `41e315a7c` the AI-run differential passed 55 interrupted turns
+and 27 turns with a generic prefix per mode, with 20 enabled and
+zero disabled refills. The timed and instrumented executors had
+identical C. At size 7 the probe recorded 18,508 entries using exact
+integers and 142,440 completed accesses. The
+[size-10 comparison](../benchmarks.md#signed-vector-induction) took 606.15 ms
+without reuse and 543.94 ms with it (8/8 wins).
+
+On macOS ARM64 with Apple Clang and Python 3, use fresh output directories:
+
+```sh
+python3 -B test/wpo-spec-clean.py --induction --measure --out ../induction-run
+python3 -B bench/wpo_spec_report.py --induction ../induction-run ../induction.csv
+python3 -B test/wpo-spec-clean.py --nested --measure --out ../nested-run
+python3 -B bench/wpo_spec_report.py --nested ../nested-run ../nested.csv
+python3 -B test/wpo-spec-clean.py --shadow --measure --out ../shadow-run
+python3 -B bench/wpo_spec_report.py --shadow ../shadow-run ../shadow.csv
+python3 -B test/wpo-spec-clean.py --reuse --measure --out ../reuse-run
+python3 -B bench/wpo_spec_report.py --reuse ../reuse-run ../reuse.csv
+```
+
+The separate `BENDER_WPO_MACHINE_BRANCH_CALLS=1` experiment admits one
+acyclic two-arm caller with two distinct, closed numeric children. The
+adapter verifies all three bytecode images, requires VM and native stack
+room, checks collection pressure and V2 state, and commits two real
+closure allocations plus the selected call poll on success. Refusals
+leave the caller at its original entry. Run `make NATIVE_EXECUTORS=1
+test-wpo-global-call` after a clean native build. Mandatory execution
+requires `/usr/bin/cc` to be Clang, a supported 64-bit target, and the
+stock runtime with allocation and GC telemetry. The test checks both
+poll modes against the requested setting and separately forces fallback.
+GCC builds exercise fallback only. The 32 KiB committed-stack admission
+margin assumes the stock allocator and FP helpers; it has not been
+qualified for replacement allocators or sanitizer instrumentation.
+
+## Reproduce
+
+Use a clean macOS ARM64 checkout with Apple Clang and Python 3. The
+storage driver runs `make clean` and verifies the revision before testing.
+Keep Make invocations sequential. `test-callgraph-golden` also needs the
+base commit available locally.
+
+```sh
+python3 -B test/wpo-spec-clean.py --storage --out ../storage-check
+make NATIVE_EXECUTORS=1 test-wpo-spec test-wpo-aot-forward
+KNUCLEOTIDE_TABLE_REUSE=1 make NATIVE_EXECUTORS=1 test-game-knucleotide GAME_KNUCLEOTIDE_AOT_FLAGS=--native
+make NATIVE_EXECUTORS=1 test-native-registry-matching test-native-registry-hint-vm test-native-frame-v2
+make NATIVE_EXECUTORS=1 test-callgraph-golden CALLGRAPH_GOLDEN_BASE=cfd899cfe
+make NATIVE_EXECUTORS=1 -j6 -k test
+```
+
+To measure return candidates and forwarding separately, use
+`python3 -B test/wpo-spec-clean.py --results --measure --out ../spec-results`.
+This runs `bench-wpo-spec-results` and `test-wpo-aot-forward` after a clean
+build. The first measures a caller updating a dynamically selected result
+two million times. Only the double vector matches the declaration. Both
+the float vector and ordinary array exercise the cost of a wrong prediction.
+The second times a pair of capture-free tail calls repeated 200,000 times.
+Both use alternating launches and count execution in separate probe builds.
+Export the 68 launches with
+`python3 -B bench/wpo_spec_report.py --results ../spec-results ../spec-results.csv`.
+
+## Representation across calls
+
+The AI-authored [call planner](../../tools/wpo/early-call-representation.ben)
+checks every declared call against a fresh storage selection. It matches
+the caller, value, anchor PC and target and prices both sides of the
+private ABI. A boxed function argument carries each child identity. A
+wrong target or an omitted site rejects the plan. Numeric conversion at
+a join belongs to a particular predecessor; conversion of a call result
+belongs to the successful continuation.
+
+`make NATIVE_EXECUTORS=1 test-wpo-global-call` checks the choices at
+multiple call sites. `make NATIVE_EXECUTORS=1 test-wpo-machine-c` compares
+separate compiled C bodies with the VM, including a second-call refusal
+after the first call changed FP status. The single-child forwarding path
+and the optional two-arm path above have linked entries. Other nested
+constructors without verified live closure identities stop at planning.

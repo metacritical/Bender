@@ -1,0 +1,115 @@
+# AI-authored: block-local f64 load reuse for scalar loop strips.
+(import ./native-loop-strip-plan :as lsp)
+(import ./native-loop-strip-call-emit :as calls)
+(import ./native-loop-strip-int :as integers)
+
+(defn- opaque? [p pc]
+  (or (calls/inside? p pc) (calls/emits? p pc)
+      (get-in p [:fmas pc]) (get-in p [:records :sites pc])
+      (get-in p [:cread pc]) (get-in p [:cmove pc])))
+
+(defn- scalar? [op]
+  (or (lsp/binary-ops op) (lsp/immediate-ops op) (integers/op? op)
+      (lsp/compare-ops op) (lsp/compare-imm-ops op)
+      (has-value? '[ldi ldc ldt ldf movn movf len] op)))
+
+(defn plan
+  "Find repeated f64 reads separated by guarded typed stores in one block.
+   `guarded?` checks that an access uses the strip's invariant entry receiver."
+  [p guarded?]
+  (def rows (p :rows))
+  (def h (p :H))
+  (def l (p :L))
+  (def leaders @{h true})
+  (def reuse @{})
+  (def seeds @{})
+  (var available @{})
+
+  # Include the latch and all branches entering a block, even from code
+  # emitted later. The strip planner admits no side entry except at H.
+  (loop [pc :range-to [h l]]
+    (each target ((rows pc) :successors)
+      (when (not= target (+ pc 1))
+        (put leaders target true))))
+
+  (loop [pc :range [h l]]
+    (when (leaders pc) (set available @{}))
+    (def row (rows pc))
+    (def op (row :op))
+    (def args (row :args))
+    (def read (lsp/read-ops op))
+    (def write (lsp/write-ops op))
+    (cond
+      (opaque? p pc) (set available @{})
+      read
+      (if (guarded? p pc (args 1) :f64)
+        (do
+          (def location [(args 1) read (args 2)])
+          (def prior (available location))
+          (if prior
+            (when (not (empty? (prior :writes)))
+              (def seed (prior :pc))
+              (put reuse pc seed)
+              (put seeds seed [(args 1) (sort (keys (prior :writes)))]))
+            (put available location {:pc pc :writes @{}})))
+        (set available @{}))
+      write
+      (do
+        (def recv (args 0))
+        (def kind (get (p :receivers) recv))
+        (if (and (has-value? [:f64 :f32 :s32] kind) (guarded? p pc recv kind))
+          (each location (keys available)
+            (if (= (location 0) recv)
+              (put available location nil)
+              (put ((available location) :writes) recv true)))
+          (set available @{})))
+      (not (scalar? op)) (set available @{}))
+    # Apply definitions after using the old key, including dst == key at a
+    # read. A register holding the element itself need not survive: its bits
+    # are saved in a separate C local.
+    (when (not (empty? (row :defs)))
+      (each location (keys available)
+        (when (and (= :slot (location 1)) (has-value? (row :defs) (location 2)))
+          (put available location nil))))
+    (def successors (row :successors))
+    (unless (and (= 1 (length successors)) (= (+ pc 1) (successors 0)))
+      (set available @{})))
+  {:reuse reuse :seeds seeds})
+
+(defn- block [slot] (string "nxls_tv" slot "_->block"))
+(defn- guard [seed] (string "nxls_vreuse_ok" seed "_"))
+(defn- saved [seed] (string "nxls_vreuse_value" seed "_"))
+
+(defn entry [out p guarded?]
+  (def proof (plan p guarded?))
+  (put p :vector-reuse-proof proof)
+  (def seeds (proof :seeds))
+  (each seed (sort (keys seeds))
+    (def item (seeds seed))
+    (def source (block (item 0)))
+    (def conditions @[source])
+    # Each non-null block owns its allocation. Views of one allocation
+    # either share the block or are borrowed (no block); both fail this
+    # test. The union covers all writes up through this seed's last reuse.
+    (each slot (item 1)
+      (def target (block slot))
+      (array/push conditions (string target " && " source " != " target)))
+    (out "const int " (guard seed) " = " (string/join conditions " && ") ";")
+    (out "double " (saved seed) " = 0.0;")))
+
+(defn load-expr [p pc checked]
+  (def seed (get-in p [:vector-reuse-proof :reuse pc]))
+  (if seed
+    (string "(" (guard seed) " ? " (saved seed) " : " checked ")")
+    checked))
+
+(defn after-read [out p pc dst]
+  (when (get-in p [:vector-reuse-proof :seeds pc])
+    (out "  " (saved pc) " = " dst ";"))
+  (def seed (get-in p [:vector-reuse-proof :reuse pc]))
+  (when seed
+    # The linked test can observe successful reuse after the original poll
+    # charge. No counter or branch is emitted into ordinary binaries.
+    (out "#ifdef NXLS_VECTOR_REUSE_TEST_HIT")
+    (out "  if (" (guard seed) ") NXLS_VECTOR_REUSE_TEST_HIT();")
+    (out "#endif")))

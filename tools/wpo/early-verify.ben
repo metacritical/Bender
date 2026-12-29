@@ -173,25 +173,42 @@
 (defn- type-fits? [actual declared]
   (or (= declared :any) (= actual declared)))
 
-(defn pair-origin
-  `Find the local constructor reached through immutable single-operand
-  forwards. For verifier-checked row shapes only. Charge every step to fuel.`
+(defn pair-origins
+  `Return all possible local pair constructors, or nil on any unproven
+  incoming edge. For verifier-checked row shapes only.`
   [definitions receiver fuel]
-  (var id receiver)
-  (var origin nil)
-  (while (not (nil? id))
-    (spend fuel 1 :pair-proof-budget)
-    (def row (definitions id))
-    (def op (field row :op))
-    (when (= :pair op)
-      (set origin row)
-      (break))
-    (def arg (when (or (= :read op) (= :bind op) (= :move op))
-               (get (field row :args) 0)))
-    # Compiler forwards always point backwards. Refuse other orders to
-    # keep this walk bounded even before dominance has been checked.
-    (set id (when (and (natural? arg (- (length definitions) 1)) (< arg id)) arg)))
-  origin)
+  (def pending @[receiver])
+  (def seen @{})
+  (def origins @[])
+  (var valid true)
+  (spend fuel 1 :pair-proof-budget)
+  (while (if valid (not (empty? pending)))
+    (def id (array/pop pending))
+    (unless (seen id)
+      (put seen id true)
+      (def row (definitions id))
+      (def op (field row :op))
+      (def args (field row :args))
+      (cond
+        (= :pair op) (array/push origins row)
+        (if (or (= :phi op) (= :read op) (= :bind op) (= :move op))
+          (not (empty? args)))
+        (do
+          # Charge every edge before enqueueing, including repeated inputs.
+          # Strictly decreasing IDs exclude cyclic or unfinished phis even
+          # before dominance and later rows have been checked.
+          (spend fuel (length args) :pair-proof-budget)
+          (var i 0)
+          (while (if valid (< i (length args)))
+            (def arg (args i))
+            (if (natural? arg (dec id)) (array/push pending arg) (set valid false))
+            (++ i)))
+        (set valid false))))
+  (when valid (unless (empty? origins) origins)))
+
+(defn pair-origin [definitions receiver fuel]
+  (def origins (pair-origins definitions receiver fuel))
+  (when origins (when (= 1 (length origins)) (first origins))))
 
 (defn- check-type [value arg-types]
   (def op (field value :op))
@@ -261,7 +278,7 @@
     (check-type value arg-types)
     (when (= :pair-get (field value :op))
       (require! (natural? (field value :index) 1) :pair-index)
-      (require! (pair-origin definitions ((field value :args) 0) budget) :pair-origin)))
+      (require! (pair-origins definitions ((field value :args) 0) budget) :pair-origin)))
   uses)
 
 (defn- validate [graph]

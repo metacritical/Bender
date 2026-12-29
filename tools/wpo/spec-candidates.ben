@@ -4,6 +4,7 @@
 # Only consumers with independent live-value guards may use these results.
 
 (def- kinds {:f64 :f64-array :f32 :f32-array :s32 :s32-array})
+(def- binding-ops '[def def- var var- set defn defn- defmacro defmacro-])
 
 (defn- call? [x head]
   (and (tuple? x) (= :parens (tuple/type x)) (= head (get x 0))))
@@ -15,20 +16,200 @@
 
 (defn- member [alias name] (when alias (symbol alias "/" name)))
 
+(defn- import-prefix [form]
+  (when (call? form 'import)
+    (var i 2)
+    (var alias nil)
+    (var prefix nil)
+    (while (< (+ i 1) (length form))
+      (def value (form (+ i 1)))
+      (case (form i)
+        :as (when (or (symbol? value) (string? value)) (set alias value))
+        :prefix (when (string? value) (set prefix value)))
+      (+= i 2))
+    (def path (get form 1))
+    (when (or (symbol? path) (string? path))
+      (module/import-prefix (string path) alias prefix))))
+
+(defn- unshadowed? [bindings alias names]
+  (not (some (fn [name] (bindings (member alias name))) names)))
+
+# Keep the name-only implementation free of gensym-producing macros. Even
+# compiling this module when only BENDER_WPO_SPEC is enabled must not
+# renumber the application compiler's subsequent gensyms.
+(def- spec-members ["def" "fdef" "tuple" "cat" "tvec"])
+(def- tester-members ["integers"])
+(def- max-name-steps 16)
+(def- max-name-depth 32)
+(def- max-name-visits 512)
+(def- max-named-fields 64)
+
+(defn- normalized-name [name]
+  (when (keyword? name)
+    (def text (string name))
+    (when (<= (length text) 256)
+      (var i 0)
+      (while (= 58 (get text i)) (++ i))
+      (when (< i (length text)) (keyword (string/slice text i))))))
+
+(defn- qualified-def? [x]
+  (if (symbol? x) (string/has-suffix? "/def" (string x))))
+
+(defn- record-name-import [form scope]
+  # :as and :prefix determine which qualified operators can be shadowed.
+  # Unknown prefixes, or imports after a registration, invalidate this scope.
+  (unless (if (<= 2 (length form) 128) (even? (length form))) (break false))
+  (def prefix (import-prefix form))
+  # The census can recognize qualified `def` calls, not custom prefixes
+  # that can expose that operation under an arbitrary symbol.
+  (unless (if prefix (string/has-suffix? "/" prefix))
+    (break false))
+  (when (scope :registration) (put scope :opaque true))
+  (var i 2)
+  (def options @{})
+  (var valid true)
+  (while (if valid (< i (length form)))
+    (def option (form i))
+    (def value (form (+ i 1)))
+    (set valid
+      (if (options option) false
+        (cond
+          (= :as option) (if (symbol? value) true (string? value))
+          (= :prefix option) (string? value)
+          (keyword? option))))
+    (when valid (put options option true))
+    (+= i 2))
+  (when valid (put scope prefix (if (scope prefix) :repeated :once)))
+  valid)
+
+(defn- scan-name-form [form writes scope fuel depth]
+  # A bounded census of visible potential writes includes later declarations
+  # and nested calls. A qualified `def` used as a value, or called with a
+  # computed key, could write any name. Never run it to find out.
+  (unless (if (< depth 64) (pos? (fuel 0))) (break false))
+  (put fuel 0 (- (fuel 0) 1))
+  (cond
+    (symbol? form)
+    (do (put scope form true) (not (qualified-def? form)))
+
+    (if (tuple? form) true (array? form))
+    (do
+      (def call (if (tuple? form) (= :parens (tuple/type form))))
+      (def head (when call (get form 0)))
+      (when (if (= head 'import) (not (record-name-import form scope)))
+        (break false))
+      (when (if (= head 'import) (not= depth 0))
+        (put scope :opaque true))
+      # The registry is shared across imports. A computed write in any
+      # scanned unit makes all name-derived nominations ambiguous.
+      (when (has-value? '[use merge-module eval eval-string defglobal require] head) (break false))
+      (when (if (= depth 0)
+              (if (has-value? binding-ops head) (not (symbol? (get form 1)))))
+        (put scope :opaque true))
+      (when (symbol? head)
+        (when (string/has-suffix? "/unregister" (string head)) (break false))
+        (when (string/has-suffix? "/fdef" (string head))
+          (unless (= depth 0) (break false))
+          (put scope :registration true)))
+      (def write (qualified-def? head))
+      (when write
+        (def name (normalized-name (get form 1)))
+        (unless name (break false))
+        (when (= depth 0) (put scope :registration true))
+        (put writes name (if (writes name) :ambiguous :unique)))
+      (var i (if (symbol? head) 1 0))
+      (var ok true)
+      (while (if ok (< i (length form)))
+        (set ok (scan-name-form (form i) writes scope fuel (+ depth 1)))
+        (++ i))
+      ok)
+
+    (dictionary? form)
+    (do
+      (var k (next form))
+      (var ok true)
+      (while (if ok (not (nil? k)))
+        (set ok (if (scan-name-form k writes scope fuel (+ depth 1))
+                  (scan-name-form (form k) writes scope fuel (+ depth 1))))
+        (set k (next form k)))
+      ok)
+
+    true))
+
+(defn- name-census [sources]
+  (def writes @{})
+  (def scopes @{})
+  (def fuel @[65536])
+  (var path (next sources))
+  (var ok true)
+  (while (if ok (if path (pos? (fuel 0))))
+    (put fuel 0 (- (fuel 0) 1))
+    (def forms (sources path))
+    (def scope @{})
+    (put scopes path scope)
+    (var i 0)
+    (while (if ok (< i (length forms)))
+      (set ok (scan-name-form (forms i) writes scope fuel 0))
+      (++ i))
+    (set path (next sources path)))
+  (when (if ok (nil? path)) {:writes writes :scopes scopes}))
+
+(defn- stable-name-alias? [scope alias members]
+  (unless (if alias (if (scope :opaque) false (not (scope 'import)))) (break false))
+  (def prefix (string alias "/"))
+  (unless (if (<= (length prefix) 256) (= :once (scope prefix))) (break false))
+  # All accepted import prefixes end in `/`. An import can also overlap
+  # the operators by using a proper slash-delimited prefix of the alias.
+  (var end 1)
+  (var stable true)
+  (while (if stable (< end (length prefix)))
+    (when (= 47 (get prefix (- end 1)))
+      (when (scope (string/slice prefix 0 end)) (set stable false)))
+    (++ end))
+  (var i 0)
+  (while (if stable (< i (length members)))
+    (set stable (not (scope (member alias (members i)))))
+    (++ i))
+  stable)
+
+(defn- resolve-name [original entries position depth fuel]
+  # Every link must precede its use, including links inside an args
+  # declaration. Strictly decreasing source positions also exclude cycles.
+  # A failed lookup leaves an opaque value for a directly written tuple.
+  # Exhausting the shared depth or visit budget stops the entire expansion.
+  (var step 0)
+  (var form original)
+  (var before position)
+  (var level depth)
+  (while (if (keyword? form) (if (< level max-name-depth) (pos? (fuel 0))))
+    (def entry (get entries (normalized-name form)))
+    (unless (if entry (if (< (entry 0) before) (< step max-name-steps)))
+      (set form nil)
+      (break))
+    (put fuel 0 (- (fuel 0) 1))
+    (set before (entry 0))
+    (set form (entry 1))
+    (++ step)
+    (++ level))
+  (when (if (not (keyword? form)) (if (<= level max-name-depth) (pos? (fuel 0))))
+    (put fuel 0 (- (fuel 0) 1))
+    [form before level]))
+
+(defn- tagged-fields [form]
+  (assert (odd? (length form)))
+  (def tags @{})
+  (def out @[])
+  (for i 1 (length form)
+    (if (odd? i)
+      (do (assert (and (keyword? (form i)) (not (tags (form i)))))
+          (put tags (form i) true))
+      (array/push out (form i))))
+  out)
+
 (defn- fields [form s]
   (cond
     (call? form (member s "tuple")) (tuple/slice form 1)
-    (call? form (member s "cat"))
-    (do
-      (assert (odd? (length form)))
-      (def tags @{})
-      (def out @[])
-      (for i 1 (length form)
-        (if (odd? i)
-          (do (assert (and (keyword? (form i)) (not (tags (form i)))))
-              (put tags (form i) true))
-          (array/push out (form i))))
-      out)))
+    (call? form (member s "cat")) (tagged-fields form)))
 
 (defn- options [form]
   (assert (even? (length form)))
@@ -42,49 +223,196 @@
   (assert (opts :ret))
   opts)
 
-(defn- candidate [form s t]
-  (def args (fields ((options form) :args) s))
+(defn- tvec-kind [form s]
+  (when (and (call? form (member s "tvec")) (= 2 (length form)))
+    (kinds (form 1))))
+
+(defn- integer-range [field t]
+  (when (and t (call? field (member t "integers")) (= 3 (length field))
+             (int? (field 1)) (int? (field 2)) (<= (field 1) (field 2)))
+    # The emitted exact-integer guard rejects -0.0; it runs generically.
+    [(+ 0 (field 1)) (+ 0 (field 2)) false]))
+
+(defn- field-nomination [field s t]
+  (def kind (tvec-kind field s))
+  (if kind kind (integer-range field t)))
+
+(defn- intersect-alternatives [common branch]
+  # A nil nomination still occupies a proven argument slot.
+  (unless (= (length common) (length branch)) (break false))
+  (var slot 0)
+  (while (< slot (length common))
+    (unless (= (common slot) (branch slot)) (put common slot nil))
+    (++ slot))
+  true)
+
+(defn- expand-fields [resolved entries s t named-root out fuel &opt is-alt]
+  (def [form before depth] resolved)
+  (def regex? (if is-alt true (call? form (member s "cat"))))
+  (def max-size (+ 1 (* (if regex? 2 1) max-named-fields)))
+  (unless (if (tuple? form) (<= (length form) max-size)) (break false))
+  (def args (if is-alt (tagged-fields form) (fields form s)))
+  (unless args (break false))
+  (when (if is-alt (empty? args)) (break false))
+  (var common nil)
+  (var i 0)
+  (var valid true)
+  (while (if valid (< i (length args)))
+    (def original (args i))
+    (def child (resolve-name original entries before (+ depth 1) fuel))
+    (def field (get child 0))
+    (def child-cat (call? field (member s "cat")))
+    # Match fixed-cat-part in regex positions. A tuple is an opaque
+    # one-slot value, even if it contains a cat or alt.
+    (def child-alt (if regex? (if (entries 'alt) (call? field (member s "alt")))))
+    (def flatten? (if regex? (if child-cat true child-alt)))
+    (def slots (if is-alt @[] out))
+    (def nomination (unless flatten? (field-nomination field s t)))
+    (set valid
+      (cond
+        (not child) false
+        flatten? (expand-fields child entries s t named-root slots fuel child-alt)
+        (>= (length slots) max-named-fields) false
+        nomination true
+        (call? field (member s "tuple")) true
+        regex? false
+        child-cat true
+        named-root (if (not (keyword? original)) (symbol? field))
+        true))
+    (when valid
+      (unless flatten? (array/push slots nomination))
+      (when is-alt
+        # Branches agree by slot, regardless of their tags or cat grouping.
+        (if common
+          (set valid (intersect-alternatives common slots))
+          (set common slots))))
+    (++ i))
+  (when (if valid is-alt)
+    (unless (<= (+ (length out) (length common)) max-named-fields) (break false))
+    (array/concat out common))
+  valid)
+
+# Use the same error boundary as try without introducing any additional
+# macro-generated symbols. A failed nested parse may still have a valid
+# outer declaration with a known prefix and an independent result.
+(defn- optional-analysis [thunk]
+  (def worker (fiber/new thunk :ie))
+  (def result (resume worker))
+  (if (= :dead (fiber/status worker)) result))
+
+(defn- candidate [form s t entries before]
+  (def opts (options form))
+  (def root (opts :args))
+  (def named-root (if entries (keyword? root)))
+  (def resolved-args
+    (when entries
+      # Share the budget across the whole expansion, even for repeated refs
+      # to a zero-width shape. Count references as well as resolved forms.
+      (def fuel @[max-name-visits])
+      (def resolved (resolve-name root entries before 0 fuel))
+      (def out @[])
+      (when resolved
+        (when (optional-analysis (fn [] (expand-fields resolved entries s t named-root out fuel)))
+          out))))
+  (def args (if resolved-args resolved-args (unless named-root (fields root s))))
   (assert args)
+  (def ret-form (opts :ret))
+  (def ret (tvec-kind
+             (if entries (get (resolve-name ret-form entries before 0 @[max-name-visits]) 0) ret-form)
+             s))
   (def params (array/new-filled (length args) nil))
   (def ranges @{})
+  # A later opaque cat field cannot move an earlier direct argument.
+  # After the first unknown width only the independent return survives.
+  (def prefix-only (if entries (if (not resolved-args) (call? root (member s "cat")))))
+  (var opaque-slot nil)
   (for i 0 (length args)
     (def field (args i))
+    (def value (if resolved-args field (field-nomination field s t)))
     (cond
-      (and (call? field (member s "tvec")) (= 2 (length field)) (kinds (field 1)))
-      (put params i (kinds (field 1)))
-      (and t (call? field (member t "integers")) (= 3 (length field))
-           (int? (field 1)) (int? (field 2)) (<= (field 1) (field 2)))
-      # The emitted exact-integer guard rejects -0.0; it runs generically.
-      (put ranges i [(+ 0 (field 1)) (+ 0 (field 2)) false])))
-  (when (or (next ranges) (some identity params))
-    {:params params :ranges ranges}))
+      (keyword? value) (put params i value)
+      value (put ranges i value)
+      (if prefix-only (not (call? field (member s "tuple"))))
+      (do (set opaque-slot i) (break))))
+  (when (or ret (next ranges) (some identity params))
+    {:params params :ranges ranges :ret ret :opaque-slot opaque-slot}))
 
-(defn- collect [forms]
+(defn- fit-prefix [record arity]
+  # An opaque regex field can consume several arguments or none. Keep
+  # only slots before it. Get the final width from the actual fixed ABI.
+  (def first-unknown (record :opaque-slot))
+  (unless first-unknown (break record))
+  (unless (if (int? arity) (<= first-unknown arity max-named-fields)) (break record))
+  (def params (array/new-filled arity nil))
+  (var i 0)
+  (while (< i first-unknown)
+    (put params i ((record :params) i))
+    (++ i))
+  (assoc record :params params))
+
+(defn- collect [forms writes scope]
+  # Refuse obvious rebinding without attempting to expand arbitrary macros
+  # or prove the import's identity.
+  (def bindings @{})
+  (each form forms
+    (when (and (tuple? form) (= :parens (tuple/type form))
+               (has-value? binding-ops (get form 0)) (symbol? (get form 1)))
+      (def name (form 1))
+      (put bindings name (+ 1 (get bindings name 0)))))
+  (when (bindings 'import) (break @{}))
   (var s nil)
   (var t nil)
+  (var names-s nil)
+  (var names-t nil)
+  (var pos -1)
+  (def entries (when scope @{}))
   (def seen @{})
   (def declarations @{})
   (each form forms
+    (++ pos)
+    (def prefix (import-prefix form))
+    (when prefix
+      (when (= prefix (string s "/")) (set s nil))
+      (when (= prefix (string t "/")) (set t nil)))
     (cond
-      (imported form 'bender.clj.spec) (set s (form 3))
-      (imported form 'bender.spec.tester) (set t (form 3))
-      (and (or (call? form 'defn) (call? form 'defn-)) (symbol? (get form 1)))
-      (do (def k (string (form 1)))
-          (put seen k (+ 1 (get seen k 0))))
+      (imported form 'bender.clj.spec)
+      (do
+        (set s (when (unshadowed? bindings (form 3) ["fdef" "tuple" "cat" "tvec"]) (form 3)))
+        (set names-s (when scope (stable-name-alias? scope s spec-members)))
+        # A value reference to the alt constructor need only disable alt
+        # expansion. Registry keys are keywords, separate from this symbol.
+        (when names-s (put entries 'alt (not (scope (member s "alt"))))))
+      (imported form 'bender.spec.tester)
+      (do
+        (set t (when (unshadowed? bindings (form 3) ["integers"]) (form 3)))
+        (set names-t (when scope (stable-name-alias? scope t tester-members))))
+      (if names-s (if (call? form (member s "def")) (= 3 (length form))))
+      (do (def name (normalized-name (form 1)))
+          (when (= :unique (get writes name))
+            (put entries name [pos (form 2)])))
+      (and (or (call? form 'defn) (call? form 'defn-)) (not (bindings (form 0))) (symbol? (get form 1)))
+      (put seen (form 1) true)
       (and s (call? form (member s "fdef")) (symbol? (get form 1)))
-      (do (def k (string (form 1)))
+      (do (def name (form 1))
+          (def k (string name))
           (put declarations k
-            (if (or (declarations k) (not= 1 (seen k))) :skip
-              (or (try (candidate form s t) ([_] nil)) :skip))))))
-  (eachp [k n] seen (unless (= n 1) (put declarations k :skip)))
+            (if (or (declarations k) (not (seen name)) (not= 1 (bindings name))) :skip
+              (or (try (candidate form s t
+                                  (when (if names-s (if t names-t true)) entries)
+                                  pos)
+                       ([_] nil))
+                  :skip))))))
   declarations)
 
 (defn prepare
   "Return a private input for guarded tvec propagation and ranges by id.
   Never write candidates into public hints, semantic SSA or ABI admission."
   [defs sources]
+  (def names (when (= "1" (os/getenv "BENDER_WPO_SPEC_NAMES"))
+               (optional-analysis (fn [] (name-census sources)))))
   (def declarations @{})
-  (eachp [path forms] sources (put declarations path (collect forms)))
+  (eachp [path forms] sources
+    (put declarations path (collect forms (get names :writes) (get-in names [:scopes path]))))
   (def matches @{})
   (for id 0 (length defs)
     (def row (defs id))
@@ -98,16 +426,21 @@
     (when (number? id)
       (def row (defs id))
       (def d (row :d))
-      (def c (get-in declarations site))
+      (def c (fit-prefix (get-in declarations site) (d :arity)))
       (def arity (length (c :params)))
-      (when (and (= arity (d :arity) (d :min-arity) (d :max-arity))
-                 (not (or (d :vararg) (d :structarg) (d :namedargs) (row :hint))))
-        (def private (table/clone row))
-        (put private :hint {:params (c :params)})
-        (put arrays id private)
-        (put ranges id (c :ranges))
-        (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
-          (for i 0 arity
+       (when (and (= arity (d :arity) (d :min-arity) (d :max-arity))
+                  (not (or (d :vararg) (d :structarg) (d :namedargs) (row :hint))))
+         (def private (table/clone row))
+         (when (or (next (c :ranges)) (some identity (c :params)))
+           (put private :hint {:params (c :params)})
+           (put ranges id (c :ranges)))
+         (put private :spec-return (c :ret))
+         (put arrays id private)
+         (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
+           (when (c :ret)
+             (eprint "wpo-spec candidate " (row :name) " ret=" (string/format "%j" (c :ret))
+                     " requires live strip guard; fallback on mismatch"))
+           (for i 0 arity
             (def value (or ((c :params) i) ((c :ranges) i)))
             (when value
               (eprint "wpo-spec candidate " (row :name) " param=" i " " (string/format "%j" value)

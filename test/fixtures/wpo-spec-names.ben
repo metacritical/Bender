@@ -1,0 +1,88 @@
+# AI-authored linked fixture. All Spec names are declared before their uses.
+(import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+
+(s/def :named/f64 (s/tvec :f64))
+(s/def :named/vector :named/f64)
+(s/def :named/key (t/integers 0 3))
+(s/def :named/access (s/cat :v :named/vector :key :named/key))
+(s/def :named/choice (s/alt :access :named/access
+                            :direct (s/cat :receiver (s/tvec :f64) :i (t/integers 0 3))))
+(s/def :named/cat (s/cat :access :named/choice :n (t/integers 1 10000000)))
+(s/def :named/args-alias :named/cat)
+(s/def :named/args :named/args-alias)
+(s/def :named/result-args (s/tuple keyword?))
+
+(s/def :named/predicate
+  (fn [_]
+    (eprint "named Spec predicate executed")
+    (error "named Spec predicate executed")))
+(s/def :named/predicate-args (s/tuple :named/predicate))
+
+(defn bump [v key n]
+  (var i 0)
+  (while (< i n)
+    (put v key (+ (in v key) 1))
+    (++ i))
+  i)
+(s/fdef bump :args :named/args :ret int?)
+
+(defn predicate-control [x] x)
+(defn require-one [xs] (= 1 (length xs)))
+(defn ensure-value [xs x] (= x (in xs 0)))
+(s/fdef predicate-control :args :named/predicate-args :ret :named/predicate
+        :requires require-one :ensures ensure-value)
+(def registered (s/contract predicate-control))
+(assert (= require-one (registered :requires)))
+(assert (= ensure-value (registered :ensures)))
+(assert (and (require-one [:value]) (ensure-value [:value] :value)))
+
+(defn literal-control [v] (length v))
+(s/fdef literal-control :args (s/tuple (s/tvec :f64)) :ret int?)
+
+# The runtime kind and the ordinary-array branch leave the result opaque.
+(defn make-result [kind]
+  (if (= kind :array)
+    @[0 0 0 0 0]
+    (tvec/from kind [0 0 0 0 0])))
+(s/fdef make-result :args :named/result-args :ret :named/vector)
+
+(defn update-result [kind n]
+  (def v (make-result kind))
+  (var i 0)
+  (while (< i n)
+    (put v 2 (+ (in v 2) 1))
+    (++ i))
+  (assert (= kind (if (= :core/tvec (type v)) (tvec/kind v) (type v))))
+  (print i " " (in v 2)))
+
+(def size (scan-number (get (dyn :args) 2 "128")))
+(defn check-bump [v key n]
+  (print (bump v key n) " " (in v key)))
+
+(assert (= :value (predicate-control :value)))
+(assert (= 1 (literal-control (tvec/from :f64 [0]))))
+(case (in (dyn :args) 1)
+  "replay" (do
+    # Execute a saved input through the same named, guarded target. The
+    # postcondition and reference must receive the original vector.
+    (def args (s/tuple (t/examples (s/tvec :f64) [(double-array 4)])
+                       (t/integers 2 2) (t/integers 128 128)))
+    (def rows (t/import-fixtures (t/export-fixtures (t/fixtures args :contract-id :bump/v1))))
+    (def report (t/replay bump ((s/contract bump) :args) rows :contract-id :bump/v1
+                  :ret int? :property (fn [[v key n] result] (and (zero? (in v key)) (= n result)))
+                  :reference (fn [v key n] (+ (in v key) n))))
+    (assert (and (report :pass?) (= 1 (report :tested))))
+    (print "replay 1"))
+  "valid" (check-bump (tvec/from :f64 [0 0 0 0 0]) 2 size)
+  "range" (check-bump (tvec/from :f64 [0 0 0 0 0]) 4 size)
+  "receiver" (check-bump @[0 0 0 0 0] 2 size)
+  "invalid" (do
+    (def v (tvec/from :f64 [0 0 0 0 0]))
+    (def [ok message] (protect (bump v 0.5 1)))
+    (assert (and (not ok) (string? message)))
+    (print message)
+    (print (string/format "%j" (tvec/to-tuple v))))
+  "result-f64" (update-result :f64 size)
+  "result-array" (update-result :array size)
+  (error "unknown named Spec case"))

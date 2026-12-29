@@ -1,5 +1,7 @@
 # AI-authored deterministic functional checks for pure, terminating functions.
 (import ../clj/spec :as s)
+(import ./fixture-rows :as fixtures-data)
+(import ./vector-fixtures :as vectors)
 
 (defn integers
   "An inclusive signed 32-bit integer Spec with a finite generation domain."
@@ -48,33 +50,20 @@
       {:size (length xs) :at (fn [i] (in xs i)) :edges xs
        :finite (and (not (spec :examples)) (or (= pred boolean?) (= pred nil?)))})))
 
-(defn- argument-fields [args registry &opt fixed?]
-  (def arg-spec (resolve-node (s/spec args) registry fixed?))
+(defn- argument-fields [arg-spec]
   (case (arg-spec :op)
     :tuple (arg-spec :specs)
-    :cat (do
-           (def fields (map |($ 1) (arg-spec :parts)))
-           (when fixed?
-             (each field fields
-               (assert (not (has-value? [:cat :alt :star :plus :opt]
-                                       ((resolve-node field registry true) :op)))
-                 "expected a value Spec per s/cat argument")))
-           fields)
+    :cat (map |($ 1) (arg-spec :parts))
     (error "expected s/tuple or fixed-arity s/cat argument spec")))
 
 (def- max-trials 100000)
 
-(defn- plan [args trials seed &opt mixed-corners?]
-  (assert (and (int? trials) (<= 1 trials max-trials)) "trials must be between 1 and 100000")
-  (assert (and (int? seed) (>= seed 0)) "seed must be a nonnegative int32")
-  (def registry (s/registry))
-  (def fields (argument-fields args registry mixed-corners?))
-  (def domains (map |(domain $ registry) fields))
+(defn- product-plan [domains trials rng mixed-corners?]
   (var size 1)
-  (var exhaustive true)
+  (var finite true)
   (each d domains
     (set size (min (+ trials 1) (* size (d :size))))
-    (unless (d :finite) (set exhaustive false)))
+    (unless (d :finite) (set finite false)))
   (def enumerate (<= size trials))
   (var corners 0)
   (when (and mixed-corners? (not enumerate))
@@ -83,7 +72,6 @@
       (when (> (length (d :edges)) 1)
         (set combinations (min 16 (* 2 combinations)))))
     (when (> combinations 2) (set corners (min trials combinations))))
-  (def rng (math/rng seed))
   (defn sample [index]
     # Visit corners in complementary pairs, starting with all lower and
     # all upper edges. Bound this pass before visiting other edges and RNG rows.
@@ -94,22 +82,103 @@
     (each d domains
       (def n (d :size))
       (def edges (d :edges))
-      (array/push inputs
+      (def sample-group (d :sample-group))
+      (def value
         (cond
           enumerate (do (def digit (mod rank n))
                         (set rank (math/floor (/ rank n)))
                         ((d :at) digit))
+          sample-group (sample-group index)
           corner? (if (= 1 (length edges)) (in edges 0)
                     (do (def digit (mod (+ rank index) 2))
                         (set rank (math/floor (/ rank 2)))
                         (in edges digit)))
           (< edge-index (length edges)) (in edges edge-index)
-          ((d :at) (math/floor (* n (math/rng-uniform rng)))))))
+          ((d :at) (math/floor (* n (math/rng-uniform rng))))))
+      (if sample-group
+        (each arg value (array/push inputs arg))
+        (array/push inputs value)))
+    inputs)
+  {:size size :sample sample :finite finite})
+
+(defn- alternative-domain [arms trials rng]
+  # A ranked alternative is a sum of whole-arm products, in declaration order.
+  (var size 0)
+  (def ends @[])
+  (each arm arms
+    (set size (min (+ trials 1) (+ size (arm :size))))
+    (array/push ends size))
+  (defn at [rank]
+    (var lo 0)
+    (var hi (length ends))
+    (while (< lo hi)
+      (def mid (math/floor (/ (+ lo hi) 2)))
+      (if (< rank (in ends mid)) (set hi mid) (set lo (+ mid 1))))
+    (def start (if (zero? lo) 0 (in ends (- lo 1))))
+    (((in arms lo) :sample) (- rank start)))
+  (defn sample-group [index]
+    # Visit each arm's first two rows before choosing arms with the seeded RNG.
+    (def n (length arms))
+    (def visit (math/floor (/ index n)))
+    (def arm-index (if (< visit 2) (mod index n) (math/floor (* n (math/rng-uniform rng)))))
+    (((in arms arm-index) :sample) visit))
+  {:size size :at at :sample-group sample-group :edges []
+   :finite (all |($ :finite) arms)})
+
+(defn- scalar? [value]
+  (has-value? [:nil :boolean :number :string :keyword :symbol :core/s64 :core/u64] (type value)))
+
+(defn- plan [args trials seed &opt mixed-corners?]
+  (assert (and (int? trials) (<= 1 trials max-trials)) "trials must be between 1 and 100000")
+  (assert (and (int? seed) (>= seed 0)) "seed must be a nonnegative int32")
+  # Use the runtime's fixed-width rules, including alias cycles and regex widths.
+  (def arity (when mixed-corners? (s/argument-count args)))
+  (def registry (s/registry))
+  (def arg-spec (resolve-node (s/spec args) registry mixed-corners?))
+  (def rng (math/rng seed))
+  (def domains @[])
+  (def charge-example (fixtures-data/budget))
+  (def charge-row (fixtures-data/budget))
+  (defn add-domain [unresolved out]
+    (def resolved (when mixed-corners? (resolve-node unresolved registry true)))
+    (def vector-field? (= :tvec (get resolved :op)))
+    (def d (if vector-field?
+             (fixtures-data/vector-domain (resolve-node unresolved registry) (resolved :element-kind) charge-example)
+             (domain unresolved registry)))
+    # Explicit examples are the entire edge list. Check every arm even
+    # when the requested trial count reaches only the first alternative.
+    (when (and mixed-corners? (not vector-field?))
+      (assert (all scalar? (d :edges)) "unsupported scalar fixture argument"))
+    (array/push out d))
+  (defn collect [unresolved out]
+    (def node (resolve-node unresolved registry true))
+    (case (node :op)
+      :cat (each [_ child] (node :parts) (collect child out))
+      :alt (do
+             (def branches
+               (map (fn [[_ child]]
+                      (def fields @[])
+                      (collect child fields)
+                      fields)
+                    (node :parts)))
+             # Equal-width zero-argument arms all produce the same empty row.
+             (unless (empty? (first branches))
+               (def arms (map |(product-plan $ trials rng true) branches))
+               (array/push out (alternative-domain arms trials rng))))
+      (add-domain unresolved out)))
+  (if (and mixed-corners? (= :cat (arg-spec :op)))
+    (collect arg-spec domains)
+    (each field (argument-fields arg-spec)
+      (add-domain field domains)))
+  (def layout (product-plan domains trials rng mixed-corners?))
+  (defn sample [index]
+    (def inputs ((layout :sample) index))
     (def row (tuple/brackets (splice inputs)))
-    (s/assert args row)
+    (when mixed-corners? (each value row (charge-row value)))
+    (s/assert args (if mixed-corners? (fixtures-data/fresh row) row))
     row)
-  {:count (min size trials) :sample sample :arity (length fields)
-   :exhaustive (and exhaustive enumerate)})
+  {:count (min (layout :size) trials) :sample sample :arity (or arity (length domains))
+   :exhaustive (and (layout :finite) (<= (layout :size) trials))})
 
 (defn generate :shadow
   "Generate argument tuples without calling a target. Defaults: 100 trials, seed 1."
@@ -117,21 +186,22 @@
   (def p (plan args (or trials 100) (or seed 1)))
   (map (p :sample) (range (p :count))))
 
-(defn- row-failure [f row ret property reference compare-results]
+(defn- row-failure [f row ret property reference compare-results &opt saved?]
+  (defn inputs [] (if saved? (fixtures-data/fresh row) row))
   (var phase :call)
   (try
     (do
-      (def result (apply f row))
+      (def result (apply f (inputs)))
       (set phase :return)
       (cond
         (and ret (not (s/valid? ret result)))
         {:reason :return :args row :actual result :problem (s/explain-data ret result)}
-        (and property (do (set phase :property) (not (property row result))))
+        (and property (do (set phase :property) (not (property (inputs) result))))
         {:reason :property :args row :actual result}
         reference
         (do
           (set phase :reference)
-          (def expected (apply reference row))
+          (def expected (apply reference (inputs)))
           (set phase :compare)
           (unless (compare-results result expected)
             {:reason :differential :args row :actual result :expected expected}))))
@@ -152,18 +222,14 @@
   {:pass? (nil? failure) :tested tested :seed initial :failure failure
     :exhaustive? (and (nil? failure) (p :exhaustive))})
 
-(def- fixture-version 1)
 (def- fixture-magic "BENDSPEC")
 
 (defn- contract-id? [id]
   (and (or (string? id) (keyword? id) (symbol? id)) (not (empty? id))))
 
-(defn- scalar? [value]
-  (has-value? [:nil :boolean :number :string :keyword :symbol :core/s64 :core/u64] (type value)))
-
 (defn- validate-fixtures [cases]
   (assert (struct? cases) "expected a fixture struct")
-  (assert (= fixture-version (cases :version)) "unsupported fixture version")
+  (assert (or (= 1 (cases :version)) (= 2 (cases :version))) "unsupported fixture version")
   (assert (contract-id? (cases :contract-id)) "expected a nonempty :contract-id")
   (def arity (cases :arity))
   (def seed (cases :seed))
@@ -171,25 +237,31 @@
   (assert (and (int? arity) (>= arity 0)) "invalid fixture arity")
   (assert (and (int? seed) (>= seed 0)) "invalid fixture seed")
   (assert (and (tuple? rows) (<= (length rows) max-trials)) "invalid fixture rows")
+  (def charge (fixtures-data/budget))
   (each row rows
     (assert (and (tuple? row) (= :brackets (tuple/type row)) (= arity (length row)))
       "invalid fixture argument row")
     (each value row
-      (assert (scalar? value) "unsupported scalar fixture argument")))
+      (unless (scalar? value)
+        (assert (struct? value) "unsupported fixture argument")
+        (charge value))))
+  (assert (= (fixtures-data/version rows) (cases :version)) "unsupported fixture version")
   cases)
 
 (defn- materialize [p contract-id initial]
   (def rows (map (p :sample) (range (p :count))))
   (validate-fixtures
-    {:version fixture-version :contract-id contract-id :seed initial
+    {:version (fixtures-data/version rows) :contract-id contract-id :seed initial
      :arity (p :arity) :rows (tuple/slice rows)}))
 
 (defn fixtures
   ```
-  Generate versioned, immutable argument rows for a fixed-arity s/tuple or simple s/cat.
+  Generate versioned, immutable argument rows for s/tuple or fixed-arity s/cat.
+  Nested cats and equal-width alt arms consume flat arguments in input order.
   Provide a nonempty string, keyword or symbol :contract-id and change it when
   the contract changes. Arguments can be nil, booleans, numbers, strings,
-  keywords, symbols or boxed 64-bit integers. Defaults: :trials 100, :seed 1.
+   keywords, symbols, boxed 64-bit integers or s/tvec snapshots. Each vector
+   argument is restored independently. Defaults: :trials 100, :seed 1.
   ```
   [args &named contract-id trials seed]
   (assert (contract-id? contract-id) "provide a nonempty :contract-id")
@@ -198,7 +270,7 @@
   (materialize p contract-id initial))
 
 # Fixed-layout binary data only: magic, version byte, tagged ID, seed, arity,
-# row count, then tagged scalars. Lengths and f64 payloads are little-endian.
+# row count, then tagged values. Version 2 adds typed vector snapshots.
 (defn- write-scalar [out value]
   (case (type value)
     :nil (buffer/push-byte out 0)
@@ -218,13 +290,14 @@
   [cases]
   (validate-fixtures cases)
   (def out (buffer fixture-magic))
-  (buffer/push-byte out fixture-version)
+  (buffer/push-byte out (cases :version))
   (write-scalar out (cases :contract-id))
   (buffer/push-uint32 out :le (cases :seed))
   (buffer/push-uint32 out :le (cases :arity))
   (buffer/push-uint32 out :le (length (cases :rows)))
   (each row (cases :rows)
-    (each value row (write-scalar out value)))
+    (each value row
+      (if (struct? value) (vectors/write out value) (write-scalar out value))))
   (string out))
 
 (defn import-fixtures
@@ -248,8 +321,13 @@
   (defn read-word []
     (def start (take-bytes 8))
     (buffer/slice bytes start pos))
-  (defn read-scalar []
+  (def version (in bytes (take-bytes 1)))
+  (assert (or (= version 1) (= version 2)) "unsupported fixture version")
+  (def charge (fixtures-data/budget))
+  (defn read-value [allow-vector?]
     (def tag (in bytes (take-bytes 1)))
+    (when (and allow-vector? (>= tag 9))
+      (break (charge (vectors/read-snapshot tag bytes read-u32 take-bytes))))
     (case tag
       0 nil
       1 false
@@ -268,8 +346,7 @@
         (def start (take-bytes (read-u32)))
         (def text (string/slice bytes start pos))
         (case tag 4 text 5 (keyword text) 6 (symbol text)))))
-  (assert (= fixture-version (in bytes (take-bytes 1))) "unsupported fixture version")
-  (def id (read-scalar))
+  (def id (read-value false))
   (assert (contract-id? id) "invalid fixture contract ID")
   (def seed (read-u32))
   (def arity (read-u32))
@@ -279,14 +356,15 @@
   (def rows @[])
   (repeat row-count
     (def row @[])
-    (repeat arity (array/push row (read-scalar)))
+    (repeat arity (array/push row (read-value (= version 2))))
     (array/push rows (tuple/brackets (splice row))))
   (assert (= pos limit) "trailing fixture data")
-  {:version fixture-version :contract-id id :seed seed :arity arity :rows (tuple/slice rows)})
+  (assert (= version (fixtures-data/version rows)) "fixture version does not match payload")
+  {:version version :contract-id id :seed seed :arity arity :rows (tuple/slice rows)})
 
 (defn- row-admission [requires row]
   (try
-    (if (or (nil? requires) (requires row)) :accepted :skipped)
+    (if (or (nil? requires) (requires (fixtures-data/fresh row))) :accepted :skipped)
     ([e] {:reason :exception :phase :requires :args row :error e})))
 
 (defn- same-failure? [original candidate]
@@ -350,10 +428,10 @@
   (assert (= (cases :arity) (s/argument-count args))
     "fixture arity does not match argument Spec")
   (def rows (cases :rows))
-  (each row rows (s/assert args row))
-  (defn run-row [row] (row-failure f row ret property reference (or compare deep=)))
+  (each row rows (s/assert args (fixtures-data/fresh row)))
+  (defn run-row [row] (row-failure f row ret property reference (or compare deep=) true))
   (defn probe [row]
-    (when (and (try (s/valid? args row) ([_] false))
+    (when (and (try (s/valid? args (fixtures-data/fresh row)) ([_] false))
                (= :accepted (row-admission requires row)))
       (run-row row)))
   (var visited 0)
@@ -371,11 +449,12 @@
   (def trial (when failure (- visited 1)))
   (def [smallest attempts]
     (if (and failure (not= :requires (failure :phase)))
-      (shrink-failure failure probe budget)
+      (shrink-failure failure probe (fixtures-data/shrink-limit (failure :args) budget))
       [failure 0]))
   (def counterexample
     (when failure
-      (assoc cases :rows (tuple/slice [(smallest :args)]))))
+      (def saved (tuple/slice [(smallest :args)]))
+      (assoc cases :rows saved :version (fixtures-data/version saved))))
   (when (and (nil? failure) (zero? tested))
     (set failure {:reason :no-accepted-tests}))
   {:pass? (nil? failure) :contract-id contract-id :seed (cases :seed)
@@ -385,7 +464,7 @@
 
 (defn verify
   ```
-  Check a trusted, terminating function's s/fdef using scalar fixtures.
+   Check a trusted, terminating function's s/fdef using immutable fixtures.
   Pass :contract-id to keep replayable failures. :cases accepts previously
   generated fixtures and always requires an explicit matching :contract-id.
   Evidence describes executed tests only. Enumeration covers the generator's

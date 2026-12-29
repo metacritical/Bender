@@ -1,4 +1,5 @@
 /* AI-authored exact-source experimental inline8 lifecycle contract tests. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>

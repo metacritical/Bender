@@ -292,6 +292,28 @@
        ["wpo-machine-strips-1ba4f6a5d.json" "bench/results/wpo-machine-strips-1ba4f6a5d.json"]
        ["wpo-machine-large-a3d67422b.json" "bench/results/wpo-machine-large-a3d67422b.json"]
        ["wpo-spec-11436494b.csv" "bench/results/wpo-spec-11436494b.csv"]
+       ["wpo-storage-18a9db162.csv" "bench/results/wpo-storage-18a9db162.csv"]
+       ["wpo-results-66680aa1b.csv" "bench/results/wpo-results-66680aa1b.csv"]
+       ["wpo-variants-5a838bc32.csv" "bench/results/wpo-variants-5a838bc32.csv"]
+       ["wpo-layout-650d0849f.csv" "bench/results/wpo-layout-650d0849f.csv"]
+       ["wpo-local-507d264e5.csv" "bench/results/wpo-local-507d264e5.csv"]
+       ["wpo-poll-a585943dc.csv" "bench/results/wpo-poll-a585943dc.csv"]
+       ["wpo-inline-poll-34991176e.csv" "bench/results/wpo-inline-poll-34991176e.csv"]
+       ["wpo-multi-header-03a7660ae.csv" "bench/results/wpo-multi-header-03a7660ae.csv"]
+       ["wpo-finite-index-c608d07d7.csv" "bench/results/wpo-finite-index-c608d07d7.csv"]
+       ["wpo-chain-c608d07d7.csv" "bench/results/wpo-chain-c608d07d7.csv"]
+       ["wpo-forward-ce360f5d2.csv" "bench/results/wpo-forward-ce360f5d2.csv"]
+       ["wpo-modes-28ca40431.csv" "bench/results/wpo-modes-28ca40431.csv"]
+       ["wpo-mixed-28ca40431.csv" "bench/results/wpo-mixed-28ca40431.csv"]
+       ["wpo-induction-41dc33f94.csv" "bench/results/wpo-induction-41dc33f94.csv"]
+       ["wpo-nested-02924f508.csv" "bench/results/wpo-nested-02924f508.csv"]
+       ["wpo-shadow-41e315a7c.csv" "bench/results/wpo-shadow-41e315a7c.csv"]
+       ["wpo-names-e96d7a343.csv" "bench/results/wpo-names-e96d7a343.csv"]
+       ["wpo-name-layouts-bfd95e9c4.csv" "bench/results/wpo-name-layouts-bfd95e9c4.csv"]
+       ["wpo-admission-745abeba4.csv" "bench/results/wpo-admission-745abeba4.csv"]
+       ["wpo-copy-control-b7c337200.csv" "bench/results/wpo-copy-control-b7c337200.csv"]
+       ["wpo-copy-b7c337200.csv" "bench/results/wpo-copy-b7c337200.csv"]
+       ["wpo-reuse-ed247de2e.csv" "bench/results/wpo-reuse-ed247de2e.csv"]
        ["wpo-feedback-561871994.json" "bench/results/wpo-feedback-561871994.json"]
        ["wpo-machine-a139dc9ef.csv" "bench/results/wpo-machine-a139dc9ef.csv"]
        ["wpo-machine-bd587c65c.csv" "bench/results/wpo-machine-bd587c65c.csv"]
@@ -326,6 +348,28 @@
               "id=\"machine-strips-and-helpers-on-applications\"" "href=\"wpo-machine-strips-1ba4f6a5d.json\""
               "href=\"wpo-machine-large-a3d67422b.json\"" "2,359,296"
               "href=\"wpo-spec-11436494b.csv\"" "id=\"spec-and-vector-layouts\""
+              "href=\"wpo-storage-18a9db162.csv\"" "id=\"guarded-vector-reads-and-table-updates\"" "21,991"
+              "href=\"wpo-results-66680aa1b.csv\"" "id=\"guarded-return-predictions\"" "200,001"
+              "href=\"wpo-variants-5a838bc32.csv\"" "id=\"alternate-receiver-layouts\"" "22.41"
+              "href=\"wpo-layout-650d0849f.csv\"" "id=\"reusing-checks-and-vector-reads\"" "10.2070"
+              "href=\"wpo-local-507d264e5.csv\"" "id=\"keeping-loop-slots-in-c-locals\"" "7.8825"
+              "href=\"wpo-poll-a585943dc.csv\"" "id=\"scheduler-checks-in-array-loops\"" "7.7390"
+              "href=\"wpo-inline-poll-34991176e.csv\"" "7.8475"
+              "href=\"wpo-multi-header-03a7660ae.csv\"" "id=\"eliminating-arrays-across-nested-loops\"" "7.7355"
+              "href=\"wpo-finite-index-c608d07d7.csv\"" "id=\"proving-alternating-indices\"" "11.0935"
+              "href=\"wpo-chain-c608d07d7.csv\"" "id=\"arithmetic-after-two-vm-calls\"" "26.398"
+              "href=\"wpo-forward-ce360f5d2.csv\"" "117.83"
+              "href=\"wpo-reuse-ed247de2e.csv\"" "708.33"
+              "href=\"wpo-modes-28ca40431.csv\"" "id=\"vm-and-native-feedback-on-held-out-inputs\"" "278.04"
+              "href=\"wpo-mixed-28ca40431.csv\"" "2,015,625"
+              "href=\"wpo-induction-41dc33f94.csv\"" "id=\"signed-vector-induction\"" "70,567"
+              "href=\"wpo-nested-02924f508.csv\"" "142,440"
+              "href=\"wpo-shadow-41e315a7c.csv\"" "18,508" "543.94"
+              "href=\"wpo-names-e96d7a343.csv\"" "id=\"named-argument-and-result-predictions\"" "2,000,001"
+              "href=\"wpo-name-layouts-bfd95e9c4.csv\"" "id=\"layout-selection-with-named-predictions\"" "10.39"
+              "href=\"wpo-admission-745abeba4.csv\"" "id=\"filtering-unsupported-jit-loops\"" "440.73"
+              "href=\"wpo-copy-control-b7c337200.csv\"" "id=\"counted-array-copies-in-the-jit\""
+              "href=\"wpo-copy-b7c337200.csv\"" "2,902,785" "383.34"
               "id=\"stage-1-held-out-feedback-follow-up\"" "href=\"wpo-feedback-561871994.json\""
               "href=\"wpo-physical-4ea9afbe2.csv\""
               "href=\"wpo-machine-bd587c65c.csv\""

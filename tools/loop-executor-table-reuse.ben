@@ -1,0 +1,136 @@
+# AI-authored: reuse a boxed string GET's own-table probe at a later PUT.
+# The boxed loop and light-frame emitters share this plan. Receiver and key
+# slots cannot change, and every surviving path between the two PCs stays
+# inside callback-free, non-allocating operations with no backedge poll.
+# Numeric type refusals exit before executing any overload; the C local
+# dies on exit, and a later native entry at PUT starts with a null bucket.
+
+(import ./loop-executor-plan :as boxed)
+(import ./bytecode-compat :as compat)
+
+(def- slot-writes
+  '{movn true ldi true ldc true ldn true ldt true ldf true})
+
+(defn- jump-delta [row]
+  (if (= 'jmp (row 0)) (row 1)
+    (if (boxed/branches (row 0)) (row 2))))
+
+(defn- jump-edges [bc]
+  (def edges @[])
+  (each pc (range (length bc))
+    (when-let [delta (jump-delta (bc pc))]
+      (array/push edges [pc (+ pc delta)])))
+  edges)
+
+(defn- outside-entry? [edges start stop]
+  (some (fn [[from to]]
+          (and (< start to) (<= to stop)
+               (or (< from start) (>= from stop))))
+        edges))
+
+(defn- matching-put [bc start ds key-slot]
+  (var furthest start)
+  (var matched nil)
+  (for pc (+ start 1) (- (length bc) 1)
+    (def row (bc pc))
+    (def op (compat/canonical-op (row 0)))
+    (def delta (jump-delta row))
+    (cond
+      (= op 'put)
+      (do (when (and (<= furthest pc) (= ds (row 1)) (= key-slot (row 2)))
+            (set matched pc))
+          (break))
+      delta
+      (if (<= delta 0) (break) (set furthest (max furthest (+ pc delta))))
+      (= op 'noop) nil
+      (or (slot-writes op) (boxed/arithmetic op) (= op 'movf))
+      (let [dst (row (if (= op 'movf) 2 1))]
+        (when (or (= dst ds) (= dst key-slot)) (break)))
+      (break)))
+  matched)
+
+(defn plan [d]
+  (def bc (d :bytecode))
+  (def edges (jump-edges bc))
+  (def reads @{})
+  (def writes @{})
+  (each pc (range (length bc))
+    (def row (bc pc))
+    (when (= 'get (row 0))
+      (def [_ dst ds key-slot] row)
+      (unless (or (= dst ds) (= dst key-slot))
+        (when-let [store (matching-put bc pc ds key-slot)]
+          (unless (outside-entry? edges pc store)
+            (put reads pc true)
+            (put writes store pc))))))
+  (unless (empty? reads) {:reads reads :writes writes}))
+
+(defn- bucket [pc] (string "nx_reuse_bucket_" pc))
+
+(defn- trace [out tier event pc &opt condition receiver]
+  (def message (string "wpo-table-reuse " tier " " event " " pc))
+  (out "#ifdef BENDER_NATIVE_TABLE_REUSE_TEST")
+  (out (if condition (string "if (" condition ") ") "")
+       (if receiver
+         (string "fprintf(stderr, \"" message " %d\\n\", (int) bender_unwrap_table(" receiver ")->capacity);")
+         (string "fputs(\"" message "\\n\", stderr);")))
+  (out "#endif"))
+
+(def- pressure-env "getenv(\"BENDER_NATIVE_TABLE_REUSE_TEST_PRESSURE\")")
+
+(defn locals [out d sites tier &opt resume?]
+  (each pc (sort (keys (sites :reads)))
+    (out "BenderKV *" (bucket pc) " = NULL;"))
+  (when resume?
+    (each pc (sort (keys (sites :writes)))
+      (def lookup ((sites :writes) pc))
+      (def receiver (string "s[" (((d :bytecode) pc) 1) "]"))
+      (trace out tier "resume-empty" pc
+             (string "*pc == d->bytecode + " pc " && !" (bucket lookup)
+                     " && bender_checktype(" receiver ", BENDER_TABLE)")
+             receiver)
+      # A fresh entry at the successor of PUT must see the pressure paid.
+      (trace out tier "gc-paid" pc
+             (string "*pc == d->bytecode + " (+ pc 1) " && " pressure-env " && !bender_native_gc_due()")))))
+
+(defn get-arm [out sites pc dst tier]
+  (when (get (sites :reads) pc)
+    (out "    if (bender_native_table_get_reuse(nxds_, nxkey_, &nxout_, &" (bucket pc) ")) {")
+    (trace out tier "borrowed" pc (bucket pc) "nxds_")
+    (out "      s[" (string dst) "] = nxout_; } else")))
+
+(defn put-arm [out sites pc tier]
+  (when-let [lookup (get (sites :writes) pc)]
+    # Clear the borrowed pointer even if a nil write has to remove the key.
+    # The caller has committed this PUT PC. Keep the original query key for
+    # the two barriers: an equal stored key is not necessarily the same object.
+    (out "  BenderKV *nx_reused_ = " (bucket lookup) "; " (bucket lookup) " = NULL;")
+    (out "  if (nx_reused_ && !bender_checktype(nxval_, BENDER_NIL)) {")
+    # The exit probes expect a replacement distinguishable from the old value.
+    (def before-write "!bender_equals(nx_reused_->value, nxval_)")
+    (out "    if (bender_native_force_deopt) {")
+    (trace out tier "force-exit" pc before-write)
+    (out "      NX_BOUNDARY(" (string pc) "); }")
+    # Inject real pressure only after this PUT has a live bucket. A prior VM
+    # checkpoint would otherwise pay it before the optimization is reached.
+    (out "#ifdef BENDER_NATIVE_TABLE_REUSE_TEST")
+    (out "    if (" pressure-env ") bender_gcpressure((size_t) 1 << 30);")
+    (out "#endif")
+    # JOP_PUT checks GC after its write. When due, give the VM the still
+    # unexecuted PUT, so it owns both the write and the ensuing collection.
+    (out "    if (" (if (= tier "loop") "bender_native_gc_due()" "nf_checkpoint_due(cx)") ") {")
+    (trace out tier "gc-exit" pc before-write)
+    (out "      NX_BOUNDARY(" (string pc) "); }")
+    (out "    bender_native_table_kv_set(bender_unwrap_table(nxds_), nx_reused_, nxkey_, nxval_);")
+    (trace out tier "stored" pc)
+    (out "#ifdef BENDER_NATIVE_TABLE_REUSE_PROBE")
+    (out "    fputs(\"wpo-table-reuse committed\\n\", stderr);")
+    (out "#endif")
+    (out "    goto L" (string (+ pc 1)) ";")
+    (out "  }")))
+
+(defn hooks [d]
+  (when-let [sites (plan d)]
+    {:locals (fn [out &opt resume?] (locals out d sites "light" resume?))
+     :get (fn [out pc dst] (get-arm out sites pc dst "light"))
+     :put (fn [out pc] (put-arm out sites pc "light"))}))

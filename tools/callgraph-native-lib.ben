@@ -22,6 +22,50 @@
 
 (def- fib-frame-source-file (dyn :current-file))
 
+# AI-authored: s/fdef inspects the original function's arity and registers
+# by identity. A Tier-A C wrapper loses both properties. Keep directly
+# named functions and contract callbacks eligible for attached bytecode
+# executors even when candidate inference is off. This syntactic check
+# can only prevent replacement; no import or predicate is evaluated.
+(defn- contract-bindings [forms]
+  (def keep @{})
+  (def aliases @{})
+  (var i 0)
+  (while (< i (length forms))
+    (def form (forms i))
+    (def head (if (tuple? form) (get form 0)))
+    # A custom import prefix can be an arbitrary string. A suffix match
+    # on an unrelated call can only leave that target boxed.
+    (if (if (symbol? head) (string/has-suffix? "fdef" (string head)))
+      (do
+        (def target (get form 1))
+        (if (symbol? target) (put keep (string target) true))
+        (var j 2)
+        (while (< (+ 1 j) (length form))
+          (def callback (form (+ j 1)))
+          (if (if (symbol? callback) (has-value? [:requires :ensures] (form j)))
+            (put keep (string callback) true))
+          (+= j 2))))
+    (when (if (has-value? '[def def- var var- set] head)
+            (if (symbol? (get form 1)) (symbol? (last form))))
+      (def name (string (form 1)))
+      (if (not (aliases name)) (put aliases name @[]))
+      (array/push (aliases name) (string (last form))))
+    (++ i))
+  # Retain all possible targets of a visible alias, including rebinding.
+  # Mark on enqueue so each alias edge is considered at most once.
+  (def work (keys keep))
+  (while (pos? (length work))
+    (def targets (get aliases (array/pop work) []))
+    (var j 0)
+    (while (< j (length targets))
+      (def target (targets j))
+      (unless (keep target)
+        (put keep target true)
+        (array/push work target))
+      (++ j)))
+  keep)
+
 # AI-authored: true when mkimage will keep the boxed original of kernel
 # `id` (a unique top-level defn/defn- of the entry file, renamed per
 # native-dispatch.txt), which a deopt-capable kernel's wrapper needs.
@@ -94,6 +138,7 @@
   (def disp-cand @{})
   (def joint-cand @{})
   (def lib-skips @[])
+  (def contracts (contract-bindings (get unit-raw-forms (get args 0) [])))
   (each id (range (length defs))
     (def info (get defs id))
     (def d (info :d))
@@ -162,6 +207,8 @@
       loops
       (array/push lib-skips [id (string (or (d :name) "?"))
                              "loop requires resumable VM quantum polls"])
+      (contracts (string (d :name)))
+      (array/push lib-skips [id (string (d :name)) "contract registration requires original function identity"])
       concrete
       (put cand id true)
       (do
@@ -471,8 +518,9 @@
         (put recursive-claims id nil)
         (put recursive-ok id true))))
   (timing/finish timings stage-start "native-raw-recursion-plan" (if raw-module (length defs) 0))
+  (def forwarded @{})
   (def executors (emit-executors cout outdir recursive-claims recursive-ok raw-module raw-plans raw-owners timings
-                                (if partition (partition :choose))))
+                                (if partition (partition :choose)) forwarded))
   (set stage-start (timing/start timings))
   # AI-authored: generated native-recursion executors, on by default for
   # native libraries; BENDER_NATIVE_RECURSIVE=0 turns them off (nothing is
@@ -655,7 +703,10 @@
   # Stage 2: publish linked descriptors so the VM's lazy structural
   # attachment can find actual imported/unmarshaled/evaluated functions.
   (each id executors
-    (buffer/push-string cout (string "    bender_native_registry_add(&nx_" id "_code);\n")))
+    (buffer/push-string cout
+      (if (get forwarded id)
+        (string "    bender_native_forward_registry_add(&nx_" id "_forward);\n")
+        (string "    bender_native_registry_add(&nx_" id "_code);\n"))))
   (if fib-frame (buffer/push-string cout ((fib-frame 'publish) :value)) nil)
   (each e recursive-emits (buffer/push-string cout (e :publish)))
   (when (= "1" (os/getenv "BENDER_NATIVE_PRIVATE_CALLS"))

@@ -1,0 +1,31 @@
+# AI-authored: local value numbering must retain reads of mutable storage.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn read-write [v]
+  (put v 0 (+ 1 (in v 0)))
+  (put v 1 (+ 0.25 (in v 0)))
+  (in v 1))
+
+(defn via-alias [v other i]
+  (def old (in v 0))
+  (put other i 7)
+  [old (in v 0)])
+
+(defn via-call [v change]
+  (def old (in v 0))
+  (change v)
+  [old (in v 0)])
+
+(each v [@[0 0] (double-array 2) (float-array 2)]
+  (assert (= 1.25 (read-write v)))
+  (assert (= [1 1] (via-alias v @[0] 0)))
+  (assert (= [1 7] (via-alias v v 0)))
+  (assert (= [7 11] (via-call v (fn [x] (put x 0 11))))))
+
+(defn high-index [v]
+  (def old (in v 255))
+  (put v 255 42)
+  [old (in v 255)])
+(assert (= [0 42] (high-index (array/new-filled 256 0))))
+(end-suite)

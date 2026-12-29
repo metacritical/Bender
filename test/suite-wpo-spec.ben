@@ -1,6 +1,8 @@
 # AI-authored tests: source matches can only nominate guarded paths.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/spec-candidates :as candidates :exit true)
+(import ../tools/native-typed-arrays :as arrays :exit true)
+(import ../tools/native-tvec-decode :as dec :exit true)
 (start-suite)
 
 (def target @{:source "a" :name "kernel" :d (disasm (fn [v i] (in v i)))})
@@ -17,20 +19,330 @@
 (def match2 (prepare (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :f32) (error "no eval")) :ret int?)`)))
 (assert (= :f32-array (get-in match2 [:arrays 0 :hint :params 0])))
 (assert (empty? (get-in match2 [:ranges 0])))
+(def ret-decl `(sp/fdef kernel :args (sp/tuple number? int?) :ret (sp/tvec :f64) :effects [:pure])`)
+(def ret-match (prepare (string forms ret-decl)))
+(assert (= :f64-array (get-in ret-match [:arrays 0 :spec-return])))
+(assert (nil? (get-in ret-match [:arrays 0 :hint])))
+(assert (empty? (ret-match :ranges)))
+(assert (nil? (target :spec-return)))
+
 (each rejected [(string forms decl decl)
-                (string forms decl `(defn kernel [x] x)`)
-                (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :f64)) :ret int?)`)
-                (string forms `(sp/fdef kernel :args (sp/tuple int? (tests/integers 1 0)) :ret int?)`)
-                (string forms `(sp/fdef kernel :args (sp/tuple number? int?) :ret (sp/tvec :f64) :effects [:pure])`)
-                (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :s32) int?) :ret int? :ret number?)`)
-                (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :s64) (tests/integers 0 2147483648)) :ret int?)`)
-                (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :f64) int?) :ret)`)
-                (string forms `(other/fdef kernel :args (sp/tuple (sp/tvec :f64) int?) :ret int?)`)
-                (string `(defn kernel [v i] (in v i))` decl)]
-  (def result (prepare rejected))
-  (assert (empty? (result :ranges)))
-  (assert (= target (get-in result [:arrays 0]))))
+                 (string forms decl `(defn kernel [x] x)`)
+                 (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :f64)) :ret int?)`)
+                 (string forms `(sp/fdef kernel :args (sp/tuple int? (tests/integers 1 0)) :ret int?)`)
+                 (string forms `(sp/fdef kernel :args (sp/tuple number? int?) :ret (sp/tvec :s64))`)
+                 (string forms `(sp/fdef kernel :args (sp/tuple number? int?) :ret (sp/tvec kind))`)
+                 (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :s32) int?) :ret int? :ret number?)`)
+                 (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :s64) (tests/integers 0 2147483648)) :ret int?)`)
+                 (string forms `(sp/fdef kernel :args (sp/tuple (sp/tvec :f64) int?) :ret)`)
+                 (string forms `(other/fdef kernel :args (sp/tuple (sp/tvec :f64) int?) :ret int?)`)
+                 (string `(defn kernel [v i] (in v i))` decl)
+                 (string forms ret-decl decl)
+                 (string forms `(def kernel bogus)` ret-decl)
+                 (string `(def import bogus)` forms ret-decl)
+                 (string forms `(def sp/tvec bogus)` ret-decl)
+                 (string forms `(def sp/fdef bogus)` ret-decl)
+                 (string forms `(import ./sp)` ret-decl)
+                 (string forms `(import some.other.module :prefix "sp/")` ret-decl)
+                 (string forms `(import some.other.module :as sp :exit true)` ret-decl)]
+   (def result (prepare rejected))
+   (assert (empty? (result :ranges)))
+   (assert (= target (get-in result [:arrays 0]))))
 (each rows [@[target target] @[(assoc target :hint {:params [:array :long]})]
-            @[(assoc target :source "other")] @[(assoc target :d (disasm (fn [v &opt i] (in v i))))]]
-  (assert (empty? ((prepare (string forms decl) rows) :ranges))))
+             @[(assoc target :source "other")] @[(assoc target :d (disasm (fn [v &opt i] (in v i))))]]
+   (assert (empty? ((prepare (string forms decl) rows) :ranges)))
+   (assert (nil? (get-in (prepare (string forms ret-decl) rows) [:arrays 0 :spec-return]))))
+
+# Put the caller first so the nomination must travel through the fixed point,
+# into a tail wrapper and then into an ordinary call's destination slot.
+(def caller @{:d (disasm (fn [callee v i] (def x (callee v i)) (in x 0)))})
+(def forward @{:d (disasm (fn [callee v i] (callee v i)))})
+(defn call-row [row op]
+  (def d (row :d))
+  (or (find (fn [r] (= op (r :op))) (map |(dec/decode d $) (range (length (d :bytecode)))))
+      (error (string "expected test bytecode to contain " op))))
+(def call (call-row caller 'call))
+(def tail (call-row forward 'tcall))
+(defn caller-result [analysis]
+  (get-in analysis [0 (+ 1 (call :pc)) ((call :defs) 0)]))
+(defn result-kind [producer &opt unresolved]
+  (def sites [{(call :pc) 1} (if unresolved {} {(tail :pc) 2}) {}])
+  (caller-result (arrays/analyze [caller forward producer] sites [])))
+(def producer (get-in ret-match [:arrays 0]))
+(assert (= :f64 (result-kind producer)))
+(assert (nil? (result-kind target)) "an unannotated opaque return stays unknown")
+(assert (nil? (result-kind producer true)) "unresolved call gets no candidate")
+(assert (= :f32 (result-kind (assoc producer :hint {:returns :f32-array}))))
+(assert (= :f32 (result-kind (assoc producer :d (disasm (fn [v i] v))
+                                           :hint {:params [:f32-array]}))))
+(assert (nil? (result-kind (assoc producer :d (disasm (fn [v i] nil)))))
+  "a known nil return conflicts with every vector kind")
+
+(def constructor @{:d (disasm (fn [n _] (float-array n)))})
+(def constructor-sites [{} {((call-row constructor 'tcall) :pc) "float-array"}])
+(defn constructor-result [row]
+  (caller-result (arrays/analyze [caller row] [{(call :pc) 1} {}] [constructor-sites])))
+(assert (= :f32 (constructor-result (assoc constructor :spec-return :f64-array)))
+  "the resolved tail constructor outranks an incompatible Spec result")
+(assert (nil? (constructor-result constructor)) "the pass-off tail rules are unchanged")
+
+(def nil-leaf @{:d (disasm (fn [_ _] nil))})
+(def nil-sites [{(call :pc) 1} {(tail :pc) 2} {}])
+(assert (nil? (caller-result (arrays/analyze [caller (assoc forward :spec-return :f64-array) nil-leaf]
+                                            nil-sites [])))
+  "known nil travels through a resolved tail call but must not escape as a slot kind")
+
+(defn assembled-row [arity code]
+  {:d (disasm (asm {:arity arity :bytecode code}))})
+
+(def arg-site (assembled-row 2 '[(call1 2 0 1) (ret 2)]))
+(def f64-arg (assoc arg-site :hint {:params [:unknown :f64-array]}))
+(def f32-arg (assoc arg-site :hint {:params [:unknown :f32-array]}))
+(def missing-arg (assembled-row 1 '[(call 1 0) (ret 1)]))
+(def arg-leaf {:d (disasm (fn [&opt x] x))})
+(defn arg-join [a b c]
+  (get-in (arrays/analyze [a b c arg-leaf] [{0 3} {0 3} {0 3} {}] []) [3 0 0]))
+(assert (= :f64 (arg-join f64-arg f64-arg f64-arg)) "unanimous actuals still propagate")
+(assert (nil? (arg-join f64-arg f32-arg f64-arg)) "different actuals cannot become unanimous")
+(assert (nil? (arg-join arg-site f64-arg f64-arg)) "unknown first actual counts at the join")
+(assert (nil? (arg-join f64-arg arg-site f64-arg)) "unknown middle actual cannot erase a vote")
+(assert (nil? (arg-join f64-arg missing-arg f64-arg)) "omitted optional actual also counts")
+(def arg-nomination (assoc arg-leaf :spec-return :f64-array))
+(def arg-sites [{0 3} {0 3} {0 3} {}])
+(assert (nil? (get-in (arrays/analyze [f64-arg f32-arg f64-arg arg-nomination] arg-sites [])
+                     [0 1 2]))
+  "a conflicting actual remains evidence against a Spec result returned through that parameter")
+(assert (nil? (get-in (arrays/analyze [f64-arg missing-arg f64-arg arg-nomination] arg-sites [])
+                     [0 1 2]))
+  "a valid call with an omitted optional actual supplies known nil")
+
+(defn pushed-result [code pc &opt leaf]
+  (def site (assoc (assembled-row 3 code) :hint {:params [:unknown :f32-array]}))
+  (get-in (arrays/analyze [site (or leaf arg-nomination)] [{pc 1} {}] []) [0 (+ pc 1) 3]))
+(assert (= :f64 (pushed-result '[(jmpif 2 3) (push 1) (retn) (call1 3 0 2) (ret 3)] 3))
+  "a push on a path that cannot reach the call is not argument evidence")
+(assert (= :f64 (pushed-result '[(push 1) (mkarr 3) (call1 3 0 2) (ret 3)] 2))
+  "an array constructor consumes the pending push")
+(assert (= :f64 (pushed-result '[(push 1) (mktup 3) (call1 3 0 2) (ret 3)] 2))
+  "a tuple constructor consumes the pending push")
+(assert (= :f64 (pushed-result '[(pusha 2) (call1 3 0 1) (ret 3)] 1))
+  "a fused argument after a spread has no known formal position")
+(assert (nil? (pushed-result '[(push 1) (movn 1 2) (pusha 2) (call 3 0) (ret 3)] 3))
+  "a spread preserves fixed-prefix evidence sampled before the push source was clobbered")
+(def branch-pushes '[(jmpif 2 3) (push 1) (jmp 2) (push 2) (call 3 0) (ret 3)])
+(assert (nil? (pushed-result branch-pushes 4))
+  "distinct push origins retain contrary evidence at the same argument position")
+(assert (nil? (pushed-result branch-pushes 4 arg-leaf))
+  "distinct push origins still prevent ordinary kind agreement")
+(assert (= :f32 (pushed-result branch-pushes 4 (assoc arg-leaf :spec-return :f32-array)))
+  "compatible evidence still permits a Spec result across distinct push origins")
+(assert (= :f32 (pushed-result '[(push 1) (jmp 2) (retn) (call 3 0) (ret 3)] 3))
+  "an agreeing push snapshot survives a jump")
+(def joined-short '[(jmpif 2 3) (push 1) (jmp 2) (push2 2 2) (call 3 0) (ret 3)])
+(def fixed-two-first (assoc arg-nomination :d (disasm (fn [x _] x))))
+(def optional-second-first (assoc arg-nomination :d (disasm (fn [x &opt _] x))))
+(assert (= :f64 (pushed-result joined-short 4 fixed-two-first))
+  "the too-short path cannot supply a contrary first argument")
+(assert (nil? (pushed-result joined-short 4 optional-second-first))
+  "the same first argument vetoes the nomination when the shorter call is valid")
+(assert (nil? (pushed-result joined-short 4
+                             (assoc fixed-two-first :d (assoc (fixed-two-first :d) :max-arity nil))))
+  "incomplete arity metadata cannot discard contrary evidence")
+(def fixed-one-first (assoc arg-nomination :d (disasm (fn [x] x))))
+(assert (= :f64 (pushed-result '[(jmpif 2 3) (push2 1 2) (jmp 2) (push 2) (call 3 0) (ret 3)] 4
+                               fixed-one-first))
+  "the too-long path cannot supply a contrary first argument")
+(assert (= :f64
+           (pushed-result '[(jmpif 2 4) (movn 3 1) (push 2) (jmp 2) (movn 3 2) (call1 3 0 3) (ret 3)] 5
+                          fixed-one-first))
+  "a shared fused call samples the slot from the matching push depth")
+(assert (= :f64
+           (pushed-result '[(jmpif 2 4) (movn 3 1) (push 2) (jmp 2) (movn 3 2) (push 3) (call 3 0) (ret 3)] 6
+                          fixed-one-first))
+  "a shared push samples the slot from the matching push depth")
+(assert (nil? (pushed-result '[(push 1) (push 2) (jmpif 2 -1) (call 3 0) (ret 3)] 3
+                             (assoc arg-nomination :d ((assembled-row 65 '[(ret 0)]) :d))))
+  "depth widening in a push loop preserves an already-positioned contradiction")
+(def second-optional {:d (disasm (fn [_ &opt x] x)) :spec-return :f64-array})
+(assert (nil? (pushed-result '[(call1 3 0 2) (ret 3)] 0 second-optional))
+  "a fused slot argument counts toward arity before an omitted optional slot")
+(assert (nil? (pushed-result '[(push 2) (calli 3 0 7) (ret 3)] 1 second-optional))
+  "calli contributes a known integer in the position after existing pushes")
+(assert (nil? (pushed-result '[(jmpif 2 3) (push 2) (jmp 2) (push 1) (calli 3 0 7) (ret 3)] 4
+                            second-optional))
+  "a fused integer keeps its position after a join with agreeing height")
+(assert (nil? (pushed-result '[(jmpif 2 2) (push 2) (calli 3 0 7) (ret 3)] 2 second-optional))
+  "unequal push depths give the second optional parameter either nil or a fused integer")
+(assert (nil? (pushed-result '[(jmpif 2 2) (push 2) (call1 3 0 2) (ret 3)] 2 second-optional))
+  "an omitted optional slot on the shorter path is still evidence when the longer actual is unknown")
+(assert (nil? (pushed-result '[(jmpif 2 2) (push 2) (push2 2 1) (call 3 0) (ret 3)] 3
+                            (assoc second-optional :d (disasm (fn [_ x &opt _last] x)))))
+  "pushes after a join contribute evidence at every reachable position")
+(def branch-spread '[(jmpif 2 3) (push 2) (jmp 2) (pusha 2) (calli 3 0 7) (ret 3)])
+(assert (nil? (pushed-result branch-spread 4 second-optional))
+  "a spread cannot erase a fused integer positioned on another path")
+(assert (= :f64 (pushed-result branch-spread 4
+                               (assoc second-optional :d (disasm (fn [x &opt _] x)))))
+  "a mixed spread does not supply a fused integer at an unknown position")
+(assert (= :f64 (pushed-result '[(push 2) (calli 3 0 7) (ret 3)] 1
+                              (assoc second-optional :d (disasm (fn [x _] x)))))
+  "the fused integer does not also count as evidence against a previous argument")
+(assert (= :f64 (pushed-result '[(pusha 2) (calli 3 0 7) (ret 3)] 1))
+  "calli does not prove an integer's position or a nil omission after a spread")
+(each leaf [(fn [x & rest] x) (fn [x &keys opts] x)]
+  (assert (= :f64 (pushed-result '[(call1 3 0 2) (ret 3)] 0
+                                {:d (disasm leaf) :spec-return :f64-array}))
+    "a rest or keyword collector does not imply an omitted fixed argument"))
+(def fused-caller
+  (assoc (assembled-row 3 '[(push 1) (call1 3 0 2) (ret 3)])
+         :hint {:params [:unknown :f64-array :f32-array]}))
+(assert (= :f64 (get-in (arrays/analyze [fused-caller (assembled-row 2 '[(ret 0)])]
+                                      [{1 1} {}] [])
+                      [0 2 3]))
+  "a fused call appends its slot after the already pending argument")
+
+(each stale [{:d {:bytecode []}} (assembled-row 0 '[(retn)])]
+  (assert (nil? (get-in (arrays/analyze [f64-arg stale arg-leaf] [{0 2} {0 2} {}] [])
+                       [2 0 0]))
+    "a stale recorded edge must not silently disappear from parameter consensus"))
+(assert (nil? (caller-result (arrays/analyze [caller producer] [{(call :pc) 99} {}]
+                                             [[{(call :pc) "float-array"} {}]])))
+  "an invalid recorded callee ID must not become a return kind or fall back to an extern")
+
+(def mixed-ctor
+  (assembled-row 2 '[(jmpif 0 3) (call1 2 1 0) (jmp 2) (movn 2 1) (movn 3 2) (ret 3)]))
+(defn mixed-ctor-result [kind]
+  (caller-result (arrays/analyze [caller (assoc mixed-ctor :spec-return kind)]
+                                [{(call :pc) 1} {}]
+                                [[{} {1 "float-array"}]])))
+(assert (nil? (mixed-ctor-result :f64-array)) "a contrary constructor survives a join and move")
+(assert (= :f32 (mixed-ctor-result :f32-array)) "a compatible nomination can still cover unknown")
+
+(def nil-or-unknown (assembled-row 1 '[(jmpif 0 2) (retn) (ret 0)]))
+(def call-and-move
+  (assoc (assembled-row 2 '[(call1 2 0 1) (movn 3 2) (ret 3)]) :spec-return :f64-array))
+(def result-sites [{(call :pc) 1} {0 2} {}])
+(assert (nil? (caller-result (arrays/analyze [caller call-and-move nil-or-unknown] result-sites [])))
+  "a callee's known nil path survives an ordinary call and move even without a unanimous return")
+(assert (= :f64 (caller-result (arrays/analyze [caller call-and-move (assembled-row 1 '[(ret 0)])]
+                                             result-sites [])))
+  "a resolved call with an opaque return still permits a guarded candidate")
+
+(when (arrays/hint-kinds :s32-array)
+  (def mixed-reader '[(jmpif 0 3) (ldu 2 0 2) (jmp 2) (movn 2 1) (ret 2)])
+  (def capture-owner-code '[(call1 2 0 1) (clo 3 0) (ret 3)])
+  (defn captured-result [owner-code &opt child-code unrelated]
+    (def owner (disasm (asm {:arity 2 :bytecode owner-code
+                              :defs [{:arity 2 :environments [-1]
+                                      :bytecode (or child-code mixed-reader)}]})))
+    (def reader {:d ((owner :defs) 0) :spec-return :f64-array})
+    (def defs @[caller {:d owner} reader])
+    (when unrelated (array/push defs unrelated))
+    (caller-result (arrays/analyze defs [{(call :pc) 2} {} {}]
+                                  [[{} {0 "float-array"} {}]])))
+  (assert (nil? (captured-result capture-owner-code))
+    "an immutable captured kind survives a join with an opaque return")
+  (assert (= :f64 (captured-result '[(call1 2 0 1) (clo 3 0) (movn 2 1) (ret 3)]))
+    "a later write invalidates evidence from the closure-creation snapshot")
+  (assert (= :f64 (captured-result capture-owner-code
+                                    '[(setu 1 0 2) (ldu 2 0 2) (ret 2)]))
+    "an upvalue write invalidates evidence from the closure-creation snapshot")
+  (def undecodable {:d (assoc (arg-site :d) :environments [-1] :bytecode-words [])})
+  (assert (nil? (captured-result capture-owner-code nil undecodable))
+    "an undecodable capture user cannot suppress capture evidence in another lexical tree")
+  (var child {:arity 2 :environments [0] :bytecode mixed-reader})
+  (for depth 1 35
+    (set child {:arity 2 :environments [(if (= depth 34) -1 0)] :defs [child]
+                :bytecode '[(clo 2 0) (ret 2)]}))
+  (var scope (disasm (asm {:arity 2 :defs [child] :bytecode capture-owner-code})))
+  (def deep-defs @[caller])
+  (while scope
+    (def next-scope (get (scope :defs) 0))
+    (array/push deep-defs (if next-scope {:d scope} {:d scope :spec-return :f64-array}))
+    (set scope next-scope))
+  (assert (nil? (caller-result (arrays/analyze deep-defs [{(call :pc) (- (length deep-defs) 1)}]
+                                              [[{} {0 "float-array"}]])))
+    "known capture evidence survives more than 32 lexical links"))
+
+# The taken arm reaches the same ret only after more than 64 backward edges.
+# The fallthrough's unknown value must not hide that arm's known nil.
+(def delayed-return
+  (assembled-row 2 (array/concat @['(jmpif 0 73) '(ret 1) '(ldn 1) '(jmp -2) '(jmp -2)]
+                                 (array/new-filled 69 '(jmp -1)))))
+(assert (nil? (result-kind (assoc delayed-return :spec-return :f64-array)))
+  "late-arriving reachable evidence cannot be dropped at a local iteration cap")
+
+(def chain-defs @[caller])
+(def chain-sites @[{(call :pc) 1}])
+(def chain-externs @[{}])
+(for i 1 40
+  (array/push chain-defs forward)
+  (array/push chain-sites {(tail :pc) (+ i 1)})
+  (array/push chain-externs {}))
+(array/push chain-defs (assoc constructor :spec-return :f32-array))
+(array/push chain-sites {})
+(array/push chain-externs {((call-row constructor 'tcall) :pc) "float-array"})
+(assert (= :f32 (caller-result (arrays/analyze chain-defs chain-sites [chain-externs])))
+  "still-growing resolved evidence can settle through more than 32 call edges")
+
+(def chain-tail (assembled-row 2 '[(push2 0 1) (tcall 0)]))
+(def chain-move (assembled-row 2 '[(push2 0 1) (call 2 0) (movn 3 2) (ret 3)]))
+(defn check-chain [defs sites]
+  # A fresh ordinary fallback would also suppress a contrary nomination.
+  # Require a separate prediction to survive in this very same analysis.
+  (def probe (length defs))
+  (array/push defs caller producer)
+  (array/push sites {(call :pc) (+ 1 probe)} {})
+  (def kinds (arrays/analyze defs sites []))
+  (assert (= :f64 (get-in kinds [probe (+ 1 (call :pc)) ((call :defs) 0)])))
+  (caller-result kinds))
+(def arg-chain @[caller (assoc chain-tail :hint {:params [:unknown :f32-array]})])
+(def arg-edges @[{(call :pc) 1} {1 2}])
+(for i 2 41
+  (array/push arg-chain chain-tail)
+  (array/push arg-edges {1 (+ i 1)}))
+(array/push arg-chain (assembled-row 2 '[(ret 1)]))
+(array/push arg-edges {})
+(assert (= :f32 (check-chain arg-chain arg-edges))
+        "parameter evidence can grow for more than 32 rounds while unrelated nominations survive")
+(defn reverse-chain-result [leaf &opt first-nomination]
+  (def defs @[caller])
+  (def sites @[{(call :pc) 1}])
+  (for id 1 81
+    (def wrapper (if (even? id) chain-move chain-tail))
+    (array/push defs (if (and first-nomination (= id 1))
+                      (assoc wrapper :spec-return first-nomination)
+                      wrapper))
+    (array/push sites {1 (+ id 1)}))
+  (array/push defs leaf)
+  (array/push sites {})
+  (check-chain defs sites))
+(def opaque-leaf (assembled-row 2 '[(ret 1)]))
+(assert (= :f64 (reverse-chain-result (assoc opaque-leaf :spec-return :f64-array)))
+  "a leaf nomination travels through more than 64 caller-first wrapper edges without other kind evidence")
+(assert (nil? (reverse-chain-result opaque-leaf))
+  "the same chain stays unknown without a nomination")
+(assert (= :f64 (reverse-chain-result opaque-leaf :f64-array))
+  "the first wrapper can nominate a kind when the chain supplies no evidence")
+(assert (nil? (reverse-chain-result (assembled-row 2 '[(jmpif 0 2) (retn) (ret 1)]) :f64-array))
+  "known nil on one path travels through the long chain and vetoes the first wrapper's nomination")
+
+(when (arrays/hint-kinds :s32-array)
+  # An opaque base return makes each candidate alternate with the absence
+  # of a candidate at the next member of this three-kind tail-call cycle.
+  (def recursive @{:d (disasm (fn [next again value] (if again (next next false value) value)))})
+  (def recur-pc ((call-row recursive 'tcall) :pc))
+  (def stable (assoc target :hint {:params [:f32-array]}))
+  (def ordinary [caller caller caller recursive recursive recursive stable caller target])
+  (def speculative [caller caller caller
+                    (assoc recursive :spec-return :f64-array)
+                    (assoc recursive :spec-return :f32-array)
+                    (assoc recursive :spec-return :s32-array)
+                    stable caller producer])
+  (def cycle-sites [{(call :pc) 3} {(call :pc) 4} {(call :pc) 5}
+                    {recur-pc 4} {recur-pc 5} {recur-pc 3} {} {(call :pc) 8} {}])
+  (def baseline (arrays/analyze ordinary cycle-sites []))
+  (assert (= :f32 (get-in baseline [6 0 0])))
+  (assert (deep= baseline (arrays/analyze speculative cycle-sites []))
+    "an iteration cap publishes fresh ordinary inference, including on the independent acyclic edge"))
 (end-suite)

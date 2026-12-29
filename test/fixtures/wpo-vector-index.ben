@@ -1,0 +1,54 @@
+# AI-authored: repeated dynamic vector reads and writes, including both
+# array-call charges, aliases and a short second receiver after a store.
+(import bender.clj.spec :as s)
+
+(defn touch64! [left right key n]
+  (var i 0)
+  (while (< i n)
+    (put left key (+ (left key) 1))
+    (put right key (+ (right key) 2))
+    (++ i))
+  key)
+(s/fdef touch64! :args (s/tuple (s/tvec :f64) (s/tvec :f64) number? number?) :ret number?)
+
+(defn copy32! [dst src start n]
+  (var i 0)
+  (var result -0.0)
+  (while (< i n)
+    (def key (band (+ i start) 3))
+    (put dst key (src key))
+    (set result (get dst key))
+    (++ i))
+  result)
+(s/fdef copy32! :args (s/tuple (s/tvec :f32) (s/tvec :f32) number? number?) :ret number?)
+
+(defn bits [v] (print (string/format "%q" (string (tvec/to-buffer v)))))
+(def shared (double-array [-0.0 1 2 3]))
+(def key (touch64! shared shared -0.0 9))
+(assert (= (- math/inf) (/ 1 key)))
+(assert (= 27 (get shared 0)))
+(bits shared)
+
+(def short (double-array 1))
+(assert (not (first (protect (touch64! shared short 2 5)))))
+(assert (= 3 (get shared 2)))
+(bits shared)
+(each bad [-1 0.5 4 math/inf]
+  (assert (not (first (protect (touch64! shared shared bad 1))))))
+(assert (= 0.5 (touch64! shared shared 0.5 0)))
+
+# A same-shape plain array must take a valid boxed path even when the
+# compiler expected an f64 receiver. Touch the two receiver slots in order.
+(def boxed @[1 2 3 4])
+(touch64! boxed boxed 1 2)
+(assert (deep= @[1 8 3 4] boxed))
+
+(def source (float-array [-0.0 1 math/inf (- math/inf)]))
+(def target (float-array 4))
+(copy32! target source 1 12)
+(bits target)
+(assert (= (- math/inf) (/ 1 (get target 0))))
+(copy32! source source 3 19)
+(bits source)
+(assert (not (first (protect (copy32! (float-array 1) source 1 1)))))
+(print "vector index ok")

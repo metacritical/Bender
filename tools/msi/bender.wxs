@@ -165,6 +165,12 @@
             <Component Directory="TesterDir">
                 <File Source="lib\bender\spec\tester.ben" KeyPath="yes"/>
             </Component>
+            <Component Directory="TesterDir">
+                <File Source="lib\bender\spec\fixture-rows.ben" KeyPath="yes"/>
+            </Component>
+            <Component Directory="TesterDir">
+                <File Source="lib\bender\spec\vector-fixtures.ben" KeyPath="yes"/>
+            </Component>
             <Component Directory="CljModulesDir">
                 <File Source="lib\bender\clj\spec.ben" KeyPath="yes"/>
             </Component>

@@ -1,0 +1,98 @@
+# AI-authored table probe reuse fixture: dynamic keys and receivers, no
+# optimization annotations. Both the VM and linked images use these cases.
+(defn bump! [table key n]
+  (var i 0)
+  (while (< i n)
+    (put table key (+ (get table key 0) 1))
+    (++ i))
+  (get table key))
+
+(defn replace-one! [table key value]
+  (def previous (get table key))
+  (put table key value)
+  previous)
+
+(defn replace! [table key value n]
+  (var previous nil)
+  (var i 0)
+  (while (< i n)
+    (set previous (replace-one! table key value))
+    (++ i))
+  previous)
+
+(defn install-value! [table key]
+  (def value @["new" @{:child 19}])
+  (assert (= false ((debug/page-info value) :old-object)))
+  (assert (= false (replace! table key value 1)))
+  nil)
+
+(defn run [mode]
+  # Equal to the stored key by content, but independently allocated.
+  (def key (string/slice "<counter>" 1 -2))
+  (case mode
+    "hit"
+    (assert (= 42 (bump! @{"counter" 10} key 32)))
+
+    "loop-once"
+    (assert (= 11 (bump! @{"counter" 10} key 1)))
+
+    "light-once"
+    (do
+      (def t @{"counter" false})
+      (assert (= false (replace! t key true 1)))
+      (assert (= true (get t key))))
+
+    "barrier"
+    (do
+      (def old @{"counter" false})
+      (gccollect)
+      (assert ((debug/page-info old) :old-object))
+      (def majors ((gcstats) :majors))
+      (install-value! old key)
+      # Only the old holder can reach the young value after the helper returns.
+      (debug/collect-fiber (fiber/current))
+      (debug/collect-fiber (fiber/current))
+      (assert (= majors ((gcstats) :majors)) "the barrier must survive two minors without a major")
+      (assert (deep= (get old key) @["new" @{:child 19}])))
+
+    "fallback"
+    (do
+      (def missing @{})
+      (assert (= 1 (bump! missing key 1)))
+      (assert (= 1 (replace! missing key nil 1)))
+      (assert (zero? (length missing)))
+
+      (def proto @{"counter" 12})
+      (def child (table/setproto @{} proto))
+      (assert (= 16 (bump! child key 4)))
+      (assert (= 12 (get proto key)))
+
+      (def weak (table/weak-keys 4))
+      (put weak key 20)
+      (assert (= 24 (bump! weak key 4)))
+      (assert (= 4 (bump! @[0] 0 4)))
+      (assert (= 4 (bump! @{:counter 0} :counter 4)))
+      (def bad @{"counter" "bad"})
+      (assert (not (first (protect (bump! bad key 1)))))
+      (assert (= "bad" (get bad key))))
+
+    "callback"
+    (do
+      (def t (table/new 1))
+      (var called 0)
+      (put t key @{:+ (fn [_ n]
+                         (++ called)
+                         (put t key nil)
+                         # This many inserts into a one-entry table force rehash.
+                         (for i 0 32 (put t i i))
+                         (gccollect)
+                         (eprint "wpo-table-reuse callback-rehashed")
+                         (+ 20 n))})
+      (assert (= 21 (bump! t key 1)))
+      (assert (= 1 called))
+      (assert (= 33 (length t))))
+
+    (error "unknown table-reuse mode"))
+  (print mode " ok"))
+
+(os/exit (do (run (get (dyn :args) 1)) 0))

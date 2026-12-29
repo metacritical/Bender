@@ -13,4 +13,10 @@
 (def parsed (s/conform :demo/args input))
 (assert (= parsed {:name 'bender :amount 6}))
 (assert (deep= (s/unform :demo/args parsed) input))
+(def vector-args (s/tuple (s/tvec :f64)))
+(def vectors (t/fixtures vector-args :contract-id :installed/v1))
+(def restored (t/import-fixtures (t/export-fixtures vectors)))
+(def checked (t/replay length vector-args restored :contract-id :installed/v1
+                       :property (fn [[v] n] (= n (tvec/length v)))))
+(assert (and (checked :pass?) (= 4 (checked :tested))))
 (print "spec namespace: ok")

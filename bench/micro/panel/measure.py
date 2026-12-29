@@ -26,6 +26,8 @@ def run_once(cmd, env, spin_bin, cwd=None, timeout=600):
     prints) without a wrapper process; /usr/bin/time is SIP-protected on macOS and strips
     DYLD_* variables, which some ports (LuaJIT FFI) need.
     """
+    if not hasattr(os, 'wait4'):
+        raise OSError('live panel measurement requires POSIX wait4 for child peak RSS')
     spin(spin_bin)
     e = dict(os.environ)
     e.update(SINGLE_THREAD_ENV)

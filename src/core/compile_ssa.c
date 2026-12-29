@@ -263,23 +263,65 @@ BENDERC_PRIVATE int32_t benderc_ssa_pair(BenderCompiler *c, const BenderSlot *ar
     });
 }
 
+static int ssa_prove_pair_origins(const BenderSsaFunction *fn, int32_t root) {
+    /* Edges decrease in ID, so one backward scan visits shared origins
+     * once. Keep the work set small on recursive compiler stacks. */
+    uint8_t needed[(SSA_MAX_FUNCTION_VALUES + 7) / 8] = {0};
+    needed[(root - 1) / 8] = (uint8_t)(1u << ((root - 1) % 8));
+    for (int32_t handle = root; handle > 0; --handle) {
+        if (!(needed[(handle - 1) / 8] & (1u << ((handle - 1) % 8)))) continue;
+        const SsaValue *value = fn->values + handle - 1;
+        int operands;
+        switch (value->op) {
+            case SSA_PAIR: continue;
+            case SSA_BIND: case SSA_READ: case SSA_MOVE:
+                operands = 1;
+                break;
+            case SSA_PHI:
+                /* Branch joins are emitted after both predecessor blocks.
+                 * A loop header is reserved before its latch exists. */
+                if (value->preds[0] < 0 || value->preds[0] >= value->block ||
+                        value->preds[1] < 0 || value->preds[1] >= value->block ||
+                        value->preds[0] == value->preds[1]) return 0;
+                operands = 2;
+                break;
+            default: return 0;
+        }
+        for (int i = 0; i < operands; i++) {
+            int32_t input = value->operands.args[i];
+            if (input <= 0 || input >= handle) return 0;
+            needed[(input - 1) / 8] |= (uint8_t)(1u << ((input - 1) % 8));
+        }
+    }
+    return 1;
+}
+
 static int32_t ssa_pair_get(BenderCompiler *c, const BenderSsaFunction *fn, const BenderSlot *args) {
     if (!args[1].ssa_value || !(args[1].flags & BENDER_SLOT_CONSTANT) ||
             !bender_checktype(args[1].constant, BENDER_NUMBER)) return 0;
     double index = bender_unwrap_number(args[1].constant);
     if (index != 0 && index != 1) return 0;
-    /* Built-in get and in agree for these two fields of a proven pair. */
-    for (int32_t handle = args[0].ssa_value; handle > 0;) {
+    /* Keep the single-origin fast path for direct pairs and lexical reads.
+     * The call compiler has checked deferred mutable slots. */
+    int32_t handle = args[0].ssa_value;
+    if (handle <= 0 || handle > bender_v_count(fn->values)) return 0;
+    for (;;) {
         const SsaValue *value = fn->values + handle - 1;
-        if (value->op == SSA_PAIR)
-            return benderc_ssa_emit(c, (SsaValue){
-                .op = SSA_PAIR_GET, .type = SSA_ANY, .operands.args = {args[0].ssa_value},
-                .index = (int32_t)index
-            });
-        if (value->op != SSA_BIND && value->op != SSA_READ) break;
-        handle = value->operands.args[0];
+        if (value->op == SSA_PAIR) break;
+        if (value->op == SSA_PHI || value->op == SSA_MOVE) {
+            if (!ssa_prove_pair_origins(fn, handle)) return 0;
+            break;
+        }
+        if (value->op != SSA_BIND && value->op != SSA_READ) return 0;
+        int32_t input = value->operands.args[0];
+        if (input <= 0 || input >= handle) return 0;
+        handle = input;
     }
-    return 0;
+    /* Built-in get and in agree for these two fields of a proven pair. */
+    return benderc_ssa_emit(c, (SsaValue){
+        .op = SSA_PAIR_GET, .type = SSA_ANY, .operands.args = {args[0].ssa_value},
+        .index = (int32_t)index
+    });
 }
 
 BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, const BenderSlot *args) {

@@ -1,4 +1,5 @@
 /* AI-authored step-2 fixture. Expected edges belong to the fixture, not replay. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include "../../build/c/bender.c"
 static Bender value;

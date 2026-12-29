@@ -17,6 +17,7 @@
  * Objects are live on the root fiber, in a suspended fiber, and dead in the
  * GC quarantine at teardown; rooted threaded channels (registry teardown:
  * gcperthread + decref + gc) must also finalize exactly once in every mode. Run with BENDER_LANES=0 for determinism. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>

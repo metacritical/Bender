@@ -1,0 +1,36 @@
+# AI-authored differential from real capture through the shared storage cut.
+(import ../tools/wpo/early-optimize :as optimizer)
+(import ../tools/wpo/early-machine-region :as region)
+(import ../tools/wpo/early-machine-c :as c)
+
+(def source `(fn [flag]
+  (def p (if flag [(* -1 0) (/ 1 3)] [(* 1 0) (* 3 7)]))
+  (* (get p 0) (in p 1)))`)
+
+(defn emit []
+  (def env (make-env))
+  (put env :wpo-ssa @[])
+  (def thunk (compile (first (parse-all source)) env "machine-emission.ben"))
+  (assert (function? thunk))
+  (def batch (env :wpo-ssa))
+  (def option "BENDER_WPO_PAIR_JOINS")
+  (def previous (os/getenv option))
+  (defer (os/setenv option previous)
+    (os/setenv option "0")
+    (assert (= 0 ((optimizer/optimize batch 0) :pairs)))
+    (os/setenv option "1")
+    (def result (optimizer/optimize batch 0))
+    (assert (result :ok) (result :reason))
+    (assert (= 2 (result :pairs)))
+    (def leaf (get-in result [:batch 1]))
+    (def phis (filter |(= :phi ($ :op)) (leaf :values)))
+    (assert (= 2 (length phis)))
+    (def lowered (region/lower-guarded [leaf] [0] [] {}))
+    (assert (lowered :ok) (lowered :reason))
+    (each row phis
+      (assert (= :number (get-in lowered [:selection :storage [0] (row :id)]))))
+    (def code (c/emit lowered [0] "bender_ssa_machine_pair_join"))
+    (assert (code :ok) (code :reason))
+    (assert (= [:boxed] (code :args)))
+    (assert (empty? (code :sites)))
+    code))

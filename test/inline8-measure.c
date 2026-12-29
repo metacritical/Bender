@@ -1,6 +1,7 @@
 /* AI-authored bounded disposable request/GC/slab witness; single VM, no timing.
  * Instrumented generated source sets count scope ONLY around actual array
  * payload allocation/free expressions. No pointer registry or allocator policy. */
+#include "../src/core/bender-features.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

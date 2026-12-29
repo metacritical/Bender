@@ -1,0 +1,191 @@
+# AI-authored regressions for opt-in scalar replacement of captured pair joins.
+(import ./helper :prefix "" :exit true)
+(import ./wpo-early-oracle :as oracle)
+(import ../tools/wpo/early-inference :as inference)
+(import ../tools/wpo/early-pair :as pair)
+(import ../tools/wpo/early-verify :as verifier)
+(start-suite)
+
+(def source "pair-join-fixture.ben")
+(def option "BENDER_WPO_PAIR_JOINS")
+(def path [0])
+
+(defn capture [form]
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def run ((compile form env source)))
+  [run (tuple #@sink)])
+
+(defn sites [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(defn rewrite [batch setting]
+  (def old (os/getenv option))
+  (defer (os/setenv option old)
+    (os/setenv option setting)
+    (def solved (inference/analyze batch))
+    (assert (solved :ok) (describe solved))
+    (def result (pair/rewrite batch solved))
+    (assert (result :ok) (describe result))
+    result))
+
+(defn anchor [row]
+  [(row :block) (row :pc) (row :line) (row :column)])
+
+(def form
+  (parse "(fn [flag]
+    (def p (if flag [(+ 1 2) (* 2 2)] [(+ 4 5) (* 2 3)]))
+    (def alias p)
+    (- (get alias 0) (in p 1)))"))
+(def [run before] (capture form))
+(def original (before 1))
+(assert ((verifier/verify original) :ok) "capture contains a verified pair-valued phi")
+(def [join] (sites original :phi))
+(def pairs (sites original :pair))
+(def gets (sites original :pair-get))
+(assert (= [2 2] [(length pairs) (length gets)]) "two constructors and two projected fields")
+(assert (= (tuple #@(map |($ :id) pairs)) (join :args)) "the original join selects the arm's pair")
+
+(each setting [nil "0" "true"]
+  (def disabled (rewrite before setting))
+  (assert (= {:ok true :batch before :count 0 :recovery []} disabled)
+          "only the exact opt-in value enables the join rewrite"))
+
+(def result (rewrite before "1"))
+(def after (result :batch))
+(def leaf (after 1))
+(def recipes (result :recovery))
+(def phis (sites leaf :phi))
+(assert (= 2 (result :count) (length recipes) (length phis))
+        "one allocation per arm is replaced by one phi per field")
+(assert (and (empty? (sites leaf :pair)) (empty? (sites leaf :pair-get))
+             (empty? (sites leaf :bind)))
+        "aggregate construction and forwarding are gone")
+(assert (= (original :blocks) (leaf :blocks)) "branch and predecessor graph is unchanged")
+(each op [:add :mul]
+  (assert (deep= (map anchor (sites original op)) (map anchor (sites leaf op)))
+          "both arms' element evaluation retains order, blocks and source anchors"))
+(eachp [field phi] phis
+  (assert (= (anchor join) (anchor phi)) "both phi anchors identify the original join")
+  (assert (= (join :preds) (phi :preds)) "both fields keep predecessor order")
+  (assert (= (phi :args) (tuple #@(map |(($ :args) field) recipes)))
+          "each incoming edge supplies the right arm's corresponding field"))
+(each projection gets
+  (def move (find |(= (anchor projection) (anchor $)) (sites leaf :move)))
+  (assert (= [((phis (projection :index)) :id)] (move :args))
+          "each projection anchor reads its own scalar phi"))
+
+(eachp [i recipe] recipes
+  (def constructor (pairs i))
+  (assert (= [path source (constructor :id) (anchor constructor)]
+             [(recipe :path) (recipe :source) (recipe :id) (anchor recipe)])
+          "each recipe identifies its original constructor")
+  (assert (and (struct? recipe) (tuple? (recipe :aliases)) (tuple? (recipe :args))
+               (tuple? (recipe :joins)))
+          "the recovery data is immutable")
+  (assert (= [{:original join :fields (tuple #@(map |($ :id) phis))}] (recipe :joins))
+          "recovery identifies the original phi and its scalar output IDs")
+  (assert (deep= @['p 'alias] (map |($ :name) (filter |(= :bind ($ :op)) (recipe :aliases))))
+          "the original lexical forwarding sites are recorded")
+  (eachp [field arg] (recipe :args)
+    (assert (= (anchor ((original :values) ((constructor :args) field)))
+               (anchor ((leaf :values) arg)))
+            "each constructor's arguments identify its output scalars in construction order")))
+
+(each [flag want] [[true -1] [false 3]]
+  (def captured (oracle/run before path [flag]))
+  (def scalar (oracle/run after path [flag]))
+  (assert (= want (run flag) (captured :result) (scalar :result)) "both arms agree with the VM")
+  (assert (= [1 0] [(captured :pairs) (scalar :pairs)]) "only the selected arm constructed a pair"))
+(assert (deep= (disasm run) (disasm ((compile form (make-env) source)))) "VM bytecode is unchanged")
+(assert (= 0 ((rewrite after "1") :count)) "rewriting a scalar graph again is a no-op")
+
+# Reorder the inputs and their matching predecessor IDs. Definition order
+# alone cannot determine which pair is selected at the join.
+(def swapped-rows (array/slice (original :values)))
+(put swapped-rows (join :id) (assoc join :preds (tuple #@(reverse (join :preds)))
+                                       :args (tuple #@(reverse (join :args)))))
+(def swapped [(before 0) (assoc original :values (tuple #@swapped-rows))])
+(def reordered (rewrite swapped "1"))
+(assert (= 2 (reordered :count)))
+(each [flag want] [[true -1] [false 3]]
+  (assert (= want ((oracle/run (reordered :batch) path [flag]) :result))))
+
+# The semantic verifier permits extension metadata. Without a schema for
+# external value references, renumbering could invalidate that metadata.
+(def annotated [(before 0) (assoc original :external-value (join :id))])
+(assert (= 0 ((rewrite annotated "1") :count)))
+
+(def [nested-run nested-before]
+  (capture '(fn [outer inner]
+              (def p (if outer (if inner [(+ 1 2) 4] [(+ 4 5) 6]) [(+ 7 8) 10]))
+              (get p 0))))
+(def nested-result (rewrite nested-before "1"))
+(def nested-after (nested-result :batch))
+(assert (= 3 (nested-result :count)) "a nested acyclic group replaces all three constructors")
+(assert (= 4 (length (sites (nested-after 1) :phi))) "both nested joins split into two phis")
+(each [outer inner want] [[true true 3] [true false 9] [false false 15]]
+  (assert (= want (nested-run outer inner)
+             ((oracle/run nested-before path [outer inner]) :result)
+             ((oracle/run nested-after path [outer inner]) :result))))
+
+(defn stays [candidate reason]
+  (def [vm batch] (capture candidate))
+  (def graph (batch 1))
+  (assert (and ((verifier/verify graph) :ok)
+               (= 2 (length (sites graph :pair)))
+               (not (empty? (sites graph :phi)))
+               (not (empty? (sites graph :pair-get))))
+          "the rejected candidate is a real captured pair projection across a join")
+  (def result (rewrite batch "1"))
+  (assert (= {:ok true :batch batch :count 0 :recovery []} result) reason)
+  vm)
+
+(def escaped
+  (stays '(fn [flag]
+            (def p (if flag [(+ 1 2) 4] [(+ 4 5) 6]))
+            (get p 0)
+            p)
+         "returning the joined pair requires both allocations"))
+(assert (= [[3 4] [9 6]] [(escaped true) (escaped false)]))
+
+(def unsafe
+  (stays '(fn [flag x]
+            (def p (if flag [(+ 1 2) x] [(+ 4 5) 6]))
+            (get p 0))
+         "an unprojected field of one arm still requires hash-safety"))
+(assert (= [3 9] [(unsafe true :value) (unsafe false :value)]))
+
+(def crossing
+  (stays '(fn [flag]
+            (def checkpoint (fn [] (+ 3 8)))
+            (def p (if flag [(+ 1 2) 4] [(+ 4 5) 6]))
+            (checkpoint)
+            (get p 0))
+         "a live joined pair crossing a known call needs recovery"))
+(assert (= [3 9] [(crossing true) (crossing false)]))
+
+(def loop-run
+  (stays '(fn [flag]
+            (def p (if flag [(+ 1 2) 4] [(+ 4 5) 6]))
+            (var i 0)
+            (while (< i 2) (set i (+ i 1)))
+            (get p 0))
+         "no join rewrite across a feedback edge"))
+(assert (= [3 9] [(loop-run true) (loop-run false)]))
+
+(def [ordinary-run mixed-before]
+  (capture '(fn [flag]
+              (def p (if flag [(+ 1 2) 4] [(+ 4 5) 6]))
+              (def left (get p 0))
+              (+ left (get [(+ 7 8) 10] 0)))))
+(def mixed (rewrite mixed-before "1"))
+(assert (= 1 (mixed :count)) "a distinct single-origin candidate still takes the ordinary path")
+(assert (and (= 2 (length (sites (get-in mixed [:batch 1]) :pair)))
+             (nil? (get-in mixed [:recovery 0 :joins])))
+        "ordinary and joined plans never claim overlapping graph identities")
+(each [flag want] [[true 18] [false 24]]
+  (assert (= want (ordinary-run flag) ((oracle/run (mixed :batch) path [flag]) :result))))
+
+(end-suite)

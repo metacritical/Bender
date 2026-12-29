@@ -1,0 +1,87 @@
+# AI-authored linked regression. The callers create one fresh local closure;
+# their invocations below are ordinary calls whose results are still needed.
+(defn forward-arithmetic [left right flag]
+  ((fn arithmetic-child [flag x y repeated]
+     (if flag (- (* x repeated) y) (- y (+ x repeated))))
+   flag right left right))
+
+(defn forward-loop [start stop]
+  ((fn loop-child [stop total]
+     (var i 0)
+     (var result total)
+     (while (< i stop)
+       (set result (+ result i))
+       (set i (+ i 1)))
+     result)
+   stop start))
+
+# The peer is created outside the image's eager registration path. Its caller
+# words match forward-loop; the registry has to use the different child body.
+(defn make-forward-peer []
+  (fn forward-peer [start stop]
+    ((fn peer-child [stop total] (+ total stop)) stop start)))
+(def peer (make-forward-peer))
+
+# A second lazy caller with identical parent and child words must share
+# the peer descriptor despite its different source names.
+(defn make-forward-peer-twin []
+  (fn forward-peer-twin [start stop]
+    ((fn peer-twin-child [stop total] (+ total stop)) stop start)))
+(def peer-twin (make-forward-peer-twin))
+
+(defn forward-captured [left right]
+  ((fn captured-child [x] (- x left)) right))
+
+(defn forward-nontail [left right]
+  (+ ((fn nontail-child [x y] (- x y)) right left) 1))
+
+(def mode (get (dyn :args) 1))
+(case mode
+  "repeat"
+  (do
+    (var total 0)
+    (repeat 200000
+      (set total (+ total (forward-arithmetic 3 7 true)))
+      (set total (+ total (peer 8 2))))
+    (print total))
+  "ordinary"
+  (do
+    (gcsetinterval 0)
+    (assert (deep= ((disasm forward-loop) :bytecode-words) ((disasm peer) :bytecode-words)))
+    (assert (deep= ((disasm peer) :bytecode-words) ((disasm peer-twin) :bytecode-words)))
+    (assert (deep= (get-in (disasm peer) [:defs 0 :bytecode-words])
+                   (get-in (disasm peer-twin) [:defs 0 :bytecode-words])))
+    (print (forward-arithmetic 3 7 true))
+    (print (forward-arithmetic 3 7 false))
+    (print (forward-arithmetic 3 7 nil))
+    (print (forward-arithmetic 3 7 @[]))
+    (print (forward-loop 2 5))
+    (print (forward-loop -2 6))
+    (print (string/format "%a" (forward-loop -0.0 0)))
+    (print (peer 8 2))
+    (print (peer-twin 10 3))
+    (print (forward-captured 3 7))
+    (print (forward-nontail 3 7)))
+  "guard"
+  (do
+    (gcsetinterval 0)
+    (def calls @[])
+    (def receiver @{:+ (fn [_ rhs] (array/push calls rhs) 12)})
+    (print (forward-arithmetic 3 receiver false))
+    (print (length calls))
+    (assert (= receiver (calls 0)))
+    # Even a zero-trip loop can carry a boxed value that fails a numeric guard.
+    (print (= receiver (forward-loop receiver 0)))
+    (print (peer receiver 2))
+    (print (peer-twin receiver 4)))
+  "gc"
+  (do
+    (gcsetinterval 1)
+    (var total 0)
+    (repeat 16
+      (def marker @[])
+      (gccollect)
+      (set total (+ total (forward-arithmetic 3 7 marker)))
+      (set total (+ total (forward-loop 2 5))))
+    (print total))
+  (error "expected ordinary, guard, gc or repeat"))

@@ -1,0 +1,24 @@
+# AI-authored: reenter the same header with different layouts and exercise
+# an exit after a completed store, including the ordinary array's growth.
+(defn bump! {:hint {:params [:f32-array]}} [v key n]
+  (var i 0)
+  (while (< i n)
+    (put v 0 (+ 1 (in v 0)))
+    (put v key (+ 0.25 (in v 0)))
+    (++ i))
+  key)
+
+(each v [(double-array [0 0]) @[0 0] (float-array [0 0])
+         (double-array [0 0]) @[0 0] (float-array [0 0])]
+  (assert (= 1 (bump! v 1 100)))
+  (assert (= 100 (in v 0)))
+  (assert (= 100.25 (in v 1)))
+  (assert (= (- math/inf) (/ 1 (bump! v -0.0 1))))
+  (assert (= 101.25 (in v 0)))
+  (assert (not (first (protect (bump! v 0.25 1)))))
+  (assert (= 102.25 (in v 0)))
+  (if (array? v)
+    (do (bump! v 2 1) (assert (= 103.5 (in v 2))))
+    (assert (not (first (protect (bump! v 2 1))))))
+  (assert (= 103.25 (in v 0))))
+(print "alternating layouts ok")

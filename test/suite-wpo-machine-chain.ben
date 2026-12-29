@@ -1,0 +1,333 @@
+# AI-authored offline proof and C-lowering checks. No host C build required.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-machine-chain :as chain)
+(import ../tools/wpo/early-machine-chain-vm :as linked)
+(start-suite)
+
+(def source `
+(fn [x y]
+  (let [middle (fn [a b]
+                 (let [leaf (fn [u v] (* u v))
+                       n (leaf (- a b) (+ b 2))]
+                   (+ n b)))
+        n (middle (+ x 1) y)]
+    (- n x)))
+`)
+
+(defn capture [text]
+  (def env (make-env))
+  (put env :wpo-ssa @[])
+  (def thunk (compile (first (parse-all text)) env "machine-chain.ben"))
+  (assert (function? thunk) (describe thunk))
+  [(array/slice (env :wpo-ssa) 1) (get-in (disasm thunk) [:defs 0])])
+
+(defn checked [result]
+  (assert (result :ok) (result :reason))
+  result)
+
+(defn refused [graph reference &opt reason]
+  (def proof (chain/check graph reference))
+  (assert (not (proof :ok)) (describe proof))
+  (when reason (assert (= reason (proof :reason)) (describe proof)))
+  (assert (= proof (chain/emit graph reference))))
+
+(def [batch reference] (capture source))
+(def paths [[0] [0 0] [0 0 0]])
+(def [root middle leaf] paths)
+(def definitions [reference (get-in reference [:defs 0]) (get-in reference [:defs 0 :defs 0])])
+(def proof (checked (chain/check batch reference)))
+(def emitted (checked (chain/emit batch reference)))
+(def [root-birth root-call middle-birth middle-call] (proof :events))
+(assert (= proof (emitted :proof)))
+(assert (= emitted (chain/emit batch reference)))
+(assert (= paths (proof :paths) (emitted :paths)))
+(assert (= [0 1] (proof :guards)))
+(assert (= 2 (proof :poll-count) (length (emitted :sites))))
+(assert (= 3 (proof :stack-frames)))
+(assert (= (sum (map |($ :slotcount) definitions)) (proof :stack-slots)))
+(assert (= [:closure :call :closure :call] (tuple #@(map |($ :kind) (proof :events)))))
+(assert (= 0 (root-birth :pc) (middle-birth :pc)))
+(assert (not= (root-birth :identity) (middle-birth :identity)))
+
+(eachp [i path] paths
+  (def defn-ref (definitions i))
+  (def recorded (get-in proof [:definitions path]))
+  (assert (= (defn-ref :slotcount) (get-in proof [:slotcounts path]) (recorded :slotcount)))
+  (assert (= (defn-ref :arity) (get-in proof [:arities path])
+             (recorded :arity) (recorded :min-arity) (recorded :max-arity)))
+  (assert (= (defn-ref :flags) (recorded :flags)))
+  (assert (= (tuple/slice (defn-ref :bytecode-words)) (recorded :words)))
+  (assert (= (if (< i 2) [(paths (inc i))] []) (recorded :defs)))
+  (assert (= [:number :number] (get-in emitted [:signatures path :args])))
+  (assert (= :number (get-in emitted [:signatures path :result]))))
+(eachp [i [birth call]] [[root-birth root-call] [middle-birth middle-call]]
+  (def path (paths i))
+  (def target (paths (inc i)))
+  (def code ((definitions i) :bytecode))
+  (assert (= path (birth :path) (call :path)))
+  (assert (= target (birth :target) (call :target)))
+  (assert (= (tuple 'clo (birth :slot) 0) (code (birth :pc))))
+  (assert (= (tuple 'call (call :result-slot) (call :callee-slot)) (code (call :pc))))
+  (assert (= [(call :pc)] (get-in proof [:pcs path (call :id)])))
+  (assert (= [path (call :id) (call :anchor-pc) target] (get-in proof [:claims i])))
+  (assert (= :call (get-in emitted [:sites i :kind])))
+  (each push (call :pushes)
+    (assert (= (tuple 'push2 #@(push :slots)) (code (push :pc))))))
+
+(def frames (get-in emitted [:token-contract :frames]))
+(assert (= [{:owner root :value (root-birth :id) :pc (root-birth :pc) :target middle :index 2}
+            {:owner middle :value (middle-birth :id) :pc (middle-birth :pc) :target leaf :index 3}]
+           (frames root)))
+(assert (= [(assoc (get-in frames [root 1]) :index 2)] (frames middle)))
+(assert (empty? (frames leaf)))
+(assert (= [:number :number :boxed :boxed] (emitted :args)))
+(assert (= "bender_ssa_machine_chain" (emitted :symbol)))
+(assert (= 2 (length (string/find-all "if (!machine_reserve_poll(run))" (emitted :c)))))
+(assert (string/find "if (!machine_fn_1(run, depth + 1" (emitted :c)))
+(assert (string/find "if (!machine_fn_2(run, depth + 1" (emitted :c)))
+
+# Words, not just site PCs, bind the proof to every body.
+(each [old replacement path]
+  [["(- n x)" "(+ n x)" root] ["(+ n b)" "(- n b)" middle] ["(* u v)" "(+ u v)" leaf]]
+  (def [graphs changed] (capture (string/replace old replacement source)))
+  (def changed-proof ((checked (chain/emit graphs changed)) :proof))
+  (each field [:pcs :events :claims]
+    (assert (= (proof field) (changed-proof field))))
+  (assert (not= proof changed-proof))
+  (each member paths
+    (assert (= (not= path member)
+               (= (get-in proof [:definitions member])
+                  (get-in changed-proof [:definitions member])))))
+  (refused batch changed :opcode))
+
+# Make the definitions differ only in constant bits, and ensure prior
+# proofs retain those bits when the caller subsequently edits its array.
+(do
+  (def constants @[-0.0])
+  (def changed (assoc-in reference [:defs 0 :defs 0 :constants] constants))
+  (def before (checked (chain/check batch changed)))
+  (put constants 0 0.0)
+  (def after (checked (chain/check batch changed)))
+  (def location [:definitions leaf :constants 0])
+  (assert (= [:number (string (buffer/push-float64 @"" :le -0.0))] (get-in before location)))
+  (assert (= [:number (string (buffer/push-float64 @"" :le 0.0))] (get-in after location)))
+  (assert (not= before after))
+  (assert (= (get-in before [:definitions leaf :words]) (get-in after [:definitions leaf :words]))))
+
+# Only compiler-shaped structs are allowed. Reject tables, prototypes, cycles, non-data
+# values, fake instruction syntax, and oversized/deep inputs before matching.
+(do
+  (def table-graph (struct/to-table (batch 0)))
+  (def table-ref (struct/to-table reference))
+  (refused [table-graph (batch 1) (batch 2)] reference :chain-snapshot-type)
+  (refused batch table-ref :chain-snapshot-type)
+  (def sparse (table/new 8192))
+  (for i 0 2048 (put sparse i i))
+  (for i 0 2048 (put sparse i nil))
+  (refused batch (assoc reference :symbolmap sparse) :chain-snapshot-type)
+  (refused batch (assoc-in reference [:defs 0] (struct/with-proto (definitions 1)))
+           :chain-snapshot-prototype)
+  (def cyclic-array @[])
+  (array/push cyclic-array cyclic-array)
+  (refused (assoc-in batch [2 :values] cyclic-array) reference :chain-snapshot-cycle)
+  (def cyclic-map @{})
+  (put cyclic-map :defs @[cyclic-map])
+  (refused batch cyclic-map :chain-snapshot-type)
+  (def Abstract (record/define "ChainAbstract" '[defs]))
+  (refused batch (Abstract (reference :defs)) :chain-snapshot-type)
+  (refused batch (assoc-in reference [:defs 0 :bytecode 0] (Abstract [])) :chain-snapshot-type)
+  (refused batch (assoc reference :extra 1) :chain-snapshot-field)
+  (def ins (get-in reference [:bytecode 0]))
+  (each malformed [(tuple/brackets #@ins) (array #@ins)]
+    (refused batch (assoc-in reference [:bytecode 0] malformed) :symbolic-instruction))
+  (refused batch (assoc reference :symbolmap (array/new-filled 65537 nil)) :chain-snapshot-budget)
+  (var deep [])
+  (repeat 24 (set deep [deep]))
+  (refused batch (assoc reference :symbolmap deep) :chain-snapshot-budget)
+  (var shared [0 1])
+  (repeat 16 (set shared [shared shared]))
+  (refused batch (assoc reference :symbolmap shared) :chain-snapshot-budget))
+
+# The outer suffix starts after its own arity, not after the child's. Also
+# admit a birth after a numeric operation rather than assuming it is PC zero.
+(do
+  (def [graphs disassembly] (capture `
+    (fn [x y z]
+      (let [shifted (+ x z)
+            middle (fn [a b]
+                     (let [leaf (fn [u v w] (- (* u v) w))
+                           n (leaf (+ a 1) b a)]
+                       (+ n b)))
+            n (middle shifted y)]
+        (/ n z)))
+  `))
+  (def artifact (checked (chain/emit graphs disassembly)))
+  (assert (= {root 3 middle 2 leaf 3} (get-in artifact [:proof :arities])))
+  (assert (= 1 (get-in artifact [:proof :events 0 :pc])))
+  (assert (= [:number :number :number :boxed :boxed] (artifact :args)))
+  (assert (= [3 4] (tuple #@(map |($ :index) (get-in artifact [:token-contract :frames root])))))
+  (assert (= 2 (get-in artifact [:token-contract :frames middle 0 :index])))
+  (def push-sites (get-in artifact [:proof :events 3 :pushes]))
+  (assert (= [{:pc 2 :slots [3 1 0]}] push-sites))
+  (assert (= '(push3 3 1 0) (get-in disassembly [:defs 0 :bytecode 2])))
+  (def swapped (assoc-in disassembly [:defs 0 :bytecode 2] '(push3 3 0 1)))
+  (refused graphs (assoc-in swapped [:defs 0 :bytecode-words 2] (+ 51 (* 256 3) 16777216))
+           :branch-call-operands))
+
+# Exercise the difference between the anchor (after PUSH) and the real CALL
+# when there is slot materialization in between. Split PUSH2 into separate
+# pushes and clobber the first slot after its contents have been pushed.
+(do
+  (def push (get-in root-call [:pushes 0]))
+  (def pc (push :pc))
+  (def [left right] (push :slots))
+  (def from (root-call :callee-slot))
+  (def to (root-call :result-slot))
+  (def words (reference :bytecode-words))
+  (def code (reference :bytecode))
+  (def source-map (reference :sourcemap))
+  (def push-first (tuple 'push left))
+  (def push-first-word (+ 49 (* 256 left)))
+  (def clobber (tuple 'ldi left 17))
+  (def clobber-word (+ 43 (* 256 left) (* 65536 17)))
+  (def extra [(tuple 'push right) (tuple 'movn to from) (tuple 'call to to)])
+  (def extra-words [(+ 49 (* 256 right)) (+ 27 (* 256 to) (* 65536 from))
+                    (+ 53 (* 256 to) (* 65536 to))])
+  (def after (+ pc 2))
+  (def new-anchor (+ pc 3))
+  (def moved
+    (assoc reference
+      :bytecode (tuple #@(slice code 0 pc) push-first clobber #@extra #@(slice code after))
+      :bytecode-words (tuple #@(slice words 0 pc) push-first-word clobber-word
+                             #@extra-words #@(slice words after))
+      :sourcemap (tuple #@(slice source-map 0 pc) (source-map pc) (source-map pc) (source-map pc)
+                        (source-map (inc pc)) #@(slice source-map (inc pc)))))
+  (defn shift-row [row]
+    (def offset (- (row :id) (root-call :id)))
+    (cond
+      (neg? offset) row
+      (zero? offset) (assoc row :pc new-anchor)
+      (assoc row :pc (+ 3 (row :pc)))))
+  (def shifted
+    (assoc-in batch [0 :values] (tuple #@(map shift-row (get-in batch [0 :values])))))
+  (def artifact (checked (chain/emit shifted moved)))
+  (def call (get-in artifact [:proof :events 1]))
+  (assert (= (inc new-anchor) (call :pc)))
+  (assert (= to (call :callee-slot)))
+  (assert (= new-anchor (get-in artifact [:sites 0 :anchor-pc])))
+  (assert (= [{:pc pc :slots [left]} {:pc (+ pc 2) :slots [right]}] (call :pushes)))
+  (refused batch moved :branch-call-anchor)
+  # Move the clobber before the first push. Slots are in the same order,
+  # but the first value on the stack now differs from the claimed operand.
+  (def early-clobber
+    (assoc moved
+      :bytecode (tuple #@(slice code 0 pc) clobber push-first #@extra #@(slice code after))
+      :bytecode-words (tuple #@(slice words 0 pc) clobber-word push-first-word
+                             #@extra-words #@(slice words after))))
+  (refused shifted early-clobber :branch-call-operands))
+
+# A verified semantic row is still only a claim until it matches the bytes.
+(def call-id (middle-call :id))
+(def args (get-in batch [1 :values call-id :args]))
+(refused (assoc-in batch [1 :values call-id :args] [(args 0) (args 2) (args 1)])
+         reference :branch-call-operands)
+(refused (assoc-in batch [1 :values call-id :pc] (inc (middle-call :anchor-pc)))
+         reference :branch-call-anchor)
+(refused (assoc-in batch [1 :path] [0 1]) reference :chain-paths)
+(refused [(batch 0) (batch 1)] reference :chain-paths)
+(def mul (find |(= :mul ($ :op)) (get-in batch [2 :values])))
+(refused (assoc-in batch [2 :values (mul :id) :op] :sub) reference :opcode)
+(refused batch (assoc-in reference [:defs 0 :defs 0 :source] "different.ben") :source-name)
+(each [location mask reason]
+  [[[:bytecode-words (root-birth :pc)] 128 :breakpoint]
+   [[:defs 0 :bytecode-words (middle-call :pc)] 256 :raw-symbolic-mismatch]
+   [[:defs 0 :defs 0 :bytecode-words 0] 256 :raw-symbolic-mismatch]]
+  (refused batch (assoc-in reference location (bxor (get-in reference location) mask)) reason))
+(do
+  (def pc (get-in root-call [:pushes 0 :pc]))
+  (def [left right] (get-in root-call [:pushes 0 :slots]))
+  (def swapped (assoc-in reference [:bytecode pc] (tuple 'push2 right left)))
+  (refused batch (assoc-in swapped [:bytecode-words pc] (+ 50 (* 256 right) (* 65536 left)))
+           :branch-call-operands))
+
+# Pair real compiler outputs, including cases where the graph and bytes agree
+# but the independent shape, arity, escape, or numeric proof must refuse.
+(each [old replacement reason]
+  [["(* u v)" "(* u a)" nil]                             # grandchild capture
+   ["(fn [u v]" "(fn [u v & rest]" nil]                   # variadic child
+   ["(fn [u v] (* u v))" "(fn [u] (* u u))" nil]          # mismatched arity
+   ["(middle (+ x 1) y)" "(middle (+ x 1) middle)" :chain-call-arguments]
+   ["(+ n b)" "leaf" :chain-return]                      # closure returned
+   ["(- n x)" "(- n (middle x y))" :chain-call-count]    # second ordinary call
+   ["(* u v)" "(if (< u v) u v)" :chain-frame]            # leaf branch
+   ["(* u v)" "(< u v)" :chain-return]                   # nonnumeric leaf result
+   ["(leaf (- a b) (+ b 2))" "(leaf (- a b))" nil]        # one-argument superop or wrong arity
+   ["n (middle (+ x 1) y)]\n    (- n x)" "] (middle (+ x 1) y)" :unsupported-opcode]]
+  (def [graphs disassembly] (capture (string/replace old replacement source)))
+  (refused graphs disassembly reason))
+
+# Bind each call result to keep ordinary CALL followed by RET in the bytecode.
+(def forwarding-source `
+(fn [x y]
+  (let [middle (fn [a b]
+                 (let [leaf (fn [u v] (* u v))
+                       n (leaf a b)] n))
+        n (middle x y)] n))
+`)
+
+(defn forwarding-refused [graphs disassembly reason]
+  (def artifact (chain/emit-forwarding graphs disassembly))
+  (assert (= {:ok false :reason reason} artifact) (describe artifact)))
+
+(do
+  (def [graphs disassembly] (capture forwarding-source))
+  (def artifact (checked (chain/emit-forwarding graphs disassembly)))
+  (assert (= artifact (chain/emit graphs disassembly)))
+  (def proof (artifact :proof))
+  (assert (= {root 2 middle 2 leaf 2} (proof :arities)))
+  (eachp [i caller] [disassembly (get-in disassembly [:defs 0])]
+    (assert (= '((clo 2 0) (push2 0 1) (call 3 2) (ret 3)) (tuple/slice (caller :bytecode))))
+    (def call (get-in proof [:events (+ (* 2 i) 1)]))
+    (assert (= 2 (call :pc) (call :anchor-pc)))
+    (assert (= [2] (get-in proof [:pcs (paths i) (call :id)])))
+    (assert (= [{:pc 1 :slots [0 1]}] (call :pushes))))
+  (each location [[:constants] [:defs 0 :constants] [:defs 0 :defs 0 :constants]]
+    (def with-constant (assoc-in disassembly location @[0]))
+    (checked (chain/check graphs with-constant))
+    (forwarding-refused graphs with-constant :chain-forwarding-constants))
+  (def call-id (get-in proof [:events 3 :id]))
+  (forwarding-refused (assoc-in graphs [1 :values call-id :pc] 3) disassembly :branch-call-anchor)
+  (def words (get-in disassembly [:defs 0 :defs 0 :bytecode-words]))
+  (def original-word (words 0))
+  (put words 0 (bxor original-word 128))
+  (assert (= original-word (get-in proof [:definitions leaf :words 0])))
+  (forwarding-refused graphs disassembly :breakpoint))
+
+# These pairs come from the compiler, so a refusal cannot rely on a mismatch
+# between the semantic graph and its original bytecode.
+(each [old replacement reason]
+  [["(middle x y)" "(middle y x)" :chain-forwarding-shape]
+   ["(leaf a b)" "(leaf (+ a b) b)" :chain-forwarding-shape]
+   ["n (middle x y)] n" "n (middle x y)] (+ n x)" :chain-forwarding-shape]
+   ["n (leaf a b)] n" "n (leaf a b)] a" :chain-forwarding-shape]
+   ["n (leaf a b)] n" "] (leaf a b)" :unsupported-opcode]
+   ["(fn [x y]" "(fn [x y z]" :chain-forwarding-arity]
+   ["(* u v)" "(+ u 123456)" :chain-forwarding-constants]
+   ["(* u v)" "(< u v)" :chain-return]]
+  (def [graphs disassembly] (capture (string/replace old replacement forwarding-source)))
+  (forwarding-refused graphs disassembly reason))
+
+# The linked adapter must be able to commit the entire arithmetic prefix
+# by writing exactly one VM slot. Broader leaves stay offline.
+(each op ["*" "+" "-" "/"]
+  (def [graphs d] (capture (string/replace "*" op forwarding-source)))
+  (def linked-code (checked (linked/emit graphs d)))
+  (assert (= "bender_ssa_chain_attach" (linked-code :symbol)))
+  (assert (= (chain/check graphs d) (linked-code :proof)))
+  (assert (string/find "BENDER_NATIVE_DEFER_PC" (linked-code :c))))
+(do
+  (def [graphs d] (capture (string/replace "(* u v)" "(+ (* u v) v)" forwarding-source)))
+  (checked (chain/emit-forwarding graphs d))
+  (assert (= {:ok false :reason :chain-vm-leaf} (linked/emit graphs d))))
+
+(end-suite)

@@ -792,7 +792,7 @@
                           "--jit=tinycc" "BENDER_JIT_C_TINYCC"
                           "--jit=clang" "BENDER_JIT_C_CLANG" nil))
       (when backend-macro (buffer/push-string out "#define " backend-macro " 1\n"))
-      (buffer/push-string out "#include <bender-auto-jit.h>\n"))
+      (buffer/push-string out "#define BENDER_JIT_IMAGE 1\n#include <bender-auto-jit.h>\n"))
   (buffer/push-string out "#define bender_auto_jit_start() ((void)0)\n"))
 (when forbid-jit (buffer/push-string out "#define BENDER_IMAGE_FORBID_JIT 1\n"))
 (when (next protected)

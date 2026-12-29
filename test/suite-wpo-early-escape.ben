@@ -95,6 +95,46 @@
 (assert (and (exposed? (at joined [] 2)) (exposed? (at joined [] 4)))
         "visibility reaches every possible phi input")
 
+# AI-authored: each projection sees exactly the chosen field on every
+# incoming edge. Reverse the predecessor list to catch ordering assumptions.
+(defn pair-diamond [field right]
+  (graph [] [[1 2] [3] [3] []]
+         [(value 0 0 :param :any [])
+          (value 1 0 :branch :bottom [0])
+          (number-value 2 1 17)
+          (number-value 3 1 18)
+          (value 4 1 :pair :tuple [2 3])
+          (value 5 1 :jump :bottom [])
+          (number-value 6 2 19)
+          (number-value 7 2 20)
+          (value 8 2 :pair :tuple [6 7])
+          (value 9 2 :jump :bottom [])
+          (value 10 3 :phi :any [right 4] {:preds [2 1]})
+          (value 11 3 :move :any [10])
+          (value 12 3 :pair-get :any [11] {:index field})
+          (value 13 3 :return :bottom [12])]))
+(each index [0 1]
+  (def item (pair-diamond index 8))
+  (def result (analyze {[] item} {}))
+  (def selected [[[] (+ 2 index)] [[] (+ 6 index)]])
+  (assert (= selected ((at result [] 12) :aliases)))
+  (each base [2 6]
+    (assert (exposed? (at result [] (+ base index))))
+    (assert (local? (at result [] (+ base (- 1 index)))))
+    (assert (local? (at result [] (+ base 2)))))
+  (assert (nil? (verify/pair-origin (item :values) 11 @[4])))
+  (assert-error "both arms must fit the proof budget"
+                (verify/pair-origins (item :values) 11 @[3])))
+(assert (= :pair-origin ((verify/verify (pair-diamond 0 6)) :reason))
+        "one scalar predecessor prevents the projection")
+(def shared @[(value 0 0 :pair :tuple [1 2])])
+(for id 1 101
+  (array/push shared (value id 0 :phi :tuple [(dec id) (dec id)])))
+(assert (= 1 (length (verify/pair-origins shared 100 @[201])))
+        "repeated input edges are charged but shared origins are visited once")
+(array/push shared (value 101 0 :phi :tuple [100 101]))
+(assert (nil? (verify/pair-origins shared 101 @[300])) "a self edge cannot prove a pair")
+
 (defn addition [input result-type]
   (graph [] [[]] [input (number-value 1 0 3) (value 2 0 :add result-type [0 1])
                   (value 3 0 :return :bottom [])]))

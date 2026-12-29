@@ -828,7 +828,10 @@ BENDER_API int bender_ffi_alias_install(BenderFunction *f, int32_t thunk_index, 
     if (!bender_checktype(resolved, BENDER_POINTER)) return BENDER_FFI_ALIAS_BAD_POINTER;
     void *ptr = bender_unwrap_pointer(resolved);
     if (NULL == ptr || NULL == symbol) return BENDER_FFI_ALIAS_BAD_POINTER;
-#ifndef BENDER_WINDOWS
+#if defined(__COSMOPOLITAN__)
+    /* No dladdr proof is available here. Keep the original boxed alias. */
+    return BENDER_FFI_ALIAS_BAD_POINTER;
+#elif !defined(BENDER_WINDOWS)
     /* A stale captured slot can yield a pointer-typed value; dladdr
      * proves the address really is an exported definition of `symbol`. */
     Dl_info info;

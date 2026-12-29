@@ -140,6 +140,8 @@
 (var arity-bad 0)
 (var arity-unknown 0)
 (var call-map @{})  # id -> table {pc -> resolved target id} for inference
+# For Spec result inference PC coordinates belong to the walked disassembly.
+(var local-spec-sites nil)
 
 # --- Unit loading (written while analysing units and pre-executing imports).
 # Real-channel registrations already made (callgraph-units.ben

@@ -1,0 +1,46 @@
+# AI-authored: compare scalar f64 copies bit-for-bit with VM loads. The
+# reverse traversal makes same-receiver stores visible to subsequent reads.
+(import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+(defn touch! [v key n]
+  (var i 0)
+  (while (< i n)
+    (put v key (+ (in v key) 1))
+    (++ i))
+  i)
+(s/fdef touch! :args (s/tuple (s/tvec :f64) (t/integers 0 3) int?) :ret int?)
+(assert (= 7 (touch! (double-array 4) 1 7)))
+(defn reverse-copy! [dst src]
+  (var i 0)
+  (while (< i 4)
+    (put dst i (src (- 3 i)))
+    (++ i))
+  i)
+(s/fdef reverse-copy! :args (s/tuple (s/tvec :f64) (s/tvec :f64)) :ret int?)
+(defn bits [v] (print (string/format "%q" (string (tvec/to-buffer v)))))
+(def clean (double-array [-0.0 4.9406564584124654e-324 math/inf (- math/inf)]))
+(def dst (double-array 4))
+(assert (= 4 (reverse-copy! dst clean)))
+(bits dst)
+(reverse-copy! clean clean)
+(bits clean)
+(each bytes [@"\x34\x12\x00\x00\x00\x00\xf8\x7f"
+             @"\x01\x00\x00\x00\x00\x00\xf0\x7f"
+             @"\x34\x12\x00\x00\x00\x00\xfc\xff"
+             @"\x01\x00\x00\x00\x00\x00\xf4\x7f"]
+  (def v (tvec/from-buffer :f64 (buffer (string/repeat bytes 4))))
+  (reverse-copy! dst v)
+  (bits dst)
+  (tvec/copy clean 2 v 1 1)
+  (reverse-copy! dst clean)
+  (bits dst)
+  (reverse-copy! v v)
+  (bits v))
+(reverse-copy! dst @[0 1 2 3])
+(bits dst)
+(reverse-copy! dst (float-array [-0.0 1 2 3]))
+(bits dst)
+(def short (double-array 2))
+(assert (not (first (protect (reverse-copy! short dst)))))
+(bits short)
+(print "f64 ok")

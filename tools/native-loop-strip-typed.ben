@@ -31,6 +31,18 @@
 (def- extra-tvec (not= "0" (os/getenv "BENDER_NATIVE_TVEC_STRIP_EXTRA")))
 (def- hoist-bounds (= "1" (os/getenv "BENDER_WPO_TVEC_BOUNDS")))
 (def- s32-flow (= "1" (os/getenv "BENDER_WPO_S32_FLOW")))
+(def- f64-flow (= "1" (os/getenv "BENDER_WPO_F64_FLOW")))
+(def- plan-indexes
+  (if (= "1" (os/getenv "BENDER_WPO_VECTOR_INDEX"))
+    (((require "./native-loop-strip-index") 'plan) :value)))
+(def- vector-reuse
+  (if (= "1" (os/getenv "BENDER_WPO_VECTOR_REUSE"))
+    (require "./native-loop-strip-reuse")))
+(def- induction-on (= "1" (os/getenv "BENDER_WPO_INDUCTION")))
+(def- nested-induction-on (= "1" (os/getenv "BENDER_WPO_NESTED_INDUCTION")))
+(def- induction
+  (if (if induction-on true nested-induction-on)
+    (require "./native-loop-strip-induction")))
 # As for boxed arrays, keep checks for wide intervals: a large speculative
 # upper bound would disable the strip for most otherwise valid receivers.
 (def- max-hoisted-index 1048575)
@@ -50,19 +62,30 @@
 
 # Keep this opt-in analysis free of gensym-producing macros. This module
 # shares the compiler process with unannotated typed applications.
-(defn- signed-read? [p pc]
-  (def row ((p :rows) pc))
-  (def recv (get (row :args) 1))
+(defn- guarded-access? [p pc recv kind]
   (cond
-    (not (lsp/read-ops (row :op))) false
-    (not= :s32 ((p :receivers) recv)) false
-    (not= :s32 ((p :guards) recv)) false
+    (not= kind ((p :receivers) recv)) false
+    (not= kind ((p :guards) recv)) false
     (has-value? (p :written) recv) false
     (lsc/inside? p pc) false
     (lsc/emits? p pc) false
     (get (p :cread) pc) false
     (get (get (p :records) :sites) pc) false
     true))
+
+(defn- guarded-read? [p pc kind]
+  (def row ((p :rows) pc))
+  (if (lsp/read-ops (row :op)) (guarded-access? p pc ((row :args) 1) kind) false))
+
+(defn- induction-access [p pc]
+  (def row ((p :rows) pc))
+  (def op (row :op))
+  (def args (row :args))
+  (cond
+    (= :slot (lsp/read-ops op))
+    (if (guarded-access? p pc (args 1) :s32) [(args 1) (args 2)])
+    (= :slot (lsp/write-ops op))
+    (if (guarded-access? p pc (args 0) :s32) [(args 0) (args 1)])))
 
 (defn prepare-integers
   "Mark only scalar loads from invariant s32 receivers guarded at entry.
@@ -72,7 +95,7 @@
     (def reads @{})
     (var pc (p :H))
     (while (<= pc (p :L))
-      (if (signed-read? p pc) (put reads pc true))
+      (if (guarded-read? p pc :s32) (put reads pc true))
       (++ pc))
     (put p :s32-reads reads)))
 
@@ -101,6 +124,38 @@
   (out "  if ((u & 0x7FFFFFFFu) > 0x7F800000u) { u |= 0x00400000u; if (u & 0x003C0000u) u = 0x7FC00000u; }")
   (out "  float f; memcpy(&f, &u, 4); return (double)f;")
   (out "}")
+  (if induction (out (get-in induction ['support :value])))
+  (if (if induction-on true vector-reuse)
+    (out ``
+#if defined(BENDER_NATIVE_LOOP_STRIP_PROBE)
+static unsigned long nxls_reused_, nxls_inducted_;
+#ifndef NXLS_VECTOR_REUSE_TEST_HIT
+#define NXLS_VECTOR_REUSE_TEST_HIT() ((void)++nxls_reused_)
+#endif
+static void __attribute__((destructor)) nxls_typed_report_(void) {
+    fprintf(stderr, "typed-strip: reused=%lu inducted=%lu\n", nxls_reused_, nxls_inducted_);
+}
+#endif
+``))
+  (if (if nested-induction-on (= "1" (os/getenv "BENDER_WPO_NESTED_SHADOW")) false)
+    (out ``
+#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
+static unsigned long nxls_nested_shadows_;
+static void __attribute__((destructor)) nxls_nested_shadow_report_(void) {
+    fprintf(stderr, "typed-nested-strip: shadows=%lu\n", nxls_nested_shadows_);
+}
+#endif
+``))
+  (if nested-induction-on
+    (out ``
+#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
+static unsigned long nxls_nested_inducted_, nxls_nested_refills_;
+static void __attribute__((destructor)) nxls_nested_induction_report_(void) {
+    fprintf(stderr, "typed-nested-strip: inducted=%lu\n", nxls_nested_inducted_);
+    fprintf(stderr, "typed-nested-strip: refills=%lu\n", nxls_nested_refills_);
+}
+#endif
+``))
   (out "#endif"))
 
 (defn- access-bound [p pc]
@@ -125,6 +180,21 @@
             (def fact (get facts key))
             (when (lr/within? fact 0 max-hoisted-index) (fact 1)))))
       (when hi [recv hi imm?]))))
+
+(defn prepare-induction
+  "Plan this body and return the C update for a non-nested induction latch."
+  [p]
+  (when nested-induction-on
+    (put p :nested-induction
+         ((get-in induction ['nested-plan :value]) p
+          (fn [pc]
+            (def site (induction-access p pc))
+            # Prefer an existing entry-hoisted bound to an inner guard.
+            (if site (if (if hoist-bounds (access-bound p pc) false) nil site))))))
+  (when induction-on
+    (def proof ((get-in induction ['plan :value]) p (fn [pc] (induction-access p pc))))
+    (put p :induction proof)
+    (if proof ((get-in induction ['advance :value]) proof))))
 
 (defn- bounds-entry [out p]
   # :int-facts belongs to the particular body being emitted. Any speculative
@@ -154,6 +224,63 @@
   (each slot (sort (keys bounds))
     (out "if (" (cnt slot) " <= " (bounds slot) ") NXLS_RETURN(-1); /* tvec bounds */")))
 
+# AI-authored: reuse the existing scalar twin. Only the speculative body
+# can bypass the VM's NaN canonicalization. The generic body always checks
+# each read. No raw byte writes or user callbacks run inside the strip,
+# including on in-place quantum refill. Ordinary f64 stores preserve the
+# invariant even with aliases (src/core/tvec_foreign.h).
+(defn guard-typed-reads [out p]
+  # Run after the existing range checks, in their original FP order.
+  (when (if f64-flow (p :spec))
+    (def recvs @{})
+    (var pc (p :H))
+    (while (< pc (p :L))
+      (if (guarded-read? p pc :f64)
+        (put recvs (get-in p [:rows pc :args 1]) true))
+      (++ pc))
+    (def slots (sort (keys recvs)))
+    (var i 0)
+    (while (< i (length slots))
+      (def tv (string "nxls_tv" (slots i) "_"))
+      (out "if (" tv "->foreign_nan || !" tv "->block) " (p :generic-call))
+      (++ i))
+    (put p :f64-direct recvs))
+  (if (p :induction) ((get-in induction ['entry :value]) out (p :induction))))
+
+# Use the variant's own shadow facts. Entry-hoisted accesses keep their
+# existing lowering, and batch kernels never use scalar shadow proofs.
+(defn- index-access [p pc]
+  (when (not (get (p :tvec-bounds-sites) pc))
+    (def row ((p :rows) pc))
+    (def op (row :op))
+    (def read (lsp/read-ops op))
+    (def mode (if read read (lsp/write-ops op)))
+    (when mode
+      (def args (row :args))
+      (def recv (args (if read 1 0)))
+      (def kind ((p :receivers) recv))
+      (when (if (= kind :f64) true (= kind :f32))
+        (when (guarded-access? p pc recv kind)
+          [recv mode (args (if read 2 (if (= mode :imm) 2 1)))])))))
+
+(defn- saved-index [slot] (string "nxls_vix" slot "_"))
+
+(defn- index-entry [out p]
+  (def proof (plan-indexes p (fn [pc] (index-access p pc))))
+  (put p :vector-index-proof proof)
+  (var slots (sort (keys (proof :lengths))))
+  (var i 0)
+  (while (< i (length slots))
+    # Owning vectors already obey this; a borrowed vector's length need not.
+    # Refuse with the frame untouched rather than remove an inexact cast.
+    (out "if ((uint64_t)" (cnt (slots i)) " > UINT64_C(9007199254740992)) NXLS_RETURN(-1); /* tvec index shadow length */")
+    (++ i))
+  (set slots (sort (keys (proof :saved))))
+  (set i 0)
+  (while (< i (length slots))
+    (out "int64_t " (saved-index (slots i)) " = 0;")
+    (++ i)))
+
 (defn entry
   "Typed receiver guards and data pointer/length setup."
   [out0 p]
@@ -168,7 +295,10 @@
       (out (ctype kind) " *" (elems slot) " = (" (ctype kind) " *)" tv "->data; int64_t "
            (cnt slot) " = " tv "->length;")
       (out "(void)" (elems slot) "; (void)" (cnt slot) ";")))
-  (bounds-entry out p))
+  (bounds-entry out p)
+  (if (if plan-indexes (not (p :vector)) false) (index-entry out p))
+  (if (if vector-reuse (not (p :vector)) false)
+    (((vector-reuse 'entry) :value) out p guarded-access?)))
 
 (defn- index-guard [out key-local recv xb]
   # tv_fast_index: a number, an exact integer, 0 <= key < length. Quiet
@@ -178,9 +308,49 @@
   (out "  int64_t nxls_ix_ = (int64_t)nxls_ky_;")
   (out "  if ((double)nxls_ix_ != nxls_ky_) goto " xb ";"))
 
+(defn- checked-index [out p site recv key local xb]
+  (def mode (site :mode))
+  (def ix
+    (cond
+      (= mode :imm) (string key)
+      (= mode :range) (lsi/shadow (local key :num))
+      (= mode :checked) (saved-index key)
+      (do (index-guard out (local key :num) recv xb) "nxls_ix_")))
+  (cond
+    (site :dominated) (out "  /* tvec index dominated bounds */")
+    (= mode :imm) (out "  if ((int64_t)" ix " >= " (cnt recv) ") goto " xb ";")
+    (not= mode :double)
+    (out "  if ((uint64_t)" ix " >= (uint64_t)" (cnt recv) ") goto " xb "; /* tvec index shadow bounds */"))
+  # This shadow is only used by the index analysis. It is never published,
+  # and it cannot overwrite a range shadow or the double (notably -0.0).
+  (if (if (site :seed) (get-in p [:vector-index-proof :saved key]) false)
+    (out "  " (saved-index key) " = " ix ";"))
+  ix)
+
+(defn- induction-site [p pc]
+  (if induction-on (get-in p [:induction :sites pc])))
+
+(defn- induction-hit [out p pc]
+  # A store can refuse its value, and a callable load can refuse its poll.
+  (cond
+    (get-in p [:nested-induction :sites pc])
+    (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n  ++nxls_nested_inducted_;\n#endif")
+    (induction-site p pc)
+    (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n  ++nxls_inducted_;\n#endif")))
+
 (defn- index-expr [out p pc recv key imm? local xb]
   (def proven (and hoist-bounds (get (p :tvec-bounds-sites) pc)))
+  (def site (get (get (p :vector-index-proof) :sites) pc))
+  (def ind (induction-site p pc))
+  (def nested (get-in p [:nested-induction :sites pc]))
   (cond
+    nested
+    (do (out "  /* nested s32 induction index */")
+        ((get-in induction ['nested-index :value]) nested))
+    ind
+    (do (out "  /* s32 induction index */")
+        ((get-in induction ['index-expr :value]) ind))
+    site (checked-index out p site recv key local xb)
     imm?
     (do
       (unless proven
@@ -231,15 +401,24 @@
     (out "  int32_t nxls_raw_ = " (elems recv) "[" ix "];")
     (when (lsp/call-read? op) (lsa/charge-call out p xb))
     (out "  " (lsi/shadow dst) " = nxls_raw_; " dst " = nxls_i2d(nxls_raw_);")
+    (induction-hit out p pc)
     (out "}")
     (break))
-  (def val-expr (load-expr kind (elems recv) ix))
+  (def original (if (if (p :spec) (get (p :f64-direct) recv))
+                  (plain-load-expr kind (elems recv) ix)
+                  (load-expr kind (elems recv) ix)))
+  (def val-expr (if (if vector-reuse (= kind :f64) false)
+                  (((vector-reuse 'load-expr) :value) p pc original)
+                  original))
   (if (or (= op 'call1) (= op 'calli))
     (do
       (out "  double nxls_rv_ = " val-expr ";")
       (lsa/charge-call out p xb)
       (out "  " (local (args 0) :num) " = nxls_rv_;"))
     (out "  " (local (args 0) :num) " = " val-expr ";"))
+  (induction-hit out p pc)
+  (if (if vector-reuse (= kind :f64) false)
+    (((vector-reuse 'after-read) :value) out p pc (local (args 0) :num)))
   (out "}"))
 
 (defn emit-write
@@ -265,4 +444,5 @@
       (out "  if ((double)nxls_si_ != nxls_sv_) goto " xb ";")
       (out "  " (elems recv) "[" ix "] = nxls_si_;"))
     (out "  " (store-stmt kind (elems recv) ix val)))
+  (induction-hit out p pc)
   (out "}"))

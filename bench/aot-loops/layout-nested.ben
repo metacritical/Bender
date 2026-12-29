@@ -1,0 +1,23 @@
+# AI-authored nested variant of the alternating-index recurrence.
+# Both measured sizes are multiples of four. Keep the final partial
+# group correct for independent differential checks as well.
+(defn layout-pair [n seed]
+  (def a @[seed 0.25])
+  (def b @[0.5 0.75])
+  (var alias-a a)
+  (var alias-b b)
+  (var i 0)
+  (var key 0)
+  (while (< i n)
+    (var end (+ i 4))
+    (when (> end n) (set end n))
+    (while (< i end)
+      (def other (- 1 key))
+      (put alias-a key (+ (* (get a key) 0.875) (* (get b key) 0.125)))
+      (put b other (+ (* (get alias-b other) 0.75)
+                      (+ (* (get alias-a key) 0.125) (* i 0.000244140625))))
+      (put alias-b key (get a other))
+      (put a other (+ (* (get alias-a other) 0.75) (* (get alias-b other) 0.25)))
+      (set key other)
+      (++ i)))
+  (+ (+ (get a 0) (get alias-a 1)) (+ (get alias-b 0) (get b 1))))

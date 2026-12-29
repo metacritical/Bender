@@ -30,11 +30,16 @@
     (predicate? x) (struct :op :pred :pred x :form (string x))
     (errorf "not a spec: %v" x)))
 
-(defn- resolve-spec [spec]
+(defn- charge-part [budget]
+  (assert (pos? (budget 0)) "fixed argument Spec expansion limit exceeded")
+  (put budget 0 (- (budget 0) 1)))
+
+(defn- resolve-spec [spec &opt budget]
   (when (not= :ref (get spec :op)) (break spec))
   (def seen @{})
   (var node spec)
   (while (= :ref (get node :op))
+    (when budget (charge-part budget))
     (def name (get node :name))
     (when (get seen name) (errorf "cyclic spec alias: %v" name))
     (put seen name true)
@@ -204,9 +209,9 @@
           "s/fdef does not support optional or variadic functions")
   arity)
 
-(defn- contract-spec [x]
+(defn- contract-spec [x &opt budget]
   (def original (specify x))
-  (var node (resolve-spec original))
+  (var node (resolve-spec original budget))
   (assert (case (node :op)
             :pred (predicate? (node :pred))
             :tvec (tvec-kind? (node :element-kind))
@@ -224,8 +229,12 @@
     (set ref (registry-table (ref :name))))
   node)
 
-(defn- fixed-cat-part [unresolved seen]
-  (def node (contract-spec unresolved))
+(defn- fixed-cat-part [unresolved seen budget depth]
+  # A DAG of shared, zero-width alternatives can expand exponentially
+  # without consuming even one argument. Charge each occurrence and ref.
+  (assert (< depth 64) "fixed argument Spec nesting limit exceeded")
+  (charge-part budget)
+  (def node (contract-spec unresolved budget))
   (def op (node :op))
   (assert (not (find |(= op $) [:star :plus :opt])) "s/fdef expects a fixed s/cat")
   (unless (or (= op :cat) (= op :alt)) (break [node 1]))
@@ -239,7 +248,7 @@
   (def widths @[])
   (assert (tuple? (node :parts)) "invalid s/cat or s/alt parts")
   (each [tag child] (node :parts)
-    (def [part width] (fixed-cat-part child seen))
+    (def [part width] (fixed-cat-part child seen budget (inc depth)))
     (array/push parts [tag part])
     (array/push widths width))
   (when name (put seen name nil))
@@ -250,9 +259,10 @@
    (if (= op :cat) (sum widths) (first widths))])
 
 (defn- fixed-args [x]
-  (def args (contract-spec x))
+  (def budget @[4096])
+  (def args (contract-spec x budget))
   (case (args :op)
-    :cat (fixed-cat-part args @{})
+    :cat (fixed-cat-part args @{} budget 0)
     :tuple (do (def elements (args :specs))
                (assert (tuple? elements) "invalid s/tuple elements")
                [(assoc args :specs (tuple/slice (map contract-spec elements))) (length elements)])

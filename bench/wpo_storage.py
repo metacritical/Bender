@@ -1,0 +1,212 @@
+"""AI-authored balanced whole-process controls for the Stage 1 storage passes."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import statistics
+import subprocess
+import time
+
+from benchmarksgame.game_fasta_reference import write_verified_stdin
+from wpo_spec_layout import C_FLAGS, FORCED, GAME, ROOT, SIZES, checked_output, typed_source
+
+
+SWITCHES = {"fannkuch": "S32_FLOW", "nbody": "F64_FLOW", "k-nucleotide": "TABLE_REUSE"}
+CLI = ROOT / "build/bender"
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def measure(work, name, verify, indices=False, reuse=False, induction=False, nested=False, shadow=False):
+    work.mkdir()
+    table = name == "k-nucleotide"
+    small, large = (1000, 400000) if table else SIZES[name]
+    original = GAME / f"{name}.ben"
+    controlled = original if table else work / "typed.ben"
+    nested = nested or shadow
+    switch = "BENDER_WPO_" + ("NESTED_SHADOW" if shadow else
+                              "VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else
+                              "NESTED_INDUCTION" if nested else "INDUCTION" if induction else SWITCHES[name])
+    if table:
+        write_verified_stdin(work / "input.fa")
+    else:
+        controlled.write_text(typed_source(name, original.read_text(), hinted=False))
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_", "WPO_"))}
+    env.update(LC_ALL="C", BENDER_NO_PROFILE="1", BENDER_PATH=str(ROOT / "lib"),
+               BENDER_TOOLS=str(ROOT / "tools"), BENDER_JIT="off", BENDER_NUM_THREADS="1",
+               XDG_CACHE_HOME=str(work / "cache"))
+    inputs = {small: GAME / "expected/input.1000.fa", large: work / "input.fa"}
+    expected = {small: GAME / "expected" / ("knucleotide.1000.out" if table else f"{name}.{small}.out"),
+                large: GAME / "expected/perf" / f"{name}.{large}.out"}
+    cc = os.environ.get("CC", "cc")
+    arms = ("native" if table else "ordinary", "off", "on", "c")
+    builds = {}
+    source = GAME / f"ports/c/{name}.c"
+
+    def run(cmd, settings=None, stdin=None):
+        return subprocess.run(cmd, env={**env, **(settings or {})}, cwd=work, stdin=stdin,
+                              capture_output=True, timeout=240)
+
+    def build(arm, probe=False):
+        target = work / (arm + ("-probe" if probe else ""))
+        src = source if arm == "c" else original if arm == arms[0] else controlled
+        settings = {switch: str(int(arm == "on"))}
+        if (indices or reuse) and arm in ("off", "on"):
+            settings["BENDER_WPO_F64_FLOW"] = "1"
+        if (induction or nested) and arm in ("off", "on"):
+            settings["BENDER_WPO_S32_FLOW"] = "1"
+            if nested:
+                settings["BENDER_WPO_INDUCTION"] = "1"
+            if shadow:
+                settings["BENDER_WPO_NESTED_INDUCTION"] = "1"
+        if arm == "c":
+            cmd = [cc, *C_FLAGS, src, "-o", target, "-lm"]
+        elif probe:
+            # The lookup probe logs each committed reuse. Only run it at check size.
+            from wpo_spec_layout import WPO
+            settings.update(WPO, BENDER_WPO_SPEC="1", BENDER_WPO_PGO="1")
+            flag = "TABLE_REUSE" if table else "LOOP_STRIP"
+            cmd = [CLI, "--aot", src, "--native", "--no-jit", "--no-auto-pgo", "--native-telemetry",
+                   "--ldflags", f"-DBENDER_NATIVE_{flag}_PROBE", "-o", target]
+        else:
+            cmd = [CLI, "build", src, "--no-wpo" if arm == "native" else "--wpo",
+                   "--no-pgo", "--no-jit", "--no-incremental", "-o", target]
+        result = run(cmd, settings)
+        target.with_suffix(".log").write_bytes(result.stdout + result.stderr)
+        result.check_returncode()
+        info = dict(source=digest(src), binary=digest(target), settings=settings)
+        if arm != "c":
+            directory = work / (target.name + "-native")
+            generated = directory / "native.c"
+            info["native"] = digest(generated)
+            code = generated.read_text()
+            marker = {"fannkuch": "int32_t nxls_raw_", "nbody": "->foreign_nan || !",
+                      "k-nucleotide": "if (bender_native_table_get_reuse("}[name]
+            if induction or nested:
+                marker = "/* nested s32 induction index */" if nested else "/* s32 induction index */"
+                if shadow:
+                    info["nested_sites"] = code.count(marker)
+                    marker = "/* nested s32 exact shadows */"
+                if ("int32_t nxls_raw_" in code) != (arm in ("off", "on")):
+                    raise ValueError(f"{name}/{arm}: wrong signed-vector flow selection")
+            if indices or reuse:
+                marker = "/* tvec index "
+                if reuse:
+                    marker = ") NXLS_VECTOR_REUSE_TEST_HIT();"
+                info["dominated"] = code.count("/* tvec index dominated bounds */")
+                info["fp_indices"] = code.count("double nxls_ky_ = ")
+                if ("->foreign_nan || !" in code) != (arm in ("off", "on")):
+                    raise ValueError(f"{name}/{arm}: wrong double-vector flow selection")
+            info["sites"] = code.count(marker)
+            if bool(info["sites"]) != (arm == "on"):
+                raise ValueError(f"{name}/{arm}: unexpected emission ({info['sites']} sites)")
+        builds[target.name] = info
+
+    def launch(arm, n, settings=None):
+        cmd = [CLI, "--no-jit", "-w", "0", controlled] if arm == "vm" else [work / arm]
+        if not table:
+            cmd.append(str(n))
+        with (inputs[n] if table else Path(os.devnull)).open("rb") as stdin:
+            start = time.perf_counter_ns()
+            result = run(cmd, settings, stdin)
+            elapsed = (time.perf_counter_ns() - start) / 1e6
+        if arm == "on-probe":
+            if result.returncode or result.stdout != expected[n].read_bytes():
+                raise ValueError(f"{name}: probe result differs")
+            if table:
+                return result.stderr.splitlines().count(b"wpo-table-reuse committed")
+            if nested:
+                if shadow:
+                    builds["on-probe"]["accesses"] = sum(map(int, re.findall(
+                        rb"^typed-nested-strip: inducted=(\d+)$", result.stderr, re.M)))
+                    return sum(map(int, re.findall(rb"^typed-nested-strip: shadows=(\d+)$", result.stderr, re.M)))
+                return sum(map(int, re.findall(rb"^typed-nested-strip: inducted=(\d+)$", result.stderr, re.M)))
+            if induction or reuse:
+                counts = re.findall(rb"^typed-strip: reused=(\d+) inducted=(\d+)$", result.stderr, re.M)
+                return sum(int(row[int(induction)]) for row in counts)
+            fn = "advance" if name == "nbody" else "fannkuch-core"
+            manifest = (work / "on-probe-native/native-executors.txt").read_text()
+            ident, = re.findall(rf"^(\d+) {fn}$", manifest, re.M)
+            pattern = rf"loop-strip-spec-probe nxls_nx_{ident}_\d+ active=(\d+)"
+            return sum(map(int, re.findall(pattern, result.stderr.decode())))
+        checked_output(result, expected[n].read_bytes(), native=arm not in ("c", "vm"))
+        return elapsed
+
+    launch("vm", small)
+    build("on", True)
+    events = launch("on-probe", small)
+    if not events:
+        raise ValueError(f"{name}: no live probe events")
+    for arm in arms:
+        build(arm)
+        launch(arm, small)
+        if arm != "c":
+            launch(arm, small, FORCED)
+        launch(arm, large)  # warmup; all timed processes start fresh
+    if builds["off"]["source"] != builds["on"]["source"]:
+        raise ValueError("paired sources differ")
+    if builds["on"]["native"] != builds["on-probe"]["native"]:
+        raise ValueError("instrumented code differs from timed code")
+    if shadow and (not builds["on-probe"]["accesses"] or not builds["on"]["nested_sites"]
+                   or builds["on"]["nested_sites"] != builds["off"]["nested_sites"]):
+        raise ValueError("missing nested execution or unmatched inner-loop lowering")
+    blocks = []
+    if not verify:
+        for i in range(4):
+            order = [arms[(i + j) % 4] for j in (0, 1, 3, 2)]
+            for rotation in (order, order[::-1]):
+                blocks.append({a: launch(a, large) for a in rotation})
+    result = dict(small=small, large=large, builds=builds, checks={n: digest(f) for n, f in expected.items()},
+                  probe="nested shadow entries" if shadow else "nested induction indices" if nested else
+                  "reused loads" if reuse else "induction indices" if induction else
+                  "committed stores" if table else "speculative strip entries", events=events,
+                  blocks_ms=blocks, median_ms={a: statistics.median(b[a] for b in blocks) for a in arms}
+                  if blocks else {}, wins=sum(b["on"] < b["off"] for b in blocks))
+    if table:
+        result["inputs"] = {n: digest(f) for n, f in inputs.items()}
+    print(name, result["probe"], events, result["median_ms"], "wins", result["wins"], flush=True)
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--only", choices=SWITCHES)
+    special = parser.add_mutually_exclusive_group()
+    special.add_argument("--indices", action="store_true",
+                        help="compare N-body index lowering with F64 flow on in both typed arms")
+    special.add_argument("--reuse", action="store_true", help="compare N-body guarded f64 load reuse")
+    special.add_argument("--induction", action="store_true", help="compare Fannkuch S32 induction checks")
+    special.add_argument("--nested", action="store_true", help="isolate inner-loop S32 induction")
+    special.add_argument("--shadow", action="store_true", help="reuse integral inner-loop endpoints")
+    parser.add_argument("--verify-only", action="store_true")
+    args = parser.parse_args()
+    if args.indices or args.reuse or args.induction or args.nested or args.shadow:
+        case = "fannkuch" if args.induction or args.nested or args.shadow else "nbody"
+        if args.only and args.only != case:
+            parser.error(f"this control only applies to {case}")
+        args.only = case
+    out = args.out.resolve()
+    out.mkdir(parents=True)
+    rev = subprocess.check_output(["git", "-C", ROOT, "rev-parse", "HEAD"], text=True).strip()
+    version = subprocess.check_output([CLI, "-v"], text=True).strip()
+    if not rev.startswith(version.rsplit("-", 1)[-1]) or subprocess.check_output(
+            ["git", "-C", ROOT, "status", "--porcelain"]):
+        raise ValueError("requires a clean checkout and a matching clean build")
+    report = dict(revision=rev, platform=platform.platform(), compiler=version, sha256=digest(CLI),
+                  cc=subprocess.check_output([os.environ.get("CC", "cc"), "--version"], text=True),
+                  workloads={})
+    for name in ([args.only] if args.only else SWITCHES):
+        report["workloads"][name] = measure(out / name, name, args.verify_only,
+                                           args.indices, args.reuse, args.induction, args.nested, args.shadow)
+        (out / "results.json").write_text(json.dumps(report, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

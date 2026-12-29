@@ -1,5 +1,5 @@
 /* AI-authored ARM64 indexed reduction pilot. No heap pointers in cached
- * plans. Every entry checks the actual constant callee and array values. */
+ * plans. Every entry checks the live callee and array values. */
 #ifndef BENDER_JIT_INDEXED_H
 #define BENDER_JIT_INDEXED_H
 
@@ -12,7 +12,7 @@ typedef void (*AJIndexedBody)(Bender *, unsigned, const Bender *);
 typedef struct {
     uint32_t words[AJ_INDEXED_DISTANCE + 1];
     unsigned slots, hash, hot;
-    unsigned condition, counter, bound, row, tmp, value, receiver, term, sum, constant;
+    unsigned condition, counter, bound, row, tmp, value, receiver, term, sum;
     unsigned transpose;
     AJIndexedBody run;
 } AJIndexedPlan;
@@ -51,10 +51,16 @@ static int aj_indexed_plan(AJIndexedPlan *p, const uint32_t *w, unsigned slots) 
     unsigned a = (w[2] >> 8) & 255u, b = w[2] >> 16, i = a == j ? b : a;
     unsigned tmp = (w[3] >> 8) & 255u, value = (w[4] >> 8) & 255u;
     unsigned receiver = (w[5] >> 16) & 255u, term = (w[6] >> 8) & 255u, sum = (w[7] >> 8) & 255u;
+    unsigned load = w[3] & 255u;
+    int callee_load = load == JOP_LOAD_CONSTANT;
+#ifdef BENDER_JIT_IMAGE
+    /* Images can keep the helper in the lexical frame that installs it. */
+    callee_load |= load == JOP_LOAD_UPVALUE;
+#endif
     if ((w[0] & 255u) != JOP_LESS_THAN ||
         w[1] != aj_indexed_word(JOP_JUMP_IF_NOT, cond, AJ_INDEXED_DISTANCE, 0) ||
         (w[2] & 255u) != JOP_PUSH_2 || (a != j && b != j) ||
-        (w[3] & 255u) != JOP_LOAD_CONSTANT ||
+        !callee_load ||
         w[4] != aj_indexed_word(JOP_CALL, value, tmp, 0) ||
         w[5] != aj_indexed_word(JOP_CALL_1, tmp, receiver, j) ||
         aj_indexed_plain(w[6]) != aj_indexed_word(JOP_MULTIPLY, term, value, tmp) ||
@@ -70,14 +76,14 @@ static int aj_indexed_plan(AJIndexedPlan *p, const uint32_t *w, unsigned slots) 
     p->slots = slots;
     p->condition = cond; p->counter = j; p->bound = n; p->row = i;
     p->tmp = tmp; p->value = value; p->receiver = receiver; p->term = term; p->sum = sum;
-    p->constant = w[3] >> 16;
     p->transpose = a == j;
     return 1;
 }
 
 /* Closed positive-denominator leaf only. Exact slots, order, constants and
  * bytecode are the proof, not the function's name/hints or its profile. */
-static BenderFunction *aj_indexed_callee(const AJIndexedPlan *p, const BenderFuncDef *caller) {
+static BenderFunction *aj_indexed_callee(const AJIndexedPlan *p, Bender *frame,
+                                        const BenderFuncDef *caller) {
     static const uint32_t words[] = {
         JOP_ADD | (2u << 8) | (1u << 24),
         JOP_ADD_IMMEDIATE | (3u << 8) | (2u << 16) | (1u << 24),
@@ -89,8 +95,17 @@ static BenderFunction *aj_indexed_callee(const AJIndexedPlan *p, const BenderFun
         JOP_DIVIDE | (3u << 8) | (5u << 16) | (4u << 24),
         JOP_RETURN | (3u << 8)
     };
-    if (p->constant >= (unsigned)caller->constants_length) return NULL;
-    Bender value = caller->constants[p->constant];
+    uint32_t load = p->words[3];
+    Bender value;
+    if ((load & 255u) == JOP_LOAD_CONSTANT) {
+        unsigned index = load >> 16;
+        if (index >= (unsigned)caller->constants_length) return NULL;
+        value = caller->constants[index];
+    } else if (!bender_auto_jit_capture_bound(frame, load, &value)) {
+        /* Reuse the VM's detached/same-fiber ancestor validation. The
+         * closed helper and call-free chunk cannot change that binding. */
+        return NULL;
+    }
     if (!bender_nanbox_checkauxtype(value, BENDER_FUNCTION)) return NULL;
     BenderFunction *f = bender_unwrap_function(value);
     const BenderFuncDef *d = f->def;
@@ -143,7 +158,7 @@ static int aj_indexed_qualified(const AJIndexedPlan *p, BenderFiber *fiber,
     const uint64_t magnitude = UINT64_C(0x7fffffffffffffff);
     const uint64_t sum_limit = UINT64_C(0x43f0000000000000); /* 2^64 */
     if ((frame[p->sum].u64 & magnitude) > sum_limit || !aj_fp_default()) return 0;
-    BenderFunction *f = aj_indexed_callee(p, caller);
+    BenderFunction *f = aj_indexed_callee(p, frame, caller);
     return f && bender_auto_jit_callee_ok(fiber, f);
 }
 
@@ -210,7 +225,7 @@ static int aj_indexed_loop(const uint32_t *w, unsigned slots, Bender *frame) {
     if (!count || !bender_native_poll_room_visible(&view, (int32_t)(3 * count - 1))) return 0;
     if (!p->run) {
         AJIndexedPlan *warm = aj_indexed_warm + id;
-        if (++warm->hot < AJ_HOT) return 0;
+        if (!aj_hot(++warm->hot, AJ_HOT, 3, slots, 0, AJ_INDEXED_DISTANCE, w)) return 0;
         unsigned empty = AJ_EMPTY;
         if (!__atomic_compare_exchange_n(aj_indexed_phase + id, &empty, AJ_BUILDING, 0,
                                          __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
@@ -238,6 +253,7 @@ static int aj_indexed_loop(const uint32_t *w, unsigned slots, Bender *frame) {
     bender_native_poll_consume_visible(&view, (int32_t)(3 * count - 1));
     if (aj_reporting) {
         aj_note_entry();
+        aj_record_seeded(p->hot);
         AJ_COUNT(aj_indexed_entries);
         __atomic_fetch_add(&aj_indexed_iterations, count, __ATOMIC_RELAXED);
     }

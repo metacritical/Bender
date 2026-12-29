@@ -27,6 +27,54 @@ fallback, demonstrate actual execution, and measure representative workloads.
 Record planning, emitted code, execution counts and elapsed time separately.
 An isolated test or benchmark improvement cannot establish completeness.
 
+The AI-authored [Spec and storage update](wpo-spec-progress.md) adds
+guarded consumers while retaining **6 implemented, 15 partial and 4 open**.
+In particular, a declared result kind can nominate a guarded load without
+establishing its representation on every incoming edge.
+The [named layout experiment](../benchmarks.md#layout-selection-with-named-predictions)
+avoided repeated receiver refusals for ordinary arrays in both tested
+positions. The loops still require live layout and bounds checks.
+
+The [held-out tier comparison](../benchmarks.md#vm-and-native-feedback-on-held-out-inputs)
+at `28ca40431` shows generated images executing ARM64 JIT batches with
+live captured bounds and indexed helpers. Five of seven applications
+recorded zero JIT entries. Only a separate synthetic driver exercised
+both native feedback and JIT in the same process. These measurements
+leave the direct machine-code generation rating partial.
+The [admission follow-up](../benchmarks.md#filtering-unsupported-jit-loops)
+at `745abeba4` retained execution on Mandelbrot and spectral norm, with
+no JIT execution on Fannkuch. At `b7c337200` the [copy JIT](../benchmarks.md#counted-array-copies-in-the-jit)
+completed 2,902,785 Fannkuch copies in the VM image. All three combined
+native application probes still recorded zero JIT entries. The separate
+[nested S32 experiment](../benchmarks.md#signed-vector-induction)
+executed 142,440 guarded accesses in its check run and regressed on all
+eight timing pairs. Reusing the comparison's integer endpoints at
+`41e315a7c` won all eight pairs against that nested implementation.
+Neither run establishes a general benefit from nested induction.
+These experiments remain opt-in.
+The [nested array benchmark](../benchmarks.md#eliminating-arrays-across-nested-loops)
+eliminated two allocations per call across two backedges. The proof
+requires preheader births and unambiguous aliases at each recovery PC.
+The [linked lexical chain](wpo-spec-progress.md#vm-owned-forwarding-calls)
+uses three real frames as the source of guarded arguments and closure
+identities. Both CALLs remain in the VM. Only the arithmetic write in
+the final frame retires in this experimental executor.
+The [linked timing control](../benchmarks.md#arithmetic-after-two-vm-calls)
+lost all 12 pairs. The [finite-index proof](../benchmarks.md#proving-alternating-indices)
+removed two guards but regressed in 47/48 short batches. Neither result
+supports enabling these experiments by default.
+
+The AI-authored [pair join pass](wpo-spec-progress.md#scalar-fields-at-branch-joins)
+can select two scalar fields across an acyclic branch. It has standalone
+machine C execution evidence. The original VM continues to allocate, and
+the general allocation elimination rating remains open.
+
+The [controlled local-slot comparison](../benchmarks.md#keeping-loop-slots-in-c-locals)
+at `507d264e5` measured faster execution with up to 64 local slots in
+verified call-free array loops. The host C compiler still chooses physical
+registers. The optimization preserves tagged slots and copies the complete
+frame on exit, so general representation selection remains open.
+
 ## Compiler capabilities
 
 | Capability | Status | Execution evidence and boundary |
@@ -59,7 +107,7 @@ An isolated test or benchmark improvement cannot establish completeness.
 | Recursive specialization | Partial | Guarded raw ARM64 components support 1–3 numeric arguments, up to 16 slots and 64 instructions. A root tail call returns to the VM. Arbitrary signatures and effects remain open. |
 | General representation-specific SSA | Open | Storage annotations exist on verified subsets; there is no general physical SSA for all VM values. |
 | Universal typed SSA lowering | Open | Boxed lowering supports cyclic scalar CFGs with parallel copies. Exact full-frame slot binding and executable recovery cover only the opt-in linked machine C scalar loops at verified poll PCs. General effectful lowering and physical frame recovery remain open. |
-| Whole-program representation selection | Open | Guarded standalone and linked AOT scalar loops and physical leaves use the batch planner. An opt-in standalone forwarding caller and child now execute with one cut across call operands, results and child joins. General call graphs and cross-unit placement remain open. |
+| Whole-program representation selection | Open | Guarded standalone and linked AOT scalar loops and physical leaves use the batch planner. An opt-in forwarding caller and child can share a cut across call operands, results and child joins, including at a linked lexical tail call. General call graphs and cross-unit placement remain open. |
 | General allocation elimination | Open | Small aggregate elimination does not cover arbitrary object graphs and observable identity. |
 
 The 13 compiler ratings remain three Implemented and ten Partial. The

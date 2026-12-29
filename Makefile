@@ -107,6 +107,7 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/bender-doc.ben tools/doc-extract.ben tools/doc-libraries.ben tools/doc-benchmarks.ben tools/doc-markdown.ben tools/doc-html.ben tools/doc-search.ben tools/doc-assets.ben \
 	tools/doc-examples.ben tools/doc-highlight.ben tools/doc-mascot.ben tools/doc-theme.ben tools/doc-theme-pages.ben tools/doc-bend.ben tools/doc-chrome.ben tools/doc-home.ben \
 	tools/linalg-native-gen.ben tools/linalg-native-roots.ben \
+	tools/loop-executor-table-reuse.ben \
 	tools/native-tvec-loop.ben tools/native-tvec-decode.ben tools/native-tvec-cfg.ben tools/native-tvec-resident.ben tools/native-scalar-strip.ben \
 	tools/bytecode-compat.ben tools/bytecode-types.ben tools/bytecode-type-verify.ben tools/bytecode-range-verify.ben tools/bytecode-write-tags.ben tools/bytecode-private-call-verify.ben tools/native-private-call.ben tools/native-numeric-loop.ben tools/native-scalar-loop.ben tools/native-tuple-read.ben tools/native-tuple-dot.ben \
 	tools/native-captured-state-leaf.ben tools/native-captured-state-production.ben tools/loop-executor.ben tools/loop-executor-call.ben tools/native-call-edge.ben tools/native-gen.ben tools/native-gen-select.ben tools/native-gen-self.ben tools/native-gen-alloc.ben tools/native-gen-record.ben tools/native-record-bindings.ben tools/native-record-sst.ben tools/native-record-facts.ben tools/native-gen-exit.ben tools/native-gen-frame.ben tools/native-gen-ops.ben tools/loop-executor-shift.ben tools/loop-executor-tvec.ben tools/loop-executor-record.ben tools/native-pc0-entry.ben tools/native-known-call.ben tools/native-main-select.ben tools/native-main-region.ben tools/native-mandel-region.ben tools/native-region-proof.ben tools/native-region-core.ben tools/native-region-loop.ben tools/native-region-accumulate.ben tools/native-region-emit.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben tools/aot-same-file-macros.ben tools/aot-same-file-macros-gate.ben \
@@ -114,7 +115,9 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/native-loop-strip.ben tools/native-loop-strip-plan.ben tools/native-loop-strip-array.ben \
 	tools/native-loop-strip-call.ben tools/native-loop-strip-call-emit.ben tools/native-loop-strip-nest.ben tools/native-loop-strip-bounds.ben tools/native-loop-strip-recv.ben \
 	tools/native-format-fusion.ben tools/native-tvec-bounds.ben \
-	tools/native-loop-strip-typed.ben tools/native-loop-strip-vector.ben tools/native-loop-strip-int.ben tools/native-loop-strip-range.ben tools/native-typed-arrays.ben tools/callgraph-typed-arrays.ben \
+	tools/native-loop-strip-typed.ben tools/native-loop-strip-index.ben tools/native-loop-strip-variants.ben \
+	tools/native-loop-strip-reuse.ben tools/native-loop-strip-induction.ben \
+	tools/native-loop-strip-vector.ben tools/native-loop-strip-int.ben tools/native-loop-strip-range.ben tools/native-typed-arrays.ben tools/callgraph-typed-arrays.ben \
 	tools/native-loop-strip-record.ben \
 	$(CALLGRAPH_MODULES)
 BENDER_MANPATH?=$(PREFIX)/share/man/man1/
@@ -250,6 +253,19 @@ endif
 	LDCONFIG:=true
 else ifeq ($(UNAME), Linux)
 	CLIBS:=$(CLIBS) -lrt -ldl
+	# AI-authored: use the compiler target for cross builds. ARM EABI
+	# needs libatomic for 64-bit counters even on a 64-bit build host.
+	LINUX_TARGET:=$(shell $(CC) -dumpmachine 2>/dev/null)
+ifneq ($(filter arm%,$(filter-out arm64%,$(LINUX_TARGET))),)
+	CLIBS+=-latomic
+endif
+ifneq ($(filter s390%,$(LINUX_TARGET)),)
+	# musl exposes ucontext_t under X/Open in strict C99, including in
+	# bootstrap and generated units that include the public header first.
+	BOOT_CFLAGS+=-D_XOPEN_SOURCE=700
+	BUILD_CFLAGS+=-D_XOPEN_SOURCE=700
+	CLIBS+=$(BENDER_UCONTEXT_LIBS)
+endif
 else ifeq ($(UNAME), SunOS)
 	BUILD_CFLAGS+=-D__EXTENSIONS__ -DBENDER_NO_NANBOX
 	BOOT_CFLAGS+=-D__EXTENSIONS__ -DBENDER_NO_NANBOX
@@ -311,6 +327,8 @@ endif
 
 BENDER_JIT_HEADERS=src/include/bender-auto-jit.h src/include/bender-jit-direct.h src/include/bender-jit-loop.h src/include/bender-jit-counted.h src/include/bender-jit-scalar-loop.h src/include/bender-jit-fill-loop.h src/include/bender-jit-indexed.h src/include/bender-jit-c-leaf.h
 BENDER_JIT_HEADERS+=src/include/bender-jit-scan.h src/include/bender-jit-loop-homes.h
+BENDER_JIT_HEADERS+=src/include/bender-jit-feedback.h src/include/bender-jit-vector-update.h
+BENDER_JIT_HEADERS+=src/include/bender-jit-array-copy.h
 BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-inline.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h src/include/bender-native-frame.h src/include/bender-native-alloc.h src/include/bender-native-record.h src/include/bender-native-gc-gate.h $(BENDERCONF_HEADER)
 
 BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training_vm.inc src/core/linalg_rt.h src/core/linalg_metal.h src/core/linalg_ane.h src/core/tvec.h src/core/tvec_layout.h src/core/num_kind.h src/core/tvec_load.h src/core/tvec_store.h src/core/tvec_index.h src/core/tvec_inline.h src/core/tvec_foreign.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_record.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
@@ -432,6 +450,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/lazyseq_pull.c \
 				   src/core/fn_multi.c \
 				   src/core/tvec.c \
+				   src/core/jit_vector_update.c \
 				   src/core/io.c \
 				   src/core/marsh.c \
 				   src/core/math.c \
@@ -451,6 +470,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/gc_charge.c \
 				   src/core/execmem.c \
 				   src/core/native_registry.c \
+				   src/core/native_forward.c \
 				   src/core/native_work_sites.c \
 				   src/core/profile_wpo.c \
                    src/core/native_registry_v2.c \
@@ -503,6 +523,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_helper.c \
 				   src/core/native_strip_call.c \
 				   src/core/native_spec.c \
+				   src/core/native_branch_commit.c \
 				   src/core/quantum_refill.c \
 				   src/core/quantum_auto.c \
 				   src/core/linalg_metal_vm.c \
@@ -660,6 +681,15 @@ build/bender-jit-scan.h: src/include/bender-jit-scan.h
 build/bender-jit-loop-homes.h: src/include/bender-jit-loop-homes.h
 	cp $< $@
 
+build/bender-jit-feedback.h: src/include/bender-jit-feedback.h
+	cp $< $@
+
+build/bender-jit-vector-update.h: src/include/bender-jit-vector-update.h
+	cp $< $@
+
+build/bender-jit-array-copy.h: src/include/bender-jit-array-copy.h
+	cp $< $@
+
 build/bender-jit-loop.h: src/include/bender-jit-loop.h
 	cp $< $@
 
@@ -681,8 +711,20 @@ build/bender-jit-c-leaf.h: src/include/bender-jit-c-leaf.h
 build/bender-native-poll.h: src/include/bender-native-poll.h
 	cp $< $@
 
+# Generated loop launchers reference runtime helpers even with the flags off.
+# Refresh both candidate archives on incremental header and runtime builds.
+ifeq ($(DIRECT_JIT_LOOPS),1)
+build/bender.h: | $(BENDER_STATIC_LIBRARY)
+$(BENDER_STATIC_LIBRARY): | $(BENDER_VM_STATIC_LIBRARY)
+endif
+
 build/bender.h: $(BENDER_TARGET) src/include/bender.h $(BENDERCONF_HEADER) $(BENDER_JIT_HEADERS:src/include/%=build/%) build/bender-native-poll.h $(BENDER_BUILD_MODE_STAMPS)
 	$(RUN) ./$(BENDER_TARGET) tools/patch-header.ben src/include/bender.h $(BENDERCONF_HEADER) $@ $(if $(filter 1,$(NO_JIT)),--no-jit)
+ifeq ($(DIRECT_JIT_LOOPS),1)
+ifndef NATIVE_COMMIT_PROBE
+	{ printf '#ifndef BENDER_JIT_LOOP_PROBE\n#define BENDER_JIT_LOOP_PROBE 1\n#endif\n'; cat $@; } > $@.tmp && mv -f $@.tmp $@
+endif
+endif
 ifneq ($(NATIVE_EXECUTORS_OFF),)
 	{ printf '/* make NATIVE_EXECUTORS=0: this runtime has no native executor tier. */\n#ifndef BENDER_NO_NATIVE_EXECUTORS\n#define BENDER_NO_NATIVE_EXECUTORS 1\n#endif\n'; cat $@; } > $@.tmp && mv -f $@.tmp $@
 endif
@@ -2476,7 +2518,37 @@ test-direct-jit-regions: $(BENDER_TARGET)
 	@test "$(DIRECT_JIT_LOOPS)" = 1 || { echo "requires DIRECT_JIT_LOOPS=1 on macOS ARM64" >&2; exit 1; }
 	$(PYTHON) -B test/direct-jit-regions.py $(ARGS)
 
-test-direct-jit-indexed: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
+.PHONY: test-direct-jit-vector-update
+test-direct-jit-vector-update: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) build/bender.h
+	@test "$(DIRECT_JIT_LOOPS)" = 1 || { echo "requires DIRECT_JIT_LOOPS=1 on macOS ARM64" >&2; exit 1; }
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -ffp-contract=off -frounding-math test/c/test-jit-vector-update.c \
+		$(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-jit-vector-update
+	$(PYTHON) -B test/direct-jit-vector-update.py --vm "$(BENDER_TARGET)" --guard-test build/test-jit-vector-update
+
+.PHONY: test-direct-jit-copy
+test-direct-jit-copy: $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STATIC_LIBRARY)
+	@test "$(DIRECT_JIT_LOOPS)" = 1 && test -z '$(RUN)' || { echo "requires DIRECT_JIT_LOOPS=1 on macOS ARM64" >&2; exit 1; }
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -ffp-contract=off -frounding-math test/c/test-copy-interrupt.c \
+		$(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-copy-interrupt
+	./build/test-copy-interrupt
+	$(PYTHON) -B test/direct-jit-copy.py --vm "$(BENDER_TARGET)"
+
+.PHONY: test-direct-jit-capture
+test-direct-jit-capture: $(NATIVE_TEST_RUNTIME)
+	@test "$(DIRECT_JIT_LOOPS)" = 1 || { echo "requires DIRECT_JIT_LOOPS=1 on macOS ARM64" >&2; exit 1; }
+	$(PYTHON) -B test/direct-jit-capture.py --vm "$(BENDER_TARGET)"
+
+.PHONY: test-direct-jit-feedback
+test-direct-jit-feedback: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test "$(DIRECT_JIT_LOOPS)" = 1 || { echo "requires DIRECT_JIT_LOOPS=1 on macOS ARM64" >&2; exit 1; }
+	$(PYTHON) -I test/direct-jit-feedback.py
+
+.PHONY: test-direct-jit-commit-fallback
+test-direct-jit-commit-fallback: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
+	@test "$(NATIVE_COMMIT_PROBE)" = 1 || { echo "requires NATIVE_COMMIT_PROBE=1" >&2; exit 1; }
+	$(PYTHON) -I test/direct-jit-feedback.py --commit-fallback
+
+test-direct-jit-indexed: $(NATIVE_TEST_RUNTIME)
 	@test "$(DIRECT_JIT_LOOPS)" = 1 || { echo "requires DIRECT_JIT_LOOPS=1 on macOS ARM64" >&2; exit 1; }
 	@test -z '$(RUN)' || { echo "test-direct-jit-indexed does not support cross-RUN" >&2; exit 1; }
 	CC='$(HOSTCC)' $(PYTHON) -I test/indexed-divide-policy.py
@@ -2576,6 +2648,7 @@ test-native-registry-hint-vm:
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} CC='$(HOSTCC)' sh test/suite-native-registry-hint-vm.sh
 
 .PHONY: test-native-registry-matching test-native-registry-matching-tsan
+test-native-registry-hint-vm test-native-registry-matching test-native-registry-matching-tsan: export REGISTRY_TEST_CLIBS = $(CLIBS)
 test-native-registry-matching:
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} CC='$(HOSTCC)' sh test/suite-native-registry-matching.sh
 
@@ -2725,7 +2798,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec'
 	cp lib/bender/clj/spec/regex.ben '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec/'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender/spec'
-	cp lib/bender/spec/tester.ben '$(DESTDIR)$(BENDER_PATH)/bender/spec/'
+	cp lib/bender/spec/tester.ben lib/bender/spec/fixture-rows.ben lib/bender/spec/vector-fixtures.ben '$(DESTDIR)$(BENDER_PATH)/bender/spec/'
 	cp lib/bender/ml.ben lib/bender/ui.ben lib/bender/reader.ben '$(DESTDIR)$(BENDER_PATH)/bender/'
 	cp lib/bender/math/linalg.ben '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
 	mkdir -p '$(DESTDIR)$(LIBDIR)'
@@ -2784,6 +2857,7 @@ uninstall:
 	-rm -f $(foreach file,$(BENDER_CLJ_LIB),'$(DESTDIR)$(BENDER_PATH)/bender/clj/$(file).ben')
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec/regex.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/spec/tester.ben'
+	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/spec/fixture-rows.ben' '$(DESTDIR)$(BENDER_PATH)/bender/spec/vector-fixtures.ben'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/spec'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/ml.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ui.ben' '$(DESTDIR)$(BENDER_PATH)/bender/reader.ben'

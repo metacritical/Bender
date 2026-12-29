@@ -30,6 +30,27 @@
   (for i 0 n (put a index (+ (get a index) i)))
   (get a index))
 
+(defn wpo-loop-array-index-flow [n x stride read-limit]
+  (def total @[x])
+  (def a @[x x x x])
+  (var alias a)
+  (var key 0)
+  (for i 0 n
+    (put total 0 (+ (get total 0) 1))
+    (put alias key (+ (get total 0) i))
+    (put total 0 (+ (get total 0) (in a (if (< i read-limit) key nil))))
+    (set key (+ key stride)))
+  (+ (get total 0) (length alias) (get a 0) (get alias 2)))
+
+(defn wpo-loop-array-repeat [n seed key other]
+  (def a @[seed seed])
+  (def b @[seed])
+  (for i 0 n
+    (put a key (+ (get a key) (get a other)))
+    (put a other (+ (get a other) i))
+    (put b key (get a other)))
+  (+ (get a key) (get b key)))
+
 (defn wpo-loop-array-per-iteration [n x]
   (var total x)
   (for i 0 n
@@ -53,9 +74,33 @@
   (put x 0 80)
   (assert (= 13 (get y 0)))
   (assert (= 2 (wpo-loop-array-grow 3 10)))
-  (assert (= 13 (wpo-loop-array-variable 3 10 0)))
   (assert (= 13 (wpo-loop-array-per-iteration 3 10)))
   (print "loop array: branches, zero trips, signed zero, and unsupported shapes agree"))
+
+(defn index-cases []
+  (assert (= 13 (wpo-loop-array-variable 3 10 0) (wpo-loop-array-variable 3 10 -0.0)))
+  (assert (= (string (buffer/push-float64 @"" :le -0.0))
+             (string (buffer/push-float64 @"" :le (wpo-loop-array-variable 0 -0.0 -0.0)))))
+  (each key [0.5 -1 1 2147483648 0x1p-1074 :wrong math/inf math/nan]
+    (assert (nil? (wpo-loop-array-variable 0 10 key))))
+  (assert (= 77 (wpo-loop-array-index-flow 4 1 1 4)))
+  # The two earlier writes through the alias must survive growth at index 4.
+  (assert (= 39 (wpo-loop-array-index-flow 3 1 2 3)))
+  (def put-error (try (wpo-loop-array-index-flow 3 1 1.5 3) ([err] err)))
+  (def in-error (try (wpo-loop-array-index-flow 3 1 1 1) ([err] err)))
+  (assert (string/find "expected integer key for array" put-error))
+  (assert (string/find "expected integer key for array in range [0, 4), got nil" in-error))
+  (print put-error)
+  (print in-error)
+  (print "loop array: guarded keys, nil reads, strict reads and growth agree"))
+
+(defn repeat-cases []
+  (for seed 0 32
+    (def expected (+ (* 66 seed) 43680))
+    (assert (= expected (wpo-loop-array-repeat 64 seed -0.0 1)))
+    # Both wide writes execute before the index-1 store grows the narrow array.
+    (assert (= expected (wpo-loop-array-repeat 64 seed 1 0))))
+  (print "loop array: repeated two-key access and narrower-layout recovery agree"))
 
 (defn recovery-cases []
   (assert (= math/inf (wpo-loop-array-double 2 1e308)))
@@ -79,4 +124,6 @@
 
 (case (get (dyn :args) 1)
   "fast" (fast-cases)
+  "index" (index-cases)
+  "repeat" (repeat-cases)
   "recover" (recovery-cases))

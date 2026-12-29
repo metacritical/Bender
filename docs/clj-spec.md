@@ -160,11 +160,53 @@ callback captures its target and keeps the weak registry key alive.
   `t/import-fixtures` reads versioned binary data without evaluation;
   replay checks ID, arity and argument validity. Use binary file I/O.
   Supported inputs are nil, booleans, numbers, 64-bit integers, strings,
-  keywords and symbols. Import rejects floating-point bits the host cannot
-  represent exactly. Supply the oracle again when replaying. Generation
-  supports flat `s/cat` and `s/tuple`; saved rows can also replay against
-  nested fixed-width `s/cat` and `s/alt` parts. Use `t/check` for explicit
-  examples with structured values.
+  keywords, symbols and typed vectors. Import rejects scalar floating-point
+  bits the host cannot represent exactly. Supply the oracle again when replaying.
+- `t/fixtures` and `t/verify` accept `s/tuple` and fixed `s/cat` arguments.
+  Nested cats flatten in argument order. Equal-width `s/alt` branches
+  supply whole groups of arguments, so a row cannot combine fields from
+  different branches. Every branch needs supported generators, even with
+  a single trial. Use `t/check` for explicit examples with structured values.
+  The AI-authored fixed-width check for contracts and fixtures limits a
+  cat to 64 levels and 4,096 expanded nodes and reference steps. Repeated
+  references count each time, even when the branch consumes no arguments.
+
+### Typed vector fixtures
+
+The AI-authored fixture generator samples `s/tvec` fields of kind `:s32`,
+`:f32` or `:f64` at lengths 0, 1, 2 and 4. Supply `t/examples` to exercise
+particular values. For example, this checks a mutating function against
+the input before the update:
+
+```bender
+(import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+(defn increment-first [v]
+  (put v 0 (+ 1 (in v 0)))
+  (in v 0))
+(s/fdef increment-first :args (s/tuple (s/tvec :f64)) :ret number?
+        :requires (fn [[v]] (pos? (length v)))
+        :ensures (fn [[v] result] (= result (+ 1 (in v 0)))))
+(def report (t/verify increment-first :contract-id :first/v1))
+(assert (and (= :sampled (report :evidence)) (= 3 (report :tested))
+             (= 1 (report :skipped))))
+```
+
+The target, precondition, postcondition and reference each get fresh
+argument vectors. Repeated arguments are independent, even when two
+examples use the same object. To test aliasing, construct the aliases
+inside the function. For vector results, supply `:compare tvec/equal?`
+when comparing elements. Only int32 arguments shrink.
+
+Scalar rows retain the version 1 format. A collection containing vectors
+uses version 2. Rows and failure arguments store each vector as a plain
+immutable struct with `:fixture/tvec` for the kind and `:bytes` for the
+little-endian element bits. Export preserves signed zero and NaN payloads.
+Each vector can contain up to 4,096 elements. The limit on vector data
+is 16 MiB including five bytes per occurrence, applied separately to
+generator examples, the resulting rows and the total vector input across
+shrink attempts. Each callback still gets its own copy. Generated successes with a
+vector domain are sampled evidence. Replay describes only the saved inputs.
 
 ## Guarded loop specialization
 
@@ -190,8 +232,12 @@ literal top-level `s/fdef` calls following a unique `defn` or `defn-`
 with explicit `:as` imports of the public modules. The alias names can
 vary. It skips functions with existing hints or ambiguous definitions.
 It reads literal `s/tvec` and `t/integers` fields of `s/tuple` or flat
-`s/cat` argument forms. Predicates, test results, effects and return
-declarations cannot authorize unchecked operations.
+`s/cat` argument forms. A literal `:ret (s/tvec :f64)` can also suggest
+a layout to a caller through resolved calls and tail wrappers. A known
+conflicting return takes precedence. If the result analysis fails to
+converge, the compiler retries without result candidates. Import matching
+is syntactic. Predicates, test results, effects and return declarations
+cannot authorize unchecked operations.
 
 Candidate notes indicate analysis only. Eligible loop strips check live
 vector kind, length and exact integer ranges before relying on them.
@@ -200,6 +246,78 @@ compiler never silently converts an ordinary array into a typed vector.
 `BENDER_WPO_SPEC=0` disables only this source of candidates. The separate
 `BENDER_WPO_S32_FLOW=1` experiment propagates integer values from guarded
 signed-vector loads. See [measurements and rerun commands](benchmarks.md#spec-and-vector-layouts).
+
+### Reusing named specs during compilation
+
+With `--wpo` or `--production`, the AI-authored experiment
+`BENDER_WPO_SPEC_NAMES=1` also reads earlier literal `s/def` declarations
+in the same source file. For example, the preceding `bump` declaration
+can use these names:
+
+```bender
+(s/def :example/data (s/tvec :f64))
+(s/def :example/index (t/integers 0 3))
+(s/def :example/inputs (s/tuple :example/data :example/index int?))
+(s/fdef bump :args :example/inputs :ret int?)
+```
+
+Use only one `s/fdef` for the function. Names can also refer to a vector
+result. The compiler never consults the runtime registry or executes a
+predicate to infer storage. The generated executor checks the values
+it actually receives. Setting `BENDER_WPO_SPEC=0` disables both literal
+and named candidates. The names experiment defaults to off.
+
+The compiler follows at most 16 earlier declarations per reference.
+Within a fixed `s/cat`, nested cats expand in argument order. A tuple
+field consumes one argument. For a literal `s/alt` with equal known
+widths, the compiler keeps a vector kind or integer range only where
+every branch agrees for that argument. It never runs a branch to choose
+a prediction. Expansion stops at 32 nested steps including
+references, 512 visits or 64 argument slots. Unknown widths prevent
+position-dependent predictions beyond the known prefix.
+It skips ambiguous registrations, computed names and unproven `s/cat`
+field widths. Prefer `s/tuple` for a mix of named fields and predicates.
+Independent of inference, native application builds retain the Bender
+function for a visible top-level `s/fdef` target and its named
+`:requires` and `:ensures` callbacks, including simple aliases and custom
+import prefixes. A C wrapper would lose the identity and arity that
+registration needs. Macro-generated registrations and computed function
+values are outside this check.
+
+To check the collector and linked fallback on Apple Silicon with Apple
+Clang and Python 3:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-spec-names
+```
+
+To compare two million updates with name resolution off and on, use
+fresh output paths. The clean runner checks the VM result and compares
+generated C between the instrumented and timed builds before timing:
+
+```sh
+python3 -B test/wpo-spec-clean.py --names --measure --out ../named-run
+python3 -B bench/wpo_spec_report.py --names ../named-run ../named.csv
+```
+
+To isolate the cost of selecting a layout, keep named Specs enabled
+in both arms. The AI-authored test checks the same generated C in each
+probe and timed pair. It requires one exit from the selected body and
+zero entries in the other two for each input. These timings include
+process startup. `off` uses the single predicted layout and `on` enables
+`BENDER_WPO_VECTOR_VARIANTS`.
+
+```sh
+python3 -B test/wpo-spec-clean.py --name-layouts --measure --out ../named-layouts
+python3 -B bench/wpo_spec_report.py --name-layouts ../named-layouts ../named-layouts.csv
+```
+
+With the pre-experiment revision in the local Git history, run
+`make NATIVE_EXECUTORS=1 test-wpo-spec-names ARGS="--gensym-base b7c337200"`
+after the clean build to compare the next compiler-generated symbol
+after importing each collector.
 
 ## Reproduce the checks
 

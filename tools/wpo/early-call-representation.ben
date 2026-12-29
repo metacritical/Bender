@@ -1,0 +1,271 @@
+# AI-authored checked call-region interface to the shared representation cut.
+(import ./early-global-storage :as global)
+(import ./early-machine-contract :as contract)
+(import ./early-machine :as machine)
+(import ./early-call-tokens :as tokens)
+
+(def- need contract/need)
+(def- natural? contract/natural?)
+(def- metadata-fields {:polls true :poll-abi true :recovery true})
+
+(defn- checked [result]
+  (need (result :ok) (result :reason))
+  result)
+
+(defn- abi [signature]
+  (def args (signature :args))
+  {:abi :private-ssa
+   :args (tuple #@(map (fn [kind index] [kind [:arg index]]) args (range (length args))))
+   :result [(signature :result) :result]})
+
+(defn- graph-index [batch selection]
+  (def graphs @{})
+  (each graph batch
+    (def {:path path :values rows} graph)
+    (def slots (get-in selection [:storage path]))
+    (def signature (get-in selection [:signatures path]))
+    (def params (tuple #@(map |($ :id) (filter |(= :param ($ :op)) rows))))
+    (need (and slots (= (length rows) (length slots)) (all contract/storage? slots))
+          :region-storage)
+    (need (and signature (false? (signature :open?)) (false? (signature :opaque?))
+               (= (signature :args) (tuple #@(map slots params)))
+               (contract/storage? (signature :result))) :region-call-abi)
+    (put graphs path {:graph graph :params params :abi (abi signature)}))
+  graphs)
+
+(defn- call-sites [claims graphs selection]
+  (def targets (selection :targets))
+  (need (and (indexed? claims) (<= 1 (length claims) 32768)) :region-call-sites)
+  (def sites @{})
+  (def anchors @{})
+  (each claim claims
+    (need (and (tuple? claim) (= 4 (length claim))) :region-call-site)
+    (def [path id pc target] claim)
+    (def rows (get-in graphs [path :graph :values]))
+    (need (and rows (natural? id (dec (length rows))) (natural? pc)) :region-call-site)
+    (def row (rows id))
+    (def site [path id])
+    (need (not (or (sites site) (anchors [path pc]))) :region-call-conflict)
+    (need (and (= :call (row :op)) (= pc (row :pc)) (tuple? target)
+               (= target (targets site)) (graphs target)) :region-call-site)
+    (def callee (graphs target))
+    (def params (callee :params))
+    (def inputs (tuple #@(row :args)))
+    (need (and (= (inc (length params)) (length inputs))
+               (= :boxed (get-in selection [:storage path (first inputs)]))) :region-call-abi)
+    (def callee-abi (callee :abi))
+    (put anchors [path pc] true)
+    (put sites site
+      {:path path :id id :pc pc :block (row :block) :target target
+       :inputs inputs :params params
+       :abi (assoc callee-abi :target target :clobbers [:volatile]
+                              :args (tuple [:boxed :callee] #@(callee-abi :args)))}))
+  (need (= (length sites) (length targets)) :region-call-sites)
+  (table/to-struct sites))
+
+(defn- check-conversions [batch sites selection]
+  (def slots (selection :storage))
+  (def signatures (selection :signatures))
+  (def numeric (selection :numeric))
+  (def options (get-in selection [:basis :options]))
+  (def expected @{})
+  (var total 0)
+  (defn transfer [path id index input from to details]
+    (unless (= from to)
+      (def site [path id index])
+      (def boxing (= to :boxed))
+      (need (or boxing (numeric input)) :region-conversion-proof)
+      (def weight (get (options :weights) site 1))
+      (def cost (* weight (options (if boxing :box-cost :unbox-cost))))
+      (+= total cost)
+      (put expected site
+        (assoc details :path path :value id :index index :from from :to to
+                       :op (if boxing :box-number :unbox-number) :cost cost))))
+  (each {:path path :values rows} batch
+    (def storage (slots path))
+    (each {:id id :op op :args args :preds preds :block block} rows
+      (case op
+        :phi
+        (eachp [index input] args
+          (transfer path id index [path input] (storage input) (storage id)
+            {:where :phi-edge :pred (preds index) :block block :input input}))
+        :call
+        (do
+          (def {:target target :params params :abi call-abi} (sites [path id]))
+          (eachp [index input] args
+            (def parameter (when (pos? index) (params (dec index))))
+            (transfer path id index [path input] (storage input) (get-in call-abi [:args index 0])
+              {:where :call-operand :target target :parameter parameter :input input}))
+          (transfer path id :result [target :result] (get-in call-abi [:result 0]) (storage id)
+            {:where :call-result :target target}))
+        :return
+        (when-not (empty? args)
+          (def input (first args))
+          (transfer path id 0 [path input] (storage input) (get-in signatures [path :result])
+            {:where :return :input input}))
+        (when (get-in selection [:numeric-ops [path id]])
+          (eachp [index input] args
+            (transfer path id index [path input] (storage input) :number
+              {:where :operand :input input}))))))
+  (each conversion (selection :conversions)
+    (def site [(conversion :path) (conversion :value) (conversion :index)])
+    (need (= conversion (expected site)) :region-conversion-site)
+    (put expected site nil))
+  (need (and (empty? expected) (= total (selection :cost))) :region-conversion-sites))
+
+(defn plan
+  `Check all [caller-path SSA-call-id anchor-PC target-path] claims against
+   one fresh guarded representation selection. The batch contains the root
+   and its closed capture-free lexical callees. The root guard list contains
+   parameter SSA IDs, not argument positions. Each site and each path/PC
+   must be unique; multiple distinct sites may share a target or a PC in
+   different functions. The exact site set is required, including downstream
+   calls. Cost weights price the shared cut and supply no proof.
+
+   Returns :selection and checked :sites keyed by [caller-path SSA-call-id].
+   Call sites include original operands and the target's parameter IDs and
+   symbolic ABI. Phi conversions retain their predecessor and successor;
+   call-result conversions run only on normal completion. The guarded root
+   needs an independent entry check. This plan admits neither bytecode nor
+   native execution. On any refusal the caller retains the original entry.`
+  [batch root guarded claims &opt costs]
+  (try
+    (do
+      (def selection (checked (global/solve-guarded-region batch root guarded costs)))
+      (def graphs (graph-index batch selection))
+      (def sites (call-sites claims graphs selection))
+      (check-conversions batch sites selection)
+      {:ok true :root root :selection selection :sites sites})
+    ([why] {:ok false :reason (if (keyword? why) why :region-input)})))
+
+(defn compatible?
+  `Recheck the guarded plan, including its output, with fresh graph, proof
+   and cost inputs. Bump the cost epoch if external ABI or proof rules
+   change. A match does not replace any live checks.`
+  [prior batch root guarded claims &opt costs]
+  (and (struct? prior) (true? (prior :ok))
+       (= prior (plan batch root guarded claims costs))))
+
+(defn- root-tokens [batch root selection]
+  (var own [])
+  (each graph batch
+    (def path (graph :path))
+    (if (= root path)
+      (set own (tokens/local-tokens graph selection))
+      (need (not (some |(= :closure ($ :op)) (graph :values))) :region-token-owner)))
+  own)
+
+(defn- lower-functions [batch selection sites metadata locals]
+  (def unboxes @{})
+  (each {:path path :value id :index index :op op} (selection :conversions)
+    (when (= :unbox-number op)
+      (unless (unboxes path) (put unboxes path @{}))
+      (put (unboxes path) [id index] true)))
+  (def functions @{})
+  (each graph batch
+    (def path (graph :path))
+    (def entry (abi (get-in selection [:signatures path])))
+    (def own (get locals path []))
+    (def calls @{})
+    (def numeric @{})
+    (def rows (graph :values))
+    (each {:id id :op op} rows
+      (when (= :call op) (put calls id ((sites [path id]) :abi)))
+      (when (get-in selection [:numeric-ops [path id]]) (put numeric id true)))
+    (def info (get metadata path {}))
+    (need (contract/known-fields? info metadata-fields) :region-metadata)
+    (def input
+      (if (empty? own)
+        graph
+        (let [by-id (zipcoll (map |($ :value) own) own)]
+          (assoc graph :values
+            (tuple #@(map (fn [row]
+                            (if-let [token (by-id (row :id))]
+                              (assoc (dissoc row :child-path) :op :param :index (token :index))
+                              row)) rows))))))
+    (def entry-with-tokens (assoc entry :args (tuple #@(entry :args) #@(tokens/slots own))))
+    (def options (merge @{:entry entry-with-tokens :calls calls :numeric-ops numeric
+                          :unboxes (get unboxes path {})} info))
+    (put functions path (checked (machine/lower input (get-in selection [:storage path]) options))))
+  (table/to-struct functions))
+
+(defn lower-guarded-calls
+  `Lower a checked representation plan for a root calling one or more
+   lexical children constructed in its entry block. The owner must supply
+   the exact live boxed closures in root arguments listed by :tokens.
+   This replaces those constructors without renumbering SSA values or PCs.
+   Nested constructors need an owner using lower-guarded-calls-with-tokens.
+   No live entry is installed.`
+  [batch root guarded claims metadata &opt costs]
+  (try
+    (do
+      (def {:selection selection :sites sites} (checked (plan batch root guarded claims costs)))
+      (def own (root-tokens batch root selection))
+      (def functions (lower-functions batch selection sites metadata (struct root own)))
+      {:ok true :selection selection :sites sites :tokens own :functions functions})
+    ([why] {:ok false :reason (if (keyword? why) why :region-input)})))
+
+(defn token-contract
+  `Describe the required closure-token coverage for a checked call region.
+   On success return :contract, an immutable receipt for the fresh plan.
+   :frames maps every member path to its ordered boxed argument suffix
+   (including empty suffixes). Each entry identifies a constructor by
+   :owner, :value, :pc and :target, and gives its :index in that frame's
+   private arguments, starting after the original arguments. Local
+   constructors come first in SSA order, then each child's entire suffix
+   in the same constructor order. Constructors must be in entry blocks;
+   the portable ABI has at most 64 members and 64 arguments per member.`
+  [batch root guarded claims &opt costs]
+  (try
+    (let [selection ((checked (plan batch root guarded claims costs)) :selection)]
+      {:ok true :contract ((tokens/layout batch selection) :receipt)})
+    ([why] {:ok false :reason (if (keyword? why) why :region-input)})))
+
+(defn lower-guarded-calls-with-tokens
+  `Lower a transitive checked call region using a provider's exact
+   token-contract receipt. Missing, reordered or stale coverage refuses.
+   The provider must supply the root suffix as real, rooted boxed closures
+   paired with the current constructor sites and live definitions for
+   this invocation. A definition, template, or same-code replacement is
+   not a closure identity. The machine forwards each child suffix after
+   that child's ordinary arguments and checks the actual call operand at
+   each executed call. :sites still describes the original SSA calls.
+
+   This is a private ABI, not live admission. Supplying the receipt alone
+   proves no runtime facts: the provider owns constructor execution and
+   its allocation, ordering and VM effects, including fallback semantics.
+   It must independently establish that supplying the tokens ahead of
+    entry preserves those effects. A token per site cannot represent
+    distinct closures required by repeated activations of that site.
+    If the provider cannot establish this, keep the original VM
+   entry. The lowering does not authorize moving or removing allocations.`
+  [batch root guarded claims metadata coverage &opt costs]
+  (try
+    (do
+      (def {:selection selection :sites sites} (checked (plan batch root guarded claims costs)))
+      (need (struct? coverage) :region-token-coverage)
+      (def {:receipt receipt :locals locals} (tokens/layout batch selection))
+      (need (= receipt coverage) :region-token-coverage)
+      (def functions (lower-functions batch selection sites metadata locals))
+      {:ok true :selection selection :sites sites :token-contract receipt
+       :functions (tokens/thread-descendants functions (receipt :frames))})
+    ([why] {:ok false :reason (if (keyword? why) why :region-input)})))
+
+(defn lower-guarded-call
+  `Compatibility adapter for the existing one-call owner. Its sole boxed
+   token is appended after the original caller arguments.`
+  [caller child call guarded metadata costs]
+  (try
+    (do
+      (def path (caller :path))
+      (def claim [path call (get-in caller [:values call :pc]) (child :path)])
+      (def result (lower-guarded-calls [caller child] path guarded [claim] metadata costs))
+      (if (result :ok)
+        (do
+          (need (and (= 1 (length (result :tokens)))
+                     (= (child :path) (get-in result [:tokens 0 :target]))) :region-callee-token)
+          (dissoc result :tokens :sites))
+        (if (has-value? [:region-call-sites :region-call-site :region-token-owner] (result :reason))
+          {:ok false :reason :region-callee-token}
+          result)))
+    ([why] {:ok false :reason (if (keyword? why) why :region-input)})))

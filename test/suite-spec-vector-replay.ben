@@ -1,0 +1,244 @@
+# AI-authored public API regressions for immutable typed vector fixtures.
+(import ./helper :prefix "" :exit true)
+(import ../lib/bender/clj/spec :as s :exit true)
+(import ../lib/bender/spec/tester :as t :exit true)
+(start-suite)
+
+(defn vector-bytes [v] (string (tvec/to-buffer v)))
+(defn snapshot [kind bytes] {:fixture/tvec kind :bytes bytes})
+
+(each [kind width] [[:s32 4] [:f32 4] [:f64 8]]
+  (def args (s/tuple (s/tvec kind)))
+  (def cases (t/fixtures args :contract-id :vector/defaults :seed 42))
+  (assert (= cases (t/fixtures args :contract-id :vector/defaults :seed 42)))
+  (assert (= 2 (cases :version)))
+  (assert (= 1 (cases :arity)))
+  (def sizes @[])
+  (each [saved] (cases :rows)
+    (assert (and (struct? saved) (= kind (saved :fixture/tvec)) (string? (saved :bytes))))
+    (array/push sizes (/ (length (saved :bytes)) width)))
+  (assert (= 4 (length sizes)))
+  (each n [0 1 2 4] (assert (has-value? sizes n)))
+  (defn count-elements [v] (length v))
+  (s/fdef count-elements :args args :ret int?)
+  (def sampled (t/verify count-elements :contract-id :vector/defaults :seed 42))
+  (assert (and (sampled :pass?) (= :sampled (sampled :evidence)) (= 4 (sampled :tested))))
+  (def reloaded (t/import-fixtures (t/export-fixtures cases)))
+  (assert (= cases reloaded))
+  (def replayed (t/verify count-elements :contract-id :vector/defaults :cases reloaded))
+  (assert (and (replayed :pass?) (= :tested (replayed :evidence)) (= 4 (replayed :tested))))
+  (s/unregister count-elements))
+
+# Named alternatives consume flat arguments. A vector arm omitted by the
+# trial limit does not make the resulting scalar-only fixture version 2.
+(s/def :vector-fixture/s32 (s/tvec :s32))
+(s/def :vector-fixture/f32 (s/tvec :f32))
+(def example-f32 (tvec/from :f32 [1.5]))
+(s/def :vector-fixture/f32-example (t/examples :vector-fixture/f32 [example-f32]))
+(s/def :vector-fixture/choice
+  (s/alt :scalar (s/cat :value (t/examples boolean? [false])
+                       :label (t/examples keyword? [:scalar]))
+         :vector (s/cat :inner (s/cat :value :vector-fixture/f32-example)
+                        :label (t/examples keyword? [:vector]))))
+(def choice-args
+  (s/cat :choice :vector-fixture/choice :tail (s/cat :value (t/integers 3 3))))
+(def scalar-choice (t/fixtures choice-args :contract-id :vector/choice :trials 1))
+(assert (= 1 (scalar-choice :version)))
+(assert (= '([false :scalar 3]) (scalar-choice :rows)))
+(def choice (t/fixtures choice-args :contract-id :vector/choice))
+(assert (= 2 (choice :version)))
+(assert (= 3 (choice :arity)))
+(assert (= (tuple '[false :scalar 3] (tuple/brackets (snapshot :f32 (vector-bytes example-f32)) :vector 3))
+           (choice :rows)))
+(def choice-copy (t/import-fixtures (t/export-fixtures choice)))
+(assert (= choice choice-copy))
+(defn choice-result [value label tail]
+  (if (= label :vector) (+ tail (tvec/get value 0)) tail))
+(def choice-run (t/replay choice-result choice-args choice-copy :contract-id :vector/choice :ret number?))
+(assert (and (choice-run :pass?) (= 2 (choice-run :tested))))
+(def scalar-failure
+  (t/replay choice-result choice-args choice-copy :contract-id :vector/choice
+    :reference (fn [_value _label _tail] 0) :shrink-budget 0))
+(assert (= :differential (get-in scalar-failure [:failure :reason])))
+(assert (= scalar-choice (scalar-failure :counterexample)))
+
+# Test the wire layout independently of the codec, including signed zero,
+# distinct NaN payloads, and subnormals without boxing vector elements.
+(defn wire-header [version arity]
+  (def out (buffer "BENDSPEC"))
+  (buffer/push-byte out version)
+  (buffer/push-byte out 4) # String contract ID.
+  (buffer/push-uint32 out :le 4)
+  (buffer/push-string out "wire")
+  (buffer/push-uint32 out :le 1) # Seed.
+  (buffer/push-uint32 out :le arity)
+  (buffer/push-uint32 out :le 1) # Row count.
+  out)
+
+(defn push-vector-field [out tag bytes]
+  (buffer/push-byte out tag)
+  (buffer/push-uint32 out :le (length bytes))
+  (buffer/push-string out bytes))
+
+(def wire-data
+  [[:s32 9 "\x78\x56\x34\x12\0\0\0\x80\xff\xff\xff\x7f"]
+   [:f32 10 "\0\0\0\x80\x45\x23\xc1\x7f\x01\0\0\0"]
+   [:f64 11 "\0\0\0\0\0\0\0\x80\x01\x23\x45\x67\x89\xab\xf8\x7f\x01\0\0\0\0\0\0\0"]])
+(def wire-args
+  (apply s/tuple
+    (map (fn [[kind _ bytes]]
+           (t/examples (s/tvec kind) [(tvec/from-buffer kind (buffer bytes))]))
+         wire-data)))
+(def wire-cases (t/fixtures wire-args :contract-id "wire"))
+(def wire (t/export-fixtures wire-cases))
+(def expected-wire (wire-header 2 3))
+(each [_ tag bytes] wire-data (push-vector-field expected-wire tag bytes))
+(assert (= wire (string expected-wire)))
+(def wire-copy (t/import-fixtures (buffer wire)))
+(assert (= wire-cases wire-copy))
+(assert (= wire (t/export-fixtures wire-copy)))
+(eachp [i [kind _ bytes]] wire-data
+  (assert (= (snapshot kind bytes) (get-in wire-copy [:rows 0 i]))))
+(defn byte-row [a b c] [(vector-bytes a) (vector-bytes b) (vector-bytes c)])
+(def expected-bytes (apply tuple (map |($ 2) wire-data)))
+(assert ((t/replay byte-row wire-args wire-copy :contract-id "wire"
+            :property (fn [args result] (= expected-bytes result (apply byte-row args)))) :pass?))
+
+(def scalar-args (s/tuple (t/examples boolean? [false])))
+(def scalar-cases (t/fixtures scalar-args :contract-id "wire"))
+(def scalar-wire (string (buffer/push-byte (wire-header 1 1) 1)))
+(assert (= scalar-wire (t/export-fixtures scalar-cases)))
+(assert (= scalar-cases (t/import-fixtures scalar-wire)))
+
+(defn change-version [bytes version]
+  (def out (buffer bytes))
+  (put out 8 version)
+  out)
+
+(each malformed [(change-version wire 1) (change-version wire 3)
+                  (change-version scalar-wire 2)
+                  (push-vector-field (wire-header 2 1) 12 "")
+                  (push-vector-field (wire-header 2 1) 9 "\0\0\0")
+                  (push-vector-field (wire-header 2 1) 11 "\0\0\0\0")
+                  (buffer/push-byte (wire-header 2 1) 10)
+                  (string/slice wire 0 (- (length wire) 1))
+                  (string wire "\0")]
+  (assert-error "reject malformed binary vector fixtures" (t/import-fixtures malformed)))
+
+(def s32-args (s/tuple :vector-fixture/s32))
+(defn single-wire-fixture [value]
+  {:version 2 :contract-id "wire" :seed 1 :arity 1
+   :rows (tuple (tuple/brackets value))})
+(each invalid [(assoc wire-cases :version 1)
+               (assoc scalar-cases :version 2)
+               (single-wire-fixture (snapshot :u32 "\0\0\0\0"))
+               (single-wire-fixture (snapshot :s32 (buffer "\0\0\0\0")))
+               (single-wire-fixture (snapshot :s32 "\0"))
+               (single-wire-fixture @{:fixture/tvec :s32 :bytes "\0\0\0\0"})
+               (single-wire-fixture (tvec/new :s32 1))]
+  (assert-error "export rejects invalid fixture structs" (t/export-fixtures invalid)))
+(assert-error "replay requires the argument spec's vector kind"
+  (t/replay identity s32-args (single-wire-fixture (snapshot :f32 "\0\0\0\0"))
+    :contract-id "wire" :ret :vector-fixture/s32))
+(assert-error "replay validates snapshots before calling the target"
+  (t/replay identity s32-args (single-wire-fixture (snapshot :s32 "\0"))
+    :contract-id "wire" :ret :vector-fixture/s32))
+
+(def limit-args (s/tuple (t/examples (s/tvec :f64) [(tvec/new :f64 4096)])))
+(def limit-cases (t/fixtures limit-args :contract-id "wire"))
+(assert (= (* 4096 8) (length (get-in limit-cases [:rows 0 0 :bytes]))))
+(assert (= limit-cases (t/import-fixtures (t/export-fixtures limit-cases))))
+(def oversize (string/repeat "\0" (* 4097 8)))
+(assert-error "import bounds the vector's element count"
+  (t/import-fixtures (push-vector-field (wire-header 2 1) 11 oversize)))
+(assert-error "export bounds the vector's element count"
+  (t/export-fixtures (single-wire-fixture (snapshot :f64 oversize))))
+(assert-error "generation bounds explicit vector examples"
+  (t/fixtures (s/tuple (t/examples (s/tvec :f64) [(tvec/new :f64 4097)])) :contract-id "wire"))
+
+# A single large example fits, but 512 occurrences exceed 16 MiB once
+# headers are counted. Exercise both expansion and the binary reader.
+(defn exceeds-limit? [attempt]
+  (try (do (attempt) false) ([err] (= "fixture vector byte limit exceeded" err))))
+(assert (exceeds-limit? (fn []
+  (t/fixtures (s/tuple (t/examples (s/tvec :f64) [(tvec/new :f64 4096)]) (t/integers 1 512))
+              :contract-id :aggregate :trials 512))))
+(assert (exceeds-limit? (fn []
+  (def bytes (wire-header 2 512))
+  (def payload (get-in limit-cases [:rows 0 0 :bytes]))
+  (repeat 512 (push-vector-field bytes 11 payload))
+  (t/import-fixtures bytes))))
+
+# Both argument slots originate from the same mutable example. Each callback,
+# each replay, and each scalar shrink probe must receive independent vectors.
+(def aliased (tvec/from :s32 [17]))
+(def aliased-example (t/examples :vector-fixture/s32 [aliased]))
+(def mutation-args (s/tuple aliased-example aliased-example (t/examples int? [64])))
+(def mutation-cases (t/fixtures mutation-args :contract-id :vector/mutation))
+(def original-snapshot (snapshot :s32 "\x11\0\0\0"))
+(def original-row (tuple/brackets original-snapshot original-snapshot 64))
+(assert (= (tuple original-row) (mutation-cases :rows)))
+(def seen-vectors @[])
+(defn mutate-pair [a b marker]
+  (when (or (= a b) (= aliased a) (= aliased b)
+            (has-value? seen-vectors a) (has-value? seen-vectors b))
+    (error "callback argument vector was reused"))
+  (unless (= 17 (tvec/get a 0) (tvec/get b 0)) (error "callback lost original input"))
+  (array/push seen-vectors a b)
+  (tvec/set a 0 marker)
+  (unless (= 17 (tvec/get b 0)) (error "fixture slots share vector storage"))
+  (tvec/set b 0 (- marker)))
+(defn permitted [[a b _]] (mutate-pair a b 100) true)
+(defn buggy-result [x] (+ x (if (>= x 5) 1 0)))
+(defn mutating-target [a b x] (mutate-pair a b 200) (buggy-result x))
+(defn postcondition [[a b x] result] (mutate-pair a b 300) (= (buggy-result x) result))
+(defn agreeing-reference [a b x] (mutate-pair a b 400) (buggy-result x))
+(defn scalar-reference [a b x] (mutate-pair a b 500) x)
+(s/fdef mutating-target :args mutation-args :ret int? :requires permitted :ensures postcondition)
+(def mutation-sample (t/verify mutating-target :contract-id :vector/mutation :reference agreeing-reference))
+(assert (and (mutation-sample :pass?) (= :sampled (mutation-sample :evidence))))
+(tvec/set aliased 0 -17)
+(def mutation-wire (t/export-fixtures mutation-cases))
+(def mutation-copy (t/import-fixtures mutation-wire))
+(def repeated-cases (assoc mutation-copy :rows (tuple original-row original-row)))
+(repeat 2
+  (def passed (t/verify mutating-target :cases repeated-cases :contract-id :vector/mutation
+                       :reference agreeing-reference))
+  (assert (and (passed :pass?) (= :tested (passed :evidence)) (= 2 (passed :tested)))))
+(def mismatch
+  (t/replay mutating-target mutation-args mutation-copy :contract-id :vector/mutation
+    :requires permitted :property postcondition :reference scalar-reference))
+(assert (= :differential (get-in mismatch [:failure :reason])))
+(assert (= original-row (get-in mismatch [:failure :args])))
+(assert (= 65 (get-in mismatch [:failure :actual])))
+(assert (= 64 (get-in mismatch [:failure :expected])))
+(def shrunk-row (tuple/brackets original-snapshot original-snapshot 5))
+(assert (= shrunk-row (get-in mismatch [:shrunk :args])))
+(assert (pos? (mismatch :shrink-attempts)))
+(def witness (mismatch :counterexample))
+(assert (= 2 (witness :version)))
+(assert (= (tuple shrunk-row) (witness :rows)))
+(def reproduced
+  (t/verify mutating-target :cases (t/import-fixtures (t/export-fixtures witness))
+    :contract-id :vector/mutation :reference scalar-reference :shrink-budget 0))
+(assert (= :violated (reproduced :evidence)))
+(assert (= (mismatch :shrunk) (reproduced :failure)))
+(assert (= mutation-wire (t/export-fixtures mutation-copy) (t/export-fixtures mutation-cases)))
+(assert (= -17 (tvec/get aliased 0)))
+
+# Fixture support must not broaden the legacy generator or admit arbitrary
+# structured examples into the serialized format.
+(assert-error "generate still requires explicit typed vector examples" (t/generate s32-args))
+(assert-error "check still requires explicit typed vector examples"
+  (t/check identity s32-args :ret :vector-fixture/s32))
+(def legacy-args (s/tuple aliased-example))
+(assert (= aliased (get-in (t/generate legacy-args) [0 0])))
+(assert ((t/check identity legacy-args :ret :vector-fixture/s32
+            :property (fn [[v] result] (= aliased v result))) :pass?))
+(each unsupported [(t/examples tuple? [[1]])
+                   (t/examples struct? [{:value 1}])
+                   (t/examples |(= :core/tvec (type $)) [aliased])]
+  (assert-error "only typed vector Specs support structured fixture examples"
+    (t/fixtures (s/tuple unsupported) :contract-id :vector/unsupported)))
+
+(end-suite)

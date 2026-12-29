@@ -1,0 +1,69 @@
+# AI-authored deterministic typed vector fixtures and binary codec.
+
+(def- max-elements 4096)
+
+(defn- element-width [kind]
+  (case kind
+    :s32 4
+    :f32 4
+    :f64 8
+    (error "unsupported fixture vector kind")))
+
+(defn- validate-byte-count [kind byte-count]
+  (def width (element-width kind))
+  (assert (and (int? byte-count)
+               (<= 0 byte-count (* max-elements width))
+               (zero? (mod byte-count width)))
+    "invalid fixture vector byte count")
+  byte-count)
+
+(defn examples
+  "Return fresh typed vectors of lengths 0, 1, 2 and 4 in that order."
+  [kind]
+  (element-width kind)
+  (if (= :s32 kind)
+    [(tvec/new kind 0) (tvec/from kind [0]) (tvec/from kind [-1 1])
+     (tvec/from kind [-2147483648 -7 42 2147483647])]
+    [(tvec/new kind 0) (tvec/from kind [1.5]) (tvec/from kind [(/ -1 math/inf) 0])
+     (tvec/from kind [-4.5 -1.25 0.5 8])]))
+
+(defn snapshot
+  "Copy a supported typed vector to a plain immutable snapshot of its little-endian bits."
+  [v]
+  (def kind (tvec/kind v))
+  (element-width kind)
+  (assert (<= (tvec/length v) max-elements) "fixture vector exceeds 4096 elements")
+  {:fixture/tvec kind :bytes (string (tvec/to-buffer v))})
+
+(defn validate
+  "Validate a vector snapshot and return its byte count."
+  [value]
+  (assert (and (struct? value) (nil? (struct/getproto value)) (= 2 (length value)))
+    "expected a plain fixture vector snapshot with two fields")
+  (def kind (struct/rawget value :fixture/tvec))
+  (def bytes (struct/rawget value :bytes))
+  (assert (string? bytes) "expected a fixture vector byte string")
+  (validate-byte-count kind (length bytes)))
+
+(defn restore
+  "Restore a vector snapshot to a fresh mutable typed vector."
+  [snap]
+  (validate snap)
+  (tvec/from-buffer (struct/rawget snap :fixture/tvec) (buffer (struct/rawget snap :bytes))))
+
+(defn write
+  "Append a fixture vector's tag, little-endian byte count and payload to out."
+  [out snap]
+  (def byte-count (validate snap))
+  (def tag (case (struct/rawget snap :fixture/tvec) :s32 9 :f32 10 :f64 11))
+  (buffer/push-byte out tag)
+  (buffer/push-uint32 out :le byte-count)
+  (buffer/push-string out (struct/rawget snap :bytes)))
+
+(defn read-snapshot
+  "Read a vector snapshot after its tag. take-bytes checks bounds and returns the payload offset."
+  [tag bytes read-u32 take-bytes]
+  (def kind (case tag 9 :s32 10 :f32 11 :f64 (error "invalid fixture vector tag")))
+  (def byte-count (validate-byte-count kind (read-u32)))
+  (def start (take-bytes byte-count))
+  {:fixture/tvec kind :bytes (string/slice bytes start (+ start byte-count))})

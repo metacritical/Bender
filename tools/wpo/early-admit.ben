@@ -14,6 +14,7 @@
 (def- generic-opcodes (zipcoll (values binary) (array/new-filled (length binary) true)))
 (def- terminal {:branch true :jump true :return true})
 (def- scaffold '{movn true movf true ldn true ldt true ldf true ldi true ldc true})
+(def- pushes '{push true push2 true push3 true})
 (def- vm-control '{jmp true jmpif true jmpno true ret true retn true})
 (def- graph-fields {:path true :source true :blocks true :values true})
 (def- block-fields {:id true :succ true})
@@ -36,10 +37,19 @@
 (defn- coordinate? [n]
   (or (= n -1) (types/natural? n 2147483647)))
 
-(defn- check-reference [graph reference guarded cyclic]
+(defn- check-reference [graph reference guarded cyclic call-children]
   (need (plain? reference cyclic) :reference-shape)
   (need (all reference-fields (keys reference)) :reference-metadata)
-  (types/identity reference)
+  (if call-children
+    (do
+      (def children (reference :defs))
+      (def flags (reference :flags))
+      (need (and (indexed? children) (= call-children (length children))
+                 (or (= call-children 1) (empty? (reference :constants)))
+                 (types/natural? flags 2147483647)
+                 (= 0x200000 (band flags 0x200000))) :branch-call-defs)
+      (types/identity (assoc reference :defs [] :flags (band flags (bnot 0x200000)))))
+    (types/identity reference))
   # The tag could change how an otherwise matching body is compiled as a callee.
   (need (= 0 (band (reference :flags) 0xffff)) :function-tag)
   (need (= (graph :source) (reference :source)) :source-name)
@@ -58,6 +68,7 @@
     (def op (row :op))
     (when (index-of op ['sig 'res 'prop 'cncl]) (error :suspension))
     (need (or (scaffold op) (vm-control op) (generic-opcodes op)
+              (and call-children (or (= 'clo op) (= 'call op) (pushes op)))
               (and guarded (immediate op))) :unsupported-opcode)
     (when (= op 'retn) (need (= 4 (row :word)) :raw-symbolic-mismatch))
     (unless cyclic
@@ -82,7 +93,7 @@
 (defn- source-site? [row line column]
   (and (= (row :line) line) (= (row :column) column)))
 
-(defn- check-layout [graph checked reference cyclic]
+(defn- check-layout [graph checked reference cyclic lexical-calls]
   (def blocks (graph :blocks))
   (def rows (graph :values))
   (def arity (reference :arity))
@@ -104,9 +115,11 @@
     (def allowed (if cyclic
                    (case op :move {:name true :binding true} :phi {:preds true :binding true}
                      (get extra-fields op {}))
-                   (get extra-fields op {})))
-    (when (index-of op [:capture :closure]) (error :capture))
-    (need (or (extra-fields op) (terminal op) (binary op) (and cyclic (= :move op))) :unsupported-value)
+                   (if (and lexical-calls (= :closure op)) {:child-path true}
+                     (get extra-fields op {}))))
+    (when (or (= :capture op) (and (= :closure op) (not lexical-calls))) (error :capture))
+    (need (or (extra-fields op) (terminal op) (binary op) (and cyclic (= :move op))
+              (and lexical-calls (index-of op [:closure :call]))) :unsupported-value)
     (need (and (plain? row cyclic) (all |(or (row-fields $) (allowed $)) (keys row))) :row-metadata)
     (need (<= (row :pc) last-pc) :anchor)
     (case op
@@ -202,7 +215,47 @@
   (eachp [i id] args
     (need (= (operand value-tokens id) (slots (uses i))) :operand-identity)))
 
-(defn- match-paths [graph reference grouped flow]
+(defn- match-closure [graph reference row instruction]
+  (def index (get-in instruction [:args 1]))
+  (def target (row :child-path))
+  (need (and (= 'clo (get instruction :op)) (= 0 (row :block)) (empty? (row :args))
+             (= target (tuple #@(graph :path) index))) :branch-call-closure)
+  (check-source reference row (instruction :pc))
+  [:closure target])
+
+(defn- match-call [reference rows visited slots fuel start row value-tokens]
+  # Pending arguments are snapshots at PUSH, not reads of the slots at CALL.
+  # Keep them local to this semantic operation; no cast, branch or other call
+  # can run while this pending list is live.
+  (def anchor (row :pc))
+  (def end (length rows))
+  (def pushed @[])
+  (var pc (skip-scaffold reference rows visited slots fuel start end))
+  (var after-push nil)
+  (while (pushes (get-in rows [pc :op]))
+    (need (< pc anchor) :branch-call-anchor)
+    (spend fuel)
+    (each slot (get-in rows [pc :uses])
+      (def value (slots slot))
+      (need (not (nil? value)) :slot-read)
+      (array/push pushed value))
+    (put visited pc true)
+    (set after-push (inc pc))
+    (set pc (skip-scaffold reference rows visited slots fuel after-push end)))
+  (def instruction (get rows pc))
+  (need (and (= 'call (get instruction :op)) (<= start anchor pc)
+             (= anchor (or after-push start))) :branch-call-anchor)
+  (def inputs (row :args))
+  (def callee (operand value-tokens (first inputs)))
+  (need (and (tuple? callee) (= :closure (first callee))
+             (= callee (slots (get-in instruction [:uses 0])))) :branch-call-target)
+  (def target (callee 1))
+  (need (and (= (get-in reference [:defs (last target) :arity]) (length pushed))
+             (deep= pushed (map |(operand value-tokens $) (slice inputs 1)))) :branch-call-operands)
+  (check-source reference row pc)
+  {:pc pc :anchor-pc anchor :target target})
+
+(defn- match-paths [graph reference grouped flow lexical-calls]
   (def definitions (graph :values))
   (def rows (flow :rows))
   (def blocks (graph :blocks))
@@ -211,6 +264,7 @@
   (def owners (array/new-filled end nil))
   (def entries (array/new-filled (length blocks) nil))
   (def matches (map (fn [_] @[]) definitions))
+  (def call-sites @{})
   (def fuel @[4096])
   (def work @[[0 nil 0 (array/new-filled (flow :slotcount) nil)
                       (array/new-filled (length definitions) nil) nil]])
@@ -235,8 +289,31 @@
         (do (put value-tokens id id) (put slots (row :index) id))
         (= :const op)
         (unless (function? (row :literal)) (put value-tokens id (literal-token (row :literal))))
-        (index-of op [:read :bind])
-        (put value-tokens id (operand value-tokens (args 0)))
+         (index-of op [:read :bind])
+         (put value-tokens id (operand value-tokens (args 0)))
+         (= :closure op)
+         (do
+           (need (<= pc anchor) :branch-call-closure)
+           (set pc (skip-scaffold reference rows visited slots fuel pc anchor))
+           (need (= pc anchor) :branch-call-closure)
+           (def instruction (get rows pc))
+           (def token (match-closure graph reference row instruction))
+           (put value-tokens id token)
+           (put slots (get-in instruction [:defs 0]) token)
+           (record-pc matches owners row pc false)
+           (put visited pc true)
+           (++ pc))
+         (= :call op)
+         (do
+           (def site (match-call reference rows visited slots fuel pc row value-tokens))
+           (def call-pc (site :pc))
+           (need (= site (get call-sites id site)) :branch-call-site)
+           (put call-sites id site)
+           (put value-tokens id id)
+           (put slots (get-in rows [call-pc :defs 0]) id)
+           (record-pc matches owners row call-pc false)
+           (put visited call-pc true)
+           (set pc (inc call-pc)))
         (= :phi op)
         (do
           (need (if split-input (> anchor pc) (= anchor pc)) :anchor)
@@ -322,7 +399,8 @@
   (def pcs @{})
   (eachp [id sites] matches
     (unless (empty? sites) (put pcs id (tuple #@(sort sites)))))
-  {:ok true :pcs (table/to-struct pcs)})
+  (def result {:ok true :pcs (table/to-struct pcs)})
+  (if lexical-calls (assoc result :call-sites (table/to-struct call-sites)) result))
 
 (defn- qualify
   `Qualify one original semantic child graph against its own disasm dictionary.
@@ -333,7 +411,7 @@
   On success :pcs maps semantic row IDs to sorted tuples of original VM PCs.
   Only proven operation and transfer sites are included; virtual rows and
   slot materialization have no entry. Multiple PCs indicate a split return.`
-  [graph reference guarded]
+  [graph reference guarded &opt call-children]
   (try
     (do
       (need (plain? graph) :graph-shape)
@@ -344,15 +422,15 @@
                  (indexed? definitions) (<= 1 (length definitions) 256)) :graph-budget)
       (def checked (verifier/verify graph))
       (need (checked :ok) (checked :reason))
-      (def cyclic (and guarded (loop-proof/cyclic? blocks)))
+      (def cyclic (and guarded (not call-children) (loop-proof/cyclic? blocks)))
       (when cyclic (need (plain? graph true) :graph-shape))
-      (def flow (check-reference graph reference guarded cyclic))
-      (def grouped (check-layout graph checked reference cyclic))
+      (def flow (check-reference graph reference guarded cyclic call-children))
+      (def grouped (check-layout graph checked reference cyclic call-children))
       (if cyclic
         (loop-proof/match-cfg graph reference grouped flow
           {:binary binary :immediate immediate :scaffold scaffold
            :literal-token literal-token :check-source check-source})
-        (match-paths graph reference grouped flow)))
+        (match-paths graph reference grouped flow call-children)))
     ([reason] {:ok false :reason (if (keyword? reason) reason :admission-input)})))
 
 (defn check [graph reference] (qualify graph reference false))
@@ -367,3 +445,17 @@
    independently prove its guards, representation and recovery protocol.`
   [graph reference]
   (qualify graph reference true))
+
+(defn check-branch-calls
+  `Pair one acyclic lexical caller with its original words. The separate live
+   owner must verify the child definitions, branch shape, and closure uses.
+   Reports both the semantic SSA anchor and the actual CALL dispatch PC.`
+  [graph reference]
+  (qualify graph reference true 2))
+
+(defn check-chain-caller
+  `Match a lexical caller with one child definition against its original
+   words. The chain owner checks the child, shape, uses and numeric ABI.
+   Like check-branch-calls, :call-sites separates anchors from dispatch PCs.`
+  [graph reference]
+  (qualify graph reference true 1))

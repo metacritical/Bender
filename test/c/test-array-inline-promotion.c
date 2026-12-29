@@ -4,6 +4,7 @@
  * eight-element VM MAKE_ARRAY cohort, built once with inline storage (the
  * default) and once with -DBENDER_ARRAY_INLINE_MAX=0 (classic separate
  * storage) as the control. */
+#include "../../src/core/bender-features.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include ARRAY_INLINE_PROMOTION_AMALGAMATION

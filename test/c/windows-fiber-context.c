@@ -3,6 +3,8 @@
  * cl /nologo /Zs /Isrc\include /Isrc\conf test\c\windows-fiber-context.c
  */
 #include "bender.h"
+/* Exercise the public native ABI's layout checks in cl's default C mode. */
+#include "bender-native-v2.h"
 
 #if !defined(BENDER_WINDOWS) || !defined(BENDER_64)
 #error "This check requires a 64-bit Windows target"

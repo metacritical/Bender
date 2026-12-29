@@ -2,7 +2,7 @@
 
 The [AI-authored performance assessment](wpo-performance-report.md) preserves
 the 28 December 2026 response verbatim, including historical local links.
-Use the [site edition](../benchmark-performance.md) for portable data links.
+See [site data](../benchmark-performance.md) and [Spec progress](wpo-spec-progress.md).
 Keep follow-up measurements and implementation changes separate from this archive.
 
 ## Stage 1 after `e703669d1`
@@ -1307,7 +1307,10 @@ as a call. No native tail jump is assumed.
 
 `BENDER_WPO_LOOP_ARRAY=1` independently enables a linked AOT executor for
 up to four preheader arrays of one to four numeric elements each. It requires
-a common loop header, fixed indices, unambiguous aliases and no escape.
+a common loop header, unambiguous aliases and no escape. Fixed indices
+use direct fields. A variable index is checked against the binary64
+encodings of the available fields, treating either sign of zero as
+index zero without changing the key or floating-point status.
 Multiple conditional and unconditional jumps can return to the header.
 Only taken transfers with nonpositive offsets poll. The linked latch test
 compares the original PC, remaining budget, alias identity across collection
@@ -1317,7 +1320,9 @@ stores fields as raw doubles on the fast path. At an interrupted latch
 or after an overflowing operation it boxes the fields of each array
 already constructed and materializes one object for all aliases of that
 array. Recovery resumes at the unexecuted jump or the instruction after
-the arithmetic, respectively. The original linked fixture avoided 291
+the arithmetic, respectively. A failed index guard materializes from the
+state before the access. The VM executes the original read or write,
+including nil results, errors and array growth. The original linked fixture avoided 291
 allocations. The separate two-array fixture avoided 132 across 66 calls.
 Forced fallback restored the baseline counts. A sequence of pushes that
 could exit with pending arguments still requires ordinary execution.
@@ -1329,12 +1334,34 @@ directory:
 
 ```sh
 make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--out build/layout-run"
+make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--indexed --out build/layout-indexed-run"
+make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--reuse-indices --out build/layout-reuse-run"
+make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--local-frame --out ../layout-local-run"
+python3 -B bench/wpo_layout_report.py ../layout-local-run/results.json ../layout-local.csv
 ```
 
 The runner checks the JIT-disabled VM, ordinary production, loop-array
 production, forced fallback and strict C using binary64 checksums. It
 requires separate allocation and execution probes before measuring 12
-balanced blocks. Use `--verify-only` in `ARGS` to omit timing.
+balanced blocks. The AI-authored `--reuse-indices` experiment adds a
+fourth arm, `BENDER_WPO_LOOP_ARRAY=1 BENDER_WPO_LOOP_INDEX_REUSE=1`,
+and exercises all 24 launch orders twice. Within a basic block an earlier
+successful index check covers a later access to an equally wide or wider
+array until the index slot changes. The alternating-index fixture must
+retain two checks and reuse nine. The runner compares retired work,
+allocation counts and forced fallback before timing. Both switches
+default off. Use `--verify-only` in `ARGS` to omit timing.
+The AI-authored `--local-frame` control holds both index optimizations
+constant and compares writing through to the VM with
+`BENDER_WPO_LOOP_LOCAL_FRAME=1`. Its other arms are ordinary production
+and strict C. Use a clean native-executors build on macOS ARM64 with
+Apple Clang and Python 3. The runner requires distinct generated bodies,
+matching checksums, matching work and allocation counts, and forced
+fallback before collecting timings.
+The separate AI-authored `--indexed` variant swaps the two indices after
+each iteration, keeping the same seed sequence, operation order and timed
+loop sizes. It checks for 11 guarded accesses and two avoided allocations
+per probe call. Compare each variant against its own C and VM results.
 
 Run separately after `make -j4 NATIVE_EXECUTORS=1 all`. The physical
 tests and benchmark require little-endian AArch64, NANBOX64, macOS or

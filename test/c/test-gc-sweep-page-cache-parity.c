@@ -23,6 +23,7 @@
  * printed (equal in both builds); real lookups go to stderr. On a list of
  * contiguous objects the cached build must make at most 5% of the lookups;
  * the uncached one makes exactly one per query. */
+#include "../../src/core/bender-features.h"
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>

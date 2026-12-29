@@ -123,6 +123,22 @@ static inline __attribute__((always_inline)) int nxls_u32ok_(double x, int64_t *
 
 (def facts lr/facts)
 
+# AI-authored: decline fractional and nonfinite Spec candidates without
+# converting them. Even a loop that executes zero iterations must not set
+# FPSR by converting a fractional key or comparing a signaling NaN.
+(def spec-integral
+  ``#ifndef NXLS_SPEC_INTEGRAL
+#define NXLS_SPEC_INTEGRAL 1
+static inline int nxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) return (bits << 1) == 0;
+    if (exp >= 1075u) return exp != 2047u;
+    return !(bits & ((UINT64_C(1) << (1075u - exp)) - 1));
+}
+#endif``)
+
 # AI-authored (Phase 3h step 7, one int64 local since step 8): a :num slot
 # with a fact also holds its exact integer in a shadow local, the double
 # local's name plus "l", assigned wherever the fact is established, so ops

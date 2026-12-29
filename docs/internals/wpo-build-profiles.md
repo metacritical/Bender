@@ -177,10 +177,64 @@ captured-state regression. With WPO off the profile sets all of these to `0`.
 | `BENDER_WPO_SCALAR` | Replace eligible temporary aggregates with scalar values |
 | `BENDER_WPO_SPEC` | Use [literal function contracts](../clj-spec.md#guarded-loop-specialization) to propose guarded vector and range specializations |
 
+The optional [loop-array passes](wpo-spec-progress.md#scheduler-checks-in-call-free-array-loops)
+require `BENDER_WPO_LOOP_ARRAY=1`. `BENDER_WPO_LOOP_FINITE_INDEX=1`
+requests a proof that each possible index fits the selected array.
+`BENDER_WPO_LOOP_INDEX_REUSE=1` separately reuses a computed index
+within a basic block. Both default off. `--no-wpo` disables them.
+
+`BENDER_WPO_PAIR_JOINS=1` separately enables [scalar replacement of
+joined pairs](wpo-spec-progress.md#scalar-fields-at-branch-joins) in the
+semantic optimizer. The standalone machine C differential exercises
+this rewrite. Automatic entry into production code still requires a
+matching bytecode and recovery proof. The switch defaults off.
+
 The separate `BENDER_WPO_S32_FLOW=1` experiment keeps a checked signed
 vector load available as an integer through compatible arithmetic, indexing
 and stores. It works with inferred, hinted and Spec-selected vectors.
 It defaults off even in production. `--no-wpo` switches it off.
+
+Four further independent, default-off experiments use `--wpo`:
+
+* `BENDER_WPO_F64_FLOW=1` permits direct scalar double reads only for
+  invariant, guarded, owning vectors without foreign NaN payloads. Existing
+  range and bounds checks precede this decision. Borrowed storage takes
+  the checked path.
+* `BENDER_WPO_VECTOR_INDEX=1` uses a proven integer or a previously
+  checked index in scalar float and double vector loops. A repeated
+  access skips its bounds check only if every incoming path has checked
+  the same receiver and unchanged key. The original numeric slot retains
+  its bits, including negative zero. Loop headers and reentry start fresh.
+* `BENDER_WPO_VECTOR_VARIANTS=1` adds two alternate layouts when a strip
+  expects a float or double vector. An ordinary array or the other floating
+  layout can then use a separately checked loop. The experiment covers up to
+  two short, call-free loops per function, each with one invariant receiver.
+  It skips machine-strip lowering. Dispatch happens before entry; a cold
+  exit resumes the original operation without trying another layout.
+* `BENDER_WPO_TABLE_REUSE=1` can reuse a string-key lookup for the next
+  matching store in a boxed loop or light frame. Both operand slots must
+  survive a region without calls, mutation or polls. The store keeps both
+  GC barriers and exits before mutation if collection is due. A resumed
+  entry starts with no borrowed bucket.
+
+See the [balanced controls](../benchmarks.md#guarded-vector-reads-and-table-updates)
+for the application costs and check-size execution counts.
+
+To qualify the index pass on macOS ARM64 with Apple Clang and Python 3,
+run `make clean`, `make -j6 NATIVE_EXECUTORS=1 all`, then
+`make NATIVE_EXECUTORS=1 test-wpo-vector-index test-install-aot`.
+The linked check compares FP flags, vector contents, frame slots and poll
+budgets against the VM. The install check builds outside the checkout.
+To isolate index lowering on the unhinted typed N-body variant, run
+`python3 -B test/wpo-spec-clean.py --indices --measure --out ../index-run`
+in a clean checkout with a new output directory. Both typed arms enable
+double-vector flow and the usual WPO passes. Compare against ordinary
+arrays and C in the same balanced blocks. The strip probe counts entries;
+it does not establish that any particular removed check was hot.
+On the same host, `make NATIVE_EXECUTORS=1 test-wpo-vector-variants`
+checks the three bodies, cold exits and the public opt-out. Run
+`python3 -B test/wpo-spec-clean.py --variants --measure --out ../variant-run`
+to compare whole-process timings with the Spec pass active in both arms.
 
 `BENDER_WPO_BUDGET` overrides the scalar selection budget within planner
 limits. The internal `BENDER_WPO_PGO` switch also enables the budget

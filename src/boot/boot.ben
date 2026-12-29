@@ -8420,6 +8420,7 @@
      "src/core/gc_charge.c"
      "src/core/execmem.c"
      "src/core/native_registry.c"
+     "src/core/native_forward.c"
      "src/core/native_work_sites.c"
      "src/core/profile_wpo.c"
      "src/core/native_registry_v2.c"
@@ -8487,6 +8488,7 @@
      "src/core/lazyseq_pull.c"
      "src/core/fn_multi.c"
      "src/core/tvec.c"
+     "src/core/jit_vector_update.c"
      "src/core/io.c"
      "src/core/marsh.c"
      "src/core/math.c"
@@ -8536,6 +8538,7 @@
      "src/core/native_inline.c"
      # AI-authored (S4) whole-function specialization support; last too.
       "src/core/native_spec.c"
+      "src/core/native_branch_commit.c"
       "src/core/buffer_bulk.c"
       # AI-authored: uncontested quantum refill (appended: layout-neutral).
       "src/core/quantum_refill.c"

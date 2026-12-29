@@ -11,14 +11,84 @@
 
 # The first latch can fall through to more array writes and a second latch.
 # Each birth has two aliases; the arrays have different widths.
+# Slots 9 through 11 are deliberately unused for the parked-frame probe.
 (def multiple
-  (asm '{:name "wpo-layout-latches-multiple" :arity 3 :slotcount 10 :bytecode
+  (asm '{:name "wpo-layout-latches-multiple" :arity 3 :slotcount 13 :bytecode
          [(ldi 7 0) (push 1) (mkarr 3) (movn 4 3)
           (push2 1 1) (mkarr 5) (movn 6 5)
           :head
           (geti 8 4 0) (addim 8 8 2) (puti 3 8 0) (addim 7 7 1)
-          (lt 9 7 2) (jmpif 9 :head)
+          (lt 12 7 2) (jmpif 12 :head)
           (geti 8 6 0) (addim 8 8 3) (puti 5 8 0)
-          (gte 9 7 0) (jmpno 9 :head)
-          (geti 8 3 0) (geti 9 5 0) (add 8 8 9)
-          (geti 9 6 1) (add 8 8 9) (ret 8)]}))
+          (gte 12 7 0) (jmpno 12 :head)
+          (geti 8 3 0) (geti 12 5 0) (add 8 8 12)
+          (geti 12 6 1) (add 8 8 12) (ret 8)]}))
+
+# The outer header resets the inner counter; the inner latch jumps past that
+# reset. Both cycles update virtual fields through one alias and read through
+# the other. Keep the same two birth widths and parked-frame scratch slots.
+(def nested
+  (asm '{:name "wpo-layout-latches-nested" :arity 3 :slotcount 13 :bytecode
+         [(ldi 7 0) (push 1) (mkarr 3) (movn 4 3)
+          (push2 1 1) (mkarr 5) (movn 6 5)
+          :outer
+          (ldi 8 0)
+          :inner
+          (geti 12 4 0) (addim 12 12 2) (puti 3 12 0) (addim 8 8 1)
+          (lt 12 8 2) (jmpif 12 :inner)
+          (geti 12 6 0) (addim 12 12 3) (puti 5 12 0) (addim 7 7 1)
+          (gte 12 7 0) (jmpno 12 :outer)
+          (geti 8 4 0) (geti 12 6 0) (add 8 8 12)
+          (geti 12 5 1) (add 8 8 12) (ret 8)]}))
+
+# Preserve relative branches while putting both latches in the second
+# mask word and the final return at the end of the admission budget.
+(def wide
+  (asm {:name "wpo-layout-latches-wide" :arity 3 :slotcount 13
+        :bytecode (array/concat (array/new-filled 102 '(noop))
+                                ((disasm nested) :bytecode))}))
+
+# Both accesses to the second array use an exact key carried around the
+# outer loop. Visit -0, 1 and +0, preserving the sign in parked frames.
+(def alternating
+  (asm '{:name "wpo-layout-latches-alternating" :arity 3 :slotcount 13 :bytecode
+         [(ldi 7 0) (push 1) (mkarr 3) (movn 4 3)
+          (push2 1 1) (mkarr 5) (movn 6 5) (ldi 1 0) (mulim 1 1 -1)
+          :outer
+          (ldi 8 0)
+          :inner
+          (geti 12 4 0) (addim 12 12 2) (puti 3 12 0) (addim 8 8 1)
+          (lt 12 8 2) (jmpif 12 :inner)
+          (get 12 6 1) (addim 12 12 3) (put 5 1 12)
+          (ldi 12 1) (sub 1 12 1) (addim 7 7 1)
+          (gte 12 7 0) (jmpno 12 :outer)
+          (geti 8 4 0) (geti 12 6 0) (add 8 8 12)
+          (geti 12 5 1) (add 8 8 12) (ret 8)]}))
+
+# On the final inner trip, GET can miss after a write to the first array.
+# If GET succeeds, commit a write to the second array before multiplying.
+# The multiply's source stays intact so replay would raise overflow again.
+# Compute the key from the seed so the ordinary layout proof cannot
+# replace the first GET with a fixed field before finite-index analysis.
+(def nested-cold
+  (asm '{:name "wpo-layout-latches-nested-cold" :arity 2 :slotcount 15 :bytecode
+         [(ldi 2 4) (push 2) (mkarr 3) (movn 4 3)
+          (push2 2 2) (mkarr 5) (movn 6 5)
+          (ldi 7 0) (ldi 13 -1)
+          :outer
+          (ldi 8 0)
+          :inner
+          (subim 14 2 4) (get 12 4 14) (addim 12 12 2) (puti 3 12 0)
+          (ltim 12 7 1) (jmpif 12 :inner-latch)
+          (ltim 12 8 1) (jmpif 12 :inner-latch)
+          (get 13 6 0) (jmpni 13 :inner-latch)
+          (addim 13 13 5) (puti 5 13 0)
+          (mulim 14 1 2)
+          :inner-latch
+          (addim 8 8 1) (ltim 12 8 2) (jmpif 12 :inner)
+          (geti 12 6 0) (addim 12 12 3) (puti 5 12 0)
+          (addim 7 7 1) (ltim 12 7 2) (jmpif 12 :outer)
+          (geti 12 4 0) (geti 13 6 0) (add 12 12 13)
+          (gt 13 14 2) (jmpno 13 :done) (addim 12 12 1)
+          :done
+          (ret 12)]}))

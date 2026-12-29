@@ -287,8 +287,9 @@
   (put unit-envs f env)
   # The build-profile driver sets WPO_PGO from WPO, even without ranking.
   (def capture (if sfm-gated false
-                 (if (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE"))
-                   (= "1" (os/getenv "BENDER_WPO_PGO")) false)))
+                 (if (= "1" (os/getenv "BENDER_WPO_PGO"))
+                   (if (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE")) true
+                     (= "1" (os/getenv "BENDER_WPO_AOT_FORWARD"))) false)))
   (var semantic-by-path nil)
   (defn compile-forms [fs]
     # Every attempt owns its sink. The env is also used later for runtime

@@ -1,0 +1,25 @@
+# AI-authored linked fixture. The dynamic layout and ordinary array branch
+# keep the producer's result opaque to constructor-based inference.
+(import bender.clj.spec :as s)
+
+(defn make-result [kind]
+  (if (= kind :array)
+    @[0 0 0 0 0]
+    (tvec/from kind [0 0 0 0 0])))
+
+(s/fdef make-result :args (s/tuple keyword?) :ret (s/tvec :f64)
+        :ensures (fn [_ _] (error "postcondition executed during normal calls")))
+
+(defn forward-result [kind] (make-result kind))
+
+(defn update-result [kind n]
+  (def v (forward-result kind))
+  (var i 0)
+  (while (< i n)
+    (put v 2 (+ (in v 2) 1))
+    (++ i))
+  (assert (= kind (if (= :core/tvec (type v)) (tvec/kind v) (type v))))
+  (assert (= n (in v 2)))
+  (print i " " (in v 2)))
+
+(update-result (keyword (in (dyn :args) 1)) (scan-number (get (dyn :args) 2 "200000")))

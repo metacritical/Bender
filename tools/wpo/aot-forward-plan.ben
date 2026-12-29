@@ -1,0 +1,165 @@
+# AI-authored admission and planning for a linked AOT forwarding tail call.
+(import ./early-inline-tail :as inline-tail)
+(import ./early-verify :as verify)
+(import ./early-machine-region :as region)
+(import ./early-machine-c-check :as machine-c)
+(import ./early-machine-entry :as machine-entry)
+(import ./early-profile-weights :as weights)
+(import ../bytecode-types :as types)
+
+(def- root [0])
+(def- target [0 0])
+(def- need types/require!)
+(def- forwards {:bind true :read true :move true :phi true})
+(def- caller-ops {:param true :closure true :bind true :read true :call true :return true})
+
+(defn- checked [result]
+  (need (result :ok) (result :reason))
+  result)
+
+(defn- lexical-path [graph]
+  (need (and (struct? graph) (nil? (getproto graph))) :forward-graph)
+  (when-let [reason (graph :refusal)] (error reason))
+  (def path (graph :path))
+  (need (and (tuple? path) (<= (length path) 1024)
+             (all |(types/natural? $ 9007199254740991) path)) :forward-path)
+  path)
+
+(defn- without-self-offset [graph]
+  (def rows (map |(if (= :param ($ :op)) $ (assoc $ :pc (dec ($ :pc)))) (graph :values)))
+  (assoc graph :values (tuple #@rows)))
+
+(defn- pair-bodies [caller child reference callee]
+  (def parent (lexical-path caller))
+  (def original-child (lexical-path child))
+  (need (= (tuple #@parent 0) original-child) :forward-path)
+  (def rows (caller :values))
+  (need (and (indexed? rows) (<= 1 (length rows) 64)) :forward-caller)
+  (def rebased
+    (map (fn [row]
+           # The forwarding form permits no argument computation, including
+           # the pair extension of standalone machine-tail admission.
+           (need (and (struct? row) (nil? (getproto row)) (caller-ops (row :op)))
+                 :forward-caller-op)
+           (if (= :closure (row :op))
+             (do (need (= original-child (row :child-path)) :forward-child-path)
+                 (assoc row :child-path target))
+             row))
+         rows))
+  (def rebased-caller (assoc caller :path root :values (tuple #@rebased)))
+  (def rebased-child (assoc child :path target))
+  # Named captures can retain PCs from before removal of an unused leading
+  # LOAD_SELF. Propose corrected anchors only; the full proof still checks
+  # both bodies against the original words at their actual VM PCs.
+  (def closure (find |(= :closure ($ :op)) rebased))
+  (def paired-caller (if (and (string? (reference :name)) (= 1 (get closure :pc)))
+                       (without-self-offset rebased-caller) rebased-caller))
+  (def proof (inline-tail/check [nil paired-caller rebased-child] reference true))
+  (if (and (= :anchor (proof :reason)) (string? (callee :name)))
+    (let [adjusted (without-self-offset rebased-child)]
+      [adjusted (checked (inline-tail/check [nil paired-caller adjusted] reference true))])
+    [rebased-child (checked proof)]))
+
+(defn- numeric-parameters [rows]
+  # As in early-native, binary operands and the result demand numbers on
+  # every syntactic arm. A demanded comparison result, for example, fails
+  # instead of fabricating a numeric type from an observed value.
+  (def seen @{})
+  (def work @[])
+  (each row rows
+    (when (or (verify/binary? (row :op)) (= :return (row :op)))
+      (array/concat work (row :args))))
+  (while (not (empty? work))
+    (def id (array/pop work))
+    (unless (seen id)
+      (put seen id true)
+      (def row (rows id))
+      (def op (row :op))
+      (cond
+        (forwards op) (array/concat work (row :args))
+        (or (= :param op) (verify/arithmetic op)
+            (and (= :const op) (number? (row :literal)))) nil
+        (error :forward-numeric-demand))))
+  (filter |(and (= :param ($ :op)) (seen ($ :id))) rows))
+
+(defn- caller-guards [caller call child-params]
+  (def rows (caller :values))
+  (def inputs (get-in rows [call :args]))
+  (def ids @{})
+  (each param child-params
+    (var id (inputs (inc (param :index))))
+    (while (forwards ((rows id) :op))
+      (set id (get-in rows [id :args 0])))
+    (need (= :param ((rows id) :op)) :forward-number-argument)
+    (put ids id true))
+  (tuple #@(sort (keys ids))))
+
+(defn- profile [child callee observed]
+  (try
+    (do
+      # Registration has already matched the projected row's build and
+      # definition. The cost bridge also checks the rebased capture and PCs.
+      (def build "aot-forward-plan-v1")
+      (def batch [child])
+      (def captured ((checked (weights/capture-identity batch build)) :identity))
+      (machine-entry/profile batch child callee
+        {:build build :evidence {:identity captured :info observed}} captured true))
+    ([_] nil)))
+
+(defn- lower [proof child reference callee child-params guarded feedback]
+  (def caller (get-in proof [:arguments :caller]))
+  (def call (proof :call-id))
+  (def pc (get-in caller [:values call :pc]))
+  (def polls (proof :child-polls))
+  (def metadata (if (empty? polls) {}
+                 {target {:polls polls :poll-abi {:abi :deferred-vm-poll :clobbers []}}}))
+  (def costs (get feedback :costs))
+  (def hints (get feedback :hints {}))
+  (def lowered (checked (region/lower-guarded-call caller child call guarded metadata costs)))
+  (def selection (lowered :selection))
+  (def functions (assoc-in (lowered :functions) [target :cfg :branch-hints] hints))
+  (def abi (machine-c/check functions root))
+  (def caller-signature (get-in selection [:signatures root]))
+  (def child-signature (get-in selection [:signatures target]))
+  (def args
+    (tuple #@(map |(if (has-value? guarded $) :number :boxed) (range (reference :arity)))))
+  (def child-args (get-in functions [target :cfg :abi :args]))
+  (need (and (= [root target] (abi :paths))
+             (= args (caller-signature :args)) (= (tuple #@args :boxed) (abi :args))
+             (= (callee :arity) (length child-args))
+             (all |(= :number (get-in child-args [($ :index) 0])) child-params))
+        :forward-machine-abi)
+  (def expected
+    [{:kind :call :path root :target target :id call :anchor-pc pc}
+     #@(map (fn [[edge poll-pc]] {:kind :poll :path target :edge edge :pc poll-pc}) (pairs polls))])
+  (def sites (abi :sites))
+  (need (and (= (length expected) (length sites)) (all |(has-value? sites $) expected))
+        :forward-machine-sites)
+  {:ok true :functions functions :call-pc pc :polls polls
+   :selection {:planner :guarded-global-call :caller-signature caller-signature
+               :child-signature child-signature :cost (selection :cost)
+               :conversions (selection :conversions) :branch-hints hints
+               :weighted-sites (length (get costs :weights {}))}})
+
+(defn plan
+  `Prove a linked AOT caller and its sole lexical child from their original
+   same-compilation captures and the caller's full disassembly. The returned
+   machine functions use paths [0] and [0 0]; :call-pc and :polls retain the VM
+   coordinates in the respective definitions. Pass only a uniquely matched,
+   projected VM profile for the child; unusable evidence leaves unit costs.
+   The full-tier adapter must still establish live definition identity and
+   the transactional poll, FP, and VM fallback contract before entry.`
+  [caller child reference &opt observed]
+  (try
+    (do
+      (need (and (dictionary? reference) (nil? (getproto reference))
+                 (indexed? (reference :defs)) (= 1 (length (reference :defs)))
+                 (not= 0 (band (reference :flags) 0x200000))) :forward-reference)
+      (def callee (get-in reference [:defs 0]))
+      (def [paired-child proof] (pair-bodies caller child reference callee))
+      (def child-params (numeric-parameters (paired-child :values)))
+      (def guarded (caller-guards (get-in proof [:arguments :caller]) (proof :call-id) child-params))
+      (or (when-let [feedback (when observed (profile paired-child callee observed))]
+            (try (lower proof paired-child reference callee child-params guarded feedback) ([_] nil)))
+          (lower proof paired-child reference callee child-params guarded nil)))
+    ([reason] {:ok false :reason (if (keyword? reason) reason :forward-plan-input)})))

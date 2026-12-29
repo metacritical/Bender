@@ -30,6 +30,34 @@ header_path = join_paths(get_option('prefix'), get_option('includedir'), 'bender
 cc = meson.get_compiler('c')
 native_cc = meson.get_compiler('c', native : true)
 
+# MSVC's c99 option leaves it in the default C mode, without _Static_assert.
+if cc.get_id() == 'msvc'
+  add_project_arguments('/std:c11', language : 'c', native : false)
+endif
+if meson.is_cross_build() and native_cc.get_id() == 'msvc'
+  add_project_arguments('/std:c11', language : 'c', native : true)
+endif
+
+# MSVC x64 uses the same COFF context switch object in the bootstrap and
+# finished runtimes. Clang and MinGW provide the switch from C inline asm.
+win64_context = []
+native_win64_context = []
+msvc_win64 = cc.get_id() == 'msvc' and host_machine.cpu_family() == 'x86_64'
+native_msvc_win64 = native_cc.get_id() == 'msvc' and build_machine.cpu_family() == 'x86_64'
+if msvc_win64 or native_msvc_win64
+  ml64 = find_program('ml64', native : native_msvc_win64)
+  win64_context_obj = custom_target('fiber-win64',
+    input : 'src/core/fiber_win64.asm',
+    output : 'fiber_win64.obj',
+    command : [ml64, '/nologo', '/c', '/Fo@OUTPUT@', '@INPUT@'])
+  if msvc_win64
+    win64_context = [win64_context_obj]
+  endif
+  if native_msvc_win64
+    native_win64_context = [win64_context_obj]
+  endif
+endif
+
 # Native deps
 native_m_dep = native_cc.find_library('m', required : false)
 native_dl_dep = native_cc.find_library('dl', required : false)
@@ -257,6 +285,7 @@ core_src = [
   'src/core/lazyseq_pull.c',
   'src/core/fn_multi.c',
   'src/core/tvec.c',
+  'src/core/jit_vector_update.c',
   'src/core/io.c',
   'src/core/marsh.c',
   'src/core/math.c',
@@ -294,6 +323,7 @@ core_src = [
   'src/core/gc_gen_old.c',
   'src/core/execmem.c',
   'src/core/native_registry.c',
+  'src/core/native_forward.c',
   'src/core/native_work_sites.c',
   'src/core/profile_wpo.c',
   'src/core/native_registry_v2.c',
@@ -346,6 +376,7 @@ core_src = [
   'src/core/native_helper.c',
   'src/core/native_strip_call.c',
   'src/core/native_spec.c',
+  'src/core/native_branch_commit.c',
   'src/core/quantum_refill.c',
   'src/core/quantum_auto.c',
   'src/core/linalg_rt.c',
@@ -395,7 +426,7 @@ endif
 metal_objcflags = ['-std=c11', '-fobjc-arc', '-fobjc-arc-exceptions', '-fvisibility=hidden']
 
 # Build boot binary
-bender_boot = executable('bender-boot', core_src, boot_src,
+bender_boot = executable('bender-boot', core_src, boot_src, native_win64_context,
   include_directories : incdir,
   c_args : '-DBENDER_BOOTSTRAP',
   dependencies : bender_native_dependencies,
@@ -443,7 +474,7 @@ else
 endif
 lib_cflags += metal_cflags + ane_cflags
 if get_option('shared')
-  libbender = library('bender', benderc, metal_src, ane_src,
+  libbender = library('bender', benderc, metal_src, ane_src, win64_context,
     include_directories : incdir,
     dependencies : bender_dependencies,
     version: meson.project_version(),
@@ -467,7 +498,7 @@ if get_option('shared')
     install : true)
 else
   # No shared library
-  bender_mainclient = executable('bender', mainclient_src, benderc, metal_src, ane_src,
+  bender_mainclient = executable('bender', mainclient_src, benderc, metal_src, ane_src, win64_context,
     include_directories : incdir,
     dependencies : bender_dependencies,
     c_args : lib_cflags, objc_args : metal_objcflags,
@@ -489,7 +520,7 @@ if meson.is_cross_build()
     native_metal_cflags = ['-DBENDER_LINALG_METAL']
     bender_native_dependencies += dependency('appleframeworks', modules : ['Metal', 'Foundation', 'MetalPerformanceShaders', 'MetalPerformanceShadersGraph'], native : true)
   endif
-  bender_nativeclient = executable('bender-native', benderc, mainclient_src, native_metal_src,
+  bender_nativeclient = executable('bender-native', benderc, mainclient_src, native_metal_src, native_win64_context,
     include_directories : incdir,
     dependencies : bender_native_dependencies,
     c_args : extra_native_cflags + root_turn_cflags + native_metal_cflags,
@@ -510,7 +541,7 @@ run_target('linalg-native',
 # Link the C probe with the generated runtime so the descriptor accessor
 # stays hidden in the installed shared library.
 if not meson.is_cross_build()
-  linalg_identity = executable('test-linalg-native-identity', benderc, metal_src, ane_src,
+  linalg_identity = executable('test-linalg-native-identity', benderc, metal_src, ane_src, win64_context,
     'test/c/test-linalg-native-identity.c',
     include_directories : incdir,
     dependencies : bender_dependencies,
@@ -625,11 +656,15 @@ install_data(
   install_dir : join_paths(bender_path, 'bender', 'clj'))
 install_data('lib/bender/clj/spec/regex.ben',
   install_dir : join_paths(bender_path, 'bender', 'clj', 'spec'))
-install_data('lib/bender/spec/tester.ben', install_dir : join_paths(bender_path, 'bender', 'spec'))
+install_data('lib/bender/spec/tester.ben', 'lib/bender/spec/fixture-rows.ben',
+             'lib/bender/spec/vector-fixtures.ben', install_dir : join_paths(bender_path, 'bender', 'spec'))
 install_data('lib/bender/ml.ben', 'lib/bender/ui.ben', 'lib/bender/reader.ben', install_dir : join_paths(bender_path, 'bender'))
 install_data('lib/bender/math/linalg.ben', install_dir : join_paths(bender_path, 'bender', 'math'))
 install_man('bender.1')
 install_headers('src/include/bender-jit-loop-homes.h', subdir: 'bender')
+install_headers('src/include/bender-jit-feedback.h', subdir: 'bender')
+install_headers('src/include/bender-jit-vector-update.h', subdir: 'bender')
+install_headers('src/include/bender-jit-array-copy.h', subdir: 'bender')
 install_headers('src/include/bender-jit-scan.h', 'src/include/bender-auto-jit.h', 'src/include/bender-jit-direct.h', 'src/include/bender-jit-loop.h', 'src/include/bender-jit-counted.h', 'src/include/bender-jit-scalar-loop.h', 'src/include/bender-jit-fill-loop.h', 'src/include/bender-jit-indexed.h', 'src/include/bender-jit-c-leaf.h', 'src/include/bender-native-v2.h', 'src/include/bender-native-private.h', 'src/include/bender-native-poll.h', 'src/include/bender-native-inline.h', 'src/include/bender-native-helper.h', 'src/include/bender-native-rec.h', 'src/include/bender-native-known-call.h', 'src/include/bender-native-cfun.h', 'src/include/bender-native-frame.h', 'src/include/bender-native-alloc.h', 'src/include/bender-native-record.h', 'src/include/bender-native-gc-gate.h', subdir: 'bender')
 install_data(sources : ['tools/.keep'], install_dir : join_paths(get_option('libdir'), 'bender'))
 # Complete Make BENDER_INSTALLED_TOOLS closure and executor headers.
@@ -659,6 +694,7 @@ install_data(
   'tools/wpo/early-fold.ben',
   'tools/wpo/early-optimize.ben',
   'tools/wpo/early-pair.ben',
+  'tools/wpo/early-pair-joins.ben',
   'tools/wpo/early-lower.ben',
   'tools/wpo/early-copies.ben',
   'tools/wpo/early-loop-entry.ben',
@@ -679,6 +715,11 @@ install_data(
   'tools/wpo/early-machine-live.ben',
   'tools/wpo/physical-cfg.ben',
   'tools/wpo/early-machine-region.ben',
+  'tools/wpo/early-machine-branches.ben',
+  'tools/wpo/early-machine-chain.ben',
+  'tools/wpo/early-machine-chain-vm.ben',
+  'tools/wpo/early-call-representation.ben',
+  'tools/wpo/early-call-tokens.ben',
   'tools/wpo/early-machine-entry.ben',
   'tools/wpo/early-machine-tail.ben',
   'tools/wpo/early-machine-tail-entry.ben',
@@ -690,11 +731,14 @@ install_data(
   'tools/wpo/early-physical-entry.ben',
   'tools/wpo/loop-array.ben',
   'tools/wpo/loop-array-proof.ben',
+  'tools/wpo/loop-array-indices.ben',
   'tools/wpo/inline-feedback.ben',
   'tools/wpo/early-machine-c.ben',
   'tools/wpo/early-machine-nan.ben',
   'tools/wpo/early-machine-copies.ben',
   'tools/wpo/aot-machine-frame.ben',
+  'tools/wpo/aot-forward-plan.ben',
+  'tools/wpo/aot-forward-executor.ben',
   'tools/wpo/aot-machine-plan.ben',
   'tools/wpo/aot-machine-span.ben',
   'tools/wpo/aot-machine-regions.ben',
@@ -828,6 +872,7 @@ install_data(
   'tools/native-helper.ben',
   'tools/native-helper-body.ben',
   'tools/loop-executor-call.ben',
+  'tools/loop-executor-table-reuse.ben',
   'tools/native-call-edge.ben',
   'tools/native-gen.ben',
   'tools/native-gen-select.ben',
@@ -884,6 +929,10 @@ install_data(
   'tools/native-scalar-loop.ben',
   'tools/native-tvec-resident.ben',
   'tools/native-loop-strip-typed.ben',
+  'tools/native-loop-strip-index.ben',
+  'tools/native-loop-strip-variants.ben',
+  'tools/native-loop-strip-reuse.ben',
+  'tools/native-loop-strip-induction.ben',
   'tools/native-loop-strip-record.ben',
   'tools/native-loop-strip-vector.ben',
   'tools/native-loop-strip-int.ben',
@@ -918,6 +967,9 @@ endif
 aot_install_build = join_paths(get_option('libdir'), 'bender', 'build')
 install_data(jconf, install_dir : aot_install_build)
 install_data('src/include/bender-jit-loop-homes.h', install_dir : aot_install_build)
+install_data('src/include/bender-jit-feedback.h', install_dir : aot_install_build)
+install_data('src/include/bender-jit-vector-update.h', install_dir : aot_install_build)
+install_data('src/include/bender-jit-array-copy.h', install_dir : aot_install_build)
 install_data(
   'src/include/bender-jit-scan.h', 'src/include/bender-auto-jit.h', 'src/include/bender-jit-direct.h', 'src/include/bender-jit-loop.h', 'src/include/bender-jit-counted.h', 'src/include/bender-jit-scalar-loop.h', 'src/include/bender-jit-fill-loop.h', 'src/include/bender-jit-indexed.h', 'src/include/bender-jit-c-leaf.h',
   'src/include/bender-native-v2.h', 'src/include/bender-native-private.h',

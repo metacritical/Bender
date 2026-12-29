@@ -78,6 +78,124 @@ recognizes only the guarded spectral-norm loop shape described in
 [Full execution contract](internals/auto-jit.md) ·
 [Matched timings](../bench/micro/desktop-jit/backend-screen.md)
 
+### Reusing JIT warmup observations
+
+The AI-authored macOS ARM64 experiment uses the direct launcher in a
+compiled image. Build it from a clean tree with Apple Clang and Python 3:
+
+```sh
+make clean
+make -j6 DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 all
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-direct-jit-feedback
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-direct-jit-vector-update
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-direct-jit-copy
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-direct-jit-capture
+build/bender build bench/benchmarksgame/mandelbrot.ben --dev -o build/mandel
+BENDER_JIT_LOOPS=1 BENDER_JIT_CAPTURE_BOUND=1 BENDER_JIT_TRAIN=1 build/mandel 200 > /dev/null 2> build/jit.log
+profile=$(sed -n 's/^jit-profile: //p' build/jit.log)
+BENDER_JIT_LOOPS=1 BENDER_JIT_CAPTURE_BOUND=1 BENDER_JIT_REPORT=1 BENDER_JIT_PROFILE="$profile" build/mandel 600 > /dev/null
+```
+
+Training exports up to 32 published bytecode shapes on stderr. The same
+executable can compile a matching shape on its first qualifying entry.
+The record binds the Mach-O UUID, plan kind, slot count, arity where
+applicable, and all instruction words through the exit boundary. A changed
+UUID, malformed record, duplicate or truncated input invalidates the
+profile. An unmatched shape uses ordinary warmup. The launcher still checks
+the live bytecode, argument guards and poll state. A match counts a warmup
+decision. `jit-seeded` counts actual machine-code entries on plans the
+winning publisher compiled on the first qualifying observation. These
+observations are independent of native WPO profile ranking. A `--no-jit`
+image cannot consume them.
+
+The native store commit probe disables the direct backend. To verify
+the generated launcher still links and runs the VM path, use a separate
+clean macOS ARM64 build. Repeat without `DIRECT_JIT_LOOPS=1` to check
+the commit probe alone. Clean again before returning to normal builds.
+
+```sh
+make clean
+make -j6 DIRECT_JIT_LOOPS=1 NATIVE_COMMIT_PROBE=1 NATIVE_EXECUTORS=1 all
+make DIRECT_JIT_LOOPS=1 NATIVE_COMMIT_PROBE=1 NATIVE_EXECUTORS=1 test-direct-jit-commit-fallback
+```
+
+On the loop build without the commit probe, `BENDER_JIT_VECTOR_UPDATE=1` independently enables a
+counted loop with one constant-index numeric read, immediate addition
+and store to the same index. It checks the live receiver on each entry.
+Ordinary arrays and owning double vectors use binary64. Single-precision
+vectors require a proof that every stored result is exact in binary32.
+Misses leave the current iteration to bytecode. Each batch covers at
+most 128 iterations and leaves the final latch poll to the VM.
+
+On macOS ARM64 the AI-authored `BENDER_JIT_LOOPS=1 BENDER_JIT_ARRAY_COPY=1`
+experiment recognizes a counted loop such as `(for i 0 n (put dst i (src i)))`.
+It checks both live arrays, the full range, and the numeric cells in each
+batch. Weak arrays, growth, managed values, pending arguments and collection
+pressure keep the current iteration in the VM. The generated code polls
+at each callable read and internal backedge. It returns to the VM at the
+original call or jump if interrupted, and leaves the final jump to bytecode.
+With `BENDER_JIT_REPORT=1`, `direct-copy` counts only entries completing
+at least one store and the number of completed copies. The experiment
+is off by default. Use `--array-copy` with `bench-wpo-jit-modes` to enable
+it in each JIT arm and retain those counts in the CSV.
+The [held-out copy comparison](benchmarks.md#counted-array-copies-in-the-jit)
+recorded 362,849 JIT entries for Fannkuch 9 and zero copy entries for
+Mandelbrot and spectral norm. Static native WPO led on all three inputs.
+
+In generated images, `BENDER_JIT_LOOPS=1 BENDER_JIT_CAPTURE_BOUND=1`
+allows a scalar loop to load its numeric upper bound from a closure.
+The AI-authored guard rereads that value from a detached environment
+or a verified ancestor frame on the current fiber before each batch.
+The batch cannot call or yield. The original load destination is restored
+even when the loop uses it as scratch space. Cross-fiber open captures
+and unsupported operands stay in the VM. `direct-scalar` includes this
+path. Both flags are required for the captured-bound experiment.
+
+For the AI-authored matched comparison on the same clean build, run:
+
+```sh
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 bench-wpo-jit-modes ARGS="--out ../jit-modes"
+python3 -B bench/wpo_jit_report.py ../jit-modes/results.json ../jit-modes.csv
+```
+
+Use a fresh output directory. The runner trains on smaller inputs,
+checks held-out results against the VM, and records JIT entries on
+separate runs. Six launch orders compare VM, VM with JIT, VM with
+profile-guided JIT warmup, static native WPO, and trained native WPO
+with the JIT disabled and enabled. A training run with no matching
+observations leaves the corresponding profile-only comparison unscored.
+The repeatable `--only` option takes `mandelbrot`, `spectralnorm`,
+`nbody`, `fannkuch`, `fasta`, `binary-trees`, `k-nucleotide` or `update`.
+The separate `--only mixed` control uses the feedback fixture's runtime
+assembled arithmetic and vector bytecode inside a compiled driver. It
+checks whether the two tiers can execute together. This synthetic control
+is excluded from the default panel and application scores.
+Use `--blocks 0` for verification only. The K-nucleotide runs read the
+check and performance FASTA inputs from separate files. Other application
+sizes are smaller than the canonical performance inputs. These results
+are separate from the Game scores.
+
+`results.json` records every launch, the two training costs, build times,
+accepted native observations and per-process JIT counters. Both native
+builds include the same launcher JIT policy. Separate probes recompile
+the saved launcher and a copy of executor C with counters at profile-hinted
+branches and explicit `NX_RETIRE` sites. Native scores require a positive
+retirement count. The general `native_ops` count includes attempts that
+can still fail a guard, and only some operations have retirement markers.
+Profile-guided native
+scores also require an executed hinted branch. This conservative rule can
+exclude profiles useful only for other optimizations. `--work-profile`
+disables JIT, so the combined probe sets an executor report destination
+directly and checks for work by both tiers in one process. It trains with
+its own UUID and must produce the same residual shapes. The uninstrumented
+binaries also check output with deoptimization and continuation controls;
+some executors can still run under those controls.
+Zero-entry JIT configurations and missing training evidence are marked
+unscored. Their elapsed times remain in `diagnostic_ms` to show the cost
+of enabling an unused path. The combined mode requires accepted native
+feedback and JIT execution; it may compile a residual site from cold.
+`matches` distinguishes earlier warmup from ordinary JIT entry.
+
 Starting or resuming a fiber does not trigger this automatic tier. A fiber
 can call an eligible function through the usual dispatch and share its compiled
 code with other fibers. The function runs against the current fiber's frame.

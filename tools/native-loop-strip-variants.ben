@@ -1,0 +1,70 @@
+# AI-authored: independently plan alternate layouts for a single invariant
+# receiver. The runtime tag selects a body. Every body still proves its own
+# type, bounds, numeric facts, poll reservation and recovery coordinates.
+(import ./native-loop-strip-plan :as strips)
+
+(def- other {:f32 :f64 :f64 :f32})
+(def- c-kind {:f32 "TV_F32" :f64 "TV_F64"})
+
+(defn- receiver [p]
+  (when (and p (= 1 (length (p :receivers))) (<= (- (p :L) (p :H)) 63)
+             (not (or (p :inner) (p :dyn) (p :records) (p :calls) (p :calls-cx))))
+    (def slot (first (keys (p :receivers))))
+    (when (and (= ((p :guards) slot) ((p :receivers) slot))
+               (not (has-value? (p :written) slot)))
+      slot)))
+
+(defn prepare [plans d eligible skip]
+  # Keep planning and code growth bounded. Re-running the strip solver must
+  # not claim helper sites or spend a profile owner's budget a second time.
+  (unless (dyn :native-machine-strips)
+    (def flipped @{})
+    (each h (sort (keys plans))
+      (def p (plans h))
+      (when-let [slot (receiver p)]
+        (when-let [kind (other ((p :receivers) slot))]
+          (put flipped h {slot kind})))
+      (when (= 2 (length flipped)) (break)))
+    (unless (empty? flipped)
+      (defn skip-other [h] (if (flipped h) (skip h) true))
+      (defn solve [kinds]
+        # A nil binding would expose the inherited kind or resolver again.
+        (with-dyns [:native-typed-array-slots kinds :native-strip-calls false]
+          (strips/plan d eligible skip-other)))
+      (def typed (solve flipped))
+      (def ordinary (solve {}))
+      (eachp [h candidate] flipped
+        (def slot (first (keys candidate)))
+        (def p (plans h))
+        (def alt (typed h))
+        (def plain (ordinary h))
+        (when (and (= slot (receiver alt) (receiver plain))
+                   (= (p :L) (alt :L) (plain :L))
+                   (= (candidate slot) ((alt :receivers) slot))
+                   (has-value? [:arr :seq] ((plain :receivers) slot)))
+          (put alt :layout-suffix "_alternate")
+          (put plain :layout-suffix "_ordinary")
+          (put p :layouts {:slot slot :alternate alt :ordinary plain})))))
+  plans)
+
+(defn expand [plans]
+  # Only the outlined-function emitter visits these additional entries.
+  # The executor retains one entry and one switch per original header.
+  (def bodies (table/clone plans))
+  (eachp [h p] plans
+    (when-let [variants (p :layouts)]
+      (put bodies (- -1 (* h 2)) (variants :alternate))
+      (put bodies (- -2 (* h 2)) (variants :ordinary))))
+  bodies)
+
+(defn dispatch [out p tag fname]
+  (def {:slot slot :alternate alt :ordinary plain} (p :layouts))
+  (defn call [plan]
+    (string (fname plan tag) "(s, d, nxls_c_, &nxpc_)"))
+  # Choose before any body starts. A cold exit or refused reservation never
+  # retries another body; either can happen after a committed loop iteration.
+  (out "int32_t nxls_r_ = bender_checktype(s[" (string slot) "], BENDER_ARRAY) ? " (call plain)
+       " : nxls_tv_(s[" (string slot) "], " (c-kind ((alt :receivers) slot)) ") ? " (call alt)
+       " : " (call p) ";")
+  (each body [alt plain]
+    (each pc (keys (body :resume)) (put (p :resume) pc true))))

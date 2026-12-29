@@ -1,0 +1,115 @@
+# AI-authored linked executor for a checked lexical forwarding tail call.
+(import ./aot-forward-plan :as planner)
+(import ./aot-machine-frame :as frame)
+(import ./early-machine-c :as emitter)
+(import ./early-machine-entry :as live)
+
+(defn- words [out name d]
+  (out "static const uint32_t " name "[] = {"
+       (string/join (map string (d :bytecode-words)) ",") "};"))
+
+(defn- descriptor-key [d]
+  [(tuple/slice (d :bytecode-words)) (d :flags) (d :slotcount)
+   (d :arity) (d :min-arity) (d :max-arity)])
+
+(defn- generate [id d child plan]
+  (def body (emitter/forward-frame-body plan id))
+  (def args (body :args))
+  (assert (= (+ (d :arity) 1) (length args)) :forward-machine-abi)
+  (def tag (string "nx_" id))
+  (def sites? (= "1" (os/getenv "BENDER_WPO_SITES")))
+  (def text @"")
+  (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
+  (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
+       tag "_ops, " tag "_vmexits, " tag "_conts;")
+  (out "#define " tag "_code (" tag "_forward.code)")
+  (out frame/enabled)
+  (out "#define NX_FORWARD_" id " " tag)
+  (out "static const BenderNativeForwardCode " tag "_forward;")
+  (out (body :body))
+  (out "#ifndef BENDER_AOT_MACHINE_FP\n#define BENDER_AOT_MACHINE_FP")
+  (out live/fp-control-c "\n#endif")
+  (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
+  (out emitter/frame-fp)
+  (out "#if BENDER_NATIVE_TELEMETRY\n    ++" tag "_entries;\n#endif")
+  (out "    uint32_t generation;")
+  (out "    BenderFunction *child = bender_native_forward_enter(f, d, &" tag "_code, *pc, &generation);")
+  (out "    if (!child || !ssa_machine_fp_ok()) goto miss;")
+  (out "    const Bender *s = f->data + f->frame; (void)s;")
+  (def arguments @[])
+  (each i (range (d :arity))
+    (if (= :number (args i))
+      (do
+        (out "    double arg" i "; if (!machine_unbox(s[" i "], &arg" i ")) goto miss;")
+        (array/push arguments (string ", arg" i)))
+      (array/push arguments (string ", s[" i "]"))))
+  (out "    fenv_t saved; if (fegetenv(&saved)) goto miss;")
+  (out "    MachineRun run = {0};")
+  (out "    int available = bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION, sizeof run.view, &run.view);")
+  (out "    if (fesetenv(&saved) || !available || !run.view.auto_suspend || !run.view.quantum ||"
+       " !run.view.remaining || *run.view.quantum) goto miss;")
+  (out "    double result;")
+  (out "    if (!" (body :name) "(&run, 0, child" #@arguments ", bender_wrap_function(child), &result)"
+       " || !bender_native_forward_commit_ok(generation)"
+       " || !bender_native_view_room(&run.view, run.polls)) {")
+  (out "        (void)fesetenv(&saved); goto miss;\n    }")
+  (out "#if BENDER_NATIVE_TELEMETRY\n    " tag "_edges += (uint64_t)run.polls;\n#endif")
+  (out "    bender_native_view_consume(&run.view, run.polls);")
+  # AI-authored: the original tail PC still belongs to the current frame.
+  # Count only after the last refusal, before returning pops that frame.
+  (if sites? (out "    bender_native_work_event(d, " (plan :call-pc) ", BENDER_WORK_FORWARD_HIT);"))
+  (out "    bender_native_tail_return(f, bender_wrap_number(result), pc);")
+  (out "    return BENDER_NATIVE_FRAME;")
+  (out "miss:\n#if BENDER_NATIVE_TELEMETRY\n    ++" tag "_fallbacks; ++" tag "_vmexits;\n#endif")
+  (if sites? (out "    bender_native_work_event(d, " (plan :call-pc) ", BENDER_WORK_FORWARD_MISS);"))
+  (out "    return BENDER_NATIVE_VM;\n}")
+  (out "#else\n#define NX_FORWARD_" id " NULL\n#endif")
+  (words out (string tag "_words") d)
+  (words out (string tag "_child_words") child)
+  (out "static const uint64_t " tag "_mask[] = {UINT64_C(1) << " (plan :call-pc) "};")
+  (out "static const BenderNativeForwardCode " tag "_forward = {{"
+       "NX_FORWARD_" id "," tag "_words,NULL," tag "_mask,"
+       (length (d :bytecode-words)) "," (d :slotcount) "," (d :arity) ","
+       (d :min-arity) "," (d :max-arity) "," (d :flags)
+       ",0,1,0,NULL,BENDER_NATIVE_FORWARD | BENDER_NATIVE_DEFER_PC},{"
+       tag "_child_words," (length (child :bytecode-words)) "," (child :slotcount) ","
+       (child :arity) "," (child :flags) "}};")
+  (out "#undef NX_FORWARD_" id)
+  (string text))
+
+(defn emit [out defs names executors claimed recursive ffi direct observations forwarded]
+  (def occupied (zipcoll executors (array/new-filled (length executors) true)))
+  (def descriptors @{})
+  (eachp [id info] defs
+    (def d (info :d))
+    (def name (info :name))
+    (def candidates (get names name []))
+    (when (and (info :semantic-ssa) (= 1 (length (get d :defs [])))
+               (not (or (get occupied id) (get claimed id) (get recursive id)
+                        (get ffi name) (get direct name) (info :name-duplicate)))
+               (= 1 (length candidates)) (= id (first candidates)))
+      # register-def assigns the immediate child the next id in the same
+      # traversal; only that row can provide a capture and profile evidence.
+      (def child-id (inc id))
+      (def child (get defs child-id))
+      (def child-d (get-in d [:defs 0]))
+      (when (and (= child-d (get child :d)) (get child :semantic-ssa)
+                 (= (info :source) (child :source)))
+        (def key [(descriptor-key d) (descriptor-key child-d)])
+        (unless (descriptors key)
+          (def plan (planner/plan (info :semantic-ssa) (child :semantic-ssa) d
+                                  (get-in observations [child-id :machine-profile])))
+          (def code (try
+                      (if (plan :ok) (generate id d child-d plan) (error (plan :reason)))
+                      ([reason]
+                        (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
+                          (eprint "wpo-forward-refused " id " " name " " reason))
+                        nil)))
+          (when code
+            (put descriptors key true)
+            (buffer/push-string out code)
+            (array/push executors id)
+            (put forwarded id true)
+            (print "wpo-machine-forward " id " " name " tail=" (plan :call-pc)
+                   " polls=" (length (plan :polls))
+                   " weighted=" (get-in plan [:selection :weighted-sites] 0))))))))

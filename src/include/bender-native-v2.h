@@ -59,6 +59,10 @@ typedef struct {
 /* Returns ABI=2 on supported native builds, zero otherwise. */
 BENDER_API uint32_t bender_native_v2_registration_abi(void);
 BENDER_API uint32_t bender_native_register_v2(BenderFunction *, const BenderNativeCodeV2 *, uint64_t *);
+/* Cold admission query for a rooted definition owned by this thread.
+ * Revalidates its explicit attachment, discarding a stale sidecar. Zero
+ * means no current explicit V2 owner. This is not an execution lease. */
+BENDER_API uint64_t bender_native_v2_attached(BenderFuncDef *definition);
 BENDER_API uint32_t bender_native_registry_add_v2(const BenderNativeCodeV2 *, uint64_t *);
 BENDER_API uint32_t bender_native_private_register_v2(const BenderNativePrivateSpecV2 *, uint64_t *);
 /* The registration ABI is unavailable on 32-bit targets. */
@@ -66,6 +70,12 @@ BENDER_API uint32_t bender_native_private_register_v2(const BenderNativePrivateS
 #if defined(__cplusplus)
 #define BNV2_ASSERT(c) static_assert(c, #c)
 #define BNV2_ALIGN(t) alignof(t)
+#elif defined(_MSC_VER) && (!defined(__STDC_VERSION__) || __STDC_VERSION__ < 201112L)
+/* Keep the ABI checks active for clients using cl's default C mode. */
+#define BNV2_ASSERT_NAME_(id) bender_native_v2_assert_##id
+#define BNV2_ASSERT_NAME(id) BNV2_ASSERT_NAME_(id)
+#define BNV2_ASSERT(c) typedef char BNV2_ASSERT_NAME(__COUNTER__)[(c) ? 1 : -1]
+#define BNV2_ALIGN(t) __alignof(t)
 #else
 #define BNV2_ASSERT(c) _Static_assert(c, #c)
 #define BNV2_ALIGN(t) _Alignof(t)
@@ -126,6 +136,8 @@ BNV2_OFF(BenderNativeCodeV2, poll_sites_length, 100);
 #undef BNV2_OFF
 #undef BNV2_ASSERT
 #undef BNV2_ALIGN
+#undef BNV2_ASSERT_NAME
+#undef BNV2_ASSERT_NAME_
 #endif
 #ifdef __cplusplus
 }

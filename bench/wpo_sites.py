@@ -104,7 +104,7 @@ def run_case(root, case, wpo, machine=False, regions=False, strips=False, helper
                             "boundaries", "number_misses", "int32_misses", "backedge_polls",
                             "byte_reads", "trained_read_hits", "trained_read_misses", "inline_hits",
                             "machine_hits", "machine_misses", "machine_recoveries", "span_hits", "span_misses",
-                            "strip_ops", "helper_ops", "helper_returns")}
+                            "strip_ops", "helper_ops", "helper_returns", "forward_hits", "forward_misses")}
         if not (wpo and strips):
             require(totals["strip_ops"] == 0, f"{base.name}: strip operations without opt-in")
         if not (wpo and helpers):

@@ -1,5 +1,114 @@
 # Benchmarks across languages
 
+## Runtime comparison
+
+AI-run on 29 December 2026, Apple M2 Pro (12 CPU cores), macOS 26.6.2
+ARM64. Bender `aecec01d3`, Bun 1.4.3, Deno 2.9.9, Node.js 26.15.1
+and npm 11.21.3. Each cell is a median. Lower times are better.
+
+| Runtime | CLI startup (ms) | Local install (ms) | SQLite 10k (ms) | CPU 100M (ms) |
+|---|---:|---:|---:|---:|
+| Bender source / VM | 13.28 | 14.68 | 4.54 | 2234 |
+| Bender native AOT | 12.89 | 12.91 | 4.73 | 1162 |
+| Bender AOT + WPO | 13.36 | 13.33 | 4.56 | 1274 |
+| Bun | 12.82 | 10.75 | 3.81 | 3966 |
+| Deno | 23.63 | 15.00 | 6.25 | 852 |
+| Node.js / npm | 69.03 | 307.01 | 3.41 | 3718 |
+
+Native AOT completed this arithmetic loop in about 52% of the source
+time. Adding whole-program optimization (WPO) gave no further improvement.
+Startup and SQLite differences between Bender modes were small in these runs.
+
+* **Startup:** 20 fresh processes after one discarded launch per mode,
+  measured from spawn through exit. Each runs a trivial file or its prebuilt
+  executable. Filesystem caches were warm. Compilation is excluded.
+* **Local install:** five fresh directories per mode after one discarded
+  trial, including process launch. Bender runs a source or compiled
+  `bundle/install` driver. Bun, Deno and npm install a local `file:`
+  dependency. The harness checks installed file contents. Managers can link
+  or copy files and perform different manifest and lockfile work. This tiny
+  package has no dependencies; registry downloads and large dependency
+  graphs are outside this test.
+* **SQLite:** seven processes, one in-memory transaction each, timing
+  BEGIN through COMMIT for 10,000 executions of a prepared default-row
+  insert. The harness verifies the row count. Bender calls system SQLite
+  3.51.0 through FFI; Bun uses `bun:sqlite` 3.51.0; Deno and Node use
+  `node:sqlite` 3.55.0. Binding overhead and engine versions differ.
+  No disk durability, startup or table creation is timed.
+* **CPU:** three fresh processes, timing only 100 million dependent
+  updates of `x = (x * 16807) % 2147483647` from 1. The final value must
+  be 1209575029. This measures one scalar loop including any in-loop JIT
+  warmup. Other numeric, parallel and allocation-heavy workloads can differ.
+
+### HTTP throughput
+
+| Server | Median requests/s | Observed range |
+|---|---:|---:|
+| Bender source / VM, minimal TCP | 117,198 | 108,313–129,999 |
+| Bender native AOT, minimal TCP | 122,943 | 108,990–124,277 |
+| Bender AOT + WPO, minimal TCP | 112,805 | 107,163–118,277 |
+| Node.js, minimal TCP | 115,261 | 111,342–128,417 |
+| Bun.serve | 97,332 | 89,961–98,452 |
+| Deno.serve | 92,706 | 75,655–102,583 |
+| Node.js node:http | 91,683 | 84,717–94,838 |
+
+The closest control is Node's minimal TCP responder. Both minimal handlers
+recognize a fixed GET request and send a prebuilt response. They omit most
+HTTP parsing, request bodies and pipelining. The three built-in HTTP servers
+do more protocol work. These figures cannot establish a production HTTP
+ranking or a maximum service capacity.
+
+Each of three trials used a new server process, one second of warmup and
+four timed seconds. A four-thread C client on the same machine drove 64
+loopback HTTP/1.1 keep-alive connections, one outstanding request each,
+without TLS. It checked status 200, content length and the five-byte body
+`hello`. Closing sockets with requests outstanding caused Bender to log
+connection resets at teardown. The client shares CPU with the server;
+latency percentiles and client saturation were not measured.
+
+The ranges overlap. Compiler diagnostics reported an unknown stream
+parameter type for `handle` and required resumable VM polls for the
+`defer` loop. The build emitted an executor for `defer` with lazy attachment,
+zero native kernels and zero WPO scalar selections. A standalone binary
+can still use VM fallback. Executor use was not instrumented.
+
+### Earlier measurements
+
+The preliminary local build `0aed9fc76` had the same compiler sources.
+Its CLI test used inline evaluation instead of a file. Medians over 20
+fresh processes after one warmup were Bender 8.14 ms (`-e nil`), Bun
+11.13 ms (`-e 0`), Deno 17.59 ms (`eval 0`) and Node 50.77 ms (`-e 0`).
+Only summary values were retained for those launches.
+
+The first HTTP comparison gave median requests/s of 130,674 for Bender
+source, 127,781 for Node TCP, 115,785 for Bun, 107,855 for Deno and
+94,154 for Node HTTP. A separate three-mode comparison gave 133,184
+for Bender source, 132,065 for AOT and 131,666 for AOT + WPO. These
+short sessions illustrate run-to-run variation; the tables above use
+only the new upstream run.
+
+### Reproduce the runtime comparison
+
+Use the [benchmark harness and sources](https://github.com/metacritical/Bender/tree/master/bench/runtime-m2)
+with the compiler revision above. From the repository root on macOS ARM64
+with Python 3.10+, Clang and the listed runtimes on PATH:
+
+```sh
+make -j6 NATIVE_EXECUTORS=1 all
+cd bench/runtime-m2
+python3 run.py
+```
+
+The harness overwrites `samples.json`. Save the
+[published samples](https://github.com/metacritical/Bender/blob/master/bench/runtime-m2/samples.json)
+before rerunning. It rotates runtime order, sets `BENDER_NO_PROFILE=1`
+and builds each executable with `--release --no-pgo --no-incremental`
+plus `--no-wpo` or `--wpo`. Source mode uses the default runtime,
+including any automatic specialization. The SQLite fixture uses the macOS
+system library. The HTTP client requires unused loopback ports 26500–26526.
+
+## Historical baseline
+
 The [raw Stage 1 samples](../bench/results/stage1-recursion-02bae21bb/results.json)
 describe revision `02bae21bb`. They predate the [unified core environment](architecture.md).
 Use them as a historical baseline. They do not measure the startup cost
@@ -120,6 +229,541 @@ The signed optimization remains opt-in. This run establishes no speedup
 for ordinary arrays or for floating-point vector code.
 
 [Download individual measurements in milliseconds](../bench/results/wpo-spec-11436494b.csv).
+
+## Guarded vector reads and table updates
+
+**Clean Stage 1 build `1.0.0-18a9db162` · macOS ARM64 · Apple Clang 21.**
+The AI-run comparison used eight balanced blocks, one untimed warm-up per
+arm, and fresh processes with JIT, training and profiling disabled.
+The table gives medians in milliseconds, including startup. Each launch
+had to match the tracked output. These experiments leave the Game ports
+and the benchmark scores unchanged.
+
+| Workload | Ordinary WPO | Experiment off | Experiment on | C | On faster than off |
+|---|---:|---:|---:|---:|---:|
+| Fannkuch 10 | 625.52 | 966.37 | 543.67 | 174.81 | 8/8 |
+| N-body 5,000,000 | 726.26 | 823.22 | 728.89 | 248.77 | 8/8 |
+| K-nucleotide, FASTA 400,000 | 1,710.95 | 1,710.95 | 1,602.07 | 208.88 | 8/8 |
+
+For the first two rows, off and on use the same unhinted typed variant.
+`BENDER_WPO_S32_FLOW=1` kept signed Fannkuch reads available as integers.
+It beat ordinary arrays in eight blocks. `BENDER_WPO_F64_FLOW=1` allowed
+direct double reads from guarded vectors. It beat ordinary arrays in just
+one block. Neither variant used Spec declarations.
+
+K-nucleotide used the original program throughout. Off is ordinary WPO;
+the separate native build without WPO took 1,695.16 ms. With
+`BENDER_WPO_TABLE_REUSE=1`, an eligible update reuses the string-key bucket
+found by the preceding lookup. The program still creates the substring.
+The C port packs keys into integers, so the comparison includes a layout
+difference.
+
+Separate check-size probes counted one speculative loop entry in
+`fannkuch-core`, 2,000 in `advance`, and 21,991 committed table updates
+using a previous lookup. Loop entries do not count individual loads. The
+instrumented and timed on builds had identical generated executor C for
+each workload. The linked GC check forces a pending collection at the
+store; the VM performs that store and collects before the next instruction.
+These results supersede the first run at `962085cb6`, which lacked that
+checkpoint on the reuse path.
+
+[Download all 96 measurements in launch order](../bench/results/wpo-storage-18a9db162.csv).
+Reproduce on macOS ARM64 with Clang, Python 3 and a clean checkout. Use a
+fresh directory outside the checkout. The driver runs `make clean`, checks
+the compiler revision, exercises fallback, and checks build hashes again
+after timing. Omit `--measure` for correctness checks only.
+
+```sh
+python3 -B test/wpo-spec-clean.py --storage --measure --out ../storage-run
+python3 -B bench/wpo_spec_report.py --storage ../storage-run ../storage.csv
+```
+
+## Guarded return predictions
+
+At `66680aa1b` an AI-authored fixture returned three different layouts
+through a tail wrapper. Its Spec predicted a double vector. The same
+consumer updated the result two million times. These are whole-process
+medians in milliseconds on macOS ARM64, including startup, with eight
+alternating pairs per layout. All three layouts produced the VM result.
+
+| Actual return | Spec off | Spec on | On faster |
+|---|---:|---:|---:|
+| Double vector | 93.58 | 19.26 | 8/8 |
+| Float vector | 105.05 | 108.56 | 1/8 |
+| Ordinary array | 11.06 | 21.83 | 0/8 |
+
+At 200,000 updates the double-vector probe recorded one loop exit and
+zero refusals. Each mismatch recorded 200,001 refusals and zero exits.
+The guard preserved correctness, but displaced a faster ordinary array
+loop. The timed builds and corresponding probes used identical generated
+executor C. These fixtures do not contribute to the Game scores.
+
+The independent `BENDER_WPO_AOT_FORWARD=1` experiment also lost time.
+Its linked probe forwarded 400,000 tail calls without a miss in each
+run. The original version (`1baee4a09`) took 32.19 ms off and 63.30 ms
+on. With cached descriptor checks (`8560464c4`) it took 33.23 and
+58.25 ms. The repeat at `66680aa1b` took 32.51 and 57.98 ms. Forwarding
+lost all ten alternating pairs in each run and remains off by default.
+
+At `ce360f5d2` the AI-authored cache reused a negative child lookup
+after checking the registry generation under lock. It again forwarded
+400,000 calls with zero misses. Medians were 32.54 ms off and 56.72 ms
+on. The single win in ten pairs came when the off build took 117.83 ms;
+the other nine off launches all finished in under 37 ms.
+[Download these 20 launches](../bench/results/wpo-forward-ce360f5d2.csv).
+
+[Download the 68 launches at 66680aa1b](../bench/results/wpo-results-66680aa1b.csv).
+Reproduce with Apple Clang and Python 3 from a clean checkout:
+
+```sh
+python3 -B test/wpo-spec-clean.py --results --measure --out ../spec-results
+python3 -B bench/wpo_spec_report.py --results ../spec-results ../spec-results.csv
+python3 -B bench/wpo_spec_report.py --forward ../spec-results ../forward.csv
+```
+
+## Named argument and result predictions
+
+The AI-run comparison at `e96d7a343` kept literal Spec inference enabled
+in both builds and varied `BENDER_WPO_SPEC_NAMES`. Each row shows the
+whole-process median over eight alternating pairs on macOS ARM64. The
+fixture performs two million updates. The VM supplied the expected
+output. The instrumented probe ran the same generated executor C as
+the timed build with names enabled.
+
+| Input | Names off (ms) | Names on (ms) | On faster |
+|---|---:|---:|---:|
+| Double vector argument | 129.89 | 21.12 | 8/8 |
+| Double vector, outside predicted index range | 99.39 | 21.75 | 8/8 |
+| Ordinary array argument | 20.69 | 27.97 | 0/8 |
+| Double vector return | 92.14 | 28.29 | 8/8 |
+| Ordinary array return | 18.47 | 55.00 | 1/8 |
+
+The out-of-range index was valid for the actual vector. One failed
+range check selected the generic loop, which completed the updates.
+Each ordinary array triggered 2,000,001 receiver refusals and zero
+completed typed loops. Repeated failed predictions can cost more than
+running without them. Named predictions remain opt-in.
+[Download all 80 launches](../bench/results/wpo-names-e96d7a343.csv).
+Reproduce from that revision with Apple Clang and Python 3:
+
+```sh
+python3 -B test/wpo-spec-clean.py --names --measure --out ../names-run
+python3 -B bench/wpo_spec_report.py --names ../names-run ../names.csv
+```
+
+## Layout selection with named predictions
+
+At `bfd95e9c4` the AI-run follow-up kept named predictions on and
+varied `BENDER_WPO_VECTOR_VARIANTS`. These are whole-process medians
+over eight alternating pairs per input on macOS ARM64. Compare the two
+columns within this run: the fixture now uses nested argument groups.
+
+| Input | Single layout (ms) | Multiple layouts (ms) | Multiple faster |
+|---|---:|---:|---:|
+| Double vector argument | 18.81 | 18.64 | 3/8 |
+| Double vector, outside predicted index range | 20.75 | 20.80 | 5/8 |
+| Ordinary array argument | 25.67 | 10.39 | 8/8 |
+| Double vector return | 17.96 | 18.26 | 2/8 |
+| Ordinary array return | 21.79 | 11.15 | 8/8 |
+
+For each ordinary array, a single predicted layout led to 2,000,001
+refusals. Entry dispatch selected the ordinary-array loop once and
+completed all two million updates. Each probe recorded exactly one
+completed loop and zero activity in the other two bodies. The matching
+double-vector cases showed no consistent gain. Both options remain off
+by default. [Download all 80 launches](../bench/results/wpo-name-layouts-bfd95e9c4.csv).
+Reproduce at that revision with Apple Clang and Python 3:
+
+```sh
+python3 -B test/wpo-spec-clean.py --name-layouts --measure --out ../named-layouts
+python3 -B bench/wpo_spec_report.py --name-layouts ../named-layouts ../named-layouts.csv
+```
+
+## Alternate receiver layouts
+
+At `5a838bc32`, an AI-authored follow-up kept the double-vector Spec
+enabled in both builds. `BENDER_WPO_VECTOR_VARIANTS=1` let the caller
+choose a separately checked loop for the actual return layout. The
+compiler made that choice before any loop writes. These are macOS ARM64
+whole-process medians for two million updates, with eight alternating
+pairs per layout.
+
+| Actual return | Single layout (ms) | Multiple layouts (ms) | Multiple faster |
+|---|---:|---:|---:|
+| Double vector | 17.52 | 17.30 | 3/8 |
+| Float vector | 105.69 | 22.41 | 8/8 |
+| Ordinary array | 21.90 | 11.01 | 8/8 |
+
+The two mismatches improved consistently. The double-vector result
+shows no consistent gain. At 200,000 updates each selected loop recorded
+one exit and zero refusals. Interrupted runs checked the writes and
+remaining VM state. The experiment covers one invariant receiver in
+short, call-free loops and remains off by default.
+
+[Download all 48 launches](../bench/results/wpo-variants-5a838bc32.csv).
+Reproduce with Apple Clang and Python 3 from a clean checkout:
+
+```sh
+python3 -B test/wpo-spec-clean.py --variants --measure --out ../variant-run
+python3 -B bench/wpo_spec_report.py --variants ../variant-run ../variants.csv
+```
+
+## VM and native feedback on held-out inputs
+
+This AI-run macOS ARM64 comparison at `28ca40431` used six balanced
+launch orders per input. Times are whole-process medians in milliseconds.
+The VM columns use a `--dev` image; the native columns use `--production`
+with static or trained WPO. All modes checked the same output.
+The seven application sizes below are separate from the canonical Game
+scores. The last three rows measure two million updates in a controlled
+loop, trained with a double vector.
+
+| Input | VM | VM + JIT | VM + JIT + PGO | Native WPO | Native WPO + PGO | Native WPO + PGO + JIT |
+|---|---:|---:|---:|---:|---:|---:|
+| Mandelbrot 1,000 | 1246.00 | 278.04 | 279.22 | 105.52 | 104.57 | — |
+| Spectral norm 800 | 1747.86 | 66.92 | 65.94 | 38.49 | — | — |
+| N-body 300,000 | 806.05 | — | — | 54.56 | 54.04 | — |
+| Fannkuch 9 | 410.05 | — | — | 67.64 | 67.54 | — |
+| FASTA 100,000 | 207.96 | — | — | 122.63 | 121.93 | — |
+| Binary trees 13 | 143.84 | — | — | 79.14 | 79.19 | — |
+| K-nucleotide 400,000 | 1985.20 | — | — | 1751.43 | 1808.96 | — |
+| Double vector | 49.30 | 10.87 | 10.28 | 17.74 | — | — |
+| Float vector | 55.78 | 11.80 | 12.23 | 106.60 | 106.12 | — |
+| Ordinary array | 47.67 | 10.59 | 10.81 | 21.70 | 20.96 | — |
+
+The JIT beat the VM in every paired run on the two applications where it
+executed. Static native WPO won all 12 pairs against the JIT on those
+applications. On the three update loops the JIT won all 18 pairs against
+static native WPO. Earlier JIT warmup yielded mixed results, even with
+1,000,000 seeded entries on Mandelbrot and 224,000 on spectral norm.
+Trained WPO lost four of six K-nucleotide pairs to static WPO.
+
+A dash marks insufficient execution evidence. The probes recorded zero
+JIT entries alongside native execution in every row. The two missing
+native PGO cells also lacked an executed profile-guided branch. The
+[360 launches](../bench/results/wpo-modes-28ca40431.csv) retain all
+132 diagnostic timings and their exclusion reasons. Only qualified
+modes contribute to the table and paired wins.
+
+The separate [mixed control](../bench/results/wpo-mixed-28ca40431.csv)
+executes runtime-assembled functions from a compiled driver. The joint
+probe counted 2,015,625 JIT entries, 2,000,001 executions of hinted
+branches and 18 explicitly marked native retirements. All six modes
+qualified. In column order the medians were **157.02, 89.52, 91.47,
+185.59, 186.47 and 114.93 ms**. Adding JIT to trained WPO won 6/6 pairs.
+VM + JIT was faster still. This synthetic result establishes that both
+tiers can execute in one process; it supplies no application score.
+
+Build and training costs are separate. For example, the Mandelbrot VM
+image took 602 ms to build and 459 ms to train. Static WPO took 858 ms
+to build. The native PGO sequence took 946 ms for the initial build,
+492 ms for training and 938 ms for the rebuild. These are individual
+measurements. See the [method and execution checks](jit.md#reusing-jit-warmup-observations).
+Reproduce on Apple Silicon with Apple Clang and Python 3:
+
+```sh
+make clean
+make -j6 DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 all
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 bench-wpo-jit-modes ARGS="--out ../jit-modes"
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 bench-wpo-jit-modes ARGS="--only mixed --out ../jit-mixed"
+python3 -B bench/wpo_jit_report.py ../jit-modes/results.json ../jit-modes.csv
+python3 -B bench/wpo_jit_report.py ../jit-mixed/results.json ../jit-mixed.csv
+```
+
+## Filtering unsupported JIT loops
+
+The AI-run follow-up at `745abeba4` rejected impossible loop shapes
+before hashing the bytecode. In 12 balanced blocks, size-9 Fannkuch took
+414.69 ms in the VM and 440.73 ms with JIT enabled. That 26.04 ms gap
+was smaller than the previous 54.09 ms gap. The runs used different
+revisions, so this is an observation across runs. Both JIT probes still
+recorded zero entries for Fannkuch. Static and trained WPO took 68.51
+and 67.56 ms respectively; trained WPO won 10/12 pairs.
+
+| Held-out workload | VM (ms) | VM + JIT (ms) | VM + JIT + PGO (ms) | Static WPO (ms) |
+|---|---:|---:|---:|---:|
+| Mandelbrot 1000 | 1237.19 | 280.67 | 281.63 | 105.84 |
+| Spectral norm 800 | 1795.11 | 67.30 | 66.99 | 39.36 |
+
+VM + JIT beat the VM in all 24 pairs and lost all 24 to static WPO.
+Seeding won 6/12 and 7/12 against unseeded JIT. None of the three
+applications ran JIT code alongside native feedback.
+[Download all 216 launches](../bench/results/wpo-admission-745abeba4.csv),
+including the 72 diagnostic timings. Use the clean build above with
+`ARGS="--only fannkuch --only mandelbrot --only spectralnorm --blocks 12 --out ../jit-admission"`.
+
+## Counted array copies in the JIT
+
+The AI-run macOS ARM64 comparison at `b7c337200` used 12 balanced
+blocks per input. Times include process startup and JIT compilation.
+All modes used the same held-out inputs. The additional copy path is
+opt-in. A dash means that a probe did not confirm execution of every
+requested feature.
+
+| Input | VM (ms) | VM + JIT (ms) | VM + JIT + PGO (ms) | Static WPO (ms) | Trained WPO (ms) | Trained WPO + JIT (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| Fannkuch 9 | 410.06 | 383.34 | 382.71 | 68.08 | 67.22 | — |
+| Mandelbrot 1000 | 1229.43 | 279.36 | 280.32 | 104.28 | 104.79 | — |
+| Spectral norm 800 | 1735.93 | 66.09 | 66.30 | 38.84 | — | — |
+
+On Fannkuch the JIT completed 2,902,785 copies in 362,849 entries.
+With profile seeding it completed 2,903,040 copies in 362,880 seeded
+entries. Seeding won 9/12 pairs there and 6/12 on each other input.
+Mandelbrot and spectral norm used other JIT paths and recorded zero
+copies. VM + JIT beat the VM in all 36 pairs and lost all 36 to static
+WPO. Spectral norm executed no profile-hinted native branch. None of
+the combined native runs entered JIT code.
+
+In a separate Fannkuch control on the same build with copies disabled,
+the VM took 405.43 ms. Enabling JIT took 418.10 ms with zero entries.
+That diagnostic time is excluded from scoring. Download the
+[72 control launches](../bench/results/wpo-copy-control-b7c337200.csv)
+and [216 experimental launches](../bench/results/wpo-copy-b7c337200.csv).
+Reproduce on Apple Silicon with Apple Clang and Python 3:
+
+```sh
+make qualify-stage1-clean ARGS="--jit --out ../copy-qualification"
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 bench-wpo-jit-modes ARGS="--only fannkuch --blocks 12 --out ../copy-control"
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 bench-wpo-jit-modes ARGS="--array-copy --only fannkuch --only mandelbrot --only spectralnorm --blocks 12 --out ../copy-enabled"
+python3 -B bench/wpo_jit_report.py ../copy-control/results.json ../copy-control.csv
+python3 -B bench/wpo_jit_report.py ../copy-enabled/results.json ../copy-enabled.csv
+```
+
+## Signed vector induction
+
+At `41dc33f94`, the AI-run Apple Silicon Fannkuch control counted
+70,567 completed indexed accesses at size 7 after checking live signed
+integer endpoints. The generated executor source matched between the
+probe and timing builds. At size 10, the whole-process medians across
+eight blocks were **621.65 ms** for ordinary arrays, **540.61 ms** for
+inferred S32 vectors, **546.86 ms** with induction enabled, and
+**175.01 ms** for C. The two vector arms both used signed read propagation.
+Adding induction won only 2/8 pairs. This experiment covers the copy
+and initialization loops. The inner reversal has a separate switch.
+
+[Download all 32 launches](../bench/results/wpo-induction-41dc33f94.csv).
+Reproduce with Apple Clang and Python 3 from a clean macOS ARM64 checkout:
+
+```sh
+python3 -B test/wpo-spec-clean.py --induction --measure --out ../induction-run
+python3 -B bench/wpo_spec_report.py --induction ../induction-run ../induction.csv
+```
+
+The AI-run nested-loop follow-up at `02924f508` kept signed read
+propagation and outer induction enabled in both vector builds. At size 7
+the probe counted 142,440 completed accesses in the inner reversal.
+At size 10 checking both endpoints once per inner invocation slowed
+Fannkuch from 539.30 to 603.12 ms, losing all eight pairs. Ordinary
+arrays took 615.09 ms and C took 173.50 ms. Generated C already had
+integer values for the comparison, but the new entry guard decoded
+both doubles again. Nested induction stays disabled by default.
+[Download all 32 launches](../bench/results/wpo-nested-02924f508.csv).
+For this control replace `--induction` with `--nested` in both commands
+and choose fresh output paths.
+
+At `41e315a7c` both typed builds used nested induction. The AI-run
+comparison varied only `BENDER_WPO_NESTED_SHADOW`, which reuses exact
+integer endpoints from the comparison while retaining the range and
+length checks. At size 7 the probe counted 18,508 entries using those
+integers and 142,440 completed accesses. At size 10, reusing the integers
+reduced the median from **606.15 to 543.94 ms**, winning 8/8 pairs.
+Ordinary arrays took 625.35 ms and C took 175.22 ms. The earlier
+outer-only result of 539.30 ms came from a different revision. This
+comparison establishes a gain over repeated decoding within the nested
+path; it does not establish a gain over outer induction alone.
+[Download the 32 timings](../bench/results/wpo-shadow-41e315a7c.csv).
+Use `--shadow` in both commands above with fresh output paths.
+
+## Reusing checks and vector reads
+
+The AI-run macOS ARM64 experiment at `650d0849f` alternated two indices
+in a loop over two small arrays. Each batch ran 524,288 iterations after
+64 warm-up calls and a collection. These are in-process batch medians
+over 48 blocks, with every launch order represented twice.
+
+| Iterations per call | Ordinary WPO (ms) | Eliminate arrays (ms) | Also reuse checks (ms) | C (ms) |
+|---:|---:|---:|---:|---:|
+| 8 | 16.3975 | 15.4500 | 15.0725 | 1.6525 |
+| 512 | 7.8935 | 10.3065 | 10.2070 | 3.6290 |
+
+Reusing nine checks left two index decodes. It beat elimination alone
+in 48/48 short and 39/48 long batches. Against ordinary WPO the same
+build won 48/48 short and **0/48 long**. Both optimized builds saved
+512 allocations in the short probe and eight in the long probe, with
+identical kernel work and no kernel exits to the VM. The remaining long
+loop penalty cannot be explained by repeated index checks alone.
+[Download 384 batch timings](../bench/results/wpo-layout-650d0849f.csv).
+
+In a separate AI-run N-body control at `ed247de2e`, the 1,000-step
+probe reused 40,000 double-vector loads across stores to distinct owning
+vectors. At five million steps the whole-process median fell from
+711.08 to 708.33 ms (6/8 wins). Ordinary arrays took 694.11 ms and C took
+241.66 ms. The small gain on the typed version still left it behind
+ordinary arrays. Both reuse passes remain opt-in.
+[Download 32 launches](../bench/results/wpo-reuse-ed247de2e.csv).
+
+Reproduce with Apple Clang and Python 3 in a clean checkout:
+
+```sh
+make clean
+make -j6 DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 all
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--reuse-indices --out ../layout-run"
+python3 -B bench/wpo_layout_report.py ../layout-run/results.json ../layout.csv
+python3 -B test/wpo-spec-clean.py --reuse --measure --out ../reuse-run
+python3 -B bench/wpo_spec_report.py --reuse ../reuse-run ../reuse.csv
+```
+
+## Keeping loop slots in C locals
+
+At `507d264e5` the AI-run macOS ARM64 follow-up repeated the alternating
+index test above, holding array elimination and index reuse constant in
+the two experimental builds. Each batch ran 524,288 iterations.
+
+| Iterations per call | Ordinary WPO (ms) | Write through to VM (ms) | Local slots (ms) | C (ms) |
+|---:|---:|---:|---:|---:|
+| 8 | 17.5150 | 16.1020 | 13.0375 | 1.8005 |
+| 512 | 8.4860 | 10.9020 | 7.8825 | 3.9770 |
+
+Local slots beat each Bender comparison in all 48 paired blocks at
+both sizes. Both experimental builds saved 512 allocations in the short
+probe and eight in the long one. They executed the same number of kernel
+operations with zero exits to the VM. The long loop still took 1.98× C time.
+[Download the 384 batch timings](../bench/results/wpo-local-507d264e5.csv).
+
+In the ARM64 disassembly of `_nx_1`, from the first `fsub` through the
+call to `bender_native_poll`, the write-through version contained 31
+loads and 31 stores. The local version contained 14 loads and four stores.
+These are static instruction counts. Saving more floating-point registers
+increased the executor's stack frame from 336 to 384 bytes. The compiler
+still publishes the full VM frame before recovery, interruption or return.
+
+Reproduce with Apple Clang, Xcode command line tools and Python 3:
+
+```sh
+make clean
+make -j6 DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 all
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 test-wpo-loop-array
+make DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--local-frame --out ../local-run"
+python3 -B bench/wpo_layout_report.py ../local-run/results.json ../local.csv
+xcrun llvm-objdump -d --disassemble-symbols=_nx_1 ../local-run/reuse ../local-run/local
+```
+
+## Scheduler checks in array loops
+
+The AI-run follow-up at `a585943dc` kept the same local slots and index
+checks in both experimental builds. With time slicing off, borrowing
+the scheduler addresses once per invocation changed the short median
+from 12.803 to 12.775 ms (27/48 wins) and the long median from 7.7325
+to 7.7390 ms (23/48). Ordinary WPO took 17.2755 and 8.3925 ms; C took
+1.7550 and 3.9015 ms. The linked ARM64 executor still called
+`bender_native_poll_visible` on every backedge. This comparison measures
+a helper call with cached addresses. Separate linked tests exercised
+quantum debits, suspension and refused access to scheduler state.
+[Download all 384 timings](../bench/results/wpo-poll-a585943dc.csv).
+
+To reproduce at that revision, use the local-slot build above with
+`--poll-view` in place of `--local-frame`, and inspect `local` and `view`.
+
+At `34991176e`, the AI-authored emitter switched to the forced-inline
+helper after validating all three scheduler addresses. The short median
+changed from 12.9485 to 12.8455 ms (36/48 wins); the long median changed
+from 7.8620 to 7.8475 ms (30/48). The two arms recorded identical kernel
+work and saved 512 and eight allocations respectively versus ordinary
+WPO in the short and long probes. Time slicing remained off. These small
+differences do not justify enabling the switch by default.
+
+In the timed ARM64 image, `nx_1` tested `w27` at offset 1252 and branched
+to the runtime helper only on refusal. Separate LLDB runs of both sizes
+stopped there with `w27 = 1`, confirming the inline path was selected.
+Debugger runs are excluded from the [384 timings](../bench/results/wpo-inline-poll-34991176e.csv).
+
+## Eliminating arrays across nested loops
+
+The AI-run macOS ARM64 comparison at `03a7660ae` grouped alternating
+index updates into inner loops of up to four iterations. Each timed
+batch did 524,288 updates after warmup. These are medians over 48
+balanced blocks, excluding build time and process startup.
+
+| Calls × updates per call | Single-header baseline (ms) | Multiple headers (ms) | Multiple headers and local slots (ms) | Strict C (ms) |
+|---|---:|---:|---:|---:|
+| 65,536 × 8 | 17.2740 | 14.6670 | 11.8985 | 1.7810 |
+| 1,024 × 512 | 8.3870 | 10.7565 | 7.7355 | 4.2915 |
+
+All Bender builds enabled index reuse and loop-array elimination.
+The baseline left this nested function to the ordinary executor.
+Multiple headers alone won 47/48 short pairs and lost all 48 long
+pairs. Adding local slots beat both other Bender builds in 47/48
+short and 48/48 long pairs. The one-minute host load average was
+10.35 before and 9.22 after the run. Both changes remain opt-in.
+
+Separate probes confirmed matching output bits with the VM and C,
+including each possible partial group. Both optimized builds generated
+polls at PCs 18 and 52, eliminated 512 short and eight long allocations
+and recorded zero kernel exits to the VM. They counted 83,456 short
+and 77,408 long native operations each. The baseline recorded 256 and
+four exits respectively. These counts describe the smaller probes.
+
+[Download all 384 timings](../bench/results/wpo-multi-header-03a7660ae.csv).
+Reproduce with Apple Clang and Python 3 at that revision:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-loop-array
+make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--multi-header --out ../nested-layout"
+python3 -B bench/wpo_layout_report.py ../nested-layout/results.json ../nested-layout.csv
+```
+
+## Proving alternating indices
+
+At `c608d07d7`, the AI-run comparison returned to the flat alternating
+index loop. Both experimental builds eliminated two arrays, used local
+slots and reused nine previous checks. The second also proved the two
+remaining indices in bounds. Each batch performed 524,288 updates.
+Times are medians of 48 balanced blocks on macOS ARM64 with Apple Clang
+21, excluding startup and compilation.
+
+| Calls × updates per call | Ordinary WPO (ms) | Local slots (ms) | With proof (ms) | Strict C (ms) |
+|---|---:|---:|---:|---:|
+| 65,536 × 8 | 16.1215 | 10.8655 | 11.0935 | 1.6470 |
+| 1,024 × 512 | 7.8700 | 7.2430 | 7.2430 | 3.6500 |
+
+Both local builds beat ordinary WPO in all 48 pairs at each size. Adding
+the proof won 1/48 short pairs and 18/48 long pairs, with one long tie.
+The short median regressed 2.1%. Host load was high: the one-minute
+average went from 18.08 to 15.61 on a 12-CPU host. The pass stays opt-in.
+
+The generated C lost both range branches. In `otool -tv`, the `_nx_1`
+body shrank from 1,095 to 1,053 instructions including recovery code and
+gained two `fcvtzs` conversions. These are static counts. Separate probes
+recorded 79,872 short and 73,824 long native operations, zero kernel
+exits and 512 and eight allocations saved respectively in each local
+build. The VM, C and forced fallback checks agreed on result bits.
+
+[Download all 384 timings](../bench/results/wpo-finite-index-c608d07d7.csv).
+
+## Arithmetic after two VM calls
+
+In a second AI-run control at `c608d07d7`, the VM constructed both
+closures, charged both call polls and installed all three frames.
+The experimental adapter checked the frames and forwarded arguments
+before executing a single multiplication. The original return ran in the
+VM. JIT and native return fusion were disabled throughout.
+
+After a 20,000-call warmup per mode, 200,000 calls took **15.138 ms**
+in the VM and **26.398 ms** with the adapter, a 74.4% slowdown. The VM
+won all 12 alternating pairs, including the slower first block. A
+separate instrumented binary recorded 199,307 successful entries in
+200,000 attempts in every attached batch and zero control attempts.
+All checksums were `4312f2acbefde9c0`. The adapter remains experimental.
+
+[Download the 24 timings and separate probe counts](../bench/results/wpo-chain-c608d07d7.csv).
+To reproduce both comparisons from a clean checkout on Apple Silicon
+with Apple Clang, Python 3 and interpreter interrupts enabled:
+
+```sh
+python3 -B test/wpo-spec-clean.py --finite-index --measure --out ../finite-run
+```
 
 ## Stage 1 mutual recursion
 

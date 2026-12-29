@@ -89,6 +89,7 @@ static uint64_t aj_compile_ns;
 #define AJ_COUNT(x) (void)__atomic_fetch_add(&(x), 1, __ATOMIC_RELAXED)
 #define AJ_READ(x) __atomic_load_n(&(x), __ATOMIC_RELAXED)
 
+#include <bender-jit-feedback.h>
 #include <bender-jit-direct.h>
 #if !defined(AJ_USE_C) && (defined(BENDER_DIRECT_ARM64) || defined(BENDER_DIRECT_X64))
 #define AJ_LINEAR_SCAN 1
@@ -231,7 +232,7 @@ static __attribute__((noinline)) int aj_prepare(const uint32_t *w, unsigned n, u
     if (!aj_guard(p->inputs, slots, loop)) return 0;
     {
         unsigned hot = aj_early && !loop ? AJ_EARLY : AJ_HOT;
-        if (++p->calls < hot) return 0;
+        if (!aj_hot(++p->calls, hot, loop, count_slots, arity, n, w)) return 0;
         unsigned empty = AJ_EMPTY;
         if (!__atomic_compare_exchange_n(&aj_phase[id], &empty, AJ_BUILDING, 0,
                                          __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
@@ -278,7 +279,10 @@ static inline int aj_execute(AJPlan *p, Bender *slots) {
 #else
     p->run(slots);
 #endif
-    if (aj_reporting) aj_note_entry();
+    if (aj_reporting) {
+        aj_note_entry();
+        aj_record_seeded(p->calls);
+    }
     return (int)p->len; /* materialized frame, resume at first unexecuted PC */
 }
 
@@ -331,6 +335,7 @@ static void bender_auto_jit_start(void) {
     const char *report = getenv("BENDER_JIT_REPORT");
     int report_enabled = report && !strcmp(report, "1");
     if (report_enabled) aj_reporting = 1;
+    aj_feedback_start();
 #ifdef AJ_REQUIRE_DIRECT
     if (!bender_auto_jit_bind_direct(bender_config_current(), sizeof(BenderFuncDef),
                                     offsetof(BenderFuncDef, bytecode), aj_enter)) {
@@ -344,15 +349,31 @@ static void bender_auto_jit_start(void) {
     if (report_enabled) atexit(aj_report);
 #if defined(BENDER_JIT_LOOP_PROBE) && !defined(AJ_USE_C)
     const char *loops = getenv("BENDER_JIT_LOOPS");
-    if (loops && !strcmp(loops, "1")) {
+    int all_loops = loops && !strcmp(loops, "1");
+    int (*loop)(const uint32_t *, unsigned, unsigned, Bender *) = all_loops ? aj_loop : NULL;
 #ifdef BENDER_AUTO_JIT_MAC
+    const char *vector_update = getenv("BENDER_JIT_VECTOR_UPDATE");
+    const char *array_copy = getenv("BENDER_JIT_ARRAY_COPY");
+    aj_vector_update_enabled = vector_update && !strcmp(vector_update, "1");
+    aj_array_copy_enabled = all_loops && array_copy && !strcmp(array_copy, "1");
+    if (aj_vector_update_enabled && !all_loops) loop = aj_vector_update_loop;
+    if (all_loops) {
         const char *indexed = getenv("BENDER_JIT_INDEXED");
         aj_indexed_enabled = indexed && !strcmp(indexed, "1");
+#ifdef BENDER_JIT_IMAGE
+        const char *capture_bound = getenv("BENDER_JIT_CAPTURE_BOUND");
+        aj_capture_bound_enabled = capture_bound && !strcmp(capture_bound, "1");
 #endif
+    }
+#endif
+    if (loop) {
         if (aj_reporting) atexit(aj_loop_report);
-        bender_auto_jit_bind_loop(aj_enter, aj_loop);
+        bender_auto_jit_bind_loop(aj_enter, loop);
 #ifdef BENDER_AUTO_JIT_MAC
         if (aj_indexed_enabled) bender_auto_jit_enable_indexed(aj_enter);
+        if (aj_array_copy_enabled) bender_auto_jit_enable_array_copy(aj_enter);
+        if (aj_vector_update_enabled) bender_auto_jit_enable_vector_update(aj_enter);
+        if (aj_capture_bound_enabled) bender_auto_jit_enable_capture_bound(aj_enter);
 #endif
     }
 #endif

@@ -1,0 +1,145 @@
+# AI-authored nested scalar fixture generation and replay regressions.
+(import ./helper :prefix "" :exit true)
+(import ../lib/bender/clj/spec :as s :exit true)
+(import ../lib/bender/spec/tester :as t :exit true)
+(start-suite)
+
+(def wide (t/integers -2147483648 2147483647))
+(def flat (s/cat :flag boolean? :x wide :y wide))
+(s/def :nested-fixture/pair (s/cat :x wide :inner (s/cat :empty (s/cat) :y wide)))
+(def nested (s/cat :flag boolean? :pair :nested-fixture/pair :end (s/cat)))
+(def flat-cases (t/fixtures flat :contract-id :pair/v1 :seed 42 :trials 30))
+(assert (= flat-cases (t/fixtures nested :contract-id :pair/v1 :seed 42 :trials 30)))
+(assert (= 3 (flat-cases :arity)))
+(assert (= '([false -2147483648 -2147483648] [true 2147483647 2147483647])
+           (tuple/slice (flat-cases :rows) 0 2)))
+
+(s/def :nested-fixture/int int?)
+(s/def :nested-fixture/values (t/examples :nested-fixture/int [10 20]))
+(s/def :nested-fixture/choice
+  (s/alt :number (s/cat :value :nested-fixture/values
+                        :kind (t/examples |(= $ :number) [:number]))
+         :text (s/cat :empty (s/cat)
+                     :inner (s/cat :value (t/examples string? ["a" "b"])
+                                    :kind (t/examples |(= $ :text) [:text])))))
+(def args (s/cat :flag boolean? :choice :nested-fixture/choice :end (t/examples keyword? [:done])))
+(def cases (t/fixtures args :contract-id :choice/v1 :seed 42 :trials 8))
+(assert (= 4 (cases :arity) (s/argument-count args)))
+(assert (= '([false 10 :number :done] [true 10 :number :done]
+             [false 20 :number :done] [true 20 :number :done]
+             [false "a" :text :done] [true "a" :text :done]
+             [false "b" :text :done] [true "b" :text :done])
+           (cases :rows)))
+(def bytes (t/export-fixtures cases))
+(def loaded (t/import-fixtures (buffer bytes)))
+(assert (= cases loaded))
+(assert (= bytes (t/export-fixtures loaded)))
+
+(defn pack [flag value kind end] [flag value kind end])
+(s/fdef pack :args args :ret tuple?)
+(defn wrong-pack [flag value kind end]
+  (if (= kind :text) [flag end kind value] [flag value kind end]))
+(def mismatch
+  (t/replay pack args loaded :contract-id :choice/v1 :reference wrong-pack :shrink-budget 0))
+(assert (= :differential (get-in mismatch [:failure :reason])))
+(assert (= 4 (mismatch :trial)))
+(assert (= '[false "a" :text :done] (get-in mismatch [:failure :args])))
+(def invalid-row (assoc loaded :rows '([false 10 :text :done])))
+(assert (not (s/valid? args (first (invalid-row :rows))))
+  "the arm predicate, independently of the generator, excludes the mismatched label")
+(assert-error "replay refuses an arity-correct row mixed across arms"
+  (t/replay pack args invalid-row :contract-id :choice/v1 :ret tuple?))
+
+# The contract retains resolved regex shape and the explicit examples on its leaf alias.
+(s/def :nested-fixture/choice (s/star int?))
+(def checked (t/verify pack :contract-id :choice/v1 :trials 8 :reference pack))
+(assert (checked :pass?))
+(assert (= :sampled (checked :evidence)))
+(assert (= 8 (checked :tested)))
+(def replayed (t/verify pack :cases loaded :contract-id :choice/v1 :reference pack))
+(assert (replayed :pass?))
+(assert (= :tested (replayed :evidence)))
+(assert (= 8 (replayed :tested)))
+
+# A large arm cannot crowd out the other arm's initial rows.
+(def wide-choice
+  (s/cat :choice (s/alt :left (s/cat :value wide :kind (t/examples keyword? [:left]))
+                        :right (s/cat :kind (t/examples keyword? [:right]) :value wide))))
+(defn wide-cases [seed trials]
+  (t/fixtures wide-choice :contract-id :wide/v1 :seed seed :trials trials))
+(def sampled (wide-cases 42 30))
+(assert (= sampled (wide-cases 42 30)))
+(assert (= 2 (sampled :arity)))
+(assert (= 30 (length (sampled :rows))))
+(assert (not= (sampled :rows) ((wide-cases 43 30) :rows)))
+(assert (= '([-2147483648 :left] [:right -2147483648]
+             [2147483647 :left] [:right 2147483647])
+           (tuple/slice (sampled :rows) 0 4)))
+(assert (= '([-2147483648 :left]) ((wide-cases 42 1) :rows)))
+(each row (sampled :rows) (assert (s/valid? wide-choice row)))
+(assert-error "trials remain bounded" (wide-cases 42 100001))
+
+# A width-one alt may itself contain an alt. A nil value is captured by its tag.
+(def nullable
+  (s/cat :x (s/alt :nil nil? :any-bool (s/alt :bool boolean?))))
+(defn nullable-id [x] x)
+(s/fdef nullable-id :args nullable :ret (s/nilable boolean?))
+(assert (= '([nil] [false] [true])
+           ((t/fixtures nullable :contract-id :nullable/v1) :rows)))
+(assert (= :bounded ((t/verify nullable-id :trials 3) :evidence)))
+(assert (= :sampled ((t/verify nullable-id :trials 2) :evidence)))
+
+(def bit-choice (s/alt :low (t/integers 0 0) :high (t/integers 1 1)))
+(def two-choices (s/cat :left bit-choice :right bit-choice))
+(assert (= '([0 0] [1 0] [0 1] [1 1])
+           ((t/fixtures two-choices :contract-id :bits/v1 :trials 4) :rows)))
+
+(each empty-args [(s/cat)
+                  (s/cat :nested (s/cat :inner (s/cat)))
+                  (s/cat :choice (s/alt :a (s/cat) :b (s/cat :empty (s/cat))))]
+  (def empty-cases (t/fixtures empty-args :contract-id :empty/v1))
+  (assert (= 0 (empty-cases :arity)))
+  (assert (= '([]) (empty-cases :rows)))
+  (assert ((t/replay (fn [] true) empty-args empty-cases
+                     :contract-id :empty/v1 :ret boolean?) :pass?)))
+
+(s/def :nested-fixture/cycle (s/cat :loop :nested-fixture/cycle))
+(each bad [(s/cat :nested (s/cat :x (s/star int?)))
+           (s/cat :choice (s/alt :fixed int? :other (s/plus int?)))
+           (s/cat :choice (s/alt :fixed int? :other (s/opt int?)))
+           (s/cat :choice (s/alt :short int? :long (s/cat :x int? :y int?)))
+           (s/cat :choice (s/alt :empty (s/cat) :x int?))
+           (s/cat :cycle :nested-fixture/cycle)
+            (s/cat :choice (s/alt :generated int? :missing odd?))
+            (s/cat :choice (s/alt :scalar boolean? :structured (t/examples tuple? [[1]])))
+            (s/cat :nested (s/cat :x (t/examples tuple? [[1]])))]
+  (assert-error "refuse unsupported nested fixtures"
+    (t/fixtures bad :contract-id :unsupported/v1 :trials 1)))
+
+# Bound expansion by work, independently of trial count and argument width.
+(var previous :nested-fixture/empty)
+(s/def previous (s/cat))
+(for i 0 14
+  (def name (keyword "nested-fixture/shared-" i))
+  (s/def name (s/alt :left previous :right previous))
+  (set previous name))
+(def shared (s/cat :empty previous))
+(assert-error "bound repeated zero-width aliases" (s/argument-count shared))
+(assert-error "one requested row cannot bypass expansion limits"
+  (t/fixtures shared :contract-id :empty/v1 :trials 1))
+(var deep (s/cat))
+(repeat 63 (set deep (s/cat :nested deep)))
+(assert (= 0 (s/argument-count deep)))
+(assert-error "depth is bounded even at zero width"
+  (s/argument-count (s/cat :nested deep)))
+(set previous :nested-fixture/empty)
+(for i 1 4095
+  (def name (keyword "nested-fixture/root-" i))
+  (s/def name previous)
+  (set previous name))
+# 4,095 references counting :empty, plus the terminal cat itself.
+(assert (= 0 (s/argument-count previous)))
+(s/def :nested-fixture/too-many previous)
+(assert-error "charge aliases leading to the root"
+  (s/argument-count :nested-fixture/too-many))
+(end-suite)

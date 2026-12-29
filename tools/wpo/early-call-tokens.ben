@@ -1,0 +1,93 @@
+# AI-authored private ABI for passing already-materialized closure tokens.
+(import ./early-machine-contract :as contract)
+(import ./early-machine-live :as live)
+
+(def- need contract/need)
+
+(defn local-tokens [graph selection]
+  (def path (graph :path))
+  (def start (length (get-in selection [:signatures path :args])))
+  (def tokens @[])
+  (each {:id id :op op :block block :pc pc :child-path target} (graph :values)
+    (when (= :closure op)
+      (need (= 0 block) :region-token-placement)
+      (need (= :boxed (get-in selection [:storage path id])) :region-callee-token)
+      (array/push tokens {:value id :pc pc :target target :index (+ start (length tokens))})))
+  (tuple #@tokens))
+
+(defn slots [tokens]
+  (map |[:boxed [:arg ($ :index)]] tokens))
+
+(defn- fixed [operands tokens]
+  (map (fn [operand token] [operand [:arg (token :index)]]) operands tokens))
+
+(defn layout [batch selection]
+  # The guarded region proof already bounds a closed lexical tree. Use the
+  # portable backend's limits for the extended private ABI as well.
+  (need (<= (length batch) 64) :region-token-limit)
+  (def locals @{})
+  (def frames @{})
+  (each graph (sorted-by |(- (length ($ :path))) batch)
+    (def path (graph :path))
+    (def own (local-tokens graph selection))
+    (put locals path own)
+    (def start (length (get-in selection [:signatures path :args])))
+    (def tokens (map |(assoc $ :owner path) own))
+    (each token own
+      (def target (token :target))
+      (need (has-key? frames target) :region-token-coverage)
+      (each descendant (frames target)
+        (array/push tokens (assoc descendant :index (+ start (length tokens))))))
+    (need (<= (+ start (length tokens)) 64) :region-token-limit)
+    (put frames path (tuple #@tokens)))
+  {:locals locals
+   :receipt {:version :closure-token-abi-v1 :basis (selection :basis)
+             :frames (table/to-struct frames)}})
+
+(defn thread-descendants [functions frames]
+  (def spend (contract/budget contract/default-work-limit))
+  (def threaded @{})
+  (eachp [path lowered] functions
+    (def cfg (lowered :cfg))
+    (def entry (get-in cfg [:blocks 0 :instructions 0]))
+    (def incoming (frames path))
+    (def forwarded (filter |(not= path ($ :owner)) incoming))
+    (if (empty? forwarded)
+      (put threaded path lowered)
+      (do
+        (def first-id (length (cfg :operands)))
+        (def operands
+          (map (fn [i] {:kind :vreg :id (+ first-id i) :storage :boxed})
+               (range (length forwarded))))
+        # Each lexical target has exactly one constructor. The target path
+        # identifies its token even when sibling frames share a bytecode PC.
+        (def available (zipcoll (map |($ :target) forwarded) operands))
+        (def origins (map (fn [_] nil) operands))
+        (def extended-entry
+          (assoc entry :defs (tuple #@(entry :defs) #@operands)
+                       :origins (tuple #@(entry :origins) #@origins)
+                       :fixed-defs (tuple #@(entry :fixed-defs) #@(fixed operands forwarded))))
+        (defn extend [ins]
+          (case (ins :op)
+            :entry extended-entry
+            :call
+            (let [tokens (frames (ins :target))]
+              (if (empty? tokens)
+                ins
+                (let [uses (map |(available ($ :target)) tokens)]
+                  (need (all identity uses) :region-token-coverage)
+                  (assoc ins :uses (tuple #@(ins :uses) #@uses)
+                             :fixed-uses (tuple #@(ins :fixed-uses) #@(fixed uses tokens))))))
+            ins))
+        (def blocks
+          (map (fn [block]
+                 (assoc block :instructions (tuple #@(map extend (block :instructions)))))
+               (cfg :blocks)))
+        (def extended
+          (assoc cfg :blocks (tuple #@blocks)
+                     :abi (assoc (cfg :abi) :args (tuple #@(get-in cfg [:abi :args]) #@(slots forwarded)))
+                     :operands (tuple #@(cfg :operands) #@operands)))
+        # Only operands change, so every existing instruction position, SSA
+        # ID and recovery record stays put. Recompute safepoint roots/ranges.
+        (put threaded path (assoc lowered :cfg extended :liveness (live/analyze extended spend))))))
+  (table/to-struct threaded))

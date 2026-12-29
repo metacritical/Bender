@@ -1478,6 +1478,12 @@ typedef struct {
     BenderType type;
     double number; /* numeric value or boolean 0/1; no boxed pointers */
 } BenderNativeConstant;
+/* AI-authored: exact, capture-free lexical child of a linked forwarding
+ * descriptor. It is not registered as an executor in its own right. */
+typedef struct {
+    const uint32_t *words;
+    int32_t length, slotcount, arity, flags;
+} BenderNativeForwardChild;
 typedef struct BenderNativeCode {
     BenderNativeExecutor execute;
     const uint32_t *words;
@@ -1504,6 +1510,23 @@ typedef struct BenderNativeCode {
 /* AI-authored: ordinary frame executor with checked live upvalue loads
  * and no SET_UPVALUE. The VM still installs the actual closure frame. */
 #define BENDER_NATIVE_CAPTURE_READ 8u
+#define BENDER_NATIVE_FORWARD 16u
+/* AI-authored: a linked forwarding extension. Publish through the typed
+ * entry point before registering or matching &descriptor->code. The base
+ * descriptor layout and initializers are unchanged. Both objects must have
+ * immutable, executable lifetime just like ordinary linked descriptors. */
+typedef struct {
+    BenderNativeCode code;
+    BenderNativeForwardChild child;
+} BenderNativeForwardCode;
+BENDER_API void bender_native_forward_registry_add(const BenderNativeForwardCode *);
+/* For a registered, exact forwarding tail PC. Borrows the live, VM-created
+ * child without allocating, polling, consuming pending arguments or
+ * changing the current frame. Recheck the returned registry generation
+ * before committing a hit. NULL leaves the original VM tail call intact. */
+BENDER_API BenderFunction *bender_native_forward_enter(
+    BenderFiber *, BenderFuncDef *, const BenderNativeCode *, const uint32_t *pc, uint32_t *generation);
+BENDER_API int bender_native_forward_commit_ok(uint32_t generation);
 /* For a validated captured-numeric entry only. Event-free, non-normalizing
  * borrow of environment zero, valid only until the next VM boundary. */
 BENDER_API Bender *bender_native_captured_values(BenderFiber *, BenderFuncDef *, int32_t last_slot);
@@ -1618,6 +1641,7 @@ BENDER_API int bender_native_table_put_fast_any_probe(Bender ds, Bender key, Ben
 BENDER_API int bender_native_buffer_put_fast(Bender ds, Bender key, Bender value);
 BENDER_API int bender_native_array_put_fast(Bender ds, Bender key, Bender value);
 BENDER_API int bender_native_table_get_fast(Bender ds, Bender key, Bender *out);
+BENDER_API int bender_native_table_get_reuse(Bender ds, Bender key, Bender *out, BenderKV **hit);
 /* AI-authored (S3-lite): slow path of the executors' inline keyword field
  * read. Returns exactly bender_table_get(t, key); when key is present in t's
  * own buckets also stores its bucket index into *hint. */
@@ -1683,6 +1707,15 @@ BENDER_API extern int bender_native_s4;
 BENDER_API int bender_native_s4_enter_ok(BenderFiber *f, int32_t maxp);
 BENDER_API int bender_native_machine_enter_ok(BenderFiber *f);
 BENDER_API int bender_native_machine_stack_room(BenderFiber *f, uintptr_t sp, size_t bytes);
+/* Private standalone branch adapter ABI. Room is a read-only proof for the
+ * current fiber. Commit rechecks room and replays the two capture-free
+ * JOP_CLOSURE births (defs[0], defs[1]) and their idle GC checkpoints.
+ * The adapter must prove this constructor order and committed native-stack
+ * headroom, root d through its original caller, resolve all other refusal
+ * points before commit, and permit no reentry. Returns zero before any
+ * allocation, or one after both births. */
+BENDER_API int bender_native_branch_room(BenderFiber *f);
+BENDER_API int bender_native_branch_commit(BenderFiber *f, const BenderFuncDef *d);
 BENDER_API int32_t bender_native_s4_force_budget(void);
 BENDER_API int bender_native_table_remove_fast(Bender ds, Bender key, Bender value);
 BENDER_API int32_t bender_native_core_predicate_n(Bender callee, Bender x, Bender *out);
@@ -1758,6 +1791,7 @@ enum BenderWorkEvent {
     BENDER_WORK_MACHINE_HIT, BENDER_WORK_MACHINE_MISS,
     BENDER_WORK_SPAN_HIT, BENDER_WORK_SPAN_MISS, BENDER_WORK_MACHINE_RECOVER,
     BENDER_WORK_STRIP_OP, BENDER_WORK_HELPER_OP, BENDER_WORK_HELPER_RETURN,
+    BENDER_WORK_FORWARD_HIT, BENDER_WORK_FORWARD_MISS,
     BENDER_WORK_EVENT_COUNT
 };
 BENDER_API void bender_native_work_event(BenderFuncDef *def, int32_t pc, int event);

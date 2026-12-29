@@ -14,7 +14,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True, help="new directory outside the checkout")
     parser.add_argument("--measure", action="store_true", help="include uninstrumented timings")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--storage", action="store_true", help="run the three storage controls instead")
+    mode.add_argument("--results", action="store_true", help="qualify guarded return propagation and forwarding")
+    mode.add_argument("--names", action="store_true", help="isolate named Spec candidate collection")
+    mode.add_argument("--name-layouts", action="store_true", help="isolate dispatch with named Specs enabled")
+    mode.add_argument("--indices", action="store_true", help="qualify vector indices and isolate their N-body cost")
+    mode.add_argument("--reuse", action="store_true", help="qualify guarded f64 load reuse")
+    mode.add_argument("--induction", action="store_true", help="qualify guarded S32 induction ranges")
+    mode.add_argument("--nested", action="store_true", help="qualify nested S32 induction")
+    mode.add_argument("--shadow", action="store_true", help="qualify nested S32 endpoint reuse")
+    mode.add_argument("--variants", action="store_true", help="compare single and multiple receiver layouts")
+    mode.add_argument("--finite-index", action="store_true", help="qualify finite index proofs and VM-owned chains")
+    parser.add_argument("--only", choices=("fannkuch", "nbody", "k-nucleotide"))
     args = parser.parse_args()
+    if args.only and not args.storage:
+        parser.error("--only requires --storage")
     os.chdir(ROOT)
     out = args.out.resolve()
     if out == ROOT or ROOT in out.parents:
@@ -25,8 +40,12 @@ def main():
     short = subprocess.check_output(["git", "log", "-1", "--format=%h"], text=True).strip()
     out.mkdir(parents=True)
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("BENDER_", "JANET_", "WPO_", "MAKEFLAGS", "MFLAGS"))}
+           if k not in ("ARGS", "MAKEOVERRIDES", "GNUMAKEFLAGS", "DIRECT_JIT_LOOPS", "NATIVE_COMMIT_PROBE")
+           and not k.startswith(("BENDER_", "JANET_", "WPO_", "MAKEFLAGS", "MFLAGS"))}
     env["XDG_CACHE_HOME"] = str(out / "cache")
+    (out / "cache").mkdir()
+    (out / "aot").mkdir()
+    env["BENDER_AOT_TEST_ROOT"] = str(out / "aot")
     env["SPEC_RESULTS"] = str(out)
     commands = []
 
@@ -50,14 +69,59 @@ def main():
                 for name in ("bender", "libbender.a", "bender.h")}
 
     before = hashes()
-    if args.measure:
-        make("bench-wpo-spec", 'ARGS="$$SPEC_RESULTS/guard.json"')
-        make("test-wpo-s32-flow", 'ARGS=--out "$$SPEC_RESULTS/signed.json"')
+    verify = "" if args.measure else " --verify-only"
+    if args.finite_index:
+        make("-k", "test-wpo-layout-report", "test-wpo-loop-array", "test-wpo-machine-c",
+             "test-wpo-global-call", "test-install-aot", "test-bender-doc")
+        make("bench-wpo-layout", 'ARGS=--finite-index --out "$$SPEC_RESULTS/layout"' + verify)
+        if args.measure:
+            subprocess.run(["python3", "-B", "bench/wpo_layout_report.py", out / "layout/results.json",
+                            out / "layout.csv"], check=True, env=env)
+            make("bench-wpo-chain-vm", 'ARGS=--out "$$SPEC_RESULTS/chain"')
+            subprocess.run(["python3", "-B", "bench/wpo_chain_report.py", out / "chain",
+                            out / "chain.csv"], check=True, env=env)
+    elif args.variants:
+        if args.measure:
+            make("test-wpo-vector-variants", 'ARGS=--results "$$SPEC_RESULTS/results.json"')
+        else:
+            make("test-wpo-vector-variants")
+    elif args.indices or args.reuse or args.induction or args.nested or args.shadow:
+        target, flag = (("vector-index", "indices") if args.indices else
+                        ("nested-induction", "shadow") if args.shadow else
+                        ("nested-induction", "nested") if args.nested else
+                        ("vector-reuse", "reuse") if args.reuse else ("induction", "induction"))
+        make("test-wpo-" + target)
+        make("bench-wpo-storage", 'ARGS=--out "$$SPEC_RESULTS/storage" --' + flag + verify)
+    elif args.name_layouts:
+        make("test-wpo-spec-names", 'ARGS=--layouts' + (' --measure "$$SPEC_RESULTS/layouts.json"' if args.measure else ''))
+    elif args.names:
+        if args.measure:
+            make("bench-wpo-spec-names", 'ARGS="$$SPEC_RESULTS/names.json"')
+        else:
+            make("test-wpo-spec-names")
+    elif args.results:
+        if args.measure:
+            make("bench-wpo-spec-results", 'ARGS="$$SPEC_RESULTS/results.json"')
+            make("test-wpo-aot-forward", 'ARGS=--out "$$SPEC_RESULTS/forward.json"')
+        else:
+            make("test-wpo-spec", "test-wpo-aot-forward")
+    elif args.storage:
+        targets = {"fannkuch": "test-wpo-s32-flow", "nbody": "test-wpo-f64-flow",
+                   "k-nucleotide": "test-wpo-table-reuse"}
+        for name in ([args.only] if args.only else targets):
+            make(targets[name])
+        select = f" --only {args.only}" if args.only else ""
+        make("bench-wpo-storage", 'ARGS=--out "$$SPEC_RESULTS/storage"' + verify + select)
     else:
-        make("test-wpo-spec")
-        make("test-wpo-s32-flow")
-    make("bench-wpo-spec-layout", 'ARGS=--out "$$SPEC_RESULTS/layout"' + ("" if args.measure else " --verify-only"))
-    if hashes() != before or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != rev:
+        if args.measure:
+            make("bench-wpo-spec", 'ARGS="$$SPEC_RESULTS/guard.json"')
+            make("test-wpo-s32-flow", 'ARGS=--out "$$SPEC_RESULTS/signed.json"')
+        else:
+            make("test-wpo-spec")
+            make("test-wpo-s32-flow")
+        make("bench-wpo-spec-layout", 'ARGS=--out "$$SPEC_RESULTS/layout"' + verify)
+    if (hashes() != before or subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() != rev
+            or subprocess.check_output(["git", "status", "--porcelain"])):
         raise RuntimeError("build inputs changed during qualification")
     (out / "build.json").write_text(json.dumps(dict(revision=rev, compiler=version, sha256=before,
                                                    commands=commands), indent=2) + "\n")

@@ -53,6 +53,10 @@ for name in $(grep -E 'tooldir|aot-tools-dir|aot-run-tool' src/boot/boot.ben \
 done
 test -f "$prefix/lib/bender/build/bender.h" && test -f "$prefix/lib/bender/build/libbender.a" || {
     echo "AOT root build/bender.h or build/libbender.a is not installed" >&2; exit 1; }
+for header in src/include/bender-jit-*.h; do
+    cmp "$header" "$prefix/lib/bender/build/${header##*/}"
+    cmp "$header" "$prefix/include/bender/${header##*/}"
+done
 # A tiny native-eligible program, built and run from a directory with no
 # access to the repository's tools/ or build/ trees.
 work="$root/work"
@@ -125,6 +129,71 @@ grep -q ':live-authority :none' census.txt
 # array-scan verifier, and leave its typed original PCs beside generated C.
 case "$(uname -s):$(uname -m)" in
     Darwin:arm64)
+        # Both passes load modules lazily. Use only the staged library and
+        # compare the public opt-out against the same typed input.
+        test -s "$tools/wpo/early-call-representation.ben"
+        test -s "$tools/wpo/early-call-tokens.ben"
+        test -s "$tools/wpo/early-machine-chain.ben"
+        test -s "$tools/wpo/early-machine-chain-vm.ben"
+        test -s "$tools/wpo/loop-array-indices.ben"
+        # Emit and link with only the installed modules, public headers
+        # and static runtime. This catches accidental private includes.
+        mkdir chain-test
+        ln -s "$tools" tools
+        cp "$here/test/wpo-pair-join-machine.ben" chain-test/join.ben
+        "$prefix/bin/bender" --no-jit -e '(import ./chain-test/join :as j :exit true) (j/emit) nil'
+        cp "$here/test/wpo-chain-vm.ben" chain-test/emit.ben
+        "$prefix/bin/bender" --no-jit chain-test/emit.ben chain.c > chain.flags
+        cat > chain-main.c <<'EOF'
+#include "chain.c"
+int main(void) { return bender_ssa_chain_attach(NULL); }
+EOF
+        cc -std=c99 -O2 -fno-fast-math -ffp-contract=off -frounding-math -ftrapping-math \
+            -Wframe-larger-than=2048 -Werror -I "$prefix/lib/bender/build" chain-main.c \
+            "$prefix/lib/bender/build/libbender.a" -lm -ldl -lpthread -o chain-main
+        ./chain-main
+        rm tools
+        test -s "$tools/wpo/spec-candidates.ben"
+        cat > named.ben <<'EOF'
+(import bender.clj.spec :as s)
+(s/def :storage/vec (s/tvec :f64))
+(s/def :storage/inputs (s/tuple :storage/vec int?))
+(defn increment [v n]
+  (var i 0)
+  (while (< i n) (put v 0 (+ (in v 0) 1)) (++ i))
+  (in v 0))
+(s/fdef increment :args :storage/inputs :ret number?)
+(print (increment (double-array 1) 1000))
+EOF
+        BENDER_WPO_SPEC_NAMES=1 BENDER_WPO_NOTES=1 BENDER_PATH="$prefix/lib/bender" \
+            "$prefix/bin/bender" build named.ben --wpo --no-pgo --no-jit -o named \
+            > named.log 2>&1 || { cat named.log >&2; exit 1; }
+        grep -q 'wpo-spec candidate increment param=0 :f64-array' named.log
+        test "$(./named)" = 1000
+        test -s "$tools/native-loop-strip-index.ben"
+        test -s "$tools/native-loop-strip-reuse.ben"
+        test -s "$tools/native-loop-strip-induction.ben"
+        cat > index.ben <<'EOF'
+(defn bump! {:hint {:params [:f64-array :double :double]}} [v k n]
+  (var i 0)
+  (while (< i n) (put v k (+ (in v k) 1)) (++ i))
+  (in v k))
+(print (bump! (double-array 4) 2 1000))
+EOF
+        for mode in wpo no-wpo; do
+            BENDER_WPO_VECTOR_INDEX=1 BENDER_WPO_TVEC_BOUNDS=0 \
+                BENDER_WPO_VECTOR_REUSE=1 BENDER_WPO_INDUCTION=1 \
+                BENDER_PATH="$prefix/lib/bender" "$prefix/bin/bender" build index.ben \
+                "--$mode" --no-pgo --no-jit -o "index-$mode" > "index-$mode.log" 2>&1 || {
+                cat "index-$mode.log" >&2; exit 1; }
+            test "$(./index-$mode)" = 1000
+            test -s "index-$mode-native/native.c"
+        done
+        grep -q 'tvec index dominated bounds' index-wpo-native/native.c
+        if grep -q 'tvec index dominated bounds' index-no-wpo-native/native.c; then
+            echo 'index proof unexpectedly enabled by --no-wpo' >&2
+            exit 1
+        fi
         cat > scan.ben <<'EOF'
 (defn prefix [features threshold]
   (var i 0)

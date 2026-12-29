@@ -1,0 +1,45 @@
+# AI-authored fixture: the hints supply f64 receiver kinds independently of
+# Spec, range-hoisting, and raw-load optimizations.
+(defn reuse64! {:hint {:params [:f64-array :f64-array :f64-array :double :double]}}
+  [source left right key count]
+  (var i 0)
+  (var result -1)
+  (while (< i count)
+    (put left key (+ (source key) 1))
+    (put right key (+ (source key) 2))
+    (set result (get source key))
+    (++ i))
+  result)
+
+(defn same64! {:hint {:params [:f64-array :double :double]}}
+  [vector key count]
+  (var i 0)
+  (var result -1)
+  (while (< i count)
+    (put vector key (+ (vector key) 1))
+    (set result (get vector key))
+    (++ i))
+  result)
+
+(def source (double-array [-0.0 5 7 9]))
+(def left (double-array 4))
+(def right (double-array 4))
+(assert (= 5 (reuse64! source left right 1 9)))
+(assert (= 6 (get left 1)))
+(assert (= 7 (get right 1)))
+(assert (= (- math/inf) (/ 1 (reuse64! source left right -0.0 3))))
+
+# Aliasing either store must observe the newly written bytes.
+(assert (= 14 (reuse64! source source right 1 9)))
+(assert (= 16 (get right 1)))
+(assert (= 20 (reuse64! source left source 1 3)))
+(assert (= 19 (get left 1)))
+(assert (= 24 (same64! source 1 4)))
+
+# A store completed before a later failure is published exactly once.
+(assert (not (first (protect (reuse64! source left (double-array 1) 2 1)))))
+(assert (= 8 (get left 2)))
+(assert (not (first (protect (reuse64! source left right 0.5 1)))))
+(assert (= -1 (reuse64! source left right 0.5 0)))
+(assert (= 7 (reuse64! @[7] @[0] @[0] 0 4)))
+(print "vector reuse ok")

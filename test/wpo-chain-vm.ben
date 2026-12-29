@@ -1,0 +1,12 @@
+# AI-authored fixture shared by the linked correctness and timing controls.
+(import ../tools/wpo/early-machine-chain-vm :as linked)
+(def expr (get (dyn :args) 2 "(* u v)"))
+(def source (string "(fn [x y] (let [middle (fn [a b] (let [leaf (fn [u v] " expr
+                    ") n (leaf a b)] n)) n (middle x y)] n))"))
+(def env (make-env))
+(put env :wpo-ssa @[])
+(def compiled (compile (first (parse-all source)) env "chain.ben"))
+(def plan (linked/emit (array/slice (env :wpo-ssa) 1) (get-in (disasm compiled) [:defs 0])))
+(assert (plan :ok) (plan :reason))
+(spit ((dyn :args) 1) (string "#define CHAIN_SOURCE " (describe source) "\n" (plan :c) "\n"))
+(print (string/join (plan :cflags) " "))

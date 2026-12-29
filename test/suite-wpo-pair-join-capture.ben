@@ -1,0 +1,129 @@
+# AI-authored regressions for compiler-captured projections of joined pairs.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn capture [form outcomes]
+  (def env (make-env))
+  (def plain ((compile form env "pair-join-capture.ben")))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def shadow ((compile form env "pair-join-capture.ben")))
+  (def plain-disasm (disasm plain))
+  (def shadow-disasm (disasm shadow))
+  (assert (deep= (plain-disasm :bytecode-words) (shadow-disasm :bytecode-words))
+          "pair join capture leaves bytecode words unchanged")
+  (assert (deep= (plain-disasm :sourcemap) (shadow-disasm :sourcemap))
+          "pair join capture leaves source mappings unchanged")
+  (each [args expected] outcomes
+    (assert (= expected (plain #@args) (shadow #@args)) "ordinary VM result"))
+  (def graph (find |(= [0] ($ :path)) sink))
+  (assert graph "compile publishes a semantic capture record for the function")
+  graph)
+
+(defn rows [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(defn operand [graph row index]
+  (get-in graph [:values ((row :args) index)]))
+
+(defn refused [form outcomes reason]
+  (def graph (capture form outcomes))
+  (assert (= reason (graph :refusal)) (string "unexpected capture: " (describe graph)))
+  (assert (and (nil? (graph :values)) (nil? (graph :blocks)))
+          "an unsupported projection publishes no partial graph"))
+
+(def direct
+  (capture '(fn [x] (def p [x 4]) (def alias p) (get alias 0)) [[[7] 7]]))
+(assert (= 1 (length (rows direct :pair-get))) "direct lexical aliases still project")
+
+(def nested
+  (capture '(fn [outer inner x]
+              (def common [x (+ x 10)])
+              (def selected
+                (if outer
+                  (if inner common [(+ x 1) (+ x 11)])
+                  (if inner common [(+ x 2) (+ x 12)])))
+              (def alias selected)
+              (+ (* (get alias 0) 100) (in selected 1)))
+           [[[true true 7] 717] [[true false 7] 818]
+            [[false true 7] 717] [[false false 7] 919]]))
+(assert (= 3 (length (rows nested :phi))) "both inner joins feed the outer join")
+(def projections (rows nested :pair-get))
+(assert (deep= @[0 1] (map |($ :index) projections)) "get and in both project joined pairs")
+(assert (all |(= :read ((operand nested $ 0) :op)) projections)
+        "each projection retains its original receiver")
+
+# The join arms share all earlier joins, yielding exponentially many paths
+# but only a linear number of SSA definitions.
+(var previous 'base)
+(def diamonds @[])
+(for i 0 24
+  (def next (symbol "diamond-" i))
+  (array/push diamonds ~(def ,next (if flag ,previous ,previous)))
+  (set previous next))
+(def shared
+  (capture (tuple 'fn '[flag x] '(def base [x 9]) #@diamonds (tuple 'get previous 0))
+           [[[true 4] 4] [[false 6] 6]]))
+(assert (= 24 (length (rows shared :phi))) "the shared graph contains the full chain of joins")
+(assert (= 1 (length (rows shared :pair-get))) "shared origins can be proved without enumerating paths")
+
+(def moved
+  (capture '(fn [flag x]
+              (var i 0)
+              (var result 0)
+              (while (< i 1)
+                (var p [x 0])
+                (if flag (set p [x 2]) (set p [x 3]))
+                (set result (in p 1))
+                (set i (+ i 1)))
+              result)
+           [[[true 7] 2] [[false 7] 3]]))
+(def read-p (operand moved (first (rows moved :pair-get)) 0))
+(def join-p (operand moved read-p 0))
+(assert (= [:read :phi :move :move]
+           [(read-p :op) (join-p :op) ((operand moved join-p 0) :op) ((operand moved join-p 1) :op)])
+        "both inputs of the forward join can follow versioned assignments")
+
+(refused '(fn [flag x other] (get (if flag [x 4] other) 0))
+         [[[true 7 [2 3]] 7] [[false 7 [2 3]] 2]] :call)
+(refused '(fn [outer inner x other]
+            (in (if outer (if inner other [x 4]) [x 5]) 1))
+         [[[true true 7 [2 3]] 3] [[true false 7 [2 3]] 4] [[false true 7 [2 3]] 5]] :call)
+(refused '(fn [flag x] (get (if flag [x 4] [2 3]) 0))
+         [[[true 7] 7] [[false 7] 2]] :call)
+(refused '(fn [flag x i] (get (if flag [x 4] [x 5]) i))
+         [[[true 7 0] 7] [[false 7 1] 5]] :call)
+(refused '(fn [flag x] (get (if flag [x 4] [x 5]) 2))
+         [[[true 7] nil] [[false 7] nil]] :call)
+
+# The right incoming version of the loop header is not installed during
+# body compilation. Even after installation, its backedge is unsupported.
+(refused '(fn [limit x]
+            (var p [x 1])
+            (var i 0)
+            (while (< i limit)
+              (set i (+ i (in (if (< i 1) p [x 2]) 1)))
+              (set p [x 3]))
+            i)
+         [[[0 7] 0] [[3 7] 3]] :call)
+(refused '(fn [limit x]
+            (var p [x 1])
+            (var i 0)
+            (while (< i limit)
+              (set p [x 3])
+              (set i (+ i 1)))
+            (get p 1))
+         [[[0 7] 1] [[1 7] 3]] :call)
+
+# The VM uses the mutable receiver's raw register after evaluating the index.
+(refused '(fn [flag x]
+            (var i 0)
+            (var result 0)
+            (while (< i 1)
+              (var p (if flag [x 1] [x 2]))
+              (set result (get p (do (set p [x 9]) 1)))
+              (set i (+ i 1)))
+            result)
+         [[[true 7] 9] [[false 7] 9]] :deferred-mutable-operand)
+
+(end-suite)

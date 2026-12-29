@@ -1,0 +1,78 @@
+# AI-authored admission regressions for multiple loop-array backedge targets.
+(import ../tools/wpo/loop-array-proof :as proof)
+
+(def option "BENDER_WPO_LOOP_MULTI_HEADER")
+
+(defn with-option [setting run]
+  (def saved (os/getenv option))
+  (defer (os/setenv option saved)
+    (os/setenv option setting)
+    (run)))
+
+(defn assemble [code]
+  (disasm (asm {:arity 2 :slotcount 8 :bytecode code})))
+
+(defn edit [code pc instruction]
+  (def copy (array/slice code))
+  (put copy pc instruction)
+  copy)
+
+# The read is in the outer loop and the write in the inner loop. The inner
+# latch is conditional; the outer latch returns to a different PC.
+(def nested
+  (assemble '[(push 1) (mkarr 2) (ldi 3 0)
+              (lt 6 3 0) (jmpno 6 10) (geti 5 2 0) (ldi 4 0)
+              (addim 5 5 1) (puti 2 5 0) (addim 4 4 1) (ltim 6 4 2) (jmpif 6 -4)
+              (addim 3 3 1) (jmp -10)
+              (geti 5 2 0) (ret 5)]))
+
+# Only the first loop has a read and a write. The second loop and the exit
+# can also read the array without contributing to the admission proof.
+(def sequential-code
+  '[(push 1) (mkarr 2) (push 1) (mkarr 7) (ldi 3 0)
+    (lt 6 3 0) (jmpno 6 5) (geti 5 2 0) (puti 2 5 0) (addim 3 3 1) (jmp -5)
+    (ldi 3 0) (lt 6 3 0) (jmpno 6 4) (geti 5 2 0) (addim 3 3 1) (jmp -4)
+    (geti 5 2 0) (ret 5)])
+(def sequential (assemble sequential-code))
+(def single (assemble (edit sequential-code 16 '(noop))))
+
+# Leave the relative edges intact while moving both backedges across
+# the region-mask boundary. No nonzero PC may become an entry point.
+(defn padded [size single?]
+  (def body (if single? (edit sequential-code 16 '(noop)) sequential-code))
+  (assemble (array/concat (array/new-filled (- size (length body)) '(noop)) body)))
+(def wide (padded 128 false))
+
+(def baseline (with-option nil (fn [] (proof/verify single))))
+(assert baseline)
+(each setting [nil "0"]
+  (with-option setting
+    (fn []
+      (assert (deep= baseline (proof/verify single)))
+      (assert (nil? (proof/verify wide)))
+      (assert (nil? (proof/verify nested)))
+      (assert (nil? (proof/verify sequential))))))
+
+(with-option "1"
+  (fn []
+    (assert (deep= baseline (proof/verify single)))
+    (assert (proof/verify (padded 64 true)))
+    (assert (nil? (proof/verify (padded 65 true))))
+    (assert (proof/verify (padded 65 false)))
+    (assert (deep= @[119 125] ((proof/verify wide) :latches)))
+    (assert (nil? (proof/verify (padded 129 false))))
+    (each [candidate latches] [[nested @[11 13]] [sequential @[10 16]]]
+      (def plan (proof/verify candidate))
+      (assert plan "a read and write share a cyclic component")
+      (assert (deep= latches (plan :latches)))
+      (assert (nil? (plan :header))))
+
+    (def cross-loop (edit sequential-code 7 '(ldi 5 0)))
+    (each [code reason]
+      [[cross-loop "reads in a later loop cannot qualify the first loop's write"]
+       [(edit cross-loop 14 '(ldi 5 0)) "an exit-only read is not carried"]
+       [(edit sequential-code 8 '(puti 7 5 0)) "the read and write must name the same birth"]
+       [(edit sequential-code 14 '(movn 4 2)) "a dead alias still makes reconstruction ambiguous"]
+       [(edit sequential-code 16 '(jmp -14)) "a backedge must not reenter the pushes for a birth"]
+       [(edit sequential-code 18 '(ret 2)) "an array cannot escape through the exit"]]
+      (assert (nil? (proof/verify (assemble code))) reason))))

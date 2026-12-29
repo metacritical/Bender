@@ -1,0 +1,126 @@
+# AI-authored typed vector snapshot and wire codec regressions.
+(import ./helper :prefix "" :exit true)
+(import ../lib/bender/spec/vector-fixtures :as v :exit true)
+(import ../lib/bender/spec/fixture-rows :as rows :exit true)
+(start-suite)
+
+(defn rejects? [attempt] (try (do (attempt) false) ([_] true)))
+
+(defn decode [bytes]
+  (var pos 0)
+  (defn take-bytes [n]
+    (when (> n (- (length bytes) pos)) (error "truncated fixture"))
+    (def start pos)
+    (+= pos n)
+    start)
+  (defn read-u32 []
+    (def start (take-bytes 4))
+    (+ (in bytes start)
+       (* 256 (in bytes (+ start 1)))
+       (* 65536 (in bytes (+ start 2)))
+       (* 16777216 (in bytes (+ start 3)))))
+  (def result (v/read-snapshot (in bytes (take-bytes 1)) bytes read-u32 take-bytes))
+  (assert (= pos (length bytes)))
+  result)
+
+(defn encode [snap]
+  (def out @"")
+  (v/write out snap)
+  (string out))
+
+(each [kind width] [[:s32 4] [:f32 4] [:f64 8]]
+  (def xs (v/examples kind))
+  (def ys (v/examples kind))
+  (assert (and (tuple? xs) (= 4 (length xs))))
+  (for i 0 4
+    (def x (in xs i))
+    (def y (in ys i))
+    (def snap (v/snapshot x))
+    (def copy (v/restore snap))
+    (assert (= kind (tvec/kind x) (tvec/kind copy)))
+    (assert (= (in [0 1 2 4] i) (tvec/length x) (tvec/length copy)))
+    (assert (not= x y))
+    (assert (not= x copy))
+    (assert (not= copy (v/restore snap)))
+    (assert (= snap (v/snapshot y) (v/snapshot copy) (decode (encode snap))))
+    (assert (= (* width (tvec/length x)) (v/validate snap))))
+  (unless (= kind :s32)
+    (def zeros (in xs 2))
+    (assert (= (- math/inf) (/ 1 (tvec/get zeros 0))))
+    (assert (= math/inf (/ 1 (tvec/get zeros 1)))))
+  (def max-snap (v/snapshot (tvec/new kind 4096 1)))
+  (assert (= (* width 4096) (v/validate max-snap)))
+  (assert (= max-snap (decode (encode max-snap))))
+  (assert (rejects? (fn [] (v/snapshot (tvec/new kind 4097)))))
+  (assert (rejects? (fn [] (v/validate {:fixture/tvec kind :bytes (string/repeat "x" (* width 4097))})))))
+
+# Explicit little-endian payloads: signed integers, then -0, +0, the least
+# positive subnormal, and a NaN with a nonzero payload for each float kind.
+(each [kind header raw]
+  [[:s32 "\x09\x08\x00\x00\x00" "\x67\x45\x23\x01\xfe\xff\xff\xff"]
+   [:f32 "\x0a\x10\x00\x00\x00"
+    "\x00\x00\x00\x80\x00\x00\x00\x00\x01\x00\x00\x00\x07\x00\xc0\x7f"]
+   [:f64 "\x0b\x20\x00\x00\x00"
+    (string "\x00\x00\x00\x00\x00\x00\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00"
+            "\x01\x00\x00\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\xf8\x7f")]]
+  (def original (tvec/from-buffer kind (buffer raw)))
+  (def snap (v/snapshot original))
+  (assert (= {:fixture/tvec kind :bytes raw} snap))
+  (assert (= (string header raw) (encode snap)))
+  (def wire (buffer (encode snap)))
+  (def loaded (decode wire))
+  (def copy (v/restore loaded))
+  (assert (= raw (string (tvec/to-buffer copy))))
+  (put wire 5 255)
+  (tvec/set original 0 2)
+  (tvec/set copy 0 3)
+  (assert (= snap loaded {:fixture/tvec kind :bytes raw}))
+  (assert (= raw (string (tvec/to-buffer (v/restore loaded))))))
+
+(each bad [nil [] @{:fixture/tvec :s32 :bytes ""}
+           {:fixture/tvec :s32} {:bytes "" :extra 0}
+           {:fixture/tvec :s32 :bytes "" :extra true}
+           (struct/with-proto {:ignored true} :fixture/tvec :s32 :bytes "")
+           (struct/with-proto {:fixture/tvec :s32 :bytes ""} :first 0 :second 0)
+           {:fixture/tvec :u32 :bytes ""} {:fixture/tvec "s32" :bytes ""}
+           {:fixture/tvec :f32 :bytes @""}
+           {:fixture/tvec :s32 :bytes "xyz"} {:fixture/tvec :f64 :bytes "1234"}]
+  (def out @"prefix")
+  (assert (rejects? (fn [] (v/validate bad))))
+  (assert (rejects? (fn [] (v/restore bad))))
+  (assert (rejects? (fn [] (v/write out bad))))
+  (assert (= "prefix" (string out))))
+
+(assert (rejects? (fn [] (v/examples :u32))))
+(assert (rejects? (fn [] (v/snapshot (tvec/new :u32 0)))))
+(assert (rejects? (fn [] (v/snapshot []))))
+
+(each bad-tag [0 8 12 255 :s32]
+  (var read-length false)
+  (assert (rejects? (fn [] (v/read-snapshot bad-tag ""
+                            (fn [] (set read-length true) 0) identity))))
+  (assert (not read-length)))
+
+(each [tag bad-size] [[9 -4] [9 1.5] [9 3] [9 16388] [10 16388]
+                      [11 4] [11 32776] [11 4294967295]]
+  (var took-payload false)
+  (assert (rejects? (fn [] (v/read-snapshot tag ""
+                            (fn [] bad-size) (fn [_] (set took-payload true) 0)))))
+  (assert (not took-payload)))
+
+(each bad-wire ["\x0b\x08\x00\x00" "\x0b\x08\x00\x00\x00" "\x0a\x04\x00\x00\x00abc"]
+  (assert (rejects? (fn [] (decode bad-wire)))))
+
+# Reusing the same snapshot still costs five header bytes and its full
+# payload per occurrence. Distinct plans have independent limits.
+(def charge (rows/budget))
+(def large (v/snapshot (tvec/new :f64 4096)))
+(repeat 511 (charge large))
+(assert (rejects? (fn [] (charge large))))
+(assert (= large ((rows/budget) large)))
+(assert (= 511 (rows/shrink-limit [large 17] 100000)))
+(assert (= 1 (rows/shrink-limit (array/new-filled 511 large) 100)))
+(assert (= 100 (rows/shrink-limit [large] 100)))
+(assert (= 100000 (rows/shrink-limit [17] 100000)))
+
+(end-suite)

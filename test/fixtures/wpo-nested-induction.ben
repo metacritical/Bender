@@ -1,0 +1,90 @@
+# AI-authored differential fixture for typed indexing inside a native nest.
+(import bender.clj.spec :as s)
+
+(defn nested-shift32! [v low high rounds bias]
+  (var pass 0)
+  (var end high)
+  (var last-i low)
+  (while (< pass rounds)
+    (var i low)
+    (while (< i end)
+      (def next-i (+ i 1))
+      # A direct read leaves the latch as the only poll. A callable
+      # receiver can exhaust the strip reservation at the body call.
+      (put v i (+ bias (in v next-i)))
+      (set i next-i))
+    (set last-i i)
+    (++ end)
+    (++ pass))
+  last-i)
+(s/fdef nested-shift32! :args (s/tuple (s/tvec :s32) number? number? number? number?) :ret number?)
+
+(defn nested-mixed-step32! [v high rounds]
+  (var pass 0)
+  (while (< pass rounds)
+    (var i 0)
+    (while (< i high)
+      (put v i (+ 1 (v i)))
+      # One reaching path to the latch does not carry old i + 1.
+      # Keep a single shared latch so the nest itself remains eligible.
+      (when (= i 0) (++ i))
+      (++ i))
+    (++ pass))
+  pass)
+(s/fdef nested-mixed-step32! :args (s/tuple (s/tvec :s32) number? number?) :ret number?)
+
+# Reload the bound from the same vector at each fresh inner entry.
+(defn nested-prefix32! [v rounds]
+  (var pass 0)
+  (while (< pass rounds)
+    (var i 0)
+    (def end (in v pass))
+    (while (< i end)
+      (put v i (+ 1 (in v i)))
+      (++ i))
+    (++ pass))
+  pass)
+(s/fdef nested-prefix32! :args (s/tuple (s/tvec :s32) number?) :ret number?)
+
+# Linked fixture cases
+(def prefix (tvec/from :s32 [2 3 -3 0]))
+(assert (= 3 (nested-prefix32! prefix 3)))
+(assert (deep= (tvec/to-array prefix) @[4 5 -2 1]))
+(def overflow (tvec/from :s32 [2 4 0 0]))
+(assert (not (first (protect (nested-prefix32! overflow 2)))))
+(assert (deep= (tvec/to-array overflow) @[4 6 1 1]))
+(def v (tvec/from :s32 [1 2 3 4 5 6]))
+(assert (= 3 (nested-shift32! v -0.0 2 2 0)))
+(assert (deep= (tvec/to-array v) @[3 3 4 4 5 6]))
+(assert (= (- math/inf) (/ 1 (nested-shift32! v -0.0 0 1 0))))
+(assert (= 3 (nested-shift32! v 0 2.5 1 0)))
+
+# The first invocation fits; the next does not. Neither the already
+# completed outer iteration nor the failing inner operation may be replayed.
+(def short (tvec/from :s32 [1 2 3 4]))
+(assert (not (first (protect (nested-shift32! short 0 3 2 0)))))
+(assert (deep= (tvec/to-array short) @[3 4 4 4]))
+(assert (not (first (protect (nested-shift32! short 0 2 1 0.5)))))
+(assert (deep= (tvec/to-array short) @[3 4 4 4]))
+
+(assert (= 2 (nested-mixed-step32! short 4 2)))
+(assert (deep= (tvec/to-array short) @[5 4 6 6]))
+(when (= "refill" (get (dyn :args) 1))
+  (ev/timeslice true)
+  (def n 4096)
+  (def data (int-array (+ n 1) 3))
+  (def [reader writer] (os/pipe))
+  (def done (ev/chan 2))
+  (ev/go (fn [] (ev/read reader 1) (ev/give done 0)))
+  (ev/go (fn []
+    (def end (nested-shift32! data 0 n 1 1))
+    (ev/write writer "x")
+    (ev/give done end)))
+  (assert (= n (+ (ev/take done) (ev/take done))))
+  (ev/close reader)
+  (ev/close writer)
+  (for i 0 n (assert (= 4 (data i))))
+  (assert (= 3 (data n)))
+  (print "refill ok"))
+(print "nested induction ok")
+(os/exit 0)

@@ -11,7 +11,10 @@ already admitted the equivalent native strips with or without hints.
 `BENDER_JIT_LOOPS=1 BENDER_JIT_INDEXED=1` opts in on macOS ARM64
 (`make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1`). This is a narrow proof:
 a head-tested loop with `PUSH2/LDC/CALL`, an array `CALL_1`, an ordered
-multiply and sum, and a unit increment. The constant's *live* callee has
+multiply and sum, and a unit increment. Generated images also admit
+`PUSH2/LDU/CALL` when the helper is in a detached environment or a verified
+ancestor frame on the same fiber. A changed binding is checked on each
+batch. The *live* callee has
 to match a closed nine-word numeric leaf with a positive denominator on
 the admitted input range. Both argument orders run. There is no lookup by
 name and no assumption that profiled values prove properties of live data.
@@ -43,8 +46,11 @@ the AOT strip reservation, an asynchronous interrupt arriving during the
 chunk is observed at its next VM boundary, not sampled on each machine
 instruction. The VM still owns delivery and suspension. Full profiling,
 breakpoints/stepping, force-deopt, and `--no-jit` prevent entry as before.
-The pilot uses the existing 256 qualifying-backedge policy; it does not
-read persisted PGO or change leaf admission. The two training runs select
+The source pilot uses the existing 256 qualifying-backedge policy.
+Generated images can also use [JIT warmup feedback](../jit.md#reusing-jit-warmup-observations)
+after the same live checks. To verify both paths from a clean build, run
+`make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-direct-jit-indexed`.
+The two training runs in the source screen select
 the workload externally, and each timed process recompiles on its own
 observations.
 

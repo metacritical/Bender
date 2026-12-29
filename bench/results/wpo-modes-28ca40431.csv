@@ -1,0 +1,361 @@
+revision,case,layout,args,block,position,mode,elapsed_ms,unscored_reason,native_observations,native_probe_entries,jit_probe_entries,jit_probe_compiled,jit_probe_compile_ns,jit_warmup_matches,jit_seeded_entries,native_probe_ops,native_pgo_branch_hits,joint_probe_jit_entries,native_probe_retired
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,1,1,vm,1269.925625,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,2,3,vm,1229.402416,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,3,5,vm,1242.520875,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,4,6,vm,1251.388125,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,5,4,vm,1249.471667,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,6,2,vm,1234.251833,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,1,2,vm+jit,303.098792,,,,999870,1,8333,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,2,1,vm+jit,278.276750,,,,999870,1,8333,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,3,3,vm+jit,277.499917,,,,999870,1,8333,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,4,5,vm+jit,277.808542,,,,999870,1,8333,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,5,6,vm+jit,278.457875,,,,999870,1,8333,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,6,4,vm+jit,277.427417,,,,999870,1,8333,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,1,4,vm+jit+pgo,274.553042,,,,1000000,1,11083,1,1000000,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,2,2,vm+jit+pgo,280.288708,,,,1000000,1,11083,1,1000000,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,3,1,vm+jit+pgo,278.159916,,,,1000000,1,11083,1,1000000,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,4,3,vm+jit+pgo,288.395292,,,,1000000,1,11083,1,1000000,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,5,5,vm+jit+pgo,283.480250,,,,1000000,1,11083,1,1000000,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,6,6,vm+jit+pgo,276.696208,,,,1000000,1,11083,1,1000000,,,,
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,1,6,native+wpo,107.109250,,,3,,,,,,20036970,0,,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,2,4,native+wpo,104.990208,,,3,,,,,,20036970,0,,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,3,2,native+wpo,104.333541,,,3,,,,,,20036970,0,,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,4,1,native+wpo,129.663167,,,3,,,,,,20036970,0,,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,5,3,native+wpo,105.912208,,,3,,,,,,20036970,0,,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,6,5,native+wpo,105.136375,,,3,,,,,,20036970,0,,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,1,5,native+wpo+pgo,120.586917,,2,3,,,,,,20036970,1003001,,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,2,6,native+wpo+pgo,103.419167,,2,3,,,,,,20036970,1003001,,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,3,4,native+wpo+pgo,103.599625,,2,3,,,,,,20036970,1003001,,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,4,2,native+wpo+pgo,131.969250,,2,3,,,,,,20036970,1003001,,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,5,1,native+wpo+pgo,104.449958,,2,3,,,,,,20036970,1003001,,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,6,3,native+wpo+pgo,104.686084,,2,3,,,,,,20036970,1003001,,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,1,3,native+wpo+pgo+jit,110.751875,"JIT enabled, zero machine-code entries",2,3,0,0,0,0,0,20036970,1003001,0,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,2,5,native+wpo+pgo+jit,105.117666,"JIT enabled, zero machine-code entries",2,3,0,0,0,0,0,20036970,1003001,0,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,3,6,native+wpo+pgo+jit,106.611375,"JIT enabled, zero machine-code entries",2,3,0,0,0,0,0,20036970,1003001,0,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,4,4,native+wpo+pgo+jit,118.612500,"JIT enabled, zero machine-code entries",2,3,0,0,0,0,0,20036970,1003001,0,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,5,2,native+wpo+pgo+jit,104.831666,"JIT enabled, zero machine-code entries",2,3,0,0,0,0,0,20036970,1003001,0,5379014
+28ca40431330d280df818aacacbcb879e534455a,mandelbrot,,1000,6,1,native+wpo+pgo+jit,111.907542,"JIT enabled, zero machine-code entries",2,3,0,0,0,0,0,20036970,1003001,0,5379014
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,1,1,vm,1773.315333,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,2,3,vm,1747.460417,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,3,5,vm,1729.087833,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,4,6,vm,1757.023375,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,5,4,vm,1748.259917,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,6,2,vm,1745.954875,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,1,2,vm+jit,69.683958,,,,223996,2,18416,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,2,1,vm+jit,67.580209,,,,223996,2,18416,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,3,3,vm+jit,64.689833,,,,223996,2,18416,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,4,5,vm+jit,65.476416,,,,223996,2,18416,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,5,6,vm+jit,66.760417,,,,223996,2,18416,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,6,4,vm+jit,67.079583,,,,223996,2,18416,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,1,4,vm+jit+pgo,65.960875,,,,224000,2,11874,2,224000,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,2,2,vm+jit+pgo,65.921208,,,,224000,2,11874,2,224000,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,3,1,vm+jit+pgo,67.490416,,,,224000,2,11874,2,224000,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,4,3,vm+jit+pgo,64.342334,,,,224000,2,11874,2,224000,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,5,5,vm+jit+pgo,67.148708,,,,224000,2,11874,2,224000,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,6,6,vm+jit+pgo,65.440666,,,,224000,2,11874,2,224000,,,,
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,1,6,native+wpo,41.220750,,,45,,,,,,256329759,0,,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,2,4,native+wpo,38.905042,,,45,,,,,,256329759,0,,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,3,2,native+wpo,38.298000,,,45,,,,,,256329759,0,,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,4,1,native+wpo,37.879125,,,45,,,,,,256329759,0,,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,5,3,native+wpo,38.502417,,,45,,,,,,256329759,0,,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,6,5,native+wpo,38.485875,,,45,,,,,,256329759,0,,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,1,5,native+wpo+pgo,40.364833,no executed profile-guided branch observed,4,45,,,,,,256329759,0,,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,2,6,native+wpo+pgo,38.410917,no executed profile-guided branch observed,4,45,,,,,,256329759,0,,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,3,4,native+wpo+pgo,37.667250,no executed profile-guided branch observed,4,45,,,,,,256329759,0,,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,4,2,native+wpo+pgo,36.797750,no executed profile-guided branch observed,4,45,,,,,,256329759,0,,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,5,1,native+wpo+pgo,40.229166,no executed profile-guided branch observed,4,45,,,,,,256329759,0,,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,6,3,native+wpo+pgo,38.923083,no executed profile-guided branch observed,4,45,,,,,,256329759,0,,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,1,3,native+wpo+pgo+jit,39.176458,no executed profile-guided branch observed,4,45,0,0,0,0,0,256329759,0,0,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,2,5,native+wpo+pgo+jit,38.686417,no executed profile-guided branch observed,4,45,0,0,0,0,0,256329759,0,0,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,3,6,native+wpo+pgo+jit,38.664708,no executed profile-guided branch observed,4,45,0,0,0,0,0,256329759,0,0,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,4,4,native+wpo+pgo+jit,37.590416,no executed profile-guided branch observed,4,45,0,0,0,0,0,256329759,0,0,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,5,2,native+wpo+pgo+jit,38.031583,no executed profile-guided branch observed,4,45,0,0,0,0,0,256329759,0,0,58
+28ca40431330d280df818aacacbcb879e534455a,spectralnorm,,800,6,1,native+wpo+pgo+jit,37.969792,no executed profile-guided branch observed,4,45,0,0,0,0,0,256329759,0,0,58
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,1,1,vm,796.986042,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,2,3,vm,805.393084,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,3,5,vm,822.345542,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,4,6,vm,817.360042,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,5,4,vm,806.709250,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,6,2,vm,794.888792,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,1,2,vm+jit,808.103417,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,2,1,vm+jit,805.031959,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,3,3,vm+jit,841.591458,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,4,5,vm+jit,816.034250,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,5,6,vm+jit,798.431417,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,6,4,vm+jit,802.814000,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,1,4,vm+jit+pgo,807.783417,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,2,2,vm+jit+pgo,806.324125,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,3,1,vm+jit+pgo,818.286333,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,4,3,vm+jit+pgo,823.184208,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,5,5,vm+jit+pgo,813.972416,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,6,6,vm+jit+pgo,806.730542,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,1,6,native+wpo,53.532542,,,300017,,,,,,223500494,0,,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,2,4,native+wpo,101.818333,,,300017,,,,,,223500494,0,,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,3,2,native+wpo,54.136917,,,300017,,,,,,223500494,0,,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,4,1,native+wpo,58.250334,,,300017,,,,,,223500494,0,,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,5,3,native+wpo,53.086959,,,300017,,,,,,223500494,0,,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,6,5,native+wpo,54.987333,,,300017,,,,,,223500494,0,,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,1,5,native+wpo+pgo,53.130792,,5,300017,,,,,,223500494,300001,,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,2,6,native+wpo+pgo,54.247166,,5,300017,,,,,,223500494,300001,,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,3,4,native+wpo+pgo,55.433875,,5,300017,,,,,,223500494,300001,,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,4,2,native+wpo+pgo,53.837666,,5,300017,,,,,,223500494,300001,,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,5,1,native+wpo+pgo,54.602958,,5,300017,,,,,,223500494,300001,,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,6,3,native+wpo+pgo,53.135833,,5,300017,,,,,,223500494,300001,,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,1,3,native+wpo+pgo+jit,55.972792,"JIT enabled, zero machine-code entries",5,300017,0,0,0,0,0,223500494,300001,0,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,2,5,native+wpo+pgo+jit,53.470125,"JIT enabled, zero machine-code entries",5,300017,0,0,0,0,0,223500494,300001,0,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,3,6,native+wpo+pgo+jit,59.346834,"JIT enabled, zero machine-code entries",5,300017,0,0,0,0,0,223500494,300001,0,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,4,4,native+wpo+pgo+jit,53.661792,"JIT enabled, zero machine-code entries",5,300017,0,0,0,0,0,223500494,300001,0,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,5,2,native+wpo+pgo+jit,53.688708,"JIT enabled, zero machine-code entries",5,300017,0,0,0,0,0,223500494,300001,0,3900108
+28ca40431330d280df818aacacbcb879e534455a,nbody,,300000,6,1,native+wpo+pgo+jit,53.794166,"JIT enabled, zero machine-code entries",5,300017,0,0,0,0,0,223500494,300001,0,3900108
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,1,1,vm,407.018125,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,2,3,vm,411.228208,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,3,5,vm,409.070292,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,4,6,vm,416.684333,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,5,4,vm,411.026625,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,6,2,vm,409.022375,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,1,2,vm+jit,470.992875,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,2,1,vm+jit,465.558209,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,3,3,vm+jit,462.721416,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,4,5,vm+jit,465.560792,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,5,6,vm+jit,458.673500,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,6,4,vm+jit,459.508000,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,1,4,vm+jit+pgo,454.589208,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,2,2,vm+jit+pgo,457.705916,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,3,1,vm+jit+pgo,469.941333,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,4,3,vm+jit+pgo,462.232708,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,5,5,vm+jit+pgo,464.764625,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,6,6,vm+jit+pgo,465.083542,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,1,6,native+wpo,66.848000,,,362881,,,,,,106653449,0,,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,2,4,native+wpo,68.251042,,,362881,,,,,,106653449,0,,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,3,2,native+wpo,67.236583,,,362881,,,,,,106653449,0,,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,4,1,native+wpo,68.041458,,,362881,,,,,,106653449,0,,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,5,3,native+wpo,66.596875,,,362881,,,,,,106653449,0,,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,6,5,native+wpo,69.040583,,,362881,,,,,,106653449,0,,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,1,5,native+wpo+pgo,68.207125,,3,362881,,,,,,106653449,725761,,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,2,6,native+wpo+pgo,67.225833,,3,362881,,,,,,106653449,725761,,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,3,4,native+wpo+pgo,67.487250,,3,362881,,,,,,106653449,725761,,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,4,2,native+wpo+pgo,66.985208,,3,362881,,,,,,106653449,725761,,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,5,1,native+wpo+pgo,69.444625,,3,362881,,,,,,106653449,725761,,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,6,3,native+wpo+pgo,67.592625,,3,362881,,,,,,106653449,725761,,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,1,3,native+wpo+pgo+jit,68.224000,"JIT enabled, zero machine-code entries",3,362881,0,0,0,0,0,106653449,725761,0,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,2,5,native+wpo+pgo+jit,68.011750,"JIT enabled, zero machine-code entries",3,362881,0,0,0,0,0,106653449,725761,0,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,3,6,native+wpo+pgo+jit,67.328208,"JIT enabled, zero machine-code entries",3,362881,0,0,0,0,0,106653449,725761,0,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,4,4,native+wpo+pgo+jit,68.330583,"JIT enabled, zero machine-code entries",3,362881,0,0,0,0,0,106653449,725761,0,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,5,2,native+wpo+pgo+jit,67.806917,"JIT enabled, zero machine-code entries",3,362881,0,0,0,0,0,106653449,725761,0,1814428
+28ca40431330d280df818aacacbcb879e534455a,fannkuch,,9,6,1,native+wpo+pgo+jit,68.637917,"JIT enabled, zero machine-code entries",3,362881,0,0,0,0,0,106653449,725761,0,1814428
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,1,1,vm,49.313334,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,2,3,vm,49.012375,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,3,5,vm,49.280792,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,4,6,vm,50.434375,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,5,4,vm,50.049542,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,6,2,vm,49.225042,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,1,2,vm+jit,10.791625,,,,15623,1,7459,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,2,1,vm+jit,10.159333,,,,15623,1,7459,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,3,3,vm+jit,11.996000,,,,15623,1,7459,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,4,5,vm+jit,11.466583,,,,15623,1,7459,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,5,6,vm+jit,10.122959,,,,15623,1,7459,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,6,4,vm+jit,10.957875,,,,15623,1,7459,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,1,4,vm+jit+pgo,10.218750,,,,15625,1,6375,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,2,2,vm+jit+pgo,9.847166,,,,15625,1,6375,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,3,1,vm+jit+pgo,10.208666,,,,15625,1,6375,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,4,3,vm+jit+pgo,11.662250,,,,15625,1,6375,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,5,5,vm+jit+pgo,10.994125,,,,15625,1,6375,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,6,6,vm+jit+pgo,10.350250,,,,15625,1,6375,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,1,6,native+wpo,17.358834,,,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,2,4,native+wpo,18.252417,,,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,3,2,native+wpo,52.326042,,,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,4,1,native+wpo,17.806833,,,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,5,3,native+wpo,17.665458,,,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,6,5,native+wpo,17.332125,,,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,1,5,native+wpo+pgo,17.258208,no executed profile-guided branch observed,15,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,2,6,native+wpo+pgo,17.429792,no executed profile-guided branch observed,15,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,3,4,native+wpo+pgo,21.953500,no executed profile-guided branch observed,15,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,4,2,native+wpo+pgo,17.957791,no executed profile-guided branch observed,15,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,5,1,native+wpo+pgo,18.987500,no executed profile-guided branch observed,15,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,6,3,native+wpo+pgo,18.437750,no executed profile-guided branch observed,15,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,1,3,native+wpo+pgo+jit,17.423625,no executed profile-guided branch observed,15,5,0,0,0,0,0,14000025,0,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,2,5,native+wpo+pgo+jit,20.483334,no executed profile-guided branch observed,15,5,0,0,0,0,0,14000025,0,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,3,6,native+wpo+pgo+jit,18.849500,no executed profile-guided branch observed,15,5,0,0,0,0,0,14000025,0,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,4,4,native+wpo+pgo+jit,18.580125,no executed profile-guided branch observed,15,5,0,0,0,0,0,14000025,0,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,5,2,native+wpo+pgo+jit,18.109583,no executed profile-guided branch observed,15,5,0,0,0,0,0,14000025,0,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,f64,f64 2000000,6,1,native+wpo+pgo+jit,18.006125,no executed profile-guided branch observed,15,5,0,0,0,0,0,14000025,0,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,1,1,vm,57.329667,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,2,3,vm,56.598625,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,3,5,vm,57.007167,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,4,6,vm,54.965125,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,5,4,vm,54.198125,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,6,2,vm,54.478417,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,1,2,vm+jit,11.559291,,,,15623,1,7125,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,2,1,vm+jit,12.728709,,,,15623,1,7125,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,3,3,vm+jit,12.037750,,,,15623,1,7125,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,4,5,vm+jit,12.276500,,,,15623,1,7125,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,5,6,vm+jit,10.995709,,,,15623,1,7125,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,6,4,vm+jit,11.544583,,,,15623,1,7125,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,1,4,vm+jit+pgo,11.884667,,,,15625,1,6833,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,2,2,vm+jit+pgo,11.564584,,,,15625,1,6833,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,3,1,vm+jit+pgo,28.518875,,,,15625,1,6833,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,4,3,vm+jit+pgo,12.569709,,,,15625,1,6833,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,5,5,vm+jit+pgo,11.020750,,,,15625,1,6833,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,6,6,vm+jit+pgo,13.389209,,,,15625,1,6833,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,1,6,native+wpo,115.383333,,,4000005,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,2,4,native+wpo,106.655000,,,4000005,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,3,2,native+wpo,111.579417,,,4000005,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,4,1,native+wpo,104.992708,,,4000005,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,5,3,native+wpo,106.539792,,,4000005,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,6,5,native+wpo,104.210166,,,4000005,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,1,5,native+wpo+pgo,106.073625,,15,4000005,,,,,,14000025,2000001,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,2,6,native+wpo+pgo,137.095458,,15,4000005,,,,,,14000025,2000001,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,3,4,native+wpo+pgo,107.070500,,15,4000005,,,,,,14000025,2000001,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,4,2,native+wpo+pgo,106.171583,,15,4000005,,,,,,14000025,2000001,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,5,1,native+wpo+pgo,105.338542,,15,4000005,,,,,,14000025,2000001,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,6,3,native+wpo+pgo,104.214000,,15,4000005,,,,,,14000025,2000001,,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,1,3,native+wpo+pgo+jit,106.071959,"JIT enabled, zero machine-code entries",15,4000005,0,0,0,0,0,14000025,2000001,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,2,5,native+wpo+pgo+jit,105.482584,"JIT enabled, zero machine-code entries",15,4000005,0,0,0,0,0,14000025,2000001,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,3,6,native+wpo+pgo+jit,109.319292,"JIT enabled, zero machine-code entries",15,4000005,0,0,0,0,0,14000025,2000001,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,4,4,native+wpo+pgo+jit,104.720750,"JIT enabled, zero machine-code entries",15,4000005,0,0,0,0,0,14000025,2000001,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,5,2,native+wpo+pgo+jit,104.363458,"JIT enabled, zero machine-code entries",15,4000005,0,0,0,0,0,14000025,2000001,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,f32,f32 2000000,6,1,native+wpo+pgo+jit,104.058334,"JIT enabled, zero machine-code entries",15,4000005,0,0,0,0,0,14000025,2000001,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,1,1,vm,47.995333,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,2,3,vm,63.140542,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,3,5,vm,47.163708,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,4,6,vm,46.210042,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,5,4,vm,48.014708,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,6,2,vm,47.337708,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,1,2,vm+jit,11.456583,,,,15623,1,8083,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,2,1,vm+jit,10.260750,,,,15623,1,8083,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,3,3,vm+jit,10.327375,,,,15623,1,8083,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,4,5,vm+jit,10.519458,,,,15623,1,8083,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,5,6,vm+jit,10.743459,,,,15623,1,8083,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,6,4,vm+jit,10.651375,,,,15623,1,8083,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,1,4,vm+jit+pgo,10.233584,,,,15625,1,5333,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,2,2,vm+jit+pgo,10.396584,,,,15625,1,5333,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,3,1,vm+jit+pgo,10.942209,,,,15625,1,5333,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,4,3,vm+jit+pgo,10.765083,,,,15625,1,5333,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,5,5,vm+jit+pgo,10.967625,,,,15625,1,5333,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,6,6,vm+jit+pgo,10.855833,,,,15625,1,5333,1,15625,,,,
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,1,6,native+wpo,21.549208,,,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,2,4,native+wpo,22.000667,,,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,3,2,native+wpo,21.005958,,,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,4,1,native+wpo,21.970792,,,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,5,3,native+wpo,21.761500,,,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,6,5,native+wpo,21.648041,,,5,,,,,,14000025,0,,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,1,5,native+wpo+pgo,20.818125,,15,5,,,,,,14000025,2000001,,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,2,6,native+wpo+pgo,20.756167,,15,5,,,,,,14000025,2000001,,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,3,4,native+wpo+pgo,20.612625,,15,5,,,,,,14000025,2000001,,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,4,2,native+wpo+pgo,21.171667,,15,5,,,,,,14000025,2000001,,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,5,1,native+wpo+pgo,21.107542,,15,5,,,,,,14000025,2000001,,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,6,3,native+wpo+pgo,21.523208,,15,5,,,,,,14000025,2000001,,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,1,3,native+wpo+pgo+jit,20.965833,"JIT enabled, zero machine-code entries",15,5,0,0,0,0,0,14000025,2000001,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,2,5,native+wpo+pgo+jit,23.666750,"JIT enabled, zero machine-code entries",15,5,0,0,0,0,0,14000025,2000001,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,3,6,native+wpo+pgo+jit,20.986833,"JIT enabled, zero machine-code entries",15,5,0,0,0,0,0,14000025,2000001,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,4,4,native+wpo+pgo+jit,21.123000,"JIT enabled, zero machine-code entries",15,5,0,0,0,0,0,14000025,2000001,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,5,2,native+wpo+pgo+jit,22.125500,"JIT enabled, zero machine-code entries",15,5,0,0,0,0,0,14000025,2000001,0,10
+28ca40431330d280df818aacacbcb879e534455a,update,array,array 2000000,6,1,native+wpo+pgo+jit,20.966416,"JIT enabled, zero machine-code entries",15,5,0,0,0,0,0,14000025,2000001,0,10
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,1,1,vm,206.698375,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,2,3,vm,207.387000,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,3,5,vm,207.939792,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,4,6,vm,208.945458,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,5,4,vm,208.074250,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,6,2,vm,207.987291,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,1,2,vm+jit,210.940708,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,2,1,vm+jit,211.251042,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,3,3,vm+jit,212.798375,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,4,5,vm+jit,213.030042,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,5,6,vm+jit,215.843667,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,6,4,vm+jit,214.293625,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,1,4,vm+jit+pgo,208.335708,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,2,2,vm+jit+pgo,208.991458,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,3,1,vm+jit+pgo,214.743042,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,4,3,vm+jit+pgo,215.253458,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,5,5,vm+jit+pgo,212.838875,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,6,6,vm+jit+pgo,213.294833,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,1,6,native+wpo,122.102916,,,2413937,,,,,,49076319,0,,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,2,4,native+wpo,122.963416,,,2413937,,,,,,49076319,0,,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,3,2,native+wpo,122.292459,,,2413937,,,,,,49076319,0,,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,4,1,native+wpo,122.051250,,,2413937,,,,,,49076319,0,,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,5,3,native+wpo,123.725083,,,2413937,,,,,,49076319,0,,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,6,5,native+wpo,123.514625,,,2413937,,,,,,49076319,0,,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,1,5,native+wpo+pgo,119.152417,,9,2413937,,,,,,49076319,2417797,,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,2,6,native+wpo+pgo,127.374709,,9,2413937,,,,,,49076319,2417797,,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,3,4,native+wpo+pgo,121.784292,,9,2413937,,,,,,49076319,2417797,,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,4,2,native+wpo+pgo,120.543000,,9,2413937,,,,,,49076319,2417797,,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,5,1,native+wpo+pgo,122.508084,,9,2413937,,,,,,49076319,2417797,,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,6,3,native+wpo+pgo,122.080667,,9,2413937,,,,,,49076319,2417797,,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,1,3,native+wpo+pgo+jit,120.791625,"JIT enabled, zero machine-code entries",9,2413937,0,0,0,0,0,49076319,2417797,0,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,2,5,native+wpo+pgo+jit,125.754875,"JIT enabled, zero machine-code entries",9,2413937,0,0,0,0,0,49076319,2417797,0,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,3,6,native+wpo+pgo+jit,120.492959,"JIT enabled, zero machine-code entries",9,2413937,0,0,0,0,0,49076319,2417797,0,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,4,4,native+wpo+pgo+jit,121.835833,"JIT enabled, zero machine-code entries",9,2413937,0,0,0,0,0,49076319,2417797,0,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,5,2,native+wpo+pgo+jit,122.068500,"JIT enabled, zero machine-code entries",9,2413937,0,0,0,0,0,49076319,2417797,0,5659293
+28ca40431330d280df818aacacbcb879e534455a,fasta,,100000,6,1,native+wpo+pgo+jit,122.224208,"JIT enabled, zero machine-code entries",9,2413937,0,0,0,0,0,49076319,2417797,0,5659293
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,1,1,vm,143.201166,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,2,3,vm,143.758250,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,3,5,vm,143.917417,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,4,6,vm,146.803458,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,5,4,vm,142.043625,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,6,2,vm,146.230959,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,1,2,vm+jit,144.589416,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,2,1,vm+jit,145.061667,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,3,3,vm+jit,144.301625,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,4,5,vm+jit,145.467542,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,5,6,vm+jit,144.753041,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,6,4,vm+jit,145.547541,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,1,4,vm+jit+pgo,146.450166,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,2,2,vm+jit+pgo,143.069834,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,3,1,vm+jit+pgo,142.425041,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,4,3,vm+jit+pgo,144.476125,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,5,5,vm+jit+pgo,143.862083,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,6,6,vm+jit+pgo,144.013625,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,1,6,native+wpo,79.061375,,,21835,,,,,,98325,0,,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,2,4,native+wpo,79.140583,,,21835,,,,,,98325,0,,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,3,2,native+wpo,76.778166,,,21835,,,,,,98325,0,,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,4,1,native+wpo,79.556458,,,21835,,,,,,98325,0,,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,5,3,native+wpo,79.185375,,,21835,,,,,,98325,0,,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,6,5,native+wpo,79.146542,,,21835,,,,,,98325,0,,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,1,5,native+wpo+pgo,76.857500,,3,21835,,,,,,98325,10917,,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,2,6,native+wpo+pgo,80.770125,,3,21835,,,,,,98325,10917,,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,3,4,native+wpo+pgo,80.080166,,3,21835,,,,,,98325,10917,,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,4,2,native+wpo+pgo,79.802417,,3,21835,,,,,,98325,10917,,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,5,1,native+wpo+pgo,77.591166,,3,21835,,,,,,98325,10917,,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,6,3,native+wpo+pgo,78.572833,,3,21835,,,,,,98325,10917,,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,1,3,native+wpo+pgo+jit,79.422042,"JIT enabled, zero machine-code entries",3,21835,0,0,0,0,0,98325,10917,0,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,2,5,native+wpo+pgo+jit,79.147000,"JIT enabled, zero machine-code entries",3,21835,0,0,0,0,0,98325,10917,0,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,3,6,native+wpo+pgo+jit,76.678083,"JIT enabled, zero machine-code entries",3,21835,0,0,0,0,0,98325,10917,0,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,4,4,native+wpo+pgo+jit,77.628667,"JIT enabled, zero machine-code entries",3,21835,0,0,0,0,0,98325,10917,0,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,5,2,native+wpo+pgo+jit,78.724000,"JIT enabled, zero machine-code entries",3,21835,0,0,0,0,0,98325,10917,0,21871
+28ca40431330d280df818aacacbcb879e534455a,binary-trees,,13,6,1,native+wpo+pgo+jit,77.528917,"JIT enabled, zero machine-code entries",3,21835,0,0,0,0,0,98325,10917,0,21871
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,1,1,vm,1982.276583,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,2,3,vm,1990.412250,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,3,5,vm,1976.713250,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,4,6,vm,1948.979792,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,5,4,vm,2081.446791,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,6,2,vm,1988.125416,,,,,,,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,1,2,vm+jit,1953.033916,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,2,1,vm+jit,1979.903292,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,3,3,vm+jit,1965.291125,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,4,5,vm+jit,1992.911458,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,5,6,vm+jit,1975.041083,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,6,4,vm+jit,1944.820500,"JIT enabled, zero machine-code entries",,,0,0,0,,,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,1,4,vm+jit+pgo,2010.111334,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,2,2,vm+jit+pgo,2065.421834,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,3,1,vm+jit+pgo,1938.285625,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,4,3,vm+jit+pgo,1977.024250,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,5,5,vm+jit+pgo,1912.638958,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,6,6,vm+jit+pgo,1963.394000,"JIT enabled, zero machine-code entries",,,0,0,0,0,0,,,,
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,1,6,native+wpo,1766.238625,,,14000103,,,,,,204700367,0,,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,2,4,native+wpo,1736.627583,,,14000103,,,,,,204700367,0,,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,3,2,native+wpo,1814.293916,,,14000103,,,,,,204700367,0,,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,4,1,native+wpo,1805.492709,,,14000103,,,,,,204700367,0,,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,5,3,native+wpo,1736.128291,,,14000103,,,,,,204700367,0,,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,6,5,native+wpo,1732.915334,,,14000103,,,,,,204700367,0,,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,1,5,native+wpo+pgo,1733.170958,,6,14000103,,,,,,204700367,20099977,,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,2,6,native+wpo+pgo,1840.293958,,6,14000103,,,,,,204700367,20099977,,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,3,4,native+wpo+pgo,1864.876000,,6,14000103,,,,,,204700367,20099977,,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,4,2,native+wpo+pgo,1793.088000,,6,14000103,,,,,,204700367,20099977,,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,5,1,native+wpo+pgo,1808.817791,,6,14000103,,,,,,204700367,20099977,,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,6,3,native+wpo+pgo,1809.096667,,6,14000103,,,,,,204700367,20099977,,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,1,3,native+wpo+pgo+jit,1776.825833,"JIT enabled, zero machine-code entries",6,14000103,0,0,0,0,0,204700367,20099977,0,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,2,5,native+wpo+pgo+jit,1773.738417,"JIT enabled, zero machine-code entries",6,14000103,0,0,0,0,0,204700367,20099977,0,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,3,6,native+wpo+pgo+jit,1809.621667,"JIT enabled, zero machine-code entries",6,14000103,0,0,0,0,0,204700367,20099977,0,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,4,4,native+wpo+pgo+jit,1816.538250,"JIT enabled, zero machine-code entries",6,14000103,0,0,0,0,0,204700367,20099977,0,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,5,2,native+wpo+pgo+jit,1764.990375,"JIT enabled, zero machine-code entries",6,14000103,0,0,0,0,0,204700367,20099977,0,29999990
+28ca40431330d280df818aacacbcb879e534455a,k-nucleotide,,stdin:400000,6,1,native+wpo+pgo+jit,1736.863333,"JIT enabled, zero machine-code entries",6,14000103,0,0,0,0,0,204700367,20099977,0,29999990

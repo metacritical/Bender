@@ -1,8 +1,9 @@
 # AI-authored entry-only executor for loop-invariant local numeric arrays.
-# All ordinary VM slots are written through. Fixed numeric fields are raw
-# binary64 values, with no managed roots. Aliases stay virtual until a real
-# backedge interrupt, or a just-completed operation producing a nonfinite value.
+# Ordinary VM slots are written through by default. Fixed numeric fields
+# are raw binary64 values, with no managed roots. Aliases stay virtual until
+# a real backedge interrupt, a missed index guard, or a nonfinite result.
 (import ./loop-array-proof :as proof)
+(import ./loop-array-indices :as indices)
 (import ../native-gen :as gen)
 
 (def- preamble `
@@ -60,16 +61,34 @@ static int nx_loop_array_gc_room(const NfCtx *cx, size_t allocations) {
            global > margin && *g->gc_young_bytes < global - margin;
 }
 
-static inline int nx_loop_array_finite_input(Bender value) {
+static inline uint64_t nx_loop_array_bits(Bender value) {
 #ifndef BENDER_NANBOX_64
-    if (!bender_checktype(value, BENDER_NUMBER)) return 0;
+    if (!bender_checktype(value, BENDER_NUMBER)) return UINT64_MAX;
 #ifdef BENDER_NANBOX_32
     value.tagged.type -= BENDER_DOUBLE_OFFSET;
 #endif
 #endif
     /* No floating-point comparison of a potential signaling NaN or tag. */
-    return (bender_u64(value) & UINT64_C(0x7fffffffffffffff)) <
+    return bender_u64(value);
+}
+
+static inline int nx_loop_array_finite_input(Bender value) {
+    return (nx_loop_array_bits(value) & UINT64_C(0x7fffffffffffffff)) <
            UINT64_C(0x7ff0000000000000);
+}
+
+/* Exact binary64 encodings for the largest admitted layout (four fields).
+ * Both zero signs select field zero without modifying the original key.
+ * Leave all FP effects of rejected keys to the original VM opcode. */
+static inline int nx_loop_array_index(Bender value) {
+    switch (nx_loop_array_bits(value)) {
+        case 0:
+        case UINT64_C(0x8000000000000000): return 0;
+        case UINT64_C(0x3ff0000000000000): return 1;
+        case UINT64_C(0x4000000000000000): return 2;
+        case UINT64_C(0x4008000000000000): return 3;
+        default: return -1;
+    }
 }
 `)
 
@@ -78,8 +97,23 @@ static inline int nx_loop_array_finite_input(Bender value) {
     jmpni "bender_checktype(%s, BENDER_NIL)" jmpnn "!bender_checktype(%s, BENDER_NIL)"})
 
 (defn- slot [id] (string "s[" id "]"))
+(defn- local-slot [id] (string "local" id))
 (defn- field [index] (string "fields[" index "]"))
-(defn- unbox [id] (string "bender_unwrap_number(" (slot id) ")"))
+(defn- unbox [value-slot id] (string "bender_unwrap_number(" (value-slot id) ")"))
+
+(defn- emit-frame-copy [out local-count publish?]
+  # Keep expansion gensym-neutral. Every slot has a fixed name and address,
+  # and memcpy preserves the representation of untouched slots verbatim.
+  (when local-count
+    (var id 0)
+    (while (< id local-count)
+      (def local (local-slot id))
+      (def vm (slot id))
+      (if publish?
+        (out "    memcpy(&" vm ", &" local ", sizeof(Bender));")
+        (do (out "  Bender " local ";")
+            (out "  memcpy(&" local ", &" vm ", sizeof(Bender));")))
+      (set id (+ id 1)))))
 
 (defn- emit-recovery [out plan state pc]
   (each {:pc birth :identity identity :offset offset :width width} (plan :births)
@@ -99,10 +133,23 @@ static inline int nx_loop_array_finite_input(Bender value) {
 
 (defn- emit-tick [out] (out "  NX_LOOP_ARRAY_TELEMETRY(++steps;)"))
 
-(defn- emit-jump [out tag plan pc target]
+(defn- emit-vm-exit [out tag plan state pc resume local-count]
+  (emit-frame-copy out local-count true)
+  (out "    if (commit) bender_native_set_pc(f, commit);")
+  (emit-recovery out plan state pc)
+  (out "    *pc = d->bytecode + " resume ";")
+  (out "    NX_LOOP_ARRAY_TELEMETRY(" tag "_ops += steps; ++" tag "_fallbacks; ++" tag "_vmexits;)")
+  (out "    return BENDER_NATIVE_VM;"))
+
+(defn- emit-jump [out tag plan pc target local-count visible?]
   (when (<= target pc)
     (out "  NX_LOOP_ARRAY_TELEMETRY(++" tag "_edges;)")
-    (out "  if (bender_native_poll(1)) {")
+    (out (if visible?
+           "  if (have_loop_view ? bender_native_view_poll(&loop_view) : bender_native_poll(1)) {"
+           "  if (bender_native_poll(1)) {"))
+    # The poll only checks scheduler state; a trip exposes the original word
+    # and can allocate while recovering. Publish before either operation.
+    (emit-frame-copy out local-count true)
     (out "    bender_native_set_pc(f, d->bytecode + " pc ");")
     (emit-recovery out plan ((plan :before) pc) pc)
     (out "    *pc = d->bytecode + " pc "; NX_LOOP_ARRAY_TELEMETRY(" tag "_ops += steps;)")
@@ -111,9 +158,10 @@ static inline int nx_loop_array_finite_input(Bender value) {
   (emit-tick out)
   (out "  goto L" target ";"))
 
-(defn- emit-row [out tag plan row]
+(defn- emit-row [out tag plan row index-guard proven? local-count visible?]
   (def {:pc k :op op :args args :uses uses :defs defs :successors edges} row)
-  (def dst (when-let [id (first defs)] (slot id)))
+  (def value-slot (if local-count local-slot slot))
+  (def dst (when-let [id (first defs)] (value-slot id)))
   (def arith (proof/arithmetic op))
   (def cmp (proof/comparison op))
   (def access (get-in plan [:accesses k]))
@@ -125,28 +173,29 @@ static inline int nx_loop_array_finite_input(Bender value) {
         (out "  " dst " = bender_wrap_nil();")
         (tick))
     (= op 'jmp)
-    (emit-jump out tag plan k (edges 0))
+    (emit-jump out tag plan k (edges 0) local-count visible?)
     (branch-tests op)
-    (do (def test (string/format (branch-tests op) (slot (uses 0))))
+    (do (def test (string/format (branch-tests op) (value-slot (uses 0))))
         (def target (edges 1))
         (if (<= target k)
           (do (out "  if (" test ") {")
-              (emit-jump (fn [& parts] (out "  " #@parts)) tag plan k target)
+              (emit-jump (fn [& parts] (out "  " #@parts)) tag plan k target local-count visible?)
               (out "  }")
               (tick))
           (do (tick)
               (out "  if (" test ") goto L" target ";"))))
     (or (= op 'ret) (= op 'retn))
-    (do (out "  if (commit) bender_native_set_pc(f, commit);")
+    (do (emit-frame-copy out local-count true)
+        (out "  if (commit) bender_native_set_pc(f, commit);")
         (out "  *pc = d->bytecode + " k "; NX_LOOP_ARRAY_TELEMETRY(" tag "_ops += steps;)")
         (out "  return BENDER_NATIVE_VM;"))
     (get-in plan [:pushes k])
     (do (eachp [offset id] uses
-          (out "  " (field (+ offset (get-in plan [:pushes k]))) " = " (unbox id) ";"))
+          (out "  " (field (+ offset (get-in plan [:pushes k]))) " = " (unbox value-slot id) ";"))
         (tick))
     (or arith cmp)
-    (do (def left (unbox (uses 0)))
-        (def right (if (= 2 (length uses)) (unbox (uses 1)) (string "(double)(" (args 2) ")")))
+    (do (def left (unbox value-slot (uses 0)))
+        (def right (if (= 2 (length uses)) (unbox value-slot (uses 1)) (string "(double)(" (args 2) ")")))
         (tick)
         (if cmp
           (out "  " dst " = bender_wrap_boolean(" left " " cmp " " right ");")
@@ -157,26 +206,41 @@ static inline int nx_loop_array_finite_input(Bender value) {
             # overflows, keep the executed result and resume at the next word;
             # replaying would repeat the arithmetic and its FP effects.
             (out "    if (!isfinite(result)) {")
-            (out "      if (commit) bender_native_set_pc(f, commit);")
-            (emit-recovery out plan ((plan :after) k) k)
-            (out "      *pc = d->bytecode + " (+ k 1) ";")
-            (out "      NX_LOOP_ARRAY_TELEMETRY(" tag "_ops += steps; ++" tag "_fallbacks; ++" tag "_vmexits;)")
-            (out "      return BENDER_NATIVE_VM;")
+            (emit-vm-exit out tag plan ((plan :after) k) k (+ k 1) local-count)
             (out "    } }"))))
     access
     (do (if (= op 'len)
-          (out "  " dst " = bender_wrap_integer(" (get-in access [:layout :width]) ");")
-          (do
-            (def cell (field (access :field)))
-            (if dst (out "  " dst " = bender_wrap_number(" cell ");")
-              (out "  " cell " = " (unbox (last uses)) ";"))))
+           (out "  " dst " = bender_wrap_integer(" (get-in access [:layout :width]) ");")
+           (do
+             (def index-slot (access :index-slot))
+             (def index (string "index" (if index-guard index-guard k)))
+             (when index-slot
+               (cond index-guard
+                 (out "  /* WPO loop array reused index guard at PC " k " from PC " index-guard ". */")
+                 proven?
+                 (do
+                   # Every reaching definition is an exact small integer in
+                   # range. Keep the original boxed value for VM recovery.
+                   (out "  /* WPO loop array proven index at PC " k ". */")
+                   (out "  int " index " = (int)" (unbox value-slot index-slot) ";"))
+                 (do
+                   (out "  int " index " = nx_loop_array_index(" (value-slot index-slot) ");")
+                   (out "  if ((unsigned) " index " >= " (get-in access [:layout :width]) "u) {")
+                   # No write, destination update, commit or retired word for
+                   # this access. The VM owns its nil, error or growth behavior.
+                   (emit-vm-exit out tag plan ((plan :before) k) k k local-count)
+                   (out "  }"))))
+             (def cell (field (if index-slot (string (get-in access [:layout :offset]) " + " index)
+                                  (access :field))))
+             (if dst (out "  " dst " = bender_wrap_number(" cell ");")
+               (out "  " cell " = " (unbox value-slot (last uses)) ";"))))
         (out "  commit = d->bytecode + " k ";")
         (tick))
     (do
       (def expr
         (case op
-          'movn (slot (uses 0))
-          'movf (slot (uses 0))
+          'movn (value-slot (uses 0))
+          'movf (value-slot (uses 0))
           'ldi (string "bender_wrap_integer(" (args 1) ")")
           'ldc (string "d->constants[" (args 1) "]")
           'ldn "bender_wrap_nil()"
@@ -185,15 +249,22 @@ static inline int nx_loop_array_finite_input(Bender value) {
       (out "  " dst " = " expr ";")
       (tick))))
 
-(defn- emit-one [out id d plan]
+(defn- emit-one [out id d plan reuse-indices? local-frame? visible?]
   (def tag (string "nx_" id))
+  # The existing proof bounds slotcount at 64, admits only call-free words,
+  # and proves every new value scalar or a virtual alias. Unknown entry
+  # scratch can contain managed values; its originals stay rooted in s.
+  (def local-count (if local-frame? (d :slotcount)))
   (out "static NX_LOOP_ARRAY_COUNTER " tag "_entries, " tag "_edges, " tag "_fallbacks, "
        tag "_ops, " tag "_vmexits, " tag "_conts;")
   (out "static const uint32_t " tag "_words[] = {" (string/join (map string (d :bytecode-words)) ",") "};")
   (out "static const BenderNativeConstant " tag "_constants[] = {")
   (each x (get d :constants []) (out "  {BENDER_NUMBER, " (string/format "%#.17g" x) "},"))
   (out "  {BENDER_NIL, 0}};")
-  (out "static const uint64_t " tag "_mask[] = {1};")
+  # Entry is still PC zero only, including when the definition spans
+  # two region-mask words. The registry checks the exact mask length.
+  (def wide? (> (length (d :bytecode-words)) 64))
+  (out "static const uint64_t " tag "_mask[] = {" (if wide? "1, 0" "1") "};")
   (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
   (out "#if defined(__clang__)")
   (out "#pragma STDC FENV_ACCESS ON")
@@ -211,9 +282,21 @@ static inline int nx_loop_array_finite_input(Bender value) {
   (out "  if (sizeof(double) != sizeof(uint64_t) || FLT_RADIX != 2 ||")
   (out "      DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024 ||")
   (out "      FLT_EVAL_METHOD != 0 || fegetround() != FE_TONEAREST) goto refuse;")
+  (when local-count
+    (out "  if (!f->data || d->slotcount != " local-count " || f->frame < BENDER_FRAME_SIZE ||")
+    (out "      (int64_t) f->frame + " local-count " + BENDER_FRAME_SIZE != f->stackstart) goto refuse;"))
   (out "  Bender *s = f->data + f->frame;")
   (for arg 0 (d :arity)
     (out "  if (!nx_loop_array_finite_input(" (slot arg) ")) goto refuse;"))
+  # Borrow only the current thread's scheduler addresses. Every taken
+  # backedge still samples suspension and charges the original poll.
+  (when visible?
+    (out "  BenderNativePollView loop_view = {0};")
+    (out "  const int have_loop_view = bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION, sizeof loop_view, &loop_view)")
+    (out "      && loop_view.auto_suspend && loop_view.quantum && loop_view.remaining;"))
+  (when local-count
+    (out "  /* WPO loop array local frame */")
+    (emit-frame-copy out local-count false))
   (out "  double fields[" (plan :width) "];")
   (out "  uint32_t *commit = NULL;")
   (out "  NX_LOOP_ARRAY_TELEMETRY(uint64_t steps = 0;)")
@@ -221,9 +304,11 @@ static inline int nx_loop_array_finite_input(Bender value) {
   (each {:op op :successors edges} (plan :rows)
     (when (= 'jmp op) (put labels (edges 0) true))
     (when (branch-tests op) (put labels (edges 1) true)))
+  (def index-reuses (if reuse-indices? (proof/index-reuses plan) {}))
+  (def proven (if (= "1" (os/getenv "BENDER_WPO_LOOP_FINITE_INDEX")) (indices/proven plan) {}))
   (each row (plan :rows)
     (when (labels (row :pc)) (out "L" (row :pc) ":;"))
-    (emit-row out tag plan row))
+    (emit-row out tag plan row (index-reuses (row :pc)) (proven (row :pc)) local-count visible?))
   (out "refuse:")
   (out "  NX_LOOP_ARRAY_TELEMETRY(++" tag "_fallbacks; ++" tag "_vmexits;)")
   (out "  return BENDER_NATIVE_VM;")
@@ -232,7 +317,7 @@ static inline int nx_loop_array_finite_input(Bender value) {
        tag "_constants, " tag "_mask, "
        (string/join (map string [(length (d :bytecode-words)) (d :slotcount) (d :arity)
                                   (d :min-arity) (d :max-arity) (d :flags) (length (get d :constants []))]) ", ")
-       ", 1, 0, NULL, BENDER_NATIVE_DEFER_PC};"))
+       ", " (if wide? 2 1) ", 0, NULL, BENDER_NATIVE_DEFER_PC};"))
 
 (defn select
   `Reserve entry-only descriptors before generic loop selection. taken names
@@ -266,10 +351,14 @@ static inline int nx_loop_array_finite_input(Bender value) {
   (when-let [ids (get selected :ids)]
     (unless (empty? ids)
       (defn out [& xs] (buffer/push-string cout (string #@xs "\n")))
+      (def reuse-indices? (= "1" (os/getenv "BENDER_WPO_LOOP_INDEX_REUSE")))
+      (def local-frame? (= "1" (os/getenv "BENDER_WPO_LOOP_LOCAL_FRAME")))
+      (def visible? (= "1" (os/getenv "BENDER_WPO_LOOP_POLL_VIEW")))
+      (if visible? (out "#include <bender-native-inline.h>"))
       (out preamble)
       (each id ids
         (def d (get-in defs [id :d]))
-        (emit-one out id d (get-in selected [:plans id]))
+        (emit-one out id d (get-in selected [:plans id]) reuse-indices? local-frame? visible?)
         (print "native-executor " id " " (d :name) " loop-array"))
       (out "#undef NX_LOOP_ARRAY_TELEMETRY")
       (out "#undef NX_LOOP_ARRAY_COUNTER")

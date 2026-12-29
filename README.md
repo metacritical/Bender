@@ -71,8 +71,44 @@ temporary collections. Run `BENDER_WPO_NOTES=1 build/bender build app.ben --wpo`
 to see which operands or joins still require generic VM operations. A
 guarded native path can still specialize those operations at runtime.
 [Function contracts and replay](docs/clj-spec.md#function-contracts-and-replay)
-let you test pure functions against saved inputs. On supported targets,
+let you test functions against saved inputs. [Typed vector fixtures](docs/clj-spec.md#typed-vector-fixtures)
+give the target and reference independent copies of each input. On supported targets,
 `--wpo` can use literal vector and integer Specs to select guarded loop code.
+The [storage comparison](docs/benchmarks.md#guarded-vector-reads-and-table-updates)
+shows where opt-in vector reads and string-key table updates helped. Ordinary
+arrays still won seven of eight N-body comparisons.
+In a [guarded return test](docs/benchmarks.md#guarded-return-predictions),
+a correct double-vector prediction cut two million updates from 93.58 to
+19.26 ms. Returning an ordinary array instead raised the time from 11.06
+to 21.83 ms. A separate [alternate-layout test](docs/benchmarks.md#alternate-receiver-layouts)
+reduced the ordinary-array time from 21.90 to 11.01 ms by selecting
+a matching loop at entry. This experiment remains opt-in.
+With [named Specs](docs/benchmarks.md#layout-selection-with-named-predictions),
+entry dispatch cut ordinary-array updates from 25.67 to 10.39 ms for
+arguments and 21.79 to 11.15 ms for returns. Matching double vectors
+showed no consistent gain.
+[Reusing index checks](docs/benchmarks.md#reusing-checks-and-vector-reads)
+helped short loops, but the long-loop variant still took 10.21 ms
+against ordinary WPO's 7.89 ms.
+In a [follow-up with local slots](docs/benchmarks.md#keeping-loop-slots-in-c-locals),
+the long loop took 7.88 ms versus 8.49 ms for ordinary WPO and 3.98 ms
+for C. This opt-in path publishes the full frame on recovery.
+On a [nested version](docs/benchmarks.md#eliminating-arrays-across-nested-loops),
+eliminating arrays alone slowed long loops from 8.39 to 10.76 ms.
+With local slots the same workload took 7.74 ms, versus 4.29 ms for C.
+On the flat loop, [proving the remaining two indices](docs/benchmarks.md#proving-alternating-indices)
+slowed short batches from 10.87 to 11.09 ms and left long batches at 7.24 ms.
+The [experimental call adapter](docs/benchmarks.md#arithmetic-after-two-vm-calls)
+also regressed: 26.40 ms versus 15.14 ms for the VM. Both stay off by default.
+In a [nested-loop experiment](docs/benchmarks.md#signed-vector-induction),
+checking vector bounds once per inner loop slowed size-10 Fannkuch
+from 539.30 to 603.12 ms. In a separate AI-run comparison, reusing
+the comparison's exact integer endpoints reduced that loop's whole-program
+time from 606.15 to 543.94 ms. Both switches stay off by default.
+On a smaller input (Fannkuch 9), the opt-in ARM64
+[array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
+cut VM time from 410.06 to 383.34 ms. Profile seeding took 382.71 ms.
+Static WPO took 68.08 ms. The combined native run had zero JIT entries.
 For [profile-guided builds](docs/internals/pgo-auto.md#successive-wpo-feedback),
 run a `--production` binary on a training input with `BENDER_WPO_TRAIN_VM=1`,
 then rebuild at the same path to use observed branch and call frequencies.
@@ -222,6 +258,23 @@ and backend support. Compiler/runtime work and measurements cited here
 are AI-authored or AI-run, under the project maintainer's direction.
 
 ## Benchmarks
+
+### VM, JIT and native feedback · 29 December 2026
+
+In an AI-run [held-out comparison](docs/benchmarks.md#vm-and-native-feedback-on-held-out-inputs),
+VM + JIT reduced spectral norm at size 800 from 1,747.86 to 66.92 ms.
+Native WPO took 38.49 ms. VM + JIT was fastest on the float-vector
+update loop at 11.80 ms. Only the separate synthetic control recorded
+both JIT and trained native execution in one process. The loop JIT
+remains opt-in.
+
+### Startup, HTTP, SQLite, local installs and CPU · 29 December 2026
+
+On an M2 Pro, Bender took 2.23 s from source, 1.16 s with native AOT
+and 1.27 s with whole-program optimization for 100 million dependent
+arithmetic steps. The minimal GET handler showed overlapping throughput
+ranges across modes. See the [runtime comparison](docs/benchmarks.md#runtime-comparison)
+for Bun, Deno and Node.js controls, raw measurements and reproduction steps.
 
 ### Stage 1 physical loops · 29 December 2026
 

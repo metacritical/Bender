@@ -9,7 +9,18 @@
 (assert (= 2 (plan :width)))
 (assert (= 2 (count |(= :array $) ((plan :before) (plan :latch)))))
 (assert (proof/verify (disasm wpo-loop-array-double)))
-(each f [wpo-loop-array-escape wpo-loop-array-grow wpo-loop-array-variable
+(assert (not (some |($ :index-slot) (values (plan :accesses)))))
+(def variable-plan (proof/verify (disasm wpo-loop-array-variable)))
+(assert (= 3 (count |($ :index-slot) (values (variable-plan :accesses)))))
+(def flow-plan (proof/verify (disasm wpo-loop-array-index-flow)))
+(assert (= 2 (length (flow-plan :births))))
+(each op ['put 'in]
+  (def row (find |(= op ($ :op)) (flow-plan :rows)))
+  (def access (get-in flow-plan [:accesses (row :pc)]))
+  (assert (= ((row :uses) 1) (access :index-slot)))
+  (assert (= 1 (get-in access [:layout :offset])))
+  (assert (= 4 (get-in access [:layout :width]))))
+(each f [wpo-loop-array-escape wpo-loop-array-grow
          wpo-loop-array-per-iteration
          (fn [n x f]
            (def a @[x])
@@ -29,6 +40,25 @@
           (geti 6 3 0) (puti 3 6 0) (addim 2 2 1) (jmp -8) (ret 1)]}))
 (assert (nil? (proof/verify (disasm ambiguous))))
 
+# Use exact slots to distinguish a read into its own key from a read into
+# an unrelated destination, regardless of compiler register allocation.
+(def reuse-plan
+  (proof/verify
+    (disasm
+      (asm '{:arity 4 :slotcount 11 :bytecode
+             [(push2 1 1) (mkarr 4) (push 1) (mkarr 5) (ldi 6 0)
+              (lt 7 6 0) (jmpno 7 18)
+              (get 8 4 2) (get 9 4 3) (get 10 4 2) (put 4 3 8)
+              (put 5 2 8) (put 4 2 9) (get 2 4 2) (get 10 4 2)
+              (addim 3 3 1) (get 9 4 3)
+              (ltim 7 6 1) (jmpno 7 3) (get 8 4 2) (get 8 4 2)
+              (put 4 2 10) (addim 6 6 1) (jmp -18) (ret 1)]}))))
+(assert reuse-plan)
+# Independent keys reuse PCs 7/8. The narrower receiver at 11 needs its
+# own guard, which can serve wider accesses. The read at 13 and add at 15
+# kill their keys. Neither branch edge can inherit the earlier checks.
+(assert (deep= @{9 7 10 8 12 11 13 11 20 19} (proof/index-reuses reuse-plan)))
+
 (def defs [{:d carry} {:d (disasm wpo-loop-array-carry)}])
 (def selected (loop-array/select defs {} number?))
 (assert (deep= @[0] (selected :ids)))
@@ -36,4 +66,6 @@
 (assert (empty? ((loop-array/select defs {1 true} number?) :ids)))
 
 (fast-cases)
+(index-cases)
+(repeat-cases)
 (recovery-cases)
