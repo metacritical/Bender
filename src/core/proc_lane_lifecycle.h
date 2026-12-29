@@ -263,25 +263,24 @@ static void bender_lane_prepare_pool(BenderFunction *worker, int32_t count, int 
     Bender overflow_msg = bender_wrap_tuple(bender_tuple_n(overflow, 2));
     for (int32_t i = 0; i < count; i++) {
         BenderLaneLaunch *launch = bender_lane_launches[i];
-        BenderChannel *ctl = bender_channel_make_threaded_c(4096);
+        BenderChannel *ctl = bender_channel_make_lane_ctl(4096);
         bender_gcroot(bender_wrap_abstract(ctl));
         launch->ctl = bender_lane_ctls[i] = ctl;
         bender_cc_attach(i, ctl);
         if (affinity) bender_lane_pin_core(i);
         bender_lane_launch_pack(launch, worker, affinity);
     }
-    /* Keep overflow out of the launch tuple as before. Queue it only once
-     * all the worker images have been prepared successfully. */
-    for (int32_t i = 0; i < count; i++) {
-        (void) bender_channel_push(bender_lane_ctls[i], overflow_msg, 0);
-    }
-
     /* The pool owner's dispatcher runs on the owner VM as lane 0. */
-    bender_lane0_ctl = bender_channel_make_threaded_c(4096);
+    bender_lane0_ctl = bender_channel_make_lane_ctl(4096);
     bender_gcroot(bender_wrap_abstract(bender_lane0_ctl));
     Bender args = bender_lane_launch_tuple(bender_lane0_ctl, 0, 0);
     BenderFiber *dispatcher = bender_fiber(worker, 64, 1, &args);
     if (NULL == dispatcher) bender_panic("proc/lane-worker must accept a launch tuple");
+    /* Queue overflow only after all worker images and the owner dispatcher
+     * are ready, before any spawn traffic can reach a ctl. */
+    for (int32_t i = 0; i < count; i++) {
+        (void) bender_channel_push(bender_lane_ctls[i], overflow_msg, 0);
+    }
     bender_schedule(dispatcher, bender_wrap_nil());
 }
 
@@ -330,18 +329,20 @@ static void bender_lane_start_pool(BenderFunction *worker, int32_t count, int af
     }
 }
 
-static void bender_lane_stop_worker(BenderLaneLaunch *launch) {
+static void bender_lane_stop_worker(BenderLaneLaunch *launch, int wait_for_grace) {
 #ifdef BENDER_WINDOWS
-    WaitForSingleObject(launch->thread, BENDER_LANE_STOP_GRACE_SECONDS * 1000);
+    if (wait_for_grace) WaitForSingleObject(launch->thread, BENDER_LANE_STOP_GRACE_SECONDS * 1000);
     bender_proc_mutex_lock(&launch->lock);
     int done = bender_atomic_int_load_sc(&launch->finished);
 #else
-    struct timespec deadline;
-    clock_gettime(CLOCK_REALTIME, &deadline);
-    deadline.tv_sec += BENDER_LANE_STOP_GRACE_SECONDS;
     bender_proc_mutex_lock(&launch->lock);
-    while (!launch->exited) {
-        if (pthread_cond_timedwait(&launch->cond, &launch->lock, &deadline)) break;
+    if (wait_for_grace) {
+        struct timespec deadline;
+        clock_gettime(CLOCK_REALTIME, &deadline);
+        deadline.tv_sec += BENDER_LANE_STOP_GRACE_SECONDS;
+        while (!launch->exited) {
+            if (pthread_cond_timedwait(&launch->cond, &launch->lock, &deadline)) break;
+        }
     }
     int done = launch->exited;
 #endif
@@ -378,13 +379,16 @@ void bender_proc_lanes_stop_all(void) {
     Bender msg = bender_wrap_tuple(bender_tuple_n(&stop, 1));
     /* Append even if a ctl is full: mode 2 never parks the owner. Lane
      * 0's dispatcher exits without waking or killing the owner's procs. */
-    (void) bender_channel_push(bender_lane0_ctl, msg, 2);
+    (void) bender_channel_push_for_shutdown(bender_lane0_ctl, msg);
     for (int32_t i = 0; i < count; i++) {
-        (void) bender_channel_push(bender_lane_ctls[i], msg, 2);
+        (void) bender_channel_push_for_shutdown(bender_lane_ctls[i], msg);
     }
     bender_cc_pool_stop();
+    /* Explicit teardown drives the scheduler to service dependencies on
+     * the owner rather than waiting out each worker's grace first. */
+    int wait_for_grace = !bender_vm_is_deinitializing();
     for (int32_t i = 0; i < count; i++) {
-        bender_lane_stop_worker(bender_lane_launches[i]);
+        bender_lane_stop_worker(bender_lane_launches[i], wait_for_grace);
         bender_pid_sweep_worker_lane(i + 1);
     }
     /* The scheduled lane-0 fiber (or attached inbox) holds its own ctl. */

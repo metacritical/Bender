@@ -290,6 +290,7 @@ struct BenderChannel {
      * (the flag is also cleared lock-free by the drainer before a drain). */
     BenderVM *drain_vm;
     BenderAtomicInt drain_signal;
+    int lane_control;
 #ifdef BENDER_WINDOWS
     CRITICAL_SECTION lock;
 #else
@@ -1263,6 +1264,7 @@ static int bender_chan_unpack(BenderChannel *chan, Bender *x, int is_cleanup) {
 static void bender_chan_init(BenderChannel *chan, int32_t limit, int threaded, int isolated) {
     chan->limit = limit;
     chan->closed = 0;
+    chan->lane_control = 0;
     chan->is_threaded = threaded;
     chan->isolated = isolated;
     chan->proc_alive = 1;
@@ -1667,6 +1669,11 @@ static Bender make_close_result(BenderChannel *channel) {
     return bender_wrap_tuple(bender_tuple_end(tup));
 }
 
+static Bender bender_lane_ctl_stop_message(void) {
+    Bender stop = bender_ckeywordv("stop");
+    return bender_wrap_tuple(bender_tuple_n(&stop, 1));
+}
+
 /* Callback to use for scheduling a fiber from another thread. */
 static void bender_thread_chan_cb(BenderEVGenericMessage msg) {
     uint32_t sched_id = (uint32_t) msg.argi;
@@ -1687,7 +1694,7 @@ static void bender_thread_chan_cb(BenderEVGenericMessage msg) {
         } else if (mode == BENDER_CP_MODE_WRITE) {
             bender_schedule(fiber, bender_wrap_channel(channel));
         } else { /* (mode == BENDER_CP_MODE_CLOSE) */
-            bender_schedule(fiber, bender_wrap_nil());
+            bender_schedule(fiber, bender_truthy(x) ? bender_lane_ctl_stop_message() : bender_wrap_nil());
         }
     } else if (mode != BENDER_CP_MODE_CLOSE) {
         /* Fiber has already been canceled or resumed. */
@@ -1806,16 +1813,10 @@ static void bender_chan_remove_stale(BenderQueue *fq) {
  * leaked claim only over-retains. The zero-drop teardown is deferred
  * to the loop: we may still hold the channel lock here, and freeing
  * under it would hand the unlock a freed mutex. */
-extern void bender_abstract_home_teardown_cb(BenderEVGenericMessage msg);
 static void bender_chan_inflight_release(BenderChannel *channel) {
     if (!bender_chan_is_threaded(channel)) return;
     if (0 == bender_abstract_decref((void *) channel)) {
-        BenderAbstractHead *head = bender_abstract_head(channel);
-        BenderEVGenericMessage msg;
-        memset(&msg, 0, sizeof(msg));
-        msg.argp = (void *) channel;
-        bender_ev_post_internal((BenderVM *) head->home_vm,
-                bender_abstract_home_teardown_cb, msg);
+        bender_abstract_post_home_teardown(channel);
     }
 }
 #define BENDER_CHAN_INFLIGHT_ACQUIRE(chan) \
@@ -1855,13 +1856,14 @@ int bender_channel_drain_pending(BenderChannel *channel) {
     return bender_atomic_int_load_sc(&channel->drain_signal);
 }
 
-static int bender_channel_push_with_lock(BenderChannel *channel, Bender x, int mode) {
+static int bender_channel_push_with_lock(BenderChannel *channel, Bender x, int mode, int allow_closed) {
     BenderChannelPending reader;
     int is_empty;
     BENDER_CHAN_INFLIGHT_ACQUIRE(channel);
     if (channel->closed) {
         bender_chan_unlock(channel);
         BENDER_CHAN_INFLIGHT_DROP(channel);
+        if (allow_closed) return -1;
         bender_panic("cannot write to closed channel");
     }
     /* P3.4: plain (non-packing) channels share by reference, so a
@@ -2100,7 +2102,12 @@ int bender_channel_push(BenderChannel *channel, Bender x, int mode) {
      * the non-isolated fast path. */
     if (bender_chan_foreign_lane(channel)) bender_chan_foreign_lane_panic(channel);
     bender_chan_lock(channel);
-    return bender_channel_push_with_lock(channel, x, mode);
+    return bender_channel_push_with_lock(channel, x, mode, 0);
+}
+
+int bender_channel_push_for_shutdown(BenderChannel *channel, Bender x) {
+    bender_chan_lock(channel);
+    return bender_channel_push_with_lock(channel, x, 2, 1) >= 0;
 }
 
 /* Pop from a channel - returns 1 if item was obtained, 0 otherwise. The item
@@ -2110,9 +2117,12 @@ static int bender_channel_pop_with_lock(BenderChannel *channel, Bender *item, in
     BenderChannelPending writer;
     BENDER_CHAN_INFLIGHT_ACQUIRE(channel);
     if (channel->closed) {
+        /* A closed lane control channel is a terminal dispatcher message.
+         * A closed ordinary channel still reads as nil. */
+        int lane_control = channel->lane_control;
         bender_chan_unlock(channel);
         BENDER_CHAN_INFLIGHT_DROP(channel);
-        *item = bender_wrap_nil();
+        *item = lane_control ? bender_lane_ctl_stop_message() : bender_wrap_nil();
         return 1;
     }
     int is_threaded = bender_chan_is_threaded(channel);
@@ -2363,7 +2373,7 @@ BENDER_CORE_FN(cfun_channel_choice,
                 return make_close_result(chan);
             }
             if (bender_q_count(&chan->items) < chan->limit) {
-                bender_channel_push_with_lock(chan, data[1], 1);
+                bender_channel_push_with_lock(chan, data[1], 1, 0);
                 return make_write_result(chan);
             }
             bender_chan_unlock(chan);
@@ -2399,7 +2409,7 @@ BENDER_CORE_FN(cfun_channel_choice,
                 bender_schedule(bender_vm.root_fiber, make_close_result(chan));
                 break;
             }
-            if (!bender_channel_push_with_lock(chan, data[1], 1)) {
+            if (!bender_channel_push_with_lock(chan, data[1], 1, 0)) {
                 bender_schedule(bender_vm.root_fiber, make_write_result(chan));
                 break;
             }
@@ -2496,6 +2506,12 @@ BenderChannel *bender_channel_make_threaded_c(int32_t limit) {
     return tchan;
 }
 
+BenderChannel *bender_channel_make_lane_ctl(int32_t limit) {
+    BenderChannel *ctl = bender_channel_make_threaded_c(limit);
+    ctl->lane_control = 1;
+    return ctl;
+}
+
 BENDER_CORE_FN(cfun_channel_new_threaded,
               "(ev/thread-chan &opt limit)",
               "Create a threaded channel. A threaded channel is a channel that can be shared between threads and "
@@ -2524,12 +2540,14 @@ BENDER_CORE_FN(cfun_channel_new_isolated,
 BENDER_CORE_FN(cfun_channel_close,
               "(ev/chan-close chan)",
               "Close a channel `chan`. Once closed, causes all pending "
-              "reads and writes to return nil. Returns `chan`.") {
+              "reads and writes to return nil. Closing an internal lane "
+              "control channel also stops its dispatcher. Returns `chan`.") {
     bender_fixarity(argc, 1);
     BenderChannel *channel = bender_getchannel(argv, 0);
     bender_chan_lock(channel);
     if (!channel->closed) {
         channel->closed = 1;
+        if (channel->lane_control) bender_chan_drain_notify(channel);
         BenderChannelPending writer;
         while (!bender_q_pop(&channel->write_pending, &writer, sizeof(writer))) {
             if (writer.thread != &bender_vm) {
@@ -2578,7 +2596,7 @@ BENDER_CORE_FN(cfun_channel_close,
                 msg.argp = channel;
                 msg.tag = BENDER_CP_MODE_CLOSE;
                 msg.argi = (int32_t) reader.sched_id;
-                msg.argj = bender_wrap_nil();
+                msg.argj = bender_wrap_boolean(channel->lane_control && reader.mode == BENDER_CP_MODE_READ);
                 if (vm) {
                     bender_ev_post_internal(vm, bender_thread_chan_cb, msg);
                 }
@@ -2590,7 +2608,8 @@ BENDER_CORE_FN(cfun_channel_close,
                     if (reader.mode == BENDER_CP_MODE_CHOICE_READ) {
                         bender_schedule(reader.fiber, make_close_result(channel));
                     } else {
-                        bender_schedule(reader.fiber, bender_wrap_nil());
+                        bender_schedule(reader.fiber,
+                                channel->lane_control ? bender_lane_ctl_stop_message() : bender_wrap_nil());
                     }
                 }
                 bender_gcunroot(bender_wrap_fiber(reader.fiber));
@@ -3882,13 +3901,19 @@ void bender_loop1_impl(int has_timeout, BenderTimestamp timeout) {
     BenderTimestamp check_by = ts_delta(ts_now(), 0.01);
     if (!has_timeout || timeout > check_by) timeout = check_by;
     bender_ev_poll_backend(1, timeout);
-    bender_proc_lanes_reap_exits();
+    /* In teardown reap between turns, so a fairness poll cannot reap the
+     * last worker and leave that turn waiting on an unrelated listener. */
+    if (!bender_vm_is_deinitializing()) bender_proc_lanes_reap_exits();
 }
 
 void bender_ev_drain_lane_exits(void) {
     bender_proc_lanes_stop_all();
     bender_proc_lanes_reap_exits();
-    while (bender_proc_lanes_exits_pending()) bender_loop1_impl(0, 0);
+    while (bender_proc_lanes_exits_pending()) {
+        BenderFiber *interrupted = bender_loop1_turn(0);
+        if (NULL != interrupted) bender_schedule(interrupted, bender_wrap_nil());
+        bender_proc_lanes_reap_exits();
+    }
 }
 
 /* P2 wake counters (proc/lanes-stats :pipe-writes :wake-signals
@@ -4944,12 +4969,17 @@ BenderEVGenericMessage bender_go_thread_subr(BenderEVGenericMessage args) {
         if (!bender_checktype(fiberv, BENDER_FIBER)) {
             bender_assert(bender_checktype(fiberv, BENDER_FUNCTION), "expected function or fiber");
             BenderFunction *func = bender_unwrap_function(fiberv);
-            /* AI-authored: the caller checked that a multi-arity function has a 0/1 clause. */
-            if (NULL != bender_multi_resolve_entry(func, 1)) func = bender_multi_resolve_entry(func, 1);
-            /* TODO - normal panics here do not seem to work correctly on Wine + Mingw. This needs to be investigated, and while it appears to be related to longjmp behavior
-             * on the platform not working correctly, it is not obvious the issue is. That said, we probably should assert and hard-exit anyway if there is an issue there. */
-            bender_assert(func->def->min_arity >= 0 && func->def->min_arity <= 1, "thread function must accept 0 or 1 arguments");
-            fiber = bender_fiber(func, 64, func->def->min_arity, &value);
+            int32_t argc = 1;
+            if (!(flags & BENDER_THREAD_NODEINIT_FLAG)) {
+                BenderFunction *entry = bender_multi_resolve_entry(func, 1);
+                if (NULL != entry) func = entry;
+                bender_assert(func->def->min_arity >= 0 && func->def->min_arity <= 1,
+                        "thread function must accept 0 or 1 arguments");
+                argc = func->def->min_arity;
+            }
+            /* A lane dispatcher always receives its launch tuple, even if
+             * the function also accepts zero arguments. */
+            fiber = bender_fiber(func, 64, argc, &value);
             bender_assert(fiber != NULL, "bad fiber in thread setup");
             fiber->flags |=
                 BENDER_FIBER_MASK_ERROR |

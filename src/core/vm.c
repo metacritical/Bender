@@ -4953,14 +4953,27 @@ static int bender_auto_workload_publish(const char *pending, const char *complet
 
 static void bender_deinit_impl(int for_exit);
 
+#ifdef BENDER_EV
+static BENDER_THREAD_LOCAL int bender_explicit_deinit;
+
+int bender_vm_is_deinitializing(void) {
+    return bender_explicit_deinit;
+}
+#endif
+
 /* Clear all memory associated with the VM */
 void bender_deinit(void) {
 #ifdef BENDER_EV
+    if (bender_explicit_deinit) return;
+    bender_explicit_deinit = 1;
     /* A reusable VM must stay alive until its lanes have exited. The
      * separate process-exit path must still be able to terminate stragglers. */
     bender_ev_drain_lane_exits();
 #endif
     bender_deinit_impl(0);
+#ifdef BENDER_EV
+    bender_explicit_deinit = 0;
+#endif
 }
 
 /* AI-authored process-exit teardown (see bender.h). BENDER_FULL_TEARDOWN
