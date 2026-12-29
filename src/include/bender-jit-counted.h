@@ -16,14 +16,16 @@ enum {
     AJ_COUNTED_SITES = 16, AJ_COUNTED_CODE = 2 * AJ_COUNTED_SLOTS + 21 * AJ_OPS + 80
 };
 typedef unsigned (*AJCountedBody)(Bender *, unsigned, const BenderNativePollView *, void *, unsigned);
-typedef enum { AJ_LOOP_REDUCTION, AJ_LOOP_SCALAR, AJ_LOOP_FILL, AJ_LOOP_VECTOR_UPDATE } AJLoopKind;
+typedef enum {
+    AJ_LOOP_REDUCTION, AJ_LOOP_SCALAR, AJ_LOOP_FILL, AJ_LOOP_VECTOR_UPDATE, AJ_LOOP_ARRAY_COPY
+} AJLoopKind;
 
 typedef struct {
     uint32_t words[AJ_OPS + 1];
     uint64_t inputs;
     uint32_t hash;
     unsigned distance, slots, counter, bound, condition, sum, receiver, stride, calls;
-    unsigned load, updated, index;
+    unsigned load, updated, index, source;
     int refused;
     AJCountedBody run;
 } AJCountedPlan;
@@ -221,12 +223,14 @@ static unsigned aj_counted_trips(const AJCountedPlan *plan, const Bender *frame)
 #include <bender-jit-scalar-loop.h>
 #include <bender-jit-fill-loop.h>
 #include <bender-jit-vector-update.h>
+#include <bender-jit-array-copy.h>
 
-static unsigned aj_loop_trips(const AJCountedPlan *p, const Bender *frame, AJLoopKind kind,
+static unsigned aj_loop_trips(const AJCountedPlan *p, Bender *frame, AJLoopKind kind,
                               void **data, unsigned *format) {
     if (kind == AJ_LOOP_SCALAR) return aj_scalar_guard(p, frame) ? AJ_COUNTED_BATCH : 0;
     if (kind == AJ_LOOP_FILL) return aj_fill_trips(p, frame, data, format);
     if (kind == AJ_LOOP_VECTOR_UPDATE) return aj_vector_update_trips(p, frame, data, format);
+    if (kind == AJ_LOOP_ARRAY_COPY) return aj_array_copy_trips(p, frame, *data);
     return aj_counted_trips(p, frame);
 }
 
@@ -247,12 +251,12 @@ static int aj_read_bound(Bender *frame, uint32_t word, Bender *bound) {
 }
 
 static __attribute__((noinline)) int aj_counted_prepare(const uint32_t *w, unsigned n, unsigned slots,
-        Bender *frame, unsigned id, uint32_t hash, AJLoopKind kind, Bender *bound) {
+        Bender *frame, unsigned id, uint32_t hash, AJLoopKind kind, void *data) {
     if (AJ_READ(aj_blocked)) return 0;
     AJCountedPlan *p = aj_counted_warm + id;
     uint32_t code[AJ_COUNTED_CODE];
     static int (*const encode[])(AJCountedPlan *, const uint32_t *, uint32_t *) = {
-        aj_counted_encode, aj_scalar_encode, aj_fill_encode, aj_vector_update_encode
+        aj_counted_encode, aj_scalar_encode, aj_fill_encode, aj_vector_update_encode, aj_array_copy_encode
     };
     int words = 0;
     if (!aj_counted_match(p, w, n, slots, hash)) {
@@ -262,12 +266,11 @@ static __attribute__((noinline)) int aj_counted_prepare(const uint32_t *w, unsig
         p->refused = !words;
     }
     /* Reject unsupported shapes before walking the defining frame chain. */
-    if (p->refused || (bound && !aj_read_bound(frame, w[0], bound))) return 0;
-    void *data;
+    if (p->refused || (kind == AJ_LOOP_SCALAR && data && !aj_read_bound(frame, w[0], data))) return 0;
     unsigned format;
     /* No executable allocation when the linked VM cannot provide polls. */
-    if (kind == AJ_LOOP_VECTOR_UPDATE || (w[0] & 255u) == JOP_LOAD_UPVALUE) {
-        BenderNativePollView view;
+    if (kind == AJ_LOOP_ARRAY_COPY || kind == AJ_LOOP_VECTOR_UPDATE || (w[0] & 255u) == JOP_LOAD_UPVALUE) {
+        BenderNativePollView view = {0};
         if (!bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION, sizeof view, &view)) return 0;
     }
     if (!aj_loop_trips(p, frame, kind, &data, &format) ||
@@ -290,9 +293,8 @@ static __attribute__((noinline)) int aj_counted_prepare(const uint32_t *w, unsig
 }
 
 static __attribute__((noinline)) int aj_counted_run(const uint32_t *w, unsigned n, unsigned slots,
-                                                     Bender *frame, AJLoopKind kind) {
+                                                     Bender *frame, AJLoopKind kind, void *data) {
     Bender captured;
-    void *data = NULL;
     if (kind == AJ_LOOP_SCALAR && (w[0] & 255u) == JOP_LOAD_UPVALUE) {
         /* The batch cannot call or yield with the snapshot live. It returns
          * to the VM at a latch that must poll or at the original side branch. */
@@ -308,7 +310,7 @@ static __attribute__((noinline)) int aj_counted_run(const uint32_t *w, unsigned 
             if (!aj_counted_prepare(w, n, slots, frame, id, hash, kind, data)) return 0;
         } else if (phase != AJ_READY || !aj_counted_match(aj_counted_plans + id, w, n, slots, hash)) {
             continue;
-        } else if (data && !aj_read_bound(frame, w[0], &captured)) {
+        } else if (kind == AJ_LOOP_SCALAR && data && !aj_read_bound(frame, w[0], &captured)) {
             return 0;
         }
         p = aj_counted_plans + id;
@@ -316,11 +318,28 @@ static __attribute__((noinline)) int aj_counted_run(const uint32_t *w, unsigned 
     }
     if (!p) return 0;
     unsigned format = 0;
-    BenderNativePollView view;
+    BenderNativePollView view = {0};
     unsigned trips = aj_loop_trips(p, frame, kind, &data, &format);
     if (!trips || !bender_native_poll_view(BENDER_NATIVE_POLL_VIEW_VERSION, sizeof view, &view)) return 0;
     if (kind == AJ_LOOP_VECTOR_UPDATE && !bender_native_poll_room_visible(&view, 0)) return 0;
+    if (kind == AJ_LOOP_ARRAY_COPY) {
+        AJArrayCopyData *copy = data;
+        BenderFiber *fiber = copy->fiber;
+        AJ_ARRAY_COPY_TEST_HOOK(w, fiber, frame, trips);
+        if (fiber->stack_overflowed || !view.auto_suspend || !view.quantum || !view.remaining ||
+            (*view.quantum && *view.remaining <= 0)) return 0;
+    }
     unsigned result = p->run(frame, trips, &view, data, format);
+    if (kind == AJ_LOOP_ARRAY_COPY) {
+        unsigned completed = trips - (result >> 8), interrupted = result & 255u;
+        if (completed && aj_reporting) {
+            aj_note_entry();
+            aj_record_seeded(p->calls);
+            AJ_COUNT(aj_array_copy_entries);
+            __atomic_fetch_add(&aj_array_copy_iterations, completed, __ATOMIC_RELAXED);
+        }
+        return interrupted ? -(int)interrupted : (int)n;
+    }
     if (aj_reporting) aj_record_seeded(p->calls);
     if (kind == AJ_LOOP_SCALAR) {
         if (aj_reporting) {
@@ -356,7 +375,15 @@ static inline int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots,
      * prerequisites here; a candidate still needs the full shape and proof. */
     if (head == JOP_LESS_THAN) {
         if (n == 5 && (w[3] & 255u) == JOP_PUT) {
-            /* A copy loop also reaches the fill opcode screen. */
+            if ((w[2] & 255u) == JOP_CALL_1) {
+                if (!aj_array_copy_enabled || !aj_counted_head_exit(w, n) ||
+                    !aj_counted_latch(w, n) || !aj_counted_unit_step(w, n)) return 0;
+                AJArrayCopyData copy = {
+                    .call_pc = w + AJ_COPY_CALL_PC, .put_pc = w + AJ_COPY_PUT_PC,
+                    .truth = bender_wrap_true()
+                };
+                return aj_counted_run(w, n, slots, frame, AJ_LOOP_ARRAY_COPY, &copy);
+            }
             if ((w[2] & 255u) != JOP_LOAD_INTEGER) return 0;
             kind = AJ_LOOP_FILL;
         } else if (n == AJ_VECTOR_UPDATE_DISTANCE && aj_vector_update_enabled &&
@@ -376,6 +403,7 @@ static inline int aj_counted_loop(const uint32_t *w, unsigned n, unsigned slots,
         }
         kind = AJ_LOOP_SCALAR;
     }
-    return aj_counted_latch(w, n) ? aj_counted_run(w, n, slots, frame, kind) : 0;
+    return aj_counted_latch(w, n) ? aj_counted_run(w, n, slots, frame, kind, NULL) : 0;
 }
+#undef AJ_ARRAY_COPY_TEST_HOOK
 #endif

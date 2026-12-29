@@ -2,6 +2,8 @@
  * after its VM poll. No PC translation table or secondary IR. */
 #ifndef BENDER_JIT_LOOP_H
 #define BENDER_JIT_LOOP_H
+/* Return 0 to refuse, a positive advance to redispatch, or (on the macOS
+ * counted path) a negative offset for an original poll that already tripped. */
 BENDER_API void bender_auto_jit_bind_loop(int (*)(BenderFuncDef *, Bender *),
                                          int (*)(const uint32_t *, unsigned, unsigned, Bender *));
 static uint64_t aj_loop_entries, aj_loop_ops;
@@ -65,6 +67,10 @@ static void aj_loop_report(void) {
         fprintf(stderr, "direct-vector-update: entries=%llu iterations=%llu\n",
                 (unsigned long long)AJ_READ(aj_vector_update_entries),
                 (unsigned long long)AJ_READ(aj_vector_update_iterations));
+    if (aj_array_copy_enabled)
+        fprintf(stderr, "direct-copy: entries=%llu iterations=%llu\n",
+                (unsigned long long)AJ_READ(aj_array_copy_entries),
+                (unsigned long long)AJ_READ(aj_array_copy_iterations));
 #endif
 }
 static __attribute__((noinline)) int aj_prepare_loop(const uint32_t *target, unsigned distance,

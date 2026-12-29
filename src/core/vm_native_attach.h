@@ -242,9 +242,11 @@ static inline int bj_leaf_head(uint32_t op) {
 #if defined(__APPLE__) && defined(BENDER_DIRECT_ARM64) && defined(__clang__)
 #define BJ_MIN_LOOP_DELTA (-4)
 extern volatile BenderAtomicInt bender_jit_capture_bound_enabled;
+extern volatile BenderAtomicInt bender_jit_array_copy_enabled;
 
 static inline int bj_fill_head(const uint32_t *target, int32_t delta) {
-    return delta == -5 && (target[0] & 255u) == JOP_LESS_THAN && (target[3] & 255u) == JOP_PUT;
+    return delta == -5 && (target[0] & 255u) == JOP_LESS_THAN &&
+           (target[2] & 255u) == JOP_LOAD_INTEGER && (target[3] & 255u) == JOP_PUT;
 }
 
 static inline int bj_vector_update_head(const uint32_t *target, int32_t delta) {
@@ -282,6 +284,9 @@ static inline int bj_counted_head(const uint32_t *target, int32_t delta) {
         return 1;
 #endif
     }
+    if (delta == -5 && op == JOP_LESS_THAN &&
+        (target[2] & 255u) == JOP_CALL_1 && (target[3] & 255u) == JOP_PUT)
+        return bender_atomic_load_relaxed(&bender_jit_array_copy_enabled) != 0;
     unsigned last = target[-delta - 1] & 255u;
     if (op != JOP_LESS_THAN)
         return last == JOP_ADD_IMMEDIATE || last == JOP_SUBTRACT_IMMEDIATE ||
@@ -295,11 +300,20 @@ static inline int bj_counted_head(const uint32_t *target, int32_t delta) {
         return bender_atomic_load_relaxed(&bender_jit_indexed_enabled) != 0;
     return bj_reduction_word(target[2]) && bj_reduction_word(target[4]);
 }
+/* A negative advance identifies a poll that already tripped in the batch.
+ * Commit and process the first unexecuted original operation in run_vm. */
+#define vm_jit_loop_poll_exit(advance) do { \
+    if ((advance) < 0) { \
+        pc -= (advance); \
+        vm_qrefill_or_suspend(); \
+    } \
+} while (0)
 #else
 #define BJ_MIN_LOOP_DELTA (-16)
 #define bj_counted_head(target, delta) 0
 #define bj_fill_head(target, delta) 0
 #define bj_vector_update_head(target, delta) 0
+#define vm_jit_loop_poll_exit(advance) ((void)0)
 #endif
 #define vm_jump_to(offset) do { \
     int32_t delta_ = (offset); \
@@ -312,6 +326,7 @@ static inline int bj_counted_head(const uint32_t *target, int32_t delta) {
         ((delta_ <= -16 && (unsigned)func->def->slotcount <= BJ_ARITHMETIC_SLOTS && bj_leaf_head(*pc)) || \
          ((unsigned)func->def->slotcount <= 64 && bj_counted_head(pc, delta_)))) { \
         int advance_ = bender_vm.auto_jit_loop(pc, (unsigned)-delta_, (unsigned)func->def->slotcount, stack); \
+        vm_jit_loop_poll_exit(advance_); \
         /* PUT and PUT_INDEX commit their own PC even without collection. */ \
         if (advance_ && bj_fill_head(pc, delta_)) bender_stack_frame(stack)->pc = pc + 3; \
         if (advance_ && bj_vector_update_head(pc, delta_)) bender_stack_frame(stack)->pc = pc + 4; \
