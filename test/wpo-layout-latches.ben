@@ -23,3 +23,20 @@
           (gte 12 7 0) (jmpno 12 :head)
           (geti 8 3 0) (geti 12 5 0) (add 8 8 12)
           (geti 12 6 1) (add 8 8 12) (ret 8)]}))
+
+# The outer header resets the inner counter; the inner latch jumps past that
+# reset. Both cycles update virtual fields through one alias and read through
+# the other. Keep the same two birth widths and parked-frame scratch slots.
+(def nested
+  (asm '{:name "wpo-layout-latches-nested" :arity 3 :slotcount 13 :bytecode
+         [(ldi 7 0) (push 1) (mkarr 3) (movn 4 3)
+          (push2 1 1) (mkarr 5) (movn 6 5)
+          :outer
+          (ldi 8 0)
+          :inner
+          (geti 12 4 0) (addim 12 12 2) (puti 3 12 0) (addim 8 8 1)
+          (lt 12 8 2) (jmpif 12 :inner)
+          (geti 12 6 0) (addim 12 12 3) (puti 5 12 0) (addim 7 7 1)
+          (gte 12 7 0) (jmpno 12 :outer)
+          (geti 8 4 0) (geti 12 6 0) (add 8 8 12)
+          (geti 12 5 1) (add 8 8 12) (ret 8)]}))

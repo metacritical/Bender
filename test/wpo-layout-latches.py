@@ -3,6 +3,7 @@
 Run `python3 -B test/wpo-layout-latches.py` from a checkout built with native
 executors on a POSIX host with a C compiler. The parked-frame checks require
 interpreter interrupts. An optional directory argument retains the artifacts.
+The nested loop is linked only when both loop-array switches are enabled.
 WPO_MACHINE_BUILD, BENDER_BIN, CC and WPO_LOOP_ARRAY_CLIBS can override the
 build directory, CLI, compiler and probe link libraries respectively.
 """
@@ -43,26 +44,29 @@ def check(work):
     # channel, where the module has already evaluated its asm forms.
     (work / "latch-cases.ben").symlink_to(ROOT / "test/wpo-layout-latches.ben")
     main = work / "main.ben"
-    main.write_text("(import ./latch-cases :as fixture)\n(tuple fixture/single fixture/multiple)\n")
+    main.write_text("(import ./latch-cases :as fixture)\n"
+                    "(tuple fixture/single fixture/multiple fixture/nested)\n")
     bender = os.environ.get("BENDER_BIN", BUILD / "bender")
     compiler = shlex.split(os.environ.get("CC", "cc"))
     libs = shlex.split(os.environ.get("WPO_LOOP_ARRAY_CLIBS", "-lm -ldl -lpthread"))
-    results = []
-    for mode, local_frame, view in (("write-through", "0", "0"), ("local-frame", "1", "0"),
-                                    ("view", "0", "1"), ("local-view", "1", "1")):
+
+    def build(mode, expected, **settings):
         lane = work / mode
         lane.mkdir()
         output = run(bender, "build", main, "--production", "--no-pgo", "--no-incremental",
-                     "--no-jit", "-o", lane / "image", BENDER_WPO_LOOP_LOCAL_FRAME=local_frame,
-                     BENDER_WPO_LOOP_POLL_VIEW=view)
+                     "--no-jit", "-o", lane / "image", **settings)
         selected = re.findall(r"^native-executor (\d+) wpo-layout-latches-(\S+) loop-array$",
                               output, re.M)
         ids = {name: ident for ident, name in selected}
-        if len(selected) != 2 or set(ids) != {"single", "multiple"}:
-            raise RuntimeError(f"Expected both fixtures to be admitted in {mode}:\n{output}")
+        if len(selected) != len(expected) or set(ids) != expected:
+            raise RuntimeError(f"Expected loop-array fixtures {sorted(expected)} in {mode}:\n{output}")
+        return lane, ids
+
+    def linked_probe(lane, ids, local_frame, view):
         source = (lane / "image-native/native.c").read_text()
-        assert source.count("/* WPO loop array local frame */") == 2 * int(local_frame)
-        assert source.count("bender_native_view_poll(&loop_view)") == 3 * int(view)
+        assert source.count("/* WPO loop array local frame */") == len(ids) * int(local_frame)
+        latches = 5 if "nested" in ids else 3
+        assert source.count("bender_native_view_poll(&loop_view)") == latches * int(view)
 
         probe = lane / "probe"
         macros = [f"-D{name.upper()}_{member.upper()}=nx_{ident}_{member}"
@@ -72,9 +76,23 @@ def check(work):
             "-iquote", ROOT / "src/core", "-I", lane / "image-native", "-DBENDER_NATIVE_TELEMETRY=1",
             *macros, "-DTEST_POLL_VIEW=" + view, ROOT / "test/wpo-layout-latches.c",
             BUILD / "libbender.a", *libs, "-o", probe)
-        results.append(run(probe, BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1"))
+        output = run(probe, BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1")
         if view == "1":
-            results.append(run(probe, "reject", BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1"))
+            rejected = run(probe, "reject", BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1")
+            assert rejected == output
+        return output
+
+    single_header = {"single", "multiple"}
+    lane, ids = build("multi-header-unset", single_header)
+    results = [linked_probe(lane, ids, "0", "0")]
+    build("multi-header-disabled", single_header, BENDER_WPO_LOOP_MULTI_HEADER="0")
+    build("loop-array-disabled", set(), BENDER_WPO_LOOP_ARRAY="0", BENDER_WPO_LOOP_MULTI_HEADER="1")
+
+    for mode, local_frame, view in (("write-through", "0", "0"), ("local-frame", "1", "0"),
+                                    ("view", "0", "1"), ("local-view", "1", "1")):
+        lane, ids = build(mode, single_header | {"nested"}, BENDER_WPO_LOOP_MULTI_HEADER="1",
+                          BENDER_WPO_LOOP_LOCAL_FRAME=local_frame, BENDER_WPO_LOOP_POLL_VIEW=view)
+        results.append(linked_probe(lane, ids, local_frame, view))
     assert len(set(results)) == 1
     print(results[0], end="")
 
