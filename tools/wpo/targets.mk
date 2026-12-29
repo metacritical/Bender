@@ -58,6 +58,9 @@ WPO_TOOLS+=tools/wpo/early-machine.ben tools/wpo/early-machine-contract.ben tool
 WPO_TOOLS+=tools/wpo/physical-cfg.ben
 WPO_TOOLS+=tools/wpo/early-machine-region.ben
 WPO_TOOLS+=tools/wpo/early-machine-entry.ben tools/wpo/early-machine-c.ben tools/wpo/early-machine-c-check.ben
+WPO_TOOLS+=tools/wpo/early-machine-tail.ben tools/wpo/early-machine-tail-entry.ben
+WPO_TOOLS+=tools/wpo/physical-arm64.ben tools/wpo/physical-arm64-asm.ben
+WPO_TOOLS+=tools/wpo/loop-array.ben tools/wpo/loop-array-proof.ben tools/wpo/inline-feedback.ben
 WPO_TOOLS+=tools/wpo/early-profile-weights.ben tools/wpo/early-pc-weights.ben
 WPO_TOOLS+=tools/wpo/early-lifetime.ben tools/wpo/early-lifetime-cfg.ben
 WPO_TOOLS+=tools/wpo/recursive-components.ben
@@ -150,6 +153,23 @@ test-wpo-machine-c: $(NATIVE_TEST_RUNTIME)
 	  $(BENDER_TARGET) --no-jit test/suite-wpo-machine-emission.ben
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_MACHINE_EXPECT_LIVE=1 \
 	  $(BENDER_TARGET) --no-jit test/suite-wpo-machine-entry.ben
+	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_MACHINE_EXPECT_LIVE=1 \
+	  BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-tail.ben
+	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NATIVE_FORCE_DEOPT=1 \
+	  $(BENDER_TARGET) --no-jit test/suite-wpo-machine-tail.ben
+
+.PHONY: test-wpo-physical-arm64 test-wpo-loop-array test-wpo-inline-feedback
+test-wpo-physical-arm64: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	$(BENDER_TARGET) -e '(assert (= :aarch64 (os/arch)) "requires AArch64")'
+	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" CC='$(HOSTCC)' \
+	  $(BENDER_TARGET) --no-jit test/suite-wpo-physical-arm64.ben
+
+test-wpo-loop-array: $(NATIVE_TEST_RUNTIME)
+	CC='$(HOSTCC)' WPO_LOOP_ARRAY_CLIBS='$(CLIBS)' sh test/wpo-loop-array.sh
+
+test-wpo-inline-feedback: $(NATIVE_TEST_RUNTIME)
+	CC='$(HOSTCC)' sh test/wpo-inline-feedback.sh
 
 .PHONY: test-wpo-early-live test-wpo-early-tier
 test-wpo-early-live: $(NATIVE_TEST_RUNTIME)

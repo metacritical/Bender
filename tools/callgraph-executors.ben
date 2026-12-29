@@ -207,6 +207,22 @@
   # aliases, so leave those wrappers to the existing tier.
   (def ffi-alias-names @{})
   (each a ffi-aliases (put ffi-alias-names (a :bender) true))
+  (def loop-array
+    (if (if full-tier (= "1" (os/getenv "BENDER_WPO_LOOP_ARRAY")) false)
+      (array-region-module "wpo/loop-array.ben")))
+  (def loop-array-selection
+    (if loop-array
+      (do
+        (def blocked @{})
+        (var li 0)
+        (while (< li (length defs))
+          (def lnm (string (get-in defs [li :d :name] "")))
+          (if (if (get claimed li) true
+                (if (get recursive-ok li) true
+                  (if (get ffi-alias-names lnm) true (get native-direct-names lnm))))
+            (put blocked li true))
+          (++ li))
+        (((loop-array 'select) :value) defs blocked loop-executor/primitive-constant?))))
   (when (if full-tier true regions)
     (each id (range (length defs))
       (def d ((get defs id) :d))
@@ -226,8 +242,9 @@
       (def fill-covered (if fill (((fill 'candidate?) :value) d) false))
       (def fusion-covered (if format-fusion (((format-fusion 'candidate?) :value) d) false))
       (def covered (if full-tier true (if fill-covered true fusion-covered)))
-      (def picked (if covered true (if part true (if (empty? (((regions 'heads) :value) d))
+      (def picked-base (if covered true (if part true (if (empty? (((regions 'heads) :value) d))
                      (if affine-eligible true (if clip (((clip 'candidate?) :value) d) false)) true))))
+      (def picked (if (get-in loop-array-selection [:claims id]) false picked-base))
       (def loop-eligible (if part true (if picked (loop-executor/eligible? d) false)))
       (def leaf-eligible (and (not loop-eligible)
                               (not (get ffi-alias-names (d :name)))
@@ -591,6 +608,13 @@
   # light-frame tier, selected after every other plan so it never competes
   # for a definition that already has a descriptor. No profile counts.
   (def light-taken @{})
+  (if loop-array
+    (do
+      (def ids (keys (loop-array-selection :claims)))
+      (var li 0)
+      (while (< li (length ids))
+        (put light-taken (ids li) true)
+        (++ li))))
   (each id executors (put light-taken id true))
   (each id (keys (or claimed {})) (put light-taken id true))
   # The generated recursive executors (native-recursive) keep their definitions.
@@ -769,6 +793,10 @@
   (timing/finish timings stage-start "executor-emit" (- (length executors) (length light-set)))
   (set stage-start (timing/start timings))
   (if (empty? scalar-ids) nil (array/concat executors scalar-ids))
+  (if loop-array
+    (do
+      (((loop-array 'emit) :value) cout defs loop-array-selection)
+      (array/concat executors (loop-array-selection :ids))))
   (when private-env
     (buffer/push-string cout "static void nx_private_register_all(void) {\n")
     (each id executors
