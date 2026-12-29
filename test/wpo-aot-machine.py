@@ -83,15 +83,18 @@ def check(base):
                     (generated / "native-executors.txt").read_text().splitlines())
     ident = int(manifest["divide-down"])
     libs = shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -lpthread -ldl"))
-    for override in (0, 1):
-        probe = base / f"probe-{override}"
+    def linked_probe(source, name, *defines):
+        probe = base / name
         run("clang", "-std=c99", "-O3", "-fno-trapping-math", "-ffp-contract=off",
             "-UNDEBUG", "-I", ROOT / "build", "-I", ROOT / "src/include",
             "-I", ROOT / "src/conf", "-iquote", ROOT / "src/core", "-I", generated,
-            f"-DCODE=nx_{ident}_code", f"-DBODY=nx_machine_{ident}",
-            f"-DOVERRIDE={override}", ROOT / "test/wpo-aot-machine-guards.c",
+            *defines, ROOT / "test" / source,
             ROOT / "build/libbender.a", *libs, "-o", probe)
         print(run(probe, BENDER_NO_PROFILE="1").stdout.decode().strip())
+
+    for override in (0, 1):
+        linked_probe("wpo-aot-machine-guards.c", f"probe-{override}",
+                     f"-DCODE=nx_{ident}_code", f"-DBODY=nx_machine_{ident}", f"-DOVERRIDE={override}")
     print("Stage 1 AOT machine: matched VM feedback, byte identity and recovery passed")
     mixed = ROOT / "test/fixtures/wpo-aot-regions.ben"
     expected = run(COMPILER, "--no-jit", mixed, BENDER_NO_PROFILE="1").stdout
@@ -116,6 +119,9 @@ def check(base):
             else:
                 assert counts == {4: (0, 32), 8: (0, 32)}, counts
             print("interior spans", enabled, "force", force, counts)
+    manifest = dict(line.split(" ", 1)[::-1] for line in
+                    (generated / "native-executors.txt").read_text().splitlines())
+    linked_probe("wpo-aot-span-guards.c", "probe-span", f"-DCODE=nx_{int(manifest['update'])}_code")
 
 
 if __name__ == "__main__":
