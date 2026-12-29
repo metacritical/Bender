@@ -64,6 +64,21 @@ def check(base):
         assert run(exe, "held", BENDER_NO_PROFILE="1", BENDER_GC_VERIFY="1",
                    BENDER_HEAP_VERIFY="1") == oracle("held")
         print(mode, "held-out hits/misses/ordinary byte reads:", hits, misses, byte_reads)
+    # Both extrema must have exact support. Intermediate lengths and an
+    # index valid only at the longer length go through the original ladder.
+    for mode in ("vary", "resize", "three"):
+        assert run(exe, mode, BENDER_WPO_TRAIN_VM="1") == oracle(mode)
+        build(0 if mode == "three" else 4, BENDER_NATIVE_TWO_LENGTH_READ="1")
+        if mode == "three":
+            assert profile(mode) == (0, 0, 4500)
+        else:
+            assert profile(mode) == (3000, 0, 0)
+            assert profile("bounds") == ((26, 19, 15) if mode == "vary" else (0, 45, 41))
+            assert run(exe, "bounds", BENDER_NO_PROFILE="1", BENDER_NATIVE_FORCE_DEOPT="1",
+                       BENDER_NATIVE_NO_CONTINUATION="1") == oracle("bounds")
+            assert run(exe, mode, BENDER_NO_PROFILE="1", BENDER_GC_VERIFY="1",
+                       BENDER_HEAP_VERIFY="1") == oracle(mode)
+            build(0, BENDER_NATIVE_TWO_LENGTH_READ="1", BENDER_NATIVE_TRAINED_READ="0")
     build(0, BENDER_NATIVE_BYTE_READ="0", BENDER_NATIVE_TRAINED_READ="0")
     assert profile("held") == (0, 0, 0)
 

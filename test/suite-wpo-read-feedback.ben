@@ -35,4 +35,32 @@
 (assert (nil? (ranked hot {:words stale})))
 (def all-rows (map (fn [pc hits] [pc hits 8 8]) pcs [91 100 100 93 99 92]))
 (assert (deep= (sort (keys ((ranked all-rows) :reads))) (array/slice pcs 1 5)))
+(def option "BENDER_NATIVE_TWO_LENGTH_READ")
+(def previous (os/getenv option))
+(defn dual [rows &opt changes]
+  (ranked [[pc0 200 3 7]] (merge {:length-distribution rows} (or changes {}))))
+(def bins [[pc0 80 120]])
+(os/setenv option "0")
+(assert (empty? ((dual bins) :reads)))
+(os/setenv option "1")
+(assert (= {:type :string :attempts 200 :length 7 :alternate-length 3}
+           (get-in (dual bins) [:reads pc0])))
+(assert (= 3 (get-in (dual [[pc0 100 100]]) [:reads pc0 :length])))
+(assert (empty? ((dual bins {:training :mixed}) :reads)))
+(assert (empty? ((dual bins {:receivers multi}) :reads)))
+(assert (nil? (dual bins {:words stale})))
+(each rows [[] [[pc0 :open]] [[pc0 63 137]] [[pc0 137 63]]]
+  (assert (empty? ((dual rows) :reads))))
+(each rows [[[pc0 101 100]] [[pc0 199 0]] [[pc0 200 0]] [[pc0 -1 201]]
+            [[pc0 63.5 136.5]] [[pc0 100]] [[pc0 :open 1]] [[n :open]]
+            [[pc0 :open] [pc0 100 100]] [[(pcs 1) :open] [pc0 :open]]
+            [[(pcs 1) 100 100]]]
+  (assert (not (first (protect (dual rows))))))
+(assert (empty? ((ranked [] {:length-distribution [[pc0 :open]]}) :reads)))
+(assert (nil? (ranked [] {:length-distribution [[(dec n) :open]] :receivers bogus})))
+(assert (empty? ((ranked [[(pcs 3) 200 1 3]]
+                         {:length-distribution [[(pcs 3) 100 100]]}) :reads)))
+(assert (= (get-in (ranked hot) [:reads pc0])
+           (get-in (ranked hot {:length-distribution [[pc0 64 0]]}) [:reads pc0])))
+(os/setenv option previous)
 (end-suite)
