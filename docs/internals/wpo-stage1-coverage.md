@@ -52,6 +52,9 @@ eight timing pairs. Reusing the comparison's integer endpoints at
 `41e315a7c` won all eight pairs against that nested implementation.
 Neither run establishes a general benefit from nested induction.
 These experiments remain opt-in.
+The [nested array benchmark](../benchmarks.md#eliminating-arrays-across-nested-loops)
+eliminated two allocations per call across two backedges. The proof
+requires preheader births and unambiguous aliases at each recovery PC.
 
 The [controlled local-slot comparison](../benchmarks.md#keeping-loop-slots-in-c-locals)
 at `507d264e5` measured faster execution with up to 64 local slots in

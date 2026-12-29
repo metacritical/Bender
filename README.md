@@ -92,6 +92,9 @@ against ordinary WPO's 7.89 ms.
 In a [follow-up with local slots](docs/benchmarks.md#keeping-loop-slots-in-c-locals),
 the long loop took 7.88 ms versus 8.49 ms for ordinary WPO and 3.98 ms
 for C. This opt-in path publishes the full frame on recovery.
+On a [nested version](docs/benchmarks.md#eliminating-arrays-across-nested-loops),
+eliminating arrays alone slowed long loops from 8.39 to 10.76 ms.
+With local slots the same workload took 7.74 ms, versus 4.29 ms for C.
 In a [nested-loop experiment](docs/benchmarks.md#signed-vector-induction),
 checking vector bounds once per inner loop slowed size-10 Fannkuch
 from 539.30 to 603.12 ms. In a separate AI-run comparison, reusing

@@ -677,6 +677,43 @@ to the runtime helper only on refusal. Separate LLDB runs of both sizes
 stopped there with `w27 = 1`, confirming the inline path was selected.
 Debugger runs are excluded from the [384 timings](../bench/results/wpo-inline-poll-34991176e.csv).
 
+## Eliminating arrays across nested loops
+
+The AI-run macOS ARM64 comparison at `03a7660ae` grouped alternating
+index updates into inner loops of up to four iterations. Each timed
+batch did 524,288 updates after warmup. These are medians over 48
+balanced blocks, excluding build time and process startup.
+
+| Calls × updates per call | Single-header baseline (ms) | Multiple headers (ms) | Multiple headers and local slots (ms) | Strict C (ms) |
+|---|---:|---:|---:|---:|
+| 65,536 × 8 | 17.2740 | 14.6670 | 11.8985 | 1.7810 |
+| 1,024 × 512 | 8.3870 | 10.7565 | 7.7355 | 4.2915 |
+
+All Bender builds enabled index reuse and loop-array elimination.
+The baseline left this nested function to the ordinary executor.
+Multiple headers alone won 47/48 short pairs and lost all 48 long
+pairs. Adding local slots beat both other Bender builds in 47/48
+short and 48/48 long pairs. The one-minute host load average was
+10.35 before and 9.22 after the run. Both changes remain opt-in.
+
+Separate probes confirmed matching output bits with the VM and C,
+including each possible partial group. Both optimized builds generated
+polls at PCs 18 and 52, eliminated 512 short and eight long allocations
+and recorded zero kernel exits to the VM. They counted 83,456 short
+and 77,408 long native operations each. The baseline recorded 256 and
+four exits respectively. These counts describe the smaller probes.
+
+[Download all 384 timings](../bench/results/wpo-multi-header-03a7660ae.csv).
+Reproduce with Apple Clang and Python 3 at that revision:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-loop-array
+make NATIVE_EXECUTORS=1 bench-wpo-layout ARGS="--multi-header --out ../nested-layout"
+python3 -B bench/wpo_layout_report.py ../nested-layout/results.json ../nested-layout.csv
+```
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**

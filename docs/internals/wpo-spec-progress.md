@@ -43,7 +43,10 @@ recurrence into inner loops of up to four updates. The `off` arm keeps
 the single-header optimizer and index reuse enabled. `reuse` adds
 multiple headers and `local` additionally uses compiler-local slots.
 The runner compares the VM, generated executors and strict C by output
-bits, including partial groups. On Apple Silicon with Clang and Python 3:
+bits, including partial groups. The [nested results](../benchmarks.md#eliminating-arrays-across-nested-loops)
+show a long-loop regression with write-through slots and a gain with local
+slots. The exporter requires all six differential lengths, including
+length six for a two-update tail. On Apple Silicon with Clang and Python 3:
 
 ```sh
 make clean
@@ -87,7 +90,9 @@ both CALL PCs separately from their SSA anchors. The AI-authored compiled
 differential exercises the two-poll path and refuses a different closure
 from the same definition. The fixture supplies rooted closures separately
 and checks output against VM execution of the original constructors.
-Validation and lowering share a bounded immutable copy of the compiler
+The narrower `emit-forwarding` gate also requires two arguments per
+function, empty constant pools, and exactly `clo`, `push2`, `call`, `ret`
+in both callers. Validation and lowering share a bounded immutable copy of the compiler
 graphs and disassembly. The proof retains all three original instruction
 streams, flags, arities, child positions and numeric constant bits. Only
 structs can supply record fields: a small mutable table can have a large
