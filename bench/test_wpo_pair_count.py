@@ -1,8 +1,20 @@
-"""AI-authored checks of the pair benchmark's accounting and launch order."""
+"""AI-authored offline checks of pair benchmark accounting and linked evidence."""
 from collections import Counter
+import os
+from pathlib import Path
+import platform
+import subprocess
+import tempfile
 import unittest
 
-from wpo_pair_count import ARMS, CHECKSUM, N, RET, check_counts, compare_bodies, orders, parse
+from wpo_pair_count import (
+    ARMS, BUILD, CC_OPTIONS, CHECKSUM, METAL, N, RET, ROOT, check_aot_compile,
+    check_counts, compare_bodies, linked_bodies, orders, parse, record_compiler,
+    resolve_compiler,
+)
+
+
+SITES = dict(zip(RET, ("11", "12", "13")))
 
 
 class PairCountTests(unittest.TestCase):
@@ -40,6 +52,96 @@ class PairCountTests(unittest.TestCase):
         for a, b in ((timed, timed), (probe, probe), (timed, probe.replace("2", "1"))):
             with self.assertRaises(ValueError):
                 compare_bodies(a, b)
+
+    def test_aot_compile_conditions(self):
+        cc = "/toolchain/clang"
+        exe = Path("/capture dir/count")
+        includes = ["-I", str(BUILD), "-I", str(ROOT / "src/include")]
+        generated = exe.parent / "count-native"
+        prefix = [cc, "--no-default-config"]
+        probe = [*prefix, "-E", "-P", *includes, str(generated / "native-capability-probe.c")]
+        argv = [*prefix, "-O3", "-fwrapv", "-fno-math-errno", "-fno-trapping-math",
+                "-ffp-contract=off", "-w", "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1",
+                "-DBENDER_NATIVE_TELEMETRY=0", '-DBENDER_AOT_SRC_HASH="123"',
+                '-DBENDER_AOT_PATH_TAG="456"', *includes, str(exe.with_suffix(".c")),
+                str(generated / "native.c"), str(BUILD / "libbender.a"), *METAL,
+                "-lm", "-lpthread", "-o", str(exe)]
+
+        def trace(*invocations):
+            return "".join("\0".join(args) + "\0\0" for args in invocations).encode()
+
+        self.assertEqual(check_aot_compile(trace(probe, argv), cc, exe, telemetry=False), argv)
+        instrumented = [a for a in argv if a != "-DBENDER_NATIVE_TELEMETRY=0"]
+        self.assertEqual(check_aot_compile(trace(probe, instrumented), cc, exe, telemetry=True), instrumented)
+        changed = [
+            trace(argv),
+            trace(probe, argv, argv),
+            trace(["/usr/bin/cc", *probe[1:]], argv),
+            trace(probe, ["/usr/bin/cc", *argv[1:]]),
+            trace(probe, instrumented),
+            trace(probe, [*argv[:-2], "-fprofile-use", *argv[-2:]]),
+            trace(probe, [a.replace("-O3", "-O2") for a in argv]),
+            trace(probe, [a.replace("-ffp-contract=off", "-ffp-contract=fast") for a in argv]),
+            trace(probe, [a.replace("native.c", "other.c") for a in argv]),
+            trace(probe, [*argv[:-1], "/capture dir/other"]),
+        ]
+        for record in changed:
+            with self.subTest(record=record), self.assertRaises(ValueError):
+                check_aot_compile(record, cc, exe, telemetry=False)
+
+    def test_linked_disassembly_tampering(self):
+        heading = "count:\tfile format mach-o arm64\n\nDisassembly of section __TEXT,__text:\n\n"
+        main = "0000000100000328 <_main>:\n100000328:  ret\n"
+        blocks = [f"{addr:016x} <_nx_pair_count_{ident}>:\n{addr:x}:  mov w0, #0x1\n{addr + 4:x}:  ret\n"
+                  for ident, addr in zip(SITES.values(), (0x10000032c, 0x100000334, 0x10000033c))]
+        assembly = heading + main + "".join(blocks)
+        checked = linked_bodies(assembly, SITES)
+        self.assertEqual({name: data["instructions"] for name, data in checked.items()},
+                         dict.fromkeys(SITES, 2))
+        self.assertEqual(linked_bodies(heading + main, {}), {})
+        for tampered in (
+            assembly.replace("arm64", "x86-64"), assembly.replace(main, ""),
+            assembly.replace(blocks[1], ""), assembly.replace(blocks[1], "100000334: bl _nx_pair_count_12\n"),
+            assembly.replace("100000338:  ret", "10000033a:  ret"), assembly + blocks[0],
+            assembly.replace("100000334:  mov w0, #0x1\n100000338:  ret\n", ""),
+            assembly.replace("_nx_pair_count_13", "_nx_pair_count_99"),
+        ):
+            with self.subTest(tampered=tampered), self.assertRaises(ValueError):
+                linked_bodies(tampered, SITES)
+        with self.assertRaises(ValueError):
+            linked_bodies(assembly, {})
+        with self.assertRaises(ValueError):
+            linked_bodies("", {})
+
+    @unittest.skipUnless(platform.system() == "Darwin" and platform.machine() == "arm64",
+                         "requires macOS arm64 Clang and objdump")
+    def test_linked_executables(self):
+        cc = resolve_compiler("/usr/bin/clang")
+        # The checked binary is never launched. Distinct noinline functions
+        # give objdump real linked text symbols with different bodies.
+        bodies = "".join(f"__attribute__((noinline)) static int nx_pair_count_{i}(int x)"
+                         f" {{ return x + {i}; }}\n" for i in SITES.values())
+        calls = " + ".join(f"nx_pair_count_{i}(x)" for i in SITES.values())
+        with tempfile.TemporaryDirectory(prefix="pair-count-offline-") as directory:
+            out = Path(directory)
+            wrapper = out / "record cc"
+            record_compiler(wrapper, cc)
+            for name, source in (("count", bodies + f"int main(int x) {{ return {calls}; }}\n"),
+                                 ("wpo", "int main(void) { return 0; }\n")):
+                unit = out / f"{name}.c"
+                unit.write_text(source)
+                exe = out / name
+                trace = out / f"{name}.compiler-argv"
+                args = ["-O3", str(unit), "-o", str(exe)]
+                subprocess.run([wrapper, *args], env={**os.environ, "PAIR_COUNT_CC_TRACE": str(trace)},
+                               check=True, capture_output=True)
+                self.assertEqual(trace.read_bytes(), "\0".join([cc, *CC_OPTIONS, *args, "", ""]).encode())
+                asm = subprocess.check_output(["/usr/bin/objdump", "-d", "--disassemble-zeroes",
+                                               "--no-show-raw-insn", "--section=__text", exe], text=True)
+                self.assertEqual(linked_bodies(asm, SITES if name == "count" else {}).keys(),
+                                 SITES.keys() if name == "count" else set())
+                with self.assertRaises(ValueError):
+                    linked_bodies(asm, {} if name == "count" else SITES)
 
 
 if __name__ == "__main__":
