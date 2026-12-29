@@ -59,18 +59,20 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def run_case(root, case, wpo, machine=False):
+def run_case(root, case, wpo, machine=False, regions=False):
     base = root / (case.name + ("-on" if wpo else "-off"))
     base.mkdir()
     exe = base / "app"
     env = {k: v for k, v in os.environ.items() if not k.startswith("BENDER_")}
     env.update(BENDER_NO_PROFILE="1", BENDER_JIT="off", BENDER_NUM_THREADS="1")
     env.update({"BENDER_WPO_" + key: str(int(wpo)) for key in PASSES})
-    if machine:
+    if machine or regions:
         # This runner invokes --aot directly. Mirror the WPO build profile's
         # master switch and use the same scheduling policy in both arms.
-        env.update(BENDER_WPO_PGO=str(int(wpo)), BENDER_WPO_AOT_MACHINE=str(int(wpo)),
-                   BENDER_TIMESLICE="0")
+        env.update(BENDER_WPO_PGO=str(int(wpo)), BENDER_WPO_AOT_MACHINE=str(int(wpo and machine)),
+                   BENDER_WPO_AOT_REGIONS=str(int(wpo and regions)))
+        if machine:
+            env["BENDER_TIMESLICE"] = "0"
     with (base / "build.log").open("wb") as log:
         subprocess.run([ROOT / "build/bender", "--aot", case.source,
                         "--native", "--no-jit", "--native-telemetry", "--no-auto-pgo",
@@ -99,7 +101,7 @@ def run_case(root, case, wpo, machine=False):
                   for k in ("entries", "dispatches", "exits", "interrupts", "labels",
                             "boundaries", "number_misses", "int32_misses", "backedge_polls",
                             "byte_reads", "trained_read_hits", "trained_read_misses", "inline_hits",
-                            "machine_hits", "machine_misses")}
+                            "machine_hits", "machine_misses", "span_hits", "span_misses")}
         if case.name == "fasta":
             require(totals["labels"] > 0 and totals["boundaries"] > 0
                     and totals["backedge_polls"] > 0, "missing generated events")
@@ -136,6 +138,8 @@ def main():
     parser.add_argument("--all", action="store_true", help="all nine Game cases")
     parser.add_argument("--machine", action="store_true",
                         help="enable the machine frame path with WPO; disable time slicing in both arms")
+    parser.add_argument("--regions", action="store_true",
+                        help="enable interior arithmetic regions with WPO")
     parser.add_argument("--extended", action="store_true",
                         help="also check canonical extended LRU, coroutine sieve, JSON, nbody and spectral norm")
     args = parser.parse_args()
@@ -147,8 +151,8 @@ def main():
         if args.extended:
             cases.extend(extended_cases())
         for case in cases:
-            off = run_case(root, case, False, args.machine)
-            on = run_case(root, case, True, args.machine)
+            off = run_case(root, case, False, args.machine, args.regions)
+            on = run_case(root, case, True, args.machine, args.regions)
             require(off == on, f"{case.name}: WPO off/on stdout differs")
 
 

@@ -1,0 +1,109 @@
+# AI-authored. Lift arithmetic between arbitrary boxed operations into a
+# single-block SSA graph. Source PCs and all last writes survive the lift.
+(import ./cfg)
+(import ./early-machine-region :as region)
+(import ./early-machine-c-check :as check)
+(import ../bytecode-types :as types)
+
+(def- binary '{add :add addd :add addim :add
+               sub :sub subd :sub subim :sub
+               mul :mul muld :mul mulim :mul
+               div :div divd :div divim :div})
+(def- need types/require!)
+
+(defn- lower [d rows start end]
+  (def inputs @[])
+  (def defined @{})
+  (var operations 0)
+  (for pc start end
+    (def row (rows pc))
+    (need (and (= (row :successors) [(inc pc)]) (= 1 (length (row :defs)))
+               (empty? (row :may-defs))) :span-effects)
+    (each slot (row :uses)
+      (unless (defined slot)
+        (array/push inputs slot)
+        (put defined slot true)))
+    (when (binary (row :op)) (++ operations))
+    (put defined (first (row :defs)) true))
+  (need (and (>= operations 3) (<= 1 (length inputs) 16)) :span-cost)
+  (def nodes @[])
+  (def latest @{})
+  (def writes @{})
+  (defn emit [pc op args kind fields]
+    (def id (length nodes))
+    (def loc (get-in d [:sourcemap pc] [-1 -1]))
+    (array/push nodes
+      (merge {:block 0 :id id :pc pc :line (loc 0) :column (loc 1)
+              :op op :args args :type kind} fields))
+    id)
+  (defn literal [pc n] (emit pc :const [] :number {:literal n}))
+  (eachp [i slot] inputs
+    (put latest slot (emit start :param [] :any {:index i :binding (inc i)})))
+  (for pc start end
+    (def row (rows pc))
+    (def uses (row :uses))
+    (def slot (first (row :defs)))
+    (def value
+      (if (= 'ldi (row :op))
+        (literal pc (last (row :args)))
+        (do
+          (def lhs (latest (uses 0)))
+          (def rhs (if (= 1 (length uses))
+                     (literal pc (last (row :args))) (latest (uses 1))))
+          (emit pc (binary (row :op)) [lhs rhs] :any {}))))
+    (put latest slot value)
+    (put writes slot value))
+  # The private scalar result anchors the final instruction. The adapter
+  # also exports every last definition, including slots dead on some paths.
+  (emit end :return [(dec (length nodes))] :bottom {})
+  (def path [start])
+  (def graph {:path path :source (d :source) :blocks [{:id 0 :succ []}]
+              :values (tuple #@nodes)})
+  (def result (region/lower-guarded [graph] path (tuple #@(range (length inputs))) {}))
+  (need (result :ok) (result :reason))
+  (def lowered (get-in result [:functions path]))
+  (def abi (check/check {path lowered} path))
+  (need (and (empty? (abi :sites)) (= (length inputs) (length (abi :args)))
+             (all |(= :number $) (abi :args))) :span-abi)
+  (def instructions (get-in lowered [:cfg :blocks 0 :instructions]))
+  (need (= 1 (length (get-in lowered [:cfg :blocks]))) :span-control)
+  (eachp [i ins] instructions
+    (def row (nodes (+ i (dec (length inputs)))))
+    (unless (zero? i)
+      (need (and (= (ins :op) (row :op))
+                 (= (get-in ins [:origin :anchor-pc]) (row :pc))
+                 (= (row :args) (tuple #@(map |($ :id) (ins :uses))))
+                 (if (= :return (row :op)) (= (inc i) (length instructions))
+                   (= [(row :id)] (tuple #@(map |($ :id) (ins :defs)))))) :span-rewrite)))
+  (need (and (= (length nodes) (+ (dec (length inputs)) (length instructions)))
+             (all |(or (nil? $) (= :number ($ :storage))) (get-in lowered [:cfg :operands])))
+        :span-storage)
+  {:start start :end end :inputs (tuple #@inputs)
+   :outputs (tuple #@(map |[$ (writes $)] (sort (keys writes)))) :lowered lowered})
+
+(defn plan
+  `Bounded runs, split at every branch target, call, poll or possible effect.
+   The raw decoder verifies each symbolic instruction against its word.`
+  [d]
+  (try
+    (do
+      (def flow (cfg/build d))
+      (def rows (flow :rows))
+      (def spans @[])
+      (var pc 0)
+      (var budget 16)
+      (while (and (< pc (length rows)) (pos? budget))
+        (def start pc)
+        (while (and (< pc (length rows)) (< (- pc start) 32)
+                    ((flow :reachable) pc)
+                    (or (= pc start) (deep= @[(dec pc)] ((flow :preds) pc)))
+                    (or (binary ((rows pc) :op)) (= 'ldi ((rows pc) :op))))
+          (++ pc))
+        (when (>= (- pc start) 3)
+          (-- budget)
+          (try (array/push spans (lower d rows start pc))
+            ([why] (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
+                     (eprint "wpo-span-refused " (d :name) " pc=" start " " why)))))
+        (when (= start pc) (++ pc)))
+      (tuple #@spans))
+    ([_] [])))

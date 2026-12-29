@@ -693,6 +693,8 @@ install_data(
   'tools/wpo/early-machine-c.ben',
   'tools/wpo/aot-machine-frame.ben',
   'tools/wpo/aot-machine-plan.ben',
+  'tools/wpo/aot-machine-span.ben',
+  'tools/wpo/aot-machine-regions.ben',
   'tools/wpo/early-machine-c-check.ben',
   'tools/wpo/early-profile-weights.ben',
   'tools/wpo/early-pc-weights.ben',

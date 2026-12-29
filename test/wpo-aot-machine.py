@@ -28,8 +28,8 @@ def check(base):
             raise RuntimeError((args, p.stdout, p.stderr))
         return p
 
-    def build(*flags, **settings):
-        p = run(COMPILER, "build", SOURCE, "--no-jit", "--no-incremental", *flags,
+    def build(*flags, source=SOURCE, **settings):
+        p = run(COMPILER, "build", source, "--no-jit", "--no-incremental", *flags,
                 "-o", exe, **settings)
         log = (p.stdout + p.stderr).decode()
         code = (base / "app-native/native.c").read_bytes()
@@ -93,6 +93,28 @@ def check(base):
             ROOT / "build/libbender.a", *libs, "-o", probe)
         print(run(probe, BENDER_NO_PROFILE="1").stdout.decode().strip())
     print("Stage 1 AOT machine: matched VM feedback, byte identity and recovery passed")
+    mixed = ROOT / "test/fixtures/wpo-aot-regions.ben"
+    expected = run(COMPILER, "--no-jit", mixed, BENDER_NO_PROFILE="1").stdout
+    for enabled in ("0", "1"):
+        _, code, log = build("--production", "--no-pgo", source=mixed,
+                             BENDER_WPO_AOT_MACHINE="0", BENDER_WPO_AOT_REGIONS=enabled)
+        assert (b"_span_" in code) == (enabled == "1"), log
+        for force in ("0", "1", "2"):
+            p = run(exe, "--work-profile", report, BENDER_NO_PROFILE="1",
+                    BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1",
+                    BENDER_TIMESLICE="1", BENDER_NATIVE_FORCE_DEOPT=force)
+            assert p.stdout == expected, (force, p.stdout, expected)
+            data = json.loads(report.with_suffix(".json.sites.json").read_text())
+            assert data["dropped"] == data["truncated"] == 0
+            counts = {r["pc"]: (r["span_hits"], r["span_misses"]) for r in data["sites"]
+                      if r["name"] == "update" and (r["span_hits"] or r["span_misses"])}
+            if enabled == "0":
+                assert not counts
+            elif force == "0":
+                assert counts == {4: (32, 0), 8: (16, 16)}, counts
+            else:
+                assert not any(hit for hit, _ in counts.values()), counts
+            print("interior spans", enabled, "force", force, counts)
 
 
 if __name__ == "__main__":

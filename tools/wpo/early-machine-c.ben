@@ -273,6 +273,35 @@ static int machine_unbox(Bender box, double *out) {
   (out "    return 1;")
   (out "}"))
 
+(defn frame-helpers [out]
+  (out "#ifndef BENDER_AOT_MACHINE_HELPERS\n#define BENDER_AOT_MACHINE_HELPERS")
+  (out binary64-c)
+  (out "typedef double MachineBinary64;")
+  (out "#include <bender-native-inline.h>")
+  (out "typedef struct { int32_t polls; BenderNativePollView view; } MachineRun;")
+  (out (poll-code true true))
+  (out bits-code)
+  (out nan-code)
+  (out unbox-code)
+  (out "#endif"))
+
+# The span planner has matched all instruction IDs and storage classes
+# against the original slot sequence. No guard can fail after publication.
+(defn span-body [out name span]
+  (def cfg (get-in span [:lowered :cfg]))
+  (out "static inline int " name "(Bender *s) {")
+  (out frame-fp)
+  (each operand (cfg :operands)
+    (when operand (out "    double " (vreg operand) ";")))
+  (eachp [id slot] (span :inputs)
+    (out "    if (!machine_unbox(s[" slot "], &v" id ")) return 0;"))
+  (each ins (get-in cfg [:blocks 0 :instructions])
+    (unless (or (= :entry (ins :op)) (= :return (ins :op)))
+      (emit-instruction out {} ins nil)))
+  (each [slot id] (span :outputs)
+    (out "    s[" slot "] = bender_wrap_number(v" id ");"))
+  (out "    return 1;\n}"))
+
 # AOT frame executors already have a validated, rooted closure and original
 # boxed arguments. Share one set of helpers per translation unit; give each
 # checked, call-free CFG its own private function. The embedding adapter owns
@@ -286,16 +315,7 @@ static int machine_unbox(Bender box, double *out) {
                       (all |(= :poll ($ :kind)) (plan :sites))) :machine-frame-effect)
   (def text @"")
   (defn out [& parts] (buffer/push-string text (string #@parts "\n")))
-  (out "#ifndef BENDER_AOT_MACHINE_HELPERS\n#define BENDER_AOT_MACHINE_HELPERS")
-  (out binary64-c)
-  (out "typedef double MachineBinary64;")
-  (out "#include <bender-native-inline.h>")
-  (out "typedef struct { int32_t polls; BenderNativePollView view; } MachineRun;")
-  (out (poll-code true true))
-  (out bits-code)
-  (out nan-code)
-  (out unbox-code)
-  (out "#endif")
+  (frame-helpers out)
   (emit-body out {path id} cfg true)
   (assoc plan :body (string text) :name (function-name id)))
 
