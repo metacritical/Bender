@@ -1,4 +1,8 @@
 # AI-authored WPO tools preserve relative imports under tools/wpo.
+.PHONY: qualify-stage1-clean
+qualify-stage1-clean:
+	$(PYTHON) -B test/wpo-stage1-clean.py $(ARGS)
+
 .PHONY: bench-wpo-state
 bench-wpo-state: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_state.py $(ARGS)

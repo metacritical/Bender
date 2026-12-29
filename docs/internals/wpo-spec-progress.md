@@ -44,6 +44,26 @@ remains the recommended compiler. Stage 2 stays experimental.
    The [alternate receiver test](../benchmarks.md#alternate-receiver-layouts)
    measures a separate dispatch path for two of those mismatches.
 
+### Clean Stage 1 integration checks
+
+Use a disposable clean checkout on Apple Silicon with Apple Clang,
+Python 3, Rosetta, the normal full-suite dependencies and the historical
+`cfd899cfe` Git commit available locally for the callgraph comparison.
+The AI-authored runner removes previous builds and test installation
+outputs. Run these in order, with fresh external output directories:
+
+```sh
+make qualify-stage1-clean ARGS="--jit --out ../stage1-jit"
+make qualify-stage1-clean ARGS="--out ../stage1-native"
+```
+
+The first invocation checks direct JIT execution, feedback and installation.
+The second rebuilds with the production JIT policy, checks native and
+machine backends, exercises the K-nucleotide control, compares golden
+output and runs the full suite. Each invocation records the compiler
+revision, artifact hashes, commands, elapsed seconds and exit statuses.
+Individual logs remain available after the next cleanup.
+
 ### Additional guarded experiments
 
 The AI-authored `BENDER_WPO_INDUCTION=1` and `BENDER_WPO_VECTOR_REUSE=1`
