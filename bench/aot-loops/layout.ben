@@ -1,0 +1,34 @@
+# AI-authored pair-of-arrays recurrence. Keep the operation order in layout.c.
+(defn layout-pair [n seed]
+  (def a @[seed 0.25])
+  (def b @[0.5 0.75])
+  (var alias-a a)
+  (var alias-b b)
+  (var i 0)
+  (while (< i n)
+    (put alias-a 0 (+ (* (get a 0) 0.875) (* (get b 0) 0.125)))
+    (put b 1 (+ (* (get alias-b 1) 0.75)
+                (+ (* (get alias-a 0) 0.125) (* i 0.000244140625))))
+    (put alias-b 0 (get a 1))
+    (put a 1 (+ (* (get alias-a 1) 0.75) (* (get alias-b 1) 0.25)))
+    (++ i))
+  (+ (+ (get a 0) (get alias-a 1)) (+ (get alias-b 0) (get b 1))))
+
+(defn batch [n calls]
+  (var checksum 0)
+  (for i 0 calls
+    (+= checksum (layout-pair n (* (+ 1 (% i 16)) 0.125))))
+  checksum)
+
+(def args (dyn :args))
+(def n (scan-number (args 1)))
+(def calls (scan-number (args 2)))
+(def timed (= "time" (get args 3)))
+(when timed
+  (batch n 64)
+  (gccollect))
+(def start (if timed (os/clock :monotonic) 0))
+(def checksum (batch n calls))
+(def ms (if timed (* 1000 (- (os/clock :monotonic) start)) 0))
+(def bits (buffer/push-float64 @"" :be checksum))
+(printf "%s,%.6f" (string/join (map |(string/format "%02x" $) bits)) ms)
