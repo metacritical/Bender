@@ -50,12 +50,26 @@ class Evidence(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "copy counts"):
             list(rows(self.report))
         case["array_copy"] = True
-        for entries, iterations in ((2, 1), (0, 1), (3, 3)):
+        for entries, iterations in ((2, 1), (0, 1), (3, 3), (2, 257)):
             probe["regions"] = [f"direct-copy: entries={entries} iterations={iterations}"]
             with self.assertRaisesRegex(ValueError, "copy counts"):
                 list(rows(self.report))
         probe["regions"] = []
         with self.assertRaisesRegex(ValueError, "copy report"):
+            list(rows(self.report))
+
+    def test_disabled_copy_cannot_emit_diagnostics(self):
+        case = self.report["cases"]["sample"]
+        case["array_copy"] = False
+        for probe in self.probes.values():
+            probe["regions"] = []
+        self.assertEqual(list(rows(self.report))[6][-3:], (0, 0, 0))
+        self.report["cases"]["other"] = dict(case, array_copy=True)
+        with self.assertRaisesRegex(ValueError, "mixed array copy"):
+            list(rows(self.report))
+        del self.report["cases"]["other"]
+        self.probes["joint"]["regions"] = ["direct-copy: entries=0 iterations=0"]
+        with self.assertRaisesRegex(ValueError, "copy counts"):
             list(rows(self.report))
 
     def test_incorrect_paired_wins(self):

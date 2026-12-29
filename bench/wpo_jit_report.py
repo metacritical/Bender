@@ -26,8 +26,9 @@ def copy_counts(probe, enabled):
     if not match:
         raise ValueError("missing or malformed array copy report")
     entries, iterations = map(int, match.groups())
-    if (entries > probe["entries"] or entries > iterations or bool(entries) != bool(iterations)
-            or (entries and not enabled)):
+    # Only completed stores count. The current counted ABI limits a
+    # single entry to 128 iterations, including a partial interrupted batch.
+    if not enabled or entries > probe["entries"] or not entries <= iterations <= 128 * entries:
         raise ValueError("impossible array copy counts")
     return entries, iterations
 
@@ -51,12 +52,13 @@ def rows(report):
             or not rev.startswith(report["compiler"].rsplit("-", 1)[-1])
             or not re.fullmatch("[a-f0-9]{40}", rev)):
         raise ValueError("incomplete run or inconsistent revision")
+    first = next(iter(report["cases"].values()))
     for workload, case in report["cases"].items():
         has_copy = "array_copy" in case
         if has_copy and type(case["array_copy"]) is not bool:
             raise ValueError("invalid array copy switch")
-        if has_copy != ("array_copy" in next(iter(report["cases"].values()))):
-            raise ValueError("mixed report formats")
+        if case.get("array_copy") != first.get("array_copy"):
+            raise ValueError("mixed array copy policies or report formats")
         builds = case["builds"]
         if (builds["cold"]["accepted"] or builds["static"]["accepted"] or builds["static"]["branch_sites"]
                 or builds["static"]["flags"] != ["--production", "--no-pgo"]
