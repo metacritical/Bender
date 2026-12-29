@@ -2,6 +2,7 @@
  * with BENDER_CALLPROF enabled (as for test-callprof-routes). */
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <bender.h>
 #include "callprof.h"
@@ -56,19 +57,34 @@ static int release_calls;
 
 static void release_for_deinit(BenderEVGenericMessage msg) {
     release_calls++;
+    /* This callback acknowledges the request even though the scheduler is
+     * temporarily running with it masked. */
+    bender_interpreter_interrupt_handled(NULL);
     assert(!bender_channel_push(msg.argp, bender_wrap_true(), 2));
+}
+
+static BenderSignal try_deinit(Bender *payload) {
+    BenderTryState state;
+    BenderSignal sig = bender_try(&state);
+    if (!sig) bender_deinit();
+    bender_restore(&state);
+    if (sig) *payload = state.payload;
+    return sig;
 }
 
 static void check_deinit_with_detached_lane(BenderTable *env) {
     Bender fixture;
     assert(!bender_dostring(env,
-            "(let [io-gate (ev/thread-chan 1) task-gate (ev/thread-chan 1)]"
+            "(let [io-gate (ev/thread-chan 1) task-gate (ev/thread-chan 1)"
+            "       closed-supervisor (ev/chan 1)]"
+            "  (ev/chan-close closed-supervisor)"
             "  [io-gate (fn []"
             "    (setdyn :proc-lane-worker"
             "      (fn [&opt launch] (when (pos? (launch 1))"
             "        (ev/take io-gate) (ev/take task-gate))))"
             "    (proc/lanes-start 1)"
             "    (proc/lanes-stop)"
+            "    (ev/go (fn [] :done) nil closed-supervisor)"
             "    (ev/go (fn []"
             "      (ev/sleep 0.01)"
             "      (def [ok err] (protect (proc/lanes-start 1)))"
@@ -84,6 +100,17 @@ static void check_deinit_with_detached_lane(BenderTable *env) {
     assert(BENDER_SIGNAL_OK == bender_pcall(bender_unwrap_function(values[1]), 0, NULL, &result, NULL));
     assert(bender_proc_lanes_exits_pending());
 
+    /* A scheduler-side panic (reporting completion to a closed channel)
+     * unwinds teardown while the worker is still waiting. The guard and the
+     * embedder's pending request must both survive a retry correctly. */
+    bender_interpreter_interrupt(NULL);
+    assert(BENDER_SIGNAL_ERROR == try_deinit(&result));
+    assert(bender_checktype(result, BENDER_STRING));
+    assert(!strcmp((const char *) bender_unwrap_string(result), "cannot write to closed channel"));
+    assert(!bender_vm_is_deinitializing());
+    assert(bender_proc_lanes_exits_pending());
+    assert((bender_atomic_load(&bender_vm.auto_suspend) & ~BENDER_AUTO_SUSPEND_ARM) == 1);
+
     /* The worker needs both an I/O callback and a queued owner fiber that
      * wakes from a timer. Neither runs before explicit VM teardown. */
     BenderEVGenericMessage msg = {0};
@@ -91,6 +118,8 @@ static void check_deinit_with_detached_lane(BenderTable *env) {
     bender_ev_post_event(&bender_vm, release_for_deinit, msg);
     bender_deinit();
     assert(release_calls == 1);
+    assert(!bender_vm_is_deinitializing());
+    assert(!bender_vm_quiesce_pending());
     assert(!bender_proc_lanes_exits_pending());
 }
 

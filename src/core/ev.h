@@ -45,6 +45,7 @@ int32_t bender_channel_count_locked(BenderChannel *channel);
 int bender_channel_drain_pending(BenderChannel *channel);
 /* P-lanes: the ev/thread worker subroutine, reused by proc/lanes-start to
  * launch resident lane VMs (same share-nothing thread body). */
+#define BENDER_THREAD_LANE_FLAG 0x200
 BenderEVGenericMessage bender_go_thread_subr(BenderEVGenericMessage args);
 /* P-lanes: C-level threaded channel constructor (the struct is
  * private to ev.c). */
@@ -57,7 +58,8 @@ int bender_channel_proc_alive(BenderChannel *channel);
 
 /* Explicit VM teardown: stop this VM's pool and drain its late exits while
  * the poller, threaded channels and heap can still service worker activity. */
-void bender_ev_drain_lane_exits(void);
+void bender_ev_drain_lane_exits(uint32_t *deferred_interrupts);
+void bender_ev_restore_deferred_interrupts(uint32_t deferred_interrupts);
 int bender_vm_is_deinitializing(void);
 
 /* Defer finalization of a threaded abstract to its registered home VM.
