@@ -34,6 +34,7 @@ static void replay(BenderFunction *fn, double low, double high, int rounds,
     BenderFiber *fibers[2];
     Bender vec[2];
     unsigned long start = hits();
+    unsigned start_turn = turns;
     bender_vm.quantum = 0;
     for (int side = 0; side < 2; side++) {
         for (int i = 0; i < CAPACITY; i++) data[side][i] = i - CAPACITY / 2;
@@ -69,6 +70,11 @@ static void replay(BenderFunction *fn, double low, double high, int rounds,
         BenderStackFrame *left = bender_fiber_frame(fibers[0]);
         BenderStackFrame *right = bender_fiber_frame(fibers[1]);
         assert(left->pc == right->pc && left->func == right->func);
+        if (turns == start_turn + 1) {
+            /* The first budget expires inside the first inner invocation.
+             * Each completed body has retired exactly one read and store. */
+            assert(hits() - start == (NESTED ? 2u * (unsigned)budget : 0u));
+        }
         for (int i = 0; i < fn->def->slotcount; i++) {
             Bender boxed = fibers[0]->data[fibers[0]->frame + i];
             Bender linked = fibers[1]->data[fibers[1]->frame + i];
