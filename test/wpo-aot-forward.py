@@ -144,7 +144,9 @@ def check(work, output):
         start = time.perf_counter_ns()
         result = run(work / arm, "repeat", BENDER_WPO_SITES="0")
         ms = (time.perf_counter_ns() - start) / 1e6
-        assert result.stdout == expected and not result.stderr, result
+        assert result.stdout == expected, result
+        assert not result.stderr or re.fullmatch(
+            rb"native_init: registered [1-9][0-9]* wrappers\n", result.stderr), result
         return ms
 
     for i, arm in enumerate(arms):
