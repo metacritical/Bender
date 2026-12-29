@@ -1,0 +1,160 @@
+# AI-authored planning for a closed scalar loop in an ordinary AOT file thunk.
+(import ./early-admit :as admit)
+(import ./early-verify :as verify)
+(import ./cfg)
+(import ./early-machine-region :as region)
+(import ./early-machine-c-check :as machine-c)
+(import ./early-machine-entry :as machine-entry)
+(import ./early-profile-weights :as weights)
+(import ../bytecode-types :as types)
+
+(def- need types/require!)
+(def- forwards {:bind true :read true :move true :phi true})
+
+(defn- checked [result]
+  (need (result :ok) (result :reason))
+  result)
+
+(defn- check-definition [d]
+  (need (and (dictionary? d) (nil? (getproto d))) :definition-shape)
+  (def arity (d :arity))
+  (need (and (types/natural? arity 64) (= arity (d :min-arity) (d :max-arity))
+             (not (or (d :vararg) (d :structarg) (d :namedargs)))) :arity)
+  (each field [:constants :defs :environments]
+    (def pool (d field))
+    (need (and (indexed? pool) (empty? pool)) field)))
+
+(defn- paired [graph d]
+  (def proof (admit/check-guarded graph d))
+  (when (proof :ok) (break [graph proof]))
+  # Named functions capture anchors before the bytecode optimizer removes
+  # the unused, leading LOAD_SELF. Parameters never include this offset.
+  # The adjusted anchors are only a proposal: rerun the full operand, source
+  # and control-flow proof against unchanged original disassembly.
+  (unless (and (= :anchor (proof :reason)) (string? (d :name)))
+    (error (proof :reason)))
+  (def rows
+    (map (fn [row]
+           (if (= :param (row :op)) row
+             (assoc row :pc (dec (row :pc)))))
+         (graph :values)))
+  (def adjusted (assoc graph :values (tuple #@rows)))
+  [adjusted (checked (admit/check-guarded adjusted d))])
+
+(defn- check-polls [graph d proof]
+  (def polls (proof :polls))
+  (need (and (struct? polls) (not (empty? polls))) :loop-polls)
+  # Independently enumerate every raw transfer that would poll. Assign it
+  # to the matched terminator and, for a conditional, only its taken arm.
+  (def remaining @{})
+  (each row ((cfg/build d) :rows)
+    (def pc (row :pc))
+    (when-let [target (last (row :successors))]
+      (when (<= target pc) (put remaining pc (row :op)))))
+  (def mapped @{})
+  (each row (graph :values)
+    (when (or (= :jump (row :op)) (= :branch (row :op)))
+      (each pc (get-in proof [:pcs (row :id)] [])
+        (when-let [op (remaining pc)]
+          (def from (row :block))
+          (def arms (get-in graph [:blocks from :succ]))
+          (def to (case op 'jmp (arms 0) 'jmpif (arms 0) 'jmpno (arms 1)
+                        (error :poll-correspondence)))
+          (def edge [from to])
+          (need (not (has-key? mapped edge)) :poll-correspondence)
+          (put mapped edge pc)
+          (put remaining pc nil)))))
+  (need (and (empty? remaining) (= polls (table/to-struct mapped))) :poll-correspondence)
+  polls)
+
+(defn- numeric-demands [rows]
+  (def required (array/new-filled (length rows) false))
+  (def work @[])
+  (each row rows
+    (when (or (verify/binary? (row :op)) (= :return (row :op)))
+      (array/concat work (row :args))))
+  (while (not (empty? work))
+    (def id (array/pop work))
+    (unless (required id)
+      (put required id true)
+      (when (forwards ((rows id) :op))
+        (array/concat work ((rows id) :args)))))
+  (tuple #@required))
+
+(defn- profile [graph d observed]
+  (try
+    (do
+      # Reuse the standalone observer's path convention only for cost
+      # translation. Admission has already excluded calls and lexical edges
+      # from this body. Keep its real path in the selected and lowered plan.
+      (def leaf (assoc graph :path [0]))
+      (def batch [leaf])
+      # The caller has checked build and row identity. This local identity
+      # binds the cost bridge to the exact same graph used for observation.
+      (def build "aot-machine-plan-v1")
+      (def captured ((checked (weights/capture-identity batch build)) :identity))
+      (def feedback {:build build :evidence {:identity captured :info observed}})
+      (def evidence (machine-entry/profile batch leaf d feedback captured))
+      (when evidence
+        (def path (graph :path))
+        (def costs (evidence :costs))
+        (def retagged @{})
+        (eachp [[_ id index] weight] (costs :weights)
+          (put retagged [path id index] weight))
+        {:costs (assoc costs :weights (table/to-struct retagged))
+         :hints (evidence :hints)}))
+    ([_] nil)))
+
+(defn- lower [graph d polls required &opt feedback]
+  (def path (graph :path))
+  (def params (filter |(= :param ($ :op)) (graph :values)))
+  (def guarded (tuple #@(keep |(when (required ($ :id)) ($ :id)) params)))
+  (def metadata {path {:polls polls :poll-abi {:abi :deferred-vm-poll :clobbers []}}})
+  (def costs (get feedback :costs))
+  (def hints (get feedback :hints {}))
+  # A single member has no resolved incoming calls or lexical dependencies.
+  # The shared guarded solver establishes its own private numeric interface.
+  (def planned (checked (region/lower-guarded [graph] path guarded metadata costs)))
+  (def selection (planned :selection))
+  (def body (get-in planned [:functions path]))
+  (def lowered (assoc body :cfg (assoc (body :cfg) :branch-hints hints)))
+  # Check what the C consumer will actually use, independently of the cost
+  # cut's claims. Its checker also rejects generic operations and recovery.
+  (def abi (machine-c/check {path lowered} path))
+  (def args (tuple #@(map |(if (required ($ :id)) :number :boxed) params)))
+  (def origins (get-in lowered [:cfg :blocks 0 :instructions 0 :origins]))
+  (need (and (= (d :arity) (length args)) (= [path] (abi :paths)) (= args (abi :args))
+             (deep= (map |[($ :id) ($ :index)] params) (map |[($ :value) ($ :index)] origins)))
+        :machine-abi)
+  (def expected (map (fn [[edge pc]] {:kind :poll :path path :edge edge :pc pc}) (pairs polls)))
+  (def sites (abi :sites))
+  (need (and (= (length expected) (length sites)) (all |(has-value? sites $) expected))
+        :machine-polls)
+  {:ok true :lowered lowered :polls polls :required required
+   :selection {:planner :guarded-global :cost (selection :cost)
+               :signature (get-in selection [:signatures path])
+               :conversions (selection :conversions) :branch-hints hints
+               :weighted-sites (length (get costs :weights {}))}})
+
+(defn plan
+  `Plan one closed loop from original semantic SSA and the disasm child
+   at its path in the same compilation. On success :lowered is accepted by
+   early-machine-c/emit-one, :polls maps semantic edges to original VM PCs,
+   and :required marks numeric demands by SSA value ID. :selection reports
+   the private ABI signature, conversions, costs and any profile hints.
+
+   Optional :vm profile-v2 projected info must already have been uniquely
+   matched to this definition by the caller. Stale or unusable evidence
+   leaves the unweighted plan. Native runtime guards, exact bytecode
+   identity at registration and transactional poll commit remain mandatory.`
+  [graph d &opt observed]
+  (try
+    (do
+      (check-definition d)
+      (def [paired-graph proof] (paired graph d))
+      (def polls (check-polls paired-graph d proof))
+      (def required (numeric-demands (paired-graph :values)))
+      (or (when-let [feedback (when observed (profile paired-graph d observed))]
+            (try (lower paired-graph d polls required feedback) ([_] nil)))
+          (lower paired-graph d polls required)))
+    ([reason] {:ok false :reason (if (keyword? reason) reason :machine-plan-input)})))

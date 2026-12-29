@@ -1,0 +1,176 @@
+# AI-authored regression suite for same-compilation AOT scalar loop planning.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/aot-machine-plan :as machine)
+(import ../tools/wpo/early-machine-c :as emitter)
+(import ../tools/wpo/profile-v2 :as v2)
+(start-suite)
+
+(defn capture [text &opt legacy]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (when legacy (put env :legacy-codegen true))
+  (def thunk (compile (tuple/slice @['do #@(parse-all text)] 0) env "aot-machine-plan.ben"))
+  (assert (function? thunk) (describe thunk))
+  {:thunk thunk :batch batch :root (disasm thunk)})
+
+(defn graph-at [unit path]
+  (find |(= path ($ :path)) (unit :batch)))
+
+(defn definition-at [unit path]
+  (reduce (fn [definition index] (get-in definition [:defs index])) (unit :root) path))
+
+(defn check-emission [unit path args poll-count]
+  (def graph (graph-at unit path))
+  (def result (machine/plan graph (definition-at unit path)))
+  (assert (result :ok) (describe (result :reason)))
+  (when (result :ok)
+    (def emitted (emitter/emit-one (result :lowered)))
+    (assert (emitted :ok) (describe (emitted :reason)))
+    (assert (= args (emitted :args) (get-in result [:selection :signature :args])))
+    (assert (= [path] (emitted :paths)))
+    (assert (= poll-count (length (result :polls)) (length (emitted :sites))))
+    (each {:kind kind :path site-path :edge edge :pc pc} (emitted :sites)
+      (assert (and (= kind :poll) (= path site-path) (= pc ((result :polls) edge)))))
+    (assert (= :guarded-global (get-in result [:selection :planner])))
+    (assert (= 0 (get-in result [:selection :weighted-sites])))
+    (assert (= {} (get-in result [:selection :branch-hints]))))
+  result)
+
+(def text `
+(defn passthrough [x] x)
+(defn two-loops [n m initial]
+  (var i 0)
+  (var total initial)
+  (while (< i n)
+    (set total (+ total i))
+    (set i (+ i 1)))
+  (set i 0)
+  (while (< i m)
+    (set total (- total i))
+    (set i (+ i 1)))
+  total)
+(defn reduce-sum [n initial unused]
+  (var i 0)
+  (var total initial)
+  (while (< i n)
+    (set total (+ total i))
+    (set i (+ i 1)))
+  total)
+(defn loop-maker []
+  (fn [n flag]
+    (var i 0)
+    (var total 0)
+    (while (< i n)
+      (set total (+ total (if flag i 1)))
+      (set i (+ i 1)))
+    total))
+[passthrough two-loops reduce-sum loop-maker]
+`)
+(def unit (capture text))
+(assert (keyword? ((graph-at unit []) :refusal)) "the enclosing file thunk is outside the subset")
+(assert (= :loop-polls ((machine/plan (graph-at unit [0]) (definition-at unit [0])) :reason)))
+(check-emission unit [1] [:number :number :number] 2)
+(def sum-plan (check-emission unit [2] [:number :number :boxed] 1))
+(check-emission unit [3 0] [:number :boxed] 1)
+(assert (= [true true false] (tuple/slice (sum-plan :required) 0 3)))
+(def legacy (capture text true))
+(check-emission legacy [1] [:number :number :number] 2)
+(check-emission legacy [2] [:number :number :boxed] 1)
+
+(def graph (graph-at unit [2]))
+(def reference (definition-at unit [2]))
+(assert (= "reduce-sum" (reference :name)))
+(eachp [edge pc] (sum-plan :polls)
+  (def [op delta] ((reference :bytecode) pc))
+  (assert (= 'jmp op))
+  (assert (<= delta 0))
+  (assert (= edge [((first (graph :loops)) :latch) ((first (graph :loops)) :header)])))
+
+# Exercise projected, VM-only evidence through the exact named child. Taken
+# versus fallthrough counters must follow the VM branch's actual polarity.
+(def dir (scratch-dir ".wpo-aot-machine-plan"))
+(def dump (string dir "/profile.jdn"))
+(def run ((unit :thunk)))
+(defn train [calls n]
+  (debug/profile-stop)
+  (debug/profile-start :wpo-vm)
+  (repeat calls
+    (assert (= (+ 10 (/ (* n (- n 1)) 2)) ((run 2) n 10 :unused))))
+  (debug/profile-dump dump)
+  (debug/profile-stop)
+  (def rows (parse (slurp dump)))
+  (def subject [(reference :source) (get-in reference [:sourcemap 0 0]) (reference :name)])
+  (def profile-row (find |(= subject (tuple #@(first $))) rows))
+  (assert profile-row (describe subject))
+  (def info (v2/project (last profile-row)))
+  (assert (v2/match-sites reference info))
+  info)
+
+(def hot-info (train 1 128))
+(def cold-info (train 70 0))
+(def header ((first (graph :loops)) :header))
+(each [info direction] [[hot-info true] [cold-info false]]
+  (def weighted (machine/plan graph reference info))
+  (assert (weighted :ok))
+  (assert (= (sum-plan :polls) (weighted :polls)))
+  (assert (= (sum-plan :required) (weighted :required)))
+  (assert (= (get-in sum-plan [:selection :signature]) (get-in weighted [:selection :signature])))
+  (assert (pos? (get-in weighted [:selection :weighted-sites])))
+  (assert (= {header direction} (get-in weighted [:selection :branch-hints])))
+  (def emitted (emitter/emit-one (weighted :lowered)))
+  (assert (emitted :ok))
+  (assert (string/find "__builtin_expect" (emitted :c))))
+
+(each bad [{:edges []}
+           (assoc hot-info :training :mixed)
+           (assoc hot-info :codegen (bxor (hot-info :codegen) 1))
+           (assoc hot-info :words [])
+           (assoc hot-info :sampled true)]
+  (assert (deep= sum-plan (machine/plan graph reference bad))))
+
+(defn reject [candidate disassembly]
+  (def result (machine/plan candidate disassembly hot-info))
+  (assert (and (= false (result :ok)) (keyword? (result :reason))
+               (= [:ok :reason] (tuple #@(sort (keys result)))))
+          (string/format "%j" result)))
+
+(defn replace-at [xs index value]
+  (def copy (array/slice xs))
+  (put copy index value)
+  (tuple #@copy))
+
+(reject nil reference)
+(reject graph nil)
+(reject (graph-at unit []) (unit :root))
+(reject graph (definition-at unit [1]))
+(reject (assoc graph :loops []) reference)
+(reject (assoc graph :path [-1]) reference)
+(reject graph (assoc reference :min-arity 2))
+(reject graph (assoc reference :constants [0]))
+(reject graph (assoc reference :environments [-1]))
+(def add-row (find |(= :add ($ :op)) (graph :values)))
+(reject (assoc graph :values (replace-at (graph :values) (add-row :id) (assoc add-row :op :sub))) reference)
+(def poll-pc (first (values (sum-plan :polls))))
+(reject graph (assoc reference :bytecode (replace-at (reference :bytecode) poll-pc '(jmp 1))))
+(reject graph (assoc reference :bytecode-words (replace-at (reference :bytecode-words) poll-pc 0)))
+
+(def unsupported (capture `
+(defn with-call [f n]
+  (var i 0) (while (< i n) (f i) (set i (+ i 1))) i)
+(defn with-constant [n]
+  (var i 0) (while (< i n) (set i (+ i 0.5))) i)
+(defn with-optional [n &opt step]
+  (var i 0) (while (< i n) (set i (+ i step))) i)
+(defn with-capture [n]
+  (fn [step] (var i 0) (while (< i n) (set i (+ i step))) i))
+(defn with-boolean-result [n]
+  (var i 0) (while (< i n) (set i (+ i 1))) (= i 3))
+[with-call with-constant with-optional with-capture with-boolean-result]
+`))
+(each path [[0] [1] [2] [3 0] [4]]
+  (assert (graph-at unsupported path))
+  (assert (definition-at unsupported path))
+  (reject (graph-at unsupported path) (definition-at unsupported path)))
+
+(end-suite)
