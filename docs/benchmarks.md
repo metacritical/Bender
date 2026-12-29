@@ -483,6 +483,60 @@ The canonical workloads and scores are unchanged; the results do not
 support enabling the loop machine by default.
 [Download all AOT loop samples, load, probes and build hashes](../bench/results/wpo-aot-loops-561871994.json).
 
+#### Physical AArch64 and NaN chaining follow-up
+
+Two AI-run comparisons at `fb49580f0` on macOS 26.6.2 ARM64 added
+untrained and trained physical AArch64 arms to the linked application.
+In each run, nine arms ran in 18 serial blocks: each arm occupied each
+position twice and immediately preceded each other arm twice. The timed
+images had site instrumentation off. Each kernel timed 512 calls after
+64 warmup calls, with JIT and time slicing off for Bender. The trained
+builds used 64 VM calls at nominal N=500. The table gives in-process
+batch medians in milliseconds, excluding build, startup and warmup.
+Native without WPO, C, SBCL and Chez Scheme are also in the downloads.
+
+| NaN chaining | Kernel | Ordinary WPO | Portable machine C | Trained portable C | Physical AArch64 | Trained physical AArch64 |
+|---|---|---:|---:|---:|---:|---:|
+| Off | Reduction | 9.04 | 9.98 | 10.04 | 24.04 | 24.14 |
+| Off | Midpoint integration | 8.98 | 26.64 | 26.76 | 42.44 | 42.37 |
+| Off | Swap | 9.01 | 9.31 | 9.31 | 21.75 | 21.59 |
+| On | Reduction | 9.03 | 9.98 | 9.96 | 24.13 | 24.15 |
+| On | Midpoint integration | 9.07 | 15.48 | 15.43 | 25.12 | 25.23 |
+| On | Swap | 8.99 | 9.35 | 9.33 | 21.75 | 21.87 |
+
+All timed checksums matched the VM in both runs. In separate instrumented
+images, each of the four machine arms recorded 576 hits and zero misses
+per kernel. The runner checked the linked calls to the physical poll-view
+assembly in the timed and probe AArch64 images.
+
+Ordinary WPO had lower medians than both machine backends, with or without
+training, for every kernel in both runs. All four machine arms won 0/18
+same-block pairs against WPO for reduction and midpoint. For swap, the
+untrained and trained portable arms won 2/18 and 2/18 with chaining off,
+and 3/18 and 2/18 with it on; both physical arms won 0/18 in either run.
+Midpoint machine medians were lower in the chaining-on run, but the toggle
+was measured in separate runs, not paired within blocks. Recorded
+one-minute load was 2.65–2.71 with chaining off and 3.80–4.04 with it on.
+The comparison does not isolate the cost of the NaN checks. These three
+kernels are unscored controls from one host and do not support default
+enablement of either machine backend.
+
+[Download the chaining-off results](../bench/results/wpo-aot-arm-fb49580f0.json) ·
+[Download the chaining-on results](../bench/results/wpo-aot-nan-fb49580f0.json).
+Both downloads include the full arm order, timings, load, checksums,
+probe counts and build identities.
+
+To rerun, use a fresh checkout of `fb49580f0` on AArch64 macOS or Linux with Clang,
+Python 3.10+, SBCL, Chez Scheme and an AArch64-capable `objdump` or
+`llvm-objdump`. From that checkout's root, use a fresh output directory
+for each run:
+
+```sh
+make -j6 NATIVE_EXECUTORS=1 all
+python3 bench/wpo_aot_loops.py --arm64 --out build/arm-fb49580f0
+python3 bench/wpo_aot_loops.py --arm64 --nan-chain --out build/nan-fb49580f0
+```
+
 ### Stage 1 held-out feedback follow-up
 
 A separate AI-run comparison at `561871994` used the same three arms as
