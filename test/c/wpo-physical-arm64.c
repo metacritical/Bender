@@ -132,6 +132,7 @@ int main(void) {
         for (size_t j = 0; j < sizeof endpoints / sizeof *endpoints; j++) {
             Bender args[] = {bender_wrap_number(endpoints[i]), bender_wrap_number(endpoints[j])};
             hit(bender_ssa_arm64_comparisons, f[3], 2, args);
+            hit(bender_ssa_arm64_reused, f[7], 2, args);
         }
     }
 

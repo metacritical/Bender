@@ -39,7 +39,10 @@
 (when physical
   (assert (= visible (get-in artifact [:guards :loop :selection :poll-view])))
   (assert ((if visible zero? pos?) (get-in artifact [:guards :loop :selection :spills])))
-  (when visible (assert (nil? (string/find "blr x16" (artifact :c)))))
+  (when visible
+    (assert (nil? (string/find "blr x16" (artifact :c))))
+    (assert (zero? (get-in artifact [:guards :loop :selection :frame-bytes])))
+    (assert (nil? (string/find "cset " (artifact :c)))))
   (assert (zero? (% (get-in artifact [:guards :loop :selection :frame-bytes]) 16))))
 (assert (= (get-in artifact [:guards :loop :polls]) (get-in legacy [:guards :loop :polls])))
 (assert (= 1 (length (get-in artifact [:guards :loop :polls]))))

@@ -176,7 +176,7 @@ _Static_assert(sizeof(BenderAtomicInt) == 4 && offsetof(Arm64PollState, polls) =
   (def total (+ frame (if callback 32 0)))
   (need (<= total 4096) :machine-arm64-frame)
   (def body (string "L" export "_raw"))
-  (def assembly (asm/emit cfg body args spill-bytes frame callback visible))
+  (def assembly (asm/emit cfg body args spill-bytes frame fresh callback visible))
   {:ok true :symbol export :root path :paths [path] :args args :result :number :sites sites
    :cflags ["-std=c11" #@c/cflags] :c (guarded-unit export body args assembly polls visible)
    :assembly assembly :frame-bytes total})
