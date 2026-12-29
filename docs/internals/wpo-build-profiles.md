@@ -300,6 +300,14 @@ python3 -B test/wpo-spec-clean.py --array-reuse --measure --out ../array-reuse-r
 python3 -B bench/wpo_spec_report.py --array-reuse ../array-reuse-run ../array-reuse.csv
 ```
 
+The [AI-run N-body comparison](../benchmarks.md#reusing-ordinary-array-reads)
+at `51eb08990` lost all eight pairs. Both alias guards and the original
+reload path remain necessary for this experiment. The verified archive
+`Benchmark-results/bender-array-reuse-51eb08990.zip` retains the images,
+generated sources, probe logs, disassembly and timings (SHA-256
+`79a8760f47aefbf74ede7f4dc64229bbb08d23a0946f2c236118e5c1e70e3e05`).
+Use its `run` directory as the export input after extracting it.
+
 The separate `BENDER_WPO_S32_FLOW=1` experiment keeps a checked signed
 vector load available as an integer through compatible arithmetic, indexing
 and stores. It works with inferred, hinted and Spec-selected vectors.

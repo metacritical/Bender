@@ -314,6 +314,7 @@
        ["wpo-range-shift-0b9dbc13b.csv" "bench/results/wpo-range-shift-0b9dbc13b.csv"]
        ["wpo-range-prefix-6649c8d50.csv" "bench/results/wpo-range-prefix-6649c8d50.csv"]
        ["wpo-pair-count-68b813208.csv" "bench/results/wpo-pair-count-68b813208.csv"]
+       ["wpo-array-reuse-51eb08990.csv" "bench/results/wpo-array-reuse-51eb08990.csv"]
        ["wpo-range-decode-6649c8d50.csv" "bench/results/wpo-range-decode-6649c8d50.csv"]
        ["wpo-names-e96d7a343.csv" "bench/results/wpo-names-e96d7a343.csv"]
        ["wpo-name-layouts-bfd95e9c4.csv" "bench/results/wpo-name-layouts-bfd95e9c4.csv"]
@@ -385,6 +386,7 @@
               "href=\"wpo-range-shift-0b9dbc13b.csv\"" "629.676" "750.562"
               "href=\"wpo-range-prefix-6649c8d50.csv\"" "id=\"decoding-integer-bounds\"" "711.364"
               "href=\"wpo-pair-count-68b813208.csv\"" "id=\"length-of-a-local-pair\"" "14.487"
+              "href=\"wpo-array-reuse-51eb08990.csv\"" "id=\"reusing-ordinary-array-reads\"" "760.716"
               "href=\"wpo-range-decode-6649c8d50.csv\"" "686.547" "591.896"
               "href=\"wpo-names-e96d7a343.csv\"" "id=\"named-argument-and-result-predictions\"" "2,000,001"
               "href=\"wpo-name-layouts-bfd95e9c4.csv\"" "id=\"layout-selection-with-named-predictions\"" "10.39"

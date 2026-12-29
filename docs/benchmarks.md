@@ -725,6 +725,25 @@ The timing panel and application scores are unchanged.
 [Decoder timings](../bench/results/wpo-range-decode-6649c8d50.csv) ·
 [Rerun and verify](internals/wpo-build-profiles.md#everyday-commands)
 
+## Reusing ordinary array reads
+
+At `51eb08990`, the AI-authored `BENDER_WPO_ARRAY_REUSE=1` experiment
+slowed canonical N-body by **7.54%** against WPO with the switch off.
+It lost all eight pairs and remains off by default. Whole-process medians
+for five million steps on macOS ARM64 were **775.916 ms** for Native,
+**707.373 ms** for WPO off, **760.716 ms** for WPO on and **233.413 ms**
+for C. All four matched the reference output at both sizes.
+
+The separate probe reused 40,000 reads at 1,000 steps and 199,999,996
+at five million. Its generated executor C matched the timed build.
+The linked `nxls_nx_3_2` loop grew from 911 to 972 ARM64 instructions,
+including an increase from 144 to 178 instructions addressing memory
+through `sp`. These are static counts. They suggest investigating the
+cost of keeping values live across stores and checking for overlap.
+
+[Download all 32 launches](../bench/results/wpo-array-reuse-51eb08990.csv) ·
+[Rerun and verify](internals/wpo-build-profiles.md#everyday-commands)
+
 ## Reusing checks and vector reads
 
 The AI-run macOS ARM64 experiment at `650d0849f` alternated two indices
