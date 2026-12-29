@@ -257,7 +257,7 @@
                    (= child-slot (call :callee-slot))
                    (= [(tuple 'clo child-slot 0) '(push2 0 1)
                        (tuple 'call result-slot child-slot) (tuple 'ret result-slot)]
-                      (caller :bytecode)))
+                      (tuple/slice (caller :bytecode))))
               :chain-forwarding-shape))
       (emit-checked graphs proof))
     ([why] {:ok false :reason (if (keyword? why) why :chain-input)})))
