@@ -193,7 +193,7 @@
 
 (def [literal-run literal-batch]
   (capture '(fn [a b c]
-              (def receiver (if a "" (if b "é" (if c :abc (quote [nil 1 2 3])))))
+              (def receiver (if a "" (if b (quote é) (if c :abc (quote [nil 1 2 3])))))
               (def alias receiver)
               (length alias))))
 (assert (= [0 2 3 4] [(literal-run true false false) (literal-run false true false)
@@ -208,17 +208,17 @@
 (assert (get-in literal-plan [:numeric literal-site]))
 (assert (nil? (get-in literal-plan [:basis :pair-lengths])))
 (assert (= :global-storage-variant ((global/solve-guarded literal-batch path []) :reason)))
-(assert (= (tuple '[nil 1 2 3] :abc "é" "")
+(assert (= (tuple '[nil 1 2 3] :abc 'é "")
            (tuple #@(map |((literal-rows $) :literal) (literal-claim :origins)))))
 (assert (global/compatible? literal-plan (reverse literal-batch)))
 (assert (not (global/compatible?
                (assoc-in literal-plan [:basis :immutable-lengths literal-site :origins] [])
                literal-batch)))
 
-# Model a symbol on the captured string leaf; the compiler does not emit
-# standalone symbol constants into the sink.
-(def string-leaf ((find |(= "é" ($ :literal)) literal-rows) :id))
-(def symbol-batch (edit-row literal-batch path string-leaf {:literal 'abcde :type :any}))
+# The proof accepts a widened symbol, but the prior plan is bound to the
+# identities of the original literals.
+(def symbol-leaf ((find |(= 'é ($ :literal)) literal-rows) :id))
+(def symbol-batch (edit-row literal-batch path symbol-leaf {:literal 'ab :type :any}))
 (assert (get-in (planned symbol-batch) [:numeric literal-site]))
 (assert (not (global/compatible? literal-plan symbol-batch)))
 

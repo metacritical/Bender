@@ -9,7 +9,7 @@
 
 (def- types
   {:any true :bottom true :number true :boolean true :nil true :string true
-   :keyword true :function true :tuple true})
+   :keyword true :function true :tuple true :symbol true})
 
 (def arithmetic {:add true :sub true :mul true :div true})
 (def comparison {:lt true :eq true :gt true :lte true :gte true :neq true})
@@ -284,7 +284,10 @@
     (= op :const)
     (do
       (def literal (field value :literal))
-      (when (not (nil? literal)) (require! (type-fits? (type literal) kind) :semantic-type)))
+      (if (= kind :symbol)
+        (require! (and (not (abstract? literal)) (symbol? literal)) :semantic-type)
+        (when (not (nil? literal))
+          (require! (type-fits? (type literal) kind) :semantic-type))))
     (or (arithmetic op) (bitwise op))
     # A non-numeric operand can dispatch to a method with an unknown result.
     # A numeric bitwise operation can still throw if an operand is not int32.
@@ -370,6 +373,7 @@
   links in user ID and operand order. Phi links also include :pred. Extra metadata
   and implicit transfers are allowed; explicit terminators must match successors.
   Leaf types are input facts, checked against :literal when present on :const.
+  A :symbol constant requires a symbol literal; :name does not supply it.
   Derived types may widen to :any. Only control markers may use :bottom
   in this all-reachable format. PCs are anchors, with final mapping left to
   the caller. Malformed or oversized graphs return {:ok false :reason keyword}.`
