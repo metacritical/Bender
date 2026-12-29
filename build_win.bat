@@ -21,13 +21,13 @@
 @setlocal
 
 @rem Example use asan
-@rem set BENDER_COMPILE=cl /nologo /Isrc\include /Isrc\conf /c /O2 /W3 /D_CRT_SECURE_NO_WARNINGS /MD /fsanitize=address /Zi
+@rem set BENDER_COMPILE=cl /std:c11 /nologo /Isrc\include /Isrc\conf /c /O2 /W3 /D_CRT_SECURE_NO_WARNINGS /MD /fsanitize=address /Zi
 @rem set BENDER_LINK=link /nologo clang_rt.asan_dynamic-x86_64.lib clang_rt.asan_dynamic_runtime_thunk-x86_64.lib
 
 if DEFINED CLANG (
-    @set COMPILER=clang-cl.exe
+    @set "COMPILER=clang-cl.exe /clang:-std=c11"
 ) else (
-    @set COMPILER=cl.exe
+    @set "COMPILER=cl.exe /std:c11"
 )
 if DEFINED SANITIZE (
     @set "SANITIZERS=/fsanitize=address"

@@ -17,6 +17,7 @@
   (def args (body :args))
   (assert (= (+ (d :arity) 1) (length args)) :forward-machine-abi)
   (def tag (string "nx_" id))
+  (def sites? (= "1" (os/getenv "BENDER_WPO_SITES")))
   (def text @"")
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
@@ -54,9 +55,13 @@
   (out "        (void)fesetenv(&saved); goto miss;\n    }")
   (out "#if BENDER_NATIVE_TELEMETRY\n    " tag "_edges += (uint64_t)run.polls;\n#endif")
   (out "    bender_native_view_consume(&run.view, run.polls);")
+  # AI-authored: the original tail PC still belongs to the current frame.
+  # Count only after the last refusal, before returning pops that frame.
+  (if sites? (out "    bender_native_work_event(d, " (plan :call-pc) ", BENDER_WORK_FORWARD_HIT);"))
   (out "    bender_native_tail_return(f, bender_wrap_number(result), pc);")
   (out "    return BENDER_NATIVE_FRAME;")
   (out "miss:\n#if BENDER_NATIVE_TELEMETRY\n    ++" tag "_fallbacks; ++" tag "_vmexits;\n#endif")
+  (if sites? (out "    bender_native_work_event(d, " (plan :call-pc) ", BENDER_WORK_FORWARD_MISS);"))
   (out "    return BENDER_NATIVE_VM;\n}")
   (out "#else\n#define NX_FORWARD_" id " NULL\n#endif")
   (words out (string tag "_words") d)

@@ -14,7 +14,6 @@ import sys
 import tempfile
 
 
-TIME = "/usr/bin/time"
 BENCH_ENV = {
     "BENDER_NO_PROFILE": "1",
     "BENDER_LANES": "0",
@@ -118,7 +117,14 @@ def counter(path, label, stats):
     return int(values[0])
 
 
+def timing_tool():
+    if sys.platform != "darwin":
+        raise ValueError("live comparison requires macOS /usr/bin/time -l with retired instructions and peak RSS")
+    return "/usr/bin/time"
+
+
 def compare(repo, size, names, logs):
+    timer = timing_tool()
     ext = repo / "bench/micro/extended"
     bender = repo / "build/bender"
     if not bender.is_file() or not os.access(bender, os.X_OK):
@@ -148,7 +154,7 @@ def compare(repo, size, names, logs):
                                       ("vm", [str(bender), "--no-jit", str(source)])):
                     log = logs / f"{source.stem}-{mode}"
                     timing = log.with_suffix(".time")
-                    cmd = [TIME, "-l", "-o", str(timing), *command, *args]
+                    cmd = [timer, "-l", "-o", str(timing), *command, *args]
                     stdout, stderr = run_logged(cmd, cwd, env, log)
                     diagnostics = stderr.read_bytes().splitlines()
                     if diagnostics and (mode != "native" or not all(

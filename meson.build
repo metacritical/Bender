@@ -30,6 +30,34 @@ header_path = join_paths(get_option('prefix'), get_option('includedir'), 'bender
 cc = meson.get_compiler('c')
 native_cc = meson.get_compiler('c', native : true)
 
+# MSVC's c99 option leaves it in the default C mode, without _Static_assert.
+if cc.get_id() == 'msvc'
+  add_project_arguments('/std:c11', language : 'c', native : false)
+endif
+if meson.is_cross_build() and native_cc.get_id() == 'msvc'
+  add_project_arguments('/std:c11', language : 'c', native : true)
+endif
+
+# MSVC x64 uses the same COFF context switch object in the bootstrap and
+# finished runtimes. Clang and MinGW provide the switch from C inline asm.
+win64_context = []
+native_win64_context = []
+msvc_win64 = cc.get_id() == 'msvc' and host_machine.cpu_family() == 'x86_64'
+native_msvc_win64 = native_cc.get_id() == 'msvc' and build_machine.cpu_family() == 'x86_64'
+if msvc_win64 or native_msvc_win64
+  ml64 = find_program('ml64', native : native_msvc_win64)
+  win64_context_obj = custom_target('fiber-win64',
+    input : 'src/core/fiber_win64.asm',
+    output : 'fiber_win64.obj',
+    command : [ml64, '/nologo', '/c', '/Fo@OUTPUT@', '@INPUT@'])
+  if msvc_win64
+    win64_context = [win64_context_obj]
+  endif
+  if native_msvc_win64
+    native_win64_context = [win64_context_obj]
+  endif
+endif
+
 # Native deps
 native_m_dep = native_cc.find_library('m', required : false)
 native_dl_dep = native_cc.find_library('dl', required : false)
@@ -396,7 +424,7 @@ endif
 metal_objcflags = ['-std=c11', '-fobjc-arc', '-fobjc-arc-exceptions', '-fvisibility=hidden']
 
 # Build boot binary
-bender_boot = executable('bender-boot', core_src, boot_src,
+bender_boot = executable('bender-boot', core_src, boot_src, native_win64_context,
   include_directories : incdir,
   c_args : '-DBENDER_BOOTSTRAP',
   dependencies : bender_native_dependencies,
@@ -444,7 +472,7 @@ else
 endif
 lib_cflags += metal_cflags + ane_cflags
 if get_option('shared')
-  libbender = library('bender', benderc, metal_src, ane_src,
+  libbender = library('bender', benderc, metal_src, ane_src, win64_context,
     include_directories : incdir,
     dependencies : bender_dependencies,
     version: meson.project_version(),
@@ -468,7 +496,7 @@ if get_option('shared')
     install : true)
 else
   # No shared library
-  bender_mainclient = executable('bender', mainclient_src, benderc, metal_src, ane_src,
+  bender_mainclient = executable('bender', mainclient_src, benderc, metal_src, ane_src, win64_context,
     include_directories : incdir,
     dependencies : bender_dependencies,
     c_args : lib_cflags, objc_args : metal_objcflags,
@@ -490,7 +518,7 @@ if meson.is_cross_build()
     native_metal_cflags = ['-DBENDER_LINALG_METAL']
     bender_native_dependencies += dependency('appleframeworks', modules : ['Metal', 'Foundation', 'MetalPerformanceShaders', 'MetalPerformanceShadersGraph'], native : true)
   endif
-  bender_nativeclient = executable('bender-native', benderc, mainclient_src, native_metal_src,
+  bender_nativeclient = executable('bender-native', benderc, mainclient_src, native_metal_src, native_win64_context,
     include_directories : incdir,
     dependencies : bender_native_dependencies,
     c_args : extra_native_cflags + root_turn_cflags + native_metal_cflags,
@@ -511,7 +539,7 @@ run_target('linalg-native',
 # Link the C probe with the generated runtime so the descriptor accessor
 # stays hidden in the installed shared library.
 if not meson.is_cross_build()
-  linalg_identity = executable('test-linalg-native-identity', benderc, metal_src, ane_src,
+  linalg_identity = executable('test-linalg-native-identity', benderc, metal_src, ane_src, win64_context,
     'test/c/test-linalg-native-identity.c',
     include_directories : incdir,
     dependencies : bender_dependencies,

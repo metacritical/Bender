@@ -1,7 +1,6 @@
 """AI-authored cleanup of generated C artifacts in a completed panel run."""
 import argparse
 from contextlib import contextmanager
-import fcntl
 import json
 from pathlib import Path
 
@@ -22,6 +21,10 @@ class OutputBusy(Exception):
 
 @contextmanager
 def lock_output(out):
+    try:
+        import fcntl
+    except ModuleNotFoundError:
+        raise OutputBusy('benchmark output locking requires POSIX fcntl.flock') from None
     lock_path = Path(out) / '.panel.lock'
     if lock_path.is_symlink():
         raise OutputBusy(f'benchmark lock is a symlink: {lock_path}')

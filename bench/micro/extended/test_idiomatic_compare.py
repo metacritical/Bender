@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -48,7 +49,7 @@ class ComparisonTest(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name).resolve()
         self.repo = self.root / "repo with spaces"
         self.ext = self.repo / "bench/micro/extended"
         source = self.ext / "sample/bender"
@@ -57,9 +58,9 @@ class ComparisonTest(unittest.TestCase):
             (source / filename).touch()
         data = self.ext / "sample/data"
         data.mkdir()
-        (data / "input.txt").write_text("expected\n")
+        (data / "input.txt").write_bytes(b"expected\n")
         self.oracle = self.ext / "sample/expected"
-        self.oracle.write_text("expected\n")
+        self.oracle.write_bytes(b"expected\n")
         self.manifest = {
             "benchmarks": {
                 "sample": {"check": ["check arg"], "bench": ["bench arg"], "cmp": "numeric",
@@ -73,7 +74,7 @@ class ComparisonTest(unittest.TestCase):
         }
         self.write_manifest()
         self.logs = self.root / "logs"
-        self.fake_program(self.repo / "build/bender", """
+        self.write_program(self.repo / "build/bender", """
             from pathlib import Path
             import os, shutil, sys
             failure = os.environ.get("I1_TEST_FAILURE")
@@ -95,20 +96,23 @@ class ComparisonTest(unittest.TestCase):
                     assert args[0] == "--no-jit"
                 assert args[-1:] == ["check arg"]
                 assert "BENDER_PROFILE" not in os.environ
-                print(Path("input.txt").read_text(), end="")
+                output = Path("input.txt").read_bytes()
+                if native and failure == "native CRLF":
+                    output = output.replace(b"\\n", b"\\r\\n")
+                sys.stdout.buffer.write(output)
                 if native and failure == "run":
                     sys.exit(8)
                 if not native and failure == "vm output":
-                    print("extra")
+                    sys.stdout.buffer.write(b"extra\\n")
                 if native and failure == "native output":
-                    print("extra")
+                    sys.stdout.buffer.write(b"extra\\n")
                 if native:
                     print("native_init: registered 1 wrappers", file=sys.stderr)
                     if failure == "stderr":
                         print("native_init: runtime warning", file=sys.stderr)
         """)
         meter = self.root / "fake-time"
-        self.fake_program(meter, """
+        self.write_program(meter, """
             import os, subprocess, sys
             from pathlib import Path
             assert sys.argv[1:3] == ["-l", "-o"]
@@ -118,16 +122,27 @@ class ComparisonTest(unittest.TestCase):
             if os.environ.get("I1_TEST_FAILURE") == "duplicate counters":
                 stats += stats
             Path(sys.argv[3]).write_text(stats)
-            sys.exit(subprocess.run(sys.argv[4:]).returncode)
+            sys.exit(subprocess.run([sys.executable, *sys.argv[4:]]).returncode)
         """)
-        patcher = mock.patch.object(runner, "TIME", str(meter))
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        timer = mock.patch.object(runner, "timing_tool", return_value=str(meter))
+        timer.start()
+        self.addCleanup(timer.stop)
+
+        # Run the fixture programs through Python, including on Windows where
+        # a script with an executable bit and shebang is not a native program.
+        popen = subprocess.Popen
+
+        def launch_fixture(argv, **kwargs):
+            return popen([sys.executable, *argv], **kwargs)
+
+        launcher = mock.patch.object(runner.subprocess, "Popen", new=launch_fixture)
+        launcher.start()
+        self.addCleanup(launcher.stop)
 
     @staticmethod
-    def fake_program(path, code):
+    def write_program(path, code):
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f"#!{sys.executable}\n" + textwrap.dedent(code))
+        path.write_text(textwrap.dedent(code), encoding="utf-8")
         path.chmod(0o755)
 
     def write_manifest(self):
@@ -160,6 +175,7 @@ class ComparisonTest(unittest.TestCase):
             ("run", "exit 8"), ("stderr", "unexpected stderr"),
             ("vm output", "sample-vm.stdout: output does not match"),
             ("native output", "sample-native.stdout: output does not match"),
+            ("native CRLF", "sample-native.stdout: output does not match"),
             ("missing counters", "missing or invalid instructions retired"),
             ("duplicate counters", "missing or invalid instructions retired"),
         ):
@@ -175,7 +191,7 @@ class ComparisonTest(unittest.TestCase):
         self.oracle.unlink()
         status, _, stderr = self.invoke()
         self.assertEqual(status, 1)
-        self.assertIn("sample/expected", stderr)
+        self.assertIn(repr(str(self.oracle)), stderr)
         self.logs = self.root / "unknown row"
         status, _, stderr = self.invoke(names=("other",))
         self.assertEqual(status, 1)
@@ -187,6 +203,20 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("unsupported comparator", stderr)
         self.assertEqual(list(self.root.glob("*/*-build.cmd.json")), [])
+
+
+class LivePrerequisiteTest(unittest.TestCase):
+    def test_unsupported_host_fails_without_building_or_reporting(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            logs = root / "logs"
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with mock.patch.object(runner.sys, "platform", "win32"):
+                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    status = runner.main([str(root), "--log-dir", str(logs)])
+            self.assertEqual((status, stdout.getvalue()), (1, ""))
+            self.assertIn("requires macOS /usr/bin/time -l", stderr.getvalue())
+            self.assertEqual(list(logs.iterdir()), [])
 
 
 if __name__ == "__main__":

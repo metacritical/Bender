@@ -37,6 +37,13 @@
 
 (def mode (get (dyn :args) 1))
 (case mode
+  "repeat"
+  (do
+    (var total 0)
+    (repeat 200000
+      (set total (+ total (forward-arithmetic 3 7 true)))
+      (set total (+ total (peer 8 2))))
+    (print total))
   "ordinary"
   (do
     (gcsetinterval 0)
@@ -77,4 +84,4 @@
       (set total (+ total (forward-arithmetic 3 7 marker)))
       (set total (+ total (forward-loop 2 5))))
     (print total))
-  (error "expected ordinary, guard or gc"))
+  (error "expected ordinary, guard, gc or repeat"))

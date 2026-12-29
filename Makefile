@@ -251,6 +251,19 @@ endif
 	LDCONFIG:=true
 else ifeq ($(UNAME), Linux)
 	CLIBS:=$(CLIBS) -lrt -ldl
+	# AI-authored: use the compiler target for cross builds. ARM EABI
+	# needs libatomic for 64-bit counters even on a 64-bit build host.
+	LINUX_TARGET:=$(shell $(CC) -dumpmachine 2>/dev/null)
+ifneq ($(filter arm%,$(filter-out arm64%,$(LINUX_TARGET))),)
+	CLIBS+=-latomic
+endif
+ifneq ($(filter s390%,$(LINUX_TARGET)),)
+	# musl exposes ucontext_t under X/Open in strict C99, including in
+	# bootstrap and generated units that include the public header first.
+	BOOT_CFLAGS+=-D_XOPEN_SOURCE=700
+	BUILD_CFLAGS+=-D_XOPEN_SOURCE=700
+	CLIBS+=$(BENDER_UCONTEXT_LIBS)
+endif
 else ifeq ($(UNAME), SunOS)
 	BUILD_CFLAGS+=-D__EXTENSIONS__ -DBENDER_NO_NANBOX
 	BOOT_CFLAGS+=-D__EXTENSIONS__ -DBENDER_NO_NANBOX
