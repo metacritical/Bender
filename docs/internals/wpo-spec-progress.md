@@ -128,8 +128,49 @@ standalone differential passes the transformed graph through storage
 selection and the machine C backend. It checks both zero signs, the
 inexact flag from division in just one arm, and refusal on the wrong
 closure, arity or rounding mode. The original VM bytecode still allocates
-the selected pair. Automatic native entry for these joins needs a separate
-proof matching the bytecode and recovery state.
+the selected pair.
+
+The AI-authored standalone tier also supports a guarded variant when the
+fields depend on open numeric arguments. `early-join-bytecode.ben` tracks
+VM slots, pending pushes, the two tuple births and every arithmetic
+operation along both paths. The tier requires the original SSA bindings
+in the recovery records, matching field order at the two scalar phis and
+numeric entry guards for every arithmetic argument. A branch condition
+can remain boxed. This proof is limited to a single diamond, 64 VM words,
+64 VM slots, 32 parameters, 128 SSA values and no calls or backedges.
+These conditional facts never enter the public function signature.
+
+`early-join-entry.ben` rechecks the original words and frame shape, native
+stack space, VM stack space, FP controls and GC budget. The branch
+allocation preflight conservatively covers the original `push2` and
+`mktup` checkpoints. A successful call hashes neither the returned scalar
+nor a result record. Scratch copies preserve the FP effects of normalizing
+the two numeric fields for tuple hashing. A late miss restores FP flags
+and invokes the VM once at PC 0. A suspended fallback resumes at its
+interruption point in the original VM frame. Quantum scheduling bypasses
+the adapter.
+
+`make NATIVE_EXECUTORS=1 test-wpo-join-live` exercises this path on the
+same host with the stock runtime. It measures allocations across the
+warmed tier call, verifies both branch results against the VM, and checks
+pressure, breakpoints, late division failure, method dispatch and resume.
+The diagnostic `early-live/invoke` API still returns a result struct.
+`early-tier` uses `invoke-scalar` where only nil denotes a miss.
+
+For a clean paired comparison use a disposable checkout and a new external
+output directory:
+
+```sh
+python3 -B test/wpo-spec-clean.py --pair-joins --measure --out ../join-run
+python3 -B bench/wpo_join_report.py ../join-run/joins.csv
+```
+
+Both arms use `early-tier` and the same original source. The VM threshold
+prevents installation and the machine threshold installs before timing.
+Twelve alternating blocks each measure 20,000 calls per arm. The report
+requires the analytical checksum, zero VM attempts, at least 90% native
+hits per machine sample. The clean driver checks compiler and runtime
+hashes before and after the run. Timings include standalone tier dispatch.
 
 ## Transitive calls in the portable backend
 

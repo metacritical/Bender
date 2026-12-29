@@ -26,6 +26,7 @@ def main():
     mode.add_argument("--shadow", action="store_true", help="qualify nested S32 endpoint reuse")
     mode.add_argument("--variants", action="store_true", help="compare single and multiple receiver layouts")
     mode.add_argument("--finite-index", action="store_true", help="qualify finite index proofs and VM-owned chains")
+    mode.add_argument("--pair-joins", action="store_true", help="qualify standalone guarded pair diamonds")
     parser.add_argument("--only", choices=("fannkuch", "nbody", "k-nucleotide"))
     args = parser.parse_args()
     if args.only and not args.storage:
@@ -70,7 +71,16 @@ def main():
 
     before = hashes()
     verify = "" if args.measure else " --verify-only"
-    if args.finite_index:
+    if args.pair_joins:
+        make("-k", "test-wpo-machine-c", "test-wpo-global-call", "test-install-aot", "test-bender-doc")
+        if args.measure:
+            cmd = ["make", "-s", "NATIVE_EXECUTORS=1", "bench-wpo-join-live"]
+            commands.append(cmd)
+            with (out / "joins.csv").open("xb") as stream:
+                subprocess.run(cmd, stdout=stream, check=True, env=env)
+            subprocess.run(["python3", "-B", "bench/wpo_join_report.py", out / "joins.csv"],
+                           check=True, env=env)
+    elif args.finite_index:
         make("-k", "test-wpo-layout-report", "test-wpo-loop-array", "test-wpo-machine-c",
              "test-wpo-global-call", "test-install-aot", "test-bender-doc")
         make("bench-wpo-layout", 'ARGS=--finite-index --out "$$SPEC_RESULTS/layout"' + verify)

@@ -99,20 +99,28 @@ BENDER_MODULE_ENTRY(BenderTable *env) {
       {:ok true :handle handle :fallback-pc 0})
     ([why] (failure (if (keyword? why) why :build-directory)))))
 
-(defn invoke
-  `Try a live leaf with the coordinator's current key and a tuple or array of
-  arguments. Stale keys and guard misses return a reason to the caller.`
-  [handle current-key args]
+(defn- attempt [handle current-key args diagnostic]
   (def entry (get handles handle))
   (cond
-    (nil? entry) (failure :invalidated)
-    (not= current-key (entry :key)) (failure :stale-key)
-    (not (and (indexed? args) (<= (length args) 256))) (failure :guard)
+    (nil? entry) (when diagnostic (failure :invalidated))
+    (not= current-key (entry :key)) (when diagnostic (failure :stale-key))
+    (not (and (indexed? args) (<= (length args) 256))) (when diagnostic (failure :guard))
     (let [reference (entry :reference)
           result (if reference
                    (apply (entry :runner) reference args)
                    (apply (entry :runner) args))]
-      (if (nil? result) (failure :guard) {:ok true :result result}))))
+      (if diagnostic (if (nil? result) (failure :guard) {:ok true :result result}) result))))
+
+(defn invoke
+  `Diagnostic invocation. Return a result record or a refusal reason.`
+  [handle current-key args]
+  (attempt handle current-key args true))
+
+(defn invoke-scalar
+  `Tier invocation. Nil alone signals a miss; false is a successful value.
+   Do not allocate a diagnostic record or hash the numeric result on return.`
+  [handle current-key args]
+  (attempt handle current-key args false))
 
 (defn invalidate
   `Permanently revoke a handle. The native module remains mapped.`

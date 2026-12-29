@@ -201,7 +201,8 @@
               :join-pair-field)
         (def fields (tuple #@pending))
         (set pair {:pc pc :push push-start :start start :fields fields})
-        (put slots (args 0) [:pair pc])
+        # Use the decoded destination that cfg/build checked against slotcount.
+        (put slots (defs 0) [:pair pc])
         (array/clear pending))
       (= op 'get)
       (do
@@ -344,14 +345,42 @@
              (= (original :args) (tuple #@(map |(origins (dec $)) (original :preds)))))
         :join-recipe-origins))
 
+(defn- check-capture [capture leaf recovery]
+  # The bytecode itself does not describe names or eliminated SSA bindings.
+  # For a live plan, validate that part of both recipes against the original
+  # capture from this very compilation. The two arm values flow straight to
+  # one phi, so all aggregate aliases must be descendants of that join.
+  (def rows (capture :values))
+  (need (and (tuple? rows) (<= (length rows) 128)
+             (= (leaf :path) (capture :path)) (= (leaf :source) (capture :source))
+             (= (leaf :blocks) (capture :blocks)) ((verifier/verify capture) :ok))
+        :join-capture)
+  (def join (get-in recovery [0 :joins 0 :original]))
+  (need (= join (get rows (join :id))) :join-capture-phi)
+  (def aliases @[])
+  (def lineage @{(join :id) true})
+  (each row rows
+    (when (and (has-value? [:bind :read :move] (row :op))
+               (lineage (first (row :args))))
+      (array/push aliases row)
+      (put lineage (row :id) true)))
+  (each recipe recovery
+    (def original (get rows (recipe :id)))
+    (need (and (= :pair (get original :op))
+               (= (dissoc recipe :path :source :aliases :joins :args)
+                  (dissoc original :args))
+               (= (tuple #@aliases) (recipe :aliases)))
+          :join-capture-alias)))
+
 (defn check
   `Prove the rewritten scalar graph against a fresh disassembly of its
    standalone child. Each arithmetic input from a parameter requires an
    entry numeric guard, before any speculative operation; callers admitting
    machine C must pass the guarded parameter indices from its entry ABI.
+   Also supply the original capture to verify binding metadata for live use.
    The three-argument form checks structural equivalence under those guards.
    Success counts the two original allocation sites, one per path.`
-  [leaf reference recovery &opt guarded]
+  [leaf reference recovery &opt guarded capture]
   (try
     (do
       (need (struct? leaf) :join-graph)
@@ -363,6 +392,7 @@
       (def paths (map |(follow-vm flow arity (reference :slotcount) $ required) [1 2]))
       (def sources (map (fn [path arm] (match-path reference flow grouped phis path arm)) paths [1 2]))
       (check-recipes leaf reference recovery flow phis paths sources)
+      (when capture (check-capture capture leaf recovery))
       (unless (nil? guarded)
         (need (and (tuple? guarded) (<= (length guarded) arity)
                    (all |(types/natural? $ (dec arity)) guarded)

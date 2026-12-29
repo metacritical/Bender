@@ -13,7 +13,7 @@
   (def original (find |(= [0] ($ :path)) sink))
   (def rewrite (joined/guarded original))
   (assert rewrite "the tentative scalar rewrite supplies the graph and recipes")
-  [(rewrite :graph) (get-in (disasm thunk) [:defs 0]) (rewrite :recovery)])
+  [(rewrite :graph) (get-in (disasm thunk) [:defs 0]) (rewrite :recovery) original])
 
 (defn replace-at [xs i value]
   (def copy (array/slice xs))
@@ -38,11 +38,15 @@
   (assert (= {:ok false :reason reason} result)
           (string (or message reason) ": " (describe result))))
 
-(def [leaf ref recipes]
+(def [leaf ref recipes original]
   (capture '(fn [flag x y]
               (def p (if flag [(+ x 1) (* y 2)] [(- x 1) (* y 3)]))
               (- (get p 0) (get p 1)))))
 (def success {:ok true :allocations 2})
+(assert (= success (proof/check leaf ref recipes [1 2] original)))
+(each aliases [[] (assoc-in (get-in recipes [0 :aliases]) [0 :args] [0])]
+  (def forged (assoc-in recipes [0 :aliases] aliases))
+  (assert (= :join-capture-alias ((proof/check leaf ref forged [1 2] original) :reason))))
 (assert (= success (proof/check leaf ref recipes) (proof/check leaf ref recipes [1 2]))
         "both predecessor-specific field computations are proven under numeric guards")
 (assert (= {:ok false :reason :join-numeric-guards} (proof/check leaf ref recipes [1]))
@@ -116,6 +120,9 @@
          recipes :join-projection-index)
 
 (def push-pc (pc-of ref 'push2))
+(def make-pc (pc-of ref 'mktup))
+(refused leaf (change-bytecode ref make-pc (+ 69 (* 256 0xffffff)) '(mktup 16777215))
+         recipes :slot-bound "the tuple destination cannot grow the proof's slot vector")
 (def [push-op first-slot second-slot] ((ref :bytecode) push-pc))
 (refused leaf (change-bytecode ref push-pc (+ 50 (* 256 second-slot) (* 65536 first-slot))
                               (tuple push-op second-slot first-slot))

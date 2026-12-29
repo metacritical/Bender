@@ -142,6 +142,12 @@ case "$(uname -s):$(uname -m)" in
         ln -s "$tools" tools
         cp "$here/test/wpo-pair-join-machine.ben" chain-test/join.ben
         "$prefix/bin/bender" --no-jit -e '(import ./chain-test/join :as j :exit true) (j/emit) nil'
+        BENDER_WPO_PAIR_JOINS=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/wpo/early-plan :as plan :exit true)
+          (def artifact (plan/build
+            "(fn [flag x y] (def p (if flag [(+ x 1) (* y 2)] [(- x 1) (* y 3)])) (- (get p 0) (get p 1)))"
+            [] []))
+          (assert (= :machine-c (get-in artifact [:guards :pair-joins :backend])) (artifact :reason))'
         cp "$here/test/wpo-chain-vm.ben" chain-test/emit.ben
         "$prefix/bin/bender" --no-jit chain-test/emit.ben chain.c > chain.flags
         cat > chain-main.c <<'EOF'

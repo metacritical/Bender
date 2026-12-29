@@ -310,11 +310,26 @@ test-wpo-chain-vm bench-wpo-chain-vm: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIB
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-chain-vm.py $(if $(filter bench-%,$@),--bench $(ARGS))
 
-.PHONY: test-wpo-machine-c test-wpo-join-live
+.PHONY: test-wpo-machine-c test-wpo-join-live bench-wpo-join-live
 test-wpo-join-live: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
-	BENDER_NO_PROFILE=1 BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 \
-	  $(BENDER_TARGET) --no-jit test/wpo-join-live.ben "$(CURDIR)/build"
+	$(PYTHON) -B test/wpo-join-report.py
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-join-bytecode.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-pair-joins.ben
+	@set -e; headers=$$(mktemp -d "$(CURDIR)/build/join-headers.XXXXXXXX"); \
+	  trap 'rm -rf "$$headers"' EXIT; \
+	  cp build/bender.h src/include/bender-native-*.h "$$headers/"; \
+	  BENDER_NO_PROFILE=1 BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 \
+	    $(BENDER_TARGET) --no-jit test/wpo-join-live.ben "$$headers"
+
+bench-wpo-join-live: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	@set -e; test -z "$$(git status --porcelain)" || { echo 'requires a clean checkout' >&2; exit 1; }; \
+	  root=$$(mktemp -d "$(CURDIR)/build/ssa-join.XXXXXXXX"); \
+	  trap 'rm -rf "$$root"' EXIT; mkdir -m 700 "$$root/live"; \
+	  WPO_JOIN_BUILD="$$(git log -1 --format=%h)" WPO_TIER_ROOT="$$root/live" XDG_CACHE_HOME="$$root" \
+	    BENDER_NO_PROFILE=1 BENDER_TIMESLICE=0 BENDER_QUANTUM_REFILL=0 \
+	    $(BENDER_TARGET) --no-jit bench/wpo_join_live.ben
 
 test-wpo-machine-c: $(NATIVE_TEST_RUNTIME) test-wpo-chain-vm test-wpo-join-live
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }

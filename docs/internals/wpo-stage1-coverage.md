@@ -65,9 +65,10 @@ removed two guards but regressed in 47/48 short batches. Neither result
 supports enabling these experiments by default.
 
 The AI-authored [pair join pass](wpo-spec-progress.md#scalar-fields-at-branch-joins)
-can select two scalar fields across an acyclic branch. It has standalone
-machine C execution evidence. The original VM continues to allocate, and
-the general allocation elimination rating remains open.
+can select two scalar fields across an acyclic branch. The standalone
+live tier has an independent bytecode proof for numeric diamonds. A
+warmed tier hit eliminates one tuple on the taken path. The VM fallback
+still allocates, and general allocation elimination remains open.
 
 The [controlled local-slot comparison](../benchmarks.md#keeping-loop-slots-in-c-locals)
 at `507d264e5` measured faster execution with up to 64 local slots in
