@@ -17,21 +17,27 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve()
 SOURCE = ROOT / "test/fixtures/wpo-loop-layout.ben"
-NAME = "wpo-loop-layout-pair"
+PAIR = "wpo-loop-layout-pair"
+SAME_WIDTH = "wpo-loop-layout-same-width"
 
 PROBE = r"""
 #include "state.h"
 #include "fiber.h"
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 #include "native.c"
 
-static BenderFiber *spawn(BenderFunction *fn, double x, double early, double middle) {
-    Bender args[] = {bender_wrap_integer(5), bender_wrap_number(x), bender_wrap_number(early),
-                     bender_wrap_number(middle), bender_wrap_integer(2)};
-    BenderFiber *f = bender_fiber(fn, 1024, 5, args);
+static BenderFiber *spawn(BenderFunction *fn, const Bender *args) {
+    BenderFiber *f = bender_fiber(fn, 1024, fn->def->arity, args);
     bender_gcroot(bender_wrap_fiber(f));
     return f;
+}
+
+static BenderFiber *spawn_pair(BenderFunction *fn, double x, double early, double middle) {
+    Bender args[] = {bender_wrap_integer(5), bender_wrap_number(x), bender_wrap_number(early),
+                     bender_wrap_number(middle), bender_wrap_integer(2)};
+    return spawn(fn, args);
 }
 
 static uint64_t allocations(void) {
@@ -39,7 +45,7 @@ static uint64_t allocations(void) {
 }
 
 static void pressure(BenderFunction *fn) {
-    BenderFiber *f = spawn(fn, 10, 1, 2);
+    BenderFiber *f = spawn_pair(fn, 10, 1, 2);
     BenderFuncDef *d = fn->def;
     uint32_t *pc = d->bytecode, *saved = bender_fiber_frame(f)->pc;
     const size_t pages = sizeof(f->young_top) / sizeof(f->young_top[0]);
@@ -52,17 +58,35 @@ static void pressure(BenderFunction *fn) {
     NfCtx ctx;
     assert(bender_native_frame_enter(&ctx, f, BENDER_NATIVE_FRAME_LOCAL_GC_VERSION, sizeof(ctx)));
     assert(nx_loop_array_gc_room(&ctx, 1));
+    assert(!nx_loop_array_gc_room(&ctx, 2));
+
+    const int32_t frame = f->frame, top = f->stacktop, start = f->stackstart;
+    const uint32_t flags = f->flags;
+    Bender before[BENDER_FRAME_SIZE + 64];
+    assert(d->slotcount <= 64);
+    const size_t bytes = (BENDER_FRAME_SIZE + d->slotcount) * sizeof(Bender);
+    memcpy(before, f->data + frame - BENDER_FRAME_SIZE, bytes);
+    const int32_t old_quantum = bender_vm.quantum, old_remaining = bender_vm.quantum_remaining;
+    bender_vm.quantum = 8;
+    bender_vm.quantum_remaining = 7;
+    const int32_t budget = bender_native_poll_budget();
     uint64_t count = allocations();
-    assert(CODE.execute(f, d, &pc) == BENDER_NATIVE_VM);
+    assert(PAIR_CODE.execute(f, d, &pc) == BENDER_NATIVE_VM);
     assert(pc == d->bytecode && saved == bender_fiber_frame(f)->pc);
+    assert(frame == f->frame && top == f->stacktop && start == f->stackstart && flags == f->flags);
+    assert(!memcmp(before, f->data + frame - BENDER_FRAME_SIZE, bytes));
+    assert(bender_vm.quantum == 8 && bender_vm.quantum_remaining == 7);
+    assert(bender_native_poll_budget() == budget);
     assert(allocations() == count);
+    bender_vm.quantum = old_quantum;
+    bender_vm.quantum_remaining = old_remaining;
     bender_vm.next_collection = old;
     bender_vm.fiber = NULL;
     bender_gcunroot(bender_wrap_fiber(f));
 }
 
 static void overflow(BenderFunction *fn, int born, double x, double early, double middle) {
-    BenderFiber *f = spawn(fn, x, early, middle);
+    BenderFiber *f = spawn_pair(fn, x, early, middle);
     BenderFuncDef *d = fn->def;
     uint32_t *pc = d->bytecode;
     uint32_t *commit = bender_fiber_frame(f)->pc, *op = NULL;
@@ -79,7 +103,7 @@ static void overflow(BenderFunction *fn, int born, double x, double early, doubl
     assert(op);
     bender_vm.fiber = f;
     uint64_t count = allocations();
-    assert(CODE.execute(f, d, &pc) == BENDER_NATIVE_VM);
+    assert(PAIR_CODE.execute(f, d, &pc) == BENDER_NATIVE_VM);
     assert(pc == op + 1 && bender_fiber_frame(f)->pc == commit);
     assert(f->stacktop == f->stackstart);
     if (allocations() != count + (uint64_t) born) {
@@ -111,12 +135,22 @@ static void overflow(BenderFunction *fn, int born, double x, double early, doubl
 }
 
 #ifndef BENDER_NO_INTERPRETER_INTERRUPT
-static void same_frame(BenderFiber *vm, BenderFiber *native) {
+static int overwritten_alias_slot(BenderFuncDef *d) {
+    for (int i = 0; i < d->bytecode_length; ++i) {
+        const uint32_t word = d->bytecode[i];
+        const int slot = (word >> 8) & 255u;
+        if ((word & 255u) == JOP_LENGTH && slot == (int) (word >> 16)) return slot;
+    }
+    assert(0 && "same-width fixture must overwrite its alias in place");
+    return -1;
+}
+
+static void same_frame(BenderFiber *vm, BenderFiber *native, int stale_slot) {
     BenderStackFrame *vf = bender_fiber_frame(vm), *nf = bender_fiber_frame(native);
     Bender *v = vm->data + vm->frame, *n = native->data + native->frame;
     assert(vf->pc == nf->pc && (*vf->pc & 255u) == JOP_JUMP && vm->flags == native->flags);
     assert(vm->stacktop == native->stacktop && vm->stackstart == native->stackstart);
-    int aliases = 0;
+    int aliases = 0, objects = 0;
     for (int i = 0; i < vf->func->def->slotcount; ++i) {
         if (!bender_checktype(v[i], BENDER_ARRAY)) {
             assert(bender_equals(v[i], n[i]));
@@ -126,57 +160,83 @@ static void same_frame(BenderFiber *vm, BenderFiber *native) {
         assert(bender_checktype(n[i], BENDER_ARRAY));
         BenderArray *a = bender_unwrap_array(v[i]), *b = bender_unwrap_array(n[i]);
         assert(a != b && a->count == b->count);
+        if (stale_slot >= 0) assert(a->count == 2);
         for (int j = 0; j < a->count; ++j) assert(bender_equals(a->data[j], b->data[j]));
-        for (int j = 0; j < i; ++j)
-            if (bender_checktype(v[j], BENDER_ARRAY))
-                assert((a == bender_unwrap_array(v[j])) == (b == bender_unwrap_array(n[j])));
+        int first_alias = 1;
+        for (int j = 0; j < i; ++j) {
+            if (!bender_checktype(v[j], BENDER_ARRAY)) continue;
+            int same_object = a == bender_unwrap_array(v[j]);
+            assert(same_object == (b == bender_unwrap_array(n[j])));
+            if (same_object) first_alias = 0;
+        }
+        objects += first_alias;
     }
-    assert(aliases == 4);
+    assert(objects == 2 && aliases == 4);
+    if (stale_slot >= 0) {
+        assert(bender_checktype(v[stale_slot], BENDER_NUMBER));
+        assert(bender_unwrap_number(v[stale_slot]) == 2);
+        assert(bender_equals(v[stale_slot], n[stale_slot]));
+    }
 }
 
-static void interrupt(BenderFunction *fn) {
-    BenderFiber *vm = spawn(fn, 10, 1, 2), *native = spawn(fn, 10, 1, 2);
+static void interrupt(BenderFunction *fn, const BenderNativeCode *code, const uint64_t *edges,
+                      const Bender *args, int stale_slot, double result) {
+    BenderFiber *vm = spawn(fn, args), *native = spawn(fn, args);
     Bender a, b;
+    /* Run the VM oracle before registering this definition's descriptor. */
+    assert(*edges == 0);
     bender_vm.quantum = 1;
     bender_vm.quantum_inherit = 2;
     assert(bender_continue(vm, bender_wrap_nil(), &a) == BENDER_SIGNAL_INTERRUPT);
-    assert(bender_native_register(fn, &CODE));
+    assert(bender_native_register(fn, code));
     bender_vm.quantum_inherit = 2;
     uint64_t count = allocations();
     assert(bender_continue(native, bender_wrap_nil(), &b) == BENDER_SIGNAL_INTERRUPT);
-    assert(allocations() == count + 2 && EDGES == 2);
+    assert(allocations() == count + 2 && *edges == 2);
     assert(bender_vm.quantum_remaining == 0 && bender_equals(a, b));
-    same_frame(vm, native);
+    same_frame(vm, native, stale_slot);
     bender_collect();
-    same_frame(vm, native);
+    same_frame(vm, native, stale_slot);
     bender_vm.quantum = 0;
     assert(bender_continue(vm, bender_wrap_integer(999), &a) == BENDER_SIGNAL_OK);
     assert(bender_continue(native, bender_wrap_integer(999), &b) == BENDER_SIGNAL_OK);
-    assert(bender_equals(a, b) && bender_unwrap_number(b) == 120);
+    assert(bender_equals(a, b) && bender_unwrap_number(b) == result);
     bender_gcunroot(bender_wrap_fiber(vm));
     bender_gcunroot(bender_wrap_fiber(native));
 }
 #endif
+
+static BenderFunction *resolve(BenderTable *fixture, const char *name, const BenderNativeCode *code) {
+    Bender fn;
+    assert(bender_resolve(fixture, bender_csymbol(name), &fn) == BENDER_BINDING_DEF);
+    assert(bender_checktype(fn, BENDER_FUNCTION));
+    BenderFunction *f = bender_unwrap_function(fn);
+    assert(bender_native_matches(f->def, code));
+    return f;
+}
 
 int main(void) {
     bender_native_work_counters(1);
     assert(!bender_init());
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
-    Bender fixture, fn;
+    Bender fixture;
     assert(!bender_dostring(env, "(dofile \"test/fixtures/wpo-loop-layout.ben\" :env (make-env))",
                             "wpo-loop-layout", &fixture));
     assert(bender_checktype(fixture, BENDER_TABLE));
     bender_gcroot(fixture);
-    assert(bender_resolve(bender_unwrap_table(fixture), bender_csymbol("wpo-loop-layout-pair"),
-                          &fn) == BENDER_BINDING_DEF);
-    assert(bender_checktype(fn, BENDER_FUNCTION));
-    BenderFunction *f = bender_unwrap_function(fn);
-    assert(bender_native_matches(f->def, &CODE));
+    BenderTable *defs = bender_unwrap_table(fixture);
+    BenderFunction *f = resolve(defs, "wpo-loop-layout-pair", &PAIR_CODE);
 #ifndef BENDER_NO_INTERPRETER_INTERRUPT
-    interrupt(f); /* run the VM oracle before registering its native descriptor */
+    Bender pair_args[] = {bender_wrap_integer(5), bender_wrap_integer(10), bender_wrap_integer(1),
+                          bender_wrap_integer(2), bender_wrap_integer(2)};
+    Bender same_args[] = {bender_wrap_integer(5), bender_wrap_integer(10)};
+    BenderFunction *same_width = resolve(defs, "wpo-loop-layout-same-width", &SAME_WIDTH_CODE);
+    interrupt(f, &PAIR_CODE, &PAIR_EDGES, pair_args, -1, 120);
+    interrupt(same_width, &SAME_WIDTH_CODE, &SAME_WIDTH_EDGES, same_args,
+              overwritten_alias_slot(same_width->def), 60);
 #else
-    assert(bender_native_register(f, &CODE));
+    assert(bender_native_register(f, &PAIR_CODE));
 #endif
     pressure(f);
     bender_vm.native_continuation = 0;
@@ -214,11 +274,12 @@ def check(work):
         build = run(BUILD / "bender", "build", SOURCE, "--production", "--no-pgo",
                     "--no-incremental", "--no-jit", "-o", image,
                     BENDER_WPO_LOOP_ARRAY=enabled, BENDER_WPO_SITES="1")
-        selected = re.findall(rb"^native-executor (\d+) " + NAME.encode() + rb" loop-array$",
-                              build.stdout, re.M)
-        assert len(selected) == int(enabled), build.stdout
-        if selected:
-            ident = int(selected[0])
+        selected = {name.decode(): int(ident) for ident, name in
+                    re.findall(rb"^native-executor (\d+) (wpo-loop-layout-\S+) loop-array$",
+                               build.stdout, re.M)}
+        assert set(selected) == ({PAIR, SAME_WIDTH} if enabled == "1" else set()), build.stdout
+        if enabled == "1":
+            pair_id, same_width_id = selected[PAIR], selected[SAME_WIDTH]
             generated = image.with_name(image.name + "-native")
     source = work / "probe.c"
     source.write_text(PROBE)
@@ -228,11 +289,12 @@ def check(work):
     run(*compiler, "-std=c99", "-O2", "-ffp-contract=off", "-fno-fast-math", "-UNDEBUG",
         "-I", BUILD, "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
         "-iquote", ROOT / "src/core", "-I", generated, "-DBENDER_NATIVE_TELEMETRY=1",
-        f"-DCODE=nx_{ident}_code", f"-DEDGES=nx_{ident}_edges",
+        f"-DPAIR_CODE=nx_{pair_id}_code", f"-DPAIR_EDGES=nx_{pair_id}_edges",
+        f"-DSAME_WIDTH_CODE=nx_{same_width_id}_code", f"-DSAME_WIDTH_EDGES=nx_{same_width_id}_edges",
         source, BUILD / "libbender.a", *libs, "-o", probe)
     run(probe, BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1")
 
-    for workload in ("fast", "recover"):
+    for workload in ("fast", "pressure", "recover"):
         vm = run(BUILD / "bender", "--no-jit", SOURCE, workload, BENDER_NATIVE_EXECUTORS="0")
         profiles = {}
         for lane, enabled, settings in (
@@ -251,7 +313,7 @@ def check(work):
             profiles[lane] = json.loads(report.read_text())
         if workload == "fast":
             def ops(lane):
-                return {r["name"]: r["ops"] for r in profiles[lane]["top_native_ops"]}.get(NAME, 0)
+                return {r["name"]: r["ops"] for r in profiles[lane]["top_native_ops"]}.get(PAIR, 0)
 
             def allocated(lane):
                 return profiles[lane]["advisory_gc"]["allocations"]
@@ -259,9 +321,9 @@ def check(work):
             assert ops("on") == ops("verified") > ops("forced")
             assert allocated("off") == allocated("forced")
             assert allocated("off") - allocated("on") == 2 * (64 + 2)
-        else:
+        elif workload == "pressure":
             assert profiles["verified"]["advisory_gc"]["major_cycles"] > 0
-    print("loop layout: production selection, 132 elided births, exact recovery frames and GC passed")
+    print("loop layout: 132 elided births, exact recovery frames, eager GC and pressure refusal passed")
 
 
 if __name__ == "__main__":
