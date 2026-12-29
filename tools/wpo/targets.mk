@@ -123,6 +123,7 @@ WPO_TOOLS+=tools/wpo/physical-scan.ben
 WPO_TOOLS+=tools/wpo/early-machine.ben tools/wpo/early-machine-contract.ben tools/wpo/early-machine-live.ben
 WPO_TOOLS+=tools/wpo/physical-cfg.ben
 WPO_TOOLS+=tools/wpo/early-machine-region.ben tools/wpo/early-call-representation.ben
+WPO_TOOLS+=tools/wpo/early-call-tokens.ben
 WPO_TOOLS+=tools/wpo/early-machine-branches.ben
 WPO_TOOLS+=tools/wpo/aot-machine-frame.ben tools/wpo/aot-machine-plan.ben
 WPO_TOOLS+=tools/wpo/aot-forward-plan.ben tools/wpo/aot-forward-executor.ben

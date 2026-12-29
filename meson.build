@@ -714,6 +714,7 @@ install_data(
   'tools/wpo/early-machine-region.ben',
   'tools/wpo/early-machine-branches.ben',
   'tools/wpo/early-call-representation.ben',
+  'tools/wpo/early-call-tokens.ben',
   'tools/wpo/early-machine-entry.ben',
   'tools/wpo/early-machine-tail.ben',
   'tools/wpo/early-machine-tail-entry.ben',

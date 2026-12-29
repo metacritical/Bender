@@ -235,7 +235,9 @@
    proves no runtime facts: the provider owns constructor execution and
    its allocation, ordering and VM effects, including fallback semantics.
    It must independently establish that supplying the tokens ahead of
-   entry preserves those effects. If it cannot, keep the original VM
+    entry preserves those effects. A token per site cannot represent
+    distinct closures required by repeated activations of that site.
+    If the provider cannot establish this, keep the original VM
    entry. The lowering does not authorize moving or removing allocations.`
   [batch root guarded claims metadata coverage &opt costs]
   (try
