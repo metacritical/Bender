@@ -18,6 +18,7 @@ FUNCTIONS = {
     "reverse32!": ("REVERSE", 4),
     "shift32!": ("SHIFT", 2),
     "fill32!": ("FILL", 1),
+    "fill32-overflow!": ("OVERFLOW", 1),
 }
 
 
@@ -80,15 +81,25 @@ def qualify(work, baseline):
                 for variant in variants:
                     body = code.split(f"int32_t {variant}(", 1)[1].split("#undef NXLS_RETURN", 1)[0]
                     bounds, = [line for line in body.splitlines() if "/* s32 induction bounds */" in line]
-                    upper_key = "nxls_ind_right_ - 1" if var == "FILL" else "nxls_ind_right_"
+                    upper_key = "nxls_ind_right_ - 1" if var in ("FILL", "OVERFLOW") else "nxls_ind_right_"
                     assert f"{upper_key} >= nxls_n" in bounds, bounds
                     assert body.count("/* s32 induction index */") == count, body
                     assert "double nxls_ky_" not in body, body
                     assert "++nxls_ind_left_;" in body, body
                     assert ("--nxls_ind_right_;" in body) == (var == "REVERSE"), body
-            assert re.search(rf"loop-strip-probe {strip} refused=\d+ exits=[1-9]\d*",
-                             regular.stderr.decode()), regular.stderr.decode()
+            if var != "OVERFLOW":
+                assert re.search(rf"loop-strip-probe {strip} refused=\d+ exits=[1-9]\d*",
+                                 regular.stderr.decode()), regular.stderr.decode()
             defines.extend((f"-D{var}_CODE=nx_{ident}_code", f"-D{var}_STRIP={strip}_probe_"))
+        for refill in ("0", "1"):
+            scheduled = run(exe, "refill", BENDER_QUANTUM_REFILL=refill, BENDER_SCHED_FAIRTICK="0")
+            assert scheduled.stdout == b"refill fill ok\n" + expected, scheduled.stdout
+            count, = re.findall(rb"^induction fill refills=(\d+)$", scheduled.stderr, re.M)
+            assert bool(int(count)) == (refill == "1"), scheduled.stderr
+            if enabled:
+                total, = re.findall(rb"^typed-strip: reused=\d+ inducted=(\d+)$", scheduled.stderr, re.M)
+                assert int(total) - sum(map(int, events)) == 4096, scheduled.stderr
+            print("induction", enabled, "refill", refill, "grants", int(count))
         for settings in (FORCED, {"BENDER_QUANTUM_REFILL": "0"},
                          {"BENDER_HEAP_VERIFY": "1", "BENDER_GC_VERIFY": "1"}):
             assert run(exe, **settings).stdout == expected

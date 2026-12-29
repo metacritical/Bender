@@ -31,6 +31,41 @@
   i)
 (s/fdef fill32! :args (s/tuple (s/tvec :s32) number? number?) :ret number?)
 
+(defn fill32-overflow! [v low high]
+  (var i low)
+  (while (< i high)
+    (put v i (+ i 2147483647))
+    (++ i))
+  i)
+(s/fdef fill32-overflow! :args (s/tuple (s/tvec :s32) number? number?) :ret number?)
+
+(defn refill-count []
+  ((first ((proc/lanes-stats) :lanes)) :quantum-refills))
+
+(defn refill-fill32 []
+  (ev/timeslice true)
+  (def n 4096)
+  (def v (int-array n -1))
+  (def [reader writer] (os/pipe))
+  (def read-done (ev/chan 1))
+  (def fill-done (ev/chan 1))
+  # The pending pipe read keeps the quantum armed without a runnable peer.
+  (ev/go (fn [] (ev/give read-done (string (ev/read reader 2)))))
+  (ev/go (fn []
+    (def before (refill-count))
+    (def end (fill32! v 0 n))
+    (def refills (- (refill-count) before))
+    (ev/write writer "ok")
+    (ev/give fill-done [end refills])))
+  (def [end refills] (ev/take fill-done))
+  (assert (= "ok" (ev/take read-done)))
+  (ev/close reader)
+  (ev/close writer)
+  (assert (= end n))
+  (for i 0 n (assert (= i (v i))))
+  (eprint "induction fill refills=" refills)
+  (print "refill fill ok"))
+
 (defn vec32 [xs] (tvec/from :s32 xs))
 (def v (vec32 [-2147483648 1 -1 2147483647 5]))
 (assert (= 2 (reverse32! v -0.0 4)))
@@ -45,6 +80,13 @@
 (assert (= 4 (fill32! filled 0 (length filled))))
 (assert (deep= (tvec/to-array filled) @[0 1 2 3]))
 (assert (not (first (protect (fill32! filled 0 5)))))
+
+# Both keys are in range; only the second store's value is out of range.
+(def overflowed (vec32 [-1 -1]))
+(def [overflow-ok overflow-error] (protect (fill32-overflow! overflowed 0 2)))
+(assert (not overflow-ok))
+(assert (= "tvec: integer out of range" overflow-error))
+(assert (deep= (tvec/to-array overflowed) @[2147483647 -1]))
 
 # The full range can be unsuitable even when the first iterations are valid.
 # Guard refusal must preserve stores before the eventual fault.
@@ -64,5 +106,6 @@
 (assert (deep= boxed @[4 3 2 1]))
 (shift32! boxed 0 3)
 (assert (deep= boxed @[3 2 1 1]))
+(if (= "refill" (get (dyn :args) 1)) (refill-fill32))
 (print "induction ok")
 (os/exit 0)
