@@ -46,7 +46,10 @@ def linked_copy_counts(probe, totals, sites):
     if not match:
         raise ValueError("malformed linked copy report")
     entries, iterations = map(int, match.groups())
+    ordinary_entries = totals[0] - entries
+    ordinary_iterations = totals[1] - iterations
     if ((entries and not sites) or entries > totals[0] or iterations > totals[1]
+            or not ordinary_entries <= ordinary_iterations <= 128 * ordinary_entries
             or not entries <= iterations <= 128 * entries):
         raise ValueError("impossible linked copy counts")
     return entries, iterations
@@ -118,6 +121,9 @@ def rows(report):
                 work = {} if label == "vm" else data["work"]["joint" if combined else label]
                 joint = data["probes"]["joint"] if combined else {}
                 jit = data["probes"][mode] if "+jit" in mode else {}
+                if not has_linked_copy and any(line.startswith("direct-linked-copy:")
+                                               for p in (jit, joint) for line in p.get("regions", [])):
+                    raise ValueError("linked copy report without metadata")
                 counts, joint_copies = ("", ""), ("", "")
                 if "+jit" in mode:
                     validate_jit(jit, f"{layout}/{mode}", builds[label]["records"] if "+pgo" in mode else None)

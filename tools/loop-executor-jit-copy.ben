@@ -27,8 +27,9 @@
         # JIT work has separate counters. Do not claim it as AOT retirement.
         # Positive completion leaves the latch (including its poll) unexecuted.
         (put sites k (string
+          "#if defined(NX_POLL_CACHED_) && defined(BENDER_JIT_LOOP_PROBE) && defined(BENDER_DIRECT_ARM64) && defined(__APPLE__) && defined(__clang__)\n"
           "#if !defined(BENDER_NATIVE_RETIRE_CENSUS) && !defined(BENDER_NATIVE_COMMIT_PROBE) && !defined(BENDER_NATIVE_RETIRE_HOOK)\n"
           "{ int nxc_ = bender_native_jit_copy(f,d,s," k ");\n"
           "  if (nxc_ < 0) NX_EXIT(" k " - nxc_, BENDER_NATIVE_INTERRUPT);\n"
-          "  if (nxc_ > 0) goto L" (+ k 5) ";\n}\n#endif")))))
+          "  if (nxc_ > 0) goto L" (+ k 5) ";\n}\n#endif\n#endif")))))
   sites)

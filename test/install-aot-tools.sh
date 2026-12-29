@@ -147,6 +147,15 @@ case "$(uname -s):$(uname -m)" in
           (def d (disasm (fn [src dst]
             (def n (length dst)) (for i 0 n (put dst i (src i))) dst)))
           (assert (string/find "bender_native_jit_copy(f,d,s,2)" (lx/emit 7 d)))'
+        if grep -q '^#define BENDER_JIT_LOOP_PROBE 1' "$prefix/lib/bender/build/bender.h"; then
+            cp "$here/test/fixtures/wpo-jit-copy.ben" copy.ben
+            BENDER_WPO_JIT_COPY=1 "$prefix/bin/bender" build copy.ben --production \
+                --no-pgo --no-incremental -o copy >copy.log 2>&1 || { cat copy.log >&2; exit 1; }
+            grep -q '^wpo-jit-copy ' copy.log
+            BENDER_NO_PROFILE=1 BENDER_JIT_LOOPS=1 BENDER_JIT_ARRAY_COPY=1 \
+                BENDER_JIT_REPORT=1 ./copy warm >copy.out 2>copy.report
+            grep -Eq '^direct-linked-copy: entries=[1-9][0-9]* iterations=[1-9][0-9]*$' copy.report
+        fi
         cp "$here/test/wpo-pair-join-machine.ben" chain-test/join.ben
         "$prefix/bin/bender" --no-jit -e '(import ./chain-test/join :as j :exit true) (j/emit) nil'
         BENDER_WPO_PAIR_JOINS=1 "$prefix/bin/bender" --no-jit -e '

@@ -36,6 +36,9 @@ class Evidence(unittest.TestCase):
 
     def test_legacy_capture(self):
         self.assertEqual(len(list(rows(self.report))[0]), len(HEADER))
+        self.probes["joint"]["regions"] = ["direct-linked-copy: entries=1 iterations=1"]
+        with self.assertRaisesRegex(ValueError, "without metadata"):
+            list(rows(self.report))
 
     def test_no_retired_work(self):
         self.work["static"]["native_ops"] = 0
@@ -164,12 +167,16 @@ class Evidence(unittest.TestCase):
         self.probes[mode]["regions"] = witness
         self.probes["joint"]["regions"] = witness
         for label in (mode, "joint"):
-            for entries, iterations in ((3, 4), (1, 9), (0, 1), (1, 0)):
+            for entries, iterations in ((3, 4), (1, 9), (0, 1), (1, 0), (1, 8), (2, 7)):
                 regions = ordinary + [f"direct-linked-copy: entries={entries} iterations={iterations}"]
                 with self.subTest(probe=label, entries=entries, iterations=iterations):
                     with patch.dict(self.probes[label], regions=regions):
                         with self.assertRaisesRegex(ValueError, "linked copy counts"):
                             list(rows(self.report))
+            regions = ["direct-copy: entries=2 iterations=130", "direct-linked-copy: entries=1 iterations=1"]
+            with patch.dict(self.probes[label], regions=regions):
+                with self.assertRaisesRegex(ValueError, "linked copy counts"):
+                    list(rows(self.report))
         with patch.dict(self.probes["vm+jit"], regions=witness):
             with self.assertRaisesRegex(ValueError, "linked copy counts"):
                 list(rows(self.report))

@@ -10,6 +10,7 @@ from itertools import zip_longest
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -94,6 +95,14 @@ def check(vm, work):
         assert label and re.findall(HOOK, label[1]) == [header], (ident, header)
         strip = re.search(rf"\bnxls_nx_{ident}_{header}\w*\(", label[1])
         assert strip and re.search(HOOK, label[1]).end() < strip.start(), (ident, header, label[1])
+        # Check the actual compiled branch. An embedding poll override must
+        # retain control of each poll, including those inside the batch.
+        for flags, expected in (([], [header]), (["-Dbender_native_poll(C)=1"], []),
+                                (["-DBENDER_NO_JIT"], [])):
+            preprocessed = run(*shlex.split(os.environ.get("CC", "cc")), "-E", "-P",
+                               "-I", work / "build", "-I", work / "src/include",
+                               *flags, generated / "native.c")
+            assert re.findall(HOOK, preprocessed.stdout.decode()) == expected, flags
         return binary, ident
 
     def run_case(image, case, **settings):
@@ -143,6 +152,7 @@ def check(vm, work):
                 dict(COPY, BENDER_JIT_ARRAY_COPY="0"))
     for settings in controls:
         assert run_case(on, "normal", **settings) is None, settings
+    assert run_case(on, "normal", **COPY, BENDER_JIT_LINKED_COPY="0") == (0, 0)
     for case in ("normal", "mixed", "scheduled", "gc"):
         assert run_case(on, case, **COPY, BENDER_NATIVE_FORCE_DEOPT="1") == (0, 0), case
     print("Linked WPO copy: VM parity and guards passed; direct entries/iterations:", observed)
