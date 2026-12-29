@@ -51,7 +51,7 @@
   (def birth-pcs (map |($ :pc) (filter |(= 'mkarr ($ :op)) rows)))
   (decode/check (<= 1 (length birth-pcs) (length array-identities)) :array-count)
   (def last-birth (last birth-pcs))
-  (var latch nil)
+  (def latches @[])
   (var header nil)
   (each {:pc pc :op op :successors edges} rows
     (when (<= pc last-birth)
@@ -60,10 +60,13 @@
       (decode/check (not (or (branches op) (= 'jmp op))) :preheader-jump))
     (each target edges
       (when (<= target pc)
-        (decode/check (and (nil? latch) (< last-birth target pc) (= 'jmp op)) :feedback-edge)
-        (set latch pc)
-        (set header target))))
-  (decode/check latch :missing-feedback)
+        # Match the VM's nonpositive taken offsets, including self-branches.
+        (decode/check (and (< last-birth target)
+                           (or (nil? header) (= header target))
+                           (or (= 'jmp op) (branches op))) :feedback-edge)
+        (set header target)
+        (array/push latches pc))))
+  (decode/check header :missing-feedback)
   (def births @[])
   (def pushes-at @{})
   (var total-width 0)
@@ -85,7 +88,8 @@
       # The compiler can insert a literal load between PUSH3 and PUSH.
       # No operation may fall back with unmaterialized arguments pending.
       (> width 0) (decode/check (or (= op 'ldi) (= op 'ldc)) :interrupted-push-span)))
-  {:birth (first birth-pcs) :births births :header header :latch latch
+  {:birth (first birth-pcs) :births births :header header :latches latches
+   :latch (when (= 1 (length latches)) (first latches))
    :pushes pushes-at :width total-width :stack stack})
 
 (defn- receiver [row slots region]
@@ -165,15 +169,21 @@
           (put queued dst true)
           (array/push pending dst)))))
   (decode/check (all identity before) :unreachable-word)
-  # Require a carried read and write of the same array. The preheader
-  # dominates the header, and only the latch feeds it.
-  (def to-latch @{(region :latch) true})
-  (def from-header @{(region :header) true})
-  (for pc (region :header) (region :latch)
+  # A carried access must be on a path from the common header to some latch.
+  # Cut the taken backedges (including self-edges) for these ordered sweeps;
+  # the fixed point above still joins states along every edge.
+  (def {:header header :latches latches} region)
+  (def to-latch @{})
+  (each pc latches (put to-latch pc true))
+  (def last-latch (last latches))
+  (def from-header @{header true})
+  (for pc header last-latch
     (when (from-header pc)
-      (each dst ((rows pc) :successors) (put from-header dst true))))
-  (loop [pc :down-to [(- (region :latch) 1) (region :header)]]
-    (when (some to-latch ((rows pc) :successors)) (put to-latch pc true)))
+      (each dst ((rows pc) :successors)
+        (when (< pc dst) (put from-header dst true)))))
+  (loop [pc :down-to [(- last-latch 1) header]]
+    (when (some |(and (< pc $) (to-latch $)) ((rows pc) :successors))
+      (put to-latch pc true)))
   (def carried-reads @{})
   (def carried-writes @{})
   (eachp [pc info] accesses
