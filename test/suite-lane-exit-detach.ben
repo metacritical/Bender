@@ -25,7 +25,7 @@
 # A joined worker has cleared its lane ID. A stray post to its old VM
 # would increment the lane-zero counter on either wake backend.
 (defn posts []
-  (def stats ((:lanes (proc/lanes-stats)) 0))
+  (def stats (get-in (proc/lanes-stats) [:lanes 0]))
   (+ (stats :event-posts) (stats :pipe-writes)))
 (def before (posts))
 (ev/chan-close close-loser)
