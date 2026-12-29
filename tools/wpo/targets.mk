@@ -195,6 +195,8 @@ test-wpo-aot-machine: $(NATIVE_TEST_RUNTIME)
 test-wpo-aot-forward: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-forward-plan.ben
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG -Werror=missing-field-initializers -iquote src/core $(LDFLAGS) test/c/test-wpo-aot-forward.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-wpo-aot-forward
+	BENDER_NO_PROFILE=1 BENDER_TIMESLICE=0 ./build/test-wpo-aot-forward
 	$(PYTHON) -B test/wpo-aot-forward.py
 
 .PHONY: test-wpo-machine-strips bench-wpo-machine-strips

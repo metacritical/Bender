@@ -5,6 +5,7 @@
 #include <bender.h>
 #include "state.h"
 #include "fiber.h"
+#include "native_activation_v2.h"
 #include "native_registry_internal.h"
 #include "vm_gc_gate_impl.h"
 #endif
@@ -107,7 +108,8 @@ int bender_native_forward_matches(BenderFuncDef *d, const BenderNativeCode *code
             slot < (uint32_t)code->arity || slot >= (uint32_t)code->slotcount ||
             code->words[code->length - 1] != (JOP_TAILCALL | (slot << 8)))
         return 0;
-    return native_forward_child_matches(d->defs[0], code->forward_child) &&
+    const BenderNativeForwardCode *forward = bender_native_forward_descriptor(d, code);
+    return forward && native_forward_child_matches(d->defs[0], &forward->child) &&
            native_forward_pushes_match(code, d->defs[0]->arity, NULL, NULL);
 }
 #else
@@ -118,12 +120,15 @@ int bender_native_forward_matches(BenderFuncDef *d, const BenderNativeCode *code
 #endif
 
 BenderFunction *bender_native_forward_enter(BenderFiber *f, BenderFuncDef *d,
-                                             const BenderNativeCode *code, const uint32_t *pc) {
+                                            const BenderNativeCode *code, const uint32_t *pc,
+                                            uint32_t *generation) {
 #if defined(BENDER_NATIVE_EXECUTORS) && defined(BENDER_NANBOX_64)
-    if (!f || f != bender_vm.fiber || !d || !d->bytecode || !code || d->native_code != code ||
+    if (!generation || !f || f != bender_vm.fiber || !d || !d->bytecode ||
+            !code || d->native_code != code ||
             d->bytecode_length != code->length || code->length < 2 ||
             pc != d->bytecode + (code->length - 1) ||
             f->frame < BENDER_FRAME_SIZE || f->stack_overflowed || bender_vm.native_stepping ||
+            NV2_FRAME_ENABLED() ||
             !bender_native_tail_return_ok(f) || vm_gc_due_at(&bender_vm, f) ||
             !bender_native_forward_matches(d, code))
         return NULL;
@@ -144,9 +149,26 @@ BenderFunction *bender_native_forward_enter(BenderFiber *f, BenderFuncDef *d,
     if (fn->def != child || (fn->gc.flags & BENDER_FUNCFLAG_TRACE) || child->native_code ||
             !native_forward_pushes_match(code, child->arity, slots, f->data + f->stackstart))
         return NULL;
+    /* The VM would probe the child at tail-frame entry. Look up the same
+     * unique match without attaching it or advancing its attempt generation. */
+    BenderNativeRegistrySnapshot snapshot = bender_native_registry_snapshot(child);
+    /* The saturated generation cannot distinguish further publication. */
+    if (snapshot.unique || snapshot.generation == UINT32_MAX) return NULL;
+    *generation = snapshot.generation;
     return fn;
 #else
-    (void)f; (void)d; (void)code; (void)pc;
+    (void)f; (void)d; (void)code; (void)pc; (void)generation;
     return NULL;
+#endif
+}
+
+int bender_native_forward_commit_ok(uint32_t generation) {
+#if defined(BENDER_NATIVE_EXECUTORS) && defined(BENDER_NANBOX_64)
+    /* A publication or V2 activation since the entry proof leaves the
+     * still-unexecuted tail call, and its frame effects, to the interpreter. */
+    return !NV2_FRAME_ENABLED() && generation == bender_native_registry_generation_hint();
+#else
+    (void)generation;
+    return 0;
 #endif
 }

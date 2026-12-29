@@ -9,7 +9,8 @@
        (string/join (map string (d :bytecode-words)) ",") "};"))
 
 (defn- descriptor-key [d]
-  [(d :bytecode-words) (d :flags) (d :slotcount) (d :arity)])
+  [(tuple/slice (d :bytecode-words)) (d :flags) (d :slotcount)
+   (d :arity) (d :min-arity) (d :max-arity)])
 
 (defn- generate [id d child plan]
   (def body (emitter/forward-frame-body plan id))
@@ -20,16 +21,18 @@
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
        tag "_ops, " tag "_vmexits, " tag "_conts;")
+  (out "#define " tag "_code (" tag "_forward.code)")
   (out frame/enabled)
   (out "#define NX_FORWARD_" id " " tag)
-  (out "static const BenderNativeCode " tag "_code;")
+  (out "static const BenderNativeForwardCode " tag "_forward;")
   (out (body :body))
   (out "#ifndef BENDER_AOT_MACHINE_FP\n#define BENDER_AOT_MACHINE_FP")
   (out live/fp-control-c "\n#endif")
   (out "static BenderNativeStep " tag "(BenderFiber *f, BenderFuncDef *d, uint32_t **pc) {")
   (out emitter/frame-fp)
   (out "#if BENDER_NATIVE_TELEMETRY\n    ++" tag "_entries;\n#endif")
-  (out "    BenderFunction *child = bender_native_forward_enter(f, d, &" tag "_code, *pc);")
+  (out "    uint32_t generation;")
+  (out "    BenderFunction *child = bender_native_forward_enter(f, d, &" tag "_code, *pc, &generation);")
   (out "    if (!child || !ssa_machine_fp_ok()) goto miss;")
   (out "    const Bender *s = f->data + f->frame; (void)s;")
   (def arguments @[])
@@ -46,6 +49,7 @@
        " !run.view.remaining || *run.view.quantum) goto miss;")
   (out "    double result;")
   (out "    if (!" (body :name) "(&run, 0, child" #@arguments ", bender_wrap_function(child), &result)"
+       " || !bender_native_forward_commit_ok(generation)"
        " || !bender_native_view_room(&run.view, run.polls)) {")
   (out "        (void)fesetenv(&saved); goto miss;\n    }")
   (out "#if BENDER_NATIVE_TELEMETRY\n    " tag "_edges += (uint64_t)run.polls;\n#endif")
@@ -57,19 +61,18 @@
   (out "#else\n#define NX_FORWARD_" id " NULL\n#endif")
   (words out (string tag "_words") d)
   (words out (string tag "_child_words") child)
-  (out "static const BenderNativeForwardChild " tag "_child = {"
-       tag "_child_words," (length (child :bytecode-words)) "," (child :slotcount) ","
-       (child :arity) "," (child :flags) "};")
   (out "static const uint64_t " tag "_mask[] = {UINT64_C(1) << " (plan :call-pc) "};")
-  (out "static const BenderNativeCode " tag "_code = {"
+  (out "static const BenderNativeForwardCode " tag "_forward = {{"
        "NX_FORWARD_" id "," tag "_words,NULL," tag "_mask,"
        (length (d :bytecode-words)) "," (d :slotcount) "," (d :arity) ","
        (d :min-arity) "," (d :max-arity) "," (d :flags)
-       ",0,1,0,NULL,BENDER_NATIVE_FORWARD | BENDER_NATIVE_DEFER_PC,&" tag "_child};")
+       ",0,1,0,NULL,BENDER_NATIVE_FORWARD | BENDER_NATIVE_DEFER_PC},{"
+       tag "_child_words," (length (child :bytecode-words)) "," (child :slotcount) ","
+       (child :arity) "," (child :flags) "}};")
   (out "#undef NX_FORWARD_" id)
   (string text))
 
-(defn emit [out defs names executors claimed recursive ffi direct observations]
+(defn emit [out defs names executors claimed recursive ffi direct observations forwarded]
   (def occupied (zipcoll executors (array/new-filled (length executors) true)))
   (def descriptors @{})
   (eachp [id info] defs
@@ -101,6 +104,7 @@
             (put descriptors key true)
             (buffer/push-string out code)
             (array/push executors id)
+            (put forwarded id true)
             (print "wpo-machine-forward " id " " name " tail=" (plan :call-pc)
                    " polls=" (length (plan :polls))
                    " weighted=" (get-in plan [:selection :weighted-sites] 0))))))))

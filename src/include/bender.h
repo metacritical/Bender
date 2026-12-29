@@ -1503,9 +1503,6 @@ typedef struct BenderNativeCode {
      * DEFER_PC keeps the dispatch PC separate from the last VM commit.
      * CAPTURED_NUMERIC is a separately validated entry-only numeric prefix. */
     uint32_t frame_contract;
-    /* Present only with BENDER_NATIVE_FORWARD; older descriptors keep their
-     * unchanged prefix and never opt in to reading this field. */
-    const BenderNativeForwardChild *forward_child;
 } BenderNativeCode;
 #define BENDER_NATIVE_LIGHT_FRAME 1u
 #define BENDER_NATIVE_DEFER_PC 2u
@@ -1514,11 +1511,22 @@ typedef struct BenderNativeCode {
  * and no SET_UPVALUE. The VM still installs the actual closure frame. */
 #define BENDER_NATIVE_CAPTURE_READ 8u
 #define BENDER_NATIVE_FORWARD 16u
+/* AI-authored: a linked forwarding extension. Publish through the typed
+ * entry point before registering or matching &descriptor->code. The base
+ * descriptor layout and initializers are unchanged. Both objects must have
+ * immutable, executable lifetime just like ordinary linked descriptors. */
+typedef struct {
+    BenderNativeCode code;
+    BenderNativeForwardChild child;
+} BenderNativeForwardCode;
+BENDER_API void bender_native_forward_registry_add(const BenderNativeForwardCode *);
 /* For a registered, exact forwarding tail PC. Borrows the live, VM-created
  * child without allocating, polling, consuming pending arguments or
- * changing the current frame. NULL leaves the original VM tail call intact. */
+ * changing the current frame. Recheck the returned registry generation
+ * before committing a hit. NULL leaves the original VM tail call intact. */
 BENDER_API BenderFunction *bender_native_forward_enter(
-    BenderFiber *, BenderFuncDef *, const BenderNativeCode *, const uint32_t *pc);
+    BenderFiber *, BenderFuncDef *, const BenderNativeCode *, const uint32_t *pc, uint32_t *generation);
+BENDER_API int bender_native_forward_commit_ok(uint32_t generation);
 /* For a validated captured-numeric entry only. Event-free, non-normalizing
  * borrow of environment zero, valid only until the next VM boundary. */
 BENDER_API Bender *bender_native_captured_values(BenderFiber *, BenderFuncDef *, int32_t last_slot);

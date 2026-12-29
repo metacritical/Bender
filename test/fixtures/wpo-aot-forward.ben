@@ -22,6 +22,13 @@
     ((fn peer-child [stop total] (+ total stop)) stop start)))
 (def peer (make-forward-peer))
 
+# A second lazy caller with identical parent and child words must share
+# the peer descriptor despite its different source names.
+(defn make-forward-peer-twin []
+  (fn forward-peer-twin [start stop]
+    ((fn peer-twin-child [stop total] (+ total stop)) stop start)))
+(def peer-twin (make-forward-peer-twin))
+
 (defn forward-captured [left right]
   ((fn captured-child [x] (- x left)) right))
 
@@ -34,6 +41,9 @@
   (do
     (gcsetinterval 0)
     (assert (deep= ((disasm forward-loop) :bytecode-words) ((disasm peer) :bytecode-words)))
+    (assert (deep= ((disasm peer) :bytecode-words) ((disasm peer-twin) :bytecode-words)))
+    (assert (deep= (get-in (disasm peer) [:defs 0 :bytecode-words])
+                   (get-in (disasm peer-twin) [:defs 0 :bytecode-words])))
     (print (forward-arithmetic 3 7 true))
     (print (forward-arithmetic 3 7 false))
     (print (forward-arithmetic 3 7 nil))
@@ -42,6 +52,7 @@
     (print (forward-loop -2 6))
     (print (string/format "%a" (forward-loop -0.0 0)))
     (print (peer 8 2))
+    (print (peer-twin 10 3))
     (print (forward-captured 3 7))
     (print (forward-nontail 3 7)))
   "guard"
@@ -54,7 +65,8 @@
     (assert (= receiver (calls 0)))
     # Even a zero-trip loop can carry a boxed value that fails a numeric guard.
     (print (= receiver (forward-loop receiver 0)))
-    (print (peer receiver 2)))
+    (print (peer receiver 2))
+    (print (peer-twin receiver 4)))
   "gc"
   (do
     (gcsetinterval 1)

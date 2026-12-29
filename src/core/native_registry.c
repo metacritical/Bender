@@ -331,6 +331,7 @@ int bender_native_register(BenderFunction *f, const BenderNativeCode *n) {
 
 #ifdef BENDER_NATIVE_EXECUTORS
 static const BenderNativeCode *native_registry[BENDER_NATIVE_REGISTRY_MAX];
+static uint8_t native_registry_forward[BENDER_NATIVE_REGISTRY_MAX];
 static uint64_t native_registry_keys[BENDER_NATIVE_REGISTRY_MAX];
 static int32_t native_registry_buckets[BENDER_NATIVE_REGISTRY_BUCKETS]; /* head idx+1, 0 empty */
 static int32_t native_registry_chain[BENDER_NATIVE_REGISTRY_MAX]; /* next idx, -1 end */
@@ -422,8 +423,8 @@ int bender_native_region_allowed(const BenderNativeCode *n, uint32_t pc) {
            (n->region_mask[pc >> 6] & (1ull << (pc & 63)));
 }
 
-void bender_native_registry_add(const BenderNativeCode *n) {
 #ifdef BENDER_NATIVE_EXECUTORS
+static void native_registry_publish(const BenderNativeCode *n, uint8_t forward) {
     if (!n || !n->execute) return;
     uint64_t key = native_shape_key(n->length, n->slotcount, n->arity,
                                     n->min_arity, n->max_arity, n->flags,
@@ -435,6 +436,7 @@ void bender_native_registry_add(const BenderNativeCode *n) {
         int32_t idx = native_registry_len++;
         uint32_t b = (uint32_t)key & (BENDER_NATIVE_REGISTRY_BUCKETS - 1);
         native_registry[idx] = n;
+        native_registry_forward[idx] = forward;
         native_registry_keys[idx] = key;
         native_registry_chain[idx] = native_registry_buckets[b] - 1;
         native_registry_buckets[b] = idx + 1;
@@ -454,8 +456,52 @@ void bender_native_registry_add(const BenderNativeCode *n) {
     bender_native_gate_refresh();
     bender_vm.native_epoch++; /* conservative: publication can enable attachment */
     bender_vm.native_code_epoch++;
+}
+#endif
+
+void bender_native_registry_add(const BenderNativeCode *n) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    if (n && !(n->frame_contract & BENDER_NATIVE_FORWARD))
+        native_registry_publish(n, 0);
 #else
     (void)n;
+#endif
+}
+
+void bender_native_forward_registry_add(const BenderNativeForwardCode *forward) {
+#if defined(BENDER_NATIVE_EXECUTORS) && defined(BENDER_NANBOX_64)
+    if (!forward) return;
+    const BenderNativeCode *code = &forward->code;
+    if (code->frame_contract != (BENDER_NATIVE_FORWARD | BENDER_NATIVE_DEFER_PC) ||
+            !code->words || code->length < 2 || code->length > 64)
+        return;
+    native_registry_publish(code, 1);
+#else
+    (void)forward;
+#endif
+}
+
+/* Called only after the parent words and shape have matched. A frame bit
+ * does not establish that the supplied base pointer has a trailing child.
+ * Check typed publication under the same lock used to install the slot. */
+const BenderNativeForwardCode *bender_native_forward_descriptor(
+        const BenderFuncDef *d, const BenderNativeCode *n) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    uint64_t key = native_def_key(d);
+    uint32_t bucket = (uint32_t)key & (BENDER_NATIVE_REGISTRY_BUCKETS - 1);
+    const BenderNativeForwardCode *result = NULL;
+    registry_lock();
+    for (int32_t i = native_registry_buckets[bucket] - 1; i >= 0; i = native_registry_chain[i]) {
+        if (native_registry[i] == n && native_registry_forward[i]) {
+            result = (const BenderNativeForwardCode *)n;
+            break;
+        }
+    }
+    registry_unlock();
+    return result;
+#else
+    (void)d; (void)n;
+    return NULL;
 #endif
 }
 

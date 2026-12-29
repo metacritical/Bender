@@ -145,7 +145,7 @@
   under outdir. Returns the emitted ids. The full tier is the default of
   --native; BENDER_NATIVE_EXECUTORS=0 is an emergency opt-out. Ids in
   `claimed` belong to a generated recursive executor and are skipped.`
-  [cout outdir &opt claimed recursive-ok raw-module raw-plans raw-owners timings choose-part]
+  [cout outdir &opt claimed recursive-ok raw-module raw-plans raw-owners timings choose-part forwarded]
   # Independent tier: never insert executor ids into emitted-names/kernels.
   # Distinct definitions may share a name (an imported module's real function
   # and its one-thunk analysis copy). Identity for this tier is structural:
@@ -869,7 +869,8 @@
   (if (if full-tier (= "1" (os/getenv "BENDER_WPO_AOT_FORWARD")) false)
     (if (= "1" (os/getenv "BENDER_WPO_PGO"))
       ((((array-region-module "wpo/aot-forward-executor.ben") 'emit) :value)
-       cout defs name-ids executors claimed recursive-ok ffi-alias-names native-direct-names observations)))
+       cout defs name-ids executors claimed recursive-ok ffi-alias-names native-direct-names
+       observations forwarded)))
   (when private-env
     (buffer/push-string cout "static void nx_private_register_all(void) {\n")
     (each id executors

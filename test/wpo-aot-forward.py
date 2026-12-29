@@ -18,11 +18,12 @@ BUILD = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve()
 TOOLS = Path(os.environ.get("BENDER_TOOLS", ROOT / "tools")).resolve()
 COMPILER = BUILD / "bender"
 SOURCE = ROOT / "test/fixtures/wpo-aot-forward.ben"
-CALLERS = ("forward-arithmetic", "forward-loop", "forward-peer")
-CHILDREN = ("arithmetic-child", "loop-child", "peer-child")
+PLANS = ("forward-arithmetic", "forward-loop", "forward-peer")
+CALLERS = (*PLANS, "forward-peer-twin")
+CHILDREN = {"arithmetic-child", "loop-child", "peer-child", "peer-twin-child"}
 EXPECTED = {
-    "ordinary": b"46\n-11\n-11\n46\n12\n13\n-0x0p+0\n10\n4\n5\n",
-    "guard": b"-9\n1\ntrue\n12\n",
+    "ordinary": b"46\n-11\n-11\n46\n12\n13\n-0x0p+0\n10\n13\n4\n5\n",
+    "guard": b"-9\n1\ntrue\n12\n12\n",
     "gc": b"928\n",
 }
 
@@ -73,7 +74,7 @@ def check(work):
         if fallback is not None:
             entered = {row["name"] for row in data["sites"] if row["name"] in CHILDREN
                        and (row["dispatches"] or row["entries"])}
-            assert entered == (set(CHILDREN) if fallback else set()), (mode, settings, entered)
+            assert entered == fallback, (mode, settings, entered)
 
     for mode, output in EXPECTED.items():
         assert run(COMPILER, "--no-jit", SOURCE, mode).stdout == output, mode
@@ -81,18 +82,21 @@ def check(work):
     for name, wpo, forward in (("disabled", "--wpo", "0"), ("no-wpo", "--no-wpo", "1")):
         binary, plans, log = build(name, wpo, forward)
         assert not plans, log
-        profile(binary, "ordinary", fallback=True)
+        profile(binary, "ordinary", fallback=CHILDREN)
     print("AOT forwarding: VM oracle and both disabled linked controls passed")
 
     binary, plans, log = build("forward", "--wpo", "1")
-    assert sorted(name for _, name in plans) == sorted(CALLERS), log
+    assert sorted(name for _, name in plans) == sorted(PLANS), log
     manifest = dict(line.split(" ", 1)[::-1] for line in
                     (work / "forward-native/native-executors.txt").read_text().splitlines())
-    assert sorted(plans) == sorted((manifest[name], name) for name in CALLERS), log
-    profile(binary, "ordinary", fallback=False)
-    profile(binary, "guard", fallback=True)
-    profile(binary, "ordinary", fallback=True, BENDER_NATIVE_FORCE_DEOPT="1")
-    profile(binary, "ordinary", fallback=True, BENDER_TIMESLICE="1")
+    assert sorted(plans) == sorted((manifest[name], name) for name in PLANS), log
+    assert "forward-peer-twin" not in manifest and "loop-child" in manifest, manifest
+    # The loop child has its own published executor. It wins on its first
+    # invocation, while the two lazy peer names share one forwarding entry.
+    profile(binary, "ordinary", fallback={"loop-child"})
+    profile(binary, "guard", fallback=CHILDREN)
+    profile(binary, "ordinary", fallback=CHILDREN, BENDER_NATIVE_FORCE_DEOPT="1")
+    profile(binary, "ordinary", fallback=CHILDREN, BENDER_TIMESLICE="1")
     gc = {"BENDER_GC_VERIFY": "1", "BENDER_HEAP_VERIFY": "1"}
     assert run(COMPILER, "--no-jit", SOURCE, "gc", **gc).stdout == EXPECTED["gc"]
     profile(binary, "gc", **gc)

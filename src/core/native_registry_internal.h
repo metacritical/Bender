@@ -52,6 +52,8 @@ void bender_native_attach_recheck(BenderFuncDef *d);
 #endif
 BenderNativeRegistrySnapshot bender_native_registry_snapshot(BenderFuncDef *d);
 int bender_native_forward_matches(BenderFuncDef *, const BenderNativeCode *);
+const BenderNativeForwardCode *bender_native_forward_descriptor(
+    const BenderFuncDef *, const BenderNativeCode *);
 #if defined(BENDER_NATIVE_REGISTRY_TESTING) && defined(BENDER_NATIVE_EXECUTORS)
 void bender_native_registry_test_near_wrap(void);
 #endif
