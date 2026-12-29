@@ -104,18 +104,11 @@
     (-= remaining amount)
     (need (>= remaining 0) :global-storage-budget)))
 
-(def- scalar-ops
-  {:param true :const true :bind true :move true :read true :phi true
-   :branch true :jump true :return true :add true :sub true :mul true :div true
-   :lt true :gt true :lte true :gte true :eq true :neq true})
-
-(defn- guarded-boundaries [boundaries functions targets variant spend]
-  # A private clone may narrow its own external entry under mandatory runtime
-  # guards. It cannot change the interface of any other caller or callee.
-  (def [path ids] variant)
+(defn- guarded-boundaries [batch boundaries functions targets variant spend]
+  (def [path ids kind] variant)
   (def info (functions path))
   (need (and info (tuple? ids) (<= (length ids) (length (info :params)))
-             (not (has-value? targets path))) :global-storage-variant)
+              (not (has-value? targets path))) :global-storage-variant)
   (def guards @{})
   (each id ids
     (spend 1)
@@ -123,11 +116,13 @@
                (= :param (((info :rows) id) :op))
                (not ((boundaries :boxed-bindings) [path id]))) :global-storage-guard)
     (put guards id true))
-  (each row (info :rows)
-    (spend 1)
-    (need (scalar-ops (row :op)) :global-storage-variant))
-  (put (boundaries :entries) path
-       {:open? false :opaque? false :guarded-params (table/to-struct guards)}))
+  (def entries (boundaries :entries))
+  (if (= kind :region)
+    (proof/close-guarded-region! batch functions targets path entries spend)
+    (each row (info :rows)
+      (spend 1)
+      (need (proof/scalar-op? (row :op)) :global-storage-variant)))
+  (put entries path {:open? false :opaque? false :guarded-params (table/to-struct guards)}))
 
 (defn- solve-current [batch solution options &opt variant]
   (try
@@ -136,7 +131,7 @@
       (def {:paths paths :functions functions :options opts :basis basis :boundaries boundaries}
         (prepare batch solution options spend))
       (def targets (solution :targets))
-      (when variant (guarded-boundaries boundaries functions targets variant spend))
+       (when variant (guarded-boundaries batch boundaries functions targets variant spend))
       (def numbers (proof/prove paths functions targets (boundaries :entries) spend))
       (when variant (need (numbers [(variant 0) :result]) :global-storage-variant-result))
       (proof/audit-effects paths functions (boundaries :entries) numbers spend)
@@ -194,6 +189,17 @@
   [batch path ids &opt options]
   (def solution (inference/analyze batch))
   (if (solution :ok) (solve-current batch solution options [path ids]) solution))
+
+(defn solve-guarded-region
+  `Plan one private, closed batch rooted at path. Supply the SSA parameter
+   IDs checked as numbers at its only external entry. Direct calls through
+   local forwards may reach capture-free lexical children, whose signatures
+   follow the whole-batch cut. Unproved effects or a nonnumeric root result
+   refuse the plan. The adapter must check the root guards and retain the
+   original boxed entry for fallback.`
+  [batch path ids &opt options]
+  (def solution (inference/analyze batch))
+  (if (solution :ok) (solve-current batch solution options [path ids :region]) solution))
 
 (defn compatible?
   `Check the immutable planning inputs again before reusing a plan. This
