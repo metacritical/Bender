@@ -49,6 +49,29 @@
 (assert (= [:call :call] (tuple #@(map |($ :kind) (call-code :sites)))))
 (assert (= [[0] [0]] (tuple #@(map |($ :target) (call-code :sites)))))
 (assert (= call-code (c/emit call-region [1] "bender_ssa_machine_calls")))
+
+# AI-authored: execute both paths of a guarded root with two lexical callees.
+# The private machine ABI takes their boxed identities as extra operands.
+# The oracle constructs its own closures and takes only the source arguments.
+(def fan-source `(fn [flag x]
+  (let [square (fn [a] (* a a)) half (fn [a] (/ a 2))]
+    (half (if flag (square x) (square (+ x 1))))))`)
+(def fan-batch (array/slice (capture fan-source) 1))
+(def fan-rows ((first fan-batch) :values))
+(defn fan-target [id]
+  (def row (fan-rows id))
+  (if (= :closure (row :op)) (row :child-path)
+    (do (assert (has-value? [:bind :move :read] (row :op)))
+        (fan-target (first (row :args))))))
+(def fan-claims
+  (tuple #@(map (fn [r]
+                  [[0] (r :id) (r :pc) (fan-target (first (r :args)))])
+                (filter |(= :call ($ :op)) fan-rows))))
+(def fan-region (checked (region/lower-guarded-calls fan-batch [0] [1] fan-claims {})))
+(def fan-code (checked (c/emit fan-region [0] "bender_ssa_machine_fan")))
+(assert (= [[0] [0 0] [0 1]] (fan-code :paths)))
+(assert (= [:boxed :number :boxed :boxed] (fan-code :args)))
+(assert (= 3 (length (fan-code :sites))))
 (assert (= call-code (c/emit (dissoc call-region :selection) [1] "bender_ssa_machine_calls"))
         "the storage/cost report does not authorize executing a generated call")
 (assert (string/find "unsigned depth, double arg_0, double *result" (call-code :c)))
@@ -190,7 +213,7 @@
 (def cc (os/getenv "CC" "cc"))
 (def flags [cc "-std=c99" "-O2" "-Wall" "-Wextra" "-Werror" "-UNDEBUG"
             (string "-I" build) "-Isrc/include" "-Isrc/conf"])
-(def emissions [call-code rec-code leaf-code constant-code swap-code mixed-code diamond-code])
+(def emissions [call-code rec-code leaf-code constant-code swap-code mixed-code diamond-code fan-code])
 (def files (map (fn [artifact]
                   (def path (string scratch "/" (artifact :symbol) ".c"))
                   (spit path (artifact :c))
@@ -200,7 +223,7 @@
   " (tuple square caller recurse " leaf-source " (fn [] -0.0)"
   " (fn [n x y] (var a x) (var b y) (var i 0)"
   " (while (< i n) (def tmp a) (set a b) (set b tmp) (set i (+ i 1))) a)"
-  " (fn [condition x] (if condition x x)))"))
+  " (fn [condition x] (if condition x x)) " fan-source " (fn [a] (/ a 2)))"))
 (def harness (string scratch "/compare.c"))
 (spit harness
   (string
@@ -291,6 +314,35 @@ int main(void) {
         hit(bender_ssa_machine_calls, &calls, f[1], 3, args, 2);
     }
     Bender call_args[] = {f[0], bender_wrap_number(DBL_MAX), bender_wrap_number(2)};
+    const BenderFunction *fan_targets[] = {
+        bender_unwrap_function(f[7]), bender_unwrap_function(f[0]), bender_unwrap_function(f[8])
+    };
+    BenderSsaMachineContext fan = {fan_targets, 3, room, &budget};
+    Bender fan_args[] = {bender_wrap_true(), bender_wrap_number(DBL_MAX), f[0], f[8]};
+    for (int flag = 0; flag < 2; flag++) {
+        fan_args[0] = bender_wrap_boolean(flag);
+        for (size_t i = 0; i < sizeof call_cases / sizeof *call_cases; i++) {
+            fan_args[1] = bender_wrap_number(call_cases[i]);
+            double want = vm(f[7], 2, fan_args), got = -1;
+            int32_t polls = -1;
+            budget.last_request = 0;
+            assert(bender_ssa_machine_fan(&fan, f[7], 4, fan_args, &got, &polls));
+            assert(polls == 2 && budget.last_request == 2 && bits(got) == bits(want));
+        }
+    }
+    /* Refusal at the second site must undo FP overflow at the first. */
+    fan_args[1] = bender_wrap_number(DBL_MAX);
+    assert(!feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_DIVBYZERO));
+    budget.last_request = 0;
+    fan_args[3] = clone;
+    miss(bender_ssa_machine_fan, &fan, f[7], 4, fan_args);
+    assert(budget.last_request == 1);
+    fan_args[3] = f[8];
+    budget.last_request = 0;
+    budget.limit = 1;
+    miss(bender_ssa_machine_fan, &fan, f[7], 4, fan_args);
+    assert(budget.last_request == 2);
+    budget.limit = 64;
     assert(!feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_DIVBYZERO));
     budget.limit = 1;
     budget.last_request = 0;
