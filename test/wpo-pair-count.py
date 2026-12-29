@@ -1,0 +1,143 @@
+"""AI-authored linked pair-count integration checks for a native-executors Clang build.
+
+Run with python3 -B test/wpo-pair-count.py. WPO_MACHINE_BUILD, WPO_MACHINE_CLIBS
+and CC override the build directory, runtime link libraries and Clang command.
+"""
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILD = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve()
+SOURCE = ROOT / "test/fixtures/wpo-pair-count.ben"
+COMPILER = BUILD / "bender"
+SITES = {
+    "pair-count": ("COUNT", 3, 2, 5, 7),
+    "pair-observe": ("OBSERVE", 5, 2, 2, 2),
+    "pair-sum": ("SUM", 6, 4, 2, 3),
+}
+
+
+def check_census(data, mode, execution):
+    rows = {}
+    for line in data.decode().splitlines():
+        if not line.startswith("pair-count-census "):
+            continue
+        _, name, *fields = line.split()
+        if name not in SITES or name in rows:
+            raise ValueError(line)
+        hit, miss, ops, *retired = map(int, fields)
+        _, ret_pc, _, hit_calls, miss_calls = SITES[name]
+        if len(retired) != ret_pc + 1 or min(hit, miss, ops, *retired) < 0 or retired[ret_pc]:
+            raise ValueError(line)
+        if execution == "vm":
+            if any((hit, miss, ops, *retired)):
+                raise ValueError((execution, line))
+        elif mode == "step":
+            if hit or retired[1]:
+                raise ValueError((mode, line))
+        elif execution == "on" and mode == "hits":
+            if (hit, miss) != (hit_calls, 0) or retired != [hit_calls] * ret_pc + [0] or ops != sum(retired):
+                raise ValueError((execution, mode, line))
+        else:
+            # Fallback can re-enter the ordinary executor after MKTUP.
+            # Only the pair-count frame can retire the removed constructor.
+            calls = hit_calls if mode == "hits" else miss_calls
+            if (hit, miss, retired[1]) != (0, calls, 0):
+                raise ValueError((execution, mode, line))
+        rows[name] = (hit, miss)
+    if rows.keys() != SITES.keys():
+        raise ValueError(data)
+    return rows
+
+
+def qualify(work):
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_"))}
+    env.update(BENDER_TOOLS=str(ROOT / "tools"), BENDER_NO_PROFILE="1", BENDER_JIT="off",
+               BENDER_TIMESLICE="0", BENDER_QUANTUM_REFILL="0", BENDER_SHARED_STACKS="0",
+               BENDER_EXECUTOR_LEAF_MIN_CALLS="0", BENDER_WPO_AOT_MACHINE="1",
+               BENDER_WPO_PGO="1", BENDER_WPO_INCREMENTAL="0", BENDER_WPO_SITES="1",
+               XDG_CACHE_HOME=str(work / "cache"))
+    flags = [*shlex.split(os.environ.get("CC", "clang")), "-std=c99", "-O3", "-fno-trapping-math",
+             "-ffp-contract=off", "-UNDEBUG", "-I", BUILD, "-I", ROOT / "src/include",
+             "-I", ROOT / "src/conf"]
+    libs = [BUILD / "libbender.a", *shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -lpthread -ldl"))]
+
+    def run(*argv, **settings):
+        proc = subprocess.run(argv, cwd=work, env={**env, **settings}, stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=180)
+        if proc.returncode:
+            raise RuntimeError((argv, proc.stdout[-3000:], proc.stderr[-6000:]))
+        return proc
+
+    def generate(name, enabled):
+        image = work / name
+        result = run(COMPILER, "--aot", SOURCE, "--native", "--no-jit", "--no-auto-pgo",
+                     "--native-telemetry", "-c", "-o", image, BENDER_WPO_PAIR_COUNT=enabled)
+        log = (result.stdout + result.stderr).decode()
+        plans = re.findall(r"^wpo-machine-pair-count (\d+) (\S+) return=(\d+) length=(\d+)$",
+                           log, re.M)
+        expected = {name: (ret, length) for name, (_, ret, length, _, _) in SITES.items()}
+        if enabled == "0":
+            expected = {}
+        actual = {name: (int(ret), int(length)) for _, name, ret, length in plans}
+        ids = {name: ident for ident, name, _, _ in plans}
+        if actual != expected or len(plans) != len(expected) or len(set(ids.values())) != len(expected):
+            raise ValueError((image, actual, expected, log[-4000:]))
+        generated = work / f"{name}-native"
+        native = (generated / "native.c").read_text()
+        for pattern in (r"^#define NX_PAIR_COUNT_FRAME_(\d+) 1$",
+                        r"^static .* int nx_pair_count_(\d+)\(BenderFiber \*f, BenderFuncDef \*d, Bender \*s\)"):
+            if sorted(re.findall(pattern, native, re.M)) != sorted(ids.values()):
+                raise ValueError(f"missing or duplicate pair-count bodies in {image}: {pattern}")
+        return image, generated, ids
+
+    modes = {"hits": (), "misses": ("misses",), "step": ("step",)}
+    verify = dict(BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1")
+    oracle = {mode: run(COMPILER, "--no-jit", SOURCE, *args, **verify).stdout
+              for mode, args in modes.items()}
+    for mode, output in oracle.items():
+        if not output.endswith(f"pair-count {mode} parity\n".encode()):
+            raise ValueError((mode, output))
+
+    off, off_generated, _ = generate("off", "0")
+    run(*flags, "-DBENDER_AOT_NATIVE_INIT", off.with_suffix(".c"), off_generated / "native.c",
+        *libs, "-o", off)
+    on, generated, ids = generate("on", "1")
+    tags = []
+    members = []
+    for name, (prefix, _, _, _, _) in SITES.items():
+        ident = ids[name]
+        tags.append(f"-D{prefix}_TAG=nx_{ident}")
+        members.extend((f"-D{prefix}_CODE=nx_{ident}_code", f"-D{prefix}_BODY=nx_pair_count_{ident}"))
+    witness = ROOT / "test/c/wpo-pair-count-census.c"
+    vm = work / "force-vm"
+    for exe in (on, vm):
+        # Use the same embedded image and C executor source. Without the
+        # launcher registration, the image executes entirely in the VM.
+        register = ["-DBENDER_AOT_NATIVE_INIT"] if exe == on else []
+        run(*flags, "-I", generated, *register, *tags, on.with_suffix(".c"), witness, *libs, "-o", exe)
+
+    forced = dict(BENDER_NATIVE_FORCE_DEOPT="1", BENDER_NATIVE_NO_CONTINUATION="1")
+    for execution, exe, settings in (("off", off, {}), ("on", on, {}),
+                                     ("vm", vm, {}), ("deopt", on, forced)):
+        for mode, args in modes.items():
+            proc = run(exe, *args, **verify, **settings)
+            if proc.stdout != oracle[mode]:
+                raise ValueError((execution, mode, proc.stdout, oracle[mode]))
+            if execution != "off":
+                print(execution, mode, "pair-count hits/misses:", check_census(proc.stderr, mode, execution))
+
+    frame = work / "frame"
+    run(*flags, "-I", generated, "-iquote", ROOT / "src/core", *members,
+        ROOT / "test/c/wpo-pair-count-frame.c", *libs, "-o", frame)
+    print(run(frame, **verify).stdout.decode().strip())
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="wpo-pair-count-", dir=ROOT.parent) as folder:
+        qualify(Path(folder).resolve())
