@@ -169,6 +169,7 @@ def check(base):
 (assert (= 24 (capture-refused 3)))
 """ + source.read_text())
     _, code, log = build("--production", "--no-pgo", source=partition_source,
+                         BENDER_WPO_DIRECT="0", BENDER_WPO_UNBOXED="0",
                          BENDER_AOT_PARTITIONS="2", BENDER_WPO_AOT_RECOVERY="1",
                          BENDER_WPO_MACHINE_CAPTURES="1", BENDER_WPO_NOTES="1")
     accepted = re.findall(r"^wpo-machine-frame (\d+) mandel-iter ", log, re.M)
