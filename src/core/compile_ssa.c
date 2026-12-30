@@ -2,6 +2,7 @@
 
 #ifndef BENDER_AMALG
 #include "bender-features.h"
+#include <string.h>
 #include <bender.h>
 #include "compile.h"
 #include "compile_internal.h"
@@ -549,6 +550,54 @@ BENDERC_PRIVATE int32_t benderc_ssa_indexed_call(BenderCompiler *c, BenderSlot c
                 code[3] != (JOP_JUMP_IF | (3u << 8) | (2u << 16)) ||
                 code[4] != JOP_RETURN || code[5] != (JOP_RETURN | (2u << 8))) return 0;
     }
+    return ssa_record_call(c, callee, args);
+}
+
+/* At binary arity, the boot reduction and the specialized emitter run the
+ * same single register operation after argument evaluation. Keep its effects
+ * and result opaque, including reverse dispatch. A tag alone is not proof:
+ * check the boot template from corelib.c in full. This covers operations
+ * without a distinct immediate-dispatch path.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+BENDERC_PRIVATE int32_t benderc_ssa_division_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
+    if (bender_v_count(args) != 2 || !(callee.flags & BENDER_SLOT_CONSTANT) ||
+            !bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
+    const BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
+    uint32_t tag = def->flags & BENDER_FUNCDEF_FLAG_TAG;
+    uint32_t op, nullary;
+    switch (tag) {
+        case BENDER_FUN_REMAINDER: op = JOP_REMAINDER; nullary = 0; break;
+        case BENDER_FUN_MODULO: op = JOP_MODULO; nullary = 0; break;
+        case BENDER_FUN_DIVIDE_FLOOR: op = JOP_DIVIDE_FLOOR; nullary = 1; break;
+        default: return 0;
+    }
+    const uint32_t expected[] = {
+        JOP_LENGTH | (1u << 8),
+        JOP_EQUALS_IMMEDIATE | (2u << 8) | (1u << 16),
+        JOP_JUMP_IF_NOT | (2u << 8) | (3u << 16),
+        JOP_LOAD_INTEGER | (3u << 8) | (nullary << 16),
+        JOP_RETURN | (3u << 8),
+        JOP_EQUALS_IMMEDIATE | (2u << 8) | (1u << 16) | (1u << 24),
+        JOP_JUMP_IF_NOT | (2u << 8) | (5u << 16),
+        JOP_LOAD_INTEGER | (3u << 8) | (1u << 16),
+        JOP_GET_INDEX | (4u << 8),
+        op | (3u << 8) | (3u << 16) | (4u << 24),
+        JOP_RETURN | (3u << 8),
+        JOP_GET_INDEX | (3u << 8),
+        JOP_LOAD_INTEGER | (5u << 8) | (1u << 16),
+        JOP_IN | (4u << 8) | (5u << 24),
+        op | (3u << 8) | (3u << 16) | (4u << 24),
+        JOP_ADD_IMMEDIATE | (5u << 8) | (5u << 16) | (1u << 24),
+        JOP_EQUALS | (2u << 8) | (5u << 16) | (1u << 24),
+        JOP_JUMP_IF_NOT | (2u << 8) | ((uint32_t)(uint16_t)-4 << 16),
+        JOP_RETURN | (3u << 8)
+    };
+    if ((uint32_t)def->flags != (tag | BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_HASNAME) ||
+            def->arity != 0 || def->min_arity != 0 || def->max_arity != INT32_MAX ||
+            def->slotcount != 6 || def->constants_length || def->environments_length ||
+            def->defs_length || def->named_args_count || def->native_code || !def->bytecode ||
+            def->bytecode_length != (int32_t)(sizeof(expected) / sizeof(*expected)) ||
+            memcmp(def->bytecode, expected, sizeof(expected))) return 0;
     return ssa_record_call(c, callee, args);
 }
 

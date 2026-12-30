@@ -1,0 +1,110 @@
+# Keep binary remainder, modulo and floor division opaque in semantic SSA.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verifier)
+(import ../tools/wpo/early-global-storage :as global)
+(start-suite)
+
+(defn capture [form &opt parent source]
+  (default source "wpo-division-capture.ben")
+  (def env (make-env parent))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def unit (compile form env source))
+  (def plain (compile form (make-env parent) source))
+  (assert (function? unit))
+  (def reference (disasm plain))
+  (def shadow (disasm unit))
+  # Generating new symbols on each expansion can change the symbol map.
+  (each [a b] [[reference shadow] [(get-in reference [:defs 0]) (get-in shadow [:defs 0])]]
+    (each field [:bytecode-words :constants :sourcemap :slotcount :environments :flags]
+      (assert (deep= (a field) (b field)) field)))
+  [unit batch env])
+
+(defn calls-to [body callee]
+  (def rows (body :values))
+  (filter |(and (= :call ($ :op)) (= callee ((rows (first ($ :args))) :literal))) rows))
+
+(each [name callee opcode result] [['% % 'rem -2] ['mod mod 'mod 1] ['div div 'divf -2]]
+  (def [unit batch] (capture ~(fn [lhs rhs] (,name lhs rhs))))
+  (def body (batch 1))
+  (assert ((verifier/verify body) :ok) (describe body))
+  (def [call] (calls-to body callee))
+  (assert (= [:call :any 3] [(call :op) (call :type) (length (call :args))]))
+  (def [head lhs rhs] (map (body :values) (call :args)))
+  (assert (= [name callee :read [0] :read [1]]
+             [(head :name) (head :literal) (lhs :op) (lhs :args) (rhs :op) (rhs :args)]))
+  (def run (unit))
+  (assert (some |(= opcode ($ 0)) ((disasm run) :bytecode)))
+  (assert (= result (run -5 3))))
+
+# An alias keeps its exact resolved identity. A discarded operation may
+# dispatch after both operands have been evaluated, even on the error path.
+(def parent (make-env))
+(def cloned (unmarshal (marshal %)))
+(assert (not= % cloned))
+(put parent 'operate @{:value cloned})
+(def [aliases alias-batch]
+  (capture '(fn [enabled lhs rhs] (when enabled (operate (lhs) (rhs))) :done) parent))
+(def alias-body (alias-batch 1))
+(assert ((verifier/verify alias-body) :ok) (describe alias-body))
+(def [alias-call] (calls-to alias-body cloned))
+(def [head lhs rhs] (map (alias-body :values) (alias-call :args)))
+(assert (= ['operate cloned :call :call] [(head :name) (head :literal) (lhs :op) (rhs :op)]))
+(assert (< (lhs :pc) (rhs :pc) (alias-call :pc)))
+(def solution ((global/analyze alias-batch) :solution))
+(assert (solution :ok))
+(each effect [:throw :suspend :unknown]
+  (assert (has-value? (get-in solution [:effects [0]]) effect)))
+(assert (nil? (get-in solution [:targets [[0] (alias-call :id)]])))
+
+(def events @[])
+(def receiver @{:r% (fn [_ value]
+                       (array/push events [:dispatch value])
+                       (error :remainder-error))})
+(defn left [] (array/push events :left) 7)
+(defn right [] (array/push events :right) receiver)
+(def run (aliases))
+(assert (= :done (run false left right)))
+(assert (empty? events))
+(assert-error-value "remainder's overload still runs" :remainder-error (run true left right))
+(assert (deep= @[:left :right [:dispatch 7]] events))
+
+# A tag is enough for the bytecode optimizer but insufficient for SSA.
+(def forged-bytes (marshal %))
+(put forged-bytes (- (length forged-bytes) 3) 4) # final word: ret 3 -> ret 4
+(def forged (unmarshal forged-bytes))
+(assert (= ((disasm %) :flags) ((disasm forged) :flags)))
+(assert (= '(ret 4) (last ((disasm forged) :bytecode))))
+(put parent 'operate @{:value forged})
+(def [forged-unit forged-batch] (capture '(fn [x y] (operate x y)) parent))
+(assert (= :call ((forged-batch 1) :refusal)))
+(assert (= -2 ((forged-unit) -5 3)))
+
+(def [deferred deferred-batch]
+  (capture '(fn [] (var x 5) (% x (do (set x 11) 3)))))
+(assert (= :deferred-mutable-operand ((deferred-batch 1) :refusal)))
+(assert (= 2 ((deferred))))
+(def [variadic variadic-batch] (capture '(fn [x] (% x 4 3))))
+(assert (= :call ((variadic-batch 1) :refusal)))
+(assert (= 1 ((variadic) 9)))
+
+# Compile the actual FASTA repeat emitter in isolation; supply its two
+# external bindings without running the benchmark's exit-bearing driver.
+(def path (string (module/expand-path "../bench/benchmarksgame/fasta.ben" ":cur:/:all:")))
+(def forms (parse-all (slurp path)))
+(def form (find |(and (tuple? $) (= 'defn (get $ 0)) (= 'emit-repeat (get $ 1))) forms))
+(assert form)
+(def lines @[])
+(def fasta-env (make-env))
+(put fasta-env 'LINE-LEN @{:value 60})
+(put fasta-env 'emit @{:value (fn [line] (array/push lines line) nil)})
+(def [fasta fasta-batch installed] (capture form fasta-env path))
+(def repeat-body (fasta-batch 1))
+(assert ((verifier/verify repeat-body) :ok) (describe repeat-body))
+(assert (= 3 (length (calls-to repeat-body %))))
+(fasta)
+((get-in installed ['emit-repeat :value]) "ACG" 65)
+(assert (deep= @[(string (string/repeat "ACG" 20) "\n") "ACGAC\n"] lines))
+
+(end-suite)
