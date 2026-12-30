@@ -112,12 +112,17 @@ bench-wpo-jit-modes: test-wpo-jit-report $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STAT
 bench-wpo-storage: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_storage.py $(ARGS)
 
-.PHONY: bench-wpo-table-hit test-wpo-table-hit
+.PHONY: bench-wpo-table-hit test-wpo-table-hit test-wpo-table-report
 bench-wpo-table-hit: $(NATIVE_TEST_RUNTIME)
 	CC='$(HOSTCC)' $(PYTHON) -B bench/wpo_table_hit.py $(ARGS)
 
 test-wpo-table-hit: $(NATIVE_TEST_RUNTIME)
 	CC='$(HOSTCC)' $(PYTHON) -B bench/wpo_table_hit.py --regression-only $(ARGS)
+
+test-wpo-table-report:
+	$(PYTHON) -B test/wpo-table-report.py
+
+test-parallel-group: test-wpo-table-report
 
 .PHONY: bench-wpo-range-guards test-wpo-range-decode
 test-wpo-range-decode: $(NATIVE_TEST_RUNTIME)
