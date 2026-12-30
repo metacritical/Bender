@@ -32,6 +32,7 @@ class EvidenceTest(unittest.TestCase):
         self.out = self.scratch / "capture"
         self.destination = self.scratch / "verified.csv"
         self.launches = []
+        self.i32 = False
 
     def fake_run(self, argv, *, cwd, env, stdin, capture_output, timeout):
         self.assertEqual(cwd, self.out)
@@ -53,25 +54,34 @@ class EvidenceTest(unittest.TestCase):
             arm = argv[-1]
             self.assertTrue((cwd / arm).is_file())
             helper = ("000000010000032c <_nx_wpo_unboxed_1>:\n10000032c:\tret\n"
-                      if arm in ("on", "on-probe") else "")
+                      if arm.removesuffix("-probe") in ("on", "i32") else "")
             return succeeded(f"\n{arm}:\tfile format mach-o arm64\n\nDisassembly of section __TEXT,__text:\n"
                              f"0000000100000328 <_main>:\n100000328:\tret\n{helper}".encode())
         if argv[0].startswith("./"):
             arm, n = argv[0][2:], int(argv[1])
             self.launches.append((n, arm))
             self.assertNotIn(bench.SWITCH, env)
+            self.assertNotIn(bench.I32_SWITCH, env)
             stderr = b"native_init: registered 1 wrappers\n" if arm != "c" else b""
-            if arm in bench.PROBES:
+            if arm.endswith("-probe"):
                 stderr += b"wpo-unboxed boxed=0 strip=0\n"
-            if arm == "on-probe":
-                stderr += f"wpo-unboxed write={math.factorial(n)}\n".encode()
+                if arm in ("on-probe", "i32-probe"):
+                    hits = math.factorial(n)
+                    stderr += f"wpo-unboxed write={hits}\nwpo-unboxed length={hits}\n".encode()
+                    if arm == "i32-probe":
+                        stderr += f"wpo-unboxed i32={hits}\n".encode()
+            elif self.i32:
+                for _ in range({"off": 2, "on": 0, "i32": 1, "c": 0}[arm]):
+                    next(self.ticks)
             return succeeded(GAMES[n], stderr)
 
         arm = Path(argv[argv.index("-o") + 1]).name
         mode = arm.removesuffix("-probe")
-        self.assertEqual(bench.PROBE_FLAG in argv, arm in bench.PROBES)
-        self.assertEqual(env.get(bench.SWITCH), "1" if arm == "on" else None)
-        if arm in bench.PROBES:
+        self.assertEqual(bench.PROBE_FLAG in argv, arm.endswith("-probe"))
+        self.assertEqual(env.get(bench.SWITCH), "1" if arm in ("on", "i32") else None)
+        self.assertEqual(env.get(bench.I32_SWITCH), "1" if arm == "i32" else None)
+        if arm.endswith("-probe"):
+            self.assertEqual(argv[0], "/usr/bin/cc")
             self.assertIn(str(cwd / f"{mode}.c"), argv)
             self.assertIn(str(cwd / f"{mode}-native/native.c"), argv)
         elif arm != "c":
@@ -91,23 +101,30 @@ class EvidenceTest(unittest.TestCase):
             Path(env["PAIR_COUNT_CC_TRACE"]).write_bytes(("\0".join(map(str, args)) + "\0\0").encode())
             native.parent.mkdir()
             launcher.write_bytes(b"/* launcher */\n")
-            native.write_bytes(bench.MARKER + b"\nif (nx_wpo_unboxed_1(x)) {}\n"
-                               if mode == "on" else f"/* {mode} */\n".encode())
+            raw = f"/* {mode} */\n".encode()
+            if mode in ("on", "i32"):
+                raw += bench.MARKER + b"\n"
+                if mode == "i32":
+                    raw += bench.I32_MARKER + b"\n"
+                raw += b"if (nx_wpo_unboxed_1(x)) {}\nNX_BOUNDARY(1);\n"
+            native.write_bytes(raw)
         (cwd / arm).write_bytes(f"image: {mode if arm == 'off-probe' else arm}".encode())
         return succeeded(b"build log\n")
 
-    def produce(self):
-        ticks = count(step=1_000_000)
-        with (patch.dict(os.environ, {"CC": "cc", bench.SWITCH: "1", "BENDER_NATIVE_LOOP_STRIP": "0",
-                                     "BENDER_WPO_ARRAY_TRANSFER": "1", "CCC_OVERRIDE_OPTIONS": "bad"}),
+    def produce(self, i32=False):
+        self.i32 = i32
+        self.ticks = count(step=1_000_000)
+        with (patch.dict(os.environ, {"CC": "cc", bench.SWITCH: "1", bench.I32_SWITCH: "1",
+                                      "BENDER_NATIVE_LOOP_STRIP": "0", "BENDER_WPO_ARRAY_TRANSFER": "1",
+                                      "CCC_OVERRIDE_OPTIONS": "bad"}),
               patch.object(bench.shutil, "which", side_effect=lambda name: f"/usr/bin/{name}"),
               patch.object(bench.platform, "platform", return_value="test platform"),
-              patch.object(bench.time, "perf_counter_ns", side_effect=ticks),
+              patch.object(bench.time, "perf_counter_ns", side_effect=self.ticks),
               patch.object(bench.transfer, "toolchain_hashes", return_value=TOOLCHAIN),
               patch.object(subprocess, "check_output",
                            side_effect=lambda cmd, **kw: b"" if cmd[1] == "status" else REVISION + "\n"),
               patch.object(subprocess, "run", side_effect=self.fake_run)):
-            self.report = bench.measure(self.out)
+            self.report = bench.measure(self.out, i32)
 
     def rewrite(self, name, raw):
         (self.out / name).write_bytes(raw)
@@ -116,7 +133,7 @@ class EvidenceTest(unittest.TestCase):
     def reject(self, message):
         (self.out / "results.json").write_text(json.dumps(self.report), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, message):
-            bench.verify(self.out)
+            bench.verify(self.out, self.i32)
         self.assertFalse(self.destination.exists())
 
     def test_balanced_capture_movable_offline_and_csv_is_exclusive(self):
@@ -149,7 +166,7 @@ class EvidenceTest(unittest.TestCase):
             prefix = b"native_init: registered 2 wrappers\nwpo-unboxed boxed=10 strip=20\n"
 
             def check(arm, suffix):
-                return bench.check_output(GAMES[n], prefix + suffix, 0, arm, n, GAMES[n])
+                return bench.check_output(GAMES[n], prefix + suffix, 0, arm, n, GAMES[n])["write_commits"]
 
             self.assertEqual(check("off-probe", b""), 0)
             self.assertEqual(check("off-probe", b"wpo-unboxed write=0\n"), 0)
@@ -255,6 +272,128 @@ class EvidenceTest(unittest.TestCase):
         self.report["blocks"][0].reverse()
         self.report["wins"]["7"] = 9
         self.reject("wins disagrees")
+
+    def test_i32_balanced_capture_and_offline_csv(self):
+        self.produce(i32=True)
+        self.assertEqual(self.launches[:6], [(n, f"{arm}-probe") for n in bench.SIZES
+                                             for arm in ("off", "on", "i32")])
+        for n in bench.SIZES:
+            self.assertEqual(self.report["median_ms"][str(n)], {"off": 3, "on": 1, "i32": 2, "c": 1})
+            self.assertEqual(self.report["wins"][str(n)], {"write_vs_wpo": 8, "i32_vs_wpo": 8, "i32_vs_write": 0})
+        moved = self.scratch / "relocated"
+        self.out.rename(moved)
+        with (patch.object(subprocess, "run", side_effect=AssertionError("verification must be offline")),
+              patch.object(subprocess, "check_output", side_effect=AssertionError("verification must be offline")),
+              redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO())):
+            with self.assertRaisesRegex(ValueError, "results.json"):
+                bench.verify(moved)
+            bench.main(["--i32", "--verify", str(moved), "--csv", str(self.destination)])
+        with self.destination.open(newline="", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(Counter((r["n"], r["position"], r["arm"]) for r in rows),
+                         {(str(n), str(position), arm): 2 for n in bench.SIZES for position in range(1, 5)
+                          for arm in ("wpo", "wpo+write", "wpo+write+i32", "c")})
+        self.assertEqual({(r["i32_wins_vs_wpo"], r["i32_wins_vs_write"]) for r in rows
+                          if r["arm"] == "wpo+write+i32"}, {("8", "0")})
+        for row in rows:
+            arm = row["arm"]
+            hits = str(math.factorial(int(row["n"])))
+            self.assertEqual(row["i32_sites"], "1" if arm == "wpo+write+i32" else "0")
+            self.assertEqual(row["probe_i32_commits"], {"wpo": "0", "wpo+write": "0",
+                                                      "wpo+write+i32": hits, "c": ""}[arm])
+
+    def test_i32_counter_is_required_exactly_on_positive_probe(self):
+        self.produce(i32=True)
+        target = "check-i32-probe-7.err"
+        positive = b"wpo-unboxed write=5040\nwpo-unboxed length=5040\n"
+        for suffix, error in (
+            (b"", "i32 commits must equal write commits"),
+            (b"wpo-unboxed i32=5039\n", "i32 commits must equal write commits"),
+            (b"wpo-unboxed i32=0\n", "i32 commits must equal write commits"),
+            (b"wpo-unboxed i32=05040\n", "malformed probe stderr"),
+            (b"wpo-unboxed i32=5040\n" * 2, "duplicate i32 probe row"),
+        ):
+            with self.subTest(suffix=suffix):
+                self.rewrite(target, positive + suffix)
+                self.reject(error)
+        for length in (b"", b"wpo-unboxed length=5039\n"):
+            with self.subTest(length=length):
+                self.rewrite(target, b"wpo-unboxed write=5040\n" + length + b"wpo-unboxed i32=5040\n")
+                self.reject("length hits below write commits")
+        self.rewrite(target, positive + b"wpo-unboxed i32=5040\n")
+        for arm in ("off", "on"):
+            with self.subTest(arm=arm):
+                name = f"check-{arm}-probe-7.err"
+                saved = (self.out / name).read_bytes()
+                self.rewrite(name, saved + b"wpo-unboxed i32=0\n")
+                self.reject("unexpected i32 probe row")
+                self.rewrite(name, saved)
+        self.rewrite("block-1-i32-7.err", b"wpo-unboxed i32=5040\n")
+        self.reject("unexpected timed stderr")
+
+    def test_i32_receipts_and_summary_must_match_retained_evidence(self):
+        self.produce(i32=True)
+        run = next(run for run in self.report["probes"] if run["arm"] == "i32-probe" and run["n"] == 7)
+        run["i32_commits"] -= 1
+        self.reject("i32 commits disagree")
+        run["i32_commits"] += 1
+        self.report["probe_i32_hits"]["i32-probe"]["7"] -= 1
+        self.reject("probe_i32_hits disagrees")
+        self.report["probe_i32_hits"]["i32-probe"]["7"] += 1
+        self.report["wins"]["7"]["i32_vs_write"] += 1
+        self.reject("wins disagrees")
+
+    def test_i32_markers_belong_to_checked_write_calls(self):
+        self.produce(i32=True)
+        for arm, marker in (("off", bench.I32_MARKER), ("on", bench.I32_MARKER), ("i32", b"")):
+            with self.subTest(arm=arm):
+                _, name = bench.generated_files(arm)
+                saved = (self.out / name).read_bytes()
+                self.rewrite(name, saved.replace(bench.I32_MARKER, b"") + marker)
+                self.reject("expected checked i32 markers")
+                self.rewrite(name, saved)
+        _, name = bench.generated_files("i32")
+        saved = (self.out / name).read_bytes()
+        self.rewrite(name, saved.replace(bench.I32_MARKER, b"") + bench.I32_MARKER)
+        self.reject("expected checked i32 markers")
+
+    def test_i32_build_replays_stock_compiler_and_only_adds_i32_switch(self):
+        self.produce(i32=True)
+        builds = self.report["builds"]
+        settings = builds["i32"]["settings"]
+        self.assertEqual(
+            {key: value for key, value in settings.items() if key not in ("PAIR_COUNT_CC_TRACE", bench.I32_SWITCH)},
+            {key: value for key, value in builds["on"]["settings"].items() if key != "PAIR_COUNT_CC_TRACE"})
+        settings[bench.I32_SWITCH] = "0"
+        self.reject("unexpected build command")
+        settings[bench.I32_SWITCH] = "1"
+        name = "i32.compiler-argv"
+        raw = (self.out / name).read_bytes()
+        self.rewrite(name, raw.replace(b"-o\0", b"-ffast-math\0-o\0"))
+        self.reject("unexpected AOT compile or link arguments")
+        self.rewrite(name, raw)
+        for arm in ("off", "on", "i32"):
+            argv = builds[f"{arm}-probe"]["argv"]
+            for name in bench.generated_files(arm):
+                with self.subTest(arm=arm, name=name):
+                    source = str(self.out / name)
+                    index = argv.index(source)
+                    argv[index] += ".other"
+                    self.reject("unexpected build command")
+                    argv[index] = source
+
+    def test_i32_probe_has_its_own_image_receipt(self):
+        self.produce(i32=True)
+        name = "i32-probe"
+        saved = (self.out / name).read_bytes()
+        for arm in ("i32", "off-probe", "on-probe"):
+            with self.subTest(arm=arm):
+                self.rewrite(name, (self.out / arm).read_bytes())
+                self.reject("expected distinct write-enabled timed and probe images")
+        self.rewrite(name, saved)
+        positive = next(run for run in self.report["probes"] if run["arm"] == name)
+        positive["binary"] = self.report["files"]["i32"]
+        self.reject("wrong launch order or image")
 
 
 if __name__ == "__main__":
