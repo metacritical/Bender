@@ -194,12 +194,14 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
   (out "        bender_native_poll_consume(" polls ");")
   # Publish the original boxed argument while the caller still owns
   # its argument stack. AI-authored by OpenAI GPT-6.3 Astra.
-  (out "        s[" (string dst) "] = " (if result-arg (args result-arg) "bender_wrap_number(result)") ";")
+  (unless (site :region)
+    (out "        s[" (string dst) "] = " (if result-arg (args result-arg) "bender_wrap_number(result)") ";"))
   (out "        f->stacktop = f->stackstart;")
   (out "        NX_RETIRE(" (string pc) "); NX_WPO_LENGTH_HIT();")
   (when writable (out "        NX_WPO_WRITE_HIT();"))
   (when (site :integer) (out "        NX_WPO_I32_HIT();"))
-  (out "        goto L" (string (inc pc)) ";")
+  (if (site :region) ((site :emit-region) out (site :region) dst "result")
+    (out "        goto L" (string (inc pc)) ";"))
   (out "      }")
   (when save-fp
     (out "      (void)fesetenv(&saved);")

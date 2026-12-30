@@ -1,0 +1,41 @@
+# An overload after the join can see the committed store and caller locals.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn change [a i]
+  (def v (+ 1 (in a i)))
+  (put a i v)
+  v)
+
+(defn consume [a i threshold factor divisor]
+  (def v (change a i))
+  (def chosen (if (> v threshold) (+ v 1) (- v 1)))
+  (def scaled (* factor chosen))
+  (/ scaled divisor))
+
+(defn positive [x] (> x 0))
+(defn branch [x] (if (positive x) 7 8))
+(defn twice [x] (* x 2))
+(defn compare-result [x y] (def v (twice x)) (if (> v y) (+ v 1) (- v 1)))
+
+(def mode (get (dyn :args) 1))
+(def a @[3])
+(def log @[])
+(def observer
+  @{:* (fn [_ rhs]
+         (def frame (find |(= consume ($ :function)) (debug/stack (fiber/current))))
+         (array/push log [(a 0) rhs (frame :pc) (get-in frame [:locals 'v])
+                          (get-in frame [:locals 'chosen])])
+         (+ rhs 5))})
+(when mode
+  (def answer
+    (case mode
+      "yes" (consume a 0 3 2 4)
+      "no" (consume a 0 4 3 2)
+      "sign" (consume a 0 3 -0.0 1)
+      "overload" (consume a 0 3 observer 2)
+      "zero" (consume a 0 5 2 -0.0)
+      "overflow" (consume a 0 5 1.0e308 2)
+      "nonfinite" (consume a 0 math/inf 3 2)
+      "predicate" (+ (branch 2) (branch -3))
+      "numeric" (compare-result 2 4)
+      (error mode)))
+  (printf "%a %q %q" answer a log))

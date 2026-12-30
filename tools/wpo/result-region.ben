@@ -1,0 +1,239 @@
+# A successful private call establishes one typed result at its successor.
+# Build a forward slice of the caller, retaining every slot at every PC for
+# recovery. The region begins *after* the call and cannot replay its effects.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./cfg)
+(import ./ssa)
+
+(def- arithmetic
+  '{add "NXUC_ADD" addim "NXUC_ADD" addd "NXUC_ADD"
+    sub "NXUC_SUB" subim "NXUC_SUB" subd "NXUC_SUB"
+    mul "NXUC_MUL" mulim "NXUC_MUL" muld "NXUC_MUL"
+    div "NXUC_DIV" divim "NXUC_DIV" divd "NXUC_DIV"})
+(def- comparison
+  '{gt ">" gtim ">" lt "<" ltim "<" eq "==" eqim "==" neq "!=" neqim "!=" gte ">=" lte "<="})
+(def- transfer '{movn :copy movf :copy ldi :number ldt :boolean ldf :boolean
+                 jmpif :branch jmpno :branch jmp :jump})
+
+(defn- project [graph start]
+  (def rows (graph :rows))
+  (def slots (graph :slotcount))
+  (def head (rows start))
+  (unless (and (get-in graph [:reachable start]) (has-value? '[call call1] (head :op)))
+    (error :result-entry))
+  # Include each unsupported successor as an exit. Even a forward branch
+  # out of the window must publish the state on its own edge.
+  (def origins @[start])
+  (def pending (table start true))
+  (def inside @{})
+  (for pc start (min (length rows) (+ start 25))
+    (when (pending pc)
+      (def row (rows pc))
+      (def op (row :op))
+      (when (and (or (= start pc) (arithmetic op) (comparison op) (transfer op))
+                 (all |(> $ pc) (row :successors)))
+        (put inside pc true)
+        (each target (row :successors)
+          (unless (pending target)
+            (put pending target true)
+            (array/push origins target))))))
+  (sort origins)
+  (def indices @{})
+  (def preds @[])
+  (eachp [i pc] origins (put indices pc i) (array/push preds @[]))
+  (def view @[])
+  (def all-slots (range slots))
+  (eachp [i pc] origins
+    (def row (rows pc))
+    (def edges (if (inside pc) (map indices (row :successors)) []))
+    (each target edges (array/push (preds target) i))
+    (array/push view {:original row :uses all-slots :may-defs [] :successors edges
+                     :defs (if (inside pc) (row :defs) [])}))
+  (def flow (ssa/analyze {:rows view :preds preds :slotcount slots
+                          :reachable (array/new-filled (length view) true)}))
+  [view flow])
+
+(defn- choose [graph start result]
+  (unless (has-value? [:number :boolean] result) (error :result-abi))
+  (def [view flow] (project graph start))
+  (def widths @[])
+  (def linked @{})
+  (def outputs @{})
+  (def copies @{})
+  (var useful false)
+  # No backedges: every incoming definition precedes its phi. At mixed
+  # joins, publish typed inputs into the original slot on incoming edges.
+  (each {:id id :kind kind :slot slot :pc i :inputs inputs} (flow :values)
+    (var width :boxed)
+    (case kind
+      :entry nil
+      :phi
+      (do
+        (def first-width (widths ((first inputs) :value)))
+        (when (all |(= first-width (widths ($ :value))) inputs)
+          (set width first-width))
+        (each {:pred p :value src} inputs
+          (when (and (not= width :boxed) (linked src)) (put linked id true))
+          (unless (= :boxed (widths src))
+            (def edge [p i])
+            (def moves (get copies edge @[]))
+            (array/push moves [id src slot])
+            (put copies edge moves))))
+      :def
+      (do
+        (put outputs i id)
+        (if (zero? i)
+          (do (set width result) (put linked id true))
+          (do
+            (def row ((view i) :original))
+            (def op (row :op))
+            (def args (map |(get-in flow [:uses i $ :value]) (row :uses)))
+            (def consumes (some linked args))
+            (cond
+              (or (arithmetic op) (comparison op))
+              (do
+                (when (some |(= :boolean (widths $)) args) (error :result-operand))
+                (set width (if (comparison op) :boolean :number))
+                (when consumes (set useful true)))
+              (= :copy (transfer op)) (set width (widths (first args)))
+              (set width (transfer op)))
+            (when consumes (put linked id true)))))
+      (error :result-definition))
+    (array/push widths width))
+  (def steps @[])
+  (eachp [i node] view
+    (def row (node :original))
+    (def before (map |($ :value) ((flow :uses) i)))
+    (def args (map before (row :uses)))
+    (when (and (not (empty? (node :successors))) (= :branch (transfer (row :op)))
+               (linked (first args))) (set useful true))
+    (array/push steps {:pc (row :pc) :op (row :op) :args (row :args) :reads args
+                       :before before :out (outputs i) :edges (node :successors)}))
+  (when useful
+    {:start start :steps steps :widths widths :copies copies :result result}))
+
+(defn plan
+  `Project a guarded result into a verified caller. Widths are conditional
+   on a successful call and all guards preceding a value on the taken path.`
+  [d pc result]
+  (try
+    (when (and (<= 1 (d :slotcount) 64) (<= 2 (length (d :bytecode)) 512))
+      (choose (cfg/build d) pc result))
+    ([_] nil)))
+
+(def prelude ```
+#if defined(NXUC_BINARY) && defined(BENDER_NANBOX_64)
+/* Keep comparisons behind their guards. Subnormal inputs can change
+ * MXCSR even for a comparison whose result is dead. */
+static inline int nx_result_comparable(double x) {
+  uint64_t m = nx_wpo_chain_magnitude(x);
+  return !m || m >= UINT64_C(0x0010000000000000);
+}
+static inline double nx_result_operand(double x) {
+#if defined(__aarch64__)
+  __asm__ volatile("" : "+w"(x) : : "memory");
+#else
+  __asm__ volatile("" : "+x"(x) : : "memory");
+#endif
+  return x;
+}
+#endif
+#ifdef BENDER_WPO_UNBOXED_PROBE
+static BENDER_THREAD_LOCAL uint64_t nx_result_entries, nx_result_exits;
+static void __attribute__((destructor)) nx_result_report(void) {
+  fprintf(stderr, "wpo-unboxed result=%" PRIu64 " recovered=%" PRIu64 "\n",
+          nx_result_entries, nx_result_exits);
+}
+#define NX_RESULT_ENTER() (++nx_result_entries)
+#define NX_RESULT_RECOVER() (++nx_result_exits)
+#else
+#define NX_RESULT_ENTER() ((void)0)
+#define NX_RESULT_RECOVER() ((void)0)
+#endif
+```)
+
+(defn- box [kind name]
+  (string (if (= kind :number) "bender_wrap_number(" "bender_wrap_boolean(") name ")"))
+
+(defn emit [out region dst input]
+  (def {:start start :steps steps :widths widths :copies copies :result result} region)
+  (defn pc-label [i] (string "nxr_" start "_" i))
+  (defn slot [n] (string "s[" n "]"))
+  (defn local [id] (string "nxrv_" id))
+  (defn read-value [id n] (if (= :boxed (widths id)) (slot n) (local id)))
+  (defn publish [before]
+    (eachp [n id] before
+      (unless (= :boxed (widths id))
+        (out "        " (slot n) " = " (box (widths id) (local id)) ";"))))
+  (defn edge [i target-pc]
+    # Each SSA destination is fresh, so these copies are simultaneous.
+    (each [to src n] (get copies [i target-pc] [])
+      (if (= :boxed (widths to))
+        (out "        " (slot n) " = " (box (widths src) (local src)) ";")
+        (out "        " (local to) " = " (local src) ";")))
+    (out "        goto " (pc-label target-pc) ";"))
+  (out "      /* WPO typed result region */")
+  (out "#if defined(NXUC_BINARY) && defined(BENDER_NANBOX_64) && !defined(BENDER_NATIVE_RETIRE_HOOK) && !defined(BENDER_NATIVE_RETIRE_CENSUS)")
+  (out "      if (nx_wpo_chain_fp_ok()) {")
+  (eachp [id kind] widths
+    (unless (= kind :boxed) (out (if (= kind :number) "        double " "        int ") (local id) ";")))
+  (out "        " (local ((steps 0) :out)) " = " input "; NX_RESULT_ENTER();")
+  (edge 0 1)
+  (for i 1 (length steps)
+    (def {:pc pc :op op :before before :reads reads :args args :out dest :edges edges} (steps i))
+    (out "      " (pc-label i) ": {")
+    (if (empty? edges)
+      (do (publish before) (out "        goto L" (string pc) ";"))
+      (do
+        (def value (local dest))
+        (def target (first args))
+        (def src (first reads))
+        (def kind (transfer op))
+        (cond
+          (or (arithmetic op) (comparison op))
+          (do
+            (def operands @[])
+            (def guards @[])
+            (eachp [j id] reads
+              (def name (if (= :boxed (widths id)) (string "nxri_" j) (local id)))
+              (when (= :boxed (widths id))
+                (out "        double " name ";")
+                (array/push guards (string "!nx_wpo_chain_number(" (slot (args (inc j))) ", &" name ")")))
+              (array/push operands name))
+            (when (= 1 (length reads)) (array/push operands (string (args 2) ".0")))
+            (def [a b] operands)
+            (when (comparison op)
+              (each arg operands
+                (array/push guards (string "!nx_result_comparable(" arg ")"))))
+            (when (= "NXUC_DIV" (arithmetic op)) (array/push guards (string "nx_wpo_chain_zero(" b ")")))
+            (unless (empty? guards)
+              (out "        if (" (string/join guards " || ") ") {")
+              (publish before)
+              (out "          NX_RESULT_RECOVER(); goto L" (string pc) "; }"))
+            (out "        " value " = "
+                 (if (arithmetic op) (string (arithmetic op) "(" a ", " b ")")
+                   (string "nx_result_operand(" a ") " (comparison op) " nx_result_operand(" b ")")) ";")
+            (when (arithmetic op)
+              # Overflow already retired. Preserve its value and flags
+              # and leave at its successor, never at the original call.
+              (out "        if (!nx_wpo_chain_finite(" value ")) {")
+              (publish before)
+              (out "          " (slot target) " = bender_wrap_number(" value ");")
+              (out "          NX_TICK(); NX_RESULT_RECOVER(); goto L" (string (inc pc)) "; }")))
+          (= kind :copy)
+          (out "        " (read-value dest (if (= op 'movn) target (args 1))) " = "
+               (read-value src (if (= op 'movn) (args 1) target)) ";")
+          (= kind :number) (out "        " value " = " (string (args 1)) ".0;")
+          (= kind :boolean) (out "        " value " = " (if (= op 'ldt) "1;" "0;")))
+        (out "        NX_TICK();")
+        (when (= 2 (length edges))
+          (def truth (case (widths src) :boolean (local src) :number "1"
+                       (string "bender_truthy(" (slot target) ")")))
+          (out "        if (" (if (= op 'jmpno) "!" "") truth ") {")
+          (edge i (last edges))
+          (out "        }"))
+        (edge i (first edges))))
+    (out "      }"))
+  (out "      }")
+  (out "#endif")
+  (out "      " (slot dst) " = " (box result input) "; goto L" (string (inc start)) ";"))
