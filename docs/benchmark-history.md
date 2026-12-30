@@ -5,6 +5,8 @@ catalog. See [current measurements](benchmarks.md) and [performance analysis](be
 for the integrated Spec and WPO build. The engineering proposals below
 describe priorities at the time of the study.
 
+## Bender performance report — Why haven't we reached C speeds?
+
 For the later `02bae21bb` compiler, see the [three-workload recursion
 rerun](benchmark-archive.md#stage-1-recursion) and [implementation guide](architecture.md).
 The broad results below describe `24d35b3f5`. They have not been recomputed.

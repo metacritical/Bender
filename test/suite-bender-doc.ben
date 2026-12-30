@@ -397,7 +397,8 @@
               "g-benchmarks-reproduce.html" "1.370×" "1.278×" "1.228×"]
   (assert (contains? current-results marker) (string "current benchmark guide: " marker)))
 (assert (not (contains? current-results "154.379")) "old startup results are confined to the archive")
-(each marker ["6,422" "6,421" "2,560,000" "g-benchmark-history.html" "data-old-headings="]
+(each marker ["6,422" "6,421" "2,560,000" "g-benchmark-history.html" "data-old-headings="
+              "bender-performance-report-why-haven-t-we-reached-c-speeds"]
   (assert (contains? performance marker) (string "current compiler diagnostics: " marker)))
 (assert (contains? (string (slurp (string core-dir "/index.html"))) "Executable specifications")
         "the homepage includes a working example of Spec testing")
@@ -509,7 +510,8 @@
   (assert (contains? architecture marker) (string "architecture guide: " marker)))
 (assert (contains? benchmark-hub "href=\"g-benchmark-history.html\""))
 (def assessment (string (slurp (string core-dir "/g-benchmark-history.html"))))
-(each phrase ["642 timing cells" "Revised performance targets" "16.65" "2.66×"]
+(each phrase ["642 timing cells" "Revised performance targets" "16.65" "2.66×"
+              "id=\"bender-performance-report-why-haven-t-we-reached-c-speeds\""]
   (assert (contains? assessment phrase)))
 (each report ["loop-cpu" "loop-method" "loop-startup" "language-panel" "language-tables" "dec06"
               "dec06-scope" "fiber-wave" "wave-matrix" "wave-refresh" "wave-final"
