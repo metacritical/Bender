@@ -23,7 +23,12 @@ CALLER = "shared-array-caller"
 FORWARDED_CALLER = "shared-array-forwarded-caller"
 FORWARDED_LEAF = "shared-array-forwarded-update"
 DIRECT = {"shared-read-caller": "READ_CALLER", "shared-array-read": "READ_LEAF"}
-MARKER = b"/* WPO shared array storage */"
+ACYCLIC_CALLERS = ("shared-immediate-read-caller", "shared-immediate-update-caller")
+MARKERS = {
+    b"/* WPO shared array storage */": 5,
+    b"/* WPO mixed SSA length loop */": 3,
+    b"/* WPO shared array acyclic */": 2,
+}
 GLOBAL_ARRAYS = "BENDER_WPO_GLOBAL_ARRAYS"
 I32 = "BENDER_WPO_UNBOXED_LENGTH_I32"
 # Expected commits in the double and checked-i32 builds, respectively.
@@ -36,8 +41,15 @@ CASES = {
     "negative-zero": (1, 0),
     "forwarded-commit": (1, 1),
     "forwarded-replay": (0, 0),
+    "immediate-commit": (1, 1),
+    "immediate-growth": (0, 0),
 }
-READS = {"read": b"15\n", "read-limit": b"256\n", "read-replay": b"258\n"}
+READS = {
+    "read": b"15\n",
+    "read-limit": b"256\n",
+    "read-replay": b"258\n",
+    "immediate-read": b"13\n",
+}
 PROBE = re.compile(rb"^wpo-unboxed (length|write|i32)=([^\r\n]*)$", re.M)
 SUMMARY = re.compile(rb"^wpo-unboxed boxed=[0-9]+ strip=[0-9]+\n", re.M)
 
@@ -53,15 +65,18 @@ def evidence(generated, enabled, checked):
     names = {name: ident for ident, name in
              (line.split(" ", 1) for line in
               (generated / "native-executors.txt").read_text().splitlines())}
-    required = (CALLER, FORWARDED_CALLER)
+    required = (CALLER, FORWARDED_CALLER, *ACYCLIC_CALLERS)
     if enabled:
         required += (FORWARDED_LEAF, *DIRECT)
     for name in required:
         if name not in names:
             raise RuntimeError(f"{generated.name}: missing boxed executor for {name}")
-    if native.count(MARKER) != 3 * int(enabled):
-        expected = "missing" if enabled else "unexpected"
-        raise RuntimeError(f"{generated.name}: {expected} {MARKER.decode()} marker")
+    for marker, count in MARKERS.items():
+        expected = count if enabled else 0
+        actual = native.count(marker)
+        if actual != expected:
+            raise RuntimeError(f"{generated.name}: expected {expected} {marker.decode()} markers, "
+                               f"got {actual}")
     if enabled:
         symbol = f"nx_wpo_unboxed_{names[FORWARDED_LEAF]}".encode()
         _, declaration, body = native.partition(b"static int " + symbol + b"(")

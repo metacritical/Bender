@@ -49,16 +49,57 @@
   (def result (shared-array-forwarded-update a n delta))
   result)
 
+# The dynamic array call polls; the strict immediate read decodes 255 unsigned.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(defn shared-immediate-read [a i]
+  (def result
+    (if (< i 0)
+      (in a 0)
+      (do
+        (def element (a i))
+        (+ element (in a 255)))))
+  result)
+
+(defn shared-immediate-read-caller [i a]
+  (def result (shared-immediate-read a i))
+  result)
+
+# The second store uses the staged first write and can fail late on growth.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(defn shared-immediate-update [a delta]
+  (def before (in a 0))
+  (def result
+    (if (< before 0)
+      before
+      (do
+        (put a 0 (- before delta))
+        (put a 2 (- (in a 0) delta))
+        (in a 2))))
+  result)
+
+(defn shared-immediate-update-caller [a]
+  (def result (shared-immediate-update a 1))
+  result)
+
 (def selected (get (dyn :args) 1))
 # Warm the original call frame without satisfying the ordinary-array guard.
 (when selected (assert (= 0 (shared-array-caller [] 0 0))))
 (when selected (assert (= 0 (shared-read-caller [] 0))))
 (when selected (assert (= 0 (shared-array-forwarded-caller 0 [] 0))))
+(when selected (assert (= 0 (shared-immediate-read-caller -1 [0]))))
+(when selected (assert (= -1 (shared-immediate-update-caller [-1]))))
 
 (case selected
   "read" (print (shared-read-caller @[2 3 4] 3))
   "read-limit" (print (shared-read-caller (array/new-filled 128 1) 128))
   "read-replay" (print (shared-read-caller (array/new-filled 129 1) 129))
+  "immediate-read"
+  (do
+    (def a (array/new-filled 256 0))
+    (put a 1 4)
+    (put a 255 9)
+    (print (shared-immediate-read-caller 1 a)))
+
   "commit"
   (do
     (def a @[7 -1 40 :untouched])
@@ -124,6 +165,22 @@
     (def result (shared-array-forwarded-caller 3 a 1))
     (assert (= 5 result))
     (assert (deep= a @[6 5 5]))
+    (printf "%q %q" a result))
+
+  "immediate-commit"
+  (do
+    (def a @[7 -1 40 :untouched])
+    (def result (shared-immediate-update-caller a))
+    (assert (= 5 result))
+    (assert (deep= a @[6 -1 5 :untouched]))
+    (printf "%q %q" a result))
+
+  "immediate-growth"
+  (do
+    (def a @[7 -1])
+    (def result (shared-immediate-update-caller a))
+    (assert (= 5 result))
+    (assert (deep= a @[6 -1 5]))
     (printf "%q %q" a result))
 
   (when selected (error (string "unknown case: " selected))))
