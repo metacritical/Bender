@@ -390,6 +390,7 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual({r["arm"] for r in rows}, {"wpo", "wpo+shared+i32", "wpo+shared+i32+regions", "c"})
         self.assertEqual({r["result_entries"] for r in rows if r["arm"].endswith("+regions")}, {"5040", "3628799"})
         self.assertEqual(self.report["wins"]["10"]["regions_vs_signed"], 0)
+        self.destination.unlink()
         name = "check-i32-probe-7.err"
         raw = (self.out / name).read_bytes()
         for bad in (raw.replace(b"result=5040", b"result=5039"), raw.replace(b"recovered=0", b"recovered=5041")):

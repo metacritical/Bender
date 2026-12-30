@@ -254,6 +254,9 @@ static void test_call(BenderFunction *caller, BenderFunction *leaf, Bender *math
 
 int main(int argc, char **argv) {
     assert(argc == 2 && !bender_init());
+    /* The GC statistics are opt-in even for a real major collection.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    bender_native_work_counters(1);
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
     Bender functions;
