@@ -20,6 +20,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "test/fixtures/wpo-shared-arrays.ben"
 CALLER = "shared-array-caller"
+FORWARDED_CALLER = "shared-array-forwarded-caller"
+FORWARDED_LEAF = "shared-array-forwarded-update"
 DIRECT = {"shared-read-caller": "READ_CALLER", "shared-array-read": "READ_LEAF"}
 MARKER = b"/* WPO shared array storage */"
 GLOBAL_ARRAYS = "BENDER_WPO_GLOBAL_ARRAYS"
@@ -32,23 +34,35 @@ CASES = {
     "i32-overflow": (1, 0),
     "f64-overflow": (0, 0),
     "negative-zero": (1, 0),
+    "forwarded-commit": (1, 1),
+    "forwarded-replay": (0, 0),
 }
 READS = {"read": b"15\n", "read-limit": b"256\n", "read-replay": b"258\n"}
 PROBE = re.compile(rb"^wpo-unboxed (length|write|i32)=([^\r\n]*)$", re.M)
 
 
-def evidence(generated, enabled):
+def evidence(generated, enabled, checked):
     native = (generated / "native.c").read_bytes()
     names = {name: ident for ident, name in
              (line.split(" ", 1) for line in
               (generated / "native-executors.txt").read_text().splitlines())}
-    required = (CALLER, *DIRECT) if enabled else (CALLER,)
+    required = (CALLER, FORWARDED_CALLER)
+    if enabled:
+        required += (FORWARDED_LEAF, *DIRECT)
     for name in required:
         if name not in names:
             raise RuntimeError(f"{generated.name}: missing boxed executor for {name}")
-    if native.count(MARKER) != 2 * int(enabled):
+    if native.count(MARKER) != 3 * int(enabled):
         expected = "missing" if enabled else "unexpected"
         raise RuntimeError(f"{generated.name}: {expected} {MARKER.decode()} marker")
+    if enabled:
+        symbol = f"nx_wpo_unboxed_{names[FORWARDED_LEAF]}".encode()
+        _, declaration, body = native.partition(b"static int " + symbol + b"(")
+        body, close, _ = body.partition(b"\n}\n")
+        origin = b"original" if checked else b"&shadow"
+        guard = rb"if \(ls_[1-9][0-9]* != " + origin + rb"\) return 0;"
+        if not declaration or not close or not re.search(guard, body):
+            raise RuntimeError(f"{generated.name}: missing forwarded PUT origin guard")
     return names
 
 
@@ -98,7 +112,7 @@ def qualify(work):
         generated = work / f"{label}-native"
         run(cli, "--aot", FIXTURE, "--native", "--no-auto-pgo", "--no-jit", "-c",
             "-o", image, **{**wpo, **settings})
-        names = evidence(generated, settings[GLOBAL_ARRAYS] == "1")
+        names = evidence(generated, settings[GLOBAL_ARRAYS] == "1", settings.get(I32) == "1")
         run(*cc, *cflags, "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1",
             "-DBENDER_WPO_UNBOXED_PROBE", image.with_suffix(".c"), generated / "native.c",
             build / "libbender.a", *libs, "-o", image)
