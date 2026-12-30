@@ -35,9 +35,10 @@
 (def- containers '{mkarr :array mkscr :array mkbuf :buffer mkstr :string mkstu :struct
                    mktab :table mktup :tuple mkbtp :tuple})
 
-(defn- guarded-array-read [args]
+(defn- guarded-array-read [op args]
   (def receiver ((args 0) :type))
-  (def index ((args 1) :type))
+  # CALLI's unsigned-byte key is encoded in the validated row, not an SSA use.
+  (def index (if (= op 'calli) :number ((args 1) :type)))
   (cond
     (= receiver :bottom) facts/bottom
     (= index :bottom) facts/bottom
@@ -64,7 +65,9 @@
         {:type :tuple :shape {:length width}}
         {:type kind}))
     (= op 'len) (facts/length-result (first args))
-    (if guarded-reads (if (= op 'in) true (= op 'get))) (guarded-array-read args)
+    (if guarded-reads (if (= op 'in) true (= op 'get))) (guarded-array-read op args)
+    (if (= guarded-reads :array-calls) (if (= op 'call1) true (= op 'calli)))
+    (guarded-array-read op args)
     (or (= op 'clo) (= op 'lds)) {:type :function}
     (or (comparisons op) (arithmetic op) (ranges op)) (binary-result row args)
     facts/top))
@@ -345,3 +348,12 @@
   [d graph flow params]
   (check-entry d graph flow params)
   (assoc (solve d graph flow 0 params true) :entry-types params))
+
+(defn infer-guarded-array-calls
+  `Like infer-guarded-reads, also conditional on CALL1 and CALLI taking the
+  ordinary array read path. CALL1 reads receiver and key from slots; CALLI
+  reads the receiver from a slot and uses an unsigned immediate key.
+  The caller must guard each read and account for the call's VM effects.`
+  [d graph flow params]
+  (check-entry d graph flow params)
+  (assoc (solve d graph flow 0 params :array-calls) :entry-types params))
