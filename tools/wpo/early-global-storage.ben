@@ -119,12 +119,16 @@
                   (when guarded (put (guarded :calls) id true))))))
           (array/push row-basis (snapshot-row row spend)))
         (put functions path {:rows rows :params params :graph graph :length-proof guarded})
-        (put snapshots path
+        (def snapshot
           {:rows (tuple #@row-basis)
            :successors (tuple #@(map (fn [block]
-                                     (spend (+ 1 (length (block :succ))))
-                                     (tuple #@(block :succ)))
-                                   (graph :blocks)))}))))
+                                      (spend (+ 1 (length (block :succ))))
+                                      (tuple #@(block :succ)))
+                                    (graph :blocks)))})
+        # Fixed and open arities can have identical body rows. Include
+        # the prefix in the latter's identity. AI-authored by OpenAI GPT-6.3 Astra.
+        (put snapshots path (if (nil? (graph :ignored-rest)) snapshot
+                              (assoc snapshot :ignored-rest (graph :ignored-rest)))))))
   (def paths (sort (keys functions)))
   (def opts (options-for functions options spend))
   (def boundaries (proof/boundaries paths functions solution spend))
@@ -150,6 +154,7 @@
 (defn- guarded-boundaries [batch boundaries functions targets variant spend]
   (def [path ids kind] variant)
   (def info (functions path))
+  (need (nil? (get-in info [:graph :ignored-rest])) :global-storage-open-arity)
   (need (and info (tuple? ids) (<= (length ids) (length (info :params)))
              (not (has-value? targets path))) :global-storage-variant)
   (def guards @{})
