@@ -1,0 +1,129 @@
+# Suspensions keep the actual callee and operands; the reference VM owns
+# the suspended continuation. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-bytecode :as bytecode)
+(import ../tools/wpo/early-verify :as verify)
+(import ../tools/wpo/early-optimize :as optimize)
+(import ../tools/wpo/early-global-storage :as global)
+(start-suite)
+
+(def source "fiber-capture.ben")
+(defn capture [form &opt legacy]
+  (def env (make-env))
+  (put env :legacy-codegen legacy)
+  (def plain (compile form env source))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def shadow (compile form env source))
+  (assert (function? plain) (describe plain))
+  (assert (function? shadow) (describe shadow))
+  (assert (deep= (disasm plain) (disasm shadow)))
+  [(shadow) (batch 1) batch])
+
+(defn calls [graph]
+  (filter |(= :call ($ :op)) (graph :values)))
+
+(defn preserved [graph batch]
+  (def verified (verify/verify graph))
+  (assert (verified :ok) (describe [verified graph]))
+  (def report (optimize/optimize batch 0))
+  (assert (report :ok) (describe (report :reason)))
+  (def optimized (get-in report [:batch 1]))
+  (assert ((verify/verify optimized) :ok))
+  (assert (= (length (calls graph)) (length (calls optimized))))
+  (each effect [:suspend :throw :unknown]
+    (assert (has-value? (get-in report [:solution :effects [0]]) effect)))
+  (def plan (global/solve batch))
+  (assert (plan :ok) (describe (plan :reason)))
+  (each call (calls graph)
+    (assert (= :boxed (get-in plan [:storage [0] (call :id)])))
+    (assert (= :generic (get-in plan [:dispatch [[0] (call :id)] :kind])))))
+
+(each [form callee n opcode]
+      [['(fn [] (yield)) yield 0 'sig]
+       ['(fn [v] (yield v)) yield 1 'sig]
+       ['(fn [f] (resume f)) resume 1 'res]
+       ['(fn [f v] (resume f v)) resume 2 'res]
+       ['(fn [f v] (cancel f v)) cancel 2 'cncl]]
+  (def [run graph batch] (capture form))
+  (preserved graph batch)
+  (assert (= 1 (length (calls graph))))
+  (def row (first (calls graph)))
+  (def inputs (map (graph :values) (row :args)))
+  (assert (= :any (row :type)))
+  (assert (= callee ((first inputs) :literal)))
+  (assert (= (inc n) (length inputs)))
+  (for i 0 n
+    (assert (= i (get-in graph [:values (((inputs (inc i)) :args) 0) :index]))))
+  (assert (some |(= opcode (first $)) ((disasm run) :bytecode)))
+  (assert (= :reference ((bytecode/compile-form form source :ssa) :mode))))
+
+(def [send] (capture '(fn [f x] (resume f x))))
+(def [next-value] (capture '(fn [f] (resume f))))
+(def [stop] (capture '(fn [f reason] (cancel f reason))))
+(def [exchange graph batch] (capture '(fn [] (yield :ready) (yield (yield)) :done)))
+(preserved graph batch)
+(assert (= 3 (length (calls graph))))
+(def task (fiber/new exchange :yti))
+(assert (= :ready (next-value task)))
+(assert (nil? (send task :discard)))
+(def payload @[42])
+(assert (= payload (send task payload)))
+(assert (= :done (next-value task)))
+(assert (= :dead (fiber/status task)))
+(assert-error "resume retains VM type checking" (next-value :wrong))
+
+# A literal-true tail loop has no normal result, even though the ordinary
+# compiler may emit a syntactic return after the unconditional backedge.
+(each legacy [false true]
+  (def form '(fn [] (var i 2) (while true (yield i) (++ i))))
+  (def [producer loop-graph loop-batch] (capture form legacy))
+  (preserved loop-graph loop-batch)
+  (def loop-row (get-in loop-graph [:loops 0]))
+  (assert (not (has-key? loop-row :exit)))
+  (assert (= (loop-row :header) (loop-row :body) (loop-row :latch)))
+  (assert (= [(loop-row :header)] (get-in loop-graph [:blocks (loop-row :latch) :succ])))
+  (assert (not (some |(= :return ($ :op)) (loop-graph :values))))
+  (assert (nil? (get-in (global/solve loop-batch) [:numeric [[0] :result]])))
+  (def phi (find |(= :phi ($ :op)) (loop-graph :values)))
+  (assert (= [(loop-row :preheader) (loop-row :latch)] (phi :preds)))
+  (assert (= :reference ((bytecode/compile-form form source :ssa) :mode)))
+  (def stream (fiber/new producer :yti))
+  (for i 2 34 (assert (= i (next-value stream))))
+  (assert (= :stop (stop stream :stop)))
+  (assert (= :error (fiber/status stream)))
+  (def [choose branch branches]
+    (capture '(fn [flag] (if flag (while true (yield 7)) 8)) legacy))
+  (preserved branch branches)
+  (assert (= 8 (choose false)))
+  (assert (= 1 (length (filter |(= :return ($ :op)) (branch :values)))))
+  (def [other alternate alternatives]
+    (capture '(fn [flag] (if flag 9 (while true (yield 7)))) legacy))
+  (preserved alternate alternatives)
+  (assert (= 9 (other true)))
+  (def [_ both paths]
+    (capture '(fn [flag] (if flag (while true (yield 1)) (while true (yield 2)))) legacy))
+  (preserved both paths)
+  (assert (not (some |(= :return ($ :op)) (both :values))))
+  (each refused ['(fn [] (while false 1)) '(fn [] (while true (break)))
+                 '(fn [] (while true (yield)) 5) '(fn [] (while 1 (yield)))]
+    (def [_ unsupported] (capture refused legacy))
+    (assert (= :special-form (unsupported :refusal)))
+    (assert (nil? (unsupported :values)))))
+
+# An unbounded backedge can park with its parameter visible to debug/stack.
+# Never replace that argument, even when no source read consumes it.
+(each form ['(do (def f (fn [x] (if x (while true nil) 7))) (f false))
+            '(do (def f (fn [unused] (while true nil))) (f [(+ 1 2) 3]))]
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def unit (compile form env source))
+  (assert (function? unit))
+  (def report (optimize/optimize sink 1))
+  (assert (report :ok) (describe (report :reason)))
+  (assert (has-value? (get-in report [:solution :effects [0]]) :suspend))
+  (assert (= 0 (report :inlined) (report :pairs)))
+  (assert (= 1 (length (calls (first (report :batch)))))))
+
+(end-suite)

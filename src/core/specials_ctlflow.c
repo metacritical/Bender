@@ -73,7 +73,10 @@ BENDERC_PRIVATE BenderSlot benderc_if_ctlcond(BenderFopts opts, Bender condform,
         return target;
     }
     benderc_condjump_patch(c, j.thru, bender_v_count(c->buffer));
-    if (c->ssa_sink) benderc_ssa_if(c, &ssa, j.ssa_condition, j.ssa_false_jump);
+    if (c->ssa_sink) {
+        benderc_ssa_cond_target(c, j.thru, 1);
+        benderc_ssa_if_arms(c, &ssa, benderc_ssa_cond_target(c, j.away, 0));
+    }
 
     /* Condition left body */
     benderc_scope(&tempscope, c, 0, "if-true");
@@ -124,32 +127,32 @@ BENDERC_PRIVATE BenderSlot benderc_while_ctlcond(BenderFopts opts, int32_t argn,
     int32_t labelwt, labeld, labeljt, i;
     int infinite = 0;
     BendercJumps j = {0};
-    BenderSsaWhile ssa;
+    BenderSsaWhile ssa = {0};
 
     labelwt = bender_v_count(c->buffer);
 
     benderc_scope(&tempscope, c, BENDER_SCOPE_WHILE, "while");
-    if (c->ssa_sink) ssa = benderc_ssa_while(c);
+    if (c->ssa_sink) benderc_ssa_while(c, &ssa);
 
     /* Compile condition */
     int r = benderc_condjump(c, argv[0], 1, &j);
 
     /* Check for constant condition */
     if (r != BENDERC_CJ_DYN) {
-        if (c->ssa_sink) benderc_ssa_refuse(c, "special-form");
         /* Loop never executes */
         if (r == BENDERC_CJ_FALSE) {
+            if (c->ssa_sink) benderc_ssa_refuse(c, "special-form");
             benderc_condjump_free(&j);
             benderc_popscope(c);
             return benderc_cslot(bender_wrap_nil());
         }
         /* Infinite loop */
         infinite = 1;
+        if (c->ssa_sink) benderc_ssa_while_forever(opts, &ssa, argv[0]);
     } else if (c->ssa_sink) {
-        if (bender_v_count(j.away) != 1 || bender_v_count(j.thru))
-            benderc_ssa_refuse(c, "control-condition");
-        else
-            benderc_ssa_while_test(c, &ssa, j.ssa_condition, j.ssa_false_jump);
+        benderc_ssa_cond_target(c, j.thru, 1);
+        int32_t exit = benderc_ssa_cond_target(c, j.away, 0);
+        benderc_ssa_while_arms(c, &ssa, j.ssa_compound ? ssa.header : j.ssa_test, exit);
     }
     benderc_condjump_patch(c, j.thru, bender_v_count(c->buffer));
 
@@ -161,8 +164,8 @@ BENDERC_PRIVATE BenderSlot benderc_while_ctlcond(BenderFopts opts, int32_t argn,
 
     /* Check if closure created in while scope. If so,
      * recompile in a function scope. */
+    if (c->ssa_sink) benderc_ssa_while_end(c, &ssa);
     if (tempscope.flags & BENDER_SCOPE_CLOSURE) {
-        if (c->ssa_sink) benderc_ssa_refuse(c, "loop");
         benderc_condjump_free(&j);
         subopts = benderc_fopts_default(c);
         tempscope.flags |= BENDER_SCOPE_UNUSED;
@@ -210,7 +213,6 @@ BENDERC_PRIVATE BenderSlot benderc_while_ctlcond(BenderFopts opts, int32_t argn,
     }
 
     /* Compile jump to :whiletop */
-    if (c->ssa_sink) benderc_ssa_while_end(c, &ssa);
     labeljt = bender_v_count(c->buffer);
     benderc_emit(c, JOP_JUMP);
 
@@ -234,6 +236,6 @@ BENDERC_PRIVATE BenderSlot benderc_while_ctlcond(BenderFopts opts, int32_t argn,
     benderc_popscope(c);
 
     BenderSlot result = benderc_cslot(bender_wrap_nil());
-    if (c->ssa_sink) result.ssa_value = benderc_ssa_constant(c, result.constant, NULL);
+    if (c->ssa_sink && !infinite) result.ssa_value = benderc_ssa_constant(c, result.constant, NULL);
     return result;
 }

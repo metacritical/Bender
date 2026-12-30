@@ -1,0 +1,53 @@
+# Discarded lookups can realize a lazy sequence or raise before the next
+# instruction. AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(each [op immediate] [['get false] ['in false] ['geti true] ['inim true]]
+  (def lookup [op 2 0 (if immediate 0 1)])
+  (def f (asm {:arity 2 :bytecode [lookup '(ldi 2 17) '(ret 2)]} :o))
+  (var runs 0)
+  (def ds (lazy-seq (++ runs) [42]))
+  (assert (= 17 (f ds 0)) op)
+  (assert (= 1 runs) op)
+  (assert-error "a discarded lazy lookup still raises"
+                (f (lazy-seq (error :lookup-failed)) 0))
+  (when (not= op 'get)
+    (assert-error "a discarded strict lookup still rejects an unsupported receiver"
+                  (f nil 0))))
+
+(each op '[eqim neqim ltim gtim]
+  (def f (asm {:arity 1 :bytecode [[op 1 0 -7] '(retn)]} :o))
+  (assert (= 2 (length (disasm f :bytecode))) op)
+  (def constant (asm {:bytecode ['(ldi 0 4) [op 1 0 -7] '(retn)]} :o))
+  (assert (= 1 (length (disasm constant :bytecode))) op))
+
+# A number type check still permits NaNs, including on a self-comparison.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(def numeric (asm {:arity 2 :bytecode '[(tchck 0 :number) (lt 2 0 1) (lt 3 0 1)
+                                       (push2 2 3) (mkbtp 4) (ret 4)]} :o))
+# MKBTP preserves the bracket flag, as does a quoted bracket literal.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(assert (= '[true true] (numeric 1.5 2.5)))
+(assert (= 2 (length (filter |(= 'lt ($ 0)) (disasm numeric :bytecode)))))
+(def discarded (asm {:arity 2 :bytecode '[(tchck 0 :number) (cmp 2 0 1) (retn)]} :o))
+(assert (= 3 (length (disasm discarded :bytecode))))
+(assert-error "the comparison retains the type check" (discarded :wrong 0))
+
+(def pure-constant
+  (asm {:constants [[{:leaf [true]}]]
+        :bytecode '[(ldc 0 0) (cmp 1 0 0) (retn)]} :o))
+(assert (= 1 (length (disasm pure-constant :bytecode))))
+
+# Retain self-comparisons, but visit each shared immutable node only once.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(var shared :leaf)
+(repeat 32 (set shared [shared {:right shared}]))
+(each op '[cmp eq neq lt gt lte gte]
+  (def f (asm {:arity 1 :bytecode [[op 1 0 0] '(retn)]} :o))
+  (assert (= 2 (length (disasm f :bytecode))) op)
+  (assert (nil? (f shared)) op))
+(def compare-self (asm {:arity 1 :bytecode '[(cmp 1 0 0) (ret 1)]} :o))
+(assert (= 0 (compare-self shared)))
+(assert (= 1 (compare-self [shared [math/nan]])))
+(end-suite)

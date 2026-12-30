@@ -6,6 +6,7 @@
 #include "state.h"
 #include "native_activation_v2.h"
 #include "native_frame.h"
+#include "native_registry_internal.h"
 #include "gc_internal.h"
 #include "gc_fast.h"
 #include "vm_gc_gate_impl.h"
@@ -31,10 +32,11 @@ BENDER_API int bender_native_array_elision_ok(void) {
 static int branch_below_limit(size_t pressure, size_t limit, size_t margin) {
     return margin < limit && pressure < limit - margin;
 }
-#endif
 
-BENDER_API int bender_native_branch_room(BenderFiber *f) {
-#ifdef BENDER_BRANCH_COMMIT_SUPPORTED
+/* Both admissions require an ordinary, unobserved VM frame. Only a branch
+ * which creates closures needs a budget for future allocation pressure.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+static int native_speculation_context_ok(BenderFiber *f) {
     BenderVM *vm = &bender_vm;
     /* A PUSH2 hook can observe the otherwise skippable checkpoint or force
      * collection. Check the runtime's translation unit, not generated C. */
@@ -42,8 +44,45 @@ BENDER_API int bender_native_branch_room(BenderFiber *f) {
     /* Even an unrelated attachment enables argument/frame hooks. A frame
      * record can still need retiring once the last attachment disappears. */
     if (NV2_FRAME_ENABLED() || nv2_count_load(&nv2_frame_total)) return 0;
-    if (!f || f != vm->fiber || f->proc || f->heap_strict || f->stack_overflowed ||
-            vm->gc_alloc_ctx || vm->work_sites || vm_gc_due_at(vm, f)) return 0;
+    return f && f == vm->fiber && !f->proc && !f->heap_strict && !f->stack_overflowed &&
+           !vm->gc_alloc_ctx && !vm->work_sites;
+}
+#endif
+
+/* The exact writer only stages immediate cells in fixed native storage.
+ * Revalidate the live descriptor before the last pressure check. A cold
+ * attachment also preserves the original refusal when GC is already due.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+BENDER_API int bender_native_array_write_ok(BenderFiber *f, Bender callee,
+        const BenderNativeCode *code, int32_t argc, uintptr_t sp) {
+#ifdef BENDER_BRANCH_COMMIT_SUPPORTED
+    if (!bender_native_array_elision_ok() || !native_speculation_context_ok(f) ||
+            !bender_native_machine_stack_room(f, sp, 32u * 1024u) ||
+            bender_native_force_deopt || !bender_checktype(callee, BENDER_FUNCTION) ||
+            !code || (int64_t) f->capacity - f->stackstart < (int64_t) code->slotcount + BENDER_FRAME_SIZE)
+        return 0;
+    BenderFuncDef *def = bender_unwrap_function(callee)->def;
+    if (!def) return 0;
+    if (!def->native_code && def->native_attach_gen != bender_native_registry_generation()) {
+        /* Registry lookup snapshots up to the registry limit on the
+         * native stack. Leave the ordinary 32 KiB free beyond the snapshot.
+         * AI-authored by OpenAI GPT-6.3 Astra. */
+        const size_t snapshot = BENDER_NATIVE_REGISTRY_MAX * sizeof(code);
+        if (!bender_native_machine_stack_room(f, sp, 32u * 1024u + snapshot) ||
+                vm_gc_due_at(&bender_vm, f)) return 0;
+        bender_native_try_attach(def);
+    }
+    return bender_native_inline_ok(f, callee, code, argc) && !vm_gc_due_at(&bender_vm, f);
+#else
+    (void)f; (void)callee; (void)code; (void)argc; (void)sp;
+    return 0;
+#endif
+}
+
+BENDER_API int bender_native_branch_room(BenderFiber *f) {
+#ifdef BENDER_BRANCH_COMMIT_SUPPORTED
+    BenderVM *vm = &bender_vm;
+    if (!native_speculation_context_ok(f) || vm_gc_due_at(vm, f)) return 0;
 
     /* A new young cursor can sync every old cursor of this fiber. Budget
      * one full page per class for all such prior unsynced births, plus a

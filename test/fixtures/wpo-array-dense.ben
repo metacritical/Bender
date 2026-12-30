@@ -1,0 +1,38 @@
+# Exercise both dirty words, nested identity guards, and late replay.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn transform [a b src n]
+  (for i 0 n
+    (put a i (+ (in a i) (* i (src i))))
+    (put b i (math/sqrt (in a i))))
+  b)
+(defn caller [a b src n] (def result (transform a b src n)) result)
+
+# Reuse one cell so the 129th backedge can be reached with two-element arrays.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(defn repeat-transform [a b src n]
+  (for i 0 n
+    (put a 1 (+ (in a 1) (src 1)))
+    (put b 1 (math/sqrt (in a 1))))
+  b)
+(defn repeat-caller [n src b a] (def result (repeat-transform a b src n)) result)
+
+(def mode (get (dyn :args) 1))
+(when mode
+  (def repeat? (or (= mode "latch-limit") (= mode "latch-overflow")))
+  (def n (case mode "limit" 128 "oversized" 129 "empty" 0
+                    "latch-limit" 128 "latch-overflow" 129 4))
+  (def count (if repeat? 2 n))
+  (def a (array/new-filled count 1))
+  (def b (array/new-filled count -0.0))
+  (def src (array/new-filled count 2))
+  (case mode
+    "growth" (array/pop b)
+    "unused" (array/push a :unknown)
+    "negative" (put a 3 -20)
+    "signed" (do (put a 0 -0.0) (put src 0 -2)))
+  (def result (if repeat? (repeat-caller n src b a)
+                          (caller a b (if (= mode "alias") a src) n)))
+  (def index (if repeat? 1 0))
+  (when (pos? n) (printf "%a %a " (in result index) (in b index)))
+  (array/push result :committed)
+  (printf "%q %q %q" a b src))

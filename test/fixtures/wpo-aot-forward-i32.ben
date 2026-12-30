@@ -1,0 +1,14 @@
+# The reordered arguments make a signed hit observable; overflow and negative
+# zero must replay the original subtract with its binary64 semantics.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(defn make-forward-i32 []
+  (fn forward-i32 [left right]
+    ((fn forward-i32-child [x y] (- x y)) right left)))
+(def forward (make-forward-i32))
+
+(gcsetinterval 0)
+(case (get (dyn :args) 1)
+  "hit" (print (forward 24 7))
+  "overflow" (print (string/format "%.0f" (forward -1 2147483647)))
+  "negative-zero" (print (string/format "%a" (forward 0.0 -0.0)))
+  (error "expected hit, overflow or negative-zero"))

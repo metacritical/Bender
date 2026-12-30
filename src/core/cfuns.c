@@ -24,6 +24,7 @@
 #include "bender-features.h"
 #include <bender.h>
 #include "compile.h"
+#include "compile_internal.h"
 #include "emit.h"
 #include "vector.h"
 #include "util.h"
@@ -108,8 +109,9 @@ static int can_be_imm(Bender x, int8_t *out) {
     return 1;
 }
 
-/* Check if a slot can be coerced to an immediate value */
-static int can_slot_be_imm(BenderSlot s, int8_t *out) {
+/* Use the same signed immediate gate for emission and semantic capture.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+BENDERC_PRIVATE int benderc_slot_can_be_imm(BenderSlot s, int8_t *out) {
     if (!(s.flags & BENDER_SLOT_CONSTANT)) return 0;
     return can_be_imm(s.constant, out);
 }
@@ -120,8 +122,14 @@ static int can_slot_be_imm(BenderSlot s, int8_t *out) {
  * SSU opcode gets the full byte. A 16-bit immediate is NOT possible here:
  * the only 16-bit field (E, bits 16-31) overlaps the B slot, so any
  * instruction carrying two slot operands has exactly 8 bits left. */
+/* A table can return -0.0 as its stored key, and an abstract getter can
+ * inspect its sign. Encoding that key as an integer would turn it into +0.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
 static int can_be_uimm(Bender x, uint8_t *out) {
     if (!bender_checkint(x)) return 0;
+    /* Bitwise operator methods can also inspect the operand's sign.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    if (bender_is_negzero(bender_unwrap_number(x))) return 0;
     int32_t integer = bender_unwrap_integer(x);
     if (integer < 0 || integer > UINT8_MAX) return 0;
     *out = (uint8_t) integer;
@@ -158,19 +166,30 @@ static BenderSlot opreduce(
         }
         return t;
     }
+    /* A hinted assignment slot can still be a later operand, or visible
+     * to a method invoked by the final operation. Only the last operation
+     * may publish to it. AI-authored by OpenAI GPT-6.3 Astra. */
     t = benderc_gettarget(opts);
-    if (opim && can_slot_be_imm(args[1], &imm)) {
-        benderc_emit_ssi(c, opim, t, args[0], imm, 1);
-    } else {
-        benderc_emit_sss(c, op, t, args[0], args[1], 1);
-    }
-    for (i = 2; i < len; i++) {
-        if (opim && can_slot_be_imm(args[i], &imm)) {
-            benderc_emit_ssi(c, opim, t, t, imm, 1);
+    int separate = len > 2 && (opts.flags & BENDER_FOPTS_HINT);
+    BenderSlot partial = separate ? benderc_farslot(c) : t;
+    int32_t fold = c->ssa_sink && len > 2 ? args[0].ssa_value : 0;
+    for (i = 1; i < len; i++) {
+        BenderSlot lhs = i == 1 ? args[0] : partial;
+        BenderSlot dst = i == len - 1 ? t : partial;
+        /* Anchor the step before loading its operands. Materializing a
+         * constant or a wide slot may emit additional instructions.
+         * AI-authored by OpenAI GPT-6.3 Astra. */
+        if (fold) fold = benderc_ssa_reduce_step(c, op, fold, args[i].ssa_value);
+        if (opim && benderc_slot_can_be_imm(args[i], &imm)) {
+            benderc_emit_ssi(c, opim, dst, lhs, imm, 1);
+            if (c->ssa_sink && lhs.envindex >= 0)
+                benderc_ssa_check_cell_immediate(c, lhs.ssa_value);
         } else {
-            benderc_emit_sss(c, op, t, t, args[i], 1);
+            benderc_emit_sss(c, op, dst, lhs, args[i], 1);
         }
     }
+    if (separate) benderc_freeslot(c, partial);
+    if (len > 2) t.ssa_value = fold;
     return t;
 }
 
@@ -199,12 +218,12 @@ static BenderSlot do_in(BenderFopts opts, BenderSlot *args) {
      * ttfx matrix (5.55% of 4.6 BILLION dispatches), because every
      * (in arr <literal>) burned a whole dispatch plus a slot write just
      * to materialize the index. opreduce already picks the immediate form
-     * whenever can_slot_be_imm succeeds, so this is purely supplying the
-     * variant. Non-constant or out-of-int8-range keys fall back to
-     * JOP_IN unchanged. */
+     * whenever the signed immediate check succeeds, so this is purely
+     * supplying the variant. Non-constant or out-of-int8-range keys fall
+     * back to JOP_IN unchanged. */
     /* Unsigned gate: JOP_IN_IMMEDIATE is JINT_SSU, so the index range is
      * the full 0..255 rather than the signed 0..127 that opreduce's
-     * can_slot_be_imm would allow. Negative and oversized constants fall
+     * gate would allow. Negative and oversized constants fall
      * back to JOP_IN via opreduce below. */
     if (bender_v_count(args) == 2) {
         uint8_t uimm = 0;
@@ -215,7 +234,7 @@ static BenderSlot do_in(BenderFopts opts, BenderSlot *args) {
             return t;
         }
     }
-    /* opim MUST stay 0 here: opreduce's gate is can_slot_be_imm, which is
+    /* opim MUST stay 0 here: opreduce's immediate gate is
      * SIGNED, so it would hand a negative constant to this unsigned
      * opcode. That is not merely imprecise, it MISCOMPILES -- (in a -1)
      * became (in a 255), silently reading a valid element instead of
@@ -252,8 +271,13 @@ static BenderSlot do_cmp(BenderFopts opts, BenderSlot *args) {
     return opreduce(opts, args, JOP_COMPARE, 0, bender_wrap_nil(), bender_wrap_nil());
 }
 static BenderSlot do_put(BenderFopts opts, BenderSlot *args) {
+    /* A value-producing PUT copies the receiver before attempting the
+     * store. Keep it in a temporary: the assignment destination may hold
+     * the key or value, or be observable by a closure if the store throws.
+     * The enclosing assignment publishes the result only after success. */
+    opts.flags &= ~BENDER_FOPTS_HINT;
     /* JOP_PUT_INDEX is JINT_SSU -- its index field is UNSIGNED 0..255.
-     * This used the SIGNED can_slot_be_imm + benderc_emit_ssi, which was
+     * This used the SIGNED benderc_slot_can_be_imm + benderc_emit_ssi, which was
      * wrong in both directions:
      *   - MISCOMPILE: a literal negative index passed the signed gate and
      *     was read back as uint8, so (put arr -1 v) silently wrote index
@@ -443,7 +467,7 @@ static BenderSlot compreduce(
     }
     t = benderc_gettarget(opts);
     for (i = 1; i < len; i++) {
-        if (opim && can_slot_be_imm(args[i], &imm)) {
+        if (opim && benderc_slot_can_be_imm(args[i], &imm)) {
             benderc_emit_ssi(c, opim, t, args[i - 1], imm, 1);
         } else {
             benderc_emit_sss(c, op, t, args[i - 1], args[i], 1);

@@ -4,24 +4,31 @@
 (def- max-values 65536)
 (def- max-path-depth 1024)
 (def- max-references 262144)
+(def- max-constructor-elements 64) # Matches SSA_MAX_CONSTRUCTOR_ELEMENTS.
 (def- max-dominance-work 2097152)
 (def- max-natural 9007199254740991)
 
 (def- types
   {:any true :bottom true :number true :boolean true :nil true :string true
-   :keyword true :function true :tuple true :symbol true})
+   :keyword true :function true :tuple true :symbol true :array true :table true})
 
 (def arithmetic {:add true :sub true :mul true :div true})
 (def comparison {:lt true :eq true :gt true :lte true :gte true :neq true})
 (def bitwise {:band true :bor true :bxor true})
+(def immediate-shift {:slim true :srim true :sruim true})
+(def tuple-allocation {:pair true :tuple-build true :bracket-build true})
 
 (defn binary? [op] (or (arithmetic op) (comparison op) (bitwise op)))
 
 # [minimum maximum] SSA operand counts. Calls put the callee first; reads may
 # refer to a local definition or record an external read with no local operand.
 (def- arities
-  {:param [0 0] :const [0 0] :capture [0 0]
-   :pair [2 2] :pair-get [1 1]
+  {:param [0 0] :const [0 0] :opaque-const [0 0] :capture [0 0] :self [0 0]
+   :cell-load [0 0] :cell-store [1 1]
+   :slim [2 2] :srim [2 2] :sruim [2 2]
+   :pair [2 2] :pair-get [1 1] :destructure-index [1 1] :array [0 max-constructor-elements]
+   :table [0 max-constructor-elements]
+   :tuple-build [0 max-constructor-elements] :bracket-build [0 max-constructor-elements]
    :phi [1 max-blocks] :branch [1 1] :jump [0 0] :return [0 1]
    :bind [1 1] :read [0 1] :call [1 max-references]
    :closure [0 max-references] :move [1 1]})
@@ -99,6 +106,10 @@
   (require! (= n (indexed-count postorder)) :unreachable-block)
   (reverse postorder))
 
+# Use only on a verified graph. A loop exit can have a lower ID than
+# the conditional break that reaches it. AI-authored by OpenAI GPT-6.3 Astra.
+(def verified-block-order reverse-postorder)
+
 (defn- intersect [parents ranks left right fuel]
   (var a left)
   (var b right)
@@ -153,10 +164,11 @@
         (each child (children block) (array/push work child)))))
   [firsts lasts])
 
-(defn- check-value-shapes [blocks definitions budget]
+(defn- check-value-shapes [blocks definitions budget ignored-rest path]
   (def n (indexed-count blocks))
   (def closed (array/new-filled n false))
   (def ordinary (array/new-filled n false))
+  (var self-row nil)
   (eachp [id value] definitions
     (require! (and (dictionary? value) (= id (field value :id))) :value-id)
     (def block (field value :block))
@@ -174,6 +186,9 @@
     (require! (indexed? args) :operand-shape)
     (def argc (indexed-count args))
     (require! (<= (arity 0) argc (arity 1)) :operand-count)
+    (when (= :table op)
+      (require! (even? argc) :operand-count)
+      (require! (nil? (field value :literal)) :table-literal))
     (spend budget argc :reference-budget)
     (if (= :phi op)
       (do
@@ -184,9 +199,43 @@
         (require! (and (indexed? preds) (= argc (indexed-count preds))) :phi-predecessors))
       (put ordinary block true))
     (when (= :param op) (require! (= block 0) :parameter-placement))
+    # A resolved upvalue carries the environment and slot bytes in LDU order.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    (when (and (= :capture op) (not (nil? (field value :index))))
+      (require! (natural? (field value :index) 65535) :capture-index))
+    # Live cell accesses carry no immutable declaration fact. Validate
+    # lexical ancestry without consulting the owner's initial value.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    (when (or (= op :cell-load) (= op :cell-store))
+      (def owner (field value :owner-path))
+      (require! (and (= :any kind) (symbol? (field value :name))
+                     (natural? (field value :binding) 2147483646)
+                     (natural? (field value :index) 65535)
+                     (nil? (field value :literal)) (tuple? owner)
+                     (< (indexed-count owner) (indexed-count path))) :cell-metadata)
+      (spend budget (indexed-count owner) :reference-budget)
+      (eachp [pos element] owner
+        (require! (and (natural? element max-natural) (= element (path pos))) :cell-owner)))
+    (when (= :self op)
+      (require! (and (= block 0) (nil? self-row)) :self-placement)
+      (require! (and (symbol? (field value :name))
+                     (natural? (field value :binding) 2147483646)
+                     (nil? (field value :literal))
+                     (nil? (field value :owner-path))
+                     (nil? (field value :child-path))
+                     (nil? (field value :target))) :self-binding)
+      (set self-row value))
+    # Ignored surplus arguments have no SSA values. The metadata counts
+    # only the required prefix, whose entries must be the first dense rows.
+    # AI-authored by OpenAI GPT-6.2 Sol Fast.
+    (when ignored-rest
+      (if (< id ignored-rest)
+        (require! (if (= :param op) (= id (field value :index))) :ignored-rest)
+        (require! (not= :param op) :ignored-rest)))
     (when-let [expected (terminator-successors op)]
       (require! (= expected (indexed-count (field (blocks block) :succ))) :terminator-successors)
-      (put closed block true))))
+      (put closed block true)))
+  self-row)
 
 (defn- type-fits? [actual declared]
   (or (= declared :any) (= actual declared)))
@@ -281,9 +330,12 @@
   (when (and (not (terminator-successors op)) (= kind :bottom))
     (error :semantic-type))
   (cond
+    (= op :opaque-const)
+    (require! (and (= kind :any) (nil? (field value :literal))) :opaque-constant)
     (= op :const)
     (do
       (def literal (field value :literal))
+      (require! (not= :table kind) :semantic-type)
       (if (= kind :symbol)
         (require! (if (abstract? literal) false (symbol? literal)) :semantic-type)
         (when (not (nil? literal))
@@ -295,8 +347,11 @@
                   (and (= kind :number) (= :number (arg-types 0) (arg-types 1))))
               :semantic-type)
     (comparison op) (require! (type-fits? :boolean kind) :semantic-type)
-    (= op :pair) (require! (= :tuple kind) :semantic-type)
-    (= op :pair-get) (require! (= :any kind) :semantic-type)
+    (tuple-allocation op) (require! (= :tuple kind) :semantic-type)
+    (= op :array) (require! (= :array kind) :semantic-type)
+    (= op :table) (require! (= :table kind) :semantic-type)
+    (or (= op :pair-get) (= op :destructure-index)) (require! (= :any kind) :semantic-type)
+    (= op :self) (require! (= :function kind) :semantic-type)
     (= op :closure) (require! (type-fits? :function kind) :semantic-type)
     (= op :call) (require! (= kind :any) :semantic-type)
     (or (= op :bind) (= op :move)) (require! (type-fits? (arg-types 0) kind) :semantic-type)
@@ -312,7 +367,7 @@
               :semantic-type)
     nil))
 
-(defn- link-uses [definitions incoming intervals budget]
+(defn- link-uses [definitions incoming intervals budget self-row]
   (def [firsts lasts] intervals)
   (def n (indexed-count definitions))
   (def uses (empty-rows n))
@@ -320,14 +375,21 @@
   (def available-preds (array/new-filled block-count false))
   (eachp [id value] definitions
     (def block (field value :block))
-    (def phi? (= :phi (field value :op)))
+    (def op (field value :op))
+    (def args (field value :args))
+    (def phi? (= :phi op))
+    # Only a read of this immutable declaration can reuse its binding ID.
+    # AI-authored by OpenAI GPT-6.2 Sol Fast.
+    (when (and self-row (not= :self op) (= (field self-row :binding) (field value :binding)))
+      (require! (and (= :read op) (= (field self-row :name) (field value :name))
+                     (= (field self-row :id) (get args 0))) :self-binding))
     (def preds (if phi? (field value :preds) []))
     (when phi?
       (def expected (incoming block))
       (require! (= (indexed-count preds) (indexed-count expected)) :phi-predecessors)
       (each pred expected (put available-preds pred true)))
     (def arg-types @[])
-    (eachp [index arg] (field value :args)
+    (eachp [index arg] args
       (require! (natural? arg (- n 1)) :operand-id)
       (def definition (definitions arg))
       (def def-block (field definition :block))
@@ -341,13 +403,39 @@
         (unless phi? (require! (< arg id) :use-order))
         (require! (<= (firsts def-block) (firsts use-block) (lasts def-block)) :dominance))
       (require! (not (terminator-successors (field definition :op))) :control-operand)
+      (when (and (= :read op) (= :self (field definition :op)))
+        (require! (= (field definition :binding) (field value :binding)) :self-binding))
       (array/push arg-types (field definition :type))
       (array/push (uses arg)
                   (if phi? {:value id :index index :pred use-block} {:value id :index index})))
     (check-type value arg-types)
+    # The emitter excludes negative zero from the signed byte encoding.
+    # Inspect its sign without raising a divide-by-zero exception.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    (when (immediate-shift op)
+      (def rhs (definitions (args 1)))
+      (def literal (field rhs :literal))
+      (require! (and (= :any (field value :type)) (= :const (field rhs :op))
+                     (= :number (field rhs :type)) (number? literal)
+                     (<= -128 literal 127) (= literal (math/floor literal))
+                     (or (not= 0 literal) (zero? ((buffer/push-float64 @"" :be literal) 0))))
+                :shift-immediate))
+    # Unary negation has one method lookup. Keep that distinction through
+    # renumbering and reject a marker attached to any other operation.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    (unless (nil? (field value :unary-minus))
+      (require! (true? (field value :unary-minus)) :unary-minus)
+      (require! (= :mul (field value :op)) :unary-minus)
+      (def rhs (definitions ((field value :args) 1)))
+      (require! (= :const (field rhs :op)) :unary-minus)
+      (require! (= :number (field rhs :type)) :unary-minus)
+      (require! (number? (field rhs :literal)) :unary-minus)
+      (require! (= -1 (field rhs :literal)) :unary-minus))
     (when (= :pair-get (field value :op))
       (require! (natural? (field value :index) 1) :pair-index)
-      (require! (pair-origins definitions ((field value :args) 0) budget) :pair-origin)))
+      (require! (pair-origins definitions ((field value :args) 0) budget) :pair-origin))
+    (when (= :destructure-index (field value :op))
+      (require! (natural? (field value :index) 2147483647) :destructure-index)))
   uses)
 
 (defn- validate [graph]
@@ -355,25 +443,39 @@
   (def path (field graph :path))
   (def blocks (field graph :blocks))
   (def definitions (field graph :values))
+  (def ignored-rest (field graph :ignored-rest))
   (require! (and (indexed? path) (indexed? blocks) (indexed? definitions)) :graph-shape)
   (require! (and (<= (indexed-count path) max-path-depth) (<= 1 (indexed-count blocks) max-blocks)
                  (<= (indexed-count definitions) max-values)) :size-budget)
+  (unless (nil? ignored-rest)
+    (require! (natural? ignored-rest (indexed-count definitions)) :ignored-rest))
   (each index path (require! (natural? index max-natural) :path-index))
   (def budget @[max-references])
   (def incoming (predecessors blocks budget))
-  (check-value-shapes blocks definitions budget)
+  (def self-row (check-value-shapes blocks definitions budget ignored-rest path))
   (def order (reverse-postorder blocks))
   (def intervals (dominance-intervals (immediate-dominators order incoming)))
-  {:ok true :uses (link-uses definitions incoming intervals budget)})
+  {:ok true :uses (link-uses definitions incoming intervals budget self-row)})
 
 (defn verify
   `Verify one pre-slot graph without consulting the compiler or final bytecode.
 
   :uses is indexed by definition ID, with {:value user-id :index operand-index}
-  links in user ID and operand order. Phi links also include :pred. Extra metadata
-  and implicit transfers are allowed; explicit terminators must match successors.
+   links in user ID and operand order. Phi links also include :pred. Each phi
+   covers every predecessor, including normal tests and breaks at a loop exit.
+   Extra metadata and implicit transfers are allowed; explicit terminators must
+   match successors.
+  :ignored-rest, when present, is the number of required leading parameter rows.
+  The signature accepts additional arguments that have no SSA values.
   Leaf types are input facts, checked against :literal when present on :const.
   A :symbol constant requires a symbol literal; :name does not supply it.
+  An :opaque-const has type :any, no operands and no literal payload.
+  A :self is the boxed running closure at entry, with its own lexical binding.
+  This verifier checks its graph shape and uses without proving a call target.
+  :tuple-build and :bracket-build allocate tuples with ordered operands.
+  :table allocates a mutable table from alternating key/value operands.
+  :destructure-index takes one boxed receiver and an int32 index. Indexes
+  0..255 use GET_INDEX; larger indexes use strict IN with that integer key.
   Derived types may widen to :any. Only control markers may use :bottom
   in this all-reachable format. PCs are anchors, with final mapping left to
   the caller. Malformed or oversized graphs return {:ok false :reason keyword}.`

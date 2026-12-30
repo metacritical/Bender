@@ -1,0 +1,55 @@
+# A forwardable pair must be identified from the original words, with
+# a unique path to the exact call. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-unboxed-forward :as forward)
+(start-suite)
+
+(def site {:length-call true :write-arg 0 :integer true :fp-status :preserved
+           :argc 2 :guards [:array :array] :fn "writer" :code "writer_code"})
+(def plain (disasm (asm '{:arity 3 :bytecode [(push2 1 2) (call 0 0) (ret 0)]})))
+(def loaded
+  (disasm (asm {:arity 3 :constants [identity]
+                :bytecode '[(push2 1 2) (ldc 2 0) (call 2 2) (ret 2)]})))
+(def branch
+  (disasm (asm '{:arity 3 :bytecode [(jmpif 0 2) (push2 1 2) (call 0 0) (ret 0)]})))
+(def wrong
+  (disasm (asm {:arity 3 :constants [identity]
+                :bytecode '[(push2 1 2) (ldc 2 0) (call 2 0) (ret 2)]})))
+(assert (= [1 2] (get-in (forward/plan plain {1 site}) [0 :args])))
+(assert (= 'ldc (get-in (forward/plan loaded {2 site}) [0 :load :op])))
+(assert (nil? (forward/plan branch {2 site})))
+(assert (nil? (forward/plan wrong {2 site})))
+(assert (nil? (forward/plan (assoc-in plain [:bytecode 0] '(push2 2 1)) {1 site})))
+(each i [0 1 2]
+  (def words (plain :bytecode-words))
+  (assert (nil? (forward/plan (assoc-in plain [:bytecode-words i] (+ 128 (words i))) {1 site}))))
+(each edit [{:region true} {:result-arg 1} {:captures true} {:math true}
+            {:fp-status :unknown} {:integer false} {:argc 1}
+            {:guards [:array :number]} {:dense true} {:write-args [0 1]}]
+  (assert (nil? (forward/plan plain {1 (merge site edit)}))))
+(assert (nil? (forward/plan plain {1 (dissoc site :write-arg)})))
+(def flags ["BENDER_WPO_I32_FORWARD" "BENDER_WPO_I32_EXACT" "BENDER_WPO_I32_ENTRY"])
+(def old (map os/getenv flags))
+(defer (eachp [i flag] flags (os/setenv flag (old i)))
+  (each flag flags (os/setenv flag "1"))
+  (each flag flags
+    (each value [nil "0" "true"]
+      (os/setenv flag value)
+      (assert (nil? (forward/prepare loaded {2 site}))))
+    (os/setenv flag "1"))
+  (def emit (forward/prepare loaded {2 site}))
+  (def code @"")
+  (defn out [& xs] (buffer/push-string code #@xs "\n"))
+  (emit out loaded 1)
+  (emit out plain 0)
+  (assert (empty? code))
+  (emit out loaded 0)
+  (var cursor 0)
+  (each text ["f->stacktop != f->stackstart" "nxarg1_ = s[2]" "nxcallee_ = d->constants[0]"
+              "bender_native_array_write_ok(" "if (!writer(" "NX_BOUNDARY(0)"
+              "bender_native_poll_consume(polls)" "s[2] = nxcallee_" "s[2] = bender_wrap_number(result)"
+              "goto L3;"]
+    (set cursor (string/find text code cursor))
+    (assert cursor text))
+  (assert (nil? (string/find "f->stacktop++" code))))
+(end-suite)

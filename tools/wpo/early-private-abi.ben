@@ -1,0 +1,179 @@
+# Derive private calling conventions from one fresh global storage selection.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+# This module shares the image compiler's gensym counter with its two owners.
+(import ./early-machine-contract :as contract)
+(import ./early-verify :as verifier)
+(import ./early-call-dispatch :as dispatch)
+
+(def- need contract/need)
+(def- natural? contract/natural?)
+
+(defn- project-member [graph signature storage numbers]
+  (need graph :region-open)
+  (need signature :region-open)
+  (need (and (false? (signature :open?)) (false? (signature :opaque?))) :region-open)
+  (def rows (graph :values))
+  (need (and (tuple? storage) (= (length rows) (length storage))
+             (all contract/storage? storage)) :region-storage)
+  (def kinds (signature :args))
+  (def result (signature :result))
+  (need (and (tuple? kinds) (contract/storage? result)) :region-call-abi)
+  (when (= :number result)
+    (need (true? (numbers [(graph :path) :result])) :region-call-abi))
+  (def params (array/new-filled (length kinds) nil))
+  (def path (graph :path))
+  (eachp [id row] rows
+    (when (= :param (row :op))
+      (def index (row :index))
+      (need (and (= id (row :id)) (natural? index (dec (length params)))
+                 (nil? (params index)) (= (kinds index) (storage id))) :region-call-abi)
+      (when (= :number (storage id))
+        (need (true? (numbers [path id])) :region-call-abi))
+      (put params index id)))
+  (need (all number? params) :region-call-abi)
+  {:graph graph :params (tuple #@params) :storage storage
+   :options @{:entry {:abi :private-ssa
+                      :args (tuple #@(map (fn [kind index] [kind [:arg index]])
+                                         kinds (range (length kinds))))
+                      :result [result :result]}
+              :calls @{} :numeric-ops @{} :unboxes @{}}
+   :unresolved @[]})
+
+(defn- call-site [path row target callee storage]
+  (def inputs (tuple #@(row :args)))
+  (def params (callee :params))
+  (need (= (inc (length params)) (length inputs)) :region-call-abi)
+  (need (= :boxed (storage (first inputs))) :region-call-abi)
+  (def entry (get-in callee [:options :entry]))
+  # Pass the live boxed function separately for identity checks and fallback.
+  {:path path :id (row :id) :pc (row :pc) :block (row :block) :target target
+   :inputs inputs :params params
+   :abi (assoc entry :target target :clobbers [:volatile]
+                     :args (tuple [:boxed :callee] #@(entry :args)))})
+
+(defn- numeric-op [frame id path numbers]
+  (def row (get-in frame [:graph :values id]))
+  (def op (get row :op))
+  (def args (get row :args))
+  (need (and (or (verifier/arithmetic op) (verifier/comparison op))
+             (= 2 (length args))
+             (all (fn [input] (true? (numbers [path input]))) args)) :region-numeric-op)
+  (need (= (if (verifier/arithmetic op) :number :boxed) (get-in frame [:storage id]))
+        :region-numeric-op))
+
+(defn- check-unbox [conversion frame site numbers]
+  (def {:path path :value id :index index :where where} conversion)
+  (def rows (get-in frame [:graph :values]))
+  (def row (get rows id))
+  (def op (get row :op))
+  (def args (get row :args))
+  (def {:storage storage :options options} frame)
+  (def call (get site :abi))
+  (need (= [:boxed :number] [(conversion :from) (conversion :to)]) :region-conversion-site)
+  (if (= :result index)
+    (do
+      (need (and (= :call op) (= :call-result where)) :region-conversion-site)
+      (def target (get call :target))
+      (need (= target (conversion :target)) :region-conversion-site)
+      (need (= :boxed (if call (get-in call [:result 0]) :boxed)) :region-conversion-site)
+      (need (= :number (storage id)) :region-conversion-site)
+      (need (true? (numbers (if target [target :result] [path id]))) :region-conversion-proof))
+    (do
+      (need (and args (natural? index (dec (length args)))) :region-conversion-site)
+      (def input (args index))
+      (need (and (= input (conversion :input)) (= :boxed (storage input))) :region-conversion-site)
+      (need (true? (numbers [path input])) :region-conversion-proof)
+      (def destination
+        (case op
+          :phi
+          (do
+            (need (= :phi-edge where) :region-conversion-site)
+            (need (= ((row :preds) index) (conversion :pred)) :region-conversion-site)
+            (need (= (row :block) (conversion :block)) :region-conversion-site)
+            (storage id))
+          :call
+          (do
+            (need (= :call-operand where) :region-conversion-site)
+            (need (= (get call :target) (conversion :target)) :region-conversion-site)
+            (need (= (get-in site [:params (dec index)]) (conversion :parameter)) :region-conversion-site)
+            (get-in call [:args index 0]))
+          :return
+          (do
+            (need (= :return where) :region-conversion-site)
+            (get-in options [:entry :result 0]))
+          (if (get-in options [:numeric-ops id])
+            (do (need (= :operand where) :region-conversion-site) :number))))
+      (need (= :number destination) :region-conversion-site))))
+
+(defn project
+  `Project one fresh, successful global storage selection for root and its
+   resolved transitive callees. Return :members by path, their traversal
+   :order, and :sites keyed by [caller-path SSA-call-id]. Members' :options
+   are machine options; :unresolved lists call IDs without an ABI. Their
+   owners must refuse lowering or handle them under a separate contract.
+   This pass does not establish freshness or authorize execution.`
+  [batch root selection]
+  (need (true? (selection :ok)) :region-input)
+  (def graphs @{})
+  (each graph batch
+    (def path (graph :path))
+    (need (and (tuple? path) (nil? (graphs path))) :region-input)
+    (put graphs path graph))
+  (def numbers (selection :numeric))
+  (def members @{})
+  (defn entry-for [path]
+    (if-let [cached (members path)]
+      cached
+      (let [entry (project-member (graphs path) (get-in selection [:signatures path])
+                                  (get-in selection [:storage path]) numbers)]
+        (put members path entry)
+        entry)))
+  (def visited @{})
+  (def sites @{})
+  (def order @[])
+  (def targets (selection :targets))
+  (def pending @[root])
+  (while (not (empty? pending))
+    (def path (array/pop pending))
+    (unless (visited path)
+      (def entry (entry-for path))
+      (put visited path true)
+      (array/push order path)
+      (def rows (get-in entry [:graph :values]))
+      (each row rows
+        (when (= :call (row :op))
+          (def id (row :id))
+          (def site [path id])
+          (def target ((dispatch/check selection site row) :target))
+          (if (nil? target)
+            (array/push (entry :unresolved) id)
+            (do
+              (need (and (tuple? target) (graphs target)) :region-call-site)
+              (def call (call-site path row target (entry-for target) (entry :storage)))
+              (put sites site call)
+              (put (get-in entry [:options :calls]) id (call :abi))
+              (array/push pending target)))))))
+  (eachp [site _] targets
+    (need (if (tuple? site) (= 2 (length site))) :region-call-site)
+    (when (visited (first site)) (need (sites site) :region-call-site)))
+  (def numeric-ops (selection :numeric-ops))
+  (eachp [site enabled] numeric-ops
+    (need (if (tuple? site) (= 2 (length site))) :region-numeric-op)
+    (def [path id] site)
+    (when (visited path)
+      (need (true? enabled) :region-numeric-op)
+      (numeric-op (members path) id path numbers)
+      (put (get-in members [path :options :numeric-ops]) id true)))
+  (def seen @{})
+  (def conversions (selection :conversions))
+  (each conversion conversions
+    (def {:path path :value id :index index :op op} conversion)
+    (when (visited path)
+      (def position [path id index])
+      (need (nil? (seen position)) :region-conversion-site)
+      (put seen position true)
+      (when (= :unbox-number op)
+        (def entry (members path))
+        (check-unbox conversion entry (sites [path id]) numbers)
+        (put (get-in entry [:options :unboxes]) [id index] true))))
+  {:members members :order (tuple #@order) :sites (table/to-struct sites)})

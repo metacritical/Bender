@@ -34,6 +34,111 @@
 #include "bytecode_internal.h"
 #endif
 
+/* Only tuples and structs lead into their contents. Bound the walk and
+ * reject signaling NaNs before a floating-point type test can quiet them
+ * or raise FE_INVALID in the optimizer. AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static int comparison_constant_is_pure(Bender value, int *budget) {
+    if (*budget == 0) return 0;
+    --*budget;
+#ifdef BENDER_NANBOX_64
+    uint64_t magnitude = bender_u64(value) & UINT64_C(0x7FFFFFFFFFFFFFFF);
+    if (magnitude > UINT64_C(0x7FF0000000000000) && magnitude < UINT64_C(0x7FF8000000000000))
+        return 0;
+#endif
+    switch (bender_type(value)) {
+        case BENDER_NUMBER:
+        case BENDER_ABSTRACT:
+            return 0;
+        case BENDER_TUPLE: {
+            BenderTuple tuple = bender_unwrap_tuple(value);
+            for (int32_t i = 0; i < bender_tuple_length(tuple); i++) {
+                if (!comparison_constant_is_pure(tuple[i], budget)) return 0;
+            }
+            return 1;
+        }
+        case BENDER_STRUCT: {
+            BenderStruct st = bender_unwrap_struct(value);
+            for (int32_t i = 0; i < bender_struct_capacity(st); i++) {
+                if (!comparison_constant_is_pure(st[i].key, budget) ||
+                        !comparison_constant_is_pure(st[i].value, budget)) return 0;
+            }
+            BenderStruct proto = bender_struct_proto(st);
+            return !proto || comparison_constant_is_pure(bender_wrap_struct(proto), budget);
+        }
+        default:
+            return 1;
+    }
+}
+
+/* Find a local definition or type check excluding NaNs and compare hooks.
+ * Never infer through a captured slot: a callback can change it without an
+ * explicit local store.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static int comparison_slot_is_pure(const BenderFuncDef *def, int32_t start, int32_t pc, uint32_t slot) {
+    const uint32_t unknown_effects = BENDER_TFLAG_NUMBER | BENDER_TFLAG_ABSTRACT |
+                                     BENDER_TFLAG_TUPLE | BENDER_TFLAG_STRUCT;
+    int budget = 64;
+    while (pc > start && budget-- > 0) {
+        if (def->closure_bitset && bs_read_bit(def->closure_bitset, slot)) return 0;
+        uint32_t instr = def->bytecode[--pc];
+        uint32_t op = instr & 0x7F;
+        uint32_t a = (instr >> 8) & 0xFF;
+        uint32_t d = instr >> 8;
+        uint32_t e = instr >> 16;
+        switch (op) {
+            case JOP_MOVE_NEAR:
+                if (a == slot) slot = e;
+                break;
+            case JOP_MOVE_FAR:
+                if (e == slot) slot = a;
+                break;
+            case JOP_LOAD_NIL: case JOP_LOAD_TRUE: case JOP_LOAD_FALSE: case JOP_LOAD_SELF:
+            case JOP_MAKE_ARRAY: case JOP_MAKE_BUFFER: case JOP_MAKE_STRING: case JOP_MAKE_TABLE:
+                if (d == slot) return 1;
+                break;
+            case JOP_MAKE_TUPLE: case JOP_MAKE_BRACKET_TUPLE: case JOP_MAKE_STRUCT:
+                if (d == slot) return 0;
+                break;
+            case JOP_MAKE_SCRATCH_TUPLE:
+                if (a == slot || e == slot) return 1; /* Both slots contain an array. */
+                break;
+            case JOP_LOAD_INTEGER: case JOP_CLOSURE: case JOP_IS_LAZY_SEQ:
+                if (a == slot) return 1;
+                break;
+            case JOP_LOAD_CONSTANT:
+                if (a == slot) {
+                    int constant_budget = 64;
+                    return comparison_constant_is_pure(def->constants[e], &constant_budget);
+                }
+                break;
+            case JOP_TYPECHECK:
+                if (a == slot && !(e & unknown_effects)) return 1;
+                break;
+            case JOP_NOOP:
+                break;
+            default:
+                /* Other writes use A; stopping at a read of A is conservative. */
+                if (a == slot) return bender_bytecode_comparison(op) != BYTECODE_NOT_COMPARISON;
+                break;
+        }
+    }
+    return 0;
+}
+
+/* Both operands must be safe: even classification can raise FE_INVALID
+ * for a signaling NaN, and ordering can raise it for a quiet NaN. This
+ * includes self-comparisons and comparisons against immediates.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+int bender_bytecode_comparison_is_pure(const BenderFuncDef *def, int32_t start, int32_t pc) {
+    uint32_t instr = def->bytecode[pc];
+    uint32_t op = instr & 0x7F;
+    uint32_t lhs = (instr >> 16) & 0xFF;
+    uint32_t rhs = instr >> 24;
+    return comparison_slot_is_pure(def, start, pc, lhs) &&
+           (bender_bytecode_comparison(op) == BYTECODE_COMPARE_IMMEDIATE || lhs == rhs ||
+            comparison_slot_is_pure(def, start, pc, rhs));
+}
+
 /* Traverse backwards and remove writes that are never read.
  *
  * Algorithm:
@@ -56,9 +161,9 @@
  * oldset (generation 3, bytecode_liveness.c): mode 0 starts bitset from the
  * block's kill-aware live-out set and oldset from the generation-2
  * propagated set. Only instructions that can neither fault nor dispatch a
- * method (moves, loads, closures) are removed by the kill-aware deadness;
- * every other removable instruction needs the generation-2 deadness, as
- * before. Debug symbol maps are kept consistent.
+ * method are removed by the kill-aware deadness; other removable
+ * instructions need the generation-2 deadness. Debug symbol maps are kept
+ * consistent.
  */
 static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb, uint32_t *bitset, int mode,
         uint32_t *oldset, uint32_t *killset) {
@@ -158,7 +263,7 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
                 ins[1] = Ib;
                 ins[2] = Ic;
                 break;
-            /* Write A */
+            /* Constructors write D, including slots above 255. */
             case JOP_MAKE_ARRAY:
             case JOP_MAKE_BUFFER:
             case JOP_MAKE_STRING:
@@ -166,9 +271,16 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
             case JOP_MAKE_TABLE:
             case JOP_MAKE_TUPLE:
             case JOP_MAKE_BRACKET_TUPLE:
-            case JOP_MAKE_SCRATCH_TUPLE:
-                out = Ia;
+                out = Id;
                 pin = 1; /* TODO - we need an instruction (or psuedo instruction) that can clear the stack but do nothing */
+                break;
+            case JOP_MAKE_SCRATCH_TUPLE:
+                /* Reuse depends on the incoming E, so it is live before the
+                 * instruction even if the VM replaces it. AI-authored by OpenAI GPT-6.2 Sol Fast. */
+                out = Ia;
+                nins = 1;
+                ins[0] = Ie;
+                pin = 1;
                 break;
             case JOP_LOAD_INTEGER:
             case JOP_LOAD_CONSTANT:
@@ -202,15 +314,15 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
             case JOP_CANCEL:
             case JOP_NEXT:
             case JOP_CALL_1:
+            /* Indexed reads may throw or invoke user code. */
+            case JOP_IN:
+            case JOP_GET:
                 pin = 1;
                 out = Ia;
                 nins = 2;
                 ins[0] = Ib;
                 ins[1] = Ic;
                 break;
-
-            /* The remaining writes are eligible for removal under the legacy
-             * rules, even though some can fault or dispatch on abstract operands. */
 
             /* Loads that write D */
             case JOP_LOAD_NIL:
@@ -252,8 +364,6 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
             case JOP_LESS_THAN:
             case JOP_EQUALS:
             case JOP_COMPARE:
-            case JOP_IN:
-            case JOP_GET:
             case JOP_GREATER_THAN_EQUAL:
             case JOP_LESS_THAN_EQUAL:
             case JOP_NOT_EQUALS:
@@ -278,11 +388,16 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
             case JOP_BAND_IMMEDIATE:
             case JOP_BOR_IMMEDIATE:
             case JOP_BXOR_IMMEDIATE:
+                out = Ia;
+                nins = 1;
+                ins[0] = Ib;
+                break;
             case JOP_IN_IMMEDIATE:
             case JOP_GET_INDEX:
                 out = Ia;
                 nins = 1;
                 ins[0] = Ib;
+                pin = 1;
                 break;
         }
         /* Test and set output bit in bitmap. If already set, change to noop. */
@@ -291,7 +406,11 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
             if (out != -1) {
                 int dead = (killaware && !bender_bytecode_dse_cannot_fault(Iop)) ? bs_read_bit(oldset, out)
                            : bs_read_bit(bitset, out);
-                if (!pin && dead &&
+                /* Check for comparison effects only for otherwise dead writes.
+                 * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+                if (dead && bender_bytecode_comparison(Iop) != BYTECODE_NOT_COMPARISON)
+                    pin = !bender_bytecode_comparison_is_pure(def, bb.start, i);
+                if (!pin && dead && !bender_bytecode_overloadable(Iop) &&
                         (!def->closure_bitset || !bs_read_bit(def->closure_bitset, out))) {
                     int32_t movsrc = Iop == JOP_MOVE_NEAR ? (int32_t) Ie
                                      : Iop == JOP_MOVE_FAR ? (int32_t) Ia : -1;

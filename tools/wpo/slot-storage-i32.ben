@@ -13,8 +13,10 @@
     movn  [[:copy] :copy]      movf  [[:copy] :copy]
     len   [[:array] :i32]      ldi   [[] :i32]
     in    [[:array :i32] :i32] get   [[:array :i32] :i32]
+    inim  [[:array] :i32]      geti  [[:array] :i32]
     call1 [[:array :i32] :i32] calli [[:array] :i32]
     put   [[:array :i32 :i32] nil]
+    puti  [[:array :i32] nil]
     ret   [[:i32] nil]
     jmp   [[] nil]            jmpif [[:truth] nil] jmpno [[:truth] nil]})
 
@@ -32,7 +34,8 @@
                (unless (= width (kinds (input :value))) (error :i32-phi-width))))
       (error :i32-opaque)))
   (eachp [pc row] rows
-    (def signature (signatures (row :op)))
+    (def signature (if (and (plan :result-arg) (= 'ret (row :op)))
+                     [[:array] nil] (signatures (row :op))))
     (unless (and signature (empty? (row :may-defs))) (error :i32-opcode))
     (def [inputs result] signature)
     (def reads (uses pc))
@@ -47,6 +50,28 @@
         (eachp [i width] inputs
           (unless (= width (kinds ((reads i) :value))) (error :i32-operand-width)))))))
 
+# Keep FP effects separate from the selected width. Future integer
+# operations must opt in after their *refusal* path is also proved exact.
+# Array reads decode raw bits; the only FP conversions on these paths
+# widen signed 32-bit values to binary64. AI-authored by OpenAI GPT-6.3 Astra.
+(def- preserves-status
+  '{add true addd true addim true sub true subd true subim true
+    lt true ltim true gt true gtim true eqim true neqim true
+    movn true movf true len true ldi true in true get true inim true geti true
+    call1 true calli true put true puti true ret true jmp true jmpif true jmpno true})
+
+(defn- refine [plan]
+  # Guarded inputs, immediates and array counts start exact. Checked
+  # add/sub stays exact in binary64, with positive zero on cancellation
+  # under FE_TONEAREST. Phi and move transfers preserve that invariant.
+  (def kinds (tuple #@(map |(if (= :number $) :i32 $) (plan :storage))))
+  (check-widths plan kinds)
+  (assoc plan :storage kinds :integer true
+         :fp-status (if (all |(preserves-status ($ :op)) (plan :rows)) :preserved :unknown)))
+
+(defn indexed-write [d &opt result-arg]
+  (refine (storage/indexed-loop d true result-arg)))
+
 (defn plan-write
   `Refine a fresh write storage plan to exact signed i32 storage, or return nil.
   :guards keep their VM kinds. The caller must establish exact i32 (excluding
@@ -55,12 +80,4 @@
   The base write plan's array, index, alias, and checkpoint obligations apply.`
   [d]
   (when-let [plan (storage/plan-write d)]
-    (try
-      (do
-        # Guarded inputs, immediates and array counts start exact. Checked
-        # add/sub stays exact in binary64, with positive zero on cancellation
-        # under FE_TONEAREST. Phi and move transfers preserve that invariant.
-        (def kinds (tuple #@(map |(if (= :number $) :i32 $) (plan :storage))))
-        (check-widths plan kinds)
-        (assoc plan :storage kinds :integer true))
-      ([_] nil))))
+    (try (refine plan) ([_] nil))))

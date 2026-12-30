@@ -1,0 +1,76 @@
+# Immediate shifts can use the opaque boot call when their left operand
+# cannot dispatch. Keep the range error even for a discarded result.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verifier)
+(import ../tools/wpo/early-optimize :as optimizer)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def unit (compile form env "wpo-call-gaps.ben"))
+  (def plain (compile form (make-env) "wpo-call-gaps.ben"))
+  (assert (and (function? unit) (function? plain)))
+  (def run (unit))
+  (def reference (disasm (plain)))
+  (def shadow (disasm run))
+  (each field [:bytecode-words :constants :sourcemap :slotcount :environments :flags]
+    (assert (deep= (reference field) (shadow field)) field))
+  [run (batch 1) batch])
+
+(defn calls-to [graph callee]
+  (def rows (graph :values))
+  (filter |(and (= :call ($ :op)) (= callee ((rows (first ($ :args))) :literal))) rows))
+
+(each [name boot opcode lhs expected]
+      [['blshift blshift 'slim 1 -2147483648]
+       ['brshift brshift 'srim -2147483648 -1]
+       ['brushift brushift 'sruim 4294967295 1]]
+  (def [run graph] (capture ~(fn [within-range] (,name (if within-range ,lhs 4294967296) -1))))
+  (assert ((verifier/verify graph) :ok) (describe graph))
+  (def calls (calls-to graph boot))
+  (assert (= 1 (length calls)))
+  (def rows (graph :values))
+  (def [callee left count] (map rows ((first calls) :args)))
+  (assert (= [name boot :phi :number -1]
+             [(callee :name) (callee :literal) (left :op) (left :type) (count :literal)]))
+  (assert (some |(= opcode ($ 0)) ((disasm run) :bytecode)))
+  (assert (= expected (run true) (boot lhs -1)))
+  (def error-message (try (boot 4294967296 -1) ([err] err)))
+  (assert (string/find "out of range for 32-bit" error-message))
+  (assert-error-value "same numeric range error as the boot function" error-message (run false)))
+
+(def [store store-graph batch]
+  (capture '(fn [ok buf]
+              (blshift (if ok 1 4294967296) 1)
+              (buffer/push-byte buf 90)
+              :done)))
+(assert ((verifier/verify store-graph) :ok))
+(def report (optimizer/optimize batch 0))
+(assert (report :ok) (describe (report :reason)))
+(def optimized (find |(= [0] ($ :path)) (report :batch)))
+(assert (= 1 (length (calls-to optimized blshift))))
+(assert (= 1 (length (calls-to optimized buffer/push-byte))))
+(each effect [:unknown :throw :suspend]
+  (assert (has-value? (get-in report [:solution :effects [0]]) effect)))
+(def out @"")
+(assert-error "range error happens before the buffer mutation" (store false out))
+(assert (= 0 (length out)))
+(assert (= :done (store true out)))
+(assert (= "Z" (string out)))
+
+# A join that can carry a method receiver still uses the emitter's one-sided
+# lookup. The resolved boot function cannot describe that path.
+(def [unknown shifted]
+  (capture '(fn [choose x] (blshift (if choose 1 x) 1))))
+(assert ((verifier/verify shifted) :ok))
+(assert (some |(= :slim ($ :op)) (shifted :values)))
+(assert (empty? (calls-to shifted blshift)))
+(assert (= 2 (unknown true :missing)))
+(assert-error-value "one-sided missing-method error"
+                    "could not find method :<< for :missing"
+                    (unknown false :missing))
+
+(end-suite)

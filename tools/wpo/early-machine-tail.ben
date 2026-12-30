@@ -93,7 +93,8 @@
       (def lowered-caller (if joint (get-in planned [:functions root])
                             (checked (lower-caller caller (reference :arity) call-id child-cfg))))
       (def visible (emitter/live-poll-view?))
-      (def emitted (checked (emitter/emit {:ok true :functions {root lowered-caller path lowered-child}}
+      (def emitted (checked (emitter/emit {:ok true :selection selection
+                                           :functions {root lowered-caller path lowered-child}}
                                          root "bender_ssa_machine_tail" visible)))
       (def call-site
         {:kind :call :path root :target path :id call-id :anchor-pc (get-in caller [:values call-id :pc])})

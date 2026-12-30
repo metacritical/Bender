@@ -2,57 +2,36 @@
 (import ./early-global-storage :as global)
 (import ./early-machine :as machine)
 (import ./early-call-representation :as calls)
+(import ./early-private-abi :as private-abi)
 
 (defn- checked [answer]
   (unless (answer :ok) (error (answer :reason)))
   answer)
 
-(defn- signature [selection path]
-  (def spec (get-in selection [:signatures path]))
-  (when (or (not spec) (spec :open?) (spec :opaque?)) (error :region-open))
-  (def args (spec :args))
-  {:abi :private-ssa
-   :args (tuple #@(map (fn [kind i] [kind [:arg i]]) args (range (length args))))
-   :result [(spec :result) :result]})
-
 (defn- lower-selection [batch root metadata selection]
-  (def graphs @{})
-  (each graph batch (put graphs (graph :path) graph))
-  (def unboxes @{})
-  (each conversion (selection :conversions)
-    (when (= :unbox-number (conversion :op))
-      (def path (conversion :path))
-      (unless (unboxes path) (put unboxes path @{}))
-      (put (unboxes path) [(conversion :value) (conversion :index)] true)))
-  (def pending @[root])
+  (unless (or (nil? metadata) (and (not (abstract? metadata)) (dictionary? metadata)))
+    (error :region-metadata))
+  (def records (or metadata {}))
+  (def projection (private-abi/project batch root selection))
+  (def members (projection :members))
+  (each path (projection :order)
+    (unless (empty? (get-in members [path :unresolved])) (error :region-unknown-call)))
   (def region @{})
-  (while (not (empty? pending))
-    (def path (array/pop pending))
-    (unless (region path)
-      (def entry (signature selection path))
-      (def graph (graphs path))
-      (def calls @{})
-      (def numeric @{})
-      (each row (graph :values)
-        (def id (row :id))
-        (when (get-in selection [:numeric-ops [path id]]) (put numeric id true))
-        (when (= :call (row :op))
-          (def target (get-in selection [:targets [path id]]))
-          (unless target (error :region-unknown-call))
-          (def callee (signature selection target))
-          # The live function travels separately from the ordinary arguments.
-          # It is still needed for runtime identity checks and VM fallback.
-          (put calls id (assoc callee :target target :clobbers [:volatile]
-                               :args (tuple [:boxed :callee] #@(callee :args))))
-          (array/push pending target)))
-      (def info (get metadata path {}))
-      (unless (and (dictionary? info) (nil? (getproto info))
-                   (all {:polls true :poll-abi true :recovery true} (keys info)))
-        (error :region-metadata))
-      (def options (merge @{:entry entry :calls calls :numeric-ops numeric
-                            :unboxes (get unboxes path {})} info))
-      (put region path
-           (checked (machine/lower graph (get-in selection [:storage path]) options)))))
+  (each path (projection :order)
+    (def {:graph graph :storage storage :options options} (members path))
+    # The outer map can inherit a per-function record. Check that resolved
+    # record before merging so it cannot override the computed private ABI.
+    (def info (get records path {}))
+    (unless (and (not (abstract? info)) (dictionary? info) (nil? (getproto info))
+                 (all {:polls true :poll-abi true :recovery true} (keys info)))
+      (error :region-metadata))
+    (def lowered (checked (machine/lower graph storage (merge @{} options info))))
+    # Single-body emitters receive the member alone. Keep the global
+    # candidate outside its checked CFG and fallback ABI.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    (def annotated (if (selection :predicates)
+                     (assoc lowered :predicates (selection :predicates)) lowered))
+    (put region path (if (selection :i32) (assoc annotated :i32 (selection :i32)) annotated)))
   {:ok true :selection selection :functions (table/to-struct region)})
 
 (def lower-guarded-call calls/lower-guarded-call)

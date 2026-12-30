@@ -1662,6 +1662,8 @@ BENDER_API int bender_native_buffer_push_byte_ready(Bender callee, int32_t argc,
         const Bender *argv, uint8_t *byte);
 BENDER_API Bender bender_native_buffer_push_byte_commit(int32_t argc,
         const Bender *argv, uint8_t byte);
+/* AI-authored: predicate matching core buffer/push-byte CFunction for loop strips. */
+BENDER_API int bender_native_is_push_byte_cfun(BenderCFunction f);
 BENDER_API void bender_native_register_predicates(BenderTable *env);
 BENDER_API int bender_native_core_predicate(Bender callee, int32_t argc,
         const Bender *argv, Bender *out);
@@ -1707,6 +1709,10 @@ BENDER_API extern int bender_native_s4;
 BENDER_API int bender_native_s4_enter_ok(BenderFiber *f, int32_t maxp);
 BENDER_API int bender_native_machine_enter_ok(BenderFiber *f);
 BENDER_API int bender_native_machine_stack_room(BenderFiber *f, uintptr_t sp, size_t bytes);
+/* Caller checks the FP controls, live arguments and final poll reservation.
+ * For nonallocating, immediate-only writes. AI-authored by OpenAI GPT-6.3 Astra. */
+BENDER_API int bender_native_array_write_ok(BenderFiber *f, Bender callee,
+        const BenderNativeCode *code, int32_t argc, uintptr_t sp);
 /* Private standalone branch adapter ABI. Room is a read-only proof for the
  * current fiber. Commit rechecks room and replays the two capture-free
  * JOP_CLOSURE births (defs[0], defs[1]) and their idle GC checkpoints.

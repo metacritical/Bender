@@ -29,6 +29,20 @@
            graph))
        batch))
 
+# A separately guarded root cannot discard the public surplus-argument
+# contract. AI-authored by OpenAI GPT-6.3 Astra.
+(each [form guards] [['(fn [&] 7) []] ['(fn [x &] (+ x 1)) [0]]]
+  (def [unit batch] (capture form))
+  (def graph (find |(= [0] ($ :path)) batch))
+  (def single [graph])
+  (def plan (planned single))
+  (assert (= (length guards) (graph :ignored-rest)))
+  (assert (get-in plan [:signatures [0] :open?]))
+  (assert (global/compatible? plan single))
+  (assert (not (global/compatible? plan [(dissoc graph :ignored-rest)])))
+  (assert (= :global-storage-open-arity ((global/solve-guarded single [0] guards) :reason)))
+  (assert (= :global-storage-open-arity ((global/solve-guarded-region single [0] guards) :reason))))
+
 (def [mutual mutual-batch]
   (capture '(do (def left (fn [f g done v] (if done v (g f g true v))))
                 (def right (fn [f g done v] (if done (f f g true v) 42)))
@@ -44,10 +58,21 @@
   (def rec (op-id mutual-batch path :call))
   (def phi (op-id mutual-batch path :phi))
   (assert (= target (get-in mutual-plan [:targets [path rec]])))
+  (def edge (get-in mutual-plan [:dispatch [path rec]]))
+  (assert (= [:private target (((rows mutual-batch path) rec) :args)]
+             [(edge :kind) (edge :target) (edge :inputs)]))
   (assert (= :number (get-in mutual-plan [:choices [path rec]])
                      (get-in mutual-plan [:choices [path phi]]))))
 (assert (= [:return] (tuple #@(map |($ :where) (mutual-plan :conversions)))))
 (assert (= mutual-plan (planned (reverse mutual-batch))))
+(assert (global/compatible? mutual-plan (reverse mutual-batch)))
+(assert (global/compatible? {:ok true :basis (mutual-plan :basis)} mutual-batch))
+(assert (not (global/compatible? (dissoc mutual-plan :dispatch) mutual-batch)))
+(assert (not (global/compatible? (assoc mutual-plan :targets {}) mutual-batch)))
+(def first-edge (first (keys (mutual-plan :dispatch))))
+(each [site decision] [[first-edge :generic] [[[7] 1] :private]]
+  (assert (not (global/compatible? (assoc-in mutual-plan [:dispatch site :kind] decision)
+                                   mutual-batch))))
 (def group (region/lower mutual-batch [0]))
 (assert (group :ok) (group :reason))
 (assert (= 2 (length (group :functions))))
@@ -219,6 +244,9 @@
 (def open-add (op-id open-batch [] :add))
 (def open-analysis (global/analyze open-batch {:weights {[[] open-add 0] 4}}))
 (def open-plan (open-analysis :storage))
+(def open-dispatch (get-in open-plan [:dispatch [[] open-call]]))
+(assert (= [:boxed-target :open-entry [0]]
+           [(open-dispatch :kind) (open-dispatch :reason) (open-dispatch :target)]))
 (assert (= 3 ((opened))))
 (assert (nil? (get-in open-analysis [:solution :open-entries [0]]))
         "semantic parameter widening has no entry for a zero-argument closure")
@@ -234,6 +262,12 @@
               (def wrapper (fn [f] (f) 42))
               (wrapper callback))))
 (def opaque-plan (planned opaque-batch))
+(def wrapper (get-in opaque-plan [:dispatch [[0] (op-id opaque-batch [0] :call)]]))
+(def dynamic (get-in opaque-plan [:dispatch [[0 0] (op-id opaque-batch [0 0] :call)]]))
+(assert (= [:boxed-target :unknown-effects [0 0]]
+           [(wrapper :kind) (wrapper :reason) (wrapper :target)]))
+(assert (= [:generic :unknown-target nil]
+           [(dynamic :kind) (dynamic :reason) (dynamic :target)]))
 (assert (= 42 ((opaque) (fn [] nil))))
 (assert (= [0 0] (get-in opaque-plan [:targets [[0] (op-id opaque-batch [0] :call)]])))
 (each path [[0] [0 0]]

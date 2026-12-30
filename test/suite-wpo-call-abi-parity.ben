@@ -1,0 +1,203 @@
+# Check machine call operands against the caller and callee storage decisions.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-machine-region :as region)
+(import ../tools/wpo/early-call-representation :as calls)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env "call-abi-parity.ben"))
+  (unless (function? thunk) (error (describe thunk)))
+  [(thunk) batch])
+
+(defn rows [batch path]
+  ((find |(= path ($ :path)) batch) :values))
+
+(defn rows-with [batch path op]
+  (filter |(= op ($ :op)) (rows batch path)))
+
+(defn checked [result]
+  (unless (result :ok) (error (result :reason)))
+  result)
+
+(defn cfg [lowered path]
+  (get-in lowered [:functions path :cfg]))
+
+(defn vreg [lowered path id]
+  {:kind :vreg :id id :storage (get-in lowered [:selection :storage path id])})
+
+(defn code-at [lowered path row]
+  (get-in (cfg lowered path) [:blocks (row :block) :instructions]))
+
+(defn ssa-instruction [lowered path row]
+  (find |(and (= (row :op) ($ :op)) (= (row :id) (get-in $ [:origin :value])))
+        (code-at lowered path row)))
+
+(defn fixed [operands slots]
+  (tuple #@(map (fn [operand slot] [operand (slot 1)]) operands slots)))
+
+(defn check-frame [lowered batch path kinds result &opt token-row]
+  (def signature (get-in lowered [:selection :signatures path]))
+  (assert (= kinds (signature :args)))
+  (assert (= result (signature :result)))
+  (assert (and (false? (signature :open?)) (false? (signature :opaque?))))
+  (def params (rows-with batch path :param))
+  (def ids (map |($ :id) params))
+  (def slots (map |[(kinds ($ :index)) [:arg ($ :index)]] params))
+  (when token-row
+    (array/push slots [:boxed [:arg (length kinds)]])
+    (array/push ids (token-row :id)))
+  (def abi {:abi :private-ssa :args (tuple #@slots) :result [result :result]})
+  (assert (= abi ((cfg lowered path) :abi)))
+  (def entry (get-in (cfg lowered path) [:blocks 0 :instructions 0]))
+  (def incoming (tuple #@(map |(vreg lowered path $) ids)))
+  (assert (= :entry (entry :op)))
+  (assert (= (abi :abi) (entry :abi)))
+  (assert (= incoming (entry :defs)))
+  (assert (= (fixed incoming slots) (entry :fixed-defs)))
+  (assert (= (tuple #@ids) (tuple #@(map |($ :value) (entry :origins)))))
+  (each row (rows-with batch path :return)
+    (def ret (ssa-instruction lowered path row))
+    (def input (vreg lowered path (first (row :args))))
+    (assert (= result (input :storage)))
+    (assert (= [input] (ret :uses)))
+    (assert (= [[input :result]] (ret :fixed-uses)))))
+
+(defn check-temp [lowered batch path value kind]
+  (def id (value :id))
+  (assert (>= id (length (rows batch path))))
+  (assert (= {:id id :kind :vreg :storage kind} value
+             (get-in (cfg lowered path) [:operands id]))))
+
+(defn check-call [lowered batch path row target &opt boxed-index unbox-result?]
+  (def id (row :id))
+  (def invoke (ssa-instruction lowered path row))
+  (def callee-abi ((cfg lowered target) :abi))
+  (def slots (tuple [:boxed :callee] #@(callee-abi :args)))
+  (def result (callee-abi :result))
+  (assert (= target (get-in lowered [:selection :targets [path id]]) (invoke :target)))
+  (assert (= (row :pc) (get-in invoke [:origin :anchor-pc])))
+  (assert (= :private-ssa (invoke :abi)))
+  (assert (= [:volatile] (invoke :clobbers)))
+  (assert (= (length slots) (length (row :args)) (length (invoke :uses))))
+  (assert (= (fixed (invoke :uses) slots) (invoke :fixed-uses)))
+  (assert (= result (invoke :abi-result)))
+  (def received (first (invoke :defs)))
+  (assert (= 1 (length (invoke :defs))))
+  (assert (= (first result) (received :storage)))
+  (assert (= [[received :result]] (invoke :fixed-defs)))
+  (def expected @[])
+  (def code (code-at lowered path row))
+  (eachp [index input] (row :args)
+    (def value (vreg lowered path input))
+    (def passed ((invoke :uses) index))
+    (assert (= (get-in slots [index 0]) (passed :storage)))
+    (if (= index boxed-index)
+      (do
+        (def parameter (get-in (rows-with batch target :param) [(dec index) :id]))
+        (array/push expected {:where :call-operand :path path :value id :index index
+                              :input input :target target :parameter parameter
+                              :from :number :to :boxed :op :box-number :cost 1})
+        (def box (find |(and (= :box-number ($ :op)) (= id (get-in $ [:origin :value]))
+                             (= [passed] ($ :defs))) code))
+        (assert (= :number (value :storage)))
+        (assert (= [value] (box :uses)))
+        (assert (< (box :write) (invoke :read)))
+        (check-temp lowered batch path passed :boxed))
+      (assert (= value passed))))
+  (def output (vreg lowered path id))
+  (if unbox-result?
+    (do
+      (array/push expected {:where :call-result :path path :value id :index :result :target target
+                            :from :boxed :to :number :op :unbox-number :cost 1})
+      (def unbox (find |(and (= :unbox-number ($ :op)) (= id (get-in $ [:origin :value]))
+                             (= [output] ($ :defs))) code))
+      (assert (= :number (output :storage)))
+      (assert (= [received] (unbox :uses)))
+      (assert (< (invoke :write) (unbox :read)))
+      (check-temp lowered batch path received :boxed))
+    (assert (= output received)))
+  (def conversions (filter |(and (= path ($ :path)) (= id ($ :value))
+                                 (has-value? [:call-operand :call-result] ($ :where)))
+                           (get-in lowered [:selection :conversions])))
+  (assert (= (tuple #@expected) (tuple #@conversions))))
+
+# Mutual recursion crosses a different argument layout in each direction.
+# The unit passes both actual function values into the recursive group.
+(def [answer closed]
+  (capture '(do
+    (def ahead (fn [x f g done y] (if done (- x y) (+ 1 (g g y true x f)))))
+    (def back (fn [g y done x f] (if done (+ 2 (f x f g true y)) (+ y x))))
+    (+ (ahead 11 ahead back false 4) (ahead 8 ahead back true 5)))))
+(assert (= 13 answer))
+(def recursive (checked (region/lower closed [0])))
+(assert (= [[0] [1]] (tuple #@(sort (keys (recursive :functions))))))
+(check-frame recursive closed [0] [:number :boxed :boxed :boxed :number] :number)
+(check-frame recursive closed [1] [:boxed :number :boxed :number :boxed] :number)
+(each [path target] [[[0] [1]] [[1] [0]]]
+  (def sites (rows-with closed path :call))
+  (assert (= 1 (length sites)))
+  (check-call recursive closed path (first sites) target))
+
+# Keep n boxed across the child's mixed join and return, box each caller's
+# different first argument, and unbox just one result at the call boundary.
+(def [run captured]
+  (capture '(fn [x flag y]
+    (def mix (fn [n choose z]
+      (def tag (if choose n nil))
+      (if tag n (+ n z))))
+    (def a (mix x flag y))
+    (+ a (mix y flag x)))))
+(assert (= [14 28] [(run 3 true 11) (run 3 false 11)]))
+(def root [0])
+(def child [0 0])
+(def lexical (array/slice captured 1))
+(def sites (rows-with lexical root :call))
+(assert (= 2 (length sites)))
+(def [first-call second-call] sites)
+(def claims (tuple #@(map |[root ($ :id) ($ :pc) child] sites)))
+(def [tag joined] (map |($ :id) (rows-with lexical child :phi)))
+(def child-return ((first (rows-with lexical child :return)) :id))
+(def add (first (rows-with lexical root :add)))
+(def costs {:weights {[child tag 0] 20 [child joined 0] 20 [child child-return 0] 20
+                     [root (add :id) 0] 20 [root (second-call :id) :result] 20}})
+(def guards (tuple #@(map |($ :id) (filter |(not= 1 ($ :index)) (rows-with lexical root :param)))))
+(def guarded (checked (calls/lower-guarded-calls lexical root guards claims {} costs)))
+(def closure (first (rows-with lexical root :closure)))
+(assert (= [child (closure :id) 3]
+           (tuple #@(map (first (guarded :tokens)) [:target :value :index]))))
+(check-frame guarded lexical root [:number :boxed :number] :number closure)
+(check-frame guarded lexical child [:boxed :boxed :number] :boxed)
+(check-call guarded lexical root first-call child 1 true)
+(check-call guarded lexical root second-call child 1 false)
+
+# The second result is in its SSA slot and stays boxed until the addition.
+(def sum-code (ssa-instruction guarded root add))
+(def right-input (get-in sum-code [:uses 1]))
+(def unbox-at-add (find |(and (= :unbox-number ($ :op)) (= [right-input] ($ :defs)))
+                        (code-at guarded root add)))
+(assert (= (vreg guarded root (second-call :id)) (first (unbox-at-add :uses))))
+(assert (= (add :id) (get-in unbox-at-add [:origin :value])))
+(assert (< (unbox-at-add :write) (sum-code :read)))
+(check-temp guarded lexical root right-input :number)
+
+# With either numeric entry guard missing, the two calls cannot establish
+# the root result's numeric proof, even with exactly the same call claims.
+(each guard guards
+  (assert (= {:ok false :reason :global-storage-variant-result}
+             (calls/lower-guarded-calls lexical root [guard] claims {} costs))))
+
+# Ordinary closed lowering refuses the whole region when a reached body
+# would need a lexical environment supplied by a different lowering.
+(def [derived unsupported]
+  (capture '(do
+    (def derive (fn [n] ((fn [x] (+ x 1)) n)))
+    (def invoke (fn [f n] (+ (f n) 2)))
+    (invoke derive 5))))
+(assert (= 8 derived))
+(assert (= {:ok false :reason :machine-lexical-environment}
+           (region/lower unsupported [1])))
+(end-suite)

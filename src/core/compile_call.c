@@ -306,17 +306,32 @@ BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, Ben
             const BenderFunOptimizer *o = benderc_funopt(f->def->flags);
             if (o && (!o->can_optimize || o->can_optimize(opts, slots))) {
                 specialized = 1;
-                if (c->ssa_sink) {
-                    uint32_t tag = f->def->flags & BENDER_FUNCDEF_FLAG_TAG;
+                uint32_t tag = f->def->flags & BENDER_FUNCDEF_FLAG_TAG;
+                int reduction = c->ssa_sink && tag >= BENDER_FUN_ADD && tag <= BENDER_FUN_BXOR &&
+                                bender_v_count(slots) > 2;
+                if (c->ssa_sink && !reduction) {
                     /* Capture before slot materialization, using the original
                      * emission cursor. Unknown receivers can throw or dispatch,
                      * so retain the ordinary opaque call and its actual callee. */
                     if (tag == BENDER_FUN_LENGTH && ssa_length_definition(f->def))
                         ssa_value = benderc_ssa_call(c, fun, slots);
-                    else
+                    else {
                         ssa_value = benderc_ssa_binary(c, tag, slots);
+                        /* Preserve proven pair projections. Other indexed
+                         * operations can dispatch, mutate, suspend or throw. */
+                        if (!ssa_value) {
+                            if (tag == BENDER_FUN_PUT || tag == BENDER_FUN_GET ||
+                                    tag == BENDER_FUN_IN || tag == BENDER_FUN_NEXT ||
+                                    tag == BENDER_FUN_YIELD || tag == BENDER_FUN_RESUME ||
+                                    tag == BENDER_FUN_CANCEL)
+                                ssa_value = benderc_ssa_boot_call(c, fun, slots);
+                            else
+                                ssa_value = benderc_ssa_register_varop_call(c, fun, slots);
+                        }
+                    }
                 }
                 retslot = o->optimize(opts, slots);
+                if (reduction) ssa_value = retslot.ssa_value;
             } else if (function_can_inline(opts, f, slots)) {
                 /* Function inlining */
                 int is_tail;

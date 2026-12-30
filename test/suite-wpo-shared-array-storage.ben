@@ -1,0 +1,193 @@
+# The array ABI is shared only after the source and independently decoded
+# slot program agree. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/shared-array-storage :as shared)
+(import ../tools/wpo/slot-storage :as slots)
+(import ../tools/wpo/notes)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def compiled (compile form env "shared-array.ben"))
+  (assert (function? compiled))
+  (def graph (sink 1))
+  (assert (nil? (graph :refusal)))
+  [graph (disasm (compiled))])
+
+(def [reader read-code]
+  (capture '(fn [a n]
+              (var i 0)
+              (var total 0)
+              (while (< i n)
+                (set total (+ total (a i)))
+                (++ i))
+              total)))
+(def [writer write-code]
+  (capture '(fn [a n]
+              (var i 0)
+              (while (< i n)
+                (put a i (+ 1 (a i)))
+                (++ i))
+              i)))
+(def [swapped reversed-code]
+  (capture '(fn [n a]
+              (var i 0)
+              (while (< i n)
+                (put a i (+ 1 (a i)))
+                (++ i))
+              i)))
+(assert (nil? (slots/plan-loop read-code)))
+(assert (nil? (slots/plan-write write-code)))
+(def read-plan (shared/select reader read-code false))
+(assert (= [:array :number] (get read-plan :guards)))
+(assert (= 0 (get read-plan :count)))
+(assert (nil? (get read-plan :write-arg)))
+(assert (= [[:array-invoke 0]] (tuple #@(values (read-plan :array-sites)))))
+# A source GET can be paired with a separately validated GETI. Only
+# the bytecode supplies the key. AI-authored by OpenAI GPT-6.3 Astra.
+(def [immediate _] (capture '(fn [a x] (put a 0 x) (get a 255))))
+(def immediate-code (disasm (asm {:arity 2 :bytecode '[(puti 0 1 0) (geti 2 0 255) (ret 2)]})))
+(def [strict strict-code] (capture '(fn [a x] (put a 0 x) (in a 255))))
+(assert (nil? (slots/plan-write immediate-code)))
+(assert (nil? (slots/plan-loop strict-code)))
+(assert (true? (read-plan :loop)))
+(each signed [false true]
+  (def selected (shared/select immediate immediate-code signed))
+  (assert (false? (selected :loop)))
+  (assert (= signed (true? (selected :integer))))
+  (assert (= [:array :number] (selected :guards)))
+  (assert (= [:put 0] (get-in selected [:array-sites 0])))
+  (assert (= [:get 0] (get-in selected [:array-sites 1])))
+  (assert (= 255 (get-in selected [:rows 1 :args 2])))
+  (assert (= [:in 0] (get-in (shared/select strict strict-code signed) [:array-sites 1])))
+  (assert (nil? (shared/select strict immediate-code signed)))
+  (assert (nil? (shared/select immediate strict-code signed)))
+  (assert (nil? (shared/select immediate
+                  (assoc immediate-code :bytecode '[(puti 0 1 0) (geti 2 0 -1) (ret 2)]) signed))))
+# Use exact bytecode to force a loop-carried pointer and a slot reused
+# after its last store. Both origins must agree even on the backedge.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn carried [source]
+  (disasm (asm {:arity 2 :bytecode
+                ['(movn 2 0) '(ldi 3 0) '(lt 4 3 1) '(jmpno 4 7)
+                 '(call1 5 2 3) '(addim 5 5 1) '(put 2 3 5)
+                 ['movn 2 source] '(addim 3 3 1) '(jmp -7)
+                 '(movn 0 3) '(ret 0)]})))
+(def copied (carried 0))
+(def ambiguous (carried 1))
+# Both receivers have array width. Changing only the loop's backedge
+# must fail the origin proof even when counts and argument guards match.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def [copy-body _]
+  (capture '(fn [a b n]
+              (var i 0)
+              (while (< i n)
+                (put a i (b i))
+                (++ i))
+              i)))
+(defn copy-edges [source]
+  (disasm (asm {:arity 3 :bytecode
+                ['(movn 3 0) '(ldi 4 0) '(lt 5 4 2) '(jmpno 5 6)
+                 '(call1 6 1 4) '(put 3 4 6) ['movn 3 source]
+                 '(addim 4 4 1) '(jmp -6) '(ret 4)]})))
+(def fixed-edge (copy-edges 0))
+(def other-edge (copy-edges 1))
+(def [mixed mixed-code]
+  (capture '(fn [a b n]
+              (var i 0)
+              (while (< i n)
+                (put a i i)
+                (put b i i)
+                (++ i))
+              i)))
+(each signed [false true]
+  (def carried-plan (shared/select writer copied signed))
+  (assert (= 0 (get carried-plan :write-arg)))
+  (assert (= signed (true? (get carried-plan :integer))))
+  (assert (= [:put 0] (get-in carried-plan [:array-sites 6])))
+  (assert (= :phi (get-in carried-plan [:flow :values (get-in carried-plan [:flow :uses 6 0 :value]) :kind])))
+  (assert (nil? (shared/select writer ambiguous signed)))
+  (def copied-array (shared/select copy-body fixed-edge signed))
+  (assert (= [:array :array :number] (get copied-array :guards)))
+  (assert (= [:put 0] (get-in copied-array [:array-sites 5])))
+  (assert (= signed (true? (get copied-array :integer))))
+  (assert (nil? (shared/select copy-body other-edge signed)))
+  (assert (= :array-slot-origin ((shared/explain copy-body other-edge signed) :reason)))
+  (assert (nil? (shared/select mixed mixed-code signed)))
+  (assert (= :array-multiple-writers ((shared/explain mixed mixed-code signed) :reason)))
+  (def plan (shared/select writer write-code signed))
+  (assert (= signed (true? (get plan :integer))))
+  (assert (= 0 (get plan :write-arg)))
+  (assert (= [:array :number] (get plan :guards)))
+  (assert (= (if signed :i32 :number) (get-in plan [:storage 1])))
+  (assert (deep= @[[:array-invoke 0] [:put 0]] (sort (values (plan :array-sites)))))
+  (assert (= 1 (get (shared/select swapped reversed-code signed) :write-arg)))
+  (assert (nil? (shared/select swapped write-code signed)))
+  (assert (nil? (shared/select reader write-code signed)))
+  (assert (nil? (shared/select writer read-code signed)))
+  (assert (nil? (shared/select (assoc writer :refusal :budget) write-code signed)))
+  (assert (nil? (shared/select writer (assoc write-code :bytecode-words []) signed)))
+  (assert (nil? (shared/select writer (assoc write-code :environments [0]) signed))))
+(assert (= :array-no-capture ((shared/explain nil write-code true) :reason)))
+(assert (= :i32 ((shared/explain writer write-code true) :width)))
+(assert (= :binary64 ((shared/explain reader read-code true) :width)))
+# LDC's unsigned pool offset is validated against both original words
+# and the live pool shape. AI-authored by OpenAI GPT-6.3 Astra.
+(each literal [0.01 -0.0 65000]
+  (def [graph code] (capture ~(fn [a x] (put a 0 (+ x ,literal)) a)))
+  (assert (= 'ldc (get-in code [:bytecode 0 0])))
+  (assert (nil? (slots/plan-write code)))
+  (each signed [false true]
+    (def plan (shared/select graph code signed))
+    (assert (true? (plan :pool)))
+    (assert (nil? (plan :integer)))
+    (assert (= :number (get-in plan [:storage (get-in plan [:flow :uses 1 1 :value])])))
+    (each bad [[] ["0.01"] [nil] [true] [print] (array/new-filled 49 0)]
+      (assert (nil? (shared/select graph (assoc code :constants bad) signed))))
+    (def unrelated (array #@(code :bytecode-words)))
+    (put unrelated 0 (+ 65536 (unrelated 0)))
+    (assert (nil? (shared/select graph (assoc code :bytecode-words unrelated) signed)))))
+# Both possible results have guarded array width. Match the result
+# independently of the destination, even on a forward edge or across
+# a loop. AI-authored by OpenAI GPT-6.3 Astra.
+(def [dst dst-code] (capture '(fn [a b] (put a 0 (in b 0)) a)))
+(def [src src-code] (capture '(fn [a b] (put a 0 (in b 0)) b)))
+(def [ambiguous-result ambiguous-code]
+  (capture '(fn [a b] (put a 0 (in b 0)) (if (< (in a 0) 0) a b))))
+(def [returned-loop returned-code]
+  (capture '(fn [a b n] (var i 0) (while (< i n) (put a i (b i)) (++ i)) a)))
+(def [wide wide-code]
+  (capture '(fn [a b c d e f g h] (put h 0 (+ (in a 0) b)) h)))
+(def [too-wide too-wide-code]
+  (capture '(fn [a b c d e f g h i] (put i 0 (+ (in a 0) b)) i)))
+(assert (nil? (slots/plan-write wide-code)))
+(each signed [false true]
+  (assert (= 0 ((shared/select dst dst-code signed) :result-arg)))
+  (assert (= 1 ((shared/select src src-code signed) :result-arg)))
+  (assert (= :array-result-origin ((shared/explain dst src-code signed) :reason)))
+  (assert (= :array-result-origin ((shared/explain src dst-code signed) :reason)))
+  (assert (nil? (shared/select ambiguous-result ambiguous-code signed)))
+  (def cyclic (shared/select returned-loop returned-code signed))
+  (assert (true? (cyclic :loop)))
+  (assert (= 0 (cyclic :result-arg)))
+  (def wide-result (shared/select wide wide-code signed))
+  (assert (= 7 (wide-result :result-arg) (wide-result :write-arg)))
+  (assert (= signed (true? (wide-result :integer))))
+  (assert (nil? (shared/select too-wide too-wide-code signed))))
+(def before (os/getenv "BENDER_WPO_GLOBAL_ARRAYS"))
+(defn report [setting]
+  (os/setenv "BENDER_WPO_GLOBAL_ARRAYS" setting)
+  (def lines @[])
+  (notes/report [{:d read-code :name "reader" :semantic-ssa reader}
+                 {:d mixed-code :name "mixed" :semantic-ssa mixed}]
+                (fn [line] (when (string/find "kind=shared-array-storage" line) (array/push lines line))))
+  lines)
+(assert (empty? (report "0")))
+(def notes-on (report "1"))
+(os/setenv "BENDER_WPO_GLOBAL_ARRAYS" before)
+(assert (= 2 (length notes-on)))
+(assert (string/find "storage=binary64 indexed-sites=1" (first notes-on)))
+(assert (string/find "refused=array-multiple-writers" (last notes-on)))
+(end-suite)

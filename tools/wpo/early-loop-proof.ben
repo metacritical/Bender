@@ -20,6 +20,9 @@
   roots)
 
 (defn- inputs [graph grouped roots]
+  # A failed test and a break can reach the same PC with different values.
+  # Select phi operands by paired predecessor before merging slot facts.
+  # AI-authored by OpenAI GPT-6.2 Sol Fast.
   (def edges @{})
   (each block (graph :blocks)
     (def from (block :id))
@@ -71,6 +74,7 @@
       (do
         (def args (row :args))
         (when validate
+          (when (row :unary-minus) (need (= 'mulim op) :opcode))
           (operand (args 0) (uses 0))
           (if (immediate op)
             (need (= (roots (args 1)) (literal-token (raw 2))) :operand-identity)

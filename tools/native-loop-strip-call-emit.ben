@@ -20,7 +20,8 @@
     (if (if (= op 'sl) true (if (= op 'sr) true (if (= op 'sru) true
           (if (= op 'slim) true (if (= op 'srim) true (= op 'sruim)))))) (set found true))
     (++ pc))
-  (each-key (an :sites) (fn [pc] (def s ((an :sites) pc)) (if (s :an) (if (an-shifts? (s :an)) (set found true)))))
+  (if (an :sites)
+    (each-key (an :sites) (fn [pc] (def s ((an :sites) pc)) (if (s :an) (if (an-shifts? (s :an)) (set found true))))))
   found)
 
 (defn shifts?
@@ -33,6 +34,17 @@
   found)
 
 
+(def- emit-source (dyn :current-file))
+(var- priv-emit-env nil)
+(defn- priv-emit-fn [sym]
+  (if (not= (os/getenv "BENDER_WPO_CALL_ABI") "1") nil
+    (do (if (nil? priv-emit-env)
+          (do (def slashes (string/find-all "/" (if emit-source emit-source "tools/native-loop-strip-call-emit.ben")))
+              (set priv-emit-env (require (string (if (empty? slashes) "./" (string/slice emit-source 0 (+ (last slashes) 1)))
+                                                  "native-loop-strip-private-emit.ben")))))
+        ((priv-emit-env sym) :value))))
+(defn- priv-on? [] (= (os/getenv "BENDER_WPO_CALL_ABI") "1"))
+
 (defn- hv [id] (string "nxls_h" id "_"))
 
 # AI-authored (Phase 3h step 7): math cfunctions that are one exact IEEE
@@ -42,7 +54,8 @@
                   "math/ceil" [4 "ceil"] "math/trunc" [5 "trunc"] "math/round" [6 "round"]})
 (defn- exact-of [info] (if (info :name) (exact-math (info :name)) nil))
 (defn preserves-elements? [info]
-  (if (= :cfun (info :kind)) (exact-of info) (= :not (info :kind))))
+  (if (= :cfun (info :kind)) (exact-of info)
+    (if (= :not (info :kind)) true (if (priv-on?) (= :kernel (info :kind)) false))))
 (defn- hf [id] (string "nxls_hf" id "_"))
 
 (defn- emit-env-load [out id fn-expr def-expr e i]
@@ -70,7 +83,8 @@
                   (do (put seen (info :cname) true)
                       (out "static Bender " (info :cname) "_wrapper(int32_t argc, Bender *argv);")
                       (out (info :proto) ";"))))))))))
-  (out "#include <bender-native-helper.h>"))
+  (out "#include <bender-native-helper.h>")
+  (if (priv-on?) ((priv-emit-fn 'prelude-emit) out plans)))
 
 (defn emit-entry
   "Strip entry: handle loads and callee proofs (before the receiver setup)."
@@ -117,9 +131,10 @@
           (out "if (!bender_checktype(" (hv id) ", BENDER_CFUNCTION) || !bender_native_is_not_cfun(bender_unwrap_cfunction(" (hv id) "))) NXLS_RETURN(-1);")
           (= hu :num)
           (out "if (!bender_checktype(" (hv id) ", BENDER_NUMBER) || !isfinite(bender_unwrap_number(" (hv id) "))) NXLS_RETURN(-1);")
-          nil)
+          (if (priv-on?) ((priv-emit-fn 'emit-handle-guard) out hu id hv hf info)))
         (out "(void)" (hv id) ";")
-        (++ i)))))
+        (++ i))
+      (if (priv-on?) ((priv-emit-fn 'emit-entry-extras) out p hv hf)))))
 
 (defn publish-expr
   "C expression publishing a slot in handle state, or nil."
@@ -159,11 +174,13 @@
   (merge an {:int-facts (cf :before) :ret-fact (cf :ret) :spec spec}))
 
 (defn- result-type [s]
-  (def info (s :info))
-  (def kind (info :kind))
-  (if (= kind :fn) ((s :an) :ret)
-    (if (= kind :not) :bool
-      (if (= kind :unboxed) (if (= :boolean (info :result-kind)) :bool :num) :num))))
+  (if (s :priv-kind)
+    (if (if (= (s :priv-kind) :fn-loop) true (= (s :priv-kind) :kernel-inline)) :num :dead)
+    (do (def info (s :info))
+        (def kind (info :kind))
+        (if (= kind :fn) ((s :an) :ret)
+          (if (= kind :not) :bool
+            (if (= kind :unboxed) (if (= :boolean (info :result-kind)) :bool :num) :num))))))
 
 # One callee op (local: callee slot -> C local; xb: the site's cold exit).
 (defn- emit-callee-op [out cx p an pc row local xb prefix dst]
@@ -297,6 +314,7 @@
     (def kind (info :kind))
     (def id (s :hid))
     (cond
+      (s :priv-kind) ((priv-emit-fn 'emit-site-call) out p s args dst xb (s :call) hv)
       (= kind :fn) (emit-body out cx p (seeded (s :an) seed (p :spec)) args dst xb prefix)
       (= kind :unboxed)
       (do # A suspend request can arrive after the chunk was reserved.
@@ -324,6 +342,7 @@
   [out p pc row local xb]
   (def cx (p :calls-cx))
   (cond
+    (if cx (if (cx :inside-loads) ((cx :inside-loads) pc) false) false) nil
     ((cx :load) pc)
     (do (def id ((cx :load) pc))
         (if ((cx :num) id) (out (local ((row :defs) 0) :num) " = bender_unwrap_number(" (hv id) ");")))
@@ -336,14 +355,22 @@
       (def start (s :start))
       (array/push (p :cold) start)
       (def t (result-type s))
-      (def args (map (fn [x] (local x ((s :ptypes) (index-of x (s :args))))) (s :args)))
+      (def args @[])
+      (var ai 0)
+      (while (< ai (length (s :args)))
+        (def x ((s :args) ai))
+        (if (indexed? x) (array/push args (hv (x 1)))
+          (if (= ((s :ptypes) ai) :buf) (array/push args (string "s[" x "]"))
+            (array/push args (local x ((s :ptypes) ai)))))
+        (++ ai))
       (out "/* AI-authored (Phase 3h step 5) inlined call, pcs " (string start) ".." (string pc) " */")
       # A nest (any strip in reach mode) reserved this site's polls at its
       # last crossing.
       (if (p :reach) nil
         (out "if (nxls_done_ > nxls_cap_ - nxls_last_ - " (string (s :maxp)) ") goto " (xb start) ";"))
       (out "{ int32_t nxls_sp_ = 1;")
-      (emit-call out cx p s args (local ((row :defs) 0) t) (xb start) (string "i" pc "_")
+      (def dst (if (= t :dead) nil (local ((row :defs) 0) t)))
+      (emit-call out cx p s args dst (xb start) (string "i" pc "_")
                  (seed-of ((p :int-facts) pc) (s :args)))
       (out "nxls_done_ += nxls_sp_; }")
       (var q start)

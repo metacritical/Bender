@@ -1,0 +1,153 @@
+# Check short-circuit CFG edges against the behavior of the original bytecode.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verifier)
+(import ../tools/wpo/early-lower :as lower)
+(start-suite)
+
+(defn capture [form &opt env]
+  (default env (make-env))
+  (def reference ((compile form env "condition-capture.ben")))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def shadow ((compile form env "condition-capture.ben")))
+  (def plain (disasm reference))
+  (def captured (disasm shadow))
+  (assert (deep= (plain :bytecode-words) (captured :bytecode-words)))
+  (assert (deep= (plain :sourcemap) (captured :sourcemap)))
+  [shadow (find |(= [0] ($ :path)) sink)])
+
+(defn check-graph [graph]
+  (assert (nil? (graph :refusal)) (string/format "%q" graph))
+  (def checked (verifier/verify graph))
+  (assert (checked :ok) (string/format "%q" checked)))
+
+(defn rows [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(def [conjunction and-loop]
+  (capture '(fn [enabled limit]
+              (var i 0)
+              (while (and enabled (< i limit))
+                (set i (+ i 1)))
+              i)))
+(check-graph and-loop)
+(def [{:header header :body body :exit exit :latch latch}] (and-loop :loops))
+(def [first-test second-test] (rows and-loop :branch))
+(assert (= header (first-test :block)))
+(assert (= [(second-test :block) exit] (get-in and-loop [:blocks header :succ])))
+(assert (= [body exit] (get-in and-loop [:blocks (second-test :block) :succ])))
+(def [i-phi] (rows and-loop :phi))
+(assert (= latch ((i-phi :preds) 1)))
+(assert (= [(i-phi :id)] ((last (rows and-loop :read)) :args)))
+(def lowered-and (lower/lower and-loop (disasm conjunction)))
+(assert (lowered-and :ok) (string/format "%q" lowered-and))
+(each [enabled limit expected] [[nil 3 0] [false 3 0] [true -1 0] [true 3 3] [0 4 4]]
+  (assert (= expected (conjunction enabled limit) ((lowered-and :function) enabled limit))))
+
+(def [disjunction or-loop]
+  (capture '(fn [limit]
+              (var i 0) (var initial true)
+              (while (or initial (< i limit))
+                (set initial false)
+                (set i (+ i 1)))
+              i)))
+(check-graph or-loop)
+(def lowered-or (lower/lower or-loop (disasm disjunction)))
+(assert (lowered-or :ok) (string/format "%q" lowered-or))
+(each [limit expected] [[-1 1] [0 1] [4 4]]
+  (assert (= expected (disjunction limit) ((lowered-or :function) limit))))
+
+(def [choose mixed-if]
+  (capture '(fn [a b probe]
+              (if (and (or a (probe)) (not= nil b)) :yes :no))))
+(check-graph mixed-if)
+(assert (= 3 (length (rows mixed-if :branch))))
+(assert (= 1 (length (rows mixed-if :call))))
+(def calls @[])
+(defn probe [] (array/push calls :called) :truthy)
+(assert (= :yes (choose true false probe)))
+(assert (empty? calls) "true left operand skips the right side of or")
+(assert (= :no (choose false nil probe)))
+(assert (deep= @[:called] calls) "false left operand evaluates the right side once")
+
+(def [toggle not-loop]
+  (capture '(fn [running]
+              (var generated false)
+              (var sign 1)
+              (while (and (not generated) running)
+                (set generated true)
+                (set sign (- sign)))
+              sign)))
+(check-graph not-loop)
+(def [not-call] (rows not-loop :call))
+(assert (= not (get-in not-loop [:values (first (not-call :args)) :literal])))
+(def [negation] (rows not-loop :mul))
+(assert (= -1 (get-in not-loop [:values (last (negation :args)) :literal])))
+(assert (= [1 -1] [(toggle false) (toggle true)]))
+
+(def [mutate mutating-condition]
+  (capture '(fn [limit]
+              (var i 0)
+              (while (and (< i limit) (set i (+ i 1))) nil)
+              i)))
+(assert (= :control-condition (mutating-condition :refusal)))
+(assert (nil? (mutating-condition :blocks)))
+(assert (= 3 (mutate 3)))
+
+(def [select general-condition]
+  (capture '(fn [a b c] (if (if a b c) 1 0))))
+(assert (= :control-condition (general-condition :refusal)))
+(assert (= [0 1] [(select true false true) (select false false true)]))
+
+(def env (make-env))
+(def expansions @[])
+(put env :condition-expansions expansions)
+(eval '(defmacro observe [symbol]
+         (array/push (dyn :condition-expansions) symbol)
+         symbol)
+      env)
+(def [_ macro-graph]
+  (capture '(fn [a b] (if (or (observe a) (observe b)) 1 0)) env))
+(check-graph macro-graph)
+(assert (deep= @['a 'b 'a 'b] expansions) "each operand expands once per compile")
+
+# Lexical tests keep ordered prefix effects inside the loop and off skipped
+# branches. Mutable prefixes still need a separate version-merge proof.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def [spaces scoped-loop]
+  (capture '(fn [s i]
+              (var j i)
+              (while (let [c (get s j)] (or (= c 32) (= c 10) (= c 13) (= c 9)))
+                (++ j))
+              j)))
+(check-graph scoped-loop)
+(def [header-info] (scoped-loop :loops))
+(def [lookup] (rows scoped-loop :call))
+(assert (= 1 (length (rows scoped-loop :call))))
+(assert (= (header-info :header) (lookup :block)))
+(assert (= 4 (length (rows scoped-loop :branch))))
+(each [s start expected] [["" 0 0] [" \t\r\nx " 0 4] ["... \t" 3 5] ["x" 0 0]]
+  (assert (= expected (spaces s start))))
+(def [test-prefix scoped-if]
+  (capture '(fn [enabled probe]
+              (if (and enabled (do (probe :first) (def c (probe :second)) (or (= c 1) (= c 2))))
+                :yes :no))))
+(check-graph scoped-if)
+(assert (= 2 (length (rows scoped-if :call))))
+(def seen @[])
+(defn record-test [x] (array/push seen x) 2)
+(assert (= :no (test-prefix false record-test)))
+(assert (empty? seen))
+(assert (= :yes (test-prefix true record-test)))
+(assert (deep= @[:first :second] seen))
+(def [write-test write-graph]
+  (capture '(fn [limit] (var j 0) (while (do (++ j) (< j limit)) nil) j)))
+(assert (= :control-condition (write-graph :refusal)))
+(assert (= 4 (write-test 4)))
+(def [constant-test constant-graph]
+  (capture '(fn [probe] (if (do (probe) true) 1 2))))
+(assert (= :control-condition (constant-graph :refusal)))
+(assert (= 1 (constant-test (fn [] nil))))
+
+(end-suite)

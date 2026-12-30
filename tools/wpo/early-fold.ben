@@ -7,7 +7,7 @@
 (def- block-fields {:id true :succ true})
 (def- row-fields
   {:id true :block true :op true :type true :args true :pc true :line true :column true
-   :preds true :index true :name true :binding true :literal true
+   :preds true :index true :name true :binding true :literal true :unary-minus true
    :owner-path true :child-path true :inline-path true :inline-id true :call-site true})
 (def- operations {:add true :sub true :mul true :div true :lt true :eq true :move true})
 (def- control {:branch true :jump true :return true})
@@ -168,7 +168,7 @@
            # forwards must remain available at their original anchors.
            (if (and (operations (row :op)) (not (lexical? row))
                     (if (length-aliases id) false (not (nil? literal))))
-             (assoc row :op :const :literal literal :args [])
+              (assoc (dissoc row :unary-minus) :op :const :literal literal :args [])
              row))
           rows))
   (def live (live-values (graph :path) rewritten visibility length-aliases))

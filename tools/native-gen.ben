@@ -106,11 +106,16 @@
   (def code (d :bytecode))
   (def n (length code))
   (def sensitive ((ctx :store-gc) id))
+  (def rec-mod (if (= "1" (os/getenv "BENDER_WPO_CALL_ABI")) (require "./native-private-rec") nil))
+  (def rec-plan (if rec-mod (((rec-mod 'analyze) :value) d) nil))
+  (def rec-gc (if rec-plan (((rec-mod 'gc-version?) :value) rec-plan) false))
+  (def enter-sensitive (if sensitive true rec-gc))
   (def reuse (reuse-hooks d))
   (def ictx {:self-id id :defs (ctx :defs) :rep (ctx :rep) :info info
              :table-reuse reuse
              :store-gc-sensitive sensitive :defer-pc (record-lower/defer-pc? d sensitive)})
   (out (gen-ops/helpers code))
+  (if rec-plan (((rec-mod 'emit-helpers) :value) out id d rec-plan))
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
        tag "_ops, " tag "_vmexits, " tag "_conts;")
   (out "static const uint32_t " tag "_words[] = {" (string/join (map string (d :bytecode-words)) ",") "};")
@@ -137,6 +142,7 @@
   (out "if (NF_UNLIKELY(cx->profilep && *cx->profilep)) bender_profile_record_call(((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func, s, " (s (d :arity)) ");")
   (out (gen-exit/prologue :iep (ictx :defer-pc)))
   (if reuse ((reuse :locals) out))
+  (if rec-plan (((rec-mod 'emit-iep) :value) out id d rec-plan))
   (gen-frame/emit-body out d :iep ictx)
   (out gen-exit/epilogue)
   (out "}")
@@ -145,11 +151,12 @@
   (out "NfCtx nfctx_; NfCtx *cx = &nfctx_; Bender *s;")
   (out tag "_entries++;")
   (out "if (!bender_native_frame_enter(cx, f, "
-       (if sensitive "BENDER_NATIVE_FRAME_GC_VERSION" "BENDER_NATIVE_FRAME_VERSION")
+       (if enter-sensitive "BENDER_NATIVE_FRAME_GC_VERSION" "BENDER_NATIVE_FRAME_VERSION")
        ", (uint32_t)sizeof(NfCtx))) return BENDER_NATIVE_VM;")
   (out "s = f->data + f->frame;")
   (out (gen-exit/prologue :xep (ictx :defer-pc)))
   (if reuse ((reuse :locals) out true))
+  (if rec-plan (((rec-mod 'emit-xep) :value) out id d rec-plan))
   (out "switch (*pc - d->bytecode) {")
   (each k (range n) (out "case " (s k) ": goto L" (s k) ";"))
   (out "default: return BENDER_NATIVE_VM; }")

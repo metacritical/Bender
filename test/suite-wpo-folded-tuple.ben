@@ -1,0 +1,146 @@
+# Check folded bracket tuples against the ordinary bytecode and SSA return.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verifier)
+(import ../tools/wpo/early-global-storage :as global)
+(start-suite)
+
+(defn capture [form &opt env]
+  (default env (make-env))
+  (def source "wpo-folded-tuple.ben")
+  (def plain (disasm ((compile form env source))))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def run ((compile form env source)))
+  (def shadow (disasm run))
+  (each field [:bytecode-words :constants :sourcemap]
+    (assert (deep= (plain field) (shadow field)) field))
+  (def graph (find |(= [0] ($ :path)) batch))
+  (assert graph (describe batch))
+  [run graph shadow])
+
+(defn result-row [graph]
+  (assert ((verifier/verify graph) :ok) (describe graph))
+  (def rows (graph :values))
+  (def ret (find |(= :return ($ :op)) rows))
+  (rows (first (ret :args))))
+
+(defn calls-to [graph callee]
+  (def rows (graph :values))
+  (filter |(and (= :call ($ :op)) (= callee ((rows (first ($ :args))) :literal))) rows))
+
+(def [folded folded-graph folded-asm]
+  (capture '(fn [] ["GGT" ["GGTA" "GGTATT" :pattern] false 3])))
+(def expected ["GGT" ["GGTA" "GGTATT" :pattern] false 3])
+(def literal (result-row folded-graph))
+(assert (= [:const :tuple [] expected]
+           [(literal :op) (literal :type) (literal :args) (literal :literal)]))
+(assert (has-value? (folded-asm :constants) expected))
+(assert (not (some |(= 'mktup ($ 0)) (folded-asm :bytecode))))
+(assert (= expected (folded)))
+
+# A resolved tuple holding a mutable payload folds in bytecode but must
+# remain opaque all the way through the enclosing folded tuple in SSA.
+(def env (make-env))
+(def payload @[:original])
+(put env 'wrapped @{:value [[payload]]})
+(def [opaque opaque-graph]
+  (capture '(fn [] [:first wrapped :last]) env))
+(def opaque-row (result-row opaque-graph))
+(assert (= [:opaque-const :any [] nil]
+           [(opaque-row :op) (opaque-row :type) (opaque-row :args) (opaque-row :literal)]))
+(array/push payload :updated)
+(assert (= payload (get-in (opaque) [1 0 0])))
+
+(def [pair pair-graph] (capture '(fn [x] [x 2])))
+(assert (= :pair ((result-row pair-graph) :op)))
+(assert (= [:one 2] (pair :one)))
+
+(def [dynamic dynamic-graph dynamic-asm] (capture '(fn [x] [1 x 3])))
+(def dynamic-row (result-row dynamic-graph))
+(assert (= :tuple-build (dynamic-row :op)))
+(assert (= [:const :read :const]
+           (tuple #@(map |(get-in dynamic-graph [:values $ :op]) (dynamic-row :args)))))
+(assert (some |(= 'mktup ($ 0)) (dynamic-asm :bytecode)))
+(assert (= [1 2 3] (dynamic 2)))
+(assert (= :parens (tuple/type (dynamic 2))))
+
+(def [singleton singleton-graph] (capture '(fn [] [1])))
+(assert (= :const ((result-row singleton-graph) :op)))
+(assert (= [1] (singleton)))
+(def [single-run single-graph] (capture '(fn [x] [x])))
+(assert (= :tuple-build ((result-row single-graph) :op)))
+(assert (= payload (first (single-run payload))))
+
+(def [spliced spliced-graph] (capture '(fn [xs] [1 (splice xs) 4])))
+(assert (spliced-graph :refusal))
+(assert (= [1 2 3 4] (spliced [2 3])))
+
+# The pattern collection in k-nucleotide main folds. Both the initial
+# iteration and the loop advance remain opaque calls in SSA.
+(def [_ each-graph each-asm]
+  (capture '(fn [&]
+              (each pattern ["GGT" "GGTA" "GGTATT" "GGTATTTTAATT" "GGTATTTTAATTTATAGT"]
+                (print pattern)))))
+(assert ((verifier/verify each-graph) :ok) (describe each-graph))
+(assert (= 2 (length (calls-to each-graph next))))
+(assert (some |(= 'next ($ 0)) (each-asm :bytecode)))
+
+# A boot-shaped copy still specializes; the graph keeps that exact alias and
+# the original arity. The VM supplies nil only for the omitted key.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(def next-env (make-env))
+(def cloned-next (unmarshal (marshal next)))
+(assert (not= cloned-next next))
+(put next-env 'step @{:value cloned-next})
+(def [first-key first-graph first-asm] (capture '(fn [q] (step q)) next-env))
+(def first-call (result-row first-graph))
+(def [head receiver] (map (first-graph :values) (first-call :args)))
+(assert (= [:call :any 2 'step cloned-next :read [0]]
+           [(first-call :op) (first-call :type) (length (first-call :args))
+            (head :name) (head :literal) (receiver :op) (receiver :args)]))
+(assert (some |(= 'next ($ 0)) (first-asm :bytecode)))
+(assert (= 0 (first-key [:one :two])))
+(assert-error "next still rejects a noniterable receiver" (first-key false))
+
+# A discarded next result still forces a lazy step, after evaluating the
+# explicit key. Compiling the known receiver does not force it.
+(def events @[])
+(def iterable (lazy-seq/new (fn [_] (array/push events :next) :item)))
+(put next-env 'iterable @{:value iterable})
+(def [advance advance-graph]
+  (capture '(fn [key] (step iterable (key)) :done) next-env))
+(assert (empty? events))
+(assert ((verifier/verify advance-graph) :ok) (describe advance-graph))
+(def [advance-call] (calls-to advance-graph cloned-next))
+(def [advance-head advance-receiver key-result] (map (advance-graph :values) (advance-call :args)))
+(assert (= [3 'step :opaque-const :call]
+           [(length (advance-call :args)) (advance-head :name) (advance-receiver :op) (key-result :op)]))
+(assert (< (key-result :pc) (advance-call :pc)))
+(def analysis (global/analyze [advance-graph]))
+(assert (get-in analysis [:solution :ok]))
+(each effect [:throw :suspend :unknown]
+  (assert (has-value? (get-in analysis [:solution :effects [0]]) effect)))
+(assert (nil? (get-in analysis [:solution :targets [[0] (advance-call :id)]])))
+(assert (= :done (advance (fn [] (array/push events :key) nil))))
+(assert (deep= @[:key :next] events))
+
+# A NEXT tag can select the same opcode even when the resolved function
+# returns a different register. Such a definition must not enter SSA.
+(def forged-bytes (marshal next))
+(put forged-bytes (- (length forged-bytes) 3) 1) # final little-endian word: ret 0 -> ret 1
+(def forged-next (unmarshal forged-bytes))
+(assert (= ((disasm next) :flags) ((disasm forged-next) :flags)))
+(assert (= '(ret 1) (last ((disasm forged-next) :bytecode))))
+(put next-env 'step @{:value forged-next})
+(def [forged forged-graph forged-asm] (capture '(fn [q k] (step q k)) next-env))
+(assert (= :call (forged-graph :refusal)))
+(assert (some |(= 'next ($ 0)) (forged-asm :bytecode)))
+(assert (= 1 (forged [:one :two] 0)))
+
+(def [deferred deferred-graph]
+  (capture '(fn [q] (var source q) (next source (do (set source []) nil)))))
+(assert (= :deferred-mutable-operand (deferred-graph :refusal)))
+(assert (nil? (deferred [:one :two])))
+
+(end-suite)

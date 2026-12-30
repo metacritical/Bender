@@ -1,0 +1,43 @@
+# Each control repeatedly calls its own two-argument writer and exposes
+# its scalar result and every destination cell. AI-authored by OpenAI GPT-6.2 Sol Fast.
+
+(defn copy-and-sum [dst src]
+  (def n (length dst))
+  (for i 0 n (put dst i (src i)))
+  (var total 0)
+  (for i 0 n (+= total (dst i)))
+  total)
+
+(defn copy-and-taper [dst src]
+  (def n (length dst))
+  (for i 0 n (put dst i (src i)))
+  (for i 0 n (put dst i (- (dst i) i)))
+  (- (dst 0) (dst (- n 1))))
+
+(defn repeat-sum [dst src rounds]
+  (var checksum 0)
+  (for i 0 rounds (+= checksum (copy-and-sum dst src)))
+  checksum)
+
+(defn repeat-taper [dst src rounds]
+  (var checksum 0)
+  (for i 0 rounds (+= checksum (copy-and-taper dst src)))
+  checksum)
+
+(defn main [&]
+  (def args (dyn :args))
+  (def mode (get args 1))
+  (def rounds (scan-number (get args 2)))
+  (def n (case mode "sum" 24 "taper" 32 (error "expected sum or taper")))
+  (def dst (array/new-filled n :unwritten))
+  (def src (array/new-filled n 0))
+  (def checksum
+    (if (= mode "sum")
+      (do (for i 0 n (put src i (- (* 3 i) 47)))
+          (repeat-sum dst src rounds))
+      (do (for i 0 n (put src i (- 61 (* 5 i))))
+          (repeat-taper dst src rounds))))
+  (print checksum)
+  (each value dst (print value)))
+
+(os/exit (do (main) 0))

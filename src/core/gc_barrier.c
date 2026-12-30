@@ -32,7 +32,6 @@
 #include "bender-features.h"
 #include <bender.h>
 #include "state.h"
-#include <unistd.h>
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"
@@ -167,7 +166,7 @@ BENDER_HOT void bender_gc_barrier(void *obj, Bender value) {
                     (NULL != treq) ? treq->heap_strict : -1,
                     (NULL != treq) ? (int) treq->gc_owner : -1,
                     (void *) bender_vm.fiber);
-            fprintf(stderr, " ra0=%p\n", __builtin_return_address(0));
+            fprintf(stderr, " ra0=%p\n", BENDER_GC_CALLER_ADDRESS());
         }
         if (iso_v && !iso_o) {
             bender_panic("strict proc value escaping to a shared container "

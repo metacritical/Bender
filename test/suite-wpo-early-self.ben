@@ -1,0 +1,242 @@
+# Check lexical self capture against the ordinary VM and independent verifier.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-admit :as admit)
+(import ../tools/wpo/early-inference :as inference)
+(import ../tools/wpo/early-inter-flow :as inter)
+(import ../tools/wpo/early-pair-count :as pair-count)
+(import ../tools/wpo/early-verify :as verifier)
+(start-suite)
+
+(defn bytecode [defn-record]
+  [(defn-record :bytecode-words) (defn-record :sourcemap) (defn-record :slotcount)
+   (defn-record :environments) (defn-record :symbolmap) (map bytecode (defn-record :defs))])
+
+(defn capture [form &opt source]
+  (default source "wpo-early-self.ben")
+  (def plain (compile form (make-env) source))
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env source))
+  (assert (function? plain) (describe plain))
+  (assert (function? thunk) (describe thunk))
+  (assert (deep= (bytecode (disasm plain)) (bytecode (disasm thunk)))
+          "self capture preserves bytecode, debug data, and environment layout")
+  [(thunk) (find |(= [0] ($ :path)) batch) batch])
+
+(defn rows [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(defn operand [graph row position]
+  ((graph :values) ((row :args) position)))
+
+(defn checked [report]
+  (assert (report :ok) (describe report))
+  report)
+
+(defn row-key [graph row] [(graph :path) (row :id)])
+
+(defn check-self-calls [graph solution calls name]
+  (assert (= 1 (length (rows graph :self))))
+  (def [self-row] (rows graph :self))
+  (assert (= [0 :function name []] [(self-row :block) (self-row :type) (self-row :name) (self-row :args)]))
+  (def key (row-key graph self-row))
+  (assert (= {:type :function} (get-in solution [:facts key])))
+  (assert (get-in solution [:values key :unknown-alias?]))
+  (assert (get-in solution [:values key :materialize]))
+  (assert (empty? (get-in solution [:values key :aliases])))
+  (each call calls
+    (def read (operand graph call 0))
+    (assert (= [:read name (self-row :binding)] [(read :op) (read :name) (read :binding)]))
+    (assert (= (self-row :id) ((operand graph read 0) :id)))
+    (assert (= :any (call :type)))
+    (assert (nil? (get-in solution [:targets (row-key graph call)])))
+    (assert (nil? (get-in solution [:speculative-targets (row-key graph call)]))))
+  (each effect [:throw :suspend :unknown]
+    (assert (has-value? (get-in solution [:effects (graph :path)]) effect))))
+
+# Capture the actual benchmark definitions without running its entry point.
+(def canonical (string (module/expand-path "../bench/benchmarksgame/binary-trees.ben" ":cur:/:all:")))
+(def declarations (parse-all (slurp canonical)))
+(defn capture-tree [name]
+  (def declaration (find |(= name (get $ 1)) declarations))
+  (def [run graph batch] (capture (tuple 'do declaration name) canonical))
+  (checked (verifier/verify graph))
+  (def solution (checked (inter/analyze batch)))
+  (def recursion (filter |(= name ((operand graph $ 0) :name)) (rows graph :call)))
+  (assert (= 2 (length recursion)))
+  (check-self-calls graph solution recursion name)
+  (assert (false? ((admit/check graph (disasm run)) :ok)) "native admission leaves self boxed")
+  [run graph])
+
+(def [bottom-up-tree _] (capture-tree 'bottom-up-tree))
+(def [item-check _] (capture-tree 'item-check))
+(def tree (bottom-up-tree 3))
+(assert (= 1 (item-check (bottom-up-tree 0))))
+(assert (= 15 (item-check tree)))
+(assert (not= (tree 0) (tree 1)) "the two subtrees retain distinct array identities")
+
+# Only the real lexical binding produces a self value.
+(def [parameter-shadow parameter-graph]
+  (capture '(fn recur-name [recur-name] (recur-name 4))))
+(checked (verifier/verify parameter-graph))
+(assert (empty? (rows parameter-graph :self)))
+(assert (= 8 (parameter-shadow (fn [x] (+ x x)))))
+(def [local-shadow local-graph]
+  (capture '(fn local-name [x] (var local-name x) (set local-name (+ local-name 1)) local-name)))
+(checked (verifier/verify local-graph))
+(assert (empty? (rows local-graph :self)))
+(assert (= 5 (local-shadow 4)))
+
+# Pair-count independently matches the original contiguous IDs. Unused self
+# declarations must not consume IDs in this function or in a later sibling.
+(def [pair-functions first-pair pair-batch]
+  (capture (parse "[(fn pair-left [x y] (def p [x y]) (length p) (get p 1))
+                   (fn pair-right [x y] (def p [x y]) (+ (get p 0) (length p)))]")))
+(def second-pair (find |(= [1] ($ :path)) pair-batch))
+(each [index graph expected] [[0 first-pair @[0 1 2]] [1 second-pair @[3 4 5]]]
+  (assert (empty? (rows graph :self)))
+  (def declarations (filter |(has-value? [:param :bind] ($ :op)) (graph :values)))
+  (assert (deep= expected (map |($ :binding) declarations)))
+  (checked (pair-count/plan graph (disasm (pair-functions index)))))
+
+(def [via-alias alias-graph alias-batch]
+  (capture '(fn sum [n]
+              (if (= n 0) 0
+                (do (def alias sum) (+ n (alias (- n 1))))))))
+(def alias-flow (checked (inter/analyze alias-batch)))
+(def [alias-call] (rows alias-graph :call))
+(def alias-declaration (operand alias-graph (operand alias-graph alias-call 0) 0))
+(assert (= :self ((operand alias-graph (operand alias-graph alias-declaration 0) 0) :op)))
+(assert (nil? (get-in alias-flow [:targets (row-key alias-graph alias-call)])))
+(assert (get-in alias-flow [:values (row-key alias-graph alias-declaration) :unknown-alias?]))
+(assert (= 10 (via-alias 4)))
+
+(def [rebound rebound-graph]
+  (capture '(fn self [replacement]
+              (var alias self)
+              @[alias (set alias replacement)])))
+(assert (= :deferred-mutable-operand (rebound-graph :refusal)))
+(assert (deep= @[:replacement :replacement] (rebound :replacement)))
+
+# A child can capture self without a local reference in the owner. Several
+# activations of the same definition still return their own boxed closure.
+(def [make-owner _ owners]
+  (capture '(fn [seed] (fn owner [] (fn [] [seed owner])))))
+(def left (make-owner :left))
+(def right (make-owner :right))
+(assert (not= left right))
+(assert (= [:left left] ((left))))
+(assert (= [:right right] ((right))))
+(def owner-graph (find |(= [0 0] ($ :path)) owners))
+(def reader-graph (find |(= [0 0 0] ($ :path)) owners))
+(def [owner-self] (rows owner-graph :self))
+(def owner-read (find |(= 'owner ($ :name)) (rows reader-graph :capture)))
+(assert (= [[0 0] (owner-self :binding) []]
+           [(owner-read :owner-path) (owner-read :binding) (owner-read :args)]))
+(assert (get-in (checked (inter/analyze owners)) [:values (row-key reader-graph owner-read) :unknown-alias?]))
+
+# Delay activation past ordinary bindings and two nested parameters. Only
+# that first resolved read claims an ID, and both lexical references use it.
+(def [late late-graph late-batch]
+  (capture '(fn owner [x]
+              (def earlier x)
+              (def child (fn middle [y] (fn reader [z] @[earlier y z owner])))
+              @[child owner])))
+(def middle-graph (find |(= [0 0] ($ :path)) late-batch))
+(def inner-graph (find |(= [0 0 0] ($ :path)) late-batch))
+(each graph [late-graph middle-graph inner-graph] (checked (verifier/verify graph)))
+(def [late-self] (rows late-graph :self))
+(def late-local (find |(= 'owner ($ :name)) (rows late-graph :read)))
+(def late-capture (find |(= 'owner ($ :name)) (rows inner-graph :capture)))
+(assert (= 4 (late-self :binding) (late-local :binding) (late-capture :binding)))
+(assert (= [(late-self :id)] (late-local :args)))
+(assert (= [0] (late-capture :owner-path)))
+(def [middle runtime-self] (late 10))
+(assert (= late runtime-self))
+(assert (deep= @[10 20 30 late] ((middle 20) 30)))
+
+(def [optional-owner optional-graph optional-batch]
+  (capture '(fn owner [&opt x] (fn [] owner))))
+(assert (= :parameters (optional-graph :refusal)))
+(def optional-child (find |(= [0 0] ($ :path)) optional-batch))
+(checked (verifier/verify optional-child))
+(def [optional-self] (rows optional-child :capture))
+(assert (= [0] (optional-self :owner-path)))
+(assert (number? (optional-self :binding)))
+(assert (= optional-owner ((optional-owner))))
+
+# Returning self can expose a function whose constructor otherwise only has
+# a direct call use. Both solvers must keep its entry arguments open.
+(def [exported public-graph public-batch]
+  (capture '(do (def f (fn public [enabled] (if enabled public nil))) (f true))))
+(assert (= exported (exported true)))
+(assert (nil? (exported false)))
+(def public-flow (checked (inter/analyze public-batch)))
+(assert (get-in public-flow [:open-entries [0]]))
+(def [flag] (rows public-graph :param))
+(each solution [public-flow (checked (inference/analyze public-batch))]
+  (assert (= :any (get-in solution [:facts (row-key public-graph flag) :type]))))
+
+(def [self-row] (rows public-graph :self))
+(def [self-read] (filter |(= (self-row :binding) ($ :binding)) (rows public-graph :read)))
+(each [row change reason] [[self-row {:type :tuple} :semantic-type]
+                          [self-row {:args [(flag :id)]} :operand-count]
+                          [self-row {:block (self-read :block)} :self-placement]
+                          [self-row {:binding (flag :binding)} :self-binding]
+                          [self-row {:child-path [0]} :self-binding]
+                          [self-read {:binding (inc (self-row :binding))} :self-binding]
+                          [self-read {:name 'other} :self-binding]]
+  (def edited (assoc-in public-graph [:values (row :id)] (merge row change)))
+  (assert (= reason ((verifier/verify edited) :reason)) (describe edited)))
+
+# The existing self-tail jump has no call result to publish as ordinary SSA.
+(def [spin spin-graph]
+  (capture '(fn spin [n] (if (= n 0) :done (spin (- n 1))))))
+(assert (find |(= 'jmp ($ 0)) ((disasm spin) :bytecode)))
+(assert (keyword? (spin-graph :refusal)))
+(assert (nil? (spin-graph :values)))
+(assert (= :done (spin 20)))
+
+(defn literal-function [n &opt read-self]
+  (def body (array/new-filled n 7))
+  (when read-self (array/push body 'idle))
+  (tuple 'fn 'idle '[] #@body))
+
+# An unused self can be present internally even when every real value fits.
+(def [full full-graph] (capture (literal-function 1023)))
+(checked (verifier/verify full-graph))
+(assert (= 1024 (length (full-graph :values))))
+(assert (= [1022] ((last (full-graph :values)) :args)))
+(assert (empty? (rows full-graph :self)))
+(assert (= 7 (full)))
+(def [over over-graph] (capture (literal-function 1024)))
+(assert (= :value-budget (over-graph :refusal)))
+(assert (= 7 (over)))
+
+# A late read adds both the self entry and its lexical read to the budget.
+(def [full-self full-self-graph] (capture (literal-function 1021 true)))
+(checked (verifier/verify full-self-graph))
+(assert (= 1024 (length (full-self-graph :values))))
+(assert (= :self (get-in full-self-graph [:values 0 :op])))
+(assert (= full-self (full-self)))
+(def [over-self over-self-graph] (capture (literal-function 1022 true)))
+(assert (= :value-budget (over-self-graph :refusal)))
+(assert (= over-self (over-self)))
+
+# Every child is below the per-function limit. These 32 closures, their
+# array, and the root return take 34 rows alongside 31*1023 + 1021 child rows.
+(def common (literal-function 1022))
+(def unit-forms (array/new-filled 31 common))
+(def [unit-functions _ unit-batch]
+  (capture (array #@unit-forms (literal-function 1020))))
+(assert (= 32 (length unit-functions)))
+(assert (= 33 (length unit-batch)))
+(assert (all |(nil? ($ :refusal)) unit-batch))
+(assert (= 32768 (reduce + 0 (map |(length ($ :values)) unit-batch))))
+(def [_ _ over-unit] (capture (array #@unit-forms (literal-function 1021))))
+(assert (= :value-budget ((first over-unit) :refusal)))
+(assert (= 32 (length (filter |(nil? ($ :refusal)) over-unit))))
+
+(end-suite)

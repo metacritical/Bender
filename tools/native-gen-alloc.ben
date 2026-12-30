@@ -12,6 +12,11 @@
 
 (defn- s [x] (string x))
 
+(defn- emit-alloc-gate [out indent]
+  (if (= (os/getenv "BENDER_WPO_CALL_ABI") "1")
+    (out indent "if (NF_UNLIKELY(nf_checkpoint_due(cx))) { nf_gate(cx); s = f->data + f->frame; }")
+    (out indent "nf_gate(cx); s = f->data + f->frame;")))
+
 # mkarr D / mktup D: the values pushed since the frame's stackstart.
 (defn emit-make [out k a op]
   (out "{ int32_t nxn_ = f->stacktop - f->stackstart; Bender *nxm_ = f->data + f->stackstart;")
@@ -27,7 +32,7 @@
       (out "    s[" (s a) "] = bender_wrap_array(nxya_); }"))
     (out "  s[" (s a) "] = bender_wrap_tuple(bender_tuple_n(nxm_, nxn_));"))
   (out "  f->stacktop = f->stackstart; }")
-  (out "nf_gate(cx); s = f->data + f->frame;"))
+  (emit-alloc-gate out ""))
 
 # (array/new-filled 2 x) through `call` (args pushed) when the callee slot
 # holds the core cfunction: poll like JOP_CALL, build with the cfunction's own
@@ -62,10 +67,10 @@
       (out "    s = f->data + f->frame;")
       (out "    s[" (s c) "] = bender_wrap_array(nxarr_);")
       (out "    f->stacktop = f->stackstart;")
-      (unless caller-gate (out "    nf_gate(cx); s = f->data + f->frame;"))
+      (unless caller-gate (emit-alloc-gate out "    "))
       (out "    NF_RET_VALUE(s[" (s c) "]); } }"))
     (do
       (out "    s = f->data + f->frame;")
       (out "    s[" (s a) "] = bender_wrap_array(nxarr_);")
       (out "    f->stacktop = f->stackstart; } }")
-      (out "nf_gate(cx); s = f->data + f->frame;"))))
+      (emit-alloc-gate out ""))))

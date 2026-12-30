@@ -129,7 +129,10 @@ static VN vn_check_key(VNContext *ctx, double key) {
             /* Look for a matching slot */
             for (int32_t i = 0; i < ctx->def->slotcount; i++) {
                 if (ctx->value_numbers[i] == ret.value_number) {
-                    ret.value_number = ctx->value_numbers[i];
+                    /* The original register was overwritten. A later move
+                     * can target that register again; only the surviving
+                     * copy is a valid source. AI-authored by OpenAI GPT-6.3 Astra. */
+                    ret.slot = (uint16_t)i;
                     return ret;
                 }
             }
@@ -205,10 +208,15 @@ static VN vn_const_prop(VNContext *ctx, uint32_t opcode, int32_t Bv, int32_t Cv)
             return zero;
         case JOP_SUBTRACT:
             result = (int64_t)(b - c);
+            /* Exact cancellation rounds to -0 under FE_DOWNWARD. The
+             * runtime mode can differ from the compiler's mode.
+             * AI-authored by OpenAI GPT-6.3 Astra. */
+            if (result == 0) return zero;
             break;
         case JOP_ADD:
         case JOP_ADD_IMMEDIATE:
             result = (int64_t)(b + c);
+            if (result == 0 && b != 0) return zero;
             break;
         case JOP_MULTIPLY:
         case JOP_MULTIPLY_IMMEDIATE:
@@ -218,7 +226,9 @@ static VN vn_const_prop(VNContext *ctx, uint32_t opcode, int32_t Bv, int32_t Cv)
             if (result == 0 && (b < 0 || c < 0)) return zero;
             break;
         case JOP_DIVIDE_FLOOR:
-            if (c <= 0 || b <= 0) return zero;
+            /* A fractional quotient can set FE_INEXACT even though the
+             * rounded result fits LDI. AI-authored by OpenAI GPT-6.3 Astra. */
+            if (c <= 0 || b <= 0 || b % c) return zero;
             result = (int64_t)(b / c);
             break;
         case JOP_REMAINDER:
@@ -256,12 +266,15 @@ static VN vn_const_prop(VNContext *ctx, uint32_t opcode, int32_t Bv, int32_t Cv)
             bool_result = b >= c;
             break;
         case JOP_BAND:
+        case JOP_BAND_IMMEDIATE:
             result = (int64_t)(b & c);
             break;
         case JOP_BOR:
+        case JOP_BOR_IMMEDIATE:
             result = (int64_t)(b | c);
             break;
         case JOP_BXOR:
+        case JOP_BXOR_IMMEDIATE:
             result = (int64_t)(b ^ c);
             break;
         case JOP_SHIFT_LEFT:
@@ -291,6 +304,22 @@ static VN vn_const_prop(VNContext *ctx, uint32_t opcode, int32_t Bv, int32_t Cv)
         return result_vn;
     }
     return zero;
+}
+
+/* Keep unfolded floating-point operations distinct, even with constant
+ * operands: calls can change rounding and observe or clear exception flags.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static int vn_fp_arithmetic(uint32_t opcode) {
+    switch (opcode) {
+        case JOP_ADD: case JOP_ADD_IMMEDIATE:
+        case JOP_SUBTRACT: case JOP_SUBTRACT_IMMEDIATE:
+        case JOP_MULTIPLY: case JOP_MULTIPLY_IMMEDIATE:
+        case JOP_DIVIDE: case JOP_DIVIDE_IMMEDIATE:
+        case JOP_DIVIDE_FLOOR: case JOP_MODULO: case JOP_REMAINDER:
+            return 1;
+        default:
+            return 0;
+    }
 }
 
 /* Local value numbering routine - reduce number of loads, moves, and redundant computations.  */
@@ -378,12 +407,13 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                     ctx.value_numbers[A] = -4 - (int32_t)E;
                     continue;
                 case JOP_LOAD_UPVALUE:
-                case JOP_LOAD_SELF:
                 case JOP_LOAD_CONSTANT:
+                case JOP_CLOSURE:
                     ctx.value_numbers[A] = nextv++;
                     continue;
 
                 /* Read D */
+                case JOP_ERROR:
                 case JOP_TAILCALL:
                 case JOP_PUSH_ARRAY:
                 case JOP_PUSH:
@@ -405,7 +435,6 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                 }
 
                 /* Read A */
-                case JOP_ERROR:
                 case JOP_TYPECHECK:
                 case JOP_SET_UPVALUE:
                 case JOP_JUMP_IF:
@@ -419,26 +448,8 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                     continue;
                 }
 
-                /* A = op E */
-                case JOP_BNOT: {
-                    int32_t Ev = ctx.value_numbers[E];
-                    double key = vn_encode_1arg(opcode, Ev);
-                    VN vn = vn_check_key(&ctx, key);
-                    if (vn.value_number) {
-                        code[pc] = vn_move_or_load(&ctx, A, vn, code[pc]);
-                        continue;
-                    }
-                    E = vn_find_reg(&ctx, Ev, E);
-                    code[pc] = recon_ae(opcode, A, E);
-                    VN vnnext;
-                    vnnext.has_slot = 1;
-                    vnnext.slot = A;
-                    vnnext.value_number = nextv++;
-                    vn_add_lookup(&ctx, key, vnnext);
-                    continue;
-                }
-
                 /* A = op E w/ side effects or not idempotent */
+                case JOP_BNOT:
                 case JOP_LENGTH:
                 case JOP_IS_LAZY_SEQ:
                 case JOP_CALL: {
@@ -473,19 +484,28 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                     continue;
                 }
 
-                /* A = op */
+                /* Constructors and LOAD_SELF write the full D operand.
+                 * A low-byte write would leave a stale value in a wide
+                 * slot. AI-authored by OpenAI GPT-6.3 Astra. */
+                case JOP_LOAD_SELF:
                 case JOP_MAKE_ARRAY:
                 case JOP_MAKE_BUFFER:
                 case JOP_MAKE_STRING:
                 case JOP_MAKE_STRUCT:
                 case JOP_MAKE_TABLE:
                 case JOP_MAKE_TUPLE:
-                case JOP_MAKE_BRACKET_TUPLE:
-                case JOP_MAKE_SCRATCH_TUPLE:
-                case JOP_CLOSURE: {
-                    ctx.value_numbers[A] = nextv++;
+                case JOP_MAKE_BRACKET_TUPLE: {
+                    ctx.value_numbers[D] = nextv++;
                     continue;
                 }
+
+                case JOP_MAKE_SCRATCH_TUPLE:
+                    /* E may be replaced, and both slots then hold the scratch
+                     * array. Do not reuse E's incoming value number or change
+                     * which slot caches the array. AI-authored by OpenAI GPT-6.2 Sol Fast. */
+                    ctx.value_numbers[A] = nextv++;
+                    ctx.value_numbers[E] = ctx.value_numbers[A];
+                    continue;
 
                 /* A = B op C */
                 case JOP_ADD:
@@ -514,6 +534,19 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                     VN const_check = vn_const_prop(&ctx, opcode, Bv, Cv);
                     if (const_check.value_number) {
                         code[pc] = vn_move_or_load(&ctx, A, const_check, code[pc]);
+                        continue;
+                    }
+                    /* Only share a comparison result if repeating it can
+                     * neither invoke a hook nor raise an FP exception.
+                     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+                    if (vn_fp_arithmetic(opcode) ||
+                            ((Bv > -4 || Cv > -4) && bender_bytecode_overloadable(opcode)) ||
+                            (bender_bytecode_comparison(opcode) == BYTECODE_COMPARE_SLOTS &&
+                             !bender_bytecode_comparison_is_pure(def, block.start, pc))) {
+                        B = vn_find_reg(&ctx, Bv, B);
+                        C = vn_find_reg(&ctx, Cv, C);
+                        code[pc] = recon_abc(opcode, A, B, C);
+                        ctx.value_numbers[A] = nextv++;
                         continue;
                     }
                     double key = vn_encode_2arg(opcode, Bv, Cv);
@@ -573,7 +606,11 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                 case JOP_BOR_IMMEDIATE:
                 case JOP_BXOR_IMMEDIATE: {
                     int32_t Bv = ctx.value_numbers[B];
-                    int16_t C_imm = (int8_t) C; /* To 16 bit and sign extend */
+                    /* The VM zero-extends mask operands and sign-extends
+                     * arithmetic and shift operands. AI-authored by OpenAI GPT-6.3 Astra. */
+                    int mask = opcode == JOP_BAND_IMMEDIATE || opcode == JOP_BOR_IMMEDIATE ||
+                               opcode == JOP_BXOR_IMMEDIATE;
+                    int16_t C_imm = mask ? (int16_t)C : (int8_t)C;
                     uint16_t encoded_C = (uint16_t)C_imm;
                     int32_t Cv = -4 - (int32_t)encoded_C;
                     /* Check constant prop */
@@ -583,6 +620,14 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                             code[pc] = vn_move_or_load(&ctx, A, check_const_prop, code[pc]);
                             continue;
                         }
+                    }
+                    if (vn_fp_arithmetic(opcode) || (Bv > -4 && bender_bytecode_overloadable(opcode)) ||
+                            (bender_bytecode_comparison(opcode) == BYTECODE_COMPARE_IMMEDIATE &&
+                             !bender_bytecode_comparison_is_pure(def, block.start, pc))) {
+                        B = vn_find_reg(&ctx, Bv, B);
+                        code[pc] = recon_abc(opcode, A, B, C);
+                        ctx.value_numbers[A] = nextv++;
+                        continue;
                     }
                     double key = vn_encode_2arg(opcode, Bv, Cv);
                     VN vn = vn_check_key(&ctx, key);

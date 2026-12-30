@@ -1,0 +1,209 @@
+# Shared cells are ordered VM accesses, including writes whose result dies.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verify)
+(import ../tools/wpo/early-optimize :as optimizer)
+(import ../tools/wpo/early-admit :as admit)
+(start-suite)
+
+(defn capture [form &opt level]
+  (def env (make-env))
+  (def control (make-env))
+  (when level (put env :optimize level) (put control :optimize level))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def shadow (compile form env "cells.ben"))
+  (def plain (compile form control "cells.ben"))
+  (assert (and (function? shadow) (function? plain)))
+  (assert (deep= (disasm plain) (disasm shadow)))
+  (assert (= :mutable-capture ((batch 0) :refusal)))
+  [(plain) (shadow) batch])
+
+(defn cells [graph]
+  (filter |(has-value? [:cell-load :cell-store] ($ :op)) (graph :values)))
+
+(def [ref run batch]
+  (capture '(do (var shared 1)
+                [(fn [] shared)
+                 (fn [v] (set shared v) nil)
+                 (fn [] (set shared (+ shared 1)) shared)
+                 (fn [v] (set shared [v v]) nil)])))
+(each [get-value put-value bump pair] [ref run]
+  (assert (= 1 (get-value)))
+  (assert (= 2 (bump)))
+  (put-value -0.0)
+  (assert (= (/ 1 -0.0) (/ 1 (get-value))))
+  (def a @[])
+  (pair a)
+  (assert (= a ((get-value) 0) ((get-value) 1)))
+  (put-value :changed)
+  (assert-error "live dynamic value may throw" (bump))
+  (assert (= :changed (get-value))))
+(def report (optimizer/optimize batch 0))
+(assert (report :ok) (describe report))
+(eachp [i ops] [[:cell-load] [:cell-store] [:cell-load :cell-store :cell-load] [:cell-store]]
+  (def graph (batch (inc i)))
+  (def path (graph :path))
+  (assert ((verify/verify graph) :ok) (describe graph))
+  (assert (= ops (tuple #@(map |($ :op) (cells graph)))))
+  (assert (= ops (tuple #@(map |($ :op) (cells (find |(= path ($ :path)) (report :batch)))))))
+  (assert (false? ((admit/check graph (disasm (run i))) :ok)))
+  (each row (cells graph)
+    (def id (row :id))
+    (def key [path id])
+    (assert (= [[] 0 0 'shared :any]
+               [(row :owner-path) (row :binding) (row :index) (row :name) (row :type)]))
+    (assert (has-value? (get-in report [:solution :effects path])
+                        (if (= :cell-load (row :op)) :read-capture :write-capture)))
+    (assert (= :any (get-in report [:solution :facts key :type])))
+    (assert (get-in report [:solution :values key :materialize]))
+    (assert (= :boxed (get-in report [:storage :storage path id])))
+    (each [field value] [[:owner-path [9]] [:index 65536] [:binding -1] [:type :number]]
+      (def rows (array/slice (graph :values)))
+      (put rows id (assoc row field value))
+      (assert (not ((verify/verify (assoc graph :values rows)) :ok))))))
+
+(def [_ factory nested] (capture '(do (var shared 3) (fn [] (fn [] shared)))))
+(assert (= 3 ((factory))))
+(assert (= [] ((first (cells (last nested))) :owner-path)))
+(assert (= [0 0] ((last nested) :path)))
+
+(def [_ reset tail] (capture '(do (var shared 3) (fn [] (set shared 0)))))
+(assert (= 0 (reset)))
+(assert (= [:cell-store :cell-load] (tuple #@(map |($ :op) (cells (tail 1))))))
+
+# An arithmetic left input can be fetched after the right side mutates
+# the same cell. Keep the VM order even when the result is stored back.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def [plain late deferred]
+  (capture '(do (var shared 1)
+                [(fn [callback] (+ shared (callback)))
+                 (fn [] (set shared 7) 2)
+                 (fn [callback] (- shared (callback)))
+                 (fn [s] (+= shared (length s)) shared)
+                 (fn [callback] (+ shared (callback) 1))
+                 (fn [callback] (+ shared (if (callback) 1 2)))
+                 (fn [callback] [shared (callback)])]) 0))
+(each [read write subtract grow fold branch collect] [plain late]
+  (assert (= 9 (read write)))
+  (assert (= 10 (grow "abc")))
+  (assert (= 5 (subtract write)))
+  (assert (= 10 (fold write)))
+  (assert (= 8 (branch write)))
+  (assert (= [7 2] (collect write))))
+(def effects (optimizer/optimize deferred 0))
+(assert (effects :ok) (describe (effects :reason)))
+(each [i op] [[1 :add] [3 :sub] [4 :add] [5 :add]]
+  (def graph (deferred i))
+  (def code ((disasm (late (dec i))) :bytecode))
+  (each candidate [graph (find |(= (graph :path) ($ :path)) (effects :batch))]
+    (assert ((verify/verify candidate) :ok) (describe graph))
+    (def rows (candidate :values))
+    (def load (first (cells candidate)))
+    (def id (load :id))
+    (def arithmetic (rows (inc id)))
+    (def rhs (last (arithmetic :args)))
+    (assert (< rhs id))
+    (assert (= :call ((rows rhs) :op)))
+    (assert (= :cell-load (load :op)))
+    (assert (= 'ldu (first (code (load :pc)))))
+    (assert (= (load :pc) (arithmetic :pc)))
+    (assert (= op (arithmetic :op)))
+    (assert (= [id rhs] (arithmetic :args)))
+    (when (= i 4)
+      (assert (= [:cell-load :cell-store :cell-load]
+                 (tuple #@(map |($ :op) (cells candidate))))))))
+(each i [6 7]
+  (assert (= :deferred-mutable-operand ((deferred i) :refusal)))
+  (assert (nil? ((deferred i) :values))))
+
+# A delayed cell can supply a nonnumeric receiver to an immediate opcode,
+# whose missing-method error differs from the register operation's.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(each [operator op reg imm arithmetic] [['+ :add 'add 'addim +]
+                                        ['- :sub 'sub 'subim -]
+                                        ['* :mul 'mul 'mulim *]
+                                        ['/ :div 'div 'divim /]]
+  (each [rhs immediate?] [[1 true] [-128 true] [127 true] [0 true]
+                         [-129 false] [128 false] [-0.0 false]]
+    (def [original shadow graphs]
+      (capture ~(do (var shared 1)
+                    [(fn [callback] (,operator shared (do (callback) ,rhs)))
+                     (fn [callback] (,operator shared (do (callback) ,rhs) 2))
+                     (fn [v] (set shared v))]) 0))
+    (eachp [i run] (slice shadow 0 2)
+      (def graph (graphs (inc i)))
+      (def mnemonics (map first ((disasm run) :bytecode)))
+      (def pc (find-index |(= 'ldu $) mnemonics))
+      (assert (not (nil? pc)))
+      (def steps (filter |(has-value? [reg imm] $) (slice mnemonics (inc pc))))
+      (def first-op (if immediate? imm reg))
+      (assert (= (if (zero? i) [first-op] [first-op imm]) (tuple #@steps)))
+      (if immediate?
+        (do (assert (= imm (mnemonics (inc pc))))
+            (assert (= :deferred-mutable-operand (graph :refusal)))
+            (assert (nil? (graph :values))))
+        (do (assert ((verify/verify graph) :ok) (describe graph))
+            (def load (first (cells graph)))
+            (def consumer ((graph :values) (inc (load :id))))
+            (assert (= pc (load :pc) (consumer :pc)))
+            (assert (= op (consumer :op)))
+            (assert (= (load :id) (first (consumer :args))))))
+      (def first-result (arithmetic 256 rhs))
+      (def expected (if (zero? i) first-result (arithmetic first-result 2)))
+      (each program [original shadow]
+        (def invoke (program i))
+        (def write (program 2))
+        (write 1)
+        (def result (invoke (fn [] (write 256))))
+        (assert (= expected result))
+        (when (zero? expected)
+          (assert (= (/ 1 expected) (/ 1 result))))
+        (when immediate?
+          (assert-error-value "late immediate has a one-sided missing-method error"
+                              (string "could not find method :" operator " for :missing")
+                              (invoke (fn [] (write :missing)))))))))
+
+# The caller fetches the callee after the argument callback and any
+# pushes. The sibling can replace it with another closure or a non-callable.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def [original shadow targets]
+  (capture '(do (var target (fn [x] :old))
+                [(fn [g] (target (g)))
+                 (fn [v] (set target v) 6)
+                 (fn [n] (var i 0) (while (< i n) (set i (target i 1))) i)
+                 (fn [x] (target (target x 1) 2))
+                 (fn [x] (target (if x 3 4)))]) 0))
+(each [invoke replace count-up twice choose] [original shadow]
+  (assert (= :old (invoke (fn [] 1))))
+  (assert (= 7 (invoke (fn [] (replace |(+ $ 1))))))
+  (assert-error "the new callee is read even when it cannot be called"
+                (invoke (fn [] (replace nil))))
+  (replace +)
+  (assert (= 5 (count-up 5)))
+  (assert (= 10 (twice 7)))
+  (assert (= 3 (choose true))))
+(def optimized (optimizer/optimize targets 0))
+(assert (optimized :ok) (describe (optimized :reason)))
+(each [i count] [[2 1] [4 1] [5 2]]
+  (def graph (targets i))
+  (def path (graph :path))
+  (def bytecode ((disasm (shadow (- i 2))) :bytecode))
+  (each candidate [graph (find |(= path ($ :path)) (optimized :batch))]
+    (assert ((verify/verify candidate) :ok) (describe graph))
+    (def rows (candidate :values))
+    (assert (= count (length (cells candidate))))
+    (each load (cells candidate)
+      (def id (load :id))
+      (def consumer (rows (inc id)))
+      (assert (= :cell-load (load :op)))
+      (assert (= :call (consumer :op)))
+      (assert (= id (first (consumer :args))))
+      (assert (= 'ldu (first (bytecode (load :pc)))))
+      (assert (= (load :pc) (consumer :pc)))
+      (assert (all |(< $ id) (slice (consumer :args) 1)))
+      (when (= i 2)
+        (assert (= :call ((rows (dec id)) :op)))
+        (assert (= 'push (first (bytecode (dec (load :pc))))))))))
+(assert (= :deferred-mutable-operand ((targets 6) :refusal)))
+(end-suite)

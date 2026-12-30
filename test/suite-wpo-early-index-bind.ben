@@ -1,0 +1,233 @@
+# Exercise fixed indexed lexical bindings against the unchanged VM.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-inter-flow :as inter)
+(import ../tools/wpo/early-lifetime :as lifetime)
+(import ../tools/wpo/early-verify :as verifier)
+(start-suite)
+
+(defn bytecode [code]
+  [(code :bytecode) (code :sourcemap) (code :slotcount)
+   (map bytecode (code :defs))])
+
+(defn capture [form &opt source]
+  (default source "wpo-early-index-bind.ben")
+  (def plain (compile form (make-env) source))
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env source))
+  (assert (function? plain) (describe plain))
+  (assert (function? thunk) (describe thunk))
+  (assert (deep= (bytecode (disasm plain)) (bytecode (disasm thunk)))
+          "capture preserves bytecode and source maps")
+  [(thunk) (find |(= [0] ($ :path)) batch) batch])
+
+(defn rows [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(defn checked [report]
+  (assert (report :ok) (describe report))
+  report)
+
+(defn operand [graph row position]
+  ((graph :values) ((row :args) position)))
+
+(defn key-for [row] [[0] (row :id)])
+
+(def [unpack unpack-graph unpack-batch]
+  (capture (parse "(fn [source]\n  (def [[a missing] last-field] source)\n  ~[,a ,missing ,last-field])")))
+(checked (verifier/verify unpack-graph))
+(def [outer-first inner-first inner-second outer-second] (rows unpack-graph :destructure-index))
+(assert (deep= @[0 0 1 1] (map |($ :index) (rows unpack-graph :destructure-index))))
+(assert (= [2 3] [(outer-first :line) (outer-first :column)]))
+(assert (= 'source ((operand unpack-graph outer-first 0) :name)))
+(assert (= (outer-first :id) ((operand unpack-graph inner-first 0) :id)
+                            ((operand unpack-graph inner-second 0) :id)))
+(assert (= (outer-first :args) (outer-second :args)))
+(each [leaf extractor] (map tuple (rows unpack-graph :bind) [inner-first inner-second outer-second])
+  (assert (= [(extractor :id)] (leaf :args))))
+(assert (= (tuple/brackets 7 nil 9) (unpack [[7] 9])))
+(assert (= (tuple/brackets 65 nil 9) (unpack @{0 "A" 1 9})))
+(assert-error "unsupported receiver throws at the first lookup" (unpack 8))
+(def unpack-analysis (checked (inter/analyze unpack-batch)))
+(each effect [:read-heap :throw :suspend :unknown]
+  (assert (has-value? (get-in unpack-analysis [:effects [0]]) effect)))
+(assert (get-in unpack-analysis [:values (key-for outer-first) :unknown-alias?]))
+
+(def [roundtrip roundtrip-graph]
+  (capture '(fn [source] (def [_field] source))))
+(checked (verifier/verify roundtrip-graph))
+(def source @[1])
+(assert (= source (roundtrip source)) "a valued binding returns its original receiver")
+
+(def [mutable mutable-graph]
+  (capture '(fn [source]
+              (var @[value other] source)
+              (set value (+ value other))
+              value)))
+(checked (verifier/verify mutable-graph))
+(def [value-decl _] (rows mutable-graph :bind))
+(def [value-write] (rows mutable-graph :move))
+(assert (= (value-decl :binding) (value-write :binding)))
+(assert (= 8 (mutable [3 5])))
+
+# The VM's literal split evaluates only the selected expressions. Missing
+# entries bind actual nil operands, and no aggregate or lookup is invented.
+(def [split split-graph]
+  (capture '(fn [f]
+              (def [first-field] [(f :first) (f :ignored)])
+              (def [second-field missing] @[(f :second)])
+              ~[,first-field ,second-field ,missing])))
+(checked (verifier/verify split-graph))
+(assert (empty? (rows split-graph :destructure-index)))
+(assert (= 2 (length (rows split-graph :call))))
+(def [first-decl second-decl missing-decl] (rows split-graph :bind))
+(each declaration [first-decl second-decl]
+  (assert (= :call ((operand split-graph declaration 0) :op))))
+(assert (= :nil ((operand split-graph missing-decl 0) :type)))
+(def seen @[])
+(assert (= (tuple/brackets :first :second nil) (split (fn [x] (array/push seen x) x))))
+(assert (deep= @[:first :second] seen))
+
+(def [deferred deferred-graph]
+  (capture '(fn []
+              (var x 1)
+              (def [a b] [x (set x 2)])
+              [a b])))
+(assert (= :deferred-mutable-operand (deferred-graph :refusal)))
+(assert (= [2 2] (deferred)))
+
+# A getter can suspend and throw. The next lookup must remain after the
+# first one, even though the declaration's value is discarded.
+(def [read-lazy lazy-graph]
+  (capture '(fn [receiver] (def [_first _second] receiver) :done)))
+(checked (verifier/verify lazy-graph))
+(def steps @[])
+(def series
+  (lazy-seq/new (fn [_]
+                 (def index (length steps))
+                 (array/push steps index)
+                 (if (= index 0)
+                   (do (yield :first) 4)
+                   (error :second)))))
+(def suspended (fiber/new (fn [] (read-lazy series)) :ye))
+(assert (= :first (resume suspended)))
+(assert (deep= @[0] steps))
+(assert (= :second (resume suspended)))
+(assert (= :error (fiber/status suspended)))
+(assert (deep= @[0 1] steps))
+
+(defn wide-form [size]
+  (def pattern (tuple/brackets #@(map |(symbol (string "_field" $)) (range size))))
+  (tuple 'fn '[receiver] (tuple 'def pattern 'receiver) (last pattern)))
+
+(def [short short-graph] (capture (wide-form 256)))
+(def [wide wide-graph] (capture (wide-form 257)))
+(each graph [short-graph wide-graph] (checked (verifier/verify graph)))
+(assert (nil? (short "a")) "GET_INDEX fills a missing byte with nil")
+(assert-error "wide IN is strict on a missing byte" (wide "a"))
+(assert (= :wide (wide @{256 :wide})) "wide IN still reads integer dictionary keys")
+(def wide-row (last (rows wide-graph :destructure-index)))
+(assert (= 256 (wide-row :index)))
+(assert (= :destructure-index
+           ((verifier/verify (assoc-in wide-graph [:values (wide-row :id)]
+                                       (dissoc wide-row :index))) :reason)))
+(each [edit reason] [
+                     [{:index 2147483648} :destructure-index]
+                     [{:index 1.5} :destructure-index]
+                     [{:args []} :operand-count]
+                     [{:type :number} :semantic-type]]
+  (assert (= reason ((verifier/verify (assoc-in wide-graph [:values (wide-row :id)]
+                                               (merge wide-row edit))) :reason))))
+
+# A runtime pair's field can forward a specific origin. It still needs a
+# boxed receiver at the binding opcode, and missing short fields are nil.
+(def [pair-run pair-graph pair-batch]
+  (capture '(fn [n]
+              (def inner [(+ n 1) 4])
+              (def outer [inner 5])
+              (def [selected _unused] outer)
+              selected)))
+(def [inner outer] (rows pair-graph :pair))
+(def [selected] (rows pair-graph :destructure-index))
+(def pair-flow (checked (inter/analyze pair-batch)))
+(assert (= [(key-for inner)] (get-in pair-flow [:values (key-for selected) :aliases])))
+(assert (false? (get-in pair-flow [:values (key-for selected) :unknown-alias?])))
+(assert (= :tuple (get-in pair-flow [:facts (key-for selected) :type])))
+(def outer-origin (get-in (checked (lifetime/analyze pair-batch)) [:origins (key-for outer)]))
+(assert (has-value? (outer-origin :requirements) :whole-value-use))
+(assert (= [4 4] (pair-run 3)))
+
+(def [missing missing-graph missing-batch]
+  (capture '(fn []
+              (def receiver '[7])
+              (def [_first absent] receiver)
+              absent)))
+(def absent (last (rows missing-graph :destructure-index)))
+(assert (= :nil (get-in (checked (inter/analyze missing-batch)) [:facts (key-for absent) :type])))
+(assert (nil? (missing)))
+
+(defn refused [form reason]
+  (def [run graph] (capture form))
+  (assert (= reason (graph :refusal)) (describe graph))
+  (assert (nil? (graph :values)))
+  run)
+
+(assert (= [2 3] ((refused '(fn [xs] (def [_first & rest] xs) rest) :destructuring) [1 2 3])))
+(assert (= 7 ((refused '(fn [xs] (def [{:keys [x] :or {x 7}}] xs) x) :destructuring) @[@{}])))
+(assert (= 4 ((refused '(fn [[x]] x) :binding-initializer) [4])))
+
+# A shared array pattern can change during macro expansion. The new
+# dictionary lookup throws even when it binds no names. The separate
+# assignment case exposes its destination before a getter can yield.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn changing-pattern [capture?]
+  (def pattern @['x])
+  (def env (make-env))
+  (def batch @[])
+  (put env 'change-pattern @{:macro true :value (fn [] (put pattern 0 '{:key []}) 'receiver)})
+  (when capture? (put env :wpo-ssa batch))
+  (def form (tuple 'fn '[n] '(def receiver [(+ n 1) 4])
+                   (tuple 'def pattern '(change-pattern)) :done))
+  (def thunk (compile form env))
+  (assert (function? thunk) (describe thunk))
+  (when capture?
+    (def graph (find |(= [0] ($ :path)) batch))
+    (assert (= :destructuring (graph :refusal)))
+    (assert (nil? (graph :values))))
+  (assert-error "the new lookup remains visible" ((thunk) 2))
+  (bytecode (disasm thunk)))
+(assert (deep= (changing-pattern false) (changing-pattern true)))
+(def assign (refused '(fn [receiver] (var x nil) (set x (var [field] receiver)) x)
+                     :destructuring-hint))
+(def delayed (lazy-seq/new (fn [_] (yield :reading) 42)))
+(def assigning (fiber/new (fn [] (assign delayed)) :ye))
+(assert (= :reading (resume assigning)))
+(assert (= delayed (resume assigning)))
+
+# Compile the original benchmark definition in its normal root environment.
+# Inspect eachp's split initializer and the exact saturated optional call.
+(def canonical (string (module/expand-path "../bench/benchmarksgame/k-nucleotide.ben" ":cur:/:all:")))
+(def declaration (find |(= 'print-frequencies (get $ 1)) (parse-all (slurp canonical))))
+(def [frequencies frequency-graph frequency-batch]
+  (capture (tuple 'do declaration 'print-frequencies) canonical))
+(checked (verifier/verify frequency-graph))
+(assert (= canonical (frequency-graph :source)))
+(assert (empty? (rows frequency-graph :destructure-index)))
+(def code-decl (find |(= 'code ($ :name)) (rows frequency-graph :bind)))
+(def count-decl (find |(= 'count ($ :name)) (rows frequency-graph :bind)))
+(def key-read (operand frequency-graph code-decl 0))
+(def lookup (operand frequency-graph count-decl 0))
+(assert (= :read (key-read :op)))
+(assert (= in ((operand frequency-graph lookup 0) :literal)))
+(assert (= (key-read :binding) ((operand frequency-graph lookup 2) :binding)))
+(def sort-site (find |(= sort ((operand frequency-graph $ 0) :literal)) (rows frequency-graph :call)))
+(assert (= 3 (length (sort-site :args))))
+(assert (= :closure ((operand frequency-graph sort-site 2) :op)))
+(assert (nil? (get-in (checked (inter/analyze frequency-batch)) [:targets (key-for sort-site)])))
+(def output @"")
+(with-dyns [:out output] (frequencies @{"TT" 1 "CC" 4 "AA" 4}))
+(assert (= "AA 44.444\nCC 44.444\nTT 11.111\n" (string output)))
+
+(end-suite)

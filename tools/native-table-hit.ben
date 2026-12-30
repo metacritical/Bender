@@ -1,0 +1,153 @@
+# Inline a numeric update on a plain table's own string-key hit. The
+# lookup result guards the selected CFG path. A miss always executes the
+# original function, including defaults, insertions and any growth.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./wpo/cfg)
+(import ./wpo/ssa)
+(import ./wpo/i32-decode :as signed)
+(import ./native-exact-divide :as fp)
+
+(defn- need [condition]
+  (unless condition (error :table-hit-unsupported)))
+
+# Name values by the decoded definition, following only the actual
+# predecessor at each join. This leaves all other arms in the VM.
+(defn- analyze [d]
+  (def argc (d :arity))
+  (need (and (= argc (d :min-arity) (d :max-arity)) (<= 2 argc 3)
+             (<= argc (d :slotcount) 32) (<= 3 (length (d :bytecode)) 32)
+             (empty? (get d :environments [])) (empty? (get d :defs []))))
+  (def graph (cfg/build d))
+  (def flow (ssa/analyze graph))
+  (def rows (graph :rows))
+  (def facts @{})
+  (def writes @{})
+  (def joins @{})
+  (each v (flow :values)
+    (case (v :kind)
+      :entry (when (< (v :slot) argc) (put facts (v :id) [:arg (v :slot)]))
+      :phi (do
+             (unless (joins (v :pc)) (put joins (v :pc) @[]))
+             (array/push (joins (v :pc)) v))
+      :def (put writes (v :pc) (v :id))
+      (error :table-hit-clobber)))
+  (var prev :entry)
+  (var pc 0)
+  (var read nil)
+  (var delta nil)
+  (var store nil)
+  (var result nil)
+  (while (nil? result)
+    (def row (rows pc))
+    (def op (row :op))
+    (def args (row :args))
+    (each join (get joins pc [])
+      (def arm (find |(= prev ($ :pred)) (join :inputs)))
+      (need arm)
+      (put facts (join :id) (facts (arm :value))))
+    (def inputs (map |(facts ($ :value)) ((flow :uses) pc)))
+    (need (all identity inputs))
+    (def output (writes pc))
+    (var next (inc pc))
+    (when store (need (= 'ret op)))
+    (cond
+      (= 'get op)
+      (do
+        (need (and (nil? read) (= :arg ((inputs 0) 0) ((inputs 1) 0))
+                   (not= (inputs 0) (inputs 1))))
+        (set read (tuple #@inputs))
+        (put facts output [:hit]))
+      (= 'jmpnn op)
+      (do (need (= [:hit] (first inputs))) (set next (+ pc (args 1))))
+      (= 'jmpni op) (need (= [:hit] (first inputs)))
+      (= 'ldi op) (put facts output [:int (args 1)])
+      (or (= 'movn op) (= 'movf op)) (put facts output (first inputs))
+      (has-value? '[add addd addim sub subd subim] op)
+      (do
+        (need (and read (nil? delta)))
+        (when (has-value? '[addim subim] op) (array/push inputs [:int (args 2)]))
+        (need (and (= 2 (length inputs)) (has-value? inputs [:hit])))
+        (def other (if (= [:hit] (inputs 0)) (inputs 1) (inputs 0)))
+        (need (or (= :int (first other)) (= :hit (first other))
+                  (and (= :arg (first other)) (not (has-value? read other)))))
+        (set delta {:op (if (has-value? '[add addd addim] op) :add :sub)
+                    :lhs (inputs 0) :rhs (inputs 1) :pc pc})
+        (put facts output [:updated]))
+      (= 'put op)
+      (do (need (and delta (= read [(inputs 0) (inputs 1)]) (= [:updated] (inputs 2))))
+          (set store pc))
+      (= 'ret op)
+      (do
+        (need (and store (or (= [:updated] (first inputs)) (= (read 0) (first inputs)))))
+        (set result {:argc argc :table ((read 0) 1) :key ((read 1) 1) :arithmetic delta
+                     :store store :return (first inputs)}))
+      (error :table-hit-effect))
+    (need (> next pc))
+    (set prev pc)
+    (set pc next))
+  result)
+
+(defn plan [d]
+  (try (analyze d) ([_] nil)))
+
+(defn- operand [[kind index]]
+  (case kind
+    :int (string "((double)" index ")")
+    :hit "bender_unwrap_number(nxold_)"
+    :arg (string "bender_unwrap_number(nxargs_[" index "])")))
+
+(defn- declarations [out prefix sites]
+  (out fp/fp-order)
+  (out "#include <string.h>\n#include <stdio.h>")
+  (out signed/support)
+  (out "#ifdef BENDER_WPO_TABLE_HIT_PROBE")
+  (each pc (sort (keys sites))
+    (def counter (string prefix pc))
+    (out "static BENDER_THREAD_LOCAL unsigned long long " counter ";")
+    (out "static void __attribute__((destructor)) " counter "_report(void) {")
+    (out "  if (" counter ") fprintf(stderr, \"wpo-table-hit commits=%llu\\n\", " counter "); }"))
+  (out "#endif"))
+
+(defn- emit [out prefix pc dst info]
+  (def {:argc argc :table t :key k :return result :arithmetic arith :rep rep} info)
+  (def {:lhs lhs :rhs rhs :op op} arith)
+  (out "#if defined(NX_POLL_CACHED_) && defined(BENDER_NANBOX_64) && defined(__GNUC__) && (defined(__aarch64__) || defined(__x86_64__)) && !defined(_MSC_VER)")
+  # The generated unit and runtime archive can have independent hooks.
+  (out "#if !defined(BENDER_NATIVE_RETIRE_CENSUS) && !defined(BENDER_NATIVE_COMMIT_PROBE) && !defined(BENDER_NATIVE_RETIRE_HOOK)")
+  (out "  if (nxargc_ == " (string argc) ") { /* WPO table hit region */")
+  (out "    const Bender *nxargs_ = f->data + f->stackstart;")
+  (out "    Bender nxtable_ = nxargs_[" (string t) "], nxkey_ = nxargs_[" (string k) "], nxold_;")
+  (out "    BenderKV *nxhit_ = NULL; uintptr_t nxsp_; int32_t nxi_;")
+  (out "#if defined(__aarch64__)\n    __asm__ volatile(\"mov %0, sp\" : \"=r\"(nxsp_));")
+  (out "#else\n    __asm__ volatile(\"mov %%rsp, %0\" : \"=r\"(nxsp_));\n#endif")
+  (out "    if (bender_native_poll_room(1) &&")
+  (out "        bender_native_array_write_ok(f, nxcallee_, nf_code_" (string rep) "(), nxargc_, nxsp_) &&")
+  (out "        bender_native_table_get_reuse(nxtable_, nxkey_, &nxold_, &nxhit_) && nxhit_ &&")
+  (each arg [lhs rhs]
+    (when (= :arg (arg 0))
+      (out "        nx_i32_decode(nxargs_[" (string (arg 1)) "].u64, &nxi_) &&")))
+  (out "        nx_i32_decode(nxold_.u64, &nxi_)) {")
+  # At most two signed i32 inputs: their sum or difference is exact in
+  # binary64. Use the ordered FP opcode to preserve cancellation to -0
+  # under downward rounding. There are no refusal points after the poll.
+  (out "      bender_native_poll_consume(1);")
+  (out "      Bender nxnew_ = bender_wrap_number(" (if (= op :add) "NXH_FADD" "NXH_FSUB")
+       "(" (operand lhs) ", " (operand rhs) "));")
+  (out "      bender_native_table_kv_set(bender_unwrap_table(nxtable_), nxhit_, nxkey_, nxnew_);")
+  (out "      s[" (string dst) "] = " (if (= :arg (result 0)) "nxtable_" "nxnew_") ";")
+  (out "      f->stacktop = f->stackstart;")
+  (out "#ifdef BENDER_WPO_TABLE_HIT_PROBE\n      ++" prefix (string pc) ";\n#endif")
+  (out "      goto L" (string (inc pc)) ";\n    }\n  }\n#endif\n#endif"))
+
+(defn prepare [id d calls defs reps light]
+  (def sites @{})
+  (def prefix (string "nx_table_hit_" id "_"))
+  (eachp [pc target] (or calls {})
+    (def rep (when (number? target) (get reps target)))
+    (when (and (number? rep) (get light rep) (< pc (dec (length (d :bytecode))))
+               (= 'call (get-in d [:bytecode pc 0])))
+      (when-let [hit (plan (get-in defs [rep :d]))]
+        (put sites pc (assoc hit :rep rep)))))
+  (unless (empty? sites)
+    {:declare (fn [out] (declarations out prefix sites))
+     :emit (fn [out pc dst] (when-let [site (sites pc)] (emit out prefix pc dst site)))}))

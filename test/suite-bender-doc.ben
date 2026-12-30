@@ -283,6 +283,7 @@
        ["stage1-state-75c3bee90.json" "bench/results/stage1-state-75c3bee90.json"]
        ["stage1-semantic-loops-5ab1ce4c5.csv" "bench/results/stage1-semantic-loops-5ab1ce4c5.csv"]
        ["wpo-panel-31b2bb9d1.csv" "bench/results/wpo-panel-31b2bb9d1.csv"]
+       ["wpo-panel-6a754c702.csv" "bench/results/wpo-panel-6a754c702.csv"]
        ["wpo-repeat-31b2bb9d1.json" "bench/results/wpo-repeat-31b2bb9d1.json"]
        ["wpo-feedback-06ed3d2be.json" "bench/results/wpo-feedback-06ed3d2be.json"]
        ["wpo-aot-loops-561871994.json" "bench/results/wpo-aot-loops-561871994.json"]
@@ -320,9 +321,33 @@
        ["wpo-array-transfer-ebf80055b.csv" "bench/results/wpo-array-transfer-ebf80055b.csv"]
        ["wpo-array-write-ebf80055b.csv" "bench/results/wpo-array-write-ebf80055b.csv"]
        ["wpo-array-i32-1dc1ecfe4.csv" "bench/results/wpo-array-i32-1dc1ecfe4.csv"]
+       ["wpo-array-i32-66d1cb817.csv" "bench/results/wpo-array-i32-66d1cb817.csv"]
+       ["wpo-shared-array-5df0eb39c.csv" "bench/results/wpo-shared-array-5df0eb39c.csv"]
+       ["wpo-array-math-0346b4a6d.csv" "bench/results/wpo-array-math-0346b4a6d.csv"]
+       ["wpo-result-i32-b69b266cf.csv" "bench/results/wpo-result-i32-b69b266cf.csv"]
+       ["wpo-array-dense-07cc90499.csv" "bench/results/wpo-array-dense-07cc90499.csv"]
+       ["wpo-result-f64-07cc90499.csv" "bench/results/wpo-result-f64-07cc90499.csv"]
+       ["wpo-full-write-a50f9664d.csv" "bench/results/wpo-full-write-a50f9664d.csv"]
+       ["wpo-full-write-61a70f58d.csv" "bench/results/wpo-full-write-61a70f58d.csv"]
+       ["wpo-i32-bounds-f9dd217f1.csv" "bench/results/wpo-i32-bounds-f9dd217f1.csv"]
+       ["wpo-i32-exact-bcc0557f0.csv" "bench/results/wpo-i32-exact-bcc0557f0.csv"]
+       ["wpo-i32-exact-5bce92023.csv" "bench/results/wpo-i32-exact-5bce92023.csv"]
+       ["wpo-i32-entry-fda3dbe4e.csv" "bench/results/wpo-i32-entry-fda3dbe4e.csv"]
+       ["wpo-i32-entry-a29dcf921.csv" "bench/results/wpo-i32-entry-a29dcf921.csv"]
+       ["wpo-i32-forward-30c672d8a.csv" "bench/results/wpo-i32-forward-30c672d8a.csv"]
+       ["wpo-writer-controls-30c672d8a.csv" "bench/results/wpo-writer-controls-30c672d8a.csv"]
+       ["wpo-table-hit-ca84c0633.csv" "bench/results/wpo-table-hit-ca84c0633.csv"]
+       ["wpo-table-hit-fad5b6233.csv" "bench/results/wpo-table-hit-fad5b6233.csv"]
+       ["wpo-machine-captures-75b671174.csv" "bench/results/wpo-machine-captures-75b671174.csv"]
+       ["wpo-machine-captures-fad5b6233.csv" "bench/results/wpo-machine-captures-fad5b6233.csv"]
+       ["wpo-game-8062a53f6.csv" "bench/results/wpo-game-8062a53f6.csv"]
+       ["wpo-registers-8062a53f6.csv" "bench/results/wpo-registers-8062a53f6.csv"]
+       ["wpo-loop-numbers-05d795ddf.csv" "bench/results/wpo-loop-numbers-05d795ddf.csv"]
+       ["wpo-loop-strips-2a0beccff.csv" "bench/results/wpo-loop-strips-2a0beccff.csv"]
        ["wpo-loop-length-ebf80055b.csv" "bench/results/wpo-loop-length-ebf80055b.csv"]
        ["wpo-array-reuse-51eb08990.csv" "bench/results/wpo-array-reuse-51eb08990.csv"]
        ["wpo-range-decode-6649c8d50.csv" "bench/results/wpo-range-decode-6649c8d50.csv"]
+       ["wpo-spectral-65cefcb0e.csv" "bench/results/wpo-spectral-65cefcb0e.csv"]
        ["wpo-names-e96d7a343.csv" "bench/results/wpo-names-e96d7a343.csv"]
        ["wpo-name-layouts-bfd95e9c4.csv" "bench/results/wpo-name-layouts-bfd95e9c4.csv"]
        ["wpo-admission-745abeba4.csv" "bench/results/wpo-admission-745abeba4.csv"]
@@ -362,6 +387,7 @@
               "href=\"stage1-state-75c3bee90.json\"" "834.15"
               "href=\"stage1-semantic-loops-5ab1ce4c5.csv\"" "4.46"
               "href=\"wpo-panel-31b2bb9d1.csv\"" "href=\"wpo-repeat-31b2bb9d1.json\""
+              "href=\"wpo-panel-6a754c702.csv\"" "id=\"serial-panel-at-6a754c702\"" "1,342.25"
               "href=\"wpo-feedback-06ed3d2be.json\"" "href=\"wpo-machine-a139dc9ef.csv\""
               "id=\"stage-1-linked-aot-loops\"" "href=\"wpo-aot-loops-561871994.json\""
               "id=\"physical-aarch64-and-nan-chaining-follow-up\""
@@ -369,6 +395,10 @@
               "id=\"optimized-physical-aarch64-follow-up\"" "href=\"wpo-aot-fast-24819837c.json\""
               "id=\"machine-strips-and-helpers-on-applications\"" "href=\"wpo-machine-strips-1ba4f6a5d.json\""
               "href=\"wpo-machine-large-a3d67422b.json\"" "2,359,296"
+              "id=\"guarded-loop-arithmetic-at-05d795ddf\"" "href=\"wpo-loop-numbers-05d795ddf.csv\""
+              "zero attempts with ordinary" "800,400" "50.999"
+              "id=\"guarded-arithmetic-inside-raw-loop-strips-at-2a0beccff\""
+              "href=\"wpo-loop-strips-2a0beccff.csv\"" "87,000,030" "30,030" "24,199" "54.762"
               "href=\"wpo-spec-11436494b.csv\"" "id=\"spec-and-vector-layouts\""
               "href=\"wpo-storage-18a9db162.csv\"" "id=\"guarded-vector-reads-and-table-updates\"" "21,991"
               "href=\"wpo-results-66680aa1b.csv\"" "id=\"guarded-return-predictions\"" "200,001"
@@ -400,9 +430,31 @@
               "href=\"wpo-array-transfer-ebf80055b.csv\"" "600.348"
               "href=\"wpo-array-write-ebf80055b.csv\"" "719.684"
               "id=\"checked-integer-array-writes\"" "href=\"wpo-array-i32-1dc1ecfe4.csv\"" "535.759"
+              "href=\"wpo-array-i32-66d1cb817.csv\"" "517.381"
+              "id=\"shared-array-storage\"" "href=\"wpo-shared-array-5df0eb39c.csv\"" "567.837" "777.600"
+              "id=\"guarded-calls-and-caller-results\"" "href=\"wpo-array-math-0346b4a6d.csv\"" "4,058.987"
+              "href=\"wpo-result-i32-b69b266cf.csv\"" "641.934"
+              "href=\"wpo-array-dense-07cc90499.csv\"" "1,730.233"
+              "href=\"wpo-result-f64-07cc90499.csv\"" "738.576"
+              "href=\"wpo-full-write-a50f9664d.csv\"" "436.337"
+              "href=\"wpo-full-write-61a70f58d.csv\"" "436.977"
+              "href=\"wpo-i32-bounds-f9dd217f1.csv\"" "432.198" "435.453"
+              "href=\"wpo-i32-exact-bcc0557f0.csv\"" "435.529" "426.473"
+              "href=\"wpo-i32-exact-5bce92023.csv\"" "431.413" "426.682"
+              "href=\"wpo-i32-entry-fda3dbe4e.csv\"" "420.198" "389.469"
+              "href=\"wpo-i32-entry-a29dcf921.csv\"" "424.564" "387.064"
+              "href=\"wpo-i32-forward-30c672d8a.csv\"" "408.040" "409.787"
+              "href=\"wpo-writer-controls-30c672d8a.csv\"" "33.054" "35.616"
+              "href=\"wpo-table-hit-ca84c0633.csv\"" "1,248.634" "13,717,516"
+              "href=\"wpo-table-hit-fad5b6233.csv\"" "1,250.070"
+              "href=\"wpo-machine-captures-75b671174.csv\"" "698.813"
+              "href=\"wpo-machine-captures-fad5b6233.csv\"" "710.174"
+              "href=\"wpo-game-8062a53f6.csv\"" "1,253.676" "1,507.280"
+              "href=\"wpo-registers-8062a53f6.csv\"" "606.406" "577.033"
               "id=\"read-only-array-length-loops\"" "href=\"wpo-loop-length-ebf80055b.csv\"" "9.8025"
               "href=\"wpo-array-reuse-51eb08990.csv\"" "id=\"reusing-ordinary-array-reads\"" "760.716"
               "href=\"wpo-range-decode-6649c8d50.csv\"" "686.547" "591.896"
+              "href=\"wpo-spectral-65cefcb0e.csv\"" "1,360.980" "1,485.059"
               "href=\"wpo-names-e96d7a343.csv\"" "id=\"named-argument-and-result-predictions\"" "2,000,001"
               "href=\"wpo-name-layouts-bfd95e9c4.csv\"" "id=\"layout-selection-with-named-predictions\"" "10.39"
               "href=\"wpo-admission-745abeba4.csv\"" "id=\"filtering-unsupported-jit-loops\"" "440.73"

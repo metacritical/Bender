@@ -43,16 +43,44 @@
   (end-suite)
   (os/exit 0))
 
-(defn build [opts]
-  (os/execute ["./build/bender" "--aot" source "--native" #@opts "-o" binary] :e env))
-(assert (= 0 (build ["--pgo" "42"])) "first workload")
+(def arm-linux? (and (= :linux (os/which)) (= :arm (os/arch))))
+# QEMU's -L only configures the process it launches. Pass the same
+# loader prefix through the environment so binfmt can also start the
+# CLI, its PGO collector, and each generated candidate.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(when arm-linux?
+  (def subrun (filter next (string/split " " (os/getenv "SUBRUN" ""))))
+  (def runner (last (string/split "/" (get subrun 0 ""))))
+  (when (has-value? ["qemu-arm" "qemu-arm-static"] runner)
+    (when-let [ld-option (index-of "-L" subrun)
+               sysroot (get subrun (+ ld-option 1))]
+      (put env "QEMU_LD_PREFIX" sysroot))))
+
+# Match the runtime's link dependency on 32-bit Linux ARM.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(def link-args (if arm-linux? ["--ldflags" "-latomic"] []))
+(defn build [opts &opt output child-env]
+  (os/execute ["./build/bender" "--aot" source "--native" #@link-args #@opts
+               "-o" (or output binary)] :e (or child-env env)))
+(def first-exit (build ["--pgo" "42"]))
+(unless (assert (= 0 first-exit) (string "first workload exit status: " first-exit))
+  (os/exit 1))
 (def dir (string cache "/bender/pgo"))
 (def first-meta-path (string dir "/app.meta"))
+(unless (assert (= :file (os/stat first-meta-path :mode)) "first workload publishes app.meta")
+  (os/exit 1))
 (def first-meta (string (slurp first-meta-path)))
-(def first-record ((get (parse first-meta) :workloads) 0))
+(def first-evidence (parse first-meta))
+(def first-records (get first-evidence :workloads))
+(def first-record (get first-records 0))
+(unless (assert (and (= 3 (get first-evidence :version))
+                     (= 1 (length first-records))
+                     (= "42" (get first-record :args)))
+                "fresh v3 manifest records exactly the first workload")
+  (os/exit 1))
 (def original-oracle (string (slurp (get first-record :oracle))))
 (def first-profile (string (slurp (get first-record :profile))))
-(def first-aggregate (string (slurp (get (parse first-meta) :aggregate))))
+(def first-aggregate (string (slurp (get first-evidence :aggregate))))
 (def first-binary (string (slurp binary)))
 (spit (get first-record :oracle) "intentionally altered prior oracle\n")
 (def altered-oracle (string (slurp (get first-record :oracle))))
@@ -112,8 +140,7 @@
 (def raw-before (string (slurp (get (repeated 0) :profile))))
 (def oracle-before (string (slurp (get (repeated 0) :oracle))))
 (def fault-env (merge @{} env {"BENDER_PGO_FAIL_BEFORE_MANIFEST" "1"}))
-(assert (not= 0 (os/execute ["./build/bender" "--aot" source "--native" "--pgo" "42"
-                            "-o" binary] :e fault-env)) "pre-publish fault blocks install")
+(assert (not= 0 (build ["--pgo" "42"] binary fault-env)) "pre-publish fault blocks install")
 (assert (= manifest-before (string (slurp (string dir "/app.meta"))))
         "pre-publish fault leaves previous manifest unchanged")
 (assert (= raw-before (string (slurp (get (repeated 0) :profile))))
@@ -136,14 +163,12 @@
 (spit input-b "second\nbytes")
 (spit source "(print 42)\n")
 (defn stdin-build [path]
-  (os/execute ["./build/bender" "--aot" source "--native" "--pgo" ""
-               "--pgo-stdin" path "-o" other] :e env))
+  (build ["--pgo" "" "--pgo-stdin" path] other))
 (assert (= 0 (stdin-build input-a)) "first stdin workload")
 (assert (= 0 (stdin-build input-b)) "second stdin workload")
 (def inputs (get (parse (slurp (string dir "/stdin-app.meta"))) :workloads))
 (assert (= 2 (length inputs)) "same argv with different stdin bytes stays distinct")
 (assert (not= (get (inputs 0) :stdin-bytes) (get (inputs 1) :stdin-bytes))
         "stdin bytes retained independently")
-(assert (= 0 (os/execute ["./build/bender" "--aot" source "--native" "--release"
-                          "-o" other] :e env)) "both stdin workloads replay")
+(assert (= 0 (build ["--release"] other)) "both stdin workloads replay")
 (end-suite)

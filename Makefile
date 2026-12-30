@@ -99,8 +99,10 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/native-known-lexical.ben \
 	tools/callgraph-timing.ben \
 	tools/native-unboxed-calls.ben tools/native-unboxed-leaf.ben tools/native-unboxed-chain.ben \
-	tools/native-unboxed-length.ben tools/native-unboxed-length-cfg.ben \
+	tools/native-unboxed-length.ben tools/native-unboxed-length-cfg.ben tools/native-unboxed-forward.ben \
+	tools/native-unboxed-dense.ben \
 	tools/native-unboxed-length-write.ben tools/native-unboxed-length-i32.ben \
+	tools/native-unboxed-full-write.ben \
 	tools/native-aggregate-proof.ben tools/native-aggregate-scalar.ben \
 	tools/native-private-recursive.ben tools/bytecode-private-recursive-verify.ben \
 	tools/native-mutual-recursive.ben tools/native-mutual-recursive-emit.ben \
@@ -109,15 +111,16 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/bender-doc.ben tools/doc-extract.ben tools/doc-libraries.ben tools/doc-benchmarks.ben tools/doc-markdown.ben tools/doc-html.ben tools/doc-search.ben tools/doc-assets.ben \
 	tools/doc-examples.ben tools/doc-highlight.ben tools/doc-mascot.ben tools/doc-theme.ben tools/doc-theme-pages.ben tools/doc-bend.ben tools/doc-chrome.ben tools/doc-home.ben \
 	tools/linalg-native-gen.ben tools/linalg-native-roots.ben \
-	tools/loop-executor-table-reuse.ben \
+	tools/loop-executor-table-reuse.ben tools/native-table-hit.ben \
 	tools/loop-executor-jit-copy.ben \
 	tools/loop-executor-array-transfer.ben \
 	tools/native-tvec-loop.ben tools/native-tvec-decode.ben tools/native-tvec-cfg.ben tools/native-tvec-resident.ben tools/native-scalar-strip.ben \
 	tools/bytecode-compat.ben tools/bytecode-types.ben tools/bytecode-type-verify.ben tools/bytecode-range-verify.ben tools/bytecode-write-tags.ben tools/bytecode-private-call-verify.ben tools/native-private-call.ben tools/native-numeric-loop.ben tools/native-scalar-loop.ben tools/native-tuple-read.ben tools/native-tuple-dot.ben \
-	tools/native-captured-state-leaf.ben tools/native-captured-state-production.ben tools/loop-executor.ben tools/loop-executor-call.ben tools/native-call-edge.ben tools/native-gen.ben tools/native-gen-select.ben tools/native-gen-self.ben tools/native-gen-alloc.ben tools/native-gen-record.ben tools/native-record-bindings.ben tools/native-record-sst.ben tools/native-record-facts.ben tools/native-gen-exit.ben tools/native-gen-frame.ben tools/native-gen-ops.ben tools/loop-executor-shift.ben tools/loop-executor-tvec.ben tools/loop-executor-record.ben tools/native-pc0-entry.ben tools/native-known-call.ben tools/native-main-select.ben tools/native-main-region.ben tools/native-mandel-region.ben tools/native-region-proof.ben tools/native-region-core.ben tools/native-region-loop.ben tools/native-region-accumulate.ben tools/native-region-emit.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben tools/aot-same-file-macros.ben tools/aot-same-file-macros-gate.ben \
+	tools/native-captured-state-leaf.ben tools/native-captured-state-production.ben tools/loop-executor.ben tools/loop-executor-call.ben tools/native-call-edge.ben tools/native-gen.ben tools/native-gen-select.ben tools/native-gen-self.ben tools/native-gen-alloc.ben tools/native-private-rec.ben tools/native-private-i32-region.ben tools/native-gen-record.ben tools/native-record-bindings.ben tools/native-record-sst.ben tools/native-record-facts.ben tools/native-gen-exit.ben tools/native-gen-frame.ben tools/native-gen-ops.ben tools/loop-executor-shift.ben tools/loop-executor-tvec.ben tools/loop-executor-record.ben tools/native-pc0-entry.ben tools/native-known-call.ben tools/native-main-select.ben tools/native-main-region.ben tools/native-mandel-region.ben tools/native-region-proof.ben tools/native-region-core.ben tools/native-region-loop.ben tools/native-region-accumulate.ben tools/native-region-emit.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben tools/aot-same-file-macros.ben tools/aot-same-file-macros-gate.ben \
 	tools/loop-executor-plan.ben tools/native-entry-admit.ben tools/native-exact-divide.ben tools/native-helper.ben tools/native-helper-body.ben tools/profile-divergence.ben tools/work-profile-template.c tools/jit-executor-unit.ben \
 	tools/native-loop-strip.ben tools/native-loop-strip-plan.ben tools/native-loop-strip-array.ben \
 	tools/native-loop-strip-call.ben tools/native-loop-strip-call-emit.ben tools/native-loop-strip-nest.ben tools/native-loop-strip-bounds.ben tools/native-loop-strip-recv.ben \
+	tools/native-loop-strip-private.ben tools/native-loop-strip-private-emit.ben \
 	tools/native-format-fusion.ben tools/native-tvec-bounds.ben \
 	tools/native-loop-strip-typed.ben tools/native-loop-strip-index.ben tools/native-loop-strip-variants.ben \
 	tools/native-loop-strip-reuse.ben tools/native-loop-strip-array-reuse.ben tools/native-loop-strip-induction.ben \
@@ -425,6 +428,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/compile_numeric.c \
 				   src/core/compile_ssa.c \
 				   src/core/compile_ssa_flow.c \
+				   src/core/compile_ssa_cells.c \
 				   src/core/compile_selftail.c \
 				   src/core/compile_value.c \
 				   src/core/corelib.c \
@@ -1121,6 +1125,14 @@ test-loader-compile-gc: $(BENDER_STATIC_LIBRARY) build/bender.h
 		test/c/test-loader-compile-gc.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-loader-compile-gc
 	BENDER_LANES=0 $(RUN) ./build/test-loader-compile-gc
 
+# Run with `make test-bytecode-comparator`; uses the standard C toolchain
+# and an assembler-enabled static runtime. Also covered by `make test`.
+.PHONY: test-bytecode-comparator
+test-bytecode-comparator: $(BENDER_STATIC_LIBRARY) build/bender.h
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG $(LDFLAGS) \
+		test/c/test-bytecode-comparator.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-bytecode-comparator
+	BENDER_LANES=0 $(RUN) ./build/test-bytecode-comparator
+
 # AI-authored locale and snprintf boundary contract (POSIX locale APIs).
 .PHONY: test-number-locale
 test-number-locale: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)
@@ -1727,6 +1739,7 @@ test-run-vm-inline: $(BENDER_TARGET)
 test-parallel-group: test-gc-young-pages test-gc-gen-barrier test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-defensive-runtime test-array-ensure $(TEST_SLOW_LOGS) test-abstract-head-audit test-abstract-discriminator test-record-gc test-record-gc-mutant test-record-native test-record-fast test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_PARALLEL_LOGS) $(TEST_EXAMPLE_LOGS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-run-vm-inline test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 test-parallel-group: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-general-step1 test-native-loop-nests test-native-int-ranges test-native-strip-reach test-aot-same-file-macros $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-aot-clj
 test-parallel-group: test-feature-headers
+test-parallel-group: test-bytecode-comparator
 
 .PHONY: test-feature-headers
 test-feature-headers:
@@ -1815,11 +1828,11 @@ test-profiled: $(BENDER_TARGET) $(TEST_SCRIPTS)
 # AI-authored: generated executor code (the runtime's linalg executors and a
 # --native image) must not depend on which GCC-compatible compiler builds it;
 # a defined(__clang__) guard once compiled the loop strips out under GCC
-# silently. Static (preprocessor) check, runs with any $(HOSTCC).
+# silently. Use $(HOSTCC) to probe the target and $(RUN) for fixture C emission.
 .PHONY: test-native-compiler-parity
 test-native-compiler-parity: $(BENDER_TARGET) build/c/bender.c build/bender.h
-	@test -z '$(RUN)' || { echo 'test-native-compiler-parity does not support cross-RUN' >&2; exit 1; }
-	@CC='$(HOSTCC)' BENDER_PARITY_CFLAGS='$(BUILD_CFLAGS)' sh test/native-compiler-parity.sh
+	@CC='$(HOSTCC)' BENDER_PARITY_CFLAGS='$(BUILD_CFLAGS)' \
+	 sh test/native-compiler-parity.sh $(RUN) ./$(BENDER_TARGET)
 
 # Build-mode transitions run in a disposable source tree, independent of the
 # caller's build products and safe alongside other suite processes.
@@ -2255,6 +2268,13 @@ test-aot-same-file-macros: $(NATIVE_TEST_RUNTIME)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 NATIVE_RUNTIME='$(NATIVE_RUNTIME)' CC='$(HOSTCC)' sh test/suite-aot-same-file-macros.sh
 include tools/wpo/targets.mk
+
+# Reproduce the historical Game comparison using only tracked CSVs and Python 3.10+.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+.PHONY: bench-wpo-spinel-progress
+bench-wpo-spinel-progress:
+	@$(PYTHON) -B bench/wpo_spinel_progress.py $(ARGS)
+
 # AI-authored AOT parity gate for the Clojure-style library: interpreter,
 # --aot and --aot --native print the same (test/fixtures/aot-clj).
 .PHONY: test-aot-clj

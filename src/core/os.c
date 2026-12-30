@@ -485,8 +485,9 @@ static BenderBuffer *os_exec_escape(BenderView args) {
         }
     found:
 
-        /* Check if needs escape */
-        if (*first_spec == '\0') {
+        /* An empty argument needs a pair of quotes to keep its argv slot.
+         * AI-authored by OpenAI GPT-6.3 Astra. */
+        if (*arg && *first_spec == '\0') {
             /* No escape needed */
             bender_buffer_push_cstring(b, arg);
         } else {

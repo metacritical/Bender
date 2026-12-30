@@ -165,12 +165,15 @@ BENDERC_PRIVATE int destructure(BenderCompiler *c,
                     break;
                 }
 
+                int32_t pc;
                 if (i < 0x100) {
-                    benderc_emit_ssu(c, JOP_GET_INDEX, nextright, right, (uint8_t) i, 1);
+                    pc = benderc_emit_ssu(c, JOP_GET_INDEX, nextright, right, (uint8_t) i, 1);
                 } else {
                     BenderSlot k = benderc_cslot(bender_wrap_integer(i));
-                    benderc_emit_sss(c, JOP_IN, nextright, right, k, 1);
+                    pc = benderc_emit_sss(c, JOP_IN, nextright, right, k, 1);
                 }
+                if (c->ssa_sink)
+                    nextright.ssa_value = benderc_ssa_destructure_index(c, right, i, pc);
                 c->recursion_guard--;
                 if (destructure(c, subval, nextright, leaf, attr))
                     benderc_freeslot(c, nextright);

@@ -60,6 +60,8 @@ macOS archives and checksums. For third-party taps or package managers, see
 ## Try it from a checkout
 
 Use **Stage 1** (`build/bender`) for everyday development and release builds.
+The [Stage 1 recommendation update](docs/internals/wpo-stage1-recommendation.md)
+summarizes measured gains, regressions and which experiments remain opt-in.
 With `--wpo`, eligible calls can keep intermediate arithmetic in doubles,
 and small local arrays can avoid allocation across forward branches,
 including writes through local aliases.
@@ -141,8 +143,50 @@ slowed it from 612.818 to 719.684 ms (0/8 wins). The
 fell from 20.3235 to 9.8025 ms, but the compiler emitted no read-only
 loop sites in the 14 applications checked. All three passes are opt-in.
 In a separate [checked integer comparison](docs/benchmarks.md#checked-integer-array-writes),
-Fannkuch 10 took 535.759 ms against 621.830 ms for WPO and 171.141 ms
-for C. The integer helper lost time on the smaller size-7 input.
+Fannkuch 10 fell from 621.830 to 535.759 ms. A clean repeat fell from
+601.442 to 517.381 ms (8/8 wins), versus 161.793 ms for C. The two
+runs disagreed on the smaller size-7 input.
+In a separate [shared array storage test](docs/benchmarks.md#shared-array-storage),
+the compiler checked semantic receiver information against bytecode.
+Fannkuch 10 took 646.091 ms with WPO, 777.600 ms with binary64 and
+567.837 ms with checked integers. Only Fannkuch used the new helper
+among 14 applications. Both storage options remain experimental.
+Later [linked call experiments](docs/benchmarks.md#guarded-calls-and-caller-results)
+also reached N-body. Updating six arrays through a guarded helper took
+4,058.99 ms versus 811.36 ms for ordinary WPO. Extending the signed
+Fannkuch helper into its caller took 641.93 ms versus 627.94 ms with
+the helper alone. Both extensions stay off by default.
+In a follow-up, dense binary64 storage cut the six-array helper's
+N-body time from 4,038.79 to 1,730.23 ms. Ordinary WPO still won all
+eight comparisons at five million steps, with a median of 770.30 ms.
+
+On Fannkuch 10, proving that a loop [initializes every array element](docs/benchmarks.md#complete-array-initialization)
+cut the signed helper's whole-program time from 554.33 to 436.34 ms.
+Ordinary WPO took 634.25 ms and C took 176.52 ms. The optimization
+remains opt-in. Size 7 showed no consistent improvement.
+
+On K-nucleotide (FASTA 400,000), a [guarded table update](docs/benchmarks.md#guarded-updates-on-existing-string-keys)
+cut whole-process time from 1,846.15 to 1,248.63 ms on macOS ARM64.
+It won all eight paired runs, while C took 215.26 ms. The new path
+remains opt-in and keeps the original string keys and collection points.
+A clean repeat took 1,250.07 ms versus 1,831.27 ms for ordinary WPO.
+
+For [Mandelbrot at size 1,600](docs/benchmarks.md#captured-machine-frames),
+ordinary WPO took 255.50 ms. With its usual inline helper disabled,
+the boxed control took 336.73 ms, the portable captured frame 409.72 ms
+and the ARM64 frame 710.17 ms. The inline helper keeps priority.
+
+Across [nine Game inputs](docs/benchmarks.md#one-policy-across-nine-game-inputs),
+one experimental policy reduced the geometric mean of elapsed time by
+8.44% versus ordinary WPO. Fannkuch and K-nucleotide won all eight
+pairs each. Spectral norm lost all eight and ran 9.21% slower. With
+[only integer bounds decoding changed](docs/benchmarks.md#spectral-norm-with-only-the-decoder-changed),
+it ran 9.12% slower and lost all 12 follow-up pairs. The
+experiment still took 2.29 times C time. It stays opt-in.
+Separately, [reusing ARM64 argument registers](docs/benchmarks.md#arm64-argument-registers)
+cut the captured Mandelbrot frame from 714.07 to 606.41 ms at size
+1,600. Ordinary WPO took 252.32 ms.
+
 On a smaller input (Fannkuch 9), the opt-in ARM64
 [array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
 cut VM time from 410.06 to 383.34 ms. Profile seeding took 382.71 ms.
@@ -334,6 +378,15 @@ callback polling and 2.74 ms with direct interrupt checks.
 These [standalone backends](docs/compiler.md#trying-ssa-on-a-standalone-function)
 remain opt-in. The results do not change the application benchmark scores.
 
+### Stage 1 Native and WPO · 30 December 2026
+
+In the AI-run [28-workload panel](docs/benchmarks.md#serial-panel-at-6a754c702),
+19 medians fell, eight rose and one tied. WPO reduced geometric-mean
+elapsed time by 2.34% relative to Native. It took 2.36 times as long
+as C across the same rows. All 11 extended workloads improved; 53 of
+90 Benchmarks Game blocks had load warnings. The panel excludes the
+separate checked integer experiment.
+
 ### Stage 1 profile feedback · 29 December 2026
 
 In an [AI-run held-out comparison](docs/benchmarks.md#stage-1-profile-feedback)
@@ -481,6 +534,12 @@ and **575,829,200** Mandelbrot helper arithmetic events with **2,359,296**
 successful helper returns. The unscored comparison did not establish a
 repeatable speedup.
 [Results and rerun instructions](docs/benchmarks.md#machine-strips-and-helpers-on-applications).
+
+**Guarded loop arithmetic:** In the AI-run `05d795ddf` comparison, Fannkuch
+executed its guarded span at the check input. N-body and spectral norm
+recorded zero span attempts with ordinary loop strips enabled and executed
+spans in separate boxed controls. None had a lower median with loop numbers
+enabled. [Full results and offline verification](docs/benchmarks.md#guarded-loop-arithmetic-at-05d795ddf).
 
 **Stage 1 FASTA:** In an AI-run ARM64 qualification at `75c3bee90`
 (N=700,000), WPO reduced paired elapsed time by 8.3% versus native

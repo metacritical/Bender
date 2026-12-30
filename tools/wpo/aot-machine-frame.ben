@@ -6,6 +6,7 @@
 (import ./aot-machine-arm64 :as arm)
 (def- join-module (string (module/expand-path "aot-join-frame.ben" ":cur:/:all:")))
 (def- pair-count-module (string (module/expand-path "aot-pair-count.ben" ":cur:/:all:")))
+(def- capture-module (string (module/expand-path "aot-machine-captures.ben" ":cur:/:all:")))
 
 (def enabled ``
 #include <float.h>
@@ -77,7 +78,12 @@
   (out "static int nx_machine_" id "(BenderFiber *f, BenderFuncDef *d, Bender *s, int32_t *edges) {")
   (out emitter/frame-fp)
   (out "    const BenderNativeCode *expected = &nx_" id "_code;")
-  (out frame-guards)
+  (if (plan :capture-guards)
+    (do
+      (out (string/replace "d->environments_length ||"
+                           (string "d->environments_length != " (plan :environments) " ||") frame-guards))
+      (out ((module/value (require capture-module) 'guard) plan)))
+    (out frame-guards))
   (out (planner/constant-guard plan))
   (out "    fenv_t saved; if (fegetenv(&saved)) return 0;")
   (out "    " (get body :run-type "MachineRun") " run = {0};")
@@ -111,11 +117,14 @@
   (out "}\n#endif")
   (string text))
 
-(defn- emit [id info observed out site]
+(defn- emit [id info observed capture-candidate out site]
   (def d (info :d))
   (def [pc slot] (return-site (d :bytecode)))
   (def resumable (= "1" (os/getenv "BENDER_WPO_AOT_RECOVERY")))
-  (def plan (planner/plan (info :semantic-ssa) d observed resumable))
+  (def plan
+    (if capture-candidate
+      ((module/value (require capture-module) 'plan) info resumable)
+      (planner/plan (info :semantic-ssa) d observed resumable)))
   (unless (plan :ok) (error (plan :reason)))
   (def body (emitter/frame-body (plan :lowered) id (plan :resume)))
   (def portable (adapter id body slot plan))
@@ -148,28 +157,34 @@
     "}\n#endif"))
   (print "wpo-machine-frame " id " " (info :name) " return=" pc
          " polls=" (length (plan :polls)) " weighted=" (get-in plan [:selection :weighted-sites] 0))
-  (out helper)
+  (out helper (plan :capture-guards))
   hook)
 
 (defn prepare [id info observed]
-  (fn [out site]
-    (try
-      (do
-        # Keep the optional module and gensym-producing macros off the default path.
-        (def pair-count
-          (if (= "1" (os/getenv "BENDER_WPO_PAIR_COUNT"))
-            (if (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE"))
-              (if (= 1 (length (get-in info [:semantic-ssa :blocks] [])))
-                (if (some (fn [row] (= :pair (row :op))) (get-in info [:semantic-ssa :values] []))
-                  ((module/value (require pair-count-module) 'emit) id info out site))))))
-        (if pair-count
-          pair-count
-          (if (and (= "1" (os/getenv "BENDER_WPO_PAIR_JOINS"))
-                   (= 4 (length (get-in info [:semantic-ssa :blocks] [])))
-                   (some (fn [row] (= :pair (row :op))) (get-in info [:semantic-ssa :values] [])))
-            ((module/value (require join-module) 'emit) id info out site)
-            (emit id info observed out site))))
-      ([reason]
-        (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
-          (eprint "wpo-machine-refused " id " " (info :name) " " reason))
-        nil))))
+  (def capture-candidate (if (info :semantic-unit) (not (empty? (get-in info [:d :environments])))))
+  (fn [site &opt captures-only]
+    (if (if captures-only capture-candidate true)
+      (try
+        (do
+          (var adapter nil)
+          (defn out [helper &opt guards] (set adapter {:helper helper :capture-guards guards}))
+          # Keep the optional module and gensym-producing macros off the default path.
+          (def pair-count
+            (if (= "1" (os/getenv "BENDER_WPO_PAIR_COUNT"))
+              (if (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE"))
+                (if (= 1 (length (get-in info [:semantic-ssa :blocks] [])))
+                  (if (some (fn [row] (= :pair (row :op))) (get-in info [:semantic-ssa :values] []))
+                    ((module/value (require pair-count-module) 'emit) id info out site))))))
+          (def hook
+            (if pair-count
+              pair-count
+              (if (and (= "1" (os/getenv "BENDER_WPO_PAIR_JOINS"))
+                       (= 4 (length (get-in info [:semantic-ssa :blocks] [])))
+                       (some (fn [row] (= :pair (row :op))) (get-in info [:semantic-ssa :values] [])))
+                ((module/value (require join-module) 'emit) id info out site)
+                (emit id info observed capture-candidate out site))))
+          (if hook (assoc adapter :hook hook)))
+        ([reason]
+          (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
+            (eprint "wpo-machine-refused " id " " (info :name) " " reason))
+          nil)))))

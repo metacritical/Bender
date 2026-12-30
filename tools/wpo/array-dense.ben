@@ -1,0 +1,72 @@
+# Choose exact integer components inside a binary64 loop. The storage
+# contract below is private to the guarded call. AI-authored by OpenAI GPT-6.3 Astra.
+(defn- integers [plan]
+  (def rows (plan :rows))
+  (def flow (plan :flow))
+  (def values (flow :values))
+  (def links (map (fn [_] @[]) values))
+  (def seeds @{})
+  (def valid @{})
+  (defn join [a b]
+    (array/push (links a) b)
+    (array/push (links b) a))
+  # LDI seeds fit 16 signed bits. Every traversed backedge is counted
+  # before the copies. A path of at most 129 forward runs of 96 words,
+  # adding/subtracting at most 128 each time, stays within signed i32.
+  # In round-to-nearest, exact cancellation of these integers gives +0.
+  (when (> (length rows) 96) (error :dense-budget))
+  (each {:id id :kind kind :pc pc :inputs inputs} values
+    (when (= :number ((plan :storage) id))
+      (case kind
+        :phi
+        (do
+          (each input inputs (join id (input :value)))
+          (put valid id true))
+        :def
+        (let [{:op op :args args} (rows pc)]
+          (cond
+            (= 'ldi op)
+            (when (<= -32768 (args 1) 32767)
+              (put seeds id true)
+              (put valid id true))
+            (or (has-value? '[movn movf] op)
+                (and (has-value? '[addim subim] op) (<= -128 (args 2) 127)))
+            (do
+              (join id (get-in flow [:uses pc 0 :value]))
+              (put valid id true)))))))
+  # A phi and ALL its possible sources must have the same width. One
+  # unguarded entry, array read, or other unknown definition vetoes the
+  # entire component, including any cycles that depend on it.
+  (def seen @{})
+  (def result @{})
+  (each seed (keys seeds)
+    (unless (seen seed)
+      (def pending @[seed])
+      (def members @[])
+      (var exact true)
+      (while (not (empty? pending))
+        (def id (array/pop pending))
+        (unless (seen id)
+          (put seen id true)
+          (unless (valid id) (set exact false))
+          (array/push members id)
+          (each next-id (links id) (array/push pending next-id))))
+      (when exact (each id members (put result id true)))))
+  result)
+
+(defn select [plan]
+  (unless (and (plan :loop) (plan :array-sites) (not (plan :integer))) (break nil))
+  (def exact (integers plan))
+  (var accesses 0)
+  (var safe true)
+  (eachp [pc [operation _]] (plan :array-sites)
+    (unless (= operation :length)
+      (def row ((plan :rows) pc))
+      (++ accesses)
+      (unless (has-value? '[inim geti puti calli] (row :op))
+        (def id (get-in plan [:flow :uses pc 1 :value]))
+        (unless (exact id) (set safe false)))))
+  (unless (and safe (pos? accesses)) (break nil))
+  (def widths (array #@(plan :storage)))
+  (each id (keys exact) (put widths id :i32))
+  (assoc plan :dense true :storage (tuple #@widths)))

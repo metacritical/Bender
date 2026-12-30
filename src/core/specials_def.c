@@ -55,17 +55,22 @@ BENDERC_PRIVATE BenderSlot benderc_varset(BenderFopts opts, int32_t argn, const 
     if (bender_checktype(argv[0], BENDER_SYMBOL)) {
         /* Normal var - (set a 1) */
         const uint8_t *sym = bender_unwrap_symbol(argv[0]);
-        BenderSlot dest = benderc_resolve(opts.compiler, sym, BENDERC_WPO_WRITE);
+        BenderCellTarget target = {0};
+        BenderSlot dest = benderc_resolve_target(opts.compiler, sym, BENDERC_WPO_WRITE, &target);
         if (!(dest.flags & BENDER_SLOT_MUTABLE)) {
             benderc_cerror(opts.compiler, "cannot set constant");
             return benderc_cslot(bender_wrap_nil());
         }
         subopts.flags = BENDER_FOPTS_HINT;
         subopts.hint = dest;
+        /* The hinted RHS normally emits SETU itself. AI-authored by OpenAI GPT-6.3 Astra. */
+        int32_t start = bender_v_count(opts.compiler->buffer);
         BenderSlot ret = benderc_value(subopts, argv[1]);
         benderc_copy(opts.compiler, dest, ret);
         if (opts.compiler->ssa_sink)
-            ret.ssa_value = benderc_ssa_write(opts.compiler, dest.ssa_value, ret.ssa_value);
+            ret.ssa_value = target.binding
+                ? benderc_ssa_cell_store(opts, target, sym, dest, ret.ssa_value, start)
+                : benderc_ssa_write(opts.compiler, dest.ssa_value, ret.ssa_value);
         return ret;
     } else if (bender_checktype(argv[0], BENDER_TUPLE)) {
         if (opts.compiler->ssa_sink) benderc_ssa_refuse(opts.compiler, "special-form");
@@ -337,7 +342,13 @@ static int varleaf(
         uint32_t def_flags = 0;
         if (no_unused) def_flags |= BENDER_DEFFLAG_NO_UNUSED;
         if (no_shadow) def_flags |= BENDER_DEFFLAG_NO_SHADOWCHECK;
-        if (is_declare(reftab)) def_flags |= BENDER_DEFFLAG_DECLARED;
+        if (is_declare(reftab)) {
+            /* A later def fills this slot outside the ordinary SSA write
+             * hook. Refuse here while the declaration is unambiguous.
+             * AI-authored by OpenAI GPT-6.3 Astra. */
+            if (c->ssa_sink) benderc_ssa_refuse(c, "forward-declaration");
+            def_flags |= BENDER_DEFFLAG_DECLARED;
+        }
         return namelocal(c, sym, BENDER_SLOT_MUTABLE, s, def_flags);
     }
 }
@@ -366,7 +377,18 @@ static int benderc_def_can_coalesce(BenderCompiler *c, BenderFopts opts, Bender 
  * or the now-named slot, so that callers (do, upscope) never free it. */
 static BenderSlot benderc_bind_pair(BenderCompiler *c, BenderFopts opts, SlotHeadPair pair,
                                     int (*leaf)(BenderCompiler *, const uint8_t *, BenderSlot, BenderTable *),
-                                    BenderTable *attr, int32_t extra_flags) {
+                                    BenderTable *attr, int32_t extra_flags, int indexed_binding) {
+    if (c->ssa_sink && indexed_binding) {
+        /* Expanding an initializer can mutate a shared pattern, including
+         * a nested leaf with no names. Recheck the actual pending pair
+         * before emitting any of its lookups. AI-authored by OpenAI GPT-6.3 Astra. */
+        benderc_ssa_check_binding_pattern(c, pair.lhs);
+        /* The literal fast path compiles every selected RHS before any leaf
+         * names its slot. Check the version at consumption, not compilation.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        if (!pair.rhs.ssa_value) benderc_ssa_refuse(c, "binding-initializer");
+        benderc_ssa_check_slot(c, pair.rhs);
+    }
     if (!benderc_def_can_coalesce(c, opts, pair.lhs, pair.rhs)) {
         destructure(c, pair.lhs, pair.rhs, leaf, attr);
         return pair.rhs;
@@ -401,7 +423,12 @@ BENDERC_PRIVATE BenderSlot benderc_var(BenderFopts opts, int32_t argn, const Ben
     }
     if (c->ssa_sink) {
         if (c->scope->flags & BENDER_SCOPE_TOP) benderc_ssa_refuse(c, "special-form");
-        else if (!bender_checktype(argv[0], BENDER_SYMBOL)) benderc_ssa_refuse(c, "destructuring");
+        /* A var initializer can write an enclosing assignment's hinted
+         * destination before a suspending getter. The ordinary SSA move
+         * would appear after that getter. AI-authored by OpenAI GPT-6.3 Astra. */
+        else if ((opts.flags & BENDER_FOPTS_HINT) && !bender_checktype(argv[0], BENDER_SYMBOL))
+            benderc_ssa_refuse(c, "destructuring-hint");
+        else benderc_ssa_check_binding_pattern(c, argv[0]);
     }
     check_metadata_lint(c, attr_table);
     SlotHeadPair *into = NULL;
@@ -412,7 +439,8 @@ BENDERC_PRIVATE BenderSlot benderc_var(BenderFopts opts, int32_t argn, const Ben
     }
     BenderSlot ret = benderc_cslot(bender_wrap_nil());
     for (int32_t i = 0; i < bender_v_count(into); i++) {
-        ret = benderc_bind_pair(c, opts, into[i], varleaf, attr_table, BENDER_SLOT_MUTABLE);
+        ret = benderc_bind_pair(c, opts, into[i], varleaf, attr_table, BENDER_SLOT_MUTABLE,
+                                !bender_checktype(argv[0], BENDER_SYMBOL));
     }
     bender_v_free(into);
     return ret;
@@ -524,7 +552,7 @@ BENDERC_PRIVATE BenderSlot benderc_def(BenderFopts opts, int32_t argn, const Ben
     }
     if (c->ssa_sink) {
         if (c->scope->flags & BENDER_SCOPE_TOP) benderc_ssa_refuse(c, "global-definition");
-        else if (!bender_checktype(argv[0], BENDER_SYMBOL)) benderc_ssa_refuse(c, "destructuring");
+        else benderc_ssa_check_binding_pattern(c, argv[0]);
     }
     check_metadata_lint(c, attr_table);
     /* The expanded binding metadata is authoritative. Only a direct named
@@ -615,7 +643,8 @@ BENDERC_PRIVATE BenderSlot benderc_def(BenderFopts opts, int32_t argn, const Ben
     }
     BenderSlot ret = benderc_cslot(bender_wrap_nil());
     for (int32_t i = 0; i < bender_v_count(into); i++) {
-        ret = benderc_bind_pair(c, opts, into[i], defleaf, attr_table, 0);
+        ret = benderc_bind_pair(c, opts, into[i], defleaf, attr_table, 0,
+                                !bender_checktype(argv[0], BENDER_SYMBOL));
     }
     bender_v_free(into);
     return ret;

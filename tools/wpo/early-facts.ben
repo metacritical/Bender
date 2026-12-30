@@ -80,8 +80,8 @@
 (defn hash-safe-type?
   `True for proven VM types whose tuple-element hash cannot invoke a callback.`
   [kind]
-  # The tuple case uses the stored hash; it does not revisit its elements.
-  (has-value? [:boolean :cfunction :function :keyword :nil :number :string :symbol :tuple] kind))
+  # Tuples use a stored hash and tables hash by identity.
+  (has-value? [:boolean :cfunction :function :keyword :nil :number :string :symbol :table :tuple] kind))
 
 (defn- field [row key]
   (if (table? row) (table/rawget row key) (struct/rawget row key)))
@@ -402,6 +402,7 @@
   modeled local calls. A builtin call fact describes its normal result only.
   A capture or operand-less read retains only its verified leaf type.
   A closure target describes a child path, never closure identity.
+  A self value retains the function type without a target fact.
   :constant marks known scalars, including nil with no :literal field.
   Exact negative zero has :negative-zero true in addition to its literal.`
   [value arg-facts]
@@ -411,11 +412,18 @@
     (or (= op :bind) (= op :move)) (arg-facts 0)
     (or (= op :read) (= op :capture))
     (if (empty? arg-facts) (leaf-fact (field value :type)) (arg-facts 0))
+    (or (= op :opaque-const) (= op :cell-load) (= op :cell-store)) top
     (= op :const)
     (let [literal (field value :literal)]
       (if (nil? literal) (leaf-fact (field value :type)) (literal-fact literal 0)))
     (= op :call) (call-result arg-facts)
     (= op :closure) (closure-fact (field value :child-path))
+    (= op :self) function-fact
+    (has-value? [:array :table] op)
+    # Aliases can change the count and elements, and table insertion can
+    # drop or overwrite entries. Retain only the normal-result type.
+    # AI-authored by OpenAI GPT-6.2 Sol Fast.
+    (if (some (fn [fact] (= :bottom (fact :type))) arg-facts) bottom {:type op})
     (= op :pair)
     (if (some |(= :bottom ($ :type)) arg-facts)
       bottom
@@ -426,11 +434,29 @@
                              $)
                           arg-facts)]
         {:type :tuple :shape {:length 2 :elements (tuple #@elements)}}))
+    (verifier/tuple-allocation op)
+    # Runtime quasiquote constructors are boxed. Leave shape/projection
+    # proofs to the separately supported pair operation.
+    # AI-authored by OpenAI GPT-6.2 Sol Fast.
+    (if (some (fn [fact] (= :bottom (fact :type))) arg-facts) bottom {:type :tuple})
     (= op :pair-get)
     (let [receiver (arg-facts 0)]
       (if (= :bottom (receiver :type))
         bottom
         (or (get-in receiver [:shape :elements (field value :index)]) top)))
+    (= op :destructure-index)
+    (let [receiver (arg-facts 0)
+          index (field value :index)
+          shape (get receiver :shape)]
+      # GET_INDEX fills missing tuple fields with nil. A mutable receiver's
+      # current fields and strict IN's failure paths give no such fact.
+      # AI-authored by OpenAI GPT-6.2 Sol Fast.
+      (cond
+        (= :bottom (receiver :type)) bottom
+        (and (= :tuple (receiver :type)) shape (< index 256))
+        (if (>= index (shape :length)) (leaf-fact :nil)
+          (or (get-in shape [:elements index]) top))
+        top))
     (verifier/binary? op)
     (let [a (arg-facts 0) b (arg-facts 1)]
       (cond

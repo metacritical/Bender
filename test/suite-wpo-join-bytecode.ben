@@ -62,6 +62,15 @@
 (assert (= success (proof/check division division-ref division-recipes [1 2]))
         "division and a negative signed immediate retain exact operations")
 
+# Scalar replacement retains unary dispatch provenance through field selection.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def [negated negated-ref negated-recipes negated-original]
+  (capture '(fn [flag x y]
+              (def p (if flag [(/ x 3) (* y 2)] [(- x) (* y 3)]))
+              (- (get p 0) (get p 1)))))
+(assert (find |($ :unary-minus) (negated :values)))
+(assert (= success (proof/check negated negated-ref negated-recipes [1 2] negated-original)))
+
 (def [unused unused-ref unused-recipes]
   (capture '(fn [flag x y]
               (def p (if flag [(+ x 1) (* y 2)] [(- x 1) (* y 3)]))

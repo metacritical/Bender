@@ -2,6 +2,7 @@
 
 #ifndef BENDER_AMALG
 #include "bender-features.h"
+#include <string.h>
 #include <bender.h>
 #include "compile.h"
 #include "compile_internal.h"
@@ -34,7 +35,7 @@ BENDERC_PRIVATE void benderc_ssa_deinit(BenderCompiler *c) {
         bender_v_free(c->ssa_functions[i].blocks);
         bender_v_free(c->ssa_functions[i].locals);
         bender_v_free(c->ssa_functions[i].loops);
-        bender_v_free(c->ssa_functions[i].call_operands);
+        bender_v_free(c->ssa_functions[i].operand_lists);
     }
     bender_v_free(c->ssa_functions);
     bender_v_free(c->ssa_defs);
@@ -69,6 +70,7 @@ BENDERC_PRIVATE void benderc_ssa_enter(BenderCompiler *c) {
     BenderSsaFunction fn = {0};
     SsaBlock entry = {0};
     fn.bytecode_start = scope->bytecode_start;
+    fn.ignored_rest_arity = -1;
     bender_v_push(fn.blocks, entry);
     scope->ssa_function = bender_v_count(c->ssa_functions);
     bender_v_push(c->ssa_functions, fn);
@@ -81,8 +83,17 @@ BENDERC_PRIVATE void benderc_ssa_finish(BenderCompiler *c, BenderFuncDef *def) {
     c->ssa_defs[index] = def;
     BenderSsaFunction *fn = c->ssa_functions + index;
     if (fn->refusal) return;
-    if (bender_v_count(fn->loops)) benderc_ssa_prune_loop_phis(fn);
-    else if (fn->has_mutable) fn->refusal = "special-form";
+    if (fn->cell_stores) {
+        int32_t writes = 0;
+        for (int32_t pc = 0; pc < def->bytecode_length; pc++)
+            writes += (def->bytecode[pc] & 255) == JOP_SET_UPVALUE;
+        if (writes != fn->cell_stores) {
+            fn->refusal = "cell-store";
+            return;
+        }
+    }
+    if (fn->late_inputs || bender_v_count(fn->loops) || ssa_pending_self(fn))
+        benderc_ssa_prune_values(fn);
 }
 
 BENDERC_PRIVATE BenderSsaFunction *benderc_ssa_current(BenderCompiler *c) {
@@ -100,6 +111,11 @@ BENDERC_PRIVATE void benderc_ssa_refuse(BenderCompiler *c, const char *reason) {
     if (fn && !fn->refusal) fn->refusal = reason;
 }
 
+BENDERC_PRIVATE void benderc_ssa_ignored_rest(BenderCompiler *c, int32_t arity) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (fn) fn->ignored_rest_arity = arity;
+}
+
 BENDERC_PRIVATE void benderc_ssa_mutable_capture(BenderCompiler *c, int32_t owner) {
     if (owner < 0) return;
     BenderSsaFunction *fn = c->ssa_functions + owner;
@@ -110,14 +126,24 @@ BENDERC_PRIVATE SsaType benderc_ssa_type(const BenderSsaFunction *fn, int32_t ha
     return handle > 0 ? fn->values[handle - 1].type : SSA_ANY;
 }
 
+static int ssa_check_value_budget(BenderCompiler *c, BenderSsaFunction *fn) {
+    if (bender_v_count(fn->values) - ssa_pending_self(fn) < SSA_MAX_FUNCTION_VALUES &&
+            c->ssa_value_count < SSA_MAX_COMPILE_VALUES) return 1;
+    fn->refusal = "value-budget";
+    return 0;
+}
+
 BENDERC_PRIVATE int32_t benderc_ssa_emit(BenderCompiler *c, SsaValue value) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal) return 0;
-    if (bender_v_count(fn->values) == SSA_MAX_FUNCTION_VALUES ||
-            c->ssa_value_count == SSA_MAX_COMPILE_VALUES) {
-        fn->refusal = "value-budget";
+    /* The bytecode emitter can continue compiling after a break. No SSA
+     * value may use that terminated path as its block.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    if (fn->current_block < 0) {
+        fn->refusal = "special-form";
         return 0;
     }
+    if (!ssa_check_value_budget(c, fn)) return 0;
     value.block = fn->current_block;
     value.source = c->current_mapping;
     value.pc = bender_v_count(c->buffer) - fn->bytecode_start;
@@ -130,32 +156,71 @@ BENDERC_PRIVATE int32_t benderc_ssa_emit(BenderCompiler *c, SsaValue value) {
     return bender_v_count(fn->values);
 }
 
+static SsaType ssa_literal_type(BenderType kind) {
+    switch (kind) {
+        case BENDER_NUMBER: return SSA_NUMBER;
+        case BENDER_BOOLEAN: return SSA_BOOLEAN;
+        case BENDER_NIL: return SSA_NIL;
+        case BENDER_STRING: return SSA_STRING;
+        case BENDER_KEYWORD: return SSA_KEYWORD;
+        case BENDER_SYMBOL: return SSA_SYMBOL;
+        case BENDER_FUNCTION: return SSA_FUNCTION;
+        case BENDER_TUPLE: return SSA_TUPLE;
+        /* C function pointers are immediate values. Keep the exact boxed
+         * identity in the live graph, with no lexical target or signature.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        case BENDER_CFUNCTION: return SSA_ANY;
+        default: return SSA_BOTTOM;
+    }
+}
+
+/* Bytecode can fold [stdin 0] into a tuple constant. Check nested VM
+ * tuples before publishing the literal, with bounded work and no callbacks.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static int ssa_literal_tree(Bender x, int *fuel, int depth) {
+    if (depth == SSA_MAX_LITERAL_DEPTH || *fuel == 0) return 0;
+    --*fuel;
+    SsaType type = ssa_literal_type(bender_type(x));
+    if (type != SSA_TUPLE) return type != SSA_BOTTOM;
+    BenderTuple tuple = bender_unwrap_tuple(x);
+    int32_t length = bender_tuple_length(tuple);
+    for (int32_t i = 0; i < length; i++)
+        if (!ssa_literal_tree(tuple[i], fuel, depth + 1)) return 0;
+    return 1;
+}
+
 BENDERC_PRIVATE int32_t benderc_ssa_constant(BenderCompiler *c, Bender x, const uint8_t *name) {
-    SsaType type;
-    switch (bender_type(x)) {
-        case BENDER_NUMBER: type = SSA_NUMBER; break;
-        case BENDER_BOOLEAN: type = SSA_BOOLEAN; break;
-        case BENDER_NIL: type = SSA_NIL; break;
-        case BENDER_STRING: type = SSA_STRING; break;
-        case BENDER_KEYWORD: type = SSA_KEYWORD; break;
-        case BENDER_SYMBOL: type = SSA_SYMBOL; break;
-        case BENDER_FUNCTION: type = SSA_FUNCTION; break;
-        case BENDER_TUPLE: type = SSA_TUPLE; break;
-        default: benderc_ssa_refuse(c, "constant-kind"); return 0;
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal) return 0;
+    BenderType kind = bender_type(x);
+    SsaType type = ssa_literal_type(kind);
+    int fuel = SSA_MAX_LITERAL_NODES;
+    /* Only bytecode loads the actual value. SSA records where it flows.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    if (kind == BENDER_ABSTRACT || (type == SSA_TUPLE && !ssa_literal_tree(x, &fuel, 0)))
+        return benderc_ssa_emit(c, (SsaValue){.op = SSA_OPAQUE_CONST, .type = SSA_ANY, .name = name});
+    if (type == SSA_BOTTOM) {
+        benderc_ssa_refuse(c, "constant-kind");
+        return 0;
     }
     return benderc_ssa_emit(c, (SsaValue){.op = SSA_CONST, .type = type, .literal = x, .name = name});
+}
+
+static int32_t ssa_new_binding(BenderCompiler *c, BenderSsaFunction *fn) {
+    if (c->ssa_next_binding == INT32_MAX) {
+        if (!fn->refusal) fn->refusal = "binding-budget";
+        return 0;
+    }
+    /* Keep declaration identity even if only a child has a graph. */
+    return ++c->ssa_next_binding;
 }
 
 BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, int32_t param,
                                        int32_t initializer, int32_t *binding) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn) return 0;
-    if (c->ssa_next_binding == INT32_MAX) {
-        benderc_ssa_refuse(c, "binding-budget");
-        return 0;
-    }
-    /* Keep declaration identity even if only a child has a graph. */
-    *binding = ++c->ssa_next_binding;
+    *binding = ssa_new_binding(c, fn);
+    if (!*binding) return 0;
     if (param < 0 && initializer == 0) {
         benderc_ssa_refuse(c, "binding-initializer");
         return 0;
@@ -164,6 +229,24 @@ BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, 
         .op = param >= 0 ? SSA_PARAM : SSA_BIND, .type = benderc_ssa_type(fn, initializer),
         .operands.args = {initializer}, .index = param, .binding = *binding, .name = sym
     });
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_self(BenderCompiler *c, const uint8_t *sym) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn) return 0;
+    /* Reserve the dominating entry position even if a descendant is the
+     * first to read self. Only a resolved read consumes a binding and
+     * value budget; publication removes a placeholder that stayed unused.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    SsaValue value = {
+        .op = SSA_SELF, .type = SSA_FUNCTION, .name = sym,
+        .block = fn->current_block, .source = c->current_mapping,
+        .pc = bender_v_count(c->buffer) - fn->bytecode_start
+    };
+    benderc_pin(c, bender_wrap_symbol(sym));
+    bender_v_push(fn->values, value);
+    fn->self_value = bender_v_count(fn->values);
+    return fn->self_value;
 }
 
 static SsaLocal *ssa_local(BenderSsaFunction *fn, int32_t binding) {
@@ -183,7 +266,7 @@ BENDERC_PRIVATE void benderc_ssa_local(BenderCompiler *c, int32_t declaration) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     SsaLocal local = {fn->values[declaration - 1].binding, declaration};
     bender_v_push(fn->locals, local);
-    fn->has_mutable = 1;
+    fn->mutable_events++;
 }
 
 BENDERC_PRIVATE int32_t benderc_ssa_write_target(BenderCompiler *c, const SymPair *pair, int32_t owner) {
@@ -206,21 +289,43 @@ BENDERC_PRIVATE int32_t benderc_ssa_write(BenderCompiler *c, int32_t declaration
         .op = SSA_MOVE, .type = benderc_ssa_type(fn, value), .operands.args = {value},
         .binding = decl->binding, .name = decl->name
     });
-    if (version) local->version = version;
+    if (version) {
+        local->version = version;
+        fn->mutable_events++;
+    }
     return version;
+}
+
+static int32_t ssa_read_binding(BenderCompiler *c, const SymPair *pair, BenderSsaFunction *owner) {
+    if (pair->ssa_binding || !owner->self_value || owner->self_value != pair->slot.ssa_value)
+        return pair->ssa_binding;
+    if (ssa_pending_self(owner)) {
+        /* A refused owner can still supply a lexical ID to its descendants.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        int32_t binding = ssa_new_binding(c, owner);
+        if (!binding) return 0;
+        if (!owner->refusal && ssa_check_value_budget(c, owner)) c->ssa_value_count++;
+        owner->self_binding = binding;
+        owner->values[owner->self_value - 1].binding = binding;
+    }
+    return owner->self_binding;
 }
 
 BENDERC_PRIVATE int32_t benderc_ssa_read(BenderCompiler *c, const SymPair *pair, int32_t owner, int mutable) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
-    if (!fn || fn->refusal) return 0;
+    if (!fn) return 0;
+    /* A child can still retain self when its own body cannot be captured.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    int32_t binding = owner >= 0 ? ssa_read_binding(c, pair, c->ssa_functions + owner) : 0;
+    if (fn->refusal) return 0;
     int capture = owner != c->scope->ssa_function;
-    if (owner < 0 || !pair->ssa_binding || (mutable && capture)) {
+    if (!binding || (mutable && capture && (pair->slot.flags & BENDER_SLOT_REF))) {
         benderc_ssa_refuse(c, "lexical-binding");
         return 0;
     }
     int32_t declaration = capture ? 0 : pair->slot.ssa_value;
-    if (mutable) {
-        SsaLocal *local = ssa_local(fn, pair->ssa_binding);
+    if (mutable && !capture) {
+        SsaLocal *local = ssa_local(fn, binding);
         declaration = local ? local->version : 0;
     }
     if (!capture && !declaration) {
@@ -228,10 +333,23 @@ BENDERC_PRIVATE int32_t benderc_ssa_read(BenderCompiler *c, const SymPair *pair,
         return 0;
     }
     return benderc_ssa_emit(c, (SsaValue){
-        .op = capture ? SSA_CAPTURE : SSA_READ, .type = benderc_ssa_type(fn, declaration),
+        .op = capture ? (mutable ? SSA_CELL_LOAD : SSA_CAPTURE) : SSA_READ,
+        .type = benderc_ssa_type(fn, declaration),
         .operands.args = {declaration}, .related_function = owner,
-        .binding = pair->ssa_binding, .name = pair->sym
+        .binding = binding, .name = pair->sym, .index = -1
     });
+}
+
+/* Once lexical propagation has chosen the environment, record the high
+ * half of its LDU word. Folded or unused reads have no slot. A debug
+ * symbol map can omit bindings from other scopes in the same frame.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+BENDERC_PRIVATE void benderc_ssa_capture_cell(BenderCompiler *c, BenderSlot slot) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal || slot.ssa_value <= 0 || slot.ssa_value > bender_v_count(fn->values) ||
+            (uint32_t)slot.index > 255 || (uint32_t)slot.envindex > 255) return;
+    SsaValue *v = fn->values + slot.ssa_value - 1;
+    if (v->op == SSA_CAPTURE || v->op == SSA_CELL_LOAD) v->index = (slot.index << 8) | slot.envindex;
 }
 
 BENDERC_PRIVATE void benderc_ssa_check_slot(BenderCompiler *c, BenderSlot slot) {
@@ -239,7 +357,8 @@ BENDERC_PRIVATE void benderc_ssa_check_slot(BenderCompiler *c, BenderSlot slot) 
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal) return;
     const SsaValue *value = fn->values + slot.ssa_value - 1;
-    /* Call and pair operands retain raw registers until every operand has
+    if (value->op == SSA_CELL_LOAD && slot.envindex >= 0) return; /* Checked at actual LDU. */
+    /* Call and constructor operands retain raw registers until every operand has
      * compiled. A later operand can change a mutable register, unlike an
      * eager SSA read. Refuse ambiguous cases instead of changing evaluation. */
     if (value->op != SSA_READ && value->op != SSA_MOVE) {
@@ -264,10 +383,95 @@ BENDERC_PRIVATE int32_t benderc_ssa_pair(BenderCompiler *c, const BenderSlot *ar
     });
 }
 
+/* Constructors consume the final pushed values. Keep their exact order and identity
+ * only when each deferred read still names the version the VM will push.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static int32_t ssa_constructor(BenderCompiler *c, const BenderSlot *args, SsaOp op,
+                               SsaType type, const char *budget_reason) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal) return 0;
+    int32_t count = bender_v_count(args);
+    if (count > SSA_MAX_CONSTRUCTOR_ELEMENTS) {
+        benderc_ssa_refuse(c, budget_reason);
+        return 0;
+    }
+    if (op == SSA_MAKE_TABLE && (count & 1)) {
+        benderc_ssa_refuse(c, "constructor");
+        return 0;
+    }
+    for (int32_t i = 0; i < count; i++) {
+        if (!args[i].ssa_value || (args[i].flags & BENDER_SLOT_SPLICED)) {
+            benderc_ssa_refuse(c, "constructor");
+            return 0;
+        }
+        benderc_ssa_check_slot(c, args[i]);
+    }
+    int32_t handle = benderc_ssa_emit(c, (SsaValue){
+        .op = op, .type = type,
+        .operands.list = {bender_v_count(fn->operand_lists), count}
+    });
+    if (handle) {
+        for (int32_t i = 0; i < count; i++) bender_v_push(fn->operand_lists, args[i].ssa_value);
+    }
+    return handle;
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_array(BenderCompiler *c, const BenderSlot *args) {
+    return ssa_constructor(c, args, SSA_MAKE_ARRAY, SSA_ARRAY, "array-operand-budget");
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_table(BenderCompiler *c, const BenderSlot *args) {
+    return ssa_constructor(c, args, SSA_MAKE_TABLE, SSA_TABLE, "table-operand-budget");
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_tuple_build(BenderCompiler *c, const BenderSlot *args, int bracket) {
+    return ssa_constructor(c, args, bracket ? SSA_BRACKET_BUILD : SSA_TUPLE_BUILD,
+                           SSA_TUPLE, "tuple-operand-budget");
+}
+
+/* Bound the pattern precheck independently of the later bytecode walk.
+ * Only fixed indexed patterns with ordinary symbol leaves are modeled.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static int ssa_binding_pattern(Bender pattern, int depth, int *fuel) {
+    if (depth <= 0 || *fuel == 0) return 0;
+    --*fuel;
+    if (bender_checktype(pattern, BENDER_SYMBOL)) return !bender_symeq(pattern, "&");
+    const Bender *items = NULL;
+    int32_t count = 0;
+    if (!bender_indexed_view(pattern, &items, &count)) return 0;
+    for (int32_t i = 0; i < count; i++)
+        if (!ssa_binding_pattern(items[i], depth - 1, fuel)) return 0;
+    return 1;
+}
+
+BENDERC_PRIVATE void benderc_ssa_check_binding_pattern(BenderCompiler *c, Bender pattern) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal || bender_checktype(pattern, BENDER_SYMBOL)) return;
+    int fuel = SSA_MAX_FUNCTION_VALUES;
+    if (!ssa_binding_pattern(pattern, c->recursion_guard, &fuel))
+        benderc_ssa_refuse(c, "destructuring");
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_destructure_index(BenderCompiler *c, BenderSlot receiver,
+                                                    int32_t index, int32_t pc) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal || !receiver.ssa_value) return 0;
+    benderc_ssa_check_slot(c, receiver);
+    /* This is the binding opcode itself: GET_INDEX below 256, strict IN
+     * above it. Neither is a call through an ambient get/in binding.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    int32_t handle = benderc_ssa_emit(c, (SsaValue){
+        .op = SSA_DESTRUCTURE_INDEX, .type = SSA_ANY,
+        .operands.args = {receiver.ssa_value}, .index = index
+    });
+    if (handle) fn->values[handle - 1].pc = pc - fn->bytecode_start;
+    return handle;
+}
+
 static int ssa_prove_pair_origins(const BenderSsaFunction *fn, int32_t root) {
     /* Edges decrease in ID, so one backward scan visits shared origins
      * once. Keep the work set small on recursive compiler stacks. */
-    uint8_t needed[(SSA_MAX_FUNCTION_VALUES + 7) / 8] = {0};
+    uint8_t needed[(SSA_MAX_FUNCTION_HANDLES + 7) / 8] = {0};
     needed[(root - 1) / 8] = (uint8_t)(1u << ((root - 1) % 8));
     for (int32_t handle = root; handle > 0; --handle) {
         if (!(needed[(handle - 1) / 8] & (1u << ((handle - 1) % 8)))) continue;
@@ -281,7 +485,8 @@ static int ssa_prove_pair_origins(const BenderSsaFunction *fn, int32_t root) {
             case SSA_PHI:
                 /* Branch joins are emitted after both predecessor blocks.
                  * A loop header is reserved before its latch exists. */
-                if (value->preds[0] < 0 || value->preds[0] >= value->block ||
+                if (value->exit_phi ||
+                        value->preds[0] < 0 || value->preds[0] >= value->block ||
                         value->preds[1] < 0 || value->preds[1] >= value->block ||
                         value->preds[0] == value->preds[1]) return 0;
                 operands = 2;
@@ -327,7 +532,30 @@ static int32_t ssa_pair_get(BenderCompiler *c, const BenderSsaFunction *fn, cons
 
 BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, const BenderSlot *args) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
-    if (!fn || fn->refusal || bender_v_count(args) != 2) return 0;
+    if (!fn || fn->refusal) return 0;
+    int32_t count = bender_v_count(args);
+    if (count != 1 && count != 2) return 0;
+    int32_t lhs = args[0].ssa_value;
+    if (!lhs) return 0;
+    int32_t rhs;
+    int unary_minus = count == 1 && tag == BENDER_FUN_SUBTRACT;
+    if (count == 1) {
+        /* Match opreduce's operand order, including method dispatch. Unary
+         * minus emits x * -1: rewriting it as 0 - x loses the sign of +0.
+         * AI-authored by OpenAI GPT-6.3 Astra. */
+        if (unary_minus) {
+            tag = BENDER_FUN_MULTIPLY;
+            rhs = benderc_ssa_constant(c, bender_wrap_integer(-1), NULL);
+        } else if (tag == BENDER_FUN_ADD || tag == BENDER_FUN_MULTIPLY || tag == BENDER_FUN_DIVIDE) {
+            rhs = lhs;
+            lhs = benderc_ssa_constant(c, bender_wrap_integer(tag == BENDER_FUN_ADD ? 0 : 1), NULL);
+        } else {
+            return 0;
+        }
+    } else {
+        rhs = args[1].ssa_value;
+    }
+    if (!lhs || !rhs) return 0;
     SsaOp op;
     switch (tag) {
         case BENDER_FUN_ADD: op = SSA_ADD; break;
@@ -346,25 +574,39 @@ BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, cons
         case BENDER_FUN_GET: case BENDER_FUN_IN: return ssa_pair_get(c, fn, args);
         default: return 0;
     }
-    int32_t lhs = args[0].ssa_value;
-    int32_t rhs = args[1].ssa_value;
-    if (!lhs || !rhs) return 0;
     SsaType type = SSA_ANY;
     if (op >= SSA_LT && op <= SSA_NEQ) type = SSA_BOOLEAN;
     else if (benderc_ssa_type(fn, lhs) == SSA_NUMBER && benderc_ssa_type(fn, rhs) == SSA_NUMBER) type = SSA_NUMBER;
+    return benderc_ssa_emit(c, (SsaValue){
+        .op = op, .type = type, .operands.args = {lhs, rhs}, .unary_minus = unary_minus
+    });
+}
+
+/* Follow the emitter's ordered fold after argument evaluation. Each
+ * operation has a separate cursor and may dispatch or throw. The cursor
+ * is not a recovery PC. AI-authored by OpenAI GPT-6.3 Astra. */
+BENDERC_PRIVATE int32_t benderc_ssa_reduce_step(BenderCompiler *c, int opcode, int32_t lhs, int32_t rhs) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal || !lhs || !rhs) return 0;
+    SsaOp op;
+    switch (opcode) {
+        case JOP_ADD: op = SSA_ADD; break;
+        case JOP_SUBTRACT: op = SSA_SUB; break;
+        case JOP_MULTIPLY: op = SSA_MUL; break;
+        case JOP_DIVIDE: op = SSA_DIV; break;
+        case JOP_BAND: op = SSA_BAND; break;
+        case JOP_BOR: op = SSA_BOR; break;
+        case JOP_BXOR: op = SSA_BXOR; break;
+        default: return 0;
+    }
+    SsaType type = benderc_ssa_type(fn, lhs) == SSA_NUMBER && benderc_ssa_type(fn, rhs) == SSA_NUMBER
+                   ? SSA_NUMBER : SSA_ANY;
     return benderc_ssa_emit(c, (SsaValue){.op = op, .type = type, .operands.args = {lhs, rhs}});
 }
 
-BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
+static int32_t ssa_record_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal || !callee.ssa_value) return 0;
-    if (callee.flags & BENDER_SLOT_CONSTANT) {
-        if (!bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
-        BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
-        if (def->min_arity != def->max_arity ||
-                (def->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_STRUCTARG |
-                               BENDER_FUNCDEF_FLAG_NAMEDARGS))) return 0;
-    }
     int32_t count = bender_v_count(args);
     if (count > SSA_MAX_CALL_ARGUMENTS) {
         benderc_ssa_refuse(c, "call-operand-budget");
@@ -375,13 +617,165 @@ BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, c
     }
     int32_t handle = benderc_ssa_emit(c, (SsaValue){
         .op = SSA_CALL, .type = SSA_ANY,
-        .operands.call = {bender_v_count(fn->call_operands), count + 1}
+        .operands.list = {bender_v_count(fn->operand_lists), count + 1}
     });
     if (handle) {
-        bender_v_push(fn->call_operands, callee.ssa_value);
-        for (int32_t i = 0; i < count; i++) bender_v_push(fn->call_operands, args[i].ssa_value);
+        bender_v_push(fn->operand_lists, callee.ssa_value);
+        for (int32_t i = 0; i < count; i++) bender_v_push(fn->operand_lists, args[i].ssa_value);
     }
     return handle;
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
+    if (callee.flags & BENDER_SLOT_CONSTANT) {
+        /* Ordinary C calls pass these positional operands directly to the
+         * callee. Arity checks and effects belong to that opaque call.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        if (bender_checktype(callee.constant, BENDER_CFUNCTION))
+            return ssa_record_call(c, callee, args);
+        if (!bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
+        BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
+        if (def->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_STRUCTARG |
+                          BENDER_FUNCDEF_FLAG_NAMEDARGS)) return 0;
+        /* A fully supplied optional signature (e.g. sort with a comparator)
+         * has no VM-supplied operands. Keep the exact function and arguments
+         * opaque, including any defaults evaluated inside the callee.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        if (def->min_arity != def->max_arity &&
+                (def->arity != def->max_arity || bender_v_count(args) != def->arity)) return 0;
+    }
+    return ssa_record_call(c, callee, args);
+}
+
+/* Keep boot operations as opaque calls even when a store's result
+ * is discarded. The optimizer tag alone cannot prove
+ * that the resolved function agrees with the emitted opcode.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+BENDERC_PRIVATE int32_t benderc_ssa_boot_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
+    if (!(callee.flags & BENDER_SLOT_CONSTANT) || !bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
+    const BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
+    uint32_t tag = def->flags & BENDER_FUNCDEF_FLAG_TAG;
+    int32_t count = bender_v_count(args);
+    if ((uint32_t)def->flags != (tag | BENDER_FUNCDEF_FLAG_HASNAME) || def->arity != def->max_arity ||
+            def->constants_length || def->environments_length ||
+            def->defs_length || def->named_args_count || def->native_code || !def->bytecode) return 0;
+    const uint32_t *code = def->bytecode;
+    /* A suspended call keeps its supplied operands. The VM supplies nil
+     * for an omitted value and owns the continuation and all live roots.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    if (tag == BENDER_FUN_YIELD || tag == BENDER_FUN_RESUME || tag == BENDER_FUN_CANCEL) {
+        int32_t arity = tag == BENDER_FUN_YIELD ? 1 : 2;
+        int32_t minimum = tag == BENDER_FUN_CANCEL ? 2 : arity - 1;
+        uint32_t instruction = tag == BENDER_FUN_YIELD ? (JOP_SIGNAL | (3u << 24)) :
+                               (tag == BENDER_FUN_RESUME ? JOP_RESUME : JOP_CANCEL) | (1u << 24);
+        if (count < minimum || count > arity || def->arity != arity || def->min_arity != minimum ||
+                def->slotcount != 2 || def->bytecode_length != 2 ||
+                code[0] != instruction || code[1] != JOP_RETURN) return 0;
+        return ssa_record_call(c, callee, args);
+    }
+    if (tag == BENDER_FUN_NEXT) {
+        /* The boot body and do_next both use nil for an omitted key. Record
+         * the original positional operands; nil is only a VM default here.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        if ((count != 1 && count != 2) || def->arity != 2 || def->min_arity != 1 ||
+                def->slotcount != 2 || def->bytecode_length != 2 ||
+                code[0] != (JOP_NEXT | (1u << 24)) || code[1] != JOP_RETURN) return 0;
+        return ssa_record_call(c, callee, args);
+    }
+    if (def->arity != 3) return 0;
+    if (tag == BENDER_FUN_PUT) {
+        if (count != 3 || def->min_arity != 3 || def->slotcount != 3 ||
+                def->bytecode_length != 2 || code[0] != (JOP_PUT | (1u << 16) | (2u << 24)) ||
+                code[1] != JOP_RETURN) return 0;
+    } else {
+        if (tag != BENDER_FUN_GET && tag != BENDER_FUN_IN) return 0;
+        /* do_get emits a lookup followed by a nil-only default selection.
+         * The boot body makes the same selection. Keep the already evaluated
+         * third operand on the opaque call to the exact resolved value.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        if (count != 2 && !(tag == BENDER_FUN_GET && count == 3)) return 0;
+        uint32_t op = tag == BENDER_FUN_GET ? JOP_GET : JOP_IN;
+        if (def->min_arity != 2 || def->slotcount != 4 ||
+                def->bytecode_length != 6 || code[0] != (op | (1u << 24)) ||
+                code[1] != (JOP_LOAD_NIL | (3u << 8)) ||
+                code[2] != (JOP_EQUALS | (3u << 8) | (3u << 24)) ||
+                code[3] != (JOP_JUMP_IF | (3u << 8) | (2u << 16)) ||
+                code[4] != JOP_RETURN || code[5] != (JOP_RETURN | (2u << 8))) return 0;
+    }
+    return ssa_record_call(c, callee, args);
+}
+
+/* At binary arity, the boot reduction and the specialized emitter can agree
+ * on a single operation after argument evaluation. Keep its result and
+ * effects opaque, including shift range errors and reverse dispatch.
+ * A tag alone is not proof: check the boot template from corelib.c in full.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+BENDERC_PRIVATE int32_t benderc_ssa_register_varop_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
+    if (bender_v_count(args) != 2 || !(callee.flags & BENDER_SLOT_CONSTANT) ||
+            !bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
+    const BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
+    uint32_t tag = def->flags & BENDER_FUNCDEF_FLAG_TAG;
+    uint32_t op, nullary = 1;
+    switch (tag) {
+        case BENDER_FUN_REMAINDER: op = JOP_REMAINDER; nullary = 0; break;
+        case BENDER_FUN_MODULO: op = JOP_MODULO; nullary = 0; break;
+        case BENDER_FUN_DIVIDE_FLOOR: op = JOP_DIVIDE_FLOOR; break;
+        case BENDER_FUN_LSHIFT: op = JOP_SHIFT_LEFT; break;
+        case BENDER_FUN_RSHIFT: op = JOP_SHIFT_RIGHT; break;
+        case BENDER_FUN_RSHIFTU: op = JOP_SHIFT_RIGHT_UNSIGNED; break;
+        default: return 0;
+    }
+    /* Immediate shifts agree with the boot register op for a numeric left
+     * operand: the signed byte count passes the register RHS range check.
+     * Otherwise they use one-sided lookup and a different missing-method
+     * error. Share the emitter's immediate gate, including its exclusion of
+     * -0.0. AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    int8_t imm;
+    int one_sided = 0;
+    if ((tag == BENDER_FUN_LSHIFT || tag == BENDER_FUN_RSHIFT || tag == BENDER_FUN_RSHIFTU) &&
+            benderc_slot_can_be_imm(args[1], &imm)) {
+        const BenderSsaFunction *fn = benderc_ssa_current(c);
+        if (!fn || fn->refusal || !args[0].ssa_value || !args[1].ssa_value) return 0;
+        one_sided = benderc_ssa_type(fn, args[0].ssa_value) != SSA_NUMBER;
+        if (one_sided && fn->values[args[1].ssa_value - 1].op != SSA_CONST) return 0;
+    }
+    const uint32_t expected[] = {
+        JOP_LENGTH | (1u << 8),
+        JOP_EQUALS_IMMEDIATE | (2u << 8) | (1u << 16),
+        JOP_JUMP_IF_NOT | (2u << 8) | (3u << 16),
+        JOP_LOAD_INTEGER | (3u << 8) | (nullary << 16),
+        JOP_RETURN | (3u << 8),
+        JOP_EQUALS_IMMEDIATE | (2u << 8) | (1u << 16) | (1u << 24),
+        JOP_JUMP_IF_NOT | (2u << 8) | (5u << 16),
+        JOP_LOAD_INTEGER | (3u << 8) | (1u << 16),
+        JOP_GET_INDEX | (4u << 8),
+        op | (3u << 8) | (3u << 16) | (4u << 24),
+        JOP_RETURN | (3u << 8),
+        JOP_GET_INDEX | (3u << 8),
+        JOP_LOAD_INTEGER | (5u << 8) | (1u << 16),
+        JOP_IN | (4u << 8) | (5u << 24),
+        op | (3u << 8) | (3u << 16) | (4u << 24),
+        JOP_ADD_IMMEDIATE | (5u << 8) | (5u << 16) | (1u << 24),
+        JOP_EQUALS | (2u << 8) | (5u << 16) | (1u << 24),
+        JOP_JUMP_IF_NOT | (2u << 8) | ((uint32_t)(uint16_t)-4 << 16),
+        JOP_RETURN | (3u << 8)
+    };
+    if ((uint32_t)def->flags != (tag | BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_HASNAME) ||
+            def->arity != 0 || def->min_arity != 0 || def->max_arity != INT32_MAX ||
+            def->slotcount != 6 || def->constants_length || def->environments_length ||
+            def->defs_length || def->named_args_count || def->native_code || !def->bytecode ||
+            def->bytecode_length != (int32_t)(sizeof(expected) / sizeof(*expected)) ||
+            memcmp(def->bytecode, expected, sizeof(expected))) return 0;
+    /* Unknown receivers use the immediate opcode's one-sided dispatch.
+     * Keep the signed literal operand but never substitute the two-sided
+     * boot call. AI-authored by OpenAI GPT-6.3 Astra. */
+    if (one_sided) {
+        return benderc_ssa_emit(c, (SsaValue){
+            .op = tag == BENDER_FUN_LSHIFT ? SSA_SLIM : tag == BENDER_FUN_RSHIFT ? SSA_SRIM : SSA_SRUIM,
+            .type = SSA_ANY, .operands.args = {args[0].ssa_value, args[1].ssa_value}
+        });
+    }
+    return ssa_record_call(c, callee, args);
 }
 
 BENDERC_PRIVATE int32_t benderc_ssa_closure(BenderCompiler *c, int32_t child) {
@@ -395,6 +789,9 @@ BENDERC_PRIVATE int32_t benderc_ssa_closure(BenderCompiler *c, int32_t child) {
 BENDERC_PRIVATE void benderc_ssa_return(BenderCompiler *c, int32_t value) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal) return;
+    /* A closed tail loop cannot reach the syntactic nil return.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    if (fn->current_block == SSA_NO_NORMAL_EXIT && !value) return;
     if (!value) {
         benderc_ssa_refuse(c, "return-value");
         return;
@@ -448,25 +845,29 @@ static Bender ssa_block_record(const SsaBlock *block, int32_t id) {
 static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, int32_t id) {
     const SsaValue *value = fn->values + id;
     static const char *const types[] = {
-        "any", "bottom", "number", "boolean", "nil", "string", "keyword", "function", "tuple", "symbol"
+        "any", "bottom", "number", "boolean", "nil", "string", "keyword", "function", "tuple", "symbol", "array", "table"
     };
     static const char *const ops[] = {
         "param", "const", "capture", "add", "sub", "mul", "div", "band", "bor", "bxor",
         "lt", "eq", "gt", "lte", "gte", "neq",
-        "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get", "move"
+        "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get", "move", "array",
+        "opaque-const", "tuple-build", "bracket-build", "destructure-index", "self", "cell-load", "cell-store",
+        "slim", "srim", "sruim", "table"
     };
-    int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET;
+    int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET || value->op == SSA_DESTRUCTURE_INDEX ||
+                    (ssa_has_owner(value->op) && value->index >= 0);
     int fields = 8 + (value->op == SSA_PHI) + has_index + (value->op == SSA_CLOSURE) +
-                 (value->op == SSA_CAPTURE) + !!value->name + !!value->binding +
-                 (value->op == SSA_CONST && value->type != SSA_NIL);
+                 ssa_has_owner(value->op) + !!value->name + !!value->binding +
+                 (value->op == SSA_CONST && value->type != SSA_NIL) + value->unary_minus;
     BenderKV *record = bender_struct_begin(fields);
     ssa_put_integer(record, "id", id);
     ssa_put_integer(record, "block", value->block);
     ssa_put(record, "op", bender_ckeywordv(ops[value->op]));
     ssa_put(record, "type", bender_ckeywordv(types[value->type]));
-    if (value->op == SSA_CALL) {
-        ssa_put(record, "args", ssa_indices(fn->call_operands + value->operands.call.start,
-                                           value->operands.call.count, -1));
+    if (ssa_has_operand_list(value)) {
+        int32_t count = value->operands.list.count;
+        const int32_t *args = count ? fn->operand_lists + value->operands.list.start : NULL;
+        ssa_put(record, "args", ssa_indices(args, count, -1));
     } else {
         const int32_t *args = value->operands.args;
         ssa_put(record, "args", ssa_indices(args, !!args[0] + !!args[1], -1));
@@ -474,13 +875,19 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
     ssa_put_integer(record, "pc", value->pc);
     ssa_put_integer(record, "line", value->source.line);
     ssa_put_integer(record, "column", value->source.column);
-    if (value->op == SSA_PHI) ssa_put(record, "preds", ssa_indices(value->preds, 2, 0));
+    if (value->unary_minus) ssa_put(record, "unary-minus", bender_wrap_boolean(1));
+    if (value->op == SSA_PHI) {
+        int32_t count = value->exit_phi ? value->operands.list.count : 2;
+        const int32_t *preds = value->exit_phi
+                              ? fn->operand_lists + value->operands.list.start + count : value->preds;
+        ssa_put(record, "preds", ssa_indices(preds, count, 0));
+    }
     if (has_index) ssa_put_integer(record, "index", value->index);
     if (value->name) ssa_put(record, "name", bender_wrap_symbol(value->name));
     if (value->binding) ssa_put_integer(record, "binding", value->binding - 1);
     if (value->op == SSA_CONST && value->type != SSA_NIL) ssa_put(record, "literal", value->literal);
-    if (value->op == SSA_CAPTURE || value->op == SSA_CLOSURE)
-        ssa_put(record, value->op == SSA_CAPTURE ? "owner-path" : "child-path",
+    if (ssa_has_owner(value->op) || value->op == SSA_CLOSURE)
+        ssa_put(record, ssa_has_owner(value->op) ? "owner-path" : "child-path",
                 bender_wrap_tuple(c->ssa_functions[value->related_function].path));
     return bender_wrap_struct(bender_struct_end(record));
 }
@@ -489,12 +896,12 @@ static Bender ssa_loop_records(const BenderSsaFunction *fn, int32_t count) {
     Bender *items = bender_tuple_begin(count);
     for (int32_t i = 0; i < count; i++) {
         const SsaLoop *loop = fn->loops + i;
-        BenderKV *record = bender_struct_begin(5);
+        BenderKV *record = bender_struct_begin(loop->exit < 0 ? 4 : 5);
         ssa_put_integer(record, "preheader", loop->preheader);
         ssa_put_integer(record, "header", loop->header);
         ssa_put_integer(record, "body", loop->body);
         ssa_put_integer(record, "latch", loop->latch);
-        ssa_put_integer(record, "exit", loop->exit);
+        if (loop->exit >= 0) ssa_put_integer(record, "exit", loop->exit);
         items[i] = bender_wrap_struct(bender_struct_end(record));
     }
     return bender_wrap_tuple(bender_tuple_end(items));
@@ -505,7 +912,11 @@ static Bender ssa_graph(BenderCompiler *c, const BenderSsaFunction *fn) {
     if (!refusal) {
         for (int32_t i = 0; i < bender_v_count(fn->values); i++) {
             const SsaValue *value = fn->values + i;
-            if ((value->op == SSA_CAPTURE || value->op == SSA_CLOSURE) &&
+            if (value->op == SSA_CELL_LOAD && !value->materialized) {
+                refusal = "deferred-mutable-operand";
+                break;
+            }
+            if ((ssa_has_owner(value->op) || value->op == SSA_CLOSURE) &&
                     !c->ssa_functions[value->related_function].path) {
                 refusal = "pruned-function";
                 break;
@@ -513,9 +924,10 @@ static Bender ssa_graph(BenderCompiler *c, const BenderSsaFunction *fn) {
         }
     }
     int32_t loops = bender_v_count(fn->loops);
+    int ignored_rest = fn->ignored_rest_arity >= 0;
     /* Distinguish loop captures from the acyclic schema consumers qualify.
      * The graph verifier may still inspect their ordinary SSA edges and uses. */
-    BenderKV *record = bender_struct_begin((refusal ? 2 : 3 + !!loops) + !!c->source);
+    BenderKV *record = bender_struct_begin((refusal ? 2 : 3 + !!loops + ignored_rest) + !!c->source);
     ssa_put(record, "path", bender_wrap_tuple(fn->path));
     if (c->source) ssa_put(record, "source", bender_wrap_string(c->source));
     if (refusal) {
@@ -530,6 +942,7 @@ static Bender ssa_graph(BenderCompiler *c, const BenderSsaFunction *fn) {
         for (int32_t i = 0; i < values; i++) value_items[i] = ssa_value_record(c, fn, i);
         ssa_put(record, "values", bender_wrap_tuple(bender_tuple_end(value_items)));
         if (loops) ssa_put(record, "loops", ssa_loop_records(fn, loops));
+        if (ignored_rest) ssa_put_integer(record, "ignored-rest", fn->ignored_rest_arity);
     }
     return bender_wrap_struct(bender_struct_end(record));
 }

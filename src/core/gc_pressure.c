@@ -6,19 +6,15 @@
 #include <stdarg.h>
 #if defined(BENDER_WINDOWS)
 #include <windows.h>
-#include <io.h>
 static SRWLOCK diag_lock = SRWLOCK_INIT;
 #define DIAG_LOCK() AcquireSRWLockExclusive(&diag_lock)
 #define DIAG_UNLOCK() ReleaseSRWLockExclusive(&diag_lock)
-#define DIAG_WRITE _write
 #define DIAG_FILENO _fileno
 #else
 #include <pthread.h>
-#include <unistd.h>
 static pthread_mutex_t diag_lock = PTHREAD_MUTEX_INITIALIZER;
 #define DIAG_LOCK() pthread_mutex_lock(&diag_lock)
 #define DIAG_UNLOCK() pthread_mutex_unlock(&diag_lock)
-#define DIAG_WRITE write
 #define DIAG_FILENO fileno
 #endif
 /* Format before locking; one append write per complete diagnostic line. */
@@ -47,7 +43,7 @@ void bender_gc_diag_printf(const char *format, ...) {
         }
         initialized = 1;
     }
-    (void)DIAG_WRITE(DIAG_FILENO(out), line, (size_t)n);
+    (void) bender_gc_diag_write(DIAG_FILENO(out), line, (unsigned int) n);
     DIAG_UNLOCK();
     if (line != local) free(line);
 }

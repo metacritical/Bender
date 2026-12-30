@@ -1,6 +1,7 @@
 """AI-authored linked Stage 1 AOT tests. Requires a supported Clang host."""
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import shlex
@@ -122,6 +123,75 @@ def check(base):
     manifest = dict(line.split(" ", 1)[::-1] for line in
                     (generated / "native-executors.txt").read_text().splitlines())
     linked_probe("wpo-aot-span-guards.c", "probe-span", f"-DCODE=nx_{int(manifest['update'])}_code")
+
+    # Exercise the live closure and interrupt path independently of timing.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    source = ROOT / "bench/benchmarksgame/mandelbrot.ben"
+    for enabled in ("0", "1"):
+        plans, code, log = build("--production", "--no-pgo", source=source,
+                                 BENDER_WPO_AOT_RECOVERY="1", BENDER_WPO_MACHINE_CAPTURES=enabled)
+        assert (b"/* WPO machine capture guard */" in code) == (enabled == "1"), log
+        assert ("mandel-iter" in plans) == (enabled == "1"), log
+    ident = re.search(r"^wpo-machine-frame (\d+) mandel-iter ", log, re.M)[1]
+    linked_probe("wpo-machine-captures.c", "probe-captures",
+                 f"-DCODE=nx_{ident}_code", f"-DBODY=nx_machine_{ident}")
+    if platform.machine().lower() in ("aarch64", "arm64") and platform.system() in ("Linux", "Darwin"):
+        _, code, log = build("--production", "--no-pgo", source=source,
+                             BENDER_WPO_AOT_RECOVERY="1", BENDER_WPO_MACHINE_CAPTURES="1",
+                             BENDER_WPO_AOT_MACHINE_ARM64="1")
+        assert f"wpo-machine-arm64 {ident} mandel-iter frame=" in log, log
+        assert f"Lnx_arm64_{ident}_raw:\\n".encode() in code
+        linked_probe("wpo-machine-captures.c", "probe-captures-arm64", "-DTEST_ARM64=1",
+                     f"-DCODE=nx_{ident}_code", f"-DBODY=nx_machine_{ident}")
+        # Recheck interrupted slots after linear scan changes homes.
+        # AI-authored by OpenAI GPT-6.3 Astra.
+        for fast in ("0", "1"):
+            _, wide, log = build("--production", "--no-pgo", source=source,
+                                 BENDER_WPO_AOT_RECOVERY="1", BENDER_WPO_MACHINE_CAPTURES="1",
+                                 BENDER_WPO_AOT_MACHINE_ARM64="1", BENDER_WPO_ARM64_ARG_REGS="1",
+                                 BENDER_WPO_MACHINE_ARM64_FAST=fast, BENDER_WPO_MACHINE_NAN_CHAIN=fast)
+            assert f"wpo-machine-arm64 {ident} mandel-iter frame=" in log, log
+            leaf = wide.split(f"Lnx_arm64_{ident}_raw:\\n".encode(), 1)[1].split(b".cfi_endproc", 1)[0]
+            assert re.search(rb"\bd2\b", leaf)
+            linked_probe("wpo-machine-captures.c", "probe-wide-" + fast, "-DTEST_ARM64=1",
+                         f"-DCODE=nx_{ident}_code", f"-DBODY=nx_machine_{ident}")
+
+    partition_source = base / "capture-partition.ben"
+    partition_source.write_text("""
+(def runtime-bound (scan-number "7"))
+(defn capture-refused [x]
+  (var i 0)
+  (var total x)
+  (while (< i runtime-bound)
+    (set total (+ total i))
+    (++ i))
+  total)
+(print (capture-refused 3))
+""" + source.read_text())
+    # A strip calling a lexical helper independently requires the primary unit.
+    # Disable that constraint to isolate capture admission. AI-authored by OpenAI GPT-6.3 Astra.
+    _, code, log = build("--production", "--no-pgo", source=partition_source,
+                         BENDER_NATIVE_LOOP_STRIP="0",
+                         BENDER_WPO_DIRECT="0", BENDER_WPO_UNBOXED="0",
+                         BENDER_AOT_PARTITIONS="2", BENDER_WPO_AOT_RECOVERY="1",
+                         BENDER_WPO_MACHINE_CAPTURES="1", BENDER_WPO_NOTES="1")
+    accepted = re.findall(r"^wpo-machine-frame (\d+) mandel-iter ", log, re.M)
+    rejected = re.findall(r"^wpo-machine-refused (\d+) capture-refused machine-capture-literal$", log, re.M)
+    assert len(accepted) == len(rejected) == 1, log
+    accepted_id, rejected_id = accepted[0], rejected[0]
+    rejected_entry = f"bender_aot_part_exec_{rejected_id}".encode()
+    part = (generated / "native-part-1.c").read_bytes()
+    assert f"static int nx_machine_{accepted_id}(".encode() in code
+    assert b"/* WPO machine capture guard */" in code
+    assert f"static BenderNativeStep nx_{accepted_id}(".encode() in code
+    assert f"bender_aot_part_exec_{accepted_id}(".encode() not in part
+    descriptor = f"static const BenderNativeCode nx_{rejected_id}_code = {{".encode()
+    assert descriptor + rejected_entry + b"," in code
+    assert b"BenderNativeStep " + rejected_entry + b"(" in part
+    assert f"nx_machine_{rejected_id}(".encode() not in code + part
+    expected = run(COMPILER, "--no-jit", partition_source, "24", BENDER_NO_PROFILE="1").stdout
+    assert expected.startswith(b"24\nP4\n24 24\n") and len(expected) == 12 + 24 * 3
+    assert run(exe, "24", BENDER_NO_PROFILE="1").stdout == expected
 
 
 if __name__ == "__main__":

@@ -59,6 +59,55 @@ typedef struct {
     int32_t next[2];
 } BytecodeBB;
 
+/* These operations can dispatch to a user method on a nonnumeric input.
+ * DSE must keep the call; LVN must not reuse its result. The guarded
+ * numeric aliases already have their own pinned, fresh-result cases.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+static inline int bender_bytecode_overloadable(uint32_t op) {
+    switch (op) {
+        case JOP_ADD: case JOP_ADD_IMMEDIATE:
+        case JOP_SUBTRACT: case JOP_SUBTRACT_IMMEDIATE:
+        case JOP_MULTIPLY: case JOP_MULTIPLY_IMMEDIATE:
+        case JOP_DIVIDE: case JOP_DIVIDE_IMMEDIATE:
+        case JOP_DIVIDE_FLOOR: case JOP_MODULO: case JOP_REMAINDER:
+        case JOP_BNOT:
+        case JOP_BAND: case JOP_BAND_IMMEDIATE:
+        case JOP_BOR: case JOP_BOR_IMMEDIATE:
+        case JOP_BXOR: case JOP_BXOR_IMMEDIATE:
+        case JOP_SHIFT_LEFT: case JOP_SHIFT_LEFT_IMMEDIATE:
+        case JOP_SHIFT_RIGHT: case JOP_SHIFT_RIGHT_IMMEDIATE:
+        case JOP_SHIFT_RIGHT_UNSIGNED: case JOP_SHIFT_RIGHT_UNSIGNED_IMMEDIATE:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
+typedef enum {
+    BYTECODE_NOT_COMPARISON,
+    BYTECODE_COMPARE_SLOTS,
+    BYTECODE_COMPARE_IMMEDIATE
+} BytecodeComparison;
+
+/* An immediate comparison has an integer RHS but can still raise a
+ * floating-point exception. AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static inline BytecodeComparison bender_bytecode_comparison(uint32_t op) {
+    switch (op) {
+        case JOP_COMPARE:
+        case JOP_EQUALS: case JOP_NOT_EQUALS:
+        case JOP_LESS_THAN: case JOP_LESS_THAN_EQUAL:
+        case JOP_GREATER_THAN: case JOP_GREATER_THAN_EQUAL:
+            return BYTECODE_COMPARE_SLOTS;
+        case JOP_EQUALS_IMMEDIATE: case JOP_NOT_EQUALS_IMMEDIATE:
+        case JOP_LESS_THAN_IMMEDIATE: case JOP_GREATER_THAN_IMMEDIATE:
+            return BYTECODE_COMPARE_IMMEDIATE;
+        default:
+            return BYTECODE_NOT_COMPARISON;
+    }
+}
+
+int bender_bytecode_comparison_is_pure(const BenderFuncDef *def, int32_t start, int32_t pc);
+
 /* Optimizer passes (extern since before the split; declared here for the
  * driver in bytecode_optimize.c). */
 void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *blocks, int32_t n_blocks);

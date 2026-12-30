@@ -136,7 +136,7 @@
     (set remaining (math/floor (/ remaining span))))
   op)
 
-(defn- resolve-envs [entries parent parent-envs]
+(defn resolve-envs [entries parent parent-envs]
   (unless parent (types/require! (empty? entries) :captures-root-env))
   (def owners @[])
   (each inherit entries

@@ -1,0 +1,156 @@
+# Keep binary register shifts opaque in semantic SSA, preserving dispatch.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verifier)
+(import ../tools/wpo/early-global-storage :as global)
+(start-suite)
+
+(defn capture [form &opt parent]
+  (def env (make-env parent))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def unit (compile form env "wpo-shift-capture.ben"))
+  (def plain (compile form (make-env parent) "wpo-shift-capture.ben"))
+  (assert (and (function? unit) (function? plain)))
+  (def reference (disasm plain))
+  (def shadow (disasm unit))
+  (each [a b] [[reference shadow] [(get-in reference [:defs 0]) (get-in shadow [:defs 0])]]
+    (each field [:bytecode-words :constants :sourcemap :slotcount :environments :flags]
+      (assert (deep= (a field) (b field)) field)))
+  [unit (batch 1) batch])
+
+(defn shift-call [body callee]
+  (assert ((verifier/verify body) :ok) (describe body))
+  (def rows (body :values))
+  (def calls (filter |(and (= :call ($ :op)) (= callee ((rows (first ($ :args))) :literal))) rows))
+  (assert (= 1 (length calls)))
+  (def call (first calls))
+  (assert (= [:any 3] [(call :type) (length (call :args))]))
+  call)
+
+(defn emitted? [fun opcode]
+  (some |(= opcode ($ 0)) ((disasm fun) :bytecode)))
+
+(defn failure [fun lhs rhs]
+  (try (do (fun lhs rhs) nil) ([err] err)))
+
+(each [name callee reg imm method reverse lhs count expected lmax]
+      [['blshift blshift 'sl 'slim :<< :r<< 1 -1 -2147483648 2147483647]
+       ['brshift brshift 'sr 'srim :>> :r>> -2147483648 33 -1073741824 2147483647]
+       ['brushift brushift 'sru 'sruim :>>> :r>>> 4294967295 -1 1 4294967295]]
+  (def [unit body] (capture ~(fn [lhs rhs] (,name lhs rhs))))
+  (def call (shift-call body callee))
+  (def [head left right] (map (body :values) (call :args)))
+  (assert (= [name callee :read [0] :read [1]]
+             [(head :name) (head :literal) (left :op) (left :args) (right :op) (right :args)]))
+  (def run (unit))
+  (assert (emitted? run reg))
+  (assert (= expected (run lhs count) (callee lhs count)))
+  (assert (= lmax (run lmax -2147483648) (run lmax 32)))
+  (each [a b text] [[(+ lmax 1) 0 "out of range for 32-bit"]
+                    [1.5 0 "out of range for 32-bit"]
+                    [1 2147483648 "rhs must be valid 32-bit signed integer"]
+                    [1 0.5 "rhs must be valid 32-bit signed integer"]]
+    (def got (failure run a b))
+    (assert (and (string? got) (string/find text got) (= got (failure callee a b)))))
+
+  (def receiver @{})
+  (put receiver reverse (fn [self value] [self value]))
+  (assert (= [receiver lhs] (run lhs receiver)))
+  (def missing (string "could not find method " (describe method) " for :missing"))
+  (assert (= (string missing " or " (describe reverse) " for 1") (failure run :missing 1)))
+
+  # Both edges of the emitter's signed immediate gate remain distinct.
+  (each n [-128 0 127]
+    (def [immediate immediate-body immediate-batch] (capture ~(fn [x] (,name x ,n))))
+    (assert ((verifier/verify immediate-body) :ok))
+    (def rows (immediate-body :values))
+    (def shift (find |(= (keyword imm) ($ :op)) rows))
+    (def [left right] (map rows (shift :args)))
+    (assert (= [:read :const n :any] [(left :op) (right :op) (right :literal) (shift :type)]))
+    (def report (global/analyze immediate-batch))
+    (assert (get-in report [:storage :ok]) (describe (get-in report [:storage :reason])))
+    (assert (= :boxed (get-in report [:storage :storage [0] (shift :id)])))
+    (each effect [:unknown :throw :suspend]
+      (assert (has-value? (get-in report [:solution :effects [0]]) effect)))
+    (each bad [-129 128 -0.0 1.25]
+      (def corrupted (array/slice rows))
+      (put corrupted (right :id) (assoc right :literal bad))
+      (assert (= :shift-immediate ((verifier/verify (assoc immediate-body :values corrupted)) :reason))))
+    (def run-immediate (immediate))
+    (assert (emitted? run-immediate imm))
+    (assert (= (callee lhs n) (run-immediate lhs)))
+    (def method-table @{})
+    (put method-table method (fn [self arg] [self arg]))
+    (assert (= [method-table n] (run-immediate method-table)))
+    (assert-error-value "immediate uses the one-sided missing-method error" missing (run-immediate :missing)))
+  (each n [-129 128 -0.0]
+    (def [literal literal-body] (capture ~(fn [x] (,name x ,n))))
+    (def literal-call (shift-call literal-body callee))
+    (def operand ((literal-body :values) (last (literal-call :args))))
+    (assert (= [:const n] [(operand :op) (operand :literal)]))
+    (def run-literal (literal))
+    (assert (emitted? run-literal reg))
+    (def observer @{})
+    (put observer method (fn [_ value] value))
+    (assert (= n (run-literal observer)))
+    (when (zero? n)
+      (assert (= (- math/inf) (/ 1 (operand :literal)) (/ 1 (run-literal observer)))))))
+
+# This exact clone resolves under a different name. Its discarded result
+# still represents an unknown, possibly throwing and suspending operation.
+(def parent (make-env))
+(def cloned (unmarshal (marshal brushift)))
+(assert (not= cloned brushift))
+(put parent 'operate @{:value cloned})
+(def [aliases alias-body alias-batch]
+  (capture '(fn [enabled lhs rhs] (when enabled (operate (lhs) (rhs))) :done) parent))
+(def alias-call (shift-call alias-body cloned))
+(def [head left right] (map (alias-body :values) (alias-call :args)))
+(assert (= ['operate cloned :call :call] [(head :name) (head :literal) (left :op) (right :op)]))
+(assert (< (left :pc) (right :pc) (alias-call :pc)))
+(def solution ((global/analyze alias-batch) :solution))
+(assert (solution :ok))
+(each effect [:throw :suspend :unknown]
+  (assert (has-value? (get-in solution [:effects [0]]) effect)))
+(assert (nil? (get-in solution [:targets [[0] (alias-call :id)]])))
+
+(def events @[])
+# The unsigned register operation also tries an inherited :r>> fallback.
+(def receiver (table/setproto @{} @{:r>> (fn [_ value]
+  (array/push events [:dispatch value])
+  (error :shift-error))}))
+(defn left [] (array/push events :left) 7)
+(defn right [] (array/push events :right) receiver)
+(def run (aliases))
+(assert (= :done (run false left right)))
+(assert (empty? events))
+(assert-error-value "discarded shift still dispatches" :shift-error (run true left right))
+(assert (deep= @[:left :right [:dispatch 7]] events))
+
+# A matching tag does not prove the resolved function's body.
+(def forged-bytes (marshal cloned))
+(put forged-bytes (- (length forged-bytes) 3) 4) # final word: ret 3 -> ret 4
+(def forged (unmarshal forged-bytes))
+(assert (= ((disasm cloned) :flags) ((disasm forged) :flags)))
+(assert (= '(ret 4) (last ((disasm forged) :bytecode))))
+# A direct call in this suite can itself use the tag-optimized opcode.
+# Invoke the modified body dynamically to check the distinct return value.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(assert (= 2 (apply forged [4294967295 2])))
+(assert (= 1073741823 (forged 4294967295 2)))
+(put parent 'operate @{:value forged})
+(def [forged-unit forged-body] (capture '(fn [x y] (operate x y)) parent))
+(assert (= :call (forged-body :refusal)))
+(def [_ forged-immediate] (capture '(fn [x] (operate x 2)) parent))
+(assert (= :call (forged-immediate :refusal)))
+(assert (= 1073741823 ((forged-unit) 4294967295 2)))
+
+(def [deferred deferred-body] (capture '(fn [n] (var x 2) (blshift x (do (set x 3) n)))))
+(assert (= :deferred-mutable-operand (deferred-body :refusal)))
+(assert (= 6 ((deferred) 1)))
+(def [variadic variadic-body] (capture '(fn [x] (brushift x 2 3))))
+(assert (= :call (variadic-body :refusal)))
+(assert (= 1 ((variadic) 32)))
+
+(end-suite)

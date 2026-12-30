@@ -1,0 +1,45 @@
+# Scratch construction reads the cached value and may replace it.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def mask {:arity 0 :bytecode '[(ldi 0 3) (mkscr 1 0) (bandim 2 0 255) (ret 2)]})
+(def plain-mask (asm mask))
+(def optimized-mask (asm mask :o))
+(assert-error "masking the new scratch array raises" (plain-mask))
+(assert-error "LVN must not fold a mask using the old integer" (optimized-mask))
+
+(def wide {:arity 0 :bytecode '[(ldi 0 3) (movf 0 300) (mkscr 1 300) (ret 300)]})
+(assert (deep= @[] ((asm wide))) "the wide cache slot receives the new array")
+(assert (deep= @[] ((asm wide :o))) "LVN must invalidate the full 16-bit cache slot")
+
+(each code ['[(movn 2 0) (mkscr 1 2) (ret 1)]
+            '[(movn 1 0) (mkscr 1 1) (ret 1)]
+            '[(movf 0 300) (mkscr 1 300) (ret 1)]]
+  (def source {:arity 1 :bytecode code})
+  (each build [(asm source) (asm source :o)]
+    (def original @[:old])
+    (assert (= original (build original)) "the incoming cache slot retains array identity")
+    (assert (empty? original) "constructing an empty scratch array updates the cached array")))
+
+# The initializer also stays live across a control-flow edge.
+(def across-blocks
+  (asm {:arity 2 :bytecode '[(movf 0 300) (jmpno 1 :skip)
+                            (mkscr 2 300) (ret 2) :skip (retn)]} :o))
+(def incoming @[:old])
+(assert (= incoming (across-blocks incoming true)) "the scratch slot is live into the branch")
+
+# Wide D writes invalidate the whole slot and leave the low-byte slot
+# live. AI-authored by OpenAI GPT-6.3 Astra.
+(each [op kind] [['mkarr :array] ['mkbuf :buffer] ['mkstr :string] ['mkstu :struct]
+                 ['mktab :table] ['mktup :tuple] ['mkbtp :tuple] ['lds :function]]
+  (def d {:arity 0 :bytecode ['(ldi 0 3) '(movf 0 300) '(ldi 44 17) [op 300]
+                              '(push2 44 300) '(mktup 0) '(ret 0)]})
+  (each run [(asm d) (asm d :o)]
+    (def result (run))
+    (assert (= 17 (result 0)) op)
+    (assert (= kind (type (result 1))) op)))
+(def floor-div (asm {:arity 0 :bytecode '[(ldi 0 1) (ldi 1 3) (divf 2 0 1) (ret 2)]} :o))
+(assert (some |(= 'divf ($ 0)) (disasm floor-div :bytecode)))
+(assert (= 0 (floor-div)))
+(end-suite)

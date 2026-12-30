@@ -1,0 +1,182 @@
+# Exercise the compiler's runtime quasiquote tuples and their semantic effects.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-inter-flow :as inter)
+(import ../tools/wpo/early-lifetime :as lifetime)
+(import ../tools/wpo/early-lower :as lower)
+(import ../tools/wpo/early-optimize :as optimize)
+(import ../tools/wpo/early-representation :as representation)
+(import ../tools/wpo/early-verify :as verifier)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (def source "wpo-early-tuple-build.ben")
+  (def plain (compile form env source))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env source))
+  (assert (function? thunk) (describe thunk))
+  (assert (deep= (disasm plain) (disasm thunk)) "capture preserves bytecode")
+  [(thunk) (batch 1) batch])
+
+(defn rows [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(defn checked [result]
+  (assert (result :ok) (describe result))
+  result)
+
+(defn operand [graph row position]
+  ((graph :values) ((row :args) position)))
+
+(defn key-for [row] [[0] (row :id)])
+
+(def [ordered order-graph order-batch]
+  (capture '(fn [a b] ~(:unrelated) ~(tag ,b [,a ,b nil] ,a))))
+(def [unrelated outer] (rows order-graph :tuple-build))
+(def [inner] (rows order-graph :bracket-build))
+(def uses ((checked (verifier/verify order-graph)) :uses))
+(assert (= 'tag ((operand order-graph outer 0) :literal)))
+(assert (= (inner :id) ((outer :args) 2)))
+(each [row position name] [[outer 1 'b] [inner 0 'a] [inner 1 'b] [outer 3 'a]]
+  (def input (operand order-graph row position))
+  (assert (= [:read name] [(input :op) (input :name)]))
+  (assert (= [{:value (row :id) :index position}] (tuple/slice (uses (input :id)) 0))))
+(def nil-input (operand order-graph inner 2))
+(assert (= [:const :nil] [(nil-input :op) (nil-input :type)]))
+(def a @[:a])
+(def b @[:b])
+(def result (ordered a b))
+(def nested (result 2))
+(assert (= [:parens :brackets] [(tuple/type result) (tuple/type nested)]))
+(assert (= a (nested 0) (result 3)))
+(assert (= b (result 1) (nested 1)))
+
+# An unknown element may run an abstract hash callback. With no unquoted
+# calls, these effects and the exposed aliases come from hashing alone.
+(def unknown (checked (inter/analyze order-batch)))
+(assert (= [:allocate :suspend :throw :unknown] (get-in unknown [:effects [0]])))
+(each row [unrelated inner outer]
+  (assert (= {:type :tuple} (get-in unknown [:facts (key-for row)])))
+  (assert (= :escapes (get-in unknown [:values (key-for row) :escape]))))
+
+(def [empty-run empty-graph empty-batch] (capture '(fn [] ~[])))
+(checked (verifier/verify empty-graph))
+(def [empty-site] (rows empty-graph :bracket-build))
+(assert (= [] (empty-site :args)))
+(assert (= :brackets (tuple/type (empty-run))))
+(assert (= [:allocate] (get-in (checked (inter/analyze empty-batch)) [:effects [0]])))
+
+(def [safe safe-graph safe-batch] (capture '(fn [] ~(1 [3 4]))))
+(def safe-report (checked (inter/analyze safe-batch)))
+(assert (= [:allocate :throw] (get-in safe-report [:effects [0]])))
+(def storage (checked (representation/solve safe-graph (map |($ :type) (safe-graph :values)))))
+(def retained (get-in (checked (optimize/optimize safe-batch 0)) [:batch 1]))
+(each op [:tuple-build :bracket-build]
+  (def [site] (rows safe-graph op))
+  (assert (= :boxed (get-in storage [:storage (site :id)])))
+  (assert (= 1 (length (rows retained op)))))
+(assert (= :unsupported-value ((lower/lower safe-graph (disasm safe)) :reason)))
+
+# Boxed containment reaches through both constructors and keeps a local
+# pair available, including for recovery across intervening allocations.
+(def [local local-graph local-batch]
+  (capture '(fn [] (def p [(+ 2 3) 6]) ~(outer [,p]) (get p 0))))
+(def [local-pair] (rows local-graph :pair))
+(def local-life (checked (lifetime/analyze local-batch)))
+(def local-origin (get-in local-life [:origins (key-for local-pair)]))
+(assert (= :materialize (local-origin :class)))
+(assert (has-value? (local-origin :requirements) :contained))
+(assert (has-value? (local-origin :requirements) :recovery))
+(assert (= 5 (local)))
+
+(def [_ escaping-graph escaping-batch]
+  (capture '(fn [] (def p [(+ 2 3) 6]) ~(outer [,p]))))
+(def [escaping-pair] (rows escaping-graph :pair))
+(assert (= :escapes (get-in (checked (inter/analyze escaping-batch))
+                          [:values (key-for escaping-pair) :escape])))
+
+# Loop finalization must remap the list operands when it prunes the
+# invariant seed's header phi.
+(def [loop-run loop-graph]
+  (capture '(fn [n]
+              (var i 0) (var seed 7) (var out ~[])
+              (while (< i n)
+                (set out ~[,seed ,i ,seed])
+                (set i (+ i 1)))
+              out)))
+(checked (verifier/verify loop-graph))
+(def seed (find |(= 'seed ($ :name)) (rows loop-graph :bind)))
+(def body-site (last (rows loop-graph :bracket-build)))
+(each position [0 2]
+  (assert (= [(seed :id)] ((operand loop-graph body-site position) :args))))
+(assert (= (tuple/brackets 7 2 7) (loop-run 3)))
+
+(defn refused [form reason]
+  (def [run graph] (capture form))
+  (assert (= reason (graph :refusal)) (describe graph))
+  (assert (nil? (graph :values)))
+  run)
+
+(assert (= '(head 1 2 tail)
+           ((refused '(fn [xs] ~(head ,(splice xs) tail)) :special-form) [1 2])))
+(assert (deep= @[1] ((refused '(fn [] ~@[1]) :constructor))))
+(assert (= [9 9 3] ((refused '(fn [] (var x 4) [x (set x 9) 3]) :deferred-mutable-operand))))
+(assert (= [9 9] ((refused '(fn [] (var x 4) ~(,x ,(set x 9))) :deferred-mutable-operand))))
+
+(defn sized-form [count]
+  (tuple 'fn '[] (tuple 'quasiquote (tuple/brackets #@(array/new-filled count 1)))))
+(def [wide wide-graph] (capture (sized-form 64)))
+(checked (verifier/verify wide-graph))
+(def [wide-site] (rows wide-graph :bracket-build))
+(assert (= 64 (length (wide-site :args)) (length (wide))))
+(assert (= 65 (length ((refused (sized-form 65) :tuple-operand-budget)))))
+# A nonconstant ordinary tuple uses the same operand budget and can
+# expose each of its elements to hashing. AI-authored by OpenAI GPT-6.3 Astra.
+(defn dynamic-form [n]
+  (tuple 'fn '[x] (tuple/brackets #@(array/new-filled n 'x))))
+(def [many many-graph many-batch] (capture (dynamic-form 64)))
+(checked (verifier/verify many-graph))
+(assert (= 64 (length ((first (rows many-graph :tuple-build)) :args)) (length (many 5))))
+(assert (= [:allocate :suspend :throw :unknown]
+           (get-in (checked (inter/analyze many-batch)) [:effects [0]])))
+(assert (= 65 (length ((refused (dynamic-form 65) :tuple-operand-budget) 5))))
+(each [edit reason] [[{:args (array/new-filled 65 0)} :operand-count]
+                     [{:args [(wide-site :id)]} :use-order]
+                     [{:type :any} :semantic-type]]
+  (assert (= reason ((verifier/verify (assoc-in wide-graph [:values (wide-site :id)]
+                                               (merge wide-site edit))) :reason))))
+
+# Compile the actual benchmark in a single unit. Replace the exit wrapper
+# with a direct call to its original main so the suite can check the output.
+(def benchmark (string (module/expand-path "../bench/benchmarksgame/regex-redux.ben" ":cur:/:all:")))
+(def forms (parse-all (slurp benchmark)))
+(assert (deep= '(os/exit (do (main) 0)) (last forms)))
+(def benchmark-program (tuple 'do #@(slice forms 0 (dec (length forms))) '(main)))
+(with [input (file/temp)]
+  (file/write input ">demo\nagggtaaa\n")
+  (file/seek input :set)
+  (def env (make-env))
+  (def batch @[])
+  (put env 'stdin @{:value input})
+  (put env :wpo-ssa batch)
+  (def unit (compile benchmark-program env benchmark))
+  (assert (function? unit) (describe unit))
+  (def main-index (find-index |(= "main" ($ :name)) ((disasm unit) :defs)))
+  (def main-graph (find |(= [main-index] ($ :path)) batch))
+  (checked (verifier/verify main-graph))
+  (def replacements
+    (filter |(= peg/replace-all ((operand main-graph $ 0) :literal)) (rows main-graph :call)))
+  (def [header newline] (map |(operand main-graph $ 1) replacements))
+  (assert (= :tuple-build (header :op) (newline :op)))
+  (assert (= '* ((operand main-graph header 0) :literal)))
+  (assert (= 'any ((operand main-graph newline 0) :literal)))
+  (assert (= [:allocate :read-capture :suspend :throw :unknown]
+             (get-in (checked (inter/analyze batch)) [:effects [main-index]])))
+  (def output @"")
+  (with-dyns [:out output] (unit))
+  (assert (string/has-prefix? "agggtaaa|tttaccct 1\n" (string output)))
+  (assert (string/has-suffix? "\n\n15\n8\n8\n" (string output))))
+
+(end-suite)

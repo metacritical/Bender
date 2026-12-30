@@ -260,7 +260,7 @@
           (if (and (tuple? child) (functions child))
             (put constructors child node)
             (set untracked-capture true)))
-        (and (or (= op :param) (= op :bind)) (row :binding))
+        (and (or (= op :param) (= op :bind) (= op :self)) (row :binding))
         (put bindings [path (row :binding)] node))))
   (each path paths
     (def ctor (constructors path))
@@ -307,6 +307,17 @@
     (def {:open? open? :opaque? opaque? :guarded-params guarded} (entries path))
     (def info (functions path))
     (def returns @[])
+    (var exits 0)
+    # Every sink must have an explicit return. The verifier permits an
+    # implicit exit and rejects duplicate terminators. A missing exit value
+    # cannot act as evidence for the result of a recursive group.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    (def blocks ((info :graph) :blocks))
+    (spend (length blocks))
+    (var b 0)
+    (while (< b (length blocks))
+      (when (empty? ((blocks b) :succ)) (++ exits))
+      (++ b))
     (each row (info :rows)
       (def {:id id :op op :args args} row)
       (spend (+ 1 (length args)))
@@ -330,7 +341,11 @@
         (= op :return)
         # A nil return deliberately refers to a missing numeric equation.
         (array/push returns [path (get args 0)])))
-    (when (and (not opaque?) (not (empty? returns)))
+    # Unknown effects keep arguments and the interface boxed. A normal
+    # return can still be numeric independently of parameters and captures.
+    # The solver below requires all incoming edges and a grounded origin.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    (when (and (pos? exits) (= exits (length returns)))
       (put specs [path :result] [:merge returns])))
   specs)
 
@@ -404,10 +419,18 @@
     (unless (get-in entries [path :opaque?])
       (def {:rows rows :length-proof guarded} (functions path))
       (defn hash-safe? [id]
-        (def row (rows id))
+        # Follow only exact local copies. Earlier IDs dominate each
+        # non-phi use; spend fuel even for repeated long chains.
+        # AI-authored by OpenAI GPT-6.3 Astra.
+        (var source id)
+        (while (forward? (rows source))
+          (spend 1)
+          (set source (first ((rows source) :args))))
+        (def row (rows source))
         (def op (row :op))
         (def literal (row :literal))
-        (or (numbers [path id]) (verifier/comparison op) (= op :pair) (= op :closure)
+        (or (numbers [path source]) (verifier/comparison op) (verifier/tuple-allocation op)
+            (= op :closure) (= op :self) (= op :table)
             (and (= op :const) (not (abstract? literal))
                  # The sink encodes nil without a literal. In a guarded
                  # frame, don't treat other missing constants as nil.
@@ -418,5 +441,5 @@
         (def args (row :args))
         (spend (+ 1 (length args)))
         (when (or (and (verifier/binary? op) (not (all |(numbers [path $]) args)))
-                  (and (= op :pair) (not (all hash-safe? args))))
+                  (and (verifier/tuple-allocation op) (not (all hash-safe? args))))
           (error :global-storage-unproved-effects))))))

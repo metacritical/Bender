@@ -2,10 +2,38 @@
 (import ./early-inter-flow :as inference)
 (import ./early-global-storage-proof :as proof)
 (import ./early-global-storage-cut :as storage-cut)
+(import ./early-call-dispatch :as dispatch)
 
 (def default-work-limit 2097152)
 (def- max-factor 1048576)
 (def- option-keys {:box-cost true :unbox-cost true :weights true :work-limit true :epoch true})
+(def- predicates-file (string (module/expand-path "early-global-predicates.ben" ":cur:/:all:")))
+
+(def- integer-file (string (module/expand-path "early-global-i32.ben" ":cur:/:all:")))
+(def- indexed-file (string (module/expand-path "early-indexed-origins.ben" ":cur:/:all:")))
+(def- local-numbers-file (string (module/expand-path "early-local-numbers.ben" ":cur:/:all:")))
+(def- loop-numbers-file (string (module/expand-path "early-loop-numbers.ben" ":cur:/:all:")))
+(def- guarded-calls-file (string (module/expand-path "early-guarded-calls.ben" ":cur:/:all:")))
+
+# A sandbox that denies environment access gets the original storage cut.
+# Use explicit fibers here: image generation shares the import-time gensym
+# counter with the compiler. AI-authored by OpenAI GPT-6.3 Astra.
+(defn- switches []
+  (def f (fiber/new (fn [] {:predicates (= "1" (os/getenv "BENDER_WPO_GLOBAL_PREDICATES"))
+                            :i32 (= "1" (os/getenv "BENDER_WPO_GLOBAL_I32"))
+                            :local-numbers (= "1" (os/getenv "BENDER_WPO_LOCAL_NUMBERS"))
+                            :loop-numbers (= "1" (os/getenv "BENDER_WPO_LOOP_NUMBERS"))
+                            :guarded-calls (= "1" (os/getenv "BENDER_WPO_GUARDED_CALLS"))
+                            :indexed (= "1" (os/getenv "BENDER_WPO_INDEXED_ORIGINS"))}) :ie))
+  (def result (resume f))
+  (if (= :dead (fiber/status f)) result
+    {:predicates false :i32 false :local-numbers false :loop-numbers false :guarded-calls false :indexed false}))
+
+(defn- optional [pass]
+  (def f (fiber/new pass :ie))
+  (def result (resume f))
+  (if (= :dead (fiber/status f)) result
+    {:ok false :reason (if (keyword? result) result :global-refinement-input)}))
 
 (defn- need [condition reason]
   (unless condition (error reason)))
@@ -56,6 +84,7 @@
   (def {:args args :preds preds :op op} row)
   (spend (+ 1 (length args)))
   {:id (row :id) :block (row :block) :op op :type (row :type)
+   :unary-minus (row :unary-minus)
    :pc (row :pc) :line (row :line) :column (row :column)
    :args (tuple #@args) :preds (when (= :phi op) (tuple #@preds))
    :index (identity-token (row :index) spend 0)
@@ -95,12 +124,16 @@
                   (when guarded (put (guarded :calls) id true))))))
           (array/push row-basis (snapshot-row row spend)))
         (put functions path {:rows rows :params params :graph graph :length-proof guarded})
-        (put snapshots path
+        (def snapshot
           {:rows (tuple #@row-basis)
            :successors (tuple #@(map (fn [block]
-                                     (spend (+ 1 (length (block :succ))))
-                                     (tuple #@(block :succ)))
-                                   (graph :blocks)))}))))
+                                      (spend (+ 1 (length (block :succ))))
+                                      (tuple #@(block :succ)))
+                                    (graph :blocks)))})
+        # Fixed and open arities can have identical body rows. Include
+        # the prefix in the latter's identity. AI-authored by OpenAI GPT-6.3 Astra.
+        (put snapshots path (if (nil? (graph :ignored-rest)) snapshot
+                              (assoc snapshot :ignored-rest (graph :ignored-rest)))))))
   (def paths (sort (keys functions)))
   (def opts (options-for functions options spend))
   (def boundaries (proof/boundaries paths functions solution spend))
@@ -126,6 +159,7 @@
 (defn- guarded-boundaries [batch boundaries functions targets variant spend]
   (def [path ids kind] variant)
   (def info (functions path))
+  (need (nil? (get-in info [:graph :ignored-rest])) :global-storage-open-arity)
   (need (and info (tuple? ids) (<= (length ids) (length (info :params)))
              (not (has-value? targets path))) :global-storage-variant)
   (def guards @{})
@@ -153,37 +187,104 @@
       (def numbers (proof/prove paths functions targets (boundaries :entries) basis spend))
       (when variant (need (numbers [(variant 0) :result]) :global-storage-variant-result))
       (proof/audit-effects paths functions (boundaries :entries) numbers spend)
-      (def plan (storage-cut/select paths functions targets boundaries numbers opts spend))
-      (assoc plan :basis (if variant (assoc basis :variant variant) basis)
-             :targets targets :numeric (table/to-struct numbers)))
+      (def base (storage-cut/select paths functions targets boundaries numbers opts spend basis))
+      (def flags (switches))
+      # The optional proof and cut share separate fuel. A refusal keeps the
+      # original cut; the switch marker stays outside the profile basis.
+      # AI-authored by OpenAI GPT-6.2 Sol Fast.
+      (def local? (and (not variant) (flags :local-numbers)))
+      (def local-spend (when local? (fuel options)))
+      (defn local-cut [local budget]
+        {:local local
+         :cut (if (empty? (local :values)) base
+                 (storage-cut/select paths functions targets boundaries numbers opts budget basis local))})
+      (def segments
+        (when local?
+          (optional (fn []
+                      (local-cut ((module/value (require local-numbers-file) 'select)
+                                  paths functions targets boundaries numbers local-spend) local-spend)))))
+      # A loop refusal must not discard an admitted single-block cut.
+      # AI-authored by OpenAI GPT-6.3 Astra.
+      (def loops
+        (when (and (flags :loop-numbers) (get segments :local))
+          (optional (fn []
+                      (local-cut ((module/value (require loop-numbers-file) 'refine)
+                                  (segments :local) paths functions targets boundaries numbers local-spend)
+                                 local-spend)))))
+      (def refined (if (get loops :cut) loops segments))
+      (def selected (if local?
+                      (assoc (get refined :cut base) :local-numbers (get refined :local refined))
+                      base))
+      (def marked (if (and local? (flags :loop-numbers))
+                    (assoc selected :loop-numbers (or (get loops :reason) (true? (get-in loops [:local :ok]))))
+                    selected))
+       (def plan (assoc marked :proof-version :normal-returns-v1
+                        :basis (if variant (assoc basis :variant variant) basis)
+                       :targets targets :numeric (table/to-struct numbers)))
+      # The optional refinement gets a separate bounded pass. Refusal
+      # preserves the already checked cut, including its conversions.
+      # AI-authored by OpenAI GPT-6.3 Astra.
+      (defn refine [file]
+        (optional (fn [] ((module/value (require file) 'refine)
+                          paths functions plan boundaries (get variant 0) (fuel options)))))
+      (def boolean-plan (if (flags :predicates)
+                          (assoc plan :predicates (refine predicates-file)) plan))
+      (def i32-plan (if (flags :i32) (assoc boolean-plan :i32 (refine integer-file)) boolean-plan))
+      (if (flags :guarded-calls)
+        (assoc i32-plan :guarded-calls
+               (optional (fn [] ((module/value (require guarded-calls-file) 'analyze)
+                                 batch solution i32-plan (boundaries :entries) (fuel options)))))
+        i32-plan))
     ([why] {:ok false :reason (if (keyword? why) why :global-storage-input)})))
 
 (defn analyze
   `Analyze exactly this batch, then plan storage. Returns {:solution flow
    :storage plan}. If inference fails, both fields report that refusal. If
-   storage alone fails, the verified semantic solution remains available.`
+   storage alone fails, the verified semantic solution remains available.
+   BENDER_WPO_INDEXED_ORIGINS=1 adds :indexed diagnostics over available
+   graphs. They neither refine unknown effects nor authorize lowering.`
   [batch &opt options]
   (def solution (inference/analyze batch))
-  {:solution solution :storage (if (solution :ok) (solve-current batch solution options) solution)})
+  (def result {:solution solution :storage (if (solution :ok) (solve-current batch solution options) solution)})
+  (if (if (solution :ok) ((switches) :indexed))
+    (assoc result :indexed (optional (fn [] ((module/value (require indexed-file) 'analyze-batch)
+                                             batch (fuel options)))))
+    result))
 
 (defn solve
   `Select boxed or binary64 storage for verified SSA in one compilation batch.
 
    Fresh semantic inference establishes targets and visibility. :numeric
    maps [path id] and [path :result] to true only after separate numeric
-   proofs across every syntactic incoming edge. Open and opaque interfaces
+   proofs across every syntactic incoming edge. A normal return from an
+   effectful body may have such a proof even when inference widens its
+   public summary to unknown. Open and opaque interfaces
    are boxed; opaque frames and captured declarations stay materialized.
+   BENDER_WPO_LOCAL_NUMBERS=1 allows single-segment raw temporaries from
+   literals and proved boxed lexical results in opaque bodies. :local-numbers
+   describes the selected slots and arithmetic or the optional refusal.
+   Adding BENDER_WPO_LOOP_NUMBERS=1 admits independently grounded loop
+   equations, excluding captured bindings. :guarded lists separate dynamic
+   candidates that still require checked entry and full slot recovery.
    Unproved assumptions about dispatch effects refuse the plan. There
    are no speculative guards. A direct builtin length call seeds a numeric
    result when every receiver origin is a local pair or immutable literal.
    The builtin's own ABI stays boxed.
+   With BENDER_WPO_GLOBAL_PREDICATES=1, :predicates describes the candidate
+   storage and signatures of closed Boolean components. Public arguments,
+   opaque calls, captures and returns retain the fallback representation.
+   BENDER_WPO_GLOBAL_I32=1 adds :i32 candidate widths and the mandatory
+   argument, arithmetic and rounding checks for an exact signed path.
    :numeric-ops marks arithmetic and comparison
    operand demands modeled as numeric. The consumer still
    needs operation, ABI, exact FP, VM visibility and recovery admission.
 
    :storage maps paths to per-value storage tuples. :signatures maps paths
    to :args (in ABI order), :result, :open? and :opaque?. :targets names
-   verified calls even when their interface is boxed. :choices maps
+   verified calls even when their interface is boxed. :dispatch maps each
+   call to :private, :boxed-target, :builtin or :generic and its operands.
+   Only private edges share the parameter and result storage choices.
+   :choices maps
    selectable [path id] or [path :result] to its chosen storage. In ties
    the directed cut favors binary64 among eligible choices.
 
@@ -242,5 +343,18 @@
          (let [solution (inference/analyze batch)]
            (and (solution :ok)
                 (let [spend (fuel options)]
-                  (= (plan :basis) ((prepare batch solution options spend) :basis))))))
+                  (def prepared (prepare batch solution options spend))
+                  # The profile bridge carries only an input basis. Weights
+                  # remain valid across optional representation choices.
+                   (when (has-key? plan :storage)
+                     (need (= :normal-returns-v1 (plan :proof-version)) :global-proof-version)
+                    (need (dispatch/current? plan prepared spend) :global-dispatch)
+                    (def flags (switches))
+                    (need (= (flags :predicates) (has-key? plan :predicates)) :global-switch)
+                    (need (= (flags :i32) (has-key? plan :i32)) :global-switch)
+                    (need (= (flags :local-numbers) (has-key? plan :local-numbers)) :global-switch)
+                    (need (= (flags :guarded-calls) (has-key? plan :guarded-calls)) :global-switch)
+                    (need (= (and (flags :local-numbers) (flags :loop-numbers))
+                             (has-key? plan :loop-numbers)) :global-switch))
+                  (= (plan :basis) (prepared :basis))))))
     ([_] false)))

@@ -1,0 +1,42 @@
+# Use runtime-initialized capture slots in an atomic two-write array helper.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+
+(def capture-array-scale (scan-number "2.5"))
+(def capture-array-offset (scan-number "-1.25"))
+
+(defn capture-array-change [a i j]
+  (put a i (* capture-array-scale (in a i)))
+  (put a j (+ capture-array-offset (in a i)))
+  a)
+
+(defn capture-array-caller [a i j]
+  (def result (capture-array-change a i j))
+  result)
+
+(def selected (get (dyn :args) 1))
+(when selected
+  # Warm the caller and callee without committing a shared transaction.
+  (def warm @[4])
+  (assert (= warm (capture-array-caller warm 0 1)))
+  (assert (deep= warm @[10 8.75]))
+
+  (def [a i j expected]
+    (case selected
+      "commit" [@[11 4 :keep] 1 0 [8.75 10 :keep]]
+      "signed-zero" [@[-0.0 4 :keep] 0 1 [-0.0 -1.25 :keep]]
+      "same-index" [@[4 :keep] 0 0 [8.75 :keep]]
+      "growth" [@[4 :keep] 0 2 [10 :keep 8.75]]
+      (error (string "unknown case: " selected))))
+  (def result (capture-array-caller a i j))
+  (assert (= result a))
+  (assert (= (length a) (length expected)))
+  (eachp [index value] expected
+    (def actual (in a index))
+    (assert (= actual value))
+    (if (number? actual)
+      (do
+        (when (zero? value) (assert (= (/ 1 value) (/ 1 actual))))
+        (printf "%a" actual))
+      (print actual)))
+  (put result 0 :original)
+  (assert (= :original (in a 0))))

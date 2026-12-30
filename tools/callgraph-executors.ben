@@ -188,6 +188,18 @@
         ((((array-region-module "wpo/observations.ben") 'options) :value)
           wpo-profile-file defs name-ids)))))
   (def observations (get feedback :sites))
+  # Preserve the existing span policy when explicitly selected. The local
+  # policy shares its guarded backend. AI-authored by OpenAI GPT-6.3 Astra.
+  (def boxed-locals (if (= "1" (os/getenv "BENDER_WPO_AOT_LOCAL_NUMBERS"))
+                        (not= "1" (os/getenv "BENDER_WPO_AOT_REGIONS"))))
+  (def strip-locals (if (= "1" (os/getenv "BENDER_WPO_LOCAL_STRIPS"))
+                       (not= "1" (os/getenv "BENDER_WPO_AOT_STRIPS"))))
+  (def local-numbers
+    (if full-tier
+      (if (= "1" (os/getenv "BENDER_WPO_PGO"))
+        (if (= "1" (os/getenv "BENDER_WPO_LOCAL_NUMBERS"))
+          (if (if boxed-locals true strip-locals)
+            ((((array-region-module "wpo/aot-local-numbers.ben") 'nominate) :value) defs))))))
   (def profile-decisions (if feedback (dyn :wpo-profile-decisions)))
   # Loop executors remain selected exactly as before. Leaf (no-loop) executors
   # are a separate PGO-gated tier: only definitions with enough observed calls
@@ -482,6 +494,7 @@
       ((helper-fn 'strip-resolver)
         {:defs defs :call-map call-map :core-call-map core-call-map
          :bodies (helper-plan :bodies)
+         :executor-keys executor-keys
          :data-names ((helper-fn 'data-names) unit-forms)
          :kernels (if (if call-ladder/s4b-on (not (empty? executors)) false)
                     ((s4c-fn 'strip-kernels) (if native-inline-kernels native-inline-kernels @[]))
@@ -814,22 +827,36 @@
           ((helper-fn 'emit-shape) id (info :d))
           (s1a-emit-shape id (info :d)))
         (with-dyns [:native-machine-frame
-                     (if (if full-tier (info :semantic-ssa) false)
-                       (if (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE"))
-                         ((((array-region-module "wpo/aot-machine-frame.ben") 'prepare) :value)
-                          id info (get-in observations [id :machine-profile]))))
+                     ((fn [aot-mf priv-mf]
+                        (if (if aot-mf priv-mf false)
+                          (fn [site &opt captures-only]
+                            (def r (aot-mf site captures-only))
+                            (if r r (priv-mf site captures-only)))
+                          (if aot-mf aot-mf priv-mf)))
+                      (if (if full-tier (info :semantic-ssa) false)
+                        (if (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE"))
+                          ((((array-region-module "wpo/aot-machine-frame.ben") 'prepare) :value)
+                           id info (get-in observations [id :machine-profile]))))
+                      (if (= "1" (os/getenv "BENDER_WPO_CALL_ABI"))
+                        ((((array-region-module "native-private-i32-region.ben") 'prepare) :value)
+                         id info defs call-map executors)))
                      :native-machine-strips
                      (if full-tier
                        (if (= "1" (os/getenv "BENDER_WPO_AOT_STRIPS"))
                          (if (= "1" (os/getenv "BENDER_WPO_PGO"))
                            ((((array-region-module "wpo/aot-machine-strips.ben") 'prepare) :value)
                             id (info :d)))))
+                     :native-local-strips
+                     (if (if strip-locals (get local-numbers id))
+                       ((((array-region-module "wpo/aot-machine-strips.ben") 'prepare) :value)
+                        id (info :d) (get local-numbers id)))
                      :native-machine-regions
                      (if full-tier
-                       (if (= "1" (os/getenv "BENDER_WPO_AOT_REGIONS"))
+                       (if (if (if boxed-locals (get local-numbers id)) true (= "1" (os/getenv "BENDER_WPO_AOT_REGIONS")))
                          (if (= "1" (os/getenv "BENDER_WPO_PGO"))
                             ((((array-region-module "wpo/aot-machine-regions.ben") 'prepare) :value)
-                             id (info :d) (get-in observations [id :machine-profile])))))
+                             id (info :d) (get-in observations [id :machine-profile])
+                             (if boxed-locals (get local-numbers id))))))
                      :native-linked-fill-site
                      (if fusion-site?
                        (((format-fusion 'combined) :value)
@@ -841,8 +868,17 @@
                      :native-wpo-branches (get-in observations [id :likely])
                      :native-wpo-reads (get-in observations [id :reads])
                     :native-wpo-write-target (write-targets id)
-                    :native-wpo-unboxed (if unboxed
-                      (((unboxed 'boxed) :value) (get unboxed-sites id)))
+                     :native-wpo-unboxed (if unboxed
+                       (((unboxed 'boxed) :value) (get unboxed-sites id)))
+                     :native-table-hit
+                     (if (if full-tier (= "1" (os/getenv "BENDER_WPO_TABLE_HIT")))
+                       ((((array-region-module "native-table-hit.ben") 'prepare) :value)
+                        id (info :d) (get call-map id) defs (light-plan :rep) light-set))
+                     :native-wpo-push2
+                     (if (if unboxed (get unboxed-sites id))
+                       (if (= "1" (os/getenv "BENDER_WPO_I32_FORWARD"))
+                         ((((array-region-module "native-unboxed-forward.ben") 'prepare) :value)
+                          (info :d) (get unboxed-sites id))))
                     :native-wpo-direct (if wpo-direct
                       (((wpo-direct 'bind) :value) (info :d) (get call-map id) defs (light-plan :rep) light-set
                         (get-in joined [:plans id])))
@@ -858,9 +894,9 @@
                                (if profile-index
                                  (if (get profile-filtered (info :name)) nil :cold)
                                  nil))
-                             (if s1a-plan (get (s1a-plan :sites) id) nil)
-                             (if choose-part
-                               (if record-sst nil (choose-part (info :d))) nil)))))))))))
+                              (if s1a-plan (get (s1a-plan :sites) id) nil)
+                              (if choose-part
+                                (if record-sst nil (choose-part (info :d))) nil)))))))))))
   (timing/finish timings stage-start "executor-emit" (- (length executors) (length light-set)))
   (set stage-start (timing/start timings))
   (if (empty? scalar-ids) nil (array/concat executors scalar-ids))

@@ -1,0 +1,163 @@
+# Reconcile guarded semantic receiver demands with the original slot CFG.
+# All indices, values, operations and poll counts are lowered from the
+# independently admitted bytecode. No semantic PC is used as a VM address.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./early-global-arrays :as arrays)
+(import ./early-call-dispatch :as dispatch)
+(import ./slot-storage :as storage)
+(import ./slot-storage-i32 :as integer)
+(def- math-file (string (module/expand-path "array-math.ben" ":cur:/:all:")))
+(def- dense-file (string (module/expand-path "array-dense.ben" ":cur:/:all:")))
+
+(def- indexed-ops
+  '{len :length in :in get :get put :put inim :in geti :get puti :put
+    call1 :array-invoke calli :array-invoke})
+
+(defn- need [ok reason] (unless ok (error reason)))
+(defn- enabled [flag] (try (= "1" (os/getenv flag)) ([_] false)))
+
+# Walk every syntactic phi edge, including backedges. Each demanded array
+# has already passed slot type and reachability checks. Its only possible
+# definitions are entries and pointer copies. A mixed origin is refused.
+(defn- receiver [plan id spend]
+  (def records (get-in plan [:flow :values]))
+  (def pending @[id])
+  (def seen @{})
+  (var origin nil)
+  (while (not (empty? pending))
+    (def value (array/pop pending))
+    (spend 1)
+    (unless (seen value)
+      (put seen value true)
+      (need (= :array (get-in plan [:storage value])) :array-slot-width)
+      (def record (records value))
+      (case (record :kind)
+        :entry
+        (do
+          (def index (record :slot))
+          (need (and (= value index) (= :array (get-in plan [:guards index]))
+                     (or (nil? origin) (= index origin))) :array-slot-origin)
+          (set origin index))
+        :phi
+        (do
+          (spend (length (record :inputs)))
+          (each input (record :inputs) (array/push pending (input :value))))
+        :def
+        (do
+          (def pc (record :pc))
+          (need (has-value? '[movn movf] (get-in plan [:rows pc :op])) :array-slot-definition)
+          (array/push pending (get-in plan [:flow :uses pc 0 :value])))
+        (error :array-slot-definition))))
+  (need (not (nil? origin)) :array-slot-origin)
+  origin)
+
+(defn- prove [graph d signed]
+  (need graph :array-no-capture)
+  (when (graph :refusal) (error (graph :refusal)))
+  (def root (graph :path))
+  (def demands (arrays/plan [graph] root))
+  (need (demands :ok) (demands :reason))
+  (need (not (empty? (demands :guards))) :array-no-guards)
+  (def rows (graph :values))
+  (def counts @{})
+  (var remaining 32768)
+  (defn spend [n]
+    (-= remaining n)
+    (need (>= remaining 0) :array-origin-budget))
+  (def exact
+    (if (enabled "BENDER_WPO_ARRAY_MATH")
+      (dispatch/guarded-math graph (module/value (require math-file) 'operation) spend)
+      {}))
+  (def multi (enabled "BENDER_WPO_ARRAY_MULTI"))
+  (var has-math false)
+  (var writes false)
+  (var arity 0)
+  (var captures 0)
+  (each row rows
+    (when (= :param (row :op)) (++ arity))
+    (when (= :capture (row :op)) (++ captures))
+    (when (= :call (row :op))
+      (def site (get-in demands [:dispatch [root (row :id)]]))
+      (def key
+        (if site
+          (do
+            (need (and (= :guarded-array (site :kind)) (= :array (site :guard))
+                       (= :generic (get-in site [:fallback :kind]))) :array-dispatch)
+            (def param (site :parameter))
+            (need (number? param) :array-semantic-origin)
+            (def index ((rows param) :index))
+            (need (get-in demands [:guards [root index]]) :array-semantic-guard)
+            (when (= :put (site :intrinsic)) (set writes true))
+            [(site :intrinsic) index])
+          (do
+            (def decision (exact [root (row :id)]))
+            (need decision {:reason :array-unknown-call :value (row :id)})
+            (set has-math true)
+            [:math (decision :intrinsic)])))
+      (put counts key (inc (get counts key 0)))))
+  (def result-arg (demands :result-arg))
+  (def capture-count (when (and (pos? captures) (enabled "BENDER_WPO_ARRAY_CAPTURES")) captures))
+  (def plan (if (and writes signed (not has-math) (not capture-count))
+              (try (integer/indexed-write d result-arg) ([_] (storage/indexed-loop d true result-arg)))
+              (storage/indexed-loop d writes result-arg has-math capture-count)))
+  (need (= arity (length (plan :guards))) :array-arity)
+  (eachp [i guard] (plan :guards)
+    (need (= (= :array guard) (true? (get-in demands [:guards [root i]]))) :array-abi))
+  (def sites @{})
+  (def destinations @[])
+  (eachp [pc row] (plan :rows)
+    # Require the same original argument on every return, even for
+    # multiple identically typed inputs. AI-authored by OpenAI GPT-6.3 Astra.
+    (when (and result-arg (= 'ret (row :op)))
+      (need (= result-arg (receiver plan (get-in plan [:flow :uses pc 0 :value]) spend))
+            :array-result-origin))
+    (when-let [op (indexed-ops (row :op))]
+      (def code (get-in plan [:math :calls pc]))
+      (def index (unless code (receiver plan (get-in plan [:flow :uses pc 0 :value]) spend)))
+      (def key (if code [:math code] [op index]))
+      (when (= op :put)
+        (unless (has-value? destinations index)
+          (need (or multi (empty? destinations)) :array-multiple-writers)
+          (array/push destinations index)))
+      (def count (counts key))
+      (need count {:reason :array-slot-site :pc pc :op (row :op)})
+      (put counts key (when (> count 1) (dec count)))
+      (unless code (put sites pc key))))
+  (need (empty? counts) :array-unmatched-site)
+  (need (= writes (not (empty? destinations))) :array-missing-write)
+  # A signed refinement of a single writer cannot supply the shadow
+  # arrays of a multi-writer transaction. Reprove in binary64.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (def several (> (length destinations) 1))
+  (if (and several (plan :integer))
+    (prove graph d false)
+    (let [base (assoc plan :cfg true :array-sites (table/to-struct sites)
+                           :math-dispatch (if has-math exact)
+                           :write-arg (first destinations) :write-args (if several (tuple #@destinations)))]
+      (or (when (enabled "BENDER_WPO_ARRAY_DENSE")
+            (try ((module/value (require dense-file) 'select) base) ([_] nil)))
+          base))))
+
+(defn select
+  `Check array entry widths and operation counts by receiver. This is an ABI
+   cross-check, not an instruction pairing. The independently verified native
+   helper retains live descriptor, kind, poll, bounds, FP and mutation guards.`
+  [graph d signed]
+  (try (prove graph d signed) ([_] nil)))
+
+(defn explain
+  `Summarize conditional storage or the first refusal. Only independently
+   decoded slot operations have authoritative bytecode PCs.`
+  [graph d signed]
+  (try
+    (let [plan (prove graph d signed)]
+      {:guards (plan :guards) :write-arg (plan :write-arg) :result-arg (plan :result-arg)
+       :width (if (plan :integer) :i32 :binary64) :write-args (plan :write-args)
+       :dense (plan :dense)
+       :capture-loads (if (plan :captures) (length (plan :captures)))
+       :exact-calls (if (plan :math) (length (get-in plan [:math :calls])) 0)
+       :sites (length (plan :array-sites))})
+    ([why]
+      (cond (keyword? why) {:reason why}
+            (and (struct? why) (keyword? (why :reason))) why
+            {:reason :array-storage-unavailable}))))

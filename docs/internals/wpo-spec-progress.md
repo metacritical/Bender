@@ -4,6 +4,217 @@ This AI-authored update follows the user's request to carry useful types
 from executable specifications to guarded native execution. Stage 1
 remains the recommended compiler. Stage 2 stays experimental.
 
+## Shared receiver and private-call checks
+
+The AI-authored array planner follows parameter identities through
+copies, joins and direct lexical calls. Its first linked consumer checks
+one body against slot SSA. An observed receiver type or a Spec nomination
+alone cannot authorize an indexed load or store. The caller checks the
+descriptor and argument kinds; the helper checks indices, bounds,
+numeric values and poll room before publishing changes. The linked
+tests at `dedab4928` cover both kinds of indexed calls, a loop-carried
+store destination and VM replay after an attempted resize.
+
+The [application census](wpo-stage1-coverage.md#application-capture-and-execution)
+and [shared writer timings](../benchmarks.md#shared-array-storage)
+are separate experiments. Only Fannkuch emitted this writer. Its signed
+variant improved size 10; the separate scalar private-call test regressed
+with signed storage. Neither experiment changes the default.
+
+The local archive `Benchmark-results/bender-shared-array-5df0eb39c.zip`
+contains the timed revision's capture, runtime, disassembly and semantic
+census, plus the follow-up linked checks and emission census at `dedab4928`.
+The initial revision's test logs include the two test-harness failures
+corrected at `dedab4928`. All 607 files were verified and the extracted
+capture reproduced the 64-row CSV byte for byte. SHA-256:
+`e6695e339e41cdaeb9325a75b4fb066a414d7c7aec8e8e67e5ce8fb72796a86c`.
+
+## Executed array calls and caller continuations
+
+The AI-authored [paired comparisons](../benchmarks.md#guarded-calls-and-caller-results)
+separate successful calls from elapsed time. The N-body writer and
+Fannkuch caller region both executed millions of times and both lost
+to their respective controls. A pending-GC assertion in the initial
+multi-writer test harness read disabled counters. Enabling work counters
+at `b69b266cf` verified the major collection at VM replay. The separate
+timing executable did not use that harness.
+
+Local retention under `Benchmark-results/` (SHA-256):
+
+- `bender-array-math-0346b4a6d.zip`, 213 files,
+  `8525863fb105aa616c9c27b6e245b220565485ffe0a91b2112268ff8d80577a7`.
+- `bender-result-i32-b69b266cf.zip`, 194 files,
+  `0641cf069fa0249a6ac3946cda49f95bae92116beaeec56251a1f0f8d25e6374`.
+
+Both extracted captures reproduced their 64-row CSVs byte for byte
+using the [offline commands](wpo-stage1-coverage.md).
+
+## Full initialization of a signed array
+
+The AI-authored `BENDER_WPO_I32_FULL_WRITE=1` refinement requires the
+existing checked signed writer. It checks the induction phi, length
+receiver, uninterrupted body and all exits against decoded slot SSA.
+The induction starts at zero and advances by one. Only reads indexed by
+that exact value can use a source length check at entry. Other indices
+keep individual bounds checks. Aliasing, invalid inputs, overflow or
+insufficient poll room refuse before publication. An unsupported loop
+keeps the existing dirty mask.
+
+The [measured result](../benchmarks.md#complete-array-initialization)
+is specific to one application. Reproduce on a macOS ARM64 host with
+Clang, Python 3, `llvm-objdump` and a fresh output directory:
+
+```sh
+make clean
+make NATIVE_EXECUTORS=1 all
+build/bender -v
+make NATIVE_EXECUTORS=1 bench-wpo-array-write ARGS="--full-write --out ../full-write-run"
+python3 -B bench/wpo_array_write.py --full-write --verify ../full-write-run --csv ../full-write.csv
+```
+
+Local retention: `Benchmark-results/bender-full-write-a50f9664d.zip`,
+201 verified files, SHA-256
+`a8495cba4cdbb834d9b26a2172e5ba868eec3434db82122a78b8f8664d63f4d6`.
+The extracted `measure/` directory reproduced all 64 CSV rows byte for byte.
+
+The clean repeat `61a70f58d` included the AI-authored direct final-poll
+test. With enough room the post-loop `PUTI` publishes the staged update.
+One poll short, it leaves the destination's heap references, original
+PC, arguments, quantum and FP flags unchanged before VM replay. All 13
+inputs matched the VM in six configurations. The repeat archive
+`Benchmark-results/bender-full-write-61a70f58d.zip` contains 202 verified
+files and reproduced its 64-row CSV byte for byte. SHA-256:
+`3605082285a2f18f2aa5def73f0d8b0dc07a6a321958b7dbe1552189be5c7951`.
+
+### Signed induction bounds
+
+The AI-authored `BENDER_WPO_I32_BOUNDS=1` pass requires a proven full
+overwrite. It matches the exact compared SSA versions in a strict
+ascending or descending loop. The entry check runs after the incoming
+parallel copies and only for a taken iteration. Access to the upper
+endpoint requires an index strictly below the original count. Other
+receivers and unproved recurrences retain their checks. A direct test
+refuses after staging the fill and before publishing any writes; VM
+replay performs the fill and raises the expected bounds error.
+
+Use the [full-write prerequisites](#full-initialization-of-a-signed-array)
+and a clean build at `f9dd217f1` for the [paired comparison](../benchmarks.md#moving-index-checks-to-loop-entry):
+
+```sh
+make clean
+make NATIVE_EXECUTORS=1 all
+build/bender -v
+make NATIVE_EXECUTORS=1 bench-wpo-array-write ARGS="--i32-bounds --out ../bounds-run"
+python3 -B bench/wpo_array_write.py --i32-bounds --verify ../bounds-run --csv ../bounds.csv
+```
+
+The extracted `measure/` in `Benchmark-results/bender-i32-bounds-f9dd217f1.zip`
+reproduced the 64-row CSV byte for byte. The archive contains 211 verified
+files, SHA-256 `c66ff7673d61f2c660254d80adfa8ed49753bc6c30a5fe6b142f2d980098f1d4`.
+
+### Exact signed writes and FP status
+
+The AI-authored `BENDER_WPO_I32_EXACT=1` policy requires a checked signed
+writer whose integer operations, staging and conversion back to binary64
+preserve FP status. A failed entry guard or final poll must leave arguments,
+heap cells, the call PC, poll budget and FP state available for VM replay.
+The caller keeps the rounding check even for exact arithmetic: cancellation
+under downward rounding can produce negative zero. Mixed math, captured,
+pooled, dense and multi-writer helpers retain the snapshot.
+
+Use the [full-write prerequisites](#full-initialization-of-a-signed-array)
+at either revision in the [paired comparison](../benchmarks.md#skipping-the-fp-snapshot-for-exact-integer-writes):
+
+```sh
+make clean
+make NATIVE_EXECUTORS=1 all
+build/bender -v
+make NATIVE_EXECUTORS=1 bench-wpo-array-write ARGS="--i32-exact --out ../exact-run"
+python3 -B bench/wpo_array_write.py --i32-exact --verify ../exact-run --csv ../exact.csv
+```
+
+The following local archives under `Benchmark-results/` each reproduced
+the corresponding 64-row CSV byte for byte from the extracted `measure/`:
+
+| Archive | Files | SHA-256 |
+|---|---:|---|
+| `bender-i32-exact-bcc0557f0.zip` | 360 | `1c4a825f5f080e41488418ad9930642507bfd25ad094c7c4f55b8c704065f5e8` |
+| `bender-i32-exact-5bce92023.zip` | 518 | `2c0112f04b9645ce4b9ade6b11c248d6144af783b996cff13d9955539e058cbf` |
+
+### Admission of nonallocating signed writers
+
+The AI-authored `BENDER_WPO_I32_ENTRY=1` path checks visibility, physical
+and VM stack room, runtime barrier policy, live descriptor identity and
+collection pressure in the linked runtime. On cold attachment it also
+reserves space for the registry's candidate pointers. The caller still
+checks FP controls and the writer reserves all polls before publishing.
+`BENDER_WPO_I32_EXACT` remains independent. The direct tests cover both
+switches, a warmed descriptor invalidated by a bytecode edit, a one-byte
+stack shortfall and the last byte before the major GC threshold.
+
+Use the [full-write prerequisites](#full-initialization-of-a-signed-array)
+for the [paired comparison](../benchmarks.md#entry-checks-for-nonallocating-signed-writers):
+
+```sh
+make clean
+make NATIVE_EXECUTORS=1 all
+build/bender -v
+make NATIVE_EXECUTORS=1 bench-wpo-array-write ARGS="--i32-entry --out ../entry-run"
+python3 -B bench/wpo_array_write.py --i32-entry --verify ../entry-run --csv ../entry.csv
+```
+
+The 510 files in `Benchmark-results/bender-i32-entry-fda3dbe4e.zip`
+were checked byte for byte. The extracted `measure/` reproduced the
+published CSV. SHA-256: `0c5ea5529bf69b324d68adc761e8f4490adeeb6c58d6cbed0fd406dff2985860`.
+The repeat passed the same checks for all 698 files and the regenerated
+CSV in `Benchmark-results/bender-i32-entry-a29dcf921.zip`, SHA-256
+`87d14404a78d1d591ee7cb02d5d064a7139ca233e8c45b481eeec5b0b951c06a`.
+
+The second archive retains the failed storage assertion at that revision.
+The AI-authored fix `efd9ad5fd` checks the changed SSA operand explicitly.
+
+## Guarded loop arithmetic
+
+The AI-authored opt-in loop-number planner retains numeric recurrence
+facts across unrelated effects and nominates short guarded arithmetic
+spans. At a nominated bytecode PC, the native executor checks the live frame,
+code identity, instruction words and floating-point environment before
+trying the span. A successful span publishes its results and resumes at the
+following bytecode PC; rejection preserves the original instruction path.
+This adds a hook to the boxed executor. An ordinary loop strip can run
+ahead of the hook.
+
+The [application evidence](../benchmarks.md#guarded-loop-arithmetic-at-05d795ddf)
+at `05d795ddf` separates emitted spans, actual small-input probe execution
+and elapsed results. The default-strip Fannkuch probe hit its span;
+default-strip N-body and spectral norm recorded zero attempts. The boxed
+probes confirmed hits in those two applications at the check inputs.
+The uninstrumented timings do not support changing the defaults.
+
+Local retention: `Benchmark-results/bender-loop-numbers-05d795ddf.zip`
+(497 files), SHA-256
+`0667605adb3c4d4b9c056a337749fbac476f92a206875d55119531dd01fa108f`.
+Pass that ZIP to `python3 -B bench/wpo_loop_report.py --verify` to authenticate
+and check the capture without building or launching its binaries. Add
+`--csv PATH` to regenerate the published download. Run the AI-authored
+offline regression cases with
+`python3 -B -m unittest discover -s bench -p test_wpo_loop_report.py`.
+
+To repeat measurements, use a fresh checkout of `05d795ddf` on macOS ARM64
+with Clang, Python 3.10+, SBCL and Chez on `PATH`. Use a fresh output root
+outside `build/`. The converter is pinned to the published receipt identity;
+the original runner emits the evidence for a new session.
+
+```sh
+make clean
+make NATIVE_EXECUTORS=1 all
+build/bender -v
+mkdir ../loop-qualification
+make NATIVE_EXECUTORS=1 test-wpo-semantic-coverage ARGS="--out ../loop-qualification/baseline"
+make NATIVE_EXECUTORS=1 test-wpo-semantic-coverage ARGS="--local-numbers --loop-numbers --aot-local-numbers --out ../loop-qualification/panel"
+make NATIVE_EXECUTORS=1 bench-wpo-loop-numbers ARGS="--out ../loop-qualification/apps"
+```
+
 ## Length of a local pair
 
 The AI-authored semantic SSA analysis checks the boot `length`

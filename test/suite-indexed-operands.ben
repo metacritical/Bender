@@ -1,0 +1,63 @@
+# Indexed instructions must preserve keys, values and assignment order.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn assign-value [xs]
+  (var v 9)
+  (var more true)
+  (while more
+    (set v (put xs 0 v))
+    (set more false))
+  v)
+(defn assign-dynamic-value [xs k]
+  (var v 9)
+  (set v (put xs k v))
+  v)
+(defn assign-key [xs]
+  (var k 0)
+  (set k (put xs k 9))
+  k)
+(defn indirect [f xs] (f xs 0 9))
+(each f [assign-value |(assign-dynamic-value $ 0) assign-key]
+  (def xs @[2])
+  (def expected @[2])
+  (assert (= expected (indirect put expected)))
+  (assert (= xs (f xs)))
+  (assert (= (expected 0) (xs 0))))
+
+# Publish a reader before the assignment. Catch outside the function so
+# the destination is local to the same frame that performs the store.
+(defn assign-immediate [out xs]
+  (var x 9)
+  (put out 0 (fn [] x))
+  (set x (put xs 0 7))
+  x)
+(defn assign-dynamic [out xs k]
+  (var x 9)
+  (put out 0 (fn [] x))
+  (set x (put xs k 7))
+  x)
+(each f [assign-immediate (fn [out xs] (assign-dynamic out xs 0))]
+  (def out @[nil])
+  (assert (try (do (f out false) false) ([_] true)))
+  (assert (= 9 ((out 0))))
+  (def xs @[2])
+  (assert (= xs (f out xs) ((out 0))))
+  (assert (= 7 (xs 0))))
+
+(defn store-minus [t] (put t -0.0 5))
+(defn store-plus [t] (put t 0 5))
+(defn store-indirect [f t] (f t -0.0 5))
+(defn read-minus [t] (in t -0.0))
+(defn read-plus [t] (in t 0))
+(defn bits [x] (string (buffer/push-float64 @"" :be x)))
+(assert (= (bits -0.0) (bits (next (store-indirect put @{}))) (bits (next (store-minus @{})))))
+(assert (= (bits 0) (bits (next (store-plus @{})))))
+(assert (= 7 (read-minus @[7]) (read-plus @[7])))
+(defn has-op [f op] (some |(= op (first $)) ((disasm f) :bytecode)))
+(assert (has-op read-minus 'in))
+(assert (has-op store-minus 'put))
+(assert (not (has-op read-plus 'in)))
+(assert (not (has-op store-plus 'put)))
+(end-suite)

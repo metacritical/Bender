@@ -75,8 +75,7 @@
 (defn unknown-result [_ fact context]
   (assert (= :any (fact :type)) (string/format "%s: expected unknown result, got %q" context fact)))
 
-# Semantic capture accepts an array through a parameter, but refuses a
-# mutable array literal. Exercise a live mutable value on that open edge.
+# Exercise a live mutable array on the open parameter edge.
 (def [open open-batch]
   (capture '(fn [choose receiver] (length (if choose "é" receiver)))))
 (def items @[1 2])

@@ -38,7 +38,93 @@
       (array/concat work ((blocks id) :succ))))
   (seen target))
 
-(defn- check-loops [graph polls grouped]
+(defn- check-condition-transfers [nodes header body exit]
+  # A PC can be shared by virtual jumps. Check the actual paired destination
+  # nodes too, so a record cannot name some other block with the same PC.
+  (def last-test-pc (dec (body 1)))
+  (def seen @{})
+  (def pending @[header])
+  (while (not (empty? pending))
+    (def node (array/pop pending))
+    (unless (seen node)
+      (put seen node true)
+      (unless (if (= node body) true (= node exit))
+        (need (not (node 2)) :loop-metadata)
+        (need (<= (header 1) (node 1) last-test-pc) :loop-metadata)
+        (array/concat pending ((nodes node) :outgoing)))))
+  (need (seen body) :loop-metadata)
+  (need (seen exit) :loop-metadata))
+
+(defn- check-break-transfers [nodes exit breaks]
+  # Pair each decoded break with the actual exit node. A virtual jump at the
+  # same PC could select a different predecessor's phi inputs.
+  # AI-authored by OpenAI GPT-6.2 Sol Fast.
+  (var matched 0)
+  (eachp [_ span] nodes
+    (when-let [[instruction row] (last (span :actions))]
+      (when (breaks (instruction :pc))
+        (need (and (= :jump (get row :op)) (= [exit] (span :outgoing))) :loop-metadata)
+        (++ matched))))
+  (need (= matched (length breaks)) :loop-metadata))
+
+(defn- check-condition [flow nodes header body exit poll-pc]
+  # A source while has a contiguous forward test region, then the body,
+  # then its polling jump. The last test falls through to the body and
+  # jumps over the latch to the exit. Recover those boundaries from the
+  # decoded edges; the source record only has to agree.
+  # AI-authored by OpenAI GPT-6.2 Sol Fast.
+  (def {:rows code :preds preds} flow)
+  (def header-pc (header 1))
+  (def exit-pc (inc poll-pc))
+  (need (= exit-pc (exit 1)) :loop-metadata)
+  (def latch (code poll-pc))
+  (need (= 'jmp (latch :op)) :loop-metadata)
+  (need (= [header-pc] (latch :successors)) :loop-metadata)
+  # cfg/build orders predecessors by PC. A break is an unconditional jump
+  # to this same exit, so it cannot determine the end of the condition.
+  # AI-authored by OpenAI GPT-6.2 Sol Fast.
+  (def last-test
+    (last (filter (fn [pc]
+                    (and (<= header-pc pc (dec poll-pc))
+                         (= 2 (length ((code pc) :successors)))))
+                  (preds exit-pc))))
+  (need last-test :loop-metadata)
+  (def body-pc (inc last-test))
+  (need (= body-pc (body 1)) :loop-metadata)
+  (need (= [body-pc exit-pc] ((code last-test) :successors)) :loop-metadata)
+  (def breaks @{})
+  (var pc header-pc)
+  (while (< pc poll-pc)
+    (def {:op op :successors successors} (code pc))
+    (need (not (empty? successors)) :loop-metadata)
+    (if (< pc body-pc)
+      (do
+        (need (all (fn [target]
+                     (cond
+                       (= target exit-pc) true
+                       (<= (inc pc) target body-pc) true
+                       false))
+                   successors) :loop-metadata)
+        # Forward order makes this inductive: each test can continue in the
+        # condition or reach both outcomes directly. One-way stubs that
+        # bypass that shape are outside this subset.
+        (unless (< (first successors) body-pc)
+          (need (= [body-pc exit-pc] successors) :loop-metadata)))
+      # Ordinary body transfers (including nested loops) stay in the body.
+      # A break is a real forward jump to this loop's own continuation.
+      # AI-authored by OpenAI GPT-6.2 Sol Fast.
+      (if (and (= 'jmp op) (= [exit-pc] successors))
+        (put breaks pc true)
+        (need (all (fn [target] (<= body-pc target poll-pc)) successors) :loop-metadata)))
+    (++ pc))
+  (set pc (inc header-pc))
+  (while (<= pc poll-pc)
+    (need (all (fn [pred] (<= header-pc pred poll-pc)) (preds pc)) :loop-metadata)
+    (++ pc))
+  (check-condition-transfers nodes header body exit)
+  (unless (empty? breaks) (check-break-transfers nodes exit breaks)))
+
+(defn- check-loops [graph polls grouped flow entries nodes]
   # Optional source-loop records must agree with the proof; they never
   # supply a block entry, a phi input, a branch direction, or a poll.
   (when (has-key? graph :loops)
@@ -61,7 +147,7 @@
                  (= [header] (tuple #@((blocks pre) :succ)))
                  (= [header] (tuple #@((blocks latch) :succ)))
                  (not (polls [pre header]))
-                 (= 2 (length arms)) (index-of body arms) (index-of exit arms)
+                 (= 2 (length arms)) (not ((entries body) 2)) (not ((entries exit) 2))
                  (not= body exit) (not= body header) (not= exit header)
                  (not= latch exit) (not= pre body) (not= pre exit)
                  (= :jump ((last (grouped pre)) :op))
@@ -70,6 +156,7 @@
                  (reaches? blocks body latch (struct header true exit true))
                  (not (reaches? blocks exit latch (struct header true))))
             :loop-metadata)
+      (check-condition flow nodes (entries header) (entries body) (entries exit) (polls edge))
       (put seen edge true))))
 
 (defn plan [graph reference grouped flow rules]
@@ -203,7 +290,7 @@
     (put nodes node {:actions actions :outgoing outgoing}))
   (need (all identity seen-pcs) :unmatched-bytecode)
   (need (and (not (empty? polls)) (not (cyclic? blocks polls))) :poll)
-  (check-loops graph polls grouped)
+  (check-loops graph polls grouped flow entries nodes)
   (def pcs @{})
   (eachp [id sites] matches
     (unless (empty? sites) (put pcs id (tuple #@(sort sites)))))

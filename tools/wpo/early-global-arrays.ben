@@ -1,0 +1,312 @@
+# Nominate guarded receiver representations from a fresh semantic SSA batch.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./early-inter-flow :as inter)
+(import ./early-indexed-origins :as indexed)
+(import ./early-call-dispatch :as dispatch)
+(import ./early-verify :as verifier)
+
+(def- max-work 2097152)
+(def- count-items verifier/indexed-count)
+(def- forwards {:bind true :read true :move true})
+
+(defn- append! [lists key item]
+  (unless (lists key) (put lists key @[]))
+  (array/push (lists key) item))
+
+(defn- require-report [report budget-reason]
+  (unless (report :ok)
+    (error (if (= budget-reason (report :reason)) :global-arrays-budget (report :reason))))
+  report)
+
+(defn- graphs-in [batch spend]
+  (def graphs @{})
+  (each graph batch
+    (def path (graph :path))
+    (spend (+ 1 (count-items path)))
+    (unless (graph :refusal) (put graphs path (graph :values))))
+  graphs)
+
+(defn- lexical-calls [graphs targets spend]
+  (def calls @{})
+  (def blocked @{})
+  (def bindings @{})
+  (var incomplete false)
+  (eachp [path rows] graphs
+    (def origins @{})
+    (each {:id id :op op :args args :binding binding :child-path child} rows
+      (spend 1)
+      (cond
+        # A running closure can escape without a use of its constructor
+        # in the parent. AI-authored by OpenAI GPT-6.3 Astra.
+        (= :self op) (put blocked path true)
+        (= :closure op)
+        (if (and (tuple? child) (graphs child))
+          (put origins id child)
+          (set incomplete true))
+        (forwards op)
+        (when-let [origin (origins (get args 0))] (put origins id origin)))
+      (when (and binding (or (= :bind op) (= :param op) (= :self op)))
+        # An ordinary lexical read is an operand edge; a capture instead
+        # refers to the declaration by owner path and binding number.
+        (put bindings [path binding] (or (origins id) :other))))
+    # Inspect uses after numbering all origins: a phi can name a later
+    # backedge definition even though ordinary operands always precede use.
+    (each {:id id :op op :args args} rows
+      (spend (+ 1 (count-items args)))
+      (def site [path id])
+      (def target (targets site))
+      (eachp [i input] args
+        (when-let [origin (origins input)]
+          (cond
+            (forwards op) nil
+            (and (= :call op) (zero? i) (= target origin)) (put calls site origin)
+            (put blocked origin true))))))
+  (eachp [path rows] graphs
+    (each row rows
+      (spend 1)
+      (when (= :capture (row :op))
+        (def owner (row :owner-path))
+        (def depth (when (tuple? owner) (count-items owner)))
+        (spend (or depth 0))
+        (def captured (when (and depth (< depth (count-items path))
+                                 (= owner (tuple/slice path 0 depth)))
+                        (bindings [owner (row :binding)])))
+        (cond
+          (nil? captured) (set incomplete true)
+          (not= :other captured) (put blocked captured true)))))
+  (eachp [site target] targets
+    (spend 1)
+    (unless (calls site) (put blocked target true)))
+  (def private @{})
+  (unless incomplete
+    (eachp [site target] calls
+      (spend 1)
+      (unless (blocked target) (put private site target))))
+  private)
+
+# Directly constructed children are strictly deeper than their callers.
+# Compute the argument returned on every normal exit before examining any
+# parent. Substitute the actual operand separately at each call, including
+# when two callers pass different arrays. AI-authored by OpenAI GPT-6.3 Astra.
+(defn- indexed-results [batch graphs calls spend]
+  (def results @{})
+  (def sites @{})
+  (def transfers @{})
+  # Bucket verified depths without invoking structural comparison on
+  # arbitrary graph metadata. AI-authored by OpenAI GPT-6.3 Astra.
+  (def levels @{})
+  (var depth 0)
+  (each graph batch
+    (spend 1)
+    (unless (graph :refusal)
+      (def level (count-items (graph :path)))
+      (set depth (max depth level))
+      (append! levels level graph)))
+  (def ordered @[])
+  (while (>= depth 0)
+    (def group (get levels depth []))
+    (spend (inc (length group)))
+    (array/concat ordered group)
+    (-- depth))
+  (each graph ordered
+    (def path (graph :path))
+    (def returns @{})
+    (each row (graphs path)
+      (spend 1)
+      (def key [path (row :id)])
+      (when-let [target (calls key)]
+        (when-let [param (results target)]
+          (def position (inc (get-in graphs [target param :index])))
+          (def input ((row :args) position))
+          (put returns (row :id) position)
+          (put transfers key {:target target :parameter param :input input
+                              :position position :pc (row :pc) :block (row :block)}))))
+    (def report (indexed/conditional-sites graph spend returns))
+    (put sites path (report :sites))
+    (put results path (report :result-parameter)))
+  [sites results transfers])
+
+(defn- definitions [graphs root calls transfers spend]
+  (def inputs @{})
+  (def parameters @{})
+  (def seeds @[])
+  (eachp [path rows] graphs
+    (def params @[])
+    (each {:id id :op op :args args} rows
+      (spend (+ 1 (count-items args)))
+      (def key [path id])
+      (cond
+        (= :param op)
+        (do
+          (array/push params id)
+          (when (= root path)
+            (put inputs key [])
+            (array/push seeds key)))
+        (transfers key)
+        (put inputs key [[path ((transfers key) :input)]])
+        (and (or (= :phi op) (forwards op)) (not (empty? args)))
+        (put inputs key (map |[path $] args))))
+    (put parameters path params))
+  (eachp [site target] calls
+    (spend 1)
+    (unless (= root target)
+      (def [path id] site)
+      (def args (get-in graphs [path id :args]))
+      (def params (parameters target))
+      (spend (+ 1 (count-items params)))
+      (eachp [i param] params
+        (append! inputs [target param] [path (args (inc i))]))))
+  [inputs seeds])
+
+(defn- spread [users seeds spend]
+  (def seen @{})
+  (def pending @[])
+  (defn mark! [key]
+    (unless (seen key)
+      (put seen key true)
+      (array/push pending key)))
+  (each key seeds (mark! key))
+  (while (not (empty? pending))
+    (def refs (get users (array/pop pending) []))
+    (spend (+ 1 (count-items refs)))
+    (each key refs (mark! key)))
+  seen)
+
+(defn- blocked-values [inputs seeds spend]
+  (def users @{})
+  (def bad @[])
+  (eachp [key incoming] inputs
+    (spend (+ 1 (count-items incoming)))
+    (each input incoming
+      (if (inputs input)
+        (append! users input key)
+        (array/push bad key))))
+  # First find values with some path from a guard, so loop-carried
+  # forwarding can be recognized. Then exclude every ungrounded or
+  # unsupported input and all its users, even on statically untaken edges.
+  (def grounded (spread users seeds spend))
+  (eachp [key _] inputs
+    (spend 1)
+    (unless (grounded key) (array/push bad key)))
+  (spread users bad spend))
+
+(defn- nominate [graphs root targets inputs blocked indexed-sites transfers spend]
+  (def receivers @[])
+  (def sites @{})
+  (def decisions @{})
+  (eachp [path report] indexed-sites
+    (eachp [id site] report
+      (spend 1)
+      (def key [path id])
+      (def receiver [path (site :receiver)])
+      (when (and (not (targets key)) (inputs receiver) (not (blocked receiver)))
+        (put sites key site)
+        (put decisions key (dispatch/guarded-array key (get-in graphs key) site))
+        (array/push receivers receiver))))
+  (def selected (spread inputs receivers spend))
+  (def guards @{})
+  (def arguments @{})
+  (eachp [key _] selected
+    (spend 1)
+    (def row (get-in graphs key))
+    (when (= :param (row :op))
+      (def path (key 0))
+      (put (if (= root path) guards arguments) [path (row :index)] true)))
+  {:ok true :guards (table/to-struct guards) :values (table/to-struct selected)
+   :arguments (table/to-struct arguments) :sites (table/to-struct sites)
+   :dispatch (table/to-struct decisions) :results (table/to-struct transfers)})
+
+(defn- plan-current [batch root limit]
+  (unless (and (not (abstract? limit)) (number? limit) (<= 0 limit max-work)
+               (= limit (math/floor limit)))
+    (error :global-arrays-limit))
+  (var remaining limit)
+  (defn spend [work]
+    (-= remaining work)
+    (when (neg? remaining) (error :global-arrays-budget)))
+  (def flow (require-report (inter/analyze batch (min remaining inter/default-work-limit)) :work-budget))
+  (spend (flow :work))
+  (def graphs (graphs-in batch spend))
+  (unless (and (tuple? root) (<= (count-items root) 128) (graphs root))
+    (error :global-arrays-root))
+  # The unguarded openness facts also reflect unknown argument values and
+  # opaque frame observation. Audit the direct lexical uses independently:
+  # only those edges can enter a private variant; the boxed entry stays live.
+  (def targets (flow :targets))
+  (def calls (lexical-calls graphs targets spend))
+  (def [indexed-sites results transfers] (indexed-results batch graphs calls spend))
+  (def [inputs seeds] (definitions graphs root calls transfers spend))
+  (def blocked (blocked-values inputs seeds spend))
+  (def selected (nominate graphs root targets inputs blocked indexed-sites transfers spend))
+  (def guarded-flag
+    (let [f (fiber/new (fn [] (= "1" (os/getenv "BENDER_WPO_GUARDED_CALLS"))) :ie)
+          r (resume f)]
+      (and (= :dead (fiber/status f)) r)))
+  (def with-private-calls
+    (if (not guarded-flag)
+      selected
+      (let [extra-receivers @[]
+            private-calls @{}]
+        (eachp [site target] targets
+          (when (= root (site 0))
+            (def id (site 1))
+            (def row (get-in graphs [root id]))
+            (def call-args (row :args))
+            (def t-sites (get indexed-sites target {}))
+            (def t-array-params @{})
+            (eachp [_ ts] t-sites
+              (when-let [p (ts :parameter)] (put t-array-params p (ts :op))))
+            (var valid true)
+            (def arg-kinds @[])
+            (for i 1 (length call-args)
+              (def inp (call-args i))
+              (def tparam-idx (dec i))
+              (def param-used-as-array? (t-array-params tparam-idx))
+              (def grounded? (and (inputs [root inp]) (not (blocked [root inp]))))
+              (when grounded? (array/push extra-receivers [root inp]))
+              (cond
+                (and param-used-as-array? (not grounded?)) (set valid false)
+                grounded? (array/push arg-kinds :array)
+                (array/push arg-kinds :scalar)))
+            (when valid
+              (put private-calls id
+                   {:target target :pc (row :pc) :args (tuple #@arg-kinds)
+                    :result-arg (results target)}))))
+        (if (empty? private-calls) selected
+          (let [s2 (if (empty? extra-receivers) (selected :values)
+                     (merge (selected :values) (spread inputs extra-receivers spend)))
+                g2 @{}]
+            (eachp [k _] s2
+              (def row (get-in graphs k))
+              (when (and (= :param (row :op)) (= root (k 0)))
+                (put g2 [root (row :index)] true)))
+            (assoc selected :guards (merge (selected :guards) g2)
+                   :values s2 :private-calls (table/to-struct private-calls)))))))
+  # Only forward an already guarded root argument. The native consumer
+  # must still verify the original RET operands. AI-authored by OpenAI GPT-6.3 Astra.
+  (def result (results root))
+  (def index (when result (get-in graphs [root result :index])))
+  (if (and index (get-in with-private-calls [:guards [root index]]))
+    (assoc with-private-calls :result-arg index)
+    with-private-calls))
+
+(defn plan
+  `Nominate guarded array receivers for the current batch and root path.
+   :guards names argument positions at the root; :values lists SSA receiver
+   chains; optional :result-arg names a single guarded argument returned
+   by every root exit. :arguments names argument positions on direct private lexical
+   edges. :sites retains conditional indexed evidence. :dispatch identifies
+   the guarded operations and original generic calls. :results identifies
+   lexical calls returning one particular operand on every normal exit;
+   those calls and their effects must still execute.
+   Each selected chain requires all reaching definitions to be grounded in
+   root guards. Ordinary boxed entries and opaque effects remain in force.
+
+   The plan establishes no alias separation, contents, lengths, or backing
+   storage availability. A consumer needs live kind guards, dispatch checks,
+   storage revalidation where required, and ordinary boxed fallback. The
+   plan authorizes no operation removal, replacement, or reordering.
+   Invalid input or exhausted work returns a refusal without partial maps.`
+  [batch root &opt limit]
+  (try (plan-current batch root (if (nil? limit) max-work limit))
+    ([why] {:ok false :reason (if (keyword? why) why :global-arrays-input)})))

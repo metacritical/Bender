@@ -122,29 +122,56 @@ static int machine_unbox(Bender box, double *out) {
 ``)
 
 (defn- vreg [operand] (string "v" (operand :id)))
-(def- c-type {:number "double" :predicate "int" :boxed "Bender"})
+(def- c-type {:number "double" :predicate "int" :boxed "Bender" :i32 "int32_t"})
 (defn- function-name [index] (string "machine_fn_" index))
 
 # AI-authored: select storage only after admission, over all reachable
-# bodies together. Neither supplied metadata nor a previous plan can
-# change the ABI. A budget refusal retains the checked boxed program.
+# bodies together. A semantic plan may veto a component but cannot
+# authorize one. A budget refusal retains the checked boxed program.
 (def- predicate-module (string (module/expand-path "early-machine-predicates.ben" ":cur:/:all:")))
-(defn- select-predicates [out functions root]
+(defn- select-predicates [out functions root &opt global]
   (when (= "1" (os/getenv "BENDER_WPO_MACHINE_PREDICATES"))
-    (def selection ((module/value (require predicate-module) 'plan) functions root))
+    (def semantic (when (= "1" (os/getenv "BENDER_WPO_GLOBAL_PREDICATES"))
+                    (let [claim (get global :predicates)] (if claim claim {}))))
+    (def selection ((module/value (require predicate-module) 'plan) functions root nil semantic))
     (when (if (selection :ok) (pos? (selection :count)))
       (out "/* machine-predicates: " (selection :count) " */")
       selection)))
 
+# Both checks use the same admitted CFG. Their disjoint domains refine
+# boxed Boolean and binary64 operands respectively.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def- i32-module (string (module/expand-path "early-machine-i32.ben" ":cur:/:all:")))
+(defn- optional-widths [pass]
+  # Neither a denied environment lookup nor a missing optional module
+  # invalidates the checked fallback ABI.
+  (def f (fiber/new pass :ie))
+  (def result (resume f))
+  (when (= :dead (fiber/status f)) result))
+
+(defn- select-widths [out functions root global &opt hash-fields]
+  (def predicates (optional-widths (fn [] (select-predicates out functions root global))))
+  (def integer
+    (unless hash-fields
+      (optional-widths
+        (fn []
+          (if (= "1" (os/getenv "BENDER_WPO_MACHINE_I32"))
+            (if (= "1" (os/getenv "BENDER_WPO_GLOBAL_I32"))
+              ((module/value (require i32-module) 'select) out functions root (get global :i32))))))))
+  (if integer (assoc (if predicates predicates {}) :i32 integer) predicates))
+
 (defn- body-declaration [index cfg forward selection]
   (def abi (cfg :abi))
   (defn arg-type [slot i]
-    (if (get (get selection :arguments) [(cfg :path) i]) "int" (c-type (first slot))))
+    (cond
+      (get-in selection [:i32 :arguments [(cfg :path) i]]) "int32_t"
+      (get (get selection :arguments) [(cfg :path) i]) "int"
+      (c-type (first slot))))
   (string "static int " (function-name index) "(MachineRun *run, unsigned depth"
           (if forward ", BenderFunction *forward_target" "")
           #@(map (fn [slot i] (string ", " (arg-type slot i) " arg_" i))
                  (abi :args) (range (length (abi :args))))
-          ", double *result)"))
+          (if (get-in selection [:i32 :results (cfg :path)]) ", int32_t *result)" ", double *result)")))
 
 (defn- const-expr [literal]
   (def value (literal :value))
@@ -165,7 +192,7 @@ static int machine_unbox(Bender box, double *out) {
       (line to " = bender_wrap_number(" from ");"))
     :unbox-number (line "if (!machine_unbox(" from ", &" to ")) return 0;")))
 
-(defn- emit-instruction [out indices ins prediction kind &opt defer-nan forward hash-fields]
+(defn- emit-instruction [out indices ins prediction kind &opt defer-nan forward hash-fields narrow]
   (defn line [& pieces] (out "    " #@pieces))
   (def {:op op :uses uses :defs defs} ins)
   (def inputs (map vreg uses))
@@ -173,7 +200,10 @@ static int machine_unbox(Bender box, double *out) {
   (def src (first inputs))
   (def dst (first outputs))
   (case op
-    :entry (eachp [i name] outputs (line name " = arg_" i ";"))
+    :entry (eachp [i name] outputs
+             (if (if narrow (= :i32 (kind (defs i))))
+               (line "if (!nx_i32_arg(arg_" i ", &" name ")) return 0;")
+               (line name " = arg_" i ";")))
     :const
     (do
       (def literal (ins :literal))
@@ -184,8 +214,10 @@ static int machine_unbox(Bender box, double *out) {
           (line "{")
           (line "    double literal = " (const-expr literal) ";")
           (line "    if (machine_is_nan(literal)) return 0;")
-          (line "    " dst " = "
-                (if (= :boxed (literal :storage)) "bender_wrap_number(literal)" "literal") ";")
+          (if (= :i32 (kind (first defs)))
+            (line "    if (!nx_i32_arg(literal, &" dst ")) return 0;")
+            (line "    " dst " = "
+                  (if (= :boxed (literal :storage)) "bender_wrap_number(literal)" "literal") ";"))
           (line "}"))
         (= :predicate (kind (first defs)))
         (line dst " = " (if (literal :value) 1 0) ";")
@@ -225,6 +257,7 @@ static int machine_unbox(Bender box, double *out) {
       (def storage (kind (first uses)))
       (def condition (cond
                        (= :number storage) (string "((void)&" src ", 1)")
+                       (= :i32 storage) (string "((void)&" src ", 1)")
                        (= :predicate storage) src
                        (string "bender_truthy(" src ")")))
       (def [yes no] (ins :targets))
@@ -238,6 +271,13 @@ static int machine_unbox(Bender box, double *out) {
     (cond
       (or (= :move op) (= :box-number op) (= :unbox-number op))
       (emit-transfer line op src dst)
+      (= :i32 (kind (first defs)))
+      (do
+        (line "{")
+        (line "    int64_t wide = (int64_t)" src " " (check/arithmetic op) " (int64_t)" (inputs 1) ";")
+        (line "    if (wide < INT32_MIN || wide > INT32_MAX) return 0;")
+        (line "    " dst " = (int32_t)wide;")
+        (line "}"))
       (or (check/arithmetic op) (check/comparison op))
       (do
         (def right (inputs 1))
@@ -270,6 +310,7 @@ static int machine_unbox(Bender box, double *out) {
         (let [operand ((cfg :operands) (slot :value)) storage (kind operand)]
           (cond
             (= :number storage) (string "bender_wrap_number(" (vreg operand) ")")
+            (= :i32 storage) (string "bender_wrap_number((double)" (vreg operand) ")")
             (= :predicate storage) (string "bender_wrap_boolean(" (vreg operand) ")")
             (vreg operand)))
         (let [x (slot :literal)]
@@ -281,12 +322,17 @@ static int machine_unbox(Bender box, double *out) {
   (out "        return -" (inc (site :pc)) ";\n    }"))
 
 (defn- emit-body [out indices cfg selection &opt frame maps forward hash-fields]
+  (def narrow (= (cfg :path) (get-in selection [:i32 :root])))
   (defn kind [operand]
-    (if (get (get selection :values) [(cfg :path) (operand :id)]) :predicate (operand :storage)))
+    (def key [(cfg :path) (operand :id)])
+    (cond (get-in selection [:i32 :values key]) :i32
+          (get (get selection :values) key) :predicate
+          (operand :storage)))
   (out (body-declaration (indices (cfg :path)) cfg forward selection) " {")
   (when frame (out frame-fp))
   (out "    (void)run;")
   (out "    if (depth >= 32) return 0;")
+  (when narrow (out "    if (!machine_i32_fp_ok()) return 0;"))
   (each operand (cfg :operands)
     (when operand
       (def name (vreg operand))
@@ -301,7 +347,7 @@ static int machine_unbox(Bender box, double *out) {
     (eachp [index ins] instructions
       (if (and maps (= :poll (ins :op)))
         (emit-interrupt out cfg (get-in maps [:sites ((blocks id) :edge)]) kind)
-        (emit-instruction out indices ins (get-in cfg [:branch-hints id]) kind (deferred index) forward hash-fields))))
+        (emit-instruction out indices ins (get-in cfg [:branch-hints id]) kind (deferred index) forward hash-fields narrow))))
   (out "}")
   (out ""))
 
@@ -382,7 +428,7 @@ static int machine_unbox(Bender box, double *out) {
   (def text @"")
   (defn out [& parts] (buffer/push-string text (string #@parts "\n")))
   (frame-helpers out)
-  (emit-body out {path id} cfg (select-predicates out functions path) true maps nil hash-fields)
+  (emit-body out {path id} cfg (select-widths out functions path lowered hash-fields) true maps nil hash-fields)
   (assoc plan :body (string text) :name (function-name id)))
 
 (defn forward-frame-body [region id]
@@ -404,12 +450,12 @@ static int machine_unbox(Bender box, double *out) {
   (def text @"")
   (defn out [& parts] (buffer/push-string text (string #@parts "\n")))
   (frame-helpers out)
-  (def selection (select-predicates out functions root))
+  (def selection (select-widths out functions root (region :selection)))
   (emit-body out indices (get-in functions [child :cfg]) selection true)
   (emit-body out indices (get-in functions [root :cfg]) selection true nil true)
   (assoc plan :body (string text) :name (function-name caller-name)))
 
-(defn- emit-c [functions root name plan local visible hash-fields]
+(defn- emit-c [functions root name plan local visible hash-fields global]
   (def {:paths paths :args args :sites sites} plan)
   (def cfgs (map |(get-in functions [$ :cfg]) paths))
   (def ops @{})
@@ -435,14 +481,14 @@ static int machine_unbox(Bender box, double *out) {
             (ops :number-literal) (ops :box-number) (ops :unbox-number))
     (out nan-code))
   (when (ops :unbox-number) (out unbox-code))
-  (def selection (select-predicates out functions root))
+  (def selection (select-widths out functions root global hash-fields))
   (eachp [index cfg] cfgs (out (body-declaration index cfg nil selection) ";"))
   (out "")
   (each cfg cfgs (emit-body out indices cfg selection nil nil nil hash-fields))
   (emit-entry out name (length paths) (indices root) args local visible)
   (string text))
 
-(defn- build [functions root export-name local visible &opt hash-fields]
+(defn- build [functions root export-name local visible &opt hash-fields global]
   (def name (or export-name "bender_ssa_machine"))
   (contract/need (and (string? name) (<= (length name) 96) (peg/match entry-name name))
                  :machine-c-symbol)
@@ -450,7 +496,7 @@ static int machine_unbox(Bender box, double *out) {
   (def inline-polls (and (true? visible) (not (empty? (plan :sites)))))
   (table/to-struct
     (merge plan {:ok true :symbol name :root root :result :number :cflags cflags
-                  :c (emit-c functions root name plan local inline-polls hash-fields)})))
+                  :c (emit-c functions root name plan local inline-polls hash-fields global)})))
 
 (defn emit
   `Emit one C99 translation unit from early-machine-region/lower. The export is:
@@ -495,7 +541,7 @@ static int machine_unbox(Bender box, double *out) {
   [region root &opt export-name visible]
   (try
     (if (true? (get region :ok))
-      (build (region :functions) root export-name nil visible)
+      (build (region :functions) root export-name nil visible nil (region :selection))
       {:ok false :reason (or (get region :reason) :machine-c-region)})
     ([reason] {:ok false :reason (if (keyword? reason) reason :machine-c-input)})))
 
@@ -510,6 +556,6 @@ static int machine_unbox(Bender box, double *out) {
   (try
     (if (true? (get lowered :ok))
       (let [root (get-in lowered [:cfg :path])]
-        (build (table/to-struct (table root lowered)) root export-name local visible hash-fields))
+        (build (table/to-struct (table root lowered)) root export-name local visible hash-fields lowered))
       {:ok false :reason (or (get lowered :reason) :machine-c-function)})
     ([reason] {:ok false :reason (if (keyword? reason) reason :machine-c-input)})))

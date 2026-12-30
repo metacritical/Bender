@@ -1,0 +1,218 @@
+# A fixed reduction evaluates every argument before its first binary step.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verifier)
+(import ../tools/wpo/early-admit :as admit)
+(import ../tools/wpo/early-lower :as lowering)
+(import ../tools/wpo/early-bytecode :as bytecode)
+(start-suite)
+
+(defn capture [form]
+  (def source "wpo-reduction-capture.ben")
+  (def batch @[])
+  (def env (make-env))
+  (put env :wpo-ssa batch)
+  (def plain (compile form (make-env) source))
+  (def captured (compile form env source))
+  (assert (function? plain) (describe plain))
+  (assert (function? captured) (describe captured))
+  (assert (deep= (disasm plain) (disasm captured)) "capture preserves disassembly")
+  (def graph (find |(= [0] ($ :path)) batch))
+  (assert graph (describe batch))
+  [graph (plain) (captured)])
+
+(defn rows [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(defn check-fold [graph op operands]
+  (def verified (verifier/verify graph))
+  (assert (verified :ok) (string/format "%q: %q" op (or (graph :refusal) (verified :reason))))
+  (def steps (rows graph op))
+  (assert (= (length steps) (- (length operands) 1)) "one binary row per fold step")
+  (def ids (map |($ :id) operands))
+  (def last-arg-id (apply max ids))
+  (var accumulator (first ids))
+  (eachp [index step] steps
+    (assert (< last-arg-id (step :id)) "all argument rows precede the fold")
+    (assert (= [accumulator (ids (+ index 1))] (step :args)) "fold from left to right")
+    (assert (= :any (step :type)) "unknown operands may dispatch")
+    (set accumulator (step :id)))
+  accumulator)
+
+(each [operator op input three four]
+      [['+ :add [1e16 -1e16 1 2] 1 3]
+       ['- :sub [40 9 4 2] 27 25]
+       ['* :mul [1e-300 1e-300 1e300 2] 0 0]
+       ['/ :div [144 3 4 2] 12 6]
+       ['band :band [-1 -2147483647 -1 255] -2147483647 1]
+       ['bor :bor [-2147483648 1 4 2] -2147483643 -2147483641]
+       ['bxor :bxor [-1 2147483647 255 1] -2147483393 -2147483394]]
+  (each [form names arguments expected]
+        [[~(fn [a b c] (,operator a b c)) '[a b c] (slice input 0 3) three]
+         [~(fn [a b c d] (,operator a b c d)) '[a b c d] input four]]
+    (def [graph plain captured] (capture form))
+    (def operands (rows graph :read))
+    (assert (deep= names (tuple/slice (map |($ :name) operands) 0)))
+    (def result (check-fold graph op operands))
+    (assert (= [result] ((first (rows graph :return)) :args)))
+    (assert (= expected (apply plain arguments) (apply captured arguments))
+            (string/format "%q with %q" operator arguments))))
+
+(defn bits [x]
+  (string (buffer/push-float64 @"" :be x)))
+
+# Pair each operation independently, including a materialized constant.
+# Immediate operations still require guarded admission. AI-authored by OpenAI GPT-6.3 Astra.
+(each [form pcs] [['(fn [a b c d] (- a b c d)) [0 1 2]]
+                  ['(fn [a b] (- a 1 b 500)) [0 1 3]]]
+  (def [graph original _] (capture form))
+  (def reference (disasm original))
+  (def matched (admit/check-guarded graph reference))
+  (assert (matched :ok) (describe matched))
+  (def steps (rows graph :sub))
+  (eachp [i step] steps
+    (assert (= [i] [(step :pc)]))
+    (assert (= [(pcs i)] (get-in matched [:pcs (step :id)]))))
+  (def bad (assoc-in graph [:values ((steps 1) :id) :pc] 0))
+  (assert (= :anchor ((admit/check-guarded bad reference) :reason))))
+(def frame-source "wpo-reduction-frame.ben")
+(def frame-form (parse "(fn [a b c d]\n  (- a b c d))"))
+(def replacement (bytecode/compile-form frame-form frame-source :ssa))
+(assert (= :ssa (replacement :mode)) (describe replacement))
+(def boxed-fold (bytecode/instantiate replacement))
+(def vm-fold ((replacement :reference)))
+(assert (= 25 (boxed-fold 40 9 4 2)))
+
+# An overload can make its result depend on the caller's frame and observe
+# the reused accumulator slot before the store. AI-authored by OpenAI GPT-6.2 Sol Fast.
+(defn observe-fold [run]
+  (def frames @[])
+  (def receiver
+    @{:- (fn [self rhs]
+           (def caller (find |(= frame-source ($ :source)) (debug/stack (fiber/current))))
+           (def slots (caller :slots))
+           (array/push frames
+             [rhs (caller :pc) (caller :source-line) (caller :source-column)
+              (= run (caller :function))
+              (map |(if (= $ self) :receiver $) slots)])
+           (if (= rhs 2)
+             [(get-in caller [:locals 'c]) (length slots) (caller :pc)]
+             self))})
+  [(run receiver 9 4 2) frames])
+
+(def observed
+  [[4 5 2]
+   @[[9 0 2 3 true @[:receiver 9 4 2 nil]]
+     [4 1 2 3 true @[:receiver 9 4 2 :receiver]]
+     [2 2 2 3 true @[:receiver 9 4 2 :receiver]]]])
+(assert (deep= observed (observe-fold vm-fold)))
+(assert (deep= observed (observe-fold boxed-fold)))
+(assert (deep= (disasm vm-fold) (disasm boxed-fold)) "retain the compiler's debug metadata")
+(assert (= [0 1 2 4] (tuple #@(map |($ :anchor-pc) (replacement :origins)))))
+(def [frame-graph captured-fold] (capture frame-form))
+(assert (= :debug-frame ((lowering/lower frame-graph (disasm captured-fold)) :reason))
+        "fresh-register lowering cannot retain this frame")
+
+(each [source expected]
+      [["(fn [a b c d] (- a b c 500 d))" -475]
+       ["(fn [a b c d] (if d (- a b c d) (- a b c)))" 25]]
+  (def selection (bytecode/compile-form (parse source) frame-source :ssa))
+  (assert (= [:reference :debug-frame] [(selection :mode) (selection :reason)])
+          "materialization or split return without a one-to-one origin uses the reference")
+  (assert (= expected ((bytecode/instantiate selection) 40 9 4 2))))
+
+(def [product plain-product captured-product]
+  (capture '(fn [x] (* x 2 -0.0))))
+(def [product-input] (rows product :read))
+(def product-literals (rows product :const))
+# The resolved operator is also a constant; select the two numeric operands.
+(def [factor zero] (filter |(= :number ($ :type)) product-literals))
+(check-fold product :mul [product-input factor zero])
+(assert (= (bits -0.0) (bits (zero :literal))))
+(each run [plain-product captured-product]
+  (assert (= (bits -0.0) (bits (run 1))))
+  (assert (= (bits 0.0) (bits (run -1)))))
+
+(def [bit-graph plain-mask captured-mask]
+  (capture '(fn [x] (band x 7 -0.0))))
+(def [bit-input] (rows bit-graph :read))
+(def [mask signed-zero] (filter |(= :number ($ :type)) (rows bit-graph :const)))
+(check-fold bit-graph :band [bit-input mask signed-zero])
+(assert (= (bits -0.0) (bits (signed-zero :literal))))
+(each run [plain-mask captured-mask]
+  (def seen @[])
+  (def receiver (table :& (fn [self rhs] (array/push seen (bits rhs)) self)))
+  (assert (= receiver (run receiver)))
+  (assert (deep= @[(bits 7) (bits -0.0)] seen) "bitwise methods see the original operands"))
+
+(def [effects plain-effects captured-effects]
+  (capture '(fn [operand changed]
+              (var x 4)
+              (+ (operand :first) (operand :second)
+                 (do (set x changed) (operand x))))))
+(def calls (rows effects :call))
+(check-fold effects :add calls)
+(def [write-late] (rows effects :move))
+(assert (< ((calls 1) :id) (write-late :id) ((calls 2) :id))
+        "the late mutation is between the second and third argument calls")
+(assert (= [(write-late :id)]
+           ((find |(= 'x ($ :name)) (rows effects :read)) :args)))
+(each run [plain-effects captured-effects]
+  (def trace @[])
+  (def receiver @{:+ (fn [self rhs] (array/push trace [:dispatch rhs]) self)})
+  (defn operand [value]
+    (array/push trace [:argument value])
+    (if (= :first value) receiver value))
+  (assert (= receiver (run operand 9)))
+  (assert (deep= @[[:argument :first] [:argument :second] [:argument 9]
+                   [:dispatch :second] [:dispatch 9]]
+                 trace)
+          "operand evaluation and the late mutation precede both dispatches"))
+
+(def [assignment plain-assignment captured-assignment]
+  (capture '(fn [a b]
+              (var x 4)
+              (set x (+ a b x))
+              x)))
+(def [a b old-x new-x] (rows assignment :read))
+(def result (check-fold assignment :add [a b old-x]))
+(def [write-x] (rows assignment :move))
+(assert (= [result] (write-x :args)) "the assignment consumes the completed reduction")
+(assert (= [(write-x :id)] (new-x :args)))
+(assert (= 7 (plain-assignment 1 2) (captured-assignment 1 2))
+        "the accumulator cannot overwrite a pending read of x")
+
+# A later argument can invalidate a deferred read of the same mutable
+# slot. Preserve the bytecode and refuse its eager SSA interpretation.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def [deferred deferred-vm deferred-captured]
+  (capture '(fn [a] (var x 4) (+ a x (set x 9)))))
+(assert (= :deferred-mutable-operand (deferred :refusal)))
+(assert (nil? (deferred :values)))
+(assert (= (deferred-vm 1) (deferred-captured 1)))
+(each [operator expected] [['+ 13] ['- -9] ['* 48] ['/ 0.5] ['bor 11] ['bxor 9] ['band 0]]
+  (def [g f plain] (capture ~(fn [a b c] (var x c) (set x (,operator a b x)) x)))
+  (assert ((verifier/verify g) :ok))
+  (def args (if (= operator '/) [12 3 8] [2 3 8]))
+  (assert (= expected (apply f args) (apply plain args))))
+
+# Publish a closure over the local so callbacks can observe the assignment
+# destination even when a middle fold step raises.
+(def [_ plain-error captured-error]
+  (capture '(fn [a b c publish]
+              (var x 4)
+              (publish (fn [] x))
+              (set x (+ a b c x))
+              x)))
+(each run [plain-error captured-error]
+  (var read-x nil)
+  (def trace @[])
+  (def receiver @{:+ (fn [self rhs]
+                       (array/push trace [rhs (read-x)])
+                       (if (= rhs 2) self (error :failed-step)))})
+  (assert-error-value "the middle callback's error escapes" :failed-step
+    (run receiver 2 3 (fn [reader] (set read-x reader))))
+  (assert (deep= @[[2 4] [3 4]] trace) "neither callback sees a partial assignment")
+  (assert (= 4 (read-x)) "the failed reduction leaves x unchanged"))
+
+(end-suite)

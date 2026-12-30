@@ -94,6 +94,35 @@ can use dynamic values or lexical closures. For example,
 `:read` of `f` and a numeric `:const` of `3` in the root graph. The read
 points through a `:bind` to a `:closure` for child `[0]`.
 
+### Unary arithmetic and indexed operations
+
+The capture code and tests in this section were AI-authored by OpenAI
+GPT-6.3 Astra. A unary arithmetic call records the two operands that the
+VM uses, including the implicit constant:
+
+| Source | SSA operation | Method on a nonnumeric `x` |
+|---|---|---|
+| `(+ x)` | `0 + x` | `:r+` |
+| `(- x)` | `x * -1` | `:*` |
+| `(* x)` | `1 * x` | `:r*` |
+| `(/ x)` | `1 / x` | `:r/` |
+
+Operand order determines which method runs. It also matters for signed
+zero: negating `+0.0` produces `-0.0`. A `:mul` row marked `:unary-minus`
+must have a literal right operand of `-1`. Direct boxed lowering emits
+`mulim`; guarded admission matches the original instruction and operands.
+The standalone boxed replacement gate still falls back on immediates.
+A generic multiply would change the error reported when the receiver
+lacks a multiplication method.
+
+Two-argument `get` and `in` and three-argument `put` can appear as
+opaque calls when the resolved definitions match the boot instructions.
+The graph retains a discarded store and the original order of all its
+operands. The solver assumes unknown aliases and possible exceptions,
+suspension and other effects. A proven immutable pair with a literal
+field index still uses `:pair-get`. The optional default argument of
+`get` or `in` remains outside this capture path.
+
 ### Length observations
 
 The AI-authored capture path records a specialized `LEN` as a `:call`
@@ -177,9 +206,11 @@ ordinary suite includes the bytecode, facts, escape and lifetime cases.
 
 ### Refusals
 
-Examples of refusals include mutation, global stores, dynamic bindings,
-loops, destructuring, and `if`/`do` rewritten directly into compound jump
-sequences in a condition. Calls with splices, known multi-arity or
+Examples of refusals include writes through mutable captures, global
+stores, dynamic bindings, destructuring, `break` and assignments inside
+a loop test. A supported `while` records the preheader, header, body,
+latch and exit; header phis merge the initial and backedge versions of
+locals that change in the loop. Calls with splices, known multi-arity or
 argument-packing targets, and special call lowerings outside the supported
 intrinsic subset are refused. A call through an unknown value records only
 the operand list and does not assert anything about the runtime target.
@@ -196,9 +227,12 @@ Run the AI-authored regressions with `make all` and:
 ```sh
 ./build/bender test/suite-wpo-early-capture.ben
 BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 ./build/bender test/suite-wpo-early-calls.ben
+./build/bender --no-jit test/suite-wpo-unary-capture.ben
+./build/bender --no-jit test/suite-wpo-indexed-capture.ben
+./build/bender --no-jit test/suite-indexed-operands.ben
 ```
 
-`make test` discovers both suites. Each includes compilation at a GC
+`make test` discovers these suites. The first two include compilation at a GC
 interval of 1 with an assertion that its macro expanded only once.
 
 ## Checking a capture against bytecode

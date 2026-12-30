@@ -1,0 +1,60 @@
+# Check guarded result propagation, complete recovery and original-PC
+# control flow independently of executor selection. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/result-region :as region)
+(start-suite)
+
+(defn check [d pc width]
+  (def p (region/plan d pc width))
+  (assert (not (nil? p)) (describe (d :bytecode)))
+  (assert (= pc (p :start)))
+  (def steps (p :steps))
+  (assert (= width ((p :widths) ((steps 0) :out))))
+  (eachp [i step] steps
+    (assert (= (step :op) (get-in d [:bytecode (step :pc) 0])))
+    (assert (= (d :slotcount) (length (step :before))))
+    (each target (step :edges)
+      (assert (> target i))
+      (each [to from _] (get-in p [:copies [i target]] [])
+        (assert (< from to))
+        (assert (or (= :boxed ((p :widths) to))
+                    (= ((p :widths) to) ((p :widths) from)))))))
+  (def buf @"")
+  (region/emit (fn [& parts] (buffer/push-string buf #@parts "\n")) p
+               (get-in d [:bytecode pc 1]) "result")
+  (assert (string/find "goto nxr_" buf))
+  (assert (not (string/find "goto ;" buf)))
+  (assert (not (string/find (string "goto L" pc ";") buf)))
+  p)
+
+(def diamond (disasm (fn [f x y]
+                       (def v (f x))
+                       (def u (if (> v y) (+ v 1) (- v 1)))
+                       (* u v))))
+(def joined (check diamond 0 :number))
+(assert (= 2 (length (joined :copies))))
+(each edge (values (joined :copies))
+  (assert (some |(= :number ((joined :widths) ($ 0))) edge)))
+(assert (nil? (region/plan diamond 0 :boolean)))
+(assert (nil? (region/plan diamond 0 :array)))
+(assert (nil? (region/plan diamond 1 :number)))
+(assert (nil? (region/plan (assoc diamond :slotcount 65) 0 :number)))
+(assert (nil? (region/plan (assoc-in diamond [:bytecode-words 1] 0) 0 :number)))
+(assert (nil? (region/plan (assoc-in diamond [:bytecode-words 1]
+                               (bor 128 (get-in diamond [:bytecode-words 1]))) 0 :number)))
+(assert (nil? (region/plan (disasm (fn [f x] (f x) (+ x 1))) 0 :number)))
+(check (disasm (fn [f x] (if (f x) 7 8))) 0 :boolean)
+
+(defn assembled [code] (disasm (asm {:arity 2 :bytecode code})))
+(def mixed (check (assembled '[(call1 2 0 1) (gtim 3 2 0) (jmpno 3 2)
+                              (movf 2 1) (add 4 1 2) (ret 4)]) 0 :number))
+(assert (= :boxed ((mixed :widths) (get-in mixed [:steps 4 :before 1]))))
+(each stop '[(jmp -1) (jmpno 2 -1) (push 2) (puti 1 2 0) (call1 2 0 1)]
+  (def p (check (assembled ['(call1 2 0 1) '(addim 2 2 1) stop '(ret 2)]) 0 :number))
+  (assert (= 2 ((last (p :steps)) :pc)))
+  (assert (empty? ((last (p :steps)) :edges))))
+(def long-code @['(call1 2 0 1)])
+(repeat 32 (array/push long-code '(addim 2 2 1)))
+(array/push long-code '(ret 2))
+(assert (= 25 ((last ((check (assembled long-code) 0 :number) :steps)) :pc)))
+(end-suite)

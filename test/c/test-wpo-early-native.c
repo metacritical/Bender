@@ -199,10 +199,46 @@ static void test_scalars(Bender predicate, Bender bitwise) {
     }
 }
 
+/* Assemble once, then compare VM execution in all four rounding modes.
+ * Integer loads cannot reproduce cancellation's negative zero.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+static void test_lvn_cancellation(BenderTable *env) {
+    const char *cases[] = {
+        "(ldi 0 1) (ldi 1 1) (sub 2 0 1)",
+        "(ldi 0 0) (ldi 1 0) (sub 2 0 1)",
+        "(ldi 0 -1) (ldi 1 1) (add 2 0 1)",
+        "(ldi 0 7) (addim 2 0 -7)"
+    };
+    const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
+    fenv_t saved;
+    assert(!fegetenv(&saved));
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        assert(!fesetround(FE_TONEAREST));
+        char source[160];
+        snprintf(source, sizeof source, "(asm {:arity 0 :bytecode '[%s (ret 2)]})", cases[i]);
+        Bender plain = evaluate(env, source);
+        snprintf(source, sizeof source, "(asm {:arity 0 :bytecode '[%s (ret 2)]} :o)", cases[i]);
+        Bender optimized = evaluate(env, source);
+        for (unsigned j = 0; j < sizeof modes / sizeof modes[0]; ++j) {
+            assert(!fesetround(modes[j]));
+            Bender a = run_vm(plain, 0, NULL);
+            Bender b = run_vm(optimized, 0, NULL);
+            assert(bender_checktype(a, BENDER_NUMBER) && bender_checktype(b, BENDER_NUMBER));
+            assert(bender_unwrap_number(a) == 0 && bender_unwrap_number(b) == 0);
+            assert(!!signbit(bender_unwrap_number(a)) == (modes[j] == FE_DOWNWARD));
+            assert(!!signbit(bender_unwrap_number(a)) == !!signbit(bender_unwrap_number(b)));
+        }
+        bender_gcunroot(optimized);
+        bender_gcunroot(plain);
+    }
+    assert(!fesetenv(&saved));
+}
+
 int main(void) {
     bender_init();
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
+    test_lvn_cancellation(env);
     test_empty_length(env);
     test_zero_denominator(env);
     test_quotient_bounds(env);

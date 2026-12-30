@@ -2,31 +2,12 @@
 # through copies or phis consult pending writes by receiver identity.
 (import ./native-unboxed-length-write :as writes)
 (import ./wpo/slot-storage-i32 :as storage)
+(import ./wpo/i32-decode :as decode)
 
 (def plan storage/plan-write)
-(def support (string writes/support "\n" ```
+(def support (string writes/support "\n" decode/support "\n" ```
 #ifndef NX_LS_I32
 #define NX_LS_I32 1
-/* Decode arguments and array cells without a speculative FP conversion.
- * Signed storage cannot preserve the bits of negative zero. */
-static inline int nx_i32_decode(uint64_t bits, int32_t *out) {
-  if (!bits) { *out = 0; return 1; }
-  unsigned exp = (unsigned)(bits >> 52) & 2047u;
-  if (exp < 1023 || exp > 1054) return 0;
-  unsigned shift = 1075 - exp;
-  uint64_t sig = (bits & UINT64_C(0x000fffffffffffff)) | (UINT64_C(1) << 52);
-  uint64_t magnitude = sig >> shift;
-  if ((magnitude << shift) != sig) return 0;
-  int64_t value = (bits >> 63) ? -(int64_t)magnitude : (int64_t)magnitude;
-  if (value < INT32_MIN || value > INT32_MAX) return 0;
-  *out = (int32_t)value;
-  return 1;
-}
-static inline int nx_i32_arg(double x, int32_t *out) {
-  uint64_t bits;
-  memcpy(&bits, &x, sizeof bits);
-  return nx_i32_decode(bits, out);
-}
 static inline int nx_i32_read(const BenderArray *src, int32_t i, const BenderArray *original,
                               const int32_t *cells, const uint64_t *dirty, int32_t *out) {
   if (i < 0 || i >= src->count) return 0;
@@ -52,7 +33,10 @@ static inline void nx_i32_publish(Bender *dst, const int32_t *cells, const uint6
 }
 #ifdef BENDER_WPO_UNBOXED_PROBE
 static BENDER_THREAD_LOCAL uint64_t nx_wpo_i32_hits;
+static BENDER_THREAD_LOCAL uint64_t nx_wpo_forward_hits;
 static void __attribute__((destructor)) nx_wpo_i32_report(void) {
+  if (nx_wpo_forward_hits)
+    fprintf(stderr, "wpo-unboxed forward=%" PRIu64 "\n", nx_wpo_forward_hits);
   if (nx_wpo_i32_hits)
     fprintf(stderr, "wpo-unboxed i32=%" PRIu64 "\n", nx_wpo_i32_hits);
 }
@@ -63,8 +47,8 @@ static void __attribute__((destructor)) nx_wpo_i32_report(void) {
 #endif
 ```))
 
-(defn begin [out guards index]
-  (writes/entry out guards index)
+(defn begin [out guards index &opt full]
+  (writes/entry out guards index full)
   (out "  int32_t cells[128];")
   (eachp [i kind] guards
     (when (= kind :number)
@@ -77,19 +61,20 @@ static void __attribute__((destructor)) nx_wpo_i32_report(void) {
 
 (defn- input [inputs i] (string "ls_" ((inputs i) :value)))
 
-(defn operation [out op args inputs dst lhs writable condition math]
+(defn operation [out op args inputs dst lhs condition math]
   (defn rhs [] (if (= 2 (length inputs)) (input inputs 1) (string (args 2))))
   (cond
     (= 'len op) (out "  " dst " = " lhs "->count;")
-    (has-value? '[in get call1 calli] op)
+    (has-value? '[in get inim geti call1 calli] op)
     (do
       (when (has-value? '[call1 calli] op) (out "  ++ticks;"))
       (out "  if (!nx_i32_read(" lhs ", " (rhs) ", original, cells, dirty, &" dst ")) return 0;"))
     (= 'put op)
-    (do
-      (unless (= writable ((inputs 0) :value)) (error :length-write-origin))
-      (out "  if (!nx_i32_put(cells, dirty, original->count, " (input inputs 1)
-           ", " (input inputs 2) ")) return 0;"))
+    (out "  if (!nx_i32_put(cells, dirty, original->count, " (input inputs 1)
+         ", " (input inputs 2) ")) return 0;")
+    (= 'puti op)
+    (out "  if (!nx_i32_put(cells, dirty, original->count, " (string (args 2))
+         ", " (input inputs 1) ")) return 0;")
     condition (out "  " dst " = " lhs " " condition " " (rhs) ";")
     (do
       (def builtin (case math "NXUC_ADD" "__builtin_add_overflow"

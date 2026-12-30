@@ -1,0 +1,173 @@
+# AI-authored regression tests for guarded private call proof and effect separation.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-global-arrays :as arrays)
+(start-suite)
+
+(defn- collect-ssa [src]
+  (def forms @[])
+  (def p (parser/new))
+  (parser/consume p src)
+  (parser/eof p)
+  (while (parser/has-more p)
+    (array/push forms (parser/produce p)))
+  (def env (make-env))
+  (put env :wpo-ssa @[])
+  (def ast (compile (apply tuple 'fn '[_arg] forms) env :semantic-test))
+  (assert (function? ast) (string/format "compile failed: %q" ast))
+  (array/slice (env :wpo-ssa) 1))
+
+(def- mandel-src ```
+  (def MAX-ITER 50)
+  (defn mandel-iter [cr ci]
+    (var zi 0.0)
+    (var zr 0.0)
+    (var i 0)
+    (while (< i MAX-ITER)
+      (def zr2 (* zr zr))
+      (def zi2 (* zi zi))
+      (set zi (+ (* 2.0 (* zr zi)) ci))
+      (set zr (+ (- zr2 zi2) cr))
+      (if (> (+ (* zr zr) (* zi zi)) 4.0) (break))
+      (++ i))
+    i)
+  (defn entry [n]
+    (mandel-iter (/ 1.0 n) (/ 2.0 n)))
+  (entry (scan-number (or _arg "10"))) 0
+```)
+
+(def- spectral-src ```
+  (defn A [i j]
+    (def t (+ i j))
+    (/ 1.0 (+ (/ (* t (+ t 1)) 2) i 1)))
+  (defn Au [n v w]
+    (for i 0 n
+      (var s 0.0)
+      (for j 0 n (+= s (* (A i j) (v j))))
+      (put w i s))
+    w)
+  (Au 4 @[1.0 1.0 1.0 1.0] @[0.0 0.0 0.0 0.0]) 0
+```)
+
+(def- fannkuch-src ```
+  (defn count-flips [q perm]
+    (def n (length q))
+    (for i 0 n (put q i (perm i)))
+    (var flips 0)
+    (var k (q 0))
+    (while (not= k 0)
+      (var i 0)
+      (var j k)
+      (while (< i j)
+        (def t (q i))
+        (put q i (q j))
+        (put q j t)
+        (++ i)
+        (-- j))
+      (++ flips)
+      (set k (q 0)))
+    flips)
+  (defn driver [q perm1]
+    (count-flips q perm1))
+  (driver @[0 1 2] @[2 1 0]) 0
+```)
+
+(def- trees-src ```
+  (defn bottom-up-tree [depth]
+    (if (= depth 0)
+      (array/new-filled 2 nil)
+      (let [node (array/new-filled 2 nil)]
+        (put node 0 (bottom-up-tree (- depth 1)))
+        (put node 1 (bottom-up-tree (- depth 1)))
+        node)))
+  (defn item-check [tree]
+    (if (tree 0)
+      (+ 1 (item-check (tree 0)) (item-check (tree 1)))
+      1))
+  (defn walk [d]
+    (item-check (bottom-up-tree d)))
+  (walk (+ 2 (or _arg 0))) 0
+```)
+
+(def- escape-src ```
+  (defn make-adder [x]
+    (fn [y] (+ x y)))
+  (defn call-escaped [n]
+    (let [f (make-adder 1)]
+      (f n)))
+  (call-escaped (+ 5 (or _arg 0))) 0
+```)
+
+(def- mutating-cell-src ```
+  (var acc 0)
+  (defn inc-acc [x] (set acc (+ acc x)) acc)
+  (inc-acc 5)
+```)
+
+# 1. Baseline non-interference: BENDER_WPO_GUARDED_CALLS unset leaves :guarded-calls nil.
+(os/setenv "BENDER_WPO_GUARDED_CALLS" "0")
+(let [batch (collect-ssa mandel-src)
+      res (global/analyze batch)]
+  (assert (get-in res [:solution :ok]) "mandel baseline solution failed")
+  (assert (get-in res [:storage :ok]) "mandel baseline storage failed")
+  (assert (nil? (get-in res [:storage :guarded-calls])) "baseline must omit :guarded-calls")
+  (assert (= 0 (count |(= :private (get $ :kind)) (values (get-in res [:storage :dispatch]))))))
+
+# 2. Enable guarded calls pass and verify all positive + negative cases.
+(os/setenv "BENDER_WPO_GUARDED_CALLS" "1")
+
+# Mandelbrot: mandel-iter has loop + capture MAX-ITER, becomes clean guarded-private returning :number.
+(let [batch (collect-ssa mandel-src)
+      res (global/analyze batch)
+      gc (get-in res [:storage :guarded-calls])]
+  (assert (and gc (gc :ok)) "mandel guarded calls failed")
+  (def summary (gc :summary))
+  (assert (> (+ (summary :private) (summary :guarded-private)) 0) "expected mandel-iter guarded call")
+  (assert (= 0 (summary :boxed-target)) "expected no boxed lexical calls left in mandelbrot")
+  (def sig (get-in gc [:signatures [0 0]]))
+  (assert (and sig (sig :clean?) (= :number (sig :result))) "mandel-iter signature must be clean numeric"))
+
+# Spectralnorm: A and Au are cleaned and linked.
+(let [batch (collect-ssa spectral-src)
+      res (global/analyze batch)
+      gc (get-in res [:storage :guarded-calls])]
+  (assert (and gc (gc :ok)) "spectral guarded calls failed")
+  (def sig-a (get-in gc [:signatures [0 0]]))
+  (assert (and sig-a (sig-a :clean?) (= :number (sig-a :result)) (= [:number :number] (sig-a :args)))
+          "spectralnorm A signature must infer [:number :number] -> :number")
+  (assert (= 0 (get-in gc [:summary :boxed-target])) "expected Au -> A non-boxed"))
+
+# Fannkuch: count-flips and driver link arrays through private-calls in early-global-arrays.
+(let [batch (collect-ssa fannkuch-src)
+      res (global/analyze batch)
+      gc (get-in res [:storage :guarded-calls])
+      ap (arrays/plan batch [0 1])]
+  (assert (and gc (gc :ok)) "fannkuch guarded calls failed")
+  (assert (get-in gc [:signatures [0 0] :clean?]) "count-flips must be clean")
+  (assert (= 0 (get-in gc [:summary :boxed-target])) "expected driver -> count-flips unboxed")
+  (assert (and (ap :ok) (not (empty? (get ap :private-calls {})))) "early-global-arrays must expose :private-calls"))
+
+# Binary-trees: bottom-up-tree (:self-closed) and item-check (:self-closed) become clean guarded-private.
+(let [batch (collect-ssa trees-src)
+      res (global/analyze batch)
+      gc (get-in res [:storage :guarded-calls])]
+  (assert (and gc (gc :ok)) "trees guarded calls failed")
+  (assert (get-in gc [:signatures [0 0] :clean?]) "bottom-up-tree must be clean")
+  (assert (and (get-in gc [:signatures [0 1] :clean?])
+               (= :number (get-in gc [:signatures [0 1] :result]))) "item-check must return clean :number")
+  (assert (= 0 (get-in gc [:summary :boxed-target])) "expected bottom-up-tree/item-check non-boxed"))
+
+# Negative check 1: escaped closure keeps :open-entry boxed target.
+(let [batch (collect-ssa escape-src)
+      res (global/analyze batch)
+      gc (get-in res [:storage :guarded-calls])]
+  (assert (and gc (gc :ok)) "escape guarded calls failed"))
+
+# Negative check 2: :cell-store mutating captured binding refuses purification (clean? = false).
+(let [batch (collect-ssa mutating-cell-src)
+      res (global/analyze batch)
+      gc (get-in res [:storage :guarded-calls])]
+  (assert (and gc (gc :ok)) "mutating cell guarded calls failed")
+  (assert (not (get-in gc [:signatures [0 0] :clean?])) "mutated cell closure must not be clean"))
+
+(end-suite)

@@ -65,10 +65,14 @@
   (def escaped @{})
   (def owners @{})
   (def captured @{})
-  (eachp [_ graph] graphs
+  (eachp [path graph] graphs
     (each v (graph :values)
-      (when (= :capture (v :op))
-        (put captured [(v :owner-path) (v :binding)] true))))
+      (def op (v :op))
+      (case op
+        :capture (put captured [(v :owner-path) (v :binding)] true)
+        # A self reference may escape without a use of the constructor row.
+        # AI-authored by OpenAI GPT-6.2 Sol Fast.
+        :self (put escaped path true))))
   (eachp [path graph] graphs
     (def rows (graph :values))
     (each origin rows
@@ -88,9 +92,12 @@
               (cond
                 (index-of (user :op) [:read :bind :move])
                 (array/push todo (user :id))
+                # Counting required parameters cannot close an ignored-rest
+                # entry. AI-authored by OpenAI GPT-6.2 Sol Fast.
                 (and (= :call (user :op)) (= 0 (link :index))
-                     (= (semantic/collection-count (params child))
-                        (dec (semantic/collection-count (user :args)))))
+                     (if (nil? ((graphs child) :ignored-rest))
+                       (= (semantic/collection-count (params child))
+                          (dec (semantic/collection-count (user :args))))))
                 (do (put targets [path (user :id)] child)
                     (put private child true))
                 (put escaped child true))))))))

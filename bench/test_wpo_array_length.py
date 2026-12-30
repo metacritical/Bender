@@ -3,7 +3,8 @@
 from collections import Counter
 import csv
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import shlex
 import tempfile
 import unittest
 
@@ -121,9 +122,10 @@ class ParserTests(unittest.TestCase):
     def test_loop_switches(self):
         names = ("BENDER_WPO_UNBOXED", "BENDER_WPO_UNBOXED_LENGTH",
                  "BENDER_WPO_UNBOXED_LENGTH_CFG", "BENDER_WPO_UNBOXED_LENGTH_LOOP")
+        root, out = PurePosixPath("/tree"), PurePosixPath("/capture")
         for arm, values in zip(bench.LOOPS.bender_arms, ("0000", "1110", "1111")):
             with self.subTest(arm=arm):
-                command = bench.build_command(Path("/tree"), Path("/capture"), arm, bench.LOOPS)
+                command = bench.build_command(root, out, arm, bench.LOOPS)
                 self.assertEqual({key: command["settings"][key] for key in names}, dict(zip(names, values)))
                 self.assertIn("/tree/bench/array-length/loops.ben", command["argv"])
                 self.assertIn("--no-wpo" if arm == "native" else "--wpo", command["argv"])
@@ -135,11 +137,14 @@ class CaptureFixture:
         sandbox = tempfile.TemporaryDirectory(prefix="array-length-offline-", dir=bench.ROOT.parent)
         self.addCleanup(sandbox.cleanup)
         self.directory = Path(sandbox.name).resolve()
-        self.root, self.out = Path("/original tree"), Path("/original capture")
+        self.root, self.out = PurePosixPath("/original tree"), PurePosixPath("/original capture")
         self.cc = "/compiler/clang"
         self.revision = "1" * 40
         peers = dict(sbcl="/tools/sbcl", chez="/tools/chez")
-        bench.record_compiler(self.directory / "record-cc", self.cc)
+        prefix = shlex.join([self.cc, *bench.CC_OPTIONS])
+        self.write("record-cc",
+                   f"#!/bin/sh\nset -eu\nprintf '%s\\0' {prefix} \"$@\" '' >> \"$PAIR_COUNT_CC_TRACE\"\n"
+                   f"exec {prefix} \"$@\"\n")
         sha = "2" * 64
         compiler = dict(path=self.cc, sha256=sha, version="Apple clang version 17.0.0",
                         target="arm64-apple-darwin25", recorder=dict(
@@ -203,7 +208,7 @@ class CaptureFixture:
     def write(self, name, text):
         path = self.directory / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        path.write_bytes(text.encode("utf-8"))
 
     def save_report(self):
         self.write("results.json", json.dumps(self.report))
@@ -250,6 +255,7 @@ class CaptureTests(CaptureFixture, unittest.TestCase):
         self.tamper("runs/block-01-length.out", f"{bench.CHECKSUM},9.9\n", "samples disagrees", rehash=True)
         self.tamper("runs/probe-native.err", "wpo-unboxed length=600000\n", "unexpected array LEN", rehash=True)
         self.tamper("runs/check-c.out", "wrong\n", "expected ok", rehash=True)
+        self.tamper("runs/check-c.out", "ok\r\n", "expected ok", rehash=True)
         text = (self.directory / "length.disassembly").read_text()
         self.tamper("length.disassembly", text.replace("_nx_wpo_unboxed_13", "_nx_wpo_unboxed_30"),
                     "missing linked", rehash=True)

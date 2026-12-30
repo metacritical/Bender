@@ -16,9 +16,13 @@
 (defn- earlier [a b]
   (if (= (a :start) (b :start)) (< (a :id) (b :id)) (< (a :start) (b :start))))
 
-(defn- scan [intervals target budget]
+(def- fp-arguments [:d0 :d1 :d2 :d3 :d4 :d5 :d6 :d7])
+
+(defn- scan [intervals target budget reserved-fp]
   (def abi (targets target))
   (need abi :unknown-abi)
+  (unless (nil? reserved-fp)
+    (need (and (= target :arm64) (natural? reserved-fp) (<= reserved-fp 8)) :argument-reservation))
   (need (and (indexed? intervals) (<= (length intervals) 32768)) :interval-budget)
   (def seen @{})
   (def available @{})
@@ -27,7 +31,12 @@
   (def frame-ends @{})
   (var spills 0)
   (each class [:gp :fp]
-    (def pool (abi class))
+    # Never overlap a source of the sequential entry moves. The remainder
+    # of v0..v7 is volatile under AAPCS64. v8..v15 stay callee-saved.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    (def pool (if (and (= class :fp) reserved-fp)
+                (tuple #@(abi class) #@(tuple/slice fp-arguments reserved-fp))
+                (abi class)))
     (def count-regs (get budget class (length pool)))
     (need (and (natural? count-regs) (<= count-regs (length pool))) :register-budget)
     (put available class (array #@(reverse (slice pool 0 count-regs)))))
@@ -80,9 +89,10 @@
   classes. Cross-call values require memory; traced roots require a caller-
   assigned VM frame slot. Stack size includes call alignment on entry before
   any other adjustment. Reserve all scratch registers throughout the region.
-  The caller must marshal ABI arguments and results separately.`
-  [intervals target &opt budget]
-  (try (scan intervals target (or budget {}))
+  The caller must marshal ABI arguments and results separately. Only an
+  ARM64 leaf may supply the number of occupied FP argument registers.`
+  [intervals target &opt budget reserved-fp]
+  (try (scan intervals target (or budget {}) reserved-fp)
     ([reason] {:ok false :reason (if (keyword? reason) reason :scan-input)})))
 
 (defn rewrite

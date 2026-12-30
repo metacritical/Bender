@@ -250,8 +250,8 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
   (if free nil (out "  if ((uint64_t)nxls_kv_ >= (uint64_t)" (cnt recv) ") goto " xb ";"))
   (out "  int32_t nxls_ix_ = (int32_t)nxls_kv_;"))
 
-(defn- imm-guard [out p pc idx recv xb]
-  (if (bounds/free? p pc recv) nil (out "  if (" idx " >= " (cnt recv) ") goto " xb ";")))
+(defn- imm-guard [out p pc idx recv xb &opt free]
+  (if (if free true (bounds/free? p pc recv)) nil (out "  if (" idx " >= " (cnt recv) ") goto " xb ";")))
 
 (defn- known? [p pc slot]
   (def kf (p :int-facts))
@@ -264,21 +264,31 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
   (if (p :reach) nil (out "  if (nxls_done_ >= nxls_cap_ - nxls_last_) goto " xb ";"))
   (out "  nxls_done_++;"))
 
+(defn- priv-ro-fn [sym]
+  (if (not= (os/getenv "BENDER_WPO_CALL_ABI") "1") nil
+    (do (def slashes (string/find-all "/" (if source-file source-file "tools/native-loop-strip-array.ben")))
+        (def env (require (string (if (empty? slashes) "./" (string/slice source-file 0 (+ (last slashes) 1)))
+                                  "native-loop-strip-private.ben")))
+        ((env sym) :value))))
+
 (defn emit-read
   "call1/in/get (slot key) or calli/inim/geti (immediate key) into a :num local."
   [out p pc row local xb]
   (def op (row :op))
   (def args (row :args))
   (def recv (args 1))
+  (def rfree (if (bounds/free? p pc recv) true (if (p :ro-bounds) ((priv-ro-fn 'ro-free?) p pc recv) false)))
+  (def rnum (if (if (get (p :numeric-prefixes) recv) (bounds/free? p pc recv) false) true
+              (if (p :ro-bounds) ((priv-ro-fn 'ro-allnum?) p pc recv) false)))
   (def proof (unless (p :bytes) (p :array-reuse)))
   (def seed (if proof (get-in proof [:reuse pc])))
   (out "{")
   (def induced (induction-index out p pc))
   (def ix (if induced induced
             (if (if (= op 'inim) true (if (= op 'geti) true (= op 'calli)))
-              (do (imm-guard out p pc (string (args 2)) recv xb)
+              (do (imm-guard out p pc (string (args 2)) recv xb rfree)
                   (string (args 2)))
-              (do (index-guard out (local (args 2) :num) recv xb (known? p pc (args 2)) (bounds/free? p pc recv))
+              (do (index-guard out (local (args 2) :num) recv xb (known? p pc (args 2)) rfree)
                   "nxls_ix_"))))
   # A byte element is an integer number (bender_wrap_integer of the byte).
   (out "  double nxls_rv_;")
@@ -301,9 +311,11 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
                ((reuse-fn 'saved) seed) ");")
           (out "  else {"))
         (out indent "Bender nxls_el_ = " (elems recv) "[" ix "];")
-        (if (if (get (p :numeric-prefixes) recv) (bounds/free? p pc recv) false)
-          (out indent "/* WPO entry-proven numeric element. */\n#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n"
-               indent (p :prefix-counter) "++;\n#endif")
+        (if rnum
+          (out indent "/* WPO entry-proven numeric element. */\n"
+               (if (p :prefix-counter)
+                 (string "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE\n" indent (p :prefix-counter) "++;\n#endif")
+                 ""))
           (out indent "if (!bender_checktype(nxls_el_, BENDER_NUMBER)) goto " xb ";"))
         (out indent "nxls_rv_ = bender_unwrap_number(nxls_el_);")
         (when seed (out "  }"))))
@@ -396,12 +408,13 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
   # is exactly the index check and the store (no barrier). NXLS_DIRECT_PUT is
   # 0 where that helper takes its barrier path or under the commit probe.
   (out "if (NXLS_DIRECT_PUT) {")
+  (def wfree (if (bounds/free? p pc recv) true (if (p :ro-bounds) ((priv-ro-fn 'ro-write-free?) p pc recv) false)))
   (def induced (induction-index out p pc))
   (def ix (if induced induced
             (if (= 'put (row :op))
-              (do (index-guard out (local (args 1) :num) recv xb (known? p pc (args 1)) (bounds/free? p pc recv))
+              (do (index-guard out (local (args 1) :num) recv xb (known? p pc (args 1)) wfree)
                   "nxls_ix_")
-              (do (imm-guard out p pc (string (args 2)) recv xb)
+              (do (imm-guard out p pc (string (args 2)) recv xb wfree)
                   (string (args 2))))))
   (out "  ((Bender *)" (elems recv) ")[" ix "] = bender_wrap_number(" val ");")
   (if induced (induction-hit out p))

@@ -1,0 +1,47 @@
+# Exercise the same admitted region under independent semantic and machine
+# switches. Denying environment access must recover byte-identical baseline C.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-machine-region :as region)
+(import ../tools/wpo/early-machine-c :as c)
+(start-suite)
+
+(def env (make-env))
+(put env :wpo-ssa @[])
+(assert (function? (compile '(fn [x y] (if (< x y) (+ x y) (- x y))) env "switches.ben")))
+(def batch (array/slice (env :wpo-ssa) 1))
+(def root [0])
+(defn lower []
+  (def graph (region/lower-guarded batch root [0 1] {}))
+  (assert (graph :ok) (describe graph))
+  graph)
+(defn code [graph]
+  (def artifact (c/emit graph root))
+  (assert (artifact :ok) (describe artifact))
+  (artifact :c))
+(def keys* ["BENDER_WPO_GLOBAL_PREDICATES" "BENDER_WPO_MACHINE_PREDICATES"
+            "BENDER_WPO_GLOBAL_I32" "BENDER_WPO_MACHINE_I32"])
+(defn configure [mode]
+  (eachp [i key] keys*
+    (os/setenv key (if (zero? (band mode (blshift 1 i))) "0" "1"))))
+(configure 0)
+(def fallback (lower))
+(def ordinary (code fallback))
+(def storage (global/solve batch))
+(assert (storage :ok))
+(for mode 0 16
+  (configure mode)
+  (def current (lower))
+  (def text (code current))
+  (assert (= (zero? (band mode 5)) (global/compatible? storage batch)))
+  (assert (global/compatible? {:ok true :basis (storage :basis)} batch))
+  (assert (= (pos? (band mode 2)) (not (nil? (string/find "/* machine-predicates:" text)))))
+  (assert (= (= 12 (band mode 12)) (not (nil? (string/find "/* machine-i32:" text)))))
+  (assert (= (get-in fallback [:functions root :cfg]) (get-in current [:functions root :cfg]))))
+(def enabled (lower))
+(sandbox :env)
+(assert (= storage (global/solve batch)))
+(assert (= fallback (lower)))
+(assert (= ordinary (code enabled)))
+(end-suite)

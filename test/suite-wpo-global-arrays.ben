@@ -1,0 +1,246 @@
+# Exercise all-edge provenance, private argument nominations and fresh site evidence.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-global-arrays :as arrays)
+(import ../tools/wpo/early-indexed-origins :as indexed)
+(import ../tools/wpo/early-inter-flow :as inter)
+(import ../tools/wpo/early-call-dispatch :as dispatch)
+(start-suite)
+
+(def root [0])
+(def child [0 0])
+
+(defn planned [batch]
+  (def report (arrays/plan batch root))
+  (assert (report :ok) (describe report))
+  report)
+
+(defn row [id block op args &opt extra]
+  (merge {:id id :block block :op op :args args :type :any
+          :pc (+ 100 id) :line 1 :column 1}
+         (or extra {})))
+
+(defn edit-row [graph id changes]
+  (def rows (array/slice (graph :values)))
+  (put rows id (merge (rows id) changes))
+  (assoc graph :values rows))
+
+(def loop-body
+  {:path root
+   :blocks [{:id 0 :succ [1]} {:id 1 :succ [2 3]} {:id 2 :succ [1]} {:id 3 :succ []}]
+   :values [(row 0 0 :const [] {:literal false})
+            (row 1 0 :param [] {:index 0})
+            (row 2 0 :param [] {:index 1})
+            (row 3 0 :const [] {:literal get})
+            (row 4 0 :jump [])
+            (row 5 1 :phi [1 11] {:preds [0 2]})
+            (row 6 1 :bind [5])
+            (row 7 1 :call [3 6 2])
+            (row 8 1 :call [6 2])
+            (row 9 1 :branch [0])
+            (row 10 2 :read [6])
+            (row 11 2 :move [10])
+            (row 12 2 :jump [])
+            (row 13 3 :return [7])]})
+(def loop-plan (planned [loop-body]))
+(def loop-sites ((indexed/analyze loop-body) :sites))
+(assert (= {[root 0] true} (loop-plan :guards)) "entry guards use argument positions, not SSA IDs")
+(assert (= {[root 1] true [root 5] true [root 6] true [root 10] true [root 11] true}
+           (loop-plan :values)))
+(assert (empty? (loop-plan :arguments)))
+(assert (= {[root 7] (loop-sites 7) [root 8] (loop-sites 8)} (loop-plan :sites)))
+(assert (= :array-invoke ((loop-sites 8) :op)))
+(assert (= :get ((loop-sites 7) :op)))
+(eachp [key edge] (loop-plan :dispatch)
+  (def evidence (loop-sites (key 1)))
+  (def call ((loop-body :values) (key 1)))
+  (assert (= :guarded-array (edge :kind)))
+  (assert (= :array (edge :guard)))
+  (assert (= (evidence :op) (edge :intrinsic)))
+  (assert (= (evidence :effects) (edge :effects)))
+  (assert (= (edge :fallback) (dispatch/choose key call nil {} {})))
+  (each change [{:pc 0} {:block 0} {:index 99} {:id 0} {:basis :forged}]
+    (assert-error-value "indexed operation must match its original call" :array-dispatch
+      (dispatch/guarded-array key call (merge evidence change)))))
+
+# Both arms can be guarded, even if the indexed builtin has no unique
+# parameter origin. A mixed literal arm blocks the site on either analysis.
+(def two-roots (planned [(edit-row loop-body 11 {:args [2]})]))
+(assert (= {[root 0] true [root 1] true} (two-roots :guards)))
+(assert (= :get (get-in two-roots [:sites [root 7] :op])))
+(assert (nil? (get-in two-roots [:sites [root 7] :parameter])))
+(def empty-plan {:ok true :guards {} :values {} :arguments {} :sites {} :dispatch {} :results {}})
+(assert (= empty-plan (planned [(edit-row loop-body 11 {:args [0]})]))
+        "the false branch condition does not excuse a mixed backedge")
+
+# Rewriting a literal at the same call PC invalidates its old site evidence.
+(def stale-literal (planned [(edit-row loop-body 3 {:literal (fn [_ _] nil)})]))
+(assert (= {[root 8] (loop-sites 8)} (stale-literal :sites)))
+(assert (= loop-plan (planned [loop-body])))
+(assert (= {:ok false :reason :global-arrays-root} (arrays/plan [loop-body] [99])))
+(assert (= {:ok false :reason :global-arrays-limit} (arrays/plan [loop-body] root 1.5)))
+(def flow-work ((inter/analyze [loop-body]) :work))
+(def indexed-work ((indexed/analyze loop-body) :work))
+(each limit [0 (+ flow-work 2) (+ flow-work indexed-work 2)]
+  (assert (= {:ok false :reason :global-arrays-budget} (arrays/plan [loop-body] root limit))))
+
+(defn capture [form]
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def thunk (compile form env "wpo-global-arrays.ben"))
+  (assert (function? thunk))
+  (assert (not (some |($ :refusal) sink)))
+  (array/slice sink 1))
+
+(def private-batch
+  (capture '(fn [q i]
+              (def peek (fn [receiver index] (get receiver index)))
+              (def alias peek)
+              (alias q i)
+              (peek q 0))))
+(def private-plan (planned private-batch))
+(assert (= {[root 0] true} (private-plan :guards)))
+(assert (= {[child 0] true} (private-plan :arguments)))
+(assert (= 1 (length (private-plan :sites))))
+(assert (= child (((keys (private-plan :sites)) 0) 0)))
+(assert (= private-plan (planned (reverse private-batch))))
+(def private-root (find |(= root ($ :path)) private-batch))
+(def private-child (find |(= child ($ :path)) private-batch))
+(def private-call (last (filter |(= :call ($ :op)) (private-root :values))))
+(def [callee _ constant-index] (private-call :args))
+(def edited-root (edit-row private-root (private-call :id)
+                           {:args [callee constant-index constant-index]}))
+(assert (= empty-plan (planned [edited-root private-child]))
+        "a call retains its target and PC but no longer passes a guarded receiver")
+
+(def nested
+  (planned (capture '(fn [q]
+                       ((fn [a] ((fn [b] (length b)) a)) q)))))
+(assert (= {[root 0] true} (nested :guards)))
+(assert (= {[child 0] true [[0 0 0] 0] true} (nested :arguments)))
+
+# Callers can use the very same array after a lexical call that returns
+# it. The callee can still throw, suspend, or mutate its contents.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def through
+  (capture '(fn [a b cb]
+              (def relay (fn [hook v]
+                           (def keep (fn [x] x))
+                           (hook)
+                           (keep v)))
+              (def x (relay cb a))
+              (def y (relay cb b))
+              (put x 0 (y 0))
+              x)))
+(def through-plan (planned through))
+(assert (= through-plan (planned (reverse through))))
+(assert (= {[root 0] true [root 1] true} (through-plan :guards)))
+(assert (= 0 (through-plan :result-arg)))
+(assert (= 3 (length (through-plan :results))))
+(assert (= 2 (length (through-plan :dispatch))))
+(assert (has-value? (get-in (inter/analyze through) [:effects root]) :unknown))
+(eachp [[path id] transfer] (through-plan :results)
+  (def call (get-in (find |(= path ($ :path)) through) [:values id]))
+  (assert (= (call :pc) (transfer :pc)))
+  (assert (= (transfer :position) (if (= path root) 2 1)))
+  (assert (= (transfer :input) ((call :args) (transfer :position)))))
+(each edge (values (through-plan :dispatch))
+  (assert (= :generic (get-in edge [:fallback :kind])))
+  (assert (= (edge :parameter) (case (edge :intrinsic) :put 0 :array-invoke 1))))
+(each form ['(fn [a b test]
+               (def choose (fn [p x y] (if p x y)))
+               ((choose test a b) 0))
+            '(fn [a] (def f (fn [x] x)) (def v (f a)) (v 0) f)
+            '(fn [a hook] (def f (fn [x] (hook x))) ((f a) 0))]
+  (def refused (planned (capture form)))
+  (assert (empty? (refused :guards)))
+  (assert (empty? (refused :dispatch)))
+  (assert (nil? (refused :result-arg))))
+
+(def implicit
+  {:path root :blocks [{:id 0 :succ [1 2]} {:id 1 :succ []} {:id 2 :succ []}]
+   :values [(row 0 0 :param [] {:index 0}) (row 1 0 :const [] {:literal length})
+            (row 2 0 :call [1 0]) (row 3 0 :branch [2]) (row 4 1 :return [0])]})
+(assert (= {[root 0] true} ((planned [implicit]) :guards)))
+(assert (nil? ((planned [implicit]) :result-arg)))
+(assert (nil? ((indexed/analyze implicit) :result-parameter)))
+
+(def pass-batch (capture '(fn [a] (def pass (fn [x] x)) ((pass a) 0))))
+(def pass-child (find |(= child ($ :path)) pass-batch))
+(def pass-rows (pass-child :values))
+(def partial-child
+  (assoc pass-child :blocks (implicit :blocks)
+                    :values (assoc pass-rows (dec (length pass-rows)) (assoc (last pass-rows) :block 1))))
+(assert (= 1 (length ((planned pass-batch) :dispatch))))
+(assert (= empty-plan (planned [(find |(= root ($ :path)) pass-batch) partial-child])))
+(def carried
+  (planned (capture '(fn [a n]
+                       (def keep (fn [v] v))
+                       (var cursor a)
+                       (var i 0)
+                       (while (< i n)
+                         (set cursor (keep cursor))
+                         (++ i))
+                       (cursor 0)))))
+(assert (= {[root 0] true} (carried :guards)))
+(assert (= 1 (length (carried :dispatch)) (length (carried :results))))
+(assert (= empty-plan
+           (planned (capture '(fn [a cb]
+                                (def pass (fn leak [v hook] (hook leak) v))
+                                ((pass a cb) 0))))))
+
+# A literal passed by even one private call blocks that argument. A separate
+# local receiver site can still nominate its own root entry guard.
+(def mixed-batch
+  (capture '(fn [choose q]
+              (def peek (fn [receiver] (get receiver 0)))
+              (get q 0)
+              (if choose (peek q) (peek "boxed")))))
+(def mixed-plan (planned mixed-batch))
+(assert (= {[root 1] true} (mixed-plan :guards)))
+(assert (empty? (mixed-plan :arguments)))
+(assert (= 1 (length (mixed-plan :sites))))
+(assert (= root (((keys (mixed-plan :sites)) 0) 0)))
+
+# A call through a sibling's capture can resolve semantically without being
+# a direct lexical parameter edge. A closure returned to its caller also
+# keeps an ordinary boxed entry.
+(def nonlexical
+  (capture '(fn [q]
+              (def peek (fn [receiver] (get receiver 0)))
+              (def bridge (fn [receiver] (peek receiver)))
+              (bridge q))))
+(assert (has-value? ((inter/analyze nonlexical) :targets) child))
+(assert (= empty-plan (planned nonlexical)))
+(assert (= empty-plan
+           (planned (capture '(fn [q]
+                                (def peek (fn [receiver] (get receiver 0)))
+                                (peek q)
+                                peek)))))
+
+# Compile the real bodies separately, and bind count-flips without running
+# the driver. The caller's opaque use of q is not a local receiver site.
+(def fixture (string (module/expand-path "../bench/benchmarksgame/fannkuch.ben" ":cur:/:all:")))
+(def forms (parse-all (slurp fixture)))
+(def env (make-env))
+(eachp [i name] ['count-flips 'fannkuch-core]
+  (assert (= name ((forms i) 1)))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def thunk (compile (forms i) env fixture))
+  (assert (function? thunk))
+  (def body (sink 1))
+  (def result (planned [body]))
+  (assert (= (if (zero? i) {[root 0] true [root 1] true}
+                           {[root 0] true [root 1] true [root 4] true})
+             (result :guards)))
+  (assert (empty? (result :arguments)))
+  (assert (= (if (zero? i) 9 10) (length (result :sites))))
+  (def observed ((indexed/analyze body) :sites))
+  (eachp [key site] (result :sites)
+    (assert (= site (observed (key 1))))
+    (each effect [:throw :suspend :unknown] (assert (has-value? (site :effects) effect))))
+  (assert (has-value? (get-in (inter/analyze [body]) [:effects root]) :unknown))
+  (thunk))
+(end-suite)

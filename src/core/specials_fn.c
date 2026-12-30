@@ -247,8 +247,16 @@ BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bend
     max_arity = (vararg || allow_extra) ? INT32_MAX : arity;
     if (!seenopt) min_arity = arity;
     if (max_arity == min_arity) fnscope.recur_arity = arity;
-    if (c->ssa_sink && (!plain_params || vararg || allow_extra || seenopt || namedargs))
-        benderc_ssa_refuse(c, "parameters");
+    if (c->ssa_sink) {
+        if (!plain_params || vararg || seenopt || namedargs) {
+            benderc_ssa_refuse(c, "parameters");
+        } else if (allow_extra) {
+            /* A terminal & binds nothing beyond the required parameters.
+             * Keep the open arity in SSA without changing VM entry setup.
+             * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+            benderc_ssa_ignored_rest(c, arity);
+        }
+    }
 
     /* Check for self ref (also avoid if arguments shadow own name) */
     if (selfref) {
@@ -267,6 +275,7 @@ BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bend
         if (!found) {
             BenderSlot slot = benderc_farslot(c);
             slot.flags = BENDER_SLOT_NAMED | BENDER_FUNCTION;
+            if (c->ssa_sink) slot.ssa_value = benderc_ssa_self(c, sym);
             benderc_emit_s(c, JOP_LOAD_SELF, slot, 1);
             /* We should figure out a better way to avoid `(def x 1) (def x :shadow (fn x [...] ...))` triggering a
              * shadow lint for the last x */

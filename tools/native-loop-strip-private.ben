@@ -1,0 +1,427 @@
+# AI-authored: guarded private call, buffer intrinsic, and array-loop analyzers
+# for native loop strips (tools/native-loop-strip.ben, BENDER_WPO_CALL_ABI=1).
+# Lazy-loaded only when BENDER_WPO_CALL_ABI=1 so default test-callgraph-golden
+# output stays byte-identical. Written without gensym-producing macros.
+
+(import ./native-tvec-decode :as dec)
+
+(defn on? [] (= (os/getenv "BENDER_WPO_CALL_ABI") "1"))
+
+(defn each-k [t f]
+  (def ks (sort (keys t)))
+  (var i 0)
+  (while (< i (length ks)) (f (ks i)) (++ i)))
+
+(defn- push-op? [op] (if (= op 'push) true (if (= op 'push2) true (= op 'push3))))
+(defn- load-op? [op] (if (= op 'ldu) true (= op 'ldc)))
+
+(def bin-syms {'add "+" 'sub "-" 'mul "*" 'div "/" 'addd "+" 'subd "-" 'muld "*" 'divd "/"})
+(def imm-arith {'addim "+" 'subim "-" 'mulim "*"})
+(def cmp-fns {'lt "isless" 'lte "islessequal" 'gt "isgreater" 'gte "isgreaterequal" 'eq "==" 'neq "!="})
+(def cmp-imms {'ltim "isless" 'lteim "islessequal" 'gtim "isgreater" 'gteim "isgreaterequal" 'eqim "==" 'neqim "!="})
+(def exact-math {"math/sqrt" [1 "sqrt"] "math/abs" [2 "fabs"] "math/floor" [3 "floor"]
+                 "math/ceil" [4 "ceil"] "math/trunc" [5 "trunc"] "math/round" [6 "round"]})
+
+# ---------- 1. Interleaved push/ldu call site matcher ----------
+
+(defn find-interleaved-site
+  "Match `c` as a call site whose preceding pushes may interleave `ldc`/`ldu` loads."
+  [rows c lo load-id consts prefix preds]
+  (def row (rows c)) (def op (row :op))
+  (if (if (= op 'call) true (= op 'tcall))
+    (do
+      (def t ((row :args) (if (= op 'tcall) 0 1)))
+      (var j (- c 1)) (var start c) (var saw-load false) (var saw-push false) (var scan true)
+      (while (if scan (>= j lo) false)
+        (def jop ((rows j) :op))
+        (cond
+          (push-op? jop) (do (set saw-push true) (set start j) (-- j))
+          (load-op? jop) (do (set saw-load true) (set start j) (-- j))
+          (set scan false)))
+      (var ok true)
+      (var trim true)
+      (while (if (if ok trim false) (< start c) false)
+        (if (load-op? ((rows start) :op))
+          (do (def dst (((rows start) :args) 0)) (var used false) (var q (+ start 1))
+              (while (< q c)
+                (def qr (rows q))
+                (if (if (push-op? (qr :op)) (has-value? (qr :uses) dst) false) (set used true))
+                (if (if (load-op? (qr :op)) (= ((qr :args) 0) dst) false) (set q c) (++ q)))
+              (if (if used true (if (= (+ start 1) c) (= dst t) false))
+                (set trim false) (set start (+ start 1))))
+          (set trim false)))
+      (var q (+ start 1))
+      (while (if ok (<= q c) false)
+        (def ps (preds q))
+        (if (if (= 1 (length ps)) (= (ps 0) (- q 1)) false) nil (set ok false))
+        (++ q))
+      (if (if ok (if saw-push saw-load false) false)
+        (do
+          (set q start)
+          (while (if ok (< q c) false)
+            (if (load-op? ((rows q) :op)) (if (nil? (load-id (rows q) consts prefix)) (set ok false)))
+            (++ q))
+          (if ok
+            (do
+              (def pending @{}) (def inside-loads @{}) (def args @[])
+              (set q start)
+              (while (< q c)
+                (def qr (rows q)) (def qop (qr :op))
+                (cond
+                  (load-op? qop) (put pending ((qr :args) 0) [(load-id qr consts prefix) q])
+                  (push-op? qop)
+                  (do (def uses (qr :uses)) (var ui 0)
+                      (while (< ui (length uses))
+                        (def u (uses ui)) (def h (pending u))
+                        (if h (do (array/push args [:handle (h 0)]) (put inside-loads (h 1) true))
+                          (array/push args u))
+                        (++ ui))))
+                (++ q))
+              (def ch (pending t))
+              (def callee-id (if ch (do (put inside-loads (ch 1) true) (ch 0)) nil))
+              (var ui 0)
+              (while (< ui (length args))
+                (if (number? (args ui)) (if (pending (args ui)) (set ok false)))
+                (++ ui))
+              (if (if ok callee-id false)
+                @{:start start :call c :args args :callee t :callee-id callee-id
+                  :inside-loads inside-loads} nil)) nil)) nil)) nil))
+
+# ---------- 2. Symbolic read-only & write array loop bounds ----------
+
+(defn- kill-alias [alias slot]
+  (put alias slot nil)
+  (each-k alias (fn [k] (if (= (alias k) slot) (put alias k nil)))))
+
+(defn plan-ro
+  "Prove fixed read-only and written array receivers in [H, L] dominated by `(lt _ idx lim)`."
+  [p skip?]
+  (def h (p :H)) (def l (p :L)) (def rows (p :rows))
+  (def facts (p :int-facts)) (def guards (p :guards)) (def dyn (if (p :dyn) (p :dyn) @{}))
+  (def written-slots @{}) (def write-ops {'put true 'puti true})
+  (def read-ops {'call1 true 'in true 'get true 'calli true 'inim true 'geti true})
+  (def slot-reads {'call1 true 'in true 'get true})
+  (def written-recvs @{}) (def accesses @[])
+  (var pc h)
+  (while (<= pc l)
+    (def row (rows pc)) (var di 0) (def ds (row :defs))
+    (while (< di (length ds)) (put written-slots (ds di) true) (++ di))
+    (def op (row :op)) (def args (row :args))
+    (if (skip? pc) nil
+      (cond (write-ops op) (do (put written-recvs (args 0) true) (array/push accesses [pc :w (args 0) op args]))
+            (read-ops op) (array/push accesses [pc :r (args 1) op args]) nil))
+    (++ pc))
+  (if (empty? accesses) nil
+    (do
+      (def covers @{}) (set pc h)
+      (while (< pc l)
+        (def row (rows pc)) (def nrow (rows (+ pc 1)))
+        (if (if (= 'lt (row :op)) (= 'jmpno (nrow :op)) false)
+          (do
+            (def cmp ((row :args) 0)) (def idx ((row :args) 1)) (def lim ((row :args) 2))
+            (def fch (if facts (facts pc) nil)) (def fidx (if fch (fch idx) nil))
+            (def jtarget (+ (+ pc 1) ((nrow :args) 1)))
+            # Prove idx >= 0 at header pc either via int-facts or initialized ldi>=0 + monotonic +step inside [pc..bend].
+            (var idx-nonneg (if fidx (>= (fidx 0) 0) false))
+            (if (if (not idx-nonneg) (if (> pc h) (if (> jtarget (+ pc 1)) (<= jtarget (+ l 1)) false) false) false)
+              (do (def pr (- pc 1)) (def pro (rows pr))
+                  (if (if (= 'ldi (pro :op)) (if (= ((pro :args) 0) idx) (>= ((pro :args) 1) 0) false) false)
+                    (do (var mono true) (var m (+ pc 2)) (def mb (- jtarget 1))
+                        (while (if mono (<= m mb) false)
+                          (def mr (rows m))
+                          (if (has-value? (mr :defs) idx)
+                            (if (if (= 'addim (mr :op)) (if (= ((mr :args) 1) idx) (<= 1 ((mr :args) 2) 1) false) false)
+                              nil (set mono false)))
+                          (++ m))
+                        (if mono (set idx-nonneg true))))))
+            (if (if (= cmp ((nrow :args) 0))
+                  (if (nil? (written-slots lim))
+                    (if (= :num (guards lim))
+                      (if (get-in p [:hfinal lim])
+                        (if idx-nonneg
+                          (if (> jtarget (+ pc 1)) (<= jtarget (+ l 1)) false) false) false) false) false) false)
+              (do
+                (def bend (- jtarget 1)) (def back-targets @{}) (var k (+ pc 2))
+                (while (<= k bend)
+                  (def succ ((rows k) :successors)) (var si 0)
+                  (while (< si (length succ)) (if (<= (succ si) k) (put back-targets (succ si) k)) (++ si))
+                  (++ k))
+                (def alias @{idx idx}) (set k (+ pc 2))
+                (while (<= k bend)
+                  (if (back-targets k)
+                    (do (def bend2 (back-targets k))
+                        (def inner-w @{})
+                        (var wk k)
+                        (while (<= wk bend2)
+                          (var wi 0) (def wds ((rows wk) :defs))
+                          (while (< wi (length wds)) (put inner-w (wds wi) true) (++ wi))
+                          (++ wk))
+                        (each-k alias (fn [ak] (if (if (inner-w ak) true (inner-w (alias ak))) (put alias ak nil))))))
+                  (def kr (rows k)) (def kop (kr :op)) (def kargs (kr :args))
+                  (if (if (= kop 'put) true (if (slot-reads kop) true false))
+                    (do (def kslot (if (= kop 'put) (kargs 1) (kargs 2)))
+                        (if (= (alias kslot) idx)
+                          (if (nil? (covers k)) (put covers k lim)))))
+                  (if (if (= kop 'movn) true (= kop 'movf))
+                    (do (def a0 (alias ((kr :uses) 0))) (def d0 ((kr :defs) 0))
+                        (kill-alias alias d0) (if a0 (put alias d0 a0)))
+                    (do (def kds (kr :defs)) (var ki 0)
+                        (while (< ki (length kds)) (kill-alias alias (kds ki)) (++ ki))))
+                  (++ k))))))
+        (++ pc))
+      (def recvs (p :receivers))
+      (def ro @{}) (def wo @{}) (def rp @{}) (def wp @{})
+      (each-k recvs
+        (fn [r]
+          (def rkind (recvs r))
+          (if (if (dyn r) true (if (not= rkind :seq) (not= rkind :arr) false)) nil
+            (do
+              (var ok true) (var lim nil) (var count 0) (var ai 0)
+              (while (< ai (length accesses))
+                (def acc (accesses ai))
+                (if (= (acc 2) r)
+                  (do (++ count) (def cov (covers (acc 0)))
+                      (if (if cov (if (nil? lim) true (= lim cov)) false)
+                        (do (set lim cov) (if (= (acc 1) :r) (put rp (acc 0) r) (put wp (acc 0) r)))
+                        (set ok false))))
+                (++ ai))
+              (if (if ok (> count 0) false) (if (written-recvs r) (put wo r lim) (put ro r lim)))))))
+      (if (if (empty? ro) (empty? wo) false) nil
+        @{:ro ro :wo wo :written (sort (keys written-recvs)) :rp rp :wp wp}))))
+
+(defn ro-free? [p pc recv] (def rb (p :ro-bounds)) (if (if rb (not (p :checked)) false) (= ((rb :rp) pc) recv) false))
+(defn ro-allnum? [p pc recv] (def rb (p :ro-bounds)) (if (if rb (not (p :checked)) false) (if (= ((rb :rp) pc) recv) (not (nil? ((rb :ro) recv))) false) false))
+(defn ro-write-free? [p pc dst] (def rb (p :ro-bounds)) (if (if rb (not (p :checked)) false) (= ((rb :wp) pc) dst) false))
+
+# ---------- 3. Pure Kernel / Fn-loop / Fn-array-loop analyzers ----------
+
+(defn analyze-kernel-fn
+  "Analyze loop-free pure numeric kernel `info` with `:d` for direct C inlining."
+  [info ptypes]
+  (def cd (info :d))
+  (if (nil? cd) nil
+    (if (if (not= (length ptypes) (cd :arity)) true (> (length (cd :bytecode)) 64)) nil
+      (do
+        (var ok true) (var pi 0)
+        (while (< pi (length ptypes)) (if (not= (ptypes pi) :num) (set ok false)) (++ pi))
+        (def rows @[]) (def n (length (cd :bytecode))) (var pc 0)
+        (while (< pc n) (array/push rows (dec/decode cd pc)) (++ pc))
+        (set pc 0)
+        (while (if ok (< pc n) false)
+          (def row (rows pc)) (def op (row :op)) (def args (row :args))
+          (cond
+            (if (bin-syms op) true (if (imm-arith op) true (if (= op 'divim) true (if (= op 'divrim) true
+              (if (cmp-fns op) true (if (cmp-imms op) true (if (= op 'ldi) true
+                (if (= op 'ldt) true (if (= op 'ldf) true (if (= op 'movn) true (= op 'movf))))))))))) nil
+            (= op 'ldc) (do (def xv (get (cd :constants) (args 1)))
+                            (if (if (number? xv) (if (= xv xv) (not= (- xv xv) xv) false) false) nil (set ok false)))
+            (if (= op 'jmp) true (if (= op 'jmpif) true (= op 'jmpno)))
+            (do (def succ (row :successors)) (var si 0)
+                (while (< si (length succ)) (if (<= (succ si) pc) (set ok false)) (++ si)))
+            (= op 'ret) nil
+            (set ok false))
+          (++ pc))
+        (if ok
+          @{:kind :kernel-inline :d cd :rows rows :sites @{} :ret :num :arity (length ptypes)} nil)))))
+
+(defn analyze-loop-fn
+  "Analyze numeric-only `info` with one counter-bounded loop (`lt idx bnd`, `bnd` <= 256)."
+  [info ptypes]
+  (def cd (info :d))
+  (if (nil? cd) nil
+    (if (if (not= (length ptypes) (cd :arity)) true (> (length (cd :bytecode)) 128)) nil
+      (do
+        (var ok true) (var pi 0)
+        (while (< pi (length ptypes)) (if (not= (ptypes pi) :num) (set ok false)) (++ pi))
+        (if ok
+          (do
+            (def rows @[]) (def n (length (cd :bytecode))) (var pc 0)
+            (while (< pc n) (array/push rows (dec/decode cd pc)) (++ pc))
+            (def ldu-ops @{}) (def backedges @[]) (var has-loop false) (set pc 0)
+            (while (if ok (< pc n) false)
+              (def row (rows pc)) (def op (row :op)) (def args (row :args))
+              (cond
+                (if (bin-syms op) true (if (imm-arith op) true (if (= op 'divim) true (if (= op 'divrim) true
+                  (if (cmp-fns op) true (if (cmp-imms op) true (if (= op 'ldi) true
+                    (if (= op 'ldt) true (if (= op 'ldf) true (if (= op 'movn) true (= op 'movf))))))))))) nil
+                (= op 'ldc) (do (def xv (get (cd :constants) (args 1)))
+                                (if (if (number? xv) (if (= xv xv) (not= (- xv xv) xv) false) false) nil (set ok false)))
+                (= op 'ldu) (put ldu-ops pc [(args 0) (args 1) (args 2)])
+                (if (= op 'jmp) true (if (= op 'jmpif) true (= op 'jmpno)))
+                (do (def succ (row :successors)) (var si 0)
+                    (while (< si (length succ)) (if (<= (succ si) pc) (do (set has-loop true) (array/push backedges [pc (succ si)]))) (++ si)))
+                (= op 'ret) nil
+                (set ok false))
+              (++ pc))
+            (if (if ok (if has-loop (= 1 (length backedges)) false) false)
+              (do
+                (def bl ((backedges 0) 0)) (def bh ((backedges 0) 1))
+                (def ltpc (if (= 'lt ((rows bh) :op)) bh (if (= 'ldu ((rows bh) :op)) (+ bh 1) nil)))
+                (def hrow (if ltpc (rows ltpc) nil))
+                (def nrow (if ltpc (rows (+ ltpc 1)) nil))
+                (if (if hrow (if (= 'lt (hrow :op)) (= 'jmpno (nrow :op)) false) false)
+                  (do
+                    (def cmp ((hrow :args) 0)) (def idx ((hrow :args) 1)) (def bnd ((hrow :args) 2))
+                    (if (not= cmp ((nrow :args) 0)) (set ok false))
+                    (var bnd-ldu (if (= ltpc (+ bh 1)) (ldu-ops bh) nil)) (var init-idx nil) (var step-ok false) (var k 0)
+                    (while (< k bh)
+                      (def kr (rows k)) (def kd (get (kr :defs) 0))
+                      (if (= kd idx) (set init-idx (if (= 'ldi (kr :op)) ((kr :args) 1) nil)))
+                      (if (= kd bnd) (set bnd-ldu (if (= 'ldu (kr :op)) (ldu-ops k) bnd-ldu)))
+                      (++ k))
+                    (if (nil? bnd-ldu) (set ok false))
+                    (each-k ldu-ops (fn [lpc] (def u (ldu-ops lpc)) (if (if (= (u 1) (bnd-ldu 1)) (= (u 2) (bnd-ldu 2)) false) nil (set ok false))))
+                    (set k bh)
+                    (while (<= k bl)
+                      (def kr (rows k)) (def kds (kr :defs))
+                      (if (if (= ltpc (+ bh 1)) true (= k bh)) nil (if (has-value? kds bnd) (set ok false)))
+                      (if (= k ltpc) (if (has-value? kds bnd) (set ok false)))
+                      (if (has-value? kds idx)
+                        (if (if (= 'addim (kr :op)) (if (= ((kr :args) 1) idx) (>= ((kr :args) 2) 1) false) false)
+                          (set step-ok true) (set ok false)))
+                      (if (= k bh) nil (if (ldu-ops k) (set ok false)))
+                      (++ k))
+                    (if (if ok (if step-ok (if (if (number? init-idx) (>= init-idx 0) false) bnd-ldu false) false) false)
+                      (do
+                        (def before @{0 @{}}) (def targets @{})
+                        (var pi0 0) (while (< pi0 (length ptypes)) (put (before 0) pi0 (ptypes pi0)) (++ pi0))
+                        (var sweep 0) (var changed true)
+                        (while (if changed (< sweep 32) false)
+                          (set changed false) (++ sweep) (set pc 0)
+                          (while (< pc n)
+                            (def st0 (before pc))
+                            (if st0
+                              (do (def st (table/clone st0)) (def row (rows pc)) (def op (row :op))
+                                  (def res (cond
+                                    (if (bin-syms op) true (if (imm-arith op) true (if (= op 'divim) true (if (= op 'divrim) true
+                                      (if (= op 'ldi) true (if (= op 'ldc) true (= op 'ldu))))))) :num
+                                    (if (cmp-fns op) true (if (cmp-imms op) true (if (= op 'ldt) true (= op 'ldf)))) :bool
+                                    (if (= op 'movn) true (= op 'movf)) (st ((row :uses) 0)) nil))
+                                  (if (not (empty? (row :defs))) (put st ((row :defs) 0) res))
+                                  (def succ (row :successors)) (var si 0)
+                                  (while (< si (length succ))
+                                    (def s (succ si)) (if (not= s (+ pc 1)) (put targets s true))
+                                    (def prev (before s))
+                                    (if (nil? prev) (do (put before s (table/clone st)) (set changed true))
+                                      (each-k prev (fn [sl] (if (not= (prev sl) (st sl)) (do (put prev sl nil) (set changed true))))))
+                                    (++ si))))
+                            (++ pc)))
+                        (var ret-t nil) (set pc 0)
+                        (while (< pc n)
+                          (def row (rows pc))
+                          (if (if (= 'ret (row :op)) (before pc) false)
+                            (do (def rt ((before pc) ((row :args) 0)))
+                                (if (nil? rt) (set ok false) (if (nil? ret-t) (set ret-t rt) (if (not= ret-t rt) (set ok false))))))
+                          (++ pc))
+                        (if (if ok (= ret-t :num) false)
+                          @{:kind :fn-loop :d cd :rows rows :before before :targets targets :sites @{}
+                            :bound-ldu bnd-ldu :ret :num :arity (length ptypes) :maxp 258} nil)) nil)) nil)) nil)) nil)))))
+
+(defn analyze-array-loop-fn
+  "Analyze an array-mutating loop function with constant bounds <= 64 and exact math."
+  [info ptypes core-call-map]
+  (def cd (info :d)) (def cid (info :cid))
+  (def km (if core-call-map (get core-call-map cid) nil))
+  (if (nil? cd) nil
+    (if (if (not= (length ptypes) (cd :arity)) true (> (length (cd :bytecode)) 160)) nil
+      (do
+        (var ok true) (def arr-params @{}) (var pi 0)
+        (def rows @[]) (def n (length (cd :bytecode))) (var pc 0)
+        (while (< pc n) (array/push rows (dec/decode cd pc)) (++ pc))
+        (def regs @{}) (set pi 0)
+        (while (< pi (length ptypes))
+          (def pt (ptypes pi))
+          (put regs pi (if (= pt :num) [:num pi] [:p pi]))
+          (++ pi))
+        (def num-params @{})
+        (def cvals @{}) (def nonneg @{}) (def loop-hi @{}) (def alias @{})
+        (def call1-kind @{}) (def key-info @{})
+        (def written-params @{}) (def exact-consts @{}) (var min-count 0) (set pc 0)
+        (defn- mark-num-use [u]
+          (def r (regs u))
+          (if (if (indexed? r) (= :p (r 0)) false) (put num-params (r 1) true)))
+        (while (if ok (< pc n) false)
+          (def row (rows pc)) (def op (row :op)) (def args (row :args))
+          (if (not (empty? (row :defs)))
+            (do (def d0 ((row :defs) 0)) (put cvals d0 nil) (kill-alias alias d0)
+                (if (= op 'ldi) nil (if (= op 'addim) nil (put nonneg d0 false)))))
+          (cond
+            (= op 'ldi) (do (put cvals (args 0) (args 1)) (put nonneg (args 0) (>= (args 1) 0)) (put regs (args 0) :num))
+            (= op 'ldc) (do (def xv (get (cd :constants) (args 1))) (put regs (args 0) (if (number? xv) :num [:k (args 1)])))
+            (if (bin-syms op) true (if (imm-arith op) true (if (= op 'divim) true (= op 'divrim))))
+            (do (var ui 0) (while (< ui (length (row :uses))) (mark-num-use ((row :uses) ui)) (++ ui))
+                (if (if (= op 'addim) (if (nonneg (args 1)) (>= (args 2) 0) false) false)
+                  (put nonneg (args 0) true) (put nonneg (args 0) false))
+                (put regs ((row :defs) 0) :num))
+            (if (= op 'movn) true (= op 'movf))
+            (do (def s0 (args 1)) (def d0 (args 0))
+                (put regs d0 (regs s0)) (if (nonneg s0) (put nonneg d0 true)) (put alias d0 (if (alias s0) (alias s0) s0)))
+            (if (cmp-fns op) true (cmp-imms op))
+            (do (var ui 0) (while (< ui (length (row :uses))) (mark-num-use ((row :uses) ui)) (++ ui))
+                (if (if (= op 'lt) (< (+ pc 1) n) false)
+                  (do (def nrow (rows (+ pc 1)))
+                      (if (= 'jmpno (nrow :op))
+                        (do (def jtarget (+ (+ pc 1) ((nrow :args) 1))) (def lim (cvals (args 2)))
+                            (if (if (number? lim) (if (<= 1 lim 64) (if (nonneg (args 1)) (> jtarget (+ pc 1)) false) false) false)
+                              (put loop-hi pc [(args 1) lim (- jtarget 1)]))))))
+                (put regs ((row :defs) 0) :bool))
+            (= op 'call1)
+            (do (def fn-r (regs (args 1)))
+                (if (if (indexed? fn-r) (if (= :arr (fn-r 0)) true (= :p (fn-r 0))) false)
+                  (do (def pi2 (fn-r 1)) (put arr-params pi2 true)
+                      (def ks (args 2)) (mark-num-use ks)
+                      (put key-info pc [ks (nonneg ks) (if (alias ks) (alias ks) ks)])
+                      (put call1-kind pc [:arr pi2])
+                      (put regs (args 0) :num))
+                  (if (if (indexed? fn-r) (= :k (fn-r 0)) false)
+                    (do (mark-num-use (args 2))
+                        (def cname (if km (get km pc) nil)) (def ex (if cname (exact-math cname) nil))
+                        (if ex (do (put exact-consts (fn-r 1) [cname (ex 0) (ex 1)])
+                                   (put call1-kind pc [:math (fn-r 1)])
+                                   (put regs (args 0) :num))
+                          (set ok false)))
+                    (set ok false))))
+            (= op 'put)
+            (do (def arr-r (regs (args 0)))
+                (if (if (indexed? arr-r) (if (= :arr (arr-r 0)) true (= :p (arr-r 0))) false)
+                  (do (def pi2 (arr-r 1)) (put arr-params pi2 true)
+                      (def ks (args 1)) (mark-num-use ks) (mark-num-use (args 2))
+                      (put key-info pc [ks (nonneg ks) (if (alias ks) (alias ks) ks)])
+                      (put written-params pi2 true))
+                  (set ok false)))
+            (if (= op 'jmp) true (if (= op 'jmpif) true (if (= op 'jmpno) true (= op 'ret)))) nil
+            (set ok false))
+          (++ pc))
+        (each-k arr-params (fn [ap] (if (num-params ap) (set ok false))))
+        (if (empty? arr-params) (set ok false))
+        (if (if ok (not (empty? loop-hi)) false)
+          (do
+            (var total-polls 1) (def covered @{})
+            (each-k loop-hi
+              (fn [hpc]
+                (def hi (loop-hi hpc)) (def idx (hi 0)) (def lim (hi 1)) (def bend (hi 2))
+                (if (> lim min-count) (set min-count lim))
+                (var nested-lim 1)
+                (each-k loop-hi (fn [opc] (if (if (< opc hpc) (>= ((loop-hi opc) 2) bend) false) (set nested-lim (* nested-lim ((loop-hi opc) 1))))))
+                (set total-polls (+ total-polls (* lim nested-lim)))
+                (var k (+ hpc 2))
+                (while (<= k bend)
+                  (def kr (rows k)) (def kop (kr :op)) (def ki (key-info k))
+                  (def ck (call1-kind k))
+                  (if (if ck (= :math (ck 0)) false) (set total-polls (+ total-polls (* lim nested-lim))))
+                  (if (if ki (if (= kop 'put) true (if ck (= :arr (ck 0)) false)) false)
+                    (if (if (ki 1) (if (= (ki 0) idx) true (= (ki 2) idx)) false) (put covered k true)))
+                  (++ k))))
+            (set pc 0)
+            (while (if ok (< pc n) false)
+              (def row (rows pc)) (def op (row :op)) (def ck (call1-kind pc))
+              (if (if (= op 'put) true (if ck (= :arr (ck 0)) false))
+                (if (not (covered pc)) (set ok false)))
+              (++ pc))
+            (if ok
+              (do (def np (sort (keys num-params)))
+                  @{:kind :fn-array-loop :d cd :cid cid :rows rows :sites @{} :arity (length ptypes)
+                    :num-params (do (var pi2 0) (while (< pi2 (length ptypes)) (if (not (arr-params pi2)) (put num-params pi2 true)) (++ pi2)) num-params)
+                    :arr-params (sort (keys arr-params)) :written-params (sort (keys written-params))
+                    :exact-consts exact-consts :min-count min-count :maxp (+ total-polls 1)})
+              nil)) nil)))))

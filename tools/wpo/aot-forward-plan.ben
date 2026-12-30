@@ -135,11 +135,13 @@
   (def sites (abi :sites))
   (need (and (= (length expected) (length sites)) (all |(has-value? sites $) expected))
         :forward-machine-sites)
-  {:ok true :functions functions :call-pc pc :polls polls
-   :selection {:planner :guarded-global-call :caller-signature caller-signature
+  (def report {:planner :guarded-global-call :caller-signature caller-signature
                :child-signature child-signature :cost (selection :cost)
                :conversions (selection :conversions) :branch-hints hints
-               :weighted-sites (length (get costs :weights {}))}})
+               :weighted-sites (length (get costs :weights {}))})
+  (def annotated (if (selection :predicates) (assoc report :predicates (selection :predicates)) report))
+  {:ok true :functions functions :call-pc pc :polls polls
+   :selection (if (selection :i32) (assoc annotated :i32 (selection :i32)) annotated)})
 
 (defn plan
   `Prove a linked AOT caller and its sole lexical child from their original

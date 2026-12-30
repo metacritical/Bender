@@ -102,9 +102,9 @@
   (assert (not (or (result :function) (result :origins))) "no partial lowering"))
 
 (each [source path reason] [[`(fn [f x] (f x))` [0] :unsupported-value]
-                            [`(fn [x] (do (print x) x))` [0] :constant-kind]
+                            [`(fn [x] (do (print x) x))` [0] :literal]
                             [`(fn [n] (fn [] n))` [0 0] :reference-leaf]
-                            [`(fn [] (while true nil))` [0] :special-form]
+                            [`(fn [] (while true nil))` [0] :no-normal-exit]
                             [`(fn [&opt x] x)` [0] :parameters]
                             [`(fn [] [1 2])` [0] :literal]]
   (def {:graph graph :reference reference} (fixture source path))

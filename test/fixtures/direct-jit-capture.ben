@@ -29,8 +29,12 @@
   (make-open (fn [run] (resume (fiber/new (fn [] (run 0 300)) :d)))))
 
 (defn check-result [result expected]
-  (assert (deep= result expected) (string "unexpected loop result: " (describe result)))
-  (print (describe result)))
+  # Compare values across independently loaded VM and JIT images. The
+  # tuple's description includes its process-local allocation address.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (def slots (string/join (map string result) " "))
+  (assert (deep= result expected) (string "unexpected loop result: " slots))
+  (print slots))
 
 (defn warm []
   (def [run _] (closed 270))
@@ -94,9 +98,12 @@
     (ev/go (fn [] (ev/give done (run 0 100000))))
     (ev/go (fn [] (change 0)))
     (def result (ev/take done))
-    (assert (< 0 (result 0) 100000))
-    (assert (= 0 (result 1)))
-    (print (describe result)))
+    # The scheduler chooses the interrupt iteration. At the following
+    # loop head, the captured zero replaces the scratch slot.
+    (def i (result 0))
+    (assert (< 0 i 100000))
+    (assert (deep= result [i 0 false (+ i 22) false (- i 100001)]))
+    (print "quantum: bound changed"))
   (error "unknown captured-bound case"))
 
 (os/exit 0)

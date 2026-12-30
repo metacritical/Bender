@@ -4,6 +4,11 @@
 #ifndef BENDER_AMALG
 #include <bender.h>
 #endif
+/* AI-authored: real programs emit hundreds of descriptors once private module
+ * functions are registered (ttfx: 902). The old cap of 256 silently dropped
+ * every descriptor past it, so those definitions could never attach. The
+ * tables are static and small (~20 bytes per slot). */
+#define BENDER_NATIVE_REGISTRY_MAX 4096
 typedef struct {
     uint32_t generation;
     const BenderNativeCode *unique;

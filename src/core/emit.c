@@ -24,6 +24,7 @@
 #include "bender-features.h"
 #include <bender.h>
 #include "emit.h"
+#include "compile_internal.h"
 #include "vector.h"
 #include "regalloc.h"
 #include "util.h"
@@ -146,6 +147,7 @@ static void benderc_movenear(BenderCompiler *c,
             benderc_cerror(c, "upvalue environment index exceeds bytecode limit 255");
             return;
         }
+        if (c->ssa_sink && (src.flags & BENDER_SLOT_MUTABLE)) benderc_ssa_cell_load(c, src);
         benderc_emit(c,
                     ((uint32_t)(src.index) << 24) |
                     ((uint32_t)(src.envindex) << 16) |

@@ -236,15 +236,25 @@
              (index-of :unknown (effects omitted [])))
         "an unrepresented function can capture, call back, suspend, or store globals")
 
-(each form ['(fn [] (def saved 31) (fn [] (yield saved)))
-            '(fn [] (def saved 31) (fn [] (setdyn :early-escape-test saved)))]
+# Yield and the C call are represented. Their unknown effects still expose
+# the captured value, as must a missing child. AI-authored by OpenAI GPT-6.3 Astra.
+(each [form opaque] [['(fn [] (def saved 31) (fn [] (error saved))) false]
+                     ['(fn [] (def saved 31) (fn [] (yield saved))) true]
+                     ['(fn [] (def saved 31) (fn [] (setdyn :early-escape-test saved))) true]]
   (def graphs (capture-compiled form))
-  (assert ((graphs [0 0]) :refusal) "the compiler refuses the unsupported suspension or global store")
+  (def capture-binding (find |(= :bind ($ :op)) ((graphs [0]) :values)))
+  (if opaque
+    (do
+      (assert (nil? ((graphs [0 0]) :refusal)))
+      (def report (analyze graphs {}))
+      (assert (exposed? (at report [0] (capture-binding :id))))
+      (each effect [:unknown :suspend :throw]
+        (assert (has-value? (effects report [0 0]) effect))))
+    (assert (= :call ((graphs [0 0]) :refusal))))
   (put graphs [0 0] nil)
   (def supported (analyze graphs {}))
-  (def capture-binding (find |(= :bind ($ :op)) ((graphs [0]) :values)))
   (assert (exposed? (at supported [0] (capture-binding :id)))
-          "omitting the refused graph cannot hide the captured binding"))
+          "omitting a child cannot hide the captured binding"))
 
 (def unused-root
   (graph [] [[]]

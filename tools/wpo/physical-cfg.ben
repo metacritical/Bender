@@ -50,7 +50,16 @@
 
 (defn- allocate [lowered target slots budget inline-polls]
   (def cfg (lowered :cfg))
-  (def allocation (checked (scan/allocate (intervals (lowered :liveness) slots inline-polls) target budget)))
+  # Derive the reservation from the entry on both allocation and replay.
+  # Boxed arguments use a separate GP cursor; doubles past d7 use the stack.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (def reserved-fp
+    (when (and inline-polls (= "1" (os/getenv "BENDER_WPO_ARM64_ARG_REGS")))
+      (def entry (get-in cfg [:blocks 0 :instructions 0]))
+      (unless (= :entry (entry :op)) (error :machine-c-entry))
+      (min 8 (length (filter |(= :number ($ :storage)) (entry :defs))))))
+  (def allocation (checked (scan/allocate (intervals (lowered :liveness) slots inline-polls)
+                                           target budget reserved-fp)))
   (defn assign-block [block]
     (defn assign-ins [ins]
       (physical allocation (dissoc ins :inputs :outputs :parallel :before :after :scalar)))

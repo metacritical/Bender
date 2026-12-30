@@ -88,8 +88,10 @@
    the machine CFG or use this result as admission. Every boxed vreg in a
    component shares the same representation across all definitions, uses
    and incoming private calls. The optional limit bounds work for the
-   entire analysis; failure returns no selected values or arguments.`
-  [functions root &opt limit]
+   entire analysis; failure returns no selected values or arguments.
+   A semantic selection can veto an entire component. It cannot make
+   any machine value eligible or supply an ABI location.`
+  [functions root &opt limit semantic]
   (try
     (do
       (def spend (contract/budget (if (nil? limit) contract/default-work-limit limit)))
@@ -115,6 +117,24 @@
           (spend 1)
           (each ins (body :instructions)
             (scan-instruction ins path root (registers path) entries spend))))
+      # A conversion or recovery root can split the semantic and machine
+      # representations. Require both passes to agree on every connected
+      # value and private argument before emitting a raw component.
+      # AI-authored by OpenAI GPT-6.3 Astra.
+      (when semantic
+        (contract/need (and (struct? semantic) (true? (semantic :ok))
+                            (struct? (semantic :values)) (struct? (semantic :arguments)))
+                       :predicate-storage)
+        (each node nodes
+          (spend 1)
+          (def [path id] (node :key))
+          (unless (and (true? (get-in semantic [:values [path id]]))
+                       (= :predicate (get-in semantic [:storage path id])))
+            (exclude node))
+          (when-let [[owner index] (node :argument)]
+            (unless (and (true? (get-in semantic [:arguments [owner index]]))
+                         (= :predicate (get-in semantic [:signatures owner :args index])))
+              (exclude node)))))
       (def selected @{})
       (def arguments @{})
       (each node nodes

@@ -83,9 +83,9 @@ BENDERC_PRIVATE int32_t benderc_codegen_generation(const BenderCompiler *c) {
     return c->ctlcond_codegen ? BENDER_CODEGEN_GENERATION : 2;
 }
 
-static void cj_patch(BenderCompiler *c, int32_t *list, int32_t to) {
+static void cj_patch(BenderCompiler *c, const BendercJump *list, int32_t to) {
     for (int32_t i = 0; i < bender_v_count(list); i++) {
-        int32_t pc = list[i];
+        int32_t pc = list[i].pc;
         if ((c->buffer[pc] & 0x7F) == JOP_JUMP) {
             check_24bit_jump(c, pc, to);
             c->buffer[pc] |= (uint32_t)(to - pc) << 8;
@@ -96,12 +96,13 @@ static void cj_patch(BenderCompiler *c, int32_t *list, int32_t to) {
     }
 }
 
-static void cj_append(int32_t **dst, int32_t *src) {
+static void cj_append(BendercJump **dst, const BendercJump *src) {
     for (int32_t i = 0; i < bender_v_count(src); i++) bender_v_push(*dst, src[i]);
 }
 
-static void cj_emit_jump(BenderCompiler *c, int32_t **list) {
-    bender_v_push(*list, bender_v_count(c->buffer));
+static void cj_emit_jump(BenderCompiler *c, BendercJump **list) {
+    BendercJump jump = {.pc = bender_v_count(c->buffer)};
+    bender_v_push(*list, jump);
     benderc_emit(c, JOP_JUMP);
 }
 
@@ -263,11 +264,9 @@ static int cj_leaf(BenderCompiler *c, Bender x, BendercCondKind kind, int want, 
     BenderSourceMapping m = c->current_mapping;
     c->current_mapping = jumpmap;
     uint8_t op = benderc_cond_false_jump(want ? kind : benderc_negate_cond(kind));
-    if (c->ssa_sink) {
-        j->ssa_condition = s.ssa_value;
-        j->ssa_false_jump = op;
-    }
-    bender_v_push(j->away, benderc_emit_si(c, op, s, 0, 0));
+    BendercJump jump = {.pc = benderc_emit_si(c, op, s, 0, 0)};
+    if (c->ssa_sink) jump.ssa_edge = benderc_ssa_cond_branch(c, j, s.ssa_value, op);
+    bender_v_push(j->away, jump);
     c->current_mapping = m;
     return BENDERC_CJ_DYN;
 }
@@ -296,6 +295,7 @@ static int cj_if(BenderCompiler *c, Bender a, Bender b, Bender cc, int want, Ben
     BendercJumps ja = {0};
     int r, ra, tb = 1, tc = 0, rb, rc;
     const uint8_t *sym = cj_tested_symbol(a);
+    int32_t mutations = 0;
     benderc_scope(&ifscope, c, 0, "if");
     /* (if (def _s v) b _s) with _s nowhere else: test v itself; _s is
      * never bound. */
@@ -311,6 +311,15 @@ static int cj_if(BenderCompiler *c, Bender a, Bender b, Bender cc, int want, Ben
     int kc = (skip & CJ_SKIP_C) || cj_branch_known(cc, sym, 0, &tc);
     /* A branch known on its path takes the condition's jumps directly. */
     int a_want = (!kc && kb) ? 0 : 1;
+    /* Capture the dynamic short-circuit form whose bypass arm needs no
+     * evaluation. Both outcomes must retain the incoming mutable versions.
+     * Refusal leaves the ordinary bytecode lowering in charge.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    if (c->ssa_sink) {
+        j->ssa_compound = 1;
+        if (kb == kc) benderc_ssa_refuse(c, "control-condition");
+        mutations = benderc_ssa_cond_mutations(c);
+    }
     {
         /* A dropped (def _s v) still lends v its mapping, as when the
          * def form was compiled. */
@@ -332,6 +341,8 @@ static int cj_if(BenderCompiler *c, Bender a, Bender b, Bender cc, int want, Ben
         cj_free(&ja);
         ra = BENDERC_CJ_FALSE;
     }
+    if (c->ssa_sink && (ra != BENDERC_CJ_DYN || mutations != benderc_ssa_cond_mutations(c)))
+        benderc_ssa_refuse(c, "control-condition");
     if (ra != BENDERC_CJ_DYN && !bender_v_count(ja.away) && !bender_v_count(ja.thru)) {
         /* Constant condition: as benderc_if, compile the taken branch and
          * throw the other away. */
@@ -358,16 +369,20 @@ static int cj_if(BenderCompiler *c, Bender a, Bender b, Bender cc, int want, Ben
         if (!(skip & CJ_SKIP_B)) cj_branch(c, b, sym, 1, want, j);
         benderc_popscope(c);
         cj_patch(c, ja.thru, bender_v_count(c->buffer));
+        if (c->ssa_sink) benderc_ssa_cond_target(c, ja.thru, 1);
         benderc_scope(&tempscope, c, 0, "if-false");
         rc = (skip & CJ_SKIP_C) ? BENDERC_CJ_FALSE : cj_branch(c, cc, sym, 0, want, j);
+        if (c->ssa_sink && rc != BENDERC_CJ_DYN) benderc_ssa_refuse(c, "control-condition");
         cj_settle(c, rc, want, j);
         benderc_popscope(c);
     } else if (kc) {
         /* c is known: a false goes where c's outcome goes. */
         cj_append((tc == want) ? &j->thru : &j->away, ja.away);
         cj_patch(c, ja.thru, bender_v_count(c->buffer));
+        if (c->ssa_sink) benderc_ssa_cond_target(c, ja.thru, 1);
         benderc_scope(&tempscope, c, 0, "if-true");
         rb = (skip & CJ_SKIP_B) ? BENDERC_CJ_TRUE : cj_branch(c, b, sym, 1, want, j);
+        if (c->ssa_sink && rb != BENDERC_CJ_DYN) benderc_ssa_refuse(c, "control-condition");
         cj_settle(c, rb, want, j);
         benderc_popscope(c);
         benderc_scope(&tempscope, c, 0, "if-false");
@@ -387,6 +402,8 @@ static int cj_if(BenderCompiler *c, Bender a, Bender b, Bender cc, int want, Ben
     }
     cj_free(&ja);
     benderc_popscope(c);
+    if (c->ssa_sink && mutations != benderc_ssa_cond_mutations(c))
+        benderc_ssa_refuse(c, "control-condition");
     return BENDERC_CJ_DYN;
 }
 
@@ -394,7 +411,10 @@ static int cj_if(BenderCompiler *c, Bender a, Bender b, Bender cc, int want, Ben
 static int cj_do(BenderCompiler *c, int32_t argn, const Bender *argv, int want, BendercJumps *j) {
     BenderScope doscope;
     int r = BENDERC_CJ_FALSE; /* (do) is nil */
-    if (argn == 0) return r;
+    if (argn == 0) {
+        if (c->ssa_sink) benderc_ssa_refuse(c, "control-condition");
+        return r;
+    }
     BenderFopts subopts = benderc_fopts_default(c);
     benderc_scope(&doscope, c, 0, "do");
     /* The or expansion (do (def _g v) (if _g _g rest)), _g nowhere else:
@@ -423,11 +443,19 @@ static int cj_do(BenderCompiler *c, int32_t argn, const Bender *argv, int want, 
             return r;
         }
     }
+    /* A scoped condition evaluates its prefix on entry and each time
+     * execution returns to this test. Preserve those rows in order; the
+     * last form alone owns the outgoing edges. No new mutable version may
+     * cross an edge without a matching condition phi.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    int32_t mutations = c->ssa_sink ? benderc_ssa_cond_mutations(c) : 0;
     for (int32_t i = 0; i < argn - 1; i++) {
         subopts.flags = BENDER_FOPTS_DROP;
         benderc_freeslot(c, benderc_value(subopts, argv[i]));
     }
     r = cj_form(c, argv[argn - 1], want, j, 0);
+    if (c->ssa_sink && (r != BENDERC_CJ_DYN || mutations != benderc_ssa_cond_mutations(c)))
+        benderc_ssa_refuse(c, "control-condition");
     benderc_popscope(c);
     return r;
 }
@@ -493,10 +521,8 @@ static int cj_form(BenderCompiler *c, Bender form, int want, BendercJumps *j, in
     const Bender *tup = spec ? bender_unwrap_tuple(x) : NULL;
     int32_t argn = spec ? bender_tuple_length(tup) - 1 : 0;
     if (spec && spec->compile == benderc_if && argn >= 2 && argn <= 3) {
-        if (c->ssa_sink) benderc_ssa_refuse(c, "control-condition");
         r = cj_if(c, tup[1], tup[2], argn == 3 ? tup[3] : bender_wrap_nil(), want, j, 0, bender_wrap_nil());
     } else if (spec && spec->compile == benderc_do) {
-        if (c->ssa_sink) benderc_ssa_refuse(c, "control-condition");
         r = cj_do(c, argn, tup + 1, want, j);
     } else {
         /* benderc_value re-expands nothing (x is expanded) and sets the
@@ -515,12 +541,8 @@ BENDERC_PRIVATE int benderc_condjump(BenderCompiler *c, Bender form, int want, B
     return cj_form(c, form, want, j, 1);
 }
 
-BENDERC_PRIVATE void benderc_condjump_patch(BenderCompiler *c, int32_t *list, int32_t to) {
+BENDERC_PRIVATE void benderc_condjump_patch(BenderCompiler *c, const BendercJump *list, int32_t to) {
     cj_patch(c, list, to);
-}
-
-BENDERC_PRIVATE void benderc_condjump_emit(BenderCompiler *c, int32_t **list) {
-    cj_emit_jump(c, list);
 }
 
 BENDERC_PRIVATE void benderc_condjump_free(BendercJumps *j) {

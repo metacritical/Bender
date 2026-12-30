@@ -68,7 +68,8 @@
 [passthrough two-loops reduce-sum loop-maker]
 `)
 (def unit (capture text))
-(assert (keyword? ((graph-at unit []) :refusal)) "the enclosing file thunk is outside the subset")
+(assert (some |(= :tuple-build ($ :op)) ((graph-at unit []) :values)))
+(assert (= :arity ((machine/plan (graph-at unit []) (definition-at unit [])) :reason)))
 (assert (= :loop-polls ((machine/plan (graph-at unit [0]) (definition-at unit [0])) :reason)))
 (check-emission unit [1] [:number :number :number] 2)
 (def sum-plan (check-emission unit [2] [:number :number :boxed] 1))

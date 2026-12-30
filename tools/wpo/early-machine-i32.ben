@@ -1,0 +1,128 @@
+# Recheck every proposed integer definition, use and private ABI edge
+# against the C-admitted machine CFG. No unchecked conversion into i32 is
+# permitted, even if semantic selection metadata was replaced after lowering.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./early-machine-contract :as contract)
+(import ./early-machine-c-check :as check)
+(import ./i32-decode :as decode)
+
+(def- need contract/need)
+
+(def- control ``
+#ifndef BENDER_MACHINE_I32
+#define BENDER_MACHINE_I32
+static inline int machine_i32_fp_ok(void) {
+#if defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
+    uint64_t fpcr;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
+    return fpcr == 0;
+#elif defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
+    unsigned mxcsr;
+    __asm__ volatile("stmxcsr %0" : "=m"(mxcsr));
+    return (mxcsr & ~63u) == 0x1f80u;
+#else
+    return fegetround() == FE_TONEAREST;
+#endif
+}
+#endif
+``)
+
+(defn- verify [functions root plan spend]
+  (need (and (struct? plan) (nil? (struct/getproto plan)) (true? (plan :ok))) :i32-plan)
+  (each field [:values :arguments :results :guards :overflow :comparisons :storage :signatures]
+    (def claims (plan field))
+    (need (and (struct? claims) (nil? (struct/getproto claims))) :i32-claims)
+    (spend (length claims)))
+  (def selected @{})
+  (def arguments @{})
+  (def results @{})
+  (def guards @{})
+  (def overflow @{})
+  (def comparisons @{})
+  (need (= (length functions) (length (plan :storage)) (length (plan :signatures))) :i32-layout)
+  (eachp [path lowered] functions
+    (def cfg (lowered :cfg))
+    (def signature (get-in plan [:signatures path]))
+    (def slots (get-in plan [:storage path]))
+    (need (and (tuple? slots) (struct? signature) (nil? (struct/getproto signature))
+               (tuple? (signature :args)) (false? (signature :open?)) (false? (signature :opaque?)))
+          :i32-layout)
+    (def args (get-in cfg [:blocks 0 :instructions 0 :defs]))
+    (need (and (<= (length slots) (length (cfg :operands)))
+               (<= (length (signature :args)) (length args))) :i32-layout)
+    (spend (+ 1 (length (cfg :operands)) (length args)))
+    # Control rows have no vreg. Conversions and forwarded closure tokens
+    # may append machine-only operands after the semantic storage tuple.
+    (eachp [i operand] (cfg :operands)
+      (def raw (get-in plan [:values [path i]]))
+      (when raw
+        (need (and (= :number (get operand :storage)) (< i (length slots))) :i32-storage)
+        (put selected [path i] true))
+      (if (< i (length slots))
+        (need (= (if raw :i32 (get operand :storage :boxed)) (slots i)) :i32-storage)
+        (need operand :i32-storage)))
+    (eachp [i operand] args
+      (def raw (selected [path (operand :id)]))
+      (when raw (put (if (= path root) guards arguments) [path i] true))
+      (need (= (if (and raw (not= path root)) :i32 (operand :storage))
+               (get (signature :args) i :boxed)) :i32-argument))
+    (if (= :i32 (signature :result))
+      (do
+        (need (not= root path) :i32-root-result)
+        (put results path true))
+      (need (= :number (signature :result)) :i32-result)))
+  (eachp [path lowered] functions
+    (defn raw [operand] (true? (selected [path (operand :id)])))
+    (each block (get-in lowered [:cfg :blocks])
+      (each ins (block :instructions)
+        (def {:op op :defs defs :uses uses} ins)
+        (spend (+ 1 (length uses) (length defs)))
+        (def inputs (map raw uses))
+        (def outputs (map raw defs))
+        (def output (first outputs))
+        (case op
+          :entry nil
+          # Constants are decoded with the same guard as root inputs.
+          :const (when output (need (number? (get-in ins [:literal :value])) :i32-literal))
+          :move (need (= output (first inputs)) :i32-move)
+          :parallel-copy (need (deep= inputs outputs) :i32-phi)
+          :branch nil
+          :call
+          (let [target (ins :target)]
+            (need (= output (true? (results target))) :i32-call-result)
+            (for i 1 (length uses)
+              (need (= (inputs i) (true? (arguments [target (dec i)]))) :i32-call-argument)))
+          :return
+          (unless (= root path)
+            (need (= (first inputs) (true? (results path))) :i32-return))
+          (when (or output (some identity inputs))
+            (need (and (= :numeric (ins :form)) (= [true true] (tuple #@inputs))) :i32-inputs)
+            (def site [path ((first defs) :id)])
+            (if output
+              (do
+                (need (or (= :add op) (= :sub op)) :i32-operation)
+                (put overflow site true))
+              (do
+                (need (check/comparison op) :i32-operation)
+                (put comparisons site true))))))))
+  (each [key claims] [[:values selected] [:arguments arguments] [:results results]
+                      [:guards guards] [:overflow overflow] [:comparisons comparisons]]
+    (need (= (table/to-struct claims) (plan key)) :i32-obligations))
+  (need (= (length selected) (plan :count)) :i32-count)
+  (unless (empty? overflow) (need (= :nearest (plan :rounding)) :i32-rounding))
+  {:ok true :values (table/to-struct selected) :guards (table/to-struct guards)
+   :arguments (table/to-struct arguments) :results (table/to-struct results)
+   :count (length selected) :root root})
+
+(defn plan [functions root candidate &opt limit]
+  (try (verify functions root candidate
+               (contract/budget (if (nil? limit) contract/default-work-limit limit)))
+    ([why] {:ok false :reason (if (keyword? why) why :i32-input)})))
+
+(defn select [out functions root candidate]
+  (def result (plan functions root candidate))
+  (when (and (result :ok) (pos? (result :count)))
+    (out "/* machine-i32: " (result :count) " */")
+    (out decode/support)
+    (out control)
+    result))

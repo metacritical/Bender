@@ -1,0 +1,153 @@
+# Check that both lowering paths honor the selected private calling convention.
+# AI-authored by OpenAI GPT-6.2 Sol Fast; metadata tests by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-private-abi :as private-abi)
+(import ../tools/wpo/early-machine-region :as region)
+(import ../tools/wpo/early-call-representation :as calls)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (assert (function? (compile form env "private-abi.ben")))
+  batch)
+
+(defn checked [answer]
+  (assert (answer :ok) (answer :reason))
+  answer)
+
+(defn op-row [batch path op]
+  (def body (find |(= path ($ :path)) batch))
+  (find |(= op ($ :op)) (body :values)))
+
+(defn instructions [lowered path]
+  (mapcat |($ :instructions) (get-in lowered [:functions path :cfg :blocks])))
+
+(def root [0])
+(def child [0 0])
+
+# An open entry elsewhere in the batch does not join the recursive region.
+(def recursive
+  (capture '(do (def count (fn [self n] (if (< n 1) n (self self (- n 1)))))
+                (count count 3))))
+(def recursive-selection (checked (global/solve recursive)))
+(def recursive-projection (private-abi/project recursive root recursive-selection))
+(def rec-call ((op-row recursive root :call) :id))
+(def rec-options (get-in recursive-projection [:members root :options]))
+(def rec-abi (get-in rec-options [:calls rec-call]))
+(assert (= [root] (recursive-projection :order)))
+(assert (= [:boxed :number] (tuple #@(map first (get-in rec-options [:entry :args])))))
+(assert (= :region-open ((region/lower recursive []) :reason)))
+(def lowered-recursive (checked (region/lower (reverse recursive) root)))
+(def rec-invoke (find |(= :call ($ :op)) (instructions lowered-recursive root)))
+(assert (= (rec-options :entry) (get-in lowered-recursive [:functions root :cfg :abi])))
+(assert (= root (rec-abi :target) (rec-invoke :target)))
+(assert (= (rec-abi :args) (tuple #@(map (fn [[v loc]] [(v :storage) loc]) (rec-invoke :fixed-uses)))))
+(assert (= (rec-abi :result) (rec-invoke :abi-result)))
+
+(def metadata (table/setproto @{} @{root {:recovery {rec-call {:pc 17 :roots []}}}}))
+(def inherited (checked (region/lower recursive root metadata)))
+(def recovered (find |(= :call ($ :op)) (instructions inherited root)))
+(assert (= 17 (get-in recovered [:recovery :pc])))
+(assert (= :region-metadata
+           ((region/lower recursive root (table/setproto @{} @{root {:entry {}}})) :reason)))
+
+(def scalar (capture '(fn [x] (+ x 1))))
+(def guarded (checked (region/lower-guarded scalar root [0] {})))
+(def scalar-projection (private-abi/project scalar root (guarded :selection)))
+(assert (= (get-in scalar-projection [:members root :options :entry])
+           (get-in guarded [:functions root :cfg :abi])))
+
+# Price the lexical call's shared cut so the result is boxed before the
+# merge and unboxed at one indexed numeric use. The token is an entry suffix.
+(def lexical
+  (array/slice (capture '(fn [flag x other]
+                           (let [n ((fn [y z] (+ y 1)) x other)
+                                 mixed (if flag n other)]
+                             (if mixed (+ n 1) 0)))) 1))
+(def call-row (op-row lexical root :call))
+(def call-id (call-row :id))
+(def phi-id ((op-row lexical root :phi) :id))
+(def return-id ((op-row lexical child :return) :id))
+(def costs {:weights {[root phi-id 0] 20 [root phi-id 1] 20 [child return-id 0] 20}})
+(def claims [[root call-id (call-row :pc) child]])
+(def plan (checked (calls/plan lexical root [1] claims costs)))
+(def selected (plan :selection))
+(def projection (private-abi/project lexical root selected))
+(def options (get-in projection [:members root :options]))
+(def unbox (find |(= :unbox-number ($ :op)) (selected :conversions)))
+(def unbox-id (unbox :value))
+(assert (= :operand (unbox :where)))
+(assert (= {[unbox-id 0] true} (table/to-struct (options :unboxes))))
+(assert (= {unbox-id true} (table/to-struct (options :numeric-ops))))
+(assert (= [0 1] (get-in projection [:members child :params])))
+(assert (= (plan :sites) (projection :sites)))
+(def lowered-lexical (checked (calls/lower-guarded-calls lexical root [1] claims {} costs)))
+(def code (instructions lowered-lexical root))
+(assert (= (assoc (options :entry) :args [[:boxed [:arg 0]] [:number [:arg 1]]
+                                         [:boxed [:arg 2]] [:boxed [:arg 3]]])
+           (get-in lowered-lexical [:functions root :cfg :abi])))
+(assert (find |(and (= :unbox-number ($ :op)) (= unbox-id (get-in $ [:origin :value]))) code))
+(assert (= :region-metadata
+           ((calls/lower-guarded-calls lexical root [1] claims {root {:unboxes {}}} costs) :reason)))
+
+# Test the projection boundary directly: production owners only pass freshly
+# solved selections. Edited graphs or cuts cannot supply ambiguous ABI facts.
+(defn refuse [reason batch selection]
+  (assert-error-value (string "expected " reason) reason
+    (private-abi/project batch root selection)))
+
+(refuse :region-input [(first lexical) (first lexical) (last lexical)] selected)
+(refuse :region-call-abi (assoc-in lexical [1 :values 0 :index] 1) selected)
+(refuse :region-call-abi (assoc-in lexical [1 :values 1 :index] 0) selected)
+(refuse :region-call-abi lexical (assoc-in selected [:signatures child :args] [:boxed :number]))
+(refuse :region-call-abi lexical (assoc-in selected [:signatures child :args] [:number :boxed :boxed]))
+(refuse :region-open lexical (assoc-in selected [:signatures child :opaque?] true))
+(refuse :region-call-site lexical (assoc-in selected [:targets [root call-id]] [9]))
+(refuse :region-call-site lexical (assoc-in selected [:targets [root phi-id]] child))
+(each [field stale] [[:kind :generic] [:target [1]] [:pc -1] [:inputs []] [:block -1]]
+  (refuse :region-call-site lexical (assoc-in selected [:dispatch [root call-id] field] stale)))
+(refuse :region-call-site lexical (dissoc selected :dispatch))
+(refuse :region-call-abi
+        (assoc-in lexical [0 :values call-id :args] (tuple/slice (call-row :args) 0 2)) selected)
+(refuse :region-call-abi lexical (assoc-in selected [:storage root (first (call-row :args))] :number))
+(refuse :region-numeric-op lexical (assoc-in selected [:numeric-ops [root phi-id]] true))
+(refuse :region-numeric-op lexical (assoc-in selected [:numeric-ops [root unbox-id]] false))
+(refuse :region-conversion-site lexical
+        (assoc selected :conversions (tuple #@(selected :conversions) unbox)))
+(refuse :region-conversion-site lexical
+        (assoc selected :conversions [(assoc unbox :index 99)]))
+(refuse :region-conversion-site lexical
+        (assoc selected :conversions [(assoc unbox :index :result)]))
+(refuse :region-conversion-site lexical
+        (assoc selected :conversions [(assoc unbox :input 0)]))
+
+# A boxed builtin result can have a normal-return unbox in the same cut.
+# That conversion does not supply an ABI for machine call lowering.
+(def lengths
+  (array/slice (capture '(fn [x]
+                          (let [n ((fn [n] (+ n 1)) x)
+                                size (length "abc")]
+                            (+ n size)))) 1))
+(def length-selected (checked (global/solve-guarded-region lengths root [0])))
+(def length-projection (private-abi/project lengths root length-selected))
+(def length-site (first (keys (get-in length-selected [:basis :immutable-lengths]))))
+(def length-id (last length-site))
+(def builtin (get-in length-selected [:dispatch length-site]))
+(assert (= [:builtin :length :immutable-lengths nil]
+           [(builtin :kind) (builtin :intrinsic) (builtin :proof) (builtin :target)]))
+(refuse :region-call-site lengths (assoc-in length-selected [:dispatch length-site :kind] :private))
+(refuse :region-call-partition lengths (assoc-in length-selected [:targets length-site] child))
+(def length-members (length-projection :members))
+(def length-call (op-row lengths root :call))
+(def length-claims [[root (length-call :id) (length-call :pc) child]])
+(assert (= {[length-id :result] true} (table/to-struct (get-in length-members [root :options :unboxes]))))
+(assert (= [length-id] (tuple #@(get-in length-members [root :unresolved]))))
+(assert (nil? (get-in length-members [root :options :calls length-id])))
+(refuse :region-conversion-proof lengths
+        (assoc length-selected :numeric (dissoc (length-selected :numeric) length-site)))
+(assert (= length-selected ((checked (calls/plan-with-lengths lengths root [0] length-claims)) :selection)))
+(assert (not ((calls/lower-guarded-calls lengths root [0] length-claims {}) :ok)))
+(end-suite)

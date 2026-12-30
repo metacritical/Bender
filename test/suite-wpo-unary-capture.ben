@@ -1,0 +1,112 @@
+# Unary arithmetic must retain the VM's operand order and signed zeros.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verifier)
+(import ../tools/wpo/early-lower :as lowering)
+(import ../tools/wpo/early-bytecode :as bytecode)
+(import ../tools/wpo/early-admit :as admission)
+(start-suite)
+
+(defn bits [x] (string (buffer/push-float64 @"" :be x)))
+(defn capture [form]
+  (def source "unary-capture.ben")
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def captured (compile form env source))
+  (def plain (compile form (make-env) source))
+  (assert (deep= (disasm plain) (disasm captured)))
+  (def graph (batch 1))
+  (assert ((verifier/verify graph) :ok) (string "unary capture: " (graph :refusal)))
+  [graph (plain)])
+
+(each [form op constant position method]
+      [['(fn [x] (+ x)) :add 0 0 :r+]
+       ['(fn [x] (- x)) :mul -1 1 :*]
+       ['(fn [x] (* x)) :mul 1 0 :r*]
+       ['(fn [x] (/ x)) :div 1 0 :r/]]
+  (def [graph plain] (capture form))
+  (def rows (graph :values))
+  (def row (find |(= op ($ :op)) rows))
+  (def args (map rows (row :args)))
+  (assert (= :const ((args position) :op)))
+  (assert (= (bits constant) (bits ((args position) :literal))))
+  (assert (= :read ((args (- 1 position)) :op)))
+  (assert (= :any (row :type)) "an unknown operand can dispatch a method")
+  (def output (lowering/lower graph (disasm plain)))
+  (assert (output :ok) (string "boxed lowering: " (output :reason)))
+  (def lowered (output :function))
+  (def selection (bytecode/compile-form form "unary-capture.ben" :ssa))
+  (def selected (bytecode/instantiate selection))
+  (each x [0 -0.0 1 -3.25 math/inf (- math/inf)]
+    (assert (= (bits (plain x)) (bits (lowered x)) (bits (selected x)))))
+  (def trace @[])
+  (def receiver (table method (fn [self other] (array/push trace other) :called)))
+  (each f [plain lowered selected] (assert (= :called (f receiver))))
+  (assert (deep= @[constant constant constant] trace))
+  # The reference mulim failure uses a single method lookup. A generic mul
+  # would report a different error, so the boxed admission gate must hold.
+  (if (= constant -1)
+    (do
+      (assert (true? (row :unary-minus)))
+      (assert (find |(= 'mulim (first $)) ((disasm lowered) :bytecode)))
+      (assert ((admission/check-guarded graph (disasm plain)) :ok))
+      (def id (last (row :args)))
+      (def damaged (assoc-in graph [:values id :literal] 1))
+      (assert (= :unary-minus ((verifier/verify damaged) :reason)))
+      (assert (= :unary-minus ((lowering/lower damaged (disasm plain)) :reason)))
+      (assert (= :reference (selection :mode)))
+      (assert (= :unsupported-opcode (selection :reason)))
+      (assert (= (bits -0.0) (bits (selected 0))))
+      (assert (= (bits 0) (bits (selected -0.0)))))
+    (assert (= :ssa (selection :mode)) (string/format "%q: %q" form (selection :reason))))
+  (def message (try (plain :invalid) ([err] err)))
+  (assert (and (string? message) (= message (try (selected :invalid) ([err] err))
+                                          (try (lowered :invalid) ([err] err))))))
+
+(def [branch check] (capture '(fn [a x] (if (and a (- x)) :yes :no))))
+(def boxed (lowering/lower branch (disasm check)))
+(assert (boxed :ok))
+(assert (= :no ((boxed :function) false nil)))
+(def missing (try (check true nil) ([e] e)))
+(assert (and (string? missing) (= missing (try ((boxed :function) true nil) ([e] e)))))
+
+# Exhausting a function's capture budget must never truncate VM emission.
+(def budget @[])
+(def oversized (tuple 'fn '[x] #@(array/new-filled 300 '(- x))))
+(def env (make-env))
+(put env :wpo-ssa budget)
+(def ordinary ((compile oversized env)))
+(assert (= :value-budget ((budget 1) :refusal)))
+(assert (nil? ((budget 1) :values)))
+(assert (= (bits -0.0) (bits (ordinary 0))))
+(var dispatched 0)
+(assert (= -1 (ordinary @{:* (fn [_ y] (++ dispatched) y)})))
+(assert (= 300 dispatched))
+
+(def [shadowed shadow] (capture '(fn [- x] (- x))))
+(assert (find |(= :call ($ :op)) (shadowed :values)))
+(assert (= :original (shadow (fn [x] x) :original)))
+
+# A call to the core C function has its own poll. Its name alone cannot
+# establish a Boolean result for an arbitrary callable.
+(def [not-graph negate] (capture '(fn [x] (not x))))
+(def not-call (find |(= :call ($ :op)) (not-graph :values)))
+(assert (= not (get-in not-graph [:values (first (not-call :args)) :literal])))
+(assert (= :any (not-call :type)))
+(assert (= [true true false] [(negate false) (negate nil) (negate 0)]))
+(def [dynamic custom] (capture '(fn [not x] (not x))))
+(def dynamic-call (find |(= :call ($ :op)) (dynamic :values)))
+(assert (= :read (get-in dynamic [:values (first (dynamic-call :args)) :op])))
+(assert (= :value (custom (fn [x] x) :value)))
+(def [loop-graph run] (capture '(fn [n]
+  (var sign 1)
+  (var i 0)
+  (while (< i n) (set sign (- sign)) (++ i))
+  sign)))
+(assert (= 1 (length (loop-graph :loops))))
+(def boxed-loop (lowering/lower loop-graph (disasm run)))
+(assert (boxed-loop :ok))
+(each n [0 1 2 17 128]
+  (assert (= (run n) ((boxed-loop :function) n))))
+(end-suite)

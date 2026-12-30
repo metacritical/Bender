@@ -4,8 +4,13 @@
 (import ./wpo/slot-storage :as storage)
 (def- write-file (string (module/expand-path "native-unboxed-length-write.ben" ":cur:/:all:")))
 (def- integer-file (string (module/expand-path "native-unboxed-length-i32.ben" ":cur:/:all:")))
+(def- full-file (string (module/expand-path "native-unboxed-full-write.ben" ":cur:/:all:")))
+(def- bounds-file (string (module/expand-path "wpo/slot-induction-bounds.ben" ":cur:/:all:")))
+(def- dense-file (string (module/expand-path "native-unboxed-dense.ben" ":cur:/:all:")))
+(def- capture-file (string (module/expand-path "wpo/array-captures.ben" ":cur:/:all:")))
 
-(def- ctypes {:number "double " :i32 "int32_t " :array "const BenderArray *" :truth "int "})
+(def- ctypes {:number "double " :i32 "int32_t " :array "const BenderArray *" :truth "int "
+              :cfunction "BenderCFunction "})
 (defn- name-of [id] (string "ls_" id))
 
 (defn- index [plan]
@@ -80,28 +85,54 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
       (out "    }"))
     (each [to from] copies (out "    " (name-of to) " = " (name-of from) ";"))))
 
-(defn- emit [out name plan math-ops]
+(defn emit [out name plan math-ops]
   (def [defs transfers] (index plan))
   (def kinds (plan :storage))
   (def guards (plan :guards))
   (def cyclic (plan :loop))
+  # Even an acyclic indexed call may consume several VM polls, and
+  # branches may consume different amounts. AI-authored by OpenAI GPT-6.3 Astra.
+  (def transactional (if cyclic true (plan :array-sites)))
   (def writable (plan :write-arg))
+  (def many (plan :write-args))
+  (def result-arg (plan :result-arg))
   (def integer (plan :integer))
+  (def dense (when (plan :dense) (require dense-file)))
   (def writes (when writable (require (if integer integer-file write-file))))
   (def integer-op (when integer (module/value writes 'operation)))
-  (def finite (if cyclic "nx_ls_normal_or_zero" "nx_wpo_chain_finite"))
+  # A fresh dominance and recurrence proof is required for every emitted
+  # helper. AI-authored by OpenAI GPT-6.3 Astra.
+  (def full-module (when (and integer writable (= "1" (os/getenv "BENDER_WPO_I32_FULL_WRITE")))
+                     (require full-file)))
+  (def full (when full-module ((module/value full-module 'prove) plan)))
+  (def bounds-module (when (and full (= "1" (os/getenv "BENDER_WPO_I32_BOUNDS")))
+                        (require bounds-file)))
+  (def bounds (when bounds-module ((module/value bounds-module 'select) plan full)))
+  (def finite (if transactional "nx_ls_normal_or_zero" "nx_wpo_chain_finite"))
   (def params
     (map (fn [i kind]
            (string (ctypes (if (= :any kind) :truth kind))
                    (if (= :i32 (kinds i)) (string "arg_" i) (name-of i))))
          (range (length guards)) guards))
-  (when cyclic (out loop-support))
+  (when transactional (out loop-support))
+  (when (plan :captures) (out (module/value (require capture-file) 'support)))
   (when writable (out (module/value writes 'support)))
   (out "NX_WPO_UNBOXED_NOINLINE static int " name "(" (string/join params ", ")
+       (if (plan :captures) ", BenderFiber *fiber, BenderFunction *closure" "")
+       (if (plan :pool) ", const Bender *pool" "")
        (if writable ", BenderNativePollCache *cache" "")
-       (if cyclic ", int32_t *polls" "") ", double *result) {")
-  (when cyclic (out "  int32_t ticks = 1;"))
-  (when writable ((module/value writes 'begin) out guards writable))
+       (if transactional ", int32_t *polls" "") (if result-arg "" ", double *result") ") {")
+  (when transactional (out "  int32_t ticks = 1;"))
+  # Array calls consume polls without taking a backedge. Keep the limit
+  # on latches independent of VM poll debt. AI-authored by OpenAI GPT-6.3 Astra.
+  (def separate-latches (if writable true (plan :array-sites)))
+  (when (if cyclic separate-latches) (out "  int32_t latches = 0;"))
+  (cond
+    dense ((module/value dense 'begin) out plan)
+    many ((module/value writes 'begin-many) out guards many)
+    full (do ((module/value writes 'begin) out guards writable true)
+             ((module/value full-module 'begin) out full))
+    writable ((module/value writes 'begin) out guards writable))
   (unless integer
     (eachp [i kind] guards
       (when (= :number kind)
@@ -112,9 +143,11 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
   (defn edge [pc next-pc]
     (when (<= next-pc pc)
       (unless (and cyclic (pos? next-pc)) (error :length-backedge))
-      (out (if writable "    if (++latches > 128) return 0;\n    ++ticks;"
+      (out (if separate-latches "    if (++latches > 128) return 0;\n    ++ticks;"
                         "    if (++ticks > 129) return 0;")))
     (emit-copies out kinds (get transfers [pc next-pc] []) cyclic)
+    (when-let [guard (get-in bounds [:entries [pc next-pc]])]
+      ((module/value bounds-module 'guard) out guard))
     (out "    goto ls_pc_" (string next-pc) ";"))
   (eachp [pc row] (plan :rows)
     (def {:op op :args args :successors edges} row)
@@ -123,11 +156,33 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
     (def dest (defs pc))
     (def dst (when dest (name-of dest)))
     (when (pos? pc) (out "ls_pc_" (string pc) ":"))
+    # Check the common origin and the actual pointer before staging a
+    # forwarded PUT. Each backend has its own view of forwarded reads.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    (def writer (when (has-value? '[put puti] op)
+                  (if many (get-in plan [:array-sites pc 1]) writable)))
+    (def suffix (if (and many writer) (string "_" writer) ""))
+    (when (has-value? '[put puti] op)
+      (unless writable (error :length-write-origin))
+      (when many (unless (has-value? many writer) (error :length-write-origin)))
+      (unless (or dense (= writer ((inputs 0) :value)))
+        (unless (= [:put writer] (get-in plan [:array-sites pc])) (error :length-write-origin))
+        (out "  if (" lhs " != " (if integer "original" "&shadow") suffix ") return 0;")))
     (cond
       (= 'ret op)
       (do
-        (when writable ((module/value writes 'commit) out))
-        (out "  " (if cyclic "*polls = ticks; " "") "*result = " lhs "; return 1;"))
+        # Check the actual alias before committing. The helper never
+        # returns the address of its shadow. AI-authored by OpenAI GPT-6.3 Astra.
+        (when result-arg
+          (unless (= result-arg ((inputs 0) :value))
+            (out "  if (" lhs " != " (name-of result-arg) ") return 0;")))
+        (when writable
+          (cond dense ((module/value dense 'commit) out plan)
+                many ((module/value writes 'commit-many) out many)
+                full ((module/value full-module 'commit) out)
+                ((module/value writes 'commit) out)))
+        (out "  " (if transactional "*polls = ticks; " "")
+             (if result-arg "" (string "*result = " lhs "; ")) "return 1;"))
       (or (= 'jmpif op) (= 'jmpno op))
       (do
         (out "  if (" (if (= op 'jmpno) "!" "") lhs ") {")
@@ -141,20 +196,63 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
           (unless (= :dead (kinds dest)) (out "  " dst " = " lhs ";"))
           (= 'ldi op) (unless (= :dead (kinds dest))
                         (out "  " dst " = " (string (args 1)) (if integer ";" ".0;")))
-          integer (integer-op out op args inputs dst lhs writable (conditions op) (math-ops op))
-          (= 'len op) (out "  " dst " = (double)" lhs "->count;")
-          (and cyclic (or (= 'in op) (= 'get op)))
-          (out "  if (!nx_ls_read(" lhs ", " (name-of ((inputs 1) :value)) ", &" dst ")) return 0;")
-          (if writable (if (= 'call1 op) true (= 'calli op)))
-          (let [key (if (= 'calli op) (string (args 2) ".0") (name-of ((inputs 1) :value)))]
-            (out "  ++ticks;")
-            (out "  if (!nx_ls_read(" lhs ", " key ", &" dst ")) return 0;"))
-          (if writable (= 'put op))
+          (= 'ldu op)
           (do
-            (unless (= writable ((inputs 0) :value)) (error :length-write-origin))
-            (out "  if (!nx_ls_put(cells, dirty, shadow.count, " (name-of ((inputs 1) :value))
-                 ", " (name-of ((inputs 2) :value)) ")) return 0;"))
-          (and cyclic (conditions op))
+            (unless (and (= :number (kinds dest))
+                         (= [(args 1) (args 2)] (get-in plan [:captures pc])))
+              (error :array-capture-site))
+            (out "  if (!nx_ls_capture(fiber, closure, " (string (args 1)) ", "
+                 (string (args 2)) ", &" dst ")) return 0;"))
+          # Preserve VM math implementation and FP status by invoking
+          # only the identity-checked unary core primitive with one
+          # numeric argument. Negative sqrt goes to the VM before libm
+          # could change errno. AI-authored by OpenAI GPT-6.3 Astra.
+          (get-in plan [:math :loads pc])
+          (do
+            (def value (string "pool[" (args 1) "]"))
+            (unless dense (out "  if (!bender_checktype(" value ", BENDER_CFUNCTION)) return 0;"))
+            (out "  " dst " = bender_unwrap_cfunction(" value ");")
+            (unless dense
+              (out "  if (bender_native_exact_math_cfun(" dst ") != "
+                   (string (get-in plan [:math :loads pc])) ") return 0;")))
+          (get-in plan [:math :calls pc])
+          (do
+            (def arg (name-of ((inputs 1) :value)))
+            (when (= 1 (get-in plan [:math :calls pc]))
+              (out "  if (" arg " < 0.0) return 0;"))
+            (out "  { Bender x = bender_wrap_number(" arg "); ++ticks;")
+            (out "    " dst " = bender_unwrap_number(" lhs "(1, &x)); }")
+            (out "  if (!nx_ls_normal_or_zero(" dst ")) return 0;"))
+          # Use the live bits, including the sign of zero. Never reparse
+          # printed decimals. AI-authored by OpenAI GPT-6.3 Astra.
+          (= 'ldc op)
+          (do
+            (unless (and (plan :pool) (= :number (kinds dest))) (error :length-pool))
+            (def value (string "pool[" (args 1) "]"))
+            (out "  if (!nx_wpo_length_finite(" value ")) return 0;")
+            (out "  " dst " = bender_unwrap_number(" value ");")
+            (out "  if (!nx_ls_normal_or_zero(" dst ")) return 0;"))
+          (and full ((module/value full-module 'access) out full writable pc op args inputs dst lhs
+                     (get-in bounds [:bounded pc]))) nil
+          (get-in bounds [:steps pc])
+          (out "  " dst " = " lhs " " (get-in bounds [:steps pc]) " 1;")
+          integer (integer-op out op args inputs dst lhs (conditions op) (math-ops op))
+          (= 'len op) (out "  " dst " = (double)" lhs "->count;")
+          (and dense (get-in plan [:array-sites pc]))
+          ((module/value dense 'access) out plan pc inputs lhs dst)
+          (and dense dest (= :i32 (kinds dest)))
+          (do
+            (unless (has-value? '[addim subim] op) (error :dense-integer))
+            (out "  " dst " = " lhs (if (= op 'addim) " + " " - ") (string (args 2)) ";"))
+          (if transactional (has-value? '[in get inim geti call1 calli] op))
+          (let [key (if (= 1 (length inputs)) (string (args 2) ".0") (name-of ((inputs 1) :value)))]
+            (when (has-value? '[call1 calli] op) (out "  ++ticks;"))
+            (out "  if (!nx_ls_read(" lhs ", " key ", &" dst ")) return 0;"))
+          writer
+          (let [key (if (= 'puti op) (string (args 2) ".0") (name-of ((inputs 1) :value)))]
+            (out "  if (!nx_ls_put(cells" suffix ", dirty" suffix ", shadow" suffix ".count, "
+                 key ", " (name-of ((last inputs) :value)) ")) return 0;"))
+          (and transactional (conditions op))
           (let [rhs (if (= 2 (length inputs)) (name-of ((inputs 1) :value)) (string (args 2) ".0"))]
             (out "  " dst " = " lhs " " (conditions op) " " rhs ";"))
           (math-ops op)
@@ -162,13 +260,16 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
             (def rhs (if (= 2 (length inputs)) (name-of ((inputs 1) :value)) (string (args 2) ".0")))
             (when (= "NXUC_DIV" (math-ops op))
               (out "  if (nx_wpo_chain_zero(" rhs ")) return 0;"))
-            (out "  " dst " = " (math-ops op) "(" lhs ", " rhs ");")
+            # Inline assembly operands must remain binary64 even when
+            # their SSA source was narrowed. AI-authored by OpenAI GPT-6.3 Astra.
+            (def cast (if dense "(double)" ""))
+            (out "  " dst " = " (math-ops op) "(" cast lhs ", " cast rhs ");")
             (out "  if (!" finite "(" dst ")) return 0;"))
           (error :length-cfg-op))
         (edge pc (first edges)))))
   (out "}")
   (when writable (out "#endif"))
-  (when cyclic (out "#endif")))
+  (when transactional (out "#endif")))
 
 (defn- write-plan [d]
   (when (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_I32"))

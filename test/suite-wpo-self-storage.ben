@@ -1,0 +1,63 @@
+# A captured self stays boxed and carries no lexical call target. Other
+# parameters keep their own proof obligations. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-inter-flow :as flow)
+(import ../tools/wpo/early-global-arrays :as arrays)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (put env :wpo-ssa @[])
+  (def thunk (compile form env "self-storage.ben"))
+  (assert (function? thunk) (describe thunk))
+  (each graph (env :wpo-ssa) (assert (graph :values) (describe graph)))
+  (env :wpo-ssa))
+
+(defn checked [report]
+  (assert (report :ok) (describe report))
+  report)
+
+(defn key-of [batch path op]
+  (def graph (find |(= path ($ :path)) batch))
+  [path ((find |(= op ($ :op)) (graph :values)) :id)])
+
+(def batch
+  (capture '(do (def owner-fn (fn owner [] (fn [] owner)))
+                (def scalar (fn [x] (+ x 1)))
+                [owner-fn scalar])))
+(def owner (key-of batch [0] :self))
+(def read (key-of batch [0 0] :capture))
+(def facts (checked (flow/analyze batch)))
+(def ordinary (checked (global/solve batch)))
+(each [path id] [owner read]
+  (assert (= :function (get-in facts [:facts [path id] :type])))
+  (assert (nil? (get-in facts [:facts [path id] :target])))
+  (assert (get-in facts [:values [path id] :unknown-alias?]))
+  (assert (= :boxed (get-in ordinary [:storage path id]))))
+(assert (empty? (facts :targets)))
+(assert (= {owner true} (get-in ordinary [:basis :boxed-bindings])))
+(def guarded (checked (global/solve-guarded batch [1] [0])))
+(assert (= [:number] (get-in guarded [:signatures [1] :args])))
+(assert (= :number (get-in guarded [:signatures [1] :result])))
+
+# Removing the owner makes the capture ambiguous again.
+(def missing (filter |(not= [0] ($ :path)) batch))
+(assert (= :any (get-in (checked (flow/analyze missing)) [:facts read :type])))
+(assert (= :global-storage-guard ((global/solve-guarded missing [1] [0]) :reason)))
+
+(def hashed (capture '(fn owner [] [owner 1])))
+(def hashed-plan (checked (global/solve hashed)))
+(assert (= :boxed (get-in hashed-plan [:signatures [0] :result])))
+(assert (get-in hashed-plan [:signatures [0] :open?]))
+
+(def adjacent
+  (capture '(fn [a]
+              (def make (fn owner [] (fn [] owner)))
+              (def pass (fn [x] x))
+              [make ((pass a) 0)])))
+(def array-plan (checked (arrays/plan adjacent [0])))
+(assert (= {[[0] 0] true} (array-plan :guards)))
+(assert (= 1 (length (array-plan :results))))
+(assert (= 1 (length (array-plan :dispatch))))
+(end-suite)

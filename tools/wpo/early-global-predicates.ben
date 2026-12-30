@@ -1,0 +1,114 @@
+# A private Boolean can stay raw only if every reaching definition is
+# Boolean and every connected use can share its representation. This
+# refinement adds no conversions to the boxed/binary64 storage cut.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./early-verify :as verifier)
+
+(def- forwards {:bind true :read true :move true :phi true})
+
+(defn- exclude [node]
+  (when node (put node :blocked true)))
+
+(defn- link [src dst]
+  (if (and src dst)
+    (do
+      (array/push (src :users) dst)
+      (array/push (dst :inputs) src))
+    (do (exclude src) (exclude dst))))
+
+(defn- collect [paths functions plan boundaries root spend]
+  (def values @{})
+  (def formals @{})
+  (each path paths
+    (def signature (get-in plan [:signatures path]))
+    (def private? (not (or (signature :opaque?) (signature :open?) (= root path))))
+    (def slots (get-in plan [:storage path]))
+    (eachp [id row] (get-in functions [path :rows])
+      (spend 1)
+      (when (and (= :boxed (slots id)) (not (signature :opaque?))
+                 (not (get-in boundaries [:boxed-bindings [path id]])))
+        (def op (row :op))
+        (def key [path id])
+        (def node @{:key key :users @[] :inputs @[]})
+        (cond
+          (= op :param)
+          (when private?
+            (def slot [path (row :index)])
+            (put node :argument slot)
+            (put formals slot node)
+            (put values key node))
+          (forwards op) (put values key node)
+          (or (and (= op :const) (not (abstract? (row :literal))) (boolean? (row :literal)))
+              (and (verifier/comparison op) (get-in plan [:numeric-ops key])))
+          (do (put node :seed true) (put values key node))))))
+  (each path paths
+    (each {:id id :op op :args args} (get-in functions [path :rows])
+      (spend (inc (length args)))
+      (def key [path id])
+      (def decision (get-in plan [:dispatch key]))
+      (def target (if (= :private (get decision :kind)) (decision :target)))
+      (eachp [index input] args
+        (def src (values [path input]))
+        (cond
+          (forwards op) (link src (values key))
+          (and (= :call op) target (pos? index))
+          (link src (formals [target (dec index)]))
+          # The C result ABI remains numeric. A return, unknown call,
+          # boxed capture or any other observer blocks its whole component.
+          (not= :branch op) (exclude src)))))
+  values)
+
+(defn- solve [nodes spend]
+  # Ground in the direction of data flow first. An unseeded cycle cannot
+  # borrow a Boolean from a different input to a downstream join.
+  (def pending @[])
+  (defn ground [node]
+    (unless (node :ground)
+      (put node :ground true)
+      (array/push pending node)))
+  (eachp [_ node] nodes (when (node :seed) (ground node)))
+  (while (not (empty? pending))
+    (def users ((array/pop pending) :users))
+    (spend (inc (length users)))
+    (each user users (ground user)))
+  # Without a box/unbox conversion, a rejected node constrains both its
+  # users and its producers, including arguments from other call sites.
+  (defn block [node]
+    (unless (node :seen)
+      (put node :seen true)
+      (array/push pending node)))
+  (eachp [_ node] nodes
+    (when (or (node :blocked) (not (node :ground))) (block node)))
+  (while (not (empty? pending))
+    (def node (array/pop pending))
+    (spend (+ 1 (length (node :inputs)) (length (node :users))))
+    (each input (node :inputs) (block input))
+    (each user (node :users) (block user)))
+  (def selected @{})
+  (def arguments @{})
+  (eachp [key node] nodes
+    (unless (node :seen)
+      (put selected key true)
+      (when-let [slot (node :argument)] (put arguments slot true))))
+  [(table/to-struct selected) (table/to-struct arguments)])
+
+(defn refine
+  `Refine one current global selection. The base storage and signatures
+   remain the fallback. Machine admission must independently verify every
+   selected component including poll roots and the actual private ABI.`
+  [paths functions plan boundaries root spend]
+  (def [selected arguments] (solve (collect paths functions plan boundaries root spend) spend))
+  (def storage @{})
+  (def signatures @{})
+  (each path paths
+    (def slots (get-in plan [:storage path]))
+    (def signature (get-in plan [:signatures path]))
+    (def args (signature :args))
+    (spend (+ 1 (length slots) (length args)))
+    (defn kinds [original members]
+      (tuple #@(map (fn [kind i] (if (members [path i]) :predicate kind))
+                    original (range (length original)))))
+    (put storage path (kinds slots selected))
+    (put signatures path (assoc signature :args (kinds args arguments))))
+  {:ok true :values selected :arguments arguments :count (length selected)
+   :storage (table/to-struct storage) :signatures (table/to-struct signatures)})

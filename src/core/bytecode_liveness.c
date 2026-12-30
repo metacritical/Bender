@@ -116,6 +116,13 @@ static int32_t dse_out(uint32_t I) {
         case JOP_LOAD_TRUE:
         case JOP_LOAD_FALSE:
         case JOP_LOAD_SELF:
+        case JOP_MAKE_ARRAY:
+        case JOP_MAKE_BUFFER:
+        case JOP_MAKE_STRING:
+        case JOP_MAKE_STRUCT:
+        case JOP_MAKE_TABLE:
+        case JOP_MAKE_TUPLE:
+        case JOP_MAKE_BRACKET_TUPLE:
             return (int32_t)(I >> 8);
         case JOP_MOVE_FAR:
             return (int32_t)(I >> 16);
@@ -197,7 +204,13 @@ static uint32_t dse_redirect_end(const BenderFuncDef *def, int32_t pc, uint32_t 
     uint32_t stop = dse_reach_stop(def, pc, death, &target_pc);
     if (target_pc) return 0;
     for (uint32_t q = (uint32_t) pc + 1; q < stop; q++) {
-        int32_t o = dse_out(def->bytecode[q]);
+        uint32_t word = def->bytecode[q];
+        /* MKSCR can replace the cached E slot even when its A result
+         * is elsewhere. This ends a redirect, but a possible write
+         * cannot establish a fresh debug binding. AI-authored by OpenAI GPT-6.3 Astra. */
+        if ((word & 0x7F) == JOP_MAKE_SCRATCH_TUPLE &&
+                ((int32_t)(word >> 16) == d || (int32_t)(word >> 16) == s)) return q;
+        int32_t o = dse_out(word);
         if (o == d || o == s) return q;
     }
     return stop;

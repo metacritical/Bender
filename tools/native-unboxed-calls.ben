@@ -7,6 +7,7 @@
 (defn- cname [rep] (string "nx_wpo_unboxed_" rep))
 (defn- descriptor [rep] (string "nx_" rep "_code"))
 (def- length-file (string (module/expand-path "native-unboxed-length.ben" ":cur:/:all:")))
+(def- result-file (string (module/expand-path "wpo/result-region.ben" ":cur:/:all:")))
 
 (def- prelude ```
 #include <float.h>
@@ -71,6 +72,8 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
   (def lengths @{})
   (def candidate (when (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH"))
                    (module/value (require length-file) 'candidate)))
+  (def shared (when (= "1" (os/getenv "BENDER_WPO_GLOBAL_ARRAYS"))
+                (module/value (require length-file) 'shared-candidate)))
   (var length-prelude nil)
   (each id callers
     (def d ((defs id) :d))
@@ -83,8 +86,11 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
           (when (nil? (get bodies rep))
             (def target ((defs rep) :d))
             (def rows (leaf/verify target true))
+            (def joint (unless rows
+                         (when shared (shared target ((defs rep) :semantic-ssa)))))
             (put bodies rep (if rows {:d target :rows rows}
-                              (if candidate (if-let [body (candidate target)] body false) false))))
+                               (if joint joint
+                                 (if candidate (if-let [body (candidate target)] body false) false)))))
           (when-let [body (get bodies rep)]
             (def argc ((body :d) :arity))
             (when (or (= 'call op) (= argc 1))
@@ -98,7 +104,12 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
                             (do (set length-prelude (body :prelude))
                                 (assoc common :length-call (body :boxed) :guards (mixed :guards)
                                        :arithmetic (mixed :arithmetic) :cfg (mixed :cfg) :loop (mixed :loop)
-                                       :write-arg (mixed :write-arg) :integer (mixed :integer)))
+                                         :write-arg (mixed :write-arg) :integer (mixed :integer)
+                                         :fp-status (mixed :fp-status)
+                                        :write-args (mixed :write-args) :math (mixed :math)
+                                         :pool (mixed :pool) :array-sites (mixed :array-sites) :dense (mixed :dense)
+                                         :captures (mixed :captures)
+                                        :result-arg (mixed :result-arg)))
                             (assoc common :result-kind ((first (body :rows)) :result-kind))))
               (put used rep true)
               (put owners id per)))))))
@@ -115,10 +126,27 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
         (when (plan :arithmetic) (set arithmetic? true))
         (set chains? true)))
     (when chains? (line chain/prelude))
-    (when (if length-prelude true arithmetic?) (line chain/arithmetic-prelude))
     (when length-prelude
-      (line length-prelude)
       (map (fn [id] (put sites id (merge (get sites id @{}) (lengths id)))) (keys lengths)))
+    # An existing raw call chain keeps priority. Only a checked scalar
+    # success can seed the caller's conditional SSA. No pointer crosses
+    # the commit boundary. AI-authored by OpenAI GPT-6.3 Astra.
+    (def regions (if (= "1" (os/getenv "BENDER_WPO_RESULT_REGIONS")) (require result-file)))
+    (var regional false)
+    (when regions
+      (each id (sort (keys sites))
+        (def per (sites id))
+        (each pc (sort (keys per))
+          (def site (per pc))
+          (unless (if (site :chain) true (site :result-arg))
+            (def kind (if (site :length-call) :number (site :result-kind)))
+            (def selected ((module/value regions 'plan) ((defs id) :d) pc kind))
+            (when selected
+              (put per pc (assoc site :region selected :emit-region (module/value regions 'emit)))
+              (set regional true))))))
+    (when (if length-prelude true (if regional true arithmetic?)) (line chain/arithmetic-prelude))
+    (when regional (line (module/value regions 'prelude)))
+    (when length-prelude (line length-prelude))
     (each rep (sort (keys used))
       (def body (bodies rep))
       # The ordinary executor can also be entered on a rejected call.
@@ -151,7 +179,7 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
         (out "    " (if predicate "int" "double") " nxur_ = " (site :fn) "(" (string/join doubles ", ") ");")
         (out "    if (" (if predicate "nxur_ >= 0" "nx_wpo_finite(nxur_)") ") {")
         (out "      bender_native_poll_consume(1);")
-        (unless linked
+        (unless (if linked true (site :region))
           (out "      s[" (string dst) "] = " (if predicate "bender_wrap_boolean" "bender_wrap_number") "(nxur_);"))
         (out "      f->stacktop = f->stackstart;")
         (out "      NX_RETIRE(" (string pc) ");")
@@ -160,7 +188,8 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
            (do
              (out "      bender_native_set_pc_inline(f, d->bytecode + " (string pc) ");")
              (chain/emit out linked dst))
-          (out "      goto L" (string (+ pc 1)) ";"))
+          (if (site :region) ((site :emit-region) out (site :region) dst "nxur_")
+            (out "      goto L" (string (+ pc 1)) ";")))
         (out "    }")
         (out "  }")
         # In particular, a due GC check belongs in the real callee frame

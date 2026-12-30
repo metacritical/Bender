@@ -1,0 +1,220 @@
+# Exercise mutable array origins without changing construction or heap effects.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-bytecode :as bytecode)
+(import ../tools/wpo/early-c-emit :as c-emit)
+(import ../tools/wpo/early-inference :as inference)
+(import ../tools/wpo/early-inter-flow :as inter)
+(import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-lifetime :as lifetime)
+(import ../tools/wpo/early-lower :as lower)
+(import ../tools/wpo/early-optimize :as optimize)
+(import ../tools/wpo/early-representation :as representation)
+(import ../tools/wpo/early-verify :as verifier)
+(start-suite)
+
+(def source "wpo-early-array.ben")
+
+(defn capture [form]
+  (def env (make-env))
+  (def plain (compile form env source))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env source))
+  (assert (and (function? plain) (function? thunk)))
+  (assert (deep= (disasm plain) (disasm thunk)) "capture preserves the ordinary bytecode tree")
+  [(thunk) (batch 1) batch])
+
+(defn rows [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(defn key-for [row] [[0] (row :id)])
+(defn operand [graph row position] ((graph :values) ((row :args) position)))
+
+(defn verified [graph]
+  (def check (verifier/verify graph))
+  (assert (check :ok) (describe [check (graph :refusal)]))
+  check)
+
+(defn solved [solver batch]
+  (def report (solver batch))
+  (assert (report :ok) (describe report))
+  report)
+
+(def [empty-array empty-graph empty-batch] (capture '(fn [] @[])))
+(def [empty-site] (rows empty-graph :array))
+(verified empty-graph)
+(assert (= [:array []] [(empty-site :type) (empty-site :args)]))
+(assert (= 'mkarr (get-in (disasm empty-array) [:bytecode (empty-site :pc) 0])))
+(assert (= [:allocate] (get-in (solved inter/analyze empty-batch) [:effects [0]])))
+(def empty-first (empty-array))
+(def empty-second (empty-array))
+(assert (and (array? empty-first) (array? empty-second) (not= empty-first empty-second)))
+(array/push empty-first :only-first)
+(assert (empty? empty-second) "even the empty literal is a fresh mutable allocation")
+
+(def [ordered ordered-graph] (capture '(fn [a b] @[b a b nil])))
+(def [ordered-site] (rows ordered-graph :array))
+(def uses ((verified ordered-graph) :uses))
+(assert (deep= @['b 'a 'b nil]
+               (map |((get-in ordered-graph [:values $]) :name) (ordered-site :args))))
+(eachp [position arg] (ordered-site :args)
+  (assert (= [{:value (ordered-site :id) :index position}] (tuple/slice (uses arg) 0))))
+(assert (deep= @[:b :a :b nil] (ordered :a :b)))
+
+(defn sized-form [count] (tuple 'fn '[] (array/new-filled count 3)))
+(def [wide wide-graph] (capture (sized-form 64)))
+(def [wide-site] (rows wide-graph :array))
+(verified wide-graph)
+(assert (= 64 (length (wide-site :args)) (length (wide))))
+(defn edit-site [graph site changes]
+  (assoc-in graph [:values (site :id)] (merge site changes)))
+(each [edit reason] [[{:args (array/new-filled 65 (first (wide-site :args)))} :operand-count]
+                     [{:args [65536]} :operand-id]
+                     [{:args [(wide-site :id)]} :use-order]
+                     [{:type :tuple} :semantic-type]]
+  (assert (= {:ok false :reason reason} (verifier/verify (edit-site wide-graph wide-site edit)))))
+
+(defn refused [form reason]
+  (def [run graph] (capture form))
+  (assert (= reason (graph :refusal)) (describe graph))
+  (assert (not (or (graph :values) (graph :blocks))))
+  run)
+
+(assert (= 65 (length ((refused (sized-form 65) :array-operand-budget)))))
+(assert (deep= @[1 2 3] ((refused '(fn [xs] @[1 (splice xs) 3]) :special-form) [2])))
+(assert (deep= @[9 9]
+               ((refused '(fn [] (var x 4) @[x (set x 9)]) :deferred-mutable-operand))))
+(assert (deep= @[9 9]
+               ((refused '(fn [] (var x 4) @[(set x 8) (set x 9)]) :deferred-mutable-operand))))
+
+# Loop finalization prunes the invariant's header phi and must remap every
+# array operand without treating the operand slice as an inline ID pair.
+(def [loop-run loop-graph]
+  (capture '(fn [n]
+              (var i 0) (var seed 7) (var out @[])
+              (while (< i n)
+                (set out @[seed i seed])
+                (set i (+ i 1)))
+              out)))
+(verified loop-graph)
+(assert (= 1 (length (loop-graph :loops))))
+(def [entry-array body-array] (rows loop-graph :array))
+(assert (= 0 (entry-array :block)))
+(assert (= (get-in loop-graph [:loops 0 :body]) (body-array :block)))
+(def seed (find |(= 'seed ($ :name)) (rows loop-graph :bind)))
+(each position [0 2]
+  (assert (= [(seed :id)] ((operand loop-graph body-array position) :args))))
+(def i-phi ((loop-graph :values) (first ((operand loop-graph body-array 1) :args))))
+(assert (= [:phi (get-in loop-graph [:loops 0 :header])] [(i-phi :op) (i-phi :block)]))
+(assert (deep= @[] (loop-run 0)))
+(assert (deep= @[7 2 7] (loop-run 3)))
+
+# A lexical call in the allocating parent remains analyzable. Unknown input
+# identity belongs to the element, while the normal result is a fresh array.
+(def [relay relay-graph relay-batch]
+  (capture '(fn [item]
+              (def pass (fn [value] value))
+              (pass @[item]))))
+(assert (deep= @[:item] (relay :item)))
+(def [relayed] (rows relay-graph :array))
+(def [relay-call] (rows relay-graph :call))
+(each solver [inference/analyze inter/analyze]
+  (def report (solved solver relay-batch))
+  (assert (= [0 0] (get-in report [:targets (key-for relay-call)])))
+  (assert (= {:type :array} (get-in report [:facts (key-for relay-call)])))
+  (assert (get-in report [:values (key-for (operand relay-graph relayed 0)) :unknown-alias?]))
+  (assert (= {:aliases [(key-for relayed)] :unknown-alias? false :escape :escapes :materialize true}
+             (get-in report [:values (key-for relay-call)])))
+  (assert (= [:allocate :throw] (get-in report [:effects [0]]))))
+
+(def [choose join-graph join-batch]
+  (capture '(fn [flag input]
+              (def result (if flag @[1] input))
+              result)))
+(def [join-site] (rows join-graph :array))
+(def [joined] (rows join-graph :phi))
+(def join-report (solved inter/analyze join-batch))
+(assert (= {:aliases [(key-for join-site)] :unknown-alias? true :escape :escapes :materialize true}
+           (get-in join-report [:values (key-for joined)])))
+(assert (= :input (choose false :input)))
+(assert (deep= @[1] (choose true :input)))
+
+# A returned container exposes nested allocations. Keeping the container
+# local still requires its tuple element to be materialized.
+(def [nested nested-graph nested-batch]
+  (capture '(fn []
+              (def p [(+ 2 3) 6])
+              (def inner @[p])
+              @[inner])))
+(assert (deep= @[@[[5 6]]] (nested)))
+(def nested-report (solved inter/analyze nested-batch))
+(each row (array/concat (rows nested-graph :pair) (rows nested-graph :array))
+  (assert (= :escapes (get-in nested-report [:values (key-for row) :escape]))))
+
+(def [local local-graph local-batch]
+  (capture '(fn []
+              (def p [(+ 2 3) 6])
+              @[p]
+              (get p 0))))
+(assert (= 5 (local)))
+(def [local-site] (rows local-graph :array))
+(def [local-pair] (rows local-graph :pair))
+(def local-life (solved lifetime/analyze local-batch))
+(assert (= :local (get-in local-life [:solution :values (key-for local-site) :escape])))
+(assert (= :materialize (get-in local-life [:origins (key-for local-pair) :class])))
+(assert (has-value? (get-in local-life [:origins (key-for local-pair) :requirements]) :contained))
+(def optimized (optimize/optimize local-batch 0))
+(assert (optimized :ok) (describe optimized))
+(assert (= 0 (optimized :pairs)))
+(assert (= 1 (length (rows (get-in optimized [:batch 1]) :array))))
+
+# A live pair needs recovery even when unrelated to the allocating
+# constructor. AI-authored by OpenAI GPT-6.3 Astra.
+(each literal [@[] @[0]]
+  (def [run graph batch] (capture ~(fn [] (def p [(+ 2 3) 6]) ,literal (get p 0))))
+  (assert (= 5 (run)))
+  (def [pair] (rows graph :pair))
+  (def life (solved lifetime/analyze batch))
+  (def requirements (get-in life [:origins (key-for pair) :requirements]))
+  (assert (has-value? requirements :recovery) (describe requirements))
+  (assert (not (has-value? requirements :contained)))
+  (assert (= 0 ((optimize/optimize batch 0) :pairs))))
+
+# Allocation arity does not prove any later count or heap read. A callback
+# can resize the array, escape its contents, and throw.
+(def [mutate mutate-graph mutate-batch]
+  (capture '(fn [grow]
+              (def items @[1])
+              (grow items)
+              (length items))))
+(assert (= 3 (mutate (fn [items] (array/push items 2 3)))))
+(assert-error "callback throws before length" (mutate (fn [_] (error :callback))))
+(def [callback read-count] (rows mutate-graph :call))
+(def [mutated] (rows mutate-graph :array))
+(each solver [inference/analyze inter/analyze]
+  (def report (solved solver mutate-batch))
+  (def count-fact (get-in report [:facts (key-for read-count)]))
+  (assert (and (= :number (count-fact :type)) (not (count-fact :constant))))
+  (assert (get-in report [:values (key-for callback) :unknown-alias?]))
+  (assert (= :escapes (get-in report [:values (key-for mutated) :escape])))
+  (assert (= [:allocate :suspend :throw :unknown] (get-in report [:effects [0]]))))
+
+(def boxed-form '(fn [] @[3 4]))
+(def [boxed boxed-graph boxed-batch] (capture boxed-form))
+(def [boxed-site] (rows boxed-graph :array))
+(def local-storage (representation/solve boxed-graph (map |($ :type) (boxed-graph :values))))
+(def global-storage (global/solve boxed-batch))
+(each plan [local-storage global-storage] (assert (plan :ok) (describe plan)))
+(assert (= :boxed (get-in local-storage [:storage (boxed-site :id)])
+                  (get-in global-storage [:storage [0] (boxed-site :id)])))
+(assert (deep= @[[0 :box-number] [1 :box-number]]
+               (map |[($ :index) ($ :op)]
+                    (filter |(= (boxed-site :id) ($ :value)) (global-storage :conversions)))))
+(assert (= :unsupported-value ((lower/lower boxed-graph (disasm boxed)) :reason)))
+(assert (not ((c-emit/emit boxed-graph 0) :ok)))
+(def selection (bytecode/compile-form boxed-form source :ssa))
+(assert (= [:reference :unsupported-opcode] [(selection :mode) (selection :reason)]))
+(assert (deep= @[3 4] ((bytecode/instantiate selection))))
+
+(end-suite)

@@ -32,6 +32,41 @@
   (print :finite " " (bits (strip-fp 0.7 1.25 0.9 7)))
   (print :zero-trip " " (bits (strip-fp snan 1 3 0))))
 
+# Distinct payloads and signs expose operand reordering in either instruction.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(defn strip-payload [seed factor bias n]
+  (var value seed)
+  (var i 0)
+  (while (< i n)
+    (set value (/ (+ (* value factor) bias) 3))
+    (++ i))
+  value)
+
+(defn payload []
+  (def left (f64 0x7f 0xf8 0 0 0 0 0 0x11))
+  (def right (f64 0xff 0xf8 0 0 0 0 0 0x22))
+  (def signal (f64 0x7f 0xf0 0 0 0 0 0 0x33))
+  (print :mul-left " " (bits (strip-payload left right 0 1)))
+  (print :mul-right " " (bits (strip-payload right left 0 2)))
+  (print :add-left " " (bits (strip-payload left 1 right 1)))
+  (print :add-right " " (bits (strip-payload right 1 left 2)))
+  (print :mul-signal " " (bits (strip-payload left signal 0 1)))
+  (print :add-signal " " (bits (strip-payload right 1 signal 1))))
+
+# The bitwise consumer makes the integer-shadow twin worthwhile. The same
+# increment belongs to the semantic run in the generic twin; a fractional
+# limit fails the speculative entry check without changing the bitwise input
+# type. AI-authored by OpenAI GPT-6.2 Sol Fast.
+(defn strip-owner [seed scale start limit]
+  (var value seed)
+  (var i start)
+  (var key 0)
+  (while (< i limit)
+    (set value (/ (* value scale) 3))
+    (++ i)
+    (set key (band i 7)))
+  [i key (bits value)])
+
 (defn strip-branch [seed n branch-at stop-at scale]
   (var i 0)
   (var value seed)
@@ -104,9 +139,25 @@
   (assert (deep= turns @[:start :collected :finish]))
   (printf "%q %q" turns result))
 
+# Both arms join before a second arithmetic run. The false edge
+# enters the run directly. AI-authored by OpenAI GPT-6.3 Astra.
+(defn strip-join [value n threshold scale]
+  (var x value)
+  (var i 0)
+  (while (< i n)
+    (when (< i threshold)
+      (set x (/ (* x scale) 3)))
+    (set x (+ (* x scale) value))
+    (++ i))
+  x)
+
 (case ((dyn :args) 1)
+  "join" (print (bits (strip-join 1.25 257 123 0.5)))
   "fp" (fp)
+  "payload" (payload)
+  "owner-spec" (printf "%q" (strip-owner 1.25 0.5 3 8))
+  "owner-generic" (printf "%q" (strip-owner 1.25 0.5 3 8.5))
   "branch" (branch)
   "mutation" (mutation)
   "scheduled" (scheduled)
-  (error "expected fp, branch, mutation, or scheduled"))
+  (error "expected fp, payload, owner-spec, owner-generic, branch, mutation, scheduled, or join"))

@@ -79,10 +79,20 @@ BENDERC_PRIVATE BenderSlot benderc_splice(BenderFopts opts, int32_t argn, const 
 }
 
 static BenderSlot qq_slots(BenderFopts opts, BenderSlot *slots, int makeop) {
+    BenderCompiler *c = opts.compiler;
     BenderSlot target = benderc_gettarget(opts);
-    benderc_pushslots(opts.compiler, slots);
-    benderc_freeslots(opts.compiler, slots);
-    benderc_emit_s(opts.compiler, makeop, target, 1);
+    /* Quasiquote emits a runtime constructor even for constant elements.
+     * Capture the exact opcode flavor without routing through literal folding.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    if (c->ssa_sink) {
+        if (makeop == JOP_MAKE_TUPLE || makeop == JOP_MAKE_BRACKET_TUPLE)
+            target.ssa_value = benderc_ssa_tuple_build(c, slots, makeop == JOP_MAKE_BRACKET_TUPLE);
+        else
+            benderc_ssa_refuse(c, "constructor");
+    }
+    benderc_pushslots(c, slots);
+    benderc_freeslots(c, slots);
+    benderc_emit_s(c, makeop, target, 1);
     return target;
 }
 
@@ -95,8 +105,11 @@ static BenderSlot quasiquote(BenderFopts opts, Bender x, int depth, int level) {
     BenderFopts subopts = opts;
     subopts.flags &= ~BENDER_FOPTS_HINT;
     switch (bender_type(x)) {
-        default:
-            return benderc_cslot(x);
+        default: {
+            BenderSlot literal = benderc_cslot(x);
+            if (opts.compiler->ssa_sink) literal.ssa_value = benderc_ssa_constant(opts.compiler, x, NULL);
+            return literal;
+        }
         case BENDER_TUPLE: {
             int32_t i, len;
             const Bender *tup = bender_unwrap_tuple(x);

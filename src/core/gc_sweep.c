@@ -32,7 +32,6 @@
 #include <bender.h>
 #include "state.h"
 #include "native_registry_v2.h"
-#include <unistd.h>
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"
@@ -169,8 +168,6 @@ BENDERGC_PRIVATE void bender_deinit_block(BenderGCObject *mem) {
             bender_fiber_drop_cursors(f);
 #ifdef BENDER_ASAN_UAF_TRACE
             {
-                extern int backtrace(void **, int);
-                extern void backtrace_symbols_fd(void *const *, int, int);
                 /* Is this fiber still in vm.roots while we destroy it?
                  * Yes => mark/sweep disagreement (a root entry that
                  * marking never honored). No => the root entry that
@@ -190,10 +187,15 @@ BENDERGC_PRIVATE void bender_deinit_block(BenderGCObject *mem) {
                     int bl = snprintf(bbuf, sizeof bbuf,
                             "[free-rooted] fiber=%p data=%p rootidx=%zu\n",
                             (void *) f, (void *) f->data, ri);
-                    write(2, bbuf, (size_t) bl);
+                    if (bl > 0 && (size_t) bl < sizeof bbuf)
+                        bender_gc_diag_write(2, bbuf, (unsigned int) bl);
+#ifdef BENDER_WINDOWS
+                    __sanitizer_print_stack_trace();
+#else
                     void *bt[16];
                     int bn = backtrace(bt, 16);
                     backtrace_symbols_fd(bt, bn, 2);
+#endif
                 }
             }
 #endif

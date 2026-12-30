@@ -5,6 +5,7 @@
 (import ./early-machine-entry :as live)
 
 (def- cost-file (string (module/expand-path "aot-region-cost.ben" ":cur:/:all:")))
+(def- local-file (string (module/expand-path "aot-local-numbers.ben" ":cur:/:all:")))
 
 (defn- rank-spans [id d spans profile]
   # Avoid compiling the optional module on the default path; loading macros
@@ -14,10 +15,12 @@
 (defn prepare
   `Build the emitter for transactional spans. When ranking is enabled,
    profile is the caller's uniquely matched raw v2 :machine-profile row.`
-  [id d &opt profile]
+  [id d &opt profile local-sites]
   (fn [write-line site]
     (defn out [& parts] (write-line (string #@parts)))
-    (def candidates (span/plan d))
+    (def candidates (if local-sites
+                      ((module/value (require local-file) 'lower) d local-sites)
+                      (span/plan d)))
     (when (empty? candidates) (break nil))
     (def spans (if (= "1" (os/getenv "BENDER_WPO_AOT_RANK_REGIONS"))
                  (rank-spans id d candidates profile)
@@ -34,6 +37,16 @@
     (each block spans
       (def {:start start :end end} block)
       (def name (string tag "_span_" start))
+      (when (block :local-ids)
+        (out "/* WPO local binary64 storage */")
+        (unless (empty? (block :guarded-ids))
+          (out "/* WPO guarded loop arithmetic */")
+          (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
+            (eprint "wpo-loop-guards " id " " (d :name) " pc=" start " resume=" end
+                    " ssa=" (string/format "%q" (block :guarded-ids)))))
+        (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
+          (eprint "wpo-local-numbers " id " " (d :name) " pc=" start " resume=" end
+                  " ssa=" (string/format "%q" (block :local-ids)))))
       (emitter/span-body out name block)
       (print "wpo-machine-span " id " " (d :name) " pc=" start " resume=" end)
       (put hooks start

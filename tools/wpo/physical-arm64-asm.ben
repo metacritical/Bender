@@ -1,4 +1,5 @@
 # AI-authored AArch64 instruction selection for a checked physical CFG.
+(import ./early-copies :as copies)
 (import ./early-machine-nan :as nan)
 (import ./physical-arm64-recovery :as recovery)
 
@@ -12,6 +13,11 @@
 (def- nil-bits (string/from-bytes 0xff 0xf8 0x80 0 0 0 0 1))
 (def- false-bits (string/from-bytes 0xff 0xf9 0 0 0 0 0 0))
 (def- true-bits (string/from-bytes 0xff 0xf9 0 0 0 0 0 1))
+
+# The allocator never assigns x17. Keep cycle saves separate from the x16
+# used for stack-to-stack moves, which can run before a cycle save is consumed.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(def- copy-scratch {:kind :register :class :gp :reg :x17})
 
 (defn- address [offset] (string "[sp, #" offset "]"))
 
@@ -68,7 +74,8 @@
     (do (read-bits line src) (write-bits line dst))
     (= :stack (src :kind)) (line "ldr " (dst :reg) ", " (address (src :offset)))
     (= :stack (dst :kind)) (line "str " (src :reg) ", " (address (dst :offset)))
-    (line (if (floating? dst) "fmov" "mov") " " (dst :reg) ", " (src :reg))))
+    (line (if (or (floating? src) (floating? dst)) "fmov" "mov")
+          " " (dst :reg) ", " (src :reg))))
 
 (defn- miss-if [line miss condition short]
   (if short
@@ -95,45 +102,76 @@
 (defn- edge-copies [ins]
   (filter |(or (not= ($ :op) :move) (not= ($ :from) ($ :to))) (ins :parallel)))
 
-(defn- independent? [copies]
+(defn- copy-location [home]
+  # Storage classes do not distinguish two views of the same stack slot.
+  (if (= :stack (home :kind)) {:kind :stack :offset (home :offset)} home))
+
+(defn- independent? [moves]
   # If no destination is a source, serial moves implement the parallel
-  # assignment. Keep the snapshot path for aliases and checked conversions.
+  # assignment, with no scheduling or frame storage needed.
   (def sources @{})
-  (each move copies (put sources (move :from) true))
-  (all |(and (= :move ($ :op)) (not (sources ($ :to)))) copies))
+  (each move moves (put sources (copy-location (move :from)) true))
+  (all |(and (= :move ($ :op)) (not (sources (copy-location ($ :to))))) moves))
+
+(defn- edge-moves? [] (= "1" (os/getenv "BENDER_WPO_ARM64_EDGE_MOVES")))
+
+(defn- copy-home [home]
+  (case (home :kind)
+    :stack (copy-location home)
+    :register (unless (has-value? [:x16 :x17] (home :reg)) home)))
+
+(defn- schedule-input [moves]
+  (def pending @[])
+  (def destinations @{})
+  (each {:op op :from from :to to :origin origin} moves
+    (when (= :move op)
+      (def src (copy-home from))
+      (def dst (copy-home to))
+      (when (and src dst (not (destinations dst)))
+        (put destinations dst true)
+        (array/push pending [origin dst src]))))
+  (when (= (length pending) (length moves)) pending))
 
 (defn snapshot-slots [cfg]
+  (def scheduled (edge-moves?))
   (var largest 1)
   (each block (cfg :blocks)
     (each ins (block :instructions)
       (when (= :parallel-copy (ins :op))
-        (def copies (edge-copies ins))
-        (unless (independent? copies)
-          (set largest (max largest (length copies)))))))
+        (def moves (edge-copies ins))
+        (unless (or (<= (length moves) largest) (independent? moves)
+                    (and scheduled (schedule-input moves)))
+          (set largest (length moves))))))
   (if (> largest 1) largest 0))
 
-(defn- simultaneous [line miss copies snapshot fast short]
-  (case (length copies)
+(defn- simultaneous [line miss moves snapshot frame fast short scheduled]
+  (case (length moves)
     0 nil
-    1 (let [{:from src :to dst :op op} (first copies)]
+    1 (let [{:from src :to dst :op op} (first moves)]
         (if (= :move op)
           (move-home line src dst)
           (do
             (read-bits line src)
             (when (= :unbox-number op) (require-number line miss "x16" fast short))
             (write-bits line dst))))
-    (if (independent? copies)
-      (each move copies (move-home line (move :from) (move :to)))
-     (do
-      # A private, reused snapshot area also handles reg/stack cycles.
-      # Read and validate all sources before writing any destination.
-      (eachp [i move] copies
-        (read-bits line (move :from))
-        (when (= :unbox-number (move :op)) (require-number line miss "x16" fast short))
-        (line "str x16, " (address (+ snapshot (* i 8)))))
-      (eachp [i move] copies
-        (line "ldr x16, " (address (+ snapshot (* i 8))))
-        (write-bits line (move :to)))))))
+    (if (independent? moves)
+      (each move moves (move-home line (move :from) (move :to)))
+      (if-let [pending (and scheduled (schedule-input moves))]
+        (each [_ dst src] (copies/schedule pending copy-scratch)
+          (move-home line src dst))
+        (do
+          # A changed scheduling policy between sizing and emission must
+          # never address memory above the frame. AI-authored by OpenAI GPT-6.3 Astra.
+          (when (> (+ snapshot (* 8 (length moves))) frame)
+            (error :machine-arm64-frame))
+          # Read and validate all sources before writing any destination.
+          (eachp [i move] moves
+            (read-bits line (move :from))
+            (when (= :unbox-number (move :op)) (require-number line miss "x16" fast short))
+            (line "str x16, " (address (+ snapshot (* i 8)))))
+          (eachp [i move] moves
+            (line "ldr x16, " (address (+ snapshot (* i 8))))
+            (write-bits line (move :to))))))))
 
 (defn- incoming [args frame]
   # Private AAPCS64 leaf: x0 is the status pointer. All user args are
@@ -325,7 +363,7 @@
                         x true-bits
                         false-bits)))
 
-(defn- emit-body [cfg name args spill-bytes frame live polling visible fast short resume]
+(defn- emit-body [cfg name args spill-bytes frame live polling visible fast short resume scheduled]
   (def text @"")
   (var slots 0)
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
@@ -410,7 +448,7 @@
         :parallel-copy
         (do
           (when cached (table/clear cached))
-          (simultaneous line miss (edge-copies ins) spill-bytes fast short))
+          (simultaneous line miss (edge-copies ins) spill-bytes frame fast short scheduled))
         (scalar line miss ins (and condition (= index (- (length instructions) 2))) (deferred index)
                 fast short cached))))
   (out miss ":")
@@ -435,9 +473,9 @@
   # only the alignment before the body can insert padding. Counting local
   # labels as slots is conservative. Retry large bodies with long branches.
   (if (and short (>= slots 262144))
-    (emit-body cfg name args spill-bytes frame live polling visible fast false resume)
+    (emit-body cfg name args spill-bytes frame live polling visible fast false resume scheduled)
     (string text)))
 
 (defn emit [cfg name args spill-bytes frame live &opt polling visible resume]
   (def fast (= "1" (os/getenv "BENDER_WPO_MACHINE_ARM64_FAST")))
-  (emit-body cfg name args spill-bytes frame live polling visible fast fast resume))
+  (emit-body cfg name args spill-bytes frame live polling visible fast fast resume (edge-moves?)))

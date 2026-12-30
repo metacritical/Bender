@@ -31,7 +31,6 @@
 #include "bender-features.h"
 #include <bender.h>
 #include "state.h"
-#include <unistd.h>
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"
@@ -47,6 +46,10 @@
 #include "gc_minor_reclaim.h"
 #include "gc_gen_barrier.h"
 #include "vm_clock.h"
+#endif
+
+#ifdef BENDER_WINDOWS
+#include <windows.h>
 #endif
 
 /* Minor collection (Phase 2b-iii policy): mark from the same roots (old-
@@ -209,13 +212,13 @@ void bender_collect(void) {
         fprintf(stderr,
                 "[gc-major] lane=%d n=%.0f dur_ms=%.1f who=%s slot=%u "
                 "procs_spawned=%.0f procs_since_last=%.0f "
-                "next_collection=%zu interval=%zu live_prev=%zu threshold=%zu overshoot=%zd "
+                "next_collection=%zu interval=%zu live_prev=%zu threshold=%zu overshoot=%td "
                 "blocks_before=%zu blocks_after=%zu interval_after=%zu threshold_after=%zu "
                 "pages_before=%zu mixed_before=%zu owner0_before=%zu "
                 "pages_after=%zu mixed_after=%zu owner0_after=%zu pin_flipped=%zu page_bytes=%d\n",
                 bender_vm.lane_id, pr->major, ns / 1e6, who, who_serial,
                 spawned0, spawned0 - spawned_at_last,
-                next0, interval0, live0, threshold0, (ssize_t) (next0 - threshold0),
+                next0, interval0, live0, threshold0, (ptrdiff_t) (next0 - threshold0),
                 blocks0, bender_vm.block_count, bender_vm.gc_interval, threshold1,
                 c0.pages, c0.mixed, c0.owner0, c1.pages, c1.mixed, c1.owner0,
                 bender_gc_pin_flipped_pages, (int) BENDER_SLAB_PAGE_SIZE);

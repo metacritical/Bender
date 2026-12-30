@@ -86,7 +86,7 @@
                      (nil? (by-index index))) :parameter-index)
       (put by-index index key)
       (++ param-count))
-    (when (or (= :param op) (= :bind op))
+    (when (or (= :param op) (= :bind op) (= :self op))
       (array/push lexical key)
       (unless (nil? binding)
         (require! (and (natural? binding 9007199254740991) (nil? (bindings binding)))
@@ -211,6 +211,29 @@
         (opaque! state path)
         (alias! state key :unknown)))))
 
+(defn- connect-pair-fields! [flow path key constructors index]
+  (def constructor-count (collection-count constructors))
+  (var i 0)
+  (while (< i constructor-count)
+    (append! flow [path ((field (constructors i) :args) index)] key)
+    (++ i)))
+
+(defn- table-key-callback-free? [row]
+  # A fresh table can still run key hash or equality hooks. In particular a
+  # tuple's cached hash says nothing about equality on its abstract fields.
+  # Only use actual literal or producer kinds for this effect proof, so it
+  # does not depend on speculative facts about the current entry or callers.
+  # AI-authored by OpenAI GPT-6.2 Sol Fast.
+  (def op (field row :op))
+  (if (= :const op)
+    (let [literal (field row :literal)]
+      (cond
+        (nil? literal) (= :nil (field row :type))
+        (abstract? literal) false
+        (has-value? [:boolean :number :string :symbol :keyword :array :buffer
+                     :table :function :cfunction :fiber :pointer] (type literal))))
+    (has-value? [:array :table :closure :self] op)))
+
 (defn- transfer! [state targets path definitions id value]
   (def key [path id])
   (def op (field value :op))
@@ -220,6 +243,33 @@
   (cond
     (= op :param) nil
     (= op :capture) (capture! state path key value)
+    (verifier/immediate-shift op)
+    (do
+      # Range errors and a single receiver lookup remain observable even
+      # when the numeric result is dead. AI-authored by OpenAI GPT-6.3 Astra.
+      (opaque! state path)
+      (alias! state key :unknown))
+    (or (= op :cell-load) (= op :cell-store))
+    (do
+      # A sibling can publish an arbitrary value to this binding. The
+      # environment keeps stored allocations live beyond the current call.
+      # AI-authored by OpenAI GPT-6.3 Astra.
+      (effect! state path (if (= op :cell-load) :read-capture :write-capture))
+      (when (= op :cell-store) (visible! state [path (args 0)]))
+      (alias! state key :unknown)
+      (opaque! state path))
+    (= op :self)
+    (do
+      # A running closure can leave this frame through a value or capture.
+      # Open its entry conservatively while leaving its alias unproved.
+      # AI-authored by OpenAI GPT-6.2 Sol Fast.
+      (alias! state key :unknown)
+      (def constructors ((state :constructors) path))
+      (when constructors
+        (var index 0)
+        (while (def constructor (get constructors index))
+          (visible! state constructor)
+          (++ index))))
     (= op :closure)
     (do
       (effect! state path :allocate)
@@ -229,23 +279,49 @@
         (put (state :children) key child)
         (expose-lexical! state path)))
     (= op :call) (connect-call! state targets path key definitions args)
-    (= op :pair)
+    (if (verifier/tuple-allocation op) true (has-value? [:array :table] op))
     (do
       (effect! state path :allocate)
       (alias! state key key)
+      # Pending pushes can throw. Tuple creation also hashes each field,
+      # which can invoke user code on an abstract value. MKARR only copies.
+      # AI-authored by OpenAI GPT-6.2 Sol Fast.
+      (when (if (= op :pair) false (not (empty? args))) (effect! state path :throw))
+      (var position 0)
       (each arg args
         (append! (state :contains) key [path arg])
-        (unless (semantic/hash-safe-type? (field (definitions arg) :type))
-          (opaque! state path))))
+        (cond
+          (verifier/tuple-allocation op)
+          (let [source (definitions arg)]
+            # An open parameter's table label alone proves no identity hash.
+            # AI-authored by OpenAI GPT-6.3 Astra.
+            (unless (if (= :table (field source :type))
+                      (= :table (field source :op))
+                      (semantic/hash-safe-type? (field source :type)))
+              (opaque! state path)))
+          (= op :table)
+          (when (even? position)
+            (unless (table-key-callback-free? (definitions arg)) (opaque! state path))))
+        (++ position)))
     (= op :pair-get)
     (do
       (def constructors (verifier/pair-origins definitions (args 0) (state :fuel)))
       (require! constructors :pair-origin)
-      (def constructor-count (collection-count constructors))
-      (var i 0)
-      (while (< i constructor-count)
-        (append! flow [path ((field (constructors i) :args) (field value :index))] key)
-        (++ i)))
+      (connect-pair-fields! flow path key constructors (field value :index)))
+    (= op :destructure-index)
+    (do
+      # An in-range field of a proven local pair has its original alias.
+      # Otherwise VM lookup may read mutable state, call a getter or throw.
+      # AI-authored by OpenAI GPT-6.2 Sol Fast.
+      (def index (field value :index))
+      (def constructors
+        (when (<= index 1) (verifier/pair-origins definitions (args 0) (state :fuel))))
+      (if constructors
+        (connect-pair-fields! flow path key constructors index)
+        (do
+          (effect! state path :read-heap)
+          (opaque! state path)
+          (alias! state key :unknown))))
     (= op :return)
     (if (empty? args)
       (alias! state [path :result] key)
@@ -263,17 +339,51 @@
       (unless numeric? (opaque! state path))
       (when (verifier/bitwise op) (effect! state path :throw))
       (alias! state key (if (or numeric? (verifier/comparison op)) key :unknown)))
+    (= op :opaque-const)
+    (do
+      # A VM-owned value has no local allocation origin or SSA recovery recipe.
+      # Keep the frame opaque so its values remain materialized.
+      # AI-authored by OpenAI GPT-6.2 Sol Fast.
+      (alias! state key :unknown)
+      (opaque! state path))
     (= op :const)
     (do
       (alias! state key key)
       # Constants with backing objects may have been shared before entry.
-      (when (index-of (type (field value :literal)) [:function :tuple :string])
+      (when (index-of (type (field value :literal)) [:function :tuple :string :array])
         (visible! state key)))
     (control op) nil
     (error :unsupported-op)))
 
+# A path trapped in a closed component can park at a VM backedge. Keep
+# its arguments observable even if the loop contains no explicit calls.
+# Derive this from the verified edges, including when loop metadata is
+# absent or another branch returns. AI-authored by OpenAI GPT-6.3 Astra.
+(defn- check-closed-paths! [state path blocks]
+  (def pending @[])
+  (def incoming @{})
+  (def reached @{})
+  (each block blocks
+    (def id (field block :id))
+    (def succ (field block :succ))
+    (spend! state (inc (collection-count succ)))
+    (if (empty? succ)
+      (do (put reached id true) (array/push pending id))
+      (each target succ (append! incoming target id))))
+  (while (not (empty? pending))
+    (each pred (get incoming (array/pop pending) [])
+      (spend! state 1)
+      (unless (reached pred)
+        (put reached pred true)
+        (array/push pending pred))))
+  (when (< (collection-count reached) (collection-count blocks)) (effect! state path :suspend)))
+
 (defn- connect-exits! [state path info]
+  (when (> (collection-count (info :blocks)) 1)
+    (check-closed-paths! state path (info :blocks)))
   (each block (info :blocks)
+    (when (and (= 1 (collection-count (info :blocks))) (not (empty? (field block :succ))))
+      (effect! state path :suspend))
     (when (empty? (field block :succ))
       (def last-value ((info :last) (field block :id)))
       # Phase 11 permits implicit transfers. A terminal block without a
@@ -384,6 +494,9 @@
   means there can also be untracked inputs or results. :local means no
   modeled visibility through aliases; a local captured value can still
   require materialization. Opaque effects can expose whole active frames.
+  Array, table and runtime tuple origins are allocation sites. Their inputs
+  are potentially contained values for visibility propagation, with no
+  guarantee about later heap reads. A table can invoke hooks on its keys.
   The root, closures exposed outside known calls, and functions without a
   known caller or tracked constructor have external entries and returns.
 

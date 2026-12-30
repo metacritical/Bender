@@ -1,0 +1,240 @@
+# Describe indexed call sites without changing evaluation or dispatch.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./early-verify :as verifier)
+
+(def- max-work 2097152)
+(def- forwards {:phi true :bind true :read true :move true})
+
+(defn- field [row key]
+  (if (table? row) (table/rawget row key) (struct/rawget row key)))
+
+(defn- root-value [root name]
+  (def entry (table/rawget root name))
+  (when (dictionary? entry) (field entry :value)))
+
+# Compare the probe's reported definition with the shape from corelib.c,
+# including flags, operand counts and all raw words. Native attachments
+# are outside this probe's view. AI-authored by OpenAI GPT-6.2 Sol Fast.
+# Each row is [flags function-arity min-arity slots call-arity words].
+(def- indexed-specs
+  {'get    [0x8001b 3 2 4 2 [0x0100003b 0x328 0x03000325 0x2031d 3 0x203]]
+   'in     [0x80006 3 2 4 2 [0x0100003a 0x328 0x03000325 0x2031d 3 0x203]]
+   'put    [0x80007 3 3 3 3 [0x0201003c 3]]
+   'length [0x80008 1 1 1 1 [0x3f 3]]})
+
+(defn- image-binding? [name candidate]
+  (and (= candidate (table/rawget load-image-dict name))
+       (= name (table/rawget make-image-dict candidate))))
+
+(defn- probe-image []
+  (def root (table/getproto (make-env)))
+  (def inspect (root-value root 'disasm))
+  (when (and (= root root-env)
+             (= load-image-dict (root-value root 'load-image-dict))
+             (= make-image-dict (root-value root 'make-image-dict))
+             (not (abstract? inspect)) (cfunction? inspect)
+             (image-binding? 'disasm inspect))
+    (def identities @{})
+    (eachp [name [flags arity minimum slots call-arity words]] indexed-specs
+      (def candidate (root-value root name))
+      (when (and (not (abstract? candidate)) (function? candidate)
+                 (image-binding? name candidate))
+        (def code (inspect candidate))
+        (when (and (= flags (code :flags))
+                   (= arity (code :arity) (code :max-arity))
+                   (= minimum (code :min-arity))
+                   (= slots (code :slotcount))
+                   (empty? (code :constants))
+                   (empty? (code :environments))
+                   (empty? (code :defs))
+                   (= words (tuple/slice (code :bytecode-words) 0)))
+          (put identities candidate [(keyword name) call-arity]))))
+    (table/to-struct identities)))
+
+(def- image-ops
+  # Snapshot agreement at module load. The root bindings and both image
+  # dictionaries are mutable. AI-authored by OpenAI GPT-6.2 Sol Fast.
+  (let [probe (fiber/new probe-image :e)
+        result (resume probe)]
+    (if (and (= :dead (fiber/status probe)) (struct? result)) result {})))
+
+(defn- join-origin [prior incoming]
+  (cond
+    (nil? prior) incoming
+    (= prior incoming) prior
+    :unproven))
+
+(defn- receiver-origins [rows uses n spend returns]
+  (spend n)
+  (def origins (array/new-filled n nil))
+  (def forward? (array/new-filled n false))
+  (def pending @[])
+  (defn assign! [id origin]
+    (put origins id origin)
+    (array/push pending id))
+  (defn propagate! []
+    (while (not (empty? pending))
+      (def id (array/pop pending))
+      (def refs (uses id))
+      (spend (+ 1 (verifier/indexed-count refs)))
+      (each {:value user :index index} refs
+        # A normal result can forward exactly one supplied argument. Never
+        # merge the callee or other arguments into that origin. A phi still
+        # requires every syntactic input. AI-authored by OpenAI GPT-6.3 Astra.
+        (when (and (forward? user) (or (nil? (returns user)) (= index (returns user))))
+          (def prior (origins user))
+          (def joined (join-origin prior (origins id)))
+          (unless (= prior joined) (assign! user joined))))))
+  (eachp [id row] rows
+    (def op (field row :op))
+    (cond
+      (= :param op) (assign! id id)
+      (returns id)
+      (do
+        (unless (and (= op :call) (< 0 (returns id) (length (field row :args))))
+          (error :indexed-origin-result))
+        (put forward? id true))
+      (and (forwards op) (not (empty? (field row :args)))) (put forward? id true)
+      (assign! id :unproven)))
+  (propagate!)
+  # A loop can forward the entry value through its backedge. A cycle with no
+  # seed proves nothing, even if a downstream phi also has a grounded arm.
+  # Mark all unresolved definitions and propagate that refusal too. Each
+  # value changes at most twice, and all syntactic phi/input uses participate.
+  (spend n)
+  (eachp [id origin] origins (when (nil? origin) (assign! id :unproven)))
+  (propagate!)
+  origins)
+
+(defn- parameter-origin [origins id]
+  (def origin (origins id))
+  (unless (= :unproven origin) origin))
+
+(defn intrinsic-op
+  `Identify a verified core indexed primitive call without consulting
+   mutable bindings or names at analysis time.`
+  [callee argc]
+  (when (= :const (field callee :op))
+    (def literal (field callee :literal))
+    # Do not hash arbitrary graph literals or consult names, flags or hints
+    # supplied by the graph. Function keys use object identity.
+    (when (and (not (abstract? literal)) (function? literal))
+      (when-let [[op arity] (image-ops literal)]
+        (when (= argc arity) op)))))
+
+(defn- literal-op [callee argc]
+  (intrinsic-op callee argc))
+
+(def- read-effects [:read-heap :suspend :throw :unknown])
+(def- write-effects [:allocate :suspend :throw :unknown :write-heap])
+
+(defn- call-site [rows origins id row]
+  (def args (field row :args))
+  (def callee (args 0))
+  (def argc (dec (verifier/indexed-count args)))
+  (def op (literal-op (rows callee) argc))
+  (def pc (field row :pc))
+  (def block (field row :block))
+  (cond
+    op
+    (let [receiver (args 1)]
+      {:id id :pc pc :block block :op op :basis :image-literal
+       :callee callee :receiver receiver :parameter (parameter-origin origins receiver)
+       :index (when (not= op :length) (args 2))
+       :value (when (= op :put) (args 3))
+       :effects (if (= op :put) write-effects read-effects)})
+    (= argc 1)
+    (when-let [parameter (parameter-origin origins callee)]
+      # The VM calls functions, methods and other kinds of containers here.
+      # Indexed reads require a separate proof of a concrete VM array.
+      {:id id :pc pc :block block :op :array-invoke :basis :possible-array-call
+       :callee callee :receiver callee :parameter parameter :index (args 1)
+       :requires-kind :array :effects read-effects})))
+
+(defn- collect-sites [graph spend returns]
+  (unless (and (dictionary? graph) (nil? (field graph :refusal)))
+    (error :indexed-origin-graph))
+  (def rows (field graph :values))
+  (def blocks (field graph :blocks))
+  (def path (field graph :path))
+  (unless (and (indexed? rows) (indexed? blocks) (indexed? path))
+    (error :indexed-origin-graph))
+  (def n (verifier/indexed-count rows))
+  (spend (+ 1 n (verifier/indexed-count blocks) (verifier/indexed-count path)))
+  (def checked (verifier/verify graph))
+  (unless (checked :ok) (error (checked :reason)))
+  (def origins (receiver-origins rows (checked :uses) n spend returns))
+  (def sites @{})
+  # A forwarded result needs one origin across all returns, including
+  # untaken arms and loop backedges. AI-authored by OpenAI GPT-6.3 Astra.
+  (var result nil)
+  # The verifier permits implicit exits. One uncovered sink prevents any
+  # parameter identity claim. AI-authored by OpenAI GPT-6.3 Astra.
+  (var uncovered 0)
+  (each block blocks (when (empty? (field block :succ)) (++ uncovered)))
+  (spend n)
+  (eachp [id row] rows
+    (when (= :return (field row :op))
+      (-- uncovered)
+      (def input (first (field row :args)))
+      (set result (join-origin result (if input (origins input) :unproven))))
+    (when (= :call (field row :op))
+      (when-let [site (call-site rows origins id row)]
+        (spend 1)
+        (put sites id site))))
+  {:ok true :path (tuple/slice path 0) :sites (table/to-struct sites)
+   :result-parameter (when (and (zero? uncovered) (number? result)) result)})
+
+(defn conditional-sites
+  `Internal to the guarded array planner. The caller proves each return
+   mapping from a fresh closed lexical edge and its child's complete CFG.
+   These conditional origins cannot refine the ordinary boxed analysis.`
+  [graph spend returns]
+  (collect-sites graph spend returns))
+
+(defn analyze
+  `Verify one semantic SSA graph and report indexed candidates keyed by call
+   SSA ID. :parameter is the unique receiver parameter's SSA ID when proved;
+   it is absent when a direct literal call's receiver is unproven.
+   :result-parameter identifies a parameter forwarded by every return.
+   The result alone never nominates a receiver guard.
+
+   :image-literal matches the exact object seen in the root binding and both
+   image dictionaries at module load, the shape reported by the disassembly
+   probe, and the candidate's operand count in this graph. Mutable bindings
+   cannot establish boot identity, and these checks do not prove dispatch.
+   :possible-array-call marks a unary parameter-backed invocation conditional
+   on a separate concrete-array proof. Both retain conservative may-effects.
+   Neither establishes bounds, a storage representation, or erasure safety.
+   Before any lowering, independently match the site and its operands to the
+   actual bytecode and prove the effective dispatch, including native entry.
+
+   :work counts analysis units, separate from the verifier's bounded work.
+   A refusal (including budget exhaustion) returns :ok false and no sites.`
+  [graph &opt limit]
+  (try
+    (do
+      (default limit max-work)
+      (unless (and (not (abstract? limit)) (number? limit) (<= 0 limit max-work)
+                   (= limit (math/floor limit)))
+        (error :indexed-origin-limit))
+      (var remaining limit)
+      (defn spend [units]
+        (-= remaining units)
+        (when (neg? remaining) (error :indexed-origin-budget)))
+      (def report (collect-sites graph spend {}))
+      (assoc report :work (- limit remaining)))
+    ([reason] {:ok false :reason (if (keyword? reason) reason :indexed-origin-error)})))
+
+# Keep unverified bodies out of the diagnostic map. A budget failure
+# discards the entire report. AI-authored by OpenAI GPT-6.3 Astra.
+# Charge each analysis phase against the shared budget before traversing
+# its rows or edges. AI-authored by OpenAI GPT-6.2 Sol Fast.
+(defn analyze-batch [batch spend]
+  (def bodies @{})
+  (each graph batch
+    (spend 1)
+    (unless (graph :refusal)
+      (def report (collect-sites graph spend {}))
+      (put bodies (report :path) (report :sites))))
+  {:ok true :bodies (table/to-struct bodies)})

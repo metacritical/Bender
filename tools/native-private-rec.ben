@@ -1,0 +1,345 @@
+# tools/native-private-rec.ben -- AI-authored (WPO private recursive ABI).
+# Structurally matches pure/allocating self-recursive tree patterns in
+# light-frame executors (`tree-build` and `tree-fold`) when
+# BENDER_WPO_CALL_ABI=1 is enabled, emitting direct C stack recursion with
+# exact upfront quantum/maxstack verification and GC-safe rooting.
+# Avoid gensym-producing macros; see tools/loop-executor.ben.
+
+(import ./bytecode-compat :as bc-compat)
+
+(defn- op-at [code pc]
+  (if (if (>= pc 0) (< pc (length code)) false)
+    (bc-compat/canonical-op ((code pc) 0))
+    nil))
+
+(defn- ins-at [code pc]
+  (if (if (>= pc 0) (< pc (length code)) false) (code pc) nil))
+
+(defn- match-tree-build [d]
+  (def code (d :bytecode))
+  (def consts (if (d :constants) (d :constants) []))
+  (cond
+    (not= (d :arity) 1) nil
+    (not= (length consts) 1) nil
+    (not= (type (consts 0)) :cfunction) nil
+    (not= (consts 0) array/new-filled) nil
+    (< (length code) 15) nil
+    (do
+      (def i0 (ins-at code 0))
+      (def i1 (ins-at code 1))
+      (def i2 (ins-at code 2))
+      (cond
+        (not= (op-at code 0) 'lds) nil
+        (not= (op-at code 1) 'eqim) nil
+        (not= (i1 2) 0) nil
+        (not= (i1 3) 0) nil
+        (not= (op-at code 2) 'jmpno) nil
+        (not= (i2 1) (i1 1)) nil
+        (do
+          (def self-reg (i0 1))
+          (def rec-pc (+ 2 (i2 2)))
+          (def lf-end (- rec-pc 1))
+          (cond
+            (< rec-pc 7) nil
+            (> rec-pc (- (length code) 8)) nil
+            (not= (op-at code lf-end) 'tcall) nil
+            (not= (op-at code (- lf-end 1)) 'ldc) nil
+            (not= ((ins-at code (- lf-end 1)) 2) 0) nil
+            (not= ((ins-at code lf-end) 1) ((ins-at code (- lf-end 1)) 1)) nil
+            (not= (op-at code (- lf-end 2)) 'push2) nil
+            (not= (op-at code (- lf-end 3)) 'ldn) nil
+            (not= (op-at code (- lf-end 4)) 'ldi) nil
+            (not= ((ins-at code (- lf-end 4)) 2) 2) nil
+            (if (not= (length code) (+ rec-pc 11))
+              (not= (length code) (+ rec-pc 12))
+              false) nil
+            (do
+              (def two-sub? (= (length code) (+ rec-pc 12)))
+              (def off2 (if two-sub? 1 0))
+              (def r-ldi (ins-at code rec-pc))
+              (def r-ldn (ins-at code (+ rec-pc 1)))
+              (def r-p2 (ins-at code (+ rec-pc 2)))
+              (def r-ldc (ins-at code (+ rec-pc 3)))
+              (def r-call (ins-at code (+ rec-pc 4)))
+              (def r-sub1 (ins-at code (+ rec-pc 5)))
+              (def r-c1 (ins-at code (+ rec-pc 6)))
+              (def r-pt1 (ins-at code (+ rec-pc 7)))
+              (def r-sub2 (if two-sub? (ins-at code (+ rec-pc 8)) r-sub1))
+              (def r-c2 (ins-at code (+ rec-pc 8 off2)))
+              (def r-pt2 (ins-at code (+ rec-pc 9 off2)))
+              (def r-ret (ins-at code (+ rec-pc 10 off2)))
+              (cond
+                (not= (op-at code rec-pc) 'ldi) nil
+                (not= (r-ldi 2) 2) nil
+                (not= (op-at code (+ rec-pc 1)) 'ldn) nil
+                (not= (op-at code (+ rec-pc 2)) 'push2) nil
+                (not= (r-p2 1) (r-ldi 1)) nil
+                (not= (r-p2 2) (r-ldn 1)) nil
+                (not= (op-at code (+ rec-pc 3)) 'ldc) nil
+                (not= (r-ldc 2) 0) nil
+                (not= (op-at code (+ rec-pc 4)) 'call) nil
+                (not= (r-call 2) (r-ldc 1)) nil
+                (not= (op-at code (+ rec-pc 5)) 'subim) nil
+                (not= (r-sub1 2) 0) nil
+                (not= (r-sub1 3) 1) nil
+                (not= (op-at code (+ rec-pc 6)) 'call1) nil
+                (not= (r-c1 2) self-reg) nil
+                (not= (r-c1 3) (r-sub1 1)) nil
+                (not= (op-at code (+ rec-pc 7)) 'puti) nil
+                (not= (r-pt1 1) (r-call 1)) nil
+                (not= (r-pt1 2) (r-c1 1)) nil
+                (if two-sub?
+                  (if (not= (op-at code (+ rec-pc 8)) 'subim) true
+                    (if (not= (r-sub2 2) 0) true (not= (r-sub2 3) 1)))
+                  false) nil
+                (not= (op-at code (+ rec-pc 8 off2)) 'call1) nil
+                (not= (r-c2 2) self-reg) nil
+                (not= (r-c2 3) (r-sub2 1)) nil
+                (not= (op-at code (+ rec-pc 9 off2)) 'puti) nil
+                (not= (r-pt2 1) (r-call 1)) nil
+                (not= (r-pt2 2) (r-c2 1)) nil
+                (not= (+ (r-pt1 3) (r-pt2 3)) 1) nil
+                (not= (* (r-pt1 3) (r-pt2 3)) 0) nil
+                (not= (op-at code (+ rec-pc 10 off2)) 'ret) nil
+                (not= (r-ret 1) (r-call 1)) nil
+                {:kind :tree-build
+                 :ret-slot (r-ret 1)
+                 :ret-pc (+ rec-pc 10 off2)
+                 :base-pc lf-end}))))))))
+
+(defn- add-pair? [ins x y]
+  (if (if (= (ins 2) x) (= (ins 3) y) false)
+    true
+    (if (= (ins 2) y) (= (ins 3) x) false)))
+
+(defn- match-tree-fold [d]
+  (def code (d :bytecode))
+  (def consts (if (d :constants) (d :constants) []))
+  (cond
+    (not= (d :arity) 1) nil
+    (not= (length consts) 0) nil
+    (not= (length code) 13) nil
+    (do
+      (def i0 (ins-at code 0))
+      (def i1 (ins-at code 1))
+      (def i2 (ins-at code 2))
+      (def i3 (ins-at code 3))
+      (def i4 (ins-at code 4))
+      (def i5 (ins-at code 5))
+      (def i6 (ins-at code 6))
+      (def i7 (ins-at code 7))
+      (def i8 (ins-at code 8))
+      (def i9 (ins-at code 9))
+      (def i10 (ins-at code 10))
+      (def i11 (ins-at code 11))
+      (def i12 (ins-at code 12))
+      (cond
+        (not= (op-at code 0) 'lds) nil
+        (not= (op-at code 1) 'calli) nil
+        (not= (i1 2) 0) nil
+        (not= (i1 3) 0) nil
+        (not= (op-at code 2) 'jmpno) nil
+        (not= (i2 1) (i1 1)) nil
+        (not= (+ 2 (i2 2)) 11) nil
+        (not= (op-at code 3) 'calli) nil
+        (not= (i3 2) 0) nil
+        (not= (i3 3) 0) nil
+        (not= (op-at code 4) 'call1) nil
+        (not= (i4 2) (i0 1)) nil
+        (not= (i4 3) (i3 1)) nil
+        (not= (op-at code 5) 'calli) nil
+        (not= (i5 2) 0) nil
+        (not= (i5 3) 1) nil
+        (not= (op-at code 6) 'call1) nil
+        (not= (i6 2) (i0 1)) nil
+        (not= (i6 3) (i5 1)) nil
+        (not= (op-at code 7) 'ldi) nil
+        (not= (op-at code 8) 'add) nil
+        (not (add-pair? i8 (i7 1) (i4 1))) nil
+        (not= (op-at code 9) 'add) nil
+        (not (add-pair? i9 (i8 1) (i6 1))) nil
+        (not= (op-at code 10) 'ret) nil
+        (not= (i10 1) (i9 1)) nil
+        (not= (op-at code 11) 'ldi) nil
+        (not= (op-at code 12) 'ret) nil
+        (not= (i12 1) (i11 1)) nil
+        {:kind :tree-fold
+         :base-add (i7 2)
+         :leaf-val (i11 2)
+         :ret-slot (i10 1)
+         :ret-pc 10
+         :leaf-slot (i12 1)
+         :leaf-pc 12}))))
+
+(defn analyze [d]
+  (def tb (match-tree-build d))
+  (if tb tb (match-tree-fold d)))
+
+(defn gc-version? [plan]
+  (= (plan :kind) :tree-build))
+
+(defn emit-helpers [out id d plan]
+  (if d nil nil)
+  (def s (string id))
+  (if (= (plan :kind) :tree-build)
+    (do
+      (out "static inline __attribute__((always_inline)) Bender nxpr_leaf_" s "(NfCtx *cx, BenderFiber *f, char **ytop) {")
+      (out "  BenderArray *node = bender_native_young_array(f, ytop, 2, sizeof(BenderArray) + 2u * sizeof(Bender));")
+      (out "  if (NF_UNLIKELY(!node)) {")
+      (out "    node = bender_array(2);")
+      (out "    node->data[0] = bender_wrap_nil(); node->data[1] = bender_wrap_nil(); node->count = 2;")
+      (out "    if (NF_UNLIKELY(nf_checkpoint_due(cx))) {")
+      (out "      f->data[f->stacktop++] = bender_wrap_array(node);")
+      (out "      nf_gate(cx);")
+      (out "      f = cx->f;")
+      (out "      return f->data[--f->stacktop];")
+      (out "    }")
+      (out "  } else {")
+      (out "    node->data[0] = bender_wrap_nil(); node->data[1] = bender_wrap_nil(); node->count = 2;")
+      (out "  }")
+      (out "  return bender_wrap_array(node);")
+      (out "}")
+      (out "static Bender nxpr_tree_" s "(NfCtx *cx, BenderFiber *f, char **ytop, int32_t depth) {")
+      (out "  if (depth == 0) return nxpr_leaf_" s "(cx, f, ytop);")
+      (out "  Bender left_v, right_v;")
+      (out "  if (depth == 1) {")
+      (out "    left_v = nxpr_leaf_" s "(cx, f, ytop);")
+      (out "    f = cx->f;")
+      (out "    f->data[f->stacktop++] = left_v;")
+      (out "    right_v = nxpr_leaf_" s "(cx, f, ytop);")
+      (out "    f = cx->f;")
+      (out "    f->data[f->stacktop++] = right_v;")
+      (out "  } else {")
+      (out "    left_v = nxpr_tree_" s "(cx, f, ytop, depth - 1);")
+      (out "    f = cx->f;")
+      (out "    f->data[f->stacktop++] = left_v;")
+      (out "    right_v = nxpr_tree_" s "(cx, f, ytop, depth - 1);")
+      (out "    f = cx->f;")
+      (out "    f->data[f->stacktop++] = right_v;")
+      (out "  }")
+      (out "  BenderArray *node = bender_native_young_array(f, ytop, 2, sizeof(BenderArray) + 2u * sizeof(Bender));")
+      (out "  if (NF_UNLIKELY(!node)) {")
+      (out "    node = bender_array(2);")
+      (out "    node->data[0] = bender_wrap_nil(); node->data[1] = bender_wrap_nil(); node->count = 2;")
+      (out "    left_v = f->data[f->stacktop - 2]; right_v = f->data[f->stacktop - 1];")
+      (out "    Bender nv = bender_wrap_array(node);")
+      (out "    bender_native_array_put_inline(nv, bender_wrap_integer(0), left_v);")
+      (out "    bender_native_array_put_inline(nv, bender_wrap_integer(1), right_v);")
+      (out "    f->stacktop -= 2;")
+      (out "    if (NF_UNLIKELY(nf_checkpoint_due(cx))) {")
+      (out "      f->data[f->stacktop++] = bender_wrap_array(node);")
+      (out "      nf_gate(cx);")
+      (out "      f = cx->f;")
+      (out "      return f->data[--f->stacktop];")
+      (out "    }")
+      (out "    return bender_wrap_array(node);")
+      (out "  }")
+      (out "  node->data[0] = left_v; node->data[1] = right_v; node->count = 2;")
+      (out "  f->stacktop -= 2;")
+      (out "  return bender_wrap_array(node);")
+      (out "}"))
+    (do
+      (def ba (plan :base-add))
+      (def lv (plan :leaf-val))
+      (def bas (string ba))
+      (def lvs (string lv))
+      (if (if (= ba 1) (= lv 1) false)
+        (do
+          (out "static int64_t nxpr_fold_" s "(Bender node, int32_t rem) {")
+          (out "  if (NF_UNLIKELY(rem <= 0 || !bender_checktype(node, BENDER_ARRAY))) return -1;")
+          (out "  BenderArray *a = bender_unwrap_array(node);")
+          (out "  if (NF_UNLIKELY(a->count == 0)) return 1;")
+          (out "  Bender c0 = a->data[0];")
+          (out "  if (!bender_truthy(c0)) return 1;")
+          (out "  if (NF_UNLIKELY(a->count < 2)) return -1;")
+          (out "  int64_t l = nxpr_fold_" s "(c0, rem - 1);")
+          (out "  if (NF_UNLIKELY(l < 0)) return -1;")
+          (out "  int64_t r = nxpr_fold_" s "(a->data[1], rem - 1);")
+          (out "  if (NF_UNLIKELY(r < 0)) return -1;")
+          (out "  return 1 + l + r;")
+          (out "}"))
+        (do
+          (out "static int64_t nxpr_fold_" s "(Bender node, int depth, int *maxd, int64_t *polls) {")
+          (out "  if (NF_UNLIKELY(depth >= 48 || !bender_checktype(node, BENDER_ARRAY))) return -1;")
+          (out "  BenderArray *a = bender_unwrap_array(node);")
+          (out "  if (NF_UNLIKELY(a->count == 0)) { if (depth > *maxd) *maxd = depth; *polls += 1; return (int64_t)" lvs "; }")
+          (out "  Bender c0 = a->data[0];")
+          (out "  if (!bender_truthy(c0)) { if (depth > *maxd) *maxd = depth; *polls += 1; return (int64_t)" lvs "; }")
+          (out "  if (NF_UNLIKELY(a->count < 2)) return -1;")
+          (out "  int64_t l = nxpr_fold_" s "(c0, depth + 1, maxd, polls);")
+          (out "  if (NF_UNLIKELY(l < 0)) return -1;")
+          (out "  int64_t r = nxpr_fold_" s "(a->data[1], depth + 1, maxd, polls);")
+          (out "  if (NF_UNLIKELY(r < 0)) return -1;")
+          (out "  *polls += 5;")
+          (out "  return (int64_t)" bas " + l + r;")
+          (out "}"))))))
+
+(defn- emit-entry-body [out id d plan iep?]
+  (def s (string id))
+  (def slots (string (d :slotcount)))
+  (if (= (plan :kind) :tree-build)
+    (do
+      (def ret-slot (string (plan :ret-slot)))
+      (def ret-pc (string (plan :ret-pc)))
+      (def base-pc (string (plan :base-pc)))
+      (out "  if (cx->okp && *cx->okp && !(cx->profilep && *cx->profilep) && !f->stack_overflowed &&")
+      (out "      bender_checktype(d->constants[0], BENDER_CFUNCTION) && bender_unwrap_cfunction(d->constants[0]) == cx->cf_new_filled &&")
+      (out "      bender_checktype(s[0], BENDER_NUMBER)) {")
+      (out "    double nxprd_ = bender_unwrap_number(s[0]);")
+      (out "    if (nxprd_ >= 0.0 && nxprd_ <= 24.0 && nxprd_ == (double)(int32_t)nxprd_) {")
+      (out "      int32_t nxprdepth_ = (int32_t)nxprd_;")
+      (out "      int32_t nxprpolls_ = (nxprdepth_ == 0) ? 1 : (int32_t)((4LL << nxprdepth_) - 3LL);")
+      (out "      int64_t nxprvmneed_ = (int64_t)f->stacktop + (int64_t)nxprdepth_ * ((int64_t)" slots " + (int64_t)BENDER_FRAME_SIZE) + 4LL;")
+      (out "      int32_t nxprcap_ = f->stacktop + 2 * nxprdepth_ + 4;")
+      (out "      if (nxprvmneed_ <= (int64_t)f->maxstack && nxprcap_ <= f->maxstack &&")
+      (out "          (nxprcap_ <= f->capacity || bender_native_frame_grow(cx, nxprcap_))) {")
+      (out "        f = cx->f; s = f->data + f->frame;")
+      (out "        if (bender_native_poll_room_cached(&cx->poll, nxprpolls_)) {")
+      (out "          bender_native_poll_consume_cached(&cx->poll, nxprpolls_);")
+      (out "          if (NF_UNLIKELY(nf_checkpoint_due(cx))) { nf_gate(cx); f = cx->f; s = f->data + f->frame; }")
+      (out "          Bender nxprres_ = nxpr_tree_" s "(cx, f, cx->ytop, nxprdepth_);")
+      (out "          f = cx->f; s = f->data + f->frame;")
+      (out "          f->stacktop = f->stackstart;")
+      (out "          (void)" base-pc ";")
+      (if iep?
+        (out "          NF_RET_VALUE(nxprres_);")
+        (out "          s[" ret-slot "] = nxprres_; *pc = d->bytecode + " ret-pc "; return BENDER_NATIVE_VM;"))
+      (out "        }")
+      (out "      }")
+      (out "    }")
+      (out "  }"))
+    (do
+      (def ret-slot (string (plan :ret-slot)))
+      (def ret-pc (string (plan :ret-pc)))
+      (def unit-tree? (if (= (plan :base-add) 1) (= (plan :leaf-val) 1) false))
+      (out "  if (cx->okp && *cx->okp && !(cx->profilep && *cx->profilep) && !f->stack_overflowed) {")
+      (if unit-tree?
+        (do
+          (out "    int64_t nxpravail_ = ((int64_t)f->maxstack - (int64_t)f->stacktop - 2LL) / (1LL + (int64_t)BENDER_FRAME_SIZE + (int64_t)" slots ") + 1LL;")
+          (out "    int32_t nxprmaxrem_ = nxpravail_ > 48LL ? 48 : (int32_t)nxpravail_;")
+          (out "    int64_t nxprsum_ = nxpr_fold_" s "(s[0], nxprmaxrem_);")
+          (out "    int64_t nxprpolls_ = nxprsum_ > 0 ? (3LL * nxprsum_ - 2LL) : 0LL;")
+          (out "    if (nxprsum_ > 0 && nxprsum_ <= 9007199254740991LL && nxprpolls_ <= (int64_t)2147483647LL &&")
+          (out "        bender_native_poll_room_cached(&cx->poll, (int32_t)nxprpolls_)) {"))
+        (do
+          (out "    int nxprmaxd_ = 0; int64_t nxprpolls_ = 0;")
+          (out "    int64_t nxprsum_ = nxpr_fold_" s "(s[0], 0, &nxprmaxd_, &nxprpolls_);")
+          (out "    if (nxprsum_ >= 0 && nxprsum_ <= 9007199254740991LL && nxprpolls_ <= (int64_t)2147483647LL &&")
+          (out "        (int64_t)f->stacktop + (int64_t)nxprmaxd_ * (1LL + (int64_t)BENDER_FRAME_SIZE + (int64_t)" slots ") + 2LL <= (int64_t)f->maxstack &&")
+          (out "        bender_native_poll_room_cached(&cx->poll, (int32_t)nxprpolls_)) {")))
+      (out "      bender_native_poll_consume_cached(&cx->poll, (int32_t)nxprpolls_);")
+      (out "      Bender nxprres_ = bender_wrap_number((double)nxprsum_);")
+      (out "      f->stacktop = f->stackstart;")
+      (if iep?
+        (out "      NF_RET_VALUE(nxprres_);")
+        (out "      s[" ret-slot "] = nxprres_; *pc = d->bytecode + " ret-pc "; return BENDER_NATIVE_VM;"))
+      (out "    }")
+      (out "  }"))))
+
+(defn emit-iep [out id d plan]
+  (emit-entry-body out id d plan true))
+
+(defn emit-xep [out id d plan]
+  (out "if (*pc == d->bytecode) {")
+  (emit-entry-body out id d plan false)
+  (out "}"))

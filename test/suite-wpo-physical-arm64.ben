@@ -1,6 +1,7 @@
 # AI-authored plan checks and an actual AArch64/VM differential from repo root:
 # BENDER_MACHINE_BUILD=build build/bender test/suite-wpo-physical-arm64.ben
 # Repeat with BENDER_WPO_MACHINE_ARM64_FAST=1 for the fast hardware path.
+# The raw parallel-copy probe runs with edge scheduling both off and on.
 # The compiled check requires AArch64 macOS/Linux, Clang (CC or clang), and
 # the matching NANBOX64 build's bender.h and libbender.a.
 (import ./helper :prefix "" :exit true)
@@ -137,6 +138,75 @@
 (def copies (emit "copies" copies-plan))
 (assert (= (+ 16 (get-in copies-plan [:allocation :stack-bytes])) (copies :frame-bytes)))
 
+(defn reg [class name] {:kind :register :class class :reg name})
+(defn spill-home [offset] {:kind :stack :class :fp :offset offset})
+(def edge-args [:number :number :boxed :boxed :number :number :number :number])
+(def edge-homes [(reg :fp :d16) (reg :fp :d17) (reg :gp :x9) (reg :gp :x10)
+                 (spill-home 8) (spill-home 0) (reg :fp :d18) (spill-home 16)])
+# Two register swaps and a four-location FP/stack rotation on the same edge.
+# The first stack-to-stack transfer must leave the cycle save intact.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(def edge-sources [1 0 3 2 5 6 7 4])
+(defn edge-move [src dst] {:op :move :from src :to dst})
+(defn parallel-copy [moves]
+  {:op :parallel-copy :parallel moves :moves [] :uses [] :defs []})
+(def edge-cycle
+  (parallel-copy (map (fn [src dst] (edge-move (edge-homes src) dst)) edge-sources edge-homes)))
+(def edge-entry
+  {:op :entry :after (map (fn [i home] {:from {:location [:arg i]} :to home})
+                          (range (length edge-homes)) edge-homes)})
+(defn edge-cfg [& instructions]
+  {:order [0] :blocks [{:instructions instructions}]})
+(defn cycle-assembly [name output]
+  (def cfg (edge-cfg edge-entry edge-cycle {:op :return :before [{:from output}]}))
+  (def frame (+ 32 (* 8 (asm/snapshot-slots cfg))))
+  (asm/emit cfg name edge-args 32 frame {:out [{}]}))
+
+(def edge-env "BENDER_WPO_ARM64_EDGE_MOVES")
+(def selected-edge (os/getenv edge-env))
+(def cycle-cfg (edge-cfg edge-cycle))
+(def chain-cfg
+  (edge-cfg (parallel-copy [(edge-move (edge-homes 0) (edge-homes 5))
+                           (edge-move (assoc (edge-homes 5) :class :gp) (edge-homes 2))])))
+(def fallback-edge
+  (parallel-copy [{:op :unbox-number :from (edge-homes 2) :to (edge-homes 0)}
+                  (edge-move (edge-homes 0) (edge-homes 1))]))
+(def duplicate-edge
+  (parallel-copy [(edge-move (edge-homes 0) (edge-homes 1))
+                  (edge-move (edge-homes 1) (edge-homes 0))
+                  (edge-move (edge-homes 2) (edge-homes 0))]))
+(each fast [nil "1"]
+  (os/setenv fast-env fast)
+  (os/setenv edge-env nil)
+  (def snapshot-copies (emit "copies" copies-plan))
+  (def snapshot-cycle (cycle-assembly "Lcycle" (edge-homes 0)))
+  (os/setenv edge-env "0")
+  (assert (= snapshot-cycle (cycle-assembly "Lcycle" (edge-homes 0))))
+  (assert (= 8 (asm/snapshot-slots cycle-cfg)))
+  (assert-error-value "a frame sized for scheduled cycles cannot take the snapshot fallback"
+                      :machine-arm64-frame
+                      (asm/emit cycle-cfg "Lundersized" [] 32 32 {:out [{}]}))
+  (assert (= 2 (asm/snapshot-slots chain-cfg)))
+  (assert (string/find "str x16, [sp, #32]" snapshot-cycle))
+  (os/setenv edge-env "1")
+  (assert (= snapshot-copies (emit "copies" copies-plan)) "checked conversions keep their snapshot")
+  (assert (= 0 (asm/snapshot-slots cycle-cfg)))
+  (assert (= 0 (asm/snapshot-slots chain-cfg)))
+  (assert (string/find "ldr x9, [sp, #0]\n\tstr d16, [sp, #0]"
+                       (asm/emit chain-cfg "Lchain" [] 16 16 {:out [{}]}))
+          "read an aliased stack slot before overwriting it")
+  (assert (= 2 (asm/snapshot-slots (edge-cfg edge-cycle fallback-edge))))
+  (assert (= 3 (asm/snapshot-slots (edge-cfg edge-cycle duplicate-edge))))
+  (def scheduled-cycle (cycle-assembly "Lcycle" (edge-homes 0)))
+  (assert (string/find "fmov x17, d16\n\tfmov d16, d17\n\tfmov d17, x17" scheduled-cycle))
+  (assert (string/find "mov x17, x9\n\tmov x9, x10\n\tmov x10, x17" scheduled-cycle))
+  (assert (string/find (string "ldr x17, [sp, #8]\n\tldr x16, [sp, #0]\n\tstr x16, [sp, #8]"
+                               "\n\tstr d18, [sp, #0]\n\tldr d18, [sp, #16]\n\tstr x17, [sp, #16]")
+                       scheduled-cycle))
+  (assert (nil? (string/find "[sp, #32]" scheduled-cycle))))
+(os/setenv fast-env selected)
+(os/setenv edge-env selected-edge)
+
 (assert (= leaf (emit "leaf" leaf-plan)))
 (assert (= :machine-arm64-symbol ((arm/emit leaf-plan "bender_ssa_arm64_bad;") :reason)))
 (def foreign (checked (captured-plan constant-source [] nil :sysv-x64)))
@@ -226,6 +296,54 @@
     (os/setenv "BENDER_JIT" "off")
     (os/setenv "BENDER_NATIVE_EXECUTORS" "0")
     (assert (= 0 (os/execute [executable] :p)) "guarded hardware execution matches the VM bitwise"))
+  # Read back each destination through the private ABI, including the full
+  # boxed payloads, signed zero and subnormals. Use the same inputs in both
+  # modes so the probe detects a cycle save overwritten by a spill transfer.
+  (def edge-probe (string scratch "/edge-probe.c"))
+  (def edge-bodies @[])
+  (def edge-checks @[])
+  (each mode ["0" "1"]
+    (os/setenv edge-env mode)
+    (eachp [i home] edge-homes
+      (def name (string "edge_" mode "_" i))
+      (def label (string "L" name))
+      (array/push edge-bodies
+        (string "__asm__(" (string/format "%q" (cycle-assembly label home)) ");\n"
+                "extern Edge " name " __asm__(\"" label "\");\n"))
+      (array/push edge-checks (string "    check(" name ", " (edge-sources i) ");\n"))))
+  (os/setenv edge-env selected-edge)
+  (spit edge-probe
+    (string ``
+#include <assert.h>
+#include <stdint.h>
+#include <string.h>
+
+typedef double Edge(int *, double, double, uint64_t, uint64_t, double, double, double, double);
+static const uint64_t words[] = {
+    UINT64_C(0x8000000000000000), UINT64_C(0x0000000000000001),
+    UINT64_C(0xfff9000000000001), UINT64_C(0xfff8800000000001),
+    UINT64_C(0x3ff123456789abcd), UINT64_C(0x8000000000000001),
+    UINT64_C(0xffefffffffffffff), UINT64_C(0x7ff0000000000000)
+};
+static double as_double(uint64_t word) {
+    double result;
+    memcpy(&result, &word, sizeof result);
+    return result;
+}
+static void check(Edge *edge, unsigned source) {
+    int hit = 0;
+    double result = edge(&hit, as_double(words[0]), as_double(words[1]), words[2], words[3],
+                         as_double(words[4]), as_double(words[5]), as_double(words[6]), as_double(words[7]));
+    uint64_t bits;
+    memcpy(&bits, &result, sizeof bits);
+    assert(hit == 1 && bits == words[source]);
+}
+`` #@edge-bodies "int main(void) {\n" #@edge-checks "    return 0;\n}\n"))
+  (def edge-executable (string scratch "/edge-probe"))
+  (def edge-status (os/execute [#@flags edge-probe "-o" edge-executable] :p))
+  (assert (= 0 edge-status) "link the parallel-copy probe with both scheduling modes")
+  (when (= 0 edge-status)
+    (assert (= 0 (os/execute [edge-executable] :p)) "every edge destination retains its exact 64 bits"))
   (def diagnostic (string scratch "/fast-math.err"))
   (with [err (file/open diagnostic :w)]
     (assert (not= 0 (os/execute [#@flags "-ffast-math" "-fsyntax-only" (first files)] :p {:err err}))))
