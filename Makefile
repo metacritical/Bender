@@ -1121,6 +1121,14 @@ test-loader-compile-gc: $(BENDER_STATIC_LIBRARY) build/bender.h
 		test/c/test-loader-compile-gc.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-loader-compile-gc
 	BENDER_LANES=0 $(RUN) ./build/test-loader-compile-gc
 
+# Run with `make test-bytecode-comparator`; uses the standard C toolchain
+# and an assembler-enabled static runtime. Also covered by `make test`.
+.PHONY: test-bytecode-comparator
+test-bytecode-comparator: $(BENDER_STATIC_LIBRARY) build/bender.h
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG $(LDFLAGS) \
+		test/c/test-bytecode-comparator.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-bytecode-comparator
+	BENDER_LANES=0 $(RUN) ./build/test-bytecode-comparator
+
 # AI-authored locale and snprintf boundary contract (POSIX locale APIs).
 .PHONY: test-number-locale
 test-number-locale: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)
@@ -1727,6 +1735,7 @@ test-run-vm-inline: $(BENDER_TARGET)
 test-parallel-group: test-gc-young-pages test-gc-gen-barrier test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-defensive-runtime test-array-ensure $(TEST_SLOW_LOGS) test-abstract-head-audit test-abstract-discriminator test-record-gc test-record-gc-mutant test-record-native test-record-fast test-arena-trim-accounting test-defensive-runtime test-gc-reentrant test-gc-construct-hash-collect test-tvec test-tvec-nan test-native-poll-v2 $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h $(TEST_PARALLEL_LOGS) $(TEST_EXAMPLE_LOGS) test-lane-stop test-callback-refresh test-array-ensure test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity test-fast-exit test-callable-array test-fiber-pending-marshal test-fiber-stack-tiers test-layout test-run-vm-inline test-no-fixed-tmp test-stage-c0 $(FIBERTEST_FOR_TEST)
 test-parallel-group: test-loader-compile-gc test-linalg-native-fresh test-linalg-native-identity test-native-compiler-parity test-native-leaf-call test-native-nan-order test-native-small-followups test-native-int-ops test-native-strip-calls test-native-tier-a-deopt test-native-call-edges test-native-general-step1 test-native-loop-nests test-native-int-ranges test-native-strip-reach test-aot-same-file-macros $(TEST_SCRIPTS) $(EXAMPLE_SCRIPTS) test-aot-clj
 test-parallel-group: test-feature-headers
+test-parallel-group: test-bytecode-comparator
 
 .PHONY: test-feature-headers
 test-feature-headers:

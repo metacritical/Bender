@@ -1,0 +1,36 @@
+# Discarded lookups can realize a lazy sequence or raise before the next
+# instruction. AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(each [op immediate] [['get false] ['in false] ['geti true] ['inim true]]
+  (def lookup [op 2 0 (if immediate 0 1)])
+  (def f (asm {:arity 2 :bytecode [lookup '(ldi 2 17) '(ret 2)]} :o))
+  (var runs 0)
+  (def ds (lazy-seq (++ runs) [42]))
+  (assert (= 17 (f ds 0)) op)
+  (assert (= 1 runs) op)
+  (assert-error "a discarded lazy lookup still raises"
+                (f (lazy-seq (error :lookup-failed)) 0))
+  (when (not= op 'get)
+    (assert-error "a discarded strict lookup still rejects an unsupported receiver"
+                  (f nil 0))))
+
+(each op '[eqim neqim ltim gtim]
+  (def f (asm {:arity 1 :bytecode [[op 1 0 -7] '(retn)]} :o))
+  (assert (= 1 (length (disasm f :bytecode))) op))
+
+# A checked number suffices even when the other operand has unknown type.
+(def numeric (asm {:arity 2 :bytecode '[(tchck 0 :number) (lt 2 0 1) (lt 3 0 1)
+                                       (push2 2 3) (mkbtp 4) (ret 4)]} :o))
+(assert (= [true true] (numeric 1.5 2.5)))
+(assert (= 1 (length (filter |(= 'lt ($ 0)) (disasm numeric :bytecode)))))
+(def discarded (asm {:arity 2 :bytecode '[(tchck 0 :number) (cmp 2 0 1) (retn)]} :o))
+(assert (= 2 (length (disasm discarded :bytecode))))
+(assert-error "eliminating the comparison must retain the type check" (discarded :wrong 0))
+
+(def pure-constant
+  (asm {:arity 1 :constants [[{:leaf [1]}]]
+        :bytecode '[(ldc 1 0) (cmp 2 0 1) (retn)]} :o))
+(assert (= 1 (length (disasm pure-constant :bytecode))))
+(end-suite)

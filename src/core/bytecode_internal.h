@@ -83,6 +83,31 @@ static inline int bender_bytecode_overloadable(uint32_t op) {
     }
 }
 
+typedef enum {
+    BYTECODE_NOT_COMPARISON,
+    BYTECODE_COMPARE_SLOTS,
+    BYTECODE_COMPARE_IMMEDIATE
+} BytecodeComparison;
+
+/* An immediate comparison has a numeric RHS, so it cannot reach a compare
+ * hook regardless of the LHS. AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static inline BytecodeComparison bender_bytecode_comparison(uint32_t op) {
+    switch (op) {
+        case JOP_COMPARE:
+        case JOP_EQUALS: case JOP_NOT_EQUALS:
+        case JOP_LESS_THAN: case JOP_LESS_THAN_EQUAL:
+        case JOP_GREATER_THAN: case JOP_GREATER_THAN_EQUAL:
+            return BYTECODE_COMPARE_SLOTS;
+        case JOP_EQUALS_IMMEDIATE: case JOP_NOT_EQUALS_IMMEDIATE:
+        case JOP_LESS_THAN_IMMEDIATE: case JOP_GREATER_THAN_IMMEDIATE:
+            return BYTECODE_COMPARE_IMMEDIATE;
+        default:
+            return BYTECODE_NOT_COMPARISON;
+    }
+}
+
+int bender_bytecode_comparison_has_pure_operand(const BenderFuncDef *def, int32_t start, int32_t pc);
+
 /* Optimizer passes (extern since before the split; declared here for the
  * driver in bytecode_optimize.c). */
 void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *blocks, int32_t n_blocks);
