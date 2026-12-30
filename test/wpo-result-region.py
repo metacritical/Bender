@@ -37,17 +37,21 @@ def qualify(work):
         return r
 
     oracle = {case: run(cli, "--no-jit", SOURCE, case, BENDER_NATIVE_EXECUTORS="0") for case in CASES}
-    for mode in ("off", "on", "signed"):
+    for mode in ("off", "on", "signed", "exact"):
+        use_signed = mode in ("signed", "exact")
         image = work / mode
         run(cli, "--aot", SOURCE, "--native", "--no-auto-pgo", "--no-jit", "-o", image,
             "--ldflags", "-DBENDER_WPO_UNBOXED_PROBE",
             BENDER_WPO_RESULT_REGIONS=str(int(mode != "off")),
-            BENDER_WPO_UNBOXED_LENGTH_I32=str(int(mode == "signed")))
+            BENDER_WPO_I32_EXACT=str(int(mode == "exact")),
+            BENDER_WPO_UNBOXED_LENGTH_I32=str(int(use_signed)))
         code = (work / f"{mode}-native/native.c").read_bytes()
         sites = code.count(b"/* WPO typed result region */")
         if sites != (0 if mode == "off" else 3):
             raise ValueError(f"{mode}: unexpected region count {sites}")
-        if code.count(b"/* WPO checked i32 array write */") != int(mode == "signed"):
+        if code.count(b"/* WPO exact i32 FP status */") != int(mode == "exact"):
+            raise ValueError(f"{mode}: unexpected FP snapshot policy")
+        if code.count(b"/* WPO checked i32 array write */") != int(use_signed):
             raise ValueError(f"{mode}: unexpected signed write selection")
         for force in (False, True):
             for case, recoveries in CASES.items():
@@ -58,7 +62,7 @@ def qualify(work):
                 entries = 2 if case == "predicate" else 1
                 counts = [] if mode == "off" else [(0, 0) if force else (entries, recoveries)]
                 writes = [] if force or case in ("predicate", "numeric") else [1]
-                signed = writes if mode == "signed" else []
+                signed = writes if use_signed else []
                 if ([tuple(map(int, pair)) for pair in PROBE.findall(r.stderr)] != counts
                         or list(map(int, WRITE.findall(r.stderr))) != writes
                         or list(map(int, SIGNED.findall(r.stderr))) != signed):

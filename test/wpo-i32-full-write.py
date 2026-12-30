@@ -60,7 +60,7 @@ CASES = {
 }
 
 
-def evidence(generated, enabled, shared, bounds):
+def evidence(generated, enabled, shared, bounds, exact):
     native = (generated / "native.c").read_bytes()
     names = {name: ident for ident, name in
              (line.split(" ", 1) for line in
@@ -82,6 +82,9 @@ def evidence(generated, enabled, shared, bounds):
         body, end, _ = body.partition(b"static const BenderNativeCode " + symbol + b"_code =")
         if not start or not end or body.count(CHECKED) != 1:
             raise RuntimeError(f"{generated.name}/{caller}: missing checked signed call")
+        for snapshot in (b"fegetenv(&saved)", b"fesetenv(&saved)"):
+            if body.count(snapshot) != int(not exact):
+                raise RuntimeError(f"{generated.name}/{caller}: wrong FP snapshot policy")
         if caller == DIRECT_CALLER and body.count(SHARED) != 1:
             raise RuntimeError(f"{generated.name}/{caller}: missing shared array call")
 
@@ -158,7 +161,7 @@ def qualify(work):
             BENDER_WPO_I32_BOUNDS=str(int(bounds)),
             BENDER_WPO_I32_EXACT=str(int(exact)),
             BENDER_WPO_PGO=str(int(shared)), BENDER_WPO_GLOBAL_ARRAYS=str(int(shared)))
-        names = evidence(generated, enabled, shared, bounds)
+        names = evidence(generated, enabled, shared, bounds, exact)
         native = (generated / "native.c").read_bytes()
         if native.count(b"/* WPO exact i32 FP status */") != (native.count(CHECKED) if exact else 0):
             raise RuntimeError(f"{label}: wrong FP rollback policy")

@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 #endif
 #include <bender.h>
+#include <bender-native-gc-gate.h>
 #include "state.h"
 #include "fiber.h"
 #include <assert.h>
@@ -51,6 +52,7 @@ typedef struct {
     int debit;
     int replay_flags;
     int downward;
+    int gc_due;
     ArrayRelation relation;
 } Case;
 
@@ -166,7 +168,12 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
     use_thread_stack(fiber);
     assert(!bender_vm.fiber);
     bender_vm.fiber = fiber;
-    assert(bender_native_branch_room(fiber));
+    if (test->gc_due)
+        bender_vm.next_collection = bender_vm.gc_interval +
+                                    bender_vm.gc_major_live_blocks * BENDER_FULL_SCALE;
+    const size_t pressure = bender_vm.next_collection;
+    assert(!!bender_native_gc_due() == test->gc_due);
+    assert(!!bender_native_branch_room(fiber) == !test->gc_due);
     const int32_t quantum = bender_vm.quantum, remaining = bender_vm.quantum_remaining;
     bender_vm.quantum = 1;
     bender_vm.quantum_remaining = test->budget;
@@ -191,8 +198,8 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
      * AI-authored by OpenAI GPT-6.3 Astra. */
     assert(!final_poll_calls);
 #elif defined(WPO_TEST_FULL_WRITE)
-    assert(final_poll_calls == !reference);
-    if (!reference) {
+    assert(final_poll_calls == (!reference && !test->gc_due));
+    if (!reference && !test->gc_due) {
         assert(final_poll_ticks == CALL_POLLS);
         assert(final_poll_room == hit);
     }
@@ -200,6 +207,7 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
     assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
     assert(fegetround() == rounding);
     assert(bender_vm.quantum == 1);
+    assert(bender_vm.next_collection == pressure);
     assert(bender_vm.quantum_remaining == test->budget - (hit ? test->debit : 0));
     assert(pc == caller->bytecode + call_pc + hit && frame->pc == caller->bytecode + call_pc);
     assert(fiber->frame == frame_index && bender_fiber_frame(fiber) == frame);
@@ -270,6 +278,8 @@ int main(int argc, char **argv) {
          .input = {4, -11}, .final = {4, 1}, .budget = CALL_POLLS + 1, .debit = CALL_POLLS},
         {.name = "shared full overwrite is one poll short after staging PUTI",
          .input = {4, -11}, .final = {4, 1}, .budget = CALL_POLLS},
+        {.name = "due collection refuses before speculative writes",
+         .input = {4, -11}, .final = {4, 1}, .budget = CALL_POLLS + 1, .gc_due = 1},
 #else
         {.name = "accepted with a post-write read through an array phi",
          .input = {1, 4}, .final = {2, 3}, .delta = 1,
