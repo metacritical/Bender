@@ -268,9 +268,11 @@
                                    " proof=unguarded-slot-ssa:" (detail note)))))))
     (unless refused
       (when (= "1" (os/getenv "BENDER_WPO_GLOBAL_ARRAYS"))
-        (when (some backward? (d :bytecode))
-          (when (some (fn [ins] (has-value? '[put call1 calli get in] (ins 0))) (d :bytecode))
-            (publish (fn [] (shared-text id info))))))
+        # Acyclic helpers and immediate-key operations also receive shared
+        # storage plans. AI-authored by OpenAI GPT-6.3 Astra.
+        (when (some (fn [ins] (has-value? '[put puti call1 calli get geti in inim] (ins 0)))
+                    (d :bytecode))
+          (publish (fn [] (shared-text id info)))))
       (when (some (fn [ins] (= 'len (ins 0))) (d :bytecode))
         (when (some backward? (d :bytecode))
           (publish (fn [] (loop-text id info))))))
