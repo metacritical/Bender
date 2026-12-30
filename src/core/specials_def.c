@@ -374,6 +374,10 @@ static BenderSlot benderc_bind_pair(BenderCompiler *c, BenderFopts opts, SlotHea
                                     int (*leaf)(BenderCompiler *, const uint8_t *, BenderSlot, BenderTable *),
                                     BenderTable *attr, int32_t extra_flags, int indexed_binding) {
     if (c->ssa_sink && indexed_binding) {
+        /* Expanding an initializer can mutate a shared pattern, including
+         * a nested leaf with no names. Recheck the actual pending pair
+         * before emitting any of its lookups. AI-authored by OpenAI GPT-6.3 Astra. */
+        benderc_ssa_check_binding_pattern(c, pair.lhs);
         /* The literal fast path compiles every selected RHS before any leaf
          * names its slot. Check the version at consumption, not compilation.
          * AI-authored by OpenAI GPT-6.2 Sol Fast. */
@@ -414,6 +418,11 @@ BENDERC_PRIVATE BenderSlot benderc_var(BenderFopts opts, int32_t argn, const Ben
     }
     if (c->ssa_sink) {
         if (c->scope->flags & BENDER_SCOPE_TOP) benderc_ssa_refuse(c, "special-form");
+        /* A var initializer can write an enclosing assignment's hinted
+         * destination before a suspending getter. The ordinary SSA move
+         * would appear after that getter. AI-authored by OpenAI GPT-6.3 Astra. */
+        else if ((opts.flags & BENDER_FOPTS_HINT) && !bender_checktype(argv[0], BENDER_SYMBOL))
+            benderc_ssa_refuse(c, "destructuring-hint");
         else benderc_ssa_check_binding_pattern(c, argv[0]);
     }
     check_metadata_lint(c, attr_table);

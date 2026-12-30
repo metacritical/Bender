@@ -178,6 +178,34 @@
 (assert (= 7 ((refused '(fn [xs] (def [{:keys [x] :or {x 7}}] xs) x) :destructuring) @[@{}])))
 (assert (= 4 ((refused '(fn [[x]] x) :binding-initializer) [4])))
 
+# A shared array pattern can change during macro expansion. The new
+# dictionary lookup throws even when it binds no names. The separate
+# assignment case exposes its destination before a getter can yield.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn changing-pattern [capture?]
+  (def pattern @['x])
+  (def env (make-env))
+  (def batch @[])
+  (put env 'change-pattern @{:macro true :value (fn [] (put pattern 0 '{:key []}) 'receiver)})
+  (when capture? (put env :wpo-ssa batch))
+  (def form (tuple 'fn '[n] '(def receiver [(+ n 1) 4])
+                   (tuple 'def pattern '(change-pattern)) :done))
+  (def thunk (compile form env))
+  (assert (function? thunk) (describe thunk))
+  (when capture?
+    (def graph (find |(= [0] ($ :path)) batch))
+    (assert (= :destructuring (graph :refusal)))
+    (assert (nil? (graph :values))))
+  (assert-error "the new lookup remains visible" ((thunk) 2))
+  (bytecode (disasm thunk)))
+(assert (deep= (changing-pattern false) (changing-pattern true)))
+(def assign (refused '(fn [receiver] (var x nil) (set x (var [field] receiver)) x)
+                     :destructuring-hint))
+(def delayed (lazy-seq/new (fn [_] (yield :reading) 42)))
+(def assigning (fiber/new (fn [] (assign delayed)) :ye))
+(assert (= :reading (resume assigning)))
+(assert (= delayed (resume assigning)))
+
 # Compile the original benchmark definition in its normal root environment.
 # Inspect eachp's split initializer and the exact saturated optional call.
 (def canonical (string (module/expand-path "../bench/benchmarksgame/k-nucleotide.ben" ":cur:/:all:")))
