@@ -1,0 +1,191 @@
+# AI-authored fixture for guarded cyclic array LEN call sites.
+
+(defn sum-in [items]
+  (def n (length items))
+  (var i 0)
+  (var total 0)
+  (while (< i n)
+    (+= total (in items i))
+    (++ i))
+  total)
+
+(defn last-quotient [items numerator]
+  (def n (length items))
+  (var i 0)
+  (var value 0)
+  (while (> n i)
+    (set value (/ numerator (get items i)))
+    (++ i))
+  value)
+
+(defn swap-phi [items a b]
+  (var n (length items))
+  (var left a)
+  (var right b)
+  (while (> n 0)
+    (def old-left left)
+    (set left right)
+    (set right old-left)
+    (-- n))
+  (- left right))
+
+(defn two-loops [items count]
+  (var n (length items))
+  (var i 0)
+  (while (< i n) (++ i))
+  (def start (- 0 count))
+  (var j start)
+  (while (< j 0) (++ j))
+  (+ i (- j start)))
+
+(defn lookup-prefix [bound items start seed]
+  (def n (length bound))
+  (var i start)
+  (var total seed)
+  (while (< i n)
+    (+= total (get items i))
+    (++ i))
+  total)
+
+(defn writes-array [items]
+  (var i (length items))
+  (while (> i 0)
+    (-- i)
+    (put items i i))
+  i)
+
+(defn has-call [items f]
+  (var i (length items))
+  (while (> i 0)
+    (f i)
+    (-- i))
+  i)
+
+(defn has-pool [items]
+  (var i (length items))
+  (var result 0)
+  (while (> i 0)
+    (+= result 0.5)
+    (-- i))
+  result)
+
+(defn two-lengths [items other]
+  (var i (length items))
+  (def n (length other))
+  (while (< i n) (++ i))
+  i)
+
+(defn too-wide [items a b c d]
+  (var i (length items))
+  (while (> i 0) (-- i))
+  (+ i a b c d))
+
+# Use non-tail calls with an immediately following return, so the direct
+# harness can enter the generated executor at the original CALL or CALL1.
+(defn sum-caller [items] (def result (sum-in items)) result)
+(defn quotient-caller [items numerator] (def result (last-quotient items numerator)) result)
+(defn swap-caller [items a b] (def result (swap-phi items a b)) result)
+(defn two-loops-caller [items count] (def result (two-loops items count)) result)
+(defn lookup-caller [bound items start seed] (def result (lookup-prefix bound items start seed)) result)
+(defn store-caller [items] (def result (writes-array items)) result)
+(defn call-caller [items f] (def result (has-call items f)) result)
+(defn pool-caller [items] (def result (has-pool items)) result)
+(defn two-lengths-caller [items other] (def result (two-lengths items other)) result)
+(defn wide-caller [items a b c d] (def result (too-wide items a b c d)) result)
+
+(defn observe-error [tag thunk]
+  (def f (fiber/new thunk :e))
+  (def value (resume f))
+  (assert (= :error (fiber/status f)))
+  (printf "%s %q %q" tag value (map |[($ :name) ($ :pc)] (debug/stack f))))
+
+(defn ones [n] (array/new-filled n 1))
+
+(def selected (get (dyn :args) 1))
+# A cold call can need the VM to grow the stack. Warm the original call
+# frames with tuples, which cannot increment the guarded array counters.
+(when selected
+  (sum-caller [])
+  (quotient-caller [] 1)
+  (swap-caller [] 2 9)
+  (two-loops-caller [] 0)
+  (lookup-caller [] [] 0 0))
+
+(case selected
+  "sum"
+  (do
+    (assert (= 0 (sum-caller @[])))
+    (assert (= 6.5 (sum-caller @[1 2.5 3])))
+    (print "empty and fractional-valued reductions"))
+
+  "swap"
+  (do
+    (assert (= -7 (swap-caller @[] 2 9)))
+    (assert (= 7 (swap-caller @[nil] 2 9)))
+    (assert (= -7 (swap-caller @[nil nil] 2 9)))
+    (print "zero, one and two simultaneous phi swaps"))
+
+  "128"
+  (do (assert (= 128 (sum-caller (ones 128)))) (print "128 taken edges"))
+
+  "129"
+  (do (assert (= 129 (sum-caller (ones 129)))) (print "129 taken edges"))
+
+  "total-128"
+  (do (assert (= 128 (two-loops-caller (ones 64) 64))) (print "128 edges across two loops"))
+
+  "total-129"
+  (do (assert (= 129 (two-loops-caller (ones 64) 65))) (print "129 edges across two loops"))
+
+  "get"
+  (do
+    (assert (= 8 (lookup-caller @[nil nil] @[4 7] 1 1)))
+    (assert (= 13 (lookup-caller @[nil nil] @[4 7] -0.0 2)))
+    (print "get and negative-zero index"))
+
+  "signed-zero"
+  (do
+    (def value (quotient-caller @[-1] 0))
+    (assert (= (- math/inf) (/ 1 value)))
+    (print "negative-zero result"))
+
+  "late-read"
+  (do
+    (observe-error "late nonnumeric in" (fn [] (sum-caller @[1 2 :bad])))
+    (observe-error "late get out of bounds" (fn [] (lookup-caller (ones 3) @[1 2] 0 0)))
+    (observe-error "fractional index" (fn [] (lookup-caller (ones 2) @[4 7] 0.5 0)))
+    (observe-error "negative index" (fn [] (lookup-caller (ones 2) @[4 7] -1 0)))
+    (print "failed array reads replayed"))
+
+  "nonfinite"
+  (do
+    (assert (= math/inf (sum-caller @[1 2 math/inf])))
+    (assert (= (- math/inf) (quotient-caller @[3 -0.0] 1)))
+    (print "nonfinite element and late signed-zero divisor replayed"))
+
+  "nonarray"
+  (do
+    (assert (= 6 (sum-caller [1 2 3])))
+    (def typed (tvec/new :u8 2))
+    (put typed 0 4)
+    (put typed 1 5)
+    (assert (= 9 (sum-caller typed)))
+    (assert (= 5 (lookup-caller @[nil] [5] 0 0)))
+    (print "tuple and typed vector replayed"))
+
+  "unsupported"
+  (do
+    (def items @[7 8 9])
+    (assert (= 0 (store-caller items)))
+    (assert (deep= items @[0 1 2]))
+    (var total 0)
+    (assert (= 0 (call-caller items (fn [x] (+= total x)))))
+    (assert (= 6 total))
+    (assert (= 1.5 (pool-caller items)))
+    (assert (= 3 (two-lengths-caller @[0] items)))
+    (assert (= 10 (wide-caller items 1 2 3 4)))
+    (print "store, call, pool constant, multiple lengths and arity five replayed"))
+
+  # The direct harness obtains the original functions by evaluating this same
+  # compilation unit. In an ordinary invocation this case is never selected.
+  [sum-caller sum-in quotient-caller last-quotient two-loops-caller two-loops])
