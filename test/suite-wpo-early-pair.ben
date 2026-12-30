@@ -149,9 +149,12 @@
 (assert (get-in observed-solution [:values [[0 0] 0] :unknown-alias?]) "escape finds unmodeled arguments")
 (assert (= 3 ((observed-thunk) (fn [] nil))) "ordinary VM still runs the direct call")
 
-(def [dynamic-thunk dynamic-batch]
-  (stays '(fn [i] (get [(+ 1 2) 4] i)) "unknown index is outside the capture subset"))
-(assert (= :call (get-in dynamic-batch [1 :refusal])) "dynamic get is refused by capture")
+(def [dynamic-thunk dynamic-batch dynamic-solution]
+  (stays '(fn [i] (get [(+ 1 2) 4] i)) "unknown index cannot eliminate the pair"))
+(assert (nil? (get-in dynamic-batch [1 :refusal])))
+(assert (empty? (sites (dynamic-batch 1) :pair-get)))
+(assert (= 1 (length (sites (dynamic-batch 1) :call))))
+(assert (has-value? (get-in dynamic-solution [:effects [0]]) :unknown))
 (assert (= [3 nil] [((dynamic-thunk) 0) ((dynamic-thunk) 2)]) "uncertain get keeps VM semantics")
 (def [out-of-bounds]
   (stays '(fn [] (in [(+ 1 2) 4] 2)) "out-of-bounds in cannot be treated as projection"))

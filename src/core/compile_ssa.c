@@ -355,16 +355,9 @@ BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, cons
     return benderc_ssa_emit(c, (SsaValue){.op = op, .type = type, .operands.args = {lhs, rhs}});
 }
 
-BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
+static int32_t ssa_record_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal || !callee.ssa_value) return 0;
-    if (callee.flags & BENDER_SLOT_CONSTANT) {
-        if (!bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
-        BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
-        if (def->min_arity != def->max_arity ||
-                (def->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_STRUCTARG |
-                               BENDER_FUNCDEF_FLAG_NAMEDARGS))) return 0;
-    }
     int32_t count = bender_v_count(args);
     if (count > SSA_MAX_CALL_ARGUMENTS) {
         benderc_ssa_refuse(c, "call-operand-budget");
@@ -382,6 +375,47 @@ BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, c
         for (int32_t i = 0; i < count; i++) bender_v_push(fn->call_operands, args[i].ssa_value);
     }
     return handle;
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
+    if (callee.flags & BENDER_SLOT_CONSTANT) {
+        if (!bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
+        BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
+        if (def->min_arity != def->max_arity ||
+                (def->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_STRUCTARG |
+                               BENDER_FUNCDEF_FLAG_NAMEDARGS))) return 0;
+    }
+    return ssa_record_call(c, callee, args);
+}
+
+/* AI-authored: preserve the original operation and operands as an opaque
+ * call, even for a discarded store. The optimizer tag alone cannot prove
+ * that the resolved function agrees with the emitted opcode. For GET/IN,
+ * admit only the two-argument form with the boot nil-default body. Never
+ * use this exception to infer a private ABI for optional-argument calls. */
+BENDERC_PRIVATE int32_t benderc_ssa_indexed_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
+    if (!(callee.flags & BENDER_SLOT_CONSTANT) || !bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
+    const BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
+    uint32_t tag = def->flags & BENDER_FUNCDEF_FLAG_TAG;
+    if (def->flags != (tag | BENDER_FUNCDEF_FLAG_HASNAME) || def->arity != 3 ||
+            def->max_arity != 3 || def->constants_length || def->environments_length ||
+            def->defs_length || def->named_args_count || def->native_code || !def->bytecode) return 0;
+    const uint32_t *code = def->bytecode;
+    if (tag == BENDER_FUN_PUT) {
+        if (bender_v_count(args) != 3 || def->min_arity != 3 || def->slotcount != 3 ||
+                def->bytecode_length != 2 || code[0] != (JOP_PUT | (1u << 16) | (2u << 24)) ||
+                code[1] != JOP_RETURN) return 0;
+    } else {
+        if (tag != BENDER_FUN_GET && tag != BENDER_FUN_IN) return 0;
+        uint32_t op = tag == BENDER_FUN_GET ? JOP_GET : JOP_IN;
+        if (bender_v_count(args) != 2 || def->min_arity != 2 || def->slotcount != 4 ||
+                def->bytecode_length != 6 || code[0] != (op | (1u << 24)) ||
+                code[1] != (JOP_LOAD_NIL | (3u << 8)) ||
+                code[2] != (JOP_EQUALS | (3u << 8) | (3u << 24)) ||
+                code[3] != (JOP_JUMP_IF | (3u << 8) | (2u << 16)) ||
+                code[4] != JOP_RETURN || code[5] != (JOP_RETURN | (2u << 8))) return 0;
+    }
+    return ssa_record_call(c, callee, args);
 }
 
 BENDERC_PRIVATE int32_t benderc_ssa_closure(BenderCompiler *c, int32_t child) {
