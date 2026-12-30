@@ -2814,6 +2814,10 @@ test-cheatsheet: $(BENDER_TARGET)
 
 docs-legacy: build/doc.html
 
+.PHONY: test-spec-permutation-parity
+test-spec-permutation-parity: all
+	python3 test/spec-permutation-parity.py
+
 test-bender-doc: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) test/suite-bender-doc.ben
 

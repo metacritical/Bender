@@ -285,6 +285,27 @@
       (buffer/push-uint32 out :le (length bytes))
       (buffer/push-string out bytes))))
 
+(defn permutations
+  ```
+  Return replayable fixtures for every distinct Spec-valid ordering of zero
+  to eight scalar arguments. Supply a tuple or array and a :contract-id.
+  Order follows input positions; equality uses encoded fixture bytes.
+  ```
+  [args xs &named contract-id]
+  (assert (contract-id? contract-id) "provide a nonempty :contract-id")
+  (assert (and (or (tuple? xs) (array? xs)) (<= (length xs) 8))
+    "expected up to eight scalar arguments")
+  (def arity (s/argument-count args))
+  (assert (= arity (length xs)) "permutation arity does not match argument Spec")
+  (def inputs (tuple/slice xs))
+  (defn wire-key [x]
+    (assert (scalar? x) "expected scalar permutation arguments")
+    (def buf @"")
+    (write-scalar buf x)
+    (string buf))
+  (def rows (fixtures-data/permute inputs (map wire-key inputs) |(s/valid? args $)))
+  (validate-fixtures {:version 1 :contract-id contract-id :arity arity :seed 0 :rows rows}))
+
 (defn export-fixtures
   "Serialize fixture data to a binary string. The format contains no code or references."
   [cases]

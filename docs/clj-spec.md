@@ -171,6 +171,45 @@ callback captures its target and keeps the weak registry key alive.
   cat to 64 levels and 4,096 expanded nodes and reference steps. Repeated
   references count each time, even when the branch consumes no arguments.
 
+### Argument permutations
+
+The AI-authored `t/permutations` checks every distinct ordering of a
+supplied tuple or array against a fixed argument Spec. This is useful for
+finding an order-sensitive bug when the same values occupy different slots.
+
+```bender
+(import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+(def args-spec (s/tuple int? int? int?))
+(def cases (t/permutations args-spec [1 2 1] :contract-id :sum/v1))
+(assert (= '([1 2 1] [1 1 2] [2 1 1]) (cases :rows)))
+(defn sum3 [a b c] (+ a b c))
+(assert ((t/replay sum3 args-spec cases :contract-id :sum/v1 :reference +) :pass?))
+```
+
+Supply zero to eight scalar arguments (at most 40,320 orderings).
+The generator tries positions in input order and distinguishes values by
+their fixture bytes, including positive and negative zero. It keeps only
+Spec-valid rows, so the input itself may be in the wrong order. An empty
+result yields `:no-accepted-tests` at replay. Preconditions apply at replay.
+Set `:shrink-budget 0` to keep a failure within the original permutations.
+The fixture seed is always zero. `t/verify` with `:cases` reports `:tested`
+on success: the rows cover orderings of these inputs only.
+
+To exercise the same saved fixture in source, native AOT and WPO builds,
+use Python 3 and a supported native C toolchain from a clean checkout:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+build/bender -v
+BENDER_NO_PROFILE=1 build/bender test/suite-spec-permutations.ben
+make NATIVE_EXECUTORS=1 test-spec-permutation-parity
+```
+
+The parity test checks all six outputs against a common expected sequence.
+Compiled executables can use VM fallback.
+
 ### Typed vector fixtures
 
 The AI-authored fixture generator samples `s/tvec` fields of kind `:s32`,

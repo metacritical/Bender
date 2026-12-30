@@ -40,3 +40,32 @@
 
 (defn version [rows]
   (if (some |(some struct? $) rows) 2 1))
+
+(defn permute [xs wire-keys accept?]
+  # Try positions in source order. Identical wire values must be consumed
+  # left to right, so repeated inputs never produce duplicate rows.
+  (def n (length xs))
+  (assert (<= n 8) "permutations support at most eight arguments")
+  (def previous @[])
+  (def last-index @{})
+  (each wire-key wire-keys
+    (array/push previous (last-index wire-key))
+    (put last-index wire-key (- (length previous) 1)))
+  (def used (array/new-filled n false))
+  (def prefix @[])
+  (def rows @[])
+  (defn visit []
+    (if (= n (length prefix))
+      (do
+        (def row (tuple/brackets (splice prefix)))
+        (when (accept? row) (array/push rows row)))
+      (for i 0 n
+        (def prior (in previous i))
+        (when (and (not (in used i)) (or (nil? prior) (in used prior)))
+          (put used i true)
+          (array/push prefix (in xs i))
+          (visit)
+          (array/pop prefix)
+          (put used i false)))))
+  (visit)
+  (tuple/slice rows))
