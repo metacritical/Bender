@@ -160,6 +160,7 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
   (when cyclic (out "  /* WPO mixed SSA length loop */"))
   (unless cyclic (when transactional (out "  /* WPO shared array acyclic */")))
   (when result-arg (out "  /* WPO shared array result */"))
+  (when (site :pool) (out "  /* WPO shared numeric pool */"))
   (when writable
     (out "  /* WPO mixed SSA length write */")
     (when (site :integer) (out "  /* WPO checked i32 array write */"))
@@ -178,6 +179,7 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
     (out "    fenv_t saved;")
     (out "    if (fegetenv(&saved) == 0) {"))
   (out "      if (" (site :fn) "(" (string/join inputs ", ")
+       (if (site :pool) ", bender_unwrap_function(nxcallee_)->def->constants" "")
        (if writable ", &nxpc_" "")
        (if transactional ", &nx_ls_polls" "") (if result-arg "" ", &result") ")"
        (if writable "" (string " && bender_native_poll_room(" polls ")")) ") {")

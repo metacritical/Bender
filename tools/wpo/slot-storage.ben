@@ -40,7 +40,14 @@
                 :storage-shape)
   (each pool [:environments :defs :constants]
     (def contents (d pool))
-    (decode/check (or (nil? contents) (and (plain-indexed? contents) (empty? contents)))
+    # Shared helpers load the live pool after descriptor validation. The
+    # legacy leaf and loop contracts remain pool-free.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    (decode/check (or (nil? contents)
+                      (and (plain-indexed? contents)
+                           (if (and indexed (= pool :constants))
+                             (and (<= (length contents) 48) (all number? contents))
+                             (empty? contents))))
                   :storage-pool))
   # Validate leaf types before the shared decoder reads or compares them.
   (each word words
@@ -194,7 +201,8 @@
     (fn [pc row]
       (def op (row :op))
       (def mode (get comparisons op (array-ops op)))
-      (def allowed (cond (other-ops op) true (arithmetic-ops op) true
+       (def allowed (cond (other-ops op) true (arithmetic-ops op) true
+                          (= op 'ldc) indexed
                          (= :indexed mode) indexed
                          (= :indexed-write mode) (if indexed writable)
                          (= :write mode) (if (= op 'put) writable (if indexed true writable))
@@ -368,7 +376,8 @@
   (check-loop-types d graph flow guards storage (if indexed true writable) result-arg)
   (def selected {:guards guards :storage storage :rows (graph :rows) :flow flow
                  :count lengths :arithmetic true})
-  (if indexed (assoc selected :loop cyclic :result-arg result-arg)
+  (if indexed (assoc selected :loop cyclic :result-arg result-arg
+                              :pool (some (fn [row] (= 'ldc (row :op))) (graph :rows)))
     (if write-arg (assoc selected :write-arg write-arg) selected)))
 
 # An explicit length read is unnecessary when each indexed operation

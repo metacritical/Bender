@@ -133,6 +133,22 @@
 (assert (= :array-no-capture ((shared/explain nil write-code true) :reason)))
 (assert (= :i32 ((shared/explain writer write-code true) :width)))
 (assert (= :binary64 ((shared/explain reader read-code true) :width)))
+# LDC's unsigned pool offset is validated against both original words
+# and the live pool shape. AI-authored by OpenAI GPT-6.3 Astra.
+(each literal [0.01 -0.0 65000]
+  (def [graph code] (capture ~(fn [a x] (put a 0 (+ x ,literal)) a)))
+  (assert (= 'ldc (get-in code [:bytecode 0 0])))
+  (assert (nil? (slots/plan-write code)))
+  (each signed [false true]
+    (def plan (shared/select graph code signed))
+    (assert (true? (plan :pool)))
+    (assert (nil? (plan :integer)))
+    (assert (= :number (get-in plan [:storage (get-in plan [:flow :uses 1 1 :value])])))
+    (each bad [[] ["0.01"] [nil] [true] [print] (array/new-filled 49 0)]
+      (assert (nil? (shared/select graph (assoc code :constants bad) signed))))
+    (def unrelated (array #@(code :bytecode-words)))
+    (put unrelated 0 (+ 65536 (unrelated 0)))
+    (assert (nil? (shared/select graph (assoc code :bytecode-words unrelated) signed)))))
 # Both possible results have guarded array width. Match the result
 # independently of the destination, even on a forward edge or across
 # a loop. AI-authored by OpenAI GPT-6.3 Astra.
