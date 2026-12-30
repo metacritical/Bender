@@ -184,7 +184,7 @@
       (def numbers (proof/prove paths functions targets (boundaries :entries) basis spend))
       (when variant (need (numbers [(variant 0) :result]) :global-storage-variant-result))
       (proof/audit-effects paths functions (boundaries :entries) numbers spend)
-      (def base (storage-cut/select paths functions targets boundaries numbers opts spend))
+      (def base (storage-cut/select paths functions targets boundaries numbers opts spend basis))
       (def flags (switches))
       # The optional proof and cut share separate fuel. A refusal keeps the
       # original cut; the switch marker stays outside the profile basis.
@@ -194,7 +194,7 @@
       (defn local-cut [local budget]
         {:local local
          :cut (if (empty? (local :values)) base
-                (storage-cut/select paths functions targets boundaries numbers opts budget local))})
+                 (storage-cut/select paths functions targets boundaries numbers opts budget basis local))})
       (def segments
         (when local?
           (optional (fn []
@@ -270,7 +270,10 @@
 
    :storage maps paths to per-value storage tuples. :signatures maps paths
    to :args (in ABI order), :result, :open? and :opaque?. :targets names
-   verified calls even when their interface is boxed. :choices maps
+   verified calls even when their interface is boxed. :dispatch maps each
+   call to :private, :boxed-target, :builtin or :generic and its operands.
+   Only private edges share the parameter and result storage choices.
+   :choices maps
    selectable [path id] or [path :result] to its chosen storage. In ties
    the directed cut favors binary64 among eligible choices.
 

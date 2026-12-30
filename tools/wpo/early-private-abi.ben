@@ -3,6 +3,7 @@
 # This module shares the image compiler's gensym counter with its two owners.
 (import ./early-machine-contract :as contract)
 (import ./early-verify :as verifier)
+(import ./early-call-dispatch :as dispatch)
 
 (def- need contract/need)
 (def- natural? contract/natural?)
@@ -143,7 +144,7 @@
         (when (= :call (row :op))
           (def id (row :id))
           (def site [path id])
-          (def target (targets site))
+          (def target ((dispatch/check selection site row) :target))
           (if (nil? target)
             (array/push (entry :unresolved) id)
             (do

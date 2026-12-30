@@ -16,7 +16,7 @@
   (array/push (lists key) value))
 
 (defn- equations [paths functions plan boundaries root spend]
-  (def {:storage storage :signatures signatures :targets targets :numeric numeric
+  (def {:storage storage :signatures signatures :dispatch dispatch :numeric numeric
         :numeric-ops numeric-ops} plan)
   (def {:entries entries :boxed-bindings boxed-bindings} boundaries)
   (def specs @{})
@@ -74,7 +74,8 @@
 
         (= :call op)
         (do
-          (def target (targets node))
+          (def decision (dispatch node))
+          (def target (if (= :private (decision :kind)) (decision :target)))
           (put pinned [path (args 0)] true)
           (if (closed target)
             (do

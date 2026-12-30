@@ -45,7 +45,8 @@
     (each {:id id :op op :args args} (get-in functions [path :rows])
       (spend (inc (length args)))
       (def key [path id])
-      (def target (get-in plan [:targets key]))
+      (def decision (get-in plan [:dispatch key]))
+      (def target (if (= :private (get decision :kind)) (decision :target)))
       (eachp [index input] args
         (def src (values [path input]))
         (cond

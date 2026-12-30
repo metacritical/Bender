@@ -186,6 +186,7 @@ WPO_TOOLS+=tools/wpo/early-machine.ben tools/wpo/early-machine-contract.ben tool
 WPO_TOOLS+=tools/wpo/physical-cfg.ben
 WPO_TOOLS+=tools/wpo/early-machine-region.ben tools/wpo/early-call-representation.ben
 WPO_TOOLS+=tools/wpo/early-private-abi.ben
+WPO_TOOLS+=tools/wpo/early-call-dispatch.ben
 WPO_TOOLS+=tools/wpo/early-call-tokens.ben
 WPO_TOOLS+=tools/wpo/early-machine-branches.ben tools/wpo/early-branch-text.ben
 WPO_TOOLS+=tools/wpo/early-machine-chain.ben

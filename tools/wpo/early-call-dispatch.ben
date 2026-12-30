@@ -1,0 +1,46 @@
+# Choose how an SSA call crosses its boundary independently of numeric
+# widths and conversion costs. AI-authored by OpenAI GPT-6.3 Astra.
+
+(defn choose
+  `Classify one verified call using fresh identity, visibility and receiver
+   proofs. A known target can still require the boxed ABI. Even a proven
+   builtin result uses that ABI until a backend separately verifies the
+   executable instruction and rewrites it. The PC is a semantic anchor.`
+  [site row target entries basis]
+  (def pair (get-in basis [:pair-lengths site]))
+  (def immutable (get-in basis [:immutable-lengths site]))
+  (def claim (if pair pair immutable))
+  (def inputs (tuple #@(row :args)))
+  (def common {:pc (row :pc) :block (row :block) :inputs inputs})
+  (cond
+    target
+    (do
+      (when claim (error :region-call-partition))
+      (def signature (entries target))
+      (unless signature (error :region-call-site))
+      (def reason (cond (signature :opaque?) :unknown-effects
+                        (signature :open?) :open-entry))
+      (assoc common :target target :kind (if reason :boxed-target :private)
+                    :reason reason))
+    claim
+    (do
+      (unless (and (not (and pair immutable)) (= :length (claim :intrinsic))
+                   (= inputs [(claim :callee) (claim :receiver)])
+                   (not (empty? (claim :origins))))
+        (error :region-length-site))
+      (assoc common :kind :builtin :intrinsic :length
+                    :proof (if pair :pair-lengths :immutable-lengths)))
+    (assoc common :kind :generic :reason :unknown-target)))
+
+(defn check
+  `Reconcile an owner's row with the decision that priced its operands
+   and normal return. The owner must still use a freshly solved batch.`
+  [selection site row]
+  (def target (get-in selection [:targets site]))
+  (def decision (choose site row target (selection :signatures) (selection :basis)))
+  (when (= :boxed-target (decision :kind)) (error :region-open))
+  (when target
+    (unless (= (length (row :args)) (inc (length (get-in selection [:signatures target :args]))))
+      (error :region-call-abi)))
+  (unless (= decision (get-in selection [:dispatch site])) (error :region-call-site))
+  decision)
