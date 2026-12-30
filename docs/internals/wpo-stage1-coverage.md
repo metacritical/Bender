@@ -8,6 +8,9 @@ with the remaining boundary shown. **Open** indicates a missing general
 facility even where a local counterpart exists. No rating implies parity
 with SBCL or a measured speedup.
 
+The [Stage 1 execution plan](wpo-stage1-execution-plan.md) sets the next
+implementation steps and the correctness and performance checks for each.
+
 ## Acceptance criteria for the shared pipeline
 
 The user set this implementation order. Each stage should feed the next
