@@ -1,0 +1,123 @@
+# Verify loop condition branches and polls at their original VM instruction sites.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-admit :as admit)
+(start-suite)
+
+(defn capture [source]
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def run ((compile (parse source) env "loop-condition-proof.ben")))
+  [(find |(= [0] ($ :path)) sink) (disasm run) run])
+
+(defn prove [graph reference]
+  (def proof (admit/check-guarded graph reference))
+  (assert (proof :ok) (string/format "loop condition proof: %q" proof))
+  proof)
+
+(defn refusal [graph reference]
+  (def result (admit/check-guarded graph reference))
+  (assert (false? (result :ok)) (string/format "expected refusal: %q" result))
+  (result :reason))
+
+(defn branches [graph]
+  (filter |(= :branch ($ :op)) (graph :values)))
+
+(defn check-sites [graph reference branch-count]
+  (def proof (prove graph reference))
+  (def [record] (graph :loops))
+  (def {:header header :latch latch} record)
+  (def jump (find |(and (= latch ($ :block)) (= :jump ($ :op))) (graph :values)))
+  (def latch-pc (jump :pc))
+  (assert (= {[latch header] latch-pc} (proof :polls)))
+  (assert (= (tuple latch-pc) (get-in proof [:pcs (jump :id)])))
+  (assert (= 'jmp (get-in reference [:bytecode latch-pc 0])))
+  (assert (= branch-count (length (branches graph))))
+  (each branch (branches graph)
+    (def pc (dec (branch :pc)))
+    (assert (= (tuple pc) (get-in proof [:pcs (branch :id)])))
+    (assert (index-of (get-in reference [:bytecode pc 0]) ['jmpif 'jmpno]))
+    (assert (= [(branch :line) (branch :column)] (get-in reference [:sourcemap pc]))))
+  (assert (= proof (prove (dissoc graph :loops) reference))))
+
+(def [conjunction conjunction-ref run-and]
+  (capture `(fn [enabled n]
+              (var i 0)
+              (while (and enabled (< i n))
+                (set i (+ i 1)))
+              i)`))
+(check-sites conjunction conjunction-ref 2)
+(assert (= [0 0 4] [(run-and nil 4) (run-and true 0) (run-and 0 4)]))
+
+(def [disjunction disjunction-ref run-or]
+  (capture `(fn [n]
+              (var first-turn true)
+              (var i 0)
+              (while (or first-turn (< i n))
+                (set first-turn false)
+                (set i (+ i 1)))
+              i)`))
+(check-sites disjunction disjunction-ref 2)
+(assert (= [1 1 4] [(run-or -1) (run-or 0) (run-or 4)]))
+
+(def [mixed mixed-ref run-mixed]
+  (capture `(fn [enabled alternate n]
+              (var i 0)
+              (while (and (or enabled alternate) (< i n))
+                (set i (+ i 1)))
+              i)`))
+(check-sites mixed mixed-ref 3)
+(assert (= [0 0 4 4] [(run-mixed nil false 4) (run-mixed nil 0 0)
+                      (run-mixed nil 0 4) (run-mixed 0 nil 4)]))
+
+(def [record] (conjunction :loops))
+(def [lhs rhs] (branches conjunction))
+(assert (= :loop-metadata
+           (refusal (assoc conjunction :loops [(assoc record :body (rhs :block))]) conjunction-ref))
+        "the next test is not the loop body")
+
+(defn replace-instruction [reference pc instruction]
+  (def code (array #@(reference :bytecode)))
+  (put code pc instruction)
+  (def assembled (disasm (asm {:arity (reference :arity) :bytecode code
+                                 :constants (reference :constants)})))
+  (assoc reference :bytecode (assembled :bytecode) :bytecode-words (assembled :bytecode-words)))
+
+(def lhs-pc (dec (lhs :pc)))
+(def [mnemonic slot offset] (get-in conjunction-ref [:bytecode lhs-pc]))
+(assert (= 'jmpno mnemonic))
+(refusal conjunction (replace-instruction conjunction-ref lhs-pc (tuple 'jmpif slot offset)))
+(assert (= :operand-identity
+           (refusal conjunction (replace-instruction conjunction-ref lhs-pc (tuple mnemonic 1 offset)))))
+(def sites (array #@(conjunction-ref :sourcemap)))
+(put sites lhs-pc [(inc (lhs :line)) (lhs :column)])
+(assert (= :source-site (refusal conjunction (assoc conjunction-ref :sourcemap sites))))
+(def poll-pc (get-in (prove conjunction conjunction-ref) [:polls [(record :latch) (record :header)]]))
+(refusal conjunction (replace-instruction conjunction-ref poll-pc (tuple 'jmp (- (inc lhs-pc) poll-pc))))
+
+# This pair matches the VM branch directions and every poll, but the first
+# condition branch can escape to a second return. It is not a source while.
+(defn row [id block op kind pc args & fields]
+  (struct :id id :block block :op op :type kind :pc pc :args args :line -1 :column -1 #@fields))
+
+(def double-exit
+  {:path [0]
+   :blocks [{:id 0 :succ [1]} {:id 1 :succ [2 5]} {:id 2 :succ [3 4]}
+            {:id 3 :succ [1]} {:id 4 :succ []} {:id 5 :succ []}]
+   :values [(row 0 0 :param :any 0 [] :index 0 :binding 0 :name 'a)
+            (row 1 0 :param :any 0 [] :index 1 :binding 1 :name 'b)
+            (row 2 0 :jump :bottom 0 [])
+            (row 3 1 :branch :bottom 1 [0])
+            (row 4 2 :branch :bottom 2 [1])
+            (row 5 3 :jump :bottom 3 [])
+            (row 6 4 :return :any 5 [0])
+            (row 7 5 :return :any 6 [1])]})
+(def double-exit-ref
+  (disasm (asm {:arity 2 :bytecode '[(jmp 1) (jmpno 0 4) (jmpno 1 2) (jmp -2) (ret 0) (ret 1)]})))
+(assert (= {[3 1] 3} ((prove double-exit double-exit-ref) :polls)))
+(assert (= :loop-metadata
+           (refusal (assoc double-exit :loops [{:preheader 0 :header 1 :body 3 :latch 3 :exit 4}])
+                    double-exit-ref)))
+
+(end-suite)
