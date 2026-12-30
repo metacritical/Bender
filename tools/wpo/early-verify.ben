@@ -4,12 +4,13 @@
 (def- max-values 65536)
 (def- max-path-depth 1024)
 (def- max-references 262144)
+(def- max-array-elements 64) # Matches SSA_MAX_ARRAY_ELEMENTS.
 (def- max-dominance-work 2097152)
 (def- max-natural 9007199254740991)
 
 (def- types
   {:any true :bottom true :number true :boolean true :nil true :string true
-   :keyword true :function true :tuple true :symbol true})
+   :keyword true :function true :tuple true :symbol true :array true})
 
 (def arithmetic {:add true :sub true :mul true :div true})
 (def comparison {:lt true :eq true :gt true :lte true :gte true :neq true})
@@ -21,7 +22,7 @@
 # refer to a local definition or record an external read with no local operand.
 (def- arities
   {:param [0 0] :const [0 0] :capture [0 0]
-   :pair [2 2] :pair-get [1 1]
+   :pair [2 2] :pair-get [1 1] :array [0 max-array-elements]
    :phi [1 max-blocks] :branch [1 1] :jump [0 0] :return [0 1]
    :bind [1 1] :read [0 1] :call [1 max-references]
    :closure [0 max-references] :move [1 1]})
@@ -296,6 +297,7 @@
               :semantic-type)
     (comparison op) (require! (type-fits? :boolean kind) :semantic-type)
     (= op :pair) (require! (= :tuple kind) :semantic-type)
+    (= op :array) (require! (= :array kind) :semantic-type)
     (= op :pair-get) (require! (= :any kind) :semantic-type)
     (= op :closure) (require! (type-fits? :function kind) :semantic-type)
     (= op :call) (require! (= kind :any) :semantic-type)

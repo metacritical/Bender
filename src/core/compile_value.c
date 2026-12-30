@@ -43,6 +43,7 @@ static BenderSlot benderc_maker(BenderFopts opts, BenderSlot *slots, int op) {
     BenderCompiler *c = opts.compiler;
     BenderSlot retslot;
     int capture_pair = c->ssa_sink && op == JOP_MAKE_TUPLE && bender_v_count(slots) == 2;
+    int capture_array = c->ssa_sink && op == JOP_MAKE_ARRAY;
     int32_t ssa_value = 0;
 
     /* Check if this structure is composed entirely of constants */
@@ -80,13 +81,14 @@ static BenderSlot benderc_maker(BenderFopts opts, BenderSlot *slots, int op) {
         if (capture_pair) ssa_value = benderc_ssa_constant(c, retslot.constant, NULL);
     } else {
         if (capture_pair) ssa_value = benderc_ssa_pair(c, slots);
+        if (capture_array) ssa_value = benderc_ssa_array(c, slots);
         benderc_pushslots(c, slots);
         benderc_freeslots(c, slots);
         retslot = benderc_gettarget(opts);
         benderc_emit_s(c, op, retslot, 1);
     }
 
-    if (capture_pair) retslot.ssa_value = ssa_value;
+    if (capture_pair || capture_array) retslot.ssa_value = ssa_value;
     return retslot;
 }
 
@@ -409,7 +411,6 @@ BenderSlot benderc_value(BenderFopts opts, Bender x) {
                 ret = benderc_resolve(c, bender_unwrap_symbol(x), BENDERC_WPO_READ);
                 break;
             case BENDER_ARRAY:
-                if (c->ssa_sink) benderc_ssa_refuse(c, "constructor");
                 ret = benderc_array(opts, x);
                 break;
             case BENDER_STRUCT:
