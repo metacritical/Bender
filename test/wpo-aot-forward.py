@@ -3,7 +3,8 @@
 Requires Clang and a native-executors build on a supported binary64 NaN-boxing
 host. Run `make NATIVE_EXECUTORS=1 test-wpo-aot-forward` or run this linked
 check directly with `python3 -B test/wpo-aot-forward.py`. WPO_MACHINE_BUILD
-and BENDER_TOOLS may override the build and tools directories.
+and BENDER_TOOLS may override the build and tools directories. Add `--i32`
+to compare checked signed forwarding with its binary64 control.
 """
 import argparse
 import hashlib
@@ -11,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import statistics
 import subprocess
 import tempfile
@@ -32,7 +34,65 @@ EXPECTED = {
 }
 
 
-def check(work, output):
+def check_i32(work, run, build, profile_sites):
+    """Require raw child arguments/result and observe each refusal replay in the VM.
+
+    AI-authored by OpenAI GPT-6.2 Sol Fast.
+    """
+    source = ROOT / "test/fixtures/wpo-aot-forward-i32.ben"
+    caller, child = "forward-i32", "forward-i32-child"
+    cases = {
+        "hit": b"-17\n",
+        "overflow": b"2147483648\n",
+        "negative-zero": b"-0x0p+0\n",
+    }
+    for mode, expected in cases.items():
+        assert run(COMPILER, "--no-jit", source, mode).stdout == expected, mode
+
+    for width in ("f64", "i32"):
+        enabled = str(int(width == "i32"))
+        binary, plans, log = build(f"forward-{width}", "--wpo", "1", source=source,
+                                   BENDER_WPO_GLOBAL_I32=enabled, BENDER_WPO_MACHINE_I32=enabled)
+        generated = binary.with_name(binary.name + "-native")
+        manifest = dict(line.split(" ", 1)[::-1] for line in
+                        (generated / "native-executors.txt").read_text().splitlines())
+        assert plans == [(manifest.get(caller), caller)] and child not in manifest, (log, manifest)
+        ident = manifest[caller]
+        native = (generated / "native.c").read_text()
+        assert ("/* machine-i32:" in native) == (width == "i32"), width
+        c_type = "int32_t" if width == "i32" else "double"
+        child_symbol = f"machine_fn_forward_{ident}_child"
+        assert (f"static int {child_symbol}(MachineRun *run, unsigned depth, "
+                f"{c_type} arg_0, {c_type} arg_1, {c_type} *result)") in native, width
+        if width == "i32":
+            # Link the actual generated child and check its raw result and overflow boundary.
+            probe = work / "i32-child-probe"
+            libs = shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -lpthread -ldl"))
+            run(os.environ.get("CC", "clang"), "-std=c99", "-O3", "-fno-trapping-math",
+                "-ffp-contract=off", "-Werror=incompatible-function-pointer-types", "-UNDEBUG",
+                "-I", BUILD, "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
+                "-iquote", ROOT / "src/core", "-I", generated,
+                f"-DTEST_I32_CHILD={child_symbol}", ROOT / "test/c/test-wpo-aot-forward-i32.c",
+                BUILD / "libbender.a", *libs, "-o", probe)
+            run(probe)
+
+        for mode, expected in cases.items():
+            rows = profile_sites(binary, mode, expected)
+            events = [r for r in rows if r["forward_hits"] or r["forward_misses"]]
+            assert len(events) == 1, (width, mode, events)
+            tail = events[0]
+            assert tail["name"] == caller and tail["op"] == "JOP_TAILCALL", tail
+            assert tail["pc"] == tail["words"] - 1, tail
+            replay = width == "i32" and mode != "hit"
+            assert (tail["forward_hits"], tail["forward_misses"]) == (int(not replay), int(replay)), tail
+            assert tail["dispatches"] == int(replay), tail
+            subtracts = sum(r["dispatches"] for r in rows
+                            if r["name"] == child and r["op"] == "JOP_SUBTRACT")
+            assert subtracts == int(replay), (width, mode, subtracts)
+    print("AOT forwarding: raw i32 child ABI, integer hit, and VM replay of overflow and negative zero passed")
+
+
+def check(work, output, i32=False):
     # The build CLI finds the archive and generated headers relative to its
     # tool path. Use a temporary layout so the build can be in another checkout.
     (work / "tools").symlink_to(TOOLS, target_is_directory=True)
@@ -51,24 +111,32 @@ def check(work, output):
             raise RuntimeError((argv, result.stdout.decode(), result.stderr.decode()))
         return result
 
-    def build(name, wpo, forward, sites=True):
+    def build(name, wpo, forward, sites=True, *, source=SOURCE, **settings):
         binary = work / name
-        result = run(COMPILER, "build", SOURCE, wpo, "--no-pgo", "--no-jit",
+        result = run(COMPILER, "build", source, wpo, "--no-pgo", "--no-jit",
                      "--no-incremental", "-o", binary, BENDER_WPO_AOT_FORWARD=forward,
-                     BENDER_WPO_SITES=str(int(sites)))
+                     BENDER_WPO_SITES=str(int(sites)), **settings)
         log = (result.stdout + result.stderr).decode()
         plans = re.findall(r"^wpo-machine-forward (\d+) (\S+)(?: .*)?$", log, re.M)
         return binary, plans, log
 
-    def profile(binary, mode, *, fallback=None, **settings):
+    def profile_sites(binary, mode, expected, **settings):
         report = work / "work.json"
         sites = report.with_suffix(".json.sites.json")
         sites.unlink(missing_ok=True)
         result = run(binary, "--work-profile", report, mode, **settings)
-        assert result.stdout == EXPECTED[mode], (binary.name, mode, settings, result.stdout)
+        assert result.stdout == expected, (binary.name, mode, settings, result.stdout)
         data = json.loads(sites.read_text())
         assert data["dropped"] == data["truncated"] == 0
-        events = [r for r in data["sites"] if r["forward_hits"] or r["forward_misses"]]
+        return data["sites"]
+
+    if i32:
+        check_i32(work, run, build, profile_sites)
+        return
+
+    def profile(binary, mode, *, fallback=None, **settings):
+        rows = profile_sites(binary, mode, EXPECTED[mode], **settings)
+        events = [r for r in rows if r["forward_hits"] or r["forward_misses"]]
         assert all(r["op"] == "JOP_TAILCALL" and r["pc"] == r["words"] - 1
                    and r["name"] in CALLERS for r in events), events
         hits = {r["name"]: r["forward_hits"] for r in events if r["forward_hits"]}
@@ -84,14 +152,14 @@ def check(work, output):
             assert not hits, events
         print(binary.name, mode, settings, "forwarded", sum(hits.values()), "refused", misses)
         for caller in (CALLERS if mode != "gc" else CALLERS[:2]):
-            rows = [row for row in data["sites"] if row["name"] == caller]
+            caller_rows = [row for row in rows if row["name"] == caller]
             # The VM still executes CLOSURE and accounts for the allocation
             # on every entry, including successful forwards.
-            assert any(row["pc"] == 0 and row["dispatches"] for row in rows), (caller, rows)
-            assert all(row["machine_hits"] == row["machine_misses"] == 0 for row in rows), rows
+            assert any(row["pc"] == 0 and row["dispatches"] for row in caller_rows), (caller, caller_rows)
+            assert all(row["machine_hits"] == row["machine_misses"] == 0 for row in caller_rows), caller_rows
         # Independently verify the caller counters against child activity.
         if fallback is not None:
-            entered = {row["name"] for row in data["sites"] if row["name"] in CHILDREN
+            entered = {row["name"] for row in rows if row["name"] in CHILDREN
                        and (row["dispatches"] or row["entries"])}
             assert entered == fallback, (mode, settings, entered)
 
@@ -169,7 +237,9 @@ def check(work, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, help="also time ten alternating blocks and write JSON")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--out", type=Path, help="also time ten alternating blocks and write JSON")
+    mode.add_argument("--i32", action="store_true", help="require checked signed forwarding and VM replay")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="aot-forward-", dir=ROOT.parent) as folder:
-        check(Path(folder), args.out)
+        check(Path(folder), args.out, args.i32)
