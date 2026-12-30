@@ -84,9 +84,29 @@ The [nonallocating entry check](../benchmarks.md#entry-checks-for-nonallocating-
 reduced Fannkuch 10 from 420.198 to **389.469 ms** at `fda3dbe4e`
 and from 424.564 to **387.064 ms** at `a29dcf921` (16/16 wins).
 The repeat still takes 2.22 times C time and exceeds the 250 ms
-target by 137.064 ms. The smaller input won only 6/16 pairs. Test
-argument forwarding and independent array workloads before changing
-the default.
+target by 137.064 ms. The smaller input won only 6/16 pairs.
+
+The [argument forwarding experiment](../benchmarks.md#forwarding-signed-writer-arguments)
+at `30c672d8a` increased the Fannkuch 10 median from 408.040 to
+409.787 ms. All signed commits used forwarding in the separate probe.
+The independent fill-and-sum control slowed by 6.83%; the in-place
+control improved by 2.71%. Keep both switches opt-in. Prioritize
+retaining validated state across iterations over adding another
+per-call path.
+
+The AI-generated archive `Benchmark-results/bender-i32-forward-30c672d8a.zip`
+beside `Development/Projects` has SHA-256
+`c12ed83484f33557e1cdb1faf6f761d114262e286dbd7e4a46c5c101e3cffc99`.
+Both CSVs reproduced byte for byte after extraction. The archive also
+records a failed strip test: the expected PC set omitted an executed
+induction increment. The forwarding comparison and linked VM checks
+passed independently. With Python 3.10+ run the following from the
+repository root, using the extracted directory as `$CAPTURE`:
+
+```sh
+python3 -B bench/wpo_array_write.py --i32-forward --verify "$CAPTURE/measure" --csv forward.csv
+python3 -B bench/wpo_writer_controls.py --verify "$CAPTURE/controls" --csv controls.csv
+```
 
 ## Engineering priorities and decision rules
 

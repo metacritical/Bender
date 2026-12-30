@@ -9,7 +9,9 @@ the recorded round count for repeat captures.
 """
 
 import argparse
+import csv
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -20,7 +22,7 @@ import time
 
 import wpo_array_write as write
 from wpo_array_length import check_compile, probe_command
-from wpo_array_transfer import toolchain_hashes
+from wpo_array_transfer import TOOLCHAIN, toolchain_hashes
 from wpo_pair_count import record_compiler, resolve_compiler
 from wpo_pair_report import require
 from wpo_spec_layout import AOT_FLAGS, REGISTRATION, ROOT, TIMEOUT, sha256
@@ -223,16 +225,113 @@ def measure(out, rounds):
     return medians
 
 
+def verify(directory, output):
+    """Reconcile recorded launches without executing the captured binaries.
+
+    AI-authored by OpenAI GPT-6.3 Astra.
+    """
+    report = json.loads((directory / "results.json").read_text())
+    rounds = report["rounds"]
+    rev = report["revision"]
+    require(report["schema"] == "wpo-writer-controls-v1" and type(rounds) is int
+            and 1 <= rounds <= 10_000_000 and re.fullmatch("[0-9a-f]{40}", rev)
+            and re.fullmatch(r"[^\r\n]+-[0-9a-f]{4,40}", report["version"])
+            and rev.startswith(report["version"].rsplit("-", 1)[-1])
+            and (directory / "version.out").read_text().strip() == report["version"]
+            and (directory / "cc-version.out").read_text().strip() == report["compiler"]
+            and set(report["toolchain"]) == set(TOOLCHAIN)
+            and all(re.fullmatch("[0-9a-f]{64}", h) for h in report["toolchain"].values())
+            and set(report["builds"]) == set(ARMS), "invalid capture identity")
+    hashes = {str(path.relative_to(directory)): sha256(path.read_bytes())
+              for path in directory.rglob("*") if path.is_file() and path != directory / "results.json"
+              and not path.is_relative_to(directory / "cache")}
+    require(hashes == report["files"] and hashes[SOURCE.name] == sha256(SOURCE.read_bytes()),
+            "changed artifacts or workload")
+    settings = report["settings"]
+    root = Path(settings["BENDER_TOOLS"]).parent
+    out = Path(settings["XDG_CACHE_HOME"]).parent
+    cc = settings["CC"]
+    require(settings == dict(write.common_settings(root, out, cc), BENDER_TIMESLICE="0",
+                             BENDER_QUANTUM_REFILL="0"), "unexpected common settings")
+    cli = str(root / "build/bender")
+    for arm in ARMS:
+        build = report["builds"][arm]
+        image = out / arm
+        trace = f"{arm}.compiler-argv"
+        link = check_compile((directory / trace).read_bytes(), root, image, cc)
+        require(build == dict(argv=[cli, "--aot", SOURCE.name, *AOT_FLAGS, "-o", str(image)],
+                              settings=dict(build_settings(arm), CC=str(out / "record-cc"),
+                                            BENDER_NATIVE_EXECUTORS="1", PAIR_COUNT_CC_TRACE=str(out / trace)),
+                              link=link, probe_link=probe_command(link, out / f"{arm}-probe"),
+                              sites=check_markers(arm, directory / f"{arm}-native")),
+                f"{arm}: inconsistent build")
+        if arm != "wpo":
+            require(hashes[arm] != hashes[f"{arm}-probe"], f"{arm}: identical probe")
+
+    def check(sample, phase, workload, arm):
+        probe = phase == "probe"
+        label = f"{phase}-{workload}-{arm}"
+        command = ([cli, "--no-jit", SOURCE.name] if arm == "vm"
+                   else [f"./{arm}{'-probe' if probe else ''}"])
+        elapsed = sample["elapsed_ms"]
+        require(sample["artifact"] == label and sample["workload"] == workload and sample["arm"] == arm
+                and sample["argv"] == [*command, workload, str(rounds)]
+                and type(elapsed) in (int, float) and math.isfinite(elapsed) and elapsed > 0,
+                f"{label}: invalid launch")
+        require((directory / f"{label}.out").read_bytes() == oracle(workload, rounds),
+                f"{label}: wrong output")
+        counts = check_stderr((directory / f"{label}.err").read_bytes(), label, arm, probe, rounds)
+        require(sample.get("counts") == (counts if probe else None), f"{label}: wrong counts")
+        return counts
+
+    for sample, workload in zip(report["vm"], WORKLOADS, strict=True):
+        require((directory / f"{workload}.expected").read_bytes() == oracle(workload, rounds),
+                f"{workload}: wrong reference")
+        check(sample, "check", workload, "vm")
+    probes = {}
+    for phase, arms in (("probe", ARMS), ("warmup", ARMS[::-1])):
+        for sample, pair in zip(report[phase + "s"], [(w, a) for w in WORKLOADS for a in arms], strict=True):
+            counts = check(sample, phase, *pair)
+            if phase == "probe":
+                probes[pair] = counts
+    rows = []
+    for block, (samples, order, load) in enumerate(zip(report["blocks"], block_orders(),
+                                                       report["loads"], strict=True), 1):
+        require(len(load) == 2 and all(type(n) in (int, float) and math.isfinite(n) and n >= 0
+                                       for n in load), "invalid load")
+        for position, (sample, pair) in enumerate(zip(samples, order, strict=True), 1):
+            check(sample, f"block-{block}", *pair)
+            counts = probes[pair]
+            rows.append([rev, block, position, *pair, rounds, sample["elapsed_ms"],
+                         counts["i32"], counts["forward"], *load, hashes[pair[1]]])
+    medians = {w: {a: statistics.median(row[6] for row in rows if row[3:5] == [w, a])
+                   for a in ARMS} for w in WORKLOADS}
+    require(medians == report["median_ms"], "incorrect medians")
+    if output:
+        with output.open("x", newline="") as stream:
+            writer = csv.writer(stream, lineterminator="\n")
+            writer.writerow(["revision", "block", "position", "workload", "arm", "rounds", "elapsed_ms",
+                             "probe_i32", "probe_forward", "load_before_1m", "load_after_1m", "binary_sha256"])
+            writer.writerows(rows)
+    return medians
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", type=Path, required=True, help="fresh capture directory outside the checkout")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--out", type=Path, help="fresh capture directory outside the checkout")
+    mode.add_argument("--verify", type=Path, help="verify an existing controls directory offline")
+    parser.add_argument("--csv", type=Path, help="write verified samples to a new file")
     parser.add_argument("--rounds", type=int, default=300_000, help="calls per workload and launch")
     args = parser.parse_args()
     if not 1 <= args.rounds <= 10_000_000:
         parser.error("--rounds must be within 1..10000000")
     try:
-        print(json.dumps(measure(args.out.parent.resolve() / args.out.name, args.rounds), indent=2))
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        directory = args.verify or (args.out.parent.resolve() / args.out.name)
+        if args.out:
+            measure(directory, args.rounds)
+        print(json.dumps(verify(directory, args.csv), indent=2))
+    except (OSError, KeyError, TypeError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
 
 
