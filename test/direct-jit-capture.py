@@ -44,6 +44,8 @@ def check(vm, temp):
         actual, counts = run(exe, case)
         oracle, oracle_counts = run(hard, case)
         assert actual.stdout == oracle.stdout and oracle_counts is None, (case, actual, oracle)
+        if case == "live":
+            assert actual.stdout.splitlines()[1] == b"8 7.5 false 30 false -9993", actual.stdout
         if expected is None:
             assert counts and counts[1] > 14, (case, actual.stderr)
         else:
