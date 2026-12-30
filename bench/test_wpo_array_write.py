@@ -37,6 +37,7 @@ class EvidenceTest(unittest.TestCase):
         self.destination = self.scratch / "verified.csv"
         self.launches = []
         self.i32 = False
+        self.shared = False
 
     def fake_run(self, argv, *, cwd, env, stdin, capture_output, timeout):
         self.assertEqual(cwd, self.out)
@@ -69,11 +70,12 @@ class EvidenceTest(unittest.TestCase):
             self.launches.append((n, arm))
             self.assertNotIn(bench.SWITCH, env)
             self.assertNotIn(bench.I32_SWITCH, env)
+            self.assertNotIn(bench.SHARED_SWITCH, env)
             stderr = b"native_init: registered 1 wrappers\n" if arm != "c" else b""
             if arm.endswith("-probe"):
                 stderr += b"wpo-unboxed boxed=0 strip=0\n"
                 if arm in ("on-probe", "i32-probe"):
-                    hits = math.factorial(n)
+                    hits = math.factorial(n) - int(self.shared and n == 10)
                     stderr += f"wpo-unboxed write={hits}\nwpo-unboxed length={hits}\n".encode()
                     if arm == "i32-probe":
                         stderr += f"wpo-unboxed i32={hits}\n".encode()
@@ -85,7 +87,9 @@ class EvidenceTest(unittest.TestCase):
         arm = PurePosixPath(argv[argv.index("-o") + 1]).name
         mode = arm.removesuffix("-probe")
         self.assertEqual(bench.PROBE_FLAG in argv, arm.endswith("-probe"))
-        self.assertEqual(env.get(bench.SWITCH), "1" if arm in ("on", "i32") else None)
+        active = arm in ("on", "i32")
+        self.assertEqual(env.get(bench.SWITCH), "1" if active and not self.shared else None)
+        self.assertEqual(env.get(bench.SHARED_SWITCH), "1" if active and self.shared else None)
         self.assertEqual(env.get(bench.I32_SWITCH), "1" if arm == "i32" else None)
         if arm.endswith("-probe"):
             self.assertEqual(argv[0], CC)
@@ -98,7 +102,7 @@ class EvidenceTest(unittest.TestCase):
             self.assertIn("--no-auto-pgo", argv)
             self.assertIn("--no-jit", argv)
             for key in bench.PREREQUISITES:
-                self.assertEqual(env.get(key), "1" if mode != "native" else None)
+                self.assertEqual(env.get(key), "1" if mode != "native" and not self.shared else None)
             launcher, native = bench.generated_files(arm)
             trace = f"{arm}.compiler-argv"
             self.assertEqual(env["PAIR_COUNT_CC_TRACE"], str(ORIGINAL_OUT / trace))
@@ -112,7 +116,10 @@ class EvidenceTest(unittest.TestCase):
             (cwd / launcher).write_bytes(b"/* launcher */\n")
             raw = f"/* {mode} */\n".encode()
             if mode in ("on", "i32"):
-                raw += b"static BenderNativeStep nx_2(void) {\n" + bench.MARKER + b"\n"
+                raw += b"static BenderNativeStep nx_2(void) {\n"
+                if self.shared:
+                    raw += bench.SHARED_MARKER + b"\n"
+                raw += bench.MARKER + b"\n"
                 if mode == "i32":
                     raw += bench.I32_MARKER + b"\n"
                 raw += b"if (nx_wpo_unboxed_1(x)) {}\nNX_BOUNDARY(1);\n}\n"
@@ -120,10 +127,13 @@ class EvidenceTest(unittest.TestCase):
         (cwd / arm).write_bytes(f"image: {mode if arm == 'off-probe' else arm}".encode())
         return succeeded(b"build log\n")
 
-    def produce(self, i32=False):
+    def produce(self, i32=False, shared=False):
         self.i32 = i32
+        self.shared = shared
         self.ticks = count(step=1_000_000)
-        with (patch.dict(os.environ, {"CC": "cc", bench.SWITCH: "1", bench.I32_SWITCH: "1",
+        with (patch.dict(os.environ, {**dict.fromkeys(bench.PREREQUISITES, "1"),
+                                      "CC": "cc", bench.SWITCH: "1", bench.I32_SWITCH: "1",
+                                      bench.SHARED_SWITCH: "1",
                                       "BENDER_NATIVE_LOOP_STRIP": "0", "BENDER_WPO_ARRAY_TRANSFER": "1",
                                       "CCC_OVERRIDE_OPTIONS": "bad"}),
               patch.object(bench, "command_paths", return_value=(ORIGINAL_ROOT, ORIGINAL_OUT, CC, OBJDUMP)),
@@ -133,7 +143,7 @@ class EvidenceTest(unittest.TestCase):
               patch.object(subprocess, "check_output",
                            side_effect=lambda cmd, **kw: b"" if cmd[1] == "status" else REVISION + "\n"),
               patch.object(subprocess, "run", side_effect=self.fake_run)):
-            self.report = bench.measure(self.out, i32)
+            self.report = bench.measure(self.out, i32, shared)
 
     def rewrite(self, name, raw):
         (self.out / name).write_bytes(raw)
@@ -142,7 +152,7 @@ class EvidenceTest(unittest.TestCase):
     def reject(self, message):
         (self.out / "results.json").write_text(json.dumps(self.report), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, message):
-            bench.verify(self.out, self.i32)
+            bench.verify(self.out, self.i32, self.shared)
         self.assertFalse(self.destination.exists())
 
     def test_balanced_capture_movable_offline_and_csv_is_exclusive(self):
@@ -317,6 +327,8 @@ class EvidenceTest(unittest.TestCase):
               redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO())):
             with self.assertRaisesRegex(ValueError, "results.json"):
                 bench.verify(moved)
+            with self.assertRaisesRegex(ValueError, "results.json"):
+                bench.verify(moved, i32=True, shared=True)
             bench.main(["--i32", "--verify", str(moved), "--csv", str(self.destination)])
         with self.destination.open(newline="", encoding="utf-8") as stream:
             rows = list(csv.DictReader(stream))
@@ -424,6 +436,104 @@ class EvidenceTest(unittest.TestCase):
         positive = next(run for run in self.report["probes"] if run["arm"] == name)
         positive["binary"] = self.report["files"]["i32"]
         self.reject("wrong launch order or image")
+
+    def test_shared_balanced_capture_and_offline_csv(self):
+        self.produce(i32=True, shared=True)
+        self.assertEqual(self.report["schema"], bench.SHARED_SCHEMA)
+        self.assertEqual(self.report["shared_sites"],
+                         {"off": 0, "off-probe": 0, "on": 1, "on-probe": 1, "i32": 1, "i32-probe": 1})
+        for n in bench.SIZES:
+            self.assertEqual(self.report["wins"][str(n)], {"shared_vs_wpo": 8, "i32_vs_wpo": 8, "i32_vs_shared": 0})
+        moved = self.scratch / "relocated"
+        self.out.rename(moved)
+        with (patch.object(subprocess, "run", side_effect=AssertionError("verification must be offline")),
+              patch.object(subprocess, "check_output", side_effect=AssertionError("verification must be offline")),
+              patch.dict(bench.CANONICAL, {name: (self.scratch / "unavailable", digest)
+                                          for name, (_, digest) in bench.CANONICAL.items()}),
+              redirect_stdout(io.StringIO())):
+            with self.assertRaisesRegex(ValueError, "results.json"):
+                bench.verify(moved, i32=True)
+            bench.main(["--i32", "--shared", "--verify", str(moved), "--csv", str(self.destination)])
+        with self.destination.open(newline="", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(Counter((r["n"], r["position"], r["arm"]) for r in rows),
+                         {(str(n), str(position), arm): 2 for n in bench.SIZES for position in range(1, 5)
+                          for arm in ("wpo", "wpo+shared", "wpo+shared+i32", "c")})
+        for row in rows:
+            n, arm = int(row["n"]), row["arm"]
+            hits = str(math.factorial(n) - int(n == 10))
+            self.assertEqual(row["shared_sites"], "1" if arm.startswith("wpo+shared") else "0")
+            self.assertEqual(row["probe_write_commits"],
+                             {"wpo": "0", "wpo+shared": hits, "wpo+shared+i32": hits, "c": ""}[arm])
+            self.assertEqual(row["probe_i32_commits"],
+                             {"wpo": "0", "wpo+shared": "0", "wpo+shared+i32": hits, "c": ""}[arm])
+        self.assertEqual({r["shared_wins_vs_wpo"] for r in rows if r["arm"] == "wpo+shared"}, {"8"})
+        self.assertEqual({r["i32_wins_vs_shared"] for r in rows if r["arm"] == "wpo+shared+i32"}, {"0"})
+
+    def test_shared_requires_cli_i32(self):
+        with redirect_stderr(io.StringIO()) as stderr, self.assertRaises(SystemExit) as error:
+            bench.main(["--shared", "--verify", str(self.out)])
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("--shared requires --i32", stderr.getvalue())
+
+    def test_shared_build_receipts_require_only_the_shared_and_signed_switches(self):
+        self.produce(i32=True, shared=True)
+        builds = self.report["builds"]
+        for arm, switch in (("on", bench.SHARED_SWITCH), ("i32", bench.I32_SWITCH)):
+            settings = builds[arm]["settings"]
+            del settings[switch]
+            self.reject("unexpected build command")
+            settings[switch] = "1"
+        for arm in ("off", "on", "i32"):
+            for switch in (*bench.PREREQUISITES, bench.SWITCH):
+                settings = builds[arm]["settings"]
+                settings[switch] = "1"
+                self.reject("unexpected build command")
+                del settings[switch]
+        self.report["schema"] = bench.I32_SCHEMA
+        self.reject("wrong mutable-call capture schema")
+
+    def test_shared_markers_must_be_on_the_write_sites(self):
+        self.produce(i32=True, shared=True)
+        _, name = bench.generated_files("off")
+        off = (self.out / name).read_bytes()
+        self.rewrite(name, off + bench.SHARED_MARKER)
+        self.reject("expected shared storage markers")
+        self.rewrite(name, off)
+        for arm in ("on", "i32"):
+            _, name = bench.generated_files(arm)
+            raw = (self.out / name).read_bytes()
+            without_marker = raw.replace(bench.SHARED_MARKER, b"")
+            for altered, error in (
+                (without_marker, "expected shared storage markers"),
+                (without_marker + bench.SHARED_MARKER, "expected shared storage markers"),
+                (raw.replace(bench.SHARED_MARKER, bench.GUARDED_LENGTH_MARKER), "unexpected guarded length marker"),
+            ):
+                with self.subTest(arm=arm, altered=altered):
+                    self.rewrite(name, altered)
+                    self.reject(error)
+            self.rewrite(name, raw)
+        self.report["shared_sites"]["i32-probe"] = 0
+        self.reject("shared_sites: generated site count disagrees")
+
+    def test_shared_probes_require_matching_writes_and_exact_signed_commits(self):
+        self.produce(i32=True, shared=True)
+        signed = "check-i32-probe-7.err"
+        writes = b"wpo-unboxed write=5040\n"
+        length = b"wpo-unboxed length=5040\n"
+        i32 = b"wpo-unboxed i32=5040\n"
+        self.rewrite(signed, writes + length + b"wpo-unboxed i32=5039\n")
+        self.reject("i32 commits must equal write commits")
+        self.rewrite(signed, writes + i32)
+        self.reject("shared helper hits must equal write commits")
+        self.rewrite(signed, writes + length + i32)
+
+        self.rewrite("check-on-probe-7.err", b"wpo-unboxed write=5039\nwpo-unboxed length=5039\n")
+        run = next(run for run in self.report["probes"] if (run["n"], run["arm"]) == (7, "on-probe"))
+        run.update(write_commits=5039, length_hits=5039)
+        self.report["probe_hits"]["on-probe"]["7"] = 5039
+        self.report["probe_length_hits"]["on-probe"]["7"] = 5039
+        self.reject("shared arms must commit the same writes")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Linked differential for transactional array writes without LEN.
+"""Linked differential for transactional array storage without LEN.
 
 AI-authored by OpenAI GPT-6.2 Sol Fast.
 
@@ -20,6 +20,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "test/fixtures/wpo-shared-arrays.ben"
 CALLER = "shared-array-caller"
+DIRECT = {"shared-read-caller": "READ_CALLER", "shared-array-read": "READ_LEAF"}
 MARKER = b"/* WPO shared array storage */"
 GLOBAL_ARRAYS = "BENDER_WPO_GLOBAL_ARRAYS"
 I32 = "BENDER_WPO_UNBOXED_LENGTH_I32"
@@ -38,14 +39,17 @@ PROBE = re.compile(rb"^wpo-unboxed (length|write|i32)=([^\r\n]*)$", re.M)
 
 def evidence(generated, enabled):
     native = (generated / "native.c").read_bytes()
-    names = {name for _, name in
+    names = {name: ident for ident, name in
              (line.split(" ", 1) for line in
               (generated / "native-executors.txt").read_text().splitlines())}
-    if CALLER not in names:
-        raise RuntimeError(f"{generated.name}: missing boxed executor for {CALLER}")
+    required = (CALLER, *DIRECT) if enabled else (CALLER,)
+    for name in required:
+        if name not in names:
+            raise RuntimeError(f"{generated.name}: missing boxed executor for {name}")
     if native.count(MARKER) != 2 * int(enabled):
         expected = "missing" if enabled else "unexpected"
         raise RuntimeError(f"{generated.name}: {expected} {MARKER.decode()} marker")
+    return names
 
 
 def qualify(work):
@@ -94,11 +98,20 @@ def qualify(work):
         generated = work / f"{label}-native"
         run(cli, "--aot", FIXTURE, "--native", "--no-auto-pgo", "--no-jit", "-c",
             "-o", image, **{**wpo, **settings})
-        evidence(generated, settings[GLOBAL_ARRAYS] == "1")
+        names = evidence(generated, settings[GLOBAL_ARRAYS] == "1")
         run(*cc, *cflags, "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1",
             "-DBENDER_WPO_UNBOXED_PROBE", image.with_suffix(".c"), generated / "native.c",
             build / "libbender.a", *libs, "-o", image)
-        return image
+        return image, generated, names
+
+    def direct(generated, names):
+        image = work / "direct"
+        symbols = [f"-D{tag}_CODE=nx_{names[name]}_code" for name, tag in DIRECT.items()]
+        run(*cc, *cflags, "-std=c99", "-UNDEBUG", "-I", generated, "-I", source / "core",
+            *symbols, ROOT / "test/c/wpo-shared-arrays.c", build / "libbender.a",
+            *libs, "-o", image)
+        result = run(image, f"(do\n{FIXTURE.read_text()}\n[{' '.join(DIRECT)}])")
+        print(result.stdout.decode(), end="", flush=True)
 
     oracle = {case: run(cli, "--no-jit", FIXTURE, case, BENDER_NATIVE_EXECUTORS="0")
               for case in (*CASES, *READS)}
@@ -129,11 +142,14 @@ def qualify(work):
                 hits[case] = count
         print(f"{label}: {len(CASES) + len(READS)} cases matched VM; write hits {hits}", flush=True)
 
-    check(generate("off", {GLOBAL_ARRAYS: "0", I32: "1"}), "off")
-    check(generate("double", {GLOBAL_ARRAYS: "1"}), "double", 0)
-    image = generate("i32", {GLOBAL_ARRAYS: "1", I32: "1"})
+    image, _, _ = generate("off", {GLOBAL_ARRAYS: "0", I32: "1"})
+    check(image, "off")
+    image, _, _ = generate("double", {GLOBAL_ARRAYS: "1"})
+    check(image, "double", 0)
+    image, generated, names = generate("i32", {GLOBAL_ARRAYS: "1", I32: "1"})
     check(image, "i32", 1)
     check(image, "forced-deopt", BENDER_NATIVE_FORCE_DEOPT="1")
+    direct(generated, names)
 
 
 if __name__ == "__main__":
