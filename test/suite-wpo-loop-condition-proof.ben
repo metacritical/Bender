@@ -120,4 +120,38 @@
            (refusal (assoc double-exit :loops [{:preheader 0 :header 1 :body 3 :latch 3 :exit 4}])
                     double-exit-ref)))
 
+# Both false edges land at VM PC 4. The first enters SSA block 5, whose
+# virtual jump forwards to block 4; only the second enters block 4 directly.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(def aliased-exit
+  {:path [0]
+   :blocks [{:id 0 :succ [1]} {:id 1 :succ [2 5]} {:id 2 :succ [3 4]}
+            {:id 3 :succ [1]} {:id 4 :succ []} {:id 5 :succ [4]}]
+   :values [(row 0 0 :param :any 0 [] :index 0 :binding 0 :name 'a)
+            (row 1 0 :param :any 0 [] :index 1 :binding 1 :name 'b)
+            (row 2 0 :jump :bottom 0 [])
+            (row 3 1 :branch :bottom 1 [0])
+            (row 4 2 :branch :bottom 2 [1])
+            (row 5 3 :jump :bottom 3 [])
+            (row 6 4 :return :any 5 [0])
+            (row 7 5 :jump :bottom 4 [])]})
+(def aliased-exit-ref
+  (disasm (asm {:arity 2 :bytecode '[(jmp 1) (jmpno 0 3) (jmpno 1 2) (jmp -2) (ret 0)]})))
+(def aliased-exit-proof (prove aliased-exit aliased-exit-ref))
+(assert (= {[3 1] 3} (aliased-exit-proof :polls)))
+(assert (= {2 [0] 3 [1] 4 [2] 5 [3] 6 [4]} (aliased-exit-proof :pcs)))
+
+(def exact-exit-record {:preheader 0 :header 1 :body 3 :latch 3 :exit 4})
+(assert (= :loop-metadata
+           (refusal (assoc aliased-exit :loops [exact-exit-record]) aliased-exit-ref))
+        "a downstream block at the same VM PC is not the exact SSA exit")
+
+# With both edges entering block 4 directly, the same VM code and record agree.
+(def direct-exit
+  (assoc aliased-exit :loops [exact-exit-record]
+    :blocks [{:id 0 :succ [1]} {:id 1 :succ [2 4]} {:id 2 :succ [3 4]}
+             {:id 3 :succ [1]} {:id 4 :succ []}]
+    :values (slice (aliased-exit :values) 0 7)))
+(assert (= aliased-exit-proof (prove direct-exit aliased-exit-ref)))
+
 (end-suite)
