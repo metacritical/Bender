@@ -49,12 +49,12 @@ def physical_assembly(arm):
     lines += ["\tldp x1, x2, [x0, #8]", "\tldr x3, [x0, #24]", "\tmov w4, wzr",
               "\tldr w16, [x1]", f"\tcbnz w16, {miss}"]
     if frame:
-        lines.append("\tldr d0, [sp, #0]")
+        lines.append("\tldp d0, d1, [sp, #0]")
     check_nan = ["\tfmov x16, d0", "\tand x17, x16, #0x7fffffffffffffff",
                  "\tmovz x8, #0x7ff0, lsl #48", "\tcmp x17, x8", "\tb.ls 1f", f"\tb {miss}", "1:"]
     if arm == ARM64_FAST:
         lines += ["\tfadd d0, d0, d1", "\tfmul d0, d0, d1",
-                  "\tfcmp d1, #0.0", f"\tb.eq {miss}", "\tfdiv d0, d0, d1",
+                  "\tfcmp d1, #0.0", "\tb.ne 1f", f"\tb {miss}", "1:", "\tfdiv d0, d0, d1",
                   "\tfcmp d0, d0", f"\tb.vs {miss}"]
     else:
         lines += ["\tfadd d0, d0, d1", *check_nan, "\tfmul d0, d0, d1", *check_nan,
@@ -66,6 +66,44 @@ def physical_assembly(arm):
     lines += ["\tret", ".cfi_endproc"]
     quoted = "".join("    " + json.dumps(line + "\n") + "\n" for line in lines)
     return frame, f"__asm__(\n{quoted});\n"
+
+
+def register_disassembly(arm):
+    # Match objdump's movz aliases, local branch addresses, and omitted zero offsets.
+    frame = arm == ARM64_BASE
+    lines = ["mov x17, #0x10 ; =16", "sub sp, sp, x17", "str d0, [sp]"] if frame else []
+    lines += ["ldp x1, x2, [x0, #0x8]", "ldr x3, [x0, #0x18]", "mov w4, wzr",
+              "ldr w16, [x1]", "cbnz w16, @miss"]
+    if frame:
+        lines.append("ldp d0, d1, [sp]")
+    infinity = ("mov x8, #0x7ff0000000000000 ; =9218868437227405312" if frame
+                else "movz x8, #0x7ff0, lsl #48")
+    slow_nan = ["fmov x16, d0", "and x17, x16, #0x7fffffffffffffff", infinity,
+                "cmp x17, x8", "b.ls @skip", "b @miss"]
+    if arm == ARM64_FAST:
+        lines += ["fadd d0, d0, d1", "fmul d0, d0, d1",
+                  "fcmp d1, #0.0", "b.ne @skip", "b @miss", "fdiv d0, d0, d1",
+                  "fcmp d0, d0", "b.vs @miss"]
+    else:
+        lines += ["fadd d0, d0, d1", *slow_nan, "fmul d0, d0, d1", *slow_nan,
+                  "fmov x16, d1", "lsl x16, x16, #1", "cbnz x16, @skip", "b @miss",
+                  "fdiv d0, d0, d1", *slow_nan]
+    lines.append("b @exit")
+    start = 0x300
+    miss = start + 4 * len(lines)
+    lines.append("fmov d0, xzr")
+    if frame:
+        lines += ["mov x17, #0x10 ; =16", "add sp, sp, x17"]
+    lines.append("ret")
+
+    output = DISASSEMBLY.split("     300:", 1)[0]
+    for index, ins in enumerate(lines):
+        address = start + 4 * index
+        for marker, dest in (("@miss", miss), ("@exit", miss + 4), ("@skip", address + 8)):
+            ins = ins.replace(marker, f"{dest:#x} <physical+{dest - start:#x}>")
+        opcode, _, operands = ins.partition(" ")
+        output += f"     {address:x}:      \t{opcode}\t{operands}\n"
+    return output
 
 
 def fixture(directory, oracles, *, arm64_registers=False, verify_only=False):
@@ -117,8 +155,9 @@ def fixture(directory, oracles, *, arm64_registers=False, verify_only=False):
                     frame = 0
                     native += r'"Lnx_arm64_42_raw:\n"' + "\n"
                 log += f"wpo-machine-arm64 42 mandel-iter frame={frame}\n"
-                build["disassembly"] = write(f"{label}.disassembly", DISASSEMBLY)
-                build["linked_arm64"] = linked_arm64(DISASSEMBLY, {"mandel-iter": "42"})
+                disassembly = register_disassembly(arm) if arm64_registers else DISASSEMBLY
+                build["disassembly"] = write(f"{label}.disassembly", disassembly)
+                build["linked_arm64"] = linked_arm64(disassembly, {"mandel-iter": "42"})
             build["native_c"] = write(f"{label}-native/native.c", native)
             write(f"{label}-native/native-executors.txt", "42 mandel-iter\n")
             build["plan"] = selection(directory / f"{label}-native", log, arm,
@@ -318,13 +357,48 @@ class CaptureReportTests(unittest.TestCase):
                 with self.subTest(label=label):
                     path = self.capture / f"{label}.disassembly"
                     build = self.report["builds"][label]
-                    path.write_text(DISASSEMBLY.replace("mov w4, wzr", "mov w5, wzr"), encoding="utf-8")
+                    disassembly = path.read_text(encoding="utf-8")
+                    path.write_text(disassembly.replace("mov\tw4, wzr", "mov\tw5, wzr"), encoding="utf-8")
                     build["disassembly"] = artifact(path)
                     self.save()
                     with self.assertRaisesRegex(RuntimeError, "expected one linked physical call"):
                         verify(self.capture, self.csv)
-                    path.write_text(DISASSEMBLY, encoding="utf-8")
+                    path.write_text(disassembly, encoding="utf-8")
                     build["disassembly"] = artifact(path)
+        self.assertFalse(self.csv.exists())
+
+    def test_arm64_registers_rechecks_linked_metrics_after_digest_validation(self):
+        self.register_capture()
+        for label, original, replacement, message in (
+            (ARM64_BASE, "mov\tx17, #0x10", "mov\tx17, #0x20", "frame does not match"),
+            (f"probe-{ARM64_BASE}", "add\tsp, sp, x17", "add\tsp, sp, x16", "frame does not match"),
+            (ARM64_BASE, "str\td0, [sp]", "str\td0, [sp, #-0x10]!", "frame does not match"),
+            (ARM64_BASE, "str\td0, [sp]", "str\td0, [x5]", "stack_stores=0"),
+            (f"probe-{ARM64_BASE}", "ldp\td0, d1, [sp]", "ldp\td0, d1, [x5]", "stack_loads=0"),
+            (ARM64_REGISTERS, "ldr\tw16, [x1]", "ldr\tw16, [sp]", "stack_loads=1"),
+            (ARM64_REGISTERS, "b.ls\t", "b.hi\t", "arithmetic_guards=3"),
+            (f"probe-{ARM64_REGISTERS}", "lsl\tx16, x16, #1", "lsl\tx16, x16, #2", "arithmetic_guards=3"),
+            (ARM64_FAST, "b.vs\t", "b.vc\t", "arithmetic_guards=1"),
+            (ARM64_FAST, "b.vs\t0x", "b.vs\t0x300 <physical> ; was 0x", "arithmetic_guards=1"),
+            (f"probe-{ARM64_FAST}", "fcmp\td1, #0.0", "fcmp\td2, #0.0", "arithmetic_guards=1"),
+            (f"probe-{ARM64_FAST}", "ret\t", "nop\t", "no contiguous return"),
+        ):
+            with self.subTest(label=label, original=original):
+                path = self.capture / f"{label}.disassembly"
+                build = self.report["builds"][label]
+                disassembly = path.read_text(encoding="utf-8")
+                bad = disassembly.replace(original, replacement, 1)
+                self.assertNotEqual(disassembly, bad)
+                proof = build["linked_arm64"]
+                path.write_text(bad, encoding="utf-8")
+                build["disassembly"] = artifact(path)
+                build["linked_arm64"] = linked_arm64(bad, {"mandel-iter": "42"})
+                self.save()
+                with self.assertRaisesRegex(RuntimeError, message):
+                    verify(self.capture, self.csv, arm64_registers=True)
+                path.write_text(disassembly, encoding="utf-8")
+                build["disassembly"] = artifact(path)
+                build["linked_arm64"] = proof
         self.assertFalse(self.csv.exists())
 
     def test_arm64_registers_rejects_portable_fallback(self):

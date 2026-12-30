@@ -8,7 +8,7 @@ ZIP and tar archives may contain one enclosing directory. The runner retains
 the oracle PBMs and records hashes for checked stdout. The ordinary WPO arm
 uses default S1A: machine-recovery/wpo is a comparison of whole configurations.
 The frame arms share S1A=0; the helper-enabled runs are untimed probes.
-The ARM64 registers panel also exports per-leaf frame and instruction counts.
+The ARM64 registers panel also verifies and exports per-leaf frame and instruction counts.
 Pass --arm64-registers to require that panel when verifying.
 Run verifier regressions with `make test-wpo-machine-capture-report` (Python 3).
 """
@@ -26,7 +26,7 @@ from zipfile import BadZipFile, ZipFile, is_zipfile
 from wpo_machine_captures import (
     ARM64_BASE, ARM64_LEAF_FIELDS, ARM64_REGISTER_AOT_ARMS, ARM64_REGISTER_CONTRASTS, BENDER,
     CONTRASTS, FIXTURE, FORCED, HOT, ROOT, SIZES, SOURCE, C_SOURCE, build_flags, check_pbm,
-    linked_arm64, orders, panel_settings, pbm_reference, selection,
+    linked_capture_arm64, orders, panel_settings, pbm_reference, selection,
 )
 from wpo_table_report import (
     fields, file_bytes, finite, matches, original_path, require, same_record, unique_object,
@@ -158,7 +158,7 @@ def validate_builds(read, builds, env, target, aot_arms, arms, *, arm64_register
             if need_link:
                 require(plan["arm64_emitted"], f"{label}: missing ARM64 emission")
                 disassembly = checked(build["disassembly"], f"{label}.disassembly", read)
-                linked = linked_arm64(disassembly.decode(), {HOT: plan["executor_id"]})
+                linked = linked_capture_arm64(disassembly.decode(), plan, label)
             require(same_record(build["linked_arm64"], linked), f"{label}: linked ARM64 proof mismatch")
             if probe:
                 require(plan == plans[arm], f"{label}: selection differs from timed build")

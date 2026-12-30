@@ -28,6 +28,7 @@ from time import perf_counter_ns
 
 from benchmarksgame.game_pbm_reference import check_pbm, pbm_reference
 from wpo_aot_loops import linked_arm64, orders
+from wpo_arm64_linked import verify_leaf_metrics
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -139,6 +140,13 @@ def arm64_leaf_stats(generated, raw_label, frame_bytes, directory):
         arithmetic_guards=len(re.findall(arithmetic + f"(?:{slow_nan}|{fast_nan})", body))
         + len(re.findall(divide, body)),
     )
+
+
+def linked_capture_arm64(disassembly, plan, label):
+    proof = linked_arm64(disassembly, {HOT: plan["executor_id"]})
+    if "arm64_leaf" in plan:
+        verify_leaf_metrics(disassembly, proof[HOT]["target"], plan["arm64_leaf"], label)
+    return proof
 
 
 def selection(directory, log, arm, *, arm64_registers=False):
@@ -296,7 +304,7 @@ def measure(out, verify_only, *, arm64_registers=False):
                 disassembly_path = out / f"{label}.disassembly"
                 disassembly_path.write_bytes(disassembly)
                 entry["disassembly"] = artifact(disassembly_path)
-                entry["linked_arm64"] = linked_arm64(disassembly.decode(), {HOT: plan["executor_id"]})
+                entry["linked_arm64"] = linked_capture_arm64(disassembly.decode(), plan, label)
             if probe:
                 timed = report["builds"][arm]
                 require(plan == timed["plan"] and bool(entry["linked_arm64"]) == bool(timed["linked_arm64"]),
