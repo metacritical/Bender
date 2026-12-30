@@ -15,7 +15,7 @@
 (def- recipe-fields (merge location-fields {:preds true :name true :binding true}))
 (def- row-fields
   (merge recipe-fields {:index true :literal true :owner-path true :child-path true
-                        :inline-path true :inline-id true :call-site true}))
+                        :inline-path true :inline-id true :call-site true :unary-minus true}))
 
 (defn- need [ok reason]
   (unless ok (error reason)))

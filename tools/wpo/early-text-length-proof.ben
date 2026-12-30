@@ -14,7 +14,7 @@
 (def- lexical-fields {:name true :binding true})
 (def- row-extras
   {:param (merge lexical-fields {:index true}) :bind lexical-fields :read lexical-fields
-   :const {:name true :literal true}})
+   :const {:name true :literal true} :mul {:unary-minus true}})
 (def- arities {:param 0 :const 0 :bind 1 :read 1 :call 2 :return 1 :add 2 :sub 2 :mul 2 :div 2})
 (def- generic '{add :add sub :sub mul :mul div :div addd :add subd :sub muld :mul divd :div})
 (def- immediate '{addim :add subim :sub mulim :mul divim :div})
@@ -307,7 +307,13 @@
                                (= pos (site (rows (args 0)))))
                   (and (= op (or (generic vm-op) (immediate vm-op)))
                        (= kind (if (all |(= :number ((rows $) :type)) operands) :number :any))
-                       (= [op pos] (last arithmetic))))
+                       # Unary subtraction uses the core minus binding but
+                       # emits an immediate multiply. Check all three facts.
+                       # AI-authored by OpenAI GPT-6.3 Astra.
+                       (if (has-key? row :unary-minus)
+                         (and (true? (row :unary-minus)) (= 'mulim vm-op)
+                              (= -1 ((ins :args) 2)) (= [:sub pos] (last arithmetic)))
+                         (= [op pos] (last arithmetic)))))
                 :text-length-operation)
           (def actual @[])
           (eachp [i slot] (ins :uses)

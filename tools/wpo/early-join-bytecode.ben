@@ -19,6 +19,7 @@
 (def- row-fields {:id true :block true :op true :type true :args true :pc true :line true :column true})
 (def- extras
   {:param {:index true :name true :binding true} :read {:name true :binding true}
+   :mul {:unary-minus true}
    :bind {:name true :binding true} :const {:literal true :name true} :phi {:preds true}})
 (def- capture-extras (merge extras {:pair-get {:index true}}))
 (def- pair-fields (merge row-fields {:path true :source true :aliases true :joins true}))
@@ -264,6 +265,8 @@
   (def {:op op :pc anchor} row)
   (def pc (get event :pc))
   (need (= op (get event :op)) :join-operation)
+  (when (row :unary-minus)
+    (need (= 'mulim (get-in ref [:bytecode pc 0])) :join-operation))
   (def generation-bias (if (>= (ref :flags) 0x60000000) 1 0))
   (need (case op
           :branch (= anchor (+ pc generation-bias))

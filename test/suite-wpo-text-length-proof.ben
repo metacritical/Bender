@@ -55,6 +55,7 @@
 (each [text counts expected] [[`(fn [] (length ""))` [0] 0]
                               [`(fn [] (+ (length "é") 5))` [2] 7]
                               [`(fn [] (+ (length "ab") -5))` [2] -3]
+                              [`(fn [] (- (length "abc")))` [3] -3]
                               [`(fn [] (+ (length "é") 256.5))` [2] 258.5]
                               [`(fn [] (+ (length "!") -0))` [1] 1]
                               [`(fn [] (def n (length :hi)) (def count n) count)` [2] 2]

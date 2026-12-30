@@ -80,6 +80,9 @@
 (assert (= :value-budget ((budget 1) :refusal)))
 (assert (nil? ((budget 1) :values)))
 (assert (= (bits -0.0) (bits (ordinary 0))))
+(var dispatched 0)
+(assert (= -1 (ordinary @{:* (fn [_ y] (++ dispatched) y)})))
+(assert (= 300 dispatched))
 
 (def [shadowed shadow] (capture '(fn [- x] (- x))))
 (assert (find |(= :call ($ :op)) (shadowed :values)))
