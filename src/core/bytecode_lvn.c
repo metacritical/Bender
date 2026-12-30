@@ -536,13 +536,13 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                         code[pc] = vn_move_or_load(&ctx, A, const_check, code[pc]);
                         continue;
                     }
-                    /* Arithmetic can dispatch on either operand. Comparison can
-                     * dispatch only if both operands can reach an abstract value.
+                    /* Only share a comparison result if repeating it can
+                     * neither invoke a hook nor raise an FP exception.
                      * AI-authored by OpenAI GPT-6.2 Sol Fast. */
                     if (vn_fp_arithmetic(opcode) ||
                             ((Bv > -4 || Cv > -4) && bender_bytecode_overloadable(opcode)) ||
-                            (Bv > -4 && Cv > -4 && bender_bytecode_comparison(opcode) == BYTECODE_COMPARE_SLOTS &&
-                             !bender_bytecode_comparison_has_pure_operand(def, block.start, pc))) {
+                            (bender_bytecode_comparison(opcode) == BYTECODE_COMPARE_SLOTS &&
+                             !bender_bytecode_comparison_is_pure(def, block.start, pc))) {
                         B = vn_find_reg(&ctx, Bv, B);
                         C = vn_find_reg(&ctx, Cv, C);
                         code[pc] = recon_abc(opcode, A, B, C);
@@ -621,7 +621,9 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                             continue;
                         }
                     }
-                    if (vn_fp_arithmetic(opcode) || (Bv > -4 && bender_bytecode_overloadable(opcode))) {
+                    if (vn_fp_arithmetic(opcode) || (Bv > -4 && bender_bytecode_overloadable(opcode)) ||
+                            (bender_bytecode_comparison(opcode) == BYTECODE_COMPARE_IMMEDIATE &&
+                             !bender_bytecode_comparison_is_pure(def, block.start, pc))) {
                         B = vn_find_reg(&ctx, Bv, B);
                         code[pc] = recon_abc(opcode, A, B, C);
                         ctx.value_numbers[A] = nextv++;

@@ -401,10 +401,15 @@ BENDER_HOT int32_t bender_hash(Bender x) {
     return hash;
 }
 
-/* Compares x to y. If they are equal returns 0. If x is less, returns -1.
- * If y is less, returns 1. All types are comparable
- * and should have strict ordering, excepts NaNs. */
-int bender_compare(Bender x, Bender y) {
+static int compare_container_seen(BenderTable *seen, const void *container) {
+    if (!seen) return 0;
+    Bender key = bender_wrap_pointer((void *)container);
+    if (bender_truthy(bender_table_rawget(seen, key))) return 1;
+    bender_table_put(seen, key, bender_wrap_true());
+    return 0;
+}
+
+static int bender_compare_impl(Bender x, Bender y, BenderTable *self_seen) {
     bender_vm.traversal = bender_vm.traversal_base;
     int status;
     do {
@@ -450,6 +455,7 @@ int bender_compare(Bender x, Bender y) {
             case BENDER_TUPLE: {
                 const Bender *lhs = bender_unwrap_tuple(x);
                 const Bender *rhs = bender_unwrap_tuple(y);
+                if (compare_container_seen(self_seen, lhs)) break;
                 if (BENDER_TUPLE_FLAG_BRACKETCTOR & (bender_tuple_flag(lhs) ^ bender_tuple_flag(rhs))) {
                     return (bender_tuple_flag(lhs) & BENDER_TUPLE_FLAG_BRACKETCTOR) ? 1 : -1;
                 }
@@ -459,6 +465,7 @@ int bender_compare(Bender x, Bender y) {
             case BENDER_STRUCT: {
                 const BenderKV *lhs = bender_unwrap_struct(x);
                 const BenderKV *rhs = bender_unwrap_struct(y);
+                if (compare_container_seen(self_seen, lhs)) break;
                 int32_t llen = bender_struct_capacity(lhs);
                 int32_t rlen = bender_struct_capacity(rhs);
                 int32_t lhash = bender_struct_hash(lhs);
@@ -473,6 +480,24 @@ int bender_compare(Bender x, Bender y) {
         }
     } while (!(status = traversal_next(&x, &y)));
     return status - 2;
+}
+
+/* All types can be ordered, though numbers containing NaN are not reflexive.
+ * In a self-comparison, a shared immutable child needs only its first
+ * depth-first visit: any NaN there ends the comparison then, and identical
+ * abstract values cannot invoke a compare hook. Memoize by pointer within
+ * that one call, preserving the first visit and its FP effects.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+int bender_compare(Bender x, Bender y) {
+    if (bender_bitwise_same(x, y) &&
+            (bender_checktype(x, BENDER_TUPLE) || bender_checktype(x, BENDER_STRUCT))) {
+        BenderTable seen;
+        bender_table_init(&seen, 0);
+        int result = bender_compare_impl(x, y, &seen);
+        bender_table_deinit(&seen);
+        return result;
+    }
+    return bender_compare_impl(x, y, NULL);
 }
 
 static int32_t getter_checkint(BenderType type, Bender key, int32_t max) {

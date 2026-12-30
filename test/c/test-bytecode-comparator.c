@@ -105,7 +105,92 @@ static void test_arithmetic_rounding(BenderTable *env) {
     /* Both exact adds can still be replaced with an integer load. */
     assert(bender_unwrap_boolean(evaluate(env,
         "(deep= (disasm (asm '{:bytecode [(ldi 0 2) (ldi 1 3) (add 2 0 1)"
-        " (addim 3 2 4) (ret 3)]} :o) :bytecode) '@[(ldi 0 9) (ret 0)])")));
+         " (addim 3 2 4) (ret 3)]} :o) :bytecode) '@[(ldi 0 9) (ret 0)])")));
+}
+
+static Bender take_invalid(int32_t argc, Bender *argv) {
+    (void)argv;
+    assert(argc == 0);
+    int invalid = fetestexcept(FE_INVALID);
+    assert(!feclearexcept(FE_INVALID));
+    return bender_wrap_boolean(invalid);
+}
+
+/* A discarded comparison can raise FE_INVALID, and a repeated comparison
+ * must raise it again after a callback clears it. AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static void test_comparison_invalid(BenderTable *env) {
+    fenv_t saved;
+    assert(!fegetenv(&saved));
+    const uint64_t signaling_bits = UINT64_C(0x7FF0000000000001);
+#if defined(BENDER_NANBOX_64)
+    Bender snan = bender_nanbox_from_bits(signaling_bits);
+#elif defined(BENDER_NANBOX_32)
+    Bender snan = {.u64 = signaling_bits + ((uint64_t)BENDER_DOUBLE_OFFSET << 32)};
+#else
+    Bender snan = {.as.u64 = signaling_bits, .type = BENDER_NUMBER};
+#endif
+    Bender qnan = bender_wrap_number(NAN);
+    Bender nested = bender_wrap_tuple(bender_tuple_n(&snan, 1));
+    bender_gcroot(nested);
+    const struct {
+        const char *op;
+        int rhs;
+        Bender operand;
+        int must_signal;
+    } cases[] = {
+        {"eq", 0, snan, 1},
+        {"neq", 0, snan, 1},
+        {"eq", 2, snan, 1},
+        {"cmp", 0, nested, 1},
+        {"lt", 0, qnan, 0},
+        {"lt", 2, qnan, 0},
+        {"eqim", 7, snan, 1},
+        {"ltim", 7, qnan, 0},
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        Bender args[] = {cases[i].operand, bender_wrap_cfunction(take_invalid)};
+        for (int live = 0; live < 2; live++) {
+            char reads[128] = "(ret 5)";
+            if (live) {
+                snprintf(reads, sizeof(reads),
+                         "(%s 6 0 %d) (call 7 1) (push2 4 6) (push2 5 7) (mkbtp 8) (ret 8)",
+                         cases[i].op, cases[i].rhs);
+            }
+            int expected = 0;
+            for (int optimized = 0; optimized < 2; optimized++) {
+                char source[256];
+                snprintf(source, sizeof(source),
+                         "(asm {:arity 2 :bytecode '[(ldi 2 7) (call 3 1) (%s 4 0 %d) (call 5 1) %s]}%s)",
+                         cases[i].op, cases[i].rhs, reads, optimized ? " :o" : "");
+                Bender function = evaluate(env, source);
+                Bender result;
+                int lock = bender_gclock();
+                assert(bender_pcall(bender_unwrap_function(function), 2, args, &result, NULL) == BENDER_SIGNAL_OK);
+                bender_gcunlock(lock);
+                if (live) {
+                    assert(bender_checktype(result, BENDER_TUPLE));
+                    BenderTuple observations = bender_unwrap_tuple(result);
+                    assert(bender_tuple_length(observations) == 4);
+                    assert(bender_equals(observations[0], observations[1]));
+                    if (!bender_equals(observations[2], observations[3]))
+                        fprintf(stderr, "%s: the second comparison did not reproduce the FP flags\n", source);
+                    assert(bender_equals(observations[2], observations[3]));
+                    result = observations[3];
+                }
+                assert(bender_checktype(result, BENDER_BOOLEAN));
+                int invalid = bender_unwrap_boolean(result);
+                if (!optimized) {
+                    expected = invalid;
+                    /* The quiet-NaN test follows the platform's VM instruction. */
+                    assert(expected || !cases[i].must_signal);
+                }
+                if (invalid != expected) fprintf(stderr, "%s: expected FE_INVALID=%d\n", source, expected);
+                assert(invalid == expected);
+            }
+        }
+    }
+    bender_gcunroot(nested);
+    assert(!fesetenv(&saved));
 }
 
 int main(void) {
@@ -114,6 +199,7 @@ int main(void) {
     Bender keep = bender_wrap_table(env);
     bender_gcroot(keep);
     test_arithmetic_rounding(env);
+    test_comparison_invalid(env);
     Bender args[2];
     args[0] = bender_wrap_abstract(bender_abstract(&probe_type, 1));
     bender_def(env, "probe-left", args[0], NULL);

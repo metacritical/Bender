@@ -89,8 +89,8 @@ typedef enum {
     BYTECODE_COMPARE_IMMEDIATE
 } BytecodeComparison;
 
-/* An immediate comparison has a numeric RHS, so it cannot reach a compare
- * hook regardless of the LHS. AI-authored by OpenAI GPT-6.2 Sol Fast. */
+/* An immediate comparison has an integer RHS but can still raise a
+ * floating-point exception. AI-authored by OpenAI GPT-6.2 Sol Fast. */
 static inline BytecodeComparison bender_bytecode_comparison(uint32_t op) {
     switch (op) {
         case JOP_COMPARE:
@@ -106,7 +106,7 @@ static inline BytecodeComparison bender_bytecode_comparison(uint32_t op) {
     }
 }
 
-int bender_bytecode_comparison_has_pure_operand(const BenderFuncDef *def, int32_t start, int32_t pc);
+int bender_bytecode_comparison_is_pure(const BenderFuncDef *def, int32_t start, int32_t pc);
 
 /* Optimizer passes (extern since before the split; declared here for the
  * driver in bytecode_optimize.c). */
