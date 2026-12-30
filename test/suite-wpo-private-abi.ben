@@ -1,4 +1,5 @@
-# AI-authored regressions for projecting one storage cut to private machine ABIs.
+# Check that both lowering paths honor the selected private calling convention.
+# AI-authored by OpenAI GPT-6.2 Sol Fast; metadata tests by OpenAI GPT-6.3 Astra.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/early-global-storage :as global)
 (import ../tools/wpo/early-private-abi :as private-abi)
@@ -45,6 +46,13 @@
 (assert (= root (rec-abi :target) (rec-invoke :target)))
 (assert (= (rec-abi :args) (tuple #@(map (fn [[v loc]] [(v :storage) loc]) (rec-invoke :fixed-uses)))))
 (assert (= (rec-abi :result) (rec-invoke :abi-result)))
+
+(def metadata (table/setproto @{} @{root {:recovery {rec-call {:pc 17 :roots []}}}}))
+(def inherited (checked (region/lower recursive root metadata)))
+(def recovered (find |(= :call ($ :op)) (instructions inherited root)))
+(assert (= 17 (get-in recovered [:recovery :pc])))
+(assert (= :region-metadata
+           ((region/lower recursive root (table/setproto @{} @{root {:entry {}}})) :reason)))
 
 (def scalar (capture '(fn [x] (+ x 1))))
 (def guarded (checked (region/lower-guarded scalar root [0] {})))

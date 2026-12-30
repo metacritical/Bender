@@ -9,22 +9,23 @@
   answer)
 
 (defn- lower-selection [batch root metadata selection]
-  (unless (nil? metadata)
-    (unless (and (dictionary? metadata) (nil? (getproto metadata)))
-      (error :region-metadata)))
+  (unless (or (nil? metadata) (and (not (abstract? metadata)) (dictionary? metadata)))
+    (error :region-metadata))
+  (def records (or metadata {}))
   (def projection (private-abi/project batch root selection))
   (def members (projection :members))
   (each path (projection :order)
     (unless (empty? (get-in members [path :unresolved])) (error :region-unknown-call)))
-  (eachp [path info] (or metadata {})
-    (when (members path)
-      (unless (and (dictionary? info) (nil? (getproto info))
-                   (all {:polls true :poll-abi true :recovery true} (keys info)))
-        (error :region-metadata))))
   (def region @{})
   (each path (projection :order)
     (def {:graph graph :storage storage :options options} (members path))
-    (put region path (checked (machine/lower graph storage (merge @{} options (get metadata path {}))))))
+    # The outer map can inherit a per-function record. Check that resolved
+    # record before merging so it cannot override the computed private ABI.
+    (def info (get records path {}))
+    (unless (and (not (abstract? info)) (dictionary? info) (nil? (getproto info))
+                 (all {:polls true :poll-abi true :recovery true} (keys info)))
+      (error :region-metadata))
+    (put region path (checked (machine/lower graph storage (merge @{} options info)))))
   {:ok true :selection selection :functions (table/to-struct region)})
 
 (def lower-guarded-call calls/lower-guarded-call)
