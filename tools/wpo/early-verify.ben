@@ -23,7 +23,7 @@
 # refer to a local definition or record an external read with no local operand.
 (def- arities
   {:param [0 0] :const [0 0] :opaque-const [0 0] :capture [0 0]
-   :pair [2 2] :pair-get [1 1] :array [0 max-constructor-elements]
+   :pair [2 2] :pair-get [1 1] :destructure-index [1 1] :array [0 max-constructor-elements]
    :tuple-build [0 max-constructor-elements] :bracket-build [0 max-constructor-elements]
    :phi [1 max-blocks] :branch [1 1] :jump [0 0] :return [0 1]
    :bind [1 1] :read [0 1] :call [1 max-references]
@@ -309,7 +309,7 @@
     (comparison op) (require! (type-fits? :boolean kind) :semantic-type)
     (tuple-allocation op) (require! (= :tuple kind) :semantic-type)
     (= op :array) (require! (= :array kind) :semantic-type)
-    (= op :pair-get) (require! (= :any kind) :semantic-type)
+    (or (= op :pair-get) (= op :destructure-index)) (require! (= :any kind) :semantic-type)
     (= op :closure) (require! (type-fits? :function kind) :semantic-type)
     (= op :call) (require! (= kind :any) :semantic-type)
     (or (= op :bind) (= op :move)) (require! (type-fits? (arg-types 0) kind) :semantic-type)
@@ -371,7 +371,9 @@
       (require! (= -1 (field rhs :literal)) :unary-minus))
     (when (= :pair-get (field value :op))
       (require! (natural? (field value :index) 1) :pair-index)
-      (require! (pair-origins definitions ((field value :args) 0) budget) :pair-origin)))
+      (require! (pair-origins definitions ((field value :args) 0) budget) :pair-origin))
+    (when (= :destructure-index (field value :op))
+      (require! (natural? (field value :index) 2147483647) :destructure-index)))
   uses)
 
 (defn- validate [graph]
@@ -405,6 +407,8 @@
   A :symbol constant requires a symbol literal; :name does not supply it.
   An :opaque-const has type :any, no operands and no literal payload.
   :tuple-build and :bracket-build allocate tuples with ordered operands.
+  :destructure-index takes one boxed receiver and an int32 index. Indexes
+  0..255 use GET_INDEX; larger indexes use strict IN with that integer key.
   Derived types may widen to :any. Only control markers may use :bottom
   in this all-reachable format. PCs are anchors, with final mapping left to
   the caller. Malformed or oversized graphs return {:ok false :reason keyword}.`

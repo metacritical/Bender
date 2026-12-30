@@ -300,6 +300,8 @@
    covers capture, containment, whole-value use or live recovery state.
    :escape-or-unknown cannot be confined to the allocating frame. These
    classes are conservative: origins are context-insensitive site keys.
+   Destructuring index reads consume a boxed value and may require recovery
+   state, even when alias analysis proves a particular result field.
    :loop describes semantic uses across CFG feedback edges, not object
    identity or physical VM slot liveness. :iteration-local does not imply
    safety when :class requires materialization or escape.

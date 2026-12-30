@@ -343,6 +343,45 @@ BENDERC_PRIVATE int32_t benderc_ssa_tuple_build(BenderCompiler *c, const BenderS
     return ssa_constructor(c, args, bracket ? SSA_BRACKET_BUILD : SSA_TUPLE_BUILD);
 }
 
+/* Bound the pattern precheck independently of the later bytecode walk.
+ * Only fixed indexed patterns with ordinary symbol leaves are modeled.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static int ssa_binding_pattern(Bender pattern, int depth, int *fuel) {
+    if (depth <= 0 || *fuel == 0) return 0;
+    --*fuel;
+    if (bender_checktype(pattern, BENDER_SYMBOL)) return !bender_symeq(pattern, "&");
+    const Bender *items = NULL;
+    int32_t count = 0;
+    if (!bender_indexed_view(pattern, &items, &count)) return 0;
+    for (int32_t i = 0; i < count; i++)
+        if (!ssa_binding_pattern(items[i], depth - 1, fuel)) return 0;
+    return 1;
+}
+
+BENDERC_PRIVATE void benderc_ssa_check_binding_pattern(BenderCompiler *c, Bender pattern) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal || bender_checktype(pattern, BENDER_SYMBOL)) return;
+    int fuel = SSA_MAX_FUNCTION_VALUES;
+    if (!ssa_binding_pattern(pattern, c->recursion_guard, &fuel))
+        benderc_ssa_refuse(c, "destructuring");
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_destructure_index(BenderCompiler *c, BenderSlot receiver,
+                                                    int32_t index, int32_t pc) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal || !receiver.ssa_value) return 0;
+    benderc_ssa_check_slot(c, receiver);
+    /* This is the binding opcode itself: GET_INDEX below 256, strict IN
+     * above it. Neither is a call through an ambient get/in binding.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    int32_t handle = benderc_ssa_emit(c, (SsaValue){
+        .op = SSA_DESTRUCTURE_INDEX, .type = SSA_ANY,
+        .operands.args = {receiver.ssa_value}, .index = index
+    });
+    if (handle) fn->values[handle - 1].pc = pc - fn->bytecode_start;
+    return handle;
+}
+
 static int ssa_prove_pair_origins(const BenderSsaFunction *fn, int32_t root) {
     /* Edges decrease in ID, so one backward scan visits shared origins
      * once. Keep the work set small on recursive compiler stacks. */
@@ -509,9 +548,14 @@ BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, c
             return ssa_record_call(c, callee, args);
         if (!bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
         BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
-        if (def->min_arity != def->max_arity ||
-                (def->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_STRUCTARG |
-                               BENDER_FUNCDEF_FLAG_NAMEDARGS))) return 0;
+        if (def->flags & (BENDER_FUNCDEF_FLAG_VARARG | BENDER_FUNCDEF_FLAG_STRUCTARG |
+                          BENDER_FUNCDEF_FLAG_NAMEDARGS)) return 0;
+        /* A fully supplied optional signature (e.g. sort with a comparator)
+         * has no VM-supplied operands. Keep the exact function and arguments
+         * opaque, including any defaults evaluated inside the callee.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        if (def->min_arity != def->max_arity &&
+                (def->arity != def->max_arity || bender_v_count(args) != def->arity)) return 0;
     }
     return ssa_record_call(c, callee, args);
 }
@@ -679,9 +723,9 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
         "param", "const", "capture", "add", "sub", "mul", "div", "band", "bor", "bxor",
         "lt", "eq", "gt", "lte", "gte", "neq",
         "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get", "move", "array",
-        "opaque-const", "tuple-build", "bracket-build"
+        "opaque-const", "tuple-build", "bracket-build", "destructure-index"
     };
-    int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET;
+    int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET || value->op == SSA_DESTRUCTURE_INDEX;
     int fields = 8 + (value->op == SSA_PHI) + has_index + (value->op == SSA_CLOSURE) +
                  (value->op == SSA_CAPTURE) + !!value->name + !!value->binding +
                  (value->op == SSA_CONST && value->type != SSA_NIL) + value->unary_minus;

@@ -93,8 +93,8 @@
 (def packed-env (make-env))
 (eval '(def optional (fn [&opt x] x)) packed-env)
 (put packed-env :wpo-ssa packed)
-(def packed-call (compile '(optional 4) packed-env))
-(assert (= 4 (packed-call)) "known optional-argument functions still execute")
+(def packed-call (compile '(optional) packed-env))
+(assert (nil? (packed-call)) "omitted optional arguments still default to nil")
 (assert (= :call ((packed 0) :refusal)) "known argument-packing targets remain unsupported")
 
 (def macro-env (make-env))
