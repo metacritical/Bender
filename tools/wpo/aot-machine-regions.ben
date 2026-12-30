@@ -39,6 +39,11 @@
       (def name (string tag "_span_" start))
       (when (block :local-ids)
         (out "/* WPO local binary64 storage */")
+        (unless (empty? (block :guarded-ids))
+          (out "/* WPO guarded loop arithmetic */")
+          (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
+            (eprint "wpo-loop-guards " id " " (d :name) " pc=" start " resume=" end
+                    " ssa=" (string/format "%q" (block :guarded-ids)))))
         (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
           (eprint "wpo-local-numbers " id " " (d :name) " pc=" start " resume=" end
                   " ssa=" (string/format "%q" (block :local-ids)))))

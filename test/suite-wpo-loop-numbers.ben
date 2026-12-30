@@ -1,0 +1,98 @@
+# Loop equations are independent of effects on unrelated values. Guarded
+# candidates remain boxed until checked. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-global-storage :as global)
+(start-suite)
+
+(def local-switch "BENDER_WPO_LOCAL_NUMBERS")
+(def loop-switch "BENDER_WPO_LOOP_NUMBERS")
+(def prior [(os/getenv local-switch) (os/getenv loop-switch)])
+(defn capture [form]
+  (def env (make-env))
+  (def plain ((compile form env "loop-numbers.ben")))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def shadow ((compile form env "loop-numbers.ben")))
+  (each k [:bytecode-words :sourcemap]
+    (assert (deep= ((disasm plain) k) ((disasm shadow) k))))
+  (def graph (find |(= [0] ($ :path)) sink))
+  (assert (graph :values) (describe graph))
+  [shadow graph])
+
+(def [run graph]
+  (capture '(fn [observer n]
+              (var i 0)
+              (var acc 1)
+              (while (< i n)
+                (observer acc)
+                (set acc (+ (* acc 2) i))
+                (set i (+ i 1)))
+              acc)))
+(def seen @[])
+(defn observe [x] (array/push seen x))
+(assert (= 1 (run observe 0)))
+(assert (= 12 (run observe 3)))
+(assert (deep= @[1 2 5] seen))
+(def batch [graph])
+(def path [0])
+(defn check [plan]
+  (assert (plan :ok) (describe plan))
+  (assert (get-in plan [:local-numbers :ok]) (describe (plan :local-numbers)))
+  (assert (= [:boxed :boxed] (get-in plan [:signatures path :args])))
+  (assert (= :boxed (get-in plan [:signatures path :result])))
+  (assert (get-in plan [:signatures path :opaque?]))
+  plan)
+
+(defer (do (os/setenv local-switch (prior 0)) (os/setenv loop-switch (prior 1)))
+  (os/setenv local-switch "1")
+  (os/setenv loop-switch "0")
+  (def baseline (check (global/solve batch)))
+  (assert (empty? (baseline :numeric-ops)))
+  (os/setenv loop-switch "1")
+  (def selected (check (global/solve batch)))
+  (assert (= 3 (length (selected :numeric-ops))))
+  (assert (empty? (get-in selected [:local-numbers :guarded])))
+  (assert (= (baseline :basis) (selected :basis)))
+  (assert (= (baseline :numeric) (selected :numeric)))
+  (assert (not (global/compatible? baseline batch)))
+  (assert (global/compatible? selected batch))
+  (assert (global/compatible? {:ok true :basis (baseline :basis)} batch))
+  (def phis (filter |(= :phi ($ :op)) (graph :values)))
+  (assert (= 2 (length phis)))
+  (each phi phis
+    (each id [(phi :id) #@(phi :args)]
+      (assert (= :number (get-in selected [:storage path id])))))
+  (assert (some |(and (= :call-operand ($ :where)) (= :box-number ($ :op)))
+                (selected :conversions)))
+  (assert (not (some |(= :phi-edge ($ :where)) (selected :conversions))))
+  (assert (= selected (global/solve [(dissoc graph :loops)])))
+
+  # A single unknown input poisons the accumulator and all its users,
+  # leaving the unrelated induction component intact.
+  (def [_ mixed]
+    (capture '(fn [callback n]
+                (var i 0)
+                (var total 0)
+                (while (< i n)
+                  (set total (+ total (* (callback i) 3)))
+                  (++ i))
+                total)))
+  (def dynamic (check (global/solve [mixed])))
+  (assert (= 1 (length (dynamic :numeric-ops))))
+  (def guarded (get-in dynamic [:local-numbers :guarded]))
+  (assert (= 2 (length guarded)))
+  (each node (keys guarded)
+    (assert (nil? (get-in dynamic [:numeric node])))
+    (assert (nil? (get-in dynamic [:numeric-ops node])))
+    (assert (= :boxed (get-in dynamic [:storage path (node 1)]))))
+
+  (os/setenv loop-switch "true")
+  (assert (= baseline (global/solve batch)))
+  (assert (not (global/compatible? selected batch)))
+  (os/setenv loop-switch "1")
+  (os/setenv local-switch "0")
+  (def disabled (global/solve batch))
+  (assert (empty? (disabled :numeric-ops)))
+  (assert (not (disabled :loop-numbers)))
+  (assert (global/compatible? disabled batch)))
+(end-suite)

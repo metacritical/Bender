@@ -167,6 +167,7 @@ WPO_TOOLS+=tools/wpo/early-loop-entry.ben
 WPO_TOOLS+=tools/wpo/early-loop-proof.ben tools/wpo/early-loop-proof-cfg.ben
 WPO_TOOLS+=tools/wpo/early-global-storage.ben tools/wpo/early-global-storage-proof.ben tools/wpo/early-global-storage-cut.ben
 WPO_TOOLS+=tools/wpo/early-local-numbers.ben
+WPO_TOOLS+=tools/wpo/early-loop-numbers.ben
 WPO_TOOLS+=tools/wpo/early-global-predicates.ben
 WPO_TOOLS+=tools/wpo/early-indexed-origins.ben tools/wpo/early-global-i32.ben tools/wpo/early-machine-i32.ben tools/wpo/i32-decode.ben
 WPO_TOOLS+=tools/wpo/early-admit.ben tools/wpo/early-bytecode.ben
@@ -496,6 +497,7 @@ test-wpo-global-call: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-branch-text.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-global-call-cut.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-local-numbers.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-loop-numbers.ben
 	@set -e; live=1; \
 	  headers=$$(mktemp -d "$(CURDIR)/build/branch-headers.XXXXXXXX"); \
 	  trap 'rm -rf "$$headers"' EXIT; \

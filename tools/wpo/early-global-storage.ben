@@ -11,6 +11,7 @@
 (def- integer-file (string (module/expand-path "early-global-i32.ben" ":cur:/:all:")))
 (def- indexed-file (string (module/expand-path "early-indexed-origins.ben" ":cur:/:all:")))
 (def- local-numbers-file (string (module/expand-path "early-local-numbers.ben" ":cur:/:all:")))
+(def- loop-numbers-file (string (module/expand-path "early-loop-numbers.ben" ":cur:/:all:")))
 
 # A sandbox that denies environment access gets the original storage cut.
 # Use explicit fibers here: image generation shares the import-time gensym
@@ -18,11 +19,12 @@
 (defn- switches []
   (def f (fiber/new (fn [] {:predicates (= "1" (os/getenv "BENDER_WPO_GLOBAL_PREDICATES"))
                             :i32 (= "1" (os/getenv "BENDER_WPO_GLOBAL_I32"))
-                            :local-numbers (= "1" (os/getenv "BENDER_WPO_LOCAL_NUMBERS"))
+                             :local-numbers (= "1" (os/getenv "BENDER_WPO_LOCAL_NUMBERS"))
+                             :loop-numbers (= "1" (os/getenv "BENDER_WPO_LOOP_NUMBERS"))
                             :indexed (= "1" (os/getenv "BENDER_WPO_INDEXED_ORIGINS"))}) :ie))
   (def result (resume f))
   (if (= :dead (fiber/status f)) result
-    {:predicates false :i32 false :local-numbers false :indexed false}))
+    {:predicates false :i32 false :local-numbers false :loop-numbers false :indexed false}))
 
 (defn- optional [pass]
   (def f (fiber/new pass :ie))
@@ -192,8 +194,12 @@
         (when local?
           (optional (fn []
                       (def local-spend (fuel options))
-                      (def local ((module/value (require local-numbers-file) 'select)
+                      (def segments ((module/value (require local-numbers-file) 'select)
                                   paths functions targets boundaries numbers local-spend))
+                      (def local (if (flags :loop-numbers)
+                                   ((module/value (require loop-numbers-file) 'refine)
+                                     segments paths functions targets boundaries numbers local-spend)
+                                   segments))
                       {:local local
                        :cut (if (empty? (local :values)) base
                               (storage-cut/select paths functions targets boundaries
@@ -201,7 +207,8 @@
       (def selected (if local?
                       (assoc (get refined :cut base) :local-numbers (get refined :local refined))
                       base))
-      (def plan (assoc selected :basis (if variant (assoc basis :variant variant) basis)
+      (def marked (if (and local? (flags :loop-numbers)) (assoc selected :loop-numbers true) selected))
+      (def plan (assoc marked :basis (if variant (assoc basis :variant variant) basis)
                        :targets targets :numeric (table/to-struct numbers)))
       # The optional refinement gets a separate bounded pass. Refusal
       # preserves the already checked cut, including its conversions.
@@ -238,6 +245,9 @@
    BENDER_WPO_LOCAL_NUMBERS=1 allows literal-grounded, single-segment raw
    temporaries in opaque bodies, with boxed boundaries. :local-numbers
    describes the selected slots and arithmetic or the optional refusal.
+   Adding BENDER_WPO_LOOP_NUMBERS=1 admits independently grounded loop
+   equations, excluding captured bindings. :guarded lists separate dynamic
+   candidates that still require checked entry and full slot recovery.
    Unproved assumptions about dispatch effects refuse the plan. There
    are no speculative guards. A direct builtin length call seeds a numeric
    result when every receiver origin is a local pair or immutable literal.
@@ -318,6 +328,8 @@
                     (def flags (switches))
                     (need (= (flags :predicates) (has-key? plan :predicates)) :global-switch)
                     (need (= (flags :i32) (has-key? plan :i32)) :global-switch)
-                    (need (= (flags :local-numbers) (has-key? plan :local-numbers)) :global-switch))
+                    (need (= (flags :local-numbers) (has-key? plan :local-numbers)) :global-switch)
+                    (need (= (and (flags :local-numbers) (flags :loop-numbers))
+                             (has-key? plan :loop-numbers)) :global-switch))
                   (= (plan :basis) ((prepare batch solution options spend) :basis))))))
     ([_] false)))

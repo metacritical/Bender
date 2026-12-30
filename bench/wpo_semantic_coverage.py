@@ -89,6 +89,10 @@ def machine_emission(native, log):
     # AI-authored by OpenAI GPT-6.3 Astra.
     local = re.findall(r"^wpo-local-numbers (\d+) (.+) pc=(\d+) resume=(\d+) ssa=", log, re.M)
     spans = re.findall(r"^wpo-machine-span (\d+) (.+) pc=(\d+) resume=(\d+)$", log, re.M)
+    guarded = re.findall(r"^wpo-loop-guards (\d+) (.+) pc=(\d+) resume=(\d+) ssa=", log, re.M)
+    if (Counter(guarded) - Counter(local)
+            or native.count(b"/* WPO guarded loop arithmetic */") != len(guarded)):
+        raise ValueError("guarded loop markers and local spans disagree")
     if (Counter(local) != Counter(spans) or len(set(local)) != len(local)
             or native.count(b"/* WPO local binary64 storage */") != len(local)):
         raise ValueError("local storage markers and machine span reports disagree")
@@ -101,7 +105,9 @@ def machine_emission(native, log):
         "frames": [{"id": int(ident), "name": name, "return-pc": int(pc), "polls": int(polls)}
                    for ident, name, pc, polls, _ in records],
         "local-spans": [{"id": int(i), "name": n, "pc": int(p), "resume": int(r)}
-                        for i, n, p, r in local],
+                         for i, n, p, r in local],
+        "guarded-loop-spans": [{"id": int(i), "name": n, "pc": int(p), "resume": int(r)}
+                                for i, n, p, r in guarded],
         "frame-refusal-diagnostics": re.findall(r"^wpo-machine-refused (.+)$", log, re.M),
         "predicate-markers": native.count(b"/* machine-predicates: "),
         "i32-markers": native.count(b"/* machine-i32: "),
@@ -210,7 +216,10 @@ def panel(cli, directory, env, analysis_only):
         positive = census(cli, directory / "local-control", LOCAL_CONTROL, env, False)
         enabled = SETTINGS["BENDER_WPO_AOT_LOCAL_NUMBERS"] == "1"
         observed = positive["machine-emission"]["local-spans"]
-        if sorted((s["name"], s["pc"]) for s in observed) != (
+        guarded = positive["machine-emission"]["guarded-loop-spans"]
+        if len(guarded) != int(enabled and SETTINGS["BENDER_WPO_LOOP_NUMBERS"] == "1"):
+            raise ValueError(f"unexpected guarded arithmetic control spans: {guarded}")
+        if sorted((s["name"], s["pc"]) for s in observed if s not in guarded) != (
                 [("local-work", 4), ("local-work", 8)] if enabled else []):
             raise ValueError(f"unexpected local arithmetic control spans: {observed}")
         report["local-control"] = positive
@@ -229,9 +238,13 @@ def main():
     parser.add_argument("--out", type=Path, help="fresh directory for the JSON report, logs and emitted C")
     parser.add_argument("--analysis-only", action="store_true", help="skip the separate native C emitter")
     parser.add_argument("--local-numbers", action="store_true", help="enable local numbers in opaque frames")
+    parser.add_argument("--loop-numbers", action="store_true", help="include loop equations and guarded nominations")
     parser.add_argument("--aot-local-numbers", action="store_true",
                         help="also emit and check local arithmetic spans (requires --local-numbers)")
     args = parser.parse_args()
+    if args.loop_numbers and not args.local_numbers:
+        parser.error("--loop-numbers requires --local-numbers")
+    SETTINGS["BENDER_WPO_LOOP_NUMBERS"] = str(int(args.loop_numbers))
     if args.aot_local_numbers and (args.analysis_only or not args.local_numbers):
         parser.error("--aot-local-numbers requires --local-numbers and native emission")
     SETTINGS["BENDER_WPO_LOCAL_NUMBERS"] = str(int(args.local_numbers))

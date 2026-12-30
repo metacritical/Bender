@@ -13,8 +13,9 @@
 (defn- pair [graph d plan]
   (def path (graph :path))
   (def selected (get-in plan [:local-numbers :ops]))
+  (def guarded (get-in plan [:local-numbers :guarded] {}))
   (def operations (filter |(verify/arithmetic ($ :op)) (graph :values)))
-  (unless (some |(selected [path ($ :id)]) operations) (break nil))
+  (unless (some |(or (selected [path ($ :id)]) (guarded [path ($ :id)])) operations) (break nil))
   (def rows ((cfg/build d) :rows))
   (def sites @{})
   (var i 0)
@@ -28,11 +29,22 @@
       (unless (and value (= op (value :op))) (error :arithmetic-order))
       (++ i)
       (def id (value :id))
-      (when (selected [path id])
-        (unless (and (get-in plan [:numeric-ops [path id]])
-                     (= :number (get-in plan [:storage path id])))
-          (error :local-storage))
-        (put sites pc value))))
+      (cond
+        (selected [path id])
+        (do
+          (unless (and (get-in plan [:numeric-ops [path id]])
+                       (= :number (get-in plan [:storage path id])))
+            (error :local-storage))
+          (put sites pc value))
+        (guarded [path id])
+        (do
+          # A dynamic candidate has no static representation guarantee.
+          # The span adapter checks every live input before the first op.
+          # AI-authored by OpenAI GPT-6.3 Astra.
+          (unless (and (plan :loop-numbers) (not (get-in plan [:numeric [path id]]))
+                       (= :boxed (get-in plan [:storage path id])))
+            (error :local-guard))
+          (put sites pc (assoc value :needs-guard true))))))
   (unless (= i (length operations)) (error :arithmetic-count))
   (table/to-struct sites))
 
@@ -92,9 +104,10 @@
       (def result @[])
       (each block spans
         (when (connected? block sites)
+          (def values (map sites (range (block :start) (block :end))))
           (array/push result
-            (assoc block :local-ids
-              (tuple #@(map |((sites $) :id) (range (block :start) (block :end))))))))
+            (assoc block :local-ids (tuple #@(map |($ :id) values))
+                         :guarded-ids (tuple #@(keep |(when ($ :needs-guard) ($ :id)) values))))))
       (when (empty? result) (note d :no-connected-run))
       (tuple #@result))
     ([why] (note d why) [])))

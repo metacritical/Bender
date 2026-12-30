@@ -1,0 +1,85 @@
+# A numeric recurrence may survive an unrelated effect when no closure
+# can mutate its binding. An opaque operation still consumes boxed inputs.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./early-verify :as verify)
+(import ./early-lifetime-cfg :as cfg)
+
+(def- transfers {:bind true :read true :move true :phi true})
+(def- exits {:jump true :branch true :return true})
+
+(defn- select-frame [path info targets boxed numbers slots ops guarded spend]
+  (def {:rows rows :graph graph} info)
+  (def topology (cfg/prepare graph spend))
+  (when (empty? (topology :cyclic)) (break nil))
+  (def users (map (fn [_] @[]) rows))
+  (def declarations @{})
+  (def pinned @{})
+  (def ended @{})
+  (each {:id id :op op :binding binding :block block :args args} rows
+    (spend (inc (length args)))
+    (when (exits op) (put ended block true))
+    (when (and binding (or (= :param op) (= :bind op)))
+      (when (declarations binding) (break nil))
+      (put declarations binding id))
+    (each input args
+      (array/push (users input) id)
+      # Preserve the prices and choices of known private call signatures.
+      (when (targets [path id]) (put pinned input true))))
+  (unless (= (length ended) (length (graph :blocks))) (break nil))
+
+  # The global proof grounds cycles and checks *all* syntactic incoming
+  # edges. Narrow that set to literal-backed local equations. Propagate a
+  # refusal through the complete use graph, including into an earlier phi.
+  (def invalid @{})
+  (def work @[])
+  (defn refuse [id]
+    (unless (invalid id)
+      (put invalid id true)
+      (array/push work id)))
+  (each {:id id :op op :binding binding :args args} rows
+    (spend 1)
+    (def declaration (when binding (declarations binding)))
+    (unless (and (numbers [path id]) (not (pinned id))
+                 (or (nil? binding) (and declaration (not (boxed [path declaration]))))
+                 (or (= :const op) (verify/arithmetic op)
+                     (and (transfers op) (not (empty? args)))))
+      (refuse id)))
+  (while (not (empty? work))
+    (def dependents (users (array/pop work)))
+    (spend (inc (length dependents)))
+    (each user dependents (refuse user)))
+
+  # Request raw storage only for used arithmetic in a cyclic CFG component
+  # and its exact dependencies. Unknown operands may nominate an independent
+  # checked span. They grant neither a static proof nor raw storage.
+  (each {:id id :op op :block block} rows
+    (spend 1)
+    (when (and (verify/arithmetic op) (cfg/in-loop? topology block)
+               (not (empty? (users id))))
+      (if (invalid id)
+        (unless (numbers [path id]) (put guarded [path id] true))
+        (array/push work id))))
+  (def visited @{})
+  (while (not (empty? work))
+    (def id (array/pop work))
+    (unless (visited id)
+      (put visited id true)
+      (def row (rows id))
+      (def node [path id])
+      (spend (inc (length (row :args))))
+      (put slots node true)
+      (when (verify/arithmetic (row :op)) (put ops node true))
+      (each input (row :args) (array/push work input)))))
+
+(defn refine [local paths functions targets boundaries numbers spend]
+  (spend (+ (length (local :values)) (length (local :ops))))
+  (def slots (merge @{} (local :values)))
+  (def ops (merge @{} (local :ops)))
+  (def guarded @{})
+  (each path paths
+    (spend 1)
+    (when (get-in boundaries [:entries path :opaque?])
+      (select-frame path (functions path) targets (boundaries :boxed-bindings)
+                    numbers slots ops guarded spend)))
+  {:ok true :values (table/to-struct slots) :ops (table/to-struct ops)
+   :guarded (table/to-struct guarded)})

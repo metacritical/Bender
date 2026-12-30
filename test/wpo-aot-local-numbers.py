@@ -30,15 +30,17 @@ def check(work):
         return p.stdout, p.stderr
 
     expected, _ = run(VM, "--no-jit", SOURCE, "17")
-    for local, machine in (("0", "0"), ("1", "0"), ("0", "1"), ("1", "1")):
+    for local, machine, loops in ("000", "100", "010", "110", "101", "011", "111"):
         output = run(VM, "build", SOURCE, "--production", "--no-pgo", "--no-jit",
                      "--no-incremental", "-o", app, BENDER_WPO_LOCAL_NUMBERS=local,
-                     BENDER_WPO_AOT_LOCAL_NUMBERS=machine)
+                     BENDER_WPO_AOT_LOCAL_NUMBERS=machine, BENDER_WPO_LOOP_NUMBERS=loops)
         log = b"\n".join(output).decode()
         code = (work / "app-native/native.c").read_bytes()
         enabled = local == machine == "1"
         pcs = set(map(int, re.findall(r"^wpo-machine-span \d+ local-work pc=(\d+)", log, re.M)))
-        assert len(pcs) == code.count(b"/* WPO local binary64 storage */") == (2 if enabled else 0), log
+        guarded = int(enabled and loops == "1")
+        assert code.count(b"/* WPO guarded loop arithmetic */") == guarded, log
+        assert len(pcs) == code.count(b"/* WPO local binary64 storage */") == (2 if enabled else 0) + guarded, log
         for force in ("0", "1"):
             actual, _ = run(app, "--work-profile", report, "17", BENDER_NATIVE_FORCE_DEOPT=force,
                             BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1")
@@ -48,7 +50,7 @@ def check(work):
             counts = {r["pc"]: (r["span_hits"], r["span_misses"]) for r in data["sites"]
                       if r["name"] == "local-work" and (r["span_hits"] or r["span_misses"])}
             assert counts == dict.fromkeys(pcs, (17, 0) if force == "0" else (0, 17)), counts
-            print("local", local, "machine", machine, "force", force, counts)
+            print("local", local, "machine", machine, "loops", loops, "force", force, counts)
 
 
 if __name__ == "__main__":
