@@ -2267,6 +2267,13 @@ test-aot-same-file-macros: $(NATIVE_TEST_RUNTIME)
 	@BENDER_AOT_TEST_ROOT=$${BENDER_AOT_TEST_ROOT:-$$(mktemp -d)} \
 	 NATIVE_RUNTIME='$(NATIVE_RUNTIME)' CC='$(HOSTCC)' sh test/suite-aot-same-file-macros.sh
 include tools/wpo/targets.mk
+
+# Reproduce the historical Game comparison using only tracked CSVs and Python 3.10+.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+.PHONY: bench-wpo-spinel-progress
+bench-wpo-spinel-progress:
+	@$(PYTHON) -B bench/wpo_spinel_progress.py $(ARGS)
+
 # AI-authored AOT parity gate for the Clojure-style library: interpreter,
 # --aot and --aot --native print the same (test/fixtures/aot-clj).
 .PHONY: test-aot-clj
