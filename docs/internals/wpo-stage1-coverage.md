@@ -75,6 +75,37 @@ Both refinements are off by default.
 
 ### Why a faster loop can still have a boxed caller
 
+The AI-authored `BENDER_WPO_RESULT_REGIONS=1` experiment projects a
+successful scalar call into the caller's slot SSA. It considers the next
+24 original instructions, stops before backedges, calls and unsupported
+effects, and retains all slots for debugging and recovery. A join can keep
+a number or Boolean only if every incoming representation agrees. Otherwise
+the incoming paths publish their values into the original boxed slot.
+After an array helper commits, an operand refusal resumes at that operand's
+instruction. An overflowing operation publishes its result and continues
+at its successor. Neither path repeats the call. Existing numeric call
+chains retain priority. The switch is off by default.
+
+For the linked checks use an ARM64 or x86-64 macOS/Linux host with Python 3,
+a C toolchain and the native runtime. For the canonical N-body benchmark,
+use macOS ARM64 with Xcode command line tools and a fresh output directory:
+
+```sh
+make NATIVE_EXECUTORS=1 clean
+make NATIVE_EXECUTORS=1 -j6 all
+build/bender -v
+make NATIVE_EXECUTORS=1 test-wpo-shared-arrays
+make NATIVE_EXECUTORS=1 test-wpo-length-coverage ARGS="--shared --out ../array-emission"
+make NATIVE_EXECUTORS=1 bench-wpo-array-math ARGS="--out ../array-nbody"
+python3 -B bench/wpo_array_math.py --verify ../array-nbody --csv ../array-nbody.csv
+```
+
+The emission census counts generated sites. The AI-authored benchmark
+checks canonical outputs, linked ARM64 branches and untimed commit counters
+separately from eight balanced timing blocks. It compares ordinary WPO,
+shared arrays with exact math, the same flags plus multiple writers, and C.
+The result-region experiment stays off in that comparison.
+
 At `06cf5ee06` the early compiler refused both Fannkuch functions at
 `:call`. A later pass recovered the loop from bytecode. The AI-authored
 capture change now records two-argument `get` and `in` and three-argument

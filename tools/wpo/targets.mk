@@ -818,6 +818,16 @@ test-wpo-length-write: test-wpo-array-barrier
 bench-wpo-array-write: test-wpo-length-write test-wpo-array-write-report
 	$(PYTHON) -B bench/wpo_array_write.py $(ARGS)
 
+.PHONY: test-wpo-array-math-report bench-wpo-array-math
+test-wpo-array-math-report:
+	$(PYTHON) -B bench/test_wpo_array_math.py
+
+test-parallel-group: test-wpo-array-math-report
+
+bench-wpo-array-math: $(NATIVE_TEST_RUNTIME) test-wpo-array-math-report
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	$(PYTHON) -B bench/wpo_array_math.py $(ARGS)
+
 test-wpo-unboxed-length: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-unboxed-length.ben
