@@ -673,9 +673,9 @@ BENDERC_PRIVATE int32_t benderc_ssa_indexed_call(BenderCompiler *c, BenderSlot c
     return ssa_record_call(c, callee, args);
 }
 
-/* At binary arity, the boot reduction and the specialized emitter run the
- * same single register operation after argument evaluation. Keep its result
- * and effects opaque, including shift range errors and reverse dispatch.
+/* At binary arity, the boot reduction and the specialized emitter can agree
+ * on a single operation after argument evaluation. Keep its result and
+ * effects opaque, including shift range errors and reverse dispatch.
  * A tag alone is not proof: check the boot template from corelib.c in full.
  * AI-authored by OpenAI GPT-6.2 Sol Fast. */
 BENDERC_PRIVATE int32_t benderc_ssa_register_varop_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
@@ -693,13 +693,17 @@ BENDERC_PRIVATE int32_t benderc_ssa_register_varop_call(BenderCompiler *c, Bende
         case BENDER_FUN_RSHIFTU: op = JOP_SHIFT_RIGHT_UNSIGNED; break;
         default: return 0;
     }
-    /* The immediate shift uses one-sided method lookup and a different
-     * missing-method error. A call to the boot body would instead use the
-     * register path. Share the emitter's gate, including its exclusion of
-     * -0.0 so overloads can observe the original sign. */
+    /* Immediate shifts agree with the boot register op for a numeric left
+     * operand: the signed byte count passes the register RHS range check.
+     * Otherwise they use one-sided lookup and a different missing-method
+     * error. Share the emitter's immediate gate, including its exclusion of
+     * -0.0. AI-authored by OpenAI GPT-6.2 Sol Fast. */
     int8_t imm;
     if ((tag == BENDER_FUN_LSHIFT || tag == BENDER_FUN_RSHIFT || tag == BENDER_FUN_RSHIFTU) &&
-            benderc_slot_can_be_imm(args[1], &imm)) return 0;
+            benderc_slot_can_be_imm(args[1], &imm)) {
+        const BenderSsaFunction *fn = benderc_ssa_current(c);
+        if (!fn || fn->refusal || benderc_ssa_type(fn, args[0].ssa_value) != SSA_NUMBER) return 0;
+    }
     const uint32_t expected[] = {
         JOP_LENGTH | (1u << 8),
         JOP_EQUALS_IMMEDIATE | (2u << 8) | (1u << 16),
