@@ -124,8 +124,8 @@ def check(work):
     assert b"signaling-nan 7ff8000000000011\n" in oracle["fp"]
     assert b"zero-trip 7ff0000000000011\n" in oracle["fp"]
     assert oracle["payload"] == PAYLOAD_RESULT, oracle["payload"]
-    assert oracle["owner-spec"].startswith(b"[8 0 ")
-    assert oracle["owner-generic"].startswith(b"[9 1 ")
+    assert oracle["owner-spec"] == b'(8 0 "3f2511e8d2b3183b")\n'
+    assert oracle["owner-generic"] == b'(9 1 "3efc17e118eecaf9")\n'
     assert b":arithmetic-error\n" in oracle["mutation"]
     assert b"@[:start :collected :finish]" in oracle["scheduled"]
 

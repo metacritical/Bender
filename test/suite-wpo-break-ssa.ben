@@ -178,6 +178,6 @@
   (def [run graph] (capture form))
   (assert (graph :refusal))
   (assert (and (nil? (graph :blocks)) (nil? (graph :values)) (nil? (graph :loops))))
-  (assert (= expected (run ;args))))
+  (assert (= expected (run #@args))))
 
 (end-suite)
