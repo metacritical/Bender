@@ -55,6 +55,18 @@
   (need (seen body) :loop-metadata)
   (need (seen exit) :loop-metadata))
 
+(defn- check-break-transfers [nodes exit breaks]
+  # Pair each decoded break with the actual exit node. A virtual jump at the
+  # same PC could select a different predecessor's phi inputs.
+  # AI-authored by OpenAI GPT-6.2 Sol Fast.
+  (var matched 0)
+  (eachp [_ span] nodes
+    (when-let [[instruction row] (last (span :actions))]
+      (when (breaks (instruction :pc))
+        (need (and (= :jump (get row :op)) (= [exit] (span :outgoing))) :loop-metadata)
+        (++ matched))))
+  (need (= matched (length breaks)) :loop-metadata))
+
 (defn- check-condition [flow nodes header body exit poll-pc]
   # A source while has a contiguous forward test region, then the body,
   # then its polling jump. The last test falls through to the body and
@@ -68,16 +80,22 @@
   (def latch (code poll-pc))
   (need (= 'jmp (latch :op)) :loop-metadata)
   (need (= [header-pc] (latch :successors)) :loop-metadata)
-  # cfg/build adds predecessors in ascending instruction order.
+  # cfg/build orders predecessors by PC. A break is an unconditional jump
+  # to this same exit, so it cannot determine the end of the condition.
+  # AI-authored by OpenAI GPT-6.2 Sol Fast.
   (def last-test
-    (last (filter (fn [pc] (<= header-pc pc (dec poll-pc))) (preds exit-pc))))
+    (last (filter (fn [pc]
+                    (and (<= header-pc pc (dec poll-pc))
+                         (= 2 (length ((code pc) :successors)))))
+                  (preds exit-pc))))
   (need last-test :loop-metadata)
   (def body-pc (inc last-test))
   (need (= body-pc (body 1)) :loop-metadata)
   (need (= [body-pc exit-pc] ((code last-test) :successors)) :loop-metadata)
+  (def breaks @{})
   (var pc header-pc)
   (while (< pc poll-pc)
-    (def successors ((code pc) :successors))
+    (def {:op op :successors successors} (code pc))
     (need (not (empty? successors)) :loop-metadata)
     (if (< pc body-pc)
       (do
@@ -92,16 +110,19 @@
         # bypass that shape are outside this subset.
         (unless (< (first successors) body-pc)
           (need (= [body-pc exit-pc] successors) :loop-metadata)))
-      # Semantic capture can represent body-to-exit breaks. This pairing
-      # still requires every body transfer to stay inside the loop.
+      # Ordinary body transfers (including nested loops) stay in the body.
+      # A break is a real forward jump to this loop's own continuation.
       # AI-authored by OpenAI GPT-6.2 Sol Fast.
-      (need (all (fn [target] (<= body-pc target poll-pc)) successors) :loop-metadata))
+      (if (and (= 'jmp op) (= [exit-pc] successors))
+        (put breaks pc true)
+        (need (all (fn [target] (<= body-pc target poll-pc)) successors) :loop-metadata)))
     (++ pc))
   (set pc (inc header-pc))
   (while (<= pc poll-pc)
     (need (all (fn [pred] (<= header-pc pred poll-pc)) (preds pc)) :loop-metadata)
     (++ pc))
-  (check-condition-transfers nodes header body exit))
+  (check-condition-transfers nodes header body exit)
+  (unless (empty? breaks) (check-break-transfers nodes exit breaks)))
 
 (defn- check-loops [graph polls grouped flow entries nodes]
   # Optional source-loop records must agree with the proof; they never

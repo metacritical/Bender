@@ -92,7 +92,7 @@
   (assert (= (result-header :id) ((result-exit :args) (index-of header (result-exit :preds)))))
   (assert (= (exit-only :id) ((only-exit :args) (index-of header (only-exit :preds)))))
   (assert (= [(only-exit :id)] ((last (rows graph :read)) :args)))
-  (assert (not ((admit/check-guarded graph reference) :ok)))
+  (assert (not ((admit/check graph reference) :ok)))
   (assert ((inference/analyze [graph]) :ok))
   (def forged (array #@(graph :values)))
   (put forged (result-exit :id)

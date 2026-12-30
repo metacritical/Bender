@@ -1,0 +1,162 @@
+# Verify original break transfers, exit phi inputs, and latch polls.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-admit :as admit)
+(import ../tools/wpo/early-native :as native)
+(import ../tools/wpo/early-verify :as verify)
+(start-suite)
+
+(defn prove [graph reference]
+  (def proof (admit/check-guarded graph reference))
+  (assert (proof :ok) (describe proof))
+  proof)
+
+(defn refuse [graph reference reason]
+  (def proof (admit/check-guarded graph reference))
+  (assert (= {:ok false :reason reason} proof) (describe proof)))
+
+(defn replace-at [items index value]
+  (def copy (array #@items))
+  (put copy index value)
+  copy)
+
+(defn row [id block op kind pc args & fields]
+  (struct :id id :block block :op op :type kind :pc pc :args args
+          :line -1 :column -1 #@fields))
+
+# Two tests can fail and then two body branches can break. Only the first
+# break changes the returned slot; the second break is immediately before
+# the latch, so the last predecessor of the exit cannot identify the test.
+(def graph
+  {:path [0] :loops [{:preheader 0 :header 1 :body 3 :latch 7 :exit 8}]
+   :blocks [{:id 0 :succ [1]} {:id 1 :succ [2 8]} {:id 2 :succ [3 8]}
+            {:id 3 :succ [4 5]} {:id 4 :succ [8]} {:id 5 :succ [6 7]}
+            {:id 6 :succ [8]} {:id 7 :succ [1]} {:id 8 :succ []}]
+   :values [(row 0 0 :param :any 0 [] :index 0 :binding 0 :name 'a)
+            (row 1 0 :param :any 0 [] :index 1 :binding 1 :name 'b)
+            (row 2 0 :param :any 0 [] :index 2 :binding 2 :name 'first-stop)
+            (row 3 0 :param :any 0 [] :index 3 :binding 3 :name 'second-stop)
+            (row 4 0 :param :any 0 [] :index 4 :binding 4 :name 'result)
+            (row 5 0 :jump :bottom 0 [])
+            (row 6 1 :branch :bottom 1 [0])
+            (row 7 2 :branch :bottom 2 [1])
+            (row 8 3 :branch :bottom 3 [2])
+            (row 9 4 :const :number 4 [] :literal 7)
+            (row 10 4 :jump :bottom 5 [])
+            (row 11 5 :branch :bottom 6 [3])
+            (row 12 6 :jump :bottom 7 [])
+            (row 13 7 :jump :bottom 8 [])
+            (row 14 8 :phi :any 9 [4 4 9 4] :preds [1 2 4 6])
+            (row 15 8 :return :bottom 10 [14])]})
+(def code '[(jmp 1) (jmpno 0 8) (jmpno 1 7) (jmpno 2 3) (ldi 4 7)
+            (jmp 4) (jmpno 3 2) (jmp 2) (jmp -7) (ret 4)])
+(def reference (disasm (asm {:arity 5 :bytecode code})))
+(def proof (prove graph reference))
+(assert (= {[7 1] 8} (proof :polls)))
+(assert (= {5 [0] 6 [1] 7 [2] 8 [3] 10 [5] 11 [6] 12 [7] 13 [8] 15 [9]} (proof :pcs)))
+(assert (= proof (prove (dissoc graph :loops) reference)))
+(assert (not ((admit/check graph reference) :ok)))
+
+(def [info] (graph :loops))
+(each wrong-body [2 5 7]
+  (refuse (assoc graph :loops [(assoc info :body wrong-body)]) reference :loop-metadata))
+(refuse (assoc graph :loops [(assoc info :exit 6)]) reference :loop-metadata)
+(refuse graph (disasm (asm {:arity 5 :bytecode (replace-at code 5 '(jmp 3))})) :block-entry)
+
+(def rows (graph :values))
+(def exit-phi (rows 14))
+(def reordered (assoc exit-phi :preds [6 4 2 1] :args [4 9 4 4]))
+(assert (= proof (prove (assoc graph :values (replace-at rows 14 reordered)) reference)))
+(def stale (assoc graph :values (replace-at rows 14 (assoc exit-phi :args [4 4 4 4]))))
+(assert ((verify/verify stale) :ok) "the stale break value still dominates the edge")
+(refuse stale reference :operand-identity)
+(def duplicate (assoc graph :values (replace-at rows 14 (assoc exit-phi :preds [1 2 1 6]))))
+(refuse duplicate reference :phi-predecessors)
+
+# A break may be indistinguishable in VM terms from a virtual trampoline
+# at the same PC. The trampoline is not the declared while exit.
+(def blocks (graph :blocks))
+(def aliased
+  (assoc graph
+    :blocks (tuple #@(replace-at blocks 4 {:id 4 :succ [9]}) {:id 9 :succ [8]})
+    :values (tuple #@(replace-at rows 14 (assoc exit-phi :preds [1 2 9 6]))
+                   (row 16 9 :jump :bottom 9 []))))
+(assert (= proof (prove (dissoc aliased :loops) reference)))
+(refuse aliased reference :loop-metadata)
+
+# A separate return can also pair exactly, but it is not this while's exit.
+(def separate
+  (assoc aliased
+    :blocks (replace-at (aliased :blocks) 9 {:id 9 :succ []})
+    :values (tuple #@(slice rows 0 14) (assoc exit-phi :preds [1 2 6] :args [4 4 4])
+                   (rows 15) (row 16 9 :return :bottom 11 [9]))))
+(def separate-code (tuple #@(replace-at code 5 '(jmp 5)) '(ret 4)))
+(def separate-ref (disasm (asm {:arity 5 :bytecode separate-code})))
+(assert (= (proof :polls) ((prove (dissoc separate :loops) separate-ref) :polls)))
+(refuse separate separate-ref :loop-metadata)
+
+(def source "break-proof.ben")
+(defn capture [form]
+  (def env (put (make-env) :optimize -1))
+  (def original ((compile form env source)))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def captured ((compile form env source)))
+  (def boxed (disasm original))
+  (def reference (disasm captured))
+  (assert (deep= (boxed :bytecode-words) (reference :bytecode-words)))
+  (assert (deep= (boxed :sourcemap) (reference :sourcemap)))
+  [(find |(= [0] ($ :path)) sink) reference original])
+
+(def [captured captured-ref original]
+  (capture '(fn [enabled n stop]
+              (var i 0)
+              (var total 0)
+              (while (and enabled (< i n))
+                (var j 0)
+                (while (< j 2)
+                  (if (= j stop) (break (set total (+ total 10))))
+                  (set total (+ total 1))
+                  (set j (+ j 1)))
+                (if (= i stop) (break (set total (+ total 100))))
+                (set i (+ i 1)))
+              total)))
+(def captured-proof (prove captured captured-ref))
+(assert (= captured-proof (prove (dissoc captured :loops) captured-ref)))
+(def backedges @[])
+(eachp [pc ins] (captured-ref :bytecode)
+  (when (and (= 'jmp (ins 0)) (neg? (ins 1))) (array/push backedges pc)))
+(assert (deep= backedges (sort (array #@(values (captured-proof :polls))))))
+(assert (= 2 (length backedges)))
+(each {:latch latch :header header :exit exit} (captured :loops)
+  (def poll (get-in captured-proof [:polls [latch header]]))
+  (def break-row
+    (find (fn [row]
+            (and (= :jump (row :op)) (= [exit] (get-in captured [:blocks (row :block) :succ]))))
+          (captured :values)))
+  (def [pc] (get-in captured-proof [:pcs (break-row :id)]))
+  (def [op offset] (get-in captured-ref [:bytecode pc]))
+  (assert (and (= 'jmp op) (pos? offset) (= (inc poll) (+ pc offset)))))
+(each [enabled n stop expected] [[false 3 0 0] [true 0 0 0] [true 3 0 110]
+                                 [true 3 1 122] [true 3 -1 6]]
+  (assert (= expected (original enabled n stop))))
+
+(def opaque
+  '(fn [n stop observe]
+     (var i 0)
+     (while (< i n)
+       (if (= i stop) (break (observe i)))
+       (set i (+ i 1)))
+     i))
+(def [opaque-graph opaque-ref] (capture opaque))
+(refuse opaque-graph opaque-ref :unsupported-opcode)
+(def selection (native/compile-leaf opaque source (put (make-env) :optimize -1) true))
+(assert (false? (selection :ok)) (describe selection))
+(def fallback ((selection :reference)))
+(assert (deep= (opaque-ref :bytecode-words) ((disasm fallback) :bytecode-words)))
+(def calls @[])
+(defn observe [i] (array/push calls i))
+(assert (= [0 3 1] [(fallback 0 0 observe) (fallback 3 -1 observe) (fallback 3 1 observe)]))
+(assert (deep= @[1] calls))
+
+(end-suite)
