@@ -1,5 +1,7 @@
 # AI-authored regressions for compiler-captured projections of joined pairs.
 (import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verifier)
+(import ../tools/wpo/early-inter-flow :as flow)
 (start-suite)
 
 (defn capture [form outcomes]
@@ -31,6 +33,22 @@
   (assert (= reason (graph :refusal)) (string "unexpected capture: " (describe graph)))
   (assert (and (nil? (graph :values)) (nil? (graph :blocks)))
           "an unsupported projection publishes no partial graph"))
+
+# A failed pair proof can still retain the indexed operation as an opaque
+# call. Check that neither the projection nor a direct target was invented.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn opaque [form outcomes builtin]
+  (def graph (capture form outcomes))
+  (assert ((verifier/verify graph) :ok))
+  (assert (empty? (rows graph :pair-get)))
+  (def calls (rows graph :call))
+  (assert (= 1 (length calls)))
+  (assert (= 3 (length ((first calls) :args))))
+  (assert (= builtin ((operand graph (first calls) 0) :literal)))
+  (def analysis (flow/analyze [graph]))
+  (assert (analysis :ok))
+  (assert (empty? (analysis :targets)))
+  (assert (has-value? (get-in analysis [:effects [0]]) :unknown)))
 
 (def direct
   (capture '(fn [x] (def p [x 4]) (def alias p) (get alias 0)) [[[7] 7]]))
@@ -84,36 +102,36 @@
            [(read-p :op) (join-p :op) ((operand moved join-p 0) :op) ((operand moved join-p 1) :op)])
         "both inputs of the forward join can follow versioned assignments")
 
-(refused '(fn [flag x other] (get (if flag [x 4] other) 0))
-         [[[true 7 [2 3]] 7] [[false 7 [2 3]] 2]] :call)
-(refused '(fn [outer inner x other]
+(opaque '(fn [flag x other] (get (if flag [x 4] other) 0))
+         [[[true 7 [2 3]] 7] [[false 7 [2 3]] 2]] get)
+(opaque '(fn [outer inner x other]
             (in (if outer (if inner other [x 4]) [x 5]) 1))
-         [[[true true 7 [2 3]] 3] [[true false 7 [2 3]] 4] [[false true 7 [2 3]] 5]] :call)
-(refused '(fn [flag x] (get (if flag [x 4] [2 3]) 0))
-         [[[true 7] 7] [[false 7] 2]] :call)
-(refused '(fn [flag x i] (get (if flag [x 4] [x 5]) i))
-         [[[true 7 0] 7] [[false 7 1] 5]] :call)
-(refused '(fn [flag x] (get (if flag [x 4] [x 5]) 2))
-         [[[true 7] nil] [[false 7] nil]] :call)
+         [[[true true 7 [2 3]] 3] [[true false 7 [2 3]] 4] [[false true 7 [2 3]] 5]] in)
+(opaque '(fn [flag x] (get (if flag [x 4] [2 3]) 0))
+         [[[true 7] 7] [[false 7] 2]] get)
+(opaque '(fn [flag x i] (get (if flag [x 4] [x 5]) i))
+         [[[true 7 0] 7] [[false 7 1] 5]] get)
+(opaque '(fn [flag x] (get (if flag [x 4] [x 5]) 2))
+         [[[true 7] nil] [[false 7] nil]] get)
 
 # The right incoming version of the loop header is not installed during
 # body compilation. Even after installation, its backedge is unsupported.
-(refused '(fn [limit x]
+(opaque '(fn [limit x]
             (var p [x 1])
             (var i 0)
             (while (< i limit)
               (set i (+ i (in (if (< i 1) p [x 2]) 1)))
               (set p [x 3]))
             i)
-         [[[0 7] 0] [[3 7] 3]] :call)
-(refused '(fn [limit x]
+         [[[0 7] 0] [[3 7] 3]] in)
+(opaque '(fn [limit x]
             (var p [x 1])
             (var i 0)
             (while (< i limit)
               (set p [x 3])
               (set i (+ i 1)))
             (get p 1))
-         [[[0 7] 1] [[1 7] 3]] :call)
+         [[[0 7] 1] [[1 7] 3]] get)
 
 # The VM uses the mutable receiver's raw register after evaluating the index.
 (refused '(fn [flag x]
