@@ -264,7 +264,7 @@ BENDERC_PRIVATE void benderc_ssa_while_end(BenderCompiler *c, const BenderSsaWhi
 }
 
 BENDERC_PRIVATE void benderc_ssa_prune_values(BenderSsaFunction *fn) {
-    int32_t remap[SSA_MAX_FUNCTION_VALUES + 1] = {0};
+    int32_t remap[SSA_MAX_FUNCTION_HANDLES + 1] = {0};
     int32_t next = 0;
     int32_t count = bender_v_count(fn->values);
     for (int32_t i = 0; i < count; i++) {
@@ -273,7 +273,7 @@ BENDERC_PRIVATE void benderc_ssa_prune_values(BenderSsaFunction *fn) {
          * already mapped. Any result typed using :any stays valid. */
         if (value.op == SSA_PHI && value.operands.args[1] == i + 1) {
             remap[i + 1] = remap[value.operands.args[0]];
-        } else if (value.op == SSA_SELF && !fn->self_used) {
+        } else if (value.op == SSA_SELF && !value.binding) {
             /* An unused LOAD_SELF need not appear in the shadow graph.
              * AI-authored by OpenAI GPT-6.2 Sol Fast. */
             continue;

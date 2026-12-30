@@ -275,12 +275,11 @@ BENDERC_PRIVATE BenderSlot benderc_fn(BenderFopts opts, int32_t argn, const Bend
         if (!found) {
             BenderSlot slot = benderc_farslot(c);
             slot.flags = BENDER_SLOT_NAMED | BENDER_FUNCTION;
-            int32_t binding = 0;
-            if (c->ssa_sink) slot.ssa_value = benderc_ssa_self(c, sym, &binding);
+            if (c->ssa_sink) slot.ssa_value = benderc_ssa_self(c, sym);
             benderc_emit_s(c, JOP_LOAD_SELF, slot, 1);
             /* We should figure out a better way to avoid `(def x 1) (def x :shadow (fn x [...] ...))` triggering a
              * shadow lint for the last x */
-            benderc_nameslot(c, sym, slot, BENDER_DEFFLAG_NO_UNUSED | BENDER_DEFFLAG_NO_SHADOWCHECK, binding);
+            benderc_nameslot(c, sym, slot, BENDER_DEFFLAG_NO_UNUSED | BENDER_DEFFLAG_NO_SHADOWCHECK, 0);
             /* AI-authored: fixed plain-symbol parameters allow self tail
              * calls to compile as jumps (compile_selftail.c). */
             if (!vararg && !allow_extra && !seenopt && !namedargs &&
