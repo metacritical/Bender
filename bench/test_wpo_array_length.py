@@ -273,6 +273,17 @@ class CaptureTests(CaptureFixture, unittest.TestCase):
 class LoopCaptureTests(CaptureFixture, unittest.TestCase):
     mode = bench.LOOPS
 
+    def test_report_destructor_is_probe_only(self):
+        text = loop_assembly("loop-probe") + "0000000100000358 <_nx_wpo_unboxed_report>:\n100000358:  ret\n"
+        sites = dict(zip(self.mode.leaves, LEAF_IDS))
+        leaves = bench.linked_bodies(text, Path("loop-probe"), 14, sites, self.mode)
+        self.assertCountEqual(leaves, self.mode.leaves)
+        with self.assertRaisesRegex(ValueError, "unexpected linked mixed length body"):
+            bench.linked_bodies(text.replace("loop-probe", "loop"), Path("loop"), 14, sites, self.mode)
+        with self.assertRaisesRegex(ValueError, "unexpected linked mixed length body"):
+            bench.linked_bodies(text.replace("_unboxed_report", "_unboxed_99"),
+                                Path("loop-probe"), 14, sites, self.mode)
+
     def test_shared_guard_is_not_a_leaf(self):
         text = loop_assembly("loop") + "0000000100000358 <_nx_wpo_unboxed_ok>:\n100000358:  ret\n"
         sites = dict(zip(self.mode.leaves, LEAF_IDS))
