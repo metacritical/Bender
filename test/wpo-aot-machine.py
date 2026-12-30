@@ -166,14 +166,14 @@ def check(base):
     (set total (+ total i))
     (++ i))
   total)
-(assert (= 24 (capture-refused 3)))
+(print (capture-refused 3))
 """ + source.read_text())
     _, code, log = build("--production", "--no-pgo", source=partition_source,
                          BENDER_WPO_DIRECT="0", BENDER_WPO_UNBOXED="0",
                          BENDER_AOT_PARTITIONS="2", BENDER_WPO_AOT_RECOVERY="1",
                          BENDER_WPO_MACHINE_CAPTURES="1", BENDER_WPO_NOTES="1")
     accepted = re.findall(r"^wpo-machine-frame (\d+) mandel-iter ", log, re.M)
-    rejected = re.findall(r"^wpo-machine-refused (\d+) capture-refused ", log, re.M)
+    rejected = re.findall(r"^wpo-machine-refused (\d+) capture-refused machine-capture-literal$", log, re.M)
     assert len(accepted) == len(rejected) == 1, log
     accepted_id, rejected_id = accepted[0], rejected[0]
     rejected_entry = f"bender_aot_part_exec_{rejected_id}".encode()
@@ -186,8 +186,9 @@ def check(base):
     assert descriptor + rejected_entry + b"," in code
     assert b"BenderNativeStep " + rejected_entry + b"(" in part
     assert f"nx_machine_{rejected_id}(".encode() not in code + part
-    assert run(exe, "17", BENDER_NO_PROFILE="1").stdout == run(
-        COMPILER, "--no-jit", partition_source, "17", BENDER_NO_PROFILE="1").stdout
+    expected = run(COMPILER, "--no-jit", partition_source, "17", BENDER_NO_PROFILE="1").stdout
+    assert expected.startswith(b"24\nP4")
+    assert run(exe, "17", BENDER_NO_PROFILE="1").stdout == expected
 
 
 if __name__ == "__main__":
