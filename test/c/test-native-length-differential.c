@@ -87,6 +87,63 @@ static void parity(Bender input, int signal, int callbacks, int methods, int suc
     bender_gcunroot(bender_wrap_function(f));
 }
 
+/* Match the source-level length-effects suite's DSE coverage with a hook
+ * whose successful invocation is observable even when its result is dead. */
+static void discarded_length(Bender input) {
+    static const struct {
+        int level;
+        int no_coalesce;
+        uint32_t generation;
+    } cases[] = {
+        {-1, 0, 3}, /* unoptimized reference */
+        { 0, 0, 3}, /* DSE without value numbering */
+        { 1, 0, 3}, /* DSE with value numbering */
+        { 1, 1, 2}, /* generation-2 liveness */
+    };
+    BenderTable *core = bender_core_env(NULL);
+    BenderTable *env = bender_table(0);
+    bender_gcroot(bender_wrap_table(env));
+    env->proto = core;
+
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        bender_table_put(env, bender_ckeywordv("optimize"), bender_wrap_integer(cases[i].level));
+        bender_table_put(env, bender_ckeywordv("no-coalesce-codegen"), bender_wrap_boolean(cases[i].no_coalesce));
+        Bender compiled, out;
+        assert(!bender_dostring(env, "(fn [x] (length x) :after)", "discarded-length.ben", &compiled));
+        assert(bender_checktype(compiled, BENDER_FUNCTION));
+        bender_gcroot(compiled);
+        BenderFunction *f = bender_unwrap_function(compiled);
+        BenderFuncDef *def = f->def;
+        uint32_t generation = ((uint32_t) def->flags & BENDER_FUNCDEF_FLAG_CODEGEN_MASK)
+                              >> BENDER_FUNCDEF_FLAG_CODEGEN_SHIFT;
+        assert(generation == cases[i].generation);
+        int lengths = 0;
+        for (int32_t pc = 0; pc < def->bytecode_length; pc++) {
+            lengths += (def->bytecode[pc] & 0x7F) == JOP_LENGTH;
+        }
+        assert(lengths == 1);
+
+        effects->count = 0;
+        mode = 0;
+        calls = 0;
+        assert(bender_pcall(f, 1, &input, &out, NULL) == BENDER_SIGNAL_OK);
+        assert(calls == 1 && effects->count == 0);
+        assert(bender_equals(out, bender_ckeywordv("after")));
+
+        mode = 2;
+        calls = 0;
+        assert(bender_pcall(f, 1, &input, &out, NULL) == BENDER_SIGNAL_ERROR);
+        assert(calls == 1 && effects->count == 1);
+        assert(bender_equals(out, bender_cstringv("N1 mutation-then-panic")));
+        assert(bender_equals(effects->data[0], bender_cstringv("observable-before-panic")));
+        bender_gcunroot(compiled);
+    }
+    effects->count = 0;
+    mode = 0;
+    bender_gcunroot(bender_wrap_table(env));
+    puts("AI-authored discarded source LEN callback test passed across DSE modes");
+}
+
 static void stepping(void) {
     BenderFunction *f=fn(&nx_201_code);
     Bender arg=bender_cstringv("hello"),a,b;
@@ -192,6 +249,7 @@ int main(void) {
     parity(input,BENDER_SIGNAL_OK,0,0,1); bender_table_put(table,bender_ckeywordv("own"),bender_wrap_nil());
     parity(input,BENDER_SIGNAL_OK,0,0,1);
     stepping(); breakpoints(); quantum();
+    discarded_length(hooked);
     bender_deinit();
     puts("AI-authored LEN entered-native callback/method/error/GC/mutation/debug/nonempty-PUSH quantum differential passed");
     return 0;

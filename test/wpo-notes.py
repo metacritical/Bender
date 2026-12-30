@@ -32,6 +32,20 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
 (defn combine [left right] (+ left right))
 (defn mask [bits] (band bits 255))
 (assert (= 42 (mask (combine 40 2))))
+(defn size-of [items] (length items))
+(defn size-plus-one [x] (+ 1 (length [x x])))
+(assert (= 2 (size-of "ab")))
+(assert (= 3 (size-plus-one 5)))
+(defn sum-array [a]
+  (var s 0)
+  (for i 0 (length a) (+= s (in a i)))
+  s)
+(defn fill-array [a]
+  (for i 0 (length a) (put a i i))
+  (length a))
+(def data @[7 8 9])
+(assert (= 24 (sum-array data)))
+(assert (= 3 (fill-array data)))
 (defn bounded []
   (var i 0)
   (while (< i 7) (++ i))
@@ -67,6 +81,17 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
     assert "Native binary64 addition requires a guard" in combine
     mask = next(line for line in report_err.splitlines() if 'function="mask"' in line)
     assert "exact signed 32-bit operands" in mask
+    receiver = next(line for line in report_err.splitlines()
+                    if line.startswith("wpo-note ") and 'function="size-of"' in line)
+    assert "pc=0 " in receiver and "op=len kind=length-receiver " in receiver
+    assert 'argument "items" has uncertain receiver type' in receiver
+    assert "abstract method" in receiver and "boxed result" in receiver
+    assert 'function="size-plus-one"' not in report_err
+    loops = [line for line in report_err.splitlines() if "kind=length-loop-storage" in line]
+    assert len(loops) == 2, loops
+    assert 'function="sum-array"' in loops[0] and 'eligible guards=(:array)' in loops[0], loops
+    assert 'function="fill-array"' in loops[1] and "op=put " in loops[1]
+    assert "refused=storage-opcode" in loops[1] and "pc=" in loops[1]
     choose = next(line for line in report_err.splitlines()
                   if line.startswith("wpo-note ") and 'function="choose"' in line)
     assert "kind=mixed-scalar-join" in choose and "boolean|number" in choose

@@ -6,9 +6,43 @@
 (def source (string root "/app.ben"))
 (def binary (string root "/app"))
 (def cache (string root "/cache"))
-(spit source "(defn varied [x] (if (number? x) (+ x 1) (string x \"!\")))\n(defn sample [xs] (length xs))\n(def arg (get (dyn :args) 1))\n(print (varied (if (= arg \"7\") \"seven\" 42)) \" \" (sample (if (= arg \"7\") @[\"s\"] @[1])))\n")
+(spit source (slurp "test/fixtures/aot-multiseed.ben"))
 (def env (merge @{} (os/environ)
                 {"XDG_CACHE_HOME" cache "BENDER_NO_PROFILE" "1"}))
+
+(defn assert-merged-types [joined]
+  (def varied (find (fn [row] (= "varied" (get (row 0) 2))) joined))
+  (def sample (find (fn [row] (= "sample" (get (row 0) 2))) joined))
+  (assert (deep= @[:number :string] (sorted (distinct (get (get (varied 1) :params) 0))))
+          "merged param retains conflicting types")
+  (assert (deep= @[:number :string] (sorted (distinct (get (get (sample 1) :elems) 0))))
+          "merged sampled elements retain conflicting hints"))
+
+# AI-authored: Wine CI can emit C from a nested Windows CLI. Its Linux-hosted
+# compiler can cross-link those artifacts, but the Windows AOT driver cannot
+# use it for the PGO transaction. wine-aot-smoke.sh links and runs this source
+# with both workloads in the same job.
+(when (and (= :mingw (os/which)) (= "1" (os/getenv "BENDER_TEST_WINE_HOST_CC")))
+  (def emit-env (merge @{} env {"BENDER_TOOLS" "./tools" "BENDER_NATIVE_EXECUTORS" "0"}))
+  (assert (= 0 (os/execute ["./build/bender" "--aot" source "--native" "--no-auto-pgo"
+                            "-c" "-o" binary] :e emit-env)) "nested CLI emits hybrid C")
+  (each path [(string binary ".c") (string binary "-native/native.c")]
+    (assert (> (or (os/stat path :size) 0) 0) (string "emitted " path)))
+  (def profiles
+    (seq [workload :in ["42" "7"]]
+      (def profile (string root "/profile-" workload ".jdn"))
+      (def profile-env (merge @{} env {"BENDER_PROFILE" "1" "BENDER_PROFILE_OUT" profile}))
+      (assert (= 0 (os/execute ["./build/bender" source workload] :e profile-env))
+              (string "collect workload " workload))
+      (string "home=" profile)))
+  (def joined (string root "/joined.jdn"))
+  (assert (= 0 (os/execute ["./build/bender" "tools/profile-merge.ben" "--accumulate"
+                            "--out" joined #@profiles] :e env)) "merge workload profiles")
+  (assert-merged-types (parse (slurp joined)))
+  (eprint "UNSUPPORTED: multiseed PGO publication and release replay require an AOT toolchain callable by the Windows process")
+  (end-suite)
+  (os/exit 0))
+
 (defn build [opts]
   (os/execute ["./build/bender" "--aot" source "--native" #@opts "-o" binary] :e env))
 (assert (= 0 (build ["--pgo" "42"])) "first workload")
@@ -36,12 +70,7 @@
 (def records (get (parse (slurp (string dir "/app.meta"))) :workloads))
 (assert (= 2 (length records)) "both independent workloads retained")
 (def joined (parse (slurp (get (parse (slurp (string dir "/app.meta"))) :aggregate))))
-(def varied (find (fn [row] (= "varied" (get (row 0) 2))) joined))
-(def sample (find (fn [row] (= "sample" (get (row 0) 2))) joined))
-(assert (deep= @[:number :string] (sorted (distinct (get (get (varied 1) :params) 0))))
-        "merged param retains conflicting types")
-(assert (deep= @[:number :string] (sorted (distinct (get (get (sample 1) :elems) 0))))
-        "merged sampled elements retain conflicting hints")
+(assert-merged-types joined)
 (assert (not= (slurp (get (records 0) :oracle))
               (slurp (get (records 1) :oracle))) "distinct oracles")
 (def first-raw (parse (slurp (get (records 0) :profile))))

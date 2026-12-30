@@ -1,4 +1,4 @@
-# AI-authored: block-local f64 load reuse for scalar loop strips.
+# AI-authored: block-local load reuse for scalar loop strips.
 (import ./native-loop-strip-plan :as lsp)
 (import ./native-loop-strip-call-emit :as calls)
 (import ./native-loop-strip-int :as integers)
@@ -13,10 +13,10 @@
       (lsp/compare-ops op) (lsp/compare-imm-ops op)
       (has-value? '[ldi ldc ldt ldf movn movf len] op)))
 
-(defn plan
-  "Find repeated f64 reads separated by guarded typed stores in one block.
-   `guarded?` checks that an access uses the strip's invariant entry receiver."
-  [p guarded?]
+(defn scan
+  "Find repeated reads separated by admitted stores in one block.
+   The caller proves receiver stability and emits a backing-store alias check."
+  [p readable? writable?]
   (def rows (p :rows))
   (def h (p :H))
   (def l (p :L))
@@ -42,7 +42,7 @@
     (cond
       (opaque? p pc) (set available @{})
       read
-      (if (guarded? p pc (args 1) :f64)
+      (if (readable? pc (args 1))
         (do
           (def location [(args 1) read (args 2)])
           (def prior (available location))
@@ -56,8 +56,7 @@
       write
       (do
         (def recv (args 0))
-        (def kind (get (p :receivers) recv))
-        (if (and (has-value? [:f64 :f32 :s32] kind) (guarded? p pc recv kind))
+        (if (writable? pc recv)
           (each location (keys available)
             (if (= (location 0) recv)
               (put available location nil)
@@ -75,6 +74,16 @@
     (unless (and (= 1 (length successors)) (= (+ pc 1) (successors 0)))
       (set available @{})))
   {:reuse reuse :seeds seeds})
+
+(defn plan
+  "Find repeated f64 reads separated by guarded typed stores in one block.
+   `guarded?` checks that an access uses the strip's invariant entry receiver."
+  [p guarded?]
+  (scan p
+    (fn [pc slot] (guarded? p pc slot :f64))
+    (fn [pc slot]
+      (def kind (get (p :receivers) slot))
+      (and (has-value? [:f64 :f32 :s32] kind) (guarded? p pc slot kind)))))
 
 (defn- block [slot] (string "nxls_tv" slot "_->block"))
 (defn- guard [seed] (string "nxls_vreuse_ok" seed "_"))

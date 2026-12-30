@@ -1,0 +1,121 @@
+# AI-authored native slot SSA checks. Always execute the original VM body.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/cfg)
+(import ../tools/wpo/ssa)
+(import ../tools/wpo/slot-types :as typing)
+(import ../tools/wpo/notes)
+(import ../tools/native-unboxed-leaf :as leaf)
+(start-suite)
+
+(defn solve [f]
+  (def d (disasm f))
+  (def graph (cfg/build d))
+  (def flow (ssa/analyze graph))
+  (def solved (typing/infer d graph flow))
+  (def result @[])
+  (each row (flow :values)
+    (when (and (= :def (row :kind)) (= 'len (get-in graph [:rows (row :pc) :op])))
+      (array/push result (get-in solved [:types (row :id)]))))
+  (assert (pos? (length result)))
+  (assert (nil? (leaf/verify d)) "a result fact cannot admit LEN into a numeric leaf")
+  [result solved])
+
+(defn observe [f]
+  (def messages @[])
+  (assert (nil? (notes/scan (disasm f) |(array/push messages $))))
+  messages)
+
+(defn exact [f n]
+  (def fact (get-in (solve f) [0 0]))
+  (assert (= :number (fact :type)))
+  (assert (= true (fact :constant)))
+  (assert (= n (fact :literal)))
+  (assert (not (fact :negative-zero))))
+
+(defn variable [f]
+  (def fact (get-in (solve f) [0 0]))
+  (assert (= :number (fact :type)))
+  (assert (nil? (fact :constant)))
+  (assert (= 0 (get-in fact [:range 0])))
+  (assert (>= (get-in fact [:range 1]) 2147483647)))
+
+(defn pair [x] (length [x 2]))
+(defn bytes [flag] (length (if flag "é" "ab")))
+(defn mixed [x] (length (if x [x 3] "ab")))
+(defn varied [x] (length (if x [x 3] "a")))
+(defn empty [x] (length (if x [] "")))
+(each f [pair bytes mixed]
+  (assert (= 2 (f true) (f false)))
+  (exact f 2))
+(assert (= 0 (empty false) (empty true)))
+(exact empty 0)
+(assert (= [2 1] [(varied true) (varied false)]))
+(variable varied)
+
+# Both incoming edges reach the same constructor with different push counts.
+(def differing (asm '{:arity 1 :bytecode
+  [(push 0) (jmpno 0 2) (push 0) (mktup 1) (len 2 1) (ret 2)]}))
+(assert (= [2 1] [(differing true) (differing false)]))
+(variable differing)
+(def spliced (asm '{:arity 1 :bytecode
+  [(pusha 0) (mkbtp 1) (len 2 1) (ret 2)]}))
+(assert (= [0 3] [(spliced []) (spliced [1 2 3])]))
+(variable spliced)
+(def reset (asm '{:arity 1 :bytecode
+  [(pusha 0) (mkarr 1) (push3 1 1 0) (mkbtp 1) (len 1 1) (ret 1)]}))
+(assert (= 3 (reset []) (reset [1 2])))
+(exact reset 3)
+
+(defn grow [x]
+  (def a @[x])
+  (def before (length a))
+  (put a 1 x)
+  (+ before (length a)))
+(assert (= 3 (grow :value)))
+(variable grow)
+(def sizes ((solve grow) 0))
+(assert (= 2 (length sizes)))
+(assert (= (sizes 0) (sizes 1)))
+(assert (empty? (observe grow)) "both loads have numeric results despite the mutation")
+
+# MKSCR either reuses an array or installs a new one in its scratch
+# operand. Both slots then refer to the same mutable array.
+(def scratch (asm '{:arity 1 :bytecode
+  [(push 0) (mkscr 1 0) (len 2 1) (push2 2 2) (mkscr 3 0)
+   (len 4 0) (len 5 1) (add 4 4 5) (add 4 2 4) (ret 4)]}))
+(assert (= 5 (scratch nil)))
+(def existing @[1 2 3])
+(assert (= 5 (scratch existing)))
+(assert (deep= @[1 1] existing))
+(variable scratch)
+(assert (empty? (observe scratch)))
+(each fact ((solve scratch) 0)
+  (assert (= :number (fact :type)))
+  (assert (nil? (fact :constant))))
+(def same-slot (asm '{:arity 1 :bytecode [(push 0) (mkscr 0 0) (len 1 0) (ret 1)]}))
+(assert (= 1 (same-slot nil)))
+(variable same-slot)
+(assert (empty? (observe same-slot)))
+
+# A dynamic receiver can return a nonnumeric value or throw. Hints supply no guard.
+(defn dynamic {:hint {:params [:array]}} [q] (+ (length q) 1))
+(assert (= 3 (dynamic @[1 2])))
+(assert-error "bad arguments still throw" (dynamic 7))
+(assert (= :any (get-in (solve dynamic) [0 0 :type])))
+(def missed (observe dynamic))
+(assert (deep= @[:length-receiver :numeric-operands] (map |($ :kind) missed)))
+(assert (= :argument (get-in missed [0 :operands 0 :origin])))
+(assert (= 'len (get-in (disasm dynamic) [:bytecode ((first missed) :pc) 0])))
+(def lines @[])
+(notes/report [{:name "dynamic" :d (disasm dynamic)}] |(array/push lines $))
+(each text ["kind=length-receiver" "slot 0=any" "argument \"q\"" "boxed" "guard" "method"]
+  (assert (string/find text (first lines)) text))
+
+# Widen on a backedge that replaces a tuple with an unknown argument.
+(def rebound (asm '{:arity 1 :bytecode
+  [(push 0) (mktup 1) (ldt 2) (len 3 1) (jmpno 2 4)
+   (movn 1 0) (ldf 2) (jmp -4) (ret 3)]}))
+(assert (= 3 (rebound "abc")))
+(assert (= :any (get-in (solve rebound) [0 0 :type])))
+(assert (= :join (get-in (observe rebound) [0 :operands 0 :origin])))
+(end-suite)

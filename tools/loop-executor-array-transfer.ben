@@ -1,0 +1,105 @@
+# AI-authored lowering for an independently verified counted array transfer.
+# The existing entry label and all boxed instructions remain available for
+# resumption. A failed preflight falls through to the existing strip or VM.
+(import ./wpo/array-transfer :as transfer)
+
+(def- support ``
+#ifndef NX_ARRAY_TRANSFER_SUPPORT
+#define NX_ARRAY_TRANSFER_SUPPORT
+#include <string.h>
+/* The boxed fallback lacks per-PC credits for this loop. Keep ordinary
+ * census builds on that path; only the dedicated batch test opts in. */
+#if defined(BENDER_NANBOX_64) && (defined(__clang__) || defined(__GNUC__)) && \
+    !defined(_MSC_VER) && !BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE && \
+    (!defined(BENDER_NATIVE_RETIRE_CENSUS) || !BENDER_NATIVE_RETIRE_CENSUS || \
+     defined(BENDER_WPO_ARRAY_TRANSFER_RETIRE_TEST)) && \
+    !defined(BENDER_NATIVE_COMMIT_PROBE) && !defined(BENDER_NATIVE_RETIRE_HOOK)
+#define NX_ARRAY_TRANSFER_ENABLED 1
+/* Decode exact nonnegative int32s, including either zero, using integer
+ * operations only. No FP comparison or conversion may mark a refused key. */
+static inline int32_t nx_transfer_index(Bender key) {
+  uint64_t bits = key.u64;
+  if (!(bits << 1)) return 0;
+  uint64_t exp = bits >> 52;
+  if (exp < 1023 || exp > 1053) return -1;
+  unsigned shift = (unsigned)(1075 - exp);
+  uint64_t significand = (bits & UINT64_C(0x000fffffffffffff)) | (UINT64_C(1) << 52);
+  if ((significand >> shift) << shift != significand) return -1;
+  return (int32_t)(significand >> shift);
+}
+static inline int nx_transfer_separate(const BenderArray *a, const BenderArray *b) {
+  uintptr_t x = (uintptr_t)a->data, y = (uintptr_t)b->data;
+  if (!x || !y || (uintptr_t)a->count > (UINTPTR_MAX - x) / sizeof(Bender) ||
+                  (uintptr_t)b->count > (UINTPTR_MAX - y) / sizeof(Bender)) return 0;
+  return a == b || x + (uintptr_t)a->count * sizeof(Bender) <= y ||
+                   y + (uintptr_t)b->count * sizeof(Bender) <= x;
+}
+#ifdef BENDER_WPO_ARRAY_TRANSFER_PROBE
+static BENDER_THREAD_LOCAL uint64_t nx_transferred;
+static void __attribute__((destructor)) nx_transfer_report(void) {
+  if (nx_transferred) fprintf(stderr,"array-transfer: copied=%llu\n",
+                             (unsigned long long)nx_transferred);
+}
+#endif
+#endif
+#endif
+``)
+
+(defn- emit [pc proof]
+  (def {:src src :dst dst :index i :bound bound :flag flag :temp temp :read-poll call} proof)
+  (string
+    "/* WPO array transfer */\n"
+    "#if defined(NX_ARRAY_TRANSFER_ENABLED) && defined(NX_POLL_CACHED_)\n"
+    "do {\n"
+    "  if (bender_native_force_deopt || f->stack_overflowed || f->stacktop != f->stackstart ||\n"
+    # The VM's callable-array fast path reads its key directly from a slot.
+    # It checks maxstack but never pushes, even if stacktop equals capacity.
+    "      f->stacktop > f->capacity || f->stacktop >= f->maxstack) break;\n"
+    "  if (!bender_checktype(s[" src "], BENDER_ARRAY) || !bender_checktype(s[" dst "], BENDER_ARRAY)) break;\n"
+    "  int32_t first = nx_transfer_index(s[" i "]), end = nx_transfer_index(s[" bound "]);\n"
+    "  if (first < 0 || end <= first || end == INT32_MAX || end - first > 128) break;\n"
+    "  const BenderArray *from = bender_unwrap_array(s[" src "]);\n"
+    "  BenderArray *to = bender_unwrap_array(s[" dst "]);\n"
+    "  if (end > from->count || end > to->count || !nx_transfer_separate(from, to)) break;\n"
+    # No mutation or callback can intervene. Numeric values carry no GC edges;
+    # scan all tags before committing the first store or charging any poll.
+    # A VM store may classify the value with an FP comparison. Subnormals
+    # can set the x86 denormal status bit even without arithmetic.
+    "  unsigned exceptional = 0;\n"
+    "  for (int32_t j = first; j < end; ++j) {\n"
+    "    uint64_t magnitude = from->data[j].u64 & UINT64_C(0x7fffffffffffffff);\n"
+    "    exceptional |= (magnitude >= UINT64_C(0x7ff0000000000000)) |\n"
+    "                   ((magnitude != 0) & (magnitude < UINT64_C(0x0010000000000000)));\n"
+    "  }\n"
+    "  if (exceptional) break;\n"
+    "  int32_t n = end - first, polls = n * " (if call "2" "1") ";\n"
+    "  if (bender_native_gc_due() || !bender_native_poll_room(polls)) break;\n"
+    "  if (from != to) memcpy(to->data + first, from->data + first, (size_t)n * sizeof(Bender));\n"
+    "  s[" temp "] = from->data[end - 1];\n"
+    "  s[" i "] = bender_wrap_integer(end);\n"
+    "  s[" flag "] = bender_wrap_false();\n"
+    "  bender_native_set_pc_inline(f, d->bytecode + " (+ pc 3) ");\n"
+    "  bender_native_poll_consume(polls);\n"
+    "#if BENDER_NATIVE_TELEMETRY\n"
+    "  nxl_ops_ += 6u * (uint32_t)n + 2u; nxl_edges_ += (uint32_t)n;\n"
+    "#endif\n"
+    "#if defined(BENDER_NATIVE_RETIRE_CENSUS) && BENDER_NATIVE_RETIRE_CENSUS\n"
+    "  for (int32_t j = 0; j < n; ++j) {\n"
+    "    for (int k = " pc "; k < " (+ pc 6) "; ++k) { NX_RETIRE(k); }\n"
+    "  }\n"
+    "  NX_RETIRE(" pc "); NX_RETIRE(" (+ pc 1) ");\n"
+    "#endif\n"
+    "#ifdef BENDER_WPO_ARRAY_TRANSFER_PROBE\n"
+    "  nx_transferred += (uint32_t)n;\n"
+    "#endif\n"
+    "  goto L" (+ pc 6) ";\n"
+    "} while (0);\n#endif"))
+
+(defn plan [out id d]
+  (def sites @{})
+  (def plans (transfer/plan d))
+  (each pc (sort (keys plans))
+    (when (empty? sites) (out support))
+    (print "wpo-array-transfer " id " " pc)
+    (put sites pc (emit pc (plans pc))))
+  sites)

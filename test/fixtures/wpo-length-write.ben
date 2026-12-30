@@ -1,0 +1,112 @@
+# AI-authored fixture for transactional writes in guarded array LEN calls.
+
+(defn bump-elements [items]
+  (def n (length items))
+  (var i 0)
+  (var total 0)
+  (while (< i n)
+    (put items i (+ (items i) 1))
+    (when (= i 0) (+= total (items 0)))
+    (when (not= i 0) (+= total (items i)))
+    (++ i))
+  total)
+
+(defn write-prefix [items divisors]
+  (def n (length divisors))
+  (var i 0)
+  (var value 0)
+  (while (< i n)
+    (set value (/ 1 (divisors i)))
+    (put items (if (< i 2) i 0) (+ (items 0) 1))
+    (++ i))
+  # The backedge budget is shared across loops.
+  (var extra 0)
+  (while (< extra 1) (++ extra))
+  value)
+
+(defn bit-write [items]
+  (var i (length items))
+  (while (> i 0)
+    (-- i)
+    (put items i (band i 1)))
+  i)
+
+# Non-tail calls followed by an immediate return let the C harness enter
+# the generated executor at the original call instruction.
+(defn bump-caller [items] (def result (bump-elements items)) result)
+(defn prefix-caller [items divisors] (def result (write-prefix items divisors)) result)
+(defn bit-caller [items] (def result (bit-write items)) result)
+
+(def selected (get (dyn :args) 1))
+# Warm the original call frames without satisfying the ordinary-array guards.
+(when selected
+  (bump-caller [])
+  (prefix-caller [] []))
+
+(case selected
+  "commit"
+  (do
+    (def items @[2 -1 4])
+    (assert (= 8 (bump-caller items)))
+    (assert (deep= items @[3 0 5]))
+    (def output @[1 9 :keep])
+    (def input @[1 2])
+    (assert (= 0.5 (prefix-caller output input)))
+    (assert (deep= output @[2 3 :keep]))
+    (assert (deep= input @[1 2]))
+    (printf "%q %q %q" items output input))
+
+  "limits"
+  (do
+    (def full (array/new-filled 128 0))
+    (assert (= 128 (bump-caller full)))
+    (assert (deep= full (array/new-filled 128 1)))
+    (def large (array/new-filled 129 0))
+    (assert (= 1 (prefix-caller large @[1 1])))
+    (assert (= 1 (large 0)))
+    (assert (= 2 (large 1)))
+    (assert (= 0 (large 128)))
+    (def output @[0 0])
+    (assert (= 1 (prefix-caller output (array/new-filled 127 1))))
+    (assert (deep= output @[126 2]))
+    (def overflow @[0 0])
+    (assert (= 1 (prefix-caller overflow (array/new-filled 128 1))))
+    (assert (deep= overflow @[127 2]))
+    (print "128-element shadow limit and 128-edge limit"))
+
+  "bounds"
+  (do
+    (def output @[1])
+    (assert (= 0.5 (prefix-caller output @[1 2])))
+    (assert (deep= output @[2 3]))
+    (printf "%q" output))
+
+  "late-failure"
+  (do
+    (def output @[1 9])
+    (assert (= (- math/inf) (prefix-caller output @[3 -0.0])))
+    (assert (deep= output @[2 3]))
+    (def partial @[1 9])
+    (def f (fiber/new (fn [] (prefix-caller partial @[3 :bad])) :e))
+    (def value (resume f))
+    (assert (= :error (fiber/status f)))
+    (assert (deep= partial @[2 9]))
+    (printf "%q %q %q %q" output partial value (map |[($ :name) ($ :pc)] (debug/stack f))))
+
+  "alias"
+  (do
+    (def items @[1 2])
+    (assert (= 0.5 (prefix-caller items items)))
+    (assert (deep= items @[2 3]))
+    (printf "%q" items))
+
+  "unsupported"
+  (do
+    (def items @[7 8 9])
+    (assert (= 0 (bit-caller items)))
+    (assert (deep= items @[0 1 0]))
+    (printf "%q" items))
+
+  # The direct harness evaluates this same compilation unit to obtain the
+  # original function definitions.
+  [bump-caller bump-elements prefix-caller write-prefix])

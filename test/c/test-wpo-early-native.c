@@ -33,6 +33,106 @@ static Bender run_vm(Bender fn, int argc, Bender *args) {
     return out;
 }
 
+/* An empty tuple and an empty string share length +0. Inferring that
+ * result must not divide by zero to recover its sign in the host VM. */
+static void test_empty_length(BenderTable *env) {
+    Bender infer = evaluate(env,
+        "(import ./tools/wpo/early-facts :as facts)\n"
+        "(do (defn literal [v] (facts/transfer {:op :const :type :any :literal v} []))"
+        "  (def receiver (facts/join (literal \"\") (literal [])))"
+        "  (def operands [(literal length) receiver])"
+        "  (fn [] ((facts/transfer {:op :call :type :any} operands) :literal)))");
+    assert(!feclearexcept(FE_ALL_EXCEPT));
+    Bender result = run_vm(infer, 0, NULL);
+    assert(!(fetestexcept(FE_DIVBYZERO | FE_INVALID)));
+    assert(bender_checktype(result, BENDER_NUMBER));
+    assert(bender_unwrap_number(result) == 0 && !signbit(bender_unwrap_number(result)));
+    bender_gcunroot(infer);
+}
+
+/* AI-authored: a zero denominator may itself be an inferred length.
+ * Inferring the signed infinity must not execute the user's division. */
+static void test_zero_denominator(BenderTable *env) {
+    Bender infer = evaluate(env,
+        "(import ./tools/wpo/early-facts :as facts)\n"
+        "(do (defn literal [v] (facts/transfer {:op :const :type :any :literal v} []))"
+        "  (def empty-size (facts/transfer {:op :call} [(literal length) (literal \"\")]))"
+        "  (fn [n negative]"
+        "    ((facts/transfer {:op :div} [(literal n) (if negative (literal -0.0) empty-size)])"
+        "     :literal)))");
+    for (int n = -1; n <= 1; n++) {
+        for (int neg = 0; neg <= 1; neg++) {
+            Bender args[] = {bender_wrap_integer(n), bender_wrap_boolean(neg)};
+            assert(!feclearexcept(FE_ALL_EXCEPT));
+            assert(!feraiseexcept(FE_INEXACT));
+            Bender result = run_vm(infer, 2, args);
+            assert(fetestexcept(FE_ALL_EXCEPT) == FE_INEXACT);
+            if (n) {
+                assert(bender_checktype(result, BENDER_NUMBER));
+                assert(bender_unwrap_number(result) == ((n < 0) != neg ? -INFINITY : INFINITY));
+            } else {
+                assert(bender_checktype(result, BENDER_NIL));
+            }
+        }
+    }
+    assert(!feclearexcept(FE_ALL_EXCEPT));
+    bender_gcunroot(infer);
+}
+
+/* AI-authored: only the program's division may raise FE_INEXACT.
+ * Include a denominator derived from a length and a negative interval. */
+static void test_quotient_bounds(BenderTable *env) {
+    Bender infer = evaluate(env,
+        "(import ./tools/wpo/early-facts :as facts)\n"
+        "(do (defn literal [v] (facts/transfer {:op :const :type :any :literal v} []))"
+        "  (def three (facts/transfer {:op :call} [(literal length) (literal \"abc\")]))"
+        "  (def inputs [[(literal 1) three]"
+        "               [(facts/join (literal -8) (literal 5))"
+        "                (facts/join (literal -7) (literal -3))]"
+        "               [(literal 1.5) (literal 3.5)]"
+        "               [(literal -4.5) (literal -2.5)]"
+        "               [(literal 67108864) three]"
+        "               [(literal -67108864) three]"
+        "               [three (literal 67108864)]"
+        "               [(literal 67108865) three]"
+        "               [(literal -67108865) three]"
+        "               [three (literal 67108865)]"
+        "               [(literal 1) (literal 0.5)]])"
+        "  (fn [i] ((facts/transfer {:op :div} (inputs i)) :range)))");
+    /* Bounds widen at the fixed range buckets. A reversed interval here
+     * means inference must decline to provide any range. */
+    static const double expected[][2] = {
+        {0, 1}, {-2, 3}, {0, 1}, {1, 3},
+        {0x1p24, 0x1p53}, {-0x1p53, -0x1p24}, {0x3p-26, 0x3p-26},
+        {1, 0}, {1, 0}, {1, 0}, {1, 0}
+    };
+    const int modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
+    int original = fegetround();
+    assert(original != -1);
+    for (unsigned m = 0; m < sizeof modes / sizeof modes[0]; ++m) {
+        assert(!fesetround(modes[m]));
+        for (size_t i = 0; i < sizeof expected / sizeof expected[0]; ++i) {
+            Bender arg = bender_wrap_integer((int32_t)i);
+            assert(!feclearexcept(FE_ALL_EXCEPT));
+            assert(!feraiseexcept(FE_DIVBYZERO));
+            Bender range = run_vm(infer, 1, &arg);
+            assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
+            if (expected[i][0] > expected[i][1]) {
+                assert(bender_checktype(range, BENDER_NIL));
+                continue;
+            }
+            assert(bender_checktype(range, BENDER_TUPLE));
+            const Bender *bounds = bender_unwrap_tuple(range);
+            assert(bender_tuple_length(bounds) == 2);
+            assert(bender_equals(bounds[0], bender_wrap_number(expected[i][0])));
+            assert(bender_equals(bounds[1], bender_wrap_number(expected[i][1])));
+        }
+    }
+    assert(!fesetround(original));
+    assert(!feclearexcept(FE_ALL_EXCEPT));
+    bender_gcunroot(infer);
+}
+
 static void compare(Bender fn, Leaf *leaf, int argc, Bender *args) {
     Bender out = bender_wrap_nil();
     assert(leaf(argc, args, &out) == 1);
@@ -103,6 +203,9 @@ int main(void) {
     bender_init();
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
+    test_empty_length(env);
+    test_zero_denominator(env);
+    test_quotient_bounds(env);
     Bender sub = evaluate(env, source_sub);
     Bender predicate = evaluate(env, source_predicate);
     Bender mixed = evaluate(env, source_mixed);

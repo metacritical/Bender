@@ -70,7 +70,11 @@ static void aj_loop_report(void) {
     if (aj_array_copy_enabled)
         fprintf(stderr, "direct-copy: entries=%llu iterations=%llu\n",
                 (unsigned long long)AJ_READ(aj_array_copy_entries),
-                (unsigned long long)AJ_READ(aj_array_copy_iterations));
+                 (unsigned long long)AJ_READ(aj_array_copy_iterations));
+    if (AJ_READ(aj_linked_copy_entries))
+        fprintf(stderr, "direct-linked-copy: entries=%llu iterations=%llu\n",
+                (unsigned long long)AJ_READ(aj_linked_copy_entries),
+                (unsigned long long)AJ_READ(aj_linked_copy_iterations));
 #endif
 }
 static __attribute__((noinline)) int aj_prepare_loop(const uint32_t *target, unsigned distance,

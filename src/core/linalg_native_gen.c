@@ -18897,6 +18897,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..6). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_16_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -19683,6 +19699,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..31). */
@@ -21183,6 +21215,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..13). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_18_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -22244,6 +22292,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..35). */
@@ -24327,6 +24391,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..14). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_20_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -25568,6 +25648,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..80). */
@@ -28906,6 +29002,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..96). */
@@ -45439,6 +45551,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 #ifndef laNXLS_RECHUNK_HELPER
 #define laNXLS_RECHUNK_HELPER 1
 static inline __attribute__((always_inline)) int lanxls_rechunk_(const BenderNativePollView *v, int32_t *cap, int *last, int32_t c) {
@@ -45950,12 +46078,12 @@ double lanxls_d3_ = bender_unwrap_number(s[3]);
 int64_t lanxls_d3_l = 0; (void)lanxls_d3_l;
 double lanxls_d8_ = bender_unwrap_number(s[8]);
 int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
-if (!lanxls_inrange_(lanxls_d3_, -2147483648.0, 2147483647.0, 0, &lanxls_d3_l)) {
+if (!lanxls_spec_integral_(lanxls_d3_) || !lanxls_inrange_(lanxls_d3_, -2147483648.0, 2147483647.0, 0, &lanxls_d3_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_29_39_spec_probe_[1]++;
 #endif
 return lanxls_nx_29_39_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d8_, 0.0, 2147483647.0, 0, &lanxls_d8_l)) {
+if (!lanxls_spec_integral_(lanxls_d8_) || !lanxls_inrange_(lanxls_d8_, 0.0, 2147483647.0, 0, &lanxls_d8_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_29_39_spec_probe_[1]++;
 #endif
@@ -68587,6 +68715,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..11). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_57_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -69535,6 +69679,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..11). */
@@ -70487,6 +70647,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..11). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_59_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -71437,6 +71613,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..11). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_60_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -72378,6 +72570,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_61_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -73235,6 +73443,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
@@ -74096,6 +74320,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_63_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -74955,6 +75195,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_64_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -75809,6 +76065,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
@@ -76670,6 +76942,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_66_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -77527,6 +77815,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
@@ -78388,6 +78692,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_68_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -79166,6 +79486,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 3..15). */
@@ -86026,6 +86362,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 43..89). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_74_43_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -86832,17 +87184,17 @@ double lanxls_d24_ = 0.0;
 int64_t lanxls_d24_l = 0; (void)lanxls_d24_l;
 double lanxls_d8_ = bender_unwrap_number(s[8]);
 int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
-if (!lanxls_inrange_(lanxls_d0_, -2147483648.0, 2147483647.0, 0, &lanxls_d0_l)) {
+if (!lanxls_spec_integral_(lanxls_d0_) || !lanxls_inrange_(lanxls_d0_, -2147483648.0, 2147483647.0, 0, &lanxls_d0_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_74_43_spec_probe_[1]++;
 #endif
 return lanxls_nx_74_43_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d8_, -2147483648.0, 2147483647.0, 0, &lanxls_d8_l)) {
+if (!lanxls_spec_integral_(lanxls_d8_) || !lanxls_inrange_(lanxls_d8_, -2147483648.0, 2147483647.0, 0, &lanxls_d8_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_74_43_spec_probe_[1]++;
 #endif
 return lanxls_nx_74_43_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d13_, 0.0, 2147483647.0, 0, &lanxls_d13_l)) {
+if (!lanxls_spec_integral_(lanxls_d13_) || !lanxls_inrange_(lanxls_d13_, 0.0, 2147483647.0, 0, &lanxls_d13_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_74_43_spec_probe_[1]++;
 #endif
@@ -90478,6 +90830,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..8). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_82_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -91200,6 +91568,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..8). */
@@ -92133,6 +92517,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_84_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -93022,6 +93422,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
@@ -95769,6 +96185,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 99..104). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_88_99(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -98416,6 +98848,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..12). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_97_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -99417,6 +99865,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..13). */
@@ -102532,6 +102996,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 45..124). */
@@ -105771,6 +106251,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 23..45). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_103_23(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -107251,6 +107747,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 9..19). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_104_9(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -108359,6 +108871,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 45..140). */
@@ -113402,6 +113930,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 23..49). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_106_23(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -115348,6 +115892,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 9..20). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_107_9(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderFiber *f, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -116496,6 +117056,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 15..40). */
@@ -118027,6 +118603,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 9..19). */
@@ -122259,6 +122851,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 #ifndef laNXLS_RECHUNK_HELPER
@@ -126997,6 +127605,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..22). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_116_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -127876,6 +128500,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 43..56). */
@@ -138284,6 +138924,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..12). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_139_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -139106,6 +139762,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 #ifndef laNXLS_RECHUNK_HELPER
@@ -143663,6 +144335,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 #ifndef laNXLS_RECHUNK_HELPER
@@ -149599,6 +150287,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 22..29). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_151_22_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -150023,12 +150727,12 @@ double lanxls_d7_ = bender_unwrap_number(s[7]);
 int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
 double lanxls_d9_ = 0.0;
 int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d6_, -2147483648.0, 2147483647.0, 0, &lanxls_d6_l)) {
+if (!lanxls_spec_integral_(lanxls_d6_) || !lanxls_inrange_(lanxls_d6_, -2147483648.0, 2147483647.0, 0, &lanxls_d6_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_151_22_spec_probe_[1]++;
 #endif
 return lanxls_nx_151_22_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) {
+if (!lanxls_spec_integral_(lanxls_d7_) || !lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_151_22_spec_probe_[1]++;
 #endif
@@ -151143,6 +151847,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 57..65). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_152_57_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -151653,12 +152373,12 @@ double lanxls_d25_ = 0.0;
 int64_t lanxls_d25_l = 0; (void)lanxls_d25_l;
 double lanxls_d7_ = bender_unwrap_number(s[7]);
 int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
-if (!lanxls_inrange_(lanxls_d17_, -2147483648.0, 2147483647.0, 0, &lanxls_d17_l)) {
+if (!lanxls_spec_integral_(lanxls_d17_) || !lanxls_inrange_(lanxls_d17_, -2147483648.0, 2147483647.0, 0, &lanxls_d17_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_152_57_spec_probe_[1]++;
 #endif
 return lanxls_nx_152_57_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d18_, -2147483648.0, 2147483647.0, 0, &lanxls_d18_l)) {
+if (!lanxls_spec_integral_(lanxls_d18_) || !lanxls_inrange_(lanxls_d18_, -2147483648.0, 2147483647.0, 0, &lanxls_d18_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_152_57_spec_probe_[1]++;
 #endif
@@ -152372,12 +153092,12 @@ double lanxls_d24_ = 0.0;
 int64_t lanxls_d24_l = 0; (void)lanxls_d24_l;
 double lanxls_d25_ = 0.0;
 int64_t lanxls_d25_l = 0; (void)lanxls_d25_l;
-if (!lanxls_inrange_(lanxls_d17_, -2147483648.0, 2147483647.0, 0, &lanxls_d17_l)) {
+if (!lanxls_spec_integral_(lanxls_d17_) || !lanxls_inrange_(lanxls_d17_, -2147483648.0, 2147483647.0, 0, &lanxls_d17_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_152_67_spec_probe_[1]++;
 #endif
 return lanxls_nx_152_67_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d18_, -2147483648.0, 2147483647.0, 0, &lanxls_d18_l)) {
+if (!lanxls_spec_integral_(lanxls_d18_) || !lanxls_inrange_(lanxls_d18_, -2147483648.0, 2147483647.0, 0, &lanxls_d18_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_152_67_spec_probe_[1]++;
 #endif
@@ -153004,12 +153724,12 @@ double lanxls_d23_ = 0.0;
 int64_t lanxls_d23_l = 0; (void)lanxls_d23_l;
 double lanxls_d26_ = 0.0;
 int64_t lanxls_d26_l = 0; (void)lanxls_d26_l;
-if (!lanxls_inrange_(lanxls_d17_, -2147483648.0, 2147483647.0, 0, &lanxls_d17_l)) {
+if (!lanxls_spec_integral_(lanxls_d17_) || !lanxls_inrange_(lanxls_d17_, -2147483648.0, 2147483647.0, 0, &lanxls_d17_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_152_79_spec_probe_[1]++;
 #endif
 return lanxls_nx_152_79_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d19_, -2147483648.0, 2147483647.0, 0, &lanxls_d19_l)) {
+if (!lanxls_spec_integral_(lanxls_d19_) || !lanxls_inrange_(lanxls_d19_, -2147483648.0, 2147483647.0, 0, &lanxls_d19_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_152_79_spec_probe_[1]++;
 #endif
@@ -156014,6 +156734,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 2..109). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_153_2(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -158568,6 +159304,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..8). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_159_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -159341,6 +160093,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 64..71). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_160_64_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -159787,12 +160555,12 @@ double lanxls_d7_ = bender_unwrap_number(s[7]);
 int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
 double lanxls_d9_ = bender_unwrap_number(s[9]);
 int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) {
+if (!lanxls_spec_integral_(lanxls_d7_) || !lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_160_64_spec_probe_[1]++;
 #endif
 return lanxls_nx_160_64_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d9_, -2147483648.0, 2147483647.0, 0, &lanxls_d9_l)) {
+if (!lanxls_spec_integral_(lanxls_d9_) || !lanxls_inrange_(lanxls_d9_, -2147483648.0, 2147483647.0, 0, &lanxls_d9_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_160_64_spec_probe_[1]++;
 #endif
@@ -162114,6 +162882,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 static unsigned long lanxls_nx_162_2_spec_probe_[3];
 static void __attribute__((destructor)) lanxls_nx_162_2_spec_probe_report(void) {
@@ -162627,12 +163411,12 @@ int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
 const double lanxls_k0_ = bender_unwrap_number(d->constants[0]);
 const double lanxls_k1_ = bender_unwrap_number(d->constants[1]);
 if (lanxls_k1_ != 6755399441055744.0) laNXLS_RETURN(-1);
-if (!lanxls_inrange_(lanxls_d5_, -2147483648.0, 2147483647.0, 0, &lanxls_d5_l)) {
+if (!lanxls_spec_integral_(lanxls_d5_) || !lanxls_inrange_(lanxls_d5_, -2147483648.0, 2147483647.0, 0, &lanxls_d5_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_162_2_spec_probe_[1]++;
 #endif
 return lanxls_nx_162_2_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d8_, 0.0, 2147483647.0, 0, &lanxls_d8_l)) {
+if (!lanxls_spec_integral_(lanxls_d8_) || !lanxls_inrange_(lanxls_d8_, 0.0, 2147483647.0, 0, &lanxls_d8_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_162_2_spec_probe_[1]++;
 #endif
@@ -166616,6 +167400,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_165_1(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -167331,6 +168131,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 1..9). */
@@ -175024,6 +175840,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 #ifndef laNXLS_RECHUNK_HELPER
 #define laNXLS_RECHUNK_HELPER 1
 static inline __attribute__((always_inline)) int lanxls_rechunk_(const BenderNativePollView *v, int32_t *cap, int *last, int32_t c) {
@@ -175467,7 +176299,7 @@ double lanxls_d4_ = bender_unwrap_number(s[4]);
 int64_t lanxls_d4_l = 0; (void)lanxls_d4_l;
 double lanxls_d5_ = 0.0;
 int64_t lanxls_d5_l = 0; (void)lanxls_d5_l;
-if (!lanxls_inrange_(lanxls_d4_, -2147483648.0, 2147483647.0, 0, &lanxls_d4_l)) {
+if (!lanxls_spec_integral_(lanxls_d4_) || !lanxls_inrange_(lanxls_d4_, -2147483648.0, 2147483647.0, 0, &lanxls_d4_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_189_7_spec_probe_[1]++;
 #endif
@@ -178591,6 +179423,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 #ifndef laNXLS_RECHUNK_HELPER
 #define laNXLS_RECHUNK_HELPER 1
 static inline __attribute__((always_inline)) int lanxls_rechunk_(const BenderNativePollView *v, int32_t *cap, int *last, int32_t c) {
@@ -179777,12 +180625,12 @@ double lanxls_d8_ = bender_unwrap_number(s[8]);
 int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
 double lanxls_d9_ = bender_unwrap_number(s[9]);
 int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d23_, 0.0, 2147483647.0, 0, &lanxls_d23_l)) {
+if (!lanxls_spec_integral_(lanxls_d23_) || !lanxls_inrange_(lanxls_d23_, 0.0, 2147483647.0, 0, &lanxls_d23_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_220_37_spec_probe_[1]++;
 #endif
 return lanxls_nx_220_37_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d25_, -2147483648.0, 2147483647.0, 0, &lanxls_d25_l)) {
+if (!lanxls_spec_integral_(lanxls_d25_) || !lanxls_inrange_(lanxls_d25_, -2147483648.0, 2147483647.0, 0, &lanxls_d25_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_220_37_spec_probe_[1]++;
 #endif
@@ -182938,6 +183786,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 11..24). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_223_11_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -183813,12 +184677,12 @@ double lanxls_d15_ = 0.0;
 int64_t lanxls_d15_l = 0; (void)lanxls_d15_l;
 double lanxls_d8_ = bender_unwrap_number(s[8]);
 int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
-if (!lanxls_inrange_(lanxls_d10_, 0.0, 2147483647.0, 0, &lanxls_d10_l)) {
+if (!lanxls_spec_integral_(lanxls_d10_) || !lanxls_inrange_(lanxls_d10_, 0.0, 2147483647.0, 0, &lanxls_d10_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_223_61_spec_probe_[1]++;
 #endif
 return lanxls_nx_223_61_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d11_, -2147483648.0, 2147483647.0, 0, &lanxls_d11_l)) {
+if (!lanxls_spec_integral_(lanxls_d11_) || !lanxls_inrange_(lanxls_d11_, -2147483648.0, 2147483647.0, 0, &lanxls_d11_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_223_61_spec_probe_[1]++;
 #endif
@@ -185403,6 +186267,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     __asm__("fcvtzu %w0, %d1" : "=r"(t) : "w"(x));
     *o = t;
     return (double)t == x;
+}
+#endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 15..29). */
@@ -189982,6 +190862,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 #ifndef laNXLS_RECHUNK_HELPER
 #define laNXLS_RECHUNK_HELPER 1
 static inline __attribute__((always_inline)) int lanxls_rechunk_(const BenderNativePollView *v, int32_t *cap, int *last, int32_t c) {
@@ -191140,22 +192036,22 @@ double lanxls_d5_ = bender_unwrap_number(s[5]);
 int64_t lanxls_d5_l = 0; (void)lanxls_d5_l;
 double lanxls_d7_ = bender_unwrap_number(s[7]);
 int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
-if (!lanxls_inrange_(lanxls_d4_, -2147483648.0, 2147483647.0, 0, &lanxls_d4_l)) {
+if (!lanxls_spec_integral_(lanxls_d4_) || !lanxls_inrange_(lanxls_d4_, -2147483648.0, 2147483647.0, 0, &lanxls_d4_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_229_22_spec_probe_[1]++;
 #endif
 return lanxls_nx_229_22_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d5_, -2147483648.0, 2147483647.0, 0, &lanxls_d5_l)) {
+if (!lanxls_spec_integral_(lanxls_d5_) || !lanxls_inrange_(lanxls_d5_, -2147483648.0, 2147483647.0, 0, &lanxls_d5_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_229_22_spec_probe_[1]++;
 #endif
 return lanxls_nx_229_22_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) {
+if (!lanxls_spec_integral_(lanxls_d7_) || !lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_229_22_spec_probe_[1]++;
 #endif
 return lanxls_nx_229_22_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d11_, 0.0, 2147483647.0, 0, &lanxls_d11_l)) {
+if (!lanxls_spec_integral_(lanxls_d11_) || !lanxls_inrange_(lanxls_d11_, 0.0, 2147483647.0, 0, &lanxls_d11_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_229_22_spec_probe_[1]++;
 #endif
@@ -192414,17 +193310,17 @@ double lanxls_d5_ = bender_unwrap_number(s[5]);
 int64_t lanxls_d5_l = 0; (void)lanxls_d5_l;
 double lanxls_d7_ = bender_unwrap_number(s[7]);
 int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
-if (!lanxls_inrange_(lanxls_d5_, -2147483648.0, 2147483647.0, 0, &lanxls_d5_l)) {
+if (!lanxls_spec_integral_(lanxls_d5_) || !lanxls_inrange_(lanxls_d5_, -2147483648.0, 2147483647.0, 0, &lanxls_d5_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_229_27_spec_probe_[1]++;
 #endif
 return lanxls_nx_229_27_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) {
+if (!lanxls_spec_integral_(lanxls_d7_) || !lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_229_27_spec_probe_[1]++;
 #endif
 return lanxls_nx_229_27_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d15_, 0.0, 2147483647.0, 0, &lanxls_d15_l)) {
+if (!lanxls_spec_integral_(lanxls_d15_) || !lanxls_inrange_(lanxls_d15_, 0.0, 2147483647.0, 0, &lanxls_d15_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_229_27_spec_probe_[1]++;
 #endif
@@ -195070,6 +195966,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 #ifndef laNXLS_RECHUNK_HELPER
 #define laNXLS_RECHUNK_HELPER 1
 static inline __attribute__((always_inline)) int lanxls_rechunk_(const BenderNativePollView *v, int32_t *cap, int *last, int32_t c) {
@@ -196390,22 +197302,22 @@ double lanxls_d7_ = bender_unwrap_number(s[7]);
 int64_t lanxls_d7_l = 0; (void)lanxls_d7_l;
 double lanxls_d8_ = bender_unwrap_number(s[8]);
 int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
-if (!lanxls_inrange_(lanxls_d6_, -2147483648.0, 2147483647.0, 0, &lanxls_d6_l)) {
+if (!lanxls_spec_integral_(lanxls_d6_) || !lanxls_inrange_(lanxls_d6_, -2147483648.0, 2147483647.0, 0, &lanxls_d6_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_230_38_spec_probe_[1]++;
 #endif
 return lanxls_nx_230_38_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) {
+if (!lanxls_spec_integral_(lanxls_d7_) || !lanxls_inrange_(lanxls_d7_, -2147483648.0, 2147483647.0, 0, &lanxls_d7_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_230_38_spec_probe_[1]++;
 #endif
 return lanxls_nx_230_38_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d8_, -2147483648.0, 2147483647.0, 0, &lanxls_d8_l)) {
+if (!lanxls_spec_integral_(lanxls_d8_) || !lanxls_inrange_(lanxls_d8_, -2147483648.0, 2147483647.0, 0, &lanxls_d8_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_230_38_spec_probe_[1]++;
 #endif
 return lanxls_nx_230_38_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d13_, 0.0, 2147483647.0, 0, &lanxls_d13_l)) {
+if (!lanxls_spec_integral_(lanxls_d13_) || !lanxls_inrange_(lanxls_d13_, 0.0, 2147483647.0, 0, &lanxls_d13_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_230_38_spec_probe_[1]++;
 #endif
@@ -197877,17 +198789,17 @@ double lanxls_d6_ = bender_unwrap_number(s[6]);
 int64_t lanxls_d6_l = 0; (void)lanxls_d6_l;
 double lanxls_d8_ = bender_unwrap_number(s[8]);
 int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
-if (!lanxls_inrange_(lanxls_d6_, -2147483648.0, 2147483647.0, 0, &lanxls_d6_l)) {
+if (!lanxls_spec_integral_(lanxls_d6_) || !lanxls_inrange_(lanxls_d6_, -2147483648.0, 2147483647.0, 0, &lanxls_d6_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_230_43_spec_probe_[1]++;
 #endif
 return lanxls_nx_230_43_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d8_, -2147483648.0, 2147483647.0, 0, &lanxls_d8_l)) {
+if (!lanxls_spec_integral_(lanxls_d8_) || !lanxls_inrange_(lanxls_d8_, -2147483648.0, 2147483647.0, 0, &lanxls_d8_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_230_43_spec_probe_[1]++;
 #endif
 return lanxls_nx_230_43_g(s, d, lanxls_counts_, f, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d17_, 0.0, 2147483647.0, 0, &lanxls_d17_l)) {
+if (!lanxls_spec_integral_(lanxls_d17_) || !lanxls_inrange_(lanxls_d17_, 0.0, 2147483647.0, 0, &lanxls_d17_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_230_43_spec_probe_[1]++;
 #endif
@@ -201099,6 +202011,22 @@ static inline __attribute__((always_inline)) int lanxls_u32ok_(double x, int64_t
     return (double)t == x;
 }
 #endif
+#ifndef laNXLS_SPEC_INTEGRAL
+#define laNXLS_SPEC_INTEGRAL 1
+static inline int lanxls_spec_integral_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    unsigned exp = (unsigned)(bits >> 52) & 2047u;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
+    if (exp >= 1075u) return exp != 2047u;
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
+}
+#endif
 /* General unboxed loop strip at an original bytecode loop header (pcs 38..53). */
 static __attribute__((noinline)) laNXLS_STRICT_FP int32_t lanxls_nx_232_38_b(Bender *s, BenderFuncDef *d, uint64_t *lanxls_counts_, BenderNativePollCache *lanxls_pc_) {
 #pragma STDC FP_CONTRACT OFF
@@ -201644,12 +202572,12 @@ double lanxls_d8_ = bender_unwrap_number(s[8]);
 int64_t lanxls_d8_l = 0; (void)lanxls_d8_l;
 double lanxls_d9_ = bender_unwrap_number(s[9]);
 int64_t lanxls_d9_l = 0; (void)lanxls_d9_l;
-if (!lanxls_inrange_(lanxls_d8_, -2147483648.0, 2147483647.0, 0, &lanxls_d8_l)) {
+if (!lanxls_spec_integral_(lanxls_d8_) || !lanxls_inrange_(lanxls_d8_, -2147483648.0, 2147483647.0, 0, &lanxls_d8_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_232_38_spec_probe_[1]++;
 #endif
 return lanxls_nx_232_38_g(s, d, lanxls_counts_, lanxls_pc_);}
-if (!lanxls_inrange_(lanxls_d9_, -2147483648.0, 2147483647.0, 0, &lanxls_d9_l)) {
+if (!lanxls_spec_integral_(lanxls_d9_) || !lanxls_inrange_(lanxls_d9_, -2147483648.0, 2147483647.0, 0, &lanxls_d9_l)) {
 #ifdef BENDER_NATIVE_LOOP_STRIP_PROBE
 lanxls_nx_232_38_spec_probe_[1]++;
 #endif

@@ -1,0 +1,102 @@
+# AI-authored: reuse ordinary numeric array reads across proven-disjoint
+# array stores within one block. See native-loop-strip-reuse.ben for the scan.
+(import ./native-loop-strip-reuse :as reuse)
+
+(defn- invariant? [p slot kind]
+  (and (= kind (get-in p [:guards slot]))
+       (not (get-in p [:dyn slot]))
+       (not (get-in p [:recv-exprs slot]))
+       (not (has-value? (p :written) slot))))
+
+(defn plan [p]
+  # Bound the scan and the number of locals, comparisons and hot branches
+  # added to each strip. Oversized proofs leave the original code intact.
+  (when (and (not (p :vector)) (<= (- (p :L) (p :H)) 256))
+    (def proof (reuse/scan p
+      (fn [_ slot]
+        (def kind (get-in p [:receivers slot]))
+        (and (has-value? [:arr :seq] kind) (invariant? p slot kind)))
+      (fn [_ slot]
+        (and (= :arr (get-in p [:receivers slot])) (invariant? p slot :arr)))))
+    (def sites (length (proof :reuse)))
+    (def seeds (values (proof :seeds)))
+    (when (and (<= 1 sites 16)
+               (<= (length seeds) 8)
+               (all (fn [seed] (<= (length (seed 1)) 4)) seeds))
+      proof)))
+
+(def- helper
+  ``#ifndef NXLS_ARRAY_REUSE_HELPER
+#define NXLS_ARRAY_REUSE_HELPER
+NXLS_INLINE int nxls_array_ranges_disjoint_(const Bender *a, int32_t na,
+                                            const Bender *b, int32_t nb) {
+    if (!a || !b || na <= 0 || nb <= 0) return 0;
+    const uintptr_t ap = (uintptr_t)a, bp = (uintptr_t)b;
+    if ((uintptr_t)na > (UINTPTR_MAX - ap) / sizeof *a ||
+        (uintptr_t)nb > (UINTPTR_MAX - bp) / sizeof *b) return 0;
+    return ap + (uintptr_t)na * sizeof *a <= bp ||
+           bp + (uintptr_t)nb * sizeof *b <= ap;
+}
+#endif``)
+
+(defn prepare [out plans hs tag]
+  (def counter (string "nxls_" tag "_array_reused_"))
+  (var found false)
+  (each h hs
+    (def p (plans h))
+    (def proof (plan p))
+    (when proof
+      (put p :array-reuse proof)
+      (put p :array-reuse-counter counter)
+      (set found true)))
+  (when found
+    (out helper)
+    (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE")
+    (out "static unsigned long " counter ";")
+    (out "static void __attribute__((destructor)) " counter "report(void) {")
+    (out "  fprintf(stderr, \"array-reuse: reused=%lu\\n\", __atomic_load_n(&" counter ", __ATOMIC_RELAXED));")
+    (out "}\n#endif")))
+
+(defn guard [seed] (string "nxls_areuse_ok" seed "_"))
+(defn saved [seed] (string "nxls_areuse_value" seed "_"))
+
+(def- entry-enabled (= "1" (os/getenv "BENDER_WPO_ARRAY_REUSE_ENTRY")))
+(defn entry-guard? [p]
+  # The byte-capable twin also accepts arrays and tuples, reloading every
+  # element. Only use it when the existing strip has emitted that twin.
+  (and entry-enabled (p :bytes-variant) (not (p :bytes))))
+
+(defn entry [out p]
+  (def seeds (get-in p [:array-reuse :seeds]))
+  (def checked @{})
+  (each seed (sort (keys seeds))
+    (def [source targets] (seeds seed))
+    # A :seq receiver may be a tuple on this path. Check for ARRAY only for
+    # the optimization. Compare byte ranges, not array identity or data
+    # pointer inequality: distinct headers and different starts can overlap.
+    (def checks @[(string "bender_checktype(s[" source "], BENDER_ARRAY)")])
+    (each target targets
+      (array/push checks
+        (string "nxls_array_ranges_disjoint_(nxls_e" source "_, nxls_n" source
+                "_, nxls_e" target "_, nxls_n" target "_)")))
+    (def condition (string/join checks " && "))
+    (if (entry-guard? p)
+      (unless (checked condition)
+        # No load, store, poll reservation or slot publication precedes
+        # this fallback. All source and destination views are invariant.
+        (out "/* array reuse entry guard */")
+        (out "if (!(" condition ")) NXLS_BYTES();")
+        (put checked condition true))
+      (out "const int " (guard seed) " = " condition ";"))
+    (out "Bender " (saved seed) " = {0};")))
+
+(defn after-read [out p pc seed]
+  # A seed performs a checked load; the scan never makes it a reuse site.
+  # Keep the original tagged bits, even for negative zero or NaN payloads.
+  (when (get-in p [:array-reuse :seeds pc])
+    (out "  " (saved pc) " = nxls_el_;"))
+  (when seed
+    (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE")
+    (out "  " (if (entry-guard? p) "" (string "if (" (guard seed) ") "))
+         "__atomic_fetch_add(&" (p :array-reuse-counter) ", 1, __ATOMIC_RELAXED);")
+    (out "#endif")))

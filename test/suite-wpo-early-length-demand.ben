@@ -1,0 +1,135 @@
+# AI-authored visibility regressions for length on local semantic pairs.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-escape :as escape)
+(import ../tools/wpo/early-verify :as verify)
+(start-suite)
+
+(def path [0])
+(defn capture [form]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env "wpo-early-length-demand.ben"))
+  (assert (function? thunk))
+  [(thunk) (find |(= path ($ :path)) batch)])
+
+(defn rows [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(defn analyze [graph &opt targets]
+  (assert ((verify/verify graph) :ok) "the captured or adapted graph must verify")
+  (def report (escape/analyze {path graph} (or targets {})))
+  (assert (report :ok) (string "escape analysis: " (report :reason)))
+  report)
+
+(defn fact [report id] (get-in report [:values [path id]]))
+(defn effects [report] (get-in report [:effects path]))
+(defn local? [report id]
+  (def value (fact report id))
+  (and (= :local (value :escape)) (not (value :materialize)) (not (value :unknown-alias?))))
+(defn exposed? [report id]
+  (def value (fact report id))
+  (and (= :escapes (value :escape)) (value :materialize)))
+
+(def [direct-run direct] (capture '(fn [choose] (length [(if choose 11 13) 17]))))
+(def [joined-run joined]
+  (capture '(fn [choose]
+              (def n (if choose 11 13))
+              (def pair (if choose [n 17] [19 n]))
+              (def alias pair)
+              (length alias))))
+(each [run graph pair-count] [[direct-run direct 1] [joined-run joined 2]]
+  (assert (= 2 (run true) (run false)))
+  (def report (analyze graph))
+  (def constructors (rows graph :pair))
+  (def call (first (rows graph :call)))
+  (def receiver ((call :args) 1))
+  (assert (= pair-count (length constructors)))
+  (assert (= (tuple #@(map |[path ($ :id)] constructors)) ((fact report receiver) :aliases)))
+  (assert (local? report receiver) "length leaves the receiver's identity local")
+  (each pair constructors
+    (assert (local? report (pair :id)) "all incoming pair origins stay local")
+    (each field (pair :args)
+      (assert (local? report field) "length does not expose fields")))
+  (assert (= [[path (call :id)]] ((fact report (call :id)) :aliases))
+          "the returned scalar has its own origin")
+  (assert (not ((fact report (call :id)) :unknown-alias?)))
+  (assert (= [:allocate :throw] (effects report)) "keep call setup and pair construction effects"))
+
+(def [_ projected]
+  (capture '(fn [choose]
+              (def pair [(if choose 11 13) 17])
+              (length pair)
+              (get pair 1))))
+(def projection (analyze projected))
+(def projected-pair (first (rows projected :pair)))
+(assert (local? projection (projected-pair :id)))
+(assert (local? projection ((projected-pair :args) 0)))
+(assert (exposed? projection ((projected-pair :args) 1)) "returning a field still exposes it")
+
+(def [_ returned]
+  (capture '(fn [choose]
+              (def pair [(if choose 11 13) 17])
+              (length pair)
+              pair)))
+(def returned-pair (first (rows returned :pair)))
+(def returns-pair (analyze returned))
+(assert (exposed? returns-pair (returned-pair :id)))
+(each field (returned-pair :args)
+  (assert (exposed? returns-pair field) "returning the pair still exposes its contents"))
+
+(def [_ observed]
+  (capture '(fn [choose observe]
+              (def pair [(if choose 11 13) 17])
+              (observe)
+              (length pair))))
+(def observer (analyze observed))
+(assert (exposed? observer ((first (rows observed :pair)) :id)) "another opaque call can expose the frame")
+(assert (= [:allocate :suspend :throw :unknown] (effects observer)))
+
+(def [_ unknown-field] (capture '(fn [field] (length [field 17]))))
+(def hash-report (analyze unknown-field))
+(assert (exposed? hash-report ((first (rows unknown-field :pair)) :id)))
+(assert (= [:allocate :suspend :throw :unknown] (effects hash-report))
+        "unknown field hashing remains opaque")
+
+(defn check-opaque [graph &opt targets]
+  (def report (analyze graph targets))
+  (def pair (first (rows graph :pair)))
+  (def call (first (rows graph :call)))
+  (assert (exposed? report (pair :id)))
+  (assert ((fact report (call :id)) :unknown-alias?))
+  (assert (= [:allocate :suspend :throw :unknown] (effects report))))
+
+(def [mixed-run mixed]
+  (capture '(fn [choose]
+              (def n (if choose 11 13))
+              (length (if choose [n 17] [19 23])))))
+(assert (= 2 (mixed-run true) (mixed-run false)))
+(def mixed-report (analyze mixed))
+(def mixed-call ((first (rows mixed :call)) :id))
+(assert (local? mixed-report ((first (rows mixed :pair)) :id)))
+(assert (= [[path mixed-call]] ((fact mixed-report mixed-call) :aliases)))
+(assert (not ((fact mixed-report mixed-call) :unknown-alias?)))
+(assert (= [:allocate :throw] (effects mixed-report)))
+
+(def [shadow-run shadow]
+  (capture '(fn [choose length] (length [(if choose 11 13) 17]))))
+(assert (deep= [11 17] (shadow-run true identity)))
+(check-opaque shadow)
+
+(def direct-call (first (rows direct :call)))
+(def [callee receiver] (direct-call :args))
+
+(defn with-row [graph row]
+  (def definitions (array/slice (graph :values)))
+  (put definitions (row :id) row)
+  (assoc graph :values definitions))
+
+(assert (= 'length (get-in direct [:values callee :name])))
+(check-opaque (with-row direct (assoc (get-in direct [:values callee]) :literal (fn length [x] x))))
+(each args [[callee] [callee receiver receiver]]
+  (check-opaque (with-row direct (assoc direct-call :args args))))
+(check-opaque direct {[path (direct-call :id)] [0 0]}) # An unavailable purported target stays opaque.
+
+(end-suite)

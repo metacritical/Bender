@@ -66,9 +66,15 @@
 #define BENDER_ARENA_PAGE 4096u
 #define BENDER_ARENA_CHUNK ((size_t) 1 << 20)
 #define BENDER_ARENA_MIN_RESERVE ((size_t) 64 << 20)
+#if SIZE_MAX > UINT32_MAX
 #define BENDER_ARENA_LANE_RESERVE ((size_t) 64 << 30)
-#define BENDER_ARENA_THREAD_RESERVE ((size_t) 1 << 30)
 #define BENDER_ARENA_DEFAULT_BUDGET ((size_t) 8 << 40)
+#else
+/* No reservation on 32-bit targets, including in the statistics API. */
+#define BENDER_ARENA_LANE_RESERVE ((size_t) 0)
+#define BENDER_ARENA_DEFAULT_BUDGET ((size_t) 0)
+#endif
+#define BENDER_ARENA_THREAD_RESERVE ((size_t) 1 << 30)
 
 typedef struct BenderLaneArena {
     char *base;          /* reservation start (OS-page aligned), NULL when absent */

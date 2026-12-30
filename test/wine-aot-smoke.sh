@@ -1,0 +1,55 @@
+#!/bin/sh
+# AI-authored Wine AOT regression. From the repo root after the MinGW build:
+#   sh test/wine-aot-smoke.sh x86_64-w64-mingw32-gcc
+# Use the Windows CLI for emission and the Linux-hosted compiler for linking.
+set -eu
+cc=${1:?pass the Linux-hosted MinGW C compiler}
+src=test/fixtures/aot-multiseed.ben
+root=$(mktemp -d build/wine-aot.XXXXXXXX)
+trap 'rm -rf "$root"' EXIT
+export BENDER_TOOLS=./tools BENDER_NATIVE_EXECUTORS=0 BENDER_NO_PROFILE=1
+
+sh test/run-wine.sh ./build/bender.exe --aot "$src" -c -o "$root/plain"
+sh test/run-wine.sh ./build/bender.exe --aot "$src" --native --no-auto-pgo \
+    -c -o "$root/hybrid"
+
+link() {
+    output=$1
+    shift
+    "$cc" -Werror=implicit-function-declaration \
+        -O3 -fwrapv -fno-math-errno -fno-trapping-math -ffp-contract=off \
+        -Ibuild -Isrc/include "$@" -lws2_32 -lpsapi -lwsock32 \
+        -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -o "$output"
+}
+link "$root/plain.exe" "$root/plain.c" build/libbender-vm.a
+link "$root/hybrid.exe" -DBENDER_AOT_NATIVE_INIT -DBENDER_AOT_TRAINED=1 \
+    -DBENDER_NATIVE_TELEMETRY=0 "$root/hybrid.c" "$root/hybrid-native/native.c" \
+    build/libbender.a
+
+run_case() {
+    arg=$1 expected=$2
+    sh test/run-wine.sh ./build/bender.exe "$src" "$arg" >"$root/interpreter.out"
+    tr -d '\r' <"$root/interpreter.out" >"$root/interpreter.text"
+    printf '%s\n' "$expected" >"$root/expected"
+    cmp "$root/expected" "$root/interpreter.text"
+    for image in plain hybrid; do
+        sh test/run-wine.sh "$root/$image.exe" "$arg" >"$root/$image.out"
+        cmp "$root/interpreter.out" "$root/$image.out"
+    done
+}
+run_case 42 "43 1"
+run_case 7 "seven! 1"
+echo "PASS Wine AOT: plain and hybrid PE images agree with the interpreter on both workloads"
+
+# The driver rejects -Oz on PE targets before calling any compiler.
+if sh test/run-wine.sh ./build/bender.exe --aot "$src" -Oz \
+    -o "$root/size.exe" >"$root/size.log" 2>&1; then
+    echo "Wine AOT: -Oz unexpectedly succeeded" >&2
+    exit 1
+fi
+if ! grep -Fq -- '-Oz unsupported on this target' "$root/size.log"; then
+    cat "$root/size.log" >&2
+    exit 1
+fi
+test ! -e "$root/size.exe"
+echo "UNSUPPORTED Wine AOT capability: -Oz on PE targets (driver rejection verified)"

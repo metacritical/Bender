@@ -122,7 +122,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_emit(BenderCompiler *c, SsaValue value) {
     value.source = c->current_mapping;
     value.pc = bender_v_count(c->buffer) - fn->bytecode_start;
     if (value.op == SSA_CONST && (value.type == SSA_STRING || value.type == SSA_KEYWORD ||
-            value.type == SSA_FUNCTION || value.type == SSA_TUPLE))
+            value.type == SSA_FUNCTION || value.type == SSA_TUPLE || value.type == SSA_SYMBOL))
         benderc_pin(c, value.literal);
     if (value.name) benderc_pin(c, bender_wrap_symbol(value.name));
     bender_v_push(fn->values, value);
@@ -138,6 +138,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_constant(BenderCompiler *c, Bender x, const 
         case BENDER_NIL: type = SSA_NIL; break;
         case BENDER_STRING: type = SSA_STRING; break;
         case BENDER_KEYWORD: type = SSA_KEYWORD; break;
+        case BENDER_SYMBOL: type = SSA_SYMBOL; break;
         case BENDER_FUNCTION: type = SSA_FUNCTION; break;
         case BENDER_TUPLE: type = SSA_TUPLE; break;
         default: benderc_ssa_refuse(c, "constant-kind"); return 0;
@@ -447,7 +448,7 @@ static Bender ssa_block_record(const SsaBlock *block, int32_t id) {
 static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, int32_t id) {
     const SsaValue *value = fn->values + id;
     static const char *const types[] = {
-        "any", "bottom", "number", "boolean", "nil", "string", "keyword", "function", "tuple"
+        "any", "bottom", "number", "boolean", "nil", "string", "keyword", "function", "tuple", "symbol"
     };
     static const char *const ops[] = {
         "param", "const", "capture", "add", "sub", "mul", "div", "band", "bor", "bxor",

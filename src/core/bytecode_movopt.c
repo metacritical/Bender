@@ -107,6 +107,13 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
                 nins = 1;
                 ins[0] = Ie;
                 break;
+            case JOP_LENGTH:
+                /* LEN can raise on an unsupported operand or invoke an abstract's length hook. */
+                out = Ia;
+                pin = 1;
+                nins = 1;
+                ins[0] = Ie;
+                break;
             /* AI-authored (bytecode increment 2): write A, read callee B */
             case JOP_CALL_K:
             case JOP_CALL_I:
@@ -202,9 +209,8 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
                 ins[1] = Ic;
                 break;
 
-            /* No side effects below, can remove.
-             * Some of these instructions may have side effects if
-             * the inputs are abstracts. */
+            /* The remaining writes are eligible for removal under the legacy
+             * rules, even though some can fault or dispatch on abstract operands. */
 
             /* Loads that write D */
             case JOP_LOAD_NIL:
@@ -221,7 +227,6 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
                 ins[0] = Ia;
                 break;
             case JOP_MOVE_NEAR:
-            case JOP_LENGTH:
             case JOP_IS_LAZY_SEQ:
             case JOP_BNOT:
                 out = Ia;

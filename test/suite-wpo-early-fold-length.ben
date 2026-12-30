@@ -1,0 +1,205 @@
+# AI-authored regressions for graph-local length folding in the shadow IR.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-fold :as fold)
+(import ../tools/wpo/early-inference :as inference)
+(import ../tools/wpo/early-optimize :as optimize)
+(import ../tools/wpo/early-verify :as verifier)
+(import ../tools/wpo/early-bytecode :as bytecode)
+(start-suite)
+
+(def source "wpo-early-fold-length.ben")
+(defn capture [form &opt replacement]
+  (def env (make-env))
+  (when replacement (put env 'length @{:value replacement}))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env source))
+  (assert (function? thunk) (describe thunk))
+  (assert (not (some |($ :refusal) batch)) "fixture has real semantic SSA")
+  [(thunk) batch])
+
+(defn child [batch] (find |(= [0] ($ :path)) batch))
+(defn rows [graph op] (filter |(= op ($ :op)) (graph :values)))
+(defn site [graph op] (first (rows graph op)))
+(defn operand [graph row index] (get-in graph [:values ((row :args) index)]))
+
+(defn rewrite [batch &opt solution]
+  (default solution (inference/analyze batch))
+  (assert (solution :ok) (describe solution))
+  (def result (fold/rewrite batch solution))
+  (assert (result :ok) (describe result))
+  (assert ((verifier/verify (child (result :batch))) :ok))
+  result)
+
+(defn anchors [row]
+  (map row [:block :pc :line :column :binding :name :index :inline-path :inline-id :call-site]))
+
+(defn shape [graph op]
+  (map (fn [row]
+         [(anchors row) (map |(anchors ((graph :values) $)) (row :args))])
+       (rows graph op)))
+
+(defn check-fold [original result op expected]
+  (def old (site original op))
+  (assert old (string "captured " op))
+  (assert (empty? (rows result op)) (string "folded " op))
+  (assert (find |(and (= expected ($ :literal)) (deep= (anchors old) (anchors $)))
+                (rows result :const))
+          "strict arithmetic folds at its original anchor")
+  (assert (= (original :source) (result :source)))
+  (assert (deep= (original :blocks) (result :blocks)))
+  (each held [:call :pair :pair-get :bind :read :phi]
+    (assert (deep= (shape original held) (shape result held)) (string "preserved " held))))
+
+(def pair-form
+  (parse `(fn [produce x]
+            (def pair [(produce) x])
+            (def count (length pair))
+            [(* count 5) (get pair 1)])`))
+(def [pair-run pair-batch] (capture pair-form))
+(def before (disasm pair-run))
+(def pair-original (child pair-batch))
+(def pair-result (rewrite pair-batch))
+(check-fold pair-original (child (pair-result :batch)) :mul 10)
+(def optimized (optimize/optimize pair-batch 0))
+(assert (optimized :ok) (describe optimized))
+(check-fold pair-original (child (optimized :batch)) :mul 10)
+(assert (= 0 (optimized :pairs)) "observed pair and its projection remain in the pipeline")
+(assert (empty? (optimized :recovery)))
+(assert (deep= before (disasm pair-run)) "shadow folding leaves the executable and sourcemap intact")
+(var effects 0)
+(assert (= [10 :field] (pair-run (fn [] (++ effects) :payload) :field)))
+(assert (= 1 effects))
+(assert-error "the operand's error is still observed" (pair-run (fn [] (error :operand)) :field))
+
+(def [joined join-batch]
+  (capture '(fn [a b c x]
+              (+ (length (if a [x 1] (if b "é" (if c :ab (quote [nil 2]))))) 5))))
+(assert (= 7 (joined true false false 3) (joined false true false 3)
+             (joined false false true 3) (joined false false false 3)))
+(assert (= 3 (length (rows (child join-batch) :phi))))
+(check-fold (child join-batch) (child ((rewrite join-batch) :batch)) :add 7)
+
+(each [form op result] [['(fn [] (+ (length (quote [nil 1 2])) 5)) :add 8]
+                        ['(fn [] (+ (length (quote café)) 5)) :add 10]
+                        ['(fn [] (+ (length :é) 5)) :add 7]
+                        ['(fn [] (+ (length "a\0b") 5)) :add 8]
+                        ['(fn [] (< (length "") 1)) :lt true]
+                        ['(fn [] (< (length "é") 1)) :lt false]
+                        ['(fn [] (/ 6 (length "abc"))) :div 2]]
+  (def [run batch] (capture form))
+  (assert (= result (run)))
+  (check-fold (child batch) (child ((rewrite batch) :batch)) op result))
+
+(def selection (bytecode/compile-form '(fn [] (+ (length "é") 5)) source :ssa))
+(assert (= [:reference :unsupported-constant] [(selection :mode) (selection :reason)]))
+(assert (= 7 ((bytecode/instantiate selection))))
+
+(defn edit-child [batch edit]
+  (map |(if (= [0] ($ :path)) (edit $) $) batch))
+
+(defn edit-site [batch op edit]
+  (edit-child batch
+    (fn [graph]
+      (def id ((site graph op) :id))
+      (assoc graph :values (tuple #@(map |(if (= id ($ :id)) (edit $) $) (graph :values)))))))
+
+# Exercise a bare move of the normal result using the real binding fixture.
+(def [move-run move-batch] (capture '(fn [] (def n (length "ab")) (+ n 5))))
+(def moved (edit-site move-batch :read |(assoc (dissoc $ :name :binding) :op :move)))
+(def move-result (child ((rewrite moved) :batch)))
+(assert (= 7 (move-run)))
+(check-fold (child moved) move-result :add 7)
+(assert (deep= (shape (child moved) :move) (shape move-result :move)))
+(assert (= 0 ((rewrite ((rewrite moved) :batch)) :folded)) "a second pass preserves the alias")
+
+# Also exercise a modeled symbol leaf widened to :any.
+(def [_ literal-batch] (capture '(fn [] (+ (length "a") 5))))
+(defn with-receiver [batch replacement kind]
+  (def receiver ((operand (child batch) (site (child batch) :call) 1) :id))
+  (edit-child batch
+    (fn [graph]
+      (assoc graph :values
+        (tuple #@(map |(if (= receiver ($ :id)) (assoc $ :literal replacement :type kind) $)
+                      (graph :values)))))))
+(def symbol-batch (with-receiver literal-batch 'é :any))
+(check-fold (child symbol-batch) (child ((rewrite symbol-batch) :batch)) :add 7)
+
+(defn check-unfolded [batch op]
+  (def result (child ((rewrite batch) :batch)))
+  (assert (site result op) (string op " remains a runtime operation"))
+  (assert (deep= (shape (child batch) :call) (shape result :call))))
+
+(def [vary varying] (capture '(fn [flag] (+ (length (if flag "a" "é")) 5))))
+(assert (= [6 7] [(vary true) (vary false)]))
+(check-unfolded varying :add)
+
+(def [pruned pruned-batch] (capture '(fn [] (+ (length (if (< 1 2) "a" "é")) 5))))
+(def pruned-site [[0] ((site (child pruned-batch) :call) :id)])
+(assert (= 1 (get-in (inference/analyze pruned-batch) [:facts pruned-site :literal]))
+        "the solver knows the executable arm")
+(assert (= 6 (pruned)))
+(check-unfolded pruned-batch :add)
+
+(def [loop-run loop-batch]
+  (capture '(fn [n]
+              (var i 0)
+              (var receiver "ab")
+              (while (< i n) (set receiver receiver) (set i (+ i 1)))
+              (+ (length receiver) 5))))
+(assert (= 7 (loop-run 0) (loop-run 2)))
+# Exercise the width proof even without loop extension metadata.
+(def backedge (edit-child loop-batch |(dissoc $ :loops)))
+(def loop-graph (child backedge))
+(def loop-phi (operand loop-graph (operand loop-graph (site loop-graph :call) 1) 0))
+(assert (= :phi (loop-phi :op)))
+(assert (some |(>= $ (loop-phi :id)) (loop-phi :args)))
+(assert (= (loop-phi :id)
+           ((operand loop-graph (operand loop-graph (operand loop-graph loop-phi 1) 0) 0) :id)))
+(assert (deep= backedge ((rewrite backedge) :batch)))
+
+(def [measure mutable-batch] (capture '(fn [flag x] (+ (length (if flag "ab" x)) 5))))
+(def mutable @[1])
+(assert (= 6 (measure false mutable)))
+(array/push mutable 2 3)
+(assert (= 8 (measure false mutable)))
+(assert-error "the unknown receiver can throw" (measure false false))
+(check-unfolded mutable-batch :add)
+
+(def [caller caller-batch]
+  (capture '(fn [] (def measure (fn [x] (+ (length x) 5))) (measure "ab"))))
+(def caller-solution (inference/analyze caller-batch))
+(def generic (find |(= [0 0] ($ :path)) caller-batch))
+(def caller-count (assoc-in caller-solution [:facts [[0 0] ((site generic :call) :id)]]
+                          {:type :number :constant true :literal 2 :range [2 2]}))
+(assert (= 7 (caller)))
+(assert (deep= caller-batch ((rewrite caller-batch caller-count) :batch))
+        "even an exact supplied normal result is not a graph-local proof")
+
+(def [indirect indirect-batch] (capture '(fn [] (def count length) (+ (count "ab") 5))))
+(assert (= 7 (indirect)))
+(check-unfolded indirect-batch :add)
+
+(var invoked 0)
+(def replacement (fn length [_] (++ invoked) 20))
+(def [shadow shadow-batch] (capture '(fn [] (+ (length "ab") 5)) replacement))
+(assert (= replacement ((operand (child shadow-batch) (site (child shadow-batch) :call) 0) :literal)))
+(check-unfolded shadow-batch :add)
+(assert (= 0 invoked) "the shadow optimizer never invokes a lookalike callee")
+(assert (= 25 (shadow)))
+(assert (= 1 invoked))
+
+# A wrong-arity call cannot be captured from a direct builtin source call.
+(defn change-arity [args] (edit-site literal-batch :call |(assoc $ :args (args ($ :args)))))
+(check-unfolded (change-arity |(tuple ($ 0))) :add)
+(check-unfolded (change-arity |(tuple ($ 0) ($ 1) ($ 1))) :add)
+
+(each [form op] [['(fn [] (+ (length "") 5)) :add]
+                 ['(fn [] (- (length "ab") 2)) :sub]
+                 ['(fn [] (/ (length "ab") 3)) :div]
+                 ['(fn [] (* (length "ab") 0.5)) :mul]
+                 ['(fn [] (+ (length "ab") 67108865)) :add]]
+  (def [_ batch] (capture form))
+  (check-unfolded batch op))
+
+(end-suite)

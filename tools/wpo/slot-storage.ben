@@ -1,0 +1,384 @@
+# AI-authored representation selection for bounded array LEN and overwrite bodies.
+(import ../native-tvec-decode :as decode)
+(import ./cfg)
+(import ./ssa)
+(import ./slot-types :as typing)
+
+(def- arithmetic-ops
+  '{add true addim true addd true sub true subim true subd true
+    mul true mulim true muld true div true divim true divd true})
+(def- other-ops '{len true ldi true movn true movf true jmp true jmpif true jmpno true ret true})
+(def- comparisons '{lt :both ltim :both gt :both gtim :both eqim :write neqim :write})
+(def- array-ops '{in :both get :both call1 :write calli :write put :write})
+
+(defn- plain-indexed? [value]
+  (and (not (abstract? value)) (indexed? value)))
+
+(defn- plain-int? [value]
+  (and (not (abstract? value)) (int? value)))
+
+(defn- check-shape [d]
+  (decode/check (and (not (abstract? d)) (dictionary? d) (nil? (getproto d)))
+                :storage-definition)
+  (def n (d :arity))
+  (def min-arity (d :min-arity))
+  (def max-arity (d :max-arity))
+  (def slots (d :slotcount))
+  (def words (d :bytecode-words))
+  (def code (d :bytecode))
+  (def flags (d :flags))
+  (decode/check (and (plain-int? n) (plain-int? min-arity) (plain-int? max-arity)
+                     (<= 1 n 4) (= n min-arity max-arity)
+                     (plain-int? slots) (<= n slots 48)
+                     (plain-indexed? words) (plain-indexed? code) (<= 2 (length words) 48)
+                     (= (length words) (length code))
+                     (false? (d :vararg)) (false? (d :structarg)) (nil? (d :namedargs))
+                     (plain-int? flags) (<= 0 flags 0x7fffffff)
+                     # Only generation and source, name, symbol, env and line-map flags.
+                     (zero? (band flags 0x1f23ffff)))
+                :storage-shape)
+  (each pool [:environments :defs :constants]
+    (def contents (d pool))
+    (decode/check (or (nil? contents) (and (plain-indexed? contents) (empty? contents)))
+                  :storage-pool))
+  # Validate leaf types before the shared decoder reads or compares them.
+  (each word words
+    (decode/check (and (not (abstract? word)) (decode/nat? word 4294967295))
+                  :storage-word))
+  (each ins code
+    (decode/check (and (plain-indexed? ins) (<= 1 (length ins) 4) (symbol? (ins 0)))
+                  :storage-instruction)
+    (for i 1 (length ins)
+      (decode/check (plain-int? (ins i)) :storage-instruction-operand))))
+
+(defn- check-graph [graph]
+  (decode/check (all identity (graph :reachable)) :storage-unreachable)
+  (var lengths 0)
+  (var arithmetic false)
+  (eachp [pc row] (graph :rows)
+    (def op (row :op))
+    (def successors (row :successors))
+    (decode/check (or (other-ops op) (arithmetic-ops op)) :storage-opcode)
+    (decode/check (= (= op 'ret) (empty? successors)) :storage-exit)
+    (each target successors
+      (decode/check (> target pc) :storage-forward))
+    (when (= op 'len) (++ lengths))
+    (when (arithmetic-ops op) (set arithmetic true)))
+  (decode/check (pos? lengths) :storage-missing-length)
+  [lengths arithmetic])
+
+(defn- operand-kind [op]
+  (cond
+    (= op 'len) :array
+    (or (= op 'ret) (arithmetic-ops op)) :number
+    (or (= op 'jmpno) (= op 'jmpif)) :truth))
+
+(defn- require-kind [storage id kind]
+  (def current (storage id))
+  (decode/check (or (= current :dead) (= current kind)) :storage-conflict)
+  (put storage id kind))
+
+(defn- propagate-kind [storage dst src kind]
+  (decode/check (< src dst) :storage-order)
+  (require-kind storage src kind))
+
+(defn- select-storage [graph flow arity]
+  (def rows (graph :rows))
+  (def records (flow :values))
+  (def uses (flow :uses))
+  (def storage (array/new-filled (length records) :dead))
+  (eachp [pc row] rows
+    (def reads (uses pc))
+    (decode/check (= (tuple #@(map |($ :slot) reads)) (row :uses)) :storage-operands)
+    (when-let [kind (operand-kind (row :op))]
+      (each read reads (require-kind storage (read :value) kind))))
+
+  # IDs follow original PC order in forward graphs, so every move/phi
+  # input precedes its result. Propagate each result's needs once.
+  (var id (dec (length records)))
+  (while (>= id 0)
+    (def record (records id))
+    (def pc (record :pc))
+    (def kind (storage id))
+    (case (record :kind)
+      :entry
+      (decode/check (or (= :dead kind) (< (record :slot) arity)) :storage-entry-slot)
+      :phi
+      (do
+        (def inputs (record :inputs))
+        (def preds ((graph :preds) pc))
+        (decode/check (and (pos? (length preds)) (= (length inputs) (length preds)))
+                      :storage-phi-coverage)
+        (eachp [i input] inputs
+          (decode/check (= (input :pred) (preds i)) :storage-phi-predecessor)
+          (unless (= kind :dead) (propagate-kind storage id (input :value) kind))))
+      :def
+      (let [op ((rows pc) :op)]
+        (if (or (= op 'movn) (= op 'movf))
+          (unless (= kind :dead) (propagate-kind storage id ((first (uses pc)) :value) kind))
+          # Retain every arithmetic operation for its FP effects, even
+          # when the result has no consumers. LEN and LDI also produce numbers.
+          (require-kind storage id :number)))
+      (error :storage-opaque))
+    (-- id))
+  (tuple #@storage))
+
+(defn- semantic-kind [kind]
+  (if (= kind :truth) :any kind))
+
+(defn- check-types [d graph flow guards storage]
+  (def solved (typing/infer-guarded d graph flow guards))
+  (decode/check (and (= guards (solved :entry-types)) (all identity (solved :executable)))
+                :storage-type-coverage)
+  (eachp [id kind] storage
+    (unless (= kind :dead)
+      (decode/check (= (semantic-kind kind) (get-in solved [:types id :type])) :storage-value-kind)))
+  (eachp [pc row] (graph :rows)
+    (when-let [kind (operand-kind (row :op))]
+      (each read ((flow :uses) pc)
+        (decode/check (= (semantic-kind kind) ((typing/operand solved pc (read :value)) :type))
+                      :storage-operand-kind)))))
+
+(defn- entry-guards [storage arity]
+  (tuple #@(map (fn [id]
+                  (def kind (storage id))
+                  (if (or (= kind :number) (= kind :array)) kind :any))
+                (range arity))))
+
+(defn- prove [d]
+  (check-shape d)
+  (def graph (cfg/build d))
+  (def [lengths arithmetic] (check-graph graph))
+  (def flow (ssa/analyze graph))
+  (def arity (d :arity))
+  (def storage (select-storage graph flow arity))
+  (def guards (entry-guards storage arity))
+  (check-types d graph flow guards storage)
+  {:guards guards :storage storage :rows (graph :rows) :flow flow
+   :count lengths :arithmetic arithmetic})
+
+(defn- try-proof [proof d &opt explain]
+  (try
+    (do
+      (def selected (proof d))
+      (if explain {:guards (selected :guards)} selected))
+    ([why] (when explain
+             (cond
+               (keyword? why) {:reason why}
+               (struct? why) why
+               {:reason :storage-unavailable})))))
+
+(defn plan
+  `Select representations by SSA ID from a full original disassembly, or return nil.
+  The caller must establish :guards and project :truth inputs using VM truthiness.
+  :rows and :flow refer to the original PCs and values, including dead copies.`
+  [d]
+  (try-proof prove d))
+
+# Keep the extra code free of gensym-producing macros: importing this module
+# should not change compile-order IDs in callers of the acyclic proof.
+(defn- visit-indexed [items visit]
+  (var i 0)
+  (while (< i (length items))
+    (visit i (items i))
+    (++ i)))
+
+(defn- check-loop-graph [graph writable]
+  (decode/check (all identity (graph :reachable)) :storage-unreachable)
+  (var lengths 0)
+  (var has-return false)
+  (var has-loop false)
+  (visit-indexed
+    (graph :rows)
+    (fn [pc row]
+      (def op (row :op))
+      (def mode (get comparisons op (array-ops op)))
+      (def allowed (cond (other-ops op) true (arithmetic-ops op) true
+                         (= :write mode) writable mode))
+      (def successors (row :successors))
+      (unless allowed (error {:reason :storage-opcode :pc pc :op op}))
+      (decode/check (= (= op 'ret) (empty? successors)) :storage-exit)
+      (visit-indexed successors
+        (fn [_ target]
+          (decode/check (pos? target) :storage-entry-edge)
+          (when (<= target pc) (set has-loop true))))
+      (when (= op 'len) (++ lengths))
+      (when (= op 'ret) (set has-return true))))
+  (decode/check has-loop :storage-missing-loop)
+  (decode/check has-return :storage-missing-return)
+  (decode/check (pos? lengths) :storage-missing-length)
+  lengths)
+
+(defn- loop-operand-kind [op index]
+  (cond
+    # IN/GET/CALL1 use (receiver, key), CALLI only (receiver), and
+    # PUT uses (receiver, key, value), in that order in the CFG.
+    (array-ops op) (if (= index 0) :array :number)
+    (comparisons op) :number
+    (operand-kind op)))
+
+(defn- loop-dependencies [graph flow arity demand]
+  (def rows (graph :rows))
+  (def writes (array/new-filled (length rows) nil))
+  (def uses (flow :uses))
+  (def dependencies
+    (map
+      (fn [record]
+        (def id (record :id))
+        (def pc (record :pc))
+        (def slot (record :slot))
+        (def kind (record :kind))
+        (cond
+          (= kind :entry)
+          (do
+            # SSA links both instruction reads and phi inputs as users.
+            (unless (< slot arity)
+              (decode/check (empty? (record :users)) :storage-entry-slot))
+            [])
+          (= kind :phi)
+          (do
+            (def inputs (record :inputs))
+            (def preds ((graph :preds) pc))
+            (decode/check (pos? (length preds)) :storage-phi-coverage)
+            (decode/check (= (tuple #@(map (fn [input] (input :pred)) inputs)) (tuple #@preds))
+                          :storage-phi-predecessor)
+            (map (fn [input] (input :value)) inputs))
+          (= kind :def)
+          (do
+            (decode/check (nil? (writes pc)) :storage-defs)
+            (put writes pc slot)
+            (def op ((rows pc) :op))
+            (cond
+              (= op 'movn) [((first (uses pc)) :value)]
+              (= op 'movf) [((first (uses pc)) :value)]
+              (do
+                # Comparisons, arithmetic and reads retain their effects even
+                # without result users. LEN and LDI also produce numbers.
+                (demand id (if (comparisons op) :truth :number))
+                [])))
+          (error :storage-opaque)))
+      (flow :values)))
+  (visit-indexed rows
+    (fn [pc row]
+      (def reads (uses pc))
+      (def dst (writes pc))
+      (decode/check (= (if (nil? dst) [] [dst]) (row :defs)) :storage-defs)
+      (decode/check (= (tuple #@(map (fn [read] (read :slot)) reads)) (row :uses))
+                    :storage-operands)
+      (visit-indexed reads
+        (fn [index read]
+          (def kind (loop-operand-kind (row :op) index))
+          (when kind (demand (read :value) kind))))))
+  dependencies)
+
+(defn- select-loop-storage [graph flow arity]
+  (def storage (array/new-filled (length (flow :values)) :dead))
+  (def work @[])
+  (defn demand [id kind]
+    (def current (storage id))
+    (cond
+      (= current :dead) (do (put storage id kind) (array/push work id))
+      (not= current kind) (error :storage-conflict)))
+  (def dependencies (loop-dependencies graph flow arity demand))
+  # Only the first demand enqueues a value. Repeated demands agree or fail,
+  # so even mutually recursive moves and phis reach a fixed point.
+  (var fuel 8192)
+  (while (not (empty? work))
+    (def id (array/pop work))
+    (def kind (storage id))
+    (def sources (dependencies id))
+    (-= fuel (+ 1 (length sources)))
+    (decode/check (not (neg? fuel)) :storage-demand-budget)
+    (visit-indexed sources (fn [_ source] (demand source kind))))
+  (tuple #@storage))
+
+(defn- loop-type? [kind fact]
+  (def actual (fact :type))
+  (if (= kind :truth) (if (= actual :any) true (= actual :boolean)) (= kind actual)))
+
+(defn- check-loop-types [d graph flow guards storage writable]
+  (def rows (graph :rows))
+  (def records (flow :values))
+  (def solved
+    (cond
+      writable (typing/infer-guarded-array-calls d graph flow guards)
+      (some (fn [row] (array-ops (row :op))) rows) (typing/infer-guarded-reads d graph flow guards)
+      (typing/infer-guarded d graph flow guards)))
+  (decode/check (= guards (solved :entry-types)) :storage-type-coverage)
+  (decode/check (all identity (solved :executable)) :storage-type-coverage)
+  (visit-indexed storage
+    (fn [id kind]
+      (unless (= kind :dead)
+        (def record (records id))
+        (def comparison (when (= :def (record :kind)) (comparisons ((rows (record :pc)) :op))))
+        (def fact (get-in solved [:types id]))
+        (decode/check (if comparison (= :boolean (fact :type)) (loop-type? kind fact))
+                      :storage-value-kind))))
+  (visit-indexed rows
+    (fn [pc row]
+      (visit-indexed ((flow :uses) pc)
+        (fn [index read]
+          (def kind (loop-operand-kind (row :op) index))
+          (when kind
+            (decode/check (loop-type? kind (typing/operand solved pc (read :value)))
+                          :storage-operand-kind)))))))
+
+(defn- write-argument [graph flow arity]
+  (def records (flow :values))
+  (var write-arg nil)
+  (visit-indexed
+    (graph :rows)
+    (fn [pc row]
+      (when (= 'put (row :op))
+        (def receiver (records (get-in flow [:uses pc 0 :value])))
+        (def slot (receiver :slot))
+        (decode/check (= :entry (receiver :kind)) :storage-write-receiver)
+        (decode/check (< slot arity) :storage-write-receiver)
+        (decode/check (if (nil? write-arg) true (= write-arg slot)) :storage-write-receiver)
+        (set write-arg slot))))
+  (decode/check (not (nil? write-arg)) :storage-missing-write)
+  # The runtime can use the entry receiver throughout, even after the last PUT.
+  (decode/check (not (some (fn [record]
+                            (if (= write-arg (record :slot)) (not= :entry (record :kind))))
+                          records))
+                :storage-write-reassigned)
+  write-arg)
+
+(defn- prove-loop [d &opt writable]
+  (check-shape d)
+  (def graph (cfg/build d))
+  (def lengths (check-loop-graph graph writable))
+  (def flow (ssa/analyze graph))
+  (def arity (d :arity))
+  (def write-arg (when writable (write-argument graph flow arity)))
+  (def storage (select-loop-storage graph flow arity))
+  (def guards (entry-guards storage arity))
+  (check-loop-types d graph flow guards storage writable)
+  (def selected {:guards guards :storage storage :rows (graph :rows) :flow flow
+                 :count lengths :arithmetic true})
+  (if writable (assoc selected :write-arg write-arg) selected))
+
+(defn plan-loop
+  `Select representations for a bounded cyclic array LEN body, or return nil.
+  The result has the same shape as plan. The caller must establish :guards,
+  project :truth arguments using VM truthiness, and guard every IN/GET for an
+  exact index, array bounds and a finite numeric element before committing it.`
+  [d]
+  (try-proof prove-loop d))
+
+(defn plan-write
+  `Select representations for a bounded cyclic array LEN body with PUTs, or return nil.
+  Like plan-loop, with :write-arg naming the unassigned entry slot used directly
+  by every PUT. All array accesses need exact in-bounds indices; IN, GET,
+  CALL1 and CALLI need ordinary array receivers and finite numeric elements.
+  CALLI uses the unsigned immediate key. The caller must preserve alias
+  visibility and VM checkpoints. PUT keys also obey the VM's index ceiling;
+  overwrites must be isolated until success or recoverable without replay.`
+  [d]
+  (try-proof (fn [body] (prove-loop body true)) d))
+
+(defn explain-loop
+  `Describe storage eligibility for a validated LEN loop, independently of
+  call-site ownership, emission and live guards. Never expose a plan here.`
+  [d]
+  (try-proof prove-loop d true))

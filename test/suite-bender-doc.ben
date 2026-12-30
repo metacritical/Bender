@@ -309,11 +309,32 @@
        ["wpo-induction-41dc33f94.csv" "bench/results/wpo-induction-41dc33f94.csv"]
        ["wpo-nested-02924f508.csv" "bench/results/wpo-nested-02924f508.csv"]
        ["wpo-shadow-41e315a7c.csv" "bench/results/wpo-shadow-41e315a7c.csv"]
+       ["wpo-array-52f347b9c.csv" "bench/results/wpo-array-52f347b9c.csv"]
+       ["wpo-range-b55be46cc.csv" "bench/results/wpo-range-b55be46cc.csv"]
+       ["wpo-range-shift-0b9dbc13b.csv" "bench/results/wpo-range-shift-0b9dbc13b.csv"]
+       ["wpo-range-prefix-6649c8d50.csv" "bench/results/wpo-range-prefix-6649c8d50.csv"]
+       ["wpo-pair-count-68b813208.csv" "bench/results/wpo-pair-count-68b813208.csv"]
+       ["wpo-join-length-5dc736a4a.csv" "bench/results/wpo-join-length-5dc736a4a.csv"]
+       ["wpo-array-entry-abf6919b6.csv" "bench/results/wpo-array-entry-abf6919b6.csv"]
+       ["wpo-array-length-dbb090196.csv" "bench/results/wpo-array-length-dbb090196.csv"]
+       ["wpo-array-transfer-ebf80055b.csv" "bench/results/wpo-array-transfer-ebf80055b.csv"]
+       ["wpo-array-write-ebf80055b.csv" "bench/results/wpo-array-write-ebf80055b.csv"]
+       ["wpo-array-i32-1dc1ecfe4.csv" "bench/results/wpo-array-i32-1dc1ecfe4.csv"]
+       ["wpo-loop-length-ebf80055b.csv" "bench/results/wpo-loop-length-ebf80055b.csv"]
+       ["wpo-array-reuse-51eb08990.csv" "bench/results/wpo-array-reuse-51eb08990.csv"]
+       ["wpo-range-decode-6649c8d50.csv" "bench/results/wpo-range-decode-6649c8d50.csv"]
        ["wpo-names-e96d7a343.csv" "bench/results/wpo-names-e96d7a343.csv"]
        ["wpo-name-layouts-bfd95e9c4.csv" "bench/results/wpo-name-layouts-bfd95e9c4.csv"]
        ["wpo-admission-745abeba4.csv" "bench/results/wpo-admission-745abeba4.csv"]
        ["wpo-copy-control-b7c337200.csv" "bench/results/wpo-copy-control-b7c337200.csv"]
        ["wpo-copy-b7c337200.csv" "bench/results/wpo-copy-b7c337200.csv"]
+       ["wpo-linked-control-671ac47ce.csv" "bench/results/wpo-linked-control-671ac47ce.csv"]
+       ["wpo-linked-671ac47ce.csv" "bench/results/wpo-linked-671ac47ce.csv"]
+       ["wpo-linked-f1683f344.csv" "bench/results/wpo-linked-f1683f344.csv"]
+       ["wpo-pairs-f1683f344.csv" "bench/results/wpo-pairs-f1683f344.csv"]
+       ["wpo-predicates-038e5765a.csv" "bench/results/wpo-predicates-038e5765a.csv"]
+       ["wpo-sysv-rosetta-55c5409df.csv" "bench/results/wpo-sysv-rosetta-55c5409df.csv"]
+       ["wpo-predicate-calls-038e5765a.csv" "bench/results/wpo-predicate-calls-038e5765a.csv"]
        ["wpo-reuse-ed247de2e.csv" "bench/results/wpo-reuse-ed247de2e.csv"]
        ["wpo-feedback-561871994.json" "bench/results/wpo-feedback-561871994.json"]
        ["wpo-machine-a139dc9ef.csv" "bench/results/wpo-machine-a139dc9ef.csv"]
@@ -367,11 +388,32 @@
               "href=\"wpo-induction-41dc33f94.csv\"" "id=\"signed-vector-induction\"" "70,567"
               "href=\"wpo-nested-02924f508.csv\"" "142,440"
               "href=\"wpo-shadow-41e315a7c.csv\"" "18,508" "543.94"
+              "href=\"wpo-array-52f347b9c.csv\"" "id=\"ordinary-array-induction\"" "213,007" "570.702"
+              "href=\"wpo-range-b55be46cc.csv\"" "id=\"speculative-integer-checks\"" "750.088" "+3.44%"
+              "href=\"wpo-range-shift-0b9dbc13b.csv\"" "629.676" "750.562"
+              "href=\"wpo-range-prefix-6649c8d50.csv\"" "id=\"decoding-integer-bounds\"" "711.364"
+              "href=\"wpo-pair-count-68b813208.csv\"" "id=\"length-of-a-local-pair\"" "14.487"
+              "href=\"wpo-join-length-5dc736a4a.csv\"" "id=\"length-after-a-branch\"" "14.0805"
+              "href=\"wpo-array-entry-abf6919b6.csv\"" "741.000"
+              "href=\"wpo-array-length-dbb090196.csv\"" "id=\"calling-array-length-helpers\"" "7.8605"
+              "id=\"ordinary-array-wpo\"" "id=\"counted-transfers-and-guarded-writes-in-fannkuch\""
+              "href=\"wpo-array-transfer-ebf80055b.csv\"" "600.348"
+              "href=\"wpo-array-write-ebf80055b.csv\"" "719.684"
+              "id=\"checked-integer-array-writes\"" "href=\"wpo-array-i32-1dc1ecfe4.csv\"" "535.759"
+              "id=\"read-only-array-length-loops\"" "href=\"wpo-loop-length-ebf80055b.csv\"" "9.8025"
+              "href=\"wpo-array-reuse-51eb08990.csv\"" "id=\"reusing-ordinary-array-reads\"" "760.716"
+              "href=\"wpo-range-decode-6649c8d50.csv\"" "686.547" "591.896"
               "href=\"wpo-names-e96d7a343.csv\"" "id=\"named-argument-and-result-predictions\"" "2,000,001"
               "href=\"wpo-name-layouts-bfd95e9c4.csv\"" "id=\"layout-selection-with-named-predictions\"" "10.39"
               "href=\"wpo-admission-745abeba4.csv\"" "id=\"filtering-unsupported-jit-loops\"" "440.73"
               "href=\"wpo-copy-control-b7c337200.csv\"" "id=\"counted-array-copies-in-the-jit\""
               "href=\"wpo-copy-b7c337200.csv\"" "2,902,785" "383.34"
+              "href=\"wpo-linked-control-671ac47ce.csv\"" "href=\"wpo-linked-671ac47ce.csv\""
+              "id=\"using-the-jit-inside-a-native-executor\"" "3,265,920" "85.469"
+              "href=\"wpo-linked-f1683f344.csv\"" "href=\"wpo-pairs-f1683f344.csv\"" "88.573"
+              "href=\"wpo-predicates-038e5765a.csv\"" "href=\"wpo-predicate-calls-038e5765a.csv\""
+              "id=\"unboxed-booleans-in-portable-machine-c\"" "8.646 CPU ms"
+              "href=\"wpo-sysv-rosetta-55c5409df.csv\"" "22.7800"
               "id=\"stage-1-held-out-feedback-follow-up\"" "href=\"wpo-feedback-561871994.json\""
               "href=\"wpo-physical-4ea9afbe2.csv\""
               "href=\"wpo-machine-bd587c65c.csv\""
@@ -450,13 +492,16 @@
 (def public-compiler (string (slurp (string src-site "/g-compiler.html"))))
 (each marker ["bootstrap interpreter" "kernel.a" "Attach native executor"
               "Stage 1 is the default and recommended compiler" "Stage 2 is experimental"
-              "Application executable" "BENDER_STAGE2_DISABLE=1" "test-wpo-stage2"]
+              "Application executable" "BENDER_STAGE2_DISABLE=1" "test-wpo-stage2"
+              "kind=length-receiver"]
   (assert (contains? public-compiler marker) (string "public bootstrap guide: " marker)))
 (assert (contains? public-compiler "native-part-1.c") "public compiler guide includes the build graph")
 (each file ["native-partition" "aot-compile-objects" "aot-compile-cache"]
   (assert (contains? public-compiler (string "href=\"https://example.org/r/tools/" file ".ben\""))
           (string "compiler guide links to the matching source: " file)))
 (assert (not (contains? public-compiler "internals/wpo-")) "public architecture excludes archived WPO plans")
+(assert (contains? public-compiler "href=\"g-benchmarks.html#length-of-a-local-pair\"")
+        "the compiler guide links to the public pair-count measurements")
 (assert (not (find |(contains? $ "g-internals-") (html-files src-site)))
         "default Pages build excludes internal archive pages")
 (assert (contains? (string (slurp (string src-site "/g-jit.html"))) "href=\"https://example.org/r/src/core/execmem.c\"")
@@ -567,6 +612,10 @@
 # silently falling back to plain source. Explicit text blocks are transcripts,
 # diagrams or logs rather than code.
 (def full-docs (gen-site (string out "/highlight-coverage") "--internals"))
+(def array-evidence-link "g-internals-wpo-spec-progress.html#ordinary-array-wpo-evidence-at-ebf80055b")
+(assert (contains? (string (slurp (string full-docs "/g-benchmarks.html")))
+                   (string "href=\"" array-evidence-link "\""))
+        "the array WPO panels link to the evidence ledger with internals enabled")
 (assert (contains? (string (slurp (string full-docs "/g-internals-wpo-parallelization.html")))
                    `<code class="lang-text">flowchart TB`)
         "static site displays Mermaid diagram source as text")

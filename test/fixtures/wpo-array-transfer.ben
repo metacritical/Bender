@@ -1,0 +1,191 @@
+# AI-authored linked differential fixture for bounded ordinary-array transfer.
+
+(defn copy-call [dst src start stop]
+  (var i start)
+  (while (< i stop)
+    (put dst i (src i))
+    (++ i))
+  i)
+
+(defn copy-in [dst src start stop]
+  (var i start)
+  (while (< i stop)
+    (put dst i (in src i))
+    (++ i))
+  i)
+
+(defn copy-get [dst src start stop]
+  (var i start)
+  (while (< i stop)
+    (put dst i (get src i))
+    (++ i))
+  i)
+
+(defn shifted-copy [dst src start stop read-index]
+  (var i start)
+  (while (< i stop)
+    (put dst i (in src read-index))
+    (++ i))
+  i)
+
+(defn observe-error [thunk]
+  (def f (fiber/new thunk :e))
+  (def err (resume f))
+  (assert (= :error (fiber/status f)))
+  [err (map |[($ :name) ($ :pc)] (debug/stack f))])
+
+(defn scheduled [shrink?]
+  # A call and a backedge poll each iteration: 128 elements fit the transfer
+  # limit, but their 256 polls don't fit the scheduler's 200-poll quantum.
+  (def n 128)
+  (def src (array/new-filled n 7))
+  (def dst (array/new-filled n -1))
+  (def trace @[])
+  (def done (ev/chan 1))
+  (ev/timeslice true)
+  (ev/go (fn []
+    (array/push trace :start)
+    (def result
+      (if shrink?
+        (protect (copy-call dst src 0 n))
+        (copy-call dst src 0 n)))
+    (array/push trace :finish)
+    (ev/give done result)))
+  (ev/go (fn []
+    (assert (= 7 (dst 0)))
+    (assert (= -1 (dst (- n 1))))
+    (if shrink? (array/pop src) (put src (- n 1) 91))
+    (gccollect)
+    (array/push trace :mutate)))
+  (def result (ev/take done))
+  (ev/timeslice false)
+  (assert (deep= trace @[:start :mutate :finish]))
+  (assert (all |(= 7 $) (slice dst 0 (- n 1))))
+  (assert (= (if shrink? -1 91) (dst (- n 1))))
+  (if shrink? (assert (not (first result))) (assert (= n result)))
+  (printf "%q %q %q" trace result (dst (- n 1))))
+
+# The C differential loads the same function definitions without CLI args.
+(when-let [args (dyn :args)]
+  (case (get args 1)
+    "call"
+    (do
+      (def src @[99 -0.0 -12.5 7.5e200 88])
+      (def dst @[-1 :old :old :old -1])
+      (assert (= 4 (copy-call dst src 1 4)))
+      (assert (deep= dst @[-1 0 -12.5 7.5e200 -1]))
+      (assert (= (- math/inf) (/ 1 (dst 1))))
+      (assert (deep= src @[99 0 -12.5 7.5e200 88]))
+      (printf "%q %q" dst (/ 1 (dst 1))))
+
+    "min"
+    (do
+      (def src @[math/nan -9.25 :guard])
+      (def dst @[:left :old :right])
+      (assert (= 2 (copy-in dst src 1 2)))
+      (assert (deep= dst @[:left -9.25 :right]))
+      (printf "%q" dst))
+
+    "max"
+    (do
+      (def src (array #@(range 130)))
+      (def dst (array/new-filled 130 -1))
+      (assert (= 129 (copy-get dst src 1 129)))
+      (assert (deep= dst (array -1 #@(range 1 129) -1)))
+      (printf "%q" dst))
+
+    "alias"
+    (do
+      (def src @[99 -0.0 7 42])
+      (assert (= 3 (copy-in src src 1 3)))
+      (assert (deep= src @[99 0 7 42]))
+      (assert (= (- math/inf) (/ 1 (src 1))))
+      (printf "%q %q" src (/ 1 (src 1))))
+
+    "empty"
+    (do
+      (def dst @[9])
+      (assert (= 1 (copy-call dst @[] 1 1)))
+      (assert (= 2 (copy-in dst @[] 2 1)))
+      (assert (deep= dst @[9]))
+      (printf "%q" dst))
+
+    "over-limit"
+    (do
+      (def src (array #@(range 129)))
+      (def dst (array/new-filled 129 -1))
+      (assert (= 129 (copy-in dst src 0 129)))
+      (assert (deep= dst src))
+      (printf "%q" dst))
+
+    "shifted"
+    (do
+      (def dst @[-1 -1 -1])
+      (assert (= 3 (shifted-copy dst @[8 9 10] 0 3 1)))
+      (assert (deep= dst @[9 9 9]))
+      (printf "%q" dst))
+
+    "types"
+    (do
+      (def dst (tvec/new :u8 2))
+      (def arr @[-1 -1])
+      (var reads 0)
+      (assert (= 2 (copy-get dst @[23 29] 0 2)))
+      (assert (= 2 (copy-in arr [31 37] 0 2)))
+      (assert (deep= arr @[31 37]))
+      (assert (= 2 (copy-call arr (fn [i] (++ reads) (+ 11 i)) 0 2)))
+      (assert (= 2 reads))
+      (assert (deep= arr @[11 12]))
+      (assert (= 23 (dst 0)))
+      (assert (= 29 (dst 1)))
+      (printf "%q %q %q %q" (dst 0) (dst 1) arr reads))
+
+    "nonnumeric"
+    (do
+      (def dst @[-1 -1 -1])
+      (def payload @[:object])
+      (assert (= 3 (copy-get dst @[3 true payload] 0 3)))
+      (assert (= payload (dst 2)))
+      (assert (deep= dst @[3 true @[:object]]))
+      (printf "%q" dst))
+
+    "nonfinite"
+    (do
+      (def dst @[-1 -1 -1])
+      (assert (= 3 (copy-call dst @[5 11 math/inf] 0 3)))
+      (assert (deep= dst @[5 11 math/inf]))
+      (printf "%q" dst)
+      (assert (= 3 (copy-call dst @[7 13 math/nan] 0 3)))
+      (assert (= 7 (dst 0)))
+      (assert (= 13 (dst 1)))
+      (assert (nan? (dst 2)))
+      (printf "%q" dst))
+
+    "bounds"
+    (do
+      (def grown @[-1])
+      (def missing @[-1 -1])
+      (def trapped @[-1 -1])
+      (assert (= 2 (copy-call grown @[11 13] 0 2)))
+      (assert (= 2 (copy-get missing @[17] 0 2)))
+      (def err (observe-error (fn [] (copy-in trapped @[19] 0 2))))
+      (assert (deep= grown @[11 13]))
+      (assert (deep= missing @[17 nil]))
+      (assert (deep= trapped @[19 -1]))
+      (printf "%q %q %q %q" grown missing trapped err))
+
+    "indices"
+    (do
+      (def dst @[-1 -1])
+      (def src @[31 37])
+      (def negative (observe-error (fn [] (copy-call dst src -1 1))))
+      (def fractional (observe-error (fn [] (copy-in dst src 0.5 1))))
+      (assert (deep= dst @[-1 -1]))
+      (assert (= 2 (copy-get dst src 0 1.5)))
+      (assert (= 0 (copy-in dst src 0 -1)))
+      (assert (deep= dst @[31 37]))
+      (printf "%q %q %q" negative fractional dst))
+
+    "scheduled" (scheduled false)
+    "scheduled-error" (scheduled true)
+    (error "expected an array transfer test case")))

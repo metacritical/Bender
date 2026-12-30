@@ -23,7 +23,12 @@ test-wpo-spec: $(NATIVE_TEST_RUNTIME)
 
 .PHONY: test-wpo-spec-names bench-wpo-spec-names test-wpo-spec-report
 test-wpo-spec-report:
+	$(PYTHON) -B test/meson-aot-manifest.py
 	$(PYTHON) -B test/wpo-spec-report.py
+	$(PYTHON) -B bench/test_wpo_storage_array_transfer.py
+	$(PYTHON) -B bench/test_wpo_range_guards.py
+	$(PYTHON) -B bench/test_wpo_prefix_guards.py
+	$(PYTHON) -B bench/test_wpo_guard_report.py
 
 test-parallel-group: test-wpo-spec-report
 
@@ -74,10 +79,30 @@ test-wpo-nested-induction: $(NATIVE_TEST_RUNTIME)
 	$(BENDER_TARGET) --no-jit test/suite-wpo-induction.ben
 	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-nested-induction.py $(ARGS)
 
+.PHONY: test-wpo-array-induction
+test-wpo-array-induction: test-wpo-spec-report $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+	$(BENDER_TARGET) --no-jit test/suite-wpo-array-induction.ben
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-array-induction.py $(if $(NATIVE_COMMIT_PROBE),--commit-probe)
+
+.PHONY: test-wpo-array-transfer
+test-wpo-array-transfer: test-wpo-spec-report $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-array-transfer.ben
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-array-transfer.py
+
+.PHONY: test-wpo-array-reuse
+test-wpo-array-reuse: test-wpo-spec-report $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-array-reuse.ben
+	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-array-reuse.py
+
 .PHONY: bench-wpo-storage
-.PHONY: bench-wpo-jit-modes test-wpo-jit-report
+.PHONY: bench-wpo-jit-modes test-wpo-jit-report test-wpo-jit-copy
+test-wpo-jit-copy: $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STATIC_LIBRARY)
+	@test "$(DIRECT_JIT_LOOPS)" = 1 && test "$(NATIVE_EXECUTORS)" = 1 && test -z '$(RUN)' || { echo "requires DIRECT_JIT_LOOPS=1 NATIVE_EXECUTORS=1 on macOS ARM64" >&2; exit 1; }
+	$(PYTHON) -B test/wpo-jit-copy.py --vm "$(BENDER_TARGET)"
+
 test-wpo-jit-report:
 	$(PYTHON) -B bench/test_wpo_jit_report.py
+	$(PYTHON) -B bench/test_wpo_linked_copy_pairs.py
 
 test-parallel-group: test-wpo-jit-report
 bench-wpo-jit-modes: test-wpo-jit-report $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STATIC_LIBRARY)
@@ -86,6 +111,16 @@ bench-wpo-jit-modes: test-wpo-jit-report $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STAT
 
 bench-wpo-storage: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_storage.py $(ARGS)
+
+.PHONY: bench-wpo-range-guards test-wpo-range-decode
+test-wpo-range-decode: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/test_wpo_range_guards.py
+	$(PYTHON) -B bench/test_wpo_prefix_guards.py
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-native-spec-integral.ben
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-array-induction.py --decode $(if $(NATIVE_COMMIT_PROBE),--commit-probe)
+
+bench-wpo-range-guards: $(NATIVE_TEST_RUNTIME)
+	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B bench/wpo_range_guards.py $(ARGS)
 
 .PHONY: test-wpo-notes
 test-wpo-notes: $(NATIVE_TEST_RUNTIME)
@@ -112,7 +147,7 @@ test-build-libraries: $(NATIVE_TEST_RUNTIME)
 	diff -u test/fixtures/wpo-units/static-expected.txt "$$root/result"
 WPO_TOOLS+=tools/wpo/effects.ben tools/wpo/call-targets.ben tools/wpo/summaries.ben
 WPO_TOOLS+=tools/wpo/provenance.ben tools/wpo/captures.ben tools/wpo/cross-vector.ben
-WPO_TOOLS+=tools/wpo/escape.ben
+WPO_TOOLS+=tools/wpo/escape.ben tools/wpo/stack-heights.ben
 WPO_TOOLS+=tools/wpo/cache.ben
 WPO_TOOLS+=tools/wpo/incremental-summary.ben
 WPO_TOOLS+=tools/wpo/seal.ben
@@ -126,6 +161,7 @@ WPO_TOOLS+=tools/wpo/early-budget.ben
 WPO_TOOLS+=tools/wpo/early-inline.ben tools/wpo/early-inline-tail.ben tools/wpo/early-fold.ben tools/wpo/early-optimize.ben
 WPO_TOOLS+=tools/wpo/early-pair.ben tools/wpo/early-pair-joins.ben
 WPO_TOOLS+=tools/wpo/early-join-bytecode.ben tools/wpo/early-join-entry.ben
+WPO_TOOLS+=tools/wpo/early-text-length-proof.ben tools/wpo/early-text-length-entry.ben
 WPO_TOOLS+=tools/wpo/early-lower.ben tools/wpo/early-copies.ben
 WPO_TOOLS+=tools/wpo/early-loop-entry.ben
 WPO_TOOLS+=tools/wpo/early-loop-proof.ben tools/wpo/early-loop-proof-cfg.ben
@@ -134,16 +170,19 @@ WPO_TOOLS+=tools/wpo/early-admit.ben tools/wpo/early-bytecode.ben
 WPO_TOOLS+=tools/wpo/early-c-emit.ben tools/wpo/early-c-pair.ben tools/wpo/early-native.ben
 WPO_TOOLS+=tools/wpo/early-representation.ben tools/wpo/early-representation-cut.ben
 WPO_TOOLS+=tools/wpo/slot-types.ben
+WPO_TOOLS+=tools/wpo/slot-storage.ben tools/wpo/slot-storage-i32.ben
+WPO_TOOLS+=tools/wpo/array-transfer.ben
 WPO_TOOLS+=tools/wpo/physical-scan.ben
 WPO_TOOLS+=tools/wpo/early-machine.ben tools/wpo/early-machine-contract.ben tools/wpo/early-machine-live.ben
 WPO_TOOLS+=tools/wpo/physical-cfg.ben
 WPO_TOOLS+=tools/wpo/early-machine-region.ben tools/wpo/early-call-representation.ben
 WPO_TOOLS+=tools/wpo/early-call-tokens.ben
-WPO_TOOLS+=tools/wpo/early-machine-branches.ben
+WPO_TOOLS+=tools/wpo/early-machine-branches.ben tools/wpo/early-branch-text.ben
 WPO_TOOLS+=tools/wpo/early-machine-chain.ben
 WPO_TOOLS+=tools/wpo/early-machine-chain-vm.ben
 WPO_TOOLS+=tools/wpo/aot-machine-frame.ben tools/wpo/aot-machine-plan.ben
 WPO_TOOLS+=tools/wpo/aot-join-frame.ben
+WPO_TOOLS+=tools/wpo/early-pair-count.ben tools/wpo/aot-pair-count.ben
 WPO_TOOLS+=tools/wpo/aot-forward-plan.ben tools/wpo/aot-forward-executor.ben
 WPO_TOOLS+=tools/wpo/aot-machine-span.ben tools/wpo/aot-machine-regions.ben
 WPO_TOOLS+=tools/wpo/aot-region-cost.ben
@@ -151,6 +190,7 @@ WPO_TOOLS+=tools/wpo/aot-machine-strips.ben tools/wpo/aot-machine-helper.ben
 WPO_TOOLS+=tools/wpo/aot-machine-arm64.ben tools/wpo/aot-machine-recovery.ben tools/wpo/aot-machine-recovery-values.ben
 WPO_TOOLS+=tools/wpo/early-machine-entry.ben tools/wpo/early-machine-c.ben tools/wpo/early-machine-c-check.ben
 WPO_TOOLS+=tools/wpo/early-machine-nan.ben tools/wpo/early-machine-copies.ben
+WPO_TOOLS+=tools/wpo/early-machine-predicates.ben
 WPO_TOOLS+=tools/wpo/early-machine-tail.ben tools/wpo/early-machine-tail-entry.ben
 WPO_TOOLS+=tools/wpo/physical-arm64.ben tools/wpo/physical-arm64-asm.ben
 WPO_TOOLS+=tools/wpo/physical-arm64-recovery.ben
@@ -245,14 +285,41 @@ bench-wpo-semantic-loops: $(NATIVE_TEST_RUNTIME)
 	WPO_TIER_ROOT="$$root" XDG_CACHE_HOME="$$root" BENDER_WPO_INCREMENTAL=0 \
 	BENDER_NO_PROFILE=1 BENDER_TIMESLICE=0 BENDER_QUANTUM_REFILL=0 $(BENDER_TARGET) --no-jit bench/wpo_semantic_loops.ben
 
-.PHONY: test-wpo-aot-machine test-wpo-aot-join
+.PHONY: test-wpo-aot-machine test-wpo-aot-join test-wpo-join-length
+test-wpo-join-length: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-joined-length-scalar.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-joined-length-proof.ben
+	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-join-length.py
+
 test-wpo-aot-join: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-join.ben
 	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-join.py $(ARGS)
 
-test-wpo-aot-machine: $(NATIVE_TEST_RUNTIME) test-wpo-aot-join
+.PHONY: test-wpo-pair-count test-wpo-pair-report
+test-wpo-pair-report:
+	$(PYTHON) -B bench/test_wpo_pair_report.py
+
+test-parallel-group: test-wpo-pair-report
+test-wpo-pair-count: $(NATIVE_TEST_RUNTIME) test-wpo-pair-report
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	$(PYTHON) -B bench/test_wpo_pair_count.py
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-pair-count.ben
+	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-pair-count.py
+
+.PHONY: bench-wpo-pair-count
+bench-wpo-pair-count: test-wpo-pair-count
+	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B bench/wpo_pair_count.py $(ARGS)
+
+.PHONY: bench-wpo-join-length
+bench-wpo-join-length: test-wpo-join-length test-wpo-pair-report
+	$(PYTHON) -B bench/test_wpo_pair_count.py
+	$(PYTHON) -B bench/wpo_pair_count.py --joined $(ARGS)
+
+test-wpo-aot-machine: $(NATIVE_TEST_RUNTIME) test-wpo-aot-join test-wpo-pair-count test-wpo-join-length
 	$(PYTHON) -B bench/test_wpo_aot_loops.py
+	$(PYTHON) -B bench/test_wpo_predicate_report.py
 	BENDER_MACHINE_BUILD=build BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-nan.ben
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-capture.ben
@@ -342,7 +409,31 @@ bench-wpo-join-live: $(NATIVE_TEST_RUNTIME)
 	    BENDER_NO_PROFILE=1 BENDER_TIMESLICE=0 BENDER_QUANTUM_REFILL=0 \
 	    $(BENDER_TARGET) --no-jit bench/wpo_join_live.ben
 
-test-wpo-machine-c: $(NATIVE_TEST_RUNTIME) test-wpo-chain-vm test-wpo-join-live
+.PHONY: test-wpo-machine-predicates
+test-wpo-machine-predicates: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-predicates.ben
+	@set -e; dir=$$(mktemp -d "$(CURDIR)/build/predicate.XXXXXXXX"); \
+	  trap 'rm -rf "$$dir"' EXIT; \
+	  BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/wpo-machine-predicates.ben "$$dir"; \
+	  $(HOSTCC) -std=c99 -O2 -Wall -Wextra -Werror -UNDEBUG -fno-fast-math -frounding-math -ftrapping-math -ffp-contract=off \
+	    -Ibuild -I"$$dir" $(LDFLAGS) "$$dir/machine-predicate-control.c" "$$dir/machine-predicates.c" \
+	    test/c/wpo-machine-predicates.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o "$$dir/compare"; \
+	  BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_NATIVE_EXECUTORS=0 "$$dir/compare" $(ARGS)
+	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-live.py --predicates
+
+.PHONY: test-wpo-text-length-live
+test-wpo-text-length-live: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-text-length-proof.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-text-length-entry.ben
+	@set -e; root=$$(mktemp -d "$(CURDIR)/build/text-length.XXXXXXXX"); \
+	  trap 'rm -rf "$$root"' EXIT; mkdir -m 700 "$$root/live"; \
+	  cp build/bender.h src/include/bender-native-*.h "$$root/"; \
+	  BENDER_NO_PROFILE=1 BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 \
+	    $(BENDER_TARGET) --no-jit test/wpo-text-length-live.ben "$$root" "$$root/live"
+
+test-wpo-machine-c: $(NATIVE_TEST_RUNTIME) test-wpo-chain-vm test-wpo-join-live test-wpo-machine-predicates test-wpo-text-length-live
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-chain.ben
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" CC='$(HOSTCC)' \
@@ -369,6 +460,9 @@ test-wpo-machine-c: $(NATIVE_TEST_RUNTIME) test-wpo-chain-vm test-wpo-join-live
 .PHONY: test-wpo-global-call
 test-wpo-global-call: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-call-representation.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-call-storage-length.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-text-child.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-branch-text.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-global-call-cut.ben
 	@set -e; live=1; \
 	  headers=$$(mktemp -d "$(CURDIR)/build/branch-headers.XXXXXXXX"); \
@@ -377,7 +471,7 @@ test-wpo-global-call: $(NATIVE_TEST_RUNTIME)
 	  if ! /usr/bin/cc -dM -E -x c /dev/null | grep -q '^#define __clang__ '; then \
 	    echo 'System cc lacks Clang FP support; checking machine-call fallback only'; live=0; \
 	  fi; \
-	  for suite in global-call-live machine-branches; do \
+	  for suite in global-call-live machine-branches branch-text-live; do \
 	  for view in 0 1; do \
 	    BENDER_MACHINE_BUILD="$$headers" BENDER_NO_PROFILE=1 BENDER_MACHINE_EXPECT_LIVE=$$live \
 	      BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_WPO_MACHINE_C_POLL_VIEW=$$view \
@@ -403,12 +497,19 @@ test-wpo-physical-linux: build/c/bender.c build/bender.h
 test-wpo-physical-rosetta: build/c/bender.c build/bender.h
 	CC=/usr/bin/clang BENDER_MACHINE_BUILD="$(CURDIR)/build" sh test/wpo-sysv-rosetta.sh
 
+.PHONY: bench-wpo-physical-rosetta
+bench-wpo-physical-rosetta: build/c/bender.c build/bender.h
+	CC=/usr/bin/clang BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_BENCH_SYSV_LOOPS=1 sh test/wpo-sysv-rosetta.sh
+
 .PHONY: test-wpo-physical-sysv
 test-wpo-physical-sysv: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	$(BENDER_TARGET) -e '(assert (and (= :x64 (os/arch)) (has-value? [:linux :macos] (os/which))) "requires x86-64 SysV")'
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" CC=/usr/bin/clang \
 	  $(BENDER_TARGET) --no-jit test/suite-wpo-physical-sysv.ben
+	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NATIVE_FORCE_DEOPT=0 \
+	  BENDER_MACHINE_TEST_SYSV_LOOPS=1 BENDER_MACHINE_EXPECT_LIVE=1 \
+	  $(BENDER_TARGET) --no-jit test/suite-wpo-machine-entry.ben
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NATIVE_FORCE_DEOPT=0 \
 	  BENDER_GC_VERIFY=1 BENDER_HEAP_VERIFY=1 $(BENDER_TARGET) --no-jit test/suite-wpo-physical-live.ben
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" BENDER_NATIVE_FORCE_DEOPT=1 \
@@ -643,6 +744,49 @@ test-wpo-unboxed: $(NATIVE_TEST_RUNTIME)
 test-wpo-unboxed-parity: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
 	CC='$(HOSTCC)' sh test/wpo-unboxed-parity.sh
+
+.PHONY: test-wpo-length-coverage
+test-wpo-length-coverage: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/wpo_length_coverage.py $(ARGS)
+
+.PHONY: test-wpo-unboxed-length test-wpo-array-length-report bench-wpo-array-length
+test-wpo-array-length-report:
+	$(PYTHON) -B bench/test_wpo_array_length.py
+
+bench-wpo-array-length: test-wpo-unboxed-length test-wpo-array-length-report
+	$(PYTHON) -B bench/wpo_array_length.py $(ARGS)
+
+.PHONY: test-wpo-length-write test-wpo-array-write-report bench-wpo-array-write
+test-wpo-array-write-report:
+	$(PYTHON) -B bench/test_wpo_array_write.py
+
+test-parallel-group: test-wpo-array-length-report test-wpo-array-write-report
+
+.PHONY: test-wpo-array-barrier
+test-wpo-array-barrier: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY) build/c/bender.c
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-array-barrier.py
+
+test-wpo-length-write: test-wpo-array-barrier
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-slot-storage-write.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-slot-storage-i32.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-length-write-emit.ben
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-length-write.py
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-write-i32.py
+
+bench-wpo-array-write: test-wpo-length-write test-wpo-array-write-report
+	$(PYTHON) -B bench/wpo_array_write.py $(ARGS)
+
+test-wpo-unboxed-length: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-unboxed-length.ben
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-unboxed-length.py
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-slot-storage.ben
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-unboxed-length.py --cfg
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-length-guard.py
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-slot-storage-loop.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-length-loop-emit.ben
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-length-loop.py
 
 .PHONY: test-wpo-state
 test-wpo-state: $(NATIVE_TEST_RUNTIME)

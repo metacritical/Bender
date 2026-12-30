@@ -1,0 +1,56 @@
+# AI-authored mixed loop emission checks on live disassemblies.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-unboxed-calls :as calls)
+(start-suite)
+
+(def reduction (fn [a] (var s 0) (for i 0 (length a) (+= s (in a i))) s))
+(def swap (fn [a b]
+            (var x a)
+            (var y b)
+            (for i 0 (length a)
+              (def old x)
+              (set x y)
+              (set y old))
+            (length x)))
+(defn emit [f]
+  (def single (= 1 ((disasm f) :arity)))
+  (def caller (disasm (asm {:arity 2 :bytecode (if single
+                         '[(call1 2 0 1) (ret 2)] '[(call 2 0) (ret 2)])})))
+  (def code @"")
+  (def sites ((calls/plan code [{:d caller} {:d (disasm f)}] [0] {0 {0 1}} identity) 0))
+  (when sites
+    (assert (nil? (((calls/strip sites nil) :resolve) 0)))
+    (assert ((calls/boxed sites) (fn [& xs] (buffer/push-string code #@xs "\n"))
+                                 0 2 "nxargv_" single)))
+  (string code))
+
+(def flags ["BENDER_WPO_UNBOXED_LENGTH" "BENDER_WPO_UNBOXED_LENGTH_CFG"
+            "BENDER_WPO_UNBOXED_LENGTH_LOOP"])
+(def previous (map os/getenv flags))
+(def write-flag "BENDER_WPO_UNBOXED_LENGTH_WRITE")
+(def previous-write (os/getenv write-flag))
+(defer (do (eachp [i k] flags (os/setenv k (previous i))) (os/setenv write-flag previous-write))
+  (os/setenv write-flag nil)
+  (each k flags (os/setenv k "1"))
+  (each k flags
+    (each value [nil "0" "true"]
+      (os/setenv k value)
+      (assert (empty? (emit reduction))))
+    (os/setenv k "1"))
+  (def code (emit reduction))
+  (each text ["/* WPO mixed SSA length loop */" "if (!nx_ls_read(" "if (++ticks > 129)"
+              "*polls = ticks;" "bender_native_poll_room(nx_ls_polls)"
+              "bender_native_poll_consume(nx_ls_polls)" "NX_RETIRE(0)" "NX_BOUNDARY(0)"
+              "fegetenv(&saved)" "fesetenv(&saved)" "nx_ls_normal_or_zero("]
+    (assert (string/find text code) text))
+  (assert (< (string/find "bender_native_poll_room(nx_ls_polls)" code)
+             (string/find "bender_native_poll_consume(nx_ls_polls)" code)
+             (string/find "NX_RETIRE(0)" code)))
+  (def pairs (emit swap))
+  (assert (string/find "const BenderArray *edge_" pairs))
+  (assert (string/find " = edge_" pairs))
+  (def straight (emit (fn [a] (length a))))
+  (assert (string/find "WPO guarded array length call" straight))
+  (assert (nil? (string/find "nx_ls_polls" straight)))
+  (assert (empty? (emit (fn [a] (for i 0 (length a) (put a i i)) (length a))))))
+(end-suite)

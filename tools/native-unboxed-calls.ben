@@ -6,6 +6,7 @@
 
 (defn- cname [rep] (string "nx_wpo_unboxed_" rep))
 (defn- descriptor [rep] (string "nx_" rep "_code"))
+(def- length-file (string (module/expand-path "native-unboxed-length.ben" ":cur:/:all:")))
 
 (def- prelude ```
 #include <float.h>
@@ -63,10 +64,14 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
 }
 ```)
 
-(defn plan [out defs callers call-map code-id]
+(defn plan [out defs callers call-map code-id &opt write-targets]
   (def bodies @{})
   (def sites @{})
   (def used @{})
+  (def lengths @{})
+  (def candidate (when (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH"))
+                   (module/value (require length-file) 'candidate)))
+  (var length-prelude nil)
   (each id callers
     (def d ((defs id) :d))
     (each pc (sort (keys (get call-map id {})))
@@ -78,16 +83,26 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
           (when (nil? (get bodies rep))
             (def target ((defs rep) :d))
             (def rows (leaf/verify target true))
-            (put bodies rep (if rows {:d target :rows rows} false)))
+            (put bodies rep (if rows {:d target :rows rows}
+                              (if candidate (if-let [body (candidate target)] body false) false))))
           (when-let [body (get bodies rep)]
             (def argc ((body :d) :arity))
             (when (or (= 'call op) (= argc 1))
-              (def per (get sites id @{}))
-              (put per pc {:fn (cname rep) :code (descriptor rep) :argc argc
-                           :result-kind ((first (body :rows)) :result-kind) :d (body :d)})
+              # Chain forwarding and strips assume an all-double ABI.
+              # Keep mixed calls separate until their plans are closed.
+              (def mixed (body :length-plan))
+              (def owners (if mixed lengths sites))
+              (def per (get owners id @{}))
+              (def common {:fn (cname rep) :code (descriptor rep) :argc argc :d (body :d)})
+              (put per pc (if mixed
+                            (do (set length-prelude (body :prelude))
+                                (assoc common :length-call (body :boxed) :guards (mixed :guards)
+                                       :arithmetic (mixed :arithmetic) :cfg (mixed :cfg) :loop (mixed :loop)
+                                       :write-arg (mixed :write-arg) :integer (mixed :integer)))
+                            (assoc common :result-kind ((first (body :rows)) :result-kind))))
               (put used rep true)
-              (put sites id per)))))))
-  (unless (empty? sites)
+              (put owners id per)))))))
+  (unless (empty? used)
     (defn line [& xs] (buffer/push-string out #@xs "\n"))
     (line prelude)
     (line leaf/finite-guard)
@@ -100,17 +115,26 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
         (when (plan :arithmetic) (set arithmetic? true))
         (set chains? true)))
     (when chains? (line chain/prelude))
-    (when arithmetic? (line chain/arithmetic-prelude))
+    (when (if length-prelude true arithmetic?) (line chain/arithmetic-prelude))
+    (when length-prelude
+      (line length-prelude)
+      (map (fn [id] (put sites id (merge (get sites id @{}) (lengths id)))) (keys lengths)))
     (each rep (sort (keys used))
       (def body (bodies rep))
+      # The ordinary executor can also be entered on a rejected call.
+      (if write-targets (if (get-in body [:length-plan :write-arg]) (put write-targets rep true)))
       (line "static const BenderNativeCode " (descriptor rep) ";")
-      (leaf/emit line (cname rep) (body :d) (body :rows))))
+      (if (body :length-plan)
+        ((body :emit) line (cname rep) (body :length-plan))
+        (leaf/emit line (cname rep) (body :d) (body :rows)))))
   sites)
 
 (defn boxed [sites]
   (when sites
     (fn [out pc dst argv fused]
       (when-let [site (get sites pc)]
+        (when (site :length-call)
+          (break ((site :length-call) out site pc dst argv fused)))
         (def argc (site :argc))
         (def linked (site :chain))
         (def predicate (= :boolean (site :result-kind)))
@@ -149,6 +173,7 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
   (if (nil? sites) prior
     {:resolve (fn [pc]
                 (if-let [site (get sites pc)]
-                  (merge site {:kind :unboxed})
+                  (if (site :length-call) (if prior ((prior :resolve) pc))
+                    (merge site {:kind :unboxed}))
                   (if prior ((prior :resolve) pc))))
      :data (fn [row] (if prior ((prior :data) row) false))}))

@@ -72,6 +72,7 @@ BENDERGC_PRIVATE void bender_deinit_abstract(BenderAbstractHead *head) {
      * finalized and released by the refcount path: skip both the
      * tombstone and the finalizers, storage drops below. */
     if (NULL == head->type) return;
+#ifdef BENDER_EV
     if ((head->gc.flags & BENDER_MEM_TYPEBITS) == BENDER_MEMORY_THREADED_ABSTRACT) {
         /* D3: tombstone at death. Scoped sweeps free channels
          * between full collects, leaving registry entries whose
@@ -89,6 +90,7 @@ BENDERGC_PRIVATE void bender_deinit_abstract(BenderAbstractHead *head) {
          * only one path runs the hooks (BUG 2 double-deinit). */
         if (1 != bender_atomic_inc(&head->teardown_started)) return;
     }
+#endif
     if (head->type->gcperthread) {
         bender_assert(!head->type->gcperthread(head->data, head->size), "per-thread finalizer failed");
     }

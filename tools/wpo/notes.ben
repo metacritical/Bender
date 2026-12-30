@@ -3,6 +3,7 @@
 (import ./cfg)
 (import ./ssa)
 (import ./slot-types :as typing)
+(import ./early-facts :as facts)
 
 # The d-suffixed arithmetic aliases still check types and dispatch in the VM.
 # Ordered comparisons have a different fallback (bender_compare).
@@ -48,17 +49,22 @@
   (def names (argument-names d))
   (eachp [pc row] rows
     (def op (row :op))
-    (when (and (reachable pc) (or (arithmetic op) (ordering op) (bitwise op)))
+    (when (and (reachable pc) (or (arithmetic op) (ordering op) (bitwise op) (= op 'len)))
       (def reads (uses pc))
       (defn types [id] (typing/operand solved pc id))
-      (unless (all |(= :number ((types ($ :value)) :type)) reads)
-        (def operands (map |(describe-operand d rows records types $) reads))
-        (when (= 1 (length reads))
-          (array/push operands {:immediate ((row :args) 2) :fact {:type :number}}))
-        (visit {:kind :numeric-operands :pc pc :op op
-                :operation (cond (arithmetic op) :arithmetic (bitwise op) :bitwise :ordering)
-                :argument-names names
-                :operands operands})))))
+      (if (= op 'len)
+        (let [receiver (describe-operand d rows records types (first reads))]
+          (unless (= :number ((facts/length-result (receiver :fact)) :type))
+            (visit {:kind :length-receiver :pc pc :op op :argument-names names
+                    :operands [receiver]})))
+        (unless (all |(= :number ((types ($ :value)) :type)) reads)
+          (def operands (map |(describe-operand d rows records types $) reads))
+          (when (= 1 (length reads))
+            (array/push operands {:immediate ((row :args) 2) :fact {:type :number}}))
+          (visit {:kind :numeric-operands :pc pc :op op
+                  :operation (cond (arithmetic op) :arithmetic (bitwise op) :bitwise :ordering)
+                  :argument-names names
+                  :operands operands}))))))
 
 (defn- scan-joins [graph flow types visit]
   (each phi (flow :phis)
@@ -115,7 +121,16 @@
     (string "slot " slot "=" ty " (" origin ")")))
 
 (defn- detail [note]
-  (if (= :numeric-operands (note :kind))
+  (case (note :kind)
+    :length-receiver
+    (let [receiver (first (note :operands))
+          name (get (note :argument-names) (receiver :slot))]
+      (string " cannot prove a built-in length receiver: " (operand-text receiver)
+              (if (and name (= :argument (receiver :origin)))
+                (string/format "; argument %q has uncertain receiver type" (string name)) "")
+              "; consequence: LEN can dispatch to an abstract method or throw;"
+              " the VM keeps a boxed result. A direct count load requires a receiver guard."))
+    :numeric-operands
     (string " cannot prove both operands numeric: "
             (string/join (map operand-text (note :operands)) ", ")
             (string/join
@@ -152,6 +167,51 @@
     (string " line=" line " column=" column)
     ""))
 
+(def- storage-file (string (module/expand-path "slot-storage.ben" ":cur:/:all:")))
+(def- i32-file (string (module/expand-path "slot-storage-i32.ben" ":cur:/:all:")))
+
+(defn- backward? [ins]
+  (cond
+    (= 'jmp (ins 0)) (<= (ins 1) 0)
+    (= 'jmpno (ins 0)) (<= (ins 2) 0)
+    (= 'jmpif (ins 0)) (<= (ins 2) 0)
+    false))
+
+(defn- loop-text [id info]
+  (def d (info :d))
+  (def planner (require storage-file))
+  (def explain (module/value planner 'explain-loop))
+  (def verdict (explain d))
+  (def pc (verdict :pc))
+  (def why (verdict :reason))
+  (when why
+    (when (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_WRITE"))
+      (def write-plan ((module/value planner 'plan-write) d))
+      (when write-plan
+        (break (string "wpo-note " (definition-text id info)
+                       " kind=length-loop-storage proof=conditional-slot-ssa"
+                       " eligible guards=" (string/format "%q" (write-plan :guards))
+                       " write-argument=" (inc (write-plan :write-arg))
+                       (if (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_I32"))
+                         (if ((module/value (require i32-file) 'plan-write) d)
+                           " storage=i32 requires exact signed inputs, no negative zero and checked add/sub"
+                           " storage=binary64 (i32 proof unavailable)")
+                         "")
+                       "; requires a compatible caller, disjoint backing and in-bounds numeric writes.")))))
+  (string "wpo-note " (definition-text id info)
+          (if pc (string " pc=" pc (location-text d pc) " op=" (verdict :op)) "")
+          " kind=length-loop-storage proof=conditional-slot-ssa"
+          (if why
+            (string " refused=" why
+                    (cond
+                      (= why :storage-opcode) "; this instruction has no lowering in a read-only loop helper."
+                      (= why :storage-pool) "; the helper cannot reference a constant pool, child definition or capture."
+                      (= why :storage-conflict) "; one SSA value needs incompatible representations."
+                      (= why :storage-shape) "; requires 1–4 fixed arguments, up to 48 slots and 48 instructions."
+                      ""))
+            (string " eligible guards=" (string/format "%q" (verdict :guards))
+                    "; call selection and live checks still required."))))
+
 (defn report
   `Report from the Stage 1 definition registry, in discovery order, without
   compiling or executing the input again. Output is capped per callgraph run.`
@@ -172,6 +232,10 @@
                                    " pc=" pc (location-text d pc)
                                    " op=" (note :op) " kind=" (note :kind)
                                    " proof=unguarded-slot-ssa:" (detail note)))))))
+    (unless refused
+      (when (some (fn [ins] (= 'len (ins 0))) (d :bytecode))
+        (when (some backward? (d :bytecode))
+          (publish (fn [] (loop-text id info))))))
     (when refused
       (publish |(string "wpo-note-unavailable " (definition-text id info)
                         " reason=" (string/format "%q" refused)))))

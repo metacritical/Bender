@@ -1,0 +1,314 @@
+# AI-authored regressions for lane startup, shutdown, and ownership.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def thread-notices (ev/thread-chan 2))
+(ev/thread (fn [] :waited) :waited-id :t thread-notices)
+(assert (deep= [:ok :waited :waited-id]
+               (ev/with-deadline 5 (ev/take thread-notices)))
+        "ev/thread :t sets the task ID of a zero-argument function")
+(ev/thread (fn [] :detached) :detached-id :nt thread-notices)
+(assert (deep= [:ok :detached :detached-id]
+               (ev/with-deadline 5 (ev/take thread-notices)))
+        "ev/thread :nt sets the task ID without waiting for the function")
+
+(assert (= 0 (proc/lanes-start 0) (proc/lanes-start {:count 0}) (proc/lanes))
+        "zero workers leave the pool inactive")
+(proc/lanes-stop)
+
+(defn restart-lanes [count]
+  (ev/with-deadline 5
+    (while (zero? (proc/lanes))
+      (def [ok err] (protect (proc/lanes-start count)))
+      (unless ok
+        (unless (= "the previous lane pool is still stopping" err) (error err))
+        (ev/sleep 0.01)))))
+
+(def parked (ev/thread-chan 1))
+(def release (ev/thread-chan 1))
+(def real-worker (dyn :proc-lane-worker))
+(defn gated-worker [launch]
+  (real-worker launch)
+  (when (pos? (launch 1))
+    (ev/give parked (launch 1))
+    (ev/take release)))
+
+(def root-env (fiber/getenv (fiber/root)))
+(def old-worker (get root-env :proc-lane-worker))
+(put root-env :proc-lane-worker gated-worker)
+(assert (= 1 (proc/lanes-start 1)) "zero-worker startup did not claim ownership")
+(put root-env :proc-lane-worker old-worker)
+
+(def local-ready (ev/chan 1))
+(def local-result (ev/chan 1))
+(def local (proc/spawn-local
+             (fn []
+               (ev/give local-ready (proc/self-pid))
+               (ev/give local-result (proc/recv)))))
+(def local-pid (ev/with-deadline 5 (ev/take local-ready)))
+(proc/lanes-stop)
+(assert (zero? (proc/lanes)) "a bounded stop leaves no active pool on the owner")
+(assert (= 1 (ev/with-deadline 5 (ev/take parked))) "the worker is still alive after stop")
+(assert (proc/alive? local-pid) "stopping dispatch does not stop lane 0's processes")
+
+(def [same-ok same-err] (protect (proc/lanes-start 1)))
+(when same-ok (proc/lanes-stop))
+(assert (and (not same-ok) (= "the previous lane pool is still stopping" same-err))
+        "the old worker's ID cannot be reused on the same VM")
+
+(def other (ev/thread-chan 1))
+(ev/thread (fn []
+             (setdyn :proc-lane-worker proc/lane-worker)
+             (def [ok err] (protect (proc/lanes-start 1)))
+             (when ok (proc/lanes-stop))
+             (ev/give other [ok (string err)]))
+           nil :n)
+(def [other-ok other-err] (ev/with-deadline 5 (ev/take other)))
+(assert (and (not other-ok) (= "the previous lane pool is still stopping" other-err))
+        "the old worker's ID cannot be reused on a different VM")
+
+(ev/give release true)
+(restart-lanes 1)
+(assert (= 1 (proc/lanes)) "completion releases the worker ID for the next pool")
+
+(defn send-to-local [pid]
+  (proc/spawn (fn [] (proc/send pid [:fresh-worker (proc/self-lane)]))))
+(send-to-local local-pid)
+(assert (deep= [:fresh-worker 1] (ev/with-deadline 5 (ev/take local-result)))
+        "the restarted pool reaches a pre-stop lane-0 PID")
+
+(proc/lanes-stop)
+(assert (not (proc/alive? local)) "the lane-0 proc finished normally")
+
+# Closing one exposed ctl is terminal for its dispatcher. Pool shutdown must
+# still seal the other worker's ctl, even when a caller holds a stale copy.
+(restart-lanes 2)
+(def waiting (ev/thread-chan 2))
+(def stopped (ev/thread-chan 2))
+(defn park-worker []
+  (proc/spawn (fn []
+                (def lane (proc/self-lane))
+                (ev/give waiting lane)
+                (ev/give stopped [lane (proc/recv)]))))
+(def left (park-worker))
+(def right (park-worker))
+(def ready-lanes (ev/with-deadline 5 [(ev/take waiting) (ev/take waiting)]))
+(assert (deep= @[1 2] (sorted ready-lanes)) "one process is parked per worker")
+(def closed-ctl (proc/lane-ctl left))
+(def stale-worker-pid (proc/pid right))
+(def shutdown-ctl (proc/lane-ctl stale-worker-pid))
+# With batching enabled, leave an eager entry pending for this ctl when it
+# closes. With batching disabled it may finish before closure.
+(defn queue-worker [anchor ch]
+  (proc/spawn (fn [] [(proc/lane anchor) (ev/count ch)])))
+(def queued (queue-worker left waiting))
+(ev/chan-close closed-ctl)
+(proc/lanes-stop)
+(def [write-ok write-error] (protect (ev/give closed-ctl [:stop])))
+(assert (and (not write-ok) (= "cannot write to closed channel" write-error))
+        "ordinary writes to a closed lane control still fail")
+(def [stale-ok stale-err] (protect (ev/try-give shutdown-ctl [:pull])))
+(assert (and (not stale-ok) (= "cannot write to closed channel" stale-err))
+        "pool stop seals even a retained control of an idle worker")
+(proc/send stale-worker-pid :late)
+(assert (zero? (ev/count shutdown-ctl)) "a stale worker PID cannot append after stop")
+(def completions (ev/with-deadline 5 [(ev/take stopped) (ev/take stopped)]))
+(assert (and (deep= @[1 2] (sorted (map first completions)))
+             (all |(= :lane-stop ($ 1)) completions))
+        "the closed lane and the other lane both wake their parked processes")
+(assert (all |(not (proc/alive? $)) [left right queued])
+        "all old worker handles are dead after stopping")
+(restart-lanes 1)
+(assert (= 1 (proc/lanes)) "a closed ctl does not strand pool ownership")
+(proc/lanes-stop)
+
+# Hold the worker's scheduler while the owner queues a spawn and a forward.
+# The sender runs on that lane, so its forward to the not-yet-built proc is
+# also queued (and counted by the C inbox). Close with all three items still
+# accepted, then stop while the sender holds the lane past the join grace.
+(restart-lanes 1)
+(def sender-ready (ev/thread-chan 1))
+(def sender-target (ev/thread-chan 1))
+(def allow-forward (ev/thread-chan 1))
+(def forwarded (ev/thread-chan 1))
+(def allow-reject (ev/thread-chan 1))
+(def rejected (ev/thread-chan 1))
+(def allow-drain (ev/thread-chan 1))
+(def ordered (ev/thread-chan 1))
+(defn wait-without-draining [gate]
+  (var retries 0)
+  (while (zero? (ev/count gate))
+    (when (>= retries 2000) (error "timed out waiting to release the lane"))
+    (++ retries)
+    (os/sleep 0.005))
+  (ev/take gate))
+(def sender
+  (proc/spawn (fn []
+                (ev/timeslice false)
+                (ev/give sender-ready true)
+                (wait-without-draining allow-forward)
+                (def target (ev/take sender-target))
+                (proc/send target :from-sender)
+                (ev/give forwarded true)
+                (wait-without-draining allow-reject)
+                (def [ok err] (protect (proc/send target :too-late)))
+                (ev/give rejected [ok (string err)])
+                (wait-without-draining allow-drain))))
+(ev/with-deadline 5 (ev/take sender-ready))
+(def receiver
+  (proc/spawn (fn []
+                (ev/give ordered [(proc/recv) (proc/recv) (proc/recv)]))
+              1))
+(ev/give sender-target receiver)
+(proc/send receiver :from-owner)
+(ev/give allow-forward true)
+(ev/with-deadline 5 (ev/take forwarded))
+(ev/chan-close (proc/lane-ctl sender))
+(ev/give allow-reject true)
+(def [send-ok send-error] (ev/with-deadline 5 (ev/take rejected)))
+(assert (and (not send-ok) (= "cannot write to closed channel" send-error))
+        "a rejected self-forward leaves accepted traffic in order")
+(proc/lanes-stop)
+(assert (not (proc/alive? receiver)) "a stopped lane's reserved PID is no longer externally live")
+(ev/give allow-drain true)
+(assert (deep= [:from-owner :from-sender :lane-stop]
+               (ev/with-deadline 5 (ev/take ordered)))
+        "the stop wake follows both accepted messages even in a full ring mailbox")
+(restart-lanes 1)
+(proc/lanes-stop)
+
+# The receiver must become runnable several drain budgets before the
+# counted forward reaches it. Keep the lane in user code until the writes
+# are parked, then hold it again while pool stop seals and unpublishes.
+(restart-lanes 1)
+(def split-ready (ev/thread-chan 1))
+(def split-target (ev/thread-chan 1))
+(def split-send (ev/thread-chan 1))
+(def split-held (ev/thread-chan 1))
+(def split-release (ev/thread-chan 1))
+(def split-result (ev/thread-chan 1))
+(def split-sender
+  (proc/spawn (fn []
+                (ev/timeslice false)
+                (ev/give split-ready true)
+                (wait-without-draining split-send)
+                (def target (ev/take split-target))
+                (ev/go (fn []
+                         (ev/give split-held true)
+                         (wait-without-draining split-release)))
+                # A full ctl accepts the forward and parks this sender.
+                (proc/send target :counted))))
+(ev/with-deadline 5 (ev/take split-ready))
+(def split-ctl (proc/lane-ctl split-sender))
+(def split-receiver
+  (proc/spawn (fn []
+                # Use a tuple that must resolve via the local registry.
+                (def self-route [:pid (proc/self-lane) (proc/serial (proc/self)) nil])
+                (def sent? (proc/try-send self-route :late-try))
+                (def [ok err] (protect (proc/send self-route :late-send)))
+                (ev/give split-result
+                         [sent? ok (string err) (proc/recv) (proc/recv) (proc/recv)]))))
+(ev/give split-target split-receiver)
+
+(def ctl-cap (ev/capacity split-ctl))
+(while (< (ev/count split-ctl) ctl-cap)
+  (ev/give split-ctl [:pull]))
+# Each blocked select appends all its writes. Pad past the possible
+# fairness and pre-poll drains, without needing thousands of processes.
+(def pad-writers 24)
+(def pad-clauses (array/new-filled 512 [split-ctl [:pull]]))
+(def choice-acks (ev/chan pad-writers))
+(repeat pad-writers
+  (ev/go (fn [] (ev/give choice-acks (apply ev/select pad-clauses)))))
+(def plain-ack (ev/thread-chan 1))
+(ev/thread (fn []
+             (def result (ev/give split-ctl [:proc-fwd (proc/serial split-receiver) :parked]))
+             (ev/give plain-ack (= result split-ctl))) nil :n)
+(ev/with-deadline 5
+  (while (< (ev/count split-ctl) (+ ctl-cap (* pad-writers (length pad-clauses)) 1))
+    (ev/sleep 0.001)))
+(ev/give split-send true)
+(ev/with-deadline 5 (ev/take split-held))
+(proc/lanes-stop)
+(def [sealed-ok sealed-err] (protect (ev/try-give split-ctl [:pull])))
+(ev/give split-release true)
+
+(assert (and (not sealed-ok) (= "cannot write to closed channel" sealed-err))
+        "pool stop seals a busy control before its accepted writes drain")
+(assert (ev/with-deadline 5 (ev/take plain-ack))
+        "close acknowledges a parked plain writer from another VM")
+(def replies
+  (ev/with-deadline 5
+    (seq [_ :range [0 pad-writers]] (ev/take choice-acks))))
+(assert (all |(deep= [:give split-ctl] $) replies)
+        "close acknowledges accepted choice writes")
+(assert (deep= [false false "cannot send ahead of a pending forward on a stopped lane"
+                :parked :counted :lane-stop]
+               (ev/with-deadline 5 (ev/take split-result)))
+        "a send after unpublish cannot pass a self-forward across a drain budget")
+
+# Materialize the channel mailbox, fill it through the ctl, and keep the
+# receiver away from proc/recv until after the terminal wake is queued.
+(def face-ready (ev/thread-chan 1))
+(def face-ctl-done (ev/thread-chan 1))
+(def face-release (ev/thread-chan 1))
+(def face-result (ev/thread-chan 1))
+(defn face-worker [launch]
+  (real-worker launch)
+  (when (pos? (launch 1)) (ev/give face-ctl-done true)))
+(put root-env :proc-lane-worker face-worker)
+(restart-lanes 1)
+(put root-env :proc-lane-worker old-worker)
+(def face-receiver
+  (proc/spawn (fn []
+                (ev/give face-ready (get (proc/pid (proc/self)) 3))
+                (ev/take face-release)
+                (ev/give face-result [(proc/recv) (proc/recv)]))
+              1))
+(def face (ev/with-deadline 5 (ev/take face-ready)))
+(proc/send face-receiver :queued)
+(proc/lanes-stop)
+(ev/with-deadline 5 (ev/take face-ctl-done))
+(def face-depth (ev/count face))
+(ev/give face-release true)
+(assert (= 2 face-depth) "the dispatcher queued the stop wake past the channel mailbox limit")
+(assert (deep= [:queued :lane-stop] (ev/with-deadline 5 (ev/take face-result)))
+        "the stop wake also follows accepted traffic in a full channel mailbox")
+
+# Keep the old lane-0 dispatcher from attaching until a new pool has
+# published a different ctl. An unregistered local proc lets us queue a
+# real counted self-forward before registering its mailbox route.
+(def lane0-ctl-ready (ev/thread-chan 1))
+(def lane0-release (ev/thread-chan 1))
+(def lane0-done (ev/thread-chan 1))
+(defn delayed-owner-worker [launch]
+  (when (zero? (launch 1))
+    (ev/give lane0-ctl-ready (launch 0))
+    (ev/take lane0-release))
+  (real-worker launch)
+  (when (zero? (launch 1)) (ev/give lane0-done true)))
+(put root-env :proc-lane-worker delayed-owner-worker)
+(restart-lanes 1)
+(put root-env :proc-lane-worker old-worker)
+(def lane0-old (ev/with-deadline 5 (ev/take lane0-ctl-ready)))
+(def lane0-result (ev/chan 1))
+(def lane0-target (proc/spawn-local (fn [] (ev/give lane0-result [(proc/recv) (proc/recv)]))))
+(def lane0-serial (proc/serial lane0-target))
+(def lane0-pid [:pid 0 lane0-serial lane0-old])
+(proc/send lane0-pid :old-first)
+(assert (= 1 (ev/count lane0-old)) "the old owner control accepted a counted self-forward")
+(proc/lane-register lane0-serial lane0-target)
+(proc/lanes-stop)
+(restart-lanes 1)
+(def lane0-late-try (proc/try-send lane0-pid :late-try))
+(def [lane0-late-ok lane0-late-err] (protect (proc/send lane0-pid :late-send)))
+(ev/give lane0-release true)
+(assert (and (not lane0-late-try) (not lane0-late-ok)
+             (= "cannot send ahead of a pending forward on a stopped lane" lane0-late-err))
+        "a new owner control cannot overtake a forward on the old control")
+(ev/with-deadline 5 (ev/take lane0-done))
+(proc/send lane0-pid :after-drain)
+(assert (deep= [:old-first :after-drain] (ev/with-deadline 5 (ev/take lane0-result)))
+        "the old lane-0 dispatcher drains and clears its pending forward after restart")
+(proc/lanes-stop)
+(end-suite)

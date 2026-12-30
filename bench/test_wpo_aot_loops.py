@@ -8,14 +8,15 @@ import unittest
 from unittest.mock import patch
 
 from wpo_aot_loops import (
-    AOT_ARMS, ARM64_ARMS, PEER_ARMS, aot_settings, linked_arm64, main, orders,
+    AOT_ARMS, ARM64_ARMS, PEER_ARMS, PREDICATE_ARMS, aot_settings, linked_arm64, main, orders,
     recovery_execution, recovery_plans,
 )
 
 
 class AotLoopComparison(unittest.TestCase):
     def test_serial_order_balance(self):
-        for arms in (AOT_ARMS + PEER_ARMS, AOT_ARMS + ARM64_ARMS + PEER_ARMS):
+        for arms in (AOT_ARMS + PEER_ARMS, AOT_ARMS + ARM64_ARMS + PEER_ARMS,
+                     AOT_ARMS + PREDICATE_ARMS + PEER_ARMS):
             with self.subTest(arms=arms):
                 blocks = list(orders(arms))
                 self.assertEqual(len(blocks), 2 * len(arms))
@@ -41,7 +42,7 @@ class AotLoopComparison(unittest.TestCase):
                         main(argv)
                         measure.assert_called_once_with(
                             Path("new-output").resolve(), 64 if verify_only else 512, verify_only,
-                            arm64=arm64, nan_chain=nan_chain, fast=False, copies=False, recovery=False,
+                            arm64=arm64, nan_chain=nan_chain, fast=False, copies=False, recovery=False, predicates=False,
                         )
 
     def test_recovery_cli(self):
@@ -58,7 +59,18 @@ class AotLoopComparison(unittest.TestCase):
         with patch("wpo_aot_loops.measure") as measure:
             main(argv + ["--arm64", "--nan-chain", "--fast", "--verify-only"])
             measure.assert_called_once_with(Path("new-output").resolve(), 64, True, arm64=True,
-                                            nan_chain=True, fast=True, copies=False, recovery=True)
+                                            nan_chain=True, fast=True, copies=False, recovery=True, predicates=False)
+
+    def test_predicate_arms(self):
+        with patch("wpo_aot_loops.measure") as measure:
+            main(["--out", "pred", "--predicates"])
+            self.assertTrue(measure.call_args.kwargs["predicates"])
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                main(["--out", "pred", "--predicates", "--arm64"])
+            self.assertEqual(measure.call_count, 1)
+        for arm in PREDICATE_ARMS:
+            self.assertEqual(aot_settings(arm, False),
+                             {"BENDER_WPO_AOT_MACHINE": "1", "BENDER_WPO_MACHINE_PREDICATES": "1"})
 
     def test_codegen_settings(self):
         for arm in AOT_ARMS + ARM64_ARMS:

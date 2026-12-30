@@ -24,6 +24,14 @@
 (def bender (dyn :executable))
 (def run (filter next (string/split " " (os/getenv "SUBRUN" ""))))
 
+# AI-authored: the Linux Wine wrapper launches only the outer process.
+# These nested processes must preserve argv and the explicit environment.
+(when (has-value? [:windows :mingw] (os/which))
+  (def child-env (merge @{} (os/environ) {"BENDER_TEST_CHILD" "nested child"}))
+  (def expression `(assert (= "nested child" (os/getenv "BENDER_TEST_CHILD")))`)
+  (assert (= 0 (os/execute ["./build/bender" "-e" expression] :e child-env)))
+  (assert (= 0 (os/proc-wait (os/spawn ["build/bender" "-e" expression] :e child-env)))))
+
 # OS Date test
 # 719f7ba0c
 (assert (deep= {:year-day 0

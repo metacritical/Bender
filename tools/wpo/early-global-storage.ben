@@ -64,9 +64,11 @@
    :child (identity-token (row :child-path) spend 0)
    :literal (when (= :const op) (identity-token (row :literal) spend 0))})
 
-(defn- prepare [batch solution options spend]
+(defn- prepare [batch solution options spend &opt variant]
   (def functions @{})
   (def snapshots @{})
+  (def length-claims {:pair-lengths @{} :immutable-lengths @{}})
+  (def targets (solution :targets))
   (each graph batch
     (def path (graph :path))
     (spend (+ 1 (length path)))
@@ -76,10 +78,23 @@
         (def rows (graph :values))
         (def params @[])
         (def row-basis @[])
+        (def guarded
+          (when (if variant (if (= :region (get variant 2)) true (= path (variant 0))))
+            {:calls @{} :pairs @{} :receivers @{}}))
         (each row rows
-          (when (= :param (row :op)) (array/push params (row :id)))
+          (def id (row :id))
+          (def op (row :op))
+          (cond
+            (= :param op) (array/push params id)
+            (if (= :call op) (if variant guarded true))
+            (let [site [path id]]
+              (unless (targets site)
+                (when-let [checked (proof/length-claim rows (row :args) spend guarded)]
+                  (def [basis-key claim] checked)
+                  (put (length-claims basis-key) site claim)
+                  (when guarded (put (guarded :calls) id true))))))
           (array/push row-basis (snapshot-row row spend)))
-        (put functions path {:rows rows :params params})
+        (put functions path {:rows rows :params params :graph graph :length-proof guarded})
         (put snapshots path
           {:rows (tuple #@row-basis)
            :successors (tuple #@(map (fn [block]
@@ -89,9 +104,13 @@
   (def paths (sort (keys functions)))
   (def opts (options-for functions options spend))
   (def boundaries (proof/boundaries paths functions solution spend))
+  (def pair-lengths (length-claims :pair-lengths))
+  (def immutable-lengths (length-claims :immutable-lengths))
   {:paths paths :functions functions :options opts :boundaries boundaries
    :basis {:version :early-global-storage-v1 :graphs (table/to-struct snapshots) :options opts
-           :targets (solution :targets) :effects (solution :effects)
+           :targets targets :effects (solution :effects)
+           :pair-lengths (unless (empty? pair-lengths) (table/to-struct pair-lengths))
+           :immutable-lengths (unless (empty? immutable-lengths) (table/to-struct immutable-lengths))
            :entries (table/to-struct (boundaries :entries))
            :boxed-bindings (table/to-struct (boundaries :boxed-bindings))}})
 
@@ -117,11 +136,10 @@
                (not ((boundaries :boxed-bindings) [path id]))) :global-storage-guard)
     (put guards id true))
   (def entries (boundaries :entries))
+  (def boxed-bindings (boundaries :boxed-bindings))
   (if (= kind :region)
-    (proof/close-guarded-region! batch functions targets path entries spend)
-    (each row (info :rows)
-      (spend 1)
-      (need (proof/scalar-op? (row :op)) :global-storage-variant)))
+    (proof/close-guarded-region! batch functions targets path entries boxed-bindings spend)
+    (proof/check-guarded-leaf! info boxed-bindings spend))
   (put entries path {:open? false :opaque? false :guarded-params (table/to-struct guards)}))
 
 (defn- solve-current [batch solution options &opt variant]
@@ -129,10 +147,10 @@
     (do
       (def spend (fuel options))
       (def {:paths paths :functions functions :options opts :basis basis :boundaries boundaries}
-        (prepare batch solution options spend))
+        (prepare batch solution options spend variant))
       (def targets (solution :targets))
       (when variant (guarded-boundaries batch boundaries functions targets variant spend))
-      (def numbers (proof/prove paths functions targets (boundaries :entries) spend))
+      (def numbers (proof/prove paths functions targets (boundaries :entries) basis spend))
       (when variant (need (numbers [(variant 0) :result]) :global-storage-variant-result))
       (proof/audit-effects paths functions (boundaries :entries) numbers spend)
       (def plan (storage-cut/select paths functions targets boundaries numbers opts spend))
@@ -156,7 +174,10 @@
    proofs across every syntactic incoming edge. Open and opaque interfaces
    are boxed; opaque frames and captured declarations stay materialized.
    Unproved assumptions about dispatch effects refuse the plan. There
-   are no speculative guards. :numeric-ops marks arithmetic and comparison
+   are no speculative guards. A direct builtin length call seeds a numeric
+   result when every receiver origin is a local pair or immutable literal.
+   The builtin's own ABI stays boxed.
+   :numeric-ops marks arithmetic and comparison
    operand demands modeled as numeric. The consumer still
    needs operation, ABI, exact FP, VM visibility and recovery admission.
 
@@ -183,9 +204,15 @@
 (defn solve-guarded
   `Plan a separate scalar entry for a function with no resolved incoming
    calls. Each supplied parameter SSA ID requires a live numeric check.
-   Verify all operators and the result from these seeds and literals; retain
-   the original boxed entry for fallback. Ordinary solve never uses these
-   assumptions, and compatible? never reuses this variant as a static plan.`
+   Verify operators and results from these seeds, literals, and direct boot
+   length calls on immutable origins through local forwards or phis.
+   Constructed pairs must have proved hash-safe fields and may flow only
+   along proved receiver chains into such calls. No allocation or call is
+   removed. Builtin operands and results cross the boxed VM ABI; a selected
+   numeric call slot requires an explicit unbox after normal completion.
+   Retain the original boxed entry for fallback. Ordinary solve never uses
+   these assumptions, and compatible? never reuses this as a static plan.
+   This storage proof grants no machine lowering or native admission.`
   [batch path ids &opt options]
   (def solution (inference/analyze batch))
   (if (solution :ok) (solve-current batch solution options [path ids]) solution))
@@ -194,9 +221,11 @@
   `Plan one private, closed batch rooted at path. Supply the SSA parameter
    IDs checked as numbers at its only external entry. Direct calls through
    local forwards may reach capture-free lexical children, whose signatures
-   follow the whole-batch cut. Unproved effects or a nonnumeric root result
-   refuse the plan. The adapter must check the root guards and retain the
-   original boxed entry for fallback.`
+   follow the whole-batch cut. The same length proof and boxed builtin ABI
+   as in solve-guarded apply in each member. Length sites are not lexical
+   targets. Unproved effects or a nonnumeric root result refuse the plan.
+   Check the root guards and retain the original boxed entry for fallback.
+   The plan grants no machine lowering or native admission.`
   [batch path ids &opt options]
   (def solution (inference/analyze batch))
   (if (solution :ok) (solve-current batch solution options [path ids :region]) solution))
@@ -204,13 +233,14 @@
 (defn compatible?
   `Check the immutable planning inputs again before reusing a plan. This
    validates current graph shape, IDs, operands/edges, literal bits, target
-   and visibility facts and cost inputs. Bump :epoch when lowering rules,
-   ABI or metadata outside this storage model changes. Replan after an SSA
-   rewrite; this check does not grant native admission.`
+   and visibility facts, builtin length proofs and cost inputs. Bump :epoch
+   when lowering rules, ABI or metadata outside this storage model changes.
+   Replan after an SSA rewrite; this check does not grant native admission.`
   [plan batch &opt options]
   (try
     (and (struct? plan) (true? (plan :ok))
          (let [solution (inference/analyze batch)]
            (and (solution :ok)
-                (= (plan :basis) ((prepare batch solution options (fuel options)) :basis)))))
+                (let [spend (fuel options)]
+                  (= (plan :basis) ((prepare batch solution options spend) :basis))))))
     ([_] false)))

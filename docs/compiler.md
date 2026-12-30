@@ -348,6 +348,15 @@ the compiler can still decline a site.
   checked in semantic SSA. The private machine C tail adapter can also
   elide pairs built from incoming numeric arguments after separately
   matching the original bytecode. Other cases keep the VM fallback.
+* **Length at a join.** In `(length (if flag "é" "ab"))` both strings
+  occupy two bytes. The AI-authored semantic SSA analysis can infer `2`
+  even when it cannot determine which string reaches the call. The same
+  rule applies to a tuple of two elements on one branch and a two-byte
+  string on the other. A different width or an unknown input on a loop
+  backedge invalidates the exact count. Mutable arrays retain a live
+  length read. A user-defined `length` can still run arbitrary code.
+  The analysis preserves the call's effects. Skipping a local tuple
+  allocation requires a [separate guarded proof](benchmarks.md#length-of-a-local-pair).
 
 To inspect a trusted input from a checkout, run
 `build/bender tools/wpo/driver.ben app.ben`. The report counts typed
@@ -367,6 +376,25 @@ and explains which native instruction needs a guard. For example,
 `(+ left right)` with two unknown parameters reports both `left` and
 `right`, generic operator dispatch, boxed VM slots and the missing proof
 for binary64 addition. Bitwise notes explain the signed 32-bit requirement.
+
+For `(defn size-of [items] (length items))`, `kind=length-receiver`
+identifies `items` at the original `len` instruction. Before the compiler
+can load a count directly, it needs to know the receiver's layout.
+An abstract method can return a nonnumeric value or throw. A hint alone
+leaves that possibility open. In contrast, after constructing an array
+locally, the compiler knows its length is numeric even when a write
+can change the count between two reads.
+
+For a loop that uses `length`, `kind=length-loop-storage` reports the
+experimental read-only helper's storage requirements. For example,
+`op=put` identifies the store that prevents this helper from handling
+the loop. `eligible guards=(:array)` means the helper requires an array
+argument. The compiler still needs a suitable caller, and execution
+depends on live checks.
+With the experimental write helper enabled, `write-argument=2` identifies
+the second argument as the sole destination. The helper must still check
+that other array arguments use separate storage and that every write
+stays within the current length.
 
 With `BENDER_WPO_NOTES=1 build/bender build app.ben --production`,
 look for `kind=indexed-read-variant` and `kind=ranked-inline`. These
@@ -615,6 +643,15 @@ Additional switches select AI-authored live backends:
   Refusal retains the earlier child-only planning path. The live adapter
   still checks the child definition and can restart the original VM
   caller at PC zero.
+* `BENDER_WPO_MACHINE_BRANCH_CALLS=1` admits a standalone caller that
+  creates two numeric closures and calls one of them on each branch.
+  Add `BENDER_WPO_TEXT_LENGTH=1` to fold direct `length` operations on
+  constant strings, keywords or symbols in those children. The live
+  adapter checks both children, including the literal bytes on the
+  untaken branch. Under `:guards :branch-calls :selection`, compare
+  `:text-length :original-conversions` with `:conversions` after folding.
+  The compiler retains the two closure allocations and one call poll.
+  A failed check restarts the original caller at PC zero.
 
 The tier reports `:backend` and `:selection`. Check `((handle :stats))`
 for actual entries, hits and misses. The physical path requires a

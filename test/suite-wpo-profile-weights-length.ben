@@ -1,0 +1,160 @@
+# AI-authored profile weight regressions for compiled builtin length calls.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-profile-weights :as profile)
+(import ../tools/wpo/early-global-storage :as global)
+(start-suite)
+
+(def build-id "stage1:profile-weights-length:build-1")
+(def source "profile-weights-length.ben")
+
+(defn capture [form &opt replacement filename]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (when replacement (put env 'length @{:value replacement}))
+  (def thunk (compile form env (or filename source)))
+  (assert (function? thunk) (describe thunk))
+  (assert (not (some |($ :refusal) batch)))
+  [(thunk) batch])
+
+(defn rows [batch path]
+  ((find |(= path ($ :path)) batch) :values))
+
+(defn find-op [definitions op]
+  (find |(= op ($ :op)) definitions))
+
+(defn packet [batch]
+  (def captured (profile/capture-identity batch build-id))
+  (assert (captured :ok) (describe captured))
+  {:version profile/version :identity (captured :identity)})
+
+(defn options [batch observations]
+  (def result (profile/costs batch build-id observations))
+  (assert (result :ok) (describe result))
+  (result :costs))
+
+(defn refused [batch observations reason]
+  (assert (= {:ok false :reason reason} (profile/costs batch build-id observations))))
+
+(def pair-form
+  '(fn [flag]
+     (def n (if flag 11 13))
+     (+ (length (if flag [n 17] [19 n])) 3)))
+(def [run pair-batch] (capture pair-form))
+(assert (= 5 (run true) (run false)))
+(def measure [0])
+(def definitions (rows pair-batch measure))
+(def length-row (find-op definitions :call))
+(def length-id (length-row :id))
+(def add-row (find-op definitions :add))
+(def length-site [measure length-id])
+(def block-site [measure (length-row :block)])
+(def [callee receiver] (length-row :args))
+(def pair-ids ((definitions receiver) :args))
+(def pair-row (definitions (first pair-ids)))
+(assert (= length ((definitions callee) :literal)))
+(assert (= :phi ((definitions receiver) :op)))
+(assert (all |(= :pair ((definitions $) :op)) pair-ids))
+(assert (= (length-row :block) (add-row :block)))
+(assert (= length-id ((add-row :args) 0)))
+
+# Sparse counter fixtures are synthetic; the operations and sites are from
+# the compiled program. A normal completion and an attempt have distinct costs.
+(def pair-packet (packet pair-batch))
+(def observations
+  (assoc pair-packet :blocks {block-site 12 [measure (pair-row :block)] 8}
+         :calls {length-site {:attempts 10 :returns 3}}))
+(def weighted (options pair-batch (unmarshal (marshal observations))))
+(def weights (weighted :weights))
+(assert (= [10 10 3 3] [(weights [measure length-id 0])
+                        (weights [measure length-id 1])
+                        (weights [measure length-id :result])
+                        (weights [measure (add-row :id) 0])]))
+(def baseline (global/analyze pair-batch))
+(def priced (global/analyze pair-batch weighted))
+(def base-plan (baseline :storage))
+(def priced-plan (priced :storage))
+(assert (and (base-plan :ok) (priced-plan :ok)))
+(assert (deep= (baseline :solution) (priced :solution)))
+(assert (= (base-plan :numeric) (priced-plan :numeric)))
+(assert (= (base-plan :targets) (priced-plan :targets)))
+(assert (= (get-in base-plan [:basis :pair-lengths])
+           (get-in priced-plan [:basis :pair-lengths])))
+(assert (= :length (get-in priced-plan [:basis :pair-lengths length-site :intrinsic])))
+(assert (get-in priced-plan [:numeric length-site]))
+(assert (nil? (get-in priced-plan [:targets length-site])))
+
+(defn length-conversion [plan]
+  (find |(and (= measure ($ :path)) (= length-id ($ :value))) (plan :conversions)))
+
+(def conversion {:where :call-result :path measure :value length-id :index :result
+                 :op :unbox-number :from :boxed :to :number :cost 3})
+(assert (= conversion (length-conversion priced-plan)))
+(assert (= (assoc conversion :cost 1) (length-conversion base-plan)))
+(assert (find |(and (= :box-number ($ :op)) (= measure ($ :path))
+                    (= (pair-row :id) ($ :value)) (= 8 ($ :cost)))
+              (priced-plan :conversions)))
+(def sparse (options pair-batch (assoc observations :calls {length-site {:attempts 10}})))
+(assert (nil? (get-in sparse [:weights [measure length-id :result]])))
+(assert (= 10 (get-in sparse [:weights [measure (add-row :id) 0]])))
+(assert (= (assoc conversion :cost 1) (length-conversion (global/solve pair-batch sparse))))
+
+(def [_ recaptured] (capture pair-form))
+(assert (= weighted (options (reverse recaptured) observations)))
+(def [_ different-source] (capture pair-form nil "profile-weights-length-changed.ben"))
+(refused different-source observations :profile-weight-stale)
+(assert (= {:ok false :reason :profile-weight-stale}
+           (profile/costs pair-batch "different-build" observations)))
+(refused pair-batch (assoc-in observations [:identity :basis :pair-lengths] {})
+         :profile-weight-stale)
+(refused pair-batch (assoc observations :calls {[measure callee] {:attempts 1}})
+         :profile-weight-site)
+(refused pair-batch (assoc observations :calls {length-site {:attempts 3 :returns 10}})
+         :profile-weight-inconsistent)
+
+# A length name or an identical disassembly cannot obtain the portable token.
+(def literal-form '(fn [] (length "abc")))
+(def [trusted trusted-batch] (capture literal-form))
+(assert (= 3 (trusted)))
+(def trusted-packet (packet trusted-batch))
+(def cloned-length (unmarshal (marshal length)))
+(assert (not= cloned-length length))
+(assert (deep= ((disasm cloned-length) :bytecode) ((disasm length) :bytecode)))
+(each [replacement expected] [[cloned-length 3] [(fn length [_] :shadowed) :shadowed]]
+  (def [replacement-run replacement-batch] (capture literal-form replacement))
+  (def replacement-rows (rows replacement-batch [0]))
+  (def call (find-op replacement-rows :call))
+  (assert (= replacement ((replacement-rows ((call :args) 0)) :literal)))
+  (assert (= expected (replacement-run)))
+  (assert (= {:ok false :reason :profile-weight-identity-data}
+             (profile/capture-identity replacement-batch build-id)))
+  (refused replacement-batch trusted-packet :profile-weight-identity-data))
+
+# A proven builtin callee does not prove what an unknown receiver does.
+# Mutating a live array still changes its count, and abstract dispatch remains.
+(def [measure-receiver receiver-batch] (capture '(fn [value] (length value))))
+(def value @[1])
+(assert (= 1 (measure-receiver value)))
+(array/push value 2)
+(assert (= 2 (measure-receiver value)))
+(def Record (record/define "ProfileWeightsLengthRecord" '[value]))
+(assert (= 1 (measure-receiver (Record :item))))
+(assert-error "an unsupported receiver still throws" (measure-receiver false))
+(def receiver-call (find-op (rows receiver-batch [0]) :call))
+(def receiver-site [[0] (receiver-call :id)])
+(def receiver-opts
+  (options receiver-batch
+           (assoc (packet receiver-batch) :calls {receiver-site {:attempts 9 :returns 8}})))
+(assert (= 8 (get-in receiver-opts [:weights [[0] (receiver-call :id) :result]])))
+(def receiver-before (global/analyze receiver-batch))
+(def receiver-after (global/analyze receiver-batch receiver-opts))
+(def receiver-plan (receiver-after :storage))
+(assert (receiver-plan :ok))
+(assert (deep= (receiver-before :solution) (receiver-after :solution)))
+(assert (= {:type :any} (get-in receiver-after [:solution :facts receiver-site])))
+(assert (= (dissoc (receiver-before :storage) :basis) (dissoc receiver-plan :basis)))
+(assert (get-in receiver-plan [:signatures [0] :opaque?]))
+(assert (nil? (get-in receiver-plan [:numeric receiver-site])))
+(assert (nil? (get-in receiver-plan [:basis :pair-lengths])))
+(assert (empty? (receiver-plan :conversions)))
+(end-suite)

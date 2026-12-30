@@ -12,7 +12,8 @@
 (def- standard-let (get-in root-env ['let :value]))
 (def- standard-operators
   {'+ + '- - '* * '/ / '< < '= = '> > '<= <= '>= >= 'not= not=
-   'band band 'bor bor 'bxor bxor 'get get})
+   'band band 'bor bor 'bxor bxor 'get get
+   'length (table/rawget load-image-dict 'length)})
 
 (defn- fresh-env []
   (def base @{})
@@ -51,7 +52,7 @@
   returns the immutable plan and its original bytecode wrapper thunk. On a C
   guard miss, invoke the reference function from PC 0 with the original boxed
   arguments. Recovery recipes describe virtual allocations, not partial
-   machine state to be installed. Inline-tail, loop, pair-join and branch-call plans take
+   machine state to be installed. Inline-tail, loop, text-length, pair-join and branch-call plans take
    the original function as their private leading C ABI argument; the live
    tier supplies it for identity, stack and poll checks.
    Optional evidence from train is used only for an exact machine variant.
@@ -70,7 +71,8 @@
         (def feedback
           (when (or (= "1" (os/getenv "BENDER_WPO_MACHINE_C"))
                     (= "1" (os/getenv "BENDER_WPO_MACHINE_TAIL"))
-                    (= "1" (os/getenv "BENDER_WPO_MACHINE_ARM64_LOOPS")))
+                    (= "1" (os/getenv (if (= :x64 (os/arch)) "BENDER_WPO_MACHINE_SYSV_LOOPS"
+                                          "BENDER_WPO_MACHINE_ARM64_LOOPS"))))
             {:build (string (marshal inputs)) :evidence evidence}))
         (def leaf (native/compile-leaf form source-name (fresh-env) true feedback))
         (if (leaf :ok)

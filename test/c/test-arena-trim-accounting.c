@@ -109,6 +109,8 @@ static void refused_reuse(void) {
 }
 
 int main(void) {
+    for (int bit = 0; bit < 64; ++bit)
+        assert(bender_arena_ctz64(UINT64_C(1) << bit) == bit);
     for (size_t ppu = 1; ppu <= 16; ppu *= 4) {
         disjoint_runs(ppu);
         contiguous_runs(ppu);

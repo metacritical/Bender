@@ -1,0 +1,151 @@
+# AI-authored coverage for cyclic array LEN storage selection.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/slot-storage :as storage)
+(import ../tools/wpo/cfg)
+(import ../tools/wpo/slot-types :as typing)
+(start-suite)
+
+(defn plan-for [f]
+  (def d (disasm f))
+  (def plan (storage/plan-loop d))
+  (assert (nil? (storage/plan d)) "the acyclic proof still rejects loops")
+  (assert (struct? plan))
+  (assert (tuple? (plan :guards)))
+  (assert (tuple? (plan :storage)))
+  (assert (= true (plan :arithmetic)))
+  (assert (= (length (d :bytecode)) (length (plan :rows))))
+  (assert (= (length (plan :storage)) (length (get-in plan [:flow :values]))))
+  plan)
+
+(defn value-at [plan kind pc slot]
+  (def record
+    (find |(and (= kind ($ :kind)) (= pc ($ :pc)) (= slot ($ :slot)))
+          (get-in plan [:flow :values])))
+  (assert record)
+  (record :id))
+
+(defn kind-at [plan kind pc slot]
+  ((plan :storage) (value-at plan kind pc slot)))
+
+(each op '[in get]
+  (def code @['(len 2 0) '(ldi 3 0) '(lt 4 3 2) '(jmpno 4 5)
+              (tuple op 4 0 3) '(add 1 1 4) '(addim 3 3 1) '(jmp -5) '(ret 1)])
+  (def f (asm {:arity 2 :bytecode code}))
+  (def plan (plan-for f))
+  (assert (= [:array :number] (plan :guards)))
+  (assert (= 1 (plan :count)))
+  (assert (= :number (kind-at plan :phi 2 1) (kind-at plan :phi 2 3)
+                    (kind-at plan :def 4 4)))
+  (assert (= :truth (kind-at plan :def 2 4)))
+  (assert (= 12 (f @[1 2 4] 5)))
+  (assert (= 5 (f @[] 5)))
+  (def d (disasm f))
+  (def graph (cfg/build d))
+  (def id (value-at plan :def 4 4))
+  (def flow (plan :flow))
+  (assert (= :any (get-in (typing/infer-guarded d graph flow [:array :number])
+                         [:types id :type])) "ordinary type inference cannot assume numeric reads")
+  (assert (= {:type :number}
+             (get-in (typing/infer-guarded-reads d graph flow [:array :number])
+                     [:types id])) "guarded reads prove kind only")
+  (assert (= :any (get-in (typing/infer-guarded-reads d graph flow [:any :number])
+                         [:types id :type])) "the receiver kind must be proven independently")
+  (assert (= :any (get-in (typing/infer d graph flow) [:types id :type]))
+          "guard assumptions do not leak into later inference"))
+
+(def nested
+  (asm '{:arity 2 :bytecode
+         [(len 2 0) (ldi 3 0) (lt 4 3 2) (jmpno 4 10)
+          (ldi 5 0) (gt 4 2 5) (jmpno 4 5) (get 4 0 5)
+          (add 1 1 4) (addim 5 5 1) (jmp -5) (addim 3 3 1) (jmp -10) (ret 1)]}))
+(def nested-plan (plan-for nested))
+(assert (= [:array :number] (nested-plan :guards)))
+(assert (= :number (kind-at nested-plan :phi 2 1) (kind-at nested-plan :phi 5 1)
+                  (kind-at nested-plan :phi 5 5)))
+(assert (= :truth (kind-at nested-plan :def 5 4)))
+(assert (= 19 (nested @[2 6] 3)))
+
+(def rotate-arrays
+  (asm '{:arity 2 :bytecode
+         [(len 2 0) (movn 3 0) (movn 4 1) (ldi 5 0) (ldi 7 0)
+          (lt 6 5 2) (jmpno 6 8) (len 6 3) (add 7 7 6)
+          (movf 3 8) (movn 3 4) (movf 8 4) (addim 5 5 1) (jmp -8) (ret 7)]}))
+(def rotate-plan (plan-for rotate-arrays))
+(assert (= [:array :array] (rotate-plan :guards)))
+(assert (= 2 (rotate-plan :count)))
+(assert (= :array (kind-at rotate-plan :phi 5 3) (kind-at rotate-plan :phi 5 4)
+                 (kind-at rotate-plan :def 9 8) (kind-at rotate-plan :def 10 3)
+                 (kind-at rotate-plan :def 11 4)))
+(assert (= :number (kind-at rotate-plan :phi 5 5) (kind-at rotate-plan :phi 5 7)))
+(assert (= 7 (rotate-arrays @[0 0 0] @[0])))
+
+(def repeat-with-flag
+  (asm '{:arity 2 :bytecode
+         [(len 3 0) (movn 4 1) (ldi 5 0) (jmpno 4 4)
+          (addim 5 5 1) (lt 4 5 3) (jmp -3) (ret 5)]}))
+(def flag-plan (plan-for repeat-with-flag))
+(assert (= [:array :any] (flag-plan :guards)))
+(assert (= :truth (kind-at flag-plan :entry nil 1) (kind-at flag-plan :def 1 4)
+                 (kind-at flag-plan :phi 3 4) (kind-at flag-plan :def 5 4)))
+(assert (= :dead (kind-at flag-plan :entry nil 3)))
+(assert (= 3 (repeat-with-flag @[0 0 0] 0)) "zero is truthy")
+(assert (= 0 (repeat-with-flag @[0 0 0] false)))
+
+(def immediates
+  (asm '{:arity 2 :bytecode
+         [(len 2 0) (ldi 3 0) (ltim 4 3 2) (jmpno 4 5) (gtim 5 1 -1)
+          (jmpno 5 3) (addim 3 3 1) (jmp -5) (ret 2)]}))
+(def immediate-plan (plan-for immediates))
+(assert (= [:array :number] (immediate-plan :guards)))
+(assert (= :truth (kind-at immediate-plan :def 2 4) (kind-at immediate-plan :def 4 5)))
+(assert (= 3 (immediates @[0 0 0] 0)))
+
+(defn asm-plan [code]
+  (storage/plan-loop (disasm (asm {:arity 3 :bytecode code}))))
+
+(def self-edge (asm-plan '[(len 3 0) (jmpno 1 0) (ret 3)]))
+(assert (= [:array :any :any] (self-edge :guards)))
+(def unused
+  (asm '{:arity 3 :bytecode [(len 3 0) (get 4 0 1) (gtim 5 1 0) (jmpno 2 -2) (ret 3)]}))
+(def unused-plan (plan-for unused))
+(assert (= [:array :number :any] (unused-plan :guards)))
+(assert (= :number (kind-at unused-plan :def 1 4)) "even unused reads must be guarded")
+(assert (= :truth (kind-at unused-plan :def 2 5)) "unused comparisons retain FP effects")
+(def unused-d (disasm unused))
+(def unguarded-index
+  (typing/infer-guarded-reads unused-d (cfg/build unused-d) (unused-plan :flow) [:array :any :any]))
+(assert (= :any (get-in unguarded-index [:types (value-at unused-plan :def 1 4) :type]))
+        "the numeric index kind must be proven independently")
+
+(each [reason code]
+      [["acyclic" '[(len 3 0) (ret 3)]]
+       ["edge to PC 0" '[(len 3 0) (jmpno 1 -1) (ret 3)]]
+       ["no return" '[(len 3 0) (jmp 0)]]
+       ["missing LEN" '[(ldi 3 0) (jmpno 1 0) (ret 3)]]
+       ["unreachable PC" '[(len 3 0) (jmp 2) (ldi 4 0) (jmpno 1 0) (ret 3)]]
+       ["array store" '[(len 3 0) (put 0 1 2) (jmpno 1 -1) (ret 3)]]
+       ["call" '[(len 3 0) (call 4 1) (jmpno 2 -1) (ret 3)]]
+       ["unsupported immediate read" '[(len 3 0) (geti 4 0 0) (jmpno 1 -1) (ret 4)]]
+       ["read receiver and index conflict" '[(len 3 0) (in 4 0 0) (jmpno 1 -1) (ret 4)]]
+       ["compare result demanded as number" '[(len 3 0) (ltim 4 3 1) (add 5 3 4)
+                                              (jmpno 2 -2) (ret 5)]]
+       ["loop-carried array versus number" '[(len 3 0) (movn 4 0) (len 5 4)
+                                             (movn 4 5) (jmpno 1 -2) (ret 5)]]
+       ["uninitialized phi input" '[(len 3 0) (len 5 4) (movn 4 0) (jmpno 1 -2) (ret 5)]]
+       ["uninitialized copy input" '[(len 3 0) (movn 4 5) (jmpno 1 -1) (ret 3)]]
+       ["uninitialized predicate" '[(len 3 0) (jmpno 4 0) (ret 3)]]]
+  (assert (nil? (asm-plan code)) reason))
+
+(def d (disasm repeat-with-flag))
+(assert (nil? (storage/plan-loop (assoc d :slotcount 49))))
+(assert (nil? (storage/plan-loop (assoc d :constants [1]))))
+(def wrong-rows (array #@(d :bytecode)))
+(put wrong-rows 0 '(len 3 1))
+(assert (nil? (storage/plan-loop (assoc d :bytecode wrong-rows))) "raw/symbolic mismatch")
+(var invoked false)
+(def hostile (fn [&] (set invoked true) nil))
+(assert (nil? (storage/plan-loop hostile)))
+(assert (nil? (storage/plan-loop (assoc d :bytecode hostile))))
+(assert (not invoked))
+
+(end-suite)

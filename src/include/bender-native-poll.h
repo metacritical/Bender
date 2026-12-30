@@ -19,6 +19,11 @@ typedef struct {
 BENDER_API int bender_native_poll_view(uint32_t version, uint32_t size,
                                       BenderNativePollView *out);
 
+/* AI-authored opt-in transfer from the current boxed executor only.
+ * 0: untouched, 5: execute the final latch, -2/-5: a poll already
+ * tripped at header + 2/5. Never retry a batch after a nonzero result. */
+BENDER_API int bender_native_jit_copy(BenderFiber *, BenderFuncDef *, Bender *, int32_t header);
+
 /* AI-authored: uncontested quantum refill request (version 1). Call only at
  * a quantum-expiry point where the executor would otherwise return
  * BENDER_NATIVE_INTERRUPT, with the frame committed exactly as for that

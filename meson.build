@@ -34,7 +34,9 @@ native_cc = meson.get_compiler('c', native : true)
 if cc.get_id() == 'msvc'
   add_project_arguments('/std:c11', language : 'c', native : false)
 endif
-if meson.is_cross_build() and native_cc.get_id() == 'msvc'
+# bender-boot is a native:true target even in a non-cross build. Meson
+# keeps its project arguments separate from the host runtime's arguments.
+if native_cc.get_id() == 'msvc'
   add_project_arguments('/std:c11', language : 'c', native : true)
 endif
 
@@ -322,6 +324,7 @@ core_src = [
   'src/core/gc_gen_verify.c',
   'src/core/gc_gen_old.c',
   'src/core/execmem.c',
+  'src/core/native_jit_copy.c',
   'src/core/native_registry.c',
   'src/core/native_forward.c',
   'src/core/native_work_sites.c',
@@ -435,10 +438,11 @@ bender_boot = executable('bender-boot', core_src, boot_src, native_win64_context
 # Build bender.c
 benderc = custom_target('benderc',
   input : [bender_boot, 'src/boot/boot.ben'],
-  depend_files : ['src/core/native_binding_v2.inc', 'src/core/native_registry_v2.h',
+  depend_files : ['src/core/platform_atomic.h', 'src/core/native_binding_v2.inc', 'src/core/native_registry_v2.h',
                   'src/core/native_recovery_v2.inc', 'src/core/native_frame_v2.inc', 'src/core/native_atomic_v2.h', 'src/core/native_activation_v2.h',
                   'src/core/ev_turn_body.inc', 'src/core/ev_root_driver.inc',
                   'src/core/parse_dispatch.inc',
+                  'src/core/proc_lane_lifecycle.h', 'src/core/marsh_claims.h', 'src/core/proc.h',
                    'src/boot/module-namespaces.ben',
                    'src/clj/core.ben', 'src/clj/maps.ben', 'src/clj/colls.ben', 'src/clj/lazy.ben',
                    'src/clj/prelude.ben', 'lib/bender/clj/base.ben', 'lib/bender/clj/collections.ben',
@@ -565,6 +569,9 @@ docs = custom_target('docs',
   command : [bender_nativeclient, '@INPUT@'])
 
 # Tests
+if get_option('single_threaded') and get_option('reduced_os')
+  test('minimal-runtime', bender_nativeclient, args : files('test/minimal-runtime.ben'))
+endif
 test_files = [
   'test/suite-array.ben',
   'test/suite-asm.ben',
@@ -676,7 +683,10 @@ install_data(
   'tools/wpo/effects.ben', 'tools/wpo/call-targets.ben', 'tools/wpo/summaries.ben',
   'tools/wpo/provenance.ben', 'tools/wpo/captures.ben', 'tools/wpo/cross-vector.ben',
   'tools/wpo/escape.ben',
+  'tools/wpo/stack-heights.ben',
+  'tools/wpo/array-transfer.ben',
   'tools/wpo/cache.ben',
+  'tools/wpo/incremental-summary.ben',
   'tools/wpo/seal.ben',
   'tools/wpo/early-compare.ben',
   'tools/wpo/early-verify.ben',
@@ -697,6 +707,8 @@ install_data(
   'tools/wpo/early-pair-joins.ben',
   'tools/wpo/early-join-bytecode.ben',
   'tools/wpo/early-join-entry.ben',
+  'tools/wpo/early-text-length-proof.ben',
+  'tools/wpo/early-text-length-entry.ben',
   'tools/wpo/early-lower.ben',
   'tools/wpo/early-copies.ben',
   'tools/wpo/early-loop-entry.ben',
@@ -711,6 +723,8 @@ install_data(
   'tools/wpo/early-representation.ben',
   'tools/wpo/early-representation-cut.ben',
   'tools/wpo/slot-types.ben',
+  'tools/wpo/slot-storage.ben',
+  'tools/wpo/slot-storage-i32.ben',
   'tools/wpo/physical-scan.ben',
   'tools/wpo/early-machine.ben',
   'tools/wpo/early-machine-contract.ben',
@@ -718,6 +732,7 @@ install_data(
   'tools/wpo/physical-cfg.ben',
   'tools/wpo/early-machine-region.ben',
   'tools/wpo/early-machine-branches.ben',
+  'tools/wpo/early-branch-text.ben',
   'tools/wpo/early-machine-chain.ben',
   'tools/wpo/early-machine-chain-vm.ben',
   'tools/wpo/early-call-representation.ben',
@@ -737,9 +752,12 @@ install_data(
   'tools/wpo/inline-feedback.ben',
   'tools/wpo/early-machine-c.ben',
   'tools/wpo/early-machine-nan.ben',
+  'tools/wpo/early-machine-predicates.ben',
   'tools/wpo/early-machine-copies.ben',
   'tools/wpo/aot-machine-frame.ben',
   'tools/wpo/aot-join-frame.ben',
+  'tools/wpo/early-pair-count.ben',
+  'tools/wpo/aot-pair-count.ben',
   'tools/wpo/aot-forward-plan.ben',
   'tools/wpo/aot-forward-executor.ben',
   'tools/wpo/aot-machine-plan.ben',
@@ -835,7 +853,6 @@ install_data(
   'tools/aot-compile-cache.ben',
   'tools/native-partition.ben',
   'tools/native-sealed-guard.ben',
-  'tools/wpo/incremental-summary.ben',
   'tools/aot-compile-partition.ben',
   'tools/native-captured-state-leaf.ben',
   'tools/native-captured-state-production.ben',
@@ -876,6 +893,8 @@ install_data(
   'tools/native-helper-body.ben',
   'tools/loop-executor-call.ben',
   'tools/loop-executor-table-reuse.ben',
+  'tools/loop-executor-jit-copy.ben',
+  'tools/loop-executor-array-transfer.ben',
   'tools/native-call-edge.ben',
   'tools/native-gen.ben',
   'tools/native-gen-select.ben',
@@ -920,6 +939,10 @@ install_data(
   'tools/native-private-recursive.ben', 'tools/bytecode-private-recursive-verify.ben',
   'tools/native-mutual-recursive.ben', 'tools/native-mutual-recursive-emit.ben',
   'tools/native-unboxed-calls.ben', 'tools/native-unboxed-leaf.ben', 'tools/native-unboxed-chain.ben',
+  'tools/native-unboxed-length.ben',
+  'tools/native-unboxed-length-cfg.ben',
+  'tools/native-unboxed-length-write.ben',
+  'tools/native-unboxed-length-i32.ben',
   'tools/native-captured-state-wpo.ben',
   'tools/native-main-region.ben',
   'tools/native-mandel-region.ben',
@@ -935,6 +958,7 @@ install_data(
   'tools/native-loop-strip-index.ben',
   'tools/native-loop-strip-variants.ben',
   'tools/native-loop-strip-reuse.ben',
+  'tools/native-loop-strip-array-reuse.ben',
   'tools/native-loop-strip-induction.ben',
   'tools/native-loop-strip-record.ben',
   'tools/native-loop-strip-vector.ben',

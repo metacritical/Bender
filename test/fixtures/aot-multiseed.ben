@@ -1,0 +1,4 @@
+(defn varied [x] (if (number? x) (+ x 1) (string x "!")))
+(defn sample [xs] (length xs))
+(def arg (get (dyn :args) 1))
+(print (varied (if (= arg "7") "seven" 42)) " " (sample (if (= arg "7") @["s"] @[1])))

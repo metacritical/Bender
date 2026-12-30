@@ -529,6 +529,58 @@ python3 -B bench/wpo_jit_report.py ../copy-control/results.json ../copy-control.
 python3 -B bench/wpo_jit_report.py ../copy-enabled/results.json ../copy-enabled.csv
 ```
 
+## Using the JIT inside a native executor
+
+On Apple Silicon at `671ac47ce`, the AI-run comparison tested the
+same three held-out inputs in 12 balanced blocks. Each time includes
+process startup. The native executor could ask the JIT to copy an array
+before trying its usual loop. A dash marks a mode without evidence of
+every requested feature executing.
+
+| Input | VM (ms) | VM + JIT (ms) | VM + JIT + PGO (ms) | Static WPO (ms) | Trained WPO (ms) | Trained WPO + JIT (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| Fannkuch 9 | 400.675 | 365.693 | 373.998 | 64.975 | 65.195 | 85.469 |
+| Mandelbrot 1000 | 1240.548 | 282.674 | 282.049 | 105.120 | 104.083 | — |
+| Spectral norm 800 | 1772.325 | 66.393 | 66.374 | 39.112 | — | — |
+
+Fannkuch exercised both tiers. The joint probe recorded **362,880**
+JIT entries, 3,265,920 completed copies, 725,761 trained branch hits
+and 1,814,428 retired bytecodes. The combined configuration took
+**31.1% longer** than trained WPO and lost 11 of 12 blocks. This
+comparison includes the cost of enabling JIT. The linked path stays
+off by default. The other two native applications recorded no JIT
+entries. Spectral norm also lacked an executed trained branch.
+
+The separate [control run](../bench/results/wpo-linked-control-671ac47ce.csv)
+enabled VM copies but omitted the linked handoff. Its combined modes
+had zero JIT entries. The control and [linked run](../bench/results/wpo-linked-671ac47ce.csv)
+each retain all 216 launches, including 48 and 36 unscored timings
+respectively. The two runs were collected sequentially. Compare modes
+within each run.
+
+At `f1683f344`, a second AI-run comparison isolated the handoff in
+one trained executable. It kept the JIT enabled, reused the same profile
+and alternated `BENDER_JIT_LINKED_COPY=0` and `1`. Fannkuch 9 took
+**69.253 ms disabled and 88.573 ms enabled**, a 27.9% regression.
+Enabling the handoff lost all 12 pairs. The enabled probe again recorded
+362,880 linked entries and 3,265,920 copies. Both probes recorded
+725,761 trained branch hits. Mandelbrot and spectral norm had no
+linked sites, so their pairs remain unscored.
+[Download 72 paired launches](../bench/results/wpo-pairs-f1683f344.csv)
+and [216 six-mode launches](../bench/results/wpo-linked-f1683f344.csv).
+
+To reproduce with Apple Clang and Python 3 on Apple Silicon:
+
+```sh
+make qualify-stage1-clean ARGS="--jit --out ../linked-qualification"
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 bench-wpo-jit-modes ARGS="--array-copy --only fannkuch --only mandelbrot --only spectralnorm --blocks 12 --out ../linked-control"
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 bench-wpo-jit-modes ARGS="--array-copy --linked-copy --only fannkuch --only mandelbrot --only spectralnorm --blocks 12 --out ../linked-run"
+python3 -B bench/wpo_jit_report.py ../linked-control/results.json ../linked-control.csv
+python3 -B bench/wpo_jit_report.py ../linked-run/results.json ../linked-run.csv
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 bench-wpo-jit-modes ARGS="--array-copy --linked-copy --linked-pairs --only fannkuch --only mandelbrot --only spectralnorm --blocks 12 --out ../linked-pairs"
+python3 -B bench/wpo_linked_copy_pairs.py ../linked-pairs/results.json ../linked-pairs.csv
+```
+
 ## Signed vector induction
 
 At `41dc33f94`, the AI-run Apple Silicon Fannkuch control counted
@@ -573,6 +625,145 @@ comparison establishes a gain over repeated decoding within the nested
 path; it does not establish a gain over outer induction alone.
 [Download the 32 timings](../bench/results/wpo-shadow-41e315a7c.csv).
 Use `--shadow` in both commands above with fresh output paths.
+
+## Ordinary array induction
+
+The AI-run comparison at `52f347b9c` used the unchanged Fannkuch source
+on macOS ARM64 with Apple Clang 21. Each arm occupied every launch
+position twice in eight balanced blocks. Median elapsed milliseconds for
+fresh processes at size 10:
+
+| Native | WPO | WPO with array induction | C |
+|---:|---:|---:|---:|
+| 594.473 | 607.278 | 570.702 | 162.156 |
+
+`BENDER_WPO_ARRAY_INDUCTION=1` reduced WPO time by 6.0% and won all
+eight pairs against each Bender control. It still took 3.52 times as
+long as C. The switch remains off by default. All Bender arms included
+the same correction to floating-point status on speculative range checks.
+This comparison does not measure the cost of that correction.
+
+The separate size-7 probe recorded **213,007 completed accesses** at
+22 emitted sites. Its generated C matched the timed induction build
+byte for byte. In `otool -tvV`, the 18 `_nxls_nx_` loop bodies together
+grew from 9,740 to 9,789 instructions. The `count-flips` loop at PC 10
+shrank from 720 to 607, while the loop at PC 14 grew from 465 to 524.
+The corresponding Native and ordinary WPO disassembly matched, so the
+gap between those control timings cannot be attributed to those loops.
+
+[Download all 32 launches](../bench/results/wpo-array-52f347b9c.csv).
+From a clean checkout on Apple Silicon, choose fresh output paths:
+
+```sh
+python3 -B test/wpo-spec-clean.py --array-induction --measure --out ../array-run
+python3 -B bench/wpo_spec_report.py --array-induction ../array-run ../array.csv
+```
+
+## Speculative integer checks
+
+An AI-run comparison at `b55be46cc` isolated the cost of preserving
+floating-point exception flags. Converting a fractional loop bound such
+as 2.5 to an integer can set `FE_INEXACT` even if the loop body never
+runs. The corrected guard checks the binary64 bits before conversion.
+The earlier implementation is a diagnostic control only.
+
+| Workload | Guard sites | Earlier (ms) | Corrected (ms) | Change | Corrected wins |
+|---|---:|---:|---:|---:|---:|
+| Fannkuch 10 | 8 | 629.565 | 633.774 | +0.67% | 4/12 |
+| N-body 5,000,000 | 20 | 725.142 | 750.088 | +3.44% | 1/12 |
+
+These are medians from 12 alternating pairs of fresh macOS ARM64
+processes per workload. Both WPO builds used the same runtime with
+array induction, PGO and JIT disabled. Generated C differed only in
+the guard and its helper. Both builds matched the expected output on
+the small input with and without forced fallback and on every timed
+launch. Site counts describe emitted code; they do not count executions.
+[Download all 48 timings](../bench/results/wpo-range-b55be46cc.csv).
+
+At `0b9dbc13b`, a second AI-run comparison used the corrected guard
+on both sides and changed only the binary64 helper. Replacing the mask
+with one shift changed Fannkuch from **630.338 to 629.676 ms** (5/12
+wins) and N-body from **751.753 to 750.562 ms** (9/12). The ARM64 loop
+bodies totaled 9,740 versus 9,748 instructions on Fannkuch and 24,796
+versus 24,756 on N-body. Both median differences were below 0.2%.
+The shift keeps the zero test in integer registers; the timings do
+not establish a meaningful recovery of the earlier cost.
+[Download the 48 mask and shift timings](../bench/results/wpo-range-shift-0b9dbc13b.csv).
+
+## Decoding integer bounds
+
+At `6649c8d50`, two AI-run comparisons each changed one kind of guard.
+The first replaced a floating-point prefix check that could signal on
+an unread NaN. The second used the corrected prefix in both builds and
+enabled `BENDER_WPO_RANGE_DECODE=1` in one. That experiment decodes
+integer bounds from binary64 bits and retains the original double for
+recovery. The corrected prefix is the default. Decoding remains opt-in.
+
+| Change | Workload | Sites | Before (ms) | After (ms) | Change in median | Wins |
+|---|---|---:|---:|---:|---:|---:|
+| Prefix | N-body 5,000,000 | 14 | 718.485 | 711.364 | −0.99% | 9/12 |
+| Prefix | Fannkuch 10 | 0 | unscored | unscored | — | — |
+| Decode | N-body 5,000,000 | 20 | 709.662 | 686.547 | −3.26% | 11/12 |
+| Decode | Fannkuch 10 | 8 | 598.586 | 591.896 | −1.12% | 11/12 |
+
+Each scored row uses 12 alternating pairs of fresh macOS ARM64
+processes. These are separate runs; the percentage differences cannot
+be added. All builds matched the reference output, including forced
+fallback on the small input. JIT, PGO and ordinary array induction were
+off. Separate probes verified the changed loops at both sizes. For
+example, only one of the two N-body strips with prefix guards executed
+the unchecked reads: 180,000 at size 1,000 and 899,999,946 at size
+5,000,000 in each build. The second strip had zero activations.
+
+Across 22 linked N-body strip bodies the prefix fix removed 70 `fcmp`
+instructions. Direct decoding then reduced static `fcvtzs` conversions
+from 50 to 30. Fannkuch's 18 strip bodies grew from 9,748 to 9,766
+instructions with decoding. These counts describe the compiled code.
+The timing panel and application scores are unchanged.
+
+[Prefix timings](../bench/results/wpo-range-prefix-6649c8d50.csv) ·
+[Decoder timings](../bench/results/wpo-range-decode-6649c8d50.csv) ·
+[Rerun and verify](internals/wpo-build-profiles.md#everyday-commands)
+
+## Reusing ordinary array reads
+
+At `51eb08990`, the AI-authored `BENDER_WPO_ARRAY_REUSE=1` experiment
+slowed canonical N-body by **7.54%** against WPO with the switch off.
+It lost all eight pairs and remains off by default. Whole-process medians
+for five million steps on macOS ARM64 were **775.916 ms** for Native,
+**707.373 ms** for WPO off, **760.716 ms** for WPO on and **233.413 ms**
+for C. All four matched the reference output at both sizes.
+
+The separate probe reused 40,000 reads at 1,000 steps and 199,999,996
+at five million. Its generated executor C matched the timed build.
+The linked `nxls_nx_3_2` loop grew from 911 to 972 ARM64 instructions,
+including an increase from 144 to 178 instructions addressing memory
+through `sp`. These are static counts. They suggest investigating the
+cost of keeping values live across stores and checking for overlap.
+
+[Download all 32 launches](../bench/results/wpo-array-reuse-51eb08990.csv) ·
+[Rerun and verify](internals/wpo-build-profiles.md#everyday-commands)
+
+### Checking array overlap at loop entry
+
+The AI-run follow-up at `abf6919b6` checked each pair of backing ranges
+once at loop entry. At five million N-body steps, entry checks beat
+per-read checks in seven of eight blocks, cutting median time by 3.58%.
+Ordinary WPO still won all eight comparisons against entry checks.
+
+| WPO | Per-read checks | Entry checks | C |
+|---:|---:|---:|---:|
+| 709.486 ms | 768.528 ms | 741.000 ms | 238.095 ms |
+
+Both variants reused 40,000 reads at 1,000 steps and 199,999,996 at
+five million. The generated C matched between timed and probe builds.
+The linked ARM64 loop shrank from 972 to 931 instructions, including
+178 to 153 instructions addressing memory through `sp`. Ordinary WPO
+used 911 and 144 respectively. Entry checks remain opt-in because
+they still cost 4.44% against ordinary WPO.
+
+[Download all 32 launches](../bench/results/wpo-array-entry-abf6919b6.csv) ·
+[Rerun and verify](internals/wpo-build-profiles.md#checking-array-overlap-at-loop-entry)
 
 ## Reusing checks and vector reads
 
@@ -800,6 +991,202 @@ counts. This small test does not establish an application speedup.
 The probe totals repeat across rows. The [rerun instructions](internals/wpo-spec-progress.md#scalar-fields-at-branch-joins)
 include the offline checks. The experiment stays off by default.
 
+## Length of a local pair
+
+The AI-run comparison at `68b813208` timed 100,000 iterations on macOS
+ARM64. Each iteration called three functions: return a pair's length,
+observe its length and return the second field, then add the length to
+the first field. Every timed batch followed an identical warmup and
+returned `14900550000`. Compilation and startup were outside the timer.
+
+| Native | WPO | WPO with pair counts | C | SBCL | Chez |
+|---:|---:|---:|---:|---:|---:|
+| 21.8095 ms | 21.879 ms | 14.487 ms | 0.2055 ms | 0.540 ms | 1.220 ms |
+
+Skipping the tuple allocation cut median WPO time by **33.8%**. It
+won all 12 balanced blocks against each Bender control and lost all 12
+against each peer. The leaf threshold was zero in every Bender build.
+The experiment stays opt-in and separate from application scores.
+
+Apple Clang emitted 134, 134 and 144 ARM64 instructions in the three
+guarded helpers. The corresponding C functions used 2, 1 and 2. The C
+peer uses fixed-width integers and needs no managed entry or recovery
+checks. A separate instrumented run counted 600,000 private-stack hits
+across warmup and measurement, zero misses, zero shared-stack entries
+and 2,800,000 retired bytecode operations. The VM handled each return.
+
+[Download all 72 timings](../bench/results/wpo-pair-count-68b813208.csv) ·
+[Guards and GC limitations](internals/wpo-spec-progress.md#length-of-a-local-pair) ·
+[Rerun and verify](internals/wpo-build-profiles.md#everyday-commands)
+
+## Length after a branch
+
+At `5dc736a4a`, an AI-run macOS ARM64 comparison alternated the field
+order of a local pair before reading its length or fields. Each batch
+called three functions 100,000 times each after an identical warmup.
+Each program checked both branches separately because either order
+gives the same batch checksum, `14900550000`.
+
+| Native | WPO | WPO with joined pairs | C | SBCL | Chez |
+|---:|---:|---:|---:|---:|---:|
+| 23.0465 ms | 23.355 ms | 14.0805 ms | 0.2055 ms | 1.454 ms | 1.5285 ms |
+
+Eliminating the pair cut median WPO time by **39.7%**. It won all 12
+paired comparisons against both Bender controls and lost all 12 against
+each peer. The three linked helpers contained 174, 179 and 182 ARM64
+instructions. A separate census confirmed 600,000 private-stack hits,
+zero misses, no shared-stack entries and 4,300,000 retired operations
+with the expected counts at every bytecode position. This experiment
+remains opt-in and separate from application scores.
+
+[Download all 72 timings](../bench/results/wpo-join-length-5dc736a4a.csv) ·
+[Rerun and verify](internals/wpo-spec-progress.md)
+
+## Calling array length helpers
+
+At `dbb090196`, the AI-run macOS ARM64 benchmark alternated arrays of
+length 3 and 5 and used a second array of length 7. Each of 100,000
+iterations called three helpers: read one count, scale a count with
+numeric arguments, and combine two counts. All six programs checked
+the result `2490225000` after the same warmup. The Bender builds kept
+the caller boxed and disabled competing loop and private-call paths.
+
+| Native | WPO | WPO with length helpers | C | SBCL | Chez |
+|---:|---:|---:|---:|---:|---:|
+| 14.404 ms | 14.3135 ms | 7.8605 ms | 0.200 ms | 1.844 ms | 0.9835 ms |
+
+The guarded calls reduced median WPO time by **45.1%**, winning all 12
+blocks against both Bender controls and losing all 12 against each peer.
+The three linked helpers contained 3, 47 and 22 ARM64 instructions,
+excluding caller guards. A separate probe compiled from the same C
+recorded all 600,000 calls across warmup and measurement, with zero
+hits in the controls.
+
+This measures the straight-line implementation before the later
+floating-point guard correction. At `8d30927d5`, a separate emission
+check found **zero eligible sites** across nine Game programs and five
+extended programs, even with branch support enabled. Each program's
+generated executor C was byte-identical across the three configurations.
+No application speedup is attributed to these helpers.
+
+[Download all 72 timings](../bench/results/wpo-array-length-dbb090196.csv) ·
+[Rerun and verify](internals/wpo-build-profiles.md#wpo-controls-for-compiler-engineers)
+
+## Ordinary array WPO
+
+The AI-run comparisons at `ebf80055b` used Apple Clang 21 on macOS ARM64
+and include the linked-runtime barrier fix. The transfer, write and
+read-only loop passes are opt-in. Each comparison has its own WPO
+control and uses separate binaries for timing and execution counts.
+
+### Counted transfers and guarded writes in Fannkuch
+
+Both panels used the unchanged ordinary-array Benchmarks Game program
+and its C port. Each panel had eight balanced blocks at sizes 7 and 10
+and checked all 64 launches against the reference stdout. Times are
+whole-process wall-clock medians in milliseconds, including startup.
+Native is AOT with WPO disabled. The write panel's WPO baseline already
+enables the leaf, CFG and read-only loop prerequisites. The transfer
+panel toggles only counted transfers; neither panel combines the two
+optimizations. JIT and automatic profiling were disabled.
+
+| Panel | Size | Native | WPO | WPO with pass | C | Wins vs. WPO |
+|---|---:|---:|---:|---:|---:|---:|
+| Counted transfer | 7 | 8.813 | 9.286 | 8.935 | 3.378 | 5/8 |
+| Counted transfer | 10 | 611.072 | 608.637 | 600.348 | 164.123 | 7/8 |
+| Guarded write | 7 | 10.060 | 10.694 | 10.503 | 3.840 | 4/8 |
+| Guarded write | 10 | 611.657 | 612.818 | 719.684 | 166.440 | 0/8 |
+
+The size-10 transfer median improved **1.36%** relative to its WPO
+control. Guarded writes regressed **17.44%**, even though the instrumented
+helper committed on nearly every call. C was faster in both panels at
+both sizes. The first timed launch of each binary used size 7; those
+launches took 440.041–489.472 ms for Bender and 127.222 ms for C in the
+transfer panel, and 443.816–452.604 ms for Bender and 128.049 ms for C in
+the write panel. All first launches are included in the medians.
+
+Both passes emitted one site. In separate probe builds, the transfer
+site copied 35,280 and 36,288,000 elements at sizes 7 and 10 respectively.
+The write helper committed 5,040 and 3,628,791 calls; at size 10 there
+were 3,628,800 permutations. Neither WPO control recorded a hit for its
+respective pass. Copied elements and committed calls count different
+events. On linked ARM64, the complete `count-flips` executor grew from
+2,634 to 2,912 static instructions with transfers enabled. The guarded
+write helper contained 371 instructions, excluding its caller guards.
+These sizes do not measure instructions executed per launch.
+
+[Download all 64 transfer timings](../bench/results/wpo-array-transfer-ebf80055b.csv) ·
+[Download all 64 write timings](../bench/results/wpo-array-write-ebf80055b.csv)
+
+### Read-only array length loops
+
+In the AI-authored control, 100,000 iterations each call an array sum,
+dot product and scaled sum. The input alternates between arrays of
+length 3 and 5. Each timed batch followed an identical in-process
+warmup and checked the result `5000000`. The WPO control enables the
+leaf and CFG paths; the experimental arm adds cyclic storage for
+read-only loops. The caller stays boxed and competing native loop
+and private-call paths are disabled.
+
+| Native | WPO | WPO with read-only loops | C | SBCL | Chez |
+|---:|---:|---:|---:|---:|---:|
+| 20.361 ms | 20.3235 ms | 9.8025 ms | 0.9165 ms | 1.743 ms | 2.228 ms |
+
+The read-only path cut median WPO time by **51.8%**, winning all 12
+paired blocks against both Bender controls and losing all 12 against
+each peer. The three linked helpers contained 72, 109 and 86 ARM64
+instructions, excluding caller guards; the corresponding C functions
+contained 40, 51 and 46. Separate probes confirmed all 600,000 intended
+calls across warmup and measurement in the loop-enabled image and zero
+in the Bender controls.
+
+[Download all 72 loop timings](../bench/results/wpo-loop-length-ebf80055b.csv)
+
+### Application coverage
+
+A separate emission census covered nine Benchmarks Game and five
+extended programs, with four positive fixtures. With writes disabled
+it found zero leaf, branch or read-only loop sites. With writes enabled
+it found one application site, the Fannkuch `count-flips` call, and the
+other 13 programs emitted byte-identical executor C across all five
+configurations. The census only generated code; the probe runs above
+establish execution for Fannkuch and for the loop control. The loop
+control does not establish an application speedup.
+
+[Limits, archived evidence and rerun steps](internals/wpo-spec-progress.md#ordinary-array-wpo-evidence-at-ebf80055b)
+
+### Checked integer array writes
+
+At `1dc1ecfe4`, the AI-run follow-up measured the same Fannkuch program
+with checked signed 32-bit storage. Each of eight balanced blocks ran
+four separate binaries. The WPO controls shared the same prerequisites.
+Times are whole-process medians in milliseconds on macOS ARM64.
+
+| Size | WPO | Binary64 writes | Checked int32 writes | C | int32 wins vs. WPO | int32 wins vs. binary64 |
+|---|---:|---:|---:|---:|---:|---:|
+| 7 | 11.590 | 11.660 | 12.034 | 5.280 | 4/8 | 3/8 |
+| 10 | 621.830 | 728.667 | 535.759 | 171.141 | 7/8 | 7/8 |
+
+At size 10 the integer variant took **13.84% less time than WPO** and
+26.47% less than binary64 writes. It still took 3.13 times as long as C.
+The integer helper contained 285 linked ARM64 instructions compared with
+371 for binary64. Both versions had 3,561 instructions in the boxed
+caller. Separate probes recorded 5,040 and 3,628,791 committed writes
+in each enabled variant. Only the integer variant reported integer
+commits. All 64 timings remain in the export, including a 1,987.069 ms
+integer launch in block 6 at size 10. The other seven integer launches
+at that size took 528.53–540.37 ms. At size 7 the integer median was
+3.83% slower than WPO. The first launches and later outliers make
+the small-input comparison particularly sensitive to host load.
+
+This AI-authored optimization remains off by default. ARM64 checks
+passed on the measured revision. Its translated x86-64 test failed
+an FP-status assertion after replay of a subnormal value in the VM.
+The timing run does not establish cross-platform qualification.
+
+[Download all 64 timings](../bench/results/wpo-array-i32-1dc1ecfe4.csv) ·
+[Controls and verification commands](internals/wpo-build-profiles.md#wpo-controls-for-compiler-engineers)
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**
@@ -1019,6 +1406,26 @@ their original measurement conditions.
 
 ### Stage 1 physical loops
 
+The AI-run [SysV x86-64 comparison](../bench/results/wpo-sysv-rosetta-55c5409df.csv)
+at `55c5409df` ran under **Rosetta on Apple Silicon**. The results below
+describe translated execution only. Each row shows median milliseconds
+for 64 warm calls with inputs 20,000 down to 19,937. Columns follow
+order IDs 0–3; each appeared three times in each position over 12 blocks.
+
+| Kernel | Existing native tier | Trained machine C | Static SysV | Trained SysV |
+|---|---:|---:|---:|---:|
+| Reduction | 6.4185 | 9.4225 | 22.7800 | 23.0165 |
+| Midpoint integration | 10.0820 | 12.8035 | 24.3105 | 24.3345 |
+| Swap | 5.6820 | 9.4460 | 22.7085 | 22.7300 |
+
+All 9,216 timed calls hit their native entries with zero misses. Results
+matched the VM. Training used 500, 1,500 and 3,000. Both SysV builds
+spilled three values in reduction and midpoint and four in swap. Each
+lost all 36 pairs against the existing native tier. The switch stays
+off pending native x86-64 measurements. To repeat with Apple Clang and
+Rosetta, run `make clean` then
+`make NATIVE_EXECUTORS=1 bench-wpo-physical-rosetta`.
+
 The AI-run [machine C poll comparison](../bench/results/wpo-c-polls-e7521352a.csv)
 at `e7521352a` measured how much time the portable backend spends
 calling back into the runtime. Direct reads of the VM's interrupt
@@ -1220,6 +1627,45 @@ canonical applications at check size with `BENDER_WPO_AOT_MACHINE=1`.
 The canonical workloads and scores are unchanged; the results do not
 support enabling the loop machine by default.
 [Download all AOT loop samples, load, probes and build hashes](../bench/results/wpo-aot-loops-561871994.json).
+
+#### Unboxed Booleans in portable machine C
+
+The AI-run Apple Silicon comparison at `038e5765a` tested
+`BENDER_WPO_MACHINE_PREDICATES=1`. With the closure already available,
+one million calls passing a Boolean to a private child took **9.775 CPU ms**
+boxed and **8.646 CPU ms** unboxed. The unboxed version won 12/12 alternating
+rounds. That test excludes closure construction and VM dispatch.
+[Download all 24 CPU samples](../bench/results/wpo-predicate-calls-038e5765a.csv).
+
+For the three linked loops above, the runner used the same input sizes
+and 18 balanced blocks with nine arms. These are medians in milliseconds
+per 512-call batch. Each machine probe recorded 576 hits per kernel
+and zero misses. Each trained image had five weighted sites per kernel.
+Those are build counts; the hit counts refer to machine entry.
+
+| Kernel | Native | WPO | Boxed | Unboxed | Trained boxed | Trained unboxed | C | SBCL | Chez |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Reduction | 9.4535 | 9.4450 | 10.1755 | 10.2345 | 10.2375 | 10.2925 | 9.4090 | 9.4050 | 38.1790 |
+| Midpoint | 9.4625 | 9.4650 | 27.5505 | 27.4360 | 27.3825 | 27.5295 | 11.4565 | 12.4700 | 17.9480 |
+| Swap | 9.4145 | 9.4340 | 9.5595 | 9.5150 | 9.4970 | 9.5550 | 9.4070 | 9.3755 | 9.3250 |
+
+`otool -tvV` showed identical ARM64 instructions for each matched pair
+of `_machine_fn_1`, `_machine_fn_2` and `_machine_fn_3` bodies (43, 98
+and 42 instructions). This held with and without training. Unboxing won
+10/18, 13/18 and 10/18 static pairs and 7/18, 6/18 and 5/18 trained
+pairs in table order. Neither unboxed version beat ordinary WPO in any
+reduction or midpoint block. The pass remains opt-in.
+[Download all 486 linked samples](../bench/results/wpo-predicates-038e5765a.csv).
+
+Reproduce on a Clang host with Python 3, SBCL and Chez Scheme:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-machine-predicates ARGS="250000 12"
+make NATIVE_EXECUTORS=1 bench-wpo-aot-loops ARGS="--predicates --out ../predicate-loops"
+python3 -B bench/wpo_predicate_report.py ../predicate-loops/results.json ../predicate-loops.csv
+```
 
 #### Physical AArch64 and NaN chaining follow-up
 
@@ -1430,6 +1876,35 @@ SBCL and Chez Scheme. Use fresh output directories:
 make NATIVE_EXECUTORS=1 bench-wpo-aot-loops ARGS="--out build/aot-loops"
 make NATIVE_EXECUTORS=1 bench-wpo-feedback ARGS="--out build/held-out"
 ```
+
+### Rechecking the 28-workload Native and WPO comparison
+
+Use a clean checkout on macOS ARM64 with Apple Clang and Python 3,
+and a fresh output directory outside the checkout. Run each command
+after the previous one finishes:
+
+```sh
+out=$(mktemp -d ../wpo-panel.XXXXXXXX)
+out=$(cd "$out" && pwd)
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+common="--no-build-bender --blocks 5 --jobs 1"
+make -s NATIVE_EXECUTORS=1 bench ARGS="$common --suites eight-row --out $out/micro-off --arms bender-aot-native,c"
+make -s NATIVE_EXECUTORS=1 bench ARGS="$common --suites eight-row --out $out/micro-on --arms bender-aot-native --wpo"
+make -s NATIVE_EXECUTORS=1 bench ARGS="$common --suites extended,game --out $out/panel-off --arms bender-aot-native,c"
+make -s NATIVE_EXECUTORS=1 bench ARGS="$common --suites extended,game --out $out/panel-on --arms bender-aot-native --wpo"
+python3 -B bench/wpo_panel.py "$out" "$out/comparison.csv"
+```
+
+The AI-authored reducer checks the four configurations and recomputes
+the accepted timings from `panel/results.json` and `game/results.json`.
+It compares five-sample medians by suite and workload. For Game it
+keeps the first attempt of each block, including load warnings, and
+checks that both modes used the same output oracle. Missing timings
+stay unscored. The reported ratio is the geometric mean of matched
+elapsed-time ratios. These sequential runs can include host drift.
+They do not count paired wins or establish which passes executed.
+The historical 35-row target has different coverage.
 
 ### Serial panel at 31b2bb9d1
 

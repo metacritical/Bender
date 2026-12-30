@@ -12,7 +12,8 @@ prefix="$root/prefix"
 ${MAKE:-make} install PREFIX="$prefix" LDCONFIG= > "$root/install.log" 2>&1 || {
     cat "$root/install.log" >&2; echo "make install failed" >&2; exit 1; }
 tools="$prefix/lib/bender/tools"
-printf '%s\n' '(defn square [x] (* x x)) (error (square 7))' > "$root/wpo.ben"
+test -s "$tools/wpo/stack-heights.ben"
+printf '%s\n' '(defn square [x] (* x x)) (defn size-of [items] (length items)) (error (square (size-of "example")))' > "$root/wpo.ben"
 "$prefix/bin/bender" "$tools/wpo/driver.ben" "$root/wpo.ben" > "$root/wpo.out"
 grep -q '^path=root/0 .* reads=[1-9]' "$root/wpo.out"
 ./build/bender tools/wpo/driver.ben "$root/wpo.ben" > "$root/wpo.repo"
@@ -20,6 +21,7 @@ cmp "$root/wpo.repo" "$root/wpo.out"
 BENDER_WPO_NOTES=1 "$prefix/bin/bender" "$tools/callgraph.ben" "$root/wpo.ben" \
     > "$root/notes.stdout" 2> "$root/notes.stderr"
 grep -q '^wpo-note .*function="square" .*pc=0 .*kind=numeric-operands ' "$root/notes.stderr"
+grep -q '^wpo-note .*function="size-of" .*pc=0 .*kind=length-receiver .*argument "items"' "$root/notes.stderr"
 # Every relative module a tool imports (including ./wpo/cfg) -- including the
 # tools/callgraph-*.ben phase modules callgraph.ben imports -- and the
 # template callgraph slurps from its own directory, must be installed with it.
@@ -134,13 +136,78 @@ case "$(uname -s):$(uname -m)" in
         test -s "$tools/wpo/early-call-representation.ben"
         test -s "$tools/wpo/early-call-tokens.ben"
         test -s "$tools/wpo/early-machine-chain.ben"
+        test -s "$tools/wpo/early-machine-predicates.ben"
         test -s "$tools/wpo/early-machine-chain-vm.ben"
         test -s "$tools/wpo/aot-join-frame.ben"
+        test -s "$tools/wpo/early-pair-count.ben"
+        test -s "$tools/wpo/aot-pair-count.ben"
         test -s "$tools/wpo/loop-array-indices.ben"
+        test -s "$tools/loop-executor-jit-copy.ben"
+        test -s "$tools/native-loop-strip-array-reuse.ben"
         # Emit and link with only the installed modules, public headers
         # and static runtime. This catches accidental private includes.
         mkdir chain-test
         ln -s "$tools" tools
+        cp "$here/test/fixtures/wpo-array-reuse.ben" array-reuse.ben
+        for mode in wpo no-wpo; do
+            BENDER_WPO_ARRAY_REUSE=1 BENDER_WPO_ARRAY_REUSE_ENTRY=1 \
+                "$prefix/bin/bender" build array-reuse.ben "--$mode" \
+                --no-pgo --no-jit --no-incremental -o "array-$mode" >"array-$mode.log" 2>&1 ||
+                { cat "array-$mode.log" >&2; exit 1; }
+            "./array-$mode" disjoint >"array-$mode.out"
+        done
+        grep -Fq '/* array read reuse */' array-wpo-native/native.c
+        grep -Fq '/* array reuse entry guard */' array-wpo-native/native.c
+        test -s array-no-wpo-native/native.c
+        if grep -Fq '/* array read reuse */' array-no-wpo-native/native.c; then exit 1; fi
+        cmp array-wpo.out array-no-wpo.out
+        cp "$here/test/fixtures/wpo-unboxed-length.ben" length.ben
+        for mode in wpo no-wpo; do
+            BENDER_WPO_UNBOXED=1 BENDER_WPO_UNBOXED_LENGTH=1 \
+                BENDER_NATIVE_S1A=0 BENDER_NATIVE_S4=0 BENDER_NATIVE_LOOP_STRIP=0 \
+                BENDER_NATIVE_SCALAR_STRIPS=0 BENDER_NATIVE_PRIVATE_CALLS=0 \
+                "$prefix/bin/bender" build length.ben "--$mode" \
+                --no-pgo --no-jit --no-incremental -o "length-$mode" >"length-$mode.log" 2>&1 ||
+                { cat "length-$mode.log" >&2; exit 1; }
+            "./length-$mode" scaled >"length-$mode.out"
+        done
+        grep -Fq '/* WPO guarded array length call */' length-wpo-native/native.c
+        test -s length-no-wpo-native/native.c
+        if grep -Fq '/* WPO guarded array length call */' length-no-wpo-native/native.c; then exit 1; fi
+        cmp length-wpo.out length-no-wpo.out
+        cat > pair-count.ben <<'EOF'
+(defn count-two [x y] (length [x y]))
+(print (count-two 11 23))
+EOF
+        BENDER_EXECUTOR_LEAF_MIN_CALLS=0 BENDER_WPO_AOT_MACHINE=1 BENDER_WPO_PAIR_COUNT=1 \
+            "$prefix/bin/bender" build pair-count.ben --wpo --no-pgo --no-jit --no-incremental \
+            -o pair-on >pair-on.log 2>&1 || { cat pair-on.log >&2; exit 1; }
+        grep -Eq '^wpo-machine-pair-count [0-9]+ count-two return=3 length=2$' pair-on.log
+        test "$(./pair-on)" = 2
+        BENDER_WPO_PAIR_COUNT=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/jit-executor-unit :as unit :exit true)
+          (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))'
+        BENDER_WPO_ARRAY_TRANSFER=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/loop-executor :as lx :exit true)
+          (import ./tools/jit-executor-unit :as unit :exit true)
+          (def d (disasm (fn [src dst]
+            (def n (length dst)) (for i 0 n (put dst i (src i))) dst)))
+          (assert (string/find "/* WPO array transfer */" (lx/emit 7 d)))
+          (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))'
+        BENDER_WPO_JIT_COPY=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/loop-executor :as lx :exit true)
+          (def d (disasm (fn [src dst]
+            (def n (length dst)) (for i 0 n (put dst i (src i))) dst)))
+          (assert (string/find "bender_native_jit_copy(f,d,s,2)" (lx/emit 7 d)))'
+        if grep -q '^#define BENDER_JIT_LOOP_PROBE 1' "$prefix/lib/bender/build/bender.h"; then
+            cp "$here/test/fixtures/wpo-jit-copy.ben" copy.ben
+            BENDER_WPO_JIT_COPY=1 "$prefix/bin/bender" build copy.ben --production \
+                --no-pgo --no-incremental -o copy >copy.log 2>&1 || { cat copy.log >&2; exit 1; }
+            grep -q '^wpo-jit-copy ' copy.log
+            BENDER_NO_PROFILE=1 BENDER_JIT_LOOPS=1 BENDER_JIT_ARRAY_COPY=1 \
+                BENDER_JIT_REPORT=1 ./copy warm >copy.out 2>copy.report
+            grep -Eq '^direct-linked-copy: entries=[1-9][0-9]* iterations=[1-9][0-9]*$' copy.report
+        fi
         cp "$here/test/wpo-pair-join-machine.ben" chain-test/join.ben
         "$prefix/bin/bender" --no-jit -e '(import ./chain-test/join :as j :exit true) (j/emit) nil'
         BENDER_WPO_PAIR_JOINS=1 "$prefix/bin/bender" --no-jit -e '
@@ -149,6 +216,70 @@ case "$(uname -s):$(uname -m)" in
             "(fn [flag x y] (def p (if flag [(+ x 1) (* y 2)] [(- x 1) (* y 3)])) (- (get p 0) (get p 1)))"
             [] []))
           (assert (= :machine-c (get-in artifact [:guards :pair-joins :backend])) (artifact :reason))'
+        BENDER_WPO_PAIR_JOINS=1 BENDER_WPO_JOIN_LENGTH=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/wpo/early-plan :as plan :exit true)
+          (def artifact (plan/build
+            "(fn [flag x y] (def p (if flag [x y] [y x])) (+ (get p 0) (length p)))" [] []))
+          (assert (= :machine-c (get-in artifact [:guards :pair-joins :backend])) (artifact :reason))
+          (assert (= 1 (length (get-in artifact [:recovery 0 :lengths]))))'
+        BENDER_WPO_UNBOXED_LENGTH=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/native-unboxed-length :as leaf :exit true)
+          (import ./tools/jit-executor-unit :as unit :exit true)
+          (assert (= [:array :number] ((leaf/verify (disasm (fn [a x] (+ x (length a))))) :guards)))
+          (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))'
+        BENDER_WPO_UNBOXED_LENGTH_CFG=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/native-unboxed-length :as leaf :exit true)
+          (import ./tools/jit-executor-unit :as unit :exit true)
+          (def d (disasm (fn [flag a b] (length (if flag a b)))))
+          (def plan ((leaf/candidate d) :length-plan))
+          (assert (plan :cfg))
+          (assert (= [:any :array :array] (plan :guards)))
+          (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))'
+        BENDER_WPO_UNBOXED_LENGTH_LOOP=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/jit-executor-unit :as unit :exit true)
+          (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))
+          (os/setenv "BENDER_WPO_UNBOXED_LENGTH_CFG" "1")
+          (import ./tools/native-unboxed-length :as leaf :exit true)
+          (def d (disasm (fn [a] (var s 0) (for i 0 (length a) (+= s (in a i))) s)))
+          (def body (leaf/candidate d))
+          (def plan (body :length-plan))
+          (assert (plan :loop))
+          (assert (= [:array] (plan :guards)))
+          (def code @"")
+          ((body :emit) (fn [& xs] (buffer/push-string code #@xs "\n")) "helper" plan)
+          (assert (string/find "if (!nx_ls_read(" code))'
+        BENDER_WPO_UNBOXED_LENGTH_I32=0 BENDER_WPO_UNBOXED_LENGTH_WRITE=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/jit-executor-unit :as unit :exit true)
+          (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))
+          (os/setenv "BENDER_WPO_UNBOXED_LENGTH_CFG" "1")
+          (os/setenv "BENDER_WPO_UNBOXED_LENGTH_LOOP" "1")
+          (import ./tools/native-unboxed-length :as leaf :exit true)
+          (def body (leaf/candidate (disasm (fn [a] (for i 0 (length a) (put a i i)) (length a)))))
+          (def plan (body :length-plan))
+          (assert (= 0 (plan :write-arg)))
+          (def code @"")
+          ((body :emit) (fn [& xs] (buffer/push-string code #@xs "\n")) "helper" plan)
+          (assert (string/find "nx_ls_publish(original->data," code))
+          (os/setenv "BENDER_WPO_UNBOXED_LENGTH_I32" "1")
+          (def signed (leaf/candidate (body :d)))
+          (assert (get-in signed [:length-plan :integer]))
+          ((signed :emit) (fn [& xs] (buffer/push-string code #@xs "\n"))
+                          "signed_helper" (signed :length-plan))
+          (assert (string/find "nx_i32_publish(original->data," code))'
+        BENDER_WPO_TEXT_LENGTH=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/wpo/early-plan :as plan :exit true)
+          (def artifact (plan/build "(fn [x] (+ x (length :abc)))" [] []))
+          (assert (= :machine-c (get-in artifact [:guards :text-length :backend])) (artifact :reason))'
+        BENDER_WPO_TEXT_LENGTH=1 BENDER_WPO_MACHINE_BRANCH_CALLS=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/wpo/early-plan :as plan :exit true)
+          (def artifact (plan/build `(fn [flag x y]
+            (let [a (fn [u v] (+ u (* v (length :abc))))
+                  b (fn [u v] (- u v))
+                  r (if flag (a x y) (b x y))] r))` [] []))
+          (assert (get-in artifact [:guards :branch-calls :selection :text-length]) (artifact :reason))'
+        BENDER_WPO_JOIN_LENGTH=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/jit-executor-unit :as unit :exit true)
+          (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))'
         cp "$here/test/wpo-chain-vm.ben" chain-test/emit.ben
         "$prefix/bin/bender" --no-jit chain-test/emit.ben chain.c > chain.flags
         cat > chain-main.c <<'EOF'

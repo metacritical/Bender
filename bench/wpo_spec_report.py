@@ -1,11 +1,15 @@
 """AI-authored export of a completed clean Spec run, with milliseconds and launch orders."""
 import argparse
 import csv
+import hashlib
 import json
 from pathlib import Path
 import re
 import statistics
 import sys
+
+import wpo_array_reuse_entry as entry
+import wpo_array_transfer as transfer
 
 
 def unique_object(pairs):
@@ -19,14 +23,24 @@ def unique_object(pairs):
 
 def export(directory, destination, storage=False, results=False, indices=False, variants=False,
            reuse=False, induction=False, nested=False, forward=False, shadow=False, names=False,
-           name_layouts=False):
+           name_layouts=False, array_induction=False, array_reuse=False, array_reuse_entry=False,
+           array_transfer=False):
+    if array_reuse_entry and any((storage, results, indices, variants, reuse, induction, nested,
+                                  forward, shadow, names, name_layouts, array_induction, array_reuse, array_transfer)):
+        raise ValueError("array reuse entry qualification requires a separate mode")
+    if array_transfer and any((storage, results, indices, variants, reuse, induction, nested,
+                               forward, shadow, names, name_layouts, array_induction, array_reuse)):
+        raise ValueError("array transfer qualification requires a separate mode")
+    array_mode = ("array-transfer" if array_transfer else "array-reuse-entry" if array_reuse_entry else
+                  "array-reuse" if array_reuse else "array-induction" if array_induction else None)
+
     def read(path):
         return json.loads((directory / path).read_text(),
-                          object_pairs_hook=unique_object if names or name_layouts else None)
+                          object_pairs_hook=unique_object if names or name_layouts or array_mode else None)
 
     build = read("forward.json" if forward else "build.json")
-    if names or name_layouts:
-        validate_names_build(build, name_layouts)
+    if names or name_layouts or array_mode:
+        validate_spec_build(build, name_layouts, array_mode)
     elif not build["revision"].startswith(build["compiler"].split("-")[-1]):
         raise ValueError("inconsistent compiler identity")
     revision = build["revision"]
@@ -40,7 +54,7 @@ def export(directory, destination, storage=False, results=False, indices=False, 
                 raise ValueError(f"median mismatch: {label}/{arm}")
         for block, samples in enumerate(blocks, start=1):
             for position, (arm, ms) in enumerate(samples.items(), start=1):
-                if not 0 < ms < float("inf"):
+                if type(ms) not in (int, float) or not 0 < ms < float("inf"):
                     raise ValueError("invalid timing")
                 rows.append([revision, label, n, block, position, arm, f"{ms:.6f}"])
         print(label, {arm: round(ms, 3) for arm, ms in medians.items()})
@@ -51,10 +65,18 @@ def export(directory, destination, storage=False, results=False, indices=False, 
         name_panels(build, read("layouts.json" if name_layouts else "names.json"), panel, name_layouts)
     elif results or variants:
         result_panels(build, read("results.json"), None if variants else read("forward.json"), panel)
-    elif storage or indices or reuse or induction or nested or shadow:
-        extra = ("NESTED_SHADOW" if shadow else "VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else
+    elif array_reuse_entry:
+        array_reuse_entry_panel(build, read("storage/results.json"), directory / "storage/nbody", panel)
+    elif array_transfer:
+        array_transfer_panels(build, read("storage/results.json"), directory / "storage/fannkuch", panel)
+    elif storage or indices or reuse or induction or nested or shadow or array_mode:
+        extra = (array_mode.upper().replace("-", "_") if array_mode else
+                 "NESTED_SHADOW" if shadow else "VECTOR_INDEX" if indices else "VECTOR_REUSE" if reuse else
                  "NESTED_INDUCTION" if nested else "INDUCTION" if induction else None)
-        storage_panels(build, read("storage/results.json"), panel, extra)
+        report = read("storage/results.json")
+        storage_panels(build, report, panel, extra)
+        if array_reuse:
+            verify_array_reuse(directory / "storage/nbody", report["workloads"]["nbody"])
     else:
         layout_panels(build, read("layout/results.json"), read("guard.json"), read("signed.json"), panel)
     with destination.open("x", newline="") as f:
@@ -93,15 +115,15 @@ def require_sha256(value, label):
         raise ValueError(f"invalid SHA-256: {label}")
 
 
-def validate_names_build(build, layouts=False):
+def validate_spec_build(build, layouts=False, array_mode=None):
     exact_keys(build, {"revision", "compiler", "sha256", "commands"}, "build.json")
     revision, compiler = build["revision"], build["compiler"]
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
-        raise ValueError("invalid named Spec revision")
+        raise ValueError("invalid Spec revision")
     if (not isinstance(compiler, str)
             or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?-[0-9a-f]{4,40}", compiler)
             or not revision.startswith(compiler.rsplit("-", 1)[1])):
-        raise ValueError("inconsistent named Spec compiler identity")
+        raise ValueError("inconsistent Spec compiler identity")
     hashes = build["sha256"]
     exact_keys(hashes, {"bender", "libbender.a", "bender.h"}, "build hashes")
     for name, digest in hashes.items():
@@ -110,8 +132,13 @@ def validate_names_build(build, layouts=False):
     prefix = ["make", "NATIVE_EXECUTORS=1"]
     measure = (["test-wpo-spec-names", 'ARGS=--layouts --measure "$$SPEC_RESULTS/layouts.json"']
                if layouts else ["bench-wpo-spec-names", 'ARGS="$$SPEC_RESULTS/names.json"'])
-    if commands != [prefix + ["clean"], prefix + ["-j6", "all"], prefix + measure]:
-        raise ValueError("invalid named Spec build commands")
+    expected = [prefix + ["clean"], prefix + ["-j6", "all"]]
+    if array_mode:
+        target = "array-reuse" if array_mode == "array-reuse-entry" else array_mode
+        expected.append(prefix + ["test-wpo-" + target])
+        measure = ["bench-wpo-storage", 'ARGS=--out "$$SPEC_RESULTS/storage" --' + array_mode]
+    if commands != [*expected, prefix + measure]:
+        raise ValueError("invalid Spec build commands")
 
 
 def validate_name_counts(name, counts):
@@ -259,20 +286,113 @@ def result_panels(build, returns, forward, panel):
     forward_panel(forward, panel)
 
 
-def storage_panels(build, report, panel, extra=None):
+def verify_array_reuse(work, data):
+    def checked(path, expected):
+        raw = path.read_bytes()
+        if path.is_symlink() or hashlib.sha256(raw).hexdigest() != expected:
+            raise ValueError(f"changed array reuse artifact: {path}")
+        return raw
+
+    for arm, info in data["builds"].items():
+        checked(work / arm, info["binary"])
+        if arm != "c":
+            code = checked(work / (arm + "-native/native.c"), info["native"])
+            if code.count(b"/* array read reuse */") != info["sites"]:
+                raise ValueError("array reuse sites differ from generated code")
+    exact_keys(data["probe_logs"], {str(data["small"]), str(data["large"])}, "probe logs")
+    for n, count in ((data["small"], data["events"]), (data["large"], data["large_events"])):
+        log = checked(work / f"reuse-{n}.log", data["probe_logs"][str(n)])
+        rows = re.findall(rb"^array-reuse: reused=(\d+)$", log, re.M)
+        if (type(count) is not int or count <= 0 or count != sum(map(int, rows))
+                or len(rows) != log.count(b"array-reuse:")):
+            raise ValueError(f"unverified reuse at N={n}")
+
+
+def check_storage_compiler(build, report):
     if (report["revision"] != build["revision"] or report["compiler"] != build["compiler"]
             or report["sha256"] != build["sha256"]["bender"]):
         raise ValueError("storage run used a different compiler")
+
+
+def array_reuse_entry_panel(build, report, work, panel):
+    exact_keys(report, {"revision", "platform", "compiler", "sha256", "cc", "workloads"}, "storage report")
+    check_storage_compiler(build, report)
+    exact_keys(report["workloads"], {"nbody"}, "array reuse entry workloads")
+    data = report["workloads"]["nbody"]
+    exact_keys(data, {"small", "large", "builds", "checks", "probe", "events", "blocks_ms",
+                      "median_ms", "wins", "outputs", "probe_logs"}, "array reuse entry report")
+    entry.verify_artifacts(work, data)
+    blocks = data["blocks_ms"]
+    if not isinstance(blocks, list) or len(blocks) != 8 or type(data["wins"]) is not int:
+        raise ValueError("invalid array reuse entry timings")
+    for timings in [data["median_ms"], *blocks]:
+        exact_keys(timings, set(entry.ARMS), "array reuse entry timing arms")
+        if any(type(ms) not in (int, float) or not 0 < ms <= sys.float_info.max for ms in timings.values()):
+            raise ValueError("invalid array reuse entry timing")
+    storage_panel(data, entry.ARMS, "array-reuse-entry-nbody", panel)
+    print("array-reuse-entry-nbody completed reuses", data["events"])
+
+
+def array_transfer_panels(build, report, work, panel):
+    exact_keys(report, {"revision", "platform", "compiler", "sha256", "cc", "workloads",
+                        "build_inputs", "bender_path", "cc_path"}, "array transfer storage report")
+    check_storage_compiler(build, report)
+    if (report["build_inputs"] != build["sha256"]
+            or any(not isinstance(report[key], str) or not report[key].strip() for key in ("cc", "platform"))):
+        raise ValueError("inconsistent array transfer build evidence")
+    exact_keys(report["workloads"], {"fannkuch"}, "array transfer workloads")
+    data = report["workloads"]["fannkuch"]
+    transfer.verify_artifacts(work, data, report["bender_path"], report["cc_path"])
+    label = "array-transfer-fannkuch"
+    for n in transfer.SIZES:
+        panel(label, n, transfer.panel_blocks(data["blocks"], n), data["median_ms"][str(n)], 8)
+    print(label, "copied elements", [(r["arm"], r["n"], r["copied"]) for r in data["probes"]])
+
+
+def storage_panels(build, report, panel, extra=None):
+    check_storage_compiler(build, report)
     experiments = (("fannkuch", "S32_FLOW"), ("nbody", "F64_FLOW"), ("k-nucleotide", "TABLE_REUSE"))
     if extra:
-        experiments = (("fannkuch" if extra in ("INDUCTION", "NESTED_INDUCTION", "NESTED_SHADOW") else "nbody", extra),)
+        experiments = (("fannkuch" if extra in ("INDUCTION", "NESTED_INDUCTION", "NESTED_SHADOW", "ARRAY_INDUCTION") else "nbody", extra),)
     for name, switch in experiments:
         data = report["workloads"][name]
-        first = "native" if name == "k-nucleotide" else "ordinary"
+        array_mode = extra in ("ARRAY_INDUCTION", "ARRAY_REUSE")
+        first = "native" if name == "k-nucleotide" or array_mode else "ordinary"
         arms = [first, "off", "on", "c"]
         builds = data["builds"]
         key = "BENDER_WPO_" + switch
         shared = {"BENDER_WPO_" + ("S32_FLOW" if name == "fannkuch" else "F64_FLOW"): "1"} if extra else {}
+        if array_mode:
+            shared = {}
+            small, large, probe = ((7, 10, "array induction accesses") if extra == "ARRAY_INDUCTION"
+                                   else (1000, 5000000, "ordinary array reuses"))
+            exact_keys(report["workloads"], {name}, "array workloads")
+            exact_keys(builds, {*arms, "on-probe"}, "array builds")
+            def digest(path):
+                return hashlib.sha256((Path(__file__).parent / "benchmarksgame" / path).read_bytes()).hexdigest()
+            if (data["checks"] != {str(small): digest(f"expected/{name}.{small}.out"),
+                                   str(large): digest(f"expected/perf/{name}.{large}.out")}
+                    or builds["on"]["source"] != digest(f"{name}.ben")
+                    or builds["c"]["source"] != digest(f"ports/c/{name}.c")
+                    or len({builds[a]["binary"] for a in builds}) != len(builds)):
+                raise ValueError("expected canonical sources, outputs and separate builds")
+            require_sha256(builds["c"]["binary"], "c/binary")
+            probe_settings = {"BENDER_WPO_" + flag: "1" for flag in (
+                extra, "TVEC_BOUNDS", "NEST", "DIRECT", "STATE", "UNBOXED",
+                "RECURSIVE", "SCALAR", "SPEC", "PGO")}
+            for arm in ("native", "off", "on", "on-probe"):
+                for field in ("source", "binary", "native"):
+                    require_sha256(builds[arm][field], f"{arm}/{field}")
+                if type(builds[arm]["sites"]) is not int:
+                    raise ValueError(f"{arm}: expected an integer site count")
+            if (data["probe"] != probe or type(data["events"]) is not int
+                    or (data["small"], data["large"]) != (small, large)
+                    or builds["native"]["settings"] != {key: "0"}
+                    or builds["on-probe"]["settings"] != probe_settings
+                    or builds["on-probe"]["sites"] != builds["on"]["sites"]
+                    or builds["on"]["native"] == builds["off"]["native"]
+                    or len({builds[a]["source"] for a in ("native", "off", "on", "on-probe")}) != 1):
+                raise ValueError("missing ordinary array execution or unmatched images")
         if extra == "NESTED_INDUCTION":
             shared["BENDER_WPO_INDUCTION"] = "1"
             if data["probe"] != "nested induction indices":
@@ -291,15 +411,19 @@ def storage_panels(build, report, panel, extra=None):
                 or builds["on"]["settings"] != {key: "1", **shared}
                 or builds["on"]["sites"] <= 0 or builds["off"]["sites"] or builds[first]["sites"]):
             raise ValueError(f"unmatched builds or missing execution evidence: {name}")
-        blocks = data["blocks_ms"]
-        for i, block in enumerate(blocks):
-            order = [arms[(i // 2 + j) % 4] for j in (0, 1, 3, 2)]
-            if list(block) != (order[::-1] if i % 2 else order):
-                raise ValueError(f"unexpected launch order: {name}/{i}")
-        if sum(b["on"] < b["off"] for b in blocks) != data["wins"]:
-            raise ValueError(f"paired win count mismatch: {name}")
         label = extra.lower().replace("_", "-") + "-" + name if extra else name
-        panel(label, data["large"], blocks, data["median_ms"], 8)
+        storage_panel(data, arms, label, panel)
+
+
+def storage_panel(data, arms, label, panel):
+    blocks = data["blocks_ms"]
+    for i, block in enumerate(blocks):
+        order = [arms[(i // 2 + j) % 4] for j in (0, 1, 3, 2)]
+        if list(block) != (order[::-1] if i % 2 else order):
+            raise ValueError(f"unexpected launch order: {label}/{i}")
+    if sum(b["on"] < b["off"] for b in blocks) != data["wins"]:
+        raise ValueError(f"paired win count mismatch: {label}")
+    panel(label, data["large"], blocks, data["median_ms"], 8)
 
 
 def layout_panels(build, layout, guard, signed, panel):
@@ -341,6 +465,10 @@ if __name__ == "__main__":
     group.add_argument("--indices", action="store_true")
     group.add_argument("--reuse", action="store_true")
     group.add_argument("--induction", action="store_true")
+    group.add_argument("--array-induction", action="store_true")
+    group.add_argument("--array-reuse", action="store_true")
+    group.add_argument("--array-reuse-entry", action="store_true")
+    group.add_argument("--array-transfer", action="store_true")
     group.add_argument("--nested", action="store_true")
     group.add_argument("--shadow", action="store_true")
     group.add_argument("--variants", action="store_true")

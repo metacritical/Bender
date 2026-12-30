@@ -7,6 +7,7 @@
 (def- number-fact {:type :number})
 (def- boolean-fact {:type :boolean})
 (def- function-fact {:type :function})
+(def- length-function-fact {:type :function :intrinsic :length})
 (def- tuple-fact {:type :tuple})
 (def- max-union-types 4)
 (def- max-shape-depth 2)
@@ -15,14 +16,72 @@
 (def- max-natural 9007199254740991)
 
 # Sorted once here, so the order in a union does not depend on the worklist.
-(def- kinds [:boolean :cfunction :function :keyword :nil :number :string :symbol :tuple])
+(def- kinds [:array :boolean :buffer :cfunction :function :keyword :nil
+             :number :string :struct :symbol :table :tuple])
+(def- length-kinds {:array true :buffer true :keyword true :string true
+                    :struct true :symbol true :table true :tuple true})
+(def- byte-length-kinds {:keyword true :string true :symbol true})
 (def- scalar-kinds {:boolean true :keyword true :nil true :string true :symbol true})
+
+(defn- vm-length-definition? [code]
+  # Only BENDER_FUN_LENGTH | BENDER_FUNCDEF_FLAG_HASNAME is allowed.
+  # In particular, FFI_ALIAS can dispatch a pool constant before LEN runs.
+  (cond
+    (not= 0x80008 (code :flags)) false
+    (not (= 1 (code :arity) (code :min-arity) (code :max-arity) (code :slotcount))) false
+    (not (deep= @[] (code :constants))) false
+    (= '((len 0 0) (ret 0)) (tuple/slice (code :bytecode) 0))))
+
+(defn- root-length []
+  # make-env without a parent uses the boot environment. Do not resolve
+  # length or disasm in the environment used to load this module.
+  (def core (table/getproto (make-env)))
+  (def candidate (table/rawget (table/rawget core 'length) :value))
+  (def inspect (table/rawget (table/rawget core 'disasm) :value))
+  # Check both identities against the image's forward and reverse maps
+  # before invoking either binding. An arbitrary C function such as dyn
+  # can return caller-controlled metadata without inspecting a function.
+  (cond
+    (not= core root-env) nil
+    (not= load-image-dict (table/rawget (table/rawget core 'load-image-dict) :value)) nil
+    (not= make-image-dict (table/rawget (table/rawget core 'make-image-dict) :value)) nil
+    (not (cfunction? inspect)) nil
+    (not= inspect (table/rawget load-image-dict 'disasm)) nil
+    (not= 'disasm (table/rawget make-image-dict inspect)) nil
+    (not= candidate (table/rawget load-image-dict 'length)) nil
+    (not= 'length (table/rawget make-image-dict candidate)) nil
+    (when (vm-length-definition? (inspect candidate)) candidate)))
+
+(def- vm-length
+  # Disassembly may be missing or denied by the sandbox. In that case do
+  # not recognize length calls or derive exact sizes from tuple literals.
+  (let [probe (fiber/new root-length :e)
+        candidate (resume probe)]
+    (when (= :dead (fiber/status probe)) candidate)))
+
+(defn collection-count
+  `Size the worklists' concrete collections independently of ambient length.
+  Without disassembly, indexed counts still use bounded key probes. For
+  dictionaries, pass a limit if only testing a size budget; a count above
+  that limit may be truncated to limit + 1.`
+  [items &opt limit]
+  (unless (if (indexed? items) true (dictionary? items)) (error :collection-count))
+  (if vm-length (vm-length items)
+    (if (indexed? items) (verifier/indexed-count items true)
+      (do
+        (def max-count (if limit limit 2147483647))
+        (var size 0)
+        (var cursor (next items nil))
+        (while (if (not (nil? cursor)) (< size max-count))
+          (++ size)
+          (set cursor (next items cursor)))
+        (if (nil? cursor) size (inc size))))))
 
 (defn hash-safe-type?
   `True for proven VM types whose tuple-element hash cannot invoke a callback.`
   [kind]
   # The tuple case uses the stored hash; it does not revisit its elements.
-  (has-value? kinds kind))
+  (has-value? [:boolean :cfunction :function :keyword :nil :number :string :symbol :tuple] kind))
 
 (defn- field [row key]
   (if (table? row) (table/rawget row key) (struct/rawget row key)))
@@ -42,7 +101,8 @@
   (cond
     (not= x x) number-fact
     (= x 0)
-    (if (< (/ 1 x) 0)
+    # Inspect the sign without raising FE_DIVBYZERO in the compiler.
+    (if (= 0x80 (get (buffer/push-float64 @"" :be x) 0))
       {:type :number :constant true :literal x :negative-zero true :range [0 0]}
       {:type :number :constant true :literal x :range [0 0]})
     (finite? x) {:type :number :constant true :literal x :range [x x]}
@@ -61,15 +121,18 @@
     (= kind :number) (number-constant x)
     (scalar-kinds kind) (scalar-constant kind x)
     (= kind :tuple)
-    (if (< depth max-shape-depth)
-      (let [size (length x)]
+    (if (if vm-length (< depth max-shape-depth))
+      (let [size (vm-length x)]
         {:type :tuple
          :shape (if (<= size max-shape-elements)
                   {:length size :elements (tuple #@(map |(literal-fact $ (+ depth 1)) x))}
                   {:length size})})
       tuple-fact)
-    (= kind :function) function-fact
+    # Function equality is identity here. A source name or a function with
+    # equivalent code is not evidence that this is the core length function.
+    (= kind :function) (if (= x vm-length) length-function-fact function-fact)
     (= kind :cfunction) {:type :cfunction}
+    (length-kinds kind) {:type kind}
     top))
 
 # Nonconstant interval endpoints use a fixed grid. Round a hull outward
@@ -96,6 +159,8 @@
                            (canonical-zero (upper-endpoint hi))]}
     number-fact))
 
+(def- builtin-length-range (bounded-range 0 2147483647))
+
 (defn- contains-kind? [fact kind]
   (if (= :union (fact :type))
     (has-value? (fact :types) kind)
@@ -113,11 +178,26 @@
     :union (if (or (contains-kind? fact :boolean) (contains-kind? fact :nil)) [0 1] [0])
     [0]))
 
+(defn- immutable-length [fact]
+  (def kind (fact :type))
+  (cond
+    (= kind :tuple) (get-in fact [:shape :length])
+    # Only trusted LEN on these actual VM literals reads a byte count.
+    (if (byte-length-kinds kind) (if (fact :constant) vm-length))
+    (vm-length (fact :literal))
+    (fact :exact-length)))
+
+(defn- with-common-length [joined a b]
+  (def size (immutable-length a))
+  (if (if size (= size (immutable-length b)))
+    (assoc joined :exact-length size)
+    joined))
+
 (defn- join-types [a b]
   (def types (filter |(or (contains-kind? a $) (contains-kind? b $)) kinds))
-  (if (<= (length types) max-union-types)
-    {:type :union :types (tuple #@types)}
-    top))
+  (if (get types max-union-types)
+    top
+    (with-common-length {:type :union :types (tuple #@types)} a b)))
 
 (defn- same-constant? [a b]
   (and (a :constant) (b :constant)
@@ -126,9 +206,10 @@
 
 (defn join
   `Least upper bound of two facts in this module's bounded domain. A union
-  carries only its sorted type tuple. Tuple shapes keep common length and
-  join retained elements positionally. Numeric ranges enclose finite values
-  and say nothing about the sign of zero.`
+  carries its sorted type tuple. A join can also keep an exact immutable
+  length common to both inputs when the result loses their literal or tuple
+  shape. Tuple shapes join retained elements positionally. Numeric ranges
+  enclose finite values and say nothing about the sign of zero.`
   [a b]
   (def ta (a :type))
   (def tb (b :type))
@@ -144,7 +225,10 @@
         (bounded-range (min (ra 0) (rb 0)) (max (ra 1) (rb 1)))
         number-fact))
     (= ta :function)
-    (if (and (a :target) (= (a :target) (b :target))) a function-fact)
+    (cond
+      (= :length (a :intrinsic) (b :intrinsic)) length-function-fact
+      (and (a :target) (= (a :target) (b :target))) a
+      function-fact)
     (= ta :tuple)
     (let [sa (a :shape) sb (b :shape)]
       (if (and sa sb (= (sa :length) (sb :length)))
@@ -154,7 +238,46 @@
                    :elements (tuple #@(map join (sa :elements) (sb :elements)))}
                   {:length (sa :length)})}
         tuple-fact))
+    (byte-length-kinds ta) (with-common-length {:type ta} a b)
     {:type ta}))
+
+(defn length-receiver
+  `Shallow VM constant fact for slot SSA. Never traverse a tuple or
+   inspect a mutable container's current count.`
+  [value]
+  (def kind (unless (abstract? value) (type value)))
+  (cond
+    (not (length-kinds kind)) top
+    (not vm-length) {:type kind}
+    (= kind :tuple) {:type kind :shape {:length (vm-length value)}}
+    (byte-length-kinds kind) {:type kind :exact-length (vm-length value)}
+    {:type kind}))
+
+(defn length-result
+  `Normal result of a verified LEN instruction or trusted builtin call.
+   The receiver fact does not justify skipping evaluation or dispatch.`
+  [receiver]
+  # bender_lengthv reads a built-in receiver's int32 length/count. An
+  # abstract receiver can instead call a method returning an arbitrary value.
+  # Mutable containers supply neither an exact count nor a reusable read.
+  (def kind (receiver :type))
+  (def size (immutable-length receiver))
+  (cond
+    (= kind :bottom) bottom
+    size (number-constant size)
+    (= kind :union)
+    (if (all length-kinds (receiver :types)) builtin-length-range top)
+    (length-kinds kind) builtin-length-range
+    top))
+
+(defn- call-result [args]
+  (if (if vm-length (= 2 (vm-length args)))
+    (let [callee (args 0)]
+      (cond
+        (= :bottom (callee :type)) bottom
+        (= :length (callee :intrinsic)) (length-result (args 1))
+        top))
+    top))
 
 (defn- natural? [n]
   (and (not (abstract? n)) (number? n) (<= 0 n max-natural) (= n (math/floor n))))
@@ -162,7 +285,9 @@
 (defn- closure-fact [path]
   # The graph verifier does not validate this optional row field. The caller
   # still matches the lexical path against the containing compilation unit.
-  (if (and (indexed? path) (<= 1 (length path) max-path-depth) (all natural? path))
+  (if (and (indexed? path)
+           (if (nil? (get path max-path-depth)) (not (empty? path)))
+           (all natural? path))
     {:type :function :target (tuple #@(map canonical-zero path))}
     function-fact))
 
@@ -183,6 +308,23 @@
     (when (<= -67108864 lo hi 67108864)
       [(math/floor lo) (math/ceil hi)])))
 
+(defn- quotient-bounds [a b]
+  # The denominator interval excludes zero. Normalize it to positive,
+  # then take the largest divisor for a positive minimum or negative
+  # maximum. Subtract the signed remainder before dividing so both
+  # host quotients are exact integers, even when the program's are not.
+  (def negative (< (b 1) 0))
+  (def lo (if negative (- (a 1)) (a 0)))
+  (def hi (if negative (- (a 0)) (a 1)))
+  (def near (if negative (- (b 1)) (b 0)))
+  (def far (if negative (- (b 0)) (b 1)))
+  (def dl (if (< lo 0) near far))
+  (def dh (if (> hi 0) near far))
+  (def rl (% lo dl))
+  (def rh (% hi dh))
+  (bounded-range (- (/ (- lo rl) dl) (if (< rl 0) 1 0))
+                 (+ (/ (- hi rh) dh) (if (> rh 0) 1 0))))
+
 (defn- arithmetic [op a b]
   # Any non-number may invoke a method with an arbitrary result. Only
   # evaluate these four built-in operators on proven Bender numbers.
@@ -192,7 +334,10 @@
       (cond
         (and (= op :div) (a :constant) (b :constant) (= 0 (b :literal))
              (small-integer? (a :literal)) (not= 0 (a :literal)))
-        (number-constant (/ (a :literal) (b :literal)))
+        # The program's division can raise FE_DIVBYZERO. Derive its
+        # normal result here without raising that flag in the compiler.
+        (number-constant (if (not= (< (a :literal) 0) (true? (b :negative-zero)))
+                           (- math/inf) math/inf))
         (or (not ra) (not rb) (and (= op :div) (<= (rb 0) 0 (rb 1)))) number-fact
         (and (a :constant) (b :constant)
              (small-integer? (a :literal)) (small-integer? (b :literal))
@@ -203,10 +348,8 @@
           (if (and (= x 0) (or (= op :add) (= op :sub)))
             {:type :number :range [0 0]}
             (number-constant x)))
-        # Integer extrema through 2^26 have exact sums, differences and
-        # products. A nonintegral quotient p/q is at least 1/|q| from
-        # an integer, well beyond a binary64 ulp at |p/q|. Rounding
-        # outward to the integer grid therefore covers every FP mode.
+        (= op :div) (quotient-bounds ra rb)
+        # Integer extrema through 2^26 have exact sums, differences and products.
         (let [ll (numeric-op op (ra 0) (rb 0))
               lh (numeric-op op (ra 0) (rb 1))
               hl (numeric-op op (ra 1) (rb 0))
@@ -255,9 +398,10 @@
 
 (defn transfer
   `Infer one verified semantic row from canonical facts in operand order.
-  Control markers produce bottom; parameters and calls are supplied by the
-  caller. A capture or operand-less read retains only its verified leaf
-  type. A closure target describes a child path, never closure identity.
+  Control markers produce bottom; the solver supplies parameters and
+  modeled local calls. A builtin call fact describes its normal result only.
+  A capture or operand-less read retains only its verified leaf type.
+  A closure target describes a child path, never closure identity.
   :constant marks known scalars, including nil with no :literal field.
   Exact negative zero has :negative-zero true in addition to its literal.`
   [value arg-facts]
@@ -270,11 +414,18 @@
     (= op :const)
     (let [literal (field value :literal)]
       (if (nil? literal) (leaf-fact (field value :type)) (literal-fact literal 0)))
+    (= op :call) (call-result arg-facts)
     (= op :closure) (closure-fact (field value :child-path))
     (= op :pair)
     (if (some |(= :bottom ($ :type)) arg-facts)
       bottom
-      {:type :tuple :shape {:length 2 :elements (tuple #@(map |(dissoc $ :shape) arg-facts))}})
+      # Dropping nested tuple shapes also drops tuple length. Do the same
+      # after widening to a union so the truncation stays monotone.
+      (let [elements (map |(if (contains-kind? $ :tuple)
+                             (dissoc $ :shape :exact-length)
+                             $)
+                          arg-facts)]
+        {:type :tuple :shape {:length 2 :elements (tuple #@elements)}}))
     (= op :pair-get)
     (let [receiver (arg-facts 0)]
       (if (= :bottom (receiver :type))

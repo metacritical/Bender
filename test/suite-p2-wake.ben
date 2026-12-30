@@ -1,4 +1,4 @@
-# suite-p2-wake.ben -- cross-lane posts to a busy lane cost no syscall
+# suite-p2-wake.ben -- cross-lane delivery and backend-specific wakeups
 #
 # gmp-scheduler-design.md section 9 and P2 test (3). Every cross-VM event
 # (a threaded-channel wakeup, an abstract teardown, ...) used to be one
@@ -6,20 +6,22 @@
 # running and would have found the event on its next poll anyway. The pipe
 # also capped how many events could be in flight (~341 on macOS).
 #
-# P2 queues internal events in memory and signals the target (EVFILT_USER /
-# eventfd) only when it is asleep in the poller. Here a driver on a worker
-# lane keeps that lane busy with a same-lane ping-pong pair while this VM
-# sends it `n` messages. The lane must take every one of them with zero
-# self-pipe writes and zero wake signals, and still receive all of them.
-# Then, with the lane idle (asleep in kevent/epoll), one more message must
-# wake it promptly through a wake signal.
+# On POSIX, P2 queues internal events in memory and signals the target
+# (EVFILT_USER / eventfd) only when it is asleep in the poller. Here a driver
+# on a worker lane keeps that lane busy with a same-lane ping-pong pair
+# while this VM sends it `n` messages. The lane must take every message
+# with zero self-pipe writes and zero wake signals on this backend.
+# Then, with the lane idle in the poller, one more message must wake it
+# promptly. Windows uses IOCP completion posts in both phases, counted under
+# the historical :pipe-writes key, without separate P2 wake signals.
 #
-# BENDER_P2_WAKE=0 restores the pipe for every event (A/B switch); the test
-# skips its zero-syscall assertions under it.
+# On POSIX, BENDER_P2_WAKE=0 restores the pipe for every event (A/B switch)
+# and disables the P2-specific assertions.
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
-(var wake-on (not= "0" (os/getenv "BENDER_P2_WAKE")))
+(def iocp? (has-value? [:windows :mingw] (os/which)))
+(def wake-on (not= "0" (os/getenv "BENDER_P2_WAKE")))
 (def busy 1.0)
 (def n 2000)
 (proc/lanes-start 2)
@@ -74,22 +76,34 @@
 (assert (> rounds 1000) (string "the pair really kept the lane busy (" rounds " rounds)"))
 (assert (< send-ms (* 1000 busy))
         (string/format "the sends finished while the lane was busy (%.0f ms)" send-ms))
-(when wake-on
-  (assert (= 0 (- pipe1 pipe0))
-          (string "no self-pipe writes for cross-lane sends to a busy lane (got "
-                  (- pipe1 pipe0) " for " n " sends)"))
-  (assert (= 0 (- wake1 wake0))
-          (string "no wake signals while the lane is busy (got " (- wake1 wake0) ")")))
+(cond
+  iocp?
+  (do
+    (assert (pos? (- pipe1 pipe0)) "cross-lane sends to a busy lane use IOCP completion posts")
+    (assert (= wake0 wake1) "IOCP uses no separate wake signals while busy"))
+  wake-on
+  (do
+    (assert (= 0 (- pipe1 pipe0))
+            (string "no self-pipe writes for cross-lane sends to a busy lane (got "
+                    (- pipe1 pipe0) " for " n " sends)"))
+    (assert (= 0 (- wake1 wake0))
+            (string "no wake signals while the lane is busy (got " (- wake1 wake0) ")"))))
 
 # Idle lane: let it fall asleep, then one send must wake it.
 (ev/sleep 0.2)
+(def pipe2 (lane-stat :pipe-writes))
 (def wake2 (lane-stat :wake-signals))
 (def t-send (os/clock))
 (proc/send driver :late)
 (def latency (- (ev/take got-ch) t-send))
 (assert (< latency 0.25)
         (string/format "an idle lane wakes for a message promptly (%.1f ms)" (* 1000 latency)))
-(when wake-on
+(cond
+  iocp?
+  (do
+    (assert (pos? (- (lane-stat :pipe-writes) pipe2)) "an IOCP completion woke the idle lane")
+    (assert (= wake2 (lane-stat :wake-signals)) "IOCP uses no separate wake signals while idle"))
+  wake-on
   (assert (pos? (- (lane-stat :wake-signals) wake2))
           "the idle lane was woken by a wake signal, not the pipe"))
 

@@ -1,0 +1,189 @@
+# AI-authored SSA lowering for the guarded array-count ABI.
+# Every live version has a distinct local. Only a forward-only graph
+# guarantees fresh destinations on every incoming phi edge.
+(import ./wpo/slot-storage :as storage)
+(def- write-file (string (module/expand-path "native-unboxed-length-write.ben" ":cur:/:all:")))
+(def- integer-file (string (module/expand-path "native-unboxed-length-i32.ben" ":cur:/:all:")))
+
+(def- ctypes {:number "double " :i32 "int32_t " :array "const BenderArray *" :truth "int "})
+(defn- name-of [id] (string "ls_" id))
+
+(defn- index [plan]
+  (def defs @{})
+  (def transfers @{})
+  (def kinds (plan :storage))
+  (each value (get-in plan [:flow :values])
+    (def {:id id :kind kind :pc pc} value)
+    (case kind
+      :def (put defs pc id)
+      :phi
+      (unless (= :dead (kinds id))
+        (each {:pred pred :value input} (value :inputs)
+          (unless (and (or (plan :loop) (< pred pc)) (= (kinds input) (kinds id)))
+            (error :length-edge))
+          (def copies (get transfers [pred pc] @[]))
+          (array/push copies [id input])
+          (put transfers [pred pc] copies)))))
+  [defs transfers])
+
+(def- conditions '{lt "<" ltim "<" gt ">" gtim ">" eqim "==" neqim "!="})
+
+(def- loop-support ```
+#if defined(NXUC_BINARY) && defined(BENDER_NANBOX_64)
+#ifndef NX_WPO_LENGTH_LOOP_SUPPORT
+#define NX_WPO_LENGTH_LOOP_SUPPORT
+/* A speculative comparison can mark a subnormal operand on x86. Leave
+ * those cases, exceptional values and nonnumeric tags to the original
+ * call. Signed zeros remain distinct in every local and the result. */
+static inline int nx_ls_normal_or_zero(double x) {
+  uint64_t mag = nx_wpo_chain_magnitude(x);
+  return !mag || (mag >= UINT64_C(0x0010000000000000) &&
+                  mag < UINT64_C(0x7ff0000000000000));
+}
+/* One checked read on the selected path. Decode the index without an
+ * out-of-range or inexact FP conversion, even if the load is refused. */
+static inline int32_t nx_ls_index(double index) {
+  uint64_t bits;
+  memcpy(&bits, &index, sizeof(bits));
+  int32_t i = 0;
+  if (bits << 1) {
+    uint64_t exp = bits >> 52;
+    if (exp < 1023 || exp > 1053) return -1;
+    unsigned shift = (unsigned)(1075 - exp);
+    uint64_t sig = (bits & UINT64_C(0x000fffffffffffff)) | (UINT64_C(1) << 52);
+    if ((sig >> shift) << shift != sig) return -1;
+    i = (int32_t)(sig >> shift);
+  }
+  return i;
+}
+static inline int nx_ls_read(const BenderArray *a, double index, double *value) {
+  int32_t i = nx_ls_index(index);
+  if (i < 0 || i >= a->count) return 0;
+  Bender element = a->data[i];
+  if (!nx_wpo_length_finite(element)) return 0;
+  *value = bender_unwrap_number(element);
+  return nx_ls_normal_or_zero(*value);
+}
+#endif
+```)
+
+(defn- emit-copies [out kinds copies cyclic]
+  # Snapshot all sources before updating any destination, including on
+  # forward edges inside a cycle. A phi may supply another phi's input.
+  (if (and cyclic (> (length copies) 1))
+    (do
+      (out "    {")
+      (each [to from] copies
+        (out "      " (ctypes (kinds to)) "edge_" (string to) " = " (name-of from) ";"))
+      (each [to _] copies
+        (out "      " (name-of to) " = edge_" (string to) ";"))
+      (out "    }"))
+    (each [to from] copies (out "    " (name-of to) " = " (name-of from) ";"))))
+
+(defn- emit [out name plan math-ops]
+  (def [defs transfers] (index plan))
+  (def kinds (plan :storage))
+  (def guards (plan :guards))
+  (def cyclic (plan :loop))
+  (def writable (plan :write-arg))
+  (def integer (plan :integer))
+  (def writes (when writable (require (if integer integer-file write-file))))
+  (def integer-op (when integer (module/value writes 'operation)))
+  (def finite (if cyclic "nx_ls_normal_or_zero" "nx_wpo_chain_finite"))
+  (def params
+    (map (fn [i kind]
+           (string (ctypes (if (= :any kind) :truth kind))
+                   (if (= :i32 (kinds i)) (string "arg_" i) (name-of i))))
+         (range (length guards)) guards))
+  (when cyclic (out loop-support))
+  (when writable (out (module/value writes 'support)))
+  (out "NX_WPO_UNBOXED_NOINLINE static int " name "(" (string/join params ", ")
+       (if writable ", BenderNativePollCache *cache" "")
+       (if cyclic ", int32_t *polls" "") ", double *result) {")
+  (when cyclic (out "  int32_t ticks = 1;"))
+  (when writable ((module/value writes 'begin) out guards writable))
+  (unless integer
+    (eachp [i kind] guards
+      (when (= :number kind)
+        (out "  if (!" finite "(" (name-of i) ")) return 0;"))))
+  (eachp [id kind] kinds
+    (when (and (>= id (length guards)) (not= kind :dead))
+      (out "  " (ctypes kind) (name-of id) ";")))
+  (defn edge [pc next-pc]
+    (when (<= next-pc pc)
+      (unless (and cyclic (pos? next-pc)) (error :length-backedge))
+      (out (if writable "    if (++latches > 128) return 0;\n    ++ticks;"
+                        "    if (++ticks > 129) return 0;")))
+    (emit-copies out kinds (get transfers [pc next-pc] []) cyclic)
+    (out "    goto ls_pc_" (string next-pc) ";"))
+  (eachp [pc row] (plan :rows)
+    (def {:op op :args args :successors edges} row)
+    (def inputs (get-in plan [:flow :uses pc]))
+    (def lhs (when (first inputs) (name-of ((first inputs) :value))))
+    (def dest (defs pc))
+    (def dst (when dest (name-of dest)))
+    (when (pos? pc) (out "ls_pc_" (string pc) ":"))
+    (cond
+      (= 'ret op)
+      (do
+        (when writable ((module/value writes 'commit) out))
+        (out "  " (if cyclic "*polls = ticks; " "") "*result = " lhs "; return 1;"))
+      (or (= 'jmpif op) (= 'jmpno op))
+      (do
+        (out "  if (" (if (= op 'jmpno) "!" "") lhs ") {")
+        (edge pc (last edges))
+        (out "  }")
+        (edge pc (first edges)))
+      (do
+        (cond
+          (= 'jmp op) nil
+          (or (= 'movn op) (= 'movf op))
+          (unless (= :dead (kinds dest)) (out "  " dst " = " lhs ";"))
+          (= 'ldi op) (unless (= :dead (kinds dest))
+                        (out "  " dst " = " (string (args 1)) (if integer ";" ".0;")))
+          integer (integer-op out op args inputs dst lhs writable (conditions op) (math-ops op))
+          (= 'len op) (out "  " dst " = (double)" lhs "->count;")
+          (and cyclic (or (= 'in op) (= 'get op)))
+          (out "  if (!nx_ls_read(" lhs ", " (name-of ((inputs 1) :value)) ", &" dst ")) return 0;")
+          (if writable (if (= 'call1 op) true (= 'calli op)))
+          (let [key (if (= 'calli op) (string (args 2) ".0") (name-of ((inputs 1) :value)))]
+            (out "  ++ticks;")
+            (out "  if (!nx_ls_read(" lhs ", " key ", &" dst ")) return 0;"))
+          (if writable (= 'put op))
+          (do
+            (unless (= writable ((inputs 0) :value)) (error :length-write-origin))
+            (out "  if (!nx_ls_put(cells, dirty, shadow.count, " (name-of ((inputs 1) :value))
+                 ", " (name-of ((inputs 2) :value)) ")) return 0;"))
+          (and cyclic (conditions op))
+          (let [rhs (if (= 2 (length inputs)) (name-of ((inputs 1) :value)) (string (args 2) ".0"))]
+            (out "  " dst " = " lhs " " (conditions op) " " rhs ";"))
+          (math-ops op)
+          (do
+            (def rhs (if (= 2 (length inputs)) (name-of ((inputs 1) :value)) (string (args 2) ".0")))
+            (when (= "NXUC_DIV" (math-ops op))
+              (out "  if (nx_wpo_chain_zero(" rhs ")) return 0;"))
+            (out "  " dst " = " (math-ops op) "(" lhs ", " rhs ");")
+            (out "  if (!" finite "(" dst ")) return 0;"))
+          (error :length-cfg-op))
+        (edge pc (first edges)))))
+  (out "}")
+  (when writable (out "#endif"))
+  (when cyclic (out "#endif")))
+
+(defn- write-plan [d]
+  (when (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_I32"))
+    (def selected ((module/value (require integer-file) 'plan) d))
+    (when selected (break selected)))
+  (storage/plan-write d))
+
+(defn candidate [d math-ops]
+  (def selected
+    (or (storage/plan d)
+        (when (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_LOOP"))
+          (def pure (storage/plan-loop d))
+          (when-let [loop-plan (if pure pure
+                                (when (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_WRITE"))
+                                  (write-plan d)))]
+            (assoc loop-plan :loop true)))))
+  (when selected
+    [(assoc selected :cfg true) (fn [out name plan] (emit out name plan math-ops))]))

@@ -20,12 +20,15 @@ BENDER = ROOT / "build/bender"
 KERNELS = ("reduction", "midpoint", "swap")
 AOT_ARMS = ("native", "wpo", "machine", "trained")
 ARM64_ARMS = ("machine-arm64", "trained-arm64")
+PREDICATE_ARMS = ("machine-predicates", "trained-predicates")
 PEER_ARMS = ("c", "sbcl", "chez")
-TRAINED_ARMS = ("trained", "trained-arm64")
+TRAINED_ARMS = ("trained", "trained-arm64", "trained-predicates")
 
 
 def aot_settings(arm, nan_chain, fast=False, copies=False, recovery=False):
-    settings = {"BENDER_WPO_AOT_MACHINE": str(int(arm in ("machine", "trained", *ARM64_ARMS)))}
+    settings = {"BENDER_WPO_AOT_MACHINE": str(int(arm in ("machine", "trained", *ARM64_ARMS, *PREDICATE_ARMS)))}
+    if arm in PREDICATE_ARMS:
+        settings["BENDER_WPO_MACHINE_PREDICATES"] = "1"
     if arm in ARM64_ARMS:
         settings["BENDER_WPO_AOT_MACHINE_ARM64"] = "1"
         if fast:
@@ -240,8 +243,8 @@ def recovery_execution(sites, plans, expected, label, forced=False):
 
 
 def measure(out, calls, verify_only, *, arm64=False, nan_chain=False, fast=False, copies=False,
-            recovery=False):
-    aot_arms = AOT_ARMS + (ARM64_ARMS if arm64 else ())
+            recovery=False, predicates=False):
+    aot_arms = AOT_ARMS + (ARM64_ARMS if arm64 else ()) + (PREDICATE_ARMS if predicates else ())
     arms = aot_arms + PEER_ARMS
     objdump = None
     if arm64:
@@ -266,7 +269,7 @@ def measure(out, calls, verify_only, *, arm64=False, nan_chain=False, fast=False
                   platform=platform.platform(), cpus=os.cpu_count(), compiler=digest(BENDER),
                   n=20000, calls=calls, warmup=64, train_n=500, train_calls=64,
                   options=dict(arm64=arm64, nan_chain=nan_chain, verify_only=verify_only,
-                               fast=fast, copies=copies, recovery=recovery), arms=arms,
+                               fast=fast, copies=copies, recovery=recovery, predicates=predicates), arms=arms,
                   builds={}, probes={}, blocks=[])
     args = [str(report["n"]), str(calls)]
     train = ["500", "64"]
@@ -335,6 +338,15 @@ def measure(out, calls, verify_only, *, arm64=False, nan_chain=False, fast=False
             raise RuntimeError((label, "physical selection", selected, labels, expected_selection))
         receipt = dict(binary=digest(exe), generated=digest(code),
                        weighted_sites=weights, bytes=exe.stat().st_size)
+        selected_predicates = re.findall(rb"^/\* machine-predicates: ([1-9]\d*) \*/$", generated, re.M)
+        if len(selected_predicates) != (len(KERNELS) if arm in PREDICATE_ARMS else 0):
+            raise RuntimeError((label, "unexpected predicate selection", selected_predicates))
+        if arm in PREDICATE_ARMS:
+            for name, ident in ids.items():
+                body = generated.split(f"static int machine_fn_{ident}(".encode(), 1)[1].split(b"\n}", 1)[0]
+                if not re.search(rb"int (v\d+);.*?\b\1 = \(v\d+ < v\d+\);.*?if \((?:__builtin_expect\(!!\()?\1\)", body, re.S):
+                    raise RuntimeError(f"{label}: missing raw loop predicate in {name}")
+            receipt["predicate_values"] = sum(map(int, selected_predicates))
         plans = None
         if resumable:
             plans = recovery_plans(log.decode(), generated.decode(), ids, prefix + label)
@@ -453,12 +465,15 @@ def main(argv=None):
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--verify-only", action="store_true", help="check checksums and hits without timing blocks")
     parser.add_argument("--arm64", action="store_true", help="add untrained and trained physical AArch64 AOT arms")
+    parser.add_argument("--predicates", action="store_true", help="add portable C arms with raw Boolean storage")
     parser.add_argument("--nan-chain", action="store_true", help="enable NaN chaining for all machine arms")
     parser.add_argument("--fast", action="store_true", help="select compact AArch64 guards and branches")
     parser.add_argument("--copies", action="store_true", help="propagate raw copies before AArch64 allocation")
     parser.add_argument("--recovery", action="store_true",
                         help="require checked full-frame recovery in the machine C and AArch64 arms")
     opt = parser.parse_args(argv)
+    if opt.predicates and opt.arm64:
+        parser.error("compare --predicates and --arm64 separately")
     if opt.recovery and opt.copies:
         parser.error("--recovery cannot be combined with --copies")
     if opt.recovery and not opt.arm64:
@@ -467,7 +482,7 @@ def main(argv=None):
         parser.error("--fast and --copies require --arm64")
     measure(opt.out.resolve(), 64 if opt.verify_only else 512, opt.verify_only,
             arm64=opt.arm64, nan_chain=opt.nan_chain, fast=opt.fast, copies=opt.copies,
-            recovery=opt.recovery)
+            recovery=opt.recovery, predicates=opt.predicates)
 
 
 if __name__ == "__main__":

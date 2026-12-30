@@ -108,8 +108,16 @@
 (assert (= 0 (proc/lanes)) "lanes 0 after stop")
 (eprint "join after 640k-park stop in" stop-dt "s")
 
-# Restart after join: a full round trip on fresh lanes.
-(proc/lanes-start 2)
+# A slow density drain may run past the join grace. While a worker still
+# owns its old ID, let the event loop reap it before retrying the restart.
+# The channel-gated watchdog in suite-lane-stop-straggler.sh separately
+# requires the refusal before release; any other startup error fails here.
+(ev/with-deadline 30
+  (while (zero? (proc/lanes))
+    (def [ok result] (protect (proc/lanes-start 2)))
+    (unless ok
+      (unless (= "the previous lane pool is still stopping" result) (error result))
+      (ev/sleep 0.01))))
 (assert (= 2 (proc/lanes)) "restart after join")
 (def ready (ev/thread-chan 1))
 (def collector

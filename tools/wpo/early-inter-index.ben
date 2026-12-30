@@ -1,6 +1,7 @@
 # AI-authored batch index for interprocedural semantic SSA. Target identity
 # comes from current constructors, never source names or previous call PCs.
 (import ./early-verify :as verifier)
+(import ./early-facts :as semantic)
 
 (defn- need [condition reason]
   (unless condition (error reason)))
@@ -19,26 +20,29 @@
   (eachp [path graph] graphs
     (each row (graph :values)
       (when (= :capture (row :op))
-        (spend (+ 1 (length path)))
+        (def depth (semantic/collection-count path))
+        (spend (+ 1 depth))
         (def owner (row :owner-path))
-        (when (and (tuple? owner) (< (length owner) (length path))
-                   (= owner (tuple/slice path 0 (length owner))) (binding? (row :binding)))
+        (def owner-depth (if (tuple? owner) (semantic/collection-count owner)))
+        (when (and owner-depth (< owner-depth depth)
+                   (= owner (tuple/slice path 0 owner-depth)) (binding? (row :binding)))
+          (def first-child (inc owner-depth))
           (def decl (bindings [owner (row :binding)]))
-          (def constructor (constructors (tuple/slice path 0 (inc (length owner)))))
+          (def constructor (constructors (tuple/slice path 0 first-child)))
           # Restrict to declarations in the entry block, which dominates
           # every constructor. In that block, initialization must be earlier.
           # Ignore captures through an untracked intermediate constructor.
           (when (and decl constructor (= 0 (decl :block))
                      (or (pos? (constructor :block)) (< (decl :id) (constructor :id)))
                      (all |(constructors (tuple/slice path 0 $))
-                          (range (inc (length owner)) (+ 1 (length path)))))
+                          (range first-child (inc depth))))
             (put inputs [path (row :id)] [owner (decl :id)]))))))
   inputs)
 
 (defn index
   `Index one complete capture. Refused bodies stay outside the graph.`
   [batch spend]
-  (need (and (indexed? batch) (<= 1 (length batch) 1024)) :batch-size)
+  (need (and (indexed? batch) (<= 1 (semantic/collection-count batch) 1024)) :batch-size)
   (def graphs @{})
   (def params @{})
   (def block-rows @{})
@@ -50,24 +54,29 @@
   (each graph batch
     (need (plain-record? graph) :graph-shape)
     (def path (graph :path))
-    (need (and (tuple? path) (<= (length path) 128) (not (seen path))) :function-path)
+    (need (and (tuple? path) (<= (semantic/collection-count path) 128) (not (seen path))) :function-path)
     (put seen path true)
     (unless (graph :refusal)
-      (+= value-count (length (graph :values)))
+      (need (indexed? (graph :values)) :graph-shape)
+      (need (indexed? (graph :blocks)) :graph-shape)
+      (def size (semantic/collection-count (graph :values)))
+      (+= value-count size)
       (need (<= value-count 32768) :value-budget)
-      (spend (+ 1 (length path) (length (graph :values)) (length (graph :blocks))))
+      (spend (+ 1 (semantic/collection-count path) size (semantic/collection-count (graph :blocks))))
       (def checked (verifier/verify graph))
       (need (checked :ok) (checked :reason))
       (need (and (all plain-record? (graph :blocks)) (all plain-record? (graph :values)))
             :graph-shape)
       (put graphs path graph)
       (def ps @[])
+      (var arity 0)
       (def rows (map (fn [_] @[]) (graph :blocks)))
       (each row (graph :values)
         (array/push (rows (row :block)) row)
         (def op (row :op))
         (when (= :param op)
-          (need (= (length ps) (row :index)) :parameter-order)
+          (need (= arity (row :index)) :parameter-order)
+          (++ arity)
           (array/push ps (row :id)))
         (when (and (or (= :param op) (= :bind op)) (row :binding))
           (need (binding? (row :binding)) :binding-metadata)
@@ -90,4 +99,4 @@
           (put constructors child row)))))
   {:graphs graphs :params params :blocks block-rows :implicit implicit
    :constructors constructors :captures (captures graphs constructors bindings spend)
-   :incomplete? (< (length graphs) (length batch))})
+   :incomplete? (< (semantic/collection-count graphs) (semantic/collection-count batch))})

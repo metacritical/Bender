@@ -1,0 +1,207 @@
+# AI-authored storage planner regressions over C-admitted machine regions.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-machine-c-check :as check)
+(import ../tools/wpo/early-machine-predicates :as predicates)
+(start-suite)
+
+(def root [0])
+(def leaf [0 0])
+(def relay [0 1])
+
+(defn boxed [id] {:kind :vreg :id id :storage :boxed})
+(defn number [id] {:kind :vreg :id id :storage :number})
+(defn operation [op uses defs] {:op op :uses uses :defs defs})
+(defn fixed [operands slots] (tuple #@(map |[$0 $1] operands slots)))
+(defn entry [params]
+  (def slots (tuple #@(map |[:arg $] (range (length params)))))
+  (assoc (operation :entry [] params) :abi :private-ssa :origins [] :fixed-defs (fixed params slots)))
+(defn literal [dst x]
+  (assoc (operation :const [] [dst]) :literal
+         {:kind :literal :storage (dst :storage) :value x
+          :number-bits (when (number? x) (check/literal-bits x))}))
+(defn compare-op [op a b dst] (assoc (operation op [a b] [dst]) :form :numeric))
+(defn move [src dst] (operation :move [src] [dst]))
+(defn jump [to] (assoc (operation :jump [] []) :targets [to]))
+(defn branch [src yes no] (assoc (operation :branch [src] []) :targets [yes no]))
+(defn ret [src] (assoc (operation :return [src] []) :fixed-uses [[src :result]]))
+(defn call [target inputs dst]
+  (def slots (tuple :callee #@(map |[:arg $] (range (dec (length inputs))))))
+  (assoc (operation :call inputs [dst])
+         :target target :form :runtime :abi :private-ssa :safepoint true :clobbers [:volatile]
+         :abi-result [:number :result] :fixed-defs [[dst :result]] :fixed-uses (fixed inputs slots)
+         :origin {:ssa-op :call :value (dst :id) :anchor-pc (dst :id)}))
+(defn parallel [moves]
+  (def transfers (tuple #@(map (fn [[src dst op]] {:op (or op :move) :from src :to dst}) moves)))
+  (assoc (operation :parallel-copy (tuple #@(map |($ :from) transfers))
+                                  (tuple #@(map |($ :to) transfers))) :moves transfers))
+
+(defn fixture [path bodies &opt edges]
+  (def edge-map (or edges {}))
+  (def edge-names (invert edge-map))
+  (def operands @{})
+  (var position 0)
+  (var max-id -1)
+  (def blocks @[])
+  (eachp [id body] bodies
+    (def start position)
+    (def instructions @[])
+    (each ins body
+      (each dst (ins :defs)
+        (put operands (dst :id) dst)
+        (set max-id (max max-id (dst :id))))
+      (array/push instructions (assoc ins :read position :write (inc position)))
+      (+= position 2))
+    (array/push blocks
+      {:id id :edge (get edge-names id) :succ (get (last body) :targets [])
+       :start start :end position :instructions (tuple #@instructions)}))
+  (def params ((first (first bodies)) :defs))
+  {:ok true :cfg {:version :early-machine-v1 :entry 0 :path path :edges edge-map
+                  :abi {:abi :private-ssa :result [:number :result]
+                        :args (tuple #@(map |[($0 :storage) [:arg $1]] params (range (length params))))}
+                  :blocks (tuple #@blocks) :order (tuple #@(range (length blocks)))
+                  :operands (tuple #@(map operands (range (inc max-id))))}})
+
+(defn plan [functions &opt maps limit]
+  (check/check functions root maps)
+  (predicates/plan functions root limit))
+
+(defn keys-as-struct [members]
+  (table/to-struct (zipcoll members (array/new-filled (length members) true))))
+
+(defn expect [actual selected &opt arguments]
+  (assert (and (struct? (actual :values)) (struct? (actual :arguments))) (describe actual))
+  (def expected {:ok true :count (length selected) :values (keys-as-struct selected)
+                 :arguments (keys-as-struct (or arguments []))})
+  (assert (= expected actual) (string "expected " (describe expected) " got " (describe actual))))
+
+(def leaf-body
+  (fixture leaf [[(entry [(boxed 5) (number 2)]) (branch (boxed 5) 1 2)]
+                 [(ret (number 2))] [(ret (number 2))]]))
+(def relay-body
+  (fixture relay [[(entry [(boxed 0) (boxed 4) (number 1)])
+                   (move (boxed 4) (boxed 2))
+                   (call leaf [(boxed 0) (boxed 2) (number 1)] (number 3))
+                   (ret (number 3))]]))
+
+(defn callers [source]
+  (def caller
+    (fixture root [[(entry [(boxed 0) (boxed 1) (boxed 2) (number 3)])
+                    (compare-op :lt (number 3) (number 3) (boxed 4))
+                    (move (boxed 4) (boxed 5))
+                    source
+                    (call leaf [(boxed 0) (boxed 5) (number 3)] (number 6))
+                    (call relay [(boxed 1) (boxed 0) (boxed 8) (number 6)] (number 7))
+                    (ret (number 7))]]))
+  {root caller leaf leaf-body relay relay-body})
+
+# Two different callers must agree on the leaf's argument representation.
+# The leaf argument's entry vreg ID is unrelated to its ABI slot index.
+(def multi (callers (literal (boxed 8) false)))
+(expect (plan multi) [[root 4] [root 5] [root 8] [relay 4] [relay 2] [leaf 5]]
+                     [[relay 1] [leaf 0]])
+(expect (plan (callers (literal (boxed 8) nil))) [])
+(expect (plan (callers (assoc (literal (boxed 8) 0) :type :boolean))) [])
+(expect (plan (callers (move (boxed 2) (boxed 8)))) [])
+
+(def poll {:op :poll :uses [] :defs [] :pc 12 :abi :deferred-vm-poll
+           :clobbers [] :safepoint true})
+(def swap-edges {[0 1] 3 [1 1] 4})
+(defn swap [second-seed latch]
+  (fixture root [[(entry [(boxed 0) (number 1)])
+                  (literal (boxed 2) false) second-seed (jump 3)]
+                 [(branch (boxed 5) 4 2)]
+                 [(ret (number 1))]
+                 [(parallel [[(boxed 2) (boxed 5)] [(boxed 3) (boxed 6)]
+                             [(boxed 0) (boxed 7)]])
+                  (jump 1)]
+                 latch]
+           swap-edges))
+(def backedge (parallel [[(boxed 6) (boxed 5)] [(boxed 5) (boxed 6)] [(boxed 7) (boxed 7)]]))
+(def seed (compare-op :neq (number 1) (number 1) (boxed 3)))
+(def good-swap (swap seed [poll backedge (jump 1)]))
+(expect (plan {root good-swap}) [[root 2] [root 3] [root 5] [root 6]])
+(expect (plan {root (swap (move (boxed 0) (boxed 3)) [poll backedge (jump 1)])}) [])
+
+# A poll may recover selected and unselected values together. The roots
+# refer to pre-copy values, so admission checks the unchanged latch layout.
+(def roots [(number 1) (boxed 5) (boxed 6) (boxed 7)])
+(def slots [{:slot 0 :kind :ssa :value 6} {:slot 1 :kind :ssa :value 5}
+            {:slot 2 :kind :ssa :value 7} {:slot 3 :kind :ssa :value 1}
+            {:slot 4 :kind :literal :literal true}])
+(def maps {:graph {:path root} :slotcount (length slots)
+           :sites {[1 1] {:pc 12 :slots slots}} :polls {[1 1] 12}
+           :recovery {[1 1] {:pc 12 :roots [1 5 6 7]}}})
+(def recovered
+  (assoc (swap seed [(assoc poll :recovery {:pc 12 :roots roots}) backedge (jump 1)])
+         :frame-recipes (check/frame-recipes maps)))
+(expect (plan {root recovered} maps) [[root 2] [root 3] [root 5] [root 6]])
+(assert (= :machine-c-recovery (try (check/check {root recovered} root) ([why] why))))
+
+(def boundaries
+  (fixture root [[(entry [(boxed 0) (number 1)])
+                  (literal (boxed 2) true)
+                  (compare-op :eq (number 1) (number 1) (boxed 3))
+                  (operation :unbox-number [(boxed 3)] [(number 4)])
+                  (literal (boxed 7) true)
+                  (operation :box-number [(number 1)] [(boxed 7)])
+                  (move (boxed 7) (boxed 8))
+                  (call leaf [(boxed 2) (boxed 0) (number 4)] (number 6))
+                  (compare-op :gte (number 6) (number 1) (boxed 9))
+                  (branch (boxed 9) 1 2)]
+                 [(ret (number 6))] [(ret (number 4))]]))
+(expect (plan {root boundaries leaf leaf-body}) [[root 9]])
+(assert (= :machine-c-call-target (try (check/check {root boundaries} root) ([why] why))))
+
+# Conversions on a parallel edge reject their own boxed endpoints. They
+# don't prevent a separate Boolean-to-Boolean transfer on that same edge.
+(def mixed-edge
+  (fixture root [[(entry [(number 0)])
+                  (literal (boxed 1) true) (literal (boxed 2) false)
+                  (literal (boxed 6) true) (jump 3)]
+                 [(branch (boxed 4) 2 4)]
+                 [(ret (number 3))]
+                 [(parallel [[(boxed 1) (number 3) :unbox-number]
+                             [(boxed 2) (boxed 4)]
+                             [(number 0) (boxed 6) :box-number]])
+                  (jump 1)]
+                 [(ret (number 0))]]
+           {[0 1] 3}))
+(expect (plan {root mixed-edge}) [[root 2] [root 4]])
+
+# Feeding a known Boolean into a recursive call to the root cannot change
+# the public root signature or the representation of its connected sources.
+(def recursive-root
+  (fixture root [[(entry [(boxed 0) (boxed 1) (number 2)])
+                  (branch (boxed 1) 1 2)]
+                 [(literal (boxed 3) false)
+                  (call root [(boxed 0) (boxed 0) (boxed 3) (number 2)] (number 4))
+                  (ret (number 4))]
+                 [(ret (number 2))]]))
+(expect (plan {root recursive-root}) [])
+
+# Removing the initializer makes the Boolean swap an ungrounded cycle with
+# no reaching definition. Such a CFG cannot be passed to the planner.
+(def ungrounded
+  (fixture root [[(entry [(number 1)]) (jump 3)]
+                 [(branch (boxed 5) 4 2)] [(ret (number 1))]
+                 [(jump 1)]
+                 [poll (parallel [[(boxed 6) (boxed 5)] [(boxed 5) (boxed 6)]]) (jump 1)]]
+           swap-edges))
+(assert (= :machine-live-in-at-entry (try (check/check {root ungrounded} root) ([why] why))))
+
+(def unsupported
+  (fixture root [[(entry [(number 0)]) (operation :unknown [(number 0)] [(boxed 1)])
+                  (ret (number 0))]]))
+(assert (= :machine-c-op (try (check/check {root unsupported} root) ([why] why))))
+
+(assert (= {:ok false :reason :machine-work-limit} (plan multi nil -1)))
+(assert (= {:ok false :reason :machine-budget} (plan multi nil 0)))
+(def complete (plan multi))
+(def first-complete
+  (or (find |((predicates/plan multi root $) :ok) (range 512))
+      (error "the multi-caller fixture exceeded its expected planning budget")))
+(assert (= complete (predicates/plan multi root first-complete)))
+(assert (= {:ok false :reason :machine-budget} (predicates/plan multi root (dec first-complete)))
+        "even exhaustion at the end of planning publishes no partial result")
+
+(end-suite)

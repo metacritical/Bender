@@ -3,7 +3,7 @@
 (import ../tools/wpo/early-tier :as tier)
 (import ../tools/wpo/early-plan :as plan)
 (def root (os/getenv "WPO_TIER_ROOT"))
-(def headers (os/realpath "build"))
+(def headers (os/realpath (os/getenv "BENDER_MACHINE_BUILD" "build")))
 (def n 20000)
 (def calls 64)
 (defn paired [name source]
@@ -57,16 +57,19 @@
 # every other arm once per four blocks. Use the VM for untimed oracles.
 (def orders [[0 1 3 2] [1 2 0 3] [2 3 1 0] [3 0 2 1]])
 (def compare-c (= "1" (os/getenv "BENDER_BENCH_C_POLLS")))
+(def compare-sysv (= "1" (os/getenv "BENDER_BENCH_SYSV_LOOPS")))
 (defn balanced [name source]
   # Historical ARM64 comparison: legacy / trained C / ARM64 callback / view.
   # C-only comparison: static callback / trained callback / static view / trained view.
-  (defn trained? [index] (if compare-c (odd? index) (pos? index)))
+  # SysV: legacy / trained C / static callback / trained callback.
+  (defn trained? [index] (if (or compare-c compare-sysv) (odd? index) (pos? index)))
   (defn machine-c? [index] (or compare-c (= index 1)))
-  (defn view? [index] (if compare-c (>= index 2) (= index 3)))
+  (defn view? [index] (cond compare-sysv false compare-c (>= index 2) (= index 3)))
   (defn configure [index]
     (os/setenv "BENDER_WPO_MACHINE_C" (if (machine-c? index) "1" "0"))
     (os/setenv "BENDER_WPO_MACHINE_C_POLL_VIEW" (if (and compare-c (view? index)) "1" "0"))
-    (os/setenv "BENDER_WPO_MACHINE_ARM64_LOOPS" (if (and (not compare-c) (>= index 2)) "1" "0"))
+    (os/setenv "BENDER_WPO_MACHINE_ARM64_LOOPS" (if (and (not compare-sysv) (not compare-c) (>= index 2)) "1" "0"))
+    (os/setenv "BENDER_WPO_MACHINE_SYSV_LOOPS" (if (and compare-sysv (>= index 2)) "1" "0"))
     (os/setenv "BENDER_WPO_MACHINE_POLL_VIEW" (if (and (not compare-c) (view? index)) "1" "0")))
   (configure 1)
   (def evidence (plan/train (plan/build source [] []) [[500] [1500] [3000]]))
@@ -79,7 +82,8 @@
            (assert (os/mkdir dir))
            (os/chmod dir 8r700)
            (def arm (tier/open-tier source [] [] 0 dir headers (when (trained? index) evidence)))
-           (assert (= (if (machine-c? index) :machine-c (when (pos? index) :arm64)) (arm :backend)))
+           (assert (= (cond (machine-c? index) :machine-c (zero? index) nil compare-sysv :sysv-x64 :arm64)
+                      (arm :backend)))
            (when (arm :backend)
              (assert (= (trained? index) (pos? (get-in arm [:selection :weighted-sites]))))
              (assert (= (trained? index) (not (empty? (get-in arm [:selection :branch-hints])))))
@@ -118,13 +122,15 @@
   ((vm :invalidate)))
 
 (def compare-arm (= "1" (os/getenv "BENDER_BENCH_POLL_VIEW")))
-(assert (not (and compare-arm compare-c)) "select one balanced comparison")
-(def compare-polls (or compare-arm compare-c))
+(assert (<= (length (filter identity [compare-arm compare-c compare-sysv])) 1) "select one balanced comparison")
+(def compare-polls (or compare-arm compare-c compare-sysv))
 (def measure (if compare-polls balanced paired))
 (print (cond compare-c
   "kernel,block,order,max_n,native_hits_per_arm,checksum,static_callback_ms,trained_callback_ms,static_view_ms,trained_view_ms"
   compare-arm
   "kernel,block,order,max_n,native_hits_per_arm,checksum,callback_spills,view_spills,legacy_ms,portable_ms,callback_ms,view_ms"
+  compare-sysv
+  "kernel,block,order,max_n,native_hits_per_arm,checksum,static_spills,trained_spills,legacy_ms,trained_portable_ms,static_sysv_ms,trained_sysv_ms"
   "kernel,block,max_n,native_calls,checksum,vm_ms,ssa_ms"))
 (measure "reduction"
   `(fn [n] (var i 0) (var sum 0)

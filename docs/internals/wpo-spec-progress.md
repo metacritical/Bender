@@ -4,6 +4,85 @@ This AI-authored update follows the user's request to carry useful types
 from executable specifications to guarded native execution. Stage 1
 remains the recommended compiler. Stage 2 stays experimental.
 
+## Length of a local pair
+
+The AI-authored semantic SSA analysis checks the boot `length`
+function's identity and definition before using its normal return
+value. A tuple shape gives an element count. A literal string, keyword
+or symbol gives a byte count. The analysis retains a shared count when
+literal identity is lost across a join, including closure argument and
+return flow. Unequal widths widen the result. A mutable receiver's
+current size, a sampled contract and a shadowed `length` cannot supply
+an exact count. The VM still executes discarded length reads that can
+throw or call an abstract method.
+
+For `(defn count-two [x y] (length [x y]))`, the lifetime pass can
+identify the pair observed by `length`. The optional AOT consumer
+then checks the original SSA, uses, binding IDs, source positions and
+bytecode. Only three straight-line forms qualify: returning the count,
+observing the count before projecting one field, or adding the count
+to a projected field. The entry guard checks both arguments as exact
+signed 32-bit numbers, even if the result ignores the fields. This
+excludes user-defined hashing. A projection returns the original box
+so the sign of zero survives.
+
+The helper writes only the result slot. The executor records each
+completed instruction through the word before `RET`, then the VM
+returns. A guard miss leaves the entry frame untouched at PC 0.
+Stepping, a checkpoint hook, insufficient stack space and imminent
+collection can all require fallback. Skipping a successful allocation
+can still change later GC pressure, weak-reference clearing and
+finalizer timing. The [switches and linked tests](wpo-build-profiles.md)
+are opt-in. With `BENDER_WPO_NOTES=1`, `wpo-pair-count-refused`
+identifies a failed proof for a candidate. Only the separate execution
+probe establishes hits and retirements.
+
+The [AI-run pair benchmark](../benchmarks.md#length-of-a-local-pair)
+at `68b813208` verified all three bodies in the timed, probe and census
+images and their absence in both Bender controls. The local archive
+`Benchmark-results/bender-pair-count-68b813208.zip` contains the
+workloads, runtime, compiler arguments, generated C, linked images,
+disassembly, logs and CSV (SHA-256
+`8f9785035b04e76557871a63c2d3d80961b640747d13e6af9ad5368e300d0af2`).
+Re-exporting the extracted capture with the original Clang executable
+and archived runtime reproduced the tracked CSV byte for byte.
+
+## Immutable text counts in standalone functions
+
+The AI-authored SSA capture pins quoted symbols through compilation and
+records the actual symbol in `:literal`. For example, `(length (quote café))`
+counts five UTF-8 bytes. The name of a lexical binding supplies no literal
+evidence. Guarded storage selection checks the boot function and every
+syntactic receiver origin, including aliases and both arms of a join.
+It can price a numeric conversion after a normal boxed return even when
+the possible lengths differ. For a constructed pair, it additionally
+checks field hashing, capture visibility and every use. The ordinary
+machine region still refuses to call a builtin through a lexical ABI.
+
+`BENDER_WPO_TEXT_LENGTH=1` separately enables an AI-authored standalone
+machine C path for one straight-line anonymous function. For example,
+`(fn [x] (+ x (length :abc)))` can add the binary64 value 3 after checking
+`x`. The independent bytecode matcher follows original VM slots, sources,
+bindings and constants. The private graph receives the count only when
+the storage proof identifies the same literal. The plan records both
+the SSA anchor and the physical `LEN` PC; an intervening `LDC` can make
+them differ. The machine backend recomputes storage and requires a
+call-free, poll-free body. The live adapter checks the bytecode and the
+entire constant pool, including tags and bytes after embedded NULs.
+A miss preserves the original arguments and restarts the VM at PC 0.
+
+The path accepts at most 32 parameters, 64 slots, 64 instructions, 128
+SSA rows and 4,096 text bytes across the constant pool. Mutable receivers,
+dynamic lengths, joins and nested functions remain outside this proof.
+The switch defaults off. It has no application timing or linked AOT claim.
+For the native differential on macOS ARM64 with Apple Clang, run:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-text-length-live test-install-aot
+```
+
 ## Named contracts and deterministic fixtures
 
 The AI-authored fixed-width fixture planner generates scalar and
@@ -25,6 +104,58 @@ The vector replay check supplies a saved `:f64` argument to the named
 `bump` contract, checks the original input in the postcondition and
 reference, and requires the instrumented guarded loop to execute.
 The saved data does not participate in compiler inference.
+
+## Counted transfers between ordinary arrays
+
+The AI-authored `BENDER_WPO_ARRAY_TRANSFER=1` experiment recognizes a
+counted loop with an increasing unit index, a callable-array, `in` or
+`get` read and a `put` at that same index. Slot SSA must prove the
+induction recurrence, the exact read feeding the store, stable receiver
+and bound versions, an empty argument stack and no entry into the body
+from another edge. The proof uses original bytecode, independent of
+function names or annotations.
+
+At the loop header, the linked executor checks that between 1 and 128
+iterations remain. The endpoints must be exact, nonnegative int32 values
+and the final index must be legal for `put`. Both operands must be arrays
+with sufficient elements. A self-copy is allowed; separate arrays must
+have disjoint backing ranges. The helper scans the source tags before any
+change. Only normal binary64 values and signed zeros qualify. No store
+can grow the destination, add a GC edge or trigger a collection. Forced
+deoptimization, full barriers, commit probes and insufficient poll room
+leave the original paths available.
+
+An `in` or `get` iteration needs one backedge poll. A callable read also
+needs one call poll. The reservation covers at most 256 polls. The
+callable array uses the VM's in-slot key and can run with `stacktop`
+equal to capacity, subject to the separate `maxstack` check. Success
+publishes the last value, updated index, false comparison and last store
+PC, then charges the polls. The comparison wins
+when the read and flag share a slot. An earlier refusal can still allow a
+shorter suffix on re-entry. The switch defaults off. `--no-wpo` clears
+it; the explicit linked JIT copy experiment takes priority if requested.
+
+Ordinary retirement census builds also bypass transfers because the
+boxed fallback omits credits for these instructions. Only the linked
+test defines `BENDER_WPO_ARRAY_TRANSFER_RETIRE_TEST` to verify that a
+committed batch credits each original instruction, including the final
+comparison and branch. These counts cover the batch alone. The benchmark
+uses a separate copied-element counter and times uninstrumented binaries.
+
+On macOS ARM64 with Apple Clang and Python 3.9+, from a clean checkout
+with a fresh external output directory:
+
+```sh
+python3 -B test/wpo-spec-clean.py --array-transfer --measure --out ../transfer-run
+python3 -B bench/wpo_spec_report.py --array-transfer ../transfer-run ../transfer.csv
+make NATIVE_EXECUTORS=1 test-install-aot
+```
+
+The runner cleans and rebuilds, runs `test-wpo-array-transfer` and uses
+eight balanced blocks per input size. It checks the unchanged Fannkuch
+program and C peer against both reference outputs. Probe and timed C
+must agree in each WPO arm. The verifier requires 35,280 copied elements
+at size 7 and 36,288,000 at size 10 when enabled, and zero when disabled.
 
 ## Scheduler checks in call-free array loops
 
@@ -144,6 +275,36 @@ the sign of zero. A branch condition used only for control can remain
 boxed. This proof is limited to a single diamond, 64 VM words,
 64 VM slots, 32 parameters, 128 SSA values and no calls or backedges.
 These conditional facts never enter the public function signature.
+
+The AI-authored `BENDER_WPO_JOIN_LENGTH=1` extension allows a guarded
+diamond to read the joined pair's length, including multiple reads
+interleaved with projections and arithmetic. It requires
+`BENDER_WPO_PAIR_JOINS=1` and, for AOT, `BENDER_WPO_AOT_MACHINE=1`.
+The proof matches every `LEN` to the trusted builtin and the selected
+tuple on both paths. Only the private scalar graph receives the number
+2 at the original call location. Both recovery records retain the
+ordered calls, callee constants and new result IDs. Both field guards
+still apply when the program discards the count. The original bytecode
+remains the fallback. This switch defaults off.
+
+For a clean macOS ARM64 checkout with Apple Clang, Python 3, SBCL and
+Chez Scheme, use fresh paths outside the tree:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-join-live test-install-aot
+make NATIVE_EXECUTORS=1 bench-wpo-join-length ARGS="--out ../joined-run"
+python3 -B bench/wpo_pair_report.py --joined ../joined-run ../joined.csv
+```
+
+`test-wpo-join-length` runs the scalar, proof and linked regressions
+before measurement. Each of the three functions receives 100,000 warmup
+calls and 100,000 measured calls. The two arms exchange the fields, so
+the checksum alone cannot detect an incorrect branch. The driver checks
+both arms separately in each program. A separate census requires 600,000
+successful entries, no misses, 4,300,000 retired operations and the exact
+per-PC totals on both paths. The exporter checks all 72 timed launches.
 
 `early-join-entry.ben` rechecks the original words and frame shape, native
 stack space, VM stack space, FP controls and GC budget. The branch
@@ -361,8 +522,97 @@ machine backends, exercises the K-nucleotide control, compares golden
 output and runs the full suite. Each invocation records the compiler
 revision, artifact hashes, commands, elapsed seconds and exit statuses.
 Individual logs remain available after the next cleanup.
+The default comparison applies `test/fixtures/callgraph-golden-fp.patch`
+to a temporary copy of `cfd899cfe`. It adds the reviewed integer guard
+and helper to the reference emitter. The original reference generated
+different C in 80 cases after the FP correction. All generated files,
+logs and exit codes still go through the ordinary golden comparison.
+Use `--golden-base REV` to compare with an unmodified reference.
 
 ### Additional guarded experiments
+
+The AI-authored nested-loop regression in `test/suite-wpo-nest.ben`
+compares VM and linked execution on aliased arrays. The loop reads
+indices 1 through 3. A signaling NaN at index 0 previously raised
+`FE_INVALID` during the speculative scan, even though the VM never
+read that element. The ARM64 NaN-boxed prefix guard now tests unsigned
+bits. Finite numbers, both zero signs and infinities qualify; every NaN
+and nonnumber goes to the checked loop. Each read still reloads the
+element after any earlier writes. Run `make clean`, then
+`make -j6 NATIVE_EXECUTORS=1 all` and
+`./build/bender --no-jit test/suite-wpo-nest.ben` with a C compiler
+on macOS arm64 for the linked floating-point and mutation checks.
+For the matched application comparison, use
+`make NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--prefix --out ../prefix-run"`
+with a fresh destination. The control substitutes only the bounds
+emitter from `1449bd497`. Generated C must match except for those
+guard expressions. Both arms must also complete equal, positive
+numbers of unchecked reads in at least one changed strip at each size.
+An inactive strip is recorded as zero only when its independent
+activation, refusal and generic counters are all zero in both arms.
+Applications with no changed guard are checked and left unscored.
+
+At `6649c8d50` the [AI-run comparisons](../benchmarks.md#decoding-integer-bounds)
+verified 24 prefix and 48 decoder launches. The decoder probes agreed
+on 3,628,801 active strip entries for Fannkuch 10 and 10,000,003 for
+N-body 5,000,000, with no range refusals or generic activations.
+Ordinary and commit-probe builds passed the decoder refusal and
+54-turn frame differentials. The local archive
+`Benchmark-results/bender-guards-6649c8d50.zip` retains generated C,
+linked images, ARM64 disassembly, counters, logs and timings (SHA-256
+`37574c16b4e6f3b4c2ae7364e4c35d4bffe52b0d90dfc248017cfec16b211755`).
+Both CSVs were verified again after extracting the archive.
+
+The AI-authored [linked-copy experiment](../benchmarks.md#using-the-jit-inside-a-native-executor)
+confirmed simultaneous JIT execution and trained native decisions in an
+application. Fannkuch 9 regressed from 65.195 to 85.469 ms. The independent
+switches and same-image control are documented in the [JIT guide](../jit.md).
+The verified `bender-linked-copy-671ac47ce.zip` in the local
+`Benchmark-results` archive contains both captures, CSVs, build hashes,
+commands and selected gate logs (SHA-256
+`3870c23e92e56a364411060b91b4595574d9ff2f494742dc969da516c7694349`).
+The same-image control lost all 12 Fannkuch pairs. Its verified archive
+is `bender-linked-pairs-f1683f344.zip` in the same directory (SHA-256
+`09ca37b08b44e8db820604200599a4321cc26a113e42ab8b9ec553b308798cbd`).
+
+The [Boolean storage comparison](../benchmarks.md#unboxed-booleans-in-portable-machine-c)
+includes private calls and three linked controls. The verified local
+archive `Benchmark-results/bender-predicates-038e5765a.zip` contains the
+samples, disassembly and original logs (SHA-256
+`dd49c5892edd2068c8c488b0ad93cff12c50a9fff4d89599cbbc32a8f3b44dc7`).
+The timing runs, linked recovery checks and installation passed. The
+subsequent machine group could not create scratch directories because
+the supplied `XDG_CACHE_HOME` did not exist. An AI-run clean repeat at
+`038e5765a` created the cache and AOT directories before running
+`make NATIVE_EXECUTORS=1 -s -k test-wpo-machine-c test-wpo-aot-machine test-wpo-global-call`.
+All three targets passed. The CLI and both archive hashes stayed fixed
+through those checks but differed from the timing build; only the header
+matched across builds. The repeat supplies correctness evidence only.
+
+The AI-authored [ordinary array induction](../benchmarks.md#ordinary-array-induction)
+experiment reuses guarded endpoints for reads and direct numeric stores.
+The clean `52f347b9c` planner passed 40 assertions. Recovery tests matched
+the VM over 54 turns per configuration with both normal and commit-probe
+builds. They include a fractional upper bound that previously set an extra
+floating-point exception flag before the first access. The verified local
+archive `Benchmark-results/bender-array-52f347b9c.zip` preserves the
+commands, logs, generated C, disassembly, timing capture and CSV (SHA-256
+`8f9be1d03a82ba58bcddc3016a6c3fe067ce53984dd048baabcac5935c4ce849`).
+
+The AI-run [guard comparison](../benchmarks.md#speculative-integer-checks)
+at `b55be46cc` isolated the cost of that correction: +0.67% on Fannkuch
+and +3.44% on N-body. The verified local archive
+`Benchmark-results/bender-range-b55be46cc.zip` contains the build logs,
+generated sources, hashes and all 48 launches (SHA-256
+`467faabe1fc1630beb7fef494485bcc2b0b292f214559c67abd8524563449599`).
+See [build profiles](wpo-build-profiles.md#everyday-commands) for the rerun.
+
+The `0b9dbc13b` follow-up keeps the signed-zero check in integer registers
+and replaces a variable mask with one bounded left shift. The AI-authored
+test checked 221,184 binary64 patterns with a pre-existing exception flag.
+The local archive `Benchmark-results/bender-range-shift-0b9dbc13b.zip`
+contains the verified results, generated C and ARM64 strip disassemblies
+(SHA-256 `33642cefa74bbf8578d063686a28faacaf66fd4b88fdad6d5372af0fb1be65db`).
 
 The AI-authored `BENDER_WPO_INDUCTION=1` and `BENDER_WPO_VECTOR_REUSE=1`
 passes are independent and default off. The former checks integral live
@@ -433,6 +683,22 @@ GCC builds exercise fallback only. The 32 KiB committed-stack admission
 margin assumes the stock allocator and FP helpers; it has not been
 qualified for replacement allocators or sanitizer instrumentation.
 
+The AI-authored integration with `BENDER_WPO_TEXT_LENGTH=1` first
+prices the private calls and boxed builtin results in the same batch.
+The caller's lexical sites must cover both children exactly. Each
+immutable `length` needs a separate proof against its child's original
+instructions, including the receiver's origin and the actual `LEN` PC.
+The compiler then replaces those observations with numeric literals and
+solves storage again across the three functions. The second solution
+must retain the same lexical targets. Original and rewritten value IDs
+are recorded separately. Neither the proof nor the original conversion
+prices permit a generic call to enter machine code.
+
+`make NATIVE_EXECUTORS=1 test-wpo-global-call` also checks the joint
+plan, scalar rewrite, linked literal guards and fallback. This extension
+is confined to the standalone branch adapter. It gives no application
+speedup estimate.
+
 ## Reproduce
 
 Use a clean macOS ARM64 checkout with Apple Clang and Python 3. The
@@ -445,7 +711,7 @@ python3 -B test/wpo-spec-clean.py --storage --out ../storage-check
 make NATIVE_EXECUTORS=1 test-wpo-spec test-wpo-aot-forward
 KNUCLEOTIDE_TABLE_REUSE=1 make NATIVE_EXECUTORS=1 test-game-knucleotide GAME_KNUCLEOTIDE_AOT_FLAGS=--native
 make NATIVE_EXECUTORS=1 test-native-registry-matching test-native-registry-hint-vm test-native-frame-v2
-make NATIVE_EXECUTORS=1 test-callgraph-golden CALLGRAPH_GOLDEN_BASE=cfd899cfe
+make NATIVE_EXECUTORS=1 test-callgraph-golden CALLGRAPH_GOLDEN_BASE=cfd899cfe CALLGRAPH_GOLDEN_FP_FIX=1
 make NATIVE_EXECUTORS=1 -j6 -k test
 ```
 
@@ -476,3 +742,96 @@ separate compiled C bodies with the VM, including a second-call refusal
 after the first call changed FP status. The single-child forwarding path
 and the optional two-arm path above have linked entries. Other nested
 constructors without verified live closure identities stop at planning.
+
+## Ordinary array WPO evidence at ebf80055b
+
+The AI-run [benchmark panels](../benchmarks.md#ordinary-array-wpo) use
+`ebf80055b3c8d98e5e908ac4a1e94500229723fb`. This build checks the linked
+runtime's barrier policy before eliding barriers in counted transfers,
+guarded writes or their boxed executor replay. The differential linked
+the same generated C to both runtimes: the stock runtime reported one
+write commit and three copied elements in the respective cases; the
+full-barrier runtime reported zero fast-path commits and matched the
+VM's barrier counts (two for the write and three for the transfer).
+The transfer test matched 14 VM cases per configuration, including
+forced deoptimization, full barriers and retirement census. The
+read-only and mutable helper tests matched 13 and six cases per
+configuration respectively, including the opt-in and refusal paths.
+Install, diagnostic and offline report tests also passed in the
+archived qualification.
+
+The read-only helper uses local storage and permits at most 128 taken
+backedges per call. The write helper additionally needs at most 128
+destination elements and disjoint backing from its other array
+arguments. It stages mutations and publishes only the overwritten
+elements after reserving the call, backedge and callable-read polls. A
+refused call leaves the arguments and array available for VM replay
+with the original floating-point state. A successful transfer reserves
+the polls for a batch of at most 128 elements. A mixed-runtime barrier
+fallback preserves the generic store behavior. See the
+[transfer limits](#counted-transfers-between-ordinary-arrays) and
+[length controls](wpo-build-profiles.md#wpo-controls-for-compiler-engineers).
+
+The emission census compared WPO, leaf, CFG, loop and write modes.
+The four positive fixtures emitted 3 leaf, 3 CFG, 6 read-only loop
+and 2 write sites in their respective modes. The only application
+site was the Fannkuch write; the read-only planner refused its
+`call1`. Other refusals included constant-pool references and an
+out-of-shape helper. No storage diagnostic output was truncated.
+Emitted sites do not establish live use or account for VM replay. The
+Fannkuch panels use a copied-element or commit probe; the loop panel
+counts successful guarded calls. Those are separate instrumented
+launches from the timings, and none is a whole-program retired
+instruction census. Ordinary retirement census disables the transfer
+fast path.
+
+The local external archive
+`Benchmark-results/bender-array-all-ebf80055b.zip` retains command
+records, logs, JSON, captures and the three tracked CSVs (SHA-256
+`ec634c2283877ce245f208e8dca87eda8ddfff45d41fa51d2dc4b88dcd152bdc`).
+The CSVs extracted from it matched the tracked downloads byte for byte:
+[transfers](../../bench/results/wpo-array-transfer-ebf80055b.csv),
+[writes](../../bench/results/wpo-array-write-ebf80055b.csv) and
+[read-only loops](../../bench/results/wpo-loop-length-ebf80055b.csv).
+The capture retains linked binaries for all panels and disassembly for
+the loop and write panels.
+
+### Historical pre-fix external archives
+
+These AI-run captures predate the linked-runtime barrier fix. They are
+retained separately in `Benchmark-results` as historical measurements
+and excluded from the corrected panels.
+
+| Revision and experiment | Local external archive | SHA-256 |
+|---|---|---|
+| `3324d7717` counted transfer | `bender-array-transfer-3324d7717.zip` | `3abe7645a488d15e8760db1ff1c99407b17b9a701c16c9b34de32c9d01bb5772` |
+| `f49583aaa` guarded write | `bender-array-write-f49583aaa.zip` | `2487f3f0a77b46c89c123dd59ff21c004aa9fa50891a0315fd8e3b32e906a889` |
+
+### Rerun the corrected array panels
+
+Use a clean, disposable macOS ARM64 checkout of `ebf80055b` with Apple
+Clang, `objdump`, Python 3, SBCL and Chez. Start from fresh external
+output paths. The first command cleans and builds with native executors,
+then runs the transfer tests and measurement. The following commands
+reuse that build.
+
+```sh
+python3 -B test/wpo-spec-clean.py --array-transfer --measure --out ../transfer-run
+python3 -B bench/wpo_spec_report.py --array-transfer ../transfer-run ../transfer.csv
+make NATIVE_EXECUTORS=1 test-wpo-unboxed-length test-wpo-notes test-install-aot \
+  test-wpo-length-write test-wpo-array-write-report test-wpo-array-length-report
+python3 -B bench/wpo_length_coverage.py --out ../length-coverage
+python3 -B bench/wpo_array_length.py --loops --out ../loop-run
+python3 -B bench/wpo_array_length.py --loops --verify ../loop-run --csv ../loop-length.csv
+python3 -B bench/wpo_array_write.py --out ../write-run
+python3 -B bench/wpo_array_write.py --verify ../write-run --csv ../write.csv
+```
+
+The three exporters also verify an existing capture without repeating
+its timings. To inspect static ARM64 sizes, use `objdump -d
+--no-show-raw-insn` on `transfer-run/storage/fannkuch/off` and `on` and
+compare the `_nx_1` bodies. The write capture retains the
+`_nx_wpo_unboxed_1` body in `on.disassembly`; the read-only report records
+the linked helper counts and checks the call edges against its
+disassembly. The published timings and CSV copies are checked by
+`test/suite-bender-doc.ben`.

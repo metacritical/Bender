@@ -44,8 +44,8 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
     Bender result = bender_wrap_nil();
     const int hit = checked_join(argc - 1, argv, &result);
     assert(hit == (mode == HIT));
-    /* The truthy arm evaluates 1/3. A zero denominator in the final
-       projection must undo that operation's inexact flag on replay. */
+    /* The truthy arm evaluates 1/3. A later zero denominator in a
+       field or projection must undo that inexact flag on replay. */
     const int inexact = hit && bender_truthy(argv[1]);
     assert(fetestexcept(FE_ALL_EXCEPT) == (FE_DIVBYZERO | (inexact ? FE_INEXACT : 0)));
     assert(fegetround() == (mode == ROUNDING ? FE_DOWNWARD : FE_TONEAREST));

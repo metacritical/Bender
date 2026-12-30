@@ -68,9 +68,8 @@ static double vm(Bender fn, int argc, const Bender *argv) {
     return bender_unwrap_number(out);
 }
 
-static void hit(Entry entry, Bender fn, int argc, const Bender *argv) {
-    const BenderFunction *verified[] = {bender_unwrap_function(fn)};
-    const BenderSsaMachineContext context = {verified, 1, NULL, NULL};
+static void checked_hit(Entry entry, const BenderSsaMachineContext *context, Bender fn,
+                        int argc, const Bender *argv, int32_t expected_polls) {
     /* Start both executions with the same clean SSE exception flags.
        Otherwise sticky bits from the VM can conceal missing exceptions. */
     const uint32_t before = read_mxcsr();
@@ -81,11 +80,111 @@ static void hit(Entry entry, Bender fn, int argc, const Bender *argv) {
     write_mxcsr(clean);
     double out = -9999;
     int32_t polls = -99;
-    assert(entry(&context, fn, argc, argv, &out, &polls));
+    assert(entry(context, fn, argc, argv, &out, &polls));
     assert(read_mxcsr() == expected);
     write_mxcsr(before);
     assert(bits(out) == bits(want));
-    assert(polls == 0);
+    assert(polls == expected_polls);
+}
+
+static void hit(Entry entry, Bender fn, int argc, const Bender *argv) {
+    const BenderFunction *verified[] = {bender_unwrap_function(fn)};
+    const BenderSsaMachineContext context = {verified, 1, NULL, NULL};
+    checked_hit(entry, &context, fn, argc, argv, 0);
+}
+
+typedef struct {
+    int32_t limit;
+    int32_t last;
+    int32_t calls;
+    int refuse_final;
+    uint32_t first_mxcsr;
+} PollProbe;
+
+static int poll_room(void *user, int32_t count) {
+    PollProbe *probe = user;
+    int repeated = count == probe->last;
+    assert(count > 0 && (repeated || count == probe->last + 1));
+    if (!probe->calls) probe->first_mxcsr = read_mxcsr();
+    ++probe->calls;
+    probe->last = count;
+
+    /* Overwrite the caller's red zone and volatile registers. The aligned
+       stack store also exercises the raw body's SysV call alignment. */
+    _Alignas(16) volatile uint64_t stack[32];
+    for (unsigned i = 0; i < 32; i++) stack[i] = UINT64_C(0x123456789abcdef0);
+    __asm__ volatile(
+        "pxor %%xmm0, %%xmm0\n\tmovaps %%xmm0, %0\n\t"
+        "pxor %%xmm1, %%xmm1\n\tpxor %%xmm2, %%xmm2\n\tpxor %%xmm3, %%xmm3\n\t"
+        "pxor %%xmm4, %%xmm4\n\tpxor %%xmm5, %%xmm5\n\tpxor %%xmm6, %%xmm6\n\t"
+        "pxor %%xmm7, %%xmm7\n\tpxor %%xmm8, %%xmm8\n\tpxor %%xmm9, %%xmm9\n\t"
+        "pxor %%xmm10, %%xmm10\n\tpxor %%xmm11, %%xmm11\n\tpxor %%xmm12, %%xmm12\n\t"
+        "pxor %%xmm13, %%xmm13\n\tpxor %%xmm14, %%xmm14\n\tpxor %%xmm15, %%xmm15\n\t"
+        "xor %%eax, %%eax\n\txor %%ecx, %%ecx\n\txor %%edx, %%edx\n\t"
+        "xor %%edi, %%edi\n\txor %%esi, %%esi\n\t"
+        "xor %%r8d, %%r8d\n\txor %%r9d, %%r9d\n\txor %%r10d, %%r10d\n\txor %%r11d, %%r11d"
+        : "=m"(stack) ::
+        "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7",
+        "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15",
+        "rax", "rcx", "rdx", "rdi", "rsi", "r8", "r9", "r10", "r11", "cc");
+    return count <= probe->limit && !(repeated && probe->refuse_final);
+}
+
+static void deferred_loop_checks(Bender fn) {
+    const BenderFunction *verified[] = {bender_unwrap_function(fn)};
+    PollProbe probe;
+    const BenderSsaMachineContext context = {verified, 1, poll_room, &probe};
+    const BenderSsaMachineContext no_room = {verified, 1, NULL, NULL};
+    Bender args[] = {bender_wrap_number(0), bender_wrap_number(5),
+                     bender_wrap_number(1), bender_wrap_number(131073)};
+    const int32_t trips[] = {0, 1, 3, 12, 65536};
+    for (size_t i = 0; i < sizeof trips / sizeof *trips; i++) {
+        int32_t n = trips[i];
+        probe = (PollProbe){.limit = n};
+        args[0] = bender_wrap_number(n);
+        checked_hit(bender_ssa_sysv, &context, fn, 4, args, n);
+        assert(probe.last == n && probe.calls == (n ? n + 1 : 0));
+    }
+
+    args[0] = bender_wrap_number(65537);
+    probe = (PollProbe){.limit = 70000};
+    miss(bender_ssa_sysv, &context, fn, 4, args);
+    assert(probe.last == 65536 && probe.calls == 65536); /* Hard cap before the callback. */
+
+    args[0] = bender_wrap_number(3);
+    args[3] = bender_wrap_number(3);
+    miss(bender_ssa_sysv, &no_room, fn, 4, args);
+    const uint32_t before = read_mxcsr();
+    write_mxcsr(UINT32_C(0x1f80) | 0x10); /* Start with a pre-existing underflow flag. */
+    probe = (PollProbe){.limit = 1};
+    miss(bender_ssa_sysv, &context, fn, 4, args);
+    assert(probe.last == 2 && probe.calls == 2); /* Refuse on the second edge. */
+    assert(probe.first_mxcsr & 0x20); /* First body execution raised inexact. */
+
+    probe = (PollProbe){.limit = 3, .refuse_final = 1};
+    miss(bender_ssa_sysv, &context, fn, 4, args);
+    assert(probe.last == 3 && probe.calls == 4); /* All edges passed; the recheck failed. */
+    assert(probe.first_mxcsr & 0x20);
+
+    args[0] = bender_wrap_number(4);
+    probe = (PollProbe){.limit = 4};
+    miss(bender_ssa_sysv, &context, fn, 4, args);
+    assert(probe.last == 3 && probe.calls == 3); /* Fourth division sees zero before its poll. */
+    assert(probe.first_mxcsr & 0x20);
+    write_mxcsr(before);
+}
+
+static void trained_loop_checks(Bender fn) {
+    const BenderFunction *verified[] = {bender_unwrap_function(fn)};
+    PollProbe probe;
+    const BenderSsaMachineContext context = {verified, 1, poll_room, &probe};
+    const int32_t trips = 3;
+    for (int truthy = 0; truthy <= 1; truthy++) {
+        const Bender args[] = {bender_wrap_boolean(truthy), bender_wrap_number(trips)};
+        probe = (PollProbe){.limit = trips};
+        checked_hit(bender_ssa_sysv_trained, &context, fn, 2, args, trips);
+        assert(probe.last == trips && probe.calls == trips + 1);
+    }
 }
 
 static void fp_checks(Bender fn, const BenderSsaMachineContext *context) {
@@ -222,6 +321,8 @@ int main(void) {
         }
         hit(bender_ssa_sysv_mixed, f[7], 20, mixed);
     }
+    deferred_loop_checks(f[8]);
+    trained_loop_checks(f[9]);
 #endif
 
     bender_deinit();

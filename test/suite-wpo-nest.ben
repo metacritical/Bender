@@ -8,6 +8,10 @@
 (def root (scratch-dir (string (or (os/getenv "BENDER_AOT_TEST_ROOT") (os/getenv "TMPDIR") "/tmp")
                                "/bender-wpo-nest-" (os/getpid))))
 (def cc (os/getenv "CC" "cc"))
+(def frameworks
+  (if (= (os/which) :macos)
+    ["-framework" "Metal" "-framework" "Foundation" "-framework" "MetalPerformanceShaders"
+     "-framework" "MetalPerformanceShadersGraph" "-framework" "IOSurface"] []))
 (def run-env
   (merge (os/environ)
          {"BENDER_NO_PROFILE" "1" "BENDER_JIT" "off" "BENDER_SCHED_FAIRTICK" "0"
@@ -120,7 +124,7 @@ wpo_nest_strips
         (if no-strip "-DBENDER_NATIVE_LOOP_STRIPS=0" "-DBENDER_NATIVE_LOOP_STRIPS=1")
         "-Ibuild" "-Isrc/include" "-iquote" "src/core" "-Isrc/conf"
         (string (image :base) ".c") (string (image :dir) "native.c")
-        "build/libbender.a" "-lm" "-ldl" "-lpthread" "-o" bin] run-env)
+         "build/libbender.a" "-lm" "-ldl" "-lpthread" #@frameworks "-o" bin] run-env)
   bin)
 
 (def on-bin (build on))
@@ -137,11 +141,26 @@ wpo_nest_strips
 (assert (not (string/find "loop-strip-probe " no-strip-probe)) "strip-off binary ran no strips")
 
 (when (string/find "wpo_nest_strips" cap)
+  (def skip (find |(string/find "WPO entry-proven numeric element" $) (bodies "skip-first")))
+  (assert skip "prefix guard covers an unread leading element")
+  (def [id header] (peg/match ~(* "NXLS_STRICT_FP int32_t nxls_nx_" (capture :d+) "_" (capture :d+)) skip))
+  (def probe (string root "/prefix"))
+  (run "prefix-cc"
+       [cc "-std=c99" "-O3" "-fno-fast-math" "-ffp-contract=off" "-UNDEBUG"
+        "-DBENDER_NATIVE_EXECUTORS" "-DBENDER_NATIVE_LOOP_STRIP_PROBE"
+        (string "-DPREFIX_PROBE=nxls_nx_" id "_" header "_probe_")
+        (string "-DPREFIX_CODE=nx_" id "_code") "-Ibuild" "-Isrc/include"
+        "-iquote" "src/core" "-Isrc/conf" "-I" (on :dir)
+        "test/c/wpo-nest-prefix.c" "build/libbender.a" "-lm" "-ldl" "-lpthread"
+        #@frameworks "-o" probe] run-env)
+  (def src (string (slurp fixture)))
+  (run "prefix-live" [probe (string/slice src (string/find "(defn skip-first" src)
+                                              (string/find "(defn render" src))] run-env)
   (def prefix (find |(string/find "WPO entry-proven numeric element" $) (bodies "prefix-nest")))
   (assert prefix "fixed nested reads use a guarded numeric prefix")
   (def prefix-name (first (peg/match ~(* "NXLS_STRICT_FP int32_t " (capture (* "nxls_nx_" :d+ "_" :d+))) prefix)))
-  (assert (string/find (string "numeric-prefix " prefix-name " reads=48\n") on-probe)
-          "only the three numeric inputs executed the unchecked reads")
+  (assert (string/find (string "numeric-prefix " prefix-name " reads=32\n") on-probe)
+          "only the two complete non-NaN inputs executed the unchecked reads")
   (def stem (first (peg/match ~(* "NXLS_STRICT_FP int32_t " (capture (* "nxls_nx_" :d+ "_" :d+)))
                               (first cached-bodies))))
   (def [exits interrupts]

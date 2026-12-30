@@ -15,6 +15,7 @@
 
 (def- forwards {:bind true :read true :move true :phi true})
 (def- join-file (string (module/expand-path "early-join-entry.ben" ":cur:/:all:")))
+(def- text-file (string (module/expand-path "early-text-length-entry.ben" ":cur:/:all:")))
 
 (defn- checked [result]
   (unless (result :ok) (error (result :reason)))
@@ -143,6 +144,20 @@
                       :fallback (assoc types/cold-effects :may-suspend true :may-poll true)}
             :materialization {:mode :restart :arguments :original-boxed :pc 0}
             :recovery (joined :recovery)}))
+  (when (cond (not allow-tail) false
+              (not= "1" (os/getenv "BENDER_WPO_TEXT_LENGTH")) false
+              (some (fn [row] (= :call (row :op))) (get original :values [])))
+    (def emit (module/value (require text-file) 'emit))
+    (def text (emit original reference numeric-demands))
+    (def contract (guards (text :rows) (reference :arity) (text :required) nil true))
+    (break {:ok true :reference thunk :c (text :c) :fallback-pc 0
+            :representations (text :representations) :allocations-eliminated 0
+            :guards (assoc contract :text-length {:original-function true :backend :machine-c
+                                                   :selection (text :selection)})
+            :effects {:native (assoc types/pure-effects :may-suspend false :may-poll false)
+                      :fallback (assoc types/cold-effects :may-suspend true :may-poll true)}
+            :materialization {:mode :restart :arguments :original-boxed :pc 0}
+            :recovery []}))
   (def optimized (checked (optimizer/optimize batch 0)))
   (def leaf (get-in optimized [:batch 1]))
   (def proof
@@ -159,7 +174,8 @@
   (def legacy (checked (emitter/emit leaf arity nil polls)))
   (def eliminated (get proof :allocations 0))
   (def required (numeric-demands (leaf :values)))
-  (def physical-option (cond polls "BENDER_WPO_MACHINE_ARM64_LOOPS"
+  (def physical-option (cond polls (if (= :x64 (os/arch)) "BENDER_WPO_MACHINE_SYSV_LOOPS"
+                                     "BENDER_WPO_MACHINE_ARM64_LOOPS")
                              (= :x64 (os/arch)) "BENDER_WPO_MACHINE_SYSV"
                              "BENDER_WPO_MACHINE_ARM64"))
   (def physical
@@ -178,7 +194,7 @@
    :training-identity (get emitted :training-identity)
    :representations (emitted :representations)
    :allocations-eliminated eliminated
-   :guards (cond (and physical polls) (assoc checks :loop (assoc loop-guard :backend :arm64
+   :guards (cond (and physical polls) (assoc checks :loop (assoc loop-guard :backend (physical :backend)
                                                                  :selection (physical :selection)))
                  physical (assoc checks :physical {:original-function true :backend (physical :backend)
                                                    :selection (physical :selection)})

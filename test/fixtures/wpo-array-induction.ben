@@ -1,0 +1,82 @@
+# AI-authored linked differential for ordinary indexed strips.
+(defn update-range! [dst src low high]
+  (var i low)
+  (while (< i high)
+    (put dst i (+ 1 (src i)))
+    (++ i))
+  i)
+
+(defn shift-down! [a high rounds]
+  (var pass 0)
+  (while (< pass rounds)
+    (var j high)
+    (while (> j 0)
+      (def prev (- j 1))
+      (put a prev (a j))
+      (set j prev))
+    (++ pass))
+  pass)
+
+(defn reverse-ranges! [data bounds rounds]
+  (var pass 0)
+  (while (< pass rounds)
+    (var left 0)
+    (var right (bounds pass))
+    (while (< left right)
+      (def saved (data left))
+      (put data left (data right))
+      (put data right saved)
+      (++ left)
+      (-- right))
+    (++ pass))
+  pass)
+
+# The same receiver can supply both the read and the write.
+(def a @[0 1 2 3 4])
+(assert (= 5 (update-range! a a -0.0 5)))
+(assert (deep= @[1 2 3 4 5] a))
+(assert (= (- math/inf) (/ 1 (update-range! a a -0.0 0))))
+(assert (= (- math/inf) (/ 1 (update-range! a a -0.0 (/ 0 0)))))
+(assert (= 3 (update-range! a a 0 2.5)))
+(assert (deep= @[2 3 4 4 5] a))
+
+# A failed callable read or arithmetic operation must retain exactly the
+# preceding updates. A short destination can grow on the ordinary VM path.
+(def short @[10 20 30])
+(assert (not (first (protect (update-range! short short 0 4)))))
+(assert (deep= @[11 21 31] short))
+(def mixed @[1 2 :stop 4])
+(assert (not (first (protect (update-range! mixed mixed 0 4)))))
+(assert (deep= @[2 3 :stop 4] mixed))
+(def grown @[])
+(assert (= 3 (update-range! grown [10 20 30] 0 3)))
+(assert (deep= short grown))
+(assert (not (first (protect (update-range! grown short -1 1)))))
+(assert (deep= short grown))
+
+# The second and third invocations of the inner loop have new endpoints.
+(assert (= 3 (reverse-ranges! a @[4 2 1] 3)))
+(assert (deep= @[4 4 5 3 2] a))
+(assert (not (first (protect (reverse-ranges! a @[4 5] 2)))))
+(assert (deep= @[2 3 5 4 4] a))
+(def shared @[3 1 2 0])
+(assert (= 2 (reverse-ranges! shared shared 2)))
+(assert (deep= @[1 2 0 3] shared))
+(assert (= 2 (shift-down! shared 3 2)))
+(assert (deep= @[3 3 3 3] shared))
+(assert (not (first (protect (shift-down! shared 4 1)))))
+(assert (deep= @[3 3 3 3] shared))
+
+# Repeated quantum boundaries, with a competing reader running collection.
+(when (= "scheduled" (get (dyn :args) 1))
+  (ev/timeslice true)
+  (def n 8192)
+  (def data (array/new-filled n 0))
+  (def done (ev/chan 2))
+  (ev/go (fn [] (ev/give done (update-range! data data 0 n))))
+  (ev/go (fn [] (gccollect) (ev/give done 0)))
+  (assert (= n (+ (ev/take done) (ev/take done))))
+  (for i 0 n (assert (= 1 (data i))))
+  (print "scheduled ok"))
+(print "array induction ok")
+(os/exit 0)

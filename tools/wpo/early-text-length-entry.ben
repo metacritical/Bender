@@ -1,0 +1,210 @@
+# AI-authored scalar rewrite and machine entry for immutable text counts.
+(import ./early-text-length-proof :as proof)
+(import ./early-global-storage :as storage)
+(import ./early-machine-region :as region)
+(import ./early-machine-c :as machine)
+(import ./early-machine-c-check :as check)
+(import ./early-machine-entry :as entry)
+(import ./early-inline-tail :as identity)
+(import ../bytecode-types :as types)
+
+(def- need types/require!)
+(def- text-kinds {:string "string" :symbol "symbol" :keyword "keyword"})
+
+(defn- checked [result]
+  (need (result :ok) (result :reason))
+  result)
+
+(defn- pool-code [name pool]
+  # LDC words name indices. Match the live tags, byte counts and contents
+  # separately, even when the replacement value depends only on the count.
+  (need (<= 1 (length pool) 64) :text-pool)
+  (var remaining 4096)
+  (def code @"")
+  (defn line [& parts] (buffer/push-string code (string #@parts "\n")))
+  (line "static int " name "(const BenderFuncDef *d) {")
+  (line "#if defined(BENDER_NANBOX_64)")
+  (line "    if (!d->constants || d->constants_length != " (length pool) ") return 0;")
+  (eachp [i value] pool
+    (def word (string "d->constants[" i "]"))
+    (if (number? value)
+      (line "    if (bender_u64(" word ") != UINT64_C(0x"
+            (string/join (map |(string/format "%02x" $) (check/literal-bits value))) ")) return 0;")
+      (do
+        (def kind (text-kinds (type value)))
+        (need (and (not (abstract? value)) kind) :text-pool)
+        (-= remaining (length value))
+        (need (>= remaining 0) :text-pool-budget)
+        (line "    if (!bender_checktype(" word ", BENDER_" (string/ascii-upper kind) ")) return 0;")
+        (line "    const uint8_t *p" i " = bender_unwrap_" kind "(" word ");")
+        (line "    if (!p" i " || bender_string_length(p" i ") != " (length value) ") return 0;")
+        (unless (empty? value)
+          (line "    if (memcmp(p" i ", \""
+                (string/join (map |(string/format "\\x%02x" $) value))
+                "\", " (length value) ")) return 0;")))))
+  (line "    return 1;\n#else\n    (void)d; return 0;\n#endif\n}")
+  (string code))
+
+(defn- rewrite [graph widths claims pcs]
+  # Keep all arithmetic, including discarded operations. Only immutable
+  # literal chains and their single-use builtin callees may disappear.
+  (def rows @[])
+  (def ids @{})
+  (def origins @{})
+  (def counts @[])
+  (def path (graph :path))
+  (each row (graph :values)
+    (def {:id id :op op :args args :literal literal} row)
+    (def next-id (length rows))
+    (cond
+      (and (= :const op) (text-kinds (type literal)))
+      (put origins id id)
+      (and (has-value? [:bind :read :move] op) (origins (first args)))
+      (put origins id (origins (first args)))
+      (= :call op)
+      (do
+        (def width (widths id))
+        (def origin (origins (args 1)))
+        (need (and origin (= width (length (get-in graph [:values origin :literal])))
+                   (= {:callee (args 0) :receiver (args 1) :origins [origin] :intrinsic :length}
+                      (claims [path id]))) :text-claim)
+        (put ids id next-id)
+        (array/push rows (assoc row :id next-id :op :const :type :number :literal width :args []))
+        (array/push counts {:original id :value next-id :anchor-pc (row :pc)
+                            :pc (pcs (length counts)) :length width}))
+      (do
+        (def inputs (tuple #@(map ids args)))
+        (need (all identity inputs) :text-observer)
+        (put ids id next-id)
+        (array/push rows (assoc row :id next-id :args inputs)))))
+  (need (and (pos? (length counts)) (= (length counts) (length widths) (length claims) (length pcs)))
+        :text-counts)
+  [(assoc graph :values (tuple #@rows)) (tuple #@counts)])
+
+(defn- length-pcs [reference matched]
+  # An SSA anchor can precede its receiver's LDC. The proof consumes exactly
+  # one LEN per call, in original instruction order.
+  (filter |(= 'len (get-in reference [:bytecode $ 0])) (range (matched :return-pc))))
+
+(defn- plain-struct? [x]
+  (and (not (abstract? x)) (struct? x) (nil? (struct/getproto x))))
+
+(defn- tuple-size? [x min-size max-size]
+  (and (not (abstract? x)) (tuple? x) (= :parens (tuple/type x))
+       (<= min-size (length x) max-size)))
+
+(defn- claim-id? [x]
+  (and (not (abstract? x)) (types/natural? x 65535)))
+
+(defn- child-claims [claims path]
+  (need (plain-struct? claims) :text-claims)
+  (def selected @{})
+  # Check keys before using them for a lookup or advancing the iterator.
+  (eachk site claims
+    (need (tuple-size? site 2 2) :text-claim-key)
+    (def [owner id] site)
+    (need (and (tuple-size? owner 1 1024) (claim-id? id)
+               (all |(and (not (abstract? $)) (types/natural? $ 9007199254740991)) owner))
+          :text-claim-key)
+    (def claim (claims site))
+    (need (and (plain-struct? claim) (= 4 (length claim))) :text-claim)
+    (def {:callee callee :receiver receiver :origins origins :intrinsic intrinsic} claim)
+    (need (and (= :length intrinsic) (claim-id? callee) (claim-id? receiver)
+               (tuple-size? origins 1 65536) (all claim-id? origins)) :text-claim)
+    (when (= path owner)
+      (put selected site claim)))
+  selected)
+
+(defn rewrite-child
+  `Pair a lexical branch child with its original VM definition, and consume
+   the child's direct immutable LEN claims from the full guarded-region
+   :immutable-lengths map. Return the scalar graph at its original path,
+   the original SSA anchors and physical LEN PCs, and its live C identity
+   check. The branch owner must replan storage on the returned graph.`
+  [graph reference path claims child-label]
+  (try
+    (do
+      (def matched (checked (proof/check-child graph reference path)))
+      (need (and (not (abstract? child-label)) (string? child-label)
+                 (= child-label (if (= path [0 0]) "branch_left" "branch_right")))
+            :text-child-label)
+      (def pool-name (string child-label "_text_pool_ok"))
+      (def [leaf counts] (rewrite graph (matched :lengths) (child-claims claims path)
+                                  (length-pcs reference matched)))
+      {:ok true :graph leaf :counts counts
+       :c (string (pool-code pool-name (reference :constants))
+                  (identity/c-definition child-label reference (string pool-name "(d)")))})
+    ([why] {:ok false :reason (if (keyword? why) why :text-length-input)})))
+
+(def- adapter ``
+static __attribute__((noinline)) int text_attempt(const BenderFunction *fn,
+        int32_t argc, const Bender *argv, Bender *out) {
+    const BenderFunction *functions[] = {fn};
+    const BenderSsaMachineContext context = {functions, 1, NULL, NULL};
+    double result;
+    int32_t polls;
+    if (!bender_ssa_machine(&context, argv[0], argc - 1, argv + 1, &result, &polls)) return 0;
+    *out = bender_wrap_number(result);
+    return 1;
+}
+
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    if (argc < 1 || !argv || !out || !bender_checktype(argv[0], BENDER_FUNCTION)) return 0;
+    BenderFiber *f = bender_current_fiber();
+    uintptr_t sp;
+#if defined(__aarch64__)
+    __asm__ volatile("mov %0, sp" : "=r"(sp));
+#else
+    __asm__ volatile("mov %%rsp, %0" : "=r"(sp));
+#endif
+    if (!bender_native_machine_stack_room(f, sp, 32u * 1024u)) return 0;
+    const BenderFunction *fn = bender_unwrap_function(argv[0]);
+    if ((fn->gc.flags & BENDER_FUNCFLAG_TRACE) || !ssa_text_ok(fn->def) ||
+        bender_native_registry_count() || !bender_native_machine_enter_ok(f)) return 0;
+    int64_t end = (int64_t)f->stackstart + fn->def->slotcount + 2 * BENDER_FRAME_SIZE;
+    if (f->maxstack < end || f->capacity < end ||
+        !bender_native_branch_room(f) || !ssa_machine_fp_ok()) return 0;
+    return text_attempt(fn, argc, argv, out);
+}
+#else
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    (void)argc; (void)argv; (void)out;
+    return 0;
+}
+#endif
+``)
+
+(defn emit [graph reference demands]
+  (def matched (checked (proof/check graph reference)))
+  (def pool (pool-code "text_pool_ok" (reference :constants)))
+  (def path (graph :path))
+  (def params (filter |(= :param ($ :op)) (graph :values)))
+  (def arity (reference :arity))
+  (need (and (<= 0 arity 32) (deep= (range arity) (map |($ :id) params))
+             (deep= (range arity) (map |($ :index) params))) :text-params)
+  (def required (demands (graph :values)))
+  (def guards (tuple #@(filter required (range arity))))
+  (def original (checked (storage/solve-guarded [graph] path guards)))
+  (def [leaf counts] (rewrite graph (matched :lengths) (get-in original [:basis :immutable-lengths])
+                              (length-pcs reference matched)))
+  (def rows (leaf :values))
+  (def scalar-required (demands rows))
+  (need (= guards (tuple #@(filter scalar-required (range arity)))) :text-guards)
+  # Recompute storage after removing the boxed ABI. The ordinary region
+  # solver still rejects untargeted calls, including unrewritten builtins.
+  (def lowered (checked (region/lower-guarded [leaf] path guards {})))
+  (def selected (lowered :selection))
+  (def signature (get-in selected [:signatures path]))
+  (def body (get-in lowered [:functions path]))
+  (def emitted (checked (machine/emit-one body nil true)))
+  (def abi (tuple #@(map |(if (required $) :number :boxed) (range arity))))
+  (need (and (= [path] (emitted :paths)) (empty? (emitted :sites))
+             (= abi (emitted :args) (signature :args)) (= :number (signature :result))
+             (all |(= :number (get-in selected [:storage path ($ :value)])) counts)) :text-abi)
+  {:rows rows :required scalar-required
+   :representations (tuple #@(map |(assoc $ :storage :number) counts))
+   :selection {:planner :guarded-global :signature signature :cost (selected :cost)
+               :conversions (selected :conversions)}
+   :c (string entry/supported-c "\n" (emitted :c) "\n" pool
+              (identity/c-definition "text" reference "text_pool_ok(d)") entry/fp-control-c
+              "\n" adapter)})

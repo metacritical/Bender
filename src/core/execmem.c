@@ -21,6 +21,10 @@
 #endif
 
 static volatile BenderAtomicInt execmem_forbidden;
+#ifdef BENDER_EV
+/* Keep the teardown state available in standalone execmem builds. */
+BENDER_THREAD_LOCAL int bender_explicit_deinit;
+#endif
 #ifdef BENDER_DIRECT_JIT
 typedef int (*BJEntry)(BenderFuncDef *, Bender *);
 static BJEntry execmem_compiler;
@@ -45,18 +49,21 @@ int bender_execmem_permitted(void) {
 }
 
 void bender_execmem_init_vm(void) {
+    bender_vm.auto_jit_entry = NULL;
 #ifdef BENDER_JIT_LOOP_PROBE
     bender_vm.auto_jit_loop = NULL;
 #endif
 #ifdef BENDER_DIRECT_JIT
-    bender_vm.auto_jit_entry = bender_atomic_load(&execmem_forbidden) ? NULL :
-                               __atomic_load_n(&execmem_compiler, __ATOMIC_ACQUIRE);
+#ifdef BENDER_EV
+    /* A teardown callback must not reload the process-wide hooks. */
+    if (bender_explicit_deinit) return;
+#endif
+    if (!bender_atomic_load(&execmem_forbidden))
+        bender_vm.auto_jit_entry = __atomic_load_n(&execmem_compiler, __ATOMIC_ACQUIRE);
 #ifdef BENDER_JIT_LOOP_PROBE
     if (bender_vm.auto_jit_entry)
         bender_vm.auto_jit_loop = __atomic_load_n(&execmem_loop, __ATOMIC_ACQUIRE);
 #endif
-#else
-    bender_vm.auto_jit_entry = NULL;
 #endif
 }
 
@@ -113,8 +120,9 @@ static BenderArray *execmem_copy_array(Bender value, int32_t end) {
 /* Only the callable-array fast path and the existing-slot PUT are replaceable.
  * The arrays own their live storage (inline or separate), rooted by the
  * current frame, and no allowed instruction can invoke code or grow them. */
-BENDER_API BenderFiber *bender_auto_jit_array_copy_arrays(Bender *frame, Bender src, Bender dst,
-                                                         int32_t end, BenderArray **arrays) {
+BENDER_API BenderFiber *bender_auto_jit_copy_storage(Bender *frame, Bender src, Bender dst,
+                                                    int32_t end, BenderArray **arrays,
+                                                    const BenderFuncDef *executor) {
     if (!BJ_ARRAY_COPY_SUPPORTED || !bender_atomic_load_relaxed(&bender_jit_array_copy_enabled) ||
         !bender_execmem_permitted() || bender_vm.sandbox_flags || bender_vm.profile_table ||
         bender_native_force_deopt || end <= 0 || end == INT32_MAX || !arrays) return NULL;
@@ -128,9 +136,15 @@ BENDER_API BenderFiber *bender_auto_jit_array_copy_arrays(Bender *frame, Bender 
     if (!func || !func->def || (func->gc.flags & BENDER_FUNCFLAG_TRACE)) return NULL;
 #ifdef BENDER_NATIVE_EXECUTORS
     const BenderFuncDef *d = func->def;
-    if (bender_native_work_counting || d->native_code ||
-        (bender_vm.native_gate && d->native_attach_gen != bender_native_registry_generation_hint()))
-        return NULL;
+    if (bender_native_work_counting) return NULL;
+    if (executor) {
+        if (executor != d || !d->native_code || !bender_vm.native_gate ||
+            d->native_verified != d->native_code || d->native_verified_epoch != bender_vm.native_epoch)
+            return NULL;
+    } else if (d->native_code || (bender_vm.native_gate &&
+               d->native_attach_gen != bender_native_registry_generation_hint())) return NULL;
+#else
+    if (executor) return NULL;
 #endif
     BenderArray *source = execmem_copy_array(src, end), *destination = execmem_copy_array(dst, end);
     if (!source || !destination) return NULL;
@@ -144,6 +158,11 @@ BENDER_API BenderFiber *bender_auto_jit_array_copy_arrays(Bender *frame, Bender 
     arrays[0] = source;
     arrays[1] = destination;
     return fiber;
+}
+
+BENDER_API BenderFiber *bender_auto_jit_array_copy_arrays(Bender *frame, Bender src, Bender dst,
+                                                         int32_t end, BenderArray **arrays) {
+    return bender_auto_jit_copy_storage(frame, src, dst, end, arrays, NULL);
 }
 #undef BJ_ARRAY_COPY_SUPPORTED
 
@@ -226,6 +245,9 @@ BENDER_API int bender_auto_jit_callee_ok(BenderFiber *fiber, BenderFunction *cal
  * require it, even when runtime options skip JIT startup for a particular run. */
 BENDER_API int bender_auto_jit_bind_direct(BenderBuildConfig c, size_t def_size, size_t pc_offset,
                                           int (*entry)(BenderFuncDef *, Bender *)) {
+#ifdef BENDER_EV
+    if (bender_explicit_deinit) return 0;
+#endif
     if (entry && bender_execmem_permitted() && c.major == BENDER_VERSION_MAJOR &&
         c.minor == BENDER_VERSION_MINOR && c.patch == BENDER_VERSION_PATCH &&
         c.bits == BENDER_CURRENT_CONFIG_BITS && def_size == sizeof(BenderFuncDef) &&

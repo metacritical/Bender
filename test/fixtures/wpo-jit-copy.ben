@@ -1,0 +1,144 @@
+# AI-authored linked regression for the counted CALL_1/PUT copy shape.
+(defn copy-prefix [dst src n]
+  (for i 0 n (put dst i (src i))))
+
+(def count-copy 1031)
+(def sentinel -10000.5)
+
+(defn extend-source [src n]
+  (for i (length src) n
+    (array/push src (/ (- i 241) 17)))
+  src)
+
+(defn source [n]
+  (extend-source (array/new n) n))
+
+(defn negative-zero []
+  # Construct the bits at run time, independently of image serialization.
+  (def bytes (buffer (marshal 1.5)))
+  (for i 1 9 (put bytes i 0))
+  (put bytes 8 0x80)
+  (unmarshal bytes))
+
+(defn snapshot [label values]
+  (print label " " (length values))
+  (each value values
+    (if (number? value) (printf "%a" value) (printf "%q" value))))
+
+(defn warm []
+  (def src (source 17))
+  (def dst (array/new-filled 17 sentinel))
+  # A successful AOT strip can consume a whole invocation while the JIT
+  # is still cold, so reach the admission threshold across invocations.
+  (gccollect)
+  (for _ 0 320 (copy-prefix dst src 17))
+  (assert (deep= dst src))
+  (snapshot "warm" dst))
+
+(defn copy-case [n mixed]
+  (def src (source (+ n 2)))
+  (def dst (array/new-filled (+ n 2) sentinel))
+  (put src (- n 1) (negative-zero))
+  (when mixed
+    # The first batches can run. The last batch contains both a tagged
+    # source value and a tagged old destination value.
+    (put src (- n 17) :tagged-source)
+    (put dst (- n 9) :tagged-destination))
+  (gccollect)
+  (copy-prefix dst src n)
+  (for i 0 n (assert (= (dst i) (src i))))
+  (assert (= (dst n) (dst (+ n 1)) sentinel))
+  (snapshot "destination" dst))
+
+(defn aliased []
+  (def src (source 129))
+  (def dst src)
+  (copy-prefix dst src 129)
+  # Reuse the same array for both operands after its storage grows.
+  (extend-source src (+ count-copy 1))
+  (put dst 0 19.5)
+  (put src (- count-copy 1) (negative-zero))
+  (gccollect)
+  (copy-prefix dst src count-copy)
+  (assert (= 19.5 (dst 0)))
+  (snapshot "aliased" dst))
+
+(defn wrong-source []
+  (def dst (array/new-filled (+ count-copy 1) sentinel))
+  (def calls @[])
+  (def src (fn [i] (array/push calls i) (+ i 0.5)))
+  (copy-prefix dst src count-copy)
+  (assert (= count-copy (length calls)))
+  (for i 0 count-copy
+    (assert (= i (calls i)))
+    (assert (= (+ i 0.5) (dst i))))
+  (assert (= sentinel (dst count-copy)))
+  (snapshot "callable destination" dst))
+
+(defn bounds []
+  (def src (source (- count-copy 1)))
+  (def dst (array/new-filled (+ count-copy 1) sentinel))
+  (def result (try (do (copy-prefix dst src count-copy) :unexpected-success)
+                   ([_] :bounds-error)))
+  (assert (= result :bounds-error))
+  (for i 0 (- count-copy 1) (assert (= (dst i) (src i))))
+  (assert (= (dst (- count-copy 1)) (dst count-copy) sentinel))
+  (print result)
+  (snapshot "partial destination" dst))
+
+(defn scheduled []
+  (def n 6151)
+  (def dst (array/new-filled n sentinel))
+  (def done (ev/chan 2))
+  (gccollect)
+  (ev/timeslice true)
+  (ev/go (fn []
+    # Keep the source rooted by the copier while the contender collects.
+    (def src (source n))
+    (put src 512 (negative-zero))
+    (copy-prefix dst src n)
+    (assert (deep= dst src))
+    (ev/give done :copied)))
+  (ev/go (fn []
+    (while (= (dst 0) sentinel) nil)
+    (assert (= (dst (- n 1)) sentinel))
+    (gccollect)
+    (ev/give done :collected)))
+  (def first-result (ev/take done))
+  (def second-result (ev/take done))
+  (ev/timeslice false)
+  (assert (= first-result :collected))
+  (assert (= second-result :copied))
+  (print first-result)
+  (snapshot "scheduled destination" dst))
+
+(defn gc []
+  (def src (source count-copy))
+  (def dst (array/new-filled count-copy sentinel))
+  (gccollect)
+  # Only the fallback can store this new object in the old destination.
+  (put src (- count-copy 17) @[:retained 19])
+  (copy-prefix dst src count-copy)
+  (put src (- count-copy 17) 0)
+  (gccollect)
+  (assert (deep= (dst (- count-copy 17)) @[:retained 19]))
+  (snapshot "collected destination" dst))
+
+(warm)
+(case ((dyn :args) 1)
+  "warm" nil
+  "normal" (copy-case count-copy false)
+  "tail" (copy-case 37 false)
+  "mixed" (copy-case count-copy true)
+  "alias" (aliased)
+  "wrong-source" (wrong-source)
+  "bounds" (bounds)
+  "scheduled" (scheduled)
+  "gc" (gc)
+  (error "unknown linked copy case"))
+
+# This counter remains available without --work-profile (which suppresses
+# the image's JIT). Only the linked runner supplies the manifest ID.
+(when-let [id (os/getenv "WPO_JIT_COPY_EXECUTOR")]
+  (def counts (((get (curenv) 'executor-stats) :value) (scan-number id)))
+  (eprint "linked-copy-executor: entries=" (counts 0) " ops=" (counts 3)))

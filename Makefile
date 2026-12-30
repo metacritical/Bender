@@ -99,6 +99,8 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/native-known-lexical.ben \
 	tools/callgraph-timing.ben \
 	tools/native-unboxed-calls.ben tools/native-unboxed-leaf.ben tools/native-unboxed-chain.ben \
+	tools/native-unboxed-length.ben tools/native-unboxed-length-cfg.ben \
+	tools/native-unboxed-length-write.ben tools/native-unboxed-length-i32.ben \
 	tools/native-aggregate-proof.ben tools/native-aggregate-scalar.ben \
 	tools/native-private-recursive.ben tools/bytecode-private-recursive-verify.ben \
 	tools/native-mutual-recursive.ben tools/native-mutual-recursive-emit.ben \
@@ -108,6 +110,8 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/doc-examples.ben tools/doc-highlight.ben tools/doc-mascot.ben tools/doc-theme.ben tools/doc-theme-pages.ben tools/doc-bend.ben tools/doc-chrome.ben tools/doc-home.ben \
 	tools/linalg-native-gen.ben tools/linalg-native-roots.ben \
 	tools/loop-executor-table-reuse.ben \
+	tools/loop-executor-jit-copy.ben \
+	tools/loop-executor-array-transfer.ben \
 	tools/native-tvec-loop.ben tools/native-tvec-decode.ben tools/native-tvec-cfg.ben tools/native-tvec-resident.ben tools/native-scalar-strip.ben \
 	tools/bytecode-compat.ben tools/bytecode-types.ben tools/bytecode-type-verify.ben tools/bytecode-range-verify.ben tools/bytecode-write-tags.ben tools/bytecode-private-call-verify.ben tools/native-private-call.ben tools/native-numeric-loop.ben tools/native-scalar-loop.ben tools/native-tuple-read.ben tools/native-tuple-dot.ben \
 	tools/native-captured-state-leaf.ben tools/native-captured-state-production.ben tools/loop-executor.ben tools/loop-executor-call.ben tools/native-call-edge.ben tools/native-gen.ben tools/native-gen-select.ben tools/native-gen-self.ben tools/native-gen-alloc.ben tools/native-gen-record.ben tools/native-record-bindings.ben tools/native-record-sst.ben tools/native-record-facts.ben tools/native-gen-exit.ben tools/native-gen-frame.ben tools/native-gen-ops.ben tools/loop-executor-shift.ben tools/loop-executor-tvec.ben tools/loop-executor-record.ben tools/native-pc0-entry.ben tools/native-known-call.ben tools/native-main-select.ben tools/native-main-region.ben tools/native-mandel-region.ben tools/native-region-proof.ben tools/native-region-core.ben tools/native-region-loop.ben tools/native-region-accumulate.ben tools/native-region-emit.ben tools/native-pure-leaf.ben tools/native-inline.ben tools/native-inline-tree.ben tools/native-spec.ben tools/native-spec-cfun.ben tools/profile-merge.ben tools/aot-same-file-macros.ben tools/aot-same-file-macros-gate.ben \
@@ -116,7 +120,7 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/native-loop-strip-call.ben tools/native-loop-strip-call-emit.ben tools/native-loop-strip-nest.ben tools/native-loop-strip-bounds.ben tools/native-loop-strip-recv.ben \
 	tools/native-format-fusion.ben tools/native-tvec-bounds.ben \
 	tools/native-loop-strip-typed.ben tools/native-loop-strip-index.ben tools/native-loop-strip-variants.ben \
-	tools/native-loop-strip-reuse.ben tools/native-loop-strip-induction.ben \
+	tools/native-loop-strip-reuse.ben tools/native-loop-strip-array-reuse.ben tools/native-loop-strip-induction.ben \
 	tools/native-loop-strip-vector.ben tools/native-loop-strip-int.ben tools/native-loop-strip-range.ben tools/native-typed-arrays.ben tools/callgraph-typed-arrays.ben \
 	tools/native-loop-strip-record.ben \
 	$(CALLGRAPH_MODULES)
@@ -258,6 +262,14 @@ else ifeq ($(UNAME), Linux)
 	LINUX_TARGET:=$(shell $(CC) -dumpmachine 2>/dev/null)
 ifneq ($(filter arm%,$(filter-out arm64%,$(LINUX_TARGET))),)
 	CLIBS+=-latomic
+	# GCC 15 / binutils 2.46 double-count the VM's TLS offset in ARM
+	# local-dynamic relocations in PIC amalgamations. Use glibc's TLS
+	# descriptors when supported. Keep dynamic loading available.
+ifneq ($(findstring linux-gnueabi,$(LINUX_TARGET)),)
+	ARM_TLS_FLAGS:=$(shell $(CC) -mtls-dialect=gnu2 -x c -c /dev/null -o /dev/null 2>/dev/null && echo -mtls-dialect=gnu2)
+	BOOT_CFLAGS+=$(ARM_TLS_FLAGS)
+	BUILD_CFLAGS+=$(ARM_TLS_FLAGS)
+endif
 endif
 ifneq ($(filter s390%,$(LINUX_TARGET)),)
 	# musl exposes ucontext_t under X/Open in strict C99, including in
@@ -333,6 +345,7 @@ BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-nat
 
 BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training_vm.inc src/core/linalg_rt.h src/core/linalg_metal.h src/core/linalg_ane.h src/core/tvec.h src/core/tvec_layout.h src/core/num_kind.h src/core/tvec_load.h src/core/tvec_store.h src/core/tvec_index.h src/core/tvec_inline.h src/core/tvec_foreign.h src/core/tvec_fast.h src/core/tvec_native.h src/core/vm_tvec.h src/core/tvec_marshal.h src/core/tvec_print.h src/core/pp_tvec.h src/core/pp_record.h src/core/pp_integer.h src/core/tvec_lib.h src/core/native_registry_internal.h \
                    src/core/bender-features.h \
+                   src/core/platform_atomic.h \
 					src/core/buffer_bulk.h \
 					src/core/gc_fast.h \
 					src/core/gc_gen_barrier.h \
@@ -469,6 +482,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_leaf_call.c \
 				   src/core/gc_charge.c \
 				   src/core/execmem.c \
+				   src/core/native_jit_copy.c \
 				   src/core/native_registry.c \
 				   src/core/native_forward.c \
 				   src/core/native_work_sites.c \
@@ -591,7 +605,9 @@ build/.amalgamation-mode: amalgamation-mode-check
 # Now the reason we bootstrap in the first place
 build/core/gc_nursery.boot.o build/core/gc_nursery.bin.o: src/core/gc_nursery_walk.c src/core/gc_nursery_census.c
 build/core/ev.boot.o build/core/ev.bin.o: $(BENDER_EV_TURN_INCLUDES)
-build/c/bender.c: $(BENDER_EV_TURN_INCLUDES)
+build/c/bender.c: $(BENDER_EV_TURN_INCLUDES) src/core/platform_atomic.h
+build/core/proc.boot.o build/core/proc.bin.o build/c/bender.c: src/core/proc_lane_lifecycle.h src/core/marsh_claims.h src/core/proc.h
+build/core/marsh.boot.o build/core/marsh.bin.o: src/core/marsh_claims.h
 build/core/parse.boot.o build/core/parse.bin.o build/c/bender.c: src/core/parse_dispatch.inc
 build/c/bender.c: $(LINALG_SOURCES) $(CLJ_SOURCES) src/core/linalg_native_gen.c src/core/gc_nursery_ticket.h src/core/gc_nursery_unlisted.c src/core/gc_nursery_lifecycle.h src/core/gc_nursery_pages.c src/core/gc_nursery_pages.h src/core/gc_slab_classes.h $(BENDER_BOOT) src/boot/boot.ben src/boot/module-namespaces.ben src/core/native_activation_v2.c src/core/native_atomic_v2.h src/core/native_activation_v2.h src/core/native_registry_v2.h src/core/native_registry_v2.c src/core/native_binding_v2.inc src/core/native_frame_v2.inc src/core/native_recovery_v2.inc src/core/gc_nursery_walk.c src/core/gc_nursery_census.c build/.amalgamation-mode
 	$(RUN) $(BENDER_BOOT) $(BENDER_BOOT_FLAGS) > $@
@@ -794,6 +810,15 @@ $(BENDER_VM_STATIC_LIBRARY): $(BENDER_CLI_OBJECTS) $(BENDER_TARGET_OBJECTS) $(BE
 ##### Testing #####
 ###################
 
+.PHONY: test-minimal-runtime
+test-minimal-runtime:
+	@set -e; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+	meson setup "$$dir" --buildtype=release -Dsingle_threaded=true -Dnanbox=false \
+		-Ddynamic_modules=false -Ddocstrings=false -Dnet=false -Dsourcemaps=false \
+		-Dpeg=false -Dassembler=false -Dint_types=false -Dreduced_os=true -Dffi=false; \
+	ninja -C "$$dir" -t clean; ninja -C "$$dir"; \
+	meson test -C "$$dir" --print-errorlogs minimal-runtime
+
 # Testing assumes HOSTCC=CC
 
 TEST_SCRIPTS=$(wildcard test/suite*.ben)
@@ -840,6 +865,7 @@ bench:
 test-parallel-group: test-full-bench
 test-full-bench:
 	$(PYTHON) -B bench/test_full_bench.py
+	$(PYTHON) -B bench/test_wpo_panel.py
 
 test-chez-warm:
 	$(PYTHON) -B bench/test_chez_warm.py
@@ -894,6 +920,22 @@ test-parallel-group: test-idiomatic-runner test-panel-pgo
 .PHONY: test-lane-stop
 test-lane-stop: $(BENDER_TARGET)
 	sh test/suite-lane-stop-straggler.sh
+
+.PHONY: test-lane-ownership test-lane-jit-teardown test-lane-overflow
+# The forked overflow checks use the normal runtime. Fault injection and
+# direct-JIT teardown separately require their matching library builds.
+ifeq ($(strip $(RUN)$(MINGW_COMPILER)),)
+ifneq ($(filter Linux Darwin,$(UNAME)),)
+test-parallel-group: test-lane-overflow
+endif
+endif
+test-lane-overflow: LANE_TEST_FLAGS=-DBENDER_LANE_OVERFLOW_ONLY
+test-lane-ownership: LANE_TEST_FLAGS=-DBENDER_CALLPROF -DBENDER_CALLPROF_TEST
+test-lane-jit-teardown: LANE_TEST_FLAGS=-DBENDER_LANE_REQUIRE_JIT
+test-lane-ownership test-lane-jit-teardown test-lane-overflow: $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) $(LANE_TEST_FLAGS) -UNDEBUG -Isrc/core \
+		test/c/test-lane-ownership.c $(BENDER_STATIC_LIBRARY) $(LDFLAGS) $(CLIBS) -o build/$@
+	BENDER_LANES=0 BENDER_NO_PROFILE=1 $(PYTHON) -c 'import subprocess; subprocess.run(["./build/$@"], check=True, timeout=35)'
 
 # Full default/off/explicit lane matrix, with per-process watchdogs and logs.
 # Select a fresh evidence directory on each run.
@@ -1091,7 +1133,14 @@ test-number-locale: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)
 test-fork-signals: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY)
 	$(HOSTCC) $(BUILD_CFLAGS) -Ibuild -Isrc/include -Isrc/core $(LDFLAGS) \
 		test/c/test-fork-signals.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-fork-signals
-	BENDER_LANES=0 $(RUN) ./build/test-fork-signals
+	BENDER_LANES=0 BENDER_P2_WAKE=1 $(RUN) ./build/test-fork-signals
+	BENDER_LANES=0 BENDER_P2_WAKE=0 $(RUN) ./build/test-fork-signals
+
+.PHONY: test-ev-selfpipe-saturation
+test-ev-selfpipe-saturation: $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) -Ibuild -Isrc/include -Isrc/core $(LDFLAGS) \
+		test/c/test-ev-selfpipe-saturation.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/test-ev-selfpipe-saturation
+	BENDER_LANES=0 $(RUN) ./build/test-ev-selfpipe-saturation
 
 # AI-authored parked CALL argument marshal regression.
 .PHONY: test-fiber-pending-marshal
@@ -1690,6 +1739,15 @@ test-force:
 
 # AI-authored: AOT suites link the runtime even when the CLI is already
 # built. Sibling prerequisites of test-parallel-group can run concurrently.
+ifneq ($(MINGW_COMPILER),)
+build/windows-test-timeout.exe: test/c/windows-test-timeout.c
+	@mkdir -p build
+	$(HOSTCC) $(BUILD_CFLAGS) $< -o $@
+build/test-proc-map-saturated.exe: test/c/test-proc-map-saturated.c $(BENDER_STATIC_LIBRARY) src/core/platform_atomic.h
+	$(HOSTCC) $(BUILD_CFLAGS) $< $(BENDER_STATIC_LIBRARY) $(CLIBS) -o $@
+$(TEST_LOG_DIR)/test/suite-lane-stop-wake.ben.log: build/windows-test-timeout.exe
+$(TEST_LOG_DIR)/test/suite-proc-map-saturated.ben.log: build/windows-test-timeout.exe build/test-proc-map-saturated.exe
+endif
 $(TEST_LOG_DIR)/test/%.log: test/% $(BENDER_TARGET) test-force | $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h
 	@sh test/run-logged.sh test/$* $@ $(RUN) ./$(BENDER_TARGET) test/$*
 
@@ -1813,6 +1871,7 @@ linalg-native: $(BENDER_TARGET)
 test-linalg-native-fresh: $(BENDER_TARGET)
 	@mkdir -p build/linalg-fresh
 	BENDER_NATIVE_EXECUTORS=0 BENDER_NATIVE_TVEC=0 BENDER_NATIVE_CONT_STATIC=0 \
+	 BENDER_WPO_RANGE_DECODE=1 BENDER_WPO_NEST=1 BENDER_WPO_PAIR_COUNT=1 \
 	 BENDER_NATIVE_CAPTURED_STATE_LEAF=1 BENDER_NATIVE_S1A=0 BENDER_EXECUTOR_LEAF_MIN_CALLS=0 \
 	 $(RUN) ./$(BENDER_TARGET) tools/linalg-native-gen.ben build/linalg-fresh/fresh.c build/linalg-fresh
 	cmp build/linalg-fresh/fresh.c src/core/linalg_native_gen.c

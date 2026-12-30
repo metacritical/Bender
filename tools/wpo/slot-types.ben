@@ -1,6 +1,7 @@
 # AI-authored progressive typing for pruned, original-PC slot SSA. This
 # pass never executes user operations or derives proof from source names.
 (import ./early-facts :as facts)
+(import ./stack-heights :as stack)
 
 (def- arithmetic '{add true addd true addim true sub true subd true subim true
                    mul true muld true mulim true div true divd true divim true})
@@ -31,14 +32,42 @@
     (comparisons op) boolean
     number))
 
-(defn- result [d row args]
+(def- containers '{mkarr :array mkscr :array mkbuf :buffer mkstr :string mkstu :struct
+                   mktab :table mktup :tuple mkbtp :tuple})
+
+(defn- guarded-array-read [op args]
+  (def receiver ((args 0) :type))
+  # CALLI's unsigned-byte key is encoded in the validated row, not an SSA use.
+  (def index (if (= op 'calli) :number ((args 1) :type)))
+  (cond
+    (= receiver :bottom) facts/bottom
+    (= index :bottom) facts/bottom
+    (not= receiver :array) facts/top
+    (not= index :number) facts/top
+    number))
+
+(defn- result [d row args heights guarded-reads]
   (def op (row :op))
   (cond
     (or (= op 'movf) (= op 'movn)) (first args)
     (= op 'ldn) {:type :nil}
     (or (= op 'ldt) (= op 'ldf)) {:type :boolean :constant true :literal (= op 'ldt)}
     (= op 'ldi) (integer-range ((row :args) 1))
-    (= op 'ldc) (if (number? ((d :constants) ((row :args) 1))) number facts/top)
+    (= op 'ldc)
+    (let [value ((d :constants) ((row :args) 1))]
+      (if (number? value) number (facts/length-receiver value)))
+    (containers op)
+    (let [kind (containers op)
+          width (if heights (heights (row :pc)))]
+      # Only tuples preserve their constructor count. Table keys may
+      # collide; text construction counts bytes, and arrays may grow.
+      (if (if (= kind :tuple) (number? width))
+        {:type :tuple :shape {:length width}}
+        {:type kind}))
+    (= op 'len) (facts/length-result (first args))
+    (if guarded-reads (if (= op 'in) true (= op 'get))) (guarded-array-read op args)
+    (if (= guarded-reads :array-calls) (if (= op 'call1) true (= op 'calli)))
+    (guarded-array-read op args)
     (or (= op 'clo) (= op 'lds)) {:type :function}
     (or (comparisons op) (arithmetic op) (ranges op)) (binary-result row args)
     facts/top))
@@ -135,16 +164,19 @@
           (set implied {:type :boolean :constant true :literal truth})))))
   implied)
 
-(defn infer
-  `Solve a validated cfg/build and ssa/analyze pair for the same disassembly.
-  The optional numeric entry count is exclusively for guarded native callers.
-  Unsupported definitions and conditional writes yield Any. No representation,
-  effect, termination or recovery claim follows from a semantic fact alone.`
-  [d graph flow &opt guarded]
+(def- entry-facts
+  {:any facts/top :number number :array {:type :array} :tuple {:type :tuple}
+   :buffer {:type :buffer} :string {:type :string} :symbol {:type :symbol}
+   :keyword {:type :keyword} :table {:type :table} :struct {:type :struct}})
+
+(defn- solve [d graph flow &opt guarded params guarded-reads]
   (default guarded 0)
   (unless (and (int? guarded) (<= 0 guarded (d :arity) (graph :slotcount)))
     (error :entry-guards))
   (def rows (graph :rows))
+  (def heights
+    (when (some (fn [row] (= :tuple (containers (row :op)))) rows)
+      (stack/analyze rows)))
   (def records (flow :values))
   (def types (array/new-filled (length records) facts/bottom))
   (def writers (array/new-filled (length rows) nil))
@@ -156,7 +188,10 @@
   (def queue @[])
   (each value records
     (if (= :entry (value :kind))
-      (put types (value :id) (if (< (value :slot) guarded) number facts/top))
+      (let [slot (value :slot)]
+        (put types (value :id)
+             (if params (entry-facts (get params slot :any))
+               (if (< slot guarded) number facts/top))))
       (do
         (def pc (value :pc))
         (unless (writers pc) (put writers pc @[]))
@@ -224,8 +259,10 @@
     (each id ids
       (def value (records id))
       (case (value :kind)
-        :def (update-fact value (or implied (result d row args)))
-        :may-def (update-fact value facts/top)
+        :def (update-fact value (or implied (result d row args heights guarded-reads)))
+        # MKSCR keeps its scratch operand exactly when it already holds
+        # an array. Both paths leave a mutable array in that slot.
+        :may-def (update-fact value (if (= 'mkscr (row :op)) {:type :array} facts/top))
         nil))
     (def op (row :op))
     (def branch (and (= 2 (length (row :successors))) (or (= op 'jmpno) (= op 'jmpif))))
@@ -245,3 +282,78 @@
          rows))
   {:types (tuple #@types) :visits visits :guarded guarded
    :executable (tuple #@executable) :edges (tuple #@edges) :paths (tuple #@tests)})
+
+(defn infer
+  `Solve a validated cfg/build and ssa/analyze pair for the same disassembly.
+  The optional numeric entry count is exclusively for guarded native callers.
+  Unsupported definitions and unresolved conditional writes yield Any. No representation,
+  effect, termination or recovery claim follows from a semantic fact alone.`
+  [d graph flow &opt guarded]
+  (solve d graph flow guarded))
+
+# This module loads on ordinary analysis paths. Keep new validation free
+# of gensym-producing macros so those paths retain their compile-order IDs.
+(defn- plain-record? [value]
+  (cond
+    (abstract? value) false
+    (dictionary? value) (nil? (getproto value))
+    false))
+
+(defn- check-entry [d graph flow params]
+  (cond
+    (abstract? params) (error :entry-guards)
+    (not (tuple? params)) (error :entry-guards)
+    (not (plain-record? d)) (error :entry-guards)
+    (not (plain-record? graph)) (error :entry-guards)
+    (not (plain-record? flow)) (error :entry-guards))
+  (def arity (d :arity))
+  (def slots (d :slotcount))
+  (def flags (d :flags))
+  (cond
+    (not (nat? arity)) (error :entry-guards)
+    (not (nat? slots)) (error :entry-guards)
+    # Use the slot SSA frame budget, also bounding the parameter scan.
+    (not (<= arity slots 65536)) (error :entry-guards)
+    (not= slots (graph :slotcount)) (error :entry-guards)
+    (not (= arity (d :min-arity) (d :max-arity))) (error :entry-guards)
+    (not= arity (length params)) (error :entry-guards)
+    (not (= false (d :vararg) (d :structarg))) (error :entry-guards)
+    (not (nil? (d :namedargs))) (error :entry-guards)
+    (not (int? flags)) (error :entry-guards)
+    # VARARG, STRUCTARG and NAMEDARGS must agree with the disasm fields.
+    (not (zero? (band flags 0x05010000))) (error :entry-guards))
+  (unless (all (fn [kind]
+                 (cond (abstract? kind) false
+                       (keyword? kind) (entry-facts kind)
+                       false))
+               params)
+    (error :entry-guards)))
+
+(defn infer-guarded
+  `Solve a validated cfg/build and ssa/analyze pair for a fixed-arity entry.
+  params is an immutable tuple of exact VM kinds, one per argument; :any
+  leaves that argument unconstrained. The caller must establish every guard.
+  Entry facts describe kinds only, with no count, identity, or alias claim.
+  The result carries :entry-types and a zero legacy :guarded count.`
+  [d graph flow params]
+  (check-entry d graph flow params)
+  (assoc (solve d graph flow 0 params) :entry-types params))
+
+(defn infer-guarded-reads
+  `Like infer-guarded, conditional on successful numeric array reads. Before
+  committing each IN/GET, the caller must check an exact index, array bounds
+  and a finite numeric element. Only reads with independently proven array
+  and number operand kinds gain a result fact, and no range or element fact
+  is carried to other reads.`
+  [d graph flow params]
+  (check-entry d graph flow params)
+  (assoc (solve d graph flow 0 params true) :entry-types params))
+
+(defn infer-guarded-array-calls
+  `Like infer-guarded-reads, also conditional on CALL1 and CALLI taking the
+  ordinary array read path. CALL1 reads receiver and key from slots; CALLI
+  reads the receiver from a slot and uses an unsigned immediate key.
+  The caller must guard each read and account for the call's VM effects.`
+  [d graph flow params]
+  (check-entry d graph flow params)
+  (assoc (solve d graph flow 0 params :array-calls) :entry-types params))

@@ -211,5 +211,9 @@
     (each r (sort (keys prefixes))
       (out "/* WPO numeric prefix: reload payloads after aliased writes. */")
       (out "for (int nxls_j_ = 0; nxls_j_ <= " (string (prefixes r)) "; ++nxls_j_)")
-      (out "  if (!bender_checktype(nxls_e" (string r) "_[nxls_j_], BENDER_NUMBER)) "
+      # The prefix includes elements the loop may never read. On NANBOX_64,
+      # discard the sign and admit only magnitudes through infinity. Even
+      # numeric NaNs take the checked twin so no speculative FP test can
+      # signal before the original access.
+      (out "  if ((bender_u64(nxls_e" (string r) "_[nxls_j_]) << 1) > UINT64_C(0xffe0000000000000)) "
            (p :checked-call)))))

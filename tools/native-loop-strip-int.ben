@@ -123,7 +123,47 @@ static inline __attribute__((always_inline)) int nxls_u32ok_(double x, int64_t *
 
 (def facts lr/facts)
 
-# AI-authored: decline fractional and nonfinite Spec candidates without
+# AI-authored alternative for speculative integer shadows. Header ranges
+# always lie strictly inside (-2^53, 2^53). Read the switch once, so the
+# selected checks and support code agree across lazy imports.
+(def decode-enabled (= "1" (os/getenv "BENDER_WPO_RANGE_DECODE")))
+(def decode-helper
+  ``#ifndef NXLS_RANGE_DECODE
+#define NXLS_RANGE_DECODE 1
+static inline __attribute__((always_inline)) int nxls_decode_(double x, int64_t lo,
+        int64_t hi, int z, double lower, int64_t *out) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    /* Use integer comparisons even for zero and signaling NaNs. */
+    __asm__("" : "+r"(bits));
+    if (lo == hi && !z) {
+        uint64_t expected;
+        __builtin_memcpy(&expected, &lower, sizeof(expected));
+        if (bits != expected) return 0;
+        *out = lo;
+        return 1;
+    }
+    int64_t value;
+    if (bits == 0 || (z && bits == (UINT64_C(1) << 63))) {
+        value = 0;
+    } else {
+        unsigned exp = (unsigned)(bits >> 52) & 2047u;
+        /* Nonzero integers have exponents 0..52, so shift is 0..52.
+           Reject subnormals, forbidden negative zero and nonfinite values. */
+        unsigned shift = 1075u - exp;
+        if (shift > 52u) return 0;
+        uint64_t sig = (bits & UINT64_C(0xfffffffffffff)) | UINT64_C(0x10000000000000);
+        uint64_t mag = sig >> shift;
+        if ((mag << shift) != sig) return 0;
+        value = bits >> 63 ? -(int64_t)mag : (int64_t)mag;
+    }
+    if (value < lo || value > hi) return 0;
+    *out = value;
+    return 1;
+}
+#endif``)
+
+# AI-authored: decline fractional and nonfinite speculative inputs without
 # converting them. Even a loop that executes zero iterations must not set
 # FPSR by converting a fractional key or comparing a signaling NaN.
 (def spec-integral
@@ -133,9 +173,14 @@ static inline int nxls_spec_integral_(double x) {
     uint64_t bits;
     __builtin_memcpy(&bits, &x, sizeof(bits));
     unsigned exp = (unsigned)(bits >> 52) & 2047u;
-    if (exp < 1023u) return (bits << 1) == 0;
+    if (exp < 1023u) {
+        /* Keep Clang from turning the bit test into a floating-point compare. */
+        __asm__("" : "+r"(bits));
+        return (bits << 1) == 0;
+    }
     if (exp >= 1075u) return exp != 2047u;
-    return !(bits & ((UINT64_C(1) << (1075u - exp)) - 1));
+    /* The shift is 12..63 and leaves only the low 1075 - exp fractional bits. */
+    return (bits << (64u - (1075u - exp))) == 0;
 }
 #endif``)
 

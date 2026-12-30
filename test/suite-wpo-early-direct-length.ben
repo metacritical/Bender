@@ -1,0 +1,113 @@
+# AI-authored end-to-end regression for direct LEN capture in semantic SSA.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verify)
+(import ../tools/wpo/early-inference :as inference)
+(import ../tools/wpo/early-inter-flow :as inter)
+(import ../tools/wpo/early-bytecode :as bytecode)
+(start-suite)
+
+(def source "wpo-early-direct-length.ben")
+(defn capture [form]
+  (def env (make-env))
+  (def plain (compile form env source))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env source))
+  (assert (and (function? plain) (function? thunk)))
+  (assert (deep= (disasm plain) (disasm thunk)) "capture preserves the executable bytecode tree")
+  (def graph (find |(= [0] ($ :path)) batch))
+  (assert ((verify/verify graph) :ok) "verify the actual child graph")
+  [(thunk) graph batch])
+
+(defn rows [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(defn operand [graph row index]
+  ((graph :values) ((row :args) index)))
+
+(defn length-sites [graph]
+  (filter (fn [row] (= length ((operand graph row 0) :literal))) (rows graph :call)))
+
+(defn check-facts [batch sites expected &opt immutable]
+  (each report [(inference/analyze batch) (inter/analyze batch)]
+    (assert (report :ok))
+    (each row sites
+      (assert (deep= expected (get-in report [:facts [[0] (row :id)]]))))
+    (def effects (get-in report [:effects [0]]))
+    (if immutable
+      (assert (= [:throw] effects) "a literal count keeps call setup without user dispatch")
+      (each effect [:throw :suspend :unknown]
+        (assert (has-value? effects effect)
+                "normal-result facts do not discharge the call's effects")))))
+
+(def unknown-form (parse "(fn [receiver]\n  (length receiver))"))
+(def [measure unknown unknown-batch] (capture unknown-form))
+(def direct (first (length-sites unknown)))
+(def callee (operand unknown direct 0))
+(def receiver (operand unknown direct 1))
+(assert (= [:any :const 'length :read 'receiver]
+           [(direct :type) (callee :op) (callee :name) (receiver :op) (receiver :name)]))
+(assert (= [0 2 3] [(direct :pc) (direct :line) (direct :column)])
+        "the call retains its original emission cursor and source location")
+(assert (= 'len (get-in (disasm measure) [:bytecode (direct :pc) 0]))
+        "the parameter needs no slot materialization before LEN")
+(assert (= [(direct :id)] ((first (rows unknown :return)) :args)))
+(check-facts unknown-batch [direct] {:type :any})
+(def RecordWithLength (record/define "EarlyDirectLengthRecord" '[field]))
+(assert (= 1 (measure (RecordWithLength :field))) "an abstract receiver uses its length callback")
+(assert-error "a non-lengthable receiver still throws" (measure 1))
+
+(def selection (bytecode/compile-form unknown-form source :ssa))
+(assert (= [:reference :unsupported-opcode] [(selection :mode) (selection :reason)])
+        "a valid capture does not admit LEN to the bytecode replacement")
+(assert (= 4 ((bytecode/instantiate selection) "four")))
+
+(each [form expected] [['(fn [] (length (quote [1 2 3]))) 3]
+                      ['(fn [] (+ 10 (length "é"))) 2]]
+  (def [run graph batch] (capture form))
+  (def sites (length-sites graph))
+  (assert (= 1 (length sites)))
+  (assert (find |(= 'len ($ 0)) ((disasm run) :bytecode)) "the constant operand still executes LEN")
+  (def sum-row (first (rows graph :add)))
+  (assert (= (if sum-row (+ 10 expected) expected) (run)))
+  (when sum-row (assert (= ((first sites) :id) ((sum-row :args) 1))))
+  (check-facts batch sites {:type :number :constant true :literal expected :range [expected expected]} true))
+
+(def [shadowed shadow shadow-batch] (capture '(fn [length] (length "é"))))
+(def shadow-call (first (rows shadow :call)))
+(assert (empty? (length-sites shadow)))
+(assert (empty? (filter |(= 'len ($ 0)) ((disasm shadowed) :bytecode))))
+(assert (= :read ((operand shadow shadow-call 0) :op)) "a shadowed name keeps its own callee")
+(assert (= :shadow (shadowed (fn length [_] :shadow))))
+(check-facts shadow-batch [shadow-call] {:type :any})
+
+(def [measure-around mutate-graph mutate-batch]
+  (capture '(fn [items mutate]
+              (def before (length items))
+              (mutate items)
+              [before (length items)])))
+(def reads (length-sites mutate-graph))
+(assert (= 2 (length reads)))
+(check-facts mutate-batch reads {:type :any})
+(def items @[1])
+(def seen @[])
+(def task (fiber/new (fn []
+  (measure-around items
+    (fn [receiver]
+      (array/push seen :before)
+      (yield receiver)
+      (array/push seen :after))))))
+(assert (= items (resume task)) "the intervening callback suspends with the receiver")
+(assert (deep= @[:before] seen))
+(array/push items 2)
+(gccollect)
+(assert (= [1 2] (resume task)) "resumption reads the live mutable count after the effect")
+(assert (deep= @[:before :after] seen) "resumption does not replay the callback")
+
+(def [discard discard-graph discard-batch]
+  (capture '(fn [receiver] (length receiver) :after)))
+(assert (= :after (discard [])))
+(assert-error "discarding the result does not suppress the LEN error" (discard false))
+(check-facts discard-batch (length-sites discard-graph) {:type :any})
+
+(end-suite)

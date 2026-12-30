@@ -4,6 +4,8 @@
 # Set CC to Clang (defaults to clang). Native execution needs x86-64 Linux
 # or macOS (including Rosetta); without BENDER_MACHINE_BUILD, run plan checks.
 (import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-admit :as admit)
+(import ../tools/wpo/early-plan :as early)
 (import ../tools/wpo/physical-cfg :as physical)
 (import ../tools/wpo/physical-sysv :as sysv)
 (import ../tools/wpo/early-machine-c :as portable)
@@ -20,7 +22,7 @@
    :args (tuple #@(map (fn [kind i] [kind [:arg i]]) args (range (length args))))
    :result [:number :result]})
 
-(defn captured-plan [source args &opt budget target]
+(defn captured-plan [source args &opt budget target deferred]
   (def env (make-env))
   (put env :wpo-ssa @[])
   (def thunk (compile (parse source) env "machine-sysv.ben"))
@@ -39,8 +41,16 @@
   (def numeric @{})
   (each row rows
     (when (verify/binary? (row :op)) (put numeric (row :id) true)))
-  (physical/plan graph (map storage rows) {:entry (abi args) :numeric-ops numeric}
+  (def polls
+    (when deferred
+      ((checked (admit/check-guarded graph (get-in (disasm thunk) [:defs 0]))) :polls)))
+  (def options {:entry (abi args) :numeric-ops numeric})
+  (def planned (physical/plan graph (map storage rows)
+                 (if deferred
+                   (assoc options :polls polls :poll-abi {:abi :deferred-vm-poll :clobbers []})
+                   options)
                  (or target :sysv-x64) {} budget))
+  (if deferred (assoc planned :polls polls) planned))
 
 (defn emit [name plan]
   (checked (sysv/emit (checked plan) (string "bender_ssa_sysv_" name))))
@@ -181,9 +191,105 @@
 (assert (= :machine-sysv-nan-literal ((sysv/emit nan-plan) :reason)))
 (def with-poll
   (checked (physical/plan copies-graph copies-storage
-             (assoc copies-options :polls {[1 3] 4} :poll-abi {:abi :deferred-vm-poll :clobbers []})
-             :sysv-x64 {2 0})))
+              (assoc copies-options :polls {[1 3] 4} :poll-abi {:abi :deferred-vm-poll :clobbers []})
+              :sysv-x64 {2 0})))
 (assert (= :machine-sysv-safepoint ((sysv/emit with-poll) :reason)))
+(assert (some |(not (empty? ($ :gc-roots))) (values (get-in with-poll [:liveness :points]))))
+
+# Capture a real loop and match its backedge to the original bytecode. The
+# update carries i, x, y and d together, and division can miss after polling.
+(def loop-source `
+  (fn [n a b divisor]
+    (var i 0) (var x a) (var y b) (var d divisor)
+    (while (< i n)
+      (def left (+ y i))
+      (set y x)
+      (set x (/ left d))
+      (set d (- d 1))
+      (set i (+ i 1)))
+    (- x y))
+`)
+(def compiled-loop (checked (captured-plan loop-source [:number :number :number :number] nil nil true)))
+(def loop-polls (compiled-loop :polls))
+(def loop-plan (dissoc compiled-loop :polls))
+(assert (= 1 (length loop-polls)))
+(def [[latch header] pc] (first (pairs loop-polls)))
+(def poll-block (get-in loop-plan [:cfg :edges [latch header]]))
+(def poll-path [:cfg :blocks poll-block :instructions 0])
+(def edge-instructions (get-in loop-plan [:cfg :blocks poll-block :instructions]))
+(assert (= :poll ((first edge-instructions) :op)))
+(assert (<= 4 (length ((find |(= :parallel-copy ($ :op)) edge-instructions) :moves)))
+        "exercise simultaneous loop phi updates on the polled edge")
+(def point (get-in loop-plan [:liveness :points (get-in loop-plan [#@poll-path :read])]))
+(assert (and (<= 4 (length (point :live-through))) (empty? (point :gc-roots))))
+(each id (point :live-through)
+  (assert (= :stack (get-in loop-plan [:allocation :homes id :kind]))))
+(def loop-artifact (checked (sysv/emit-deferred loop-plan loop-polls)))
+(assert (= "bender_ssa_sysv" (loop-artifact :symbol)))
+(assert (= [{:kind :poll :path [0] :edge [latch header] :pc pc}] (loop-artifact :sites)))
+(assert (not ((sysv/emit loop-plan) :ok)) "the ordinary emitter still refuses loops")
+
+# The boxed condition dies before the poll; each arm seeds the numeric loop
+# differently. Use the portable planner to get VM-trained hints on any host.
+(def trained-source `
+  (fn [condition n]
+    (var sum (if condition 10 20))
+    (var i 0)
+    (while (< i n)
+      (set sum (+ sum i))
+      (set i (+ i 1)))
+    sum)
+`)
+(defn trained-hints []
+  (def option "BENDER_WPO_MACHINE_C")
+  (def previous (os/getenv option))
+  (defer (os/setenv option previous)
+    (os/setenv option "1")
+    (def static (checked (early/build trained-source [] [])))
+    (def evidence (early/train static (array/new-filled 64 [false 3])))
+    (def trained (checked (early/build trained-source [] [] evidence)))
+    (get-in trained [:guards :loop :selection :branch-hints])))
+(def trained-loop (checked (captured-plan trained-source [:boxed :number] nil nil true)))
+(def hints (trained-hints))
+(def boxed-block
+  (find (fn [block]
+          (def branch (last (block :instructions)))
+          (and (= :branch (branch :op)) (= :boxed (get-in branch [:uses 0 :storage]))))
+        (get-in trained-loop [:cfg :blocks])))
+(assert (false? (hints (boxed-block :id))) "training selects the boxed branch's false successor")
+(def trained-artifact
+  (checked (sysv/emit-deferred (assoc-in (dissoc trained-loop :polls) [:cfg :branch-hints] hints)
+             (trained-loop :polls) "bender_ssa_sysv_trained")))
+(def [boxed-yes boxed-no] (boxed-block :succ))
+(def trained-body "Lbender_ssa_sysv_trained_raw_")
+(assert (string/find (string "\tjz 2f\n\t1:\n\tjmp " trained-body boxed-yes
+                             "\n\t2:\n" trained-body boxed-no ":\n")
+                     (trained-artifact :assembly))
+        "the boxed false case falls through and the true case jumps")
+
+(defn deferred-refused [plan polls message]
+  (def result (sysv/emit-deferred plan polls))
+  (assert (and (false? (result :ok)) (nil? (result :c)))
+          (string message ": " (describe result))))
+(deferred-refused loop-plan {} "missing poll map")
+(deferred-refused loop-plan (struct [latch header] (inc pc)) "wrong original PC")
+(deferred-refused loop-plan (struct [header latch] pc) "wrong original edge")
+(deferred-refused (assoc-in loop-plan [#@poll-path :abi] :vm-poll) loop-polls "wrong poll ABI")
+(deferred-refused (assoc-in loop-plan [#@poll-path :clobbers] [:volatile]) loop-polls "wrong poll clobbers")
+(deferred-refused with-poll {[1 3] 4} "boxed root live across the deferred callback")
+
+# Keep the valid latch poll but add an exit-to-header edge that bypasses it.
+(def loop-blocks (get-in loop-plan [:cfg :blocks]))
+(def exit-block (find |(= :return ((last ($ :instructions)) :op)) loop-blocks))
+(def exit-return (last (exit-block :instructions)))
+(def bypass
+  (-> loop-plan
+      (assoc-in [:cfg :blocks (exit-block :id) :succ] [header])
+      (assoc-in [:cfg :blocks (exit-block :id) :instructions (dec (length (exit-block :instructions)))]
+        (assoc (dissoc exit-return :fixed-uses :before :after) :op :jump :uses [] :inputs [] :targets [header]))))
+(def bypass-result (sysv/emit-deferred bypass loop-polls))
+(assert (= {:ok false :reason :machine-c-cycle} bypass-result)
+        (string "a CFG cycle can bypass the declared poll: " (describe bypass-result)))
 
 (when-let [build (os/getenv "BENDER_MACHINE_BUILD")]
   (assert (and (has-value? [:macos :linux] (os/which))
@@ -192,9 +298,9 @@
           "native differential needs x86-64 Linux or macOS")
   (def scratch (fresh-root "bender-physical-sysv"))
   (array/push scratch-roots scratch)
-  (def artifacts [leaf constant alias-leaf comparisons reused copies spill mixed])
+  (def artifacts [leaf constant alias-leaf comparisons reused copies spill mixed loop-artifact trained-artifact])
   (def sources [leaf-source constant-source alias-source compare-source reused-source copies-source
-                spill-source mixed-source])
+                spill-source mixed-source loop-source trained-source])
   (def files (map (fn [artifact]
                     (def path (string scratch "/" (artifact :symbol) ".c"))
                     (spit path (artifact :c))
@@ -216,9 +322,12 @@
   (def status (os/execute [#@flags #@files "test/c/wpo-physical-sysv.c" #@libs "-o" executable] :p))
   (assert (= 0 status) "assemble and link actual SysV code")
   (when (= 0 status)
-    (os/setenv "BENDER_JIT" "off")
-    (os/setenv "BENDER_NATIVE_EXECUTORS" "0")
-    (assert (= 0 (os/execute [executable] :p)) "guarded x86-64 code matches the VM"))
+    # The VM oracle makes one synchronous pcall, including the 65,536-trip
+    # case. Its own quantum must not suspend it. The raw body's independent
+    # callback still exercises each refusal and the exact poll boundary.
+    (def env (merge (os/environ) {"BENDER_JIT" "off" "BENDER_NATIVE_EXECUTORS" "0"
+                                  "BENDER_TIMESLICE" "0"}))
+    (assert (= 0 (os/execute [executable] :pe env)) "guarded x86-64 code matches the VM"))
   (def fallback (string scratch "/fallback"))
   (def fallback-status
     (os/execute [#@flags "-U__SSE2__" "-DSSA_SYSV_TEST_FALLBACK" (first files)

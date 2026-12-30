@@ -14,17 +14,21 @@ cd "$(dirname "$0")/.."
 allowed='
 src/include/bender.h:2 the declaration and the macro itself
 src/core/capi.c:1 C API export of the macro; documented non-record only
-src/core/abstract.c:7 begin/end on its own fresh allocation; incref/decref, home teardown and decref_maybe_free act on threaded abstracts only
+src/core/abstract.c:8 begin/end on fresh allocations; refcounts, home teardown (including its deferred post) and decref_maybe_free act on threaded abstracts only
 src/core/abstract_record.c:2 slow path after bender_abstract_is_record returned false
 src/core/gc_mark.c:4 inside the THREADED_ABSTRACT branch of bender_mark_abstract (records have their own memory type)
 src/core/gc_sweep.c:2 keys of bender_vm.threaded_abstracts, which holds threaded abstracts only
 src/core/gc_teardown.c:1 keys of bender_vm.threaded_abstracts, which holds threaded abstracts only
 src/core/marsh.c:1 inside the THREADED_ABSTRACT branch of marshal_one_abstract
-src/core/ev.c:1 a threaded channel (bender_chan_inflight_release)
+src/core/marsh_claims.h:1 marshal_one_abstract journals only THREADED_ABSTRACT values; each claim pins its header through commit
+src/core/ev.c:1 bender_chan_detach_lane examines keys of the threaded_abstracts registry
 src/core/proc.c:6 a lane ctl channel and proc mailbox/supervisor channels (known core types)
 '
 
-actual=$(grep -rc 'bender_abstract_head(' src --include='*.c' --include='*.h' --include='*.inc' \
+# BusyBox grep has no --include. /dev/null keeps the filename on the last
+# batch even when find passes just one file.
+actual=$(find src -type f \( -name '*.c' -o -name '*.h' -o -name '*.inc' \) \
+    -exec grep -c 'bender_abstract_head(' /dev/null {} + \
     | grep -v ':0$' | grep -v '^src/core/linalg_native_gen.c:' | sort)
 tools=$(grep -rl 'bender_abstract_head(' tools 2>/dev/null || true)
 expected=$(printf '%s\n' "$allowed" | sed -n 's/^\(src\/[^ ]*:[0-9]*\) .*/\1/p' | sort)

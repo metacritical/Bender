@@ -7,7 +7,9 @@ COSMO_DIR="/sc/cosmocc"
 X86_64_CC="/sc/cosmocc/bin/x86_64-unknown-cosmo-cc"
 X86_64_AR="/sc/cosmocc/bin/x86_64-unknown-cosmo-ar"
 mkdir -p /sc/cosmocc/x86_64
+make clean
 make -j CC="$X86_64_CC" AR="$X86_64_AR" HAS_SHARED=0 BENDER_NO_AMALG=1
+./build/bender -e '(assert (= 42 (+ 40 2)))'
 cp build/bender /sc/cosmocc/x86_64/bender
 make clean
 
@@ -15,7 +17,11 @@ make clean
 AARCH64_CC="/sc/cosmocc/bin/aarch64-unknown-cosmo-cc"
 AARCH64_AR="/sc/cosmocc/bin/aarch64-unknown-cosmo-ar"
 mkdir -p /sc/cosmocc/aarch64
-make -j CC="$AARCH64_CC" AR="$AARCH64_AR" HAS_SHARED=0 BENDER_NO_AMALG=1
+# The bootstrap runs on the build machine. Generate the image with the
+# same Cosmo OS and value layout without running the bootstrap under QEMU.
+# The target CLI still runs under QEMU for patch-header and the smoke test.
+make -j CC="$X86_64_CC" HOSTCC="$AARCH64_CC" HOSTAR="$AARCH64_AR" HAS_SHARED=0 BENDER_NO_AMALG=1
+./build/bender -e '(assert (= 42 (+ 40 2)))'
 cp build/bender /sc/cosmocc/aarch64/bender
 make clean
 

@@ -76,6 +76,24 @@ at `8eca59d9a` won all 12 linked pairs and lost all 12 standalone pairs.
 It used an explicit zero leaf threshold and does not establish production
 selection frequency.
 
+The AI-authored [local pair experiment](wpo-spec-progress.md#length-of-a-local-pair)
+checks a straight-line definition against its original instructions.
+The broader inference pass can also keep an exact length across a
+branch, loop or resolved lexical call when all incoming immutable
+values have that length. Those facts alone authorize no allocation
+removal. Unknown or mutable inputs still need runtime checks.
+The opt-in [standalone text count](wpo-spec-progress.md#immutable-text-counts-in-standalone-functions)
+path checks a straight-line function's original slots and literal pool
+before lowering its `LEN` results. General builtin calls remain boxed.
+At `0c1d0fb82`, the opt-in branch caller can also include constant
+text counts in one or both children. The AI-authored planner accounts
+for the original boxed builtin ABI separately from lexical calls.
+It checks the child bytecode and literal pools, replaces the verified
+counts and reruns storage selection before lowering the lexical calls.
+The linked checks passed with both poll views and forced fallback.
+Both closures still allocate. This standalone path does not cover
+arbitrary lexical call graphs or cross-unit storage.
+
 The [controlled local-slot comparison](../benchmarks.md#keeping-loop-slots-in-c-locals)
 at `507d264e5` measured faster execution with up to 64 local slots in
 verified call-free array loops. The host C compiler still chooses physical
@@ -95,9 +113,9 @@ frame on exit, so general representation selection remains open.
 | Inlining | Partial | The shared inliner remaps cyclic CFGs and loop metadata. Live execution covers verified arithmetic and loop children at a forwarding tail call. The machine C variant keeps separate bodies and can use validated child VM branch counts. General effects and nested calls remain unsupported there. |
 | Stack allocation | Partial | Fixed storage covers selected small arrays and tuples. Escaping values need managed identity. |
 | Escape analysis | Partial | Lexical summaries and local aliases can remove allocations. Backward argument demand proves when a closed callee does not observe a pair operand in semantic SSA. Open entries and unknown effects limit propagation. |
-| Register allocation | Partial | Direct arithmetic uses ARM64 and SysV x86-64 linear scan. The shared allocator drives live scalar leaves on both architectures and standalone and opt-in linked AArch64 loops, including spills and phi transfers. The read-only poll view avoids callback clobbers. Machine calls with scanned roots remain open. Portable C uses the host allocator. |
+| Register allocation | Partial | Direct arithmetic uses ARM64 and SysV x86-64 linear scan. The shared allocator drives standalone scalar leaves and loops on both architectures and opt-in linked AArch64 loops, including spills and phi transfers. The AArch64 poll view avoids callback clobbers. Machine calls with scanned roots remain open. Portable C uses the host allocator. |
 | Generational GC | Implemented | Runtime barriers and collection verification remain mandatory for optimized code. |
-| Direct machine-code generation | Partial | Direct JIT regions cover selected shapes. The standalone tier emits guarded assembly for AArch64 and SysV x86-64 scalar leaves and AArch64 call-free loops. Registered AOT executors can opt into physical AArch64 scalar-loop bodies with C fallback. General native AOT emits C. |
+| Direct machine-code generation | Partial | Direct JIT regions cover selected shapes. The standalone tier emits guarded assembly for AArch64 and SysV x86-64 scalar leaves and loops without managed calls. Registered AOT executors can opt into physical AArch64 scalar-loop bodies with C fallback. General native AOT emits C. |
 | Optimization diagnostics | Implemented | Opt-in notes identify uncertain arguments, generic dispatch, boxed results and missing guards. They describe unguarded VM facts; they do not count executions. |
 
 ## Progressive typed SSA
@@ -120,6 +138,117 @@ frame on exit, so general representation selection remains open.
 The 13 compiler ratings remain three Implemented and ten Partial. The
 12 progressive SSA ratings remain three Implemented, five Partial and
 four Open.
+
+### Mixed storage across array length calls
+
+The AI-authored `slot-storage` pass selects array pointers, binary64
+numbers and projected truth values by slot SSA version in bounded,
+forward-only helpers. Each phi requires agreement on all predecessors.
+Conflicts, unsupported effects and incomplete coverage leave the call
+boxed. The caller checks the live descriptor, argument tags, stack,
+polls, FP controls and GC before it can skip a callee frame. Numeric
+guards use integer bits: a speculative FP comparison can set x86 MXCSR
+status for a subnormal argument on an untaken branch.
+
+The [controlled call comparison](../benchmarks.md#calling-array-length-helpers)
+improved. None of the 14 application builds emitted the forward helpers.
+The [cyclic extension](../benchmarks.md#ordinary-array-wpo) at `ebf80055b`
+uses simultaneous phi copies and a shared limit of 128 taken backedges.
+The read-only control improved 51.8%, with zero application sites.
+Allowing writes through a single argument reached one application call,
+Fannkuch's `count-flips`. Private storage and final publication preserved
+the VM results but added 106.87 ms at size 10. The separate counted
+transfer saved 8.29 ms against its own WPO control. Both measurements
+include the runtime barrier fix. General physical SSA and whole-program
+representation selection remain open.
+
+The AI-authored [checked integer helper](../benchmarks.md#checked-integer-array-writes)
+selects `:i32` storage for compatible additive loops under a narrower
+set of guards. It stages only written elements, preserving reads through
+array phis. The measured Fannkuch gain is specific to size 10. The
+helper still uses a boxed call boundary and VM replay for misses.
+
+The local `Benchmark-results` archives retain the AI-run captures. Each
+CSV was regenerated from its extracted archive and compared byte for byte.
+
+| Archive | SHA-256 |
+|---|---|
+| `bender-join-length-5dc736a4a.zip` | `b8d0c6fcb3089f3451ed2df29f8c562f3308c3a6491d29a25912b3a33d5706be` |
+| `bender-array-entry-abf6919b6.zip` | `c9ce7f287e7d18c9203b014fd34318764008893f3ba007beec1dadebcc2a4eeb` |
+| `bender-array-length-dbb090196.zip` | `fe2f585774906aff2e72af6f70d9e2e26f5b54be5b6cb82b5177a3db9622f7ad` |
+| `bender-array-all-ebf80055b.zip` | `ec634c2283877ce245f208e8dca87eda8ddfff45d41fa51d2dc4b88dcd152bdc` |
+| `bender-array-i32-1dc1ecfe4.zip` | `43e0cc0c5bb576f8801d25d4b7302e1c407057b9f8ae27ad36fb559d821f8215` |
+
+### Boolean storage in portable machine C
+
+`BENDER_WPO_MACHINE_PREDICATES=1` enables an AI-authored pass after
+machine CFG admission. It joins storage decisions across copies, loop
+phis and private call arguments. A group needs a Boolean literal or
+numeric comparison as a source. Every definition and use must agree;
+one unknown caller, root argument, function identity or incompatible
+conversion keeps the connected group boxed. Budget exhaustion keeps
+the entire original representation. The public entry is unchanged.
+
+The emitter uses C `int` for each selected value, including simultaneous
+phi temporaries and private arguments, and wraps the pre-copy Boolean
+when an interrupted poll publishes a frame. The selection comment
+counts virtual registers. Execution is checked separately. This pass
+covers admitted portable numeric regions; other backends and arbitrary
+object-valued calls retain their existing storage policies.
+
+On a supported Clang host with Python 3, run:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-machine-predicates
+make NATIVE_EXECUTORS=1 test-wpo-machine-predicates ARGS="250000 12"
+```
+
+The last command measures process CPU milliseconds for one million
+calls per arm per round, alternating order. It uses a pre-existing
+closure token. Constructor work and VM dispatch are outside the
+measurement. For application timing and peers see the
+[AOT comparison](../../bench/aot-loops/README.md). The
+[AI-run controls](../benchmarks.md#unboxed-booleans-in-portable-machine-c)
+showed lower CPU time for private Boolean calls. The three linked loops
+had identical ARM64 machine bodies in the matched builds.
+
+### Deferred polls in SysV x86-64 loops
+
+The AI-authored `BENDER_WPO_MACHINE_SYSV_LOOPS=1` experiment selects
+standalone scalar loops independently of `BENDER_WPO_MACHINE_SYSV` for
+acyclic leaves. The emitter checks the original poll edge PCs against the
+machine graph, recomputes liveness and allocation, and requires every
+value live across the callback to reside on the stack. Its private state
+pointer has a separate slot. The frame preserves SysV call alignment.
+Live boxed roots, managed calls and interior recovery remain unsupported.
+
+Each callback checks cumulative room. Only a successful final recheck
+allows the live adapter to consume the polls. A refusal, including poll
+65,537, restores SSE status and replays the VM from PC zero. The tier
+bypasses deferred execution under quantum scheduling. Trained branch
+directions affect block order; they cannot admit a loop.
+
+On a Clang x86-64 Linux or macOS host with NANBOX64 and `/usr/bin/clang`:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 test-wpo-physical-sysv
+BENDER_BENCH_SYSV_LOOPS=1 make NATIVE_EXECUTORS=1 bench-wpo-semantic-loops
+```
+
+The timing comparison also requires Clang as `/usr/bin/cc` for portable
+C. It uses 12 balanced blocks of 64 invocations per kernel and checks
+native hits and VM results. On Apple Silicon with Rosetta, run
+`make clean` then `make NATIVE_EXECUTORS=1 bench-wpo-physical-rosetta`
+to rebuild the x86-64 runtime, run the linked and live tests, then run
+the comparison. Both SysV builds lost all 36 pairs against the existing
+tier in the [translated run](../benchmarks.md#stage-1-physical-loops).
+The verified local archive `Benchmark-results/bender-sysv-rosetta-55c5409df.zip`
+contains the build and execution logs and CSV (SHA-256
+`a4ee07507a1f18c4dc72964a8030c1b9883569e1eb2ba50d90787361bfcd060a`).
 
 ## Verification
 

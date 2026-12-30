@@ -90,6 +90,16 @@ rc /nologo /fobuild\bender_win.res bender_win.rc
 %BENDER_LINK_STATIC% /out:build\libbender.lib build\bender.obj %BENDER_CONTEXT_OBJ%
 @if errorlevel 1 goto :BUILDFAIL
 
+@rem Build the test fixtures with the same compiler and sanitizer options.
+%BENDER_COMPILE% /Fobuild\test-proc-map-saturated.obj test\c\test-proc-map-saturated.c
+@if errorlevel 1 goto :BUILDFAIL
+%BENDER_LINK% /out:build\test-proc-map-saturated.exe build\test-proc-map-saturated.obj build\libbender.lib
+@if errorlevel 1 goto :BUILDFAIL
+%BENDER_COMPILE% /Fobuild\windows-test-timeout.obj test\c\windows-test-timeout.c
+@if errorlevel 1 goto :BUILDFAIL
+%BENDER_LINK% /out:build\windows-test-timeout.exe build\windows-test-timeout.obj
+@if errorlevel 1 goto :BUILDFAIL
+
 echo === Successfully built bender.exe for Windows ===
 echo === Run 'build_win test' to run tests. ==
 echo === Run 'build_win clean' to delete build artifacts. ===
@@ -120,8 +130,8 @@ exit /b 0
 
 @rem Run tests
 :TEST
-for %%f in (test/suite*.ben) do (
-    bender.exe test\%%f
+for %%f in (test\suite*.ben) do (
+    bender.exe "%%f"
     @if errorlevel 1 goto TESTFAIL
 )
 exit /b 0

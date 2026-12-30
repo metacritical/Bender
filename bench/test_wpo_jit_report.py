@@ -1,7 +1,12 @@
 """AI-authored offline negative checks for the six-mode execution gates."""
+from contextlib import redirect_stderr
+from io import StringIO
+import sys
 import unittest
+from unittest.mock import patch
 
-from wpo_jit_report import MODES, PAIRS, rows
+import wpo_jit_modes
+from wpo_jit_report import COPY_HEADER, HEADER, LINKED_COPY_HEADER, MODES, PAIRS, rows
 
 
 class Evidence(unittest.TestCase):
@@ -18,9 +23,22 @@ class Evidence(unittest.TestCase):
         self.panel = dict(args=["10"], blocks_ms=times, diagnostic_ms=dict(times[0]),
                           wins={f"{a} vs {b}": 0 for a, b in PAIRS},
                           median_ms=dict(times[0]), work=self.work, probes=self.probes, unscored={})
-        case = dict(builds=builds, joint_training=dict(records=1), panels={"sample": self.panel})
+        self.case = dict(builds=builds, joint_training=dict(records=1), panels={"sample": self.panel})
         self.report = dict(verified=True, compiler="1.0.0-aaaaaaaaa", revision="a" * 40,
-                           cases={"sample": case})
+                           cases={"sample": self.case})
+
+    def linked_capture(self):
+        self.case.update(array_copy=True, linked_copy=True)
+        for build, count in zip(("vm", "static", "cold", "trained"), (0, 1, 1, 2)):
+            self.case["builds"][build]["linked_copy_sites"] = count
+        for probe in self.probes.values():
+            probe["regions"] = ["direct-copy: entries=0 iterations=0"]
+
+    def test_legacy_capture(self):
+        self.assertEqual(len(list(rows(self.report))[0]), len(HEADER))
+        self.probes["joint"]["regions"] = ["direct-linked-copy: entries=1 iterations=1"]
+        with self.assertRaisesRegex(ValueError, "without metadata"):
+            list(rows(self.report))
 
     def test_no_retired_work(self):
         self.work["static"]["native_ops"] = 0
@@ -71,6 +89,105 @@ class Evidence(unittest.TestCase):
         self.probes["joint"]["regions"] = ["direct-copy: entries=0 iterations=0"]
         with self.assertRaisesRegex(ValueError, "copy counts"):
             list(rows(self.report))
+
+    def test_linked_copy_requires_array_copy_before_building(self):
+        stderr = StringIO()
+        with (patch.object(sys, "argv", ["wpo_jit_modes.py", "--out", "unused", "--linked-copy"]),
+              patch.object(wpo_jit_modes.subprocess, "check_output") as invoke, redirect_stderr(stderr),
+              self.assertRaises(SystemExit) as error):
+            wpo_jit_modes.main()
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("--linked-copy requires --array-copy", stderr.getvalue())
+        invoke.assert_not_called()
+
+    def test_count_only_emitted_site_lines(self):
+        log = (b"wpo-jit-copy 4 10\nwarning: wpo-jit-copy 4 11\nwpo-jit-copy 4 12 extra\n"
+               b"wpo-jit-copy 4 -1\nwpo-jit-copy 9 10")
+        self.assertEqual(wpo_jit_modes.linked_copy_site_count(log), 2)
+
+    def test_linked_copy_metadata(self):
+        self.linked_capture()
+        self.case["array_copy"] = False
+        with self.assertRaisesRegex(ValueError, "linked copy switch"):
+            list(rows(self.report))
+        self.case["array_copy"] = True
+        builds = self.case["builds"]
+        for label, value in (("vm", 1), ("cold", -1), ("static", True)):
+            with patch.dict(builds[label], linked_copy_sites=value):
+                with self.assertRaisesRegex(ValueError, "site count"):
+                    list(rows(self.report))
+        with patch.dict(self.case, linked_copy=False):
+            with self.assertRaisesRegex(ValueError, "site count"):
+                list(rows(self.report))
+        del builds["cold"]["linked_copy_sites"]
+        with self.assertRaisesRegex(ValueError, "incomplete linked copy metadata"):
+            list(rows(self.report))
+        builds["cold"]["linked_copy_sites"] = 1
+        del self.case["linked_copy"]
+        with self.assertRaisesRegex(ValueError, "incomplete linked copy metadata"):
+            list(rows(self.report))
+
+    def test_linked_copy_requires_completed_work_in_both_probes(self):
+        mode = "native+wpo+pgo+jit"
+        self.linked_capture()
+        ordinary = ["direct-copy: entries=2 iterations=8"]
+        witness = ordinary + ["direct-linked-copy: entries=1 iterations=4"]
+        self.probes[mode]["regions"] = witness
+        self.probes["joint"]["regions"] = witness
+        for label in (mode, "joint"):
+            with self.subTest(probe=label), patch.dict(self.probes[label], regions=ordinary):
+                with self.assertRaisesRegex(ValueError, "scoring"):
+                    list(rows(self.report))
+        self.probes["joint"]["regions"] = ordinary + ["direct-linked-copy: entries=0 iterations=0"]
+        self.panel["unscored"][mode] = "no completed linked copy alongside native work"
+        del self.panel["median_ms"][mode]
+        del self.panel["wins"][f"{mode} vs native+wpo+pgo"]
+        samples = list(rows(self.report))
+        self.assertEqual(len(samples), 36)
+        self.assertEqual(sum(bool(row[8]) for row in samples), 6)
+        self.assertEqual(samples[-1][-11:], (1, 2, 8, 1, 2, 1, 4, 2, 8, 0, 0))
+
+        self.probes["joint"]["regions"] = witness
+        del self.panel["unscored"][mode]
+        self.panel["median_ms"][mode] = 1
+        self.panel["wins"][f"{mode} vs native+wpo+pgo"] = 0
+        samples = list(rows(self.report))
+        self.assertEqual(len(samples[0]), len(HEADER + COPY_HEADER + LINKED_COPY_HEADER))
+        self.assertEqual(samples[18][-8:], (1, 1, "", "", "", "", "", ""))
+        self.assertEqual(samples[-1][-8:], (1, 2, 1, 4, 2, 8, 1, 4))
+        self.work["joint"]["retired"] = 0
+        with self.assertRaisesRegex(ValueError, "scoring"):
+            list(rows(self.report))
+
+    def test_linked_copy_counts_are_bounded_by_each_probe(self):
+        mode = "native+wpo+pgo+jit"
+        self.linked_capture()
+        ordinary = ["direct-copy: entries=2 iterations=8"]
+        witness = ordinary + ["direct-linked-copy: entries=1 iterations=4"]
+        self.probes[mode]["regions"] = witness
+        self.probes["joint"]["regions"] = witness
+        for label in (mode, "joint"):
+            for entries, iterations in ((3, 4), (1, 9), (0, 1), (1, 0), (1, 8), (2, 7)):
+                regions = ordinary + [f"direct-linked-copy: entries={entries} iterations={iterations}"]
+                with self.subTest(probe=label, entries=entries, iterations=iterations):
+                    with patch.dict(self.probes[label], regions=regions):
+                        with self.assertRaisesRegex(ValueError, "linked copy counts"):
+                            list(rows(self.report))
+            regions = ["direct-copy: entries=2 iterations=130", "direct-linked-copy: entries=1 iterations=1"]
+            with patch.dict(self.probes[label], regions=regions):
+                with self.assertRaisesRegex(ValueError, "linked copy counts"):
+                    list(rows(self.report))
+        with patch.dict(self.probes["vm+jit"], regions=witness):
+            with self.assertRaisesRegex(ValueError, "linked copy counts"):
+                list(rows(self.report))
+        with patch.dict(self.probes["joint"], regions=witness + witness[1:]):
+            with self.assertRaisesRegex(ValueError, "linked copy report"):
+                list(rows(self.report))
+
+    def test_linked_copy_without_trained_sites_can_score_residual_jit(self):
+        self.linked_capture()
+        self.case["builds"]["trained"]["linked_copy_sites"] = 0
+        self.assertEqual(list(rows(self.report))[-1][-8:], (1, 0, 0, 0, 0, 0, 0, 0))
 
     def test_incorrect_paired_wins(self):
         self.panel["wins"]["vm+jit vs vm"] = 1

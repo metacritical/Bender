@@ -115,7 +115,7 @@
         result))
     ([reason] {:ok false :reason (if (keyword? reason) reason :inline-admission)})))
 
-(defn c-definition [name reference]
+(defn c-definition [name reference &opt pool-check]
   (string
     "static const uint32_t " name "_words[] = {"
     (string/join (map |(string/format "UINT32_C(0x%08x)" $) (reference :bytecode-words)) ", ")
@@ -125,8 +125,8 @@
                    (reference :flags) (reference :slotcount))
     (string/format "        && d->arity == %d && d->min_arity == %d && d->max_arity == %d\n"
                    (reference :arity) (reference :min-arity) (reference :max-arity))
-    (string/format "        && !d->environments_length && !d->constants_length && !d->named_args_count && d->defs_length == %d\n"
-                   (length (reference :defs)))
+    (string/format "        && !d->environments_length && %s && !d->named_args_count && d->defs_length == %d\n"
+                   (if pool-check pool-check "!d->constants_length") (length (reference :defs)))
     (string/format "        && d->bytecode_length == %d && !d->native_code && d->bytecode\n"
                    (length (reference :bytecode-words)))
     (string/format "        && !memcmp(d->bytecode, %s_words, sizeof %s_words);\n}\n" name name)))

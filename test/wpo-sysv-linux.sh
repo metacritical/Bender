@@ -51,6 +51,10 @@ echo "WPO SysV Linux: linked differential oracle"
 BENDER_NATIVE_FORCE_DEOPT=0 "$scratch/bender" --noprofile \
     test/suite-wpo-physical-sysv.ben </dev/null
 
+echo "WPO SysV Linux: deferred loops"
+BENDER_MACHINE_TEST_SYSV_LOOPS=1 BENDER_MACHINE_EXPECT_LIVE=1 BENDER_NATIVE_FORCE_DEOPT=0 \
+    "$scratch/bender" --noprofile test/suite-wpo-machine-entry.ben </dev/null
+
 for force_deopt in 0 1; do
     echo "WPO SysV Linux: live tier (BENDER_NATIVE_FORCE_DEOPT=$force_deopt)"
     BENDER_NATIVE_FORCE_DEOPT="$force_deopt" "$scratch/bender" --noprofile \

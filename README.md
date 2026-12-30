@@ -109,10 +109,53 @@ checking vector bounds once per inner loop slowed size-10 Fannkuch
 from 539.30 to 603.12 ms. In a separate AI-run comparison, reusing
 the comparison's exact integer endpoints reduced that loop's whole-program
 time from 606.15 to 543.94 ms. Both switches stay off by default.
+On the [unchanged ordinary-array program](docs/benchmarks.md#ordinary-array-induction),
+hoisting index checks reduced WPO time from 607.28 to 570.70 ms in
+an AI-run comparison. Native took 594.47 ms and C took 162.16 ms.
+The pass remains opt-in pending broader application measurements.
+In a separate [FP guard comparison](docs/benchmarks.md#speculative-integer-checks),
+preserving floating-point status cost 3.44% on N-body. The correction
+stays enabled to preserve VM behavior.
+An AI-run [follow-up](docs/benchmarks.md#decoding-integer-bounds) measured
+709.66 to 686.55 ms on N-body and 598.59 to 591.90 ms on Fannkuch with
+direct integer decoding. It remains opt-in; both application targets
+are still out of reach in these runs.
+An AI-run [ordinary-array read reuse test](docs/benchmarks.md#reusing-ordinary-array-reads)
+slowed N-body from 707.37 to 760.72 ms in eight paired runs. It stays off
+by default. In a follow-up, moving overlap checks to loop entry reduced
+the reuse time from 768.53 to 741.00 ms. Ordinary WPO won all eight
+pairs at 709.49 ms.
+On a [local tuple benchmark](docs/benchmarks.md#length-of-a-local-pair),
+the AI-authored pair-count experiment reduced WPO time from 21.879 to
+14.487 ms. C took 0.2055 ms, SBCL 0.540 ms and Chez 1.220 ms.
+When a [branch selected the pair](docs/benchmarks.md#length-after-a-branch),
+the guarded version took 14.0805 ms against 23.355 ms for ordinary WPO.
+An AI-run [array-length call benchmark](docs/benchmarks.md#calling-array-length-helpers)
+fell from 14.3135 to 7.8605 ms. The compiler found no eligible calls in
+the 14 applications checked, so the result applies only to the control.
+In the AI-run [ordinary-array WPO comparison](docs/benchmarks.md#ordinary-array-wpo),
+Fannkuch 10 took 608.637 ms with transfers off and 600.348 ms with
+transfers on (7/8 paired wins). In a separate comparison, guarded writes
+slowed it from 612.818 to 719.684 ms (0/8 wins). The
+[read-only loop control](docs/benchmarks.md#read-only-array-length-loops)
+fell from 20.3235 to 9.8025 ms, but the compiler emitted no read-only
+loop sites in the 14 applications checked. All three passes are opt-in.
+In a separate [checked integer comparison](docs/benchmarks.md#checked-integer-array-writes),
+Fannkuch 10 took 535.759 ms against 621.830 ms for WPO and 171.141 ms
+for C. The integer helper lost time on the smaller size-7 input.
 On a smaller input (Fannkuch 9), the opt-in ARM64
 [array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
 cut VM time from 410.06 to 383.34 ms. Profile seeding took 382.71 ms.
 Static WPO took 68.08 ms. The combined native run had zero JIT entries.
+A later [linked-copy comparison](docs/benchmarks.md#using-the-jit-inside-a-native-executor)
+confirmed both tiers running on Fannkuch 9. Trained WPO took 65.20 ms
+and trained WPO with JIT took 85.47 ms. The handoff stays off by default.
+In a [Boolean storage experiment](docs/benchmarks.md#unboxed-booleans-in-portable-machine-c),
+one million private calls fell from 9.775 to 8.646 CPU ms. The three
+linked loop bodies compiled to identical instructions in both versions.
+Under [Rosetta](docs/benchmarks.md#stage-1-physical-loops), the experimental
+SysV loops lost all 36 comparisons with the existing native tier. Native
+x86-64 timings remain unverified.
 For [profile-guided builds](docs/internals/pgo-auto.md#successive-wpo-feedback),
 run a `--production` binary on a training input with `BENDER_WPO_TRAIN_VM=1`,
 then rebuild at the same path to use observed branch and call frequencies.
@@ -268,8 +311,8 @@ are AI-authored or AI-run, under the project maintainer's direction.
 In an AI-run [held-out comparison](docs/benchmarks.md#vm-and-native-feedback-on-held-out-inputs),
 VM + JIT reduced spectral norm at size 800 from 1,747.86 to 66.92 ms.
 Native WPO took 38.49 ms. VM + JIT was fastest on the float-vector
-update loop at 11.80 ms. Only the separate synthetic control recorded
-both JIT and trained native execution in one process. The loop JIT
+update loop at 11.80 ms. In that run, only the separate synthetic control
+recorded both JIT and trained native execution in one process. The loop JIT
 remains opt-in.
 
 ### Startup, HTTP, SQLite, local installs and CPU · 29 December 2026

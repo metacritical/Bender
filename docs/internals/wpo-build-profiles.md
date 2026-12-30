@@ -16,6 +16,57 @@ Three choices answer different questions:
 
 ## Everyday commands
 
+To measure the speculative range guard correction separately from array
+induction, use a clean Apple Silicon checkout with Git history including
+`59b11d671`, Python 3 and Apple Clang. The AI-authored comparison uses
+one runtime and two private copies of the tools. Only the earlier copy of
+`native-loop-strip.ben` comes from history. Both builds disable array
+induction, PGO and the JIT. The runner checks generated C differences,
+normal and forced outputs, and alternates whole-process order over 12
+pairs. Workloads without changed sites remain unscored. The previous
+emitter is for measurement only: it can set extra FP exception flags.
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+make NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--out ../range-guards"
+make NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--shift --out ../range-shift"
+make NATIVE_EXECUTORS=1 test-wpo-range-decode
+make NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--decode --out ../range-decode"
+make NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--prefix --out ../range-prefix"
+python3 -B bench/wpo_guard_report.py decode ../range-decode ../range-decode.csv
+python3 -B bench/wpo_guard_report.py prefix ../range-prefix ../range-prefix.csv
+```
+
+The `--shift` experiment requires `b55be46cc` in Git history. Both arms
+reject fractional and nonfinite values before conversion. The runner
+replaces `native-loop-strip-int.ben` in the mask arm, verifies that only
+the body of the emitted binary64 helper changes, then times the original
+mask against the single-shift implementation. Run the boundary and FP
+status checks with `build/bender --no-jit test/suite-native-spec-integral.ben`
+on native macOS or Linux ARM64 or x86-64 with Clang or GCC.
+
+The AI-authored `--decode` comparison uses the current emitter for both
+arms. `BENDER_WPO_RANGE_DECODE=1` compares singleton integer ranges by
+their binary64 bits when negative zero is excluded. For other ranges
+it checks the exponent and fractional bits and produces the signed
+integer directly. Both paths keep the original double. The switch
+defaults off and `--no-wpo` clears it. The runner verifies the emitted
+bounds, zero policy and output slots, then relinks each timed source
+with separate counters. Both input sizes must exercise speculation in
+a changed strip and agree on active, refused and generic counts.
+The linked differential also checks fractional inputs, interruption,
+recovery and FP status against the VM.
+
+The `--prefix` control requires `1449bd497` in Git history. It checks
+the [numeric prefix](wpo-spec-progress.md) before a nested loop and
+requires matching completed reads in the active strips. The AI-authored
+offline verifier uses Python 3.9+ and Git with the captured commits. It
+checks the saved images and sources against their hashes, replays both
+sizes' probe logs and recalculates the 12 paired wins and medians before
+exporting the CSV. Zero-site workloads stay in `results.json` only.
+Run `make test-wpo-spec-report` for the offline regression tests.
+
 Examples assume `bender` is on `PATH`. From a checkout substitute
 `./build/bender`. Use `bender --help` for the
 general interface and `bender build --help` for the profile interface.
@@ -177,6 +228,152 @@ captured-state regression. With WPO off the profile sets all of these to `0`.
 | `BENDER_WPO_SCALAR` | Replace eligible temporary aggregates with scalar values |
 | `BENDER_WPO_SPEC` | Use [literal function contracts](../clj-spec.md#guarded-loop-specialization) to propose guarded vector and range specializations |
 
+`BENDER_WPO_UNBOXED_LENGTH_CFG=1` additionally enables forward branches
+and multiple returns in the array-length helpers described below. The
+AI-authored planner propagates operand requirements through copies and
+joins, then checks each SSA version against guarded slot inference.
+It passes array pointers, binary64 numbers and VM truth values to the
+helper. Each incoming edge writes its own inputs to fresh join locals.
+All arguments needed as arrays or numbers are guarded before the call;
+division checks and arithmetic run only on the selected path. Conflicting
+uses, backedges and incomplete predecessor coverage prevent specialization.
+This switch also defaults off and requires both parent switches.
+
+`BENDER_WPO_UNBOXED_LENGTH_LOOP=1` extends that CFG experiment to
+read-only loops. It requires `BENDER_WPO_UNBOXED_LENGTH_CFG=1` and
+both parent switches. The AI-authored pass propagates storage
+requirements through loop joins to a fixed point. Edge copies read all
+sources before writing destinations. A helper can compare numbers and
+read an ordinary array with `in` or `get`. Each executed read checks
+its integer index, current bounds and element tag. Only finite normal
+numbers and signed zeros qualify. Stores, captures, nested calls and
+backedges to PC zero exclude a function.
+
+The helper works in local storage for up to 128 taken backedges across
+all its loops. Success charges one poll for the call and one per taken
+backedge. On exhaustion, a failed read, an unsupported numeric result
+or a pending interrupt, the caller discards the locals and restores FP
+status. The original call retains its arguments and poll budget for VM
+replay. This switch defaults off and `--no-wpo` clears it.
+
+`BENDER_WPO_UNBOXED_LENGTH_WRITE=1` additionally permits one ordinary
+array argument as the destination of numeric `put` instructions. It
+requires all four switches above (`UNBOXED`, `UNBOXED_LENGTH`,
+`UNBOXED_LENGTH_CFG` and `UNBOXED_LENGTH_LOOP`, each prefixed with
+`BENDER_WPO_`). It defaults off. The AI-authored helper copies at most
+128 elements to its stack, redirects reads of the destination to that
+copy and records the overwritten indices. Other array arguments must
+have disjoint backing. A callable array read (`call1` or `calli`) costs
+one extra poll. The helper checks the total poll budget after the last
+speculative instruction, then publishes only the overwritten elements.
+No allocation, callback or collection can intervene. If a guard fails,
+the VM replays the call with the original array and floating-point state.
+Growth, writes to multiple arrays, full write barriers and commit probes
+stay on the fallback path.
+
+The AI-authored write and transfer paths also query the linked runtime's
+barrier policy. If the runtime requires a barrier on every immediate store,
+the ordinary executor for the selected writer or transfer returns to the
+VM before dispatch. This preserves the barrier count even when the AOT
+compiler and runtime used different flags.
+
+After a clean native build on Apple Silicon with Apple Clang and Python 3:
+
+```sh
+make NATIVE_EXECUTORS=1 test-wpo-length-write test-install-aot
+make NATIVE_EXECUTORS=1 bench-wpo-array-write ARGS="--out ../write-run"
+python3 -B bench/wpo_array_write.py --verify ../write-run --csv ../write.csv
+```
+
+`test-wpo-length-write` includes `make NATIVE_EXECUTORS=1 test-wpo-array-barrier`.
+That test also runs on x86-64 and AArch64 Linux with a C99 compiler and
+Python 3. It links one generated object against the normal library and
+a separately compiled full-barrier runtime, then checks both against VM
+barrier counts for the same inputs.
+
+The application comparison uses the unchanged Fannkuch program. The
+two WPO arms differ only in the write switch. A separate instrumented
+build reports committed calls as `wpo-unboxed write=N`.
+
+With all five switches enabled, `BENDER_WPO_UNBOXED_LENGTH_I32=1`
+selects an AI-authored signed 32-bit variant for additive write loops.
+The compiler checks SSA operands, copies and phis before assigning
+integer storage. Multiplication and division retain the binary64 helper.
+`kind=length-loop-storage` reports conditional eligibility as `storage=i32`
+or a fallback to `storage=binary64`. The new switch defaults off.
+
+The helper checks numeric arguments and array reads using the bits of
+each binary64 value. It refuses negative zero, nonintegers and values
+outside the signed range. Addition and subtraction check overflow.
+Under the required round-to-nearest mode, exact cancellation produces
+positive zero. The helper records only changed elements in private
+integer storage. Reads of those indices through any alias of the
+destination see the pending writes. The final poll reservation precedes
+publication. A refusal leaves the VM arguments and original call PC intact.
+
+On Apple Silicon with Apple Clang and Python 3, after `make clean` and
+`make NATIVE_EXECUTORS=1 all`, run:
+
+```sh
+make NATIVE_EXECUTORS=1 bench-wpo-array-write ARGS="--i32 --out ../i32-run"
+python3 -B bench/wpo_array_write.py --i32 --verify ../i32-run --csv ../i32.csv
+```
+
+This compares ordinary WPO, binary64 writes, signed writes and C.
+For the signed Fannkuch arm the separate probe must report matching
+positive `wpo-unboxed i32=N` and `wpo-unboxed write=N` counts.
+`test-wpo-length-write` exercises both variants and original-PC replay.
+
+`BENDER_WPO_UNBOXED_LENGTH=1` extends `BENDER_WPO_UNBOXED` to selected
+calls that pass ordinary arrays and numbers to a straight-line function.
+The AI-authored pass derives input guards from the original `LEN` reads.
+Slot SSA checks every use under those guards. On each call the helper reads
+the current count, including after another fiber resized the array. It can
+also evaluate numeric `+`, `-`, `*` and `/` in bytecode order. A refusal
+restores any speculative floating-point status and leaves the call and its
+arguments for the VM. The switch defaults off and `--no-wpo` clears it.
+
+The helper accepts one to four fixed arguments, at most 48 slots and 48
+instructions, and no constant pool, captures or nested calls. It requires
+an eligible boxed caller, a matching live executor descriptor and a
+supported 64-bit NaN-boxed build. A receiver guard supplies no exact size
+or alias guarantee. The unguarded diagnostics still report unknown inputs.
+The straight-line helper cannot handle the loops in Fannkuch's
+`count-flips`. On Apple Silicon with Apple
+Clang and Python 3, run `make clean`, `make -j6 NATIVE_EXECUTORS=1 all`,
+then `make NATIVE_EXECUTORS=1 test-wpo-unboxed-length test-install-aot`.
+To exercise the return-only GC hook, use `make NATIVE_EXECUTORS=1 test-native-return-gc`.
+With SBCL and Chez Scheme available, measure in a clean checkout:
+
+```sh
+make NATIVE_EXECUTORS=1 bench-wpo-array-length ARGS="--out ../length-run"
+python3 -B bench/wpo_array_length.py --verify ../length-run --csv ../length.csv
+make NATIVE_EXECUTORS=1 bench-wpo-array-length ARGS="--loops --out ../loop-run"
+python3 -B bench/wpo_array_length.py --loops --verify ../loop-run --csv ../loop.csv
+```
+
+The AI-authored driver isolates three calls per iteration in a boxed caller,
+disabling competing loop and private call paths in every Bender arm.
+It checks both array sizes, mutation and the checksum independently. The
+probe uses the same generated C as the timed image. It must confirm at
+least 594,000 guarded hits out of 600,000 warmup and measured calls.
+The `--loops` workload uses a sum, dot product and scaled sum with
+explicit indexed reads. Its WPO control enables the forward CFG helper,
+and the verifier checks for linked calls and backward branches in all
+three loop helpers. These controls are separate from application scores.
+
+`make NATIVE_EXECUTORS=1 test-wpo-length-coverage ARGS="--out ../length-sites"`
+emits C for four positive controls, the nine Game programs and five
+extended programs. It compares WPO, straight-line helpers, branch
+helpers, read-only loops and loops with writes. Use a fresh output directory. `emission.json` also
+records conditional storage decisions and whether the note limit was hit.
+These decisions describe the bodies even if no suitable caller exists.
+This census records emission;
+`test-wpo-unboxed-length` separately runs the linked controls and
+checks call retirement, stack state, GC, poll debit and FP rollback
+before replay. `make NATIVE_EXECUTORS=1 test-wpo-physical-rosetta`
+also runs the call-state check with an x86-64 runtime on Apple Silicon.
+
 The optional [loop-array passes](wpo-spec-progress.md#scheduler-checks-in-call-free-array-loops)
 require `BENDER_WPO_LOOP_ARRAY=1`. `BENDER_WPO_LOOP_FINITE_INDEX=1`
 requests a proof that each possible index fits the selected array.
@@ -192,10 +389,119 @@ application builds retain their current bytecode owners. With
 can try the guarded body at PC 0. The normal eligibility and profile
 thresholds still apply.
 
+`BENDER_WPO_PAIR_COUNT=1` and `BENDER_WPO_AOT_MACHINE=1` opt into an
+AI-authored experiment for straight-line functions that take the length
+of a local two-field tuple. Both fields must pass exact signed 32-bit
+integer guards. A hit skips the tuple allocation and returns its length,
+a projected field or the sum of a field and the length. Other inputs
+resume the original bytecode at entry. `--no-wpo` clears the switch.
+On Apple Silicon with Apple Clang and Python 3, run `make clean` followed
+by `make NATIVE_EXECUTORS=1 test-wpo-pair-count` for the linked differential.
+With SBCL and Chez Scheme (`chez` or `CHEZ_BIN`) also installed, run
+`make NATIVE_EXECUTORS=1 bench-wpo-pair-count ARGS="--out ../pair-count-run"`
+in a clean checkout with a fresh output directory. This controlled
+comparison times 100,000 iterations after an identical warmup. Each
+iteration calls three functions. It records 12 balanced blocks for
+Native, WPO with pair counts off and on, C, SBCL and Chez. Bender's
+leaf threshold is zero in all three configurations. Timings exclude
+startup, compilation and the separate retirement probe. A hit omits
+one allocation and can change subsequent collection or finalizer timing.
+The comparison is separate from the application scores.
+
+Keep the full output directory. From the same clean checkout, use
+Python 3.9+ to verify the saved compiler invocations, linked bodies,
+generated C, census, launch order and summaries before exporting:
+
+```sh
+make test-wpo-pair-report
+python3 -B bench/wpo_pair_report.py ../pair-count-run ../pair-count.csv \
+    --revision "$(git rev-parse HEAD)" --runtime-dir build --compiler-file "$(command -v clang)"
+```
+
+If `CC` was set, pass its executable to `--compiler-file`. For archived
+runs, supply the original revision and use `--source-root` to select the
+matching source checkout. Omitting `--runtime-dir` or `--compiler-file`
+leaves that external input's digest unchecked. The offline verifier
+reads the retained disassembly and never executes a captured program.
+
+`BENDER_WPO_ARRAY_REUSE=1` selects an AI-authored experiment for ordinary
+arrays. A repeated numeric read can use the original tagged value across
+stores in the same basic block when the receiver and index are stable.
+The guard checks that the entire source range is disjoint from
+each intervening store destination, including distinct headers with
+overlapping storage. A failed guard reloads the element. Index checks,
+poll charges, recovery and writes stay in their original order. The
+pass is off by default and `--no-wpo` clears it.
+
+On Apple Silicon with Apple Clang and Python 3.9+, run the following
+from a clean checkout with fresh output paths. The first command cleans
+and rebuilds Stage 1 with native executors, runs `test-wpo-array-reuse`,
+then measures eight balanced blocks on canonical N-body. Native, WPO
+off and on, and C all check the reference output. The separate probe
+must reuse reads at both input sizes and emit the same native C as
+the timed WPO-on build. Keep the images and logs for offline export.
+
+```sh
+python3 -B test/wpo-spec-clean.py --array-reuse --measure --out ../array-reuse-run
+python3 -B bench/wpo_spec_report.py --array-reuse ../array-reuse-run ../array-reuse.csv
+```
+
+#### Checking array overlap at loop entry
+
+With reuse enabled, `BENDER_WPO_ARRAY_REUSE_ENTRY=1` checks distinct
+range pairs once at entry. On failure it selects the checked loop before
+reserving polls or publishing slots. In the comparison below, `wpo`
+disables reuse, `off` checks individual reads, and `on` checks at entry.
+Both reuse builds require matching generated C and positive probe counts
+at both sizes. Use the same prerequisites and fresh paths as above.
+
+```sh
+python3 -B test/wpo-spec-clean.py --array-reuse-entry --measure --out ../array-entry-run
+python3 -B bench/wpo_spec_report.py --array-reuse-entry ../array-entry-run ../array-entry.csv
+```
+
+The [AI-run N-body comparison](../benchmarks.md#reusing-ordinary-array-reads)
+at `51eb08990` lost all eight pairs. Both alias guards and the original
+reload path remain necessary for this experiment. The verified archive
+`Benchmark-results/bender-array-reuse-51eb08990.zip` retains the images,
+generated sources, probe logs, disassembly and timings (SHA-256
+`79a8760f47aefbf74ede7f4dc64229bbb08d23a0946f2c236118e5c1e70e3e05`).
+Use its `run` directory as the export input after extracting it.
+
 The separate `BENDER_WPO_S32_FLOW=1` experiment keeps a checked signed
 vector load available as an integer through compatible arithmetic, indexing
 and stores. It works with inferred, hinted and Spec-selected vectors.
 It defaults off even in production. `--no-wpo` switches it off.
+
+The AI-authored `BENDER_WPO_ARRAY_INDUCTION=1` experiment applies the
+endpoint proof to ordinary arrays. A strict comparison and the update on
+every path to the latch must prove which keys are safe. It checks each
+invariant receiver's length separately, including the upper endpoint for
+reads of `i + 1` or a descending `j`. Integer copies supply the indices.
+The original doubles remain available for comparisons and VM recovery.
+Aliased accesses still reload elements, and stores that require a barrier
+still use the runtime helper. Inner loops check their bounds again on
+each new invocation. This pass defaults off and `--no-wpo` clears it.
+
+To run the linked comparison with Apple Clang and Python 3 on macOS arm64,
+use a clean disposable checkout. The driver cleans before rebuilding.
+The canonical Fannkuch port runs unchanged in all three Bender builds.
+The CSV preserves Native, WPO off/on for this pass, and C in launch order.
+
+```sh
+python3 -B test/wpo-spec-clean.py --array-induction --measure --out ../array-run
+python3 -B bench/wpo_spec_report.py --array-induction ../array-run ../array.csv
+```
+
+The C fixture compares the VM and linked frames with normal and forced
+array barriers. For a separate run with commit probes in both the
+runtime and the linked frame comparison:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 NATIVE_COMMIT_PROBE=1 all
+make NATIVE_EXECUTORS=1 NATIVE_COMMIT_PROBE=1 test-wpo-array-induction
+```
 
 Four further independent, default-off experiments use `--wpo`:
 

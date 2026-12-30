@@ -1,0 +1,51 @@
+# AI-authored controlled workload. Both branches construct a two-element tuple.
+(defn pair-count [flag x y]
+  (def p (if flag [x y] [y x]))
+  (length p))
+
+(defn pair-observe [flag x y]
+  (def p (if flag [x y] [y x]))
+  (length p)
+  (get p 1))
+
+(defn pair-sum [flag x y]
+  (def p (if flag [x y] [y x]))
+  (+ (get p 0) (length p)))
+
+(defn batch [n]
+  (var total 0)
+  (for i 0 n
+    (def flag (= 0 (band i 1)))
+    (def x (- i 1000))
+    (def y (+ (* i 2) 3))
+    (+= total (pair-count flag x y))
+    (+= total (pair-observe flag x y))
+    (+= total (pair-sum flag x y)))
+  total)
+
+(defn time-batch [n]
+  (assert (and (int? n) (<= 1 n 1000000)))
+  # Swapping the fields leaves each iteration's contribution at 3*i - 993.
+  (def expected (- (/ (* 3 n (dec n)) 2) (* 993 n)))
+  (assert (= expected (batch n)))
+  (gccollect)
+  (def start (os/clock :monotonic))
+  (def result (batch n))
+  (def ms (* 1000 (- (os/clock :monotonic) start)))
+  (assert (= expected result))
+  (printf "%.0f,%.6f" result ms))
+
+# The aggregate checksum cannot distinguish swapped arms.
+(defn check-arms []
+  (assert (= 2 (pair-count true -7 11)))
+  (assert (= 11 (pair-observe true -7 11)))
+  (assert (= -5 (pair-sum true -7 11)))
+  (assert (= 2 (pair-count false -7 11)))
+  (assert (= -7 (pair-observe false -7 11)))
+  (assert (= 13 (pair-sum false -7 11)))
+  (print "ok"))
+
+(def arg (get (dyn :args) 1))
+(if (= arg "--check")
+  (check-arms)
+  (time-batch (scan-number arg)))

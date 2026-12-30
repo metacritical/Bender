@@ -1,6 +1,7 @@
 # AI-authored end-to-end tests from one compile per source revision.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/early-inference :as inference)
+(import ../tools/wpo/early-inter-flow :as inter)
 (import ../tools/wpo/early-worklist :as worklist)
 (start-suite)
 (defn capture [source]
@@ -118,4 +119,41 @@
 (each effect [:unknown :suspend]
   (assert (index-of effect (get-in report [:effects [0]])) "conservative callback effect"))
 (assert (= 42 ((callback) identity)) "callback remains executable")
+
+# This is an ordinary capture of a dynamic :call with a proven callee.
+# Direct LEN capture is covered separately by suite-wpo-early-direct-length.
+(def length-source
+  `(fn [flag]
+     (def measure (if flag length length))
+     (def n (measure "é"))
+     (if (< n 3) :short :long))`)
+(def [length-thunk length-sink length-report] (capture length-source))
+(def plain-length (compile (parse length-source) (make-env) "inference.ben"))
+(assert (deep= (disasm length-thunk) (disasm plain-length)) "capture preserves ordinary bytecode")
+(assert (= :short ((length-thunk) true) ((length-thunk) false) ((plain-length) true)))
+(each result [length-report (inter/analyze length-sink)]
+  (assert (result :ok))
+  (assert (= 2 ((first (op-facts length-sink result [0] :call)) :literal))
+          "immutable builtin length reaches the real captured call result")
+  (assert (= :short ((last (op-facts length-sink result [0] :phi)) :literal))
+          "numeric comparison can use the length fact")
+  (assert (has-value? (get-in result [:effects [0]]) :unknown)
+          "value facts do not rewrite the call or discharge effects"))
+
+(def [poly-length poly-sink poly-report]
+  (capture `(fn [flag receiver]
+              (def measure (if flag length length))
+              (measure receiver))`))
+(def [shadowed-length shadowed-sink shadowed-report]
+  (capture `(fn [flag]
+              (def measure (if flag length (fn length [_] :shadow)))
+              (measure "abc"))`))
+(assert (= 2 ((poly-length) true @[1 2])))
+(assert (= 3 ((shadowed-length) true)) "the builtin arm still executes")
+(assert (= :shadow ((shadowed-length) false)) "a different callee has an arbitrary result")
+(each [sink report] [[poly-sink poly-report] [shadowed-sink shadowed-report]]
+  (each result [report (inter/analyze sink)]
+    (assert (result :ok))
+    (assert (= :any ((first (op-facts sink result [0] :call)) :type))
+            "an unknown receiver or competing callee retains unknown results")))
 (end-suite)

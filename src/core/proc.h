@@ -24,8 +24,9 @@ typedef struct BenderProcess {
      * when fiber->supervisor_channel is non-NULL, and suite-proc test
      * 11's late-monitor path depends on that event being buffered
      * even when nobody monitored during the proc's life. */
-    BenderChannel *mbox;
-    BenderChannel *sup;  /* plain completion channel (embeds fiber) */
+    /* GC also needs this layout when the public EV typedefs are absent. */
+    struct BenderChannel *mbox;
+    struct BenderChannel *sup;  /* plain completion channel (embeds fiber) */
     int32_t mbox_cap;   /* capacity for the lazy mbox allocation */
     BenderFiber *fiber;  /* the process fiber (ev/go-scheduled) */
     /* P1 directory pid: origin lane | slot | generation (proc.c, "pid
@@ -119,6 +120,10 @@ void bender_proc_code_cache_mark(void);
  * explicit stop would otherwise pin the process forever). Deliberately
  * exported for the shared CLI, not declared in the installed public headers. */
 BENDER_API void bender_proc_lanes_stop_all(void);
+/* The owning VM keeps detached launches alive until workers report exit. */
+int bender_proc_lanes_exits_pending(void);
+int bender_proc_lane0_drains_pending(void);
+void bender_proc_lanes_reap_exits(void);
 
 /* P1: a proc fiber completed (ev.c completion hook). O(1): drops the proc
  * from this VM's lane registry and frees its directory slot. */

@@ -1,0 +1,35 @@
+# AI-authored: nominate a bounded boxed copy before ordinary strip dispatch.
+# The linked compiler still checks every live instruction, slot and backing.
+(defn- copy? [bc k slots]
+  (def [head branch call store step jump] (array/slice bc k (+ k 6)))
+  (def [_ flag index bound] head)
+  (def [_ temp src key] call)
+  (def dst (get store 1))
+  (and (= 'lt (first head)) (= branch (tuple 'jmpno flag 5))
+       (= 'call1 (first call)) (= key index)
+       (= store (tuple 'put dst index temp))
+       (= step (tuple 'addim index index 1)) (= jump '(jmp -5))
+       (every? (map (fn [s] (and (number? s) (<= 0 s) (< s slots) (= s (math/floor s))))
+                    [flag index bound temp src dst]))
+       # Source/destination and condition/temporary may each share a slot.
+       (not= index bound)
+       (not (find (fn [s] (or (= s index) (= s bound))) [flag temp src dst]))
+       (not (find (fn [s] (or (= s flag) (= s temp))) [src dst]))))
+
+(defn plan [out id d]
+  (def bc (d :bytecode))
+  (def sites @{})
+  (when (and (<= (d :slotcount) 64) (> (length bc) 6))
+    (for k 0 (- (length bc) 6)
+      (when (copy? bc k (d :slotcount))
+        (when (empty? sites) (out "#include <bender-native-poll.h>"))
+        (print "wpo-jit-copy " id " " k)
+        # JIT work has separate counters. Do not claim it as AOT retirement.
+        # Positive completion leaves the latch (including its poll) unexecuted.
+        (put sites k (string
+          "#if defined(NX_POLL_CACHED_) && defined(BENDER_JIT_LOOP_PROBE) && defined(BENDER_DIRECT_ARM64) && defined(__APPLE__) && defined(__clang__)\n"
+          "#if !defined(BENDER_NATIVE_RETIRE_CENSUS) && !defined(BENDER_NATIVE_COMMIT_PROBE) && !defined(BENDER_NATIVE_RETIRE_HOOK)\n"
+          "{ int nxc_ = bender_native_jit_copy(f,d,s," k ");\n"
+          "  if (nxc_ < 0) NX_EXIT(" k " - nxc_, BENDER_NATIVE_INTERRUPT);\n"
+          "  if (nxc_ > 0) goto L" (+ k 5) ";\n}\n#endif\n#endif")))))
+  sites)
