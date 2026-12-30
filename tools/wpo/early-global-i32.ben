@@ -1,0 +1,228 @@
+# Refine one fresh global storage cut to checked signed i32 components.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./early-global-storage-proof :as proof)
+(import ./early-verify :as verifier)
+
+(def- checked-arithmetic {:add true :sub true})
+
+(defn- literal? [x]
+  (and (not (abstract? x)) (number? x)
+       (<= -2147483648 x 2147483647) (= x (math/floor x))
+       # Reading the sign bit does not raise an FP exception on zero.
+       (or (not= 0 x) (not= 0x80 (get (buffer/push-float64 @"" :be x) 0)))))
+
+(defn- append! [lists key value]
+  (unless (lists key) (put lists key @[]))
+  (array/push (lists key) value))
+
+(defn- equations [paths functions plan boundaries root spend]
+  (def {:storage storage :signatures signatures :targets targets :numeric numeric
+        :numeric-ops numeric-ops} plan)
+  (def {:entries entries :boxed-bindings boxed-bindings} boundaries)
+  (def specs @{})
+  (def peers @{})
+  (def pinned @{})
+  (def incoming @{})
+  (def closed @{})
+  (def eligible @{})
+  (defn link [a b]
+    (append! peers a b)
+    (append! peers b a))
+  (each path paths
+    (def rows ((functions path) :rows))
+    (spend (+ 1 (length rows)))
+    (def entry (entries path))
+    (when (and (false? (entry :opaque?)) (not (some |(= :capture ($ :op)) rows)))
+      (put eligible path true)
+      (when (and (not= root path) (false? (entry :open?))) (put closed path true))))
+  (each path paths
+    (def {:rows rows :graph graph} (functions path))
+    (def entry (entries path))
+    (def guarded (entry :guarded-params))
+    (def slots (storage path))
+    (def result [path :result])
+    (def numeric-result? (= :number (get-in signatures [path :result])))
+    (def returns @[])
+    (def return-blocks @{})
+    (def visible? (eligible path))
+    (each row rows
+      (def {:id id :op op :args args :block block :literal literal} row)
+      (spend (+ 1 (length args)))
+      (def node [path id])
+      (def numeric-slot? (and visible? (= :number (slots id)) (numeric node)
+                              (not (boxed-bindings node))))
+      (cond
+        (= :const op)
+        (when (and numeric-slot? (literal? literal)) (put specs node [:seed []]))
+
+        (= :param op)
+        (when numeric-slot?
+          (cond
+            (and (= root path) guarded (guarded id)) (put specs node [:seed []])
+            (closed path) (put specs node [:parameter []])))
+
+        (or (= :phi op) (proof/forward? row) (checked-arithmetic op) (verifier/comparison op))
+        (do
+          (def inputs (map |[path $] args))
+          (each input inputs (link input node))
+          (cond
+            (verifier/comparison op)
+            (when (and visible? (numeric-ops node)) (put specs node [:all inputs]))
+            (checked-arithmetic op)
+            (when (and numeric-slot? (numeric-ops node)) (put specs node [:all inputs]))
+            numeric-slot? (put specs node [:merge inputs])))
+
+        (= :call op)
+        (do
+          (def target (targets node))
+          (put pinned [path (args 0)] true)
+          (if (closed target)
+            (do
+              (def params ((functions target) :params))
+              (spend (length params))
+              (eachp [index param] params
+                (def input [path (args (inc index))])
+                (def formal [target param])
+                (append! incoming formal input)
+                (link input formal))
+              (def callee-result [target :result])
+              (link callee-result node)
+              (when numeric-slot? (put specs node [:merge [callee-result]])))
+            (each input args (put pinned [path input] true))))
+
+        (= :return op)
+        (do
+          (def input [path (get args 0)])
+          (put return-blocks block true)
+          (cond
+            (closed path)
+            (do (array/push returns input) (link input result))
+            # The guarded external result remains binary64. Its consumer
+            # must widen a selected i32 here, rather than narrow its ABI.
+            (and (= root path) numeric-result?) nil
+            (put pinned input true)))
+
+        (= :branch op) nil
+        (each input args (put pinned [path input] true))))
+    (when (and (closed path) numeric-result? (numeric result) (not (empty? returns)))
+      (def blocks (graph :blocks))
+      (spend (length blocks))
+      (when (all |(or (not (empty? ($ :succ))) (return-blocks ($ :id))) blocks)
+        (put specs result [:merge returns]))))
+  (eachp [node [kind _]] specs
+    (spend 1)
+    (when (= :parameter kind)
+      (if-let [inputs (incoming node)]
+        (put specs node [:merge inputs])
+        (put pinned node true))))
+  [specs peers pinned])
+
+(defn- select [specs peers pinned spend]
+  (def pending @[])
+  (def users @{})
+  (def counts @{})
+  (def selected @{})
+  (defn ground [node]
+    (put selected node true)
+    (array/push pending node))
+  (eachp [node [kind inputs]] specs
+    (spend (+ 1 (length inputs)))
+    (if (= :seed kind)
+      (ground node)
+      (do
+        (put counts node (if (= :all kind) (length inputs) 1))
+        (each input inputs (append! users input node)))))
+  # Ground a loop from an actual definition. Merge cycles may start with
+  # one grounded arm; arithmetic and comparisons need both inputs.
+  (while (not (empty? pending))
+    (def dependents (get users (array/pop pending) []))
+    (spend (+ 1 (length dependents)))
+    (each user dependents
+      (unless (selected user)
+        (def count (dec (counts user)))
+        (put counts user count)
+        (when (zero? count) (ground user)))))
+
+  # Now require every incoming definition and every same-width transfer.
+  # An unavailable arm, opaque consumer or boxed boundary leaves the
+  # whole connected component on the fallback cut.
+  (defn reject [node]
+    (when (selected node)
+      (put selected node nil)
+      (array/push pending node)))
+  (each node (keys selected)
+    (def adjacent (get peers node []))
+    (spend (+ 1 (length adjacent)))
+    (when (or (pinned node) (not (all selected adjacent))) (reject node)))
+  (while (not (empty? pending))
+    (def adjacent (get peers (array/pop pending) []))
+    (spend (+ 1 (length adjacent)))
+    (each node adjacent (reject node)))
+  selected)
+
+(defn refine
+  `Refine a fresh successful early-global-storage cut, its current verified
+   functions and its current boundaries. Paths are sorted. The root, if any,
+   is the external guarded variant; its signature stays unchanged.
+
+   :values marks i32 slots by [path SSA-id], :arguments marks private i32
+   ABI inputs by [path argument-index], and :results marks private i32 ABI
+   outputs by path. :count is the number of i32 slots. :comparisons marks
+   signed comparison sites by [path SSA-id]; their results stay boxed.
+
+   :guards marks [root argument-index] requiring a live finite, integral
+   signed-i32 guard that rejects negative zero before narrowing the external
+   number. :overflow marks every [path SSA-id] add/sub requiring a signed
+   overflow check before its result becomes observable. Such operations
+   also require :rounding :nearest for positive zero on cancellation.
+   The external numeric return must widen i32 exactly when needed.
+
+   All other transfers keep their fallback widths. This plan neither
+   supplies recovery nor authorizes execution. Spend failures propagate.`
+  [paths functions plan boundaries root spend]
+  (def [specs peers pinned] (equations paths functions plan boundaries root spend))
+  (def selected (select specs peers pinned spend))
+  (def values @{})
+  (def arguments @{})
+  (def results @{})
+  (def guards @{})
+  (def overflow @{})
+  (def comparisons @{})
+  (def storage @{})
+  (def signatures @{})
+  (each path paths
+    (def {:rows rows :params params} (functions path))
+    (def signature (get-in plan [:signatures path]))
+    (def slots @[])
+    (def args @[])
+    (spend (+ 1 (length rows) (length params)))
+    (each {:id id :op op} rows
+      (def node [path id])
+      (def fallback (get-in plan [:storage path id]))
+      (var kind fallback)
+      (when (selected node)
+        (if (verifier/comparison op)
+          (put comparisons node true)
+          (do
+            (put values node true)
+            (set kind :i32)
+            (when (checked-arithmetic op) (put overflow node true)))))
+      (array/push slots kind))
+    (eachp [index id] params
+      (var kind ((signature :args) index))
+      (when (values [path id])
+        (if (= root path)
+          (put guards [path index] true)
+          (do (put arguments [path index] true) (set kind :i32))))
+      (array/push args kind))
+    (def result (if (selected [path :result])
+                  (do (put results path true) :i32)
+                  (signature :result)))
+    (put storage path (tuple #@slots))
+    (put signatures path (assoc signature :args (tuple #@args) :result result)))
+  {:ok true :count (length values)
+   :values (table/to-struct values) :arguments (table/to-struct arguments)
+   :results (table/to-struct results) :storage (table/to-struct storage)
+   :signatures (table/to-struct signatures) :guards (table/to-struct guards)
+   :overflow (table/to-struct overflow) :comparisons (table/to-struct comparisons)
+   :rounding (when (not (empty? overflow)) :nearest)})

@@ -1,0 +1,147 @@
+# Check i32 widths and obligations against fresh fallback cuts and all definers.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-global-i32 :as integer)
+(import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-global-storage-proof :as proof)
+(import ../tools/wpo/early-inter-flow :as flow)
+(start-suite)
+
+(def root [0])
+(def child [0 0])
+
+(defn capture [form &opt outer?]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (assert (function? (compile form env "global-i32.ben")))
+  (if outer? batch (array/slice batch 1)))
+
+(defn rows [batch path]
+  ((find |(= path ($ :path)) batch) :values))
+
+(defn ids [batch path op]
+  (map |($ :id) (filter |(= op ($ :op)) (rows batch path))))
+
+(defn no-limit [_] nil)
+
+(defn refine [batch fallback entry &opt spend]
+  (assert (fallback :ok) (fallback :reason))
+  (def functions @{})
+  (each graph batch
+    (def path (graph :path))
+    (put functions path {:rows (graph :values) :params (ids batch path :param) :graph graph}))
+  (def paths (sort (keys functions)))
+  (def solved (flow/analyze batch))
+  (assert (solved :ok) (solved :reason))
+  (def boundaries (proof/boundaries paths functions solved no-limit))
+  # The fresh guarded cut records the independently closed region and entry guards.
+  (integer/refine paths functions fallback (assoc boundaries :entries (fallback :signatures))
+                  entry (or spend no-limit)))
+
+(defn guarded [batch arguments]
+  (def params (ids batch root :param))
+  (def guards (tuple #@(map params arguments)))
+  (global/solve-guarded-region batch root guards))
+
+(def accepted
+  (capture '(fn [flag x y]
+               (let [step (fn [a b] (if (< b a) (- a b) (+ a b)))]
+                 (if flag (+ (step x y) (step y x)) x)))))
+(def base (guarded accepted [1 2]))
+(def selected (refine accepted base root))
+(assert (selected :ok))
+(assert (= (selected :count) (length (selected :values))))
+(assert (= {[root 1] true [root 2] true} (selected :guards)))
+(assert (= (get-in base [:signatures root]) (get-in selected [:signatures root])))
+(assert (= [:boxed :number :number] (get-in selected [:signatures root :args])))
+(assert (= [:i32 :i32] (get-in selected [:signatures child :args])))
+(assert (= :i32 (get-in selected [:signatures child :result])))
+(assert (= {[child 0] true [child 1] true} (selected :arguments)))
+(assert (= {child true} (selected :results)))
+(assert (= :nearest (selected :rounding)))
+(assert (= 3 (length (selected :overflow))))
+(each [path op] [[root :add] [child :add] [child :sub]]
+  (def id (first (ids accepted path op)))
+  (assert (get-in selected [:overflow [path id]]))
+  (assert (= :i32 (get-in selected [:storage path id]))))
+(def compare-id (first (ids accepted child :lt)))
+(assert (= {[child compare-id] true} (selected :comparisons)))
+(assert (= :boxed (get-in selected [:storage child compare-id])))
+(assert (= 2 (length (ids accepted root :call))))
+(each id (ids accepted root :call)
+  (assert (= :i32 (get-in selected [:storage root id]))))
+(assert (= selected (refine (reverse accepted) base root)))
+(assert (= :i32-budget
+           (try (refine accepted base root (fn [_] (error :i32-budget))) ([reason] reason))))
+
+# Both the first and latch inputs of a loop phi have to be in the same width.
+(def loop-batch
+  (capture '(fn [n]
+               (var i 0)
+               (while (< i n) (set i (+ i 1)))
+               i)))
+(def loop-plan (refine loop-batch (guarded loop-batch [0]) root))
+(def loop-phis (ids loop-batch root :phi))
+(assert (not (empty? loop-phis)))
+(each id loop-phis
+  (assert (= :i32 (get-in loop-plan [:storage root id])))
+  (each input (((rows loop-batch root) id) :args)
+    (assert (= :i32 (get-in loop-plan [:storage root input])))))
+
+(each [literal expected] [[-2147483648 1] [2147483647 1] [0.0 1] [-0.0 0]
+                          [2147483648 0] [-2147483649 0] [0.5 0] [math/inf 0] [math/nan 0]]
+  (def batch (capture ~(fn [] ,literal)))
+  (def plan (refine batch (guarded batch []) root))
+  (assert (= expected (plan :count)) (describe literal))
+  (assert (empty? (plan :guards)))
+  (assert (= :number (get-in plan [:signatures root :result]))))
+
+# A numeric guard cannot fix a bad definition elsewhere in the component.
+# Both syntactic call sites matter, even though only one executes.
+(def multi-site
+  (capture '(fn [flag x]
+               (let [step (fn [a] (+ a 1))]
+                 (if flag (step x) (step 0.5))))))
+(def multi-base (guarded multi-site [1]))
+(assert (= 2 (length (multi-base :targets))))
+(def multi-plan (refine multi-site multi-base root))
+(assert (empty? (multi-plan :arguments)))
+(assert (empty? (multi-plan :results)))
+(assert (empty? (multi-plan :guards)))
+(assert (empty? (multi-plan :overflow)))
+
+(each form ['(fn [x] (* x 2)) '(fn [x] (/ x 2))
+            '(fn [x] (+ x (length "abc")))]
+  (def batch (capture form))
+  (def base (guarded batch [0]))
+  (def plan (refine batch base root))
+  (assert (zero? (plan :count)))
+  (assert (= (base :storage) (plan :storage))))
+
+# Open inputs, captured locals and opaque frames cannot prove an i32 slot.
+(each form ['(fn [x] x)
+            '(do (def x (+ 1 2)) (def f (fn [] x)) (f))
+            '(fn [callback] (callback) 4)]
+  (def batch (capture form true))
+  (def base (global/solve batch))
+  (assert (zero? ((refine batch base nil) :count))))
+
+# A recursive result needs a real ground even if a surrounding number cut
+# has already nominated every result slot as numeric.
+(def recursive
+  (capture '(do (def f (fn [self] (self self))) (f f)) true))
+(def recursive-base (global/solve recursive))
+(def call (first (ids recursive [0] :call)))
+(def outside-call (first (ids recursive [] :call)))
+(assert (= [0] (get-in recursive-base [:targets [[0] call]])))
+(assert (= [0] (get-in recursive-base [:targets [[] outside-call]])))
+(def cycle-cut (assoc-in recursive-base [:signatures [0] :result] :number))
+(def cycle-cut (assoc-in cycle-cut [:storage [0] call] :number))
+(def cycle-cut (assoc-in cycle-cut [:signatures [] :result] :number))
+(def cycle-cut (assoc-in cycle-cut [:storage [] outside-call] :number))
+(def cycle-cut (assoc cycle-cut :numeric {[[0] call] true [[0] :result] true [[] outside-call] true}))
+(def cycle-plan (refine recursive cycle-cut []))
+(assert (zero? (cycle-plan :count)))
+(assert (empty? (cycle-plan :results)))
+(end-suite)
