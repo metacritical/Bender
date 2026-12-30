@@ -5,6 +5,9 @@
 #include "state.h"
 #include "fiber.h"
 #include <assert.h>
+#ifndef TEST_I32
+#define TEST_I32 0
+#endif
 #include <fenv.h>
 #include <math.h>
 #if TEST_ARM64
@@ -233,7 +236,7 @@ static void check_interrupt(const BenderNativeCode *code, MachineBody body, cons
 
 static void check_admission_refusal(void) {
     const BenderNativeCode *code = &EXCHANGE_CODE;
-    const double args[] = {5, 29, -0.0};
+    const double args[] = {5, 29, TEST_I32 ? -7 : -0.0};
     Frame frame;
     BenderFunction fn = {0};
     for (int guard = 0; guard < 4; ++guard) {
@@ -289,7 +292,7 @@ int main(void) {
 #if TEST_ARM64
     check_stack_bounds();
 #endif
-    const double exchange[] = {5, 29, -0.0};
+    const double exchange[] = {5, 29, TEST_I32 ? -7 : -0.0};
     const double divide[] = {3, 10};
     /* An armed budget expires after two polls. The late-suspend probe makes
        the flag pending at poll three, before that poll debits the shadow. */

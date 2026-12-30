@@ -22,11 +22,12 @@ TOOLS = Path(os.environ.get("BENDER_TOOLS", ROOT / "tools")).resolve()
 SOURCE = ROOT / "test/fixtures/wpo-aot-machine.ben"
 
 
-def check(work, arm64, predicates=False):
+def check(work, arm64, predicates=False, i32=False):
     env = {key: value for key, value in os.environ.items() if not key.startswith("BENDER_")}
     env.update(BENDER_TOOLS=str(TOOLS), BENDER_WPO_AOT_MACHINE="1", BENDER_WPO_AOT_RECOVERY="1",
                BENDER_WPO_MACHINE_PREDICATES=str(int(predicates)),
                BENDER_WPO_GLOBAL_PREDICATES=str(int(predicates)),
+               BENDER_WPO_MACHINE_I32=str(int(i32)), BENDER_WPO_GLOBAL_I32=str(int(i32)),
                BENDER_WPO_AOT_MACHINE_ARM64="1" if arm64 else "0",
                BENDER_WPO_PGO="1", BENDER_WPO_SCALAR="1", BENDER_WPO_SITES="1",
                BENDER_JIT="off", BENDER_NO_PROFILE="1", BENDER_TIMESLICE="0",
@@ -53,6 +54,16 @@ def check(work, arm64, predicates=False):
                         (generated / "native-executors.txt").read_text().splitlines())
         native = (generated / "native.c").read_text()
         assert ("/* machine-predicates:" in native) == predicates
+        assert ("/* machine-i32:" in native) == i32
+        if i32:
+            # Require actual raw recovery of a loop carry. The mixed division
+            # fixture retains its floating-point dependency chain.
+            # AI-authored by OpenAI GPT-6.3 Astra.
+            for name in set(required) - {"divide-down"}:
+                body = native.split(f"static int machine_fn_{manifest[name]}(", 1)[1].split("\n}", 1)[0]
+                fields = re.findall(r"run->frame\[\d+\] = bender_wrap_number\(\(double\)(v\d+)\);", body)
+                assert fields and all(f"int32_t {v};" in body for v in fields), name
+                assert "wide < INT32_MIN" in body and "int32_t phi_" in body, name
         if predicates:
             # The boxed executor is the independent frame oracle. Also check
             # that the interrupted slot comes from the selected raw vreg.
@@ -79,7 +90,8 @@ def check(work, arm64, predicates=False):
     def probe(generated, defines, late_suspend=False):
         binary = work / ("probe-late-suspend" if late_suspend else "probe")
         run(*flags, "-iquote", ROOT / "src/core", "-I", generated,
-            f"-DTEST_ARM64={int(arm64)}", f"-DTEST_LATE_SUSPEND={int(late_suspend)}", *defines,
+            f"-DTEST_ARM64={int(arm64)}", f"-DTEST_LATE_SUSPEND={int(late_suspend)}",
+            f"-DTEST_I32={int(i32)}", *defines,
             ROOT / "test/wpo-aot-live.c", *libs, "-o", binary)
         print(run(binary).stdout.decode().strip())
 
@@ -145,9 +157,10 @@ if __name__ == "__main__":
     backend = parser.add_mutually_exclusive_group()
     backend.add_argument("--arm64", action="store_true", help="require the physical AArch64 backend")
     backend.add_argument("--predicates", action="store_true", help="require raw Boolean C storage and exact recovery")
+    backend.add_argument("--i32", action="store_true", help="require checked signed C storage and exact recovery")
     args = parser.parse_args()
     if args.arm64 and (platform.machine() not in ("arm64", "aarch64")
                        or platform.system() not in ("Darwin", "Linux")):
         parser.error("--arm64 requires an AArch64 macOS/Linux host")
     with tempfile.TemporaryDirectory(prefix="aot-live-", dir=ROOT.parent) as folder:
-        check(Path(folder), args.arm64, args.predicates)
+        check(Path(folder), args.arm64, args.predicates, args.i32)

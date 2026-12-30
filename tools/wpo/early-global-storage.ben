@@ -8,7 +8,24 @@
 (def- option-keys {:box-cost true :unbox-cost true :weights true :work-limit true :epoch true})
 (def- predicates-file (string (module/expand-path "early-global-predicates.ben" ":cur:/:all:")))
 
-(defn- predicates? [] (= "1" (os/getenv "BENDER_WPO_GLOBAL_PREDICATES")))
+(def- integer-file (string (module/expand-path "early-global-i32.ben" ":cur:/:all:")))
+(def- indexed-file (string (module/expand-path "early-indexed-origins.ben" ":cur:/:all:")))
+
+# A sandbox that denies environment access gets the original storage cut.
+# Use explicit fibers here: image generation shares the import-time gensym
+# counter with the compiler. AI-authored by OpenAI GPT-6.3 Astra.
+(defn- switches []
+  (def f (fiber/new (fn [] {:predicates (= "1" (os/getenv "BENDER_WPO_GLOBAL_PREDICATES"))
+                            :i32 (= "1" (os/getenv "BENDER_WPO_GLOBAL_I32"))
+                            :indexed (= "1" (os/getenv "BENDER_WPO_INDEXED_ORIGINS"))}) :ie))
+  (def result (resume f))
+  (if (= :dead (fiber/status f)) result {:predicates false :i32 false :indexed false}))
+
+(defn- optional [pass]
+  (def f (fiber/new pass :ie))
+  (def result (resume f))
+  (if (= :dead (fiber/status f)) result
+    {:ok false :reason (if (keyword? result) result :global-refinement-input)}))
 
 (defn- need [condition reason]
   (unless condition (error reason)))
@@ -163,21 +180,28 @@
       # The optional refinement gets a separate bounded pass. Refusal
       # preserves the already checked cut, including its conversions.
       # AI-authored by OpenAI GPT-6.3 Astra.
-      (if (predicates?)
-        (assoc plan :predicates
-          (try ((module/value (require predicates-file) 'refine)
-                paths functions plan boundaries (get variant 0) (fuel options))
-            ([why] {:ok false :reason (if (keyword? why) why :predicate-storage-input)})))
-        plan))
+      (def flags (switches))
+      (defn refine [file]
+        (optional (fn [] ((module/value (require file) 'refine)
+                          paths functions plan boundaries (get variant 0) (fuel options)))))
+      (def boolean-plan (if (flags :predicates)
+                          (assoc plan :predicates (refine predicates-file)) plan))
+      (if (flags :i32) (assoc boolean-plan :i32 (refine integer-file)) boolean-plan))
     ([why] {:ok false :reason (if (keyword? why) why :global-storage-input)})))
 
 (defn analyze
   `Analyze exactly this batch, then plan storage. Returns {:solution flow
    :storage plan}. If inference fails, both fields report that refusal. If
-   storage alone fails, the verified semantic solution remains available.`
+   storage alone fails, the verified semantic solution remains available.
+   BENDER_WPO_INDEXED_ORIGINS=1 adds :indexed diagnostics over available
+   graphs. They neither refine unknown effects nor authorize lowering.`
   [batch &opt options]
   (def solution (inference/analyze batch))
-  {:solution solution :storage (if (solution :ok) (solve-current batch solution options) solution)})
+  (def result {:solution solution :storage (if (solution :ok) (solve-current batch solution options) solution)})
+  (if (if (solution :ok) ((switches) :indexed))
+    (assoc result :indexed (optional (fn [] ((module/value (require indexed-file) 'analyze-batch)
+                                             batch (fuel options)))))
+    result))
 
 (defn solve
   `Select boxed or binary64 storage for verified SSA in one compilation batch.
@@ -193,6 +217,8 @@
    With BENDER_WPO_GLOBAL_PREDICATES=1, :predicates describes the candidate
    storage and signatures of closed Boolean components. Public arguments,
    opaque calls, captures and returns retain the fallback representation.
+   BENDER_WPO_GLOBAL_I32=1 adds :i32 candidate widths and the mandatory
+   argument, arithmetic and rounding checks for an exact signed path.
    :numeric-ops marks arithmetic and comparison
    operand demands modeled as numeric. The consumer still
    needs operation, ABI, exact FP, VM visibility and recovery admission.
@@ -255,9 +281,14 @@
   [plan batch &opt options]
   (try
     (and (struct? plan) (true? (plan :ok))
-         (= (predicates?) (has-key? plan :predicates))
          (let [solution (inference/analyze batch)]
            (and (solution :ok)
                 (let [spend (fuel options)]
+                  # The profile bridge carries only an input basis. Weights
+                  # remain valid across optional representation choices.
+                  (when (has-key? plan :storage)
+                    (def flags (switches))
+                    (need (= (flags :predicates) (has-key? plan :predicates)) :global-switch)
+                    (need (= (flags :i32) (has-key? plan :i32)) :global-switch))
                   (= (plan :basis) ((prepare batch solution options spend) :basis))))))
     ([_] false)))

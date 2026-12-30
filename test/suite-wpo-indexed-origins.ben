@@ -2,6 +2,7 @@
 # AI-authored by OpenAI GPT-6.2 Sol Fast.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/early-indexed-origins :as indexed)
+(import ../tools/wpo/early-global-storage :as global)
 (start-suite)
 
 (defn row [id block op args &opt extra]
@@ -144,4 +145,16 @@
 (assert (deep= {[:put 0] 3 [:put 1] 2 [:put 4] 1 [:array-invoke 0] 2 [:array-invoke 1] 2}
                (tally core))
         "the call to count-flips is opaque and is not an indexed site")
+(def switch "BENDER_WPO_INDEXED_ORIGINS")
+(def previous (os/getenv switch))
+(each graph [flips core]
+  (os/setenv switch "0")
+  (def fallback (global/analyze [graph]))
+  (os/setenv switch "1")
+  (def analysis (global/analyze [graph]))
+  (assert (= fallback (dissoc analysis :indexed)))
+  (assert (get-in analysis [:indexed :ok]))
+  (assert (= ((checked graph) :sites) (get-in analysis [:indexed :bodies [0]])))
+  (assert (get-in analysis [:storage :signatures [0] :opaque?])))
+(os/setenv switch previous)
 (end-suite)

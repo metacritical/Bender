@@ -41,6 +41,17 @@
            (get-in lowered [:functions child :cfg :abi :args])))
 (assert (= [:number :result] (get-in lowered [:functions child :cfg :abi :result])))
 
+# A stale obligation must disable the whole integer ABI, including the
+# caller's result pointer. AI-authored by OpenAI GPT-6.3 Astra.
+(os/setenv "BENDER_WPO_MACHINE_I32" "1")
+(def integer (checked (get-in lowered [:selection :i32])))
+(assert (= 3 (length (integer :guards)) (length (integer :overflow))))
+(each field [:values :guards :overflow :arguments :results :signatures :storage]
+  (def candidate (assoc-in lowered [:selection :i32 field] {}))
+  (def text ((checked (c/emit candidate root)) :c))
+  (assert (not (string/find "/* machine-i32:" text)))
+  (assert (string/find ", double arg_0, double arg_1, double *result)" text)))
+
 (defn emit [mode symbol file]
   (os/setenv "BENDER_WPO_MACHINE_I32" mode)
   (def artifact (checked (c/emit lowered root symbol)))

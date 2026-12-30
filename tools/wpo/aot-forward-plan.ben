@@ -139,8 +139,9 @@
                :child-signature child-signature :cost (selection :cost)
                :conversions (selection :conversions) :branch-hints hints
                :weighted-sites (length (get costs :weights {}))})
+  (def annotated (if (selection :predicates) (assoc report :predicates (selection :predicates)) report))
   {:ok true :functions functions :call-pc pc :polls polls
-   :selection (if (selection :predicates) (assoc report :predicates (selection :predicates)) report)})
+   :selection (if (selection :i32) (assoc annotated :i32 (selection :i32)) annotated)})
 
 (defn plan
   `Prove a linked AOT caller and its sole lexical child from their original

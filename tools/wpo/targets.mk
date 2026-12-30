@@ -167,6 +167,7 @@ WPO_TOOLS+=tools/wpo/early-loop-entry.ben
 WPO_TOOLS+=tools/wpo/early-loop-proof.ben tools/wpo/early-loop-proof-cfg.ben
 WPO_TOOLS+=tools/wpo/early-global-storage.ben tools/wpo/early-global-storage-proof.ben tools/wpo/early-global-storage-cut.ben
 WPO_TOOLS+=tools/wpo/early-global-predicates.ben
+WPO_TOOLS+=tools/wpo/early-indexed-origins.ben tools/wpo/early-global-i32.ben tools/wpo/early-machine-i32.ben tools/wpo/i32-decode.ben
 WPO_TOOLS+=tools/wpo/early-admit.ben tools/wpo/early-bytecode.ben
 WPO_TOOLS+=tools/wpo/early-c-emit.ben tools/wpo/early-c-pair.ben tools/wpo/early-native.ben
 WPO_TOOLS+=tools/wpo/early-representation.ben tools/wpo/early-representation-cut.ben
@@ -425,6 +426,21 @@ test-wpo-machine-predicates: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	  BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_NATIVE_EXECUTORS=0 "$$dir/compare" $(ARGS)
 	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-live.py --predicates
 
+.PHONY: test-wpo-machine-i32
+test-wpo-machine-i32: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-indexed-origins.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-global-i32.ben
+	BENDER_WPO_GLOBAL_PREDICATES=1 BENDER_WPO_GLOBAL_I32=1 BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-profile-weights.ben
+	@set -e; dir=$$(mktemp -d "$(CURDIR)/build/machine-i32.XXXXXXXX"); \
+	  trap 'rm -rf "$$dir"' EXIT; \
+	  BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/wpo-machine-i32.ben "$$dir"; \
+	  $(HOSTCC) -std=c99 -O2 -Wall -Wextra -Werror -UNDEBUG -fno-fast-math -frounding-math -ftrapping-math -ffp-contract=off \
+	    -Ibuild -I"$$dir" $(LDFLAGS) "$$dir/machine-i32-control.c" "$$dir/machine-i32.c" \
+	    test/c/wpo-machine-i32.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o "$$dir/compare"; \
+	  BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_NATIVE_EXECUTORS=0 "$$dir/compare" $(ARGS)
+	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-live.py --i32
+
 .PHONY: test-wpo-text-length-live
 test-wpo-text-length-live: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
@@ -436,7 +452,7 @@ test-wpo-text-length-live: $(NATIVE_TEST_RUNTIME)
 	  BENDER_NO_PROFILE=1 BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 \
 	    $(BENDER_TARGET) --no-jit test/wpo-text-length-live.ben "$$root" "$$root/live"
 
-test-wpo-machine-c: $(NATIVE_TEST_RUNTIME) test-wpo-chain-vm test-wpo-join-live test-wpo-machine-predicates test-wpo-text-length-live
+test-wpo-machine-c: $(NATIVE_TEST_RUNTIME) test-wpo-chain-vm test-wpo-join-live test-wpo-machine-predicates test-wpo-machine-i32 test-wpo-text-length-live
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-chain.ben
 	BENDER_NO_PROFILE=1 BENDER_MACHINE_BUILD="$(CURDIR)/build" CC='$(HOSTCC)' \

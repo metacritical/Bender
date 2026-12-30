@@ -29,8 +29,9 @@
     # Single-body emitters receive the member alone. Keep the global
     # candidate outside its checked CFG and fallback ABI.
     # AI-authored by OpenAI GPT-6.3 Astra.
-    (put region path (if (selection :predicates)
-                       (assoc lowered :predicates (selection :predicates)) lowered)))
+    (def annotated (if (selection :predicates)
+                     (assoc lowered :predicates (selection :predicates)) lowered))
+    (put region path (if (selection :i32) (assoc annotated :i32 (selection :i32)) annotated)))
   {:ok true :selection selection :functions (table/to-struct region)})
 
 (def lower-guarded-call calls/lower-guarded-call)

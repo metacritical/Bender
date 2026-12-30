@@ -2,31 +2,12 @@
 # through copies or phis consult pending writes by receiver identity.
 (import ./native-unboxed-length-write :as writes)
 (import ./wpo/slot-storage-i32 :as storage)
+(import ./wpo/i32-decode :as decode)
 
 (def plan storage/plan-write)
-(def support (string writes/support "\n" ```
+(def support (string writes/support "\n" decode/support "\n" ```
 #ifndef NX_LS_I32
 #define NX_LS_I32 1
-/* Decode arguments and array cells without a speculative FP conversion.
- * Signed storage cannot preserve the bits of negative zero. */
-static inline int nx_i32_decode(uint64_t bits, int32_t *out) {
-  if (!bits) { *out = 0; return 1; }
-  unsigned exp = (unsigned)(bits >> 52) & 2047u;
-  if (exp < 1023 || exp > 1054) return 0;
-  unsigned shift = 1075 - exp;
-  uint64_t sig = (bits & UINT64_C(0x000fffffffffffff)) | (UINT64_C(1) << 52);
-  uint64_t magnitude = sig >> shift;
-  if ((magnitude << shift) != sig) return 0;
-  int64_t value = (bits >> 63) ? -(int64_t)magnitude : (int64_t)magnitude;
-  if (value < INT32_MIN || value > INT32_MAX) return 0;
-  *out = (int32_t)value;
-  return 1;
-}
-static inline int nx_i32_arg(double x, int32_t *out) {
-  uint64_t bits;
-  memcpy(&bits, &x, sizeof bits);
-  return nx_i32_decode(bits, out);
-}
 static inline int nx_i32_read(const BenderArray *src, int32_t i, const BenderArray *original,
                               const int32_t *cells, const uint64_t *dirty, int32_t *out) {
   if (i < 0 || i >= src->count) return 0;

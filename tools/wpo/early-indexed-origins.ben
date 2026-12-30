@@ -181,3 +181,15 @@
   [graph &opt limit]
   (try (collect-sites graph (if (nil? limit) max-work limit))
     ([reason] {:ok false :reason (if (keyword? reason) reason :indexed-origin-error)})))
+
+# Keep unverified bodies out of the diagnostic map. A budget failure
+# discards the entire report. AI-authored by OpenAI GPT-6.3 Astra.
+(defn analyze-batch [batch spend]
+  (def bodies @{})
+  (each graph batch
+    (spend 1)
+    (unless (graph :refusal)
+      (def report (collect-sites graph max-work))
+      (spend (report :work))
+      (put bodies (report :path) (report :sites))))
+  {:ok true :bodies (table/to-struct bodies)})
