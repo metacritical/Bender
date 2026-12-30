@@ -199,6 +199,8 @@
           node)))
     (defn item-check [tree]
       (if (tree 0) (+ 1 (item-check (tree 0)) (item-check (tree 1))) 1))
+    (defn weighted-check [tree]
+      (if (tree 0) (+ 3 (weighted-check (tree 0)) (weighted-check (tree 1))) 2))
 
     (defn count-flips [q perm]
       (def n (length q))
@@ -251,6 +253,9 @@
       (print "t4=" (item-check (bottom-up-tree 4)))
       (def [t-empty-ok _] (protect (item-check @[])))
       (print "t-empty=" t-empty-ok)
+      (def [w-empty-ok _] (protect (weighted-check @[@[nil] @[]])))
+      (print "w-empty=" w-empty-ok)
+      (print "w-leaves=" (weighted-check @[@[false] @[nil]]))
       (print "t-false=" (item-check @[false nil]))
       (def f-neg (fiber/new (fn [] (bottom-up-tree -1)) :e))
       (fiber/setmaxstack f-neg 48)
@@ -290,6 +295,9 @@
   (assert (= nrc 0) (string "native run failed: " nerr))
   (assert (= drc 0) (string "deopt run failed: " derr))
   (assert (= vrc 0) (string "vm run failed: " verr))
+  (assert (and (string/find "t-empty=false\n" nout) (string/find "w-empty=false\n" nout)
+               (string/find "w-leaves=7\n" nout))
+          "empty nodes must raise; present false and nil children terminate the fold")
   (assert (= nout dout) (string "native != deopt:\n" nout "\n---\n" dout))
   (assert (= nout vout) (string "native != vm:\n" nout "\n---\n" vout))
 

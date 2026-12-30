@@ -195,6 +195,12 @@
 
 # ---------- 3. Pure Kernel / Fn-loop / Fn-array-loop analyzers ----------
 
+# These limits bound code growth and the amount of work between VM polls.
+# Keep the decoded rows: the emitter translates the actual operations and
+# branches, so unrelated functions can use the same call optimization.
+# Refuse unsupported shapes instead of inferring behavior from a name or
+# a profile. AI-authored by OpenAI GPT-6.3 Astra.
+
 (defn analyze-kernel-fn
   "Analyze loop-free pure numeric kernel `info` with `:d` for direct C inlining."
   [info ptypes]

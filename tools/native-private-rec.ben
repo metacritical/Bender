@@ -7,6 +7,13 @@
 
 (import ./bytecode-compat :as bc-compat)
 
+# These bytecode patterns let the emitter replace repeated VM calls with C
+# recursion. Check the constructor, child indices and return dataflow because
+# the generated helper assumes them; source names carry no such guarantee.
+# A node with no slot zero must resume in the VM to raise the indexing error.
+# A present slot containing nil or false is a valid leaf.
+# AI-authored by OpenAI GPT-6.3 Astra.
+
 (defn- op-at [code pc]
   (if (if (>= pc 0) (< pc (length code)) false)
     (bc-compat/canonical-op ((code pc) 0))
@@ -255,7 +262,7 @@
           (out "static int64_t nxpr_fold_" s "(Bender node, int32_t rem) {")
           (out "  if (NF_UNLIKELY(rem <= 0 || !bender_checktype(node, BENDER_ARRAY))) return -1;")
           (out "  BenderArray *a = bender_unwrap_array(node);")
-          (out "  if (NF_UNLIKELY(a->count == 0)) return 1;")
+          (out "  if (NF_UNLIKELY(a->count == 0)) return -1;")
           (out "  Bender c0 = a->data[0];")
           (out "  if (!bender_truthy(c0)) return 1;")
           (out "  if (NF_UNLIKELY(a->count < 2)) return -1;")
@@ -269,7 +276,7 @@
           (out "static int64_t nxpr_fold_" s "(Bender node, int depth, int *maxd, int64_t *polls) {")
           (out "  if (NF_UNLIKELY(depth >= 48 || !bender_checktype(node, BENDER_ARRAY))) return -1;")
           (out "  BenderArray *a = bender_unwrap_array(node);")
-          (out "  if (NF_UNLIKELY(a->count == 0)) { if (depth > *maxd) *maxd = depth; *polls += 1; return (int64_t)" lvs "; }")
+          (out "  if (NF_UNLIKELY(a->count == 0)) return -1;")
           (out "  Bender c0 = a->data[0];")
           (out "  if (!bender_truthy(c0)) { if (depth > *maxd) *maxd = depth; *polls += 1; return (int64_t)" lvs "; }")
           (out "  if (NF_UNLIKELY(a->count < 2)) return -1;")

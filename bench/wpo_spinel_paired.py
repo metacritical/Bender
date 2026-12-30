@@ -72,7 +72,26 @@ def execute(out, name, arm, env, small):
     return elapsed
 
 
-def measure(out, full_parity):
+def permutation_control(out, env):
+    """Isolate the fixed bytecode idiom; never mix it into the nine-input panel."""
+    work = out / "fannkuch"
+    cmd = game.command(game.ROOT, env["CC"], "fannkuch", "wpo")
+    cmd[-1] = "pattern"
+    with (work / "pattern.log").open("xb") as log:
+        subprocess.run(cmd, cwd=work, env=dict(env, BENDER_WPO_I32_PERMUTATION="1"),
+                       stdout=log, stderr=subprocess.STDOUT, check=True, timeout=300)
+    code = work / "pattern-native/native.c"
+    game.require(b"nxir_exec_" in code.read_bytes(), "permutation helper was not emitted")
+    execute(out, "fannkuch", "pattern", env, True)
+    execute(out, "fannkuch", "pattern", dict(env, BENDER_NATIVE_FORCE_DEOPT="1"), True)
+    order = ("wpo", "pattern")
+    blocks = [{a: execute(out, "fannkuch", a, env, False) for a in sequence}
+              for sequence in [order, *([order, order[::-1]] * 3)]]
+    return dict(binary=game.digest(work / "pattern"), generated=game.digest(code),
+                ns=blocks, median_ms={a: median(b[a] for b in blocks[1:]) / 1e6 for a in order})
+
+
+def measure(out, full_parity, control):
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=game.ROOT, text=True).strip()
 
@@ -125,6 +144,8 @@ def measure(out, full_parity):
     report["wpo_over"] = {a: geometric_mean(c["median_ms"]["wpo"] / c["median_ms"][a]
                                             for c in report["cases"].values())
                           for a in ("c", "spinel")}
+    if control:
+        report["permutation_control"] = permutation_control(out, env)
     report["status"] = "complete"
     save()
     print(report["wpo_over"])
@@ -135,5 +156,7 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, required=True, help="new directory outside the checkout")
     parser.add_argument("--full-parity", action="store_true",
                         help="also run VM and forced recovery at performance sizes before timing")
+    parser.add_argument("--permutation-control", action="store_true",
+                        help="time the opt-in permutation template separately after the panel")
     args = parser.parse_args()
-    measure(args.out.resolve(), args.full_parity)
+    measure(args.out.resolve(), args.full_parity, args.permutation_control)

@@ -16,9 +16,13 @@
 (defn- ins-at [code pc]
   (if (if (>= pc 0) (< pc (length code)) false) (code pc) nil))
 
-# The emitted loop assumes every initializer, branch, register and store below.
-# Even a different checksum seed changes the result. Only the helper binding
-# and the constant pool index of `not` vary; check those separately.
+# This is a bytecode idiom recognizer. The C template removes dispatch from
+# a permutation loop by keeping three arrays in unboxed local storage. These
+# instructions describe its eligibility, never a filename or expected answer.
+# The template and its recovery PC assume every initializer, branch, register
+# and store below. Even a different checksum seed changes the result. Only the
+# helper binding and the constant pool index of `not` vary; check those
+# separately. If a program differs, leave it to the ordinary lowering path.
 # AI-authored by OpenAI GPT-6.3 Astra.
 (def- flip-code
   '[(len 2 0) (ldi 3 0) (lt 4 3 2) (jmpno 4 5) (call1 5 1 3)
