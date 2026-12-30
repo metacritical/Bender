@@ -15,9 +15,11 @@ MARKER = b"/* WPO guarded array length call */"
 CFG = b"/* WPO mixed SSA length CFG */"
 LOOP = b"/* WPO mixed SSA length loop */"
 WRITE = b"/* WPO mixed SSA length write */"
+SHARED = b"/* WPO shared array storage */"
+SIGNED = b"/* WPO checked i32 array write */"
 
 
-def census(cli, work, name, source, control=False):
+def census(cli, work, name, source, control=False, shared=False):
     directory = work / name
     directory.mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "WPO_", "JANET_"))}
@@ -34,39 +36,60 @@ def census(cli, work, name, source, control=False):
                    BENDER_NATIVE_SCALAR_STRIPS="0", BENDER_NATIVE_LOOP_STRIP="0",
                    BENDER_NATIVE_LOOP_STRIPS="0")
     results = {}
-    for arm, length, cfg, loop in (("wpo", "0", "0", "0"), ("leaf", "1", "0", "0"),
-                                   ("cfg", "1", "1", "0"), ("loop", "1", "1", "1"),
-                                   ("write", "1", "1", "1")):
+    # Compare each storage choice against the same production WPO options.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    arms = ("wpo", "shared", "signed") if shared else ("wpo", "leaf", "cfg", "loop", "write")
+    for arm in arms:
+        enabled = arm in ("shared", "signed")
+        flags = {
+            "BENDER_WPO_UNBOXED_LENGTH": str(int(arm in ("leaf", "cfg", "loop", "write"))),
+            "BENDER_WPO_UNBOXED_LENGTH_CFG": str(int(arm in ("cfg", "loop", "write"))),
+            "BENDER_WPO_UNBOXED_LENGTH_LOOP": str(int(arm in ("loop", "write"))),
+            "BENDER_WPO_UNBOXED_LENGTH_WRITE": str(int(arm == "write")),
+        }
+        if shared:
+            flags.update(BENDER_WPO_GLOBAL_ARRAYS=str(int(enabled)),
+                         BENDER_WPO_UNBOXED_LENGTH_I32=str(int(arm == "signed")))
         target = directory / arm
         with target.with_suffix(".log").open("xb") as log:
             subprocess.run([cli, "--aot", source, "--native", "--no-auto-pgo", "--no-jit",
                             "-c", "-o", target], cwd=ROOT, timeout=240, check=True,
                            stdout=log, stderr=subprocess.STDOUT,
-                           env=dict(env, BENDER_WPO_UNBOXED_LENGTH=length,
-                                    BENDER_WPO_UNBOXED_LENGTH_CFG=cfg,
-                                     BENDER_WPO_UNBOXED_LENGTH_LOOP=loop,
-                                     BENDER_WPO_UNBOXED_LENGTH_WRITE=str(int(arm == "write"))))
+                            env={**env, **flags})
         native = (directory / (arm + "-native/native.c")).read_bytes()
-        sites, branches = native.count(MARKER), native.count(CFG)
+        sites, branches = native.count(SHARED if shared else MARKER), native.count(CFG)
         loops, writes = native.count(LOOP), native.count(WRITE)
-        if ((sites and length == "0") or (branches and cfg == "0") or (loops and loop == "0")
-                or (writes and arm != "write") or not writes <= loops <= branches <= sites):
+        signed = native.count(SIGNED)
+        if ((sites and arm == "wpo") or (branches and arm == "leaf") or (loops and arm == "cfg")
+                or (writes and not enabled and arm != "write") or (signed and arm != "signed")
+                or not signed <= writes <= loops <= branches <= sites
+                or (MARKER if shared else SHARED) in native
+                or (shared and not sites == branches == loops)):
             raise ValueError(f"{name}/{arm}: unexpected mixed call sites")
         results[arm] = dict(sites=sites, branches=branches, loops=loops, writes=writes,
                             sha256=hashlib.sha256(native).hexdigest())
-        if arm in ("loop", "write"):
+        if shared:
+            results[arm].update(signed=signed, flags=flags)
+        if arm in ("loop", "write") or enabled:
             lines = target.with_suffix(".log").read_text(errors="replace").splitlines()
+            note = "kind=shared-array-storage " if shared else "kind=length-loop-storage "
             results[arm]["storage_notes"] = [
-                line for line in lines if line.startswith("wpo-note ") and "kind=length-loop-storage " in line]
+                line for line in lines if line.startswith("wpo-note ") and note in line]
             results[arm]["truncated"] = any(line.startswith("wpo-note-summary ") for line in lines)
     if control and not results[control[0]][control[1]]:
         raise ValueError(f"{name}: missing positive emission control")
+    if shared and control:
+        for arm in ("shared", "signed"):
+            row = results[arm]
+            if not 0 < row["writes"] < row["sites"] or not row["storage_notes"]:
+                raise ValueError(f"{name}/{arm}: missing reader, writer or storage diagnostic")
     return results
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, help="fresh directory for emitted C, build logs and census")
+    parser.add_argument("--shared", action="store_true", help="compare WPO, shared arrays and signed shared arrays")
     args = parser.parse_args()
     cli = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve() / "bender"
     with tempfile.TemporaryDirectory(dir=ROOT.parent) as scratch:
@@ -74,15 +97,23 @@ def main():
         if args.out:
             work.mkdir(parents=True)
         report = {}
-        for name, arm, field in (("wpo-unboxed-length", "leaf", "sites"),
-                                 ("wpo-unboxed-length-cfg", "cfg", "branches"),
-                                  ("wpo-length-loop", "loop", "loops"),
-                                  ("wpo-length-write", "write", "writes")):
+        controls = (("wpo-unboxed-length", "leaf", "sites"),
+                    ("wpo-unboxed-length-cfg", "cfg", "branches"),
+                    ("wpo-length-loop", "loop", "loops"),
+                    ("wpo-length-write", "write", "writes"))
+        if args.shared:
+            controls = (("wpo-shared-arrays", "signed", "signed"),)
+        for name, arm, field in controls:
             source = ROOT / "test/fixtures" / (name + ".ben")
-            report[name] = census(cli, work, name, source, control=(arm, field))
+            report[name] = census(cli, work, name, source, control=(arm, field), shared=args.shared)
         for case in [*(game_case(name) for name in GAME.t.CASES), *extended_cases()]:
-            rows = census(cli, work, case.name, case.source)
+            rows = census(cli, work, case.name, case.source, shared=args.shared)
             report[case.name] = rows
+            if args.shared:
+                print(case.name, "shared sites", rows["shared"]["sites"], "writes", rows["shared"]["writes"],
+                      "signed sites", rows["signed"]["signed"], "storage notes", len(rows["shared"]["storage_notes"]),
+                      "distinct outputs", len({row["sha256"] for row in rows.values()}), flush=True)
+                continue
             print(case.name, "sites", rows["leaf"]["sites"], "cfg", rows["cfg"]["branches"],
                   "loops", rows["loop"]["loops"], "writes", rows["write"]["writes"],
                   "storage notes", len(rows["loop"]["storage_notes"]),

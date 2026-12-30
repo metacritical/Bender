@@ -43,7 +43,7 @@ callee agree on a different format for particular arguments or results.
 | Mechanism | What the compiler can do | Evidence and remaining boundary |
 |---|---|---|
 | Types, effects and aliases | `early-inter-flow` revisits call targets, parameters and results until they agree. It widens facts when an entry opens or an unknown effect appears. | The solver works within one captured batch. External callers and mutable aliases can invalidate a narrow assumption. |
-| Storage at joins and calls | `early-global-storage-cut` prices boxing and unboxing across incoming branches, calls and returns. | The shared choice is boxed or binary64. The separate slot planner can also use array pointers and checked integers. A private caller cannot generally request those choices from the batch solver. |
+| Storage at joins and calls | `early-global-storage-cut` prices boxing and unboxing across incoming branches, calls and returns. The optional Boolean and signed refinements propagate through eligible components. | The fallback cut is boxed or binary64. The portable backend rechecks each narrower choice. Array entry guards still need a separate proof over slot SSA. |
 | Guarded array loops | The slot planner propagates operand requirements around backedges. The generated helper stages writes until it can commit. | At `ebf80055b` the read-only control committed 600,000 calls. Of 14 application builds, zero emitted that path and one emitted a mutable call. This count measures those passes only. |
 | Checked integer arithmetic | `slot-storage-i32` verifies operand and result widths, including every incoming branch. The helper checks conversions and overflow. | The `66d1cb817` Fannkuch 10 probe committed 3,628,791 integer calls. Its caller still uses the VM format. Multiplication and division keep the binary64 path. |
 | Escape analysis and scalar replacement | Lifetime proofs can replace local pairs and selected small arrays with individual fields. | The [joined-pair control](../benchmarks.md#length-after-a-branch) recorded 600,000 private-stack hits. Shared objects with observable identity or unknown writes still require materialization. |
@@ -62,8 +62,16 @@ still check closure identity and account for constructor effects.
 `make NATIVE_EXECUTORS=1 test-wpo-global-call` checks these decisions
 against actual machine CFG operands, including a mutually recursive
 group and two calls to a child with different result conversions.
-This consolidates existing boxed and binary64 lowering. It does not
-give the batch solver the slot planner's integer or array choices.
+The AI-authored signed refinement uses `BENDER_WPO_GLOBAL_I32=1` and
+`BENDER_WPO_MACHINE_I32=1` together. The public numeric entry still
+accepts binary64. It rejects fractional values, negative zero and
+values outside the signed 32-bit range before narrowing. A private
+caller and child can pass signed arguments and return a signed result.
+Checked addition and subtraction require round-to-nearest. An overflow
+must leave the caller's arguments, FP status and remaining quantum
+available for replay. The independent Boolean refinement uses
+`BENDER_WPO_GLOBAL_PREDICATES=1` and `BENDER_WPO_MACHINE_PREDICATES=1`.
+Both refinements are off by default.
 
 ### Why a faster loop can still have a boxed caller
 
@@ -78,9 +86,11 @@ store. A capture PC identifies the original emission cursor; it cannot
 substitute for a checked recovery PC in optimized bytecode.
 
 `test/suite-wpo-indexed-capture.ben` verifies the real `count-flips`
-body with three loops and three stores. The outer `fannkuch-core`
-still stops at `:control-condition` for a compound loop test. A
-verified graph alone does not change the measured program's execution.
+body with three loops and three stores. At `81d63e707` the same suite
+also verified five loops, six stores and one `count-flips` call in
+`fannkuch-core`. The compiler follows the short-circuit test and
+retains the unary sign change's immediate multiply. The call still
+has unknown effects and the caller's signature remains opaque.
 
 In Fannkuch, `fannkuch-core` calls `count-flips` with two arrays.
 The caller checks the function and the arguments before passing array
@@ -91,6 +101,32 @@ original call. On success it publishes the changes once and returns
 to a boxed continuation. Knowing that an argument is an array says
 nothing about the next element's type or whether another argument
 shares its backing store.
+
+### From semantic array receivers to storage
+
+The AI-authored `early-global-arrays` pass follows parameter origins
+through moves, joins and direct private lexical arguments. Every incoming
+edge must lead to a guarded root argument. `BENDER_WPO_INDEXED_ORIGINS=1`
+reports candidate sites separately. A literal that agrees with the
+current image dictionaries can still be a replacement binding.
+
+`BENDER_WPO_GLOBAL_ARRAYS=1` with `BENDER_WPO_PGO=1` and
+`BENDER_WPO_UNBOXED=1` requests the experimental consumer. It checks one
+callee's semantic argument positions and operation counts against a
+fresh slot CFG. It uses the decoded bytecode for the actual operations,
+operands and polls. The receiver must be a live ordinary array. Each
+index and element is checked on the path that uses it. Loops need no
+explicit `length` when every access checks its own bounds.
+
+The helper supports at most four fixed arguments, 48 instructions,
+48 slots and 128 taken backedges. Array invocations consume additional
+polls. Writes require one destination with at most 128 elements,
+disjoint backing from other array arguments and a compatible runtime
+barrier policy. A forwarded store must still address that destination.
+`BENDER_WPO_UNBOXED_LENGTH_I32=1` additionally requests signed storage
+for eligible writers. The caller stays boxed. General multi-function
+array lowering, resizing and visibility across arbitrary calls remain
+open.
 
 The [two timing runs](../benchmarks.md#checked-integer-array-writes)
 show the benefit within that boundary. A stronger demonstration would
@@ -362,6 +398,7 @@ intentional native refusal.
 ```sh
 make clean
 make -j4 NATIVE_EXECUTORS=1 all
+build/bender -v
 make NATIVE_EXECUTORS=1 test-wpo-machine-c
 make NATIVE_EXECUTORS=1 test-wpo-global-call
 make NATIVE_EXECUTORS=1 test-wpo-physical-arm64
@@ -374,12 +411,27 @@ make NATIVE_EXECUTORS=1 test-wpo-profile-v2
 make NATIVE_EXECUTORS=1 test-wpo-inline-feedback
 make NATIVE_EXECUTORS=1 test-wpo-read-feedback
 make NATIVE_EXECUTORS=1 test-wpo-loop-array
+make NATIVE_EXECUTORS=1 test-wpo-shared-arrays
+make NATIVE_EXECUTORS=1 test-wpo-semantic-coverage ARGS="--out ../semantic-sites"
+make NATIVE_EXECUTORS=1 test-wpo-length-coverage ARGS="--shared --out ../shared-sites"
 make NATIVE_EXECUTORS=1 test-wpo-feedback
 make NATIVE_EXECUTORS=1 test-wpo-pgo-cycle
 make NATIVE_EXECUTORS=1 test-wpo-sites ARGS="--all --extended"
 ```
 
-The last command checks original-PC counts against the work profile.
+The two coverage commands need fresh output directories. The first
+collects registry and machine-frame evidence; the second compares
+generated C for ordinary WPO, shared array storage and its signed
+refinement. Neither counts runtime hits. For the linked application
+comparison use a clean macOS arm64 native-executors build, Clang,
+`objdump`, Python 3 and fresh paths:
+
+```sh
+python3 -B bench/wpo_array_write.py --i32 --shared --out ../shared-fannkuch
+python3 -B bench/wpo_array_write.py --i32 --shared --verify ../shared-fannkuch --csv ../shared-fannkuch.csv
+```
+
+`test-wpo-sites` checks original-PC counts against the work profile.
 `BENDER_WPO_SITES=1` requests generated events at build time. Use the same
 setting with `BENDER_NO_PROFILE=1 ./app --work-profile work.json` at run
 time for `work.json.sites.json`. The table holds 16,384 rows with a probe
