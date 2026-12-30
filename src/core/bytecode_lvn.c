@@ -474,11 +474,17 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                 case JOP_MAKE_TABLE:
                 case JOP_MAKE_TUPLE:
                 case JOP_MAKE_BRACKET_TUPLE:
-                case JOP_MAKE_SCRATCH_TUPLE:
                 case JOP_CLOSURE: {
                     ctx.value_numbers[A] = nextv++;
                     continue;
                 }
+
+                case JOP_MAKE_SCRATCH_TUPLE:
+                    /* E may be replaced, and both slots then hold the scratch
+                     * array. Do not reuse E's incoming value number or change
+                     * which slot caches the array. AI-authored by OpenAI GPT-6.2 Sol Fast. */
+                    ctx.value_numbers[A] = ctx.value_numbers[E] = nextv++;
+                    continue;
 
                 /* A = B op C */
                 case JOP_ADD:
