@@ -1,0 +1,317 @@
+# Check literal-grounded opaque-frame storage and its explicit transfer ledger.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-global-storage :as global)
+(start-suite)
+
+(def root [])
+(def child [0])
+(def switch "BENDER_WPO_LOCAL_NUMBERS")
+(def saved-switch (os/getenv switch))
+
+(defn row [id block op kind args &opt fields]
+  (table/to-struct
+    (merge {:id id :block block :op op :type kind :args args :pc 0 :line 1 :column 1}
+           (or fields {}))))
+
+(defn frame [path values]
+  {:path path :blocks [{:id 0 :succ []}] :values values})
+
+(defn checked [plan]
+  (assert (plan :ok) (describe plan))
+  (unless (plan :ok) (error (plan :reason)))
+  plan)
+
+(defn selected [plan path values ops]
+  (def local (checked (plan :local-numbers)))
+  (each [key ids] [[:values values] [:ops ops]]
+    (def nodes (map |[path $] ids))
+    (def actual (filter |(= path ($ 0)) (keys (local key))))
+    (assert (deep= (sort nodes) (sort actual)) (describe [path key actual]))
+    (each node nodes (assert (get-in local [key node]))))
+  (eachp [id storage] (get-in plan [:storage path])
+    (assert (= (if (has-value? values id) :number :boxed) storage)
+            (describe [path id storage]))
+    (assert (= (has-value? ops id) (true? (get-in plan [:numeric-ops [path id]])))
+            (describe [path id :numeric-ops]))))
+
+(defn opaque-abi [plan path args]
+  (def signature (get-in plan [:signatures path]))
+  (assert (signature :opaque?))
+  (assert (= args (signature :args)))
+  (assert (= :boxed (signature :result))))
+
+(defn edit-row [graph id fields]
+  (assoc graph :values (map |(if (= id ($ :id)) (merge $ fields) $) (graph :values))))
+
+# An immutable read can ground arithmetic but remains boxed. An anonymous
+# move is raw on demand. Two operands of the same call are distinct sites,
+# including the zero-priced box at the second operand.
+(def ledger
+  (frame root
+    [(row 0 0 :param :any [] {:index 0})
+     (row 1 0 :const :number [] {:literal 2.5})
+     (row 2 0 :bind :number [1] {:binding 40})
+     (row 3 0 :read :number [2] {:binding 40})
+     (row 4 0 :const :number [] {:literal -0.0})
+     (row 5 0 :move :number [4])
+     (row 6 0 :add :number [3 5])
+     (row 7 0 :const :number [] {:literal 4})
+     (row 8 0 :mul :number [6 7])
+     (row 9 0 :call :any [0 8 8])
+     (row 10 0 :const :number [] {:literal 1.5})
+     (row 11 0 :const :number [] {:literal 2})
+     (row 12 0 :div :number [10 11])
+     (row 13 0 :return :bottom [12])]))
+(def batch [ledger])
+(def prices {:box-cost 2 :unbox-cost 3
+             :weights {[root 6 0] 5 [root 9 1] 7 [root 9 2] 0 [root 13 0] 11}})
+(os/setenv switch "0")
+(def fallback (checked (global/solve batch prices)))
+(opaque-abi fallback root [:boxed])
+(assert (all |(= :boxed $) (get-in fallback [:storage root])))
+(assert (empty? (fallback :numeric-ops)))
+(assert (empty? (fallback :conversions)))
+(assert (zero? (fallback :cost)))
+(assert (not (has-key? fallback :local-numbers)))
+(assert (global/compatible? fallback batch prices))
+
+(os/setenv switch "1")
+(def planned (checked (global/solve batch prices)))
+(selected planned root [4 5 6 7 8 10 11 12] [6 8 12])
+(each key [:basis :targets :signatures :numeric :choices]
+  (assert (= (fallback key) (planned key)) (describe key)))
+(assert (empty? (planned :targets)))
+(assert (= [{:path root :value 6 :index 0 :input 3 :where :operand
+             :from :boxed :to :number :op :unbox-number :cost 15}
+            {:path root :value 9 :index 1 :input 8 :where :call-operand
+             :from :number :to :boxed :op :box-number :cost 14}
+            {:path root :value 9 :index 2 :input 8 :where :call-operand
+             :from :number :to :boxed :op :box-number :cost 0}
+            {:path root :value 13 :index 0 :input 12 :where :return
+             :from :number :to :boxed :op :box-number :cost 22}]
+           (planned :conversions)))
+(assert (= 51 (planned :cost) (sum (map |($ :cost) (planned :conversions)))))
+
+# Full plans follow the switch, while basis-only profile packets are portable
+# across it. Signed zero, operand rewrites and profile inputs require a refresh.
+(def profile {:ok true :basis (planned :basis)})
+(assert (global/compatible? planned batch prices))
+(assert (not (global/compatible? fallback batch prices)))
+(assert (global/compatible? profile batch prices))
+(assert (not (global/compatible? planned batch (assoc prices :epoch 1))))
+(assert (not (global/compatible? planned batch (assoc-in prices [:weights [root 9 1]] 6))))
+(def positive-zero [(edit-row ledger 4 {:literal 0.0})])
+(assert (not (global/compatible? planned positive-zero prices)))
+(assert (not (global/compatible? profile positive-zero prices)))
+(def replanned (checked (global/solve positive-zero prices)))
+(assert (global/compatible? replanned positive-zero prices))
+(assert (= (planned :local-numbers) (replanned :local-numbers)))
+(def edited-operand [(edit-row ledger 9 {:args [0 8 3]})])
+(assert (not (global/compatible? planned edited-operand prices)))
+(assert (= 3 (length ((checked (global/solve edited-operand prices)) :conversions))))
+(each off [nil "0" "true"]
+  (os/setenv switch off)
+  (assert (= fallback (global/solve batch prices)))
+  (assert (not (global/compatible? planned batch prices)))
+  (assert (global/compatible? profile batch prices)))
+(os/setenv switch "1")
+
+# Uses beyond a possible frame observer pin the old value, including its
+# earlier use by the observer. The next segment can start a fresh chain.
+(def barriers
+  (frame root
+    [(row 0 0 :param :any [] {:index 0})
+     (row 1 0 :const :number [] {:literal 2})
+     (row 2 0 :const :number [] {:literal 3})
+     (row 3 0 :add :number [1 2])
+     (row 4 0 :call :any [0 3])
+     (row 5 0 :const :number [] {:literal 5})
+     (row 6 0 :mul :number [3 5])
+     (row 7 0 :const :number [] {:literal 7})
+     (row 8 0 :const :number [] {:literal 8})
+     (row 9 0 :add :number [7 8])
+     (row 10 0 :array :array [9])
+     (row 11 0 :add :number [9 9])
+     (row 12 0 :const :number [] {:literal 12})
+     (row 13 0 :const :number [] {:literal 13})
+     (row 14 0 :sub :number [12 13])
+     (row 15 0 :array :array [14])
+     (row 16 0 :const :number [] {:literal 16})
+     (row 17 0 :add :number [16 16])
+     (row 18 0 :return :bottom [11])]))
+(def barrier-plan (checked (global/solve [barriers])))
+(selected barrier-plan root [12 13 14] [14])
+(each id [3 6 9 11 14 17] (assert (get-in barrier-plan [:numeric [root id]])))
+(assert (= [{:path root :value 15 :index 0 :input 14 :where :operand
+             :from :number :to :boxed :op :box-number :cost 1}]
+           (barrier-plan :conversions)))
+(def bitwise (edit-row barriers 10 {:op :band :type :number :args [9 9]}))
+(def bitwise-plan (checked (global/solve [bitwise])))
+(assert (get-in bitwise-plan [:numeric [root 10]]))
+(selected bitwise-plan root [12 13 14] [14])
+(assert (= (barrier-plan :conversions) (bitwise-plan :conversions)))
+(def implicit (assoc barriers :values (slice (barriers :values) 0 18)))
+(def implicit-plan (checked (global/solve [implicit])))
+(selected implicit-plan root [] [])
+(assert (empty? (implicit-plan :conversions)))
+
+# A branch using an ending local value consumes a boxed test. Numeric phi
+# inputs stay boxed on both syntactic edges, even when one branch is dead.
+(def diamond
+  {:path root
+   :blocks [{:id 0 :succ [1 2]} {:id 1 :succ [3]} {:id 2 :succ [3]} {:id 3 :succ []}]
+   :values [(row 0 0 :param :any [] {:index 0})
+            (row 1 0 :call :any [0])
+            (row 2 0 :const :number [] {:literal 2})
+            (row 3 0 :const :number [] {:literal 3})
+            (row 4 0 :add :number [2 3])
+            (row 5 0 :branch :bottom [4])
+            (row 6 1 :const :number [] {:literal 6})
+            (row 7 1 :const :number [] {:literal 7})
+            (row 8 1 :add :number [6 7])
+            (row 9 1 :jump :bottom [])
+            (row 10 2 :const :number [] {:literal 10})
+            (row 11 2 :const :number [] {:literal 11})
+            (row 12 2 :add :number [10 11])
+            (row 13 2 :jump :bottom [])
+            (row 14 3 :phi :number [8 12] {:preds [1 2]})
+            (row 15 3 :const :number [] {:literal 15})
+            (row 16 3 :add :number [14 15])
+            (row 17 3 :return :bottom [16])]})
+(def diamond-plan (checked (global/solve [diamond])))
+(selected diamond-plan root [2 3 4] [4])
+(each id [8 12 14 16] (assert (get-in diamond-plan [:numeric [root id]])))
+(assert (= [{:path root :value 5 :index 0 :input 4 :where :operand
+             :from :number :to :boxed :op :box-number :cost 1}]
+           (diamond-plan :conversions)))
+
+# A binding written later cannot ground even a read of its initial version.
+(def written
+  (frame root
+    [(row 0 0 :param :any [] {:index 0})
+     (row 1 0 :const :number [] {:literal 1})
+     (row 2 0 :bind :number [1] {:binding 8})
+     (row 3 0 :read :number [2] {:binding 8})
+     (row 4 0 :add :number [3 3])
+     (row 5 0 :call :any [0 4])
+     (row 6 0 :const :number [] {:literal 6})
+     (row 7 0 :move :number [6] {:binding 8})
+     (row 8 0 :read :number [7] {:binding 8})
+     (row 9 0 :add :number [8 8])
+     (row 10 0 :return :bottom [9])]))
+(def written-plan (checked (global/solve [written])))
+(selected written-plan root [] [])
+(each id [3 4 7 8 9] (assert (get-in written-plan [:numeric [root id]])))
+(assert (empty? (written-plan :conversions)))
+
+# Neither a type label nor a call result can start a literal-grounded chain.
+# Even a separately proved normal result from the exact boot length cannot.
+(def seeds
+  (frame root
+    [(row 0 0 :param :any [] {:index 0})
+     (row 1 0 :param :number [] {:index 1})
+     (row 2 0 :call :any [0])
+     (row 3 0 :read :number [])
+     (row 4 0 :const :number [])
+     (row 5 0 :const :number [] {:literal 1})
+     (row 6 0 :add :any [2 5])
+     (row 7 0 :add :number [1 5])
+     (row 8 0 :add :number [3 5])
+     (row 9 0 :add :number [4 5])
+     (row 10 0 :const :function [] {:literal length})
+     (row 11 0 :const :string [] {:literal "abc"})
+     (row 12 0 :call :any [10 11])
+     (row 13 0 :const :number [] {:literal 2})
+     (row 14 0 :add :any [12 13])
+     (row 15 0 :return :bottom [14])]))
+(def seed-plan (checked (global/solve [seeds])))
+(opaque-abi seed-plan root [:boxed :boxed])
+(selected seed-plan root [] [])
+(assert (empty? (seed-plan :targets)))
+(assert (empty? (seed-plan :conversions)))
+(each id [1 2 3 4 6 7 8 9] (assert (not (get-in seed-plan [:numeric [root id]]))))
+(each id [12 14] (assert (get-in seed-plan [:numeric [root id]])))
+
+# A raw initializer transfers into its boxed capture binding. The owner's
+# subsequent read and the child's live capture cannot ground local arithmetic.
+# Resolved lexical calls retain the original argument and result endpoints.
+(def owner
+  (frame root
+    [(row 0 0 :param :any [] {:index 0})
+     (row 1 0 :const :number [] {:literal 4})
+     (row 2 0 :const :number [] {:literal 6})
+     (row 3 0 :add :number [1 2])
+     (row 4 0 :bind :number [3] {:binding 7})
+     (row 5 0 :read :number [4] {:binding 7})
+     (row 6 0 :add :number [5 5])
+     (row 7 0 :closure :function [4] {:child-path child})
+     (row 8 0 :const :number [] {:literal 2})
+     (row 9 0 :const :number [] {:literal 3})
+     (row 10 0 :mul :number [8 9])
+     (row 11 0 :call :any [7 0 10])
+     (row 12 0 :return :bottom [11])]))
+(def capturing
+  (frame child
+    [(row 0 0 :param :any [] {:index 0})
+     (row 1 0 :param :any [] {:index 1})
+     (row 2 0 :capture :number [] {:binding 7 :owner-path root})
+     (row 3 0 :const :number [] {:literal 1})
+     (row 4 0 :add :number [2 3])
+     (row 5 0 :call :any [0 4])
+     (row 6 0 :const :number [] {:literal 1.25})
+     (row 7 0 :const :number [] {:literal 2.5})
+     (row 8 0 :sub :number [6 7])
+     (row 9 0 :return :bottom [8])]))
+(def pair-batch [owner capturing])
+(os/setenv switch "0")
+(def capture-fallback (checked (global/solve pair-batch)))
+(os/setenv switch "1")
+(def capture-analysis (global/analyze pair-batch))
+(def capture-plan (checked (capture-analysis :storage)))
+(selected capture-plan root [1 2 3] [3])
+(selected capture-plan child [6 7 8] [8])
+(opaque-abi capture-plan root [:boxed])
+(opaque-abi capture-plan child [:boxed :boxed])
+(assert (= (capture-fallback :signatures) (capture-plan :signatures)))
+(assert (= (capture-fallback :targets) (capture-plan :targets) {[root 11] child}))
+(assert (get-in capture-plan [:basis :boxed-bindings [root 4]]))
+(each id [5 6 10] (assert (get-in capture-plan [:numeric [root id]])))
+(assert (= :number (get-in capture-analysis [:solution :facts [child 2] :type])))
+(each id [2 4 5] (assert (not (get-in capture-plan [:numeric [child id]]))))
+(assert (= [{:path root :value 4 :index 0 :input 3 :where :capture-binding
+             :from :number :to :boxed :op :box-number :cost 1}
+            {:path child :value 9 :index 0 :input 8 :where :return
+             :from :number :to :boxed :op :box-number :cost 1}]
+           (capture-plan :conversions)))
+(assert (= 2 (capture-plan :cost)))
+(assert (= capture-plan (global/solve (reverse pair-batch))))
+(assert (global/compatible? capture-plan (reverse pair-batch)))
+
+# Capture a real compiler sink. The refinement remains independent from
+# guarded numeric variants and does not activate for nonopaque bodies.
+(defn compiled-body [form]
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def thunk (compile form env "wpo-local-numbers.ben"))
+  (assert (function? thunk) (describe thunk))
+  [(thunk) (array/slice sink 1)])
+
+(def [invoke compiler-batch] (compiled-body '(fn [callback] (callback) (+ 1.25 2.5))))
+(def compiler-plan (checked (global/solve compiler-batch)))
+(def add (find |(= :add ($ :op)) (get-in compiler-batch [0 :values])))
+(assert (= 3.75 (invoke (fn [] :ignored))))
+(assert (get-in compiler-plan [:local-numbers :ops [child (add :id)]]))
+(opaque-abi compiler-plan child [:boxed])
+
+(def [_ scalar-batch] (compiled-body '(fn [] (+ 1.25 2.5))))
+(def scalar (checked (global/solve scalar-batch)))
+(def guarded (checked (global/solve-guarded scalar-batch child [])))
+(assert (= {:ok true :values {} :ops {}} (scalar :local-numbers)))
+(assert (= :number (get-in guarded [:signatures child :result])))
+(assert (not (has-key? guarded :local-numbers)))
+(assert (not (global/compatible? guarded scalar-batch)))
+
+(os/setenv switch saved-switch)
+(end-suite)
