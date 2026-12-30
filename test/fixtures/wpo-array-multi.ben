@@ -1,0 +1,129 @@
+# Exercises exact array math and atomic overwrites of two distinct receivers.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+
+(defn array-multi-read [a i]
+  (* (math/sqrt (in a i)) 1.25))
+
+(defn array-multi-read-caller [i a]
+  (def result (array-multi-read a i))
+  result)
+
+(defn array-multi-overwrite [a b i delta]
+  (when (> delta 0)
+    (put a i (+ (in a i) delta))
+    (put b i (- (in a i) (in b i)))
+    (put a i (+ (in a i) (in b i))))
+  a)
+
+(defn array-multi-overwrite-caller [i b a delta]
+  (def result (array-multi-overwrite a b i delta))
+  result)
+
+(defn array-multi-sqrt-overwrite [a b i j delta]
+  (when (> delta 0)
+    (put a i (+ (in a i) delta))
+    (put b i (+ (in a i) (in b i)))
+    (put a j (math/sqrt (in b i))))
+  b)
+
+(defn array-multi-sqrt-caller [b j a i delta]
+  (def result (array-multi-sqrt-overwrite a b i j delta))
+  result)
+
+(defn check-original-result [original result]
+  (assert (= original result))
+  (put result 0 :through-result)
+  (assert (= :through-result (in original 0))))
+
+(def selected (get (dyn :args) 1))
+# Warm the original call frames with tuples that fail the ordinary-array guard.
+(when selected
+  (assert (= 2.5 (array-multi-read-caller 0 [4])))
+  (def a @[0])
+  (def b [0])
+  (assert (= a (array-multi-overwrite-caller 0 b a 0)))
+  (assert (= b (array-multi-sqrt-caller b 0 a 0 0))))
+
+(case selected
+  "read-commit"
+  (do
+    (def a @[:untouched 9])
+    (def result (array-multi-read-caller 1 a))
+    (assert (= 3.75 result))
+    (assert (deep= a @[:untouched 9]))
+    (printf "%q %q" result a))
+
+  "read-negative-zero"
+  (do
+    (def result (array-multi-read-caller 0 @[-0.0]))
+    (assert (= (- math/inf) (/ 1 result)))
+    (printf "%a" result))
+
+  "read-negative"
+  (do
+    (assert (nan? (array-multi-read-caller 0 @[-1])))
+    (print :nan))
+
+  "multi-commit"
+  (do
+    # Each receiver is read again after its staged write.
+    (def a @[2.5 8.5 :left])
+    (def b @[99 3.25 :right])
+    (def result (array-multi-overwrite-caller 1 b a 1.25))
+    (assert (deep= a @[2.5 16.25 :left]))
+    (assert (deep= b @[99 6.5 :right]))
+    (printf "%q %q" a b)
+    (check-original-result a result))
+
+  "multi-alias"
+  (do
+    (def a @[2.5 8.5 :shared])
+    (def result (array-multi-overwrite-caller 1 a a 1.25))
+    (assert (deep= a @[2.5 0 :shared]))
+    (printf "%q" a)
+    (check-original-result a result))
+
+  "combined-commit"
+  (do
+    (def a @[7 40 :left])
+    (def b @[2 :right])
+    (def result (array-multi-sqrt-caller b 1 a 0 7))
+    (assert (deep= a @[14 4 :left]))
+    (assert (deep= b @[16 :right]))
+    (printf "%q %q" a b)
+    (check-original-result b result))
+
+  "combined-growth"
+  (do
+    # The last PUT needs growth. Replay must start before either prior write.
+    (def a @[7])
+    (def b @[2 :right])
+    (def result (array-multi-sqrt-caller b 1 a 0 7))
+    (assert (deep= a @[14 4]))
+    (assert (deep= b @[16 :right]))
+    (printf "%q %q" a b)
+    (check-original-result b result))
+
+  "combined-negative"
+  (do
+    # SQRT sees the staged -1 after both receivers have been updated.
+    (def a @[7 40 :left])
+    (def b @[-15 :right])
+    (def result (array-multi-sqrt-caller b 1 a 0 7))
+    (assert (= 3 (length a)))
+    (assert (= 14 (in a 0)))
+    (assert (nan? (in a 1)))
+    (assert (= :left (in a 2)))
+    (assert (deep= b @[-1 :right]))
+    (printf "%q %q %q %q" (in a 0) :nan (in a 2) b)
+    (check-original-result b result))
+
+  "combined-alias"
+  (do
+    (def a @[7 40 :shared])
+    (def result (array-multi-sqrt-caller a 1 a 0 1))
+    (assert (deep= a @[16 4 :shared]))
+    (printf "%q" a)
+    (check-original-result a result))
+
+  (when selected (error (string "unknown case: " selected))))
