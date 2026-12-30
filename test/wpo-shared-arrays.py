@@ -39,6 +39,13 @@ CASES = {
 }
 READS = {"read": b"15\n", "read-limit": b"256\n", "read-replay": b"258\n"}
 PROBE = re.compile(rb"^wpo-unboxed (length|write|i32)=([^\r\n]*)$", re.M)
+SUMMARY = re.compile(rb"^wpo-unboxed boxed=[0-9]+ strip=[0-9]+\n", re.M)
+
+
+def program_stderr(stderr):
+    # The instrumented runtime also prints its aggregate dispatch counts.
+    # Keep every unrelated diagnostic. AI-authored by OpenAI GPT-6.3 Astra.
+    return SUMMARY.sub(b"", re.sub(rb"^wpo-unboxed (?:length|write|i32)=[0-9]+\n", b"", stderr, flags=re.M))
 
 
 def evidence(generated, enabled, checked):
@@ -137,11 +144,11 @@ def qualify(work):
             assert actual.stdout == oracle[case].stdout == result, (label, case, actual.stdout)
             expected = [(b"length", b"1")] if mode is not None and case != "read-replay" else []
             assert PROBE.findall(actual.stderr) == expected, (label, case, actual.stderr)
-            assert PROBE.sub(b"", actual.stderr).strip() == oracle[case].stderr.strip()
+            assert program_stderr(actual.stderr) == oracle[case].stderr, (label, case, actual.stderr)
         for case, counts in CASES.items():
             actual = run(image, case, **settings)
             expected = oracle[case]
-            program_err = re.sub(rb"^wpo-unboxed .*?\n", b"", actual.stderr, flags=re.M)
+            program_err = program_stderr(actual.stderr)
             if (actual.stdout, program_err) != (expected.stdout, expected.stderr):
                 raise RuntimeError(f"{label}/{case}: expected {(expected.stdout, expected.stderr)!r}, "
                                    f"got {(actual.stdout, program_err)!r}")

@@ -194,7 +194,11 @@
   (def fallback (global/analyze [graph]))
   (os/setenv switch "1")
   (def analysis (global/analyze [graph]))
-  (assert (= fallback (dissoc analysis :indexed)))
+  # Fresh solutions allocate separate :refusals arrays. Compare their
+  # contents and also require identical immutable storage plans.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (assert (deep= fallback (dissoc analysis :indexed)))
+  (assert (= (fallback :storage) (analysis :storage)))
   (assert (get-in analysis [:indexed :ok]))
   (assert (= ((checked graph) :sites) (get-in analysis [:indexed :bodies [0]])))
   (assert (get-in analysis [:storage :signatures [0] :opaque?])))
