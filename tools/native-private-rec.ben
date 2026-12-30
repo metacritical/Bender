@@ -151,7 +151,6 @@
         (not= (op-at code 1) 'calli) nil
         (not= (i1 2) 0) nil
         (not= (i1 3) 0) nil
-        (not= (i1 3) 0) nil
         (not= (op-at code 2) 'jmpno) nil
         (not= (i2 1) (i1 1)) nil
         (not= (+ 2 (i2 2)) 11) nil

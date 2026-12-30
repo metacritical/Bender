@@ -1,0 +1,124 @@
+# The private C loops reserve polls up front and may access unboxed arrays
+# without an index check. Establish a finite trip count from bytecode before
+# the caller commits to that representation. Reject unfamiliar control flow.
+# AI-authored by OpenAI GPT-6.3 Astra.
+
+(defn- is-step? [row idx]
+  (and (= 'addim (row :op)) (deep= (row :args) [idx idx 1])))
+
+(defn counted?
+  "Prove that every path to the numeric loop latch takes its unit step.
+   The body may break early; forward branches must stay out of the header."
+  [rows header test latch idx]
+  (and (> header 0) (> latch (+ test 2))
+       (= 'jmp ((rows latch) :op))
+       (is-step? (rows (- latch 1)) idx)
+       (> (+ test 1 (((rows (+ test 1)) :args) 1)) latch)
+       (do
+         (var ok true)
+         (var pc 0)
+         (while (and ok (< pc (length rows)))
+           (def row (rows pc))
+           (def op (row :op))
+           (when (and (< pc latch) (has-value? '[jmp jmpif jmpno] op))
+             (def target (+ pc (last (row :args))))
+             (when (or (< pc test) (<= target pc) (= target latch))
+               (set ok false)))
+           (++ pc))
+         ok)))
+
+(defn numeric-inputs?
+  "Check the fixed point at each use, including branches and arithmetic
+   after a merge. C numeric and boolean registers have different storage."
+  [rows before]
+  (var ok true)
+  (var pc 0)
+  (while (and ok (< pc (length rows)))
+    (def row (rows pc))
+    (def op (row :op))
+    (def state (before pc))
+    (when (and state (not (has-value? '[movf movn] op)))
+      (def expected (if (has-value? '[jmpif jmpno] op) :bool :num))
+      (var i 0)
+      (while (< i (length (row :uses)))
+        (unless (= (state ((row :uses) i)) expected) (set ok false))
+        (++ i)))
+    (++ pc))
+  ok)
+
+(defn array-polls
+  "Validate structured, possibly nested counted loops. Return an upper
+   bound including every callable read, math call and backward jump.
+   Accesses use only a live induction slot or a copy made in its body."
+  [rows loops calls argc]
+  (var ok true)
+  (var polls 1)
+  (var weight 1)
+  (def stack @[])
+  (def active @{})
+  (def copies @{})
+  (var pc 0)
+  (while (and ok (< pc (length rows)))
+    (def row (rows pc))
+    (def op (row :op))
+    (def a (row :args))
+    (def dst (get (row :defs) 0))
+    (def loop-info (loops pc))
+    (def top (last stack))
+    (def latch (if top (top 2)))
+    (when dst
+      (put copies dst nil)
+      (when (or (< dst argc)
+                (and (active dst) (not (and top (= pc (- latch 1)) (= dst (top 0))))))
+        (set ok false)))
+    (cond
+      loop-info
+      (do
+        (def [index limit end] loop-info)
+        (def bound (a 2))
+        (def init (get rows (- pc 2)))
+        (def load (get rows (- pc 1)))
+        (if (and (>= pc 2) (> end (+ pc 2)) (< end (length rows))
+                 (or (nil? top) (< end (- latch 1)))
+                 (not= index bound) (not= index dst) (not= bound dst)
+                 (= 'ldi (load :op)) (deep= (load :args) [bound limit])
+                 (= index (get (init :defs) 0))
+                 (or (and (= 'ldi (init :op)) (<= 0 ((init :args) 1) 64))
+                     (and (= 'addim (init :op)) (= true (active ((init :args) 1)))
+                          (<= 0 ((init :args) 2) 16)))
+                 (= 'jmpno ((rows (+ pc 1)) :op))
+                 (= dst (((rows (+ pc 1)) :args) 0))
+                 (is-step? (rows (- end 1)) index)
+                 (= 'jmp ((rows end) :op)) (= pc (+ end (((rows end) :args) 0))))
+          (do
+            (array/push stack [index limit end bound])
+            (put active index true)
+            (put active bound :limit)
+            (set weight (* weight limit)))
+          (set ok false)))
+      (= op 'jmpno) (unless (loops (- pc 1)) (set ok false))
+      (= op 'jmp)
+      (if (= pc latch)
+        (do
+          (+= polls weight)
+          (set weight (/ weight (top 1)))
+          (put active (top 0) nil)
+          (put active (top 3) nil)
+          (array/pop stack)
+          (table/clear copies))
+        (set ok false))
+      (= op 'ret) (unless (and (empty? stack) (= pc (- (length rows) 1))) (set ok false))
+      (has-value? '[movn movf] op)
+      (when (= true (active ((row :uses) 0))) (put copies dst true))
+      (or (= op 'put) (= op 'call1))
+      (do
+        (when (= op 'call1) (+= polls weight))
+        (unless (= :math (get (calls pc) 0))
+          (def key (if (= op 'put) (a 1) (a 2)))
+          (def arr (if (= op 'put) (a 0) (a 1)))
+          (unless (and (< arr argc) (or (= true (active key)) (copies key)))
+            (set ok false))))
+      (has-value? '[jmpif lt lte gt gte eq neq ltim gtim eqim neqim] op)
+      (set ok false))
+    (++ pc))
+  (if (and ok (empty? stack) (<= polls 65536)) polls))

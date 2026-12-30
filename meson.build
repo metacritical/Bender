@@ -950,6 +950,7 @@ install_data(
   'tools/native-loop-strip-call-emit.ben',
   'tools/native-loop-strip-private.ben',
   'tools/native-loop-strip-private-emit.ben',
+  'tools/native-private-bounds.ben',
   'tools/native-loop-strip-nest.ben',
   'tools/native-loop-strip-bounds.ben',
   'tools/native-loop-strip-recv.ben',

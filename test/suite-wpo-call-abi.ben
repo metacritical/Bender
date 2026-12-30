@@ -88,7 +88,34 @@
   (assert (nil? (priv-i32/prepare 2 (defs 2) defs @{2 @{20 1}} @[1 2]))
           (string "reject changed private instruction " id ":" pc)))
 
-# 3. End-to-end --production build, emitted code markers, and fallback parity.
+# 3. The immediate-bound idiom and private array guards apply independently
+# of names or any particular math expression. AI-authored by OpenAI GPT-6.3 Astra.
+(defn literal-sum [x]
+  (var i 0) (var result x)
+  (while (< i 17) (+= result 2) (++ i))
+  result)
+(defn conditional-step [x]
+  (var i 0)
+  (while (< i 17) (when (< i x) (++ i)))
+  i)
+(defn double-each [a]
+  (for i 0 4 (put a i (* 2 (a i))))
+  a)
+(defn step-before-access [a]
+  (var i 0)
+  (def n 4)
+  (while (< i n) (++ i) (put a i 0))
+  a)
+(defn plan-array [f]
+  (priv-strip/analyze-array-loop-fn {:d (disasm f) :cid 1} [:arr] nil))
+(assert (= 19 (get (priv-strip/analyze-loop-fn {:d (disasm literal-sum)} [:num]) :maxp))
+        "literal trip count determines the poll budget")
+(assert (nil? (priv-strip/analyze-loop-fn {:d (disasm conditional-step)} [:num]))
+        "a branch may not skip the counter increment")
+(assert (= 10 (get (plan-array double-each) :maxp)) "budget reads and backedges")
+(assert (nil? (plan-array step-before-access)) "a changed counter invalidates the bound")
+
+# 4. End-to-end --production build, emitted code markers, and fallback parity.
 (def bender-exe (cond (os/stat "./build/bender") "./build/bender"
                       (os/stat "build/bender") "build/bender"
                       nil))
@@ -115,6 +142,15 @@
   (def src (string dir "/app.ben"))
   (def exe (string dir "/app"))
   (spit src ```
+    (defn literal-sum [x]
+      (var i 0) (var result x)
+      (while (< i 17) (+= result 2) (++ i))
+      result)
+    (defn series [n]
+      (var total 0)
+      (for i 0 n (+= total (literal-sum i)))
+      total)
+    (print "series=" (series 10))
     (def MAX-ITER 50)
     (defn m-iter
       {:hint {:params [:double :double] :returns :long}}
@@ -288,6 +324,7 @@
   (assert (not (string/find "nxir_exec_" native-c)) "exclude fixed permutation code from production")
   (assert (string/find "nxls_pkern_" native-c) "expected nxls_pkern_ in native.c")
   (assert (string/find "nxls_pfn_" native-c) "expected nxls_pfn_ in native.c")
+  (assert (string/find ", 0.0, &nxls_lp_)" native-c) "literal loop needs no closure bound")
   (assert (string/find "nxls_parr_" native-c) "expected nxls_parr_ in native.c")
   (def [nrc nout nerr] (run-capture [exe] @{"BENDER_NATIVE_FORCE_DEOPT" "0"}))
   (def [drc dout derr] (run-capture [exe] @{"BENDER_NATIVE_FORCE_DEOPT" "1"}))
@@ -295,6 +332,7 @@
   (assert (= nrc 0) (string "native run failed: " nerr))
   (assert (= drc 0) (string "deopt run failed: " derr))
   (assert (= vrc 0) (string "vm run failed: " verr))
+  (assert (string/find "series=385\n" nout) "literal loop result")
   (assert (and (string/find "t-empty=false\n" nout) (string/find "w-empty=false\n" nout)
                (string/find "w-leaves=7\n" nout))
           "empty nodes must raise; present false and nil children terminate the fold")
@@ -324,6 +362,8 @@
   (each cmd [[bender-exe "--no-jit" shifted "7"] [alt "7"]]
     (def [rc result err] (run-capture cmd))
     (assert (and (= rc 0) (= result "235\nPfannkuchen(7) = 16\n"))
-            (string "shifted checksum: " result err))))
+            (string "shifted checksum: " result err)))
+  (def [frc fresult ferr] (run-capture [alt "7"] @{"BENDER_NATIVE_FORCE_DEOPT" "1"}))
+  (assert (and (= frc 0) (= fresult "235\nPfannkuchen(7) = 16\n")) (string "forced recovery " ferr)))
 
 (end-suite)
