@@ -2,6 +2,7 @@
 
 The binary64 result-region panel is AI-authored by OpenAI GPT-6.2 Sol Fast.
 The signed full-overwrite panel is AI-authored by OpenAI GPT-6.2 Sol Fast.
+The signed induction-bounds panel is AI-authored by OpenAI GPT-6.2 Sol Fast.
 """
 
 import argparse
@@ -38,11 +39,16 @@ REGIONS_F64 = "result-regions-f64"
 REGION_F64_SCHEMA = "array-write-fannkuch-result-regions-f64-v1"
 REGION_ARMS = {REGIONS: "i32", REGIONS_F64: "regions"}
 FULL_WRITE = "full-write"
-LOAD_PANELS = (*REGION_ARMS, FULL_WRITE)
 FULL_WRITE_SCHEMA = "array-write-fannkuch-full-write-v1"
 FULL_WRITE_MARKER = b"/* WPO i32 full overwrite */"
 FULL_WRITE_SWITCH = "BENDER_WPO_I32_FULL_WRITE"
-WRITE_ARMS = ("on", "i32", "regions", FULL_WRITE)
+I32_BOUNDS = "i32-bounds"
+I32_BOUNDS_SCHEMA = "array-write-fannkuch-i32-bounds-v1"
+I32_BOUNDS_MARKER = b"/* WPO i32 induction bounds */"
+I32_BOUNDS_SWITCH = "BENDER_WPO_I32_BOUNDS"
+FULL_WRITE_PANELS = {FULL_WRITE: (FULL_WRITE,), I32_BOUNDS: ("on", I32_BOUNDS)}
+LOAD_PANELS = (*REGION_ARMS, *FULL_WRITE_PANELS)
+WRITE_ARMS = ("on", "i32", "regions", FULL_WRITE, I32_BOUNDS)
 REGION_MARKER = b"/* WPO typed result region */"
 REGION_SWITCH = "BENDER_WPO_RESULT_REGIONS"
 REGION_ROW = re.compile(rb"wpo-unboxed result=([1-9][0-9]{0,6}) recovered=(0|[1-9][0-9]{0,6})\n")
@@ -69,6 +75,7 @@ ARM_LABELS = dict(zip(ARMS, ("native", "wpo", "wpo+write", "c")))
 I32_ARMS = ("off", "on", "i32", "c")
 F64_ARMS = ("off", "on", "regions", "c")
 FULL_WRITE_ARMS = ("off", "on", FULL_WRITE, "c")
+I32_BOUNDS_ARMS = ("off", "on", I32_BOUNDS, "c")
 I32_LABELS = {**ARM_LABELS, "i32": "wpo+write+i32"}
 SHARED_LABELS = {**I32_LABELS, "on": "wpo+shared", "i32": "wpo+shared+i32"}
 I32_SUMMARY = {"probe_length_hits": "length_hits", "probe_i32_hits": "i32_commits"}
@@ -87,9 +94,9 @@ CANONICAL = {
 
 
 def capture_schema(i32, shared):
-    if shared == FULL_WRITE:
+    if shared in FULL_WRITE_PANELS:
         require(i32, "full overwrite requires signed helpers")
-        return FULL_WRITE_SCHEMA
+        return I32_BOUNDS_SCHEMA if shared == I32_BOUNDS else FULL_WRITE_SCHEMA
     if shared == REGIONS_F64:
         return REGION_F64_SCHEMA
     if shared == REGIONS:
@@ -99,7 +106,8 @@ def capture_schema(i32, shared):
 
 
 def capture_layout(i32, shared):
-    arms = {REGIONS_F64: F64_ARMS, FULL_WRITE: FULL_WRITE_ARMS}.get(shared, I32_ARMS if i32 else ARMS)
+    arms = {REGIONS_F64: F64_ARMS, FULL_WRITE: FULL_WRITE_ARMS, I32_BOUNDS: I32_BOUNDS_ARMS}.get(
+        shared, I32_ARMS if i32 else ARMS)
     return arms, tuple(f"{arm}-probe" for arm in arms if arm not in ("native", "c"))
 
 
@@ -110,8 +118,8 @@ def tracks_i32(i32, shared):
 
 
 def signed_helper(arm, shared):
-    if shared == FULL_WRITE:
-        return arm in ("on", FULL_WRITE)
+    if shared in FULL_WRITE_PANELS:
+        return arm == "on" or arm in FULL_WRITE_PANELS[shared]
     return shared != REGIONS_F64 and (arm == "i32" or (shared == REGIONS and arm == "on"))
 
 
@@ -122,6 +130,8 @@ def comparison_labels(shared):
         return "signed", "regions"
     if shared == FULL_WRITE:
         return "signed", "full_write"
+    if shared == I32_BOUNDS:
+        return "full_write", "i32_bounds"
     return ("shared" if shared else "write"), "i32"
 
 
@@ -137,8 +147,10 @@ def build_settings(arm, shared=False):
         settings[I32_SWITCH] = "1"
     if mode == REGION_ARMS.get(shared):
         settings[REGION_SWITCH] = "1"
-    if shared == FULL_WRITE and mode == FULL_WRITE:
+    if mode in FULL_WRITE_PANELS.get(shared, ()):
         settings[FULL_WRITE_SWITCH] = "1"
+    if shared == I32_BOUNDS and mode == I32_BOUNDS:
+        settings[I32_BOUNDS_SWITCH] = "1"
     return settings
 
 
@@ -243,6 +255,7 @@ def check_write_edges(arm, source, text):
 
 def inspect_builds(read, files, builds, i32, shared=False):
     sites, i32_sites, shared_sites, full_write_sites = {}, {}, {}, {}
+    i32_bounds_sites = {}
     records_i32 = tracks_i32(i32, shared)
     for arm in builds:
         text = read(f"{arm}.disassembly")
@@ -278,10 +291,14 @@ def inspect_builds(read, files, builds, i32, shared=False):
             else:
                 require(REGION_MARKER not in source, f"{arm}: unexpected result region")
             count = source.count(FULL_WRITE_MARKER)
-            expected_full_write = int(shared == FULL_WRITE and mode == FULL_WRITE)
+            expected_full_write = int(mode in FULL_WRITE_PANELS.get(shared, ()))
             require(count == expected_full_write,
                     f"{arm}: i32 full overwrite marker count must be {expected_full_write}, found {count}")
             full_write_sites[arm] = count
+            count = source.count(I32_BOUNDS_MARKER)
+            require(bool(count) == (shared == I32_BOUNDS and mode == I32_BOUNDS),
+                    f"{arm}: unexpected i32 induction bounds marker count ({count})")
+            i32_bounds_sites[arm] = count
             if sites[arm]:
                 check_write_edges(arm, source, text)
     # The negative probe can be byte-identical to the corresponding timed build.
@@ -299,8 +316,10 @@ def inspect_builds(read, files, builds, i32, shared=False):
         require(sites["on"] == sites[arms[2]],
                 "shared arms must emit the same number of write sites")
         evidence["shared_sites"] = shared_sites
-    if shared == FULL_WRITE:
+    if shared in FULL_WRITE_PANELS:
         evidence["full_write_sites"] = full_write_sites
+    if shared == I32_BOUNDS:
+        evidence["i32_bounds_sites"] = i32_bounds_sites
     return evidence
 
 
@@ -402,8 +421,10 @@ def verify_report(directory, report, i32=False, shared=False):
         keys += ("i32_sites", *I32_SUMMARY)
     if shared:
         keys += ("shared_sites",)
-    if shared == FULL_WRITE:
+    if shared in FULL_WRITE_PANELS:
         keys += ("full_write_sites",)
+    if shared == I32_BOUNDS:
+        keys += ("i32_bounds_sites",)
     if shared in REGION_ARMS:
         keys += ("result_entries", "result_recoveries")
     if shared in LOAD_PANELS:
@@ -598,9 +619,10 @@ def measure(out, i32=False, shared=False):
 def export_csv(report, destination):
     schema = report["schema"]
     shared = {
-        REGION_SCHEMA: REGIONS, REGION_F64_SCHEMA: REGIONS_F64, FULL_WRITE_SCHEMA: FULL_WRITE, SHARED_SCHEMA: True,
+        REGION_SCHEMA: REGIONS, REGION_F64_SCHEMA: REGIONS_F64, FULL_WRITE_SCHEMA: FULL_WRITE,
+        I32_BOUNDS_SCHEMA: I32_BOUNDS, SHARED_SCHEMA: True,
     }.get(schema, False)
-    i32 = schema in (I32_SCHEMA, SHARED_SCHEMA, REGION_SCHEMA, FULL_WRITE_SCHEMA)
+    i32 = schema in (I32_SCHEMA, SHARED_SCHEMA, REGION_SCHEMA, FULL_WRITE_SCHEMA, I32_BOUNDS_SCHEMA)
     records_i32 = tracks_i32(i32, shared)
     arms, _ = capture_layout(i32, shared)
     labels = SHARED_LABELS if shared else I32_LABELS if i32 else ARM_LABELS
@@ -612,6 +634,8 @@ def export_csv(report, destination):
         labels = {**labels, "on": "wpo+shared+f64", "regions": "wpo+shared+f64+regions"}
     elif shared == FULL_WRITE:
         labels = {**labels, "on": "wpo+shared+i32", FULL_WRITE: "wpo+shared+i32+full-write"}
+    elif shared == I32_BOUNDS:
+        labels = {**labels, "on": "wpo+shared+i32+full-write", I32_BOUNDS: "wpo+shared+i32+full-write+bounds"}
     with destination.open("x", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         columns = ("revision", "platform", "block", "position", "n", "arm", "elapsed_ms",
@@ -621,10 +645,14 @@ def export_csv(report, destination):
                          f"{candidate}_wins_vs_wpo", f"{candidate}_wins_vs_{baseline}")
         if shared:
             columns += ("shared_sites",)
-        if shared == FULL_WRITE:
-            columns += ("full_write_sites", "load_before_1m", "load_after_1m")
+        if shared in FULL_WRITE_PANELS:
+            columns += ("full_write_sites",)
+        if shared == I32_BOUNDS:
+            columns += ("i32_bounds_sites",)
         if shared in REGION_ARMS:
-            columns += ("result_entries", "result_recoveries", "load_before_1m", "load_after_1m")
+            columns += ("result_entries", "result_recoveries")
+        if shared in LOAD_PANELS:
+            columns += ("load_before_1m", "load_after_1m")
         writer.writerow(columns)
         for block, runs in enumerate(report["blocks"], 1):
             for index, run in enumerate(runs):
@@ -643,11 +671,15 @@ def export_csv(report, destination):
                              wins[f"{candidate}_vs_{baseline}"] if arm == candidate_arm else None)
                 if shared:
                     row += (report["shared_sites"].get(arm, 0),)
-                if shared == FULL_WRITE:
-                    row += (report["full_write_sites"].get(arm, 0), *report["loads"][block - 1])
+                if shared in FULL_WRITE_PANELS:
+                    row += (report["full_write_sites"].get(arm, 0),)
+                if shared == I32_BOUNDS:
+                    row += (report["i32_bounds_sites"].get(arm, 0),)
                 if shared in REGION_ARMS:
                     row += (report["result_entries"].get(probe_arm, {}).get(n),
-                            report["result_recoveries"].get(probe_arm, {}).get(n), *report["loads"][block - 1])
+                            report["result_recoveries"].get(probe_arm, {}).get(n))
+                if shared in LOAD_PANELS:
+                    row += tuple(report["loads"][block - 1])
                 writer.writerow(row)
 
 
@@ -667,9 +699,13 @@ def main(argv=None):
                             help="compare WPO, shared binary64, shared binary64 with result regions, and C")
     comparison.add_argument("--full-write", action="store_true",
                             help="compare WPO, shared signed, shared signed with i32 full overwrite, and C")
+    comparison.add_argument("--i32-bounds", action="store_true",
+                            help="compare WPO, i32 full overwrite, full overwrite with induction bounds, and C")
     parser.add_argument("--csv", type=Path, help="export verified samples to a new CSV")
     args = parser.parse_args(argv)
-    if args.full_write:
+    if args.i32_bounds:
+        args.i32, args.shared = True, I32_BOUNDS
+    elif args.full_write:
         args.i32, args.shared = True, FULL_WRITE
     elif args.regions:
         args.i32, args.shared = True, REGIONS

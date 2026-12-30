@@ -2,6 +2,7 @@
 
 The binary64 result-region cases are AI-authored by OpenAI GPT-6.2 Sol Fast.
 The signed full-overwrite cases are AI-authored by OpenAI GPT-6.2 Sol Fast.
+The signed induction-bounds cases are AI-authored by OpenAI GPT-6.2 Sol Fast.
 """
 
 from collections import Counter
@@ -52,12 +53,16 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(env["BENDER_NUM_THREADS"], "1")
         self.assertNotIn("BENDER_NATIVE_LOOP_STRIP", env)
         self.assertNotIn("BENDER_WPO_ARRAY_TRANSFER", env)
+        self.assertNotIn("BENDER_WPO_LOOP_NUMBERS", env)
         self.assertNotIn("CCC_OVERRIDE_OPTIONS", env)
-        write_arms = ("on", "i32", "regions", "full-write")
+        write_arms = ("on", "i32", "regions", "full-write", "i32-bounds")
         signed_arms = {
             bench.REGIONS: ("on", "i32"),
             bench.FULL_WRITE: ("on", "full-write"),
+            bench.I32_BOUNDS: ("on", "i32-bounds"),
         }.get(self.shared, ("i32",))
+        full_write_arms = {bench.FULL_WRITE: ("full-write",), bench.I32_BOUNDS: ("on", "i32-bounds")}.get(
+            self.shared, ())
 
         def succeeded(stdout=b"", stderr=b""):
             return subprocess.CompletedProcess(argv, 0, stdout, stderr)
@@ -82,6 +87,7 @@ class EvidenceTest(unittest.TestCase):
             self.assertNotIn(bench.SHARED_SWITCH, env)
             self.assertNotIn(bench.REGION_SWITCH, env)
             self.assertNotIn(bench.FULL_WRITE_SWITCH, env)
+            self.assertNotIn(bench.I32_BOUNDS_SWITCH, env)
             stderr = b"native_init: registered 1 wrappers\n" if arm != "c" else b""
             if arm.endswith("-probe"):
                 stderr += b"wpo-unboxed boxed=0 strip=0\n"
@@ -95,7 +101,8 @@ class EvidenceTest(unittest.TestCase):
                             (arm == "regions-probe" and self.shared == bench.REGIONS_F64)):
                         stderr += f"wpo-unboxed result={hits} recovered=0\n".encode()
             elif self.i32 or self.shared == bench.REGIONS_F64:
-                for _ in range({"off": 2, "on": 0, "i32": 1, "regions": 1, "full-write": 1, "c": 0}[arm]):
+                delays = {"off": 2, "on": 0, "i32": 1, "regions": 1, "full-write": 1, "i32-bounds": 1, "c": 0}
+                for _ in range(delays[arm]):
                     next(self.ticks)
             return succeeded(GAMES[n], stderr)
 
@@ -110,8 +117,10 @@ class EvidenceTest(unittest.TestCase):
         region = (self.shared == bench.REGIONS and arm == "i32") or (
             self.shared == bench.REGIONS_F64 and arm == "regions")
         self.assertEqual(env.get(bench.REGION_SWITCH), "1" if region else None)
-        full_write = self.shared == bench.FULL_WRITE and arm == "full-write"
+        full_write = arm in full_write_arms
         self.assertEqual(env.get(bench.FULL_WRITE_SWITCH), "1" if full_write else None)
+        bounds = self.shared == bench.I32_BOUNDS and arm == "i32-bounds"
+        self.assertEqual(env.get(bench.I32_BOUNDS_SWITCH), "1" if bounds else None)
         if arm.endswith("-probe"):
             self.assertEqual(argv[0], CC)
             self.assertIn(str(ORIGINAL_OUT / f"{mode}.c"), argv)
@@ -137,7 +146,11 @@ class EvidenceTest(unittest.TestCase):
             (cwd / launcher).write_bytes(b"/* launcher */\n")
             raw = f"/* {mode} */\n".encode()
             if full_write:
+                raw += b"NX_WPO_UNBOXED_NOINLINE static int nx_wpo_unboxed_1(void) {\n"
                 raw += bench.FULL_WRITE_MARKER + b"\n"
+                if bounds:
+                    raw += b"  /* WPO i32 induction bounds */\n" * 2
+                raw += b"return 1;\n}\n"
             if active:
                 raw += b"static BenderNativeStep nx_2(void) {\n"
                 if self.shared:
@@ -160,9 +173,9 @@ class EvidenceTest(unittest.TestCase):
               patch.dict(os.environ, {**dict.fromkeys(bench.PREREQUISITES, "1"),
                                       "CC": "cc", bench.SWITCH: "1", bench.I32_SWITCH: "1",
                                       bench.SHARED_SWITCH: "1", bench.REGION_SWITCH: "1",
-                                      bench.FULL_WRITE_SWITCH: "1",
+                                      bench.FULL_WRITE_SWITCH: "1", bench.I32_BOUNDS_SWITCH: "1",
                                       "BENDER_NATIVE_LOOP_STRIP": "0", "BENDER_WPO_ARRAY_TRANSFER": "1",
-                                      "CCC_OVERRIDE_OPTIONS": "bad"}),
+                                      "BENDER_WPO_LOOP_NUMBERS": "1", "CCC_OVERRIDE_OPTIONS": "bad"}),
               patch.object(bench, "command_paths", return_value=(ORIGINAL_ROOT, ORIGINAL_OUT, CC, OBJDUMP)),
               patch.object(bench.platform, "platform", return_value="test platform"),
               patch.object(bench.time, "perf_counter_ns", side_effect=self.ticks),
@@ -554,6 +567,7 @@ class EvidenceTest(unittest.TestCase):
             raw = (self.out / name).read_bytes()
             for marker, error in (
                 (b"/* WPO i32 full overwrite */", "i32 full overwrite marker count"),
+                (bench.I32_BOUNDS_MARKER, "i32 induction bounds marker count"),
                 (bench.REGION_MARKER, "unexpected result region"),
             ):
                 with self.subTest(arm=arm, marker=marker):
@@ -610,6 +624,87 @@ class EvidenceTest(unittest.TestCase):
         for flag in ("--regions", "--regions-f64"):
             with self.subTest(flag=flag), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
                 bench.main(["--full-write", flag, "--verify", str(self.out)])
+            self.assertEqual(error.exception.code, 2)
+
+    def test_i32_bounds_balanced_capture_and_offline_csv(self):
+        self.produce(i32=True, shared=bench.I32_BOUNDS)
+        self.assertEqual(self.report["schema"], "array-write-fannkuch-i32-bounds-v1")
+        self.assertEqual(self.report["full_write_sites"],
+                         {"off": 0, "on": 1, "i32-bounds": 1, "off-probe": 0, "on-probe": 1, "i32-bounds-probe": 1})
+        self.assertEqual(self.report["i32_bounds_sites"],
+                         {"off": 0, "on": 0, "i32-bounds": 2, "off-probe": 0, "on-probe": 0, "i32-bounds-probe": 2})
+        self.assertEqual(self.launches[:6], [(n, f"{arm}-probe") for n in bench.SIZES
+                                             for arm in ("off", "on", "i32-bounds")])
+        for n in bench.SIZES:
+            self.assertEqual(self.report["median_ms"][str(n)], {"off": 3, "on": 1, "i32-bounds": 2, "c": 1})
+            self.assertEqual(self.report["wins"][str(n)],
+                             {"full_write_vs_wpo": 8, "i32_bounds_vs_wpo": 8, "i32_bounds_vs_full_write": 0})
+        moved = self.scratch / "relocated"
+        self.out.rename(moved)
+        with (patch.object(subprocess, "run", side_effect=AssertionError("verification must be offline")),
+              patch.object(subprocess, "check_output", side_effect=AssertionError("verification must be offline")),
+              redirect_stdout(io.StringIO())):
+            with self.assertRaisesRegex(ValueError, "results.json"):
+                bench.verify(moved, i32=True, shared=bench.FULL_WRITE)
+            bench.main(["--i32-bounds", "--verify", str(moved), "--csv", str(self.destination)])
+        with self.destination.open(newline="", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        labels = ("wpo", "wpo+shared+i32+full-write", "wpo+shared+i32+full-write+bounds", "c")
+        self.assertEqual(Counter((r["n"], r["position"], r["arm"]) for r in rows),
+                         {(str(n), str(position), arm): 2 for n in bench.SIZES for position in range(1, 5)
+                          for arm in labels})
+        for row in rows:
+            n, arm = int(row["n"]), row["arm"]
+            hits = str(math.factorial(n) - int(n == 10))
+            self.assertEqual(row["probe_i32_commits"], dict(zip(labels, ("0", hits, hits, "")))[arm])
+            self.assertEqual(row["full_write_sites"], "1" if arm in labels[1:3] else "0")
+            self.assertEqual(row["i32_bounds_sites"], "2" if arm == labels[2] else "0")
+            self.assertEqual((row["load_before_1m"], row["load_after_1m"]), ("1", "1"))
+            self.assertEqual(row["full_write_wins_vs_wpo"], "8" if arm == labels[1] else "")
+            self.assertEqual(row["i32_bounds_wins_vs_full_write"], "0" if arm == labels[2] else "")
+
+    def test_i32_bounds_requires_markers_in_the_selected_arms(self):
+        self.produce(i32=True, shared=bench.I32_BOUNDS)
+        for arm, marker, error in (
+            ("off", bench.I32_BOUNDS_MARKER, "i32 induction bounds marker count"),
+            ("on", bench.I32_BOUNDS_MARKER, "i32 induction bounds marker count"),
+            ("i32-bounds", bench.I32_BOUNDS_MARKER, "i32 induction bounds marker count"),
+            ("on", bench.FULL_WRITE_MARKER, "i32 full overwrite marker count"),
+            ("i32-bounds", bench.FULL_WRITE_MARKER, "i32 full overwrite marker count"),
+        ):
+            with self.subTest(arm=arm, marker=marker):
+                _, name = bench.generated_files(arm)
+                raw = (self.out / name).read_bytes()
+                self.rewrite(name, raw.replace(marker, b"") if marker in raw else raw + marker)
+                self.reject(error)
+                self.rewrite(name, raw)
+        self.report["i32_bounds_sites"]["i32-bounds-probe"] = 1
+        self.reject("i32_bounds_sites: generated site count disagrees")
+
+    def test_i32_bounds_receipts_require_only_the_bounds_switch_difference(self):
+        self.produce(i32=True, shared=bench.I32_BOUNDS)
+        builds = self.report["builds"]
+        candidate = builds["i32-bounds"]["settings"]
+        control = builds["on"]["settings"]
+        self.assertEqual(candidate["BENDER_WPO_I32_BOUNDS"], "1")
+        self.assertEqual(
+            {key: value for key, value in candidate.items()
+             if key not in ("PAIR_COUNT_CC_TRACE", bench.I32_BOUNDS_SWITCH)},
+            {key: value for key, value in control.items() if key != "PAIR_COUNT_CC_TRACE"})
+        del candidate[bench.I32_BOUNDS_SWITCH]
+        self.reject("unexpected build command")
+        candidate[bench.I32_BOUNDS_SWITCH] = "1"
+        for arm in ("off", "on", "i32-bounds-probe", "c"):
+            with self.subTest(arm=arm):
+                settings = builds[arm]["settings"]
+                settings[bench.I32_BOUNDS_SWITCH] = "1"
+                self.reject("unexpected build command")
+                del settings[bench.I32_BOUNDS_SWITCH]
+
+    def test_i32_bounds_excludes_other_comparison_flags(self):
+        for flag in ("--full-write", "--regions", "--regions-f64"):
+            with self.subTest(flag=flag), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                bench.main(["--i32-bounds", flag, "--verify", str(self.out)])
             self.assertEqual(error.exception.code, 2)
 
     def test_i32_receipts_and_summary_must_match_retained_evidence(self):
