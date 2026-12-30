@@ -1,8 +1,7 @@
 # Bender: direction and design principles
 
-This document records decisions the user (Bender's author) made in discussion on 2026-12-05. The
-user directed them; this record was AI-authored. Consult it before designing or changing Bender;
-it is the reference for what we build and why. Update it when a decision changes, and say why.
+Pankaj Doharey sets Bender's design goals. This AI-authored guide describes
+how those goals shape the language, compiler and runtime.
 
 ## 1. Vision and positioning
 
@@ -19,17 +18,14 @@ These goals guide Bender’s design. The [benchmarks](benchmarks.md) report
 performance on specific workloads, and the [architecture guide](architecture.md)
 describes what the compiler verifies today.
 
-- **What Bender is for.** Bender is a **general-purpose language for machine-learning research that
-  can also write its own ML kernels**: one language from research to production. Today's usual path
-  is research in Python, production rewritten in C++. Bender should make that rewrite unnecessary.
-- **Not a kernel DSL.** Bender is not a kernel DSL like Mojo or Triton, which target GPU kernels
-  with Python-like syntax. It is a whole language, which can eventually also emit its own device
-  kernels (MSL, CUDA).
-- **Small and dynamic.** Bender is a Lisp-like language targeting small binaries
-  and few external dependencies. Binary size varies by target and build features.
-- **Learnable in about 20 minutes.** Julia is dynamic and fast too, but it carries a large
-  conceptual load (type system, multiple-dispatch rules, type stability, compile latency). Bender
-  keeps very few constructs. That simplicity is a core advantage and must be protected.
+- **General purpose.** Keep scripts, applications, ML experiments and
+  numerical kernels in the same language. The research goal is to take a
+  model from exploration to deployment without rewriting the hot path.
+- **Small and dynamic.** Favor a compact language with few dependencies.
+  Keep type declarations optional. Use library APIs to select devices.
+- **Readable behavior.** Keep established collection semantics. Use a
+  qualified name for a different contract, such as `clj/map` for a lazy
+  computation. Make a failing example easy to inspect and replay.
 - **Long-term goals:**
   - rewrite a foundational machine-learning course and a deep-learning course in Bender;
   - port **d2l.ai** (Dive into Deep Learning);
@@ -37,29 +33,26 @@ describes what the compiler verifies today.
 
 ## 2. Performance targets and how we report them
 
-- **Targets.** Beat or match **Julia now**, and **Rust later**. On the vendored JuliaLang
-  microbenchmarks (single thread), the geomean relative to C is ≈0.99 for Julia and ≈0.82 for
-  Rust.
-- **Reporting is honest and like-for-like:**
-  - same host, same thread count, warm start, alternating runs, receipts kept;
-  - rows doing different work from Julia are flagged as such;
-  - when multi-core or device paths exist, single-thread vs single-thread is reported separately
-    from multi-core vs multi-core and from each device.
-- **No benchmark-specific code.** A benchmark's Bender port may change only to mirror the Julia
-  source more faithfully.
-- **Performance pages.** Publish the results across languages: Julia, C, Rust, Zig, Go, SBCL,
-  LuaJIT, Java, JavaScript, Python, Swift and Fortran.
+- **Targets.** Aim for Rust-class performance. Use SBCL as a mainstream
+  Lisp reference, with separate default and declared builds. Include
+  Julia, C, Rust, Spinel, Go and other runtimes where the work matches.
+- **Reporting.** Compare the same inputs on one host. Check outputs before
+  timing, rotate launch order and publish raw results. Distinguish startup,
+  warm batches, parallel work and device transfers. Record host load and
+  differences between implementations. See [Benchmarks](benchmarks.md).
+- **Compiler selection.** Recognize reusable operations from semantics or
+  bytecode, independent of program names. A fixed implementation selected
+  by an exact instruction sequence needs a documented contract, negative
+  tests and a separate comparison. The [permutation experiment](architecture.md#how-bytecode-patterns-become-c)
+  remains opt-in. Keep reference ports faithful to the original workloads.
 
 ## 3. Core principles
 
-1. **Automatic, not flags.** The compiler and runtime decide, and features are on by default with
-   automatic policies. Fewer flags is better: every flag must be documented and understood, and
-   users should not need internals.
+1. **Automatic decisions.** The ordinary build should work without tuning.
+   Explain the choices in the [profile guide](compiler.md#run-a-script-or-build-an-executable).
    - Example: quantum preemption is *dormant* while a VM is uncontested and arms itself on
      contention, with no flag.
-   - Diagnostic knobs, if needed, stay internal and undocumented.
-   - Existing flags (137 `BENDER_*` env vars in a 2026-12-05 snapshot) are to be cleaned up; see
-     `docs/internals/flag-cleanup-initiation.md`.
+   - Keep experiments explicit and record all overrides used in a measurement.
 2. **Speed from the compiler, never from new syntax.**
    - Type hints are optional and never needed for correctness. Wrong or missing hints only cost
      speed, through guarded fallbacks.
@@ -67,7 +60,7 @@ describes what the compiler verifies today.
    - Devices, threads and precision are arguments with good defaults (`:auto`), not new concepts.
    - Optimizations stay invisible: tiered native code, loop strips, recursive executors,
      vectorization.
-3. **Exact semantics.** Compiled code is bit-exact with the VM: same IEEE results, no FMA, no
+3. **Exact semantics.** Compiled code must agree with the VM: same IEEE results, no FMA, no
    reassociation. The only exception is an explicitly declared library contract (for example
    `linalg`'s documented evaluation order, or an opt-in FMA scope).
 4. **Cross-platform.** macOS comes first, but everything must eventually build and run on **Linux
@@ -100,10 +93,9 @@ describes what the compiler verifies today.
   edge-case fuzzing, and an independent review of every change. Generated native code must
   preserve every safety check of the VM, or prove it redundant, and fall back to the VM on any
   failed guard.
-- **Static analysis serves the dynamic language invisibly.** Rust's borrow checker costs nothing at
-  run time; checking ownership at run time inside a VM would. Bender instead uses compile-time
-  proofs (bounds-check hoisting, alias analysis, type inference) to remove checks without any user
-  annotation.
+- **Static analysis serves the dynamic language.** Type inference, alias
+  analysis and induction bounds let the compiler avoid repeated checks.
+  The runtime checks facts that depend on live values.
 - **Position.** Application and research code should not need static types. Compilers, and
   AI-assisted tooling, should infer what performance needs. Optional hints remain available as
   documentation and as a speed aid, never required for correctness.
@@ -114,10 +106,10 @@ See [Tensors and machine learning](ml.md) for the current API and device
 coverage, and the [linear algebra design](internals/linalg-design.md) for
 the implementation.
 
-- **Written in Bender, not C.** Kernels are Bender code compiled AOT to C, and precompiled into
-  `libbender` so the interpreter is fast too.
+- **Kernel language.** Prefer Bender kernels compiled ahead of time and
+  shared between the interpreter and compiled applications.
   - The i→k→j GEMM order keeps each output's summation order, so vectorized code stays VM-exact.
-  - Only thin bridges are not Bender: GPU shaders, the ANE, the thread-pool primitive.
+  - Use native bridges for platform operations such as GPU submission.
 - **No external BLAS on the CPU path.** We build our own BLIS-style kernels: cache tiling, packing,
   register blocking, SIMD, multi-core.
 - **An N-dimensional tensor core from day one:** shape, strides, views and broadcasting, with
@@ -142,9 +134,10 @@ the implementation.
 
 ## 5. Compiler backend decisions
 
-- **Keep generating C.** Emitting Zig or Rust would not make Bender faster: clang, rustc and Zig
-  all optimize through LLVM.
-- **What helps instead:**
+- **Keep generating C.** The portable native backend can reuse the host
+  C toolchain. Target-specific JIT and machine-code paths require separate
+  qualification on each supported architecture.
+- **Optimization opportunities to measure:**
   - `restrict` where non-aliasing is proven;
   - `musttail`;
   - **LTO** across generated code and `libbender`, so runtime helpers inline;
@@ -160,13 +153,5 @@ the implementation.
 - **Generated native executors:** self-recursion, unboxed loop strips (with typed arrays and
   vectorized kernels), and guarded fallbacks to the VM everywhere.
 
-## 7. Related tools and side projects
-
-- **Logical worktrees** (`~/Development/git-inworktree`): database-backed worktrees so many AI
-  agents can work in parallel without physical copies. It is a separate project; see its
-  `DESIGN.md`, `IMPLEMENTATION.md` and `HANDOFF.md`.
-- **Learned optimizer (paused).** A local small-model proposer plus verifier, intended later as an
-  AOT pass with whole-program analysis. Notes are in `build/llm-opt-bench/RESUME.md` (local).
-- **Measurements this session showed:** the VM's own work is never the issue; overheads are
-  semantic (boxing, frames, preemption). We fix those in the compiler and runtime, not by changing
-  languages.
+Use [execution counters and matched timings](benchmark-performance.md) to
+identify costs before changing representation, dispatch or polling.

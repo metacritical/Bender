@@ -183,7 +183,7 @@ native code for these fixtures. Each process must match the output oracle.
 One warm-up precedes full rotations through every run position. SBCL and
 Chez run as scripts, so their whole-process times include source loading.
 
-The [28 December rerun at `02bae21bb`](../benchmarks.md#stage-1-recursion)
+The [28 December rerun at `02bae21bb`](../benchmark-archive.md#stage-1-recursion)
 retains [all 100 timed launches](../../bench/results/stage1-recursion-02bae21bb/results.json).
 The revised executor hashes again match WPO off for both programs.
 Keep the following earlier measurements separate.

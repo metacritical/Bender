@@ -52,7 +52,7 @@ The AI-authored `02bae21bb` change extends the unsigned magnitude check
 to ordinary, chained and loop-strip numeric returns. Check both helpers and
 callers: Clang can turn an exponent-mask comparison back into `ucomisd`.
 `make test-wpo-register-c REGISTER_ARCH='-arch x86_64'` checks raw MXCSR.
-The local macOS `make -j4 -k test` passed. The [recursion rerun](../benchmarks.md#stage-1-recursion)
+The local macOS `make -j4 -k test` passed. The [recursion rerun](../benchmark-archive.md#stage-1-recursion)
 used the published Stage 1 executable with the earlier and current planners.
 
 ### Stage 1 after `18c9415c6`: executed subsets
@@ -87,7 +87,7 @@ definitions can seed the existing guarded frame emitter. Each call
 checks the live descriptor and passes the actual closure. This path
 keeps tagged slots; it does not provide an unboxed recursive ABI.
 At `808124235` component selection requires `BENDER_WPO_MUTUAL=1` as
-well as the recursive pass, following the [timed regression](../benchmarks.md#stage-1-mutual-recursion).
+well as the recursive pass, following the [timed regression](../benchmark-archive.md#stage-1-mutual-recursion).
 The two-peer fixture recorded 205 and 197 internal calls with the probe
 enabled, and zero with forced fallback or continuations disabled.
 
@@ -1148,7 +1148,7 @@ prelude had shifted captured slots and caused three registration refusals.
 `build/bender test/suite-wpo-nest.ben` passed 51 assertions, including
 48 reads with entry-proven tags. `make test-callgraph-golden
 CALLGRAPH_GOLDEN_BASE=1ec6ada4d` matched 542 cases. The
-[N-body qualification](../benchmarks.md#stage-1-n-body-qualification)
+[N-body qualification](../benchmark-archive.md#stage-1-n-body-qualification)
 records the timing and alias checks. ARM64 `otool -tvV` showed one
 `fsqrt` and one `fdiv` in `_nxls_nx_3_2` in both timed binaries.
 These bounded paths leave general representation and call lowering open.
@@ -1163,7 +1163,7 @@ test-wpo-early-tier` required two native hits and passed on macOS ARM64.
 `make NATIVE_EXECUTORS=1 test-wpo-recursive` passed separately, including
 interrupts before and after replacing a virtual tail frame, collection
 with reconstructed frames, peer rebinding, and forced fallback. The
-[Takr comparison](../benchmarks.md#stage-1-mutual-recursion) records timing
+[Takr comparison](../benchmark-archive.md#stage-1-mutual-recursion) records timing
 and work separately. The experimental raw path still needs qualification
 on other recursive workloads before ordinary WPO enables it.
 
@@ -1442,7 +1442,7 @@ make NATIVE_EXECUTORS=1 test-wpo-physical-arm64 test-wpo-machine-c
 BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 build/bender --no-jit test/suite-wpo-lifetime-arguments.ben
 ```
 
-See [Stage 1 physical execution](../benchmarks.md#stage-1-physical-execution)
+See [Stage 1 physical execution](../benchmark-archive.md#stage-1-physical-execution)
 for timing methodology. These checks qualify supported paths and
 fallback; they do not establish a throughput change or alter phase status.
 

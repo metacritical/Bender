@@ -1,5 +1,10 @@
 # Bender Stage 1 handoff · 30 December 2026
 
+**Historical handoff.** Tasks, branches and qualification status below
+refer to December 30. The integrated implementation and subsequent
+fixes are documented in [architecture](../architecture.md), with a fresh
+[production comparison](../benchmarks.md) and [analysis](../benchmark-performance.md).
+
 AI-authored by OpenAI GPT-6.3 Astra. The user wants safe, managed
 C-class performance and parity **on each workload where Spinel leads**.
 Start in `Development/Projects/.bender-worktrees/unified` on
@@ -34,7 +39,7 @@ experimental policies below opt-in. Nothing from this round was published.
 ## Nine workloads: distance to Spinel
 
 [All 288 timed launches](../../bench/results/wpo-game-8062a53f6.csv) ·
-[build policy and inputs](../benchmarks.md#one-policy-across-nine-game-inputs) ·
+[build policy and inputs](../benchmark-archive.md#one-policy-across-nine-game-inputs) ·
 [runner and verifier](../../bench/wpo_game_progress.py) ·
 [historical comparison and source study](wpo-stage1-coverage.md#what-the-spinel-comparison-establishes).
 
@@ -80,7 +85,7 @@ Do not sum their gains or combine the fastest individual cells into a score.
 |---|---:|---|
 | Fannkuch 10 | 387.064 → **250 ms** | [Full overwrite](../../bench/results/wpo-full-write-61a70f58d.csv), [exact FP](../../bench/results/wpo-i32-exact-5bce92023.csv), [entry](../../bench/results/wpo-i32-entry-a29dcf921.csv) and [replicate](../../bench/results/wpo-i32-entry-fda3dbe4e.csv). Entry won 16/16 large pairs, 6/16 small. [Bounds](../../bench/results/wpo-i32-bounds-f9dd217f1.csv), [forwarding](../../bench/results/wpo-i32-forward-30c672d8a.csv) and [controls](../../bench/results/wpo-writer-controls-30c672d8a.csv) discourage more per-call checks. Try retaining validated state in the caller. |
 | N-body 5M | 686.547 → **400 ms** | [Bounds decoding](../../bench/results/wpo-range-decode-6649c8d50.csv), [math](../../bench/results/wpo-array-math-0346b4a6d.csv), [dense writers](../../bench/results/wpo-array-dense-07cc90499.csv), [caller results](../../bench/results/wpo-result-f64-07cc90499.csv). Dense staging still lost to WPO. Check actual execution of `advance` and `energy` before extending shared array lowering. |
-| K-nucleotide | 1,248.634 → **600 ms** | [Table hit](../../bench/results/wpo-table-hit-ca84c0633.csv) and [repeat](../../bench/results/wpo-table-hit-fad5b6233.csv): 1,250.070 ms on repeat, 13,717,516 committed updates. [Lookup, allocation and GC evidence](../benchmarks.md#guarded-updates-on-existing-string-keys). Preserve stored-key identity, both barriers, slice allocation debt, weak references and collection timing. |
+| K-nucleotide | 1,248.634 → **600 ms** | [Table hit](../../bench/results/wpo-table-hit-ca84c0633.csv) and [repeat](../../bench/results/wpo-table-hit-fad5b6233.csv): 1,250.070 ms on repeat, 13,717,516 committed updates. [Lookup, allocation and GC evidence](../benchmark-archive.md#guarded-updates-on-existing-string-keys). Preserve stored-key identity, both barriers, slice allocation debt, weak references and collection timing. |
 
 The application thresholds and parity are independent: archived Spinel
 is faster than the Fannkuch and K-nucleotide thresholds. [C-relative
@@ -90,12 +95,12 @@ Game 1.50→1.10×, startup 1.50→1.15×, matched Stalin 3.00→1.25×.
 
 | Other reference | What to retain |
 |---|---|
-| [28-workload Native/WPO/C panel](../../bench/results/wpo-panel-6a754c702.csv) · [interpretation](../benchmarks.md#serial-panel-at-6a754c702) | WPO/C 2.3592×. WPO reduced geometric mean time 2.34% vs Native: 19 faster, 8 slower, 1 tie. The original 35-row target still needs qualification. |
+| [28-workload Native/WPO/C panel](../../bench/results/wpo-panel-6a754c702.csv) · [interpretation](../benchmark-archive.md#serial-panel-at-6a754c702) | WPO/C 2.3592×. WPO reduced geometric mean time 2.34% vs Native: 19 faster, 8 slower, 1 tie. The original 35-row target still needs qualification. |
 | [Loop facts](../../bench/results/wpo-loop-numbers-05d795ddf.csv) · [raw strips](../../bench/results/wpo-loop-strips-2a0beccff.csv) · [SBCL/Chez controls](wpo-performance-handoff.md#required-references-sbcl-and-chez-scheme) | Matched smaller workloads include Native off/on, C, SBCL and Chez. N-body executed 87 million selected operations with no reliable gain. Existing raw strips already did much of the work. |
-| [Isolated spectral norm](../../bench/results/wpo-spectral-65cefcb0e.csv) · [linked analysis](../benchmarks.md#spectral-norm-with-only-the-decoder-changed) | 1,360.980 → 1,485.059 ms, +9.12%, 0/12. One fewer continuing instruction. Cause unproven. Keep `BENDER_WPO_RANGE_DECODE` off. |
+| [Isolated spectral norm](../../bench/results/wpo-spectral-65cefcb0e.csv) · [linked analysis](../benchmark-archive.md#spectral-norm-with-only-the-decoder-changed) | 1,360.980 → 1,485.059 ms, +9.12%, 0/12. One fewer continuing instruction. Cause unproven. Keep `BENDER_WPO_RANGE_DECODE` off. |
 | [Mandelbrot capture](../../bench/results/wpo-machine-captures-75b671174.csv) · [repeat](../../bench/results/wpo-machine-captures-fad5b6233.csv) · [ARM64 registers](../../bench/results/wpo-registers-8062a53f6.csv) | N=1,600 ARM64 714.070 → 606.406 → 577.033 ms with registers then fast instructions/deferred NaN checks. Ordinary WPO 252.321 ms. Frame arms disabled the faster helper. No valid edge-move timing yet. |
 | [Six modes](../../bench/results/wpo-modes-28ca40431.csv) · [mixed control](../../bench/results/wpo-mixed-28ca40431.csv) · [JIT copy](../../bench/results/wpo-copy-b7c337200.csv) · [SysV under Rosetta](../../bench/results/wpo-sysv-rosetta-55c5409df.csv) | Five of seven held-out applications had zero JIT entries. Score combined mode only with exercised WPO feedback and JIT in the same process. Rosetta lost 36/36; native x86-64 timing remains open. |
-| [Takr recursion](../benchmarks.md#stage-1-mutual-recursion) · [Spec](../../bench/results/wpo-spec-11436494b.csv) · [shared storage](../../bench/results/wpo-shared-array-5df0eb39c.csv) | Takr WPO/raw/C/SBCL/Chez: 1,482.12/559.95/60.93/212.59/225.68 ms. Follow the remaining boxed boundaries, guards and recovery exits. |
+| [Takr recursion](../benchmark-archive.md#stage-1-mutual-recursion) · [Spec](../../bench/results/wpo-spec-11436494b.csv) · [shared storage](../../bench/results/wpo-shared-array-5df0eb39c.csv) | Takr WPO/raw/C/SBCL/Chez: 1,482.12/559.95/60.93/212.59/225.68 ms. Follow the remaining boxed boundaries, guards and recovery exits. |
 
 ## Compiler references and where to apply them
 

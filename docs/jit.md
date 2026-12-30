@@ -24,7 +24,7 @@ keep the automatic JIT policy on supported hosts.
 
 The [register allocation guide](architecture.md#who-assigns-registers)
 distinguishes VM frame slots, direct machine registers and portable C
-locals. The [recursion timings](benchmarks.md#stage-1-recursion) use AOT
+locals. The [recursion timings](benchmark-archive.md#stage-1-recursion) use AOT
 with runtime JIT disabled.
 
 After a Bender function call or tail call sets up its real frame and passes the
@@ -138,7 +138,7 @@ With `BENDER_JIT_REPORT=1`, `direct-copy` counts only entries completing
 at least one store and the number of completed copies. The experiment
 is off by default. Use `--array-copy` with `bench-wpo-jit-modes` to enable
 it in each JIT arm and retain those counts in the CSV.
-The [held-out copy comparison](benchmarks.md#counted-array-copies-in-the-jit)
+The [held-out copy comparison](benchmark-archive.md#counted-array-copies-in-the-jit)
 recorded 362,849 JIT entries for Fannkuch 9 and zero copy entries for
 Mandelbrot and spectral norm. Static native WPO led on all three inputs.
 

@@ -1,9 +1,13 @@
 # Compiler and runtime architecture
 
-This AI-authored guide covers Stage 1 and the built-in core environment.
-Stage 1 is the default and recommended compiler. Stage 2 is experimental:
-it specializes part of the compiler itself. You can use all seven
-application WPO passes with Stage 1.
+Stage 1 is the default and recommended compiler. It can run bytecode,
+generate a standalone executable and apply whole-program optimization
+(WPO). [Stage 2](compiler.md#how-bender-compiles-part-of-its-own-optimizer)
+is experimental: it specializes part of the compiler itself.
+
+This AI-authored guide follows a function from source to the running
+program. For a first build, see [From Bender to C](compiler.md). For results
+with the individual compiler policies identified, see [Benchmarks](benchmarks.md).
 
 ## Where core names come from
 
@@ -63,6 +67,29 @@ vector layouts to the existing kind analysis and invariant integer intervals
 to the loop range analysis. Only the guarded executor sees these proposals.
 The public ABI, unguarded SSA facts and VM semantics stay unchanged.
 See [function contracts and replay](clj-spec.md#function-contracts-and-replay).
+
+## What a Spec establishes
+
+An executable specification has three distinct uses:
+
+1. **Validation.** `s/valid?` checks a value, and `s/explain-data` records
+   where it failed. A declaration with `s/fdef` registers a function
+   contract. It does not automatically intercept every call.
+2. **Testing.** `t/verify` generates inputs or replays a saved fixture. A
+   complete bounded check covers its stated finite domain. A sampled run
+   can miss values. [Cross-mode replay](clj-spec.md#compare-a-contract-across-vm-aot-and-wpo)
+   compares the same rows across VM, native AOT and WPO. It can catch a
+   compiler discrepancy even when the return type is correct.
+3. **Optimization.** The compiler can read selected literal vector kinds
+   and index ranges without executing a predicate. If a live vector has
+   another layout or the index is out of range, the specialization must
+   decline. A passing test, a profile and a declared `:pure` effect each
+   supply insufficient evidence to elide a guard.
+
+Ordinary Bender values live on a garbage-collected heap. Native code must
+keep live objects visible across collection and preserve write barriers.
+Passing raw pointers through the FFI or using explicit unsafe operations
+puts additional responsibilities on the caller.
 
 ## Two views of the program
 
@@ -168,14 +195,14 @@ at PC zero, while a resumable executor can continue after a nested call.
 For eligible definitions with multiple self-call sites, Stage 1 prefers
 the resumable path within the first 64 accepted recursive candidates.
 Definitions sharing a verified descriptor reuse that decision across
-the cutoff. The [Tak and Fibonacci measurements](benchmarks.md#stage-1-recursion)
+the cutoff. The [Tak and Fibonacci measurements](benchmark-archive.md#stage-1-recursion)
 show the effect. For mutually recursive groups of 2–128 candidates,
 the [component selector](../tools/wpo/recursive-components.ben) can
 select light frames when `BENDER_WPO_MUTUAL=1` accompanies `--wpo`.
 This stays experimental because the first timed comparison regressed.
 Each edge checks the live descriptor and passes
 the actual closure, so the callee keeps its own environment. The
-[Takr profile](benchmarks.md#stage-1-mutual-recursion) measures execution
+[Takr profile](benchmark-archive.md#stage-1-mutual-recursion) measures execution
 of this tagged calling convention.
 
 On ARM64, `BENDER_WPO_RAW_MUTUAL=1` with `--wpo` enables an experimental
@@ -197,8 +224,10 @@ this adapter. Training uses the child's own original VM branch PCs.
 
 ## What each WPO pass needs
 
-The switches below use the `BENDER_WPO_` prefix. Each pass can decline a
-candidate independently. This table describes examples of admitted work.
+The [build profile](../tools/wpo/build-profile.ben) requests ten families
+with `--wpo` or `--production`. These are independently controlled
+capabilities. An analysis can succeed without generating an executor.
+The switches below use the `BENDER_WPO_` prefix.
 
 | Suffix | Work the executor can avoid | Boundary |
 |---|---|---|
@@ -209,6 +238,9 @@ candidate independently. This table describes examples of admitted work.
 | `UNBOXED` | Boxing across calls and intervening arithmetic | Keep recovery values and check every call |
 | `RECURSIVE` | VM dispatch in supported self-recursion; mutual groups require `MUTUAL=1` too | Preserve live closures, return continuations and polling |
 | `SCALAR` | Construction of small local arrays or tuples | Preserve local writes and exclude observable identity and escape |
+| `SPEC` | Repeated vector kind and integer range checks | Use literal declarations as candidates; guard actual layouts, lengths and indices |
+| `GUARDED_CALLS` | Some boxed call boundaries in the storage plan | Infer argument and result representations, target identity, captures and effects; mark calls needing guards |
+| `CALL_ABI` | Repeated dispatch and boxing inside selected native loops and recursive calls | Match the actual instructions, guard live values and respect stack, GC and polling constraints |
 
 For `(get @[x y] i)`, a checked entry argument can select a field from
 fixed C storage. The current dynamic-read path handles one to four
@@ -217,9 +249,6 @@ a collection-free interval. Returning a selected object preserves its
 identity. Returning the array itself would expose the allocation.
 An in-bounds write through a local alias can update the same storage.
 Growth and stores of heap references still require the original array.
-The dynamic-read test recorded 12,067 managed allocations versus 12,581
-with the pass disabled or fallback forced. This measures allocation
-counts in one fixture; the elapsed-time comparison is separate.
 
 The AI-authored early semantic optimizer also replaces an immutable pair
 passed to a verified closed callee whose formal never observes it. The
@@ -229,6 +258,63 @@ checks the original push sequence, tuple constructors, call target and
 child bytecode before it can skip allocations. Its supported pairs
 contain incoming numbers whose hashing cannot change floating-point
 status. Any miss restarts the caller with its original arguments.
+
+## How bytecode patterns become C
+
+The [guarded-call analysis](../tools/wpo/early-guarded-calls.ben)
+classifies edges in a verified graph. The [private call implementation](../tools/native-loop-strip-private.ben)
+separately inspects the bytecode at an eligible call. The public calling
+convention still accepts ordinary Bender values. A private helper can
+take doubles or checked views of arrays after the caller validates them.
+Inspect the linked code or execution counters to establish what ran.
+
+For example, consider a helper called many times from an outer loop:
+
+```bender
+(defn literal-sum [x]
+  (var i 0)
+  (var result x)
+  (while (< i 17)
+    (+= result 2)
+    (++ i))
+  result)
+```
+
+The test can compile to a comparison with an immediate integer (`ltim`).
+For a positive limit up to 127 the compiler can read that limit directly.
+For a captured limit it checks the live number against 0 through 256.
+The [loop checks](../tools/native-private-bounds.ben) require a nonnegative
+initial counter, a unit step on each path back to the header and a
+consistent representation at each use. A branch that skips the increment
+invalidates the trip bound. The C emitter translates the body instructions;
+changing the addend changes the generated arithmetic.
+
+| Pattern | Admission and recovery |
+| --- | --- |
+| Numeric helper | Translate the selected arithmetic and branches. The AArch64 loop-strip path also checks the target, arguments and floating-point environment. |
+| Bounded array update | Prove structured loops with literal limits up to 64. Check numeric prefixes, distinct writable inputs and the poll budget before staging values. Publish completed writes on exit. |
+| Recursive array tree | Match construction or a two-child fold. A present false or nil first child is a leaf. An empty array must reach the VM's indexing error. |
+| Counted array copy | Separate `BENDER_WPO_ARRAY_TRANSFER=1` experiment. Check the induction, numeric values, storage overlap and capacity before copying up to 128 elements. |
+| Integer permutation | Separate `BENDER_WPO_I32_PERMUTATION=1` experiment with `CALL_ABI`. The compiler recognizes two specific instruction sequences and selects a prewritten C loop. |
+
+The [permutation recognizer](../tools/native-private-i32-region.ben)
+records opcodes and operands because its C template assumes the same
+initial values, reads, writes, branches and recovery point. It checks the
+helper binding and uses distinct arrays for sizes 1 through 15. A different
+initial checksum must take the ordinary path. The selector inspects
+bytecode and live values; it has no filename or test-runner check.
+[Measurements](benchmarks.md) isolate this template from production WPO.
+
+The [regression suite](../test/suite-wpo-call-abi.ben) changes operands,
+child indices, bounds and aliases. It compares ordinary execution with
+the interpreter and forced fallback. A generated symbol establishes
+emission only; the result comparisons check behavior on the tested cases.
+
+```sh
+make NATIVE_EXECUTORS=1 all build/bender.h
+BENDER_NO_PROFILE=1 build/bender --no-jit test/suite-wpo-guarded-calls.ben
+BENDER_NO_PROFILE=1 build/bender --no-jit test/suite-wpo-call-abi.ben
+```
 
 ## Who assigns registers?
 

@@ -1,5 +1,9 @@
 # Benchmarks Game ports: Python, Ruby, Lua
 
+These historical port checks used spectral norm at 2,000. The
+[integrated compiler comparison](../../../docs/benchmarks.md) uses 5,500
+and records its own runtime versions, optimized ports and output checks.
+
 AI-authored (agent-generated) single-threaded ports of five Benchmarks Game
 programs, translated from `bench/benchmarksgame/<name>.ben`. Same algorithm,
 loop structure, and floating-point operation order as the Bender reference.

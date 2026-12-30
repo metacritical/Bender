@@ -20,17 +20,17 @@ revisions and switches; their gains cannot be combined.
 
 | Application | Control → candidate | Reduction | Evidence and remaining gap |
 |---|---:|---:|---|
-| [Fannkuch 10](../benchmarks.md#complete-array-initialization) | 640.561 → 436.977 | 31.8% | At `61a70f58d`, the signed helper alone took 557.315 ms. Proving complete initialization saved a further 120.338 ms and won all eight blocks against each control. C took 177.354 ms. Target: 250 ms. |
-| [N-body 5 million](../benchmarks.md#decoding-integer-bounds) | 709.662 → 686.547 | 3.3% | At `6649c8d50`, integer bounds decoding won 11/12 pairs. Target: 400 ms. |
-| [K-nucleotide, FASTA 400,000](../benchmarks.md#guarded-updates-on-existing-string-keys) | 1,846.146 → 1,248.634 | 32.37% | At `ca84c0633`, guarded hits won all eight pairs against ordinary WPO and lookup reuse (1,800.876 ms). C took 215.256 ms. Target: 600 ms. |
-| [Takr](../benchmarks.md#stage-1-mutual-recursion) | 1,482.12 → 559.95 | 62.2% | At `c376c0929`, raw mutual calls still took 9.19 times C time. SBCL took 212.59 ms and Chez 225.68 ms. |
+| [Fannkuch 10](../benchmark-archive.md#complete-array-initialization) | 640.561 → 436.977 | 31.8% | At `61a70f58d`, the signed helper alone took 557.315 ms. Proving complete initialization saved a further 120.338 ms and won all eight blocks against each control. C took 177.354 ms. Target: 250 ms. |
+| [N-body 5 million](../benchmark-archive.md#decoding-integer-bounds) | 709.662 → 686.547 | 3.3% | At `6649c8d50`, integer bounds decoding won 11/12 pairs. Target: 400 ms. |
+| [K-nucleotide, FASTA 400,000](../benchmark-archive.md#guarded-updates-on-existing-string-keys) | 1,846.146 → 1,248.634 | 32.37% | At `ca84c0633`, guarded hits won all eight pairs against ordinary WPO and lookup reuse (1,800.876 ms). C took 215.256 ms. Target: 600 ms. |
+| [Takr](../benchmark-archive.md#stage-1-mutual-recursion) | 1,482.12 → 559.95 | 62.2% | At `c376c0929`, raw mutual calls still took 9.19 times C time. SBCL took 212.59 ms and Chez 225.68 ms. |
 
 The Fannkuch result repeated: the first run fell from 634.254 to
 436.337 ms. At size 7 the repeat took 10.124 ms versus 9.960 ms for
 signed storage alone and won just 3/8 blocks. A general selection policy
 needs evidence across sizes and unrelated programs.
 
-For a broader comparison, the [28-workload serial panel](../benchmarks.md#serial-panel-at-6a754c702)
+For a broader comparison, the [28-workload serial panel](../benchmark-archive.md#serial-panel-at-6a754c702)
 found a **2.34%** geometric-mean reduction with ordinary WPO versus
 Native. Nineteen medians fell, eight rose and one tied. WPO still took
 **2.36 times C time**. Load warnings affected both sides. The original
@@ -53,7 +53,7 @@ interface. The other 469 calls used generic dispatch. This makes a
 strong case for distinguishing what the compiler can prove about a
 normal result from what the callee may do before returning.
 
-[Separate probes](../benchmarks.md#guarded-arithmetic-inside-raw-loop-strips-at-2a0beccff)
+[Separate probes](../benchmark-archive.md#guarded-arithmetic-inside-raw-loop-strips-at-2a0beccff)
 at the timed input sizes counted 87 million guarded
 operations in N-body `advance` and 51.2 million across spectral norm
 `Au` and `Atu`. Ordinary WPO already used raw arithmetic. The two main
@@ -64,7 +64,7 @@ N-body 300,000 went from 54.120 to 54.762 ms (1/6 wins); spectral norm
 selected strip operations. There is no reliable win here. Forcing inline
 deoptimization still allowed some strip arithmetic to run.
 
-The [next experiment](../benchmarks.md#moving-index-checks-to-loop-entry),
+The [next experiment](../benchmark-archive.md#moving-index-checks-to-loop-entry),
 `f9dd217f1`, moved proven index checks to loop
 entry. The full-overwrite helper alone took **432.198 ms** on Fannkuch
 10, versus **435.453 ms** with the new bounds policy (1/8 wins).
@@ -73,20 +73,20 @@ helper grew from 181 to 182 instructions; the caller stayed at 3,583.
 Keep the bounds policy disabled. Removing checks from generated C
 did not reduce linked code size or improve elapsed time at size 10.
 
-[Skipping a redundant FP snapshot](../benchmarks.md#skipping-the-fp-snapshot-for-exact-integer-writes)
+[Skipping a redundant FP snapshot](../benchmark-archive.md#skipping-the-fp-snapshot-for-exact-integer-writes)
 reduced Fannkuch 10 from 435.529 to **426.473 ms** at `bcc0557f0`
 and from 431.413 to **426.682 ms** at `5bce92023`. It won 15/16 pairs
 against full write. The caller lost two direct calls. This is a small,
 repeatable gain on one workload; the repeat still took 2.43 times C
 time. Keep it opt-in.
 
-The [nonallocating entry check](../benchmarks.md#entry-checks-for-nonallocating-signed-writers)
+The [nonallocating entry check](../benchmark-archive.md#entry-checks-for-nonallocating-signed-writers)
 reduced Fannkuch 10 from 420.198 to **389.469 ms** at `fda3dbe4e`
 and from 424.564 to **387.064 ms** at `a29dcf921` (16/16 wins).
 The repeat still takes 2.22 times C time and exceeds the 250 ms
 target by 137.064 ms. The smaller input won only 6/16 pairs.
 
-The [argument forwarding experiment](../benchmarks.md#forwarding-signed-writer-arguments)
+The [argument forwarding experiment](../benchmark-archive.md#forwarding-signed-writer-arguments)
 at `30c672d8a` increased the Fannkuch 10 median from 408.040 to
 409.787 ms. All signed commits used forwarding in the separate probe.
 The independent fill-and-sum control slowed by 6.83%; the in-place
@@ -117,7 +117,7 @@ At `fad5b6233`, guarded updates repeated the large-input win, taking
 1,250.070 ms versus 1,831.272 ms with WPO. Keep the switch opt-in until
 unrelated programs establish broader coverage and cost.
 
-Keep the current inline helper ahead of [captured machine frames](../benchmarks.md#captured-machine-frames).
+Keep the current inline helper ahead of [captured machine frames](../benchmark-archive.md#captured-machine-frames).
 Across two panels, portable capture lost 20/20 comparisons at size 1,600
 against the matched boxed control. The physical ARM64 frame lost 20/20
 against portable capture. Investigate spill traffic, Boolean materialization
@@ -135,15 +135,15 @@ regenerated the three linked CSVs with the offline verifiers:
 
 ## A uniform policy and a separate register experiment
 
-The [nine-input panel](../benchmarks.md#one-policy-across-nine-game-inputs)
+The [nine-input panel](../benchmark-archive.md#one-policy-across-nine-game-inputs)
 at `8062a53f6` brings the geometric mean from 2.500× C to 2.289× C.
 It remains above the initial Game goal of 1.50×. The large-input times
 of 391.669 ms for Fannkuch, 737.772 ms for N-body and 1,253.676 ms for
 K-nucleotide all miss their individual targets. The spectral norm
-regression repeated with [only the decoder changed](../benchmarks.md#spectral-norm-with-only-the-decoder-changed)
+regression repeated with [only the decoder changed](../benchmark-archive.md#spectral-norm-with-only-the-decoder-changed)
 at `65cefcb0e` (+9.12%, 0/12 wins). Keep all eight switches opt-in.
 
-The [register experiment](../benchmarks.md#arm64-argument-registers)
+The [register experiment](../benchmark-archive.md#arm64-argument-registers)
 reduced the physical leaf's SP-relative memory instructions from 21 to
 four. Further arithmetic changes reduced the static guard count from
 11 to two. The best physical variant still took 577.033 ms against
@@ -176,7 +176,7 @@ The register verifier accepts a ZIP directly.
    `advance` to show less work, exact recovery and lower elapsed time.
    Stop at an observable effect unless a precise continuation is available.
 3. **Measure allocation and dispatch in the original programs.** The
-   [K-nucleotide probe](../benchmarks.md#k-nucleotide-allocation-and-table-work)
+   [K-nucleotide probe](../benchmark-archive.md#k-nucleotide-allocation-and-table-work)
    saved 13,717,516 table lookups. Both builds still requested 442 MB
    across almost 14 million slices. At `66f103330` collection reclaimed
    95.85% of slices before teardown. No update replaced the original

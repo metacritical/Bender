@@ -1,0 +1,351 @@
+{
+  "schema": 1,
+  "benchmark": "spec-tester",
+  "authorship": "AI-authored",
+  "bender": "1.0.0-688345da3",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "flags": {
+    "vm": [
+      "--no-jit",
+      "-w",
+      "0"
+    ],
+    "aot": [
+      "--release",
+      "--no-wpo",
+      "--no-pgo",
+      "--no-jit",
+      "--no-incremental"
+    ],
+    "wpo": [
+      "--production",
+      "--no-pgo",
+      "--no-jit",
+      "--no-incremental"
+    ]
+  },
+  "source_sha256": {
+    "bench/spec-tester/workloads.ben": "7c7fb348136ecfa74a729048ce2b34234179daf3994e4cec524d04c7bae37d31",
+    "bench/spec-tester/run.py": "db31e6f75b278098384de55a7e2a84e43a729af37089ca9c420d139db757e75b",
+    "lib/bender/clj/spec.ben": "728262e3eef3cbaf192b158c8a41ca22c48f7eba7facf1d4ba562349aff6ce1b",
+    "lib/bender/clj/spec/regex.ben": "bd8ce35a0a7e5732225d3f5c8268f539d0458ba0ff10e50d80abffc9f3a7d7cc",
+    "lib/bender/spec/fixture-rows.ben": "4a48c524dbe8e84ddda5096c589b84f89b4eef267a7d4eca0b484ed56738c479",
+    "lib/bender/spec/modes.ben": "50ee2b6d80f77c41bb17fbc0b5ccc7e7b2e4e7b527fabcfae6b188a88bd8a3e9",
+    "lib/bender/spec/shrinking.ben": "7ba4c4e34aafc64bb4784b724c8a7aadcc1af39f7c2daf24aa26afa2a4fc74da",
+    "lib/bender/spec/stateful.ben": "3d05eb976626de107541e96d3116407ea363a806199429ffbcf071d0df466351",
+    "lib/bender/spec/structured.ben": "e8d03246c9b4da8f5d43f04e620c979fa0f627546333de0697d9b24e210acfc0",
+    "lib/bender/spec/tester.ben": "ae0a2855468d08ab9a6cb71eb7f0f6e152fee9f52b758331b928b0a9403d3c41",
+    "lib/bender/spec/tree-fixtures.ben": "c0da45f845a19a304cce12097ea47491d9df739360833a17928d744c05c51ced",
+    "lib/bender/spec/vector-fixtures.ben": "c48707beb97994e2a66bceef6d4372463aaf025e6e3e92d1727c7a0c057f0e38"
+  },
+  "seed": 12345,
+  "fixture_checksum": 2048130207,
+  "modes": {
+    "vm": {
+      "metrics": {
+        "fixtures": {
+          "median_seconds": 0.011718,
+          "rows": 4096,
+          "rows_per_second": 349547.7043864141
+        },
+        "validation": {
+          "median_seconds": 0.008112,
+          "rows": 8192,
+          "rows_per_second": 1009861.9329388561
+        },
+        "permutations": {
+          "median_seconds": 0.003749,
+          "rows": 720,
+          "rows_per_second": 192051.2136569752
+        },
+        "property": {
+          "median_seconds": 0.009551,
+          "rows": 4096,
+          "rows_per_second": 428855.6172128573
+        },
+        "detect_failure": {
+          "median_seconds": 0.005541,
+          "rows": 3072,
+          "rows_per_second": 554412.5609095831
+        },
+        "shrinking": {
+          "median_seconds": 0.006636,
+          "failures": 64,
+          "failures_per_second": 9644.36407474382
+        },
+        "serialize": {
+          "median_seconds": 0.003716,
+          "bytes": 73758,
+          "bytes_per_second": 19848762.109795477
+        },
+        "deserialize": {
+          "median_seconds": 0.005037,
+          "bytes": 73758,
+          "bytes_per_second": 14643240.023823705
+        },
+        "replay": {
+          "median_seconds": 0.016846,
+          "rows": 4096,
+          "rows_per_second": 243143.77300249317
+        },
+        "reference": {
+          "median_seconds": 0.014449,
+          "rows": 4096,
+          "rows_per_second": 283479.8255934667
+        }
+      },
+      "peak_rss_bytes": 38420480,
+      "samples": [
+        {
+          "seconds": {
+            "fixtures": 0.027947,
+            "validation": 0.013366,
+            "permutations": 0.003661,
+            "property": 0.009326,
+            "detect_failure": 0.005541,
+            "shrinking": 0.006743,
+            "serialize": 0.003699,
+            "deserialize": 0.00552,
+            "replay": 0.017062,
+            "reference": 0.014869
+          },
+          "peak_rss_bytes": 38338560
+        },
+        {
+          "seconds": {
+            "fixtures": 0.011718,
+            "validation": 0.008006,
+            "permutations": 0.003766,
+            "property": 0.009557,
+            "detect_failure": 0.0053,
+            "shrinking": 0.006636,
+            "serialize": 0.003802,
+            "deserialize": 0.005037,
+            "replay": 0.016846,
+            "reference": 0.014449
+          },
+          "peak_rss_bytes": 38420480
+        },
+        {
+          "seconds": {
+            "fixtures": 0.011016,
+            "validation": 0.008112,
+            "permutations": 0.003749,
+            "property": 0.009551,
+            "detect_failure": 0.005555,
+            "shrinking": 0.006622,
+            "serialize": 0.003716,
+            "deserialize": 0.004959,
+            "replay": 0.016391,
+            "reference": 0.014351
+          },
+          "peak_rss_bytes": 38207488
+        }
+      ]
+    },
+    "aot": {
+      "metrics": {
+        "fixtures": {
+          "median_seconds": 0.011026,
+          "rows": 4096,
+          "rows_per_second": 371485.57953927084
+        },
+        "validation": {
+          "median_seconds": 0.008761,
+          "rows": 8192,
+          "rows_per_second": 935053.0761328615
+        },
+        "permutations": {
+          "median_seconds": 0.003823,
+          "rows": 720,
+          "rows_per_second": 188333.76929113263
+        },
+        "property": {
+          "median_seconds": 0.011018,
+          "rows": 4096,
+          "rows_per_second": 371755.309493556
+        },
+        "detect_failure": {
+          "median_seconds": 0.006162,
+          "rows": 3072,
+          "rows_per_second": 498539.435248296
+        },
+        "shrinking": {
+          "median_seconds": 0.007672,
+          "failures": 64,
+          "failures_per_second": 8342.022940563087
+        },
+        "serialize": {
+          "median_seconds": 0.003021,
+          "bytes": 73758,
+          "bytes_per_second": 24415094.339622643
+        },
+        "deserialize": {
+          "median_seconds": 0.004667,
+          "bytes": 73758,
+          "bytes_per_second": 15804156.845939575
+        },
+        "replay": {
+          "median_seconds": 0.015974,
+          "rows": 4096,
+          "rows_per_second": 256416.67710028798
+        },
+        "reference": {
+          "median_seconds": 0.014304,
+          "rows": 4096,
+          "rows_per_second": 286353.4675615212
+        }
+      },
+      "peak_rss_bytes": 36192256,
+      "samples": [
+        {
+          "seconds": {
+            "fixtures": 0.011058,
+            "validation": 0.008619,
+            "permutations": 0.004462,
+            "property": 0.011018,
+            "detect_failure": 0.006162,
+            "shrinking": 0.007672,
+            "serialize": 0.003,
+            "deserialize": 0.004701,
+            "replay": 0.015818,
+            "reference": 0.014304
+          },
+          "peak_rss_bytes": 36143104
+        },
+        {
+          "seconds": {
+            "fixtures": 0.011026,
+            "validation": 0.008992,
+            "permutations": 0.003823,
+            "property": 0.011014,
+            "detect_failure": 0.006136,
+            "shrinking": 0.007974,
+            "serialize": 0.003021,
+            "deserialize": 0.004667,
+            "replay": 0.015974,
+            "reference": 0.014352
+          },
+          "peak_rss_bytes": 36061184
+        },
+        {
+          "seconds": {
+            "fixtures": 0.010858,
+            "validation": 0.008761,
+            "permutations": 0.003664,
+            "property": 0.011844,
+            "detect_failure": 0.006191,
+            "shrinking": 0.007066,
+            "serialize": 0.003027,
+            "deserialize": 0.004436,
+            "replay": 0.016537,
+            "reference": 0.014284
+          },
+          "peak_rss_bytes": 36192256
+        }
+      ]
+    },
+    "wpo": {
+      "metrics": {
+        "fixtures": {
+          "median_seconds": 0.011231,
+          "rows": 4096,
+          "rows_per_second": 364704.83483216097
+        },
+        "validation": {
+          "median_seconds": 0.008454,
+          "rows": 8192,
+          "rows_per_second": 969008.7532528981
+        },
+        "permutations": {
+          "median_seconds": 0.003663,
+          "rows": 720,
+          "rows_per_second": 196560.19656019655
+        },
+        "property": {
+          "median_seconds": 0.010644,
+          "rows": 4096,
+          "rows_per_second": 384817.73769259674
+        },
+        "detect_failure": {
+          "median_seconds": 0.006335,
+          "rows": 3072,
+          "rows_per_second": 484925.01973164955
+        },
+        "shrinking": {
+          "median_seconds": 0.007113,
+          "failures": 64,
+          "failures_per_second": 8997.610009841135
+        },
+        "serialize": {
+          "median_seconds": 0.002992,
+          "bytes": 73758,
+          "bytes_per_second": 24651737.96791444
+        },
+        "deserialize": {
+          "median_seconds": 0.004655,
+          "bytes": 73758,
+          "bytes_per_second": 15844897.959183672
+        },
+        "replay": {
+          "median_seconds": 0.016692,
+          "rows": 4096,
+          "rows_per_second": 245387.01174215195
+        },
+        "reference": {
+          "median_seconds": 0.016196,
+          "rows": 4096,
+          "rows_per_second": 252901.9510990368
+        }
+      },
+      "peak_rss_bytes": 36225024,
+      "samples": [
+        {
+          "seconds": {
+            "fixtures": 0.017603,
+            "validation": 0.008412,
+            "permutations": 0.004378,
+            "property": 0.010644,
+            "detect_failure": 0.006335,
+            "shrinking": 0.007203,
+            "serialize": 0.00316,
+            "deserialize": 0.004655,
+            "replay": 0.016692,
+            "reference": 0.016196
+          },
+          "peak_rss_bytes": 35995648
+        },
+        {
+          "seconds": {
+            "fixtures": 0.011231,
+            "validation": 0.008534,
+            "permutations": 0.003663,
+            "property": 0.010744,
+            "detect_failure": 0.006232,
+            "shrinking": 0.007113,
+            "serialize": 0.002982,
+            "deserialize": 0.005937,
+            "replay": 0.018544,
+            "reference": 0.021186
+          },
+          "peak_rss_bytes": 36225024
+        },
+        {
+          "seconds": {
+            "fixtures": 0.01093,
+            "validation": 0.008454,
+            "permutations": 0.003589,
+            "property": 0.010207,
+            "detect_failure": 0.006503,
+            "shrinking": 0.007107,
+            "serialize": 0.002992,
+            "deserialize": 0.004649,
+            "replay": 0.016523,
+            "reference": 0.015212
+          },
+          "peak_rss_bytes": 36093952
+        }
+      ]
+    }
+  }
+}

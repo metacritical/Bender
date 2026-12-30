@@ -1,0 +1,365 @@
+{
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "revision": "688345da3d96a766d8da785e6621cdeee978c6bb",
+  "units": "ns",
+  "go": "go version go1.27.5 darwin/arm64",
+  "gomaxprocs": 1,
+  "cases": {
+    "mandelbrot": {
+      "input": 1600,
+      "stdout": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+      "go_source": "739c227039ab4244f0243492273f66ae69e942b1ba33d037657d2704be2ead43",
+      "binaries": {
+        "wpo": "2b4e99211d003b8c3ddab29c500aee7072b89c21d745ea400a7711e8869b4eaf",
+        "go": "3250874ca867aabe748c88822e40d05119fb115dff117a2a07747b20dae12f72"
+      },
+      "blocks": [
+        {
+          "ns": {
+            "wpo": 186944791,
+            "go": 238881417
+          },
+          "load_before": 7.25927734375,
+          "load_after": 7.25927734375
+        },
+        {
+          "ns": {
+            "wpo": 187819417,
+            "go": 230658167
+          },
+          "load_before": 7.25927734375,
+          "load_after": 7.25927734375
+        },
+        {
+          "ns": {
+            "go": 233061583,
+            "wpo": 184844834
+          },
+          "load_before": 7.25927734375,
+          "load_after": 7.25927734375
+        },
+        {
+          "ns": {
+            "wpo": 185551375,
+            "go": 232080708
+          },
+          "load_before": 7.25927734375,
+          "load_after": 7.25927734375
+        },
+        {
+          "ns": {
+            "go": 230997958,
+            "wpo": 183799375
+          },
+          "load_before": 7.25927734375,
+          "load_after": 7.318359375
+        },
+        {
+          "ns": {
+            "wpo": 193026708,
+            "go": 233420208
+          },
+          "load_before": 7.318359375,
+          "load_after": 7.318359375
+        },
+        {
+          "ns": {
+            "go": 234922500,
+            "wpo": 189099250
+          },
+          "load_before": 7.318359375,
+          "load_after": 7.318359375
+        }
+      ],
+      "median_ms": {
+        "wpo": 186.685396,
+        "go": 232.5711455
+      }
+    },
+    "spectralnorm": {
+      "input": 5500,
+      "stdout": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+      "go_source": "b6455ad8d367a591c4bc42182889e8653124078a070ba6f722eed674279c25e0",
+      "binaries": {
+        "wpo": "4a538aba6ae46668f737a2f3700309ffde7f0449a21f3ccaf355cf7523ccb0a3",
+        "go": "2964bbaa710ffcaff338b9a8cfaa5e0c846acb8d70d3ee60fd261d87f89416e6"
+      },
+      "blocks": [
+        {
+          "ns": {
+            "wpo": 1210728292,
+            "go": 1498563666
+          },
+          "load_before": 7.318359375,
+          "load_after": 7.318359375
+        },
+        {
+          "ns": {
+            "wpo": 1209009458,
+            "go": 1510896375
+          },
+          "load_before": 7.318359375,
+          "load_after": 7.13232421875
+        },
+        {
+          "ns": {
+            "go": 1495094125,
+            "wpo": 1218894583
+          },
+          "load_before": 7.13232421875,
+          "load_after": 6.88134765625
+        },
+        {
+          "ns": {
+            "wpo": 1207422042,
+            "go": 1514789291
+          },
+          "load_before": 6.88134765625,
+          "load_after": 6.88134765625
+        },
+        {
+          "ns": {
+            "go": 1504251959,
+            "wpo": 1214577083
+          },
+          "load_before": 6.88134765625,
+          "load_after": 6.73046875
+        },
+        {
+          "ns": {
+            "wpo": 1237784459,
+            "go": 1529756834
+          },
+          "load_before": 6.73046875,
+          "load_after": 6.73046875
+        },
+        {
+          "ns": {
+            "go": 1510341834,
+            "wpo": 1280147000
+          },
+          "load_before": 6.73046875,
+          "load_after": 6.431640625
+        }
+      ],
+      "median_ms": {
+        "wpo": 1216.735833,
+        "go": 1510.6191045
+      }
+    },
+    "fannkuch": {
+      "input": 10,
+      "stdout": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+      "go_source": "4c912f28ed696c665f19a5eb9ad023f6310b3795ac5b3d663afccc5082dc0128",
+      "binaries": {
+        "wpo": "286de9147ea59f81b2e2080e84f1c74e9ff6b63b10a1ef37832fd12008d4f7cc",
+        "go": "8030148eeb3de272be1f1fa9f48ed67b827aecdaf655792ccf51fc1680e9372a"
+      },
+      "blocks": [
+        {
+          "ns": {
+            "wpo": 637829292,
+            "go": 168309166
+          },
+          "load_before": 6.431640625,
+          "load_after": 6.431640625
+        },
+        {
+          "ns": {
+            "wpo": 628347792,
+            "go": 168967666
+          },
+          "load_before": 6.431640625,
+          "load_after": 6.431640625
+        },
+        {
+          "ns": {
+            "go": 169803042,
+            "wpo": 641847292
+          },
+          "load_before": 6.431640625,
+          "load_after": 6.39697265625
+        },
+        {
+          "ns": {
+            "wpo": 632208167,
+            "go": 170111417
+          },
+          "load_before": 6.39697265625,
+          "load_after": 6.39697265625
+        },
+        {
+          "ns": {
+            "go": 172521917,
+            "wpo": 642947459
+          },
+          "load_before": 6.39697265625,
+          "load_after": 6.39697265625
+        },
+        {
+          "ns": {
+            "wpo": 634183708,
+            "go": 169722584
+          },
+          "load_before": 6.39697265625,
+          "load_after": 6.39697265625
+        },
+        {
+          "ns": {
+            "go": 168036167,
+            "wpo": 629741292
+          },
+          "load_before": 6.39697265625,
+          "load_after": 6.39697265625
+        }
+      ],
+      "median_ms": {
+        "wpo": 633.1959375,
+        "go": 169.762813
+      }
+    },
+    "binary-trees": {
+      "input": 16,
+      "stdout": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+      "go_source": "c09ebe3bd0115e0b094c67afa15e2a5616869822af47fda806ac50a00321e4dd",
+      "binaries": {
+        "wpo": "0c244f9d6d6c67decc02196484d398c816bafafe8c627249161f27bc7adb67c8",
+        "go": "2af77044f204e2944e17e00ec3a6a7fcf69bdf06b79291a8eeae0d5407f3f8b7"
+      },
+      "blocks": [
+        {
+          "ns": {
+            "wpo": 192505000,
+            "go": 344489750
+          },
+          "load_before": 6.39697265625,
+          "load_after": 6.39697265625
+        },
+        {
+          "ns": {
+            "wpo": 182626208,
+            "go": 347214667
+          },
+          "load_before": 6.39697265625,
+          "load_after": 7.00537109375
+        },
+        {
+          "ns": {
+            "go": 341592708,
+            "wpo": 178587208
+          },
+          "load_before": 7.00537109375,
+          "load_after": 7.00537109375
+        },
+        {
+          "ns": {
+            "wpo": 175737125,
+            "go": 343571709
+          },
+          "load_before": 7.00537109375,
+          "load_after": 7.00537109375
+        },
+        {
+          "ns": {
+            "go": 336400792,
+            "wpo": 184700083
+          },
+          "load_before": 7.00537109375,
+          "load_after": 7.00537109375
+        },
+        {
+          "ns": {
+            "wpo": 178139750,
+            "go": 337860125
+          },
+          "load_before": 7.00537109375,
+          "load_after": 7.00537109375
+        },
+        {
+          "ns": {
+            "go": 347646833,
+            "wpo": 181491166
+          },
+          "load_before": 7.00537109375,
+          "load_after": 7.00537109375
+        }
+      ],
+      "median_ms": {
+        "wpo": 180.039187,
+        "go": 342.5822085
+      }
+    },
+    "nbody": {
+      "input": 5000000,
+      "stdout": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+      "go_source": "37704814436a9f124718fe9242fc74627f0a73adbc51d19c670010eb784c51ae",
+      "binaries": {
+        "wpo": "121b4e5f611a84a870de15d112c6766c70f7f2455e432862ca45f28cd03e7d3f",
+        "go": "3fcdcfab608b50e9de8d9c315a78b0b57813fbd0f16d1ea19518f34b792abe00"
+      },
+      "blocks": [
+        {
+          "ns": {
+            "wpo": 268325542,
+            "go": 231978542
+          },
+          "load_before": 7.00537109375,
+          "load_after": 7.00537109375
+        },
+        {
+          "ns": {
+            "wpo": 255065500,
+            "go": 232321250
+          },
+          "load_before": 7.00537109375,
+          "load_after": 6.8447265625
+        },
+        {
+          "ns": {
+            "go": 231556875,
+            "wpo": 258592042
+          },
+          "load_before": 6.8447265625,
+          "load_after": 6.8447265625
+        },
+        {
+          "ns": {
+            "wpo": 256501209,
+            "go": 230191000
+          },
+          "load_before": 6.8447265625,
+          "load_after": 6.8447265625
+        },
+        {
+          "ns": {
+            "go": 229927750,
+            "wpo": 262497000
+          },
+          "load_before": 6.8447265625,
+          "load_after": 6.8447265625
+        },
+        {
+          "ns": {
+            "wpo": 259182291,
+            "go": 231688542
+          },
+          "load_before": 6.8447265625,
+          "load_after": 6.8447265625
+        },
+        {
+          "ns": {
+            "go": 231073708,
+            "wpo": 254463167
+          },
+          "load_before": 6.8447265625,
+          "load_after": 6.8447265625
+        }
+      ],
+      "median_ms": {
+        "wpo": 257.5466255,
+        "go": 231.3152915
+      }
+    }
+  },
+  "wpo_over_go": 1.07129488390775
+}

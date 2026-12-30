@@ -16,7 +16,7 @@ tests at `dedab4928` cover both kinds of indexed calls, a loop-carried
 store destination and VM replay after an attempted resize.
 
 The [application census](wpo-stage1-coverage.md#application-capture-and-execution)
-and [shared writer timings](../benchmarks.md#shared-array-storage)
+and [shared writer timings](../benchmark-archive.md#shared-array-storage)
 are separate experiments. Only Fannkuch emitted this writer. Its signed
 variant improved size 10; the separate scalar private-call test regressed
 with signed storage. Neither experiment changes the default.
@@ -31,7 +31,7 @@ capture reproduced the 64-row CSV byte for byte. SHA-256:
 
 ## Executed array calls and caller continuations
 
-The AI-authored [paired comparisons](../benchmarks.md#guarded-calls-and-caller-results)
+The AI-authored [paired comparisons](../benchmark-archive.md#guarded-calls-and-caller-results)
 separate successful calls from elapsed time. The N-body writer and
 Fannkuch caller region both executed millions of times and both lost
 to their respective controls. A pending-GC assertion in the initial
@@ -60,7 +60,7 @@ keep individual bounds checks. Aliasing, invalid inputs, overflow or
 insufficient poll room refuse before publication. An unsupported loop
 keeps the existing dirty mask.
 
-The [measured result](../benchmarks.md#complete-array-initialization)
+The [measured result](../benchmark-archive.md#complete-array-initialization)
 is specific to one application. Reproduce on a macOS ARM64 host with
 Clang, Python 3, `llvm-objdump` and a fresh output directory:
 
@@ -98,7 +98,7 @@ refuses after staging the fill and before publishing any writes; VM
 replay performs the fill and raises the expected bounds error.
 
 Use the [full-write prerequisites](#full-initialization-of-a-signed-array)
-and a clean build at `f9dd217f1` for the [paired comparison](../benchmarks.md#moving-index-checks-to-loop-entry):
+and a clean build at `f9dd217f1` for the [paired comparison](../benchmark-archive.md#moving-index-checks-to-loop-entry):
 
 ```sh
 make clean
@@ -123,7 +123,7 @@ under downward rounding can produce negative zero. Mixed math, captured,
 pooled, dense and multi-writer helpers retain the snapshot.
 
 Use the [full-write prerequisites](#full-initialization-of-a-signed-array)
-at either revision in the [paired comparison](../benchmarks.md#skipping-the-fp-snapshot-for-exact-integer-writes):
+at either revision in the [paired comparison](../benchmark-archive.md#skipping-the-fp-snapshot-for-exact-integer-writes):
 
 ```sh
 make clean
@@ -153,7 +153,7 @@ switches, a warmed descriptor invalidated by a bytecode edit, a one-byte
 stack shortfall and the last byte before the major GC threshold.
 
 Use the [full-write prerequisites](#full-initialization-of-a-signed-array)
-for the [paired comparison](../benchmarks.md#entry-checks-for-nonallocating-signed-writers):
+for the [paired comparison](../benchmark-archive.md#entry-checks-for-nonallocating-signed-writers):
 
 ```sh
 make clean
@@ -184,7 +184,7 @@ following bytecode PC; rejection preserves the original instruction path.
 This adds a hook to the boxed executor. An ordinary loop strip can run
 ahead of the hook.
 
-The [application evidence](../benchmarks.md#guarded-loop-arithmetic-at-05d795ddf)
+The [application evidence](../benchmark-archive.md#guarded-loop-arithmetic-at-05d795ddf)
 at `05d795ddf` separates emitted spans, actual small-input probe execution
 and elapsed results. The default-strip Fannkuch probe hit its span;
 default-strip N-body and spectral norm recorded zero attempts. The boxed
@@ -248,7 +248,7 @@ are opt-in. With `BENDER_WPO_NOTES=1`, `wpo-pair-count-refused`
 identifies a failed proof for a candidate. Only the separate execution
 probe establishes hits and retirements.
 
-The [AI-run pair benchmark](../benchmarks.md#length-of-a-local-pair)
+The [AI-run pair benchmark](../benchmark-archive.md#length-of-a-local-pair)
 at `68b813208` verified all three bodies in the timed, probe and census
 images and their absence in both Bender controls. The local archive
 `Benchmark-results/bender-pair-count-68b813208.zip` contains the
@@ -306,8 +306,8 @@ source, takes only positions with known widths, and keeps a prediction
 across alternatives only where they agree. Unknown widths preserve any
 known direct prefix and independent return. All nominations require live
 guards. See the [contract rules](../clj-spec.md) and the
-[measured costs of hits and misses](../benchmarks.md#named-argument-and-result-predictions).
-In the [layout follow-up](../benchmarks.md#layout-selection-with-named-predictions),
+[measured costs of hits and misses](../benchmark-archive.md#named-argument-and-result-predictions).
+In the [layout follow-up](../benchmark-archive.md#layout-selection-with-named-predictions),
 both ordinary-array cases selected the matching loop once. Neither
 vector loop ran on those inputs.
 
@@ -405,9 +405,9 @@ then compares ordinary WPO, guarded local slots, proven indices and
 strict C in 48 balanced blocks. It also runs the VM-owned chain control.
 Keep `layout/results.json` alongside the generated driver, `*-native/native.c`,
 probe profiles and site sidecars. The CSV exporter rechecks those files.
-The [measured comparison](../benchmarks.md#proving-alternating-indices)
+The [measured comparison](../benchmark-archive.md#proving-alternating-indices)
 at `c608d07d7` found a short-loop regression and equal long-loop medians.
-The [chain control](../benchmarks.md#arithmetic-after-two-vm-calls)
+The [chain control](../benchmark-archive.md#arithmetic-after-two-vm-calls)
 lost every pair even after separating instrumentation from timing.
 
 The AI-authored nested timing control groups the alternating-index
@@ -415,7 +415,7 @@ recurrence into inner loops of up to four updates. The `off` arm keeps
 the single-header optimizer and index reuse enabled. `reuse` adds
 multiple headers and `local` additionally uses compiler-local slots.
 The runner compares the VM, generated executors and strict C by output
-bits, including partial groups. The [nested results](../benchmarks.md#eliminating-arrays-across-nested-loops)
+bits, including partial groups. The [nested results](../benchmark-archive.md#eliminating-arrays-across-nested-loops)
 show a long-loop regression with write-through slots and a gain with local
 slots. The exporter requires all six differential lengths, including
 length six for a two-update tail. On Apple Silicon with Clang and Python 3:
@@ -578,7 +578,7 @@ cmp ../join-run/combined.csv ../join-recheck.csv
 exporter verifies the retained sources, generated C, binaries and sample
 hashes, command sequence and probe totals. Probe columns repeat one
 capture's totals across the 12 rows; do not sum them.
-The [AI-run comparison](../benchmarks.md#scalar-fields-at-a-branch-join)
+The [AI-run comparison](../benchmark-archive.md#scalar-fields-at-a-branch-join)
 at `8eca59d9a` is retained under `Benchmark-results/bender-joins-8eca59d9a.zip`
 (SHA-256 `dafc8f1176f41d53ed8fbcae527e64c58a89b3c35c6ba1dea31cbee9e498269b`).
 The archived sources, binaries, disassembly excerpts and receipts yielded
@@ -695,7 +695,7 @@ Run `make test-wpo-chain-report` to check rejection of altered captures.
   Double reads can reuse a vector cleanliness check at strip entry. The
   linked regression compares FP state, interrupted writes, slots, resume
   PC and remaining quantum with VM execution. A typed source still has to
-  outperform the original program; see the [eight-block comparison](../benchmarks.md#guarded-vector-reads-and-table-updates).
+  outperform the original program; see the [eight-block comparison](../benchmark-archive.md#guarded-vector-reads-and-table-updates).
 * **Lifetime.** A reused table bucket lives only from a successful own-key
   lookup to a matching store. A callback that rehashes the table forces
   a new lookup on resume. The substring allocation remains. General
@@ -709,9 +709,9 @@ Run `make test-wpo-chain-report` to check rejection of altered captures.
    generation. Each entry still checks the live child and its attachment;
    publication invalidates the proof. The adapter checks the generation
    again before commit.
-  The [return and forwarding measurements](../benchmarks.md#guarded-return-predictions)
+  The [return and forwarding measurements](../benchmark-archive.md#guarded-return-predictions)
    include the cost of wrong predictions and the forwarding regression.
-   The [alternate receiver test](../benchmarks.md#alternate-receiver-layouts)
+   The [alternate receiver test](../benchmark-archive.md#alternate-receiver-layouts)
    measures a separate dispatch path for two of those mismatches.
 
 ### Clean Stage 1 integration checks
@@ -763,7 +763,7 @@ An inactive strip is recorded as zero only when its independent
 activation, refusal and generic counters are all zero in both arms.
 Applications with no changed guard are checked and left unscored.
 
-At `6649c8d50` the [AI-run comparisons](../benchmarks.md#decoding-integer-bounds)
+At `6649c8d50` the [AI-run comparisons](../benchmark-archive.md#decoding-integer-bounds)
 verified 24 prefix and 48 decoder launches. The decoder probes agreed
 on 3,628,801 active strip entries for Fannkuch 10 and 10,000,003 for
 N-body 5,000,000, with no range refusals or generic activations.
@@ -774,7 +774,7 @@ linked images, ARM64 disassembly, counters, logs and timings (SHA-256
 `37574c16b4e6f3b4c2ae7364e4c35d4bffe52b0d90dfc248017cfec16b211755`).
 Both CSVs were verified again after extracting the archive.
 
-The AI-authored [linked-copy experiment](../benchmarks.md#using-the-jit-inside-a-native-executor)
+The AI-authored [linked-copy experiment](../benchmark-archive.md#using-the-jit-inside-a-native-executor)
 confirmed simultaneous JIT execution and trained native decisions in an
 application. Fannkuch 9 regressed from 65.195 to 85.469 ms. The independent
 switches and same-image control are documented in the [JIT guide](../jit.md).
@@ -786,7 +786,7 @@ The same-image control lost all 12 Fannkuch pairs. Its verified archive
 is `bender-linked-pairs-f1683f344.zip` in the same directory (SHA-256
 `09ca37b08b44e8db820604200599a4321cc26a113e42ab8b9ec553b308798cbd`).
 
-The [Boolean storage comparison](../benchmarks.md#unboxed-booleans-in-portable-machine-c)
+The [Boolean storage comparison](../benchmark-archive.md#unboxed-booleans-in-portable-machine-c)
 includes private calls and three linked controls. The verified local
 archive `Benchmark-results/bender-predicates-038e5765a.zip` contains the
 samples, disassembly and original logs (SHA-256
@@ -800,7 +800,7 @@ All three targets passed. The CLI and both archive hashes stayed fixed
 through those checks but differed from the timing build; only the header
 matched across builds. The repeat supplies correctness evidence only.
 
-The AI-authored [ordinary array induction](../benchmarks.md#ordinary-array-induction)
+The AI-authored [ordinary array induction](../benchmark-archive.md#ordinary-array-induction)
 experiment reuses guarded endpoints for reads and direct numeric stores.
 The clean `52f347b9c` planner passed 40 assertions. Recovery tests matched
 the VM over 54 turns per configuration with both normal and commit-probe
@@ -810,7 +810,7 @@ archive `Benchmark-results/bender-array-52f347b9c.zip` preserves the
 commands, logs, generated C, disassembly, timing capture and CSV (SHA-256
 `8f9be1d03a82ba58bcddc3016a6c3fe067ce53984dd048baabcac5935c4ce849`).
 
-The AI-run [guard comparison](../benchmarks.md#speculative-integer-checks)
+The AI-run [guard comparison](../benchmark-archive.md#speculative-integer-checks)
 at `b55be46cc` isolated the cost of that correction: +0.67% on Fannkuch
 and +3.44% on N-body. The verified local archive
 `Benchmark-results/bender-range-b55be46cc.zip` contains the build logs,
@@ -833,7 +833,7 @@ and only if the source and intervening destinations have distinct owning
 blocks. Aliases and borrowed storage take the checked load. The original
 poll charges and recovery slots remain in both paths.
 
-The [signed induction run](../benchmarks.md#signed-vector-induction)
+The [signed induction run](../benchmark-archive.md#signed-vector-induction)
 recorded 70,567 completed accesses but only two paired wins. The linked
 follow-up at `2d1520e6e` observed 20 in-place refills with the scheduler
 feature enabled and zero with it disabled, in both induction modes.
@@ -864,7 +864,7 @@ and 27 turns with a generic prefix per mode, with 20 enabled and
 zero disabled refills. The timed and instrumented executors had
 identical C. At size 7 the probe recorded 18,508 entries using exact
 integers and 142,440 completed accesses. The
-[size-10 comparison](../benchmarks.md#signed-vector-induction) took 606.15 ms
+[size-10 comparison](../benchmark-archive.md#signed-vector-induction) took 606.15 ms
 without reuse and 543.94 ms with it (8/8 wins).
 
 On macOS ARM64 with Apple Clang and Python 3, use fresh output directories:
@@ -956,7 +956,7 @@ constructors without verified live closure identities stop at planning.
 
 ## Ordinary array WPO evidence at ebf80055b
 
-The AI-run [benchmark panels](../benchmarks.md#ordinary-array-wpo) use
+The AI-run [benchmark panels](../benchmark-archive.md#ordinary-array-wpo) use
 `ebf80055b3c8d98e5e908ac4a1e94500229723fb`. This build checks the linked
 runtime's barrier policy before eliding barriers in counted transfers,
 guarded writes or their boxed executor replay. The differential linked

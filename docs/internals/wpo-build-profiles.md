@@ -227,6 +227,14 @@ captured-state regression. With WPO off the profile sets all of these to `0`.
 | `BENDER_WPO_RECURSIVE` | Specialize eligible self-calls on AArch64; prefer verified resumable chains for multiple call sites within the registry budget |
 | `BENDER_WPO_SCALAR` | Replace eligible temporary aggregates with scalar values |
 | `BENDER_WPO_SPEC` | Use [literal function contracts](../clj-spec.md#guarded-loop-specialization) to propose guarded vector and range specializations |
+| `BENDER_WPO_GUARDED_CALLS` | Classify private and guarded-private call edges, arguments, captures and effects in the storage analysis |
+| `BENDER_WPO_CALL_ABI` | Lower eligible numeric, array and recursive bytecode patterns to guarded private calls |
+
+The ten switches above default to `1` when the build profile requests WPO.
+`BENDER_WPO_I32_PERMUTATION=1` additionally selects the experimental
+integer permutation matcher with `CALL_ABI`. It defaults off, including
+under `--production`. See [admission and recovery](../architecture.md#how-bytecode-patterns-become-c)
+and the [separate performance control](../benchmarks.md).
 
 `BENDER_WPO_UNBOXED_LENGTH_CFG=1` additionally enables forward branches
 and multiple returns in the array-length helpers described below. The
@@ -460,7 +468,7 @@ python3 -B test/wpo-spec-clean.py --array-reuse-entry --measure --out ../array-e
 python3 -B bench/wpo_spec_report.py --array-reuse-entry ../array-entry-run ../array-entry.csv
 ```
 
-The [AI-run N-body comparison](../benchmarks.md#reusing-ordinary-array-reads)
+The [AI-run N-body comparison](../benchmark-archive.md#reusing-ordinary-array-reads)
 at `51eb08990` lost all eight pairs. Both alias guards and the original
 reload path remain necessary for this experiment. The verified archive
 `Benchmark-results/bender-array-reuse-51eb08990.zip` retains the images,
@@ -526,7 +534,7 @@ Four further independent, default-off experiments use `--wpo`:
   GC barriers and exits before mutation if collection is due. A resumed
   entry starts with no borrowed bucket.
 
-See the [balanced controls](../benchmarks.md#guarded-vector-reads-and-table-updates)
+See the [balanced controls](../benchmark-archive.md#guarded-vector-reads-and-table-updates)
 for the application costs and check-size execution counts.
 
 To qualify the index pass on macOS ARM64 with Apple Clang and Python 3,
@@ -784,8 +792,8 @@ and unscored. Natalie and ClojureNative share the ordinary language tables.
 Use `--blocks 1` for a quick check only. Use five accepted samples for the
 paired WPO comparison and review flagged blocks before reporting results.
 
-The benchmark runner's `--wpo` requests the historical seven passes
-(excluding `BENDER_WPO_SPEC`) and verifies a
+The catalog runner's `--wpo` requests the historical seven passes
+(excluding `SPEC`, `GUARDED_CALLS` and `CALL_ABI`) and verifies a
 bounds fixture. It deliberately excludes cached ranking and training.
 `bender build --production` also enables the budget planner and permits
 compatible ranking evidence. Record which path was measured. Compare

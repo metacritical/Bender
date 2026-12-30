@@ -102,7 +102,14 @@
   (map (fn [path]
          (let [base (string/ascii-lower (string/slice (last (string/split "/" path)) 0 -4))
                text (string (slurp path))]
-            {:id (string id-prefix base) :section (if (= base "benchmarks") "Benchmarks" section) :text text
+            {:id (string id-prefix base)
+             :section (case base
+                        "benchmarks" "Benchmarks"
+                        "benchmark-performance" "Benchmarks"
+                        "benchmark-archive" "Benchmark archive"
+                        "benchmark-history" "Benchmark archive"
+                        section)
+             :text text
              :file (string "docs/" (if (empty? id-prefix) "" "internals/") base ".md")
             :title (string/replace-all "`" "" (or (md/title text) base))}))
        (md-files dir)))

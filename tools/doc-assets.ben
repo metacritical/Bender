@@ -22,6 +22,16 @@
       box = document.getElementById('results'), sel = -1, hits = [];
   function $all(s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); }
 
+  function followArchivedHeading() {
+    var target = location.hash.slice(1), old = document.querySelector('a[data-old-headings]');
+    if (target && old && !document.getElementById(target) &&
+        old.getAttribute('data-old-headings').split(' ').indexOf(target) >= 0) {
+      location.replace(old.href + '#' + target);
+    }
+  }
+  followArchivedHeading();
+  window.addEventListener('hashchange', followArchivedHeading);
+
   var theme = document.getElementById('theme');
   if (theme) theme.onclick = function () {
     var next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
