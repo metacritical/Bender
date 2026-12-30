@@ -340,11 +340,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, cons
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal) return 0;
     int32_t count = bender_v_count(args);
-    if (count < 1) return 0;
-    /* Only arithmetic and bitwise reductions use opreduce's left fold.
-     * Comparisons short circuit; indexed calls can supply defaults.
-     * AI-authored by OpenAI GPT-6.3 Astra. */
-    if (count > 2 && (tag < BENDER_FUN_ADD || tag > BENDER_FUN_BXOR)) return 0;
+    if (count != 1 && count != 2) return 0;
     int32_t lhs = args[0].ssa_value;
     if (!lhs) return 0;
     int32_t rhs;
@@ -384,22 +380,34 @@ BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, cons
         case BENDER_FUN_GET: case BENDER_FUN_IN: return ssa_pair_get(c, fn, args);
         default: return 0;
     }
-    /* All operands have already been evaluated. Each step gets its own
-     * result and can independently dispatch or throw. These rows share a
-     * source anchor; admission still has to pair each original instruction.
-     * AI-authored by OpenAI GPT-6.3 Astra. */
-    for (int32_t next = 2;; next++) {
-        SsaType type = SSA_ANY;
-        if (op >= SSA_LT && op <= SSA_NEQ) type = SSA_BOOLEAN;
-        else if (benderc_ssa_type(fn, lhs) == SSA_NUMBER && benderc_ssa_type(fn, rhs) == SSA_NUMBER)
-            type = SSA_NUMBER;
-        lhs = benderc_ssa_emit(c, (SsaValue){
-            .op = op, .type = type, .operands.args = {lhs, rhs}, .unary_minus = unary_minus
-        });
-        if (!lhs || next >= count) return lhs;
-        rhs = args[next].ssa_value;
-        if (!rhs) return 0;
+    SsaType type = SSA_ANY;
+    if (op >= SSA_LT && op <= SSA_NEQ) type = SSA_BOOLEAN;
+    else if (benderc_ssa_type(fn, lhs) == SSA_NUMBER && benderc_ssa_type(fn, rhs) == SSA_NUMBER) type = SSA_NUMBER;
+    return benderc_ssa_emit(c, (SsaValue){
+        .op = op, .type = type, .operands.args = {lhs, rhs}, .unary_minus = unary_minus
+    });
+}
+
+/* Follow the emitter's ordered fold after argument evaluation. Each
+ * operation has a separate cursor and may dispatch or throw. The cursor
+ * is not a recovery PC. AI-authored by OpenAI GPT-6.3 Astra. */
+BENDERC_PRIVATE int32_t benderc_ssa_reduce_step(BenderCompiler *c, int opcode, int32_t lhs, int32_t rhs) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal || !lhs || !rhs) return 0;
+    SsaOp op;
+    switch (opcode) {
+        case JOP_ADD: op = SSA_ADD; break;
+        case JOP_SUBTRACT: op = SSA_SUB; break;
+        case JOP_MULTIPLY: op = SSA_MUL; break;
+        case JOP_DIVIDE: op = SSA_DIV; break;
+        case JOP_BAND: op = SSA_BAND; break;
+        case JOP_BOR: op = SSA_BOR; break;
+        case JOP_BXOR: op = SSA_BXOR; break;
+        default: return 0;
     }
+    SsaType type = benderc_ssa_type(fn, lhs) == SSA_NUMBER && benderc_ssa_type(fn, rhs) == SSA_NUMBER
+                   ? SSA_NUMBER : SSA_ANY;
+    return benderc_ssa_emit(c, (SsaValue){.op = op, .type = type, .operands.args = {lhs, rhs}});
 }
 
 static int32_t ssa_record_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {

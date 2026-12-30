@@ -24,6 +24,7 @@
 #include "bender-features.h"
 #include <bender.h>
 #include "compile.h"
+#include "compile_internal.h"
 #include "emit.h"
 #include "vector.h"
 #include "util.h"
@@ -170,9 +171,14 @@ static BenderSlot opreduce(
     t = benderc_gettarget(opts);
     int separate = len > 2 && (opts.flags & BENDER_FOPTS_HINT);
     BenderSlot partial = separate ? benderc_farslot(c) : t;
+    int32_t fold = c->ssa_sink && len > 2 ? args[0].ssa_value : 0;
     for (i = 1; i < len; i++) {
         BenderSlot lhs = i == 1 ? args[0] : partial;
         BenderSlot dst = i == len - 1 ? t : partial;
+        /* Anchor the step before loading its operands. Materializing a
+         * constant or a wide slot may emit additional instructions.
+         * AI-authored by OpenAI GPT-6.3 Astra. */
+        if (fold) fold = benderc_ssa_reduce_step(c, op, fold, args[i].ssa_value);
         if (opim && can_slot_be_imm(args[i], &imm)) {
             benderc_emit_ssi(c, opim, dst, lhs, imm, 1);
         } else {
@@ -180,6 +186,7 @@ static BenderSlot opreduce(
         }
     }
     if (separate) benderc_freeslot(c, partial);
+    if (len > 2) t.ssa_value = fold;
     return t;
 }
 
