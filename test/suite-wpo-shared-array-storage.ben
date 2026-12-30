@@ -56,6 +56,23 @@
                  '(movn 0 3) '(ret 0)]})))
 (def copied (carried 0))
 (def ambiguous (carried 1))
+# Both receivers have array width. Changing only the loop's backedge
+# must fail the origin proof even when counts and argument guards match.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def [copy-body _]
+  (capture '(fn [a b n]
+              (var i 0)
+              (while (< i n)
+                (put a i (b i))
+                (++ i))
+              i)))
+(defn copy-edges [source]
+  (disasm (asm {:arity 3 :bytecode
+                ['(movn 3 0) '(ldi 4 0) '(lt 5 4 2) '(jmpno 5 6)
+                 '(call1 6 1 4) '(put 3 4 6) ['movn 3 source]
+                 '(addim 4 4 1) '(jmp -6) '(ret 4)]})))
+(def fixed-edge (copy-edges 0))
+(def other-edge (copy-edges 1))
 (def [mixed mixed-code]
   (capture '(fn [a b n]
               (var i 0)
@@ -71,6 +88,12 @@
   (assert (= [:put 0] (get-in carried-plan [:array-sites 6])))
   (assert (= :phi (get-in carried-plan [:flow :values (get-in carried-plan [:flow :uses 6 0 :value]) :kind])))
   (assert (nil? (shared/select writer ambiguous signed)))
+  (def copied-array (shared/select copy-body fixed-edge signed))
+  (assert (= [:array :array :number] (get copied-array :guards)))
+  (assert (= [:put 0] (get-in copied-array [:array-sites 5])))
+  (assert (= signed (true? (get copied-array :integer))))
+  (assert (nil? (shared/select copy-body other-edge signed)))
+  (assert (= :array-slot-origin ((shared/explain copy-body other-edge signed) :reason)))
   (assert (nil? (shared/select mixed mixed-code signed)))
   (assert (= :array-multiple-writers ((shared/explain mixed mixed-code signed) :reason)))
   (def plan (shared/select writer write-code signed))
