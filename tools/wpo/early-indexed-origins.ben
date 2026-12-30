@@ -17,10 +17,10 @@
 # are outside this probe's view. AI-authored by OpenAI GPT-6.2 Sol Fast.
 # Each row is [flags function-arity min-arity slots call-arity words].
 (def- indexed-specs
-  {'get    [0x8001b 3 2 4 2 [0x0100003a 0x328 0x03000325 0x2031d 3 0x203]]
-   'in     [0x80006 3 2 4 2 [0x01000039 0x328 0x03000325 0x2031d 3 0x203]]
-   'put    [0x80007 3 3 3 3 [0x0201003b 3]]
-   'length [0x80008 1 1 1 1 [0x3e 3]]})
+  {'get    [0x8001b 3 2 4 2 [0x0100003b 0x328 0x03000325 0x2031d 3 0x203]]
+   'in     [0x80006 3 2 4 2 [0x0100003a 0x328 0x03000325 0x2031d 3 0x203]]
+   'put    [0x80007 3 3 3 3 [0x0201003c 3]]
+   'length [0x80008 1 1 1 1 [0x3f 3]]})
 
 (defn- image-binding? [name candidate]
   (and (= candidate (table/rawget load-image-dict name))
