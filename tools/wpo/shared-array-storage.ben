@@ -78,16 +78,22 @@
     (-= remaining n)
     (need (>= remaining 0) :array-origin-budget))
   (def sites @{})
+  (var destination nil)
   (eachp [pc row] (plan :rows)
     (when-let [op (indexed-ops (row :op))]
       (def index (receiver plan (get-in plan [:flow :uses pc 0 :value]) spend))
       (def key [op index])
+      (when (= op :put)
+        (need (or (nil? destination) (= destination index)) :array-multiple-writers)
+        (set destination index))
       (def count (counts key))
       (need count :array-slot-site)
       (put counts key (when (> count 1) (dec count)))
       (put sites pc key)))
   (need (empty? counts) :array-unmatched-site)
-  (assoc plan :cfg true :loop true :array-sites (table/to-struct sites)))
+  (need (= writes (not (nil? destination))) :array-missing-write)
+  (assoc plan :cfg true :loop true :array-sites (table/to-struct sites)
+              :write-arg destination))
 
 (defn select
   `Check array entry widths and operation counts by receiver. This is an ABI

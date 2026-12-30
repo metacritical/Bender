@@ -44,7 +44,33 @@
 (assert (= 0 (get read-plan :count)))
 (assert (nil? (get read-plan :write-arg)))
 (assert (= [[:array-invoke 0]] (tuple #@(values (read-plan :array-sites)))))
+# Use exact bytecode to force a loop-carried pointer and a slot reused
+# after its last store. Both origins must agree even on the backedge.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn carried [source]
+  (disasm (asm {:arity 2 :bytecode
+                ['(movn 2 0) '(ldi 3 0) '(lt 4 3 1) '(jmpno 4 7)
+                 '(call1 5 2 3) '(addim 5 5 1) '(put 2 3 5)
+                 ['movn 2 source] '(addim 3 3 1) '(jmp -7)
+                 '(movn 0 3) '(ret 0)]})))
+(def copied (carried 0))
+(def ambiguous (carried 1))
+(def [mixed mixed-code]
+  (capture '(fn [a b n]
+              (var i 0)
+              (while (< i n)
+                (put a i i)
+                (put b i i)
+                (++ i))
+              i)))
 (each signed [false true]
+  (def carried-plan (shared/select writer copied signed))
+  (assert (= 0 (get carried-plan :write-arg)))
+  (assert (= signed (true? (get carried-plan :integer))))
+  (assert (= [:put 0] (get-in carried-plan [:array-sites 6])))
+  (assert (= :phi (get-in carried-plan [:flow :values (get-in carried-plan [:flow :uses 6 0 :value]) :kind])))
+  (assert (nil? (shared/select writer ambiguous signed)))
+  (assert (nil? (shared/select mixed mixed-code signed)))
   (def plan (shared/select writer write-code signed))
   (assert (= signed (true? (get plan :integer))))
   (assert (= 0 (get plan :write-arg)))

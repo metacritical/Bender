@@ -58,7 +58,7 @@ static void __attribute__((destructor)) nx_wpo_i32_report(void) {
 
 (defn- input [inputs i] (string "ls_" ((inputs i) :value)))
 
-(defn operation [out op args inputs dst lhs writable condition math]
+(defn operation [out op args inputs dst lhs condition math]
   (defn rhs [] (if (= 2 (length inputs)) (input inputs 1) (string (args 2))))
   (cond
     (= 'len op) (out "  " dst " = " lhs "->count;")
@@ -67,10 +67,8 @@ static void __attribute__((destructor)) nx_wpo_i32_report(void) {
       (when (has-value? '[call1 calli] op) (out "  ++ticks;"))
       (out "  if (!nx_i32_read(" lhs ", " (rhs) ", original, cells, dirty, &" dst ")) return 0;"))
     (= 'put op)
-    (do
-      (unless (= writable ((inputs 0) :value)) (error :length-write-origin))
-      (out "  if (!nx_i32_put(cells, dirty, original->count, " (input inputs 1)
-           ", " (input inputs 2) ")) return 0;"))
+    (out "  if (!nx_i32_put(cells, dirty, original->count, " (input inputs 1)
+         ", " (input inputs 2) ")) return 0;")
     condition (out "  " dst " = " lhs " " condition " " (rhs) ";")
     (do
       (def builtin (case math "NXUC_ADD" "__builtin_add_overflow"
