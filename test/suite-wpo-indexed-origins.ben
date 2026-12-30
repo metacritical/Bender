@@ -61,24 +61,66 @@
 (each [id op callee index value] [[8 :get 4 1 nil] [9 :in 5 1 nil]
                                   [10 :put 6 1 2] [11 :length 7 nil nil]]
   (def site (sites id))
-  (assert (= :boot-literal (site :basis)))
+  (assert (= :image-literal (site :basis)))
   (assert (= [id (+ 200 id) 0 op callee 3 0 index value]
              [(site :id) (site :pc) (site :block) (site :op) (site :callee)
               (site :receiver) (site :parameter) (site :index) (site :value)]))
-  (each effect [:throw :suspend :unknown] (assert (has-value? (site :effects) effect))))
-(each effect [:allocate :write-heap] (assert (has-value? ((sites 10) :effects) effect)))
+  (assert (= (site :effects)
+             (if (= op :put) [:allocate :suspend :throw :unknown :write-heap]
+                             [:read-heap :suspend :throw :unknown]))))
 (assert (deep= {:id 12 :pc 212 :block 0 :op :array-invoke :basis :possible-array-call
                 :callee 3 :receiver 3 :parameter 0 :index 1 :requires-kind :array
                 :effects [:read-heap :suspend :throw :unknown]}
                (sites 12)))
 (assert (and (= :get ((sites 19) :op)) (nil? ((sites 19) :parameter)))
-        "proving the builtin does not prove its receiver")
+        "matching the image literal does not prove its receiver")
+
+# A bytecode-identical clone only matches once this module sees it in the
+# root binding and both mutable image dictionaries.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(def image-load @{'get cloned-get 'disasm disasm})
+(def image-save @{cloned-get 'get disasm 'disasm})
+(def image-root
+  @{'get @{:value cloned-get} 'disasm @{:value disasm}
+    'load-image-dict @{:value image-load} 'make-image-dict @{:value image-save}})
+(def image-env (make-env))
+(put image-env 'root-env @{:value image-root})
+(put image-env 'make-env @{:value (fn [] (table/setproto @{} image-root))})
+(put image-env 'load-image-dict @{:value image-load})
+(put image-env 'make-image-dict @{:value image-save})
+(def indexed-path (first (module/find "../tools/wpo/early-indexed-origins")))
+(def image-analyze (module/value (dofile indexed-path :env image-env :exit true) 'analyze))
+(def image-report (image-analyze straight))
+(assert (image-report :ok))
+(assert (deep= @[12 21] (sort (keys (image-report :sites)))))
+(assert (= [:get :image-literal ((sites 8) :effects)]
+           [(get-in image-report [:sites 21 :op])
+            (get-in image-report [:sites 21 :basis])
+            (get-in image-report [:sites 21 :effects])]))
 
 (def no-partial (indexed/analyze straight (dec (straight-result :work))))
 (assert (= {:ok false :reason :indexed-origin-budget} no-partial))
 (assert (= {:ok false :reason :indexed-origin-budget} (indexed/analyze straight 0)))
 (assert (= {:ok false :reason :indexed-origin-limit} (indexed/analyze straight 1.5)))
 (assert (= straight-result (indexed/analyze straight (straight-result :work))))
+
+(defn batch-fuel [limit]
+  (var remaining limit)
+  (fn [units]
+    (-= remaining units)
+    (when (neg? remaining) (error :test-batch-budget))))
+
+(def batch [straight {:path [1] :refusal :unavailable} (assoc straight :path [2])])
+(def batch-work (+ 3 (* 2 (straight-result :work))))
+(assert (= {:ok true :bodies {[0] sites [2] sites}}
+           (indexed/analyze-batch batch (batch-fuel batch-work))))
+(assert-error-value "a short batch budget discards all bodies" :test-batch-budget
+  (indexed/analyze-batch batch (batch-fuel (dec batch-work))))
+(def malformed (replace-row straight 0 {:id -1}))
+(assert-error-value "batch fuel runs out before the graph is verified" :test-batch-budget
+  (indexed/analyze-batch [malformed] (batch-fuel 1)))
+(assert-error-value "the same graph is malformed when fuel allows the verifier to run" :value-id
+  (indexed/analyze-batch [malformed] (batch-fuel batch-work)))
 
 # The latch forwards the loop's own phi through a bind, read and move.
 # The preheader grounds the cycle. The indirect row uses the same evidence.

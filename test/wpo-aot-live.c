@@ -19,6 +19,7 @@
 
 /* Disable the independent loop strips so the oracle executes boxed labels.
    The portable body can inject at any poll; physical polls execute inline. */
+#define BENDER_NATIVE_SCALAR_STRIPS 0
 #define BENDER_NATIVE_LOOP_STRIPS 0
 static int machine_polls, boxed_polls, interrupt_at;
 
@@ -287,6 +288,111 @@ static void check_division_fallback(void) {
     bender_vm.fiber = NULL;
 }
 
+#if TEST_I32
+/* The fourth addition crosses INT32_MAX after three shadow polls. The
+   boxed replay must pay for those edges again from the original budget.
+   AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static void check_i32_overflow(void) {
+    const BenderNativeCode *code = &ACCUMULATE_CODE;
+    const double args[] = {5, INT32_MAX - 3};
+    Frame frame;
+    BenderFunction fn = {0};
+    start(&frame, &fn, code, args, 19, 0, 0);
+    Snapshot initial = snapshot(&frame, 0);
+    int32_t edges = -1;
+    assert(ACCUMULATE_BODY(&frame.fiber, &frame.def, slots(&frame), &edges) == 0);
+    assert(machine_polls == 3 && boxed_polls == 0 && edges == -1);
+    assert(bender_fiber_frame(&frame.fiber)->pc == frame.words);
+    compare(snapshot(&frame, frame.pc - frame.words), initial, code->slotcount);
+
+    const struct {
+        int budget, polls, status;
+    } replays[] = {
+        {19, 5, BENDER_NATIVE_VM},
+        {4, 4, BENDER_NATIVE_INTERRUPT}
+    };
+    for (size_t i = 0; i < sizeof replays / sizeof *replays; ++i) {
+        int budget = replays[i].budget;
+        int polls = replays[i].polls;
+        int status = replays[i].status;
+        start(&frame, &fn, code, args, budget, 0, 1);
+        assert(code->execute(&frame.fiber, &frame.def, &frame.pc) == status);
+        Snapshot expected = snapshot(&frame, frame.pc - frame.words);
+        assert(machine_polls == 0 && boxed_polls == polls);
+        assert(expected.remaining == budget - polls && expected.flags == FE_INVALID);
+        assert(!expected.suspended);
+        if (status == BENDER_NATIVE_VM) {
+            Bender value = return_value(code, expected);
+            assert(bender_checktype(value, BENDER_NUMBER));
+            assert(bender_unwrap_number(value) == (double)INT32_MAX + 7.0);
+        } else {
+            assert(expected.pc == code->length - 2);
+            assert((code->words[expected.pc] & 0xff) == JOP_JUMP);
+        }
+
+        start(&frame, &fn, code, args, budget, 0, 0);
+        assert(code->execute(&frame.fiber, &frame.def, &frame.pc) == status);
+        assert(machine_polls == 3 && boxed_polls == polls);
+        compare(snapshot(&frame, frame.pc - frame.words), expected, code->slotcount);
+    }
+    bender_vm.fiber = NULL;
+}
+
+#if defined(__aarch64__)
+static const uint64_t fp_flush_to_zero = UINT64_C(1) << 24;
+
+static uint64_t read_fp_control(void) {
+    uint64_t value;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(value) :: "memory");
+    return value;
+}
+
+static void write_fp_control(uint64_t value) {
+    __asm__ volatile("msr fpcr, %0\n\tisb" :: "r"(value) : "memory");
+}
+#else
+static const uint64_t fp_flush_to_zero = UINT64_C(1) << 15;
+
+static uint64_t read_fp_control(void) {
+    uint32_t value;
+    __asm__ volatile("stmxcsr %0" : "=m"(value) :: "memory");
+    return value;
+}
+
+static void write_fp_control(uint64_t value) {
+    uint32_t mxcsr = (uint32_t)value;
+    __asm__ volatile("ldmxcsr %0" :: "m"(mxcsr) : "memory");
+}
+#endif
+
+/* Nearest alone is insufficient: refuse flush-to-zero before the first
+   shadow poll, without changing the caller's control or sticky flags.
+   AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static void check_i32_fp_control(void) {
+    const BenderNativeCode *code = &ACCUMULATE_CODE;
+    const double args[] = {5, 1};
+    Frame frame;
+    BenderFunction fn = {0};
+    start(&frame, &fn, code, args, 19, 0, 0);
+    uint64_t saved = read_fp_control();
+    write_fp_control(saved | fp_flush_to_zero);
+    uint64_t control = read_fp_control();
+    /* Some emulators discard writes to this control bit. */
+    if (control & fp_flush_to_zero) {
+        assert(control == (saved | fp_flush_to_zero));
+        assert(fegetround() == FE_TONEAREST);
+        Snapshot initial = snapshot(&frame, 0);
+        int32_t edges = -1;
+        assert(ACCUMULATE_BODY(&frame.fiber, &frame.def, slots(&frame), &edges) == 0);
+        assert(machine_polls == 0 && boxed_polls == 0 && edges == -1);
+        assert(read_fp_control() == control && fegetround() == FE_TONEAREST);
+        compare(snapshot(&frame, frame.pc - frame.words), initial, code->slotcount);
+    }
+    write_fp_control(saved);
+    bender_vm.fiber = NULL;
+}
+#endif
+
 int main(void) {
     assert(!bender_init());
 #if TEST_ARM64
@@ -303,6 +409,10 @@ int main(void) {
     check_interrupt(&DIVIDE_CODE, DIVIDE_BODY, divide, 3, 13, suspend_at_poll, FE_INVALID | FE_INEXACT);
     check_admission_refusal();
     check_division_fallback();
+#if TEST_I32
+    check_i32_overflow();
+    check_i32_fp_control();
+#endif
     bender_deinit();
     const char *mode = TEST_LATE_SUSPEND ? "physical AArch64 with late suspend" :
                        TEST_ARM64 ? "physical AArch64" : "portable";
