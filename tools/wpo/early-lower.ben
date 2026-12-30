@@ -46,9 +46,14 @@
 (defn- layout-order [blocks]
   (def block-count (length blocks))
   (def incoming (array/new-filled block-count 0))
+  (var has-exit false)
   (each block blocks
     (need (all block-fields (keys block)) :block-metadata)
+    (when (empty? (block :succ)) (set has-exit true))
     (each succ (block :succ) (put incoming succ (inc (incoming succ)))))
+  # Nonreturning functions stay with the VM's original polls and frames.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (need has-exit :no-normal-exit)
   (def order @[0])
   (need (zero? (incoming 0)) :cycle)
   (var cursor 0)

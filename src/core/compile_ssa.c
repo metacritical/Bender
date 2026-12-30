@@ -647,11 +647,11 @@ BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, c
     return ssa_record_call(c, callee, args);
 }
 
-/* Keep indexed operations as opaque calls even when a store's result
+/* Keep boot operations as opaque calls even when a store's result
  * is discarded. The optimizer tag alone cannot prove
  * that the resolved function agrees with the emitted opcode.
  * AI-authored by OpenAI GPT-6.3 Astra. */
-BENDERC_PRIVATE int32_t benderc_ssa_indexed_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
+BENDERC_PRIVATE int32_t benderc_ssa_boot_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
     if (!(callee.flags & BENDER_SLOT_CONSTANT) || !bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
     const BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
     uint32_t tag = def->flags & BENDER_FUNCDEF_FLAG_TAG;
@@ -660,6 +660,19 @@ BENDERC_PRIVATE int32_t benderc_ssa_indexed_call(BenderCompiler *c, BenderSlot c
             def->constants_length || def->environments_length ||
             def->defs_length || def->named_args_count || def->native_code || !def->bytecode) return 0;
     const uint32_t *code = def->bytecode;
+    /* A suspended call keeps its supplied operands. The VM supplies nil
+     * for an omitted value and owns the continuation and all live roots.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    if (tag == BENDER_FUN_YIELD || tag == BENDER_FUN_RESUME || tag == BENDER_FUN_CANCEL) {
+        int32_t arity = tag == BENDER_FUN_YIELD ? 1 : 2;
+        int32_t minimum = tag == BENDER_FUN_CANCEL ? 2 : arity - 1;
+        uint32_t instruction = tag == BENDER_FUN_YIELD ? (JOP_SIGNAL | (3u << 24)) :
+                               (tag == BENDER_FUN_RESUME ? JOP_RESUME : JOP_CANCEL) | (1u << 24);
+        if (count < minimum || count > arity || def->arity != arity || def->min_arity != minimum ||
+                def->slotcount != 2 || def->bytecode_length != 2 ||
+                code[0] != instruction || code[1] != JOP_RETURN) return 0;
+        return ssa_record_call(c, callee, args);
+    }
     if (tag == BENDER_FUN_NEXT) {
         /* The boot body and do_next both use nil for an omitted key. Record
          * the original positional operands; nil is only a VM default here.
@@ -776,6 +789,9 @@ BENDERC_PRIVATE int32_t benderc_ssa_closure(BenderCompiler *c, int32_t child) {
 BENDERC_PRIVATE void benderc_ssa_return(BenderCompiler *c, int32_t value) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal) return;
+    /* A closed tail loop cannot reach the syntactic nil return.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    if (fn->current_block == SSA_NO_NORMAL_EXIT && !value) return;
     if (!value) {
         benderc_ssa_refuse(c, "return-value");
         return;
@@ -880,12 +896,12 @@ static Bender ssa_loop_records(const BenderSsaFunction *fn, int32_t count) {
     Bender *items = bender_tuple_begin(count);
     for (int32_t i = 0; i < count; i++) {
         const SsaLoop *loop = fn->loops + i;
-        BenderKV *record = bender_struct_begin(5);
+        BenderKV *record = bender_struct_begin(loop->exit < 0 ? 4 : 5);
         ssa_put_integer(record, "preheader", loop->preheader);
         ssa_put_integer(record, "header", loop->header);
         ssa_put_integer(record, "body", loop->body);
         ssa_put_integer(record, "latch", loop->latch);
-        ssa_put_integer(record, "exit", loop->exit);
+        if (loop->exit >= 0) ssa_put_integer(record, "exit", loop->exit);
         items[i] = bender_wrap_struct(bender_struct_end(record));
     }
     return bender_wrap_tuple(bender_tuple_end(items));
