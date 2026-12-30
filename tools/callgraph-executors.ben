@@ -884,13 +884,9 @@
                                (if profile-index
                                  (if (get profile-filtered (info :name)) nil :cold)
                                  nil))
-                             (if s1a-plan (get (s1a-plan :sites) id) nil)
-                              # Captured frame adapters reference the primary descriptor.
-                              # AI-authored by OpenAI GPT-6.3 Astra.
-                              (if (if (if (info :semantic-unit) (dyn :native-machine-frame))
-                                    (if (empty? (get-in info [:d :environments] [])) choose-part)
-                                    choose-part)
-                               (if record-sst nil (choose-part (info :d))) nil)))))))))))
+                              (if s1a-plan (get (s1a-plan :sites) id) nil)
+                              (if choose-part
+                                (if record-sst nil (choose-part (info :d))) nil)))))))))))
   (timing/finish timings stage-start "executor-emit" (- (length executors) (length light-set)))
   (set stage-start (timing/start timings))
   (if (empty? scalar-ids) nil (array/concat executors scalar-ids))
