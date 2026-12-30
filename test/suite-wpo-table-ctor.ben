@@ -245,4 +245,15 @@
 (assert (= 2 empty-end))
 (assert (empty? (empty-object :pairs)))
 
+# An untrusted parameter annotation does not establish a table producer.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def [_ param-graph param-batch] (capture '(fn [x] [x 1])))
+(def annotated (assoc-in param-graph [:values 0 :type] :table))
+(def read-id ((first (rows annotated :read)) :id))
+(def widened (assoc-in annotated [:values read-id :type] :table))
+(checked (verifier/verify widened))
+(def open-flow (checked (inter/analyze [(param-batch 0) widened])))
+(each effect [:unknown :throw :suspend]
+  (assert (has-value? (get-in open-flow [:effects [0]]) effect)))
+
 (end-suite)

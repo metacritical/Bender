@@ -111,4 +111,19 @@
     (assert (= :special-form (unsupported :refusal)))
     (assert (nil? (unsupported :values)))))
 
+# An unbounded backedge can park with its parameter visible to debug/stack.
+# Never replace that argument, even when no source read consumes it.
+(each form ['(do (def f (fn [x] (if x (while true nil) 7))) (f false))
+            '(do (def f (fn [unused] (while true nil))) (f [(+ 1 2) 3]))]
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def unit (compile form env source))
+  (assert (function? unit))
+  (def report (optimize/optimize sink 1))
+  (assert (report :ok) (describe (report :reason)))
+  (assert (has-value? (get-in report [:solution :effects [0]]) :suspend))
+  (assert (= 0 (report :inlined) (report :pairs)))
+  (assert (= 1 (length (calls (first (report :batch)))))))
+
 (end-suite)

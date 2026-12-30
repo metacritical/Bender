@@ -3,6 +3,7 @@
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/shared-array-storage :as shared)
 (import ../tools/wpo/early-call-dispatch :as dispatch)
+(import ../tools/wpo/array-math :as exact)
 (start-suite)
 
 (defn capture [form]
@@ -79,6 +80,12 @@
 (def [joined branch] (capture '(fn [a i] (def f (if i math/sqrt math/abs)) (f (in a i)))))
 (assert (nil? (shared/select joined branch false)))
 (def [single simple] (capture '(fn [a i] (+ (math/sqrt (in a i)) 1))))
+(when int/u64
+  (def opaque-value (int/u64 "4294967296"))
+  (assert (nil? (exact/operation opaque-value)))
+  (def row (find |(= math/sqrt ($ :literal)) (single :values)))
+  (def edited (assoc-in single [:values (row :id)] (assoc row :literal opaque-value :type :any)))
+  (assert (empty? (dispatch/guarded-math edited (fn [_] (error :unexpected-lookup)) identity))))
 # The loaded function is also used as the numeric result. A mere count
 # of indexed and math calls cannot establish an admissible signature.
 (def reused

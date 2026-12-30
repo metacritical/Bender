@@ -5,7 +5,7 @@
 (def- identities {math/sqrt 1 math/abs 2 math/floor 3 math/ceil 4 math/trunc 5 math/round 6})
 
 (defn operation [value]
-  (when (cfunction? value) (identities value)))
+  (when (and (not (abstract? value)) (cfunction? value)) (identities value)))
 
 (defn classify [d graph flow]
   (def rows (graph :rows))

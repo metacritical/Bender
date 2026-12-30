@@ -292,7 +292,13 @@
         (append! (state :contains) key [path arg])
         (cond
           (verifier/tuple-allocation op)
-          (unless (semantic/hash-safe-type? (field (definitions arg) :type)) (opaque! state path))
+          (let [source (definitions arg)]
+            # An open parameter's table label alone proves no identity hash.
+            # AI-authored by OpenAI GPT-6.3 Astra.
+            (unless (if (= :table (field source :type))
+                      (= :table (field source :op))
+                      (semantic/hash-safe-type? (field source :type)))
+              (opaque! state path)))
           (= op :table)
           (when (even? position)
             (unless (table-key-callback-free? (definitions arg)) (opaque! state path))))
@@ -349,8 +355,35 @@
     (control op) nil
     (error :unsupported-op)))
 
+# A path trapped in a closed component can park at a VM backedge. Keep
+# its arguments observable even if the loop contains no explicit calls.
+# Derive this from the verified edges, including when loop metadata is
+# absent or another branch returns. AI-authored by OpenAI GPT-6.3 Astra.
+(defn- check-closed-paths! [state path blocks]
+  (def pending @[])
+  (def incoming @{})
+  (def reached @{})
+  (each block blocks
+    (def id (field block :id))
+    (def succ (field block :succ))
+    (spend! state (inc (collection-count succ)))
+    (if (empty? succ)
+      (do (put reached id true) (array/push pending id))
+      (each target succ (append! incoming target id))))
+  (while (not (empty? pending))
+    (each pred (get incoming (array/pop pending) [])
+      (spend! state 1)
+      (unless (reached pred)
+        (put reached pred true)
+        (array/push pending pred))))
+  (when (< (collection-count reached) (collection-count blocks)) (effect! state path :suspend)))
+
 (defn- connect-exits! [state path info]
+  (when (> (collection-count (info :blocks)) 1)
+    (check-closed-paths! state path (info :blocks)))
   (each block (info :blocks)
+    (when (and (= 1 (collection-count (info :blocks))) (not (empty? (field block :succ))))
+      (effect! state path :suspend))
     (when (empty? (field block :succ))
       (def last-value ((info :last) (field block :id)))
       # Phase 11 permits implicit transfers. A terminal block without a

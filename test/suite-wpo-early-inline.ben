@@ -197,4 +197,10 @@
   (assert (= [(info :header)] (get-in copied-root [:blocks (info :latch) :succ])))
   (assert (= [(info :header)] (get-in copied-root [:blocks (info :preheader) :succ]))))
 (reinfer (copied :batch))
+
+(each source ["(fn [flag] (def f (fn [x] (+ x 1))) (if flag (while true (f 1)) 7))"
+              "(do (def f (fn [flag] (if flag (while true nil) 7))) (f false))"]
+  (def [_ closed-graphs closed-facts] (capture source))
+  (assert (empty? (inliner/candidates closed-graphs closed-facts))
+          "loops without an exit block are never split or inlined"))
 (end-suite)
