@@ -40,7 +40,10 @@
           (def rec-pc (+ 2 (i2 2)))
           (def lf-end (- rec-pc 1))
           (cond
-            (< rec-pc 7) nil
+            # The leaf must consist of exactly the two literal loads, their
+            # push, the constructor load and tail call. Extra effects cannot
+            # be elided. AI-authored by OpenAI GPT-6.3 Astra.
+            (not= rec-pc 8) nil
             (> rec-pc (- (length code) 8)) nil
             (not= (op-at code lf-end) 'tcall) nil
             (not= (op-at code (- lf-end 1)) 'ldc) nil
@@ -50,6 +53,9 @@
             (not= (op-at code (- lf-end 3)) 'ldn) nil
             (not= (op-at code (- lf-end 4)) 'ldi) nil
             (not= ((ins-at code (- lf-end 4)) 2) 2) nil
+            (not= ((ins-at code 5) 1) ((ins-at code 3) 1)) nil
+            (not= ((ins-at code 5) 2) ((ins-at code 4) 1)) nil
+            (= ((ins-at code 3) 1) ((ins-at code 4) 1)) nil
             (if (not= (length code) (+ rec-pc 11))
               (not= (length code) (+ rec-pc 12))
               false) nil
@@ -137,6 +143,7 @@
         (not= (op-at code 0) 'lds) nil
         (not= (op-at code 1) 'calli) nil
         (not= (i1 2) 0) nil
+        (not= (i1 3) 0) nil
         (not= (i1 3) 0) nil
         (not= (op-at code 2) 'jmpno) nil
         (not= (i2 1) (i1 1)) nil
