@@ -910,6 +910,7 @@ install_data(
   'tools/native-helper-body.ben',
   'tools/loop-executor-call.ben',
   'tools/loop-executor-table-reuse.ben',
+  'tools/native-table-hit.ben',
   'tools/loop-executor-jit-copy.ben',
   'tools/loop-executor-array-transfer.ben',
   'tools/native-call-edge.ben',

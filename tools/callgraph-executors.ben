@@ -860,6 +860,10 @@
                     :native-wpo-write-target (write-targets id)
                      :native-wpo-unboxed (if unboxed
                        (((unboxed 'boxed) :value) (get unboxed-sites id)))
+                     :native-table-hit
+                     (if (if full-tier (= "1" (os/getenv "BENDER_WPO_TABLE_HIT")))
+                       ((((array-region-module "native-table-hit.ben") 'prepare) :value)
+                        id (info :d) (get call-map id) defs (light-plan :rep) light-set))
                      :native-wpo-push2
                      (if (if unboxed (get unboxed-sites id))
                        (if (= "1" (os/getenv "BENDER_WPO_I32_FORWARD"))

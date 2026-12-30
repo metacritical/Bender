@@ -1,0 +1,72 @@
+# Guarded updates must follow the exact hit edge and the same receiver
+# and key SSA values through PUT. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-table-hit :as hit)
+(start-suite)
+
+(defn proof [f]
+  (def d (disasm f))
+  (def plan (hit/plan d))
+  (assert plan (string/format "%q" (d :bytecode)))
+  plan)
+
+(def add (fn [t k] (put t k (+ 3 (get t k 0)))))
+(def plan (proof add))
+(assert (= [2 0 1 [:arg 0]] (tuple #@(map plan [:argc :table :key :return]))))
+(assert (= [:add [:int 3] [:hit]] (tuple #@(map (plan :arithmetic) [:op :lhs :rhs]))))
+(def sub (proof (fn [k t] (put t k (- (get t k 7) 3)))))
+(assert (= [1 0] [(sub :table) (sub :key)]))
+(assert (= [:sub [:hit] [:int 3]] (tuple #@(map (sub :arithmetic) [:op :lhs :rhs]))))
+(def mixed (proof (fn [t amount k] (put t k (- amount (get t k))))))
+(assert (= [:arg 1] (get-in mixed [:arithmetic :lhs])))
+(assert (= [:hit] (get-in mixed [:arithmetic :rhs])))
+
+(defn assembled [code]
+  (disasm (asm {:arity 2 :bytecode code})))
+(def copies
+  (assembled '[(movn 2 0) (movf 1 3) (get 4 2 3) (jmpnn 4 2) (ldi 4 12)
+               (addim 4 4 -5) (put 0 1 4) (ret 4)]))
+(assert (= [:updated] ((hit/plan copies) :return)))
+(assert (= [:int -5] (get-in (hit/plan copies) [:arithmetic :rhs])))
+(def changed (array/slice (copies :bytecode-words)))
+(put changed 3 (+ (changed 3) 65536))
+(assert (nil? (hit/plan (assoc copies :bytecode-words changed))))
+(assert (nil? (hit/plan (assoc copies :slotcount 4))))
+(assert (nil? (hit/plan (assoc copies :max-arity 3))))
+(assert (nil? (hit/plan (assoc copies :environments [0]))))
+
+(each f [(fn [t k other] (put t other (+ 1 (get t k))))
+         (fn [t k other] (put other k (+ 1 (get t k))))
+         (fn [t k] (put t k (* 2 (get t k))))
+         (fn [t k] (put t k (+ (get t k) (get t k))))
+         (fn [t k] (put t k (+ 3 (get t k))) (put t k 5))
+         (fn [t k cb] (put t k (+ (get t k) (cb))))
+         (fn [t k] (put t k (- 1 (in t k))))
+         (fn [t k] (put t k (+ 1 (get t k))) k)
+         (fn [t k] (put t k (+ 1 (get t k))) (gccollect))]
+  (assert (nil? (hit/plan (disasm f))) (string/format "%q" ((disasm f) :bytecode))))
+(each code ['[(get 2 0 1) (jmpnn 2 0) (addim 2 2 1) (put 0 1 2) (ret 0)]
+            '[(get 2 0 1) (jmpnn 1 2) (ldi 2 4) (subim 2 2 1) (put 0 1 2) (ret 0)]
+            '[(get 2 0 1) (movn 1 2) (addim 2 2 3) (put 0 1 2) (ret 0)]
+            '[(get 2 0 1) (addim 2 2 3) (put 0 1 2) (addim 2 2 1) (ret 2)]]
+  (assert (nil? (hit/plan (assembled code)))))
+
+(def caller (assembled '[(push2 0 1) (call 0 1) (ret 0)]))
+(def defs {9 {:d (disasm add)}})
+(assert (nil? (hit/prepare 1 caller {1 9} defs {} {9 true})))
+(assert (nil? (hit/prepare 1 caller {1 9} defs {9 9} {})))
+(assert (nil? (hit/prepare 1 caller {0 9} defs {9 9} {9 true})))
+(def emitter (hit/prepare 1 caller {1 9} defs {9 9} {9 true}))
+(def code @"")
+(defn out [& chunks] (buffer/push-string code #@chunks "\n"))
+((emitter :emit) out 0 1)
+(assert (empty? code))
+((emitter :emit) out 1 0)
+(var prior -1)
+(each fragment ["poll_room(1)" "bender_native_array_write_ok" "nf_code_9()" "table_get_reuse"
+                "nx_i32_decode" "poll_consume(1)" "NXH_FADD" "table_kv_set" "s[0] = nxtable_"
+                "f->stacktop = f->stackstart" "goto L2"]
+  (def at (string/find fragment code))
+  (assert (and at (> at prior)) fragment)
+  (set prior at))
+(end-suite)

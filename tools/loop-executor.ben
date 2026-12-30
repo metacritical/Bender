@@ -365,6 +365,8 @@ static inline int nx_checkint(Bender x) {
   # nil, :signed or :unsigned. The boxed main region lowers its own shifts.
   (def shift-use (if main nil (shift-lower/census shifts (d :bytecode))))
   (if shift-use (out shift-lower/helpers))
+  (def table-hit (if (if store-gc-sensitive true split) nil (dyn :native-table-hit)))
+  (if table-hit ((table-hit :declare) out))
   (if (exact-divide/uses? (d :bytecode) arithmetic) (out exact-divide/prelude))
   # nx_int_rem: the executor's and its loop strips' exact `%` fast path.
   (if (exact-divide/uses-rem? (d :bytecode)) (out exact-divide/int-rem))
@@ -800,7 +802,7 @@ static inline int nx_checkint(Bender x) {
       # core predicates, S1-a inline sites and native continuations: the
       # call ladder in tools/loop-executor-call.ben (AI-authored split).
       (= op 'call)
-      (call-ladder/emit-call-site out d k a c inline-sites field-pcs cont-pcs nil)
+      (call-ladder/emit-call-site out d k a c inline-sites field-pcs cont-pcs nil table-hit)
       (get call-superops op)
       (call-ladder/emit-call-site out d k a c inline-sites field-pcs cont-pcs (superop-arg op z))
 
