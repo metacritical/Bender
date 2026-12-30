@@ -57,10 +57,10 @@
           (put sites pc (if (segments [path id]) original (assoc value :loop-tier :grounded))))
         (guarded [path id])
         (do
-          # A dynamic candidate has no static representation guarantee.
-          # The span adapter checks every live input before the first op.
+          # A proved numeric result can still have boxed operands when a
+          # dependency lacks raw lowering. Check every live input as usual.
           # AI-authored by OpenAI GPT-6.3 Astra.
-          (unless (and (plan :loop-numbers) (not (get-in plan [:numeric [path id]]))
+          (unless (and (plan :loop-numbers) (not (get-in plan [:numeric-ops [path id]]))
                        (= :boxed (get-in plan [:storage path id])))
             (error :local-guard))
           (put sites pc (assoc value :loop-tier :guarded))))))

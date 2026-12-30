@@ -10,7 +10,7 @@
 (defn- plain-move? [op binding]
   (and (= :move op) (nil? binding)))
 
-(defn- prove-block-segments [path rows numbers boxed-bindings spend]
+(defn- prove-block-segments [path rows numbers boxed-bindings targets spend]
   (def written @{})
   (each {:op op :binding binding} rows
     (spend 1)
@@ -22,7 +22,12 @@
   (def last-op @{})
   (each {:id id :block block :op op :args args :literal literal :binding binding} rows
     (spend (+ 1 (length args)))
-    (def segment [block (boundary block)])
+    # A proved lexical call defines a new value only on normal return.
+    # Its result stays boxed; later arithmetic pays for the unbox. The
+    # call itself remains a barrier for all earlier operands.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    (def result? (and (= :call op) (targets [path id]) (numbers [path id])))
+    (def segment [block (if result? id (boundary block))])
     (put segments id segment)
     (put last-op block op)
     (defn local-input? [input]
@@ -38,6 +43,7 @@
            (all local-input? args)))
     (when (and (numbers [path id])
                (cond
+                 result? true
                  (= :const op) (numeric-literal? literal)
                  (or (= :bind op) (plain-move? op binding)) (local-input? (args 0))
                  (= :read op) stable-read?
@@ -53,7 +59,7 @@
   [local segments last-op])
 
 (defn- select-frame! [path rows targets numbers boxed-bindings values ops spend]
-  (def [local segments last-op] (prove-block-segments path rows numbers boxed-bindings spend))
+  (def [local segments last-op] (prove-block-segments path rows numbers boxed-bindings targets spend))
   (def used @{})
   (def pinned @{})
   (each {:id id :op op :args args} rows
@@ -81,7 +87,7 @@
       (each input args (put demanded input true)))))
 
 (defn select
-  `Restrict fresh proof/prove facts to literal-grounded equations in opaque
+  `Restrict fresh proof/prove facts to grounded equations in opaque
    frames. Return :values for raw local slots and :ops for their arithmetic.
    Named declarations, reads, call results and signatures stay boxed.
    This pass supplies planning evidence; lowering needs its own admission.`

@@ -216,7 +216,8 @@
       (def marked (if (and local? (flags :loop-numbers))
                     (assoc selected :loop-numbers (or (get loops :reason) (true? (get-in loops [:local :ok]))))
                     selected))
-      (def plan (assoc marked :basis (if variant (assoc basis :variant variant) basis)
+       (def plan (assoc marked :proof-version :normal-returns-v1
+                        :basis (if variant (assoc basis :variant variant) basis)
                        :targets targets :numeric (table/to-struct numbers)))
       # The optional refinement gets a separate bounded pass. Refusal
       # preserves the already checked cut, including its conversions.
@@ -248,10 +249,12 @@
 
    Fresh semantic inference establishes targets and visibility. :numeric
    maps [path id] and [path :result] to true only after separate numeric
-   proofs across every syntactic incoming edge. Open and opaque interfaces
+   proofs across every syntactic incoming edge. A normal return from an
+   effectful body may have such a proof even when inference widens its
+   public summary to unknown. Open and opaque interfaces
    are boxed; opaque frames and captured declarations stay materialized.
-   BENDER_WPO_LOCAL_NUMBERS=1 allows literal-grounded, single-segment raw
-   temporaries in opaque bodies, with boxed boundaries. :local-numbers
+   BENDER_WPO_LOCAL_NUMBERS=1 allows single-segment raw temporaries from
+   literals and proved boxed lexical results in opaque bodies. :local-numbers
    describes the selected slots and arithmetic or the optional refusal.
    Adding BENDER_WPO_LOOP_NUMBERS=1 admits independently grounded loop
    equations, excluding captured bindings. :guarded lists separate dynamic
@@ -336,7 +339,8 @@
                   (def prepared (prepare batch solution options spend))
                   # The profile bridge carries only an input basis. Weights
                   # remain valid across optional representation choices.
-                  (when (has-key? plan :storage)
+                   (when (has-key? plan :storage)
+                     (need (= :normal-returns-v1 (plan :proof-version)) :global-proof-version)
                     (need (dispatch/current? plan prepared spend) :global-dispatch)
                     (def flags (switches))
                     (need (= (flags :predicates) (has-key? plan :predicates)) :global-switch)
