@@ -168,7 +168,10 @@ def check(base):
   total)
 (print (capture-refused 3))
 """ + source.read_text())
+    # A strip calling a lexical helper independently requires the primary unit.
+    # Disable that constraint to isolate capture admission. AI-authored by OpenAI GPT-6.3 Astra.
     _, code, log = build("--production", "--no-pgo", source=partition_source,
+                         BENDER_NATIVE_LOOP_STRIP="0",
                          BENDER_WPO_DIRECT="0", BENDER_WPO_UNBOXED="0",
                          BENDER_AOT_PARTITIONS="2", BENDER_WPO_AOT_RECOVERY="1",
                          BENDER_WPO_MACHINE_CAPTURES="1", BENDER_WPO_NOTES="1")
@@ -186,9 +189,9 @@ def check(base):
     assert descriptor + rejected_entry + b"," in code
     assert b"BenderNativeStep " + rejected_entry + b"(" in part
     assert f"nx_machine_{rejected_id}(".encode() not in code + part
-    expected = run(COMPILER, "--no-jit", partition_source, "17", BENDER_NO_PROFILE="1").stdout
-    assert expected.startswith(b"24\nP4")
-    assert run(exe, "17", BENDER_NO_PROFILE="1").stdout == expected
+    expected = run(COMPILER, "--no-jit", partition_source, "24", BENDER_NO_PROFILE="1").stdout
+    assert expected.startswith(b"24\nP4\n24 24\n") and len(expected) == 12 + 24 * 3
+    assert run(exe, "24", BENDER_NO_PROFILE="1").stdout == expected
 
 
 if __name__ == "__main__":

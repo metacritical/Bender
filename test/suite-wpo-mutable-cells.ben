@@ -6,12 +6,14 @@
 (import ../tools/wpo/early-admit :as admit)
 (start-suite)
 
-(defn capture [form]
+(defn capture [form &opt level]
   (def env (make-env))
+  (def control (make-env))
+  (when level (put env :optimize level) (put control :optimize level))
   (def batch @[])
   (put env :wpo-ssa batch)
   (def shadow (compile form env "cells.ben"))
-  (def plain (compile form (make-env) "cells.ben"))
+  (def plain (compile form control "cells.ben"))
   (assert (and (function? shadow) (function? plain)))
   (assert (deep= (disasm plain) (disasm shadow)))
   (assert (= :mutable-capture ((batch 0) :refusal)))
@@ -89,7 +91,7 @@
                  (fn [v] (set target v) 6)
                  (fn [n] (var i 0) (while (< i n) (set i (target i 1))) i)
                  (fn [x] (target (target x 1) 2))
-                 (fn [x] (target (if x 3 4)))])))
+                 (fn [x] (target (if x 3 4)))]) 0))
 (each [invoke replace count-up twice choose] [original shadow]
   (assert (= :old (invoke (fn [] 1))))
   (assert (= 7 (invoke (fn [] (replace |(+ $ 1))))))
