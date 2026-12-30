@@ -199,8 +199,11 @@ def measure(out, rounds):
     vm = [launch(workload, "vm", "check") for workload in WORKLOADS]
     probes = [launch(workload, arm, "probe", probe=True) for workload in WORKLOADS for arm in ARMS]
     warmups = [launch(workload, arm, "warmup") for workload in WORKLOADS for arm in reversed(ARMS)]
-    blocks = [[launch(workload, arm, f"block-{number}") for workload, arm in order]
-              for number, order in enumerate(block_orders(), 1)]
+    blocks, loads = [], []
+    for number, order in enumerate(block_orders(), 1):
+        before = os.getloadavg()[0]
+        blocks.append([launch(workload, arm, f"block-{number}") for workload, arm in order])
+        loads.append([before, os.getloadavg()[0]])
     medians = {
         workload: {arm: statistics.median(sample["elapsed_ms"] for block in blocks for sample in block
                                          if sample["workload"] == workload and sample["arm"] == arm)
@@ -214,7 +217,8 @@ def measure(out, rounds):
              for path in sorted(out.rglob("*")) if path.is_file() and not path.is_relative_to(out / "cache")}
     report = dict(schema="wpo-writer-controls-v1", revision=rev, version=version, platform=platform.platform(),
                   rounds=rounds, settings=settings, compiler=compiler, toolchain=runtime, builds=builds,
-                  vm=vm, probes=probes, warmups=warmups, blocks=blocks, median_ms=medians, files=files)
+                  vm=vm, probes=probes, warmups=warmups, blocks=blocks, loads=loads,
+                  median_ms=medians, files=files)
     (out / "results.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return medians
 
