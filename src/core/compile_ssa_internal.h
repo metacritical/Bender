@@ -55,6 +55,7 @@ typedef struct {
     uint8_t unary_minus; /* MULIM has only the left receiver's method lookup. */
     uint8_t exit_phi; /* The argument slice is followed by equally many predecessor IDs. */
     uint8_t materialized; /* A mutable capture must name one actual load. */
+    uint8_t late_callee; /* Place the load immediately before its sole call. */
 } SsaValue;
 
 static inline int ssa_has_owner(SsaOp op) {
@@ -89,6 +90,7 @@ struct BenderSsaFunction {
     int32_t bytecode_start;
     int32_t mutable_events;
     int32_t cell_stores, last_store_end;
+    int32_t late_callees;
     int32_t ignored_rest_arity; /* Required prefix length, or -1 when absent. */
     int32_t self_value; /* Reserved LOAD_SELF handle, zero if absent. */
     int32_t self_binding; /* Set on the first lexical read of self. */
