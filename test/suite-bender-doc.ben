@@ -329,6 +329,7 @@
        ["wpo-result-f64-07cc90499.csv" "bench/results/wpo-result-f64-07cc90499.csv"]
        ["wpo-full-write-a50f9664d.csv" "bench/results/wpo-full-write-a50f9664d.csv"]
        ["wpo-full-write-61a70f58d.csv" "bench/results/wpo-full-write-61a70f58d.csv"]
+       ["wpo-loop-numbers-05d795ddf.csv" "bench/results/wpo-loop-numbers-05d795ddf.csv"]
        ["wpo-loop-length-ebf80055b.csv" "bench/results/wpo-loop-length-ebf80055b.csv"]
        ["wpo-array-reuse-51eb08990.csv" "bench/results/wpo-array-reuse-51eb08990.csv"]
        ["wpo-range-decode-6649c8d50.csv" "bench/results/wpo-range-decode-6649c8d50.csv"]
@@ -379,6 +380,8 @@
               "id=\"optimized-physical-aarch64-follow-up\"" "href=\"wpo-aot-fast-24819837c.json\""
               "id=\"machine-strips-and-helpers-on-applications\"" "href=\"wpo-machine-strips-1ba4f6a5d.json\""
               "href=\"wpo-machine-large-a3d67422b.json\"" "2,359,296"
+              "id=\"guarded-loop-arithmetic-at-05d795ddf\"" "href=\"wpo-loop-numbers-05d795ddf.csv\""
+              "zero attempts with ordinary" "800,400" "50.999"
               "href=\"wpo-spec-11436494b.csv\"" "id=\"spec-and-vector-layouts\""
               "href=\"wpo-storage-18a9db162.csv\"" "id=\"guarded-vector-reads-and-table-updates\"" "21,991"
               "href=\"wpo-results-66680aa1b.csv\"" "id=\"guarded-return-predictions\"" "200,001"

@@ -86,6 +86,48 @@ inputs matched the VM in six configurations. The repeat archive
 files and reproduced its 64-row CSV byte for byte. SHA-256:
 `3605082285a2f18f2aa5def73f0d8b0dc07a6a321958b7dbe1552189be5c7951`.
 
+## Guarded loop arithmetic
+
+The AI-authored opt-in loop-number planner retains numeric recurrence
+facts across unrelated effects and nominates short guarded arithmetic
+spans. At a nominated bytecode PC, the native executor checks the live frame,
+code identity, instruction words and floating-point environment before
+trying the span. A successful span publishes its results and resumes at the
+following bytecode PC; rejection preserves the original instruction path.
+This adds a hook to the boxed executor. An ordinary loop strip can run
+ahead of the hook.
+
+The [application evidence](../benchmarks.md#guarded-loop-arithmetic-at-05d795ddf)
+at `05d795ddf` separates emitted spans, actual small-input probe execution
+and elapsed results. The default-strip Fannkuch probe hit its span;
+default-strip N-body and spectral norm recorded zero attempts. The boxed
+probes confirmed hits in those two applications at the check inputs.
+The uninstrumented timings do not support changing the defaults.
+
+Local retention: `Benchmark-results/bender-loop-numbers-05d795ddf.zip`
+(497 files), SHA-256
+`0667605adb3c4d4b9c056a337749fbac476f92a206875d55119531dd01fa108f`.
+Pass that ZIP to `python3 -B bench/wpo_loop_report.py --verify` to authenticate
+and check the capture without building or launching its binaries. Add
+`--csv PATH` to regenerate the published download. Run the AI-authored
+offline regression cases with
+`python3 -B -m unittest discover -s bench -p test_wpo_loop_report.py`.
+
+To repeat measurements, use a fresh checkout of `05d795ddf` on macOS ARM64
+with Clang, Python 3.10+, SBCL and Chez on `PATH`. Use a fresh output root
+outside `build/`. The converter is pinned to the published receipt identity;
+the original runner emits the evidence for a new session.
+
+```sh
+make clean
+make NATIVE_EXECUTORS=1 all
+build/bender -v
+mkdir ../loop-qualification
+make NATIVE_EXECUTORS=1 test-wpo-semantic-coverage ARGS="--out ../loop-qualification/baseline"
+make NATIVE_EXECUTORS=1 test-wpo-semantic-coverage ARGS="--local-numbers --loop-numbers --aot-local-numbers --out ../loop-qualification/panel"
+make NATIVE_EXECUTORS=1 bench-wpo-loop-numbers ARGS="--out ../loop-qualification/apps"
+```
+
 ## Length of a local pair
 
 The AI-authored semantic SSA analysis checks the boot `length`

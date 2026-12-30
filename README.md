@@ -511,6 +511,12 @@ successful helper returns. The unscored comparison did not establish a
 repeatable speedup.
 [Results and rerun instructions](docs/benchmarks.md#machine-strips-and-helpers-on-applications).
 
+**Guarded loop arithmetic:** In the AI-run `05d795ddf` comparison, Fannkuch
+executed its guarded span at the check input. N-body and spectral norm
+recorded zero span attempts with ordinary loop strips enabled and executed
+spans in separate boxed controls. None had a lower median with loop numbers
+enabled. [Full results and offline verification](docs/benchmarks.md#guarded-loop-arithmetic-at-05d795ddf).
+
 **Stage 1 FASTA:** In an AI-run ARM64 qualification at `75c3bee90`
 (N=700,000), WPO reduced paired elapsed time by 8.3% versus native
 without WPO and 23.1% versus the previous WPO build. See the

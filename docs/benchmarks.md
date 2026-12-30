@@ -2006,6 +2006,104 @@ The fallback checks use `BENDER_NATIVE_FORCE_DEOPT=1` and
 make NATIVE_EXECUTORS=1 bench-wpo-machine-strips ARGS="--large --out build/strips-large-a3d67422b"
 ```
 
+### Guarded loop arithmetic at 05d795ddf
+
+An AI-run qualification of Bender `05d795ddf6ed216ad4e0b4938cd686571070b227`
+on macOS 26.6.2 ARM64 compared guarded binary64 spans with ordinary WPO.
+At the smaller check inputs, Fannkuch executed its span. N-body and
+spectral norm emitted spans but registered **zero attempts with ordinary
+loop strips enabled**. Both executed spans in the separate boxed controls.
+None of the three workloads had a lower median with the loop-number
+switches enabled. This is an unscored comparison.
+
+| Workload and timed input | Native | WPO | WPO + loop numbers | Full write | Full write + loop numbers | C | SBCL | Chez | WPO + loop numbers wins vs. WPO |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Fannkuch 9 | 66.680 | 66.529 | 68.267 | 49.080 | 50.999 | 19.313 | 35.585 | 84.133 | 0/8 |
+| N-body 300,000 | 59.765 | 55.256 | 55.789 | — | — | 18.491 | 34.032 | 178.376 | 3/6 |
+| Spectral norm 800 | 38.574 | 38.111 | 38.882 | — | — | 27.633 | 52.150 | 202.989 | 2/6 |
+
+Values are median elapsed milliseconds; lower is better. The medians of
+the within-block loop-number/WPO ratios were 1.0276, 1.0037 and 1.0109
+respectively. In Fannkuch, adding loop numbers to signed full write lost all
+eight blocks (median paired ratio 1.0467). The signed full-write arms both
+also enabled shared global arrays and signed array lengths. The fastest
+Bender arm in that row was full write with the loop-number switches off.
+
+**Timing conditions.** The runner used a native-executor build, disabled JIT
+and automatic PGO, and set a single Bender worker with timeslicing disabled.
+`native` uses native AOT with the runner's WPO passes disabled; `wpo`
+enables the WPO pass set. `loops` changes three switches together:
+`BENDER_WPO_LOCAL_NUMBERS`, `BENDER_WPO_AOT_LOCAL_NUMBERS` and
+`BENDER_WPO_LOOP_NUMBERS`. Ordinary loop strips remain enabled for timing.
+C used `-O3 -fno-fast-math -ffp-contract=off`. SBCL starts a fresh process
+and loads a previously compiled FASL; Chez runs its source port with
+`--script`. These peers are different ports measured as launched processes.
+The run did not record their versions or the C compiler version.
+
+Wall time includes process startup and captured stdout and stderr.
+Compilation is outside the timed interval. One initial launch per arm is
+retained as a warmup and excluded from the medians. There were eight
+serial blocks for Fannkuch and six each for N-body and spectral norm;
+each arm occupied each position once per workload. One-minute load at
+block boundaries ranged from 2.31 to 2.49. The runner matched VM stdout
+byte for byte for all warmup and timed launches and for the probes below.
+It also matched the JIT-disabled VM's small outputs to the tracked check
+fixtures. This short single-host series cannot isolate a switch or establish
+a repeatable speedup, a general slowdown, or a peer ranking. N-body, for
+example, had individual WPO and loop-number samples as high as 79.35 and
+93.97 ms.
+
+**Span execution.** These probes used separate, instrumented executables
+at check sizes. "Boxed" disables ordinary loop strips
+(`BENDER_NATIVE_LOOP_STRIP=0`), retaining the guarded span hooks in the
+boxed executor. Forced mode uses `BENDER_NATIVE_FORCE_DEOPT=1`. Each
+triple below is **hits / misses / arithmetic**; arithmetic sums successful
+span hits times their bytecode width (`resume PC − start PC`).
+
+| Workload and check input | Emitted spans | Ordinary | Ordinary, forced | Boxed | Boxed, forced |
+|---|---:|---:|---:|---:|---:|
+| Fannkuch 7 | 1 | 5,040 / 0 / 10,080 | 0 / 5,040 / 0 | — | — |
+| N-body 1,000 | 18 | 0 / 0 / 0 | 0 / 80,060 / 0 | 95,015 / 0 / 290,030 | 0 / 95,075 / 0 |
+| Spectral norm 100 | 4 | 0 / 0 / 0 | 0 / 400,000 / 0 | 400,200 / 0 / 800,400 | 0 / 400,200 / 0 |
+
+Fannkuch hit `fannkuch-core` at PC 24 and resumed at PC 26. The boxed
+N-body hits came from `advance` and `offset-momentum`; `energy` recorded
+60 misses only in each forced probe. Boxed spectral norm hit spans in `Au`,
+`Atu` and `main`. The ordinary small-input results show the N-body and
+spectral norm hooks were skipped; their existing strip paths can execute
+ahead of those hooks. The forced rows demonstrate rejection on the paths
+they reached; changing the fallback path can expose additional sites.
+The boxed probes establish execution with that configuration at check
+size. No boxed timings or span counters for the timed inputs were collected.
+
+**Static coverage.** A separate native-C census of nine Game and five
+extended applications found no local spans with the three switches off.
+With them on, it found the 1, 18 and 4 guarded spans above, plus 18 and 4
+in extended N-body and extended spectral norm. The other nine applications
+emitted none. The census emits C without linking or running the applications;
+its span counts do not measure execution.
+
+[Download all 156 elapsed samples, including 20 warmups](../bench/results/wpo-loop-numbers-05d795ddf.csv).
+The local archive `Benchmark-results/bender-loop-numbers-05d795ddf.zip` has
+SHA-256 `0667605adb3c4d4b9c056a337749fbac476f92a206875d55119531dd01fa108f`.
+The AI-authored converter checks that digest, the receipt, both censuses,
+emitted C and counters offline, then writes the CSV.
+Use Python 3.10+ from this repository with the measured source files.
+No Bender build or peer runtimes are needed to regenerate the CSV:
+
+```sh
+python3 -B bench/wpo_loop_report.py \
+  --verify /path/to/Benchmark-results/bender-loop-numbers-05d795ddf.zip \
+  --csv /path/to/wpo-loop-numbers-05d795ddf.csv
+```
+
+Use `--verify` without `--csv` to check only. An extracted capture root
+containing `apps/`, `baseline/` and `panel/` can also be checked for
+consistency. Offline verification cannot repeat the runner's stdout checks
+for each launched process because the capture retains the VM output files,
+not each process's stdout. The [archive digest and rerun commands](internals/wpo-spec-progress.md#guarded-loop-arithmetic)
+record the source evidence.
+
 ### Stage 1 held-out feedback follow-up
 
 A separate AI-run comparison at `561871994` used the same three arms as
