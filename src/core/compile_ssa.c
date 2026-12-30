@@ -82,7 +82,10 @@ BENDERC_PRIVATE void benderc_ssa_finish(BenderCompiler *c, BenderFuncDef *def) {
     BenderSsaFunction *fn = c->ssa_functions + index;
     if (fn->refusal) return;
     if (bender_v_count(fn->loops)) benderc_ssa_prune_loop_phis(fn);
-    else if (fn->has_mutable) fn->refusal = "special-form";
+    /* Straight-line assignments already have explicit versions; no merge
+     * is required. The existing deferred-read and captured-local refusals
+     * remain in force. AI-authored by OpenAI GPT-6.3 Astra. */
+    else if (fn->has_mutable && bender_v_count(fn->blocks) != 1) fn->refusal = "special-form";
 }
 
 BENDERC_PRIVATE BenderSsaFunction *benderc_ssa_current(BenderCompiler *c) {

@@ -119,6 +119,20 @@
 (assert (= 7 (plain-assignment 1 2) (captured-assignment 1 2))
         "the accumulator cannot overwrite a pending read of x")
 
+# A later argument can invalidate a deferred read of the same mutable
+# slot. Preserve the bytecode and refuse its eager SSA interpretation.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def [deferred deferred-vm deferred-captured]
+  (capture '(fn [a] (var x 4) (+ a x (set x 9)))))
+(assert (= :deferred-mutable-operand (deferred :refusal)))
+(assert (nil? (deferred :values)))
+(assert (= (deferred-vm 1) (deferred-captured 1)))
+(each [operator expected] [['+ 13] ['- -9] ['* 48] ['/ 0.5] ['bor 11] ['bxor 9] ['band 0]]
+  (def [g f plain] (capture ~(fn [a b c] (var x c) (set x (,operator a b x)) x)))
+  (assert ((verifier/verify g) :ok))
+  (def args (if (= operator '/) [12 3 8] [2 3 8]))
+  (assert (= expected (apply f args) (apply plain args))))
+
 # Publish a closure over the local so callbacks can observe the assignment
 # destination even when a middle fold step raises.
 (def [_ plain-error captured-error]
