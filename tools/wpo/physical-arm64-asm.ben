@@ -144,7 +144,7 @@
           (set largest (length moves))))))
   (if (> largest 1) largest 0))
 
-(defn- simultaneous [line miss moves snapshot fast short scheduled]
+(defn- simultaneous [line miss moves snapshot frame fast short scheduled]
   (case (length moves)
     0 nil
     1 (let [{:from src :to dst :op op} (first moves)]
@@ -160,6 +160,10 @@
         (each [_ dst src] (copies/schedule pending copy-scratch)
           (move-home line src dst))
         (do
+          # A changed scheduling policy between sizing and emission must
+          # never address memory above the frame. AI-authored by OpenAI GPT-6.3 Astra.
+          (when (> (+ snapshot (* 8 (length moves))) frame)
+            (error :machine-arm64-frame))
           # Read and validate all sources before writing any destination.
           (eachp [i move] moves
             (read-bits line (move :from))
@@ -444,7 +448,7 @@
         :parallel-copy
         (do
           (when cached (table/clear cached))
-          (simultaneous line miss (edge-copies ins) spill-bytes fast short scheduled))
+          (simultaneous line miss (edge-copies ins) spill-bytes frame fast short scheduled))
         (scalar line miss ins (and condition (= index (- (length instructions) 2))) (deferred index)
                 fast short cached))))
   (out miss ":")

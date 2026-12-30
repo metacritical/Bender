@@ -183,6 +183,8 @@
   (os/setenv edge-env "0")
   (assert (= snapshot-cycle (cycle-assembly "Lcycle" (edge-homes 0))))
   (assert (= 8 (asm/snapshot-slots cycle-cfg)))
+  (assert-error "a frame sized for scheduled cycles cannot take the snapshot fallback"
+                (asm/emit cycle-cfg "Lundersized" [] 32 32 {:out [{}]}))
   (assert (= 2 (asm/snapshot-slots chain-cfg)))
   (assert (string/find "str x16, [sp, #32]" snapshot-cycle))
   (os/setenv edge-env "1")
