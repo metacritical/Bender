@@ -126,7 +126,15 @@ static int ssa_check_value_budget(BenderCompiler *c, BenderSsaFunction *fn) {
 
 BENDERC_PRIVATE int32_t benderc_ssa_emit(BenderCompiler *c, SsaValue value) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
-    if (!fn || fn->refusal || !ssa_check_value_budget(c, fn)) return 0;
+    if (!fn || fn->refusal) return 0;
+    /* The bytecode emitter can continue compiling after a break. No SSA
+     * value may use that terminated path as its block.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    if (fn->current_block < 0) {
+        fn->refusal = "special-form";
+        return 0;
+    }
+    if (!ssa_check_value_budget(c, fn)) return 0;
     value.block = fn->current_block;
     value.source = c->current_mapping;
     value.pc = bender_v_count(c->buffer) - fn->bytecode_start;
@@ -444,7 +452,8 @@ static int ssa_prove_pair_origins(const BenderSsaFunction *fn, int32_t root) {
             case SSA_PHI:
                 /* Branch joins are emitted after both predecessor blocks.
                  * A loop header is reserved before its latch exists. */
-                if (value->preds[0] < 0 || value->preds[0] >= value->block ||
+                if (value->exit_phi ||
+                        value->preds[0] < 0 || value->preds[0] >= value->block ||
                         value->preds[1] < 0 || value->preds[1] >= value->block ||
                         value->preds[0] == value->preds[1]) return 0;
                 operands = 2;
@@ -779,7 +788,7 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
     ssa_put_integer(record, "block", value->block);
     ssa_put(record, "op", bender_ckeywordv(ops[value->op]));
     ssa_put(record, "type", bender_ckeywordv(types[value->type]));
-    if (ssa_has_operand_list(value->op)) {
+    if (ssa_has_operand_list(value)) {
         int32_t count = value->operands.list.count;
         const int32_t *args = count ? fn->operand_lists + value->operands.list.start : NULL;
         ssa_put(record, "args", ssa_indices(args, count, -1));
@@ -791,7 +800,12 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
     ssa_put_integer(record, "line", value->source.line);
     ssa_put_integer(record, "column", value->source.column);
     if (value->unary_minus) ssa_put(record, "unary-minus", bender_wrap_boolean(1));
-    if (value->op == SSA_PHI) ssa_put(record, "preds", ssa_indices(value->preds, 2, 0));
+    if (value->op == SSA_PHI) {
+        int32_t count = value->exit_phi ? value->operands.list.count : 2;
+        const int32_t *preds = value->exit_phi
+                              ? fn->operand_lists + value->operands.list.start + count : value->preds;
+        ssa_put(record, "preds", ssa_indices(preds, count, 0));
+    }
     if (has_index) ssa_put_integer(record, "index", value->index);
     if (value->name) ssa_put(record, "name", bender_wrap_symbol(value->name));
     if (value->binding) ssa_put_integer(record, "binding", value->binding - 1);

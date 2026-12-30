@@ -176,6 +176,7 @@ void benderc_scope(BenderScope *s, BenderCompiler *c, int flags, const char *nam
     scope.wpo_record_start = 0;
     scope.ssa_function = -1;
     scope.ssa_locals_start = 0;
+    scope.ssa_while = NULL;
     scope.selftail_slot = -1;
     scope.selftail_arity = 0;
     scope.selftail_header = 0;

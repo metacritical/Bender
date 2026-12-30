@@ -55,7 +55,7 @@
   (capture '(fn [a]
               (def make (fn owner [] (fn [] owner)))
               (def pass (fn [x] x))
-              ((pass a) 0))))
+              [make ((pass a) 0)])))
 (def array-plan (checked (arrays/plan adjacent [0])))
 (assert (= {[[0] 0] true} (array-plan :guards)))
 (assert (= 1 (length (array-plan :results))))

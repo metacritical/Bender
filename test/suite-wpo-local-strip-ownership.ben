@@ -1,0 +1,59 @@
+# A warm checked-IR cache must honor each variant's original-PC owners.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/aot-machine-strips :as strips)
+(import ../tools/wpo/cfg)
+(start-suite)
+
+(def d (disasm (asm {:arity 4 :bytecode '[(mul 4 0 1) (divim 4 4 3)
+                                          (addim 2 2 1)
+                                          (mul 5 4 3) (divim 5 5 7) (ret 5)]})))
+(def rows ((cfg/build d) :rows))
+(def sites
+  {0 {:id 0 :block 0 :args [10 11] :loop-tier :guarded}
+   1 {:id 1 :block 0 :args [0] :loop-tier :guarded}
+   2 {:id 2 :block 0 :args [12] :loop-tier :guarded}
+   3 {:id 3 :block 0 :args [1 13] :loop-tier :guarded}
+   4 {:id 4 :block 0 :args [3] :loop-tier :guarded}})
+(def adapt (strips/prepare 0 d sites))
+(def plain {:H 0 :L 5 :rows rows :lazy {} :int-facts (fn [_] {})})
+(def shadows (assoc plain :int-facts (fn [pc] (if (= pc 2) {2 [0 7 false]} {}))))
+(def inside (assoc plain :calls-cx {:inside {2 4} :sites {} :load {} :reads {}}))
+(def emitted (assoc plain :calls-cx {:inside {} :sites {2 true} :load {} :reads {}}))
+(defn local [slot kind]
+  (assert (= :num kind))
+  (string "d" slot "_"))
+
+(defn selected [variant targets bounds]
+  (def runs (adapt variant targets local))
+  (assert (= (tuple #@(sort (keys runs))) (tuple #@(map first bounds))) (describe runs))
+  (each [start end] bounds
+    (def run (runs start))
+    (assert (= end (run :end)))
+    (def code (run :code))
+    (assert (string/find "/* WPO local strip arithmetic */" code))
+    (assert (= (- end start) (length (string/find-all "NXLS_RETIRE(" code))))
+    (for pc 0 5
+      (assert (= (<= start pc (dec end))
+                 (not (nil? (string/find (string "NXLS_RETIRE(" pc ");") code))))
+              (describe [pc bounds code]))))
+  runs)
+
+(def whole [[0 5]])
+(def split [[0 2] [3 5]])
+(def baseline (selected plain {} whole))
+(def split-body (selected shadows {} split))
+(assert (deep= split-body (selected inside {} split)))
+(assert (deep= baseline (selected plain {} whole)))
+(assert (deep= split-body (selected emitted {} split)))
+(assert (deep= split-body (selected shadows {0 true 3 true} split)))
+
+# A target or mismatched variant row invalidates only the run that owns it.
+# Previously verified IR for that range cannot authorize this emission.
+(selected shadows {4 true} [[0 2]])
+(def changed (array/slice rows))
+(put changed 1 (assoc (rows 1) :args [4 4 5]))
+(selected (assoc shadows :rows changed) {} [[3 5]])
+(assert (deep= split-body (selected shadows {} split)))
+(assert (deep= baseline (selected plain {} whole)))
+(end-suite)

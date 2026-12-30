@@ -102,6 +102,10 @@
   (require! (= n (indexed-count postorder)) :unreachable-block)
   (reverse postorder))
 
+# Use only on a verified graph. A loop exit can have a lower ID than
+# the conditional break that reaches it. AI-authored by OpenAI GPT-6.3 Astra.
+(def verified-block-order reverse-postorder)
+
 (defn- intersect [parents ranks left right fuel]
   (var a left)
   (var b right)
@@ -420,8 +424,10 @@
   `Verify one pre-slot graph without consulting the compiler or final bytecode.
 
   :uses is indexed by definition ID, with {:value user-id :index operand-index}
-  links in user ID and operand order. Phi links also include :pred. Extra metadata
-  and implicit transfers are allowed; explicit terminators must match successors.
+   links in user ID and operand order. Phi links also include :pred. Each phi
+   covers every predecessor, including normal tests and breaks at a loop exit.
+   Extra metadata and implicit transfers are allowed; explicit terminators must
+   match successors.
   :ignored-rest, when present, is the number of required leading parameter rows.
   The signature accepts additional arguments that have no SSA values.
   Leaf types are input facts, checked against :literal when present on :const.

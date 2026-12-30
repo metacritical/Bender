@@ -207,6 +207,7 @@ struct BenderScope {
     int32_t wpo_record_start;
     int32_t ssa_function; /* Shadow graph index, or -1 in discarded code. */
     int32_t ssa_locals_start; /* Shadow mutable bindings on entry to this scope. */
+    struct BenderSsaWhile *ssa_while; /* Active shadow body for this while scope. */
 
     /* AI-authored self tail jumps (compile_selftail.c): the fn's self slot
      * (-1 when not eligible), its fixed arity and the loop header pc. */

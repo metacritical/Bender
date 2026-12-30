@@ -1,0 +1,183 @@
+# Test real break edges, per-edge versions and the unchanged bytecode fallback.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verifier)
+(import ../tools/wpo/early-admit :as admit)
+(import ../tools/wpo/early-lower :as lower)
+(import ../tools/wpo/early-inference :as inference)
+(start-suite)
+
+(defn capture [form &opt mode]
+  (def env (make-env))
+  (when mode (put env mode true))
+  (def plain ((compile form env "break-ssa.ben")))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def shadow ((compile form env "break-ssa.ben")))
+  (def reference (disasm shadow))
+  (def original (disasm plain))
+  (assert (deep= (original :bytecode-words) (reference :bytecode-words)))
+  (assert (deep= (original :sourcemap) (reference :sourcemap)))
+  [shadow (find |(= [0] ($ :path)) sink) reference])
+
+(defn rows [graph op]
+  (filter |(= op ($ :op)) (graph :values)))
+
+(defn incoming [graph target]
+  (map |($ :id) (filter |(index-of target ($ :succ)) (graph :blocks))))
+
+(defn check-graph [graph]
+  (assert (nil? (graph :refusal)) (string/format "%q" graph))
+  (def checked (verifier/verify graph))
+  (assert (checked :ok) (string/format "%q" checked))
+  checked)
+
+(defn lower-graph [graph reference]
+  (def lowered (lower/lower graph reference))
+  (assert (lowered :ok) (string/format "%q" lowered))
+  # Every backward jump is a VM poll. Check the originating SSA edge
+  # as well as the number of polls. AI-authored by OpenAI GPT-6.3 Astra.
+  (def polls @[])
+  (eachp [pc ins] ((disasm (lowered :function)) :bytecode)
+    (when (and (= 'jmp (ins 0)) (neg? (ins 1)))
+      (def origin (get-in lowered [:origins pc :value]))
+      (def row ((graph :values) origin))
+      (assert (= :jump (row :op)))
+      (array/push polls [(row :block) (first (get-in graph [:blocks (row :block) :succ]))])))
+  (assert (= (length polls) (length (graph :loops))))
+  (each record (graph :loops)
+    (assert (has-value? polls [(record :latch) (record :header)])))
+  (lowered :function))
+
+(def mutations
+  '(fn [limit first-stop second-stop]
+     (var i 0)
+     (var result 1)
+     (var exit-only 5)
+     (while (< i limit)
+       (if false (break (set result 900)))
+       (if (= i first-stop)
+         (do (set result (+ result 10))
+             (break (set exit-only 41)))
+         (set result (+ result 2)))
+       (if (not= i second-stop)
+         (set result (+ result 3))
+         (break (set result (+ result 20))))
+       (set i (+ i 1)))
+     (+ (* result 100) exit-only)))
+
+(each mode [nil :no-coalesce-codegen :no-superop-codegen :legacy-codegen]
+  (def [run graph reference] (capture mutations mode))
+  (def checked (check-graph graph))
+  (def lowered (lower-graph graph reference))
+  (each [limit first-stop second-stop expected]
+    [[0 0 0 105] [3 -1 -1 1605] [3 0 -1 1141] [3 -1 0 2305] [3 1 -1 1641] [3 -1 1 2805]]
+    (assert (= expected (run limit first-stop second-stop) (lowered limit first-stop second-stop))))
+  (def [{:header header :latch latch :exit exit}] (graph :loops))
+  (def [_ result exit-only] (rows graph :bind))
+  (def phis (rows graph :phi))
+  (def exit-phis (filter |(= exit ($ :block)) phis))
+  (assert (deep= @[(result :binding) (exit-only :binding)] (map |($ :binding) exit-phis)))
+  (def exit-preds (incoming graph exit))
+  (assert (= 3 (length exit-preds)))
+  (assert (index-of header exit-preds))
+  (assert (= [header] (get-in graph [:blocks latch :succ])))
+  (each phi exit-phis
+    (assert (deep= exit-preds (sort (array #@(phi :preds)))))
+    (eachp [index arg] (phi :args)
+      (assert (index-of {:value (phi :id) :index index :pred ((phi :preds) index)}
+                        ((checked :uses) arg)))))
+  (def [result-exit only-exit] exit-phis)
+  (def result-header (find |(and (= header ($ :block)) (= (result :binding) ($ :binding))) phis))
+  (assert (= (result-header :id) ((result-exit :args) (index-of header (result-exit :preds)))))
+  (assert (= (exit-only :id) ((only-exit :args) (index-of header (only-exit :preds)))))
+  (assert (= [(only-exit :id)] ((last (rows graph :read)) :args)))
+  (assert (not ((admit/check-guarded graph reference) :ok)))
+  (assert ((inference/analyze [graph]) :ok))
+  (def forged (array #@(graph :values)))
+  (put forged (result-exit :id)
+       (assoc result-exit :preds [header header (last (result-exit :preds))]))
+  (assert (= :phi-predecessors ((verifier/verify (assoc graph :values forged)) :reason))))
+
+(def [nested nested-graph nested-reference]
+  (capture '(fn [enabled n stop]
+              (var i 0) (var sum 0)
+              (while (and enabled (< i n))
+                (var j 0)
+                (while (< j 2)
+                  (if (= j stop) (break (set sum (+ sum 10))))
+                  (set sum (+ sum 1))
+                  (set j (+ j 1)))
+                (if (= i stop) (break (set sum (+ sum 100))))
+                (set i (+ i 1)))
+              sum)))
+(check-graph nested-graph)
+(def nested-lowered (lower-graph nested-graph nested-reference))
+(each [enabled n stop expected] [[nil 3 0 0] [true 0 0 0] [true 3 0 110] [true 3 1 122] [true 3 -1 6]]
+  (assert (= expected (nested enabled n stop) (nested-lowered enabled n stop))))
+(def [outer inner] (nested-graph :loops))
+(assert (deep= @[3 2] (map |(length (incoming nested-graph ($ :exit))) [outer inner])))
+
+(def [select select-graph select-reference]
+  (capture '(fn [n stop first]
+              (var i 0) (var result 0)
+              (while (< i n)
+                (def amount (if stop
+                              (if first (break (set result 7)) (break (set result 8)))
+                              2))
+                (set result (+ result amount))
+                (set i (+ i 1)))
+              result)))
+(check-graph select-graph)
+(def select-lowered (lower-graph select-graph select-reference))
+(each [n stop first expected] [[0 true true 0] [3 true true 7] [3 true false 8] [3 false true 6]]
+  (assert (= expected (select n stop first) (select-lowered n stop first))))
+
+(def [escape escape-graph escape-reference]
+  (capture '(fn [limit cr ci]
+              (var i 0) (var zr 0.0) (var zi 0.0)
+              (while (< i limit)
+                (def zr2 (* zr zr))
+                (def zi2 (* zi zi))
+                (set zi (+ (* 2.0 (* zr zi)) ci))
+                (set zr (+ (- zr2 zi2) cr))
+                (if (> (+ (* zr zr) (* zi zi)) 4.0) (break))
+                (set i (+ i 1)))
+              i)))
+(check-graph escape-graph)
+(def escape-lowered (lower-graph escape-graph escape-reference))
+(each [limit cr ci expected] [[0 3 0 0] [50 0 0 50] [50 3 0 0] [50 2 0 1] [50 1 0 2]]
+  (assert (= expected (escape limit cr ci) (escape-lowered limit cr ci))))
+
+(def [call-on-break call-graph]
+  (capture '(fn [n stop observe]
+              (var i 0) (var invariant 7)
+              (while (< i n)
+                (if (= i stop) (break (observe i invariant)))
+                (set i (+ i 1)))
+              i)))
+(check-graph call-graph)
+(assert (= 1 (length (rows call-graph :call))))
+(def call-block ((first (rows call-graph :call)) :block))
+(assert (= [(get-in call-graph [:loops 0 :exit])] (get-in call-graph [:blocks call-block :succ])))
+(def observed-flow (inference/analyze [call-graph]))
+(assert (observed-flow :ok))
+(each effect [:unknown :throw :suspend]
+  (assert (has-value? (get-in observed-flow [:effects [0]]) effect)))
+(def observed @[])
+(defn observe [i invariant] (array/push observed [i invariant]) :discarded)
+(assert (= [0 3 1] [(call-on-break 0 0 observe) (call-on-break 3 -1 observe)
+                    (call-on-break 3 1 observe)]))
+(assert (deep= @[[1 7]] observed))
+
+(each [form args expected]
+  [['(fn [flag] (while flag (break))) [true] nil]
+   ['(fn [flag] (while flag (break) (error "dead"))) [true] nil]
+   ['(fn [flag] (while (if flag (break) false) (error "dead"))) [true] nil]
+   ['(fn [flag] (if flag (break 7) 1)) [true] 7]]
+  (def [run graph] (capture form))
+  (assert (graph :refusal))
+  (assert (and (nil? (graph :blocks)) (nil? (graph :values)) (nil? (graph :loops))))
+  (assert (= expected (run #@args))))
+
+(end-suite)
