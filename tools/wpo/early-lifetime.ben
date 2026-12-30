@@ -6,7 +6,7 @@
 (import ./early-verify :as verifier)
 
 (def default-work-limit 2097152)
-(def- allocation {:pair true :closure true :array true :tuple-build true :bracket-build true})
+(def- allocation {:pair true :closure true :array true :table true :tuple-build true :bracket-build true})
 (def- forwards {:bind true :read true :move true})
 (def- escaping
   {:visible true :unknown-alias true :opaque-frame true :opaque-call true
@@ -288,8 +288,8 @@
   `Classify runtime pair allocation sites [path id] in one fresh semantic
    batch. Uses all-CFG-arm alias/visibility facts from early-inter-flow,
    including its fixed point across recursive argument and return edges.
-   Constants are not allocations. Closures, mutable arrays and quasiquote
-   tuple builds are tracked internally so their lifetime constrains
+   Constants are not allocations. Closures, mutable arrays and tables, and
+   runtime tuple builds are tracked internally so their lifetime constrains
    everything they contain.
 
    :origins entries give :class, :requirements and :loop. :local-ssa has

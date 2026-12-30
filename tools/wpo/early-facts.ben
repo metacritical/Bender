@@ -80,8 +80,8 @@
 (defn hash-safe-type?
   `True for proven VM types whose tuple-element hash cannot invoke a callback.`
   [kind]
-  # The tuple case uses the stored hash; it does not revisit its elements.
-  (has-value? [:boolean :cfunction :function :keyword :nil :number :string :symbol :tuple] kind))
+  # Tuples use a stored hash and tables hash by identity.
+  (has-value? [:boolean :cfunction :function :keyword :nil :number :string :symbol :table :tuple] kind))
 
 (defn- field [row key]
   (if (table? row) (table/rawget row key) (struct/rawget row key)))
@@ -419,10 +419,11 @@
     (= op :call) (call-result arg-facts)
     (= op :closure) (closure-fact (field value :child-path))
     (= op :self) function-fact
-    (= op :array)
-    # Aliases can change the count and elements, so retain only the type.
+    (has-value? [:array :table] op)
+    # Aliases can change the count and elements, and table insertion can
+    # drop or overwrite entries. Retain only the normal-result type.
     # AI-authored by OpenAI GPT-6.2 Sol Fast.
-    (if (some (fn [fact] (= :bottom (fact :type))) arg-facts) bottom {:type :array})
+    (if (some (fn [fact] (= :bottom (fact :type))) arg-facts) bottom {:type op})
     (= op :pair)
     (if (some |(= :bottom ($ :type)) arg-facts)
       bottom

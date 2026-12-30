@@ -9,7 +9,7 @@
 (def- forwards {:move true :bind true :read true})
 (def- proof-kinds
   {:any true :bottom true :number true :boolean true :nil true :string true
-   :keyword true :function true :tuple true :array true :mixed true})
+   :keyword true :function true :tuple true :array true :table true :mixed true})
 (def- option-keys {:box-cost true :unbox-cost true :weights true :epoch true :work-limit true})
 
 (defn- need [condition reason] (unless condition (error reason)))

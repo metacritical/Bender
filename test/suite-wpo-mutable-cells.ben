@@ -117,6 +117,53 @@
   (assert (= :deferred-mutable-operand ((deferred i) :refusal)))
   (assert (nil? ((deferred i) :values))))
 
+# A delayed cell can supply a nonnumeric receiver to an immediate opcode,
+# whose missing-method error differs from the register operation's.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(each [operator op reg imm arithmetic] [['+ :add 'add 'addim +]
+                                        ['- :sub 'sub 'subim -]
+                                        ['* :mul 'mul 'mulim *]
+                                        ['/ :div 'div 'divim /]]
+  (each [rhs immediate?] [[1 true] [-128 true] [127 true] [0 true]
+                         [-129 false] [128 false] [-0.0 false]]
+    (def [original shadow graphs]
+      (capture ~(do (var shared 1)
+                    [(fn [callback] (,operator shared (do (callback) ,rhs)))
+                     (fn [callback] (,operator shared (do (callback) ,rhs) 2))
+                     (fn [v] (set shared v))]) 0))
+    (eachp [i run] (slice shadow 0 2)
+      (def graph (graphs (inc i)))
+      (def mnemonics (map first ((disasm run) :bytecode)))
+      (def pc (find-index |(= 'ldu $) mnemonics))
+      (assert (not (nil? pc)))
+      (def steps (filter |(has-value? [reg imm] $) (slice mnemonics (inc pc))))
+      (def first-op (if immediate? imm reg))
+      (assert (= (if (zero? i) [first-op] [first-op imm]) (tuple #@steps)))
+      (if immediate?
+        (do (assert (= imm (mnemonics (inc pc))))
+            (assert (= :deferred-mutable-operand (graph :refusal)))
+            (assert (nil? (graph :values))))
+        (do (assert ((verify/verify graph) :ok) (describe graph))
+            (def load (first (cells graph)))
+            (def consumer ((graph :values) (inc (load :id))))
+            (assert (= pc (load :pc) (consumer :pc)))
+            (assert (= op (consumer :op)))
+            (assert (= (load :id) (first (consumer :args))))))
+      (def first-result (arithmetic 256 rhs))
+      (def expected (if (zero? i) first-result (arithmetic first-result 2)))
+      (each program [original shadow]
+        (def invoke (program i))
+        (def write (program 2))
+        (write 1)
+        (def result (invoke (fn [] (write 256))))
+        (assert (= expected result))
+        (when (zero? expected)
+          (assert (= (/ 1 expected) (/ 1 result))))
+        (when immediate?
+          (assert-error-value "late immediate has a one-sided missing-method error"
+                              (string "could not find method :" operator " for :missing")
+                              (invoke (fn [] (write :missing)))))))))
+
 # The caller fetches the callee after the argument callback and any
 # pushes. The sibling can replace it with another closure or a non-callable.
 # AI-authored by OpenAI GPT-6.3 Astra.
