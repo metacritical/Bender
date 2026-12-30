@@ -509,9 +509,12 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                         code[pc] = vn_move_or_load(&ctx, A, const_check, code[pc]);
                         continue;
                     }
-                    /* Only value numbers <= -4 prove integer operands.
-                     * Either operand can otherwise supply a method. */
-                    if ((Bv > -4 || Cv > -4) && bender_bytecode_overloadable(opcode)) {
+                    /* Arithmetic can dispatch on either operand. Comparison can
+                     * dispatch only if both operands can reach an abstract value.
+                     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+                    if (((Bv > -4 || Cv > -4) && bender_bytecode_overloadable(opcode)) ||
+                            (Bv > -4 && Cv > -4 && bender_bytecode_comparison(opcode) == BYTECODE_COMPARE_SLOTS &&
+                             !bender_bytecode_comparison_has_pure_operand(def, block.start, pc))) {
                         B = vn_find_reg(&ctx, Bv, B);
                         C = vn_find_reg(&ctx, Cv, C);
                         code[pc] = recon_abc(opcode, A, B, C);
