@@ -1310,6 +1310,34 @@ all eight comparisons with WPO on each large input.
 [Dense N-body samples](../bench/results/wpo-array-dense-07cc90499.csv) ·
 [Binary64 Fannkuch samples](../bench/results/wpo-result-f64-07cc90499.csv)
 
+## Complete array initialization
+
+**`a50f9664d` · macOS ARM64 · whole-process medians in milliseconds.**
+This AI-run comparison used the unchanged Fannkuch program in eight
+rotating blocks. The two signed builds differ only in the full-write
+option. Both leave caller result regions off.
+
+| Size | Ordinary WPO | Shared signed | Signed + full write | C | Wins vs signed |
+|---|---:|---:|---:|---:|---:|
+| 7 | 11.734 | 11.597 | 11.689 | 4.654 | 4/8 |
+| 10 | 634.254 | 554.325 | 436.337 | 176.519 | 8/8 |
+
+At size 10 the AI-authored optimization saved **21.29%** against signed
+storage and **31.20%** against ordinary WPO. It won all eight comparisons
+against both. It still took 2.47× C time. At size 7 it took 0.79% longer
+than signed storage. The sample includes first launches of 408–625 ms
+at size 7. One-minute load averages ranged from 3.56 to 3.75.
+
+The compiler proves that the loop fills the entire original destination
+before reading it. Later reads use the staged integers directly. The
+linked ARM64 helper shrank from 285 to 181 instructions and from five
+to three direct calls. The boxed caller stayed at 3,583 instructions.
+These are static counts. Separate probes recorded 5,040 and 3,628,791
+signed commits in each signed build. Nine size-10 calls took another
+path. The experiment remains off by default.
+
+[Full-write samples](../bench/results/wpo-full-write-a50f9664d.csv)
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**

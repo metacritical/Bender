@@ -49,6 +49,34 @@ Local retention under `Benchmark-results/` (SHA-256):
 Both extracted captures reproduced their 64-row CSVs byte for byte
 using the [offline commands](wpo-stage1-coverage.md).
 
+## Full initialization of a signed array
+
+The AI-authored `BENDER_WPO_I32_FULL_WRITE=1` refinement requires the
+existing checked signed writer. It checks the induction phi, length
+receiver, uninterrupted body and all exits against decoded slot SSA.
+The induction starts at zero and advances by one. Only reads indexed by
+that exact value can use a source length check at entry. Other indices
+keep individual bounds checks. Aliasing, invalid inputs, overflow or
+insufficient poll room refuse before publication. An unsupported loop
+keeps the existing dirty mask.
+
+The [measured result](../benchmarks.md#complete-array-initialization)
+is specific to one application. Reproduce on a macOS ARM64 host with
+Clang, Python 3, `llvm-objdump` and a fresh output directory:
+
+```sh
+make clean
+make NATIVE_EXECUTORS=1 all
+build/bender -v
+make NATIVE_EXECUTORS=1 bench-wpo-array-write ARGS="--full-write --out ../full-write-run"
+python3 -B bench/wpo_array_write.py --full-write --verify ../full-write-run --csv ../full-write.csv
+```
+
+Local retention: `Benchmark-results/bender-full-write-a50f9664d.zip`,
+201 verified files, SHA-256
+`a8495cba4cdbb834d9b26a2172e5ba868eec3434db82122a78b8f8664d63f4d6`.
+The extracted `measure/` directory reproduced all 64 CSV rows byte for byte.
+
 ## Length of a local pair
 
 The AI-authored semantic SSA analysis checks the boot `length`

@@ -327,6 +327,7 @@
        ["wpo-result-i32-b69b266cf.csv" "bench/results/wpo-result-i32-b69b266cf.csv"]
        ["wpo-array-dense-07cc90499.csv" "bench/results/wpo-array-dense-07cc90499.csv"]
        ["wpo-result-f64-07cc90499.csv" "bench/results/wpo-result-f64-07cc90499.csv"]
+       ["wpo-full-write-a50f9664d.csv" "bench/results/wpo-full-write-a50f9664d.csv"]
        ["wpo-loop-length-ebf80055b.csv" "bench/results/wpo-loop-length-ebf80055b.csv"]
        ["wpo-array-reuse-51eb08990.csv" "bench/results/wpo-array-reuse-51eb08990.csv"]
        ["wpo-range-decode-6649c8d50.csv" "bench/results/wpo-range-decode-6649c8d50.csv"]
@@ -414,6 +415,7 @@
               "href=\"wpo-result-i32-b69b266cf.csv\"" "641.934"
               "href=\"wpo-array-dense-07cc90499.csv\"" "1,730.233"
               "href=\"wpo-result-f64-07cc90499.csv\"" "738.576"
+              "href=\"wpo-full-write-a50f9664d.csv\"" "436.337"
               "id=\"read-only-array-length-loops\"" "href=\"wpo-loop-length-ebf80055b.csv\"" "9.8025"
               "href=\"wpo-array-reuse-51eb08990.csv\"" "id=\"reusing-ordinary-array-reads\"" "760.716"
               "href=\"wpo-range-decode-6649c8d50.csv\"" "686.547" "591.896"

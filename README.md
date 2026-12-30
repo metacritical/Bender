@@ -158,6 +158,11 @@ In a follow-up, dense binary64 storage cut the six-array helper's
 N-body time from 4,038.79 to 1,730.23 ms. Ordinary WPO still won all
 eight comparisons at five million steps, with a median of 770.30 ms.
 
+On Fannkuch 10, proving that a loop [initializes every array element](docs/benchmarks.md#complete-array-initialization)
+cut the signed helper's whole-program time from 554.33 to 436.34 ms.
+Ordinary WPO took 634.25 ms and C took 176.52 ms. The optimization
+remains opt-in. Size 7 showed no consistent improvement.
+
 On a smaller input (Fannkuch 9), the opt-in ARM64
 [array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
 cut VM time from 410.06 to 383.34 ms. Profile seeding took 382.71 ms.
