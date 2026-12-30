@@ -1,14 +1,23 @@
 /* Compare captured machine execution and every interrupted VM slot with
  * the original boxed executor. AI-authored by OpenAI GPT-6.3 Astra. */
+#if TEST_ARM64 && defined(__linux__)
+#define _GNU_SOURCE
+#endif
 #include "state.h"
 #include "fiber.h"
 #include <assert.h>
 #include <fenv.h>
 #include <stdlib.h>
 #include <string.h>
+#if TEST_ARM64
+#include <pthread.h>
+#endif
 #include <bender-native-inline.h>
 #define BENDER_NATIVE_LOOP_STRIPS 0
 #include "native.c"
+#if TEST_ARM64 && !defined(BENDER_AOT_MACHINE_ARM64_HELPERS)
+#error expected physical capture body
+#endif
 
 int main(void) {
     assert(!bender_init());
@@ -33,6 +42,22 @@ int main(void) {
     f.frame = 2 * BENDER_FRAME_SIZE + 1;
     f.stackstart = f.stacktop = f.frame + CODE.slotcount + BENDER_FRAME_SIZE;
     f.maxstack = f.capacity = 64;
+#if TEST_ARM64
+    /* Use the real stack that the physical body spills into. */
+    void *base;
+    size_t bytes;
+#ifdef __APPLE__
+    bytes = pthread_get_stacksize_np(pthread_self());
+    base = (char *)pthread_get_stackaddr_np(pthread_self()) - bytes;
+#else
+    pthread_attr_t attr;
+    assert(!pthread_getattr_np(pthread_self(), &attr));
+    assert(!pthread_attr_getstack(&attr, &base, &bytes));
+    assert(!pthread_attr_destroy(&attr));
+#endif
+    f.native_stack = f.native_stack_base = base;
+    f.native_stack_size = bytes;
+#endif
     Bender *s = stack + f.frame;
     BenderStackFrame *frame = bender_fiber_frame(&f);
     frame->func = fn;

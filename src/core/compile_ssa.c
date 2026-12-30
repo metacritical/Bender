@@ -326,8 +326,20 @@ BENDERC_PRIVATE int32_t benderc_ssa_read(BenderCompiler *c, const SymPair *pair,
     return benderc_ssa_emit(c, (SsaValue){
         .op = capture ? SSA_CAPTURE : SSA_READ, .type = benderc_ssa_type(fn, declaration),
         .operands.args = {declaration}, .related_function = owner,
-        .binding = binding, .name = pair->sym
+        .binding = binding, .name = pair->sym, .index = -1
     });
+}
+
+/* Once lexical propagation has chosen the environment, record the high
+ * half of its LDU word. Folded or unused reads have no slot. A debug
+ * symbol map can omit bindings from other scopes in the same frame.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+BENDERC_PRIVATE void benderc_ssa_capture_cell(BenderCompiler *c, BenderSlot slot) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal || slot.ssa_value <= 0 || slot.ssa_value > bender_v_count(fn->values) ||
+            (uint32_t)slot.index > 255 || (uint32_t)slot.envindex > 255) return;
+    SsaValue *v = fn->values + slot.ssa_value - 1;
+    if (v->op == SSA_CAPTURE) v->index = (slot.index << 8) | slot.envindex;
 }
 
 BENDERC_PRIVATE void benderc_ssa_check_slot(BenderCompiler *c, BenderSlot slot) {
@@ -788,7 +800,8 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
         "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get", "move", "array",
         "opaque-const", "tuple-build", "bracket-build", "destructure-index", "self"
     };
-    int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET || value->op == SSA_DESTRUCTURE_INDEX;
+    int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET || value->op == SSA_DESTRUCTURE_INDEX ||
+                    (value->op == SSA_CAPTURE && value->index >= 0);
     int fields = 8 + (value->op == SSA_PHI) + has_index + (value->op == SSA_CLOSURE) +
                  (value->op == SSA_CAPTURE) + !!value->name + !!value->binding +
                  (value->op == SSA_CONST && value->type != SSA_NIL) + value->unary_minus;

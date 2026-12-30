@@ -1,6 +1,7 @@
 """AI-authored linked Stage 1 AOT tests. Requires a supported Clang host."""
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import shlex
@@ -134,6 +135,14 @@ def check(base):
     ident = re.search(r"^wpo-machine-frame (\d+) mandel-iter ", log, re.M)[1]
     linked_probe("wpo-machine-captures.c", "probe-captures",
                  f"-DCODE=nx_{ident}_code", f"-DBODY=nx_machine_{ident}")
+    if platform.machine().lower() in ("aarch64", "arm64") and platform.system() in ("Linux", "Darwin"):
+        _, code, log = build("--production", "--no-pgo", source=source,
+                             BENDER_WPO_AOT_RECOVERY="1", BENDER_WPO_MACHINE_CAPTURES="1",
+                             BENDER_WPO_AOT_MACHINE_ARM64="1")
+        assert f"wpo-machine-arm64 {ident} mandel-iter frame=" in log, log
+        assert f"Lnx_arm64_{ident}_raw:\\n".encode() in code
+        linked_probe("wpo-machine-captures.c", "probe-captures-arm64", "-DTEST_ARM64=1",
+                     f"-DCODE=nx_{ident}_code", f"-DBODY=nx_machine_{ident}")
 
 
 if __name__ == "__main__":

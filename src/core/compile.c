@@ -523,5 +523,6 @@ found:
     }
 
     ret.envindex = envindex;
+    if (c->ssa_sink && use == BENDERC_WPO_READ) benderc_ssa_capture_cell(c, ret);
     return ret;
 }
