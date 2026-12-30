@@ -7,6 +7,7 @@
 (import ../bytecode-types :as types)
 
 (def option "BENDER_WPO_MACHINE_BRANCH_CALLS")
+(def- text-file (string (module/expand-path "early-branch-text.ben" ":cur:/:all:")))
 (def- paths [[0] [0 0] [0 1]])
 (def- root (paths 0))
 (def- need types/require!)
@@ -144,14 +145,20 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
       (def [caller left right] batch)
       (def children (reference :defs))
       (need (= 2 (length children)) :branch-call-defs)
+      (def text
+        (if (= "1" (os/getenv "BENDER_WPO_TEXT_LENGTH"))
+          (if (some (fn [child] (not (empty? (child :constants)))) children)
+            (require text-file))))
       (eachp [index graph] [left right]
         (def child (children index))
-        (need (and (= 1 (length (graph :blocks))) (empty? (child :constants)))
+        (need (and (= 1 (length (graph :blocks))) (if text true (empty? (child :constants))))
               :branch-call-child)
-        (checked (admission/check-guarded graph child)))
+        (unless text (checked (admission/check-guarded graph child))))
       (def {:claims claims :guards guards :dispatches dispatches :ctors ctors}
         (check-caller caller reference))
-      (def lowered (checked (region/lower-guarded-calls batch root guards claims {})))
+      (def prepared (if text ((module/value text 'prepare) batch children guards claims)))
+      (def lowered (checked (region/lower-guarded-calls
+                              (if text (prepared :batch) batch) root guards claims {})))
       (def selection (lowered :selection))
       (def signatures (selection :signatures))
       (def arity (reference :arity))
@@ -172,16 +179,19 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
                  (= (tuple #@args :boxed :boxed) (emitted :args))
                  (= 2 (length sites)) (all |(has-value? sites $) expected-sites))
             :branch-call-abi)
+      (def plan {:planner :guarded-global-branch-calls :paths paths :sites sites
+                    :dispatches dispatches :tokens expected-tokens :poll-view visible
+                    :signatures signatures :cost (selection :cost)
+                    :conversions (selection :conversions)})
       {:ok true
        :c (string entry/supported-c "\n" (emitted :c) "\n"
-                  (identity/c-definition "branch_caller" reference)
-                  (identity/c-definition "branch_left" (children 0))
-                  (identity/c-definition "branch_right" (children 1))
-                  entry/fp-control-c "\n#define SSA_BRANCH_ARITY " arity "\n" adapter-c)
-       :selection {:planner :guarded-global-branch-calls :paths paths :sites sites
-                   :dispatches dispatches :tokens expected-tokens :poll-view visible
-                   :signatures signatures :cost (selection :cost)
-                   :conversions (selection :conversions)}
+                   (identity/c-definition "branch_caller" reference)
+                   (if text (string/join (prepared :definitions) "\n")
+                     (string (identity/c-definition "branch_left" (children 0))
+                             (identity/c-definition "branch_right" (children 1))))
+                   entry/fp-control-c "\n#define SSA_BRANCH_ARITY " arity "\n" adapter-c)
+       :selection (if text (assoc plan :text-length ((module/value text 'receipt) prepared selection))
+                     plan)
        :representations (tuple #@(map (fn [row]
                                        {:path root :value (row :id)
                                         :storage (get-in selection [:storage root (row :id)])})

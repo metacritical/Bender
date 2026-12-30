@@ -177,7 +177,7 @@ WPO_TOOLS+=tools/wpo/early-machine.ben tools/wpo/early-machine-contract.ben tool
 WPO_TOOLS+=tools/wpo/physical-cfg.ben
 WPO_TOOLS+=tools/wpo/early-machine-region.ben tools/wpo/early-call-representation.ben
 WPO_TOOLS+=tools/wpo/early-call-tokens.ben
-WPO_TOOLS+=tools/wpo/early-machine-branches.ben
+WPO_TOOLS+=tools/wpo/early-machine-branches.ben tools/wpo/early-branch-text.ben
 WPO_TOOLS+=tools/wpo/early-machine-chain.ben
 WPO_TOOLS+=tools/wpo/early-machine-chain-vm.ben
 WPO_TOOLS+=tools/wpo/aot-machine-frame.ben tools/wpo/aot-machine-plan.ben
@@ -460,6 +460,9 @@ test-wpo-machine-c: $(NATIVE_TEST_RUNTIME) test-wpo-chain-vm test-wpo-join-live 
 .PHONY: test-wpo-global-call
 test-wpo-global-call: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-call-representation.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-call-storage-length.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-text-child.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-branch-text.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-global-call-cut.ben
 	@set -e; live=1; \
 	  headers=$$(mktemp -d "$(CURDIR)/build/branch-headers.XXXXXXXX"); \
@@ -468,7 +471,7 @@ test-wpo-global-call: $(NATIVE_TEST_RUNTIME)
 	  if ! /usr/bin/cc -dM -E -x c /dev/null | grep -q '^#define __clang__ '; then \
 	    echo 'System cc lacks Clang FP support; checking machine-call fallback only'; live=0; \
 	  fi; \
-	  for suite in global-call-live machine-branches; do \
+	  for suite in global-call-live machine-branches branch-text-live; do \
 	  for view in 0 1; do \
 	    BENDER_MACHINE_BUILD="$$headers" BENDER_NO_PROFILE=1 BENDER_MACHINE_EXPECT_LIVE=$$live \
 	      BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 BENDER_WPO_MACHINE_C_POLL_VIEW=$$view \

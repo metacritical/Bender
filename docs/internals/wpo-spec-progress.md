@@ -683,6 +683,22 @@ GCC builds exercise fallback only. The 32 KiB committed-stack admission
 margin assumes the stock allocator and FP helpers; it has not been
 qualified for replacement allocators or sanitizer instrumentation.
 
+The AI-authored integration with `BENDER_WPO_TEXT_LENGTH=1` first
+prices the private calls and boxed builtin results in the same batch.
+The caller's lexical sites must cover both children exactly. Each
+immutable `length` needs a separate proof against its child's original
+instructions, including the receiver's origin and the actual `LEN` PC.
+The compiler then replaces those observations with numeric literals and
+solves storage again across the three functions. The second solution
+must retain the same lexical targets. Original and rewritten value IDs
+are recorded separately. Neither the proof nor the original conversion
+prices permit a generic call to enter machine code.
+
+`make NATIVE_EXECUTORS=1 test-wpo-global-call` also checks the joint
+plan, scalar rewrite, linked literal guards and fallback. This extension
+is confined to the standalone branch adapter. It gives no application
+speedup estimate.
+
 ## Reproduce
 
 Use a clean macOS ARM64 checkout with Apple Clang and Python 3. The
