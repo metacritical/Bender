@@ -324,10 +324,15 @@ bash test/reader-docker.sh linux-amd64
 bash test/reader-docker.sh windows-amd64
 ```
 
+Set `SPEC_NATIVE=1` on either Linux command to compile executables and
+run both `test-spec-permutation-parity` and `test-spec-modes` in the same
+container. This requires Python 3 and a working native compiler in the
+image. The Wine job checks interpreted execution only.
+
 On 30 December 2026 the AI-run checks of the `d44abaabd` sources passed
 983 assertions and the namespace smoke example on each of these targets
-and on macOS ARM64. The AOT/WPO comparison and fault-injection checks ran
-on macOS ARM64. Out of 121 ordered input pairs, 110 matched and 11 were
+and on macOS ARM64. The AOT/WPO comparison and fault-injection checks passed
+on macOS ARM64 and Linux ARM64. Out of 121 ordered input pairs, 110 matched and 11 were
 skipped by the precondition. A deliberate WPO-only fixture error produced
 a saved witness that passed when replayed without fault injection.
 

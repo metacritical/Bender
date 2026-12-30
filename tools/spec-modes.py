@@ -37,7 +37,8 @@ def main():
                                     "--no-incremental", "-o", image],
                                    cwd=ROOT, env=env, capture_output=True)
             if build.returncode:
-                raise SystemExit((build.stdout + build.stderr).decode(errors="replace"))
+                details = (build.stdout + build.stderr).decode(errors="replace")
+                raise SystemExit(f"{name} build exited {build.returncode}:\n{details[-4000:]}")
             images.append(image)
         result = subprocess.run([VM, ROOT / "tools/spec-modes.ben", VM, src, *images, cases,
                                  work, corpus, str(args.shrink_budget)], cwd=ROOT, env=env)

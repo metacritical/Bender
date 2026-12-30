@@ -11,7 +11,10 @@ env = dict(os.environ, BENDER_PATH=str(root / "lib"), BENDER_NO_PROFILE="1")
 
 
 def run(*cmd):
-    return subprocess.check_output(cmd, cwd=root, env=env, text=True)
+    proc = subprocess.run(cmd, cwd=root, env=env, text=True, capture_output=True)
+    if proc.returncode or "registration refused" in proc.stderr:
+        raise RuntimeError(f"{cmd}: exit {proc.returncode}\n{proc.stdout[-2000:]}\n{proc.stderr[-2000:]}")
+    return proc.stdout
 
 
 with TemporaryDirectory() as d:

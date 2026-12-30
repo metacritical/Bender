@@ -17,7 +17,7 @@ RUN set -e; extra=""; if [ "$TARGET" = windows-amd64 ]; then extra="gcc-mingw-w6
 EOF
 fi
 COPYFILE_DISABLE=1 tar --format=ustar -cf - Makefile src lib tools test | \
-  docker run --rm -i --platform "$platform" -w /work -e TARGET="$1" \
+  docker run --rm -i --platform "$platform" -w /work -e TARGET="$1" -e SPEC_NATIVE="${SPEC_NATIVE:-0}" \
     -e BENDER_NO_PROFILE=1 -e WINEDEBUG=-all -e WINEARCH=win64 "$image" bash -ec '
     tar -xf -
     run=()
@@ -31,11 +31,23 @@ COPYFILE_DISABLE=1 tar --format=ustar -cf - Makefile src lib tools test | \
       export BENDER_PATH=Z:/work/lib
       wineboot -u
     fi
+    target=$bin
+    if [[ $SPEC_NATIVE = 1 ]]; then
+      [[ $TARGET != windows-amd64 ]] || { echo "Native runner requires a Linux host toolchain"; exit 2; }
+      opts+=(NATIVE_EXECUTORS=1)
+      target=all
+    fi
     make "${opts[@]}" clean >clean.log 2>&1
-    make -j4 "${opts[@]}" "$bin" >compile.log 2>&1 || { grep -m12 -E "undefined reference|error:" compile.log || true; tail -12 compile.log; exit 1; }
+    make -j4 "${opts[@]}" "$target" >compile.log 2>&1 || { grep -m12 -E "undefined reference|error:" compile.log || true; tail -12 compile.log; exit 1; }
     file "$bin"
     "${run[@]}" "$bin" -v
     for script in test/suite-spec-*.ben test/suite-{clj-spec,module-namespaces,unified-core,fiber-capture}.ben test/fixtures/aot-clj/spec-namespaces.ben; do
       "${run[@]}" "$bin" "$script" >test.log 2>&1 || { tail -30 test.log; exit 1; }
       tail -1 test.log
-    done'
+    done
+    if [[ $SPEC_NATIVE = 1 ]]; then
+      for suite in test-spec-permutation-parity test-spec-modes; do
+        make "${opts[@]}" "$suite" >native.log 2>&1 || { tail -25 native.log; exit 1; }
+        grep -E "matched|Detected" native.log
+      done
+    fi'
