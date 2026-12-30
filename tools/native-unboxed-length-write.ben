@@ -68,3 +68,30 @@ static void __attribute__((destructor)) nx_wpo_write_report(void) {
   # reservation without checking for a second, later interrupt.
   (out "  if (!bender_native_poll_room_cached(cache, ticks)) return 0;")
   (out "  nx_ls_publish(original->data, cells, dirty);"))
+
+# Validate every original range before redirecting even one pointer.
+# Read-only arguments may alias one another. Writers may alias nothing.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn begin-many [out guards indices]
+  (each i indices
+    (def ptr (string "ls_" i))
+    (out "  const BenderArray *original_" (string i) " = " ptr ";")
+    (out "  if ((uint32_t)" ptr "->count > 128u || (" ptr "->count && !" ptr "->data)) return 0;")
+    (eachp [j guard] guards
+      (when (and (= :array guard) (or (> j i) (not (has-value? indices j))))
+        (out "  if (!nx_ls_disjoint(" ptr ", ls_" (string j) ")) return 0;"))))
+  (each index indices
+    (def i (string index))
+    (out "  Bender cells_" i "[128]; uint64_t dirty_" i "[2] = {0, 0};")
+    (out "  BenderArray shadow_" i " = {0};")
+    (out "  shadow_" i ".count = original_" i "->count; shadow_" i ".data = cells_" i ";")
+    (out "  if (shadow_" i ".count) memcpy(cells_" i ", original_" i "->data,"
+         " sizeof(Bender) * (size_t)shadow_" i ".count);")
+    (out "  ls_" i " = &shadow_" i ";")))
+
+(defn commit-many [out indices]
+  # No more guards, polls or callbacks after publishing the first receiver.
+  (out "  if (!bender_native_poll_room_cached(cache, ticks)) return 0;")
+  (each index indices
+    (def i (string index))
+    (out "  nx_ls_publish(original_" i "->data, cells_" i ", dirty_" i ");")))

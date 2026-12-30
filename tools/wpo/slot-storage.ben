@@ -3,6 +3,7 @@
 (import ./cfg)
 (import ./ssa)
 (import ./slot-types :as typing)
+(def- math-file (string (module/expand-path "array-math.ben" ":cur:/:all:")))
 
 (def- arithmetic-ops
   '{add true addim true addd true sub true subim true subd true
@@ -18,7 +19,7 @@
 (defn- plain-int? [value]
   (and (not (abstract? value)) (int? value)))
 
-(defn- check-shape [d &opt indexed]
+(defn- check-shape [d &opt indexed math]
   (decode/check (and (not (abstract? d)) (dictionary? d) (nil? (getproto d)))
                 :storage-definition)
   (def n (d :arity))
@@ -31,7 +32,7 @@
   (decode/check (and (plain-int? n) (plain-int? min-arity) (plain-int? max-arity)
                      (<= 1 n (if indexed 8 4)) (= n min-arity max-arity)
                      (plain-int? slots) (<= n slots 48)
-                     (plain-indexed? words) (plain-indexed? code) (<= 2 (length words) 48)
+                      (plain-indexed? words) (plain-indexed? code) (<= 2 (length words) (if math 96 48))
                      (= (length words) (length code))
                      (false? (d :vararg)) (false? (d :structarg)) (nil? (d :namedargs))
                      (plain-int? flags) (<= 0 flags 0x7fffffff)
@@ -46,7 +47,8 @@
     (decode/check (or (nil? contents)
                       (and (plain-indexed? contents)
                            (if (and indexed (= pool :constants))
-                             (and (<= (length contents) 48) (all number? contents))
+                             (and (<= (length contents) 48)
+                                  (all (fn [x] (if (number? x) true (if math (math x)))) contents))
                              (empty? contents))))
                   :storage-pool))
   # Validate leaf types before the shared decoder reads or compares them.
@@ -225,8 +227,9 @@
     (decode/check (pos? lengths) :storage-missing-length))
   [lengths has-loop])
 
-(defn- loop-operand-kind [op index result-arg]
+(defn- loop-operand-kind [op index result-arg math-call]
   (cond
+    math-call (if (= index 0) :cfunction :number)
     # Receiver first. Immediate keys are encoded in the original word;
     # PUTI's second SSA input is the value.
     (array-ops op) (if (= index 0) :array :number)
@@ -234,7 +237,7 @@
     (comparisons op) :number
     (operand-kind op)))
 
-(defn- loop-dependencies [graph flow arity demand result-arg]
+(defn- loop-dependencies [graph flow arity demand result-arg math]
   (def rows (graph :rows))
   (def writes (array/new-filled (length rows) nil))
   (def uses (flow :uses))
@@ -271,7 +274,8 @@
               (do
                 # Comparisons, arithmetic and reads retain their effects even
                 # without result users. LEN and LDI also produce numbers.
-                (demand id (if (comparisons op) :truth :number))
+                (demand id (cond (get-in math [:loads pc]) :cfunction
+                                  (comparisons op) :truth :number))
                 [])))
           (error :storage-opaque)))
       (flow :values)))
@@ -284,11 +288,11 @@
                     :storage-operands)
       (visit-indexed reads
         (fn [index read]
-          (def kind (loop-operand-kind (row :op) index result-arg))
+          (def kind (loop-operand-kind (row :op) index result-arg (get-in math [:calls pc])))
           (when kind (demand (read :value) kind))))))
   dependencies)
 
-(defn- select-loop-storage [graph flow arity result-arg]
+(defn- select-loop-storage [graph flow arity result-arg math]
   (def storage (array/new-filled (length (flow :values)) :dead))
   (def work @[])
   (defn demand [id kind]
@@ -296,7 +300,7 @@
     (cond
       (= current :dead) (do (put storage id kind) (array/push work id))
       (not= current kind) (error :storage-conflict)))
-  (def dependencies (loop-dependencies graph flow arity demand result-arg))
+  (def dependencies (loop-dependencies graph flow arity demand result-arg math))
   # Only the first demand enqueues a value. Repeated demands agree or fail,
   # so even mutually recursive moves and phis reach a fixed point.
   (var fuel 8192)
@@ -313,12 +317,12 @@
   (def actual (fact :type))
   (if (= kind :truth) (if (= actual :any) true (= actual :boolean)) (= kind actual)))
 
-(defn- check-loop-types [d graph flow guards storage writable result-arg]
+(defn- check-loop-types [d graph flow guards storage writable result-arg math]
   (def rows (graph :rows))
   (def records (flow :values))
   (def solved
     (cond
-      writable (typing/infer-guarded-array-calls d graph flow guards)
+      writable (typing/infer-guarded-array-calls d graph flow guards math)
       (some (fn [row] (array-ops (row :op))) rows) (typing/infer-guarded-reads d graph flow guards)
       (typing/infer-guarded d graph flow guards)))
   (decode/check (= guards (solved :entry-types)) :storage-type-coverage)
@@ -335,7 +339,7 @@
     (fn [pc row]
       (visit-indexed ((flow :uses) pc)
         (fn [index read]
-          (def kind (loop-operand-kind (row :op) index result-arg))
+          (def kind (loop-operand-kind (row :op) index result-arg (get-in math [:calls pc])))
           (when kind
             (decode/check (loop-type? kind (typing/operand solved pc (read :value)))
                           :storage-operand-kind)))))))
@@ -361,22 +365,26 @@
                 :storage-write-reassigned)
   write-arg)
 
-(defn- prove-loop [d &opt writable indexed result-arg]
-  (check-shape d indexed)
+(defn- prove-loop [d &opt writable indexed result-arg exact]
+  (def library (if indexed (if exact (require math-file))))
+  (check-shape d indexed (if library (module/value library 'operation)))
   (def graph (cfg/build d))
   (def [lengths cyclic] (check-loop-graph graph writable indexed))
   (def flow (ssa/analyze graph))
+  (def math (if library ((module/value library 'classify) d graph flow)))
+  (when indexed (decode/check (<= (length (flow :values)) 512) :storage-frame-budget))
   (def arity (d :arity))
   # The indexed consumer derives the write argument after solving widths,
   # by visiting all reaching definitions. Keep the legacy proof direct-only.
   # AI-authored by OpenAI GPT-6.3 Astra.
   (def write-arg (when writable (unless indexed (write-argument graph flow arity))))
-  (def storage (select-loop-storage graph flow arity result-arg))
+  (def storage (select-loop-storage graph flow arity result-arg math))
   (def guards (entry-guards storage arity))
-  (check-loop-types d graph flow guards storage (if indexed true writable) result-arg)
+  (check-loop-types d graph flow guards storage (if indexed true writable) result-arg math)
   (def selected {:guards guards :storage storage :rows (graph :rows) :flow flow
                  :count lengths :arithmetic true})
   (if indexed (assoc selected :loop cyclic :result-arg result-arg
+                              :math (if math (unless (empty? (math :calls)) math))
                               :pool (some (fn [row] (= 'ldc (row :op))) (graph :rows)))
     (if write-arg (assoc selected :write-arg write-arg) selected)))
 
@@ -385,8 +393,8 @@
 # emitted until the semantic consumer verifies every indexed site, checks
 # the nominated argument widths and supplies a unique PUT origin if needed.
 # AI-authored by OpenAI GPT-6.3 Astra.
-(defn indexed-loop [d writable &opt result-arg]
-  (def selected (prove-loop d writable true result-arg))
+(defn indexed-loop [d writable &opt result-arg exact]
+  (def selected (prove-loop d writable true result-arg exact))
   (decode/check (some (fn [row] (array-ops (row :op))) (selected :rows)) :storage-missing-index)
   selected)
 

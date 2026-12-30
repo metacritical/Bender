@@ -1,0 +1,60 @@
+# Verify the semantic and bytecode call identities separately from
+# the runtime's final live pointer guard. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/shared-array-storage :as shared)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def unit (compile form env "math-array.ben"))
+  (assert (function? unit))
+  (assert (nil? ((sink 1) :refusal)))
+  [(sink 1) (disasm (unit))])
+
+(def math-flag "BENDER_WPO_ARRAY_MATH")
+(def multi-flag "BENDER_WPO_ARRAY_MULTI")
+(def prior [(os/getenv math-flag) (os/getenv multi-flag)])
+(def [two code] (capture '(fn [a b i] (put a i (+ 1 (in b i))) (put b i (in a i)) b)))
+(def [both mixed] (capture '(fn [a b i] (put a i (in b i)) (put b i (math/sqrt (in a i))) b)))
+(each math [false true]
+  (os/setenv math-flag (if math "1" "0"))
+  (each multi [false true]
+    (os/setenv multi-flag (if multi "1" "0"))
+    (each signed [false true]
+      (def plan (shared/select two code signed))
+      (assert (= multi (not (nil? plan))))
+      (when plan
+        (assert (nil? (plan :integer)))
+        (assert (= [0 1] (plan :write-args)))
+        (assert (= 1 (plan :result-arg))))
+      (def combined (shared/select both mixed signed))
+      (assert (= (and math multi) (not (nil? combined))))
+      (when combined
+        (assert (= [0 1] (combined :write-args)))
+        (assert (= 1 (length (get-in combined [:math :calls]))))
+        (assert (= 4 (length (combined :array-sites))))))))
+
+(eachp [i name] '[math/sqrt math/abs math/floor math/ceil math/trunc math/round]
+  (def [graph d] (capture ~(fn [a i] (+ (,name (in a i)) 1))))
+  (def plan (shared/select graph d true))
+  (assert (not (nil? plan)) (describe (shared/explain graph d true)))
+  (assert (= (inc i) (first (values (get-in plan [:math :calls])))))
+  (assert (= (inc i) (first (values (get-in plan [:math :loads])))))
+  (assert (= [:array :number] (plan :guards)))
+  (each bad [print math/sin (if (zero? i) math/abs math/sqrt) 5]
+    (assert (nil? (shared/select graph (assoc d :constants [bad]) true)))))
+
+(def [opaque unknown] (capture '(fn [a i] (+ (math/sin (in a i)) 1))))
+(assert (nil? (shared/select opaque unknown false)))
+(def [single simple] (capture '(fn [a i] (+ (math/sqrt (in a i)) 1))))
+# The loaded function is also used as the numeric result. A mere count
+# of indexed and math calls cannot establish an admissible signature.
+(def reused
+  (disasm (asm {:arity 2 :constants [math/sqrt]
+                :bytecode '[(in 2 0 1) (ldc 3 0) (call1 4 3 2) (ret 3)]})))
+(assert (= :array-math-load ((shared/explain single reused false) :reason)))
+(os/setenv math-flag (prior 0))
+(os/setenv multi-flag (prior 1))
+(end-suite)

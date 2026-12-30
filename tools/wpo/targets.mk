@@ -174,6 +174,7 @@ WPO_TOOLS+=tools/wpo/early-representation.ben tools/wpo/early-representation-cut
 WPO_TOOLS+=tools/wpo/slot-types.ben
 WPO_TOOLS+=tools/wpo/slot-storage.ben tools/wpo/slot-storage-i32.ben
 WPO_TOOLS+=tools/wpo/early-global-arrays.ben tools/wpo/shared-array-storage.ben
+WPO_TOOLS+=tools/wpo/array-math.ben
 WPO_TOOLS+=tools/wpo/array-transfer.ben
 WPO_TOOLS+=tools/wpo/physical-scan.ben
 WPO_TOOLS+=tools/wpo/early-machine.ben tools/wpo/early-machine-contract.ben tools/wpo/early-machine-live.ben
@@ -783,6 +784,8 @@ test-wpo-shared-arrays: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-global-arrays.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-shared-array-storage.ben
 	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-shared-arrays.py
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-array-math.ben
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-array-multi.py
 
 .PHONY: test-wpo-unboxed-length test-wpo-array-length-report bench-wpo-array-length
 test-wpo-array-length-report:

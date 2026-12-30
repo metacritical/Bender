@@ -187,7 +187,7 @@
             (string " refused=" why
                     (case why
                       :array-unknown-call "; a call still requires generic dispatch."
-                      :array-multiple-writers "; transactions support one mutable receiver."
+                      :array-multiple-writers "; multiple mutable receivers require BENDER_WPO_ARRAY_MULTI."
                       :array-slot-origin "; reaching definitions do not identify one guarded argument."
                       :array-no-capture "; semantic capture is unavailable for this definition."
                       :storage-conflict "; a slot value has incompatible storage demands."
@@ -195,7 +195,10 @@
                       ""))
             (string " eligible guards=" (string/format "%q" (verdict :guards))
                     " storage=" (verdict :width) " indexed-sites=" (verdict :sites)
-                    (if (verdict :write-arg) (string " write-argument=" (inc (verdict :write-arg))) "")
+                     (if (pos? (verdict :exact-calls)) (string " guarded-math=" (verdict :exact-calls)) "")
+                     (if (verdict :write-args)
+                       (string " write-arguments=" (string/format "%q" (map inc (verdict :write-args))))
+                       (if (verdict :write-arg) (string " write-argument=" (inc (verdict :write-arg))) ""))
                     "; requires a boxed caller and live receiver, bounds and poll checks."))))
 
 (defn- backward? [ins]

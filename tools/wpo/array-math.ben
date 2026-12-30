@@ -1,0 +1,33 @@
+# Nominate only fixed unary core operations. The live C function must
+# pass bender_native_exact_math_cfun before any speculative call. A name
+# or compiler-image pointer alone grants no authority to invoke it.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def- identities {math/sqrt 1 math/abs 2 math/floor 3 math/ceil 4 math/trunc 5 math/round 6})
+
+(defn operation [value]
+  (when (cfunction? value) (identities value)))
+
+(defn classify [d graph flow]
+  (def rows (graph :rows))
+  (def loads @{})
+  (def calls @{})
+  (each record (flow :values)
+    (when (= :def (record :kind))
+      (def pc (record :pc))
+      (def row (rows pc))
+      (when (= 'ldc (row :op))
+        (def literal (get-in d [:constants ((row :args) 1)]))
+        (unless (number? literal)
+          (def code (operation literal))
+          (def users (record :users))
+          (unless (and code (= 1 (length users))) (error :array-math-load))
+          (def user (users 0))
+          (def at (user :pc))
+          # No move, phi, operand reuse or alternate reaching definition.
+          (unless (and (= :use (user :kind)) (= 0 (user :index))
+                       (= 'call1 ((rows at) :op))
+                       (= (record :id) (get-in flow [:uses at 0 :value])))
+            (error :array-math-callee))
+          (put loads pc code)
+          (put calls at code)))))
+  {:loads (table/to-struct loads) :calls (table/to-struct calls)})

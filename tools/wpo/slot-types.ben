@@ -48,11 +48,13 @@
 
 (defn- result [d row args heights guarded-reads]
   (def op (row :op))
+  (def math (if (struct? guarded-reads) guarded-reads))
   (cond
     (or (= op 'movf) (= op 'movn)) (first args)
     (= op 'ldn) {:type :nil}
     (or (= op 'ldt) (= op 'ldf)) {:type :boolean :constant true :literal (= op 'ldt)}
     (= op 'ldi) (integer-range ((row :args) 1))
+    (get-in math [:loads (row :pc)]) {:type :cfunction}
     (= op 'ldc)
     (let [value ((d :constants) ((row :args) 1))]
       (if (number? value) number (facts/length-receiver value)))
@@ -66,7 +68,12 @@
         {:type kind}))
     (= op 'len) (facts/length-result (first args))
     (if guarded-reads (if (= op 'in) true (= op 'get))) (guarded-array-read op args)
-    (if (= guarded-reads :array-calls) (has-value? '[call1 calli geti inim] op))
+    (get-in math [:calls (row :pc)])
+    (cond
+      (some (fn [arg] (= :bottom (arg :type))) args) facts/bottom
+      (if (= :cfunction ((args 0) :type)) (= :number ((args 1) :type))) number
+      facts/top)
+    (if (if math true (= guarded-reads :array-calls)) (has-value? '[call1 calli geti inim] op))
     (guarded-array-read op args)
     (or (= op 'clo) (= op 'lds)) {:type :function}
     (or (comparisons op) (arithmetic op) (ranges op)) (binary-result row args)
@@ -354,7 +361,9 @@
   ordinary array read path. CALL1 reads receiver and key from slots; CALLI
   reads the receiver from a slot and uses an unsigned immediate key.
   GETI and INIM require the same numeric element and bounds checks.
-  The caller must guard each read and account for the call's VM effects.`
-  [d graph flow params]
+  The caller must guard each read and account for the call's VM effects.
+  Optional exact-math sites are conditional on the independently checked
+  LDC and single-use CALL1, live core identity and numeric input guards.`
+  [d graph flow params &opt math]
   (check-entry d graph flow params)
-  (assoc (solve d graph flow 0 params :array-calls) :entry-types params))
+  (assoc (solve d graph flow 0 params (if math math :array-calls)) :entry-types params))

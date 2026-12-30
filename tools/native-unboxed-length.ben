@@ -161,6 +161,8 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
   (unless cyclic (when transactional (out "  /* WPO shared array acyclic */")))
   (when result-arg (out "  /* WPO shared array result */"))
   (when (site :pool) (out "  /* WPO shared numeric pool */"))
+  (when (site :math) (out "  /* WPO shared exact math */"))
+  (when (site :write-args) (out "  /* WPO shared multiple writers */"))
   (when writable
     (out "  /* WPO mixed SSA length write */")
     (when (site :integer) (out "  /* WPO checked i32 array write */"))
@@ -170,7 +172,13 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
        (if fused " && f->stacktop < f->capacity && f->stacktop < f->maxstack" "")
        " && " (string/join checks " && ")
        " && nx_wpo_chain_fp_ok() && bender_native_poll_room(1)"
-        " && nx_wpo_length_room(f)"
+         " && nx_wpo_length_room(f)"
+         # A real unary CALL1 pushes one argument and a C frame beyond
+         # the elided leaf. Refuse before a stack growth could be hidden.
+         # AI-authored by OpenAI GPT-6.3 Astra.
+         (if (site :math)
+           (string " && f->capacity - f->stackstart >= " ((site :d) :slotcount)
+                   " + 2 * BENDER_FRAME_SIZE + 1") "")
         (if writable " && bender_native_array_elision_ok()" "")
         " && nx_wpo_unboxed_ok(f, nxcallee_, &" (site :code) ", nxargc_)) {")
   (unless result-arg (out "    double result;"))

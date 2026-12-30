@@ -5,12 +5,14 @@
 (import ./early-global-arrays :as arrays)
 (import ./slot-storage :as storage)
 (import ./slot-storage-i32 :as integer)
+(def- math-file (string (module/expand-path "array-math.ben" ":cur:/:all:")))
 
 (def- indexed-ops
   '{len :length in :in get :get put :put inim :in geti :get puti :put
     call1 :array-invoke calli :array-invoke})
 
 (defn- need [ok reason] (unless ok (error reason)))
+(defn- enabled [flag] (try (= "1" (os/getenv flag)) ([_] false)))
 
 # Walk every syntactic phi edge, including backedges. Each demanded array
 # has already passed slot type and reachability checks. Its only possible
@@ -56,24 +58,36 @@
   (need (not (empty? (demands :guards))) :array-no-guards)
   (def rows (graph :values))
   (def counts @{})
+  (def exact (if (enabled "BENDER_WPO_ARRAY_MATH") (module/value (require math-file) 'operation)))
+  (def multi (enabled "BENDER_WPO_ARRAY_MULTI"))
+  (var has-math false)
   (var writes false)
   (var arity 0)
   (each row rows
     (when (= :param (row :op)) (++ arity))
     (when (= :call (row :op))
       (def site (get-in demands [:sites [root (row :id)]]))
-      (need site {:reason :array-unknown-call :value (row :id)})
-      (def param (site :parameter))
-      (need (number? param) :array-semantic-origin)
-      (def index ((rows param) :index))
-      (need (get-in demands [:guards [root index]]) :array-semantic-guard)
-      (def key [(site :op) index])
-      (put counts key (inc (get counts key 0)))
-      (when (= :put (site :op)) (set writes true))))
+      (def key
+        (if site
+          (do
+            (def param (site :parameter))
+            (need (number? param) :array-semantic-origin)
+            (def index ((rows param) :index))
+            (need (get-in demands [:guards [root index]]) :array-semantic-guard)
+            (when (= :put (site :op)) (set writes true))
+            [(site :op) index])
+          (do
+            (def callee (rows (first (row :args))))
+            (def code (when (and exact (= 2 (length (row :args))) (= :const (callee :op)))
+                        (exact (callee :literal))))
+            (need code {:reason :array-unknown-call :value (row :id)})
+            (set has-math true)
+            [:math code])))
+      (put counts key (inc (get counts key 0)))))
   (def result-arg (demands :result-arg))
-  (def plan (if (and writes signed)
+  (def plan (if (and writes signed (not has-math))
               (try (integer/indexed-write d result-arg) ([_] (storage/indexed-loop d true result-arg)))
-              (storage/indexed-loop d writes result-arg)))
+              (storage/indexed-loop d writes result-arg has-math)))
   (need (= arity (length (plan :guards))) :array-arity)
   (eachp [i guard] (plan :guards)
     (need (= (= :array guard) (true? (get-in demands [:guards [root i]]))) :array-abi))
@@ -82,7 +96,7 @@
     (-= remaining n)
     (need (>= remaining 0) :array-origin-budget))
   (def sites @{})
-  (var destination nil)
+  (def destinations @[])
   (eachp [pc row] (plan :rows)
     # Require the same original argument on every return, even for
     # multiple identically typed inputs. AI-authored by OpenAI GPT-6.3 Astra.
@@ -90,19 +104,27 @@
       (need (= result-arg (receiver plan (get-in plan [:flow :uses pc 0 :value]) spend))
             :array-result-origin))
     (when-let [op (indexed-ops (row :op))]
-      (def index (receiver plan (get-in plan [:flow :uses pc 0 :value]) spend))
-      (def key [op index])
+      (def code (get-in plan [:math :calls pc]))
+      (def index (unless code (receiver plan (get-in plan [:flow :uses pc 0 :value]) spend)))
+      (def key (if code [:math code] [op index]))
       (when (= op :put)
-        (need (or (nil? destination) (= destination index)) :array-multiple-writers)
-        (set destination index))
+        (unless (has-value? destinations index)
+          (need (or multi (empty? destinations)) :array-multiple-writers)
+          (array/push destinations index)))
       (def count (counts key))
       (need count {:reason :array-slot-site :pc pc :op (row :op)})
       (put counts key (when (> count 1) (dec count)))
-      (put sites pc key)))
+      (unless code (put sites pc key))))
   (need (empty? counts) :array-unmatched-site)
-  (need (= writes (not (nil? destination))) :array-missing-write)
-  (assoc plan :cfg true :array-sites (table/to-struct sites)
-              :write-arg destination))
+  (need (= writes (not (empty? destinations))) :array-missing-write)
+  # A signed refinement of a single writer cannot supply the shadow
+  # arrays of a multi-writer transaction. Reprove in binary64.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (def several (> (length destinations) 1))
+  (if (and several (plan :integer))
+    (prove graph d false)
+    (assoc plan :cfg true :array-sites (table/to-struct sites)
+                :write-arg (first destinations) :write-args (if several (tuple #@destinations)))))
 
 (defn select
   `Check array entry widths and operation counts by receiver. This is an ABI
@@ -118,7 +140,8 @@
   (try
     (let [plan (prove graph d signed)]
       {:guards (plan :guards) :write-arg (plan :write-arg) :result-arg (plan :result-arg)
-       :width (if (plan :integer) :i32 :binary64)
+       :width (if (plan :integer) :i32 :binary64) :write-args (plan :write-args)
+       :exact-calls (if (plan :math) (length (get-in plan [:math :calls])) 0)
        :sites (length (plan :array-sites))})
     ([why]
       (cond (keyword? why) {:reason why}
