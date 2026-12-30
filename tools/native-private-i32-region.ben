@@ -103,7 +103,7 @@
   (def c27 (ins-at code 27))
   (def op19 (op-at code 19))
   (def cal-kind (if (= op19 'ldu) :ldu (if (= op19 'ldc) :ldc nil)))
-  (def not-idx (if c27 (c27 2) -1))
+  (def not-idx (if (if c27 (>= (length c27) 3) false) (c27 2) -1))
   (cond
     (not= (d :arity) 5) nil
     (not= (length code) 60) nil

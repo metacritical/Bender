@@ -30,6 +30,13 @@
 (assert (nil? (priv-rec/analyze (disasm wrong-arity)))
         "rejects non-matching function")
 
+# Regression: match-perm-core / prepare must not crash when bytecode has < 60
+# instructions or a 2-word instruction at PC 27 on an arity-5 function.
+(defn arity5-short [a b c d e]
+  (+ a b c d e))
+(assert (nil? (priv-i32/prepare 99 @{:d (disasm arity5-short)} @{} @{} @[]))
+        "rejects short arity-5 function without tuple range error")
+
 # 2. Structural match checks on native-private-i32-region.
 (defn cf-helper [q perm]
   (def n (length q))
