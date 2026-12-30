@@ -83,8 +83,12 @@ static BenderSlot benderc_maker(BenderFopts opts, BenderSlot *slots, int op) {
         if (capture_tuple) ssa_value = benderc_ssa_constant(c, retslot.constant, NULL);
     } else {
         if (capture_tuple) {
+            /* Ordinary bracket expressions emit MAKE_TUPLE. Preserve the
+             * pair analysis and share the checked variable-length operand
+             * list with runtime quasiquote for other arities.
+             * AI-authored by OpenAI GPT-6.3 Astra. */
             if (bender_v_count(slots) == 2) ssa_value = benderc_ssa_pair(c, slots);
-            else benderc_ssa_refuse(c, "constructor");
+            else ssa_value = benderc_ssa_tuple_build(c, slots, 0);
         }
         if (capture_array) ssa_value = benderc_ssa_array(c, slots);
         benderc_pushslots(c, slots);
@@ -393,8 +397,6 @@ BenderSlot benderc_value(BenderFopts opts, Bender x) {
                     benderc_pin(c, ret.constant);
                     if (c->ssa_sink) ret.ssa_value = benderc_ssa_constant(c, ret.constant, NULL);
                 } else if (bender_tuple_flag(tup) & BENDER_TUPLE_FLAG_BRACKETCTOR) { /* [] tuples are not function call */
-                    if (c->ssa_sink && bender_tuple_length(tup) == 1)
-                        benderc_ssa_refuse(c, "constructor");
                     ret = benderc_tuple(opts, x);
                 } else {
                     /* Function calls. Alias calls can reuse scratch

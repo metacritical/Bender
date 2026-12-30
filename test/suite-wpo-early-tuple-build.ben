@@ -122,7 +122,7 @@
 (assert (= '(head 1 2 tail)
            ((refused '(fn [xs] ~(head ,(splice xs) tail)) :special-form) [1 2])))
 (assert (deep= @[1] ((refused '(fn [] ~@[1]) :constructor))))
-(assert (= [1 2 3] ((refused '(fn [x] [1 x 3]) :constructor) 2)))
+(assert (= [9 9 3] ((refused '(fn [] (var x 4) [x (set x 9) 3]) :deferred-mutable-operand))))
 (assert (= [9 9] ((refused '(fn [] (var x 4) ~(,x ,(set x 9))) :deferred-mutable-operand))))
 
 (defn sized-form [count]
@@ -132,6 +132,16 @@
 (def [wide-site] (rows wide-graph :bracket-build))
 (assert (= 64 (length (wide-site :args)) (length (wide))))
 (assert (= 65 (length ((refused (sized-form 65) :tuple-operand-budget)))))
+# A nonconstant ordinary tuple uses the same operand budget and can
+# expose each of its elements to hashing. AI-authored by OpenAI GPT-6.3 Astra.
+(defn dynamic-form [n]
+  (tuple 'fn '[x] (tuple/brackets #@(array/new-filled n 'x))))
+(def [many many-graph many-batch] (capture (dynamic-form 64)))
+(checked (verifier/verify many-graph))
+(assert (= 64 (length ((first (rows many-graph :tuple-build)) :args)) (length (many 5))))
+(assert (= [:allocate :suspend :throw :unknown]
+           (get-in (checked (inter/analyze many-batch)) [:effects [0]])))
+(assert (= 65 (length ((refused (dynamic-form 65) :tuple-operand-budget) 5))))
 (each [edit reason] [[{:args (array/new-filled 65 0)} :operand-count]
                      [{:args [(wide-site :id)]} :use-order]
                      [{:type :any} :semantic-type]]

@@ -57,14 +57,20 @@
 (assert (= [:one 2] (pair :one)))
 
 (def [dynamic dynamic-graph dynamic-asm] (capture '(fn [x] [1 x 3])))
-(assert (= :constructor (dynamic-graph :refusal)))
-(assert (nil? (dynamic-graph :values)))
+(def dynamic-row (result-row dynamic-graph))
+(assert (= :tuple-build (dynamic-row :op)))
+(assert (= [:const :read :const]
+           (tuple #@(map |(get-in dynamic-graph [:values $ :op]) (dynamic-row :args)))))
 (assert (some |(= 'mktup ($ 0)) (dynamic-asm :bytecode)))
 (assert (= [1 2 3] (dynamic 2)))
+(assert (= :parens (tuple/type (dynamic 2))))
 
 (def [singleton singleton-graph] (capture '(fn [] [1])))
-(assert (= :constructor (singleton-graph :refusal)))
+(assert (= :const ((result-row singleton-graph) :op)))
 (assert (= [1] (singleton)))
+(def [single-run single-graph] (capture '(fn [x] [x])))
+(assert (= :tuple-build ((result-row single-graph) :op)))
+(assert (= payload (first (single-run payload))))
 
 (def [spliced spliced-graph] (capture '(fn [xs] [1 (splice xs) 4])))
 (assert (spliced-graph :refusal))

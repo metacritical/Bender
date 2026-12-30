@@ -64,7 +64,9 @@ SEMANTIC_COUNTS = {
     # A proved but boxed induction increment can join its guarded neighbors.
     # Check its own original PC too. AI-authored by OpenAI GPT-6.3 Astra.
     "fp": dict.fromkeys(range(4, 8), 42),
-    "branch": {},  # Early break still refuses semantic capture.
+    # Conditional break capture covers both runs, including the final
+    # iteration before each exit. AI-authored by OpenAI GPT-6.3 Astra.
+    "branch": RAW_COUNTS["branch"],
     "join": {6: 123, 7: 123, 8: 257, 9: 257, 10: 257},
 }
 NEW_OPS = {
