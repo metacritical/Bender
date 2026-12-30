@@ -140,6 +140,8 @@ case "$(uname -s):$(uname -m)" in
         test -s "$tools/wpo/early-machine-predicates.ben"
         test -s "$tools/wpo/early-global-predicates.ben"
         test -s "$tools/wpo/early-global-i32.ben"
+        test -s "$tools/wpo/early-global-arrays.ben"
+        test -s "$tools/wpo/shared-array-storage.ben"
         test -s "$tools/wpo/early-indexed-origins.ben"
         test -s "$tools/wpo/early-machine-i32.ben"
         test -s "$tools/wpo/i32-decode.ben"

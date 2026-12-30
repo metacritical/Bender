@@ -151,7 +151,9 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
   (def writable (site :write-arg))
   (def polls (if cyclic "nx_ls_polls" "1"))
   (def save-fp (if cyclic true (site :arithmetic)))
-  (out "  /* WPO guarded array length call */")
+  (if (site :array-sites)
+    (out "  /* WPO shared array storage */")
+    (out "  /* WPO guarded array length call */"))
   (when (site :cfg) (out "  /* WPO mixed SSA length CFG */"))
   (when cyclic (out "  /* WPO mixed SSA length loop */"))
   (when writable
@@ -199,3 +201,16 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
       (def offer (module/value (require cfg-file) 'candidate))
       (when-let [[cfg-plan emitter] (offer d math-ops)]
         {:d d :length-plan cfg-plan :emit emitter :boxed boxed :prelude prelude}))))
+
+# The registry pairs the source graph and disassembly. Refusal leaves
+# the existing optional length paths and ordinary boxed call available.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def- shared-file (string (module/expand-path "wpo/shared-array-storage.ben" ":cur:/:all:")))
+(defn shared-candidate [d graph]
+  (when graph
+    (def choose (module/value (require shared-file) 'select))
+    (def selected (choose graph d (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_I32"))))
+    (when selected
+      (def lower (module/value (require cfg-file) 'emit))
+      {:d d :length-plan selected :boxed boxed :prelude prelude
+       :emit (fn [out name plan] (lower out name plan math-ops))})))

@@ -173,6 +173,7 @@ WPO_TOOLS+=tools/wpo/early-c-emit.ben tools/wpo/early-c-pair.ben tools/wpo/early
 WPO_TOOLS+=tools/wpo/early-representation.ben tools/wpo/early-representation-cut.ben
 WPO_TOOLS+=tools/wpo/slot-types.ben
 WPO_TOOLS+=tools/wpo/slot-storage.ben tools/wpo/slot-storage-i32.ben
+WPO_TOOLS+=tools/wpo/early-global-arrays.ben tools/wpo/shared-array-storage.ben
 WPO_TOOLS+=tools/wpo/array-transfer.ben
 WPO_TOOLS+=tools/wpo/physical-scan.ben
 WPO_TOOLS+=tools/wpo/early-machine.ben tools/wpo/early-machine-contract.ben tools/wpo/early-machine-live.ben
@@ -775,6 +776,13 @@ test-wpo-length-coverage: $(NATIVE_TEST_RUNTIME)
 .PHONY: test-wpo-semantic-coverage
 test-wpo-semantic-coverage: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_semantic_coverage.py $(ARGS)
+
+.PHONY: test-wpo-shared-arrays
+test-wpo-shared-arrays: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-global-arrays.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-shared-array-storage.ben
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-shared-arrays.py
 
 .PHONY: test-wpo-unboxed-length test-wpo-array-length-report bench-wpo-array-length
 test-wpo-array-length-report:

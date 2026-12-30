@@ -183,7 +183,7 @@
     (visit i (items i))
     (++ i)))
 
-(defn- check-loop-graph [graph writable]
+(defn- check-loop-graph [graph writable &opt indexed]
   (decode/check (all identity (graph :reachable)) :storage-unreachable)
   (var lengths 0)
   (var has-return false)
@@ -194,7 +194,8 @@
       (def op (row :op))
       (def mode (get comparisons op (array-ops op)))
       (def allowed (cond (other-ops op) true (arithmetic-ops op) true
-                         (= :write mode) writable mode))
+                         (= :write mode) (if (= op 'put) writable (if indexed true writable))
+                         mode))
       (def successors (row :successors))
       (unless allowed (error {:reason :storage-opcode :pc pc :op op}))
       (decode/check (= (= op 'ret) (empty? successors)) :storage-exit)
@@ -206,7 +207,7 @@
       (when (= op 'ret) (set has-return true))))
   (decode/check has-loop :storage-missing-loop)
   (decode/check has-return :storage-missing-return)
-  (decode/check (pos? lengths) :storage-missing-length)
+  (unless indexed (decode/check (pos? lengths) :storage-missing-length))
   lengths)
 
 (defn- loop-operand-kind [op index]
@@ -344,19 +345,28 @@
                 :storage-write-reassigned)
   write-arg)
 
-(defn- prove-loop [d &opt writable]
+(defn- prove-loop [d &opt writable indexed]
   (check-shape d)
   (def graph (cfg/build d))
-  (def lengths (check-loop-graph graph writable))
+  (def lengths (check-loop-graph graph writable indexed))
   (def flow (ssa/analyze graph))
   (def arity (d :arity))
   (def write-arg (when writable (write-argument graph flow arity)))
   (def storage (select-loop-storage graph flow arity))
   (def guards (entry-guards storage arity))
-  (check-loop-types d graph flow guards storage writable)
+  (check-loop-types d graph flow guards storage (if indexed true writable))
   (def selected {:guards guards :storage storage :rows (graph :rows) :flow flow
                  :count lengths :arithmetic true})
   (if writable (assoc selected :write-arg write-arg) selected))
+
+# An explicit length read is unnecessary when each indexed operation
+# checks its live receiver and index. The semantic consumer must verify
+# the nominated argument widths and every indexed site against this plan.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn indexed-loop [d writable]
+  (def selected (prove-loop d writable true))
+  (decode/check (some (fn [row] (array-ops (row :op))) (selected :rows)) :storage-missing-index)
+  selected)
 
 (defn plan-loop
   `Select representations for a bounded cyclic array LEN body, or return nil.

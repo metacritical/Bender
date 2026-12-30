@@ -80,7 +80,7 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
       (out "    }"))
     (each [to from] copies (out "    " (name-of to) " = " (name-of from) ";"))))
 
-(defn- emit [out name plan math-ops]
+(defn emit [out name plan math-ops]
   (def [defs transfers] (index plan))
   (def kinds (plan :storage))
   (def guards (plan :guards))
@@ -145,7 +145,7 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
           (= 'len op) (out "  " dst " = (double)" lhs "->count;")
           (and cyclic (or (= 'in op) (= 'get op)))
           (out "  if (!nx_ls_read(" lhs ", " (name-of ((inputs 1) :value)) ", &" dst ")) return 0;")
-          (if writable (if (= 'call1 op) true (= 'calli op)))
+          (if cyclic (if (= 'call1 op) true (= 'calli op)))
           (let [key (if (= 'calli op) (string (args 2) ".0") (name-of ((inputs 1) :value)))]
             (out "  ++ticks;")
             (out "  if (!nx_ls_read(" lhs ", " key ", &" dst ")) return 0;"))

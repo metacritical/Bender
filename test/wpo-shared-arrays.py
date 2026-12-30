@@ -32,7 +32,8 @@ CASES = {
     "f64-overflow": (0, 0),
     "negative-zero": (1, 0),
 }
-PROBE = re.compile(rb"^wpo-unboxed (write|i32)=([^\r\n]*)$", re.M)
+READS = {"read": b"15\n", "read-limit": b"256\n", "read-replay": b"258\n"}
+PROBE = re.compile(rb"^wpo-unboxed (length|write|i32)=([^\r\n]*)$", re.M)
 
 
 def evidence(generated, enabled):
@@ -42,7 +43,7 @@ def evidence(generated, enabled):
               (generated / "native-executors.txt").read_text().splitlines())}
     if CALLER not in names:
         raise RuntimeError(f"{generated.name}: missing boxed executor for {CALLER}")
-    if (MARKER in native) != enabled:
+    if native.count(MARKER) != 2 * int(enabled):
         expected = "missing" if enabled else "unexpected"
         raise RuntimeError(f"{generated.name}: {expected} {MARKER.decode()} marker")
 
@@ -100,10 +101,16 @@ def qualify(work):
         return image
 
     oracle = {case: run(cli, "--no-jit", FIXTURE, case, BENDER_NATIVE_EXECUTORS="0")
-              for case in CASES}
+              for case in (*CASES, *READS)}
 
     def check(image, label, mode=None, **settings):
         hits = {}
+        for case, result in READS.items():
+            actual = run(image, case, **settings)
+            assert actual.stdout == oracle[case].stdout == result, (label, case, actual.stdout)
+            expected = [(b"length", b"1")] if mode is not None and case != "read-replay" else []
+            assert PROBE.findall(actual.stderr) == expected, (label, case, actual.stderr)
+            assert PROBE.sub(b"", actual.stderr).strip() == oracle[case].stderr.strip()
         for case, counts in CASES.items():
             actual = run(image, case, **settings)
             expected = oracle[case]
@@ -112,7 +119,7 @@ def qualify(work):
                 raise RuntimeError(f"{label}/{case}: expected {(expected.stdout, expected.stderr)!r}, "
                                    f"got {(actual.stdout, program_err)!r}")
             count = counts[mode] if mode is not None else 0
-            want = [(b"write", str(count).encode())] if count else []
+            want = [(b"write", b"1"), (b"length", b"1")] if count else []
             if count and mode == 1:
                 want.append((b"i32", str(count).encode()))
             rows = PROBE.findall(actual.stderr)
@@ -120,7 +127,7 @@ def qualify(work):
                 raise RuntimeError(f"{label}/{case}: expected probes {want!r}, got {rows!r}")
             if count:
                 hits[case] = count
-        print(f"{label}: {len(CASES)} cases matched VM; write hits {hits}", flush=True)
+        print(f"{label}: {len(CASES) + len(READS)} cases matched VM; write hits {hits}", flush=True)
 
     check(generate("off", {GLOBAL_ARRAYS: "0", I32: "1"}), "off")
     check(generate("double", {GLOBAL_ARRAYS: "1"}), "double", 0)

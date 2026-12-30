@@ -719,6 +719,8 @@ install_data(
   'tools/wpo/early-global-storage-cut.ben',
   'tools/wpo/early-global-predicates.ben',
   'tools/wpo/early-global-i32.ben',
+  'tools/wpo/early-global-arrays.ben',
+  'tools/wpo/shared-array-storage.ben',
   'tools/wpo/early-indexed-origins.ben',
   'tools/wpo/early-machine-i32.ben',
   'tools/wpo/i32-decode.ben',

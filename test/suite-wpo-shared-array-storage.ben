@@ -1,0 +1,61 @@
+# The array ABI is shared only after the source and independently decoded
+# slot program agree. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/shared-array-storage :as shared)
+(import ../tools/wpo/slot-storage :as slots)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def compiled (compile form env "shared-array.ben"))
+  (assert (function? compiled))
+  (def graph (sink 1))
+  (assert (nil? (graph :refusal)))
+  [graph (disasm (compiled))])
+
+(def [reader read-code]
+  (capture '(fn [a n]
+              (var i 0)
+              (var total 0)
+              (while (< i n)
+                (set total (+ total (a i)))
+                (++ i))
+              total)))
+(def [writer write-code]
+  (capture '(fn [a n]
+              (var i 0)
+              (while (< i n)
+                (put a i (+ 1 (a i)))
+                (++ i))
+              i)))
+(def [swapped reversed-code]
+  (capture '(fn [n a]
+              (var i 0)
+              (while (< i n)
+                (put a i (+ 1 (a i)))
+                (++ i))
+              i)))
+(assert (nil? (slots/plan-loop read-code)))
+(assert (nil? (slots/plan-write write-code)))
+(def read-plan (shared/select reader read-code false))
+(assert (= [:array :number] (get read-plan :guards)))
+(assert (= 0 (get read-plan :count)))
+(assert (nil? (get read-plan :write-arg)))
+(assert (= [[:array-invoke 0]] (tuple #@(values (read-plan :array-sites)))))
+(each signed [false true]
+  (def plan (shared/select writer write-code signed))
+  (assert (= signed (true? (get plan :integer))))
+  (assert (= 0 (get plan :write-arg)))
+  (assert (= [:array :number] (get plan :guards)))
+  (assert (= (if signed :i32 :number) (get-in plan [:storage 1])))
+  (assert (deep= @[[:array-invoke 0] [:put 0]] (sort (values (plan :array-sites)))))
+  (assert (= 1 (get (shared/select swapped reversed-code signed) :write-arg)))
+  (assert (nil? (shared/select swapped write-code signed)))
+  (assert (nil? (shared/select reader write-code signed)))
+  (assert (nil? (shared/select writer read-code signed)))
+  (assert (nil? (shared/select (assoc writer :refusal :budget) write-code signed)))
+  (assert (nil? (shared/select writer (assoc write-code :bytecode-words []) signed)))
+  (assert (nil? (shared/select writer (assoc write-code :environments [0]) signed))))
+(end-suite)

@@ -15,11 +15,29 @@
   (def result (shared-array-update a n delta))
   result)
 
+# Dynamic and immediate array calls both carry a VM poll. The scheduler
+# must be able to refuse a read-only loop before publishing its result.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn shared-array-read [a n]
+  (var i 0)
+  (var total 0)
+  (while (< i n)
+    (set total (+ total (+ (a i) (a 0))))
+    (++ i))
+  total)
+(defn shared-read-caller [a n]
+  (def result (shared-array-read a n))
+  result)
+
 (def selected (get (dyn :args) 1))
 # Warm the original call frame without satisfying the ordinary-array guard.
 (when selected (assert (= 0 (shared-array-caller [] 0 0))))
+(when selected (assert (= 0 (shared-read-caller [] 0))))
 
 (case selected
+  "read" (print (shared-read-caller @[2 3 4] 3))
+  "read-limit" (print (shared-read-caller (array/new-filled 128 1) 128))
+  "read-replay" (print (shared-read-caller (array/new-filled 129 1) 129))
   "commit"
   (do
     (def a @[7 -1 40 :untouched])

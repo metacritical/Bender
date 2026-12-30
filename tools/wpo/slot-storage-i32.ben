@@ -47,6 +47,17 @@
         (eachp [i width] inputs
           (unless (= width (kinds ((reads i) :value))) (error :i32-operand-width)))))))
 
+(defn- refine [plan]
+  # Guarded inputs, immediates and array counts start exact. Checked
+  # add/sub stays exact in binary64, with positive zero on cancellation
+  # under FE_TONEAREST. Phi and move transfers preserve that invariant.
+  (def kinds (tuple #@(map |(if (= :number $) :i32 $) (plan :storage))))
+  (check-widths plan kinds)
+  (assoc plan :storage kinds :integer true))
+
+(defn indexed-write [d]
+  (refine (storage/indexed-loop d true)))
+
 (defn plan-write
   `Refine a fresh write storage plan to exact signed i32 storage, or return nil.
   :guards keep their VM kinds. The caller must establish exact i32 (excluding
@@ -55,12 +66,4 @@
   The base write plan's array, index, alias, and checkpoint obligations apply.`
   [d]
   (when-let [plan (storage/plan-write d)]
-    (try
-      (do
-        # Guarded inputs, immediates and array counts start exact. Checked
-        # add/sub stays exact in binary64, with positive zero on cancellation
-        # under FE_TONEAREST. Phi and move transfers preserve that invariant.
-        (def kinds (tuple #@(map |(if (= :number $) :i32 $) (plan :storage))))
-        (check-widths plan kinds)
-        (assoc plan :storage kinds :integer true))
-      ([_] nil))))
+    (try (refine plan) ([_] nil))))
