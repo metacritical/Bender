@@ -1,0 +1,115 @@
+# AI-authored bounded value codec for structured fixtures. No executable data,
+# references, prototypes or arbitrary abstract values are decoded.
+(import ./vector-fixtures :as vectors)
+
+(def- limit 1048576)
+(defn- budget []
+  (var nodes 0)
+  (fn [depth]
+    (++ nodes)
+    (assert (and (<= depth 16) (<= nodes 4096)) "fixture exceeds depth or node limit")))
+
+(defn- map-key? [x]
+  (or (string? x) (keyword? x) (symbol? x) (boolean? x) (int? x)))
+
+(defn encode [value]
+  (def charge (budget))
+  (def out @"")
+  (defn write [x depth]
+    (charge depth)
+    (defn tag [id] (buffer/push-byte out id))
+    (defn sized [id n]
+      (assert (<= (+ n (length out) 5) limit) "oversized fixture payload")
+      (tag id)
+      (buffer/push-uint32 out :le n))
+    (cond
+      (nil? x) (tag 0)
+      (boolean? x) (tag (if x 2 1))
+      (number? x) (do (tag 3) (buffer/push-float64 out :le x))
+      (or (string? x) (keyword? x) (symbol? x))
+      (do (def text (string x))
+          (sized (case (type x) :string 4 :keyword 5 6) (length text))
+          (buffer/push-string out text))
+      (has-value? [:core/s64 :core/u64] (type x))
+      (do (def signed (= :core/s64 (type x)))
+          (tag (if signed 7 8))
+          (buffer/push-string out (tvec/to-buffer (tvec/from (if signed :s64 :u64) [x]))))
+      (= :core/tvec (type x)) (vectors/write out (vectors/snapshot x))
+      (or (array? x) (tuple? x))
+      (do
+        (sized (cond (array? x) 12 (= :brackets (tuple/type x)) 13 14) (length x))
+        (each child x (write child (+ depth 1))))
+      (or (table? x) (struct? x))
+      (do
+        (assert (nil? (if (table? x) (table/getproto x) (struct/getproto x))) "fixture prototype")
+        (assert (<= (length x) 2047) "oversized fixture dictionary")
+        (sized (if (table? x) 15 16) (length x))
+        (def ks (keys x))
+        (assert (all map-key? ks) "unsupported fixture key")
+        (each k (sort ks)
+          (write k (+ depth 1))
+          (write (in x k) (+ depth 1))))
+      (error "unsupported fixture value"))
+    (assert (<= (length out) limit) "oversized fixture payload"))
+  (write value 0)
+  (string out))
+
+(defn decode [bytes]
+  (assert (and (string? bytes) (<= (length bytes) limit)) "invalid fixture payload")
+  (def charge (budget))
+  (var pos 0)
+  (defn take-n [n]
+    (assert (<= n (- (length bytes) pos)) "truncated tree fixture")
+    (def start pos)
+    (+= pos n)
+    start)
+  (defn size []
+    (def i (take-n 4))
+    (+ (in bytes i) (* 256 (in bytes (+ i 1))) (* 65536 (in bytes (+ i 2)))
+       (* 16777216 (in bytes (+ i 3)))))
+  (defn read-node [depth]
+    (charge depth)
+    (def tag (in bytes (take-n 1)))
+    (cond
+      (= tag 0) nil
+      (<= tag 2) (= tag 2)
+      (or (= tag 3) (= tag 7) (= tag 8))
+      (do
+        (def start (take-n 8))
+        (def raw (buffer/slice bytes start pos))
+        (def v (tvec/from-buffer (case tag 3 :f64 7 :s64 :u64) raw))
+        (if (= tag 3)
+          (do (def x (tvec/get v 0))
+              (assert (= (string raw) (string (buffer/push-float64 @"" :le x))) "lossy float")
+              x)
+          (tvec/get64 v 0)))
+      (<= tag 6)
+      (do (def start (take-n (size)))
+          (def text (string/slice bytes start pos))
+          (case tag 4 text 5 (keyword text) (symbol text)))
+      (<= tag 11) (vectors/restore (vectors/read-snapshot tag bytes size take-n))
+      (<= tag 14)
+      (do
+        (def xs @[])
+        (repeat (size) (array/push xs (read-node (+ depth 1))))
+        (case tag 12 xs 13 (tuple/brackets (splice xs)) (tuple/slice xs)))
+      (<= tag 16)
+      (do
+        (def m @{})
+        (repeat (size)
+          (def k (read-node (+ depth 1)))
+          (assert (and (map-key? k) (nil? (get m k))) "invalid or duplicate fixture key")
+          (def v (read-node (+ depth 1)))
+          (assert (not (nil? v)) "nil fixture map entry")
+          (put m k v))
+        (if (= tag 15) m (table/to-struct m)))
+      (error "invalid tree tag")))
+  (def x (read-node 0))
+  (assert (= pos (length bytes)) "trailing fixture bytes")
+  x)
+
+(defn snapshot [x] {:fixture/tree (encode x)})
+
+(defn restore [snap]
+  (assert (and (struct? snap) (= 1 (length snap)) (nil? (struct/getproto snap))) "bad tree snapshot")
+  (decode (struct/rawget snap :fixture/tree)))

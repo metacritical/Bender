@@ -1,5 +1,17 @@
 # Benchmarks across languages
 
+## Spec tester and SBCL comparisons
+
+Three AI-authored panels separate validation costs from application speed.
+The [tester panel](../bench/spec-tester/README.md) measures ten operations
+including fixture generation and counterexample shrinking. The
+[numeric loops](../bench/aot-loops/README.md) and
+[eight application kernels](../bench/spec-lisp-panel/README.md) compare
+Bender source, native AOT and WPO with default and declared SBCL builds.
+Both compiled Bender profiles permit VM fallback. The numeric loops have
+no Spec contracts; compiler selection and ordinary numerical guards can
+accelerate those programs independently of the testing library.
+
 ## Runtime comparison
 
 AI-run on 29 December 2026, Apple M2 Pro (12 CPU cores), macOS 26.6.2

@@ -153,14 +153,14 @@ callback captures its target and keeps the weak registry key alive.
 - Use `:reference` with a trusted second implementation and optionally
   `:compare` with a two-result predicate. The default is `deep=`. Provide
   `:contract-id` to retain an exportable, one-row `:counterexample` on
-  failure. Shrinking tries smaller int32 inputs with a default budget of
+  failure. Default shrinking tries smaller int32 inputs with a budget of
   100 probes. It preserves the precondition, reason, phase and exception
   value. The report keeps the original failure and any `:shrunk` case.
 - Fixture IDs are caller-managed. Change the ID when the contract changes.
   `t/import-fixtures` reads versioned binary data without evaluation;
   replay checks ID, arity and argument validity. Use binary file I/O.
   Supported inputs are nil, booleans, numbers, 64-bit integers, strings,
-  keywords, symbols and typed vectors. Import rejects scalar floating-point
+  keywords, symbols, typed vectors and bounded nested values. Import rejects scalar floating-point
   bits the host cannot represent exactly. Supply the oracle again when replaying.
 - `t/fixtures` and `t/verify` accept `s/tuple` and fixed `s/cat` arguments.
   Nested cats flatten in argument order. Equal-width `s/alt` branches
@@ -187,7 +187,7 @@ finding an order-sensitive bug when the same values occupy different slots.
 (assert ((t/replay sum3 args-spec cases :contract-id :sum/v1 :reference +) :pass?))
 ```
 
-Supply zero to eight scalar arguments (at most 40,320 orderings).
+Supply zero to eight arguments (at most 40,320 orderings).
 The generator tries positions in input order and distinguishes values by
 their fixture bytes, including positive and negative zero. It keeps only
 Spec-valid rows, so the input itself may be in the wrong order. An empty
@@ -209,6 +209,107 @@ make NATIVE_EXECUTORS=1 test-spec-permutation-parity
 
 The parity test checks all six outputs against a common expected sequence.
 Compiled executables can use VM fallback.
+
+### Structured inputs and pairwise coverage
+
+Use `t/structured` for sampled data, `t/from-rows` for exact inputs and
+`t/pairwise` for independent finite choices. All return fixtures compatible
+with `t/replay`, `t/verify :cases`, `t/export-fixtures` and `t/import-fixtures`.
+Use `t/arguments` on a saved row to obtain fresh mutable arguments.
+
+```bender
+(import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+(def args-spec (s/tuple (s/coll-of (s/nilable string?) :kind array?)))
+(def cases (t/structured args-spec :contract-id :size/v1
+             :seed 17 :trials 40 :width 6 :depth 4))
+(assert ((t/replay length args-spec cases :contract-id :size/v1 :ret int?) :pass?))
+(def pairs3 (t/pairwise (s/tuple boolean? boolean? boolean?)
+              [[true false] [true false] [true false]] :contract-id :flags/v1))
+(assert (= 7 (length (pairs3 :rows))))
+```
+
+The AI-authored structured sampler defaults to 100 trials, seed 1, depth
+6 and collection width 4. Trials range from 1 to 100,000, depth from 1
+to 12, width from 0 to 64 and seeds from 0 to 2,147,483,647. It draws from
+fixed tuples and cats, equal-width alternatives, collections, typed vectors,
+`s/map-of`, `s/keys` (including optional recursive keys), `s/nilable`,
+`s/or`, the first generator in `s/and`, and scalar examples. Number cases
+include signed zeros, infinities and NaN. Strings include Unicode, combining
+marks and embedded NULs. The generator checks the whole Spec before saving
+a row. Overly selective predicates or recursion without a reachable base
+case may exhaust the budget. Supply `t/examples` for custom predicates.
+Generation stops after 2 million value visits or 100 + 10 × trials draws.
+
+Pairwise generation starts at the first level of each domain, then varies
+one or two slots. Every pair of levels occurs. This need not be the shortest
+covering set. Supply up to 64 nonempty domains. `:trials` is a hard ceiling
+(default 100,000): exceeding it or producing an invalid combination raises
+an error. Use `t/permutations` to rearrange values instead.
+
+Version 3 stores nested arrays, tuple kinds, plain tables and structs by
+value. Map keys can be strings, keywords, symbols, booleans or int32.
+Cycles, prototypes and unsupported types are rejected. Sharing is lost.
+Each tree is limited to depth 16, 4,096 nodes and 1 MiB encoded. Trees and
+typed vectors share a 16 MiB snapshot budget per fixture set. The original
+scalar and vector formats are still used when possible.
+
+### Shrinking, stateful checks and regression files
+
+Set `:shrink-all true` on `t/replay` or `t/verify` to try removing chunks
+of text or sequences, deleting map entries, shortening typed vectors and
+reducing numeric or nested values. The search is greedy. It retains only
+failures with the original reason, phase and exception value, subject to
+the argument Spec and precondition. Keep `:shrink-budget` small for costly
+targets. Use 0 to reproduce exactly. The smallest case found may depend
+on the order of attempts.
+
+For a report with a `:counterexample`, `(t/remember "failures.bin" report)`
+adds one distinct row and returns the saved row count. Use a private, writable
+directory with a single writer. `(t/load-corpus "failures.bin" :size/v1)`
+requires the same ID. Pass the result as `:cases` and re-supply the oracle
+when rerunning. Interrupted replacement can leave `.new` or, on Windows,
+`.previous` beside the file. Check those files before retrying.
+
+For operations on evolving state, import `bender.spec.stateful`. The
+[state-machine example](internals/spec-stateful.md) compares observations
+with a model, skips illegal traces and shrinks a failure to two operations.
+
+### Compare a contract across VM, AOT and WPO
+
+Save a test script such as `check.ben`:
+
+```bender
+(import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+(import bender.spec.modes :as modes)
+(defn difference [x y] (- x y))
+(s/fdef difference :args (s/tuple (t/integers -5 5) (t/integers -5 5)) :ret int?)
+(defn main [& argv] (modes/run difference :difference/v1 argv :reference -))
+```
+
+From a checkout with Python 3 and a native build:
+
+```sh
+python3 tools/spec-modes.py check.ben --trials 121 --seed 42 --corpus failures.bin
+make NATIVE_EXECUTORS=1 test-spec-modes
+```
+
+Use `--replay failures.bin` with the same command after a failure. An
+optional `:cases` on `modes/run` supplies custom inputs. The VM generates
+one binary set. Each execution mode checks the same rows, recording skips,
+return values, failed postconditions and exception phases. Results must be
+encodable fixture data. An exception fails the run even when all modes
+agree. The supervisor compares bytes, so signed zero, tuple kind and
+representation differences count. On the first failure it runs additional
+processes to shrink the witness (`--shrink-budget`, default 30) and saves
+the reproducing row. Crashes and build failures stop the runner without
+automatic shrinking. Only run trusted, deterministic, terminating scripts.
+The test target deliberately changes one compiled result, verifies detection,
+then disables the fault and replays the saved row.
+
+The [tester benchmarks](../bench/spec-tester/README.md) measure generation,
+validation, replay, detection, shrinking, serialization and peak memory.
 
 ### Typed vector fixtures
 
@@ -235,10 +336,10 @@ The target, precondition, postcondition and reference each get fresh
 argument vectors. Repeated arguments are independent, even when two
 examples use the same object. To test aliasing, construct the aliases
 inside the function. For vector results, supply `:compare tvec/equal?`
-when comparing elements. Only int32 arguments shrink.
+when comparing elements. Supply `:shrink-all true` to shrink vectors.
 
 Scalar rows retain the version 1 format. A collection containing vectors
-uses version 2. Rows and failure arguments store each vector as a plain
+and no nested data uses version 2. Rows and failure arguments store each vector as a plain
 immutable struct with `:fixture/tvec` for the kind and `:bytes` for the
 little-endian element bits. Export preserves signed zero and NaN payloads.
 Each vector can contain up to 4,096 elements. The limit on vector data

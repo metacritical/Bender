@@ -1,0 +1,135 @@
+# AI-authored seeded state-machine, isolation and shrinking regressions.
+(import ./helper :prefix "" :exit true)
+(import ../lib/bender/clj/spec :as s :exit true)
+(import ../lib/bender/spec/tester :as t :exit true)
+(import ../lib/bender/spec/stateful :as st :exit true)
+(start-suite)
+
+(def id :slot/v1)
+(var starts 0)
+(var calls 0)
+(defn slot-step [slot op]
+  (++ calls)
+  (case op
+    :put (do (array/push slot 42) [slot nil])
+    :take [slot (array/pop slot)]))
+(def slot
+  {:operations [:put :take]
+   :init-model (fn [] false)
+   :init-actual (fn [] (++ starts) @[])
+   :requires (fn [full op] (= full (= op :take)))
+   :model-step (fn [_ op] (if (= op :put) [true nil] [false 42]))
+   :actual-step slot-step})
+
+(def cases (st/fixtures slot :contract-id id :trials 4 :steps 10 :seed 0))
+(assert (= 0 starts calls))
+(assert (= 3 (cases :version)))
+(def passed (st/replay slot cases :contract-id id))
+(assert (passed :pass?))
+(assert (= 4 starts (passed :tested)))
+(assert (= 40 calls))
+(assert (= 0 (passed :seed) (passed :skipped)))
+
+# A fault visible only on the second operation must retain its prerequisite.
+(def broken
+  (assoc slot :actual-step
+    (fn [state op]
+      (def [updated value] (slot-step state op))
+      [updated (if (= op :take) 41 value)])))
+(def failed (st/check broken :contract-id id :trials 4 :steps 10 :seed 0))
+(assert (not (failed :pass?)))
+(assert (= 1 (failed :tested) (failed :visited)))
+(assert (= 0 (failed :trial)))
+(assert (= :differential (get-in failed [:failure :reason])))
+(assert (= 10 (length (get-in failed [:failure :sequence]))))
+(def shrunk (failed :shrunk))
+(assert (= '[:put :take] (shrunk :sequence)))
+(assert (= :take (shrunk :operation)))
+(assert (= 1 (shrunk :step)))
+(assert (= 42 (shrunk :expected)))
+(assert (= 41 (shrunk :actual)))
+(assert (<= 1 (failed :shrink-attempts) 100))
+(def saved (t/import-fixtures (t/export-fixtures (failed :counterexample))))
+(def rerun (st/replay broken saved :contract-id id :shrink-budget 0))
+(assert (= shrunk (rerun :failure)))
+(assert (nil? (rerun :shrunk)))
+(assert (= 0 (rerun :shrink-attempts)))
+(assert ((st/replay slot saved :contract-id id) :pass?))
+(assert-error "mismatched contract" (st/replay broken saved :contract-id :slot/v2))
+
+# Reject illegal traces in full, including a valid prefix, before execution.
+(defn explicit [rows] (t/from-rows (s/tuple tuple?) rows :contract-id id))
+(def before starts)
+(def mixed (explicit [[[:put :put]] [[:take]] [[]] [[:put :take]]]))
+(def admitted (st/replay slot mixed :contract-id id))
+(assert (admitted :pass?))
+(assert (= 3 (admitted :skipped)))
+(assert (= 1 (admitted :tested) (- starts before)))
+(assert-error "validate all operations before running any trace"
+  (st/replay slot (explicit [[[:put]] [[:erase]]]) :contract-id id))
+(assert (= 1 (- starts before)))
+(def blocked (st/check (assoc slot :requires (fn [_ _] false)) :contract-id id :trials 3))
+(assert (not (blocked :pass?)))
+(assert (= 3 (blocked :skipped)))
+(assert (= :no-accepted-tests (get-in blocked [:failure :reason])))
+(assert (nil? (blocked :counterexample)))
+(def terminal (assoc slot :operations [:put]))
+(def prior calls)
+(assert ((st/check terminal :contract-id id :trials 2 :steps 10) :pass?))
+(assert (= 2 (- calls prior)))
+
+# Reproducing seeded choices and reading bytes both avoid global RNG state.
+(defn sum-step [n delta] [(+ n delta) (+ n delta)])
+(def counter
+  {:operations [-1 0 1] :init-model (fn [] 0) :init-actual (fn [] 0)
+   :model-step sum-step :actual-step sum-step})
+(defn sample [seed]
+  (st/fixtures counter :contract-id :sum/v1 :seed seed :trials 5 :steps 9))
+(def generated (sample 123))
+(assert (= generated (sample 123)))
+(assert (not= (generated :rows) ((sample 124) :rows)))
+(assert ((st/replay counter generated :contract-id :sum/v1) :pass?))
+(def offset (assoc counter :actual-step (fn [n delta] [(+ n delta) (+ n delta 1)])
+                           :compare (fn [observed expected] (= observed (+ expected 1)))))
+(assert ((st/replay offset generated :contract-id :sum/v1) :pass?))
+(def throwing (assoc counter :actual-step (fn [_ _] (error "fault"))))
+(def crash (st/replay throwing generated :contract-id :sum/v1 :shrink-budget 1))
+(assert (= :exception (get-in crash [:failure :reason])))
+(assert (= "fault" (get-in crash [:failure :error])))
+(assert (= 1 (crash :shrink-attempts)))
+(def bad-guard (assoc counter :requires (fn [_ _] (error "guard failed"))))
+(def denied (st/replay bad-guard generated :contract-id :sum/v1))
+(assert (= :requires (get-in denied [:failure :phase])))
+(assert (= "guard failed" (get-in denied [:failure :error])))
+(assert (= 0 (denied :tested) (denied :shrink-attempts)))
+
+# Reuse a mutable payload in every draw. Each callback consumes its own copy.
+(def payload @[17])
+(defn consume [state op]
+  (array/push state (array/pop op))
+  [state [(length state) (last state)]])
+(def mutable
+  {:operations [payload] :init-model (fn [] @[]) :init-actual (fn [] @[])
+   :requires (fn [state op] (and (< (length state) 3) (= 17 (array/pop op))))
+   :model-step consume :actual-step consume
+   :compare (fn [observed expected] (= observed expected [(first observed) 17]))})
+(def mutable-cases (st/fixtures mutable :contract-id :mutable/v1 :trials 2 :steps 5))
+(def frozen (t/export-fixtures mutable-cases))
+(repeat 2
+  (def report (st/replay mutable mutable-cases :contract-id :mutable/v1))
+  (assert (report :pass?))
+  (assert (= 2 (report :tested))))
+(assert (= frozen (t/export-fixtures mutable-cases)))
+(assert (deep= payload @[17]))
+
+(assert-error "empty domain" (st/check (assoc slot :operations []) :contract-id id))
+(assert-error "missing contract" (st/fixtures slot))
+(assert-error "invalid budget" (st/replay slot saved :contract-id id :shrink-budget -1))
+(assert-error "invalid callback" (st/check (assoc slot :requires false) :contract-id id))
+(assert-error "invalid seed" (st/fixtures slot :contract-id id :seed -1))
+(assert-error "zero trials" (st/fixtures slot :contract-id id :trials 0))
+(assert-error "step limit" (st/fixtures slot :contract-id id :steps 257))
+(assert-error "aggregate limit" (st/fixtures slot :contract-id id :trials 10000 :steps 11))
+(assert-error "replay step limit"
+  (st/replay slot (explicit [[(tuple/slice (array/new-filled 257 :put))]]) :contract-id id))
+(end-suite)

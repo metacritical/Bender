@@ -43,7 +43,9 @@ for the Clojure variants to keep Bender's ordinary `map`, `let` and `fn`.
   there is no general dot-to-slash conversion.
 - [Structural specs](clj-spec.md) are another opt-in library:
   `(import bender.clj.spec :as s)`. Use `(import bender.reader :as reader)`
-  for experimental source parsing and `(import bender.spec.tester :as t)`
+  for experimental source parsing, `(import bender.spec.stateful :as st)`
+  for operation traces, `(import bender.spec.modes :as modes)` for
+  execution-mode comparison and `(import bender.spec.tester :as t)`
   for [generated functional tests](clj-spec.md#generated-functional-tests).
 - `clj` is the local alias. `clj/mapv` is one symbol. A call has the usual
   `(callee arg …)` syntax; `/` is qualification, not a separate call

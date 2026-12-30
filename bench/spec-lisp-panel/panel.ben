@@ -1,0 +1,122 @@
+# AI-authored panel. See README.md for fixture origins and workload sizes.
+(defn fib [n]
+  (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
+
+(defn tak [x y z]
+  (if (< y x)
+    (tak (tak (- x 1) y z) (tak (- y 1) z x) (tak (- z 1) x y))
+    z))
+
+(defn tree [depth]
+  (def node (array/new-filled 2 nil))
+  (when (> depth 0)
+    (put node 0 (tree (- depth 1)))
+    (put node 1 (tree (- depth 1))))
+  node)
+
+(defn count-nodes [node]
+  (if (node 0) (+ 1 (count-nodes (node 0)) (count-nodes (node 1))) 1))
+
+(defn hash-lookup [n seed]
+  (def table @{})
+  (for i 0 n (put table i (+ seed (* 3 i))))
+  (var sum 0)
+  (for i 0 (* 16 n)
+    (+= sum (get table (% (+ seed (* 73 i)) (* 2 n)) -1)))
+  sum)
+
+(defn adder [bias]
+  (fn [x] (+ x bias)))
+
+(defn closures [n seed]
+  (def funcs (array/new-filled n nil))
+  (for i 0 n (put funcs i (adder (+ seed i))))
+  (var sum 0)
+  (for i 0 (* 32 n) (+= sum ((funcs (% i n)) i)))
+  sum)
+
+(defn symbols [n seed]
+  (def ops ['plus 'minus 'twice])
+  (var head nil)
+  (for i 0 n (set head [(ops (% (+ i seed) 3)) head]))
+  (var acc seed)
+  (repeat 8
+    (var tail head)
+    (while tail
+      (def op (tail 0))
+      (set acc (% (cond (= op 'plus) (+ acc 7)
+                        (= op 'minus) (+ acc 65534)
+                        (* acc 2)) 65537))
+      (set tail (tail 1))))
+  acc)
+
+(defn qsort! [a start hi]
+  (var lo start)
+  (var i lo)
+  (var j hi)
+  (while (< i hi)
+    (def pivot (a (brshift (+ lo hi) 1)))
+    (while (<= i j)
+      (while (and (< i hi) (< (a i) pivot)) (++ i))
+      (while (and (> j lo) (> (a j) pivot)) (-- j))
+      (when (<= i j)
+        (def tmp (a i))
+        (put a i (a j))
+        (put a j tmp)
+        (++ i) (-- j)))
+    (when (< lo j) (qsort! a lo j))
+    (set lo i) (set j hi)))
+
+(defn weighted-sum [a]
+  (var sum 0)
+  (for i 0 (length a) (+= sum (* (+ i 1) (a i))))
+  sum)
+
+(defn sorting [n seed]
+  (def a (array/new-filled n 0))
+  (var x (+ seed 1))
+  (for i 0 n
+    (set x (% (* x 48271) 2147483647))
+    (put a i (% x 65536)))
+  (qsort! a 0 (- n 1))
+  (weighted-sum a))
+
+(defn matrix [n seed]
+  (def size (* n n))
+  (def a (array/new-filled size 0))
+  (def b (array/new-filled size 0))
+  (def c (array/new-filled size 0))
+  (for i 0 size
+    (put a i (/ (- (% (+ i seed) 17) 8) 8))
+    (put b i (/ (- (% (+ (* i 7) seed) 19) 9) 8)))
+  (for i 0 n
+    (for k 0 n
+      (def aik (a (+ (* i n) k)))
+      (for j 0 n
+        (def idx (+ (* i n) j))
+        (put c idx (+ (c idx) (* aik (b (+ (* k n) j))))))))
+  (* 64 (weighted-sum c)))
+
+(def args (dyn :args))
+(var pos 1)
+(defn measure [name kernel]
+  (def n (scan-number (args pos)))
+  (def calls (scan-number (args (+ pos 1))))
+  (+= pos 2)
+  (def warm (kernel n 0))
+  (gccollect)
+  (var sum 0)
+  (def start (os/clock :monotonic))
+  (for i 0 calls (+= sum (kernel n i)))
+  (def ms (* 1000 (- (os/clock :monotonic) start)))
+  (assert (and (= warm (math/floor warm)) (= sum (math/floor sum))))
+  (printf "%s,%.0f,%.0f,%.6f" name warm sum ms))
+
+(measure "fib" (fn [n i] (fib (- n (% i 2)))))
+(measure "tak" (fn [n i] (tak (+ n i) (+ 12 i) (+ 6 i))))
+(measure "binary-trees" (fn [n i] (count-nodes (tree (- n (% i 2))))))
+(measure "hash-lookup" hash-lookup)
+(measure "closures" closures)
+(measure "symbols" symbols)
+(measure "sorting" sorting)
+(measure "matrix" matrix)

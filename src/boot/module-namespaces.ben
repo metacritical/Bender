@@ -10,6 +10,8 @@
    "bender.clj.core" "bender/clj/core"
    "bender.clj.spec" "bender/clj/spec"
    "bender.spec.tester" "bender/spec/tester"
+   "bender.spec.modes" "bender/spec/modes"
+   "bender.spec.stateful" "bender/spec/stateful"
    "bender.reader" "bender/reader"
    "bender.math.linalg" "bender/math/linalg"
    "bender.ml" "bender/ml"

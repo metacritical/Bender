@@ -1,0 +1,158 @@
+# AI-authored seeded state-machine checks. A row holds one complete trace;
+# the tester owns fixture validation, replay accounting and shrinking.
+(import ../clj/spec :as s)
+(import ./tester :as t)
+(import ./tree-fixtures :as trees)
+
+(def- max-trials 10000)
+(def- max-steps 256)
+(def- max-total 100000)
+
+(defn- option [x fallback lo hi]
+  (def n (if (nil? x) fallback x))
+  (assert (and (int? n) (<= lo n hi)) "invalid stateful test budget or seed")
+  n)
+
+(defn- plan [machine]
+  (each k [:init-model :init-actual :model-step :actual-step :requires :compare]
+    (def f (get machine k))
+    (unless (and (nil? f) (has-value? [:requires :compare] k))
+      (assert (or (function? f) (cfunction? f)) (string "expected a function for " k))))
+  (def ops (get machine :operations))
+  (assert (and (or (tuple? ops) (array? ops)) (<= 1 (length ops) 64))
+    "expected 1 to 64 operations")
+  # Use fixture equality even for mutable payloads, and keep the caller's
+  # examples out of every invocation of user code.
+  (def domain @{})
+  (def choices
+    (map (fn [op]
+           (def bytes (trees/encode op))
+           (put domain bytes true)
+           [bytes (trees/decode bytes)])
+         ops))
+  (defn trace? [xs]
+    (and (tuple? xs) (<= (length xs) max-steps)
+         (all |(get domain (trees/encode $)) xs)))
+  {:args (s/tuple trace?) :choices choices})
+
+(defn- transition [step state op]
+  (def result (step state op))
+  (assert (and (tuple? result) (= 2 (length result))) "step must return [state observation]")
+  result)
+
+(defn- copy-op [op]
+  (trees/decode (trees/encode op)))
+
+(defn- sample [machine choices rng steps charge]
+  (def requires (get machine :requires))
+  (var model (when requires ((get machine :init-model))))
+  (def ops @[])
+  (def n (length choices))
+  (for i 0 steps
+    (def start (math/floor (* n (math/rng-uniform rng))))
+    (var selected nil)
+    (for j 0 n
+      (def choice (in choices (mod (+ start j) n)))
+      (charge (first choice))
+      (when (or (nil? requires) (requires model (trees/decode (first choice))))
+        (set selected choice)
+        (break)))
+    (unless selected (break))
+    (def [bytes op] selected)
+    (array/push ops op)
+    (when (and requires (< (+ i 1) steps))
+      (set model (first (transition (get machine :model-step) model (trees/decode bytes))))))
+  [(tuple/brackets (splice ops))])
+
+(defn fixtures
+  ```
+  Sample legal traces without invoking the actual implementation. Supply a
+  :contract-id. Defaults: 100 trials, 20 steps, seed 1. A dead end stops the
+  trace; a dead end at the initial state produces an empty, skipped trace.
+  ```
+  [machine &named contract-id trials steps seed]
+  (assert (and (or (string? contract-id) (keyword? contract-id) (symbol? contract-id))
+               (not (empty? contract-id))) "provide a nonempty :contract-id")
+  (def n (option trials 100 1 max-trials))
+  (def size (option steps 20 1 max-steps))
+  (assert (<= (* n size) max-total) "stateful step budget exceeded")
+  (def initial (option seed 1 0 2147483647))
+  (def rng (math/rng initial))
+  (def p (plan machine))
+  (def rows @[])
+  # Rejected operations never enter the fixture budget. Charge them too.
+  (var remaining (* 64 1024 1024))
+  (defn charge [bytes]
+    (-= remaining (length bytes))
+    (assert (>= remaining 0) "stateful generation byte budget exceeded"))
+  (repeat n (array/push rows (sample machine (p :choices) rng size charge)))
+  (t/from-rows (p :args) rows :contract-id contract-id :seed initial))
+
+(defn- legal? [machine ops]
+  # Check the whole prefix before starting the actual implementation.
+  # In particular, deleting an enabling operation can invalidate a probe.
+  (when (empty? ops) (break false))
+  (if-let [requires (get machine :requires)]
+    (do
+      (var model ((get machine :init-model)))
+      (var valid true)
+      (eachp [i op] ops
+        (unless (requires model (copy-op op))
+          (set valid false)
+          (break))
+        (when (< (+ i 1) (length ops))
+          (set model (first (transition (get machine :model-step) model op)))))
+      valid)
+    true))
+
+(defn- run [machine ops]
+  (var model ((get machine :init-model)))
+  (var actual ((get machine :init-actual)))
+  (def matches? (or (get machine :compare) deep=))
+  (var mismatch nil)
+  (eachp [i op] ops
+    (def [new-model expected] (transition (get machine :model-step) model (copy-op op)))
+    (def [new-actual observed] (transition (get machine :actual-step) actual (copy-op op)))
+    (unless (matches? observed expected)
+      (set mismatch {:step i :operation op :expected expected :actual observed})
+      (break))
+    (set model new-model)
+    (set actual new-actual))
+  mismatch)
+
+(defn- describe-failure [failure]
+  (if-let [args (get failure :args)]
+    (do
+      (def ops (trees/restore (first args)))
+      (if (= :property (failure :reason))
+        (assoc (failure :actual) :reason :differential :args args :sequence ops)
+        (assoc failure :sequence ops)))
+    failure))
+
+(defn replay
+  ```
+  Replay traces with a matching :contract-id and fresh model and actual
+  states for each run. :shrink-budget defaults to 100 probes; 0 disables.
+  The first divergent observation includes its zero-based :step.
+  ```
+  [machine cases &named contract-id shrink-budget]
+  (def p (plan machine))
+  (def rows (get cases :rows))
+  (assert (and (tuple? rows) (<= (length rows) max-trials)) "too many stateful trials")
+  (var total 0)
+  (each row rows
+    (+= total (length (trees/restore (first row))))
+    (assert (<= total max-total) "stateful step budget exceeded"))
+  (def report
+    (t/replay (fn [ops] (run machine ops)) (p :args) cases
+      :contract-id contract-id :requires (fn [[ops]] (legal? machine ops))
+      :property (fn [_ mismatch] (nil? mismatch))
+      :shrink-budget shrink-budget :shrink-all true))
+  (assoc report :failure (describe-failure (report :failure))
+                :shrunk (describe-failure (report :shrunk))))
+
+(defn check
+  "Generate and replay stateful tests. See fixtures and replay for options."
+  [machine &named contract-id trials steps seed shrink-budget]
+  (def cases (fixtures machine :contract-id contract-id :trials trials :steps steps :seed seed))
+  (replay machine cases :contract-id contract-id :shrink-budget shrink-budget))

@@ -664,6 +664,8 @@ install_data(
 install_data('lib/bender/clj/spec/regex.ben',
   install_dir : join_paths(bender_path, 'bender', 'clj', 'spec'))
 install_data('lib/bender/spec/tester.ben', 'lib/bender/spec/fixture-rows.ben',
+             'lib/bender/spec/tree-fixtures.ben', 'lib/bender/spec/structured.ben',
+             'lib/bender/spec/shrinking.ben', 'lib/bender/spec/stateful.ben', 'lib/bender/spec/modes.ben',
              'lib/bender/spec/vector-fixtures.ben', install_dir : join_paths(bender_path, 'bender', 'spec'))
 install_data('lib/bender/ml.ben', 'lib/bender/ui.ben', 'lib/bender/reader.ben', install_dir : join_paths(bender_path, 'bender'))
 install_data('lib/bender/math/linalg.ben', install_dir : join_paths(bender_path, 'bender', 'math'))

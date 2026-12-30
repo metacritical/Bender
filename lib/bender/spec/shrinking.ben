@@ -1,0 +1,99 @@
+# AI-authored deterministic, greedy shrinking. A proposal is accepted only
+# by the caller's original Spec, precondition and failure-class checks.
+(import ./fixture-rows :as rows)
+
+(defn- sequence-candidates [xs rebuild offer]
+  (def n (length xs))
+  (var size n)
+  (while (> size 0)
+    (var start 0)
+    (while (<= (+ start size) n)
+      (def shorter (array/slice xs 0 start))
+      (array/concat shorter (array/slice xs (+ start size)))
+      (when (offer (rebuild shorter)) (break true))
+      (+= start size))
+    (set size (math/floor (/ size 2)))))
+
+(defn- text-parts [text]
+  (def parts @[])
+  (var i 0)
+  (while (< i (length text))
+    (def start i)
+    (++ i)
+    (while (and (< i (length text)) (<= 128 (in text i) 191)) (++ i))
+    (array/push parts (string/slice text start i)))
+  parts)
+
+(defn- candidates [x offer done?]
+  (cond
+    (and (number? x) (not (zero? x)))
+    (do
+      (offer 0)
+      (when (and (not (done?)) (> (math/abs x) 1))
+        (def sign (if (< x 0) -1 1))
+        (offer sign)
+        (when (and (not (done?)) (< (math/abs x) math/inf))
+          (def half (math/floor (/ (math/abs x) 2)))
+          (when (> half 1) (offer (* sign half)))
+          (when (not (done?))
+            (def nearer (- x sign))
+            (when (< (math/abs nearer) (math/abs x)) (offer nearer))))))
+    (true? x) (offer false)
+    (string? x)
+    (when (pos? (length x))
+      (if (> (length x) 4096)
+        (do (offer "")
+            (unless (done?)
+              (var mid (math/floor (/ (length x) 2)))
+              (while (and (pos? mid) (<= 128 (in x mid) 191)) (-- mid))
+              (offer (string/slice x 0 mid))))
+        (sequence-candidates (text-parts x) string/join offer)))
+    (or (struct? x) (table? x))
+    (do
+      (defn rebuild [m] (if (struct? x) (table/to-struct m) m))
+      (def ks (sort (keys x)))
+      (each k ks
+        (when (done?) (break))
+        (def m (merge @{} x))
+        (put m k nil)
+        (offer (rebuild m)))
+      (each k ks
+        (when (done?) (break))
+        (candidates (in x k)
+          (fn [v] (def m (merge @{} x)) (put m k v) (offer (rebuild m))) done?)))
+    (or (tuple? x) (array? x) (= :core/tvec (type x)))
+    (do
+      (def vec? (= :core/tvec (type x)))
+      (def xs (if vec? (tvec/to-array x) x))
+      (defn rebuild [parts]
+        (cond vec? (tvec/from (tvec/kind x) parts)
+              (array? x) parts
+              (= :brackets (tuple/type x)) (tuple/brackets (splice parts))
+              (tuple/slice parts)))
+      (sequence-candidates xs rebuild offer)
+      (eachp [i part] xs
+        (when (done?) (break))
+        (candidates part
+          (fn [v] (def copy (array/slice xs)) (put copy i v) (offer (rebuild copy))) done?)))))
+
+(defn reduce-failure [failure probe limit same? freeze-value]
+  (var best failure)
+  (var attempts 0)
+  (var changed true)
+  (defn done? [] (or changed (>= attempts limit)))
+  (while (and changed (< attempts limit))
+    (set changed false)
+    (eachp [i x] (best :args)
+      (when (done?) (break))
+      (defn offer [value]
+        (unless (done?)
+          (++ attempts)
+          (def copy (array/slice (best :args)))
+          (put copy i (freeze-value value))
+          (def candidate (probe (tuple/brackets (splice copy))))
+          (when (same? failure candidate)
+            (set best candidate)
+            (set changed true)))
+        (done?))
+      (candidates (rows/restore x) offer done?)))
+  [best attempts])

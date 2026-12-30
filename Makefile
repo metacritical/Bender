@@ -2818,6 +2818,16 @@ docs-legacy: build/doc.html
 test-spec-permutation-parity: all
 	python3 test/spec-permutation-parity.py
 
+.PHONY: test-spec-modes bench-spec-tester bench-spec-lisp-panel
+test-spec-modes: all
+	python3 test/spec-modes.py
+
+bench-spec-tester: all
+	python3 bench/spec-tester/run.py
+
+bench-spec-lisp-panel: all
+	python3 bench/spec-lisp-panel/run.py
+
 .PHONY: bench-spec-lisp-loops
 bench-spec-lisp-loops: all
 	python3 bench/spec_lisp_loops.py
@@ -2866,6 +2876,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 	cp lib/bender/clj/spec/regex.ben '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec/'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender/spec'
 	cp lib/bender/spec/tester.ben lib/bender/spec/fixture-rows.ben lib/bender/spec/vector-fixtures.ben '$(DESTDIR)$(BENDER_PATH)/bender/spec/'
+	cp lib/bender/spec/tree-fixtures.ben lib/bender/spec/structured.ben lib/bender/spec/shrinking.ben lib/bender/spec/stateful.ben lib/bender/spec/modes.ben '$(DESTDIR)$(BENDER_PATH)/bender/spec/'
 	cp lib/bender/ml.ben lib/bender/ui.ben lib/bender/reader.ben '$(DESTDIR)$(BENDER_PATH)/bender/'
 	cp lib/bender/math/linalg.ben '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
 	mkdir -p '$(DESTDIR)$(LIBDIR)'
@@ -2925,6 +2936,7 @@ uninstall:
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec/regex.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/spec/tester.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/spec/fixture-rows.ben' '$(DESTDIR)$(BENDER_PATH)/bender/spec/vector-fixtures.ben'
+	-rm -f $(foreach name,tree-fixtures structured shrinking stateful modes,'$(DESTDIR)$(BENDER_PATH)/bender/spec/$(name).ben')
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/spec'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/ml.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ui.ben' '$(DESTDIR)$(BENDER_PATH)/bender/reader.ben'

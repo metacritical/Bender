@@ -1,11 +1,16 @@
 # AI-authored immutable fixture rows. Vector data is by value: even repeated
 # occurrences of one example get separate storage on each invocation.
 (import ./vector-fixtures :as vectors)
+(import ./tree-fixtures :as trees)
 
 (def- byte-limit (* 16 1024 1024))
 
 (defn- cost [value]
-  (if (struct? value) (+ 5 (vectors/validate value)) 0))
+  (cond
+    (not (struct? value)) 0
+    (struct/rawget value :fixture/tree)
+    (do (trees/restore value) (+ 5 (length (value :fixture/tree))))
+    (+ 5 (vectors/validate value))))
 
 (defn budget []
   # Include the wire header in the charge to bound empty snapshots too.
@@ -33,13 +38,23 @@
          xs))
   {:size (length edges) :edges edges :at (fn [i] (in edges i)) :finite false})
 
+(defn restore [x]
+  (cond (not (struct? x)) x
+        (struct/rawget x :fixture/tree) (trees/restore x)
+        (vectors/restore x)))
+
 (defn fresh [row]
   (if (some struct? row)
-    (tuple/brackets #@(map |(if (struct? $) (vectors/restore $) $) row))
+    (tuple/brackets #@(map restore row))
     row))
 
 (defn version [rows]
-  (if (some |(some struct? $) rows) 2 1))
+  (var v 1)
+  (each row rows
+    (each x row
+      (when (struct? x)
+        (set v (max v (if (struct/rawget x :fixture/tree) 3 2))))))
+  v)
 
 (defn permute [xs wire-keys accept?]
   # Try positions in source order. Identical wire values must be consumed
