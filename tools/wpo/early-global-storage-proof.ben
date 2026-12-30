@@ -419,10 +419,17 @@
     (unless (get-in entries [path :opaque?])
       (def {:rows rows :length-proof guarded} (functions path))
       (defn hash-safe? [id]
-        (def row (rows id))
+        # Follow only exact local copies. Earlier IDs dominate each
+        # non-phi use; spend fuel even for repeated long chains.
+        # AI-authored by OpenAI GPT-6.3 Astra.
+        (var source id)
+        (while (forward? (rows source))
+          (spend 1)
+          (set source (first ((rows source) :args))))
+        (def row (rows source))
         (def op (row :op))
         (def literal (row :literal))
-        (or (numbers [path id]) (verifier/comparison op) (verifier/tuple-allocation op) (= op :closure)
+        (or (numbers [path source]) (verifier/comparison op) (verifier/tuple-allocation op) (= op :closure)
             (and (= op :const) (not (abstract? literal))
                  # The sink encodes nil without a literal. In a guarded
                  # frame, don't treat other missing constants as nil.

@@ -216,7 +216,8 @@
       (def marked (if (and local? (flags :loop-numbers))
                     (assoc selected :loop-numbers (or (get loops :reason) (true? (get-in loops [:local :ok]))))
                     selected))
-      (def plan (assoc marked :basis (if variant (assoc basis :variant variant) basis)
+       (def plan (assoc marked :proof-version :normal-returns-v1
+                        :basis (if variant (assoc basis :variant variant) basis)
                        :targets targets :numeric (table/to-struct numbers)))
       # The optional refinement gets a separate bounded pass. Refusal
       # preserves the already checked cut, including its conversions.
@@ -338,7 +339,8 @@
                   (def prepared (prepare batch solution options spend))
                   # The profile bridge carries only an input basis. Weights
                   # remain valid across optional representation choices.
-                  (when (has-key? plan :storage)
+                   (when (has-key? plan :storage)
+                     (need (= :normal-returns-v1 (plan :proof-version)) :global-proof-version)
                     (need (dispatch/current? plan prepared spend) :global-dispatch)
                     (def flags (switches))
                     (need (= (flags :predicates) (has-key? plan :predicates)) :global-switch)

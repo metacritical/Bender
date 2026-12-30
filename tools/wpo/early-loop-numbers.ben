@@ -57,14 +57,15 @@
     (each user dependents (unless (imports user) (refuse user))))
 
   # Request raw storage only for used arithmetic in a cyclic CFG component
-  # and its exact dependencies. Unknown operands may nominate an independent
-  # checked span. They grant neither a static proof nor raw storage.
+  # and its exact dependencies. Even a proved value may depend on an
+  # operation without raw storage. Preserve the checked, boxed fallback
+  # when no static span owns it. AI-authored by OpenAI GPT-6.3 Astra.
   (each {:id id :op op :block block} rows
     (spend 1)
     (when (and (verify/arithmetic op) (cfg/in-loop? topology block)
                (not (empty? (users id))))
       (if (invalid id)
-        (unless (numbers [path id]) (put guarded [path id] true))
+        (unless (ops [path id]) (put guarded [path id] true))
         (array/push work id))))
   (def visited @{})
   (while (not (empty? work))
