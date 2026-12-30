@@ -1,0 +1,68 @@
+# Unary arithmetic must retain the VM's operand order and signed zeros.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verifier)
+(import ../tools/wpo/early-lower :as lowering)
+(import ../tools/wpo/early-bytecode :as bytecode)
+(start-suite)
+
+(defn bits [x] (string (buffer/push-float64 @"" :be x)))
+(defn capture [form]
+  (def source "unary-capture.ben")
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def captured (compile form env source))
+  (def plain (compile form (make-env) source))
+  (assert (deep= (disasm plain) (disasm captured)))
+  (def graph (batch 1))
+  (assert ((verifier/verify graph) :ok) (string "unary capture: " (graph :refusal)))
+  [graph (plain)])
+
+(each [form op constant position method]
+      [['(fn [x] (+ x)) :add 0 0 :r+]
+       ['(fn [x] (- x)) :mul -1 1 :*]
+       ['(fn [x] (* x)) :mul 1 0 :r*]
+       ['(fn [x] (/ x)) :div 1 0 :r/]]
+  (def [graph plain] (capture form))
+  (def rows (graph :values))
+  (def row (find |(= op ($ :op)) rows))
+  (def args (map rows (row :args)))
+  (assert (= :const ((args position) :op)))
+  (assert (= (bits constant) (bits ((args position) :literal))))
+  (assert (= :read ((args (- 1 position)) :op)))
+  (assert (= :any (row :type)) "an unknown operand can dispatch a method")
+  (def output (lowering/lower graph (disasm plain)))
+  (assert (output :ok) (string "boxed lowering: " (output :reason)))
+  (def lowered (output :function))
+  (def selection (bytecode/compile-form form "unary-capture.ben" :ssa))
+  (def selected (bytecode/instantiate selection))
+  (each x [0 -0.0 1 -3.25 math/inf (- math/inf)]
+    (assert (= (bits (plain x)) (bits (lowered x)) (bits (selected x)))))
+  (def trace @[])
+  (def receiver (table method (fn [self other] (array/push trace other) :called)))
+  (each f [plain lowered selected] (assert (= :called (f receiver))))
+  (assert (deep= @[constant constant constant] trace))
+  # The reference mulim failure uses a single method lookup. A generic mul
+  # would report a different error, so the boxed admission gate must hold.
+  (when (= constant -1)
+    (assert (= :reference (selection :mode)))
+    (assert (= (bits -0.0) (bits (selected 0))))
+    (assert (= (bits 0) (bits (selected -0.0)))))
+  (def message (try (plain :invalid) ([err] err)))
+  (assert (and (string? message) (= message (try (selected :invalid) ([err] err))))))
+
+(def [shadowed shadow] (capture '(fn [- x] (- x))))
+(assert (find |(= :call ($ :op)) (shadowed :values)))
+(assert (= :original (shadow (fn [x] x) :original)))
+(def [loop-graph run] (capture '(fn [n]
+  (var sign 1)
+  (var i 0)
+  (while (< i n) (set sign (- sign)) (++ i))
+  sign)))
+(assert (= 1 (length (loop-graph :loops))))
+(def boxed-loop (lowering/lower loop-graph (disasm run)))
+(assert (boxed-loop :ok))
+(each n [0 1 2 17 128]
+  (assert (= (run n) ((boxed-loop :function) n))))
+(end-suite)

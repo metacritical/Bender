@@ -327,7 +327,29 @@ static int32_t ssa_pair_get(BenderCompiler *c, const BenderSsaFunction *fn, cons
 
 BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, const BenderSlot *args) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
-    if (!fn || fn->refusal || bender_v_count(args) != 2) return 0;
+    if (!fn || fn->refusal) return 0;
+    int32_t count = bender_v_count(args);
+    if (count != 1 && count != 2) return 0;
+    int32_t lhs = args[0].ssa_value;
+    if (!lhs) return 0;
+    int32_t rhs;
+    if (count == 1) {
+        /* Match opreduce's operand order, including method dispatch. Unary
+         * minus emits x * -1: rewriting it as 0 - x loses the sign of +0.
+         * AI-authored by OpenAI GPT-6.3 Astra. */
+        if (tag == BENDER_FUN_SUBTRACT) {
+            tag = BENDER_FUN_MULTIPLY;
+            rhs = benderc_ssa_constant(c, bender_wrap_integer(-1), NULL);
+        } else if (tag == BENDER_FUN_ADD || tag == BENDER_FUN_MULTIPLY || tag == BENDER_FUN_DIVIDE) {
+            rhs = lhs;
+            lhs = benderc_ssa_constant(c, bender_wrap_integer(tag == BENDER_FUN_ADD ? 0 : 1), NULL);
+        } else {
+            return 0;
+        }
+    } else {
+        rhs = args[1].ssa_value;
+    }
+    if (!lhs || !rhs) return 0;
     SsaOp op;
     switch (tag) {
         case BENDER_FUN_ADD: op = SSA_ADD; break;
@@ -346,9 +368,6 @@ BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, cons
         case BENDER_FUN_GET: case BENDER_FUN_IN: return ssa_pair_get(c, fn, args);
         default: return 0;
     }
-    int32_t lhs = args[0].ssa_value;
-    int32_t rhs = args[1].ssa_value;
-    if (!lhs || !rhs) return 0;
     SsaType type = SSA_ANY;
     if (op >= SSA_LT && op <= SSA_NEQ) type = SSA_BOOLEAN;
     else if (benderc_ssa_type(fn, lhs) == SSA_NUMBER && benderc_ssa_type(fn, rhs) == SSA_NUMBER) type = SSA_NUMBER;
