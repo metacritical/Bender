@@ -385,15 +385,13 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
         /* Add check to avoid messing with upvalues */
         if (mode == 0) {
             if (out != -1) {
-                int can_fault = !bender_bytecode_dse_cannot_fault(Iop);
-                BytecodeComparison comparison = bender_bytecode_comparison(Iop);
-                if (comparison == BYTECODE_COMPARE_IMMEDIATE) {
-                    can_fault = 0;
-                } else if (comparison == BYTECODE_COMPARE_SLOTS) {
-                    pin = !bs_read_bit(bitset, out) || !bender_bytecode_comparison_has_pure_operand(def, bb.start, i);
-                    can_fault = 0;
-                }
-                int dead = bs_read_bit(killaware && can_fault ? oldset : bitset, out);
+                int dead = (killaware && !bender_bytecode_dse_cannot_fault(Iop)) ? bs_read_bit(oldset, out)
+                           : bs_read_bit(bitset, out);
+                /* Preserve the established liveness gate. Only ask whether
+                 * comparisons can call out for otherwise removable writes.
+                 * AI-authored by OpenAI GPT-6.3 Astra. */
+                if (dead && bender_bytecode_comparison(Iop) == BYTECODE_COMPARE_SLOTS)
+                    pin = !bender_bytecode_comparison_has_pure_operand(def, bb.start, i);
                 if (!pin && dead && !bender_bytecode_overloadable(Iop) &&
                         (!def->closure_bitset || !bs_read_bit(def->closure_bitset, out))) {
                     int32_t movsrc = Iop == JOP_MOVE_NEAR ? (int32_t) Ie
