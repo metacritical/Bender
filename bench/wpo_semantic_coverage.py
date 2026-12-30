@@ -4,6 +4,11 @@ AI-authored by OpenAI GPT-6.2 Sol Fast. Requires a current build/bender
 (override its directory with WPO_MACHINE_BUILD) and the tracked benchmark
 sources. Run `python3 -B bench/wpo_semantic_coverage.py --out NEW_DIR`.
 Use --analysis-only to skip native C generation.
+Use --machine-captures to count guarded captured frames separately from
+other frames and local spans. The Mandelbrot control compares the original
+descriptor words with capture specialization off and on, with machine i32
+disabled for both control emissions. A diagnosed refusal in the application
+census with machine i32 enabled remains visible in its emission report.
 
 Each unit is analyzed in its own lexical-path namespace. "Verified SSA rows"
 includes control rows as well as computed values. A missing capture is
@@ -35,6 +40,10 @@ LOCAL_CONTROL = ROOT / "test/fixtures/wpo-aot-local-numbers.ben"
 REFUSAL = ROOT / "test/fixtures/wpo-semantic-refusal.ben"
 PROBE = ROOT / "bench/wpo-semantic-coverage.ben"
 CALLGRAPH = ROOT / "tools/callgraph.ben"
+CAPTURE_SWITCH = "BENDER_WPO_MACHINE_CAPTURES"
+CAPTURE_GUARD = b"/* WPO machine capture guard */"
+LOAD_UPVALUE = 45  # JOP_LOAD_UPVALUE in src/include/bender.h
+MANDEL_ITER = "mandel-iter"
 SETTINGS = {
     "BENDER_JIT": "off",
     "BENDER_NO_PROFILE": "1",
@@ -68,7 +77,56 @@ def run_logged(cli, arguments, env, log):
     return text
 
 
-def machine_emission(native, log):
+def original_descriptor(native, ident):
+    tag = f"nx_{ident}".encode()
+    words = re.findall(rb"^static const uint32_t " + tag + rb"_words\[\] = \{(\d+(?:,\d+)*)\};$",
+                       native, re.M)
+    shape = re.findall(rb"^static const BenderNativeCode " + tag + rb"_code = \{" + tag
+                       + rb"," + tag + rb"_words," + tag + rb"_constants,[^,\n]+,(\d+),(\d+),",
+                       native, re.M)
+    if len(words) != 1 or len(shape) != 1 or len(words[0].split(b",")) != int(shape[0][0]):
+        raise ValueError(f"missing or inconsistent original descriptor for frame {ident}")
+    return words[0], int(shape[0][1])
+
+
+def captured_frames(native, log, frames):
+    """Tie each capture marker to one machine frame, recovery, and original descriptor.
+
+    AI-authored by OpenAI GPT-6.2 Sol Fast.
+    """
+    by_id = {frame["id"]: frame for frame in frames}
+    recoveries = re.findall(r"^wpo-machine-recovery (\d+) (.+) slots=(\d+)$", log, re.M)
+    captured = []
+    adapters = re.findall(rb"^static int nx_machine_(\d+)\([^\n]+\) \{\n(.*?)^\}", native,
+                          re.M | re.S)
+    for raw_id, body in adapters:
+        markers = body.count(CAPTURE_GUARD)
+        if not markers and b"frame->func->envs[" not in body:
+            continue
+        ident = int(raw_id)
+        frame = by_id[ident]
+        if markers != 1 or b"frame->func->envs[" not in body:
+            raise ValueError(f"invalid capture guard marker for frame {ident}")
+        words, slots = original_descriptor(native, ident)
+        expected = f"const BenderNativeCode *expected = &nx_{ident}_code;".encode()
+        exact = b"memcmp(d->bytecode, code->words, sizeof(*code->words) * code->length)) return 0;"
+        checks = (expected, b"code != expected", b"d->bytecode_length != code->length", exact)
+        if (not all(part in body for part in checks)
+                or not any(int(word) & 255 == LOAD_UPVALUE for word in words.split(b","))):
+            raise ValueError(f"missing exact original-bytecode guard for frame {ident}")
+        hook = re.search(rb"^#ifdef NX_MACHINE_FRAME_" + raw_id + rb"\n(.*?)^}", native, re.M | re.S)
+        call = b"int status = nx_machine_" + raw_id + b"(f, d, s, &edges);"
+        matching = [(name, int(count)) for key, name, count in recoveries if int(key) == ident]
+        if (matching != [(frame["name"], slots)] or not hook or call not in hook[1]
+                or b"NX_EXIT(-1 - status,BENDER_NATIVE_INTERRUPT);" not in hook[1]):
+            raise ValueError(f"missing or inconsistent recovery for captured frame {ident}")
+        captured.append({**frame, "recovery-slots": slots, "original-words-sha256": digest(words)})
+    if native.count(CAPTURE_GUARD) != len(captured):
+        raise ValueError("capture guard marker outside a machine-frame adapter")
+    return captured
+
+
+def machine_emission(native, log, machine_captures=False):
     """Require the emitter's report, C body, adapter, and executor hook to agree."""
     records = re.findall(r"^wpo-machine-frame (\d+) (.+) return=(\d+) polls=(\d+) weighted=(\d+)$",
                          log, re.M)
@@ -99,7 +157,7 @@ def machine_emission(native, log):
     for ident, _, pc, _ in local:
         if native.count(f"if (nx_{ident}_span_{pc}(s))".encode()) != 1:
             raise ValueError(f"missing or duplicate local span hook at {ident}:{pc}")
-    return {
+    report = {
         "status": "emitted-c",
         "native-c-sha256": digest(native),
         "frames": [{"id": int(ident), "name": name, "return-pc": int(pc), "polls": int(polls)}
@@ -112,6 +170,19 @@ def machine_emission(native, log):
         "predicate-markers": native.count(b"/* machine-predicates: "),
         "i32-markers": native.count(b"/* machine-i32: "),
     }
+    if machine_captures:
+        report["captured-frames"] = captured_frames(native, log, report["frames"])
+    elif CAPTURE_GUARD in native:
+        raise ValueError("capture guard emitted without machine-captures opt-in")
+    return report
+
+
+def emit_machine(cli, directory, relative_source, settings):
+    generated = directory / "native"
+    log = run_logged(cli, ["--no-jit", CALLGRAPH, relative_source, "--emit-native-lib", generated],
+                     settings, directory / "emission.log")
+    native = (generated / "native.c").read_bytes()
+    return machine_emission(native, log, settings.get(CAPTURE_SWITCH) == "1")
 
 
 def census(cli, directory, source, env, analysis_only):
@@ -129,10 +200,7 @@ def census(cli, directory, source, env, analysis_only):
     if analysis_only:
         report["machine-emission"] = {"status": "skipped"}
     else:
-        generated = directory / "native"
-        log = run_logged(cli, ["--no-jit", CALLGRAPH, relative_source, "--emit-native-lib", generated],
-                         settings, directory / "emission.log")
-        report["machine-emission"] = machine_emission((generated / "native.c").read_bytes(), log)
+        report["machine-emission"] = emit_machine(cli, directory, relative_source, settings)
     return report
 
 
@@ -259,6 +327,44 @@ def check_control(report, analysis_only, refused=False):
             raise ValueError("control needs both grounded arithmetic and unproved inputs")
 
 
+def check_mandel_capture(report, allow_refusal=False):
+    frames = [frame for frame in report["frames"] if frame["name"] == MANDEL_ITER]
+    captured = [frame for frame in report["captured-frames"] if frame["name"] == MANDEL_ITER]
+    if len(frames) == len(captured) == 1:
+        return captured[0]
+    refusals = [reason for reason in report["frame-refusal-diagnostics"]
+                if re.fullmatch(rf"\d+ {MANDEL_ITER} .+", reason)]
+    if allow_refusal and not frames and not captured and len(refusals) == 1:
+        return None
+    raise ValueError(f"expected one guarded {MANDEL_ITER} frame: {frames}, {refusals}")
+
+
+def mandel_capture_control(cli, directory, source, env):
+    directory.mkdir()
+    settings = {key: value for key, value in env.items() if key != CAPTURE_SWITCH}
+    settings["BENDER_WPO_MACHINE_I32"] = "0"
+    relative_source = source.relative_to(ROOT)
+    observed = {}
+    for arm, flags in (("off", {}), ("on", {CAPTURE_SWITCH: "1"})):
+        path = directory / arm
+        path.mkdir()
+        observed[arm] = emit_machine(cli, path, relative_source, {
+            **settings, **flags, "TMPDIR": str(path), "XDG_CACHE_HOME": str(path),
+        })
+    if any(frame["name"] == MANDEL_ITER for frame in observed["off"]["frames"]):
+        raise ValueError(f"unexpected {MANDEL_ITER} machine frame without captures")
+    captured = check_mandel_capture(observed["on"])
+    original = directory / "off/native"
+    manifest = (original / "native-executors.txt").read_text()
+    ids = re.findall(rf"^(\d+) {MANDEL_ITER}$", manifest, re.M)
+    if len(ids) != 1:
+        raise ValueError(f"expected one original {MANDEL_ITER} executor: {ids}")
+    words, slots = original_descriptor((original / "native.c").read_bytes(), int(ids[0]))
+    if digest(words) != captured["original-words-sha256"] or slots != captured["recovery-slots"]:
+        raise ValueError(f"capture specialization changed the original {MANDEL_ITER} descriptor")
+    return {"settings": {"BENDER_WPO_MACHINE_I32": "0"}, **observed}
+
+
 def print_case(name, report):
     entry = report["entry"]
     capture = entry["capture"]
@@ -269,6 +375,7 @@ def print_case(name, report):
     machine = report["machine-emission"]
     sites = [s for body in storage.get("arithmetic", []) for s in body["sites"]]
     arrays = [d["array-entry"] for d in entry["definitions"] if d["capture"] == "verified"]
+    captures = ("captured C frames", len(machine["captured-frames"])) if "captured-frames" in machine else ()
     print(name, "verified", capture.get("verified", 0), "SSA rows", entry["verified-ssa-rows"],
           "compiler refused", capture.get("compiler-refused", 0),
           "verifier refused", capture.get("verifier-refused", 0),
@@ -287,24 +394,27 @@ def print_case(name, report):
           "array slot plans", sum("width" in a.get("slot-plan", {}) for a in arrays),
           "machine C frames", len(machine["frames"]) if "frames" in machine else machine["status"],
           "local C spans", len(machine["local-spans"]) if "local-spans" in machine else machine["status"],
+          *captures,
           "import units", len(report["imports"]),
           "compile error" if entry.get("compile-error") else "", flush=True)
 
 
-def panel(cli, directory, env, analysis_only):
+def panel(cli, directory, settings, analysis_only):
+    env = {key: val for key, val in os.environ.items() if not key.startswith(("BENDER_", "WPO_", "JANET_"))}
+    env.update(settings, BENDER_TOOLS=str(ROOT / "tools"))
     version = run_logged(cli, ["-v"], env, directory / "bender-version.log").strip()
     control = census(cli, directory / "control", CONTROL, env, analysis_only)
     check_control(control, analysis_only)
     refusal = census(cli, directory / "refusal", REFUSAL, env, True)
     check_control(refusal, True, refused=True)
     report = {"schema": 1, "bender-version": version, "bender-sha256": digest(cli.read_bytes()),
-               "settings": SETTINGS, "control": control, "refusal": refusal, "applications": {}}
+               "settings": settings, "control": control, "refusal": refusal, "applications": {}}
     if not analysis_only:
         positive = census(cli, directory / "local-control", LOCAL_CONTROL, env, False)
-        enabled = SETTINGS["BENDER_WPO_AOT_LOCAL_NUMBERS"] == "1"
+        enabled = settings["BENDER_WPO_AOT_LOCAL_NUMBERS"] == "1"
         observed = positive["machine-emission"]["local-spans"]
         guarded = positive["machine-emission"]["guarded-loop-spans"]
-        if len(guarded) != int(enabled and SETTINGS["BENDER_WPO_LOOP_NUMBERS"] == "1"):
+        if len(guarded) != int(enabled and settings["BENDER_WPO_LOOP_NUMBERS"] == "1"):
             raise ValueError(f"unexpected guarded arithmetic control spans: {guarded}")
         if sorted((s["name"], s["pc"]) for s in observed if s not in guarded) != (
                 [("local-work", 4), ("local-work", 8)] if enabled else []):
@@ -315,6 +425,11 @@ def panel(cli, directory, env, analysis_only):
         raise ValueError("expected nine Game and five extended cases")
     for case in cases:
         result = census(cli, directory / case.name, case.source, env, analysis_only)
+        if case.name == "mandelbrot" and settings.get(CAPTURE_SWITCH) == "1":
+            report["machine-captures-control"] = mandel_capture_control(
+                cli, directory / "machine-captures-control", case.source, env)
+            check_mandel_capture(result["machine-emission"],
+                                 allow_refusal=settings["BENDER_WPO_MACHINE_I32"] == "1")
         report["applications"][case.name] = result
         print_case(case.name, result)
     (directory / "semantic-coverage.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -328,24 +443,28 @@ def main():
     parser.add_argument("--loop-numbers", action="store_true", help="include loop equations and guarded nominations")
     parser.add_argument("--aot-local-numbers", action="store_true",
                         help="also emit and check local arithmetic spans (requires --local-numbers)")
+    parser.add_argument("--machine-captures", action="store_true",
+                        help="count guarded captured machine frames (requires native emission)")
     args = parser.parse_args()
     if args.loop_numbers and not args.local_numbers:
         parser.error("--loop-numbers requires --local-numbers")
-    SETTINGS["BENDER_WPO_LOOP_NUMBERS"] = str(int(args.loop_numbers))
     if args.aot_local_numbers and (args.analysis_only or not args.local_numbers):
         parser.error("--aot-local-numbers requires --local-numbers and native emission")
-    SETTINGS["BENDER_WPO_LOCAL_NUMBERS"] = str(int(args.local_numbers))
-    SETTINGS["BENDER_WPO_AOT_LOCAL_NUMBERS"] = str(int(args.aot_local_numbers))
+    if args.machine_captures and args.analysis_only:
+        parser.error("--machine-captures requires native emission")
+    settings = dict(SETTINGS, BENDER_WPO_LOOP_NUMBERS=str(int(args.loop_numbers)),
+                    BENDER_WPO_LOCAL_NUMBERS=str(int(args.local_numbers)),
+                    BENDER_WPO_AOT_LOCAL_NUMBERS=str(int(args.aot_local_numbers)))
+    if args.machine_captures:
+        settings[CAPTURE_SWITCH] = "1"
     cli = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve() / "bender"
-    env = {key: val for key, val in os.environ.items() if not key.startswith(("BENDER_", "WPO_", "JANET_"))}
-    env.update(SETTINGS, BENDER_TOOLS=str(ROOT / "tools"))
     if args.out:
         directory = args.out.resolve()
         directory.mkdir(parents=True)
-        panel(cli, directory, env, args.analysis_only)
+        panel(cli, directory, settings, args.analysis_only)
     else:
         with tempfile.TemporaryDirectory(dir=ROOT.parent) as scratch:
-            panel(cli, Path(scratch), env, args.analysis_only)
+            panel(cli, Path(scratch), settings, args.analysis_only)
 
 
 if __name__ == "__main__":
