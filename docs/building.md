@@ -214,7 +214,9 @@ of `make test`; that test does not require Pandoc or WeasyPrint.
 `make docs DOCS_OUT=build/site` builds the
 [Bender documentation site](https://selfdotsend.com/Bender/) locally.
 `make test-bender-doc` verifies pages, links, search, and downloads.
-Use language tags for code fences (`bender`, `c`, `sh`, etc.). Use `console`
+Use language tags for code fences (`bender`, `c`, `sh`, `javascript` or
+`js`, for example). JavaScript template literals are highlighted as a
+single string, including any interpolation. Use `console`
 for a transcript with `$` and Bender REPL prompts, and `text` for raw logs
 or diagrams that should not be tokenized. Source and result panes, the API
 reference, and the printable cheat sheet share the same syntax palette.

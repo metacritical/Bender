@@ -648,6 +648,9 @@
        ["asm" "LDR X0, [X1, #8]" "ns" "X0"]
        ["llvm" "%a = fmul double %b, 1.0" "kw" "fmul"]
        ["python" "def f(x): return x" "kw" "def"]
+       ["javascript" "const x = 42;" "kw" "const"]
+       ["js" "say(`<b>${name}</b>`);" "str" "`&lt;b&gt;${name}&lt;/b&gt;`"]
+       ["js" "x++; // x < 3" "com" "// x &lt; 3"]
        ["json" "{\"key\": true}" "kwd" "&quot;key&quot;"]
        ["diff" "@@ -1 +1 @@\n-old\n+new" "str" "+new"]]
   (assert (contains? (r (string "```" lang "\n" source "\n```"))

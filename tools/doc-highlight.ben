@@ -99,6 +99,10 @@
 (def- py-words (words (string
   "and as assert async await break case class continue def del elif else except finally for from global "
   "if import in is lambda match nonlocal not or pass raise return try while with yield")))
+(def- js-words (words (string
+  "as async await break case catch class const continue debugger default delete do else export extends "
+  "finally for from function get if import in instanceof let new of return set static super switch "
+  "this throw try typeof var void while with yield")))
 (def- ir-words (words (string
   "alloca add and ashr br call define declare fadd fcmp fdiv fmul fneg fsub getelementptr icmp load "
   "lshr mul or phi ret select shl store sub switch tail trunc unreachable xor zext sext align "
@@ -125,12 +129,13 @@
 
 (defn- lexer [mode]
   (def c? (= mode :c))
+  (def js? (= mode :js))
   (def sh? (= mode :sh))
   (def asm? (= mode :asm))
   (def ir? (= mode :llvm))
   (def reject ~(not 0))
   (def comments (cond
-                  c? ~(+ ,(line-comment "//") (* "/*" (any (if-not "*/" 1)) (+ "*/" -1)))
+                  (or c? js?) ~(+ ,(line-comment "//") (* "/*" (any (if-not "*/" 1)) (+ "*/" -1)))
                   asm? ~(+ ,(line-comment ";") ,(line-comment "//") ,(line-comment "# "))
                   ir? (line-comment ";")
                   (or sh? (= mode :python)) (line-comment "#")
@@ -145,7 +150,7 @@
       (literal-words text) (span "lit" text)
       (and c? (or (c-types text) (string/has-suffix? "_t" text) (string/has-prefix? "Bender" text))) (span "type" text)
       (and ir? (or (ir-types text) (peg/match ~(* "i" (some (range "09")) -1) text))) (span "type" text)
-      (or (and c? (c-words text)) (and sh? (sh-words text))
+      (or (and c? (c-words text)) (and js? (js-words text)) (and sh? (sh-words text))
           (and (= mode :python) (py-words text)) (and ir? (ir-words text))
           (and asm? (asm-words (first (string/split "." (string/ascii-lower text)))))) (span "kw" text)
       (and asm? (peg/match ~(* (+ "sp" "lr" "xzr" "wzr" (* (set "wxvsdqbr") (some (range "09")))) -1) (string/ascii-lower text))) (span "ns" text)
@@ -159,7 +164,10 @@
         :var (cmt (<- ,variables) ,|(span "ns" $))
         :option (cmt (<- ,(if sh? ~(* "-" (? "-") :word) reject)) ,|(span "kwd" $))
         :key (cmt ,(if (= mode :json) ~(* (<- :dq) (look (* (any (set " \t")) ":"))) reject) ,|(span "kwd" $))
-        :string (cmt (<- (+ :dq :sq)) ,|(span "str" $))
+        # Treat a JS template as a single escaped string, including interpolation.
+        # AI-authored by OpenAI GPT-6.3 Astra.
+        :template ,(if js? ~(* "`" (any (+ (* "\\" 1) (if-not (set "`\\") 1))) (+ "`" -1)) reject)
+        :string (cmt (<- (+ :dq :sq :template)) ,|(span "str" $))
         :number (cmt (<- :num) ,|(span "num" $))
         :call (cmt (* (<- :word) (look (* (any (set " \t")) "(")) (constant :call)) ,word)
         :bare (cmt (* (<- :word) (constant :bare)) ,word)
@@ -167,7 +175,7 @@
         :plain (cmt (<- 1) ,escape)
         :main (% (any (+ :comment :directive :var :option :key :string :number :call :bare :op :plain)))})))
 
-(def- lexers (tabseq [mode :in [:c :sh :python :json :asm :llvm]] mode (lexer mode)))
+(def- lexers (tabseq [mode :in [:c :sh :python :js :json :asm :llvm]] mode (lexer mode)))
 
 (defn- highlight-with [mode code]
   (or (first (peg/match (lexers mode) (string code))) ""))
@@ -197,6 +205,8 @@
     "bash" (highlight-with :sh code)
     "shell" (highlight-with :sh code)
     "python" (highlight-with :python code)
+    "js" (highlight-with :js code)
+    "javascript" (highlight-with :js code)
     "json" (highlight-with :json code)
     "asm" (highlight-with :asm code)
     "llvm" (highlight-with :llvm code)
