@@ -450,6 +450,107 @@ make test-wpo-machine-capture-report
 python3 -B bench/wpo_machine_capture_report.py --verify ../frames --csv ../frames.csv
 ```
 
+## One policy across nine Game inputs
+
+**AI-run diagnostic at `8062a53f6`, macOS ARM64, Apple Clang 21.**
+One experimental build policy reduced the geometric mean of elapsed
+time by **8.44%** against ordinary WPO. Fannkuch and K-nucleotide
+accounted for most of the improvement. Spectral norm regressed 9.21%.
+Keep the switches opt-in. The canonical scores are unchanged.
+
+Whole-process medians in milliseconds. Wins count blocks where the
+experiment finished faster than ordinary WPO. The final column comes
+from the earlier same-host Spinel run and has no paired wins here.
+
+| Application | Native | WPO | Experiment | C | Wins | Spinel (historical) |
+|---|---:|---:|---:|---:|---:|---:|
+| FASTA 700,000 | 957.152 | 798.900 | 791.785 | 84.700 | 6/8 | 191.703 |
+| Binary trees 16 | 775.640 | 775.384 | 775.488 | 244.680 | 4/8 | 294.516 |
+| Mandelbrot 1,600 | 253.309 | 254.305 | 254.634 | 173.365 | 5/8 | 186.823 |
+| Reverse complement | 143.559 | 143.437 | 145.109 | 146.901 | 2/8 | 40.658 |
+| K-nucleotide | 1,835.775 | 1,837.130 | 1,253.676 | 217.546 | 8/8 | 536.597 |
+| Regex redux | 1,139.857 | 1,152.596 | 1,145.543 | 1,409.370 | 6/8 | 893.283 |
+| N-body 5,000,000 | 832.432 | 753.027 | 737.772 | 248.097 | 7/8 | 563.480 |
+| Spectral norm 5,500 | 1,370.370 | 1,380.189 | 1,507.280 | 1,178.477 | 0/8 | 1,326.834 |
+| Fannkuch 10 | 633.426 | 630.754 | 391.669 | 173.967 | 8/8 | 237.203 |
+
+Native, WPO and experimental elapsed times were **2.574×, 2.500×
+and 2.289×** C respectively, using the geometric mean of the nine
+ratios. The corresponding sums of medians were 7,941.520, 7,725.722
+and 7,002.956 ms; C summed to 3,877.104 ms. Against the archived Spinel
+medians the three ratios were 2.182×, 2.119× and 1.940×. The earlier
+WPO/Spinel ratio was 2.062× at `cfd899cfe`. Inputs and expected output
+hashes match, but the build commands differ and 49 of 54 earlier blocks
+carried load warnings. Even C changed substantially on FASTA. Treat
+those cross-run ratios as context only.
+
+Reverse complement, K-nucleotide and regex redux read the same verified
+FASTA 400,000 input. Each arm had one discarded launch and eight timed
+launches per input, twice in each position. All outputs matched. One-minute
+load ranged from 2.65 to 4.18. C used `-O2 -fno-fast-math -ffp-contract=off`.
+Native used `--no-wpo`, and both WPO arms used `--production`. All three
+disabled JIT, PGO and incremental builds.
+
+The experiment enabled `GLOBAL_ARRAYS`, `UNBOXED_LENGTH_I32`,
+`I32_FULL_WRITE`, `I32_EXACT`, `I32_ENTRY`, `TABLE_REUSE`, `TABLE_HIT`
+and `RANGE_DECODE` under `BENDER_WPO_` for every program. Generated C
+contained one signed entry in Fannkuch and two guarded table updates in
+K-nucleotide. In spectral norm the only differences in executor C were
+the decoder helper and ten changed range checks. These counts describe
+emitted sites; the timing process did not collect execution counters.
+
+[All 288 timed launches](../bench/results/wpo-game-8062a53f6.csv).
+Reproduce with Python 3.10+, macOS ARM64 and Clang. Use fresh paths:
+
+```sh
+make clean
+make CC=clang NATIVE_EXECUTORS=1 all
+build/bender -v
+make test-wpo-game-progress
+make CC=clang NATIVE_EXECUTORS=1 bench-wpo-game-progress ARGS="--out ../game-run --csv ../game-run.csv"
+python3 -B bench/wpo_game_progress.py --verify ../game-run --csv ../game-replay.csv
+```
+
+## ARM64 argument registers
+
+At `8062a53f6` the AI-run Mandelbrot experiment reused spare volatile
+floating-point argument registers in call-free leaves. At size 1,600
+this saved **107.664 ms** against the original physical frame. Both
+sizes won 10/10 pairs. Shorter instruction sequences and combined NaN
+checks saved another 29.372 ms at 1,600. Even this version took 2.29
+times ordinary WPO time. Keep the inline helper first.
+
+| Size | Ordinary WPO | ARM64 frame | + registers | + fast paths and NaN chains | C |
+|---|---:|---:|---:|---:|---:|
+| 200 | 13.510 | 20.312 | 18.941 | 18.345 | 6.477 |
+| 1,600 | 252.321 | 714.070 | 606.406 | 577.033 | 172.805 |
+
+These are whole-process medians in ms, using ten rotating and reversed
+blocks and the PBM checks above. The final frame variant won 7/10 and
+8/10 pairs against registers alone. One-minute load ranged from 3.43
+to 3.95. All three frame variants disabled the ordinary inline helper.
+Separate probes recorded 40,000 and 2,560,000 hits per variant, with
+zero hits under forced deoptimization or with the helper restored.
+
+| Physical leaf | Frame bytes | SP loads | SP stores | Arithmetic guards |
+|---|---:|---:|---:|---:|
+| Original | 64 | 10 | 11 | 11 |
+| `BENDER_WPO_ARM64_ARG_REGS=1` | 16 | 2 | 2 | 11 |
+| Also `BENDER_WPO_MACHINE_ARM64_FAST=1` and `BENDER_WPO_MACHINE_NAN_CHAIN=1` | 16 | 2 | 2 | 2 |
+
+These are static counts in the physical leaf. The [100 timed launches](../bench/results/wpo-registers-8062a53f6.csv)
+are separate from the nine-program panel. Reproduce using the captured
+machine frame prerequisites above and a fresh directory:
+
+```sh
+make clean
+make CC=clang NATIVE_EXECUTORS=1 all
+build/bender -v
+make test-wpo-machine-capture-report
+make CC=clang NATIVE_EXECUTORS=1 bench-wpo-machine-captures ARGS="--arm64-registers --out ../register-run"
+python3 -B bench/wpo_machine_capture_report.py --arm64-registers --verify ../register-run --csv ../register-run.csv
+```
+
 ## Guarded return predictions
 
 At `66680aa1b` an AI-authored fixture returned three different layouts
