@@ -281,7 +281,7 @@ BENDERC_PRIVATE void benderc_ssa_prune_loop_phis(BenderSsaFunction *fn) {
     bender_v__cnt(fn->values) = next;
     for (int32_t i = 0; i < next; i++) {
         SsaValue *value = fn->values + i;
-        if (value->op == SSA_CALL || value->op == SSA_MAKE_ARRAY) continue;
+        if (ssa_has_operand_list(value->op)) continue;
         value->operands.args[0] = remap[value->operands.args[0]];
         value->operands.args[1] = remap[value->operands.args[1]];
     }

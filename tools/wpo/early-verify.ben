@@ -4,7 +4,7 @@
 (def- max-values 65536)
 (def- max-path-depth 1024)
 (def- max-references 262144)
-(def- max-array-elements 64) # Matches SSA_MAX_ARRAY_ELEMENTS.
+(def- max-constructor-elements 64) # Matches SSA_MAX_CONSTRUCTOR_ELEMENTS.
 (def- max-dominance-work 2097152)
 (def- max-natural 9007199254740991)
 
@@ -15,6 +15,7 @@
 (def arithmetic {:add true :sub true :mul true :div true})
 (def comparison {:lt true :eq true :gt true :lte true :gte true :neq true})
 (def bitwise {:band true :bor true :bxor true})
+(def tuple-allocation {:pair true :tuple-build true :bracket-build true})
 
 (defn binary? [op] (or (arithmetic op) (comparison op) (bitwise op)))
 
@@ -22,7 +23,8 @@
 # refer to a local definition or record an external read with no local operand.
 (def- arities
   {:param [0 0] :const [0 0] :opaque-const [0 0] :capture [0 0]
-   :pair [2 2] :pair-get [1 1] :array [0 max-array-elements]
+   :pair [2 2] :pair-get [1 1] :array [0 max-constructor-elements]
+   :tuple-build [0 max-constructor-elements] :bracket-build [0 max-constructor-elements]
    :phi [1 max-blocks] :branch [1 1] :jump [0 0] :return [0 1]
    :bind [1 1] :read [0 1] :call [1 max-references]
    :closure [0 max-references] :move [1 1]})
@@ -305,7 +307,7 @@
                   (and (= kind :number) (= :number (arg-types 0) (arg-types 1))))
               :semantic-type)
     (comparison op) (require! (type-fits? :boolean kind) :semantic-type)
-    (= op :pair) (require! (= :tuple kind) :semantic-type)
+    (tuple-allocation op) (require! (= :tuple kind) :semantic-type)
     (= op :array) (require! (= :array kind) :semantic-type)
     (= op :pair-get) (require! (= :any kind) :semantic-type)
     (= op :closure) (require! (type-fits? :function kind) :semantic-type)
@@ -402,6 +404,7 @@
   Leaf types are input facts, checked against :literal when present on :const.
   A :symbol constant requires a symbol literal; :name does not supply it.
   An :opaque-const has type :any, no operands and no literal payload.
+  :tuple-build and :bracket-build allocate tuples with ordered operands.
   Derived types may widen to :any. Only control markers may use :bottom
   in this all-reachable format. PCs are anchors, with final mapping left to
   the caller. Malformed or oversized graphs return {:ok false :reason keyword}.`
