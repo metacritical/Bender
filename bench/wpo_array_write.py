@@ -9,11 +9,12 @@ from pathlib import Path
 import platform
 import re
 import shutil
+import statistics
 import subprocess
 import time
 
 import wpo_array_transfer as transfer
-from wpo_array_length import check_compile, probe_command
+from wpo_array_length import PROBE_FLAG, check_compile, probe_command
 from wpo_pair_count import record_compiler
 from wpo_array_transfer import ARMS, BUILDS, PROBES, SIZES, block_orders, run_stem, timings
 from wpo_pair_report import (
@@ -23,17 +24,29 @@ from wpo_spec_layout import REGISTRATION, ROOT, TIMEOUT, sha256
 
 
 SCHEMA = "array-write-fannkuch-v1"
+I32_SCHEMA = "array-write-fannkuch-i32-v1"
 MARKER = b"/* WPO mixed SSA length write */"
+I32_MARKER = b"/* WPO checked i32 array write */"
 SWITCH = "BENDER_WPO_UNBOXED_LENGTH_WRITE"
+I32_SWITCH = "BENDER_WPO_UNBOXED_LENGTH_I32"
 PREREQUISITES = ("BENDER_WPO_UNBOXED_LENGTH", "BENDER_WPO_UNBOXED_LENGTH_CFG",
                  "BENDER_WPO_UNBOXED_LENGTH_LOOP")
-PROBE_FLAG = "-DBENDER_WPO_UNBOXED_PROBE"
 WRITE = re.compile(rb"wpo-unboxed write=(0|[1-9][0-9]{0,6})\n")
+I32_ROWS = {
+    "length_hits": re.compile(rb"wpo-unboxed length=([1-9][0-9]{0,19})\n"),
+    "i32_commits": re.compile(rb"wpo-unboxed i32=(0|[1-9][0-9]{0,6})\n"),
+}
 OTHER_PROBES = tuple(re.compile(rb"wpo-unboxed " + row + rb"\n") for row in (
     rb"boxed=[0-9]+ strip=[0-9]+", rb"linked=[0-9]+ recovered=[0-9]+",
-    rb"arithmetic=[0-9]+", rb"length=[0-9]+",
+    rb"arithmetic=[0-9]+",
 ))
+LEGACY_LENGTH = re.compile(rb"wpo-unboxed length=[0-9]+\n")
 ARM_LABELS = dict(zip(ARMS, ("native", "wpo", "wpo+write", "c")))
+I32_ARMS = ("off", "on", "i32", "c")
+I32_PROBES = (*PROBES, "i32-probe")
+I32_BUILDS = (*I32_ARMS, *I32_PROBES)
+I32_LABELS = {**ARM_LABELS, "i32": "wpo+write+i32"}
+I32_SUMMARY = {"probe_length_hits": "length_hits", "probe_i32_hits": "i32_commits"}
 
 # Pin the shipped programs and independent stdout oracles even in a moved capture.
 CANONICAL = {
@@ -53,8 +66,11 @@ def build_settings(arm):
     settings.pop(transfer.SWITCH, None)
     if arm not in ("native", "c"):
         settings.update(dict.fromkeys(PREREQUISITES, "1"))
-    if arm in ("on", "on-probe"):
+    mode = arm.removesuffix("-probe")
+    if mode in ("on", "i32"):
         settings[SWITCH] = "1"
+    if mode == "i32":
+        settings[I32_SWITCH] = "1"
     return settings
 
 
@@ -68,10 +84,10 @@ def tool_command(objdump, arm):
     return [objdump, "-d", "--no-show-raw-insn", arm]
 
 
-def build_plan(root, out, cc, objdump):
+def build_plan(root, out, cc, objdump, i32=False):
     bender = str(root / "build/bender")
     plan = {}
-    for arm in ARMS:
+    for arm in I32_ARMS if i32 else ARMS:
         argv = transfer.build_command(arm, bender, cc)
         settings = build_settings(arm)
         if arm != "c":
@@ -88,8 +104,17 @@ def probe_build(arm, timed, objdump, out):
     return dict(argv=probe_command(timed, out / arm), settings={}, disassemble=tool_command(objdump, arm))
 
 
-def probe_order():
-    return [(n, arm) for n in SIZES for arm in PROBES]
+def probe_order(i32=False):
+    return [(n, arm) for n in SIZES for arm in (I32_PROBES if i32 else PROBES)]
+
+
+def measured_orders(i32):
+    if not i32:
+        yield from block_orders()
+        return
+    rename = dict(zip(ARMS, I32_ARMS))
+    for order in block_orders():
+        yield [(n, rename[arm]) for n, arm in order]
 
 
 def generated_files(arm):
@@ -98,14 +123,16 @@ def generated_files(arm):
 
 def build_files(arm):
     files = (arm, f"{arm}.log", f"{arm}.disassembly")
-    return files if arm == "c" or arm in PROBES else (*files, *generated_files(arm), f"{arm}.compiler-argv")
+    if arm == "c" or arm.endswith("-probe"):
+        return files
+    return (*files, *generated_files(arm), f"{arm}.compiler-argv")
 
 
-def artifact_names():
+def artifact_names(i32=False):
     yield from CANONICAL
-    for arm in BUILDS:
+    for arm in I32_BUILDS if i32 else BUILDS:
         yield from build_files(arm)
-    for block, order in enumerate([probe_order(), *block_orders()]):
+    for block, order in enumerate([probe_order(i32), *measured_orders(i32)]):
         for n, arm in order:
             stem = run_stem(arm, n, block)
             yield f"{stem}.out"
@@ -119,71 +146,108 @@ def artifact(directory, name):
     return path.read_bytes()
 
 
-def inspect_builds(read, files):
-    sites = {}
-    for arm in BUILDS:
+def inspect_builds(read, files, builds, i32):
+    sites, i32_sites = {}, {}
+    for arm in builds:
         text = read(f"{arm}.disassembly")
         require(re.search(rb"^" + re.escape(arm.encode()) + rb":[ \t]+file format \S+", text, re.M)
                 and re.search(rb"^[0-9a-f]+ <_?main>:\n[ \t]*[0-9a-f]+:[ \t]+\S", text, re.M),
                 f"{arm}: missing linked disassembly of main")
         if arm != "c":
-            _, native = generated_files(arm.removesuffix("-probe"))
+            mode = arm.removesuffix("-probe")
+            _, native = generated_files(mode)
             source = read(native)
             sites[arm] = source.count(MARKER)
-            require(bool(sites[arm]) == (arm in ("on", "on-probe")),
+            require(bool(sites[arm]) == (mode in ("on", "i32")),
                     f"{arm}: unexpected mutable-call emission ({sites[arm]} sites)")
+            if i32:
+                i32_sites[arm] = source.count(I32_MARKER)
+                require(i32_sites[arm] == (sites[arm] if mode == "i32" else 0)
+                        and (mode != "i32" or all(site.count(I32_MARKER) == site.count(MARKER)
+                                                   for site in source.split(b"NX_BOUNDARY("))),
+                        f"{arm}: expected checked i32 markers only at the corresponding write sites")
             for site in source.split(MARKER)[1:]:
                 call = re.search(rb"\bif \(nx_wpo_unboxed_([0-9]+)\(", site.partition(b"NX_BOUNDARY(")[0])
                 require(call and re.search(rb"^[0-9a-f]+ <_?nx_wpo_unboxed_" + call[1] +
                                            rb">:\n[ \t]*[0-9a-f]+:[ \t]+\S", text, re.M),
                         f"{arm}: missing linked write helper")
     # The negative probe can be byte-identical to the corresponding timed build.
-    require(files["on"] != files["on-probe"]
-            and all(files[arm] not in (files["on"], files["on-probe"])
-                    for arm in ("native", "off", "off-probe", "c")),
-            "expected distinct write-enabled timed and probe images")
-    return sites
+    for mode in ("on", "i32") if i32 else ("on",):
+        pair = (mode, f"{mode}-probe")
+        require(files[pair[0]] != files[pair[1]]
+                and all(files[arm] not in (files[pair[0]], files[pair[1]])
+                        for arm in builds if arm not in pair),
+                f"{mode}: expected distinct write-enabled timed and probe images")
+    return dict(sites=sites, i32_sites=i32_sites) if i32 else dict(sites=sites)
 
 
-def check_output(stdout, stderr, exit_code, arm, n, expected):
+def check_output(stdout, stderr, exit_code, arm, n, expected, i32=False):
     label = f"{arm} N={n}"
     require(type(exit_code) is int and exit_code == 0 and stdout == expected,
             f"{label}: execution or canonical stdout mismatch")
     lines = stderr.splitlines(keepends=True)
     if arm != "c" and lines and re.fullmatch(REGISTRATION, lines[0]):
         lines.pop(0)
-    if arm not in PROBES:
+    if not arm.endswith("-probe"):
         require(not lines, f"{label}: unexpected timed stderr")
-        return None
+        return {}
 
-    hits = None
+    rows = {"write_commits": WRITE, **I32_ROWS} if i32 else {"write_commits": WRITE}
+    other = OTHER_PROBES if i32 else (*OTHER_PROBES, LEGACY_LENGTH)
+    counts = {}
     for line in lines:
-        match = WRITE.fullmatch(line)
-        if match:
-            require(hits is None, f"{label}: duplicate write probe row")
-            hits = int(match[1])
+        for key, row in rows.items():
+            match = row.fullmatch(line)
+            if match:
+                require(key not in counts, f"{label}: duplicate {key.split('_')[0]} probe row")
+                counts[key] = int(match[1])
+                break
         else:
-            require(any(row.fullmatch(line) for row in OTHER_PROBES),
-                    f"{label}: malformed probe stderr: {line!r}")
-    hits = hits or 0
-    if arm == "on-probe":
+            require(any(row.fullmatch(line) for row in other), f"{label}: malformed probe stderr: {line!r}")
+    hits = counts.get("write_commits", 0)
+    if arm in ("on-probe", "i32-probe"):
         require(0 < hits <= math.factorial(n), f"{label}: write commits {hits} outside 1..{math.factorial(n)}")
     else:
         require(hits == 0, f"{label}: unexpected write commits {hits}")
-    return hits
+    if i32:
+        require(counts.get("length_hits", 0) >= hits, f"{label}: length hits below write commits")
+        if arm == "i32-probe":
+            require(counts.get("i32_commits") == hits, f"{label}: i32 commits must equal write commits")
+        else:
+            require("i32_commits" not in counts, f"{label}: unexpected i32 probe row")
+    return {key: counts.get(key, 0) for key in rows}
 
 
-def summarize(probes, blocks):
-    medians, wins = timings(blocks)
-    return dict(probe_hits={arm: {str(run["n"]): run["write_commits"] for run in probes if run["arm"] == arm}
-                            for arm in PROBES}, median_ms=medians, wins=wins)
+def summarize(probes, blocks, i32=False):
+    probe_fields = {"probe_hits": "write_commits"}
+    if i32:
+        probe_fields.update(I32_SUMMARY)
+    summary = {
+        field: {arm: {str(run["n"]): run[key] for run in probes if run["arm"] == arm}
+                for arm in (I32_PROBES if i32 else PROBES)}
+        for field, key in probe_fields.items()
+    }
+    if not i32:
+        summary["median_ms"], summary["wins"] = timings(blocks)
+        return summary
+    medians, wins = {}, {}
+    for n in SIZES:
+        rows = transfer.panel_blocks(blocks, n)
+        medians[str(n)] = {arm: statistics.median(row[arm] for row in rows) for arm in I32_ARMS}
+        wins[str(n)] = dict(write_vs_wpo=sum(row["on"] < row["off"] for row in rows),
+                            i32_vs_wpo=sum(row["i32"] < row["off"] for row in rows),
+                            i32_vs_write=sum(row["i32"] < row["on"] for row in rows))
+    return dict(summary, median_ms=medians, wins=wins)
 
 
-def verify_report(directory, report):
-    fields(report, ("schema", "revision", "version", "platform", "root", "out", "cc", "objdump",
-                    "settings", "toolchain", "files", "builds", "sites", "probes", "blocks",
-                    "probe_hits", "median_ms", "wins"), "results.json")
-    require(report["schema"] == SCHEMA, "wrong mutable-call capture schema")
+def verify_report(directory, report, i32=False):
+    keys = ("schema", "revision", "version", "platform", "root", "out", "cc", "objdump",
+            "settings", "toolchain", "files", "builds", "sites", "probes", "blocks",
+            "probe_hits", "median_ms", "wins")
+    if i32:
+        keys += ("i32_sites", *I32_SUMMARY)
+    fields(report, keys, "results.json")
+    require(report["schema"] == (I32_SCHEMA if i32 else SCHEMA), "wrong mutable-call capture schema")
     revision, version = report["revision"], report["version"]
     require(matches(revision, r"[0-9a-f]{40}") and matches(version, r"[^\r\n]+-[0-9a-f]{4,40}")
             and revision.startswith(version.rsplit("-", 1)[1]), "inconsistent Bender revision/version")
@@ -197,7 +261,7 @@ def verify_report(directory, report):
         hash_value(digest, name)
 
     files = report["files"]
-    fields(files, artifact_names(), "artifact hashes")
+    fields(files, artifact_names(i32), "artifact hashes")
 
     def checked(name):
         raw = artifact(directory, name)
@@ -207,57 +271,58 @@ def verify_report(directory, report):
     for name, (_, canonical_digest) in CANONICAL.items():
         checked(name)
         require(files[name] == canonical_digest, f"noncanonical Fannkuch input: {name}")
-    for arm in BUILDS:
+    builds = I32_BUILDS if i32 else BUILDS
+    for arm in builds:
         for name in build_files(arm):
             checked(name)
-    plan = build_plan(root, out, report["cc"], report["objdump"])
-    for arm in ("native", "off", "on"):
+    plan = build_plan(root, out, report["cc"], report["objdump"], i32)
+    for arm in (I32_ARMS if i32 else ARMS)[:-1]:
         timed = check_compile(checked(f"{arm}.compiler-argv"), root, out / arm, report["cc"])
         if arm != "native":
             probe = f"{arm}-probe"
             plan[probe] = probe_build(probe, timed, report["objdump"], out)
     require(report["builds"] == plan, "unexpected build command, disassembly command, or WPO settings")
-    sites = inspect_builds(checked, files)
-    fields(report["sites"], sites, "generated sites")
-    require(all(type(report["sites"][arm]) is int and report["sites"][arm] == count
-                for arm, count in sites.items()), "generated site count disagrees with source")
+    for key, counts in inspect_builds(checked, files, builds, i32).items():
+        require(same_record(report[key], counts), f"{key}: generated site count disagrees with source")
     expected = {n: checked(f"fannkuch.{n}.expected") for n in SIZES}
+    probe_metrics = ("write_commits", *I32_ROWS) if i32 else ("write_commits",)
 
     def verify_runs(runs, order, block=0):
         require(isinstance(runs, list) and len(runs) == len(order), "incomplete launch sequence")
         for run, (n, arm) in zip(runs, order):
-            keys = ("arm", "n", "argv", "exit", "binary", "elapsed_ms" if block else "write_commits")
-            fields(run, keys, f"{arm} N={n} launch")
+            metrics = ("elapsed_ms",) if block else probe_metrics
+            fields(run, ("arm", "n", "argv", "exit", "binary", *metrics), f"{arm} N={n} launch")
             require(type(run["n"]) is int and run["n"] == n and run["arm"] == arm
                     and run["argv"] == [f"./{arm}", str(n)] and run["binary"] == files[arm],
                     f"{arm} N={n}: wrong launch order or image")
             stem = run_stem(arm, n, block)
-            hits = check_output(checked(f"{stem}.out"), checked(f"{stem}.err"), run["exit"], arm, n, expected[n])
+            counts = check_output(checked(f"{stem}.out"), checked(f"{stem}.err"), run["exit"],
+                                  arm, n, expected[n], i32)
             if block:
                 require(positive_ms(run["elapsed_ms"]), f"{stem}: invalid elapsed time")
-            else:
-                require(type(run["write_commits"]) is int and run["write_commits"] == hits,
-                        f"{stem}: write commits disagree with probe stderr")
+            for key, count in counts.items():
+                require(type(run[key]) is int and run[key] == count,
+                        f"{stem}: {key.replace('_', ' ')} disagree with probe stderr")
 
-    verify_runs(report["probes"], probe_order())
-    order = list(block_orders())
+    verify_runs(report["probes"], probe_order(i32))
+    order = list(measured_orders(i32))
     blocks = report["blocks"]
     require(isinstance(blocks, list) and len(blocks) == len(order), "expected eight measured blocks")
     for block, (runs, launches) in enumerate(zip(blocks, order), 1):
         verify_runs(runs, launches, block)
-    summary = summarize(report["probes"], blocks)
+    summary = summarize(report["probes"], blocks, i32)
     for key, value in summary.items():
         require(same_record(report[key], value), f"{key} disagrees with retained runs")
     return report
 
 
-def verify(directory):
+def verify(directory, i32=False):
     require(not directory.is_symlink(), "linked capture directory")
     report = json.loads(artifact(directory, "results.json"), object_pairs_hook=unique_object)
-    return verify_report(directory, report)
+    return verify_report(directory, report, i32)
 
 
-def measure(out):
+def measure(out, i32=False):
     def git_revision():
         require(not subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT),
                 "use a clean checkout for measurement")
@@ -300,9 +365,10 @@ def measure(out):
     require(matches(version, r"[^\r\n]+-[0-9a-f]{4,40}")
             and revision.startswith(version.rsplit("-", 1)[1]), "Bender build does not match checkout revision")
     record_compiler(out / "record-cc", cc)
-    plan = build_plan(ROOT, out, cc, objdump)
-    for arm in BUILDS:
-        if arm in PROBES:
+    plan = build_plan(ROOT, out, cc, objdump, i32)
+    builds = I32_BUILDS if i32 else BUILDS
+    for arm in builds:
+        if arm.endswith("-probe"):
             parent = arm.removesuffix("-probe")
             timed = check_compile(artifact(out, f"{parent}.compiler-argv"), ROOT, out / parent, cc)
             plan[arm] = probe_build(arm, timed, objdump, out)
@@ -315,7 +381,7 @@ def measure(out):
         (out / f"{arm}.disassembly").write_bytes(disassembly.stdout)
         for name in build_files(arm):
             files[name] = sha256(artifact(out, name))
-    sites = inspect_builds(lambda name: artifact(out, name), files)
+    sites = inspect_builds(lambda name: artifact(out, name), files, builds, i32)
 
     def launch(n, arm, block=0):
         argv = [f"./{arm}", str(n)]
@@ -326,37 +392,52 @@ def measure(out):
         stem = run_stem(arm, n, block)
         retain(f"{stem}.out", result.stdout)
         retain(f"{stem}.err", result.stderr)
-        hits = check_output(result.stdout, result.stderr, result.returncode, arm, n, expected[n])
+        counts = check_output(result.stdout, result.stderr, result.returncode, arm, n, expected[n], i32)
         receipt = dict(arm=arm, n=n, argv=argv, exit=result.returncode, binary=files[arm])
-        return dict(receipt, elapsed_ms=elapsed) if block else dict(receipt, write_commits=hits)
+        return dict(receipt, elapsed_ms=elapsed) if block else dict(receipt, **counts)
 
-    probes = [launch(n, arm) for n, arm in probe_order()]
-    blocks = [[launch(n, arm, block) for n, arm in order] for block, order in enumerate(block_orders(), 1)]
+    probes = [launch(n, arm) for n, arm in probe_order(i32)]
+    blocks = [[launch(n, arm, block) for n, arm in order] for block, order in enumerate(measured_orders(i32), 1)]
     require(transfer.toolchain_hashes() == toolchain and git_revision() == revision
             and all(sha256(path.read_bytes()) == digest for path, digest in CANONICAL.values()),
             "checkout, canonical inputs or Bender toolchain changed during capture")
-    report = dict(schema=SCHEMA, revision=revision, version=version, platform=platform.platform(),
+    report = dict(schema=I32_SCHEMA if i32 else SCHEMA, revision=revision, version=version,
+                  platform=platform.platform(),
                   root=str(ROOT), out=str(out), cc=cc, objdump=objdump, settings=settings, builds=plan,
-                  toolchain=toolchain, files=files, sites=sites, probes=probes, blocks=blocks,
-                  **summarize(probes, blocks))
-    verify_report(out, report)
+                  toolchain=toolchain, files=files, **sites, probes=probes, blocks=blocks,
+                  **summarize(probes, blocks, i32))
+    verify_report(out, report, i32)
     (out / "results.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
 
 
 def export_csv(report, destination):
+    i32 = report["schema"] == I32_SCHEMA
+    arms = I32_ARMS if i32 else ARMS
+    labels = I32_LABELS if i32 else ARM_LABELS
     with destination.open("x", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
-        writer.writerow(("revision", "platform", "block", "position", "n", "arm", "elapsed_ms",
-                         "median_ms", "write_sites", "probe_write_commits", "write_wins_vs_wpo", "binary_sha256"))
+        columns = ("revision", "platform", "block", "position", "n", "arm", "elapsed_ms",
+                   "median_ms", "write_sites", "probe_write_commits", "write_wins_vs_wpo", "binary_sha256")
+        if i32:
+            columns += ("i32_sites", "probe_length_hits", "probe_i32_commits", "i32_wins_vs_wpo", "i32_wins_vs_write")
+        writer.writerow(columns)
         for block, runs in enumerate(report["blocks"], 1):
             for index, run in enumerate(runs):
                 arm, n = run["arm"], str(run["n"])
-                position = index % len(ARMS) + 1
-                writer.writerow((report["revision"], report["platform"], block, position, n, ARM_LABELS[arm],
-                                 run["elapsed_ms"], report["median_ms"][n][arm], report["sites"].get(arm, 0),
-                                 report["probe_hits"].get(f"{arm}-probe", {}).get(n),
-                                 report["wins"][n] if arm == "on" else None, run["binary"]))
+                probe_arm, wins = f"{arm}-probe", report["wins"][n]
+                write_wins = wins["write_vs_wpo"] if i32 else wins
+                row = (report["revision"], report["platform"], block, index % len(arms) + 1, n, labels[arm],
+                       run["elapsed_ms"], report["median_ms"][n][arm], report["sites"].get(arm, 0),
+                       report["probe_hits"].get(probe_arm, {}).get(n),
+                       write_wins if arm == "on" else None, run["binary"])
+                if i32:
+                    row += (report["i32_sites"].get(arm, 0),
+                            report["probe_length_hits"].get(probe_arm, {}).get(n),
+                            report["probe_i32_hits"].get(probe_arm, {}).get(n),
+                            wins["i32_vs_wpo"] if arm == "i32" else None,
+                            wins["i32_vs_write"] if arm == "i32" else None)
+                writer.writerow(row)
 
 
 def main(argv=None):
@@ -364,17 +445,21 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--out", type=Path, help="measure into a fresh directory")
     mode.add_argument("--verify", type=Path, help="verify a retained capture offline")
+    parser.add_argument("--i32", action="store_true",
+                        help="compare WPO, WPO+write, WPO+write+i32 and C")
     parser.add_argument("--csv", type=Path, help="export verified samples to a new CSV")
     args = parser.parse_args(argv)
     if args.csv is not None and args.verify is None:
         parser.error("--csv requires --verify")
     try:
-        report = measure(args.out.parent.resolve() / args.out.name) if args.out else verify(args.verify)
+        report = (measure(args.out.parent.resolve() / args.out.name, args.i32)
+                  if args.out else verify(args.verify, args.i32))
         if args.csv is not None:
             export_csv(report, args.csv)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
-    print(json.dumps({key: report[key] for key in ("probe_hits", "median_ms", "wins")}, indent=2))
+    keys = ("probe_hits", *I32_SUMMARY, "median_ms", "wins") if args.i32 else ("probe_hits", "median_ms", "wins")
+    print(json.dumps({key: report[key] for key in keys}, indent=2))
 
 
 if __name__ == "__main__":
