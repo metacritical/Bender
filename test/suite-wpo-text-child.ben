@@ -1,0 +1,145 @@
+# AI-authored lexical child LEN bytecode, claim, and scalar rewrite regressions.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-machine-region :as region)
+(import ../tools/wpo/early-text-length-entry :as text)
+(import ../tools/wpo/early-text-length-proof :as proof)
+(start-suite)
+
+(def source `
+(fn [flag x den]
+  (let [left (fn [a d]
+               (def s "a\0b")
+               (def alias s)
+               (- (+ (/ a d) (length alias)) -0))
+        right (fn [a d] (+ (* a d) (+ (length :é) (length (quote café)))))
+        result (if flag (left x den) (right x den))]
+    result))
+`)
+
+(defn capture [program]
+  (def batch @[])
+  (def env (make-env))
+  (put env :wpo-ssa batch)
+  (def thunk (compile (first (parse-all program)) env "branch-calls.ben"))
+  (assert (function? thunk) (describe thunk))
+  [(thunk) (array/slice batch 1) (get-in (disasm thunk) [:defs 0 :defs])])
+
+(def [oracle raw refs] (capture source))
+(def [caller left right] raw)
+(def [left-ref right-ref] refs)
+(def planned (global/solve-guarded-region raw [0] [1 2]))
+(assert (planned :ok) (planned :reason))
+(def claims (get-in planned [:basis :immutable-lengths]))
+(assert (= 3 (length claims)))
+(assert (= 5 (oracle true 4 2)))
+(assert (= 15 (oracle false 4 2)))
+
+(defn calls [graph] (filter |(= :call ($ :op)) (graph :values)))
+(defn verify-child [original reference child-label widths]
+  (def path (original :path))
+  (def result (text/rewrite-child original reference path claims child-label))
+  (assert (result :ok) (result :reason))
+  (def {:graph graph :counts counts :c code} result)
+  (assert (= path (graph :path)))
+  (assert (= (original :blocks) (graph :blocks)))
+  (assert (empty? (calls graph)))
+  (defn arithmetic [g]
+    (filter {:add true :sub true :mul true :div true} (map |($ :op) (g :values))))
+  (assert (deep= (arithmetic original) (arithmetic graph)))
+  (assert (= widths (tuple #@(map |($ :length) counts))))
+  (def vm-pcs (keep (fn [pc] (when (= 'len (get-in reference [:bytecode pc 0])) pc))
+                    (range (length (reference :bytecode)))))
+  (assert (deep= vm-pcs (map |($ :pc) counts)))
+  (eachp [index call] (calls original)
+    (def {:original id :value value :anchor-pc anchor :pc pc :length width} (counts index))
+    (assert (= id (call :id)))
+    (assert (= anchor (call :pc)))
+    (assert (<= anchor pc))
+    (assert (= {:op :const :type :number :literal width :id value :pc anchor :args []}
+               (select-keys (get-in graph [:values value]) [:op :type :literal :id :pc :args]))))
+  (assert (string/find (string "static int ssa_" child-label "_ok(") code))
+  (assert (string/find (string "&& " child-label "_text_pool_ok(d)") code))
+  (assert (string/find (string "memcmp(d->bytecode, " child-label "_words,") code))
+  result)
+
+(def l (verify-child left left-ref "branch_left" [3]))
+(def r (verify-child right right-ref "branch_right" [2 5]))
+(assert (all |(< ($ :anchor-pc) ($ :pc)) (r :counts)) "direct literals load after the SSA anchor")
+(each fragment [`memcmp(p0, "\x61\x00\x62", 3)` `UINT64_C(0x8000000000000000)`]
+  (assert (string/find fragment (l :c)) fragment))
+(each fragment ["BENDER_KEYWORD" "BENDER_SYMBOL" `"\xc3\xa9", 2` `"\x63\x61\x66\xc3\xa9", 5`]
+  (assert (string/find fragment (r :c)) fragment))
+
+(def dispatches
+  (map (fn [{:id id :pc pc}]
+         [[0] id pc (get-in planned [:targets [[0] id]])])
+       (calls caller)))
+(def lowered (region/lower-guarded-calls [caller (l :graph) (r :graph)] [0] [1 2] dispatches {}))
+(assert (lowered :ok) (lowered :reason))
+(assert (= 2 (length (lowered :sites))))
+(def scalar (lowered :selection))
+(assert (nil? (get-in scalar [:basis :immutable-lengths])))
+(each [path result] [[[0 0] l] [[0 1] r]]
+  (assert (= :number (get-in scalar [:signatures path :result])))
+  (assert (all |(= :number (get-in scalar [:storage path ($ :value)])) (result :counts))))
+
+(defn refuses [graph reference path evidence child-label]
+  (def result (text/rewrite-child graph reference path evidence child-label))
+  (assert (= result {:ok false :reason (result :reason)}) (describe result))
+  (assert (keyword? (result :reason))))
+
+(defn reject-left [graph reference evidence]
+  (refuses graph reference [0 0] evidence "branch_left"))
+
+(def site [[0 0] ((first (calls left)) :id)])
+(def claim (claims site))
+(reject-left left left-ref (dissoc claims site))
+(reject-left left left-ref (assoc claims [[0 0] 127] claim))
+(reject-left left left-ref (assoc claims site (assoc claim :origins [(claim :receiver)])))
+(reject-left left left-ref (assoc claims site (assoc claim :callee (claim :receiver))))
+(reject-left left left-ref (assoc claims site (assoc claim :receiver (claim :callee))))
+(reject-left left left-ref (assoc claims :extra claim))
+(reject-left left right-ref claims)
+(refuses left left-ref [0 1] claims "branch_right")
+(refuses left left-ref [0 0] claims "branch_right")
+(refuses left left-ref [0] claims "branch_left")
+(refuses left left-ref @[0 0] claims "branch_left")
+(refuses left left-ref [0 2] claims "branch_left")
+(reject-left (assoc left :path @[0 0]) left-ref claims)
+(assert (false? ((proof/check left left-ref) :ok)) "standalone admission stays at [0]")
+
+# The original word stream and exact pool bits matter even at equal byte lengths.
+(def [literal negative-zero] (left-ref :constants))
+(reject-left left (assoc left-ref :constants @["a\0x" negative-zero]) claims)
+(reject-left left (assoc left-ref :constants @[literal 0]) claims)
+(reject-left left (assoc left-ref :environments @[0]) claims)
+(def bad-words (array/slice (left-ref :bytecode-words)))
+(def len-pc ((first (l :counts)) :pc))
+(put bad-words len-pc (bor 128 (bad-words len-pc)))
+(reject-left left (assoc left-ref :bytecode-words bad-words) claims)
+(def left-id (site 1))
+(reject-left (assoc-in left [:values left-id :pc] (inc len-pc)) left-ref claims)
+(def [_ dynamic dynamic-refs] (capture (string/replace "(length alias)" "(length a)" source)))
+(reject-left (dynamic 1) (dynamic-refs 0) claims)
+
+# Untrusted container fields and path components must be refused without
+# trying to call a malformed input as a function or use a table prototype.
+(def abstract-value ((record/define "TextChildEvidence" ['value]) 1))
+(var invoked 0)
+(defn tripwire [& _] (++ invoked))
+(def hostile @{:get tripwire :next tripwire :length tripwire})
+(each bad [abstract-value hostile]
+  (refuses bad left-ref [0 0] claims "branch_left")
+  (refuses left bad [0 0] claims "branch_left")
+  (refuses left left-ref bad claims "branch_left")
+  (refuses left left-ref [0 bad] claims "branch_left")
+  (refuses left left-ref [0 0] bad "branch_left")
+  (refuses left left-ref [0 0] claims bad)
+  (reject-left left left-ref (assoc claims site bad))
+  (reject-left left left-ref (assoc claims site (assoc claim :origins [bad])))
+  (reject-left left (assoc left-ref :constants @[bad negative-zero]) claims))
+(reject-left left left-ref (struct/with-proto claims))
+(reject-left left left-ref (assoc claims site (struct/with-proto claim)))
+(assert (= 0 invoked))
+(end-suite)
