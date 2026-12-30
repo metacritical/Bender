@@ -94,7 +94,7 @@ def evidence(generated, enabled, shared, bounds):
             raise RuntimeError(f"{generated.name}/{leaf}: expected {expected_guards} induction guards")
         if expected_guards == 2:
             inner = helper.rsplit(b"/* WPO i32 induction bounds */", 1)[1]
-            if inner.count(b"original->count) return 0;") != 1 or b"__builtin_" in inner:
+            if inner.count(b"original->count)) return 0;") != 1 or b"__builtin_" in inner:
                 raise RuntimeError(f"{generated.name}/{leaf}: redundant bounds or overflow check")
         if not start or not end or helper.count(MARKER) != full or helper.count(DIRTY) != (not full):
             raise RuntimeError(f"{generated.name}/{leaf}: expected "
@@ -181,14 +181,16 @@ def qualify(work):
             committed += sum(map(int, got))
         print(f"{label}: {len(CASES)} cases matched VM; i32 commits={committed}", flush=True)
 
-    def direct(generated, names):
+    def direct(generated, names, reverse=False):
         image = work / "direct"
-        caller = f"nx_{names[DIRECT_CALLER]}_code"
-        leaf = f"nx_{names[DIRECT_LEAF]}_code"
+        parent, child = ("reverse-caller", "reverse-prefix") if reverse else (DIRECT_CALLER, DIRECT_LEAF)
+        caller = f"nx_{names[parent]}_code"
+        leaf = f"nx_{names[child]}_code"
         run(*cc, *cflags, "-std=c99", "-UNDEBUG", "-I", generated, "-I", source / "core",
+            *(["-DWPO_TEST_INDUCTION"] if reverse else []),
             "-DWPO_TEST_FULL_WRITE", f"-DCHECKED_CALLER_CODE={caller}", f"-DCHECKED_LEAF_CODE={leaf}",
             ROOT / "test/c/wpo-write-i32.c", archive, *libs, "-o", image)
-        result = run(image, f"(do\n{FIXTURE.read_text()}\n[{DIRECT_CALLER} {DIRECT_LEAF}])")
+        result = run(image, f"(do\n{FIXTURE.read_text()}\n[{parent} {child}])")
         print(result.stdout.decode(), end="", flush=True)
 
     for shared in (False, True):
@@ -205,6 +207,7 @@ def qualify(work):
         check(bounded, f"{prefix}bounds-forced", shared=shared, forced=True)
         if shared:
             direct(generated, names)
+            direct(generated, names, reverse=True)
 
 
 if __name__ == "__main__":

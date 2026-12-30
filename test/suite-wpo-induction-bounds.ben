@@ -16,8 +16,9 @@
   (assert p (string/format "%q" words))
   (def proof (full/prove p))
   (assert proof)
+  (assert (empty? ((bounds/select p proof) :entries)))
   (assert (empty? ((bounds/select p nil) :entries)))
-  (bounds/select p proof))
+  (bounds/select (assoc p :loop true) proof))
 (defn edited [pc ins]
   (def words (array/slice code))
   (put words pc ins)

@@ -24,7 +24,7 @@
   (eachp [pc row] rows
     (when (< branch pc latch) (need (= [(inc pc)] (edges pc))))
     (unless (<= h pc latch)
-      (each target (edges pc)
+      (each target (row :successors)
         (when (<= h target latch) (need (and (= pc (dec h)) (= target h)))))))
 
   (def lo (input h (if (= 'lt (op h)) 0 1)))
@@ -74,12 +74,15 @@
           (put entries [(dec h) h] proof)
           (merge-into steps (proof :steps))
           (merge-into bounded (proof :bounded))))))
-  {:entries entries :steps steps :bounded bounded})
+  {:entries (table/to-struct entries) :steps (table/to-struct steps)
+   :bounded (table/to-struct bounded)})
 
 (defn guard [out proof]
   # After the simultaneous entry copies, both operands already name
   # their current values. A failed check discards every staged write.
   # AI-authored by OpenAI GPT-6.3 Astra.
   (out "    /* WPO i32 induction bounds */")
-  (out "    if (ls_" (string (proof :lo)) " < 0 || ls_" (string (proof :hi))
-       (if (proof :inclusive) " >= " " > ") "original->count) return 0;"))
+  (def lo (string "ls_" (proof :lo)))
+  (def hi (string "ls_" (proof :hi)))
+  (out "    if (" lo " < " hi " && (" lo " < 0 || " hi
+       (if (proof :inclusive) " >= " " > ") "original->count)) return 0;"))
