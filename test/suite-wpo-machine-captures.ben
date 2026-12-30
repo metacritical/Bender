@@ -1,0 +1,55 @@
+# Require an exact LDU projection, including signed zero and all exit edges.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/aot-machine-captures :as captures)
+(import ../tools/wpo/aot-machine-plan :as ordinary)
+(start-suite)
+
+(defn capture [text]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile (tuple 'do #@(parse-all text)) env "machine-captures.ben"))
+  (assert (function? thunk) (describe thunk))
+  {:d (get-in (disasm thunk) [:defs 0]) :semantic-ssa (batch 1) :semantic-unit {"" (batch 0)}})
+
+(def unit (capture `(def bound 5) (def stride 1.25)
+  (defn sum [x] (var i 0) (var total x)
+    (while (< i bound) (set total (+ total stride)) (++ i)) total) sum`))
+(def d (unit :d))
+(def words (tuple #@(d :bytecode-words)))
+(def code (tuple #@(d :bytecode)))
+(assert (= :environments ((ordinary/plan (unit :semantic-ssa) d) :reason)))
+(each recover [true false]
+  (def plan (captures/plan unit recover))
+  (assert (plan :ok) (describe (plan :reason)))
+  (assert (= (not (nil? (plan :resume))) recover))
+  (assert (empty? (plan :constant-bits)))
+  (assert (= 2 (length (plan :capture-guards))))
+  (assert (= 8 (get-in plan [:polls [2 1]])))
+  (def guard (captures/guard plan))
+  (each pattern ["0x4014000000000000" "0x3ff4000000000000" "base[0]" "base[1]"]
+    (assert (string/find pattern guard))))
+(assert (= words (tuple #@(d :bytecode-words))))
+(assert (= code (tuple #@(d :bytecode))))
+(assert (empty? (d :constants)))
+(defn refuse [info]
+  (assert (not ((captures/plan info true) :ok))))
+(refuse (assoc unit :semantic-unit {}))
+(refuse (assoc unit :real true))
+(each [key value] [[:symbolmap []] [:environments []]
+                   [:symbolmap (tuple #@(d :symbolmap) #@(d :symbolmap))]
+                   [:bytecode-words (put (array #@words) 2 (+ (words 2) 0x1000000))]
+                   [:constants (array/new-filled 64 1)]]
+  (refuse (assoc unit :d (assoc d key value))))
+(def minus (capture `(def stride -0.0)
+  (defn sum [n] (var i 0) (var total 0)
+    (while (< i n) (set total (+ total stride)) (++ i)) total) sum`))
+(assert (string/find "0x8000000000000000" (captures/guard (captures/plan minus true))))
+(def fractal (capture (slurp "bench/benchmarksgame/mandelbrot.ben")))
+(def result (captures/plan fractal true))
+(assert (result :ok) (describe (result :reason)))
+(assert (= {[5 1] 21} (result :polls)))
+(assert (= 1 (length (result :capture-guards))))
+(assert (string/find "0x4049000000000000" (captures/guard result)))
+(end-suite)

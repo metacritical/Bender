@@ -123,6 +123,18 @@ def check(base):
                     (generated / "native-executors.txt").read_text().splitlines())
     linked_probe("wpo-aot-span-guards.c", "probe-span", f"-DCODE=nx_{int(manifest['update'])}_code")
 
+    # Exercise the live closure and interrupt path independently of timing.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    source = ROOT / "bench/benchmarksgame/mandelbrot.ben"
+    for enabled in ("0", "1"):
+        plans, code, log = build("--production", "--no-pgo", source=source,
+                                 BENDER_WPO_AOT_RECOVERY="1", BENDER_WPO_MACHINE_CAPTURES=enabled)
+        assert (b"/* WPO machine capture guard */" in code) == (enabled == "1"), log
+        assert ("mandel-iter" in plans) == (enabled == "1"), log
+    ident = re.search(r"^wpo-machine-frame (\d+) mandel-iter ", log, re.M)[1]
+    linked_probe("wpo-machine-captures.c", "probe-captures",
+                 f"-DCODE=nx_{ident}_code", f"-DBODY=nx_machine_{ident}")
+
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:

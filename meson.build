@@ -777,6 +777,7 @@ install_data(
   'tools/wpo/aot-forward-plan.ben',
   'tools/wpo/aot-forward-executor.ben',
   'tools/wpo/aot-machine-plan.ben',
+  'tools/wpo/aot-machine-captures.ben',
   'tools/wpo/aot-machine-span.ben',
   'tools/wpo/aot-machine-regions.ben',
   'tools/wpo/aot-local-numbers.ben',

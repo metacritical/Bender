@@ -50,6 +50,9 @@
   # Captures describe this exact disassembly, so they stay on its row even
   # when the name bucket uses a different (real import or analysis) row.
   (when semantic-by-path (put info :semantic-ssa (get semantic-by-path path)))
+  (if semantic-by-path
+    (if (= "1" (os/getenv "BENDER_WPO_MACHINE_CAPTURES"))
+      (put info :semantic-unit semantic-by-path)))
   (array/push defs info)
   (when dup-of
     (def canon (get defs dup-of))

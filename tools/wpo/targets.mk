@@ -204,6 +204,7 @@ WPO_TOOLS+=tools/wpo/early-machine-branches.ben tools/wpo/early-branch-text.ben
 WPO_TOOLS+=tools/wpo/early-machine-chain.ben
 WPO_TOOLS+=tools/wpo/early-machine-chain-vm.ben
 WPO_TOOLS+=tools/wpo/aot-machine-frame.ben tools/wpo/aot-machine-plan.ben
+WPO_TOOLS+=tools/wpo/aot-machine-captures.ben
 WPO_TOOLS+=tools/wpo/aot-join-frame.ben
 WPO_TOOLS+=tools/wpo/early-pair-count.ben tools/wpo/aot-pair-count.ben
 WPO_TOOLS+=tools/wpo/aot-forward-plan.ben tools/wpo/aot-forward-executor.ben
@@ -354,6 +355,7 @@ test-wpo-aot-machine: $(NATIVE_TEST_RUNTIME) test-wpo-aot-join test-wpo-pair-cou
 	$(PYTHON) -B test/wpo-aot-local-numbers.py
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-recovery.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-machine-plan.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-captures.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-machine-constants.ben
 	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-machine.py
 	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-live.py
