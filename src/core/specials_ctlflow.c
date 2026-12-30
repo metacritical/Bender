@@ -127,12 +127,12 @@ BENDERC_PRIVATE BenderSlot benderc_while_ctlcond(BenderFopts opts, int32_t argn,
     int32_t labelwt, labeld, labeljt, i;
     int infinite = 0;
     BendercJumps j = {0};
-    BenderSsaWhile ssa;
+    BenderSsaWhile ssa = {0};
 
     labelwt = bender_v_count(c->buffer);
 
     benderc_scope(&tempscope, c, BENDER_SCOPE_WHILE, "while");
-    if (c->ssa_sink) ssa = benderc_ssa_while(c);
+    if (c->ssa_sink) benderc_ssa_while(c, &ssa);
 
     /* Compile condition */
     int r = benderc_condjump(c, argv[0], 1, &j);
@@ -163,8 +163,8 @@ BENDERC_PRIVATE BenderSlot benderc_while_ctlcond(BenderFopts opts, int32_t argn,
 
     /* Check if closure created in while scope. If so,
      * recompile in a function scope. */
+    if (c->ssa_sink) benderc_ssa_while_end(c, &ssa);
     if (tempscope.flags & BENDER_SCOPE_CLOSURE) {
-        if (c->ssa_sink) benderc_ssa_refuse(c, "loop");
         benderc_condjump_free(&j);
         subopts = benderc_fopts_default(c);
         tempscope.flags |= BENDER_SCOPE_UNUSED;
@@ -212,7 +212,6 @@ BENDERC_PRIVATE BenderSlot benderc_while_ctlcond(BenderFopts opts, int32_t argn,
     }
 
     /* Compile jump to :whiletop */
-    if (c->ssa_sink) benderc_ssa_while_end(c, &ssa);
     labeljt = bender_v_count(c->buffer);
     benderc_emit(c, JOP_JUMP);
 

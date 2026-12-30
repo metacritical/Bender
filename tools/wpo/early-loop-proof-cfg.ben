@@ -92,6 +92,9 @@
         # bypass that shape are outside this subset.
         (unless (< (first successors) body-pc)
           (need (= [body-pc exit-pc] successors) :loop-metadata)))
+      # Semantic capture can represent body-to-exit breaks. This pairing
+      # still requires every body transfer to stay inside the loop.
+      # AI-authored by OpenAI GPT-6.2 Sol Fast.
       (need (all (fn [target] (<= body-pc target poll-pc)) successors) :loop-metadata))
     (++ pc))
   (set pc (inc header-pc))
