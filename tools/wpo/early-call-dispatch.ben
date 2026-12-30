@@ -78,7 +78,7 @@
     (def args (row :args))
     (cond
       (= op :const)
-      (when (cfunction? (row :literal))
+      (when (and (not (abstract? (row :literal))) (cfunction? (row :literal)))
         (def code (operation (row :literal)))
         (when code (put sources i [i code])))
       (or (= op :bind) (= op :read) (= op :move))
