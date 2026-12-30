@@ -45,10 +45,13 @@
   (assert (deep= @[constant constant constant] trace))
   # The reference mulim failure uses a single method lookup. A generic mul
   # would report a different error, so the boxed admission gate must hold.
-  (when (= constant -1)
-    (assert (= :reference (selection :mode)))
-    (assert (= (bits -0.0) (bits (selected 0))))
-    (assert (= (bits 0) (bits (selected -0.0)))))
+  (if (= constant -1)
+    (do
+      (assert (= :reference (selection :mode)))
+      (assert (= :unsupported-opcode (selection :reason)))
+      (assert (= (bits -0.0) (bits (selected 0))))
+      (assert (= (bits 0) (bits (selected -0.0)))))
+    (assert (= :ssa (selection :mode)) (string/format "%q: %q" form (selection :reason))))
   (def message (try (plain :invalid) ([err] err)))
   (assert (and (string? message) (= message (try (selected :invalid) ([err] err))))))
 
