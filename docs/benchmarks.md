@@ -278,6 +278,44 @@ python3 -B test/wpo-spec-clean.py --storage --measure --out ../storage-run
 python3 -B bench/wpo_spec_report.py --storage ../storage-run ../storage.csv
 ```
 
+### K-nucleotide allocation and table work
+
+At `0cabc6236` an AI-authored diagnostic build counted the work of the
+unchanged program, including input parsing, on macOS ARM64. Both arms
+matched the expected output at FASTA 1,000 and 400,000. The large input
+produced these counts:
+
+| Work at FASTA 400,000 | Ordinary WPO | WPO + table reuse |
+|---|---:|---:|
+| `string/slice` calls | 13,999,964 | 13,999,964 |
+| Slice payload bytes | 91,999,586 | 91,999,586 |
+| Slice allocation requests, bytes | 441,998,686 | 441,998,686 |
+| String-key table lookups | 28,528,417 | 14,810,901 |
+| String-key buckets inspected in tables and structs | 36,744,669 | 19,196,949 |
+| String keys reinserted during rehash | 528,392 | 528,392 |
+| Stores reusing the preceding lookup | 0 | 13,717,516 |
+| Outermost GC pauses | 74 | 74 |
+| Time in those pauses, ms | 120.292 | 115.193 |
+
+Every slice used the native leaf path. Each reused store saved one
+successful table lookup. Slice requests include the string header and
+terminator, before allocator rounding; the total cannot tell us how
+many objects survived or how much memory was live at once. GC times
+are single observations from instrumented processes. The elapsed
+comparison above used separate binaries at an earlier revision.
+
+To reproduce, use macOS ARM64 with Clang and Python 3. The target
+instruments a separate copy of the generated runtime. It checks slice
+counts and payload bytes against the input, and reconciles the changes
+in total lookups and hits with the number of reused stores.
+
+```sh
+make clean
+make NATIVE_EXECUTORS=1 all
+build/bender -v
+make NATIVE_EXECUTORS=1 test-wpo-key-work ARGS="--out ../key-work-run"
+```
+
 ## Guarded return predictions
 
 At `66680aa1b` an AI-authored fixture returned three different layouts
