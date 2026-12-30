@@ -12,11 +12,11 @@
   (need (and (plan :integer) writer (not (plan :write-args)) (not (plan :dense))
              (= :array (guards writer)) (<= (length rows) 48)))
   (def records (flow :values))
-  (defn use [pc index] (get-in flow [:uses pc index :value]))
+  (defn operand-id [pc index] (get-in flow [:uses pc index :value]))
   (defn op [pc] ((rows pc) :op))
   (defn edges [pc] ((rows pc) :successors))
   (defn entry [pc]
-    (def id (use pc 0))
+    (def id (operand-id pc 0))
     (def v (records id))
     (need (and (= :entry (v :kind)) (= id (v :slot)) (= :array (guards id))))
     id)
@@ -31,7 +31,7 @@
   (while (= (edges branch) [(inc branch)]) (++ branch))
   (def header (dec branch))
   (need (and (pos? header) (= 'jmpno (op branch)) (= 'lt (op header))
-             (= header (defined (use branch 0) 'lt))
+             (= header (defined (operand-id branch 0) 'lt))
              (= 2 (length (edges branch))) (= (inc branch) (first (edges branch)))))
   (def exit (last (edges branch)))
   (def latch (dec exit))
@@ -44,9 +44,9 @@
   # Compare exactly the current induction value with the original
   # writer length. The two phi inputs must be 0 and this iteration's
   # successor. A signed overflow would already refuse the transaction.
-  (def bound (defined (use header 1) 'len))
+  (def bound (defined (operand-id header 1) 'len))
   (need (and (< bound header) (= writer (entry bound))))
-  (def index (use header 0))
+  (def index (operand-id header 0))
   (def phi (records index))
   (need (and (= :phi (phi :kind)) (= header (phi :pc))
              (= 2 (length (phi :inputs)))))
@@ -55,7 +55,7 @@
   (def start (defined (initial :value) 'ldi))
   (def step (defined (back :value) 'addim))
   (need (and (< start header) (= 0 (get-in rows [start :args 1]))
-             (< branch step latch) (= index (use step 0))
+             (< branch step latch) (= index (operand-id step 0))
              (= 1 (get-in rows [step :args 2]))))
 
   (var fill nil)
@@ -68,13 +68,13 @@
       (do
         (need (= writer (entry pc)))
         (when (< pc exit)
-          (need (and (nil? fill) (< branch pc latch) (= 'put code) (= index (use pc 1))))
+          (need (and (nil? fill) (< branch pc latch) (= 'put code) (= index (operand-id pc 1))))
           (set fill pc)))
       (reads code)
       (let [receiver (entry pc)]
         (when (< pc exit)
           (need (not= receiver writer))
-          (when (and (< branch pc latch) (= index (use pc 1)))
+          (when (and (< branch pc latch) (= index (operand-id pc 1)))
             (put sources receiver true)
             (put bounded pc true))))))
   (need fill)
@@ -99,13 +99,13 @@
 (defn access [out proof writer pc op args inputs dst lhs]
   (def store (or (= op 'put) (= op 'puti)))
   (when (or store (reads op))
-    (def key (if (has-value? '[puti geti inim calli] op) (string (args 2))
+    (def subscript (if (has-value? '[puti geti inim calli] op) (string (args 2))
                (string "ls_" ((inputs 1) :value))))
     (when (has-value? '[call1 calli] op) (out "  ++ticks;"))
     (unless (or (= pc (proof :fill)) (get-in proof [:bounded pc]))
-      (out "  if (" key " < 0 || " key " >= " lhs "->count) return 0;"))
+      (out "  if (" subscript " < 0 || " subscript " >= " lhs "->count) return 0;"))
     (cond
-      store (out "  cells[" key "] = ls_" (string ((last inputs) :value)) ";")
-      (= writer ((inputs 0) :value)) (out "  " dst " = cells[" key "];")
-      (out "  if (!nx_i32_decode(" lhs "->data[" key "].u64, &" dst ")) return 0;"))
+      store (out "  cells[" subscript "] = ls_" (string ((last inputs) :value)) ";")
+      (= writer ((inputs 0) :value)) (out "  " dst " = cells[" subscript "];")
+      (out "  if (!nx_i32_decode(" lhs "->data[" subscript "].u64, &" dst ")) return 0;"))
     true))
