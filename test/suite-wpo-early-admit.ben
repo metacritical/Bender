@@ -184,10 +184,22 @@
 (assert ((verifier/verify cyclic-graph) :ok) "the general semantic verifier permits cycles")
 (assert (= :cycle (reason cyclic-graph split-reference)) "leaf replacement excludes them")
 
+# The ignored result still has a real, effectful subtraction at PC zero.
+# Absence of that instruction must still fail admission.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def [ignored ignored-reference ignored-unit]
+  (fixture "(fn [x y] (do (- x y) x))" [0] source))
+(def ignored-check (admit/check ignored ignored-reference))
+(assert (ignored-check :ok))
+(assert (= [0] (get-in ignored-check [:pcs ((site ignored :sub) :id)])))
+(assert (= 'sub (get-in ignored-reference [:bytecode 0 0])))
+(assert (= left ((ignored-unit) left 42)))
+(assert (= [:left 42] (last dispatches)))
+(assert (keyword? (reason ignored (edit-code ignored-reference '[(ret 0)]))))
+
 (each text ["(fn [x] (yield x))"
             "(fn [f x] (f x))"
             "(fn [x] (+ x 1))"
-            "(fn [x y] (do (- x y) x))"
             "(fn [x] (var n x) (set n 5) n)"
             "(fn [x & more] x)"
             "(fn [x &opt y] x)"
