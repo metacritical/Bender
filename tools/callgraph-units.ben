@@ -291,7 +291,8 @@
                     (if (= "1" (os/getenv "BENDER_WPO_AOT_MACHINE")) true
                       (if (= "1" (os/getenv "BENDER_WPO_AOT_FORWARD")) true
                         (if (if (= "1" (os/getenv "BENDER_WPO_LOCAL_NUMBERS"))
-                              (= "1" (os/getenv "BENDER_WPO_AOT_LOCAL_NUMBERS"))) true
+                              (if (= "1" (os/getenv "BENDER_WPO_AOT_LOCAL_NUMBERS")) true
+                                (= "1" (os/getenv "BENDER_WPO_LOCAL_STRIPS")))) true
                           (if (= "1" (os/getenv "BENDER_WPO_GLOBAL_ARRAYS"))
                             (= "1" (os/getenv "BENDER_WPO_UNBOXED")))))) false)))
   (var semantic-by-path nil)

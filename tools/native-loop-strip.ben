@@ -711,7 +711,10 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (out iter ":;")
   (if (p :vector) ((typed-fn "native-loop-strip-vector.ben" 'emit-call) out p (p :vector) tag))
   # AI-authored: only replace a complete checked run in this strip variant.
-  (def machine (if (dyn :native-machine-strips) ((dyn :native-machine-strips) p targets local)))
+  # Local SSA runs use the existing variant's guards, shadows and exits.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (def adapter (if (dyn :native-machine-strips) (dyn :native-machine-strips) (dyn :native-local-strips)))
+  (def machine (if adapter (adapter p targets local)))
   (set pc h)
   (while (< pc l)
     (def row (rows pc))

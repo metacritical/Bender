@@ -9,6 +9,7 @@
 (import ../native-loop-strip-call-emit :as calls)
 
 (def- need contract/need)
+(def- local-file (string (module/expand-path "aot-local-numbers.ben" ":cur:/:all:")))
 
 (defn- eligible [p targets block]
   (def {:start start :end end} block)
@@ -31,6 +32,7 @@
   (def instructions (get-in block [:lowered :cfg :blocks 0 :instructions]))
   (var pc (block :start))
   (out "{ /* checked machine strip at " pc " */")
+  (when (block :local-ids) (out "/* WPO local strip arithmetic */"))
   (each ins instructions
     (def op (ins :op))
     (unless (or (= op :entry) (= op :return))
@@ -69,8 +71,14 @@
   (out "}")
   (string text))
 
-(defn prepare [id d]
-  (def select (span/planner d true))
+(defn prepare [id d &opt sites]
+  # Split around variant-owned instructions before checking SSA edges.
+  # A guarded site inherits this variant's numeric input checks. Neither
+  # a semantic nomination nor a boxed span can establish those checks.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (def select (if sites
+                (fn [available?] ((module/value (require local-file) 'lower) d sites available?))
+                (span/planner d true)))
   (def site (= "1" (os/getenv "BENDER_WPO_SITES")))
   (fn [p targets local]
     (def runs @{})
@@ -91,6 +99,11 @@
           (eligible p targets block)
           (def code (emit block local site p))
           (put runs start {:code code :end (block :end)})
+          (when (and sites (= "1" (os/getenv "BENDER_WPO_NOTES")))
+            (eprint "wpo-local-strip " id " " (d :name) " header=" (p :H)
+                    " pc=" start " resume=" (block :end)
+                    " inputs=" (if (empty? (block :guarded-ids)) "proved" "guarded")
+                    " ssa=" (string/format "%q" (block :local-ids))))
           (print "wpo-machine-strip " id " " (d :name) " header=" (p :H)
                  " pc=" start " resume=" (block :end)))
         ([reason]
