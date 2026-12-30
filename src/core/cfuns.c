@@ -109,8 +109,9 @@ static int can_be_imm(Bender x, int8_t *out) {
     return 1;
 }
 
-/* Check if a slot can be coerced to an immediate value */
-static int can_slot_be_imm(BenderSlot s, int8_t *out) {
+/* Use the same signed immediate gate for emission and semantic capture.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+BENDERC_PRIVATE int benderc_slot_can_be_imm(BenderSlot s, int8_t *out) {
     if (!(s.flags & BENDER_SLOT_CONSTANT)) return 0;
     return can_be_imm(s.constant, out);
 }
@@ -179,7 +180,7 @@ static BenderSlot opreduce(
          * constant or a wide slot may emit additional instructions.
          * AI-authored by OpenAI GPT-6.3 Astra. */
         if (fold) fold = benderc_ssa_reduce_step(c, op, fold, args[i].ssa_value);
-        if (opim && can_slot_be_imm(args[i], &imm)) {
+        if (opim && benderc_slot_can_be_imm(args[i], &imm)) {
             benderc_emit_ssi(c, opim, dst, lhs, imm, 1);
         } else {
             benderc_emit_sss(c, op, dst, lhs, args[i], 1);
@@ -215,12 +216,12 @@ static BenderSlot do_in(BenderFopts opts, BenderSlot *args) {
      * ttfx matrix (5.55% of 4.6 BILLION dispatches), because every
      * (in arr <literal>) burned a whole dispatch plus a slot write just
      * to materialize the index. opreduce already picks the immediate form
-     * whenever can_slot_be_imm succeeds, so this is purely supplying the
-     * variant. Non-constant or out-of-int8-range keys fall back to
-     * JOP_IN unchanged. */
+     * whenever the signed immediate check succeeds, so this is purely
+     * supplying the variant. Non-constant or out-of-int8-range keys fall
+     * back to JOP_IN unchanged. */
     /* Unsigned gate: JOP_IN_IMMEDIATE is JINT_SSU, so the index range is
      * the full 0..255 rather than the signed 0..127 that opreduce's
-     * can_slot_be_imm would allow. Negative and oversized constants fall
+     * gate would allow. Negative and oversized constants fall
      * back to JOP_IN via opreduce below. */
     if (bender_v_count(args) == 2) {
         uint8_t uimm = 0;
@@ -231,7 +232,7 @@ static BenderSlot do_in(BenderFopts opts, BenderSlot *args) {
             return t;
         }
     }
-    /* opim MUST stay 0 here: opreduce's gate is can_slot_be_imm, which is
+    /* opim MUST stay 0 here: opreduce's immediate gate is
      * SIGNED, so it would hand a negative constant to this unsigned
      * opcode. That is not merely imprecise, it MISCOMPILES -- (in a -1)
      * became (in a 255), silently reading a valid element instead of
@@ -274,7 +275,7 @@ static BenderSlot do_put(BenderFopts opts, BenderSlot *args) {
      * The enclosing assignment publishes the result only after success. */
     opts.flags &= ~BENDER_FOPTS_HINT;
     /* JOP_PUT_INDEX is JINT_SSU -- its index field is UNSIGNED 0..255.
-     * This used the SIGNED can_slot_be_imm + benderc_emit_ssi, which was
+     * This used the SIGNED benderc_slot_can_be_imm + benderc_emit_ssi, which was
      * wrong in both directions:
      *   - MISCOMPILE: a literal negative index passed the signed gate and
      *     was read back as uint8, so (put arr -1 v) silently wrote index
@@ -464,7 +465,7 @@ static BenderSlot compreduce(
     }
     t = benderc_gettarget(opts);
     for (i = 1; i < len; i++) {
-        if (opim && can_slot_be_imm(args[i], &imm)) {
+        if (opim && benderc_slot_can_be_imm(args[i], &imm)) {
             benderc_emit_ssi(c, opim, t, args[i - 1], imm, 1);
         } else {
             benderc_emit_sss(c, op, t, args[i - 1], args[i], 1);

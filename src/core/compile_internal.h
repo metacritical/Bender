@@ -83,7 +83,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, c
 BENDERC_PRIVATE int32_t benderc_ssa_indexed_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args);
 BENDERC_PRIVATE void benderc_ssa_check_binding_pattern(BenderCompiler *c, Bender pattern);
 BENDERC_PRIVATE int32_t benderc_ssa_destructure_index(BenderCompiler *c, BenderSlot receiver, int32_t index, int32_t pc);
-BENDERC_PRIVATE int32_t benderc_ssa_division_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args);
+BENDERC_PRIVATE int32_t benderc_ssa_register_varop_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args);
 BENDERC_PRIVATE int32_t benderc_ssa_closure(BenderCompiler *c, int32_t child);
 BENDERC_PRIVATE void benderc_ssa_return(BenderCompiler *c, int32_t value);
 typedef struct {
@@ -197,6 +197,8 @@ BENDERC_PRIVATE int macroexpand1(BenderCompiler *c, Bender x, Bender *out, const
 
 /* Call compilation (compile_call.c), used by benderc_value. */
 BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, BenderSlot fun, const Bender *form);
+
+BENDERC_PRIVATE int benderc_slot_can_be_imm(BenderSlot slot, int8_t *out);
 
 /* AI-authored self tail calls as jumps (compile_selftail.c). fn calls
  * begin right after binding its self slot when every parameter is a plain
