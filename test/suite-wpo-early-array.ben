@@ -169,6 +169,18 @@
 (assert (= 0 (optimized :pairs)))
 (assert (= 1 (length (rows (get-in optimized [:batch 1]) :array))))
 
+# A live pair needs recovery even when unrelated to the allocating
+# constructor. AI-authored by OpenAI GPT-6.3 Astra.
+(each literal [@[] @[0]]
+  (def [run graph batch] (capture ~(fn [] (def p [(+ 2 3) 6]) ,literal (get p 0))))
+  (assert (= 5 (run)))
+  (def [pair] (rows graph :pair))
+  (def life (solved lifetime/analyze batch))
+  (def requirements (get-in life [:origins (key-for pair) :requirements]))
+  (assert (has-value? requirements :recovery) (describe requirements))
+  (assert (not (has-value? requirements :contained)))
+  (assert (= 0 ((optimize/optimize batch 0) :pairs))))
+
 # Allocation arity does not prove any later count or heap read. A callback
 # can resize the array, escape its contents, and throw.
 (def [mutate mutate-graph mutate-batch]

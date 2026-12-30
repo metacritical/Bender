@@ -59,7 +59,7 @@
     (put before id (tail block))
     # Any of these may require GC roots or a VM state at a side exit. Call
     # arguments and constructor inputs are handled separately at their use.
-    (when (or (has-value? [:call :closure :capture :pair] op) (verifier/bitwise op))
+    (when (or (has-value? [:call :closure :capture :pair :array] op) (verifier/bitwise op))
       (put tail block id)))
   (merge (topology blocks incoming spend) {:incoming incoming :before before :tail tail}))
 
