@@ -336,6 +336,54 @@ build/bender -v
 make NATIVE_EXECUTORS=1 test-wpo-key-work ARGS="--out ../key-work-run"
 ```
 
+## Guarded updates on existing string keys
+
+**K-nucleotide · `ca84c0633` · macOS ARM64 · whole-process medians in ms.**
+The AI-run panel rotated all four builds through eight blocks per input.
+Every launch matched the canonical output. The one-minute load average
+ranged from 6.95 to 11.56. This experiment is separate from the suite score.
+
+| FASTA size | Ordinary WPO | Lookup reuse | Reuse + guarded update | C | Wins vs reuse |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 15.697 | 15.212 | 14.447 | 3.919 | 6/8 |
+| 400,000 | 1,846.146 | 1,800.876 | 1,248.634 | 215.256 | 8/8 |
+
+At 400,000 the new path reduced the median by **30.67%** versus reuse
+and **32.37%** versus ordinary WPO. It won all eight pairs against both.
+It still took **5.80 times C time**. Both Bender controls were slower
+than their earlier measurements at `18a9db162`; only compare arms
+within the same run.
+
+`BENDER_WPO_TABLE_HIT=1` lets the caller update a plain table on an
+existing string-key hit after checking the live callee, available stack,
+poll budget, collection state and numeric operands. The existing key stays
+in its bucket. The query key and the new value still pass through their
+write barriers. The original call handles misses, prototypes, weak tables
+and overloaded arithmetic. Slice allocation and its checkpoints remain.
+The measured candidate also used `BENDER_WPO_TABLE_REUSE=1`.
+
+An untimed probe recompiled the timed launcher and native C with one
+counter define. It counted 21,991 updates at 1,000 and **13,717,516**
+at 400,000 (9,717,537 and 3,999,979 at the two sites). Forced deoptimization
+at 1,000 counted zero. In the linked ARM64 images, `count-kmers` grew
+from 1,435 to 1,516 instructions and `count-specific` from 1,598 to
+1,679. Each gained seven direct calls, including the entry guard, lookup
+and store. These are static counts. The separate `update-count` fallback
+stayed at 392 instructions in both reuse builds.
+
+[Download all 64 launches](../bench/results/wpo-table-hit-ca84c0633.csv).
+To reproduce on macOS ARM64 with Clang and Python 3.10+, use a clean
+checkout and fresh output paths:
+
+```sh
+make clean
+make CC=clang NATIVE_EXECUTORS=1 all
+build/bender -v
+make CC=clang NATIVE_EXECUTORS=1 bench-wpo-table-hit ARGS="--out ../table-run"
+make test-wpo-table-report
+python3 -B bench/wpo_table_report.py --verify ../table-run --csv ../table-run.csv
+```
+
 ## Guarded return predictions
 
 At `66680aa1b` an AI-authored fixture returned three different layouts

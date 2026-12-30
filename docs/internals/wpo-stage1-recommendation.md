@@ -22,7 +22,7 @@ revisions and switches; their gains cannot be combined.
 |---|---:|---:|---|
 | [Fannkuch 10](../benchmarks.md#complete-array-initialization) | 640.561 → 436.977 | 31.8% | At `61a70f58d`, the signed helper alone took 557.315 ms. Proving complete initialization saved a further 120.338 ms and won all eight blocks against each control. C took 177.354 ms. Target: 250 ms. |
 | [N-body 5 million](../benchmarks.md#decoding-integer-bounds) | 709.662 → 686.547 | 3.3% | At `6649c8d50`, integer bounds decoding won 11/12 pairs. Target: 400 ms. |
-| [K-nucleotide, FASTA 400,000](../benchmarks.md#guarded-vector-reads-and-table-updates) | 1,710.95 → 1,602.07 | 6.4% | At `18a9db162`, reusing the table lookup won 8/8 blocks. Bender still creates string keys; the C port packs integers. Target: 600 ms. |
+| [K-nucleotide, FASTA 400,000](../benchmarks.md#guarded-updates-on-existing-string-keys) | 1,846.146 → 1,248.634 | 32.37% | At `ca84c0633`, guarded hits won all eight pairs against ordinary WPO and lookup reuse (1,800.876 ms). C took 215.256 ms. Target: 600 ms. |
 | [Takr](../benchmarks.md#stage-1-mutual-recursion) | 1,482.12 → 559.95 | 62.2% | At `c376c0929`, raw mutual calls still took 9.19 times C time. SBCL took 212.59 ms and Chez 225.68 ms. |
 
 The Fannkuch result repeated: the first run fell from 634.254 to
@@ -108,6 +108,13 @@ python3 -B bench/wpo_array_write.py --i32-forward --verify "$CAPTURE/measure" --
 python3 -B bench/wpo_writer_controls.py --verify "$CAPTURE/controls" --csv controls.csv
 ```
 
+The AI-generated archive `Benchmark-results/bender-table-hit-ca84c0633.zip`
+beside `Development/Projects` contains the table panel, compiler traces
+and linked ARM64 excerpts. Its SHA-256 is
+`49917bc915a262dfe8cf89c4850747331abbde59d52438893a21af5ba0d37d31`.
+The verifier regenerated the published CSV byte for byte from the ZIP.
+Keep guarded updates opt-in pending replication and unrelated programs.
+
 ## Engineering priorities and decision rules
 
 1. **Reduce repeated work across calls.** Carry the selected widths
@@ -128,8 +135,9 @@ python3 -B bench/wpo_writer_controls.py --verify "$CAPTURE/controls" --csv contr
    across almost 14 million slices. At `66f103330` collection reclaimed
    95.85% of slices before teardown. No update replaced the original
    key, but the caller can still observe the new string in a frame or
-   at a collection. First isolate numeric updates on existing keys
-   while preserving string allocation, checkpoints and both barriers.
+   at a collection. The guarded update now handles those hits.
+   Next measure how much time remains in slicing, hashing and polling
+   while preserving allocation, checkpoints and both barriers.
    Keep the canonical K-nucleotide key type
    and built-in table. Report any alternative layout separately.
 4. **Apply the same proofs to all backends.** Keep type, representation

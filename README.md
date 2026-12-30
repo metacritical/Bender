@@ -165,6 +165,11 @@ cut the signed helper's whole-program time from 554.33 to 436.34 ms.
 Ordinary WPO took 634.25 ms and C took 176.52 ms. The optimization
 remains opt-in. Size 7 showed no consistent improvement.
 
+On K-nucleotide (FASTA 400,000), a [guarded table update](docs/benchmarks.md#guarded-updates-on-existing-string-keys)
+cut whole-process time from 1,846.15 to 1,248.63 ms on macOS ARM64.
+It won all eight paired runs, while C took 215.26 ms. The new path
+remains opt-in and keeps the original string keys and collection points.
+
 On a smaller input (Fannkuch 9), the opt-in ARM64
 [array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
 cut VM time from 410.06 to 383.34 ms. Profile seeding took 382.71 ms.
