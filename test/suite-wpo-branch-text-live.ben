@@ -1,0 +1,297 @@
+# AI-authored live checks for literal length inside both branch-call children.
+# BENDER_NO_PROFILE=1 ./build/bender --no-jit test/suite-wpo-branch-text-live.ben
+# To qualify live execution, set BENDER_MACHINE_BUILD to matching headers
+# (bender.h and bender-native-*.h) and BENDER_MACHINE_EXPECT_LIVE=1.
+# Run with BENDER_WPO_MACHINE_C_POLL_VIEW=0 and =1, then separately with
+# BENDER_MACHINE_EXPECT_LIVE=0 BENDER_NATIVE_FORCE_DEOPT=1.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-plan :as plan)
+(import ../tools/wpo/early-live :as live)
+(import ../tools/wpo/early-tier :as tier)
+(start-suite)
+
+(def source `
+(fn [flag x d]
+  (let [left (fn [a b] (/ (/ a b) (- b (length "abc"))))
+        right (fn [a b] (* a (+ b (length :ok))))
+        result (if flag (left x d) (right x d))]
+    result))
+`)
+(def branch-option "BENDER_WPO_MACHINE_BRANCH_CALLS")
+(def text-option "BENDER_WPO_TEXT_LENGTH")
+(def poll-view (= "1" (os/getenv "BENDER_WPO_MACHINE_C_POLL_VIEW")))
+(defn with-options [branch text body]
+  (def old-branch (os/getenv branch-option))
+  (def old-text (os/getenv text-option))
+  (defer (do (os/setenv branch-option old-branch) (os/setenv text-option old-text))
+    (os/setenv branch-option branch)
+    (os/setenv text-option text)
+    (body)))
+(defn build [text branch length-mode]
+  (with-options branch length-mode |(plan/build text [] [])))
+(defn refused? [artifact]
+  (and (not (artifact :ok)) (function? (artifact :reference))
+       (nil? (artifact :c)) (nil? (artifact :key))))
+(defn bits [value] (string (buffer/push-float64 @"" :be value)))
+(defn same-number? [expected actual]
+  (if (nan? expected) (nan? actual) (= (bits expected) (bits actual))))
+
+(def boxed (build source "0" "0"))
+(assert (refused? boxed))
+(def oracle ((boxed :reference)))
+(def original (disasm oracle))
+(each [branch text] [["1" "0"] ["0" "1"]]
+  (def off (build source branch text))
+  (assert (refused? off))
+  (assert (deep= original (disasm ((off :reference))))))
+(def dynamic-child (string/replace "(length :ok)" "(length b)" source))
+(assert (refused? (build dynamic-child "1" "1")))
+
+(def good-cases [[[true 1 7] (/ (/ 1 7) 4)]
+                 [[:truthy -10 5] -1]
+                 [[0 6 2] -3]
+                 [[false -0.0 3] -0.0]
+                 [[nil -4 5] -28]
+                 [[false 2 3] 10]]) # The left arm would divide by zero.
+(def numeric-misses [[[true 1 3] math/inf] # Inexact first division, zero second divisor.
+                     [[true 1 -0.0] math/inf]
+                     [[true 0 0] math/nan]
+                     [[false math/inf -2] math/nan] # Infinity times (d + 2).
+                     [[false math/nan 7] math/nan]])
+(each [args expected] (tuple #@good-cases #@numeric-misses)
+  (assert (same-number? expected (apply oracle args)) (describe args)))
+
+(def literal-change (string/replace ":ok" ":no" source))
+(def caller-change (string/replace "(right x d)" "(right d x)" source))
+(def literal-ref (((build literal-change "0" "0") :reference)))
+(def caller-ref (((build caller-change "0" "0") :reference)))
+(def literal-dis (disasm literal-ref))
+(def caller-dis (disasm caller-ref))
+(defn words [dis] [(dis :bytecode-words)
+                   #@(map |($ :bytecode-words) (dis :defs))])
+# A same-width literal in the untaken right child leaves every word intact.
+(assert (deep= (words original) (words literal-dis)))
+(assert (deep= @[:ok] (get-in original [:defs 1 :constants])))
+(assert (deep= @[:no] (get-in literal-dis [:defs 1 :constants])))
+(assert (= (oracle true 1 7) (literal-ref true 1 7)))
+(assert (= 9 (oracle false 1 7) (literal-ref false 1 7)))
+# Switching the forwarded arguments changes only the caller, and has an
+# observable effect when the changed arm is taken.
+(assert (deep= (original :defs) (caller-dis :defs)))
+(assert (not (deep= (original :bytecode-words) (caller-dis :bytecode-words))))
+(assert (= (oracle true 1 7) (caller-ref true 1 7)))
+(assert (= 21 (caller-ref false 1 7)))
+
+(def probe-prefix ``
+#include <bender.h>
+#include <bender-native-frame.h>
+#include <assert.h>
+#include <fenv.h>
+
+enum { HIT, NO_CALL_ROOM, NO_COMMIT_ROOM, NUMERIC_MISS };
+static int mode, checks, consumed;
+
+#ifdef TEST_POLL_VIEW
+static volatile BenderAtomicInt suspended;
+static volatile int32_t quantum, remaining;
+static int test_view(uint32_t version, uint32_t size, BenderNativePollView *out) {
+    assert(version == BENDER_NATIVE_POLL_VIEW_VERSION && size == sizeof *out);
+    suspended = 0;
+    quantum = 1;
+    remaining = mode == NO_CALL_ROOM ? 1 : 2;
+    *out = (BenderNativePollView){&suspended, &quantum, &remaining};
+    return 1;
+}
+#define bender_native_poll_view test_view
+#endif
+
+static int test_room(int32_t count) {
+    assert(count == 1);
+    ++checks;
+#ifdef TEST_POLL_VIEW
+    assert(checks == 1 && remaining == 2);
+#else
+    if (checks == 1) return mode != NO_CALL_ROOM;
+    assert(checks == 2);
+#endif
+    return mode != NO_COMMIT_ROOM;
+}
+
+static void test_consume(int32_t count) {
+    assert(count == 1 && consumed == 0);
+    consumed = count;
+}
+
+#define bender_native_poll_room test_room
+#define bender_native_poll_consume test_consume
+#define bender_ssa_leaf branch_text_leaf
+``)
+(def probe-suffix ``
+#undef bender_ssa_leaf
+BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out) {
+    assert(argc == 5);
+    mode = bender_unwrap_integer(argv[4]);
+    checks = consumed = 0;
+    fenv_t saved;
+    assert(!fegetenv(&saved));
+    assert(!feclearexcept(FE_ALL_EXCEPT));
+    assert(!feraiseexcept(FE_DIVBYZERO));
+    const int before = fetestexcept(FE_ALL_EXCEPT);
+    bender_native_work_counters(1);
+    const uint64_t count = bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS);
+    const uint64_t bytes = bender_native_stat(BENDER_NATIVE_STAT_ALLOC_BYTES);
+    Bender result = bender_wrap_nil();
+    const int hit = branch_text_leaf(argc - 1, argv, &result);
+    assert(hit == (mode == HIT) && consumed == hit);
+    const int reached_commit = mode == HIT || mode == NO_COMMIT_ROOM;
+#ifdef TEST_POLL_VIEW
+    assert(checks == reached_commit);
+#else
+    assert(checks == 1 + reached_commit);
+#endif
+    assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOCATIONS) - count == 2u * hit);
+    assert(bender_native_stat(BENDER_NATIVE_STAT_ALLOC_BYTES) - bytes ==
+           2u * hit * sizeof(BenderFunction));
+    bender_native_work_counters(0);
+    const int inexact = hit && bender_truthy(argv[1]) ? FE_INEXACT : 0;
+    assert(fetestexcept(FE_ALL_EXCEPT) == (before | inexact));
+    assert(!fesetenv(&saved));
+    if (hit) *out = result;
+    else assert(bender_checktype(result, BENDER_NIL));
+    return hit;
+}
+``)
+
+(def miss {:ok false :reason :guard})
+(defn warm-stack [n] (if (zero? n) 0 (inc (warm-stack (dec n)))))
+(defn prepare []
+  (gccollect)
+  (warm-stack 64))
+
+(defn check-probe [on install reference]
+  (def view-define (get {true "#define TEST_POLL_VIEW 1\n"} poll-view ""))
+  (def probe (assoc on :c (string view-define probe-prefix "\n" (on :c) "\n" probe-suffix)))
+  (def handle (install probe "poll-and-births" reference))
+  (defer (live/invalidate handle)
+    # Both paths commit exactly two closure births and one poll. An early
+    # or late refusal commits neither and leaves the caller's FP flags intact.
+    (each [flag x d mode] [[true 1 7 0] [false 1 3 0]
+                          [true 1 7 1] [true 1 7 2]
+                          [true 1 3 3] [false math/inf -2 3]]
+      (prepare)
+      (def attempt (live/invoke handle (on :key) [flag x d mode]))
+      (if (zero? mode)
+        (assert (and (attempt :ok) (same-number? (oracle flag x d) (attempt :result))))
+        (assert (= miss attempt))))))
+
+(defn check-restart [invoke flag]
+  # The receiver cannot enter the numeric path. Check the selected child's
+  # original arithmetic PC and its caller's CALL PC while the VM is suspended.
+  (def calls @[])
+  (def receiver @{:/ (fn [_ rhs] (array/push calls [:div rhs]) (yield :observed) 12)
+                  :* (fn [_ rhs] (array/push calls [:mul rhs]) (yield :observed) 12)})
+  (def task (fiber/new (fn [] (prepare) (invoke [flag receiver 7]))))
+  (assert (= :observed (resume task)))
+  (def frames (filter |(= (original :source) ($ :source)) (debug/stack task)))
+  (def [child caller] frames)
+  (assert (= 2 (length frames)))
+  (def words-of-child (get-in original [:defs (if flag 0 1) :bytecode]))
+  (assert (= (if flag 'div 'mul) (get-in words-of-child [(child :pc) 0])))
+  (when flag (assert (= 0 (child :pc)) "first division in the original child"))
+  (assert (= 'call (get-in original [:bytecode (caller :pc) 0])))
+  (assert (= receiver (get-in caller [:locals 'x]) (get-in child [:locals 'a])))
+  (assert (= 7 (get-in caller [:locals 'd]) (get-in child [:locals 'b])))
+  (assert (all |(function? (get-in caller [:locals $])) ['left 'right]))
+  (assert (= (if flag 3 12) (resume task)))
+  (assert (deep= (if flag @[[:div 7]] @[[:mul 9]]) calls)))
+
+(defn check-tier [headers directory require-hit force selection]
+  (def current (with-options "1" "1" |(tier/open-tier source [] [] 0 directory headers)))
+  (defer ((current :invalidate))
+    (assert (= :machine-c (current :backend)))
+    (assert (deep= selection (current :selection)))
+    (def invoke (current :invoke))
+    # The first call can compile the linked module; qualify subsequent calls
+    # with the VM stack already grown and GC pressure cleared.
+    (invoke [true 1 7])
+    (def before ((current :stats)))
+    (each [args expected] good-cases
+      (prepare)
+      (assert (same-number? expected (invoke args)) (describe args)))
+    (def after-good ((current :stats)))
+    (assert (nil? (after-good :failure)))
+    (when require-hit
+      (assert (= (length good-cases) (- (after-good :native) (before :native)))))
+    (when force (assert (= 0 (after-good :native))))
+    (each [args expected] numeric-misses
+      (prepare)
+      (assert (same-number? expected (invoke args)) (describe args)))
+    (each flag [true false] (check-restart invoke flag))
+    (def after-misses ((current :stats)))
+    (assert (= (after-good :native) (after-misses :native)))
+    (assert (= (+ (length numeric-misses) 2) (- (after-misses :misses) (after-good :misses))))
+    (when force (assert (= (- (after-misses :entries) (after-misses :prior)) (after-misses :misses))))))
+
+(defn linked [on headers timeslice require-hit force]
+  (def scratch (fresh-root "bender-branch-text-live"))
+  (defn directory [name]
+    (def path (string scratch "/" name))
+    (unless (os/mkdir path) (error :scratch))
+    (os/chmod path 8r700)
+    path)
+  (defn install [artifact name ref]
+    (def installed (live/install artifact (directory name) headers ref))
+    (unless (installed :ok) (error [name (installed :reason)]))
+    (installed :handle))
+  (def previous (timeslice))
+  (defer (do (timeslice previous) (rmrf scratch))
+    (debug/profile-stop)
+    (timeslice false)
+    (def reference ((on :reference)))
+    (def handle (install on "linked" reference))
+    (defer (live/invalidate handle)
+      (each [args expected] good-cases
+        (prepare)
+        (def attempt (live/invoke handle (on :key) args))
+        (assert (if (attempt :ok)
+                  (and (not force) (same-number? expected (attempt :result)))
+                  (and (not require-hit) (= miss attempt)))
+                (describe [args attempt])))
+      (each [args _] numeric-misses
+        (prepare)
+        (assert (= miss (live/invoke handle (on :key) args)) (describe args))))
+
+    (each [name changed] [["stale-literal" literal-ref] ["stale-caller" caller-ref]]
+      (def stale (install on name changed))
+      (defer (live/invalidate stale)
+        (each flag [true false]
+          (prepare)
+          (assert (= miss (live/invoke stale (on :key) [flag 1 7])) (describe [name flag])))))
+    (when require-hit (check-probe on install reference))
+    (check-tier headers (directory "tier") require-hit force (get-in on [:guards :branch-calls :selection]))))
+
+(def on (build source "1" "1"))
+(assert (on :ok) (string/format "both options must admit the branch text fixture: %q" (on :reason)))
+(when (on :ok)
+  (assert (deep= original (disasm ((on :reference)))))
+  (assert (plan/compatible? on source [] []))
+  (assert (= 0 (on :fallback-pc) (on :allocations-eliminated)))
+  (assert (= {:mode :restart :arguments :original-boxed :pc 0} (on :materialization)))
+  (assert (empty? (on :recovery)))
+  (def contract (get-in on [:guards :branch-calls]))
+  (assert (= :machine-c (get contract :backend)))
+  (assert (= 2 (get contract :closure-births)))
+  (assert (= 1 (get contract :polls-per-path)))
+  (assert (= [[0] [0 0] [0 1]] (get-in contract [:selection :paths])))
+  (assert (= poll-view (get-in contract [:selection :poll-view])))
+  (assert (= [1 2] (get-in on [:guards :number-arguments])))
+  (def headers (os/getenv "BENDER_MACHINE_BUILD"))
+  (def timeslice (get-in root-env ['ev/timeslice :value]))
+  (def require-hit (= "1" (os/getenv "BENDER_MACHINE_EXPECT_LIVE")))
+  (def force (has-value? ["1" "2"] (os/getenv "BENDER_NATIVE_FORCE_DEOPT")))
+  (def host (and headers timeslice (has-value? [:macos :linux] (os/which))
+                 (= :file (os/stat (string headers "/bender.h") :mode))))
+  (assert (or (not require-hit) (and host (not force)))
+          "mandatory hits require matching host headers and enabled native execution")
+  (when host (linked on (os/realpath headers) timeslice require-hit force)))
+(end-suite)
