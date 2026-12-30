@@ -410,6 +410,10 @@ bench-wpo-machine-captures: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
 	CC='$(HOSTCC)' $(PYTHON) -B bench/wpo_machine_captures.py $(ARGS)
 
+.PHONY: test-wpo-machine-capture-report
+test-wpo-machine-capture-report:
+	$(PYTHON) -B bench/test_wpo_machine_capture_report.py
+
 .PHONY: test-wpo-chain-report test-wpo-chain-vm bench-wpo-chain-vm
 test-wpo-chain-report:
 	$(PYTHON) -B test/wpo-chain-report.py
