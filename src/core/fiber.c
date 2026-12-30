@@ -529,7 +529,15 @@ __asm__(
   "  stp x21, x22, [sp, #16]\n"
   "  stp x23, x24, [sp, #32]\n"
   "  stp x25, x26, [sp, #48]\n"
+  /* Cosmopolitan's ARM64 TLS base lives in x28 and belongs to the
+   * running thread. Never replace it with a primed fiber's zero slot.
+   * Keep the 160-byte frame and all other offsets unchanged.
+   * AI-authored by OpenAI GPT-6.3 Astra. */
+#ifdef __COSMOPOLITAN__
+  "  str x27, [sp, #64]\n"
+#else
   "  stp x27, x28, [sp, #64]\n"
+#endif
   "  stp x29, x30, [sp, #80]\n"
   "  stp d8,  d9,  [sp, #96]\n"
   "  stp d10, d11, [sp, #112]\n"
@@ -544,7 +552,11 @@ __asm__(
   "  ldp d10, d11, [sp, #112]\n"
   "  ldp d8,  d9,  [sp, #96]\n"
   "  ldp x29, x30, [sp, #80]\n"
+#ifdef __COSMOPOLITAN__
+  "  ldr x27, [sp, #64]\n"
+#else
   "  ldp x27, x28, [sp, #64]\n"
+#endif
   "  ldp x25, x26, [sp, #48]\n"
   "  ldp x23, x24, [sp, #32]\n"
   "  ldp x21, x22, [sp, #16]\n"

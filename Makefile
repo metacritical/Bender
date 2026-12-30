@@ -1815,11 +1815,11 @@ test-profiled: $(BENDER_TARGET) $(TEST_SCRIPTS)
 # AI-authored: generated executor code (the runtime's linalg executors and a
 # --native image) must not depend on which GCC-compatible compiler builds it;
 # a defined(__clang__) guard once compiled the loop strips out under GCC
-# silently. Static (preprocessor) check, runs with any $(HOSTCC).
+# silently. Use $(HOSTCC) to probe the target and $(RUN) for fixture C emission.
 .PHONY: test-native-compiler-parity
 test-native-compiler-parity: $(BENDER_TARGET) build/c/bender.c build/bender.h
-	@test -z '$(RUN)' || { echo 'test-native-compiler-parity does not support cross-RUN' >&2; exit 1; }
-	@CC='$(HOSTCC)' BENDER_PARITY_CFLAGS='$(BUILD_CFLAGS)' sh test/native-compiler-parity.sh
+	@CC='$(HOSTCC)' BENDER_PARITY_CFLAGS='$(BUILD_CFLAGS)' \
+	 sh test/native-compiler-parity.sh $(RUN) ./$(BENDER_TARGET)
 
 # Build-mode transitions run in a disposable source tree, independent of the
 # caller's build products and safe alongside other suite processes.

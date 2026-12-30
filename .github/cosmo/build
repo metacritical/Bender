@@ -16,13 +16,30 @@ make clean
 # build aarch64
 AARCH64_CC="/sc/cosmocc/bin/aarch64-unknown-cosmo-cc"
 AARCH64_AR="/sc/cosmocc/bin/aarch64-unknown-cosmo-ar"
-mkdir -p /sc/cosmocc/aarch64
-# The bootstrap runs on the build machine. Generate the image with the
-# same Cosmo OS and value layout without running the bootstrap under QEMU.
+mkdir -p /sc/cosmocc/aarch64 build
+# Generate the serialized image on the build machine with Cosmo libc.
 # The target CLI still runs under QEMU for patch-header and the smoke test.
-make -j CC="$X86_64_CC" HOSTCC="$AARCH64_CC" HOSTAR="$AARCH64_AR" HAS_SHARED=0 BENDER_NO_AMALG=1
-./build/bender -e '(assert (= 42 (+ 40 2)))'
-cp build/bender /sc/cosmocc/aarch64/bender
+touch build/.cosmo-arm64-start
+if make -j CC="$X86_64_CC" HOSTCC="$AARCH64_CC" HOSTAR="$AARCH64_AR" HAS_SHARED=0 BENDER_NO_AMALG=1 &&
+    ./build/bender -e '(assert (= 42 (+ 40 2)))' &&
+    ./build/bender -e '(def f (fiber/new (fn [] (yield 40) (gccollect) 2)))
+                       (assert (= 40 (resume f)))
+                       (assert (= 2 (resume f)))
+                       (assert (= :dead (fiber/status f)))'; then
+    cp build/bender /sc/cosmocc/aarch64/bender
+else
+    status=$?
+    # The ARM64 cross compiler leaves build/bender as an unstripped ELF.
+    # Symbolize its guest core and show Cosmo's TLS register.
+    # AI-authored by OpenAI GPT-6.2 Sol Fast.
+    for core in ./qemu_bender_*.core; do
+        if [ -f "$core" ] && [ "$core" -nt build/.cosmo-arm64-start ] && [ -f build/bender ]; then
+            gdb-multiarch -nx -batch -ex 'bt 12' -ex 'info registers pc sp x28' \
+                -ex 'x/i $pc' build/bender "$core" >&2 || :
+        fi
+    done
+    exit "$status"
+fi
 make clean
 
 # fat binary

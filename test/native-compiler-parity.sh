@@ -6,7 +6,7 @@
 # boxed (about 45x slower) and GCC-compiled --native images lost every strip,
 # with no error, refusal or log line.
 #
-# The check is static and runs with any compiler ($CC, as `make` passes it):
+# The check is static and uses the build compiler ($CC, as `make` passes it):
 # preprocess the generated executor C twice with the same flags, once as is
 # and once pretending to be the other compiler family (-D__clang__=1 under
 # GCC, -U__clang__ under clang), and require the same set of generated
@@ -16,15 +16,20 @@
 #   - a --native image of strip-eligible fixtures (native.c; identifiers nx*).
 # Target-gated code (e.g. aarch64-only strips) is unaffected: both runs see
 # the same target. Compilers that are not GCC-compatible, and runtimes built
-# without the executor tier, are skipped.
+# without the executor tier, are skipped before executing the target CLI.
+# Pass the CLI and any launcher as arguments, e.g. `sh ... qemu-aarch64 ./build/bender`.
 set -eu
 cc=${CC:-cc}
 cflags=${BENDER_PARITY_CFLAGS:-"-std=c99 -Isrc/include -Isrc/conf"}
+if [ "$#" -eq 0 ]; then
+    set -- ./build/bender
+fi
 root=$(mktemp -d "${TMPDIR:-/tmp}/bender-native-cc-parity-XXXXXXXX")
 trap 'rm -rf "$root"' EXIT HUP INT TERM
 
 printf '#include <bender.h>\n#ifdef BENDER_NATIVE_EXECUTORS\nparity_executors\n#endif\n#if defined(__clang__)\nparity_clang\n#elif defined(__GNUC__)\nparity_gnuc\n#endif\n#if defined(__aarch64__) && defined(BENDER_NANBOX_64)\nparity_strip_target\n#endif\n' > "$root/probe.c"
-"$cc" -E -P -Ibuild -Isrc/include "$root/probe.c" > "$root/probe.i"
+# shellcheck disable=SC2086 # cflags is a flag list
+"$cc" -E -P -Ibuild -Isrc/include $cflags "$root/probe.c" > "$root/probe.i"
 if ! grep -q parity_executors "$root/probe.i"; then
     echo "native-compiler-parity: skipped (runtime built without the native executor tier)"
     exit 0
@@ -87,7 +92,7 @@ compare runtime '\blanx[a-z]*_[A-Za-z0-9_]+' build/c/bender.c $cflags
 # The flags `bender --aot --native` compiles an image with (boot.ben).
 aotflags="-O3 -fwrapv -fno-math-errno -fno-trapping-math -ffp-contract=off -DBENDER_AOT_NATIVE_INIT -DBENDER_NATIVE_TELEMETRY=0 -Ibuild -Isrc/include"
 for fixture in native-loop-strip native-loop-strip-array native-loop-strip-snan; do
-    if ! BENDER_NO_PROFILE=1 XDG_CACHE_HOME="$root" ./build/bender --aot "test/fixtures/$fixture.ben" \
+    if ! BENDER_NO_PROFILE=1 XDG_CACHE_HOME="$root" "$@" --aot "test/fixtures/$fixture.ben" \
             --native --no-auto-pgo --no-jit -c -o "$root/$fixture" > "$root/$fixture.log" 2>&1; then
         echo "native-compiler-parity: $fixture: AOT C emission failed" >&2
         cat "$root/$fixture.log" >&2
