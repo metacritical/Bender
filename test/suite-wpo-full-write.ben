@@ -82,4 +82,19 @@
   (assert (string/find "uint64_t dirty[2] =" unselected))
   (os/setenv (last flags) "true")
   (assert (= unselected (emit (body code)))))
+
+# Standalone admission needs a complete overwrite. An otherwise legal
+# suffix fill must stay boxed. AI-authored by OpenAI GPT-6.3 Astra.
+(def policy "BENDER_WPO_I32_WRITERS")
+(def prior (os/getenv policy))
+(defer (do (os/setenv policy prior) (eachp [i k] flags (os/setenv k (saved i))))
+  (each k flags (os/setenv k nil))
+  (os/setenv policy "1")
+  (assert (string/find marker (emit (body code))))
+  (def partial (array/slice code))
+  (put partial 1 '(ldi 3 1))
+  (assert (not (string/find marker (emit (body partial)))))
+  (assert (not (string/find "int32_t cells[128]" (emit (body partial)))))
+  (os/setenv policy "0")
+  (assert (not (string/find marker (emit (body code))))))
 (end-suite)

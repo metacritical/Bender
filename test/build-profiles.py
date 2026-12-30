@@ -93,6 +93,29 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
         env['BENDER_NATIVE_FORCE_DEOPT'] = '1'
         assert run(work / name) == reference
         del env['BENDER_NATIVE_FORCE_DEOPT']
+    # Compare every visible array element after successful writes, late
+    # refusal and forced VM recovery. AI-authored by OpenAI GPT-6.3 Astra.
+    writer = ROOT / 'test/fixtures/wpo-i32-full-write.ben'
+    for name, flags, switch, enabled in [
+            ('fill', ['--production'], None, True),
+            ('fill-off', ['--production'], '0', False),
+            ('fill-wpo', ['--wpo'], None, False),
+            ('fill-disabled', ['--production', '--no-wpo'], '1', False)]:
+        if switch is not None:
+            env['BENDER_WPO_I32_WRITERS'] = switch
+        run(CLI, 'build', writer, *flags, '--no-pgo', '--no-jit', '-o', name)
+        env.pop('BENDER_WPO_I32_WRITERS', None)
+        code = (work / (name + '-native/native.c')).read_text()
+        for marker in ('i32 full overwrite', 'nonallocating i32 entry', 'exact i32 FP status'):
+            assert ('/* WPO ' + marker + ' */' in code) == enabled, (name, marker)
+        if enabled:
+            for case in ('zero', 'one', '128', '129', 'alias', 'late-invalid', 'post-loop-overflow',
+                         'gc', 'signed-bounds', 'suffix', 'reverse', 'upper-oob'):
+                oracle = run(CLI, '--no-jit', writer, case)
+                assert oracle and run(work / name, case) == oracle, case
+                env['BENDER_NATIVE_FORCE_DEOPT'] = '1'
+                assert run(work / name, case) == oracle, case
+                del env['BENDER_NATIVE_FORCE_DEOPT']
     if platform.machine().lower() in ('arm64', 'aarch64'):
         # Exercise Stage 1's public profile without setting internal pass flags.
         tak = ROOT / 'bench/stalin/ports/tak-family.ben'

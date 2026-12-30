@@ -359,6 +359,8 @@
   (assert (= arc 0) (string "shifted checksum build failed: " aerr))
   (assert (not (string/find "nxir_exec_" (slurp (string alt "-native/native.c"))))
           "shifted checksum bypasses the fixed integer executor")
+  (assert (string/find "/* WPO i32 full overwrite */" (slurp (string alt "-native/native.c")))
+          "the independent array helper still uses its own decoded instructions")
   (each cmd [[bender-exe "--no-jit" shifted "7"] [alt "7"]]
     (def [rc result err] (run-capture cmd))
     (assert (and (= rc 0) (= result "235\nPfannkuchen(7) = 16\n"))

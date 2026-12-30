@@ -161,8 +161,9 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
   # cancellation. Omit only the rollback snapshot for a status-preserving
   # transaction. AI-authored by OpenAI GPT-6.3 Astra.
   (def immediate (immediate-writer? site))
-  (def exact (if immediate (= "1" (os/getenv "BENDER_WPO_I32_EXACT"))))
-  (def entry (if immediate (= "1" (os/getenv "BENDER_WPO_I32_ENTRY"))))
+  (def default (if (site :overwrite) "1" "0"))
+  (def exact (if immediate (= "1" (os/getenv "BENDER_WPO_I32_EXACT" default))))
+  (def entry (if immediate (= "1" (os/getenv "BENDER_WPO_I32_ENTRY" default))))
   (def save-fp (and (not exact) (or transactional (site :arithmetic))))
   (if (site :array-sites)
     (out "  /* WPO shared array storage */")
@@ -241,6 +242,20 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
   (when writable (out "#endif"))
   (out "  NX_BOUNDARY(" (string pc) "); }")
   true)
+
+(defn full-writer [d]
+  # Only an initial complete fill makes every old element dead. Exclude
+  # partial writers and binary64 plans from this policy, including on a
+  # failed width proof. AI-authored by OpenAI GPT-6.3 Astra.
+  (when (and (<= (length (d :bytecode)) 48)
+             (some |(= 'put ($ 0)) (d :bytecode))
+             (= "1" (os/getenv "BENDER_WPO_I32_FULL_WRITE" "1"))
+             (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_I32" "1")))
+    (def backend (require cfg-file))
+    (when-let [plan ((module/value backend 'full-writer) d)]
+      (def lower (module/value backend 'emit))
+      {:d d :length-plan plan :boxed boxed :prelude prelude
+       :emit (fn [out name p] (lower out name p math-ops))})))
 
 (defn candidate [d]
   (if-let [plan (verify d)]

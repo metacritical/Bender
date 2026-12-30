@@ -70,8 +70,10 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
   (def sites @{})
   (def used @{})
   (def lengths @{})
-  (def candidate (when (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH"))
-                   (module/value (require length-file) 'candidate)))
+  (def candidate
+    (cond
+      (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH")) (module/value (require length-file) 'candidate)
+      (= "1" (os/getenv "BENDER_WPO_I32_WRITERS")) (module/value (require length-file) 'full-writer)))
   (def shared (when (= "1" (os/getenv "BENDER_WPO_GLOBAL_ARRAYS"))
                 (module/value (require length-file) 'shared-candidate)))
   (var length-prelude nil)
@@ -105,7 +107,7 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
                                 (assoc common :length-call (body :boxed) :guards (mixed :guards)
                                        :arithmetic (mixed :arithmetic) :cfg (mixed :cfg) :loop (mixed :loop)
                                          :write-arg (mixed :write-arg) :integer (mixed :integer)
-                                         :fp-status (mixed :fp-status)
+                                         :fp-status (mixed :fp-status) :overwrite (mixed :overwrite)
                                         :write-args (mixed :write-args) :math (mixed :math)
                                          :pool (mixed :pool) :array-sites (mixed :array-sites) :dense (mixed :dense)
                                          :captures (mixed :captures)

@@ -258,6 +258,23 @@ also uses that path. `BENDER_WPO_TABLE_HIT=0` disables this optimization.
 `BENDER_WPO_TABLE_REUSE` controls a separate experiment and stays off by
 default. The two switches do not remove string allocations.
 
+Production also requests `BENDER_WPO_I32_WRITERS`. This uses the
+[signed storage analysis](../tools/wpo/slot-storage-i32.ben) and
+[complete overwrite check](../tools/native-unboxed-full-write.ben)
+on a helper's bytecode. The loop must start at zero, advance by one,
+write the matching index on every iteration and run to the destination's
+length. The compiler emits the helper's own arithmetic, branches and
+array accesses. The caller can compute any checksum or other result.
+
+The helper stages at most 128 elements and allows at most 128 taken
+backedges across its loops. The input and destination storage must be
+disjoint. A fractional value, negative zero, out-of-bounds access, signed
+overflow or insufficient poll budget discards the staged writes and leaves
+the original call to execute. The helper publishes its numeric elements
+only after reserving all required polls. A partial fill stays outside this
+policy. To disable it, set `BENDER_WPO_I32_WRITERS=0` at build time.
+The separate fixed permutation template remains opt-in.
+
 For `(get @[x y] i)`, a checked entry argument can select a field from
 fixed C storage. The current dynamic-read path handles one to four
 elements. It can borrow boxed array elements from a rooted frame during
