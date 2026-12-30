@@ -106,6 +106,15 @@ separately from eight balanced timing blocks. It compares ordinary WPO,
 shared arrays with exact math, the same flags plus multiple writers, and C.
 The result-region experiment stays off in that comparison.
 
+On the same clean macOS ARM64 build, use the following independent
+comparison for Fannkuch. Both experimental arms use shared signed array
+storage. Only the last Bender arm enables caller result regions.
+
+```sh
+make NATIVE_EXECUTORS=1 bench-wpo-array-write ARGS="--regions --out ../result-fannkuch"
+python3 -B bench/wpo_array_write.py --regions --verify ../result-fannkuch --csv ../result-fannkuch.csv
+```
+
 At `06cf5ee06` the early compiler refused both Fannkuch functions at
 `:call`. A later pass recovered the loop from bytecode. The AI-authored
 capture change now records two-argument `get` and `in` and three-argument

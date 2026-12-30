@@ -77,8 +77,10 @@ class EvidenceTest(unittest.TestCase):
                 if arm in ("on-probe", "i32-probe"):
                     hits = math.factorial(n) - int(self.shared and n == 10)
                     stderr += f"wpo-unboxed write={hits}\nwpo-unboxed length={hits}\n".encode()
-                    if arm == "i32-probe":
+                    if arm == "i32-probe" or self.shared == bench.REGIONS:
                         stderr += f"wpo-unboxed i32={hits}\n".encode()
+                    if arm == "i32-probe" and self.shared == bench.REGIONS:
+                        stderr += f"wpo-unboxed result={hits} recovered=0\n".encode()
             elif self.i32:
                 for _ in range({"off": 2, "on": 0, "i32": 1, "c": 0}[arm]):
                     next(self.ticks)
@@ -90,7 +92,9 @@ class EvidenceTest(unittest.TestCase):
         active = arm in ("on", "i32")
         self.assertEqual(env.get(bench.SWITCH), "1" if active and not self.shared else None)
         self.assertEqual(env.get(bench.SHARED_SWITCH), "1" if active and self.shared else None)
-        self.assertEqual(env.get(bench.I32_SWITCH), "1" if arm == "i32" else None)
+        signed = arm == "i32" or (self.shared == bench.REGIONS and arm == "on")
+        self.assertEqual(env.get(bench.I32_SWITCH), "1" if signed else None)
+        self.assertEqual(env.get(bench.REGION_SWITCH), "1" if self.shared == bench.REGIONS and arm == "i32" else None)
         if arm.endswith("-probe"):
             self.assertEqual(argv[0], CC)
             self.assertIn(str(ORIGINAL_OUT / f"{mode}.c"), argv)
@@ -120,8 +124,10 @@ class EvidenceTest(unittest.TestCase):
                 if self.shared:
                     raw += bench.SHARED_MARKER + b"\n"
                 raw += bench.MARKER + b"\n"
-                if mode == "i32":
+                if signed:
                     raw += bench.I32_MARKER + b"\n"
+                if self.shared == bench.REGIONS and mode == "i32":
+                    raw += bench.REGION_MARKER + b"\nNX_RESULT_ENTER();\n"
                 raw += b"if (nx_wpo_unboxed_1(x)) {}\nNX_BOUNDARY(1);\n}\n"
             (cwd / native).write_bytes(raw)
         (cwd / arm).write_bytes(f"image: {mode if arm == 'off-probe' else arm}".encode())
@@ -131,7 +137,8 @@ class EvidenceTest(unittest.TestCase):
         self.i32 = i32
         self.shared = shared
         self.ticks = count(step=1_000_000)
-        with (patch.dict(os.environ, {**dict.fromkeys(bench.PREREQUISITES, "1"),
+        with (patch.object(os, "getloadavg", return_value=(1, 2, 3), create=True),
+              patch.dict(os.environ, {**dict.fromkeys(bench.PREREQUISITES, "1"),
                                       "CC": "cc", bench.SWITCH: "1", bench.I32_SWITCH: "1",
                                       bench.SHARED_SWITCH: "1",
                                       "BENDER_NATIVE_LOOP_STRIP": "0", "BENDER_WPO_ARRAY_TRANSFER": "1",
@@ -372,6 +379,25 @@ class EvidenceTest(unittest.TestCase):
                 self.rewrite(name, saved)
         self.rewrite("block-1-i32-7.err", b"wpo-unboxed i32=5040\n")
         self.reject("unexpected timed stderr")
+
+    def test_result_region_signed_control_and_recovery_evidence(self):
+        self.produce(i32=True, shared=bench.REGIONS)
+        with redirect_stdout(io.StringIO()):
+            bench.main(["--regions", "--verify", str(self.out), "--csv", str(self.destination)])
+        with self.destination.open(newline="", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(len(rows), 64)
+        self.assertEqual({r["arm"] for r in rows}, {"wpo", "wpo+shared+i32", "wpo+shared+i32+regions", "c"})
+        self.assertEqual({r["result_entries"] for r in rows if r["arm"].endswith("+regions")}, {"5040", "3628799"})
+        self.assertEqual(self.report["wins"]["10"]["regions_vs_signed"], 0)
+        name = "check-i32-probe-7.err"
+        raw = (self.out / name).read_bytes()
+        for bad in (raw.replace(b"result=5040", b"result=5039"), raw.replace(b"recovered=0", b"recovered=5041")):
+            self.rewrite(name, bad)
+            self.reject("entries must match")
+        self.rewrite(name, raw)
+        self.report["loads"].pop()
+        self.reject("invalid one-minute loads")
 
     def test_i32_receipts_and_summary_must_match_retained_evidence(self):
         self.produce(i32=True)
