@@ -1,4 +1,4 @@
-# AI-authored representation selection for bounded array LEN bodies.
+# AI-authored representation selection for bounded array LEN and overwrite bodies.
 (import ../native-tvec-decode :as decode)
 (import ./cfg)
 (import ./ssa)
@@ -8,8 +8,8 @@
   '{add true addim true addd true sub true subim true subd true
     mul true mulim true muld true div true divim true divd true})
 (def- other-ops '{len true ldi true movn true movf true jmp true jmpif true jmpno true ret true})
-(def- comparisons '{lt true ltim true gt true gtim true})
-(def- array-reads '{in true get true})
+(def- comparisons '{lt :both ltim :both gt :both gtim :both eqim :write neqim :write})
+(def- array-ops '{in :both get :both call1 :write calli :write put :write})
 
 (defn- plain-indexed? [value]
   (and (not (abstract? value)) (indexed? value)))
@@ -183,7 +183,7 @@
     (visit i (items i))
     (++ i)))
 
-(defn- check-loop-graph [graph]
+(defn- check-loop-graph [graph writable]
   (decode/check (all identity (graph :reachable)) :storage-unreachable)
   (var lengths 0)
   (var has-return false)
@@ -192,8 +192,9 @@
     (graph :rows)
     (fn [pc row]
       (def op (row :op))
+      (def mode (get comparisons op (array-ops op)))
       (def allowed (cond (other-ops op) true (arithmetic-ops op) true
-                         (comparisons op) true (array-reads op)))
+                         (= :write mode) writable mode))
       (def successors (row :successors))
       (unless allowed (error {:reason :storage-opcode :pc pc :op op}))
       (decode/check (= (= op 'ret) (empty? successors)) :storage-exit)
@@ -210,7 +211,9 @@
 
 (defn- loop-operand-kind [op index]
   (cond
-    (array-reads op) (if (= index 0) :array :number)
+    # IN/GET/CALL1 use (receiver, key), CALLI only (receiver), and
+    # PUT uses (receiver, key, value), in that order in the CFG.
+    (array-ops op) (if (= index 0) :array :number)
     (comparisons op) :number
     (operand-kind op)))
 
@@ -293,13 +296,13 @@
   (def actual (fact :type))
   (if (= kind :truth) (if (= actual :any) true (= actual :boolean)) (= kind actual)))
 
-(defn- check-loop-types [d graph flow guards storage]
+(defn- check-loop-types [d graph flow guards storage writable]
   (def rows (graph :rows))
   (def records (flow :values))
-  (def has-reads (some (fn [row] (array-reads (row :op))) rows))
   (def solved
-    (if has-reads
-      (typing/infer-guarded-reads d graph flow guards)
+    (cond
+      writable (typing/infer-guarded-array-calls d graph flow guards)
+      (some (fn [row] (array-ops (row :op))) rows) (typing/infer-guarded-reads d graph flow guards)
       (typing/infer-guarded d graph flow guards)))
   (decode/check (= guards (solved :entry-types)) :storage-type-coverage)
   (decode/check (all identity (solved :executable)) :storage-type-coverage)
@@ -320,17 +323,40 @@
             (decode/check (loop-type? kind (typing/operand solved pc (read :value)))
                           :storage-operand-kind)))))))
 
-(defn- prove-loop [d]
+(defn- write-argument [graph flow arity]
+  (def records (flow :values))
+  (var write-arg nil)
+  (visit-indexed
+    (graph :rows)
+    (fn [pc row]
+      (when (= 'put (row :op))
+        (def receiver (records (get-in flow [:uses pc 0 :value])))
+        (def slot (receiver :slot))
+        (decode/check (= :entry (receiver :kind)) :storage-write-receiver)
+        (decode/check (< slot arity) :storage-write-receiver)
+        (decode/check (if (nil? write-arg) true (= write-arg slot)) :storage-write-receiver)
+        (set write-arg slot))))
+  (decode/check (not (nil? write-arg)) :storage-missing-write)
+  # The runtime can use the entry receiver throughout, even after the last PUT.
+  (decode/check (not (some (fn [record]
+                            (if (= write-arg (record :slot)) (not= :entry (record :kind))))
+                          records))
+                :storage-write-reassigned)
+  write-arg)
+
+(defn- prove-loop [d &opt writable]
   (check-shape d)
   (def graph (cfg/build d))
-  (def lengths (check-loop-graph graph))
+  (def lengths (check-loop-graph graph writable))
   (def flow (ssa/analyze graph))
   (def arity (d :arity))
+  (def write-arg (when writable (write-argument graph flow arity)))
   (def storage (select-loop-storage graph flow arity))
   (def guards (entry-guards storage arity))
-  (check-loop-types d graph flow guards storage)
-  {:guards guards :storage storage :rows (graph :rows) :flow flow
-   :count lengths :arithmetic true})
+  (check-loop-types d graph flow guards storage writable)
+  (def selected {:guards guards :storage storage :rows (graph :rows) :flow flow
+                 :count lengths :arithmetic true})
+  (if writable (assoc selected :write-arg write-arg) selected))
 
 (defn plan-loop
   `Select representations for a bounded cyclic array LEN body, or return nil.
@@ -339,6 +365,17 @@
   exact index, array bounds and a finite numeric element before committing it.`
   [d]
   (try-proof prove-loop d))
+
+(defn plan-write
+  `Select representations for a bounded cyclic array LEN body with PUTs, or return nil.
+  Like plan-loop, with :write-arg naming the unassigned entry slot used directly
+  by every PUT. All array accesses need exact in-bounds indices; IN, GET,
+  CALL1 and CALLI need ordinary array receivers and finite numeric elements.
+  CALLI uses the unsigned immediate key. The caller must preserve alias
+  visibility and VM checkpoints. PUT keys also obey the VM's index ceiling;
+  overwrites must be isolated until success or recoverable without replay.`
+  [d]
+  (try-proof (fn [body] (prove-loop body true)) d))
 
 (defn explain-loop
   `Describe storage eligibility for a validated LEN loop, independently of
