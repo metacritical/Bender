@@ -2,6 +2,8 @@
  * including through immutable containers. AI-authored by OpenAI GPT-6.2 Sol Fast. */
 #include <bender.h>
 #include <assert.h>
+#include <fenv.h>
+#include <math.h>
 #include <stdio.h>
 
 static int calls;
@@ -42,11 +44,76 @@ static Bender expect_two_compares(BenderTable *env, const char *source, int32_t 
     return result;
 }
 
+static Bender switch_to_nearest(int32_t argc, Bender *argv) {
+    (void)argv;
+    assert(argc == 0);
+    assert(fegetround() == FE_DOWNWARD);
+    assert(!fesetround(FE_TONEAREST));
+    return bender_wrap_nil();
+}
+
+/* Repeating arithmetic after a callback must use its new rounding mode.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static void test_arithmetic_rounding(BenderTable *env) {
+    static const struct {
+        const char *op;
+        int rhs;
+        int operand;
+        double expected[2];
+    } cases[] = {
+        {"add", -1, 2, {-0.0, 0.0}},
+        {"addim", -1, -1, {-0.0, 0.0}},
+        {"sub", 1, 2, {-0.0, 0.0}},
+        {"subim", 1, 1, {-0.0, 0.0}},
+        {"div", 10, 2, {0x1.9999999999999p-4, 0x1.999999999999ap-4}},
+        {"divim", 10, 10, {0x1.9999999999999p-4, 0x1.999999999999ap-4}},
+        {"mod", 1, 2, {-0.0, 0.0}},
+    };
+    fenv_t saved;
+    assert(!fegetenv(&saved));
+    assert(!fesetround(FE_TONEAREST));
+    Bender callback = bender_wrap_cfunction(switch_to_nearest);
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        for (int optimized = 0; optimized < 2; optimized++) {
+            char source[256];
+            snprintf(source, sizeof(source),
+                     "(asm {:arity 1 :bytecode '[(ldi 1 1) (ldi 2 %d) (%s 3 1 %d) "
+                     "(call 5 0) (%s 4 1 %d) (push2 3 4) (mkbtp 5) (ret 5)]}%s)",
+                     cases[i].rhs, cases[i].op, cases[i].operand,
+                     cases[i].op, cases[i].operand, optimized ? " :o" : "");
+            Bender function = evaluate(env, source);
+            assert(bender_checktype(function, BENDER_FUNCTION));
+            assert(!fesetround(FE_DOWNWARD));
+            Bender result;
+            assert(bender_pcall(bender_unwrap_function(function), 1, &callback, &result, NULL) == BENDER_SIGNAL_OK);
+            assert(bender_checktype(result, BENDER_TUPLE));
+            BenderTuple pair = bender_unwrap_tuple(result);
+            assert(bender_tuple_length(pair) == 2);
+            for (int j = 0; j < 2; j++) {
+                assert(bender_checktype(pair[j], BENDER_NUMBER));
+                double actual = bender_unwrap_number(pair[j]);
+                double expected = cases[i].expected[j];
+                if (actual != expected || !!signbit(actual) != !!signbit(expected)) {
+                    fprintf(stderr, "%s: result %d expected %a, got %a\n", source, j, expected, actual);
+                    assert(0);
+                }
+            }
+        }
+    }
+    assert(!fesetenv(&saved));
+
+    /* Both exact adds can still be replaced with an integer load. */
+    assert(bender_unwrap_boolean(evaluate(env,
+        "(deep= (disasm (asm '{:bytecode [(ldi 0 2) (ldi 1 3) (add 2 0 1)"
+        " (addim 3 2 4) (ret 3)]} :o) :bytecode) '@[(ldi 0 9) (ret 0)])")));
+}
+
 int main(void) {
     assert(!bender_init());
     BenderTable *env = bender_core_env(NULL);
     Bender keep = bender_wrap_table(env);
     bender_gcroot(keep);
+    test_arithmetic_rounding(env);
     Bender args[2];
     args[0] = bender_wrap_abstract(bender_abstract(&probe_type, 1));
     bender_def(env, "probe-left", args[0], NULL);

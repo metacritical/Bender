@@ -304,6 +304,22 @@ static VN vn_const_prop(VNContext *ctx, uint32_t opcode, int32_t Bv, int32_t Cv)
     return zero;
 }
 
+/* Keep unfolded floating-point operations distinct, even with constant
+ * operands: calls can change rounding and observe or clear exception flags.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static int vn_fp_arithmetic(uint32_t opcode) {
+    switch (opcode) {
+        case JOP_ADD: case JOP_ADD_IMMEDIATE:
+        case JOP_SUBTRACT: case JOP_SUBTRACT_IMMEDIATE:
+        case JOP_MULTIPLY: case JOP_MULTIPLY_IMMEDIATE:
+        case JOP_DIVIDE: case JOP_DIVIDE_IMMEDIATE:
+        case JOP_DIVIDE_FLOOR: case JOP_MODULO: case JOP_REMAINDER:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
 /* Local value numbering routine - reduce number of loads, moves, and redundant computations.  */
 /* TODO - slot maps for removed symbols can be removed */
 void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *blocks, int32_t n_blocks) {
@@ -518,7 +534,8 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                     /* Arithmetic can dispatch on either operand. Comparison can
                      * dispatch only if both operands can reach an abstract value.
                      * AI-authored by OpenAI GPT-6.2 Sol Fast. */
-                    if (((Bv > -4 || Cv > -4) && bender_bytecode_overloadable(opcode)) ||
+                    if (vn_fp_arithmetic(opcode) ||
+                            ((Bv > -4 || Cv > -4) && bender_bytecode_overloadable(opcode)) ||
                             (Bv > -4 && Cv > -4 && bender_bytecode_comparison(opcode) == BYTECODE_COMPARE_SLOTS &&
                              !bender_bytecode_comparison_has_pure_operand(def, block.start, pc))) {
                         B = vn_find_reg(&ctx, Bv, B);
@@ -599,7 +616,7 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                             continue;
                         }
                     }
-                    if (Bv > -4 && bender_bytecode_overloadable(opcode)) {
+                    if (vn_fp_arithmetic(opcode) || (Bv > -4 && bender_bytecode_overloadable(opcode))) {
                         B = vn_find_reg(&ctx, Bv, B);
                         code[pc] = recon_abc(opcode, A, B, C);
                         ctx.value_numbers[A] = nextv++;
