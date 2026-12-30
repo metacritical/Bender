@@ -2,6 +2,7 @@
 # the runtime's final live pointer guard. AI-authored by OpenAI GPT-6.3 Astra.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/shared-array-storage :as shared)
+(import ../tools/wpo/early-call-dispatch :as dispatch)
 (start-suite)
 
 (defn capture [form]
@@ -43,11 +44,40 @@
   (assert (= (inc i) (first (values (get-in plan [:math :calls])))))
   (assert (= (inc i) (first (values (get-in plan [:math :loads])))))
   (assert (= [:array :number] (plan :guards)))
+  # Follow the callee through local SSA copies, but pass the live read
+  # to the ordinary call on rejection. AI-authored by OpenAI GPT-6.3 Astra.
+  (def [aliased executable] (capture ~(fn [a i] (def f ,name) (+ (f (in a i)) 1))))
+  (def via (shared/select aliased executable false))
+  (assert via (describe (shared/explain aliased executable false)))
+  (def decisions (via :math-dispatch))
+  (assert (= 1 (length decisions)))
+  (def site (first (keys decisions)))
+  (def edge (decisions site))
+  (def rows (aliased :values))
+  (def row (rows (site 1)))
+  (assert (= :guarded-math (edge :kind)))
+  (assert (= :exact-cfunction (edge :guard)))
+  (assert (= (inc i) (edge :intrinsic)))
+  (assert (= :number (edge :result)))
+  (assert (= :const ((rows (edge :origin)) :op)))
+  (assert (= :read ((rows (first (edge :inputs))) :op)))
+  (assert (= (edge :argument) (last (row :args))))
+  (assert (= (edge :fallback) (dispatch/choose site row nil {} {})))
+  (assert (has-value? (edge :effects) :unknown))
+  (os/setenv math-flag "0")
+  (assert (nil? (shared/select aliased executable false)))
+  (os/setenv math-flag "1")
+  (assert (= decisions ((shared/select aliased executable false) :math-dispatch)))
   (each bad [print math/sin (if (zero? i) math/abs math/sqrt) 5]
+    (assert (nil? (shared/select aliased (assoc executable :constants [bad]) false)))
     (assert (nil? (shared/select graph (assoc d :constants [bad]) true)))))
 
 (def [opaque unknown] (capture '(fn [a i] (+ (math/sin (in a i)) 1))))
 (assert (nil? (shared/select opaque unknown false)))
+(def [rebound changed] (capture '(fn [a i] (var f math/sqrt) (set f math/sin) (f (in a i)))))
+(assert (nil? (shared/select rebound changed false)))
+(def [joined branch] (capture '(fn [a i] (def f (if i math/sqrt math/abs)) (f (in a i)))))
+(assert (nil? (shared/select joined branch false)))
 (def [single simple] (capture '(fn [a i] (+ (math/sqrt (in a i)) 1))))
 # The loaded function is also used as the numeric result. A mere count
 # of indexed and math calls cannot establish an admissible signature.

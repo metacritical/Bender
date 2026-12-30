@@ -3,6 +3,7 @@
 # independently admitted bytecode. No semantic PC is used as a VM address.
 # AI-authored by OpenAI GPT-6.3 Astra.
 (import ./early-global-arrays :as arrays)
+(import ./early-call-dispatch :as dispatch)
 (import ./slot-storage :as storage)
 (import ./slot-storage-i32 :as integer)
 (def- math-file (string (module/expand-path "array-math.ben" ":cur:/:all:")))
@@ -59,7 +60,14 @@
   (need (not (empty? (demands :guards))) :array-no-guards)
   (def rows (graph :values))
   (def counts @{})
-  (def exact (if (enabled "BENDER_WPO_ARRAY_MATH") (module/value (require math-file) 'operation)))
+  (var remaining 32768)
+  (defn spend [n]
+    (-= remaining n)
+    (need (>= remaining 0) :array-origin-budget))
+  (def exact
+    (if (enabled "BENDER_WPO_ARRAY_MATH")
+      (dispatch/guarded-math graph (module/value (require math-file) 'operation) spend)
+      {}))
   (def multi (enabled "BENDER_WPO_ARRAY_MULTI"))
   (var has-math false)
   (var writes false)
@@ -82,12 +90,10 @@
             (when (= :put (site :intrinsic)) (set writes true))
             [(site :intrinsic) index])
           (do
-            (def callee (rows (first (row :args))))
-            (def code (when (and exact (= 2 (length (row :args))) (= :const (callee :op)))
-                        (exact (callee :literal))))
-            (need code {:reason :array-unknown-call :value (row :id)})
+            (def decision (exact [root (row :id)]))
+            (need decision {:reason :array-unknown-call :value (row :id)})
             (set has-math true)
-            [:math code])))
+            [:math (decision :intrinsic)])))
       (put counts key (inc (get counts key 0)))))
   (def result-arg (demands :result-arg))
   (def capture-count (when (and (pos? captures) (enabled "BENDER_WPO_ARRAY_CAPTURES")) captures))
@@ -97,10 +103,6 @@
   (need (= arity (length (plan :guards))) :array-arity)
   (eachp [i guard] (plan :guards)
     (need (= (= :array guard) (true? (get-in demands [:guards [root i]]))) :array-abi))
-  (var remaining 32768)
-  (defn spend [n]
-    (-= remaining n)
-    (need (>= remaining 0) :array-origin-budget))
   (def sites @{})
   (def destinations @[])
   (eachp [pc row] (plan :rows)
@@ -130,6 +132,7 @@
   (if (and several (plan :integer))
     (prove graph d false)
     (let [base (assoc plan :cfg true :array-sites (table/to-struct sites)
+                           :math-dispatch (if has-math exact)
                            :write-arg (first destinations) :write-args (if several (tuple #@destinations)))]
       (or (when (enabled "BENDER_WPO_ARRAY_DENSE")
             (try ((module/value (require dense-file) 'select) base) ([_] nil)))

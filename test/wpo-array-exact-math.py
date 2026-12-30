@@ -106,11 +106,21 @@ def qualify(work):
         print(f"{label}: {len(cases)} cases matched VM; {len(COMMITS) if enabled else 0} committed",
               flush=True)
 
-    for label, math in (("math-off", "0"), ("math-on", "1")):
+    # Exercise a locally bound function through real LDC and CALL1 slots.
+    # Keep both versions under the same output and live replacement tests.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    alias = work / "aliased.ben"
+    original = FIXTURE.read_text()
+    call = "(put dst 1 (math/sqrt (in src 0)))"
+    if original.count(call) != 1:
+        raise RuntimeError("expected one direct square root to bind")
+    alias.write_text(original.replace(call, "(def root math/sqrt)\n  (put dst 1 (root (in src 0)))"))
+    for label, math, fixture in (("math-off", "0", FIXTURE), ("math-on", "1", FIXTURE),
+                                 ("alias-off", "0", alias), ("alias-on", "1", alias)):
         enabled = math == "1"
         image = work / label
         generated = work / f"{label}-native"
-        run(cli, "--aot", FIXTURE, "--native", "--no-auto-pgo", "--no-jit", "-c", "-o", image,
+        run(cli, "--aot", fixture, "--native", "--no-auto-pgo", "--no-jit", "-c", "-o", image,
             BENDER_WPO_PGO="1", BENDER_WPO_UNBOXED="1", BENDER_WPO_UNBOXED_LENGTH_I32="1",
             BENDER_WPO_GLOBAL_ARRAYS="1", BENDER_WPO_ARRAY_MATH=math, BENDER_WPO_ARRAY_MULTI="1")
         names = evidence(generated, enabled)
@@ -120,12 +130,12 @@ def qualify(work):
         check(image, label, enabled)
         if enabled:
             check(image, "forced-deopt", False, BENDER_NATIVE_FORCE_DEOPT="1")
-            direct = work / "direct"
+            direct = work / (label + "-direct")
             run(*cc, *cflags, "-std=c99", "-UNDEBUG", "-I", generated, "-I", source / "core",
                 f"-DEXACT_CALLER_CODE=nx_{names[CALLER]}_code",
                 f"-DEXACT_LEAF_CODE=nx_{names[LEAF]}_code",
                 ROOT / "test/c/wpo-array-exact-math.c", build / "libbender.a", *libs, "-o", direct)
-            result = run(direct, f"(do\n{FIXTURE.read_text()}\n[{CALLER} {LEAF}])")
+            result = run(direct, f"(do\n{fixture.read_text()}\n[{CALLER} {LEAF}])")
             print(result.stdout.decode(), end="", flush=True)
 
 
