@@ -54,6 +54,58 @@ callee agree on a different format for particular arguments or results.
 | Escape analysis and scalar replacement | Lifetime proofs can replace local pairs and selected small arrays with individual fields. | The [joined-pair control](../benchmarks.md#length-after-a-branch) recorded 600,000 private-stack hits. Shared objects with observable identity or unknown writes still require materialization. |
 | Machine code and recovery | ARM64 and SysV x86-64 use linear scan for supported scalar regions. Portable C can publish a complete frame at selected loop exits. | A physical managed call also needs a description of every live GC reference and an exact place to resume after each committed effect. Scalar loop recovery alone cannot supply that. |
 
+### Call selection in the 14 application entries
+
+The AI-authored `early-call-dispatch` pass separates a known function's
+identity from eligibility for private arguments and results. The global
+cut prices transfers from that decision. The signed and predicate passes
+only connect private edges, and private lowering checks each decision
+against the current row. A full plan must still agree with fresh input
+facts. A profile carrying only weights and an input basis has no dispatch
+decisions to reuse.
+
+At `200067fba` the AI-run census verified 61 of 88 bodies (4,505 rows).
+The additional bodies since `bcc0557f0` were FASTA `cumulative`, revcomp
+`make-complement-table`, K-nucleotide `main` and regex-redux
+`count-patterns`. The global plan kept 51 known lexical calls boxed
+because their targets had unknown effects. The other 438 calls had no
+proved lexical target or supported builtin proof. All 189 WPO suites
+passed; five standalone module imports produced the same next gensyms
+as the checkout before adding the dispatch pass.
+
+At `0cabc6236`, capturing binary `%`, `mod` and `div` as opaque calls
+also admitted FASTA `emit-repeat` and extended LRU `main`. The benchmark
+entries then had **63 verified bodies, 4,782 SSA rows and 522 calls**.
+All 63 entries were open and had unknown effects. Both storage policies
+chose the same 53 boxed lexical calls and 469 generic calls. Neither
+chose a private call. Of 300 arithmetic sites, 97 had numeric proofs.
+The ordinary plan kept all rows boxed. The loop experiment selected
+299 numeric rows including 48 arithmetic sites, nominated 156 separate
+guarded candidates and emitted 45 guarded spans. Neither emitted a
+complete machine frame in these applications. These are static counts.
+
+Of 25 compiler refusals, five each concerned calls, lexical bindings
+and special forms, four concerned destructuring, and two each concerned
+mutable captures, constructors and control conditions. The indexed
+operation analysis can still recognize individual receiver uses inside
+a body with an opaque interface.
+
+Run the following with Python 3 and a native executor build on macOS
+ARM64. Use a fresh directory per run and check the version before testing.
+
+```sh
+make clean
+make NATIVE_EXECUTORS=1 all
+build/bender -v
+make NATIVE_EXECUTORS=1 test-wpo-semantic-coverage ARGS="--out ../baseline"
+make NATIVE_EXECUTORS=1 test-wpo-semantic-coverage ARGS="--local-numbers --loop-numbers --aot-local-numbers --out ../panel"
+```
+
+The local archive `Benchmark-results/bender-dispatch-0cabc6236.zip`
+contains 348 byte-checked files including these two censuses and the
+[string-key work probe](../benchmarks.md#k-nucleotide-allocation-and-table-work).
+SHA-256: `d807ca30eca88423b4e20025b68c10eda28a39e5d9bb1658d2429b9b35fa8b0f`.
+
 ### Shared private calling convention
 
 The AI-authored `early-private-abi/project` pass takes one fresh storage

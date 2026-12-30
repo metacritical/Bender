@@ -46,6 +46,13 @@ constants added a `revcomp` body. The optional local plan still selected
 machine frame emitted. The [capability review](wpo-stage1-coverage.md)
 remains **6 implemented, 15 partial and 4 open**.
 
+The [call census](wpo-stage1-coverage.md#call-selection-in-the-14-application-entries)
+at `0cabc6236` brought coverage to 63 of 88 bodies. All 53 known
+lexical calls still had targets with unknown effects and used the boxed
+interface. The other 469 calls used generic dispatch. This makes a
+strong case for distinguishing what the compiler can prove about a
+normal result from what the callee may do before returning.
+
 [Separate probes](../benchmarks.md#guarded-arithmetic-inside-raw-loop-strips-at-2a0beccff)
 at the timed input sizes counted 87 million guarded
 operations in N-body `advance` and 51.2 million across spectral norm
@@ -88,9 +95,12 @@ the caller repeats checks, conversions and publication.
    770.30 ms for ordinary WPO. Require an independent caller loop and
    `advance` to show less work, exact recovery and lower elapsed time.
    Stop at an observable effect unless a precise continuation is available.
-3. **Measure allocation and dispatch in the original programs.** Count
-   substring bytes, table probes, GC work and retained objects before
-   changing string lifetimes. Keep the canonical K-nucleotide key type
+3. **Measure allocation and dispatch in the original programs.** The
+   [K-nucleotide probe](../benchmarks.md#k-nucleotide-allocation-and-table-work)
+   saved 13,717,516 table lookups. Both builds still requested 442 MB
+   across almost 14 million slices. Measure retention and preserve
+   observable collection timing before changing string lifetimes.
+   Keep the canonical K-nucleotide key type
    and built-in table. Report any alternative layout separately.
 4. **Apply the same proofs to all backends.** Keep type, representation
    and call selection separate. Share recovery descriptions and root
