@@ -73,7 +73,10 @@ BENDERC_PRIVATE BenderSlot benderc_if_ctlcond(BenderFopts opts, Bender condform,
         return target;
     }
     benderc_condjump_patch(c, j.thru, bender_v_count(c->buffer));
-    if (c->ssa_sink) benderc_ssa_if(c, &ssa, j.ssa_condition, j.ssa_false_jump);
+    if (c->ssa_sink) {
+        benderc_ssa_cond_target(c, j.thru, 1);
+        benderc_ssa_if_arms(c, &ssa, benderc_ssa_cond_target(c, j.away, 0));
+    }
 
     /* Condition left body */
     benderc_scope(&tempscope, c, 0, "if-true");
@@ -146,10 +149,9 @@ BENDERC_PRIVATE BenderSlot benderc_while_ctlcond(BenderFopts opts, int32_t argn,
         /* Infinite loop */
         infinite = 1;
     } else if (c->ssa_sink) {
-        if (bender_v_count(j.away) != 1 || bender_v_count(j.thru))
-            benderc_ssa_refuse(c, "control-condition");
-        else
-            benderc_ssa_while_test(c, &ssa, j.ssa_condition, j.ssa_false_jump);
+        benderc_ssa_cond_target(c, j.thru, 1);
+        int32_t exit = benderc_ssa_cond_target(c, j.away, 0);
+        benderc_ssa_while_arms(c, &ssa, j.ssa_compound ? ssa.header : j.ssa_test, exit);
     }
     benderc_condjump_patch(c, j.thru, bender_v_count(c->buffer));
 

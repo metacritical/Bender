@@ -15,10 +15,10 @@ static int32_t ssa_block(BenderSsaFunction *fn) {
     return id;
 }
 
-static int32_t ssa_split(BenderCompiler *c, BenderSsaFunction *fn, int32_t value, uint8_t false_jump) {
+static int ssa_branch(BenderCompiler *c, int32_t value, uint8_t false_jump) {
     if (!value) {
         benderc_ssa_refuse(c, "condition-value");
-        return -1;
+        return 0;
     }
     /* Normalize lowered nil tests to equality, with truthy/falsy successors. */
     if (false_jump == JOP_JUMP_IF_NIL || false_jump == JOP_JUMP_IF_NOT_NIL) {
@@ -27,12 +27,20 @@ static int32_t ssa_split(BenderCompiler *c, BenderSsaFunction *fn, int32_t value
             .op = SSA_EQ, .type = SSA_BOOLEAN, .operands.args = {value, nil}
         });
     }
-    if (!benderc_ssa_emit(c, (SsaValue){
-                .op = SSA_BRANCH, .type = SSA_BOTTOM, .operands.args = {value}
-            })) return -1;
+    return benderc_ssa_emit(c, (SsaValue){
+        .op = SSA_BRANCH, .type = SSA_BOTTOM, .operands.args = {value}
+    }) != 0;
+}
+
+static int ssa_jump_when_truthy(uint8_t op) {
+    return op == JOP_JUMP_IF || op == JOP_JUMP_IF_NIL;
+}
+
+static int32_t ssa_split(BenderCompiler *c, BenderSsaFunction *fn, int32_t value, uint8_t false_jump) {
+    if (!ssa_branch(c, value, false_jump)) return -1;
     int32_t left = ssa_block(fn);
     int32_t right = ssa_block(fn);
-    int invert = false_jump == JOP_JUMP_IF || false_jump == JOP_JUMP_IF_NIL;
+    int invert = ssa_jump_when_truthy(false_jump);
     fn->blocks[fn->current_block] = (SsaBlock){{invert ? right : left, invert ? left : right}, 2};
     fn->current_block = left;
     return right;
@@ -40,6 +48,61 @@ static int32_t ssa_split(BenderCompiler *c, BenderSsaFunction *fn, int32_t value
 
 static int ssa_jump(BenderCompiler *c) {
     return benderc_ssa_emit(c, (SsaValue){.op = SSA_JUMP, .type = SSA_BOTTOM}) != 0;
+}
+
+/* A pending condition edge identifies the branch block and its taken arm
+ * (zero means no edge). Resolve the same sets of edges as the bytecode
+ * emitter. A thru merge also connects the live fallthrough with a virtual
+ * jump. No condition values are materialized across these edges.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+BENDERC_PRIVATE int32_t benderc_ssa_cond_branch(BenderCompiler *c, BendercJumps *j, int32_t value, uint8_t op) {
+    if (!ssa_branch(c, value, op)) return 0;
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    int32_t block = fn->current_block;
+    int32_t fallthrough = ssa_block(fn);
+    int taken = !ssa_jump_when_truthy(op);
+    fn->blocks[block].count = 2;
+    fn->blocks[block].succ[!taken] = fallthrough;
+    fn->current_block = fallthrough;
+    j->ssa_test = block;
+    return 1 + 2 * block + taken;
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_cond_target(BenderCompiler *c, const BendercJump *list, int fallthrough) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal) return -1;
+    if (!bender_v_count(list)) {
+        if (fallthrough) return fn->current_block;
+        benderc_ssa_refuse(c, "control-condition");
+        return -1;
+    }
+    for (int32_t i = 0; i < bender_v_count(list); i++) {
+        if (!list[i].ssa_edge) {
+            benderc_ssa_refuse(c, "control-condition");
+            return -1;
+        }
+    }
+    int32_t target;
+    if (fallthrough && bender_v_last(fn->values).block != fn->current_block) {
+        target = fn->current_block;
+    } else {
+        if (fallthrough && !ssa_jump(c)) return -1;
+        target = ssa_block(fn);
+        if (fallthrough) {
+            fn->blocks[fn->current_block] = (SsaBlock){{target}, 1};
+            fn->current_block = target;
+        }
+    }
+    for (int32_t i = 0; i < bender_v_count(list); i++) {
+        int32_t edge = list[i].ssa_edge - 1;
+        fn->blocks[edge / 2].succ[edge % 2] = target;
+    }
+    return target;
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_cond_mutations(BenderCompiler *c) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    return fn ? fn->mutable_events : 0;
 }
 
 static int32_t ssa_join_phi(BenderCompiler *c, int32_t left, int32_t right,
@@ -55,8 +118,13 @@ static int32_t ssa_join_phi(BenderCompiler *c, int32_t left, int32_t right,
 BENDERC_PRIVATE void benderc_ssa_if(BenderCompiler *c, BenderSsaIf *flow, int32_t value, uint8_t false_jump) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal) return;
-    flow->right = ssa_split(c, fn, value, false_jump);
-    if (flow->right < 0) return;
+    benderc_ssa_if_arms(c, flow, ssa_split(c, fn, value, false_jump));
+}
+
+BENDERC_PRIVATE void benderc_ssa_if_arms(BenderCompiler *c, BenderSsaIf *flow, int32_t right) {
+    if (right < 0) return;
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    flow->right = right;
     flow->locals = bender_v_count(fn->locals);
     for (int32_t i = 0; i < flow->locals; i++) bender_v_push(flow->versions, fn->locals[i].version);
 }
@@ -124,27 +192,42 @@ BENDERC_PRIVATE BenderSsaWhile benderc_ssa_while(BenderCompiler *c) {
     return flow;
 }
 
-BENDERC_PRIVATE void benderc_ssa_while_test(BenderCompiler *c, BenderSsaWhile *flow,
-                                           int32_t value, uint8_t false_jump) {
+static int ssa_while_versions(BenderCompiler *c, const BenderSsaWhile *flow, int32_t test) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
-    if (!fn || fn->refusal) return;
-    /* One branching test block, with the same versions on its two outgoing
-     * edges. Tests that introduce, assign or branch over locals are refused. */
-    if (fn->current_block != flow->header || bender_v_count(fn->locals) != flow->locals) {
+    if (!fn || fn->refusal) return 0;
+    /* Both outcomes must see exactly the loop-header versions. A compound
+     * test also checks mutable events across all its short-circuit paths.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    if (test != flow->header || bender_v_count(fn->locals) != flow->locals) {
         benderc_ssa_refuse(c, "loop-condition");
-        return;
+        return 0;
     }
     for (int32_t i = 0; i < flow->locals; i++) {
         if (fn->locals[i].version != flow->first_phi + i) {
             benderc_ssa_refuse(c, "loop-condition");
-            return;
+            return 0;
         }
     }
-    int32_t exit = ssa_split(c, fn, value, false_jump);
-    if (exit < 0) return;
+    return 1;
+}
+
+static void ssa_while_body(BenderSsaFunction *fn, BenderSsaWhile *flow, int32_t exit) {
     flow->index = bender_v_count(fn->loops);
     SsaLoop loop = {flow->preheader, flow->header, fn->current_block, -1, exit};
     bender_v_push(fn->loops, loop);
+}
+
+BENDERC_PRIVATE void benderc_ssa_while_test(BenderCompiler *c, BenderSsaWhile *flow,
+                                           int32_t value, uint8_t false_jump) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || !ssa_while_versions(c, flow, fn->current_block)) return;
+    int32_t exit = ssa_split(c, fn, value, false_jump);
+    if (exit >= 0) ssa_while_body(fn, flow, exit);
+}
+
+BENDERC_PRIVATE void benderc_ssa_while_arms(BenderCompiler *c, BenderSsaWhile *flow, int32_t test, int32_t exit) {
+    if (exit >= 0 && ssa_while_versions(c, flow, test))
+        ssa_while_body(benderc_ssa_current(c), flow, exit);
 }
 
 BENDERC_PRIVATE void benderc_ssa_while_end(BenderCompiler *c, const BenderSsaWhile *flow) {

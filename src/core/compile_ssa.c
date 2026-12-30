@@ -141,6 +141,17 @@ BENDERC_PRIVATE int32_t benderc_ssa_constant(BenderCompiler *c, Bender x, const 
         case BENDER_SYMBOL: type = SSA_SYMBOL; break;
         case BENDER_FUNCTION: type = SSA_FUNCTION; break;
         case BENDER_TUPLE: type = SSA_TUPLE; break;
+        case BENDER_CFUNCTION:
+            /* A nested condition operand can still call core `not` at a
+             * VM poll point. Preserve its identity as an opaque callee
+             * using the existing :any type and :call, not a pure opcode.
+             * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+            if (!bender_native_is_not_cfun(bender_unwrap_cfunction(x))) {
+                benderc_ssa_refuse(c, "constant-kind");
+                return 0;
+            }
+            type = SSA_ANY;
+            break;
         default: benderc_ssa_refuse(c, "constant-kind"); return 0;
     }
     return benderc_ssa_emit(c, (SsaValue){.op = SSA_CONST, .type = type, .literal = x, .name = name});
@@ -183,6 +194,7 @@ BENDERC_PRIVATE void benderc_ssa_local(BenderCompiler *c, int32_t declaration) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     SsaLocal local = {fn->values[declaration - 1].binding, declaration};
     bender_v_push(fn->locals, local);
+    fn->mutable_events++;
     fn->has_mutable = 1;
 }
 
@@ -206,7 +218,10 @@ BENDERC_PRIVATE int32_t benderc_ssa_write(BenderCompiler *c, int32_t declaration
         .op = SSA_MOVE, .type = benderc_ssa_type(fn, value), .operands.args = {value},
         .binding = decl->binding, .name = decl->name
     });
-    if (version) local->version = version;
+    if (version) {
+        local->version = version;
+        fn->mutable_events++;
+    }
     return version;
 }
 
@@ -327,7 +342,20 @@ static int32_t ssa_pair_get(BenderCompiler *c, const BenderSsaFunction *fn, cons
 
 BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, const BenderSlot *args) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
-    if (!fn || fn->refusal || bender_v_count(args) != 2) return 0;
+    if (!fn || fn->refusal) return 0;
+    int32_t count = bender_v_count(args);
+    if (count == 1 && tag == BENDER_FUN_SUBTRACT && args[0].ssa_value) {
+        /* Match the optimizer's x * -1, including dispatch for
+         * non-numeric values and the sign of a zero result.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        int32_t minus_one = benderc_ssa_constant(c, bender_wrap_integer(-1), NULL);
+        return benderc_ssa_emit(c, (SsaValue){
+            .op = SSA_MUL,
+            .type = benderc_ssa_type(fn, args[0].ssa_value) == SSA_NUMBER ? SSA_NUMBER : SSA_ANY,
+            .operands.args = {args[0].ssa_value, minus_one}
+        });
+    }
+    if (count != 2) return 0;
     SsaOp op;
     switch (tag) {
         case BENDER_FUN_ADD: op = SSA_ADD; break;
