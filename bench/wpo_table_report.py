@@ -46,7 +46,7 @@ FORWARD_ORDERS = (
 COMPARISONS = (("reuse", "ordinary"), ("hit", "reuse"), ("hit", "ordinary"), ("hit", "c"))
 FIXTURE_BOUNDS = {
     "add": (1, 32), "subtract": (1, 17), "miss": (0, 0), "prototype": (0, 0),
-    "weak": (0, 0), "gc": (0, 16), "callback": (0, 0),
+    "weak": (0, 0), "gc": (0, 16), "numeric": (1, 2), "callback": (0, 0),
 }
 PROBE_FLAG = "-DBENDER_WPO_TABLE_HIT_PROBE"
 TRACE_ENV = "BENDER_WPO_TABLE_HIT_CC_TRACE"
@@ -326,8 +326,14 @@ class Capture:
                 "regression: wrong force-deopt or GC verification settings")
         self.builds(report["builds"], "regression", FIXTURE, ("reuse", "hit"))
         sites = report["builds"]["hit"]["hit_sites"]
-        fields(report["results"], FIXTURE_BOUNDS, "regression/results")
-        for mode, bounds in FIXTURE_BOUNDS.items():
+        # Older source trees had seven fixture modes. Only their verified
+        # source digest permits that schedule. AI-authored by OpenAI GPT-6.3 Astra.
+        modes = FIXTURE_BOUNDS
+        if (report["builds"]["hit"]["source"]["sha256"] ==
+                "a13749e0a79e082e099bfbc68a6ee546409f57bb38223d099ec22526106f3093"):
+            modes = {key: value for key, value in modes.items() if key != "numeric"}
+        fields(report["results"], modes, "regression/results")
+        for mode, bounds in modes.items():
             results = report["results"][mode]
             fields(results, ("vm", "reuse", "hit", "forced"), f"regression/{mode}")
             expected = f"{mode} ok\n".encode()

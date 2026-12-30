@@ -126,7 +126,7 @@ This channel lives in one VM. Explore [actor mailboxes](examples/mailbox.ben),
 | `bender build app.ben --dev` | Packaged bytecode with the runtime |
 | `bender build app.ben` | Default release: native ahead-of-time (AOT) compilation with VM fallback |
 | `bender build app.ben --wpo` | Release plus experimental whole-program optimization (WPO) |
-| `bender build app.ben --production` | WPO with a larger scalar selection budget |
+| `bender build app.ben --production` | WPO with a larger scalar selection budget and guarded table updates |
 
 Stage 1 is the everyday compiler. It emits C for eligible code and keeps
 the original bytecode available for recovery. A native image can still use

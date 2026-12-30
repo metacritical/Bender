@@ -51,6 +51,7 @@ FIXTURE_HITS = {
     "prototype": (0, 0),
     "weak": (0, 0),
     "gc": (0, 16),
+    "numeric": (1, 2),
     "callback": (0, 0),
 }
 

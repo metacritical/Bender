@@ -242,6 +242,22 @@ The switches below use the `BENDER_WPO_` prefix.
 | `GUARDED_CALLS` | Some boxed call boundaries in the storage plan | Infer argument and result representations, target identity, captures and effects; mark calls needing guards |
 | `CALL_ABI` | Repeated dispatch and boxing inside selected native loops and recursive calls | Match the actual instructions, guard live values and respect stack, GC and polling constraints |
 
+`--production` additionally enables `BENDER_WPO_TABLE_HIT`. For example,
+`(put t key (+ 3 (get t key 0)))` in a small helper can use a single
+lookup and update the existing bucket in the caller. The
+[planner](../tools/native-table-hit.ben) checks the actual hit branch,
+the same table and key on both operations, operand order, the arithmetic
+and the return value. The runtime checks the live function, stack, GC and
+poll budget. It requires a plain heap table, a string key and signed
+32-bit integer operands. The result uses binary64, including when it
+exceeds the input range. Both write barriers remain in place.
+
+A miss, prototype, weak table, overloaded arithmetic or failed guard leaves
+the original call in control. A backend without the required native guards
+also uses that path. `BENDER_WPO_TABLE_HIT=0` disables this optimization.
+`BENDER_WPO_TABLE_REUSE` controls a separate experiment and stays off by
+default. The two switches do not remove string allocations.
+
 For `(get @[x y] i)`, a checked entry argument can select a field from
 fixed C storage. The current dynamic-read path handles one to four
 elements. It can borrow boxed array elements from a rooted frame during

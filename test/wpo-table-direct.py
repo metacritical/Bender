@@ -33,6 +33,7 @@ FIXTURE_HITS = {
     "prototype": (0, 0),
     "weak": (0, 0),
     "gc": (0, 16),
+    "numeric": (1, 2),
     "callback": (0, 0),
 }
 VERIFY_GC = dict(BENDER_HEAP_VERIFY="1", BENDER_GC_VERIFY="1", BENDER_GC_VERIFY_OLD_HOLDERS="1")

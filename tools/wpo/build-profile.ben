@@ -112,6 +112,10 @@ Advanced compilation and explicit profile training: bender --aot`)
               "GUARDED_CALLS" "CALL_ABI"]
     (def key (string "BENDER_WPO_" pass))
     (os/setenv key (if wpo (os/getenv key "1") "0")))
+  # An existing-key update can finish inside the caller. Keep standalone
+  # bucket reuse independent. AI-authored by OpenAI GPT-6.3 Astra.
+  (when (and wpo (= profile "--production"))
+    (os/setenv "BENDER_WPO_TABLE_HIT" (os/getenv "BENDER_WPO_TABLE_HIT" "1")))
   # Source and vector flow experiments remain opt-in, including in production.
   (unless wpo (os/setenv "BENDER_WPO_SPEC_NAMES" "0"))
   (unless wpo (os/setenv "BENDER_WPO_PAIR_JOINS" "0"))

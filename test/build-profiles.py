@@ -73,6 +73,26 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
         code = (work / (name + '-native/native.c')).read_text()
         assert ('tvec bounds' in code) == guards
         assert run(work / name) == run(CLI, '--no-jit', fixture)
+    # Production inlines guarded table hits independently of bucket reuse.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    table = ROOT / 'test/suite-wpo-table-hit.ben'
+    reference = run(CLI, '--no-jit', table)
+    for name, flags, switch, enabled in [
+            ('table-prod', ['--production'], None, True),
+            ('table-off', ['--production'], '0', False),
+            ('table-wpo', ['--wpo'], None, False),
+            ('table-disabled', ['--production', '--no-wpo'], '1', False)]:
+        if switch is not None:
+            env['BENDER_WPO_TABLE_HIT'] = switch
+        run(CLI, 'build', table, *flags, '--no-pgo', '--no-jit', '-o', name)
+        env.pop('BENDER_WPO_TABLE_HIT', None)
+        code = (work / (name + '-native/native.c')).read_text()
+        assert ('/* WPO table hit region */' in code) == enabled, name
+        assert 'if (bender_native_table_get_reuse(' not in code, name
+        assert run(work / name) == reference
+        env['BENDER_NATIVE_FORCE_DEOPT'] = '1'
+        assert run(work / name) == reference
+        del env['BENDER_NATIVE_FORCE_DEOPT']
     if platform.machine().lower() in ('arm64', 'aarch64'):
         # Exercise Stage 1's public profile without setting internal pass flags.
         tak = ROOT / 'bench/stalin/ports/tak-family.ben'

@@ -84,6 +84,24 @@
       (assert (= 46 (get t "two")))
       (assert (= 2 (length t))))
 
+    # A wider result stays a number; the next update must handle it in
+    # the ordinary call. AI-authored by OpenAI GPT-6.3 Astra.
+    "numeric"
+    (do
+      (def t @{"one" 2147483647 "two" -2147483648})
+      (update-key t "one" false)
+      (assert (= 2147483650 (t "one")))
+      (update-key t "one" false)
+      (assert (= 2147483653 (t "one")))
+      (update-key t "two" true)
+      (assert (= 2147483678 (t "two")))
+      (put t "one" 1.25)
+      (update-key t "one" false)
+      (assert (= 4.25 (t "one")))
+      (put t "two" "invalid")
+      (assert (not (first (protect (update-key t "two" false)))))
+      (assert (= "invalid" (t "two"))))
+
     "callback"
     (do
       (def t (table/new 1))
@@ -110,6 +128,6 @@
   (do
     (if mode
       (check-case mode)
-      (each name ["add" "subtract" "miss" "prototype" "weak" "gc" "callback"]
+      (each name ["add" "subtract" "miss" "prototype" "weak" "gc" "numeric" "callback"]
         (check-case name)))
     0))

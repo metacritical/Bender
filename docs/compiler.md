@@ -50,8 +50,10 @@ unboxed helpers, recursion, scalar replacement,
 guarded call analysis and private native calls. The
 [ten WPO controls](architecture.md#what-each-wpo-pass-needs) have separate
 eligibility checks. `--no-wpo` disables these passes in production.
-Production raises the scalar selection budget from 64 to 256. Compatible
-cached observations can rank candidates; `--no-pgo` skips them. These
+Production raises the scalar selection budget from 64 to 256 and enables
+guarded numeric updates on existing string keys in plain tables.
+Set `BENDER_WPO_TABLE_HIT=0` at build time to disable just those updates.
+Compatible cached observations can rank candidates; `--no-pgo` skips them. These
 profiles never launch the application to collect or replay a workload.
 Compilation still runs macros. Incremental caching remains opt-in via
 `BENDER_WPO_INCREMENTAL=1`; `--no-incremental` overrides it.
@@ -709,6 +711,13 @@ including native builds with `--wpo`.
 **Stage 2 is experimental.** It specializes one of the compiler's own
 analysis routines. `make wpo-stage2` creates `build/bender-stage2` alongside
 Stage 1. Neither `--wpo` nor `--production` switches compilers.
+
+Here **stage** describes how Bender itself is built. Optimizing application
+calls, arrays, string processing and allocation is ongoing Stage 1 work.
+The separate [multi-language roadmap](internals/wpo-future-expansions.md)
+describes possible future frontends for Bender's VM. Neither compiler stage
+provides a JVM class-file loader, a Java bytecode backend or Java interop.
+See the [Clojure library boundaries](clj-core.md) for what runs today.
 
 ### Building the reference compiler
 
