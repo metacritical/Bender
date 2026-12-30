@@ -162,6 +162,12 @@ transfer saved 8.29 ms against its own WPO control. Both measurements
 include the runtime barrier fix. General physical SSA and whole-program
 representation selection remain open.
 
+The AI-authored [checked integer helper](../benchmarks.md#checked-integer-array-writes)
+selects `:i32` storage for compatible additive loops under a narrower
+set of guards. It stages only written elements, preserving reads through
+array phis. The measured Fannkuch gain is specific to size 10. The
+helper still uses a boxed call boundary and VM replay for misses.
+
 The local `Benchmark-results` archives retain the AI-run captures. Each
 CSV was regenerated from its extracted archive and compared byte for byte.
 
@@ -171,6 +177,7 @@ CSV was regenerated from its extracted archive and compared byte for byte.
 | `bender-array-entry-abf6919b6.zip` | `c9ce7f287e7d18c9203b014fd34318764008893f3ba007beec1dadebcc2a4eeb` |
 | `bender-array-length-dbb090196.zip` | `fe2f585774906aff2e72af6f70d9e2e26f5b54be5b6cb82b5177a3db9622f7ad` |
 | `bender-array-all-ebf80055b.zip` | `ec634c2283877ce245f208e8dca87eda8ddfff45d41fa51d2dc4b88dcd152bdc` |
+| `bender-array-i32-1dc1ecfe4.zip` | `43e0cc0c5bb576f8801d25d4b7302e1c407057b9f8ae27ad36fb559d821f8215` |
 
 ### Boolean storage in portable machine C
 

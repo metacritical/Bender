@@ -1155,6 +1155,38 @@ control does not establish an application speedup.
 
 [Limits, archived evidence and rerun steps](internals/wpo-spec-progress.md#ordinary-array-wpo-evidence-at-ebf80055b)
 
+### Checked integer array writes
+
+At `1dc1ecfe4`, the AI-run follow-up measured the same Fannkuch program
+with checked signed 32-bit storage. Each of eight balanced blocks ran
+four separate binaries. The WPO controls shared the same prerequisites.
+Times are whole-process medians in milliseconds on macOS ARM64.
+
+| Size | WPO | Binary64 writes | Checked int32 writes | C | int32 wins vs. WPO | int32 wins vs. binary64 |
+|---|---:|---:|---:|---:|---:|---:|
+| 7 | 11.590 | 11.660 | 12.034 | 5.280 | 4/8 | 3/8 |
+| 10 | 621.830 | 728.667 | 535.759 | 171.141 | 7/8 | 7/8 |
+
+At size 10 the integer variant took **13.84% less time than WPO** and
+26.47% less than binary64 writes. It still took 3.13 times as long as C.
+The integer helper contained 285 linked ARM64 instructions compared with
+371 for binary64. Both versions had 3,561 instructions in the boxed
+caller. Separate probes recorded 5,040 and 3,628,791 committed writes
+in each enabled variant. Only the integer variant reported integer
+commits. All 64 timings remain in the export, including a 1,987.069 ms
+integer launch in block 6 at size 10. The other seven integer launches
+at that size took 528.53–540.37 ms. At size 7 the integer median was
+3.83% slower than WPO. The first launches and later outliers make
+the small-input comparison particularly sensitive to host load.
+
+This AI-authored optimization remains off by default. ARM64 checks
+passed on the measured revision. Its translated x86-64 test failed
+an FP-status assertion after replay of a subnormal value in the VM.
+The timing run does not establish cross-platform qualification.
+
+[Download all 64 timings](../bench/results/wpo-array-i32-1dc1ecfe4.csv) ·
+[Controls and verification commands](internals/wpo-build-profiles.md#wpo-controls-for-compiler-engineers)
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**

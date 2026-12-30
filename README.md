@@ -140,6 +140,9 @@ slowed it from 612.818 to 719.684 ms (0/8 wins). The
 [read-only loop control](docs/benchmarks.md#read-only-array-length-loops)
 fell from 20.3235 to 9.8025 ms, but the compiler emitted no read-only
 loop sites in the 14 applications checked. All three passes are opt-in.
+In a separate [checked integer comparison](docs/benchmarks.md#checked-integer-array-writes),
+Fannkuch 10 took 535.759 ms against 621.830 ms for WPO and 171.141 ms
+for C. The integer helper lost time on the smaller size-7 input.
 On a smaller input (Fannkuch 9), the opt-in ARM64
 [array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
 cut VM time from 410.06 to 383.34 ms. Profile seeding took 382.71 ms.
