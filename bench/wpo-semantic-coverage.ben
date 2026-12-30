@@ -1,0 +1,120 @@
+# Census exact callgraph registry rows; each source's capture is one analysis batch.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ../tools/callgraph-state :as state)
+(import ../tools/callgraph-units :as units)
+
+(def [_ source output] (dyn :args))
+(assert (and source output) "usage: wpo-semantic-coverage.ben SOURCE OUTPUT")
+(set state/args [source])
+(units/analyze-all)
+
+(import ../tools/doc-search :as json)
+(import ../tools/wpo/early-verify :as verify)
+(import ../tools/wpo/early-global-storage :as global)
+
+(defn tally [items]
+  (def counts @{})
+  (each item items (put counts item (inc (get counts item 0))))
+  counts)
+
+(defn unavailable [reason]
+  {:status :unavailable :reason reason})
+
+(defn outcome [result summarize]
+  (cond
+    (nil? result) (unavailable :no-result)
+    (result :ok) (assoc (summarize result) :status :ok)
+    {:status :refused :reason (result :reason)}))
+
+(defn definition [id info]
+  (def base {:id id :name (info :name)})
+  (def graph (info :semantic-ssa))
+  (unless graph (break (assoc base :capture :missing)))
+  (def at (assoc base :path (graph :path)))
+  (when-let [reason (graph :refusal)]
+    (break (assoc at :capture :compiler-refused :reason reason)))
+  (def checked (verify/verify graph))
+  (unless (checked :ok)
+    (break (assoc at :capture :verifier-refused :reason (checked :reason))))
+  (def rows (graph :values))
+  (assoc at :capture :verified :ssa-rows (length rows) :loops (length (get graph :loops []))
+            :ops (tally (map |($ :op) rows))))
+
+(defn semantic-summary [solution verified]
+  (def fact-types @[])
+  (var calls 0)
+  (each graph verified
+    (def path (graph :path))
+    (each row (graph :values)
+      (array/push fact-types (get-in solution [:facts [path (row :id)] :type] :absent))
+      (when (= :call (row :op)) (++ calls))))
+  (def targets (length (solution :targets)))
+  {:fact-types (tally fact-types)
+   :unknown-alias-rows (count |($ :unknown-alias?) (values (solution :values)))
+   :bodies-with-unknown-effects
+   (count |(has-value? (get (solution :effects) ($ :path) []) :unknown) verified)
+   :lexical-call-targets targets :calls-without-lexical-target (- calls targets)})
+
+(defn width-summary [result]
+  {:rows (result :count) :private-arguments (length (result :arguments))})
+
+(defn storage-summary [plan]
+  (def kinds @[])
+  (each slots (values (plan :storage)) (array/concat kinds slots))
+  (def signatures (values (plan :signatures)))
+  {:ssa-row-storage (tally kinds)
+   :open-entries (count |($ :open?) signatures)
+   :opaque-entries (count |($ :opaque?) signatures)
+   :numeric-ops (length (plan :numeric-ops))
+   :conversions (tally (map |($ :op) (plan :conversions)))
+   :predicates (outcome (plan :predicates) width-summary)
+   :i32 (outcome (plan :i32)
+          |(assoc (width-summary $) :private-results (length ($ :results))
+                                    :comparisons (length ($ :comparisons))))})
+
+(defn indexed-summary [result]
+  (def sites @[])
+  (each body (values (result :bodies)) (array/concat sites (values body)))
+  {:bodies (length (result :bodies))
+   :sites-by-op (tally (map |($ :op) sites))
+   :parameter-backed-by-op (tally (keep |(unless (nil? ($ :parameter)) ($ :op)) sites))})
+
+(defn analyze-batch [batch verified missing]
+  (when (or (empty? batch) (pos? missing))
+    (def stage (unavailable (if (empty? batch) :no-capture :incomplete-capture)))
+    (break {:semantic stage :storage stage :indexed-origins stage}))
+  # Pass the complete capture, including refused graphs. They are needed for
+  # the batch's conservative treatment of unseen bodies and entry interfaces.
+  (def {:solution solution :storage storage :indexed indexed} (global/analyze batch))
+  (def blocked (unavailable :semantic-flow-refused))
+  {:semantic (outcome solution |(semantic-summary $ verified))
+   :storage (if (solution :ok) (outcome storage storage-summary) blocked)
+   :indexed-origins (if (solution :ok) (outcome indexed indexed-summary) blocked)})
+
+(defn unit-summary [path]
+  (def rows @[])
+  (def batch @[])
+  (def verified @[])
+  (var real 0)
+  (eachp [id info] state/defs
+    (when (= path (info :source))
+      (if (info :real) (++ real)
+        (do
+          (def row (definition id info))
+          (array/push rows row)
+          (when-let [graph (info :semantic-ssa)]
+            (array/push batch graph)
+            (when (= :verified (row :capture)) (array/push verified graph)))))))
+  (def counts (tally (map |($ :capture) rows)))
+  (def failure (find |(and (= "uncompiled" ($ 0)) (= path ($ 1))) state/edges))
+  {:source path :compile-error (get failure 3)
+   :analysis-definitions (length rows) :real-import-definitions real
+   :capture counts
+   :compiler-refusals (tally (keep |(when (= :compiler-refused ($ :capture)) ($ :reason)) rows))
+   :verifier-refusals (tally (keep |(when (= :verifier-refused ($ :capture)) ($ :reason)) rows))
+   :verified-ssa-rows (sum (keep |($ :ssa-rows) rows))
+   :definitions rows
+   :analysis (analyze-batch batch verified (get counts :missing 0))})
+
+(def imports (sort (filter |(not= source $) (keys state/analyzed-files))))
+(spit output (string (json/json {:entry (unit-summary source) :imports (map unit-summary imports)}) "\n"))

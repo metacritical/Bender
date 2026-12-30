@@ -1,0 +1,181 @@
+"""Census shared semantic SSA and emitted machine-frame C for 14 benchmark apps.
+
+AI-authored by OpenAI GPT-6.2 Sol Fast. Requires a current build/bender
+(override its directory with WPO_MACHINE_BUILD) and the tracked benchmark
+sources. Run `python3 -B bench/wpo_semantic_coverage.py --out NEW_DIR`.
+Use --analysis-only to skip native C generation.
+
+Each unit is analyzed in its own lexical-path namespace. "Verified SSA rows"
+includes control rows as well as computed values. A missing capture is
+separate from a compiler or verifier refusal. The shared storage cut and its
+predicate/i32 refinements are plans. Indexed origins name possible call sites;
+they prove neither a concrete array receiver nor safe lowering.
+
+The profile-free callgraph native-library emitter is a separate run. Its IDs
+are local to that run. It emits guarded C; this census never links that C,
+executes a benchmark workload, collects runtime hits, or measures timings.
+The callgraph may load imports and execute macros as part of compilation.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+from bench_all import ROOT
+from wpo_sites import GAME, extended_cases, game_case
+
+
+CONTROL = ROOT / "test/fixtures/wpo-aot-machine.ben"
+PROBE = ROOT / "bench/wpo-semantic-coverage.ben"
+CALLGRAPH = ROOT / "tools/callgraph.ben"
+SETTINGS = {
+    "BENDER_JIT": "off",
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_NUM_THREADS": "1",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_WPO_INCREMENTAL": "0",
+    "BENDER_WPO_PGO": "1",
+    "BENDER_WPO_SCALAR": "1",
+    "BENDER_WPO_AOT_MACHINE": "1",
+    "BENDER_WPO_AOT_RECOVERY": "1",
+    "BENDER_WPO_GLOBAL_PREDICATES": "1",
+    "BENDER_WPO_GLOBAL_I32": "1",
+    "BENDER_WPO_INDEXED_ORIGINS": "1",
+    "BENDER_WPO_MACHINE_PREDICATES": "1",
+    "BENDER_WPO_MACHINE_I32": "1",
+    "BENDER_WPO_NOTES": "1",
+}
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def run_logged(cli, arguments, env, log):
+    with log.open("xb") as output:
+        result = subprocess.run([cli, *arguments], cwd=ROOT, env=env, timeout=240,
+                                stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
+    text = log.read_text(errors="replace")
+    if result.returncode:
+        raise RuntimeError(f"{log}: exit {result.returncode}\n" + "\n".join(text.splitlines()[-20:]))
+    return text
+
+
+def machine_emission(native, log):
+    """Require the emitter's report, C body, adapter, and executor hook to agree."""
+    records = re.findall(r"^wpo-machine-frame (\d+) (.+) return=(\d+) polls=(\d+) weighted=(\d+)$",
+                         log, re.M)
+    ids = sorted(int(ident) for ident, *_ in records)
+    source_patterns = (
+        rb"^#define NX_MACHINE_FRAME_(\d+) 1$",
+        rb"^static int machine_fn_(\d+)\([^\n]+\) \{$",
+        rb"^static int nx_machine_(\d+)\([^\n]+\) \{$",
+        rb"^[ \t]+int status = nx_machine_(\d+)\(f, d, s, &edges\);$",
+    )
+    if len(ids) != len(set(ids)) or any(
+            ids != sorted(map(int, re.findall(pattern, native, re.M))) for pattern in source_patterns):
+        raise ValueError("machine-frame log and generated C disagree")
+    if any(int(weighted) for _, _, _, _, weighted in records):
+        raise ValueError("unexpected profile weights in profile-free machine emission")
+    return {
+        "status": "emitted-c",
+        "native-c-sha256": digest(native),
+        "frames": [{"id": int(ident), "name": name, "return-pc": int(pc), "polls": int(polls)}
+                   for ident, name, pc, polls, _ in records],
+        "frame-refusal-diagnostics": re.findall(r"^wpo-machine-refused (.+)$", log, re.M),
+        "predicate-markers": native.count(b"/* machine-predicates: "),
+        "i32-markers": native.count(b"/* machine-i32: "),
+    }
+
+
+def census(cli, directory, source, env, analysis_only):
+    directory.mkdir()
+    relative_source = source.relative_to(ROOT)
+    settings = {**env, "TMPDIR": str(directory), "XDG_CACHE_HOME": str(directory)}
+    output = directory / "registry.json"
+    run_logged(cli, ["--no-jit", PROBE, relative_source, output], settings, directory / "capture.log")
+    report = json.loads(output.read_text())
+    report["source-sha256"] = digest(source.read_bytes())
+    if analysis_only:
+        report["machine-emission"] = {"status": "skipped"}
+    else:
+        generated = directory / "native"
+        log = run_logged(cli, ["--no-jit", CALLGRAPH, relative_source, "--emit-native-lib", generated],
+                         settings, directory / "emission.log")
+        report["machine-emission"] = machine_emission((generated / "native.c").read_bytes(), log)
+    return report
+
+
+def check_control(report, analysis_only):
+    entry = report["entry"]
+    captures = entry["capture"]
+    analysis = entry["analysis"]
+    indexed = analysis["indexed-origins"]
+    if (not captures.get("compiler-refused") or not entry["verified-ssa-rows"]
+            or analysis["semantic"]["status"] != "ok" or indexed["status"] != "ok"
+            or not indexed["parameter-backed-by-op"].get("put")
+            or not analysis["semantic"]["bodies-with-unknown-effects"]):
+        raise ValueError("control did not show both refused and verified SSA with opaque indexed calls")
+    if not analysis_only and not report["machine-emission"]["frames"]:
+        raise ValueError("control did not emit a machine frame")
+
+
+def print_case(name, report):
+    entry = report["entry"]
+    capture = entry["capture"]
+    analysis = entry["analysis"]
+    facts = analysis["semantic"]
+    storage = analysis["storage"]
+    indexed = analysis["indexed-origins"]
+    machine = report["machine-emission"]
+    print(name, "verified", capture.get("verified", 0), "SSA rows", entry["verified-ssa-rows"],
+          "compiler refused", capture.get("compiler-refused", 0),
+          "verifier refused", capture.get("verifier-refused", 0),
+          "missing", capture.get("missing", 0),
+          "unknown-effect bodies", facts.get("bodies-with-unknown-effects", facts["status"]),
+          "storage", storage.get("ssa-row-storage", storage["status"]),
+          "indexed origins", indexed.get("sites-by-op", indexed["status"]),
+          "machine C frames", len(machine["frames"]) if "frames" in machine else machine["status"],
+          "import units", len(report["imports"]),
+          "compile error" if entry.get("compile-error") else "", flush=True)
+
+
+def panel(cli, directory, env, analysis_only):
+    version = run_logged(cli, ["-v"], env, directory / "bender-version.log").strip()
+    control = census(cli, directory / "control", CONTROL, env, analysis_only)
+    check_control(control, analysis_only)
+    report = {"schema": 1, "bender-version": version, "bender-sha256": digest(cli.read_bytes()),
+              "settings": SETTINGS, "control": control, "applications": {}}
+    cases = [*(game_case(name) for name in GAME.t.CASES), *extended_cases()]
+    if len(cases) != 14 or len({case.name for case in cases}) != len(cases):
+        raise ValueError("expected nine Game and five extended cases")
+    for case in cases:
+        result = census(cli, directory / case.name, case.source, env, analysis_only)
+        report["applications"][case.name] = result
+        print_case(case.name, result)
+    (directory / "semantic-coverage.json").write_text(json.dumps(report, indent=2) + "\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, help="fresh directory for the JSON report, logs and emitted C")
+    parser.add_argument("--analysis-only", action="store_true", help="skip the separate native C emitter")
+    args = parser.parse_args()
+    cli = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve() / "bender"
+    env = {key: val for key, val in os.environ.items() if not key.startswith(("BENDER_", "WPO_", "JANET_"))}
+    env.update(SETTINGS, BENDER_TOOLS=str(ROOT / "tools"))
+    if args.out:
+        directory = args.out.resolve()
+        directory.mkdir(parents=True)
+        panel(cli, directory, env, args.analysis_only)
+    else:
+        with tempfile.TemporaryDirectory(dir=ROOT.parent) as scratch:
+            panel(cli, Path(scratch), env, args.analysis_only)
+
+
+if __name__ == "__main__":
+    main()
