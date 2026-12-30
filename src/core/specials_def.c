@@ -337,7 +337,13 @@ static int varleaf(
         uint32_t def_flags = 0;
         if (no_unused) def_flags |= BENDER_DEFFLAG_NO_UNUSED;
         if (no_shadow) def_flags |= BENDER_DEFFLAG_NO_SHADOWCHECK;
-        if (is_declare(reftab)) def_flags |= BENDER_DEFFLAG_DECLARED;
+        if (is_declare(reftab)) {
+            /* A later def fills this slot outside the ordinary SSA write
+             * hook. Refuse here while the declaration is unambiguous.
+             * AI-authored by OpenAI GPT-6.3 Astra. */
+            if (c->ssa_sink) benderc_ssa_refuse(c, "forward-declaration");
+            def_flags |= BENDER_DEFFLAG_DECLARED;
+        }
         return namelocal(c, sym, BENDER_SLOT_MUTABLE, s, def_flags);
     }
 }
