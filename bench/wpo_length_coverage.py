@@ -28,6 +28,7 @@ ACYCLIC = b"/* WPO shared array acyclic */"
 SIGNED = b"/* WPO checked i32 array write */"
 MATH = b"/* WPO shared exact math */"
 MULTI = b"/* WPO shared multiple writers */"
+CAPTURES = b"/* WPO shared numeric captures */"
 NUMERIC = b"/* WPO shared unboxed numeric call */"
 REGION = b"/* WPO typed result region */"
 CALL_MARKERS = re.compile(b"(" + re.escape(NUMERIC) + b"|" + re.escape(SHARED) + b")")
@@ -78,7 +79,7 @@ def census(cli, work, name, source, control=False, shared=False):
     results = {}
     # Compare each storage choice against the same production WPO options.
     # AI-authored by OpenAI GPT-6.3 Astra.
-    arms = (("wpo", "shared", "signed", "math", "multi", "both") if shared
+    arms = (("wpo", "shared", "signed", "math", "multi", "both", "captures") if shared
             else ("wpo", "leaf", "cfg", "loop", "write"))
     for arm in arms:
         enabled = shared and arm != "wpo"
@@ -91,7 +92,8 @@ def census(cli, work, name, source, control=False, shared=False):
         if shared:
             flags.update(BENDER_WPO_GLOBAL_ARRAYS=str(int(enabled)),
                          BENDER_WPO_ARRAY_MATH=str(int(arm in ("math", "both"))),
-                         BENDER_WPO_ARRAY_MULTI=str(int(arm in ("multi", "both"))),
+                         BENDER_WPO_ARRAY_MULTI=str(int(arm in ("multi", "both", "captures"))),
+                         BENDER_WPO_ARRAY_CAPTURES=str(int(arm == "captures")),
                          BENDER_WPO_UNBOXED_LENGTH_I32=str(int(arm == "signed")))
         target = directory / arm
         native = emit_native(cli, target, source, {**env, **flags})
@@ -99,8 +101,10 @@ def census(cli, work, name, source, control=False, shared=False):
         loops, writes = native.count(LOOP), native.count(WRITE)
         signed, acyclic = native.count(SIGNED), native.count(ACYCLIC)
         math, multi = native.count(MATH), native.count(MULTI)
+        captures = native.count(CAPTURES)
         if ((sites and arm == "wpo") or (branches and arm == "leaf") or (loops and arm == "cfg")
-                or (math and arm not in ("math", "both")) or (multi and arm not in ("multi", "both"))
+                or (math and arm not in ("math", "both")) or (multi and arm not in ("multi", "both", "captures"))
+                or (captures and arm != "captures") or captures > sites
                 or math > sites or multi > writes
                 or (writes and not enabled and arm != "write") or (signed and arm != "signed")
                 or not signed <= writes <= loops + acyclic <= branches <= sites
@@ -110,7 +114,8 @@ def census(cli, work, name, source, control=False, shared=False):
         results[arm] = dict(sites=sites, branches=branches, loops=loops, writes=writes,
                             sha256=hashlib.sha256(native).hexdigest())
         if shared:
-            results[arm].update(signed=signed, acyclic=acyclic, math=math, multi=multi, flags=flags)
+            results[arm].update(signed=signed, acyclic=acyclic, math=math, multi=multi,
+                                captures=captures, flags=flags)
         if arm in ("loop", "write") or enabled:
             lines = target.with_suffix(".log").read_text(errors="replace").splitlines()
             note = "kind=shared-array-storage " if shared else "kind=length-loop-storage "
@@ -119,7 +124,11 @@ def census(cli, work, name, source, control=False, shared=False):
             results[arm]["truncated"] = any(line.startswith("wpo-note-summary ") for line in lines)
     if control and not results[control[0]][control[1]]:
         raise ValueError(f"{name}: missing positive emission control")
-    if shared and control and name == "wpo-array-multi":
+    if shared and control and name == "wpo-array-captures":
+        if results["captures"]["captures"] != 1 or not any(
+                "guarded-captures=2" in line for line in results["captures"]["storage_notes"]):
+            raise ValueError(f"{name}: expected one emitted capture site and two guarded loads")
+    elif shared and control and name == "wpo-array-multi":
         for arm, want in {"math": (1, 0), "multi": (0, 1), "both": (2, 2)}.items():
             if (results[arm]["math"], results[arm]["multi"]) != want:
                 raise ValueError(f"{name}/{arm}: missing independent or combined helper")
@@ -247,7 +256,8 @@ def main():
                     ("wpo-length-loop", "loop", "loops"),
                     ("wpo-length-write", "write", "writes"))
         if args.shared:
-            controls = (("wpo-shared-arrays", "signed", "signed"), ("wpo-array-multi", "both", "multi"))
+            controls = (("wpo-shared-arrays", "signed", "signed"), ("wpo-array-multi", "both", "multi"),
+                        ("wpo-array-captures", "captures", "captures"))
         for name, arm, field in controls:
             source = ROOT / "test/fixtures" / (name + ".ben")
             report[name] = census(cli, work, name, source, control=(arm, field), shared=args.shared)
@@ -259,6 +269,7 @@ def main():
                        "signed sites", rows["signed"]["signed"], "storage notes", len(rows["shared"]["storage_notes"]),
                       "math alone", rows["math"]["math"], "multi alone", rows["multi"]["multi"],
                       "both (math, multi)", (rows["both"]["math"], rows["both"]["multi"]),
+                      "capture sites with multi", rows["captures"]["captures"],
                       "distinct outputs", len({row["sha256"] for row in rows.values()}), flush=True)
                 continue
             print(case.name, "sites", rows["leaf"]["sites"], "cfg", rows["cfg"]["branches"],

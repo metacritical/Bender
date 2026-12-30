@@ -66,6 +66,9 @@
    :open-entries (count |($ :open?) signatures)
    :opaque-entries (count |($ :opaque?) signatures)
    :numeric-ops (length (plan :numeric-ops))
+   :local-numbers (if-let [local (plan :local-numbers)]
+                    (outcome local |{:rows (length ($ :values)) :operations (length ($ :ops))})
+                    {:status :disabled})
    :conversions (tally (map |($ :op) (plan :conversions)))
    :predicates (outcome (plan :predicates) width-summary)
    :i32 (outcome (plan :i32)

@@ -44,6 +44,9 @@
       (assert (= :number ((plan :storage) (record :id))))))
   (each invalid [[] [-2] [256] [false]]
     (assert (nil? (shared/select graph (assoc d :environments invalid) false)))))
-(assert (= :array-capture-count ((shared/explain read-graph (disasm write-fn) false) :reason)))
+# The read-only plan rejects PUT before classifying upvalues. The
+# opposite mismatch reaches the load-count check. AI-authored by OpenAI GPT-6.3 Astra.
+(assert (= :storage-opcode ((shared/explain read-graph (disasm write-fn) false) :reason)))
+(assert (= :array-capture-count ((shared/explain write-graph (disasm read-fn) false) :reason)))
 (os/setenv flag prior)
 (end-suite)

@@ -144,6 +144,7 @@ def print_case(name, report):
           "missing", capture.get("missing", 0),
           "unknown-effect bodies", facts.get("bodies-with-unknown-effects", facts["status"]),
           "storage", storage.get("ssa-row-storage", storage["status"]),
+          "local numbers", storage.get("local-numbers", {}).get("rows", 0),
           "indexed origins", indexed.get("sites-by-op", indexed["status"]),
           "machine C frames", len(machine["frames"]) if "frames" in machine else machine["status"],
           "import units", len(report["imports"]),
@@ -172,7 +173,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, help="fresh directory for the JSON report, logs and emitted C")
     parser.add_argument("--analysis-only", action="store_true", help="skip the separate native C emitter")
+    parser.add_argument("--local-numbers", action="store_true", help="enable local numbers in opaque frames")
     args = parser.parse_args()
+    SETTINGS["BENDER_WPO_LOCAL_NUMBERS"] = str(int(args.local_numbers))
     cli = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve() / "bender"
     env = {key: val for key, val in os.environ.items() if not key.startswith(("BENDER_", "WPO_", "JANET_"))}
     env.update(SETTINGS, BENDER_TOOLS=str(ROOT / "tools"))
