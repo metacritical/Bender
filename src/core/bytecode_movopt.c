@@ -259,9 +259,16 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
             case JOP_MAKE_TABLE:
             case JOP_MAKE_TUPLE:
             case JOP_MAKE_BRACKET_TUPLE:
-            case JOP_MAKE_SCRATCH_TUPLE:
                 out = Ia;
                 pin = 1; /* TODO - we need an instruction (or psuedo instruction) that can clear the stack but do nothing */
+                break;
+            case JOP_MAKE_SCRATCH_TUPLE:
+                /* Reuse depends on the incoming E, so it is live before the
+                 * instruction even if the VM replaces it. AI-authored by OpenAI GPT-6.2 Sol Fast. */
+                out = Ia;
+                nins = 1;
+                ins[0] = Ie;
+                pin = 1;
                 break;
             case JOP_LOAD_INTEGER:
             case JOP_LOAD_CONSTANT:
