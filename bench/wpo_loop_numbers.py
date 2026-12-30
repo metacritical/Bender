@@ -19,6 +19,7 @@ import time
 
 from wpo_array_transfer import build_settings
 from wpo_jit_modes import CASES
+from wpo_machine_strips import ARITHMETIC_OPS, OPCODES, probe_plan
 from wpo_spec_layout import AOT_FLAGS, C_FLAGS, GAME, ROOT, sha256
 
 
@@ -32,7 +33,7 @@ def require(ok, reason):
         raise RuntimeError(reason)
 
 
-def evaluate(name, out, env, timings):
+def evaluate(name, out, env, timings, strips=False):
     out.mkdir()
     source = GAME / f"{name}.ben"
     c_source = GAME / f"ports/c/{name}.c"
@@ -63,8 +64,10 @@ def evaluate(name, out, env, timings):
             enabled = arm in ("probe", "boxed-probe", "loops", "full-loops")
             settings.update(BENDER_NATIVE_EXECUTORS="1", BENDER_WPO_SITES=str(int(probe)),
                             BENDER_WPO_NOTES="1", BENDER_WPO_LOCAL_NUMBERS=str(int(enabled)),
-                            BENDER_WPO_AOT_LOCAL_NUMBERS=str(int(enabled)),
+                            BENDER_WPO_AOT_LOCAL_NUMBERS=str(int(enabled and not strips)),
                             BENDER_WPO_LOOP_NUMBERS=str(int(enabled)))
+            if strips:
+                settings["BENDER_WPO_LOCAL_STRIPS"] = str(int(enabled))
             if arm in ("full", "full-loops"):
                 settings.update(BENDER_WPO_GLOBAL_ARRAYS="1", BENDER_WPO_UNBOXED_LENGTH_I32="1",
                                 BENDER_WPO_I32_FULL_WRITE="1")
@@ -90,34 +93,75 @@ def evaluate(name, out, env, timings):
         for ident, _, pc, _ in spans:
             require(code.count(f"if (nx_{ident}_span_{pc}(s))".encode()) == 1, (name, arm, pc))
         entry.update(native=sha256(code), spans=spans)
+        if strips:
+            plans = re.findall(r"^wpo-local-strip (\d+) (.+) header=(\d+) pc=(\d+) resume=(\d+) "
+                               r"inputs=(guarded|proved) ssa=(.+)$", log.decode(errors="replace"), re.M)
+            require(not spans and code.count(b"/* WPO local strip arithmetic */") == len(plans)
+                    and code.count(b"/* checked machine strip at ") == len(plans), (name, arm, plans))
+            require(enabled or not plans, (name, arm))
+            entry["strips"] = plans
 
     def probe(arm, boxed):
         build(arm, True, boxed)
         sites = {(n, int(pc)): int(end) - int(pc)
                  for _, n, pc, end in result["builds"][arm]["spans"]}
         require(len(sites) == len(result["builds"][arm]["spans"]), "ambiguous site")
-        for force in (False, True):
-            label = arm + ("-forced" if force else "")
+        if strips:
+            plans = result["builds"][arm]["strips"]
+            definitions, _ = probe_plan(
+                [("strip_ops", ident, n, int(h), int(pc), int(end))
+                 for ident, n, h, pc, end, _kind, _ids in plans],
+                (out / f"{arm}.log").read_bytes(), (out / f"{arm}-native/native.c").read_bytes())
+            for _, function, _, pc, end, kind, _ in result["builds"][arm]["strips"]:
+                for i in range(int(pc), int(end)):
+                    require(sites.setdefault((function, i), kind) == kind, "ambiguous strip PC")
+        sizes = [(False, small), (True, small)]
+        if strips and timings:
+            sizes.append((False, large))
+        for force, size in sizes:
+            label = arm + ("-forced" if force else "-large" if size == large else "")
             path = out / f"{label}.json"
-            p, _ = run([out / arm, "--work-profile", path, small], BENDER_WPO_SITES="1",
+            p, _ = run([out / arm, "--work-profile", path, size], BENDER_WPO_SITES="1",
                        BENDER_NATIVE_FORCE_DEOPT=str(int(force)))
-            require(p.stdout == oracle[small], (name, label))
+            require(p.stdout == oracle[size], (name, label))
             data = json.loads(Path(str(path) + ".sites.json").read_text())
             require(data["dropped"] == data["truncated"] == 0, "incomplete counters")
             by_name = {}
+            seen = set()
             for row in data["sites"]:
                 hits, misses = row["span_hits"], row["span_misses"]
+                if strips:
+                    require(not hits and not misses, "unexpected boxed fallback hook")
+                    ops = row["strip_ops"]
+                    require(type(ops) is int and ops >= 0, "invalid strip count")
+                    if ops:
+                        ident, words = definitions[row["name"]]
+                        pc = row["pc"]
+                        require(row["source"] == str(source) and len(words) == row["words"]
+                                and type(pc) is int and 0 <= pc < len(words)
+                                and (ident, pc) not in seen and row["word"] == words[pc]
+                                and OPCODES[words[pc] & 255] == row["op"] in ARITHMETIC_OPS,
+                                (name, "unmatched strip site", row))
+                        seen.add((ident, pc))
+                        kind = sites[row["name"], row["pc"]]
+                        totals = by_name.setdefault(row["name"], Counter())
+                        totals.update(arithmetic=ops)
+                        totals[kind] += ops
+                    continue
                 if hits or misses:
                     key = row["name"], row["pc"]
                     require(key in sites and (not force or not hits), (name, key, hits))
                     totals = by_name.setdefault(row["name"], Counter())
                     totals.update(hits=hits, misses=misses, arithmetic=hits * sites[key])
             result["probes"][label] = by_name
+            if strips and not force:
+                expected = {"nbody": {"advance"}, "spectralnorm": {"Au", "Atu"}, "fannkuch": set()}
+                require(expected[name] <= by_name.keys(), (name, label, "missing hot loop"))
             print(name, label, by_name, flush=True)
         return sites
 
     sites = probe("probe", False)
-    if not any(c["hits"] for c in result["probes"]["probe"].values()):
+    if not strips and not any(c["hits"] for c in result["probes"]["probe"].values()):
         probe("boxed-probe", True)
     if timings:
         compiled = (*ARMS, "full", "full-loops") if name == "fannkuch" else ARMS
@@ -126,6 +170,9 @@ def evaluate(name, out, env, timings):
         require(not result["builds"]["wpo"]["spans"], "unexpected baseline span")
         require(result["builds"]["loops"]["spans"] == result["builds"]["probe"]["spans"],
                 "probe and timed span plans differ")
+        if strips:
+            require(result["builds"]["loops"]["strips"] == result["builds"]["probe"]["strips"],
+                    "probe and timed strip plans differ")
 
         commands = {arm: [out / arm, large] for arm in compiled}
         result["unscored"] = {}
@@ -167,7 +214,7 @@ def evaluate(name, out, env, timings):
         wins = sum(b["ms"]["loops"] < b["ms"]["wpo"] for b in blocks)
         result.update(blocks=blocks, median_ms=medians, wins=wins)
         print(name, large, medians, "wins", wins, "of", len(blocks), flush=True)
-    result["executed"] = bool(sites and any(c["hits"] for c in result["probes"]["probe"].values()))
+    result["executed"] = bool(sites and any(c["arithmetic"] for c in result["probes"]["probe"].values()))
     (out / "results.json").write_text(json.dumps(result, indent=2) + "\n")
     return result
 
@@ -176,6 +223,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--check-only", action="store_true")
+    parser.add_argument("--strips", action="store_true",
+                        help="Use SSA inside existing raw ARM64 loops with boxed span hooks off")
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True)
@@ -188,7 +237,7 @@ def main():
     result = {"revision": revision, "version": version, "platform": platform.platform(),
               "cli": sha256(CLI.read_bytes()), "workloads": {}}
     for name in WORKLOADS:
-        result["workloads"][name] = evaluate(name, out / name, env, not args.check_only)
+        result["workloads"][name] = evaluate(name, out / name, env, not args.check_only, args.strips)
     (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
 
 

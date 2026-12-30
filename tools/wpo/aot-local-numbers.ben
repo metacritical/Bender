@@ -116,17 +116,18 @@
     (put latest (first (row :defs)) (value :id)))
   linked)
 
-(defn lower [d sites]
+(defn- select [d sites planner available?]
   (try
     (do
-      (def planner (span/planner d true))
       (def result @[])
       # Keep admitted segment boundaries and the existing 16-span limit.
       # A new guard or mismatched loop cannot suppress an older span.
       # AI-authored by OpenAI GPT-6.3 Astra.
       (each tier [nil :grounded :guarded]
         (when (and (< (length result) 16) (some |(= tier ($ :loop-tier)) (values sites)))
-          (defn accepts? [pc] (and (sites pc) (= tier ((sites pc) :loop-tier))))
+          (defn accepts? [pc]
+            (and (sites pc) (= tier ((sites pc) :loop-tier))
+                 (or (not available?) (available? pc))))
           (each block (planner accepts?)
             (when (and (< (length result) 16)
                        (try (connected? block sites) ([why] (note d why) false)))
@@ -137,3 +138,11 @@
       (when (empty? result) (note d :no-connected-run))
       (tuple #@result))
     ([why] (note d why) [])))
+
+(defn prepare [d sites]
+  # The decoder cache belongs to this exact definition. Recheck ownership
+  # for every individual variant. AI-authored by OpenAI GPT-6.3 Astra.
+  (def planner (span/planner d true))
+  (fn [available?] (select d sites planner available?)))
+
+(defn lower [d sites] ((prepare d sites) nil))
