@@ -8,6 +8,26 @@
 
 static int calls;
 
+/* A generation-3 debug binding redirected to the source of a dead copy
+ * cannot outlive a possible scratch-cache replacement. asm :o does not
+ * stamp codegen generations, so exercise the map update directly.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+extern int bender_bytecode_dse_debuginfo(BenderFuncDef *, int32_t, int32_t, int32_t);
+static void test_scratch_redirect(void) {
+    uint32_t code[] = {JOP_MOVE_NEAR | (2u << 8) | (300u << 16),
+                       JOP_MAKE_SCRATCH_TUPLE | (3u << 8) | (300u << 16),
+                       JOP_RETURN_NIL};
+    BenderSymbolMap local = {0, 3, 2, NULL};
+    BenderFuncDef def = {0};
+    def.bytecode = code;
+    def.bytecode_length = 3;
+    def.symbolmap = &local;
+    def.symbolmap_length = 1;
+    def.slotcount = 301;
+    assert(bender_bytecode_dse_debuginfo(&def, 0, 2, 300));
+    assert(local.slot_index == 300 && local.death_pc == 1);
+}
+
 static int compare_probe(void *lhs, void *rhs) {
     (void)lhs;
     (void)rhs;
@@ -198,6 +218,7 @@ int main(void) {
     BenderTable *env = bender_core_env(NULL);
     Bender keep = bender_wrap_table(env);
     bender_gcroot(keep);
+    test_scratch_redirect();
     test_arithmetic_rounding(env);
     test_comparison_invalid(env);
     Bender args[2];

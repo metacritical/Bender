@@ -204,7 +204,13 @@ static uint32_t dse_redirect_end(const BenderFuncDef *def, int32_t pc, uint32_t 
     uint32_t stop = dse_reach_stop(def, pc, death, &target_pc);
     if (target_pc) return 0;
     for (uint32_t q = (uint32_t) pc + 1; q < stop; q++) {
-        int32_t o = dse_out(def->bytecode[q]);
+        uint32_t word = def->bytecode[q];
+        /* MKSCR can replace the cached E slot even when its A result
+         * is elsewhere. This ends a redirect, but a possible write
+         * cannot establish a fresh debug binding. AI-authored by OpenAI GPT-6.3 Astra. */
+        if ((word & 0x7F) == JOP_MAKE_SCRATCH_TUPLE &&
+                ((int32_t)(word >> 16) == d || (int32_t)(word >> 16) == s)) return q;
+        int32_t o = dse_out(word);
         if (o == d || o == s) return q;
     }
     return stop;
