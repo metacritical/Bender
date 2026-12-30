@@ -366,7 +366,15 @@
 # straight to its constructor leaves all cut endpoints and equation counts
 # identical. Tight fuel therefore isolates the cost of walking the phi.
 (def direct-batch (edit-row effect-batch path effect-id {:args [effect-callee effect-pair]}))
-(assert (= (dissoc effect-plan :basis) (dissoc (planned direct-batch) :basis)))
+# Only the dispatch operand should change outside the proof basis.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def direct-plan (planned direct-batch))
+(assert (= [effect-callee effect-receiver] (get-in effect-plan [:dispatch effect-site :inputs])))
+(assert (not= effect-pair effect-receiver))
+(assert (= (assoc-in (dissoc effect-plan :basis) [:dispatch effect-site :inputs]
+                     [effect-callee effect-pair])
+           (dissoc direct-plan :basis)))
+(assert (not (global/compatible? (assoc effect-plan :dispatch (direct-plan :dispatch)) effect-batch)))
 (var lo 0)
 (var hi 1024)
 (assert ((global/solve direct-batch {:work-limit hi}) :ok))

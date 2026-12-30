@@ -2,6 +2,7 @@
 (import ./early-inter-flow :as inference)
 (import ./early-global-storage-proof :as proof)
 (import ./early-global-storage-cut :as storage-cut)
+(import ./early-call-dispatch :as dispatch)
 
 (def default-work-limit 2097152)
 (def- max-factor 1048576)
@@ -332,14 +333,16 @@
          (let [solution (inference/analyze batch)]
            (and (solution :ok)
                 (let [spend (fuel options)]
+                  (def prepared (prepare batch solution options spend))
                   # The profile bridge carries only an input basis. Weights
                   # remain valid across optional representation choices.
                   (when (has-key? plan :storage)
+                    (need (dispatch/current? plan prepared spend) :global-dispatch)
                     (def flags (switches))
                     (need (= (flags :predicates) (has-key? plan :predicates)) :global-switch)
                     (need (= (flags :i32) (has-key? plan :i32)) :global-switch)
                     (need (= (flags :local-numbers) (has-key? plan :local-numbers)) :global-switch)
                     (need (= (and (flags :local-numbers) (flags :loop-numbers))
                              (has-key? plan :loop-numbers)) :global-switch))
-                  (= (plan :basis) ((prepare batch solution options spend) :basis))))))
+                  (= (plan :basis) (prepared :basis))))))
     ([_] false)))
