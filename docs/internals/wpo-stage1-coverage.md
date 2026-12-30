@@ -205,6 +205,58 @@ open.
 
 ### Application capture and execution
 
+#### From numeric facts to generated arithmetic
+
+At `34bc94e60`, capturing an explicit `get` default as an opaque
+operand raised verified coverage from 47 to 56 of 88 bodies. Seven of
+14 `main` bodies now verified. The change preserves eager evaluation,
+nil-only selection, exceptions and the resolved callee. It gives the
+call no fixed private ABI. The AI-run clean check passed 188 suites
+(19,692 assertions, including 278 for indexed capture), nine scripts,
+the bytecode comparator, byte-identical linear algebra regeneration
+and optimization notes.
+
+At `d3f149b8a`, the AI-authored census followed the same `add`, `sub`,
+`mul` and `div` sites through inference, independent numeric proof and
+storage selection. It checked generated C separately against the
+emitter diagnostics and executor hooks. These are static site counts.
+The two N-body entries and two spectral norm entries each contribute
+separately. The denominator excludes refused bodies.
+
+| Stage | Ordinary storage | Local numbers and AOT consumer enabled |
+|---|---:|---:|
+| Verified SSA rows | 4,043 | 4,043 |
+| Rows inferred numeric, including literals and copies | 1,051 | 1,051 |
+| Arithmetic sites | 281 | 281 |
+| Arithmetic sites with both operands proved numeric | 86 | 86 |
+| Arithmetic results selected for raw storage | 0 | 4 |
+| Local arithmetic spans emitted in applications | 0 | 0 |
+| Whole machine frames emitted in applications | 0 | 0 |
+
+All 56 verified bodies had both an open interface and unknown effects.
+Only 44 of 432 call rows had lexical targets. The ordinary cut boxed
+every row. The optional plan selected six rows, including two multiplies
+in each N-body initialization thunk. Both thunks reported `captured-frame`.
+The control emitted two spans at PCs 4 and 8, with 17 linked hits apiece
+and 17 refusals apiece on forced replay. Other native executors and
+guarded array helpers are separate paths.
+
+N-body's `advance` had 38 arithmetic sites, of which four had numeric
+proofs. Fannkuch's `count-flips` had three of four and `fannkuch-core`
+four of ten. None of these functions received raw results from either
+plan. Prioritize checked element types and loop-carried values across
+the repeated calls. Check the continuing path in linked assembly, count
+entries and recoveries, and compare full-size timings against the fastest
+existing executor before promoting a change.
+
+The local `Benchmark-results/bender-stage1-execution-d3f149b8a.zip`
+contains both censuses, generated C, linked control results, suite logs,
+the earlier site profiles below and the historical Spinel CSV. All 333
+files matched their originals after extraction; archive SHA-256:
+`beb1eacff3ae04089040ae061b17238803a24ff61923751141eedfaaeab0d464`.
+
+#### Earlier entry and storage coverage
+
 At `3cd4b3a9e`, the AI-run census verified 47 of 88 bodies across 14
 entry units. It reported 920 number facts among 3,425 rows, including
 literals and copies. Of 336 call rows, 29 had a verified lexical target.
@@ -256,7 +308,8 @@ make -j6 NATIVE_EXECUTORS=1 all
 build/bender -v
 make NATIVE_EXECUTORS=1 test-wpo-sites ARGS="--all --out ../sites"
 make NATIVE_EXECUTORS=1 test-wpo-semantic-coverage ARGS="--out ../semantic"
-make NATIVE_EXECUTORS=1 test-wpo-semantic-coverage ARGS="--local-numbers --out ../local"
+make NATIVE_EXECUTORS=1 test-wpo-semantic-coverage ARGS="--local-numbers --aot-local-numbers --out ../local"
+python3 -B test/wpo-aot-local-numbers.py
 ```
 
 At `633049cfa`, the AI-run 14-application census verified 44 bodies
