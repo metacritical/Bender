@@ -1336,7 +1336,15 @@ These are static counts. Separate probes recorded 5,040 and 3,628,791
 signed commits in each signed build. Nine size-10 calls took another
 path. The experiment remains off by default.
 
-[Full-write samples](../bench/results/wpo-full-write-a50f9664d.csv)
+The clean repeat at `61a70f58d` measured 640.561 / 557.315 / **436.977**
+/ 177.354 ms at size 10 in the same column order. Full write again won
+8/8 against both Bender controls. Size 7 measured 10.195 / 9.960 /
+10.124 / 4.089 ms, with 3/8 wins against signed. Load ranged from
+2.21 to 2.34. The linked instruction counts and probe totals matched
+the first run.
+
+[Full-write samples](../bench/results/wpo-full-write-a50f9664d.csv) ·
+[Clean repeat](../bench/results/wpo-full-write-61a70f58d.csv)
 
 ## Stage 1 mutual recursion
 

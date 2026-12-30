@@ -77,6 +77,15 @@ Local retention: `Benchmark-results/bender-full-write-a50f9664d.zip`,
 `a8495cba4cdbb834d9b26a2172e5ba868eec3434db82122a78b8f8664d63f4d6`.
 The extracted `measure/` directory reproduced all 64 CSV rows byte for byte.
 
+The clean repeat `61a70f58d` included the AI-authored direct final-poll
+test. With enough room the post-loop `PUTI` publishes the staged update.
+One poll short, it leaves the destination's heap references, original
+PC, arguments, quantum and FP flags unchanged before VM replay. All 13
+inputs matched the VM in six configurations. The repeat archive
+`Benchmark-results/bender-full-write-61a70f58d.zip` contains 202 verified
+files and reproduced its 64-row CSV byte for byte. SHA-256:
+`3605082285a2f18f2aa5def73f0d8b0dc07a6a321958b7dbe1552189be5c7951`.
+
 ## Length of a local pair
 
 The AI-authored semantic SSA analysis checks the boot `length`
