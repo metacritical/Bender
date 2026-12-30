@@ -329,10 +329,26 @@ run both `test-spec-permutation-parity` and `test-spec-modes` in the same
 container. This requires Python 3 and a working native compiler in the
 image. The Wine job checks interpreted execution only.
 
+On the Apple Silicon test host, default Docker x86-64 translation crashed
+while compiling the permutation program and a two-line program without
+Spec. Raising the process stack limit did not resolve it. The same x86-64
+compiler succeeded with QEMU user-mode translation. To reproduce that
+configuration, provide a Debian ARM64 image containing `qemu-user` and
+`ldd`, for example:
+
+```sh
+SPEC_NATIVE=1 SPEC_QEMU_IMAGE=bender-cross-qemu:spec bash test/reader-docker.sh linux-amd64
+```
+
+The optional wrapper runs the x86-64 Bender CLI through QEMU for the native
+checks; the generated binaries still run through Docker's default translator.
+This is an emulation result. The original crash remains unexplained.
+
 On 30 December 2026 the AI-run checks of the `d44abaabd` sources passed
 983 assertions and the namespace smoke example on each of these targets
 and on macOS ARM64. The AOT/WPO comparison and fault-injection checks passed
-on macOS ARM64 and Linux ARM64. Out of 121 ordered input pairs, 110 matched and 11 were
+on macOS ARM64, Linux ARM64 and Linux x86-64 with the QEMU wrapper.
+Out of 121 ordered input pairs, 110 matched and 11 were
 skipped by the precondition. A deliberate WPO-only fixture error produced
 a saved witness that passed when replayed without fault injection.
 

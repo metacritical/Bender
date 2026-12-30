@@ -16,8 +16,25 @@ RUN set -e; extra=""; if [ "$TARGET" = windows-amd64 ]; then extra="gcc-mingw-w6
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential git python3 file $extra && rm -rf /var/lib/apt/lists/*
 EOF
 fi
+mounts=()
+if [[ -n ${SPEC_QEMU_IMAGE:-} ]]; then
+  # On ARM64 Docker hosts the default amd64 translation can crash while
+  # compiling even a tiny AOT program. Keep the same x86-64 build and
+  # run the compiler under a separately supplied Debian ARM64 qemu-user.
+  [[ $1 == linux-amd64 && ${SPEC_NATIVE:-0} == 1 ]] || {
+    echo "SPEC_QEMU_IMAGE requires linux-amd64 and SPEC_NATIVE=1" >&2
+    exit 2
+  }
+  emulator=$(mktemp -d "${TMPDIR:-/tmp}/spec-qemu.XXXXXXXX")
+  trap 'rm -rf "$emulator"' EXIT
+  docker run --rm --platform linux/arm64 --user "$(id -u):$(id -g)" \
+    -v "$emulator:/emulator" "$SPEC_QEMU_IMAGE" bash -ec '
+      cp /usr/bin/qemu-x86_64 /lib/ld-linux-aarch64.so.1 \
+        $(ldd /usr/bin/qemu-x86_64 | grep "=> /" | cut -d" " -f3) /emulator/'
+  mounts=(-v "$emulator:/emulator:ro")
+fi
 COPYFILE_DISABLE=1 tar --format=ustar -cf - Makefile src lib tools test | \
-  docker run --rm -i --platform "$platform" -w /work -e TARGET="$1" -e SPEC_NATIVE="${SPEC_NATIVE:-0}" \
+  docker run --rm -i ${mounts[@]+"${mounts[@]}"} --platform "$platform" -w /work -e TARGET="$1" -e SPEC_NATIVE="${SPEC_NATIVE:-0}" \
     -e BENDER_NO_PROFILE=1 -e WINEDEBUG=-all -e WINEARCH=win64 "$image" bash -ec '
     tar -xf -
     run=()
@@ -46,6 +63,12 @@ COPYFILE_DISABLE=1 tar --format=ustar -cf - Makefile src lib tools test | \
       tail -1 test.log
     done
     if [[ $SPEC_NATIVE = 1 ]]; then
+      if [[ -x /emulator/qemu-x86_64 ]]; then
+        mv build/bender build/bender-x86
+        printf "#!/bin/sh\nexec /emulator/ld-linux-aarch64.so.1 --library-path /emulator /emulator/qemu-x86_64 /work/build/bender-x86 \"\$@\"\n" >build/bender
+        chmod +x build/bender
+        build/bender -v
+      fi
       for suite in test-spec-permutation-parity test-spec-modes; do
         make "${opts[@]}" "$suite" >native.log 2>&1 || { tail -25 native.log; exit 1; }
         grep -E "matched|Detected" native.log
