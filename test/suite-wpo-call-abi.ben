@@ -274,12 +274,13 @@
       (print "fk-frac=" ok3))
     (main)
   ```)
-  (def [brc bout berr] (run-capture [bender-exe "build" src "--production" "--no-incremental" "-o" exe]))
+  (def [brc bout berr] (run-capture [bender-exe "build" src "--production" "--no-incremental" "-o" exe]
+                                    @{"BENDER_WPO_I32_PERMUTATION" "0"}))
   (assert (= brc 0) (string "bender build --production failed: " bout berr))
   (def native-c (slurp (string exe "-native/native.c")))
   (assert (string/find "nxpr_tree_" native-c) "expected nxpr_tree_ in native.c")
   (assert (string/find "nxpr_fold_" native-c) "expected nxpr_fold_ in native.c")
-  (assert (string/find "nxir_exec_" native-c) "expected nxir_exec_ in native.c")
+  (assert (not (string/find "nxir_exec_" native-c)) "exclude fixed permutation code from production")
   (assert (string/find "nxls_pkern_" native-c) "expected nxls_pkern_ in native.c")
   (assert (string/find "nxls_pfn_" native-c) "expected nxls_pfn_ in native.c")
   (assert (string/find "nxls_parr_" native-c) "expected nxls_parr_ in native.c")
@@ -292,13 +293,23 @@
   (assert (= nout dout) (string "native != deopt:\n" nout "\n---\n" dout))
   (assert (= nout vout) (string "native != vm:\n" nout "\n---\n" vout))
 
+  (def experimental (string dir "/experimental"))
+  (def opt-in @{"BENDER_WPO_I32_PERMUTATION" "1"})
+  (def [erc _ eerr] (run-capture [bender-exe "build" src "--production" "--no-incremental"
+                                  "--no-pgo" "-o" experimental] opt-in))
+  (assert (= erc 0) (string "experimental build failed: " eerr))
+  (assert (string/find "nxir_exec_" (slurp (string experimental "-native/native.c")))
+          "permutation experiment exercised separately")
+  (def [xrc xout xerr] (run-capture [experimental] @{"BENDER_NATIVE_FORCE_DEOPT" "0"}))
+  (assert (and (= xrc 0) (= xout vout)) (string "experimental parity: " xerr))
+
   # A nonzero seed previously gave 228 in native code and 235 in the VM.
   (def shifted (string dir "/shifted.ben"))
   (def alt (string dir "/shifted"))
   (spit shifted (string/replace "(var checksum 0.0)" "(var checksum 7.0)"
                                 (string (slurp "bench/benchmarksgame/fannkuch.ben"))))
   (def [arc _ aerr] (run-capture [bender-exe "build" shifted "--production" "--no-jit"
-                                 "--no-incremental" "--no-pgo" "-o" alt]))
+                                 "--no-incremental" "--no-pgo" "-o" alt] opt-in))
   (assert (= arc 0) (string "shifted checksum build failed: " aerr))
   (assert (not (string/find "nxir_exec_" (slurp (string alt "-native/native.c"))))
           "shifted checksum bypasses the fixed integer executor")

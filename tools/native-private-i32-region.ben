@@ -1,7 +1,8 @@
 # tools/native-private-i32-region.ben -- AI-authored (WPO private integer array region).
 # Structurally matches pure bounded int32 array-permutation core loops + private
 # integer flip helper (`fannkuch-core` + `count-flips` pattern) when
-# BENDER_WPO_CALL_ABI=1, executing directly over L1 stack int32 arrays with strict
+# BENDER_WPO_CALL_ABI=1 and the explicit BENDER_WPO_I32_PERMUTATION=1
+# research control are both enabled, executing over stack int32 arrays with strict
 # identity, alias, bounds, quantum, and FPCR guards and exact flush on return.
 # Avoid gensym-producing macros; see tools/loop-executor.ben.
 
