@@ -15,7 +15,7 @@ enum {
 
 typedef enum {
     SSA_ANY, SSA_BOTTOM, SSA_NUMBER, SSA_BOOLEAN, SSA_NIL,
-    SSA_STRING, SSA_KEYWORD, SSA_FUNCTION, SSA_TUPLE, SSA_SYMBOL, SSA_ARRAY
+    SSA_STRING, SSA_KEYWORD, SSA_FUNCTION, SSA_TUPLE, SSA_SYMBOL, SSA_ARRAY, SSA_TABLE
 } SsaType;
 
 typedef enum {
@@ -25,7 +25,7 @@ typedef enum {
     SSA_PHI, SSA_BRANCH, SSA_JUMP, SSA_RETURN, SSA_BIND, SSA_READ,
     SSA_CLOSURE, SSA_CALL, SSA_PAIR, SSA_PAIR_GET, SSA_MOVE, SSA_MAKE_ARRAY,
     SSA_OPAQUE_CONST, SSA_TUPLE_BUILD, SSA_BRACKET_BUILD, SSA_DESTRUCTURE_INDEX, SSA_SELF,
-    SSA_CELL_LOAD, SSA_CELL_STORE, SSA_SLIM, SSA_SRIM, SSA_SRUIM
+    SSA_CELL_LOAD, SSA_CELL_STORE, SSA_SLIM, SSA_SRIM, SSA_SRUIM, SSA_MAKE_TABLE
 } SsaOp;
 
 typedef struct {
@@ -65,7 +65,7 @@ static inline int ssa_has_owner(SsaOp op) {
 static inline int ssa_has_operand_list(const SsaValue *value) {
     SsaOp op = value->op;
     return value->exit_phi || op == SSA_CALL || op == SSA_MAKE_ARRAY ||
-           op == SSA_TUPLE_BUILD || op == SSA_BRACKET_BUILD;
+           op == SSA_TUPLE_BUILD || op == SSA_BRACKET_BUILD || op == SSA_MAKE_TABLE;
 }
 
 typedef struct {

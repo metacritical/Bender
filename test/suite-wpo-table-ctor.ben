@@ -1,0 +1,248 @@
+# Verify shadow capture of mutable table construction and its boxed fallback.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-bytecode :as bytecode)
+(import ../tools/wpo/early-c-emit :as c-emit)
+(import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-inter-flow :as inter)
+(import ../tools/wpo/early-lifetime :as lifetime)
+(import ../tools/wpo/early-lower :as lower)
+(import ../tools/wpo/early-optimize :as optimize)
+(import ../tools/wpo/early-representation :as representation)
+(import ../tools/wpo/early-verify :as verifier)
+(start-suite)
+
+(def source "wpo-table-ctor.ben")
+
+(defn capture [form &opt path]
+  (def env (make-env))
+  (def plain (compile form env source))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def thunk (compile form env source))
+  (assert (function? plain) (describe plain))
+  (assert (function? thunk) (describe thunk))
+  (assert (deep= (disasm plain) (disasm thunk)) "capture preserves ordinary bytecode")
+  [(thunk) (find |(= (or path [0]) ($ :path)) batch) batch])
+
+(defn checked [result]
+  (assert (result :ok) (describe result))
+  result)
+
+(defn rows [graph op] (filter |(= op ($ :op)) (graph :values)))
+(defn operand [graph row position] ((graph :values) ((row :args) position)))
+(defn site [row] [[0] (row :id)])
+
+(def [empty-run empty-graph empty-batch] (capture '(fn [] @{})))
+(checked (verifier/verify empty-graph))
+(def [empty-site] (rows empty-graph :table))
+(assert (= [:table []] [(empty-site :type) (empty-site :args)]))
+(assert (= 'mktab (get-in (disasm empty-run) [:bytecode (empty-site :pc) 0])))
+(assert (= [:allocate] (get-in (checked (inter/analyze empty-batch)) [:effects [0]])))
+(def first-table (empty-run))
+(def second-table (empty-run))
+(assert (and (table? first-table) (table? second-table) (not= first-table second-table)))
+(put first-table :new 5)
+(assert (empty? second-table))
+
+# The ordinary compiler sorts the source keys and emits each key before its
+# value. At runtime the keys below collide and the second insertion wins.
+(def [ordered ordered-graph ordered-batch]
+  (capture '(fn [key value] @{(key :z) (value :z) (key :a) (value :a)})))
+(def [ordered-site] (rows ordered-graph :table))
+(def uses ((checked (verifier/verify ordered-graph)) :uses))
+(assert (= (ordered-site :args) (tuple #@(map |($ :id) (rows ordered-graph :call)))))
+(eachp [position arg] (ordered-site :args)
+  (def call (operand ordered-graph ordered-site position))
+  (assert (= [{:value (ordered-site :id) :index position}] (tuple/slice (uses arg) 0)))
+  (assert (= (if (even? position) 'key 'value) ((operand ordered-graph call 0) :name)))
+  (assert (= (if (< position 2) :a :z) ((operand ordered-graph call 1) :literal))))
+(def events @[])
+(defn key-call [marker] (array/push events [:key marker]) :same)
+(defn value-call [marker] (array/push events [:value marker]) marker)
+(assert (= :z ((ordered key-call value-call) :same)))
+(assert (deep= @[[:key :a] [:value :a] [:key :z] [:value :z]] events))
+(assert (empty? (ordered key-call (fn [marker] (when (= marker :a) 1)))))
+(assert (= [:allocate :suspend :throw :unknown]
+           (get-in (checked (inter/analyze ordered-batch)) [:effects [0]])))
+
+(defn sized-form [entries]
+  (def literal @{})
+  (for i 0 entries (put literal i (+ i 1)))
+  (tuple 'fn '[] literal))
+
+(def [wide wide-graph] (capture (sized-form 32)))
+(def [wide-site] (rows wide-graph :table))
+(checked (verifier/verify wide-graph))
+(assert (= 64 (length (wide-site :args))))
+(assert (= 32 (length (wide))))
+(each [edit reason] [[{:args (array/new-filled 66 0)} :operand-count]
+                      [{:args [0]} :operand-count]
+                      [{:args [0 65536]} :operand-id]
+                      [{:args [0 (wide-site :id)]} :use-order]
+                      [{:type :array} :semantic-type]
+                      [{:literal :unexpected} :table-literal]]
+  (def edited (assoc-in wide-graph [:values (wide-site :id)] (merge wide-site edit)))
+  (assert (= {:ok false :reason reason} (verifier/verify edited))))
+
+(defn refused [form reason &opt path]
+  (def [run graph] (capture form path))
+  (assert (= reason (graph :refusal)) (describe graph))
+  (assert (not (or (graph :values) (graph :blocks))))
+  run)
+
+(assert (= 33 (length ((refused (sized-form 33) :table-operand-budget)))))
+(def spliced (refused '(fn [items] @{:key (splice items)}) :special-form))
+(assert (= 4 ((spliced [4]) :key)))
+(assert-error "odd pushes still fail in the VM" (spliced [4 5]))
+(assert (= 7 (((refused '(fn [x] {:key x}) :constructor) 7) :key)))
+(assert (empty? ((refused '(fn [] ~@{}) :constructor))))
+(def deferred
+  (refused '(fn [] (var x 4) @{:a x :z (set x 9)}) :deferred-mutable-operand))
+(def deferred-result (deferred))
+(assert (= 9 (deferred-result :a) (deferred-result :z)))
+
+# A callback can change an upvalue before the actual PUSH fetches it.
+(def ambiguous-cell
+  (refused '(fn []
+              (var x 4)
+              [(fn [callback] @{:a x :z (callback)}) (fn [v] (set x v))])
+           :deferred-mutable-operand [0 0]))
+(def [read-cell write-cell] (ambiguous-cell))
+(assert (= 9 ((read-cell (fn [] (write-cell 9) 1)) :a)))
+
+# Both keys and values can expose allocations through a returned table.
+(def [nested nested-graph nested-batch] (capture '(fn [] @{@{} @{:item @[5]}})))
+(checked (verifier/verify nested-graph))
+(def nested-result (nested))
+(def nested-key (first (keys nested-result)))
+(assert (table? nested-key))
+(assert (deep= @[5] (get-in nested-result [nested-key :item])))
+(def nested-flow (checked (inter/analyze nested-batch)))
+(assert (= [:allocate :throw] (get-in nested-flow [:effects [0]])))
+(each row (array/concat (rows nested-graph :table) (rows nested-graph :array))
+  (assert (= {:aliases [(site row)] :unknown-alias? false :escape :escapes :materialize true}
+             (get-in nested-flow [:values (site row)]))))
+
+# An unknown value is retained as-is; it does not participate in key probes.
+(def [with-value value-graph value-batch] (capture '(fn [payload] @{:value payload})))
+(def [value-site] (rows value-graph :table))
+(def value-flow (checked (inter/analyze value-batch)))
+(assert (= {:type :table} (get-in value-flow [:facts (site value-site)])))
+(assert (= [:allocate :throw] (get-in value-flow [:effects [0]])))
+(assert (empty? (with-value nil)))
+(def payload @[])
+(assert (= payload ((with-value payload) :value)))
+
+# Key hooks are possible even in the absence of any semantic call row.
+(def [keyed keyed-graph keyed-batch] (capture '(fn [a z] @{a :first z :second})))
+(checked (verifier/verify keyed-graph))
+(def [keyed-site] (rows keyed-graph :table))
+(def keyed-flow (checked (inter/analyze keyed-batch)))
+(assert (empty? (rows keyed-graph :call)))
+(assert (= [:allocate :suspend :throw :unknown] (get-in keyed-flow [:effects [0]])))
+(assert (= {:type :table} (get-in keyed-flow [:facts (site keyed-site)])))
+(when int/u64
+  (def a (int/u64 "4294967296"))
+  (def z (int/u64 "4294967296"))
+  (def abstract-result (keyed a z))
+  (assert (= 1 (length abstract-result)))
+  (assert (= :second (abstract-result a))))
+
+# Tuple hashing does not inspect tuple fields, but table-key equality may.
+(def [_ tuple-key-graph tuple-key-batch] (capture '(fn [] @{[1 2] 3})))
+(def [tuple-key-site] (rows tuple-key-graph :table))
+(assert (= :tuple ((operand tuple-key-graph tuple-key-site 0) :type)))
+(assert (= [:allocate :suspend :throw :unknown]
+           (get-in (checked (inter/analyze tuple-key-batch)) [:effects [0]])))
+
+# A live pair cannot become scalar just because the table stays local.
+# An unrelated table, even empty, is also a recovery boundary.
+(each [form expected-contained]
+      [['(fn [] (def p [(+ 2 3) 6]) @{:p p} (get p 0)) true]
+       ['(fn [] (def p [(+ 2 3) 6]) @{} (get p 0)) false]]
+  (def [run graph batch] (capture form))
+  (assert (= 5 (run)))
+  (def [pair] (rows graph :pair))
+  (def life (checked (lifetime/analyze batch)))
+  (def origin (get-in life [:origins (site pair)]))
+  (assert (= :materialize (origin :class)))
+  (assert (= expected-contained (has-value? (origin :requirements) :contained)))
+  (assert (has-value? (origin :requirements) :recovery))
+  (def optimized (checked (optimize/optimize batch 0)))
+  (assert (= 0 (optimized :pairs)))
+  (assert (= 1 (length (rows (get-in optimized [:batch 1]) :table)))))
+
+# Loop finalization must renumber table slices when removing invariant phis.
+(def [loop-run loop-graph]
+  (capture '(fn [n]
+              (var i 0) (var seed 7) (var out @{})
+              (while (< i n)
+                (set out @{:index i :seed seed})
+                (set i (+ i 1)))
+              out)))
+(checked (verifier/verify loop-graph))
+(def [entry-table body-table] (rows loop-graph :table))
+(assert (= [0 (get-in loop-graph [:loops 0 :body])] [(entry-table :block) (body-table :block)]))
+(def seed (find |(= 'seed ($ :name)) (rows loop-graph :bind)))
+(assert (= [(seed :id)] ((operand loop-graph body-table 3) :args)))
+(assert (empty? (loop-run 0)))
+(def loop-result (loop-run 3))
+(assert (= [2 7] [(loop-result :index) (loop-result :seed)]))
+
+(def boxed-form '(fn [] @{1 3}))
+(def [boxed boxed-graph boxed-batch] (capture boxed-form))
+(def [boxed-site] (rows boxed-graph :table))
+(def local-storage
+  (checked (representation/solve boxed-graph (map |($ :type) (boxed-graph :values)))))
+(def global-storage (checked (global/solve boxed-batch)))
+(assert (= :boxed (get-in local-storage [:storage (boxed-site :id)])
+                  (get-in global-storage [:storage [0] (boxed-site :id)])))
+(each plan [local-storage global-storage]
+  (assert (deep= @[[0 :box-number] [1 :box-number]]
+                 (map |[($ :index) ($ :op)]
+                      (filter |(= (boxed-site :id) ($ :value)) (plan :conversions))))))
+(assert (= :unsupported-value ((lower/lower boxed-graph (disasm boxed)) :reason)))
+(assert (not ((c-emit/emit boxed-graph 0) :ok)))
+(def selection (bytecode/compile-form boxed-form source :ssa))
+(assert (= [:reference :unsupported-opcode] [(selection :mode) (selection :reason)]))
+(assert (= 3 (((bytecode/instantiate selection)) 1)))
+
+# Capture the real benchmark definitions in lexical scope. The JSON parser's
+# dependencies are supplied by the test so no benchmark runner is executed.
+(defn benchmark-definition [file name]
+  (def path (module/expand-path file ":cur:/:all:"))
+  (def form (find |(= name (get $ 1)) (parse-all (slurp path))))
+  (assert form (describe name))
+  form)
+
+(def lru-definition
+  (benchmark-definition "../bench/micro/extended/lru/bender/lru.ben" 'make-lru))
+(def [lru-wrapper lru-graph]
+  (capture (tuple 'fn '[] lru-definition 'make-lru) [0 0]))
+(checked (verifier/verify lru-graph))
+(assert (= 2 (length (rows lru-graph :table))))
+(def lru ((lru-wrapper) 17))
+(assert (= 17 (lru :size)))
+(assert (and (table? (lru :map)) (empty? (lru :map))))
+
+(def object-definition
+  (benchmark-definition "../bench/micro/extended/json-serde/bender/json-serde.ben" 'parse-object))
+(def object-wrapper-form
+  (tuple 'fn '[skip-ws parse-string parse-item]
+         '(var parse-value parse-item) object-definition 'parse-object))
+(def [object-wrapper object-graph] (capture object-wrapper-form [0 0]))
+(checked (verifier/verify object-graph))
+(assert (= 2 (length (rows object-graph :table))))
+(def parse-object
+  (object-wrapper (fn [_ i] i)
+                  (fn [s i] [(string/slice s (+ i 1) (+ i 2)) (+ i 3)])
+                  (fn [s i] [(scan-number (string/slice s i (+ i 1))) (+ i 1)])))
+(def [object end] (parse-object "{\"x\":7}" 0))
+(assert (= 7 end))
+(assert (deep= @[["x" 7]] (object :pairs)))
+(def [empty-object empty-end] (parse-object "{}" 0))
+(assert (= 2 empty-end))
+(assert (empty? (empty-object :pairs)))
+
+(end-suite)

@@ -10,7 +10,7 @@
 
 (def- types
   {:any true :bottom true :number true :boolean true :nil true :string true
-   :keyword true :function true :tuple true :symbol true :array true})
+   :keyword true :function true :tuple true :symbol true :array true :table true})
 
 (def arithmetic {:add true :sub true :mul true :div true})
 (def comparison {:lt true :eq true :gt true :lte true :gte true :neq true})
@@ -27,6 +27,7 @@
    :cell-load [0 0] :cell-store [1 1]
    :slim [2 2] :srim [2 2] :sruim [2 2]
    :pair [2 2] :pair-get [1 1] :destructure-index [1 1] :array [0 max-constructor-elements]
+   :table [0 max-constructor-elements]
    :tuple-build [0 max-constructor-elements] :bracket-build [0 max-constructor-elements]
    :phi [1 max-blocks] :branch [1 1] :jump [0 0] :return [0 1]
    :bind [1 1] :read [0 1] :call [1 max-references]
@@ -185,6 +186,9 @@
     (require! (indexed? args) :operand-shape)
     (def argc (indexed-count args))
     (require! (<= (arity 0) argc (arity 1)) :operand-count)
+    (when (= :table op)
+      (require! (even? argc) :operand-count)
+      (require! (nil? (field value :literal)) :table-literal))
     (spend budget argc :reference-budget)
     (if (= :phi op)
       (do
@@ -331,6 +335,7 @@
     (= op :const)
     (do
       (def literal (field value :literal))
+      (require! (not= :table kind) :semantic-type)
       (if (= kind :symbol)
         (require! (if (abstract? literal) false (symbol? literal)) :semantic-type)
         (when (not (nil? literal))
@@ -344,6 +349,7 @@
     (comparison op) (require! (type-fits? :boolean kind) :semantic-type)
     (tuple-allocation op) (require! (= :tuple kind) :semantic-type)
     (= op :array) (require! (= :array kind) :semantic-type)
+    (= op :table) (require! (= :table kind) :semantic-type)
     (or (= op :pair-get) (= op :destructure-index)) (require! (= :any kind) :semantic-type)
     (= op :self) (require! (= :function kind) :semantic-type)
     (= op :closure) (require! (type-fits? :function kind) :semantic-type)
@@ -467,6 +473,7 @@
   A :self is the boxed running closure at entry, with its own lexical binding.
   This verifier checks its graph shape and uses without proving a call target.
   :tuple-build and :bracket-build allocate tuples with ordered operands.
+  :table allocates a mutable table from alternating key/value operands.
   :destructure-index takes one boxed receiver and an int32 index. Indexes
   0..255 use GET_INDEX; larger indexes use strict IN with that integer key.
   Derived types may widen to :any. Only control markers may use :bottom

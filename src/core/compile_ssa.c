@@ -386,12 +386,17 @@ BENDERC_PRIVATE int32_t benderc_ssa_pair(BenderCompiler *c, const BenderSlot *ar
 /* Constructors consume the final pushed values. Keep their exact order and identity
  * only when each deferred read still names the version the VM will push.
  * AI-authored by OpenAI GPT-6.2 Sol Fast. */
-static int32_t ssa_constructor(BenderCompiler *c, const BenderSlot *args, SsaOp op) {
+static int32_t ssa_constructor(BenderCompiler *c, const BenderSlot *args, SsaOp op,
+                               SsaType type, const char *budget_reason) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal) return 0;
     int32_t count = bender_v_count(args);
     if (count > SSA_MAX_CONSTRUCTOR_ELEMENTS) {
-        benderc_ssa_refuse(c, op == SSA_MAKE_ARRAY ? "array-operand-budget" : "tuple-operand-budget");
+        benderc_ssa_refuse(c, budget_reason);
+        return 0;
+    }
+    if (op == SSA_MAKE_TABLE && (count & 1)) {
+        benderc_ssa_refuse(c, "constructor");
         return 0;
     }
     for (int32_t i = 0; i < count; i++) {
@@ -402,7 +407,7 @@ static int32_t ssa_constructor(BenderCompiler *c, const BenderSlot *args, SsaOp 
         benderc_ssa_check_slot(c, args[i]);
     }
     int32_t handle = benderc_ssa_emit(c, (SsaValue){
-        .op = op, .type = op == SSA_MAKE_ARRAY ? SSA_ARRAY : SSA_TUPLE,
+        .op = op, .type = type,
         .operands.list = {bender_v_count(fn->operand_lists), count}
     });
     if (handle) {
@@ -412,11 +417,16 @@ static int32_t ssa_constructor(BenderCompiler *c, const BenderSlot *args, SsaOp 
 }
 
 BENDERC_PRIVATE int32_t benderc_ssa_array(BenderCompiler *c, const BenderSlot *args) {
-    return ssa_constructor(c, args, SSA_MAKE_ARRAY);
+    return ssa_constructor(c, args, SSA_MAKE_ARRAY, SSA_ARRAY, "array-operand-budget");
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_table(BenderCompiler *c, const BenderSlot *args) {
+    return ssa_constructor(c, args, SSA_MAKE_TABLE, SSA_TABLE, "table-operand-budget");
 }
 
 BENDERC_PRIVATE int32_t benderc_ssa_tuple_build(BenderCompiler *c, const BenderSlot *args, int bracket) {
-    return ssa_constructor(c, args, bracket ? SSA_BRACKET_BUILD : SSA_TUPLE_BUILD);
+    return ssa_constructor(c, args, bracket ? SSA_BRACKET_BUILD : SSA_TUPLE_BUILD,
+                           SSA_TUPLE, "tuple-operand-budget");
 }
 
 /* Bound the pattern precheck independently of the later bytecode walk.
@@ -819,14 +829,14 @@ static Bender ssa_block_record(const SsaBlock *block, int32_t id) {
 static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, int32_t id) {
     const SsaValue *value = fn->values + id;
     static const char *const types[] = {
-        "any", "bottom", "number", "boolean", "nil", "string", "keyword", "function", "tuple", "symbol", "array"
+        "any", "bottom", "number", "boolean", "nil", "string", "keyword", "function", "tuple", "symbol", "array", "table"
     };
     static const char *const ops[] = {
         "param", "const", "capture", "add", "sub", "mul", "div", "band", "bor", "bxor",
         "lt", "eq", "gt", "lte", "gte", "neq",
         "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get", "move", "array",
         "opaque-const", "tuple-build", "bracket-build", "destructure-index", "self", "cell-load", "cell-store",
-        "slim", "srim", "sruim"
+        "slim", "srim", "sruim", "table"
     };
     int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET || value->op == SSA_DESTRUCTURE_INDEX ||
                     (ssa_has_owner(value->op) && value->index >= 0);

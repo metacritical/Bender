@@ -44,6 +44,7 @@ static BenderSlot benderc_maker(BenderFopts opts, BenderSlot *slots, int op) {
     BenderSlot retslot;
     int capture_tuple = c->ssa_sink && op == JOP_MAKE_TUPLE;
     int capture_array = c->ssa_sink && op == JOP_MAKE_ARRAY;
+    int capture_table = c->ssa_sink && op == JOP_MAKE_TABLE;
     int32_t ssa_value = 0;
 
     /* Check if this structure is composed entirely of constants */
@@ -92,12 +93,16 @@ static BenderSlot benderc_maker(BenderFopts opts, BenderSlot *slots, int op) {
         }
         if (capture_array) ssa_value = benderc_ssa_array(c, slots);
         benderc_pushslots(c, slots);
+        /* Keep the emitted key/value order and let the push emitter check
+         * deferred cell loads before recording the allocation at MAKE_TABLE.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        if (capture_table) ssa_value = benderc_ssa_table(c, slots);
         benderc_freeslots(c, slots);
         retslot = benderc_gettarget(opts);
         benderc_emit_s(c, op, retslot, 1);
     }
 
-    if (capture_tuple || capture_array) retslot.ssa_value = ssa_value;
+    if (capture_tuple || capture_array || capture_table) retslot.ssa_value = ssa_value;
     return retslot;
 }
 
@@ -427,7 +432,6 @@ BenderSlot benderc_value(BenderFopts opts, Bender x) {
                 ret = benderc_tablector(opts, x, JOP_MAKE_STRUCT);
                 break;
             case BENDER_TABLE:
-                if (c->ssa_sink) benderc_ssa_refuse(c, "constructor");
                 ret = benderc_tablector(opts, x, JOP_MAKE_TABLE);
                 break;
             case BENDER_BUFFER:
