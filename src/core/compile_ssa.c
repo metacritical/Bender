@@ -83,6 +83,15 @@ BENDERC_PRIVATE void benderc_ssa_finish(BenderCompiler *c, BenderFuncDef *def) {
     c->ssa_defs[index] = def;
     BenderSsaFunction *fn = c->ssa_functions + index;
     if (fn->refusal) return;
+    if (fn->cell_stores) {
+        int32_t writes = 0;
+        for (int32_t pc = 0; pc < def->bytecode_length; pc++)
+            writes += (def->bytecode[pc] & 255) == JOP_SET_UPVALUE;
+        if (writes != fn->cell_stores) {
+            fn->refusal = "cell-store";
+            return;
+        }
+    }
     if (bender_v_count(fn->loops) || ssa_pending_self(fn))
         benderc_ssa_prune_values(fn);
 }

@@ -66,6 +66,10 @@
 (assert (= [] ((first (cells (last nested))) :owner-path)))
 (assert (= [0 0] ((last nested) :path)))
 
+(def [_ reset tail] (capture '(do (var shared 3) (fn [] (set shared 0)))))
+(assert (= 0 (reset)))
+(assert (= [:cell-store :cell-load] (tuple #@(map |($ :op) (cells (tail 1))))))
+
 # The VM can fetch the first operand after the callback writes the same
 # cell. Refuse the child graph and leave the original bytecode in charge.
 (def [plain late deferred]

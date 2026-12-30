@@ -88,6 +88,7 @@ struct BenderSsaFunction {
     int32_t current_block;
     int32_t bytecode_start;
     int32_t mutable_events;
+    int32_t cell_stores, last_store_end;
     int32_t ignored_rest_arity; /* Required prefix length, or -1 when absent. */
     int32_t self_value; /* Reserved LOAD_SELF handle, zero if absent. */
     int32_t self_binding; /* Set on the first lexical read of self. */

@@ -63,12 +63,13 @@ BENDERC_PRIVATE BenderSlot benderc_varset(BenderFopts opts, int32_t argn, const 
         }
         subopts.flags = BENDER_FOPTS_HINT;
         subopts.hint = dest;
-        BenderSlot ret = benderc_value(subopts, argv[1]);
+        /* The hinted RHS normally emits SETU itself. AI-authored by OpenAI GPT-6.3 Astra. */
         int32_t start = bender_v_count(opts.compiler->buffer);
+        BenderSlot ret = benderc_value(subopts, argv[1]);
         benderc_copy(opts.compiler, dest, ret);
         if (opts.compiler->ssa_sink)
             ret.ssa_value = target.binding
-                ? benderc_ssa_cell_store(opts.compiler, target, sym, dest, ret.ssa_value, start)
+                ? benderc_ssa_cell_store(opts, target, sym, dest, ret.ssa_value, start)
                 : benderc_ssa_write(opts.compiler, dest.ssa_value, ret.ssa_value);
         return ret;
     } else if (bender_checktype(argv[0], BENDER_TUPLE)) {

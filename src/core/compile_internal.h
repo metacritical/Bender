@@ -73,7 +73,7 @@ typedef struct {
 BENDERC_PRIVATE BenderSlot benderc_resolve_target(BenderCompiler *c, const uint8_t *sym,
                                                 BenderWpoBindingKind use, BenderCellTarget *target);
 BENDERC_PRIVATE void benderc_ssa_cell_load(BenderCompiler *c, BenderSlot src);
-BENDERC_PRIVATE int32_t benderc_ssa_cell_store(BenderCompiler *c, BenderCellTarget target,
+BENDERC_PRIVATE int32_t benderc_ssa_cell_store(BenderFopts opts, BenderCellTarget target,
                                               const uint8_t *sym, BenderSlot dest, int32_t value, int32_t start);
 BENDERC_PRIVATE int32_t benderc_ssa_constant(BenderCompiler *c, Bender x, const uint8_t *name);
 BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, int32_t param,

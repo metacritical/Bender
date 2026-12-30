@@ -36,13 +36,14 @@ refused:
     benderc_ssa_refuse(c, "deferred-mutable-operand");
 }
 
-BENDERC_PRIVATE int32_t benderc_ssa_cell_store(BenderCompiler *c, BenderCellTarget target,
+BENDERC_PRIVATE int32_t benderc_ssa_cell_store(BenderFopts opts, BenderCellTarget target,
                                               const uint8_t *sym, BenderSlot dest, int32_t value, int32_t start) {
+    BenderCompiler *c = opts.compiler;
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal) return 0;
     int32_t end = bender_v_count(c->buffer);
     if (!value || target.owner < 0 || (uint32_t)dest.index > 255 || (uint32_t)dest.envindex > 255 ||
-            end <= start || (c->buffer[end - 1] & 255) != JOP_SET_UPVALUE ||
+            end <= start || end <= fn->last_store_end || (c->buffer[end - 1] & 255) != JOP_SET_UPVALUE ||
             (c->buffer[end - 1] >> 16) != (uint32_t)((dest.index << 8) | dest.envindex)) {
         benderc_ssa_refuse(c, "cell-store");
         return 0;
@@ -55,6 +56,15 @@ BENDERC_PRIVATE int32_t benderc_ssa_cell_store(BenderCompiler *c, BenderCellTarg
     if (handle) {
         fn->values[handle - 1].pc = end - 1 - fn->bytecode_start;
         fn->mutable_events++;
+        fn->cell_stores++;
+        fn->last_store_end = end;
+        /* Returning a hinted destination emits a fresh LDU, even when the
+         * stored value was a constant. Preserve the second access. */
+        if (opts.flags & BENDER_FOPTS_TAIL)
+            return benderc_ssa_emit(c, (SsaValue){
+                .op = SSA_CELL_LOAD, .type = SSA_ANY, .related_function = target.owner,
+                .binding = target.binding, .name = sym, .index = (dest.index << 8) | dest.envindex
+            });
     }
     return handle;
 }
