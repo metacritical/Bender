@@ -235,6 +235,19 @@ EOF
           (assert (plan :cfg))
           (assert (= [:any :array :array] (plan :guards)))
           (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))'
+        BENDER_WPO_UNBOXED_LENGTH_LOOP=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/jit-executor-unit :as unit :exit true)
+          (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))
+          (os/setenv "BENDER_WPO_UNBOXED_LENGTH_CFG" "1")
+          (import ./tools/native-unboxed-length :as leaf :exit true)
+          (def d (disasm (fn [a] (var s 0) (for i 0 (length a) (+= s (in a i))) s)))
+          (def body (leaf/candidate d))
+          (def plan (body :length-plan))
+          (assert (plan :loop))
+          (assert (= [:array] (plan :guards)))
+          (def code @"")
+          ((body :emit) (fn [& xs] (buffer/push-string code #@xs "\n")) "helper" plan)
+          (assert (string/find "if (!nx_ls_read(" code))'
         BENDER_WPO_TEXT_LENGTH=1 "$prefix/bin/bender" --no-jit -e '
           (import ./tools/wpo/early-plan :as plan :exit true)
           (def artifact (plan/build "(fn [x] (+ x (length :abc)))" [] []))

@@ -759,6 +759,9 @@ test-wpo-unboxed-length: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-slot-storage.ben
 	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-unboxed-length.py --cfg
 	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-length-guard.py
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-slot-storage-loop.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-length-loop-emit.ben
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-length-loop.py
 
 .PHONY: test-wpo-state
 test-wpo-state: $(NATIVE_TEST_RUNTIME)

@@ -150,7 +150,9 @@ def linked_bodies(text, exe, batch, sites, mode=HISTORICAL):
             address, name = label.groups()
             current = None
             if mode.loops and batch is not None and name.startswith("_nx_wpo_unboxed_"):
-                require(name in symbols, f"{exe.name}: unexpected linked mixed length body")
+                # Clang can keep the common call guard out of line.
+                require(name == "_nx_wpo_unboxed_ok" or name in symbols,
+                        f"{exe.name}: unexpected linked mixed length body")
             if name in symbols:
                 require(name not in bodies, f"{exe.name}: duplicate linked symbol {name}")
                 current = bodies[name] = dict(symbol=name, address=address, instructions=0)

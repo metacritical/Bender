@@ -1,8 +1,7 @@
 """AI-authored linked differential for guarded cyclic array LEN calls.
 
 From the repository root:
-  WPO_MACHINE_BUILD=../bender-length-measure-check-dbb090196/build \
-    python3 -B test/wpo-length-loop.py
+  python3 -B test/wpo-length-loop.py
 
 Requires a native-executors CLI and its matching headers/archive, and a C
 compiler on AArch64 or x86-64 macOS/Linux. BENDER_TOOLS can select candidate
@@ -26,12 +25,13 @@ DIRECT = {
     "quotient-caller": "QUOTIENT_CALLER", "last-quotient": "QUOTIENT_LEAF",
     "two-loops-caller": "TWO_LOOPS_CALLER", "two-loops": "TWO_LOOPS_LEAF",
 }
-SUPPORTED = {"sum-caller", "quotient-caller", "swap-caller", "two-loops-caller", "lookup-caller"}
-UNSUPPORTED = {"store-caller", "call-caller", "pool-caller", "two-lengths-caller", "wide-caller"}
+SUPPORTED = {"sum-caller", "quotient-caller", "swap-caller", "two-loops-caller", "lookup-caller",
+             "two-lengths-caller"}
+UNSUPPORTED = {"store-caller", "call-caller", "pool-caller", "wide-caller"}
 CASES = {
     "sum": 2, "swap": 3, "128": 1, "129": 0, "total-128": 1, "total-129": 0,
     "get": 2, "signed-zero": 1, "late-read": 0, "nonfinite": 0, "nonarray": 0,
-    "unsupported": 0,
+    "two-lengths": 2, "unsupported": 0,
 }
 FLAGS = (
     "BENDER_WPO_UNBOXED",

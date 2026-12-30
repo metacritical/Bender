@@ -239,6 +239,23 @@ division checks and arithmetic run only on the selected path. Conflicting
 uses, backedges and incomplete predecessor coverage prevent specialization.
 This switch also defaults off and requires both parent switches.
 
+`BENDER_WPO_UNBOXED_LENGTH_LOOP=1` extends that CFG experiment to
+read-only loops. It requires `BENDER_WPO_UNBOXED_LENGTH_CFG=1` and
+both parent switches. The AI-authored pass propagates storage
+requirements through loop joins to a fixed point. Edge copies read all
+sources before writing destinations. A helper can compare numbers and
+read an ordinary array with `in` or `get`. Each executed read checks
+its integer index, current bounds and element tag. Only finite normal
+numbers and signed zeros qualify. Stores, captures, nested calls and
+backedges to PC zero exclude a function.
+
+The helper works in local storage for up to 128 taken backedges across
+all its loops. Success charges one poll for the call and one per taken
+backedge. On exhaustion, a failed read, an unsupported numeric result
+or a pending interrupt, the caller discards the locals and restores FP
+status. The original call retains its arguments and poll budget for VM
+replay. This switch defaults off and `--no-wpo` clears it.
+
 `BENDER_WPO_UNBOXED_LENGTH=1` extends `BENDER_WPO_UNBOXED` to selected
 calls that pass ordinary arrays and numbers to a straight-line function.
 The AI-authored pass derives input guards from the original `LEN` reads.
@@ -263,6 +280,8 @@ With SBCL and Chez Scheme available, measure in a clean checkout:
 ```sh
 make NATIVE_EXECUTORS=1 bench-wpo-array-length ARGS="--out ../length-run"
 python3 -B bench/wpo_array_length.py --verify ../length-run --csv ../length.csv
+make NATIVE_EXECUTORS=1 bench-wpo-array-length ARGS="--loops --out ../loop-run"
+python3 -B bench/wpo_array_length.py --loops --verify ../loop-run --csv ../loop.csv
 ```
 
 The AI-authored driver isolates three calls per iteration in a boxed caller,
@@ -270,12 +289,18 @@ disabling competing loop and private call paths in every Bender arm.
 It checks both array sizes, mutation and the checksum independently. The
 probe uses the same generated C as the timed image. It must confirm at
 least 594,000 guarded hits out of 600,000 warmup and measured calls.
-These controls are separate from application scores.
+The `--loops` workload uses a sum, dot product and scaled sum with
+explicit indexed reads. Its WPO control enables the forward CFG helper,
+and the verifier checks for linked calls and backward branches in all
+three loop helpers. These controls are separate from application scores.
 
 `make NATIVE_EXECUTORS=1 test-wpo-length-coverage ARGS="--out ../length-sites"`
-emits C for two positive controls, the nine Game programs and five
-extended programs. It compares WPO, straight-line helpers and branch
-helpers. Use a fresh output directory. This census records emission;
+emits C for three positive controls, the nine Game programs and five
+extended programs. It compares WPO, straight-line helpers, branch
+helpers and loops. Use a fresh output directory. `emission.json` also
+records conditional storage decisions and whether the note limit was hit.
+These decisions describe the bodies even if no suitable caller exists.
+This census records emission;
 `test-wpo-unboxed-length` separately runs the linked controls and
 checks call retirement, stack state, GC, poll debit and FP rollback
 before replay. `make NATIVE_EXECUTORS=1 test-wpo-physical-rosetta`

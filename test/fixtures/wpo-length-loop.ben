@@ -109,6 +109,7 @@
   (quotient-caller [] 1)
   (swap-caller [] 2 9)
   (two-loops-caller [] 0)
+  (two-lengths-caller [] [])
   (lookup-caller [] [] 0 0))
 
 (case selected
@@ -173,6 +174,14 @@
     (assert (= 5 (lookup-caller @[nil] [5] 0 0)))
     (print "tuple and typed vector replayed"))
 
+  "two-lengths"
+  (do
+    (def items @[7 8 9])
+    (assert (= 3 (two-lengths-caller @[0] items)))
+    (array/push items 10)
+    (assert (= 4 (two-lengths-caller items items)))
+    (print "multiple counts, resize and alias"))
+
   "unsupported"
   (do
     (def items @[7 8 9])
@@ -182,9 +191,8 @@
     (assert (= 0 (call-caller items (fn [x] (+= total x)))))
     (assert (= 6 total))
     (assert (= 1.5 (pool-caller items)))
-    (assert (= 3 (two-lengths-caller @[0] items)))
     (assert (= 10 (wide-caller items 1 2 3 4)))
-    (print "store, call, pool constant, multiple lengths and arity five replayed"))
+    (print "store, call, pool constant and arity five replayed"))
 
   # The direct harness obtains the original functions by evaluating this same
   # compilation unit. In an ordinary invocation this case is never selected.

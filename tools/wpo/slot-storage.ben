@@ -157,8 +157,16 @@
   {:guards guards :storage storage :rows (graph :rows) :flow flow
    :count lengths :arithmetic arithmetic})
 
-(defn- try-proof [proof d]
-  (try (proof d) ([_] nil)))
+(defn- try-proof [proof d &opt explain]
+  (try
+    (do
+      (def selected (proof d))
+      (if explain {:guards (selected :guards)} selected))
+    ([why] (when explain
+             (cond
+               (keyword? why) {:reason why}
+               (struct? why) why
+               {:reason :storage-unavailable})))))
 
 (defn plan
   `Select representations by SSA ID from a full original disassembly, or return nil.
@@ -187,7 +195,7 @@
       (def allowed (cond (other-ops op) true (arithmetic-ops op) true
                          (comparisons op) true (array-reads op)))
       (def successors (row :successors))
-      (decode/check allowed :storage-opcode)
+      (unless allowed (error {:reason :storage-opcode :pc pc :op op}))
       (decode/check (= (= op 'ret) (empty? successors)) :storage-exit)
       (visit-indexed successors
         (fn [_ target]
@@ -217,14 +225,14 @@
         (def pc (record :pc))
         (def slot (record :slot))
         (def kind (record :kind))
-        (case kind
-          :entry
+        (cond
+          (= kind :entry)
           (do
             # SSA links both instruction reads and phi inputs as users.
             (unless (< slot arity)
               (decode/check (empty? (record :users)) :storage-entry-slot))
             [])
-          :phi
+          (= kind :phi)
           (do
             (def inputs (record :inputs))
             (def preds ((graph :preds) pc))
@@ -232,7 +240,7 @@
             (decode/check (= (tuple #@(map (fn [input] (input :pred)) inputs)) (tuple #@preds))
                           :storage-phi-predecessor)
             (map (fn [input] (input :value)) inputs))
-          :def
+          (= kind :def)
           (do
             (decode/check (nil? (writes pc)) :storage-defs)
             (put writes pc slot)
@@ -331,3 +339,9 @@
   exact index, array bounds and a finite numeric element before committing it.`
   [d]
   (try-proof prove-loop d))
+
+(defn explain-loop
+  `Describe storage eligibility for a validated LEN loop, independently of
+  call-site ownership, emission and live guards. Never expose a plan here.`
+  [d]
+  (try-proof prove-loop d true))

@@ -385,6 +385,13 @@ leaves that possibility open. In contrast, after constructing an array
 locally, the compiler knows its length is numeric even when a write
 can change the count between two reads.
 
+For a loop that uses `length`, `kind=length-loop-storage` reports the
+experimental read-only helper's storage requirements. For example,
+`op=put` identifies the store that prevents this helper from handling
+the loop. `eligible guards=(:array)` means the helper requires an array
+argument. The compiler still needs a suitable caller, and execution
+depends on live checks.
+
 With `BENDER_WPO_NOTES=1 build/bender build app.ben --production`,
 look for `kind=indexed-read-variant` and `kind=ranked-inline`. These
 notes name the original PC and slots. A read note shows the observed

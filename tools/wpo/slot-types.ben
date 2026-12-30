@@ -256,7 +256,7 @@
     (each id ids
       (def value (records id))
       (case (value :kind)
-         :def (update-fact value (or implied (result d row args heights guarded-reads)))
+        :def (update-fact value (or implied (result d row args heights guarded-reads)))
         # MKSCR keeps its scratch operand exactly when it already holds
         # an array. Both paths leave a mutable array in that slot.
         :may-def (update-fact value (if (= 'mkscr (row :op)) {:type :array} facts/top))
