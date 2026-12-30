@@ -8,6 +8,8 @@ ZIP and tar archives may contain one enclosing directory. The runner retains
 the oracle PBMs and records hashes for checked stdout. The ordinary WPO arm
 uses default S1A: machine-recovery/wpo is a comparison of whole configurations.
 The frame arms share S1A=0; the helper-enabled runs are untimed probes.
+The ARM64 registers panel also exports per-leaf frame and instruction counts.
+Pass --arm64-registers to require that panel when verifying.
 Run verifier regressions with `make test-wpo-machine-capture-report` (Python 3).
 """
 
@@ -22,8 +24,9 @@ from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZipFile, is_zipfile
 
 from wpo_machine_captures import (
-    AOT_ARMS, ARMS, BENDER, CONTRASTS, FIXTURE, FORCED, HOT, ROOT, RUNTIME, SIZES,
-    SOURCE, C_SOURCE, SWITCHES, check_pbm, linked_arm64, orders, pbm_reference, selection,
+    ARM64_BASE, ARM64_LEAF_FIELDS, ARM64_REGISTER_AOT_ARMS, ARM64_REGISTER_CONTRASTS, BENDER,
+    CONTRASTS, FIXTURE, FORCED, HOT, ROOT, SIZES, SOURCE, C_SOURCE, build_flags, check_pbm,
+    linked_arm64, orders, panel_settings, pbm_reference, selection,
 )
 from wpo_table_report import (
     fields, file_bytes, finite, matches, original_path, require, same_record, unique_object,
@@ -34,15 +37,22 @@ from wpo_table_report import (
 SOURCE_NAME, C_NAME, FIXTURE_NAME = (path.relative_to(ROOT) for path in (SOURCE, C_SOURCE, FIXTURE))
 SOURCE_NAMES = (SOURCE_NAME, C_NAME, FIXTURE_NAME)
 LOADS = ("load_before", "load_after")
-CSV_HEADER = (
+CSV_COLUMNS = (
     "revision", "bender_version", "compiler_sha256", "platform", "clang_target",
     "n", "block", "position", "arm", "elapsed_ms", "median_ms", "s1a",
     "pbm_sha256", "binary_sha256", "native_c_sha256", "probe_binary_sha256",
     "capture_guards", "arm64_emitted", "arm64_linked",
     "normal_machine_hits", "forced_machine_hits", "helper_enabled_machine_hits",
     *(f"{key}_{span}m" for key in LOADS for span in (1, 5, 15)),
-    *(f"{stat}_{a}/{b}" for a, b in CONTRASTS for stat in ("paired_ratio", "median_paired_ratio")),
 )
+
+
+def csv_ratios(contrasts):
+    return tuple(f"{stat}_{a}/{b}" for a, b in contrasts for stat in ("paired_ratio", "median_paired_ratio"))
+
+
+CSV_HEADER = (*CSV_COLUMNS, *csv_ratios(CONTRASTS))
+ARM64_REGISTER_CSV_HEADER = (*CSV_COLUMNS, *csv_ratios(ARM64_REGISTER_CONTRASTS), *ARM64_LEAF_FIELDS)
 
 
 def load_json(data):
@@ -102,11 +112,12 @@ def validate_environment(env):
     return tools.parent, cache.parent, cc
 
 
-def validate_builds(read, builds, env, target):
+def validate_builds(read, builds, env, target, aot_arms, arms, *, arm64_registers):
     root, out, cc = validate_environment(env)
-    labels = (*ARMS, *(f"probe-{arm}" for arm in AOT_ARMS))
+    labels = (*arms, *(f"probe-{arm}" for arm in aot_arms))
     fields(builds, labels, "builds")
     arm64_target = target.split("-", 1)[0] in ("arm64", "aarch64")
+    require(not arm64_registers or arm64_target, "ARM64 registers panel requires an AArch64 Clang target")
     plans = {}
     # The runner's selection reader takes a directory. Stage only its two text inputs.
     with TemporaryDirectory(prefix="wpo-machine-report-") as temporary:
@@ -127,8 +138,7 @@ def validate_builds(read, builds, env, target):
             probe = arm != label
             argv = [str(root / BENDER.relative_to(ROOT)), "build", str(root / SOURCE_NAME),
                     "--production", "--no-pgo", "--no-jit", "--no-incremental", "-o", image]
-            flags = {f"BENDER_WPO_{key}": str(value) for key, value in zip(SWITCHES, AOT_ARMS[arm])}
-            flags.update(BENDER_WPO_SITES=str(int(probe)), BENDER_WPO_NOTES="1")
+            flags = build_flags(arm, aot_arms[arm], probe)
             require(build["argv"] == argv and build["env"] == flags, f"{label}: wrong build")
             native = checked(build["native_c"], f"{label}-native/native.c", read)
             require((b"bender_native_work_event(" in native) == probe,
@@ -136,11 +146,12 @@ def validate_builds(read, builds, env, target):
             (directory / "native.c").write_bytes(native)
             manifest = "native-executors.txt"
             (directory / manifest).write_bytes(read(f"{label}-native/{manifest}"))
-            plan = selection(directory, log.decode(errors="replace"), arm)
+            plan = selection(directory, log.decode(errors="replace"), arm,
+                             arm64_registers=arm64_registers)
             require(same_record(build["plan"], plan), f"{label}: machine selection mismatch")
-            require(bool(plan["machine_frame"]) == bool(AOT_ARMS[arm][2]),
-                    f"{label}: unexpected {HOT} frame selection")
-            need_link = arm64_target and arm == "captures-arm64"
+            require(bool(plan["machine_frame"]) == bool(aot_arms[arm][2]),
+                     f"{label}: unexpected {HOT} frame selection")
+            need_link = arm64_target and (plan["arm64_requested"] if arm64_registers else arm == ARM64_BASE)
             keys = ("binary", "argv", "env", "log", "native_c", "plan", "linked_arm64")
             fields(build, (*keys, "disassembly") if need_link else keys, label)
             linked = None
@@ -156,11 +167,11 @@ def validate_builds(read, builds, env, target):
     return root / SOURCE_NAME
 
 
-def validate_probe(read, sample, mode, arm, size, plan, source, pbm_sha):
+def validate_probe(read, sample, mode, arm, size, plan, source, pbm_sha, arm_runtime, *, arm64_registers):
     label = f"probe-{arm}-{size}-{mode}"
     fields(sample, ("work_profile", "sites", "entry_sites", "mandel_iter_machine_hits",
                     "all_machine_hits", "runtime", "stdout_sha256"), label)
-    runtime = {} if mode == "helper-enabled" else RUNTIME[arm]
+    runtime = {} if mode == "helper-enabled" else arm_runtime
     if mode == "forced":
         runtime = {**runtime, **FORCED}
     require(sample["runtime"] == runtime and sample["stdout_sha256"] == pbm_sha,
@@ -191,6 +202,8 @@ def validate_probe(read, sample, mode, arm, size, plan, source, pbm_sha):
     require(len(hot) <= 1 and sum(row["machine_hits"] for row in hot) == expected,
             f"{label}: expected {expected} {HOT} machine hits")
     require(mode != "forced" or total == 0, f"{label}: forced deopt recorded machine hits")
+    if arm64_registers:
+        require(total == expected, f"{label}: unexpected machine hits outside {HOT}")
     require(same_record(sample["entry_sites"], hot)
             and same_record(sample["mandel_iter_machine_hits"], expected)
             and same_record(sample["all_machine_hits"], total), f"{label}: probe summary mismatch")
@@ -202,9 +215,9 @@ def check_numbers(record, expected, label):
             f"{label}: invalid timing summary")
 
 
-def validate_timings(entry, size, verify_only):
+def validate_timings(entry, size, verify_only, arms, contrasts):
     blocks = entry["blocks"]
-    schedule = [] if verify_only else list(orders(ARMS))
+    schedule = [] if verify_only else list(orders(arms))
     require(isinstance(blocks, list) and len(blocks) == len(schedule),
             f"N={size}: expected {len(schedule)} timing blocks")
     for index, (block, order) in enumerate(zip(blocks, schedule), 1):
@@ -216,19 +229,19 @@ def validate_timings(entry, size, verify_only):
             require(isinstance(values, list) and len(values) == 3 and
                     all(finite(value) and value >= 0 for value in values), f"{label}: invalid {key}")
         ms = block["ms"]
-        fields(ms, ARMS, f"{label} timings")
+        fields(ms, arms, f"{label} timings")
         require(all(finite(value) and value > 0 for value in ms.values()), f"{label}: invalid elapsed ms")
-        check_numbers(block["paired_ratios"], {f"{a}/{b}": ms[a] / ms[b] for a, b in CONTRASTS},
+        check_numbers(block["paired_ratios"], {f"{a}/{b}": ms[a] / ms[b] for a, b in contrasts},
                       f"{label} paired ratios")
     if blocks:
         check_numbers(entry["median_ms"], {arm: median(block["ms"][arm] for block in blocks)
-                                           for arm in ARMS}, f"N={size} medians")
+                                           for arm in arms}, f"N={size} medians")
         ratios = {key: median(block["paired_ratios"][key] for block in blocks)
                   for key in blocks[0]["paired_ratios"]}
         check_numbers(entry["median_paired_ratios"], ratios, f"N={size} median paired ratios")
 
 
-def capture_rows(read, source_root, compiler_path, revision, verify_only):
+def capture_rows(read, source_root, compiler_path, revision, verify_only, require_arm64_registers):
     report = load_json(read("results.json"))
     fields(report, ("schema", "status", "authorship", "scope", "metric", "revision", "platform",
                     "logical_cpus", "compiler", "cc", "env", "forced_env", "verify_only", "arms",
@@ -252,13 +265,17 @@ def capture_rows(read, source_root, compiler_path, revision, verify_only):
                 for key in ("platform", "authorship", "scope", "metric")), "missing provenance")
     cpus = report["logical_cpus"]
     require(cpus is None or (type(cpus) is int and cpus > 0), "invalid logical CPU count")
-    require(report["arms"] == list(ARMS) and report["runtime"] == RUNTIME and report["forced_env"] == FORCED,
-            "unexpected arms or S1A/force-deopt settings")
+    arm64_registers = report["arms"] == [*ARM64_REGISTER_AOT_ARMS, "c"]
+    require(not require_arm64_registers or arm64_registers, "expected an ARM64 registers panel capture")
+    aot_arms, arms, contrasts, runtime = panel_settings(arm64_registers)
+    require(report["arms"] == list(arms) and report["runtime"] == runtime and report["forced_env"] == FORCED,
+             "unexpected arms or S1A/force-deopt settings")
     fields(report["sources"], map(str, SOURCE_NAMES), "original sources")
     sources = {name: checked(report["sources"][str(name)], name.name,
                              lambda _: file_bytes(source_root, name)) for name in SOURCE_NAMES}
     builds = report["builds"]
-    source = validate_builds(read, builds, report["env"], cc["target"])
+    source = validate_builds(read, builds, report["env"], cc["target"], aot_arms, arms,
+                             arm64_registers=arm64_registers)
     fields(report["inputs"], map(str, SIZES), "inputs")
     rows = []
     for size in SIZES:
@@ -270,21 +287,22 @@ def capture_rows(read, source_root, compiler_path, revision, verify_only):
         if size == 200:
             check_pbm(size, oracle, sources[FIXTURE_NAME], "Game fixture")
         pbm_sha = entry["oracle"]["sha256"]
-        require(entry["checks"] == dict.fromkeys(ARMS, pbm_sha), f"N={size}: arm PBM hashes differ")
-        fields(entry["probes"], AOT_ARMS, f"N={size} probes")
+        require(entry["checks"] == dict.fromkeys(arms, pbm_sha), f"N={size}: arm PBM hashes differ")
+        fields(entry["probes"], aot_arms, f"N={size} probes")
         for arm, samples in entry["probes"].items():
             plan = builds[f"probe-{arm}"]["plan"]
             modes = ("normal", "forced", "helper-enabled") if plan["capture_guards"] else ("normal", "forced")
             fields(samples, modes, f"N={size}/{arm} probe modes")
             for mode in modes:
-                validate_probe(read, samples[mode], mode, arm, size, plan, source, pbm_sha)
-        validate_timings(entry, size, verify_only)
+                validate_probe(read, samples[mode], mode, arm, size, plan, source, pbm_sha, runtime[arm],
+                               arm64_registers=arm64_registers)
+        validate_timings(entry, size, verify_only, arms, contrasts)
         metadata = (sha, compiler["version"], compiler["sha256"], report["platform"], cc["target"])
-        rows.extend(timing_rows(entry, size, builds, metadata))
-    return rows
+        rows.extend(timing_rows(entry, size, builds, metadata, runtime, contrasts, arm64_registers))
+    return rows, ARM64_REGISTER_CSV_HEADER if arm64_registers else CSV_HEADER
 
 
-def timing_rows(entry, size, builds, metadata):
+def timing_rows(entry, size, builds, metadata, runtime, contrasts, arm64_registers):
     for index, block in enumerate(entry["blocks"], 1):
         for position, arm in enumerate(block["order"], 1):
             build = builds[arm]
@@ -293,7 +311,7 @@ def timing_rows(entry, size, builds, metadata):
             plan = build.get("plan", {})
             yield [
                 *metadata, size, index, position, arm, block["ms"][arm], entry["median_ms"][arm],
-                RUNTIME[arm].get("BENDER_NATIVE_S1A", "default") if probe else None,
+                runtime[arm].get("BENDER_NATIVE_S1A", "default") if probe else None,
                 entry["oracle"]["sha256"], build["binary"]["sha256"],
                 build.get("native_c", {}).get("sha256"), probe.get("binary", {}).get("sha256"),
                 plan.get("capture_guards"), plan.get("arm64_emitted"),
@@ -302,26 +320,28 @@ def timing_rows(entry, size, builds, metadata):
                   for mode in ("normal", "forced", "helper-enabled")),
                 *block["load_before"], *block["load_after"],
                 *(ratios[f"{a}/{b}"] if arm == a else None
-                  for a, b in CONTRASTS for ratios in (block["paired_ratios"], entry["median_paired_ratios"])),
+                  for a, b in contrasts for ratios in (block["paired_ratios"], entry["median_paired_ratios"])),
+                *(plan.get("arm64_leaf", {}).get(key) for key in ARM64_LEAF_FIELDS if arm64_registers),
             ]
 
 
-def verify(path, output=None, *, source_root=ROOT, compiler_path=None, revision=None, verify_only=False):
+def verify(path, output=None, *, source_root=ROOT, compiler_path=None, revision=None, verify_only=False,
+           arm64_registers=False):
     """Verify all evidence before optionally creating a new CSV."""
     require(not verify_only or output is None, "CSV export requires a timed capture")
-    options = (source_root, compiler_path, revision, verify_only)
+    options = (source_root, compiler_path, revision, verify_only, arm64_registers)
     if path.is_dir():
-        rows = capture_rows(lambda name: file_bytes(path, name), *options)
+        rows, header = capture_rows(lambda name: file_bytes(path, name), *options)
     elif is_zipfile(path):
         with ZipFile(path) as archive:
-            rows = capture_rows(zip_reader(archive), *options)
+            rows, header = capture_rows(zip_reader(archive), *options)
     else:
         with tarfile.open(path, "r:*") as archive:
-            rows = capture_rows(tar_reader(archive), *options)
+            rows, header = capture_rows(tar_reader(archive), *options)
     if output is not None:
         with output.open("x", encoding="utf-8", newline="") as stream:
             writer = csv.writer(stream, lineterminator="\n")
-            writer.writerow(CSV_HEADER)
+            writer.writerow(header)
             writer.writerows(rows)
     return rows
 
@@ -334,10 +354,12 @@ def main(argv=None):
     parser.add_argument("--compiler", type=Path, help="rehash the separately retained Bender driver")
     parser.add_argument("--revision", help="require this exact capture revision")
     parser.add_argument("--verify-only", action="store_true", help="accept a complete untimed capture")
+    parser.add_argument("--arm64-registers", action="store_true", help="require the ARM64 registers panel")
     args = parser.parse_args(argv)
     try:
         rows = verify(args.verify, args.csv, source_root=args.source_root, compiler_path=args.compiler,
-                      revision=args.revision, verify_only=args.verify_only)
+                      revision=args.revision, verify_only=args.verify_only,
+                      arm64_registers=args.arm64_registers)
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError, IndexError,
             OverflowError, BadZipFile, tarfile.TarError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")

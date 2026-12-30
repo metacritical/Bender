@@ -11,10 +11,12 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from wpo_machine_captures import artifact
+from wpo_machine_captures import (
+    ARMS, ARM64_BASE, ARM64_FAST, ARM64_REGISTER_ARMS, ARM64_REGISTERS, FIXTURE, FORCED,
+    ROOT, RUNTIME, SIZES, artifact, build_flags, linked_arm64, orders, panel_settings, selection,
+)
 from wpo_machine_capture_report import (
-    AOT_ARMS, ARMS, CONTRASTS, FIXTURE, FORCED, ROOT, RUNTIME, SIZES, SOURCE_NAMES, SWITCHES,
-    linked_arm64, orders, selection, verify,
+    ARM64_REGISTER_CSV_HEADER, CSV_HEADER, SOURCE_NAMES, verify,
 )
 
 
@@ -35,7 +37,40 @@ DISASSEMBLY = """\
 """
 
 
-def fixture(directory, oracles):
+def physical_assembly(arm):
+    label = "Lnx_arm64_42_raw"
+    miss = f"{label}_miss"
+    exit_label = f"{label}_exit"
+    frame = 16 if arm == ARM64_BASE else 0
+    lines = [f"{label}:", ".cfi_startproc"]
+    if frame:
+        lines += ["\tmovz x17, #16", "\tsub sp, sp, x17", ".cfi_def_cfa_offset 16",
+                  "\tstr d0, [sp, #0]"]
+    lines += ["\tldp x1, x2, [x0, #8]", "\tldr x3, [x0, #24]", "\tmov w4, wzr",
+              "\tldr w16, [x1]", f"\tcbnz w16, {miss}"]
+    if frame:
+        lines.append("\tldr d0, [sp, #0]")
+    check_nan = ["\tfmov x16, d0", "\tand x17, x16, #0x7fffffffffffffff",
+                 "\tmovz x8, #0x7ff0, lsl #48", "\tcmp x17, x8", "\tb.ls 1f", f"\tb {miss}", "1:"]
+    if arm == ARM64_FAST:
+        lines += ["\tfadd d0, d0, d1", "\tfmul d0, d0, d1",
+                  "\tfcmp d1, #0.0", f"\tb.eq {miss}", "\tfdiv d0, d0, d1",
+                  "\tfcmp d0, d0", f"\tb.vs {miss}"]
+    else:
+        lines += ["\tfadd d0, d0, d1", *check_nan, "\tfmul d0, d0, d1", *check_nan,
+                  "\tfmov x16, d1", "\tlsl x16, x16, #1", "\tcbnz x16, 1f", f"\tb {miss}", "1:",
+                  "\tfdiv d0, d0, d1", *check_nan]
+    lines += [f"\tb {exit_label}", f"{miss}:", "\tfmov d0, xzr", f"{exit_label}:"]
+    if frame:
+        lines += ["\tmovz x17, #16", "\tadd sp, sp, x17", ".cfi_def_cfa_offset 0"]
+    lines += ["\tret", ".cfi_endproc"]
+    quoted = "".join("    " + json.dumps(line + "\n") + "\n" for line in lines)
+    return frame, f"__asm__(\n{quoted});\n"
+
+
+def fixture(directory, oracles, *, arm64_registers=False, verify_only=False):
+    aot_arms, arms, contrasts, runtime = panel_settings(arm64_registers)
+
     def write(name, data):
         path = directory / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -46,14 +81,14 @@ def fixture(directory, oracles):
         schema=1, status="complete", authorship="AI-authored test fixture", scope="test", metric="ms",
         revision=REVISION, platform="test host", logical_cpus=2,
         compiler={**write("bender", b"synthetic compiler"), "version": f"Bender-{REVISION[:9]}"},
-        cc=dict(version="test Clang", target="arm64-apple-darwin"), verify_only=False,
+        cc=dict(version="test Clang", target="arm64-apple-darwin"), verify_only=verify_only,
         env=dict(CC=CLANG, LC_ALL="C", BENDER_NO_PROFILE="1", BENDER_JIT="off",
                  BENDER_NUM_THREADS="1", BENDER_LANES="0", BENDER_TIMESLICE="0",
                  BENDER_TOOLS=str(ORIGINAL / "tools"), XDG_CACHE_HOME=str(OUT / "cache")),
-        forced_env=FORCED, arms=ARMS, runtime=deepcopy(RUNTIME),
+        forced_env=FORCED, arms=arms, runtime=deepcopy(runtime),
         sources={str(name): artifact(ROOT / name) for name in SOURCE_NAMES}, builds={}, inputs={},
     )
-    for label in (*ARMS, *(f"probe-{arm}" for arm in AOT_ARMS)):
+    for label in (*arms, *(f"probe-{arm}" for arm in aot_arms)):
         arm = label.removeprefix("probe-")
         probe = label != arm
         log = ""
@@ -65,34 +100,39 @@ def fixture(directory, oracles):
         else:
             build["argv"] = [str(ORIGINAL / "build/bender"), "build", str(ORIGINAL / SOURCE_NAMES[0]),
                              "--production", "--no-pgo", "--no-jit", "--no-incremental", "-o", image]
-            build["env"] = {f"BENDER_WPO_{key}": str(value) for key, value in zip(SWITCHES, AOT_ARMS[arm])}
-            build["env"].update(BENDER_WPO_SITES=str(int(probe)), BENDER_WPO_NOTES="1")
+            build["env"] = build_flags(arm, aot_arms[arm], probe)
             native = "static const uint32_t nx_42_words[] = {12,13};\n"
             if probe:
                 native += "bender_native_work_event(fn->def, 0, BENDER_WORK_MACHINE_HIT);\n"
-            if AOT_ARMS[arm][2]:
+            if aot_arms[arm][2]:
                 native += "static int nx_machine_42(void) {\n  /* WPO machine capture guard */\n}\n"
                 log += "wpo-machine-frame 42 mandel-iter return=1 polls=1 weighted=0\n"
                 log += "wpo-machine-recovery 42 mandel-iter slots=1\n"
             build["linked_arm64"] = None
-            if arm == "captures-arm64":
-                native += r'"Lnx_arm64_42_raw:\n"' + "\n"
-                log += "wpo-machine-arm64 42 mandel-iter frame=0\n"
+            if aot_arms[arm][3]:
+                if arm64_registers:
+                    frame, generated = physical_assembly(arm)
+                    native += generated
+                else:
+                    frame = 0
+                    native += r'"Lnx_arm64_42_raw:\n"' + "\n"
+                log += f"wpo-machine-arm64 42 mandel-iter frame={frame}\n"
                 build["disassembly"] = write(f"{label}.disassembly", DISASSEMBLY)
                 build["linked_arm64"] = linked_arm64(DISASSEMBLY, {"mandel-iter": "42"})
             build["native_c"] = write(f"{label}-native/native.c", native)
             write(f"{label}-native/native-executors.txt", "42 mandel-iter\n")
-            build["plan"] = selection(directory / f"{label}-native", log, arm)
+            build["plan"] = selection(directory / f"{label}-native", log, arm,
+                                      arm64_registers=arm64_registers)
         build["log"] = write(f"{label}.log", log or "\n")
 
     for size, pbm in oracles.items():
         oracle = write(f"oracle-{size}.pbm", pbm)
         digest = oracle["sha256"]
         entry = report["inputs"][str(size)] = dict(
-            oracle=oracle, checks=dict.fromkeys(ARMS, digest), probes={}, blocks=[])
-        for arm in AOT_ARMS:
+            oracle=oracle, checks=dict.fromkeys(arms, digest), probes={}, blocks=[])
+        for arm in aot_arms:
             samples = entry["probes"][arm] = {}
-            capture = AOT_ARMS[arm][2]
+            capture = aot_arms[arm][2]
             modes = ("normal", "forced", "helper-enabled") if capture else ("normal", "forced")
             for mode in modes:
                 hits = size * size if capture and mode == "normal" else 0
@@ -101,22 +141,24 @@ def fixture(directory, oracles):
                            pc=0, word=12, words=2, machine_hits=hits, machine_misses=0)
                 profile = dict(schema=1, deterministic={"native_entries": 1}, advisory_gc={},
                                top_native_ops=[], top_vm_exits=[])
-                runtime = {} if mode == "helper-enabled" else RUNTIME[arm]
+                flags = {} if mode == "helper-enabled" else runtime[arm]
                 if mode == "forced":
-                    runtime = {**runtime, **FORCED}
+                    flags = {**flags, **FORCED}
                 samples[mode] = dict(
                     work_profile=write(label, json.dumps(profile)),
                     sites=write(label + ".sites.json", json.dumps(
                         dict(schema=1, dropped=0, truncated=0, sites=[row]))),
                     entry_sites=[row] if hits else [],
                     mandel_iter_machine_hits=hits, all_machine_hits=hits,
-                    runtime=runtime, stdout_sha256=digest,
+                    runtime=flags, stdout_sha256=digest,
                 )
-        for index, order in enumerate(orders(ARMS), 1):
+        if verify_only:
+            continue
+        for index, order in enumerate(orders(arms), 1):
             ms = {arm: float(index + position) for position, arm in enumerate(order)}
             entry["blocks"].append(dict(order=order, ms=ms, load_before=[0, 1, 2], load_after=[1, 2, 3],
-                                        paired_ratios={f"{a}/{b}": ms[a] / ms[b] for a, b in CONTRASTS}))
-        entry["median_ms"] = {arm: median(block["ms"][arm] for block in entry["blocks"]) for arm in ARMS}
+                                         paired_ratios={f"{a}/{b}": ms[a] / ms[b] for a, b in contrasts}))
+        entry["median_ms"] = {arm: median(block["ms"][arm] for block in entry["blocks"]) for arm in arms}
         entry["median_paired_ratios"] = {
             key: median(block["paired_ratios"][key] for block in entry["blocks"])
             for key in entry["blocks"][0]["paired_ratios"]
@@ -141,11 +183,19 @@ class CaptureReportTests(unittest.TestCase):
     def save(self):
         (self.capture / "results.json").write_text(json.dumps(self.report), encoding="utf-8")
 
+    def register_capture(self, *, verify_only=False):
+        self.capture = self.root / "register-capture"
+        self.report = fixture(self.capture, self.oracles, arm64_registers=True, verify_only=verify_only)
+        self.save()
+
     def test_directory_and_archives_export_identical_samples(self):
         rows = verify(self.capture, self.csv, compiler_path=self.capture / "bender", revision=REVISION)
         self.assertEqual(len(rows), len(SIZES) * 10 * len(ARMS))
         with self.csv.open(newline="", encoding="utf-8") as stream:
-            samples = list(csv.DictReader(stream))
+            reader = csv.DictReader(stream)
+            self.assertEqual(reader.fieldnames, list(CSV_HEADER))
+            self.assertNotIn("frame_bytes", reader.fieldnames)
+            samples = list(reader)
         physical = next(row for row in samples if row["arm"] == "captures-arm64")
         self.assertEqual((physical["s1a"], physical["arm64_linked"], physical["normal_machine_hits"],
                           physical["forced_machine_hits"], physical["helper_enabled_machine_hits"]),
@@ -217,6 +267,101 @@ class CaptureReportTests(unittest.TestCase):
         self.save()
         with self.assertRaisesRegex(ValueError, "PBM mismatch"):
             verify(self.capture, self.csv)
+        self.assertFalse(self.csv.exists())
+
+    def test_arm64_registers_exports_all_five_arms_and_physical_metrics(self):
+        self.register_capture()
+        expected_arms = ("wpo", ARM64_BASE, ARM64_REGISTERS, ARM64_FAST, "c")
+        self.assertEqual(self.report["arms"], expected_arms)
+        switches = ("BENDER_WPO_ARM64_ARG_REGS", "BENDER_WPO_MACHINE_ARM64_FAST",
+                    "BENDER_WPO_MACHINE_NAN_CHAIN")
+        for arm, expected in zip(ARM64_REGISTER_ARMS, ((), switches[:1], switches)):
+            for label in (arm, f"probe-{arm}"):
+                flags = self.report["builds"][label]["env"]
+                self.assertEqual({key: flags[key] for key in switches if key in flags},
+                                 dict.fromkeys(expected, "1"))
+        rows = verify(self.capture, self.csv, arm64_registers=True)
+        with self.csv.open(newline="", encoding="utf-8") as stream:
+            reader = csv.DictReader(stream)
+            self.assertEqual(reader.fieldnames, list(ARM64_REGISTER_CSV_HEADER))
+            samples = {row["arm"]: row for row in reader if row["n"] == "200"}
+        self.assertEqual(set(samples), set(expected_arms))
+        self.assertEqual(len(rows), len(SIZES) * 10 * len(expected_arms))
+        keys = ("frame_bytes", "stack_loads", "stack_stores", "arithmetic_guards")
+        expected_metrics = (("16", "1", "1", "4"), ("0", "0", "0", "4"), ("0", "0", "0", "2"))
+        for arm, expected in zip(ARM64_REGISTER_ARMS, expected_metrics):
+            row = samples[arm]
+            self.assertEqual(tuple(row[key] for key in keys), expected)
+            self.assertEqual((row["s1a"], row["arm64_linked"], row["normal_machine_hits"],
+                              row["forced_machine_hits"], row["helper_enabled_machine_hits"]),
+                             ("0", "True", "40000", "0", "0"))
+            self.assertGreater(float(row[f"median_paired_ratio_{arm}/c"]), 0)
+        for arm in ("wpo", "c"):
+            self.assertTrue(all(samples[arm][key] == "" for key in keys))
+        zipped = self.root / "register-capture.zip"
+        with ZipFile(zipped, "w") as archive:
+            for path in self.capture.rglob("*"):
+                if path.is_file():
+                    archive.write(path, path.relative_to(self.root))
+        self.assertEqual(verify(zipped), rows)
+
+    def test_arm64_registers_qualifies_untimed_captures_and_requires_requested_panel(self):
+        with self.assertRaisesRegex(ValueError, "expected an ARM64 registers panel"):
+            verify(self.capture, arm64_registers=True)
+        self.register_capture(verify_only=True)
+        self.assertEqual(verify(self.capture, arm64_registers=True, verify_only=True), [])
+
+    def test_arm64_registers_rechecks_every_linked_physical_build(self):
+        self.register_capture()
+        for arm in ARM64_REGISTER_ARMS:
+            for label in (arm, f"probe-{arm}"):
+                with self.subTest(label=label):
+                    path = self.capture / f"{label}.disassembly"
+                    build = self.report["builds"][label]
+                    path.write_text(DISASSEMBLY.replace("mov w4, wzr", "mov w5, wzr"), encoding="utf-8")
+                    build["disassembly"] = artifact(path)
+                    self.save()
+                    with self.assertRaisesRegex(RuntimeError, "expected one linked physical call"):
+                        verify(self.capture, self.csv)
+                    path.write_text(DISASSEMBLY, encoding="utf-8")
+                    build["disassembly"] = artifact(path)
+        self.assertFalse(self.csv.exists())
+
+    def test_arm64_registers_rejects_portable_fallback(self):
+        self.register_capture()
+        build = self.report["builds"][ARM64_REGISTERS]
+        native = self.capture / build["native_c"]["file"]
+        native.write_text(native.read_text().split("__asm__(\n")[0])
+        build["native_c"] = {**artifact(native), "file": str(native.relative_to(self.capture))}
+        log = self.capture / build["log"]["file"]
+        log.write_text(log.read_text().split("wpo-machine-arm64 ")[0])
+        build["log"] = artifact(log)
+        self.save()
+        with self.assertRaisesRegex(RuntimeError, "expected 1 generated ARM64 leaf"):
+            verify(self.capture, self.csv)
+        self.assertFalse(self.csv.exists())
+
+    def test_arm64_registers_rejects_invalid_selection_runtime_and_probe_receipts(self):
+        self.register_capture()
+        entry = self.report["inputs"]["200"]
+        samples = entry["probes"][ARM64_FAST]
+        build = self.report["builds"][f"probe-{ARM64_FAST}"]
+        for record, key, replacement, message in (
+            (self.report["cc"], "target", "x86_64-apple-darwin", "requires an AArch64 Clang target"),
+            (build["env"], "BENDER_WPO_MACHINE_NAN_CHAIN", "0", "wrong build"),
+            (build["plan"]["arm64_leaf"], "arithmetic_guards", 0, "machine selection mismatch"),
+            (entry["checks"], ARM64_REGISTERS, "0" * 64, "arm PBM hashes"),
+            (samples["normal"], "runtime", {}, "incorrect runtime"),
+            (samples["normal"], "mandel_iter_machine_hits", 0, "probe summary"),
+            (samples["helper-enabled"], "stdout_sha256", "0" * 64, "incorrect runtime or PBM hash"),
+        ):
+            with self.subTest(key=key):
+                original = record[key]
+                record[key] = replacement
+                self.save()
+                with self.assertRaisesRegex(ValueError, message):
+                    verify(self.capture, self.csv)
+                record[key] = original
         self.assertFalse(self.csv.exists())
 
 
