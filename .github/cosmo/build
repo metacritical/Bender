@@ -21,7 +21,11 @@ mkdir -p /sc/cosmocc/aarch64 build
 # The target CLI still runs under QEMU for patch-header and the smoke test.
 touch build/.cosmo-arm64-start
 if make -j CC="$X86_64_CC" HOSTCC="$AARCH64_CC" HOSTAR="$AARCH64_AR" HAS_SHARED=0 BENDER_NO_AMALG=1 &&
-    ./build/bender -e '(assert (= 42 (+ 40 2)))'; then
+    ./build/bender -e '(assert (= 42 (+ 40 2)))' &&
+    ./build/bender -e '(def f (fiber/new (fn [] (yield 40) (gccollect) 2)))
+                       (assert (= 40 (resume f)))
+                       (assert (= 2 (resume f)))
+                       (assert (= :dead (fiber/status f)))'; then
     cp build/bender /sc/cosmocc/aarch64/bender
 else
     status=$?
