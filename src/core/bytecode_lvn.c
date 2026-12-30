@@ -129,7 +129,10 @@ static VN vn_check_key(VNContext *ctx, double key) {
             /* Look for a matching slot */
             for (int32_t i = 0; i < ctx->def->slotcount; i++) {
                 if (ctx->value_numbers[i] == ret.value_number) {
-                    ret.value_number = ctx->value_numbers[i];
+                    /* The original register was overwritten. A later move
+                     * can target that register again; only the surviving
+                     * copy is a valid source. AI-authored by OpenAI GPT-6.3 Astra. */
+                    ret.slot = (uint16_t)i;
                     return ret;
                 }
             }
@@ -205,10 +208,15 @@ static VN vn_const_prop(VNContext *ctx, uint32_t opcode, int32_t Bv, int32_t Cv)
             return zero;
         case JOP_SUBTRACT:
             result = (int64_t)(b - c);
+            /* Exact cancellation rounds to -0 under FE_DOWNWARD. The
+             * runtime mode can differ from the compiler's mode.
+             * AI-authored by OpenAI GPT-6.3 Astra. */
+            if (result == 0) return zero;
             break;
         case JOP_ADD:
         case JOP_ADD_IMMEDIATE:
             result = (int64_t)(b + c);
+            if (result == 0 && b != 0) return zero;
             break;
         case JOP_MULTIPLY:
         case JOP_MULTIPLY_IMMEDIATE:
@@ -256,12 +264,15 @@ static VN vn_const_prop(VNContext *ctx, uint32_t opcode, int32_t Bv, int32_t Cv)
             bool_result = b >= c;
             break;
         case JOP_BAND:
+        case JOP_BAND_IMMEDIATE:
             result = (int64_t)(b & c);
             break;
         case JOP_BOR:
+        case JOP_BOR_IMMEDIATE:
             result = (int64_t)(b | c);
             break;
         case JOP_BXOR:
+        case JOP_BXOR_IMMEDIATE:
             result = (int64_t)(b ^ c);
             break;
         case JOP_SHIFT_LEFT:
@@ -564,7 +575,11 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                 case JOP_BOR_IMMEDIATE:
                 case JOP_BXOR_IMMEDIATE: {
                     int32_t Bv = ctx.value_numbers[B];
-                    int16_t C_imm = (int8_t) C; /* To 16 bit and sign extend */
+                    /* The VM zero-extends mask operands and sign-extends
+                     * arithmetic and shift operands. AI-authored by OpenAI GPT-6.3 Astra. */
+                    int mask = opcode == JOP_BAND_IMMEDIATE || opcode == JOP_BOR_IMMEDIATE ||
+                               opcode == JOP_BXOR_IMMEDIATE;
+                    int16_t C_imm = mask ? (int16_t)C : (int8_t)C;
                     uint16_t encoded_C = (uint16_t)C_imm;
                     int32_t Cv = -4 - (int32_t)encoded_C;
                     /* Check constant prop */
