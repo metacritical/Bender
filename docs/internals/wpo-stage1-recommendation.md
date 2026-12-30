@@ -57,13 +57,14 @@ N-body 300,000 went from 54.120 to 54.762 ms (1/6 wins); spectral norm
 selected strip operations. There is no reliable win here. Forcing inline
 deoptimization still allowed some strip arithmetic to run.
 
-The next experiment, `f9dd217f1`, moved proven index checks to loop
+The [next experiment](../benchmarks.md#moving-index-checks-to-loop-entry),
+`f9dd217f1`, moved proven index checks to loop
 entry. The full-overwrite helper alone took **432.198 ms** on Fannkuch
 10, versus **435.453 ms** with the new bounds policy (1/8 wins).
 Both committed 3,628,791 calls in separate probes. The linked ARM64
 helper grew from 181 to 182 instructions; the caller stayed at 3,583.
-Keep the bounds policy disabled. A proof that removes source-level
-checks is insufficient when the host compiler already simplifies them.
+Keep the bounds policy disabled. Removing checks from generated C
+did not reduce linked code size or improve elapsed time at size 10.
 
 ## Engineering priorities and decision rules
 

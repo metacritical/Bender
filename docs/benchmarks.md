@@ -1346,6 +1346,29 @@ the first run.
 [Full-write samples](../bench/results/wpo-full-write-a50f9664d.csv) ·
 [Clean repeat](../bench/results/wpo-full-write-61a70f58d.csv)
 
+### Moving index checks to loop entry
+
+The AI-run comparison at `f9dd217f1` checked whether the compiler can
+move bounds checks out of a complete fill and a second loop that advances
+two indices toward each other. The signed arms differ only in
+`BENDER_WPO_I32_BOUNDS`. Values are whole-process medians in milliseconds,
+with eight rotating blocks on macOS ARM64.
+
+| Fannkuch | WPO | Full write | Full write + bounds | C | Bounds wins vs full write |
+|---|---:|---:|---:|---:|---:|
+| 7 | 11.198 | 11.511 | 11.342 | 4.856 | 4/8 |
+| 10 | 640.175 | 432.198 | 435.453 | 175.860 | 1/8 |
+
+At size 10 the new policy increased elapsed time by **0.75%**. Both
+signed arms beat ordinary WPO in 8/8 blocks. The linked helper grew
+from 181 to 182 ARM64 instructions with three direct calls in each.
+The caller stayed at 3,583 instructions. Probes counted 5,040 and
+3,628,791 signed commits per arm at sizes 7 and 10. The size-7 samples
+include first launches of 413–600 ms. One-minute load ranged from
+3.18 to 3.33. The bounds policy remains off by default.
+
+[Download the 64 samples](../bench/results/wpo-i32-bounds-f9dd217f1.csv).
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**

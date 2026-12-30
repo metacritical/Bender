@@ -86,6 +86,32 @@ inputs matched the VM in six configurations. The repeat archive
 files and reproduced its 64-row CSV byte for byte. SHA-256:
 `3605082285a2f18f2aa5def73f0d8b0dc07a6a321958b7dbe1552189be5c7951`.
 
+### Signed induction bounds
+
+The AI-authored `BENDER_WPO_I32_BOUNDS=1` pass requires a proven full
+overwrite. It matches the exact compared SSA versions in a strict
+ascending or descending loop. The entry check runs after the incoming
+parallel copies and only for a taken iteration. Access to the upper
+endpoint requires an index strictly below the original count. Other
+receivers and unproved recurrences retain their checks. A direct test
+refuses after staging the fill and before publishing any writes; VM
+replay performs the fill and raises the expected bounds error.
+
+Use the [full-write prerequisites](#full-initialization-of-a-signed-array)
+and a clean build at `f9dd217f1` for the [paired comparison](../benchmarks.md#moving-index-checks-to-loop-entry):
+
+```sh
+make clean
+make NATIVE_EXECUTORS=1 all
+build/bender -v
+make NATIVE_EXECUTORS=1 bench-wpo-array-write ARGS="--i32-bounds --out ../bounds-run"
+python3 -B bench/wpo_array_write.py --i32-bounds --verify ../bounds-run --csv ../bounds.csv
+```
+
+The extracted `measure/` in `Benchmark-results/bender-i32-bounds-f9dd217f1.zip`
+reproduced the 64-row CSV byte for byte. The archive contains 211 verified
+files, SHA-256 `c66ff7673d61f2c660254d80adfa8ed49753bc6c30a5fe6b142f2d980098f1d4`.
+
 ## Guarded loop arithmetic
 
 The AI-authored opt-in loop-number planner retains numeric recurrence
