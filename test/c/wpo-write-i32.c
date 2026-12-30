@@ -155,15 +155,32 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
     const int frame_index = fiber->frame, start = fiber->stackstart;
     Bender *const slots = fiber->data + frame_index;
     slots[dst] = bender_wrap_integer(-113);
+#ifdef WPO_TEST_FORWARD
+    /* Resume at PUSH2, before LDU overwrites its target. Keep the unused
+     * argument cells distinguishable from the real arguments. Neither
+     * commit nor refusal should write them. AI-authored by OpenAI GPT-6.3 Astra. */
+    const int entry_pc = call_pc - 2;
+    assert(entry_pc >= 0 && caller->bytecode[entry_pc] == (JOP_PUSH_2 | (1u << 16)));
+    assert((caller->bytecode[entry_pc + 1] & 0xffffu) == (JOP_LOAD_UPVALUE | (target << 8)));
+    assert(target >= ARG_COUNT);
+    slots[target] = bender_wrap_integer(-77);
+    const Bender unused[] = {bender_wrap_integer(901), bender_wrap_integer(902)};
+    memcpy(fiber->data + start, unused, sizeof unused);
+#else
+    const int entry_pc = call_pc;
     slots[target] = bender_wrap_function(leaf_fun);
     memcpy(fiber->data + start, args, sizeof args);
     fiber->stacktop += ARG_COUNT;
-    frame->pc = caller->bytecode + call_pc;
+#endif
+    frame->pc = caller->bytecode + entry_pc;
 
     const int hit = !reference && test->debit != 0;
     const Bender expected_result = final[1];
     Bender expected_slots[caller->slotcount];
     memcpy(expected_slots, slots, sizeof expected_slots);
+#ifdef WPO_TEST_FORWARD
+    if (hit) expected_slots[target] = bender_wrap_function(leaf_fun);
+#endif
     if (hit) expected_slots[dst] = expected_result;
 
     use_thread_stack(fiber);
@@ -253,12 +270,18 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
     assert(bender_vm.quantum == 1);
     assert(bender_vm.next_collection == pressure);
     assert(bender_vm.quantum_remaining == test->budget - (hit ? test->debit : 0));
-    assert(pc == caller->bytecode + call_pc + hit && frame->pc == caller->bytecode + call_pc);
+    assert(pc == caller->bytecode + (hit ? call_pc + 1 : entry_pc));
+    assert(frame->pc == caller->bytecode + entry_pc);
     assert(fiber->frame == frame_index && bender_fiber_frame(fiber) == frame);
     assert(frame->func == caller_fun && fiber->data + frame_index == slots);
-    assert(fiber->stackstart == start && fiber->stacktop == start + (hit ? 0 : ARG_COUNT));
     assert(!memcmp(slots, expected_slots, sizeof expected_slots));
+#ifdef WPO_TEST_FORWARD
+    assert(fiber->stackstart == start && fiber->stacktop == start);
+    assert(!memcmp(fiber->data + start, unused, sizeof unused));
+#else
+    assert(fiber->stackstart == start && fiber->stacktop == start + (hit ? 0 : ARG_COUNT));
     if (!hit) assert(!memcmp(fiber->data + start, args, sizeof args));
+#endif
     assert(output->data == data && output->capacity == capacity);
     assert(input->data == input_data && input->capacity == input_capacity);
     check_array(output, hit ? final : original);
@@ -387,7 +410,9 @@ int main(int argc, char **argv) {
     }
 
     bender_deinit();
-#if defined(WPO_TEST_INDUCTION)
+#if defined(WPO_TEST_FORWARD)
+    puts("direct: forwarded PUSH2, live callee, untouched argument cells and VM replay matched");
+#elif defined(WPO_TEST_INDUCTION)
     puts("direct: induction refusal preserved CALL state; VM replay filled then raised");
 #elif defined(WPO_TEST_FULL_WRITE)
     puts("direct: shared PUTI commit and final-poll refusal matched VM before and after replay");

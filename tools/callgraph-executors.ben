@@ -858,8 +858,13 @@
                      :native-wpo-branches (get-in observations [id :likely])
                      :native-wpo-reads (get-in observations [id :reads])
                     :native-wpo-write-target (write-targets id)
-                    :native-wpo-unboxed (if unboxed
-                      (((unboxed 'boxed) :value) (get unboxed-sites id)))
+                     :native-wpo-unboxed (if unboxed
+                       (((unboxed 'boxed) :value) (get unboxed-sites id)))
+                     :native-wpo-push2
+                     (if (if unboxed (get unboxed-sites id))
+                       (if (= "1" (os/getenv "BENDER_WPO_I32_FORWARD"))
+                         ((((array-region-module "native-unboxed-forward.ben") 'prepare) :value)
+                          (info :d) (get unboxed-sites id))))
                     :native-wpo-direct (if wpo-direct
                       (((wpo-direct 'bind) :value) (info :d) (get call-map id) defs (light-plan :rep) light-set
                         (get-in joined [:plans id])))

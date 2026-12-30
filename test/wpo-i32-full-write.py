@@ -27,8 +27,9 @@ FINAL_POLL = b"if (!bender_native_poll_room_cached(cache, ticks)) return 0;"
 DIRECT_CALLER = "immediate-write-caller"
 DIRECT_LEAF = "copy-and-adjust-immediate"
 I32_PROBE = re.compile(rb"^wpo-unboxed i32=([0-9]+)\r?\n", re.M)
+FORWARD_PROBE = re.compile(rb"^wpo-unboxed forward=([0-9]+)\r?\n", re.M)
 PROBES = re.compile(
-    rb"^wpo-unboxed (?:i32=[0-9]+|length=[0-9]+|write=[0-9]+|"
+    rb"^wpo-unboxed (?:i32=[0-9]+|forward=[0-9]+|length=[0-9]+|write=[0-9]+|"
     rb"boxed=[0-9]+ strip=[0-9]+)\r?\n", re.M
 )
 SIGNED_FLAGS = {
@@ -153,27 +154,31 @@ def qualify(work):
 
     archive = build / "libbender.a"
 
-    def generate(label, *, enabled, shared, bounds=False, exact=False, entry=False):
+    def generate(label, *, enabled, shared, bounds=False, exact=False, entry=False, forward=False):
         image = work / label
         generated = work / f"{label}-native"
         run(cli, "--aot", FIXTURE, "--native", "--no-auto-pgo", "--no-jit", "-c", "-o", image,
             **SIGNED_FLAGS, BENDER_WPO_I32_FULL_WRITE=str(int(enabled)),
             BENDER_WPO_I32_BOUNDS=str(int(bounds)),
-             BENDER_WPO_I32_EXACT=str(int(exact)),
-             BENDER_WPO_I32_ENTRY=str(int(entry)),
+            BENDER_WPO_I32_EXACT=str(int(exact)),
+            BENDER_WPO_I32_ENTRY=str(int(entry)),
+            BENDER_WPO_I32_FORWARD=str(int(forward)),
             BENDER_WPO_PGO=str(int(shared)), BENDER_WPO_GLOBAL_ARRAYS=str(int(shared)))
         names = evidence(generated, enabled, shared, bounds, exact)
         native = (generated / "native.c").read_bytes()
         if native.count(b"/* WPO exact i32 FP status */") != (native.count(CHECKED) if exact else 0):
             raise RuntimeError(f"{label}: wrong FP rollback policy")
-        if native.count(b"bender_native_array_write_ok(f,") != (native.count(CHECKED) if entry else 0):
+        forwarded = native.count(b"/* WPO forward signed PUSH2 */")
+        if forwarded != (4 if forward else 0):
+            raise RuntimeError(f"{label}: unexpected number of forwarded pairs: {forwarded}")
+        if native.count(b"bender_native_array_write_ok(f,") != (native.count(CHECKED) if entry else 0) + forwarded:
             raise RuntimeError(f"{label}: wrong entry policy")
         run(*cc, *cflags, "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1",
             "-DBENDER_WPO_UNBOXED_PROBE", image.with_suffix(".c"), generated / "native.c",
             archive, *libs, "-o", image)
         return image, generated, names
 
-    def check(image, label, *, shared, forced=False):
+    def check(image, label, *, shared, forced=False, forward=False):
         committed = 0
         for case, hits in CASES.items():
             expected = oracle[case]
@@ -188,16 +193,19 @@ def qualify(work):
             got = I32_PROBE.findall(actual.stderr)
             if got != want:
                 raise RuntimeError(f"{label}/{case}: expected i32 commits {want!r}, got {got!r}")
+            if FORWARD_PROBE.findall(actual.stderr) != (want if forward else []):
+                raise RuntimeError(f"{label}/{case}: wrong forwarded commits: {actual.stderr!r}")
             committed += sum(map(int, got))
         print(f"{label}: {len(CASES)} cases matched VM; i32 commits={committed}", flush=True)
 
-    def direct(generated, names, reverse=False):
+    def direct(generated, names, reverse=False, forward=False):
         image = work / "direct"
         parent, child = ("reverse-caller", "reverse-prefix") if reverse else (DIRECT_CALLER, DIRECT_LEAF)
         caller = f"nx_{names[parent]}_code"
         leaf = f"nx_{names[child]}_code"
         run(*cc, *cflags, "-std=c99", "-UNDEBUG", "-I", generated, "-I", source / "core",
             *(["-DWPO_TEST_INDUCTION"] if reverse else []),
+            *(["-DWPO_TEST_FORWARD"] if forward else []),
             "-DWPO_TEST_FULL_WRITE", f"-DCHECKED_CALLER_CODE={caller}", f"-DCHECKED_LEAF_CODE={leaf}",
             ROOT / "test/c/wpo-write-i32.c", archive, *libs, "-o", image)
         result = run(image, f"(do\n{FIXTURE.read_text()}\n[{parent} {child}])")
@@ -230,6 +238,13 @@ def qualify(work):
             check(entry, "shared-entry-forced", shared=True, forced=True)
             direct(generated, names)
             direct(generated, names, reverse=True)
+            forwarded, generated, names = generate("shared-forward", enabled=True, shared=True,
+                                                    bounds=True, exact=True, entry=True, forward=True)
+            check(forwarded, "shared-forward", shared=True, forward=True)
+            check(forwarded, "shared-forward-forced", shared=True, forced=True, forward=True)
+            for reverse in (False, True):
+                direct(generated, names, reverse=reverse, forward=True)
+                direct(generated, names, reverse=reverse)
 
 
 if __name__ == "__main__":

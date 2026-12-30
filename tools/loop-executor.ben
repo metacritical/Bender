@@ -762,16 +762,16 @@ static inline int nx_checkint(Bender x) {
         (out "    NX_BOUNDARY(" (string k) ");")
         (out "  } }"))
 
-      # Native argument pushes. Values go directly to the fiber argument
-      # stack, exactly where the bytecode would put them. Capacity and
-      # maxstack are checked before every write; on failure we exit at this
-      # push PC so the VM grows or reports overflow, with any earlier pushes
-      # already visible.
+      # A checked push can forward to a nonallocating call. Otherwise
+      # publish arguments at their VM offsets or exit before the push.
+      # AI-authored by OpenAI GPT-6.3 Astra.
       (or (= op 'push) (= op 'push2) (= op 'push3))
       (do
         (def n (case op 'push 1 'push2 2 3))
         (def vals (case op 'push [a] 'push2 [a c] [a c z]))
         (out "NX_TICK();")
+        (if (if (= op 'push2) (if (if defer-pc true store-gc-sensitive) nil (dyn :native-wpo-push2)))
+          ((dyn :native-wpo-push2) out d k))
         (out "if (f->stacktop + " (string n) " > f->maxstack || f->stacktop + " (string n) " > f->capacity) { NX_BOUNDARY(" (string k) "); }")
         (each v vals (out "f->data[f->stacktop++] = s[" (string v) "];"))
         (if store-gc-sensitive (record-lower/after-push out k)))

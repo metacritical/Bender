@@ -130,6 +130,11 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
         (out "  if (!nx_wpo_chain_finite(" dst ")) return 0;"))))
   (out "}"))
 
+(defn immediate-writer? [site]
+  (and (site :write-arg) (site :integer) (= :preserved (site :fp-status))
+       (not (or (site :math) (site :pool) (site :captures)
+                (site :dense) (site :write-args)))))
+
 (defn- boxed [out site pc dst argv fused]
   (def guards (site :guards))
   (def args (map |(string "(" argv ")[" $ "]") (range (length guards))))
@@ -155,9 +160,7 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
   # Keep all FP entry checks, including nearest rounding for exact
   # cancellation. Omit only the rollback snapshot for a status-preserving
   # transaction. AI-authored by OpenAI GPT-6.3 Astra.
-  (def immediate (and writable (site :integer) (= :preserved (site :fp-status))
-                      (not (or (site :math) (site :pool) (site :captures)
-                               (site :dense) (site :write-args)))))
+  (def immediate (immediate-writer? site))
   (def exact (if immediate (= "1" (os/getenv "BENDER_WPO_I32_EXACT"))))
   (def entry (if immediate (= "1" (os/getenv "BENDER_WPO_I32_ENTRY"))))
   (def save-fp (and (not exact) (or transactional (site :arithmetic))))

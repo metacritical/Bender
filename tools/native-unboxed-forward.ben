@@ -1,0 +1,105 @@
+# Keep a pair of arguments in the caller until a nonallocating signed
+# writer commits. All refusals leave the original PUSH2 to the VM.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./native-tvec-decode :as decode)
+(import ./native-unboxed-length :as lengths)
+
+(defn- select [rows incoming pc site]
+  (unless (and (site :length-call) (lengths/immediate-writer? site)
+               (= 2 (site :argc)) (= [:array :array] (site :guards))
+               (not (site :region)) (not (site :result-arg))
+               (< 0 pc (dec (length rows))) (= 'call ((rows pc) :op))
+               (= 1 (incoming pc))) (break nil))
+  (def [dst callee] ((rows pc) :args))
+  (def prior (rows (dec pc)))
+  (def load (when (has-value? '[ldc ldu] (prior :op)) prior))
+  (when load
+    (unless (and (> pc 1) (= 1 (incoming (dec pc)))
+                 (= callee (first (load :args)))) (break nil)))
+  (def push (if load (rows (- pc 2)) prior))
+  (when (= 'push2 (push :op))
+    {:start (push :pc) :call pc :load load :args (push :args)
+     :dst dst :callee callee :site site}))
+
+(defn plan [d sites]
+  (try
+    (do
+      (def n (length (d :bytecode)))
+      (unless (<= 2 n 8192) (break nil))
+      (unless (= n (length (d :bytecode-words))) (break nil))
+      (def rows (map |(decode/decode d $) (range n)))
+      (def incoming (array/new-filled n 0))
+      (each row rows
+        (each to (row :successors) (put incoming to (inc (incoming to)))))
+      (def result @{})
+      (eachp [pc site] sites
+        (when-let [candidate (select rows incoming pc site)]
+          (put result (candidate :start) candidate)))
+      (unless (empty? result) (table/to-struct result)))
+    ([_] nil)))
+
+(defn- load-callee [out load callee refuse]
+  (case (get load :op)
+    'ldc (out "Bender nxcallee_ = d->constants[" (string ((load :args) 1)) "];")
+    'ldu
+    (do
+      (def e (string ((load :args) 1)))
+      (def i (string ((load :args) 2)))
+      # Do not normalize an unmarshalled environment speculatively.
+      # A live reference must already be below the owner's top. In
+      # particular it cannot alias a virtual push in the current frame.
+      (out "BenderFunction *nxfn_ = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func;")
+      (out "if (!nxfn_ || nxfn_->def != d || d->environments_length <= " e ") " refuse)
+      (out "BenderFuncEnv *nxenv_ = nxfn_->envs[" e "];")
+      (out "if (!nxenv_ || nxenv_->length <= " i " || nxenv_->offset < 0) " refuse)
+      (out "Bender nxcallee_;")
+      (out "if (nxenv_->offset) {")
+      (out "  BenderFiber *owner = nxenv_->as.fiber;")
+      (out "  int64_t pos = (int64_t)nxenv_->offset + " i ";")
+      (out "  if (!owner || !owner->data || pos >= owner->stacktop || pos >= owner->capacity) " refuse)
+      (out "  nxcallee_ = owner->data[pos];")
+      (out "} else {")
+      (out "  if (!nxenv_->as.values) " refuse)
+      (out "  nxcallee_ = nxenv_->as.values[" i "];")
+      (out "}"))
+    (out "Bender nxcallee_ = s[" (string callee) "];")))
+
+(defn- emit [out candidate]
+  (def {:start start :call pc :load load :callee callee :dst dst :site site :args args} candidate)
+  (def refuse (string "NX_BOUNDARY(" start ");"))
+  (out "#if defined(NX_LS_WRITE) && defined(NX_POLL_CACHED_) && defined(NXUC_BINARY) && defined(BENDER_NANBOX_64)")
+  (out "{ /* WPO forward signed PUSH2 */")
+  (out "if (f->stacktop != f->stackstart || (int64_t)f->stacktop + 2 > f->maxstack ||")
+  (out "    (int64_t)f->stacktop + 2 > f->capacity) " refuse)
+  (out "Bender nxarg0_ = s[" (string (args 0)) "], nxarg1_ = s[" (string (args 1)) "];")
+  (out "if (!bender_checktype(nxarg0_, BENDER_ARRAY) || !bender_checktype(nxarg1_, BENDER_ARRAY)) " refuse)
+  (load-callee out load callee refuse)
+  (out "uintptr_t nxsp_;")
+  (out "#if defined(__aarch64__)")
+  (out "__asm__ volatile(\"mov %0, sp\" : \"=r\"(nxsp_));")
+  (out "#else")
+  (out "__asm__ volatile(\"mov %%rsp, %0\" : \"=r\"(nxsp_));")
+  (out "#endif")
+  (out "if (!nx_wpo_chain_fp_ok() || !bender_native_poll_room(1) ||")
+  (out "    !bender_native_array_write_ok(f, nxcallee_, &" (site :code) ", 2, nxsp_)) " refuse)
+  (out "double result; int32_t polls;")
+  (out "if (!" (site :fn) "(bender_unwrap_array(nxarg0_), bender_unwrap_array(nxarg1_),")
+  (out "    &nxpc_, &polls, &result)) " refuse)
+  (out "bender_native_poll_consume(polls);")
+  (when load
+    (out "s[" (string callee) "] = nxcallee_; NX_TICK(); NX_RETIRE(" (string (dec pc)) ");"))
+  (out "s[" (string dst) "] = bender_wrap_number(result); NX_TICK(); NX_RETIRE(" (string pc) ");")
+  (out "NX_WPO_LENGTH_HIT(); NX_WPO_WRITE_HIT(); NX_WPO_I32_HIT();")
+  (out "#ifdef BENDER_WPO_UNBOXED_PROBE")
+  (out "++nx_wpo_forward_hits;")
+  (out "#endif")
+  (out "goto L" (string (inc pc)) "; }")
+  (out "#endif"))
+
+(defn prepare [d sites]
+  (when (and (= "1" (os/getenv "BENDER_WPO_I32_FORWARD"))
+             (= "1" (os/getenv "BENDER_WPO_I32_ENTRY"))
+             (= "1" (os/getenv "BENDER_WPO_I32_EXACT")))
+    (when-let [selected (plan d sites)]
+      (fn [out current pc]
+        (when (and (= d current) (selected pc)) (emit out (selected pc)))))))
