@@ -62,6 +62,46 @@
 #include "compile.h"
 #endif
 
+/* Expand at the trace site so the intrinsic sees that function's caller.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+#if defined(BENDER_MSVC)
+#include <intrin.h>
+#define BENDER_GC_CALLER_ADDRESS() _ReturnAddress()
+#elif defined(__GNUC__) || defined(__clang__)
+#define BENDER_GC_CALLER_ADDRESS() __builtin_return_address(0)
+#else
+#define BENDER_GC_CALLER_ADDRESS() ((void *) 0)
+#endif
+
+#if defined(BENDER_ASAN_UAF_TRACE) || BENDER_GC_PRESSURE_ORACLE || BENDER_NURSERY_COUNT
+#ifdef BENDER_WINDOWS
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+
+/* Send a diagnostic without Bender allocation or stdio buffering. Callers
+ * pass a fixed-buffer length or a nonnegative vsnprintf result, so the
+ * count fits both write APIs. Only a positive result matters to callers.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static inline int bender_gc_diag_write(int fd, const char *line, unsigned int length) {
+#ifdef BENDER_WINDOWS
+    return _write(fd, line, length) > 0;
+#else
+    return write(fd, line, length) > 0;
+#endif
+}
+#endif
+
+#ifdef BENDER_ASAN_UAF_TRACE
+extern int __asan_address_is_poisoned(void const volatile *addr);
+extern void __sanitizer_print_stack_trace(void);
+#ifndef BENDER_WINDOWS
+extern int backtrace(void **, int);
+extern void backtrace_symbols_fd(void *const *, int, int);
+#endif
+#endif
+
 #ifdef BENDER_AMALG
 #define BENDERGC_PRIVATE static
 #define BENDERGC_EXTERN static
