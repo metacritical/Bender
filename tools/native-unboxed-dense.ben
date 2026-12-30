@@ -1,0 +1,70 @@
+# Validate the complete live range once, before reading any raw doubles.
+# The helper cannot yield, allocate or invoke user code until it commits
+# or returns to the boxed caller. AI-authored by OpenAI GPT-6.3 Astra.
+(defn- writers [plan]
+  (or (plan :write-args) (if-let [index (plan :write-arg)] [index] [])))
+
+(defn begin [out plan]
+  (def dirty (writers plan))
+  (eachp [index kind] (plan :guards)
+    (when (= :array kind)
+      (def i (string index))
+      (out "  double raw_" i "[128];")
+      (out "  uint32_t n_" i " = (uint32_t)ls_" i "->count;")
+      (out "  if (n_" i " > 128u || (n_" i " && !ls_" i "->data)) return 0;")
+      (when (has-value? dirty index)
+        (out "  uint64_t changed_" i "[2] = {0, 0};"))))
+  (each i dirty
+    (eachp [j kind] (plan :guards)
+      (when (and (= :array kind) (or (> j i) (not (has-value? dirty j))))
+        (out "  if (!nx_ls_disjoint(ls_" (string i) ", ls_" (string j) ")) return 0;"))))
+  (eachp [index kind] (plan :guards)
+    (when (= :array kind)
+      (def i (string index))
+      (out "  for (unsigned k = 0; k < n_" i "; ++k) {")
+      (out "    Bender element = ls_" i "->data[k];")
+      (out "    if (!nx_wpo_length_finite(element)) return 0;")
+      (out "    raw_" i "[k] = bender_unwrap_number(element);")
+      (out "    if (!nx_ls_normal_or_zero(raw_" i "[k])) return 0;")
+      (out "  }")))
+  # Only identity-checked unary primitives can be reached. Their constant
+  # pools cannot be changed by any admitted instruction.
+  (each pc (sort (keys (get-in plan [:math :loads] {})))
+    (def slot (string "pool[" (get-in plan [:rows pc :args 1]) "]"))
+    (out "  if (!bender_checktype(" slot ", BENDER_CFUNCTION) ||")
+    (out "      bender_native_exact_math_cfun(bender_unwrap_cfunction(" slot ")) != "
+         (string (get-in plan [:math :loads pc])) ") return 0;")))
+
+(defn access [out plan pc inputs lhs dst]
+  (def [op index] (get-in plan [:array-sites pc]))
+  (def i (string index))
+  (def row ((plan :rows) pc))
+  (def key (if (has-value? '[geti inim puti calli] (row :op))
+             (string ((row :args) 2))
+             (do
+               (def id ((inputs 1) :value))
+               (unless (= :i32 ((plan :storage) id)) (error :dense-key))
+               (string "ls_" id))))
+  (unless (= index ((inputs 0) :value))
+    (out "  if (" lhs " != ls_" i ") return 0;"))
+  (when (has-value? '[call1 calli] (row :op)) (out "  ++ticks;"))
+  (out "  if ((uint32_t)" key " >= n_" i ") return 0;")
+  (if (= op :put)
+    (do
+      (unless (has-value? (writers plan) index) (error :dense-writer))
+      # Every source is a checked scalar, an exact integer, or a copy
+      # of one. A later read observes the staged value by receiver origin.
+      (out "  raw_" i "[" key "] = ls_" (string ((last inputs) :value)) ";")
+      (out "  changed_" i "[" key " >> 6] |= UINT64_C(1) << (" key " & 63);"))
+    (out "  " dst " = raw_" i "[" key "];")))
+
+(defn commit [out plan]
+  (out "  if (!bender_native_poll_room_cached(cache, ticks)) return 0;")
+  (each index (writers plan)
+    (def i (string index))
+    (out "  for (unsigned k = 0; k < 2; ++k) {")
+    (out "    for (uint64_t bits = changed_" i "[k]; bits; bits &= bits - 1) {")
+    (out "      unsigned j = k * 64 + (unsigned)__builtin_ctzll(bits);")
+    (out "      ls_" i "->data[j] = bender_wrap_number(raw_" i "[j]);")
+    (out "    }")
+    (out "  }")))

@@ -106,7 +106,7 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
                                        :arithmetic (mixed :arithmetic) :cfg (mixed :cfg) :loop (mixed :loop)
                                         :write-arg (mixed :write-arg) :integer (mixed :integer)
                                         :write-args (mixed :write-args) :math (mixed :math)
-                                        :pool (mixed :pool) :array-sites (mixed :array-sites)
+                                         :pool (mixed :pool) :array-sites (mixed :array-sites) :dense (mixed :dense)
                                         :result-arg (mixed :result-arg)))
                             (assoc common :result-kind ((first (body :rows)) :result-kind))))
               (put used rep true)
