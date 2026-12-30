@@ -6,6 +6,7 @@
 #include "state.h"
 #include "native_activation_v2.h"
 #include "native_frame.h"
+#include "native_registry_internal.h"
 #include "gc_internal.h"
 #include "gc_fast.h"
 #include "vm_gc_gate_impl.h"
@@ -63,7 +64,12 @@ BENDER_API int bender_native_array_write_ok(BenderFiber *f, Bender callee,
     BenderFuncDef *def = bender_unwrap_function(callee)->def;
     if (!def) return 0;
     if (!def->native_code && def->native_attach_gen != bender_native_registry_generation()) {
-        if (vm_gc_due_at(&bender_vm, f)) return 0;
+        /* Registry lookup snapshots up to the registry limit on the
+         * native stack. Leave the ordinary 32 KiB free beyond the snapshot.
+         * AI-authored by OpenAI GPT-6.3 Astra. */
+        const size_t snapshot = BENDER_NATIVE_REGISTRY_MAX * sizeof(code);
+        if (!bender_native_machine_stack_room(f, sp, 32u * 1024u + snapshot) ||
+                vm_gc_due_at(&bender_vm, f)) return 0;
         bender_native_try_attach(def);
     }
     return bender_native_inline_ok(f, callee, code, argc) && !vm_gc_due_at(&bender_vm, f);

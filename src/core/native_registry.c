@@ -322,11 +322,6 @@ int bender_native_register(BenderFunction *f, const BenderNativeCode *n) {
  * with no key hit do zero verify work. Names and keys never decide
  * attachment; bender_native_matches does. */
 
-/* AI-authored: real programs emit hundreds of descriptors once private module
- * functions are registered (ttfx: 902). The old cap of 256 silently dropped
- * every descriptor past it, so those definitions could never attach. The
- * tables are static and small (~20 bytes per slot). */
-#define BENDER_NATIVE_REGISTRY_MAX 4096
 #define BENDER_NATIVE_REGISTRY_BUCKETS 4096u /* power of two */
 
 #ifdef BENDER_NATIVE_EXECUTORS

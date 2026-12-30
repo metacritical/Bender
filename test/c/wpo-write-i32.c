@@ -195,6 +195,27 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
         assert(!bender_native_array_write_ok(fiber, callee, leaf_code, ARG_COUNT, sp));
         leaf_fun->gc.flags &= ~BENDER_FUNCFLAG_TRACE;
         assert(bender_native_array_write_ok(fiber, callee, leaf_code, ARG_COUNT, sp));
+        /* A definition mutated after warming cannot reuse its earlier proof.
+         * A cold registry snapshot needs more space than the warm helper.
+         * AI-authored by OpenAI GPT-6.3 Astra. */
+        uint32_t *ret = leaf->bytecode + leaf->bytecode_length - 1;
+        uint32_t saved_word = *ret;
+        bender_native_invalidate();
+        *ret = JOP_RETURN_NIL;
+        assert(!bender_native_array_write_ok(fiber, callee, leaf_code, ARG_COUNT, sp));
+        bender_native_invalidate();
+        *ret = saved_word;
+        uintptr_t boundary = (uintptr_t)fiber->native_stack + 32u * 1024u;
+        assert(!bender_native_array_write_ok(fiber, callee, leaf_code, ARG_COUNT, boundary - 1));
+        assert(bender_native_array_write_ok(fiber, callee, leaf_code, ARG_COUNT, boundary));
+        uint32_t gen = leaf->native_attach_gen;
+        leaf->native_code = NULL;
+        leaf->native_attach_gen = bender_native_registry_generation() ^ 1u;
+        uint64_t attempts = bender_vm.native_attach_attempts;
+        assert(!bender_native_array_write_ok(fiber, callee, leaf_code, ARG_COUNT, boundary));
+        assert(bender_vm.native_attach_attempts == attempts && !leaf->native_code);
+        leaf->native_code = leaf_code;
+        leaf->native_attach_gen = gen;
     }
 #endif
     const int32_t quantum = bender_vm.quantum, remaining = bender_vm.quantum_remaining;
