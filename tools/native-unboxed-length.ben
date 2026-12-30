@@ -150,6 +150,7 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
   (def cyclic (site :loop))
   (def transactional (if cyclic true (site :array-sites)))
   (def writable (site :write-arg))
+  (def result-arg (site :result-arg))
   (def polls (if transactional "nx_ls_polls" "1"))
   (def save-fp (if transactional true (site :arithmetic)))
   (if (site :array-sites)
@@ -158,6 +159,7 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
   (when (site :cfg) (out "  /* WPO mixed SSA length CFG */"))
   (when cyclic (out "  /* WPO mixed SSA length loop */"))
   (unless cyclic (when transactional (out "  /* WPO shared array acyclic */")))
+  (when result-arg (out "  /* WPO shared array result */"))
   (when writable
     (out "  /* WPO mixed SSA length write */")
     (when (site :integer) (out "  /* WPO checked i32 array write */"))
@@ -170,17 +172,19 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
         " && nx_wpo_length_room(f)"
         (if writable " && bender_native_array_elision_ok()" "")
         " && nx_wpo_unboxed_ok(f, nxcallee_, &" (site :code) ", nxargc_)) {")
-  (out "    double result;")
+  (unless result-arg (out "    double result;"))
   (when transactional (out "    int32_t nx_ls_polls;"))
   (when save-fp
     (out "    fenv_t saved;")
     (out "    if (fegetenv(&saved) == 0) {"))
   (out "      if (" (site :fn) "(" (string/join inputs ", ")
        (if writable ", &nxpc_" "")
-       (if transactional ", &nx_ls_polls" "") ", &result)"
+       (if transactional ", &nx_ls_polls" "") (if result-arg "" ", &result") ")"
        (if writable "" (string " && bender_native_poll_room(" polls ")")) ") {")
   (out "        bender_native_poll_consume(" polls ");")
-  (out "        s[" (string dst) "] = bender_wrap_number(result);")
+  # Publish the original boxed argument while the caller still owns
+  # its argument stack. AI-authored by OpenAI GPT-6.3 Astra.
+  (out "        s[" (string dst) "] = " (if result-arg (args result-arg) "bender_wrap_number(result)") ";")
   (out "        f->stacktop = f->stackstart;")
   (out "        NX_RETIRE(" (string pc) "); NX_WPO_LENGTH_HIT();")
   (when writable (out "        NX_WPO_WRITE_HIT();"))

@@ -81,6 +81,25 @@
   (def result (shared-immediate-update a 1))
   result)
 
+# The result is the written parameter, including when the second PUT must replay.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(defn shared-array-result-update [first-index a source last-index delta offset]
+  (put a first-index (+ (in a first-index) delta))
+  (put a last-index (- (in source first-index) offset))
+  a)
+
+(defn shared-array-result-caller [source last-index a first-index delta offset]
+  (def result (shared-array-result-update first-index a source last-index delta offset))
+  result)
+
+(defn check-array-result [a result expected]
+  (assert (= a result))
+  (assert (deep= result expected))
+  (printf "%q" result)
+  (put result 0 :through-result)
+  (assert (= :through-result (a 0)))
+  (printf "%q" a))
+
 (def selected (get (dyn :args) 1))
 # Warm the original call frame without satisfying the ordinary-array guard.
 (when selected (assert (= 0 (shared-array-caller [] 0 0))))
@@ -88,6 +107,9 @@
 (when selected (assert (= 0 (shared-array-forwarded-caller 0 [] 0))))
 (when selected (assert (= 0 (shared-immediate-read-caller -1 [0]))))
 (when selected (assert (= -1 (shared-immediate-update-caller [-1]))))
+(when selected
+  (def a @[0 0])
+  (assert (= a (shared-array-result-caller [0] 1 a 0 0 0))))
 
 (case selected
   "read" (print (shared-read-caller @[2 3 4] 3))
@@ -182,5 +204,33 @@
     (assert (= 5 result))
     (assert (deep= a @[6 -1 5]))
     (printf "%q %q" a result))
+
+  "result-commit"
+  (do
+    (def a @[7 -1 :untouched])
+    (def source @[20])
+    (def result (shared-array-result-caller source 1 a 0 3 2))
+    (assert (deep= source @[20]))
+    (check-array-result a result @[10 18 :untouched]))
+
+  "result-fractional"
+  (do
+    (def a @[7.5 -1 :untouched])
+    (def result (shared-array-result-caller @[20.25] 1 a 0 3 2))
+    (check-array-result a result @[10.5 18.25 :untouched]))
+
+  "result-growth"
+  (do
+    # The first update must restart from 7 after the second store refuses growth.
+    (def a @[7])
+    (def result (shared-array-result-caller @[20] 1 a 0 3 2))
+    (check-array-result a result @[10 18]))
+
+  "result-alias"
+  (do
+    # The source sees the first write when both parameters name the same array.
+    (def a @[7 -1 :untouched])
+    (def result (shared-array-result-caller a 1 a 0 3 2))
+    (check-array-result a result @[10 8 :untouched]))
 
   (when selected (error (string "unknown case: " selected))))

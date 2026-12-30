@@ -89,6 +89,7 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
   # branches may consume different amounts. AI-authored by OpenAI GPT-6.3 Astra.
   (def transactional (if cyclic true (plan :array-sites)))
   (def writable (plan :write-arg))
+  (def result-arg (plan :result-arg))
   (def integer (plan :integer))
   (def writes (when writable (require (if integer integer-file write-file))))
   (def integer-op (when integer (module/value writes 'operation)))
@@ -102,7 +103,7 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
   (when writable (out (module/value writes 'support)))
   (out "NX_WPO_UNBOXED_NOINLINE static int " name "(" (string/join params ", ")
        (if writable ", BenderNativePollCache *cache" "")
-       (if transactional ", int32_t *polls" "") ", double *result) {")
+       (if transactional ", int32_t *polls" "") (if result-arg "" ", double *result") ") {")
   (when transactional (out "  int32_t ticks = 1;"))
   # Array calls consume polls without taking a backedge. Keep the limit
   # on latches independent of VM poll debt. AI-authored by OpenAI GPT-6.3 Astra.
@@ -141,8 +142,14 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
     (cond
       (= 'ret op)
       (do
+        # Check the actual alias before committing. The helper never
+        # returns the address of its shadow. AI-authored by OpenAI GPT-6.3 Astra.
+        (when result-arg
+          (unless (= result-arg ((inputs 0) :value))
+            (out "  if (" lhs " != " (name-of result-arg) ") return 0;")))
         (when writable ((module/value writes 'commit) out))
-        (out "  " (if transactional "*polls = ticks; " "") "*result = " lhs "; return 1;"))
+        (out "  " (if transactional "*polls = ticks; " "")
+             (if result-arg "" (string "*result = " lhs "; ")) "return 1;"))
       (or (= 'jmpif op) (= 'jmpno op))
       (do
         (out "  if (" (if (= op 'jmpno) "!" "") lhs ") {")

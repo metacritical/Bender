@@ -1,4 +1,4 @@
-"""Linked differential for transactional array storage without LEN.
+"""Linked differential for transactional array storage and receiver results without LEN.
 
 AI-authored by OpenAI GPT-6.2 Sol Fast.
 
@@ -23,11 +23,13 @@ CALLER = "shared-array-caller"
 FORWARDED_CALLER = "shared-array-forwarded-caller"
 FORWARDED_LEAF = "shared-array-forwarded-update"
 DIRECT = {"shared-read-caller": "READ_CALLER", "shared-array-read": "READ_LEAF"}
-ACYCLIC_CALLERS = ("shared-immediate-read-caller", "shared-immediate-update-caller")
+ACYCLIC_CALLERS = ("shared-immediate-read-caller", "shared-immediate-update-caller",
+                   "shared-array-result-caller")
 MARKERS = {
-    b"/* WPO shared array storage */": 5,
+    b"/* WPO shared array storage */": 6,
     b"/* WPO mixed SSA length loop */": 3,
-    b"/* WPO shared array acyclic */": 2,
+    b"/* WPO shared array acyclic */": 3,
+    b"/* WPO shared array result */": 1,
 }
 GLOBAL_ARRAYS = "BENDER_WPO_GLOBAL_ARRAYS"
 I32 = "BENDER_WPO_UNBOXED_LENGTH_I32"
@@ -43,6 +45,10 @@ CASES = {
     "forwarded-replay": (0, 0),
     "immediate-commit": (1, 1),
     "immediate-growth": (0, 0),
+    "result-commit": (1, 1),
+    "result-fractional": (1, 0),
+    "result-growth": (0, 0),
+    "result-alias": (0, 0),
 }
 READS = {
     "read": b"15\n",

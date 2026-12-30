@@ -70,9 +70,10 @@
       (def key [(site :op) index])
       (put counts key (inc (get counts key 0)))
       (when (= :put (site :op)) (set writes true))))
+  (def result-arg (demands :result-arg))
   (def plan (if (and writes signed)
-              (try (integer/indexed-write d) ([_] (storage/indexed-loop d true)))
-              (storage/indexed-loop d writes)))
+              (try (integer/indexed-write d result-arg) ([_] (storage/indexed-loop d true result-arg)))
+              (storage/indexed-loop d writes result-arg)))
   (need (= arity (length (plan :guards))) :array-arity)
   (eachp [i guard] (plan :guards)
     (need (= (= :array guard) (true? (get-in demands [:guards [root i]]))) :array-abi))
@@ -83,6 +84,11 @@
   (def sites @{})
   (var destination nil)
   (eachp [pc row] (plan :rows)
+    # Require the same original argument on every return, even for
+    # multiple identically typed inputs. AI-authored by OpenAI GPT-6.3 Astra.
+    (when (and result-arg (= 'ret (row :op)))
+      (need (= result-arg (receiver plan (get-in plan [:flow :uses pc 0 :value]) spend))
+            :array-result-origin))
     (when-let [op (indexed-ops (row :op))]
       (def index (receiver plan (get-in plan [:flow :uses pc 0 :value]) spend))
       (def key [op index])
@@ -111,7 +117,7 @@
   [graph d signed]
   (try
     (let [plan (prove graph d signed)]
-      {:guards (plan :guards) :write-arg (plan :write-arg)
+      {:guards (plan :guards) :write-arg (plan :write-arg) :result-arg (plan :result-arg)
        :width (if (plan :integer) :i32 :binary64)
        :sites (length (plan :array-sites))})
     ([why]

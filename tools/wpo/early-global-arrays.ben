@@ -179,10 +179,12 @@
   (unless (and (tuple? root) (<= (count-items root) 128) (graphs root))
     (error :global-arrays-root))
   (def indexed-sites @{})
+  (var result nil)
   (each graph batch
     (unless (graph :refusal)
       (def report (require-report (indexed/analyze graph remaining) :indexed-origin-budget))
       (spend (report :work))
+      (when (= root (report :path)) (set result (report :result-parameter)))
       (put indexed-sites (report :path) (report :sites))))
   # The unguarded openness facts also reflect unknown argument values and
   # opaque frame observation. Audit the direct lexical uses independently:
@@ -191,12 +193,19 @@
   (def calls (lexical-calls graphs targets spend))
   (def [inputs seeds] (definitions graphs root calls spend))
   (def blocked (blocked-values inputs seeds spend))
-  (nominate graphs root targets inputs blocked indexed-sites spend))
+  (def selected (nominate graphs root targets inputs blocked indexed-sites spend))
+  # Only forward an already guarded root argument. The native consumer
+  # must still verify the original RET operands. AI-authored by OpenAI GPT-6.3 Astra.
+  (def index (when result (get-in graphs [root result :index])))
+  (if (and index (get-in selected [:guards [root index]]))
+    (assoc selected :result-arg index)
+    selected))
 
 (defn plan
   `Nominate guarded array receivers for the current batch and root path.
    :guards names argument positions at the root; :values lists SSA receiver
-   chains; :arguments names argument positions on direct private lexical
+   chains; optional :result-arg names a single guarded argument returned
+   by every root exit. :arguments names argument positions on direct private lexical
    edges. :sites retains the indexed analyzer's conditional site records.
    Each selected chain requires all reaching definitions to be grounded in
    root guards. Ordinary boxed entries and opaque effects remain in force.
