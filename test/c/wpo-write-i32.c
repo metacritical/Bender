@@ -50,6 +50,7 @@ typedef struct {
     int budget;
     int debit;
     int replay_flags;
+    int downward;
     ArrayRelation relation;
 } Case;
 
@@ -172,6 +173,8 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
 
     fenv_t saved;
     assert(!fegetenv(&saved) && !fesetenv(FE_DFL_ENV));
+    const int rounding = test->downward ? FE_DOWNWARD : FE_TONEAREST;
+    assert(!fesetround(rounding));
     assert(!feraiseexcept(FE_DIVBYZERO));
     assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
     uint32_t *pc = frame->pc;
@@ -195,7 +198,7 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
     }
 #endif
     assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
-    assert(fegetround() == FE_TONEAREST);
+    assert(fegetround() == rounding);
     assert(bender_vm.quantum == 1);
     assert(bender_vm.quantum_remaining == test->budget - (hit ? test->debit : 0));
     assert(pc == caller->bytecode + call_pc + hit && frame->pc == caller->bytecode + call_pc);
@@ -226,7 +229,7 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
     assert(bender_u64(out) == bender_u64(expected_result));
 #endif
     const int flags = fetestexcept(FE_ALL_EXCEPT);
-    assert(fegetround() == FE_TONEAREST);
+    assert(fegetround() == rounding);
     assert(output->data == data && output->capacity == capacity);
     assert(input->data == input_data && input->capacity == input_capacity);
     check_array(output, final);
@@ -271,6 +274,11 @@ int main(int argc, char **argv) {
         {.name = "accepted with a post-write read through an array phi",
          .input = {1, 4}, .final = {2, 3}, .delta = 1,
          .budget = CALL_POLLS + 1, .debit = CALL_POLLS},
+        /* Exact cancellation under downward rounding must remain -0 on
+         * replay. AI-authored by OpenAI GPT-6.3 Astra. */
+        {.name = "directed rounding refuses signed storage",
+         .input = {-1, 4}, .final = {-0.0, 5}, .delta = 1,
+         .budget = CALL_POLLS + 1, .downward = 1},
         {.name = "accepted arithmetic reaching both exact int32 endpoints",
          .input = {2147483646, -2147483647}, .final = {2147483647, -2147483648},
          .delta = 1, .budget = CALL_POLLS + 1, .debit = CALL_POLLS},

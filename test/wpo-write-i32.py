@@ -52,7 +52,7 @@ CASES = {
 PROBE = re.compile(rb"^wpo-unboxed (length|write|i32)=(\d+)\r?\n", re.M)
 
 
-def evidence(generated, mode):
+def evidence(generated, mode, exact):
     native = (generated / "native.c").read_bytes()
     names = {name: ident for ident, name in
              (line.split(" ", 1) for line in
@@ -67,6 +67,11 @@ def evidence(generated, mode):
             raise RuntimeError(f"{generated.name}: no boxed executor body for {caller}")
         checked = mode == "i32" and caller == "checked-caller"
         expectations = [(CHECKED_MARKER, int(checked))]
+        preserves = checked and exact
+        expectations.append((b"/* WPO exact i32 FP status */", int(preserves)))
+        if mode:
+            for marker in (b"fegetenv(&saved)", b"fesetenv(&saved)"):
+                expectations.append((marker, int(not preserves)))
         if not checked:
             expectations.append((WRITE_MARKER, int(mode is not None)))
         for marker, expected in expectations:
@@ -128,7 +133,7 @@ def qualify(work):
         generated = work / f"{label}-native"
         run(cli, "--aot", FIXTURE, "--native", "--no-auto-pgo", "--no-jit", "-c",
             "-o", image, **settings)
-        names = evidence(generated, mode)
+        names = evidence(generated, mode, settings.get("BENDER_WPO_I32_EXACT") == "1")
         run(*cc, *cflags, "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1",
             "-DBENDER_WPO_UNBOXED_PROBE", image.with_suffix(".c"), generated / "native.c",
             archive, *libs, "-o", image)
@@ -170,16 +175,18 @@ def qualify(work):
         image, _, _ = generate(label, settings, mode)
         check(image, label, mode)
 
-    image, generated, names = generate("checked", enabled_settings, "i32")
-    check(image, "checked", "i32")
-    check(image, "forced-deopt", None, BENDER_NATIVE_FORCE_DEOPT="1")
+    for label, settings in (("checked", enabled_settings),
+                            ("exact", {**enabled_settings, "BENDER_WPO_I32_EXACT": "1"})):
+        image, generated, names = generate(label, settings, "i32")
+        check(image, label, "i32")
+        check(image, label + "-forced-deopt", None, BENDER_NATIVE_FORCE_DEOPT="1")
 
-    direct = work / "direct"
-    symbols = [f"-D{tag}_CODE=nx_{names[name]}_code" for name, tag in DIRECT.items()]
-    run(*cc, *cflags, "-std=c99", "-UNDEBUG", "-I", generated, "-I", source / "core",
-        *symbols, ROOT / "test/c/wpo-write-i32.c", archive, *libs, "-o", direct)
-    result = run(direct, f"(do\n{FIXTURE.read_text()}\n)")
-    print(result.stdout.decode(), end="")
+        direct = work / "direct"
+        symbols = [f"-D{tag}_CODE=nx_{names[name]}_code" for name, tag in DIRECT.items()]
+        run(*cc, *cflags, "-std=c99", "-UNDEBUG", "-I", generated, "-I", source / "core",
+            *symbols, ROOT / "test/c/wpo-write-i32.c", archive, *libs, "-o", direct)
+        result = run(direct, f"(do\n{FIXTURE.read_text()}\n)")
+        print(result.stdout.decode(), end="")
 
 
 if __name__ == "__main__":

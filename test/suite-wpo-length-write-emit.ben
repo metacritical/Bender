@@ -9,6 +9,8 @@
 (def saved-options (map os/getenv options))
 (def signed-option "BENDER_WPO_UNBOXED_LENGTH_I32")
 (def prior-signed (os/getenv signed-option))
+(def exact-option "BENDER_WPO_I32_EXACT")
+(def prior-exact (os/getenv exact-option))
 (def caller (disasm (asm '{:arity 3 :bytecode [(push2 1 2) (call 3 0) (ret 3)]})))
 (defn emit-site [d]
   (def code @"")
@@ -32,7 +34,9 @@
     (set start (+ at (length text)))))
 
 (defer (do (os/setenv signed-option prior-signed)
+           (os/setenv exact-option prior-exact)
            (eachp [i k] options (os/setenv k (saved-options i))))
+  (os/setenv exact-option nil)
   (os/setenv signed-option nil)
   (each k options (os/setenv k "1"))
   (each k options
@@ -73,6 +77,17 @@
   (def fallback (emit-site scaled))
   (assert (string/find "NXUC_MUL(" fallback))
   (assert (nil? (string/find "nx_i32_put" fallback)))
+  (each v ["0" "true"]
+    (os/setenv exact-option v)
+    (assert (= signed (emit-site move-array))))
+  (os/setenv exact-option "1")
+  (assert (= fallback (emit-site scaled)))
+  (assert (string/find "fegetenv(&saved)" signed))
+  (def exact (emit-site move-array))
+  (ordered exact ["/* WPO exact i32 FP status */" "nx_wpo_chain_fp_ok()"
+                  "nx_wpo_unboxed_ok(" "NX_WPO_I32_HIT();" "NX_BOUNDARY(1)"])
+  (each text ["fegetenv(&saved)" "fesetenv(&saved)"]
+    (assert (nil? (string/find text exact))))
   (def diagnostics @[])
   (notes/report [{:name "move-array" :d move-array} {:name "scaled" :d scaled}]
                 |(array/push diagnostics $))
