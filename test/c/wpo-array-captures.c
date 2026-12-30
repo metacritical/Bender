@@ -48,6 +48,116 @@ static Bender *capture_cell(BenderFunction *function, double initial) {
     return found;
 }
 
+static void check_capture_miss(BenderFiber *fiber, BenderFunction *closure, int index, int slot) {
+    double out = -19.5;
+    assert(!nx_ls_capture(fiber, closure, index, slot, &out));
+    assert(out == -19.5);
+}
+
+/* Yield a VM-created closure while its owning frame is still on the stack.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static void check_capture_owner(BenderTable *env, BenderFunction *caller) {
+    Bender owner_value, closure_value;
+    assert(!bender_dostring(env, "(fn [cell] (yield (fn [] cell)) nil)",
+                           "wpo-array-capture-owner", &owner_value));
+    assert(bender_checktype(owner_value, BENDER_FUNCTION));
+    bender_gcroot(owner_value);
+    const Bender cell = bender_wrap_number(6.25);
+    BenderFunction *owner_fn = bender_unwrap_function(owner_value);
+    BenderFiber *fiber = bender_fiber(owner_fn, 128, 1, &cell);
+    assert(fiber);
+    const Bender root = bender_wrap_fiber(fiber);
+    bender_gcroot(root);
+    BenderFiber *foreign = bender_fiber(owner_fn, 128, 1, &cell);
+    assert(foreign);
+    const Bender foreign_root = bender_wrap_fiber(foreign);
+    bender_gcroot(foreign_root);
+    assert(bender_continue(fiber, bender_wrap_nil(), &closure_value) == BENDER_SIGNAL_YIELD);
+    assert(bender_checktype(closure_value, BENDER_FUNCTION));
+    bender_gcroot(closure_value);
+
+    BenderFunction *closure = bender_unwrap_function(closure_value);
+    const uint32_t word = closure->def->bytecode[0];
+    assert((word & 0xffu) == JOP_LOAD_UPVALUE);
+    const int index = (word >> 16) & 0xffu, slot = word >> 24;
+    assert(index < closure->def->environments_length);
+    BenderFuncEnv *capture = closure->envs[index];
+    BenderStackFrame *owner = bender_fiber_frame(fiber);
+    const int32_t offset = fiber->frame;
+    assert(capture && offset > 0 && capture->offset == offset && capture->as.fiber == fiber);
+    assert(owner->env == capture && owner->func == owner_fn && slot < capture->length);
+    assert(!bender_vm.fiber);
+    bender_vm.fiber = fiber;
+
+    double out;
+    assert(nx_ls_capture(fiber, closure, index, slot, &out) && out == 6.25);
+    check_capture_miss(fiber, closure, closure->def->environments_length, slot);
+    /* A finite value in the reserved space after the locals must not be read. */
+    assert(offset + capture->length == fiber->stackstart - BENDER_FRAME_SIZE);
+    Bender *past = fiber->data + offset + capture->length;
+    const Bender saved = *past;
+    *past = cell;
+    check_capture_miss(fiber, closure, index, capture->length);
+    *past = saved;
+
+    capture->offset = -offset;
+    check_capture_miss(fiber, closure, index, slot);
+    assert(capture->offset == -offset && capture->as.fiber == fiber);
+    capture->offset = offset;
+
+    owner->env = NULL;
+    check_capture_miss(fiber, closure, index, slot);
+    owner->env = capture;
+    ++capture->length;
+    check_capture_miss(fiber, closure, index, slot);
+    --capture->length;
+
+    /* Match the frame layout and env pointer so only the fiber differs. */
+    BenderStackFrame *foreign_owner = bender_fiber_frame(foreign);
+    assert(foreign->frame == offset && foreign_owner->func == owner_fn && !foreign_owner->env);
+    foreign->data[offset + slot] = cell;
+    foreign_owner->env = capture;
+    bender_vm.fiber = foreign;
+    check_capture_miss(foreign, closure, index, slot);
+    foreign_owner->env = NULL;
+    bender_vm.fiber = fiber;
+
+    const Bender args[] = {bender_wrap_nil(), bender_wrap_nil(), bender_wrap_nil()};
+    bender_fiber_pushn(fiber, args, ARG_COUNT);
+    assert(!bender_fiber_funcframe(fiber, caller));
+    assert(bender_fiber_frame(fiber)->prevframe == offset);
+    fiber->data[offset + slot] = bender_wrap_number(-7.5);
+    assert(nx_ls_capture(fiber, closure, index, slot, &out) && out == -7.5);
+    bender_fiber_popframe(fiber);
+    bender_vm.fiber = NULL;
+
+    Bender result;
+    assert(bender_continue(fiber, bender_wrap_nil(), &result) == BENDER_SIGNAL_OK);
+    assert(capture->offset == 0);
+    bender_gcunroot(closure_value);
+    bender_gcunroot(foreign_root);
+    bender_gcunroot(root);
+    bender_gcunroot(owner_value);
+}
+
+/* Changes to the callee must invalidate an already successful closure proof.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static void check_closure_epoch(BenderFiber *fiber, BenderFunction *leaf) {
+    const Bender callee = bender_wrap_function(leaf);
+    BenderFuncDef *def = leaf->def;
+    const BenderNativeCode *code = def->native_code;
+    uint32_t *const ret = def->bytecode + def->bytecode_length - 1;
+    const uint32_t saved = *ret;
+    assert((saved & 0xffu) == JOP_RETURN);
+    assert(nx_ls_closure_ok(fiber, callee, code, ARG_COUNT));
+    *ret = JOP_RETURN_NIL;
+    bender_native_invalidate();
+    assert(!nx_ls_closure_ok(fiber, callee, code, ARG_COUNT));
+    *ret = saved;
+    bender_native_invalidate();
+    assert(nx_ls_closure_ok(fiber, callee, code, ARG_COUNT));
+}
+
 static void use_thread_stack(BenderFiber *fiber) {
     void *base;
     size_t size;
@@ -117,6 +227,7 @@ static void check_call(const CallSite *site, const char *name, Mode mode, const 
     assert(!bender_vm.fiber);
     bender_vm.fiber = fiber;
     assert(bender_native_branch_room(fiber));
+    if (committed) check_closure_epoch(fiber, site->leaf);
     const int32_t quantum = bender_vm.quantum, remaining = bender_vm.quantum_remaining;
     bender_vm.quantum = 1;
     bender_vm.quantum_remaining = 64;
@@ -179,7 +290,8 @@ int main(int argc, char **argv) {
     check_call(&site, "wrong callee with the same captures", WRONG_CALLEE, (double[]){-1.5, 0.25});
     check_call(&site, "nonnumeric second capture", BAD_CAPTURE, (double[]){10, 8});
     check_call(&site, "growth on the second write", GROWTH, (double[]){10, 8, 8.75});
+    check_capture_owner(env, caller);
     bender_deinit();
-    puts("Array captures: live values, wrong callee, nonnumeric capture and late growth checked");
+    puts("Array captures: live values, stack ownership, bounds, callee identity and rollback checked");
     return 0;
 }
