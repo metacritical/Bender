@@ -141,14 +141,19 @@ def check(work):
             if not enabled:
                 assert not counts, (mode, counts)
             elif case == "fp":
-                assert counts == dict.fromkeys(range(4, 7), 42), counts
+                # A proved but boxed induction increment can join its
+                # guarded neighbors. Check its own original PC too.
+                # AI-authored by OpenAI GPT-6.3 Astra.
+                assert counts == dict.fromkeys(range(4, 8), 42), counts
+            elif case == "branch":
+                assert not counts, counts  # Early break still refuses capture.
             elif case == "mutation":
                 assert counts == dict.fromkeys(range(5, 8), 276), counts
             elif case == "scheduled":
-                assert counts == dict.fromkeys(range(7, 10), 6001), counts
+                assert counts == dict.fromkeys(range(7, 11), 6001), counts
                 assert any(r["name"] == "strip-spin" and r["interrupts"] for r in data["sites"])
             elif case == "join":
-                assert sorted(counts.values()) == [123, 123, 257, 257], counts
+                assert counts == {6: 123, 7: 123, 8: 257, 9: 257, 10: 257}, counts
 
 
 if __name__ == "__main__":

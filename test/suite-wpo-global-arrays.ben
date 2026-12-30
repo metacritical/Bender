@@ -166,6 +166,30 @@
 (assert (nil? ((planned [implicit]) :result-arg)))
 (assert (nil? ((indexed/analyze implicit) :result-parameter)))
 
+(def pass-batch (capture '(fn [a] (def pass (fn [x] x)) ((pass a) 0))))
+(def pass-child (find |(= child ($ :path)) pass-batch))
+(def pass-rows (pass-child :values))
+(def partial-child
+  (assoc pass-child :blocks (implicit :blocks)
+                    :values (assoc pass-rows (dec (length pass-rows)) (assoc (last pass-rows) :block 1))))
+(assert (= 1 (length ((planned pass-batch) :dispatch))))
+(assert (= empty-plan (planned [(find |(= root ($ :path)) pass-batch) partial-child])))
+(def carried
+  (planned (capture '(fn [a n]
+                       (def keep (fn [v] v))
+                       (var cursor a)
+                       (var i 0)
+                       (while (< i n)
+                         (set cursor (keep cursor))
+                         (++ i))
+                       (cursor 0)))))
+(assert (= {[root 0] true} (carried :guards)))
+(assert (= 1 (length (carried :dispatch)) (length (carried :results))))
+(assert (= empty-plan
+           (planned (capture '(fn [a cb]
+                                (def pass (fn leak [v hook] (hook leak) v))
+                                ((pass a cb) 0))))))
+
 # A literal passed by even one private call blocks that argument. A separate
 # local receiver site can still nominate its own root entry guard.
 (def mixed-batch

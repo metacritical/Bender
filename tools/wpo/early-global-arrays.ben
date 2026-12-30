@@ -36,6 +36,9 @@
     (each {:id id :op op :args args :binding binding :child-path child} rows
       (spend 1)
       (cond
+        # A running closure can escape without a use of its constructor
+        # in the parent. AI-authored by OpenAI GPT-6.3 Astra.
+        (= :self op) (put blocked path true)
         (= :closure op)
         (if (and (tuple? child) (graphs child))
           (put origins id child)
@@ -89,8 +92,22 @@
   (def results @{})
   (def sites @{})
   (def transfers @{})
-  (def ordered (sort (filter |(not ($ :refusal)) batch)
-                     |(> (length ($0 :path)) (length ($1 :path)))))
+  # Bucket verified depths without invoking structural comparison on
+  # arbitrary graph metadata. AI-authored by OpenAI GPT-6.3 Astra.
+  (def levels @{})
+  (var depth 0)
+  (each graph batch
+    (spend 1)
+    (unless (graph :refusal)
+      (def level (count-items (graph :path)))
+      (set depth (max depth level))
+      (append! levels level graph)))
+  (def ordered @[])
+  (while (>= depth 0)
+    (def group (get levels depth []))
+    (spend (inc (length group)))
+    (array/concat ordered group)
+    (-- depth))
   (each graph ordered
     (def path (graph :path))
     (def returns @{})
