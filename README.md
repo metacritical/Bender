@@ -133,6 +133,13 @@ the guarded version took 14.0805 ms against 23.355 ms for ordinary WPO.
 An AI-run [array-length call benchmark](docs/benchmarks.md#calling-array-length-helpers)
 fell from 14.3135 to 7.8605 ms. The compiler found no eligible calls in
 the 14 applications checked, so the result applies only to the control.
+In the AI-run [ordinary-array WPO comparison](docs/benchmarks.md#ordinary-array-wpo),
+Fannkuch 10 took 608.637 ms with transfers off and 600.348 ms with
+transfers on (7/8 paired wins). In a separate comparison, guarded writes
+slowed it from 612.818 to 719.684 ms (0/8 wins). The
+[read-only loop control](docs/benchmarks.md#read-only-array-length-loops)
+fell from 20.3235 to 9.8025 ms, but the compiler emitted no read-only
+loop sites in the 14 applications checked. All three passes are opt-in.
 On a smaller input (Fannkuch 9), the opt-in ARM64
 [array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
 cut VM time from 410.06 to 383.34 ms. Profile seeding took 382.71 ms.

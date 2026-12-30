@@ -643,6 +643,15 @@ Additional switches select AI-authored live backends:
   Refusal retains the earlier child-only planning path. The live adapter
   still checks the child definition and can restart the original VM
   caller at PC zero.
+* `BENDER_WPO_MACHINE_BRANCH_CALLS=1` admits a standalone caller that
+  creates two numeric closures and calls one of them on each branch.
+  Add `BENDER_WPO_TEXT_LENGTH=1` to fold direct `length` operations on
+  constant strings, keywords or symbols in those children. The live
+  adapter checks both children, including the literal bytes on the
+  untaken branch. Under `:guards :branch-calls :selection`, compare
+  `:text-length :original-conversions` with `:conversions` after folding.
+  The compiler retains the two closure allocations and one call poll.
+  A failed check restarts the original caller at PC zero.
 
 The tier reports `:backend` and `:selection`. Check `((handle :stats))`
 for actual entries, hits and misses. The physical path requires a

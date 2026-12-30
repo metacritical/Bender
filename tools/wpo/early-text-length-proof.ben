@@ -118,10 +118,11 @@
         (need (= (number-datum arg) (number-datum ((code pc) (inc i)))) :text-length-operand))))
   {:code instructions :constants constants :sites sites :symbols (or symbols [])})
 
-(defn- check-graph [graph]
+(defn- check-graph [graph expected-path]
   (need (plain-record? graph graph-fields) :text-length-graph)
   (def {:path path :source source :blocks blocks :values rows} graph)
-  (need (and (concrete? path tuple?) (= 1 (length path)) (natural? (path 0) 0)
+  (need (and (concrete? path tuple?) (= (length expected-path) (length path))
+             (all |(natural? $ 1) path) (= expected-path path)
              (concrete? source string?) (<= 1 (length source) 4096)
              (concrete? rows tuple?) (<= 1 (length rows) 128)
              (concrete? blocks tuple?) (= 1 (length blocks))) :text-length-graph)
@@ -351,6 +352,10 @@
         (put counted input true))))
   {:ok true :lengths (table/to-struct lengths) :return-pc (dec end)})
 
+(defn- check-path [graph d path]
+  (def rows (check-graph graph path))
+  (match-leaf rows d (check-reference d (graph :source))))
+
 (defn check
   `Prove the original one-block [0] capture against the same compilation's
    anonymous, fixed-arity disassembly. Return byte lengths keyed by original
@@ -359,7 +364,18 @@
    exact VM fallback. Inputs must already refer to the same compilation.`
   [graph d]
   (try
+    (check-path graph d [0])
+    ([why] {:ok false :reason (if (keyword? why) why :text-length-input)})))
+
+(defn check-child
+  `Prove a branch child's original capture and its same-compilation lexical
+   definition. The caller must pair the definition with its lexical index
+   and establish the numeric argument guards and VM fallback.`
+  [graph d path]
+  (try
     (do
-      (def rows (check-graph graph))
-      (match-leaf rows d (check-reference d (graph :source))))
+      (need (and (concrete? path tuple?) (= 2 (length path)) (natural? (path 0) 0)
+                 (natural? (path 1) 1) (= :parens (tuple/type path)))
+            :text-length-path)
+      (check-path graph d path))
     ([why] {:ok false :reason (if (keyword? why) why :text-length-input)})))

@@ -1,4 +1,4 @@
-# AI-authored standalone machine entry for immutable text counts.
+# AI-authored scalar rewrite and machine entry for immutable text counts.
 (import ./early-text-length-proof :as proof)
 (import ./early-global-storage :as storage)
 (import ./early-machine-region :as region)
@@ -15,14 +15,14 @@
   (need (result :ok) (result :reason))
   result)
 
-(defn- pool-code [pool]
+(defn- pool-code [name pool]
   # LDC words name indices. Match the live tags, byte counts and contents
   # separately, even when the replacement value depends only on the count.
   (need (<= 1 (length pool) 64) :text-pool)
   (var remaining 4096)
   (def code @"")
   (defn line [& parts] (buffer/push-string code (string #@parts "\n")))
-  (line "static int text_pool_ok(const BenderFuncDef *d) {")
+  (line "static int " name "(const BenderFuncDef *d) {")
   (line "#if defined(BENDER_NANBOX_64)")
   (line "    if (!d->constants || d->constants_length != " (length pool) ") return 0;")
   (eachp [i value] pool
@@ -81,6 +81,61 @@
         :text-counts)
   [(assoc graph :values (tuple #@rows)) (tuple #@counts)])
 
+(defn- length-pcs [reference matched]
+  # An SSA anchor can precede its receiver's LDC. The proof consumes exactly
+  # one LEN per call, in original instruction order.
+  (filter |(= 'len (get-in reference [:bytecode $ 0])) (range (matched :return-pc))))
+
+(defn- plain-struct? [x]
+  (and (not (abstract? x)) (struct? x) (nil? (struct/getproto x))))
+
+(defn- tuple-size? [x min-size max-size]
+  (and (not (abstract? x)) (tuple? x) (= :parens (tuple/type x))
+       (<= min-size (length x) max-size)))
+
+(defn- claim-id? [x]
+  (and (not (abstract? x)) (types/natural? x 65535)))
+
+(defn- child-claims [claims path]
+  (need (plain-struct? claims) :text-claims)
+  (def selected @{})
+  # Check keys before using them for a lookup or advancing the iterator.
+  (eachk site claims
+    (need (tuple-size? site 2 2) :text-claim-key)
+    (def [owner id] site)
+    (need (and (tuple-size? owner 1 1024) (claim-id? id)
+               (all |(and (not (abstract? $)) (types/natural? $ 9007199254740991)) owner))
+          :text-claim-key)
+    (def claim (claims site))
+    (need (and (plain-struct? claim) (= 4 (length claim))) :text-claim)
+    (def {:callee callee :receiver receiver :origins origins :intrinsic intrinsic} claim)
+    (need (and (= :length intrinsic) (claim-id? callee) (claim-id? receiver)
+               (tuple-size? origins 1 65536) (all claim-id? origins)) :text-claim)
+    (when (= path owner)
+      (put selected site claim)))
+  selected)
+
+(defn rewrite-child
+  `Pair a lexical branch child with its original VM definition, and consume
+   the child's direct immutable LEN claims from the full guarded-region
+   :immutable-lengths map. Return the scalar graph at its original path,
+   the original SSA anchors and physical LEN PCs, and its live C identity
+   check. The branch owner must replan storage on the returned graph.`
+  [graph reference path claims child-label]
+  (try
+    (do
+      (def matched (checked (proof/check-child graph reference path)))
+      (need (and (not (abstract? child-label)) (string? child-label)
+                 (= child-label (if (= path [0 0]) "branch_left" "branch_right")))
+            :text-child-label)
+      (def pool-name (string child-label "_text_pool_ok"))
+      (def [leaf counts] (rewrite graph (matched :lengths) (child-claims claims path)
+                                  (length-pcs reference matched)))
+      {:ok true :graph leaf :counts counts
+       :c (string (pool-code pool-name (reference :constants))
+                  (identity/c-definition child-label reference (string pool-name "(d)")))})
+    ([why] {:ok false :reason (if (keyword? why) why :text-length-input)})))
+
 (def- adapter ``
 static __attribute__((noinline)) int text_attempt(const BenderFunction *fn,
         int32_t argc, const Bender *argv, Bender *out) {
@@ -121,7 +176,7 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
 
 (defn emit [graph reference demands]
   (def matched (checked (proof/check graph reference)))
-  (def pool (pool-code (reference :constants)))
+  (def pool (pool-code "text_pool_ok" (reference :constants)))
   (def path (graph :path))
   (def params (filter |(= :param ($ :op)) (graph :values)))
   (def arity (reference :arity))
@@ -130,10 +185,8 @@ BENDER_EXPORT int bender_ssa_leaf(int32_t argc, const Bender *argv, Bender *out)
   (def required (demands (graph :values)))
   (def guards (tuple #@(filter required (range arity))))
   (def original (checked (storage/solve-guarded [graph] path guards)))
-  # An SSA anchor can precede a receiver LDC. This proof consumes the
-  # original instructions in order, with exactly one LEN per call.
-  (def pcs (filter |(= 'len (get-in reference [:bytecode $ 0])) (range (matched :return-pc))))
-  (def [leaf counts] (rewrite graph (matched :lengths) (get-in original [:basis :immutable-lengths]) pcs))
+  (def [leaf counts] (rewrite graph (matched :lengths) (get-in original [:basis :immutable-lengths])
+                              (length-pcs reference matched)))
   (def rows (leaf :values))
   (def scalar-required (demands rows))
   (need (= guards (tuple #@(filter scalar-required (range arity)))) :text-guards)

@@ -1,0 +1,66 @@
+# AI-authored qualification of joint storage before and after child LEN removal.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-plan :as plan)
+(import ../tools/wpo/early-machine-branches :as branches)
+(start-suite)
+
+(def text-option "BENDER_WPO_TEXT_LENGTH")
+(defn build [source branch text]
+  (def old [(os/getenv branches/option) (os/getenv text-option)])
+  (defer (do (os/setenv branches/option (old 0)) (os/setenv text-option (old 1)))
+    (os/setenv branches/option branch)
+    (os/setenv text-option text)
+    (plan/build source [] [])))
+
+(def source
+  `(fn [flag x y]
+    (let [a (fn [u v] (+ u (* v (length :abc))))
+          b (fn [u v] (- u v))
+          r (if flag (a x y) (b x y))] r))`)
+(def two (string/replace "(- u v)" `(- u (* v (length "a\0b")))` source))
+(def more (string/replace "(length :abc)" "(+ (length :abc) (length (quote é)))" two))
+(def numeric (string/replace "(length :abc)" "3" source))
+(def ordinary (build numeric "1" "0"))
+(assert (ordinary :ok) (ordinary :reason))
+(assert (= (ordinary :key) ((build numeric "1" "1") :key)))
+(each [code widths yes no] [[source [3] 19 3] [two [3 3] 19 -5] [more [3 2 3] 27 -5]]
+  (def artifact (build code "1" "1"))
+  (assert (artifact :ok) (artifact :reason))
+  (def run ((artifact :reference)))
+  (def d (disasm run))
+  (assert (= [yes no] [(run true 7 4) (run false 7 4)]))
+  (def contract (get-in artifact [:guards :branch-calls]))
+  (def plan-data (contract :selection))
+  (def receipt (plan-data :text-length))
+  (def counts (receipt :counts))
+  (assert (= widths (tuple #@(map |($ :length) counts))))
+  (assert (= (length widths) (receipt :original-cost) (length (receipt :original-conversions))))
+  (assert (zero? (plan-data :cost)))
+  (assert (empty? (plan-data :conversions)))
+  (assert (= 2 (length (plan-data :sites)) (contract :closure-births)))
+  (assert (= 1 (contract :polls-per-path)))
+  (assert (= 0 (artifact :fallback-pc) (artifact :allocations-eliminated)))
+  (assert (plan/compatible? artifact code [] []))
+  (assert (not (plan/compatible? (assoc-in artifact [:guards :branch-calls :selection :text-length :counts] [])
+                                  code [] [])))
+  (each {:path path :pc pc :anchor-pc anchor :original id} counts
+    (assert (has-value? [[0 0] [0 1]] path))
+    (assert (= 'len (get-in d [:defs (path 1) :bytecode pc 0])))
+    (assert (<= anchor pc))
+    (assert (some |(and (= path ($ :path)) (= id ($ :value))
+                        (= :call-result ($ :where)) (= :unbox-number ($ :op)))
+                  (receipt :original-conversions))))
+  (each [branch text] [[nil "1"] ["0" "1"] ["true" "1"] ["1" nil] ["1" "0"] ["1" "true"]]
+    (def off (build code branch text))
+    (assert (not (off :ok)))
+    (assert (nil? (off :c)))
+    (assert (deep= (disasm (off :reference)) (disasm (artifact :reference))))))
+
+(each replacement ["(length u)" "(length [u v])" "(length (if u :one :two))"
+                   "(length x)" "(length (quote [1 2]))" "(+ 2.5 u)"]
+  (def refused (build (string/replace "(length :abc)" replacement source) "1" "1"))
+  (assert (not (refused :ok)))
+  (assert (function? (refused :reference)))
+  (assert (nil? (refused :key)))
+  (assert (nil? (refused :c))))
+(end-suite)
