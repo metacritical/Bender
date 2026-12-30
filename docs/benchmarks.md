@@ -998,6 +998,43 @@ The timing panel and application scores are unchanged.
 [Decoder timings](../bench/results/wpo-range-decode-6649c8d50.csv) ·
 [Rerun and verify](internals/wpo-build-profiles.md#everyday-commands)
 
+### Spectral norm with only the decoder changed
+
+At `65cefcb0e` a separate AI-run comparison reproduced the regression
+from the [nine-input panel](#one-policy-across-nine-game-inputs).
+At 5,500, the usual checks took **1,360.980 ms** and the decoder took
+**1,485.059 ms** (+9.12%, 0/12 wins). These are medians of alternating
+fresh-process pairs on macOS ARM64. One-minute load ranged from 5.07
+to 6.02. Both builds matched the expected outputs at 100 and 5,500,
+including forced fallback at 100.
+
+The generated executor C differed only in ten range checks and their
+helper. At 5,500 each probe recorded 45 activations across four of
+the five affected strips, with no range refusals or generic activations.
+At 100, three strips ran 41 times in total. The probes counted entries,
+not executions of individual checks.
+
+In both `Au` and `Atu`, the outer linked helper shrank from 725 to
+716 ARM64 instructions. In `Au` the inner loop from its backward
+branch target through the branch shrank from 27 to 26 instructions.
+Both versions kept the continuing loop off the stack. Register choices,
+instruction placement and stack traffic outside that loop changed.
+This comparison isolates the compiler switch; it cannot apportion the
+slowdown among those changes. Keep decoding opt-in.
+
+[All 24 timed launches](../bench/results/wpo-spectral-65cefcb0e.csv).
+Reproduce on macOS ARM64 with Git, Python 3.10+ and Clang:
+
+```sh
+make clean
+make CC=clang NATIVE_EXECUTORS=1 all
+build/bender -v
+python3 -B bench/test_wpo_range_guards.py
+python3 -B bench/test_wpo_guard_report.py
+make CC=clang NATIVE_EXECUTORS=1 bench-wpo-range-guards ARGS="--decode --spectralnorm --out ../spectral-run"
+python3 -B bench/wpo_guard_report.py decode ../spectral-run ../spectral-run.csv --spectralnorm
+```
+
 ## Reusing ordinary array reads
 
 At `51eb08990`, the AI-authored `BENDER_WPO_ARRAY_REUSE=1` experiment

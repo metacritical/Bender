@@ -179,7 +179,9 @@ and the ARM64 frame 710.17 ms. The inline helper keeps priority.
 Across [nine Game inputs](docs/benchmarks.md#one-policy-across-nine-game-inputs),
 one experimental policy reduced the geometric mean of elapsed time by
 8.44% versus ordinary WPO. Fannkuch and K-nucleotide won all eight
-pairs each. Spectral norm lost all eight and ran 9.21% slower. The
+pairs each. Spectral norm lost all eight and ran 9.21% slower. With
+[only integer bounds decoding changed](docs/benchmarks.md#spectral-norm-with-only-the-decoder-changed),
+it ran 9.12% slower and lost all 12 follow-up pairs. The
 experiment still took 2.29 times C time. It stays opt-in.
 Separately, [reusing ARM64 argument registers](docs/benchmarks.md#arm64-argument-registers)
 cut the captured Mandelbrot frame from 714.07 to 606.41 ms at size
