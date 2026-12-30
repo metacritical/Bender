@@ -30,7 +30,8 @@ Use `bender --no-jit app.ben` to run without runtime code generation.
 |---|---|---|
 | `bender build app.ben --dev` | Embed bytecode | VM and automatic JIT |
 | `bender build app.ben` | Compile eligible code to native C | Native code, VM fallback and automatic JIT |
-| `bender build app.ben --production` | Also request experimental whole-program optimizations | Same runtime fallback rules |
+| `bender build app.ben --wpo` | Request experimental whole-program optimization, scalar budget 64 | Same runtime fallback rules |
+| `bender build app.ben --production` | Request WPO, scalar budget 256 | Same runtime fallback rules |
 
 `--release` explicitly selects the default build. The executable goes next
 to the source without its `.ben` suffix; use `-o PATH` to choose another
@@ -39,12 +40,15 @@ keeps native AOT and the interpreter while omitting runtime code generation.
 `--no-native` selects a VM image. Combine it with `--no-jit` for a bytecode
 image without either native tier. See [JIT backends](jit.md) for platform
 support. A regular script named `build` takes precedence; run the command
-from another directory in that case.
+from another directory in that case. If you define a top-level `main`,
+check the [standalone argument convention](building.md#arguments-to-a-standalone-program).
 
 `--wpo` enables experimental passes on a release build: bounds
 hoisting, nested-loop scalarization, guarded direct calls, captured state,
-unboxed helpers, recursion, scalar replacement and
-[guarded Spec specialization](clj-spec.md#guarded-loop-specialization). Each has its own
+unboxed helpers, recursion, scalar replacement,
+[guarded Spec specialization](clj-spec.md#guarded-loop-specialization),
+guarded call analysis and private native calls. The
+[ten WPO controls](architecture.md#what-each-wpo-pass-needs) have separate
 eligibility checks. `--no-wpo` disables these passes in production.
 Production raises the scalar selection budget from 64 to 256. Compatible
 cached observations can rank candidates; `--no-pgo` skips them. These
@@ -223,9 +227,10 @@ C (generated)
 `break` leaves the switch and the VM handles the call the ordinary way, so the
 code works for tables and structs too.
 
-> NOTE: Numeric record fields such as `:f64` are still boxed when they are
-> read: the records guide lists unboxed field access in native kernels as
-> planned work.
+This particular call returns a boxed `Bender` value in `nxrc_`. In eligible
+loops the compiler can instead guard the record type and field layout,
+then access a numeric field such as `:f64` directly. See
+[record field access](records.md#performance) for the fallback rules.
 
 ## A self-recursive function
 
@@ -285,7 +290,7 @@ the call frames are written out only when control leaves the executor.
 > `(defn fact [n acc] (if (<= n 1) acc (fact (- n 1) (* acc n))))`, is
 > compiled differently: the self call becomes parameter moves plus a jump back
 > to the top, so it runs as a loop at the speed of a `while`, in the VM and in
-> native code, with no stack growth. There is no `recur` to write. If a closure
+> native code, with no stack growth. Checked `recur` is optional. If a closure
 > captures the function's frame, the call stays a real tail call. Check the
 > `native-skip` lines that `--aot --native` prints to see what was and was not
 > compiled.
@@ -313,6 +318,16 @@ callback could retain it, Bender must preserve the object.
 ordinary Stage 1 compiler. The following examples describe eligibility;
 the compiler can still decline a site.
 
+* **Private calls inside a loop.** An eligible caller can pass raw values
+  to a checked helper. For a bounded numeric loop the compiler can use
+  either a small literal limit or a guarded captured limit. For a loop
+  that changes arrays it also checks the induction, receiver identity,
+  minimum length and aliasing. See [bytecode patterns](architecture.md#how-bytecode-patterns-become-c)
+  for the conditions and the separate permutation experiment.
+* **Specs.** A literal top-level `s/fdef` can suggest a typed vector or
+  an integer interval. The executor checks the actual argument at runtime.
+  Use `BENDER_WPO_SPEC=0` to compare selection with these suggestions
+  disabled. See [a worked example](clj-spec.md#guarded-loop-specialization).
 * **Numeric helpers.** A guarded call can keep numbers in doubles and
   comparisons in C integers through forward branches. For example,
   `(fn [x y] (if (< x y) x y))` can return a double on either path.
@@ -356,7 +371,7 @@ the compiler can still decline a site.
   backedge invalidates the exact count. Mutable arrays retain a live
   length read. A user-defined `length` can still run arbitrary code.
   The analysis preserves the call's effects. Skipping a local tuple
-  allocation requires a [separate guarded proof](benchmarks.md#length-of-a-local-pair).
+  allocation requires a [separate guarded proof](benchmark-archive.md#length-of-a-local-pair).
 
 To inspect a trusted input from a checkout, run
 `build/bender tools/wpo/driver.ben app.ben`. The report counts typed
@@ -459,8 +474,8 @@ counts successful helper returns after at least one such run, at the
 helper's return or tail-call PC. A caller can still decline later.
 Both raw paths use the host C compiler for register allocation. Check
 `dropped` and `truncated` before using the counts. See the
-[linked loop comparisons](benchmarks.md#stage-1-linked-aot-loops) and
-[application measurements](benchmarks.md#machine-strips-and-helpers-on-applications).
+[linked loop comparisons](benchmark-archive.md#stage-1-linked-aot-loops) and
+[application measurements](benchmark-archive.md#machine-strips-and-helpers-on-applications).
 
 ### Compiling generated C in parallel
 
@@ -562,7 +577,7 @@ restarts the original bytecode at PC zero with the original boxed
 arguments. A failed attempt leaves poll credit and floating-point
 state unchanged. This restart strategy requires a call-free loop with
 no externally visible effects before return. See the
-[loop measurements](benchmarks.md#stage-1-semantic-ssa-loops).
+[loop measurements](benchmark-archive.md#stage-1-semantic-ssa-loops).
 
 To train the AI-authored machine C backend on the original VM function and
 inspect a fresh plan, run this in a dedicated process:
@@ -659,7 +674,7 @@ little-endian AArch64 or x86-64 NaN-boxed macOS or Linux runtime with native
 executors, matching headers and Clang. An emitted plan can still miss
 under profiling, at a breakpoint, with GC due, with insufficient VM or
 native stack space, or when a live numeric or floating-point check fails.
-See the [qualification commands](benchmarks.md#stage-1-physical-execution).
+See the [qualification commands](benchmark-archive.md#stage-1-physical-execution).
 
 The two branches can also have different representations. In
 `(fn [flag x y] (if flag (+ x y) (< x y)))` the arithmetic result is a

@@ -167,13 +167,27 @@
                        groups)))
         {:kind "names"}))
 
+# Preserve published fragment links after moving older experiments out of
+# the summary. Only advertise real headings in the corresponding archive.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn- archive-links [site g]
+  (when-let [id (case (g :id) "benchmarks" "benchmark-archive"
+                              "benchmark-performance" "benchmark-history" nil)]
+    (when-let [old (find |(= ($ :id) id) (site :guides))]
+      (string "<a class=\"muted\" data-old-headings=\""
+              (string/join (map |($ 2) (md/headings (old :text) true)) " ")
+              "\" href=\"" (guide-href old) "\">Browse the historical results</a>"))))
+
 (defn- guide-page [site render-doc g]
   (chrome/page site (guide-href g) (g :title)
                (string "<p class=\"eyebrow\">" (md/escape (g :section)) "</p>"
+                       (when (= (g :section) "Benchmark archive")
+                         "<p class=\"muted\">Historical report. <a href=\"g-benchmarks.html\">View the integrated compiler results</a>.</p>")
                        (when (and (= (g :id) "bender-cheatsheet")
                                   (get (site :downloads) "bender-cheatsheet.pdf"))
                          "<p><a class=\"btn\" href=\"bender-cheatsheet.pdf\">Printable two-page PDF</a></p>")
-                       (render-doc (g :text) true (g :file)) (chrome/pager site g))
+                       (render-doc (g :text) true (g :file)) (archive-links site g)
+                       (chrome/pager site g))
                {:kind "guide" :toc (md/headings (g :text))}))
 
 # --- the whole site ---------------------------------------------------------

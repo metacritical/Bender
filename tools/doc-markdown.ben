@@ -220,8 +220,8 @@
       (string/join "\n")))
 
 (defn headings
-  "[level text id] for every level-2 and level-3 heading of `text`, skipping fenced code."
-  [text]
+  "[level text id] for levels 2 and 3 of `text`, or all levels with `all?`. Skip fenced code."
+  [text &opt all?]
   (def out @[])
   (var fence nil)
   (each l (string/split "\n" (string/replace-all "\r" "" text))
@@ -229,7 +229,7 @@
       fence (when (fence-close? fence l) (set fence nil))
       (when-let [[marker] (peg/match fence-open l)] (set fence marker)) nil
       (when-let [[h t] (peg/match heading l)]
-        (when (or (= h "##") (= h "###"))
+        (when (or all? (= h "##") (= h "###"))
           (array/push out [(length h) (string/replace-all "`" "" t) (slug t)])))))
   out)
 

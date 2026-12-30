@@ -423,6 +423,10 @@ bench-wpo-spinel-paired: $(NATIVE_TEST_RUNTIME)
 bench-wpo-go-paired:
 	$(PYTHON) -B bench/wpo_go_paired.py $(ARGS)
 
+.PHONY: test-stage1-report
+test-stage1-report:
+	$(PYTHON) -B bench/stage1_report.py --check
+
 .PHONY: bench-wpo-machine-captures
 bench-wpo-machine-captures: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }

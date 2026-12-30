@@ -3,6 +3,7 @@
 
 (def- reports
   [["benchmarks-loop-cpu" "bench/results/hot-loop-ef017bec6/README.md"]
+   ["benchmarks-reproduce" "bench/results/stage1-688345da3/README.md"]
    ["benchmarks-spec-tester" "bench/spec-tester/README.md"]
    ["benchmarks-spec-lisp" "bench/spec-lisp-panel/README.md"]
    ["benchmarks-aot-peers" "bench/aot-loops/README.md"]
@@ -26,7 +27,17 @@
    ["benchmarks-ttfx" "docs/internals/ttfx-results-2026-11-28-b08173f0a.md"]])
 
 (def- data-files
-  [["stage1-recursion-02bae21bb.json" "bench/results/stage1-recursion-02bae21bb/results.json"]
+  [["stage1-688345da3-paired.json" "bench/results/stage1-688345da3/paired.json"]
+   ["stage1-688345da3-go.json" "bench/results/stage1-688345da3/go.json"]
+   ["stage1-688345da3-paired-october.json" "bench/results/stage1-688345da3/paired-october.json"]
+   ["stage1-688345da3-go-october.json" "bench/results/stage1-688345da3/go-october.json"]
+   ["stage1-688345da3-languages.json" "bench/results/stage1-688345da3/languages.json"]
+   ["stage1-688345da3-spec-lisp-loops.json" "bench/results/stage1-688345da3/spec-lisp-loops.json"]
+   ["stage1-688345da3-spec-lisp-panel.json" "bench/results/stage1-688345da3/spec-lisp-panel.json"]
+   ["stage1-688345da3-spec-tester.json" "bench/results/stage1-688345da3/spec-tester.json"]
+   ["stage1-688345da3-runtime.json" "bench/results/stage1-688345da3/runtime.json"]
+   ["stage1-688345da3-analysis.json" "bench/results/stage1-688345da3/analysis.json"]
+   ["stage1-recursion-02bae21bb.json" "bench/results/stage1-recursion-02bae21bb/results.json"]
    ["spec-lisp-loops-282b46f1e.json" "bench/results/spec-lisp-loops-282b46f1e.json"]
    ["spec-lisp-panel-d44abaabd.json" "bench/results/spec-lisp-panel-d44abaabd.json"]
    ["spec-tester-d44abaabd.json" "bench/results/spec-tester-d44abaabd.json"]
@@ -139,7 +150,11 @@
         :let [path (string docs "/../" file)]
         :when (= :file (os/stat path :mode))
         :let [text (string (slurp path))]]
-    {:id id :file file :section "Benchmarks" :text text
+    {:id id :file file
+     :section (if (has-value? ["benchmarks-spec-tester" "benchmarks-spec-lisp" "benchmarks-aot-peers"
+                               "benchmarks-reproduce"] id)
+                "Benchmarks" "Benchmark archive")
+     :text text
      :title (string/replace-all "`" "" (or (md/title text) id))}))
 
 (defn downloads [docs]

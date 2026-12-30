@@ -27,12 +27,16 @@ jobs:
       - name: Build Stage 1 and test the documentation
         run: |
           make -j4 NATIVE_EXECUTORS=1 all
+          make test-stage1-report
           BENDER_NO_PROFILE=1 make NATIVE_EXECUTORS=1 test-bender-doc
       - name: Generate and check the public site
         run: |
           make NATIVE_EXECUTORS=1 docs DOCS_OUT=build/site DOCS_FLAGS="--source-url https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/"
           test -s build/site/index.html
           test -s build/site/g-benchmarks.html
+          test -s build/site/g-benchmark-performance.html
+          test -s build/site/g-benchmark-archive.html
+          test -s build/site/g-benchmark-history.html
           test -s build/site/g-architecture.html
           printf '%s\n' "$GITHUB_SHA" > build/site/revision.txt
       - uses: actions/upload-pages-artifact@v3

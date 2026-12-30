@@ -5,10 +5,9 @@ borrowed ideas about where data lives and how cheaply it can be traversed.
 Bender still has a garbage-collected heap, dynamic values, and observable
 object identity. It does not implement Goose's heap-free execution model.
 
-This AI-authored status audit was checked on **18 December 2026** against
-the Bender [task tree](../todos.md) and [integration notes](recovery/goose.md).
-“Integrated” means the implementation landed on Bender's local integration
-branch; it does not mean every historical release includes it.
+This AI-authored review builds on the [18 December engineering notes](recovery/goose.md).
+See [compiler and runtime architecture](architecture.md) for the current
+WPO analysis, representation choices and guards.
 
 ## What Bender took from Goose
 
@@ -23,20 +22,21 @@ branch; it does not mean every historical release includes it.
 | Narrow links (#8) | **Not shipped.** Automatic 32-bit record links are deferred; explicit index pools stopped with `defcolumns`. | Explicit `:u32` typed vectors can store indices. Existing record references keep their current representation. |
 | Destination passing (#9) | **Experimental.** Candidate exit and deoptimization work is retained; there is no general direct-to-destination optimization on the integration branch. | Regular calls and guarded native paths keep existing identity and effect semantics. |
 | Bounds-check elimination (#10) | **Partial.** Selected native regions can prove a range before entering. General bounds elimination across mutable aliases, calls, or resize is still open. | Existing native loop specialization; checks still apply where the proof is missing. |
-| Escape analysis (#11) | **Diagnostic only.** Reports identify some short-lived arrays and tables; they do not imply object elimination. | `compile/escape-report` and the engineering [analysis notes](recovery/analysis.md#s5). |
+| Escape analysis (#11) | **Partial.** WPO can replace some local aggregates with scalar fields. A diagnostic alone does not establish that the allocation disappeared. | `compile/escape-report` and [scalar replacement](architecture.md#what-each-wpo-pass-needs). |
 | Compact closure captures (#12) | **Stopped in the tested form.** The local audit found no unused slots to remove; the debugger can observe captures. | Normal closures. No new representation to enable. |
 | Cache the allocation top (#13) | **Partial.** Per-size-class nursery bump pointers and selected inline native births landed. Keeping the top in a register across several births is still open. | Automatic for eligible objects. |
 
 ## Garbage collection: integrated versus experimental
 
-Nursery bump allocation, young-page reset, promotion in place, and the
-generational collector through **G1 Step 5.5** are integrated. The allocator
-and cross-owner write-barrier improvements are also integrated. G1 Step 5.6
-and the combined spawn work still need joint qualification; Step 5.7 follows
-only after a default cycle with 5.6. See the
+The runtime supports nursery bump allocation, young-page reset, promotion
+in place and generational write barriers. A nursery page can contain
+values from different scopes. Collection must preserve reachable values
+and account for references across generations. See the historical
 [GC and process engineering notes](recovery/gc.md).
 
 ## What the measurements show
+
+These historical counts describe the C6 experiment in the December audit.
 
 The [AI-run C6 comparison](recovery/goose.md#2) matched all 48 output
 pairs. On that workload, native record N-body fell from **171.48 billion to

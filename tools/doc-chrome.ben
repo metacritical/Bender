@@ -79,6 +79,7 @@
                                 (map |(link (guide-href $) ($ :title))))))
    (string (section "Guides" (guides-of "Guides"))
            (section "Benchmarks" (guides-of "Benchmarks"))
+           (section "Benchmark archive" (guides-of "Benchmark archive"))
           (section "Internals" (guides-of "Internals"))
           (section "Importable libraries" (mods-of :library))
           (section "Core API" (mods-of :core))

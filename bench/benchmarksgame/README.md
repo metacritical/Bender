@@ -7,6 +7,15 @@ parallelism is used anywhere.
 
 [clbg]: https://benchmarksgame-team.pages.debian.net/benchmarksgame/
 
+## Integrated compiler comparisons
+
+The [Stage 1 results](../../docs/benchmarks.md) use nine programs for the
+production WPO, C and Spinel comparison. The [Go ports](ports/go) cover
+Mandelbrot, spectral norm, Fannkuch, binary trees and N-body. The separate
+seven-runtime runner uses the same five inputs. See the
+[reproduction guide](../results/stage1-688345da3/README.md) for exact
+versions, flags, output checks and timing order.
+
 ## Julia cross-language arms
 
 The nine Julia ports in `ports/julia/` are AI-authored translations of the

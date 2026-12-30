@@ -51,7 +51,7 @@ callee agree on a different format for particular arguments or results.
 | Storage at joins and calls | `early-global-storage-cut` prices boxing and unboxing across incoming branches, calls and returns. The optional Boolean and signed refinements propagate through eligible components. | The fallback cut is boxed or binary64. The portable backend rechecks each narrower choice. Array entry guards still need a separate proof over slot SSA. |
 | Guarded array loops | The slot planner propagates operand requirements around backedges. The generated helper stages writes until it can commit. | At `ebf80055b` the read-only control committed 600,000 calls. Of 14 application builds, zero emitted that path and one emitted a mutable call. This count measures those passes only. |
 | Checked integer arithmetic | `slot-storage-i32` verifies operand and result widths, including every incoming branch. The helper checks conversions and overflow. | The `66d1cb817` Fannkuch 10 probe committed 3,628,791 integer calls. Its caller still uses the VM format. Multiplication and division keep the binary64 path. |
-| Escape analysis and scalar replacement | Lifetime proofs can replace local pairs and selected small arrays with individual fields. | The [joined-pair control](../benchmarks.md#length-after-a-branch) recorded 600,000 private-stack hits. Shared objects with observable identity or unknown writes still require materialization. |
+| Escape analysis and scalar replacement | Lifetime proofs can replace local pairs and selected small arrays with individual fields. | The [joined-pair control](../benchmark-archive.md#length-after-a-branch) recorded 600,000 private-stack hits. Shared objects with observable identity or unknown writes still require materialization. |
 | Machine code and recovery | ARM64 and SysV x86-64 use linear scan for supported scalar regions. Portable C can publish a complete frame at selected loop exits. | A physical managed call also needs a description of every live GC reference and an exact place to resume after each committed effect. Scalar loop recovery alone cannot supply that. |
 
 ### Call selection in the 14 application entries
@@ -103,7 +103,7 @@ make NATIVE_EXECUTORS=1 test-wpo-semantic-coverage ARGS="--local-numbers --loop-
 
 The local archive `Benchmark-results/bender-dispatch-0cabc6236.zip`
 contains 348 byte-checked files including these two censuses and the
-[string-key work probe](../benchmarks.md#k-nucleotide-allocation-and-table-work).
+[string-key work probe](../benchmark-archive.md#k-nucleotide-allocation-and-table-work).
 SHA-256: `d807ca30eca88423b4e20025b68c10eda28a39e5d9bb1658d2429b9b35fa8b0f`.
 
 Runtime tuple capture at `fda3dbe4e` admitted regex-redux `main`,
@@ -116,7 +116,7 @@ The optional loop plan selected 309 rows and 50 of 300 arithmetic sites,
 up from 299 and 48. The two new selections were the multiply and add at
 SSA IDs 92 and 93 in `fannkuch-core`. The solver proved 99 arithmetic
 sites overall. Emission stayed at 45 guarded spans and zero complete
-application machine frames. The [entry timings](../benchmarks.md#entry-checks-for-nonallocating-signed-writers)
+application machine frames. The [entry timings](../benchmark-archive.md#entry-checks-for-nonallocating-signed-writers)
 isolate the runtime admission change; they do not measure a speedup from
 this analysis. Both archives listed in the [progress record](wpo-spec-progress.md#admission-of-nonallocating-signed-writers)
 include the corresponding baseline and optional censuses.
@@ -140,7 +140,7 @@ and one needed an unsupported opcode. This census did not enable
 optional math or multiple writers. It measures eligibility only.
 
 `Benchmark-results/bender-key-lifetime-66f103330.zip` retains both
-censuses and the [allocation probe](../benchmarks.md#k-nucleotide-allocation-and-table-work).
+censuses and the [allocation probe](../benchmark-archive.md#k-nucleotide-allocation-and-table-work).
 SHA-256: `b3beb00f36ee04791474e5554d0b9e68295360fabc4f8d296ccfb3a1b71d5b06`.
 The archive retains three failing suites. Unused self declarations
 shifted pair-count binding IDs, and two suites still expected fully
@@ -159,7 +159,7 @@ requires an array guard; real JSON input need not pass it.
 Add `--machine-captures` to the optional panel above to reproduce
 46 local spans, 45 guarded loop spans and one emitted `mandel-iter`
 frame (11 recovery slots). The ordinary panel emitted zero frames.
-[Separate execution probes and timings](../benchmarks.md#captured-machine-frames)
+[Separate execution probes and timings](../benchmark-archive.md#captured-machine-frames)
 show why this does not justify a default change.
 
 At `5b50caeed` the AI-run census verified **78/88 bodies** with 6,093
@@ -462,7 +462,7 @@ with 3,022 SSA rows. The compiler refused 44 other bodies. No captured
 graph failed verification. All 44 verified bodies retained unknown
 effects, all 3,022 rows used boxed storage in the unconditional plan,
 and zero whole machine frames were emitted for applications. The
-[later linked experiments](../benchmarks.md#guarded-calls-and-caller-results)
+[later linked experiments](../benchmark-archive.md#guarded-calls-and-caller-results)
 measure conditional paths reached from boxed callers.
 
 The AI-run census at `5df0eb39c` examined nine Game and five extended
@@ -474,7 +474,7 @@ The separate machine-frame experiment emitted three control frames
 and zero application frames. In Fannkuch it reported `unsupported-opcode`
 for `count-flips` and `environments` for `fannkuch-core`.
 
-The [shared array experiment](../benchmarks.md#shared-array-storage)
+The [shared array experiment](../benchmark-archive.md#shared-array-storage)
 reached one guarded call through a boxed executor. At `dedab4928`
 the linked test matched VM results for 11 cases in each of four modes.
 The direct reader charged one entry poll plus three polls per iteration.
@@ -489,7 +489,7 @@ Use `make NATIVE_EXECUTORS=1 test-wpo-machine-predicates ARGS="200000 12"`
 and `make NATIVE_EXECUTORS=1 test-wpo-machine-i32 ARGS="200000 12"`
 after the clean build below. Neither test measures application startup.
 
-The [two earlier array timing runs](../benchmarks.md#checked-integer-array-writes)
+The [two earlier array timing runs](../benchmark-archive.md#checked-integer-array-writes)
 show the benefit within the writer. A stronger demonstration would
 carry the same storage choice from a caller through a loop, a branch
 join and a second function, with conversions only where required.
@@ -533,36 +533,36 @@ The AI-authored [Spec and storage update](wpo-spec-progress.md) adds
 guarded consumers while retaining **6 implemented, 15 partial and 4 open**.
 In particular, a declared result kind can nominate a guarded load without
 establishing its representation on every incoming edge.
-The [named layout experiment](../benchmarks.md#layout-selection-with-named-predictions)
+The [named layout experiment](../benchmark-archive.md#layout-selection-with-named-predictions)
 avoided repeated receiver refusals for ordinary arrays in both tested
 positions. The loops still require live layout and bounds checks.
 
-The [held-out tier comparison](../benchmarks.md#vm-and-native-feedback-on-held-out-inputs)
+The [held-out tier comparison](../benchmark-archive.md#vm-and-native-feedback-on-held-out-inputs)
 at `28ca40431` shows generated images executing ARM64 JIT batches with
 live captured bounds and indexed helpers. Five of seven applications
 recorded zero JIT entries. Only a separate synthetic driver exercised
 both native feedback and JIT in the same process. These measurements
 leave the direct machine-code generation rating partial.
-The [admission follow-up](../benchmarks.md#filtering-unsupported-jit-loops)
+The [admission follow-up](../benchmark-archive.md#filtering-unsupported-jit-loops)
 at `745abeba4` retained execution on Mandelbrot and spectral norm, with
-no JIT execution on Fannkuch. At `b7c337200` the [copy JIT](../benchmarks.md#counted-array-copies-in-the-jit)
+no JIT execution on Fannkuch. At `b7c337200` the [copy JIT](../benchmark-archive.md#counted-array-copies-in-the-jit)
 completed 2,902,785 Fannkuch copies in the VM image. All three combined
 native application probes still recorded zero JIT entries. The separate
-[nested S32 experiment](../benchmarks.md#signed-vector-induction)
+[nested S32 experiment](../benchmark-archive.md#signed-vector-induction)
 executed 142,440 guarded accesses in its check run and regressed on all
 eight timing pairs. Reusing the comparison's integer endpoints at
 `41e315a7c` won all eight pairs against that nested implementation.
 Neither run establishes a general benefit from nested induction.
 These experiments remain opt-in.
-The [nested array benchmark](../benchmarks.md#eliminating-arrays-across-nested-loops)
+The [nested array benchmark](../benchmark-archive.md#eliminating-arrays-across-nested-loops)
 eliminated two allocations per call across two backedges. The proof
 requires preheader births and unambiguous aliases at each recovery PC.
 The [linked lexical chain](wpo-spec-progress.md#vm-owned-forwarding-calls)
 uses three real frames as the source of guarded arguments and closure
 identities. Both CALLs remain in the VM. Only the arithmetic write in
 the final frame retires in this experimental executor.
-The [linked timing control](../benchmarks.md#arithmetic-after-two-vm-calls)
-lost all 12 pairs. The [finite-index proof](../benchmarks.md#proving-alternating-indices)
+The [linked timing control](../benchmark-archive.md#arithmetic-after-two-vm-calls)
+lost all 12 pairs. The [finite-index proof](../benchmark-archive.md#proving-alternating-indices)
 removed two guards but regressed in 47/48 short batches. Neither result
 supports enabling these experiments by default.
 
@@ -573,7 +573,7 @@ for numeric diamonds. A hit eliminates one tuple on the taken path.
 The AOT executor commits only the result and returns to the original
 `ret`. The VM fallback still allocates, and general allocation
 elimination remains open.
-The [paired execution check](../benchmarks.md#scalar-fields-at-a-branch-join)
+The [paired execution check](../benchmark-archive.md#scalar-fields-at-a-branch-join)
 at `8eca59d9a` won all 12 linked pairs and lost all 12 standalone pairs.
 It used an explicit zero leaf threshold and does not establish production
 selection frequency.
@@ -596,7 +596,7 @@ The linked checks passed with both poll views and forced fallback.
 Both closures still allocate. This standalone path does not cover
 arbitrary lexical call graphs or cross-unit storage.
 
-The [controlled local-slot comparison](../benchmarks.md#keeping-loop-slots-in-c-locals)
+The [controlled local-slot comparison](../benchmark-archive.md#keeping-loop-slots-in-c-locals)
 at `507d264e5` measured faster execution with up to 64 local slots in
 verified call-free array loops. The host C compiler still chooses physical
 registers. The optimization preserves tagged slots and copies the complete
@@ -652,9 +652,9 @@ polls, FP controls and GC before it can skip a callee frame. Numeric
 guards use integer bits: a speculative FP comparison can set x86 MXCSR
 status for a subnormal argument on an untaken branch.
 
-The [controlled call comparison](../benchmarks.md#calling-array-length-helpers)
+The [controlled call comparison](../benchmark-archive.md#calling-array-length-helpers)
 improved. None of the 14 application builds emitted the forward helpers.
-The [cyclic extension](../benchmarks.md#ordinary-array-wpo) at `ebf80055b`
+The [cyclic extension](../benchmark-archive.md#ordinary-array-wpo) at `ebf80055b`
 uses simultaneous phi copies and a shared limit of 128 taken backedges.
 The read-only control improved 51.8%, with zero application sites.
 Allowing writes through a single argument reached one application call,
@@ -664,7 +664,7 @@ transfer saved 8.29 ms against its own WPO control. Both measurements
 include the runtime barrier fix. General physical SSA and whole-program
 representation selection remain open.
 
-The AI-authored [checked integer helper](../benchmarks.md#checked-integer-array-writes)
+The AI-authored [checked integer helper](../benchmark-archive.md#checked-integer-array-writes)
 selects `:i32` storage for compatible additive loops under a narrower
 set of guards. It stages only written elements, preserving reads through
 array phis. Two AI-run comparisons agreed at size 10 and disagreed
@@ -714,7 +714,7 @@ calls per arm per round, alternating order. It uses a pre-existing
 closure token. Constructor work and VM dispatch are outside the
 measurement. For application timing and peers see the
 [AOT comparison](../../bench/aot-loops/README.md). The
-[AI-run controls](../benchmarks.md#unboxed-booleans-in-portable-machine-c)
+[AI-run controls](../benchmark-archive.md#unboxed-booleans-in-portable-machine-c)
 showed lower CPU time for private Boolean calls. The three linked loops
 had identical ARM64 machine bodies in the matched builds.
 
@@ -749,7 +749,7 @@ native hits and VM results. On Apple Silicon with Rosetta, run
 `make clean` then `make NATIVE_EXECUTORS=1 bench-wpo-physical-rosetta`
 to rebuild the x86-64 runtime, run the linked and live tests, then run
 the comparison. Both SysV builds lost all 36 pairs against the existing
-tier in the [translated run](../benchmarks.md#stage-1-physical-loops).
+tier in the [translated run](../benchmark-archive.md#stage-1-physical-loops).
 The verified local archive `Benchmark-results/bender-sysv-rosetta-55c5409df.zip`
 contains the build and execution logs and CSV (SHA-256
 `a4ee07507a1f18c4dc72964a8030c1b9883569e1eb2ba50d90787361bfcd060a`).

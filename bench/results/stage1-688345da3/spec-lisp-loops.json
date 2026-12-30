@@ -1,0 +1,399 @@
+{
+  "bender": "1.0.0-688345da3",
+  "sbcl": "SBCL 2.6.11",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "args": [
+    "32768",
+    "512"
+  ],
+  "blocks": [
+    {
+      "order": [
+        "source",
+        "aot",
+        "declared",
+        "wpo",
+        "default"
+      ],
+      "ms": {
+        "source": {
+          "reduction": 92.01,
+          "midpoint": 403.834,
+          "swap": 102.541
+        },
+        "aot": {
+          "reduction": 16.87,
+          "midpoint": 15.684,
+          "swap": 15.567
+        },
+        "declared": {
+          "reduction": 15.779,
+          "midpoint": 20.909,
+          "swap": 15.596
+        },
+        "wpo": {
+          "reduction": 16.097,
+          "midpoint": 15.567,
+          "swap": 15.504
+        },
+        "default": {
+          "reduction": 104.761,
+          "midpoint": 243.53,
+          "swap": 98.797
+        }
+      }
+    },
+    {
+      "order": [
+        "aot",
+        "wpo",
+        "source",
+        "default",
+        "declared"
+      ],
+      "ms": {
+        "aot": {
+          "reduction": 15.525,
+          "midpoint": 15.849,
+          "swap": 15.525
+        },
+        "wpo": {
+          "reduction": 15.979,
+          "midpoint": 15.626,
+          "swap": 15.605
+        },
+        "source": {
+          "reduction": 90.698,
+          "midpoint": 399.728,
+          "swap": 106.027
+        },
+        "default": {
+          "reduction": 103.02,
+          "midpoint": 240.787,
+          "swap": 97.272
+        },
+        "declared": {
+          "reduction": 15.471,
+          "midpoint": 20.571,
+          "swap": 15.78
+        }
+      }
+    },
+    {
+      "order": [
+        "wpo",
+        "default",
+        "aot",
+        "declared",
+        "source"
+      ],
+      "ms": {
+        "wpo": {
+          "reduction": 16.45,
+          "midpoint": 15.568,
+          "swap": 15.939
+        },
+        "default": {
+          "reduction": 102.905,
+          "midpoint": 242.443,
+          "swap": 97.411
+        },
+        "aot": {
+          "reduction": 15.598,
+          "midpoint": 15.611,
+          "swap": 15.665
+        },
+        "declared": {
+          "reduction": 20.392,
+          "midpoint": 20.772,
+          "swap": 15.842
+        },
+        "source": {
+          "reduction": 89.623,
+          "midpoint": 407.601,
+          "swap": 103.285
+        }
+      }
+    },
+    {
+      "order": [
+        "default",
+        "declared",
+        "wpo",
+        "source",
+        "aot"
+      ],
+      "ms": {
+        "default": {
+          "reduction": 105.369,
+          "midpoint": 242.402,
+          "swap": 110.842
+        },
+        "declared": {
+          "reduction": 15.787,
+          "midpoint": 22.618,
+          "swap": 15.781
+        },
+        "wpo": {
+          "reduction": 17.274,
+          "midpoint": 15.657,
+          "swap": 16.328
+        },
+        "source": {
+          "reduction": 92.816,
+          "midpoint": 401.441,
+          "swap": 106.692
+        },
+        "aot": {
+          "reduction": 15.746,
+          "midpoint": 17.321,
+          "swap": 15.61
+        }
+      }
+    },
+    {
+      "order": [
+        "declared",
+        "source",
+        "default",
+        "aot",
+        "wpo"
+      ],
+      "ms": {
+        "declared": {
+          "reduction": 15.556,
+          "midpoint": 20.824,
+          "swap": 15.889
+        },
+        "source": {
+          "reduction": 91.583,
+          "midpoint": 404.685,
+          "swap": 105.115
+        },
+        "default": {
+          "reduction": 107.297,
+          "midpoint": 261.437,
+          "swap": 98.397
+        },
+        "aot": {
+          "reduction": 15.657,
+          "midpoint": 16.077,
+          "swap": 15.553
+        },
+        "wpo": {
+          "reduction": 15.582,
+          "midpoint": 15.802,
+          "swap": 15.687
+        }
+      }
+    },
+    {
+      "order": [
+        "default",
+        "wpo",
+        "declared",
+        "aot",
+        "source"
+      ],
+      "ms": {
+        "default": {
+          "reduction": 105.87,
+          "midpoint": 243.656,
+          "swap": 97.518
+        },
+        "wpo": {
+          "reduction": 15.556,
+          "midpoint": 15.818,
+          "swap": 15.642
+        },
+        "declared": {
+          "reduction": 15.79,
+          "midpoint": 21.589,
+          "swap": 15.605
+        },
+        "aot": {
+          "reduction": 15.723,
+          "midpoint": 15.832,
+          "swap": 15.639
+        },
+        "source": {
+          "reduction": 92.92,
+          "midpoint": 406.527,
+          "swap": 104.228
+        }
+      }
+    },
+    {
+      "order": [
+        "declared",
+        "default",
+        "source",
+        "wpo",
+        "aot"
+      ],
+      "ms": {
+        "declared": {
+          "reduction": 15.518,
+          "midpoint": 20.664,
+          "swap": 15.515
+        },
+        "default": {
+          "reduction": 103.277,
+          "midpoint": 242.009,
+          "swap": 99.858
+        },
+        "source": {
+          "reduction": 90.751,
+          "midpoint": 407.932,
+          "swap": 108.279
+        },
+        "wpo": {
+          "reduction": 15.673,
+          "midpoint": 16.224,
+          "swap": 15.829
+        },
+        "aot": {
+          "reduction": 15.546,
+          "midpoint": 15.622,
+          "swap": 15.564
+        }
+      }
+    },
+    {
+      "order": [
+        "source",
+        "declared",
+        "aot",
+        "default",
+        "wpo"
+      ],
+      "ms": {
+        "source": {
+          "reduction": 93.239,
+          "midpoint": 405.501,
+          "swap": 106.013
+        },
+        "declared": {
+          "reduction": 15.83,
+          "midpoint": 20.559,
+          "swap": 15.638
+        },
+        "aot": {
+          "reduction": 15.622,
+          "midpoint": 15.758,
+          "swap": 15.556
+        },
+        "default": {
+          "reduction": 117.477,
+          "midpoint": 238.347,
+          "swap": 97.339
+        },
+        "wpo": {
+          "reduction": 15.828,
+          "midpoint": 16.553,
+          "swap": 15.539
+        }
+      }
+    },
+    {
+      "order": [
+        "aot",
+        "source",
+        "wpo",
+        "declared",
+        "default"
+      ],
+      "ms": {
+        "aot": {
+          "reduction": 15.897,
+          "midpoint": 15.591,
+          "swap": 15.797
+        },
+        "source": {
+          "reduction": 91.793,
+          "midpoint": 401.541,
+          "swap": 108.14
+        },
+        "wpo": {
+          "reduction": 16.878,
+          "midpoint": 18.012,
+          "swap": 15.735
+        },
+        "declared": {
+          "reduction": 15.509,
+          "midpoint": 20.714,
+          "swap": 16.34
+        },
+        "default": {
+          "reduction": 104.583,
+          "midpoint": 241.295,
+          "swap": 97.838
+        }
+      }
+    },
+    {
+      "order": [
+        "wpo",
+        "aot",
+        "default",
+        "source",
+        "declared"
+      ],
+      "ms": {
+        "wpo": {
+          "reduction": 15.502,
+          "midpoint": 15.521,
+          "swap": 15.996
+        },
+        "aot": {
+          "reduction": 15.572,
+          "midpoint": 15.442,
+          "swap": 15.699
+        },
+        "default": {
+          "reduction": 105.557,
+          "midpoint": 242.64,
+          "swap": 97.882
+        },
+        "source": {
+          "reduction": 89.982,
+          "midpoint": 406.856,
+          "swap": 107.357
+        },
+        "declared": {
+          "reduction": 15.504,
+          "midpoint": 22.585,
+          "swap": 16.165
+        }
+      }
+    }
+  ],
+  "checksums": {
+    "reduction": "424ff002aa800000",
+    "midpoint": "409921fb5446d90e",
+    "swap": "4088000000000000"
+  },
+  "median_ms": {
+    "reduction": {
+      "source": 91.688,
+      "aot": 15.6395,
+      "wpo": 15.9035,
+      "default": 105.065,
+      "declared": 15.6675
+    },
+    "midpoint": {
+      "source": 405.09299999999996,
+      "aot": 15.721,
+      "wpo": 15.7295,
+      "default": 242.4225,
+      "declared": 20.798000000000002
+    },
+    "swap": {
+      "source": 106.02000000000001,
+      "aot": 15.5885,
+      "wpo": 15.710999999999999,
+      "default": 97.86,
+      "declared": 15.7805
+    }
+  }
+}

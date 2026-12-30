@@ -1,8 +1,27 @@
-# Structural parsing with `bender.clj.spec`
+# Executable specifications, testing and replay
 
-This AI-authored, opt-in library validates Bender values and parses **sequences
-of data**. It is modeled on part of `clojure.spec.alpha`, not a Clojure runtime
-or an EDN reader. The compiler does not evaluate the input forms.
+Use `bender.clj.spec` to describe data and functions. The AI-authored
+library follows part of `clojure.spec.alpha`. Ordinary calls keep their
+dynamic behavior. Choose which checks to run:
+
+| Task | Start here |
+| --- | --- |
+| Validate data or explain a mismatch | [Structural parsing](#structural-parsing) |
+| Check a function over an interval | [Generated functional tests](#generated-functional-tests) |
+| Save, shrink and replay a failure | [Function contracts](#function-contracts-and-replay) |
+| Vary order, structure and combinations | [Permutations](#argument-permutations) and [pairwise coverage](#structured-inputs-and-pairwise-coverage) |
+| Compare a sequence of operations with a model | [State-machine tests](spec-stateful.md) |
+| Check the same arguments in three builds | [Differential replay](#compare-a-contract-across-vm-aot-and-wpo) |
+| Understand what WPO can use | [Guarded loop specialization](#guarded-loop-specialization) |
+
+In a source checkout, run `export BENDER_PATH="$PWD/lib"` first. Only run
+trusted functions and predicates. Passing a finite or sampled test does
+not entitle the compiler to remove a check.
+
+## Structural parsing
+
+The input here is a sequence of data. Parsing it does not evaluate the
+forms. Predicates and custom conversions execute as ordinary Bender code.
 
 ```bender
 (import bender.clj.spec :as s)
@@ -153,8 +172,9 @@ callback captures its target and keeps the weak registry key alive.
 - Use `:reference` with a trusted second implementation and optionally
   `:compare` with a two-result predicate. The default is `deep=`. Provide
   `:contract-id` to retain an exportable, one-row `:counterexample` on
-  failure. Default shrinking tries smaller int32 inputs with a budget of
-  100 probes. It preserves the precondition, reason, phase and exception
+  failure. The default shrinking budget is 100 probes. See the
+  [supported reductions](#shrinking-stateful-checks-and-regression-files).
+  Shrinking preserves the precondition, reason, phase and exception
   value. The report keeps the original failure and any `:shrunk` case.
 - Fixture IDs are caller-managed. Change the ID when the contract changes.
   `t/import-fixtures` reads versioned binary data without evaluation;
@@ -344,10 +364,12 @@ The optional wrapper runs the x86-64 Bender CLI through QEMU for the native
 checks; the generated binaries still run through Docker's default translator.
 This is an emulation result. The original crash remains unexplained.
 
-On 30 December 2026 the AI-run checks of the `d44abaabd` sources passed
-983 assertions and the namespace smoke example on each of these targets
-and on macOS ARM64. The AOT/WPO comparison and fault-injection checks passed
-on macOS ARM64, Linux ARM64 and Linux x86-64 with the QEMU wrapper.
+On 31 December 2026 the AI-run checks of the `688345da3` compiler and
+libraries passed 996 assertions and the namespace smoke example on macOS
+ARM64 and on each of the three Docker targets. The AOT/WPO comparison
+and fault-injection checks passed on macOS ARM64, Linux ARM64 and Linux
+x86-64 with the QEMU wrapper.
+All six permutations agreed in all three execution modes.
 Out of 121 ordered input pairs, 110 matched and 11 were
 skipped by the precondition. A deliberate WPO-only fixture error produced
 a saved witness that passed when replayed without fault injection.
@@ -426,7 +448,7 @@ A mismatch takes checked code or resumes the ordinary executor. The
 compiler never silently converts an ordinary array into a typed vector.
 `BENDER_WPO_SPEC=0` disables only this source of candidates. The separate
 `BENDER_WPO_S32_FLOW=1` experiment propagates integer values from guarded
-signed-vector loads. See [measurements and rerun commands](benchmarks.md#spec-and-vector-layouts).
+signed-vector loads. See [measurements and rerun commands](benchmark-archive.md#spec-and-vector-layouts).
 
 ### Reusing named specs during compilation
 

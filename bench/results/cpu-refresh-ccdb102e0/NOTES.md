@@ -10,7 +10,7 @@ The Bender source columns use the same `DIRECT_JIT_LOOPS=1` build and differ
 only in `BENDER_JIT_LOOPS`; verified native AOT is a separate control. The
 indexed-reduction pilot is not enabled by these panel arms (it additionally
 requires `BENDER_JIT_INDEXED=1`) and is reported separately in
-[the indexed-JIT screen](../../docs/recovery/source-jit-indexed.md#matched-multilingual-cpu-screen).
+[the indexed-JIT screen](../../../docs/recovery/source-jit-indexed.md#matched-multilingual-cpu-screen).
 
 ```sh
 make -j6 NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 </dev/null

@@ -7,6 +7,8 @@ This guide takes you from a Bender installation to a compiled executable.
 On a Mac, see [Install on macOS](building.md#install-on-macos) for Homebrew
 and a no-sudo installer. The [build guide](building.md) also covers manual
 Make, Meson, and Windows builds. Run `bender --version` to verify the install.
+The guides follow the development branch. For the latest Spec tester and
+compiler options, build from [the source checkout](https://github.com/metacritical/Bender#build-and-run).
 
 ## The REPL
 
@@ -142,23 +144,23 @@ repl:5:> (-> {:name "Ada"} (assoc :role :admin) (get :role))
 the last, which is the right place for `map`, `filter` and `reduce`. The
 `|(...)` form is a short anonymous function, and `$` is its argument.
 
-## 5. Recursion without recur
+## 5. Tail calls and recur
 
-Bender has no `recur`. A function that calls itself in tail position is a real
-tail call, and the compiler turns it into a loop, so you write the recursion
-and the stack stays flat.
+A call in tail position can reuse the current frame. You can call a function
+by name or use `recur` to check the recursive target and arity. For example:
 
 ```bender
 repl:1:> (defn countdown [n]
   (if (= n 0)
     :liftoff
-    (countdown (- n 1))))
+    (recur (- n 1))))
 repl:2:> (countdown 100000)
 :liftoff
 ```
 
-Think of the function's last call as the loop's next step. Accumulators carry
-the state from one step to the next, as in `(defn total [xs acc] ...)`.
+Here `(countdown (- n 1))` also works. Use an ordinary named tail call for
+a variadic function. See [Clojure-style forms](clojure-style.md) for the
+rules on tail position and shadowing.
 
 ## 6. Maps the Clojure way
 
@@ -207,6 +209,26 @@ task was started before the take.
 
 > TIP: when a result depends on timing, read from channels in a fixed order
 > rather than printing from each task.
+
+## Check a property
+
+From a checkout, set `BENDER_PATH="$PWD/lib"` when running the example.
+The tester can generate arguments from a Spec and check what the function
+does with them:
+
+```bender
+(import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+(def inputs (s/tuple (t/integers -10 10)))
+(def report (t/check inc inputs :ret int?
+               :property (fn [[x] y] (= (- y x) 1))))
+(print (report :tested))
+(assert (report :pass?))
+```
+
+The range is inclusive, so the check visits 21 inputs. Replace `inc` with
+`dec` and inspect `(report :failure)` to see a counterexample.
+[Executable specifications](clj-spec.md) covers sampling and replay.
 
 ## Compile it
 

@@ -1,0 +1,313 @@
+{
+  "revision": "688345da3d96a766d8da785e6621cdeee978c6bb",
+  "compiler": "38eeefdd2fbfa96584222a0322e5b89b3abd30cf323d835afd21bc33d6e15ba9",
+  "settings": {
+    "BENDER_JIT": "off",
+    "BENDER_NO_PROFILE": "1",
+    "BENDER_NUM_THREADS": "1",
+    "BENDER_NATIVE_EXECUTORS": "1",
+    "BENDER_WPO_INCREMENTAL": "0",
+    "BENDER_WPO_PGO": "1",
+    "BENDER_WPO_SCALAR": "1",
+    "BENDER_WPO_AOT_MACHINE": "1",
+    "BENDER_WPO_AOT_RECOVERY": "1",
+    "BENDER_WPO_GLOBAL_PREDICATES": "1",
+    "BENDER_WPO_GLOBAL_I32": "1",
+    "BENDER_WPO_INDEXED_ORIGINS": "1",
+    "BENDER_WPO_MACHINE_PREDICATES": "1",
+    "BENDER_WPO_MACHINE_I32": "1",
+    "BENDER_WPO_NOTES": "1",
+    "BENDER_WPO_LOOP_NUMBERS": "0",
+    "BENDER_WPO_LOCAL_NUMBERS": "0",
+    "BENDER_WPO_AOT_LOCAL_NUMBERS": "0"
+  },
+  "applications": {
+    "fasta": {
+      "source": "bench/benchmarksgame/fasta.ben",
+      "sha256": "fbdae179d88bd90e32922eb7eceff4838ec825c8615f4e238ba6eb3efae11f30",
+      "verified": 9,
+      "compiler_refused": {
+        "mutable-capture": 1
+      },
+      "verifier_refused": {},
+      "rows": 453,
+      "storage": {
+        "boxed": 453
+      },
+      "dispatch": {
+        "generic": 57
+      },
+      "machine_frames": 0
+    },
+    "binary-trees": {
+      "source": "bench/benchmarksgame/binary-trees.ben",
+      "sha256": "96434d1a4bea57a3d37d71416f8fac355f584400bb2f2fdbeb48e7491f9692e5",
+      "verified": 4,
+      "compiler_refused": {},
+      "verifier_refused": {},
+      "rows": 205,
+      "storage": {
+        "boxed": 205
+      },
+      "dispatch": {
+        "generic": 23,
+        "boxed-target": 6
+      },
+      "machine_frames": 0
+    },
+    "mandelbrot": {
+      "source": "bench/benchmarksgame/mandelbrot.ben",
+      "sha256": "36fa0ae7b0ed9e7078ca6e7ae56a992f2a085e53da67528a531742da00c72dc6",
+      "verified": 3,
+      "compiler_refused": {},
+      "verifier_refused": {},
+      "rows": 265,
+      "storage": {
+        "boxed": 265
+      },
+      "dispatch": {
+        "generic": 13,
+        "boxed-target": 1
+      },
+      "machine_frames": 0
+    },
+    "revcomp": {
+      "source": "bench/benchmarksgame/revcomp.ben",
+      "sha256": "c6b3f68e2a5609ab6a83930b376e0fd8d5edf3777d027f7ea89ead2d7d450d72",
+      "verified": 4,
+      "compiler_refused": {},
+      "verifier_refused": {},
+      "rows": 398,
+      "storage": {
+        "boxed": 398
+      },
+      "dispatch": {
+        "boxed-target": 3,
+        "generic": 36
+      },
+      "machine_frames": 0
+    },
+    "k-nucleotide": {
+      "source": "bench/benchmarksgame/k-nucleotide.ben",
+      "sha256": "bdecc3363fa50bd0cb7f39139e2d6bed69cd46631d6ff4cc99cc1dccc880b86b",
+      "verified": 8,
+      "compiler_refused": {},
+      "verifier_refused": {},
+      "rows": 469,
+      "storage": {
+        "boxed": 469
+      },
+      "dispatch": {
+        "generic": 54,
+        "boxed-target": 8
+      },
+      "machine_frames": 0
+    },
+    "regex-redux": {
+      "source": "bench/benchmarksgame/regex-redux.ben",
+      "sha256": "1ea41c36524dfc51e829c71eee2cc5f34cdf093e8ff2cb2a63246b1bdf45181e",
+      "verified": 3,
+      "compiler_refused": {},
+      "verifier_refused": {},
+      "rows": 365,
+      "storage": {
+        "boxed": 365
+      },
+      "dispatch": {
+        "generic": 29,
+        "boxed-target": 1
+      },
+      "machine_frames": 0
+    },
+    "nbody": {
+      "source": "bench/benchmarksgame/nbody.ben",
+      "sha256": "0422131ee696b259795dbcaf69bb0a9573e7e8e5cf55595e29669a11df0d2e69",
+      "verified": 6,
+      "compiler_refused": {},
+      "verifier_refused": {},
+      "rows": 790,
+      "storage": {
+        "boxed": 790
+      },
+      "dispatch": {
+        "boxed-target": 11,
+        "generic": 72
+      },
+      "machine_frames": 0
+    },
+    "spectralnorm": {
+      "source": "bench/benchmarksgame/spectralnorm.ben",
+      "sha256": "67afa84b45bf3d9fe7a67d860331a945b6f5a968a1abc7e61d9fd5c4c42022ca",
+      "verified": 6,
+      "compiler_refused": {},
+      "verifier_refused": {},
+      "rows": 308,
+      "storage": {
+        "boxed": 308
+      },
+      "dispatch": {
+        "generic": 19,
+        "boxed-target": 6
+      },
+      "machine_frames": 0
+    },
+    "fannkuch": {
+      "source": "bench/benchmarksgame/fannkuch.ben",
+      "sha256": "eb1ba508dec95f6fdba7f3db3d7460472f11a8bb22396fe5fa612189129c06ab",
+      "verified": 4,
+      "compiler_refused": {},
+      "verifier_refused": {},
+      "rows": 366,
+      "storage": {
+        "boxed": 366
+      },
+      "dispatch": {
+        "generic": 33,
+        "boxed-target": 2
+      },
+      "machine_frames": 0
+    },
+    "extended-lru": {
+      "source": "bench/micro/extended/lru/bender/lru.ben",
+      "sha256": "196db963ca66fd172020dd2afb5b6b6b6d3b6f6203fb914825def429de08afb8",
+      "verified": 8,
+      "compiler_refused": {},
+      "verifier_refused": {},
+      "rows": 412,
+      "storage": {
+        "boxed": 411,
+        "number": 1
+      },
+      "dispatch": {
+        "generic": 46,
+        "boxed-target": 11
+      },
+      "machine_frames": 0
+    },
+    "extended-coro-prime-sieve": {
+      "source": "bench/micro/extended/coro-prime-sieve/bender/coro-prime-sieve.ben",
+      "sha256": "b872f26413bbb828e23f40df45fb5f5afb283807877050047ae75d509e7da4a2",
+      "verified": 6,
+      "compiler_refused": {},
+      "verifier_refused": {},
+      "rows": 105,
+      "storage": {
+        "boxed": 105
+      },
+      "dispatch": {
+        "generic": 13,
+        "boxed-target": 2
+      },
+      "machine_frames": 0
+    },
+    "extended-json-serde": {
+      "source": "bench/micro/extended/json-serde/bender/json-serde.ben",
+      "sha256": "bb6e0c841e566f7a83dee4f699f2662c49c79b46ee358eb4de2900df7bbbbdf8",
+      "verified": 13,
+      "compiler_refused": {
+        "mutable-capture": 1
+      },
+      "verifier_refused": {},
+      "rows": 1188,
+      "storage": {
+        "boxed": 1188
+      },
+      "dispatch": {
+        "generic": 116
+      },
+      "machine_frames": 0
+    },
+    "extended-nbody": {
+      "source": "bench/micro/extended/nbody/bender/nbody.ben",
+      "sha256": "c26f053939b8faf52a4a3c8438435ddf6182b6aee2be5b1d146f6ec0df63d938",
+      "verified": 6,
+      "compiler_refused": {},
+      "verifier_refused": {},
+      "rows": 790,
+      "storage": {
+        "boxed": 790
+      },
+      "dispatch": {
+        "boxed-target": 11,
+        "generic": 72
+      },
+      "machine_frames": 0
+    },
+    "extended-spectral-norm": {
+      "source": "bench/micro/extended/spectral-norm/bender/spectral-norm.ben",
+      "sha256": "222f2a8e8740dadf73089784b70087a1996aa2c5c39efe6cac557e29d655e702",
+      "verified": 6,
+      "compiler_refused": {},
+      "verifier_refused": {},
+      "rows": 308,
+      "storage": {
+        "boxed": 308
+      },
+      "dispatch": {
+        "generic": 19,
+        "boxed-target": 6
+      },
+      "machine_frames": 0
+    }
+  },
+  "edges": {
+    "captures-arm64-edges-off": {
+      "leaf": {
+        "frame_bytes": 16,
+        "stack_loads": 2,
+        "stack_stores": 2,
+        "arithmetic_guards": 2,
+        "instruction_count": 146,
+        "leaf_sha256": "602e9b08e5434623179a1185657f202bec84770eb73d3f731fd280663104e2b0"
+      },
+      "linked": "07f86ced2b518d18ae71f077f4a3ae64369505209c492fbfc680874affbac6bf",
+      "inputs": {
+        "200": {
+          "stdout": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "hits": {
+            "normal": 40000,
+            "forced": 0,
+            "helper-enabled": 0
+          }
+        },
+        "1600": {
+          "stdout": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "hits": {
+            "normal": 2560000,
+            "forced": 0,
+            "helper-enabled": 0
+          }
+        }
+      }
+    },
+    "captures-arm64-edges-on": {
+      "leaf": {
+        "frame_bytes": 0,
+        "stack_loads": 0,
+        "stack_stores": 0,
+        "arithmetic_guards": 2,
+        "instruction_count": 137,
+        "leaf_sha256": "6dade66849efc5990c086c3ed8802aa9cc440455b8e492c1a43a7a640c4c63f3"
+      },
+      "linked": "7a1dc6fd9c7a496b018a2f546c805937c2a34838c5ff4c397a9205569d8565a2",
+      "inputs": {
+        "200": {
+          "stdout": "97610473750700638fc63d13cfa49d339b67c18e7f26b3f9c9acb61e746472d5",
+          "hits": {
+            "normal": 40000,
+            "forced": 0,
+            "helper-enabled": 0
+          }
+        },
+        "1600": {
+          "stdout": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+          "hits": {
+            "normal": 2560000,
+            "forced": 0,
+            "helper-enabled": 0
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,7 +1,6 @@
 # Records (`defrecord`)
 
-This guide documents the AI-authored record implementation (design:
-`docs/internals/records-design.md`).
+This guide documents the AI-authored [record implementation](internals/records-design.md).
 
 A record is a GC-managed object with named fields stored in a fixed C layout:
 a 16-byte GC header (8 bytes on 32-bit targets) followed directly by the
@@ -140,11 +139,11 @@ and error messages are the same either way.
 
 In `--native` images, eligible loops can read and write record fields without
 returning to the VM for each access. Guarded numeric sites can load or store
-the field directly rather than boxing it on every access. A failed receiver,
+the field directly. The [generic call example](compiler.md#a-record-field-access)
+shows a different path that returns a boxed value. A failed receiver,
 layout, or value guard returns to the original VM operation; this does not
 make arbitrary record accesses native. See
 [Ideas from Goose](ideas-from-goose.md) for what landed and what's still open.
-
 
 ## Benchmark record variants (Goose #2 step 10)
 
@@ -155,25 +154,9 @@ bench sizes (nbody included). They are not in `manifest.json` (the panel's Bende
 variants are keyed by configuration, not source file); run
 `bench/micro/extended/records-compare.sh REPO_ROOT [check|bench]`.
 
-Instructions retired (bench size, single thread, `--native --no-auto-pgo --no-jit`
-AOT vs plain interpreter) and max RSS, one run each:
-
-| bench | mode | current insns | records insns | records/current | RSS cur -> rec (MB) |
-|---|---|---|---|---|---|
-| binarytrees 16 | native | 24.91G | 24.08G | 0.967 | 118.8 -> 84.2 |
-| binarytrees 16 | interp | 22.45G | 21.76G | 0.969 | 118.0 -> 84.9 |
-| merkletrees 16 | native | 27.57G | 37.59G | 1.364 | 151.3 -> 96.7 |
-| merkletrees 16 | interp | 25.06G | 34.38G | 1.372 | 154.6 -> 98.7 |
-| lru 1000 1e7 | native | 98.27G | 102.03G | 1.038 | 33.9 -> 26.9 |
-| lru 1000 1e7 | interp | 93.88G | 96.45G | 1.027 | 33.1 -> 27.4 |
-| nbody 8e6 | native | 27.47G | 357.47G | 13.0 | 11.3 -> 11.6 |
-| nbody 8e6 | interp | 273.21G | 415.70G | 1.52 | 12.0 -> 12.0 |
-
-Native skip reasons for the record variants (`BENDER_EXEC_DEBUG=1`): record
-parameters are "not in the ABI set: unknown" (`item-check`, `cal-hash`,
-`get-hash`, `make-lru`, `unlink`, `push-back`); record-returning functions have
-"return type not proven" (`bottom-up-tree`, `make-tree`); loops report
-"requires resumable VM quantum polls" (`main`, `check`, and all of nbody's
-`offset-momentum`, `advance`, `energy`). The record nbody therefore loses the
-array/`:hint` kernelised `advance` (27G native) and runs as VM bytecode in the
-native executor (357G). Memory drops 20-35% for the tree benchmarks.
+The [historical C6 study](ideas-from-goose.md#what-the-measurements-show)
+measured retired instructions for record variants. The current
+[cross-language measurements](benchmarks.md) use the ordinary array
+N-body port and a different input size. For an application, check the
+generated code for eligible field accesses and measure the complete
+workload, including allocation and collection.

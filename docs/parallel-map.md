@@ -45,7 +45,12 @@ In parallel mode:
 
 At most `min(workers, ceil(length/chunk))` owned worker actors and two private coordination tasks are created per parallel call. There are **no per-job/per-chunk task fibers**. The coordinator submits at most one outstanding chunk per configured effective worker. Task and reply capacities equal that worker count, preventing a circular “producer waiting for queue space while workers wait for result space” protocol.
 
-Extra transit values are O(workers × chunk), plus callback copies, O(workers) actor/task/channel state and the necessarily O(n) ordered result. These are **entry-count bounds, not byte bounds**; an input/result/captured graph can be arbitrarily large. Caller input remains O(n). There is no universal profitability threshold: tiny jobs often remain faster sequentially, larger independent jobs may benefit from chunking, and oversized chunks can worsen responsiveness or skew balance. The agent-generated actual-API benchmark measured a roughly 11–12 ms small-work floor on its host; even the medium workload was about twice as slow as sequential mapping. These are host/workload observations, not portable thresholds or a performance guarantee.
+Extra transit values are O(workers × chunk), plus callback copies, O(workers)
+actor/task/channel state and an O(n) ordered result. Caller input remains
+O(n). These bounds count entries; an input, result or captured graph can
+be arbitrarily large. Measure sequential mapping alongside the parallel
+version. Tiny jobs can spend more time copying and scheduling than computing,
+and oversized chunks can hurt responsiveness or leave some workers idle.
 
 ## Failures and invocation lifetime
 

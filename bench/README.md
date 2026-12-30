@@ -1,5 +1,11 @@
 # Cross-language benchmark catalog
 
+For the integrated Spec and Stage 1 compiler, see the
+[published measurements](../docs/benchmarks.md) and
+[exact rerun commands](results/stage1-688345da3/README.md).
+`make test-stage1-report` recalculates the tables from the retained samples.
+The catalog below has its own workload selection and WPO policy.
+
 The AI-authored catalog contains **80 case rows**. The original 33 comprise
 8 warm micros, 11 extended workloads, 9 Benchmarks Game workloads, and 5
 Ruby compiler blog workloads. The [Stalin adapter](stalin/README.md) adds 47
@@ -25,7 +31,9 @@ output checks and `make test-chez-warm` smoke test.
 scalarization, direct calls, captured state, unboxed helpers, recursion and
 scalar replacement. It checks generated bounds guards on a fixture before
 timing; individual workloads can still be ineligible. `configuration.json`
-records the request. Both presets strip inherited `BENDER_WPO_*` settings.
+records the request. These seven switches omit `SPEC`, `GUARDED_CALLS`
+and `CALL_ABI` from the [application profile](../docs/architecture.md#what-each-wpo-pass-needs).
+Both presets strip inherited `BENDER_WPO_*` settings.
 These comparisons exclude profile training and incremental reuse. Run
 `make test-full-bench` to check preset selection without benchmarking.
 

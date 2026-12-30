@@ -28,7 +28,7 @@ out of scope. Do not change workloads or weaken correctness checks to win.
    were verified at `02bae21bba4cb1ab34fe462083acd0432609d84b`. This
    includes the report, Boolean SSA and the register allocation follow-ups.
    Check current ancestry, CI and Pages separately. Use the [architecture
-   guide](../architecture.md) and [latest recursion results](../benchmarks.md#stage-1-recursion)
+   guide](../architecture.md) and [latest recursion results](../benchmark-archive.md#stage-1-recursion)
    alongside the historical measurements below.
 4. Read `docs/internals/wpo-performance-report.md` **sections 7–10 first**.
    This is the verbatim historical assessment. Use `docs/benchmark-performance.md`
