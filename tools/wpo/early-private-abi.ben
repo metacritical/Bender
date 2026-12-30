@@ -1,4 +1,5 @@
-# AI-authored projection of a fresh global storage cut to symbolic private ABIs.
+# Derive private calling conventions from one fresh global storage selection.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
 # This module shares the image compiler's gensym counter with its two owners.
 (import ./early-machine-contract :as contract)
 (import ./early-verify :as verifier)

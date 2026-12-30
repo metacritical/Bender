@@ -133,8 +133,9 @@ static int can_slot_be_uimm(BenderSlot s, uint8_t *out) {
     return can_be_uimm(s.constant, out);
 }
 
-/* AI-authored: table keys and abstract callbacks can observe the sign of
- * zero. Only use the integer-key encoding if it preserves the operand. */
+/* A table can return -0.0 as its stored key, and an abstract getter can
+ * inspect its sign. Encoding that key as an integer would turn it into +0.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
 static int can_slot_be_index(BenderSlot s, uint8_t *out) {
     return can_slot_be_uimm(s, out) && !bender_is_negzero(bender_unwrap_number(s.constant));
 }

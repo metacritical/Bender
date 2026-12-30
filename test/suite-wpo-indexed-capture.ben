@@ -1,4 +1,5 @@
-# AI-authored: an opaque operation should not erase a surrounding SSA graph.
+# Keep the surrounding SSA graph when an indexed operation has unknown effects.
+# AI-authored by OpenAI GPT-6.3 Astra.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/early-verify :as verifier)
 (import ../tools/wpo/early-global-storage :as global)

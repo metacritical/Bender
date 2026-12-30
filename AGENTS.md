@@ -3,6 +3,7 @@
 ## AI authorship and wording
 
 - Clearly distinguish AI-agent work from the user's contributions in explanations, documentation, benchmark reports, and summaries.
+- In new code comments that credit AI work, explain the behavior or invariant first and name the model that did the work, for example `AI-authored by OpenAI GPT-6.3 Astra`. Credit a subagent's own model for its contribution. Leave historical credits intact when the authoring model cannot be verified.
 - Describe code, tests, designs, and experiments produced by agents as **AI-authored**, **agent-implemented**, or **agent-generated**, as appropriate. Attribute user direction, requirements, and suggestions to the user without implying that the user implemented the work.
 - Avoid terms such as "handwritten" or "hand-crafted" for agent-produced artifacts; these can imply human authorship. For example, say "the earlier agent-implemented worker-pool benchmark" rather than "the handwritten worker pool."
 - Prefer accurate technical distinctions alongside attribution, such as "explicit library implementation" versus "compiler-generated implementation." Do not substitute "typed" or "streamed" unless that actually describes the mechanism.

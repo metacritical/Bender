@@ -388,11 +388,12 @@ BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, c
     return ssa_record_call(c, callee, args);
 }
 
-/* AI-authored: preserve the original operation and operands as an opaque
- * call, even for a discarded store. The optimizer tag alone cannot prove
+/* Keep indexed operations as opaque calls even when a store's result
+ * is discarded. The optimizer tag alone cannot prove
  * that the resolved function agrees with the emitted opcode. For GET/IN,
  * admit only the two-argument form with the boot nil-default body. Never
- * use this exception to infer a private ABI for optional-argument calls. */
+ * use this exception to infer a private ABI for optional-argument calls.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
 BENDERC_PRIVATE int32_t benderc_ssa_indexed_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
     if (!(callee.flags & BENDER_SLOT_CONSTANT) || !bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
     const BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
