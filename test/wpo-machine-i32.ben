@@ -1,0 +1,73 @@
+# Emit two C variants of the same checked lexical call region and its VM source.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+# BENDER_NO_PROFILE=1 build/bender --no-jit test/wpo-machine-i32.ben <output-dir> [control]
+(import ../tools/wpo/early-machine-c :as c)
+(import ../tools/wpo/early-machine-region :as region)
+
+(def source `(fn [x y offset]
+  (let [adjust (fn [value delta] (- value delta))
+        sum (+ x y)
+        adjusted (adjust sum offset)]
+    (+ adjusted y)))`)
+
+(defn checked [result]
+  (assert (result :ok) (describe (dissoc result :c :functions)))
+  result)
+
+(def cli (slice (dyn :args) 1))
+(assert (or (= 1 (length cli)) (and (= 2 (length cli)) (= "control" (get cli 1))))
+        "expected an output directory and optional 'control'")
+(def output (first cli))
+(def control-only (= "control" (get cli 1)))
+
+(os/setenv "BENDER_WPO_GLOBAL_I32" "1")
+(def env (make-env))
+(put env :wpo-ssa @[])
+(assert (function? (compile (first (parse-all source)) env "machine-i32.ben")))
+(def batch (array/slice (env :wpo-ssa) 1))
+(def root [0])
+(def child [0 0])
+(def rows (get-in batch [0 :values]))
+(def calls (filter |(= :call ($ :op)) rows))
+(assert (= 1 (length calls)))
+(def call (first calls))
+(def guards (tuple #@(map |($ :id) (filter |(= :param ($ :op)) rows))))
+(assert (= 3 (length guards)))
+(def claims [[root (call :id) (call :pc) child]])
+(def tokens ((checked (region/token-contract batch root guards claims)) :contract))
+(def lowered (checked (region/lower-guarded-calls-with-tokens batch root guards claims {} tokens)))
+(assert (= [child] (tuple #@(map |($ :target) (get-in tokens [:frames root])))))
+(assert (= [[:number [:arg 0]] [:number [:arg 1]]]
+           (get-in lowered [:functions child :cfg :abi :args])))
+(assert (= [:number :result] (get-in lowered [:functions child :cfg :abi :result])))
+
+(defn emit [mode symbol file]
+  (os/setenv "BENDER_WPO_MACHINE_I32" mode)
+  (def artifact (checked (c/emit lowered root symbol)))
+  (assert (= [root child] (artifact :paths)))
+  (assert (= [:number :number :number :boxed] (artifact :args)))
+  (assert (= :number (artifact :result)))
+  (assert (= [{:kind :call :path root :target child :id (call :id) :anchor-pc (call :pc)}]
+             (artifact :sites)))
+  (def text (artifact :c))
+  (assert (string/find (string "BENDER_EXPORT int " symbol "(") text))
+  (assert (string/find "const Bender *argv, double *out, int32_t *polls)" text)
+          "both public entries must publish binary64")
+  (def child-declaration "static int machine_fn_1(MachineRun *run, unsigned depth")
+  (if (= mode "1")
+    (assert (string/find (string child-declaration ", int32_t arg_0, int32_t arg_1, int32_t *result)") text)
+            "the private child must take and return raw signed i32")
+    (assert (string/find (string child-declaration ", double arg_0, double arg_1, double *result)") text)
+            "the control must use a binary64 private ABI"))
+  (spit (string output "/" file) text))
+
+(emit "0" "bender_ssa_machine_i32_control" "machine-i32-control.c")
+(unless control-only (emit "1" "bender_ssa_machine_i32" "machine-i32.c"))
+(spit (string output "/machine-i32-fixture.h")
+  (string "/* Both C entries and the VM use the same lexical call fixture.\n"
+          " * AI-authored by OpenAI GPT-6.2 Sol Fast. */\n#include <bender.h>\n" c/context-c
+          "\nstatic const char fixture[] = " (string/format "%q" source) ";\n"
+          "typedef int I32Entry(const BenderSsaMachineContext *, Bender, int32_t,\n"
+          "                     const Bender *, double *, int32_t *);\n"
+          "extern I32Entry bender_ssa_machine_i32_control;\n"
+          "extern I32Entry bender_ssa_machine_i32;\n"))
