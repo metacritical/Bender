@@ -49,6 +49,17 @@ refused:
     benderc_ssa_refuse(c, "deferred-mutable-operand");
 }
 
+/* Check after emission, when the actual LDU has marked a late input.
+ * Ordinary SSA arithmetic cannot represent the immediate's one-sided
+ * method lookup on a nonnumeric receiver. AI-authored by OpenAI GPT-6.2 Sol Fast. */
+BENDERC_PRIVATE void benderc_ssa_check_cell_immediate(BenderCompiler *c, int32_t lhs) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal || lhs <= 0 || lhs > bender_v_count(fn->values)) return;
+    const SsaValue *load = fn->values + lhs - 1;
+    if (load->late_input && load->type != SSA_NUMBER)
+        benderc_ssa_refuse(c, "deferred-mutable-operand");
+}
+
 BENDERC_PRIVATE int32_t benderc_ssa_cell_store(BenderFopts opts, BenderCellTarget target,
                                               const uint8_t *sym, BenderSlot dest, int32_t value, int32_t start) {
     BenderCompiler *c = opts.compiler;

@@ -182,6 +182,8 @@ static BenderSlot opreduce(
         if (fold) fold = benderc_ssa_reduce_step(c, op, fold, args[i].ssa_value);
         if (opim && benderc_slot_can_be_imm(args[i], &imm)) {
             benderc_emit_ssi(c, opim, dst, lhs, imm, 1);
+            if (c->ssa_sink && lhs.envindex >= 0)
+                benderc_ssa_check_cell_immediate(c, lhs.ssa_value);
         } else {
             benderc_emit_sss(c, op, dst, lhs, args[i], 1);
         }
