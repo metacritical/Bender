@@ -7,6 +7,8 @@ leaf also require an AArch64-capable objdump.
     make CC=clang NATIVE_EXECUTORS=1 bench-wpo-machine-captures ARGS="--out NEW_DIR"
 
 Add --verify-only inside ARGS to qualify both inputs without collecting timings.
+Ordinary WPO keeps the direct helper. The three frame arms share the same
+runtime inliner exclusion; a separate probe checks normal helper priority.
 """
 
 import argparse
@@ -50,6 +52,11 @@ CONTRASTS = (
     ("captures-arm64", "c"),
 )
 FORCED = {"BENDER_NATIVE_FORCE_DEOPT": "1"}
+# The inline helper can own all calls before the frame hook is reachable.
+# Isolate frame execution with a matched runtime switch on all three arms.
+# AI-authored by OpenAI GPT-6.3 Astra.
+FRAME_ONLY = {"BENDER_NATIVE_S1A": "0"}
+RUNTIME = {arm: FRAME_ONLY if arm in AOT_ARMS and arm != "wpo" else {} for arm in ARMS}
 
 
 def require(ok, message):
@@ -156,7 +163,7 @@ def measure(out, verify_only):
         revision=revision, platform=platform.platform(), logical_cpus=os.cpu_count(),
         compiler={**artifact(BENDER), "version": version},
         cc=dict(version=cc_version, target=target), env=settings, forced_env=FORCED,
-        verify_only=verify_only, arms=ARMS, sources={
+        verify_only=verify_only, arms=ARMS, runtime=RUNTIME, sources={
             str(p.relative_to(ROOT)): artifact(p) for p in (SOURCE, C_SOURCE, FIXTURE)
         }, builds={}, inputs={},
     )
@@ -218,19 +225,26 @@ def measure(out, verify_only):
     for size, expected in oracles.items():
         entry = report["inputs"][size]
         for arm, image in images.items():
-            stdout = run([image, str(size)])
+            stdout = run([image, str(size)], RUNTIME[arm])
             check_pbm(size, stdout, expected, f"{arm}/{size}")
             entry["checks"][arm] = entry["oracle"]["sha256"]
         for arm, image in probes.items():
             plan = report["builds"][image.name]["plan"]
             entry["probes"][arm] = samples = {}
-            for mode, flags in (("normal", {}), ("forced", FORCED)):
+            variants = [("normal", RUNTIME[arm]), ("forced", {**RUNTIME[arm], **FORCED})]
+            if plan["capture_guards"]:
+                variants.append(("helper-enabled", {}))
+            for mode, flags in variants:
                 profile = out / f"{image.name}-{size}-{mode}.json"
                 stdout = run([image, "--work-profile", profile, str(size)],
                              {**flags, "BENDER_WPO_SITES": "1"})
                 check_pbm(size, stdout, expected, f"{image.name}/{size}/{mode}")
                 forced = mode == "forced"
-                samples[mode] = probe_counts(profile, plan, bool(plan["capture_guards"]) and not forced, forced)
+                hits = size * size if plan["capture_guards"] and mode == "normal" else 0
+                samples[mode] = probe_counts(profile, plan, bool(hits), forced)
+                require(samples[mode]["mandel_iter_machine_hits"] == hits,
+                        f"{arm} {mode}: expected {hits} machine hits")
+                samples[mode]["runtime"] = flags
                 samples[mode]["stdout_sha256"] = entry["oracle"]["sha256"]
         save()
 
@@ -242,7 +256,7 @@ def measure(out, verify_only):
                 block = dict(order=order, load_before=os.getloadavg(), ms={})
                 for arm in order:
                     start = perf_counter_ns()
-                    stdout = run([images[arm], str(size)])
+                    stdout = run([images[arm], str(size)], RUNTIME[arm])
                     ms = (perf_counter_ns() - start) / 1e6
                     check_pbm(size, stdout, expected, f"timed {arm}/{size}")
                     block["ms"][arm] = ms

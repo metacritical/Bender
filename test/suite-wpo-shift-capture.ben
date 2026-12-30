@@ -118,7 +118,11 @@
 (def forged (unmarshal forged-bytes))
 (assert (= ((disasm cloned) :flags) ((disasm forged) :flags)))
 (assert (= '(ret 4) (last ((disasm forged) :bytecode))))
-(assert (= 2 (forged 4294967295 2)))
+# A direct call in this suite can itself use the tag-optimized opcode.
+# Invoke the modified body dynamically to check the distinct return value.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(assert (= 2 (apply forged [4294967295 2])))
+(assert (= 1073741823 (forged 4294967295 2)))
 (put parent 'operate @{:value forged})
 (def [forged-unit forged-body] (capture '(fn [x y] (operate x y)) parent))
 (assert (= :call (forged-body :refusal)))
