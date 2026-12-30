@@ -3,6 +3,7 @@
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/early-verify :as verifier)
 (import ../tools/wpo/early-admit :as admit)
+(import ../tools/wpo/early-lower :as lowering)
 (import ../tools/wpo/early-bytecode :as bytecode)
 (start-suite)
 
@@ -74,9 +75,51 @@
     (assert (= [(pcs i)] (get-in matched [:pcs (step :id)]))))
   (def bad (assoc-in graph [:values ((steps 1) :id) :pc] 0))
   (assert (= :anchor ((admit/check-guarded bad reference) :reason))))
-(def replacement (bytecode/compile-form '(fn [a b c d] (- a b c d)) "wpo-reduction-capture.ben" :ssa))
+(def frame-source "wpo-reduction-frame.ben")
+(def frame-form (parse "(fn [a b c d]\n  (- a b c d))"))
+(def replacement (bytecode/compile-form frame-form frame-source :ssa))
 (assert (= :ssa (replacement :mode)) (describe replacement))
-(assert (= 25 ((bytecode/instantiate replacement) 40 9 4 2)))
+(def boxed-fold (bytecode/instantiate replacement))
+(def vm-fold ((replacement :reference)))
+(assert (= 25 (boxed-fold 40 9 4 2)))
+
+# An overload can make its result depend on the caller's frame and observe
+# the reused accumulator slot before the store. AI-authored by OpenAI GPT-6.2 Sol Fast.
+(defn observe-fold [run]
+  (def frames @[])
+  (def receiver
+    @{:- (fn [self rhs]
+           (def caller (find |(= frame-source ($ :source)) (debug/stack (fiber/current))))
+           (def slots (caller :slots))
+           (array/push frames
+             [rhs (caller :pc) (caller :source-line) (caller :source-column)
+              (= run (caller :function))
+              (map |(if (= $ self) :receiver $) slots)])
+           (if (= rhs 2)
+             [(get-in caller [:locals 'c]) (length slots) (caller :pc)]
+             self))})
+  [(run receiver 9 4 2) frames])
+
+(def observed
+  [[4 5 2]
+   @[[9 0 2 3 true @[:receiver 9 4 2 nil]]
+     [4 1 2 3 true @[:receiver 9 4 2 :receiver]]
+     [2 2 2 3 true @[:receiver 9 4 2 :receiver]]]])
+(assert (deep= observed (observe-fold vm-fold)))
+(assert (deep= observed (observe-fold boxed-fold)))
+(assert (deep= (disasm vm-fold) (disasm boxed-fold)) "retain the compiler's debug metadata")
+(assert (= [0 1 2 4] (tuple #@(map |($ :anchor-pc) (replacement :origins)))))
+(def [frame-graph captured-fold] (capture frame-form))
+(assert (= :debug-frame ((lowering/lower frame-graph (disasm captured-fold)) :reason))
+        "fresh-register lowering cannot retain this frame")
+
+(each [source expected]
+      [["(fn [a b c d] (- a b c 500 d))" -475]
+       ["(fn [a b c d] (if d (- a b c d) (- a b c)))" 25]]
+  (def selection (bytecode/compile-form (parse source) frame-source :ssa))
+  (assert (= [:reference :debug-frame] [(selection :mode) (selection :reason)])
+          "materialization or split return without a one-to-one origin uses the reference")
+  (assert (= expected ((bytecode/instantiate selection) 40 9 4 2))))
 
 (def [product plain-product captured-product]
   (capture '(fn [x] (* x 2 -0.0))))

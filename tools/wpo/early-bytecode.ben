@@ -13,21 +13,30 @@
   (def reference (get-in root [:defs 0]))
   (def proof (admission/check (batch 1) reference))
   (unless (proof :ok) (error (proof :reason)))
+  # Detect the original fold before optimization can remove its intermediate
+  # values. AI-authored by OpenAI GPT-6.2 Sol Fast.
+  (def preserve-frame? (lowering/ordered-reduction? (batch 1)))
   (def optimized (optimizer/optimize batch 0))
   (unless (optimized :ok) (error (optimized :reason)))
   (def leaf (get-in optimized [:batch 1]))
   # Folding may renumber surviving values. Never reuse pre-fold row IDs.
   (def final-proof (admission/check leaf reference))
   (unless (final-proof :ok) (error (final-proof :reason)))
-  (def lowered (lowering/lower leaf reference))
-  (unless (lowered :ok) (error (lowered :reason)))
-  {:mode :ssa :reference thunk :function (lowered :function)
-   :origins (lowered :origins) :pcs (final-proof :pcs)})
+  (def pcs (final-proof :pcs))
+  (def [function origins]
+    (if preserve-frame?
+      (let [origins (lowering/reference-origins leaf reference pcs)]
+        [(thunk) origins])
+      (let [lowered (lowering/lower leaf reference)]
+        (unless (lowered :ok) (error (lowered :reason)))
+        [(lowered :function) (lowered :origins)])))
+  {:mode :ssa :reference thunk :function function :origins origins :pcs pcs})
 
 (defn compile-form
   `Compile one form in a fresh standard environment. Use :ssa to request
-  lowering or :reference for ordinary compilation. The reference thunk
-  remains available; neither path executes the input during selection.`
+  lowering or :reference for ordinary compilation. A selected ordered
+  reduction retains the original executable and its stack layout. The
+  reference thunk remains available; selection never runs the leaf body.`
   [form source &opt mode]
   (assert (index-of mode [nil :ssa :reference]))
   (def env (make-env))
