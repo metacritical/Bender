@@ -82,4 +82,5 @@
       (select-frame path (functions path) targets (boundaries :boxed-bindings)
                     numbers slots ops guarded spend)))
   {:ok true :values (table/to-struct slots) :ops (table/to-struct ops)
+   :segment-ops (local :ops)
    :guarded (table/to-struct guarded)})

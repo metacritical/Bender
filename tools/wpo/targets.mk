@@ -787,6 +787,10 @@ test-wpo-length-coverage: $(NATIVE_TEST_RUNTIME)
 test-wpo-semantic-coverage: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_semantic_coverage.py $(ARGS)
 
+.PHONY: bench-wpo-loop-numbers
+bench-wpo-loop-numbers: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/wpo_loop_numbers.py $(ARGS)
+
 .PHONY: test-wpo-shared-arrays
 test-wpo-shared-arrays: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }

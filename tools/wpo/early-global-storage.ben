@@ -19,8 +19,8 @@
 (defn- switches []
   (def f (fiber/new (fn [] {:predicates (= "1" (os/getenv "BENDER_WPO_GLOBAL_PREDICATES"))
                             :i32 (= "1" (os/getenv "BENDER_WPO_GLOBAL_I32"))
-                             :local-numbers (= "1" (os/getenv "BENDER_WPO_LOCAL_NUMBERS"))
-                             :loop-numbers (= "1" (os/getenv "BENDER_WPO_LOOP_NUMBERS"))
+                            :local-numbers (= "1" (os/getenv "BENDER_WPO_LOCAL_NUMBERS"))
+                            :loop-numbers (= "1" (os/getenv "BENDER_WPO_LOOP_NUMBERS"))
                             :indexed (= "1" (os/getenv "BENDER_WPO_INDEXED_ORIGINS"))}) :ie))
   (def result (resume f))
   (if (= :dead (fiber/status f)) result
@@ -190,24 +190,31 @@
       # original cut; the switch marker stays outside the profile basis.
       # AI-authored by OpenAI GPT-6.2 Sol Fast.
       (def local? (and (not variant) (flags :local-numbers)))
-      (def refined
+      (def local-spend (when local? (fuel options)))
+      (defn local-cut [local budget]
+        {:local local
+         :cut (if (empty? (local :values)) base
+                (storage-cut/select paths functions targets boundaries numbers opts budget local))})
+      (def segments
         (when local?
           (optional (fn []
-                      (def local-spend (fuel options))
-                      (def segments ((module/value (require local-numbers-file) 'select)
-                                  paths functions targets boundaries numbers local-spend))
-                      (def local (if (flags :loop-numbers)
-                                   ((module/value (require loop-numbers-file) 'refine)
-                                     segments paths functions targets boundaries numbers local-spend)
-                                   segments))
-                      {:local local
-                       :cut (if (empty? (local :values)) base
-                              (storage-cut/select paths functions targets boundaries
-                                                  numbers opts local-spend local))}))))
+                      (local-cut ((module/value (require local-numbers-file) 'select)
+                                  paths functions targets boundaries numbers local-spend) local-spend)))))
+      # A loop refusal must not discard an admitted single-block cut.
+      # AI-authored by OpenAI GPT-6.3 Astra.
+      (def loops
+        (when (and (flags :loop-numbers) (get segments :local))
+          (optional (fn []
+                      (local-cut ((module/value (require loop-numbers-file) 'refine)
+                                  (segments :local) paths functions targets boundaries numbers local-spend)
+                                 local-spend)))))
+      (def refined (if (get loops :cut) loops segments))
       (def selected (if local?
                       (assoc (get refined :cut base) :local-numbers (get refined :local refined))
                       base))
-      (def marked (if (and local? (flags :loop-numbers)) (assoc selected :loop-numbers true) selected))
+      (def marked (if (and local? (flags :loop-numbers))
+                    (assoc selected :loop-numbers (or (get loops :reason) (true? (get-in loops [:local :ok]))))
+                    selected))
       (def plan (assoc marked :basis (if variant (assoc basis :variant variant) basis)
                        :targets targets :numeric (table/to-struct numbers)))
       # The optional refinement gets a separate bounded pass. Refusal

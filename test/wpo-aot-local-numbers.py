@@ -52,6 +52,27 @@ def check(work):
             assert counts == dict.fromkeys(pcs, (17, 0) if force == "0" else (0, 17)), counts
             print("local", local, "machine", machine, "loops", loops, "force", force, counts)
 
+    mixed = SOURCE.with_name("wpo-aot-loop-numbers.ben")
+    expected, _ = run(VM, "--no-jit", mixed)
+    output = run(VM, "build", mixed, "--production", "--no-pgo", "--no-jit",
+                 "--no-incremental", "-o", app, BENDER_WPO_LOCAL_NUMBERS="1",
+                 BENDER_WPO_AOT_LOCAL_NUMBERS="1", BENDER_WPO_LOOP_NUMBERS="1")
+    log = b"\n".join(output).decode()
+    pcs = set(map(int, re.findall(r"^wpo-machine-span \d+ accumulate pc=(\d+)", log, re.M)))
+    guarded = set(map(int, re.findall(r"^wpo-loop-guards \d+ accumulate pc=(\d+)", log, re.M)))
+    assert len(pcs) == 2 and len(guarded) == 1 and guarded < pcs, log
+    for force in ("0", "1"):
+        actual, _ = run(app, "--work-profile", report, BENDER_NATIVE_FORCE_DEOPT=force,
+                        BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1")
+        assert actual == expected
+        data = json.loads(report.with_suffix(".json.sites.json").read_text())
+        assert data["dropped"] == data["truncated"] == 0
+        counts = {r["pc"]: (r["span_hits"], r["span_misses"]) for r in data["sites"]
+                  if r["name"] == "accumulate" and (r["span_hits"] or r["span_misses"])}
+        assert counts == {pc: (0, 3) if force == "1" else (2, 1) if pc in guarded else (3, 0)
+                          for pc in pcs}, counts
+        print("recurrence and overloaded operand", force, counts)
+
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:

@@ -1,0 +1,16 @@
+# A numeric recurrence and a dynamic operand share a loop. An overloaded
+# multiply must dispatch exactly once. AI-authored by OpenAI GPT-6.3 Astra.
+(defn accumulate [xs sink]
+  (var x 1)
+  (for i 0 (length xs)
+    (set x (+ (* x 2) i))
+    (put sink i (+ (* (xs i) 3) x)))
+  x)
+(var dispatched 0)
+(def operand @{:* (fn [_ factor] (++ dispatched) (+ factor 5))})
+(def sink @[nil nil nil])
+(def answer (accumulate @[4 operand 5] sink))
+(assert (= 1 dispatched))
+(assert (= 12 answer))
+(assert (deep= @[14 13 27] sink))
+(printf "%q %q %q" answer sink dispatched)
