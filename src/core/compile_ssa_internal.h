@@ -67,10 +67,11 @@ struct BenderSsaFunction {
     int32_t *call_operands;
     const char *refusal;
     BenderTuple path;
+    BenderScope *pending_local_scope;
+    int32_t pending_local_symbol;
     int32_t current_block;
     int32_t bytecode_start;
     int32_t mutable_events;
-    int has_mutable;
 };
 
 BENDERC_PRIVATE BenderSsaFunction *benderc_ssa_current(BenderCompiler *c);

@@ -125,13 +125,27 @@ BENDERC_PRIVATE void benderc_ssa_if_arms(BenderCompiler *c, BenderSsaIf *flow, i
     if (right < 0) return;
     BenderSsaFunction *fn = benderc_ssa_current(c);
     flow->right = right;
+    /* Conditions reach the split with shared versions. Snapshot the live
+     * prefix; each arm's scope removes its own locals before the merge.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
     flow->locals = bender_v_count(fn->locals);
     for (int32_t i = 0; i < flow->locals; i++) bender_v_push(flow->versions, fn->locals[i].version);
 }
 
+static int ssa_if_end_arm(BenderCompiler *c, BenderSsaFunction *fn, const BenderSsaIf *flow, int32_t other) {
+    /* A join needs distinct, open exits and the original lexical prefix.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    if (!flow->right || fn->current_block == other || fn->blocks[fn->current_block].count ||
+            bender_v_count(fn->locals) != flow->locals) {
+        benderc_ssa_refuse(c, "control-join");
+        return 0;
+    }
+    return ssa_jump(c);
+}
+
 BENDERC_PRIVATE void benderc_ssa_else(BenderCompiler *c, BenderSsaIf *flow) {
-    if (!ssa_jump(c)) return;
     BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal || !ssa_if_end_arm(c, fn, flow, flow->right)) return;
     flow->left_end = fn->current_block;
     fn->current_block = flow->right;
     for (int32_t i = 0; i < flow->locals; i++) {
@@ -147,7 +161,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_join(BenderCompiler *c, BenderSsaIf *flow, i
     if (fn && !fn->refusal) {
         if (!left || !right) {
             benderc_ssa_refuse(c, "join-value");
-        } else if (ssa_jump(c)) {
+        } else if (ssa_if_end_arm(c, fn, flow, flow->left_end)) {
             int32_t right_end = fn->current_block;
             int32_t join = ssa_block(fn);
             fn->blocks[flow->left_end] = (SsaBlock){{join}, 1};
