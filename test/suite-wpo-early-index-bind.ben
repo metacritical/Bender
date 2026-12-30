@@ -39,7 +39,7 @@
   (capture (parse "(fn [source]\n  (def [[a missing] last-field] source)\n  ~[,a ,missing ,last-field])")))
 (checked (verifier/verify unpack-graph))
 (def [outer-first inner-first inner-second outer-second] (rows unpack-graph :destructure-index))
-(assert (= [0 0 1 1] (map |($ :index) (rows unpack-graph :destructure-index))))
+(assert (deep= @[0 0 1 1] (map |($ :index) (rows unpack-graph :destructure-index))))
 (assert (= [2 3] [(outer-first :line) (outer-first :column)]))
 (assert (= 'source ((operand unpack-graph outer-first 0) :name)))
 (assert (= (outer-first :id) ((operand unpack-graph inner-first 0) :id)
@@ -47,8 +47,8 @@
 (assert (= (outer-first :args) (outer-second :args)))
 (each [leaf extractor] (map tuple (rows unpack-graph :bind) [inner-first inner-second outer-second])
   (assert (= [(extractor :id)] (leaf :args))))
-(assert (= [7 nil 9] (unpack [[7] 9])))
-(assert (= [65 nil 9] (unpack @{0 "A" 1 9})))
+(assert (= (tuple/brackets 7 nil 9) (unpack [[7] 9])))
+(assert (= (tuple/brackets 65 nil 9) (unpack @{0 "A" 1 9})))
 (assert-error "unsupported receiver throws at the first lookup" (unpack 8))
 (def unpack-analysis (checked (inter/analyze unpack-batch)))
 (each effect [:read-heap :throw :suspend :unknown]
@@ -87,7 +87,7 @@
   (assert (= :call ((operand split-graph declaration 0) :op))))
 (assert (= :nil ((operand split-graph missing-decl 0) :type)))
 (def seen @[])
-(assert (= [:first :second nil] (split (fn [x] (array/push seen x) x))))
+(assert (= (tuple/brackets :first :second nil) (split (fn [x] (array/push seen x) x))))
 (assert (deep= @[:first :second] seen))
 
 (def [deferred deferred-graph]
@@ -130,7 +130,10 @@
 (assert (= :wide (wide @{256 :wide})) "wide IN still reads integer dictionary keys")
 (def wide-row (last (rows wide-graph :destructure-index)))
 (assert (= 256 (wide-row :index)))
-(each [edit reason] [[{:index nil} :destructure-index]
+(assert (= :destructure-index
+           ((verifier/verify (assoc-in wide-graph [:values (wide-row :id)]
+                                       (dissoc wide-row :index))) :reason)))
+(each [edit reason] [
                      [{:index 2147483648} :destructure-index]
                      [{:index 1.5} :destructure-index]
                      [{:args []} :operand-count]
@@ -173,7 +176,7 @@
 
 (assert (= [2 3] ((refused '(fn [xs] (def [_first & rest] xs) rest) :destructuring) [1 2 3])))
 (assert (= 7 ((refused '(fn [xs] (def [{:keys [x] :or {x 7}}] xs) x) :destructuring) @[@{}])))
-(assert (= 4 ((refused '(fn [[x]] x) :parameters) [4])))
+(assert (= 4 ((refused '(fn [[x]] x) :binding-initializer) [4])))
 
 # Compile the original benchmark definition in its normal root environment.
 # Inspect eachp's split initializer and the exact saturated optional call.
