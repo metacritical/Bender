@@ -69,16 +69,18 @@
     (when (= :param (row :op)) (++ arity))
     (when (= :capture (row :op)) (++ captures))
     (when (= :call (row :op))
-      (def site (get-in demands [:sites [root (row :id)]]))
+      (def site (get-in demands [:dispatch [root (row :id)]]))
       (def key
         (if site
           (do
+            (need (and (= :guarded-array (site :kind)) (= :array (site :guard))
+                       (= :generic (get-in site [:fallback :kind]))) :array-dispatch)
             (def param (site :parameter))
             (need (number? param) :array-semantic-origin)
             (def index ((rows param) :index))
             (need (get-in demands [:guards [root index]]) :array-semantic-guard)
-            (when (= :put (site :op)) (set writes true))
-            [(site :op) index])
+            (when (= :put (site :intrinsic)) (set writes true))
+            [(site :intrinsic) index])
           (do
             (def callee (rows (first (row :args))))
             (def code (when (and exact (= 2 (length (row :args))) (= :const (callee :op)))

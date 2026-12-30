@@ -4,6 +4,7 @@
 (import ../tools/wpo/early-global-arrays :as arrays)
 (import ../tools/wpo/early-indexed-origins :as indexed)
 (import ../tools/wpo/early-inter-flow :as inter)
+(import ../tools/wpo/early-call-dispatch :as dispatch)
 (start-suite)
 
 (def root [0])
@@ -50,6 +51,17 @@
 (assert (= {[root 7] (loop-sites 7) [root 8] (loop-sites 8)} (loop-plan :sites)))
 (assert (= :array-invoke ((loop-sites 8) :op)))
 (assert (= :get ((loop-sites 7) :op)))
+(eachp [key edge] (loop-plan :dispatch)
+  (def evidence (loop-sites (key 1)))
+  (def call ((loop-body :values) (key 1)))
+  (assert (= :guarded-array (edge :kind)))
+  (assert (= :array (edge :guard)))
+  (assert (= (evidence :op) (edge :intrinsic)))
+  (assert (= (evidence :effects) (edge :effects)))
+  (assert (= (edge :fallback) (dispatch/choose key call nil {} {})))
+  (each change [{:pc 0} {:block 0} {:index 99} {:id 0} {:basis :forged}]
+    (assert-error-value "indexed operation must match its original call" :array-dispatch
+      (dispatch/guarded-array key call (merge evidence change)))))
 
 # Both arms can be guarded, even if the indexed builtin has no unique
 # parameter origin. A mixed literal arm blocks the site on either analysis.
@@ -57,7 +69,7 @@
 (assert (= {[root 0] true [root 1] true} (two-roots :guards)))
 (assert (= :get (get-in two-roots [:sites [root 7] :op])))
 (assert (nil? (get-in two-roots [:sites [root 7] :parameter])))
-(def empty-plan {:ok true :guards {} :values {} :arguments {} :sites {}})
+(def empty-plan {:ok true :guards {} :values {} :arguments {} :sites {} :dispatch {} :results {}})
 (assert (= empty-plan (planned [(edit-row loop-body 11 {:args [0]})]))
         "the false branch condition does not excuse a mixed backedge")
 
@@ -107,6 +119,52 @@
                        ((fn [a] ((fn [b] (length b)) a)) q)))))
 (assert (= {[root 0] true} (nested :guards)))
 (assert (= {[child 0] true [[0 0 0] 0] true} (nested :arguments)))
+
+# Callers can use the very same array after a lexical call that returns
+# it. The callee can still throw, suspend, or mutate its contents.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def through
+  (capture '(fn [a b cb]
+              (def relay (fn [hook v]
+                           (def keep (fn [x] x))
+                           (hook)
+                           (keep v)))
+              (def x (relay cb a))
+              (def y (relay cb b))
+              (put x 0 (y 0))
+              x)))
+(def through-plan (planned through))
+(assert (= through-plan (planned (reverse through))))
+(assert (= {[root 0] true [root 1] true} (through-plan :guards)))
+(assert (= 0 (through-plan :result-arg)))
+(assert (= 3 (length (through-plan :results))))
+(assert (= 2 (length (through-plan :dispatch))))
+(assert (has-value? (get-in (inter/analyze through) [:effects root]) :unknown))
+(eachp [[path id] transfer] (through-plan :results)
+  (def call (get-in (find |(= path ($ :path)) through) [:values id]))
+  (assert (= (call :pc) (transfer :pc)))
+  (assert (= (transfer :position) (if (= path root) 2 1)))
+  (assert (= (transfer :input) ((call :args) (transfer :position)))))
+(each edge (values (through-plan :dispatch))
+  (assert (= :generic (get-in edge [:fallback :kind])))
+  (assert (= (edge :parameter) (case (edge :intrinsic) :put 0 :array-invoke 1))))
+(each form ['(fn [a b test]
+               (def choose (fn [p x y] (if p x y)))
+               ((choose test a b) 0))
+            '(fn [a] (def f (fn [x] x)) (def v (f a)) (v 0) f)
+            '(fn [a hook] (def f (fn [x] (hook x))) ((f a) 0))]
+  (def refused (planned (capture form)))
+  (assert (empty? (refused :guards)))
+  (assert (empty? (refused :dispatch)))
+  (assert (nil? (refused :result-arg))))
+
+(def implicit
+  {:path root :blocks [{:id 0 :succ [1 2]} {:id 1 :succ []} {:id 2 :succ []}]
+   :values [(row 0 0 :param [] {:index 0}) (row 1 0 :const [] {:literal length})
+            (row 2 0 :call [1 0]) (row 3 0 :branch [2]) (row 4 1 :return [0])]})
+(assert (= {[root 0] true} ((planned [implicit]) :guards)))
+(assert (nil? ((planned [implicit]) :result-arg)))
+(assert (nil? ((indexed/analyze implicit) :result-parameter)))
 
 # A literal passed by even one private call blocks that argument. A separate
 # local receiver site can still nominate its own root entry guard.

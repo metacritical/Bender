@@ -33,6 +33,33 @@
                     :proof (if pair :pair-lengths :immutable-lengths)))
     (assoc common :kind :generic :reason :unknown-target)))
 
+# Refine a generic call only for a separately guarded variant. The
+# original boxed call, all its operands and its effects remain available
+# on refusal. AI-authored by OpenAI GPT-6.3 Astra.
+(defn guarded-array [site row claim]
+  (def fallback (choose site row nil {} {}))
+  (def receiver (claim :receiver))
+  (def callee (claim :callee))
+  (def index (claim :index))
+  (def op (claim :op))
+  (def expected
+    (cond
+      (= op :array-invoke) (if (= callee receiver) [receiver index])
+      (= op :length) [callee receiver]
+      (= op :put) [callee receiver index (claim :value)]
+      (= op :get) [callee receiver index]
+      (= op :in) [callee receiver index]))
+  (unless (= :call (row :op)) (error :array-dispatch))
+  (unless (= (site 1) (row :id) (claim :id)) (error :array-dispatch))
+  (unless (= (row :pc) (claim :pc)) (error :array-dispatch))
+  (unless (= (row :block) (claim :block)) (error :array-dispatch))
+  (unless (= expected (fallback :inputs)) (error :array-dispatch))
+  (unless (= (claim :basis) (if (= op :array-invoke) :possible-array-call :image-literal))
+    (error :array-dispatch))
+  (assoc fallback :kind :guarded-array :reason nil :intrinsic op :receiver receiver
+                  :guard :array :proof (claim :basis) :effects (claim :effects)
+                  :parameter (claim :parameter) :fallback fallback))
+
 # Check full plans against fresh input rows. Profile weights have only a
 # basis and never reuse dispatch. Keep module expansion gensym-neutral.
 # AI-authored by OpenAI GPT-6.3 Astra.

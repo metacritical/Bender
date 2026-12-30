@@ -64,7 +64,7 @@
     (= prior incoming) prior
     :unproven))
 
-(defn- receiver-origins [rows uses n spend]
+(defn- receiver-origins [rows uses n spend returns]
   (spend n)
   (def origins (array/new-filled n nil))
   (def forward? (array/new-filled n false))
@@ -77,8 +77,11 @@
       (def id (array/pop pending))
       (def refs (uses id))
       (spend (+ 1 (verifier/indexed-count refs)))
-      (each {:value user} refs
-        (when (forward? user)
+      (each {:value user :index index} refs
+        # A normal result can forward exactly one supplied argument. Never
+        # merge the callee or other arguments into that origin. A phi still
+        # requires every syntactic input. AI-authored by OpenAI GPT-6.3 Astra.
+        (when (and (forward? user) (or (nil? (returns user)) (= index (returns user))))
           (def prior (origins user))
           (def joined (join-origin prior (origins id)))
           (unless (= prior joined) (assign! user joined))))))
@@ -86,6 +89,11 @@
     (def op (field row :op))
     (cond
       (= :param op) (assign! id id)
+      (returns id)
+      (do
+        (unless (and (= op :call) (< 0 (returns id) (length (field row :args))))
+          (error :indexed-origin-result))
+        (put forward? id true))
       (and (forwards op) (not (empty? (field row :args)))) (put forward? id true)
       (assign! id :unproven)))
   (propagate!)
@@ -137,7 +145,7 @@
        :callee callee :receiver callee :parameter parameter :index (args 1)
        :requires-kind :array :effects read-effects})))
 
-(defn- collect-sites [graph spend]
+(defn- collect-sites [graph spend returns]
   (unless (and (dictionary? graph) (nil? (field graph :refusal)))
     (error :indexed-origin-graph))
   (def rows (field graph :values))
@@ -149,14 +157,19 @@
   (spend (+ 1 n (verifier/indexed-count blocks) (verifier/indexed-count path)))
   (def checked (verifier/verify graph))
   (unless (checked :ok) (error (checked :reason)))
-  (def origins (receiver-origins rows (checked :uses) n spend))
+  (def origins (receiver-origins rows (checked :uses) n spend returns))
   (def sites @{})
   # A forwarded result needs one origin across all returns, including
   # untaken arms and loop backedges. AI-authored by OpenAI GPT-6.3 Astra.
   (var result nil)
+  # The verifier permits implicit exits. One uncovered sink prevents any
+  # parameter identity claim. AI-authored by OpenAI GPT-6.3 Astra.
+  (var uncovered 0)
+  (each block blocks (when (empty? (field block :succ)) (++ uncovered)))
   (spend n)
   (eachp [id row] rows
     (when (= :return (field row :op))
+      (-- uncovered)
       (def input (first (field row :args)))
       (set result (join-origin result (if input (origins input) :unproven))))
     (when (= :call (field row :op))
@@ -164,7 +177,14 @@
         (spend 1)
         (put sites id site))))
   {:ok true :path (tuple/slice path 0) :sites (table/to-struct sites)
-   :result-parameter (when (number? result) result)})
+   :result-parameter (when (and (zero? uncovered) (number? result)) result)})
+
+(defn conditional-sites
+  `Internal to the guarded array planner. The caller proves each return
+   mapping from a fresh closed lexical edge and its child's complete CFG.
+   These conditional origins cannot refine the ordinary boxed analysis.`
+  [graph spend returns]
+  (collect-sites graph spend returns))
 
 (defn analyze
   `Verify one semantic SSA graph and report indexed candidates keyed by call
@@ -196,7 +216,7 @@
       (defn spend [units]
         (-= remaining units)
         (when (neg? remaining) (error :indexed-origin-budget)))
-      (def report (collect-sites graph spend))
+      (def report (collect-sites graph spend {}))
       (assoc report :work (- limit remaining)))
     ([reason] {:ok false :reason (if (keyword? reason) reason :indexed-origin-error)})))
 
@@ -209,6 +229,6 @@
   (each graph batch
     (spend 1)
     (unless (graph :refusal)
-      (def report (collect-sites graph spend))
+      (def report (collect-sites graph spend {}))
       (put bodies (report :path) (report :sites))))
   {:ok true :bodies (table/to-struct bodies)})
