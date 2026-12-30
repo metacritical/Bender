@@ -6,13 +6,13 @@ ARGS="--out NEW_DIR". Uses the held-out sizes of the six-mode experiment.
 """
 import argparse
 from collections import Counter
-import itertools
 import json
 import os
 from pathlib import Path
 import platform
 import re
 import shlex
+import shutil
 import statistics
 import subprocess
 import time
@@ -24,7 +24,7 @@ from wpo_spec_layout import AOT_FLAGS, C_FLAGS, GAME, ROOT, sha256
 
 CLI = ROOT / "build/bender"
 WORKLOADS = ("fannkuch", "nbody", "spectralnorm")
-ARMS = ("wpo", "loops", "c")
+ARMS = ("native", "wpo", "loops", "c")
 
 
 def require(ok, reason):
@@ -59,14 +59,20 @@ def evaluate(name, out, env, timings):
             settings = {}
             argv = [*shlex.split(env.get("CC", "cc")), *C_FLAGS, c_source, "-o", out / arm, "-lm"]
         else:
-            settings = build_settings("off")
+            settings = build_settings("native" if arm == "native" else "off")
+            enabled = arm in ("probe", "boxed-probe", "loops", "full-loops")
             settings.update(BENDER_NATIVE_EXECUTORS="1", BENDER_WPO_SITES=str(int(probe)),
-                            BENDER_WPO_NOTES="1", BENDER_WPO_LOCAL_NUMBERS="1",
-                            BENDER_WPO_AOT_LOCAL_NUMBERS="1",
-                            BENDER_WPO_LOOP_NUMBERS=str(int(arm != "wpo")))
+                            BENDER_WPO_NOTES="1", BENDER_WPO_LOCAL_NUMBERS=str(int(enabled)),
+                            BENDER_WPO_AOT_LOCAL_NUMBERS=str(int(enabled)),
+                            BENDER_WPO_LOOP_NUMBERS=str(int(enabled)))
+            if arm in ("full", "full-loops"):
+                settings.update(BENDER_WPO_GLOBAL_ARRAYS="1", BENDER_WPO_UNBOXED_LENGTH_I32="1",
+                                BENDER_WPO_I32_FULL_WRITE="1")
             if boxed:
                 settings["BENDER_NATIVE_LOOP_STRIP"] = "0"
             argv = [CLI, "--aot", source, *AOT_FLAGS, "-o", out / arm]
+            if probe:
+                argv.append("--native-telemetry")
         p, _ = run(argv, **settings)
         log = p.stdout + b"\n" + p.stderr
         (out / f"{arm}.log").write_bytes(log)
@@ -76,6 +82,8 @@ def evaluate(name, out, env, timings):
         if arm == "c":
             return
         code = (out / f"{arm}-native/native.c").read_bytes()
+        require(code.count(b"/* WPO i32 full overwrite */") == int(arm in ("full", "full-loops")),
+                (name, arm, "unexpected full-write selection"))
         spans = re.findall(r"^wpo-machine-span (\d+) (.+) pc=(\d+) resume=(\d+)$",
                            log.decode(errors="replace"), re.M)
         require(code.count(b"/* WPO local binary64 storage */") == len(spans), (name, arm))
@@ -109,27 +117,53 @@ def evaluate(name, out, env, timings):
         return sites
 
     sites = probe("probe", False)
-    if not result["probes"]["probe"]:
+    if not any(c["hits"] for c in result["probes"]["probe"].values()):
         probe("boxed-probe", True)
     if timings:
-        for arm in ARMS:
+        compiled = (*ARMS, "full", "full-loops") if name == "fannkuch" else ARMS
+        for arm in compiled:
             build(arm)
         require(not result["builds"]["wpo"]["spans"], "unexpected baseline span")
         require(result["builds"]["loops"]["spans"] == result["builds"]["probe"]["spans"],
                 "probe and timed span plans differ")
 
+        commands = {arm: [out / arm, large] for arm in compiled}
+        result["unscored"] = {}
+        sbcl, chez = shutil.which("sbcl"), shutil.which("chez") or shutil.which("chezscheme")
+        if sbcl:
+            lisp = GAME / f"sbcl-best/{name}.lisp"
+            fasl = out / "game.fasl"
+            flags = [sbcl, "--noinform", "--no-userinit", "--no-sysinit", "--non-interactive"]
+            run([*flags, "--eval", f"(compile-file {json.dumps(str(lisp))} :output-file {json.dumps(str(fasl))})"])
+            commands["sbcl"] = [*flags, "--load", fasl, "--eval", f"(game-main {large})"]
+            result["sources"][lisp.name] = sha256(lisp.read_bytes())
+        else:
+            result["unscored"]["sbcl"] = "SBCL unavailable"
+        if chez:
+            script = GAME / f"ports/chez/{name}.ss"
+            commands["chez"] = [chez, "--script", script, large]
+            result["sources"][script.name] = sha256(script.read_bytes())
+        else:
+            result["unscored"]["chez"] = "Chez Scheme unavailable"
+        result["launch"] = {arm: list(map(str, command)) for arm, command in commands.items()}
+
         def launch(arm):
-            p, ms = run([out / arm, large])
-            require(p.stdout == oracle[large], (name, arm, large))
+            p, ms = run(commands[arm])
+            require(p.stdout == oracle[large], (name, arm, large, p.stdout, oracle[large]))
             return ms
 
-        result["warm"] = {arm: launch(arm) for arm in ARMS}
+        arms = tuple(commands)
+        result["warm"] = {arm: launch(arm) for arm in arms}
         blocks = []
-        for order in itertools.permutations(ARMS):
+        # A balanced Latin square for even panels. Each arm occupies
+        # every position once and follows every other arm once.
+        offsets = [i // 2 if not i % 2 else -(i + 1) // 2 for i in range(len(arms))]
+        for block in range(len(arms)):
+            order = [arms[(block + offset) % len(arms)] for offset in offsets]
             before = os.getloadavg()[0]
             samples = {arm: launch(arm) for arm in order}
             blocks.append({"ms": samples, "load": [before, os.getloadavg()[0]]})
-        medians = {arm: statistics.median(b["ms"][arm] for b in blocks) for arm in ARMS}
+        medians = {arm: statistics.median(b["ms"][arm] for b in blocks) for arm in arms}
         wins = sum(b["ms"]["loops"] < b["ms"]["wpo"] for b in blocks)
         result.update(blocks=blocks, median_ms=medians, wins=wins)
         print(name, large, medians, "wins", wins, "of", len(blocks), flush=True)
