@@ -10,12 +10,30 @@
   (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
     (eprint "wpo-local-numbers " (d :name) " refused=" reason)))
 
+# Slot assignment can fold a declaration and its reads into a single
+# register. Follow only versioned, same-block lexical copies; phi values
+# and external reads remain distinct. AI-authored by OpenAI GPT-6.3 Astra.
+(defn- origins [rows]
+  (def ids @{})
+  (each {:id id :block block :op op :binding binding :args args} rows
+    (def source (get args 0))
+    (when (and source (has-value? [:bind :read :move] op)
+               (= block ((rows source) :block))
+               (or (not= :read op)
+                   (and binding (= binding ((rows source) :binding))
+                        (has-value? [:bind :move] ((rows source) :op)))))
+      (put ids id (get ids source source))))
+  ids)
+
 (defn- pair [graph d plan]
   (def path (graph :path))
   (def selected (get-in plan [:local-numbers :ops]))
+  (def guarded (get-in plan [:local-numbers :guarded] {}))
   (def operations (filter |(verify/arithmetic ($ :op)) (graph :values)))
-  (unless (some |(selected [path ($ :id)]) operations) (break nil))
+  (unless (some |(or (selected [path ($ :id)]) (guarded [path ($ :id)])) operations) (break nil))
   (def rows ((cfg/build d) :rows))
+  (def forwards (when (true? (plan :loop-numbers)) (origins (graph :values))))
+  (def segments (get-in plan [:local-numbers :segment-ops] selected))
   (def sites @{})
   (var i 0)
   # Optimizations can delete or change arithmetic before the descriptor
@@ -24,15 +42,28 @@
   # match must go through the complete guarded span decoder.
   (eachp [pc row] rows
     (when-let [op (span/binary (row :op))]
-      (def value (get operations i))
-      (unless (and value (= op (value :op))) (error :arithmetic-order))
+      (def original (get operations i))
+      (unless (and original (= op (original :op))) (error :arithmetic-order))
+      (def value (if forwards
+                   (assoc original :args (map |(get forwards $ $) (original :args))) original))
       (++ i)
       (def id (value :id))
-      (when (selected [path id])
-        (unless (and (get-in plan [:numeric-ops [path id]])
-                     (= :number (get-in plan [:storage path id])))
-          (error :local-storage))
-        (put sites pc value))))
+      (cond
+        (selected [path id])
+        (do
+          (unless (and (get-in plan [:numeric-ops [path id]])
+                       (= :number (get-in plan [:storage path id])))
+            (error :local-storage))
+          (put sites pc (if (segments [path id]) original (assoc value :loop-tier :grounded))))
+        (guarded [path id])
+        (do
+          # A dynamic candidate has no static representation guarantee.
+          # The span adapter checks every live input before the first op.
+          # AI-authored by OpenAI GPT-6.3 Astra.
+          (unless (and (plan :loop-numbers) (not (get-in plan [:numeric [path id]]))
+                       (= :boxed (get-in plan [:storage path id])))
+            (error :local-guard))
+          (put sites pc (assoc value :loop-tier :guarded))))))
   (unless (= i (length operations)) (error :arithmetic-count))
   (table/to-struct sites))
 
@@ -88,13 +119,21 @@
 (defn lower [d sites]
   (try
     (do
-      (def spans ((span/planner d true) sites))
+      (def planner (span/planner d true))
       (def result @[])
-      (each block spans
-        (when (connected? block sites)
-          (array/push result
-            (assoc block :local-ids
-              (tuple #@(map |((sites $) :id) (range (block :start) (block :end))))))))
+      # Keep admitted segment boundaries and the existing 16-span limit.
+      # A new guard or mismatched loop cannot suppress an older span.
+      # AI-authored by OpenAI GPT-6.3 Astra.
+      (each tier [nil :grounded :guarded]
+        (when (and (< (length result) 16) (some |(= tier ($ :loop-tier)) (values sites)))
+          (defn accepts? [pc] (and (sites pc) (= tier ((sites pc) :loop-tier))))
+          (each block (planner accepts?)
+            (when (and (< (length result) 16)
+                       (try (connected? block sites) ([why] (note d why) false)))
+              (def members (map sites (range (block :start) (block :end))))
+              (def ids (tuple #@(map |($ :id) members)))
+              (array/push result
+                (assoc block :local-ids ids :guarded-ids (if (= tier :guarded) ids [])))))))
       (when (empty? result) (note d :no-connected-run))
       (tuple #@result))
     ([why] (note d why) [])))

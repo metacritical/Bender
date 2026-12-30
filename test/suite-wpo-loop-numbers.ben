@@ -1,0 +1,165 @@
+# Loop equations are independent of effects on unrelated values. Guarded
+# candidates remain boxed until checked. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/aot-local-numbers :as aot)
+(start-suite)
+
+(def local-switch "BENDER_WPO_LOCAL_NUMBERS")
+(def loop-switch "BENDER_WPO_LOOP_NUMBERS")
+(def prior [(os/getenv local-switch) (os/getenv loop-switch)])
+(defn capture [form]
+  (def env (make-env))
+  (def plain ((compile form env "loop-numbers.ben")))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def shadow ((compile form env "loop-numbers.ben")))
+  (each k [:bytecode-words :sourcemap]
+    (assert (deep= ((disasm plain) k) ((disasm shadow) k))))
+  (def graph (find |(= [0] ($ :path)) sink))
+  (assert (graph :values) (describe graph))
+  [shadow graph])
+
+(def [run graph]
+  (capture '(fn [observer n]
+              (var i 0)
+              (var acc 1)
+              (while (< i n)
+                (observer acc)
+                (set acc (+ (* acc 2) i))
+                (set i (+ i 1)))
+              acc)))
+(def seen @[])
+(defn observe [x] (array/push seen x))
+(assert (= 1 (run observe 0)))
+(assert (= 12 (run observe 3)))
+(assert (deep= @[1 2 5] seen))
+(def batch [graph])
+(def path [0])
+(defn check [plan]
+  (assert (plan :ok) (describe plan))
+  (assert (get-in plan [:local-numbers :ok]) (describe (plan :local-numbers)))
+  (assert (= [:boxed :boxed] (get-in plan [:signatures path :args])))
+  (assert (= :boxed (get-in plan [:signatures path :result])))
+  (assert (get-in plan [:signatures path :opaque?]))
+  plan)
+
+(defer (do (os/setenv local-switch (prior 0)) (os/setenv loop-switch (prior 1)))
+  (os/setenv local-switch "1")
+  (os/setenv loop-switch "0")
+  (def baseline (check (global/solve batch)))
+  (assert (empty? (baseline :numeric-ops)))
+  (os/setenv loop-switch "1")
+  (def selected (check (global/solve batch)))
+  (assert (= 3 (length (selected :numeric-ops))))
+  (assert (empty? (get-in selected [:local-numbers :guarded])))
+  (assert (= (baseline :basis) (selected :basis)))
+  (assert (= (baseline :numeric) (selected :numeric)))
+  (assert (not (global/compatible? baseline batch)))
+  (assert (global/compatible? selected batch))
+  (assert (global/compatible? {:ok true :basis (baseline :basis)} batch))
+  (def phis (filter |(= :phi ($ :op)) (graph :values)))
+  (assert (= 2 (length phis)))
+  (each phi phis
+    (each id [(phi :id) #@(phi :args)]
+      (assert (= :number (get-in selected [:storage path id])))))
+  # The observer consumes a separate lexical read. Materialize at that
+  # read, before the boxed call, without converting on the latch edge.
+  (def observer-call (find |(= :call ($ :op)) (graph :values)))
+  (def observed (last (observer-call :args)))
+  (assert (= :boxed (get-in selected [:storage path observed])))
+  (assert (some |(and (= observed ($ :value)) (= :operand ($ :where)) (= :box-number ($ :op)))
+                (selected :conversions)))
+  (assert (not (some |(= :phi-edge ($ :where)) (selected :conversions))))
+  (assert (= selected (global/solve [(dissoc graph :loops)])))
+  (def open-loop (assoc graph :ignored-rest 2))
+  (def open-plan (check (global/solve [open-loop])))
+  (assert (get-in open-plan [:signatures path :open?]))
+  (assert (not (global/compatible? selected [open-loop])))
+
+  # Presence of an unavailable closure body forces all declarations
+  # to materialize, including the accumulator and induction variable.
+  (def marker (find |(and (= :const ($ :op)) (> ($ :id) ((last phis) :id))) (graph :values)))
+  (def unseen
+    (assoc graph :values
+      (map |(if (= (marker :id) ($ :id))
+              (assoc (dissoc $ :literal) :op :closure :type :function :child-path [0 0]) $)
+           (graph :values))))
+  (def no-captures-proved (check (global/solve [unseen])))
+  (assert (empty? (no-captures-proved :numeric-ops)))
+  (each phi phis (assert (= :boxed (get-in no-captures-proved [:storage path (phi :id)]))))
+
+  # A single unknown input poisons the accumulator and all its users,
+  # leaving the unrelated induction component intact.
+  (def [_ mixed]
+    (capture '(fn [callback n]
+                (var i 0)
+                (var total 0)
+                (while (< i n)
+                  (set total (+ total (* (callback i) 3)))
+                  (++ i))
+                total)))
+  (def dynamic (check (global/solve [mixed])))
+  (assert (= 1 (length (dynamic :numeric-ops))))
+  (def guarded (get-in dynamic [:local-numbers :guarded]))
+  (assert (= 2 (length guarded)))
+  (each node (keys guarded)
+    (assert (nil? (get-in dynamic [:numeric node])))
+    (assert (nil? (get-in dynamic [:numeric-ops node])))
+    (assert (= :boxed (get-in dynamic [:storage path (node 1)]))))
+
+  # Use the smallest budget admitting the baseline. Exhaustion while
+  # expanding it must preserve every successful segment and conversion.
+  (def [_ limited]
+    (capture '(fn [callback n]
+                (var i 0)
+                (while (< i n)
+                  (callback (+ (* 2 3) 4))
+                  (++ i))
+                i)))
+  (os/setenv loop-switch "0")
+  (var low 1)
+  (var high 4096)
+  (while (< low high)
+    (def mid (math/floor (/ (+ low high) 2)))
+    (if (get-in (global/solve [limited] {:work-limit mid}) [:local-numbers :ok])
+      (set high mid)
+      (set low (inc mid))))
+  (def options {:work-limit high})
+  (def prior-plan (check (global/solve [limited] options)))
+  (assert (not (empty? (prior-plan :numeric-ops))))
+  (os/setenv loop-switch "1")
+  (def refused (check (global/solve [limited] options)))
+  (assert (= :global-storage-budget (refused :loop-numbers)))
+  (assert (= prior-plan (dissoc refused :loop-numbers)))
+
+  (os/setenv loop-switch "true")
+  (assert (= baseline (global/solve batch)))
+  (assert (not (global/compatible? selected batch)))
+  (os/setenv loop-switch "1")
+  (os/setenv local-switch "0")
+  (def disabled (global/solve batch))
+  (assert (empty? (disabled :numeric-ops)))
+  (assert (not (disabled :loop-numbers)))
+  (assert (global/compatible? disabled batch)))
+
+# Sixteen earlier dynamic pairs must not consume the budget for an
+# existing static span. The guard next to it must remain independent.
+(def code @[])
+(def sites @{})
+(for i 0 17
+  (def pc (length code))
+  (def tier (if (< i 16) :guarded))
+  (put sites pc {:block 0 :id pc :args [100 101] :loop-tier tier})
+  (put sites (inc pc) {:block 0 :id (inc pc) :args [pc 101] :loop-tier tier})
+  (array/push code '(mul 2 0 1) '(add 2 2 1))
+  (when (< i 15) (array/push code '(movn 3 2))))
+(def final-start (- (length code) 2))
+(array/push code '(ret 2))
+(def spans (aot/lower (disasm (asm {:arity 2 :bytecode code})) (table/to-struct sites)))
+(assert (= 16 (length spans)))
+(def retained (find |(= final-start ($ :start)) spans))
+(assert retained)
+(assert (= (+ 2 final-start) (retained :end)))
+(assert (empty? (retained :guarded-ids)))
+(end-suite)
