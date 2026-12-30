@@ -1477,6 +1477,38 @@ exact and 11.538 ms for entry. Keep this policy experimental.
 [First 64 samples](../bench/results/wpo-i32-entry-fda3dbe4e.csv) ·
 [Repeat 64 samples](../bench/results/wpo-i32-entry-a29dcf921.csv)
 
+### Forwarding signed writer arguments
+
+At `30c672d8a`, forwarding ran on every signed commit in the separate
+probes. **Keep it off by default.** The AI-run macOS ARM64 comparison
+found no consistent gain over entry alone. Each row shows whole-process
+medians across eight rotating blocks; wins compare forwarding with entry
+in the same block.
+
+| Workload | WPO ms | Exact ms | Entry ms | Forward ms | C ms | Forward wins |
+|---|---:|---:|---:|---:|---:|---:|
+| Fannkuch 7 | 12.165 | — | 11.701 | 13.577 | 4.171 | 1/8 |
+| Fannkuch 10 | 649.243 | — | 408.040 | 409.787 | 177.322 | 5/8 |
+| Fill and sum | 66.296 | 33.738 | 30.941 | 33.054 | — | 3/8 |
+| Fill and update in place | 51.332 | 36.977 | 36.608 | 35.616 | — | 5/8 |
+
+`BENDER_WPO_I32_FORWARD=1` adds a guarded path before `PUSH2` and keeps
+the original call for fallback. Fannkuch probes recorded 5,040 and
+3,628,791 forwarded calls. The linked caller grew from 3,577 to 3,676
+ARM64 instructions and from 155 to 161 direct calls. The writer stayed
+at 181 instructions and three direct calls. The size-10 median rose
+0.43% despite five paired wins. One-minute load ranged from 5.74 to 6.59.
+
+The two independent controls each made 300,000 calls per launch. Every
+scalar result and destination cell matched both the VM and a Python
+reference. The forwarding probes counted 300,000 forwards apiece.
+Forwarding slowed fill and sum by 6.83% and sped up the in-place case
+by 2.71%. One-minute load was 7.17 throughout. These controls have no
+C comparison and do not contribute to the application score.
+
+[Fannkuch samples](../bench/results/wpo-i32-forward-30c672d8a.csv) ·
+[Independent control samples](../bench/results/wpo-writer-controls-30c672d8a.csv)
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**

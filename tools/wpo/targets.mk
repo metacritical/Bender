@@ -829,6 +829,7 @@ bench-wpo-array-length: test-wpo-unboxed-length test-wpo-array-length-report
 .PHONY: test-wpo-length-write test-wpo-array-write-report bench-wpo-array-write
 test-wpo-array-write-report:
 	$(PYTHON) -B bench/test_wpo_array_write.py
+	$(PYTHON) -B bench/test_wpo_writer_controls.py
 
 test-parallel-group: test-wpo-array-length-report test-wpo-array-write-report
 
