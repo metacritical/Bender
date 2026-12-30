@@ -3,6 +3,7 @@
 #define BENDER_COMPILE_SSA_INTERNAL_H
 
 enum {
+    SSA_NO_NORMAL_EXIT = -2, /* Distinct from a pending break at -1. */
     SSA_MAX_FUNCTIONS = 1024,
     SSA_MAX_FUNCTION_VALUES = 1024,
     SSA_MAX_FUNCTION_HANDLES = SSA_MAX_FUNCTION_VALUES + 1, /* One uncharged self placeholder. */

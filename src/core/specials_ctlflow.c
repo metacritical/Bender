@@ -139,15 +139,16 @@ BENDERC_PRIVATE BenderSlot benderc_while_ctlcond(BenderFopts opts, int32_t argn,
 
     /* Check for constant condition */
     if (r != BENDERC_CJ_DYN) {
-        if (c->ssa_sink) benderc_ssa_refuse(c, "special-form");
         /* Loop never executes */
         if (r == BENDERC_CJ_FALSE) {
+            if (c->ssa_sink) benderc_ssa_refuse(c, "special-form");
             benderc_condjump_free(&j);
             benderc_popscope(c);
             return benderc_cslot(bender_wrap_nil());
         }
         /* Infinite loop */
         infinite = 1;
+        if (c->ssa_sink) benderc_ssa_while_forever(opts, &ssa, argv[0]);
     } else if (c->ssa_sink) {
         benderc_ssa_cond_target(c, j.thru, 1);
         int32_t exit = benderc_ssa_cond_target(c, j.away, 0);
@@ -235,6 +236,6 @@ BENDERC_PRIVATE BenderSlot benderc_while_ctlcond(BenderFopts opts, int32_t argn,
     benderc_popscope(c);
 
     BenderSlot result = benderc_cslot(bender_wrap_nil());
-    if (c->ssa_sink) result.ssa_value = benderc_ssa_constant(c, result.constant, NULL);
+    if (c->ssa_sink && !infinite) result.ssa_value = benderc_ssa_constant(c, result.constant, NULL);
     return result;
 }

@@ -321,8 +321,10 @@ BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, Ben
                          * operations can dispatch, mutate, suspend or throw. */
                         if (!ssa_value) {
                             if (tag == BENDER_FUN_PUT || tag == BENDER_FUN_GET ||
-                                    tag == BENDER_FUN_IN || tag == BENDER_FUN_NEXT)
-                                ssa_value = benderc_ssa_indexed_call(c, fun, slots);
+                                    tag == BENDER_FUN_IN || tag == BENDER_FUN_NEXT ||
+                                    tag == BENDER_FUN_YIELD || tag == BENDER_FUN_RESUME ||
+                                    tag == BENDER_FUN_CANCEL)
+                                ssa_value = benderc_ssa_boot_call(c, fun, slots);
                             else
                                 ssa_value = benderc_ssa_register_varop_call(c, fun, slots);
                         }

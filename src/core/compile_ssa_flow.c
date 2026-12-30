@@ -255,6 +255,22 @@ static void ssa_while_body(BenderCompiler *c, BenderSsaWhile *flow, int32_t exit
     c->scope->ssa_while = flow;
 }
 
+/* A tail loop with a literal true test starts its body in the header.
+ * There is no failed-test edge. Keep computed tests and breaks out of
+ * this shape until their distinct exit semantics are modeled.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+BENDERC_PRIVATE void benderc_ssa_while_forever(BenderFopts opts, BenderSsaWhile *flow, Bender test) {
+    BenderCompiler *c = opts.compiler;
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal) return;
+    if (!(opts.flags & BENDER_FOPTS_TAIL) || !bender_checktype(test, BENDER_BOOLEAN) ||
+            !bender_truthy(test)) {
+        benderc_ssa_refuse(c, "special-form");
+        return;
+    }
+    if (ssa_while_versions(c, flow, fn->current_block)) ssa_while_body(c, flow, SSA_NO_NORMAL_EXIT);
+}
+
 BENDERC_PRIVATE void benderc_ssa_while_test(BenderCompiler *c, BenderSsaWhile *flow,
                                            int32_t value, uint8_t false_jump) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
@@ -273,7 +289,7 @@ BENDERC_PRIVATE void benderc_ssa_break(BenderCompiler *c, const BenderScope *tar
     if (!fn || fn->refusal) return;
     BenderSsaWhile *flow = target->ssa_while;
     if (!flow || target->ssa_function != c->scope->ssa_function ||
-            bender_v_count(fn->locals) < flow->locals) {
+            bender_v_count(fn->locals) < flow->locals || fn->loops[flow->index].exit < 0) {
         benderc_ssa_refuse(c, "special-form");
         return;
     }
