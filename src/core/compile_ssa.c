@@ -141,17 +141,10 @@ BENDERC_PRIVATE int32_t benderc_ssa_constant(BenderCompiler *c, Bender x, const 
         case BENDER_SYMBOL: type = SSA_SYMBOL; break;
         case BENDER_FUNCTION: type = SSA_FUNCTION; break;
         case BENDER_TUPLE: type = SSA_TUPLE; break;
-        case BENDER_CFUNCTION:
-            /* A nested condition operand can still call core `not` at a
-             * VM poll point. Preserve its identity as an opaque callee
-             * using the existing :any type and :call, not a pure opcode.
-             * AI-authored by OpenAI GPT-6.2 Sol Fast. */
-            if (!bender_native_is_not_cfun(bender_unwrap_cfunction(x))) {
-                benderc_ssa_refuse(c, "constant-kind");
-                return 0;
-            }
-            type = SSA_ANY;
-            break;
+        /* C function pointers are immediate values. Keep the exact boxed
+         * identity in the live graph, with no lexical target or signature.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        case BENDER_CFUNCTION: type = SSA_ANY; break;
         default: benderc_ssa_refuse(c, "constant-kind"); return 0;
     }
     return benderc_ssa_emit(c, (SsaValue){.op = SSA_CONST, .type = type, .literal = x, .name = name});
@@ -416,14 +409,11 @@ static int32_t ssa_record_call(BenderCompiler *c, BenderSlot callee, const Bende
 
 BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
     if (callee.flags & BENDER_SLOT_CONSTANT) {
-        /* Keep a nested core `not` at its actual call and poll site.
-         * Other C functions have no positional signature here.
-         * AI-authored by OpenAI GPT-6.3 Astra. */
-        if (bender_checktype(callee.constant, BENDER_CFUNCTION)) {
-            if (bender_v_count(args) != 1 ||
-                    !bender_native_is_not_cfun(bender_unwrap_cfunction(callee.constant))) return 0;
+        /* Ordinary C calls pass these positional operands directly to the
+         * callee. Arity checks and effects belong to that opaque call.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        if (bender_checktype(callee.constant, BENDER_CFUNCTION))
             return ssa_record_call(c, callee, args);
-        }
         if (!bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
         BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
         if (def->min_arity != def->max_arity ||
