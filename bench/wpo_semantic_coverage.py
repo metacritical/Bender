@@ -124,6 +124,7 @@ def census(cli, directory, source, env, analysis_only):
     for unit in [report["entry"], *report["imports"]]:
         check_arithmetic(unit)
         check_dispatch(unit)
+        check_array_entries(unit)
     report["source-sha256"] = digest(source.read_bytes())
     if analysis_only:
         report["machine-emission"] = {"status": "skipped"}
@@ -198,6 +199,43 @@ def check_dispatch(unit):
         raise ValueError(f"inconsistent dispatch coverage: {unit['source']}")
 
 
+def check_array_entries(unit):
+    """Keep conditional per-body array decisions separate from ordinary call counts."""
+    storage = unit["analysis"]["storage"]
+    calls = {(tuple(s["path"]), s["id"]): s for s in storage.get("dispatch", [])}
+    arity = {"array-invoke": 2, "get": 3, "in": 3, "put": 4, "length": 2}
+    for body in unit["definitions"]:
+        if body["capture"] != "verified":
+            continue
+        entry = body["array-entry"]
+        if entry["status"] == "refused" and entry.get("reason"):
+            continue
+        path = tuple(body["path"])
+        guards = entry["guards"]
+        if (entry["status"] != "ok" or guards != sorted(set(guards))
+                or any(type(i) is not int or not 0 <= i < body["ops"].get("param", 0) for i in guards)):
+            raise ValueError(f"invalid array guards: {path}")
+        seen = set()
+        for site in entry["candidates"]:
+            op, inputs = site["intrinsic"], site["inputs"]
+            fallback = site["fallback"]
+            key = path, site["id"]
+            if (not guards or key in seen or site["kind"] != "guarded-array" or site["guard"] != "array"
+                    or len(inputs) != arity.get(op) or site["receiver"] != inputs[int(op != "array-invoke")]
+                    or fallback["kind"] != "generic" or fallback["reason"] != "unknown-target"
+                    or any(site[k] != fallback[k] for k in ("inputs", "pc", "block"))
+                    or not {"throw", "suspend", "unknown"}.issubset(site["effects"])
+                    or (storage["status"] == "ok" and
+                        (key not in calls or any(calls[key].get(k) != v for k, v in fallback.items())))):
+                raise ValueError(f"inconsistent guarded array dispatch: {key}")
+            seen.add(key)
+        slot = entry["slot-plan"]
+        if "reason" not in slot and (
+                not seen or slot["width"] not in ("i32", "binary64") or slot["sites"] != len(seen)
+                or [i for i, kind in enumerate(slot["guards"]) if kind == "array"] != guards):
+            raise ValueError(f"inconsistent array slot plan: {path}")
+
+
 def check_control(report, analysis_only, refused=False):
     entry = report["entry"]
     captures = entry["capture"]
@@ -230,6 +268,7 @@ def print_case(name, report):
     indexed = analysis["indexed-origins"]
     machine = report["machine-emission"]
     sites = [s for body in storage.get("arithmetic", []) for s in body["sites"]]
+    arrays = [d["array-entry"] for d in entry["definitions"] if d["capture"] == "verified"]
     print(name, "verified", capture.get("verified", 0), "SSA rows", entry["verified-ssa-rows"],
           "compiler refused", capture.get("compiler-refused", 0),
           "verifier refused", capture.get("verifier-refused", 0),
@@ -244,6 +283,8 @@ def print_case(name, report):
           if storage["status"] == "ok" else storage["status"],
           "local numbers", storage.get("local-numbers", {}).get("rows", 0),
           "indexed origins", indexed.get("sites-by-op", indexed["status"]),
+          "guarded array candidates", sum(len(a.get("candidates", [])) for a in arrays),
+          "array slot plans", sum("width" in a.get("slot-plan", {}) for a in arrays),
           "machine C frames", len(machine["frames"]) if "frames" in machine else machine["status"],
           "local C spans", len(machine["local-spans"]) if "local-spans" in machine else machine["status"],
           "import units", len(report["imports"]),

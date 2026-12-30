@@ -11,6 +11,8 @@
 (import ../tools/doc-search :as json)
 (import ../tools/wpo/early-verify :as verify)
 (import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-global-arrays :as arrays)
+(import ../tools/wpo/shared-array-storage :as shared)
 
 (defn tally [items]
   (def counts @{})
@@ -26,6 +28,22 @@
     (result :ok) (assoc (summarize result) :status :ok)
     {:status :refused :reason (result :reason)}))
 
+# Probe each entry independently, the way shared-array-storage receives
+# it. A possible guard, an accepted slot plan and execution are separate
+# observations. AI-authored by OpenAI GPT-6.3 Astra.
+(defn array-entry [graph d]
+  (def path (graph :path))
+  (def plan (arrays/plan [graph] path))
+  (outcome plan
+    (fn [report]
+      (def decisions @[])
+      (each row (graph :values)
+        (def id (row :id))
+        (when-let [edge (get-in report [:dispatch [path id]])]
+          (array/push decisions (assoc edge :id id))))
+      {:guards (sort (map |($ 1) (keys (report :guards))))
+       :candidates decisions :slot-plan (shared/explain graph d true)})))
+
 (defn definition [id info]
   (def base {:id id :name (info :name)})
   (def graph (info :semantic-ssa))
@@ -38,7 +56,8 @@
     (break (assoc at :capture :verifier-refused :reason (checked :reason))))
   (def rows (graph :values))
   (assoc at :capture :verified :ssa-rows (length rows) :loops (length (get graph :loops []))
-            :ops (tally (map |($ :op) rows))))
+            :ops (tally (map |($ :op) rows))
+            :array-entry (array-entry graph (info :d))))
 
 (defn semantic-summary [solution verified]
   (def fact-types @[])
