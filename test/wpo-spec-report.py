@@ -124,7 +124,7 @@ class ArrayInductionReportTest(unittest.TestCase):
         for size, folder, count in ((1000, "", 40), (5000000, "perf", 200000)):
             self.data["checks"][str(size)] = digest(game / "expected" / folder / f"nbody.{size}.out")
             log = work / f"reuse-{size}.log"
-            log.write_text(f"array-reuse: reused={count}\n")
+            log.write_bytes(f"array-reuse: reused={count}\n".encode())
             self.data["probe_logs"][str(size)] = digest(log)
 
         def write():
@@ -145,6 +145,14 @@ class ArrayInductionReportTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 write()
             path.write_bytes(old)
+        log = work / "reuse-1000.log"
+        original = log.read_bytes()
+        log.write_bytes(original.replace(b"\n", b"\r\n"))
+        self.data["probe_logs"]["1000"] = digest(log)
+        with self.assertRaisesRegex(ValueError, "unverified reuse at N=1000"):
+            write()
+        log.write_bytes(original)
+        self.data["probe_logs"]["1000"] = digest(log)
         write()
         rows = (self.root / "rows.csv").read_text().splitlines()
         self.assertEqual(33, len(rows))
