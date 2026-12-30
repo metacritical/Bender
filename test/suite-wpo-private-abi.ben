@@ -107,6 +107,9 @@
 (refuse :region-open lexical (assoc-in selected [:signatures child :opaque?] true))
 (refuse :region-call-site lexical (assoc-in selected [:targets [root call-id]] [9]))
 (refuse :region-call-site lexical (assoc-in selected [:targets [root phi-id]] child))
+(each [field stale] [[:kind :generic] [:target [1]] [:pc -1] [:inputs []] [:block -1]]
+  (refuse :region-call-site lexical (assoc-in selected [:dispatch [root call-id] field] stale)))
+(refuse :region-call-site lexical (dissoc selected :dispatch))
 (refuse :region-call-abi
         (assoc-in lexical [0 :values call-id :args] (tuple/slice (call-row :args) 0 2)) selected)
 (refuse :region-call-abi lexical (assoc-in selected [:storage root (first (call-row :args))] :number))
@@ -132,6 +135,11 @@
 (def length-projection (private-abi/project lengths root length-selected))
 (def length-site (first (keys (get-in length-selected [:basis :immutable-lengths]))))
 (def length-id (last length-site))
+(def builtin (get-in length-selected [:dispatch length-site]))
+(assert (= [:builtin :length :immutable-lengths nil]
+           [(builtin :kind) (builtin :intrinsic) (builtin :proof) (builtin :target)]))
+(refuse :region-call-site lengths (assoc-in length-selected [:dispatch length-site :kind] :private))
+(refuse :region-call-partition lengths (assoc-in length-selected [:targets length-site] child))
 (def length-members (length-projection :members))
 (def length-call (op-row lengths root :call))
 (def length-claims [[root (length-call :id) (length-call :pc) child]])

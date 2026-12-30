@@ -117,6 +117,8 @@
 (def costs {:box-cost 2 :unbox-cost 3 :weights weights})
 (def weighted (checked (calls/plan-with-lengths batch root guards claims costs)))
 (def priced (weighted :selection))
+(assert (= (selection :dispatch) (priced :dispatch))
+        "repricing conversions cannot change call identity or dispatch")
 (assert (= priced (global/solve-guarded-region batch root guards costs)))
 (assert (= (receipt :lengths) (weighted :lengths)))
 (assert (= [:boxed :boxed] (get-in priced [:signatures child :args])))
