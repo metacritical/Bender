@@ -42,7 +42,7 @@
 static BenderSlot benderc_maker(BenderFopts opts, BenderSlot *slots, int op) {
     BenderCompiler *c = opts.compiler;
     BenderSlot retslot;
-    int capture_pair = c->ssa_sink && op == JOP_MAKE_TUPLE && bender_v_count(slots) == 2;
+    int capture_tuple = c->ssa_sink && op == JOP_MAKE_TUPLE;
     int capture_array = c->ssa_sink && op == JOP_MAKE_ARRAY;
     int32_t ssa_value = 0;
 
@@ -77,10 +77,15 @@ static BenderSlot benderc_maker(BenderFopts opts, BenderSlot *slots, int op) {
         retslot = benderc_cslot(bender_wrap_tuple(bender_tuple_end(tup)));
         benderc_pin(c, retslot.constant);
         benderc_freeslots(c, slots);
-        /* The VM reuses the folded constant; there is no fresh allocation. */
-        if (capture_pair) ssa_value = benderc_ssa_constant(c, retslot.constant, NULL);
+        /* The VM reuses the folded constant. Classify the whole tuple so
+         * nested opaque payloads stay in bytecode instead of entering SSA.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        if (capture_tuple) ssa_value = benderc_ssa_constant(c, retslot.constant, NULL);
     } else {
-        if (capture_pair) ssa_value = benderc_ssa_pair(c, slots);
+        if (capture_tuple) {
+            if (bender_v_count(slots) == 2) ssa_value = benderc_ssa_pair(c, slots);
+            else benderc_ssa_refuse(c, "constructor");
+        }
         if (capture_array) ssa_value = benderc_ssa_array(c, slots);
         benderc_pushslots(c, slots);
         benderc_freeslots(c, slots);
@@ -88,7 +93,7 @@ static BenderSlot benderc_maker(BenderFopts opts, BenderSlot *slots, int op) {
         benderc_emit_s(c, op, retslot, 1);
     }
 
-    if (capture_pair || capture_array) retslot.ssa_value = ssa_value;
+    if (capture_tuple || capture_array) retslot.ssa_value = ssa_value;
     return retslot;
 }
 
@@ -386,7 +391,7 @@ BenderSlot benderc_value(BenderFopts opts, Bender x) {
                     benderc_pin(c, ret.constant);
                     if (c->ssa_sink) ret.ssa_value = benderc_ssa_constant(c, ret.constant, NULL);
                 } else if (bender_tuple_flag(tup) & BENDER_TUPLE_FLAG_BRACKETCTOR) { /* [] tuples are not function call */
-                    if (c->ssa_sink && bender_tuple_length(tup) != 2)
+                    if (c->ssa_sink && bender_tuple_length(tup) == 1)
                         benderc_ssa_refuse(c, "constructor");
                     ret = benderc_tuple(opts, x);
                 } else {
