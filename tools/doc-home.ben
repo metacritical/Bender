@@ -114,7 +114,7 @@
             "<p class=\"eyebrow\">" (if core? "Documentation" "API documentation") "</p>"
             "<h1>" (if core? "Bender<span>.</span>" (md/escape (site :title))) "</h1>"
             (when core?
-              (string "<blockquote class=\"philosophy\">“Lisp readability. Rust-class performance. Lean-inspired verification. Garbage-collected memory safety.”"
+              (string "<blockquote class=\"philosophy\">“Lisp readability. Rust-class performance. Spec-driven correctness. Garbage-collected memory safety.”"
                       "<footer>— "
                       (if (guide? site "design-principles")
                         "<a href=\"g-design-principles.html\">Bender’s design philosophy</a>"

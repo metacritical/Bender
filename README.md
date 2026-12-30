@@ -1,6 +1,6 @@
 # Bender
 
-> “Lisp readability. Rust-class performance. Lean-inspired verification. Garbage-collected memory safety.”
+> “Lisp readability. Rust-class performance. Spec-driven correctness. Garbage-collected memory safety.”
 >
 > — [Bender’s design philosophy](docs/design-principles.md)
 

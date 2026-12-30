@@ -6,7 +6,14 @@ it is the reference for what we build and why. Update it when a decision changes
 
 ## 1. Vision and positioning
 
-> “Lisp readability. Rust-class performance. Lean-inspired verification. Garbage-collected memory safety.”
+> “Lisp readability. Rust-class performance. Spec-driven correctness. Garbage-collected memory safety.”
+
+On 2026-12-30 the author chose to prioritize executable specifications
+and testing so developers can validate behaviour without writing proofs.
+Use [Spec contracts and replay](clj-spec.md#function-contracts-and-replay)
+to record expectations and preserve failing inputs across compiler modes.
+Passing tests provide evidence for the cases exercised. Removing a safety
+check still requires sound compiler analysis or a runtime guard.
 
 These goals guide Bender’s design. The [benchmarks](benchmarks.md) report
 performance on specific workloads, and the [architecture guide](architecture.md)
