@@ -198,6 +198,7 @@ WPO_TOOLS+=tools/wpo/aot-machine-span.ben tools/wpo/aot-machine-regions.ben
 WPO_TOOLS+=tools/wpo/aot-local-numbers.ben
 WPO_TOOLS+=tools/wpo/aot-region-cost.ben
 WPO_TOOLS+=tools/wpo/aot-machine-strips.ben tools/wpo/aot-machine-helper.ben
+WPO_TOOLS+=tools/wpo/slot-induction-bounds.ben
 WPO_TOOLS+=tools/wpo/aot-machine-arm64.ben tools/wpo/aot-machine-recovery.ben tools/wpo/aot-machine-recovery-values.ben
 WPO_TOOLS+=tools/wpo/early-machine-entry.ben tools/wpo/early-machine-c.ben tools/wpo/early-machine-c-check.ben
 WPO_TOOLS+=tools/wpo/early-machine-nan.ben tools/wpo/early-machine-copies.ben
@@ -829,6 +830,7 @@ test-wpo-length-write: test-wpo-array-barrier
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-slot-storage-write.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-slot-storage-i32.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-full-write.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-induction-bounds.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-length-write-emit.ben
 	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-length-write.py
 	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-write-i32.py

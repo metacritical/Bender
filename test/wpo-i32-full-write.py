@@ -54,20 +54,24 @@ CASES = {
     "signed-bounds": 1,
     "suffix": 1,
     "immediate": 1,
+    "reverse": 1,
+    "empty-range": 1,
+    "upper-oob": 0,
 }
 
 
-def evidence(generated, enabled, shared):
+def evidence(generated, enabled, shared, bounds):
     native = (generated / "native.c").read_bytes()
     names = {name: ident for ident, name in
              (line.split(" ", 1) for line in
               (generated / "native-executors.txt").read_text().splitlines())}
-    expected = (1 + shared) if enabled else 0
+    expected = (2 + shared) if enabled else 0
     markers = native.count(MARKER)
     if markers != expected:
         raise RuntimeError(f"{generated.name}: expected {expected} {MARKER.decode()} markers, "
                            f"found {markers}")
     calls = {"full-write-caller": "copy-and-adjust", "suffix-write-caller": "copy-suffix-and-adjust"}
+    calls["reverse-caller"] = "reverse-prefix"
     if shared:
         calls[DIRECT_CALLER] = DIRECT_LEAF
     for caller, leaf in calls.items():
@@ -85,6 +89,13 @@ def evidence(generated, enabled, shared):
         _, start, helper = native.partition(b"static int " + symbol + b"(")
         helper, end, _ = helper.partition(b"\n}")
         full = enabled and caller != "suffix-write-caller"
+        expected_guards = (1 + (leaf == "reverse-prefix")) if bounds and full else 0
+        if helper.count(b"/* WPO i32 induction bounds */") != expected_guards:
+            raise RuntimeError(f"{generated.name}/{leaf}: expected {expected_guards} induction guards")
+        if expected_guards == 2:
+            inner = helper.rsplit(b"/* WPO i32 induction bounds */", 1)[1]
+            if inner.count(b"original->count)) return 0;") != 1 or b"__builtin_" in inner:
+                raise RuntimeError(f"{generated.name}/{leaf}: redundant bounds or overflow check")
         if not start or not end or helper.count(MARKER) != full or helper.count(DIRTY) != (not full):
             raise RuntimeError(f"{generated.name}/{leaf}: expected "
                                f"{'full overwrite' if full else 'dirty-mask staging'}")
@@ -139,13 +150,14 @@ def qualify(work):
 
     archive = build / "libbender.a"
 
-    def generate(label, *, enabled, shared):
+    def generate(label, *, enabled, shared, bounds=False):
         image = work / label
         generated = work / f"{label}-native"
         run(cli, "--aot", FIXTURE, "--native", "--no-auto-pgo", "--no-jit", "-c", "-o", image,
             **SIGNED_FLAGS, BENDER_WPO_I32_FULL_WRITE=str(int(enabled)),
+            BENDER_WPO_I32_BOUNDS=str(int(bounds)),
             BENDER_WPO_PGO=str(int(shared)), BENDER_WPO_GLOBAL_ARRAYS=str(int(shared)))
-        names = evidence(generated, enabled, shared)
+        names = evidence(generated, enabled, shared, bounds)
         run(*cc, *cflags, "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1",
             "-DBENDER_WPO_UNBOXED_PROBE", image.with_suffix(".c"), generated / "native.c",
             archive, *libs, "-o", image)
@@ -169,14 +181,16 @@ def qualify(work):
             committed += sum(map(int, got))
         print(f"{label}: {len(CASES)} cases matched VM; i32 commits={committed}", flush=True)
 
-    def direct(generated, names):
+    def direct(generated, names, reverse=False):
         image = work / "direct"
-        caller = f"nx_{names[DIRECT_CALLER]}_code"
-        leaf = f"nx_{names[DIRECT_LEAF]}_code"
+        parent, child = ("reverse-caller", "reverse-prefix") if reverse else (DIRECT_CALLER, DIRECT_LEAF)
+        caller = f"nx_{names[parent]}_code"
+        leaf = f"nx_{names[child]}_code"
         run(*cc, *cflags, "-std=c99", "-UNDEBUG", "-I", generated, "-I", source / "core",
+            *(["-DWPO_TEST_INDUCTION"] if reverse else []),
             "-DWPO_TEST_FULL_WRITE", f"-DCHECKED_CALLER_CODE={caller}", f"-DCHECKED_LEAF_CODE={leaf}",
             ROOT / "test/c/wpo-write-i32.c", archive, *libs, "-o", image)
-        result = run(image, f"(do\n{FIXTURE.read_text()}\n[{DIRECT_CALLER} {DIRECT_LEAF}])")
+        result = run(image, f"(do\n{FIXTURE.read_text()}\n[{parent} {child}])")
         print(result.stdout.decode(), end="", flush=True)
 
     for shared in (False, True):
@@ -188,6 +202,12 @@ def qualify(work):
         check(on, f"{prefix}forced-deopt", shared=shared, forced=True)
         if shared:
             direct(generated, names)
+        bounded, generated, names = generate(f"{prefix}bounds", enabled=True, shared=shared, bounds=True)
+        check(bounded, f"{prefix}bounds", shared=shared)
+        check(bounded, f"{prefix}bounds-forced", shared=shared, forced=True)
+        if shared:
+            direct(generated, names)
+            direct(generated, names, reverse=True)
 
 
 if __name__ == "__main__":

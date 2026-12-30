@@ -183,7 +183,11 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
 
     /* See the rejected call before replay can hide a leaked store, FP flag,
      * consumed poll, or corrupted argument or destination. */
-#ifdef WPO_TEST_FULL_WRITE
+#if defined(WPO_TEST_INDUCTION)
+    /* This refusal is after staging the fill but before reserving polls.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    assert(!final_poll_calls);
+#elif defined(WPO_TEST_FULL_WRITE)
     assert(final_poll_calls == !reference);
     if (!reference) {
         assert(final_poll_ticks == CALL_POLLS);
@@ -215,8 +219,12 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
     frame->pc = pc;
     caller->native_code = leaf->native_code = NULL;
     Bender out;
+#ifdef WPO_TEST_INDUCTION
+    assert(bender_continue(fiber, bender_wrap_nil(), &out) == BENDER_SIGNAL_ERROR);
+#else
     assert(bender_continue(fiber, bender_wrap_nil(), &out) == BENDER_SIGNAL_OK);
     assert(bender_u64(out) == bender_u64(expected_result));
+#endif
     const int flags = fetestexcept(FE_ALL_EXCEPT);
     assert(fegetround() == FE_TONEAREST);
     assert(output->data == data && output->capacity == capacity);
@@ -251,7 +259,10 @@ int main(int argc, char **argv) {
     BenderFunction *leaf = register_function(f[1], &CHECKED_LEAF_CODE);
 
     const Case cases[] = {
-#ifdef WPO_TEST_FULL_WRITE
+#if defined(WPO_TEST_INDUCTION)
+        {.name = "staged endpoint equals count, VM raises after the fill",
+         .input = {2, -11}, .final = {2, -11}, .budget = 32},
+#elif defined(WPO_TEST_FULL_WRITE)
         {.name = "shared full overwrite commits the post-loop PUTI",
          .input = {4, -11}, .final = {4, 1}, .budget = CALL_POLLS + 1, .debit = CALL_POLLS},
         {.name = "shared full overwrite is one poll short after staging PUTI",
@@ -298,7 +309,9 @@ int main(int argc, char **argv) {
     }
 
     bender_deinit();
-#ifdef WPO_TEST_FULL_WRITE
+#if defined(WPO_TEST_INDUCTION)
+    puts("direct: induction refusal preserved CALL state; VM replay filled then raised");
+#elif defined(WPO_TEST_FULL_WRITE)
     puts("direct: shared PUTI commit and final-poll refusal matched VM before and after replay");
 #else
     puts("direct: checked writes and VM replay preserve arrays, PC, arguments, polls and FP status");

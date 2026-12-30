@@ -1,0 +1,39 @@
+# Entry checks require a single entrance, the tested versions, and
+# monotone backedges. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-unboxed-full-write :as full)
+(import ../tools/wpo/slot-storage-i32 :as signed)
+(import ../tools/wpo/slot-induction-bounds :as bounds)
+(start-suite)
+
+(def code '[(len 2 0) (ldi 3 0) (lt 4 3 2) (jmpno 4 5)
+            (call1 5 1 3) (put 0 3 5) (addim 3 3 1) (jmp -5)
+            (ldi 3 0) (calli 6 0 0) (lt 4 3 6) (jmpno 4 8)
+            (call1 5 0 3) (call1 7 0 6) (put 0 3 7) (put 0 6 5)
+            (addim 3 3 1) (subim 6 6 1) (jmp -8) (ret 3)])
+(defn analyze [words]
+  (def p (signed/plan-write (disasm (asm {:arity 2 :bytecode words}))))
+  (assert p (string/format "%q" words))
+  (def proof (full/prove p))
+  (assert proof)
+  (assert (empty? ((bounds/select p proof) :entries)))
+  (assert (empty? ((bounds/select p nil) :entries)))
+  (bounds/select (assoc p :loop true) proof))
+(defn edited [pc ins]
+  (def words (array/slice code))
+  (put words pc ins)
+  (analyze words))
+(def both (analyze code))
+(assert (= {5 true 12 true 13 true 14 true 15 true} (both :bounded)))
+(assert (= {6 "+" 16 "+" 17 "-"} (both :steps)))
+(assert (true? (get-in both [:entries [9 10] :inclusive])))
+(assert (false? (get-in both [:entries [1 2] :inclusive])))
+(assert (= both (edited 10 '(gt 4 6 3))))
+(assert (= {5 true 12 true 14 true 15 true}
+           ((edited 13 '(call1 7 1 6)) :bounded)))
+(each [pc ins] '[[10 (gt 4 3 6)] [11 (jmpif 4 8)] [16 (addim 3 3 2)]
+                 [16 (addim 3 6 1)] [17 (subim 6 6 -1)] [17 (subim 6 3 1)]]
+  (def rejected (edited pc ins))
+  (assert (= {6 "+"} (rejected :steps)))
+  (assert (= {5 true} (rejected :bounded))))
+(end-suite)
