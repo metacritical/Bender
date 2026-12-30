@@ -46,6 +46,133 @@ Track these separately for each change:
 | 6. Lower through shared machine IR | Carry widths, control flow, safepoints, exact recovery PCs and root maps through portable C and the direct backends. Extend linear scan to managed calls, ABI clobbers, spill slots, parallel copies and scratch reloads. Leave host register choice to C compilers. | Compare linked ARM64 and native x86-64 continuing paths with C, SBCL and Chez. Test randomized frame and FP equivalence, interrupt/resume and forced GC. Keep translated x86 results separate. |
 | 7. Qualify and publish | Use measured cost and fresh profile data for selection. Exercise VM+JIT, VM+JIT+PGO, Native+WPO and combined Native+PGO+WPO+JIT. Recheck libraries and installed tools. | Score feedback and JIT only with same-process execution evidence where required. Run clean minimal, JIT, native, golden and ordinary suites; rerun the panel and review regressions. Integrate through `wpo/integration`, local `master`, then public `master` and verify documentation deployment. |
 
+## Architecture and dependencies
+
+The target is **one typed SSA architecture for bytecode, portable C AOT
+and the JIT**, without an LLVM dependency. Direct ARM64 and SysV x86-64
+emitters share machine IR. The seven steps above order experiments.
+The following dependencies govern the compiler itself:
+
+1. Capture semantic operations before slot assignment. Preserve source
+   coordinates and binding identities. Separately decode and verify the
+   authoritative executable CFG, slot SSA, stack heights and poll PCs.
+2. Solve types, ranges, nullability, shapes, dispatch targets, aliases,
+   escapes and effects together across recursive components. Revisit
+   callers when results change. Bound the number of variants per calling
+   context, widen on budget exhaustion and retain a generic entry.
+3. Index facts by compilation unit, function path and SSA version. Record
+   provenance, assumptions, invalidators, selected representation,
+   lifetime, recovery location and any materialization recipe. A Spinel-style
+   representation query answers how a value lives; a separate call plan
+   chooses direct, guarded multi-target or generic dispatch. Backends
+   consume the same decisions and may reject unsupported ones.
+4. Price conversions at loop joins, calls, captures and returns together.
+   Recompute affected facts after inlining or scalar replacement. Verify
+   every conversion, parallel copy, identity guard and side exit against
+   the original executable. Before an effect, replay can start at its PC.
+   After a committed effect, resume at the next unexecuted operation.
+5. Lower from that verified plan into all three backends. Use shadow
+   analysis and VM differentials before replacing an existing fast path.
+   Cache dependency and policy fingerprints separately from observations.
+
+### Required capabilities and completion tests
+
+The [capability ledger](wpo-stage1-coverage.md) owns the ratings. The
+six implemented rows below are continuing regression obligations.
+The other 19 require broader implementation. Each test below is also
+subject to the execution and timing gates above.
+
+| SBCL-inspired capability | Status | Steps | Required evidence |
+|---|---|---|---|
+| Type inference | Partial | 2–3 | Infer arguments, captured values, loop-carried types and results across a recursive component. Unknown inputs widen safely. |
+| Flow-sensitive refinement | Partial | 2–4 | Verify both arms, zero trips and backedges. Invalidate range, shape and identity facts on every relevant write or callback. |
+| Unboxed arithmetic | Partial | 1–4 | Keep numeric, signed integer, bitwise and predicate computations raw through a real hot loop. Check overflow, signed zero, rounding and FP flags. |
+| Specialized arrays | Implemented | 1–4 | Retain typed vector behavior. For ordinary arrays prove element kind, backing, bounds, aliases and publication separately. |
+| Representation selection | Partial | 2–4 | Inspect per-edge conversions and costs through mixed joins, nullable values, container elements and closure cells. |
+| Native calling conventions | Partial | 3, 6 | Inspect raw arguments, multiple eligible result kinds, tail calls, ABI preservation and exact boxed re-entry. |
+| Inlining | Partial | 4 | Verify CFG and origin remapping across branches, loops, nested calls and exceptions. Enforce size and recursion budgets. |
+| Stack allocation | Partial | 5–6 | Verify nonescaping stack objects at safepoints, including scanned references, stack limits, suspension and safe materialization. |
+| Escape analysis | Partial | 3–5 | Propagate alias and lifetime summaries through callers, closures and recursion; unknown consumers retain managed identity. |
+| Register allocation | Partial | 6 | Use Poletto–Sarkar linear scan with CFG liveness, precolored ABI registers, farthest-end spilling, aligned slots, scratch reloads and rewritten operands. Test high pressure across calls. |
+| Generational GC | Implemented | 1–7 | Verify every new store and root map with eager collection, separate runtime barrier policies, old-to-young writes and forced recovery. |
+| Direct machine-code generation | Partial | 6 | Execute linked and JIT regions on both target architectures. Check managed calls, safepoints, origins and instruction selection in disassembly. |
+| Optimization diagnostics | Implemented | 1–7 | Keep notes opt-in. Identify uncertain operands, generic dispatch, boxing, missing guards, unsupported native instructions and source locations. |
+
+| Progressive typed SSA capability | Status | Steps | Required evidence |
+|---|---|---|---|
+| Control-flow graphs | Implemented | 1–6 | Preserve exact successors, predecessors, reachability and original PCs through rewrites. Reject malformed edges. |
+| SSA construction | Implemented | 1–4 | Preserve supported versions, conditional writes, ordered operands, simultaneous phis and loop latches. Report every refusal. |
+| Interprocedural analysis | Implemented | 2–5 | Maintain conservative call and effect summaries. Distinguish known identity from a safe specialized signature. |
+| Escape analysis | Partial | 3–5 | Track allocation identity and containment per SSA version through phis, stores, returns and unknown calls. |
+| Unboxed numeric specialization | Partial | 1–4 | Prove or guard live inputs and preserve selected widths to loop exits and callers. Check actual raw operations in production code. |
+| Scalar replacement | Partial | 5 | Replace eligible tuples, array cells and record fields across joins and loops. Reconstruct shared objects once on each required exit. |
+| Direct-call specialization | Partial | 3–4 | Compare known, polymorphic and unknown targets. Recheck target identity, arity, environment and invalidation epoch. |
+| Recursive specialization | Partial | 3, 6 | Specialize self and mutual recursion by bounded context. Verify frame reuse, non-tail continuations, stack exhaustion, polls and fallback. |
+| General representation-specific SSA | Open | 2–4, 6 | Make representations and conversion edges explicit for every supported value, including tagged values, raw scalars, references and virtual aggregates. Reject incomplete plans. |
+| Universal typed SSA lowering | Open | 4–6 | Run the same verified plan through bytecode, portable C and JIT. Match VM state at each forced exit, including roots, slots, inline frames and effects. |
+| Whole-program representation selection | Open | 2–4, 7 | Solve across call graphs, recursion, closures, modules and library boundaries. Verify dependency invalidation and retain the exported ABI. |
+| General allocation elimination | Open | 5–6 | Remove allocations only with lifetime and observability proofs. Test identity, exceptions, weak references, finalizers, GC debt and reification. |
+
+### Cross-cutting work and the performance assessment
+
+These obligations supplement the 25 ratings. They follow
+[the accepted SSA recommendation](wpo-progressive-typed-ssa.md),
+[the Spec work](wpo-spec-progress.md) and sections 7–10 of the
+[historical assessment](wpo-performance-report.md).
+
+- **Executable specifications and AI-generated programs (steps 2–3).**
+  Start with contracts, reproducible fixtures and counterexamples. Then
+  infer checks and guards, select storage and lower it, and only then
+  use lifetime optimization and feedback. Label evidence as tested,
+  bounded, sampled, violated or unknown. Record guarded and independently
+  proved facts separately. Preserve function identity and never execute
+  arbitrary contracts or macros to establish a compiler proof.
+- **Specialization and incremental builds (steps 3–7).** Use bounded
+  Stalin-style context specialization, Chez-style direct calls and
+  Nelua-style explicit layouts where Bender can validate them. Include
+  body, import, toolchain, representation policy and ABI dependencies in
+  incremental checks. Reject stale profiles. Measure compile time, peak
+  memory and code size as well as runtime.
+- **Libraries (steps 3, 6–7).** Support no-`main` objects, static archives
+  and shared libraries with explicit exports. Qualify private WPO and
+  exported bodies under dynamic loading, GC and callbacks. Test headers,
+  manifests and symbol visibility on macOS, Linux and Windows. Keep
+  unsupported targets visible.
+- **Performance work beyond scalar loops (steps 3–6).** Cover raw recursion
+  on Fibonacci/Tak/Takr, exact integer and bitwise lowering, typed records
+  and specialized hash tables, allocation in binary trees and JSON, safe
+  stackless coroutine specialization, vectorization and data layout,
+  numerical library calls and startup. For matrices separate allocation,
+  conversion, dispatch and library time. For fibers verify suspension,
+  cancellation, stack observability and scheduler semantics.
+- **Diagnostics and profiles (all steps).** Report analyzed and specialized
+  functions, direct and indirect calls, native coverage, residual boxing,
+  bounds checks, helper calls, allocations removed and remaining, fallback
+  reasons, GC time and linked code size. Extend feedback with distributions,
+  lifetimes, representation outcomes and safepoints. Identify missing data
+  explicitly. No estimate may masquerade as an execution counter.
+- **Qualification (step 7).** Compare Native WPO off/on, C, SBCL and Chez
+  with the same inputs and documented timing boundaries. Keep Rust, Julia,
+  Go, Zig and LuaJIT in daily coverage; retain Natalie and ClojureNative as
+  ordinary participants. Use deep runs for exhaustive coverage. Preserve
+  unscored cells and reasons. Report pairwise and common-subset results.
+  Retain separate VM, VM+JIT, VM+JIT+PGO, Native+WPO, trained Native+WPO
+  and combined trained Native+WPO+JIT controls.
+- **Publication (step 7).** Update README, architecture, benchmark tables
+  and the public benchmark page from qualified artifacts. Verify the
+  deployed revision and CSVs. Keep documentation CI independent of
+  release gates. Track infrastructure, release engineering and deferred
+  phases 17–22 separately.
+
+| Matched group | First elapsed target vs C | Long-term target vs C |
+|---|---:|---:|
+| Warm numerical (8) | 1.10× | 1.00× |
+| Extended (11) | 1.75× | 1.15× |
+| Game (9) | 1.50× | 1.10× |
+| Startup and parallel (5) | 1.50× | 1.15× |
+| Matched Stalin ports (2) | 3.00× | 1.25× |
+| All matched (35) | 1.50× | 1.10× |
+
 ## Operating rules
 
 - Optimize program structure, never a workload name, fixed input or source
