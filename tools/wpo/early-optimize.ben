@@ -15,13 +15,22 @@
 
 (defn optimize
   `Optimize a fresh capture. Supply a complete input identity for automatic
-  incremental count lookup. Site IDs in the ranking refer to the input.`
+   incremental count lookup. Batches with opaque constants use static
+   ranking. Site IDs in the ranking refer to the input.`
   [batch capacity &opt key]
   (try
     (do
       (def initial (checked (inference/analyze batch)))
       (def sites (inline/candidates batch initial))
-      (def ranking (budget/select sites capacity key (budget/load-counts key sites)))
+      # Source and dependency bytes cannot identify an external value.
+      # AI-authored by OpenAI GPT-6.2 Sol Fast.
+      (def profile-key
+        (when (and key
+                   (not (some (fn [graph]
+                                (some |(= :opaque-const ($ :op)) (get graph :values [])))
+                              batch)))
+          key))
+      (def ranking (budget/select sites capacity profile-key (budget/load-counts profile-key sites)))
       (def expanded (checked (inline/rewrite batch initial (ranking :selected))))
       (def middle (checked (inference/analyze (expanded :batch))))
       (def folded (checked (fold/rewrite (expanded :batch) middle)))

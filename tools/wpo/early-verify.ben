@@ -21,7 +21,7 @@
 # [minimum maximum] SSA operand counts. Calls put the callee first; reads may
 # refer to a local definition or record an external read with no local operand.
 (def- arities
-  {:param [0 0] :const [0 0] :capture [0 0]
+  {:param [0 0] :const [0 0] :opaque-const [0 0] :capture [0 0]
    :pair [2 2] :pair-get [1 1] :array [0 max-array-elements]
    :phi [1 max-blocks] :branch [1 1] :jump [0 0] :return [0 1]
    :bind [1 1] :read [0 1] :call [1 max-references]
@@ -289,6 +289,8 @@
   (when (and (not (terminator-successors op)) (= kind :bottom))
     (error :semantic-type))
   (cond
+    (= op :opaque-const)
+    (require! (and (= kind :any) (nil? (field value :literal))) :opaque-constant)
     (= op :const)
     (do
       (def literal (field value :literal))
@@ -399,6 +401,7 @@
   The signature accepts additional arguments that have no SSA values.
   Leaf types are input facts, checked against :literal when present on :const.
   A :symbol constant requires a symbol literal; :name does not supply it.
+  An :opaque-const has type :any, no operands and no literal payload.
   Derived types may widen to :any. Only control markers may use :bottom
   in this all-reachable format. PCs are anchors, with final mapping left to
   the caller. Malformed or oversized graphs return {:ok false :reason keyword}.`
