@@ -38,6 +38,7 @@ REGIONS_F64 = "result-regions-f64"
 REGION_F64_SCHEMA = "array-write-fannkuch-result-regions-f64-v1"
 REGION_ARMS = {REGIONS: "i32", REGIONS_F64: "regions"}
 FULL_WRITE = "full-write"
+LOAD_PANELS = (*REGION_ARMS, FULL_WRITE)
 FULL_WRITE_SCHEMA = "array-write-fannkuch-full-write-v1"
 FULL_WRITE_MARKER = b"/* WPO i32 full overwrite */"
 FULL_WRITE_SWITCH = "BENDER_WPO_I32_FULL_WRITE"
@@ -404,7 +405,9 @@ def verify_report(directory, report, i32=False, shared=False):
     if shared == FULL_WRITE:
         keys += ("full_write_sites",)
     if shared in REGION_ARMS:
-        keys += ("result_entries", "result_recoveries", "loads")
+        keys += ("result_entries", "result_recoveries")
+    if shared in LOAD_PANELS:
+        keys += ("loads",)
         loads = report.get("loads")
         require(isinstance(loads, list) and len(loads) == 8 and
                 all(isinstance(load, list) and len(load) == 2 and
@@ -572,10 +575,10 @@ def measure(out, i32=False, shared=False):
     probes = [launch(n, arm) for n, arm in probe_order(i32, shared)]
     blocks, loads = [], []
     for block, order in enumerate(measured_orders(i32, shared), 1):
-        if shared in REGION_ARMS:
+        if shared in LOAD_PANELS:
             before = os.getloadavg()[0]
         blocks.append([launch(n, arm, block) for n, arm in order])
-        if shared in REGION_ARMS:
+        if shared in LOAD_PANELS:
             loads.append([before, os.getloadavg()[0]])
     require(transfer.toolchain_hashes() == toolchain and git_revision() == revision
             and all(sha256(path.read_bytes()) == digest for path, digest in CANONICAL.values()),
@@ -585,7 +588,7 @@ def measure(out, i32=False, shared=False):
                   root=str(root), out=str(recorded_out), cc=cc, objdump=objdump, settings=settings, builds=plan,
                   toolchain=toolchain, files=files, **sites, probes=probes, blocks=blocks,
                   **summarize(probes, blocks, i32, shared))
-    if shared in REGION_ARMS:
+    if shared in LOAD_PANELS:
         report["loads"] = loads
     verify_report(out, report, i32, shared)
     (out / "results.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -619,7 +622,7 @@ def export_csv(report, destination):
         if shared:
             columns += ("shared_sites",)
         if shared == FULL_WRITE:
-            columns += ("full_write_sites",)
+            columns += ("full_write_sites", "load_before_1m", "load_after_1m")
         if shared in REGION_ARMS:
             columns += ("result_entries", "result_recoveries", "load_before_1m", "load_after_1m")
         writer.writerow(columns)
@@ -641,7 +644,7 @@ def export_csv(report, destination):
                 if shared:
                     row += (report["shared_sites"].get(arm, 0),)
                 if shared == FULL_WRITE:
-                    row += (report["full_write_sites"].get(arm, 0),)
+                    row += (report["full_write_sites"].get(arm, 0), *report["loads"][block - 1])
                 if shared in REGION_ARMS:
                     row += (report["result_entries"].get(probe_arm, {}).get(n),
                             report["result_recoveries"].get(probe_arm, {}).get(n), *report["loads"][block - 1])
@@ -688,7 +691,9 @@ def main(argv=None):
     keys = ("probe_hits", *I32_SUMMARY, "median_ms", "wins") if tracks_i32(args.i32, args.shared) else (
         "probe_hits", "median_ms", "wins")
     if args.shared in REGION_ARMS:
-        keys += ("result_entries", "result_recoveries", "loads")
+        keys += ("result_entries", "result_recoveries")
+    if args.shared in LOAD_PANELS:
+        keys += ("loads",)
     print(json.dumps({key: report[key] for key in keys}, indent=2))
 
 

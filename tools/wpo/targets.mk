@@ -826,6 +826,7 @@ test-wpo-length-write: test-wpo-array-barrier
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-length-write-emit.ben
 	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-length-write.py
 	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-write-i32.py
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-i32-full-write.py
 
 bench-wpo-array-write: test-wpo-length-write test-wpo-array-write-report
 	$(PYTHON) -B bench/wpo_array_write.py $(ARGS)

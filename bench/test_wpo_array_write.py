@@ -543,6 +543,7 @@ class EvidenceTest(unittest.TestCase):
             hits = str(math.factorial(n) - int(n == 10))
             self.assertEqual(row["probe_i32_commits"], dict(zip(labels, ("0", hits, hits, "")))[arm])
             self.assertEqual(row["full_write_sites"], "1" if arm == labels[2] else "0")
+            self.assertEqual((row["load_before_1m"], row["load_after_1m"]), ("1", "1"))
             self.assertEqual(row["full_write_wins_vs_signed"], "0" if arm == labels[2] else "")
             self.assertNotIn("result_entries", row)
 
