@@ -153,18 +153,21 @@ def qualify(work):
 
     archive = build / "libbender.a"
 
-    def generate(label, *, enabled, shared, bounds=False, exact=False):
+    def generate(label, *, enabled, shared, bounds=False, exact=False, entry=False):
         image = work / label
         generated = work / f"{label}-native"
         run(cli, "--aot", FIXTURE, "--native", "--no-auto-pgo", "--no-jit", "-c", "-o", image,
             **SIGNED_FLAGS, BENDER_WPO_I32_FULL_WRITE=str(int(enabled)),
             BENDER_WPO_I32_BOUNDS=str(int(bounds)),
-            BENDER_WPO_I32_EXACT=str(int(exact)),
+             BENDER_WPO_I32_EXACT=str(int(exact)),
+             BENDER_WPO_I32_ENTRY=str(int(entry)),
             BENDER_WPO_PGO=str(int(shared)), BENDER_WPO_GLOBAL_ARRAYS=str(int(shared)))
         names = evidence(generated, enabled, shared, bounds, exact)
         native = (generated / "native.c").read_bytes()
         if native.count(b"/* WPO exact i32 FP status */") != (native.count(CHECKED) if exact else 0):
             raise RuntimeError(f"{label}: wrong FP rollback policy")
+        if native.count(b"bender_native_array_write_ok(f,") != (native.count(CHECKED) if entry else 0):
+            raise RuntimeError(f"{label}: wrong entry policy")
         run(*cc, *cflags, "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1",
             "-DBENDER_WPO_UNBOXED_PROBE", image.with_suffix(".c"), generated / "native.c",
             archive, *libs, "-o", image)
@@ -219,6 +222,12 @@ def qualify(work):
                                                bounds=True, exact=True)
             check(exact, "shared-exact", shared=True)
             check(exact, "shared-exact-forced", shared=True, forced=True)
+            direct(generated, names)
+            direct(generated, names, reverse=True)
+            entry, generated, names = generate("shared-entry", enabled=True, shared=True,
+                                               bounds=True, exact=True, entry=True)
+            check(entry, "shared-entry", shared=True)
+            check(entry, "shared-entry-forced", shared=True, forced=True)
             direct(generated, names)
             direct(generated, names, reverse=True)
 

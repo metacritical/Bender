@@ -53,6 +53,7 @@ typedef struct {
     int replay_flags;
     int downward;
     int gc_due;
+    int near_limit;
     ArrayRelation relation;
 } Case;
 
@@ -168,12 +169,34 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
     use_thread_stack(fiber);
     assert(!bender_vm.fiber);
     bender_vm.fiber = fiber;
-    if (test->gc_due)
+    if (test->gc_due || test->near_limit)
         bender_vm.next_collection = bender_vm.gc_interval +
-                                    bender_vm.gc_major_live_blocks * BENDER_FULL_SCALE;
+                                    bender_vm.gc_major_live_blocks * BENDER_FULL_SCALE - test->near_limit;
     const size_t pressure = bender_vm.next_collection;
     assert(!!bender_native_gc_due() == test->gc_due);
-    assert(!!bender_native_branch_room(fiber) == !test->gc_due);
+    assert(!!bender_native_branch_room(fiber) == !(test->gc_due || test->near_limit));
+#ifdef WPO_TEST_ENTRY
+    /* A nonallocating writer still requires a live ordinary frame and an
+     * exact, observable-call-free descriptor. AI-authored by OpenAI GPT-6.3 Astra. */
+    if (test->near_limit && !reference) {
+        uintptr_t sp = (uintptr_t)&pressure;
+        Bender callee = slots[target];
+        assert(!bender_native_array_write_ok(fiber, callee, leaf_code, ARG_COUNT, 0));
+        assert(!bender_native_array_write_ok(fiber, callee, caller_code, ARG_COUNT, sp));
+        assert(!bender_native_array_write_ok(fiber, callee, leaf_code, ARG_COUNT - 1, sp));
+        assert(!bender_native_array_write_ok(fiber, output_value, leaf_code, ARG_COUNT, sp));
+        bender_vm.native_stepping = 1;
+        assert(!bender_native_array_write_ok(fiber, callee, leaf_code, ARG_COUNT, sp));
+        bender_vm.native_stepping = 0;
+        fiber->flags |= BENDER_FIBER_BREAKPOINT;
+        assert(!bender_native_array_write_ok(fiber, callee, leaf_code, ARG_COUNT, sp));
+        fiber->flags &= ~BENDER_FIBER_BREAKPOINT;
+        leaf_fun->gc.flags |= BENDER_FUNCFLAG_TRACE;
+        assert(!bender_native_array_write_ok(fiber, callee, leaf_code, ARG_COUNT, sp));
+        leaf_fun->gc.flags &= ~BENDER_FUNCFLAG_TRACE;
+        assert(bender_native_array_write_ok(fiber, callee, leaf_code, ARG_COUNT, sp));
+    }
+#endif
     const int32_t quantum = bender_vm.quantum, remaining = bender_vm.quantum_remaining;
     bender_vm.quantum = 1;
     bender_vm.quantum_remaining = test->budget;
@@ -281,6 +304,13 @@ int main(int argc, char **argv) {
         {.name = "due collection refuses before speculative writes",
          .input = {4, -11}, .final = {4, 1}, .budget = CALL_POLLS + 1, .gc_due = 1},
 #else
+#ifdef WPO_TEST_ENTRY
+        {.name = "no allocation headroom needed one byte below the major threshold",
+         .input = {1, 4}, .final = {2, 3}, .delta = 1, .near_limit = 1,
+         .budget = CALL_POLLS + 1, .debit = CALL_POLLS},
+        {.name = "due collection retains CALL ownership",
+         .input = {1, 4}, .final = {2, 3}, .delta = 1, .gc_due = 1, .budget = CALL_POLLS + 1},
+#endif
         {.name = "accepted with a post-write read through an array phi",
          .input = {1, 4}, .final = {2, 3}, .delta = 1,
          .budget = CALL_POLLS + 1, .debit = CALL_POLLS},

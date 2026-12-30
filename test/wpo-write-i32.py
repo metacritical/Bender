@@ -176,14 +176,21 @@ def qualify(work):
         check(image, label, mode)
 
     for label, settings in (("checked", enabled_settings),
-                            ("exact", {**enabled_settings, "BENDER_WPO_I32_EXACT": "1"})):
+                            ("exact", {**enabled_settings, "BENDER_WPO_I32_EXACT": "1"}),
+                            ("entry", {**enabled_settings, "BENDER_WPO_I32_ENTRY": "1"}),
+                            ("both", {**enabled_settings, "BENDER_WPO_I32_ENTRY": "1",
+                                      "BENDER_WPO_I32_EXACT": "1"})):
         image, generated, names = generate(label, settings, "i32")
+        gated = "BENDER_WPO_I32_ENTRY" in settings
+        if (generated / "native.c").read_bytes().count(b"bender_native_array_write_ok(f,") != int(gated):
+            raise RuntimeError(f"{label}: wrong signed entry policy")
         check(image, label, "i32")
         check(image, label + "-forced-deopt", None, BENDER_NATIVE_FORCE_DEOPT="1")
 
         direct = work / "direct"
         symbols = [f"-D{tag}_CODE=nx_{names[name]}_code" for name, tag in DIRECT.items()]
         run(*cc, *cflags, "-std=c99", "-UNDEBUG", "-I", generated, "-I", source / "core",
+            *(["-DWPO_TEST_ENTRY"] if gated else []),
             *symbols, ROOT / "test/c/wpo-write-i32.c", archive, *libs, "-o", direct)
         result = run(direct, f"(do\n{FIXTURE.read_text()}\n)")
         print(result.stdout.decode(), end="")
