@@ -186,6 +186,11 @@
         (buffer/push-string b "BenderNativeHelperGate nxhg_ = {{0, 0, 0}, 0};\n(void) nxhg_;\n"))))
   (string b))
 
+(defn table-declarations [out sensitive split]
+  (def hit (if (if sensitive true split) nil (dyn :native-table-hit)))
+  (if hit ((hit :declare) out))
+  hit)
+
 (defn emit-call-site [out d k a c inline-sites field-pcs cont-pcs fused &opt table-hit]
   # AI-authored (bytecode increment 3): in generation-3 definitions the
   # fused sites check the fiber's push capacity only on the paths that push

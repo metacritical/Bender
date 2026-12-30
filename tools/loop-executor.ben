@@ -365,13 +365,11 @@ static inline int nx_checkint(Bender x) {
   # nil, :signed or :unsigned. The boxed main region lowers its own shifts.
   (def shift-use (if main nil (shift-lower/census shifts (d :bytecode))))
   (if shift-use (out shift-lower/helpers))
-  (def table-hit (if (if store-gc-sensitive true split) nil (dyn :native-table-hit)))
-  (if table-hit ((table-hit :declare) out))
+  (def table-hit (call-ladder/table-declarations out store-gc-sensitive split))
   (if (exact-divide/uses? (d :bytecode) arithmetic) (out exact-divide/prelude))
   # nx_int_rem: the executor's and its loop strips' exact `%` fast path.
   (if (exact-divide/uses-rem? (d :bytecode)) (out exact-divide/int-rem))
-  (tvec-lower/declarations out)
-  (record-lower/declarations out)
+  (tvec-lower/declarations out) (record-lower/declarations out)
   (when numeric-loop? (out "#include <float.h>"))
   (if tuple-read? (out "#if !defined(BENDER_NATIVE_TUPLE_READ) || BENDER_NATIVE_TUPLE_READ\n#include <float.h>\n#include <math.h>\n#endif"))
   (if tuple-dot? (out "#if !defined(BENDER_NATIVE_TUPLE_DOT) || BENDER_NATIVE_TUPLE_DOT\n#include <float.h>\n#include <math.h>\n#endif"))

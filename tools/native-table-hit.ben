@@ -112,6 +112,8 @@
   (def {:argc argc :table t :key k :return result :arithmetic arith :rep rep} info)
   (def {:lhs lhs :rhs rhs :op op} arith)
   (out "#if defined(NX_POLL_CACHED_) && defined(BENDER_NANBOX_64) && defined(__GNUC__) && (defined(__aarch64__) || defined(__x86_64__)) && !defined(_MSC_VER)")
+  # The generated unit and runtime archive can have independent hooks.
+  (out "#if !defined(BENDER_NATIVE_RETIRE_CENSUS) && !defined(BENDER_NATIVE_COMMIT_PROBE) && !defined(BENDER_NATIVE_RETIRE_HOOK)")
   (out "  if (nxargc_ == " (string argc) ") { /* WPO table hit region */")
   (out "    const Bender *nxargs_ = f->data + f->stackstart;")
   (out "    Bender nxtable_ = nxargs_[" (string t) "], nxkey_ = nxargs_[" (string k) "], nxold_;")
@@ -135,7 +137,7 @@
   (out "      s[" (string dst) "] = " (if (= :arg (result 0)) "nxtable_" "nxnew_") ";")
   (out "      f->stacktop = f->stackstart;")
   (out "#ifdef BENDER_WPO_TABLE_HIT_PROBE\n      ++" prefix (string pc) ";\n#endif")
-  (out "      goto L" (string (inc pc)) ";\n    }\n  }\n#endif"))
+  (out "      goto L" (string (inc pc)) ";\n    }\n  }\n#endif\n#endif"))
 
 (defn prepare [id d calls defs reps light]
   (def sites @{})

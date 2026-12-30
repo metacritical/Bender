@@ -1,8 +1,19 @@
 # Check number-first updates on fresh equal keys and through guarded fallback.
 # AI-authored by OpenAI GPT-6.2 Sol Fast.
 
-(def add-first (fn [t k] (put t k (+ 3 (get t k 0)))))
-(def subtract-first (fn [t k] (put t k (- 30 (get t k 0)))))
+(defn add-first [t k] (put t k (+ 3 (get t k 0))))
+(defn subtract-first [t k] (put t k (- 30 (get t k 0))))
+
+# Route all controls through the same two emitted CALL sites. The outer
+# test driver owns a callback closure and cannot itself enter a native
+# loop executor. AI-authored by OpenAI GPT-6.3 Astra.
+(defn update-key [t k subtract]
+  (var result nil)
+  (var i 0)
+  (while (< i 1)
+    (set result (if subtract (subtract-first t k) (add-first t k)))
+    (++ i))
+  result)
 
 (defn varying-key [i]
   # Alternate between new slices equal to the two stored strings.
@@ -14,7 +25,7 @@
     (do
       (def t @{"one" 10 "two" 22})
       (for i 0 32
-        (assert (= t (add-first t (varying-key i)))))
+        (assert (= t (update-key t (varying-key i) false))))
       (assert (= 58 (get t "one")))
       (assert (= 70 (get t "two")))
       (assert (= 2 (length t))))
@@ -23,7 +34,7 @@
     (do
       (def t @{"one" 10 "two" 22})
       (for i 0 17
-        (assert (= t (subtract-first t (varying-key i)))))
+        (assert (= t (update-key t (varying-key i) true))))
       (assert (= 20 (get t "one")))
       (assert (= 22 (get t "two")))
       (assert (= 2 (length t))))
@@ -31,8 +42,8 @@
     "miss"
     (do
       (def t @{})
-      (add-first t (varying-key 0))
-      (subtract-first t (varying-key 1))
+      (update-key t (varying-key 0) false)
+      (update-key t (varying-key 1) true)
       (assert (= 3 (get t "one")))
       (assert (= 30 (get t "two")))
       (assert (= 2 (length t))))
@@ -41,8 +52,8 @@
     (do
       (def parent @{"one" 10})
       (def t (table/setproto @{"two" 22} parent))
-      (add-first t (varying-key 0))
-      (subtract-first t (varying-key 1))
+      (update-key t (varying-key 0) false)
+      (update-key t (varying-key 1) true)
       (assert (= 13 (get t "one")))
       (assert (= 8 (get t "two")))
       (assert (= 2 (length t)))
@@ -55,8 +66,8 @@
       (def values (table/weak-values 4))
       (put keys k 10)
       (put values k 22)
-      (add-first keys (varying-key 0))
-      (subtract-first values (varying-key 0))
+      (update-key keys (varying-key 0) false)
+      (update-key values (varying-key 0) true)
       (assert (= 13 (get keys k)))
       (assert (= 8 (get values k))))
 
@@ -65,7 +76,7 @@
       (def t @{"one" 10 "two" 22})
       (gccollect)
       (for i 0 16
-        (add-first t (varying-key i))
+        (update-key t (varying-key i) false)
         (when (zero? (% i 4))
           (debug/collect-fiber (fiber/current))))
       (gccollect)
@@ -85,7 +96,7 @@
                            (for i 0 64 (put t i i))
                            (gccollect)
                            71)})
-      (add-first t (varying-key 0))
+      (update-key t (varying-key 0) false)
       (assert (= 1 calls))
       (assert (= 71 (get t "one")))
       (assert (= 65 (length t)))

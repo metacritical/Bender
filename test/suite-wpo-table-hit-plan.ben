@@ -63,7 +63,8 @@
 (assert (empty? code))
 ((emitter :emit) out 1 0)
 (var prior -1)
-(each fragment ["poll_room(1)" "bender_native_array_write_ok" "nf_code_9()" "table_get_reuse"
+(each fragment ["!defined(BENDER_NATIVE_RETIRE_CENSUS)" "!defined(BENDER_NATIVE_COMMIT_PROBE)"
+                "!defined(BENDER_NATIVE_RETIRE_HOOK)" "poll_room(1)" "bender_native_array_write_ok" "nf_code_9()" "table_get_reuse"
                 "nx_i32_decode" "poll_consume(1)" "NXH_FADD" "table_kv_set" "s[0] = nxtable_"
                 "f->stacktop = f->stackstart" "goto L2"]
   (def at (string/find fragment code))
