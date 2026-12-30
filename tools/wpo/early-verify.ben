@@ -154,7 +154,7 @@
         (each child (children block) (array/push work child)))))
   [firsts lasts])
 
-(defn- check-value-shapes [blocks definitions budget]
+(defn- check-value-shapes [blocks definitions budget ignored-rest]
   (def n (indexed-count blocks))
   (def closed (array/new-filled n false))
   (def ordinary (array/new-filled n false))
@@ -185,6 +185,13 @@
         (require! (and (indexed? preds) (= argc (indexed-count preds))) :phi-predecessors))
       (put ordinary block true))
     (when (= :param op) (require! (= block 0) :parameter-placement))
+    # Ignored surplus arguments have no SSA values. The metadata counts
+    # only the required prefix, whose entries must be the first dense rows.
+    # AI-authored by OpenAI GPT-6.2 Sol Fast.
+    (when ignored-rest
+      (if (< id ignored-rest)
+        (require! (if (= :param op) (= id (field value :index))) :ignored-rest)
+        (require! (not= :param op) :ignored-rest)))
     (when-let [expected (terminator-successors op)]
       (require! (= expected (indexed-count (field (blocks block) :succ))) :terminator-successors)
       (put closed block true))))
@@ -368,13 +375,16 @@
   (def path (field graph :path))
   (def blocks (field graph :blocks))
   (def definitions (field graph :values))
+  (def ignored-rest (field graph :ignored-rest))
   (require! (and (indexed? path) (indexed? blocks) (indexed? definitions)) :graph-shape)
   (require! (and (<= (indexed-count path) max-path-depth) (<= 1 (indexed-count blocks) max-blocks)
                  (<= (indexed-count definitions) max-values)) :size-budget)
+  (unless (nil? ignored-rest)
+    (require! (natural? ignored-rest (indexed-count definitions)) :ignored-rest))
   (each index path (require! (natural? index max-natural) :path-index))
   (def budget @[max-references])
   (def incoming (predecessors blocks budget))
-  (check-value-shapes blocks definitions budget)
+  (check-value-shapes blocks definitions budget ignored-rest)
   (def order (reverse-postorder blocks))
   (def intervals (dominance-intervals (immediate-dominators order incoming)))
   {:ok true :uses (link-uses definitions incoming intervals budget)})
@@ -385,6 +395,8 @@
   :uses is indexed by definition ID, with {:value user-id :index operand-index}
   links in user ID and operand order. Phi links also include :pred. Extra metadata
   and implicit transfers are allowed; explicit terminators must match successors.
+  :ignored-rest, when present, is the number of required leading parameter rows.
+  The signature accepts additional arguments that have no SSA values.
   Leaf types are input facts, checked against :literal when present on :const.
   A :symbol constant requires a symbol literal; :name does not supply it.
   Derived types may widen to :any. Only control markers may use :bottom

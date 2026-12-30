@@ -16,9 +16,13 @@
 
 (defn- proven-target [index facts site args]
   (def candidate (get-in facts [[(site 0) (args 0)] :target]))
+  # The target table feeds fixed-arity consumers. An ignored-rest closure
+  # may have a known identity, but even a prefix-only call stays opaque.
+  # AI-authored by OpenAI GPT-6.2 Sol Fast.
   (when (and candidate ((index :constructors) candidate)
-             (= (semantic/collection-count ((index :params) candidate))
-                (dec (semantic/collection-count args))))
+             (if (nil? (((index :graphs) candidate) :ignored-rest))
+               (= (semantic/collection-count ((index :params) candidate))
+                  (dec (semantic/collection-count args)))))
     candidate))
 
 (defn- nominate! [index calls targets facts spend]
@@ -90,8 +94,9 @@
   (def rejected @{})
   (def open @{})
   (def opaque @{})
-  (eachp [path _] graphs
-    (when (or (index :incomplete?) (not ((index :constructors) path)))
+  (eachp [path graph] graphs
+    (def ignored-rest (graph :ignored-rest))
+    (when (or ignored-rest (index :incomplete?) (not ((index :constructors) path)))
       (put open path true)))
 
   (defn solve [executable?]
@@ -127,10 +132,11 @@
 
 (defn analyze
   `Infer argument and normal-result semantic facts for one fresh compilation
-   sink. Argument positions follow fixed arity; a result joins all executable
-   returns. Open entries take unknown arguments. Implicit exits and callees
-   with unknown effects supply unknown results. Unresolved calls lack result
-   facts unless the semantic transfer proves a builtin's normal return.
+   sink. Argument positions follow the modeled parameter prefix; a result
+   joins all executable returns. Open entries take unknown arguments.
+   Ignored-rest entries are open and never supply fixed-arity call targets.
+   Implicit exits and callees with unknown effects supply unknown results.
+   Unresolved calls lack result facts unless the transfer proves a builtin's normal return.
 
    :facts, :targets and :summaries are for this batch only. :speculative-targets
    contains rejected nominations, never proof. These facts describe values and

@@ -63,6 +63,7 @@ BENDERC_PRIVATE void benderc_ssa_leave(BenderCompiler *c);
 BENDERC_PRIVATE void benderc_ssa_finish(BenderCompiler *c, BenderFuncDef *def);
 BENDERC_PRIVATE void benderc_ssa_publish(BenderCompiler *c);
 BENDERC_PRIVATE void benderc_ssa_refuse(BenderCompiler *c, const char *reason);
+BENDERC_PRIVATE void benderc_ssa_ignored_rest(BenderCompiler *c, int32_t arity);
 BENDERC_PRIVATE void benderc_ssa_mutable_capture(BenderCompiler *c, int32_t owner);
 BENDERC_PRIVATE int32_t benderc_ssa_constant(BenderCompiler *c, Bender x, const uint8_t *name);
 BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, int32_t param,
