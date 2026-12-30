@@ -33,7 +33,6 @@
 #include "bender-features.h"
 #include <bender.h>
 #include "state.h"
-#include <unistd.h>
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"

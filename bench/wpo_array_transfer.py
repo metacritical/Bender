@@ -2,7 +2,7 @@
 
 import math
 import os
-from pathlib import Path
+from pathlib import PurePosixPath
 import re
 import shutil
 import statistics
@@ -199,9 +199,10 @@ def verify_artifacts(work, data, bender, cc):
 
     if work.is_symlink() or work.parent.is_symlink():
         raise ValueError("linked array transfer workload directory")
-    if (not isinstance(bender, str) or not Path(bender).is_absolute()
-            or Path(bender).parts[-2:] != ("build", "bender")
-            or not isinstance(cc, str) or not Path(cc).is_absolute()):
+    # Compiler paths refer to the original POSIX capture, regardless of the verification host.
+    if (not isinstance(bender, str) or not PurePosixPath(bender).is_absolute()
+            or PurePosixPath(bender).parts[-2:] != ("build", "bender")
+            or not isinstance(cc, str) or not PurePosixPath(cc).is_absolute()):
         raise ValueError("invalid array transfer compiler paths")
     exact_keys(data, {"builds", "probes", "checks", "blocks", "median_ms", "wins"}, "workload")
     builds = data["builds"]

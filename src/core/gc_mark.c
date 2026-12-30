@@ -32,7 +32,6 @@
 #include "bender-features.h"
 #include <bender.h>
 #include "state.h"
-#include <unistd.h>
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"
@@ -196,23 +195,30 @@ BENDERGC_PRIVATE void bender_mark_abstract(void *adata) {
         char bbuf[128];
         int bl = snprintf(bbuf, sizeof bbuf,
                 "[bogus-abstract] adata=%p ra=%p\n", adata,
-                __builtin_return_address(0));
-        write(2, bbuf, (size_t) bl);
+                BENDER_GC_CALLER_ADDRESS());
+        if (bl > 0 && (size_t) bl < sizeof bbuf)
+            bender_gc_diag_write(2, bbuf, (unsigned int) bl);
         abort();
     }
     if (NULL == bender_abstract_type(adata)) {
         char bbuf[512];
         int bl = snprintf(bbuf, sizeof bbuf,
+#ifdef BENDER_WINDOWS
+                "[mark-tombstoned] adata=%p ra0=%p\n", adata,
+                BENDER_GC_CALLER_ADDRESS());
+#else
                 "[mark-tombstoned] adata=%p"
                 " ra0=%p ra1=%p ra2=%p ra3=%p ra4=%p ra5=%p ra6=%p\n", adata,
-                __builtin_return_address(0),
+                BENDER_GC_CALLER_ADDRESS(),
                 __builtin_return_address(1),
                 __builtin_return_address(2),
                 __builtin_return_address(3),
                 __builtin_return_address(4),
                 __builtin_return_address(5),
                 __builtin_return_address(6));
-        write(2, bbuf, (size_t) bl);
+#endif
+        if (bl > 0 && (size_t) bl < sizeof bbuf)
+            bender_gc_diag_write(2, bbuf, (unsigned int) bl);
         abort();
     }
 #endif
@@ -552,12 +558,10 @@ recur:
     if (bender_gc_reachable(fiber))
         return;
 #ifdef BENDER_ASAN_UAF_TRACE
-    extern int __asan_address_is_poisoned(void const volatile *addr);
-    extern void __sanitizer_print_stack_trace(void);
     if (__asan_address_is_poisoned(fiber)) {
-        /* Crash-safe report: write(2) only -- bender_eprintf allocates,
+        /* Crash-safe report: direct descriptor write -- bender_eprintf allocates,
          * and a GC inside the GC is how we got here. */
-        uintptr_t fa = (uintptr_t) fiber;
+        uint64_t fa = (uint64_t) (uintptr_t) fiber;
         char buf[128];
         char *w = buf;
         const char *pfx = "[uaf-mark] swept fiber 0x";
@@ -567,9 +571,7 @@ recur:
             *w++ = nib < 10 ? '0' + nib : 'a' + nib - 10;
         }
         *w++ = '\n';
-        size_t len = (size_t)(w - buf);
-        int fd = 2;
-        do { ssize_t r = write(fd, buf, len); if (r > 0) break; } while (1);
+        while (!bender_gc_diag_write(2, buf, (unsigned int) (w - buf))) {}
         __sanitizer_print_stack_trace();
     }
 #endif
@@ -583,10 +585,17 @@ recur:
     }
 #ifdef BENDER_ASAN_UAF_TRACE
     {
-        Bender vals[4] = {fiber->last_value, fiber->in_value,
-                         fiber->out_payload, fiber->interrupt_value};
-        const char *names[4] = {"last", "in", "out", "interrupt"};
-        for (int k = 0; k < 4; k++) {
+        Bender vals[] = {fiber->last_value, fiber->in_value, fiber->out_payload,
+#ifdef BENDER_EV
+                         fiber->interrupt_value,
+#endif
+        };
+        const char *names[] = {"last", "in", "out",
+#ifdef BENDER_EV
+                               "interrupt",
+#endif
+        };
+        for (size_t k = 0; k < sizeof(vals) / sizeof(vals[0]); k++) {
             if (bender_checktype(vals[k], BENDER_ABSTRACT)) {
                 void *ad = bender_unwrap_abstract(vals[k]);
                 if (NULL == bender_abstract_type(ad))
@@ -633,13 +642,14 @@ recur:
                     fiber->stacktop - fiber->stackstart);
 
 #ifdef BENDER_ASAN_UAF_TRACE
-    extern int __asan_address_is_poisoned(void const volatile *addr);
-    extern int backtrace(void **, int);
-    extern void backtrace_symbols_fd(void *const *, int, int);
     if (NULL != fiber->data && __asan_address_is_poisoned(fiber->data)) {
+#ifdef BENDER_WINDOWS
+        __sanitizer_print_stack_trace();
+#else
         void *bt[24];
         int n = backtrace(bt, 24);
         backtrace_symbols_fd(bt, n, 2);
+#endif
     }
 #endif
     i = fiber->frame;

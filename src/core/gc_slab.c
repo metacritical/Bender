@@ -32,7 +32,6 @@
 #include "bender-features.h"
 #include <bender.h>
 #include "state.h"
-#include <unistd.h>
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"
@@ -44,6 +43,10 @@
 #include "vector.h"
 #include "compile.h"
 #include "arena.h"
+#endif
+
+#ifdef BENDER_WINDOWS
+#include <malloc.h>
 #endif
 
 /* Erlang-parity messaging fix: free every chain node + its data array

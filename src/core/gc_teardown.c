@@ -32,7 +32,6 @@
 #include "bender-features.h"
 #include <bender.h>
 #include "state.h"
-#include <unistd.h>
 #include "symcache.h"
 #include "gc.h"
 #include "gc_internal.h"
@@ -54,9 +53,6 @@ void bender_gcroot(Bender root) {
 #ifdef BENDER_ASAN_UAF_TRACE
     if (bender_checktype(root, BENDER_FIBER)) {
         BenderFiber *rf = bender_unwrap_fiber(root);
-        extern int __asan_address_is_poisoned(void const volatile *addr);
-        extern int backtrace(void **, int);
-        extern void backtrace_symbols_fd(void *const *, int, int);
         int poisoned = __asan_address_is_poisoned(rf);
         int quarantined = 0;
         if (poisoned || quarantined) {
@@ -65,10 +61,15 @@ void bender_gcroot(Bender root) {
                     "[gcroot-dead] fiber=%p poisoned=%d quarantined=%d "
                     "status=%d\n", (void *) rf, poisoned, quarantined,
                     (int) bender_fiber_status(rf));
-            write(2, bbuf, (size_t) bl);
+            if (bl > 0 && (size_t) bl < sizeof bbuf)
+                bender_gc_diag_write(2, bbuf, (unsigned int) bl);
+#ifdef BENDER_WINDOWS
+            __sanitizer_print_stack_trace();
+#else
             void *bt[16];
             int bn = backtrace(bt, 16);
             backtrace_symbols_fd(bt, bn, 2);
+#endif
         }
     }
 #endif
