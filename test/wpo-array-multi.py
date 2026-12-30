@@ -22,6 +22,7 @@ FIXTURE = ROOT / "test/fixtures/wpo-array-multi.ben"
 READ = "array-multi-read-caller"
 MULTI = "array-multi-overwrite-caller"
 COMBINED = "array-multi-sqrt-caller"
+COMBINED_LEAF = "array-multi-sqrt-overwrite"
 MATH_MARKER = b"/* WPO shared exact math */"
 MULTI_MARKER = b"/* WPO shared multiple writers */"
 POOL_MARKER = b"/* WPO shared numeric pool */"
@@ -74,6 +75,7 @@ def evidence(generated, active):
             if actual != count:
                 raise RuntimeError(f"{generated.name}/{caller}: expected {count} {marker.decode()} "
                                    f"markers, got {actual}")
+    return names
 
 
 def qualify(work):
@@ -122,11 +124,22 @@ def qualify(work):
             BENDER_WPO_PGO="1", BENDER_WPO_UNBOXED="1", BENDER_WPO_UNBOXED_LENGTH_I32="1",
             BENDER_WPO_GLOBAL_ARRAYS=global_arrays, BENDER_WPO_ARRAY_MATH=math,
             BENDER_WPO_ARRAY_MULTI=multi)
-        evidence(generated, active)
+        names = evidence(generated, active)
         run(*cc, *cflags, "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1",
             "-DBENDER_WPO_UNBOXED_PROBE", image.with_suffix(".c"), generated / "native.c",
             build / "libbender.a", *libs, "-o", image)
-        return image
+        return image, generated, names
+
+    def direct(generated, names):
+        # Enter the generated CALL with a live frame so the harness can inspect
+        # recovery before the VM replays it. AI-authored by OpenAI GPT-6.2 Sol Fast.
+        image = work / "direct"
+        run(*cc, *cflags, "-std=c99", "-UNDEBUG", "-I", generated, "-I", source / "core",
+            f"-DCOMBINED_CALLER_CODE=nx_{names[COMBINED]}_code",
+            f"-DCOMBINED_LEAF_CODE=nx_{names[COMBINED_LEAF]}_code",
+            ROOT / "test/c/wpo-array-multi.c", build / "libbender.a", *libs, "-o", image)
+        result = run(image, f"(do\n{FIXTURE.read_text()}\n[{COMBINED} {COMBINED_LEAF} math/abs])")
+        print(result.stdout.decode(), end="", flush=True)
 
     oracle = {case: run(cli, "--no-jit", FIXTURE, case, BENDER_NATIVE_EXECUTORS="0")
               for case in CASES}
@@ -159,10 +172,11 @@ def qualify(work):
         ("multi-only", {MULTI}, ("1", "0", "1")),
         ("both", {READ, MULTI, COMBINED}, ("1", "1", "1")),
     ):
-        image = generate(label, active, *flags)
+        image, generated, names = generate(label, active, *flags)
         check(image, label, active)
         if label == "both":
             check(image, "forced-deopt", set(), BENDER_NATIVE_FORCE_DEOPT="1")
+            direct(generated, names)
 
 
 if __name__ == "__main__":
