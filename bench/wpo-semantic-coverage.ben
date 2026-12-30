@@ -58,11 +58,35 @@
 (defn width-summary [result]
   {:rows (result :count) :private-arguments (length (result :arguments))})
 
-(defn storage-summary [plan]
+# Follow the same arithmetic sites from flow facts to independent proof
+# and storage. Keep literals and comparisons out of the denominator.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn arithmetic-summary [solution plan graph]
+  (def path (graph :path))
+  (def rows (graph :values))
+  (def sites @[])
+  (each {:id id :op op :args args} rows
+    (when (verify/arithmetic op)
+      (def node [path id])
+      (def unproved (filter |(not (get-in plan [:numeric [path $]])) args))
+      (def numeric? (true? (get-in plan [:numeric node])))
+      (def selected? (true? (get-in plan [:numeric-ops node])))
+      (def raw? (= :number (get-in plan [:storage path id])))
+      (assert (= selected? raw?))
+      (assert (or (not selected?) numeric?))
+      (assert (= numeric? (empty? unproved)))
+      (array/push sites
+        {:id id :op op :inferred (get-in solution [:facts node :type] :absent)
+         :proved numeric? :raw raw?
+         :unproved-inputs (map |[$ ((rows $) :op)] unproved)})))
+  {:path path :sites sites})
+
+(defn storage-summary [plan solution verified]
   (def kinds @[])
   (each slots (values (plan :storage)) (array/concat kinds slots))
   (def signatures (values (plan :signatures)))
   {:ssa-row-storage (tally kinds)
+   :arithmetic (map |(arithmetic-summary solution plan $) verified)
    :open-entries (count |($ :open?) signatures)
    :opaque-entries (count |($ :opaque?) signatures)
    :numeric-ops (length (plan :numeric-ops))
@@ -91,7 +115,7 @@
   (def {:solution solution :storage storage :indexed indexed} (global/analyze batch))
   (def blocked (unavailable :semantic-flow-refused))
   {:semantic (outcome solution |(semantic-summary $ verified))
-   :storage (if (solution :ok) (outcome storage storage-summary) blocked)
+    :storage (if (solution :ok) (outcome storage |(storage-summary $ solution verified)) blocked)
    :indexed-origins (if (solution :ok) (outcome indexed indexed-summary) blocked)})
 
 (defn unit-summary [path]

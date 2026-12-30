@@ -479,26 +479,30 @@ BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, c
 
 /* Keep indexed operations as opaque calls even when a store's result
  * is discarded. The optimizer tag alone cannot prove
- * that the resolved function agrees with the emitted opcode. For GET/IN,
- * admit only the two-argument form with the boot nil-default body. Never
- * use this exception to infer a private ABI for optional-argument calls.
+ * that the resolved function agrees with the emitted opcode.
  * AI-authored by OpenAI GPT-6.3 Astra. */
 BENDERC_PRIVATE int32_t benderc_ssa_indexed_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
     if (!(callee.flags & BENDER_SLOT_CONSTANT) || !bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
     const BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
     uint32_t tag = def->flags & BENDER_FUNCDEF_FLAG_TAG;
+    int32_t count = bender_v_count(args);
     if ((uint32_t)def->flags != (tag | BENDER_FUNCDEF_FLAG_HASNAME) || def->arity != 3 ||
             def->max_arity != 3 || def->constants_length || def->environments_length ||
             def->defs_length || def->named_args_count || def->native_code || !def->bytecode) return 0;
     const uint32_t *code = def->bytecode;
     if (tag == BENDER_FUN_PUT) {
-        if (bender_v_count(args) != 3 || def->min_arity != 3 || def->slotcount != 3 ||
+        if (count != 3 || def->min_arity != 3 || def->slotcount != 3 ||
                 def->bytecode_length != 2 || code[0] != (JOP_PUT | (1u << 16) | (2u << 24)) ||
                 code[1] != JOP_RETURN) return 0;
     } else {
         if (tag != BENDER_FUN_GET && tag != BENDER_FUN_IN) return 0;
+        /* do_get emits a lookup followed by a nil-only default selection.
+         * The boot body makes the same selection. Keep the already evaluated
+         * third operand on the opaque call to the exact resolved value.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        if (count != 2 && !(tag == BENDER_FUN_GET && count == 3)) return 0;
         uint32_t op = tag == BENDER_FUN_GET ? JOP_GET : JOP_IN;
-        if (bender_v_count(args) != 2 || def->min_arity != 2 || def->slotcount != 4 ||
+        if (def->min_arity != 2 || def->slotcount != 4 ||
                 def->bytecode_length != 6 || code[0] != (op | (1u << 24)) ||
                 code[1] != (JOP_LOAD_NIL | (3u << 8)) ||
                 code[2] != (JOP_EQUALS | (3u << 8) | (3u << 24)) ||
