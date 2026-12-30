@@ -18,7 +18,7 @@
 (defn- plain-int? [value]
   (and (not (abstract? value)) (int? value)))
 
-(defn- check-shape [d]
+(defn- check-shape [d &opt indexed]
   (decode/check (and (not (abstract? d)) (dictionary? d) (nil? (getproto d)))
                 :storage-definition)
   (def n (d :arity))
@@ -29,7 +29,7 @@
   (def code (d :bytecode))
   (def flags (d :flags))
   (decode/check (and (plain-int? n) (plain-int? min-arity) (plain-int? max-arity)
-                     (<= 1 n 4) (= n min-arity max-arity)
+                     (<= 1 n (if indexed 8 4)) (= n min-arity max-arity)
                      (plain-int? slots) (<= n slots 48)
                      (plain-indexed? words) (plain-indexed? code) (<= 2 (length words) 48)
                      (= (length words) (length code))
@@ -217,15 +217,16 @@
     (decode/check (pos? lengths) :storage-missing-length))
   [lengths has-loop])
 
-(defn- loop-operand-kind [op index]
+(defn- loop-operand-kind [op index result-arg]
   (cond
     # Receiver first. Immediate keys are encoded in the original word;
     # PUTI's second SSA input is the value.
     (array-ops op) (if (= index 0) :array :number)
+    (= op 'ret) (if result-arg :array :number)
     (comparisons op) :number
     (operand-kind op)))
 
-(defn- loop-dependencies [graph flow arity demand]
+(defn- loop-dependencies [graph flow arity demand result-arg]
   (def rows (graph :rows))
   (def writes (array/new-filled (length rows) nil))
   (def uses (flow :uses))
@@ -275,11 +276,11 @@
                     :storage-operands)
       (visit-indexed reads
         (fn [index read]
-          (def kind (loop-operand-kind (row :op) index))
+          (def kind (loop-operand-kind (row :op) index result-arg))
           (when kind (demand (read :value) kind))))))
   dependencies)
 
-(defn- select-loop-storage [graph flow arity]
+(defn- select-loop-storage [graph flow arity result-arg]
   (def storage (array/new-filled (length (flow :values)) :dead))
   (def work @[])
   (defn demand [id kind]
@@ -287,7 +288,7 @@
     (cond
       (= current :dead) (do (put storage id kind) (array/push work id))
       (not= current kind) (error :storage-conflict)))
-  (def dependencies (loop-dependencies graph flow arity demand))
+  (def dependencies (loop-dependencies graph flow arity demand result-arg))
   # Only the first demand enqueues a value. Repeated demands agree or fail,
   # so even mutually recursive moves and phis reach a fixed point.
   (var fuel 8192)
@@ -304,7 +305,7 @@
   (def actual (fact :type))
   (if (= kind :truth) (if (= actual :any) true (= actual :boolean)) (= kind actual)))
 
-(defn- check-loop-types [d graph flow guards storage writable]
+(defn- check-loop-types [d graph flow guards storage writable result-arg]
   (def rows (graph :rows))
   (def records (flow :values))
   (def solved
@@ -326,7 +327,7 @@
     (fn [pc row]
       (visit-indexed ((flow :uses) pc)
         (fn [index read]
-          (def kind (loop-operand-kind (row :op) index))
+          (def kind (loop-operand-kind (row :op) index result-arg))
           (when kind
             (decode/check (loop-type? kind (typing/operand solved pc (read :value)))
                           :storage-operand-kind)))))))
@@ -352,8 +353,8 @@
                 :storage-write-reassigned)
   write-arg)
 
-(defn- prove-loop [d &opt writable indexed]
-  (check-shape d)
+(defn- prove-loop [d &opt writable indexed result-arg]
+  (check-shape d indexed)
   (def graph (cfg/build d))
   (def [lengths cyclic] (check-loop-graph graph writable indexed))
   (def flow (ssa/analyze graph))
@@ -362,12 +363,12 @@
   # by visiting all reaching definitions. Keep the legacy proof direct-only.
   # AI-authored by OpenAI GPT-6.3 Astra.
   (def write-arg (when writable (unless indexed (write-argument graph flow arity))))
-  (def storage (select-loop-storage graph flow arity))
+  (def storage (select-loop-storage graph flow arity result-arg))
   (def guards (entry-guards storage arity))
-  (check-loop-types d graph flow guards storage (if indexed true writable))
+  (check-loop-types d graph flow guards storage (if indexed true writable) result-arg)
   (def selected {:guards guards :storage storage :rows (graph :rows) :flow flow
                  :count lengths :arithmetic true})
-  (if indexed (assoc selected :loop cyclic)
+  (if indexed (assoc selected :loop cyclic :result-arg result-arg)
     (if write-arg (assoc selected :write-arg write-arg) selected)))
 
 # An explicit length read is unnecessary when each indexed operation
@@ -375,8 +376,8 @@
 # emitted until the semantic consumer verifies every indexed site, checks
 # the nominated argument widths and supplies a unique PUT origin if needed.
 # AI-authored by OpenAI GPT-6.3 Astra.
-(defn indexed-loop [d writable]
-  (def selected (prove-loop d writable true))
+(defn indexed-loop [d writable &opt result-arg]
+  (def selected (prove-loop d writable true result-arg))
   (decode/check (some (fn [row] (array-ops (row :op))) (selected :rows)) :storage-missing-index)
   selected)
 

@@ -34,7 +34,8 @@
                (unless (= width (kinds (input :value))) (error :i32-phi-width))))
       (error :i32-opaque)))
   (eachp [pc row] rows
-    (def signature (signatures (row :op)))
+    (def signature (if (and (plan :result-arg) (= 'ret (row :op)))
+                     [[:array] nil] (signatures (row :op))))
     (unless (and signature (empty? (row :may-defs))) (error :i32-opcode))
     (def [inputs result] signature)
     (def reads (uses pc))
@@ -57,8 +58,8 @@
   (check-widths plan kinds)
   (assoc plan :storage kinds :integer true))
 
-(defn indexed-write [d]
-  (refine (storage/indexed-loop d true)))
+(defn indexed-write [d &opt result-arg]
+  (refine (storage/indexed-loop d true result-arg)))
 
 (defn plan-write
   `Refine a fresh write storage plan to exact signed i32 storage, or return nil.

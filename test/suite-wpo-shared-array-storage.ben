@@ -133,6 +133,33 @@
 (assert (= :array-no-capture ((shared/explain nil write-code true) :reason)))
 (assert (= :i32 ((shared/explain writer write-code true) :width)))
 (assert (= :binary64 ((shared/explain reader read-code true) :width)))
+# Both possible results have guarded array width. Match the result
+# independently of the destination, even on a forward edge or across
+# a loop. AI-authored by OpenAI GPT-6.3 Astra.
+(def [dst dst-code] (capture '(fn [a b] (put a 0 (in b 0)) a)))
+(def [src src-code] (capture '(fn [a b] (put a 0 (in b 0)) b)))
+(def [ambiguous-result ambiguous-code]
+  (capture '(fn [a b] (put a 0 (in b 0)) (if (< (in a 0) 0) a b))))
+(def [returned-loop returned-code]
+  (capture '(fn [a b n] (var i 0) (while (< i n) (put a i (b i)) (++ i)) a)))
+(def [wide wide-code]
+  (capture '(fn [a b c d e f g h] (put h 0 (+ (in a 0) b)) h)))
+(def [too-wide too-wide-code]
+  (capture '(fn [a b c d e f g h i] (put i 0 (+ (in a 0) b)) i)))
+(assert (nil? (slots/plan-write wide-code)))
+(each signed [false true]
+  (assert (= 0 ((shared/select dst dst-code signed) :result-arg)))
+  (assert (= 1 ((shared/select src src-code signed) :result-arg)))
+  (assert (= :array-result-origin ((shared/explain dst src-code signed) :reason)))
+  (assert (= :array-result-origin ((shared/explain src dst-code signed) :reason)))
+  (assert (nil? (shared/select ambiguous-result ambiguous-code signed)))
+  (def cyclic (shared/select returned-loop returned-code signed))
+  (assert (true? (cyclic :loop)))
+  (assert (= 0 (cyclic :result-arg)))
+  (def wide-result (shared/select wide wide-code signed))
+  (assert (= 7 (wide-result :result-arg) (wide-result :write-arg)))
+  (assert (= signed (true? (wide-result :integer))))
+  (assert (nil? (shared/select too-wide too-wide-code signed))))
 (def before (os/getenv "BENDER_WPO_GLOBAL_ARRAYS"))
 (defn report [setting]
   (os/setenv "BENDER_WPO_GLOBAL_ARRAYS" setting)
