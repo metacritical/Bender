@@ -260,7 +260,7 @@
           (if (and (tuple? child) (functions child))
             (put constructors child node)
             (set untracked-capture true)))
-        (and (or (= op :param) (= op :bind)) (row :binding))
+        (and (or (= op :param) (= op :bind) (= op :self)) (row :binding))
         (put bindings [path (row :binding)] node))))
   (each path paths
     (def ctor (constructors path))
@@ -429,7 +429,8 @@
         (def row (rows source))
         (def op (row :op))
         (def literal (row :literal))
-        (or (numbers [path source]) (verifier/comparison op) (verifier/tuple-allocation op) (= op :closure)
+        (or (numbers [path source]) (verifier/comparison op) (verifier/tuple-allocation op)
+            (= op :closure) (= op :self)
             (and (= op :const) (not (abstract? literal))
                  # The sink encodes nil without a literal. In a guarded
                  # frame, don't treat other missing constants as nil.

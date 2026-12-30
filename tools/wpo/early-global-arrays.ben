@@ -45,7 +45,7 @@
           (set incomplete true))
         (forwards op)
         (when-let [origin (origins (get args 0))] (put origins id origin)))
-      (when (and binding (or (= :bind op) (= :param op)))
+      (when (and binding (or (= :bind op) (= :param op) (= :self op)))
         # An ordinary lexical read is an operand edge; a capture instead
         # refers to the declaration by owner path and binding number.
         (put bindings [path binding] (or (origins id) :other))))
