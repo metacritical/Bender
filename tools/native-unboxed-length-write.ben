@@ -1,0 +1,68 @@
+# AI-authored speculative storage for one mutable array argument.
+# The noinline helper owns the shadow. Entry to that helper is already
+# guarded for native stack room, live bytecode identity and FP controls.
+(def support ```
+#include <bender-native-inline.h>
+#if !BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE && !defined(BENDER_NATIVE_COMMIT_PROBE) && \
+    !defined(BENDER_NATIVE_RETIRE_HOOK)
+#ifndef NX_LS_WRITE
+#define NX_LS_WRITE 1
+static inline int nx_ls_disjoint(const BenderArray *dst, const BenderArray *src) {
+  if (dst == src || src->count < 0) return 0;
+  if (!dst->count || !src->count) return 1;
+  uintptr_t a = (uintptr_t)dst->data, b = (uintptr_t)src->data;
+  if (!a || !b || (uintptr_t)dst->count > (UINTPTR_MAX - a) / sizeof(Bender) ||
+                  (uintptr_t)src->count > (UINTPTR_MAX - b) / sizeof(Bender)) return 0;
+  return a + (uintptr_t)dst->count * sizeof(Bender) <= b ||
+         b + (uintptr_t)src->count * sizeof(Bender) <= a;
+}
+static inline int nx_ls_put(Bender *cells, uint64_t *dirty, int32_t n, double key, double x) {
+  int32_t i = nx_ls_index(key);
+  if (i < 0 || i >= n || !nx_ls_normal_or_zero(x)) return 0;
+  cells[i] = bender_wrap_number(x);
+  dirty[i >> 6] |= UINT64_C(1) << (i & 63);
+  return 1;
+}
+/* No callbacks, allocation, resizing, or unsatisfied polls between stores.
+ * Only slots last written with an immediate number can be published. */
+static inline void nx_ls_publish(Bender *dst, const Bender *cells, const uint64_t *dirty) {
+  for (unsigned k = 0; k < 2; k++) {
+    for (uint64_t bits = dirty[k]; bits; bits &= bits - 1) {
+      unsigned i = 64 * k + (unsigned)__builtin_ctzll(bits);
+      dst[i] = cells[i];
+    }
+  }
+}
+#ifdef BENDER_WPO_UNBOXED_PROBE
+static BENDER_THREAD_LOCAL uint64_t nx_wpo_write_hits;
+static void __attribute__((destructor)) nx_wpo_write_report(void) {
+  if (nx_wpo_write_hits)
+    fprintf(stderr, "wpo-unboxed write=%" PRIu64 "\n", nx_wpo_write_hits);
+}
+#define NX_WPO_WRITE_HIT() (++nx_wpo_write_hits)
+#else
+#define NX_WPO_WRITE_HIT() ((void)0)
+#endif
+#endif
+```)
+
+(defn begin [out guards index]
+  (out "  const BenderArray *original = ls_" (string index) ";")
+  (out "  if ((uint32_t)original->count > 128u || (original->count && !original->data)) return 0;")
+  (eachp [i kind] guards
+    (when (and (= kind :array) (not= i index))
+      (out "  if (!nx_ls_disjoint(original, ls_" (string i) ")) return 0;")))
+  (out "  int32_t latches = 0;")
+  (out "  uint64_t dirty[2] = {0, 0};")
+  (out "  Bender cells[128];")
+  (out "  BenderArray shadow = {0};")
+  (out "  shadow.count = original->count; shadow.data = cells;")
+  (out "  if (shadow.count) memcpy(cells, original->data, sizeof(Bender) * (size_t)shadow.count);")
+  # Redirect even copies and loop phis derived from this argument.
+  (out "  ls_" (string index) " = &shadow;"))
+
+(defn commit [out]
+  # This is the final guard. On success the caller must consume the
+  # reservation without checking for a second, later interrupt.
+  (out "  if (!bender_native_poll_room_cached(cache, ticks)) return 0;")
+  (out "  nx_ls_publish(original->data, cells, dirty);"))

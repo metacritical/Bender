@@ -256,6 +256,33 @@ or a pending interrupt, the caller discards the locals and restores FP
 status. The original call retains its arguments and poll budget for VM
 replay. This switch defaults off and `--no-wpo` clears it.
 
+`BENDER_WPO_UNBOXED_LENGTH_WRITE=1` additionally permits one ordinary
+array argument as the destination of numeric `put` instructions. It
+requires all four switches above (`UNBOXED`, `UNBOXED_LENGTH`,
+`UNBOXED_LENGTH_CFG` and `UNBOXED_LENGTH_LOOP`, each prefixed with
+`BENDER_WPO_`). It defaults off. The AI-authored helper copies at most
+128 elements to its stack, redirects reads of the destination to that
+copy and records the overwritten indices. Other array arguments must
+have disjoint backing. A callable array read (`call1` or `calli`) costs
+one extra poll. The helper checks the total poll budget after the last
+speculative instruction, then publishes only the overwritten elements.
+No allocation, callback or collection can intervene. If a guard fails,
+the VM replays the call with the original array and floating-point state.
+Growth, writes to multiple arrays, full write barriers and commit probes
+stay on the fallback path.
+
+After a clean native build on Apple Silicon with Apple Clang and Python 3:
+
+```sh
+make NATIVE_EXECUTORS=1 test-wpo-length-write test-install-aot
+make NATIVE_EXECUTORS=1 bench-wpo-array-write ARGS="--out ../write-run"
+python3 -B bench/wpo_array_write.py --verify ../write-run --csv ../write.csv
+```
+
+The application comparison uses the unchanged Fannkuch program. The
+two WPO arms differ only in the write switch. A separate instrumented
+build reports committed calls as `wpo-unboxed write=N`.
+
 `BENDER_WPO_UNBOXED_LENGTH=1` extends `BENDER_WPO_UNBOXED` to selected
 calls that pass ordinary arrays and numbers to a straight-line function.
 The AI-authored pass derives input guards from the original `LEN` reads.
@@ -270,8 +297,8 @@ instructions, and no constant pool, captures or nested calls. It requires
 an eligible boxed caller, a matching live executor descriptor and a
 supported 64-bit NaN-boxed build. A receiver guard supplies no exact size
 or alias guarantee. The unguarded diagnostics still report unknown inputs.
-The Fannkuch `count-flips` regression checks inference only; the loop in
-that function is outside this helper's scope. On Apple Silicon with Apple
+The straight-line helper cannot handle the loops in Fannkuch's
+`count-flips`. On Apple Silicon with Apple
 Clang and Python 3, run `make clean`, `make -j6 NATIVE_EXECUTORS=1 all`,
 then `make NATIVE_EXECUTORS=1 test-wpo-unboxed-length test-install-aot`.
 To exercise the return-only GC hook, use `make NATIVE_EXECUTORS=1 test-native-return-gc`.
@@ -295,9 +322,9 @@ and the verifier checks for linked calls and backward branches in all
 three loop helpers. These controls are separate from application scores.
 
 `make NATIVE_EXECUTORS=1 test-wpo-length-coverage ARGS="--out ../length-sites"`
-emits C for three positive controls, the nine Game programs and five
+emits C for four positive controls, the nine Game programs and five
 extended programs. It compares WPO, straight-line helpers, branch
-helpers and loops. Use a fresh output directory. `emission.json` also
+helpers, read-only loops and loops with writes. Use a fresh output directory. `emission.json` also
 records conditional storage decisions and whether the note limit was hit.
 These decisions describe the bodies even if no suitable caller exists.
 This census records emission;

@@ -26,8 +26,11 @@
 
 (def flags ["BENDER_WPO_UNBOXED_LENGTH" "BENDER_WPO_UNBOXED_LENGTH_CFG"
             "BENDER_WPO_UNBOXED_LENGTH_LOOP"])
-(def old (map os/getenv flags))
-(defer (eachp [i k] flags (os/setenv k (old i)))
+(def previous (map os/getenv flags))
+(def write-flag "BENDER_WPO_UNBOXED_LENGTH_WRITE")
+(def previous-write (os/getenv write-flag))
+(defer (do (eachp [i k] flags (os/setenv k (previous i))) (os/setenv write-flag previous-write))
+  (os/setenv write-flag nil)
   (each k flags (os/setenv k "1"))
   (each k flags
     (each value [nil "0" "true"]

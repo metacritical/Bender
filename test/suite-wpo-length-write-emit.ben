@@ -1,0 +1,57 @@
+# AI-authored checks for ownership, admission and commit order at a CALL.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-unboxed-calls :as calls)
+(import ../tools/wpo/notes)
+(start-suite)
+
+(def options ["BENDER_WPO_UNBOXED_LENGTH" "BENDER_WPO_UNBOXED_LENGTH_CFG"
+              "BENDER_WPO_UNBOXED_LENGTH_LOOP" "BENDER_WPO_UNBOXED_LENGTH_WRITE"])
+(def saved-options (map os/getenv options))
+(def caller (disasm (asm '{:arity 3 :bytecode [(push2 1 2) (call 3 0) (ret 3)]})))
+(defn emit-site [d]
+  (def code @"")
+  (def sites ((calls/plan code [{:d caller} {:d d}] [0] {0 {1 1}} identity) 0))
+  (when sites
+    (assert (nil? (((calls/strip sites nil) :resolve) 1)))
+    (assert ((calls/boxed sites) (fn [& xs] (buffer/push-string code #@xs "\n"))
+             1 3 "f->data + f->stackstart" false)))
+  (string code))
+
+(def move-array
+  (disasm (fn [source target]
+    (for i 0 (length target) (put target i (source i)))
+    (def result (target 0))
+    result)))
+(defn ordered [code parts]
+  (var start 0)
+  (each text parts
+    (def at (string/find text code start))
+    (assert at text)
+    (set start (+ at (length text)))))
+
+(defer (eachp [i k] options (os/setenv k (saved-options i)))
+  (each k options (os/setenv k "1"))
+  (each k options
+    (each v [nil "0" "true"]
+      (os/setenv k v)
+      (assert (empty? (emit-site move-array))))
+    (os/setenv k "1"))
+  (def code (emit-site move-array))
+  (def messages @[])
+  (notes/report [{:name "move-array" :d move-array}] |(array/push messages $))
+  (assert (some |(string/find "write-argument=2" $) messages))
+  (ordered code ["original = ls_1;" "nx_ls_disjoint(original, ls_0)" "ls_1 = &shadow;"
+                 "++ticks;" "if (!nx_ls_read(" "if (!nx_ls_put(" "++latches > 128"
+                 "++ticks;" "++ticks;" "if (!nx_ls_read(" "bender_native_poll_room_cached(cache, ticks)"
+                 "nx_ls_publish(original->data," "*polls = ticks;" "return 1;"])
+  (ordered code ["/* WPO mixed SSA length write */" "nx_wpo_unboxed_ok(" "fegetenv(&saved)"
+                 "&nxpc_, &nx_ls_polls, &result)) {" "bender_native_poll_consume(nx_ls_polls)"
+                 "s[3] = bender_wrap_number(result);" "NX_RETIRE(1)" "NX_WPO_WRITE_HIT();"
+                 "goto L2;" "fesetenv(&saved)" "NX_BOUNDARY(1)"])
+  (def read-only (disasm (fn [a x] (var r x) (for i 0 (length a) (+= r (in a i))) r)))
+  (def before (emit-site read-only))
+  (assert (string/find "/* WPO mixed SSA length loop */" before))
+  (assert (nil? (string/find "nx_ls_publish" before)))
+  (os/setenv (last options) "0")
+  (assert (= before (emit-site read-only))))
+(end-suite)

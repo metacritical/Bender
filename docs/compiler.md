@@ -391,6 +391,10 @@ experimental read-only helper's storage requirements. For example,
 the loop. `eligible guards=(:array)` means the helper requires an array
 argument. The compiler still needs a suitable caller, and execution
 depends on live checks.
+With the experimental write helper enabled, `write-argument=2` identifies
+the second argument as the sole destination. The helper must still check
+that other array arguments use separate storage and that every write
+stays within the current length.
 
 With `BENDER_WPO_NOTES=1 build/bender build app.ben --production`,
 look for `kind=indexed-read-variant` and `kind=ranked-inline`. These

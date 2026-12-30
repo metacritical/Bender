@@ -122,11 +122,12 @@ def qualify(work):
             if (actual.stdout, program_err) != (expected.stdout, expected.stderr):
                 raise RuntimeError(f"{label}/{case}: expected {(expected.stdout, expected.stderr)!r}, "
                                    f"got {(actual.stdout, program_err)!r}")
-            rows = re.findall(rb"^wpo-unboxed length=([^\r\n]*)$", actual.stderr, re.M)
             want = [str(expected_hits).encode()] if enabled and expected_hits else []
-            if rows != want:
-                raise RuntimeError(f"{label}/{case}: expected length probe {want!r}, got {rows!r}")
-            if rows:
+            for counter in (b"length", b"write"):
+                rows = re.findall(rb"^wpo-unboxed " + counter + rb"=([^\r\n]*)$", actual.stderr, re.M)
+                if rows != want:
+                    raise RuntimeError(f"{label}/{case}: expected {counter!r} probe {want!r}, got {rows!r}")
+            if want:
                 hits[case] = expected_hits
         print(f"{label}: {len(CASES)} cases matched VM; length hits {hits}")
 
@@ -137,6 +138,13 @@ def qualify(work):
     image, generated, names = generate("on", on, True)
     check(image, "on", True)
     check(image, "forced-deopt", False, BENDER_NATIVE_FORCE_DEOPT="1")
+    barrier = work / "full-barrier"
+    run(*cc, *cflags, "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1",
+        "-DBENDER_WPO_UNBOXED_PROBE", "-DBENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE=1",
+        image.with_suffix(".c"), generated / "native.c", build / "libbender.a", *libs, "-o", barrier)
+    check(barrier, "full-barrier", False)
+    run(*cc, *cflags, "-DBENDER_NATIVE_COMMIT_PROBE=1", "-c", generated / "native.c",
+        "-o", work / "commit-probe.o")
 
     direct = work / "direct"
     symbols = [f"-D{tag}_CODE=nx_{names[name]}_code" for name, tag in DIRECT.items()]

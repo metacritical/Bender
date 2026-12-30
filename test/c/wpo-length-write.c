@@ -161,6 +161,7 @@ static void test_call(const CallSite *site, const Case *test) {
     bender_vm.quantum = 1;
     bender_vm.quantum_remaining = test->budget;
     const uint64_t hits = nx_wpo_length_hits;
+    const uint64_t writes = nx_wpo_write_hits;
 
     fenv_t saved;
     assert(!fegetenv(&saved) && !fesetenv(FE_DFL_ENV));
@@ -176,6 +177,7 @@ static void test_call(const CallSite *site, const Case *test) {
     if (test->late_rollback) assert(restored_flags == (FE_INVALID | FE_INEXACT));
     assert(bender_vm.quantum_remaining == test->budget - test->debit);
     assert(nx_wpo_length_hits == hits + hit);
+    assert(nx_wpo_write_hits == writes + hit);
     assert(pc == caller->bytecode + call_pc + hit && frame->pc == caller->bytecode + call_pc);
     assert(bender_fiber_frame(fiber) == frame && frame->func == site->caller);
     assert(fiber->frame == frame_index && fiber->data + frame_index == slots);

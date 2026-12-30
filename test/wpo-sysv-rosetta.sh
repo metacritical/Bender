@@ -52,6 +52,8 @@ CC="$cc -arch x86_64" WPO_MACHINE_BUILD="$scratch" WPO_MACHINE_CLIBS="-lm -ldl -
     python3 -B test/wpo-length-guard.py
 CC="$cc -arch x86_64" WPO_MACHINE_BUILD="$scratch" WPO_MACHINE_CLIBS="-lm -ldl -lpthread" \
     python3 -B test/wpo-length-loop.py
+CC="$cc -arch x86_64" WPO_MACHINE_BUILD="$scratch" WPO_MACHINE_CLIBS="-lm -ldl -lpthread" \
+    python3 -B test/wpo-length-write.py
 BENDER_NATIVE_FORCE_DEOPT=0 /usr/bin/arch -x86_64 "$scratch/bender" --noprofile \
     test/suite-wpo-physical-sysv.ben </dev/null
 

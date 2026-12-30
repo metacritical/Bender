@@ -13,6 +13,8 @@ import subprocess
 import time
 
 import wpo_array_transfer as transfer
+from wpo_array_length import check_compile, probe_command
+from wpo_pair_count import record_compiler
 from wpo_array_transfer import ARMS, BUILDS, PROBES, SIZES, block_orders, run_stem, timings
 from wpo_pair_report import (
     fields, hash_value, matches, original_path, positive_ms, require, same_record, unique_object,
@@ -56,11 +58,6 @@ def build_settings(arm):
     return settings
 
 
-def build_command(arm, bender, cc):
-    return [PROBE_FLAG if arg == transfer.PROBE_FLAG else arg
-            for arg in transfer.build_command(arm, bender, cc)]
-
-
 def common_settings(root, out, cc):
     return dict(LC_ALL="C", CC=cc, BENDER_NO_PROFILE="1", BENDER_JIT="off", BENDER_NUM_THREADS="1",
                 BENDER_PATH=str(root / "lib"), BENDER_TOOLS=str(root / "tools"),
@@ -71,10 +68,24 @@ def tool_command(objdump, arm):
     return [objdump, "-d", "--no-show-raw-insn", arm]
 
 
-def build_plan(root, cc, objdump):
+def build_plan(root, out, cc, objdump):
     bender = str(root / "build/bender")
-    return {arm: dict(argv=build_command(arm, bender, cc), settings=build_settings(arm),
-                      disassemble=tool_command(objdump, arm)) for arm in BUILDS}
+    plan = {}
+    for arm in ARMS:
+        argv = transfer.build_command(arm, bender, cc)
+        settings = build_settings(arm)
+        if arm != "c":
+            argv[-1] = str(out / arm)
+            settings.update(CC=str(out / "record-cc"), BENDER_NATIVE_EXECUTORS="1",
+                            PAIR_COUNT_CC_TRACE=str(out / f"{arm}.compiler-argv"))
+        plan[arm] = dict(argv=argv, settings=settings, disassemble=tool_command(objdump, arm))
+    return plan
+
+
+def probe_build(arm, timed, objdump, out):
+    # Re-emitting the launcher can reorder its core symbol table. Replay the
+    # checked stock link command against the timed image's two C files.
+    return dict(argv=probe_command(timed, out / arm), settings={}, disassemble=tool_command(objdump, arm))
 
 
 def probe_order():
@@ -87,7 +98,7 @@ def generated_files(arm):
 
 def build_files(arm):
     files = (arm, f"{arm}.log", f"{arm}.disassembly")
-    return files if arm == "c" else (*files, *generated_files(arm))
+    return files if arm == "c" or arm in PROBES else (*files, *generated_files(arm), f"{arm}.compiler-argv")
 
 
 def artifact_names():
@@ -116,13 +127,16 @@ def inspect_builds(read, files):
                 and re.search(rb"^[0-9a-f]+ <_?main>:\n[ \t]*[0-9a-f]+:[ \t]+\S", text, re.M),
                 f"{arm}: missing linked disassembly of main")
         if arm != "c":
-            _, native = generated_files(arm)
-            sites[arm] = read(native).count(MARKER)
+            _, native = generated_files(arm.removesuffix("-probe"))
+            source = read(native)
+            sites[arm] = source.count(MARKER)
             require(bool(sites[arm]) == (arm in ("on", "on-probe")),
                     f"{arm}: unexpected mutable-call emission ({sites[arm]} sites)")
-    for arm in ("off", "on"):
-        require(all(read(a) == read(b) for a, b in zip(generated_files(arm), generated_files(f"{arm}-probe"))),
-                f"{arm}: probe generated C differs from timed generated C")
+            for site in source.split(MARKER)[1:]:
+                call = re.search(rb"\bif \(nx_wpo_unboxed_([0-9]+)\(", site.partition(b"NX_BOUNDARY(")[0])
+                require(call and re.search(rb"^[0-9a-f]+ <_?nx_wpo_unboxed_" + call[1] +
+                                           rb">:\n[ \t]*[0-9a-f]+:[ \t]+\S", text, re.M),
+                        f"{arm}: missing linked write helper")
     # The negative probe can be byte-identical to the corresponding timed build.
     require(files["on"] != files["on-probe"]
             and all(files[arm] not in (files["on"], files["on-probe"])
@@ -178,8 +192,6 @@ def verify_report(directory, report):
     for key in ("cc", "objdump"):
         original_path(report[key], key)
     require(report["settings"] == common_settings(root, out, report["cc"]), "unexpected common settings")
-    require(report["builds"] == build_plan(root, report["cc"], report["objdump"]),
-            "unexpected build command, disassembly command, or WPO settings")
     fields(report["toolchain"], transfer.TOOLCHAIN, "toolchain")
     for name, digest in report["toolchain"].items():
         hash_value(digest, name)
@@ -198,6 +210,13 @@ def verify_report(directory, report):
     for arm in BUILDS:
         for name in build_files(arm):
             checked(name)
+    plan = build_plan(root, out, report["cc"], report["objdump"])
+    for arm in ("native", "off", "on"):
+        timed = check_compile(checked(f"{arm}.compiler-argv"), root, out / arm, report["cc"])
+        if arm != "native":
+            probe = f"{arm}-probe"
+            plan[probe] = probe_build(probe, timed, report["objdump"], out)
+    require(report["builds"] == plan, "unexpected build command, disassembly command, or WPO settings")
     sites = inspect_builds(checked, files)
     fields(report["sites"], sites, "generated sites")
     require(all(type(report["sites"][arm]) is int and report["sites"][arm] == count
@@ -240,6 +259,8 @@ def verify(directory):
 
 def measure(out):
     def git_revision():
+        require(not subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT),
+                "use a clean checkout for measurement")
         return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
 
     def executable(name):
@@ -248,6 +269,7 @@ def measure(out):
         return str(Path(path).absolute())
 
     require(not out.exists() and not out.is_symlink(), f"--out must be fresh: {out}")
+    require(not out.is_relative_to(ROOT), "use a capture directory outside the checkout")
     toolchain = transfer.toolchain_hashes()
     revision = git_revision()
     cc, objdump = executable(os.environ.get("CC", "cc")), executable("objdump")
@@ -277,8 +299,14 @@ def measure(out):
     version = cli.stdout.decode().strip()
     require(matches(version, r"[^\r\n]+-[0-9a-f]{4,40}")
             and revision.startswith(version.rsplit("-", 1)[1]), "Bender build does not match checkout revision")
-    plan = build_plan(ROOT, cc, objdump)
-    for arm, build in plan.items():
+    record_compiler(out / "record-cc", cc)
+    plan = build_plan(ROOT, out, cc, objdump)
+    for arm in BUILDS:
+        if arm in PROBES:
+            parent = arm.removesuffix("-probe")
+            timed = check_compile(artifact(out, f"{parent}.compiler-argv"), ROOT, out / parent, cc)
+            plan[arm] = probe_build(arm, timed, objdump, out)
+        build = plan[arm]
         result = run(build["argv"], build["settings"])
         (out / f"{arm}.log").write_bytes(result.stdout + result.stderr)
         require(result.returncode == 0, f"{arm}: build failed, see {out / (arm + '.log')}")

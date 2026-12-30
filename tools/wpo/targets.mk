@@ -753,6 +753,21 @@ test-wpo-array-length-report:
 bench-wpo-array-length: test-wpo-unboxed-length test-wpo-array-length-report
 	$(PYTHON) -B bench/wpo_array_length.py $(ARGS)
 
+.PHONY: test-wpo-length-write test-wpo-array-write-report bench-wpo-array-write
+test-wpo-array-write-report:
+	$(PYTHON) -B bench/test_wpo_array_write.py
+
+test-parallel-group: test-wpo-array-length-report test-wpo-array-write-report
+
+test-wpo-length-write: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-slot-storage-write.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-length-write-emit.ben
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-length-write.py
+
+bench-wpo-array-write: test-wpo-length-write test-wpo-array-write-report
+	$(PYTHON) -B bench/wpo_array_write.py $(ARGS)
+
 test-wpo-unboxed-length: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-unboxed-length.ben

@@ -15,6 +15,7 @@ import unittest
 from unittest.mock import patch
 
 import wpo_array_write as bench
+from wpo_pair_count import AOT_FLAGS, CC_OPTIONS, METAL, NO_TELEMETRY
 
 
 REVISION = "5d7cd0528f958d6166bdda9fb0a8801eef0fd1c6"
@@ -51,8 +52,10 @@ class EvidenceTest(unittest.TestCase):
         if argv[0] == "/usr/bin/objdump":
             arm = argv[-1]
             self.assertTrue((cwd / arm).is_file())
+            helper = ("000000010000032c <_nx_wpo_unboxed_1>:\n10000032c:\tret\n"
+                      if arm in ("on", "on-probe") else "")
             return succeeded(f"\n{arm}:\tfile format mach-o arm64\n\nDisassembly of section __TEXT,__text:\n"
-                             "0000000100000328 <_main>:\n100000328:\tret\n".encode())
+                             f"0000000100000328 <_main>:\n100000328:\tret\n{helper}".encode())
         if argv[0].startswith("./"):
             arm, n = argv[0][2:], int(argv[1])
             self.launches.append((n, arm))
@@ -64,11 +67,14 @@ class EvidenceTest(unittest.TestCase):
                 stderr += f"wpo-unboxed write={math.factorial(n)}\n".encode()
             return succeeded(GAMES[n], stderr)
 
-        arm = argv[argv.index("-o") + 1]
+        arm = Path(argv[argv.index("-o") + 1]).name
         mode = arm.removesuffix("-probe")
         self.assertEqual(bench.PROBE_FLAG in argv, arm in bench.PROBES)
-        self.assertEqual(env.get(bench.SWITCH), "1" if mode == "on" else None)
-        if arm != "c":
+        self.assertEqual(env.get(bench.SWITCH), "1" if arm == "on" else None)
+        if arm in bench.PROBES:
+            self.assertIn(str(cwd / f"{mode}.c"), argv)
+            self.assertIn(str(cwd / f"{mode}-native/native.c"), argv)
+        elif arm != "c":
             self.assertEqual(env["BENDER_WPO_UNBOXED"], "0" if mode == "native" else "1")
             self.assertEqual(env["BENDER_WPO_PGO"], "0" if mode == "native" else "1")
             self.assertEqual(env["BENDER_WPO_INCREMENTAL"], "0")
@@ -77,9 +83,16 @@ class EvidenceTest(unittest.TestCase):
             for key in bench.PREREQUISITES:
                 self.assertEqual(env.get(key), "1" if mode != "native" else None)
             launcher, native = (cwd / name for name in bench.generated_files(arm))
+            args = ["/usr/bin/cc", *CC_OPTIONS, *AOT_FLAGS, NO_TELEMETRY,
+                    '-DBENDER_AOT_SRC_HASH="1"', '-DBENDER_AOT_PATH_TAG="2"',
+                    "-I", bench.ROOT / "build", "-I", bench.ROOT / "src/include",
+                    launcher, native, bench.ROOT / "build/libbender.a", *METAL,
+                    "-lm", "-lpthread", "-o", cwd / arm]
+            Path(env["PAIR_COUNT_CC_TRACE"]).write_bytes(("\0".join(map(str, args)) + "\0\0").encode())
             native.parent.mkdir()
             launcher.write_bytes(b"/* launcher */\n")
-            native.write_bytes(bench.MARKER if mode == "on" else f"/* {mode} */\n".encode())
+            native.write_bytes(bench.MARKER + b"\nif (nx_wpo_unboxed_1(x)) {}\n"
+                               if mode == "on" else f"/* {mode} */\n".encode())
         (cwd / arm).write_bytes(f"image: {mode if arm == 'off-probe' else arm}".encode())
         return succeeded(b"build log\n")
 
@@ -91,7 +104,8 @@ class EvidenceTest(unittest.TestCase):
               patch.object(bench.platform, "platform", return_value="test platform"),
               patch.object(bench.time, "perf_counter_ns", side_effect=ticks),
               patch.object(bench.transfer, "toolchain_hashes", return_value=TOOLCHAIN),
-              patch.object(subprocess, "check_output", return_value=REVISION + "\n"),
+              patch.object(subprocess, "check_output",
+                           side_effect=lambda cmd, **kw: b"" if cmd[1] == "status" else REVISION + "\n"),
               patch.object(subprocess, "run", side_effect=self.fake_run)):
             self.report = bench.measure(self.out)
 
@@ -159,6 +173,12 @@ class EvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must be fresh"):
             bench.measure(self.out)
 
+    def test_missing_linked_helper(self):
+        self.produce()
+        path = self.out / "on.disassembly"
+        self.rewrite(path.name, path.read_bytes().replace(b"_unboxed_1", b"_unboxed_2"))
+        self.reject("missing linked write helper")
+
     def test_rehashed_inputs_must_still_be_canonical(self):
         self.produce()
         self.rewrite("fannkuch.ben", b"(print :edited)\n")
@@ -199,14 +219,15 @@ class EvidenceTest(unittest.TestCase):
                 self.reject("unexpected mutable-call emission")
                 self.rewrite(name, saved)
 
-    def test_generated_launcher_and_native_c_must_match_probe(self):
+    def test_probes_recompile_timed_sources(self):
         self.produce()
-        for name in bench.generated_files("on-probe"):
+        argv = self.report["builds"]["on-probe"]["argv"]
+        for name in bench.generated_files("on"):
             with self.subTest(name=name):
-                saved = (self.out / name).read_bytes()
-                self.rewrite(name, saved + b"\n/* drift */\n")
-                self.reject("probe generated C differs")
-                self.rewrite(name, saved)
+                i = argv.index(str(self.out / name))
+                argv[i] += ".other"
+                self.reject("unexpected build command")
+                argv[i] = str(self.out / name)
 
     def test_build_receipts_check_prerequisites_and_separate_probes(self):
         self.produce()

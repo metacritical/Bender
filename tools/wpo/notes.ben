@@ -178,10 +178,20 @@
 
 (defn- loop-text [id info]
   (def d (info :d))
-  (def explain (module/value (require storage-file) 'explain-loop))
+  (def planner (require storage-file))
+  (def explain (module/value planner 'explain-loop))
   (def verdict (explain d))
   (def pc (verdict :pc))
   (def why (verdict :reason))
+  (when why
+    (when (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_WRITE"))
+      (def write-plan ((module/value planner 'plan-write) d))
+      (when write-plan
+        (break (string "wpo-note " (definition-text id info)
+                       " kind=length-loop-storage proof=conditional-slot-ssa"
+                       " eligible guards=" (string/format "%q" (write-plan :guards))
+                       " write-argument=" (inc (write-plan :write-arg))
+                       "; requires a compatible caller, disjoint backing and in-bounds numeric writes.")))))
   (string "wpo-note " (definition-text id info)
           (if pc (string " pc=" pc (location-text d pc) " op=" (verdict :op)) "")
           " kind=length-loop-storage proof=conditional-slot-ssa"
