@@ -142,13 +142,22 @@ static int machine_unbox(Bender box, double *out) {
 # boxed Boolean and binary64 operands respectively.
 # AI-authored by OpenAI GPT-6.3 Astra.
 (def- i32-module (string (module/expand-path "early-machine-i32.ben" ":cur:/:all:")))
+(defn- optional-widths [pass]
+  # Neither a denied environment lookup nor a missing optional module
+  # invalidates the checked fallback ABI.
+  (def f (fiber/new pass :ie))
+  (def result (resume f))
+  (when (= :dead (fiber/status f)) result))
+
 (defn- select-widths [out functions root global &opt hash-fields]
-  (def predicates (select-predicates out functions root global))
+  (def predicates (optional-widths (fn [] (select-predicates out functions root global))))
   (def integer
     (unless hash-fields
-      (if (= "1" (os/getenv "BENDER_WPO_MACHINE_I32"))
-        (if (= "1" (os/getenv "BENDER_WPO_GLOBAL_I32"))
-          ((module/value (require i32-module) 'select) out functions root (get global :i32))))))
+      (optional-widths
+        (fn []
+          (if (= "1" (os/getenv "BENDER_WPO_MACHINE_I32"))
+            (if (= "1" (os/getenv "BENDER_WPO_GLOBAL_I32"))
+              ((module/value (require i32-module) 'select) out functions root (get global :i32))))))))
   (if integer (assoc (if predicates predicates {}) :i32 integer) predicates))
 
 (defn- body-declaration [index cfg forward selection]
@@ -247,8 +256,8 @@ static int machine_unbox(Bender box, double *out) {
     (do
       (def storage (kind (first uses)))
       (def condition (cond
-                        (= :number storage) (string "((void)&" src ", 1)")
-                        (= :i32 storage) (string "((void)&" src ", 1)")
+                       (= :number storage) (string "((void)&" src ", 1)")
+                       (= :i32 storage) (string "((void)&" src ", 1)")
                        (= :predicate storage) src
                        (string "bender_truthy(" src ")")))
       (def [yes no] (ins :targets))

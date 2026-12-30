@@ -93,6 +93,30 @@
 (def blocked (predicates mixed [1]))
 (assert (= 0 (blocked :count)))
 (assert (= [:boxed] (get-in blocked [:signatures child :args])))
+# Even a positive receipt on every boxed value cannot turn an unknown
+# incoming argument into a Boolean. AI-authored by OpenAI GPT-6.3 Astra.
+(def mixed-claims
+  (map |[root ($ :id) ($ :pc) child] (filter |(= :call ($ :op)) (get-in mixed [0 :values]))))
+(def mixed-region (checked (region/lower-guarded-calls mixed root [1] mixed-claims {})))
+(def all-values @{})
+(def all-kinds @{})
+(each graph mixed
+  (def path (graph :path))
+  (def widths (map (fn [row]
+                     (put all-values [path (row :id)] true)
+                     :predicate) (graph :values)))
+  (put all-kinds path (tuple #@widths)))
+(def forged (assoc-in (assoc blocked :values (table/to-struct all-values)
+                              :storage (table/to-struct all-kinds) :arguments {[child 0] true}
+                              :count (length all-values))
+                      [:signatures child :args] [:predicate]))
+(def veto (checked (machine/plan (mixed-region :functions) root nil forged)))
+(assert (empty? (veto :arguments)))
+(assert (zero? (veto :count)))
+(os/setenv backend "1")
+(def mixed-code (emit (assoc-in mixed-region [:selection :predicates] forged)))
+(assert (string/find ", Bender arg_0, double *result)" mixed-code))
+(assert (not (string/find "/* machine-predicates:" mixed-code)))
 (def multi (capture '(fn [p x]
                       (let [pick (fn [flag] (if flag 1 2))]
                         (if p (pick (< x 3)) (pick true))))))

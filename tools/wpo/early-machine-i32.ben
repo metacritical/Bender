@@ -28,7 +28,7 @@ static inline int machine_i32_fp_ok(void) {
 ``)
 
 (defn- verify [functions root plan spend]
-  (need (and (struct? plan) (true? (plan :ok))) :i32-plan)
+  (need (and (struct? plan) (nil? (struct/getproto plan)) (true? (plan :ok))) :i32-plan)
   (each field [:values :arguments :results :guards :overflow :comparisons :storage :signatures]
     (def claims (plan field))
     (need (and (struct? claims) (nil? (struct/getproto claims))) :i32-claims)
@@ -39,25 +39,38 @@ static inline int machine_i32_fp_ok(void) {
   (def guards @{})
   (def overflow @{})
   (def comparisons @{})
+  (need (= (length functions) (length (plan :storage)) (length (plan :signatures))) :i32-layout)
   (eachp [path lowered] functions
     (def cfg (lowered :cfg))
     (def signature (get-in plan [:signatures path]))
     (def slots (get-in plan [:storage path]))
-    (need (and (tuple? slots) (struct? signature) (tuple? (signature :args))) :i32-layout)
+    (need (and (tuple? slots) (struct? signature) (nil? (struct/getproto signature))
+               (tuple? (signature :args)) (false? (signature :open?)) (false? (signature :opaque?)))
+          :i32-layout)
     (def args (get-in cfg [:blocks 0 :instructions 0 :defs]))
+    (need (and (<= (length slots) (length (cfg :operands)))
+               (<= (length (signature :args)) (length args))) :i32-layout)
     (spend (+ 1 (length (cfg :operands)) (length args)))
+    # Control rows have no vreg. Conversions and forwarded closure tokens
+    # may append machine-only operands after the semantic storage tuple.
     (eachp [i operand] (cfg :operands)
-      (when (get-in plan [:values [path i]])
-        (need (and (= :number (get operand :storage)) (= :i32 (get slots i))) :i32-storage)
-        (put selected [path i] true)))
+      (def raw (get-in plan [:values [path i]]))
+      (when raw
+        (need (and (= :number (get operand :storage)) (< i (length slots))) :i32-storage)
+        (put selected [path i] true))
+      (if (< i (length slots))
+        (need (= (if raw :i32 (get operand :storage :boxed)) (slots i)) :i32-storage)
+        (need operand :i32-storage)))
     (eachp [i operand] args
       (def raw (selected [path (operand :id)]))
       (when raw (put (if (= path root) guards arguments) [path i] true))
       (need (= (if (and raw (not= path root)) :i32 (operand :storage))
                (get (signature :args) i :boxed)) :i32-argument))
-    (when (= :i32 (signature :result))
-      (need (not= root path) :i32-root-result)
-      (put results path true)))
+    (if (= :i32 (signature :result))
+      (do
+        (need (not= root path) :i32-root-result)
+        (put results path true))
+      (need (= :number (signature :result)) :i32-result)))
   (eachp [path lowered] functions
     (defn raw [operand] (true? (selected [path (operand :id)])))
     (each block (get-in lowered [:cfg :blocks])
