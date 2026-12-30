@@ -726,3 +726,96 @@ separate compiled C bodies with the VM, including a second-call refusal
 after the first call changed FP status. The single-child forwarding path
 and the optional two-arm path above have linked entries. Other nested
 constructors without verified live closure identities stop at planning.
+
+## Ordinary array WPO evidence at ebf80055b
+
+The AI-run [benchmark panels](../benchmarks.md#ordinary-array-wpo) use
+`ebf80055b3c8d98e5e908ac4a1e94500229723fb`. This build checks the linked
+runtime's barrier policy before eliding barriers in counted transfers,
+guarded writes or their boxed executor replay. The differential linked
+the same generated C to both runtimes: the stock runtime reported one
+write commit and three copied elements in the respective cases; the
+full-barrier runtime reported zero fast-path commits and matched the
+VM's barrier counts (two for the write and three for the transfer).
+The transfer test matched 14 VM cases per configuration, including
+forced deoptimization, full barriers and retirement census. The
+read-only and mutable helper tests matched 13 and six cases per
+configuration respectively, including the opt-in and refusal paths.
+Install, diagnostic and offline report tests also passed in the
+archived qualification.
+
+The read-only helper uses local storage and permits at most 128 taken
+backedges per call. The write helper additionally needs at most 128
+destination elements and disjoint backing from its other array
+arguments. It stages mutations and publishes only the overwritten
+elements after reserving the call, backedge and callable-read polls. A
+refused call leaves the arguments and array available for VM replay
+with the original floating-point state. A successful transfer reserves
+the polls for a batch of at most 128 elements. A mixed-runtime barrier
+fallback preserves the generic store behavior. See the
+[transfer limits](#counted-transfers-between-ordinary-arrays) and
+[length controls](wpo-build-profiles.md#wpo-controls-for-compiler-engineers).
+
+The emission census compared WPO, leaf, CFG, loop and write modes.
+The four positive fixtures emitted 3 leaf, 3 CFG, 6 read-only loop
+and 2 write sites in their respective modes. The only application
+site was the Fannkuch write; the read-only planner refused its
+`call1`. Other refusals included constant-pool references and an
+out-of-shape helper. No storage diagnostic output was truncated.
+Emitted sites do not establish live use or account for VM replay. The
+Fannkuch panels use a copied-element or commit probe; the loop panel
+counts successful guarded calls. Those are separate instrumented
+launches from the timings, and none is a whole-program retired
+instruction census. Ordinary retirement census disables the transfer
+fast path.
+
+The local external archive
+`Benchmark-results/bender-array-all-ebf80055b.zip` retains command
+records, logs, JSON, captures and the three tracked CSVs (SHA-256
+`ec634c2283877ce245f208e8dca87eda8ddfff45d41fa51d2dc4b88dcd152bdc`).
+The CSVs extracted from it matched the tracked downloads byte for byte:
+[transfers](../../bench/results/wpo-array-transfer-ebf80055b.csv),
+[writes](../../bench/results/wpo-array-write-ebf80055b.csv) and
+[read-only loops](../../bench/results/wpo-loop-length-ebf80055b.csv).
+The capture retains linked binaries for all panels and disassembly for
+the loop and write panels.
+
+### Historical pre-fix external archives
+
+These AI-run captures predate the linked-runtime barrier fix. They are
+retained separately in `Benchmark-results` as historical measurements
+and excluded from the corrected panels.
+
+| Revision and experiment | Local external archive | SHA-256 |
+|---|---|---|
+| `3324d7717` counted transfer | `bender-array-transfer-3324d7717.zip` | `3abe7645a488d15e8760db1ff1c99407b17b9a701c16c9b34de32c9d01bb5772` |
+| `f49583aaa` guarded write | `bender-array-write-f49583aaa.zip` | `2487f3f0a77b46c89c123dd59ff21c004aa9fa50891a0315fd8e3b32e906a889` |
+
+### Rerun the corrected array panels
+
+Use a clean, disposable macOS ARM64 checkout of `ebf80055b` with Apple
+Clang, `objdump`, Python 3, SBCL and Chez. Start from fresh external
+output paths. The first command cleans and builds with native executors,
+then runs the transfer tests and measurement. The following commands
+reuse that build.
+
+```sh
+python3 -B test/wpo-spec-clean.py --array-transfer --measure --out ../transfer-run
+python3 -B bench/wpo_spec_report.py --array-transfer ../transfer-run ../transfer.csv
+make NATIVE_EXECUTORS=1 test-wpo-unboxed-length test-wpo-notes test-install-aot \
+  test-wpo-length-write test-wpo-array-write-report test-wpo-array-length-report
+python3 -B bench/wpo_length_coverage.py --out ../length-coverage
+python3 -B bench/wpo_array_length.py --loops --out ../loop-run
+python3 -B bench/wpo_array_length.py --loops --verify ../loop-run --csv ../loop-length.csv
+python3 -B bench/wpo_array_write.py --out ../write-run
+python3 -B bench/wpo_array_write.py --verify ../write-run --csv ../write.csv
+```
+
+The three exporters also verify an existing capture without repeating
+its timings. To inspect static ARM64 sizes, use `objdump -d
+--no-show-raw-insn` on `transfer-run/storage/fannkuch/off` and `on` and
+compare the `_nx_1` bodies. The write capture retains the
+`_nx_wpo_unboxed_1` body in `on.disassembly`; the read-only report records
+the linked helper counts and checks the call edges against its
+disassembly. The published timings and CSV copies are checked by
+`test/suite-bender-doc.ben`.

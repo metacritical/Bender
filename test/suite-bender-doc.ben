@@ -317,6 +317,9 @@
        ["wpo-join-length-5dc736a4a.csv" "bench/results/wpo-join-length-5dc736a4a.csv"]
        ["wpo-array-entry-abf6919b6.csv" "bench/results/wpo-array-entry-abf6919b6.csv"]
        ["wpo-array-length-dbb090196.csv" "bench/results/wpo-array-length-dbb090196.csv"]
+       ["wpo-array-transfer-ebf80055b.csv" "bench/results/wpo-array-transfer-ebf80055b.csv"]
+       ["wpo-array-write-ebf80055b.csv" "bench/results/wpo-array-write-ebf80055b.csv"]
+       ["wpo-loop-length-ebf80055b.csv" "bench/results/wpo-loop-length-ebf80055b.csv"]
        ["wpo-array-reuse-51eb08990.csv" "bench/results/wpo-array-reuse-51eb08990.csv"]
        ["wpo-range-decode-6649c8d50.csv" "bench/results/wpo-range-decode-6649c8d50.csv"]
        ["wpo-names-e96d7a343.csv" "bench/results/wpo-names-e96d7a343.csv"]
@@ -392,6 +395,10 @@
               "href=\"wpo-join-length-5dc736a4a.csv\"" "id=\"length-after-a-branch\"" "14.0805"
               "href=\"wpo-array-entry-abf6919b6.csv\"" "741.000"
               "href=\"wpo-array-length-dbb090196.csv\"" "id=\"calling-array-length-helpers\"" "7.8605"
+              "id=\"ordinary-array-wpo\"" "id=\"counted-transfers-and-guarded-writes-in-fannkuch\""
+              "href=\"wpo-array-transfer-ebf80055b.csv\"" "600.348"
+              "href=\"wpo-array-write-ebf80055b.csv\"" "719.684"
+              "id=\"read-only-array-length-loops\"" "href=\"wpo-loop-length-ebf80055b.csv\"" "9.8025"
               "href=\"wpo-array-reuse-51eb08990.csv\"" "id=\"reusing-ordinary-array-reads\"" "760.716"
               "href=\"wpo-range-decode-6649c8d50.csv\"" "686.547" "591.896"
               "href=\"wpo-names-e96d7a343.csv\"" "id=\"named-argument-and-result-predictions\"" "2,000,001"
@@ -603,6 +610,10 @@
 # silently falling back to plain source. Explicit text blocks are transcripts,
 # diagrams or logs rather than code.
 (def full-docs (gen-site (string out "/highlight-coverage") "--internals"))
+(def array-evidence-link "g-internals-wpo-spec-progress.html#ordinary-array-wpo-evidence-at-ebf80055b")
+(assert (contains? (string (slurp (string full-docs "/g-benchmarks.html")))
+                   (string "href=\"" array-evidence-link "\""))
+        "the array WPO panels link to the evidence ledger with internals enabled")
 (assert (contains? (string (slurp (string full-docs "/g-internals-wpo-parallelization.html")))
                    `<code class="lang-text">flowchart TB`)
         "static site displays Mermaid diagram source as text")
