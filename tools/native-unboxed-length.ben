@@ -163,6 +163,7 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
   (when (site :pool) (out "  /* WPO shared numeric pool */"))
   (when (site :math) (out "  /* WPO shared exact math */"))
   (when (site :write-args) (out "  /* WPO shared multiple writers */"))
+  (when (site :dense) (out "  /* WPO dense array storage */"))
   (when writable
     (out "  /* WPO mixed SSA length write */")
     (when (site :integer) (out "  /* WPO checked i32 array write */"))

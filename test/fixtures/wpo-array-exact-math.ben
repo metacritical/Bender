@@ -1,0 +1,63 @@
+# Exercise all six exact primitives in one transaction with two writers.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+
+(defn exact-array-math [src dst audit]
+  (put dst 6 (+ 1 (in dst 6)))
+  (put audit 0 (+ 1 (in audit 0)))
+  (put dst 1 (math/sqrt (in src 0)))
+  (put dst 0 (math/abs (in src 1)))
+  (put dst 2 (math/floor (in src 1)))
+  (put dst 3 (math/ceil (in src 1)))
+  (put dst 4 (math/trunc (in src 1)))
+  (put dst 5 (math/round (in src 1)))
+  dst)
+
+(defn exact-array-math-caller [audit src dst]
+  (def result (exact-array-math src dst audit))
+  result)
+
+(def selected (get (dyn :args) 1))
+(when selected
+  # Train the boxed CALL with a tuple that the shared array guard refuses.
+  (def warm @[0 0 0 0 0 0 0 :untouched])
+  (assert (= warm (exact-array-math-caller @[0] [4 1.5] warm)))
+
+  (def [src expected]
+    (case selected
+      "positive-half" [@[6.25 2.5] [2.5 2.5 2 3 2 3]]
+      "negative-half" [@[6.25 -2.5] [2.5 2.5 -3 -2 -2 -3]]
+      "positive-zero" [@[0.0 0.0] [0.0 0.0 0.0 0.0 0.0 0.0]]
+      "negative-zero" [@[-0.0 -0.0] [0.0 -0.0 -0.0 -0.0 -0.0 -0.0]]
+      "round-to-zero" [@[2 -0.25] [0.25 1.4142135623730951 -1 -0.0 -0.0 -0.0]]
+      "large-integral" [@[4 -4503599627370496]
+                        [4503599627370496 2 -4503599627370496 -4503599627370496
+                         -4503599627370496 -4503599627370496]]
+      "negative-sqrt" [@[-1 2.5] [2.5 :nan 2 3 2 3]]
+      # The source is read-only by parameter, but its second cell now
+      # observes the sqrt write made through the aliased destination.
+      "dst-reader-alias" [@[6.25 -2.5 0 0 0 0 11 :untouched] [2.5 2.5 2 3 2 3]]
+      "audit-reader-alias" [@[8 -2.5] [2.5 3 -3 -2 -2 -3]]
+      (error (string "unknown case: " selected))))
+  (def dst-alias (= selected "dst-reader-alias"))
+  (def audit-alias (= selected "audit-reader-alias"))
+  (def input-before (tuple #@src))
+  (def dst (if dst-alias src @[0 0 0 0 0 0 11 :untouched]))
+  (def audit (if audit-alias src @[8 -2.5]))
+  (def result (exact-array-math-caller audit src dst))
+  (assert (= dst result))
+  (assert (= 8 (length dst)))
+  (assert (= 12 (in dst 6)))
+  (assert (= :untouched (in dst 7)))
+  (assert (deep= audit @[9 -2.5]))
+  (for i 0 6
+    (def actual (in dst i))
+    (def want (in expected i))
+    (if (= :nan want)
+      (do (assert (nan? actual)) (print :nan))
+      (do
+        (assert (= want actual))
+        (when (zero? want) (assert (= (/ 1 want) (/ 1 actual))))
+        (printf "%a" actual))))
+  (unless (or dst-alias audit-alias) (assert (deep= input-before (tuple #@src))))
+  (put result 7 :through-result)
+  (assert (= :through-result (in dst 7))))

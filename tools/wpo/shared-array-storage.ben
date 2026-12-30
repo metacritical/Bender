@@ -6,6 +6,7 @@
 (import ./slot-storage :as storage)
 (import ./slot-storage-i32 :as integer)
 (def- math-file (string (module/expand-path "array-math.ben" ":cur:/:all:")))
+(def- dense-file (string (module/expand-path "array-dense.ben" ":cur:/:all:")))
 
 (def- indexed-ops
   '{len :length in :in get :get put :put inim :in geti :get puti :put
@@ -123,8 +124,11 @@
   (def several (> (length destinations) 1))
   (if (and several (plan :integer))
     (prove graph d false)
-    (assoc plan :cfg true :array-sites (table/to-struct sites)
-                :write-arg (first destinations) :write-args (if several (tuple #@destinations)))))
+    (let [base (assoc plan :cfg true :array-sites (table/to-struct sites)
+                           :write-arg (first destinations) :write-args (if several (tuple #@destinations)))]
+      (or (when (enabled "BENDER_WPO_ARRAY_DENSE")
+            (try ((module/value (require dense-file) 'select) base) ([_] nil)))
+          base))))
 
 (defn select
   `Check array entry widths and operation counts by receiver. This is an ABI
@@ -141,6 +145,7 @@
     (let [plan (prove graph d signed)]
       {:guards (plan :guards) :write-arg (plan :write-arg) :result-arg (plan :result-arg)
        :width (if (plan :integer) :i32 :binary64) :write-args (plan :write-args)
+       :dense (plan :dense)
        :exact-calls (if (plan :math) (length (get-in plan [:math :calls])) 0)
        :sites (length (plan :array-sites))})
     ([why]

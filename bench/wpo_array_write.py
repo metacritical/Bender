@@ -1,4 +1,7 @@
-"""AI-authored canonical Fannkuch measurement and offline mutable-call verifier."""
+"""AI-authored canonical Fannkuch measurement and offline mutable-call verifier.
+
+The binary64 result-region panel is AI-authored by OpenAI GPT-6.2 Sol Fast.
+"""
 
 import argparse
 import csv
@@ -16,7 +19,7 @@ import time
 import wpo_array_transfer as transfer
 from wpo_array_length import PROBE_FLAG, check_compile, probe_command
 from wpo_pair_count import record_compiler
-from wpo_array_transfer import ARMS, BUILDS, PROBES, SIZES, block_orders, run_stem, timings
+from wpo_array_transfer import ARMS, SIZES, block_orders, run_stem, timings
 from wpo_pair_report import (
     fields, hash_value, matches, original_path, positive_ms, require, same_record, unique_object,
 )
@@ -30,6 +33,10 @@ SHARED_SCHEMA = "array-write-fannkuch-shared-i32-v1"
 # signed helpers in both experimental arms. AI-authored by OpenAI GPT-6.3 Astra.
 REGIONS = "result-regions"
 REGION_SCHEMA = "array-write-fannkuch-result-regions-v1"
+REGIONS_F64 = "result-regions-f64"
+REGION_F64_SCHEMA = "array-write-fannkuch-result-regions-f64-v1"
+REGION_ARMS = {REGIONS: "i32", REGIONS_F64: "regions"}
+WRITE_ARMS = ("on", "i32", "regions")
 REGION_MARKER = b"/* WPO typed result region */"
 REGION_SWITCH = "BENDER_WPO_RESULT_REGIONS"
 REGION_ROW = re.compile(rb"wpo-unboxed result=([1-9][0-9]{0,6}) recovered=(0|[1-9][0-9]{0,6})\n")
@@ -54,8 +61,7 @@ OTHER_PROBES = tuple(re.compile(rb"wpo-unboxed " + row + rb"\n") for row in (
 LEGACY_LENGTH = re.compile(rb"wpo-unboxed length=[0-9]+\n")
 ARM_LABELS = dict(zip(ARMS, ("native", "wpo", "wpo+write", "c")))
 I32_ARMS = ("off", "on", "i32", "c")
-I32_PROBES = (*PROBES, "i32-probe")
-I32_BUILDS = (*I32_ARMS, *I32_PROBES)
+F64_ARMS = ("off", "on", "regions", "c")
 I32_LABELS = {**ARM_LABELS, "i32": "wpo+write+i32"}
 SHARED_LABELS = {**I32_LABELS, "on": "wpo+shared", "i32": "wpo+shared+i32"}
 I32_SUMMARY = {"probe_length_hits": "length_hits", "probe_i32_hits": "i32_commits"}
@@ -74,10 +80,35 @@ CANONICAL = {
 
 
 def capture_schema(i32, shared):
+    if shared == REGIONS_F64:
+        return REGION_F64_SCHEMA
     if shared == REGIONS:
         require(i32, "result regions require signed helpers")
         return REGION_SCHEMA
     return SHARED_SCHEMA if shared else I32_SCHEMA if i32 else SCHEMA
+
+
+def capture_layout(i32, shared):
+    arms = F64_ARMS if shared == REGIONS_F64 else I32_ARMS if i32 else ARMS
+    return arms, tuple(f"{arm}-probe" for arm in arms if arm not in ("native", "c"))
+
+
+def tracks_i32(i32, shared):
+    # Retain explicit zero counts in both binary64 arms so the offline verifier
+    # checks for accidental signed-helper selection. AI-authored by OpenAI GPT-6.2 Sol Fast.
+    return i32 or shared == REGIONS_F64
+
+
+def signed_helper(arm, shared):
+    return shared != REGIONS_F64 and (arm == "i32" or (shared == REGIONS and arm == "on"))
+
+
+def comparison_labels(shared):
+    if shared == REGIONS_F64:
+        return "f64", "regions"
+    if shared == REGIONS:
+        return "signed", "regions"
+    return ("shared" if shared else "write"), "i32"
 
 
 def build_settings(arm, shared=False):
@@ -86,11 +117,11 @@ def build_settings(arm, shared=False):
     if not shared and arm not in ("native", "c"):
         settings.update(dict.fromkeys(PREREQUISITES, "1"))
     mode = arm.removesuffix("-probe")
-    if mode in ("on", "i32"):
+    if mode in WRITE_ARMS:
         settings[SHARED_SWITCH if shared else SWITCH] = "1"
-    if mode == "i32" or (shared == REGIONS and mode == "on"):
+    if signed_helper(mode, shared):
         settings[I32_SWITCH] = "1"
-    if shared == REGIONS and mode == "i32":
+    if mode == REGION_ARMS.get(shared):
         settings[REGION_SWITCH] = "1"
     return settings
 
@@ -108,7 +139,8 @@ def tool_command(objdump, arm):
 def build_plan(root, out, cc, objdump, i32=False, shared=False):
     bender = str(root / "build/bender")
     plan = {}
-    for arm in I32_ARMS if i32 else ARMS:
+    arms, _ = capture_layout(i32, shared)
+    for arm in arms:
         argv = transfer.build_command(arm, bender, cc)
         settings = build_settings(arm, shared)
         if arm != "c":
@@ -125,15 +157,14 @@ def probe_build(arm, timed, objdump, out):
     return dict(argv=probe_command(timed, out / arm), settings={}, disassemble=tool_command(objdump, arm))
 
 
-def probe_order(i32=False):
-    return [(n, arm) for n in SIZES for arm in (I32_PROBES if i32 else PROBES)]
+def probe_order(i32=False, shared=False):
+    _, probes = capture_layout(i32, shared)
+    return [(n, arm) for n in SIZES for arm in probes]
 
 
-def measured_orders(i32):
-    if not i32:
-        yield from block_orders()
-        return
-    rename = dict(zip(ARMS, I32_ARMS))
+def measured_orders(i32, shared=False):
+    arms, _ = capture_layout(i32, shared)
+    rename = dict(zip(ARMS, arms))
     for order in block_orders():
         yield [(n, rename[arm]) for n, arm in order]
 
@@ -149,11 +180,12 @@ def build_files(arm):
     return (*files, *generated_files(arm), f"{arm}.compiler-argv")
 
 
-def artifact_names(i32=False):
+def artifact_names(i32=False, shared=False):
     yield from CANONICAL
-    for arm in I32_BUILDS if i32 else BUILDS:
+    arms, probes = capture_layout(i32, shared)
+    for arm in (*arms, *probes):
         yield from build_files(arm)
-    for block, order in enumerate([probe_order(i32), *measured_orders(i32)]):
+    for block, order in enumerate([probe_order(i32, shared), *measured_orders(i32, shared)]):
         for n, arm in order:
             stem = run_stem(arm, n, block)
             yield f"{stem}.out"
@@ -195,6 +227,7 @@ def check_write_edges(arm, source, text):
 
 def inspect_builds(read, files, builds, i32, shared=False):
     sites, i32_sites, shared_sites = {}, {}, {}
+    records_i32 = tracks_i32(i32, shared)
     for arm in builds:
         text = read(f"{arm}.disassembly")
         require(re.search(rb"^" + re.escape(arm.encode()) + rb":[ \t]+file format \S+", text, re.M)
@@ -204,43 +237,45 @@ def inspect_builds(read, files, builds, i32, shared=False):
             mode = arm.removesuffix("-probe")
             _, native = generated_files(mode)
             source = read(native)
+            fragments = source.split(b"NX_BOUNDARY(")
             sites[arm] = source.count(MARKER)
-            require(bool(sites[arm]) == (mode in ("on", "i32")),
+            require(bool(sites[arm]) == (mode in WRITE_ARMS),
                     f"{arm}: unexpected mutable-call emission ({sites[arm]} sites)")
             if shared:
                 require(GUARDED_LENGTH_MARKER not in source, f"{arm}: unexpected guarded length marker")
                 shared_sites[arm] = source.count(SHARED_MARKER)
-                require(all(site.count(SHARED_MARKER) == site.count(MARKER)
-                            for site in source.split(b"NX_BOUNDARY(")),
+                require(all(site.count(SHARED_MARKER) == site.count(MARKER) for site in fragments),
                         f"{arm}: expected shared storage markers at the corresponding write sites")
-            if i32:
+            if records_i32:
                 i32_sites[arm] = source.count(I32_MARKER)
-                signed = mode == "i32" or (shared == REGIONS and mode == "on")
+                signed = signed_helper(mode, shared)
                 require(i32_sites[arm] == (sites[arm] if signed else 0)
                         and (not signed or all(site.count(I32_MARKER) == site.count(MARKER)
-                                                    for site in source.split(b"NX_BOUNDARY("))),
+                                               for site in fragments)),
                         f"{arm}: expected checked i32 markers only at the corresponding write sites")
-            if shared == REGIONS and mode == "i32":
+            if mode == REGION_ARMS.get(shared):
+                write_marker = I32_MARKER if shared == REGIONS else SHARED_MARKER
                 require(source.count(REGION_MARKER) == sites[arm] == 1 and
-                        any(REGION_MARKER in part and I32_MARKER in part and b"NX_RESULT_ENTER();" in part
-                            for part in source.split(b"NX_BOUNDARY(")),
-                        f"{arm}: missing signed result region")
+                        any(REGION_MARKER in part and write_marker in part and b"NX_RESULT_ENTER();" in part
+                            for part in fragments),
+                        f"{arm}: missing {'signed' if shared == REGIONS else 'binary64'} result region")
             else:
                 require(REGION_MARKER not in source, f"{arm}: unexpected result region")
             if sites[arm]:
                 check_write_edges(arm, source, text)
     # The negative probe can be byte-identical to the corresponding timed build.
-    for mode in ("on", "i32") if i32 else ("on",):
+    for mode in (arm for arm in builds if arm in WRITE_ARMS):
         pair = (mode, f"{mode}-probe")
         require(files[pair[0]] != files[pair[1]]
                 and all(files[arm] not in (files[pair[0]], files[pair[1]])
                         for arm in builds if arm not in pair),
                 f"{mode}: expected distinct write-enabled timed and probe images")
     evidence = dict(sites=sites)
-    if i32:
+    if records_i32:
         evidence["i32_sites"] = i32_sites
     if shared:
-        require(sites["on"] == sites["i32"], "shared arms must emit the same number of write sites")
+        require(sites["on"] == sites[REGION_ARMS.get(shared, "i32")],
+                "shared arms must emit the same number of write sites")
         evidence["shared_sites"] = shared_sites
     return evidence
 
@@ -256,11 +291,14 @@ def check_output(stdout, stderr, exit_code, arm, n, expected, i32=False, shared=
         require(not lines, f"{label}: unexpected timed stderr")
         return {}
 
-    rows = {"write_commits": WRITE, **I32_ROWS} if i32 else {"write_commits": WRITE}
-    other = OTHER_PROBES if i32 else (*OTHER_PROBES, LEGACY_LENGTH)
+    mode = arm.removesuffix("-probe")
+    region = mode == REGION_ARMS.get(shared)
+    records_i32 = tracks_i32(i32, shared)
+    rows = {"write_commits": WRITE, **I32_ROWS} if records_i32 else {"write_commits": WRITE}
+    other = OTHER_PROBES if records_i32 else (*OTHER_PROBES, LEGACY_LENGTH)
     counts = {}
     for line in lines:
-        if shared == REGIONS and arm == "i32-probe" and (match := REGION_ROW.fullmatch(line)):
+        if region and (match := REGION_ROW.fullmatch(line)):
             require("entries" not in counts, f"{label}: duplicate result region probe")
             counts["entries"], counts["recoveries"] = map(int, match.groups())
             continue
@@ -273,70 +311,74 @@ def check_output(stdout, stderr, exit_code, arm, n, expected, i32=False, shared=
         else:
             require(any(row.fullmatch(line) for row in other), f"{label}: malformed probe stderr: {line!r}")
     hits = counts.get("write_commits", 0)
-    if arm in ("on-probe", "i32-probe"):
+    if mode in WRITE_ARMS:
         require(0 < hits <= math.factorial(n), f"{label}: write commits {hits} outside 1..{math.factorial(n)}")
     else:
         require(hits == 0, f"{label}: unexpected write commits {hits}")
-    if i32:
+    if records_i32:
         length = counts.get("length_hits", 0)
         if shared:
             # The shared emitter uses the same length counter for successful calls.
             require(length == hits, f"{label}: shared helper hits must equal write commits")
         else:
             require(length >= hits, f"{label}: length hits below write commits")
-        if arm == "i32-probe" or (shared == REGIONS and arm == "on-probe"):
+        if signed_helper(mode, shared):
             require(counts.get("i32_commits") == hits, f"{label}: i32 commits must equal write commits")
         else:
             require("i32_commits" not in counts, f"{label}: unexpected i32 probe row")
-    if shared == REGIONS and arm == "i32-probe":
+    if region:
+        commits = "signed" if shared == REGIONS else "write"
         require(counts.get("entries") == hits and counts["recoveries"] <= hits,
-                f"{label}: result region entries must match signed commits")
-    metrics = (*rows, "entries", "recoveries") if shared == REGIONS else rows
+                f"{label}: result region entries must match {commits} commits")
+    metrics = (*rows, "entries", "recoveries") if shared in REGION_ARMS else rows
     return {key: counts.get(key, 0) for key in metrics}
 
 
 def summarize(probes, blocks, i32=False, shared=False):
+    arms, probe_arms = capture_layout(i32, shared)
     probe_fields = {"probe_hits": "write_commits"}
-    if i32:
+    if tracks_i32(i32, shared):
         probe_fields.update(I32_SUMMARY)
-    if shared == REGIONS:
+    if shared in REGION_ARMS:
         probe_fields.update(result_entries="entries", result_recoveries="recoveries")
     summary = {
         field: {arm: {str(run["n"]): run[key] for run in probes if run["arm"] == arm}
-                for arm in (I32_PROBES if i32 else PROBES)}
+                for arm in probe_arms}
         for field, key in probe_fields.items()
     }
-    if not i32:
+    if arms == ARMS:
         summary["median_ms"], summary["wins"] = timings(blocks)
         return summary
-    baseline = "signed" if shared == REGIONS else "shared" if shared else "write"
-    candidate = "regions" if shared == REGIONS else "i32"
+    baseline, candidate = comparison_labels(shared)
+    candidate_arm = arms[2]
     medians, wins = {}, {}
     for n in SIZES:
         if shared:
             commits = summary["probe_hits"]
-            double = commits["on-probe"][str(n)]
-            signed = commits["i32-probe"][str(n)]
-            require(double == signed, f"N={n}: shared arms must commit the same writes ({double} vs {signed})")
+            control_hits = commits["on-probe"][str(n)]
+            candidate_hits = commits[f"{candidate_arm}-probe"][str(n)]
+            require(control_hits == candidate_hits,
+                    f"N={n}: shared arms must commit the same writes ({control_hits} vs {candidate_hits})")
         rows = transfer.panel_blocks(blocks, n)
-        medians[str(n)] = {arm: statistics.median(row[arm] for row in rows) for arm in I32_ARMS}
+        medians[str(n)] = {arm: statistics.median(row[arm] for row in rows) for arm in arms}
         wins[str(n)] = {
             f"{baseline}_vs_wpo": sum(row["on"] < row["off"] for row in rows),
-            f"{candidate}_vs_wpo": sum(row["i32"] < row["off"] for row in rows),
-            f"{candidate}_vs_{baseline}": sum(row["i32"] < row["on"] for row in rows),
+            f"{candidate}_vs_wpo": sum(row[candidate_arm] < row["off"] for row in rows),
+            f"{candidate}_vs_{baseline}": sum(row[candidate_arm] < row["on"] for row in rows),
         }
     return dict(summary, median_ms=medians, wins=wins)
 
 
 def verify_report(directory, report, i32=False, shared=False):
+    records_i32 = tracks_i32(i32, shared)
     keys = ("schema", "revision", "version", "platform", "root", "out", "cc", "objdump",
             "settings", "toolchain", "files", "builds", "sites", "probes", "blocks",
             "probe_hits", "median_ms", "wins")
-    if i32:
+    if records_i32:
         keys += ("i32_sites", *I32_SUMMARY)
     if shared:
         keys += ("shared_sites",)
-    if shared == REGIONS:
+    if shared in REGION_ARMS:
         keys += ("result_entries", "result_recoveries", "loads")
         loads = report.get("loads")
         require(isinstance(loads, list) and len(loads) == 8 and
@@ -358,7 +400,7 @@ def verify_report(directory, report, i32=False, shared=False):
         hash_value(digest, name)
 
     files = report["files"]
-    fields(files, artifact_names(i32), "artifact hashes")
+    fields(files, artifact_names(i32, shared), "artifact hashes")
 
     def checked(name):
         raw = artifact(directory, name)
@@ -368,12 +410,13 @@ def verify_report(directory, report, i32=False, shared=False):
     for name, (_, canonical_digest) in CANONICAL.items():
         checked(name)
         require(files[name] == canonical_digest, f"noncanonical Fannkuch input: {name}")
-    builds = I32_BUILDS if i32 else BUILDS
+    arms, probes = capture_layout(i32, shared)
+    builds = (*arms, *probes)
     for arm in builds:
         for name in build_files(arm):
             checked(name)
     plan = build_plan(root, out, report["cc"], report["objdump"], i32, shared)
-    for arm in (I32_ARMS if i32 else ARMS)[:-1]:
+    for arm in arms[:-1]:
         timed = check_compile(checked(f"{arm}.compiler-argv"), root, out / arm, report["cc"])
         if arm != "native":
             probe = f"{arm}-probe"
@@ -382,8 +425,8 @@ def verify_report(directory, report, i32=False, shared=False):
     for key, counts in inspect_builds(checked, files, builds, i32, shared).items():
         require(same_record(report[key], counts), f"{key}: generated site count disagrees with source")
     expected = {n: checked(f"fannkuch.{n}.expected") for n in SIZES}
-    probe_metrics = ("write_commits", *I32_ROWS) if i32 else ("write_commits",)
-    if shared == REGIONS:
+    probe_metrics = ("write_commits", *I32_ROWS) if records_i32 else ("write_commits",)
+    if shared in REGION_ARMS:
         probe_metrics += ("entries", "recoveries")
 
     def verify_runs(runs, order, block=0):
@@ -403,8 +446,8 @@ def verify_report(directory, report, i32=False, shared=False):
                 require(type(run[key]) is int and run[key] == count,
                         f"{stem}: {key.replace('_', ' ')} disagree with probe stderr")
 
-    verify_runs(report["probes"], probe_order(i32))
-    order = list(measured_orders(i32))
+    verify_runs(report["probes"], probe_order(i32, shared))
+    order = list(measured_orders(i32, shared))
     blocks = report["blocks"]
     require(isinstance(blocks, list) and len(blocks) == len(order), "expected eight measured blocks")
     for block, (runs, launches) in enumerate(zip(blocks, order), 1):
@@ -470,7 +513,8 @@ def measure(out, i32=False, shared=False):
             and revision.startswith(version.rsplit("-", 1)[1]), "Bender build does not match checkout revision")
     record_compiler(out / "record-cc", cc)
     plan = build_plan(root, recorded_out, cc, objdump, i32, shared)
-    builds = I32_BUILDS if i32 else BUILDS
+    arms, probe_arms = capture_layout(i32, shared)
+    builds = (*arms, *probe_arms)
     for arm in builds:
         if arm.endswith("-probe"):
             parent = arm.removesuffix("-probe")
@@ -500,13 +544,13 @@ def measure(out, i32=False, shared=False):
         receipt = dict(arm=arm, n=n, argv=argv, exit=result.returncode, binary=files[arm])
         return dict(receipt, elapsed_ms=elapsed) if block else dict(receipt, **counts)
 
-    probes = [launch(n, arm) for n, arm in probe_order(i32)]
+    probes = [launch(n, arm) for n, arm in probe_order(i32, shared)]
     blocks, loads = [], []
-    for block, order in enumerate(measured_orders(i32), 1):
-        if shared == REGIONS:
+    for block, order in enumerate(measured_orders(i32, shared), 1):
+        if shared in REGION_ARMS:
             before = os.getloadavg()[0]
         blocks.append([launch(n, arm, block) for n, arm in order])
-        if shared == REGIONS:
+        if shared in REGION_ARMS:
             loads.append([before, os.getloadavg()[0]])
     require(transfer.toolchain_hashes() == toolchain and git_revision() == revision
             and all(sha256(path.read_bytes()) == digest for path, digest in CANONICAL.values()),
@@ -516,7 +560,7 @@ def measure(out, i32=False, shared=False):
                   root=str(root), out=str(recorded_out), cc=cc, objdump=objdump, settings=settings, builds=plan,
                   toolchain=toolchain, files=files, **sites, probes=probes, blocks=blocks,
                   **summarize(probes, blocks, i32, shared))
-    if shared == REGIONS:
+    if shared in REGION_ARMS:
         report["loads"] = loads
     verify_report(out, report, i32, shared)
     (out / "results.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
@@ -524,45 +568,48 @@ def measure(out, i32=False, shared=False):
 
 
 def export_csv(report, destination):
-    regions = report["schema"] == REGION_SCHEMA
-    shared = regions or report["schema"] == SHARED_SCHEMA
-    i32 = shared or report["schema"] == I32_SCHEMA
-    arms = I32_ARMS if i32 else ARMS
+    schema = report["schema"]
+    shared = {REGION_SCHEMA: REGIONS, REGION_F64_SCHEMA: REGIONS_F64, SHARED_SCHEMA: True}.get(schema, False)
+    i32 = schema in (I32_SCHEMA, SHARED_SCHEMA, REGION_SCHEMA)
+    records_i32 = tracks_i32(i32, shared)
+    arms, _ = capture_layout(i32, shared)
     labels = SHARED_LABELS if shared else I32_LABELS if i32 else ARM_LABELS
-    baseline = "signed" if regions else "shared" if shared else "write"
-    candidate = "regions" if regions else "i32"
-    if regions:
+    baseline, candidate = comparison_labels(shared)
+    candidate_arm = arms[2]
+    if shared == REGIONS:
         labels = {**labels, "on": "wpo+shared+i32", "i32": "wpo+shared+i32+regions"}
+    elif shared == REGIONS_F64:
+        labels = {**labels, "on": "wpo+shared+f64", "regions": "wpo+shared+f64+regions"}
     with destination.open("x", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         columns = ("revision", "platform", "block", "position", "n", "arm", "elapsed_ms",
                    "median_ms", "write_sites", "probe_write_commits", f"{baseline}_wins_vs_wpo", "binary_sha256")
-        if i32:
+        if records_i32:
             columns += ("i32_sites", "probe_length_hits", "probe_i32_commits",
                          f"{candidate}_wins_vs_wpo", f"{candidate}_wins_vs_{baseline}")
         if shared:
             columns += ("shared_sites",)
-        if regions:
+        if shared in REGION_ARMS:
             columns += ("result_entries", "result_recoveries", "load_before_1m", "load_after_1m")
         writer.writerow(columns)
         for block, runs in enumerate(report["blocks"], 1):
             for index, run in enumerate(runs):
                 arm, n = run["arm"], str(run["n"])
                 probe_arm, wins = f"{arm}-probe", report["wins"][n]
-                baseline_wins = wins[f"{baseline}_vs_wpo"] if i32 else wins
+                baseline_wins = wins[f"{baseline}_vs_wpo"] if records_i32 else wins
                 row = (report["revision"], report["platform"], block, index % len(arms) + 1, n, labels[arm],
                        run["elapsed_ms"], report["median_ms"][n][arm], report["sites"].get(arm, 0),
                        report["probe_hits"].get(probe_arm, {}).get(n),
                        baseline_wins if arm == "on" else None, run["binary"])
-                if i32:
+                if records_i32:
                     row += (report["i32_sites"].get(arm, 0),
                             report["probe_length_hits"].get(probe_arm, {}).get(n),
                             report["probe_i32_hits"].get(probe_arm, {}).get(n),
-                             wins[f"{candidate}_vs_wpo"] if arm == "i32" else None,
-                             wins[f"{candidate}_vs_{baseline}"] if arm == "i32" else None)
+                             wins[f"{candidate}_vs_wpo"] if arm == candidate_arm else None,
+                             wins[f"{candidate}_vs_{baseline}"] if arm == candidate_arm else None)
                 if shared:
                     row += (report["shared_sites"].get(arm, 0),)
-                if regions:
+                if shared in REGION_ARMS:
                     row += (report["result_entries"].get(probe_arm, {}).get(n),
                             report["result_recoveries"].get(probe_arm, {}).get(n), *report["loads"][block - 1])
                 writer.writerow(row)
@@ -577,15 +624,22 @@ def main(argv=None):
                         help="compare WPO, WPO+write, WPO+write+i32 and C")
     parser.add_argument("--shared", action="store_true",
                         help="use shared array storage instead of the length-write experiment (requires --i32)")
-    parser.add_argument("--regions", action="store_true",
-                        help="compare WPO, shared signed, shared signed with result regions, and C")
+    region_mode = parser.add_mutually_exclusive_group()
+    region_mode.add_argument("--regions", action="store_true",
+                             help="compare WPO, shared signed, shared signed with result regions, and C")
+    region_mode.add_argument("--regions-f64", action="store_true",
+                             help="compare WPO, shared binary64, shared binary64 with result regions, and C")
     parser.add_argument("--csv", type=Path, help="export verified samples to a new CSV")
     args = parser.parse_args(argv)
     if args.regions:
         args.i32, args.shared = True, REGIONS
+    elif args.regions_f64:
+        if args.i32:
+            parser.error("--regions-f64 cannot be combined with --i32")
+        args.shared = REGIONS_F64
     if args.csv is not None and args.verify is None:
         parser.error("--csv requires --verify")
-    if args.shared and not args.i32:
+    if args.shared is True and not args.i32:
         parser.error("--shared requires --i32")
     try:
         report = (measure(args.out.parent.resolve() / args.out.name, args.i32, args.shared)
@@ -594,8 +648,9 @@ def main(argv=None):
             export_csv(report, args.csv)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
-    keys = ("probe_hits", *I32_SUMMARY, "median_ms", "wins") if args.i32 else ("probe_hits", "median_ms", "wins")
-    if args.regions:
+    keys = ("probe_hits", *I32_SUMMARY, "median_ms", "wins") if tracks_i32(args.i32, args.shared) else (
+        "probe_hits", "median_ms", "wins")
+    if args.shared in REGION_ARMS:
         keys += ("result_entries", "result_recoveries", "loads")
     print(json.dumps({key: report[key] for key in keys}, indent=2))
 

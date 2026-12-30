@@ -175,6 +175,7 @@ WPO_TOOLS+=tools/wpo/slot-types.ben
 WPO_TOOLS+=tools/wpo/slot-storage.ben tools/wpo/slot-storage-i32.ben
 WPO_TOOLS+=tools/wpo/early-global-arrays.ben tools/wpo/shared-array-storage.ben
 WPO_TOOLS+=tools/wpo/array-math.ben
+WPO_TOOLS+=tools/wpo/array-dense.ben
 WPO_TOOLS+=tools/wpo/result-region.ben
 WPO_TOOLS+=tools/wpo/array-transfer.ben
 WPO_TOOLS+=tools/wpo/physical-scan.ben
@@ -786,9 +787,11 @@ test-wpo-shared-arrays: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-shared-array-storage.ben
 	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-shared-arrays.py
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-array-math.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-array-dense.ben
 	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-array-multi.py
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-result-region.ben
 	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-result-region.py
+	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-array-dense.py
 
 .PHONY: test-wpo-unboxed-length test-wpo-array-length-report bench-wpo-array-length
 test-wpo-array-length-report:
