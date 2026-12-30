@@ -91,7 +91,8 @@ typedef struct {
     int32_t locals, left_end, right;
 } BenderSsaIf;
 
-typedef struct {
+typedef struct BenderSsaWhile {
+    int32_t *breaks;
     int32_t preheader, header, first_phi, locals, index;
 } BenderSsaWhile;
 
@@ -99,10 +100,11 @@ BENDERC_PRIVATE void benderc_ssa_if(BenderCompiler *c, BenderSsaIf *flow, int32_
 BENDERC_PRIVATE void benderc_ssa_if_arms(BenderCompiler *c, BenderSsaIf *flow, int32_t right);
 BENDERC_PRIVATE void benderc_ssa_else(BenderCompiler *c, BenderSsaIf *flow);
 BENDERC_PRIVATE int32_t benderc_ssa_join(BenderCompiler *c, BenderSsaIf *flow, int32_t left, int32_t right);
-BENDERC_PRIVATE BenderSsaWhile benderc_ssa_while(BenderCompiler *c);
+BENDERC_PRIVATE void benderc_ssa_while(BenderCompiler *c, BenderSsaWhile *flow);
 BENDERC_PRIVATE void benderc_ssa_while_test(BenderCompiler *c, BenderSsaWhile *flow, int32_t value, uint8_t false_jump);
 BENDERC_PRIVATE void benderc_ssa_while_arms(BenderCompiler *c, BenderSsaWhile *flow, int32_t test, int32_t exit);
 BENDERC_PRIVATE void benderc_ssa_while_end(BenderCompiler *c, const BenderSsaWhile *flow);
+BENDERC_PRIVATE void benderc_ssa_break(BenderCompiler *c, const BenderScope *target);
 
 /* Special forms, referenced by the table in specials_table.c. */
 BENDERC_PRIVATE BenderSlot benderc_quote(BenderFopts opts, int32_t argn, const Bender *argv);

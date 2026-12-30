@@ -253,6 +253,7 @@ BENDERC_PRIVATE BenderSlot benderc_break(BenderFopts opts, int32_t argn, const B
     /* Emit code to break from that scope */
     BenderFopts subopts = benderc_fopts_default(c);
     if (scope->flags & BENDER_SCOPE_FUNCTION) {
+        if (c->ssa_sink) benderc_ssa_refuse(c, "special-form");
         if (!(scope->flags & BENDER_SCOPE_WHILE) && argn) {
             /* Closure body with return argument */
             subopts.flags |= BENDER_FOPTS_TAIL;
@@ -273,6 +274,7 @@ BENDERC_PRIVATE BenderSlot benderc_break(BenderFopts opts, int32_t argn, const B
             benderc_value(subopts, argv[0]);
         }
         /* Tag the instruction so the while special can turn it into a proper jump */
+        if (c->ssa_sink) benderc_ssa_break(c, scope);
         benderc_emit(c, 0x80 | JOP_JUMP);
         return benderc_cslot(bender_wrap_nil());
     }
@@ -293,7 +295,7 @@ BENDERC_PRIVATE BenderSlot benderc_while(BenderFopts opts, int32_t argn, const B
     BenderFopts subopts = benderc_fopts_default(c);
     BenderScope tempscope;
     int32_t labelwt, labeld, labeljt, labelc, i;
-    BenderSsaWhile ssa;
+    BenderSsaWhile ssa = {0};
     int infinite = 0;
     int is_nil_form = 0;
     int is_notnil_form = 0;
@@ -312,7 +314,7 @@ BENDERC_PRIVATE BenderSlot benderc_while(BenderFopts opts, int32_t argn, const B
     labelwt = bender_v_count(c->buffer);
 
     benderc_scope(&tempscope, c, BENDER_SCOPE_WHILE, "while");
-    if (c->ssa_sink) ssa = benderc_ssa_while(c);
+    if (c->ssa_sink) benderc_ssa_while(c, &ssa);
 
     /* Check for `(= nil _)` or `(not= nil _)` in condition, and if so, use the
      * jmpnl or jmpnn instructions. This let's us implement `(each ...)`
@@ -391,8 +393,8 @@ BENDERC_PRIVATE BenderSlot benderc_while(BenderFopts opts, int32_t argn, const B
 
     /* Check if closure created in while scope. If so,
      * recompile in a function scope. */
+    if (c->ssa_sink) benderc_ssa_while_end(c, &ssa);
     if (tempscope.flags & BENDER_SCOPE_CLOSURE) {
-        if (c->ssa_sink) benderc_ssa_refuse(c, "loop");
         subopts = benderc_fopts_default(c);
         tempscope.flags |= BENDER_SCOPE_UNUSED;
         benderc_popscope(c);
@@ -436,7 +438,6 @@ BENDERC_PRIVATE BenderSlot benderc_while(BenderFopts opts, int32_t argn, const B
     }
 
     /* Compile jump to :whiletop */
-    if (c->ssa_sink) benderc_ssa_while_end(c, &ssa);
     labeljt = bender_v_count(c->buffer);
     benderc_emit(c, JOP_JUMP);
 

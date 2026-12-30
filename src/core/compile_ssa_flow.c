@@ -8,6 +8,11 @@
 #include "vector.h"
 #endif
 
+enum {
+    SSA_MAX_BREAK_SNAPSHOT_ITEMS = 16384,
+    SSA_MAX_EXIT_OPERAND_ITEMS = 65536
+};
+
 static int32_t ssa_block(BenderSsaFunction *fn) {
     int32_t id = bender_v_count(fn->blocks);
     SsaBlock block = {0};
@@ -71,6 +76,10 @@ BENDERC_PRIVATE int32_t benderc_ssa_cond_branch(BenderCompiler *c, BendercJumps 
 BENDERC_PRIVATE int32_t benderc_ssa_cond_target(BenderCompiler *c, const BendercJump *list, int fallthrough) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal) return -1;
+    if (fn->current_block < 0) {
+        benderc_ssa_refuse(c, "control-condition");
+        return -1;
+    }
     if (!bender_v_count(list)) {
         if (fallthrough) return fn->current_block;
         benderc_ssa_refuse(c, "control-condition");
@@ -132,21 +141,24 @@ BENDERC_PRIVATE void benderc_ssa_if_arms(BenderCompiler *c, BenderSsaIf *flow, i
     for (int32_t i = 0; i < flow->locals; i++) bender_v_push(flow->versions, fn->locals[i].version);
 }
 
-static int ssa_if_end_arm(BenderCompiler *c, BenderSsaFunction *fn, const BenderSsaIf *flow, int32_t other) {
-    /* A join needs distinct, open exits and the original lexical prefix.
+static int ssa_if_check_arm(BenderCompiler *c, BenderSsaFunction *fn, const BenderSsaIf *flow, int32_t other) {
+    /* Only a fallthrough arm can join. Its exit must be open and retain the
+     * original lexical prefix.
      * AI-authored by OpenAI GPT-6.2 Sol Fast. */
-    if (!flow->right || fn->current_block == other || fn->blocks[fn->current_block].count ||
-            bender_v_count(fn->locals) != flow->locals) {
+    int32_t block = fn->current_block;
+    if (!flow->right || bender_v_count(fn->locals) != flow->locals ||
+            (block >= 0 && (block == other || fn->blocks[block].count))) {
         benderc_ssa_refuse(c, "control-join");
         return 0;
     }
-    return ssa_jump(c);
+    return 1;
 }
 
 BENDERC_PRIVATE void benderc_ssa_else(BenderCompiler *c, BenderSsaIf *flow) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
-    if (!fn || fn->refusal || !ssa_if_end_arm(c, fn, flow, flow->right)) return;
+    if (!fn || fn->refusal || !ssa_if_check_arm(c, fn, flow, flow->right)) return;
     flow->left_end = fn->current_block;
+    if (flow->left_end >= 0 && !ssa_jump(c)) return;
     fn->current_block = flow->right;
     for (int32_t i = 0; i < flow->locals; i++) {
         int32_t left = fn->locals[i].version;
@@ -158,11 +170,23 @@ BENDERC_PRIVATE void benderc_ssa_else(BenderCompiler *c, BenderSsaIf *flow) {
 BENDERC_PRIVATE int32_t benderc_ssa_join(BenderCompiler *c, BenderSsaIf *flow, int32_t left, int32_t right) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     int32_t result = 0;
-    if (fn && !fn->refusal) {
-        if (!left || !right) {
+    if (fn && !fn->refusal && ssa_if_check_arm(c, fn, flow, flow->left_end)) {
+        int32_t right_end = fn->current_block;
+        if ((flow->left_end >= 0 && !left) || (right_end >= 0 && !right)) {
             benderc_ssa_refuse(c, "join-value");
-        } else if (ssa_if_end_arm(c, fn, flow, flow->left_end)) {
-            int32_t right_end = fn->current_block;
+        } else if (flow->left_end < 0) {
+            result = right_end < 0 ? 0 : right;
+        } else if (right_end < 0) {
+            /* The left arm's jump skips the bytecode of the right arm.
+             * Only its versions and result reach the continuation.
+             * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+            int32_t join = ssa_block(fn);
+            fn->blocks[flow->left_end] = (SsaBlock){{join}, 1};
+            fn->current_block = join;
+            for (int32_t i = 0; i < flow->locals; i++)
+                fn->locals[i].version = flow->versions[i];
+            result = left;
+        } else if (ssa_jump(c)) {
             int32_t join = ssa_block(fn);
             fn->blocks[flow->left_end] = (SsaBlock){{join}, 1};
             fn->blocks[right_end] = (SsaBlock){{join}, 1};
@@ -180,30 +204,28 @@ BENDERC_PRIVATE int32_t benderc_ssa_join(BenderCompiler *c, BenderSsaIf *flow, i
     return result;
 }
 
-BENDERC_PRIVATE BenderSsaWhile benderc_ssa_while(BenderCompiler *c) {
-    BenderSsaWhile flow = {0};
-    if (!ssa_jump(c)) return flow;
+BENDERC_PRIVATE void benderc_ssa_while(BenderCompiler *c, BenderSsaWhile *flow) {
+    if (!ssa_jump(c)) return;
     BenderSsaFunction *fn = benderc_ssa_current(c);
-    flow.preheader = fn->current_block;
-    flow.header = ssa_block(fn);
-    flow.locals = bender_v_count(fn->locals);
-    fn->blocks[flow.preheader] = (SsaBlock){{flow.header}, 1};
-    fn->current_block = flow.header;
-    flow.first_phi = bender_v_count(fn->values) + 1;
+    flow->preheader = fn->current_block;
+    flow->header = ssa_block(fn);
+    flow->locals = bender_v_count(fn->locals);
+    fn->blocks[flow->preheader] = (SsaBlock){{flow->header}, 1};
+    fn->current_block = flow->header;
+    flow->first_phi = bender_v_count(fn->values) + 1;
 
     /* Reserve header versions before seeing the condition or body. Unknown
      * backedge inputs widen these phis; ordinary derived type rules then
      * remain sound without compiling or expanding the source a second time. */
-    for (int32_t i = 0; i < flow.locals; i++) {
+    for (int32_t i = 0; i < flow->locals; i++) {
         SsaLocal *local = fn->locals + i;
         int32_t phi = benderc_ssa_emit(c, (SsaValue){
             .op = SSA_PHI, .type = SSA_ANY, .operands.args = {local->version},
-            .preds = {flow.preheader}, .binding = local->binding
+            .preds = {flow->preheader}, .binding = local->binding
         });
         if (!phi) break;
         local->version = phi;
     }
-    return flow;
 }
 
 static int ssa_while_versions(BenderCompiler *c, const BenderSsaWhile *flow, int32_t test) {
@@ -225,10 +247,12 @@ static int ssa_while_versions(BenderCompiler *c, const BenderSsaWhile *flow, int
     return 1;
 }
 
-static void ssa_while_body(BenderSsaFunction *fn, BenderSsaWhile *flow, int32_t exit) {
+static void ssa_while_body(BenderCompiler *c, BenderSsaWhile *flow, int32_t exit) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
     flow->index = bender_v_count(fn->loops);
     SsaLoop loop = {flow->preheader, flow->header, fn->current_block, -1, exit};
     bender_v_push(fn->loops, loop);
+    c->scope->ssa_while = flow;
 }
 
 BENDERC_PRIVATE void benderc_ssa_while_test(BenderCompiler *c, BenderSsaWhile *flow,
@@ -236,17 +260,109 @@ BENDERC_PRIVATE void benderc_ssa_while_test(BenderCompiler *c, BenderSsaWhile *f
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || !ssa_while_versions(c, flow, fn->current_block)) return;
     int32_t exit = ssa_split(c, fn, value, false_jump);
-    if (exit >= 0) ssa_while_body(fn, flow, exit);
+    if (exit >= 0) ssa_while_body(c, flow, exit);
 }
 
 BENDERC_PRIVATE void benderc_ssa_while_arms(BenderCompiler *c, BenderSsaWhile *flow, int32_t test, int32_t exit) {
     if (exit >= 0 && ssa_while_versions(c, flow, test))
-        ssa_while_body(benderc_ssa_current(c), flow, exit);
+        ssa_while_body(c, flow, exit);
 }
 
-BENDERC_PRIVATE void benderc_ssa_while_end(BenderCompiler *c, const BenderSsaWhile *flow) {
-    if (!ssa_jump(c)) return;
+BENDERC_PRIVATE void benderc_ssa_break(BenderCompiler *c, const BenderScope *target) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal) return;
+    BenderSsaWhile *flow = target->ssa_while;
+    if (!flow || target->ssa_function != c->scope->ssa_function ||
+            bender_v_count(fn->locals) < flow->locals) {
+        benderc_ssa_refuse(c, "special-form");
+        return;
+    }
+    if (bender_v_count(flow->breaks) + 1 + flow->locals > SSA_MAX_BREAK_SNAPSHOT_ITEMS) {
+        benderc_ssa_refuse(c, "loop-exit-budget");
+        return;
+    }
+    if (!ssa_jump(c)) return;
+    /* The real break lands at the failed-test destination. Save just the
+     * bindings visible after this while, after evaluating its operand.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    int32_t block = fn->current_block;
+    bender_v_push(flow->breaks, block);
+    for (int32_t i = 0; i < flow->locals; i++)
+        bender_v_push(flow->breaks, fn->locals[i].version);
+    fn->blocks[block] = (SsaBlock){{fn->loops[flow->index].exit}, 1};
+    fn->current_block = -1;
+}
+
+static void ssa_while_exits(BenderCompiler *c, BenderSsaFunction *fn, const BenderSsaWhile *flow) {
+    const SsaLoop *loop = fn->loops + flow->index;
+    int32_t width = 1 + flow->locals;
+    int32_t break_items = bender_v_count(flow->breaks);
+    /* Each test or break predecessor has its own terminator row, so the
+     * value budget bounds the number of predecessors. Condition blocks are
+     * allocated before the exit; break blocks are reached from the body.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    int32_t preds[SSA_MAX_FUNCTION_VALUES];
+    int32_t tests = 0;
+    for (int32_t block = loop->header; block < loop->exit; block++) {
+        if (block == loop->body) continue;
+        const SsaBlock *test = fn->blocks + block;
+        for (int arm = 0; arm < test->count; arm++) {
+            if (test->succ[arm] == loop->exit) {
+                preds[tests++] = block;
+                break;
+            }
+        }
+    }
+    int32_t count = tests;
+    for (int32_t edge = 0; edge < break_items; edge += width)
+        preds[count++] = flow->breaks[edge];
+
+    for (int32_t i = 0; i < flow->locals; i++) {
+        SsaLocal *local = fn->locals + i;
+        int32_t normal = local->version;
+        int32_t header = flow->first_phi + i;
+        int changed = 0;
+        for (int32_t edge = 0; edge < break_items; edge += width) {
+            int32_t version = flow->breaks[edge + 1 + i];
+            if (version != normal && version != header) {
+                changed = 1;
+                break;
+            }
+        }
+        if (!changed) continue;
+        int32_t start = bender_v_count(fn->operand_lists);
+        if (start + 2 * count > SSA_MAX_EXIT_OPERAND_ITEMS) {
+            benderc_ssa_refuse(c, "loop-exit-budget");
+            return;
+        }
+        int32_t phi = benderc_ssa_emit(c, (SsaValue){
+            .op = SSA_PHI, .type = SSA_ANY, .binding = local->binding,
+            .exit_phi = 1, .operands.list = {start, count}
+        });
+        if (!phi) return;
+        /* The continuation begins after the closing bytecode jump, whose
+         * PC is still current while capturing the latch and exit.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        fn->values[phi - 1].pc++;
+        for (int32_t test = 0; test < tests; test++) bender_v_push(fn->operand_lists, normal);
+        for (int32_t edge = 0; edge < break_items; edge += width)
+            bender_v_push(fn->operand_lists, flow->breaks[edge + 1 + i]);
+        for (int32_t pred = 0; pred < count; pred++) bender_v_push(fn->operand_lists, preds[pred]);
+        local->version = phi;
+    }
+}
+
+static void ssa_while_finish(BenderCompiler *c, const BenderSsaWhile *flow) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal) return;
+    if (c->scope->ssa_while != flow || fn->current_block < 0 ||
+            fn->blocks[fn->current_block].count || bender_v_count(fn->locals) < flow->locals) {
+        /* A source loop needs an open latch with all loop-carried bindings.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        benderc_ssa_refuse(c, "special-form");
+        return;
+    }
+    if (!ssa_jump(c)) return;
     SsaLoop *loop = fn->loops + flow->index;
     loop->latch = fn->current_block;
     fn->blocks[loop->latch] = (SsaBlock){{loop->header}, 1};
@@ -261,6 +377,14 @@ BENDERC_PRIVATE void benderc_ssa_while_end(BenderCompiler *c, const BenderSsaWhi
         local->version = local->version == handle ? phi->operands.args[0] : handle;
     }
     fn->current_block = loop->exit;
+    if (bender_v_count(flow->breaks)) ssa_while_exits(c, fn, flow);
+}
+
+BENDERC_PRIVATE void benderc_ssa_while_end(BenderCompiler *c, const BenderSsaWhile *flow) {
+    if (c->scope->flags & BENDER_SCOPE_CLOSURE) benderc_ssa_refuse(c, "loop");
+    ssa_while_finish(c, flow);
+    c->scope->ssa_while = NULL;
+    bender_v_free(flow->breaks);
 }
 
 BENDERC_PRIVATE void benderc_ssa_prune_values(BenderSsaFunction *fn) {
@@ -271,7 +395,7 @@ BENDERC_PRIVATE void benderc_ssa_prune_values(BenderSsaFunction *fn) {
         SsaValue value = fn->values[i];
         /* Only header phis can have a self-input, and their entry input is
          * already mapped. Any result typed using :any stays valid. */
-        if (value.op == SSA_PHI && value.operands.args[1] == i + 1) {
+        if (value.op == SSA_PHI && !value.exit_phi && value.operands.args[1] == i + 1) {
             remap[i + 1] = remap[value.operands.args[0]];
         } else if (value.op == SSA_SELF && !fn->self_used) {
             /* An unused LOAD_SELF need not appear in the shadow graph.
@@ -285,10 +409,14 @@ BENDERC_PRIVATE void benderc_ssa_prune_values(BenderSsaFunction *fn) {
     bender_v__cnt(fn->values) = next;
     for (int32_t i = 0; i < next; i++) {
         SsaValue *value = fn->values + i;
-        if (ssa_has_operand_list(value->op)) continue;
-        value->operands.args[0] = remap[value->operands.args[0]];
-        value->operands.args[1] = remap[value->operands.args[1]];
+        if (ssa_has_operand_list(value)) {
+            for (int32_t n = 0; n < value->operands.list.count; n++) {
+                int32_t *arg = fn->operand_lists + value->operands.list.start + n;
+                *arg = remap[*arg];
+            }
+        } else {
+            value->operands.args[0] = remap[value->operands.args[0]];
+            value->operands.args[1] = remap[value->operands.args[1]];
+        }
     }
-    for (int32_t i = 0; i < bender_v_count(fn->operand_lists); i++)
-        fn->operand_lists[i] = remap[fn->operand_lists[i]];
 }

@@ -26,10 +26,6 @@ typedef enum {
     SSA_OPAQUE_CONST, SSA_TUPLE_BUILD, SSA_BRACKET_BUILD, SSA_DESTRUCTURE_INDEX, SSA_SELF
 } SsaOp;
 
-static inline int ssa_has_operand_list(SsaOp op) {
-    return op == SSA_CALL || op == SSA_MAKE_ARRAY || op == SSA_TUPLE_BUILD || op == SSA_BRACKET_BUILD;
-}
-
 typedef struct {
     int32_t succ[2];
     int count;
@@ -55,7 +51,14 @@ typedef struct {
     SsaType type;
     SsaOp op;
     uint8_t unary_minus; /* MULIM has only the left receiver's method lookup. */
+    uint8_t exit_phi; /* The argument slice is followed by equally many predecessor IDs. */
 } SsaValue;
+
+static inline int ssa_has_operand_list(const SsaValue *value) {
+    SsaOp op = value->op;
+    return value->exit_phi || op == SSA_CALL || op == SSA_MAKE_ARRAY ||
+           op == SSA_TUPLE_BUILD || op == SSA_BRACKET_BUILD;
+}
 
 typedef struct {
     int32_t binding;
@@ -71,7 +74,7 @@ struct BenderSsaFunction {
     SsaBlock *blocks;
     SsaLocal *locals; /* Live mutable bindings, ordered by declaration ID. */
     SsaLoop *loops; /* In header creation order. */
-    /* One-based value handles for calls and variadic constructors in contiguous slices. */
+    /* Contiguous operand slices, plus predecessor IDs for loop-exit phis. */
     int32_t *operand_lists;
     const char *refusal;
     BenderTuple path;
