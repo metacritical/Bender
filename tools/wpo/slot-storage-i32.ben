@@ -1,0 +1,66 @@
+# AI-authored exact signed i32 storage selection for the guarded write experiment.
+(import ./slot-storage :as storage)
+
+# [input representations in CFG operand order, result representation].
+# The base decoder checks raw/symbolic agreement, including signed arithmetic
+# immediates and LDI, and the unsigned CALLI key. All fit in i32.
+(def- signatures
+  '{add   [[:i32 :i32] :i32]   addd  [[:i32 :i32] :i32]   addim [[:i32] :i32]
+    sub   [[:i32 :i32] :i32]   subd  [[:i32 :i32] :i32]   subim [[:i32] :i32]
+    lt    [[:i32 :i32] :truth] ltim  [[:i32] :truth]
+    gt    [[:i32 :i32] :truth] gtim  [[:i32] :truth]
+    eqim  [[:i32] :truth]      neqim [[:i32] :truth]
+    movn  [[:copy] :copy]      movf  [[:copy] :copy]
+    len   [[:array] :i32]      ldi   [[] :i32]
+    in    [[:array :i32] :i32] get   [[:array :i32] :i32]
+    call1 [[:array :i32] :i32] calli [[:array] :i32]
+    put   [[:array :i32 :i32] nil]
+    ret   [[:i32] nil]
+    jmp   [[] nil]            jmpif [[:truth] nil] jmpno [[:truth] nil]})
+
+(defn- check-widths [plan kinds]
+  (def rows (plan :rows))
+  (def {:values records :uses uses} (plan :flow))
+  (def outputs (array/new-filled (length rows) nil))
+  (eachp [id record] records
+    (def width (kinds id))
+    (case (record :kind)
+      :entry nil
+      :def (put outputs (record :pc) width)
+      :phi (unless (= :dead width)
+             (each input (record :inputs)
+               (unless (= width (kinds (input :value))) (error :i32-phi-width))))
+      (error :i32-opaque)))
+  (eachp [pc row] rows
+    (def signature (signatures (row :op)))
+    (unless (and signature (empty? (row :may-defs))) (error :i32-opcode))
+    (def [inputs result] signature)
+    (def reads (uses pc))
+    (def output (outputs pc))
+    (unless (= (length inputs) (length reads)) (error :i32-operand-count))
+    (if (= :copy result)
+      # Dead copies emit no transfer. Every emitted copy is width-preserving.
+      (unless (or (= :dead output) (and output (= output (kinds ((reads 0) :value)))))
+        (error :i32-copy-width))
+      (do
+        (unless (= result output) (error :i32-result-width))
+        (eachp [i width] inputs
+          (unless (= width (kinds ((reads i) :value))) (error :i32-operand-width)))))))
+
+(defn plan-write
+  `Refine a fresh write storage plan to exact signed i32 storage, or return nil.
+  :guards keep their VM kinds. The caller must establish exact i32 (excluding
+  negative zero) for numeric arguments and array elements read, use FE_TONEAREST,
+  and check every add/sub for signed overflow before publishing any effects.
+  The base write plan's array, index, alias, and checkpoint obligations apply.`
+  [d]
+  (when-let [plan (storage/plan-write d)]
+    (try
+      (do
+        # Guarded inputs, immediates and array counts start exact. Checked
+        # add/sub stays exact in binary64, with positive zero on cancellation
+        # under FE_TONEAREST. Phi and move transfers preserve that invariant.
+        (def kinds (tuple #@(map |(if (= :number $) :i32 $) (plan :storage))))
+        (check-widths plan kinds)
+        (assoc plan :storage kinds :integer true))
+      ([_] nil))))
