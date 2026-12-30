@@ -19,20 +19,17 @@ BENDERC_PRIVATE void benderc_ssa_cell_load(BenderCompiler *c, BenderSlot src) {
     SsaValue *row = fn->values + src.ssa_value - 1;
     if (row->op != SSA_CELL_LOAD || row->materialized || row->block != fn->current_block ||
             row->index != ((src.index << 8) | src.envindex) || row->pc > pc) goto refused;
-    /* An ordinary call records its operands after argument evaluation and
-     * pushes, just before fetching the callee. The LDU really reads the
-     * cell here, even if an argument called a sibling that changed it.
-     * Delay this row alone until the matching call. Leave arbitrary
-     * deferred arguments on the conservative path below.
+    /* The actual LDU can follow a callback that changed the binding.
+     * A matching first operand at this cursor may move next to its sole
+     * consumer. Keep other deferred arguments on the conservative path.
      * AI-authored by OpenAI GPT-6.3 Astra. */
     const SsaValue *last = &bender_v_last(fn->values);
-    if (last->op == SSA_CALL && last->block == row->block && last->pc == pc &&
-            last->operands.list.count > 0 &&
-            fn->operand_lists[last->operands.list.start] == src.ssa_value) {
-        row->late_callee = 1;
+    if (last->block == row->block && last->pc == pc &&
+            (last->op == SSA_CALL || row->pc < pc) && ssa_late_input(fn, last) == src.ssa_value) {
+        row->late_input = 1;
         row->materialized = 1;
         row->pc = pc;
-        fn->late_callees++;
+        fn->late_inputs++;
         return;
     }
     /* A later operand may call back into the owner before the VM fetches

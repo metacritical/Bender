@@ -55,7 +55,7 @@ typedef struct {
     uint8_t unary_minus; /* MULIM has only the left receiver's method lookup. */
     uint8_t exit_phi; /* The argument slice is followed by equally many predecessor IDs. */
     uint8_t materialized; /* A mutable capture must name one actual load. */
-    uint8_t late_callee; /* Place the load immediately before its sole call. */
+    uint8_t late_input; /* Place the load immediately before its sole consumer. */
 } SsaValue;
 
 static inline int ssa_has_owner(SsaOp op) {
@@ -90,11 +90,22 @@ struct BenderSsaFunction {
     int32_t bytecode_start;
     int32_t mutable_events;
     int32_t cell_stores, last_store_end;
-    int32_t late_callees;
+    int32_t late_inputs;
     int32_t ignored_rest_arity; /* Required prefix length, or -1 when absent. */
     int32_t self_value; /* Reserved LOAD_SELF handle, zero if absent. */
     int32_t self_binding; /* Set on the first lexical read of self. */
 };
+
+/* Calls fetch the callee after pushes. Ordered arithmetic fetches its
+ * left input after evaluating the operands. Admit exactly the first
+ * fetch at the operation's cursor. AI-authored by OpenAI GPT-6.3 Astra. */
+static inline int32_t ssa_late_input(const BenderSsaFunction *fn, const SsaValue *v) {
+    if (v->op == SSA_CALL && v->operands.list.count)
+        return fn->operand_lists[v->operands.list.start];
+    if (v->op >= SSA_ADD && v->op <= SSA_BXOR)
+        return v->operands.args[0];
+    return 0;
+}
 
 static inline int ssa_pending_self(const BenderSsaFunction *fn) {
     return fn->self_value && !fn->self_binding;
