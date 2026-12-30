@@ -373,7 +373,8 @@ BenderSlot benderc_value(BenderFopts opts, Bender x) {
         if (c->ssa_sink && spec->compile != benderc_if && spec->compile != benderc_do &&
                 spec->compile != benderc_upscope && spec->compile != benderc_def &&
                 spec->compile != benderc_fn && spec->compile != benderc_quote &&
-                spec->compile != benderc_while && spec->compile != benderc_var && spec->compile != benderc_varset)
+                spec->compile != benderc_quasiquote && spec->compile != benderc_while &&
+                spec->compile != benderc_var && spec->compile != benderc_varset)
             benderc_ssa_refuse(c, "special-form");
         ret = spec->compile(opts, bender_tuple_length(tup) - 1, tup + 1);
         if (c->ssa_sink && c->result.status == BENDER_COMPILE_OK &&

@@ -306,15 +306,15 @@ BENDERC_PRIVATE int32_t benderc_ssa_pair(BenderCompiler *c, const BenderSlot *ar
     });
 }
 
-/* MKARR copies the final pushed values. Keep their exact order and identity
+/* Constructors consume the final pushed values. Keep their exact order and identity
  * only when each deferred read still names the version the VM will push.
  * AI-authored by OpenAI GPT-6.2 Sol Fast. */
-BENDERC_PRIVATE int32_t benderc_ssa_array(BenderCompiler *c, const BenderSlot *args) {
+static int32_t ssa_constructor(BenderCompiler *c, const BenderSlot *args, SsaOp op) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal) return 0;
     int32_t count = bender_v_count(args);
-    if (count > SSA_MAX_ARRAY_ELEMENTS) {
-        benderc_ssa_refuse(c, "array-operand-budget");
+    if (count > SSA_MAX_CONSTRUCTOR_ELEMENTS) {
+        benderc_ssa_refuse(c, op == SSA_MAKE_ARRAY ? "array-operand-budget" : "tuple-operand-budget");
         return 0;
     }
     for (int32_t i = 0; i < count; i++) {
@@ -325,13 +325,21 @@ BENDERC_PRIVATE int32_t benderc_ssa_array(BenderCompiler *c, const BenderSlot *a
         benderc_ssa_check_slot(c, args[i]);
     }
     int32_t handle = benderc_ssa_emit(c, (SsaValue){
-        .op = SSA_MAKE_ARRAY, .type = SSA_ARRAY,
+        .op = op, .type = op == SSA_MAKE_ARRAY ? SSA_ARRAY : SSA_TUPLE,
         .operands.list = {bender_v_count(fn->operand_lists), count}
     });
     if (handle) {
         for (int32_t i = 0; i < count; i++) bender_v_push(fn->operand_lists, args[i].ssa_value);
     }
     return handle;
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_array(BenderCompiler *c, const BenderSlot *args) {
+    return ssa_constructor(c, args, SSA_MAKE_ARRAY);
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_tuple_build(BenderCompiler *c, const BenderSlot *args, int bracket) {
+    return ssa_constructor(c, args, bracket ? SSA_BRACKET_BUILD : SSA_TUPLE_BUILD);
 }
 
 static int ssa_prove_pair_origins(const BenderSsaFunction *fn, int32_t root) {
@@ -622,7 +630,7 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
         "param", "const", "capture", "add", "sub", "mul", "div", "band", "bor", "bxor",
         "lt", "eq", "gt", "lte", "gte", "neq",
         "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get", "move", "array",
-        "opaque-const"
+        "opaque-const", "tuple-build", "bracket-build"
     };
     int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET;
     int fields = 8 + (value->op == SSA_PHI) + has_index + (value->op == SSA_CLOSURE) +
@@ -633,7 +641,7 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
     ssa_put_integer(record, "block", value->block);
     ssa_put(record, "op", bender_ckeywordv(ops[value->op]));
     ssa_put(record, "type", bender_ckeywordv(types[value->type]));
-    if (value->op == SSA_CALL || value->op == SSA_MAKE_ARRAY) {
+    if (ssa_has_operand_list(value->op)) {
         int32_t count = value->operands.list.count;
         const int32_t *args = count ? fn->operand_lists + value->operands.list.start : NULL;
         ssa_put(record, "args", ssa_indices(args, count, -1));
