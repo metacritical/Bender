@@ -4,6 +4,7 @@ The binary64 result-region panel is AI-authored by OpenAI GPT-6.2 Sol Fast.
 The signed full-overwrite panel is AI-authored by OpenAI GPT-6.2 Sol Fast.
 The signed induction-bounds panel is AI-authored by OpenAI GPT-6.2 Sol Fast.
 The signed exact FP status panel is AI-authored by OpenAI GPT-6.2 Sol Fast.
+The nonallocating i32 entry panel is AI-authored by OpenAI GPT-6.2 Sol Fast.
 """
 
 import argparse
@@ -51,11 +52,18 @@ I32_EXACT = "i32-exact"
 I32_EXACT_SCHEMA = "array-write-fannkuch-i32-exact-v1"
 I32_EXACT_MARKER = b"/* WPO exact i32 FP status */"
 I32_EXACT_SWITCH = "BENDER_WPO_I32_EXACT"
+I32_ENTRY = "i32-entry"
+I32_ENTRY_SCHEMA = "array-write-fannkuch-i32-entry-v1"
+I32_ENTRY_MARKER = b"/* WPO nonallocating i32 entry */"
+I32_ENTRY_SWITCH = "BENDER_WPO_I32_ENTRY"
+I32_ENTRY_GATE = re.compile(rb"\bbender_native_array_write_ok\s*\(\s*f\s*,")
 FULL_WRITE_PANELS = {
     FULL_WRITE: (FULL_WRITE,), I32_BOUNDS: ("on", I32_BOUNDS), I32_EXACT: ("on", I32_EXACT),
+    I32_ENTRY: ("on", I32_ENTRY),
 }
+I32_EXACT_PANELS = {I32_EXACT: (I32_EXACT,), I32_ENTRY: ("on", I32_ENTRY)}
 LOAD_PANELS = (*REGION_ARMS, *FULL_WRITE_PANELS)
-WRITE_ARMS = ("on", "i32", "regions", FULL_WRITE, I32_BOUNDS, I32_EXACT)
+WRITE_ARMS = ("on", "i32", "regions", FULL_WRITE, I32_BOUNDS, I32_EXACT, I32_ENTRY)
 REGION_MARKER = b"/* WPO typed result region */"
 REGION_SWITCH = "BENDER_WPO_RESULT_REGIONS"
 REGION_ROW = re.compile(rb"wpo-unboxed result=([1-9][0-9]{0,6}) recovered=(0|[1-9][0-9]{0,6})\n")
@@ -84,6 +92,7 @@ F64_ARMS = ("off", "on", "regions", "c")
 FULL_WRITE_ARMS = ("off", "on", FULL_WRITE, "c")
 I32_BOUNDS_ARMS = ("off", "on", I32_BOUNDS, "c")
 I32_EXACT_ARMS = ("off", "on", I32_EXACT, "c")
+I32_ENTRY_ARMS = ("off", "on", I32_ENTRY, "c")
 I32_LABELS = {**ARM_LABELS, "i32": "wpo+write+i32"}
 SHARED_LABELS = {**I32_LABELS, "on": "wpo+shared", "i32": "wpo+shared+i32"}
 I32_SUMMARY = {"probe_length_hits": "length_hits", "probe_i32_hits": "i32_commits"}
@@ -104,7 +113,10 @@ CANONICAL = {
 def capture_schema(i32, shared):
     if shared in FULL_WRITE_PANELS:
         require(i32, "full overwrite requires signed helpers")
-        return {FULL_WRITE: FULL_WRITE_SCHEMA, I32_BOUNDS: I32_BOUNDS_SCHEMA, I32_EXACT: I32_EXACT_SCHEMA}[shared]
+        return {
+            FULL_WRITE: FULL_WRITE_SCHEMA, I32_BOUNDS: I32_BOUNDS_SCHEMA,
+            I32_EXACT: I32_EXACT_SCHEMA, I32_ENTRY: I32_ENTRY_SCHEMA,
+        }[shared]
     if shared == REGIONS_F64:
         return REGION_F64_SCHEMA
     if shared == REGIONS:
@@ -116,7 +128,7 @@ def capture_schema(i32, shared):
 def capture_layout(i32, shared):
     arms = {
         REGIONS_F64: F64_ARMS, FULL_WRITE: FULL_WRITE_ARMS,
-        I32_BOUNDS: I32_BOUNDS_ARMS, I32_EXACT: I32_EXACT_ARMS,
+        I32_BOUNDS: I32_BOUNDS_ARMS, I32_EXACT: I32_EXACT_ARMS, I32_ENTRY: I32_ENTRY_ARMS,
     }.get(shared, I32_ARMS if i32 else ARMS)
     return arms, tuple(f"{arm}-probe" for arm in arms if arm not in ("native", "c"))
 
@@ -144,6 +156,8 @@ def comparison_labels(shared):
         return "full_write", "i32_bounds"
     if shared == I32_EXACT:
         return "full_write", "i32_exact"
+    if shared == I32_ENTRY:
+        return "i32_exact", "i32_entry"
     return ("shared" if shared else "write"), "i32"
 
 
@@ -163,8 +177,10 @@ def build_settings(arm, shared=False):
         settings[FULL_WRITE_SWITCH] = "1"
     if shared == I32_BOUNDS and mode == I32_BOUNDS:
         settings[I32_BOUNDS_SWITCH] = "1"
-    if shared == I32_EXACT and mode == I32_EXACT:
+    if mode in I32_EXACT_PANELS.get(shared, ()):
         settings[I32_EXACT_SWITCH] = "1"
+    if shared == I32_ENTRY and mode == I32_ENTRY:
+        settings[I32_ENTRY_SWITCH] = "1"
     return settings
 
 
@@ -267,9 +283,27 @@ def check_write_edges(arm, source, text):
         require(any(int(t, 16) == target for t in targets), f"{arm}: missing linked write call")
 
 
+def inspect_i32_entry(arm, mode, source, fragments):
+    expected = int(mode == I32_ENTRY)
+    count = source.count(I32_ENTRY_MARKER)
+    require(count == expected,
+            f"{arm}: nonallocating i32 entry marker count must be {expected}, found {count}")
+    gates = len(I32_ENTRY_GATE.findall(source))
+    require(gates == expected, f"{arm}: i32 entry gate count must be {expected}, found {gates}")
+    if expected:
+        part = next(part for part in fragments if I32_ENTRY_MARKER in part)
+        caller = part.rsplit(b"\nstatic BenderNativeStep ", 1)[-1]
+        guard, call, _ = caller.partition(b"if (nx_wpo_unboxed_")
+        code = re.sub(rb"/\*.*?\*/|//[^\n]*", b"", guard, flags=re.S)
+        require(call and all(marker in guard for marker in (I32_ENTRY_MARKER, I32_EXACT_MARKER, I32_MARKER))
+                and re.search(rb"(?:\bif\s*\(|&&)\s*" + I32_ENTRY_GATE.pattern, code),
+                f"{arm}: expected nonallocating i32 entry marker and gate at the checked write call")
+    return count
+
+
 def inspect_builds(read, files, builds, i32, shared=False):
     sites, i32_sites, shared_sites, full_write_sites = {}, {}, {}, {}
-    i32_bounds_sites, i32_exact_sites = {}, {}
+    i32_bounds_sites, i32_exact_sites, i32_entry_sites = {}, {}, {}
     records_i32 = tracks_i32(i32, shared)
     for arm in builds:
         text = read(f"{arm}.disassembly")
@@ -314,7 +348,7 @@ def inspect_builds(read, files, builds, i32, shared=False):
                     f"{arm}: unexpected i32 induction bounds marker count ({count})")
             i32_bounds_sites[arm] = count
             count = source.count(I32_EXACT_MARKER)
-            expected_exact = int(shared == I32_EXACT and mode == I32_EXACT)
+            expected_exact = int(mode in I32_EXACT_PANELS.get(shared, ()))
             require(count == expected_exact,
                     f"{arm}: exact i32 FP status marker count must be {expected_exact}, found {count}")
             if expected_exact:
@@ -323,6 +357,8 @@ def inspect_builds(read, files, builds, i32, shared=False):
                 require(I32_EXACT_MARKER in caller and I32_MARKER in caller,
                         f"{arm}: expected exact i32 FP status marker at the checked write call")
             i32_exact_sites[arm] = count
+            if shared == I32_ENTRY:
+                i32_entry_sites[arm] = inspect_i32_entry(arm, mode, source, fragments)
             if sites[arm]:
                 check_write_edges(arm, source, text)
     # The negative probe can be byte-identical to the corresponding timed build.
@@ -344,8 +380,10 @@ def inspect_builds(read, files, builds, i32, shared=False):
         evidence["full_write_sites"] = full_write_sites
     if shared == I32_BOUNDS:
         evidence["i32_bounds_sites"] = i32_bounds_sites
-    if shared == I32_EXACT:
+    if shared in I32_EXACT_PANELS:
         evidence["i32_exact_sites"] = i32_exact_sites
+    if shared == I32_ENTRY:
+        evidence["i32_entry_sites"] = i32_entry_sites
     return evidence
 
 
@@ -451,8 +489,10 @@ def verify_report(directory, report, i32=False, shared=False):
         keys += ("full_write_sites",)
     if shared == I32_BOUNDS:
         keys += ("i32_bounds_sites",)
-    if shared == I32_EXACT:
+    if shared in I32_EXACT_PANELS:
         keys += ("i32_exact_sites",)
+    if shared == I32_ENTRY:
+        keys += ("i32_entry_sites",)
     if shared in REGION_ARMS:
         keys += ("result_entries", "result_recoveries")
     if shared in LOAD_PANELS:
@@ -648,7 +688,8 @@ def export_csv(report, destination):
     schema = report["schema"]
     shared = {
         REGION_SCHEMA: REGIONS, REGION_F64_SCHEMA: REGIONS_F64, FULL_WRITE_SCHEMA: FULL_WRITE,
-        I32_BOUNDS_SCHEMA: I32_BOUNDS, I32_EXACT_SCHEMA: I32_EXACT, SHARED_SCHEMA: True,
+        I32_BOUNDS_SCHEMA: I32_BOUNDS, I32_EXACT_SCHEMA: I32_EXACT, I32_ENTRY_SCHEMA: I32_ENTRY,
+        SHARED_SCHEMA: True,
     }.get(schema, False)
     i32 = schema in (I32_SCHEMA, SHARED_SCHEMA, REGION_SCHEMA) or shared in FULL_WRITE_PANELS
     records_i32 = tracks_i32(i32, shared)
@@ -666,6 +707,9 @@ def export_csv(report, destination):
         labels = {**labels, "on": "wpo+shared+i32+full-write", I32_BOUNDS: "wpo+shared+i32+full-write+bounds"}
     elif shared == I32_EXACT:
         labels = {**labels, "on": "wpo+shared+i32+full-write", I32_EXACT: "wpo+shared+i32+full-write+exact"}
+    elif shared == I32_ENTRY:
+        labels = {**labels, "on": "wpo+shared+i32+full-write+exact",
+                  I32_ENTRY: "wpo+shared+i32+full-write+exact+entry"}
     with destination.open("x", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         columns = ("revision", "platform", "block", "position", "n", "arm", "elapsed_ms",
@@ -679,8 +723,10 @@ def export_csv(report, destination):
             columns += ("full_write_sites",)
         if shared == I32_BOUNDS:
             columns += ("i32_bounds_sites",)
-        if shared == I32_EXACT:
+        if shared in I32_EXACT_PANELS:
             columns += ("i32_exact_sites",)
+        if shared == I32_ENTRY:
+            columns += ("i32_entry_sites",)
         if shared in REGION_ARMS:
             columns += ("result_entries", "result_recoveries")
         if shared in LOAD_PANELS:
@@ -707,8 +753,10 @@ def export_csv(report, destination):
                     row += (report["full_write_sites"].get(arm, 0),)
                 if shared == I32_BOUNDS:
                     row += (report["i32_bounds_sites"].get(arm, 0),)
-                if shared == I32_EXACT:
+                if shared in I32_EXACT_PANELS:
                     row += (report["i32_exact_sites"].get(arm, 0),)
+                if shared == I32_ENTRY:
+                    row += (report["i32_entry_sites"].get(arm, 0),)
                 if shared in REGION_ARMS:
                     row += (report["result_entries"].get(probe_arm, {}).get(n),
                             report["result_recoveries"].get(probe_arm, {}).get(n))
@@ -738,9 +786,14 @@ def main(argv=None):
     comparison.add_argument("--i32-exact", action="store_true",
                             help="compare WPO, i32 full overwrite, full overwrite without FP status save/restore "
                                  "for proven exact operations, and C")
+    comparison.add_argument("--i32-entry", action="store_true",
+                            help="compare WPO, i32 full overwrite with exact FP status, "
+                                 "the same with nonallocating entry, and C")
     parser.add_argument("--csv", type=Path, help="export verified samples to a new CSV")
     args = parser.parse_args(argv)
-    if args.i32_exact:
+    if args.i32_entry:
+        args.i32, args.shared = True, I32_ENTRY
+    elif args.i32_exact:
         args.i32, args.shared = True, I32_EXACT
     elif args.i32_bounds:
         args.i32, args.shared = True, I32_BOUNDS

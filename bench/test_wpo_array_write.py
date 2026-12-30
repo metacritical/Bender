@@ -4,6 +4,7 @@ The binary64 result-region cases are AI-authored by OpenAI GPT-6.2 Sol Fast.
 The signed full-overwrite cases are AI-authored by OpenAI GPT-6.2 Sol Fast.
 The signed induction-bounds cases are AI-authored by OpenAI GPT-6.2 Sol Fast.
 The signed exact FP status cases are AI-authored by OpenAI GPT-6.2 Sol Fast.
+The nonallocating i32 entry cases are AI-authored by OpenAI GPT-6.2 Sol Fast.
 """
 
 from collections import Counter
@@ -21,6 +22,7 @@ import unittest
 from unittest.mock import patch
 
 import wpo_array_write as bench
+from wpo_array_write_entry_cases import I32EntryCases
 from wpo_pair_count import AOT_FLAGS, CC_OPTIONS, METAL, NO_TELEMETRY
 
 
@@ -34,7 +36,7 @@ CC = "/usr/bin/cc"
 OBJDUMP = "/usr/bin/objdump"
 
 
-class EvidenceTest(unittest.TestCase):
+class EvidenceTest(I32EntryCases, unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -56,16 +58,18 @@ class EvidenceTest(unittest.TestCase):
         self.assertNotIn("BENDER_WPO_ARRAY_TRANSFER", env)
         self.assertNotIn("BENDER_WPO_LOOP_NUMBERS", env)
         self.assertNotIn("CCC_OVERRIDE_OPTIONS", env)
-        write_arms = ("on", "i32", "regions", "full-write", "i32-bounds", "i32-exact")
+        write_arms = ("on", "i32", "regions", "full-write", "i32-bounds", "i32-exact", "i32-entry")
         signed_arms = {
             bench.REGIONS: ("on", "i32"),
             bench.FULL_WRITE: ("on", "full-write"),
             bench.I32_BOUNDS: ("on", "i32-bounds"),
             bench.I32_EXACT: ("on", "i32-exact"),
+            bench.I32_ENTRY: ("on", "i32-entry"),
         }.get(self.shared, ("i32",))
         full_write_arms = {
             bench.FULL_WRITE: ("full-write",), bench.I32_BOUNDS: ("on", "i32-bounds"),
             bench.I32_EXACT: ("on", "i32-exact"),
+            bench.I32_ENTRY: ("on", "i32-entry"),
         }.get(self.shared, ())
 
         def succeeded(stdout=b"", stderr=b""):
@@ -93,6 +97,7 @@ class EvidenceTest(unittest.TestCase):
             self.assertNotIn(bench.FULL_WRITE_SWITCH, env)
             self.assertNotIn(bench.I32_BOUNDS_SWITCH, env)
             self.assertNotIn(bench.I32_EXACT_SWITCH, env)
+            self.assertNotIn(bench.I32_ENTRY_SWITCH, env)
             stderr = b"native_init: registered 1 wrappers\n" if arm != "c" else b""
             if arm.endswith("-probe"):
                 stderr += b"wpo-unboxed boxed=0 strip=0\n"
@@ -107,7 +112,7 @@ class EvidenceTest(unittest.TestCase):
                         stderr += f"wpo-unboxed result={hits} recovered=0\n".encode()
             elif self.i32 or self.shared == bench.REGIONS_F64:
                 delays = {"off": 2, "on": 0, "i32": 1, "regions": 1, "full-write": 1,
-                          "i32-bounds": 1, "i32-exact": 1, "c": 0}
+                          "i32-bounds": 1, "i32-exact": 1, "i32-entry": 1, "c": 0}
                 for _ in range(delays[arm]):
                     next(self.ticks)
             return succeeded(GAMES[n], stderr)
@@ -127,8 +132,11 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(env.get(bench.FULL_WRITE_SWITCH), "1" if full_write else None)
         bounds = self.shared == bench.I32_BOUNDS and arm == "i32-bounds"
         self.assertEqual(env.get(bench.I32_BOUNDS_SWITCH), "1" if bounds else None)
-        exact = self.shared == bench.I32_EXACT and arm == "i32-exact"
+        exact = (self.shared == bench.I32_EXACT and arm == "i32-exact") or (
+            self.shared == bench.I32_ENTRY and arm in ("on", "i32-entry"))
         self.assertEqual(env.get(bench.I32_EXACT_SWITCH), "1" if exact else None)
+        entry = self.shared == bench.I32_ENTRY and arm == "i32-entry"
+        self.assertEqual(env.get(bench.I32_ENTRY_SWITCH), "1" if entry else None)
         if arm.endswith("-probe"):
             self.assertEqual(argv[0], CC)
             self.assertIn(str(ORIGINAL_OUT / f"{mode}.c"), argv)
@@ -170,7 +178,13 @@ class EvidenceTest(unittest.TestCase):
                     raw += b"  /* WPO exact i32 FP status */\n"
                 if region:
                     raw += bench.REGION_MARKER + b"\nNX_RESULT_ENTER();\n"
-                raw += b"if (nx_wpo_unboxed_1(x)) {}\nNX_BOUNDARY(1);\n}\n"
+                if entry:
+                    raw += (b"/* WPO nonallocating i32 entry */\n"
+                            b"if (nxargc_ == 3 && bender_native_array_write_ok(f, nxcallee_, &d, nxargc_, sp)) {\n")
+                raw += b"if (nx_wpo_unboxed_1(x)) {}\n"
+                if entry:
+                    raw += b"}\n"
+                raw += b"NX_BOUNDARY(1);\n}\n"
             (cwd / native).write_bytes(raw)
         (cwd / arm).write_bytes(f"image: {mode if arm == 'off-probe' else arm}".encode())
         return succeeded(b"build log\n")
@@ -184,7 +198,7 @@ class EvidenceTest(unittest.TestCase):
                                       "CC": "cc", bench.SWITCH: "1", bench.I32_SWITCH: "1",
                                       bench.SHARED_SWITCH: "1", bench.REGION_SWITCH: "1",
                                       bench.FULL_WRITE_SWITCH: "1", bench.I32_BOUNDS_SWITCH: "1",
-                                      bench.I32_EXACT_SWITCH: "1",
+                                      bench.I32_EXACT_SWITCH: "1", bench.I32_ENTRY_SWITCH: "1",
                                       "BENDER_NATIVE_LOOP_STRIP": "0", "BENDER_WPO_ARRAY_TRANSFER": "1",
                                       "BENDER_WPO_LOOP_NUMBERS": "1", "CCC_OVERRIDE_OPTIONS": "bad"}),
               patch.object(bench, "command_paths", return_value=(ORIGINAL_ROOT, ORIGINAL_OUT, CC, OBJDUMP)),
