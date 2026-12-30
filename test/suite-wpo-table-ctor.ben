@@ -211,7 +211,7 @@
 # Capture the real benchmark definitions in lexical scope. The JSON parser's
 # dependencies are supplied by the test so no benchmark runner is executed.
 (defn benchmark-definition [file name]
-  (def path (module/expand-path file ":cur:/:all:"))
+  (def path (string (module/expand-path file ":cur:/:all:")))
   (def form (find |(= name (get $ 1)) (parse-all (slurp path))))
   (assert form (describe name))
   form)

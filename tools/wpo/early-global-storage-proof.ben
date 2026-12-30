@@ -430,7 +430,7 @@
         (def op (row :op))
         (def literal (row :literal))
         (or (numbers [path source]) (verifier/comparison op) (verifier/tuple-allocation op)
-             (= op :closure) (= op :self) (= op :table)
+            (= op :closure) (= op :self) (= op :table)
             (and (= op :const) (not (abstract? literal))
                  # The sink encodes nil without a literal. In a guarded
                  # frame, don't treat other missing constants as nil.
