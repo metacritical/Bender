@@ -2818,6 +2818,10 @@ docs-legacy: build/doc.html
 test-spec-permutation-parity: all
 	python3 test/spec-permutation-parity.py
 
+.PHONY: bench-spec-lisp-loops
+bench-spec-lisp-loops: all
+	python3 bench/spec_lisp_loops.py
+
 test-bender-doc: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) test/suite-bender-doc.ben
 

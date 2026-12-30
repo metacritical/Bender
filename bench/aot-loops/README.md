@@ -1,5 +1,28 @@
 # Stage 1 AOT loop peers
 
+## Bender and SBCL validation panel
+
+The AI-authored `bench/spec_lisp_loops.py` runner uses these same three
+binary64 kernels and rejects any checksum difference from a Bender source
+run. Use Python 3.10+, SBCL and a native-executor toolchain. From the root:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+build/bender -v
+make -s NATIVE_EXECUTORS=1 bench-spec-lisp-loops > build/lisp-loops.json
+```
+
+The five modes are Bender source, AOT, AOT + WPO, SBCL with its default
+optimization policy and SBCL with the declarations in `loops.lisp`.
+The default SBCL peer removes the optimization and type declarations
+while retaining `notinline` and the double literals. Both use compiled
+FASLs. Each process warms each kernel with 64 calls then times 512 calls
+at lengths 32,768 down to 32,705, repeated eight times. Ten blocks balance
+execution order. The JSON includes all timings, checksums and medians.
+Compilation and startup are excluded. This measures end-to-end loop
+execution within each process; no particular native path is required.
+
 ## Linked application comparison
 
 Use a Clang host with native executors, Python 3, SBCL and Chez Scheme
