@@ -310,12 +310,12 @@ BENDERC_PRIVATE int32_t benderc_ssa_read(BenderCompiler *c, const SymPair *pair,
     int32_t binding = owner >= 0 ? ssa_read_binding(c, pair, c->ssa_functions + owner) : 0;
     if (fn->refusal) return 0;
     int capture = owner != c->scope->ssa_function;
-    if (!binding || (mutable && capture)) {
+    if (!binding || (mutable && capture && (pair->slot.flags & BENDER_SLOT_REF))) {
         benderc_ssa_refuse(c, "lexical-binding");
         return 0;
     }
     int32_t declaration = capture ? 0 : pair->slot.ssa_value;
-    if (mutable) {
+    if (mutable && !capture) {
         SsaLocal *local = ssa_local(fn, binding);
         declaration = local ? local->version : 0;
     }
@@ -324,7 +324,8 @@ BENDERC_PRIVATE int32_t benderc_ssa_read(BenderCompiler *c, const SymPair *pair,
         return 0;
     }
     return benderc_ssa_emit(c, (SsaValue){
-        .op = capture ? SSA_CAPTURE : SSA_READ, .type = benderc_ssa_type(fn, declaration),
+        .op = capture ? (mutable ? SSA_CELL_LOAD : SSA_CAPTURE) : SSA_READ,
+        .type = benderc_ssa_type(fn, declaration),
         .operands.args = {declaration}, .related_function = owner,
         .binding = binding, .name = pair->sym, .index = -1
     });
@@ -339,7 +340,7 @@ BENDERC_PRIVATE void benderc_ssa_capture_cell(BenderCompiler *c, BenderSlot slot
     if (!fn || fn->refusal || slot.ssa_value <= 0 || slot.ssa_value > bender_v_count(fn->values) ||
             (uint32_t)slot.index > 255 || (uint32_t)slot.envindex > 255) return;
     SsaValue *v = fn->values + slot.ssa_value - 1;
-    if (v->op == SSA_CAPTURE) v->index = (slot.index << 8) | slot.envindex;
+    if (v->op == SSA_CAPTURE || v->op == SSA_CELL_LOAD) v->index = (slot.index << 8) | slot.envindex;
 }
 
 BENDERC_PRIVATE void benderc_ssa_check_slot(BenderCompiler *c, BenderSlot slot) {
@@ -347,6 +348,7 @@ BENDERC_PRIVATE void benderc_ssa_check_slot(BenderCompiler *c, BenderSlot slot) 
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal) return;
     const SsaValue *value = fn->values + slot.ssa_value - 1;
+    if (value->op == SSA_CELL_LOAD && slot.envindex >= 0) return; /* Checked at actual LDU. */
     /* Call and constructor operands retain raw registers until every operand has
      * compiled. A later operand can change a mutable register, unlike an
      * eager SSA read. Refuse ambiguous cases instead of changing evaluation. */
@@ -798,12 +800,12 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
         "param", "const", "capture", "add", "sub", "mul", "div", "band", "bor", "bxor",
         "lt", "eq", "gt", "lte", "gte", "neq",
         "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get", "move", "array",
-        "opaque-const", "tuple-build", "bracket-build", "destructure-index", "self"
+        "opaque-const", "tuple-build", "bracket-build", "destructure-index", "self", "cell-load", "cell-store"
     };
     int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET || value->op == SSA_DESTRUCTURE_INDEX ||
-                    (value->op == SSA_CAPTURE && value->index >= 0);
+                    (ssa_has_owner(value->op) && value->index >= 0);
     int fields = 8 + (value->op == SSA_PHI) + has_index + (value->op == SSA_CLOSURE) +
-                 (value->op == SSA_CAPTURE) + !!value->name + !!value->binding +
+                 ssa_has_owner(value->op) + !!value->name + !!value->binding +
                  (value->op == SSA_CONST && value->type != SSA_NIL) + value->unary_minus;
     BenderKV *record = bender_struct_begin(fields);
     ssa_put_integer(record, "id", id);
@@ -832,8 +834,8 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
     if (value->name) ssa_put(record, "name", bender_wrap_symbol(value->name));
     if (value->binding) ssa_put_integer(record, "binding", value->binding - 1);
     if (value->op == SSA_CONST && value->type != SSA_NIL) ssa_put(record, "literal", value->literal);
-    if (value->op == SSA_CAPTURE || value->op == SSA_CLOSURE)
-        ssa_put(record, value->op == SSA_CAPTURE ? "owner-path" : "child-path",
+    if (ssa_has_owner(value->op) || value->op == SSA_CLOSURE)
+        ssa_put(record, ssa_has_owner(value->op) ? "owner-path" : "child-path",
                 bender_wrap_tuple(c->ssa_functions[value->related_function].path));
     return bender_wrap_struct(bender_struct_end(record));
 }
@@ -858,7 +860,11 @@ static Bender ssa_graph(BenderCompiler *c, const BenderSsaFunction *fn) {
     if (!refusal) {
         for (int32_t i = 0; i < bender_v_count(fn->values); i++) {
             const SsaValue *value = fn->values + i;
-            if ((value->op == SSA_CAPTURE || value->op == SSA_CLOSURE) &&
+            if (value->op == SSA_CELL_LOAD && !value->materialized) {
+                refusal = "deferred-mutable-operand";
+                break;
+            }
+            if ((ssa_has_owner(value->op) || value->op == SSA_CLOSURE) &&
                     !c->ssa_functions[value->related_function].path) {
                 refusal = "pruned-function";
                 break;

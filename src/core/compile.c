@@ -347,7 +347,11 @@ BenderSlot benderc_resolve(
     BenderCompiler *c,
     const uint8_t *sym,
     BenderWpoBindingKind use) {
+    return benderc_resolve_target(c, sym, use, NULL);
+}
 
+BENDERC_PRIVATE BenderSlot benderc_resolve_target(BenderCompiler *c, const uint8_t *sym,
+                                                BenderWpoBindingKind use, BenderCellTarget *target) {
     BenderSlot ret = benderc_cslot(bender_wrap_nil());
     BenderScope *scope = c->scope;
     SymPair *pair;
@@ -446,8 +450,13 @@ found:
     if (c->wpo_bindings)
         benderc_wpo_record(c, pair, use);
     if (c->ssa_sink) {
-        if (!foundlocal && !unused && (pair->slot.flags & BENDER_SLOT_MUTABLE))
+        if (!foundlocal && !unused && (pair->slot.flags & BENDER_SLOT_MUTABLE)) {
             benderc_ssa_mutable_capture(c, scope->ssa_function);
+            if (target && !(pair->slot.flags & BENDER_SLOT_REF)) {
+                target->binding = pair->ssa_binding;
+                target->owner = scope->ssa_function;
+            }
+        }
         if (use == BENDERC_WPO_READ)
             ret.ssa_value = benderc_ssa_read(c, pair, scope->ssa_function,
                     !!(pair->slot.flags & (BENDER_SLOT_MUTABLE | BENDER_SLOT_REF)));

@@ -1,0 +1,78 @@
+# Shared cells are ordered VM accesses, including writes whose result dies.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verify)
+(import ../tools/wpo/early-optimize :as optimizer)
+(import ../tools/wpo/early-admit :as admit)
+(start-suite)
+
+(defn capture [form]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (def shadow (compile form env "cells.ben"))
+  (def plain (compile form (make-env) "cells.ben"))
+  (assert (and (function? shadow) (function? plain)))
+  (assert (deep= (disasm plain) (disasm shadow)))
+  (assert (= :mutable-capture ((batch 0) :refusal)))
+  [(plain) (shadow) batch])
+
+(defn cells [graph]
+  (filter |(has-value? [:cell-load :cell-store] ($ :op)) (graph :values)))
+
+(def [ref run batch]
+  (capture '(do (var shared 1)
+                [(fn [] shared)
+                 (fn [v] (set shared v) nil)
+                 (fn [] (set shared (+ shared 1)) shared)
+                 (fn [v] (set shared [v v]) nil)])))
+(each [get-value put-value bump pair] [ref run]
+  (assert (= 1 (get-value)))
+  (assert (= 2 (bump)))
+  (put-value -0.0)
+  (assert (= (/ 1 -0.0) (/ 1 (get-value))))
+  (def a @[])
+  (pair a)
+  (assert (= a ((get-value) 0) ((get-value) 1)))
+  (put-value :changed)
+  (assert-error "live dynamic value may throw" (bump))
+  (assert (= :changed (get-value))))
+(def report (optimizer/optimize batch 0))
+(assert (report :ok) (describe report))
+(eachp [i ops] [[:cell-load] [:cell-store] [:cell-load :cell-store :cell-load] [:cell-store]]
+  (def graph (batch (inc i)))
+  (def path (graph :path))
+  (assert ((verify/verify graph) :ok) (describe graph))
+  (assert (= ops (tuple #@(map |($ :op) (cells graph)))))
+  (assert (= ops (tuple #@(map |($ :op) (cells (find |(= path ($ :path)) (report :batch)))))))
+  (assert (false? ((admit/check graph (disasm (run i))) :ok)))
+  (each row (cells graph)
+    (def id (row :id))
+    (def key [path id])
+    (assert (= [[] 0 0 'shared :any]
+               [(row :owner-path) (row :binding) (row :index) (row :name) (row :type)]))
+    (assert (has-value? (get-in report [:solution :effects path])
+                        (if (= :cell-load (row :op)) :read-capture :write-capture)))
+    (assert (= :any (get-in report [:solution :facts key :type])))
+    (assert (get-in report [:solution :values key :materialize]))
+    (assert (= :boxed (get-in report [:storage :storage path id])))
+    (each [field value] [[:owner-path [9]] [:index 65536] [:binding -1] [:type :number]]
+      (def rows (array/slice (graph :values)))
+      (put rows id (assoc row field value))
+      (assert (not ((verify/verify (assoc graph :values rows)) :ok))))))
+
+(def [_ factory nested] (capture '(do (var shared 3) (fn [] (fn [] shared)))))
+(assert (= 3 ((factory))))
+(assert (= [] ((first (cells (last nested))) :owner-path)))
+(assert (= [0 0] ((last nested) :path)))
+
+# The VM can fetch the first operand after the callback writes the same
+# cell. Refuse the child graph and leave the original bytecode in charge.
+(def [plain late deferred]
+  (capture '(do (var shared 1)
+                [(fn [callback] (+ shared (callback)))
+                 (fn [] (set shared 7) 2)])))
+(each [read write] [plain late] (assert (= 9 (read write))))
+(assert (= :deferred-mutable-operand ((deferred 1) :refusal)))
+(assert (nil? ((deferred 1) :values)))
+(end-suite)

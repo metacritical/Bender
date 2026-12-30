@@ -249,6 +249,7 @@ core_src = [
   'src/core/compile_numeric.c',
   'src/core/compile_ssa.c',
   'src/core/compile_ssa_flow.c',
+  'src/core/compile_ssa_cells.c',
   'src/core/compile_selftail.c',
   'src/core/compile_value.c',
   'src/core/corelib.c',

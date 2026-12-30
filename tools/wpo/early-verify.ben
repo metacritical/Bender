@@ -23,6 +23,7 @@
 # refer to a local definition or record an external read with no local operand.
 (def- arities
   {:param [0 0] :const [0 0] :opaque-const [0 0] :capture [0 0] :self [0 0]
+   :cell-load [0 0] :cell-store [1 1]
    :pair [2 2] :pair-get [1 1] :destructure-index [1 1] :array [0 max-constructor-elements]
    :tuple-build [0 max-constructor-elements] :bracket-build [0 max-constructor-elements]
    :phi [1 max-blocks] :branch [1 1] :jump [0 0] :return [0 1]
@@ -160,7 +161,7 @@
         (each child (children block) (array/push work child)))))
   [firsts lasts])
 
-(defn- check-value-shapes [blocks definitions budget ignored-rest]
+(defn- check-value-shapes [blocks definitions budget ignored-rest path]
   (def n (indexed-count blocks))
   (def closed (array/new-filled n false))
   (def ordinary (array/new-filled n false))
@@ -196,6 +197,19 @@
     # AI-authored by OpenAI GPT-6.3 Astra.
     (when (and (= :capture op) (not (nil? (field value :index))))
       (require! (natural? (field value :index) 65535) :capture-index))
+    # Live cell accesses carry no immutable declaration fact. Validate
+    # lexical ancestry without consulting the owner's initial value.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    (when (or (= op :cell-load) (= op :cell-store))
+      (def owner (field value :owner-path))
+      (require! (and (= :any kind) (symbol? (field value :name))
+                     (natural? (field value :binding) 2147483646)
+                     (natural? (field value :index) 65535)
+                     (nil? (field value :literal)) (tuple? owner)
+                     (< (indexed-count owner) (indexed-count path))) :cell-metadata)
+      (spend budget (indexed-count owner) :reference-budget)
+      (eachp [pos element] owner
+        (require! (and (natural? element max-natural) (= element (path pos))) :cell-owner)))
     (when (= :self op)
       (require! (and (= block 0) (nil? self-row)) :self-placement)
       (require! (and (symbol? (field value :name))
@@ -419,7 +433,7 @@
   (each index path (require! (natural? index max-natural) :path-index))
   (def budget @[max-references])
   (def incoming (predecessors blocks budget))
-  (def self-row (check-value-shapes blocks definitions budget ignored-rest))
+  (def self-row (check-value-shapes blocks definitions budget ignored-rest path))
   (def order (reverse-postorder blocks))
   (def intervals (dominance-intervals (immediate-dominators order incoming)))
   {:ok true :uses (link-uses definitions incoming intervals budget self-row)})

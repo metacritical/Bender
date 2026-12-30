@@ -55,7 +55,8 @@ BENDERC_PRIVATE BenderSlot benderc_varset(BenderFopts opts, int32_t argn, const 
     if (bender_checktype(argv[0], BENDER_SYMBOL)) {
         /* Normal var - (set a 1) */
         const uint8_t *sym = bender_unwrap_symbol(argv[0]);
-        BenderSlot dest = benderc_resolve(opts.compiler, sym, BENDERC_WPO_WRITE);
+        BenderCellTarget target = {0};
+        BenderSlot dest = benderc_resolve_target(opts.compiler, sym, BENDERC_WPO_WRITE, &target);
         if (!(dest.flags & BENDER_SLOT_MUTABLE)) {
             benderc_cerror(opts.compiler, "cannot set constant");
             return benderc_cslot(bender_wrap_nil());
@@ -63,9 +64,12 @@ BENDERC_PRIVATE BenderSlot benderc_varset(BenderFopts opts, int32_t argn, const 
         subopts.flags = BENDER_FOPTS_HINT;
         subopts.hint = dest;
         BenderSlot ret = benderc_value(subopts, argv[1]);
+        int32_t start = bender_v_count(opts.compiler->buffer);
         benderc_copy(opts.compiler, dest, ret);
         if (opts.compiler->ssa_sink)
-            ret.ssa_value = benderc_ssa_write(opts.compiler, dest.ssa_value, ret.ssa_value);
+            ret.ssa_value = target.binding
+                ? benderc_ssa_cell_store(opts.compiler, target, sym, dest, ret.ssa_value, start)
+                : benderc_ssa_write(opts.compiler, dest.ssa_value, ret.ssa_value);
         return ret;
     } else if (bender_checktype(argv[0], BENDER_TUPLE)) {
         if (opts.compiler->ssa_sink) benderc_ssa_refuse(opts.compiler, "special-form");

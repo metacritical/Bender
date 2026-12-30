@@ -24,7 +24,8 @@ typedef enum {
     SSA_LT, SSA_EQ, SSA_GT, SSA_LTE, SSA_GTE, SSA_NEQ, /* Boolean comparison range. */
     SSA_PHI, SSA_BRANCH, SSA_JUMP, SSA_RETURN, SSA_BIND, SSA_READ,
     SSA_CLOSURE, SSA_CALL, SSA_PAIR, SSA_PAIR_GET, SSA_MOVE, SSA_MAKE_ARRAY,
-    SSA_OPAQUE_CONST, SSA_TUPLE_BUILD, SSA_BRACKET_BUILD, SSA_DESTRUCTURE_INDEX, SSA_SELF
+    SSA_OPAQUE_CONST, SSA_TUPLE_BUILD, SSA_BRACKET_BUILD, SSA_DESTRUCTURE_INDEX, SSA_SELF,
+    SSA_CELL_LOAD, SSA_CELL_STORE
 } SsaOp;
 
 typedef struct {
@@ -53,7 +54,12 @@ typedef struct {
     SsaOp op;
     uint8_t unary_minus; /* MULIM has only the left receiver's method lookup. */
     uint8_t exit_phi; /* The argument slice is followed by equally many predecessor IDs. */
+    uint8_t materialized; /* A mutable capture must name one actual load. */
 } SsaValue;
+
+static inline int ssa_has_owner(SsaOp op) {
+    return op == SSA_CAPTURE || op == SSA_CELL_LOAD || op == SSA_CELL_STORE;
+}
 
 static inline int ssa_has_operand_list(const SsaValue *value) {
     SsaOp op = value->op;

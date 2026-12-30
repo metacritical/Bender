@@ -66,6 +66,15 @@ BENDERC_PRIVATE void benderc_ssa_refuse(BenderCompiler *c, const char *reason);
 BENDERC_PRIVATE void benderc_ssa_ignored_rest(BenderCompiler *c, int32_t arity);
 BENDERC_PRIVATE void benderc_ssa_mutable_capture(BenderCompiler *c, int32_t owner);
 BENDERC_PRIVATE void benderc_ssa_capture_cell(BenderCompiler *c, BenderSlot slot);
+typedef struct {
+    int32_t binding;
+    int32_t owner;
+} BenderCellTarget;
+BENDERC_PRIVATE BenderSlot benderc_resolve_target(BenderCompiler *c, const uint8_t *sym,
+                                                BenderWpoBindingKind use, BenderCellTarget *target);
+BENDERC_PRIVATE void benderc_ssa_cell_load(BenderCompiler *c, BenderSlot src);
+BENDERC_PRIVATE int32_t benderc_ssa_cell_store(BenderCompiler *c, BenderCellTarget target,
+                                              const uint8_t *sym, BenderSlot dest, int32_t value, int32_t start);
 BENDERC_PRIVATE int32_t benderc_ssa_constant(BenderCompiler *c, Bender x, const uint8_t *name);
 BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, int32_t param,
                                        int32_t initializer, int32_t *binding);
