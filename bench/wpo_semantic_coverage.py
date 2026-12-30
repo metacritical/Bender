@@ -31,6 +31,7 @@ from wpo_sites import GAME, extended_cases, game_case
 
 
 CONTROL = ROOT / "test/fixtures/wpo-aot-machine.ben"
+LOCAL_CONTROL = ROOT / "test/fixtures/wpo-aot-local-numbers.ben"
 REFUSAL = ROOT / "test/fixtures/wpo-semantic-refusal.ben"
 PROBE = ROOT / "bench/wpo-semantic-coverage.ben"
 CALLGRAPH = ROOT / "tools/callgraph.ben"
@@ -83,11 +84,24 @@ def machine_emission(native, log):
         raise ValueError("machine-frame log and generated C disagree")
     if any(int(weighted) for _, _, _, _, weighted in records):
         raise ValueError("unexpected profile weights in profile-free machine emission")
+    # Count local lowering only when the nomination, emitted span and live
+    # hook agree. A completed storage plan alone says nothing about codegen.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    local = re.findall(r"^wpo-local-numbers (\d+) (.+) pc=(\d+) resume=(\d+) ssa=", log, re.M)
+    spans = re.findall(r"^wpo-machine-span (\d+) (.+) pc=(\d+) resume=(\d+)$", log, re.M)
+    if (Counter(local) != Counter(spans) or len(set(local)) != len(local)
+            or native.count(b"/* WPO local binary64 storage */") != len(local)):
+        raise ValueError("local storage markers and machine span reports disagree")
+    for ident, _, pc, _ in local:
+        if native.count(f"if (nx_{ident}_span_{pc}(s))".encode()) != 1:
+            raise ValueError(f"missing or duplicate local span hook at {ident}:{pc}")
     return {
         "status": "emitted-c",
         "native-c-sha256": digest(native),
         "frames": [{"id": int(ident), "name": name, "return-pc": int(pc), "polls": int(polls)}
                    for ident, name, pc, polls, _ in records],
+        "local-spans": [{"id": int(i), "name": n, "pc": int(p), "resume": int(r)}
+                        for i, n, p, r in local],
         "frame-refusal-diagnostics": re.findall(r"^wpo-machine-refused (.+)$", log, re.M),
         "predicate-markers": native.count(b"/* machine-predicates: "),
         "i32-markers": native.count(b"/* machine-i32: "),
@@ -179,6 +193,7 @@ def print_case(name, report):
           "local numbers", storage.get("local-numbers", {}).get("rows", 0),
           "indexed origins", indexed.get("sites-by-op", indexed["status"]),
           "machine C frames", len(machine["frames"]) if "frames" in machine else machine["status"],
+          "local C spans", len(machine["local-spans"]) if "local-spans" in machine else machine["status"],
           "import units", len(report["imports"]),
           "compile error" if entry.get("compile-error") else "", flush=True)
 
@@ -190,7 +205,15 @@ def panel(cli, directory, env, analysis_only):
     refusal = census(cli, directory / "refusal", REFUSAL, env, True)
     check_control(refusal, True, refused=True)
     report = {"schema": 1, "bender-version": version, "bender-sha256": digest(cli.read_bytes()),
-              "settings": SETTINGS, "control": control, "refusal": refusal, "applications": {}}
+               "settings": SETTINGS, "control": control, "refusal": refusal, "applications": {}}
+    if not analysis_only:
+        positive = census(cli, directory / "local-control", LOCAL_CONTROL, env, False)
+        enabled = SETTINGS["BENDER_WPO_AOT_LOCAL_NUMBERS"] == "1"
+        observed = positive["machine-emission"]["local-spans"]
+        if sorted((s["name"], s["pc"]) for s in observed) != (
+                [("local-work", 4), ("local-work", 8)] if enabled else []):
+            raise ValueError(f"unexpected local arithmetic control spans: {observed}")
+        report["local-control"] = positive
     cases = [*(game_case(name) for name in GAME.t.CASES), *extended_cases()]
     if len(cases) != 14 or len({case.name for case in cases}) != len(cases):
         raise ValueError("expected nine Game and five extended cases")
@@ -206,8 +229,13 @@ def main():
     parser.add_argument("--out", type=Path, help="fresh directory for the JSON report, logs and emitted C")
     parser.add_argument("--analysis-only", action="store_true", help="skip the separate native C emitter")
     parser.add_argument("--local-numbers", action="store_true", help="enable local numbers in opaque frames")
+    parser.add_argument("--aot-local-numbers", action="store_true",
+                        help="also emit and check local arithmetic spans (requires --local-numbers)")
     args = parser.parse_args()
+    if args.aot_local_numbers and (args.analysis_only or not args.local_numbers):
+        parser.error("--aot-local-numbers requires --local-numbers and native emission")
     SETTINGS["BENDER_WPO_LOCAL_NUMBERS"] = str(int(args.local_numbers))
+    SETTINGS["BENDER_WPO_AOT_LOCAL_NUMBERS"] = str(int(args.aot_local_numbers))
     cli = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve() / "bender"
     env = {key: val for key, val in os.environ.items() if not key.startswith(("BENDER_", "WPO_", "JANET_"))}
     env.update(SETTINGS, BENDER_TOOLS=str(ROOT / "tools"))
