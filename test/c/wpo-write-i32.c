@@ -11,7 +11,30 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef WPO_TEST_FULL_WRITE
+#include <bender-native-inline.h>
+
+/* Observe the multi-poll reservation after staging while still using the
+ * linked runtime gate. AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static int final_poll_calls, final_poll_ticks, final_poll_room;
+
+static int observe_poll_room(BenderNativePollCache *cache, int32_t ticks) {
+    const int room = bender_native_poll_room_cached(cache, ticks);
+    if (ticks > 1) {
+        ++final_poll_calls;
+        final_poll_ticks = ticks;
+        final_poll_room = room;
+    }
+    return room;
+}
+#define bender_native_poll_room_cached observe_poll_room
+#endif
+
 #include "native.c"
+
+#ifdef WPO_TEST_FULL_WRITE
+#undef bender_native_poll_room_cached
+#endif
 
 typedef enum {
     DISJOINT,
@@ -30,9 +53,15 @@ typedef struct {
     ArrayRelation relation;
 } Case;
 
+#ifdef WPO_TEST_FULL_WRITE
+/* A two-cell fill uses one entry poll, two backedges, and two source calls.
+ * The post-loop immediate IN and PUTI operations do not poll. */
+enum { CALL_POLLS = 5, ARG_COUNT = 2 };
+#else
 /* Each accepted call consumes one entry poll, two backedges, and three
  * callable array reads (two input elements and a read of the first store). */
 enum { CALL_POLLS = 6, ARG_COUNT = 3 };
+#endif
 
 static BenderFunction *register_function(Bender value, const BenderNativeCode *code) {
     assert(bender_checktype(value, BENDER_FUNCTION));
@@ -57,17 +86,17 @@ static void use_thread_stack(BenderFiber *fiber) {
     fiber->native_stack_size = size;
 }
 
-static BenderArray *make_array(const double values[2]) {
+static BenderArray *make_array(const Bender values[2]) {
     BenderArray *array = bender_array(8);
     for (int i = 0; i < 2; ++i)
-        bender_array_push(array, bender_wrap_number(values[i]));
+        bender_array_push(array, values[i]);
     return array;
 }
 
-static void check_array(const BenderArray *array, const double values[2]) {
+static void check_array(const BenderArray *array, const Bender values[2]) {
     assert(array->count == 2);
     for (int i = 0; i < 2; ++i)
-        assert(bender_u64(array->data[i]) == bender_u64(bender_wrap_number(values[i])));
+        assert(bender_u64(array->data[i]) == bender_u64(values[i]));
 }
 
 static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const Case *test,
@@ -84,11 +113,17 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
     assert(caller->bytecode[call_pc + 1] == (JOP_RETURN | (dst << 8)));
     assert(dst != target && dst >= ARG_COUNT);
 
-    const double original[] = {0, 9};
+#ifdef WPO_TEST_FULL_WRITE
+    const Bender original[] = {bender_cstringv("first old cell"), bender_cstringv("second old cell")};
+#else
+    const Bender original[] = {bender_wrap_integer(0), bender_wrap_integer(9)};
+#endif
+    const Bender initial_input[] = {bender_wrap_number(test->input[0]), bender_wrap_number(test->input[1])};
+    const Bender final[] = {bender_wrap_number(test->final[0]), bender_wrap_number(test->final[1])};
     BenderArray *output = make_array(original);
     const Bender output_value = bender_wrap_array(output);
     bender_gcroot(output_value);
-    BenderArray *input = test->relation == SAME_OBJECT ? output : make_array(test->input);
+    BenderArray *input = test->relation == SAME_OBJECT ? output : make_array(initial_input);
     const Bender input_value = bender_wrap_array(input);
     bender_gcroot(input_value);
     Bender *owned = output->data;
@@ -101,7 +136,12 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
     }
     Bender *const data = output->data;
     const int capacity = output->capacity;
-    Bender args[] = {output_value, input_value, bender_wrap_number(test->delta)};
+    Bender *const input_data = input->data;
+    const int input_capacity = input->capacity;
+    Bender args[ARG_COUNT] = {output_value, input_value};
+#ifndef WPO_TEST_FULL_WRITE
+    args[2] = bender_wrap_number(test->delta);
+#endif
 
     BenderFiber *fiber = bender_fiber(caller_fun, 64, ARG_COUNT, args);
     assert(fiber && !fiber->shared_stack && !fiber->native_stack_base);
@@ -117,7 +157,7 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
     frame->pc = caller->bytecode + call_pc;
 
     const int hit = !reference && test->debit != 0;
-    const Bender expected_result = bender_wrap_number(test->final[1]);
+    const Bender expected_result = final[1];
     Bender expected_slots[caller->slotcount];
     memcpy(expected_slots, slots, sizeof expected_slots);
     if (hit) expected_slots[dst] = expected_result;
@@ -135,13 +175,24 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
     assert(!feraiseexcept(FE_DIVBYZERO));
     assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
     uint32_t *pc = frame->pc;
+#ifdef WPO_TEST_FULL_WRITE
+    final_poll_calls = 0;
+#endif
     if (!reference)
         assert(caller_code->execute(fiber, caller, &pc) == BENDER_NATIVE_VM);
 
     /* See the rejected call before replay can hide a leaked store, FP flag,
      * consumed poll, or corrupted argument or destination. */
+#ifdef WPO_TEST_FULL_WRITE
+    assert(final_poll_calls == !reference);
+    if (!reference) {
+        assert(final_poll_ticks == CALL_POLLS);
+        assert(final_poll_room == hit);
+    }
+#endif
     assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
     assert(fegetround() == FE_TONEAREST);
+    assert(bender_vm.quantum == 1);
     assert(bender_vm.quantum_remaining == test->budget - (hit ? test->debit : 0));
     assert(pc == caller->bytecode + call_pc + hit && frame->pc == caller->bytecode + call_pc);
     assert(fiber->frame == frame_index && bender_fiber_frame(fiber) == frame);
@@ -150,8 +201,9 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
     assert(!memcmp(slots, expected_slots, sizeof expected_slots));
     if (!hit) assert(!memcmp(fiber->data + start, args, sizeof args));
     assert(output->data == data && output->capacity == capacity);
-    check_array(output, hit ? test->final : original);
-    if (input != output) check_array(input, test->input);
+    assert(input->data == input_data && input->capacity == input_capacity);
+    check_array(output, hit ? final : original);
+    if (input != output) check_array(input, initial_input);
 
     /* Detach the executors so replay starts in the VM at the saved PC.
      * A commit instead resumes at the following return. */
@@ -167,12 +219,14 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
     assert(bender_u64(out) == bender_u64(expected_result));
     const int flags = fetestexcept(FE_ALL_EXCEPT);
     assert(fegetround() == FE_TONEAREST);
-    check_array(output, test->final);
+    assert(output->data == data && output->capacity == capacity);
+    assert(input->data == input_data && input->capacity == input_capacity);
+    check_array(output, final);
     if (test->relation == OVERLAPPING_DATA) {
-        check_array(input, (double[]){test->input[0], test->final[0]});
+        check_array(input, (Bender[]){initial_input[0], final[0]});
         output->data = owned;
     } else if (input != output) {
-        check_array(input, test->input);
+        check_array(input, initial_input);
     }
     caller->native_code = caller_code;
     leaf->native_code = leaf_code;
@@ -197,6 +251,12 @@ int main(int argc, char **argv) {
     BenderFunction *leaf = register_function(f[1], &CHECKED_LEAF_CODE);
 
     const Case cases[] = {
+#ifdef WPO_TEST_FULL_WRITE
+        {.name = "shared full overwrite commits the post-loop PUTI",
+         .input = {4, -11}, .final = {4, 1}, .budget = CALL_POLLS + 1, .debit = CALL_POLLS},
+        {.name = "shared full overwrite is one poll short after staging PUTI",
+         .input = {4, -11}, .final = {4, 1}, .budget = CALL_POLLS},
+#else
         {.name = "accepted with a post-write read through an array phi",
          .input = {1, 4}, .final = {2, 3}, .delta = 1,
          .budget = CALL_POLLS + 1, .debit = CALL_POLLS},
@@ -222,6 +282,7 @@ int main(int argc, char **argv) {
          .final = {1, 8}, .delta = 1, .budget = 16, .relation = SAME_OBJECT},
         {.name = "distinct headers with live overlap need ordered VM replay",
          .input = {1, 0}, .final = {2, 1}, .delta = 1, .budget = 16, .relation = OVERLAPPING_DATA},
+#endif
     };
     for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
         const Case *test = &cases[i];
@@ -237,6 +298,10 @@ int main(int argc, char **argv) {
     }
 
     bender_deinit();
+#ifdef WPO_TEST_FULL_WRITE
+    puts("direct: shared PUTI commit and final-poll refusal matched VM before and after replay");
+#else
     puts("direct: checked writes and VM replay preserve arrays, PC, arguments, polls and FP status");
+#endif
     return 0;
 }

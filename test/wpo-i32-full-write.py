@@ -1,4 +1,4 @@
-"""Linked VM differential for general signed i32 full overwrites.
+"""Linked VM differential and direct final-poll replay for signed i32 full overwrites.
 
 AI-authored by OpenAI GPT-6.2 Sol Fast.
 
@@ -21,6 +21,11 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "test/fixtures/wpo-i32-full-write.ben"
 MARKER = b"/* WPO i32 full overwrite */"
 CHECKED = b"/* WPO checked i32 array write */"
+SHARED = b"/* WPO shared array storage */"
+DIRTY = b"uint64_t dirty[2] ="
+FINAL_POLL = b"if (!bender_native_poll_room_cached(cache, ticks)) return 0;"
+DIRECT_CALLER = "immediate-write-caller"
+DIRECT_LEAF = "copy-and-adjust-immediate"
 I32_PROBE = re.compile(rb"^wpo-unboxed i32=([0-9]+)\r?\n", re.M)
 PROBES = re.compile(
     rb"^wpo-unboxed (?:i32=[0-9]+|length=[0-9]+|write=[0-9]+|"
@@ -34,7 +39,7 @@ SIGNED_FLAGS = {
     "BENDER_WPO_UNBOXED_LENGTH_WRITE": "1",
     "BENDER_WPO_UNBOXED_LENGTH_I32": "1",
 }
-# Commits are expected with either enabled signed implementation.
+# Commits are expected with either signed implementation; PUTI requires shared storage.
 CASES = {
     "zero": 1,
     "one": 1,
@@ -48,33 +53,46 @@ CASES = {
     "gc": 1,
     "signed-bounds": 1,
     "suffix": 1,
+    "immediate": 1,
 }
 
 
-def evidence(generated, enabled):
+def evidence(generated, enabled, shared):
     native = (generated / "native.c").read_bytes()
     names = {name: ident for ident, name in
              (line.split(" ", 1) for line in
               (generated / "native-executors.txt").read_text().splitlines())}
-    expected = int(enabled)
+    expected = (1 + shared) if enabled else 0
     markers = native.count(MARKER)
     if markers != expected:
         raise RuntimeError(f"{generated.name}: expected {expected} {MARKER.decode()} markers, "
                            f"found {markers}")
-    for caller in ("full-write-caller", "suffix-write-caller"):
-        if caller not in names:
-            raise RuntimeError(f"{generated.name}: missing executor for {caller}")
+    calls = {"full-write-caller": "copy-and-adjust", "suffix-write-caller": "copy-suffix-and-adjust"}
+    if shared:
+        calls[DIRECT_CALLER] = DIRECT_LEAF
+    for caller, leaf in calls.items():
+        if caller not in names or leaf not in names:
+            raise RuntimeError(f"{generated.name}: missing executor for {caller} or {leaf}")
         symbol = b"nx_" + names[caller].encode()
         _, start, body = native.partition(b"static BenderNativeStep " + symbol + b"(")
         body, end, _ = body.partition(b"static const BenderNativeCode " + symbol + b"_code =")
         if not start or not end or body.count(CHECKED) != 1:
             raise RuntimeError(f"{generated.name}/{caller}: missing checked signed call")
-    if enabled:
-        leaf = b"nx_wpo_unboxed_" + names["copy-and-adjust"].encode()
-        _, start, helper = native.partition(b"static int " + leaf + b"(")
+        if caller == DIRECT_CALLER and body.count(SHARED) != 1:
+            raise RuntimeError(f"{generated.name}/{caller}: missing shared array call")
+
+        symbol = b"nx_wpo_unboxed_" + names[leaf].encode()
+        _, start, helper = native.partition(b"static int " + symbol + b"(")
         helper, end, _ = helper.partition(b"\n}")
-        if not start or not end or MARKER not in helper:
-            raise RuntimeError(f"{generated.name}: full overwrite marker outside copy-and-adjust")
+        full = enabled and caller != "suffix-write-caller"
+        if not start or not end or helper.count(MARKER) != full or helper.count(DIRTY) != (not full):
+            raise RuntimeError(f"{generated.name}/{leaf}: expected "
+                               f"{'full overwrite' if full else 'dirty-mask staging'}")
+        if leaf == DIRECT_LEAF and full:
+            staging, poll, _ = helper.partition(FINAL_POLL)
+            if not poll or not re.search(rb"\bcells\[1\] = ls_[0-9]+;", staging):
+                raise RuntimeError(f"{generated.name}/{leaf}: missing PUTI staging before final poll")
+    return names
 
 
 def qualify(work):
@@ -119,18 +137,21 @@ def qualify(work):
     oracle = {case: run(cli, "--no-jit", FIXTURE, case, BENDER_NATIVE_EXECUTORS="0")
               for case in CASES}
 
-    def generate(label, flag):
+    archive = build / "libbender.a"
+
+    def generate(label, *, enabled, shared):
         image = work / label
         generated = work / f"{label}-native"
         run(cli, "--aot", FIXTURE, "--native", "--no-auto-pgo", "--no-jit", "-c", "-o", image,
-            **SIGNED_FLAGS, BENDER_WPO_I32_FULL_WRITE=flag)
-        evidence(generated, enabled=flag == "1")
+            **SIGNED_FLAGS, BENDER_WPO_I32_FULL_WRITE=str(int(enabled)),
+            BENDER_WPO_PGO=str(int(shared)), BENDER_WPO_GLOBAL_ARRAYS=str(int(shared)))
+        names = evidence(generated, enabled, shared)
         run(*cc, *cflags, "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1",
             "-DBENDER_WPO_UNBOXED_PROBE", image.with_suffix(".c"), generated / "native.c",
-            build / "libbender.a", *libs, "-o", image)
-        return image
+            archive, *libs, "-o", image)
+        return image, generated, names
 
-    def check(image, label, *, forced=False):
+    def check(image, label, *, shared, forced=False):
         committed = 0
         for case, hits in CASES.items():
             expected = oracle[case]
@@ -139,17 +160,34 @@ def qualify(work):
             if (actual.stdout, program_err) != (expected.stdout, expected.stderr):
                 raise RuntimeError(f"{label}/{case}: expected {(expected.stdout, expected.stderr)!r}, "
                                    f"got {(actual.stdout, program_err)!r}")
-            want = [] if forced or not hits else [str(hits).encode()]
+            if forced or (case == "immediate" and not shared):
+                hits = 0
+            want = [str(hits).encode()] if hits else []
             got = I32_PROBE.findall(actual.stderr)
             if got != want:
                 raise RuntimeError(f"{label}/{case}: expected i32 commits {want!r}, got {got!r}")
             committed += sum(map(int, got))
         print(f"{label}: {len(CASES)} cases matched VM; i32 commits={committed}", flush=True)
 
-    check(generate("off", "0"), "off")
-    enabled = generate("on", "1")
-    check(enabled, "on")
-    check(enabled, "forced-deopt", forced=True)
+    def direct(generated, names):
+        image = work / "direct"
+        caller = f"nx_{names[DIRECT_CALLER]}_code"
+        leaf = f"nx_{names[DIRECT_LEAF]}_code"
+        run(*cc, *cflags, "-std=c99", "-UNDEBUG", "-I", generated, "-I", source / "core",
+            "-DWPO_TEST_FULL_WRITE", f"-DCHECKED_CALLER_CODE={caller}", f"-DCHECKED_LEAF_CODE={leaf}",
+            ROOT / "test/c/wpo-write-i32.c", archive, *libs, "-o", image)
+        result = run(image, f"(do\n{FIXTURE.read_text()}\n[{DIRECT_CALLER} {DIRECT_LEAF}])")
+        print(result.stdout.decode(), end="", flush=True)
+
+    for shared in (False, True):
+        prefix = "shared-" if shared else ""
+        off, _, _ = generate(f"{prefix}off", enabled=False, shared=shared)
+        check(off, f"{prefix}off", shared=shared)
+        on, generated, names = generate(f"{prefix}on", enabled=True, shared=shared)
+        check(on, f"{prefix}on", shared=shared)
+        check(on, f"{prefix}forced-deopt", shared=shared, forced=True)
+        if shared:
+            direct(generated, names)
 
 
 if __name__ == "__main__":
