@@ -347,6 +347,7 @@
        ["wpo-loop-length-ebf80055b.csv" "bench/results/wpo-loop-length-ebf80055b.csv"]
        ["wpo-array-reuse-51eb08990.csv" "bench/results/wpo-array-reuse-51eb08990.csv"]
        ["wpo-range-decode-6649c8d50.csv" "bench/results/wpo-range-decode-6649c8d50.csv"]
+       ["wpo-spectral-65cefcb0e.csv" "bench/results/wpo-spectral-65cefcb0e.csv"]
        ["wpo-names-e96d7a343.csv" "bench/results/wpo-names-e96d7a343.csv"]
        ["wpo-name-layouts-bfd95e9c4.csv" "bench/results/wpo-name-layouts-bfd95e9c4.csv"]
        ["wpo-admission-745abeba4.csv" "bench/results/wpo-admission-745abeba4.csv"]
@@ -453,6 +454,7 @@
               "id=\"read-only-array-length-loops\"" "href=\"wpo-loop-length-ebf80055b.csv\"" "9.8025"
               "href=\"wpo-array-reuse-51eb08990.csv\"" "id=\"reusing-ordinary-array-reads\"" "760.716"
               "href=\"wpo-range-decode-6649c8d50.csv\"" "686.547" "591.896"
+              "href=\"wpo-spectral-65cefcb0e.csv\"" "1,360.980" "1,485.059"
               "href=\"wpo-names-e96d7a343.csv\"" "id=\"named-argument-and-result-predictions\"" "2,000,001"
               "href=\"wpo-name-layouts-bfd95e9c4.csv\"" "id=\"layout-selection-with-named-predictions\"" "10.39"
               "href=\"wpo-admission-745abeba4.csv\"" "id=\"filtering-unsupported-jit-loops\"" "440.73"

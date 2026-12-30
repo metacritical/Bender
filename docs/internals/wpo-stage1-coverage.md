@@ -179,6 +179,21 @@ two special forms and one call. These counts measure static coverage.
 The partition regression on this revision still failed because a test
 assertion prevented capture of the enclosing function.
 
+At `65cefcb0e` the AI-run census verified **81/88 bodies**, 6,217 rows
+and zero verifier refusals. FASTA `emit` and JSON `parse-array` and
+`parse` now represent the actual load of a shared mutable value after
+argument evaluation. A late load must be the sole first input of its
+consumer in the same block, with a matching emission cursor. The
+compiler still refuses ambiguous reads. The linked partition check
+passed after isolating independent lexical strip requirements.
+
+All 649 calls still crossed boxed interfaces (584 generic, 65 known
+targets). The 354 arithmetic sites had 108 numeric proofs, zero ordinary
+raw selections and 63 optional selections. Two array plans passed.
+The optional panel emitted 47 local spans and one captured frame.
+The seven compiler refusals cover two mutable owners, two constructors,
+two special forms and one call. These additions do not change the ratings.
+
 ### Shared private calling convention
 
 The AI-authored `early-private-abi/project` pass takes one fresh storage

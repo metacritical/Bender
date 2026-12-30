@@ -89,6 +89,7 @@
    ["wpo-loop-length-ebf80055b.csv" "bench/results/wpo-loop-length-ebf80055b.csv"]
    ["wpo-array-reuse-51eb08990.csv" "bench/results/wpo-array-reuse-51eb08990.csv"]
    ["wpo-range-decode-6649c8d50.csv" "bench/results/wpo-range-decode-6649c8d50.csv"]
+   ["wpo-spectral-65cefcb0e.csv" "bench/results/wpo-spectral-65cefcb0e.csv"]
    ["wpo-names-e96d7a343.csv" "bench/results/wpo-names-e96d7a343.csv"]
    ["wpo-name-layouts-bfd95e9c4.csv" "bench/results/wpo-name-layouts-bfd95e9c4.csv"]
    ["wpo-admission-745abeba4.csv" "bench/results/wpo-admission-745abeba4.csv"]
