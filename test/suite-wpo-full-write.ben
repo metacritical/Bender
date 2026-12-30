@@ -20,10 +20,16 @@
 (assert (= [1] (copy :sources)))
 (assert (= {4 true} (copy :bounded)))
 
+# A nonnegative length cannot be less than the initial zero. The signed
+# planner requires every instruction to be executable and refuses first.
+(def reversed (array/slice code))
+(put reversed 2 '(lt 4 2 3))
+(assert (nil? (signed/plan-write (body reversed))))
+
 # These remain legal signed helpers. The generic transaction can observe
 # old elements or leave some of them untouched.
 (each [pc instruction]
-      '[[0 (len 2 1)] [1 (ldi 3 1)] [1 (ldi 3 -1)] [2 (lt 4 2 3)]
+      '[[0 (len 2 1)] [1 (ldi 3 1)] [1 (ldi 3 -1)] [2 (gt 4 2 3)]
         [3 (jmpif 4 5)] [4 (call1 5 0 3)] [5 (put 0 2 5)]
         [6 (addim 3 3 2)] [6 (addim 3 5 1)] [6 (subim 3 3 1)]]
   (def edited (array/slice code))
@@ -62,9 +68,9 @@
   (assert (string/find "ls_1->count < original->count" optimized))
   (assert (string/find "original->data[i] = bender_wrap_integer(cells[i]);" optimized))
   (assert (not (string/find "uint64_t dirty[2] =" optimized)))
-  (def partial (array/slice code))
-  (put partial 1 '(ldi 3 1))
-  (def original (emit (body partial)))
+  (def suffix (array/slice code))
+  (put suffix 1 '(ldi 3 1))
+  (def original (emit (body suffix)))
   (assert (not (string/find marker original)))
   (assert (string/find "uint64_t dirty[2] =" original))
   (each k flags
