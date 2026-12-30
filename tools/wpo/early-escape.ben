@@ -376,7 +376,7 @@
       (unless (reached pred)
         (put reached pred true)
         (array/push pending pred))))
-  (when (< (length reached) (collection-count blocks)) (effect! state path :suspend)))
+  (when (< (collection-count reached) (collection-count blocks)) (effect! state path :suspend)))
 
 (defn- connect-exits! [state path info]
   (when (> (collection-count (info :blocks)) 1)
