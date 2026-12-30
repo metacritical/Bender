@@ -31,7 +31,8 @@ launch and measurement order differ.
 Each row measures a fresh process including startup, input and output.
 The runner discards one warm-up per implementation and then runs all six
 orders once. It computes ratios from each implementation's median.
-`FASTA 400000` means standard input generated with that parameter.
+`FASTA 400000` means standard input generated with that parameter:
+4,000,000 sequence characters across three records.
 
 | Program | Input | Bender | C | Spinel | Bender / C | Bender / Spinel |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

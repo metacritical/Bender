@@ -10,16 +10,21 @@ intended to resolve small differences.
 
 ## Check the published numbers
 
-From the repository root, with Python 3.10 or newer:
+From the repository root, with Python 3.10 or newer, run the script directly
+or use its Make target:
 
 ```sh
+python3 -B bench/stage1_report.py --check
 make test-stage1-report
-python3 -B bench/stage1_report.py
 ```
 
-The first command checks the retained measurements against the guide.
-The second prints the recomputed rows. These commands require no language
-toolchains or network access. JSON times use nanoseconds for process
+Both commands check the retained measurements against the guide. Omit
+`--check` from the Python command to print the recomputed rows. A fresh
+Git checkout preserves the bytes of the reference outputs, Ruby and Go
+ports and JSON downloads even with `core.autocrlf=true`. A line-ending
+change to a hashed file counts as a different input.
+
+These checks require no compiler or network access. JSON times use nanoseconds for process
 comparisons, milliseconds for Lisp batches and runtime tasks, seconds
 for Spec operations and requests per second for loopback traffic.
 
@@ -32,7 +37,7 @@ and ports arrived in `7b67cfa90` after the compiler was measured.
 ```sh
 report=$PWD
 out=$(mktemp -d)
-git worktree add --detach "$out/compiler" 688345da3d96a766d8da785e6621cdeee978c6bb
+git -c core.autocrlf=false worktree add --detach "$out/compiler" 688345da3d96a766d8da785e6621cdeee978c6bb
 cd "$out/compiler"
 export CC=clang BENDER_NO_PROFILE=1 PYTHONDONTWRITEBYTECODE=1
 make clean

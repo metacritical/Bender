@@ -48,15 +48,19 @@ python3 bench/benchmarksgame/compare-languages.py measure /tmp/julia-smoke --arm
 | fasta | `fasta.ben` | `fasta.ben 1000` | `fasta.ben 700000` | Naive LCG, two weighted alphabets |
 | binary-trees | `binary-trees.ben` | `binary-trees.ben 10` | `binary-trees.ben 16` | One allocation per node, leaf included |
 | mandelbrot | `mandelbrot.ben` | `mandelbrot.ben 200` | `mandelbrot.ben 1600` | Binary PBM (P4) on stdout |
-| reverse-complement | `revcomp.ben` | `revcomp.ben < input.fa` | same, 400k-base input | FASTA on stdin |
-| k-nucleotide | `k-nucleotide.ben` | `k-nucleotide.ben < input.fa` | same, 400k-base input | Uses the built-in `table` |
-| regex-redux | `regex-redux.ben` | `regex-redux.ben < input.fa` | same, 400k-base input | PEG rules in place of regex |
+| reverse-complement | `revcomp.ben` | `revcomp.ben < input.fa` | FASTA 400000 | FASTA on stdin |
+| k-nucleotide | `k-nucleotide.ben` | `k-nucleotide.ben < input.fa` | FASTA 400000 | Uses the built-in `table` |
+| regex-redux | `regex-redux.ben` | `regex-redux.ben < input.fa` | FASTA 400000 | PEG rules in place of regex |
 | n-body | `nbody.ben` | `nbody.ben 1000` | `nbody.ben 5000000` | Pre-existing, exit status fixed |
 | spectral-norm | `spectralnorm.ben` | `spectralnorm.ben 100` | `spectralnorm.ben 5500` | Pre-existing, exit status fixed |
 | fannkuch-redux | `fannkuch.ben` | `fannkuch.ben 7` | `fannkuch.ben 10` | Pre-existing, exit status fixed |
 
-`input.fa` for the correctness runs is `expected/input.1000.fa`; for the
-performance runs generate one with `fasta.ben 400000 > /tmp/input.fa`.
+Use `expected/input.1000.fa` for correctness runs. For the performance
+runs, `400000` is the FASTA size parameter. The three records together
+contain 4,000,000 sequence characters. From the repository root, generate
+the performance input and check its digest with
+`python3 bench/benchmarksgame/game_fasta_reference.py input.fa`.
+Choose a new path; the generator refuses to overwrite an existing file.
 
 Run a program directly:
 

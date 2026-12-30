@@ -7,11 +7,12 @@
 *.build text eol=lf
 *.txt text eol=lf
 *.sh text eol=lf
-# Offline verifiers hash the exact reference output on every host.
-bench/benchmarksgame/expected/fannkuch.7.out text eol=lf
-bench/benchmarksgame/expected/perf/fannkuch.10.out text eol=lf
-bench/benchmarksgame/expected/nbody.1000.out text eol=lf
-bench/benchmarksgame/expected/perf/nbody.5000000.out text eol=lf
+# The verifier hashes the compiler inputs and compares raw output bytes.
+# Keep the references verbatim, including Mandelbrot's binary PBM payload.
+bench/benchmarksgame/expected/** -text
+bench/benchmarksgame/ports/ruby/*.rb text eol=lf
+bench/benchmarksgame/ports/go/*.go text eol=lf
+bench/results/stage1-688345da3/*.json text eol=lf
 # Embedded verbatim scratch patch; blank diff context lines keep their space.
 docs/internals/quantum-expiry-counts.md -whitespace
 
