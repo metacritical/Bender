@@ -56,6 +56,7 @@
   (def {:args args :preds preds :op op} row)
   (spend (+ 1 (length args)))
   {:id (row :id) :block (row :block) :op op :type (row :type)
+   :unary-minus (row :unary-minus)
    :pc (row :pc) :line (row :line) :column (row :column)
    :args (tuple #@args) :preds (when (= :phi op) (tuple #@preds))
    :index (identity-token (row :index) spend 0)

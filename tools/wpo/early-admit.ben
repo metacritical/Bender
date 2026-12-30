@@ -21,6 +21,7 @@
 (def- row-fields {:id true :block true :op true :type true :args true :pc true :line true :column true})
 (def- extra-fields
   {:param {:index true :name true :binding true} :const {:name true :literal true}
+   :mul {:unary-minus true}
    :read {:name true :binding true} :bind {:name true :binding true} :phi {:preds true}})
 (def- reference-fields
   {:arity true :min-arity true :max-arity true :slotcount true :name true :source true
@@ -356,6 +357,7 @@
             (binary op)
             (do
               (need (= anchor pc) :anchor)
+              (when (row :unary-minus) (need (= 'mulim mnemonic) :opcode))
               (if (immediate mnemonic)
                 (do
                   (need (= op (immediate mnemonic)) :opcode)

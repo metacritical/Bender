@@ -348,11 +348,12 @@ BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, cons
     int32_t lhs = args[0].ssa_value;
     if (!lhs) return 0;
     int32_t rhs;
+    int unary_minus = count == 1 && tag == BENDER_FUN_SUBTRACT;
     if (count == 1) {
         /* Match opreduce's operand order, including method dispatch. Unary
          * minus emits x * -1: rewriting it as 0 - x loses the sign of +0.
          * AI-authored by OpenAI GPT-6.3 Astra. */
-        if (tag == BENDER_FUN_SUBTRACT) {
+        if (unary_minus) {
             tag = BENDER_FUN_MULTIPLY;
             rhs = benderc_ssa_constant(c, bender_wrap_integer(-1), NULL);
         } else if (tag == BENDER_FUN_ADD || tag == BENDER_FUN_MULTIPLY || tag == BENDER_FUN_DIVIDE) {
@@ -386,7 +387,9 @@ BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, cons
     SsaType type = SSA_ANY;
     if (op >= SSA_LT && op <= SSA_NEQ) type = SSA_BOOLEAN;
     else if (benderc_ssa_type(fn, lhs) == SSA_NUMBER && benderc_ssa_type(fn, rhs) == SSA_NUMBER) type = SSA_NUMBER;
-    return benderc_ssa_emit(c, (SsaValue){.op = op, .type = type, .operands.args = {lhs, rhs}});
+    return benderc_ssa_emit(c, (SsaValue){
+        .op = op, .type = type, .operands.args = {lhs, rhs}, .unary_minus = unary_minus
+    });
 }
 
 static int32_t ssa_record_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
@@ -535,7 +538,7 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
     int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET;
     int fields = 8 + (value->op == SSA_PHI) + has_index + (value->op == SSA_CLOSURE) +
                  (value->op == SSA_CAPTURE) + !!value->name + !!value->binding +
-                 (value->op == SSA_CONST && value->type != SSA_NIL);
+                 (value->op == SSA_CONST && value->type != SSA_NIL) + value->unary_minus;
     BenderKV *record = bender_struct_begin(fields);
     ssa_put_integer(record, "id", id);
     ssa_put_integer(record, "block", value->block);
@@ -551,6 +554,7 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
     ssa_put_integer(record, "pc", value->pc);
     ssa_put_integer(record, "line", value->source.line);
     ssa_put_integer(record, "column", value->source.column);
+    if (value->unary_minus) ssa_put(record, "unary-minus", bender_wrap_boolean(1));
     if (value->op == SSA_PHI) ssa_put(record, "preds", ssa_indices(value->preds, 2, 0));
     if (has_index) ssa_put_integer(record, "index", value->index);
     if (value->name) ssa_put(record, "name", bender_wrap_symbol(value->name));

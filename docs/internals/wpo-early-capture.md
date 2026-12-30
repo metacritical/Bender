@@ -108,9 +108,12 @@ VM uses, including the implicit constant:
 | `(/ x)` | `1 / x` | `:r/` |
 
 Operand order determines which method runs. It also matters for signed
-zero: negating `+0.0` produces `-0.0`. The boxed replacement gate keeps
-the original `mulim` for unary minus. A generic multiply would change
-the error reported when the receiver lacks a multiplication method.
+zero: negating `+0.0` produces `-0.0`. A `:mul` row marked `:unary-minus`
+must have a literal right operand of `-1`. Direct boxed lowering emits
+`mulim`; guarded admission matches the original instruction and operands.
+The standalone boxed replacement gate still falls back on immediates.
+A generic multiply would change the error reported when the receiver
+lacks a multiplication method.
 
 Two-argument `get` and `in` and three-argument `put` can appear as
 opaque calls when the resolved definitions match the boot instructions.

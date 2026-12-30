@@ -46,6 +46,7 @@ typedef struct {
     Bender literal;
     SsaType type;
     SsaOp op;
+    uint8_t unary_minus; /* MULIM has only the left receiver's method lookup. */
 } SsaValue;
 
 typedef struct {

@@ -16,7 +16,7 @@
 (def- row-fields
   {:id true :block true :op true :type true :args true :pc true :line true :column true
    :preds true :index true :name true :binding true :literal true :owner-path true :child-path true
-   :inline-path true :inline-id true :call-site true})
+   :inline-path true :inline-id true :call-site true :unary-minus true})
 
 (defn- require! [condition reason]
   (unless condition (error reason)))
@@ -153,6 +153,7 @@
     (array/push rows
       (case op
         :const (assoc cloned :literal (row :literal))
+        :mul (if (row :unary-minus) (assoc cloned :unary-minus true) cloned)
         :phi (assoc cloned :preds (tuple #@(map |(+ entry $) (row :preds))))
         cloned)))
   result)

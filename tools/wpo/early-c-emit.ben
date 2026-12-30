@@ -13,7 +13,7 @@
 (def- block-fields {:id true :succ true})
 (def- row-fields
   {:id true :block true :op true :type true :args true :pc true :line true :column true
-   :preds true :index true :name true :binding true :literal true
+   :preds true :index true :name true :binding true :literal true :unary-minus true
    :owner-path true :child-path true :inline-path true :inline-id true :call-site true})
 
 (defn- need [condition reason]

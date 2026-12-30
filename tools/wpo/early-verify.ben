@@ -345,6 +345,16 @@
       (array/push (uses arg)
                   (if phi? {:value id :index index :pred use-block} {:value id :index index})))
     (check-type value arg-types)
+    # Unary negation has one method lookup. Keep that distinction through
+    # renumbering and reject a marker attached to any other operation.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    (unless (nil? (field value :unary-minus))
+      (require! (and (true? (field value :unary-minus)) (= :mul (field value :op)))
+                :unary-minus)
+      (def rhs (definitions ((field value :args) 1)))
+      (require! (and (= :const (field rhs :op)) (= :number (field rhs :type))
+                     (number? (field rhs :literal)) (= -1 (field rhs :literal)))
+                :unary-minus))
     (when (= :pair-get (field value :op))
       (require! (natural? (field value :index) 1) :pair-index)
       (require! (pair-origins definitions ((field value :args) 0) budget) :pair-origin)))

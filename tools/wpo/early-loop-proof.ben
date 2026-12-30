@@ -71,6 +71,7 @@
       (do
         (def args (row :args))
         (when validate
+          (when (row :unary-minus) (need (= 'mulim op) :opcode))
           (operand (args 0) (uses 0))
           (if (immediate op)
             (need (= (roots (args 1)) (literal-token (raw 2))) :operand-identity)

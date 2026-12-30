@@ -8,7 +8,7 @@
 (def- block-fields {:id true :succ true})
 (def- row-fields
   {:id true :block true :op true :type true :args true :pc true :line true :column true
-   :preds true :index true :name true :binding true :literal true})
+   :preds true :index true :name true :binding true :literal true :unary-minus true})
 (def- forwards {:bind true :read true :move true})
 (def- control {:branch true :jump true :return true})
 (def- literal-types {:nil true :boolean true :number true :string true :keyword true})
@@ -130,6 +130,11 @@
       (def destination (slots id))
       (cond
         (forwards op) nil
+        # The verifier checks the literal -1. Generic MUL would also try
+        # :r* and would change the VM's error for a missing :* method.
+        # AI-authored by OpenAI GPT-6.3 Astra.
+        (true? (if (table? row) (table/rawget row :unary-minus) (struct/rawget row :unary-minus)))
+        (emit row (tuple 'mulim destination (slots (args 0)) -1))
         (admission/binary op)
         (emit row (tuple (admission/binary op) destination (slots (args 0)) (slots (args 1))))
         (= op :const)

@@ -7,7 +7,7 @@
 (def- row-fields
   {:id true :block true :op true :type true :args true :pc true :line true :column true
    :preds true :index true :name true :binding true :literal true :owner-path true :child-path true
-   :inline-path true :inline-id true :call-site true})
+   :inline-path true :inline-id true :call-site true :unary-minus true})
 
 (defn- modeled? [graph]
   # The semantic verifier allows extensions. A hidden use in one of those

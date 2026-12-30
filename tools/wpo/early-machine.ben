@@ -11,7 +11,7 @@
 (def- block-fields {:id true :succ true})
 (def- row-fields
   {:id true :block true :op true :type true :args true :pc true :line true :column true
-   :preds true :index true :name true :binding true :literal true :owner-path true :child-path true
+   :preds true :index true :name true :binding true :literal true :owner-path true :child-path true :unary-minus true
    :inline-path true :inline-id true :call-site true})
 (def- loop-fields {:preheader true :header true :body true :latch true :exit true})
 (def- literal-types

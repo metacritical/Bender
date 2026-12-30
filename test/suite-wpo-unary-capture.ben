@@ -4,6 +4,7 @@
 (import ../tools/wpo/early-verify :as verifier)
 (import ../tools/wpo/early-lower :as lowering)
 (import ../tools/wpo/early-bytecode :as bytecode)
+(import ../tools/wpo/early-admit :as admission)
 (start-suite)
 
 (defn bits [x] (string (buffer/push-float64 @"" :be x)))
@@ -47,13 +48,38 @@
   # would report a different error, so the boxed admission gate must hold.
   (if (= constant -1)
     (do
+      (assert (true? (row :unary-minus)))
+      (assert (find |(= 'mulim (first $)) ((disasm lowered) :bytecode)))
+      (assert ((admission/check-guarded graph (disasm plain)) :ok))
+      (def id (last (row :args)))
+      (def damaged (assoc-in graph [:values id :literal] 1))
+      (assert (= :unary-minus ((verifier/verify damaged) :reason)))
+      (assert (= :unary-minus ((lowering/lower damaged (disasm plain)) :reason)))
       (assert (= :reference (selection :mode)))
       (assert (= :unsupported-opcode (selection :reason)))
       (assert (= (bits -0.0) (bits (selected 0))))
       (assert (= (bits 0) (bits (selected -0.0)))))
     (assert (= :ssa (selection :mode)) (string/format "%q: %q" form (selection :reason))))
   (def message (try (plain :invalid) ([err] err)))
-  (assert (and (string? message) (= message (try (selected :invalid) ([err] err))))))
+  (assert (and (string? message) (= message (try (selected :invalid) ([err] err))
+                                          (try (lowered :invalid) ([err] err))))))
+
+(def [branch check] (capture '(fn [a x] (if (and a (- x)) :yes :no))))
+(def boxed (lowering/lower branch (disasm check)))
+(assert (boxed :ok))
+(assert (= :no ((boxed :function) false nil)))
+(def missing (try (check true nil) ([e] e)))
+(assert (and (string? missing) (= missing (try ((boxed :function) true nil) ([e] e)))))
+
+# Exhausting a function's capture budget must never truncate VM emission.
+(def budget @[])
+(def oversized (tuple 'fn '[x] #@(array/new-filled 300 '(- x))))
+(def env (make-env))
+(put env :wpo-ssa budget)
+(def ordinary ((compile oversized env)))
+(assert (= :value-budget ((budget 1) :refusal)))
+(assert (nil? ((budget 1) :values)))
+(assert (= (bits -0.0) (bits (ordinary 0))))
 
 (def [shadowed shadow] (capture '(fn [- x] (- x))))
 (assert (find |(= :call ($ :op)) (shadowed :values)))
