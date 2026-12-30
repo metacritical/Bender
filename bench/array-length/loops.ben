@@ -1,0 +1,77 @@
+# AI-authored controlled workload for cyclic SSA array calls.
+(defn array-sum [items]
+  (def n (length items))
+  (var i 0)
+  (var sum 0)
+  (while (< i n)
+    (+= sum (in items i))
+    (++ i))
+  sum)
+
+(defn array-dot [left right]
+  (def n (length left))
+  (var i 0)
+  (var sum 0)
+  (while (< i n)
+    (+= sum (* (in left i) (in right i)))
+    (++ i))
+  sum)
+
+(defn array-scaled-sum [items scale]
+  (def n (length items))
+  (var i 0)
+  (var sum 0)
+  (while (< i n)
+    (+= sum (* (in items i) scale))
+    (++ i))
+  sum)
+
+(defn batch [n a3 a5 b]
+  (var total 0)
+  (for i 0 n
+    (def a (if (= 0 (band i 1)) a3 a5))
+    (def scale (+ 1 (band i 3)))
+    (+= total (+ (array-sum a) (array-dot a b) (array-scaled-sum a scale))))
+  total)
+
+(defn time-batch [n a3 a5 b]
+  # Four consecutive iterations contribute 34, 48, 44 and 74.
+  (def expected (+ (* 200 (math/floor (/ n 4))) (in [0 34 82 126] (band n 3))))
+  (assert (= expected (batch n a3 a5 b)))
+  (gccollect)
+  (def start (os/clock :monotonic))
+  (def result (batch n a3 a5 b))
+  (def ms (* 1000 (- (os/clock :monotonic) start)))
+  (assert (= expected result))
+  (printf "%.0f,%.6f" result ms))
+
+(defn check-loops [a3 a5 b]
+  (assert (= 0 (array-sum @[]) (array-dot @[] b) (array-scaled-sum @[] 2)))
+  (assert (= 5 (array-sum a3)))
+  (assert (= 24 (array-dot a3 b)))
+  (assert (= 10 (array-scaled-sum a3 2)))
+  (assert (= 13 (array-sum a5)))
+  (assert (= 9 (array-dot a5 b)))
+  (assert (= 26 (array-scaled-sum a5 2)))
+  (eachp [n expected] [0 34 82 126 200]
+    (assert (= expected (batch n a3 a5 b))))
+  (put a3 1 6)
+  (assert (= 12 (array-sum a3)))
+  (assert (= 38 (array-dot a3 b)))
+  (assert (= 24 (array-scaled-sum a3 2)))
+  (print "ok"))
+
+(def args (dyn :args))
+(def usage "usage: loops.ben N (decimal integer, 1 <= N <= 1000000) or --check")
+(assert (= 2 (length args)) usage)
+(def arg (get args 1))
+(def a3 @[2 -1 4])
+(def a5 @[1 3 -2 4 7])
+(def b @[3 2 5 -1 2])
+(if (= arg "--check")
+  (check-loops a3 a5 b)
+  (do
+    (assert (and (pos? (length arg)) (all |(<= 48 $ 57) arg)) usage)
+    (def n (scan-number arg))
+    (assert (and (int? n) (<= 1 n 1000000)) usage)
+    (time-batch n a3 a5 b)))
