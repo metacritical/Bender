@@ -99,7 +99,7 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/native-known-lexical.ben \
 	tools/callgraph-timing.ben \
 	tools/native-unboxed-calls.ben tools/native-unboxed-leaf.ben tools/native-unboxed-chain.ben \
-	tools/native-unboxed-length.ben tools/native-unboxed-length-cfg.ben \
+	tools/native-unboxed-length.ben tools/native-unboxed-length-cfg.ben tools/native-unboxed-forward.ben \
 	tools/native-unboxed-dense.ben \
 	tools/native-unboxed-length-write.ben tools/native-unboxed-length-i32.ben \
 	tools/native-unboxed-full-write.ben \

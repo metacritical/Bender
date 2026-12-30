@@ -957,6 +957,7 @@ install_data(
   'tools/native-mutual-recursive.ben', 'tools/native-mutual-recursive-emit.ben',
   'tools/native-unboxed-calls.ben', 'tools/native-unboxed-leaf.ben', 'tools/native-unboxed-chain.ben',
   'tools/native-unboxed-length.ben',
+  'tools/native-unboxed-forward.ben',
   'tools/native-unboxed-length-cfg.ben',
   'tools/native-unboxed-dense.ben',
   'tools/native-unboxed-length-write.ben',

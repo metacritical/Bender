@@ -33,7 +33,10 @@ static inline void nx_i32_publish(Bender *dst, const int32_t *cells, const uint6
 }
 #ifdef BENDER_WPO_UNBOXED_PROBE
 static BENDER_THREAD_LOCAL uint64_t nx_wpo_i32_hits;
+static BENDER_THREAD_LOCAL uint64_t nx_wpo_forward_hits;
 static void __attribute__((destructor)) nx_wpo_i32_report(void) {
+  if (nx_wpo_forward_hits)
+    fprintf(stderr, "wpo-unboxed forward=%" PRIu64 "\n", nx_wpo_forward_hits);
   if (nx_wpo_i32_hits)
     fprintf(stderr, "wpo-unboxed i32=%" PRIu64 "\n", nx_wpo_i32_hits);
 }
