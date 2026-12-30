@@ -2104,6 +2104,87 @@ for each launched process because the capture retains the VM output files,
 not each process's stdout. The [archive digest and rerun commands](internals/wpo-spec-progress.md#guarded-loop-arithmetic)
 record the source evidence.
 
+### Guarded arithmetic inside raw loop strips at 2a0beccff
+
+The AI-run `bench/wpo_loop_numbers.py --strips` capture at Bender
+`2a0beccff41c598cf1097301d619cb69b23904da` on macOS 26.6.2 ARM64 put
+SSA-planned arithmetic into the existing raw ARM64 loop strips.
+The `loops` arm enables `BENDER_WPO_LOCAL_NUMBERS`, `BENDER_WPO_LOOP_NUMBERS`
+and `BENDER_WPO_LOCAL_STRIPS`. Boxed span hooks
+(`BENDER_WPO_AOT_LOCAL_NUMBERS`) are off throughout. The separate static
+censuses in the archive use the boxed-span settings from the earlier
+experiment and do not measure raw strip execution.
+
+| Workload and timed input | Native | WPO | WPO + strips | Full write | Full write + strips | C | SBCL | Chez | Strips wins vs. WPO |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Fannkuch 9 | 67.575 | 67.261 | 67.352 | 49.548 | 49.406 | 19.439 | 36.632 | 83.546 | 4/8 |
+| N-body 300,000 | 59.492 | 54.120 | 54.762 | — | — | 18.333 | 33.916 | 177.602 | 1/6 |
+| Spectral norm 800 | 38.028 | 37.554 | 37.392 | — | — | 27.030 | 49.839 | 197.432 | 3/6 |
+
+Values are median elapsed milliseconds. N-body slowed down despite
+executing the strips; the median within-block strips/WPO ratio was
+**1.0122**. Spectral norm's 0.163 ms lower median came with a paired ratio
+of **1.0017** and an even split of block wins. Fannkuch selected no strips
+and its two ordinary WPO arms had byte-identical generated native C.
+The two full-write arms also had byte-identical generated native C; their
+timing difference measures run variation with no strip selection. This
+short single-host capture supplies no repeatable speedup or benchmark score.
+
+Timing includes process startup and captured output. The runner used one
+Bender worker, disabled JIT, automatic PGO and timeslicing, and excluded
+compilation and one warmup per arm from the medians. Runs were serial, with
+each arm taking each position once over eight blocks for Fannkuch and six
+each for N-body and spectral norm. One-minute load ranged from 2.02 to 2.16.
+C used `-O3 -fno-fast-math -ffp-contract=off`; SBCL loaded a precompiled
+FASL and Chez ran its source port. The runner matched every launch and
+probe to VM stdout, and checked the small VM outputs against tracked
+fixtures. Compiler and peer versions beyond Bender's were not recorded.
+
+**Execution and linked code.** The probe and timed strip builds selected
+the same plans. The operation counts below come from separate instrumented
+executables, at the original arithmetic bytecode PCs. The linked counts
+sum static ARM64 instructions in the `_nxls_` symbols (including
+variants), from `apps/*/{wpo,loops}.disassembly` in the archive.
+
+| Workload | Check / timed input | Emitted strip fragments | Check ops | Forced check ops | Large ops | Linked strip symbols | Linked instructions, WPO → strips |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Fannkuch | 7 / 9 | 0 | 0 | 0 | 0 | 18 | 9,719 → 9,719 |
+| N-body | 1,000 / 300,000 | 102 | 290,030 | 30,030 | 87,000,030 | 22 | 24,524 → 24,199 |
+| Spectral norm | 100 / 800 | 18 | 800,400 | 400 | 51,203,200 | 15 | 8,901 → 9,014 |
+
+`BENDER_NATIVE_FORCE_DEOPT=1` forces inline guards; raw strips can still
+run. Forced N-body retained 30,000 ops in `advance` and 30 in
+`offset-momentum`; forced spectral norm retained 400 in `main` and none
+in `Au` or `Atu`. The forced probes checked output parity with that mix
+of paths. They do not establish that all raw strips deoptimized. There
+were no forced probes at the timed inputs. Linked instruction counts
+describe code size, not dynamically executed instructions.
+
+[Download all 156 elapsed samples, including 20 warmups](../bench/results/wpo-loop-strips-2a0beccff.csv).
+The local archive `Benchmark-results/bender-strip-execution-2a0beccff.zip`
+contains 486 files and has SHA-256
+`ba523379d19b1f4bf8afed8ba7c0d2625a950ab852e9392881f41aeb311d6b68`.
+The strip qualification and application runs passed. A separate linked
+full-write test failed at a late floating-point replay assertion on the
+archived revision; `f9dd217f1` corrected the test. The archived
+measurements are from `2a0beccff`.
+
+Use Python 3.10+ from this repository to verify the archive digest,
+build identity, fixtures, counters, linked counts and timings, and to
+regenerate the CSV with the AI-authored converter:
+
+```sh
+python3 -B bench/wpo_loop_report.py --strips \
+  --verify /path/to/Benchmark-results/bender-strip-execution-2a0beccff.zip \
+  --csv /path/to/wpo-loop-strips-2a0beccff.csv
+python3 -B bench/test_wpo_loop_report.py
+```
+
+Omit `--csv` to verify only. An extracted archive root can also be
+checked for internal consistency. Offline verification reads the VM
+outputs but cannot repeat the runner's per-launch parity checks, since
+the launched processes' individual stdout files were not retained.
+
 ### Stage 1 held-out feedback follow-up
 
 A separate AI-run comparison at `561871994` used the same three arms as
