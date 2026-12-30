@@ -25,6 +25,7 @@
 (def- data-files
   [["stage1-recursion-02bae21bb.json" "bench/results/stage1-recursion-02bae21bb/results.json"]
    ["wpo-panel-31b2bb9d1.csv" "bench/results/wpo-panel-31b2bb9d1.csv"]
+   ["wpo-panel-6a754c702.csv" "bench/results/wpo-panel-6a754c702.csv"]
    ["wpo-repeat-31b2bb9d1.json" "bench/results/wpo-repeat-31b2bb9d1.json"]
    ["wpo-feedback-06ed3d2be.json" "bench/results/wpo-feedback-06ed3d2be.json"]
    ["wpo-aot-loops-561871994.json" "bench/results/wpo-aot-loops-561871994.json"]

@@ -334,6 +334,15 @@ callback polling and 2.74 ms with direct interrupt checks.
 These [standalone backends](docs/compiler.md#trying-ssa-on-a-standalone-function)
 remain opt-in. The results do not change the application benchmark scores.
 
+### Stage 1 Native and WPO · 30 December 2026
+
+In the AI-run [28-workload panel](docs/benchmarks.md#serial-panel-at-6a754c702),
+19 medians fell, eight rose and one tied. WPO reduced geometric-mean
+elapsed time by 2.34% relative to Native. It took 2.36 times as long
+as C across the same rows. All 11 extended workloads improved; 53 of
+90 Benchmarks Game blocks had load warnings. The panel excludes the
+separate checked integer experiment.
+
 ### Stage 1 profile feedback · 29 December 2026
 
 In an [AI-run held-out comparison](docs/benchmarks.md#stage-1-profile-feedback)

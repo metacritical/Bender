@@ -283,6 +283,7 @@
        ["stage1-state-75c3bee90.json" "bench/results/stage1-state-75c3bee90.json"]
        ["stage1-semantic-loops-5ab1ce4c5.csv" "bench/results/stage1-semantic-loops-5ab1ce4c5.csv"]
        ["wpo-panel-31b2bb9d1.csv" "bench/results/wpo-panel-31b2bb9d1.csv"]
+       ["wpo-panel-6a754c702.csv" "bench/results/wpo-panel-6a754c702.csv"]
        ["wpo-repeat-31b2bb9d1.json" "bench/results/wpo-repeat-31b2bb9d1.json"]
        ["wpo-feedback-06ed3d2be.json" "bench/results/wpo-feedback-06ed3d2be.json"]
        ["wpo-aot-loops-561871994.json" "bench/results/wpo-aot-loops-561871994.json"]
@@ -362,6 +363,7 @@
               "href=\"stage1-state-75c3bee90.json\"" "834.15"
               "href=\"stage1-semantic-loops-5ab1ce4c5.csv\"" "4.46"
               "href=\"wpo-panel-31b2bb9d1.csv\"" "href=\"wpo-repeat-31b2bb9d1.json\""
+              "href=\"wpo-panel-6a754c702.csv\"" "id=\"serial-panel-at-6a754c702\"" "1,342.25"
               "href=\"wpo-feedback-06ed3d2be.json\"" "href=\"wpo-machine-a139dc9ef.csv\""
               "id=\"stage-1-linked-aot-loops\"" "href=\"wpo-aot-loops-561871994.json\""
               "id=\"physical-aarch64-and-nan-chaining-follow-up\""

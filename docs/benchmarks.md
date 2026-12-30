@@ -1877,6 +1877,39 @@ make NATIVE_EXECUTORS=1 bench-wpo-aot-loops ARGS="--out build/aot-loops"
 make NATIVE_EXECUTORS=1 bench-wpo-feedback ARGS="--out build/held-out"
 ```
 
+### Serial panel at 6a754c702
+
+The AI-run macOS ARM64 comparison accepted all 84 Native, WPO and C
+cells. Each cell is the median of five samples. **19 of 28** WPO medians
+fell relative to Native, eight rose and one tied. Fifteen fell by more
+than 1% and four by more than 5%. WPO beat C on three rows.
+
+| Suite | Faster | Slower | Tied | WPO change vs. Native | WPO time / C time |
+|---|---:|---:|---:|---:|---:|
+| Warm microbenchmarks | 4 | 3 | 1 | −0.08% | 1.32 |
+| Extended | 11 | 0 | 0 | −3.04% | 3.62 |
+| Benchmarks Game | 4 | 5 | 0 | −3.48% | 2.35 |
+| All 28 | 19 | 8 | 1 | −2.34% | 2.36 |
+
+The last two columns use geometric means. In Game, FASTA fell from
+953.73 to 792.32 ms and N-body from 833.37 to 733.50 ms. Spectral norm
+had the largest absolute regression, from 1,320.84 to 1,342.25 ms.
+Game load warnings affected 31 of 45 Native and 22 of 45 WPO blocks.
+The timings include those blocks. The earlier `cfd899cfe` panel had
+22 faster medians and a 2.16% geometric-mean reduction. Neither panel
+controls for host drift between releases.
+
+The seven requested passes exclude the separate integer write,
+counted transfer and mixed length experiments. The 28-workload panel
+uses in-process timing for the warm rows and whole-process timing
+elsewhere. It covers fewer rows than the historical 35-row target.
+
+[Download all medians, samples and Game load flags](../bench/results/wpo-panel-6a754c702.csv).
+The local archive `Benchmark-results/bender-28-ms-6a754c702.zip`
+contains the original run reports and compiler hashes. Running the
+reducer on the extracted archive reproduced the CSV byte for byte.
+Archive SHA-256: `6a7796c8a527b8f4377ff52f4963416621a1a4541acdca220a55c0647be34182`.
+
 ### Rechecking the 28-workload Native and WPO comparison
 
 Use a clean checkout on macOS ARM64 with Apple Clang and Python 3,
