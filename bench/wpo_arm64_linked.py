@@ -3,6 +3,7 @@
 AI-authored by OpenAI GPT-6.2 Sol Fast.
 """
 
+import hashlib
 import re
 
 
@@ -45,8 +46,8 @@ def check_frame(leaf, frame, label):
         raise RuntimeError(f"{label}: linked ARM64 frame does not match frame={frame}")
 
 
-def guard_instructions(leaf, target, miss, label):
-    """Resolve branch operands to the actual miss and local skip addresses."""
+def guard_instructions(leaf, target, miss, label, *, relative=False):
+    """Validate local branches and render target names or leaf-relative indices."""
     for index, ins in enumerate(leaf):
         opcode = ins.split(" ", 1)[0]
         if opcode.startswith(("bl", "br")):
@@ -57,7 +58,9 @@ def guard_instructions(leaf, target, miss, label):
             dest, remainder = divmod(address - target, 4)
             if not (0 <= dest < len(leaf) and remainder == 0):
                 raise RuntimeError(f"{label}: linked ARM64 branch leaves the physical leaf")
-            if dest == miss:
+            if relative:
+                ins = ins[:branch.start(1)] + f"@{dest}"
+            elif dest == miss:
                 ins = ins[:branch.start(1)] + "miss"
             elif dest == index + 2:
                 ins = ins[:branch.start(1)] + "skip"
@@ -97,3 +100,8 @@ def verify_leaf_metrics(disassembly, target, expected, label):
     for key, count in counts.items():
         if count != expected[key]:
             raise RuntimeError(f"{label}: linked ARM64 {key}={count} does not match generated {key}={expected[key]}")
+    if "instruction_count" in expected:
+        if len(leaf) != expected["instruction_count"]:
+            raise RuntimeError(f"{label}: linked ARM64 instruction count does not match generated count")
+        body = "\n".join(guard_instructions(leaf, target, miss, label, relative=True))
+        return hashlib.sha256(body.encode()).hexdigest()

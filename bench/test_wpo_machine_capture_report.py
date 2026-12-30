@@ -12,11 +12,12 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from wpo_machine_captures import (
-    ARMS, ARM64_BASE, ARM64_FAST, ARM64_REGISTER_ARMS, ARM64_REGISTERS, FIXTURE, FORCED,
-    ROOT, RUNTIME, SIZES, artifact, build_flags, linked_arm64, orders, panel_settings, selection,
+    ARMS, ARM64_BASE, ARM64_EDGE_ARMS, ARM64_EDGE_OFF, ARM64_EDGE_ON, ARM64_FAST,
+    ARM64_REGISTER_ARMS, ARM64_REGISTERS, FIXTURE, FORCED, HOT, ROOT, RUNTIME, SIZES,
+    artifact, build_flags, capture_orders, linked_arm64, linked_capture_arm64, panel_settings, selection,
 )
 from wpo_machine_capture_report import (
-    ARM64_REGISTER_CSV_HEADER, CSV_HEADER, SOURCE_NAMES, verify,
+    ARM64_EDGE_CSV_HEADER, ARM64_REGISTER_CSV_HEADER, CSV_HEADER, SOURCE_NAMES, verify,
 )
 
 
@@ -37,11 +38,11 @@ DISASSEMBLY = """\
 """
 
 
-def physical_assembly(arm):
+def physical_assembly(arm, *, edge_snapshot=False):
     label = "Lnx_arm64_42_raw"
     miss = f"{label}_miss"
     exit_label = f"{label}_exit"
-    frame = 16 if arm == ARM64_BASE else 0
+    frame = 16 if arm == ARM64_BASE or edge_snapshot else 0
     lines = [f"{label}:", ".cfi_startproc"]
     if frame:
         lines += ["\tmovz x17, #16", "\tsub sp, sp, x17", ".cfi_def_cfa_offset 16",
@@ -68,9 +69,9 @@ def physical_assembly(arm):
     return frame, f"__asm__(\n{quoted});\n"
 
 
-def register_disassembly(arm):
+def register_disassembly(arm, *, edge_snapshot=False, start=0x300):
     # Match objdump's movz aliases, local branch addresses, and omitted zero offsets.
-    frame = arm == ARM64_BASE
+    frame = arm == ARM64_BASE or edge_snapshot
     lines = ["mov x17, #0x10 ; =16", "sub sp, sp, x17", "str d0, [sp]"] if frame else []
     lines += ["ldp x1, x2, [x0, #0x8]", "ldr x3, [x0, #0x18]", "mov w4, wzr",
               "ldr w16, [x1]", "cbnz w16, @miss"]
@@ -89,7 +90,6 @@ def register_disassembly(arm):
                   "fmov x16, d1", "lsl x16, x16, #1", "cbnz x16, @skip", "b @miss",
                   "fdiv d0, d0, d1", *slow_nan]
     lines.append("b @exit")
-    start = 0x300
     miss = start + 4 * len(lines)
     lines.append("fmov d0, xzr")
     if frame:
@@ -97,6 +97,7 @@ def register_disassembly(arm):
     lines.append("ret")
 
     output = DISASSEMBLY.split("     300:", 1)[0]
+    output = output.replace("bl 0x300", f"bl {start:#x}").replace(f"{0x300:016x}", f"{start:016x}")
     for index, ins in enumerate(lines):
         address = start + 4 * index
         for marker, dest in (("@miss", miss), ("@exit", miss + 4), ("@skip", address + 8)):
@@ -106,8 +107,11 @@ def register_disassembly(arm):
     return output
 
 
-def fixture(directory, oracles, *, arm64_registers=False, verify_only=False):
-    aot_arms, arms, contrasts, runtime = panel_settings(arm64_registers)
+def fixture(directory, oracles, *, arm64_registers=False, verify_only=False, edge_status=None):
+    arm64_edges = edge_status is not None
+    aot_arms, arms, contrasts, runtime = panel_settings(arm64_registers, arm64_edges=arm64_edges)
+    if edge_status == "inactive":
+        contrasts = ()
 
     def write(name, data):
         path = directory / name
@@ -126,6 +130,8 @@ def fixture(directory, oracles, *, arm64_registers=False, verify_only=False):
         forced_env=FORCED, arms=arms, runtime=deepcopy(runtime),
         sources={str(name): artifact(ROOT / name) for name in SOURCE_NAMES}, builds={}, inputs={},
     )
+    if arm64_edges:
+        report["arm64_edges"] = dict(host_arch="arm64", status=edge_status)
     for label in (*arms, *(f"probe-{arm}" for arm in aot_arms)):
         arm = label.removeprefix("probe-")
         probe = label != arm
@@ -148,20 +154,26 @@ def fixture(directory, oracles, *, arm64_registers=False, verify_only=False):
                 log += "wpo-machine-recovery 42 mandel-iter slots=1\n"
             build["linked_arm64"] = None
             if aot_arms[arm][3]:
-                if arm64_registers:
-                    frame, generated = physical_assembly(arm)
+                if arm64_registers or arm64_edges:
+                    physical_arm = ARM64_FAST if arm64_edges else arm
+                    snapshot = edge_status == "active" and arm == ARM64_EDGE_OFF
+                    frame, generated = physical_assembly(physical_arm, edge_snapshot=snapshot)
                     native += generated
+                    disassembly = register_disassembly(physical_arm, edge_snapshot=snapshot,
+                                                       start=0x400 if arm64_edges and probe else 0x300)
                 else:
                     frame = 0
                     native += r'"Lnx_arm64_42_raw:\n"' + "\n"
+                    disassembly = DISASSEMBLY
                 log += f"wpo-machine-arm64 42 mandel-iter frame={frame}\n"
-                disassembly = register_disassembly(arm) if arm64_registers else DISASSEMBLY
                 build["disassembly"] = write(f"{label}.disassembly", disassembly)
-                build["linked_arm64"] = linked_arm64(disassembly, {"mandel-iter": "42"})
+                build["linked_arm64"] = linked_arm64(disassembly, {HOT: "42"})
             build["native_c"] = write(f"{label}-native/native.c", native)
             write(f"{label}-native/native-executors.txt", "42 mandel-iter\n")
             build["plan"] = selection(directory / f"{label}-native", log, arm,
-                                      arm64_registers=arm64_registers)
+                                       arm64_registers=arm64_registers)
+            if arm64_edges:
+                build["linked_arm64"] = linked_capture_arm64(disassembly, build["plan"], label)
         build["log"] = write(f"{label}.log", log or "\n")
 
     for size, pbm in oracles.items():
@@ -169,15 +181,18 @@ def fixture(directory, oracles, *, arm64_registers=False, verify_only=False):
         digest = oracle["sha256"]
         entry = report["inputs"][str(size)] = dict(
             oracle=oracle, checks=dict.fromkeys(arms, digest), probes={}, blocks=[])
+        if arm64_edges:
+            entry["stdout"] = {arm: write(f"{arm}-{size}.pbm", pbm) for arm in arms}
         for arm in aot_arms:
             samples = entry["probes"][arm] = {}
             capture = aot_arms[arm][2]
             modes = ("normal", "forced", "helper-enabled") if capture else ("normal", "forced")
             for mode in modes:
                 hits = size * size if capture and mode == "normal" else 0
+                misses = size * size if arm64_edges and mode == "forced" else 0
                 label = f"probe-{arm}-{size}-{mode}.json"
                 row = dict(name="mandel-iter", source=str(ORIGINAL / SOURCE_NAMES[0]),
-                           pc=0, word=12, words=2, machine_hits=hits, machine_misses=0)
+                           pc=0, word=12, words=2, machine_hits=hits, machine_misses=misses)
                 profile = dict(schema=1, deterministic={"native_entries": 1}, advisory_gc={},
                                top_native_ops=[], top_vm_exits=[])
                 flags = {} if mode == "helper-enabled" else runtime[arm]
@@ -187,16 +202,20 @@ def fixture(directory, oracles, *, arm64_registers=False, verify_only=False):
                     work_profile=write(label, json.dumps(profile)),
                     sites=write(label + ".sites.json", json.dumps(
                         dict(schema=1, dropped=0, truncated=0, sites=[row]))),
-                    entry_sites=[row] if hits else [],
+                    entry_sites=[row] if hits or misses else [],
                     mandel_iter_machine_hits=hits, all_machine_hits=hits,
                     runtime=flags, stdout_sha256=digest,
                 )
+                if arm64_edges:
+                    samples[mode]["stdout"] = write(f"{label.removesuffix('.json')}.pbm", pbm)
         if verify_only:
             continue
-        for index, order in enumerate(orders(arms), 1):
+        for index, order in enumerate(capture_orders(arms), 1):
             ms = {arm: float(index + position) for position, arm in enumerate(order)}
             entry["blocks"].append(dict(order=order, ms=ms, load_before=[0, 1, 2], load_after=[1, 2, 3],
-                                         paired_ratios={f"{a}/{b}": ms[a] / ms[b] for a, b in contrasts}))
+                                          paired_ratios={f"{a}/{b}": ms[a] / ms[b] for a, b in contrasts}))
+            if arm64_edges:
+                entry["blocks"][-1]["stdout"] = {arm: write(f"timed-{size}-{index}-{arm}.pbm", pbm) for arm in arms}
         entry["median_ms"] = {arm: median(block["ms"][arm] for block in entry["blocks"]) for arm in arms}
         entry["median_paired_ratios"] = {
             key: median(block["paired_ratios"][key] for block in entry["blocks"])
@@ -225,6 +244,11 @@ class CaptureReportTests(unittest.TestCase):
     def register_capture(self, *, verify_only=False):
         self.capture = self.root / "register-capture"
         self.report = fixture(self.capture, self.oracles, arm64_registers=True, verify_only=verify_only)
+        self.save()
+
+    def edge_capture(self, status="active", *, verify_only=False):
+        self.capture = self.root / "edge-capture"
+        self.report = fixture(self.capture, self.oracles, edge_status=status, verify_only=verify_only)
         self.save()
 
     def test_directory_and_archives_export_identical_samples(self):
@@ -437,6 +461,128 @@ class CaptureReportTests(unittest.TestCase):
                     verify(self.capture, self.csv)
                 record[key] = original
         self.assertFalse(self.csv.exists())
+
+    def test_arm64_edges_holds_flags_matches_probes_and_exports_paired_samples(self):
+        self.edge_capture()
+        flags = [self.report["builds"][arm]["env"].copy() for arm in ARM64_EDGE_ARMS]
+        self.assertEqual([env.pop("BENDER_WPO_ARM64_EDGE_MOVES") for env in flags], ["0", "1"])
+        self.assertEqual(flags[0], flags[1])
+        for key in ("ARM64_ARG_REGS", "MACHINE_ARM64_FAST", "MACHINE_NAN_CHAIN"):
+            self.assertEqual(flags[0][f"BENDER_WPO_{key}"], "1")
+        entry = self.report["inputs"]["200"]
+        self.assertEqual([block["order"] for block in entry["blocks"]],
+                         [list(ARM64_EDGE_ARMS), list(reversed(ARM64_EDGE_ARMS))] * 5)
+        rows = verify(self.capture, self.csv, arm64_edges=True)
+        self.assertEqual(len(rows), 40)
+        with self.csv.open(newline="", encoding="utf-8") as stream:
+            reader = csv.DictReader(stream)
+            self.assertEqual(reader.fieldnames, list(ARM64_EDGE_CSV_HEADER))
+            first, second = next(reader), next(reader)
+        self.assertEqual([row["frame_bytes"] for row in (first, second)], ["16", "0"])
+        self.assertEqual([row["stack_loads"] for row in (first, second)], ["1", "0"])
+        self.assertEqual([row["stack_stores"] for row in (first, second)], ["1", "0"])
+        self.assertEqual(second["edge_status"], "active")
+        self.assertEqual(second["normal_machine_hits"], "40000")
+        self.assertEqual(second["forced_machine_hits"], "0")
+        self.assertEqual(second["forced_machine_misses"], "40000")
+        self.assertEqual(second["helper_enabled_machine_hits"], "0")
+        self.assertEqual(second[f"paired_ratio_{ARM64_EDGE_ON}/{ARM64_EDGE_OFF}"], "2.0")
+        self.assertNotEqual(first["linked_leaf_sha256"], second["linked_leaf_sha256"])
+        zipped = self.root / "edges.zip"
+        with ZipFile(zipped, "w") as archive:
+            for path in self.capture.rglob("*"):
+                if path.is_file():
+                    archive.write(path, path.relative_to(self.root))
+        self.assertEqual(verify(zipped), rows)
+
+    def test_arm64_edges_exports_unchanged_leaf_without_ratios(self):
+        self.edge_capture("inactive")
+        verify(self.capture, self.csv, arm64_edges=True)
+        with self.csv.open(newline="", encoding="utf-8") as stream:
+            samples = list(csv.DictReader(stream))
+        self.assertEqual({row["edge_status"] for row in samples}, {"inactive"})
+        self.assertEqual(len({row["linked_leaf_sha256"] for row in samples}), 1)
+        for stat in ("paired_ratio", "median_paired_ratio"):
+            self.assertTrue(all(row[f"{stat}_{ARM64_EDGE_ON}/{ARM64_EDGE_OFF}"] == "" for row in samples))
+        ratios = self.report["inputs"]["200"]["blocks"][0]["paired_ratios"]
+        key = f"{ARM64_EDGE_ON}/{ARM64_EDGE_OFF}"
+        ratios[key] = 2.0
+        self.save()
+        with self.assertRaisesRegex(ValueError, "paired ratios: unexpected fields"):
+            verify(self.capture, arm64_edges=True)
+        del ratios[key]
+        self.report["arm64_edges"]["status"] = "active"
+        self.save()
+        with self.assertRaisesRegex(ValueError, "edge activity mismatch"):
+            verify(self.capture, arm64_edges=True)
+
+    def test_arm64_edges_verifies_untimed_and_requires_requested_panel(self):
+        with self.assertRaisesRegex(ValueError, "expected an ARM64 edges panel"):
+            verify(self.capture, arm64_edges=True)
+        self.edge_capture(verify_only=True)
+        self.assertEqual(verify(self.capture, verify_only=True, arm64_edges=True), [])
+
+    def test_arm64_edges_rejects_unmatched_flags_and_invalid_load(self):
+        self.edge_capture()
+        arm = self.report["builds"][ARM64_EDGE_ON]
+        block = self.report["inputs"]["200"]["blocks"][0]
+        for record, key, replacement, message in (
+            (self.report["arm64_edges"], "host_arch", "x86_64", "requires a native AArch64 host"),
+            (self.report["cc"], "target", "x86_64-apple-darwin", "requires an AArch64 Clang target"),
+            (arm["env"], "BENDER_WPO_MACHINE_NAN_CHAIN", "0", "wrong build"),
+            (arm["env"], "BENDER_WPO_ARM64_EDGE_MOVES", "0", "wrong build"),
+            (block, "load_before", [0, -1, 2], "invalid load_before"),
+        ):
+            with self.subTest(key=key):
+                original = record[key]
+                record[key] = replacement
+                self.save()
+                with self.assertRaisesRegex(ValueError, message):
+                    verify(self.capture, self.csv)
+                record[key] = original
+        self.assertFalse(self.csv.exists())
+
+    def test_arm64_edges_rechecks_exact_stdout_and_forced_refusal(self):
+        self.edge_capture()
+        entry = self.report["inputs"]["200"]
+        sample = entry["probes"][ARM64_EDGE_ON]["forced"]
+        for record, key in ((entry["stdout"], ARM64_EDGE_OFF), (sample, "stdout"),
+                            (entry["blocks"][0]["stdout"], ARM64_EDGE_ON)):
+            with self.subTest(record=record, key=key):
+                path = self.capture / record[key]["file"]
+                pbm = path.read_bytes()
+                path.write_bytes(pbm[:-1] + bytes([pbm[-1] ^ 1]))
+                record[key] = artifact(path)
+                self.save()
+                with self.assertRaisesRegex(ValueError, "PBM mismatch"):
+                    verify(self.capture, self.csv)
+                path.write_bytes(pbm)
+                record[key] = artifact(path)
+        path = self.capture / sample["sites"]["file"]
+        sites = json.loads(path.read_bytes())
+        sites["sites"][0]["machine_misses"] = 0
+        sample["entry_sites"] = []
+        path.write_text(json.dumps(sites))
+        sample["sites"] = artifact(path)
+        self.save()
+        with self.assertRaisesRegex(ValueError, "unexpected mandel-iter machine_misses"):
+            verify(self.capture, self.csv)
+        self.assertFalse(self.csv.exists())
+
+    def test_arm64_edges_rejects_linked_change_without_emitted_change(self):
+        self.edge_capture("inactive", verify_only=True)
+        for label in (ARM64_EDGE_ON, f"probe-{ARM64_EDGE_ON}"):
+            path = self.capture / f"{label}.disassembly"
+            build = self.report["builds"][label]
+            disassembly = path.read_text().replace("fadd\td0, d0, d1", "fadd\td0, d0, d2")
+            path.write_text(disassembly)
+            build["disassembly"] = artifact(path)
+            build["linked_arm64"] = linked_capture_arm64(disassembly, build["plan"], label)
+            self.save()
+            message = "physical leaf differs between probe and timed images" if label == ARM64_EDGE_ON else (
+                "ARM64 edge change differs between generated and linked leaves")
+            with self.assertRaisesRegex(RuntimeError, message):
+                verify(self.capture, verify_only=True, arm64_edges=True)
 
 
 if __name__ == "__main__":
