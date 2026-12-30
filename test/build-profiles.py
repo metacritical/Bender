@@ -50,6 +50,19 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
         assert (work / (name + '-native/native.c')).exists() == native
         assert run(exe).strip() == '42'
         marker.unlink()
+    # A rejected call has no fiber to drive. Check normal process exit in
+    # both VM-only and native images. AI-authored by OpenAI GPT-6.3 Astra.
+    entry = work / 'entry.ben'
+    entry.write_text('(defn main [arg] (print arg))\n')
+    for flag in ('--dev', '--release', '--production'):
+        exe = work / ('entry' + flag)
+        run(CLI, 'build', entry, flag, '--no-jit', '-o', exe)
+        assert run(exe, 'ok') == 'ok\n'
+        for argv in ([], ['one', 'two']):
+            failed = subprocess.run([exe, *argv], cwd=work, env=env, capture_output=True,
+                                    text=True, timeout=10)
+            assert failed.returncode == 1 and not failed.stdout, failed
+            assert f'arity mismatch in main, got {len(argv)}' in failed.stderr, failed
     # A known eligible body checks actual emitted code, including the opt-out.
     fixture = ROOT / 'test/suite-wpo-bounds.ben'
     for name, flags, guards in [('bounds', ['--production'], True),

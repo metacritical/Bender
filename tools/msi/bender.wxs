@@ -171,6 +171,21 @@
             <Component Directory="TesterDir">
                 <File Source="lib\bender\spec\vector-fixtures.ben" KeyPath="yes"/>
             </Component>
+            <Component Directory="TesterDir">
+                <File Source="lib\bender\spec\tree-fixtures.ben" KeyPath="yes"/>
+            </Component>
+            <Component Directory="TesterDir">
+                <File Source="lib\bender\spec\structured.ben" KeyPath="yes"/>
+            </Component>
+            <Component Directory="TesterDir">
+                <File Source="lib\bender\spec\shrinking.ben" KeyPath="yes"/>
+            </Component>
+            <Component Directory="TesterDir">
+                <File Source="lib\bender\spec\stateful.ben" KeyPath="yes"/>
+            </Component>
+            <Component Directory="TesterDir">
+                <File Source="lib\bender\spec\modes.ben" KeyPath="yes"/>
+            </Component>
             <Component Directory="CljModulesDir">
                 <File Source="lib\bender\clj\spec.ben" KeyPath="yes"/>
             </Component>

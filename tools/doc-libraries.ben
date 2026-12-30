@@ -7,6 +7,8 @@
      "Built-in portable core: shared helpers, lazy sequence variants, transducers, and syntax macros."]
    ["bender.reader" "reader" nil "Experimental Spec-driven source and form parsing."]
    ["bender.spec.tester" "t" nil "Generate reproducible inputs and check functions against Spec contracts."]
+   ["bender.spec.modes" "modes" nil "Check one saved set of arguments across source and compiled executables."]
+   ["bender.spec.stateful" "stateful" nil "Exercise state transitions with reproducible sequences of operations."]
    ["bender.clj.spec" "s" nil
      "Structural specs for Bender data: validation, conform/unform, explain, and regex specs (s/cat, s/alt, s/*, s/+) over sequences."]
    ["bender.math.linalg" "la" "linalg"

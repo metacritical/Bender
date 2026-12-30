@@ -665,6 +665,8 @@ install_data(
 install_data('lib/bender/clj/spec/regex.ben',
   install_dir : join_paths(bender_path, 'bender', 'clj', 'spec'))
 install_data('lib/bender/spec/tester.ben', 'lib/bender/spec/fixture-rows.ben',
+             'lib/bender/spec/tree-fixtures.ben', 'lib/bender/spec/structured.ben',
+             'lib/bender/spec/shrinking.ben', 'lib/bender/spec/stateful.ben', 'lib/bender/spec/modes.ben',
              'lib/bender/spec/vector-fixtures.ben', install_dir : join_paths(bender_path, 'bender', 'spec'))
 install_data('lib/bender/ml.ben', 'lib/bender/ui.ben', 'lib/bender/reader.ben', install_dir : join_paths(bender_path, 'bender'))
 install_data('lib/bender/math/linalg.ben', install_dir : join_paths(bender_path, 'bender', 'math'))
@@ -948,6 +950,7 @@ install_data(
   'tools/native-loop-strip-call-emit.ben',
   'tools/native-loop-strip-private.ben',
   'tools/native-loop-strip-private-emit.ben',
+  'tools/native-private-bounds.ben',
   'tools/native-loop-strip-nest.ben',
   'tools/native-loop-strip-bounds.ben',
   'tools/native-loop-strip-recv.ben',

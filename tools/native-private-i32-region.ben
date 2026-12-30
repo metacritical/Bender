@@ -1,7 +1,8 @@
 # tools/native-private-i32-region.ben -- AI-authored (WPO private integer array region).
 # Structurally matches pure bounded int32 array-permutation core loops + private
 # integer flip helper (`fannkuch-core` + `count-flips` pattern) when
-# BENDER_WPO_CALL_ABI=1, executing directly over L1 stack int32 arrays with strict
+# BENDER_WPO_CALL_ABI=1 and the explicit BENDER_WPO_I32_PERMUTATION=1
+# research control are both enabled, executing over stack int32 arrays with strict
 # identity, alias, bounds, quantum, and FPCR guards and exact flush on return.
 # Avoid gensym-producing macros; see tools/loop-executor.ben.
 
@@ -15,71 +16,68 @@
 (defn- ins-at [code pc]
   (if (if (>= pc 0) (< pc (length code)) false) (code pc) nil))
 
-# Match `count-flips` helper (arity 2: q, perm; 27 instructions, no constants):
-#   0: (len r_n 0)
-#   1..7: copy perm[0..n-1] -> q[0..n-1]
-#   8..25: count swaps reversing q[0..k] until q[0] == 0
-#   26: (ret r_flips)
+# This is a bytecode idiom recognizer. The C template removes dispatch from
+# a permutation loop by keeping three arrays in unboxed local storage. These
+# instructions describe its eligibility, never a filename or expected answer.
+# The template and its recovery PC assume every initializer, branch, register
+# and store below. Even a different checksum seed changes the result. Only the
+# helper binding and the constant pool index of `not` vary; check those
+# separately. If a program differs, leave it to the ordinary lowering path.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def- flip-code
+  '[(len 2 0) (ldi 3 0) (lt 4 3 2) (jmpno 4 5) (call1 5 1 3)
+    (put 0 3 5) (addim 3 3 1) (jmp -5) (ldi 3 0) (calli 4 0 0)
+    (neqim 6 4 0) (jmpno 6 15) (ldi 5 0) (movn 7 4) (lt 8 5 7)
+    (jmpno 8 8) (call1 9 0 5) (call1 10 0 7) (put 0 5 10) (put 0 7 9)
+    (addim 5 5 1) (subim 7 7 1) (jmp -8) (addim 3 3 1) (calli 4 0 0)
+    (jmp -15) (ret 3)])
+
+(def- perm-code
+  '[(ldi 5 0) (lt 6 5 3) (jmpno 6 4) (put 0 5 5) (addim 5 5 1) (jmp -4)
+    (ldi 5 0) (ldi 6 1) (ldi 7 0) (movn 8 3) (ldt 9) (jmpno 9 48)
+    (neqim 10 8 1) (jmpno 10 5) (subim 11 8 1) (put 1 11 8) (subim 8 8 1)
+    (jmp -5) (push2 2 0) :helper (call 10 11) (gt 11 10 5) (jmpno 11 2)
+    (movn 5 10) (mul 11 6 10) (add 7 7 11) (ldf 11) :not (call1 13 12 11)
+    (jmpno 13 28) (jmpno 9 27) (eq 13 8 3) (jmpno 13 5) (puti 4 5 0)
+    (ldt 11) (ldf 9) (jmp -9) (calli 12 0 0) (ldi 14 0) (lt 15 14 8)
+    (jmpno 15 6) (addim 16 14 1) (call1 17 0 16) (put 0 14 17)
+    (addim 14 14 1) (jmp -6) (put 0 8 12) (call1 15 1 8) (subim 16 15 1)
+    (put 1 8 16) (call1 15 1 8) (gtim 16 15 0) (jmpno 16 3) (ldt 11)
+    (jmp -27) (addim 8 8 1) (jmp -29) (mulim 6 6 -1) (jmp -47) (ret 7)])
+
+(defn- matches? [code pattern]
+  (var ok (= (length code) (length pattern)))
+  (var pc 0)
+  (while (if ok (< pc (length pattern)) false)
+    (def want (pattern pc))
+    (def actual (code pc))
+    (def op (op-at code pc))
+    (set ok
+      (cond
+        (= want :helper)
+        (if (= op 'ldu)
+          (if (= (length actual) 4) (= (actual 1) 11) false)
+          (if (= op 'ldc) (if (= (length actual) 3) (= (actual 1) 11) false) false))
+        (= want :not)
+        (if (= op 'ldc) (if (= (length actual) 3) (= (actual 1) 12) false) false)
+        (not= (length actual) (length want)) false
+        (not= op (want 0)) false
+        (do
+          (var j 1)
+          (while (if ok (< j (length want)) false)
+            (set ok (= (actual j) (want j)))
+            (++ j))
+          ok)))
+    (++ pc))
+  ok)
+
 (defn- match-flip-helper [d]
   (def code (d :bytecode))
   (def consts (if (d :constants) (d :constants) []))
   (cond
     (not= (d :arity) 2) nil
     (not= (length consts) 0) nil
-    (not= (length code) 27) nil
-    (not= (op-at code 0) 'len) nil
-    (not= ((ins-at code 0) 2) 0) nil
-    (not= (op-at code 1) 'ldi) nil
-    (not= ((ins-at code 1) 2) 0) nil
-    (not= (op-at code 2) 'lt) nil
-    (not= (op-at code 3) 'jmpno) nil
-    (not= ((ins-at code 3) 2) 5) nil
-    (not= (op-at code 4) 'call1) nil
-    (not= ((ins-at code 4) 2) 1) nil
-    (not= (op-at code 5) 'put) nil
-    (not= ((ins-at code 5) 1) 0) nil
-    (not= (op-at code 6) 'addim) nil
-    (not= ((ins-at code 6) 3) 1) nil
-    (not= (op-at code 7) 'jmp) nil
-    (not= ((ins-at code 7) 1) -5) nil
-    (not= (op-at code 8) 'ldi) nil
-    (not= ((ins-at code 8) 2) 0) nil
-    (not= (op-at code 9) 'calli) nil
-    (not= ((ins-at code 9) 2) 0) nil
-    (not= ((ins-at code 9) 3) 0) nil
-    (not= (op-at code 10) 'neqim) nil
-    (not= ((ins-at code 10) 3) 0) nil
-    (not= (op-at code 11) 'jmpno) nil
-    (not= ((ins-at code 11) 2) 15) nil
-    (not= (op-at code 12) 'ldi) nil
-    (not= ((ins-at code 12) 2) 0) nil
-    (not= (op-at code 13) 'movn) nil
-    (not= (op-at code 14) 'lt) nil
-    (not= (op-at code 15) 'jmpno) nil
-    (not= ((ins-at code 15) 2) 8) nil
-    (not= (op-at code 16) 'call1) nil
-    (not= ((ins-at code 16) 2) 0) nil
-    (not= (op-at code 17) 'call1) nil
-    (not= ((ins-at code 17) 2) 0) nil
-    (not= (op-at code 18) 'put) nil
-    (not= ((ins-at code 18) 1) 0) nil
-    (not= (op-at code 19) 'put) nil
-    (not= ((ins-at code 19) 1) 0) nil
-    (not= (op-at code 20) 'addim) nil
-    (not= ((ins-at code 20) 3) 1) nil
-    (not= (op-at code 21) 'subim) nil
-    (not= ((ins-at code 21) 3) 1) nil
-    (not= (op-at code 22) 'jmp) nil
-    (not= ((ins-at code 22) 1) -8) nil
-    (not= (op-at code 23) 'addim) nil
-    (not= ((ins-at code 23) 3) 1) nil
-    (not= (op-at code 24) 'calli) nil
-    (not= ((ins-at code 24) 2) 0) nil
-    (not= ((ins-at code 24) 3) 0) nil
-    (not= (op-at code 25) 'jmp) nil
-    (not= ((ins-at code 25) 1) -15) nil
-    (not= (op-at code 26) 'ret) nil
-    true))
+    (matches? code flip-code)))
 
 (defn- find-pos [x xs]
   (var i 0)
@@ -106,60 +104,16 @@
   (def not-idx (if (if c27 (>= (length c27) 3) false) (c27 2) -1))
   (cond
     (not= (d :arity) 5) nil
-    (not= (length code) 60) nil
+    (not (matches? code perm-code)) nil
     (nil? cal-pos) nil
     (nil? self-pos) nil
     (>= cal-pos self-pos) nil
     (nil? callee-info) nil
     (not (match-flip-helper (callee-info :d))) nil
-    (nil? cal-kind) nil
-    (not= (op-at code 0) 'ldi) nil
-    (not= ((ins-at code 0) 2) 0) nil
-    (not= (op-at code 1) 'lt) nil
-    (not= ((ins-at code 1) 3) 3) nil
-    (not= (op-at code 2) 'jmpno) nil
-    (not= (op-at code 3) 'put) nil
-    (not= ((ins-at code 3) 1) 0) nil
-    (not= (op-at code 5) 'jmp) nil
-    (not= (op-at code 6) 'ldi) nil
-    (not= (op-at code 7) 'ldi) nil
-    (not= ((ins-at code 7) 2) 1) nil
-    (not= (op-at code 8) 'ldi) nil
-    (not= (op-at code 9) 'movn) nil
-    (not= ((ins-at code 9) 2) 3) nil
-    (not= (op-at code 10) 'ldt) nil
-    (not= (op-at code 11) 'jmpno) nil
-    (not= (+ 11 ((ins-at code 11) 2)) 59) nil
-    (not= (op-at code 12) 'neqim) nil
-    (not= (op-at code 15) 'put) nil
-    (not= ((ins-at code 15) 1) 1) nil
-    (not= (op-at code 18) 'push2) nil
-    (not= ((ins-at code 18) 1) 2) nil
-    (not= ((ins-at code 18) 2) 0) nil
-    (not= (op-at code 20) 'call) nil
-    (not= ((ins-at code 20) 2) (c19 1)) nil
-    (not= (op-at code 21) 'gt) nil
-    (not= (op-at code 24) 'mul) nil
-    (not= (op-at code 25) 'add) nil
-    (not= (op-at code 27) 'ldc) nil
+    (if (= cal-kind :ldc) (>= (c19 2) (length consts)) false) nil
     (if (if (>= not-idx 0) (< not-idx (length consts)) false)
       (not= (consts not-idx) not)
       true) nil
-    (not= (op-at code 28) 'call1) nil
-    (not= (op-at code 33) 'puti) nil
-    (not= ((ins-at code 33) 1) 4) nil
-    (not= ((ins-at code 33) 3) 0) nil
-    (not= (op-at code 37) 'calli) nil
-    (not= ((ins-at code 37) 2) 0) nil
-    (not= (op-at code 46) 'put) nil
-    (not= ((ins-at code 46) 1) 0) nil
-    (not= (op-at code 49) 'put) nil
-    (not= ((ins-at code 49) 1) 1) nil
-    (not= (op-at code 51) 'gtim) nil
-    (not= (op-at code 57) 'mulim) nil
-    (not= ((ins-at code 57) 3) -1) nil
-    (not= (op-at code 58) 'jmp) nil
-    (not= (op-at code 59) 'ret) nil
     {:callee-id callee-id
      :cal-kind cal-kind
      :cal-a (c19 2)
@@ -174,11 +128,12 @@
   (def hb @"")
   (defn out [& xs] (buffer/push-string hb #@xs) (buffer/push-string hb "\n"))
   (out "#include <bender-native-helper.h>")
+  (out "#include <string.h>")
   (out "#if defined(__GNUC__) || defined(__clang__)")
   (out "__attribute__((noinline))")
   (out "#endif")
-  (out "static int nxir_run_" s "(int32_t n_, int32_t *lp, int32_t *lc, int32_t *lq, const BenderNativePollView *pv, int has_q, int64_t *io_checksum, int32_t *io_max, int *out_qdirty, int32_t *io_r, int32_t *io_sign) {")
-  (out "  int32_t maxflips = 0, sign = 1, r = n_, qdirty = 0;")
+  (out "static int nxir_run_" s "(int32_t n_, int32_t *lp, int32_t *lc, int32_t *lq, const BenderNativePollView *pv, int has_q, int64_t *io_checksum, int32_t *io_max, int32_t *io_r, int32_t *io_sign) {")
+  (out "  int32_t maxflips = 0, sign = 1, r = n_;")
   (out "  int64_t checksum = 0;")
   (out "  int64_t qrem = has_q ? (int64_t)(*pv->remaining) : (int64_t)0x3FFFFFFF;")
   (out "  qrem -= (int64_t)(n_ + 1);")
@@ -195,10 +150,11 @@
   (out "    }")
   (out "    int32_t flips = 0;")
   (out "    int32_t k = lp[0];")
+  # Even a zero-flip iteration must publish the pre-rotation scratch array
+  # on a poll exit. Both buffers hold 16 initialized elements.
+  (out "    memcpy(lq, lp, 8 * sizeof(*lp));")
+  (out "    if (n_ > 8) memcpy(lq + 8, lp + 8, 8 * sizeof(*lp));")
   (out "    if (k != 0) {")
-  (out "      uint64_t *d64_ = (uint64_t *)lq; const uint64_t *s64_ = (const uint64_t *)lp;")
-  (out "      d64_[0] = s64_[0]; d64_[1] = s64_[1]; d64_[2] = s64_[2]; d64_[3] = s64_[3];")
-  (out "      if (n_ > 8) { d64_[4] = s64_[4]; d64_[5] = s64_[5]; d64_[6] = s64_[6]; d64_[7] = s64_[7]; }")
   (out "      do {")
   (out "        p_used += (((k + 1) >> 1) * 3) + 2;")
   (out "        int32_t i = 0, j = k;")
@@ -206,9 +162,6 @@
   (out "        flips++;")
   (out "        k = lq[0];")
   (out "      } while (k != 0);")
-  (out "      qdirty = 0;")
-  (out "    } else {")
-  (out "      qdirty = 1;")
   (out "    }")
   (out "    if (flips > maxflips) maxflips = flips;")
   (out "    checksum += (int64_t)sign * (int64_t)flips;")
@@ -238,7 +191,7 @@
   (out "    }")
   (out "    if (done) {")
   (out "      if (has_q) *pv->remaining = (int32_t)(qrem > 1 ? qrem : 1);")
-  (out "      *io_checksum = checksum; *io_max = maxflips; *out_qdirty = qdirty;")
+  (out "      *io_checksum = checksum; *io_max = maxflips;")
   (out "      return 1;")
   (out "    }")
   (out "    sign = -sign;")
@@ -247,7 +200,7 @@
   (out "    if (__builtin_expect((iter & 65535u) == 0u || qrem <= 4096, 0)) {")
   (out "      if (__atomic_load_n(pv->auto_suspend, __ATOMIC_RELAXED) != 0) {")
   (out "        if (has_q) *pv->remaining = (int32_t)(qrem > 1 ? qrem : 1);")
-  (out "        *io_checksum = checksum; *io_max = maxflips; *out_qdirty = qdirty; *io_r = r; *io_sign = sign;")
+  (out "        *io_checksum = checksum; *io_max = maxflips; *io_r = r; *io_sign = sign;")
   (out "        return 2;")
   (out "      }")
   (out "      if (has_q && qrem <= 4096) {")
@@ -255,7 +208,7 @@
   (out "        int32_t ref_ = bender_native_quantum_refill(BENDER_NATIVE_QUANTUM_REFILL_VERSION);")
   (out "        if (ref_ <= 4096) {")
   (out "          *pv->remaining = ref_;")
-  (out "          *io_checksum = checksum; *io_max = maxflips; *out_qdirty = qdirty; *io_r = r; *io_sign = sign;")
+  (out "          *io_checksum = checksum; *io_max = maxflips; *io_r = r; *io_sign = sign;")
   (out "          return 2;")
   (out "        }")
   (out "        qrem = (int64_t)ref_;")
@@ -305,9 +258,8 @@
   (out "  if ((has_q && *pv_.remaining <= 4096) || bender_native_poll(1)) return 0;")
   (out "  int32_t lp[16], lc[16], lq[16];")
   (out "  for (int32_t i = 0; i < 16; i++) { lp[i] = i; lc[i] = 0; lq[i] = 0; }")
-  (out "  int32_t maxflips = 0, out_r = n_, out_sign = 1; int qdirty = 0; int64_t checksum = 0;")
-  (out "  int status_ = nxir_run_" s "(n_, lp, lc, lq, &pv_, has_q, &checksum, &maxflips, &qdirty, &out_r, &out_sign);")
-  (out "  if (qdirty) for (int32_t i = 0; i < n_; i++) lq[i] = lp[i];")
+  (out "  int32_t maxflips = 0, out_r = n_, out_sign = 1; int64_t checksum = 0;")
+  (out "  int status_ = nxir_run_" s "(n_, lp, lc, lq, &pv_, has_q, &checksum, &maxflips, &out_r, &out_sign);")
   (out "  for (int32_t i = 0; i < n_; i++) {")
   (out "    ap1_->data[i] = bender_wrap_integer(lp[i]);")
   (out "    aq_->data[i] = bender_wrap_integer(lq[i]);")

@@ -1,0 +1,103 @@
+# AI-authored Spec tester workloads. Only the thunk runs inside the timer.
+(import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+
+(defn measure [name thunk]
+  (gccollect)
+  (def start (os/clock :monotonic))
+  (def result (thunk))
+  (def elapsed (- (os/clock :monotonic) start))
+  (printf "%s %.9f" name elapsed)
+  result)
+
+(defn check-pass [report]
+  (assert (and (report :pass?) (= 4096 (report :tested))
+               (= 12345 (report :seed)) (nil? (report :failure)))))
+
+(defn check-shrinking []
+  (def args (s/tuple (t/integers 0 1000000)))
+  (def cases (t/fixtures args :contract-id :threshold :trials 2 :seed 12345))
+  (defn shrink []
+    (t/replay identity args cases :contract-id :threshold :shrink-budget 100
+              :property (fn [_ result] (< result 37))))
+  (def reports
+    (measure "shrinking" (fn [] (map (fn [_] (shrink)) (range 64)))))
+  (assert (= 64 (length reports)))
+  (each report reports
+    (assert (and (not (report :pass?)) (= 2 (report :tested))
+                 (= :property (get-in report [:failure :reason]))
+                 (= '[1000000] (get-in report [:failure :args]))
+                 (= 28 (report :shrink-attempts))
+                 (= '[37] (get-in report [:shrunk :args]))
+                 (= '[37] (get-in report [:counterexample :rows 0]))))))
+
+(defn main [&]
+  (def int32 (t/integers -2147483648 2147483647))
+  (def pair (s/tuple int32 int32))
+  (def cases
+    (measure "fixtures"
+      (fn [] (t/fixtures pair :contract-id :pair :seed 12345 :trials 4096))))
+  (def rows (cases :rows))
+  (assert (and (= 4096 (length rows))
+               (= '[-2147483648 -2147483648] (first rows))
+               (= '[-1565001485 -1031375230] (last rows))))
+
+  (def invalid (map (fn [[x _]] (tuple/brackets x nil)) rows))
+  (def counts
+    (measure "validation"
+      (fn []
+        (var accepted 0)
+        (var rejected 0)
+        (each row rows (when (s/valid? pair row) (++ accepted)))
+        (each row invalid (unless (s/valid? pair row) (++ rejected)))
+        [accepted rejected])))
+  (assert (= [4096 4096] counts))
+
+  (def six (s/tuple int? int? int? int? int? int?))
+  (def perms
+    (measure "permutations"
+      (fn [] (t/permutations six [1 2 3 4 5 6] :contract-id :six))))
+  (def orders (perms :rows))
+  (assert (and (= 720 (length orders)) (= 720 (length (distinct orders)))
+               (= '[1 2 3 4 5 6] (first orders)) (= '[6 5 4 3 2 1] (last orders))))
+
+  (def property-report
+    (measure "property"
+      (fn [] (t/check + pair :seed 12345 :trials 4096
+                      :property (fn [[x y] sum] (= (- sum x) y))))))
+  (check-pass property-report)
+  (assert (not (property-report :exhaustive?)))
+
+  (def sequence-spec (s/tuple (t/integers 0 4095)))
+  (def failure
+    (measure "detect_failure"
+      (fn [] (t/check identity sequence-spec :seed 12345 :trials 4096
+                      :property (fn [_ result] (< result 3071))))))
+  (assert (and (not (failure :pass?)) (= 3072 (failure :tested))
+               (= :property (get-in failure [:failure :reason]))
+               (= '[3071] (get-in failure [:failure :args]))))
+  (check-shrinking)
+
+  (def bytes (measure "serialize" (fn [] (t/export-fixtures cases))))
+  # Pin the full seeded wire output, including version, seed and row order.
+  (var checksum 0)
+  (each byte bytes (set checksum (mod (+ (* 257 checksum) byte) 2147483647)))
+  (assert (and (= 73758 (length bytes)) (= 2048130207 checksum)))
+  (def decoded (measure "deserialize" (fn [] (t/import-fixtures bytes))))
+  (assert (deep= cases decoded))
+  (check-pass
+    (measure "replay"
+      (fn [] (t/replay + pair decoded :contract-id :pair :ret number?))))
+  (check-pass
+    (measure "reference"
+      (fn [] (t/replay + pair decoded :contract-id :pair
+                       :reference (fn [x y] (- x (- y)))))))
+  # Confirm that mismatches are actually detected, outside the timed pass.
+  (def mismatch (t/replay + pair decoded :contract-id :pair :reference - :shrink-budget 0))
+  (assert (and (= 1 (mismatch :tested)) (= :differential (get-in mismatch [:failure :reason]))
+               (= -4294967296 (get-in mismatch [:failure :actual]))
+               (= 0 (get-in mismatch [:failure :expected]))))
+  (print "verified " checksum))
+
+# Linked applications run the top level. Prevent a second CLI invocation.
+(os/exit (do (main) 0))

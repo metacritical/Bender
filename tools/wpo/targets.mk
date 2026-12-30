@@ -414,6 +414,15 @@ bench-wpo-game-progress: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
 	CC='$(HOSTCC)' $(PYTHON) -B bench/wpo_game_progress.py $(ARGS)
 
+.PHONY: bench-wpo-spinel-paired
+bench-wpo-spinel-paired: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
+	CC='$(HOSTCC)' $(PYTHON) -B bench/wpo_spinel_paired.py $(ARGS)
+
+.PHONY: bench-wpo-go-paired
+bench-wpo-go-paired:
+	$(PYTHON) -B bench/wpo_go_paired.py $(ARGS)
+
 .PHONY: bench-wpo-machine-captures
 bench-wpo-machine-captures: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }

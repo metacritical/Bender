@@ -1,0 +1,750 @@
+{
+  "bender": "1.0.0-d44abaabd",
+  "sbcl": "SBCL 2.6.11",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "smoke": false,
+  "cases": {
+    "fib": [
+      26,
+      8
+    ],
+    "tak": [
+      18,
+      32
+    ],
+    "binary-trees": [
+      12,
+      128
+    ],
+    "hash-lookup": [
+      4096,
+      8
+    ],
+    "closures": [
+      2048,
+      8
+    ],
+    "symbols": [
+      8192,
+      16
+    ],
+    "sorting": [
+      8192,
+      6
+    ],
+    "matrix": [
+      64,
+      8
+    ]
+  },
+  "sha256": {
+    "panel.ben": "4c615b7aef9a4ce5f3dc80712ed4ab6b406814e256465337408f2a6df2c6c42d",
+    "panel.lisp": "bef4702e85c9caeb0cb98b768b2893bcce5c07f3094bbc703dbfb30f5616512c",
+    "run.py": "6570c700d7042af214e41aacb3aa19fe75cc74a52ac0f4d05fffaf3c4246dc56",
+    "bender": "5d2d6d5c8257e679d5202000feb19f5ab52e2f5f03c192c7f3d40096486929ee"
+  },
+  "checksums": {
+    "fib": [
+      121393,
+      785672
+    ],
+    "tak": [
+      7,
+      720
+    ],
+    "binary-trees": [
+      8191,
+      786304
+    ],
+    "hash-lookup": [
+      201244672,
+      1610874880
+    ],
+    "closures": [
+      2214526976,
+      17718050816
+    ],
+    "symbols": [
+      54438,
+      660458
+    ],
+    "sorting": [
+      1466140135802,
+      8788947813792
+    ],
+    "matrix": [
+      565485,
+      -109971
+    ]
+  },
+  "blocks": [
+    {
+      "order": [
+        "source",
+        "aot",
+        "declared",
+        "wpo",
+        "default"
+      ],
+      "ms": {
+        "source": {
+          "fib": 53.225,
+          "tak": 40.366,
+          "binary-trees": 72.758,
+          "hash-lookup": 23.651,
+          "closures": 20.831,
+          "symbols": 31.534,
+          "sorting": 19.744,
+          "matrix": 69.364
+        },
+        "aot": {
+          "fib": 7.337,
+          "tak": 17.329,
+          "binary-trees": 37.361,
+          "hash-lookup": 16.771,
+          "closures": 29.845,
+          "symbols": 27.434,
+          "sorting": 14.952,
+          "matrix": 5.044
+        },
+        "declared": {
+          "fib": 4.776,
+          "tak": 3.046,
+          "binary-trees": 4.791,
+          "hash-lookup": 7.698,
+          "closures": 2.945,
+          "symbols": 3.908,
+          "sorting": 6.62,
+          "matrix": 4.977
+        },
+        "wpo": {
+          "fib": 5.711,
+          "tak": 17.33,
+          "binary-trees": 36.997,
+          "hash-lookup": 17.01,
+          "closures": 30.195,
+          "symbols": 27.537,
+          "sorting": 14.915,
+          "matrix": 5.169
+        },
+        "default": {
+          "fib": 14.682,
+          "tak": 15.761,
+          "binary-trees": 9.595,
+          "hash-lookup": 14.527,
+          "closures": 3.579,
+          "symbols": 7.923,
+          "sorting": 11.443,
+          "matrix": 29.976
+        }
+      }
+    },
+    {
+      "order": [
+        "aot",
+        "wpo",
+        "source",
+        "default",
+        "declared"
+      ],
+      "ms": {
+        "aot": {
+          "fib": 3.888,
+          "tak": 17.348,
+          "binary-trees": 36.806,
+          "hash-lookup": 17.148,
+          "closures": 29.833,
+          "symbols": 27.45,
+          "sorting": 15.195,
+          "matrix": 4.998
+        },
+        "wpo": {
+          "fib": 3.926,
+          "tak": 17.315,
+          "binary-trees": 36.416,
+          "hash-lookup": 17.085,
+          "closures": 30.047,
+          "symbols": 27.316,
+          "sorting": 14.992,
+          "matrix": 4.935
+        },
+        "source": {
+          "fib": 53.917,
+          "tak": 40.447,
+          "binary-trees": 72.43,
+          "hash-lookup": 24.182,
+          "closures": 20.326,
+          "symbols": 31.408,
+          "sorting": 20.135,
+          "matrix": 69.662
+        },
+        "default": {
+          "fib": 14.775,
+          "tak": 15.7,
+          "binary-trees": 9.79,
+          "hash-lookup": 13.594,
+          "closures": 3.34,
+          "symbols": 7.887,
+          "sorting": 11.42,
+          "matrix": 29.38
+        },
+        "declared": {
+          "fib": 4.922,
+          "tak": 2.973,
+          "binary-trees": 4.664,
+          "hash-lookup": 7.529,
+          "closures": 3.054,
+          "symbols": 4.041,
+          "sorting": 6.617,
+          "matrix": 5.005
+        }
+      }
+    },
+    {
+      "order": [
+        "wpo",
+        "default",
+        "aot",
+        "declared",
+        "source"
+      ],
+      "ms": {
+        "wpo": {
+          "fib": 3.878,
+          "tak": 17.351,
+          "binary-trees": 36.45,
+          "hash-lookup": 17.037,
+          "closures": 29.959,
+          "symbols": 27.601,
+          "sorting": 14.811,
+          "matrix": 4.913
+        },
+        "default": {
+          "fib": 14.61,
+          "tak": 15.198,
+          "binary-trees": 10.04,
+          "hash-lookup": 13.876,
+          "closures": 3.497,
+          "symbols": 7.777,
+          "sorting": 11.617,
+          "matrix": 29.668
+        },
+        "aot": {
+          "fib": 3.876,
+          "tak": 17.736,
+          "binary-trees": 36.377,
+          "hash-lookup": 17.08,
+          "closures": 30.209,
+          "symbols": 27.54,
+          "sorting": 15.138,
+          "matrix": 4.982
+        },
+        "declared": {
+          "fib": 4.988,
+          "tak": 3.191,
+          "binary-trees": 4.752,
+          "hash-lookup": 7.757,
+          "closures": 2.927,
+          "symbols": 3.904,
+          "sorting": 7.235,
+          "matrix": 4.889
+        },
+        "source": {
+          "fib": 52.753,
+          "tak": 40.265,
+          "binary-trees": 72.709,
+          "hash-lookup": 23.765,
+          "closures": 21.552,
+          "symbols": 32.433,
+          "sorting": 19.813,
+          "matrix": 69.278
+        }
+      }
+    },
+    {
+      "order": [
+        "default",
+        "declared",
+        "wpo",
+        "source",
+        "aot"
+      ],
+      "ms": {
+        "default": {
+          "fib": 14.845,
+          "tak": 15.519,
+          "binary-trees": 9.728,
+          "hash-lookup": 14.022,
+          "closures": 3.311,
+          "symbols": 7.923,
+          "sorting": 12.091,
+          "matrix": 30.853
+        },
+        "declared": {
+          "fib": 4.949,
+          "tak": 3.03,
+          "binary-trees": 4.762,
+          "hash-lookup": 8.293,
+          "closures": 2.433,
+          "symbols": 4.027,
+          "sorting": 6.752,
+          "matrix": 5.046
+        },
+        "wpo": {
+          "fib": 3.878,
+          "tak": 17.123,
+          "binary-trees": 36.714,
+          "hash-lookup": 17.171,
+          "closures": 29.814,
+          "symbols": 27.7,
+          "sorting": 15.056,
+          "matrix": 4.977
+        },
+        "source": {
+          "fib": 52.617,
+          "tak": 40.151,
+          "binary-trees": 73.059,
+          "hash-lookup": 24.157,
+          "closures": 20.339,
+          "symbols": 31.809,
+          "sorting": 20.171,
+          "matrix": 69.748
+        },
+        "aot": {
+          "fib": 3.772,
+          "tak": 17.388,
+          "binary-trees": 37.0,
+          "hash-lookup": 17.073,
+          "closures": 30.765,
+          "symbols": 27.751,
+          "sorting": 15.038,
+          "matrix": 4.973
+        }
+      }
+    },
+    {
+      "order": [
+        "declared",
+        "source",
+        "default",
+        "aot",
+        "wpo"
+      ],
+      "ms": {
+        "declared": {
+          "fib": 4.959,
+          "tak": 2.968,
+          "binary-trees": 4.846,
+          "hash-lookup": 7.617,
+          "closures": 2.618,
+          "symbols": 3.925,
+          "sorting": 6.692,
+          "matrix": 4.977
+        },
+        "source": {
+          "fib": 52.481,
+          "tak": 40.334,
+          "binary-trees": 73.496,
+          "hash-lookup": 23.845,
+          "closures": 20.63,
+          "symbols": 31.918,
+          "sorting": 19.798,
+          "matrix": 69.724
+        },
+        "default": {
+          "fib": 14.799,
+          "tak": 15.885,
+          "binary-trees": 9.867,
+          "hash-lookup": 13.6,
+          "closures": 3.431,
+          "symbols": 7.777,
+          "sorting": 12.146,
+          "matrix": 29.944
+        },
+        "aot": {
+          "fib": 3.851,
+          "tak": 17.431,
+          "binary-trees": 36.592,
+          "hash-lookup": 16.808,
+          "closures": 30.457,
+          "symbols": 27.571,
+          "sorting": 14.935,
+          "matrix": 4.854
+        },
+        "wpo": {
+          "fib": 4.019,
+          "tak": 17.288,
+          "binary-trees": 37.12,
+          "hash-lookup": 17.156,
+          "closures": 30.253,
+          "symbols": 27.752,
+          "sorting": 14.886,
+          "matrix": 5.01
+        }
+      }
+    },
+    {
+      "order": [
+        "default",
+        "wpo",
+        "declared",
+        "aot",
+        "source"
+      ],
+      "ms": {
+        "default": {
+          "fib": 14.777,
+          "tak": 15.568,
+          "binary-trees": 9.889,
+          "hash-lookup": 13.953,
+          "closures": 3.617,
+          "symbols": 7.691,
+          "sorting": 11.306,
+          "matrix": 30.106
+        },
+        "wpo": {
+          "fib": 3.871,
+          "tak": 17.336,
+          "binary-trees": 36.891,
+          "hash-lookup": 16.72,
+          "closures": 29.84,
+          "symbols": 27.347,
+          "sorting": 15.17,
+          "matrix": 4.845
+        },
+        "declared": {
+          "fib": 4.8,
+          "tak": 2.994,
+          "binary-trees": 4.657,
+          "hash-lookup": 7.58,
+          "closures": 2.951,
+          "symbols": 3.944,
+          "sorting": 6.734,
+          "matrix": 5.088
+        },
+        "aot": {
+          "fib": 3.956,
+          "tak": 17.124,
+          "binary-trees": 37.49,
+          "hash-lookup": 17.362,
+          "closures": 30.739,
+          "symbols": 27.549,
+          "sorting": 15.099,
+          "matrix": 4.889
+        },
+        "source": {
+          "fib": 52.815,
+          "tak": 40.854,
+          "binary-trees": 72.243,
+          "hash-lookup": 24.523,
+          "closures": 21.546,
+          "symbols": 33.204,
+          "sorting": 20.086,
+          "matrix": 70.846
+        }
+      }
+    },
+    {
+      "order": [
+        "declared",
+        "default",
+        "source",
+        "wpo",
+        "aot"
+      ],
+      "ms": {
+        "declared": {
+          "fib": 4.918,
+          "tak": 3.041,
+          "binary-trees": 4.659,
+          "hash-lookup": 7.531,
+          "closures": 2.713,
+          "symbols": 3.965,
+          "sorting": 6.593,
+          "matrix": 4.986
+        },
+        "default": {
+          "fib": 14.784,
+          "tak": 15.599,
+          "binary-trees": 9.648,
+          "hash-lookup": 13.664,
+          "closures": 3.225,
+          "symbols": 7.805,
+          "sorting": 11.848,
+          "matrix": 29.767
+        },
+        "source": {
+          "fib": 53.148,
+          "tak": 40.217,
+          "binary-trees": 72.902,
+          "hash-lookup": 23.413,
+          "closures": 20.832,
+          "symbols": 31.824,
+          "sorting": 20.042,
+          "matrix": 69.441
+        },
+        "wpo": {
+          "fib": 3.903,
+          "tak": 17.478,
+          "binary-trees": 36.432,
+          "hash-lookup": 17.087,
+          "closures": 30.177,
+          "symbols": 27.909,
+          "sorting": 15.083,
+          "matrix": 4.912
+        },
+        "aot": {
+          "fib": 3.939,
+          "tak": 17.362,
+          "binary-trees": 36.759,
+          "hash-lookup": 17.234,
+          "closures": 30.249,
+          "symbols": 27.544,
+          "sorting": 14.922,
+          "matrix": 4.885
+        }
+      }
+    },
+    {
+      "order": [
+        "source",
+        "declared",
+        "aot",
+        "default",
+        "wpo"
+      ],
+      "ms": {
+        "source": {
+          "fib": 52.408,
+          "tak": 39.917,
+          "binary-trees": 71.551,
+          "hash-lookup": 23.764,
+          "closures": 20.253,
+          "symbols": 32.391,
+          "sorting": 19.96,
+          "matrix": 69.204
+        },
+        "declared": {
+          "fib": 4.813,
+          "tak": 3.113,
+          "binary-trees": 4.846,
+          "hash-lookup": 7.521,
+          "closures": 2.984,
+          "symbols": 3.893,
+          "sorting": 6.664,
+          "matrix": 4.912
+        },
+        "aot": {
+          "fib": 3.907,
+          "tak": 16.948,
+          "binary-trees": 37.182,
+          "hash-lookup": 17.009,
+          "closures": 29.836,
+          "symbols": 27.416,
+          "sorting": 15.055,
+          "matrix": 4.999
+        },
+        "default": {
+          "fib": 14.991,
+          "tak": 16.039,
+          "binary-trees": 9.58,
+          "hash-lookup": 14.749,
+          "closures": 3.316,
+          "symbols": 7.866,
+          "sorting": 11.538,
+          "matrix": 29.819
+        },
+        "wpo": {
+          "fib": 3.839,
+          "tak": 17.47,
+          "binary-trees": 36.806,
+          "hash-lookup": 17.199,
+          "closures": 30.457,
+          "symbols": 27.563,
+          "sorting": 15.045,
+          "matrix": 4.986
+        }
+      }
+    },
+    {
+      "order": [
+        "aot",
+        "source",
+        "wpo",
+        "declared",
+        "default"
+      ],
+      "ms": {
+        "aot": {
+          "fib": 3.842,
+          "tak": 17.389,
+          "binary-trees": 37.135,
+          "hash-lookup": 16.887,
+          "closures": 29.717,
+          "symbols": 28.109,
+          "sorting": 14.987,
+          "matrix": 4.978
+        },
+        "source": {
+          "fib": 52.717,
+          "tak": 40.316,
+          "binary-trees": 72.754,
+          "hash-lookup": 23.75,
+          "closures": 20.586,
+          "symbols": 31.693,
+          "sorting": 20.013,
+          "matrix": 70.059
+        },
+        "wpo": {
+          "fib": 3.868,
+          "tak": 17.31,
+          "binary-trees": 35.933,
+          "hash-lookup": 17.123,
+          "closures": 30.142,
+          "symbols": 27.537,
+          "sorting": 14.736,
+          "matrix": 4.87
+        },
+        "declared": {
+          "fib": 4.834,
+          "tak": 3.202,
+          "binary-trees": 4.863,
+          "hash-lookup": 7.647,
+          "closures": 2.377,
+          "symbols": 3.981,
+          "sorting": 6.67,
+          "matrix": 4.929
+        },
+        "default": {
+          "fib": 15.015,
+          "tak": 15.905,
+          "binary-trees": 9.766,
+          "hash-lookup": 13.752,
+          "closures": 3.437,
+          "symbols": 7.672,
+          "sorting": 11.568,
+          "matrix": 30.498
+        }
+      }
+    },
+    {
+      "order": [
+        "wpo",
+        "aot",
+        "default",
+        "source",
+        "declared"
+      ],
+      "ms": {
+        "wpo": {
+          "fib": 3.968,
+          "tak": 17.381,
+          "binary-trees": 36.685,
+          "hash-lookup": 16.639,
+          "closures": 30.308,
+          "symbols": 36.285,
+          "sorting": 14.697,
+          "matrix": 5.058
+        },
+        "aot": {
+          "fib": 3.801,
+          "tak": 17.315,
+          "binary-trees": 36.995,
+          "hash-lookup": 17.068,
+          "closures": 30.131,
+          "symbols": 28.005,
+          "sorting": 15.087,
+          "matrix": 4.872
+        },
+        "default": {
+          "fib": 15.063,
+          "tak": 16.111,
+          "binary-trees": 9.963,
+          "hash-lookup": 14.412,
+          "closures": 3.503,
+          "symbols": 7.839,
+          "sorting": 11.834,
+          "matrix": 30.9
+        },
+        "source": {
+          "fib": 53.859,
+          "tak": 39.899,
+          "binary-trees": 73.509,
+          "hash-lookup": 23.72,
+          "closures": 20.585,
+          "symbols": 31.748,
+          "sorting": 20.025,
+          "matrix": 70.21
+        },
+        "declared": {
+          "fib": 4.836,
+          "tak": 3.173,
+          "binary-trees": 5.003,
+          "hash-lookup": 7.769,
+          "closures": 2.902,
+          "symbols": 4.256,
+          "sorting": 6.779,
+          "matrix": 4.894
+        }
+      }
+    }
+  ],
+  "median_ms": {
+    "fib": {
+      "source": 52.784,
+      "aot": 3.8819999999999997,
+      "wpo": 3.8905000000000003,
+      "default": 14.7915,
+      "declared": 4.877000000000001
+    },
+    "tak": {
+      "source": 40.2905,
+      "aot": 17.354999999999997,
+      "wpo": 17.333,
+      "default": 15.7305,
+      "declared": 3.0435
+    },
+    "binary-trees": {
+      "source": 72.756,
+      "aot": 36.9975,
+      "wpo": 36.6995,
+      "default": 9.777999999999999,
+      "declared": 4.7765
+    },
+    "hash-lookup": {
+      "source": 23.764499999999998,
+      "aot": 17.070500000000003,
+      "wpo": 17.086,
+      "default": 13.9145,
+      "declared": 7.632
+    },
+    "closures": {
+      "source": 20.607999999999997,
+      "aot": 30.17,
+      "wpo": 30.1595,
+      "default": 3.434,
+      "declared": 2.9145000000000003
+    },
+    "symbols": {
+      "source": 31.8165,
+      "aot": 27.5465,
+      "wpo": 27.582,
+      "default": 7.822,
+      "declared": 3.9545
+    },
+    "sorting": {
+      "source": 20.019,
+      "aot": 15.0465,
+      "wpo": 14.9535,
+      "default": 11.592500000000001,
+      "declared": 6.681
+    },
+    "matrix": {
+      "source": 69.69300000000001,
+      "aot": 4.9755,
+      "wpo": 4.9559999999999995,
+      "default": 29.96,
+      "declared": 4.977
+    }
+  }
+}

@@ -120,7 +120,7 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/loop-executor-plan.ben tools/native-entry-admit.ben tools/native-exact-divide.ben tools/native-helper.ben tools/native-helper-body.ben tools/profile-divergence.ben tools/work-profile-template.c tools/jit-executor-unit.ben \
 	tools/native-loop-strip.ben tools/native-loop-strip-plan.ben tools/native-loop-strip-array.ben \
 	tools/native-loop-strip-call.ben tools/native-loop-strip-call-emit.ben tools/native-loop-strip-nest.ben tools/native-loop-strip-bounds.ben tools/native-loop-strip-recv.ben \
-	tools/native-loop-strip-private.ben tools/native-loop-strip-private-emit.ben \
+	tools/native-loop-strip-private.ben tools/native-loop-strip-private-emit.ben tools/native-private-bounds.ben \
 	tools/native-format-fusion.ben tools/native-tvec-bounds.ben \
 	tools/native-loop-strip-typed.ben tools/native-loop-strip-index.ben tools/native-loop-strip-variants.ben \
 	tools/native-loop-strip-reuse.ben tools/native-loop-strip-array-reuse.ben tools/native-loop-strip-induction.ben \
@@ -2834,6 +2834,24 @@ test-cheatsheet: $(BENDER_TARGET)
 
 docs-legacy: build/doc.html
 
+.PHONY: test-spec-permutation-parity
+test-spec-permutation-parity: all
+	python3 test/spec-permutation-parity.py
+
+.PHONY: test-spec-modes bench-spec-tester bench-spec-lisp-panel
+test-spec-modes: all
+	python3 test/spec-modes.py
+
+bench-spec-tester: all
+	python3 bench/spec-tester/run.py
+
+bench-spec-lisp-panel: all
+	python3 bench/spec-lisp-panel/run.py
+
+.PHONY: bench-spec-lisp-loops
+bench-spec-lisp-loops: all
+	python3 bench/spec_lisp_loops.py
+
 test-bender-doc: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) test/suite-bender-doc.ben
 
@@ -2878,6 +2896,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 	cp lib/bender/clj/spec/regex.ben '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec/'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender/spec'
 	cp lib/bender/spec/tester.ben lib/bender/spec/fixture-rows.ben lib/bender/spec/vector-fixtures.ben '$(DESTDIR)$(BENDER_PATH)/bender/spec/'
+	cp lib/bender/spec/tree-fixtures.ben lib/bender/spec/structured.ben lib/bender/spec/shrinking.ben lib/bender/spec/stateful.ben lib/bender/spec/modes.ben '$(DESTDIR)$(BENDER_PATH)/bender/spec/'
 	cp lib/bender/ml.ben lib/bender/ui.ben lib/bender/reader.ben '$(DESTDIR)$(BENDER_PATH)/bender/'
 	cp lib/bender/math/linalg.ben '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
 	mkdir -p '$(DESTDIR)$(LIBDIR)'
@@ -2937,6 +2956,7 @@ uninstall:
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec/regex.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/spec/tester.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/spec/fixture-rows.ben' '$(DESTDIR)$(BENDER_PATH)/bender/spec/vector-fixtures.ben'
+	-rm -f $(foreach name,tree-fixtures structured shrinking stateful modes,'$(DESTDIR)$(BENDER_PATH)/bender/spec/$(name).ben')
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/spec'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/ml.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ui.ben' '$(DESTDIR)$(BENDER_PATH)/bender/reader.ben'

@@ -1,0 +1,20 @@
+# AI-authored parity fixture. Produce once in the VM; replay unchanged in all modes.
+(import bender.clj.spec :as s)
+(import bender.spec.tester :as t)
+
+(defn digits [a b c] (+ (* a 100) (* b 10) c))
+(def args-spec (s/tuple int? int? int?))
+(defn main [& argv]
+  # Source execution includes the script name, AOT passes only user arguments.
+  (def path (last argv))
+  (def action (in argv (- (length argv) 2)))
+  (if (= "save" action)
+    (with [f (file/open path :wb) file/close]
+      (file/write f (t/export-fixtures (t/permutations args-spec [1 2 3] :contract-id :digits/v1))))
+    (do
+      (def cases (t/import-fixtures (with [f (file/open path :rb) file/close] (file/read f :all))))
+      (def report
+        (t/replay digits args-spec cases :contract-id :digits/v1 :ret int?
+          :reference (fn [a b c] (scan-number (string a b c)))))
+      (assert (and (report :pass?) (= 6 (report :tested))))
+      (each row (cases :rows) (print (apply digits row))))))

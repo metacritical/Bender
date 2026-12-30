@@ -1,0 +1,12 @@
+# AI-authored example and negative control. Set SPEC_MODE_FAULT only in tests.
+(import ../../lib/bender/clj/spec :as s)
+(import ../../lib/bender/spec/tester :as t)
+(import ../../lib/bender/spec/modes :as modes)
+(defn difference [x y]
+  (if (and (os/getenv "SPEC_MODE_FAULT") (pos? x)
+           (or (string/has-suffix? "wpo" (first (dyn :args)))
+               (string/has-suffix? "wpo.exe" (first (dyn :args)))))
+    (+ x y 1) (- x y)))
+(s/fdef difference :args (s/tuple (t/integers -5 5) (t/integers -5 5))
+        :ret int? :requires (fn [[x y]] (not= x y)))
+(defn main [& argv] (modes/run difference :difference/v1 argv :reference -))
