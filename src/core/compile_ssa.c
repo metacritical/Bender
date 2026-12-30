@@ -34,7 +34,7 @@ BENDERC_PRIVATE void benderc_ssa_deinit(BenderCompiler *c) {
         bender_v_free(c->ssa_functions[i].blocks);
         bender_v_free(c->ssa_functions[i].locals);
         bender_v_free(c->ssa_functions[i].loops);
-        bender_v_free(c->ssa_functions[i].call_operands);
+        bender_v_free(c->ssa_functions[i].operand_lists);
     }
     bender_v_free(c->ssa_functions);
     bender_v_free(c->ssa_defs);
@@ -245,7 +245,7 @@ BENDERC_PRIVATE void benderc_ssa_check_slot(BenderCompiler *c, BenderSlot slot) 
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal) return;
     const SsaValue *value = fn->values + slot.ssa_value - 1;
-    /* Call and pair operands retain raw registers until every operand has
+    /* Call and constructor operands retain raw registers until every operand has
      * compiled. A later operand can change a mutable register, unlike an
      * eager SSA read. Refuse ambiguous cases instead of changing evaluation. */
     if (value->op != SSA_READ && value->op != SSA_MOVE) {
@@ -268,6 +268,34 @@ BENDERC_PRIVATE int32_t benderc_ssa_pair(BenderCompiler *c, const BenderSlot *ar
     return benderc_ssa_emit(c, (SsaValue){
         .op = SSA_PAIR, .type = SSA_TUPLE, .operands.args = {args[0].ssa_value, args[1].ssa_value}
     });
+}
+
+/* MKARR copies the final pushed values. Keep their exact order and identity
+ * only when each deferred read still names the version the VM will push.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+BENDERC_PRIVATE int32_t benderc_ssa_array(BenderCompiler *c, const BenderSlot *args) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal) return 0;
+    int32_t count = bender_v_count(args);
+    if (count > SSA_MAX_ARRAY_ELEMENTS) {
+        benderc_ssa_refuse(c, "array-operand-budget");
+        return 0;
+    }
+    for (int32_t i = 0; i < count; i++) {
+        if (!args[i].ssa_value || (args[i].flags & BENDER_SLOT_SPLICED)) {
+            benderc_ssa_refuse(c, "constructor");
+            return 0;
+        }
+        benderc_ssa_check_slot(c, args[i]);
+    }
+    int32_t handle = benderc_ssa_emit(c, (SsaValue){
+        .op = SSA_MAKE_ARRAY, .type = SSA_ARRAY,
+        .operands.list = {bender_v_count(fn->operand_lists), count}
+    });
+    if (handle) {
+        for (int32_t i = 0; i < count; i++) bender_v_push(fn->operand_lists, args[i].ssa_value);
+    }
+    return handle;
 }
 
 static int ssa_prove_pair_origins(const BenderSsaFunction *fn, int32_t root) {
@@ -418,11 +446,11 @@ static int32_t ssa_record_call(BenderCompiler *c, BenderSlot callee, const Bende
     }
     int32_t handle = benderc_ssa_emit(c, (SsaValue){
         .op = SSA_CALL, .type = SSA_ANY,
-        .operands.call = {bender_v_count(fn->call_operands), count + 1}
+        .operands.list = {bender_v_count(fn->operand_lists), count + 1}
     });
     if (handle) {
-        bender_v_push(fn->call_operands, callee.ssa_value);
-        for (int32_t i = 0; i < count; i++) bender_v_push(fn->call_operands, args[i].ssa_value);
+        bender_v_push(fn->operand_lists, callee.ssa_value);
+        for (int32_t i = 0; i < count; i++) bender_v_push(fn->operand_lists, args[i].ssa_value);
     }
     return handle;
 }
@@ -538,12 +566,12 @@ static Bender ssa_block_record(const SsaBlock *block, int32_t id) {
 static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, int32_t id) {
     const SsaValue *value = fn->values + id;
     static const char *const types[] = {
-        "any", "bottom", "number", "boolean", "nil", "string", "keyword", "function", "tuple", "symbol"
+        "any", "bottom", "number", "boolean", "nil", "string", "keyword", "function", "tuple", "symbol", "array"
     };
     static const char *const ops[] = {
         "param", "const", "capture", "add", "sub", "mul", "div", "band", "bor", "bxor",
         "lt", "eq", "gt", "lte", "gte", "neq",
-        "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get", "move"
+        "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get", "move", "array"
     };
     int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET;
     int fields = 8 + (value->op == SSA_PHI) + has_index + (value->op == SSA_CLOSURE) +
@@ -554,9 +582,10 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
     ssa_put_integer(record, "block", value->block);
     ssa_put(record, "op", bender_ckeywordv(ops[value->op]));
     ssa_put(record, "type", bender_ckeywordv(types[value->type]));
-    if (value->op == SSA_CALL) {
-        ssa_put(record, "args", ssa_indices(fn->call_operands + value->operands.call.start,
-                                           value->operands.call.count, -1));
+    if (value->op == SSA_CALL || value->op == SSA_MAKE_ARRAY) {
+        int32_t count = value->operands.list.count;
+        const int32_t *args = count ? fn->operand_lists + value->operands.list.start : NULL;
+        ssa_put(record, "args", ssa_indices(args, count, -1));
     } else {
         const int32_t *args = value->operands.args;
         ssa_put(record, "args", ssa_indices(args, !!args[0] + !!args[1], -1));

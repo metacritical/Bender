@@ -229,13 +229,16 @@
         (put (state :children) key child)
         (expose-lexical! state path)))
     (= op :call) (connect-call! state targets path key definitions args)
-    (= op :pair)
+    (if (= op :pair) true (= op :array))
     (do
       (effect! state path :allocate)
       (alias! state key key)
+      # MKARR copies boxed values without hashing or dispatch. Its pending
+      # pushes can throw on stack overflow. AI-authored by OpenAI GPT-6.2 Sol Fast.
+      (when (if (= op :array) (not (empty? args))) (effect! state path :throw))
       (each arg args
         (append! (state :contains) key [path arg])
-        (unless (semantic/hash-safe-type? (field (definitions arg) :type))
+        (unless (if (= op :array) true (semantic/hash-safe-type? (field (definitions arg) :type)))
           (opaque! state path))))
     (= op :pair-get)
     (do
@@ -267,7 +270,7 @@
     (do
       (alias! state key key)
       # Constants with backing objects may have been shared before entry.
-      (when (index-of (type (field value :literal)) [:function :tuple :string])
+      (when (index-of (type (field value :literal)) [:function :tuple :string :array])
         (visible! state key)))
     (control op) nil
     (error :unsupported-op)))
@@ -384,6 +387,8 @@
   means there can also be untracked inputs or results. :local means no
   modeled visibility through aliases; a local captured value can still
   require materialization. Opaque effects can expose whole active frames.
+  Array origins are allocation sites. Their inputs are contained values
+  for visibility propagation, with no guarantee about later heap reads.
   The root, closures exposed outside known calls, and functions without a
   known caller or tracked constructor have external entries and returns.
 

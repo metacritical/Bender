@@ -7,9 +7,9 @@
 (def- max-cost-factor 1048576)
 (def- max-natural 9007199254740991)
 (def- forwards {:move true :bind true :read true})
-(def- scalar-kinds
+(def- proof-kinds
   {:any true :bottom true :number true :boolean true :nil true :string true
-   :keyword true :function true :tuple true :mixed true})
+   :keyword true :function true :tuple true :array true :mixed true})
 (def- option-keys {:box-cost true :unbox-cost true :weights true :epoch true :work-limit true})
 
 (defn- need [condition reason] (unless condition (error reason)))
@@ -68,7 +68,7 @@
   (need (checked :ok) (checked :reason))
   (def rows (field graph :values))
   (need (and (indexed? kinds) (= (length rows) (length kinds))
-             (all |(or (nil? $) (scalar-kinds $)) kinds)) :representation-proofs)
+             (all |(or (nil? $) (proof-kinds $)) kinds)) :representation-proofs)
   {:version :early-representation-v1
    :path (tuple #@(field graph :path))
    :successors (tuple #@(map |(tuple #@(field $ :succ)) (field graph :blocks)))

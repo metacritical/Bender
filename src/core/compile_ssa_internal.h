@@ -6,12 +6,13 @@ enum {
     SSA_MAX_FUNCTIONS = 1024,
     SSA_MAX_FUNCTION_VALUES = 1024,
     SSA_MAX_COMPILE_VALUES = 32768,
-    SSA_MAX_CALL_ARGUMENTS = 64
+    SSA_MAX_CALL_ARGUMENTS = 64,
+    SSA_MAX_ARRAY_ELEMENTS = 64
 };
 
 typedef enum {
     SSA_ANY, SSA_BOTTOM, SSA_NUMBER, SSA_BOOLEAN, SSA_NIL,
-    SSA_STRING, SSA_KEYWORD, SSA_FUNCTION, SSA_TUPLE, SSA_SYMBOL
+    SSA_STRING, SSA_KEYWORD, SSA_FUNCTION, SSA_TUPLE, SSA_SYMBOL, SSA_ARRAY
 } SsaType;
 
 typedef enum {
@@ -19,7 +20,7 @@ typedef enum {
     SSA_DIV, SSA_BAND, SSA_BOR, SSA_BXOR,
     SSA_LT, SSA_EQ, SSA_GT, SSA_LTE, SSA_GTE, SSA_NEQ, /* Boolean comparison range. */
     SSA_PHI, SSA_BRANCH, SSA_JUMP, SSA_RETURN, SSA_BIND, SSA_READ,
-    SSA_CLOSURE, SSA_CALL, SSA_PAIR, SSA_PAIR_GET, SSA_MOVE
+    SSA_CLOSURE, SSA_CALL, SSA_PAIR, SSA_PAIR_GET, SSA_MOVE, SSA_MAKE_ARRAY
 } SsaOp;
 
 typedef struct {
@@ -36,7 +37,7 @@ typedef struct {
         struct {
             int32_t start;
             int32_t count;
-        } call;
+        } list;
     } operands;
     int32_t preds[2];
     int32_t binding;
@@ -63,8 +64,8 @@ struct BenderSsaFunction {
     SsaBlock *blocks;
     SsaLocal *locals; /* Live mutable bindings, ordered by declaration ID. */
     SsaLoop *loops; /* In header creation order. */
-    /* One-based value handles; call operands are stored in contiguous slices. */
-    int32_t *call_operands;
+    /* One-based value handles for calls and arrays in contiguous slices. */
+    int32_t *operand_lists;
     const char *refusal;
     BenderTuple path;
     int32_t current_block;
