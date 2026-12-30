@@ -1,4 +1,4 @@
-# AI-authored linked regression. A refused top-level graph contains multiple
+# AI-authored linked regression. A mutable array literal accompanies multiple
 # independently admissible loops, a late numeric refusal and an effectful loop.
 (defn accumulate [n start]
   (var i 0)

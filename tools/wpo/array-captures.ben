@@ -40,7 +40,11 @@ static int nx_ls_capture(BenderFiber *f, BenderFunction *fn,
     if (env->as.fiber != f || env->offset < BENDER_FRAME_SIZE ||
         env->offset > f->frame || env->length > f->stackstart - env->offset) return 0;
     int32_t pos = f->frame;
+    /* Cap work before the next poll even under deep recursion.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    unsigned remaining = 32;
     while (pos > env->offset) {
+      if (!remaining--) return 0;
       BenderStackFrame *frame = (BenderStackFrame *)(f->data + pos - BENDER_FRAME_SIZE);
       if (frame->prevframe >= pos) return 0;
       pos = frame->prevframe;

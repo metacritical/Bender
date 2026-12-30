@@ -30,6 +30,7 @@ from wpo_sites import GAME, extended_cases, game_case
 
 
 CONTROL = ROOT / "test/fixtures/wpo-aot-machine.ben"
+REFUSAL = ROOT / "test/fixtures/wpo-semantic-refusal.ben"
 PROBE = ROOT / "bench/wpo-semantic-coverage.ben"
 CALLGRAPH = ROOT / "tools/callgraph.ben"
 SETTINGS = {
@@ -110,16 +111,21 @@ def census(cli, directory, source, env, analysis_only):
     return report
 
 
-def check_control(report, analysis_only):
+def check_control(report, analysis_only, refused=False):
     entry = report["entry"]
     captures = entry["capture"]
     analysis = entry["analysis"]
     indexed = analysis["indexed-origins"]
-    if (not captures.get("compiler-refused") or not entry["verified-ssa-rows"]
+    # Array constructors now have their own verified rows. Keep a separate
+    # refusal with a verified child. AI-authored by OpenAI GPT-6.3 Astra.
+    if (bool(captures.get("compiler-refused")) != refused or not entry["verified-ssa-rows"]
+            or captures.get("verifier-refused") or captures.get("missing")
+            or (not refused and not analysis["semantic"].get("fact-types", {}).get("array"))
+            or (refused and entry["compiler-refusals"] != {"constructor": 1})
             or analysis["semantic"]["status"] != "ok" or indexed["status"] != "ok"
             or not indexed["parameter-backed-by-op"].get("put")
             or not analysis["semantic"]["bodies-with-unknown-effects"]):
-        raise ValueError("control did not show both refused and verified SSA with opaque indexed calls")
+        raise ValueError(f"unexpected SSA control result (refused={refused}): {captures}")
     if not analysis_only and not report["machine-emission"]["frames"]:
         raise ValueError("control did not emit a machine frame")
 
@@ -148,8 +154,10 @@ def panel(cli, directory, env, analysis_only):
     version = run_logged(cli, ["-v"], env, directory / "bender-version.log").strip()
     control = census(cli, directory / "control", CONTROL, env, analysis_only)
     check_control(control, analysis_only)
+    refusal = census(cli, directory / "refusal", REFUSAL, env, True)
+    check_control(refusal, True, refused=True)
     report = {"schema": 1, "bender-version": version, "bender-sha256": digest(cli.read_bytes()),
-              "settings": SETTINGS, "control": control, "applications": {}}
+              "settings": SETTINGS, "control": control, "refusal": refusal, "applications": {}}
     cases = [*(game_case(name) for name in GAME.t.CASES), *extended_cases()]
     if len(cases) != 14 or len({case.name for case in cases}) != len(cases):
         raise ValueError("expected nine Game and five extended cases")

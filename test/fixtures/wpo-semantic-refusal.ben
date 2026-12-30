@@ -1,0 +1,5 @@
+# A table constructor still refuses the parent; its independently verified
+# child retains the indexed side effect. AI-authored by OpenAI GPT-6.3 Astra.
+(defn store [a x] (put a 0 x) a)
+(def data @{:cell @[0]})
+(store (data :cell) 1)
