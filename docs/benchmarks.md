@@ -1203,6 +1203,38 @@ Neither run changes the standard WPO panel.
 [Repeat 64 timings](../bench/results/wpo-array-i32-66d1cb817.csv) ·
 [Controls and verification commands](internals/wpo-build-profiles.md#wpo-controls-for-compiler-engineers)
 
+## Shared array storage
+
+**`5df0eb39c` · macOS ARM64 · whole-process medians in milliseconds.**
+The AI-run comparison kept the canonical Fannkuch source and inputs.
+The two experimental builds use semantic SSA to identify array arguments,
+then check them against the original bytecode. Each access checks its own
+bounds. The older array-length switches were off. The caller still uses
+boxed values, and the helper can refuse the entire call before committing
+any writes.
+
+| Size | WPO | Shared binary64 | Shared int32 | C | int32 wins vs. WPO | int32 wins vs. binary64 |
+|---|---:|---:|---:|---:|---:|---:|
+| 7 | 11.003 | 10.405 | 11.517 | 4.165 | 4/8 | 2/8 |
+| 10 | 646.091 | 777.600 | 567.837 | 175.170 | 7/8 | 8/8 |
+
+At size 10, signed storage saved 78.254 ms (12.11%) against ordinary
+WPO. Binary64 lost all eight pairs and took 20.35% longer. The smaller
+input reversed the ordering. All first-block size-7 launches took
+425–524 ms, including C. The medians retain those observations.
+Separate probes recorded 5,040 and 3,628,791 write commits for each
+experimental build and zero for ordinary WPO. The signed counts matched
+the write counts only in the signed build.
+
+At `dedab4928`, 13 of 14 applications produced byte-identical executor C
+across all three Bender settings. Only Fannkuch emitted a shared writer.
+The linked control checked a forwarded store, a late refusal and
+read-only execution through 128 backedges. Both variants remain off
+by default. These experiments leave the standard WPO panel unchanged.
+
+[All 64 timings](../bench/results/wpo-shared-array-5df0eb39c.csv) ·
+[Proof limits and verification commands](internals/wpo-stage1-coverage.md#from-semantic-array-receivers-to-storage)
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**

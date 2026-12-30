@@ -4,6 +4,31 @@ This AI-authored update follows the user's request to carry useful types
 from executable specifications to guarded native execution. Stage 1
 remains the recommended compiler. Stage 2 stays experimental.
 
+## Shared receiver and private-call checks
+
+The AI-authored array planner follows parameter identities through
+copies, joins and direct lexical calls. Its first linked consumer checks
+one body against slot SSA. An observed receiver type or a Spec nomination
+alone cannot authorize an indexed load or store. The caller checks the
+descriptor and argument kinds; the helper checks indices, bounds,
+numeric values and poll room before publishing changes. The linked
+tests at `dedab4928` cover both kinds of indexed calls, a loop-carried
+store destination and VM replay after an attempted resize.
+
+The [application census](wpo-stage1-coverage.md#application-capture-and-execution)
+and [shared writer timings](../benchmarks.md#shared-array-storage)
+are separate experiments. Only Fannkuch emitted this writer. Its signed
+variant improved size 10; the separate scalar private-call test regressed
+with signed storage. Neither experiment changes the default.
+
+The local archive `Benchmark-results/bender-shared-array-5df0eb39c.zip`
+contains the timed revision's capture, runtime, disassembly and semantic
+census, plus the follow-up linked checks and emission census at `dedab4928`.
+The initial revision's test logs include the two test-harness failures
+corrected at `dedab4928`. All 607 files were verified and the extracted
+capture reproduced the 64-row CSV byte for byte. SHA-256:
+`e6695e339e41cdaeb9325a75b4fb066a414d7c7aec8e8e67e5ce8fb72796a86c`.
+
 ## Length of a local pair
 
 The AI-authored semantic SSA analysis checks the boot `length`

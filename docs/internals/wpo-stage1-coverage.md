@@ -128,8 +128,34 @@ for eligible writers. The caller stays boxed. General multi-function
 array lowering, resizing and visibility across arbitrary calls remain
 open.
 
-The [two timing runs](../benchmarks.md#checked-integer-array-writes)
-show the benefit within that boundary. A stronger demonstration would
+### Application capture and execution
+
+The AI-run census at `5df0eb39c` examined nine Game and five extended
+entry units. The compiler verified 17 bodies with 1,114 SSA rows and
+refused 71 bodies, including 28 at `constant-kind`, 14 at `parameters`
+and 11 at `call`. All verified bodies retained unknown effects. The
+unconditional batch plan assigned boxed storage to all 1,114 rows.
+The separate machine-frame experiment emitted three control frames
+and zero application frames. In Fannkuch it reported `unsupported-opcode`
+for `count-flips` and `environments` for `fannkuch-core`.
+
+The [shared array experiment](../benchmarks.md#shared-array-storage)
+reached one guarded call through a boxed executor. At `dedab4928`
+the linked test matched VM results for 11 cases in each of four modes.
+The direct reader charged one entry poll plus three polls per iteration.
+It refused 129 iterations and insufficient quantum. A refusal after
+inexact arithmetic restored the call frame and FP flags before VM replay.
+
+In separate AI-run private-call tests at `dedab4928`, each of 12 rounds
+ran 800,000 calls per mode. Boolean storage reduced median CPU time
+from 8.0815 to 7.030 ms (12 wins). Checked signed arithmetic increased
+it from 8.0505 to 9.000 ms (one win). These are different call bodies.
+Use `make NATIVE_EXECUTORS=1 test-wpo-machine-predicates ARGS="200000 12"`
+and `make NATIVE_EXECUTORS=1 test-wpo-machine-i32 ARGS="200000 12"`
+after the clean build below. Neither test measures application startup.
+
+The [two earlier array timing runs](../benchmarks.md#checked-integer-array-writes)
+show the benefit within the writer. A stronger demonstration would
 carry the same storage choice from a caller through a loop, a branch
 join and a second function, with conversions only where required.
 Check the emitted arguments and returns, count executed calls, then

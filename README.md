@@ -144,6 +144,11 @@ In a separate [checked integer comparison](docs/benchmarks.md#checked-integer-ar
 Fannkuch 10 fell from 621.830 to 535.759 ms. A clean repeat fell from
 601.442 to 517.381 ms (8/8 wins), versus 161.793 ms for C. The two
 runs disagreed on the smaller size-7 input.
+In a separate [shared array storage test](docs/benchmarks.md#shared-array-storage),
+the compiler checked semantic receiver information against bytecode.
+Fannkuch 10 took 646.091 ms with WPO, 777.600 ms with binary64 and
+567.837 ms with checked integers. Only Fannkuch used the new helper
+among 14 applications. Both storage options remain experimental.
 On a smaller input (Fannkuch 9), the opt-in ARM64
 [array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
 cut VM time from 410.06 to 383.34 ms. Profile seeding took 382.71 ms.
