@@ -176,6 +176,7 @@ WPO_TOOLS+=tools/wpo/physical-scan.ben
 WPO_TOOLS+=tools/wpo/early-machine.ben tools/wpo/early-machine-contract.ben tools/wpo/early-machine-live.ben
 WPO_TOOLS+=tools/wpo/physical-cfg.ben
 WPO_TOOLS+=tools/wpo/early-machine-region.ben tools/wpo/early-call-representation.ben
+WPO_TOOLS+=tools/wpo/early-private-abi.ben
 WPO_TOOLS+=tools/wpo/early-call-tokens.ben
 WPO_TOOLS+=tools/wpo/early-machine-branches.ben tools/wpo/early-branch-text.ben
 WPO_TOOLS+=tools/wpo/early-machine-chain.ben
@@ -459,6 +460,8 @@ test-wpo-machine-c: $(NATIVE_TEST_RUNTIME) test-wpo-chain-vm test-wpo-join-live 
 
 .PHONY: test-wpo-global-call
 test-wpo-global-call: $(NATIVE_TEST_RUNTIME)
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-private-abi.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-call-abi-parity.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-call-representation.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-call-storage-length.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-text-child.ben

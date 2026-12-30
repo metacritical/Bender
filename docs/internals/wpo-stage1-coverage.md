@@ -49,6 +49,22 @@ callee agree on a different format for particular arguments or results.
 | Escape analysis and scalar replacement | Lifetime proofs can replace local pairs and selected small arrays with individual fields. | The [joined-pair control](../benchmarks.md#length-after-a-branch) recorded 600,000 private-stack hits. Shared objects with observable identity or unknown writes still require materialization. |
 | Machine code and recovery | ARM64 and SysV x86-64 use linear scan for supported scalar regions. Portable C can publish a complete frame at selected loop exits. | A physical managed call also needs a description of every live GC reference and an exact place to resume after each committed effect. Scalar loop recovery alone cannot supply that. |
 
+### Shared private calling convention
+
+The AI-authored `early-private-abi/project` pass takes one fresh storage
+selection and maps it to the machine arguments and result of each
+reachable function. Closed recursive groups and guarded lexical calls
+now use the same rules for parameter positions, the boxed callee,
+numeric operations and unboxing at specific operands or normal returns.
+An unresolved call gets no private calling convention. Guarded owners
+still check closure identity and account for constructor effects.
+
+`make NATIVE_EXECUTORS=1 test-wpo-global-call` checks these decisions
+against actual machine CFG operands, including a mutually recursive
+group and two calls to a child with different result conversions.
+This consolidates existing boxed and binary64 lowering. It does not
+give the batch solver the slot planner's integer or array choices.
+
 ### Why a faster loop can still have a boxed caller
 
 In Fannkuch, `fannkuch-core` calls `count-flips` with two arrays.

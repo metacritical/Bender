@@ -134,6 +134,7 @@ case "$(uname -s):$(uname -m)" in
         # Both passes load modules lazily. Use only the staged library and
         # compare the public opt-out against the same typed input.
         test -s "$tools/wpo/early-call-representation.ben"
+        test -s "$tools/wpo/early-private-abi.ben"
         test -s "$tools/wpo/early-call-tokens.ben"
         test -s "$tools/wpo/early-machine-chain.ben"
         test -s "$tools/wpo/early-machine-predicates.ben"
