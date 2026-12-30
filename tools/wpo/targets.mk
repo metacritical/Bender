@@ -431,6 +431,7 @@ test-wpo-machine-i32: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-indexed-origins.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-global-i32.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-storage-switches.ben
 	BENDER_WPO_GLOBAL_PREDICATES=1 BENDER_WPO_GLOBAL_I32=1 BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-profile-weights.ben
 	@set -e; dir=$$(mktemp -d "$(CURDIR)/build/machine-i32.XXXXXXXX"); \
 	  trap 'rm -rf "$$dir"' EXIT; \
@@ -440,6 +441,7 @@ test-wpo-machine-i32: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	    test/c/wpo-machine-i32.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o "$$dir/compare"; \
 	  BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_NATIVE_EXECUTORS=0 "$$dir/compare" $(ARGS)
 	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-live.py --i32
+	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-forward.py --i32
 
 .PHONY: test-wpo-text-length-live
 test-wpo-text-length-live: $(NATIVE_TEST_RUNTIME)
@@ -769,6 +771,10 @@ test-wpo-unboxed-parity: $(NATIVE_TEST_RUNTIME)
 .PHONY: test-wpo-length-coverage
 test-wpo-length-coverage: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_length_coverage.py $(ARGS)
+
+.PHONY: test-wpo-semantic-coverage
+test-wpo-semantic-coverage: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/wpo_semantic_coverage.py $(ARGS)
 
 .PHONY: test-wpo-unboxed-length test-wpo-array-length-report bench-wpo-array-length
 test-wpo-array-length-report:

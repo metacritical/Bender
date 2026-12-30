@@ -69,7 +69,7 @@ def check_i32(work, run, build, profile_sites):
             probe = work / "i32-child-probe"
             libs = shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -lpthread -ldl"))
             run(os.environ.get("CC", "clang"), "-std=c99", "-O3", "-fno-trapping-math",
-                "-ffp-contract=off", "-Werror=incompatible-function-pointer-types", "-UNDEBUG",
+                "-ffp-contract=off", "-Werror=incompatible-pointer-types", "-UNDEBUG",
                 "-I", BUILD, "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
                 "-iquote", ROOT / "src/core", "-I", generated,
                 f"-DTEST_I32_CHILD={child_symbol}", ROOT / "test/c/test-wpo-aot-forward-i32.c",

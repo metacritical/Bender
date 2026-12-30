@@ -19,7 +19,9 @@
 
 /* Disable the independent loop strips so the oracle executes boxed labels.
    The portable body can inject at any poll; physical polls execute inline. */
+#if TEST_I32
 #define BENDER_NATIVE_SCALAR_STRIPS 0
+#endif
 #define BENDER_NATIVE_LOOP_STRIPS 0
 static int machine_polls, boxed_polls, interrupt_at;
 
