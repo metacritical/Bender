@@ -141,6 +141,35 @@ the corresponding 64-row CSV byte for byte from the extracted `measure/`:
 | `bender-i32-exact-bcc0557f0.zip` | 360 | `1c4a825f5f080e41488418ad9930642507bfd25ad094c7c4f55b8c704065f5e8` |
 | `bender-i32-exact-5bce92023.zip` | 518 | `2c0112f04b9645ce4b9ade6b11c248d6144af783b996cff13d9955539e058cbf` |
 
+### Admission of nonallocating signed writers
+
+The AI-authored `BENDER_WPO_I32_ENTRY=1` path checks visibility, physical
+and VM stack room, runtime barrier policy, live descriptor identity and
+collection pressure in the linked runtime. On cold attachment it also
+reserves space for the registry's candidate pointers. The caller still
+checks FP controls and the writer reserves all polls before publishing.
+`BENDER_WPO_I32_EXACT` remains independent. The direct tests cover both
+switches, a warmed descriptor invalidated by a bytecode edit, a one-byte
+stack shortfall and the last byte before the major GC threshold.
+
+Use the [full-write prerequisites](#full-initialization-of-a-signed-array)
+for the [paired comparison](../benchmarks.md#entry-checks-for-nonallocating-signed-writers):
+
+```sh
+make clean
+make NATIVE_EXECUTORS=1 all
+build/bender -v
+make NATIVE_EXECUTORS=1 bench-wpo-array-write ARGS="--i32-entry --out ../entry-run"
+python3 -B bench/wpo_array_write.py --i32-entry --verify ../entry-run --csv ../entry.csv
+```
+
+The 510 files in `Benchmark-results/bender-i32-entry-fda3dbe4e.zip`
+were checked byte for byte. The extracted `measure/` reproduced the
+published CSV. SHA-256: `0c5ea5529bf69b324d68adc761e8f4490adeeb6c58d6cbed0fd406dff2985860`.
+The repeat passed the same checks for all 698 files and the regenerated
+CSV in `Benchmark-results/bender-i32-entry-a29dcf921.zip`, SHA-256
+`87d14404a78d1d591ee7cb02d5d064a7139ca233e8c45b481eeec5b0b951c06a`.
+
 The second archive retains the failed storage assertion at that revision.
 The AI-authored fix `efd9ad5fd` checks the changed SSA operand explicitly.
 

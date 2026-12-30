@@ -850,6 +850,11 @@ test-wpo-length-write: test-wpo-array-barrier
 bench-wpo-array-write: test-wpo-length-write test-wpo-array-write-report
 	$(PYTHON) -B bench/wpo_array_write.py $(ARGS)
 
+.PHONY: bench-wpo-writer-controls
+bench-wpo-writer-controls: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires host native executors' >&2; exit 1; }
+	CC='$(HOSTCC)' $(PYTHON) -B bench/wpo_writer_controls.py $(ARGS)
+
 .PHONY: test-wpo-array-math-report bench-wpo-array-math
 test-wpo-array-math-report:
 	$(PYTHON) -B bench/test_wpo_array_math.py

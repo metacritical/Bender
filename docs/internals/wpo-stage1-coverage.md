@@ -106,6 +106,21 @@ contains 348 byte-checked files including these two censuses and the
 [string-key work probe](../benchmarks.md#k-nucleotide-allocation-and-table-work).
 SHA-256: `d807ca30eca88423b4e20025b68c10eda28a39e5d9bb1658d2429b9b35fa8b0f`.
 
+Runtime tuple capture at `fda3dbe4e` admitted regex-redux `main`,
+bringing coverage to 64 bodies, 4,878 rows and 541 calls. At `a29dcf921`
+the all-edge numeric solver proved that two of the 53 known lexical
+calls return numbers when they complete normally. Both are in Fannkuch:
+`count-flips` and `fannkuch-core`. Their effects and boxed calling
+conventions were unchanged. The 488 generic calls had no numeric proof.
+The optional loop plan selected 309 rows and 50 of 300 arithmetic sites,
+up from 299 and 48. The two new selections were the multiply and add at
+SSA IDs 92 and 93 in `fannkuch-core`. The solver proved 99 arithmetic
+sites overall. Emission stayed at 45 guarded spans and zero complete
+application machine frames. The [entry timings](../benchmarks.md#entry-checks-for-nonallocating-signed-writers)
+isolate the runtime admission change; they do not measure a speedup from
+this analysis. Both archives listed in the [progress record](wpo-spec-progress.md#admission-of-nonallocating-signed-writers)
+include the corresponding baseline and optional censuses.
+
 ### Shared private calling convention
 
 The AI-authored `early-private-abi/project` pass takes one fresh storage

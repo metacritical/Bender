@@ -332,6 +332,8 @@
        ["wpo-i32-bounds-f9dd217f1.csv" "bench/results/wpo-i32-bounds-f9dd217f1.csv"]
        ["wpo-i32-exact-bcc0557f0.csv" "bench/results/wpo-i32-exact-bcc0557f0.csv"]
        ["wpo-i32-exact-5bce92023.csv" "bench/results/wpo-i32-exact-5bce92023.csv"]
+       ["wpo-i32-entry-fda3dbe4e.csv" "bench/results/wpo-i32-entry-fda3dbe4e.csv"]
+       ["wpo-i32-entry-a29dcf921.csv" "bench/results/wpo-i32-entry-a29dcf921.csv"]
        ["wpo-loop-numbers-05d795ddf.csv" "bench/results/wpo-loop-numbers-05d795ddf.csv"]
        ["wpo-loop-strips-2a0beccff.csv" "bench/results/wpo-loop-strips-2a0beccff.csv"]
        ["wpo-loop-length-ebf80055b.csv" "bench/results/wpo-loop-length-ebf80055b.csv"]
@@ -430,6 +432,8 @@
               "href=\"wpo-i32-bounds-f9dd217f1.csv\"" "432.198" "435.453"
               "href=\"wpo-i32-exact-bcc0557f0.csv\"" "435.529" "426.473"
               "href=\"wpo-i32-exact-5bce92023.csv\"" "431.413" "426.682"
+              "href=\"wpo-i32-entry-fda3dbe4e.csv\"" "420.198" "389.469"
+              "href=\"wpo-i32-entry-a29dcf921.csv\"" "424.564" "387.064"
               "id=\"read-only-array-length-loops\"" "href=\"wpo-loop-length-ebf80055b.csv\"" "9.8025"
               "href=\"wpo-array-reuse-51eb08990.csv\"" "id=\"reusing-ordinary-array-reads\"" "760.716"
               "href=\"wpo-range-decode-6649c8d50.csv\"" "686.547" "591.896"

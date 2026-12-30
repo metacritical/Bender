@@ -78,8 +78,15 @@ reduced Fannkuch 10 from 435.529 to **426.473 ms** at `bcc0557f0`
 and from 431.413 to **426.682 ms** at `5bce92023`. It won 15/16 pairs
 against full write. The caller lost two direct calls. This is a small,
 repeatable gain on one workload; the repeat still took 2.43 times C
-time. Keep it opt-in. The next experiment should measure how often
-the caller repeats checks, conversions and publication.
+time. Keep it opt-in.
+
+The [nonallocating entry check](../benchmarks.md#entry-checks-for-nonallocating-signed-writers)
+reduced Fannkuch 10 from 420.198 to **389.469 ms** at `fda3dbe4e`
+and from 424.564 to **387.064 ms** at `a29dcf921` (16/16 wins).
+The repeat still takes 2.22 times C time and exceeds the 250 ms
+target by 137.064 ms. The smaller input won only 6/16 pairs. Test
+argument forwarding and independent array workloads before changing
+the default.
 
 ## Engineering priorities and decision rules
 

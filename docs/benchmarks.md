@@ -1442,6 +1442,41 @@ operand change and rejects reuse of the stale plan.
 [First 64 samples](../bench/results/wpo-i32-exact-bcc0557f0.csv) ·
 [Repeat 64 samples](../bench/results/wpo-i32-exact-5bce92023.csv)
 
+### Entry checks for nonallocating signed writers
+
+The AI-run macOS ARM64 comparison used eight rotating blocks of the
+unchanged Fannkuch program. **Exact** combines shared signed storage,
+full overwrite and the FP policy above. **Entry** adds only
+`BENDER_WPO_I32_ENTRY=1`. The caller checks that collection is idle
+without reserving space for two closures the writer never creates.
+Both signed builds keep the ordinary per-access bounds checks.
+
+| Revision | Size | WPO ms | Exact ms | Entry ms | C ms | Entry wins vs exact |
+|---|---:|---:|---:|---:|---:|---:|
+| `fda3dbe4e` | 7 | 11.242 | 11.972 | 11.663 | 4.913 | 4/8 |
+| `fda3dbe4e` | 10 | 636.537 | 420.198 | 389.469 | 174.361 | 8/8 |
+| `a29dcf921` | 7 | 10.458 | 9.859 | 9.908 | 3.754 | 2/8 |
+| `a29dcf921` | 10 | 629.199 | 424.564 | 387.064 | 174.500 | 8/8 |
+
+At size 10, entry saved **30.729 ms (7.31%)** against exact in the
+first run and **37.500 ms (8.83%)** in the repeat. Both
+signed builds beat ordinary WPO in all eight blocks. The linked ARM64
+caller stayed at 3,577 instructions and went from 157 to 155 direct
+calls. The writer stayed at 181 instructions and three direct calls.
+The separate admission routine contains 179 instructions, including
+cold attachment and refusal paths. Symbol sizes alone cannot establish
+how many instructions executed. Separate probes recorded 5,040 and
+3,628,791 signed commits per arm at sizes 7 and 10.
+
+One-minute load ranged from 4.35 to 4.74 in the first run and from
+9.26 to 10.42 in the repeat. The first run's initial size-7 launches
+took 432–573 ms across the four arms and remain in the samples.
+Excluding the first block reverses the size-7 medians: 11.273 ms for
+exact and 11.538 ms for entry. Keep this policy experimental.
+
+[First 64 samples](../bench/results/wpo-i32-entry-fda3dbe4e.csv) ·
+[Repeat 64 samples](../bench/results/wpo-i32-entry-a29dcf921.csv)
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**

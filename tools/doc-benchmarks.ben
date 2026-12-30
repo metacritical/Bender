@@ -76,6 +76,8 @@
    ["wpo-i32-bounds-f9dd217f1.csv" "bench/results/wpo-i32-bounds-f9dd217f1.csv"]
    ["wpo-i32-exact-bcc0557f0.csv" "bench/results/wpo-i32-exact-bcc0557f0.csv"]
    ["wpo-i32-exact-5bce92023.csv" "bench/results/wpo-i32-exact-5bce92023.csv"]
+   ["wpo-i32-entry-fda3dbe4e.csv" "bench/results/wpo-i32-entry-fda3dbe4e.csv"]
+   ["wpo-i32-entry-a29dcf921.csv" "bench/results/wpo-i32-entry-a29dcf921.csv"]
    ["wpo-loop-length-ebf80055b.csv" "bench/results/wpo-loop-length-ebf80055b.csv"]
    ["wpo-array-reuse-51eb08990.csv" "bench/results/wpo-array-reuse-51eb08990.csv"]
    ["wpo-range-decode-6649c8d50.csv" "bench/results/wpo-range-decode-6649c8d50.csv"]
