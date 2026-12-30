@@ -121,6 +121,31 @@ isolate the runtime admission change; they do not measure a speedup from
 this analysis. Both archives listed in the [progress record](wpo-spec-progress.md#admission-of-nonallocating-signed-writers)
 include the corresponding baseline and optional censuses.
 
+At `66f103330` the AI-run census verified 68 of 88 bodies (5,253 rows).
+The running closure became a boxed `:self` in `bottom-up-tree`,
+`item-check` and `serialize-into`. Its identity remains dynamic. All
+595 calls still had boxed interfaces: 540 generic and 55 known lexical
+targets. Of 307 arithmetic sites, 99 had numeric proofs. The ordinary
+cut selected zero raw arithmetic operations. The experimental loop
+cut selected 342 numeric rows including 54 arithmetic operations;
+emission found 45 local spans and zero complete application frames.
+
+The same census tested a separate guarded array variant per body.
+203 calls had conditional array decisions (135 invocations, 48 stores,
+nine lengths, seven `get` and four `in`). They overlap ordinary calls.
+Only `count-flips` passed the independent signed slot plan, with two
+array guards and nine operations. Of the remaining bodies, 36 lacked
+guards, 28 had unresolved calls, two needed unsupported literal pools
+and one needed an unsupported opcode. This census did not enable
+optional math or multiple writers. It measures eligibility only.
+
+`Benchmark-results/bender-key-lifetime-66f103330.zip` retains both
+censuses and the [allocation probe](../benchmarks.md#k-nucleotide-allocation-and-table-work).
+SHA-256: `b3beb00f36ee04791474e5554d0b9e68295360fabc4f8d296ccfb3a1b71d5b06`.
+The archive retains three failing suites. Unused self declarations
+shifted pair-count binding IDs, and two suites still expected fully
+supplied optional calls to refuse capture. This revision is diagnostic.
+
 ### Shared private calling convention
 
 The AI-authored `early-private-abi/project` pass takes one fresh storage

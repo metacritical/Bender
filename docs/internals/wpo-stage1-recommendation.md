@@ -125,8 +125,11 @@ python3 -B bench/wpo_writer_controls.py --verify "$CAPTURE/controls" --csv contr
 3. **Measure allocation and dispatch in the original programs.** The
    [K-nucleotide probe](../benchmarks.md#k-nucleotide-allocation-and-table-work)
    saved 13,717,516 table lookups. Both builds still requested 442 MB
-   across almost 14 million slices. Measure retention and preserve
-   observable collection timing before changing string lifetimes.
+   across almost 14 million slices. At `66f103330` collection reclaimed
+   95.85% of slices before teardown. No update replaced the original
+   key, but the caller can still observe the new string in a frame or
+   at a collection. First isolate numeric updates on existing keys
+   while preserving string allocation, checkpoints and both barriers.
    Keep the canonical K-nucleotide key type
    and built-in table. Report any alternative layout separately.
 4. **Apply the same proofs to all backends.** Keep type, representation

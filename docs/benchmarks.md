@@ -304,6 +304,26 @@ many objects survived or how much memory was live at once. GC times
 are single observations from instrumented processes. The elapsed
 comparison above used separate binaries at an earlier revision.
 
+At `66f103330` a second AI-authored probe tracked individual slice
+addresses through collection and reuse. Both builds had the same
+reclamation history at FASTA 400,000: 36 fiber minors, 20 other minors
+and 18 majors. Only 282,445 slices became stored keys. All 13,717,516
+updates supplied a distinct but equal query string, and **none replaced
+the stored key**.
+
+| Slice accounting | Objects | Requested bytes |
+|---|---:|---:|
+| Reclaimed before teardown | 13,418,540 | 416,997,454 |
+| Unreclaimed after the last major | 139,883 | 6,014,969 |
+| Unreclaimed before teardown | 581,424 | 25,001,232 |
+| High-water mark | 1,237,869 | 52,399,515 |
+
+Another 441,541 slices were created after the last major. The probe
+counts unreclaimed objects, including unreachable objects awaiting
+collection. The high-water mark covers slice requests alone. It excludes
+allocator rounding, other objects and the probe's own memory. This run
+does not measure elapsed performance.
+
 To reproduce, use macOS ARM64 with Clang and Python 3. The target
 instruments a separate copy of the generated runtime. It checks slice
 counts and payload bytes against the input, and reconciles the changes
