@@ -13,8 +13,10 @@
   root)
 
 (defn select
-  [paths functions targets boundaries numbers options spend]
+  [paths functions targets boundaries numbers options spend &opt local]
   (def {:entries entries :boxed-bindings boxed-bindings} boundaries)
+  (def local-values (get local :values {}))
+  (def local-ops (get local :ops {}))
   (def endpoints @{})
   (def parents @{})
   (def number-ops @{})
@@ -29,7 +31,10 @@
       (spend 1)
       (def {:id id :op op :args args} row)
       (def node [path id])
-      (unless opaque?
+      (if opaque?
+        (do
+          (when (local-values node) (put endpoints node :number))
+          (when (local-ops node) (put number-ops node true)))
         (cond
           (and guarded (guarded id)) (put endpoints node :number)
           (and (proof/forward? row) (not (boxed-bindings node)))
@@ -90,9 +95,13 @@
         (when-not (empty? args)
           (link [path id 0] (endpoint [path (args 0)]) (endpoint [path :result])
                 {:where :return :input (args 0)}))
-        (and (= :branch op) (numbers [path (args 0)])) nil
+        (and (= :branch op) (numbers [path (args 0)])
+             (not (local-values [path (args 0)]))) nil
         (do
-          (def to (if (number-ops node) :number :boxed))
+          # A selected opaque forward needs the same explicit transfer as
+          # arithmetic. Other consumers materialize the input at this use.
+          # AI-authored by OpenAI GPT-6.2 Sol Fast.
+          (def to (if (or (number-ops node) (local-values node)) :number :boxed))
           (def where (if (boxed-bindings node) :capture-binding :operand))
           (eachp [i input] args
             (link [path id i] (endpoint [path input]) to {:where where :input input}))))))
