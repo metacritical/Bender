@@ -728,6 +728,7 @@
                                     (get raw-selected id) (get private-plans id) (get s4-ids id) (get s1a-shape id)])))
               executors)))
   (def inline-decisions (if rank-inline (if profile-decisions @{})))
+  (def write-targets @{})
   (def unboxed-sites
     (if unboxed
       (((unboxed 'plan) :value)
@@ -740,7 +741,8 @@
             (get light-set light) light
             body (body :code-id)
             (get executor-keys id) id
-            (get s1a-shape id) id)))))
+            (get s1a-shape id) id))
+        write-targets)))
   # AI-authored: rank only the boxed call ladder's remaining sites. Its
   # selected inlines may replace boxed helper calls; keep the helper bodies
   # available to the strip resolver above.
@@ -838,6 +840,7 @@
                      :native-call-targets (vm-call-targets id ffi-alias-names)
                      :native-wpo-branches (get-in observations [id :likely])
                      :native-wpo-reads (get-in observations [id :reads])
+                    :native-wpo-write-target (write-targets id)
                     :native-wpo-unboxed (if unboxed
                       (((unboxed 'boxed) :value) (get unboxed-sites id)))
                     :native-wpo-direct (if wpo-direct

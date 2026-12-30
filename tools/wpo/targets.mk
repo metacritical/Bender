@@ -759,7 +759,11 @@ test-wpo-array-write-report:
 
 test-parallel-group: test-wpo-array-length-report test-wpo-array-write-report
 
-test-wpo-length-write: $(NATIVE_TEST_RUNTIME)
+.PHONY: test-wpo-array-barrier
+test-wpo-array-barrier: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY) build/c/bender.c
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-array-barrier.py
+
+test-wpo-length-write: test-wpo-array-barrier
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-slot-storage-write.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-length-write-emit.ben

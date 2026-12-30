@@ -7,8 +7,22 @@
 #include "native_activation_v2.h"
 #include "native_frame.h"
 #include "gc_internal.h"
+#include "gc_fast.h"
 #include "vm_gc_gate_impl.h"
 #endif
+
+/* AOT code and the linked runtime can have different barrier policies.
+ * Even an immediate overwrite is observable in a full-barrier runtime. */
+BENDER_API int bender_native_array_elision_ok(void) {
+#if defined(BENDER_NATIVE_EXECUTORS) && !BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE && \
+    !BENDER_GC_PRESSURE_ORACLE && !defined(BENDER_NATIVE_RETIRE_HOOK) && \
+    !defined(BENDER_NATIVE_COMMIT_PROBE)
+    return 1;
+#else
+    return 0;
+#endif
+}
+
 /* Debug funcframe can refresh/reallocate an otherwise sufficient VM stack. */
 #if defined(BENDER_NATIVE_EXECUTORS) && !BENDER_NURSERY_PAGES && \
         !BENDER_GC_PRESSURE_ORACLE && !defined(BENDER_NATIVE_V2_TEST) && !defined(BENDER_DEBUG)

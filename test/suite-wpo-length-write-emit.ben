@@ -44,7 +44,8 @@
                  "++ticks;" "if (!nx_ls_read(" "if (!nx_ls_put(" "++latches > 128"
                  "++ticks;" "++ticks;" "if (!nx_ls_read(" "bender_native_poll_room_cached(cache, ticks)"
                  "nx_ls_publish(original->data," "*polls = ticks;" "return 1;"])
-  (ordered code ["/* WPO mixed SSA length write */" "nx_wpo_unboxed_ok(" "fegetenv(&saved)"
+  (ordered code ["/* WPO mixed SSA length write */" "bender_native_array_elision_ok()"
+                 "nx_wpo_unboxed_ok(" "fegetenv(&saved)"
                  "&nxpc_, &nx_ls_polls, &result)) {" "bender_native_poll_consume(nx_ls_polls)"
                  "s[3] = bender_wrap_number(result);" "NX_RETIRE(1)" "NX_WPO_WRITE_HIT();"
                  "goto L2;" "fesetenv(&saved)" "NX_BOUNDARY(1)"])

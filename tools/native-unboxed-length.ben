@@ -162,8 +162,9 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
        (if fused " && f->stacktop < f->capacity && f->stacktop < f->maxstack" "")
        " && " (string/join checks " && ")
        " && nx_wpo_chain_fp_ok() && bender_native_poll_room(1)"
-       " && nx_wpo_length_room(f)"
-       " && nx_wpo_unboxed_ok(f, nxcallee_, &" (site :code) ", nxargc_)) {")
+        " && nx_wpo_length_room(f)"
+        (if writable " && bender_native_array_elision_ok()" "")
+        " && nx_wpo_unboxed_ok(f, nxcallee_, &" (site :code) ", nxargc_)) {")
   (out "    double result;")
   (when cyclic (out "    int32_t nx_ls_polls;"))
   (when save-fp

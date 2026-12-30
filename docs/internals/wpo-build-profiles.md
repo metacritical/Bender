@@ -271,6 +271,12 @@ the VM replays the call with the original array and floating-point state.
 Growth, writes to multiple arrays, full write barriers and commit probes
 stay on the fallback path.
 
+The AI-authored write and transfer paths also query the linked runtime's
+barrier policy. If the runtime requires a barrier on every immediate store,
+the ordinary executor for the selected writer or transfer returns to the
+VM before dispatch. This preserves the barrier count even when the AOT
+compiler and runtime used different flags.
+
 After a clean native build on Apple Silicon with Apple Clang and Python 3:
 
 ```sh
@@ -278,6 +284,12 @@ make NATIVE_EXECUTORS=1 test-wpo-length-write test-install-aot
 make NATIVE_EXECUTORS=1 bench-wpo-array-write ARGS="--out ../write-run"
 python3 -B bench/wpo_array_write.py --verify ../write-run --csv ../write.csv
 ```
+
+`test-wpo-length-write` includes `make NATIVE_EXECUTORS=1 test-wpo-array-barrier`.
+That test also runs on x86-64 and AArch64 Linux with a C99 compiler and
+Python 3. It links one generated object against the normal library and
+a separately compiled full-barrier runtime, then checks both against VM
+barrier counts for the same inputs.
 
 The application comparison uses the unchanged Fannkuch program. The
 two WPO arms differ only in the write switch. A separate instrumented

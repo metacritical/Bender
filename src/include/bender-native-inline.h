@@ -165,6 +165,10 @@ BENDER_NATIVE_INLINE_FN void bender_native_set_pc_inline(BenderFiber *fiber, uin
 
 /* ---- stores ---- */
 
+/* AI-authored: check the separately linked runtime before a batch of
+ * immediate array stores. Generated code must also check its own policy. */
+BENDER_API int bender_native_array_elision_ok(void);
+
 /* The values bender_gc_barrier returns for before any other effect
  * (src/core/gc_barrier.c; keep in sync with gc_fast.h). */
 BENDER_NATIVE_INLINE_FN int bender_native_value_untraced(Bender value) {
