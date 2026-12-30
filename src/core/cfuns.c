@@ -258,16 +258,11 @@ static BenderSlot do_cmp(BenderFopts opts, BenderSlot *args) {
     return opreduce(opts, args, JOP_COMPARE, 0, bender_wrap_nil(), bender_wrap_nil());
 }
 static BenderSlot do_put(BenderFopts opts, BenderSlot *args) {
-    /* A value-producing PUT first copies the receiver into the result
-     * register. In (set x (put xs k x)), reusing x would destroy the
-     * pending store value. The same applies to a key in that register. */
-    if ((opts.flags & BENDER_FOPTS_HINT) && opts.hint.envindex < 0) {
-        for (int i = 1; i <= 2; i++) {
-            if (!(args[i].flags & BENDER_SLOT_CONSTANT) && args[i].envindex < 0 &&
-                    args[i].index == opts.hint.index)
-                opts.flags &= ~BENDER_FOPTS_HINT;
-        }
-    }
+    /* A value-producing PUT copies the receiver before attempting the
+     * store. Keep it in a temporary: the assignment destination may hold
+     * the key or value, or be observable by a closure if the store throws.
+     * The enclosing assignment publishes the result only after success. */
+    opts.flags &= ~BENDER_FOPTS_HINT;
     /* JOP_PUT_INDEX is JINT_SSU -- its index field is UNSIGNED 0..255.
      * This used the SIGNED can_slot_be_imm + benderc_emit_ssi, which was
      * wrong in both directions:

@@ -25,6 +25,26 @@
   (assert (= xs (f xs)))
   (assert (= (expected 0) (xs 0))))
 
+# Publish a reader before the assignment. Catch outside the function so
+# the destination is local to the same frame that performs the store.
+(defn assign-immediate [out xs]
+  (var x 9)
+  (put out 0 (fn [] x))
+  (set x (put xs 0 7))
+  x)
+(defn assign-dynamic [out xs k]
+  (var x 9)
+  (put out 0 (fn [] x))
+  (set x (put xs k 7))
+  x)
+(each f [assign-immediate (fn [out xs] (assign-dynamic out xs 0))]
+  (def out @[nil])
+  (assert (try (do (f out false) false) ([_] true)))
+  (assert (= 9 ((out 0))))
+  (def xs @[2])
+  (assert (= xs (f out xs) ((out 0))))
+  (assert (= 7 (xs 0))))
+
 (defn store-minus [t] (put t -0.0 5))
 (defn store-plus [t] (put t 0 5))
 (defn store-indirect [f t] (f t -0.0 5))
