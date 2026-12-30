@@ -91,8 +91,18 @@
 (assert (deep= @[nil] (spread [1])))
 (put env 'optional @{:value (fn [&opt x] x)})
 (def [packed packed-graph] (capture '(fn [] (optional 4)) env))
-(assert (= :call (packed-graph :refusal)))
+# Supplying the optional position makes this an ordinary opaque call.
+# Omitting it still needs the VM's argument setup.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(assert ((verifier/verify packed-graph) :ok))
+(def [supplied] (calls packed-graph))
+(assert (= (get-in env ['optional :value]) ((callee packed-graph supplied) :literal)))
+(assert (= 2 (length (supplied :args))))
+(assert (= 4 (get-in packed-graph [:values (last (supplied :args)) :literal])))
 (assert (= 4 (packed)))
+(def [omitted omitted-graph] (capture '(fn [] (optional)) env))
+(assert (= :call (omitted-graph :refusal)))
+(assert (nil? (omitted)))
 
 # A runtime variadic C function still has the same SSA positional budget.
 (defn wide-call [count]

@@ -120,12 +120,24 @@
 
 (put aliases 'lookup @{:value (fn [q key &opt dflt] :shadowed)})
 (def [shadow-default shadow-default-batch] (capture alias-form aliases))
-(assert (= :call ((shadow-default-batch 1) :refusal)))
+# Fully supplied optional functions keep their actual target and eager
+# operands. Neither is an indexed two-argument GET or IN.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def [eager shadowed-lookup] (check shadow-default-batch))
+(def shadow-inputs (map ((shadow-default-batch 1) :values) (shadowed-lookup :args)))
+(assert (= (get-in aliases ['lookup :value]) ((first shadow-inputs) :literal)))
+(assert (= (eager :id) ((last shadow-inputs) :id)))
+(assert (= 4 (length shadow-inputs)))
+(assert (= {} ((indexed/analyze (shadow-default-batch 1)) :sites)))
 (assert (= :shadowed ((shadow-default) @[] 0 eager-default)))
 (assert (= get (head :literal)))
 (assert (= :fallback (lookup-fn @[] 0 eager-default)))
 (def [strict-default strict-default-batch] (capture '(fn [q] (in q 0 19))))
-(assert (= :call ((strict-default-batch 1) :refusal)))
+(def [strict-call] (check strict-default-batch))
+(def strict-inputs (map ((strict-default-batch 1) :values) (strict-call :args)))
+(assert (= [in 0 19] (tuple #@(map |((strict-inputs $) :literal) [0 2 3]))))
+(assert (= {} ((indexed/analyze (strict-default-batch 1)) :sites)))
+(assert (= 19 ((strict-default) @[nil])))
 (assert-error "strict lookup still throws on an invalid array index" ((strict-default) @[]))
 
 (def [deferred deferred-batch]
