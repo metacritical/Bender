@@ -272,7 +272,7 @@ when rerunning. Interrupted replacement can leave `.new` or, on Windows,
 `.previous` beside the file. Check those files before retrying.
 
 For operations on evolving state, import `bender.spec.stateful`. The
-[state-machine example](internals/spec-stateful.md) compares observations
+[state-machine example](spec-stateful.md) compares observations
 with a model, skips illegal traces and shrinks a failure to two operations.
 
 ### Compare a contract across VM, AOT and WPO
@@ -310,6 +310,26 @@ then disables the fault and replays the saved row.
 
 The [tester benchmarks](../bench/spec-tester/README.md) measure generation,
 validation, replay, detection, shrinking, serialization and peak memory.
+
+### Cross-platform checks
+
+For the focused source suites use Docker with Linux ARM64 and x86-64
+support. The Windows target uses MinGW and Wine rather than native MSVC.
+Each command builds inside an isolated copy without `.git`, so the binary
+reports `1.0.0-local`. To reuse a compatible image set `READER_IMAGE`.
+
+```sh
+bash test/reader-docker.sh linux-arm64
+bash test/reader-docker.sh linux-amd64
+bash test/reader-docker.sh windows-amd64
+```
+
+On 30 December 2026 the AI-run checks of the `d44abaabd` sources passed
+983 assertions and the namespace smoke example on each of these targets
+and on macOS ARM64. The AOT/WPO comparison and fault-injection checks ran
+on macOS ARM64. Out of 121 ordered input pairs, 110 matched and 11 were
+skipped by the precondition. A deliberate WPO-only fixture error produced
+a saved witness that passed when replayed without fault injection.
 
 ### Typed vector fixtures
 

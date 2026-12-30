@@ -1,18 +1,19 @@
 # Seeded state-machine checks
 
-The AI-authored [`stateful` module](../../lib/bender/spec/stateful.ben)
+The AI-authored [`stateful` module](../lib/bender/spec/stateful.ben)
 compares an implementation with a model after every operation. A trial
 starts with two fresh states. Its fixture stores just the operation
 sequence, so replay needs the same machine definition and contract ID.
 
 ## Example: a one-place slot
 
-Run this example from the repository root. The implementation intentionally
+Run this example with `BENDER_PATH="$PWD/lib"` from the repository root.
+The implementation intentionally
 returns the wrong value when the slot is emptied.
 
 ```bender
-(import ./lib/bender/spec/stateful :as st)
-(import ./lib/bender/spec/tester :as t)
+(import bender.spec.stateful :as st)
+(import bender.spec.tester :as t)
 
 (def slot
   {:operations [:put :take]
@@ -102,5 +103,5 @@ start at zero. `:shrunk` describes an improvement if found; `:counterexample`
 holds the best failing row as an exportable fixture. A passing run covers
 only the sampled sequences.
 
-Run the [regression suite](../../test/suite-spec-stateful.ben) from the
+Run the [regression suite](../test/suite-spec-stateful.ben) from the
 repository root with `BENDER_NO_PROFILE=1 build/bender test/suite-spec-stateful.ben`.

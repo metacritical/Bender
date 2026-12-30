@@ -42,6 +42,26 @@ numeric loops say little about allocation, symbolic operations or whole
 applications. This baseline predates integration of the separate WPO
 development branch. [Timings, order and checksums](../results/spec-lisp-loops-282b46f1e.json).
 
+### Check native execution separately
+
+At `d44abaabd` the AI-run instrumented AOT and WPO builds each reported
+four frame executors, 527,997,912 native operations, 2,252 interpreted
+operations and 1,734 VM exits across all three kernels including warm-up.
+Both returned the original checksums. These are Bender runtime counters,
+not hardware instruction counts. The generated midpoint executor checked
+types and bounds before using unboxed numeric variables in a loop. Neither
+build used Spec declarations. Small timing differences alone cannot
+establish a WPO improvement. Reproduce after the clean build above:
+
+```sh
+export BENDER_NO_PROFILE=1 BENDER_WPO_SITES=1
+for flag in --no-wpo --wpo; do
+  build/bender build bench/aot-loops/loops.ben --release "$flag" \
+    --no-incremental --no-pgo -o "build/explain$flag"
+  "build/explain$flag" --work-profile "build/explain$flag.json" 32768 512
+done
+```
+
 ## Linked application comparison
 
 Use a Clang host with native executors, Python 3, SBCL and Chez Scheme

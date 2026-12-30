@@ -3,6 +3,9 @@
 
 (def- reports
   [["benchmarks-loop-cpu" "bench/results/hot-loop-ef017bec6/README.md"]
+   ["benchmarks-spec-tester" "bench/spec-tester/README.md"]
+   ["benchmarks-spec-lisp" "bench/spec-lisp-panel/README.md"]
+   ["benchmarks-aot-peers" "bench/aot-loops/README.md"]
    ["benchmarks-loop-method" "bench/results/hot-loop-ef017bec6/NOTES.md"]
    ["benchmarks-loop-startup" "bench/results/loop-startup-590193fc0/README.md"]
    ["benchmarks-language-panel" "bench/results/languages-4863bde4a/README.md"]
@@ -24,6 +27,9 @@
 
 (def- data-files
   [["stage1-recursion-02bae21bb.json" "bench/results/stage1-recursion-02bae21bb/results.json"]
+   ["spec-lisp-loops-282b46f1e.json" "bench/results/spec-lisp-loops-282b46f1e.json"]
+   ["spec-lisp-panel-d44abaabd.json" "bench/results/spec-lisp-panel-d44abaabd.json"]
+   ["spec-tester-d44abaabd.json" "bench/results/spec-tester-d44abaabd.json"]
    ["wpo-panel-31b2bb9d1.csv" "bench/results/wpo-panel-31b2bb9d1.csv"]
    ["wpo-repeat-31b2bb9d1.json" "bench/results/wpo-repeat-31b2bb9d1.json"]
    ["wpo-feedback-06ed3d2be.json" "bench/results/wpo-feedback-06ed3d2be.json"]
