@@ -1,6 +1,8 @@
 # AI-authored differential coverage of pre-jump recovery using original VM slots.
 (import ./helper :prefix "" :exit true)
+(import ../tools/wpo/aot-machine-plan :as planner)
 (import ../tools/wpo/aot-machine-recovery :as recovery)
+(import ../tools/wpo/early-machine-c :as emitter)
 (import ../tools/wpo/early-machine-region :as region)
 (start-suite)
 
@@ -104,7 +106,8 @@
       (unless (or (= :dead (fiber/status fiber)) (index-of (get-in (debug/stack fiber) [0 :pc]) pcs))
         (set result (resume fiber))))
     (assert (and (= :dead (fiber/status fiber)) (= index (length snapshots))))
-    (assert (same-value result (semantic :result)))))
+    (assert (same-value result (semantic :result)))
+    index))
 
 (defn accepted [graph ref &opt scope]
   (def plan (recovery/analyze graph ref scope))
@@ -160,6 +163,51 @@
   (assert (= :parallel-copy (copy :op)))
   (assert (= (site :pc) (get-in poll [:recovery :pc])))
   (assert (= roots (tuple #@(map |($ :id) (get-in poll [:recovery :roots]))))))
+
+# Both tests can exit independently. The swap makes the old phi values
+# observably different from their successors when recovering at the latch.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(def [compound compound-ref compound-run]
+  (capture '(fn [n x y]
+    (var i 0)
+    (var a x)
+    (var b y)
+    (while (and (< i n) (not= x y))
+      (def saved a)
+      (set a b)
+      (set b saved)
+      (set i (+ i 1)))
+    a)))
+(def selected (planner/plan compound compound-ref nil true))
+(assert (selected :ok) (describe (selected :reason)))
+(assert (= :guarded-global (get-in selected [:selection :planner])))
+(assert (= 2 (length (filter |(= :branch ($ :op)) (compound :values)))))
+(def compound-maps (selected :resume))
+(def {:latch latch :header header} (get-in compound [:loops 0]))
+(def compound-edge [latch header])
+(def compound-pc
+  (find-index |(and (= 'jmp ($ 0)) (neg? ($ 1))) (compound-ref :bytecode)))
+(assert compound-pc "find the unexecuted backward jump in the original bytecode")
+(assert (= (struct compound-edge compound-pc) (selected :polls) (compound-maps :polls)))
+(def compound-site (get-in compound-maps [:sites compound-edge]))
+(assert (= compound-pc (compound-site :pc)))
+(assert (= (tuple #@(range (compound-ref :slotcount)))
+           (tuple #@(map |($ :slot) (compound-site :slots)))))
+(def compound-cfg (get-in selected [:lowered :cfg]))
+(def compound-edge-block (get-in compound-cfg [:blocks (get-in compound-cfg [:edges compound-edge])]))
+(def [compound-poll compound-copy] (compound-edge-block :instructions))
+(assert (= :poll (compound-poll :op)))
+(assert (= :parallel-copy (compound-copy :op)))
+(assert (= compound-pc (get-in compound-poll [:recovery :pc])))
+(assert (some |(has-value? (compound-copy :defs) $) (get-in compound-poll [:recovery :roots]))
+        "a successor phi copy overwrites a value needed for recovery")
+(def emitted (emitter/frame-body (selected :lowered) 0 compound-maps))
+(assert (= [{:kind :poll :path [0] :edge compound-edge :pc compound-pc}] (emitted :sites)))
+(assert (string/find (string "return -" (inc compound-pc) ";") (emitted :body)))
+(each [args polls result] [[[0 -0.0 29] 0 -0.0] [[5 11 11] 0 11]
+                           [[1 -0.0 29] 1 29] [[4 -0.0 29] 4 -0.0] [[5 -0.0 29] 5 29]]
+  (assert (same-value result (apply compound-run args)))
+  (assert (= polls (compare-with-vm compound-maps compound-ref compound-run args))))
 
 (def [nested nested-ref nested-run]
   (capture '(fn [n stop]
