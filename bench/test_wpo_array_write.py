@@ -8,7 +8,7 @@ from itertools import count
 import json
 import math
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import subprocess
 import tempfile
 import unittest
@@ -22,6 +22,10 @@ REVISION = "5d7cd0528f958d6166bdda9fb0a8801eef0fd1c6"
 VERSION = "2.0.0-5d7cd0528"
 TOOLCHAIN = {name: "a" * 64 for name in bench.transfer.TOOLCHAIN}
 GAMES = {n: bench.CANONICAL[f"fannkuch.{n}.expected"][0].read_bytes() for n in bench.SIZES}
+ORIGINAL_ROOT = PurePosixPath("/original checkout")
+ORIGINAL_OUT = PurePosixPath("/original capture")
+CC = "/usr/bin/cc"
+OBJDUMP = "/usr/bin/objdump"
 
 
 class EvidenceTest(unittest.TestCase):
@@ -38,7 +42,7 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(cwd, self.out)
         self.assertEqual(stdin, subprocess.DEVNULL)
         self.assertTrue(capture_output)
-        self.assertEqual(env["XDG_CACHE_HOME"], str(self.out / "cache"))
+        self.assertEqual(env["XDG_CACHE_HOME"], str(ORIGINAL_OUT / "cache"))
         self.assertEqual(env["BENDER_NO_PROFILE"], "1")
         self.assertEqual(env["BENDER_NUM_THREADS"], "1")
         self.assertNotIn("BENDER_NATIVE_LOOP_STRIP", env)
@@ -49,8 +53,9 @@ class EvidenceTest(unittest.TestCase):
             return subprocess.CompletedProcess(argv, 0, stdout, stderr)
 
         if argv[-1] == "-v":
+            self.assertEqual(argv, [str(ORIGINAL_ROOT / "build/bender"), "-v"])
             return succeeded(f"{VERSION}\n".encode())
-        if argv[0] == "/usr/bin/objdump":
+        if argv[0] == OBJDUMP:
             arm = argv[-1]
             self.assertTrue((cwd / arm).is_file())
             helper = ("000000010000032c <_nx_2>:\n10000032c:\tbl\t0x100000334 <_nx_wpo_unboxed_1>\n"
@@ -77,15 +82,15 @@ class EvidenceTest(unittest.TestCase):
                     next(self.ticks)
             return succeeded(GAMES[n], stderr)
 
-        arm = Path(argv[argv.index("-o") + 1]).name
+        arm = PurePosixPath(argv[argv.index("-o") + 1]).name
         mode = arm.removesuffix("-probe")
         self.assertEqual(bench.PROBE_FLAG in argv, arm.endswith("-probe"))
         self.assertEqual(env.get(bench.SWITCH), "1" if arm in ("on", "i32") else None)
         self.assertEqual(env.get(bench.I32_SWITCH), "1" if arm == "i32" else None)
         if arm.endswith("-probe"):
-            self.assertEqual(argv[0], "/usr/bin/cc")
-            self.assertIn(str(cwd / f"{mode}.c"), argv)
-            self.assertIn(str(cwd / f"{mode}-native/native.c"), argv)
+            self.assertEqual(argv[0], CC)
+            self.assertIn(str(ORIGINAL_OUT / f"{mode}.c"), argv)
+            self.assertIn(str(ORIGINAL_OUT / f"{mode}-native/native.c"), argv)
         elif arm != "c":
             self.assertEqual(env["BENDER_WPO_UNBOXED"], "0" if mode == "native" else "1")
             self.assertEqual(env["BENDER_WPO_PGO"], "0" if mode == "native" else "1")
@@ -94,22 +99,24 @@ class EvidenceTest(unittest.TestCase):
             self.assertIn("--no-jit", argv)
             for key in bench.PREREQUISITES:
                 self.assertEqual(env.get(key), "1" if mode != "native" else None)
-            launcher, native = (cwd / name for name in bench.generated_files(arm))
-            args = ["/usr/bin/cc", *CC_OPTIONS, *AOT_FLAGS, NO_TELEMETRY,
+            launcher, native = bench.generated_files(arm)
+            trace = f"{arm}.compiler-argv"
+            self.assertEqual(env["PAIR_COUNT_CC_TRACE"], str(ORIGINAL_OUT / trace))
+            args = [CC, *CC_OPTIONS, *AOT_FLAGS, NO_TELEMETRY,
                     '-DBENDER_AOT_SRC_HASH="1"', '-DBENDER_AOT_PATH_TAG="2"',
-                    "-I", bench.ROOT / "build", "-I", bench.ROOT / "src/include",
-                    launcher, native, bench.ROOT / "build/libbender.a", *METAL,
-                    "-lm", "-lpthread", "-o", cwd / arm]
-            Path(env["PAIR_COUNT_CC_TRACE"]).write_bytes(("\0".join(map(str, args)) + "\0\0").encode())
-            native.parent.mkdir()
-            launcher.write_bytes(b"/* launcher */\n")
+                    "-I", ORIGINAL_ROOT / "build", "-I", ORIGINAL_ROOT / "src/include",
+                    ORIGINAL_OUT / launcher, ORIGINAL_OUT / native, ORIGINAL_ROOT / "build/libbender.a", *METAL,
+                    "-lm", "-lpthread", "-o", ORIGINAL_OUT / arm]
+            (cwd / trace).write_bytes(("\0".join(map(str, args)) + "\0\0").encode())
+            (cwd / native).parent.mkdir()
+            (cwd / launcher).write_bytes(b"/* launcher */\n")
             raw = f"/* {mode} */\n".encode()
             if mode in ("on", "i32"):
                 raw += b"static BenderNativeStep nx_2(void) {\n" + bench.MARKER + b"\n"
                 if mode == "i32":
                     raw += bench.I32_MARKER + b"\n"
                 raw += b"if (nx_wpo_unboxed_1(x)) {}\nNX_BOUNDARY(1);\n}\n"
-            native.write_bytes(raw)
+            (cwd / native).write_bytes(raw)
         (cwd / arm).write_bytes(f"image: {mode if arm == 'off-probe' else arm}".encode())
         return succeeded(b"build log\n")
 
@@ -119,7 +126,7 @@ class EvidenceTest(unittest.TestCase):
         with (patch.dict(os.environ, {"CC": "cc", bench.SWITCH: "1", bench.I32_SWITCH: "1",
                                       "BENDER_NATIVE_LOOP_STRIP": "0", "BENDER_WPO_ARRAY_TRANSFER": "1",
                                       "CCC_OVERRIDE_OPTIONS": "bad"}),
-              patch.object(bench.shutil, "which", side_effect=lambda name: f"/usr/bin/{name}"),
+              patch.object(bench, "command_paths", return_value=(ORIGINAL_ROOT, ORIGINAL_OUT, CC, OBJDUMP)),
               patch.object(bench.platform, "platform", return_value="test platform"),
               patch.object(bench.time, "perf_counter_ns", side_effect=self.ticks),
               patch.object(bench.transfer, "toolchain_hashes", return_value=TOOLCHAIN),
@@ -146,7 +153,7 @@ class EvidenceTest(unittest.TestCase):
         self.out.rename(moved)
         with (patch.object(subprocess, "run", side_effect=AssertionError("verification must be offline")),
               patch.object(subprocess, "check_output", side_effect=AssertionError("verification must be offline")),
-              patch.dict(bench.CANONICAL, {name: (Path("/unavailable"), digest)
+              patch.dict(bench.CANONICAL, {name: (self.scratch / "unavailable", digest)
                                           for name, (_, digest) in bench.CANONICAL.items()}),
               redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO())):
             bench.main(["--verify", str(moved), "--csv", str(self.destination)])
@@ -180,6 +187,7 @@ class EvidenceTest(unittest.TestCase):
                 (b"wpo-unboxed write=1\nwpo-unboxed write=1\n", "duplicate"),
                 (b"wpo-unboxed write=01\n", "malformed"),
                 (b"wpo-unboxed write=1", "malformed"),
+                (b"wpo-unboxed write=1\r\n", "malformed"),
                 (b"native executor registration refused id=1\n", "malformed"),
             ):
                 with self.subTest(n=n, suffix=suffix), self.assertRaisesRegex(ValueError, error):
@@ -191,6 +199,13 @@ class EvidenceTest(unittest.TestCase):
         self.out.mkdir()
         with self.assertRaisesRegex(ValueError, "must be fresh"):
             bench.measure(self.out)
+
+    def test_reject_changed_recorded_capture_path(self):
+        self.produce()
+        self.report["out"] = r"C:\original capture"
+        self.reject("out: expected an absolute macOS path")
+        self.report["out"] = "/different capture"
+        self.reject("unexpected common settings")
 
     def test_missing_linked_helper(self):
         self.produce()
@@ -255,10 +270,11 @@ class EvidenceTest(unittest.TestCase):
         argv = self.report["builds"]["on-probe"]["argv"]
         for name in bench.generated_files("on"):
             with self.subTest(name=name):
-                i = argv.index(str(self.out / name))
+                source = str(ORIGINAL_OUT / name)
+                i = argv.index(source)
                 argv[i] += ".other"
                 self.reject("unexpected build command")
-                argv[i] = str(self.out / name)
+                argv[i] = source
 
     def test_build_receipts_check_prerequisites_and_separate_probes(self):
         self.produce()
@@ -390,7 +406,7 @@ class EvidenceTest(unittest.TestCase):
             argv = builds[f"{arm}-probe"]["argv"]
             for name in bench.generated_files(arm):
                 with self.subTest(arm=arm, name=name):
-                    source = str(self.out / name)
+                    source = str(ORIGINAL_OUT / name)
                     index = argv.index(source)
                     argv[index] += ".other"
                     self.reject("unexpected build command")

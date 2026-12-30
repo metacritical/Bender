@@ -345,23 +345,28 @@ def verify(directory, i32=False):
     return verify_report(directory, report, i32)
 
 
+def command_paths(root, out):
+    """Resolve the paths used by the captured commands and recorded in their receipts."""
+    def executable(name):
+        path = shutil.which(name)
+        require(path, f"executable not found: {name}")
+        return str(Path(path).absolute())
+
+    return root, out, executable(os.environ.get("CC", "cc")), executable("objdump")
+
+
 def measure(out, i32=False):
     def git_revision():
         require(not subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT),
                 "use a clean checkout for measurement")
         return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
 
-    def executable(name):
-        path = shutil.which(name)
-        require(path, f"executable not found: {name}")
-        return str(Path(path).absolute())
-
     require(not out.exists() and not out.is_symlink(), f"--out must be fresh: {out}")
     require(not out.is_relative_to(ROOT), "use a capture directory outside the checkout")
     toolchain = transfer.toolchain_hashes()
     revision = git_revision()
-    cc, objdump = executable(os.environ.get("CC", "cc")), executable("objdump")
-    settings = common_settings(ROOT, out, cc)
+    root, recorded_out, cc, objdump = command_paths(ROOT, out)
+    settings = common_settings(root, recorded_out, cc)
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("BENDER_", "JANET_", "WPO_", "CCC_"))}
     env.update(settings)
@@ -382,19 +387,19 @@ def measure(out, i32=False):
         require(sha256(raw) == digest, f"noncanonical Fannkuch input: {path}")
         retain(name, raw)
     expected = {n: artifact(out, f"fannkuch.{n}.expected") for n in SIZES}
-    cli = run([str(ROOT / "build/bender"), "-v"])
+    cli = run([str(root / "build/bender"), "-v"])
     cli.check_returncode()
     version = cli.stdout.decode().strip()
     require(matches(version, r"[^\r\n]+-[0-9a-f]{4,40}")
             and revision.startswith(version.rsplit("-", 1)[1]), "Bender build does not match checkout revision")
     record_compiler(out / "record-cc", cc)
-    plan = build_plan(ROOT, out, cc, objdump, i32)
+    plan = build_plan(root, recorded_out, cc, objdump, i32)
     builds = I32_BUILDS if i32 else BUILDS
     for arm in builds:
         if arm.endswith("-probe"):
             parent = arm.removesuffix("-probe")
-            timed = check_compile(artifact(out, f"{parent}.compiler-argv"), ROOT, out / parent, cc)
-            plan[arm] = probe_build(arm, timed, objdump, out)
+            timed = check_compile(artifact(out, f"{parent}.compiler-argv"), root, recorded_out / parent, cc)
+            plan[arm] = probe_build(arm, timed, objdump, recorded_out)
         build = plan[arm]
         result = run(build["argv"], build["settings"])
         (out / f"{arm}.log").write_bytes(result.stdout + result.stderr)
@@ -426,7 +431,7 @@ def measure(out, i32=False):
             "checkout, canonical inputs or Bender toolchain changed during capture")
     report = dict(schema=I32_SCHEMA if i32 else SCHEMA, revision=revision, version=version,
                   platform=platform.platform(),
-                  root=str(ROOT), out=str(out), cc=cc, objdump=objdump, settings=settings, builds=plan,
+                  root=str(root), out=str(recorded_out), cc=cc, objdump=objdump, settings=settings, builds=plan,
                   toolchain=toolchain, files=files, **sites, probes=probes, blocks=blocks,
                   **summarize(probes, blocks, i32))
     verify_report(out, report, i32)

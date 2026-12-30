@@ -185,6 +185,17 @@ class ArrayTransferEvidenceTest(unittest.TestCase):
         self.record["build_inputs"]["libbender.a"] = "d" * 64
         self.reject("inconsistent array transfer build evidence")
 
+    def test_compiler_paths_must_name_absolute_posix_paths(self):
+        self.produce()
+        for field, path in (("bender_path", r"C:\checkout\build\bender"),
+                            ("bender_path", "/checkout/bin/bender"),
+                            ("cc_path", "usr/bin/cc")):
+            with self.subTest(field=field, path=path):
+                original = self.record[field]
+                self.record[field] = path
+                self.reject("invalid array transfer compiler paths")
+                self.record[field] = original
+
     def test_binary_and_build_log_artifacts_are_checked(self):
         self.produce()
         for artifact in ("on", "on.log"):
