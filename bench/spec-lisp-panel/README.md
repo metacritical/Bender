@@ -1,0 +1,90 @@
+# Bender / SBCL application panel
+
+This AI-authored panel complements [the three binary64 loops](../spec_lisp_loops.py)
+with eight single-threaded kernels. It compares identical workloads under
+three Bender execution modes and two SBCL compilation policies. It produces
+per-kernel measurements without an overall score.
+
+## Reproduce
+
+Use a 64-bit host with Python 3.8+, SBCL on `PATH`, and the Bender build
+toolchain (including the native C compiler). From the repository root in a
+dedicated checkout:
+
+```sh
+make clean
+make NATIVE_EXECUTORS=1 all
+build/bender -v
+python3 bench/spec-lisp-panel/run.py --smoke
+python3 bench/spec-lisp-panel/run.py > panel.json
+```
+
+Verify the Bender revision before measuring. Run the full command on an
+otherwise idle host. The runner uses the existing `build/bender`, clears
+inherited `BENDER_*` options, sets `BENDER_NO_PROFILE=1` and the repository
+library path, and builds applications in a fresh temporary directory.
+`--smoke` checks one full-size block and omits the median summary.
+
+* `source`: `build/bender` running `panel.ben` with its normal execution policy.
+* `aot`, `wpo`: the same file built with `--release --no-pgo --no-incremental`
+  and respectively `--no-wpo` or `--wpo`. Both modes allow VM fallback;
+  these labels describe build options, not per-function native coverage.
+* `default`, `declared`: SBCL `compile-file` on `panel.lisp`, no user or
+  system init files, executed via `--script` on each FASL. `declared` enables
+  `#+panel-declared` type declarations and `(speed 3) (safety 1) (debug 0)`.
+  Both use the same algorithms and data structures.
+
+## Work and checksums
+
+Each row gets one untimed warm-up at seed 0 and a forced GC. The timer then
+covers the entire batch, including input construction, allocation, any
+automatic GC, checksum work and result accumulation. Seeds run from 0 through
+`calls - 1`. The drivers use `os/clock :monotonic` and `get-internal-real-time`.
+Compilation, process startup, forced GC and printing are excluded.
+
+| Kernel | Size × calls | Work per call | Expected batch sum |
+| --- | ---: | --- | ---: |
+| fib | 26 × 8 | Naive recursion, alternating 26 and 25 | 785672 |
+| tak | 18 × 32 | Takeuchi on (18, 12, 6) plus the seed on each argument | 720 |
+| binary-trees | 12 × 128 | Allocate and count every node, alternating depth 12 and 11 | 786304 |
+| hash-lookup | 4096 × 8 | Populate numeric keys; stride 73 over twice the key range for 65,536 probes, half misses | 1610874880 |
+| closures | 2048 × 8 | Store captured adders and call each 32 times through an array | 17718050816 |
+| symbols | 8192 × 16 | Prepend interned operation symbols to a list and interpret it eight times modulo 65537 | 660458 |
+| sorting | 8192 × 6 | Park–Miller sequence, low 16 bits, in-place midpoint quicksort | 8788947813792 |
+| matrix | 64 × 8 | Row-major square matrix multiplication in i,k,j order | -109971 |
+
+Sorting and matrix results weight every output by its one-based linear index.
+Matrix entries are small multiples of 1/8, so the binary64 result scaled by
+64 is exactly integral. All checksums fit within binary64's exact integer
+range. SBCL uses integers for discrete work and double-float arrays for the
+matrix; Bender uses numbers and ordinary arrays. Tree nodes are Bender
+two-slot arrays or Lisp conses; list cells are two-slot tuples or conses.
+These choices affect allocation and dispatch costs.
+
+The Python runner computes warm-up and batch checksums independently, using
+closed forms, memoization, built-in sorting and integer dot products where
+applicable. Every process must report all eight rows exactly once with
+matching checksums and positive finite elapsed times. Failures exit nonzero.
+Checksums are aggregate consistency checks; they do not prove that every
+individual output element agrees.
+
+Full runs use ten sequential blocks with a fresh process per mode per block.
+The five-mode Williams design from [the loop harness](../wpo_aot_loops.py)
+balances mode positions and adjacent pairs. Kernel order is fixed in each
+process. JSON on stdout includes versions, platform, SHA-256 file identities,
+`cases` as `[size, calls]`, `checksums` as `[warm, batch]`, and `blocks`
+with execution `order` and `ms[mode][kernel]`. `median_ms[kernel][mode]`
+is the median batch duration in milliseconds across blocks.
+
+## Fixture origins
+
+The drivers adapt fib, quicksort and matrix multiplication from the
+[Bender](../micro/upstream/bender/perf.ben) and
+[SBCL](../micro/upstream/sbcl/perf.lisp) microbenchmarks, tak from the
+[Stalin ports](../stalin/ports/), and allocation/traversal from the
+[Bender](../benchmarksgame/binary-trees.ben) and
+[SBCL](../benchmarksgame/sbcl/binary-trees.lisp) binary-trees fixtures.
+Both quicksort implementations bound partition scans explicitly: the
+unbounded fixture pattern triggered an undeclared `NX_EDGE()` in generated
+C at `2b8e35232`. Workload sizes, inputs, harness and checksums are specific
+to this panel.

@@ -1,0 +1,55 @@
+# AI-authored adapter for tools/spec-modes.py. Keep all application callbacks
+# inside the tested executable, including preconditions and postconditions.
+(import ../clj/spec :as s)
+(import ./tester :as t)
+(import ./tree-fixtures :as trees)
+
+(defn observation [f contract row &opt reference]
+  "Classify one call. Compare result values by canonical fixture bytes."
+  (defn inputs [] (t/arguments row))
+  (var phase :args)
+  (try
+    (do
+      (unless (s/valid? (contract :args) (inputs)) (break [:invalid ""]))
+      (set phase :requires)
+      (when (and (contract :requires) (not ((contract :requires) (inputs)))) (break [:skipped ""]))
+      (set phase :call)
+      (def result (apply f (inputs)))
+      (set phase :encode)
+      (def data (trees/encode result))
+      (set phase :return)
+      (unless (s/valid? (contract :ret) result) (break [:bad-return data]))
+      (set phase :ensures)
+      (when (and (contract :ensures) (not ((contract :ensures) (inputs) result)))
+        (break [:bad-property data]))
+      (set phase :reference)
+      (when (and reference (not= data (trees/encode (apply reference (inputs)))))
+        (break [:bad-reference data]))
+      [:ok data])
+    ([err] [(keyword "exception/" phase) (trees/encode err)])))
+
+(defn run
+  ```
+  Call from (defn main [& argv] (modes/run f :name/v1 argv)) in a test
+  program with a registered s/fdef. Optional :cases overrides generation;
+  :reference supplies a pure oracle. Used by tools/spec-modes.py.
+  ```
+  [f id argv &named cases reference]
+  (def contract (or (s/contract f) (error "missing function contract")))
+  (assert (>= (length argv) 5) "use tools/spec-modes.py")
+  (def [action path output trials seed] (tuple/slice argv (- (length argv) 5)))
+  (case action
+    "generate"
+    (do
+      (def inputs (or cases (t/fixtures (contract :args) :contract-id id
+                            :trials (scan-number trials) :seed (scan-number seed))))
+      (assert (= id (inputs :contract-id)) "stale generator ID")
+      (spit path (t/export-fixtures inputs)))
+    "observe"
+    (do
+      (def inputs (t/load-corpus path id))
+      (assert (= (inputs :arity) (s/argument-count (contract :args))) "wrong arity")
+      (def observations (map |(observation f contract $ reference) (inputs :rows)))
+      (spit output (t/export-fixtures
+                     (t/from-rows (s/tuple keyword? string?) observations :contract-id id))))
+    (error "unknown test action")))

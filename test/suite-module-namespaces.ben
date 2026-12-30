@@ -11,6 +11,8 @@
   (assert (= (module/find "bender.clj.core") (module/find "bender/clj/core")))
   (assert (= (require "bender.clj.spec") (require "bender/clj/spec"))
           "the spec library registers under its dotted name")
+  (each name ["modes" "stateful" "tester"]
+    (assert (= (require (string "bender.spec." name)) (require (string "bender/spec/" name)))))
   (assert (nil? (first (module/find "bender.clj.base"))) "no implicit dotted-path rewrite"))
 
 (assert (= (module/value (require fixture) 'marker) :literal-file))

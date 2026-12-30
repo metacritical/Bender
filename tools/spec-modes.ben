@@ -1,0 +1,61 @@
+# AI-authored supervisor for a trusted application. Only a failing case
+# starts additional processes, bounded by the requested shrink budget.
+(import ../lib/bender/spec/tester :as t)
+(import ../lib/bender/clj/spec :as s)
+
+(defn main [_ vm source native whole input work corpus budget]
+  (def cases (t/import-fixtures (slurp input)))
+  (def id (cases :contract-id))
+  (def args (s/tuple (splice (array/new-filled (cases :arity) (fn [_] true)))))
+  (def cmd-list [[vm source] [native] [whole]])
+  (defn execute [path]
+    (def results @[])
+    (each cmd cmd-list
+      (def output (string work "/output-" (length results)))
+      (when (os/stat output) (os/rm output))
+      (def status (os/execute [#@cmd "observe" path output "0" "0"] :p))
+      (assert (= 0 status) (string "mode process failed " cmd))
+      (def rows ((t/load-corpus output id) :rows))
+      (array/push results rows))
+    results)
+  (defn classify [results i]
+    (def obs (map |(in $ i) results))
+    (def states (map first obs))
+    (def mismatch (map |(not= (first obs) $) obs))
+    (cond
+      (all |(= :skipped $) states) :skipped
+      (and (all |(= :ok $) states) (not (some identity mismatch))) :ok
+      [(tuple/slice states) (tuple/slice mismatch)]))
+  (def results (execute input))
+  (def n (length (cases :rows)))
+  (assert (all |(= n (length $)) results) "incomplete observations")
+  (var tested 0)
+  (for i 0 n
+    (def status (classify results i))
+    (case status
+      :skipped nil
+      :ok (++ tested)
+      (do
+        (def row (t/arguments (in (cases :rows) i)))
+        (def initial (t/from-rows args [row] :contract-id id))
+        (def probe-path (string work "/probe.bin"))
+        (var first? true)
+        (defn passes? [xs _]
+          (when first? (set first? false) (break false))
+          (spit probe-path (t/export-fixtures (t/from-rows args [xs] :contract-id id)))
+          (def probe (execute probe-path))
+          (or (some |(= :invalid (get-in $ [0 0])) probe)
+              (not= status (classify probe 0))))
+        (def report (t/replay (fn [&] nil) args initial :contract-id id
+                       :property passes? :shrink-all true :shrink-budget (scan-number budget)))
+        (assert (= :property (get-in report [:failure :reason])) "failure during replay")
+        (def saved (report :counterexample))
+        (spit probe-path (t/export-fixtures saved))
+        (assert (= status (classify (execute probe-path) 0)) "failure did not reproduce")
+        (def count-saved (t/remember corpus report))
+        (errorf "trial %d VM/AOT/WPO %s (differs from VM: %s); %d shrink probes; %d saved in %s"
+                i (string/join (map string (first status)) "/")
+                (string/join (map string (last status)) "/")
+                (report :shrink-attempts) count-saved corpus))))
+  (assert (pos? tested) "no accepted tests")
+  (print "VM/AOT/WPO: " tested " matched, " (- n tested) " skipped"))

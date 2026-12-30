@@ -1,0 +1,134 @@
+# AI-authored bounded structured sampling. A failed draw is retried only
+# within the shared work budget. Unsupported predicates need examples.
+(import ../clj/spec :as s)
+(import ./vector-fixtures :as vectors)
+
+(defn- count-option [x fallback low high]
+  (def n (if (nil? x) fallback x))
+  (assert (and (int? n) (<= low n high)) "invalid generator budget")
+  n)
+
+(defn- leaves [pred]
+  (cond
+    (= pred boolean?) [false true]
+    (= pred nil?) [nil]
+    (= pred int?) [0 -1 1 -2147483648 2147483647]
+    (= pred number?) [0 -0.0 1 -1 0.5 -0.5 math/inf (- math/inf) math/nan 1e-300 1e300]
+    (= pred keyword?) [:a :b :c :test/value]
+    (= pred symbol?) ['a 'b 'c 'test/value]
+    (= pred string?) ["" " " "a" "λ" "日本語" "🙂" "é" "\0" "x\ny" "a\0b"]
+    (error "unsupported predicate; supply t/examples")))
+
+(defn sample [args seed trials depth width]
+  (def n (count-option trials 100 1 100000))
+  (def levels (count-option depth 6 1 12))
+  (def max-width (count-option width 4 0 64))
+  (count-option seed 1 0 2147483647)
+  (def rng (math/rng seed))
+  (def registry (s/registry))
+  (def root (s/spec args))
+  (s/argument-count args)
+  (defn random-index [size] (math/floor (* size (math/rng-uniform rng))))
+  (var visits 0)
+  (var trial 0)
+  (defn pick [xs]
+    (assert (pos? (length xs)) "empty generator")
+    (in xs (if (< trial (length xs)) trial (random-index (length xs)))))
+  (defn resolve [node]
+    (var current node)
+    (var hops 0)
+    (while (and (= :ref (current :op)) (not (current :examples)))
+      (++ hops)
+      (assert (<= hops 64) "cyclic spec reference")
+      (set current (or (registry (current :name)) (error "missing spec"))))
+    current)
+  (defn draw [unresolved remaining]
+    (++ visits)
+    (assert (and (<= visits 2000000) (>= remaining 0)) "structured generation budget exhausted")
+    (def node (resolve unresolved))
+    (when (node :examples) (break (pick (node :examples))))
+    (defn child [sub] (draw sub (- remaining 1)))
+    (defn size [lo hi]
+      (assert (<= 0 lo hi) "collection exceeds width budget")
+      (cond (or (zero? remaining) (zero? trial)) lo
+            (= trial 1) hi
+            (+ lo (random-index (+ 1 (- hi lo))))))
+    (case (node :op)
+      :pred
+      (if-let [[lo hi] (node :bounds)]
+        (cond (zero? trial) lo (= trial 1) hi
+              (and (= trial 2) (<= lo 0 hi)) 0
+              (+ lo (random-index (+ 1 (- hi lo)))))
+        (pick (leaves (node :pred))))
+      :nilable (when (and (pos? remaining) (pos? trial) (or (= trial 1) (pos? (random-index 3))))
+                 (child (node :spec)))
+      :or (child (in (pick (node :parts)) 1))
+      :and (child (first (node :specs)))
+      :tuple (tuple/brackets (splice (map child (node :specs))))
+      :tvec (pick (vectors/examples (node :element-kind)))
+      :keys
+      (do
+        (def m @{})
+        (each [name k required] ((s/merge node) :entries)
+          (when (or required (and (> remaining 1) (pos? trial) (or (= trial 1) (zero? (random-index 2)))))
+            (put m k (child (s/spec name)))))
+        (table/to-struct m))
+      :every-kv
+      (do
+        (def m @{})
+        (repeat (size 0 max-width)
+          (def k (child (node :key-spec)))
+          (unless (nil? k) (put m k (child (node :val-spec)))))
+        (table/to-struct m))
+      (if (has-value? [:coll-of :every :set] (node :op))
+        (do
+          (def xs @[])
+          (repeat (size (or (node :min-count) 0) (min max-width (or (node :max-count) max-width)))
+            (array/push xs (child (node :spec))))
+          (if (= tuple? (node :kind)) (tuple/brackets (splice xs)) xs))
+        (error "unsupported structured spec; supply t/examples"))))
+  (defn fields [spec out]
+    (def node (resolve spec))
+    (case (node :op)
+      :cat (each [_ sub] (node :parts) (fields sub out))
+      :alt (fields (in (pick (node :parts)) 1) out)
+      (array/push out (draw node levels))))
+  (def rows @[])
+  (def top (resolve root))
+  (while (< (length rows) n)
+    (assert (< trial (+ 100 (* n 10))) "too few valid samples; supply examples")
+    (def row @[])
+    (if (= (top :op) :tuple)
+      (each field (top :specs) (array/push row (draw field levels)))
+      (fields top row))
+    (def args-row (tuple/brackets (splice row)))
+    (when (s/valid? args args-row) (array/push rows args-row))
+    (++ trial))
+  rows)
+
+(defn pair-rows [domains trials]
+  # Cover every pair of levels, filling other positions with their first
+  # level. Skip duplicate rows by constructing only nonzero changes.
+  (def limit (count-option trials 100000 1 100000))
+  (assert (and (or (tuple? domains) (array? domains)) (<= (length domains) 64)) "invalid domains")
+  (var total 1)
+  (var prior 0)
+  (each d domains
+    (assert (and (or (array? d) (tuple? d)) (pos? (length d))) "empty domain")
+    (def changes (- (length d) 1))
+    (+= total (* changes (+ 1 prior)))
+    (assert (<= total limit) "pairwise trial budget exceeded")
+    (+= prior changes))
+  (def base (map first domains))
+  (def rows @[base])
+  (eachp [i d] domains
+    (for a 1 (length d)
+      (def one (array/slice base))
+      (put one i (in d a))
+      (array/push rows one)
+      (for j 0 i
+        (for b 1 (length (in domains j))
+          (def two (array/slice one))
+          (put two j (in (in domains j) b))
+          (array/push rows two)))))
+  rows)

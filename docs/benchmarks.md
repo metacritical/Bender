@@ -1,5 +1,67 @@
 # Benchmarks across languages
 
+## Spec tester and SBCL comparisons
+
+Three AI-authored panels separate validation costs from application speed.
+The [tester panel](../bench/spec-tester/README.md) measures ten operations
+including fixture generation and counterexample shrinking. The
+[numeric loops](../bench/aot-loops/README.md) and
+[eight application kernels](../bench/spec-lisp-panel/README.md) compare
+Bender source, native AOT and WPO with default and declared SBCL builds.
+Both compiled Bender profiles permit VM fallback. The numeric loops have
+no Spec contracts; compiler selection and ordinary numerical guards can
+accelerate those programs independently of the testing library.
+
+### Eight application kernels
+
+AI-run baseline on Apple M2 Pro, macOS ARM64, Bender `d44abaabd` and
+SBCL 2.6.11. Median milliseconds per batch over ten balanced blocks, lower
+is faster. Each of the 400 timed kernel batches and its warm-up matched
+independently computed Python checksums. Compilation and startup are excluded.
+
+| Kernel | Source | AOT | WPO | SBCL default | SBCL declared |
+|---|---:|---:|---:|---:|---:|
+| Fibonacci | 52.784 | 3.882 | 3.891 | 14.791 | 4.877 |
+| Takeuchi | 40.291 | 17.355 | 17.333 | 15.730 | 3.043 |
+| Binary trees | 72.756 | 36.998 | 36.700 | 9.778 | 4.777 |
+| Hash lookup | 23.764 | 17.071 | 17.086 | 13.915 | 7.632 |
+| Closures | 20.608 | 30.170 | 30.160 | 3.434 | 2.915 |
+| Symbols and lists | 31.817 | 27.547 | 27.582 | 7.822 | 3.954 |
+| Quicksort | 20.019 | 15.046 | 14.954 | 11.593 | 6.681 |
+| Matrix multiply | 69.693 | 4.976 | 4.956 | 29.960 | 4.977 |
+
+Each compiled Bender mode beat declared SBCL in 9/10 Fibonacci blocks.
+Matrix times were close (5/10 WPO wins). Declared SBCL won every block
+on the other six kernels. Bender source was faster than both compiled
+modes on closures. Allocation and data representation differ between
+languages; see the panel for details. The compiler on the separate WPO
+development branch was outside this comparison.
+[Raw application samples](../bench/results/spec-lisp-panel-d44abaabd.json).
+
+### Spec tester costs
+
+On the same host and revision, with JIT disabled, median milliseconds over
+three rotated runs per mode:
+
+| Operation | Batch | VM | AOT | WPO |
+|---|---:|---:|---:|---:|
+| Generate int32 pairs | 4,096 rows | 10.759 | 10.667 | 10.676 |
+| Validate | 8,192 rows | 7.962 | 8.238 | 8.386 |
+| Permute | 720 rows | 3.588 | 3.530 | 3.565 |
+| Check addition | 4,096 rows | 8.971 | 10.081 | 10.301 |
+| Find first failure | 3,072 rows | 5.355 | 5.955 | 5.932 |
+| Shrink int32 | 64 failures | 6.228 | 6.648 | 6.697 |
+| Serialize | 73,758 bytes | 3.577 | 3.006 | 2.959 |
+| Deserialize | 73,758 bytes | 4.573 | 4.284 | 4.204 |
+| Replay | 4,096 rows | 15.232 | 15.461 | 15.255 |
+| Compare with reference | 4,096 rows | 14.716 | 13.519 | 13.771 |
+
+Maximum process RSS was 36.34 MiB (VM), 34.62 MiB (AOT) and 34.53 MiB
+(WPO). It includes setup and checks. Rates depend on the shape of the
+Spec and the callbacks. These rows measure the scalar framework, excluding
+process orchestration and structured or state-machine workloads.
+[Raw tester samples](../bench/results/spec-tester-d44abaabd.json).
+
 ## Runtime comparison
 
 AI-run on 29 December 2026, Apple M2 Pro (12 CPU cores), macOS 26.6.2

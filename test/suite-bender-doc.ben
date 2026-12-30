@@ -220,6 +220,8 @@
 (assert (find |(= ($ 0) "string/slice") core-rows) "core index has string/slice")
 (each [module alias member] [["bender.clj.spec" "s" "conform"]
                             ["bender.reader" "reader" "read-all"]
+                            ["bender.spec.modes" "modes" "run"]
+                            ["bender.spec.stateful" "stateful" "check"]
                             ["bender.spec.tester" "t" "check"]]
   (def name (string module "/" member))
   (def escaped-name (string/slice (search/json-string name) 1 -2))
@@ -578,7 +580,7 @@
 (let [home (string (slurp (string core-dir "/index.html")))
       comp (string (slurp (string core-dir "/g-compiler.html")))]
   (assert (contains? home "class=\"hero\"") "home hero")
-  (assert (contains? home "“Lisp readability. Rust-class performance. Lean-inspired verification. Garbage-collected memory safety.”")
+  (assert (contains? home "“Lisp readability. Rust-class performance. Spec-driven correctness. Garbage-collected memory safety.”")
           "home quotes Bender's design philosophy")
   (assert (contains? home "class=\"feature\"") "home feature rows")
   (each [kind token] [["fn" "comp"] ["fn" "clj/map"] ["fn" "inc"] ["fn" "even?"]

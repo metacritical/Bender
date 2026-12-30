@@ -2,6 +2,9 @@
 (import ../clj/spec :as s)
 (import ./fixture-rows :as fixtures-data)
 (import ./vector-fixtures :as vectors)
+(import ./tree-fixtures :as trees)
+(import ./structured :as structured-data)
+(import ./shrinking :as shrinking)
 
 (defn integers
   "An inclusive signed 32-bit integer Spec with a finite generation domain."
@@ -229,7 +232,7 @@
 
 (defn- validate-fixtures [cases]
   (assert (struct? cases) "expected a fixture struct")
-  (assert (or (= 1 (cases :version)) (= 2 (cases :version))) "unsupported fixture version")
+  (assert (has-value? [1 2 3] (cases :version)) "unsupported fixture version")
   (assert (contract-id? (cases :contract-id)) "expected a nonempty :contract-id")
   (def arity (cases :arity))
   (def seed (cases :seed))
@@ -285,6 +288,60 @@
       (buffer/push-uint32 out :le (length bytes))
       (buffer/push-string out bytes))))
 
+(defn- freeze-value [x]
+  (cond (scalar? x) x
+        (= :core/tvec (type x)) (vectors/snapshot x)
+        (trees/snapshot x)))
+
+(defn from-rows
+  "Validate and snapshot explicit argument rows for binary replay, including nested data."
+  [args xs &named contract-id seed]
+  (def arity (s/argument-count args))
+  (assert (and (or (tuple? xs) (array? xs)) (<= (length xs) max-trials)) "invalid rows")
+  (def charge (fixtures-data/budget))
+  (def rows @[])
+  (each row xs
+    (assert (and (or (tuple? row) (array? row)) (= arity (length row))) "invalid row")
+    (def snap (tuple/brackets (splice (map |(charge (freeze-value $)) row))))
+    (s/assert args (fixtures-data/fresh snap))
+    (array/push rows snap))
+  (validate-fixtures {:version (fixtures-data/version rows) :contract-id contract-id
+                      :arity arity :seed (if (nil? seed) 0 seed) :rows (tuple/slice rows)}))
+
+(defn structured
+  "Sample nested argument Specs. Defaults: 100 trials, seed 1, depth 6, width 4."
+  [args &named contract-id trials seed depth width]
+  (def initial (if (nil? seed) 1 seed))
+  (def xs (structured-data/sample args initial trials depth width))
+  (from-rows args xs :seed initial :contract-id contract-id))
+
+(defn pairwise
+  "Cover each pair of levels in independent argument domains or fail if any row is invalid."
+  [args domains &named contract-id trials]
+  (from-rows args (structured-data/pair-rows domains trials) :contract-id contract-id))
+
+(defn permutations
+  ```
+  Return replayable fixtures for every distinct Spec-valid ordering of zero
+  to eight arguments. Supply a tuple or array and a :contract-id.
+  Order follows input positions; equality uses encoded fixture bytes.
+  ```
+  [args xs &named contract-id]
+  (assert (contract-id? contract-id) "provide a nonempty :contract-id")
+  (assert (and (or (tuple? xs) (array? xs)) (<= (length xs) 8))
+    "expected up to eight arguments")
+  (def arity (s/argument-count args))
+  (assert (= arity (length xs)) "permutation arity does not match argument Spec")
+  (def inputs (map freeze-value xs))
+  (def charge (fixtures-data/budget))
+  (defn accepted [row]
+    (when (s/valid? args (fixtures-data/fresh row))
+      (each x row (charge x))
+      true))
+  (def rows (fixtures-data/permute inputs (map trees/encode xs) accepted))
+  (validate-fixtures {:version (fixtures-data/version rows) :contract-id contract-id
+                      :arity arity :seed 0 :rows rows}))
+
 (defn export-fixtures
   "Serialize fixture data to a binary string. The format contains no code or references."
   [cases]
@@ -297,7 +354,14 @@
   (buffer/push-uint32 out :le (length (cases :rows)))
   (each row (cases :rows)
     (each value row
-      (if (struct? value) (vectors/write out value) (write-scalar out value))))
+      (cond
+        (not (struct? value)) (write-scalar out value)
+        (struct/rawget value :fixture/tree)
+        (do (def bytes (value :fixture/tree))
+            (buffer/push-byte out 12)
+            (buffer/push-uint32 out :le (length bytes))
+            (buffer/push-string out bytes))
+        (vectors/write out value))))
   (string out))
 
 (defn import-fixtures
@@ -322,10 +386,15 @@
     (def start (take-bytes 8))
     (buffer/slice bytes start pos))
   (def version (in bytes (take-bytes 1)))
-  (assert (or (= version 1) (= version 2)) "unsupported fixture version")
+  (assert (has-value? [1 2 3] version) "unsupported fixture version")
   (def charge (fixtures-data/budget))
   (defn read-value [allow-vector?]
     (def tag (in bytes (take-bytes 1)))
+    (when (and allow-vector? (= version 3) (= tag 12))
+      (def n (read-u32))
+      (assert (<= n 1048576) "oversized tree fixture")
+      (def start (take-bytes n))
+      (break (charge {:fixture/tree (string/slice bytes start pos)})))
     (when (and allow-vector? (>= tag 9))
       (break (charge (vectors/read-snapshot tag bytes read-u32 take-bytes))))
     (case tag
@@ -356,11 +425,53 @@
   (def rows @[])
   (repeat row-count
     (def row @[])
-    (repeat arity (array/push row (read-value (= version 2))))
+    (repeat arity (array/push row (read-value (>= version 2))))
     (array/push rows (tuple/brackets (splice row))))
   (assert (= pos limit) "trailing fixture data")
   (assert (= version (fixtures-data/version rows)) "fixture version does not match payload")
   {:version version :contract-id id :seed seed :arity arity :rows (tuple/slice rows)})
+
+(defn arguments
+  "Restore a saved row for inspection or execution. Mutable arguments are fresh copies."
+  [row] (fixtures-data/fresh row))
+
+(defn load-corpus
+  "Read a fixture corpus and require a matching versioned contract ID."
+  [path id]
+  (def cases (import-fixtures (slurp path)))
+  (assert (= id (cases :contract-id)) "stale fixture contract ID")
+  cases)
+
+(defn remember
+  "Save a failing report's witness in a single-writer binary corpus. Deduplicate by fixture bytes."
+  [path report]
+  (def witness (validate-fixtures (report :counterexample)))
+  (assert (= 1 (length (witness :rows))) "expected one counterexample")
+  (def old (when (os/stat path) (load-corpus path (witness :contract-id))))
+  (when old (assert (= (old :arity) (witness :arity)) "stale corpus arity"))
+  (def rows (if old (array/slice (old :rows)) @[]))
+  (def row (first (witness :rows)))
+  (defn row-bytes [r]
+    (export-fixtures (assoc witness :rows [r] :seed 0 :version (fixtures-data/version [r]))))
+  (def key-bytes (row-bytes row))
+  (unless (some |(= key-bytes (row-bytes $)) rows)
+    (array/push rows row)
+    (def saved (assoc witness :rows (tuple/slice rows) :seed 0 :version (fixtures-data/version rows)))
+    (def bytes (export-fixtures saved))
+    (def tmp (string path ".new"))
+    (assert (not (os/stat tmp)) "corpus temporary file exists")
+    (spit tmp bytes)
+    (assert (= bytes (string (slurp tmp))) "incomplete corpus write")
+    # The Windows CRT refuses rename over an existing destination.
+    (if (and old (has-value? [:windows :mingw] (os/which)))
+      (do
+        (def backup (string path ".previous"))
+        (assert (not (os/stat backup)) "corpus backup exists")
+        (os/rename path backup)
+        (try (os/rename tmp path) ([e] (os/rename backup path) (error e)))
+        (os/rm backup))
+      (os/rename tmp path)))
+  (length rows))
 
 (defn- row-admission [requires row]
   (try
@@ -407,11 +518,12 @@
   :compare (fn [actual expected] ...) defaults to deep=. A false or nil
   :requires (fn [row] ...) result skips the row. Stop on the first failure;
   :trial is its zero-based row index. Zero accepted tests are inconclusive.
-  Shrink int32 arguments toward zero, keeping the argument spec, precondition
+  Shrink int32 by default. :shrink-all true also reduces nested data, strings,
+  floats and typed vectors. Keep the argument spec, precondition
   and failure reason/phase. :shrink-budget defaults to 100 probes (0 disables).
   :counterexample is a one-row fixture for the smallest failure found.
   ```
-  [f args cases &named contract-id requires ret property reference compare shrink-budget]
+  [f args cases &named contract-id requires ret property reference compare shrink-budget shrink-all]
   (assert (contract-id? contract-id) "provide a nonempty :contract-id")
   (validate-fixtures cases)
   (assert (= contract-id (cases :contract-id)) "stale fixture contract ID")
@@ -449,7 +561,10 @@
   (def trial (when failure (- visited 1)))
   (def [smallest attempts]
     (if (and failure (not= :requires (failure :phase)))
-      (shrink-failure failure probe (fixtures-data/shrink-limit (failure :args) budget))
+      (do (def limit (fixtures-data/shrink-limit (failure :args) budget))
+          (if shrink-all
+            (shrinking/reduce-failure failure probe limit same-failure? freeze-value)
+            (shrink-failure failure probe limit)))
       [failure 0]))
   (def counterexample
     (when failure
@@ -470,7 +585,7 @@
   Evidence describes executed tests only. Enumeration covers the generator's
   finite domain; skipped preconditions and exceptions are reported separately.
   ```
-  [f &named cases contract-id trials seed reference compare shrink-budget]
+  [f &named cases contract-id trials seed reference compare shrink-budget shrink-all]
   (def c (or (s/contract f) (error "no s/fdef for function")))
   (def args (c :args))
   (unless (nil? cases)
@@ -484,7 +599,7 @@
   (def report
     (replay f args rows :contract-id id :requires (c :requires)
             :ret (c :ret) :property (c :ensures) :reference reference
-            :compare compare :shrink-budget shrink-budget))
+            :compare compare :shrink-budget shrink-budget :shrink-all shrink-all))
   (def reason (get-in report [:failure :reason]))
   (def evidence
     (cond

@@ -1,5 +1,67 @@
 # Stage 1 AOT loop peers
 
+## Bender and SBCL validation panel
+
+The AI-authored `bench/spec_lisp_loops.py` runner uses these same three
+binary64 kernels and rejects any checksum difference from a Bender source
+run. Use Python 3.10+, SBCL and a native-executor toolchain. From the root:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+build/bender -v
+make -s NATIVE_EXECUTORS=1 bench-spec-lisp-loops > build/lisp-loops.json
+```
+
+The five modes are Bender source, AOT, AOT + WPO, SBCL with its default
+optimization policy and SBCL with the declarations in `loops.lisp`.
+The default SBCL peer removes the optimization and type declarations
+while retaining `notinline` and the double literals. Both use compiled
+FASLs. Each process warms each kernel with 64 calls then times 512 calls
+at lengths 32,768 down to 32,705, repeated eight times. Ten blocks balance
+execution order. The JSON includes all timings, checksums and medians.
+Compilation and startup are excluded. This measures end-to-end loop
+execution within each process; no particular native path is required.
+
+### AI-run baseline, 30 December 2026
+
+On an Apple M2 Pro (macOS 26.6.2, ARM64), Bender `282b46f1e` and SBCL
+2.6.11 returned identical checksums for all three kernels in all ten
+blocks. Median milliseconds, lower is faster:
+
+| Kernel | Bender source | Native AOT | AOT + WPO | SBCL default | SBCL declared |
+|---|---:|---:|---:|---:|---:|
+| Reduction | 92.058 | 15.637 | 15.496 | 103.609 | 15.466 |
+| Midpoint | 398.656 | 15.942 | 15.392 | 241.890 | 20.634 |
+| Swap | 112.189 | 15.303 | 15.552 | 98.650 | 15.462 |
+
+WPO beat declared SBCL in 3/10 reduction, 10/10 midpoint and 3/10 swap
+blocks. The native medians were close on reduction and swap. SBCL with
+default settings beat Bender source on midpoint and swap. These small
+numeric loops say little about allocation, symbolic operations or whole
+applications. This baseline predates integration of the separate WPO
+development branch. [Timings, order and checksums](../results/spec-lisp-loops-282b46f1e.json).
+
+### Check native execution separately
+
+At `d44abaabd` the AI-run instrumented AOT and WPO builds each reported
+four frame executors, 527,997,912 native operations, 2,252 interpreted
+operations and 1,734 VM exits across all three kernels including warm-up.
+Both returned the original checksums. These are Bender runtime counters,
+not hardware instruction counts. The generated midpoint executor checked
+types and bounds before using unboxed numeric variables in a loop. Neither
+build used Spec declarations. Small timing differences alone cannot
+establish a WPO improvement. Reproduce after the clean build above:
+
+```sh
+export BENDER_NO_PROFILE=1 BENDER_WPO_SITES=1
+for flag in --no-wpo --wpo; do
+  build/bender build bench/aot-loops/loops.ben --release "$flag" \
+    --no-incremental --no-pgo -o "build/explain$flag"
+  "build/explain$flag" --work-profile "build/explain$flag.json" 32768 512
+done
+```
+
 ## Linked application comparison
 
 Use a Clang host with native executors, Python 3, SBCL and Chez Scheme
