@@ -1,0 +1,226 @@
+# AI-authored regressions for offline lexical call and immutable length planning.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-call-representation :as calls)
+(import ../tools/wpo/early-global-storage :as global)
+(start-suite)
+
+(def root [0])
+(def child [0 0])
+(def grandchild [0 0 0])
+(def guards [1])
+
+(defn capture [form]
+  (def env (make-env))
+  (def batch @[])
+  (put env :wpo-ssa batch)
+  (assert (function? (compile form env "call-storage-length.ben")))
+  (assert (not (some |($ :refusal) batch)))
+  (array/slice batch 1))
+
+(defn rows [batch path]
+  ((find |(= path ($ :path)) batch) :values))
+
+(defn op-row [batch path op]
+  (find |(= op ($ :op)) (rows batch path)))
+
+(defn length-row [batch path]
+  (def definitions (rows batch path))
+  (find |(and (= :call ($ :op)) (= length ((definitions (($ :args) 0)) :literal))) definitions))
+
+(defn claim [path row target]
+  [path (row :id) (row :pc) target])
+
+(defn edit-row [batch path id edit]
+  (map (fn [graph]
+         (if (= path (graph :path))
+           (let [copy (array/slice (graph :values))]
+             (put copy id (edit (copy id)))
+             (assoc graph :values copy))
+           graph))
+       batch))
+
+(defn checked [result]
+  (assert (result :ok) (string/format "%q" result))
+  result)
+
+(defn refuse [batch ids claims reason]
+  (def result (calls/plan-with-lengths batch root ids claims))
+  (assert (= {:ok false :reason reason} result)
+          (string/format "expected %q, got %q" reason result)))
+
+(def batch
+  (capture '(fn [flag x]
+              (def measure (fn [choose n] (length (if choose [n 17] "abc"))))
+              (+ (measure flag x) (length :abcd)))))
+(def lexical (op-row batch root :call))
+(def lexical-id (lexical :id))
+(def claims [(claim root lexical child)])
+(def root-length (length-row batch root))
+(def child-length (length-row batch child))
+(def root-id (root-length :id))
+(def child-id (child-length :id))
+(def pair (op-row batch child :pair))
+(def pair-id (pair :id))
+(def child-text ((find |(= "abc" ($ :literal)) (rows batch child)) :id))
+(def child-return ((op-row batch child :return) :id))
+(def root-add ((op-row batch root :add) :id))
+
+(def receipt (checked (calls/plan-with-lengths batch root guards claims)))
+(def selection (receipt :selection))
+(assert (= receipt (calls/plan-with-lengths (reverse batch) root guards claims)))
+(assert (= selection (global/solve-guarded-region batch root guards)))
+(assert (= {[root lexical-id] child} (selection :targets)))
+(assert (= [:boxed :number] (get-in selection [:signatures root :args])))
+(assert (= :number (get-in selection [:signatures root :result])))
+(assert (= {[root lexical-id]
+             {:path root :id lexical-id :pc (lexical :pc) :block (lexical :block)
+              :target child :inputs (lexical :args) :params [0 1]
+              :abi {:abi :private-ssa :target child :clobbers [:volatile]
+                    :args [[:boxed :callee] [:boxed [:arg 0]] [:number [:arg 1]]]
+                    :result [:number :result]}}}
+           (receipt :sites)))
+(def boxed-vm {:abi :boxed-vm :args [[:boxed :callee] [:boxed [:arg 0]]] :result [:boxed :result]})
+(assert (= 2 (length (receipt :lengths))))
+(each [path row origins] [[root root-length [((root-length :args) 1)]]
+                          [child child-length [child-text pair-id]]]
+  (def id (row :id))
+  (def [callee receiver] (row :args))
+  (def proof {:intrinsic :length :callee callee :receiver receiver :origins origins})
+  (assert (= proof (get-in selection [:basis :immutable-lengths [path id]])))
+  (assert (= (assoc proof :path path :id id :pc (row :pc) :block (row :block)
+                          :inputs (row :args) :abi boxed-vm)
+             (get-in receipt [:lengths [path id]])))
+  (assert (= :boxed (get-in selection [:storage path callee])
+                   (get-in selection [:storage path receiver])))
+  (assert (get-in selection [:numeric [path id]])))
+
+(defn result-unbox [path id cost &opt target]
+  {:path path :value id :index :result :where :call-result
+   :target target :from :boxed :to :number :op :unbox-number :cost cost})
+
+(defn pair-box [index cost]
+  {:path child :value pair-id :index index :where :operand :input ((pair :args) index)
+   :from :number :to :boxed :op :box-number :cost cost})
+
+(assert (= [(result-unbox root root-id 1) (pair-box 0 1) (pair-box 1 1)
+            (result-unbox child child-id 1)]
+           (selection :conversions)))
+(assert (= 4 (selection :cost)))
+
+# Change the shared cut with asymmetric prices. The child now takes a boxed
+# second argument and can return the builtin's boxed result directly. The
+# lexical result unbox has its own normal-return price.
+(def weights {[root lexical-id 2] 2 [root lexical-id :result] 5 [root root-add 0] 6
+              [root root-id :result] 3 [root root-add 1] 10
+              [child pair-id 0] 9 [child pair-id 1] 4
+              [child child-id :result] 7 [child child-return 0] 8})
+(def costs {:box-cost 2 :unbox-cost 3 :weights weights})
+(def weighted (checked (calls/plan-with-lengths batch root guards claims costs)))
+(def priced (weighted :selection))
+(assert (= priced (global/solve-guarded-region batch root guards costs)))
+(assert (= (receipt :lengths) (weighted :lengths)))
+(assert (= [:boxed :boxed] (get-in priced [:signatures child :args])))
+(assert (= :boxed (get-in priced [:signatures child :result])
+                 (get-in priced [:storage child child-id])))
+(assert (= [[:boxed :callee] [:boxed [:arg 0]] [:boxed [:arg 1]]]
+           (get-in weighted [:sites [root lexical-id] :abi :args])))
+(assert (= [:boxed :result] (get-in weighted [:sites [root lexical-id] :abi :result])))
+(def lexical-box
+  {:path root :value lexical-id :index 2 :where :call-operand :target child
+   :parameter 1 :input ((lexical :args) 2)
+   :from :number :to :boxed :op :box-number :cost 4})
+(assert (= [lexical-box (result-unbox root lexical-id 15 child) (result-unbox root root-id 9)
+            (pair-box 1 8)]
+           (priced :conversions)))
+(assert (= 36 (priced :cost)))
+
+(def cheap-child (assoc-in costs [:weights [child child-id :result]] 2))
+(def repriced ((checked (calls/plan-with-lengths batch root guards claims cheap-child)) :selection))
+(assert (= [lexical-box (result-unbox root root-id 9) (pair-box 1 8) (result-unbox child child-id 6)]
+           (repriced :conversions)))
+(assert (= 27 (repriced :cost)))
+(assert (= :number (get-in repriced [:signatures child :result])))
+
+(def costly-root (assoc-in costs [:weights [root root-id :result]] 30))
+(def boxed-root ((checked (calls/plan-with-lengths batch root guards claims costly-root)) :selection))
+(assert (= :boxed (get-in boxed-root [:storage root root-id])))
+(assert (= [lexical-box (result-unbox root lexical-id 15 child)
+            {:path root :value root-add :index 1 :where :operand :input root-id
+             :from :boxed :to :number :op :unbox-number :cost 30}
+            (pair-box 1 8)]
+           (boxed-root :conversions)))
+(assert (= 57 (boxed-root :cost)))
+
+# Legacy plan/lowering stays on the lexical-only route, even when the
+# builtin's storage needs no result conversion.
+(assert (= {:ok false :reason :region-input} (calls/plan batch root guards claims costs)))
+(assert (= {:ok false :reason :region-input}
+           (calls/lower-guarded-calls batch root guards claims {} costs)))
+(assert (not ((calls/token-contract batch root guards claims costs) :ok)))
+(assert (not (calls/compatible? weighted batch root guards claims costs)))
+
+# Missing, duplicate or forged lexical claims cannot cover builtin sites.
+(refuse batch guards [] :region-call-sites)
+(refuse batch guards [(first claims) (first claims)] :region-call-conflict)
+(refuse batch guards [(assoc (first claims) 2 (inc (lexical :pc)))] :region-call-site)
+(refuse batch guards [(claim root lexical grandchild)] :region-call-site)
+(refuse batch guards [(first claims) (claim root root-length child)] :region-call-site)
+(refuse batch guards [(claim child child-length root)] :region-call-site)
+(refuse (edit-row batch child 1 |(assoc $ :index 0)) guards claims :parameter-order)
+(refuse (edit-row batch root lexical-id |(assoc $ :args (tuple/slice (lexical :args) 0 2)))
+        guards claims :global-storage-region-call)
+(refuse batch [] claims :global-storage-unproved-effects)
+(assert (= {:ok false :reason :global-storage-guard}
+           (calls/plan-with-lengths batch root [1 1] claims)))
+
+# Mutation of the original boot function, arity or an origin invalidates the
+# fresh proof. Even a same-bytecode function is not the boot builtin.
+(def clone (unmarshal (marshal length)))
+(assert (not= clone length))
+(def [callee receiver] (root-length :args))
+(each changed [(edit-row batch root callee |(assoc $ :literal clone))
+               (edit-row batch root root-id |(assoc $ :args [callee receiver receiver]))]
+  (refuse changed guards claims :global-storage-region-call))
+(refuse (edit-row batch child child-text |(assoc $ :literal @[1] :type :any))
+        guards claims :global-storage-region-effect)
+(assert (= {:ok false :reason :global-storage-weight}
+           (calls/plan-with-lengths batch root guards claims
+                                   {:weights {[child child-id 2] 5}})))
+(assert (= {:ok false :reason :global-storage-budget}
+           (calls/plan-with-lengths batch root guards claims {:work-limit 1})))
+
+# The partition is exhaustive across downstream members and excludes
+# unclassified effects and pair-only length sites.
+(def chain
+  (capture '(fn [x] ((fn [y] ((fn [z] (+ z (length "abc"))) y)) x))))
+(def chain-root (op-row chain root :call))
+(def chain-child (op-row chain child :call))
+(def chain-claims [(claim root chain-root child) (claim child chain-child grandchild)])
+(def chain-receipt (checked (calls/plan-with-lengths chain root [0] chain-claims)))
+(assert (= chain-receipt (calls/plan-with-lengths (reverse chain) root [0] (reverse chain-claims))))
+(assert (= 2 (length (chain-receipt :sites))))
+(assert (= 1 (length (chain-receipt :lengths))))
+(assert (get-in chain-receipt [:lengths [grandchild ((length-row chain grandchild) :id)]]))
+(refuse chain [0] [(first chain-claims)] :region-call-sites)
+
+(def only-length (capture '(fn [] (length "abc"))))
+(refuse only-length [] [] :region-call-sites)
+(def unguarded (capture '(fn [] ((fn [x] (+ x (length "abc"))) 4))))
+(assert ((checked (calls/plan-with-lengths unguarded root []
+                     [(claim root (op-row unguarded root :call) child)])) :ok))
+(def only-lexical (capture '(fn [x] (def length (fn [y] (+ y 1))) (length x))))
+(refuse only-lexical [0] [(claim root (op-row only-lexical root :call) child)] :region-length-sites)
+(def only-pair (capture '(fn [x] (+ ((fn [n] n) x) (length [x 17])))))
+(refuse only-pair [0] [(claim root (op-row only-pair root :call) child)] :region-length-sites)
+(def extra-pair (capture '(fn [x] (+ ((fn [n] n) x) (+ (length "abc") (length [x 17]))))))
+(assert ((global/solve-guarded-region extra-pair root [0]) :ok))
+(refuse extra-pair [0] [(claim root (op-row extra-pair root :call) child)] :region-call-partition)
+(def unknown (capture '(fn [f] ((fn [] (length "abc"))) (f) 1)))
+(refuse unknown [] [(claim root (op-row unknown root :call) child)] :global-storage-region-call)
+(def escaped-pair
+  (capture '(fn [x]
+              (def pair [x 17])
+              (+ ((fn [unused] 1) pair) (length (if x pair "abc"))))))
+(refuse escaped-pair [0] [(claim root (op-row escaped-pair root :call) child)]
+        :global-storage-length-pair-use)
+(end-suite)
