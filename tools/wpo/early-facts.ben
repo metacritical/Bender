@@ -441,6 +441,19 @@
       (if (= :bottom (receiver :type))
         bottom
         (or (get-in receiver [:shape :elements (field value :index)]) top)))
+    (= op :destructure-index)
+    (let [receiver (arg-facts 0)
+          index (field value :index)
+          shape (get receiver :shape)]
+      # GET_INDEX fills missing tuple fields with nil. A mutable receiver's
+      # current fields and strict IN's failure paths give no such fact.
+      # AI-authored by OpenAI GPT-6.2 Sol Fast.
+      (cond
+        (= :bottom (receiver :type)) bottom
+        (and (= :tuple (receiver :type)) shape (< index 256))
+        (if (>= index (shape :length)) (leaf-fact :nil)
+          (or (get-in shape [:elements index]) top))
+        top))
     (verifier/binary? op)
     (let [a (arg-facts 0) b (arg-facts 1)]
       (cond

@@ -23,7 +23,7 @@ typedef enum {
     SSA_LT, SSA_EQ, SSA_GT, SSA_LTE, SSA_GTE, SSA_NEQ, /* Boolean comparison range. */
     SSA_PHI, SSA_BRANCH, SSA_JUMP, SSA_RETURN, SSA_BIND, SSA_READ,
     SSA_CLOSURE, SSA_CALL, SSA_PAIR, SSA_PAIR_GET, SSA_MOVE, SSA_MAKE_ARRAY,
-    SSA_OPAQUE_CONST, SSA_TUPLE_BUILD, SSA_BRACKET_BUILD
+    SSA_OPAQUE_CONST, SSA_TUPLE_BUILD, SSA_BRACKET_BUILD, SSA_DESTRUCTURE_INDEX
 } SsaOp;
 
 static inline int ssa_has_operand_list(SsaOp op) {
@@ -49,7 +49,7 @@ typedef struct {
     int32_t preds[2];
     int32_t binding;
     int32_t related_function; /* Capture owner or child closure. */
-    int32_t index; /* Parameter position or pair field. */
+    int32_t index; /* Parameter position, pair field or destructuring index. */
     const uint8_t *name;
     Bender literal;
     SsaType type;

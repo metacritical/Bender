@@ -211,6 +211,13 @@
         (opaque! state path)
         (alias! state key :unknown)))))
 
+(defn- connect-pair-fields! [flow path key constructors index]
+  (def constructor-count (collection-count constructors))
+  (var i 0)
+  (while (< i constructor-count)
+    (append! flow [path ((field (constructors i) :args) index)] key)
+    (++ i)))
+
 (defn- transfer! [state targets path definitions id value]
   (def key [path id])
   (def op (field value :op))
@@ -246,11 +253,21 @@
     (do
       (def constructors (verifier/pair-origins definitions (args 0) (state :fuel)))
       (require! constructors :pair-origin)
-      (def constructor-count (collection-count constructors))
-      (var i 0)
-      (while (< i constructor-count)
-        (append! flow [path ((field (constructors i) :args) (field value :index))] key)
-        (++ i)))
+      (connect-pair-fields! flow path key constructors (field value :index)))
+    (= op :destructure-index)
+    (do
+      # An in-range field of a proven local pair has its original alias.
+      # Otherwise VM lookup may read mutable state, call a getter or throw.
+      # AI-authored by OpenAI GPT-6.2 Sol Fast.
+      (def index (field value :index))
+      (def constructors
+        (when (<= index 1) (verifier/pair-origins definitions (args 0) (state :fuel))))
+      (if constructors
+        (connect-pair-fields! flow path key constructors index)
+        (do
+          (effect! state path :read-heap)
+          (opaque! state path)
+          (alias! state key :unknown))))
     (= op :return)
     (if (empty? args)
       (alias! state [path :result] key)

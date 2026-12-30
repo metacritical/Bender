@@ -372,7 +372,14 @@ static int benderc_def_can_coalesce(BenderCompiler *c, BenderFopts opts, Bender 
  * or the now-named slot, so that callers (do, upscope) never free it. */
 static BenderSlot benderc_bind_pair(BenderCompiler *c, BenderFopts opts, SlotHeadPair pair,
                                     int (*leaf)(BenderCompiler *, const uint8_t *, BenderSlot, BenderTable *),
-                                    BenderTable *attr, int32_t extra_flags) {
+                                    BenderTable *attr, int32_t extra_flags, int indexed_binding) {
+    if (c->ssa_sink && indexed_binding) {
+        /* The literal fast path compiles every selected RHS before any leaf
+         * names its slot. Check the version at consumption, not compilation.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        if (!pair.rhs.ssa_value) benderc_ssa_refuse(c, "binding-initializer");
+        benderc_ssa_check_slot(c, pair.rhs);
+    }
     if (!benderc_def_can_coalesce(c, opts, pair.lhs, pair.rhs)) {
         destructure(c, pair.lhs, pair.rhs, leaf, attr);
         return pair.rhs;
@@ -407,7 +414,7 @@ BENDERC_PRIVATE BenderSlot benderc_var(BenderFopts opts, int32_t argn, const Ben
     }
     if (c->ssa_sink) {
         if (c->scope->flags & BENDER_SCOPE_TOP) benderc_ssa_refuse(c, "special-form");
-        else if (!bender_checktype(argv[0], BENDER_SYMBOL)) benderc_ssa_refuse(c, "destructuring");
+        else benderc_ssa_check_binding_pattern(c, argv[0]);
     }
     check_metadata_lint(c, attr_table);
     SlotHeadPair *into = NULL;
@@ -418,7 +425,8 @@ BENDERC_PRIVATE BenderSlot benderc_var(BenderFopts opts, int32_t argn, const Ben
     }
     BenderSlot ret = benderc_cslot(bender_wrap_nil());
     for (int32_t i = 0; i < bender_v_count(into); i++) {
-        ret = benderc_bind_pair(c, opts, into[i], varleaf, attr_table, BENDER_SLOT_MUTABLE);
+        ret = benderc_bind_pair(c, opts, into[i], varleaf, attr_table, BENDER_SLOT_MUTABLE,
+                                !bender_checktype(argv[0], BENDER_SYMBOL));
     }
     bender_v_free(into);
     return ret;
@@ -530,7 +538,7 @@ BENDERC_PRIVATE BenderSlot benderc_def(BenderFopts opts, int32_t argn, const Ben
     }
     if (c->ssa_sink) {
         if (c->scope->flags & BENDER_SCOPE_TOP) benderc_ssa_refuse(c, "global-definition");
-        else if (!bender_checktype(argv[0], BENDER_SYMBOL)) benderc_ssa_refuse(c, "destructuring");
+        else benderc_ssa_check_binding_pattern(c, argv[0]);
     }
     check_metadata_lint(c, attr_table);
     /* The expanded binding metadata is authoritative. Only a direct named
@@ -621,7 +629,8 @@ BENDERC_PRIVATE BenderSlot benderc_def(BenderFopts opts, int32_t argn, const Ben
     }
     BenderSlot ret = benderc_cslot(bender_wrap_nil());
     for (int32_t i = 0; i < bender_v_count(into); i++) {
-        ret = benderc_bind_pair(c, opts, into[i], defleaf, attr_table, 0);
+        ret = benderc_bind_pair(c, opts, into[i], defleaf, attr_table, 0,
+                                !bender_checktype(argv[0], BENDER_SYMBOL));
     }
     bender_v_free(into);
     return ret;
