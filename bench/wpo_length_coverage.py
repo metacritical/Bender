@@ -18,6 +18,8 @@ WRITE = b"/* WPO mixed SSA length write */"
 SHARED = b"/* WPO shared array storage */"
 ACYCLIC = b"/* WPO shared array acyclic */"
 SIGNED = b"/* WPO checked i32 array write */"
+MATH = b"/* WPO shared exact math */"
+MULTI = b"/* WPO shared multiple writers */"
 
 
 def census(cli, work, name, source, control=False, shared=False):
@@ -39,9 +41,10 @@ def census(cli, work, name, source, control=False, shared=False):
     results = {}
     # Compare each storage choice against the same production WPO options.
     # AI-authored by OpenAI GPT-6.3 Astra.
-    arms = ("wpo", "shared", "signed") if shared else ("wpo", "leaf", "cfg", "loop", "write")
+    arms = (("wpo", "shared", "signed", "math", "multi", "both") if shared
+            else ("wpo", "leaf", "cfg", "loop", "write"))
     for arm in arms:
-        enabled = arm in ("shared", "signed")
+        enabled = shared and arm != "wpo"
         flags = {
             "BENDER_WPO_UNBOXED_LENGTH": str(int(arm in ("leaf", "cfg", "loop", "write"))),
             "BENDER_WPO_UNBOXED_LENGTH_CFG": str(int(arm in ("cfg", "loop", "write"))),
@@ -50,6 +53,8 @@ def census(cli, work, name, source, control=False, shared=False):
         }
         if shared:
             flags.update(BENDER_WPO_GLOBAL_ARRAYS=str(int(enabled)),
+                         BENDER_WPO_ARRAY_MATH=str(int(arm in ("math", "both"))),
+                         BENDER_WPO_ARRAY_MULTI=str(int(arm in ("multi", "both"))),
                          BENDER_WPO_UNBOXED_LENGTH_I32=str(int(arm == "signed")))
         target = directory / arm
         with target.with_suffix(".log").open("xb") as log:
@@ -61,7 +66,10 @@ def census(cli, work, name, source, control=False, shared=False):
         sites, branches = native.count(SHARED if shared else MARKER), native.count(CFG)
         loops, writes = native.count(LOOP), native.count(WRITE)
         signed, acyclic = native.count(SIGNED), native.count(ACYCLIC)
+        math, multi = native.count(MATH), native.count(MULTI)
         if ((sites and arm == "wpo") or (branches and arm == "leaf") or (loops and arm == "cfg")
+                or (math and arm not in ("math", "both")) or (multi and arm not in ("multi", "both"))
+                or math > sites or multi > writes
                 or (writes and not enabled and arm != "write") or (signed and arm != "signed")
                 or not signed <= writes <= loops + acyclic <= branches <= sites
                 or (MARKER if shared else SHARED) in native
@@ -70,7 +78,7 @@ def census(cli, work, name, source, control=False, shared=False):
         results[arm] = dict(sites=sites, branches=branches, loops=loops, writes=writes,
                             sha256=hashlib.sha256(native).hexdigest())
         if shared:
-            results[arm].update(signed=signed, acyclic=acyclic, flags=flags)
+            results[arm].update(signed=signed, acyclic=acyclic, math=math, multi=multi, flags=flags)
         if arm in ("loop", "write") or enabled:
             lines = target.with_suffix(".log").read_text(errors="replace").splitlines()
             note = "kind=shared-array-storage " if shared else "kind=length-loop-storage "
@@ -79,7 +87,11 @@ def census(cli, work, name, source, control=False, shared=False):
             results[arm]["truncated"] = any(line.startswith("wpo-note-summary ") for line in lines)
     if control and not results[control[0]][control[1]]:
         raise ValueError(f"{name}: missing positive emission control")
-    if shared and control:
+    if shared and control and name == "wpo-array-multi":
+        for arm, want in {"math": (1, 0), "multi": (0, 1), "both": (2, 2)}.items():
+            if (results[arm]["math"], results[arm]["multi"]) != want:
+                raise ValueError(f"{name}/{arm}: missing independent or combined helper")
+    elif shared and control:
         for arm in ("shared", "signed"):
             row = results[arm]
             if not 0 < row["writes"] < row["sites"] or not row["storage_notes"]:
@@ -90,7 +102,7 @@ def census(cli, work, name, source, control=False, shared=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, help="fresh directory for emitted C, build logs and census")
-    parser.add_argument("--shared", action="store_true", help="compare WPO, shared arrays and signed shared arrays")
+    parser.add_argument("--shared", action="store_true", help="compare WPO, shared arrays, signed, math and multiwriter variants")
     args = parser.parse_args()
     cli = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve() / "bender"
     with tempfile.TemporaryDirectory(dir=ROOT.parent) as scratch:
@@ -103,7 +115,7 @@ def main():
                     ("wpo-length-loop", "loop", "loops"),
                     ("wpo-length-write", "write", "writes"))
         if args.shared:
-            controls = (("wpo-shared-arrays", "signed", "signed"),)
+            controls = (("wpo-shared-arrays", "signed", "signed"), ("wpo-array-multi", "both", "multi"))
         for name, arm, field in controls:
             source = ROOT / "test/fixtures" / (name + ".ben")
             report[name] = census(cli, work, name, source, control=(arm, field), shared=args.shared)
@@ -112,7 +124,9 @@ def main():
             report[case.name] = rows
             if args.shared:
                 print(case.name, "shared sites", rows["shared"]["sites"], "writes", rows["shared"]["writes"],
-                      "signed sites", rows["signed"]["signed"], "storage notes", len(rows["shared"]["storage_notes"]),
+                       "signed sites", rows["signed"]["signed"], "storage notes", len(rows["shared"]["storage_notes"]),
+                      "math alone", rows["math"]["math"], "multi alone", rows["multi"]["multi"],
+                      "both (math, multi)", (rows["both"]["math"], rows["both"]["multi"]),
                       "distinct outputs", len({row["sha256"] for row in rows.values()}), flush=True)
                 continue
             print(case.name, "sites", rows["leaf"]["sites"], "cfg", rows["cfg"]["branches"],
