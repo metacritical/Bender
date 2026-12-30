@@ -82,10 +82,6 @@ BENDERC_PRIVATE void benderc_ssa_finish(BenderCompiler *c, BenderFuncDef *def) {
     BenderSsaFunction *fn = c->ssa_functions + index;
     if (fn->refusal) return;
     if (bender_v_count(fn->loops)) benderc_ssa_prune_loop_phis(fn);
-    /* Straight-line assignments already have explicit versions; no merge
-     * is required. The existing deferred-read and captured-local refusals
-     * remain in force. AI-authored by OpenAI GPT-6.3 Astra. */
-    else if (fn->has_mutable && bender_v_count(fn->blocks) != 1) fn->refusal = "special-form";
 }
 
 BENDERC_PRIVATE BenderSsaFunction *benderc_ssa_current(BenderCompiler *c) {
@@ -93,9 +89,30 @@ BENDERC_PRIVATE BenderSsaFunction *benderc_ssa_current(BenderCompiler *c) {
     return index < 0 ? NULL : c->ssa_functions + index;
 }
 
+static void ssa_check_local_declaration(BenderSsaFunction *fn) {
+    const BenderScope *scope = fn->pending_local_scope;
+    if (!scope) return;
+    fn->pending_local_scope = NULL;
+    if (fn->refusal) return;
+    /* The ordinary compiler installs the symbol after the local hook.
+     * Check it before the next value can hide a forward declaration's fill,
+     * which writes the raw local without calling the assignment hook.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    int32_t index = fn->pending_local_symbol;
+    if (index >= bender_v_count(scope->syms) ||
+            scope->syms[index].ssa_binding != bender_v_last(fn->locals).binding) {
+        fn->refusal = "lexical-binding";
+    } else if (scope->syms[index].declared) {
+        fn->refusal = "forward-declaration";
+    }
+}
+
 BENDERC_PRIVATE void benderc_ssa_leave(BenderCompiler *c) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
-    if (fn && fn->locals) bender_v__cnt(fn->locals) = c->scope->ssa_locals_start;
+    if (fn && fn->locals) {
+        if (fn->pending_local_scope == c->scope) ssa_check_local_declaration(fn);
+        bender_v__cnt(fn->locals) = c->scope->ssa_locals_start;
+    }
 }
 
 BENDERC_PRIVATE void benderc_ssa_refuse(BenderCompiler *c, const char *reason) {
@@ -115,7 +132,9 @@ BENDERC_PRIVATE SsaType benderc_ssa_type(const BenderSsaFunction *fn, int32_t ha
 
 BENDERC_PRIVATE int32_t benderc_ssa_emit(BenderCompiler *c, SsaValue value) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
-    if (!fn || fn->refusal) return 0;
+    if (!fn) return 0;
+    ssa_check_local_declaration(fn);
+    if (fn->refusal) return 0;
     if (bender_v_count(fn->values) == SSA_MAX_FUNCTION_VALUES ||
             c->ssa_value_count == SSA_MAX_COMPILE_VALUES) {
         fn->refusal = "value-budget";
@@ -190,8 +209,9 @@ BENDERC_PRIVATE void benderc_ssa_local(BenderCompiler *c, int32_t declaration) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     SsaLocal local = {fn->values[declaration - 1].binding, declaration};
     bender_v_push(fn->locals, local);
+    fn->pending_local_scope = c->scope;
+    fn->pending_local_symbol = bender_v_count(c->scope->syms);
     fn->mutable_events++;
-    fn->has_mutable = 1;
 }
 
 BENDERC_PRIVATE int32_t benderc_ssa_write_target(BenderCompiler *c, const SymPair *pair, int32_t owner) {
