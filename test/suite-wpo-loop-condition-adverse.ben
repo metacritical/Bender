@@ -1,0 +1,143 @@
+# Guarded admission must prove condition edges and the original VM poll independently of loop records.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-admit :as admit)
+(import ../tools/wpo/early-native :as native)
+(import ../tools/wpo/early-verify :as verifier)
+(start-suite)
+
+(def source "loop-condition-adverse.ben")
+
+(defn capture [form]
+  (def env (make-env))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def unit (compile form env source))
+  (assert (function? unit) (describe unit))
+  [(find |(= [0] ($ :path)) sink) (get-in (disasm unit) [:defs 0]) (unit)])
+
+(defn refuse [graph reference label &opt expected]
+  (def result (admit/check-guarded graph reference))
+  (def reason (result :reason))
+  (assert (and (false? (result :ok)) (keyword? reason) (not= :admission-input reason)
+               (or (nil? expected) (= expected reason))
+               (nil? (result :pcs)) (nil? (result :polls)))
+          (string label ": " (describe result))))
+
+(defn replace-at [items index value]
+  (def copy (array #@items))
+  (put copy index value)
+  copy)
+
+(defn change-successors [graph block successors]
+  (def blocks (graph :blocks))
+  (assoc graph :blocks (replace-at blocks block (assoc (blocks block) :succ successors))))
+
+(def conjunction
+  '(fn [enabled limit]
+     (var i 0)
+     (while (and enabled (< i limit)) (set i (+ i 1)))
+     i))
+
+(def disjunction
+  '(fn [limit]
+     (var i 0)
+     (var first-trip true)
+     (while (or first-trip (< i limit))
+       (set first-trip false)
+       (set i (+ i 1)))
+     i))
+
+(each [form cases]
+  [[conjunction [[[nil 4] 0] [[true 0] 0] [[0 4] 4]]]
+   [disjunction [[[-1] 1] [[4] 4]]]]
+  (def [graph reference run] (capture form))
+  (def proof (admit/check-guarded graph reference))
+  (assert (proof :ok) (string "short-circuit loop: " (describe proof)))
+  (assert (not ((admit/check graph reference) :ok)) "boxed replacement still refuses cycles")
+  (assert (= 1 (length (graph :loops))))
+  (def [loop-info] (graph :loops))
+  (def {:preheader preheader :header header :body body :latch latch :exit exit} loop-info)
+  (def [left right] (filter |(= :branch ($ :op)) (graph :values)))
+  (def rhs (right :block))
+  (assert (and (= header (left :block)) (not= rhs header) (not= rhs body) (not= rhs exit)))
+  (def lhs-arms (get-in graph [:blocks header :succ]))
+  (assert (index-of rhs lhs-arms) "the right-hand test is a plausible but false loop boundary")
+
+  # Read the expected zero-based PC from the original code, before consulting the proof maps.
+  (def code (reference :bytecode))
+  (def backedges @[])
+  (eachp [pc instruction] code
+    (when (and (= 'jmp (instruction 0)) (neg? (instruction 1)))
+      (array/push backedges pc)))
+  (assert (= 1 (length backedges)) "the fixture has one original backedge instruction")
+  (def [poll-pc] backedges)
+  (assert (= (struct [latch header] poll-pc) (proof :polls))
+          "the full poll map contains the original latch edge and exact VM PC")
+  (def latch-jump (find |(and (= latch ($ :block)) (= :jump ($ :op))) (graph :values)))
+  (assert (= (tuple poll-pc) (get-in proof [:pcs (latch-jump :id)])))
+  (assert (= proof (admit/check-guarded (dissoc graph :loops) reference))
+          "the poll and row mappings do not depend on loop records")
+
+  (each [label bad-records]
+    [["missing loop record" []]
+     ["duplicate loop record" [loop-info loop-info]]
+     ["latch mislabeled as preheader" [(assoc loop-info :preheader latch)]]
+     ["exit mislabeled as latch" [(assoc loop-info :latch exit)]]
+     ["preheader mislabeled as exit" [(assoc loop-info :exit preheader)]]
+     ["right-hand test mislabeled as body" [(assoc loop-info :body rhs)]]
+     ["right-hand test mislabeled as exit" [(assoc loop-info :exit rhs)]]]
+    (refuse (assoc graph :loops bad-records) reference label :loop-metadata))
+
+  (refuse (change-successors graph header [rhs rhs]) reference
+          "duplicate condition edge" :duplicate-edge)
+  (def reversed (change-successors graph rhs (reverse (get-in graph [:blocks rhs :succ]))))
+  (assert ((verifier/verify reversed) :ok) "reversing branch polarity leaves a structurally valid CFG")
+  (refuse reversed reference "reversed right-hand condition edges")
+
+  (each [args expected] cases
+    (assert (= expected (apply run args)) "original boxed loop remains executable")))
+
+(def [and-graph and-reference] (capture conjunction))
+(def original-code (and-reference :bytecode))
+(def first-branch-pc (find-index |(= 'jmpno ($ 0)) original-code))
+(def latch-pc (find-index |(and (= 'jmp ($ 0)) (neg? ($ 1))) original-code))
+(def rhs-entry (inc first-branch-pc))
+(def retargeted (replace-at original-code latch-pc (tuple 'jmp (- rhs-entry latch-pc))))
+(refuse and-graph (assoc and-reference :bytecode retargeted)
+        "symbolic latch disagrees with its original word" :raw-symbolic-mismatch)
+
+# Matching raw and symbolic words still must return to the header, before the left-hand test.
+(def assembled
+  (disasm (asm {:arity (and-reference :arity) :bytecode retargeted
+                :constants (and-reference :constants)})))
+(refuse and-graph (assoc and-reference :bytecode (assembled :bytecode)
+                                      :bytecode-words (assembled :bytecode-words))
+        "latch skips the left-hand test" :block-entry)
+
+(def opaque
+  '(fn [enabled probe]
+     (var i 0)
+     (while (and enabled (probe i)) (set i (+ i 1)))
+     i))
+(def [opaque-graph opaque-reference] (capture opaque))
+(assert ((verifier/verify opaque-graph) :ok))
+(assert (find |(= :call ($ :op)) (opaque-graph :values)))
+(refuse opaque-graph opaque-reference "opaque condition call" :unsupported-opcode)
+
+(def selection (native/compile-leaf opaque source (make-env) true))
+(assert (false? (selection :ok)) (string "opaque loop selection: " (describe selection)))
+(def fallback ((selection :reference)))
+(def fallback-reference (disasm fallback))
+(assert (deep= (opaque-reference :bytecode-words) (fallback-reference :bytecode-words)))
+(assert (deep= (opaque-reference :sourcemap) (fallback-reference :sourcemap)))
+(def calls @[])
+(defn probe [i]
+  (array/push calls i)
+  (< i 2))
+(assert (= 0 (fallback false probe)))
+(assert (empty? calls) "boxed fallback skips the call on a false left operand")
+(assert (= 2 (fallback :enabled probe)))
+(assert (deep= @[0 1 2] calls) "boxed fallback evaluates the call once per reached test")
+
+(end-suite)
