@@ -205,6 +205,60 @@ open.
 
 ### Application capture and execution
 
+At `3cd4b3a9e`, the AI-run census verified 47 of 88 bodies across 14
+entry units. It reported 920 number facts among 3,425 rows, including
+literals and copies. Of 336 call rows, 29 had a verified lexical target.
+The other 307 include builtins and indexed access. All 47 bodies had
+open interfaces and unknown effects. `early-global-storage-proof` blocks
+unguarded numeric arguments and results at these boundaries. In
+`early-global-storage-cut`, the opaque-body rule also excludes internal
+values from the normal storage choice. All 3,425 rows stayed boxed.
+The local-number experiment selected zero rows, and the machine-frame
+backend emitted zero application frames. A linked control ran two local
+arithmetic spans 17 times each and refused both on every forced retry.
+
+Plain `[&]` functions now pass parameter capture. All 14 `main` bodies
+still stopped later: 11 at `call` and three at `constant-kind`. Open
+arity remains part of the storage plan's identity, and a guarded entry
+cannot substitute a fixed signature.
+
+#### What the native executors actually ran
+
+The AI-run `test-wpo-sites` comparison at `3cd4b3a9e` exercised the
+existing native executors with the seven ordinary WPO switches off and
+on. All nine check-size workloads passed the output and deterministic
+work checks. Counts below come from the process-wide work profile.
+Native operations count Bender work, not retired CPU instructions.
+The per-function boundary counters include returns serviced by a
+continuation; the VM exit column counts actual transfers to the VM.
+
+| Check input | Interpreter dispatches off → on | VM exits off → on | Chained calls on | Native operations on |
+|---|---:|---:|---:|---:|
+| FASTA 1,000 | 221,784 → 5,400 | 16,604 → 737 | 16,000 | 670,875 |
+| Fannkuch 7 | 76 → 76 | 1 → 1 | 5,040 | 1,101,853 |
+| N-body 1,000 | 182 → 181 | 17 → 16 | 1,001 | 745,494 |
+| K-nucleotide, FASTA 1,000 | 3,270 → 3,269 | 44 → 43 | 34,962 | 512,170 |
+
+`count-flips` and its caller accounted for 739,062 and 362,791 native
+operations respectively. `advance` accounted for 728,000 of N-body's
+745,494 operations. Both applications already ran these functions
+natively with WPO off. Another avoided VM exit has limited scope here.
+Measure the continuing path inside the loop, including element checks,
+slot traffic, calls and polls. These counts cannot assign elapsed time
+to any of those mechanisms.
+
+For a clean native build, run the following commands sequentially,
+checking `-v` against the intended revision and using fresh output paths:
+
+```sh
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+build/bender -v
+make NATIVE_EXECUTORS=1 test-wpo-sites ARGS="--all --out ../sites"
+make NATIVE_EXECUTORS=1 test-wpo-semantic-coverage ARGS="--out ../semantic"
+make NATIVE_EXECUTORS=1 test-wpo-semantic-coverage ARGS="--local-numbers --out ../local"
+```
+
 At `633049cfa`, the AI-run 14-application census verified 44 bodies
 with 3,022 SSA rows. The compiler refused 44 other bodies. No captured
 graph failed verification. All 44 verified bodies retained unknown
@@ -247,6 +301,23 @@ polls, FP status and writes. An unresolved call must retain a safe
 boxed path.
 
 ### What the Spinel comparison establishes
+
+The historical same-host nine-workload comparison at `cfd899cfe` gave
+geometric mean elapsed ratios of **1.080× C for Spinel** and **2.227× C
+for Bender WPO**. The median workload ratios were 1.229× and 3.017×.
+Both beat C on reverse complement and regex-redux. Spinel won all six
+pairs against Bender on eight workloads; spectral norm was effectively
+tied. Load warnings affected 49 of 54 blocks. These are historical
+measurements with different source implementations. They cannot isolate
+the contribution of one compiler pass.
+
+The [matched SBCL study](bender-sbcl-comparative-study.md#actual-for-loop-continuing-path)
+illustrates the difference between native execution and efficient
+code. On the measured ARM64 reduction, Bender's ordinary executor ran
+62 instructions per continuing iteration before counting the external
+poll body. Of these, 35 checked numeric operands and 11 moved VM slots.
+SBCL ran six instructions. This was one older kernel; it provides
+a method for comparing current loops, not a current application ratio.
 
 The AI review of Spinel `c8adb1c` used its source. Its documented
 pipeline runs inference over a program's syntax tree and passes those
