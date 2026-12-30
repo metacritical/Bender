@@ -112,4 +112,42 @@
 (check-graph macro-graph)
 (assert (deep= @['a 'b 'a 'b] expansions) "each operand expands once per compile")
 
+# Lexical tests keep ordered prefix effects inside the loop and off skipped
+# branches. Mutable prefixes still need a separate version-merge proof.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def [spaces scoped-loop]
+  (capture '(fn [s i]
+              (var j i)
+              (while (let [c (get s j)] (or (= c 32) (= c 10) (= c 13) (= c 9)))
+                (++ j))
+              j)))
+(check-graph scoped-loop)
+(def [header-info] (scoped-loop :loops))
+(def [lookup] (rows scoped-loop :call))
+(assert (= 1 (length (rows scoped-loop :call))))
+(assert (= (header-info :header) (lookup :block)))
+(assert (= 4 (length (rows scoped-loop :branch))))
+(each [s start expected] [["" 0 0] [" \t\r\nx " 0 4] ["... \t" 3 5] ["x" 0 0]]
+  (assert (= expected (spaces s start))))
+(def [test-prefix scoped-if]
+  (capture '(fn [enabled probe]
+              (if (and enabled (do (probe :first) (def c (probe :second)) (or (= c 1) (= c 2))))
+                :yes :no))))
+(check-graph scoped-if)
+(assert (= 2 (length (rows scoped-if :call))))
+(def seen @[])
+(defn record-test [x] (array/push seen x) 2)
+(assert (= :no (test-prefix false record-test)))
+(assert (empty? seen))
+(assert (= :yes (test-prefix true record-test)))
+(assert (deep= @[:first :second] seen))
+(def [write-test write-graph]
+  (capture '(fn [limit] (var j 0) (while (do (++ j) (< j limit)) nil) j)))
+(assert (= :control-condition (write-graph :refusal)))
+(assert (= 4 (write-test 4)))
+(def [constant-test constant-graph]
+  (capture '(fn [probe] (if (do (probe) true) 1 2))))
+(assert (= :control-condition (constant-graph :refusal)))
+(assert (= 1 (constant-test (fn [] nil))))
+
 (end-suite)

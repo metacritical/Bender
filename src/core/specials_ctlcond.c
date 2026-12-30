@@ -443,12 +443,19 @@ static int cj_do(BenderCompiler *c, int32_t argn, const Bender *argv, int want, 
             return r;
         }
     }
-    if (c->ssa_sink) benderc_ssa_refuse(c, "control-condition");
+    /* A scoped condition evaluates its prefix on entry and each time
+     * execution returns to this test. Preserve those rows in order; the
+     * last form alone owns the outgoing edges. No new mutable version may
+     * cross an edge without a matching condition phi.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    int32_t mutations = c->ssa_sink ? benderc_ssa_cond_mutations(c) : 0;
     for (int32_t i = 0; i < argn - 1; i++) {
         subopts.flags = BENDER_FOPTS_DROP;
         benderc_freeslot(c, benderc_value(subopts, argv[i]));
     }
     r = cj_form(c, argv[argn - 1], want, j, 0);
+    if (c->ssa_sink && (r != BENDERC_CJ_DYN || mutations != benderc_ssa_cond_mutations(c)))
+        benderc_ssa_refuse(c, "control-condition");
     benderc_popscope(c);
     return r;
 }
