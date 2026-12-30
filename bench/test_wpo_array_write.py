@@ -1,4 +1,7 @@
-"""AI-authored offline tests for the canonical Fannkuch array-write capture."""
+"""AI-authored offline tests for the canonical Fannkuch array-write capture.
+
+The binary64 result-region cases are AI-authored by OpenAI GPT-6.2 Sol Fast.
+"""
 
 from collections import Counter
 from contextlib import redirect_stderr, redirect_stdout
@@ -62,7 +65,7 @@ class EvidenceTest(unittest.TestCase):
             helper = ("000000010000032c <_nx_2>:\n10000032c:\tbl\t0x100000334 <_nx_wpo_unboxed_1>\n"
                       "100000330:\tret\n0000000100000334 <_nx_wpo_unboxed_1>:\n"
                       "100000334:\tcmp\tw0, #0\n100000338:\tret\n"
-                      if arm.removesuffix("-probe") in ("on", "i32") else "")
+                       if arm.removesuffix("-probe") in ("on", "i32", "regions") else "")
             return succeeded(f"\n{arm}:\tfile format mach-o arm64\n\nDisassembly of section __TEXT,__text:\n"
                              f"0000000100000328 <_main>:\n100000328:\tret\n{helper}".encode())
         if argv[0].startswith("./"):
@@ -71,30 +74,34 @@ class EvidenceTest(unittest.TestCase):
             self.assertNotIn(bench.SWITCH, env)
             self.assertNotIn(bench.I32_SWITCH, env)
             self.assertNotIn(bench.SHARED_SWITCH, env)
+            self.assertNotIn(bench.REGION_SWITCH, env)
             stderr = b"native_init: registered 1 wrappers\n" if arm != "c" else b""
             if arm.endswith("-probe"):
                 stderr += b"wpo-unboxed boxed=0 strip=0\n"
-                if arm in ("on-probe", "i32-probe"):
+                if arm in ("on-probe", "i32-probe", "regions-probe"):
                     hits = math.factorial(n) - int(self.shared and n == 10)
                     stderr += f"wpo-unboxed write={hits}\nwpo-unboxed length={hits}\n".encode()
                     if arm == "i32-probe" or self.shared == bench.REGIONS:
                         stderr += f"wpo-unboxed i32={hits}\n".encode()
-                    if arm == "i32-probe" and self.shared == bench.REGIONS:
+                    if ((arm == "i32-probe" and self.shared == bench.REGIONS) or
+                            (arm == "regions-probe" and self.shared == bench.REGIONS_F64)):
                         stderr += f"wpo-unboxed result={hits} recovered=0\n".encode()
-            elif self.i32:
-                for _ in range({"off": 2, "on": 0, "i32": 1, "c": 0}[arm]):
+            elif self.i32 or self.shared == bench.REGIONS_F64:
+                for _ in range({"off": 2, "on": 0, "i32": 1, "regions": 1, "c": 0}[arm]):
                     next(self.ticks)
             return succeeded(GAMES[n], stderr)
 
         arm = PurePosixPath(argv[argv.index("-o") + 1]).name
         mode = arm.removesuffix("-probe")
         self.assertEqual(bench.PROBE_FLAG in argv, arm.endswith("-probe"))
-        active = arm in ("on", "i32")
+        active = arm in ("on", "i32", "regions")
         self.assertEqual(env.get(bench.SWITCH), "1" if active and not self.shared else None)
         self.assertEqual(env.get(bench.SHARED_SWITCH), "1" if active and self.shared else None)
         signed = arm == "i32" or (self.shared == bench.REGIONS and arm == "on")
         self.assertEqual(env.get(bench.I32_SWITCH), "1" if signed else None)
-        self.assertEqual(env.get(bench.REGION_SWITCH), "1" if self.shared == bench.REGIONS and arm == "i32" else None)
+        region = (self.shared == bench.REGIONS and arm == "i32") or (
+            self.shared == bench.REGIONS_F64 and arm == "regions")
+        self.assertEqual(env.get(bench.REGION_SWITCH), "1" if region else None)
         if arm.endswith("-probe"):
             self.assertEqual(argv[0], CC)
             self.assertIn(str(ORIGINAL_OUT / f"{mode}.c"), argv)
@@ -119,14 +126,14 @@ class EvidenceTest(unittest.TestCase):
             (cwd / native).parent.mkdir()
             (cwd / launcher).write_bytes(b"/* launcher */\n")
             raw = f"/* {mode} */\n".encode()
-            if mode in ("on", "i32"):
+            if active:
                 raw += b"static BenderNativeStep nx_2(void) {\n"
                 if self.shared:
                     raw += bench.SHARED_MARKER + b"\n"
                 raw += bench.MARKER + b"\n"
                 if signed:
                     raw += bench.I32_MARKER + b"\n"
-                if self.shared == bench.REGIONS and mode == "i32":
+                if region:
                     raw += bench.REGION_MARKER + b"\nNX_RESULT_ENTER();\n"
                 raw += b"if (nx_wpo_unboxed_1(x)) {}\nNX_BOUNDARY(1);\n}\n"
             (cwd / native).write_bytes(raw)
@@ -140,7 +147,7 @@ class EvidenceTest(unittest.TestCase):
         with (patch.object(os, "getloadavg", return_value=(1, 2, 3), create=True),
               patch.dict(os.environ, {**dict.fromkeys(bench.PREREQUISITES, "1"),
                                       "CC": "cc", bench.SWITCH: "1", bench.I32_SWITCH: "1",
-                                      bench.SHARED_SWITCH: "1",
+                                      bench.SHARED_SWITCH: "1", bench.REGION_SWITCH: "1",
                                       "BENDER_NATIVE_LOOP_STRIP": "0", "BENDER_WPO_ARRAY_TRANSFER": "1",
                                       "CCC_OVERRIDE_OPTIONS": "bad"}),
               patch.object(bench, "command_paths", return_value=(ORIGINAL_ROOT, ORIGINAL_OUT, CC, OBJDUMP)),
@@ -399,6 +406,101 @@ class EvidenceTest(unittest.TestCase):
         self.rewrite(name, raw)
         self.report["loads"].pop()
         self.reject("invalid one-minute loads")
+
+    def test_binary64_regions_balance_verify_offline_and_export_csv(self):
+        self.produce(shared=bench.REGIONS_F64)
+        self.assertEqual(self.report["schema"], "array-write-fannkuch-result-regions-f64-v1")
+        self.assertEqual(self.launches[:6], [(n, f"{arm}-probe") for n in bench.SIZES
+                                             for arm in ("off", "on", "regions")])
+        self.assertEqual(self.report["i32_sites"],
+                         dict.fromkeys(("off", "on", "regions", "off-probe", "on-probe", "regions-probe"), 0))
+        for n in bench.SIZES:
+            self.assertEqual(self.report["median_ms"][str(n)], {"off": 3, "on": 1, "regions": 2, "c": 1})
+            self.assertEqual(self.report["wins"][str(n)], {"f64_vs_wpo": 8, "regions_vs_wpo": 8, "regions_vs_f64": 0})
+        moved = self.scratch / "relocated"
+        self.out.rename(moved)
+        with (patch.object(subprocess, "run", side_effect=AssertionError("verification must be offline")),
+              patch.object(subprocess, "check_output", side_effect=AssertionError("verification must be offline")),
+              patch.dict(bench.CANONICAL, {name: (self.scratch / "unavailable", digest)
+                                          for name, (_, digest) in bench.CANONICAL.items()}),
+              redirect_stdout(io.StringIO()) as stdout):
+            with self.assertRaisesRegex(ValueError, "wrong mutable-call capture schema"):
+                bench.verify(moved, i32=True, shared=bench.REGIONS)
+            bench.main(["--regions-f64", "--verify", str(moved), "--csv", str(self.destination)])
+        self.assertEqual(json.loads(stdout.getvalue())["result_entries"], self.report["result_entries"])
+        with self.destination.open(newline="", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        labels = ("wpo", "wpo+shared+f64", "wpo+shared+f64+regions", "c")
+        self.assertEqual(Counter((r["n"], r["position"], r["arm"]) for r in rows),
+                         {(str(n), str(position), arm): 2 for n in bench.SIZES for position in range(1, 5)
+                          for arm in labels})
+        for row in rows:
+            n, arm = int(row["n"]), row["arm"]
+            hits = str(math.factorial(n) - int(n == 10))
+            self.assertEqual(row["probe_write_commits"], dict(zip(labels, ("0", hits, hits, "")))[arm])
+            self.assertEqual(row["i32_sites"], "0")
+            self.assertEqual(row["probe_i32_commits"], "" if arm == "c" else "0")
+            self.assertEqual(row["result_entries"], dict(zip(labels, ("0", "0", hits, "")))[arm])
+            self.assertEqual(row["result_recoveries"], "" if arm == "c" else "0")
+            self.assertEqual(row["regions_wins_vs_f64"], "0" if arm == labels[2] else "")
+
+    def test_binary64_regions_reject_signed_settings_markers_and_hits(self):
+        self.produce(shared=bench.REGIONS_F64)
+        for arm in ("off", "on", "regions"):
+            with self.subTest(arm=arm):
+                settings = self.report["builds"][arm]["settings"]
+                settings[bench.I32_SWITCH] = "1"
+                self.reject("unexpected build command")
+                del settings[bench.I32_SWITCH]
+                _, native = bench.generated_files(arm)
+                raw = (self.out / native).read_bytes()
+                self.rewrite(native, raw + bench.I32_MARKER)
+                self.reject("expected checked i32 markers")
+                self.rewrite(native, raw)
+                name = f"check-{arm}-probe-7.err"
+                raw = (self.out / name).read_bytes()
+                for hits in (0, 5040):
+                    self.rewrite(name, raw + f"wpo-unboxed i32={hits}\n".encode())
+                    self.reject("unexpected i32 probe row")
+                self.rewrite(name, raw)
+        self.report["probe_i32_hits"]["regions-probe"]["7"] = 1
+        self.reject("probe_i32_hits disagrees")
+
+    def test_binary64_regions_require_executed_region_at_linked_write_site(self):
+        self.produce(shared=bench.REGIONS_F64)
+        for name, old, replacement, error in (
+            ("regions-native/native.c", bench.REGION_MARKER, b"", "missing binary64 result region"),
+            ("regions-native/native.c", b"NX_RESULT_ENTER();", b"", "missing binary64 result region"),
+            ("regions-probe.disassembly", b"bl\t0x100000334", b"bl\t0x100000338", "missing linked write call"),
+            ("check-regions-probe-7.err", b"result=5040 recovered=0\n", b"result=5039 recovered=0\n",
+             "result region entries must match write commits"),
+            ("check-regions-probe-7.err", b"recovered=0\n", b"recovered=5041\n",
+             "result region entries must match write commits"),
+            ("check-on-probe-7.err", b"write=5040\n", b"write=5040\nwpo-unboxed result=5040 recovered=0\n",
+             "malformed probe stderr"),
+        ):
+            with self.subTest(name=name, old=old):
+                raw = (self.out / name).read_bytes()
+                self.assertIn(old, raw)
+                self.rewrite(name, raw.replace(old, replacement))
+                self.reject(error)
+                self.rewrite(name, raw)
+        self.rewrite("block-1-regions-7.out", GAMES[10])
+        self.reject("canonical stdout mismatch")
+
+    def test_binary64_regions_require_equal_write_commits(self):
+        self.produce(shared=bench.REGIONS_F64)
+        name = "check-on-probe-7.err"
+        self.rewrite(name, (self.out / name).read_bytes().replace(b"5040", b"5039"))
+        control = next(run for run in self.report["probes"] if (run["n"], run["arm"]) == (7, "on-probe"))
+        control.update(write_commits=5039, length_hits=5039)
+        self.reject("shared arms must commit the same writes")
+
+    def test_binary64_regions_flags_exclude_signed_modes(self):
+        for flag in ("--i32", "--regions"):
+            with self.subTest(flag=flag), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                bench.main(["--regions-f64", flag, "--verify", str(self.out)])
+            self.assertEqual(error.exception.code, 2)
 
     def test_i32_receipts_and_summary_must_match_retained_evidence(self):
         self.produce(i32=True)
