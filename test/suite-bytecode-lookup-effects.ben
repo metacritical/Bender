@@ -23,7 +23,9 @@
 # A checked number suffices even when the other operand has unknown type.
 (def numeric (asm {:arity 2 :bytecode '[(tchck 0 :number) (lt 2 0 1) (lt 3 0 1)
                                        (push2 2 3) (mkbtp 4) (ret 4)]} :o))
-(assert (= [true true] (numeric 1.5 2.5)))
+# MKBTP preserves the bracket flag, as does a quoted bracket literal.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(assert (= '[true true] (numeric 1.5 2.5)))
 (assert (= 1 (length (filter |(= 'lt ($ 0)) (disasm numeric :bytecode)))))
 (def discarded (asm {:arity 2 :bytecode '[(tchck 0 :number) (cmp 2 0 1) (retn)]} :o))
 (assert (= 2 (length (disasm discarded :bytecode))))
