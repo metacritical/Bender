@@ -1,0 +1,100 @@
+# A whole-unit storage decision nominates arithmetic runs. Only the
+# original slot instructions determine their computation, materialized
+# writes and replay PCs. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./early-global-storage :as global)
+(import ./early-verify :as verify)
+(import ./aot-machine-span :as span)
+(import ./cfg)
+
+(defn- note [d reason]
+  (when (= "1" (os/getenv "BENDER_WPO_NOTES"))
+    (eprint "wpo-local-numbers " (d :name) " refused=" reason)))
+
+(defn- pair [graph d plan]
+  (def path (graph :path))
+  (def selected (get-in plan [:local-numbers :ops]))
+  (def operations (filter |(verify/arithmetic ($ :op)) (graph :values)))
+  (unless (some |(selected [path ($ :id)]) operations) (break nil))
+  (def rows ((cfg/build d) :rows))
+  (def sites @{})
+  (var i 0)
+  # Optimizations can delete or change arithmetic before the descriptor
+  # is built. Require matching operation order for the entire definition.
+  # This correspondence only selects candidates; even a coincidental
+  # match must go through the complete guarded span decoder.
+  (eachp [pc row] rows
+    (when-let [op (span/binary (row :op))]
+      (def value (get operations i))
+      (unless (and value (= op (value :op))) (error :arithmetic-order))
+      (++ i)
+      (def id (value :id))
+      (when (selected [path id])
+        (unless (and (get-in plan [:numeric-ops [path id]])
+                     (= :number (get-in plan [:storage path id])))
+          (error :local-storage))
+        (put sites pc value))))
+  (unless (= i (length operations)) (error :arithmetic-count))
+  (table/to-struct sites))
+
+(defn nominate
+  `Group registry rows by source and solve each complete batch once.
+   Imported runtime copies have no semantic graph and cannot borrow one.`
+  [defs]
+  (def units @{})
+  (def by-id @{})
+  (eachp [id info] defs
+    (unless (info :real)
+      (def source (info :source))
+      (when source
+        (unless (units source) (put units source @[]))
+        (array/push (units source) id))))
+  (each ids (values units)
+    (try
+      (do
+        (def batch (map |((defs $) :semantic-ssa) ids))
+        (when (all identity batch)
+          (def plan (global/solve batch))
+          (when (get-in plan [:local-numbers :ok])
+            (each id ids
+              (def info (defs id))
+              (def graph (info :semantic-ssa))
+              (unless (graph :refusal)
+                (try (put by-id id (pair graph (info :d) plan))
+                  ([why] (note (info :d) why))))))))
+      ([why] (note ((defs (first ids)) :d) why))))
+  by-id)
+
+(defn- connected? [block sites]
+  # Check each internal edge in both directions. A slot input supplied by
+  # the enclosing boxed frame still needs its runtime numeric guard.
+  (def latest @{})
+  (def internal @{})
+  (def start (block :start))
+  (def owner ((sites start) :block))
+  (var linked false)
+  (eachp [i row] (block :rows)
+    (def value (sites (+ i start)))
+    (unless (= owner (value :block)) (error :local-block))
+    (eachp [index input] (value :args)
+      (def slot (get (row :uses) index))
+      (def source (if slot (latest slot)))
+      (when (or source (internal input))
+        (unless (= source input) (error :local-dependency))
+        (set linked true)))
+    (put internal (value :id) true)
+    (put latest (first (row :defs)) (value :id)))
+  linked)
+
+(defn lower [d sites]
+  (try
+    (do
+      (def spans ((span/planner d true) sites))
+      (def result @[])
+      (each block spans
+        (when (connected? block sites)
+          (array/push result
+            (assoc block :local-ids
+              (tuple #@(map |((sites $) :id) (range (block :start) (block :end))))))))
+      (when (empty? result) (note d :no-connected-run))
+      (tuple #@result))
+    ([why] (note d why) [])))

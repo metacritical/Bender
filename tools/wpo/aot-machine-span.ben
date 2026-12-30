@@ -5,7 +5,7 @@
 (import ./early-machine-c-check :as check)
 (import ../bytecode-types :as types)
 
-(def- binary '{add :add addd :add addim :add
+(def binary '{add :add addd :add addim :add
                sub :sub subd :sub subim :sub
                mul :mul muld :mul mulim :mul
                div :div divd :div divim :div})

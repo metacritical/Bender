@@ -194,6 +194,7 @@ WPO_TOOLS+=tools/wpo/aot-join-frame.ben
 WPO_TOOLS+=tools/wpo/early-pair-count.ben tools/wpo/aot-pair-count.ben
 WPO_TOOLS+=tools/wpo/aot-forward-plan.ben tools/wpo/aot-forward-executor.ben
 WPO_TOOLS+=tools/wpo/aot-machine-span.ben tools/wpo/aot-machine-regions.ben
+WPO_TOOLS+=tools/wpo/aot-local-numbers.ben
 WPO_TOOLS+=tools/wpo/aot-region-cost.ben
 WPO_TOOLS+=tools/wpo/aot-machine-strips.ben tools/wpo/aot-machine-helper.ben
 WPO_TOOLS+=tools/wpo/aot-machine-arm64.ben tools/wpo/aot-machine-recovery.ben tools/wpo/aot-machine-recovery-values.ben
@@ -335,6 +336,7 @@ test-wpo-aot-machine: $(NATIVE_TEST_RUNTIME) test-wpo-aot-join test-wpo-pair-cou
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-span.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-region-cost.ben
 	$(PYTHON) -B test/wpo-aot-region-cost.py
+	$(PYTHON) -B test/wpo-aot-local-numbers.py
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-recovery.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-machine-plan.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-aot-machine-constants.ben
@@ -493,6 +495,7 @@ test-wpo-global-call: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-text-child.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-branch-text.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-global-call-cut.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-local-numbers.ben
 	@set -e; live=1; \
 	  headers=$$(mktemp -d "$(CURDIR)/build/branch-headers.XXXXXXXX"); \
 	  trap 'rm -rf "$$headers"' EXIT; \
