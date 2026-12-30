@@ -149,6 +149,12 @@ the compiler checked semantic receiver information against bytecode.
 Fannkuch 10 took 646.091 ms with WPO, 777.600 ms with binary64 and
 567.837 ms with checked integers. Only Fannkuch used the new helper
 among 14 applications. Both storage options remain experimental.
+Later [linked call experiments](docs/benchmarks.md#guarded-calls-and-caller-results)
+also reached N-body. Updating six arrays through a guarded helper took
+4,058.99 ms versus 811.36 ms for ordinary WPO. Extending the signed
+Fannkuch helper into its caller took 641.93 ms versus 627.94 ms with
+the helper alone. Both extensions stay off by default.
+
 On a smaller input (Fannkuch 9), the opt-in ARM64
 [array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
 cut VM time from 410.06 to 383.34 ms. Profile seeding took 382.71 ms.

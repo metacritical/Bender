@@ -29,6 +29,26 @@ corrected at `dedab4928`. All 607 files were verified and the extracted
 capture reproduced the 64-row CSV byte for byte. SHA-256:
 `e6695e339e41cdaeb9325a75b4fb066a414d7c7aec8e8e67e5ce8fb72796a86c`.
 
+## Executed array calls and caller continuations
+
+The AI-authored [paired comparisons](../benchmarks.md#guarded-calls-and-caller-results)
+separate successful calls from elapsed time. The N-body writer and
+Fannkuch caller region both executed millions of times and both lost
+to their respective controls. A pending-GC assertion in the initial
+multi-writer test harness read disabled counters. Enabling work counters
+at `b69b266cf` verified the major collection at VM replay. The separate
+timing executable did not use that harness.
+
+Local retention under `Benchmark-results/` (SHA-256):
+
+- `bender-array-math-0346b4a6d.zip`, 213 files,
+  `8525863fb105aa616c9c27b6e245b220565485ffe0a91b2112268ff8d80577a7`.
+- `bender-result-i32-b69b266cf.zip`, 194 files,
+  `0641cf069fa0249a6ac3946cda49f95bae92116beaeec56251a1f0f8d25e6374`.
+
+Both extracted captures reproduced their 64-row CSVs byte for byte
+using the [offline commands](wpo-stage1-coverage.md).
+
 ## Length of a local pair
 
 The AI-authored semantic SSA analysis checks the boot `length`

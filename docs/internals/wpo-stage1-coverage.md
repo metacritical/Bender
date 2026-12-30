@@ -158,17 +158,28 @@ operands and polls. The receiver must be a live ordinary array. Each
 index and element is checked on the path that uses it. Loops need no
 explicit `length` when every access checks its own bounds.
 
-The helper supports at most four fixed arguments, 48 instructions,
-48 slots and 128 taken backedges. Array invocations consume additional
-polls. Writes require one destination with at most 128 elements,
-disjoint backing from other array arguments and a compatible runtime
-barrier policy. A forwarded store must still address that destination.
+The shared helper accepts one to eight fixed arguments, 48 slots,
+48 instructions (96 with exact math) and 128 taken backedges.
+Array invocations and exact unary calls consume additional polls.
+Each writer needs at most 128 elements, disjoint backing from every
+other array argument and a compatible runtime barrier policy.
+Multiple writers require `BENDER_WPO_ARRAY_MULTI=1`. A forwarded
+store must still address its verified destination.
 `BENDER_WPO_UNBOXED_LENGTH_I32=1` additionally requests signed storage
-for eligible writers. The caller stays boxed. General multi-function
+for eligible single writers. The caller stays boxed unless a guarded
+continuation is separately selected. General multi-function
 array lowering, resizing and visibility across arbitrary calls remain
 open.
 
 ### Application capture and execution
+
+At `633049cfa`, the AI-run 14-application census verified 44 bodies
+with 3,022 SSA rows. The compiler refused 44 other bodies. No captured
+graph failed verification. All 44 verified bodies retained unknown
+effects, all 3,022 rows used boxed storage in the unconditional plan,
+and zero whole machine frames were emitted for applications. The
+[later linked experiments](../benchmarks.md#guarded-calls-and-caller-results)
+measure conditional paths reached from boxed callers.
 
 The AI-run census at `5df0eb39c` examined nine Game and five extended
 entry units. The compiler verified 17 bodies with 1,114 SSA rows and

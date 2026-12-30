@@ -1235,6 +1235,50 @@ by default. These experiments leave the standard WPO panel unchanged.
 [All 64 timings](../bench/results/wpo-shared-array-5df0eb39c.csv) ·
 [Proof limits and verification commands](internals/wpo-stage1-coverage.md#from-semantic-array-receivers-to-storage)
 
+## Guarded calls and caller results
+
+**macOS ARM64 · whole-process medians in milliseconds · eight balanced blocks.**
+These AI-run experiments used canonical inputs. The executables used for
+timing had no probes. Separate builds checked execution counts, and the
+offline verifiers checked linked branches and canonical output. Neither
+experiment changes the standard panel.
+
+**N-body, `0346b4a6d`.** The math option allows six identity-checked
+unary primitives. N-body uses square root. Adding multiple writers lets
+one helper update six disjoint arrays and return the original receiver.
+
+| Steps | WPO | Math | Math + multiple writers | C | Math wins vs. WPO | Combined wins vs. WPO |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1,000 | 10.952 | 10.644 | 11.457 | 4.947 | 4/8 | 3/8 |
+| 5,000,000 | 811.360 | 796.291 | 4,058.987 | 259.353 | 3/8 | 0/8 |
+
+At five million steps, the combined build took **5.00 times as long as
+WPO**. The probes recorded 4,999,999 successful `advance` calls. Both
+`energy` sites linked; only the second committed. Math alone emitted
+no `advance` helper. Its lower median came with just three paired wins,
+so this run gives little evidence of a speedup. One-minute load averages
+at block boundaries ranged from 3.81 to 4.45.
+
+**Fannkuch, `b69b266cf`.** The signed helper checks inputs, stages
+array writes, then commits once. The last Bender build also keeps
+its result in numeric storage through a short section of the caller.
+
+| Size | WPO | Signed | Signed + caller region | C | Signed wins vs. WPO | Region wins vs. signed |
+|---:|---:|---:|---:|---:|---:|---:|
+| 7 | 11.249 | 11.754 | 12.340 | 5.421 | 3/8 | 3/8 |
+| 10 | 740.436 | 627.944 | 641.934 | 205.291 | 8/8 | 1/8 |
+
+At size 10, signed storage saved 112.49 ms against WPO. Adding the
+caller region cost 13.99 ms (2.23%). Every signed commit entered the
+enabled region: 5,040 at size 7 and 3,628,791 at size 10. Neither probe
+recovered inside the region. The linked helper stayed at 285 ARM64
+instructions; the caller grew from 3,583 to 3,673. One-minute load
+averages ranged from 4.32 to 4.77. All switches remain experimental.
+
+[N-body samples](../bench/results/wpo-array-math-0346b4a6d.csv) ·
+[Fannkuch samples](../bench/results/wpo-result-i32-b69b266cf.csv) ·
+[Compiler checks](internals/wpo-stage1-coverage.md)
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**
