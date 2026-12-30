@@ -33,6 +33,22 @@ def assembly(name, batch=False, leaves=False):
     return text
 
 
+def loop_assembly(name):
+    base = 0x100000320
+    batch = base + 4
+    targets = {ident: batch + 16 + 12 * i for i, ident in enumerate(LEAF_IDS)}
+    text = f"{name}:\tfile format mach-o arm64\n\nDisassembly of section __TEXT,__text:\n\n"
+    text += f"{base:016x} <_main>:\n{base:x}:  ret\n{batch:016x} <_nx_14>:\n"
+    for i, (ident, target) in enumerate(targets.items()):
+        text += f"{batch + 4*i:x}:  bl 0x{target:x} <_nx_wpo_unboxed_{ident}>\n"
+    text += f"{batch + 12:x}:  ret\n"
+    for ident, target in targets.items():
+        text += (f"{target:016x} <_nx_wpo_unboxed_{ident}>:\n{target:x}:  fadd d0, d0, d1\n"
+                 f"{target + 4:x}:  cbnz x0, 0x{target:x} <_nx_wpo_unboxed_{ident}>\n"
+                 f"{target + 8:x}:  ret\n")
+    return text
+
+
 class ParserTests(unittest.TestCase):
     def test_schedule(self):
         rows = list(bench.orders())
@@ -89,9 +105,33 @@ class ParserTests(unittest.TestCase):
             with self.subTest(text=changed), self.assertRaises(ValueError):
                 bench.linked_bodies(changed, Path("length"), batch, sites)
 
+    def test_loop_checksum(self):
+        a3, a5, right = (2, -1, 4), (1, 3, -2, 4, 7), (3, 2, 5, -1, 2)
+        total = 0
+        for i in range(bench.N):
+            values = a3 if i % 2 == 0 else a5
+            total += sum(values) + sum(x * y for x, y in zip(values, right))
+            total += sum(x * (1 + i % 4) for x in values)
+            self.assertEqual(bench.cyclic.checksum(i + 1), total)
+        self.assertEqual(bench.LOOPS.checksum, total)
+        self.assertEqual(bench.parse(f"{total},1.25\n".encode(), bench.LOOPS), 1.25)
+        with self.assertRaisesRegex(ValueError, "invalid timing output"):
+            bench.parse(f"{bench.CHECKSUM},1.25\n".encode(), bench.LOOPS)
 
-class CaptureTests(unittest.TestCase):
+    def test_loop_switches(self):
+        names = ("BENDER_WPO_UNBOXED", "BENDER_WPO_UNBOXED_LENGTH",
+                 "BENDER_WPO_UNBOXED_LENGTH_CFG", "BENDER_WPO_UNBOXED_LENGTH_LOOP")
+        for arm, values in zip(bench.LOOPS.bender_arms, ("0000", "1110", "1111")):
+            with self.subTest(arm=arm):
+                command = bench.build_command(Path("/tree"), Path("/capture"), arm, bench.LOOPS)
+                self.assertEqual({key: command["settings"][key] for key in names}, dict(zip(names, values)))
+                self.assertIn("/tree/bench/array-length/loops.ben", command["argv"])
+                self.assertIn("--no-wpo" if arm == "native" else "--wpo", command["argv"])
+
+
+class CaptureFixture:
     def setUp(self):
+        mode = self.mode
         sandbox = tempfile.TemporaryDirectory(prefix="array-length-offline-", dir=bench.ROOT.parent)
         self.addCleanup(sandbox.cleanup)
         self.directory = Path(sandbox.name).resolve()
@@ -104,13 +144,18 @@ class CaptureTests(unittest.TestCase):
         compiler = dict(path=self.cc, sha256=sha, version="Apple clang version 17.0.0",
                         target="arm64-apple-darwin25", recorder=dict(
                             path="record-cc", sha256=bench.digest(self.directory / "record-cc")))
-        for name in bench.SOURCES:
+        manifest = "14 batch\n" + "".join(f"{ident} {leaf}\n" for ident, leaf in zip(LEAF_IDS, mode.leaves))
+        calls = CALLS
+        if mode.loops:
+            calls = calls.replace(bench.MARKER, f"{bench.MARKER}\n  {bench.cyclic.CFG_MARKER}\n"
+                                  f"  {bench.cyclic.LOOP_MARKER}")
+        for name in mode.sources:
             self.write(f"sources/{name}", name)
         argv = {}
-        for arm in bench.BENDER_ARMS:
+        for arm in mode.bender_arms:
             image = self.out / arm
             native = self.out / f"{arm}-native/native.c"
-            enabled = arm == "length"
+            enabled = arm == mode.variant
             argv[arm] = [self.cc, *bench.CC_OPTIONS, *bench.AOT_FLAGS, bench.NO_TELEMETRY,
                          '-DBENDER_AOT_SRC_HASH="ab"', '-DBENDER_AOT_PATH_TAG="cd"',
                          "-I", str(self.root / "build"), "-I", str(self.root / "src/include"),
@@ -121,33 +166,37 @@ class CaptureTests(unittest.TestCase):
             self.write(f"{arm}.compiler-argv", "\0".join([*argv[arm], "", ""]))
             self.write(f"{arm}.c", "launcher")
             self.write(f"{arm}.log", "build log")
-            self.write(f"{arm}-native/native-executors.txt", MANIFEST)
-            self.write(f"{arm}-native/native.c", MIXED + BOXED + CALLS + END if enabled else BOXED + END)
+            self.write(f"{arm}-native/native-executors.txt", manifest)
+            self.write(f"{arm}-native/native.c", MIXED + BOXED + calls + END if enabled else BOXED + END)
             for name in (arm, probe):
                 self.write(name, name)
-                self.write(f"{name}.disassembly", assembly(name, batch=True, leaves=enabled))
-        argv["c"] = bench.c_command(self.root, self.out, self.cc)
+                self.write(f"{name}.disassembly", loop_assembly(name) if enabled and mode.loops
+                           else assembly(name, batch=True, leaves=enabled))
+        argv["c"] = bench.c_command(self.root, self.out, self.cc, mode)
         self.write("c", "c")
         self.write("c.disassembly", assembly("c"))
 
-        plan = list(bench.run_plan(self.root, self.out, peers))
+        plan = list(bench.run_plan(self.root, self.out, peers, mode))
         values = {}
         for name, _ in plan:
-            elapsed = 1.25 if name.endswith("-length") else 2.5
-            stdout = "ok\n" if name.startswith("check-") else f"{bench.CHECKSUM},{elapsed}\n"
-            stderr = "wpo-unboxed length=600000\n" if name == "probe-length" else ""
+            elapsed = 1.25 if name.endswith(f"-{mode.variant}") else 2.5
+            stdout = "ok\n" if name.startswith("check-") else f"{mode.checksum},{elapsed}\n"
+            stderr = f"wpo-unboxed length={bench.CALLS}\n" if name == f"probe-{mode.variant}" else ""
             self.write(f"runs/{name}.out", stdout)
             self.write(f"runs/{name}.err", stderr)
-            values[name] = bench.run_result(self.directory, name, stdout.encode(), stderr.encode())
-        summary = bench.summarize(self.revision, values)
-        (self.directory / "timings.csv").write_bytes(bench.timing_csv(summary["samples"]))
+            values[name] = bench.run_result(self.directory, name, stdout.encode(), stderr.encode(), mode)
+        summary = bench.summarize(self.revision, values, mode)
+        (self.directory / "timings.csv").write_bytes(bench.timing_csv(summary["samples"], mode))
         self.report = dict(revision=self.revision, version="1.0.0-1111111", platform="macOS-26.0-arm64-arm-64bit",
-                           root=str(self.root), out=str(self.out), settings=bench.common_settings(self.root, self.out),
+                           root=str(self.root), out=str(self.out),
+                           settings=bench.common_settings(self.root, self.out, mode),
                            runtime=dict.fromkeys(bench.RUNTIME, sha), peers=peers, compiler=compiler,
-                           build_commands=[bench.build_command(self.root, self.out, arm) for arm in bench.BENDER_ARMS],
+                           build_commands=[bench.build_command(self.root, self.out, arm, mode)
+                                           for arm in mode.bender_arms],
                            compile_argv=argv, run_commands=dict(plan), calls=bench.CALLS,
-                           linked=bench.inspect_builds(self.directory, self.root, self.out, self.cc, argv),
-                           files={name: bench.digest(self.directory / name) for name in bench.capture_files(plan)},
+                           linked=bench.inspect_builds(self.directory, self.root, self.out, self.cc, argv, mode),
+                           files={name: bench.digest(self.directory / name)
+                                  for name in bench.capture_files(plan, mode)},
                            **summary)
         self.save_report()
 
@@ -169,11 +218,14 @@ class CaptureTests(unittest.TestCase):
                 self.report["files"][name] = bench.digest(path)
                 self.save_report()
             with self.assertRaisesRegex(ValueError, message):
-                bench.verify(self.directory)
+                bench.verify(self.directory, self.mode)
         finally:
             path.write_bytes(original)
             self.report["files"][name] = old_hash
             self.save_report()
+
+class CaptureTests(CaptureFixture, unittest.TestCase):
+    mode = bench.HISTORICAL
 
     def test_offline_export(self):
         report = bench.verify(self.directory)
@@ -216,6 +268,60 @@ class CaptureTests(unittest.TestCase):
         self.save_report()
         with self.assertRaisesRegex(ValueError, "run commands or schedule"):
             bench.verify(self.directory)
+
+
+class LoopCaptureTests(CaptureFixture, unittest.TestCase):
+    mode = bench.LOOPS
+
+    def test_shared_guard_is_not_a_leaf(self):
+        text = loop_assembly("loop") + "0000000100000358 <_nx_wpo_unboxed_ok>:\n100000358:  ret\n"
+        sites = dict(zip(self.mode.leaves, LEAF_IDS))
+        leaves = bench.linked_bodies(text, Path("loop"), 14, sites, self.mode)
+        self.assertCountEqual(leaves, self.mode.leaves)
+        with self.assertRaisesRegex(ValueError, "unexpected linked mixed length body"):
+            bench.linked_bodies(text.replace("_unboxed_ok", "_unboxed_99"),
+                                Path("loop"), 14, sites, self.mode)
+
+    def test_offline_export(self):
+        report = bench.verify(self.directory, self.mode)
+        self.assertEqual(report["probe_hits"], dict(native=0, wpo=0, loop=600_000))
+        for arm in ("loop", "loop-probe"):
+            bodies = report["linked"][arm]["linked_leaves"]
+            self.assertCountEqual(bodies.keys(), self.mode.leaves)
+            self.assertTrue(all(body["backedges"] == 1 and body["instructions"] == 3 for body in bodies.values()))
+        with self.assertRaisesRegex(ValueError, "unexpected benchmark settings"):
+            bench.verify(self.directory)
+        destination = self.directory / "verified.csv"
+        bench.export_csv(report, destination, self.mode)
+        with destination.open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(len(rows), 72)
+        self.assertEqual([row["arm"] for row in rows[:6]], list(next(bench.orders(self.mode))))
+        self.assertEqual(next(row for row in rows if row["arm"] == "wpo")["loop_wins_vs_arm"], "12")
+        self.assertEqual(next(row for row in rows if row["arm"] == "loop")["array-dot_instructions"], "3")
+
+    def test_missing_loop_evidence(self):
+        source = (self.directory / "loop-native/native.c").read_text()
+        for marker in (bench.cyclic.CFG_MARKER, bench.cyclic.LOOP_MARKER):
+            self.tamper("loop-native/native.c", source.replace(marker, "", 1),
+                        "expected CFG and loop markers", rehash=True)
+            self.tamper("wpo-native/native.c", BOXED + marker + END,
+                        "array LEN emitted in a control", rehash=True)
+        text = (self.directory / "loop.disassembly").read_text()
+        self.tamper("loop.disassembly", text.replace("cbnz x0, 0x100000334", "cbnz x0, 0x10000033c"),
+                    "has no backward branch", rehash=True)
+        self.tamper("loop.disassembly", text.replace("bl 0x100000334", "bl 0x100000340"),
+                    "boxed batch does not call", rehash=True)
+        self.tamper("runs/probe-wpo.err", "wpo-unboxed length=1\n",
+                    "unexpected array LEN", rehash=True)
+        self.tamper("runs/probe-loop.err", "wpo-unboxed length=593999\n",
+                    "array LEN probe hits", rehash=True)
+
+    def test_missing_loop_control_switch(self):
+        self.report["build_commands"][1]["settings"]["BENDER_WPO_UNBOXED_LENGTH_CFG"] = "0"
+        self.save_report()
+        with self.assertRaisesRegex(ValueError, "unexpected Bender build commands"):
+            bench.verify(self.directory, self.mode)
 
 
 if __name__ == "__main__":

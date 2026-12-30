@@ -35,7 +35,17 @@
 (def- containers '{mkarr :array mkscr :array mkbuf :buffer mkstr :string mkstu :struct
                    mktab :table mktup :tuple mkbtp :tuple})
 
-(defn- result [d row args heights]
+(defn- guarded-array-read [args]
+  (def receiver ((args 0) :type))
+  (def index ((args 1) :type))
+  (cond
+    (= receiver :bottom) facts/bottom
+    (= index :bottom) facts/bottom
+    (not= receiver :array) facts/top
+    (not= index :number) facts/top
+    number))
+
+(defn- result [d row args heights guarded-reads]
   (def op (row :op))
   (cond
     (or (= op 'movf) (= op 'movn)) (first args)
@@ -54,6 +64,7 @@
         {:type :tuple :shape {:length width}}
         {:type kind}))
     (= op 'len) (facts/length-result (first args))
+    (if guarded-reads (if (= op 'in) true (= op 'get))) (guarded-array-read args)
     (or (= op 'clo) (= op 'lds)) {:type :function}
     (or (comparisons op) (arithmetic op) (ranges op)) (binary-result row args)
     facts/top))
@@ -155,7 +166,7 @@
    :buffer {:type :buffer} :string {:type :string} :symbol {:type :symbol}
    :keyword {:type :keyword} :table {:type :table} :struct {:type :struct}})
 
-(defn- solve [d graph flow &opt guarded params]
+(defn- solve [d graph flow &opt guarded params guarded-reads]
   (default guarded 0)
   (unless (and (int? guarded) (<= 0 guarded (d :arity) (graph :slotcount)))
     (error :entry-guards))
@@ -245,7 +256,7 @@
     (each id ids
       (def value (records id))
       (case (value :kind)
-        :def (update-fact value (or implied (result d row args heights)))
+        :def (update-fact value (or implied (result d row args heights guarded-reads)))
         # MKSCR keeps its scratch operand exactly when it already holds
         # an array. Both paths leave a mutable array in that slot.
         :may-def (update-fact value (if (= 'mkscr (row :op)) {:type :array} facts/top))
@@ -324,3 +335,13 @@
   [d graph flow params]
   (check-entry d graph flow params)
   (assoc (solve d graph flow 0 params) :entry-types params))
+
+(defn infer-guarded-reads
+  `Like infer-guarded, conditional on successful numeric array reads. Before
+  committing each IN/GET, the caller must check an exact index, array bounds
+  and a finite numeric element. Only reads with independently proven array
+  and number operand kinds gain a result fact, and no range or element fact
+  is carried to other reads.`
+  [d graph flow params]
+  (check-entry d graph flow params)
+  (assoc (solve d graph flow 0 params true) :entry-types params))
