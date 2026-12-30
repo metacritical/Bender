@@ -47,6 +47,8 @@
   origin)
 
 (defn- prove [graph d signed]
+  (need graph :array-no-capture)
+  (when (graph :refusal) (error (graph :refusal)))
   (def root (graph :path))
   (def demands (arrays/plan [graph] root))
   (need (demands :ok) (demands :reason))
@@ -59,7 +61,7 @@
     (when (= :param (row :op)) (++ arity))
     (when (= :call (row :op))
       (def site (get-in demands [:sites [root (row :id)]]))
-      (need site :array-unknown-call)
+      (need site {:reason :array-unknown-call :value (row :id)})
       (def param (site :parameter))
       (need (number? param) :array-semantic-origin)
       (def index ((rows param) :index))
@@ -87,7 +89,7 @@
         (need (or (nil? destination) (= destination index)) :array-multiple-writers)
         (set destination index))
       (def count (counts key))
-      (need count :array-slot-site)
+      (need count {:reason :array-slot-site :pc pc :op (row :op)})
       (put counts key (when (> count 1) (dec count)))
       (put sites pc key)))
   (need (empty? counts) :array-unmatched-site)
@@ -101,3 +103,17 @@
    helper retains live descriptor, kind, poll, bounds, FP and mutation guards.`
   [graph d signed]
   (try (prove graph d signed) ([_] nil)))
+
+(defn explain
+  `Summarize conditional storage or the first refusal. Only independently
+   decoded slot operations have authoritative bytecode PCs.`
+  [graph d signed]
+  (try
+    (let [plan (prove graph d signed)]
+      {:guards (plan :guards) :write-arg (plan :write-arg)
+       :width (if (plan :integer) :i32 :binary64)
+       :sites (length (plan :array-sites))})
+    ([why]
+      (cond (keyword? why) {:reason why}
+            (and (struct? why) (keyword? (why :reason))) why
+            {:reason :array-storage-unavailable}))))

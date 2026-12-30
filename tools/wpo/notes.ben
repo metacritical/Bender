@@ -169,6 +169,34 @@
 
 (def- storage-file (string (module/expand-path "slot-storage.ben" ":cur:/:all:")))
 (def- i32-file (string (module/expand-path "slot-storage-i32.ben" ":cur:/:all:")))
+(def- shared-file (string (module/expand-path "shared-array-storage.ben" ":cur:/:all:")))
+
+# A semantic row ID and an original bytecode PC are different coordinates.
+# Report each only when established. AI-authored by OpenAI GPT-6.3 Astra.
+(defn- shared-text [id info]
+  (def d (info :d))
+  (def explain (module/value (require shared-file) 'explain))
+  (def verdict (explain (info :semantic-ssa) d (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_I32"))))
+  (def pc (verdict :pc))
+  (def why (verdict :reason))
+  (string "wpo-note " (definition-text id info)
+          (if pc (string " pc=" pc (location-text d pc) " op=" (verdict :op)) "")
+          (if (verdict :value) (string " ssa=" (verdict :value)) "")
+          " kind=shared-array-storage proof=semantic-and-slot-ssa"
+          (if why
+            (string " refused=" why
+                    (case why
+                      :array-unknown-call "; a call still requires generic dispatch."
+                      :array-multiple-writers "; transactions support one mutable receiver."
+                      :array-slot-origin "; reaching definitions do not identify one guarded argument."
+                      :array-no-capture "; semantic capture is unavailable for this definition."
+                      :storage-conflict "; a slot value has incompatible storage demands."
+                      :storage-opcode "; the indexed helper cannot lower this instruction."
+                      ""))
+            (string " eligible guards=" (string/format "%q" (verdict :guards))
+                    " storage=" (verdict :width) " indexed-sites=" (verdict :sites)
+                    (if (verdict :write-arg) (string " write-argument=" (inc (verdict :write-arg))) "")
+                    "; requires a boxed caller and live receiver, bounds and poll checks."))))
 
 (defn- backward? [ins]
   (cond
@@ -233,6 +261,10 @@
                                    " op=" (note :op) " kind=" (note :kind)
                                    " proof=unguarded-slot-ssa:" (detail note)))))))
     (unless refused
+      (when (= "1" (os/getenv "BENDER_WPO_GLOBAL_ARRAYS"))
+        (when (some backward? (d :bytecode))
+          (when (some (fn [ins] (has-value? '[put call1 calli get in] (ins 0))) (d :bytecode))
+            (publish (fn [] (shared-text id info))))))
       (when (some (fn [ins] (= 'len (ins 0))) (d :bytecode))
         (when (some backward? (d :bytecode))
           (publish (fn [] (loop-text id info))))))
