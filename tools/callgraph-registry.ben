@@ -22,7 +22,7 @@
        (= (get a :max-arity) (get b :max-arity))
        (= (get a :vararg) (get b :vararg))))
 
-(defn register-def [d source path &opt real-channel semantic-by-path]
+(defn register-def [d source path &opt real-channel semantic-by-path unit-root]
   (def id next-id)
   (++ next-id)
   (def name (string (or (d :name) (string "<anon-" id ">"))))
@@ -52,7 +52,9 @@
   (when semantic-by-path (put info :semantic-ssa (get semantic-by-path path)))
   (if semantic-by-path
     (if (= "1" (os/getenv "BENDER_WPO_MACHINE_CAPTURES"))
-      (put info :semantic-unit semantic-by-path)))
+      (do
+        (put info :semantic-unit semantic-by-path)
+        (put info :capture-root (if unit-root unit-root d)))))
   (array/push defs info)
   (when dup-of
     (def canon (get defs dup-of))
@@ -68,6 +70,6 @@
   # each subtree occupies one contiguous range
   (var childidx 0)
   (each child (or (d :defs) @[])
-    (register-def child source (string path "/" childidx) real-channel semantic-by-path)
+    (register-def child source (string path "/" childidx) real-channel semantic-by-path (info :capture-root))
     (++ childidx))
   id)

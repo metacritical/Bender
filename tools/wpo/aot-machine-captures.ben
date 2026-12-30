@@ -3,10 +3,37 @@
 # must have a matching live guard, even in a zero-trip or untaken arm.
 # AI-authored by OpenAI GPT-6.3 Astra.
 (import ./cfg)
+(import ./captures :as lexical)
 (import ./early-verify :as verifier)
 (import ./aot-machine-plan :as planner)
 (import ../bytecode-types :as types)
 (def- need types/require!)
+
+# Follow the creating closures' actual environment vectors. Retain the
+# bounded ancestor chain only; sibling bodies cannot supply these cells.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn- owners [root path d]
+  (need (and (tuple? path) (<= 1 (length path) 32)) :machine-capture-owner)
+  (var node root)
+  (var parent nil)
+  (var inherited [])
+  (for depth 0 (inc (length path))
+    (need (and (dictionary? node) (nil? (getproto node))
+               (types/natural? (node :slotcount) 0x1000000)
+               (indexed? (node :environments)) (<= (length (node :environments)) 256))
+          :machine-capture-owner)
+    (set inherited (lexical/resolve-envs (node :environments) parent inherited))
+    (when (< depth (length path))
+      (set parent {:path (tuple/slice path 0 depth) :slots (node :slotcount)})
+      (need (indexed? (node :defs)) :machine-capture-owner)
+      (set node (get (node :defs) (path depth)))))
+  (need (and (= (node :slotcount) (d :slotcount))
+             (= (tuple #@(node :environments)) (tuple #@(d :environments)))
+             (indexed? (node :bytecode-words))
+             (= (length (node :bytecode-words)) (length (d :bytecode-words)))
+             (= (tuple #@(node :bytecode-words)) (tuple #@(d :bytecode-words))))
+        :machine-capture-descriptor)
+  inherited)
 
 (defn- owner-literal [units child row]
   (def path (row :owner-path))
@@ -33,6 +60,7 @@
              (<= (length (d :bytecode-words)) 64) (<= (length (d :constants)) 64)
              (= (length (d :bytecode-words)) (length (d :sourcemap)))) :machine-capture-shape)
   (def original (cfg/build d))
+  (def frames (owners (info :capture-root) (graph :path) d))
   (def captures (filter |(= :capture ($ :op)) (graph :values)))
   (need (<= 1 (length captures) 16) :machine-capture-count)
   (def rows (array/slice (graph :values)))
@@ -50,6 +78,8 @@
     (def load (loads i))
     (def pc (load :pc))
     (def [_ env slot] (load :args))
+    (def frame (frames env))
+    (need (and (= (frame :path) (row :owner-path)) (< slot (frame :slots))) :machine-capture-owner)
     (unless bias (set bias (- (row :pc) pc)))
     (need (and (or (= 0 bias) (and (= 1 bias) (string? (d :name))))
                (= (+ pc bias) (row :pc)) (= (row :index) (+ env (* slot 256)))

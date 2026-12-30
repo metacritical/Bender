@@ -11,7 +11,9 @@
   (put env :wpo-ssa batch)
   (def thunk (compile (tuple 'do #@(parse-all text)) env "machine-captures.ben"))
   (assert (function? thunk) (describe thunk))
-  {:d (get-in (disasm thunk) [:defs 0]) :semantic-ssa (batch 1) :semantic-unit {"" (batch 0)}})
+  (def root (disasm thunk))
+  {:d (get-in root [:defs 0]) :capture-root root :semantic-ssa (batch 1) :semantic-unit {"" (batch 0)}
+   :batch batch})
 
 (def unit (capture `(def bound 5) (def stride 1.25)
   (defn sum [x] (var i 0) (var total x)
@@ -36,6 +38,11 @@
 (defn refuse [info]
   (assert (not ((captures/plan info true) :ok))))
 (refuse (assoc unit :semantic-unit {}))
+(refuse (dissoc unit :capture-root))
+(refuse (assoc unit :capture-root (assoc (unit :capture-root) :slotcount 1)))
+(def forwarded (assoc d :environments [0]))
+(refuse (assoc unit :d forwarded))
+(refuse (assoc unit :d forwarded :capture-root (assoc (unit :capture-root) :defs [forwarded])))
 (refuse (assoc unit :real true))
 (assert ((captures/plan (assoc unit :d (assoc d :symbolmap [])) true) :ok))
 (each [key value] [[:sourcemap []] [:environments []]
@@ -58,6 +65,15 @@
 (assert (= [0 256] (tuple #@(keep |(when (= :capture ($ :op)) ($ :index))
                                     (get-in scoped [:semantic-ssa :values])))))
 (assert ((captures/plan scoped true) :ok))
+(def outer (capture `(def bound 5)
+  (fn [] (fn sum [x] (var i 0) (var total x)
+    (while (< i bound) (set total (+ total 1)) (++ i)) total))`))
+(def inner (get-in outer [:d :defs 0]))
+(def nested (assoc outer :d inner :semantic-ssa (get-in outer [:batch 2])))
+(assert ((captures/plan nested true) :ok) (describe (captures/plan nested true)))
+(def wrong-owner (assoc inner :environments [-1]))
+(def wrong-parent (assoc (outer :d) :defs [wrong-owner]))
+(refuse (assoc nested :d wrong-owner :capture-root (assoc (outer :capture-root) :defs [wrong-parent])))
 (def repeated (capture `(def bound 5)
   (defn sum [x] (var i 0) (var total x)
     (while (< i bound) (set total (+ total bound)) (++ i)) total) sum`))
