@@ -69,6 +69,7 @@ BENDERC_PRIVATE void benderc_ssa_enter(BenderCompiler *c) {
     BenderSsaFunction fn = {0};
     SsaBlock entry = {0};
     fn.bytecode_start = scope->bytecode_start;
+    fn.ignored_rest_arity = -1;
     bender_v_push(fn.blocks, entry);
     scope->ssa_function = bender_v_count(c->ssa_functions);
     bender_v_push(c->ssa_functions, fn);
@@ -97,6 +98,11 @@ BENDERC_PRIVATE void benderc_ssa_leave(BenderCompiler *c) {
 BENDERC_PRIVATE void benderc_ssa_refuse(BenderCompiler *c, const char *reason) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (fn && !fn->refusal) fn->refusal = reason;
+}
+
+BENDERC_PRIVATE void benderc_ssa_ignored_rest(BenderCompiler *c, int32_t arity) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (fn) fn->ignored_rest_arity = arity;
 }
 
 BENDERC_PRIVATE void benderc_ssa_mutable_capture(BenderCompiler *c, int32_t owner) {
@@ -633,9 +639,10 @@ static Bender ssa_graph(BenderCompiler *c, const BenderSsaFunction *fn) {
         }
     }
     int32_t loops = bender_v_count(fn->loops);
+    int ignored_rest = fn->ignored_rest_arity >= 0;
     /* Distinguish loop captures from the acyclic schema consumers qualify.
      * The graph verifier may still inspect their ordinary SSA edges and uses. */
-    BenderKV *record = bender_struct_begin((refusal ? 2 : 3 + !!loops) + !!c->source);
+    BenderKV *record = bender_struct_begin((refusal ? 2 : 3 + !!loops + ignored_rest) + !!c->source);
     ssa_put(record, "path", bender_wrap_tuple(fn->path));
     if (c->source) ssa_put(record, "source", bender_wrap_string(c->source));
     if (refusal) {
@@ -650,6 +657,7 @@ static Bender ssa_graph(BenderCompiler *c, const BenderSsaFunction *fn) {
         for (int32_t i = 0; i < values; i++) value_items[i] = ssa_value_record(c, fn, i);
         ssa_put(record, "values", bender_wrap_tuple(bender_tuple_end(value_items)));
         if (loops) ssa_put(record, "loops", ssa_loop_records(fn, loops));
+        if (ignored_rest) ssa_put_integer(record, "ignored-rest", fn->ignored_rest_arity);
     }
     return bender_wrap_struct(bender_struct_end(record));
 }

@@ -71,6 +71,7 @@ struct BenderSsaFunction {
     int32_t current_block;
     int32_t bytecode_start;
     int32_t mutable_events;
+    int32_t ignored_rest_arity; /* Required prefix length, or -1 when absent. */
 };
 
 BENDERC_PRIVATE BenderSsaFunction *benderc_ssa_current(BenderCompiler *c);
