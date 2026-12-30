@@ -112,12 +112,16 @@ bench-wpo-jit-modes: test-wpo-jit-report $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STAT
 bench-wpo-storage: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_storage.py $(ARGS)
 
-.PHONY: bench-wpo-table-hit test-wpo-table-hit test-wpo-table-report
+.PHONY: bench-wpo-table-hit test-wpo-table-hit test-wpo-table-direct test-wpo-table-report
 bench-wpo-table-hit: $(NATIVE_TEST_RUNTIME)
 	CC='$(HOSTCC)' $(PYTHON) -B bench/wpo_table_hit.py $(ARGS)
 
 test-wpo-table-hit: $(NATIVE_TEST_RUNTIME)
 	CC='$(HOSTCC)' $(PYTHON) -B bench/wpo_table_hit.py --regression-only $(ARGS)
+
+test-wpo-table-direct: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires host NATIVE_EXECUTORS=1 without native commit hooks' >&2; exit 1; }
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-table-direct.py
 
 test-wpo-table-report:
 	$(PYTHON) -B test/wpo-table-report.py
