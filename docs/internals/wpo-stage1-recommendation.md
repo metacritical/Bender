@@ -1,0 +1,96 @@
+# Stage 1 recommendation update · 30 December 2026
+
+AI-authored by OpenAI GPT-6.3 Astra in response to the user's request
+for an updated recommendation. This supplements the [accepted SSA
+design](wpo-progressive-typed-ssa.md) and [performance assessment,
+sections 7–10](wpo-performance-report.md). Both remain unchanged.
+
+**Keep Stage 1 as the default. Prioritize removing work from hot loops
+and their callers.** The strongest repeatable improvement came from
+proving that a loop overwrites an entire array. The latest arithmetic
+experiment reached millions of operations, yet left the main loops
+about the same size and took about the same time. Keep Stage 2, the
+new signed-array policies and the loop experiments opt-in.
+
+## What improved
+
+These are whole-process medians in milliseconds on macOS ARM64.
+Each row compares two builds from one experiment. The rows use different
+revisions and switches; their gains cannot be combined.
+
+| Application | Control → candidate | Reduction | Evidence and remaining gap |
+|---|---:|---:|---|
+| [Fannkuch 10](../benchmarks.md#complete-array-initialization) | 640.561 → 436.977 | 31.8% | At `61a70f58d`, the signed helper alone took 557.315 ms. Proving complete initialization saved a further 120.338 ms and won all eight blocks against each control. C took 177.354 ms. Target: 250 ms. |
+| [N-body 5 million](../benchmarks.md#decoding-integer-bounds) | 709.662 → 686.547 | 3.3% | At `6649c8d50`, integer bounds decoding won 11/12 pairs. Target: 400 ms. |
+| [K-nucleotide, FASTA 400,000](../benchmarks.md#guarded-vector-reads-and-table-updates) | 1,710.95 → 1,602.07 | 6.4% | At `18a9db162`, reusing the table lookup won 8/8 blocks. Bender still creates string keys; the C port packs integers. Target: 600 ms. |
+| [Takr](../benchmarks.md#stage-1-mutual-recursion) | 1,482.12 → 559.95 | 62.2% | At `c376c0929`, raw mutual calls still took 9.19 times C time. SBCL took 212.59 ms and Chez 225.68 ms. |
+
+The Fannkuch result repeated: the first run fell from 634.254 to
+436.337 ms. At size 7 the repeat took 10.124 ms versus 9.960 ms for
+signed storage alone and won just 3/8 blocks. A general selection policy
+needs evidence across sizes and unrelated programs.
+
+For a broader comparison, the [28-workload serial panel](../benchmarks.md#serial-panel-at-6a754c702)
+found a **2.34%** geometric-mean reduction with ordinary WPO versus
+Native. Nineteen medians fell, eight rose and one tied. WPO still took
+**2.36 times C time**. Load warnings affected both sides. The original
+35-workload target needs its own rerun. The earlier load-imbalanced
+28.89% estimate remains unsuitable for a compiler speedup claim.
+
+## Why the next work changes
+
+At `2a0beccff` the 14-entry census verified 57 of 88 bodies and 4,203
+SSA rows, up from 56 and 4,043 at `05d795ddf`. Capturing opaque VM
+constants added a `revcomp` body. The optional local plan still selected
+43 arithmetic operations; the census found no complete application
+machine frame emitted. The [capability review](wpo-stage1-coverage.md)
+remains **6 implemented, 15 partial and 4 open**.
+
+[Separate probes](../benchmarks.md#guarded-arithmetic-inside-raw-loop-strips-at-2a0beccff)
+at the timed input sizes counted 87 million guarded
+operations in N-body `advance` and 51.2 million across spectral norm
+`Au` and `Atu`. Ordinary WPO already used raw arithmetic. The two main
+linked `advance` helpers remained 911 and 1,089 instructions, and the
+outer `Au` helper remained 725. These are static symbol sizes.
+N-body 300,000 went from 54.120 to 54.762 ms (1/6 wins); spectral norm
+800 went from 37.554 to 37.392 ms (3/6). Fannkuch 9 executed zero
+selected strip operations. There is no reliable win here. Forcing inline
+deoptimization still allowed some strip arithmetic to run.
+
+The next experiment, `f9dd217f1`, moved proven index checks to loop
+entry. The full-overwrite helper alone took **432.198 ms** on Fannkuch
+10, versus **435.453 ms** with the new bounds policy (1/8 wins).
+Both committed 3,628,791 calls in separate probes. The linked ARM64
+helper grew from 181 to 182 instructions; the caller stayed at 3,583.
+Keep the bounds policy disabled. A proof that removes source-level
+checks is insufficient when the host compiler already simplifies them.
+
+## Engineering priorities and decision rules
+
+1. **Reduce repeated work across calls.** Carry the selected widths
+   through loop phis, private arguments and results. Count actual
+   checks, copied cells, conversions and publications per iteration.
+   First compare one independently proved change at a time: hoisted
+   induction bounds or avoiding the FP snapshot for exact integer
+   operations. Retain nearest rounding, overflow checks where needed,
+   observable FP flags, VM poll accounting and pre-publication refusal.
+2. **Keep array state live for a verified region.** Measure repeated
+   entry checks and copying in N-body before extending dense storage.
+   At `07cc90499` the dense helper still took 1,730.23 ms versus
+   770.30 ms for ordinary WPO. Require an independent caller loop and
+   `advance` to show less work, exact recovery and lower elapsed time.
+   Stop at an observable effect unless a precise continuation is available.
+3. **Measure allocation and dispatch in the original programs.** Count
+   substring bytes, table probes, GC work and retained objects before
+   changing string lifetimes. Keep the canonical K-nucleotide key type
+   and built-in table. Report any alternative layout separately.
+4. **Apply the same proofs to all backends.** Keep type, representation
+   and call selection separate. Share recovery descriptions and root
+   maps across portable C and the direct emitters. Require native
+   execution evidence on each architecture. Count combined JIT and
+   profile runs only when both mechanisms ran in the same process.
+
+Use the [execution plan](wpo-stage1-execution-plan.md) for the complete
+acceptance tests. Before changing defaults, repeat paired measurements
+on unchanged workloads, inspect the linked continuing path, test forced
+replay and rerun the broader panel with load warnings visible.

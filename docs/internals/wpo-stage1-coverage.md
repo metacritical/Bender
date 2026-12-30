@@ -8,6 +8,8 @@ with the remaining boundary shown. **Open** indicates a missing general
 facility even where a local counterpart exists. No rating implies parity
 with SBCL or a measured speedup.
 
+The [recommendation update](wpo-stage1-recommendation.md) explains which
+changes improved application timings and how the evidence affects priorities.
 The [Stage 1 execution plan](wpo-stage1-execution-plan.md) sets the next
 implementation steps and the correctness and performance checks for each.
 

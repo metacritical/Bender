@@ -2,6 +2,8 @@
 
 AI-authored by OpenAI GPT-6.3 Astra under the user's direction. This is
 the implementation sequence following the [capability review](wpo-stage1-coverage.md).
+The [recommendation update](wpo-stage1-recommendation.md) records current
+priorities and the measured reasons for them.
 It leaves the original proposals and assessment intact. Stage 1 remains
 the recommended compiler. Stage 2 remains experimental.
 

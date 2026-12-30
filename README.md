@@ -60,6 +60,8 @@ macOS archives and checksums. For third-party taps or package managers, see
 ## Try it from a checkout
 
 Use **Stage 1** (`build/bender`) for everyday development and release builds.
+The [Stage 1 recommendation update](docs/internals/wpo-stage1-recommendation.md)
+summarizes measured gains, regressions and which experiments remain opt-in.
 With `--wpo`, eligible calls can keep intermediate arithmetic in doubles,
 and small local arrays can avoid allocation across forward branches,
 including writes through local aliases.
