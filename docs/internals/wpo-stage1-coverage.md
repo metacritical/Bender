@@ -162,6 +162,23 @@ frame (11 recovery slots). The ordinary panel emitted zero frames.
 [Separate execution probes and timings](../benchmarks.md#captured-machine-frames)
 show why this does not justify a default change.
 
+At `5b50caeed` the AI-run census verified **78/88 bodies** with 6,093
+rows and zero verifier refusals. FASTA `gen-random` and `flush-out`
+now retain live environment reads and writes. A returned assignment
+includes the VM's second load. Mandelbrot `main`, LRU `lcg-next` and
+JSON `utf8-push` preserve one-sided immediate shift dispatch, including
+the distinct error when a method is missing. These additions leave
+all 637 call interfaces boxed (572 generic, 65 known lexical).
+
+Of 349 arithmetic sites, 108 had numeric proofs. The ordinary global
+plan selected zero raw operations. The optional panel selected 63 and
+emitted 47 local spans, 46 guarded loop spans and the same one captured
+frame. Two complete array plans passed. The remaining compiler refusals
+were three deferred mutable reads, two mutable owners, two constructors,
+two special forms and one call. These counts measure static coverage.
+The partition regression on this revision still failed because a test
+assertion prevented capture of the enclosing function.
+
 ### Shared private calling convention
 
 The AI-authored `early-private-abi/project` pass takes one fresh storage

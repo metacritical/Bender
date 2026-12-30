@@ -11,6 +11,7 @@ import math
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 from statistics import geometric_mean, median
 import subprocess
@@ -64,13 +65,17 @@ def sources(name):
         GAME / f"{name}.ben", GAME / f"ports/c/{name}.c", GAME / "ports/c/input.h")}
 
 
-def build(work, name, arm, env):
+def command(root, cc, name, arm):
+    game = root / GAME.relative_to(ROOT)
     if arm == "c":
-        args = [env["CC"], *CFLAGS, str(GAME / f"ports/c/{name}.c"), "-o", arm, "-lm"]
-    else:
-        args = [str(BENDER), "build", str(GAME / f"{name}.ben"),
-                "--no-wpo" if arm == "native" else "--production",
-                "--no-jit", "--no-pgo", "--no-incremental", "-o", arm]
+        return [cc, *CFLAGS, str(game / f"ports/c/{name}.c"), "-o", arm, "-lm"]
+    return [str(root / "build/bender"), "build", str(game / f"{name}.ben"),
+            "--no-wpo" if arm == "native" else "--production",
+            "--no-jit", "--no-pgo", "--no-incremental", "-o", arm]
+
+
+def build(work, name, arm, env):
+    args = command(ROOT, env["CC"], name, arm)
     with (work / f"{arm}.log").open("xb") as log:
         subprocess.run(args, cwd=work, env={**env, **ARMS[arm]}, stdout=log,
                        stderr=subprocess.STDOUT, check=True, timeout=300)
@@ -143,16 +148,24 @@ def summarize(blocks):
 
 def verify(out):
     report = json.loads((out / "results.json").read_text())
-    require(report["status"] == "complete" and report["revision"][:9] in report["version"], "revision")
+    require(report["status"] == "complete" and re.fullmatch("[0-9a-f]{40}", report["revision"])
+            and report["revision"][:9] in report["version"]
+            and re.fullmatch("[0-9a-f]{64}", report["driver"]), "revision")
     require(list(report["cases"]) == list(CASES), "incomplete catalog")
+    first = report["cases"]["fasta"]["builds"]
+    root = Path(first["wpo"]["argv"][0]).parents[1]
+    cc = first["c"]["argv"][0]
+    require(root.is_absolute() and Path(cc).is_absolute(), "tool paths")
     require(report["input"] == digest(out / "input.fa") ==
             (PINS / "input.400000.fa.sha256").read_text().strip(), "stdin")
     rows, ratios = [], []
     for name, size in CASES.items():
         case = report["cases"][name]
         require(case["sources"] == sources(name) and case["expected"] == expected(name), name)
+        require(set(case["builds"]) == set(ARMS), name)
         for arm, flags in ARMS.items():
             build_info = case["builds"][arm]
+            require(build_info["argv"] == command(root, cc, name, arm), f"{name}/{arm} command")
             require(build_info["flags"] == flags and build_info["binary"] == digest(out / name / arm), arm)
             if arm != "c":
                 code = out / name / f"{arm}-native/native.c"
@@ -161,11 +174,13 @@ def verify(out):
         require(len(blocks) == 9, name)
         for i, order in enumerate([list(ARMS), *orders()], -1):
             b = blocks[i + 1]
-            require(b["index"] == i and b["order"] == order and list(b["runs"]) == order, name)
+            require(type(b["index"]) is int and b["index"] == i
+                    and b["order"] == order and list(b["runs"]) == order, name)
             for k in ("before", "after"):
-                require(len(b[k]) == 3 and all(math.isfinite(x) and x >= 0 for x in b[k]), name)
+                require(len(b[k]) == 3 and all(type(x) in (int, float) and math.isfinite(x)
+                                               and x >= 0 for x in b[k]), name)
             for arm, run in b["runs"].items():
-                require(run["status"] == 0 and run["stdout"] == case["expected"]
+                require(type(run["status"]) is int and run["status"] == 0 and run["stdout"] == case["expected"]
                         and type(run["ns"]) is int and run["ns"] > 0, arm)
         m = summarize(blocks[1:])
         ratios.append(m["experimental"] / m["wpo"])
