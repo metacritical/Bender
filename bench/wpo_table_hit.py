@@ -24,6 +24,7 @@ import time
 from benchmarksgame.game_fasta_reference import write_verified_stdin
 from benchmarksgame.game_knucleotide_reference import WIDTHS
 from wpo_spec_layout import AOT_FLAGS, C_FLAGS, GAME, REGISTRATION, ROOT, WPO, fingerprint, sha256
+from wpo_table_report import TRACE_ENV, compiler_invocations, compiler_recorder, timed_compile
 
 
 CLI = ROOT / "build/bender"
@@ -70,21 +71,21 @@ def run(work, argv, env, *, stdin=None):
     return subprocess.run(argv, cwd=work, env=env, stdin=stdin, capture_output=True, timeout=240)
 
 
-def compile_image(work, name, argv, source, env, settings):
+def compile_image(work, name, argv, env, settings):
     result = run(work, argv, {**env, **settings}, stdin=subprocess.DEVNULL)
     log = work / f"{name}.build.log"
     log.write_bytes(result.stdout + result.stderr)
     if result.returncode:
         raise RuntimeError(f"{name}: build failed with exit {result.returncode}; see {log}")
-    return dict(argv=argv, settings=settings, source=fingerprint(source), log=fingerprint(log),
-                binary=fingerprint(work / name))
+    return dict(argv=argv, settings=settings, log=fingerprint(log), binary=fingerprint(work / name))
 
 
-def build_native(work, name, source, arm, env, *, probe=False):
+def build_native(work, name, source, arm, env, *, probe=False, compiler_settings=None):
     argv = [str(CLI), "--aot", str(source), *AOT_FLAGS, "-o", name]
     if probe:
         argv.extend(("--ldflags", PROBE_FLAG))
-    build = compile_image(work, name, argv, source, env, build_settings(arm))
+    settings = dict(build_settings(arm), **(compiler_settings or {}))
+    build = compile_image(work, name, argv, env, settings)
     native = work / f"{name}-native/native.c"
     code = native.read_bytes()
     sites = code.count(MARKER)
@@ -93,8 +94,38 @@ def build_native(work, name, source, arm, env, *, probe=False):
     reuse_sites = code.count(REUSE_MARKER)
     if source == SOURCE and arm in ("ordinary", "reuse") and bool(reuse_sites) != (arm == "reuse"):
         raise ValueError(f"{name}: unexpected table-reuse region count {reuse_sites}")
-    return dict(build, native=fingerprint(native), launcher=fingerprint(work / f"{name}.c"),
+    return dict(build, source=fingerprint(source), native=fingerprint(native),
+                launcher=fingerprint(work / f"{name}.c"),
                 hit_sites=sites, reuse_sites=reuse_sites)
+
+
+def recording_settings(work, name):
+    return {"CC": str(work / "record-cc"), TRACE_ENV: str(work / f"{name}.compiler-argv")}
+
+
+def build_hit_probe(work, hit, env):
+    # Reuse the exact generated translation units; a fresh AOT run can reorder
+    # the launcher's registry even when the workload and switches are identical.
+    # AI-authored by OpenAI GPT-6.2 Sol Fast.
+    trace = work / "hit.compiler-argv"
+    timed = timed_compile(trace.read_bytes(), ROOT, env["CC"])
+    hit["compiler_trace"] = fingerprint(trace)
+    generated = {key: hit[key] for key in ("native", "launcher")}
+    if any(fingerprint(Path(entry["path"])) != entry for entry in generated.values()):
+        raise ValueError("hit: generated C changed before the probe recompile")
+
+    replay = [timed[0], PROBE_FLAG, *timed[1:-1], "hit-probe"]
+    settings = dict(hit["settings"], **recording_settings(work, "hit-probe"))
+    probe = compile_image(work, "hit-probe", [settings["CC"], *replay[1:]], env, settings)
+    trace = work / "hit-probe.compiler-argv"
+    if compiler_invocations(trace.read_bytes()) != [replay]:
+        raise ValueError("hit-probe: compiler trace does not match the requested replay")
+    if any(fingerprint(Path(entry["path"])) != entry for entry in generated.values()):
+        raise ValueError("hit: generated C changed during the probe recompile")
+    if hit["binary"]["sha256"] == probe["binary"]["sha256"]:
+        raise ValueError("hit-probe: expected distinct probe binary")
+    return dict(probe, **generated, compiler_trace=fingerprint(trace),
+                hit_sites=hit["hit_sites"], reuse_sites=hit["reuse_sites"])
 
 
 def commit_counts(stderr, sites, label, *, native):
@@ -193,16 +224,17 @@ def measure(work, env, cc, verify_only):
     # overlapping window at each width, including first insertions.
     limits = {n: sum(5 * n - width + 1 for width in WIDTHS) for n in SIZES}
 
-    builds = {arm: build_native(work, arm, SOURCE, arm, env) for arm in ARMS if arm != "c"}
-    builds["c"] = compile_image(work, "c", [cc, *C_FLAGS, str(C_SOURCE), "-o", "c", "-lm"],
-                                C_SOURCE, env, {})
-    builds["c"]["header"] = fingerprint(C_SOURCE.with_name("input.h"))
-    probe = builds["hit-probe"] = build_native(work, "hit-probe", SOURCE, "hit", env, probe=True)
-    hit = builds["hit"]
-    if (hit["native"]["sha256"] != probe["native"]["sha256"]
-            or hit["launcher"]["sha256"] != probe["launcher"]["sha256"]
-            or hit["binary"]["sha256"] == probe["binary"]["sha256"]):
-        raise ValueError("expected distinct probe binary recompiled from identical generated C")
+    recorder = work / "record-cc"
+    recorder.write_bytes(compiler_recorder(cc))
+    recorder.chmod(0o700)
+    builds = {
+        arm: build_native(work, arm, SOURCE, arm, env,
+                          compiler_settings=recording_settings(work, arm) if arm == "hit" else None)
+        for arm in ARMS if arm != "c"
+    }
+    builds["c"] = dict(compile_image(work, "c", [cc, *C_FLAGS, str(C_SOURCE), "-o", "c", "-lm"], env, {}),
+                       source=fingerprint(C_SOURCE), header=fingerprint(C_SOURCE.with_name("input.h")))
+    probe = builds["hit-probe"] = build_hit_probe(work, builds["hit"], env)
 
     def sample(label, n, arm, *, forced=False, timed=False):
         argv = [str(CLI), "--no-jit", str(SOURCE)] if arm == "vm" else [f"./{arm}"]
@@ -225,7 +257,8 @@ def measure(work, env, cc, verify_only):
             blocks.append(dict(load_before=before, runs=runs, load_after=os.getloadavg()))
     return dict(inputs={n: fingerprint(path) for n, path in inputs.items()},
                 expected={n: fingerprint(path) for n, path in EXPECTED.items()}, update_limits=limits,
-                builds=builds, oracles=oracles, probes=probes, forced=forced, checks=checks,
+                 builds=builds, compiler_recorder=fingerprint(recorder),
+                 oracles=oracles, probes=probes, forced=forced, checks=checks,
                 blocks=blocks, summary=summarize(blocks))
 
 

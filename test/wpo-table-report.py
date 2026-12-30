@@ -10,7 +10,9 @@ from pathlib import Path, PurePosixPath
 import shutil
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile, ZipInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bench"))
@@ -24,6 +26,8 @@ CLI = str(SOURCE_TREE / "build/bender")
 CC = "/original toolchain/bin/cc"
 REVISION = "50e96753a5c8cd7845d1e643de22d6fa1ef7ab31"
 REGISTRATION = b"native_init: registered 4 wrappers\n"
+TRACE_ENV = "BENDER_WPO_TABLE_HIT_CC_TRACE"
+PANEL_DIR = "k-nucleotide"
 
 
 def receipt(original, data):
@@ -48,13 +52,12 @@ def build(directory, stage, path, arm, probe=False):
         details = dict(header=source(path.with_name("input.h")))
         settings = {}
     else:
-        variant = "hit" if arm == "hit-probe" else arm
         argv = [CLI, "--aot", source(path)["path"], *runner.AOT_FLAGS, "-o", arm]
         if probe:
             argv += ["--ldflags", runner.PROBE_FLAG]
-        settings = runner.build_settings(variant)
-        hits = int(variant == "hit")
-        reuse = int(variant != "ordinary")
+        settings = runner.build_settings(arm)
+        hits = int(arm == "hit")
+        reuse = int(arm != "ordinary")
         details = dict(native=artifact(directory, f"{name}-native/native.c",
                                        b"int wrappers;\n" + runner.MARKER * hits + runner.REUSE_MARKER * reuse),
                        launcher=artifact(directory, f"{name}.c", b"int main(void) { return 0; }\n"),
@@ -62,6 +65,47 @@ def build(directory, stage, path, arm, probe=False):
     return dict(argv=argv, settings=settings, source=source(path), **details,
                 log=artifact(directory, f"{name}.build.log", b"compiled\n"),
                 binary=artifact(directory, name, f"synthetic image for {name}\n".encode()))
+
+
+def trace_bytes(*invocations):
+    return "".join("\0".join(argv) + "\0\0" for argv in invocations).encode()
+
+
+def compiler_commands(root):
+    includes = ["-I", str(root / "build"), "-I", str(root / "src/include")]
+    capability = [CC, "-E", "-P", *includes, "hit-native/native-capability-probe.c"]
+    timed = [CC, "-O3", "-fwrapv", "-fno-math-errno", "-fno-trapping-math", "-ffp-contract=off",
+             "-w", "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1", "-DBENDER_NATIVE_TELEMETRY=0",
+             '-DBENDER_AOT_SRC_HASH="1234"', '-DBENDER_AOT_PATH_TAG="5678"', *includes,
+             "hit.c", "hit-native/native.c", str(root / "build/libbender.a"),
+             "-framework", "Metal", "-framework", "Foundation", "-framework", "MetalPerformanceShaders",
+             "-framework", "MetalPerformanceShadersGraph", "-framework", "IOSurface",
+             "-lm", "-lpthread", "-o", "hit"]
+    probe = [CC, "-DBENDER_WPO_TABLE_HIT_PROBE", *timed[1:-1], "hit-probe"]
+    return capability, timed, probe
+
+
+def benchmark_builds(directory):
+    builds = {arm: build(directory, PANEL_DIR, runner.C_SOURCE if arm == "c" else runner.SOURCE, arm)
+              for arm in runner.ARMS}
+    recorder = artifact(directory, f"{PANEL_DIR}/record-cc",
+                        (f"#!/bin/sh\nset -eu\n"
+                         f"printf '%s\\0' '{CC}' \"$@\" '' >> \"${TRACE_ENV}\"\n"
+                         f"exec '{CC}' \"$@\"\n").encode())
+    capability, timed, measured_probe = compiler_commands(SOURCE_TREE)
+    hit = builds["hit"]
+    hit["settings"].update(CC=recorder["path"], **{TRACE_ENV: str(ORIGINAL / PANEL_DIR / "hit.compiler-argv")})
+    hit["compiler_trace"] = artifact(directory, f"{PANEL_DIR}/hit.compiler-argv", trace_bytes(capability, timed))
+    probe_trace = artifact(directory, f"{PANEL_DIR}/hit-probe.compiler-argv", trace_bytes(measured_probe))
+    builds["hit-probe"] = dict(
+        argv=[recorder["path"], *measured_probe[1:]],
+        settings=dict(hit["settings"], **{TRACE_ENV: probe_trace["path"]}),
+        compiler_trace=probe_trace,
+        log=artifact(directory, f"{PANEL_DIR}/hit-probe.build.log", b"recompiled\n"),
+        binary=artifact(directory, f"{PANEL_DIR}/hit-probe", b"separately instrumented image\n"),
+        **{key: hit[key] for key in ("launcher", "native", "hit_sites", "reuse_sites")},
+    )
+    return builds, recorder
 
 
 def launch(directory, name, argv, expected, *, native=False, counts=None, **extra):
@@ -99,8 +143,7 @@ def write_capture(directory, runtime_dir):
     large = directory / "k-nucleotide/input.400000.fa"
     inputs[400000] = dict(path=str(ORIGINAL / "k-nucleotide/input.400000.fa"),
                           sha256=runner.write_verified_stdin(large))
-    builds = {arm: build(directory, "k-nucleotide", runner.C_SOURCE if arm == "c" else runner.SOURCE,
-                         arm, probe=arm == "hit-probe") for arm in (*runner.ARMS, "hit-probe")}
+    builds, recorder = benchmark_builds(directory)
     expected = {n: path.read_bytes() for n, path in runner.EXPECTED.items()}
 
     def sample(phase, n, arm, counts=None, **extra):
@@ -116,7 +159,7 @@ def write_capture(directory, runtime_dir):
     panel = dict(
         inputs=inputs, expected={n: source(path) for n, path in runner.EXPECTED.items()},
         update_limits={n: sum(5 * n - width + 1 for width in runner.WIDTHS) for n in runner.SIZES},
-        builds=builds, blocks=blocks, summary=runner.summarize(blocks),
+        builds=builds, compiler_recorder=recorder, blocks=blocks, summary=runner.summarize(blocks),
         oracles={n: sample("oracle", n, "vm") for n in runner.SIZES},
         probes={n: sample("check", n, "hit-probe", [5]) for n in runner.SIZES},
         forced=sample("forced", 1000, "hit-probe", []),
@@ -276,8 +319,9 @@ class TableReportTest(unittest.TestCase):
 
     def test_probe_launcher_must_match_timed_hit(self):
         probe = self.panel["builds"]["hit-probe"]
-        probe["launcher"] = artifact(self.capture, "k-nucleotide/hit-probe.c", b"int launcher;\n")
-        self.reject("different generated C")
+        probe["launcher"] = artifact(self.capture, "k-nucleotide/hit-probe.c",
+                                     (self.capture / "k-nucleotide/hit.c").read_bytes())
+        self.reject("must use the timed hit generated C")
 
     def test_probe_binary_must_differ_from_timed_hit(self):
         probe = self.panel["builds"]["hit-probe"]
@@ -285,9 +329,73 @@ class TableReportTest(unittest.TestCase):
                                    (self.capture / "k-nucleotide/hit").read_bytes())
         self.reject("expected distinct binaries")
 
+    def set_trace(self, arm, *invocations):
+        self.panel["builds"][arm]["compiler_trace"] = artifact(
+            self.capture, f"{PANEL_DIR}/{arm}.compiler-argv", trace_bytes(*invocations))
+
     def test_probe_flag_must_be_absent_from_timed_build(self):
-        self.panel["builds"]["hit"]["argv"].extend(("--ldflags", runner.PROBE_FLAG))
-        self.reject("wrong build argv or settings")
+        capability, timed, _ = compiler_commands(SOURCE_TREE)
+        timed.insert(-2, runner.PROBE_FLAG)
+        self.set_trace("hit", capability, timed)
+        self.reject("timed hit: unexpected compiler inputs or flags")
+
+    def test_probe_must_compile_retained_timed_sources(self):
+        _, _, argv = compiler_commands(SOURCE_TREE)
+        argv[argv.index("hit.c")] = "hit-probe.c"
+        argv[argv.index("hit-native/native.c")] = "hit-probe-native/native.c"
+        self.set_trace("hit-probe", argv)
+        self.panel["builds"]["hit-probe"]["argv"][1:] = argv[1:]
+        self.reject("compiler trace must replay timed hit")
+
+    def test_probe_must_keep_timed_link_flags(self):
+        _, _, argv = compiler_commands(SOURCE_TREE)
+        argv.remove("-lpthread")
+        self.set_trace("hit-probe", argv)
+        self.panel["builds"]["hit-probe"]["argv"][1:] = argv[1:]
+        self.reject("compiler trace must replay timed hit")
+
+    def test_probe_macro_must_be_present(self):
+        _, _, argv = compiler_commands(SOURCE_TREE)
+        argv.remove(runner.PROBE_FLAG)
+        self.set_trace("hit-probe", argv)
+        self.panel["builds"]["hit-probe"]["argv"][1:] = argv[1:]
+        self.reject("compiler trace must replay timed hit")
+
+    def test_additional_compiler_invocation_is_rejected(self):
+        _, timed, argv = compiler_commands(SOURCE_TREE)
+        self.set_trace("hit-probe", argv, timed)
+        self.reject("compiler trace must replay timed hit")
+
+    def test_compiler_recorder_must_match_resolved_compiler(self):
+        self.panel["compiler_recorder"] = artifact(self.capture, "k-nucleotide/record-cc",
+                                                  b"#!/bin/sh\nexec /other/cc \"$@\"\n")
+        self.reject("unexpected compiler recorder")
+
+    def test_runner_replays_timed_command_once(self):
+        work = self.capture / PANEL_DIR
+        hit = dict(self.panel["builds"]["hit"])
+        for key, filename in (("native", "hit-native/native.c"), ("launcher", "hit.c")):
+            hit[key] = receipt(work / filename, (work / filename).read_bytes())
+        capability, timed, expected_probe = compiler_commands(runner.ROOT)
+        (work / "hit.compiler-argv").write_bytes(trace_bytes(capability, timed))
+        (work / "hit-probe").unlink()
+        (work / "hit-probe.compiler-argv").unlink()
+
+        def compile_probe(directory, argv, env, *, stdin):
+            self.assertEqual(directory, work)
+            self.assertEqual(argv, [str(work / "record-cc"), *expected_probe[1:]])
+            self.assertEqual(Path(env[TRACE_ENV]), work / "hit-probe.compiler-argv")
+            (work / "hit-probe.compiler-argv").write_bytes(trace_bytes(expected_probe))
+            (work / "hit-probe").write_bytes(b"probe binary")
+            return SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
+
+        with patch.object(runner, "run", side_effect=compile_probe) as invoke:
+            probe = runner.build_hit_probe(work, hit, {"CC": CC})
+        self.assertEqual(invoke.call_count, 1)
+        for key in ("native", "launcher"):
+            self.assertEqual(probe[key], hit[key])
+        self.assertFalse((work / "hit-probe.c").exists())
+        self.assertFalse((work / "hit-probe-native").exists())
 
     def test_missing_probe_receipt(self):
         del self.panel["probes"]["400000"]

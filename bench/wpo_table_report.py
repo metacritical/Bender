@@ -6,6 +6,7 @@ AI-authored by OpenAI GPT-6.2 Sol Fast.
 
 The default requires all eight timing blocks and exports one row per launch.
 ZIP files may contain the capture directly or under one enclosing directory.
+Benchmark captures must include the timed hit and probe compiler traces.
 Use --verify-only or --regression-only for the corresponding untimed captures.
 Run the deterministic verifier regressions with `make test-wpo-table-report`
 (Python 3; no native build, Bender, or compiler required).
@@ -17,6 +18,7 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
+import shlex
 from statistics import median
 from sys import float_info
 from zipfile import BadZipFile, ZipFile
@@ -47,6 +49,11 @@ FIXTURE_BOUNDS = {
     "weak": (0, 0), "gc": (0, 16), "callback": (0, 0),
 }
 PROBE_FLAG = "-DBENDER_WPO_TABLE_HIT_PROBE"
+TRACE_ENV = "BENDER_WPO_TABLE_HIT_CC_TRACE"
+NATIVE_FLAGS = ("-O3", "-fwrapv", "-fno-math-errno", "-fno-trapping-math", "-ffp-contract=off",
+                "-w", "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1", "-DBENDER_NATIVE_TELEMETRY=0")
+METAL = ("-framework", "Metal", "-framework", "Foundation", "-framework",
+         "MetalPerformanceShaders", "-framework", "MetalPerformanceShadersGraph")
 FORCED = {"BENDER_NATIVE_FORCE_DEOPT": "1"}
 GC_VERIFICATION = dict.fromkeys(("BENDER_HEAP_VERIFY", "BENDER_GC_VERIFY",
                                 "BENDER_GC_VERIFY_OLD_HOLDERS"), "1")
@@ -158,6 +165,41 @@ def checked_bytes(data, digest, label):
     return data
 
 
+def compiler_recorder(cc):
+    """Record the effective compiler argv without changing its flags."""
+    compiler = shlex.quote(cc)
+    return (f"#!/bin/sh\nset -eu\n"
+            f"printf '%s\\0' {compiler} \"$@\" '' >> \"${TRACE_ENV}\"\n"
+            f"exec {compiler} \"$@\"\n").encode("utf-8")
+
+
+def compiler_invocations(trace):
+    commands = trace.decode("utf-8").split("\0\0")
+    require(len(commands) > 1 and commands[-1] == "", "unfinished compiler trace")
+    return [command.split("\0") for command in commands[:-1]]
+
+
+def timed_compile(trace, root, cc):
+    """Validate the stock timed AOT link before allowing it to be replayed."""
+    include = ["-I", str(root / "build"), "-I", str(root / "src/include")]
+    commands = compiler_invocations(trace)
+    require(len(commands) == 2 and commands[0] == [
+        cc, "-E", "-P", *include, "hit-native/native-capability-probe.c",
+    ], "timed hit: expected capability check and one compiler/link invocation")
+    argv = commands[1]
+    flags = [cc, *NATIVE_FLAGS]
+    tags = argv[len(flags):len(flags) + 2]
+    require(len(tags) == 2 and all(matches(arg, rf'-D{tag}="[0-9a-f]{{1,12}}"')
+                                  for arg, tag in zip(tags, ("BENDER_AOT_SRC_HASH", "BENDER_AOT_PATH_TAG"))),
+            "timed hit: wrong AOT source or path tag")
+    inputs = [*flags, *tags, *include, "hit.c", "hit-native/native.c", str(root / "build/libbender.a")]
+    tail = ["-lm", "-lpthread", "-o", "hit"]
+    require(argv in ([*inputs, *tail], [*inputs, *METAL, *tail],
+                     [*inputs, *METAL, "-framework", "IOSurface", *tail]),
+            "timed hit: unexpected compiler inputs or flags")
+    return argv
+
+
 class Capture:
     def __init__(self, read, source_root, environment):
         self.read = read
@@ -185,11 +227,14 @@ class Capture:
         return [self.cli, "--no-jit", str(self.root / source)]
 
     def builds(self, builds, directory, source, names):
-        fields(builds, names, f"{directory}/builds")
+        benchmark = directory == "k-nucleotide"
+        fields(builds, (*names, "hit-probe") if benchmark else names, f"{directory}/builds")
         for name in names:
             build = builds[name]
             label = f"{directory}/{name}"
             extra = ("header",) if name == "c" else ("native", "launcher", "hit_sites", "reuse_sites")
+            if benchmark and name == "hit":
+                extra += ("compiler_trace",)
             fields(build, ("argv", "settings", "source", "log", "binary", *extra), label)
             self.source(build["source"], C_SOURCE if name == "c" else source)
             self.artifact(build["log"], f"{label}.build.log")
@@ -199,10 +244,9 @@ class Capture:
                 argv = [self.cc, *C_FLAGS, str(self.root / C_SOURCE), "-o", "c", "-lm"]
                 settings = {}
             else:
-                probe = directory == "regression" or name == "hit-probe"
-                hit = name in ("hit", "hit-probe")
+                hit = name == "hit"
                 argv = [self.cli, "--aot", str(self.root / source), *AOT_FLAGS, "-o", name]
-                if probe:
+                if not benchmark:
                     argv += ["--ldflags", PROBE_FLAG]
                 settings = dict(WPO, BENDER_WPO_SPEC="1", BENDER_WPO_PGO="1",
                                 BENDER_WPO_BUDGET="64", BENDER_WPO_INCREMENTAL="0")
@@ -210,16 +254,44 @@ class Capture:
                     settings["BENDER_WPO_TABLE_REUSE"] = "1"
                 if hit:
                     settings["BENDER_WPO_TABLE_HIT"] = "1"
+                    if benchmark:
+                        settings.update(CC=str(self.out / directory / "record-cc"),
+                                        **{TRACE_ENV: str(self.out / directory / "hit.compiler-argv")})
                 native = self.artifact(build["native"], f"{label}-native/native.c")
                 require(native and self.artifact(build["launcher"], f"{label}.c"), f"{label}: empty generated C")
                 sites, reuse = native.count(MARKER), native.count(REUSE_MARKER)
                 require(same_record(build["hit_sites"], sites) and bool(sites) == hit, f"{label}: table-hit markers")
                 require(same_record(build["reuse_sites"], reuse), f"{label}: table-reuse marker count")
-                if directory == "k-nucleotide" and name in ("ordinary", "reuse"):
+                if benchmark and name in ("ordinary", "reuse"):
                     require(bool(reuse) == (name == "reuse"), f"{label}: unexpected table-reuse emission")
             require(build["argv"] == argv and build["settings"] == settings, f"{label}: wrong build argv or settings")
-        require(len({b["binary"]["sha256"] for b in builds.values()}) == len(names),
+        require(len({builds[name]["binary"]["sha256"] for name in names}) == len(names),
                 f"{directory}: expected distinct binaries")
+
+    def hit_probe_build(self, panel):
+        directory = "k-nucleotide"
+        builds = panel["builds"]
+        hit, probe = builds["hit"], builds["hit-probe"]
+        members = ("launcher", "native", "hit_sites", "reuse_sites")
+        fields(probe, ("argv", "settings", "log", "binary", "compiler_trace", *members), "hit-probe build")
+        require(all(same_record(probe[key], hit[key]) for key in members),
+                "hit-probe: must use the timed hit generated C and sites")
+        recorder = f"{directory}/record-cc"
+        require(self.artifact(panel["compiler_recorder"], recorder) == compiler_recorder(self.cc),
+                "hit-probe: unexpected compiler recorder")
+        timed = timed_compile(self.artifact(hit["compiler_trace"], f"{directory}/hit.compiler-argv"),
+                              self.root, self.cc)
+        probe_trace = f"{directory}/hit-probe.compiler-argv"
+        expected = [self.cc, PROBE_FLAG, *timed[1:-1], "hit-probe"]
+        require(compiler_invocations(self.artifact(probe["compiler_trace"], probe_trace)) == [expected],
+                "hit-probe: compiler trace must replay timed hit with only the probe define and output changed")
+        require(probe["argv"] == [str(self.out / recorder), *expected[1:]]
+                and probe["settings"] == dict(hit["settings"], **{TRACE_ENV: str(self.out / probe_trace)}),
+                "hit-probe: wrong compiler argv or settings")
+        self.artifact(probe["log"], f"{directory}/hit-probe.build.log")
+        require(self.artifact(probe["binary"], f"{directory}/hit-probe"), "hit-probe: empty binary")
+        require(all(probe["binary"]["sha256"] != builds[arm]["binary"]["sha256"] for arm in ARMS),
+                "hit-probe: expected distinct binaries")
 
     def launch(self, record, label, argv, expected, *, native=False, sites=0, bounds=(0, 0), n=None,
                arm=None, timed=False):
@@ -267,8 +339,8 @@ class Capture:
                             bounds=bounds if arm == "hit" else (0, 0))
 
     def benchmark(self, panel, timed):
-        fields(panel, ("inputs", "expected", "update_limits", "builds", "oracles", "probes", "forced",
-                       "checks", "blocks", "summary"), "k-nucleotide")
+        fields(panel, ("inputs", "expected", "update_limits", "builds", "compiler_recorder", "oracles",
+                       "probes", "forced", "checks", "blocks", "summary"), "k-nucleotide")
         sizes = tuple(map(str, SIZES))
         for name in ("inputs", "expected", "update_limits", "oracles", "probes"):
             fields(panel[name], sizes, f"k-nucleotide/{name}")
@@ -287,11 +359,9 @@ class Capture:
             limits[n] = sum(5 * n - width + 1 for width in WIDTHS)
             require(same_record(panel["update_limits"][key], limits[n]), f"N={n}: wrong update limit")
 
-        builds = panel["builds"]
-        self.builds(builds, "k-nucleotide", SOURCE, (*ARMS, "hit-probe"))
-        probe, hit = builds["hit-probe"], builds["hit"]
-        require(all(probe[key]["sha256"] == hit[key]["sha256"] for key in ("native", "launcher")),
-                "k-nucleotide: probe and timed hit build use different generated C")
+        self.builds(panel["builds"], "k-nucleotide", SOURCE, ARMS)
+        self.hit_probe_build(panel)
+        probe = panel["builds"]["hit-probe"]
 
         def sample(record, phase, n, arm, *, forced=False, timed=False):
             label = f"k-nucleotide/{phase}-{arm}-{n}"
