@@ -295,8 +295,7 @@ static inline int nx_checkint(Bender x) {
   (def b @"")
   (defn out [& xs] (buffer/push-string b #@xs) (buffer/push-string b "\n"))
   (def tag (string "nx_" id))
-  # Opt-in build and runtime. A label visit can still fail a guard or run a
-  # whole strip, so it must never be reported as a retired operation.
+  # Instrument label visits separately from retired operations.
   (def sites? (= "1" (os/getenv "BENDER_WPO_SITES")))
   (defn site [k event]
     (if sites? (string "bender_native_work_event(d," k ",BENDER_WORK_" event "); ") ""))
@@ -312,19 +311,16 @@ static inline int nx_checkint(Bender x) {
   (def scalar-module (if numeric-sum? nil (if numeric-loop? nil (scalar-loop-module))))
   (def scalar-plan (if scalar-module (((scalar-module 'plan) :value) d) nil))
   (def scalar-region (if scalar-plan (if (scalar-plan :ok) scalar-plan nil) nil))
-  # Do not expand gensym-producing macros here: disabled mode must preserve
-  # symbol names even in compiler thunks created later in this process.
+  # Avoid gensym-producing macros here to preserve later thunk symbols.
   (def strip-module
     (if (= "0" (os/getenv "BENDER_NATIVE_SCALAR_STRIPS")) nil
       (if (find identity [main scalar-region numeric-sum? numeric-loop? tuple-read? tuple-dot? (pc0-module)]) nil
         (do
           (def slashes (string/find-all "/" scalar-loop-source))
-          (def dir (if (empty? slashes) "./"
-                     (string/slice scalar-loop-source 0 (+ (last slashes) 1))))
+          (def dir (if (empty? slashes) "./" (string/slice scalar-loop-source 0 (+ (last slashes) 1))))
           (require (string dir "native-scalar-strip.ben"))))))
   (def strips (if strip-module (((strip-module 'plan) :value) d (base-eligible? d)) @{}))
-  # AI-authored: general unboxed loop strip for the loops the bounded-sum
-  # strip leaves boxed. BENDER_NATIVE_LOOP_STRIP=0 never loads it.
+  # AI-authored: unbox loops left boxed by the bounded-sum strip.
   (def loop-strip-module
     (if strip-module (if (= "0" (os/getenv "BENDER_NATIVE_LOOP_STRIP")) nil
                        (loop-strip-load)) nil))
@@ -339,11 +335,8 @@ static inline int nx_checkint(Bender x) {
         (require (string (with-dyns [:current-file scalar-loop-source]
                           (module/expand-path "native-sealed-guard.ben" ":cur:/:all:")))))))
   (def sealed-guard (if guard-module (((guard-module 'proof) :value) d)))
-  # Defer partition checks to the late-loaded emitter.
-  (def split (if write-part (write-part main inline-sites loop-strips)))
-  (def entry (if split (string "bender_aot_part_exec_" id) tag))
-  (def descriptor (if split @"" b))
-  (defn describe [& xs] (buffer/push-string descriptor #@xs) (buffer/push-string descriptor "\n"))
+  (def partition (if write-part (write-part main inline-sites loop-strips)))
+  (def machine (dyn :native-machine-frame))
   (def store-gc-sensitive (record-lower/store-gc-sensitive? d))
   (def defer-pc (record-lower/defer-pc? d store-gc-sensitive))
   # Entry cost includes strips when no special region owns the loops.
@@ -351,10 +344,9 @@ static inline int nx_checkint(Bender x) {
   (def resume-sites
     (if (= "1" (os/getenv "BENDER_NATIVE_LEAF_RESUME" (os/getenv "BENDER_WPO_DIRECT" "0")))
       (call-ladder/resume-sites d cont-pcs) cont-pcs))
-  (def worth (if (and call-targets strip-module)
-               (entry-admit/worth d (merge strips loop-strips) call-targets
-                                  inline-sites resume-sites)
-               nil))
+  (def worth
+    (if (and call-targets strip-module)
+      (entry-admit/worth d (merge strips loop-strips) call-targets inline-sites resume-sites)))
   (def mask (if main (((main 'mask) :value) main-plan (length (d :bytecode))) (if s1a-on
                (region-mask (d :bytecode) (native-run-lengths-s1a (d :bytecode) receivers inline-sites resume-sites) worth)
                (region-mask (d :bytecode) nil worth))))
@@ -362,8 +354,19 @@ static inline int nx_checkint(Bender x) {
   (def index-tail-pcs (index-tail/sites (d :bytecode) receivers))
   (def has-eq (if eq-identity-on (has-eq-op? (d :bytecode)) false))
   (def s3-used (if has-eq true (not (empty? field-pcs))))
-  # nil, :signed or :unsigned. The boxed main region lowers its own shifts.
+  # The boxed main region lowers its own shifts.
   (def shift-use (if main nil (shift-lower/census shifts (d :bytecode))))
+  # Keep lazy strip loads ahead of capture planning. AI-authored by OpenAI GPT-6.2 Sol Fast.
+  (def strip-c (if (if partition machine) (if (not (empty? loop-strips)) @"")))
+  (defn emit-strips [write]
+    (if (not (empty? loop-strips)) (((loop-strip-module 'emit-functions) :value) write loop-strips tag defer-pc)))
+  (if strip-c (emit-strips (fn [& xs] (buffer/push-string strip-c #@xs "\n"))))
+  # Only an emitted capture adapter needs its static descriptor in this unit.
+  (def captured-frame (if (if partition machine) (machine site :captures-only)))
+  (def split (if (get captured-frame :capture-guards) nil partition))
+  (def entry (if split (string "bender_aot_part_exec_" id) tag))
+  (def descriptor (if split @"" b))
+  (defn describe [& xs] (buffer/push-string descriptor #@xs "\n"))
   (if shift-use (out shift-lower/helpers))
   (def table-hit (call-ladder/table-declarations out store-gc-sensitive split))
   (if (exact-divide/uses? (d :bytecode) arithmetic) (out exact-divide/prelude))
@@ -378,8 +381,7 @@ static inline int nx_checkint(Bender x) {
   # AI-authored (Phase 3h): inline poll, store and frame-PC fast paths.
   (out "#include <bender-native-inline.h>")
   (if (not (empty? index-tail-pcs)) (out index-tail/prelude))
-  # AI-authored (G1 Step 5): fail closed on code generated for another
-  # native alloc ABI (the literal is the generator's, not the macro).
+  # AI-authored (G1 Step 5): compare the installed alloc ABI to the baked-in version.
   (out "#include <bender-native-alloc.h>\n#if BENDER_NATIVE_ALLOC_ABI != 2u\n#error \"regenerate: native alloc ABI changed\"\n#endif")
   (out "#ifdef __FAST_MATH__\n#error Native executors require strict floating-point semantics\n#endif\n#if defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__\n#error Native executors require NaN/inf semantics (no -ffinite-math-only)\n#endif\n#pragma STDC FP_CONTRACT OFF")
   (out "#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC push_options\n#pragma GCC optimize (\"fp-contract=off\")\n#endif")
@@ -395,18 +397,16 @@ static inline int nx_checkint(Bender x) {
     (if (primitive-constant? x)
       (describe "{" (case (type x) :number "BENDER_NUMBER" :boolean "BENDER_BOOLEAN" "BENDER_NIL")
            "," (if (number? x) (string/format "%#.17g" x) (if x "1" "0")) "},")
-      # Opaque runtime load: the live pool value is read by ldc at execution
-      # time; the descriptor assumes nothing about its identity or contents.
+      # Opaque values are loaded from the live pool at execution time.
       (describe "{((BenderType)BENDER_NATIVE_OPAQUE),0},")))
   (describe "{BENDER_NIL,0}};")
-  (when (not (empty? mask))
-    (describe "static const uint64_t " tag "_mask[] = {"
-         (string/join mask ",") "};"))
+  (when (not (empty? mask)) (describe "static const uint64_t " tag "_mask[] = {" (string/join mask ",") "};"))
   (if main (((main 'capture-decl) :value) out tag main-plan (length (d :bytecode))))
-  (if (empty? loop-strips) nil (((loop-strip-module 'emit-functions) :value) out loop-strips tag defer-pc))
-  (def machine-frame (if (dyn :native-machine-frame)
-                       (if (find identity [main split (pc0-module) (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION"))])
-                         nil ((dyn :native-machine-frame) out site))))
+  (if strip-c (buffer/push-string b strip-c) (emit-strips out))
+  (def frame (if partition (if split nil captured-frame)
+                (if machine (if (find identity [main (pc0-module) (= "1" (os/getenv "BENDER_NATIVE_TVEC_REGION"))])
+                              nil (machine site)))))
+  (def machine-frame (if frame (do (out (frame :helper)) (frame :hook))))
   (def machine-spans (if (dyn :native-machine-regions)
                        (if (find identity [main split machine-frame numeric-sum? numeric-loop?
                                            tuple-read? tuple-dot? scalar-region sealed-guard

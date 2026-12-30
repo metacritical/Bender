@@ -144,6 +144,38 @@ def check(base):
         linked_probe("wpo-machine-captures.c", "probe-captures-arm64", "-DTEST_ARM64=1",
                      f"-DCODE=nx_{ident}_code", f"-DBODY=nx_machine_{ident}")
 
+    partition_source = base / "capture-partition.ben"
+    partition_source.write_text("""
+(def runtime-bound (scan-number "7"))
+(defn capture-refused [x]
+  (var i 0)
+  (var total x)
+  (while (< i runtime-bound)
+    (set total (+ total i))
+    (++ i))
+  total)
+(assert (= 24 (capture-refused 3)))
+""" + source.read_text())
+    _, code, log = build("--production", "--no-pgo", source=partition_source,
+                         BENDER_AOT_PARTITIONS="2", BENDER_WPO_AOT_RECOVERY="1",
+                         BENDER_WPO_MACHINE_CAPTURES="1", BENDER_WPO_NOTES="1")
+    accepted = re.findall(r"^wpo-machine-frame (\d+) mandel-iter ", log, re.M)
+    rejected = re.findall(r"^wpo-machine-refused (\d+) capture-refused ", log, re.M)
+    assert len(accepted) == len(rejected) == 1, log
+    accepted_id, rejected_id = accepted[0], rejected[0]
+    rejected_entry = f"bender_aot_part_exec_{rejected_id}".encode()
+    part = (generated / "native-part-1.c").read_bytes()
+    assert f"static int nx_machine_{accepted_id}(".encode() in code
+    assert b"/* WPO machine capture guard */" in code
+    assert f"static BenderNativeStep nx_{accepted_id}(".encode() in code
+    assert f"bender_aot_part_exec_{accepted_id}(".encode() not in part
+    descriptor = f"static const BenderNativeCode nx_{rejected_id}_code = {{".encode()
+    assert descriptor + rejected_entry + b"," in code
+    assert b"BenderNativeStep " + rejected_entry + b"(" in part
+    assert f"nx_machine_{rejected_id}(".encode() not in code + part
+    assert run(exe, "17", BENDER_NO_PROFILE="1").stdout == run(
+        COMPILER, "--no-jit", partition_source, "17", BENDER_NO_PROFILE="1").stdout
+
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
