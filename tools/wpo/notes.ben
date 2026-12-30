@@ -168,6 +168,7 @@
     ""))
 
 (def- storage-file (string (module/expand-path "slot-storage.ben" ":cur:/:all:")))
+(def- i32-file (string (module/expand-path "slot-storage-i32.ben" ":cur:/:all:")))
 
 (defn- backward? [ins]
   (cond
@@ -191,6 +192,11 @@
                        " kind=length-loop-storage proof=conditional-slot-ssa"
                        " eligible guards=" (string/format "%q" (write-plan :guards))
                        " write-argument=" (inc (write-plan :write-arg))
+                       (if (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_I32"))
+                         (if ((module/value (require i32-file) 'plan-write) d)
+                           " storage=i32 requires exact signed inputs, no negative zero and checked add/sub"
+                           " storage=binary64 (i32 proof unavailable)")
+                         "")
                        "; requires a compatible caller, disjoint backing and in-bounds numeric writes.")))))
   (string "wpo-note " (definition-text id info)
           (if pc (string " pc=" pc (location-text d pc) " op=" (verdict :op)) "")

@@ -98,7 +98,7 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
                             (do (set length-prelude (body :prelude))
                                 (assoc common :length-call (body :boxed) :guards (mixed :guards)
                                        :arithmetic (mixed :arithmetic) :cfg (mixed :cfg) :loop (mixed :loop)
-                                       :write-arg (mixed :write-arg)))
+                                       :write-arg (mixed :write-arg) :integer (mixed :integer)))
                             (assoc common :result-kind ((first (body :rows)) :result-kind))))
               (put used rep true)
               (put owners id per)))))))

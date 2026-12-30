@@ -18,11 +18,13 @@ ROOT = Path(__file__).resolve().parents[1]
 SITES = {
     "prefix-caller": ("WRITE_CALLER", "/* WPO mixed SSA length write */"),
     "write-prefix": ("WRITE_LEAF", None),
+    "bump-caller": ("I32_CALLER", "/* WPO checked i32 array write */"),
+    "bump-elements": ("I32_LEAF", None),
     "copy-call": ("TRANSFER", "/* WPO array transfer */"),
 }
 EXPECTED = {
-    "default": {"write": (0, 0, 1), "transfer": (0, 0, 3)},
-    "full-barrier": {"write": (2, 2, 0), "transfer": (3, 3, 0)},
+    "default": {"write": (0, 0, 1), "i32": (0, 0, 1), "transfer": (0, 0, 3)},
+    "full-barrier": {"write": (2, 2, 0), "i32": (2, 2, 0), "transfer": (3, 3, 0)},
 }
 
 
@@ -70,6 +72,7 @@ def qualify(work):
         BENDER_WPO_UNBOXED="1", BENDER_WPO_UNBOXED_LENGTH="1",
         BENDER_WPO_UNBOXED_LENGTH_CFG="1", BENDER_WPO_UNBOXED_LENGTH_LOOP="1",
         BENDER_WPO_UNBOXED_LENGTH_WRITE="1", BENDER_WPO_ARRAY_TRANSFER="1",
+        BENDER_WPO_UNBOXED_LENGTH_I32="1",
     )
 
     def run(*argv):
@@ -80,14 +83,14 @@ def qualify(work):
                                f"{result.stdout[-4000:]}{result.stderr[-6000:]}")
         return result.stdout
 
-    # Both cases use the tracked fixtures and the same generated translation
+    # All cases use the tracked fixtures and the same generated translation
     # unit in both links. Only the alternate runtime is compiled with the
     # full-barrier define.
     fixtures = ROOT / "test/fixtures"
     source = "\n".join((fixtures / name).read_text() for name in
                        ("wpo-length-write.ben", "wpo-array-transfer.ben"))
     fixture = work / "fixture.ben"
-    fixture.write_text(f"(do\n{source}\n[prefix-caller write-prefix copy-call])\n")
+    fixture.write_text(f"(do\n{source}\n[prefix-caller write-prefix copy-call bump-caller bump-elements])\n")
     run(build / "bender", "--aot", fixture, "--native", "--no-auto-pgo", "--no-jit",
         "-c", "-o", work / "fixture")
     generated = work / "fixture-native"

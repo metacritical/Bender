@@ -295,6 +295,35 @@ The application comparison uses the unchanged Fannkuch program. The
 two WPO arms differ only in the write switch. A separate instrumented
 build reports committed calls as `wpo-unboxed write=N`.
 
+With all five switches enabled, `BENDER_WPO_UNBOXED_LENGTH_I32=1`
+selects an AI-authored signed 32-bit variant for additive write loops.
+The compiler checks SSA operands, copies and phis before assigning
+integer storage. Multiplication and division retain the binary64 helper.
+`kind=length-loop-storage` reports conditional eligibility as `storage=i32`
+or a fallback to `storage=binary64`. The new switch defaults off.
+
+The helper checks numeric arguments and array reads using the bits of
+each binary64 value. It refuses negative zero, nonintegers and values
+outside the signed range. Addition and subtraction check overflow.
+Under the required round-to-nearest mode, exact cancellation produces
+positive zero. The helper records only changed elements in private
+integer storage. Reads of those indices through any alias of the
+destination see the pending writes. The final poll reservation precedes
+publication. A refusal leaves the VM arguments and original call PC intact.
+
+On Apple Silicon with Apple Clang and Python 3, after `make clean` and
+`make NATIVE_EXECUTORS=1 all`, run:
+
+```sh
+make NATIVE_EXECUTORS=1 bench-wpo-array-write ARGS="--i32 --out ../i32-run"
+python3 -B bench/wpo_array_write.py --i32 --verify ../i32-run --csv ../i32.csv
+```
+
+This compares ordinary WPO, binary64 writes, signed writes and C.
+For the signed Fannkuch arm the separate probe must report matching
+positive `wpo-unboxed i32=N` and `wpo-unboxed write=N` counts.
+`test-wpo-length-write` exercises both variants and original-PC replay.
+
 `BENDER_WPO_UNBOXED_LENGTH=1` extends `BENDER_WPO_UNBOXED` to selected
 calls that pass ordinary arrays and numbers to a straight-line function.
 The AI-authored pass derives input guards from the original `LEN` reads.

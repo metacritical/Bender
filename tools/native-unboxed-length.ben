@@ -156,6 +156,7 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
   (when cyclic (out "  /* WPO mixed SSA length loop */"))
   (when writable
     (out "  /* WPO mixed SSA length write */")
+    (when (site :integer) (out "  /* WPO checked i32 array write */"))
     (out "#if defined(NX_LS_WRITE) && defined(NX_POLL_CACHED_)"))
   (out "#if defined(NXUC_BINARY) && defined(BENDER_NANBOX_64)")
   (out "  if (nxargc_ == " (string (length guards))
@@ -179,6 +180,7 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
   (out "        f->stacktop = f->stackstart;")
   (out "        NX_RETIRE(" (string pc) "); NX_WPO_LENGTH_HIT();")
   (when writable (out "        NX_WPO_WRITE_HIT();"))
+  (when (site :integer) (out "        NX_WPO_I32_HIT();"))
   (out "        goto L" (string (inc pc)) ";")
   (out "      }")
   (when save-fp

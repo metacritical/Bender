@@ -7,6 +7,8 @@
 (def options ["BENDER_WPO_UNBOXED_LENGTH" "BENDER_WPO_UNBOXED_LENGTH_CFG"
               "BENDER_WPO_UNBOXED_LENGTH_LOOP" "BENDER_WPO_UNBOXED_LENGTH_WRITE"])
 (def saved-options (map os/getenv options))
+(def signed-option "BENDER_WPO_UNBOXED_LENGTH_I32")
+(def prior-signed (os/getenv signed-option))
 (def caller (disasm (asm '{:arity 3 :bytecode [(push2 1 2) (call 3 0) (ret 3)]})))
 (defn emit-site [d]
   (def code @"")
@@ -29,7 +31,9 @@
     (assert at text)
     (set start (+ at (length text)))))
 
-(defer (eachp [i k] options (os/setenv k (saved-options i)))
+(defer (do (os/setenv signed-option prior-signed)
+           (eachp [i k] options (os/setenv k (saved-options i))))
+  (os/setenv signed-option nil)
   (each k options (os/setenv k "1"))
   (each k options
     (each v [nil "0" "true"]
@@ -53,6 +57,32 @@
   (def before (emit-site read-only))
   (assert (string/find "/* WPO mixed SSA length loop */" before))
   (assert (nil? (string/find "nx_ls_publish" before)))
+  (each v ["0" "true"]
+    (os/setenv signed-option v)
+    (assert (= code (emit-site move-array))))
+  (os/setenv signed-option "1")
+  (def signed (emit-site move-array))
+  (assert (nil? (string/find "#endif#ifndef" signed)))
+  (assert (nil? (string/find "ls_1 = &shadow;" signed)))
+  (ordered signed ["int32_t cells[128];" "if (!nx_i32_read(" "if (!nx_i32_put("
+                   "if (__builtin_add_overflow(" "if (!nx_i32_read("
+                   "bender_native_poll_room_cached(cache, ticks)" "nx_i32_publish(original->data,"
+                   "/* WPO checked i32 array write */" "bender_native_array_elision_ok()"
+                   "NX_RETIRE(1)" "NX_WPO_WRITE_HIT();" "NX_WPO_I32_HIT();" "NX_BOUNDARY(1)"])
+  (def scaled (disasm (fn [a x] (for i 0 (length a) (put a i (* x i))) (length a))))
+  (def fallback (emit-site scaled))
+  (assert (string/find "NXUC_MUL(" fallback))
+  (assert (nil? (string/find "nx_i32_put" fallback)))
+  (def diagnostics @[])
+  (notes/report [{:name "move-array" :d move-array} {:name "scaled" :d scaled}]
+                |(array/push diagnostics $))
+  (each text ["storage=i32" "storage=binary64"]
+    (assert (some |(string/find text $) diagnostics)))
+  (assert (= before (emit-site read-only)))
+  (each k options
+    (os/setenv k "0")
+    (assert (empty? (emit-site move-array)))
+    (os/setenv k "1"))
   (os/setenv (last options) "0")
   (assert (= before (emit-site read-only))))
 (end-suite)

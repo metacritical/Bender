@@ -46,14 +46,17 @@ static void __attribute__((destructor)) nx_wpo_write_report(void) {
 #endif
 ```)
 
-(defn begin [out guards index]
+(defn entry [out guards index]
   (out "  const BenderArray *original = ls_" (string index) ";")
   (out "  if ((uint32_t)original->count > 128u || (original->count && !original->data)) return 0;")
   (eachp [i kind] guards
     (when (and (= kind :array) (not= i index))
       (out "  if (!nx_ls_disjoint(original, ls_" (string i) ")) return 0;")))
   (out "  int32_t latches = 0;")
-  (out "  uint64_t dirty[2] = {0, 0};")
+  (out "  uint64_t dirty[2] = {0, 0};"))
+
+(defn begin [out guards index]
+  (entry out guards index)
   (out "  Bender cells[128];")
   (out "  BenderArray shadow = {0};")
   (out "  shadow.count = original->count; shadow.data = cells;")

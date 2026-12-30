@@ -259,7 +259,13 @@ EOF
           (assert (= 0 (plan :write-arg)))
           (def code @"")
           ((body :emit) (fn [& xs] (buffer/push-string code #@xs "\n")) "helper" plan)
-          (assert (string/find "nx_ls_publish(original->data," code))'
+          (assert (string/find "nx_ls_publish(original->data," code))
+          (os/setenv "BENDER_WPO_UNBOXED_LENGTH_I32" "1")
+          (def signed (leaf/candidate (body :d)))
+          (assert (get-in signed [:length-plan :integer]))
+          ((signed :emit) (fn [& xs] (buffer/push-string code #@xs "\n"))
+                          "signed_helper" (signed :length-plan))
+          (assert (string/find "nx_i32_publish(original->data," code))'
         BENDER_WPO_TEXT_LENGTH=1 "$prefix/bin/bender" --no-jit -e '
           (import ./tools/wpo/early-plan :as plan :exit true)
           (def artifact (plan/build "(fn [x] (+ x (length :abc)))" [] []))

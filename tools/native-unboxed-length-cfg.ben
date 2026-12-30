@@ -3,8 +3,9 @@
 # guarantees fresh destinations on every incoming phi edge.
 (import ./wpo/slot-storage :as storage)
 (def- write-file (string (module/expand-path "native-unboxed-length-write.ben" ":cur:/:all:")))
+(def- integer-file (string (module/expand-path "native-unboxed-length-i32.ben" ":cur:/:all:")))
 
-(def- ctypes {:number "double " :array "const BenderArray *" :truth "int "})
+(def- ctypes {:number "double " :i32 "int32_t " :array "const BenderArray *" :truth "int "})
 (defn- name-of [id] (string "ls_" id))
 
 (defn- index [plan]
@@ -85,11 +86,14 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
   (def guards (plan :guards))
   (def cyclic (plan :loop))
   (def writable (plan :write-arg))
-  (def writes (when writable (require write-file)))
+  (def integer (plan :integer))
+  (def writes (when writable (require (if integer integer-file write-file))))
+  (def integer-op (when integer (module/value writes 'operation)))
   (def finite (if cyclic "nx_ls_normal_or_zero" "nx_wpo_chain_finite"))
   (def params
     (map (fn [i kind]
-           (string (ctypes (if (= :any kind) :truth kind)) (name-of i)))
+           (string (ctypes (if (= :any kind) :truth kind))
+                   (if (= :i32 (kinds i)) (string "arg_" i) (name-of i))))
          (range (length guards)) guards))
   (when cyclic (out loop-support))
   (when writable (out (module/value writes 'support)))
@@ -98,9 +102,10 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
        (if cyclic ", int32_t *polls" "") ", double *result) {")
   (when cyclic (out "  int32_t ticks = 1;"))
   (when writable ((module/value writes 'begin) out guards writable))
-  (eachp [i kind] guards
-    (when (= :number kind)
-      (out "  if (!" finite "(" (name-of i) ")) return 0;")))
+  (unless integer
+    (eachp [i kind] guards
+      (when (= :number kind)
+        (out "  if (!" finite "(" (name-of i) ")) return 0;"))))
   (eachp [id kind] kinds
     (when (and (>= id (length guards)) (not= kind :dead))
       (out "  " (ctypes kind) (name-of id) ";")))
@@ -134,8 +139,10 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
           (= 'jmp op) nil
           (or (= 'movn op) (= 'movf op))
           (unless (= :dead (kinds dest)) (out "  " dst " = " lhs ";"))
+          (= 'ldi op) (unless (= :dead (kinds dest))
+                        (out "  " dst " = " (string (args 1)) (if integer ";" ".0;")))
+          integer (integer-op out op args inputs dst lhs writable (conditions op) (math-ops op))
           (= 'len op) (out "  " dst " = (double)" lhs "->count;")
-          (= 'ldi op) (unless (= :dead (kinds dest)) (out "  " dst " = " (string (args 1)) ".0;"))
           (and cyclic (or (= 'in op) (= 'get op)))
           (out "  if (!nx_ls_read(" lhs ", " (name-of ((inputs 1) :value)) ", &" dst ")) return 0;")
           (if writable (if (= 'call1 op) true (= 'calli op)))
@@ -163,6 +170,12 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
   (when writable (out "#endif"))
   (when cyclic (out "#endif")))
 
+(defn- write-plan [d]
+  (when (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_I32"))
+    (def selected ((module/value (require integer-file) 'plan) d))
+    (when selected (break selected)))
+  (storage/plan-write d))
+
 (defn candidate [d math-ops]
   (def selected
     (or (storage/plan d)
@@ -170,7 +183,7 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
           (def pure (storage/plan-loop d))
           (when-let [loop-plan (if pure pure
                                 (when (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_WRITE"))
-                                  (storage/plan-write d)))]
+                                  (write-plan d)))]
             (assoc loop-plan :loop true)))))
   (when selected
     [(assoc selected :cfg true) (fn [out name plan] (emit out name plan math-ops))]))
