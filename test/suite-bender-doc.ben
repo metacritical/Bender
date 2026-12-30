@@ -337,6 +337,9 @@
        ["wpo-i32-forward-30c672d8a.csv" "bench/results/wpo-i32-forward-30c672d8a.csv"]
        ["wpo-writer-controls-30c672d8a.csv" "bench/results/wpo-writer-controls-30c672d8a.csv"]
        ["wpo-table-hit-ca84c0633.csv" "bench/results/wpo-table-hit-ca84c0633.csv"]
+       ["wpo-table-hit-fad5b6233.csv" "bench/results/wpo-table-hit-fad5b6233.csv"]
+       ["wpo-machine-captures-75b671174.csv" "bench/results/wpo-machine-captures-75b671174.csv"]
+       ["wpo-machine-captures-fad5b6233.csv" "bench/results/wpo-machine-captures-fad5b6233.csv"]
        ["wpo-loop-numbers-05d795ddf.csv" "bench/results/wpo-loop-numbers-05d795ddf.csv"]
        ["wpo-loop-strips-2a0beccff.csv" "bench/results/wpo-loop-strips-2a0beccff.csv"]
        ["wpo-loop-length-ebf80055b.csv" "bench/results/wpo-loop-length-ebf80055b.csv"]
@@ -440,6 +443,9 @@
               "href=\"wpo-i32-forward-30c672d8a.csv\"" "408.040" "409.787"
               "href=\"wpo-writer-controls-30c672d8a.csv\"" "33.054" "35.616"
               "href=\"wpo-table-hit-ca84c0633.csv\"" "1,248.634" "13,717,516"
+              "href=\"wpo-table-hit-fad5b6233.csv\"" "1,250.070"
+              "href=\"wpo-machine-captures-75b671174.csv\"" "698.813"
+              "href=\"wpo-machine-captures-fad5b6233.csv\"" "710.174"
               "id=\"read-only-array-length-loops\"" "href=\"wpo-loop-length-ebf80055b.csv\"" "9.8025"
               "href=\"wpo-array-reuse-51eb08990.csv\"" "id=\"reusing-ordinary-array-reads\"" "760.716"
               "href=\"wpo-range-decode-6649c8d50.csv\"" "686.547" "591.896"

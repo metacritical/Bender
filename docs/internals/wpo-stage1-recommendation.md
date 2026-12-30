@@ -113,7 +113,25 @@ beside `Development/Projects` contains the table panel, compiler traces
 and linked ARM64 excerpts. Its SHA-256 is
 `49917bc915a262dfe8cf89c4850747331abbde59d52438893a21af5ba0d37d31`.
 The verifier regenerated the published CSV byte for byte from the ZIP.
-Keep guarded updates opt-in pending replication and unrelated programs.
+At `fad5b6233`, guarded updates repeated the large-input win, taking
+1,250.070 ms versus 1,831.272 ms with WPO. Keep the switch opt-in until
+unrelated programs establish broader coverage and cost.
+
+Keep the current inline helper ahead of [captured machine frames](../benchmarks.md#captured-machine-frames).
+Across two panels, portable capture lost 20/20 comparisons at size 1,600
+against the matched boxed control. The physical ARM64 frame lost 20/20
+against portable capture. Investigate spill traffic, Boolean materialization
+and arithmetic checks separately. Each frame variant executed once per
+pixel with the inline helper disabled.
+
+Additional AI-generated ZIPs in the same `Benchmark-results/` directory
+regenerated the three linked CSVs with the offline verifiers:
+
+| Archive | SHA-256 |
+|---|---|
+| `bender-table-hit-fad5b6233.zip` | `e93d338feec14954e638284bf072c41428e9318f28db6a7561b1fa2c11f608fc` |
+| `bender-machine-captures-75b671174.zip` | `bf73430487aff89dc5cabd1601cc7102e9ec1b28ba47b163b163343100f2d812` |
+| `bender-machine-captures-fad5b6233.zip` | `8c34778d3fa11fac685f32dba8f2df3041cbc4d99e60564fca1067c98549fe31` |
 
 ## Engineering priorities and decision rules
 

@@ -146,6 +146,22 @@ The archive retains three failing suites. Unused self declarations
 shifted pair-count binding IDs, and two suites still expected fully
 supplied optional calls to refuse capture. This revision is diagnostic.
 
+At `fad5b6233` the AI-run census verified **73/88 bodies** with 5,783
+rows and no verifier refusals. The 15 compiler refusals comprised four
+calls, five lexical bindings, two mutable owners, two constructors and
+two special forms.
+All 617 interfaces remained boxed (555 generic, 62 known lexical).
+102 of 326 arithmetic sites had numeric proofs. Ordinary selection chose
+zero raw arithmetic sites; the experimental cut chose 56. The independent
+array planner accepted `count-flips` and JSON `skip-ws`. The latter
+requires an array guard; real JSON input need not pass it.
+
+Add `--machine-captures` to the optional panel above to reproduce
+46 local spans, 45 guarded loop spans and one emitted `mandel-iter`
+frame (11 recovery slots). The ordinary panel emitted zero frames.
+[Separate execution probes and timings](../benchmarks.md#captured-machine-frames)
+show why this does not justify a default change.
+
 ### Shared private calling convention
 
 The AI-authored `early-private-abi/project` pass takes one fresh storage
