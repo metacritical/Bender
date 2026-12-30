@@ -1,0 +1,73 @@
+# Exercises transactional array writes with an independent loop bound.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+
+(defn shared-array-update [a n delta]
+  (var i 0)
+  (var result 0)
+  (while (< i n)
+    # The third write reads the first write, even when it has to grow a.
+    (set result (- (if (< i 2) (a i) (a 0)) delta))
+    (put a i result)
+    (++ i))
+  result)
+
+(defn shared-array-caller [a n delta]
+  (def result (shared-array-update a n delta))
+  result)
+
+(def selected (get (dyn :args) 1))
+# Warm the original call frame without satisfying the ordinary-array guard.
+(when selected (assert (= 0 (shared-array-caller [] 0 0))))
+
+(case selected
+  "commit"
+  (do
+    (def a @[7 -1 40 :untouched])
+    (def result (shared-array-caller a 3 1))
+    (assert (= 5 result))
+    (assert (deep= a @[6 -2 5 :untouched]))
+    (printf "%q %q" a result))
+
+  "growth"
+  (do
+    (def a @[7 -1])
+    (def result (shared-array-caller a 3 1))
+    (assert (= 5 result))
+    (assert (deep= a @[6 -2 5]))
+    (printf "%q %q" a result))
+
+  "nonnumeric"
+  (do
+    (def a @[7 :bad :untouched])
+    (def f (fiber/new (fn [] (shared-array-caller a 3 1)) :e))
+    (def value (resume f))
+    (assert (= :error (fiber/status f)))
+    (assert (deep= a @[6 :bad :untouched]))
+    (printf "%q %q %q" a value (map |[($ :name) ($ :pc)] (debug/stack f))))
+
+  "i32-overflow"
+  (do
+    (def a @[7 -2147483648 :untouched])
+    (def result (shared-array-caller a 2 1))
+    (assert (= -2147483649 result))
+    (assert (deep= a @[6 -2147483649 :untouched]))
+    (printf "%q %q" a result))
+
+  "f64-overflow"
+  (do
+    (def a @[7 1e308 :untouched])
+    (def result (shared-array-caller a 2 -1e308))
+    (assert (= math/inf result))
+    (assert (deep= a @[1e308 math/inf :untouched]))
+    (printf "%q %q" a result))
+
+  "negative-zero"
+  (do
+    (def a @[7 -0.0 :untouched])
+    (def result (shared-array-caller a 2 0))
+    (assert (= 7 (a 0)))
+    (assert (= :untouched (a 2)))
+    (assert (= (- math/inf) (/ 1 (a 1)) (/ 1 result)))
+    (printf "%q %a %a" a (a 1) result))
+
+  (when selected (error (string "unknown case: " selected))))
