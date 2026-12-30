@@ -154,6 +154,9 @@ also reached N-body. Updating six arrays through a guarded helper took
 4,058.99 ms versus 811.36 ms for ordinary WPO. Extending the signed
 Fannkuch helper into its caller took 641.93 ms versus 627.94 ms with
 the helper alone. Both extensions stay off by default.
+In a follow-up, dense binary64 storage cut the six-array helper's
+N-body time from 4,038.79 to 1,730.23 ms. Ordinary WPO still won all
+eight comparisons at five million steps, with a median of 770.30 ms.
 
 On a smaller input (Fannkuch 9), the opt-in ARM64
 [array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)

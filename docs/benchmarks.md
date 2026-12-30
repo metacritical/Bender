@@ -1279,6 +1279,37 @@ averages ranged from 4.32 to 4.77. All switches remain experimental.
 [Fannkuch samples](../bench/results/wpo-result-i32-b69b266cf.csv) ·
 [Compiler checks](internals/wpo-stage1-coverage.md)
 
+**Dense elements and binary64 caller results, `07cc90499`.** These
+AI-run macOS ARM64 comparisons use separate WPO and C controls for
+each application. Times are whole-process medians in milliseconds
+across eight rotating blocks. The final column compares the last
+Bender variant with the preceding helper in the same block.
+
+| Input | WPO | Helper | Helper + change | C | Paired wins |
+|---|---:|---:|---:|---:|---:|
+| N-body 1,000 | 9.638 | 10.472 | 10.176 | 3.795 | 4/8 |
+| N-body 5,000,000 | 770.300 | 4,038.788 | 1,730.233 | 250.249 | 8/8 |
+| Fannkuch 7 | 11.167 | 11.099 | 11.021 | 4.817 | 3/8 |
+| Fannkuch 10 | 645.830 | 779.491 | 738.576 | 173.407 | 7/8 |
+
+N-body adds dense storage to the math and multiple-writer helper.
+At five million steps it saved 57.2% of helper time, yet took 2.25
+times as long as WPO. Separate probes confirmed 1,000 and 4,999,999
+dense `advance` commits. The linked ARM64 helper grew from 1,029 to
+1,040 instructions while direct calls fell from 65 to 25. Validation,
+copying and publication still occur at each call. One-minute load
+averages ranged from 5.66 to 7.40.
+
+Fannkuch adds a caller region to the binary64 helper. The helper
+stayed at 371 instructions; the caller grew from 3,583 to 3,673.
+Probes recorded 5,040 and 3,628,791 region entries with zero recoveries.
+Load averages ranged from 7.58 to 8.24. The size-7 medians retain
+first-block launches of 385–553 ms. The experimental variants lost
+all eight comparisons with WPO on each large input.
+
+[Dense N-body samples](../bench/results/wpo-array-dense-07cc90499.csv) ·
+[Binary64 Fannkuch samples](../bench/results/wpo-result-f64-07cc90499.csv)
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**
