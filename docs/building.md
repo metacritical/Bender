@@ -63,6 +63,20 @@ compilation fails to find a C compiler or SDK, check `xcode-select -p`.
 For prebuilt macOS archives and authoring your own tap, see [Bender releases
 and packaging](releasing.md).
 
+## Arguments to a standalone program
+
+A compiled executable passes just the user arguments to a top-level
+`main`. For example, with `(defn main [name] (print name))` in `greet.ben`,
+`bender build greet.ben -o greet` followed by `./greet Ada` prints `Ada`.
+Calling `./greet` or `./greet Ada Lin` reports an arity mismatch on standard
+error and exits with status 1. This applies to development, release and
+production images. The source CLI includes the script path as the first
+argument to `main`. For a script that accepts both forms, see the
+[variadic replay example](../test/fixtures/spec-permutation-replay.ben).
+
+Run `make NATIVE_EXECUTORS=1 test-build-profiles` from the repository root
+with Python 3 and a native C toolchain to check all three profiles.
+
 ## GNU make
 
 On macOS or a Unix-like system with a C toolchain and GNU make:

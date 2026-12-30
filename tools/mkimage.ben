@@ -1214,35 +1214,31 @@
           }
           bender_gcunroot(bender_wrap_fiber(fiber));
       }
-      /* run-main parity: the interpreter's run-context calls
-      ** (main #@subargs) after the script chunk completes (boot.ben
-      ** run-main). AOT binaries skipped that step entirely — scripts
-      ** that only define main ran as silent empty binaries. Mirror
-      ** it: look up main in the script env and run it with argv[1..]
-      ** (everything after the program name), same fiber-driving and
-      ** ev-loop rules as the chunk. */
+      /* Run main after the chunks, with user arguments only. bender_fiber
+      ** returns NULL if no arity accepts them, including multi-arity main.
+      ** AI-authored by OpenAI GPT-6.3 Astra. */
       if (chunks_ok) {
-          /* mkimage appends (setdyn :aot-main main) when the script
-          ** defines a top-level main — main is a mere local of its
-          ** chunk, unreachable from C by name. setdyn lands in the
-          ** chunk env (the current fiber env), so read it there and
-          ** run it, exactly what run-main would have used. */
+          /* mkimage exports the chunk-local main via (setdyn :aot-main main). */
           Bender mainv = bender_table_get(chunk_env, bender_ckeywordv("aot-main"));
-          BenderTable *script_env = chunk_env;
           if (bender_checktype(mainv, BENDER_FUNCTION)) {
               BenderArray *ma = bender_array(argc > 1 ? argc - 1 : 0);
               for (int ai = 1; ai < argc; ai++)
                   bender_array_push(ma, bender_cstringv(argv[ai]));
               BenderFiber *mfb = bender_fiber(bender_unwrap_function(mainv),
                                             64, ma->count, ma->data);
-              mfb->env = script_env;
-              bender_gcroot(bender_wrap_fiber(mfb));
-              int mstatus = bender_loop_fiber(mfb);
-              if (mstatus != BENDER_SIGNAL_OK && mstatus != BENDER_SIGNAL_EVENT) {
-                  bender_stacktrace_ext(mfb, mfb->last_value, "");
+              if (!mfb) {
+                  fprintf(stderr, "aot: arity mismatch in main, got %d arguments\n", (int) ma->count);
                   status = 1;
+              } else {
+                  mfb->env = chunk_env;
+                  bender_gcroot(bender_wrap_fiber(mfb));
+                  int mstatus = bender_loop_fiber(mfb);
+                  if (mstatus != BENDER_SIGNAL_OK && mstatus != BENDER_SIGNAL_EVENT) {
+                      bender_stacktrace_ext(mfb, mfb->last_value, "");
+                      status = 1;
+                  }
+                  bender_gcunroot(bender_wrap_fiber(mfb));
               }
-              bender_gcunroot(bender_wrap_fiber(mfb));
           }
       }
       bender_gcunroot(bender_wrap_table(chunk_env));
