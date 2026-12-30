@@ -95,7 +95,16 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
         del env['BENDER_NATIVE_FORCE_DEOPT']
     # Compare every visible array element after successful writes, late
     # refusal and forced VM recovery. AI-authored by OpenAI GPT-6.3 Astra.
-    writer = ROOT / 'test/fixtures/wpo-i32-full-write.ben'
+    # The direct executor test forces compilation of straight-line callers.
+    # Give those same helpers loop callers eligible under ordinary profiles.
+    source_text = (ROOT / 'test/fixtures/wpo-i32-full-write.ben').read_text()
+    for helper in ('copy-and-adjust', 'copy-suffix-and-adjust', 'reverse-prefix'):
+        call = f'({helper} dst src)'
+        original = f'(def result {call})'
+        assert source_text.count(original) == 1
+        source_text = source_text.replace(original, f'(var result nil)\n  (for i 0 1 (set result {call}))')
+    writer = work / 'fill-loops.ben'
+    writer.write_text(source_text)
     for name, flags, switch, enabled in [
             ('fill', ['--production'], None, True),
             ('fill-off', ['--production'], '0', False),
@@ -107,7 +116,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
         env.pop('BENDER_WPO_I32_WRITERS', None)
         code = (work / (name + '-native/native.c')).read_text()
         for marker in ('i32 full overwrite', 'nonallocating i32 entry', 'exact i32 FP status'):
-            assert ('/* WPO ' + marker + ' */' in code) == enabled, (name, marker)
+            assert code.count('/* WPO ' + marker + ' */') == (2 if enabled else 0), (name, marker)
         if enabled:
             for case in ('zero', 'one', '128', '129', 'alias', 'late-invalid', 'post-loop-overflow',
                          'gc', 'signed-bounds', 'suffix', 'reverse', 'upper-oob'):
