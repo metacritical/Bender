@@ -81,11 +81,38 @@
          :unproved-inputs (map |[$ ((rows $) :op)] unproved)})))
   {:path path :sites sites})
 
+# Report each call in graph order, including calls that still cross a boxed
+# boundary. Reconcile with the semantic targets and the original SSA rows.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn dispatch-summary [plan solution verified]
+  (def sites @[])
+  (each graph verified
+    (def path (graph :path))
+    (def rows (graph :values))
+    (each {:id id :op op :pc pc :block block :args args} rows
+      (when (= :call op)
+        (def site [path id])
+        (def edge (get-in plan [:dispatch site]))
+        (def target (get-in solution [:targets site]))
+        (assert (and edge (= target (edge :target)) (= pc (edge :pc))
+                     (= block (edge :block)) (= (tuple #@args) (edge :inputs))))
+        (def signature (get-in plan [:signatures target]))
+        (when target
+          (assert (and signature (= (dec (length args)) (length (signature :args)))))
+          (assert (= (= :private (edge :kind))
+                     (not (or (signature :open?) (signature :opaque?))))))
+        (array/push sites
+          (assoc edge :path path :id id :callee-op ((rows (args 0)) :op)
+                      :result-storage (get-in plan [:storage path id]))))))
+  (assert (= (length sites) (length (plan :dispatch))))
+  sites)
+
 (defn storage-summary [plan solution verified]
   (def kinds @[])
   (each slots (values (plan :storage)) (array/concat kinds slots))
   (def signatures (values (plan :signatures)))
   {:ssa-row-storage (tally kinds)
+   :dispatch (dispatch-summary plan solution verified)
    :arithmetic (map |(arithmetic-summary solution plan $) verified)
    :open-entries (count |($ :open?) signatures)
    :opaque-entries (count |($ :opaque?) signatures)

@@ -787,6 +787,7 @@ test-wpo-length-coverage: $(NATIVE_TEST_RUNTIME)
 
 .PHONY: test-wpo-semantic-coverage
 test-wpo-semantic-coverage: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/test_wpo_dispatch_coverage.py
 	$(PYTHON) -B bench/wpo_semantic_coverage.py $(ARGS)
 
 .PHONY: bench-wpo-loop-numbers

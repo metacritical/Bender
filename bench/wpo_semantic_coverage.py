@@ -123,6 +123,7 @@ def census(cli, directory, source, env, analysis_only):
     report = json.loads(output.read_text())
     for unit in [report["entry"], *report["imports"]]:
         check_arithmetic(unit)
+        check_dispatch(unit)
     report["source-sha256"] = digest(source.read_bytes())
     if analysis_only:
         report["machine-emission"] = {"status": "skipped"}
@@ -152,6 +153,49 @@ def check_arithmetic(unit):
             raise ValueError(f"inconsistent arithmetic coverage: {definition['name']}")
     if expected:
         raise ValueError(f"missing verified arithmetic bodies: {list(expected)}")
+
+
+def check_dispatch(unit):
+    """Reconcile call selection with verified bodies and semantic targets.
+
+    AI-authored by OpenAI GPT-6.3 Astra.
+    """
+    storage = unit["analysis"]["storage"]
+    if storage["status"] != "ok":
+        return
+    semantic = unit["analysis"]["semantic"]
+    bodies = {tuple(d["path"]): d for d in unit["definitions"] if d["capture"] == "verified"}
+    pending = Counter({path: d["ops"].get("call", 0) for path, d in bodies.items()})
+    seen = set()
+    resolved = 0
+    for site in storage["dispatch"]:
+        path = tuple(site["path"])
+        key = (path, site["id"])
+        rows = bodies[path]["ssa-rows"]
+        if (key in seen or not site["inputs"] or not bodies[path]["ops"].get(site["callee-op"])
+                or any(type(i) is not int or not 0 <= i < rows for i in [site["id"], *site["inputs"]])):
+            raise ValueError(f"invalid dispatch operands or duplicate call: {key}")
+        seen.add(key)
+        pending[path] -= 1
+        kind = site["kind"]
+        reason = site.get("reason")
+        if kind in ("private", "boxed-target"):
+            resolved += 1
+            if (tuple(site["target"]) not in bodies or site.get("intrinsic") is not None
+                    or (kind == "private" and reason is not None)
+                    or (kind == "boxed-target" and reason not in ("open-entry", "unknown-effects"))):
+                raise ValueError(f"invalid lexical dispatch: {key}")
+        elif site.get("target") is not None:
+            raise ValueError(f"unexpected lexical target: {key}")
+        elif kind == "builtin":
+            if (site["intrinsic"] != "length" or len(site["inputs"]) != 2
+                    or site["proof"] not in ("pair-lengths", "immutable-lengths")):
+                raise ValueError(f"invalid builtin dispatch: {key}")
+        elif kind != "generic" or reason != "unknown-target":
+            raise ValueError(f"unknown call disposition: {key}")
+    if (any(pending.values()) or resolved != semantic["lexical-call-targets"]
+            or len(seen) - resolved != semantic["calls-without-lexical-target"]):
+        raise ValueError(f"inconsistent dispatch coverage: {unit['source']}")
 
 
 def check_control(report, analysis_only, refused=False):
@@ -192,6 +236,8 @@ def print_case(name, report):
           "missing", capture.get("missing", 0),
           "unknown-effect bodies", facts.get("bodies-with-unknown-effects", facts["status"]),
           "storage", storage.get("ssa-row-storage", storage["status"]),
+          "dispatch", dict(Counter(s["kind"] for s in storage["dispatch"]))
+          if storage["status"] == "ok" else storage["status"],
           "arithmetic total/inferred-number/proved/raw",
           (len(sites), sum(s["inferred"] == "number" for s in sites),
            sum(s["proved"] for s in sites), sum(s["raw"] for s in sites))
