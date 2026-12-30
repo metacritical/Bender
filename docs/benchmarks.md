@@ -1845,6 +1845,35 @@ make NATIVE_EXECUTORS=1 bench-wpo-aot-loops ARGS="--out build/aot-loops"
 make NATIVE_EXECUTORS=1 bench-wpo-feedback ARGS="--out build/held-out"
 ```
 
+### Rechecking the 28-workload Native and WPO comparison
+
+Use a clean checkout on macOS ARM64 with Apple Clang and Python 3,
+and a fresh output directory outside the checkout. Run each command
+after the previous one finishes:
+
+```sh
+out=$(mktemp -d ../wpo-panel.XXXXXXXX)
+out=$(cd "$out" && pwd)
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+common="--no-build-bender --blocks 5 --jobs 1"
+make -s NATIVE_EXECUTORS=1 bench ARGS="$common --suites eight-row --out $out/micro-off --arms bender-aot-native,c"
+make -s NATIVE_EXECUTORS=1 bench ARGS="$common --suites eight-row --out $out/micro-on --arms bender-aot-native --wpo"
+make -s NATIVE_EXECUTORS=1 bench ARGS="$common --suites extended,game --out $out/panel-off --arms bender-aot-native,c"
+make -s NATIVE_EXECUTORS=1 bench ARGS="$common --suites extended,game --out $out/panel-on --arms bender-aot-native --wpo"
+python3 -B bench/wpo_panel.py "$out" "$out/comparison.csv"
+```
+
+The AI-authored reducer checks the four configurations and recomputes
+the accepted timings from `panel/results.json` and `game/results.json`.
+It compares five-sample medians by suite and workload. For Game it
+keeps the first attempt of each block, including load warnings, and
+checks that both modes used the same output oracle. Missing timings
+stay unscored. The reported ratio is the geometric mean of matched
+elapsed-time ratios. These sequential runs can include host drift.
+They do not count paired wins or establish which passes executed.
+The historical 35-row target has different coverage.
+
 ### Serial panel at 31b2bb9d1
 
 The AI-run [five-block panel](../bench/results/wpo-panel-31b2bb9d1.csv)

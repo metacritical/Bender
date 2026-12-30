@@ -865,6 +865,7 @@ bench:
 test-parallel-group: test-full-bench
 test-full-bench:
 	$(PYTHON) -B bench/test_full_bench.py
+	$(PYTHON) -B bench/test_wpo_panel.py
 
 test-chez-warm:
 	$(PYTHON) -B bench/test_chez_warm.py
