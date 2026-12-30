@@ -1,0 +1,96 @@
+# Prove single-block numeric temporaries in an otherwise opaque frame.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./early-verify :as verifier)
+
+(def- exits {:branch true :jump true :return true})
+
+(defn- numeric-literal? [literal]
+  (and (not (abstract? literal)) (number? literal)))
+
+(defn- plain-move? [op binding]
+  (and (= :move op) (nil? binding)))
+
+(defn- prove-block-segments [path rows numbers boxed-bindings spend]
+  (def written @{})
+  (each {:op op :binding binding} rows
+    (spend 1)
+    (when (and binding (or (= :move op) (= :phi op)))
+      (put written binding true)))
+  (def local @{})
+  (def segments @{})
+  (def boundary @{})
+  (def last-op @{})
+  (each {:id id :block block :op op :args args :literal literal :binding binding} rows
+    (spend (+ 1 (length args)))
+    (def segment [block (boundary block)])
+    (put segments id segment)
+    (put last-op block op)
+    (defn local-input? [input]
+      (and (local input) (= segment (segments input))))
+    (def stable-read?
+      (when (and (= :read op) binding (not (written binding)) (= 1 (length args)))
+        (def source (args 0))
+        (def declaration (rows source))
+        (and (= :bind (declaration :op)) (= binding (declaration :binding))
+             (not (boxed-bindings [path source])) (local-input? source))))
+    (def numeric-operands?
+      (and (or (verifier/arithmetic op) (verifier/comparison op))
+           (all local-input? args)))
+    (when (and (numbers [path id])
+               (cond
+                 (= :const op) (numeric-literal? literal)
+                 (or (= :bind op) (plain-move? op binding)) (local-input? (args 0))
+                 (= :read op) stable-read?
+                 (verifier/arithmetic op) numeric-operands?))
+      (put local id true))
+    # Any operation outside these independently proved transfers may observe
+    # the frame. Its operands are consumed at the end of the old segment;
+    # later uses of the same values must see materialized slots.
+    # AI-authored by OpenAI GPT-6.2 Sol Fast.
+    (unless (or (= :const op) (= :param op) (= :bind op) (plain-move? op binding)
+                stable-read? numeric-operands?)
+      (put boundary block id)))
+  [local segments last-op])
+
+(defn- select-frame! [path rows targets numbers boxed-bindings values ops spend]
+  (def [local segments last-op] (prove-block-segments path rows numbers boxed-bindings spend))
+  (def used @{})
+  (def pinned @{})
+  (each {:id id :op op :args args} rows
+    (spend (+ 1 (length args)))
+    (def segment (segments id))
+    (def fixed-transfer? (or (= :phi op) (targets [path id])))
+    (each input args
+      (put used input true)
+      # Phi uses occur on incoming edges, even for a self-loop. Resolved
+      # calls keep exactly the original argument endpoints so the private
+      # callee's cut and costs are independent of this refinement.
+      # AI-authored by OpenAI GPT-6.2 Sol Fast.
+      (when (or fixed-transfer? (not= segment (segments input)))
+        (put pinned input true))))
+  (spend (length rows))
+  (def demanded @{})
+  (each {:id id :block block :op op :args args :binding binding} (reverse rows)
+    (def arithmetic? (verifier/arithmetic op))
+    (when (and (local id) (not (pinned id)) (exits (last-op block))
+               (if arithmetic? (used id)
+                 (and (demanded id) (or (= :const op) (plain-move? op binding)))))
+      (def node [path id])
+      (put values node true)
+      (when arithmetic? (put ops node true))
+      (each input args (put demanded input true)))))
+
+(defn select
+  `Restrict fresh proof/prove facts to literal-grounded equations in opaque
+   frames. Return :values for raw local slots and :ops for their arithmetic.
+   Named declarations, reads, call results and signatures stay boxed.
+   This pass supplies planning evidence; lowering needs its own admission.`
+  [paths functions targets boundaries numbers spend]
+  (def {:entries entries :boxed-bindings boxed-bindings} boundaries)
+  (def values @{})
+  (def ops @{})
+  (each path paths
+    (spend 1)
+    (when (get-in entries [path :opaque?])
+      (select-frame! path ((functions path) :rows) targets numbers boxed-bindings values ops spend)))
+  {:ok true :values (table/to-struct values) :ops (table/to-struct ops)})
