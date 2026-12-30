@@ -89,7 +89,7 @@
             (def parameter (when (and target (pos? i))
                              (((functions target) :params) (dec i))))
             (link [path id i] (endpoint [path input])
-                  (if (and private parameter) (endpoint [target parameter]) :boxed)
+                  (if (if private parameter) (endpoint [target parameter]) :boxed)
                   {:where :call-operand :target target :parameter parameter :input input}))
           # Builtin length proofs leave the site untargeted. As with other
           # calls without a private target, the ABI returns boxed; an unbox
