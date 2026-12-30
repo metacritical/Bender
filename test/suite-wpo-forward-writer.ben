@@ -24,9 +24,10 @@
   (def words (plain :bytecode-words))
   (assert (nil? (forward/plan (assoc-in plain [:bytecode-words i] (+ 128 (words i))) {1 site}))))
 (each edit [{:region true} {:result-arg 1} {:captures true} {:math true}
-            {:fp-status :unknown} {:integer false} {:write-arg nil} {:argc 1}
+            {:fp-status :unknown} {:integer false} {:argc 1}
             {:guards [:array :number]} {:dense true} {:write-args [0 1]}]
   (assert (nil? (forward/plan plain {1 (merge site edit)}))))
+(assert (nil? (forward/plan plain {1 (dissoc site :write-arg)})))
 (def flags ["BENDER_WPO_I32_FORWARD" "BENDER_WPO_I32_EXACT" "BENDER_WPO_I32_ENTRY"])
 (def old (map os/getenv flags))
 (defer (eachp [i flag] flags (os/setenv flag (old i)))
