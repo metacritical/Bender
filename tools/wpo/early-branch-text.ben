@@ -1,0 +1,52 @@
+# AI-authored: discharge immutable LEN sites in lexical children before
+# selecting the executable ABI. Original and rewritten SSA IDs are distinct.
+(import ./early-call-representation :as calls)
+(import ./early-text-length-entry :as text)
+(import ./early-inline-tail :as identity)
+(import ./early-admit :as admission)
+(import ../bytecode-types :as types)
+
+(def- need types/require!)
+
+(defn- checked [result]
+  (need (result :ok) (result :reason))
+  result)
+
+(defn prepare [batch children guards claims]
+  (def original (checked (calls/plan-with-lengths batch [0] guards claims)))
+  (def selection (original :selection))
+  (def lengths (get-in selection [:basis :immutable-lengths]))
+  (def rewritten @[(first batch)])
+  (def definitions @[])
+  (def counts @[])
+  (def consumed @{})
+  (eachp [index child-label] ["branch_left" "branch_right"]
+    (def graph (batch (inc index)))
+    (def child (children index))
+    (def path [0 index])
+    (if (empty? (child :constants))
+      (do
+        (checked (admission/check-guarded graph child))
+        (array/push rewritten graph)
+        (array/push definitions (identity/c-definition child-label child)))
+      (do
+        (def proof (checked (text/rewrite-child graph child path lengths child-label)))
+        (array/push rewritten (proof :graph))
+        (array/push definitions (proof :c))
+        (each observation (proof :counts)
+          (def site [path (observation :original)])
+          (need (and (lengths site) (not (consumed site))) :branch-text-observation)
+          (put consumed site true)
+          (array/push counts (assoc observation :path path))))))
+  # The caller, its closure construction, its lexical sites and the two
+  # children must still be a closed region after dropping the builtin ABI.
+  (need (= (length consumed) (length lengths)) :branch-text-coverage)
+  {:batch (tuple #@rewritten) :definitions (tuple #@definitions)
+   :targets (selection :targets) :counts (tuple #@counts)
+   :original-cost (selection :cost) :original-conversions (selection :conversions)})
+
+(defn receipt [prepared selection]
+  (need (= (prepared :targets) (selection :targets)) :branch-text-targets)
+  (each {:path path :value id} (prepared :counts)
+    (need (= :number (get-in selection [:storage path id])) :branch-text-storage))
+  (select-keys prepared [:counts :original-cost :original-conversions]))

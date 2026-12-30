@@ -270,6 +270,13 @@ EOF
           (import ./tools/wpo/early-plan :as plan :exit true)
           (def artifact (plan/build "(fn [x] (+ x (length :abc)))" [] []))
           (assert (= :machine-c (get-in artifact [:guards :text-length :backend])) (artifact :reason))'
+        BENDER_WPO_TEXT_LENGTH=1 BENDER_WPO_MACHINE_BRANCH_CALLS=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/wpo/early-plan :as plan :exit true)
+          (def artifact (plan/build `(fn [flag x y]
+            (let [a (fn [u v] (+ u (* v (length :abc))))
+                  b (fn [u v] (- u v))
+                  r (if flag (a x y) (b x y))] r))` [] []))
+          (assert (get-in artifact [:guards :branch-calls :selection :text-length]) (artifact :reason))'
         BENDER_WPO_JOIN_LENGTH=1 "$prefix/bin/bender" --no-jit -e '
           (import ./tools/jit-executor-unit :as unit :exit true)
           (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))'

@@ -732,6 +732,7 @@ install_data(
   'tools/wpo/physical-cfg.ben',
   'tools/wpo/early-machine-region.ben',
   'tools/wpo/early-machine-branches.ben',
+  'tools/wpo/early-branch-text.ben',
   'tools/wpo/early-machine-chain.ben',
   'tools/wpo/early-machine-chain-vm.ben',
   'tools/wpo/early-call-representation.ben',

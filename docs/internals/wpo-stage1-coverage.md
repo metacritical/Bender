@@ -85,6 +85,14 @@ removal. Unknown or mutable inputs still need runtime checks.
 The opt-in [standalone text count](wpo-spec-progress.md#immutable-text-counts-in-standalone-functions)
 path checks a straight-line function's original slots and literal pool
 before lowering its `LEN` results. General builtin calls remain boxed.
+At `0c1d0fb82`, the opt-in branch caller can also include constant
+text counts in one or both children. The AI-authored planner accounts
+for the original boxed builtin ABI separately from lexical calls.
+It checks the child bytecode and literal pools, replaces the verified
+counts and reruns storage selection before lowering the lexical calls.
+The linked checks passed with both poll views and forced fallback.
+Both closures still allocate. This standalone path does not cover
+arbitrary lexical call graphs or cross-unit storage.
 
 The [controlled local-slot comparison](../benchmarks.md#keeping-loop-slots-in-c-locals)
 at `507d264e5` measured faster execution with up to 64 local slots in
@@ -143,9 +151,15 @@ guards use integer bits: a speculative FP comparison can set x86 MXCSR
 status for a subnormal argument on an untaken branch.
 
 The [controlled call comparison](../benchmarks.md#calling-array-length-helpers)
-improved, but none of the 14 application builds emitted these helpers.
-The ordinary `count-flips` function, for example, includes a loop and
-writes through an array argument. General physical SSA and whole-program
+improved. None of the 14 application builds emitted the forward helpers.
+The [cyclic extension](../benchmarks.md#ordinary-array-wpo) at `ebf80055b`
+uses simultaneous phi copies and a shared limit of 128 taken backedges.
+The read-only control improved 51.8%, with zero application sites.
+Allowing writes through a single argument reached one application call,
+Fannkuch's `count-flips`. Private storage and final publication preserved
+the VM results but added 106.87 ms at size 10. The separate counted
+transfer saved 8.29 ms against its own WPO control. Both measurements
+include the runtime barrier fix. General physical SSA and whole-program
 representation selection remain open.
 
 The local `Benchmark-results` archives retain the AI-run captures. Each
@@ -156,6 +170,7 @@ CSV was regenerated from its extracted archive and compared byte for byte.
 | `bender-join-length-5dc736a4a.zip` | `b8d0c6fcb3089f3451ed2df29f8c562f3308c3a6491d29a25912b3a33d5706be` |
 | `bender-array-entry-abf6919b6.zip` | `c9ce7f287e7d18c9203b014fd34318764008893f3ba007beec1dadebcc2a4eeb` |
 | `bender-array-length-dbb090196.zip` | `fe2f585774906aff2e72af6f70d9e2e26f5b54be5b6cb82b5177a3db9622f7ad` |
+| `bender-array-all-ebf80055b.zip` | `ec634c2283877ce245f208e8dca87eda8ddfff45d41fa51d2dc4b88dcd152bdc` |
 
 ### Boolean storage in portable machine C
 

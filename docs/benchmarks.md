@@ -1072,6 +1072,89 @@ No application speedup is attributed to these helpers.
 [Download all 72 timings](../bench/results/wpo-array-length-dbb090196.csv) ·
 [Rerun and verify](internals/wpo-build-profiles.md#wpo-controls-for-compiler-engineers)
 
+## Ordinary array WPO
+
+The AI-run comparisons at `ebf80055b` used Apple Clang 21 on macOS ARM64
+and include the linked-runtime barrier fix. The transfer, write and
+read-only loop passes are opt-in. Each comparison has its own WPO
+control and uses separate binaries for timing and execution counts.
+
+### Counted transfers and guarded writes in Fannkuch
+
+Both panels used the unchanged ordinary-array Benchmarks Game program
+and its C port. Each panel had eight balanced blocks at sizes 7 and 10
+and checked all 64 launches against the reference stdout. Times are
+whole-process wall-clock medians in milliseconds, including startup.
+Native is AOT with WPO disabled. The write panel's WPO baseline already
+enables the leaf, CFG and read-only loop prerequisites. The transfer
+panel toggles only counted transfers; neither panel combines the two
+optimizations. JIT and automatic profiling were disabled.
+
+| Panel | Size | Native | WPO | WPO with pass | C | Wins vs. WPO |
+|---|---:|---:|---:|---:|---:|---:|
+| Counted transfer | 7 | 8.813 | 9.286 | 8.935 | 3.378 | 5/8 |
+| Counted transfer | 10 | 611.072 | 608.637 | 600.348 | 164.123 | 7/8 |
+| Guarded write | 7 | 10.060 | 10.694 | 10.503 | 3.840 | 4/8 |
+| Guarded write | 10 | 611.657 | 612.818 | 719.684 | 166.440 | 0/8 |
+
+The size-10 transfer median improved **1.36%** relative to its WPO
+control. Guarded writes regressed **17.44%**, even though the instrumented
+helper committed on nearly every call. C was faster in both panels at
+both sizes. The first timed launch of each binary used size 7; those
+launches took 440.041–489.472 ms for Bender and 127.222 ms for C in the
+transfer panel, and 443.816–452.604 ms for Bender and 128.049 ms for C in
+the write panel. All first launches are included in the medians.
+
+Both passes emitted one site. In separate probe builds, the transfer
+site copied 35,280 and 36,288,000 elements at sizes 7 and 10 respectively.
+The write helper committed 5,040 and 3,628,791 calls; at size 10 there
+were 3,628,800 permutations. Neither WPO control recorded a hit for its
+respective pass. Copied elements and committed calls count different
+events. On linked ARM64, the complete `count-flips` executor grew from
+2,634 to 2,912 static instructions with transfers enabled. The guarded
+write helper contained 371 instructions, excluding its caller guards.
+These sizes do not measure instructions executed per launch.
+
+[Download all 64 transfer timings](../bench/results/wpo-array-transfer-ebf80055b.csv) ·
+[Download all 64 write timings](../bench/results/wpo-array-write-ebf80055b.csv)
+
+### Read-only array length loops
+
+In the AI-authored control, 100,000 iterations each call an array sum,
+dot product and scaled sum. The input alternates between arrays of
+length 3 and 5. Each timed batch followed an identical in-process
+warmup and checked the result `5000000`. The WPO control enables the
+leaf and CFG paths; the experimental arm adds cyclic storage for
+read-only loops. The caller stays boxed and competing native loop
+and private-call paths are disabled.
+
+| Native | WPO | WPO with read-only loops | C | SBCL | Chez |
+|---:|---:|---:|---:|---:|---:|
+| 20.361 ms | 20.3235 ms | 9.8025 ms | 0.9165 ms | 1.743 ms | 2.228 ms |
+
+The read-only path cut median WPO time by **51.8%**, winning all 12
+paired blocks against both Bender controls and losing all 12 against
+each peer. The three linked helpers contained 72, 109 and 86 ARM64
+instructions, excluding caller guards; the corresponding C functions
+contained 40, 51 and 46. Separate probes confirmed all 600,000 intended
+calls across warmup and measurement in the loop-enabled image and zero
+in the Bender controls.
+
+[Download all 72 loop timings](../bench/results/wpo-loop-length-ebf80055b.csv)
+
+### Application coverage
+
+A separate emission census covered nine Benchmarks Game and five
+extended programs, with four positive fixtures. With writes disabled
+it found zero leaf, branch or read-only loop sites. With writes enabled
+it found one application site, the Fannkuch `count-flips` call, and the
+other 13 programs emitted byte-identical executor C across all five
+configurations. The census only generated code; the probe runs above
+establish execution for Fannkuch and for the loop control. The loop
+control does not establish an application speedup.
+
+[Limits, archived evidence and rerun steps](internals/wpo-spec-progress.md#ordinary-array-wpo-evidence-at-ebf80055b)
+
 ## Stage 1 mutual recursion
 
 **`c376c0929` · macOS ARM64 · whole-process medians in milliseconds.**
@@ -1761,6 +1844,35 @@ SBCL and Chez Scheme. Use fresh output directories:
 make NATIVE_EXECUTORS=1 bench-wpo-aot-loops ARGS="--out build/aot-loops"
 make NATIVE_EXECUTORS=1 bench-wpo-feedback ARGS="--out build/held-out"
 ```
+
+### Rechecking the 28-workload Native and WPO comparison
+
+Use a clean checkout on macOS ARM64 with Apple Clang and Python 3,
+and a fresh output directory outside the checkout. Run each command
+after the previous one finishes:
+
+```sh
+out=$(mktemp -d ../wpo-panel.XXXXXXXX)
+out=$(cd "$out" && pwd)
+make clean
+make -j6 NATIVE_EXECUTORS=1 all
+common="--no-build-bender --blocks 5 --jobs 1"
+make -s NATIVE_EXECUTORS=1 bench ARGS="$common --suites eight-row --out $out/micro-off --arms bender-aot-native,c"
+make -s NATIVE_EXECUTORS=1 bench ARGS="$common --suites eight-row --out $out/micro-on --arms bender-aot-native --wpo"
+make -s NATIVE_EXECUTORS=1 bench ARGS="$common --suites extended,game --out $out/panel-off --arms bender-aot-native,c"
+make -s NATIVE_EXECUTORS=1 bench ARGS="$common --suites extended,game --out $out/panel-on --arms bender-aot-native --wpo"
+python3 -B bench/wpo_panel.py "$out" "$out/comparison.csv"
+```
+
+The AI-authored reducer checks the four configurations and recomputes
+the accepted timings from `panel/results.json` and `game/results.json`.
+It compares five-sample medians by suite and workload. For Game it
+keeps the first attempt of each block, including load warnings, and
+checks that both modes used the same output oracle. Missing timings
+stay unscored. The reported ratio is the geometric mean of matched
+elapsed-time ratios. These sequential runs can include host drift.
+They do not count paired wins or establish which passes executed.
+The historical 35-row target has different coverage.
 
 ### Serial panel at 31b2bb9d1
 
