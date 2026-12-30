@@ -66,14 +66,21 @@ helper grew from 181 to 182 instructions; the caller stayed at 3,583.
 Keep the bounds policy disabled. Removing checks from generated C
 did not reduce linked code size or improve elapsed time at size 10.
 
+[Skipping a redundant FP snapshot](../benchmarks.md#skipping-the-fp-snapshot-for-exact-integer-writes)
+reduced Fannkuch 10 from 435.529 to **426.473 ms** at `bcc0557f0`
+and from 431.413 to **426.682 ms** at `5bce92023`. It won 15/16 pairs
+against full write. The caller lost two direct calls. This is a small,
+repeatable gain on one workload; the repeat still took 2.43 times C
+time. Keep it opt-in. The next experiment should measure how often
+the caller repeats checks, conversions and publication.
+
 ## Engineering priorities and decision rules
 
 1. **Reduce repeated work across calls.** Carry the selected widths
    through loop phis, private arguments and results. Count actual
    checks, copied cells, conversions and publications per iteration.
-   First compare one independently proved change at a time: hoisted
-   induction bounds or avoiding the FP snapshot for exact integer
-   operations. Retain nearest rounding, overflow checks where needed,
+   Compare one independently proved change at a time against the
+   exact signed writer. Retain nearest rounding, overflow checks where needed,
    observable FP flags, VM poll accounting and pre-publication refusal.
 2. **Keep array state live for a verified region.** Measure repeated
    entry checks and copying in N-body before extending dense storage.

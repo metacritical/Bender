@@ -112,6 +112,38 @@ The extracted `measure/` in `Benchmark-results/bender-i32-bounds-f9dd217f1.zip`
 reproduced the 64-row CSV byte for byte. The archive contains 211 verified
 files, SHA-256 `c66ff7673d61f2c660254d80adfa8ed49753bc6c30a5fe6b142f2d980098f1d4`.
 
+### Exact signed writes and FP status
+
+The AI-authored `BENDER_WPO_I32_EXACT=1` policy requires a checked signed
+writer whose integer operations, staging and conversion back to binary64
+preserve FP status. A failed entry guard or final poll must leave arguments,
+heap cells, the call PC, poll budget and FP state available for VM replay.
+The caller keeps the rounding check even for exact arithmetic: cancellation
+under downward rounding can produce negative zero. Mixed math, captured,
+pooled, dense and multi-writer helpers retain the snapshot.
+
+Use the [full-write prerequisites](#full-initialization-of-a-signed-array)
+at either revision in the [paired comparison](../benchmarks.md#skipping-the-fp-snapshot-for-exact-integer-writes):
+
+```sh
+make clean
+make NATIVE_EXECUTORS=1 all
+build/bender -v
+make NATIVE_EXECUTORS=1 bench-wpo-array-write ARGS="--i32-exact --out ../exact-run"
+python3 -B bench/wpo_array_write.py --i32-exact --verify ../exact-run --csv ../exact.csv
+```
+
+The following local archives under `Benchmark-results/` each reproduced
+the corresponding 64-row CSV byte for byte from the extracted `measure/`:
+
+| Archive | Files | SHA-256 |
+|---|---:|---|
+| `bender-i32-exact-bcc0557f0.zip` | 360 | `1c4a825f5f080e41488418ad9930642507bfd25ad094c7c4f55b8c704065f5e8` |
+| `bender-i32-exact-5bce92023.zip` | 518 | `2c0112f04b9645ce4b9ade6b11c248d6144af783b996cff13d9955539e058cbf` |
+
+The second archive retains the failed storage assertion at that revision.
+The AI-authored fix `efd9ad5fd` checks the changed SSA operand explicitly.
+
 ## Guarded loop arithmetic
 
 The AI-authored opt-in loop-number planner retains numeric recurrence
