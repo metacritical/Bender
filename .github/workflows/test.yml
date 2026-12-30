@@ -272,7 +272,20 @@ jobs:
     - name: Enable qemu
       run: docker run --privileged --rm tonistiigi/binfmt --install s390x
     - name: Build and run on emulated architecture
-      run: docker run --rm -v .:/bender --platform linux/s390x -e BENDER_UCONTEXT_LIBS=-lucontext alpine sh -c "apk update && apk add --no-interactive git build-base python3 libucontext-dev && cd /bender && make -j3 && make test"
+      # Git runs as root inside the container; trust only this mounted checkout.
+      # AI-authored by OpenAI GPT-6.3 Astra.
+      run: |
+        docker run --rm -v .:/bender --platform linux/s390x -e BENDER_UCONTEXT_LIBS=-lucontext alpine sh -ec '
+          apk update
+          apk add --no-interactive git build-base python3 libucontext-dev
+          cd /bender
+          git config --global --add safe.directory /bender
+          git ls-files --error-unmatch Makefile
+          make clean
+          make -j3
+          build/bender -v
+          make test
+        '
 
   test-cosmo:
     name: Test build for Cosmo

@@ -10,6 +10,8 @@
 # Offline verifiers hash the exact reference output on every host.
 bench/benchmarksgame/expected/fannkuch.7.out text eol=lf
 bench/benchmarksgame/expected/perf/fannkuch.10.out text eol=lf
+bench/benchmarksgame/expected/nbody.1000.out text eol=lf
+bench/benchmarksgame/expected/perf/nbody.5000000.out text eol=lf
 # Embedded verbatim scratch patch; blank diff context lines keep their space.
 docs/internals/quantum-expiry-counts.md -whitespace
 
