@@ -324,7 +324,7 @@ BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, Ben
                                     tag == BENDER_FUN_IN || tag == BENDER_FUN_NEXT)
                                 ssa_value = benderc_ssa_indexed_call(c, fun, slots);
                             else
-                                ssa_value = benderc_ssa_division_call(c, fun, slots);
+                                ssa_value = benderc_ssa_register_varop_call(c, fun, slots);
                         }
                     }
                 }
