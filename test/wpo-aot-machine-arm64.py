@@ -1,7 +1,8 @@
 """AI-authored linked differential for the Stage 1 AOT physical backend.
 
 Run from the checkout with Python 3, AArch64 macOS/Linux, Clang, and an
-executor-enabled NANBOX64 build:
+executor-enabled NANBOX64 build. The ARM64 fast path and edge scheduling
+toggles are varied independently:
   BENDER_MACHINE_BUILD=build python3 test/wpo-aot-machine-arm64.py
 """
 
@@ -21,13 +22,14 @@ COMPILER = BUILD / "bender"
 SOURCE = ROOT / "test/fixtures/wpo-aot-machine.ben"
 
 
-def check(directory, optimized):
+def check(directory, optimized, edge_moves):
     env = {key: value for key, value in os.environ.items() if not key.startswith("BENDER_")}
     if optimized:
         env.update(BENDER_WPO_MACHINE_ARM64_FAST="1", BENDER_WPO_MACHINE_COPIES="1",
                    BENDER_WPO_MACHINE_NAN_CHAIN="1")
     env.update(BENDER_TOOLS=str(ROOT / "tools"), BENDER_WPO_PGO="1", BENDER_WPO_AOT_MACHINE="1",
                BENDER_WPO_SITES="1", BENDER_JIT="off", BENDER_TIMESLICE="0",
+               BENDER_WPO_ARM64_EDGE_MOVES="1" if edge_moves else "0",
                BENDER_NO_PROFILE="1", XDG_CACHE_HOME=str(directory / "cache"))
 
     def run(*args, **settings):
@@ -77,6 +79,8 @@ def check(directory, optimized):
     link(name, name, native)
     normal = dict(zip(names, [(4, 1), (4, 0), (4, 4)]))
     compare(name, 0, normal)
+    compare(name, 1, normal)  # The first exchange returns the opposite input.
+    compare(name, 2, normal)  # The second exchange must recover the original signed zero.
     compare(name, 83, normal)
     compare(name, 65536, normal)
     compare(name, 65537, dict(zip(names, [(0, 5), (0, 4), (4, 4)])))
@@ -114,12 +118,14 @@ def check(directory, optimized):
     assert 'sub sp, sp, x17' in spill_native.read_text()
     link(spill, spill, spill_native)
     compare(spill, 11, {"spill": (1, 0)}, source=spill_source)
-    print("AOT AArch64: native and C fallback parity, original return PC, poll and FP transaction passed")
+    print(f"AOT AArch64 (fast={int(optimized)}, edge moves={int(edge_moves)}): "
+          "native and C fallback parity, original return PC, poll and FP transaction passed")
 
 
 if __name__ == "__main__":
     if platform.machine() not in ("arm64", "aarch64") or platform.system() not in ("Darwin", "Linux"):
         raise SystemExit("requires an AArch64 macOS/Linux host")
     for optimized in (False, True):
-        with tempfile.TemporaryDirectory(dir=BUILD) as folder:
-            check(Path(folder), optimized)
+        for edge_moves in (False, True):
+            with tempfile.TemporaryDirectory(dir=BUILD) as folder:
+                check(Path(folder), optimized, edge_moves)
