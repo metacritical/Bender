@@ -20,6 +20,35 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = Path(os.environ.get("BENDER_MACHINE_BUILD", ROOT / "build")).resolve()
 COMPILER = BUILD / "bender"
 SOURCE = ROOT / "test/fixtures/wpo-aot-machine.ben"
+LIVE_SOURCE = ROOT / "test/fixtures/wpo-aot-live.ben"
+
+
+def executor_ids(native):
+    lines = (native.parent / "native-executors.txt").read_text().splitlines()
+    return {function: ident for ident, function in (line.split(" ", 1) for line in lines)}
+
+
+def check_rotate_edge(native, edge_moves):
+    # The recoverable rotate's preheader swaps two FP homes on entry to the loop.
+    # Check that exact edge, where the disabled path must save both old values.
+    # AI-authored by OpenAI GPT-6.2 Sol Fast.
+    label = f"Lnx_arm64_{executor_ids(native)['rotate']}_raw"
+    code = native.read_text()
+    start = f'"{label}_7:\\n"'
+    end = f'"{label}_1:\\n"'
+    _, found, rest = code.partition(start)
+    assert found and end in rest, "missing physical rotate preheader"
+    edge = [json.loads(line).strip() for line in rest.split(end, 1)[0].splitlines() if line.strip()]
+    if edge_moves:
+        expected = ["fmov x17, d21", "fmov d21, d19", "fmov d19, x17"]
+    else:
+        expected = [
+            "fmov x16, d19", "str x16, [sp, #0]",
+            "fmov x16, d21", "str x16, [sp, #8]",
+            "ldr x16, [sp, #0]", "fmov d21, x16",
+            "ldr x16, [sp, #8]", "fmov d19, x16",
+        ]
+    assert edge == expected, ("rotate preheader", edge_moves, edge)
 
 
 def check(directory, optimized, edge_moves):
@@ -44,9 +73,10 @@ def check(directory, optimized, edge_moves):
              "-UNDEBUG", "-I", BUILD, "-I", ROOT / "src/include", "-I", ROOT / "src/conf"]
     libs = [BUILD / "libbender.a", *shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -lpthread -ldl"))]
 
-    def generate(source, output, physical="1"):
+    def generate(source, output, physical="1", **settings):
         run(COMPILER, "--aot", source, "--native", "--no-jit", "--no-auto-pgo",
-            "--native-telemetry", "-c", "-o", output, BENDER_WPO_AOT_MACHINE_ARM64=physical)
+            "--native-telemetry", "-c", "-o", output, BENDER_WPO_AOT_MACHINE_ARM64=physical,
+            **settings)
         return output.with_name(output.name + "-native") / "native.c"
 
     def link(output, binary, native, *extra):
@@ -67,14 +97,17 @@ def check(directory, optimized, edge_moves):
     name = directory / "app"
     native = generate(SOURCE, name)
     generated = native.parent
-    manifest = {function: ident for ident, function in
-                (line.split(" ", 1) for line in (generated / "native-executors.txt").read_text().splitlines())}
+    manifest = executor_ids(native)
     names = ("accumulate", "exchange", "divide-down")
     labels = re.findall(r'Lnx_arm64_(\d+)_raw:\\n', native.read_text())
     assert sorted(labels) == sorted(manifest[function] for function in names), labels
     assert ("b.vs Lnx_arm64_" in native.read_text()) == optimized
     define = "-D__arm64e__=1"
     assert b"Lnx_arm64_" not in run(*flags, define, "-E", native)
+
+    live_native = generate(LIVE_SOURCE, directory / "live-edge", BENDER_WPO_AOT_RECOVERY="1",
+                           BENDER_WPO_SCALAR="1")
+    check_rotate_edge(live_native, edge_moves)
 
     link(name, name, native)
     normal = dict(zip(names, [(4, 1), (4, 0), (4, 4)]))
@@ -119,7 +152,7 @@ def check(directory, optimized, edge_moves):
     link(spill, spill, spill_native)
     compare(spill, 11, {"spill": (1, 0)}, source=spill_source)
     print(f"AOT AArch64 (fast={int(optimized)}, edge moves={int(edge_moves)}): "
-          "native and C fallback parity, original return PC, poll and FP transaction passed")
+          "rotate preheader, native and C fallback parity, original return PC, poll and FP transaction passed")
 
 
 if __name__ == "__main__":
