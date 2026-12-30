@@ -99,10 +99,12 @@
         (def signature (get-in plan [:signatures target]))
         (when target
           (assert (and signature (= (dec (length args)) (length (signature :args)))))
+          (assert (= (get-in plan [:numeric site]) (get-in plan [:numeric [target :result]])))
           (assert (= (= :private (edge :kind))
                      (not (or (signature :open?) (signature :opaque?))))))
         (array/push sites
           (assoc edge :path path :id id :callee-op ((rows (args 0)) :op)
+                      :numeric-result (true? (get-in plan [:numeric site]))
                       :result-storage (get-in plan [:storage path id]))))))
   (assert (= (length sites) (length (plan :dispatch))))
   sites)
