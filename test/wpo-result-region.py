@@ -14,6 +14,7 @@ CASES = {"yes": 0, "no": 0, "sign": 0, "overload": 1, "zero": 1, "overflow": 1,
          "nonfinite": 1, "predicate": 0, "numeric": 0}
 PROBE = re.compile(rb"^wpo-unboxed result=(\d+) recovered=(\d+)$", re.M)
 WRITE = re.compile(rb"^wpo-unboxed write=(\d+)$", re.M)
+SIGNED = re.compile(rb"^wpo-unboxed i32=(\d+)$", re.M)
 
 
 def qualify(work):
@@ -46,6 +47,8 @@ def qualify(work):
         sites = code.count(b"/* WPO typed result region */")
         if sites != (0 if mode == "off" else 3):
             raise ValueError(f"{mode}: unexpected region count {sites}")
+        if code.count(b"/* WPO checked i32 array write */") != int(mode == "signed"):
+            raise ValueError(f"{mode}: unexpected signed write selection")
         for force in (False, True):
             for case, recoveries in CASES.items():
                 r = run(image, case, BENDER_NATIVE_FORCE_DEOPT=str(int(force)))
@@ -55,8 +58,10 @@ def qualify(work):
                 entries = 2 if case == "predicate" else 1
                 counts = [] if mode == "off" else [(0, 0) if force else (entries, recoveries)]
                 writes = [] if force or case in ("predicate", "numeric") else [1]
+                signed = writes if mode == "signed" else []
                 if ([tuple(map(int, pair)) for pair in PROBE.findall(r.stderr)] != counts
-                        or list(map(int, WRITE.findall(r.stderr))) != writes):
+                        or list(map(int, WRITE.findall(r.stderr))) != writes
+                        or list(map(int, SIGNED.findall(r.stderr))) != signed):
                     raise ValueError((mode, force, case, counts, writes, r.stderr))
             print(f"{mode}, forced={force}: {len(CASES)} VM comparisons and execution counters matched")
 
