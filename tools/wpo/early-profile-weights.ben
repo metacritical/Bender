@@ -122,6 +122,9 @@
         (def row-data
           (map (fn [row]
                  (def more (extras row row-covered spend))
+                 # A payload-free row cannot establish portable input identity.
+                 # AI-authored by OpenAI GPT-6.2 Sol Fast.
+                 (need (not= :opaque-const (row :op)) :profile-weight-identity-data)
                  (need (indexed? (row :args)) :profile-weight-batch)
                  (spend (length (row :args)))
                  more)
@@ -137,8 +140,8 @@
    same independently established build ID (1–4096 bytes identifying
    source, dependencies, compiler configuration and counter mapping) when
    consuming the profile. The remaining identity data must be bounded and
-   portable. The proven boot length binding has a portable token; opaque
-   metadata and non-intrinsic function literals are refused.
+   portable. The proven boot length binding has a portable token. Opaque
+   constants or metadata and non-intrinsic function literals are refused.
    Options :epoch and :work-limit set the identity epoch and bridge fuel.`
   [batch build-id &opt options]
   (try

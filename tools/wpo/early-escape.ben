@@ -266,6 +266,13 @@
       (unless numeric? (opaque! state path))
       (when (verifier/bitwise op) (effect! state path :throw))
       (alias! state key (if (or numeric? (verifier/comparison op)) key :unknown)))
+    (= op :opaque-const)
+    (do
+      # A VM-owned value has no local allocation origin or SSA recovery recipe.
+      # Keep the frame opaque so its values remain materialized.
+      # AI-authored by OpenAI GPT-6.2 Sol Fast.
+      (alias! state key :unknown)
+      (opaque! state path))
     (= op :const)
     (do
       (alias! state key key)

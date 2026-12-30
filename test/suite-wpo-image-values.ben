@@ -1,0 +1,135 @@
+# Runtime constants keep their VM behavior and expose only value flow in SSA.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verifier)
+(import ../tools/wpo/early-optimize :as optimizer)
+(import ../tools/wpo/early-lower :as lowering)
+(import ../tools/wpo/early-profile-weights :as weights)
+(start-suite)
+
+(defn capture [form &opt bindings]
+  (default bindings {})
+  (def source "wpo-image-values.ben")
+  (def plain-env (make-env))
+  (def env (make-env))
+  (def batch @[])
+  (eachp [name value] bindings
+    (put plain-env name @{:value value})
+    (put env name @{:value value}))
+  (put env :wpo-ssa batch)
+  (def plain (compile form plain-env source))
+  (def shadow (compile form env source))
+  (assert (function? plain) (describe plain))
+  (assert (function? shadow) (describe shadow))
+  (assert (deep= (disasm plain) (disasm shadow)) "capture preserves bytecode and the constant pool")
+  (each graph batch
+    (def checked (verifier/verify graph))
+    (assert (checked :ok) (describe checked)))
+  [(plain) (shadow) batch env])
+
+(defn at [batch path]
+  (find |(= path ($ :path)) batch))
+
+(defn site [graph op]
+  (find |(= op ($ :op)) (graph :values)))
+
+(defn optimize [batch]
+  (def result (optimizer/optimize batch 0))
+  (assert (result :ok) (describe result))
+  (assert (get-in result [:storage :ok]) (describe (result :storage)))
+  result)
+
+# This is the input pattern used by benchmark entry points. Do not read
+# the process's actual standard input in a test.
+(def [_ _ input-batch] (capture '(fn [&] (file/read stdin :all))))
+(def input (at input-batch [0]))
+(def stdin-row (site input :opaque-const))
+(def read-call (site input :call))
+(assert (= ['stdin :any []] [(stdin-row :name) (stdin-row :type) (stdin-row :args)]))
+(assert (not (has-key? stdin-row :literal)))
+(assert (= (stdin-row :id) ((read-call :args) 1)))
+(def optimized-input (optimize input-batch))
+(def input-after (at (optimized-input :batch) [0]))
+(assert (= (stdin-row :id) ((site input-after :opaque-const) :id)))
+(def stdin-key [[0] (stdin-row :id)])
+(assert (= {:type :any} (get-in optimized-input [:solution :facts stdin-key])))
+(assert (= {:aliases [] :unknown-alias? true :escape :escapes :materialize true}
+           (get-in optimized-input [:solution :values stdin-key])))
+(assert (get-in optimized-input [:storage :basis :entries [0] :opaque?]))
+(assert (= :boxed (get-in optimized-input [:storage :storage [0] (stdin-row :id)])))
+(assert (nil? (get-in optimized-input [:storage :numeric stdin-key])))
+
+(each [field value reason] [[:type :string :opaque-constant]
+                           [:literal stdin :opaque-constant]
+                           [:args [0] :operand-count]]
+  (def rows (array/slice (input :values)))
+  (put rows (stdin-row :id) (assoc stdin-row field value))
+  (assert (= {:ok false :reason reason}
+             (verifier/verify (assoc input :values rows)))))
+
+# A payloadless and unused row must survive elimination and cannot create
+# a portable profile identity or be lowered as nil or an embedded value.
+(def [_ unused unused-batch] (capture (tuple 'fn '[] (tuple 'do (tuple 'quote stdin) 17))))
+(def unused-graph (at unused-batch [0]))
+(def unused-row (site unused-graph :opaque-const))
+(assert (nil? (unused-row :name)))
+(assert (empty? (((verifier/verify unused-graph) :uses) (unused-row :id))))
+(assert (= 17 (unused)))
+(assert (= unused-row (site (at ((optimize unused-batch) :batch) [0]) :opaque-const)))
+(assert (= {:ok false :reason :unsupported-value} (lowering/lower unused-graph (disasm unused))))
+(assert (= {:ok false :reason :profile-weight-identity-data}
+           (weights/capture-identity unused-batch "image-values-test")))
+(def [_ _ clean-batch] (capture '(fn [] 17)))
+(def clean-identity (weights/capture-identity clean-batch "image-values-test"))
+(assert (clean-identity :ok) (describe clean-identity))
+(assert (= {:ok false :reason :profile-weight-identity-data}
+           (weights/costs unused-batch "image-values-test"
+                          {:version weights/version :identity (clean-identity :identity)})))
+
+# A folded tuple must not carry the abstract object indirectly in :literal.
+(each form ['(fn [] [stdin 41])
+            (tuple 'fn '[] (tuple 'quote (tuple (tuple stdin) 41)))]
+  (def [_ folded folded-batch] (capture form))
+  (def folded-graph (at folded-batch [0]))
+  (def returned (get-in (site folded-graph :return) [:args 0]))
+  (def folded-result ((folded-graph :values) returned))
+  (assert (= :opaque-const (folded-result :op)))
+  (assert (not (has-key? folded-result :literal)))
+  (assert (= 41 ((folded) 1))))
+
+# Unknown external values cannot justify scalar replacement or reconstruction.
+(def [_ pair pair-batch]
+  (capture '(fn [] (def item 19) (in [stdin item] 1))))
+(def optimized-pair (optimize pair-batch))
+(assert (= 19 (pair)))
+(assert (site (at (optimized-pair :batch) [0]) :pair))
+(assert (empty? (optimized-pair :recovery)))
+
+# Capture a lexical alias of an external handle. Rebinding the source name
+# does not replace the original VM constant, and reads use the live file.
+(with [stream (file/temp)]
+  (file/write stream "first")
+  (file/flush stream)
+  (file/seek stream :set)
+  (def [plain shadow batch env]
+    (capture '(fn [] (def input source-stream) (fn [] (file/read input :all)))
+             {'source-stream stream}))
+  (def owner (at batch [0]))
+  (def declaration (site owner :bind))
+  (def child (at batch [0 0]))
+  (def captured (site child :capture))
+  (assert (= [(declaration :binding) [0] :any]
+             [(captured :binding) (captured :owner-path) (captured :type)]))
+  (def result (optimize batch))
+  (assert (get-in result [:storage :basis :boxed-bindings [[0] (declaration :id)]]))
+  (assert (= {:type :any} (get-in result [:solution :facts [[0 0] (captured :id)]])))
+  (assert (= "first" (string ((plain)))))
+  (put env 'source-stream @{:value false})
+  (gccollect)
+  (file/seek stream :end)
+  (file/write stream " second")
+  (file/flush stream)
+  (file/seek stream :set)
+  (assert (= "first second" (string ((shadow))))))
+
+(end-suite)

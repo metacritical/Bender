@@ -135,22 +135,52 @@ BENDERC_PRIVATE int32_t benderc_ssa_emit(BenderCompiler *c, SsaValue value) {
     return bender_v_count(fn->values);
 }
 
-BENDERC_PRIVATE int32_t benderc_ssa_constant(BenderCompiler *c, Bender x, const uint8_t *name) {
-    SsaType type;
-    switch (bender_type(x)) {
-        case BENDER_NUMBER: type = SSA_NUMBER; break;
-        case BENDER_BOOLEAN: type = SSA_BOOLEAN; break;
-        case BENDER_NIL: type = SSA_NIL; break;
-        case BENDER_STRING: type = SSA_STRING; break;
-        case BENDER_KEYWORD: type = SSA_KEYWORD; break;
-        case BENDER_SYMBOL: type = SSA_SYMBOL; break;
-        case BENDER_FUNCTION: type = SSA_FUNCTION; break;
-        case BENDER_TUPLE: type = SSA_TUPLE; break;
+static SsaType ssa_literal_type(BenderType kind) {
+    switch (kind) {
+        case BENDER_NUMBER: return SSA_NUMBER;
+        case BENDER_BOOLEAN: return SSA_BOOLEAN;
+        case BENDER_NIL: return SSA_NIL;
+        case BENDER_STRING: return SSA_STRING;
+        case BENDER_KEYWORD: return SSA_KEYWORD;
+        case BENDER_SYMBOL: return SSA_SYMBOL;
+        case BENDER_FUNCTION: return SSA_FUNCTION;
+        case BENDER_TUPLE: return SSA_TUPLE;
         /* C function pointers are immediate values. Keep the exact boxed
          * identity in the live graph, with no lexical target or signature.
          * AI-authored by OpenAI GPT-6.2 Sol Fast. */
-        case BENDER_CFUNCTION: type = SSA_ANY; break;
-        default: benderc_ssa_refuse(c, "constant-kind"); return 0;
+        case BENDER_CFUNCTION: return SSA_ANY;
+        default: return SSA_BOTTOM;
+    }
+}
+
+/* Bytecode can fold [stdin 0] into a tuple constant. Check nested VM
+ * tuples before publishing the literal, with bounded work and no callbacks.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+static int ssa_literal_tree(Bender x, int *fuel, int depth) {
+    if (depth == SSA_MAX_LITERAL_DEPTH || *fuel == 0) return 0;
+    --*fuel;
+    SsaType type = ssa_literal_type(bender_type(x));
+    if (type != SSA_TUPLE) return type != SSA_BOTTOM;
+    BenderTuple tuple = bender_unwrap_tuple(x);
+    int32_t length = bender_tuple_length(tuple);
+    for (int32_t i = 0; i < length; i++)
+        if (!ssa_literal_tree(tuple[i], fuel, depth + 1)) return 0;
+    return 1;
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_constant(BenderCompiler *c, Bender x, const uint8_t *name) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn || fn->refusal) return 0;
+    BenderType kind = bender_type(x);
+    SsaType type = ssa_literal_type(kind);
+    int fuel = SSA_MAX_LITERAL_NODES;
+    /* Only bytecode loads the actual value. SSA records where it flows.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    if (kind == BENDER_ABSTRACT || (type == SSA_TUPLE && !ssa_literal_tree(x, &fuel, 0)))
+        return benderc_ssa_emit(c, (SsaValue){.op = SSA_OPAQUE_CONST, .type = SSA_ANY, .name = name});
+    if (type == SSA_BOTTOM) {
+        benderc_ssa_refuse(c, "constant-kind");
+        return 0;
     }
     return benderc_ssa_emit(c, (SsaValue){.op = SSA_CONST, .type = type, .literal = x, .name = name});
 }
@@ -581,7 +611,8 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
     static const char *const ops[] = {
         "param", "const", "capture", "add", "sub", "mul", "div", "band", "bor", "bxor",
         "lt", "eq", "gt", "lte", "gte", "neq",
-        "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get", "move", "array"
+        "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get", "move", "array",
+        "opaque-const"
     };
     int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET;
     int fields = 8 + (value->op == SSA_PHI) + has_index + (value->op == SSA_CLOSURE) +

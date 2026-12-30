@@ -411,6 +411,7 @@
     (or (= op :bind) (= op :move)) (arg-facts 0)
     (or (= op :read) (= op :capture))
     (if (empty? arg-facts) (leaf-fact (field value :type)) (arg-facts 0))
+    (= op :opaque-const) top
     (= op :const)
     (let [literal (field value :literal)]
       (if (nil? literal) (leaf-fact (field value :type)) (literal-fact literal 0)))
