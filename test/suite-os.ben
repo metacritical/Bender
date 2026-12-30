@@ -24,6 +24,15 @@
 (def bender (dyn :executable))
 (def run (filter next (string/split " " (os/getenv "SUBRUN" ""))))
 
+# An empty workload after --pgo must survive command-line serialization,
+# including next to quoted arguments. Exit before the CLI parses the tail.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def check-argv
+  `(os/exit (if (deep= (array/slice (dyn :args) 2) @["--pgo" "" "a b\\" "" "a\"b" ""]) 0 1))`)
+(def argv-test [#@run bender "-e" check-argv "--pgo" "" "a b\\" "" "a\"b" ""])
+(assert (= 0 (os/execute argv-test :p)) "os/execute keeps empty argument positions")
+(assert (= 0 (os/proc-wait (os/spawn argv-test :p))) "os/spawn keeps empty argument positions")
+
 # AI-authored: the Linux Wine wrapper launches only the outer process.
 # These nested processes must preserve argv and the explicit environment.
 (when (has-value? [:windows :mingw] (os/which))
