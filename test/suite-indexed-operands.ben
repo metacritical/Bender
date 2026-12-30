@@ -1,0 +1,42 @@
+# AI-authored: specialized indexed operations must preserve their operands.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn assign-value [xs]
+  (var v 9)
+  (var more true)
+  (while more
+    (set v (put xs 0 v))
+    (set more false))
+  v)
+(defn assign-dynamic-value [xs k]
+  (var v 9)
+  (set v (put xs k v))
+  v)
+(defn assign-key [xs]
+  (var k 0)
+  (set k (put xs k 9))
+  k)
+(defn indirect [f xs] (f xs 0 9))
+(each f [assign-value |(assign-dynamic-value $ 0) assign-key]
+  (def xs @[2])
+  (def expected @[2])
+  (assert (= expected (indirect put expected)))
+  (assert (= xs (f xs)))
+  (assert (= (expected 0) (xs 0))))
+
+(defn store-minus [t] (put t -0.0 5))
+(defn store-plus [t] (put t 0 5))
+(defn store-indirect [f t] (f t -0.0 5))
+(defn read-minus [t] (in t -0.0))
+(defn read-plus [t] (in t 0))
+(defn bits [x] (string (buffer/push-float64 @"" :be x)))
+(assert (= (bits -0.0) (bits (next (store-indirect put @{}))) (bits (next (store-minus @{})))))
+(assert (= (bits 0) (bits (next (store-plus @{})))))
+(assert (= 7 (read-minus @[7]) (read-plus @[7])))
+(defn has-op [f op] (some |(= op (first $)) ((disasm f) :bytecode)))
+(assert (has-op read-minus 'in))
+(assert (has-op store-minus 'put))
+(assert (not (has-op read-plus 'in)))
+(assert (not (has-op store-plus 'put)))
+(end-suite)
