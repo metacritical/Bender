@@ -164,6 +164,7 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
   (when (site :math) (out "  /* WPO shared exact math */"))
   (when (site :write-args) (out "  /* WPO shared multiple writers */"))
   (when (site :dense) (out "  /* WPO dense array storage */"))
+  (when (site :captures) (out "  /* WPO shared numeric captures */"))
   (when writable
     (out "  /* WPO mixed SSA length write */")
     (when (site :integer) (out "  /* WPO checked i32 array write */"))
@@ -181,13 +182,15 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
            (string " && f->capacity - f->stackstart >= " ((site :d) :slotcount)
                    " + 2 * BENDER_FRAME_SIZE + 1") "")
         (if writable " && bender_native_array_elision_ok()" "")
-        " && nx_wpo_unboxed_ok(f, nxcallee_, &" (site :code) ", nxargc_)) {")
+         " && " (if (site :captures) "nx_ls_closure_ok" "nx_wpo_unboxed_ok")
+         "(f, nxcallee_, &" (site :code) ", nxargc_)) {")
   (unless result-arg (out "    double result;"))
   (when transactional (out "    int32_t nx_ls_polls;"))
   (when save-fp
     (out "    fenv_t saved;")
     (out "    if (fegetenv(&saved) == 0) {"))
   (out "      if (" (site :fn) "(" (string/join inputs ", ")
+       (if (site :captures) ", f, bender_unwrap_function(nxcallee_)" "")
        (if (site :pool) ", bender_unwrap_function(nxcallee_)->def->constants" "")
        (if writable ", &nxpc_" "")
        (if transactional ", &nx_ls_polls" "") (if result-arg "" ", &result") ")"

@@ -54,6 +54,7 @@
     (= op 'ldn) {:type :nil}
     (or (= op 'ldt) (= op 'ldf)) {:type :boolean :constant true :literal (= op 'ldt)}
     (= op 'ldi) (integer-range ((row :args) 1))
+    (if (= op 'ldu) (get-in math [:captures (row :pc)])) number
     (get-in math [:loads (row :pc)]) {:type :cfunction}
     (= op 'ldc)
     (let [value ((d :constants) ((row :args) 1))]
@@ -363,7 +364,9 @@
   GETI and INIM require the same numeric element and bounds checks.
   The caller must guard each read and account for the call's VM effects.
   Optional exact-math sites are conditional on the independently checked
-  LDC and single-use CALL1, live core identity and numeric input guards.`
+   LDC and single-use CALL1, live core identity and numeric input guards.
+   A capture site must check the live environment and numeric value before
+   using the result. No unconditional fact is added for LDU.`
   [d graph flow params &opt math]
   (check-entry d graph flow params)
   (assoc (solve d graph flow 0 params (if math math :array-calls)) :entry-types params))

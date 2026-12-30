@@ -5,6 +5,7 @@
 (def- write-file (string (module/expand-path "native-unboxed-length-write.ben" ":cur:/:all:")))
 (def- integer-file (string (module/expand-path "native-unboxed-length-i32.ben" ":cur:/:all:")))
 (def- dense-file (string (module/expand-path "native-unboxed-dense.ben" ":cur:/:all:")))
+(def- capture-file (string (module/expand-path "wpo/array-captures.ben" ":cur:/:all:")))
 
 (def- ctypes {:number "double " :i32 "int32_t " :array "const BenderArray *" :truth "int "
               :cfunction "BenderCFunction "})
@@ -104,8 +105,10 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
                    (if (= :i32 (kinds i)) (string "arg_" i) (name-of i))))
          (range (length guards)) guards))
   (when transactional (out loop-support))
+  (when (plan :captures) (out (module/value (require capture-file) 'support)))
   (when writable (out (module/value writes 'support)))
   (out "NX_WPO_UNBOXED_NOINLINE static int " name "(" (string/join params ", ")
+       (if (plan :captures) ", BenderFiber *fiber, BenderFunction *closure" "")
        (if (plan :pool) ", const Bender *pool" "")
        (if writable ", BenderNativePollCache *cache" "")
        (if transactional ", int32_t *polls" "") (if result-arg "" ", double *result") ") {")
@@ -178,6 +181,13 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
           (unless (= :dead (kinds dest)) (out "  " dst " = " lhs ";"))
           (= 'ldi op) (unless (= :dead (kinds dest))
                         (out "  " dst " = " (string (args 1)) (if integer ";" ".0;")))
+          (= 'ldu op)
+          (do
+            (unless (and (= :number (kinds dest))
+                         (= [(args 1) (args 2)] (get-in plan [:captures pc])))
+              (error :array-capture-site))
+            (out "  if (!nx_ls_capture(fiber, closure, " (string (args 1)) ", "
+                 (string (args 2)) ", &" dst ")) return 0;"))
           # Preserve VM math implementation and FP status by invoking
           # only the identity-checked unary core primitive with one
           # numeric argument. Negative sqrt goes to the VM before libm

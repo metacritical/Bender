@@ -1,0 +1,60 @@
+# Keep captured scalar storage conditional on the current closure. The
+# source graph nominates reads; only decoded LDU words identify the live
+# environment and offset. AI-authored by OpenAI GPT-6.3 Astra.
+(defn classify [graph expected]
+  (def reads @{})
+  (eachp [pc row] (graph :rows)
+    (when (= 'ldu (row :op))
+      (def [_ env slot] (row :args))
+      (put reads pc [env slot])))
+  (unless (= expected (length reads)) (error :array-capture-count))
+  (table/to-struct reads))
+
+(def support ```
+#ifndef NX_WPO_ARRAY_CAPTURE
+#define NX_WPO_ARRAY_CAPTURE
+#include <bender-native-helper.h>
+/* Prove the actual closure with the runtime's helper gate, then impose
+ * the additional frame and GC conditions of a frameless array call. */
+static int nx_ls_closure_ok(BenderFiber *f, Bender callee,
+                            const BenderNativeCode *code, int32_t argc) {
+  BenderNativeHelperGate gate;
+  if (f->stack_overflowed || f->stacktop > f->maxstack ||
+      (int64_t)f->stackstart + code->slotcount + BENDER_FRAME_SIZE + 8 > f->maxstack ||
+      f->capacity - f->stackstart < code->slotcount + BENDER_FRAME_SIZE ||
+      fegetround() != FE_TONEAREST) return 0;
+  return bender_native_helper_prove(f, callee, code, argc, &gate) && !bender_native_gc_due();
+}
+/* No environment normalization, stack growth or foreign-fiber borrowing.
+ * The call's pending arguments remain in the real frame. */
+static int nx_ls_capture(BenderFiber *f, BenderFunction *fn,
+                         int index, int slot, double *out) {
+  if (index >= fn->def->environments_length) return 0;
+  BenderFuncEnv *env = fn->envs[index];
+  if (!env || env->length <= slot || env->offset < 0) return 0;
+  const Bender *base;
+  if (env->offset == 0) {
+    if (!env->as.values) return 0;
+    base = env->as.values;
+  } else {
+    if (env->as.fiber != f || env->offset < BENDER_FRAME_SIZE ||
+        env->offset > f->frame || env->length > f->stackstart - env->offset) return 0;
+    int32_t pos = f->frame;
+    while (pos > env->offset) {
+      BenderStackFrame *frame = (BenderStackFrame *)(f->data + pos - BENDER_FRAME_SIZE);
+      if (frame->prevframe >= pos) return 0;
+      pos = frame->prevframe;
+    }
+    if (pos != env->offset) return 0;
+    BenderStackFrame *owner = (BenderStackFrame *)(f->data + pos - BENDER_FRAME_SIZE);
+    if (owner->env != env || !owner->func || !owner->func->def ||
+        owner->func->def->slotcount != env->length) return 0;
+    base = f->data + pos;
+  }
+  Bender value = base[slot];
+  if (!nx_wpo_length_finite(value)) return 0;
+  *out = bender_unwrap_number(value);
+  return nx_ls_normal_or_zero(*out);
+}
+#endif
+```)

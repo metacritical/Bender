@@ -135,6 +135,18 @@ index calculation exact. The helper checks bounds on each access,
 stages writes in the same storage used by subsequent reads, and
 publishes only dirty elements after the final poll reservation.
 
+`BENDER_WPO_ARRAY_CAPTURES=1` requests binary64 storage for numeric
+upvalue reads inside shared array helpers. The planner compares the
+number of lexical reads with the original `ldu` instructions. The
+decoded instruction identifies the environment and slot. The caller
+uses the runtime's closure identity check, retains the ordinary stack
+and GC guards, and passes the actual closure. Each `ldu` checks its
+environment and numeric value. A pending or foreign environment,
+non-number, or exceptional input leaves the original call in charge.
+No value is cached across calls. Stores to captured variables remain
+unsupported. Diagnostics report `guarded-captures` separately from
+successful execution.
+
 At `06cf5ee06` the early compiler refused both Fannkuch functions at
 `:call`. A later pass recovered the loop from bytecode. The AI-authored
 capture change now records two-argument `get` and `in` and three-argument

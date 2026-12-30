@@ -4,6 +4,7 @@
 (import ./ssa)
 (import ./slot-types :as typing)
 (def- math-file (string (module/expand-path "array-math.ben" ":cur:/:all:")))
+(def- capture-file (string (module/expand-path "array-captures.ben" ":cur:/:all:")))
 
 (def- arithmetic-ops
   '{add true addim true addd true sub true subim true subd true
@@ -19,7 +20,7 @@
 (defn- plain-int? [value]
   (and (not (abstract? value)) (int? value)))
 
-(defn- check-shape [d &opt indexed math]
+(defn- check-shape [d &opt indexed math captures]
   (decode/check (and (not (abstract? d)) (dictionary? d) (nil? (getproto d)))
                 :storage-definition)
   (def n (d :arity))
@@ -46,7 +47,11 @@
     # AI-authored by OpenAI GPT-6.3 Astra.
     (decode/check (or (nil? contents)
                       (and (plain-indexed? contents)
-                           (if (and indexed (= pool :constants))
+                            (cond
+                              (and indexed captures (= pool :environments))
+                              (and (<= 1 (length contents) 256)
+                                   (all (fn [index] (and (plain-int? index) (<= -1 index 255))) contents))
+                              (and indexed (= pool :constants))
                              (and (<= (length contents) 48)
                                   (all (fn [x] (if (number? x) true (if math (math x)))) contents))
                              (empty? contents))))
@@ -193,7 +198,7 @@
     (visit i (items i))
     (++ i)))
 
-(defn- check-loop-graph [graph writable &opt indexed]
+(defn- check-loop-graph [graph writable &opt indexed captures]
   (decode/check (all identity (graph :reachable)) :storage-unreachable)
   (var lengths 0)
   (var has-return false)
@@ -204,7 +209,8 @@
       (def op (row :op))
       (def mode (get comparisons op (array-ops op)))
        (def allowed (cond (other-ops op) true (arithmetic-ops op) true
-                          (= op 'ldc) indexed
+                           (= op 'ldc) indexed
+                           (= op 'ldu) captures
                          (= :indexed mode) indexed
                          (= :indexed-write mode) (if indexed writable)
                          (= :write mode) (if (= op 'put) writable (if indexed true writable))
@@ -365,11 +371,12 @@
                 :storage-write-reassigned)
   write-arg)
 
-(defn- prove-loop [d &opt writable indexed result-arg exact]
+(defn- prove-loop [d &opt writable indexed result-arg exact capture-count]
   (def library (if indexed (if exact (require math-file))))
-  (check-shape d indexed (if library (module/value library 'operation)))
+  (check-shape d indexed (if library (module/value library 'operation)) capture-count)
   (def graph (cfg/build d))
-  (def [lengths cyclic] (check-loop-graph graph writable indexed))
+  (def [lengths cyclic] (check-loop-graph graph writable indexed capture-count))
+  (def captures (if capture-count ((module/value (require capture-file) 'classify) graph capture-count)))
   (def flow (ssa/analyze graph))
   (def math (if library ((module/value library 'classify) d graph flow)))
   (when indexed (decode/check (<= (length (flow :values)) 512) :storage-frame-budget))
@@ -380,10 +387,12 @@
   (def write-arg (when writable (unless indexed (write-argument graph flow arity))))
   (def storage (select-loop-storage graph flow arity result-arg math))
   (def guards (entry-guards storage arity))
-  (check-loop-types d graph flow guards storage (if indexed true writable) result-arg math)
+  (check-loop-types d graph flow guards storage (if indexed true writable) result-arg
+                    (if captures (assoc (or math {}) :captures captures) math))
   (def selected {:guards guards :storage storage :rows (graph :rows) :flow flow
                  :count lengths :arithmetic true})
   (if indexed (assoc selected :loop cyclic :result-arg result-arg
+                              :captures captures
                               :math (if math (unless (empty? (math :calls)) math))
                               :pool (some (fn [row] (= 'ldc (row :op))) (graph :rows)))
     (if write-arg (assoc selected :write-arg write-arg) selected)))
@@ -393,8 +402,8 @@
 # emitted until the semantic consumer verifies every indexed site, checks
 # the nominated argument widths and supplies a unique PUT origin if needed.
 # AI-authored by OpenAI GPT-6.3 Astra.
-(defn indexed-loop [d writable &opt result-arg exact]
-  (def selected (prove-loop d writable true result-arg exact))
+(defn indexed-loop [d writable &opt result-arg exact capture-count]
+  (def selected (prove-loop d writable true result-arg exact capture-count))
   (decode/check (some (fn [row] (array-ops (row :op))) (selected :rows)) :storage-missing-index)
   selected)
 

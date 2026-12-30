@@ -64,8 +64,10 @@
   (var has-math false)
   (var writes false)
   (var arity 0)
+  (var captures 0)
   (each row rows
     (when (= :param (row :op)) (++ arity))
+    (when (= :capture (row :op)) (++ captures))
     (when (= :call (row :op))
       (def site (get-in demands [:sites [root (row :id)]]))
       (def key
@@ -86,9 +88,10 @@
             [:math code])))
       (put counts key (inc (get counts key 0)))))
   (def result-arg (demands :result-arg))
-  (def plan (if (and writes signed (not has-math))
+  (def capture-count (when (and (pos? captures) (enabled "BENDER_WPO_ARRAY_CAPTURES")) captures))
+  (def plan (if (and writes signed (not has-math) (not capture-count))
               (try (integer/indexed-write d result-arg) ([_] (storage/indexed-loop d true result-arg)))
-              (storage/indexed-loop d writes result-arg has-math)))
+              (storage/indexed-loop d writes result-arg has-math capture-count)))
   (need (= arity (length (plan :guards))) :array-arity)
   (eachp [i guard] (plan :guards)
     (need (= (= :array guard) (true? (get-in demands [:guards [root i]]))) :array-abi))
@@ -146,6 +149,7 @@
       {:guards (plan :guards) :write-arg (plan :write-arg) :result-arg (plan :result-arg)
        :width (if (plan :integer) :i32 :binary64) :write-args (plan :write-args)
        :dense (plan :dense)
+       :capture-loads (if (plan :captures) (length (plan :captures)))
        :exact-calls (if (plan :math) (length (get-in plan [:math :calls])) 0)
        :sites (length (plan :array-sites))})
     ([why]

@@ -724,6 +724,7 @@ install_data(
   'tools/wpo/result-region.ben',
   'tools/wpo/array-math.ben',
   'tools/wpo/array-dense.ben',
+  'tools/wpo/array-captures.ben',
   'tools/wpo/early-indexed-origins.ben',
   'tools/wpo/early-machine-i32.ben',
   'tools/wpo/i32-decode.ben',
