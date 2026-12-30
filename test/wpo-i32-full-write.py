@@ -198,14 +198,22 @@ def qualify(work):
             committed += sum(map(int, got))
         print(f"{label}: {len(CASES)} cases matched VM; i32 commits={committed}", flush=True)
 
-    def direct(generated, names, reverse=False, forward=False):
+    def direct(generated, names, reverse=False, forward=False, ldc=False):
         image = work / "direct"
         parent, child = ("reverse-caller", "reverse-prefix") if reverse else (DIRECT_CALLER, DIRECT_LEAF)
         caller = f"nx_{names[parent]}_code"
         leaf = f"nx_{names[child]}_code"
+        if ldc:
+            run(cli, "--no-jit", ROOT / "test/wpo-forward-ldc.ben", generated / "forward-ldc.h",
+                names[child], BENDER_WPO_I32_FORWARD="1", BENDER_WPO_I32_ENTRY="1",
+                BENDER_WPO_I32_EXACT="1")
+            caller = "nx_97001_code"
+            parent = ("(asm {:arity 2 :constants [" + child + "] "
+                      ":bytecode '[(push2 0 1) (ldc 1 0) (call 2 1) (ret 2)]})")
         run(*cc, *cflags, "-std=c99", "-UNDEBUG", "-I", generated, "-I", source / "core",
             *(["-DWPO_TEST_INDUCTION"] if reverse else []),
             *(["-DWPO_TEST_FORWARD"] if forward else []),
+            *(["-DWPO_TEST_FORWARD_LDC"] if ldc else []),
             "-DWPO_TEST_FULL_WRITE", f"-DCHECKED_CALLER_CODE={caller}", f"-DCHECKED_LEAF_CODE={leaf}",
             ROOT / "test/c/wpo-write-i32.c", archive, *libs, "-o", image)
         result = run(image, f"(do\n{FIXTURE.read_text()}\n[{parent} {child}])")
@@ -244,6 +252,7 @@ def qualify(work):
             check(forwarded, "shared-forward-forced", shared=True, forced=True, forward=True)
             for reverse in (False, True):
                 direct(generated, names, reverse=reverse, forward=True)
+                direct(generated, names, reverse=reverse, forward=True, ldc=True)
                 direct(generated, names, reverse=reverse)
 
 

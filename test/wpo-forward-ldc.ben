@@ -1,0 +1,16 @@
+# Generate a linked caller whose callee load clobbers the second argument.
+# Reuse the actual writer and descriptor from the compiled fixture.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ../tools/loop-executor :as executor)
+(import ../tools/native-unboxed-forward :as forward)
+(def [output id] (slice (dyn :args) 1))
+(def caller (disasm (asm {:arity 2 :constants [identity]
+                          :bytecode '[(push2 0 1) (ldc 1 0) (call 2 1) (ret 2)]})))
+(def site {:length-call true :write-arg 0 :integer true :fp-status :preserved
+           :argc 2 :guards [:array :array]
+           :fn (string "nx_wpo_unboxed_" id) :code (string "nx_" id "_code")})
+(def hook (forward/prepare caller {2 site}))
+(assert hook)
+(def source (with-dyns [:native-wpo-push2 hook] (executor/emit 97001 caller)))
+(assert (string/find "/* WPO forward signed PUSH2 */" source))
+(spit output source)

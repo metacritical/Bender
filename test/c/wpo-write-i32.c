@@ -32,6 +32,9 @@ static int observe_poll_room(BenderNativePollCache *cache, int32_t ticks) {
 #endif
 
 #include "native.c"
+#ifdef WPO_TEST_FORWARD_LDC
+#include "forward-ldc.h"
+#endif
 
 #ifdef WPO_TEST_FULL_WRITE
 #undef bender_native_poll_room_cached
@@ -161,9 +164,14 @@ static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const
      * commit nor refusal should write them. AI-authored by OpenAI GPT-6.3 Astra. */
     const int entry_pc = call_pc - 2;
     assert(entry_pc >= 0 && caller->bytecode[entry_pc] == (JOP_PUSH_2 | (1u << 16)));
+#ifdef WPO_TEST_FORWARD_LDC
+    assert(target == 1 && caller->bytecode[entry_pc + 1] == (JOP_LOAD_CONSTANT | (target << 8)));
+    assert(bender_u64(slots[target]) == bender_u64(input_value));
+#else
     assert((caller->bytecode[entry_pc + 1] & 0xffffu) == (JOP_LOAD_UPVALUE | (target << 8)));
     assert(target >= ARG_COUNT);
     slots[target] = bender_wrap_integer(-77);
+#endif
     const Bender unused[] = {bender_wrap_integer(901), bender_wrap_integer(902)};
     memcpy(fiber->data + start, unused, sizeof unused);
 #else
