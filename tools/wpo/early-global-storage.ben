@@ -6,6 +6,9 @@
 (def default-work-limit 2097152)
 (def- max-factor 1048576)
 (def- option-keys {:box-cost true :unbox-cost true :weights true :work-limit true :epoch true})
+(def- predicates-file (string (module/expand-path "early-global-predicates.ben" ":cur:/:all:")))
+
+(defn- predicates? [] (= "1" (os/getenv "BENDER_WPO_GLOBAL_PREDICATES")))
 
 (defn- need [condition reason]
   (unless condition (error reason)))
@@ -154,9 +157,18 @@
       (def numbers (proof/prove paths functions targets (boundaries :entries) basis spend))
       (when variant (need (numbers [(variant 0) :result]) :global-storage-variant-result))
       (proof/audit-effects paths functions (boundaries :entries) numbers spend)
-      (def plan (storage-cut/select paths functions targets boundaries numbers opts spend))
-      (assoc plan :basis (if variant (assoc basis :variant variant) basis)
-             :targets targets :numeric (table/to-struct numbers)))
+      (def base (storage-cut/select paths functions targets boundaries numbers opts spend))
+      (def plan (assoc base :basis (if variant (assoc basis :variant variant) basis)
+                       :targets targets :numeric (table/to-struct numbers)))
+      # The optional refinement gets a separate bounded pass. Refusal
+      # preserves the already checked cut, including its conversions.
+      # AI-authored by OpenAI GPT-6.3 Astra.
+      (if (predicates?)
+        (assoc plan :predicates
+          (try ((module/value (require predicates-file) 'refine)
+                paths functions plan boundaries (get variant 0) (fuel options))
+            ([why] {:ok false :reason (if (keyword? why) why :predicate-storage-input)})))
+        plan))
     ([why] {:ok false :reason (if (keyword? why) why :global-storage-input)})))
 
 (defn analyze
@@ -178,6 +190,9 @@
    are no speculative guards. A direct builtin length call seeds a numeric
    result when every receiver origin is a local pair or immutable literal.
    The builtin's own ABI stays boxed.
+   With BENDER_WPO_GLOBAL_PREDICATES=1, :predicates describes the candidate
+   storage and signatures of closed Boolean components. Public arguments,
+   opaque calls, captures and returns retain the fallback representation.
    :numeric-ops marks arithmetic and comparison
    operand demands modeled as numeric. The consumer still
    needs operation, ABI, exact FP, VM visibility and recovery admission.
@@ -240,6 +255,7 @@
   [plan batch &opt options]
   (try
     (and (struct? plan) (true? (plan :ok))
+         (= (predicates?) (has-key? plan :predicates))
          (let [solution (inference/analyze batch)]
            (and (solution :ok)
                 (let [spend (fuel options)]

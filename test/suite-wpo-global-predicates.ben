@@ -1,0 +1,116 @@
+# A semantic Boolean component must survive both the whole-batch proof
+# and the machine verifier, including private edges and parallel copies.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-machine-region :as region)
+(import ../tools/wpo/early-machine-c :as c)
+(import ../tools/wpo/early-machine-predicates :as machine)
+(start-suite)
+
+(def switch "BENDER_WPO_GLOBAL_PREDICATES")
+(def backend "BENDER_WPO_MACHINE_PREDICATES")
+(def saved (os/getenv switch))
+(def prior (os/getenv backend))
+(def root [0])
+(def child [0 0])
+(defn capture [form]
+  (def env (make-env))
+  (put env :wpo-ssa @[])
+  (assert (function? (compile form env "global-predicates.ben")))
+  (def batch (array/slice (env :wpo-ssa) 1))
+  (each graph batch (assert (nil? (graph :refusal)) (describe (graph :refusal))))
+  batch)
+(defn checked [plan]
+  (assert (true? (plan :ok)) (describe (plan :reason)))
+  plan)
+(defn predicates [batch guards]
+  (def plan (checked (global/solve-guarded-region batch root guards)))
+  (assert (= plan (global/solve-guarded-region (reverse batch) root guards)))
+  (checked (plan :predicates)))
+(defn emit [lowered] ((checked (c/emit lowered root)) :c))
+
+(os/setenv switch "0")
+(os/setenv backend "1")
+(def batch (capture '(fn [p x y]
+                      (let [pick (fn [flag a] (if flag a (+ a 1)))
+                            flag (if p (< x y) false)]
+                        (pick flag x)))))
+(def rows (get-in batch [0 :values]))
+(def call (find |(= :call ($ :op)) rows))
+(def claims [[root (call :id) (call :pc) child]])
+(defn lower []
+  (checked (region/lower-guarded-calls batch root [1 2] claims {})))
+(def baseline (lower))
+(assert (not (has-key? (baseline :selection) :predicates)))
+(def legacy (emit baseline))
+(assert (string/find ", int arg_0, " legacy))
+(def static (checked (global/solve batch)))
+(assert (global/compatible? static batch))
+
+(os/setenv switch "1")
+(assert (not (global/compatible? static batch)))
+(def fresh (checked (global/solve batch)))
+(assert (global/compatible? fresh batch))
+(assert (zero? ((checked (fresh :predicates)) :count)))
+(def lowered (lower))
+(def selected (checked (get-in lowered [:selection :predicates])))
+(assert (= selected (predicates batch [1 2])))
+(assert (= (baseline :selection) (dissoc (lowered :selection) :predicates)))
+(assert (= (baseline :functions) (lowered :functions)))
+(assert (= [:boxed :number :number] (get-in selected [:signatures root :args])))
+(assert (= [:predicate :number] (get-in selected [:signatures child :args])))
+(assert (= {[child 0] true} (selected :arguments)))
+(each op [:lt :phi]
+  (def id ((find |(= op ($ :op)) rows) :id))
+  (assert (get-in selected [:values [root id]]))
+  (assert (= :predicate (get-in selected [:storage root id]))))
+(def actual (checked (machine/plan (lowered :functions) root nil selected)))
+(assert (= (selected :values) (actual :values)))
+(assert (= (selected :arguments) (actual :arguments)))
+(assert (= legacy (emit lowered)))
+
+# Missing selection, a rejected pass or a single inconsistent edge
+# must leave the callee and *all* of its incoming copies boxed.
+(defn boxed [candidate]
+  (def code (emit candidate))
+  (assert (string/find ", Bender arg_0, double arg_1, double *result" code))
+  (assert (string/find "Bender phi_0;" code)))
+(boxed baseline)
+(boxed (assoc-in lowered [:selection :predicates] {:ok false :reason :global-storage-budget}))
+(boxed (assoc-in lowered [:selection :predicates :arguments] {}))
+(boxed (assoc-in lowered [:selection :predicates :storage root ((call :args) 1)] :boxed))
+(boxed (assoc-in lowered [:selection :predicates :signatures child :args 0] :boxed))
+(assert (= :machine-budget ((machine/plan (lowered :functions) root 0 selected) :reason)))
+(os/setenv backend "0")
+(boxed lowered)
+
+# The same formal sees every syntactic caller, including the arm whose
+# input is known only to be truthy at runtime.
+(def mixed (capture '(fn [p x]
+                      (let [pick (fn [flag] (if flag 1 2))]
+                        (if p (pick (< x 3)) (pick p))))))
+(def blocked (predicates mixed [1]))
+(assert (= 0 (blocked :count)))
+(assert (= [:boxed] (get-in blocked [:signatures child :args])))
+(def multi (capture '(fn [p x]
+                      (let [pick (fn [flag] (if flag 1 2))]
+                        (if p (pick (< x 3)) (pick true))))))
+(assert (= [:predicate] (get-in (predicates multi [1]) [:signatures child :args])))
+(def loop-batch (capture '(fn [n]
+                           (var i 0)
+                           (var flag true)
+                           (while (< i n)
+                             (set flag (if flag (< i 4) false))
+                             (set i (+ i 1)))
+                           (if flag i 0))))
+(def loop-plan (checked ((checked (global/solve-guarded loop-batch root [0])) :predicates)))
+(def raw-phis
+  (filter |(and (= :phi ($ :op)) (get-in loop-plan [:values [root ($ :id)]]))
+          (get-in loop-batch [0 :values])))
+(assert (>= (length raw-phis) 2))
+(def return-batch (capture '(fn [] true)))
+(assert (zero? ((checked ((checked (global/solve return-batch)) :predicates)) :count)))
+(os/setenv switch saved)
+(os/setenv backend prior)
+(end-suite)

@@ -138,6 +138,7 @@ case "$(uname -s):$(uname -m)" in
         test -s "$tools/wpo/early-call-tokens.ben"
         test -s "$tools/wpo/early-machine-chain.ben"
         test -s "$tools/wpo/early-machine-predicates.ben"
+        test -s "$tools/wpo/early-global-predicates.ben"
         test -s "$tools/wpo/early-machine-chain-vm.ben"
         test -s "$tools/wpo/aot-join-frame.ben"
         test -s "$tools/wpo/early-pair-count.ben"

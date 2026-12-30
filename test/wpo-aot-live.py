@@ -26,6 +26,7 @@ def check(work, arm64, predicates=False):
     env = {key: value for key, value in os.environ.items() if not key.startswith("BENDER_")}
     env.update(BENDER_TOOLS=str(TOOLS), BENDER_WPO_AOT_MACHINE="1", BENDER_WPO_AOT_RECOVERY="1",
                BENDER_WPO_MACHINE_PREDICATES=str(int(predicates)),
+               BENDER_WPO_GLOBAL_PREDICATES=str(int(predicates)),
                BENDER_WPO_AOT_MACHINE_ARM64="1" if arm64 else "0",
                BENDER_WPO_PGO="1", BENDER_WPO_SCALAR="1", BENDER_WPO_SITES="1",
                BENDER_JIT="off", BENDER_NO_PROFILE="1", BENDER_TIMESLICE="0",

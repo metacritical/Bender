@@ -166,6 +166,7 @@ WPO_TOOLS+=tools/wpo/early-lower.ben tools/wpo/early-copies.ben
 WPO_TOOLS+=tools/wpo/early-loop-entry.ben
 WPO_TOOLS+=tools/wpo/early-loop-proof.ben tools/wpo/early-loop-proof-cfg.ben
 WPO_TOOLS+=tools/wpo/early-global-storage.ben tools/wpo/early-global-storage-proof.ben tools/wpo/early-global-storage-cut.ben
+WPO_TOOLS+=tools/wpo/early-global-predicates.ben
 WPO_TOOLS+=tools/wpo/early-admit.ben tools/wpo/early-bytecode.ben
 WPO_TOOLS+=tools/wpo/early-c-emit.ben tools/wpo/early-c-pair.ben tools/wpo/early-native.ben
 WPO_TOOLS+=tools/wpo/early-representation.ben tools/wpo/early-representation-cut.ben
@@ -414,9 +415,10 @@ bench-wpo-join-live: $(NATIVE_TEST_RUNTIME)
 test-wpo-machine-predicates: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires NATIVE_EXECUTORS=1' >&2; exit 1; }
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-predicates.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-global-predicates.ben
 	@set -e; dir=$$(mktemp -d "$(CURDIR)/build/predicate.XXXXXXXX"); \
 	  trap 'rm -rf "$$dir"' EXIT; \
-	  BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/wpo-machine-predicates.ben "$$dir"; \
+	  BENDER_WPO_GLOBAL_PREDICATES=1 BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/wpo-machine-predicates.ben "$$dir"; \
 	  $(HOSTCC) -std=c99 -O2 -Wall -Wextra -Werror -UNDEBUG -fno-fast-math -frounding-math -ftrapping-math -ffp-contract=off \
 	    -Ibuild -I"$$dir" $(LDFLAGS) "$$dir/machine-predicate-control.c" "$$dir/machine-predicates.c" \
 	    test/c/wpo-machine-predicates.c $(BENDER_STATIC_LIBRARY) $(CLIBS) -o "$$dir/compare"; \

@@ -25,7 +25,12 @@
     (unless (and (not (abstract? info)) (dictionary? info) (nil? (getproto info))
                  (all {:polls true :poll-abi true :recovery true} (keys info)))
       (error :region-metadata))
-    (put region path (checked (machine/lower graph storage (merge @{} options info)))))
+    (def lowered (checked (machine/lower graph storage (merge @{} options info))))
+    # Single-body emitters receive the member alone. Keep the global
+    # candidate outside its checked CFG and fallback ABI.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    (put region path (if (selection :predicates)
+                       (assoc lowered :predicates (selection :predicates)) lowered)))
   {:ok true :selection selection :functions (table/to-struct region)})
 
 (def lower-guarded-call calls/lower-guarded-call)

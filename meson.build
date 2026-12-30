@@ -717,6 +717,7 @@ install_data(
   'tools/wpo/early-global-storage.ben',
   'tools/wpo/early-global-storage-proof.ben',
   'tools/wpo/early-global-storage-cut.ben',
+  'tools/wpo/early-global-predicates.ben',
   'tools/wpo/early-admit.ben',
   'tools/wpo/early-bytecode.ben',
   'tools/wpo/early-c-emit.ben',

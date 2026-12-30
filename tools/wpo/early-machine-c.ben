@@ -126,12 +126,14 @@ static int machine_unbox(Bender box, double *out) {
 (defn- function-name [index] (string "machine_fn_" index))
 
 # AI-authored: select storage only after admission, over all reachable
-# bodies together. Neither supplied metadata nor a previous plan can
-# change the ABI. A budget refusal retains the checked boxed program.
+# bodies together. A semantic plan may veto a component but cannot
+# authorize one. A budget refusal retains the checked boxed program.
 (def- predicate-module (string (module/expand-path "early-machine-predicates.ben" ":cur:/:all:")))
-(defn- select-predicates [out functions root]
+(defn- select-predicates [out functions root &opt global]
   (when (= "1" (os/getenv "BENDER_WPO_MACHINE_PREDICATES"))
-    (def selection ((module/value (require predicate-module) 'plan) functions root))
+    (def semantic (when (= "1" (os/getenv "BENDER_WPO_GLOBAL_PREDICATES"))
+                    (or (get global :predicates) {})))
+    (def selection ((module/value (require predicate-module) 'plan) functions root nil semantic))
     (when (if (selection :ok) (pos? (selection :count)))
       (out "/* machine-predicates: " (selection :count) " */")
       selection)))
@@ -382,7 +384,7 @@ static int machine_unbox(Bender box, double *out) {
   (def text @"")
   (defn out [& parts] (buffer/push-string text (string #@parts "\n")))
   (frame-helpers out)
-  (emit-body out {path id} cfg (select-predicates out functions path) true maps nil hash-fields)
+  (emit-body out {path id} cfg (select-predicates out functions path lowered) true maps nil hash-fields)
   (assoc plan :body (string text) :name (function-name id)))
 
 (defn forward-frame-body [region id]
@@ -404,12 +406,12 @@ static int machine_unbox(Bender box, double *out) {
   (def text @"")
   (defn out [& parts] (buffer/push-string text (string #@parts "\n")))
   (frame-helpers out)
-  (def selection (select-predicates out functions root))
+  (def selection (select-predicates out functions root (region :selection)))
   (emit-body out indices (get-in functions [child :cfg]) selection true)
   (emit-body out indices (get-in functions [root :cfg]) selection true nil true)
   (assoc plan :body (string text) :name (function-name caller-name)))
 
-(defn- emit-c [functions root name plan local visible hash-fields]
+(defn- emit-c [functions root name plan local visible hash-fields global]
   (def {:paths paths :args args :sites sites} plan)
   (def cfgs (map |(get-in functions [$ :cfg]) paths))
   (def ops @{})
@@ -435,14 +437,14 @@ static int machine_unbox(Bender box, double *out) {
             (ops :number-literal) (ops :box-number) (ops :unbox-number))
     (out nan-code))
   (when (ops :unbox-number) (out unbox-code))
-  (def selection (select-predicates out functions root))
+  (def selection (select-predicates out functions root global))
   (eachp [index cfg] cfgs (out (body-declaration index cfg nil selection) ";"))
   (out "")
   (each cfg cfgs (emit-body out indices cfg selection nil nil nil hash-fields))
   (emit-entry out name (length paths) (indices root) args local visible)
   (string text))
 
-(defn- build [functions root export-name local visible &opt hash-fields]
+(defn- build [functions root export-name local visible &opt hash-fields global]
   (def name (or export-name "bender_ssa_machine"))
   (contract/need (and (string? name) (<= (length name) 96) (peg/match entry-name name))
                  :machine-c-symbol)
@@ -450,7 +452,7 @@ static int machine_unbox(Bender box, double *out) {
   (def inline-polls (and (true? visible) (not (empty? (plan :sites)))))
   (table/to-struct
     (merge plan {:ok true :symbol name :root root :result :number :cflags cflags
-                  :c (emit-c functions root name plan local inline-polls hash-fields)})))
+                  :c (emit-c functions root name plan local inline-polls hash-fields global)})))
 
 (defn emit
   `Emit one C99 translation unit from early-machine-region/lower. The export is:
@@ -495,7 +497,7 @@ static int machine_unbox(Bender box, double *out) {
   [region root &opt export-name visible]
   (try
     (if (true? (get region :ok))
-      (build (region :functions) root export-name nil visible)
+      (build (region :functions) root export-name nil visible nil (region :selection))
       {:ok false :reason (or (get region :reason) :machine-c-region)})
     ([reason] {:ok false :reason (if (keyword? reason) reason :machine-c-input)})))
 
@@ -510,6 +512,6 @@ static int machine_unbox(Bender box, double *out) {
   (try
     (if (true? (get lowered :ok))
       (let [root (get-in lowered [:cfg :path])]
-        (build (table/to-struct (table root lowered)) root export-name local visible hash-fields))
+        (build (table/to-struct (table root lowered)) root export-name local visible hash-fields lowered))
       {:ok false :reason (or (get lowered :reason) :machine-c-function)})
     ([reason] {:ok false :reason (if (keyword? reason) reason :machine-c-input)})))
