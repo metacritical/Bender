@@ -143,6 +143,18 @@ def check(base):
         assert f"Lnx_arm64_{ident}_raw:\\n".encode() in code
         linked_probe("wpo-machine-captures.c", "probe-captures-arm64", "-DTEST_ARM64=1",
                      f"-DCODE=nx_{ident}_code", f"-DBODY=nx_machine_{ident}")
+        # Recheck interrupted slots after linear scan changes homes.
+        # AI-authored by OpenAI GPT-6.3 Astra.
+        for fast in ("0", "1"):
+            _, wide, log = build("--production", "--no-pgo", source=source,
+                                 BENDER_WPO_AOT_RECOVERY="1", BENDER_WPO_MACHINE_CAPTURES="1",
+                                 BENDER_WPO_AOT_MACHINE_ARM64="1", BENDER_WPO_ARM64_ARG_REGS="1",
+                                 BENDER_WPO_MACHINE_ARM64_FAST=fast, BENDER_WPO_MACHINE_NAN_CHAIN=fast)
+            assert f"wpo-machine-arm64 {ident} mandel-iter frame=" in log, log
+            leaf = wide.split(f"Lnx_arm64_{ident}_raw:\\n".encode(), 1)[1].split(b".cfi_endproc", 1)[0]
+            assert re.search(rb"\bd2\b", leaf)
+            linked_probe("wpo-machine-captures.c", "probe-wide-" + fast, "-DTEST_ARM64=1",
+                         f"-DCODE=nx_{ident}_code", f"-DBODY=nx_machine_{ident}")
 
     partition_source = base / "capture-partition.ben"
     partition_source.write_text("""

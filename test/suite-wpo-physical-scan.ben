@@ -51,4 +51,18 @@
                               (not= (allocated (a :id)) (allocated (b :id)))))
                         inputs))
                  inputs))))
+# Exercise all incoming register counts under pressure.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def pressure (map |(span $ 0 10) (range 22)))
+(assert (= 9 ((scan/allocate pressure :arm64) :spills)))
+(for n 0 9
+  (def wide (scan/allocate pressure :arm64 nil n))
+  (assert (wide :ok))
+  (assert (= (inc n) (wide :spills)))
+  (def regs (keep |($ :reg) (values (wide :homes))))
+  (for r 0 32
+    (def expected (or (<= 16 r 28) (<= n r 7)))
+    (assert (= expected (has-value? regs (keyword (string "d" r)))))))
+(each [abi n] [[:arm64 -1] [:arm64 9] [:arm64 1.5] [:sysv-x64 2]]
+  (assert (= :argument-reservation ((scan/allocate pressure abi nil n) :reason))))
 (end-suite)

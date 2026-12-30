@@ -3,6 +3,8 @@
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/aot-machine-captures :as captures)
 (import ../tools/wpo/aot-machine-plan :as ordinary)
+(import ../tools/wpo/physical-cfg :as physical)
+(import ../tools/wpo/physical-arm64 :as arm)
 (start-suite)
 
 (defn capture [text]
@@ -89,4 +91,22 @@
 (assert (= {[5 1] 21} (result :polls)))
 (assert (= 1 (length (result :capture-guards))))
 (assert (string/find "0x4049000000000000" (captures/guard result)))
+# The two incoming doubles remain intact until both entry moves complete.
+# Replay must reject a plan from the other register policy.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def old-regs (os/getenv "BENDER_WPO_ARM64_ARG_REGS"))
+(defn allocate []
+  (physical/assign-poll-view (result :lowered) nil (result :resume)))
+(os/setenv "BENDER_WPO_ARM64_ARG_REGS" "0")
+(def limited (allocate))
+(os/setenv "BENDER_WPO_ARM64_ARG_REGS" "1")
+(def extended (allocate))
+(assert (< (get-in extended [:allocation :spills]) (get-in limited [:allocation :spills])))
+(def regs (keep |($ :reg) (values (get-in extended [:allocation :homes]))))
+(assert (has-value? regs :d2))
+(each source [:d0 :d1] (assert (not (has-value? regs source))))
+(assert ((arm/frame-poll-view extended (result :polls) 1 (result :resume)) :ok))
+(assert (= :machine-arm64-physical
+           (try (arm/frame-poll-view limited (result :polls) 1 (result :resume)) ([why] why))))
+(os/setenv "BENDER_WPO_ARM64_ARG_REGS" old-regs)
 (end-suite)
