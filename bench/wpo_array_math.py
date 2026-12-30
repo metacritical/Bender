@@ -3,6 +3,7 @@
 AI-authored by OpenAI GPT-6.2 Sol Fast.
 
 Capture: python3 -B bench/wpo_array_math.py --out /absolute/new-directory
+Dense:   python3 -B bench/wpo_array_math.py --dense --out /absolute/new-directory
 Verify:  python3 -B bench/wpo_array_math.py --verify /path/to/capture --csv /path/to/new.csv
 """
 
@@ -30,6 +31,7 @@ from wpo_spec_layout import AOT_FLAGS, C_FLAGS, GAME, REGISTRATION, ROOT, SIZES 
 
 
 SCHEMA = "array-math-nbody-v1"
+DENSE_SCHEMA = "array-dense-nbody-v1"
 SIZES = GAME_SIZES["nbody"]
 ARMS = ("wpo", "math", "multi", "c")
 BENDER_ARMS = ARMS[:-1]
@@ -37,6 +39,13 @@ PROBES = tuple(f"{arm}-probe" for arm in BENDER_ARMS)
 LABELS = dict(zip(ARMS, ("wpo", "wpo+global-arrays+array-math", "wpo+global-arrays+array-math+array-multi", "c")))
 COMPARISONS = (("math", "wpo"), ("multi", "wpo"), ("multi", "math"), ("c", "wpo"))
 FEATURES = ("shared", "math", "multi", "advance")
+DENSE_ARMS = ("wpo", "multi", "dense", "c")
+DENSE_PROBES = tuple(f"{arm}-probe" for arm in DENSE_ARMS[:-1])
+LABELS["dense"] = LABELS["multi"] + "+array-dense"
+DENSE_COMPARISONS = (("multi", "wpo"), ("dense", "wpo"), ("dense", "multi"), ("c", "wpo"))
+DENSE_FEATURES = (*FEATURES, "dense")
+DENSE_SWITCH = "BENDER_WPO_ARRAY_DENSE"
+DENSE_MARKER = b"/* WPO dense array storage */"
 MARKERS = {
     "math": b"/* WPO shared exact math */",
     "multi": b"/* WPO shared multiple writers */",
@@ -58,16 +67,22 @@ STOCK_ROWS = (
 )
 
 
-def orders():
-    rename = dict(zip(transfer.ARMS, ARMS))
+def panel_arms(dense):
+    return (DENSE_ARMS, DENSE_PROBES) if dense else (ARMS, PROBES)
+
+
+def orders(dense=False):
+    arms, _ = panel_arms(dense)
+    rename = dict(zip(transfer.ARMS, arms))
     sizes = dict(zip(transfer.SIZES, SIZES))
     for block in transfer.block_orders():
         yield [(sizes[n], rename[arm]) for n, arm in block]
 
 
-def build_plan(root, out, cc, objdump):
+def build_plan(root, out, cc, objdump, dense=False):
+    arms, _ = panel_arms(dense)
     plan = {}
-    for arm in ARMS:
+    for arm in arms:
         if arm == "c":
             argv = [cc, *CC_OPTIONS, *C_FLAGS, "nbody.c", "-o", arm, "-lm"]
             settings = {}
@@ -76,10 +91,12 @@ def build_plan(root, out, cc, objdump):
             settings = transfer.build_settings("off")
             settings.update(BENDER_WPO_GLOBAL_ARRAYS=str(int(arm != "wpo")),
                             BENDER_WPO_ARRAY_MATH=str(int(arm != "wpo")),
-                            BENDER_WPO_ARRAY_MULTI=str(int(arm == "multi")),
+                            BENDER_WPO_ARRAY_MULTI=str(int(arm in ("multi", "dense"))),
                             BENDER_WPO_UNBOXED_LENGTH="0", BENDER_WPO_UNBOXED_LENGTH_I32="0",
                             BENDER_NATIVE_EXECUTORS="1", CC=str(out / "record-cc"),
                             PAIR_COUNT_CC_TRACE=str(out / f"{arm}.compiler-argv"))
+            if dense:
+                settings[DENSE_SWITCH] = str(int(arm == "dense"))
         plan[arm] = dict(argv=argv, settings=settings, disassemble=tool_command(objdump, arm))
     return plan
 
@@ -100,16 +117,17 @@ def probe_plan(arm, timed, objdump, out):
 
 
 def image_files(arm):
-    if arm in PROBES:
+    if arm.endswith("-probe"):
         return (*build_files(arm), probe_source(arm.removesuffix("-probe")))
-    return (*build_files(arm), manifest_file(arm)) if arm in BENDER_ARMS else build_files(arm)
+    return build_files(arm) if arm == "c" else (*build_files(arm), manifest_file(arm))
 
 
-def run_groups():
-    yield "warm", [(n, arm) for n in SIZES for arm in ARMS]
-    for block, order in enumerate(orders(), 1):
+def run_groups(dense=False):
+    arms, probes = panel_arms(dense)
+    yield "warm", [(n, arm) for n in SIZES for arm in arms]
+    for block, order in enumerate(orders(dense), 1):
         yield f"block-{block}", order
-    yield "probe", [(n, arm) for n in SIZES for arm in PROBES]
+    yield "probe", [(n, arm) for n in SIZES for arm in probes]
 
 
 def run_files(group, arm, n):
@@ -117,17 +135,21 @@ def run_files(group, arm, n):
     return f"{stem}.out", f"{stem}.err"
 
 
-def artifact_names():
+def artifact_names(dense=False):
+    arms, probes = panel_arms(dense)
     yield from CANONICAL
-    for arm in (*ARMS, *PROBES):
+    for arm in (*arms, *probes):
         yield from image_files(arm)
-    for group, order in run_groups():
+    for group, order in run_groups(dense):
         for n, arm in order:
             yield from run_files(group, arm, n)
 
 
-def generated_sites(arm, source, manifest):
+def generated_sites(arm, source, manifest, dense=False):
     """Identify boxed call PCs and their successful retire points in stock native C."""
+    markers = {**MARKERS, "dense": DENSE_MARKER} if dense else MARKERS
+    if dense and arm != "dense":
+        require(DENSE_MARKER not in source, f"{arm}: dense marker with switch disabled")
     names = dict(re.findall(rb"^([0-9]+) (.+)$", manifest, re.M))
     pieces = source.split(SHARED_MARKER)
     sites = []
@@ -141,7 +163,7 @@ def generated_sites(arm, source, manifest):
         require(caller and boundary and len(call) == len(retire) == 1
                 and fallback.startswith(retire[0] + b");"),
                 f"{arm}: malformed shared-array call site")
-        features = {key: marker in block for key, marker in MARKERS.items()}
+        features = {key: marker in block for key, marker in markers.items()}
         require(features["write"] == (b"NX_WPO_WRITE_HIT();" in block)
                 and (not features["multi"] or features["write"]), f"{arm}: inconsistent writer markers")
         callee_id = call[0][1]
@@ -149,14 +171,15 @@ def generated_sites(arm, source, manifest):
                           caller_name=names.get(caller[3:], b"").decode(),
                           callee_name=names.get(callee_id, b"").decode(),
                           pc=int(retire[0]), **features))
-    for feature, marker in MARKERS.items():
+    for feature, marker in markers.items():
         require(source.count(marker) == sum(site[feature] for site in sites),
                 f"{arm}: {feature} marker outside a shared-array call")
     require(source.count(b"NX_WPO_LENGTH_HIT();") == len(sites)
             and source.count(b"NX_WPO_WRITE_HIT();") == sum(site["write"] for site in sites),
             f"{arm}: unexpected legacy length/write sites")
     require(not sites or arm != "wpo", f"{arm}: shared-array calls with switch disabled")
-    require(arm == "multi" or not any(site["multi"] for site in sites), f"{arm}: multi-writer switch disabled")
+    require(arm in ("multi", "dense") or not any(site["multi"] for site in sites),
+            f"{arm}: multi-writer switch disabled")
     return sites
 
 
@@ -192,7 +215,7 @@ def linked_edges(arm, image, text, sites):
     require(section, f"{arm}: missing ARM64 text section")
     text = text.split(b"\nDisassembly of section ", 1)[0]
     wanted = {b"main", *(site[key].encode() for site in sites for key in ("caller", "callee"))}
-    has_probe = bool(sites) and arm in PROBES
+    has_probe = bool(sites) and arm.endswith("-probe")
     if has_probe:
         wanted.add(b"nbody_site_report")
     bodies = {}
@@ -224,16 +247,17 @@ def linked_edges(arm, image, text, sites):
     return edges
 
 
-def inspect_builds(read, plan, root, out, cc, objdump):
+def inspect_builds(read, plan, root, out, cc, objdump, dense=False):
+    arms, probes = panel_arms(dense)
     sites = {"c": []}
-    for arm in BENDER_ARMS:
+    for arm in arms[:-1]:
         source = read(generated_files(arm)[1])
-        sites[arm] = generated_sites(arm, source, read(manifest_file(arm)))
+        sites[arm] = generated_sites(arm, source, read(manifest_file(arm)), dense)
         trace = check_compile(read(f"{arm}.compiler-argv"), root, out / arm, cc)
         plan[f"{arm}-probe"] = probe_plan(arm, trace, objdump, out)
         require(read(probe_source(arm)) == instrument(source, sites[arm]), f"{arm}: unexpected probe source")
     links = {arm: linked_edges(arm, read(arm), read(f"{arm}.disassembly"), sites[arm.removesuffix("-probe")])
-             for arm in (*ARMS, *PROBES)}
+             for arm in (*arms, *probes)}
     return sites, links
 
 
@@ -243,7 +267,7 @@ def check_output(stdout, stderr, exit_code, arm, n, expected, sites):
     lines = stderr.splitlines(keepends=True)
     if arm != "c" and lines and re.fullmatch(REGISTRATION, lines[0]):
         lines.pop(0)
-    if arm not in PROBES:
+    if not arm.endswith("-probe"):
         require(not lines, f"{label}: unexpected uninstrumented stderr")
         return {}
 
@@ -269,21 +293,26 @@ def check_output(stdout, stderr, exit_code, arm, n, expected, sites):
     return dict(length_hits=length, write_commits=writes, site_hits=[hits[i] for i in range(len(sites))])
 
 
-def coverage(arm, sites, timed, probe, hits):
+def coverage(arm, sites, timed, probe, hits, dense=False):
     result = {}
-    for feature in FEATURES:
+    for feature in DENSE_FEATURES if dense else FEATURES:
         if feature == "advance":
             indices = [i for i, site in enumerate(sites) if site["callee_name"] == "advance"]
+        elif feature == "dense":
+            indices = [i for i, site in enumerate(sites) if site["dense"] and site["callee_name"] == "advance"]
         else:
             indices = [i for i, site in enumerate(sites) if feature == "shared" or site[feature]]
         linked = [i for i in indices if timed[i]["calls"] and probe[i]["calls"]]
-        commits = sum(hits[i] for i in indices)
-        if arm == "wpo" or (arm == "math" and feature == "multi"):
+        # Credit dense commits only at sites linked in both images. AI-authored by OpenAI GPT-6.2 Sol Fast.
+        commits = sum(hits[i] for i in (linked if feature == "dense" else indices))
+        if arm == "wpo" or (arm == "math" and feature == "multi") or (feature == "dense" and arm != "dense"):
             status = "disabled"
         elif feature == "advance" and any(not site["callee_name"] for site in sites):
             status = "identity-gap"
         elif not indices:
             status = "no-emission"
+        elif feature == "dense" and commits:
+            status = "hit"
         elif len(linked) < len(indices):
             status = "link-gap"
         else:
@@ -292,29 +321,36 @@ def coverage(arm, sites, timed, probe, hits):
     return result
 
 
-def summarize(groups, sites, links):
+def summarize(groups, sites, links, dense=False):
+    arms, _ = panel_arms(dense)
+    comparisons = DENSE_COMPARISONS if dense else COMPARISONS
     medians, paired, evidence = {}, {}, {}
     blocks = [group["runs"] for name, group in groups.items() if name.startswith("block-")]
     for n in SIZES:
         rows = transfer.panel_blocks(blocks, n)
-        medians[str(n)] = {arm: statistics.median(row[arm] for row in rows) for arm in ARMS}
+        medians[str(n)] = {arm: statistics.median(row[arm] for row in rows) for arm in arms}
         paired[str(n)] = {
             f"{arm}_vs_{base}": dict(wins=sum(row[arm] < row[base] for row in rows),
                                      median_ratio=statistics.median(row[arm] / row[base] for row in rows))
-            for arm, base in COMPARISONS
+            for arm, base in comparisons
         }
         evidence[str(n)] = {}
         for run in groups["probe"]["runs"]:
             if run["n"] == n:
                 probe = run["arm"]
                 arm = probe.removesuffix("-probe")
-                evidence[str(n)][arm] = coverage(arm, sites[arm], links[arm], links[probe], run["site_hits"])
+                counts = coverage(arm, sites[arm], links[arm], links[probe], run["site_hits"], dense)
+                if arm == "dense":
+                    status = counts["dense"]["status"]
+                    require(status == "hit",
+                            f"dense N={n}: expected linked dense advance with positive probe commits ({status})")
+                evidence[str(n)][arm] = counts
     return dict(median_ms=medians, paired=paired, coverage=evidence)
 
 
-def check_receipts(read, files, groups, sites):
-    fields(groups, (group for group, _ in run_groups()), "run groups")
-    for group, order in run_groups():
+def check_receipts(read, files, groups, sites, dense=False):
+    fields(groups, (group for group, _ in run_groups(dense)), "run groups")
+    for group, order in run_groups(dense):
         timed = group.startswith("block-")
         data = groups[group]
         fields(data, ("load_before", "load_after", "runs") if timed else ("runs",), group)
@@ -329,7 +365,7 @@ def check_receipts(read, files, groups, sites):
             out, err = (read(name) for name in run_files(group, arm, n))
             identity = receipt(arm, n, files)
             metrics = ("elapsed_ms",) if timed else ()
-            if arm in PROBES:
+            if arm.endswith("-probe"):
                 metrics = ("length_hits", "write_commits", "site_hits")
             fields(run, (*identity, "exit", *metrics), group)
             require(all(same_record(run[key], value) for key, value in identity.items()), f"{group}: wrong launch")
@@ -344,11 +380,14 @@ def receipt(arm, n, files):
     return dict(arm=arm, n=n, argv=[f"./{arm}", str(n)], binary=files[arm])
 
 
-def verify_report(directory, report):
+def verify_report(directory, report, dense=False):
     fields(report, ("schema", "revision", "version", "platform", "root", "out", "cc", "objdump", "settings",
                     "toolchain", "files", "builds", "sites", "links", "groups", "median_ms", "paired", "coverage"),
            "results.json")
-    require(report["schema"] == SCHEMA, "wrong N-body array math schema")
+    schemas = (DENSE_SCHEMA,) if dense else (SCHEMA, DENSE_SCHEMA)
+    require(report["schema"] in schemas, "wrong N-body array math schema")
+    dense = report["schema"] == DENSE_SCHEMA
+    arms, probes = panel_arms(dense)
     revision, version = report["revision"], report["version"]
     require(matches(revision, r"[0-9a-f]{40}") and matches(version, r"[^\r\n]+-[0-9a-f]{4,40}")
             and revision.startswith(version.rsplit("-", 1)[1]), "inconsistent Bender revision/version")
@@ -361,7 +400,7 @@ def verify_report(directory, report):
     for name, digest in report["toolchain"].items():
         hash_value(digest, name)
     files = report["files"]
-    fields(files, artifact_names(), "artifact hashes")
+    fields(files, artifact_names(dense), "artifact hashes")
 
     def read(name):
         raw = artifact(directory, name)
@@ -370,31 +409,32 @@ def verify_report(directory, report):
 
     for name, (_, digest) in CANONICAL.items():
         require(sha256(read(name)) == digest, f"noncanonical N-body artifact: {name}")
-    for arm in (*ARMS, *PROBES):
+    for arm in (*arms, *probes):
         for name in image_files(arm):
             read(name)
-    plan = build_plan(root, out, cc, objdump)
-    sites, links = inspect_builds(read, plan, root, out, cc, objdump)
+    plan = build_plan(root, out, cc, objdump, dense)
+    sites, links = inspect_builds(read, plan, root, out, cc, objdump, dense)
     require(report["builds"] == plan, "unexpected build commands or settings")
     require(same_record(report["sites"], sites) and same_record(report["links"], links),
             "recorded call evidence disagrees with generated C or linked branches")
-    check_receipts(read, files, report["groups"], sites)
-    for key, value in summarize(report["groups"], sites, links).items():
+    check_receipts(read, files, report["groups"], sites, dense)
+    for key, value in summarize(report["groups"], sites, links, dense).items():
         require(same_record(report[key], value), f"{key} disagrees with retained runs")
     return report
 
 
-def verify(directory):
+def verify(directory, dense=False):
     require(not directory.is_symlink(), "linked capture directory")
     report = json.loads(artifact(directory, "results.json"), object_pairs_hook=unique_object)
-    return verify_report(directory, report)
+    return verify_report(directory, report, dense)
 
 
-def measure(out):
+def measure(out, dense=False):
     def revision():
         require(not subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT), "use a clean checkout")
         return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
 
+    arms, probes = panel_arms(dense)
     require(platform.system() == "Darwin" and platform.machine() == "arm64", "capture requires macOS ARM64")
     require(not out.exists() and not out.is_symlink() and not out.is_relative_to(ROOT),
             f"--out must be fresh and outside the checkout: {out}")
@@ -425,16 +465,16 @@ def measure(out):
     require(matches(version, r"[^\r\n]+-[0-9a-f]{4,40}") and commit.startswith(version.rsplit("-", 1)[1]),
             "Bender build does not match checkout revision")
     record_compiler(out / "record-cc", cc)
-    plan = build_plan(root, out, cc, objdump)
+    plan = build_plan(root, out, cc, objdump, dense)
 
     def read(name):
         return artifact(out, name)
 
-    for arm in (*ARMS, *PROBES):
-        if arm in PROBES:
+    for arm in (*arms, *probes):
+        if arm in probes:
             parent = arm.removesuffix("-probe")
             source = read(generated_files(parent)[1])
-            active = generated_sites(parent, source, read(manifest_file(parent)))
+            active = generated_sites(parent, source, read(manifest_file(parent)), dense)
             retain(probe_source(parent), instrument(source, active))
             timed = check_compile(read(f"{parent}.compiler-argv"), root, out / parent, cc)
             plan[arm] = probe_plan(parent, timed, objdump, out)
@@ -447,7 +487,7 @@ def measure(out):
         retain(f"{arm}.disassembly", disassembly.stdout)
         for name in image_files(arm):
             files[name] = sha256(read(name))
-    sites, links = inspect_builds(read, plan, root, out, cc, objdump)
+    sites, links = inspect_builds(read, plan, root, out, cc, objdump, dense)
 
     def launch(group, n, arm, timed):
         info = receipt(arm, n, files)
@@ -464,7 +504,7 @@ def measure(out):
                                          read(f"nbody.{n}.out"), sites[arm.removesuffix("-probe")]))
 
     groups = {}
-    for group, order in run_groups():
+    for group, order in run_groups(dense):
         timed = group.startswith("block-")
         data = {}
         if timed:
@@ -475,30 +515,35 @@ def measure(out):
         groups[group] = data
     require(revision() == commit and transfer.toolchain_hashes() == toolchain,
             "checkout or Bender build changed during capture")
-    report = dict(schema=SCHEMA, revision=commit, version=version, platform=platform.platform(),
-                  root=str(root), out=str(out), cc=cc, objdump=objdump, settings=settings, toolchain=toolchain,
-                  files=files, builds=plan, sites=sites, links=links, groups=groups, **summarize(groups, sites, links))
+    report = dict(schema=DENSE_SCHEMA if dense else SCHEMA, revision=commit, version=version,
+                  platform=platform.platform(), root=str(root), out=str(out), cc=cc, objdump=objdump,
+                  settings=settings, toolchain=toolchain,
+                  files=files, builds=plan, sites=sites, links=links, groups=groups,
+                  **summarize(groups, sites, links, dense))
     verify_report(out, report)
     (out / "results.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
 
 
 def export_csv(report, destination):
+    dense = report["schema"] == DENSE_SCHEMA
+    arms, _ = panel_arms(dense)
+    features = DENSE_FEATURES if dense else FEATURES
     with destination.open("x", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         metrics = ("sites", "linked_sites", "commits", "status")
         loads = ("load_before", "load_after")
         writer.writerow(("revision", "platform", "block", "position", "n", "arm", "elapsed_ms", "median_ms",
                          "binary_sha256", *(f"{key}_{window}m" for key in loads for window in (1, 5, 15)),
-                         *(f"{feature}_{key}" for feature in FEATURES for key in metrics)))
-        for block, order in enumerate(orders(), 1):
+                         *(f"{feature}_{key}" for feature in features for key in metrics)))
+        for block, order in enumerate(orders(dense), 1):
             data = report["groups"][f"block-{block}"]
             for position, (run, (n, arm)) in enumerate(zip(data["runs"], order)):
                 evidence = report["coverage"][str(n)].get(arm, {})
-                writer.writerow((report["revision"], report["platform"], block, position % len(ARMS) + 1, n, LABELS[arm],
+                writer.writerow((report["revision"], report["platform"], block, position % len(arms) + 1, n, LABELS[arm],
                                  run["elapsed_ms"], report["median_ms"][str(n)][arm], run["binary"],
                                  *(value for key in loads for value in data[key]),
-                                 *(evidence.get(feature, {}).get(key) for feature in FEATURES for key in metrics)))
+                                 *(evidence.get(feature, {}).get(key) for feature in features for key in metrics)))
 
 
 def main(argv=None):
@@ -506,12 +551,16 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--out", type=Path, help="capture into a fresh directory outside the checkout")
     mode.add_argument("--verify", type=Path, help="verify a retained capture offline")
+    parser.add_argument("--dense", action="store_true",
+                        help="compare WPO, WPO+math+multi, WPO+math+multi+dense and C; "
+                             "require a dense report on verification")
     parser.add_argument("--csv", type=Path, help="export verified timed samples to a new CSV")
     args = parser.parse_args(argv)
     if args.csv is not None and args.verify is None:
         parser.error("--csv requires --verify")
     try:
-        report = measure(args.out.parent.resolve() / args.out.name) if args.out else verify(args.verify)
+        report = (measure(args.out.parent.resolve() / args.out.name, args.dense)
+                  if args.out else verify(args.verify, args.dense))
         if args.csv is not None:
             export_csv(report, args.csv)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
