@@ -789,6 +789,7 @@ test-wpo-shared-arrays: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-array-math.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-array-dense.ben
 	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-array-multi.py
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-array-exact-math.py
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-result-region.ben
 	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-result-region.py
 	CC='$(HOSTCC)' $(PYTHON) -B test/wpo-array-dense.py

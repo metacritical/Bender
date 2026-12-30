@@ -115,6 +115,26 @@ make NATIVE_EXECUTORS=1 bench-wpo-array-write ARGS="--regions --out ../result-fa
 python3 -B bench/wpo_array_write.py --regions --verify ../result-fannkuch --csv ../result-fannkuch.csv
 ```
 
+Use `--regions-f64` in place of `--regions` in both commands with
+fresh paths to compare binary64 helpers. Use the following commands
+for the paired emission census and a separate dense-array comparison:
+
+```sh
+make NATIVE_EXECUTORS=1 test-wpo-length-coverage ARGS="--result-regions --out ../region-emission"
+make NATIVE_EXECUTORS=1 bench-wpo-array-math ARGS="--dense --out ../dense-nbody"
+python3 -B bench/wpo_array_math.py --dense --verify ../dense-nbody --csv ../dense-nbody.csv
+```
+
+`BENDER_WPO_ARRAY_DENSE=1` lets the AI-authored loop planner check
+all elements on entry and keep up to 128 per receiver as binary64.
+An unsupported element, even on an untaken path, sends the call to
+the original bytecode. Each dynamic subscript must come from an
+integer component seeded by `ldi`. The bound on taken backedges and
+the limits on instruction count and immediate increments keep every
+index calculation exact. The helper checks bounds on each access,
+stages writes in the same storage used by subsequent reads, and
+publishes only dirty elements after the final poll reservation.
+
 At `06cf5ee06` the early compiler refused both Fannkuch functions at
 `:call`. A later pass recovered the loop from bytecode. The AI-authored
 capture change now records two-argument `get` and `in` and three-argument
