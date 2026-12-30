@@ -83,7 +83,8 @@ BENDERC_PRIVATE void benderc_ssa_finish(BenderCompiler *c, BenderFuncDef *def) {
     c->ssa_defs[index] = def;
     BenderSsaFunction *fn = c->ssa_functions + index;
     if (fn->refusal) return;
-    if (bender_v_count(fn->loops)) benderc_ssa_prune_loop_phis(fn);
+    if (bender_v_count(fn->loops) || (fn->self_binding && !fn->self_used))
+        benderc_ssa_prune_values(fn);
 }
 
 BENDERC_PRIVATE BenderSsaFunction *benderc_ssa_current(BenderCompiler *c) {
@@ -186,16 +187,21 @@ BENDERC_PRIVATE int32_t benderc_ssa_constant(BenderCompiler *c, Bender x, const 
     return benderc_ssa_emit(c, (SsaValue){.op = SSA_CONST, .type = type, .literal = x, .name = name});
 }
 
-BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, int32_t param,
-                                       int32_t initializer, int32_t *binding) {
-    BenderSsaFunction *fn = benderc_ssa_current(c);
-    if (!fn) return 0;
+static int32_t ssa_new_binding(BenderCompiler *c) {
     if (c->ssa_next_binding == INT32_MAX) {
         benderc_ssa_refuse(c, "binding-budget");
         return 0;
     }
     /* Keep declaration identity even if only a child has a graph. */
-    *binding = ++c->ssa_next_binding;
+    return ++c->ssa_next_binding;
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, int32_t param,
+                                       int32_t initializer, int32_t *binding) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn) return 0;
+    *binding = ssa_new_binding(c);
+    if (!*binding) return 0;
     if (param < 0 && initializer == 0) {
         benderc_ssa_refuse(c, "binding-initializer");
         return 0;
@@ -203,6 +209,20 @@ BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, 
     return benderc_ssa_emit(c, (SsaValue){
         .op = param >= 0 ? SSA_PARAM : SSA_BIND, .type = benderc_ssa_type(fn, initializer),
         .operands.args = {initializer}, .index = param, .binding = *binding, .name = sym
+    });
+}
+
+BENDERC_PRIVATE int32_t benderc_ssa_self(BenderCompiler *c, const uint8_t *sym, int32_t *binding) {
+    BenderSsaFunction *fn = benderc_ssa_current(c);
+    if (!fn) return 0;
+    *binding = ssa_new_binding(c);
+    if (!*binding) return 0;
+    /* LOAD_SELF reads the running closure. It supplies neither a new
+     * allocation site nor a proof for a direct call.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    fn->self_binding = *binding;
+    return benderc_ssa_emit(c, (SsaValue){
+        .op = SSA_SELF, .type = SSA_FUNCTION, .binding = *binding, .name = sym
     });
 }
 
@@ -255,7 +275,14 @@ BENDERC_PRIVATE int32_t benderc_ssa_write(BenderCompiler *c, int32_t declaration
 
 BENDERC_PRIVATE int32_t benderc_ssa_read(BenderCompiler *c, const SymPair *pair, int32_t owner, int mutable) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
-    if (!fn || fn->refusal) return 0;
+    if (!fn) return 0;
+    /* A child can still retain self when its own body cannot be captured.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    if (owner >= 0 && pair->ssa_binding) {
+        BenderSsaFunction *owner_fn = c->ssa_functions + owner;
+        if (owner_fn->self_binding == pair->ssa_binding) owner_fn->self_used = 1;
+    }
+    if (fn->refusal) return 0;
     int capture = owner != c->scope->ssa_function;
     if (owner < 0 || !pair->ssa_binding || (mutable && capture)) {
         benderc_ssa_refuse(c, "lexical-binding");
@@ -723,7 +750,7 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
         "param", "const", "capture", "add", "sub", "mul", "div", "band", "bor", "bxor",
         "lt", "eq", "gt", "lte", "gte", "neq",
         "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get", "move", "array",
-        "opaque-const", "tuple-build", "bracket-build", "destructure-index"
+        "opaque-const", "tuple-build", "bracket-build", "destructure-index", "self"
     };
     int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET || value->op == SSA_DESTRUCTURE_INDEX;
     int fields = 8 + (value->op == SSA_PHI) + has_index + (value->op == SSA_CLOSURE) +

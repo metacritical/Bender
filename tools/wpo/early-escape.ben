@@ -86,7 +86,7 @@
                      (nil? (by-index index))) :parameter-index)
       (put by-index index key)
       (++ param-count))
-    (when (or (= :param op) (= :bind op))
+    (when (or (= :param op) (= :bind op) (= :self op))
       (array/push lexical key)
       (unless (nil? binding)
         (require! (and (natural? binding 9007199254740991) (nil? (bindings binding)))
@@ -227,6 +227,18 @@
   (cond
     (= op :param) nil
     (= op :capture) (capture! state path key value)
+    (= op :self)
+    (do
+      # A running closure can leave this frame through a value or capture.
+      # Open its entry conservatively while leaving its alias unproved.
+      # AI-authored by OpenAI GPT-6.2 Sol Fast.
+      (alias! state key :unknown)
+      (def constructors ((state :constructors) path))
+      (when constructors
+        (var index 0)
+        (while (def constructor (get constructors index))
+          (visible! state constructor)
+          (++ index))))
     (= op :closure)
     (do
       (effect! state path :allocate)

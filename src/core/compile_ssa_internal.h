@@ -23,7 +23,7 @@ typedef enum {
     SSA_LT, SSA_EQ, SSA_GT, SSA_LTE, SSA_GTE, SSA_NEQ, /* Boolean comparison range. */
     SSA_PHI, SSA_BRANCH, SSA_JUMP, SSA_RETURN, SSA_BIND, SSA_READ,
     SSA_CLOSURE, SSA_CALL, SSA_PAIR, SSA_PAIR_GET, SSA_MOVE, SSA_MAKE_ARRAY,
-    SSA_OPAQUE_CONST, SSA_TUPLE_BUILD, SSA_BRACKET_BUILD, SSA_DESTRUCTURE_INDEX
+    SSA_OPAQUE_CONST, SSA_TUPLE_BUILD, SSA_BRACKET_BUILD, SSA_DESTRUCTURE_INDEX, SSA_SELF
 } SsaOp;
 
 static inline int ssa_has_operand_list(SsaOp op) {
@@ -79,11 +79,13 @@ struct BenderSsaFunction {
     int32_t bytecode_start;
     int32_t mutable_events;
     int32_t ignored_rest_arity; /* Required prefix length, or -1 when absent. */
+    int32_t self_binding; /* Lexical identity of LOAD_SELF, zero if absent. */
+    int self_used;
 };
 
 BENDERC_PRIVATE BenderSsaFunction *benderc_ssa_current(BenderCompiler *c);
 BENDERC_PRIVATE int32_t benderc_ssa_emit(BenderCompiler *c, SsaValue value);
 BENDERC_PRIVATE SsaType benderc_ssa_type(const BenderSsaFunction *fn, int32_t handle);
-BENDERC_PRIVATE void benderc_ssa_prune_loop_phis(BenderSsaFunction *fn);
+BENDERC_PRIVATE void benderc_ssa_prune_values(BenderSsaFunction *fn);
 
 #endif

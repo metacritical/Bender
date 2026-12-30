@@ -402,6 +402,7 @@
   modeled local calls. A builtin call fact describes its normal result only.
   A capture or operand-less read retains only its verified leaf type.
   A closure target describes a child path, never closure identity.
+  A self value retains the function type without a target fact.
   :constant marks known scalars, including nil with no :literal field.
   Exact negative zero has :negative-zero true in addition to its literal.`
   [value arg-facts]
@@ -417,6 +418,7 @@
       (if (nil? literal) (leaf-fact (field value :type)) (literal-fact literal 0)))
     (= op :call) (call-result arg-facts)
     (= op :closure) (closure-fact (field value :child-path))
+    (= op :self) function-fact
     (= op :array)
     # Aliases can change the count and elements, so retain only the type.
     # AI-authored by OpenAI GPT-6.2 Sol Fast.
