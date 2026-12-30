@@ -17,6 +17,7 @@ executes a benchmark workload, collects runtime hits, or measures timings.
 The callgraph may load imports and execute macros as part of compilation.
 """
 import argparse
+from collections import Counter
 import hashlib
 import json
 import os
@@ -100,6 +101,8 @@ def census(cli, directory, source, env, analysis_only):
     output = directory / "registry.json"
     run_logged(cli, ["--no-jit", PROBE, relative_source, output], settings, directory / "capture.log")
     report = json.loads(output.read_text())
+    for unit in [report["entry"], *report["imports"]]:
+        check_arithmetic(unit)
     report["source-sha256"] = digest(source.read_bytes())
     if analysis_only:
         report["machine-emission"] = {"status": "skipped"}
@@ -109,6 +112,26 @@ def census(cli, directory, source, env, analysis_only):
                          settings, directory / "emission.log")
         report["machine-emission"] = machine_emission((generated / "native.c").read_bytes(), log)
     return report
+
+
+def check_arithmetic(unit):
+    """Reconcile the storage census with independent counts from the verified graphs.
+
+    AI-authored by OpenAI GPT-6.3 Astra.
+    """
+    storage = unit["analysis"]["storage"]
+    if storage["status"] != "ok":
+        return
+    expected = {tuple(d["path"]): d for d in unit["definitions"] if d["capture"] == "verified"}
+    for body in storage["arithmetic"]:
+        definition = expected.pop(tuple(body["path"]))
+        sites = body["sites"]
+        ops = {op: n for op, n in definition["ops"].items() if op in ("add", "sub", "mul", "div")}
+        if (Counter(site["op"] for site in sites) != ops
+                or len({site["id"] for site in sites}) != len(sites)):
+            raise ValueError(f"inconsistent arithmetic coverage: {definition['name']}")
+    if expected:
+        raise ValueError(f"missing verified arithmetic bodies: {list(expected)}")
 
 
 def check_control(report, analysis_only, refused=False):
@@ -128,6 +151,10 @@ def check_control(report, analysis_only, refused=False):
         raise ValueError(f"unexpected SSA control result (refused={refused}): {captures}")
     if not analysis_only and not report["machine-emission"]["frames"]:
         raise ValueError("control did not emit a machine frame")
+    if not refused:
+        sites = [s for body in analysis["storage"]["arithmetic"] for s in body["sites"]]
+        if not any(s["proved"] for s in sites) or not any(s["unproved-inputs"] for s in sites):
+            raise ValueError("control needs both grounded arithmetic and unproved inputs")
 
 
 def print_case(name, report):
@@ -138,12 +165,17 @@ def print_case(name, report):
     storage = analysis["storage"]
     indexed = analysis["indexed-origins"]
     machine = report["machine-emission"]
+    sites = [s for body in storage.get("arithmetic", []) for s in body["sites"]]
     print(name, "verified", capture.get("verified", 0), "SSA rows", entry["verified-ssa-rows"],
           "compiler refused", capture.get("compiler-refused", 0),
           "verifier refused", capture.get("verifier-refused", 0),
           "missing", capture.get("missing", 0),
           "unknown-effect bodies", facts.get("bodies-with-unknown-effects", facts["status"]),
           "storage", storage.get("ssa-row-storage", storage["status"]),
+          "arithmetic total/inferred-number/proved/raw",
+          (len(sites), sum(s["inferred"] == "number" for s in sites),
+           sum(s["proved"] for s in sites), sum(s["raw"] for s in sites))
+          if storage["status"] == "ok" else storage["status"],
           "local numbers", storage.get("local-numbers", {}).get("rows", 0),
           "indexed origins", indexed.get("sites-by-op", indexed["status"]),
           "machine C frames", len(machine["frames"]) if "frames" in machine else machine["status"],
