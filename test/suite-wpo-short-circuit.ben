@@ -1,0 +1,147 @@
+# Capture keeps the original bytecode and records which edge evaluates the RHS.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-verify :as verifier)
+(import ../tools/wpo/early-lower :as lower)
+(start-suite)
+
+(defn capture [source]
+  (def form (parse source))
+  (def env (make-env))
+  (def plain ((compile form env "short-circuit.ben")))
+  (def sink @[])
+  (put env :wpo-ssa sink)
+  (def shadow ((compile form env "short-circuit.ben")))
+  (def reference (disasm plain))
+  (def captured (disasm shadow))
+  (assert (deep= (reference :bytecode-words) (captured :bytecode-words))
+          "condition capture leaves the original bytecode words unchanged")
+  (assert (deep= (reference :sourcemap) (captured :sourcemap))
+          "condition capture leaves the original source map unchanged")
+  (def graph (or (find |(= [0] ($ :path)) sink) (error "missing condition graph")))
+  (when-let [reason (graph :refusal)]
+    (error (string/format "condition capture refused %q: %q" reason source)))
+  (def checked (verifier/verify graph))
+  (unless (checked :ok)
+    (error (string/format "condition graph failed verification: %q" checked)))
+  [plain shadow graph reference])
+
+(defn edge-destination [blocks start stops]
+  (var block start)
+  (for _ 0 (length blocks)
+    (unless (or (nil? block) (has-value? stops block))
+      (def succ ((blocks block) :succ))
+      (set block (when (= 1 (length succ)) (first succ)))))
+  (when (has-value? stops block) block))
+
+(defn check-edges [graph on-true on-false rhs-on]
+  (def blocks (graph :blocks))
+  (def values (graph :values))
+  (def branches (filter |(= :branch ($ :op)) values))
+  (def branch-blocks (map |($ :block) branches))
+  (assert (= 2 (length branch-blocks)) "each dynamic operand has its own branch")
+  (def lhs (edge-destination blocks 0 branch-blocks))
+  (def rhs (find |(not= lhs $) branch-blocks))
+  (defn destinations [branch stops]
+    (map |(edge-destination blocks $ stops) ((blocks branch) :succ)))
+  (def skip (if (false? rhs-on) on-true on-false))
+  (def left (destinations lhs [rhs on-true on-false]))
+  (def lhs-branch (find |(= lhs ($ :block)) branches))
+  (def lhs-test (values (first (lhs-branch :args))))
+  (assert (cond
+            (true? rhs-on) (deep= left @[rhs skip])
+            (or (false? rhs-on) (= 'gen (lhs-test :name))) (deep= left @[skip rhs])
+            # A materialized negation tests the result rather than gen itself.
+            (or (deep= left @[rhs skip]) (deep= left @[skip rhs])))
+          "the LHS either evaluates the RHS or takes the short-circuit edge")
+  (assert (deep= (destinations rhs [on-true on-false]) @[on-true on-false])
+          "the RHS controls the outcome when it is evaluated"))
+
+(defn condition-functions [source rhs-on &opt loop?]
+  (def [plain shadow graph reference] (capture source))
+  (if loop?
+    (do
+      (assert (= 1 (length (graph :loops))) "one source loop is captured")
+      (def [{:body body :exit exit :latch latch :header header}] (graph :loops))
+      (check-edges graph body exit rhs-on)
+      (def blocks (graph :blocks))
+      (def backedges (map |(edge-destination blocks $ [header]) ((blocks latch) :succ)))
+      (assert (deep= @[header] backedges)
+              "the latch returns to the condition header"))
+    (do
+      (defn arm [result]
+        ((find |(and (= :const ($ :op)) (= result ($ :literal))) (graph :values)) :block))
+      (check-edges graph (arm :yes) (arm :no) rhs-on)))
+  (def lowered (lower/lower graph reference))
+  (if (lowered :ok)
+    [plain shadow (lowered :function)]
+    (do
+      # The nested not may be represented by a call outside boxed lowering's subset.
+      (assert (nil? rhs-on) (string/format "short-circuit lowering: %q" lowered))
+      [plain shadow])))
+
+(each [source rhs-on cases]
+  [[`(fn [a b] (if (and a b) :yes :no))` true
+    [[false :truthy :no] [nil 0 :no] [0 false :no] [true nil :no] [0 :truthy :yes]]]
+   [`(fn [a b] (if (or a b) :yes :no))` false
+    [[false :truthy :yes] [nil 0 :yes] [0 false :yes] [true nil :yes] [false nil :no]]]]
+  (each run (condition-functions source rhs-on)
+    (each [a b expected] cases
+      (assert (= expected (run a b)) (string/format "%q with %q" source [a b])))))
+
+(each [source rhs-on cases]
+  [[`(fn [first second]
+       (var a first) (var b second) (var trips 0)
+       (while (and a b)
+         (set a b) (set b false) (set trips (+ trips 1)))
+       trips)` true
+    [[nil 0 0] [true false 0] [true 0 1]]]
+   [`(fn [first second]
+       (var a first) (var b second) (var trips 0)
+       (while (or a b)
+         (set a b) (set b false) (set trips (+ trips 1)))
+       trips)` false
+    [[false nil 0] [true false 1] [nil 0 2] [0 true 2]]]
+   [`(fn [initial running]
+       (var gen initial) (var trips 0)
+       (while (and (not gen) running)
+         (set gen true) (set trips (+ trips 1)))
+       trips)` nil
+    [[nil true 1] [false 0 1] [false nil 0] [0 true 0]]]]
+  (each run (condition-functions source rhs-on true)
+    (each [a b expected] cases
+      (assert (= expected (run a b)) (string/format "%q with %q" source [a b])))))
+
+# Overloaded addition exposes RHS effects and errors in both VM implementations.
+(each [source rhs-on skip-lhs take-lhs skip-result]
+  [[`(fn [a hook x] (if (and a (+ hook x)) :yes :no))` true nil 0 :no]
+   [`(fn [a hook x] (if (or a (+ hook x)) :yes :no))` false 0 nil :yes]]
+  (each run (condition-functions source rhs-on)
+    (def hits @[])
+    (def hook @{:+ (fn [_ x]
+                     (array/push hits x)
+                     (if (= :boom x) (error :rhs-error) x))})
+    (assert (= skip-result (run skip-lhs hook :boom)) "a skipped RHS cannot throw")
+    (assert (empty? hits) "a skipped RHS cannot dispatch")
+    (assert (= :no (run take-lhs hook false)) "a reached RHS can decide the false arm")
+    (assert (= :yes (run take-lhs hook 0)) "a reached RHS can decide the true arm")
+    (assert-error-value "a reached RHS propagates its error" :rhs-error (run take-lhs hook :boom))
+    (assert (deep= @[false 0 :boom] hits) "each reached RHS dispatches exactly once")))
+
+(def loop-source
+  `(fn [initial hook]
+     (var a initial) (var trips 0)
+     (while (or a (+ hook trips))
+       (set a false) (set trips (+ trips 1)))
+     trips)`)
+(each run (condition-functions loop-source false true)
+  (def hits @[])
+  (def hook @{:+ (fn [_ x] (array/push hits x) (if (zero? x) (error :rhs-error) false))})
+  (assert (= 1 (run 0 hook)) "the first test skips the RHS and the next test evaluates it")
+  (assert (deep= @[1] hits) "only the second loop test dispatches the RHS")
+  (array/clear hits)
+  (assert-error-value "a false initial LHS lets the RHS throw before the body" :rhs-error
+    (run nil hook))
+  (assert (deep= @[0] hits) "the RHS throws on the first loop test"))
+
+(end-suite)
