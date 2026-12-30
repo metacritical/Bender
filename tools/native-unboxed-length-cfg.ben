@@ -4,6 +4,7 @@
 (import ./wpo/slot-storage :as storage)
 (def- write-file (string (module/expand-path "native-unboxed-length-write.ben" ":cur:/:all:")))
 (def- integer-file (string (module/expand-path "native-unboxed-length-i32.ben" ":cur:/:all:")))
+(def- full-file (string (module/expand-path "native-unboxed-full-write.ben" ":cur:/:all:")))
 (def- dense-file (string (module/expand-path "native-unboxed-dense.ben" ":cur:/:all:")))
 (def- capture-file (string (module/expand-path "wpo/array-captures.ben" ":cur:/:all:")))
 
@@ -98,6 +99,11 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
   (def dense (when (plan :dense) (require dense-file)))
   (def writes (when writable (require (if integer integer-file write-file))))
   (def integer-op (when integer (module/value writes 'operation)))
+  # A fresh dominance and recurrence proof is required for every emitted
+  # helper. AI-authored by OpenAI GPT-6.3 Astra.
+  (def full-module (when (and integer writable (= "1" (os/getenv "BENDER_WPO_I32_FULL_WRITE")))
+                     (require full-file)))
+  (def full (when full-module ((module/value full-module 'prove) plan)))
   (def finite (if transactional "nx_ls_normal_or_zero" "nx_wpo_chain_finite"))
   (def params
     (map (fn [i kind]
@@ -120,6 +126,8 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
   (cond
     dense ((module/value dense 'begin) out plan)
     many ((module/value writes 'begin-many) out guards many)
+    full (do ((module/value writes 'begin) out guards writable true)
+             ((module/value full-module 'begin) out full))
     writable ((module/value writes 'begin) out guards writable))
   (unless integer
     (eachp [i kind] guards
@@ -165,6 +173,7 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
         (when writable
           (cond dense ((module/value dense 'commit) out plan)
                 many ((module/value writes 'commit-many) out many)
+                full ((module/value full-module 'commit) out)
                 ((module/value writes 'commit) out)))
         (out "  " (if transactional "*polls = ticks; " "")
              (if result-arg "" (string "*result = " lhs "; ")) "return 1;"))
@@ -217,6 +226,7 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
             (out "  if (!nx_wpo_length_finite(" value ")) return 0;")
             (out "  " dst " = bender_unwrap_number(" value ");")
             (out "  if (!nx_ls_normal_or_zero(" dst ")) return 0;"))
+          (and full ((module/value full-module 'access) out full writable pc op args inputs dst lhs)) nil
           integer (integer-op out op args inputs dst lhs (conditions op) (math-ops op))
           (= 'len op) (out "  " dst " = (double)" lhs "->count;")
           (and dense (get-in plan [:array-sites pc]))

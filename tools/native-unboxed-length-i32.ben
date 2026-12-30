@@ -44,8 +44,8 @@ static void __attribute__((destructor)) nx_wpo_i32_report(void) {
 #endif
 ```))
 
-(defn begin [out guards index]
-  (writes/entry out guards index)
+(defn begin [out guards index &opt full]
+  (writes/entry out guards index full)
   (out "  int32_t cells[128];")
   (eachp [i kind] guards
     (when (= kind :number)

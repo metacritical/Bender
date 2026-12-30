@@ -958,6 +958,7 @@ install_data(
   'tools/native-unboxed-dense.ben',
   'tools/native-unboxed-length-write.ben',
   'tools/native-unboxed-length-i32.ben',
+  'tools/native-unboxed-full-write.ben',
   'tools/native-captured-state-wpo.ben',
   'tools/native-main-region.ben',
   'tools/native-mandel-region.ben',
