@@ -516,10 +516,20 @@ BENDERC_PRIVATE int32_t benderc_ssa_indexed_call(BenderCompiler *c, BenderSlot c
     const BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
     uint32_t tag = def->flags & BENDER_FUNCDEF_FLAG_TAG;
     int32_t count = bender_v_count(args);
-    if ((uint32_t)def->flags != (tag | BENDER_FUNCDEF_FLAG_HASNAME) || def->arity != 3 ||
-            def->max_arity != 3 || def->constants_length || def->environments_length ||
+    if ((uint32_t)def->flags != (tag | BENDER_FUNCDEF_FLAG_HASNAME) || def->arity != def->max_arity ||
+            def->constants_length || def->environments_length ||
             def->defs_length || def->named_args_count || def->native_code || !def->bytecode) return 0;
     const uint32_t *code = def->bytecode;
+    if (tag == BENDER_FUN_NEXT) {
+        /* The boot body and do_next both use nil for an omitted key. Record
+         * the original positional operands; nil is only a VM default here.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        if ((count != 1 && count != 2) || def->arity != 2 || def->min_arity != 1 ||
+                def->slotcount != 2 || def->bytecode_length != 2 ||
+                code[0] != (JOP_NEXT | (1u << 24)) || code[1] != JOP_RETURN) return 0;
+        return ssa_record_call(c, callee, args);
+    }
+    if (def->arity != 3) return 0;
     if (tag == BENDER_FUN_PUT) {
         if (count != 3 || def->min_arity != 3 || def->slotcount != 3 ||
                 def->bytecode_length != 2 || code[0] != (JOP_PUT | (1u << 16) | (2u << 24)) ||
