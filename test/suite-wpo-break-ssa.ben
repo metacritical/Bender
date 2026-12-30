@@ -35,6 +35,18 @@
 (defn lower-graph [graph reference]
   (def lowered (lower/lower graph reference))
   (assert (lowered :ok) (string/format "%q" lowered))
+  # Every backward jump is a VM poll. Check the originating SSA edge
+  # as well as the number of polls. AI-authored by OpenAI GPT-6.3 Astra.
+  (def polls @[])
+  (eachp [pc ins] ((disasm (lowered :function)) :bytecode)
+    (when (and (= 'jmp (ins 0)) (neg? (ins 1)))
+      (def origin (get-in lowered [:origins pc :value]))
+      (def row ((graph :values) origin))
+      (assert (= :jump (row :op)))
+      (array/push polls [(row :block) (first (get-in graph [:blocks (row :block) :succ]))])))
+  (assert (= (length polls) (length (graph :loops))))
+  (each record (graph :loops)
+    (assert (has-value? polls [(record :latch) (record :header)])))
   (lowered :function))
 
 (def mutations
@@ -146,6 +158,12 @@
               i)))
 (check-graph call-graph)
 (assert (= 1 (length (rows call-graph :call))))
+(def call-block ((first (rows call-graph :call)) :block))
+(assert (= [(get-in call-graph [:loops 0 :exit])] (get-in call-graph [:blocks call-block :succ])))
+(def observed-flow (inference/analyze [call-graph]))
+(assert (observed-flow :ok))
+(each effect [:unknown :throw :suspend]
+  (assert (has-value? (get-in observed-flow [:effects [0]]) effect)))
 (def observed @[])
 (defn observe [i invariant] (array/push observed [i invariant]) :discarded)
 (assert (= [0 3 1] [(call-on-break 0 0 observe) (call-on-break 3 -1 observe)

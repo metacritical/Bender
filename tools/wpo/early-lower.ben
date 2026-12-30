@@ -58,9 +58,11 @@
       (put incoming succ remaining)
       (when (zero? remaining) (array/push order succ)))
     (++ cursor))
-  # Preserve acyclic output exactly. All transfers are explicit, so a
-  # cyclic graph can use block ID order after resolving aliases.
-  (if (= block-count (length order)) order (range block-count)))
+  # In a structured loop, reverse postorder places the exit after every
+  # break, even when the compiler reserved its ID before building the
+  # body. A backward VM transfer polls; only a latch should do that.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (if (= block-count (length order)) order (verifier/verified-block-order blocks)))
 
 (defn- plan-slots [blocks definitions uses arity]
   (def slots (array/new-filled (length definitions) nil))
