@@ -75,6 +75,7 @@ BENDERC_PRIVATE void benderc_ssa_check_slot(BenderCompiler *c, BenderSlot slot);
 BENDERC_PRIVATE int32_t benderc_ssa_pair(BenderCompiler *c, const BenderSlot *args);
 BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, const BenderSlot *args);
 BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args);
+BENDERC_PRIVATE int32_t benderc_ssa_indexed_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args);
 BENDERC_PRIVATE int32_t benderc_ssa_closure(BenderCompiler *c, int32_t child);
 BENDERC_PRIVATE void benderc_ssa_return(BenderCompiler *c, int32_t value);
 typedef struct {

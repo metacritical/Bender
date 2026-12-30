@@ -313,8 +313,14 @@ BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, Ben
                      * so retain the ordinary opaque call and its actual callee. */
                     if (tag == BENDER_FUN_LENGTH && ssa_length_definition(f->def))
                         ssa_value = benderc_ssa_call(c, fun, slots);
-                    else
+                    else {
                         ssa_value = benderc_ssa_binary(c, tag, slots);
+                        /* Preserve proven pair projections. Other indexed
+                         * operations can dispatch, mutate or throw. */
+                        if (!ssa_value && (tag == BENDER_FUN_PUT || tag == BENDER_FUN_GET ||
+                                           tag == BENDER_FUN_IN))
+                            ssa_value = benderc_ssa_indexed_call(c, fun, slots);
+                    }
                 }
                 retslot = o->optimize(opts, slots);
             } else if (function_can_inline(opts, f, slots)) {

@@ -133,6 +133,12 @@ static int can_slot_be_uimm(BenderSlot s, uint8_t *out) {
     return can_be_uimm(s.constant, out);
 }
 
+/* AI-authored: table keys and abstract callbacks can observe the sign of
+ * zero. Only use the integer-key encoding if it preserves the operand. */
+static int can_slot_be_index(BenderSlot s, uint8_t *out) {
+    return can_slot_be_uimm(s, out) && !bender_is_negzero(bender_unwrap_number(s.constant));
+}
+
 /* Emit a series of instructions instead of a function call to a math op */
 static BenderSlot opreduce(
     BenderFopts opts,
@@ -208,7 +214,7 @@ static BenderSlot do_in(BenderFopts opts, BenderSlot *args) {
      * back to JOP_IN via opreduce below. */
     if (bender_v_count(args) == 2) {
         uint8_t uimm = 0;
-        if (can_slot_be_uimm(args[1], &uimm)) {
+        if (can_slot_be_index(args[1], &uimm)) {
             BenderCompiler *c = opts.compiler;
             BenderSlot t = benderc_gettarget(opts);
             benderc_emit_ssu(c, JOP_IN_IMMEDIATE, t, args[0], uimm, 1);
@@ -252,6 +258,16 @@ static BenderSlot do_cmp(BenderFopts opts, BenderSlot *args) {
     return opreduce(opts, args, JOP_COMPARE, 0, bender_wrap_nil(), bender_wrap_nil());
 }
 static BenderSlot do_put(BenderFopts opts, BenderSlot *args) {
+    /* A value-producing PUT first copies the receiver into the result
+     * register. In (set x (put xs k x)), reusing x would destroy the
+     * pending store value. The same applies to a key in that register. */
+    if ((opts.flags & BENDER_FOPTS_HINT) && opts.hint.envindex < 0) {
+        for (int i = 1; i <= 2; i++) {
+            if (!(args[i].flags & BENDER_SLOT_CONSTANT) && args[i].envindex < 0 &&
+                    args[i].index == opts.hint.index)
+                opts.flags &= ~BENDER_FOPTS_HINT;
+        }
+    }
     /* JOP_PUT_INDEX is JINT_SSU -- its index field is UNSIGNED 0..255.
      * This used the SIGNED can_slot_be_imm + benderc_emit_ssi, which was
      * wrong in both directions:
@@ -265,7 +281,7 @@ static BenderSlot do_put(BenderFopts opts, BenderSlot *args) {
      *     slower JOP_PUT form for no reason.
      * Using the unsigned gate fixes both. */
     uint8_t inline_index = 0;
-    if (can_slot_be_uimm(args[1], &inline_index)) {
+    if (can_slot_be_index(args[1], &inline_index)) {
         /* Use JOP_PUT_INDEX */
         if (opts.flags & BENDER_FOPTS_DROP) {
             benderc_emit_ssu(opts.compiler, JOP_PUT_INDEX, args[0], args[2], inline_index, 0);

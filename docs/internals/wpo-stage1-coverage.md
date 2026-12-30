@@ -67,6 +67,21 @@ give the batch solver the slot planner's integer or array choices.
 
 ### Why a faster loop can still have a boxed caller
 
+At `06cf5ee06` the early compiler refused both Fannkuch functions at
+`:call`. A later pass recovered the loop from bytecode. The AI-authored
+capture change now records two-argument `get` and `in` and three-argument
+`put` as opaque calls when the resolved definitions match the builtins.
+Verified pair projections retain their existing path. The graph keeps
+operand order and discarded stores. Unknown dispatch, aliasing and
+exceptions still prevent the solver from authorizing a direct load or
+store. A capture PC identifies the original emission cursor; it cannot
+substitute for a checked recovery PC in optimized bytecode.
+
+`test/suite-wpo-indexed-capture.ben` verifies the real `count-flips`
+body with three loops and three stores. The outer `fannkuch-core`
+still stops at `:control-condition` for a compound loop test. A
+verified graph alone does not change the measured program's execution.
+
 In Fannkuch, `fannkuch-core` calls `count-flips` with two arrays.
 The caller checks the function and the arguments before passing array
 pointers to a private helper. The helper can keep a loop index and
