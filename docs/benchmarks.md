@@ -371,7 +371,20 @@ from 1,435 to 1,516 instructions and `count-specific` from 1,598 to
 and store. These are static counts. The separate `update-count` fallback
 stayed at 392 instructions in both reuse builds.
 
-[Download all 64 launches](../bench/results/wpo-table-hit-ca84c0633.csv).
+The repeat at `fad5b6233` used the same protocol. Load ranged from
+4.41 to 5.92. Guarded updates again committed 13,717,516 times on the
+large input in a separate probe. They reduced median time by 31.74%
+against ordinary WPO and 30.73% against reuse, winning all eight pairs
+against both. The large input still took 5.92 times C time.
+
+| FASTA size | Ordinary WPO | Lookup reuse | Reuse + guarded update | C | Wins vs reuse |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 14.724 | 14.717 | 14.119 | 3.910 | 6/8 |
+| 400,000 | 1,831.272 | 1,804.572 | 1,250.070 | 211.164 | 8/8 |
+
+[First 64 launches](../bench/results/wpo-table-hit-ca84c0633.csv) ·
+[Repeat 64 launches](../bench/results/wpo-table-hit-fad5b6233.csv)
+
 To reproduce on macOS ARM64 with Clang and Python 3.10+, use a clean
 checkout and fresh output paths:
 
@@ -380,8 +393,61 @@ make clean
 make CC=clang NATIVE_EXECUTORS=1 all
 build/bender -v
 make CC=clang NATIVE_EXECUTORS=1 bench-wpo-table-hit ARGS="--out ../table-run"
+make CC=clang NATIVE_EXECUTORS=1 test-wpo-table-direct
 make test-wpo-table-report
 python3 -B bench/wpo_table_report.py --verify ../table-run --csv ../table-run.csv
+```
+
+## Captured machine frames
+
+**Mandelbrot · macOS ARM64 · whole-process medians in ms.** Two AI-run
+comparisons used the original Game sources, strict floating point and ten
+rotating and reversed blocks per input. Both sizes matched the independent
+PBM oracle. Size 200 also matched the tracked fixture. These are diagnostic
+sizes; the full performance input is 16,000. Neither run changes Game scores.
+
+| Revision | Size | Ordinary WPO | Boxed control | Portable frame | ARM64 frame | C |
+|---|---:|---:|---:|---:|---:|---:|
+| `75b671174` | 200 | 12.914 | 14.476 | 15.719 | 20.131 | 6.293 |
+| `75b671174` | 1,600 | 247.869 | 334.257 | 402.470 | 698.813 | 170.589 |
+| `fad5b6233` | 200 | 14.323 | 16.073 | 16.765 | 21.085 | 7.339 |
+| `fad5b6233` | 1,600 | 255.496 | 336.731 | 409.720 | 710.174 | 173.027 |
+
+Ordinary WPO keeps the inline helper. The next three columns all use
+`BENDER_NATIVE_S1A=0` at runtime so calls reach the executor. The boxed
+control enables machine planning and recovery but leaves closure
+specialization off. With `BENDER_WPO_MACHINE_CAPTURES=1`, the frame
+checks the current captured bound before entering the scalar loop.
+The ARM64 variant also sets `BENDER_WPO_AOT_MACHINE_ARM64=1`.
+
+At 1,600, the portable frame lost all ten pairs against its boxed control
+in both runs. The ARM64 frame lost all ten against the portable frame
+at both sizes in both runs. At 200 the portable frame won just three
+pairs against the control in each run. One-minute load ranged from
+4.92 to 5.36 in the first panel and 6.16 to 6.56 in the repeat.
+
+Separate probes recorded 40,000 and 2,560,000 `mandel-iter` machine
+entries respectively for **each** captured variant. Forced deoptimization
+and restoring the inline helper each produced zero machine hits. The
+linked ARM64 leaf had a 64-byte stack frame. Its loop reloads spilled
+values, materializes Boolean tags and checks successive arithmetic
+results for NaN. The measurements do not isolate the cost of each.
+Keep the existing helper priority and both frame variants opt-in.
+
+[First 100 launches](../bench/results/wpo-machine-captures-75b671174.csv) ·
+[Repeat 100 launches](../bench/results/wpo-machine-captures-fad5b6233.csv)
+
+Reproduce on macOS ARM64 with Clang, an ARM64-capable `objdump` and
+Python 3.10+ using a fresh directory:
+
+```sh
+make clean
+make CC=clang NATIVE_EXECUTORS=1 all
+build/bender -v
+make CC=clang NATIVE_EXECUTORS=1 test-wpo-aot-machine
+make CC=clang NATIVE_EXECUTORS=1 bench-wpo-machine-captures ARGS="--out ../frames"
+make test-wpo-machine-capture-report
+python3 -B bench/wpo_machine_capture_report.py --verify ../frames --csv ../frames.csv
 ```
 
 ## Guarded return predictions

@@ -169,6 +169,12 @@ On K-nucleotide (FASTA 400,000), a [guarded table update](docs/benchmarks.md#gua
 cut whole-process time from 1,846.15 to 1,248.63 ms on macOS ARM64.
 It won all eight paired runs, while C took 215.26 ms. The new path
 remains opt-in and keeps the original string keys and collection points.
+A clean repeat took 1,250.07 ms versus 1,831.27 ms for ordinary WPO.
+
+For [Mandelbrot at size 1,600](docs/benchmarks.md#captured-machine-frames),
+ordinary WPO took 255.50 ms. With its usual inline helper disabled,
+the boxed control took 336.73 ms, the portable captured frame 409.72 ms
+and the ARM64 frame 710.17 ms. The inline helper keeps priority.
 
 On a smaller input (Fannkuch 9), the opt-in ARM64
 [array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
