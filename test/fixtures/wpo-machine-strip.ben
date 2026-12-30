@@ -104,7 +104,20 @@
   (assert (deep= turns @[:start :collected :finish]))
   (printf "%q %q" turns result))
 
+# Both arms join before a second arithmetic run. The false edge
+# enters the run directly. AI-authored by OpenAI GPT-6.3 Astra.
+(defn strip-join [value n threshold scale]
+  (var x value)
+  (var i 0)
+  (while (< i n)
+    (when (< i threshold)
+      (set x (/ (* x scale) 3)))
+    (set x (+ (* x scale) value))
+    (++ i))
+  x)
+
 (case ((dyn :args) 1)
+  "join" (print (bits (strip-join 1.25 257 123 0.5)))
   "fp" (fp)
   "branch" (branch)
   "mutation" (mutation)

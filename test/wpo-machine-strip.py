@@ -108,17 +108,23 @@ def check(work):
     # The semantic consumer may only use a verified subset of the runs
     # above. Its standalone mode must leave boxed continuations untouched.
     # AI-authored by OpenAI GPT-6.3 Astra.
-    for mode, local, loops, strip in (("no-local", "0", "1", "1"),
-                                     ("no-strip", "1", "1", "0"),
-                                     ("semantic", "1", "1", "1")):
-        settings = dict(BENDER_WPO_LOCAL_NUMBERS=local, BENDER_WPO_LOOP_NUMBERS=loops,
-                        BENDER_WPO_LOCAL_STRIPS="1", BENDER_NATIVE_LOOP_STRIP=strip,
+    oracle["join"] = run(compiler, "--no-jit", SOURCE, "join")
+    for mode, local, strip, adapter, regions in (("no-local", "0", "1", "1", "0"),
+                                                 ("no-strip", "1", "0", "1", "0"),
+                                                 ("no-adapter", "1", "1", "0", "0"),
+                                                 ("semantic", "1", "1", "1", "0"),
+                                                 ("with-regions", "1", "1", "1", "1")):
+        enabled = mode in ("semantic", "with-regions")
+        settings = dict(BENDER_WPO_LOCAL_NUMBERS=local, BENDER_WPO_LOOP_NUMBERS="1",
+                        BENDER_WPO_LOCAL_STRIPS=adapter, BENDER_NATIVE_LOOP_STRIP=strip,
+                        BENDER_WPO_AOT_REGIONS=regions, BENDER_WPO_AOT_LOCAL_NUMBERS=regions,
                         BENDER_WPO_NOTES="1")
         app = work / mode
         run(compiler, "build", SOURCE, "--production", "--no-pgo", "--no-jit",
             "--no-incremental", "-o", app, **settings)
         code = (work / f"{mode}-native/native.c").read_text()
-        assert ("/* WPO local strip arithmetic */" in code) == (mode == "semantic")
+        assert ("/* WPO local strip arithmetic */" in code) == enabled
+        assert ("#define NX_MACHINE_SPANS_" in code) == (regions == "1")
         assert "/* WPO local binary64 storage */" not in code
         for case, expected in oracle.items():
             report = work / f"{mode}-{case}.json"
@@ -126,17 +132,23 @@ def check(work):
             assert actual == expected, (mode, case, actual, expected)
             data = json.loads(report.with_suffix(".json.sites.json").read_text())
             assert data["dropped"] == data["truncated"] == 0
-            assert not any(r["span_hits"] or r["span_misses"] for r in data["sites"])
+            if regions == "0":
+                assert not any(r["span_hits"] or r["span_misses"] for r in data["sites"])
             counts = {r["pc"]: r["strip_ops"] for r in data["sites"] if r["strip_ops"]}
-            assert all(r["name"] == KERNELS[case] and r["op"] in ARITHMETIC
+            assert all(r["name"] == KERNELS.get(case, "strip-join") and r["op"] in ARITHMETIC
                        for r in data["sites"] if r["strip_ops"])
             print(mode, case, counts)
-            if mode != "semantic":
+            if not enabled:
                 assert not counts, (mode, counts)
             elif case == "fp":
                 assert counts == dict.fromkeys(range(4, 7), 42), counts
             elif case == "mutation":
                 assert counts == dict.fromkeys(range(5, 8), 276), counts
+            elif case == "scheduled":
+                assert counts == dict.fromkeys(range(7, 10), 6001), counts
+                assert any(r["name"] == "strip-spin" and r["interrupts"] for r in data["sites"])
+            elif case == "join":
+                assert sorted(counts.values()) == [123, 123, 257, 257], counts
 
 
 if __name__ == "__main__":

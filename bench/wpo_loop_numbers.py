@@ -19,6 +19,7 @@ import time
 
 from wpo_array_transfer import build_settings
 from wpo_jit_modes import CASES
+from wpo_machine_strips import ARITHMETIC_OPS, OPCODES, probe_plan
 from wpo_spec_layout import AOT_FLAGS, C_FLAGS, GAME, ROOT, sha256
 
 
@@ -106,24 +107,42 @@ def evaluate(name, out, env, timings, strips=False):
                  for _, n, pc, end in result["builds"][arm]["spans"]}
         require(len(sites) == len(result["builds"][arm]["spans"]), "ambiguous site")
         if strips:
+            plans = result["builds"][arm]["strips"]
+            definitions, _ = probe_plan(
+                [("strip_ops", ident, n, int(h), int(pc), int(end))
+                 for ident, n, h, pc, end, _kind, _ids in plans],
+                (out / f"{arm}.log").read_bytes(), (out / f"{arm}-native/native.c").read_bytes())
             for _, function, _, pc, end, kind, _ in result["builds"][arm]["strips"]:
                 for i in range(int(pc), int(end)):
                     require(sites.setdefault((function, i), kind) == kind, "ambiguous strip PC")
-        for force in (False, True):
-            label = arm + ("-forced" if force else "")
+        sizes = [(False, small), (True, small)]
+        if strips and timings:
+            sizes.append((False, large))
+        for force, size in sizes:
+            label = arm + ("-forced" if force else "-large" if size == large else "")
             path = out / f"{label}.json"
-            p, _ = run([out / arm, "--work-profile", path, small], BENDER_WPO_SITES="1",
+            p, _ = run([out / arm, "--work-profile", path, size], BENDER_WPO_SITES="1",
                        BENDER_NATIVE_FORCE_DEOPT=str(int(force)))
-            require(p.stdout == oracle[small], (name, label))
+            require(p.stdout == oracle[size], (name, label))
             data = json.loads(Path(str(path) + ".sites.json").read_text())
             require(data["dropped"] == data["truncated"] == 0, "incomplete counters")
             by_name = {}
+            seen = set()
             for row in data["sites"]:
                 hits, misses = row["span_hits"], row["span_misses"]
                 if strips:
                     require(not hits and not misses, "unexpected boxed fallback hook")
                     ops = row["strip_ops"]
+                    require(type(ops) is int and ops >= 0, "invalid strip count")
                     if ops:
+                        ident, words = definitions[row["name"]]
+                        pc = row["pc"]
+                        require(row["source"] == str(source) and len(words) == row["words"]
+                                and type(pc) is int and 0 <= pc < len(words)
+                                and (ident, pc) not in seen and row["word"] == words[pc]
+                                and OPCODES[words[pc] & 255] == row["op"] in ARITHMETIC_OPS,
+                                (name, "unmatched strip site", row))
+                        seen.add((ident, pc))
                         kind = sites[row["name"], row["pc"]]
                         totals = by_name.setdefault(row["name"], Counter())
                         totals.update(arithmetic=ops)
@@ -135,6 +154,9 @@ def evaluate(name, out, env, timings, strips=False):
                     totals = by_name.setdefault(row["name"], Counter())
                     totals.update(hits=hits, misses=misses, arithmetic=hits * sites[key])
             result["probes"][label] = by_name
+            if strips and not force:
+                expected = {"nbody": {"advance"}, "spectralnorm": {"Au", "Atu"}, "fannkuch": set()}
+                require(expected[name] <= by_name.keys(), (name, label, "missing hot loop"))
             print(name, label, by_name, flush=True)
         return sites
 
