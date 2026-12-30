@@ -1,4 +1,8 @@
-"""AI-authored paired control for the speculative integer conversion fix."""
+"""AI-authored paired controls for speculative integer range guards.
+
+Use --decode --spectralnorm to run only the canonical Spectralnorm port,
+checking N=100 and timing N=5500. Replay with wpo_guard_report.py.
+"""
 import argparse
 import csv
 import json
@@ -20,6 +24,9 @@ MASK = "b55be46cc8d9aeca2a616ef03cd65dde5fa457ad"
 EMITTER = "tools/native-loop-strip.ben"
 INTEGER = "tools/native-loop-strip-int.ben"
 CLI = ROOT / "build/bender"
+SPECTRALNORM = {"spectralnorm": (100, 5500)}
+TIMING_FIELDS = ("revision", "workload", "n", "sites", "block", "position", "arm", "elapsed_ms")
+NO_SITES = "no changed guard sites"
 HELPER = re.compile(rb"^#ifndef NXLS_SPEC_INTEGRAL\n.*?^#endif\n", re.M | re.S)
 GUARD = re.compile(rb"!nxls_spec_integral_\((nxls_d\d+_)\) \|\| (?=!nxls_inrange_\(\1,)")
 DECODE = re.compile(rb"^#ifndef NXLS_RANGE_DECODE\n.*?^#endif\n", re.M | re.S)
@@ -33,12 +40,22 @@ SPEC_REPORT = re.compile(rb'^  fprintf\(stderr, "loop-strip-spec-probe (nxls_\w+
                          rb'active=%lu range-refused=%lu generic-active=%lu\\n", ', re.M)
 
 
+class InactiveSpeculation(ValueError):
+    """The probe rows match, but at least one input did not exercise a changed strip."""
+
+
 def git(*args):
     return subprocess.check_output(["git", "-C", ROOT, *args])
 
 
 def digest(path):
     return sha256(path.read_bytes())
+
+
+def expected_paths(name):
+    small, large = SPECTRALNORM[name] if name in SPECTRALNORM else SIZES[name]
+    return {small: GAME / f"expected/{name}.{small}.out",
+            large: GAME / f"expected/perf/{name}.{large}.out"}
 
 
 def compare(before, after):
@@ -132,14 +149,17 @@ def matching_activity(code, targets, diagnostics):
     if any(not targets <= tags for tags in symbols.values()):
         raise ValueError("changed range guard is missing its speculation reporter")
     counts = {}
+    inactive = []
     for n, runs in diagnostics.items():
         rows = {arm: spec_counts(runs[arm], tags, f"{arm}/{n}") for arm, tags in symbols.items()}
         if rows[before] != rows[after]:
             raise ValueError(f"N={n}: speculation or fallback counts diverged: {rows}")
         if not any(rows[before][tag][0] > 0 for tag in targets):
-            raise ValueError(f"N={n}: no active speculation in a strip with changed range guards")
+            inactive.append(f"N={n}: no active speculation in a strip with changed range guards")
         counts[n] = {arm: {tag.decode(): row for tag, row in records.items()}
-                     for arm, records in rows.items()}
+                      for arm, records in rows.items()}
+    if inactive:
+        raise InactiveSpeculation("; ".join(inactive))
     return counts
 
 
@@ -160,7 +180,7 @@ def check_artifacts(paths, receipt):
             raise ValueError(f"build artifact changed: {path}")
 
 
-def probe(work, arm, expected, env, build):
+def probe(work, arm, expected, env, build, *, retain_stdout=False):
     """Relink and run the exact timed sources, adding only probe diagnostics."""
     paths = artifacts(work, arm)
     check_artifacts(paths, build)
@@ -190,19 +210,25 @@ def probe(work, arm, expected, env, build):
         check_artifacts({"binary": exe}, receipt)
         diagnostics[n] = result.stderr
         receipt["runs"][n] = dict(log=log.name, stderr=sha256(result.stderr))
+        if retain_stdout:
+            receipt["runs"][n]["stdout"] = result.stdout.decode("ascii")
     return receipt, diagnostics
 
 
 def run(out, name, env, revision, arms, comparator, *, arm_settings=None, verify_probes=None):
     """Optionally validate both relinks before timing via verify_probes(code, sites, diagnostics)."""
+    spectralnorm = name in SPECTRALNORM
+    if spectralnorm and (comparator is not compare_decoders or verify_probes is not verify_decode_probes):
+        raise ValueError("Spectralnorm requires the decoder comparison and probe verification")
     source = GAME / (name + ".ben")
-    small, large = SIZES[name]
-    expected = {small: (GAME / f"expected/{name}.{small}.out").read_bytes(),
-                large: (GAME / f"expected/perf/{name}.{large}.out").read_bytes()}
+    expected = {n: path.read_bytes() for n, path in expected_paths(name).items()}
+    small, large = expected
     work = out / name
     work.mkdir()
     report = dict(source=digest(source), expected={n: sha256(output) for n, output in expected.items()},
                   builds={}, samples=[])
+    if spectralnorm:
+        report["checks"] = {}
 
     def launch(arm, n, extra=None):
         start = time.perf_counter_ns()
@@ -210,7 +236,11 @@ def run(out, name, env, revision, arms, comparator, *, arm_settings=None, verify
                                 env={**env, **(extra or {})}, timeout=120)
         elapsed = time.perf_counter_ns() - start
         checked_output(result, expected[n], native=True)
-        return elapsed
+        receipt = None
+        if spectralnorm:
+            receipt = dict(returncode=result.returncode, stdout=result.stdout.decode("ascii"),
+                           stderr=result.stderr.decode("ascii"))
+        return elapsed, receipt
 
     code = {}
     for arm in arms:
@@ -232,28 +262,49 @@ def run(out, name, env, revision, arms, comparator, *, arm_settings=None, verify
         report["builds"][arm] = dict(binary=digest(paths["binary"]), native=sha256(code[arm]),
                                      launcher=digest(paths["launcher"]), **tool_digests,
                                      command=list(map(str, command)), settings=settings)
-        launch(arm, small)
-        launch(arm, small, FORCED)
-        launch(arm, large)
+        _, small_check = launch(arm, small)
+        _, forced_check = launch(arm, small, FORCED)
+        _, large_check = launch(arm, large)
+        if spectralnorm:
+            report["checks"][arm] = dict(small=small_check, forced_small=forced_check, large=large_check)
     sites = report["sites"] = comparator(*(code[a] for a in arms))
-    if not sites:
-        print(name, "no changed guard sites; unscored", flush=True)
-        return report
-    if verify_probes is not None:
+    blocker = NO_SITES if not sites else None
+    if sites and verify_probes is not None:
         report["probes"] = {}
         diagnostics = {n: {} for n in expected}
         for arm in arms:
-            report["probes"][arm], stderr = probe(work, arm, expected, env, report["builds"][arm])
+            report["probes"][arm], stderr = probe(work, arm, expected, env, report["builds"][arm],
+                                                   retain_stdout=spectralnorm)
             for n, data in stderr.items():
                 diagnostics[n][arm] = data
-        report["probe_checks"] = verify_probes(code, sites, diagnostics)
+        try:
+            report["probe_checks"] = verify_probes(code, sites, diagnostics)
+        except InactiveSpeculation as exc:
+            if not spectralnorm:
+                raise
+            blocker = str(exc)
     for arm, build in report["builds"].items():
         check_artifacts(artifacts(work, arm), build)
+    if blocker:
+        if spectralnorm:
+            report["blocker"] = blocker
+        print(name, f"{blocker}; unscored", flush=True)
+        return report
+    if spectralnorm:
+        report["loads"] = []
+        report["timed_outputs"] = []
     for block in range(12):
+        if spectralnorm:
+            load = dict(block=block + 1, load_before=os.getloadavg())
         for pos, arm in enumerate(arms if block % 2 == 0 else arms[::-1]):
+            elapsed, receipt = launch(arm, large)
             report["samples"].append(dict(revision=revision, workload=name, n=large, sites=sites,
                                           block=block + 1, position=pos + 1, arm=arm,
-                                          elapsed_ms=launch(arm, large) / 1e6))
+                                          elapsed_ms=elapsed / 1e6))
+            if spectralnorm:
+                report["timed_outputs"].append(receipt)
+        if spectralnorm:
+            report["loads"].append(dict(load, load_after=os.getloadavg()))
     for arm, build in report["builds"].items():
         check_artifacts(artifacts(work, arm), build)
     samples = [[s["elapsed_ms"] for s in report["samples"] if s["arm"] == a] for a in arms]
@@ -278,7 +329,11 @@ def main():
     modes.add_argument("--shift", action="store_true", help="compare FP-safe mask and shift guards")
     modes.add_argument("--decode", action="store_true", help="compare shift checks with direct integer decoding")
     modes.add_argument("--prefix", action="store_true", help="compare speculative array prefix tests")
+    parser.add_argument("--spectralnorm", action="store_true",
+                        help="with --decode, run only canonical Spectralnorm (check 100, time 5500)")
     args = parser.parse_args()
+    if args.spectralnorm and not args.decode:
+        parser.error("--spectralnorm requires --decode")
     out = args.out.resolve()
     revision = git("rev-parse", "HEAD").decode().strip()
     version = subprocess.check_output([CLI, "-v"], text=True).strip()
@@ -311,16 +366,18 @@ def main():
         (out / arms[0] / module).write_bytes(git("show", base + ":" + module))
     report = dict(revision=revision, previous_emitter=base, replaced_module=module, compiler=version,
                   cli=digest(CLI), library=digest(ROOT / "build/libbender.a"), workloads={})
-    for name in SIZES:
+    if args.spectralnorm:
+        report["experiment"] = "spectralnorm"
+    for name in (SPECTRALNORM if args.spectralnorm else SIZES):
         report["workloads"][name] = run(out, name, env, revision, arms, comparator, **options)
     if digest(CLI) != report["cli"] or digest(ROOT / "build/libbender.a") != report["library"]:
         raise ValueError("runtime changed during comparison")
     rows = [s for item in report["workloads"].values() for s in item["samples"]]
     (out / "results.json").write_text(json.dumps(report, indent=2) + "\n")
-    if not rows:
+    if not rows and not args.spectralnorm:
         raise ValueError("no comparison exercised a changed emitter site")
     with (out / "timings.csv").open("x", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
+        writer = csv.DictWriter(stream, fieldnames=TIMING_FIELDS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 
