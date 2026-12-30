@@ -122,9 +122,12 @@ int bender_bytecode_comparison_has_pure_operand(const BenderFuncDef *def, int32_
     uint32_t instr = def->bytecode[pc];
     uint32_t lhs = (instr >> 16) & 0xFF;
     uint32_t rhs = instr >> 24;
-    /* A compare hook requires an abstract value on both sides of the comparison. */
-    return comparison_slot_is_pure(def, start, pc, lhs) ||
-           (lhs != rhs && comparison_slot_is_pure(def, start, pc, rhs));
+    /* A compare hook requires distinct abstract objects. A self-comparison
+     * reaches identical objects even through nested tuples. This permits
+     * discarding a dead result, never predicting its value for NaNs.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    return lhs == rhs || comparison_slot_is_pure(def, start, pc, lhs) ||
+           comparison_slot_is_pure(def, start, pc, rhs);
 }
 
 /* Traverse backwards and remove writes that are never read.
@@ -251,7 +254,7 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
                 ins[1] = Ib;
                 ins[2] = Ic;
                 break;
-            /* Write A */
+            /* Constructors write D, including slots above 255. */
             case JOP_MAKE_ARRAY:
             case JOP_MAKE_BUFFER:
             case JOP_MAKE_STRING:
@@ -259,7 +262,7 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
             case JOP_MAKE_TABLE:
             case JOP_MAKE_TUPLE:
             case JOP_MAKE_BRACKET_TUPLE:
-                out = Ia;
+                out = Id;
                 pin = 1; /* TODO - we need an instruction (or psuedo instruction) that can clear the stack but do nothing */
                 break;
             case JOP_MAKE_SCRATCH_TUPLE:

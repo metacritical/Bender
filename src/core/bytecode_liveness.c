@@ -116,6 +116,13 @@ static int32_t dse_out(uint32_t I) {
         case JOP_LOAD_TRUE:
         case JOP_LOAD_FALSE:
         case JOP_LOAD_SELF:
+        case JOP_MAKE_ARRAY:
+        case JOP_MAKE_BUFFER:
+        case JOP_MAKE_STRING:
+        case JOP_MAKE_STRUCT:
+        case JOP_MAKE_TABLE:
+        case JOP_MAKE_TUPLE:
+        case JOP_MAKE_BRACKET_TUPLE:
             return (int32_t)(I >> 8);
         case JOP_MOVE_FAR:
             return (int32_t)(I >> 16);

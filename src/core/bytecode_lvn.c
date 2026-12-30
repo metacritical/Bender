@@ -226,7 +226,9 @@ static VN vn_const_prop(VNContext *ctx, uint32_t opcode, int32_t Bv, int32_t Cv)
             if (result == 0 && (b < 0 || c < 0)) return zero;
             break;
         case JOP_DIVIDE_FLOOR:
-            if (c <= 0 || b <= 0) return zero;
+            /* A fractional quotient can set FE_INEXACT even though the
+             * rounded result fits LDI. AI-authored by OpenAI GPT-6.3 Astra. */
+            if (c <= 0 || b <= 0 || b % c) return zero;
             result = (int64_t)(b / c);
             break;
         case JOP_REMAINDER:
@@ -405,12 +407,13 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                     ctx.value_numbers[A] = -4 - (int32_t)E;
                     continue;
                 case JOP_LOAD_UPVALUE:
-                case JOP_LOAD_SELF:
                 case JOP_LOAD_CONSTANT:
+                case JOP_CLOSURE:
                     ctx.value_numbers[A] = nextv++;
                     continue;
 
                 /* Read D */
+                case JOP_ERROR:
                 case JOP_TAILCALL:
                 case JOP_PUSH_ARRAY:
                 case JOP_PUSH:
@@ -432,7 +435,6 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                 }
 
                 /* Read A */
-                case JOP_ERROR:
                 case JOP_TYPECHECK:
                 case JOP_SET_UPVALUE:
                 case JOP_JUMP_IF:
@@ -482,16 +484,18 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                     continue;
                 }
 
-                /* A = op */
+                /* Constructors and LOAD_SELF write the full D operand.
+                 * A low-byte write would leave a stale value in a wide
+                 * slot. AI-authored by OpenAI GPT-6.3 Astra. */
+                case JOP_LOAD_SELF:
                 case JOP_MAKE_ARRAY:
                 case JOP_MAKE_BUFFER:
                 case JOP_MAKE_STRING:
                 case JOP_MAKE_STRUCT:
                 case JOP_MAKE_TABLE:
                 case JOP_MAKE_TUPLE:
-                case JOP_MAKE_BRACKET_TUPLE:
-                case JOP_CLOSURE: {
-                    ctx.value_numbers[A] = nextv++;
+                case JOP_MAKE_BRACKET_TUPLE: {
+                    ctx.value_numbers[D] = nextv++;
                     continue;
                 }
 
@@ -499,7 +503,8 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                     /* E may be replaced, and both slots then hold the scratch
                      * array. Do not reuse E's incoming value number or change
                      * which slot caches the array. AI-authored by OpenAI GPT-6.2 Sol Fast. */
-                    ctx.value_numbers[A] = ctx.value_numbers[E] = nextv++;
+                    ctx.value_numbers[A] = nextv++;
+                    ctx.value_numbers[E] = ctx.value_numbers[A];
                     continue;
 
                 /* A = B op C */
