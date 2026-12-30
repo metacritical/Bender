@@ -92,7 +92,7 @@ BENDERC_PRIVATE void benderc_ssa_finish(BenderCompiler *c, BenderFuncDef *def) {
             return;
         }
     }
-    if (bender_v_count(fn->loops) || ssa_pending_self(fn))
+    if (fn->late_callees || bender_v_count(fn->loops) || ssa_pending_self(fn))
         benderc_ssa_prune_values(fn);
 }
 

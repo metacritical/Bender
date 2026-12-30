@@ -391,8 +391,42 @@ BENDERC_PRIVATE void benderc_ssa_prune_values(BenderSsaFunction *fn) {
     int32_t remap[SSA_MAX_FUNCTION_HANDLES + 1] = {0};
     int32_t next = 0;
     int32_t count = bender_v_count(fn->values);
+    /* Reuse the phi/self renumbering pass for late callee loads. Keep the
+     * original rows available until all late operands have been checked.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    SsaValue *ordered = NULL;
+    if (fn->late_callees) {
+        for (int32_t i = 0; i < count; i++) {
+            const SsaValue *v = fn->values + i;
+            const int32_t *args = v->operands.args;
+            int32_t n = 2;
+            if (ssa_has_operand_list(v)) {
+                n = v->operands.list.count;
+                if (!n) continue;
+                args = fn->operand_lists + v->operands.list.start;
+            }
+            for (int32_t j = 0; j < n; j++) {
+                int32_t h = args[j];
+                if (!h || !fn->values[h - 1].late_callee) continue;
+                const SsaValue *load = fn->values + h - 1;
+                if (v->op != SSA_CALL || j || h > i || remap[h] ||
+                        load->block != v->block || load->pc != v->pc) {
+                    fn->refusal = "deferred-mutable-operand";
+                    return;
+                }
+                remap[h] = -1;
+            }
+        }
+        for (int32_t i = 0; i < count; i++) {
+            if (fn->values[i].late_callee && !remap[i + 1]) {
+                fn->refusal = "deferred-mutable-operand";
+                return;
+            }
+        }
+    }
     for (int32_t i = 0; i < count; i++) {
         SsaValue value = fn->values[i];
+        if (value.late_callee) continue;
         /* Only header phis can have a self-input, and their entry input is
          * already mapped. Any result typed using :any stays valid. */
         if (value.op == SSA_PHI && !value.exit_phi && value.operands.args[1] == i + 1) {
@@ -402,9 +436,25 @@ BENDERC_PRIVATE void benderc_ssa_prune_values(BenderSsaFunction *fn) {
              * AI-authored by OpenAI GPT-6.2 Sol Fast. */
             continue;
         } else {
-            fn->values[next++] = value;
+            if (fn->late_callees) {
+                if (value.op == SSA_CALL) {
+                    int32_t h = fn->operand_lists[value.operands.list.start];
+                    if (remap[h] == -1) {
+                        bender_v_push(ordered, fn->values[h - 1]);
+                        remap[h] = ++next;
+                    }
+                }
+                bender_v_push(ordered, value);
+            } else {
+                fn->values[next] = value;
+            }
+            next++;
             remap[i + 1] = next;
         }
+    }
+    if (ordered) {
+        bender_v_free(fn->values);
+        fn->values = ordered;
     }
     bender_v__cnt(fn->values) = next;
     for (int32_t i = 0; i < next; i++) {

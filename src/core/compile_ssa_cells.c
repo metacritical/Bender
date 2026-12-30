@@ -19,6 +19,22 @@ BENDERC_PRIVATE void benderc_ssa_cell_load(BenderCompiler *c, BenderSlot src) {
     SsaValue *row = fn->values + src.ssa_value - 1;
     if (row->op != SSA_CELL_LOAD || row->materialized || row->block != fn->current_block ||
             row->index != ((src.index << 8) | src.envindex) || row->pc > pc) goto refused;
+    /* An ordinary call records its operands after argument evaluation and
+     * pushes, just before fetching the callee. The LDU really reads the
+     * cell here, even if an argument called a sibling that changed it.
+     * Delay this row alone until the matching call. Leave arbitrary
+     * deferred arguments on the conservative path below.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    const SsaValue *last = &bender_v_last(fn->values);
+    if (last->op == SSA_CALL && last->block == row->block && last->pc == pc &&
+            last->operands.list.count > 0 &&
+            fn->operand_lists[last->operands.list.start] == src.ssa_value) {
+        row->late_callee = 1;
+        row->materialized = 1;
+        row->pc = pc;
+        fn->late_callees++;
+        return;
+    }
     /* A later operand may call back into the owner before the VM fetches
      * this argument. Only literal loads may intervene. Reject duplicate
      * reads via a returned slot, including a deferred assignment result. */
