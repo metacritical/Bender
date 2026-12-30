@@ -3,6 +3,7 @@
 (import ./early-machine-contract :as contract)
 (import ./early-machine :as machine)
 (import ./early-call-tokens :as tokens)
+(import ./early-private-abi :as private-abi)
 
 (def- need contract/need)
 (def- natural? contract/natural?)
@@ -13,56 +14,22 @@
   (need (result :ok) (result :reason))
   result)
 
-(defn- abi [signature]
-  (def args (signature :args))
-  {:abi :private-ssa
-   :args (tuple #@(map (fn [kind index] [kind [:arg index]]) args (range (length args))))
-   :result [(signature :result) :result]})
-
-(defn- graph-index [batch selection]
-  (def graphs @{})
-  (each graph batch
-    (def {:path path :values rows} graph)
-    (def slots (get-in selection [:storage path]))
-    (def signature (get-in selection [:signatures path]))
-    (def params (tuple #@(map |($ :id) (filter |(= :param ($ :op)) rows))))
-    (need (and slots (= (length rows) (length slots)) (all contract/storage? slots))
-          :region-storage)
-    (need (and signature (false? (signature :open?)) (false? (signature :opaque?))
-               (= (signature :args) (tuple #@(map slots params)))
-               (contract/storage? (signature :result))) :region-call-abi)
-    (put graphs path {:graph graph :params params :abi (abi signature)}))
-  graphs)
-
-(defn- call-sites [claims graphs selection]
-  (def targets (selection :targets))
+(defn- call-sites [claims projected]
   (need (and (indexed? claims) (<= 1 (length claims) 32768)) :region-call-sites)
   (def sites @{})
   (def anchors @{})
   (each claim claims
     (need (and (tuple? claim) (= 4 (length claim))) :region-call-site)
     (def [path id pc target] claim)
-    (def rows (get-in graphs [path :graph :values]))
-    (need (and rows (natural? id (dec (length rows))) (natural? pc)) :region-call-site)
-    (def row (rows id))
+    (need (and (natural? id) (natural? pc)) :region-call-site)
     (def site [path id])
     (need (not (or (sites site) (anchors [path pc]))) :region-call-conflict)
-    (need (and (= :call (row :op)) (= pc (row :pc)) (tuple? target)
-               (= target (targets site)) (graphs target)) :region-call-site)
-    (def callee (graphs target))
-    (def params (callee :params))
-    (def inputs (tuple #@(row :args)))
-    (need (and (= (inc (length params)) (length inputs))
-               (= :boxed (get-in selection [:storage path (first inputs)]))) :region-call-abi)
-    (def callee-abi (callee :abi))
+    (def call (projected site))
+    (need (and call (= pc (call :pc)) (= target (call :target))) :region-call-site)
     (put anchors [path pc] true)
-    (put sites site
-      {:path path :id id :pc pc :block (row :block) :target target
-       :inputs inputs :params params
-       :abi (assoc callee-abi :target target :clobbers [:volatile]
-                              :args (tuple [:boxed :callee] #@(callee-abi :args)))}))
-  (need (= (length sites) (length targets)) :region-call-sites)
-  (table/to-struct sites))
+    (put sites site true))
+  (need (= (length sites) (length projected)) :region-call-sites)
+  projected)
 
 (defn- length-site [row path claim numeric]
   (def inputs (tuple #@(row :args)))
@@ -73,11 +40,8 @@
                :abi {:abi :boxed-vm :args [[:boxed :callee] [:boxed [:arg 0]]]
                      :result [:boxed :result]}))
 
-(defn- check-conversions [batch sites selection &opt length-claims]
-  (def slots (selection :storage))
-  (def signatures (selection :signatures))
+(defn- check-conversions [batch sites selection members &opt length-claims]
   (def numeric (selection :numeric))
-  (def targets (selection :targets))
   (def options (get-in selection [:basis :options]))
   (def expected @{})
   (def lengths (when length-claims @{}))
@@ -94,7 +58,7 @@
         (assoc details :path path :value id :index index :from from :to to
                        :op (if boxing :box-number :unbox-number) :cost cost))))
   (each {:path path :values rows} batch
-    (def storage (slots path))
+    (def {:storage storage :options machine-options} (members path))
     (each row rows
       (def {:id id :op op :args args :preds preds :block block} row)
       (case op
@@ -108,7 +72,7 @@
           (def claim (get length-claims site))
           (def lexical (sites site))
           (if length-claims
-            (need (not= (nil? (targets site)) (nil? claim)) :region-call-partition)
+            (need (not= (nil? lexical) (nil? claim)) :region-call-partition)
             (need lexical :region-input))
           (def call (if claim (length-site row path claim (numeric site)) lexical))
           (when claim (put lengths site call))
@@ -123,14 +87,14 @@
         :return
         (when-not (empty? args)
           (def input (first args))
-          (transfer path id 0 [path input] (storage input) (get-in signatures [path :result])
+          (transfer path id 0 [path input] (storage input) (get-in machine-options [:entry :result 0])
             {:where :return :input input}))
         (do
           # Mixed immutable/pair receiver proofs can include local pairs.
           # Their fields still use the boxed constructor operands.
           (def operand-storage
             (cond
-              (get-in selection [:numeric-ops [path id]]) :number
+              (get-in machine-options [:numeric-ops id]) :number
               (if length-claims (= :pair op)) :boxed))
           (when operand-storage
             (eachp [index input] args
@@ -149,8 +113,9 @@
   (try
     (do
       (def selection (checked (global/solve-guarded-region batch root guarded costs)))
-      (def graphs (graph-index batch selection))
-      (def sites (call-sites claims graphs selection))
+      (def {:members members :sites projected} (private-abi/project batch root selection))
+      (def sites (call-sites claims projected))
+      (need (= (length batch) (length members)) :region-input)
       (def receipt {:ok true :root root :selection selection :sites sites})
       (if with-lengths?
         (do
@@ -161,11 +126,11 @@
           (need (all guards guarded) :region-guards)
           (need (all (fn [id]
                        (= (if (guards id) :number :boxed) (get-in selection [:storage root id])))
-                     (get-in graphs [root :params])) :region-guards)
-          (assoc receipt :lengths (check-conversions batch sites selection length-claims)))
+                     (get-in members [root :params])) :region-guards)
+          (assoc receipt :lengths (check-conversions batch sites selection members length-claims)))
         (do
-          (check-conversions batch sites selection)
-          receipt)))
+          (check-conversions batch sites selection members)
+          (assoc receipt :members members))))
     ([why] {:ok false :reason (if (keyword? why) why :region-input)})))
 
 (defn plan
@@ -184,7 +149,7 @@
    needs an independent entry check. This plan admits neither bytecode nor
    native execution. On any refusal the caller retains the original entry.`
   [batch root guarded claims &opt costs]
-  (plan-region batch root guarded claims costs false))
+  (dissoc (plan-region batch root guarded claims costs false) :members))
 
 (defn plan-with-lengths
   `Check a guarded region with at least one lexical call and one direct
@@ -215,23 +180,14 @@
       (need (not (some |(= :closure ($ :op)) (graph :values))) :region-token-owner)))
   own)
 
-(defn- lower-functions [batch selection sites metadata locals]
-  (def unboxes @{})
-  (each {:path path :value id :index index :op op} (selection :conversions)
-    (when (= :unbox-number op)
-      (unless (unboxes path) (put unboxes path @{}))
-      (put (unboxes path) [id index] true)))
+(defn- lower-functions [batch members metadata locals]
   (def functions @{})
   (each graph batch
     (def path (graph :path))
-    (def entry (abi (get-in selection [:signatures path])))
+    (def {:storage storage :options options} (members path))
+    (def entry (options :entry))
     (def own (get locals path []))
-    (def calls @{})
-    (def numeric @{})
     (def rows (graph :values))
-    (each {:id id :op op} rows
-      (when (= :call op) (put calls id ((sites [path id]) :abi)))
-      (when (get-in selection [:numeric-ops [path id]]) (put numeric id true)))
     (def info (get metadata path {}))
     (need (contract/known-fields? info metadata-fields) :region-metadata)
     (def input
@@ -244,9 +200,8 @@
                               (assoc (dissoc row :child-path) :op :param :index (token :index))
                               row)) rows))))))
     (def entry-with-tokens (assoc entry :args (tuple #@(entry :args) #@(tokens/slots own))))
-    (def options (merge @{:entry entry-with-tokens :calls calls :numeric-ops numeric
-                          :unboxes (get unboxes path {})} info))
-    (put functions path (checked (machine/lower input (get-in selection [:storage path]) options))))
+    (def config (merge @{} options {:entry entry-with-tokens} info))
+    (put functions path (checked (machine/lower input storage config))))
   (table/to-struct functions))
 
 (defn lower-guarded-calls
@@ -259,9 +214,10 @@
   [batch root guarded claims metadata &opt costs]
   (try
     (do
-      (def {:selection selection :sites sites} (checked (plan batch root guarded claims costs)))
+      (def {:selection selection :sites sites :members members}
+        (checked (plan-region batch root guarded claims costs false)))
       (def own (root-tokens batch root selection))
-      (def functions (lower-functions batch selection sites metadata (struct root own)))
+      (def functions (lower-functions batch members metadata (struct root own)))
       {:ok true :selection selection :sites sites :tokens own :functions functions})
     ([why] {:ok false :reason (if (keyword? why) why :region-input)})))
 
@@ -302,11 +258,12 @@
   [batch root guarded claims metadata coverage &opt costs]
   (try
     (do
-      (def {:selection selection :sites sites} (checked (plan batch root guarded claims costs)))
+      (def {:selection selection :sites sites :members members}
+        (checked (plan-region batch root guarded claims costs false)))
       (need (struct? coverage) :region-token-coverage)
       (def {:receipt receipt :locals locals} (tokens/layout batch selection))
       (need (= receipt coverage) :region-token-coverage)
-      (def functions (lower-functions batch selection sites metadata locals))
+      (def functions (lower-functions batch members metadata locals))
       {:ok true :selection selection :sites sites :token-contract receipt
        :functions (tokens/thread-descendants functions (receipt :frames))})
     ([why] {:ok false :reason (if (keyword? why) why :region-input)})))
