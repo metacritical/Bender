@@ -133,6 +133,33 @@ regenerated the three linked CSVs with the offline verifiers:
 | `bender-machine-captures-75b671174.zip` | `bf73430487aff89dc5cabd1601cc7102e9ec1b28ba47b163b163343100f2d812` |
 | `bender-machine-captures-fad5b6233.zip` | `8c34778d3fa11fac685f32dba8f2df3041cbc4d99e60564fca1067c98549fe31` |
 
+## A uniform policy and a separate register experiment
+
+The [nine-input panel](../benchmarks.md#one-policy-across-nine-game-inputs)
+at `8062a53f6` brings the geometric mean from 2.500× C to 2.289× C.
+It remains above the initial Game goal of 1.50×. The large-input times
+of 391.669 ms for Fannkuch, 737.772 ms for N-body and 1,253.676 ms for
+K-nucleotide all miss their individual targets. The spectral norm
+regression warrants a separate comparison of the ten changed range
+checks. Keep all eight switches opt-in.
+
+The [register experiment](../benchmarks.md#arm64-argument-registers)
+reduced the physical leaf's SP-relative memory instructions from 21 to
+four. Further arithmetic changes reduced the static guard count from
+11 to two. The best physical variant still took 577.033 ms against
+252.321 ms with the ordinary helper. Measure the cost of the adapter
+and caller separately before increasing machine frame coverage.
+
+AI-generated evidence retained under `Benchmark-results/` beside the
+`Projects/` directory. Extract the Game archive before offline replay.
+The register verifier accepts a ZIP directly.
+
+| Archive | SHA-256 |
+|---|---|
+| `bender-game-8062a53f6.zip` | `19b6327883a0ccd840d9f5baa85e2858c76b17374caff972cdc45727809015fa` |
+| `bender-registers-8062a53f6.zip` | `1a2ed9512312e75162c25265854f076265c9c0e853b4d59ef573e50150f25226` |
+| `bender-spinel-ms-cfd899cfe.zip` (historical) | `f2e33c38fcd4eaea26ab4fa201c8d2aca01563b5b341b73fa5c2526f9855d02a` |
+
 ## Engineering priorities and decision rules
 
 1. **Reduce repeated work across calls.** Carry the selected widths

@@ -72,15 +72,50 @@
 (assert (= 0 (reset)))
 (assert (= [:cell-store :cell-load] (tuple #@(map |($ :op) (cells (tail 1))))))
 
-# The VM can fetch the first operand after the callback writes the same
-# cell. Refuse the child graph and leave the original bytecode in charge.
+# An arithmetic left input can be fetched after the right side mutates
+# the same cell. Keep the VM order even when the result is stored back.
+# AI-authored by OpenAI GPT-6.3 Astra.
 (def [plain late deferred]
   (capture '(do (var shared 1)
                 [(fn [callback] (+ shared (callback)))
-                 (fn [] (set shared 7) 2)])))
-(each [read write] [plain late] (assert (= 9 (read write))))
-(assert (= :deferred-mutable-operand ((deferred 1) :refusal)))
-(assert (nil? ((deferred 1) :values)))
+                 (fn [] (set shared 7) 2)
+                 (fn [callback] (- shared (callback)))
+                 (fn [s] (+= shared (length s)) shared)
+                 (fn [callback] (+ shared (callback) 1))
+                 (fn [callback] (+ shared (if (callback) 1 2)))
+                 (fn [callback] [shared (callback)])]) 0))
+(each [read write subtract grow fold branch collect] [plain late]
+  (assert (= 9 (read write)))
+  (assert (= 10 (grow "abc")))
+  (assert (= 5 (subtract write)))
+  (assert (= 10 (fold write)))
+  (assert (= 8 (branch write)))
+  (assert (= [7 2] (collect write))))
+(def effects (optimizer/optimize deferred 0))
+(assert (effects :ok) (describe (effects :reason)))
+(each [i op] [[1 :add] [3 :sub] [4 :add] [5 :add]]
+  (def graph (deferred i))
+  (def code ((disasm (late (dec i))) :bytecode))
+  (each candidate [graph (find |(= (graph :path) ($ :path)) (effects :batch))]
+    (assert ((verify/verify candidate) :ok) (describe graph))
+    (def rows (candidate :values))
+    (def load (first (cells candidate)))
+    (def id (load :id))
+    (def arithmetic (rows (inc id)))
+    (def rhs (last (arithmetic :args)))
+    (assert (< rhs id))
+    (assert (= :call ((rows rhs) :op)))
+    (assert (= :cell-load (load :op)))
+    (assert (= 'ldu (first (code (load :pc)))))
+    (assert (= (load :pc) (arithmetic :pc)))
+    (assert (= op (arithmetic :op)))
+    (assert (= [id rhs] (arithmetic :args)))
+    (when (= i 4)
+      (assert (= [:cell-load :cell-store :cell-load]
+                 (tuple #@(map |($ :op) (cells candidate))))))))
+(each i [6 7]
+  (assert (= :deferred-mutable-operand ((deferred i) :refusal)))
+  (assert (nil? ((deferred i) :values))))
 
 # The caller fetches the callee after the argument callback and any
 # pushes. The sibling can replace it with another closure or a non-callable.
@@ -113,13 +148,13 @@
     (assert (= count (length (cells candidate))))
     (each load (cells candidate)
       (def id (load :id))
-      (def use (rows (inc id)))
+      (def consumer (rows (inc id)))
       (assert (= :cell-load (load :op)))
-      (assert (= :call (use :op)))
-      (assert (= id (first (use :args))))
+      (assert (= :call (consumer :op)))
+      (assert (= id (first (consumer :args))))
       (assert (= 'ldu (first (bytecode (load :pc)))))
-      (assert (= (load :pc) (use :pc)))
-      (assert (all |(< $ id) (slice (use :args) 1)))
+      (assert (= (load :pc) (consumer :pc)))
+      (assert (all |(< $ id) (slice (consumer :args) 1)))
       (when (= i 2)
         (assert (= :call ((rows (dec id)) :op)))
         (assert (= 'push (first (bytecode (dec (load :pc))))))))))

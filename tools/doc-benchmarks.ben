@@ -84,6 +84,8 @@
    ["wpo-table-hit-fad5b6233.csv" "bench/results/wpo-table-hit-fad5b6233.csv"]
    ["wpo-machine-captures-75b671174.csv" "bench/results/wpo-machine-captures-75b671174.csv"]
    ["wpo-machine-captures-fad5b6233.csv" "bench/results/wpo-machine-captures-fad5b6233.csv"]
+   ["wpo-game-8062a53f6.csv" "bench/results/wpo-game-8062a53f6.csv"]
+   ["wpo-registers-8062a53f6.csv" "bench/results/wpo-registers-8062a53f6.csv"]
    ["wpo-loop-length-ebf80055b.csv" "bench/results/wpo-loop-length-ebf80055b.csv"]
    ["wpo-array-reuse-51eb08990.csv" "bench/results/wpo-array-reuse-51eb08990.csv"]
    ["wpo-range-decode-6649c8d50.csv" "bench/results/wpo-range-decode-6649c8d50.csv"]

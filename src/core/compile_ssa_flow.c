@@ -391,11 +391,11 @@ BENDERC_PRIVATE void benderc_ssa_prune_values(BenderSsaFunction *fn) {
     int32_t remap[SSA_MAX_FUNCTION_HANDLES + 1] = {0};
     int32_t next = 0;
     int32_t count = bender_v_count(fn->values);
-    /* Reuse the phi/self renumbering pass for late callee loads. Keep the
+    /* Reuse the phi/self renumbering pass for late cell loads. Keep the
      * original rows available until all late operands have been checked.
      * AI-authored by OpenAI GPT-6.3 Astra. */
     SsaValue *ordered = NULL;
-    if (fn->late_callees) {
+    if (fn->late_inputs) {
         for (int32_t i = 0; i < count; i++) {
             const SsaValue *v = fn->values + i;
             const int32_t *args = v->operands.args;
@@ -407,9 +407,9 @@ BENDERC_PRIVATE void benderc_ssa_prune_values(BenderSsaFunction *fn) {
             }
             for (int32_t j = 0; j < n; j++) {
                 int32_t h = args[j];
-                if (!h || !fn->values[h - 1].late_callee) continue;
+                if (!h || !fn->values[h - 1].late_input) continue;
                 const SsaValue *load = fn->values + h - 1;
-                if (v->op != SSA_CALL || j || h > i || remap[h] ||
+                if (j || h > i || remap[h] || ssa_late_input(fn, v) != h ||
                         load->block != v->block || load->pc != v->pc) {
                     fn->refusal = "deferred-mutable-operand";
                     return;
@@ -418,7 +418,7 @@ BENDERC_PRIVATE void benderc_ssa_prune_values(BenderSsaFunction *fn) {
             }
         }
         for (int32_t i = 0; i < count; i++) {
-            if (fn->values[i].late_callee && !remap[i + 1]) {
+            if (fn->values[i].late_input && !remap[i + 1]) {
                 fn->refusal = "deferred-mutable-operand";
                 return;
             }
@@ -426,7 +426,7 @@ BENDERC_PRIVATE void benderc_ssa_prune_values(BenderSsaFunction *fn) {
     }
     for (int32_t i = 0; i < count; i++) {
         SsaValue value = fn->values[i];
-        if (value.late_callee) continue;
+        if (value.late_input) continue;
         /* Only header phis can have a self-input, and their entry input is
          * already mapped. Any result typed using :any stays valid. */
         if (value.op == SSA_PHI && !value.exit_phi && value.operands.args[1] == i + 1) {
@@ -436,13 +436,11 @@ BENDERC_PRIVATE void benderc_ssa_prune_values(BenderSsaFunction *fn) {
              * AI-authored by OpenAI GPT-6.2 Sol Fast. */
             continue;
         } else {
-            if (fn->late_callees) {
-                if (value.op == SSA_CALL) {
-                    int32_t h = fn->operand_lists[value.operands.list.start];
-                    if (remap[h] == -1) {
-                        bender_v_push(ordered, fn->values[h - 1]);
-                        remap[h] = ++next;
-                    }
+            if (fn->late_inputs) {
+                int32_t h = ssa_late_input(fn, &value);
+                if (h && remap[h] == -1) {
+                    bender_v_push(ordered, fn->values[h - 1]);
+                    remap[h] = ++next;
                 }
                 bender_v_push(ordered, value);
             } else {

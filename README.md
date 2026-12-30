@@ -176,6 +176,15 @@ ordinary WPO took 255.50 ms. With its usual inline helper disabled,
 the boxed control took 336.73 ms, the portable captured frame 409.72 ms
 and the ARM64 frame 710.17 ms. The inline helper keeps priority.
 
+Across [nine Game inputs](docs/benchmarks.md#one-policy-across-nine-game-inputs),
+one experimental policy reduced the geometric mean of elapsed time by
+8.44% versus ordinary WPO. Fannkuch and K-nucleotide won all eight
+pairs each. Spectral norm lost all eight and ran 9.21% slower. The
+experiment still took 2.29 times C time. It stays opt-in.
+Separately, [reusing ARM64 argument registers](docs/benchmarks.md#arm64-argument-registers)
+cut the captured Mandelbrot frame from 714.07 to 606.41 ms at size
+1,600. Ordinary WPO took 252.32 ms.
+
 On a smaller input (Fannkuch 9), the opt-in ARM64
 [array-copy JIT](docs/benchmarks.md#counted-array-copies-in-the-jit)
 cut VM time from 410.06 to 383.34 ms. Profile seeding took 382.71 ms.
