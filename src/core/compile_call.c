@@ -318,9 +318,9 @@ BENDERC_PRIVATE BenderSlot benderc_call(BenderFopts opts, BenderSlot *slots, Ben
                     else {
                         ssa_value = benderc_ssa_binary(c, tag, slots);
                         /* Preserve proven pair projections. Other indexed
-                         * operations can dispatch, mutate or throw. */
+                         * operations can dispatch, mutate, suspend or throw. */
                         if (!ssa_value && (tag == BENDER_FUN_PUT || tag == BENDER_FUN_GET ||
-                                           tag == BENDER_FUN_IN))
+                                           tag == BENDER_FUN_IN || tag == BENDER_FUN_NEXT))
                             ssa_value = benderc_ssa_indexed_call(c, fun, slots);
                     }
                 }
