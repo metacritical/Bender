@@ -1182,9 +1182,25 @@ the small-input comparison particularly sensitive to host load.
 This AI-authored optimization remains off by default. ARM64 checks
 passed on the measured revision. Its translated x86-64 test failed
 an FP-status assertion after replay of a subnormal value in the VM.
-The timing run does not establish cross-platform qualification.
+At `66d1cb817` the test compares all reported flags against a fresh VM
+execution on the same runtime. It still checks the exact flags before
+replay and checks the standard exception flags independently afterward.
+Both ARM64 and Rosetta passed. The compiler implementation was unchanged.
 
-[Download all 64 timings](../bench/results/wpo-array-i32-1dc1ecfe4.csv) ·
+The clean ARM64 repeat used the same eight-block design. At size 10
+the integer helper saved **84.061 ms (13.98%)** versus WPO and 26.81%
+versus binary64. All eight integer launches took 515.277–519.587 ms.
+The separate probe again recorded 3,628,791 integer commits. The two
+runs disagree at size 7, where process startup has a larger influence.
+Neither run changes the standard WPO panel.
+
+| Size | WPO ms | Binary64 ms | Checked int32 ms | C ms | int32 wins vs. WPO | int32 wins vs. binary64 |
+|---|---:|---:|---:|---:|---:|---:|
+| 7 | 9.290 | 8.947 | 8.872 | 3.432 | 6/8 | 6/8 |
+| 10 | 601.442 | 706.914 | 517.381 | 161.793 | 8/8 | 8/8 |
+
+[First 64 timings](../bench/results/wpo-array-i32-1dc1ecfe4.csv) ·
+[Repeat 64 timings](../bench/results/wpo-array-i32-66d1cb817.csv) ·
 [Controls and verification commands](internals/wpo-build-profiles.md#wpo-controls-for-compiler-engineers)
 
 ## Stage 1 mutual recursion

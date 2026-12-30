@@ -27,6 +27,63 @@ fallback, demonstrate actual execution, and measure representative workloads.
 Record planning, emitted code, execution counts and elapsed time separately.
 An isolated test or benchmark improvement cannot establish completeness.
 
+## What changed inside the partial ratings
+
+The two lists ask different questions about some of the same code.
+For example, a guarded integer loop advances both unboxed arithmetic
+and numeric specialization. The 25 ratings count capabilities that meet
+their acceptance criteria. They do not measure the fraction of compiler
+work completed.
+
+This AI-authored breakdown separates what the compiler can infer from
+what an application actually runs. A **boxed** value uses the VM's
+general tagged format. A **private call** lets a verified caller and
+callee agree on a different format for particular arguments or results.
+
+| Mechanism | What the compiler can do | Evidence and remaining boundary |
+|---|---|---|
+| Types, effects and aliases | `early-inter-flow` revisits call targets, parameters and results until they agree. It widens facts when an entry opens or an unknown effect appears. | The solver works within one captured batch. External callers and mutable aliases can invalidate a narrow assumption. |
+| Storage at joins and calls | `early-global-storage-cut` prices boxing and unboxing across incoming branches, calls and returns. | The shared choice is boxed or binary64. The separate slot planner can also use array pointers and checked integers. A private caller cannot generally request those choices from the batch solver. |
+| Guarded array loops | The slot planner propagates operand requirements around backedges. The generated helper stages writes until it can commit. | At `ebf80055b` the read-only control committed 600,000 calls. Of 14 application builds, zero emitted that path and one emitted a mutable call. This count measures those passes only. |
+| Checked integer arithmetic | `slot-storage-i32` verifies operand and result widths, including every incoming branch. The helper checks conversions and overflow. | The `66d1cb817` Fannkuch 10 probe committed 3,628,791 integer calls. Its caller still uses the VM format. Multiplication and division keep the binary64 path. |
+| Escape analysis and scalar replacement | Lifetime proofs can replace local pairs and selected small arrays with individual fields. | The [joined-pair control](../benchmarks.md#length-after-a-branch) recorded 600,000 private-stack hits. Shared objects with observable identity or unknown writes still require materialization. |
+| Machine code and recovery | ARM64 and SysV x86-64 use linear scan for supported scalar regions. Portable C can publish a complete frame at selected loop exits. | A physical managed call also needs a description of every live GC reference and an exact place to resume after each committed effect. Scalar loop recovery alone cannot supply that. |
+
+### Why a faster loop can still have a boxed caller
+
+In Fannkuch, `fannkuch-core` calls `count-flips` with two arrays.
+The caller checks the function and the arguments before passing array
+pointers to a private helper. The helper can keep a loop index and
+pending values in integer storage. It checks each element as it reads
+it. On a late overflow it discards pending writes and restarts at the
+original call. On success it publishes the changes once and returns
+to a boxed continuation. Knowing that an argument is an array says
+nothing about the next element's type or whether another argument
+shares its backing store.
+
+The [two timing runs](../benchmarks.md#checked-integer-array-writes)
+show the benefit within that boundary. A stronger demonstration would
+carry the same storage choice from a caller through a loop, a branch
+join and a second function, with conversions only where required.
+Check the emitted arguments and returns, count executed calls, then
+force a late refusal and compare the VM's state, including GC roots,
+polls, FP status and writes. An unresolved call must retain a safe
+boxed path.
+
+### What the Spinel comparison establishes
+
+The AI review of Spinel `c8adb1c` used its source. Its documented
+pipeline runs inference over a program's syntax tree and passes those
+facts to a C generator. In `src/repr.h`, the representation query
+distinguishes an inferred type from its storage, including container
+elements, nullable values and captured cells. In `src/call_plan.h`,
+the call planner uses settled types to choose direct dispatch, several
+alternatives or refusal. Bender can apply that separation of concerns
+to SSA. The source comparison does not establish that Spinel implements
+all 25 Bender requirements, including recovery into Bender bytecode.
+
+## Execution evidence
+
 The AI-authored [Spec and storage update](wpo-spec-progress.md) adds
 guarded consumers while retaining **6 implemented, 15 partial and 4 open**.
 In particular, a declared result kind can nominate a guarded load without
@@ -106,7 +163,7 @@ frame on exit, so general representation selection remains open.
 |---|---|---|
 | Type inference | Partial | Fresh semantic batches propagate arguments and results through verified recursive call edges. Unknown calls and externally visible entries can still yield `any`. |
 | Flow-sensitive refinement | Partial | Slot SSA intersects incoming path facts, refines finite ranges and preserves unchanged versions through backedges. Redefinitions invalidate dependent tests. Native coverage varies by consumer. |
-| Unboxed arithmetic | Partial | Numeric leaves and caller arithmetic use doubles. Opt-in linked AOT spans keep arithmetic in doubles and publish boxed slot writes at verified boundaries. Dynamic operations can still require VM slots. |
+| Unboxed arithmetic | Partial | Numeric leaves and caller arithmetic use doubles. Checked additions and subtractions can stay in signed integer storage across guarded mutable loops. General dynamic operations can still require VM slots. |
 | Specialized arrays | Implemented | Typed vectors have specialized access and guarded bounds paths. Ordinary mutable arrays retain tagged elements. |
 | Representation selection | Partial | Per-function minimum cuts price conversions on individual phi edges including latches. Native truth-only Boolean/number joins use a predicate bit. Mixed payloads still require fallback. |
 | Native calling conventions | Partial | Numeric helpers can return predicates. Opt-in ARM64 raw recursion passes doubles between guarded peers. Other light frames remain tagged. |
@@ -165,8 +222,9 @@ representation selection remain open.
 The AI-authored [checked integer helper](../benchmarks.md#checked-integer-array-writes)
 selects `:i32` storage for compatible additive loops under a narrower
 set of guards. It stages only written elements, preserving reads through
-array phis. The measured Fannkuch gain is specific to size 10. The
-helper still uses a boxed call boundary and VM replay for misses.
+array phis. Two AI-run comparisons agreed at size 10 and disagreed
+at size 7. The helper still uses a boxed call boundary and VM replay
+for misses.
 
 The local `Benchmark-results` archives retain the AI-run captures. Each
 CSV was regenerated from its extracted archive and compared byte for byte.
@@ -178,6 +236,7 @@ CSV was regenerated from its extracted archive and compared byte for byte.
 | `bender-array-length-dbb090196.zip` | `fe2f585774906aff2e72af6f70d9e2e26f5b54be5b6cb82b5177a3db9622f7ad` |
 | `bender-array-all-ebf80055b.zip` | `ec634c2283877ce245f208e8dca87eda8ddfff45d41fa51d2dc4b88dcd152bdc` |
 | `bender-array-i32-1dc1ecfe4.zip` | `43e0cc0c5bb576f8801d25d4b7302e1c407057b9f8ae27ad36fb559d821f8215` |
+| `bender-array-i32-66d1cb817.zip` | `d1922fd0037e3e54df17a5d440a6892be8b702dc39d47a3a0c4c342f3e38bd69` |
 
 ### Boolean storage in portable machine C
 

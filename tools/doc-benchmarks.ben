@@ -63,6 +63,7 @@
    ["wpo-array-transfer-ebf80055b.csv" "bench/results/wpo-array-transfer-ebf80055b.csv"]
    ["wpo-array-write-ebf80055b.csv" "bench/results/wpo-array-write-ebf80055b.csv"]
    ["wpo-array-i32-1dc1ecfe4.csv" "bench/results/wpo-array-i32-1dc1ecfe4.csv"]
+   ["wpo-array-i32-66d1cb817.csv" "bench/results/wpo-array-i32-66d1cb817.csv"]
    ["wpo-loop-length-ebf80055b.csv" "bench/results/wpo-loop-length-ebf80055b.csv"]
    ["wpo-array-reuse-51eb08990.csv" "bench/results/wpo-array-reuse-51eb08990.csv"]
    ["wpo-range-decode-6649c8d50.csv" "bench/results/wpo-range-decode-6649c8d50.csv"]
