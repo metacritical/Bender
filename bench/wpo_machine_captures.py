@@ -153,9 +153,9 @@ def arm64_leaf_stats(generated, raw_label, frame_bytes, directory, *, edge_body=
     slow_nan = (r"\tfmov x16, \1\n\tand x17, x16, #0x7fffffffffffffff\n"
                 rf"\tmovz x8, #0x7ff0, lsl #48\n\tcmp x17, x8\n\tb\.ls 1f\n\tb {miss}\n")
     fast_nan = rf"\tfcmp \1, \1\n(?:\tb\.vs {miss}|\tb\.vc 1f\n\tb {miss})\n"
-    divide = (rf"(?:\tfmov x16, (d\d+)\n\tlsl x16, x16, #1\n\tcbnz x16, 1f\n\tb {miss}\n1:\n"
+    divide = (rf"(?:\tfmov x16, (d\d+)\n\tlsl x16, x16, #1\n\tcbnz x16, 1f\n\tb {miss}\n\t?1:\n"
               rf"\tfdiv d\d+, d\d+, \1\n|\tfcmp (d\d+), #0\.0\n"
-              rf"(?:\tb\.eq {miss}\n|\tb\.ne 1f\n\tb {miss}\n1:\n)\tfdiv d\d+, d\d+, \2\n)")
+              rf"(?:\tb\.eq {miss}\n|\tb\.ne 1f\n\tb {miss}\n\t?1:\n)\tfdiv d\d+, d\d+, \2\n)")
     stats = dict(
         frame_bytes=frame_bytes,
         stack_loads=len(re.findall(stack.format(ops="ldr|ldp"), body, re.M)),
@@ -169,7 +169,10 @@ def arm64_leaf_stats(generated, raw_label, frame_bytes, directory, *, edge_body=
         # AI-authored by OpenAI GPT-6.2 Sol Fast.
         code = "\n".join(line.strip().replace(raw_label, "@leaf")
                          for line in lines if not line.startswith("."))
-        stats.update(instruction_count=sum(line.startswith("\t") for line in lines),
+        stats.update(instruction_count=sum(line.startswith("\t")
+                                           and not line.lstrip().startswith(".")
+                                           and not line.rstrip().endswith(":")
+                                           for line in lines),
                      leaf_sha256=hashlib.sha256(code.encode()).hexdigest())
     return stats
 

@@ -52,14 +52,14 @@ def physical_assembly(arm, *, edge_snapshot=False):
     if frame:
         lines.append("\tldp d0, d1, [sp, #0]")
     check_nan = ["\tfmov x16, d0", "\tand x17, x16, #0x7fffffffffffffff",
-                 "\tmovz x8, #0x7ff0, lsl #48", "\tcmp x17, x8", "\tb.ls 1f", f"\tb {miss}", "1:"]
+                 "\tmovz x8, #0x7ff0, lsl #48", "\tcmp x17, x8", "\tb.ls 1f", f"\tb {miss}", "\t1:"]
     if arm == ARM64_FAST:
         lines += ["\tfadd d0, d0, d1", "\tfmul d0, d0, d1",
-                  "\tfcmp d1, #0.0", "\tb.ne 1f", f"\tb {miss}", "1:", "\tfdiv d0, d0, d1",
+                  "\tfcmp d1, #0.0", "\tb.ne 1f", f"\tb {miss}", "\t1:", "\tfdiv d0, d0, d1",
                   "\tfcmp d0, d0", f"\tb.vs {miss}"]
     else:
         lines += ["\tfadd d0, d0, d1", *check_nan, "\tfmul d0, d0, d1", *check_nan,
-                  "\tfmov x16, d1", "\tlsl x16, x16, #1", "\tcbnz x16, 1f", f"\tb {miss}", "1:",
+                  "\tfmov x16, d1", "\tlsl x16, x16, #1", "\tcbnz x16, 1f", f"\tb {miss}", "\t1:",
                   "\tfdiv d0, d0, d1", *check_nan]
     lines += [f"\tb {exit_label}", f"{miss}:", "\tfmov d0, xzr", f"{exit_label}:"]
     if frame:
