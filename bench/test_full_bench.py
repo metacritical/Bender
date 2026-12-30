@@ -18,6 +18,15 @@ from stalin import takr
 
 
 class FullBench(unittest.TestCase):
+    def test_extended_sources_are_present(self):
+        # Include module files that can be missed by broad ignore patterns.
+        # AI-authored by OpenAI GPT-6.3 Astra.
+        root = Path(__file__).resolve().parent / 'micro' / 'extended'
+        entries = json.loads((root / 'manifest.json').read_text())['entries']
+        files = [root / entry['src_dir'] / name for entry in entries for name in entry['files']]
+        self.assertIn(root / 'lru/go/go.mod', files)
+        self.assertEqual([str(f.relative_to(root)) for f in files if not f.is_file()], [])
+
     def test_game_batches_isolate_builds_and_retain_failures(self):
         barrier = Barrier(2, timeout=5)
         opts = SimpleNamespace(jobs=2, timeout=30, blocks=1)

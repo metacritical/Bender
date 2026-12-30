@@ -136,6 +136,7 @@ vgcore.*
 
 # Kernel Module Compile Results
 *.mod*
+!/bench/micro/extended/lru/go/go.mod
 *.cmd
 modules.order
 Module.symvers

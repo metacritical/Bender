@@ -17,6 +17,13 @@ Authorship: files marked **AI-authored** (translations, Bender ports, drivers, b
 written by an AI agent at the user's direction; they are labelled in their header comments and in `SOURCE.txt`.
 Vendored files are unmodified copies of third-party work; each keeps its own header/attribution.
 
+The LRU Go port uses `github.com/elliotchance/orderedmap` v1.8.0. Its
+AI-authored `go.mod` pins the version in the existing `go.sum`. Go needs
+access to the module on first build. From the repository root,
+`make test-full-bench` checks that all files declared in the manifest are
+present. Run `bench/micro/bench-all --suites extended --langs go --smoke`
+to build the Go ports and check their outputs.
+
 ## Untimed correctness regressions
 
 From the repository root, run the AI-authored LRU and SHA-256 checks:
