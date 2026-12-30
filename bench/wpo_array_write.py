@@ -1,0 +1,381 @@
+"""AI-authored canonical Fannkuch measurement and offline mutable-call verifier."""
+
+import argparse
+import csv
+import json
+import math
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import time
+
+import wpo_array_transfer as transfer
+from wpo_array_length import check_compile, probe_command
+from wpo_pair_count import record_compiler
+from wpo_array_transfer import ARMS, BUILDS, PROBES, SIZES, block_orders, run_stem, timings
+from wpo_pair_report import (
+    fields, hash_value, matches, original_path, positive_ms, require, same_record, unique_object,
+)
+from wpo_spec_layout import REGISTRATION, ROOT, TIMEOUT, sha256
+
+
+SCHEMA = "array-write-fannkuch-v1"
+MARKER = b"/* WPO mixed SSA length write */"
+SWITCH = "BENDER_WPO_UNBOXED_LENGTH_WRITE"
+PREREQUISITES = ("BENDER_WPO_UNBOXED_LENGTH", "BENDER_WPO_UNBOXED_LENGTH_CFG",
+                 "BENDER_WPO_UNBOXED_LENGTH_LOOP")
+PROBE_FLAG = "-DBENDER_WPO_UNBOXED_PROBE"
+WRITE = re.compile(rb"wpo-unboxed write=(0|[1-9][0-9]{0,6})\n")
+OTHER_PROBES = tuple(re.compile(rb"wpo-unboxed " + row + rb"\n") for row in (
+    rb"boxed=[0-9]+ strip=[0-9]+", rb"linked=[0-9]+ recovered=[0-9]+",
+    rb"arithmetic=[0-9]+", rb"length=[0-9]+",
+))
+ARM_LABELS = dict(zip(ARMS, ("native", "wpo", "wpo+write", "c")))
+
+# Pin the shipped programs and independent stdout oracles even in a moved capture.
+CANONICAL = {
+    "fannkuch.ben": (transfer.source_path("native"),
+                     "eb1ba508dec95f6fdba7f3db3d7460472f11a8bb22396fe5fa612189129c06ab"),
+    "fannkuch.c": (transfer.source_path("c"),
+                   "005f715deb1ffef9d85eedaed2dc4de45e08c27e84320ad5c97df6fdacd7dd3e"),
+    "fannkuch.7.expected": (transfer.EXPECTED[0],
+                            "2dc0a3cd4a547ba69389f97f3b447bd4d487fe6216c3cacd2f9bf8c908dc127f"),
+    "fannkuch.10.expected": (transfer.EXPECTED[1],
+                             "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8"),
+}
+
+
+def build_settings(arm):
+    settings = transfer.build_settings(arm)
+    settings.pop(transfer.SWITCH, None)
+    if arm not in ("native", "c"):
+        settings.update(dict.fromkeys(PREREQUISITES, "1"))
+    if arm in ("on", "on-probe"):
+        settings[SWITCH] = "1"
+    return settings
+
+
+def common_settings(root, out, cc):
+    return dict(LC_ALL="C", CC=cc, BENDER_NO_PROFILE="1", BENDER_JIT="off", BENDER_NUM_THREADS="1",
+                BENDER_PATH=str(root / "lib"), BENDER_TOOLS=str(root / "tools"),
+                XDG_CACHE_HOME=str(out / "cache"))
+
+
+def tool_command(objdump, arm):
+    return [objdump, "-d", "--no-show-raw-insn", arm]
+
+
+def build_plan(root, out, cc, objdump):
+    bender = str(root / "build/bender")
+    plan = {}
+    for arm in ARMS:
+        argv = transfer.build_command(arm, bender, cc)
+        settings = build_settings(arm)
+        if arm != "c":
+            argv[-1] = str(out / arm)
+            settings.update(CC=str(out / "record-cc"), BENDER_NATIVE_EXECUTORS="1",
+                            PAIR_COUNT_CC_TRACE=str(out / f"{arm}.compiler-argv"))
+        plan[arm] = dict(argv=argv, settings=settings, disassemble=tool_command(objdump, arm))
+    return plan
+
+
+def probe_build(arm, timed, objdump, out):
+    # Re-emitting the launcher can reorder its core symbol table. Replay the
+    # checked stock link command against the timed image's two C files.
+    return dict(argv=probe_command(timed, out / arm), settings={}, disassemble=tool_command(objdump, arm))
+
+
+def probe_order():
+    return [(n, arm) for n in SIZES for arm in PROBES]
+
+
+def generated_files(arm):
+    return (f"{arm}.c", f"{arm}-native/native.c")
+
+
+def build_files(arm):
+    files = (arm, f"{arm}.log", f"{arm}.disassembly")
+    return files if arm == "c" or arm in PROBES else (*files, *generated_files(arm), f"{arm}.compiler-argv")
+
+
+def artifact_names():
+    yield from CANONICAL
+    for arm in BUILDS:
+        yield from build_files(arm)
+    for block, order in enumerate([probe_order(), *block_orders()]):
+        for n, arm in order:
+            stem = run_stem(arm, n, block)
+            yield f"{stem}.out"
+            yield f"{stem}.err"
+
+
+def artifact(directory, name):
+    path = directory / name
+    require(not path.is_symlink() and not path.parent.is_symlink() and path.is_file(),
+            f"missing or linked capture artifact: {name}")
+    return path.read_bytes()
+
+
+def inspect_builds(read, files):
+    sites = {}
+    for arm in BUILDS:
+        text = read(f"{arm}.disassembly")
+        require(re.search(rb"^" + re.escape(arm.encode()) + rb":[ \t]+file format \S+", text, re.M)
+                and re.search(rb"^[0-9a-f]+ <_?main>:\n[ \t]*[0-9a-f]+:[ \t]+\S", text, re.M),
+                f"{arm}: missing linked disassembly of main")
+        if arm != "c":
+            _, native = generated_files(arm.removesuffix("-probe"))
+            source = read(native)
+            sites[arm] = source.count(MARKER)
+            require(bool(sites[arm]) == (arm in ("on", "on-probe")),
+                    f"{arm}: unexpected mutable-call emission ({sites[arm]} sites)")
+            for site in source.split(MARKER)[1:]:
+                call = re.search(rb"\bif \(nx_wpo_unboxed_([0-9]+)\(", site.partition(b"NX_BOUNDARY(")[0])
+                require(call and re.search(rb"^[0-9a-f]+ <_?nx_wpo_unboxed_" + call[1] +
+                                           rb">:\n[ \t]*[0-9a-f]+:[ \t]+\S", text, re.M),
+                        f"{arm}: missing linked write helper")
+    # The negative probe can be byte-identical to the corresponding timed build.
+    require(files["on"] != files["on-probe"]
+            and all(files[arm] not in (files["on"], files["on-probe"])
+                    for arm in ("native", "off", "off-probe", "c")),
+            "expected distinct write-enabled timed and probe images")
+    return sites
+
+
+def check_output(stdout, stderr, exit_code, arm, n, expected):
+    label = f"{arm} N={n}"
+    require(type(exit_code) is int and exit_code == 0 and stdout == expected,
+            f"{label}: execution or canonical stdout mismatch")
+    lines = stderr.splitlines(keepends=True)
+    if arm != "c" and lines and re.fullmatch(REGISTRATION, lines[0]):
+        lines.pop(0)
+    if arm not in PROBES:
+        require(not lines, f"{label}: unexpected timed stderr")
+        return None
+
+    hits = None
+    for line in lines:
+        match = WRITE.fullmatch(line)
+        if match:
+            require(hits is None, f"{label}: duplicate write probe row")
+            hits = int(match[1])
+        else:
+            require(any(row.fullmatch(line) for row in OTHER_PROBES),
+                    f"{label}: malformed probe stderr: {line!r}")
+    hits = hits or 0
+    if arm == "on-probe":
+        require(0 < hits <= math.factorial(n), f"{label}: write commits {hits} outside 1..{math.factorial(n)}")
+    else:
+        require(hits == 0, f"{label}: unexpected write commits {hits}")
+    return hits
+
+
+def summarize(probes, blocks):
+    medians, wins = timings(blocks)
+    return dict(probe_hits={arm: {str(run["n"]): run["write_commits"] for run in probes if run["arm"] == arm}
+                            for arm in PROBES}, median_ms=medians, wins=wins)
+
+
+def verify_report(directory, report):
+    fields(report, ("schema", "revision", "version", "platform", "root", "out", "cc", "objdump",
+                    "settings", "toolchain", "files", "builds", "sites", "probes", "blocks",
+                    "probe_hits", "median_ms", "wins"), "results.json")
+    require(report["schema"] == SCHEMA, "wrong mutable-call capture schema")
+    revision, version = report["revision"], report["version"]
+    require(matches(revision, r"[0-9a-f]{40}") and matches(version, r"[^\r\n]+-[0-9a-f]{4,40}")
+            and revision.startswith(version.rsplit("-", 1)[1]), "inconsistent Bender revision/version")
+    require(matches(report["platform"], r"[^\r\n]+"), "missing capture platform")
+    root, out = (original_path(report[key], key) for key in ("root", "out"))
+    for key in ("cc", "objdump"):
+        original_path(report[key], key)
+    require(report["settings"] == common_settings(root, out, report["cc"]), "unexpected common settings")
+    fields(report["toolchain"], transfer.TOOLCHAIN, "toolchain")
+    for name, digest in report["toolchain"].items():
+        hash_value(digest, name)
+
+    files = report["files"]
+    fields(files, artifact_names(), "artifact hashes")
+
+    def checked(name):
+        raw = artifact(directory, name)
+        require(sha256(raw) == files[name], f"SHA-256 mismatch: {name}")
+        return raw
+
+    for name, (_, canonical_digest) in CANONICAL.items():
+        checked(name)
+        require(files[name] == canonical_digest, f"noncanonical Fannkuch input: {name}")
+    for arm in BUILDS:
+        for name in build_files(arm):
+            checked(name)
+    plan = build_plan(root, out, report["cc"], report["objdump"])
+    for arm in ("native", "off", "on"):
+        timed = check_compile(checked(f"{arm}.compiler-argv"), root, out / arm, report["cc"])
+        if arm != "native":
+            probe = f"{arm}-probe"
+            plan[probe] = probe_build(probe, timed, report["objdump"], out)
+    require(report["builds"] == plan, "unexpected build command, disassembly command, or WPO settings")
+    sites = inspect_builds(checked, files)
+    fields(report["sites"], sites, "generated sites")
+    require(all(type(report["sites"][arm]) is int and report["sites"][arm] == count
+                for arm, count in sites.items()), "generated site count disagrees with source")
+    expected = {n: checked(f"fannkuch.{n}.expected") for n in SIZES}
+
+    def verify_runs(runs, order, block=0):
+        require(isinstance(runs, list) and len(runs) == len(order), "incomplete launch sequence")
+        for run, (n, arm) in zip(runs, order):
+            keys = ("arm", "n", "argv", "exit", "binary", "elapsed_ms" if block else "write_commits")
+            fields(run, keys, f"{arm} N={n} launch")
+            require(type(run["n"]) is int and run["n"] == n and run["arm"] == arm
+                    and run["argv"] == [f"./{arm}", str(n)] and run["binary"] == files[arm],
+                    f"{arm} N={n}: wrong launch order or image")
+            stem = run_stem(arm, n, block)
+            hits = check_output(checked(f"{stem}.out"), checked(f"{stem}.err"), run["exit"], arm, n, expected[n])
+            if block:
+                require(positive_ms(run["elapsed_ms"]), f"{stem}: invalid elapsed time")
+            else:
+                require(type(run["write_commits"]) is int and run["write_commits"] == hits,
+                        f"{stem}: write commits disagree with probe stderr")
+
+    verify_runs(report["probes"], probe_order())
+    order = list(block_orders())
+    blocks = report["blocks"]
+    require(isinstance(blocks, list) and len(blocks) == len(order), "expected eight measured blocks")
+    for block, (runs, launches) in enumerate(zip(blocks, order), 1):
+        verify_runs(runs, launches, block)
+    summary = summarize(report["probes"], blocks)
+    for key, value in summary.items():
+        require(same_record(report[key], value), f"{key} disagrees with retained runs")
+    return report
+
+
+def verify(directory):
+    require(not directory.is_symlink(), "linked capture directory")
+    report = json.loads(artifact(directory, "results.json"), object_pairs_hook=unique_object)
+    return verify_report(directory, report)
+
+
+def measure(out):
+    def git_revision():
+        require(not subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT),
+                "use a clean checkout for measurement")
+        return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+
+    def executable(name):
+        path = shutil.which(name)
+        require(path, f"executable not found: {name}")
+        return str(Path(path).absolute())
+
+    require(not out.exists() and not out.is_symlink(), f"--out must be fresh: {out}")
+    require(not out.is_relative_to(ROOT), "use a capture directory outside the checkout")
+    toolchain = transfer.toolchain_hashes()
+    revision = git_revision()
+    cc, objdump = executable(os.environ.get("CC", "cc")), executable("objdump")
+    settings = common_settings(ROOT, out, cc)
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("BENDER_", "JANET_", "WPO_", "CCC_"))}
+    env.update(settings)
+    out.mkdir(parents=True)
+    (out / "cache").mkdir()
+    files = {}
+
+    def retain(name, raw):
+        (out / name).write_bytes(raw)
+        files[name] = sha256(raw)
+
+    def run(argv, overrides=None):
+        return subprocess.run(argv, cwd=out, env={**env, **(overrides or {})},
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT)
+
+    for name, (path, digest) in CANONICAL.items():
+        raw = path.read_bytes()
+        require(sha256(raw) == digest, f"noncanonical Fannkuch input: {path}")
+        retain(name, raw)
+    expected = {n: artifact(out, f"fannkuch.{n}.expected") for n in SIZES}
+    cli = run([str(ROOT / "build/bender"), "-v"])
+    cli.check_returncode()
+    version = cli.stdout.decode().strip()
+    require(matches(version, r"[^\r\n]+-[0-9a-f]{4,40}")
+            and revision.startswith(version.rsplit("-", 1)[1]), "Bender build does not match checkout revision")
+    record_compiler(out / "record-cc", cc)
+    plan = build_plan(ROOT, out, cc, objdump)
+    for arm in BUILDS:
+        if arm in PROBES:
+            parent = arm.removesuffix("-probe")
+            timed = check_compile(artifact(out, f"{parent}.compiler-argv"), ROOT, out / parent, cc)
+            plan[arm] = probe_build(arm, timed, objdump, out)
+        build = plan[arm]
+        result = run(build["argv"], build["settings"])
+        (out / f"{arm}.log").write_bytes(result.stdout + result.stderr)
+        require(result.returncode == 0, f"{arm}: build failed, see {out / (arm + '.log')}")
+        disassembly = run(build["disassemble"])
+        disassembly.check_returncode()
+        (out / f"{arm}.disassembly").write_bytes(disassembly.stdout)
+        for name in build_files(arm):
+            files[name] = sha256(artifact(out, name))
+    sites = inspect_builds(lambda name: artifact(out, name), files)
+
+    def launch(n, arm, block=0):
+        argv = [f"./{arm}", str(n)]
+        if block:
+            start = time.perf_counter_ns()
+        result = run(argv)
+        elapsed = (time.perf_counter_ns() - start) / 1e6 if block else None
+        stem = run_stem(arm, n, block)
+        retain(f"{stem}.out", result.stdout)
+        retain(f"{stem}.err", result.stderr)
+        hits = check_output(result.stdout, result.stderr, result.returncode, arm, n, expected[n])
+        receipt = dict(arm=arm, n=n, argv=argv, exit=result.returncode, binary=files[arm])
+        return dict(receipt, elapsed_ms=elapsed) if block else dict(receipt, write_commits=hits)
+
+    probes = [launch(n, arm) for n, arm in probe_order()]
+    blocks = [[launch(n, arm, block) for n, arm in order] for block, order in enumerate(block_orders(), 1)]
+    require(transfer.toolchain_hashes() == toolchain and git_revision() == revision
+            and all(sha256(path.read_bytes()) == digest for path, digest in CANONICAL.values()),
+            "checkout, canonical inputs or Bender toolchain changed during capture")
+    report = dict(schema=SCHEMA, revision=revision, version=version, platform=platform.platform(),
+                  root=str(ROOT), out=str(out), cc=cc, objdump=objdump, settings=settings, builds=plan,
+                  toolchain=toolchain, files=files, sites=sites, probes=probes, blocks=blocks,
+                  **summarize(probes, blocks))
+    verify_report(out, report)
+    (out / "results.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return report
+
+
+def export_csv(report, destination):
+    with destination.open("x", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(("revision", "platform", "block", "position", "n", "arm", "elapsed_ms",
+                         "median_ms", "write_sites", "probe_write_commits", "write_wins_vs_wpo", "binary_sha256"))
+        for block, runs in enumerate(report["blocks"], 1):
+            for index, run in enumerate(runs):
+                arm, n = run["arm"], str(run["n"])
+                position = index % len(ARMS) + 1
+                writer.writerow((report["revision"], report["platform"], block, position, n, ARM_LABELS[arm],
+                                 run["elapsed_ms"], report["median_ms"][n][arm], report["sites"].get(arm, 0),
+                                 report["probe_hits"].get(f"{arm}-probe", {}).get(n),
+                                 report["wins"][n] if arm == "on" else None, run["binary"]))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--out", type=Path, help="measure into a fresh directory")
+    mode.add_argument("--verify", type=Path, help="verify a retained capture offline")
+    parser.add_argument("--csv", type=Path, help="export verified samples to a new CSV")
+    args = parser.parse_args(argv)
+    if args.csv is not None and args.verify is None:
+        parser.error("--csv requires --verify")
+    try:
+        report = measure(args.out.parent.resolve() / args.out.name) if args.out else verify(args.verify)
+        if args.csv is not None:
+            export_csv(report, args.csv)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+        parser.exit(1, f"{parser.prog}: {error}\n")
+    print(json.dumps({key: report[key] for key in ("probe_hits", "median_ms", "wins")}, indent=2))
+
+
+if __name__ == "__main__":
+    main()

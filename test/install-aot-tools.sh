@@ -248,6 +248,18 @@ EOF
           (def code @"")
           ((body :emit) (fn [& xs] (buffer/push-string code #@xs "\n")) "helper" plan)
           (assert (string/find "if (!nx_ls_read(" code))'
+        BENDER_WPO_UNBOXED_LENGTH_WRITE=1 "$prefix/bin/bender" --no-jit -e '
+          (import ./tools/jit-executor-unit :as unit :exit true)
+          (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))
+          (os/setenv "BENDER_WPO_UNBOXED_LENGTH_CFG" "1")
+          (os/setenv "BENDER_WPO_UNBOXED_LENGTH_LOOP" "1")
+          (import ./tools/native-unboxed-length :as leaf :exit true)
+          (def body (leaf/candidate (disasm (fn [a] (for i 0 (length a) (put a i i)) (length a)))))
+          (def plan (body :length-plan))
+          (assert (= 0 (plan :write-arg)))
+          (def code @"")
+          ((body :emit) (fn [& xs] (buffer/push-string code #@xs "\n")) "helper" plan)
+          (assert (string/find "nx_ls_publish(original->data," code))'
         BENDER_WPO_TEXT_LENGTH=1 "$prefix/bin/bender" --no-jit -e '
           (import ./tools/wpo/early-plan :as plan :exit true)
           (def artifact (plan/build "(fn [x] (+ x (length :abc)))" [] []))

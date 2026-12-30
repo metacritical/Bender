@@ -429,7 +429,9 @@ static inline int nx_checkint(Bender x) {
   (def body-start (+ function-start (length function-head)))
   (out function-head
        "\nBender *s = f->data + f->frame;\n"
-       # Share one poll view with strips, preserving any existing poll mapping.
+        (if (if (dyn :native-wpo-write-target) true
+              (if (= copy-file "loop-executor-array-transfer.ben") (if copies (not (empty? copies)))))
+          "if (!bender_native_array_elision_ok()) return BENDER_NATIVE_VM;\n" "")
        "BenderNativePollCache nxpc_ = BENDER_NATIVE_POLL_CACHE_INIT; (void) nxpc_;\n"
        "#ifndef bender_native_poll\n#define NX_POLL_CACHED_ 1\n"
        "#define bender_native_poll(C) bender_native_poll_cached(&nxpc_, (C))\n"
@@ -437,10 +439,8 @@ static inline int nx_checkint(Bender x) {
        "#define bender_native_poll_consume(N) bender_native_poll_consume_cached(&nxpc_, (N))\n#endif\n"
        "#ifndef BENDER_NATIVE_TELEMETRY\n#define BENDER_NATIVE_TELEMETRY 1\n#endif\n"
        "#if BENDER_NATIVE_TELEMETRY\n"
-       # AI-authored. Per-op counters live in function locals (registers):
-       # the per-definition totals are thread-local statics, and on macOS
-       # every access to one is a call through _tlv_get_addr (448 sites,
-       # ~12% of executor instructions in the codegen differential). The
+        # AI-authored. Keep per-op counts in locals to avoid macOS TLS
+        # lookups (448 sites, ~12% of executor instructions). The
        # locals are added into the thread-local totals by NX_FLUSH at every
        # return path (NX_EXIT, the continuation return) and *before* a call
        # that can run arbitrary Bender code (the FFI alias call), so every

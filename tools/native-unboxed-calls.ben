@@ -64,7 +64,7 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
 }
 ```)
 
-(defn plan [out defs callers call-map code-id]
+(defn plan [out defs callers call-map code-id &opt write-targets]
   (def bodies @{})
   (def sites @{})
   (def used @{})
@@ -97,7 +97,8 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
               (put per pc (if mixed
                             (do (set length-prelude (body :prelude))
                                 (assoc common :length-call (body :boxed) :guards (mixed :guards)
-                                       :arithmetic (mixed :arithmetic) :cfg (mixed :cfg) :loop (mixed :loop)))
+                                       :arithmetic (mixed :arithmetic) :cfg (mixed :cfg) :loop (mixed :loop)
+                                       :write-arg (mixed :write-arg)))
                             (assoc common :result-kind ((first (body :rows)) :result-kind))))
               (put used rep true)
               (put owners id per)))))))
@@ -120,6 +121,8 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
       (map (fn [id] (put sites id (merge (get sites id @{}) (lengths id)))) (keys lengths)))
     (each rep (sort (keys used))
       (def body (bodies rep))
+      # The ordinary executor can also be entered on a rejected call.
+      (if write-targets (if (get-in body [:length-plan :write-arg]) (put write-targets rep true)))
       (line "static const BenderNativeCode " (descriptor rep) ";")
       (if (body :length-plan)
         ((body :emit) line (cname rep) (body :length-plan))
