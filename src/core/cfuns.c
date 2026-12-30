@@ -164,19 +164,22 @@ static BenderSlot opreduce(
         }
         return t;
     }
+    /* A hinted assignment slot can still be a later operand, or visible
+     * to a method invoked by the final operation. Only the last operation
+     * may publish to it. AI-authored by OpenAI GPT-6.3 Astra. */
     t = benderc_gettarget(opts);
-    if (opim && can_slot_be_imm(args[1], &imm)) {
-        benderc_emit_ssi(c, opim, t, args[0], imm, 1);
-    } else {
-        benderc_emit_sss(c, op, t, args[0], args[1], 1);
-    }
-    for (i = 2; i < len; i++) {
+    int separate = len > 2 && (opts.flags & BENDER_FOPTS_HINT);
+    BenderSlot partial = separate ? benderc_farslot(c) : t;
+    for (i = 1; i < len; i++) {
+        BenderSlot lhs = i == 1 ? args[0] : partial;
+        BenderSlot dst = i == len - 1 ? t : partial;
         if (opim && can_slot_be_imm(args[i], &imm)) {
-            benderc_emit_ssi(c, opim, t, t, imm, 1);
+            benderc_emit_ssi(c, opim, dst, lhs, imm, 1);
         } else {
-            benderc_emit_sss(c, op, t, t, args[i], 1);
+            benderc_emit_sss(c, op, dst, lhs, args[i], 1);
         }
     }
+    if (separate) benderc_freeslot(c, partial);
     return t;
 }
 

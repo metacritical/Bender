@@ -337,7 +337,11 @@ BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, cons
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn || fn->refusal) return 0;
     int32_t count = bender_v_count(args);
-    if (count != 1 && count != 2) return 0;
+    if (count < 1) return 0;
+    /* Only arithmetic and bitwise reductions use opreduce's left fold.
+     * Comparisons short circuit; indexed calls can supply defaults.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    if (count > 2 && (tag < BENDER_FUN_ADD || tag > BENDER_FUN_BXOR)) return 0;
     int32_t lhs = args[0].ssa_value;
     if (!lhs) return 0;
     int32_t rhs;
@@ -377,12 +381,22 @@ BENDERC_PRIVATE int32_t benderc_ssa_binary(BenderCompiler *c, uint32_t tag, cons
         case BENDER_FUN_GET: case BENDER_FUN_IN: return ssa_pair_get(c, fn, args);
         default: return 0;
     }
-    SsaType type = SSA_ANY;
-    if (op >= SSA_LT && op <= SSA_NEQ) type = SSA_BOOLEAN;
-    else if (benderc_ssa_type(fn, lhs) == SSA_NUMBER && benderc_ssa_type(fn, rhs) == SSA_NUMBER) type = SSA_NUMBER;
-    return benderc_ssa_emit(c, (SsaValue){
-        .op = op, .type = type, .operands.args = {lhs, rhs}, .unary_minus = unary_minus
-    });
+    /* All operands have already been evaluated. Each step gets its own
+     * result and can independently dispatch or throw. These rows share a
+     * source anchor; admission still has to pair each original instruction.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    for (int32_t next = 2;; next++) {
+        SsaType type = SSA_ANY;
+        if (op >= SSA_LT && op <= SSA_NEQ) type = SSA_BOOLEAN;
+        else if (benderc_ssa_type(fn, lhs) == SSA_NUMBER && benderc_ssa_type(fn, rhs) == SSA_NUMBER)
+            type = SSA_NUMBER;
+        lhs = benderc_ssa_emit(c, (SsaValue){
+            .op = op, .type = type, .operands.args = {lhs, rhs}, .unary_minus = unary_minus
+        });
+        if (!lhs || next >= count) return lhs;
+        rhs = args[next].ssa_value;
+        if (!rhs) return 0;
+    }
 }
 
 static int32_t ssa_record_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
