@@ -68,6 +68,7 @@ struct BenderSsaFunction {
     BenderTuple path;
     int32_t current_block;
     int32_t bytecode_start;
+    int32_t mutable_events;
     int has_mutable;
 };
 

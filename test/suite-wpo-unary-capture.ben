@@ -58,6 +58,18 @@
 (def [shadowed shadow] (capture '(fn [- x] (- x))))
 (assert (find |(= :call ($ :op)) (shadowed :values)))
 (assert (= :original (shadow (fn [x] x) :original)))
+
+# A call to the core C function has its own poll. Its name alone cannot
+# establish a Boolean result for an arbitrary callable.
+(def [not-graph negate] (capture '(fn [x] (not x))))
+(def not-call (find |(= :call ($ :op)) (not-graph :values)))
+(assert (= not (get-in not-graph [:values (first (not-call :args)) :literal])))
+(assert (= :any (not-call :type)))
+(assert (= [true true false] [(negate false) (negate nil) (negate 0)]))
+(def [dynamic custom] (capture '(fn [not x] (not x))))
+(def dynamic-call (find |(= :call ($ :op)) (dynamic :values)))
+(assert (= :read (get-in dynamic [:values (first (dynamic-call :args)) :op])))
+(assert (= :value (custom (fn [x] x) :value)))
 (def [loop-graph run] (capture '(fn [n]
   (var sign 1)
   (var i 0)

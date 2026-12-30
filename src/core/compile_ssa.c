@@ -141,6 +141,17 @@ BENDERC_PRIVATE int32_t benderc_ssa_constant(BenderCompiler *c, Bender x, const 
         case BENDER_SYMBOL: type = SSA_SYMBOL; break;
         case BENDER_FUNCTION: type = SSA_FUNCTION; break;
         case BENDER_TUPLE: type = SSA_TUPLE; break;
+        case BENDER_CFUNCTION:
+            /* A nested condition operand can still call core `not` at a
+             * VM poll point. Preserve its identity as an opaque callee
+             * using the existing :any type and :call, not a pure opcode.
+             * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+            if (!bender_native_is_not_cfun(bender_unwrap_cfunction(x))) {
+                benderc_ssa_refuse(c, "constant-kind");
+                return 0;
+            }
+            type = SSA_ANY;
+            break;
         default: benderc_ssa_refuse(c, "constant-kind"); return 0;
     }
     return benderc_ssa_emit(c, (SsaValue){.op = SSA_CONST, .type = type, .literal = x, .name = name});
@@ -183,6 +194,7 @@ BENDERC_PRIVATE void benderc_ssa_local(BenderCompiler *c, int32_t declaration) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     SsaLocal local = {fn->values[declaration - 1].binding, declaration};
     bender_v_push(fn->locals, local);
+    fn->mutable_events++;
     fn->has_mutable = 1;
 }
 
@@ -206,7 +218,10 @@ BENDERC_PRIVATE int32_t benderc_ssa_write(BenderCompiler *c, int32_t declaration
         .op = SSA_MOVE, .type = benderc_ssa_type(fn, value), .operands.args = {value},
         .binding = decl->binding, .name = decl->name
     });
-    if (version) local->version = version;
+    if (version) {
+        local->version = version;
+        fn->mutable_events++;
+    }
     return version;
 }
 
@@ -398,6 +413,14 @@ static int32_t ssa_record_call(BenderCompiler *c, BenderSlot callee, const Bende
 
 BENDERC_PRIVATE int32_t benderc_ssa_call(BenderCompiler *c, BenderSlot callee, const BenderSlot *args) {
     if (callee.flags & BENDER_SLOT_CONSTANT) {
+        /* Keep a nested core `not` at its actual call and poll site.
+         * Other C functions have no positional signature here.
+         * AI-authored by OpenAI GPT-6.3 Astra. */
+        if (bender_checktype(callee.constant, BENDER_CFUNCTION)) {
+            if (bender_v_count(args) != 1 ||
+                    !bender_native_is_not_cfun(bender_unwrap_cfunction(callee.constant))) return 0;
+            return ssa_record_call(c, callee, args);
+        }
         if (!bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
         BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
         if (def->min_arity != def->max_arity ||
@@ -417,7 +440,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_indexed_call(BenderCompiler *c, BenderSlot c
     if (!(callee.flags & BENDER_SLOT_CONSTANT) || !bender_checktype(callee.constant, BENDER_FUNCTION)) return 0;
     const BenderFuncDef *def = bender_unwrap_function(callee.constant)->def;
     uint32_t tag = def->flags & BENDER_FUNCDEF_FLAG_TAG;
-    if (def->flags != (tag | BENDER_FUNCDEF_FLAG_HASNAME) || def->arity != 3 ||
+    if ((uint32_t)def->flags != (tag | BENDER_FUNCDEF_FLAG_HASNAME) || def->arity != 3 ||
             def->max_arity != 3 || def->constants_length || def->environments_length ||
             def->defs_length || def->named_args_count || def->native_code || !def->bytecode) return 0;
     const uint32_t *code = def->bytecode;

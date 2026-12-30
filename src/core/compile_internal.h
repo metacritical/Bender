@@ -88,10 +88,12 @@ typedef struct {
 } BenderSsaWhile;
 
 BENDERC_PRIVATE void benderc_ssa_if(BenderCompiler *c, BenderSsaIf *flow, int32_t value, uint8_t false_jump);
+BENDERC_PRIVATE void benderc_ssa_if_arms(BenderCompiler *c, BenderSsaIf *flow, int32_t right);
 BENDERC_PRIVATE void benderc_ssa_else(BenderCompiler *c, BenderSsaIf *flow);
 BENDERC_PRIVATE int32_t benderc_ssa_join(BenderCompiler *c, BenderSsaIf *flow, int32_t left, int32_t right);
 BENDERC_PRIVATE BenderSsaWhile benderc_ssa_while(BenderCompiler *c);
 BENDERC_PRIVATE void benderc_ssa_while_test(BenderCompiler *c, BenderSsaWhile *flow, int32_t value, uint8_t false_jump);
+BENDERC_PRIVATE void benderc_ssa_while_arms(BenderCompiler *c, BenderSsaWhile *flow, int32_t test, int32_t exit);
 BENDERC_PRIVATE void benderc_ssa_while_end(BenderCompiler *c, const BenderSsaWhile *flow);
 
 /* Special forms, referenced by the table in specials_table.c. */
@@ -153,10 +155,15 @@ BENDERC_PRIVATE BendercCondKind benderc_negate_cond(BendercCondKind kind);
  * benderc_condjump returns BENDERC_CJ_TRUE/FALSE when the truthiness is
  * known (no jump was added), else BENDERC_CJ_DYN. */
 typedef struct {
-    int32_t *away;
-    int32_t *thru;
-    int32_t ssa_condition;
-    uint8_t ssa_false_jump;
+    int32_t pc;
+    int32_t ssa_edge;
+} BendercJump;
+
+typedef struct {
+    BendercJump *away;
+    BendercJump *thru;
+    int32_t ssa_test;
+    int ssa_compound;
 } BendercJumps;
 #define BENDERC_CJ_DYN 0
 #define BENDERC_CJ_TRUE 1
@@ -164,9 +171,11 @@ typedef struct {
 BENDERC_PRIVATE int benderc_ctlcond_codegen_requested(BenderTable *env, int superop_codegen);
 BENDERC_PRIVATE int32_t benderc_codegen_generation(const BenderCompiler *c);
 BENDERC_PRIVATE int benderc_condjump(BenderCompiler *c, Bender form, int want, BendercJumps *j);
-BENDERC_PRIVATE void benderc_condjump_patch(BenderCompiler *c, int32_t *list, int32_t to);
-BENDERC_PRIVATE void benderc_condjump_emit(BenderCompiler *c, int32_t **list);
+BENDERC_PRIVATE void benderc_condjump_patch(BenderCompiler *c, const BendercJump *list, int32_t to);
 BENDERC_PRIVATE void benderc_condjump_free(BendercJumps *j);
+BENDERC_PRIVATE int32_t benderc_ssa_cond_mutations(BenderCompiler *c);
+BENDERC_PRIVATE int32_t benderc_ssa_cond_branch(BenderCompiler *c, BendercJumps *j, int32_t value, uint8_t op);
+BENDERC_PRIVATE int32_t benderc_ssa_cond_target(BenderCompiler *c, const BendercJump *list, int fallthrough);
 /* Generation-3 if (from the condition on) and while (specials_ctlflow.c). */
 BENDERC_PRIVATE BenderSlot benderc_if_ctlcond(BenderFopts opts, Bender condform, Bender truebody,
         Bender falsebody, BenderSlot target);
