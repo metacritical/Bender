@@ -63,9 +63,11 @@
 
 # A join that can carry a method receiver still uses the emitter's one-sided
 # lookup. The resolved boot function cannot describe that path.
-(def [unknown refused]
+(def [unknown shifted]
   (capture '(fn [choose x] (blshift (if choose 1 x) 1))))
-(assert (= :call (refused :refusal)))
+(assert ((verifier/verify shifted) :ok))
+(assert (some |(= :slim ($ :op)) (shifted :values)))
+(assert (empty? (calls-to shifted blshift)))
 (assert (= 2 (unknown true :missing)))
 (assert-error-value "one-sided missing-method error"
                     "could not find method :<< for :missing"

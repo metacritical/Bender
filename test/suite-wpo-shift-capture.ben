@@ -62,11 +62,27 @@
 
   # Both edges of the emitter's signed immediate gate remain distinct.
   (each n [-128 0 127]
-    (def [immediate immediate-body] (capture ~(fn [x] (,name x ,n))))
-    (assert (= :call (immediate-body :refusal)))
+    (def [immediate immediate-body immediate-batch] (capture ~(fn [x] (,name x ,n))))
+    (assert ((verifier/verify immediate-body) :ok))
+    (def rows (immediate-body :values))
+    (def shift (find |(= (keyword imm) ($ :op)) rows))
+    (def [left right] (map rows (shift :args)))
+    (assert (= [:read :const n :any] [(left :op) (right :op) (right :literal) (shift :type)]))
+    (def report (global/analyze immediate-batch))
+    (assert (get-in report [:storage :ok]) (describe (get-in report [:storage :reason])))
+    (assert (= :boxed (get-in report [:storage :storage [0] (shift :id)])))
+    (each effect [:unknown :throw :suspend]
+      (assert (has-value? (get-in report [:solution :effects [0]]) effect)))
+    (each bad [-129 128 -0.0 1.25]
+      (def corrupted (array/slice rows))
+      (put corrupted (right :id) (assoc right :literal bad))
+      (assert (= :shift-immediate ((verifier/verify (assoc immediate-body :values corrupted)) :reason))))
     (def run-immediate (immediate))
     (assert (emitted? run-immediate imm))
     (assert (= (callee lhs n) (run-immediate lhs)))
+    (def method-table @{})
+    (put method-table method (fn [self arg] [self arg]))
+    (assert (= [method-table n] (run-immediate method-table)))
     (assert-error-value "immediate uses the one-sided missing-method error" missing (run-immediate :missing)))
   (each n [-129 128 -0.0]
     (def [literal literal-body] (capture ~(fn [x] (,name x ,n))))
@@ -126,6 +142,8 @@
 (put parent 'operate @{:value forged})
 (def [forged-unit forged-body] (capture '(fn [x y] (operate x y)) parent))
 (assert (= :call (forged-body :refusal)))
+(def [_ forged-immediate] (capture '(fn [x] (operate x 2)) parent))
+(assert (= :call (forged-immediate :refusal)))
 (assert (= 1073741823 ((forged-unit) 4294967295 2)))
 
 (def [deferred deferred-body] (capture '(fn [n] (var x 2) (blshift x (do (set x 3) n)))))

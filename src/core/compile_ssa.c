@@ -708,10 +708,13 @@ BENDERC_PRIVATE int32_t benderc_ssa_register_varop_call(BenderCompiler *c, Bende
      * error. Share the emitter's immediate gate, including its exclusion of
      * -0.0. AI-authored by OpenAI GPT-6.2 Sol Fast. */
     int8_t imm;
+    int one_sided = 0;
     if ((tag == BENDER_FUN_LSHIFT || tag == BENDER_FUN_RSHIFT || tag == BENDER_FUN_RSHIFTU) &&
             benderc_slot_can_be_imm(args[1], &imm)) {
         const BenderSsaFunction *fn = benderc_ssa_current(c);
-        if (!fn || fn->refusal || benderc_ssa_type(fn, args[0].ssa_value) != SSA_NUMBER) return 0;
+        if (!fn || fn->refusal || !args[0].ssa_value || !args[1].ssa_value) return 0;
+        one_sided = benderc_ssa_type(fn, args[0].ssa_value) != SSA_NUMBER;
+        if (one_sided && fn->values[args[1].ssa_value - 1].op != SSA_CONST) return 0;
     }
     const uint32_t expected[] = {
         JOP_LENGTH | (1u << 8),
@@ -740,6 +743,15 @@ BENDERC_PRIVATE int32_t benderc_ssa_register_varop_call(BenderCompiler *c, Bende
             def->defs_length || def->named_args_count || def->native_code || !def->bytecode ||
             def->bytecode_length != (int32_t)(sizeof(expected) / sizeof(*expected)) ||
             memcmp(def->bytecode, expected, sizeof(expected))) return 0;
+    /* Unknown receivers use the immediate opcode's one-sided dispatch.
+     * Keep the signed literal operand but never substitute the two-sided
+     * boot call. AI-authored by OpenAI GPT-6.3 Astra. */
+    if (one_sided) {
+        return benderc_ssa_emit(c, (SsaValue){
+            .op = tag == BENDER_FUN_LSHIFT ? SSA_SLIM : tag == BENDER_FUN_RSHIFT ? SSA_SRIM : SSA_SRUIM,
+            .type = SSA_ANY, .operands.args = {args[0].ssa_value, args[1].ssa_value}
+        });
+    }
     return ssa_record_call(c, callee, args);
 }
 
@@ -813,7 +825,8 @@ static Bender ssa_value_record(BenderCompiler *c, const BenderSsaFunction *fn, i
         "param", "const", "capture", "add", "sub", "mul", "div", "band", "bor", "bxor",
         "lt", "eq", "gt", "lte", "gte", "neq",
         "phi", "branch", "jump", "return", "bind", "read", "closure", "call", "pair", "pair-get", "move", "array",
-        "opaque-const", "tuple-build", "bracket-build", "destructure-index", "self", "cell-load", "cell-store"
+        "opaque-const", "tuple-build", "bracket-build", "destructure-index", "self", "cell-load", "cell-store",
+        "slim", "srim", "sruim"
     };
     int has_index = value->op == SSA_PARAM || value->op == SSA_PAIR_GET || value->op == SSA_DESTRUCTURE_INDEX ||
                     (ssa_has_owner(value->op) && value->index >= 0);

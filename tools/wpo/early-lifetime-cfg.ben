@@ -61,7 +61,7 @@
     # arguments and constructor inputs are handled separately at their use.
     (when (or (has-value? [:call :closure :capture :pair :array :tuple-build :bracket-build
                            :destructure-index :cell-load :cell-store] op)
-              (verifier/bitwise op))
+              (verifier/immediate-shift op) (verifier/bitwise op))
       (put tail block id)))
   (merge (topology blocks incoming spend) {:incoming incoming :before before :tail tail}))
 

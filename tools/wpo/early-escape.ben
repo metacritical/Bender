@@ -227,6 +227,12 @@
   (cond
     (= op :param) nil
     (= op :capture) (capture! state path key value)
+    (verifier/immediate-shift op)
+    (do
+      # Range errors and a single receiver lookup remain observable even
+      # when the numeric result is dead. AI-authored by OpenAI GPT-6.3 Astra.
+      (opaque! state path)
+      (alias! state key :unknown))
     (or (= op :cell-load) (= op :cell-store))
     (do
       # A sibling can publish an arbitrary value to this binding. The
