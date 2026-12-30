@@ -1,0 +1,134 @@
+"""Linked differential for transactional array writes without LEN.
+
+AI-authored by OpenAI GPT-6.2 Sol Fast.
+
+Run from the repository root: python3 -B test/wpo-shared-arrays.py
+Requires a native-executors CLI, its matching headers/archive, and a C
+compiler on AArch64 or x86-64 macOS/Linux. WPO_MACHINE_BUILD, BENDER_TOOLS,
+CC and WPO_MACHINE_CLIBS select the build, generator tools and link command.
+"""
+
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "test/fixtures/wpo-shared-arrays.ben"
+CALLER = "shared-array-caller"
+MARKER = b"/* WPO shared array storage */"
+GLOBAL_ARRAYS = "BENDER_WPO_GLOBAL_ARRAYS"
+I32 = "BENDER_WPO_UNBOXED_LENGTH_I32"
+# Expected commits in the double and checked-i32 builds, respectively.
+CASES = {
+    "commit": (1, 1),
+    "growth": (0, 0),
+    "nonnumeric": (0, 0),
+    "i32-overflow": (1, 0),
+    "f64-overflow": (0, 0),
+    "negative-zero": (1, 0),
+}
+PROBE = re.compile(rb"^wpo-unboxed (write|i32)=([^\r\n]*)$", re.M)
+
+
+def evidence(generated, enabled):
+    native = (generated / "native.c").read_bytes()
+    names = {name for _, name in
+             (line.split(" ", 1) for line in
+              (generated / "native-executors.txt").read_text().splitlines())}
+    if CALLER not in names:
+        raise RuntimeError(f"{generated.name}: missing boxed executor for {CALLER}")
+    if (MARKER in native) != enabled:
+        expected = "missing" if enabled else "unexpected"
+        raise RuntimeError(f"{generated.name}: {expected} {MARKER.decode()} marker")
+
+
+def qualify(work):
+    build = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve()
+    tools = Path(os.environ.get("BENDER_TOOLS", ROOT / "tools")).resolve()
+    cli = build / "bender"
+    source = build.parent / "src"
+    if not (source / "core/state.h").is_file():
+        source = ROOT / "src"
+    cc = shlex.split(os.environ.get("CC", "cc"))
+    libs = ["-lm", "-lpthread", "-ldl"]
+    if sys.platform == "darwin":
+        for framework in ("Metal", "Foundation", "MetalPerformanceShaders",
+                          "MetalPerformanceShadersGraph", "IOSurface"):
+            libs += ["-framework", framework]
+    libs = shlex.split(os.environ.get("WPO_MACHINE_CLIBS", shlex.join(libs)))
+    cache = work / "cache"
+    cache.mkdir()
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_"))}
+    env.update(
+        LC_ALL="C", XDG_CACHE_HOME=str(cache), TMPDIR=str(work),
+        BENDER_TOOLS=str(tools), BENDER_NO_PROFILE="1", BENDER_JIT="off",
+        BENDER_CODEGEN_SUPEROPS="1", BENDER_TIMESLICE="0", BENDER_QUANTUM_REFILL="0",
+        BENDER_SHARED_STACKS="0", BENDER_NATIVE_EXECUTORS="1", BENDER_EXECUTOR_LEAF_MIN_CALLS="0",
+        BENDER_NATIVE_S1A="0", BENDER_NATIVE_S4="0", BENDER_NATIVE_CONT_STATIC="0",
+        BENDER_NATIVE_MAIN_REGION="0", BENDER_NATIVE_PRIVATE_CALLS="0",
+        BENDER_NATIVE_SCALAR_STRIPS="0", BENDER_NATIVE_LOOP_STRIP="0",
+        BENDER_NATIVE_LOOP_STRIPS="0", BENDER_WPO_INCREMENTAL="0",
+    )
+
+    def run(*argv, **settings):
+        result = subprocess.run(argv, cwd=work, env={**env, **settings}, capture_output=True,
+                                stdin=subprocess.DEVNULL, timeout=180)
+        if result.returncode:
+            raise RuntimeError(f"{shlex.join(map(str, argv))} exited {result.returncode}\n"
+                               f"{result.stdout[-4000:]!r}\n{result.stderr[-6000:]!r}")
+        return result
+
+    cflags = ("-O3", "-fwrapv", "-fno-math-errno", "-fno-trapping-math", "-ffp-contract=off",
+              "-DBENDER_NATIVE_TELEMETRY=0", "-DBENDER_NATIVE_LOOP_STRIPS=0",
+              "-I", build, "-I", source / "include", "-I", source / "conf")
+    wpo = {"BENDER_WPO_PGO": "1", "BENDER_WPO_UNBOXED": "1"}
+
+    def generate(label, settings):
+        image = work / label
+        generated = work / f"{label}-native"
+        run(cli, "--aot", FIXTURE, "--native", "--no-auto-pgo", "--no-jit", "-c",
+            "-o", image, **{**wpo, **settings})
+        evidence(generated, settings[GLOBAL_ARRAYS] == "1")
+        run(*cc, *cflags, "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1",
+            "-DBENDER_WPO_UNBOXED_PROBE", image.with_suffix(".c"), generated / "native.c",
+            build / "libbender.a", *libs, "-o", image)
+        return image
+
+    oracle = {case: run(cli, "--no-jit", FIXTURE, case, BENDER_NATIVE_EXECUTORS="0")
+              for case in CASES}
+
+    def check(image, label, mode=None, **settings):
+        hits = {}
+        for case, counts in CASES.items():
+            actual = run(image, case, **settings)
+            expected = oracle[case]
+            program_err = re.sub(rb"^wpo-unboxed .*?\n", b"", actual.stderr, flags=re.M)
+            if (actual.stdout, program_err) != (expected.stdout, expected.stderr):
+                raise RuntimeError(f"{label}/{case}: expected {(expected.stdout, expected.stderr)!r}, "
+                                   f"got {(actual.stdout, program_err)!r}")
+            count = counts[mode] if mode is not None else 0
+            want = [(b"write", str(count).encode())] if count else []
+            if count and mode == 1:
+                want.append((b"i32", str(count).encode()))
+            rows = PROBE.findall(actual.stderr)
+            if sorted(rows) != sorted(want):
+                raise RuntimeError(f"{label}/{case}: expected probes {want!r}, got {rows!r}")
+            if count:
+                hits[case] = count
+        print(f"{label}: {len(CASES)} cases matched VM; write hits {hits}", flush=True)
+
+    check(generate("off", {GLOBAL_ARRAYS: "0", I32: "1"}), "off")
+    check(generate("double", {GLOBAL_ARRAYS: "1"}), "double", 0)
+    image = generate("i32", {GLOBAL_ARRAYS: "1", I32: "1"})
+    check(image, "i32", 1)
+    check(image, "forced-deopt", BENDER_NATIVE_FORCE_DEOPT="1")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="wpo-shared-arrays-", dir=ROOT.parent) as folder:
+        qualify(Path(folder))
