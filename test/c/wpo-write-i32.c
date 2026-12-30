@@ -70,8 +70,8 @@ static void check_array(const BenderArray *array, const double values[2]) {
         assert(bender_u64(array->data[i]) == bender_u64(bender_wrap_number(values[i])));
 }
 
-static void test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const Case *test) {
-    fprintf(stderr, "%s\n", test->name);
+static int test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, const Case *test,
+                     int reference) {
     BenderFuncDef *caller = caller_fun->def;
     BenderFuncDef *leaf = leaf_fun->def;
     const BenderNativeCode *caller_code = caller->native_code, *leaf_code = leaf->native_code;
@@ -116,7 +116,7 @@ static void test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, cons
     fiber->stacktop += ARG_COUNT;
     frame->pc = caller->bytecode + call_pc;
 
-    const int hit = test->debit != 0;
+    const int hit = !reference && test->debit != 0;
     const Bender expected_result = bender_wrap_number(test->final[1]);
     Bender expected_slots[caller->slotcount];
     memcpy(expected_slots, slots, sizeof expected_slots);
@@ -135,13 +135,14 @@ static void test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, cons
     assert(!feraiseexcept(FE_DIVBYZERO));
     assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
     uint32_t *pc = frame->pc;
-    assert(caller_code->execute(fiber, caller, &pc) == BENDER_NATIVE_VM);
+    if (!reference)
+        assert(caller_code->execute(fiber, caller, &pc) == BENDER_NATIVE_VM);
 
     /* See the rejected call before replay can hide a leaked store, FP flag,
      * consumed poll, or corrupted argument or destination. */
     assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
     assert(fegetround() == FE_TONEAREST);
-    assert(bender_vm.quantum_remaining == test->budget - test->debit);
+    assert(bender_vm.quantum_remaining == test->budget - (hit ? test->debit : 0));
     assert(pc == caller->bytecode + call_pc + hit && frame->pc == caller->bytecode + call_pc);
     assert(fiber->frame == frame_index && bender_fiber_frame(fiber) == frame);
     assert(frame->func == caller_fun && fiber->data + frame_index == slots);
@@ -164,7 +165,7 @@ static void test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, cons
     Bender out;
     assert(bender_continue(fiber, bender_wrap_nil(), &out) == BENDER_SIGNAL_OK);
     assert(bender_u64(out) == bender_u64(expected_result));
-    assert(fetestexcept(FE_ALL_EXCEPT) == (FE_DIVBYZERO | test->replay_flags));
+    const int flags = fetestexcept(FE_ALL_EXCEPT);
     assert(fegetround() == FE_TONEAREST);
     check_array(output, test->final);
     if (test->relation == OVERLAPPING_DATA) {
@@ -179,6 +180,7 @@ static void test_call(BenderFunction *caller_fun, BenderFunction *leaf_fun, cons
     bender_gcunroot(root);
     bender_gcunroot(input_value);
     bender_gcunroot(output_value);
+    return flags;
 }
 
 int main(int argc, char **argv) {
@@ -221,8 +223,18 @@ int main(int argc, char **argv) {
         {.name = "distinct headers with live overlap need ordered VM replay",
          .input = {1, 0}, .final = {2, 1}, .delta = 1, .budget = 16, .relation = OVERLAPPING_DATA},
     };
-    for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i)
-        test_call(caller, leaf, &cases[i]);
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        const Case *test = &cases[i];
+        /* Some x86 fenv implementations include the denormal operand flag
+         * in FE_ALL_EXCEPT. Compare fresh VM and speculative frames on the
+         * same runtime. Before replay the exact original flags are required. */
+        const int reference = test_call(caller, leaf, test, 1);
+        const int actual = test_call(caller, leaf, test, 0);
+        fprintf(stderr, "%s: VM flags=%x replay flags=%x\n", test->name, reference, actual);
+        assert(actual == reference);
+        const int standard = FE_INVALID | FE_DIVBYZERO | FE_OVERFLOW | FE_UNDERFLOW | FE_INEXACT;
+        assert((reference & standard) == (FE_DIVBYZERO | test->replay_flags));
+    }
 
     bender_deinit();
     puts("direct: checked writes and VM replay preserve arrays, PC, arguments, polls and FP status");

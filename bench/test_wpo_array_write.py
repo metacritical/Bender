@@ -53,7 +53,9 @@ class EvidenceTest(unittest.TestCase):
         if argv[0] == "/usr/bin/objdump":
             arm = argv[-1]
             self.assertTrue((cwd / arm).is_file())
-            helper = ("000000010000032c <_nx_wpo_unboxed_1>:\n10000032c:\tret\n"
+            helper = ("000000010000032c <_nx_2>:\n10000032c:\tbl\t0x100000334 <_nx_wpo_unboxed_1>\n"
+                      "100000330:\tret\n0000000100000334 <_nx_wpo_unboxed_1>:\n"
+                      "100000334:\tcmp\tw0, #0\n100000338:\tret\n"
                       if arm.removesuffix("-probe") in ("on", "i32") else "")
             return succeeded(f"\n{arm}:\tfile format mach-o arm64\n\nDisassembly of section __TEXT,__text:\n"
                              f"0000000100000328 <_main>:\n100000328:\tret\n{helper}".encode())
@@ -103,10 +105,10 @@ class EvidenceTest(unittest.TestCase):
             launcher.write_bytes(b"/* launcher */\n")
             raw = f"/* {mode} */\n".encode()
             if mode in ("on", "i32"):
-                raw += bench.MARKER + b"\n"
+                raw += b"static BenderNativeStep nx_2(void) {\n" + bench.MARKER + b"\n"
                 if mode == "i32":
                     raw += bench.I32_MARKER + b"\n"
-                raw += b"if (nx_wpo_unboxed_1(x)) {}\nNX_BOUNDARY(1);\n"
+                raw += b"if (nx_wpo_unboxed_1(x)) {}\nNX_BOUNDARY(1);\n}\n"
             native.write_bytes(raw)
         (cwd / arm).write_bytes(f"image: {mode if arm == 'off-probe' else arm}".encode())
         return succeeded(b"build log\n")
@@ -195,6 +197,18 @@ class EvidenceTest(unittest.TestCase):
         path = self.out / "on.disassembly"
         self.rewrite(path.name, path.read_bytes().replace(b"_unboxed_1", b"_unboxed_2"))
         self.reject("missing linked write helper")
+
+    def test_linked_caller_and_helper(self):
+        self.produce()
+        path = self.out / "on-probe.disassembly"
+        saved = path.read_bytes()
+        for old, new, message in [
+            (b"bl\t0x100000334", b"bl\t0x100000338", "missing linked write call"),
+            (b"<_nx_2>", b"<_nx_3>", "missing linked write caller"),
+            (b"cmp\tw0, #0", b"ret", "empty linked write helper"),
+        ]:
+            self.rewrite(path.name, saved.replace(old, new))
+            self.reject(message)
 
     def test_rehashed_inputs_must_still_be_canonical(self):
         self.produce()

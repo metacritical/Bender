@@ -248,7 +248,7 @@ EOF
           (def code @"")
           ((body :emit) (fn [& xs] (buffer/push-string code #@xs "\n")) "helper" plan)
           (assert (string/find "if (!nx_ls_read(" code))'
-        BENDER_WPO_UNBOXED_LENGTH_WRITE=1 "$prefix/bin/bender" --no-jit -e '
+        BENDER_WPO_UNBOXED_LENGTH_I32=0 BENDER_WPO_UNBOXED_LENGTH_WRITE=1 "$prefix/bin/bender" --no-jit -e '
           (import ./tools/jit-executor-unit :as unit :exit true)
           (assert (= :unsupported-configuration ((unit/emit 1 identity) :reason)))
           (os/setenv "BENDER_WPO_UNBOXED_LENGTH_CFG" "1")

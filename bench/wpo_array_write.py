@@ -146,6 +146,32 @@ def artifact(directory, name):
     return path.read_bytes()
 
 
+def check_write_edges(arm, source, text):
+    """Match each generated caller with a direct call to the linked helper's address."""
+    labels = list(re.finditer(rb"^([0-9a-f]+) <_?([^>]+)>:$", text, re.M))
+    bodies = {}
+    for i, label in enumerate(labels):
+        if not re.fullmatch(rb"nx_(?:wpo_unboxed_)?[0-9]+", label[2]):
+            continue
+        end = labels[i + 1].start() if i + 1 < len(labels) else len(text)
+        require(label[2] not in bodies, f"{arm}: ambiguous linked symbol")
+        bodies[label[2]] = (int(label[1], 16), text[label.end():end])
+    for site in re.finditer(re.escape(MARKER), source):
+        callers = re.findall(rb"^static BenderNativeStep (nx_[0-9]+)\([^;\n]*\) \{$",
+                             source[:site.start()], re.M)
+        fragment = source[site.end():].partition(b"NX_BOUNDARY(")[0]
+        call = re.search(rb"\bif \((nx_wpo_unboxed_[0-9]+)\(", fragment)
+        require(call and call[1] in bodies, f"{arm}: missing linked write helper")
+        target, body = bodies[call[1]]
+        instructions = re.findall(rb"^[ \t]*([0-9a-f]+):[ \t]+(\S+)", body, re.M)
+        require(len(instructions) > 1 and int(instructions[0][0], 16) == target
+                and instructions[0][1] != b"ret", f"{arm}: empty linked write helper")
+        require(callers and callers[-1] in bodies, f"{arm}: missing linked write caller")
+        caller = bodies[callers[-1]][1]
+        targets = re.findall(rb"^[ \t]*[0-9a-f]+:[ \t]+bl[ \t]+0x([0-9a-f]+)\b", caller, re.M)
+        require(any(int(t, 16) == target for t in targets), f"{arm}: missing linked write call")
+
+
 def inspect_builds(read, files, builds, i32):
     sites, i32_sites = {}, {}
     for arm in builds:
@@ -166,11 +192,8 @@ def inspect_builds(read, files, builds, i32):
                         and (mode != "i32" or all(site.count(I32_MARKER) == site.count(MARKER)
                                                    for site in source.split(b"NX_BOUNDARY("))),
                         f"{arm}: expected checked i32 markers only at the corresponding write sites")
-            for site in source.split(MARKER)[1:]:
-                call = re.search(rb"\bif \(nx_wpo_unboxed_([0-9]+)\(", site.partition(b"NX_BOUNDARY(")[0])
-                require(call and re.search(rb"^[0-9a-f]+ <_?nx_wpo_unboxed_" + call[1] +
-                                           rb">:\n[ \t]*[0-9a-f]+:[ \t]+\S", text, re.M),
-                        f"{arm}: missing linked write helper")
+            if sites[arm]:
+                check_write_edges(arm, source, text)
     # The negative probe can be byte-identical to the corresponding timed build.
     for mode in ("on", "i32") if i32 else ("on",):
         pair = (mode, f"{mode}-probe")
