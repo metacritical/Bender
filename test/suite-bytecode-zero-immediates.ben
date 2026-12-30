@@ -1,0 +1,29 @@
+# Bitwise methods can observe the sign of a zero operand, even though integer
+# masks cannot represent -0.0. AI-authored by OpenAI GPT-6.2 Sol Fast.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn- with-literal [operator mask]
+  ((compile ~(fn [receiver] (,operator receiver ,mask))
+            (make-env) "bytecode-zero-immediates.ben")))
+
+(defn- invoke [operation receiver mask]
+  (operation receiver mask))
+
+(each [operator operation method opcode]
+      [['band band :& 'bandim]
+       ['bor bor (keyword "|") 'borim]
+       ['bxor bxor (keyword "^") 'bxorim]]
+  (def receiver (table method (fn [_self mask] (/ 1 mask))))
+  (def negative (with-literal operator -0.0))
+  (assert (= (- math/inf) (invoke operation receiver -0.0) (negative receiver))
+          (string operator " preserves the sign of a literal -0.0"))
+  (each mask [0 255]
+    (def immediate (with-literal operator mask))
+    (def instruction (find |(= opcode (first $)) ((disasm immediate) :bytecode)))
+    (assert (and instruction (= mask (last instruction)))
+            (string operator " selects an unsigned immediate for " mask))
+    (assert (= (/ 1 mask) (immediate receiver))
+            (string operator " passes the immediate to the method"))))
+
+(end-suite)

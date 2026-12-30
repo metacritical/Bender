@@ -120,8 +120,14 @@ static int can_slot_be_imm(BenderSlot s, int8_t *out) {
  * SSU opcode gets the full byte. A 16-bit immediate is NOT possible here:
  * the only 16-bit field (E, bits 16-31) overlaps the B slot, so any
  * instruction carrying two slot operands has exactly 8 bits left. */
+/* A table can return -0.0 as its stored key, and an abstract getter can
+ * inspect its sign. Encoding that key as an integer would turn it into +0.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
 static int can_be_uimm(Bender x, uint8_t *out) {
     if (!bender_checkint(x)) return 0;
+    /* Bitwise operator methods can also inspect the operand's sign.
+     * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+    if (bender_is_negzero(bender_unwrap_number(x))) return 0;
     int32_t integer = bender_unwrap_integer(x);
     if (integer < 0 || integer > UINT8_MAX) return 0;
     *out = (uint8_t) integer;
@@ -131,13 +137,6 @@ static int can_be_uimm(Bender x, uint8_t *out) {
 static int can_slot_be_uimm(BenderSlot s, uint8_t *out) {
     if (!(s.flags & BENDER_SLOT_CONSTANT)) return 0;
     return can_be_uimm(s.constant, out);
-}
-
-/* A table can return -0.0 as its stored key, and an abstract getter can
- * inspect its sign. Encoding that key as an integer would turn it into +0.
- * AI-authored by OpenAI GPT-6.3 Astra. */
-static int can_slot_be_index(BenderSlot s, uint8_t *out) {
-    return can_slot_be_uimm(s, out) && !bender_is_negzero(bender_unwrap_number(s.constant));
 }
 
 /* Emit a series of instructions instead of a function call to a math op */
@@ -215,7 +214,7 @@ static BenderSlot do_in(BenderFopts opts, BenderSlot *args) {
      * back to JOP_IN via opreduce below. */
     if (bender_v_count(args) == 2) {
         uint8_t uimm = 0;
-        if (can_slot_be_index(args[1], &uimm)) {
+        if (can_slot_be_uimm(args[1], &uimm)) {
             BenderCompiler *c = opts.compiler;
             BenderSlot t = benderc_gettarget(opts);
             benderc_emit_ssu(c, JOP_IN_IMMEDIATE, t, args[0], uimm, 1);
@@ -277,7 +276,7 @@ static BenderSlot do_put(BenderFopts opts, BenderSlot *args) {
      *     slower JOP_PUT form for no reason.
      * Using the unsigned gate fixes both. */
     uint8_t inline_index = 0;
-    if (can_slot_be_index(args[1], &inline_index)) {
+    if (can_slot_be_uimm(args[1], &inline_index)) {
         /* Use JOP_PUT_INDEX */
         if (opts.flags & BENDER_FOPTS_DROP) {
             benderc_emit_ssu(opts.compiler, JOP_PUT_INDEX, args[0], args[2], inline_index, 0);
