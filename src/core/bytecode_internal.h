@@ -59,6 +59,30 @@ typedef struct {
     int32_t next[2];
 } BytecodeBB;
 
+/* These operations can dispatch to a user method on a nonnumeric input.
+ * DSE must keep the call; LVN must not reuse its result. The guarded
+ * numeric aliases already have their own pinned, fresh-result cases.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+static inline int bender_bytecode_overloadable(uint32_t op) {
+    switch (op) {
+        case JOP_ADD: case JOP_ADD_IMMEDIATE:
+        case JOP_SUBTRACT: case JOP_SUBTRACT_IMMEDIATE:
+        case JOP_MULTIPLY: case JOP_MULTIPLY_IMMEDIATE:
+        case JOP_DIVIDE: case JOP_DIVIDE_IMMEDIATE:
+        case JOP_DIVIDE_FLOOR: case JOP_MODULO: case JOP_REMAINDER:
+        case JOP_BNOT:
+        case JOP_BAND: case JOP_BAND_IMMEDIATE:
+        case JOP_BOR: case JOP_BOR_IMMEDIATE:
+        case JOP_BXOR: case JOP_BXOR_IMMEDIATE:
+        case JOP_SHIFT_LEFT: case JOP_SHIFT_LEFT_IMMEDIATE:
+        case JOP_SHIFT_RIGHT: case JOP_SHIFT_RIGHT_IMMEDIATE:
+        case JOP_SHIFT_RIGHT_UNSIGNED: case JOP_SHIFT_RIGHT_UNSIGNED_IMMEDIATE:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
 /* Optimizer passes (extern since before the split; declared here for the
  * driver in bytecode_optimize.c). */
 void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *blocks, int32_t n_blocks);

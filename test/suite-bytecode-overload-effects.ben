@@ -1,0 +1,43 @@
+# A repeated dynamic operation can produce a new value, mutate its receiver
+# or throw on a later call. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn compile-case [form level no-coalesce]
+  (def env (make-env))
+  (put env :optimize level)
+  (put env :no-coalesce-codegen no-coalesce)
+  ((compile form env "overload-effects.ben")))
+
+(defn exercise [f method fail]
+  (var calls 0)
+  (def receiver
+    (table method (fn [& args]
+                    (++ calls)
+                    (when (and fail (= calls 2)) (error :second-call))
+                    calls)))
+  (def result (try (f receiver 7) ([err] err)))
+  [calls result])
+
+(each [operation method]
+      [['(- x) :*] ['(+ x 1) :+] ['(/ x 2) :/] ['(- x y) :-]
+       ['(* x y) :*] ['(+ y x) :r+] ['(div x y) :div] ['(mod x y) :mod]
+       ['(% x y) :%] ['(band x 255) :&] ['(bnot x) (keyword "~")] ['(bxor x y) (keyword "^")]
+       ['(blshift x 1) :<<]]
+  (def form ~(fn [x y] ,operation ,operation ,operation))
+  (def label (string/format "%q" form))
+  (each [level no-coalesce] [[-1 false] [0 false] [1 false] [1 true] [2 false]]
+    (def f (compile-case form level no-coalesce))
+    (assert (= [3 3] (exercise f method false)) label)
+    (assert (= [2 :second-call] (exercise f method true)) label)))
+
+# Both results are live; pinning dead writes alone is insufficient.
+(def live (asm {:arity 1 :slotcount 4
+                :bytecode '[(mulim 1 0 -1) (mulim 2 0 -1) (sub 3 2 1) (ret 3)]} :o))
+(var count-calls 0)
+(assert (= 1 (live @{:* (fn [_self _other] (++ count-calls) count-calls)})))
+(assert (= 2 count-calls))
+(each level [0 1 2]
+  (def discarded (compile-case '(fn [x] (- x) :after) level false))
+  (assert-error "discarded negation still signals a missing method" (discarded nil)))
+(end-suite)

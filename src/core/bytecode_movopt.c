@@ -291,7 +291,7 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
             if (out != -1) {
                 int dead = (killaware && !bender_bytecode_dse_cannot_fault(Iop)) ? bs_read_bit(oldset, out)
                            : bs_read_bit(bitset, out);
-                if (!pin && dead &&
+                if (!pin && dead && !bender_bytecode_overloadable(Iop) &&
                         (!def->closure_bitset || !bs_read_bit(def->closure_bitset, out))) {
                     int32_t movsrc = Iop == JOP_MOVE_NEAR ? (int32_t) Ie
                                      : Iop == JOP_MOVE_FAR ? (int32_t) Ia : -1;

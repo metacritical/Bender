@@ -419,26 +419,8 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                     continue;
                 }
 
-                /* A = op E */
-                case JOP_BNOT: {
-                    int32_t Ev = ctx.value_numbers[E];
-                    double key = vn_encode_1arg(opcode, Ev);
-                    VN vn = vn_check_key(&ctx, key);
-                    if (vn.value_number) {
-                        code[pc] = vn_move_or_load(&ctx, A, vn, code[pc]);
-                        continue;
-                    }
-                    E = vn_find_reg(&ctx, Ev, E);
-                    code[pc] = recon_ae(opcode, A, E);
-                    VN vnnext;
-                    vnnext.has_slot = 1;
-                    vnnext.slot = A;
-                    vnnext.value_number = nextv++;
-                    vn_add_lookup(&ctx, key, vnnext);
-                    continue;
-                }
-
                 /* A = op E w/ side effects or not idempotent */
+                case JOP_BNOT:
                 case JOP_LENGTH:
                 case JOP_IS_LAZY_SEQ:
                 case JOP_CALL: {
@@ -516,6 +498,15 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                         code[pc] = vn_move_or_load(&ctx, A, const_check, code[pc]);
                         continue;
                     }
+                    /* Only value numbers <= -4 prove integer operands.
+                     * Either operand can otherwise supply a method. */
+                    if ((Bv > -4 || Cv > -4) && bender_bytecode_overloadable(opcode)) {
+                        B = vn_find_reg(&ctx, Bv, B);
+                        C = vn_find_reg(&ctx, Cv, C);
+                        code[pc] = recon_abc(opcode, A, B, C);
+                        ctx.value_numbers[A] = nextv++;
+                        continue;
+                    }
                     double key = vn_encode_2arg(opcode, Bv, Cv);
                     /* TODO - promote to immediates if possible (if Cv is integer constant) */
                     VN vn = vn_check_key(&ctx, key);
@@ -583,6 +574,12 @@ void bender_bytecode_local_value_numbering(BenderFuncDef *def, BytecodeBB *block
                             code[pc] = vn_move_or_load(&ctx, A, check_const_prop, code[pc]);
                             continue;
                         }
+                    }
+                    if (Bv > -4 && bender_bytecode_overloadable(opcode)) {
+                        B = vn_find_reg(&ctx, Bv, B);
+                        code[pc] = recon_abc(opcode, A, B, C);
+                        ctx.value_numbers[A] = nextv++;
+                        continue;
                     }
                     double key = vn_encode_2arg(opcode, Bv, Cv);
                     VN vn = vn_check_key(&ctx, key);
