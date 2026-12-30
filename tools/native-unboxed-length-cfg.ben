@@ -5,6 +5,7 @@
 (def- write-file (string (module/expand-path "native-unboxed-length-write.ben" ":cur:/:all:")))
 (def- integer-file (string (module/expand-path "native-unboxed-length-i32.ben" ":cur:/:all:")))
 (def- full-file (string (module/expand-path "native-unboxed-full-write.ben" ":cur:/:all:")))
+(def- bounds-file (string (module/expand-path "wpo/slot-induction-bounds.ben" ":cur:/:all:")))
 (def- dense-file (string (module/expand-path "native-unboxed-dense.ben" ":cur:/:all:")))
 (def- capture-file (string (module/expand-path "wpo/array-captures.ben" ":cur:/:all:")))
 
@@ -104,6 +105,9 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
   (def full-module (when (and integer writable (= "1" (os/getenv "BENDER_WPO_I32_FULL_WRITE")))
                      (require full-file)))
   (def full (when full-module ((module/value full-module 'prove) plan)))
+  (def bounds-module (when (and full (= "1" (os/getenv "BENDER_WPO_I32_BOUNDS")))
+                        (require bounds-file)))
+  (def bounds (when bounds-module ((module/value bounds-module 'select) plan full)))
   (def finite (if transactional "nx_ls_normal_or_zero" "nx_wpo_chain_finite"))
   (def params
     (map (fn [i kind]
@@ -142,6 +146,8 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
       (out (if separate-latches "    if (++latches > 128) return 0;\n    ++ticks;"
                         "    if (++ticks > 129) return 0;")))
     (emit-copies out kinds (get transfers [pc next-pc] []) cyclic)
+    (when-let [guard (get-in bounds [:entries [pc next-pc]])]
+      ((module/value bounds-module 'guard) out guard))
     (out "    goto ls_pc_" (string next-pc) ";"))
   (eachp [pc row] (plan :rows)
     (def {:op op :args args :successors edges} row)
@@ -226,7 +232,10 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
             (out "  if (!nx_wpo_length_finite(" value ")) return 0;")
             (out "  " dst " = bender_unwrap_number(" value ");")
             (out "  if (!nx_ls_normal_or_zero(" dst ")) return 0;"))
-          (and full ((module/value full-module 'access) out full writable pc op args inputs dst lhs)) nil
+          (and full ((module/value full-module 'access) out full writable pc op args inputs dst lhs
+                     (get-in bounds [:bounded pc]))) nil
+          (get-in bounds [:steps pc])
+          (out "  " dst " = " lhs " " (get-in bounds [:steps pc]) " 1;")
           integer (integer-op out op args inputs dst lhs (conditions op) (math-ops op))
           (= 'len op) (out "  " dst " = (double)" lhs "->count;")
           (and dense (get-in plan [:array-sites pc]))

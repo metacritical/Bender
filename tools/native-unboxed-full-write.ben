@@ -96,13 +96,13 @@
   (out "  for (int32_t i = 0; i < original->count; ++i)")
   (out "    original->data[i] = bender_wrap_integer(cells[i]);"))
 
-(defn access [out proof writer pc op args inputs dst lhs]
+(defn access [out proof writer pc op args inputs dst lhs &opt bounded]
   (def store (or (= op 'put) (= op 'puti)))
   (when (or store (reads op))
     (def subscript (if (has-value? '[puti geti inim calli] op) (string (args 2))
                (string "ls_" ((inputs 1) :value))))
     (when (has-value? '[call1 calli] op) (out "  ++ticks;"))
-    (unless (or (= pc (proof :fill)) (get-in proof [:bounded pc]))
+    (unless (or bounded (= pc (proof :fill)) (get-in proof [:bounded pc]))
       (out "  if (" subscript " < 0 || " subscript " >= " lhs "->count) return 0;"))
     (cond
       store (out "  cells[" subscript "] = ls_" (string ((last inputs) :value)) ";")

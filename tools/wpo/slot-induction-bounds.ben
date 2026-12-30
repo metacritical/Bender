@@ -1,0 +1,85 @@
+# A strict comparison and unit steps keep two endpoints inside the
+# initially checked interval. Only the loop entry needs a range guard.
+# AI-authored by OpenAI GPT-6.3 Astra.
+
+(def- accesses '{in true get true call1 true put true})
+
+(defn- need [ok] (unless ok (error :induction-bounds)))
+
+(defn- prove-loop [plan h latch]
+  (def {:rows rows :flow flow :write-arg writer} plan)
+  (def records (flow :values))
+  (defn input [pc i] (get-in flow [:uses pc i :value]))
+  (defn op [pc] ((rows pc) :op))
+  (defn edges [pc] ((rows pc) :successors))
+  (def branch (inc h))
+  (need (and (pos? h) (< branch latch) (= 'jmp (op latch)) (= [h] (edges latch))
+             (has-value? '[lt gt] (op h)) (= [branch] (edges h))
+             (= 'jmpno (op branch)) (= [(inc branch) (inc latch)] (edges branch))))
+  (def test (records (input branch 0)))
+  (need (and (= :def (test :kind)) (= h (test :pc))))
+  # Prove the only entrance is h-1 -> h. In particular an enclosing
+  # loop may start a fresh invocation, but must pass through that edge.
+  (need (has-value? (edges (dec h)) h))
+  (eachp [pc row] rows
+    (when (< branch pc latch) (need (= [(inc pc)] (edges pc))))
+    (unless (<= h pc latch)
+      (each target (edges pc)
+        (when (<= h target latch) (need (and (= pc (dec h)) (= target h)))))))
+
+  (def lo (input h (if (= 'lt (op h)) 0 1)))
+  (def hi (input h (if (= 'lt (op h)) 1 0)))
+  (need (not= lo hi))
+  (def steps @{})
+  (each id [lo hi]
+    (def v (records id))
+    (need (= :i32 ((plan :storage) id)))
+    (unless (= :entry (v :kind))
+      (when (>= (v :pc) h)
+        (need (and (= :phi (v :kind)) (= h (v :pc)) (= 2 (length (v :inputs)))))
+        (def [initial back] (v :inputs))
+        (need (and (= (dec h) (initial :pred)) (= latch (back :pred))))
+        (unless (= id (back :value))
+          (def step (records (back :value)))
+          (def pc (step :pc))
+          (need (and (= :def (step :kind)) (< branch pc latch)
+                     (= (op pc) (if (= id lo) 'addim 'subim))
+                     (= id (input pc 0)) (= 1 (get-in rows [pc :args 2]))))
+          (put steps pc (if (= id lo) "+" "-"))))))
+  (need (not (empty? steps)))
+  (def bounded @{})
+  (var inclusive false)
+  (for pc (inc branch) latch
+    (when (and (accesses (op pc)) (= writer (input pc 0)))
+      (def index (input pc 1))
+      (when (or (= index lo) (= index hi))
+        (put bounded pc true)
+        (when (= index hi) (set inclusive true)))))
+  (need (not (empty? bounded)))
+  {:lo lo :hi hi :inclusive inclusive :bounded (table/to-struct bounded)
+   :steps (table/to-struct steps)})
+
+(defn select
+  `Refine only independently verified, direct full-write helpers.
+   Unmatched loops keep all original operation checks.`
+  [plan full]
+  (def entries @{})
+  (def steps @{})
+  (def bounded @{})
+  (when (and full (plan :integer) (plan :write-arg) (plan :loop))
+    (eachp [pc row] (plan :rows)
+      (def h (first (row :successors)))
+      (when (and (= 'jmp (row :op)) h (< h pc))
+        (when-let [proof (try (prove-loop plan h pc) ([_] nil))]
+          (put entries [(dec h) h] proof)
+          (merge-into steps (proof :steps))
+          (merge-into bounded (proof :bounded))))))
+  {:entries entries :steps steps :bounded bounded})
+
+(defn guard [out proof]
+  # After the simultaneous entry copies, both operands already name
+  # their current values. A failed check discards every staged write.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (out "    /* WPO i32 induction bounds */")
+  (out "    if (ls_" (string (proof :lo)) " < 0 || ls_" (string (proof :hi))
+       (if (proof :inclusive) " >= " " > ") "original->count) return 0;"))
