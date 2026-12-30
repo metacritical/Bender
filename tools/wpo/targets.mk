@@ -785,6 +785,15 @@ test-wpo-unboxed-parity: $(NATIVE_TEST_RUNTIME)
 test-wpo-length-coverage: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_length_coverage.py $(ARGS)
 
+# Compile the diagnostic core separately and link it ahead of the archive.
+# The installed runtime stays untouched. AI-authored by OpenAI GPT-6.3 Astra.
+.PHONY: test-wpo-key-work
+test-wpo-key-work: $(NATIVE_TEST_RUNTIME) build/c/bender.c
+	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
+	$(PYTHON) -B bench/wpo_key_work.py --inject build/c/key-work.c
+	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) $(BENDER_ANE_CFLAGS) -c build/c/key-work.c -o build/key-work.o
+	$(PYTHON) -B bench/wpo_key_work.py $(ARGS) build/key-work.o $(RECORD_SLOW_OBJS)
+
 .PHONY: test-wpo-semantic-coverage
 test-wpo-semantic-coverage: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/test_wpo_dispatch_coverage.py
