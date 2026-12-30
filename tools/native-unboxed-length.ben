@@ -148,14 +148,16 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
   # Int32 counts and signed LDI operands convert exactly to binary64. Only
   # arithmetic can leave sticky flags behind when the final poll refuses.
   (def cyclic (site :loop))
+  (def transactional (if cyclic true (site :array-sites)))
   (def writable (site :write-arg))
-  (def polls (if cyclic "nx_ls_polls" "1"))
-  (def save-fp (if cyclic true (site :arithmetic)))
+  (def polls (if transactional "nx_ls_polls" "1"))
+  (def save-fp (if transactional true (site :arithmetic)))
   (if (site :array-sites)
     (out "  /* WPO shared array storage */")
     (out "  /* WPO guarded array length call */"))
   (when (site :cfg) (out "  /* WPO mixed SSA length CFG */"))
   (when cyclic (out "  /* WPO mixed SSA length loop */"))
+  (unless cyclic (when transactional (out "  /* WPO shared array acyclic */")))
   (when writable
     (out "  /* WPO mixed SSA length write */")
     (when (site :integer) (out "  /* WPO checked i32 array write */"))
@@ -169,13 +171,13 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
         (if writable " && bender_native_array_elision_ok()" "")
         " && nx_wpo_unboxed_ok(f, nxcallee_, &" (site :code) ", nxargc_)) {")
   (out "    double result;")
-  (when cyclic (out "    int32_t nx_ls_polls;"))
+  (when transactional (out "    int32_t nx_ls_polls;"))
   (when save-fp
     (out "    fenv_t saved;")
     (out "    if (fegetenv(&saved) == 0) {"))
   (out "      if (" (site :fn) "(" (string/join inputs ", ")
        (if writable ", &nxpc_" "")
-       (if cyclic ", &nx_ls_polls" "") ", &result)"
+       (if transactional ", &nx_ls_polls" "") ", &result)"
        (if writable "" (string " && bender_native_poll_room(" polls ")")) ") {")
   (out "        bender_native_poll_consume(" polls ");")
   (out "        s[" (string dst) "] = bender_wrap_number(result);")

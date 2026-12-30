@@ -45,6 +45,27 @@
 (assert (= 0 (get read-plan :count)))
 (assert (nil? (get read-plan :write-arg)))
 (assert (= [[:array-invoke 0]] (tuple #@(values (read-plan :array-sites)))))
+# A source GET can be paired with a separately validated GETI. Only
+# the bytecode supplies the key. AI-authored by OpenAI GPT-6.3 Astra.
+(def [immediate _] (capture '(fn [a x] (put a 0 x) (get a 255))))
+(def immediate-code (disasm (asm {:arity 2 :bytecode '[(puti 0 1 0) (geti 2 0 255) (ret 2)]})))
+(def [strict strict-code] (capture '(fn [a x] (put a 0 x) (in a 255))))
+(assert (nil? (slots/plan-write immediate-code)))
+(assert (nil? (slots/plan-loop strict-code)))
+(assert (true? (read-plan :loop)))
+(each signed [false true]
+  (def selected (shared/select immediate immediate-code signed))
+  (assert (false? (selected :loop)))
+  (assert (= signed (true? (selected :integer))))
+  (assert (= [:array :number] (selected :guards)))
+  (assert (= [:put 0] (get-in selected [:array-sites 0])))
+  (assert (= [:get 0] (get-in selected [:array-sites 1])))
+  (assert (= 255 (get-in selected [:rows 1 :args 2])))
+  (assert (= [:in 0] (get-in (shared/select strict strict-code signed) [:array-sites 1])))
+  (assert (nil? (shared/select strict immediate-code signed)))
+  (assert (nil? (shared/select immediate strict-code signed)))
+  (assert (nil? (shared/select immediate
+                  (assoc immediate-code :bytecode '[(puti 0 1 0) (geti 2 0 -1) (ret 2)]) signed))))
 # Use exact bytecode to force a loop-carried pointer and a slot reused
 # after its last store. Both origins must agree even on the backedge.
 # AI-authored by OpenAI GPT-6.3 Astra.

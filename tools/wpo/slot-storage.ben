@@ -9,7 +9,8 @@
     mul true mulim true muld true div true divim true divd true})
 (def- other-ops '{len true ldi true movn true movf true jmp true jmpif true jmpno true ret true})
 (def- comparisons '{lt :both ltim :both gt :both gtim :both eqim :write neqim :write})
-(def- array-ops '{in :both get :both call1 :write calli :write put :write})
+(def- array-ops '{in :both get :both call1 :write calli :write put :write
+                  inim :indexed geti :indexed puti :indexed-write})
 
 (defn- plain-indexed? [value]
   (and (not (abstract? value)) (indexed? value)))
@@ -194,6 +195,8 @@
       (def op (row :op))
       (def mode (get comparisons op (array-ops op)))
       (def allowed (cond (other-ops op) true (arithmetic-ops op) true
+                         (= :indexed mode) indexed
+                         (= :indexed-write mode) (if indexed writable)
                          (= :write mode) (if (= op 'put) writable (if indexed true writable))
                          mode))
       (def successors (row :successors))
@@ -205,15 +208,19 @@
           (when (<= target pc) (set has-loop true))))
       (when (= op 'len) (++ lengths))
       (when (= op 'ret) (set has-return true))))
-  (decode/check has-loop :storage-missing-loop)
   (decode/check has-return :storage-missing-return)
-  (unless indexed (decode/check (pos? lengths) :storage-missing-length))
-  lengths)
+  # An indexed body guards every access. A forward branch needs the
+  # same transaction as a loop, including polls on the selected path.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (unless indexed
+    (decode/check has-loop :storage-missing-loop)
+    (decode/check (pos? lengths) :storage-missing-length))
+  [lengths has-loop])
 
 (defn- loop-operand-kind [op index]
   (cond
-    # IN/GET/CALL1 use (receiver, key), CALLI only (receiver), and
-    # PUT uses (receiver, key, value), in that order in the CFG.
+    # Receiver first. Immediate keys are encoded in the original word;
+    # PUTI's second SSA input is the value.
     (array-ops op) (if (= index 0) :array :number)
     (comparisons op) :number
     (operand-kind op)))
@@ -348,7 +355,7 @@
 (defn- prove-loop [d &opt writable indexed]
   (check-shape d)
   (def graph (cfg/build d))
-  (def lengths (check-loop-graph graph writable indexed))
+  (def [lengths cyclic] (check-loop-graph graph writable indexed))
   (def flow (ssa/analyze graph))
   (def arity (d :arity))
   # The indexed consumer derives the write argument after solving widths,
@@ -360,7 +367,8 @@
   (check-loop-types d graph flow guards storage (if indexed true writable))
   (def selected {:guards guards :storage storage :rows (graph :rows) :flow flow
                  :count lengths :arithmetic true})
-  (if write-arg (assoc selected :write-arg write-arg) selected))
+  (if indexed (assoc selected :loop cyclic)
+    (if write-arg (assoc selected :write-arg write-arg) selected)))
 
 # An explicit length read is unnecessary when each indexed operation
 # checks its live receiver and index. This intermediate result cannot be

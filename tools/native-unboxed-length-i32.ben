@@ -62,13 +62,16 @@ static void __attribute__((destructor)) nx_wpo_i32_report(void) {
   (defn rhs [] (if (= 2 (length inputs)) (input inputs 1) (string (args 2))))
   (cond
     (= 'len op) (out "  " dst " = " lhs "->count;")
-    (has-value? '[in get call1 calli] op)
+    (has-value? '[in get inim geti call1 calli] op)
     (do
       (when (has-value? '[call1 calli] op) (out "  ++ticks;"))
       (out "  if (!nx_i32_read(" lhs ", " (rhs) ", original, cells, dirty, &" dst ")) return 0;"))
     (= 'put op)
     (out "  if (!nx_i32_put(cells, dirty, original->count, " (input inputs 1)
          ", " (input inputs 2) ")) return 0;")
+    (= 'puti op)
+    (out "  if (!nx_i32_put(cells, dirty, original->count, " (string (args 2))
+         ", " (input inputs 1) ")) return 0;")
     condition (out "  " dst " = " lhs " " condition " " (rhs) ";")
     (do
       (def builtin (case math "NXUC_ADD" "__builtin_add_overflow"

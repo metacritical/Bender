@@ -85,26 +85,29 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
   (def kinds (plan :storage))
   (def guards (plan :guards))
   (def cyclic (plan :loop))
+  # Even an acyclic indexed call may consume several VM polls, and
+  # branches may consume different amounts. AI-authored by OpenAI GPT-6.3 Astra.
+  (def transactional (if cyclic true (plan :array-sites)))
   (def writable (plan :write-arg))
   (def integer (plan :integer))
   (def writes (when writable (require (if integer integer-file write-file))))
   (def integer-op (when integer (module/value writes 'operation)))
-  (def finite (if cyclic "nx_ls_normal_or_zero" "nx_wpo_chain_finite"))
+  (def finite (if transactional "nx_ls_normal_or_zero" "nx_wpo_chain_finite"))
   (def params
     (map (fn [i kind]
            (string (ctypes (if (= :any kind) :truth kind))
                    (if (= :i32 (kinds i)) (string "arg_" i) (name-of i))))
          (range (length guards)) guards))
-  (when cyclic (out loop-support))
+  (when transactional (out loop-support))
   (when writable (out (module/value writes 'support)))
   (out "NX_WPO_UNBOXED_NOINLINE static int " name "(" (string/join params ", ")
        (if writable ", BenderNativePollCache *cache" "")
-       (if cyclic ", int32_t *polls" "") ", double *result) {")
-  (when cyclic (out "  int32_t ticks = 1;"))
+       (if transactional ", int32_t *polls" "") ", double *result) {")
+  (when transactional (out "  int32_t ticks = 1;"))
   # Array calls consume polls without taking a backedge. Keep the limit
   # on latches independent of VM poll debt. AI-authored by OpenAI GPT-6.3 Astra.
   (def separate-latches (if writable true (plan :array-sites)))
-  (when (and separate-latches (not writable)) (out "  int32_t latches = 0;"))
+  (when (if cyclic separate-latches) (out "  int32_t latches = 0;"))
   (when writable ((module/value writes 'begin) out guards writable))
   (unless integer
     (eachp [i kind] guards
@@ -130,7 +133,7 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
     # Check the common origin and the actual pointer before staging a
     # forwarded PUT. Each backend has its own view of forwarded reads.
     # AI-authored by OpenAI GPT-6.3 Astra.
-    (when (= 'put op)
+    (when (has-value? '[put puti] op)
       (unless writable (error :length-write-origin))
       (unless (= writable ((inputs 0) :value))
         (unless (= [:put writable] (get-in plan [:array-sites pc])) (error :length-write-origin))
@@ -139,7 +142,7 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
       (= 'ret op)
       (do
         (when writable ((module/value writes 'commit) out))
-        (out "  " (if cyclic "*polls = ticks; " "") "*result = " lhs "; return 1;"))
+        (out "  " (if transactional "*polls = ticks; " "") "*result = " lhs "; return 1;"))
       (or (= 'jmpif op) (= 'jmpno op))
       (do
         (out "  if (" (if (= op 'jmpno) "!" "") lhs ") {")
@@ -155,17 +158,18 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
                         (out "  " dst " = " (string (args 1)) (if integer ";" ".0;")))
           integer (integer-op out op args inputs dst lhs (conditions op) (math-ops op))
           (= 'len op) (out "  " dst " = (double)" lhs "->count;")
-          (and cyclic (or (= 'in op) (= 'get op)))
-          (out "  if (!nx_ls_read(" lhs ", " (name-of ((inputs 1) :value)) ", &" dst ")) return 0;")
-          (if cyclic (if (= 'call1 op) true (= 'calli op)))
-          (let [key (if (= 'calli op) (string (args 2) ".0") (name-of ((inputs 1) :value)))]
-            (out "  ++ticks;")
+          (if transactional (has-value? '[in get inim geti call1 calli] op))
+          (let [key (if (= 1 (length inputs)) (string (args 2) ".0") (name-of ((inputs 1) :value)))]
+            (when (has-value? '[call1 calli] op) (out "  ++ticks;"))
             (out "  if (!nx_ls_read(" lhs ", " key ", &" dst ")) return 0;"))
+          (if writable (= 'puti op))
+          (out "  if (!nx_ls_put(cells, dirty, shadow.count, " (string (args 2)) ".0, "
+               (name-of ((inputs 1) :value)) ")) return 0;")
           (if writable (= 'put op))
           (do
             (out "  if (!nx_ls_put(cells, dirty, shadow.count, " (name-of ((inputs 1) :value))
                  ", " (name-of ((inputs 2) :value)) ")) return 0;"))
-          (and cyclic (conditions op))
+          (and transactional (conditions op))
           (let [rhs (if (= 2 (length inputs)) (name-of ((inputs 1) :value)) (string (args 2) ".0"))]
             (out "  " dst " = " lhs " " (conditions op) " " rhs ";"))
           (math-ops op)
@@ -179,7 +183,7 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
         (edge pc (first edges)))))
   (out "}")
   (when writable (out "#endif"))
-  (when cyclic (out "#endif")))
+  (when transactional (out "#endif")))
 
 (defn- write-plan [d]
   (when (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_I32"))

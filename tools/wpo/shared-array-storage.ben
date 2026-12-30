@@ -7,7 +7,8 @@
 (import ./slot-storage-i32 :as integer)
 
 (def- indexed-ops
-  '{len :length in :in get :get put :put call1 :array-invoke calli :array-invoke})
+  '{len :length in :in get :get put :put inim :in geti :get puti :put
+    call1 :array-invoke calli :array-invoke})
 
 (defn- need [ok reason] (unless ok (error reason)))
 
@@ -94,7 +95,7 @@
       (put sites pc key)))
   (need (empty? counts) :array-unmatched-site)
   (need (= writes (not (nil? destination))) :array-missing-write)
-  (assoc plan :cfg true :loop true :array-sites (table/to-struct sites)
+  (assoc plan :cfg true :array-sites (table/to-struct sites)
               :write-arg destination))
 
 (defn select

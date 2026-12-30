@@ -16,6 +16,7 @@ CFG = b"/* WPO mixed SSA length CFG */"
 LOOP = b"/* WPO mixed SSA length loop */"
 WRITE = b"/* WPO mixed SSA length write */"
 SHARED = b"/* WPO shared array storage */"
+ACYCLIC = b"/* WPO shared array acyclic */"
 SIGNED = b"/* WPO checked i32 array write */"
 
 
@@ -59,17 +60,17 @@ def census(cli, work, name, source, control=False, shared=False):
         native = (directory / (arm + "-native/native.c")).read_bytes()
         sites, branches = native.count(SHARED if shared else MARKER), native.count(CFG)
         loops, writes = native.count(LOOP), native.count(WRITE)
-        signed = native.count(SIGNED)
+        signed, acyclic = native.count(SIGNED), native.count(ACYCLIC)
         if ((sites and arm == "wpo") or (branches and arm == "leaf") or (loops and arm == "cfg")
                 or (writes and not enabled and arm != "write") or (signed and arm != "signed")
-                or not signed <= writes <= loops <= branches <= sites
+                or not signed <= writes <= loops + acyclic <= branches <= sites
                 or (MARKER if shared else SHARED) in native
-                or (shared and not sites == branches == loops)):
+                or (acyclic and not enabled) or (shared and not sites == branches == loops + acyclic)):
             raise ValueError(f"{name}/{arm}: unexpected mixed call sites")
         results[arm] = dict(sites=sites, branches=branches, loops=loops, writes=writes,
                             sha256=hashlib.sha256(native).hexdigest())
         if shared:
-            results[arm].update(signed=signed, flags=flags)
+            results[arm].update(signed=signed, acyclic=acyclic, flags=flags)
         if arm in ("loop", "write") or enabled:
             lines = target.with_suffix(".log").read_text(errors="replace").splitlines()
             note = "kind=shared-array-storage " if shared else "kind=length-loop-storage "

@@ -13,8 +13,10 @@
     movn  [[:copy] :copy]      movf  [[:copy] :copy]
     len   [[:array] :i32]      ldi   [[] :i32]
     in    [[:array :i32] :i32] get   [[:array :i32] :i32]
+    inim  [[:array] :i32]      geti  [[:array] :i32]
     call1 [[:array :i32] :i32] calli [[:array] :i32]
     put   [[:array :i32 :i32] nil]
+    puti  [[:array :i32] nil]
     ret   [[:i32] nil]
     jmp   [[] nil]            jmpif [[:truth] nil] jmpno [[:truth] nil]})
 
