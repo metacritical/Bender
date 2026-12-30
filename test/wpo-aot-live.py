@@ -4,6 +4,7 @@ Requires Clang and a native-executors build on a supported binary64 NaN-boxing
 host. Run with `python3 -B test/wpo-aot-live.py`; WPO_MACHINE_BUILD and
 BENDER_TOOLS may override the build and tools directories for qualification.
 On AArch64 macOS/Linux, add `--arm64` to require physical recovery.
+Use `--i32` for signed C storage recovery and late overflow replay.
 """
 import argparse
 import json
@@ -95,9 +96,12 @@ def check(work, arm64, predicates=False, i32=False):
             ROOT / "test/wpo-aot-live.c", *libs, "-o", binary)
         print(run(binary).stdout.decode().strip())
 
-    generated, manifest = generate(SOURCE, work / "app", ("exchange", "divide-down"))
+    probes = [("exchange", "EXCHANGE"), ("divide-down", "DIVIDE")]
+    if i32:
+        probes.append(("accumulate", "ACCUMULATE"))
+    generated, manifest = generate(SOURCE, work / "app", tuple(name for name, _ in probes))
     defines = []
-    for name, prefix in (("exchange", "EXCHANGE"), ("divide-down", "DIVIDE")):
+    for name, prefix in probes:
         ident = int(manifest[name])
         defines.extend((f"-D{prefix}_CODE=nx_{ident}_code", f"-D{prefix}_BODY=nx_machine_{ident}"))
     probe(generated, defines)
