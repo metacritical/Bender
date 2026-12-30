@@ -92,6 +92,40 @@
   (def result (shared-array-result-update first-index a source last-index delta offset))
   result)
 
+# Both literals need LDC. The fractional write is staged before the signed
+# zero write, whose immediate index can require growth and force replay.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(defn shared-array-pool-update [a]
+  (def before (in a 0))
+  (def result
+    (if (< before 0)
+      before
+      (do
+        (put a 0 (- before 0.25))
+        (put a 2 -0.0)
+        (in a 2))))
+  result)
+
+(defn shared-array-pool-caller [a]
+  (def result (shared-array-pool-update a))
+  result)
+
+# This literal exceeds LDI reach but fits i32. The whole transaction uses
+# binary64 even when the checked-i32 backend is enabled.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
+(defn shared-array-integral-pool-update [a n]
+  (var i 0)
+  (var result 0)
+  (while (< i n)
+    (set result (- (a 0) 65536))
+    (put a i result)
+    (++ i))
+  result)
+
+(defn shared-array-integral-pool-caller [n a]
+  (def result (shared-array-integral-pool-update a n))
+  result)
+
 (defn check-array-result [a result expected]
   (assert (= a result))
   (assert (deep= result expected))
@@ -110,6 +144,8 @@
 (when selected
   (def a @[0 0])
   (assert (= a (shared-array-result-caller [0] 1 a 0 0 0))))
+(when selected (assert (= -1 (shared-array-pool-caller [-1]))))
+(when selected (assert (= 0 (shared-array-integral-pool-caller 0 []))))
 
 (case selected
   "read" (print (shared-read-caller @[2 3 4] 3))
@@ -232,5 +268,29 @@
     (def a @[7 -1 :untouched])
     (def result (shared-array-result-caller a 1 a 0 3 2))
     (check-array-result a result @[10 8 :untouched]))
+
+  "pool-commit"
+  (do
+    (def a @[7 -1 40 :untouched])
+    (def result (shared-array-pool-caller a))
+    (assert (deep= a @[6.75 -1 0 :untouched]))
+    (assert (= (- math/inf) (/ 1 (a 2)) (/ 1 result)))
+    (printf "%q %a %a" a (a 2) result))
+
+  "pool-growth"
+  (do
+    (def a @[7 -1])
+    (def result (shared-array-pool-caller a))
+    (assert (deep= a @[6.75 -1 0]))
+    (assert (= (- math/inf) (/ 1 (a 2)) (/ 1 result)))
+    (printf "%q %a %a" a (a 2) result))
+
+  "pool-integral-commit"
+  (do
+    (def a @[131075 -1 :untouched])
+    (def result (shared-array-integral-pool-caller 2 a))
+    (assert (= 3 result))
+    (assert (deep= a @[65539 3 :untouched]))
+    (printf "%q %q" a result))
 
   (when selected (error (string "unknown case: " selected))))

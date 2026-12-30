@@ -1,4 +1,4 @@
-"""Linked differential for transactional array storage and receiver results without LEN.
+"""Linked VM differential for shared array storage, receiver results and numeric pools.
 
 AI-authored by OpenAI GPT-6.2 Sol Fast.
 
@@ -25,30 +25,39 @@ FORWARDED_LEAF = "shared-array-forwarded-update"
 DIRECT = {"shared-read-caller": "READ_CALLER", "shared-array-read": "READ_LEAF"}
 ACYCLIC_CALLERS = ("shared-immediate-read-caller", "shared-immediate-update-caller",
                    "shared-array-result-caller")
+POOL_CALLERS = ("shared-array-pool-caller", "shared-array-integral-pool-caller")
+POOL_MARKER = b"/* WPO shared numeric pool */"
+CHECKED_MARKER = b"/* WPO checked i32 array write */"
 MARKERS = {
-    b"/* WPO shared array storage */": 6,
-    b"/* WPO mixed SSA length loop */": 3,
-    b"/* WPO shared array acyclic */": 3,
+    b"/* WPO shared array storage */": 8,
+    b"/* WPO mixed SSA length loop */": 4,
+    b"/* WPO shared array acyclic */": 4,
     b"/* WPO shared array result */": 1,
+    POOL_MARKER: 2,
 }
 GLOBAL_ARRAYS = "BENDER_WPO_GLOBAL_ARRAYS"
 I32 = "BENDER_WPO_UNBOXED_LENGTH_I32"
-# Expected commits in the double and checked-i32 builds, respectively.
+# Commit widths for the double and checked-i32 builds. Even an integer-valued
+# LDC stays binary64.
+# AI-authored by OpenAI GPT-6.2 Sol Fast.
 CASES = {
-    "commit": (1, 1),
-    "growth": (0, 0),
-    "nonnumeric": (0, 0),
-    "i32-overflow": (1, 0),
-    "f64-overflow": (0, 0),
-    "negative-zero": (1, 0),
-    "forwarded-commit": (1, 1),
-    "forwarded-replay": (0, 0),
-    "immediate-commit": (1, 1),
-    "immediate-growth": (0, 0),
-    "result-commit": (1, 1),
-    "result-fractional": (1, 0),
-    "result-growth": (0, 0),
-    "result-alias": (0, 0),
+    "commit": ("binary64", "i32"),
+    "growth": (None, None),
+    "nonnumeric": (None, None),
+    "i32-overflow": ("binary64", None),
+    "f64-overflow": (None, None),
+    "negative-zero": ("binary64", None),
+    "forwarded-commit": ("binary64", "i32"),
+    "forwarded-replay": (None, None),
+    "immediate-commit": ("binary64", "i32"),
+    "immediate-growth": (None, None),
+    "result-commit": ("binary64", "i32"),
+    "result-fractional": ("binary64", None),
+    "result-growth": (None, None),
+    "result-alias": (None, None),
+    "pool-commit": ("binary64", "binary64"),
+    "pool-growth": (None, None),
+    "pool-integral-commit": ("binary64", "binary64"),
 }
 READS = {
     "read": b"15\n",
@@ -71,7 +80,7 @@ def evidence(generated, enabled, checked):
     names = {name: ident for ident, name in
              (line.split(" ", 1) for line in
               (generated / "native-executors.txt").read_text().splitlines())}
-    required = (CALLER, FORWARDED_CALLER, *ACYCLIC_CALLERS)
+    required = (CALLER, FORWARDED_CALLER, *ACYCLIC_CALLERS, *POOL_CALLERS)
     if enabled:
         required += (FORWARDED_LEAF, *DIRECT)
     for name in required:
@@ -83,6 +92,17 @@ def evidence(generated, enabled, checked):
         if actual != expected:
             raise RuntimeError(f"{generated.name}: expected {expected} {marker.decode()} markers, "
                                f"got {actual}")
+    for caller in POOL_CALLERS:
+        symbol = b"nx_" + names[caller].encode()
+        _, start, body = native.partition(b"static BenderNativeStep " + symbol + b"(")
+        body, end, _ = body.partition(b"static const BenderNativeCode " + symbol + b"_code =")
+        if not start or not end:
+            raise RuntimeError(f"{generated.name}/{caller}: missing boxed executor body")
+        count = body.count(POOL_MARKER)
+        if count != int(enabled) or CHECKED_MARKER in body:
+            raise RuntimeError(f"{generated.name}/{caller}: expected {int(enabled)} pool markers "
+                               f"and no i32 marker; got {count} pool markers and "
+                               f"{body.count(CHECKED_MARKER)} i32 markers")
     if enabled:
         symbol = f"nx_wpo_unboxed_{names[FORWARDED_LEAF]}".encode()
         _, declaration, body = native.partition(b"static int " + symbol + b"(")
@@ -166,22 +186,22 @@ def qualify(work):
             expected = [(b"length", b"1")] if mode is not None and case != "read-replay" else []
             assert PROBE.findall(actual.stderr) == expected, (label, case, actual.stderr)
             assert program_stderr(actual.stderr) == oracle[case].stderr, (label, case, actual.stderr)
-        for case, counts in CASES.items():
+        for case, widths in CASES.items():
             actual = run(image, case, **settings)
             expected = oracle[case]
             program_err = program_stderr(actual.stderr)
             if (actual.stdout, program_err) != (expected.stdout, expected.stderr):
                 raise RuntimeError(f"{label}/{case}: expected {(expected.stdout, expected.stderr)!r}, "
                                    f"got {(actual.stdout, program_err)!r}")
-            count = counts[mode] if mode is not None else 0
-            want = [(b"write", b"1"), (b"length", b"1")] if count else []
-            if count and mode == 1:
-                want.append((b"i32", str(count).encode()))
+            width = widths[mode] if mode is not None else None
+            want = [(b"write", b"1"), (b"length", b"1")] if width else []
+            if width == "i32":
+                want.append((b"i32", b"1"))
             rows = PROBE.findall(actual.stderr)
             if sorted(rows) != sorted(want):
                 raise RuntimeError(f"{label}/{case}: expected probes {want!r}, got {rows!r}")
-            if count:
-                hits[case] = count
+            if width:
+                hits[case] = width
         print(f"{label}: {len(CASES) + len(READS)} cases matched VM; write hits {hits}", flush=True)
 
     image, _, _ = generate("off", {GLOBAL_ARRAYS: "0", I32: "1"})
