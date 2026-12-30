@@ -34,13 +34,19 @@
 #include "bytecode_internal.h"
 #endif
 
-/* Only tuples and structs can lead a comparison into their contents. Bound
- * the walk so a large or heavily shared constant does not dominate compile
- * time. AI-authored by OpenAI GPT-6.2 Sol Fast. */
+/* Only tuples and structs lead into their contents. Bound the walk and
+ * reject signaling NaNs before a floating-point type test can quiet them
+ * or raise FE_INVALID in the optimizer. AI-authored by OpenAI GPT-6.2 Sol Fast. */
 static int comparison_constant_is_pure(Bender value, int *budget) {
     if (*budget == 0) return 0;
     --*budget;
+#ifdef BENDER_NANBOX_64
+    uint64_t magnitude = bender_u64(value) & UINT64_C(0x7FFFFFFFFFFFFFFF);
+    if (magnitude > UINT64_C(0x7FF0000000000000) && magnitude < UINT64_C(0x7FF8000000000000))
+        return 0;
+#endif
     switch (bender_type(value)) {
+        case BENDER_NUMBER:
         case BENDER_ABSTRACT:
             return 0;
         case BENDER_TUPLE: {
@@ -64,12 +70,13 @@ static int comparison_constant_is_pure(Bender value, int *budget) {
     }
 }
 
-/* Find a local definition (or type check) proving that this operand has no
- * abstract comparator to reach. Never infer through a captured slot: a
- * callback can change it without an explicit local store.
+/* Find a local definition or type check excluding NaNs and compare hooks.
+ * Never infer through a captured slot: a callback can change it without an
+ * explicit local store.
  * AI-authored by OpenAI GPT-6.2 Sol Fast. */
 static int comparison_slot_is_pure(const BenderFuncDef *def, int32_t start, int32_t pc, uint32_t slot) {
-    const uint32_t traversable = BENDER_TFLAG_ABSTRACT | BENDER_TFLAG_TUPLE | BENDER_TFLAG_STRUCT;
+    const uint32_t unknown_effects = BENDER_TFLAG_NUMBER | BENDER_TFLAG_ABSTRACT |
+                                     BENDER_TFLAG_TUPLE | BENDER_TFLAG_STRUCT;
     int budget = 64;
     while (pc > start && budget-- > 0) {
         if (def->closure_bitset && bs_read_bit(def->closure_bitset, slot)) return 0;
@@ -105,7 +112,7 @@ static int comparison_slot_is_pure(const BenderFuncDef *def, int32_t start, int3
                 }
                 break;
             case JOP_TYPECHECK:
-                if (a == slot && !(e & traversable)) return 1;
+                if (a == slot && !(e & unknown_effects)) return 1;
                 break;
             case JOP_NOOP:
                 break;
@@ -118,16 +125,18 @@ static int comparison_slot_is_pure(const BenderFuncDef *def, int32_t start, int3
     return 0;
 }
 
-int bender_bytecode_comparison_has_pure_operand(const BenderFuncDef *def, int32_t start, int32_t pc) {
+/* Both operands must be safe: even classification can raise FE_INVALID
+ * for a signaling NaN, and ordering can raise it for a quiet NaN. This
+ * includes self-comparisons and comparisons against immediates.
+ * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+int bender_bytecode_comparison_is_pure(const BenderFuncDef *def, int32_t start, int32_t pc) {
     uint32_t instr = def->bytecode[pc];
+    uint32_t op = instr & 0x7F;
     uint32_t lhs = (instr >> 16) & 0xFF;
     uint32_t rhs = instr >> 24;
-    /* A compare hook requires distinct abstract objects. A self-comparison
-     * reaches identical objects even through nested tuples. This permits
-     * discarding a dead result, never predicting its value for NaNs.
-     * AI-authored by OpenAI GPT-6.3 Astra. */
-    return lhs == rhs || comparison_slot_is_pure(def, start, pc, lhs) ||
-           comparison_slot_is_pure(def, start, pc, rhs);
+    return comparison_slot_is_pure(def, start, pc, lhs) &&
+           (bender_bytecode_comparison(op) == BYTECODE_COMPARE_IMMEDIATE || lhs == rhs ||
+            comparison_slot_is_pure(def, start, pc, rhs));
 }
 
 /* Traverse backwards and remove writes that are never read.
@@ -397,11 +406,10 @@ static void bender_bytecode_movopt_basic_block(BenderFuncDef *def, BytecodeBB bb
             if (out != -1) {
                 int dead = (killaware && !bender_bytecode_dse_cannot_fault(Iop)) ? bs_read_bit(oldset, out)
                            : bs_read_bit(bitset, out);
-                /* Preserve the established liveness gate. Only ask whether
-                 * comparisons can call out for otherwise removable writes.
-                 * AI-authored by OpenAI GPT-6.3 Astra. */
-                if (dead && bender_bytecode_comparison(Iop) == BYTECODE_COMPARE_SLOTS)
-                    pin = !bender_bytecode_comparison_has_pure_operand(def, bb.start, i);
+                /* Check for comparison effects only for otherwise dead writes.
+                 * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+                if (dead && bender_bytecode_comparison(Iop) != BYTECODE_NOT_COMPARISON)
+                    pin = !bender_bytecode_comparison_is_pure(def, bb.start, i);
                 if (!pin && dead && !bender_bytecode_overloadable(Iop) &&
                         (!def->closure_bitset || !bs_read_bit(def->closure_bitset, out))) {
                     int32_t movsrc = Iop == JOP_MOVE_NEAR ? (int32_t) Ie
