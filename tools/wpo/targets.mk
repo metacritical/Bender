@@ -182,6 +182,7 @@ WPO_TOOLS+=tools/wpo/early-lower.ben tools/wpo/early-copies.ben
 WPO_TOOLS+=tools/wpo/early-loop-entry.ben
 WPO_TOOLS+=tools/wpo/early-loop-proof.ben tools/wpo/early-loop-proof-cfg.ben
 WPO_TOOLS+=tools/wpo/early-global-storage.ben tools/wpo/early-global-storage-proof.ben tools/wpo/early-global-storage-cut.ben
+WPO_TOOLS+=tools/wpo/early-guarded-calls.ben
 WPO_TOOLS+=tools/wpo/early-local-numbers.ben
 WPO_TOOLS+=tools/wpo/early-loop-numbers.ben
 WPO_TOOLS+=tools/wpo/early-global-predicates.ben

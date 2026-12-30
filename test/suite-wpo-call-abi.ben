@@ -1,0 +1,275 @@
+# AI-authored unit and end-to-end differential tests for WPO call-ABI,
+# private recursive trees, integer array regions, and loop-strip helpers.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-private-rec :as priv-rec)
+(import ../tools/native-private-i32-region :as priv-i32)
+(import ../tools/native-loop-strip-private :as priv-strip)
+(import ../tools/native-loop-strip-private-emit :as priv-emit)
+(start-suite)
+
+# 1. Structural match checks on native-private-rec.
+(defn sample-tree [depth]
+  (if (= depth 0)
+    (array/new-filled 2 nil)
+    (let [node (array/new-filled 2 nil)]
+      (put node 0 (sample-tree (- depth 1)))
+      (put node 1 (sample-tree (- depth 1)))
+      node)))
+
+(defn sample-fold [tree]
+  (if (tree 0)
+    (+ 1 (sample-fold (tree 0)) (sample-fold (tree 1)))
+    1))
+
+(defn wrong-arity [a b] (+ a b))
+
+(assert (= :tree-build (get (priv-rec/analyze (disasm sample-tree)) :kind))
+        "structural tree-build matcher")
+(assert (= :tree-fold (get (priv-rec/analyze (disasm sample-fold)) :kind))
+        "structural tree-fold matcher")
+(assert (nil? (priv-rec/analyze (disasm wrong-arity)))
+        "rejects non-matching function")
+
+# 2. Structural match checks on native-private-i32-region.
+(defn cf-helper [q perm]
+  (def n (length q))
+  (for i 0 n (put q i (perm i)))
+  (var flips 0)
+  (var k (q 0))
+  (while (not= k 0)
+    (var i 0) (var j k)
+    (while (< i j)
+      (def t (q i)) (put q i (q j)) (put q j t) (++ i) (-- j))
+    (++ flips) (set k (q 0)))
+  flips)
+
+(defn fk-caller [perm1 cnt q n out]
+  (for i 0 n (put perm1 i i))
+  (var maxflips 0) (var sign 1) (var checksum 0.0) (var r n) (var running true)
+  (while running
+    (while (not= r 1) (put cnt (- r 1) r) (-- r))
+    (def flips (cf-helper q perm1))
+    (when (> flips maxflips) (set maxflips flips))
+    (+= checksum (* sign flips))
+    (var gen false)
+    (while (and (not gen) running)
+      (if (= r n)
+        (do (put out 0 maxflips) (set gen true) (set running false))
+        (do (def p0 (perm1 0)) (var i 0)
+          (while (< i r) (put perm1 i (perm1 (+ i 1))) (++ i))
+          (put perm1 r p0) (put cnt r (- (cnt r) 1))
+          (if (> (cnt r) 0) (set gen true) (++ r)))))
+    (set sign (- sign)))
+  checksum)
+
+(def mock-defs @{1 {:d (disasm cf-helper)} 2 {:d (disasm fk-caller)}})
+(assert (function? (priv-i32/prepare 2 (mock-defs 2) mock-defs @{2 @{20 1}} @[1 2]))
+        "prepares fannkuch-core when helper precedes caller")
+(assert (nil? (priv-i32/prepare 2 (mock-defs 2) mock-defs @{2 @{20 1}} @[2 1]))
+        "refuses when helper follows caller")
+
+# 3. End-to-end --production build, emitted code markers, and fallback parity.
+(def bender-exe (cond (os/stat "./build/bender") "./build/bender"
+                      (os/stat "build/bender") "build/bender"
+                      nil))
+(def native-supported?
+  (if bender-exe
+    (if (has-value? [:macos :linux] (os/which))
+      (not= "0" (os/getenv "BENDER_NATIVE_EXECUTORS"))
+      false)
+    false))
+
+(defn run-capture [cmd &opt extra-env]
+  (def env (merge (os/environ) (or extra-env @{})))
+  (put env :out :pipe)
+  (put env :err :pipe)
+  (def proc (os/spawn cmd :e env))
+  (def out (ev/read (proc :out) :all))
+  (def err (ev/read (proc :err) :all))
+  (def rc (os/proc-wait proc))
+  [rc (string (or out "")) (string (or err ""))])
+
+(when native-supported?
+  (def dir (fresh-root "bender-call-abi"))
+  (array/push scratch-roots dir)
+  (def src (string dir "/app.ben"))
+  (def exe (string dir "/app"))
+  (spit src ```
+    (def MAX-ITER 50)
+    (defn m-iter
+      {:hint {:params [:double :double] :returns :long}}
+      [cr ci]
+      (var zr 0.0) (var zi 0.0) (var i 0)
+      (while (< i MAX-ITER)
+        (def zr2 (* zr zr)) (def zi2 (* zi zi))
+        (set zi (+ (* 2.0 (* zr zi)) ci))
+        (set zr (+ (- zr2 zi2) cr))
+        (if (> (+ (* zr zr) (* zi zi)) 4.0) (break))
+        (++ i))
+      i)
+    (defn m-driver [n buf]
+      (for y 0 n
+        (var b 0) (var bits 0)
+        (for x 0 n
+          (set b (blshift b 1))
+          (when (= (m-iter (- (/ (* 2.0 x) n) 1.5) (- (/ (* 2.0 y) n) 1.0)) MAX-ITER)
+            (set b (bor b 1)))
+          (++ bits)
+          (when (= bits 8)
+            (buffer/push-byte buf b)
+            (set b 0)
+            (set bits 0)))
+        (when (> bits 0)
+          (buffer/push-byte buf (blshift b (- 8 bits)))))
+      (length buf))
+
+    (defn A
+      {:hint {:params [:double :double] :returns :double}}
+      [i j]
+      (def t (+ i j))
+      (/ 1.0 (+ (/ (* t (+ t 1)) 2) i 1)))
+    (defn Au
+      {:hint {:params [:long :array :array] :returns :array}}
+      [n v w]
+      (for i 0 n
+        (var s 0.0)
+        (for j 0 n (+= s (* (A i j) (v j))))
+        (put w i s))
+      w)
+
+    (def nb-dt 0.01)
+    (def nb-xs @[1.0 2.0 3.0 4.0 5.0])
+    (def nb-ys @[0.5 1.5 2.5 3.5 4.5])
+    (def nb-zs @[-1.0 0.0 1.0 2.0 3.0])
+    (def nb-vxs @[0.1 0.2 0.3 0.4 0.5])
+    (def nb-vys @[-0.1 -0.2 -0.3 -0.4 -0.5])
+    (def nb-vzs @[0.0 0.1 -0.1 0.2 -0.2])
+    (def nb-ms @[1.0 0.01 0.02 0.03 0.04])
+    (defn adv
+      {:hint {:params [:double :array :array :array :array :array :array :array]
+              :returns :array}}
+      [dt xs ys zs vxs vys vzs ms]
+      (for i 0 5
+        (for j (+ i 1) 5
+          (def dx (- (xs i) (xs j)))
+          (def dy (- (ys i) (ys j)))
+          (def dz (- (zs i) (zs j)))
+          (def d2 (+ (* dx dx) (* dy dy) (* dz dz)))
+          (def mag (/ dt (* d2 (math/sqrt d2))))
+          (put vxs i (- (vxs i) (* dx (ms j) mag)))
+          (put vys i (- (vys i) (* dy (ms j) mag)))
+          (put vzs i (- (vzs i) (* dz (ms j) mag)))
+          (put vxs j (+ (vxs j) (* dx (ms i) mag)))
+          (put vys j (+ (vys j) (* dy (ms i) mag)))
+          (put vzs j (+ (vzs j) (* dz (ms i) mag)))))
+      (for i 0 5
+        (put xs i (+ (xs i) (* dt (vxs i))))
+        (put ys i (+ (ys i) (* dt (vys i))))
+        (put zs i (+ (zs i) (* dt (vzs i)))))
+      xs)
+    (defn nb-steps [n]
+      (for _ 0 n (adv nb-dt nb-xs nb-ys nb-zs nb-vxs nb-vys nb-vzs nb-ms)))
+
+    (defn bottom-up-tree [depth]
+      (if (= depth 0)
+        (array/new-filled 2 nil)
+        (let [node (array/new-filled 2 nil)]
+          (put node 0 (bottom-up-tree (- depth 1)))
+          (put node 1 (bottom-up-tree (- depth 1)))
+          node)))
+    (defn item-check [tree]
+      (if (tree 0) (+ 1 (item-check (tree 0)) (item-check (tree 1))) 1))
+
+    (defn count-flips [q perm]
+      (def n (length q))
+      (for i 0 n (put q i (perm i)))
+      (var flips 0) (var k (q 0))
+      (while (not= k 0)
+        (var i 0) (var j k)
+        (while (< i j) (def t (q i)) (put q i (q j)) (put q j t) (++ i) (-- j))
+        (++ flips) (set k (q 0)))
+      flips)
+    (defn fannkuch-core [perm1 cnt q n out]
+      (for i 0 n (put perm1 i i))
+      (var maxflips 0) (var sign 1) (var checksum 0.0) (var r n) (var running true)
+      (while running
+        (while (not= r 1) (put cnt (- r 1) r) (-- r))
+        (def flips (count-flips q perm1))
+        (when (> flips maxflips) (set maxflips flips))
+        (+= checksum (* sign flips))
+        (var gen false)
+        (while (and (not gen) running)
+          (if (= r n)
+            (do (put out 0 maxflips) (set gen true) (set running false))
+            (do (def p0 (perm1 0)) (var i 0)
+              (while (< i r) (put perm1 i (perm1 (+ i 1))) (++ i))
+              (put perm1 r p0) (put cnt r (- (cnt r) 1))
+              (if (> (cnt r) 0) (set gen true) (++ r)))))
+        (set sign (- sign)))
+      checksum)
+
+    (defn main [&]
+      # mandel normal + buffer growth
+      (def b1 (buffer/new 0))
+      (def b2 (buffer/new 2))
+      (print "m1=" (m-driver 12 b1) ":" (string/format "%q" (string b1)))
+      (print "m2=" (m-driver 16 b2) ":" (string/format "%q" (string b2)))
+      # spectral normal + aliased + short
+      (def sv @[1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0 9.0 10.0])
+      (def sw (array/new-filled 10 0.0))
+      (print "au=" (string/format "%.12g" ((Au 10 sv sw) 2)))
+      (print "au-alias=" (string/format "%.12g" ((Au 4 sv sv) 2)))
+      # nbody normal + aliased + short fallback
+      (nb-steps 20)
+      (print "nb=" (string/format "%.12g" (nb-xs 0)) "," (string/format "%.12g" (nb-xs 4)))
+      (adv 0.01 nb-vxs nb-ys nb-zs nb-vxs nb-vys nb-vzs nb-ms)
+      (print "nb-alias=" (string/format "%.12g" (nb-vxs 0)))
+      (def [nbok _] (protect (adv 0.01 @[1.0] @[1.0] @[1.0] @[1.0] @[1.0] @[1.0] @[1.0])))
+      (print "nb-short=" nbok)
+      # trees normal + empty + non-array fallback + small maxstack
+      (print "t0=" (item-check (bottom-up-tree 0)))
+      (print "t4=" (item-check (bottom-up-tree 4)))
+      (def [t-empty-ok _] (protect (item-check @[])))
+      (print "t-empty=" t-empty-ok)
+      (print "t-false=" (item-check @[false nil]))
+      (def f-neg (fiber/new (fn [] (bottom-up-tree -1)) :e))
+      (fiber/setmaxstack f-neg 48)
+      (def [ok1 err1] (protect (resume f-neg)))
+      (print "t-neg=" ok1 ":" (fiber/status f-neg) ":" (string? err1))
+      (def f-lim (fiber/new (fn [] (bottom-up-tree 8)) :e))
+      (fiber/setmaxstack f-lim 32)
+      (def [ok2 err2] (protect (resume f-lim)))
+      (print "t-stk=" ok2 ":" (fiber/status f-lim) ":" (string? err2))
+      # fannkuch normal n=1, n=5 (preserving count[0]=42!), aliased, bad n
+      (def o1 @[0])
+      (print "fk1=" (fannkuch-core @[9] @[42] @[9] 1 o1) "," (o1 0))
+      (def p5 @[0 0 0 0 0]) (def c5 @[42 0 0 0 0]) (def q5 @[0 0 0 0 0]) (def o5 @[0])
+      (def chk5 (fannkuch-core p5 c5 q5 5 o5))
+      (print "fk5=" chk5 "," (o5 0) "," (c5 0) "," (string/format "%q" p5) "," (string/format "%q" q5))
+      (def ap4 @[0 0 0 0]) (def bc4 @[0 0 0 0]) (def ao4 @[0])
+      (print "fk-alias1=" (fannkuch-core ap4 bc4 ap4 4 ao4) "," (ao4 0) "," (string/format "%q" ap4))
+      (def ap4b @[0 0 0 0]) (def bc4b @[0 0 0 0]) (def aq4b @[0 0 0 0])
+      (print "fk-alias2=" (fannkuch-core ap4b bc4b aq4b 4 bc4b) "," (bc4b 0))
+      (def [ok3 _] (protect (fannkuch-core @[0 1] @[0 1] @[0 1] 1.5 @[0])))
+      (print "fk-frac=" ok3))
+    (main)
+  ```)
+  (def [brc bout berr] (run-capture [bender-exe "build" src "--production" "--no-incremental" "-o" exe]))
+  (assert (= brc 0) (string "bender build --production failed: " bout berr))
+  (def native-c (slurp (string exe "-native/native.c")))
+  (assert (string/find "nxpr_tree_" native-c) "expected nxpr_tree_ in native.c")
+  (assert (string/find "nxpr_fold_" native-c) "expected nxpr_fold_ in native.c")
+  (assert (string/find "nxir_exec_" native-c) "expected nxir_exec_ in native.c")
+  (assert (string/find "nxls_pkern_" native-c) "expected nxls_pkern_ in native.c")
+  (assert (string/find "nxls_pfn_" native-c) "expected nxls_pfn_ in native.c")
+  (assert (string/find "nxls_parr_" native-c) "expected nxls_parr_ in native.c")
+  (def [nrc nout nerr] (run-capture [exe] @{"BENDER_NATIVE_FORCE_DEOPT" "0"}))
+  (def [drc dout derr] (run-capture [exe] @{"BENDER_NATIVE_FORCE_DEOPT" "1"}))
+  (def [vrc vout verr] (run-capture [bender-exe "--no-jit" src]))
+  (assert (= nrc 0) (string "native run failed: " nerr))
+  (assert (= drc 0) (string "deopt run failed: " derr))
+  (assert (= vrc 0) (string "vm run failed: " verr))
+  (assert (= nout dout) (string "native != deopt:\n" nout "\n---\n" dout))
+  (assert (= nout vout) (string "native != vm:\n" nout "\n---\n" vout)))
+
+(end-suite)

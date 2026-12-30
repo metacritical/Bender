@@ -424,6 +424,7 @@
 (defn- solve [cx d rows h l inner]
   (def guards (receivers cx rows h l))
   (def live (live-in rows))
+  (put cx :live live)
   (var result nil)
   (var rounds 0)
   (while (nil? result)

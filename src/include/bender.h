@@ -1662,6 +1662,8 @@ BENDER_API int bender_native_buffer_push_byte_ready(Bender callee, int32_t argc,
         const Bender *argv, uint8_t *byte);
 BENDER_API Bender bender_native_buffer_push_byte_commit(int32_t argc,
         const Bender *argv, uint8_t byte);
+/* AI-authored: predicate matching core buffer/push-byte CFunction for loop strips. */
+BENDER_API int bender_native_is_push_byte_cfun(BenderCFunction f);
 BENDER_API void bender_native_register_predicates(BenderTable *env);
 BENDER_API int bender_native_core_predicate(Bender callee, int32_t argc,
         const Bender *argv, Bender *out);

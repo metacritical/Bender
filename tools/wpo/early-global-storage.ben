@@ -13,6 +13,7 @@
 (def- indexed-file (string (module/expand-path "early-indexed-origins.ben" ":cur:/:all:")))
 (def- local-numbers-file (string (module/expand-path "early-local-numbers.ben" ":cur:/:all:")))
 (def- loop-numbers-file (string (module/expand-path "early-loop-numbers.ben" ":cur:/:all:")))
+(def- guarded-calls-file (string (module/expand-path "early-guarded-calls.ben" ":cur:/:all:")))
 
 # A sandbox that denies environment access gets the original storage cut.
 # Use explicit fibers here: image generation shares the import-time gensym
@@ -22,10 +23,11 @@
                             :i32 (= "1" (os/getenv "BENDER_WPO_GLOBAL_I32"))
                             :local-numbers (= "1" (os/getenv "BENDER_WPO_LOCAL_NUMBERS"))
                             :loop-numbers (= "1" (os/getenv "BENDER_WPO_LOOP_NUMBERS"))
+                            :guarded-calls (= "1" (os/getenv "BENDER_WPO_GUARDED_CALLS"))
                             :indexed (= "1" (os/getenv "BENDER_WPO_INDEXED_ORIGINS"))}) :ie))
   (def result (resume f))
   (if (= :dead (fiber/status f)) result
-    {:predicates false :i32 false :local-numbers false :loop-numbers false :indexed false}))
+    {:predicates false :i32 false :local-numbers false :loop-numbers false :guarded-calls false :indexed false}))
 
 (defn- optional [pass]
   (def f (fiber/new pass :ie))
@@ -227,7 +229,12 @@
                           paths functions plan boundaries (get variant 0) (fuel options)))))
       (def boolean-plan (if (flags :predicates)
                           (assoc plan :predicates (refine predicates-file)) plan))
-      (if (flags :i32) (assoc boolean-plan :i32 (refine integer-file)) boolean-plan))
+      (def i32-plan (if (flags :i32) (assoc boolean-plan :i32 (refine integer-file)) boolean-plan))
+      (if (flags :guarded-calls)
+        (assoc i32-plan :guarded-calls
+               (optional (fn [] ((module/value (require guarded-calls-file) 'analyze)
+                                 batch solution i32-plan (boundaries :entries) (fuel options)))))
+        i32-plan))
     ([why] {:ok false :reason (if (keyword? why) why :global-storage-input)})))
 
 (defn analyze
@@ -346,6 +353,7 @@
                     (need (= (flags :predicates) (has-key? plan :predicates)) :global-switch)
                     (need (= (flags :i32) (has-key? plan :i32)) :global-switch)
                     (need (= (flags :local-numbers) (has-key? plan :local-numbers)) :global-switch)
+                    (need (= (flags :guarded-calls) (has-key? plan :guarded-calls)) :global-switch)
                     (need (= (and (flags :local-numbers) (flags :loop-numbers))
                              (has-key? plan :loop-numbers)) :global-switch))
                   (= (plan :basis) (prepared :basis))))))

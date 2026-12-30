@@ -1,0 +1,482 @@
+# AI-authored: C emission helpers for native-loop-strip-private.ben
+# (BENDER_WPO_CALL_ABI=1). Lazy-loaded only when BENDER_WPO_CALL_ABI=1.
+# Written without gensym-producing macros.
+
+(import ./native-loop-strip-int :as lsi)
+(import ./native-loop-strip-range :as lr)
+
+(defn- each-k [t f]
+  (def ks (sort (keys t)))
+  (var i 0)
+  (while (< i (length ks)) (f (ks i)) (++ i)))
+
+(defn- lit [x] (string x ".0"))
+(def- bin-syms {'add "+" 'sub "-" 'mul "*" 'div "/" 'addd "+" 'subd "-" 'muld "*" 'divd "/"})
+(def- imm-arith {'addim "+" 'subim "-" 'mulim "*"})
+(def- cmp-fns {'lt "isless" 'lte "islessequal" 'gt "isgreater" 'gte "isgreaterequal" 'eq "==" 'neq "!="})
+(def- cmp-imms {'ltim "isless" 'lteim "islessequal" 'gtim "isgreater" 'gteim "isgreaterequal" 'eqim "==" 'neqim "!="})
+
+(defn- pow2-inv [v]
+  (cond (= v 2) "0.5" (= v 4) "0.25" (= v 8) "0.125" (= v 16) "0.0625" nil))
+
+(defn- emit-op-expr [op uses args d0 rd local lits]
+  (cond
+    (bin-syms op)
+    (if (= op 'div)
+      (do
+        (def inv (pow2-inv (lits (uses 1))))
+        (if inv
+          (string (local d0 :num) " = " (rd (uses 0)) " * " inv ";")
+          (string "{ double nxls_q_ = " (rd (uses 1)) "; __asm__ volatile(\"\" : \"+w\"(nxls_q_)); " (local d0 :num) " = " (rd (uses 0)) " / nxls_q_; }")))
+      (string (local d0 :num) " = " (rd (uses 0)) " " (bin-syms op) " " (rd (uses 1)) ";"))
+    (imm-arith op)
+    (if (nil? (lits (uses 0)))
+      (string (local d0 :num) " = " (rd (uses 0)) " " (imm-arith op) " " (lit (args 2)) ";")
+      (string (local d0 :num) " = " (rd (uses 0)) " " (imm-arith op) " NXLS_OPAQUE(" (lit (args 2)) ");"))
+    (if (= op 'divim) true (= op 'divrim))
+    (if (if (= op 'divim) (pow2-inv (args 2)) nil)
+      (string (local d0 :num) " = " (rd (uses 0)) " * " (pow2-inv (args 2)) ";")
+      (string "{ double nxls_q_ = " (if (= op 'divim) (string "NXLS_OPAQUE(" (lit (args 2)) ")") (rd (uses 0)))
+              "; __asm__ volatile(\"\" : \"+w\"(nxls_q_)); "
+              (local d0 :num) " = " (if (= op 'divim) (rd (uses 0)) (string "NXLS_OPAQUE(" (lit (args 2)) ")")) " / nxls_q_; }"))
+    (cmp-fns op)
+    (if (if (= op 'eq) true (= op 'neq))
+      (string (local d0 :bool) " = (" (rd (uses 0)) " " (cmp-fns op) " " (rd (uses 1)) ");")
+      (string (local d0 :bool) " = __builtin_" (cmp-fns op) "(" (rd (uses 0)) ", " (rd (uses 1)) ");"))
+    (cmp-imms op)
+    (if (if (= op 'eqim) true (= op 'neqim))
+      (string (local d0 :bool) " = (" (rd (uses 0)) " " (cmp-imms op) " NXLS_OPAQUE(" (lit (args 2)) "));")
+      (string (local d0 :bool) " = __builtin_" (cmp-imms op) "(" (rd (uses 0)) ", NXLS_OPAQUE(" (lit (args 2)) "));"))
+    nil))
+
+(defn- analyze-pc-ints [an mode arr-ptypes]
+  (if (if (not= mode :fn-array-loop) true (not arr-ptypes))
+    {:in @[] :out @{} :any @{}}
+    (do
+      (def rows (an :rows))
+      (def n (length rows))
+      (def preds @[])
+      (var i 0)
+      (while (< i n) (array/push preds @[]) (++ i))
+      (def backedges @[])
+      (def in-loop @{})
+      (set i 0)
+      (while (< i n)
+        (def r (rows i)) (def op (r :op)) (def a (r :args))
+        (cond
+          (= op 'jmp)
+          (do (def t (+ i (a 0)))
+              (if (if (>= t 0) (< t n) false) (array/push (preds t) i))
+              (if (<= t i)
+                (do (array/push backedges [t i])
+                    (var k t) (while (<= k i) (put in-loop k true) (++ k)))))
+          (if (= op 'jmpif) true (= op 'jmpno))
+          (do (if (< (+ i 1) n) (array/push (preds (+ i 1)) i))
+              (def t (+ i (a 1)))
+              (if (if (>= t 0) (< t n) false) (array/push (preds t) i))
+              (if (<= t i)
+                (do (array/push backedges [t i])
+                    (var k t) (while (<= k i) (put in-loop k true) (++ k)))))
+          (= op 'ret) nil
+          (if (< (+ i 1) n) (array/push (preds (+ i 1)) i)))
+        (++ i))
+      (def in-v @[])
+      (def out-v @[])
+      (set i 0)
+      (while (< i n) (array/push in-v nil) (array/push out-v nil) (++ i))
+      (def blocked @{})
+      # Verify every loop-updated register compares against a small invariant bound.
+      (var bi 0)
+      (while (< bi (length backedges))
+        (def [lo hi] (backedges bi))
+        (def loop-w @{}) (def loop-bounds @{})
+        (var k lo)
+        (while (<= k hi)
+          (def rk (rows k)) (def opk (rk :op)) (def ds (rk :defs))
+          (if (not (empty? ds))
+            (if (= opk 'ldi) nil
+              (if (if (if (= opk 'movn) true (= opk 'movf)) (not= (ds 0) ((rk :uses) 0)) false) nil
+                (put loop-w (ds 0) true))))
+          (++ k))
+        (set k lo)
+        (while (<= k hi)
+          (def r (rows k)) (def op (r :op)) (def a (r :args))
+          (if (if (= op 'lt) true (= op 'lte))
+            (do (def lim (a 2))
+                (if (> k 0)
+                  (do (def pr (rows (- k 1)))
+                      (if (if (= (pr :op) 'ldi) (= ((pr :args) 0) lim) false)
+                        (if (if (>= ((pr :args) 1) -4096) (<= ((pr :args) 1) 4096) false)
+                          (put loop-bounds (a 1) true)))))))
+          (++ k))
+        (each-k loop-w
+          (fn [s]
+            (if (not (loop-bounds s))
+              (do (var p lo)
+                  (while (<= p hi)
+                    (def ds ((rows p) :defs))
+                    (if (if (not (empty? ds)) (= (ds 0) s) false) (put blocked p true))
+                    (++ p))))))
+        (++ bi))
+      (var changed true)
+      (while changed
+        (set changed false)
+        (set i 0)
+        (while (< i n)
+          (def ins @{})
+          (if (= i 0)
+            nil
+            (do
+              (def ps (preds i))
+              (var first-set false)
+              (var pi 0)
+              (while (< pi (length ps))
+                (def po (out-v (ps pi)))
+                (if po
+                  (if (not first-set)
+                    (do (each-k po (fn [k] (put ins k true))) (set first-set true))
+                    (each-k ins (fn [k] (if (not (po k)) (put ins k nil))))))
+                (++ pi))))
+          (def prev-in (in-v i))
+          (def in-same?
+            (if (nil? prev-in) false
+              (do (var eq? (= (length prev-in) (length ins)))
+                  (if eq? (each-k ins (fn [k] (if (not (prev-in k)) (set eq? false)))))
+                  eq?)))
+          (if (not in-same?) (do (put in-v i ins) (set changed true)))
+          (def out @{})
+          (each-k ins (fn [k] (put out k true)))
+          (def r (rows i)) (def op (r :op)) (def args (r :args)) (def uses (r :uses))
+          (def d0 (if (empty? (r :defs)) nil ((r :defs) 0)))
+          (if d0
+            (do
+              (def ok-def
+                (if (blocked i) false
+                  (cond
+                    (= op 'ldi) (if (>= (args 1) -4096) (<= (args 1) 4096) false)
+                    (if (= op 'movn) true (= op 'movf)) (if (ins (uses 0)) true false)
+                    (if (= op 'addim) true (= op 'subim))
+                    (if (ins (uses 0)) (if (>= (args 2) -16) (<= (args 2) 16) false) false)
+                    (= op 'mulim)
+                    (if (not (in-loop i)) (if (ins (uses 0)) (if (>= (args 2) -16) (<= (args 2) 16) false) false) false)
+                    (if (= op 'add) true (= op 'sub)) (if (ins (uses 0)) (if (ins (uses 1)) true false) false)
+                    (= op 'mul) (if (not (in-loop i)) (if (ins (uses 0)) (if (ins (uses 1)) true false) false) false)
+                    false)))
+              (put out d0 (if ok-def true nil))))
+          (def prev-out (out-v i))
+          (def out-same?
+            (if (nil? prev-out) false
+              (do (var eq? (= (length prev-out) (length out)))
+                  (if eq? (each-k out (fn [k] (if (not (prev-out k)) (set eq? false)))))
+                  eq?)))
+          (if (not out-same?) (do (put out-v i out) (set changed true)))
+          (++ i)))
+      (def any @{})
+      (set i 0)
+      (while (< i n)
+        (def ov (out-v i))
+        (if ov (each-k ov (fn [k] (put any k true))))
+        (++ i))
+      {:in in-v :out out-v :any any})))
+
+(defn- emit-common-body [out an mode arr-ptypes exact]
+  # mode: :kernel-inline, :fn-loop, :fn-array-loop
+  (def rows (an :rows))
+  (def is-arr (= mode :fn-array-loop))
+  (def pc-ints (analyze-pc-ints an mode arr-ptypes))
+  (def in-v (pc-ints :in))
+  (def out-v (pc-ints :out))
+  (def any-int (pc-ints :any))
+  (def local (fn [sl t] (string (if (= t :num) "vd" "vb") sl "_")))
+  (def ilocal (fn [sl] (string "vi" sl "_")))
+  (var sl 0)
+  (while (< sl ((an :d) :slotcount))
+    (if (any-int sl)
+      (out "  int32_t " (ilocal sl) " = 0; (void)" (ilocal sl) ";"))
+    (out "  double " (local sl :num) " = 0.0; int " (local sl :bool) " = 0; (void)" (local sl :num) "; (void)" (local sl :bool) ";")
+    (++ sl))
+  (def arr-reg @{})
+  (var i 0)
+  (while (< i (an :arity))
+    (if (if is-arr (not= (arr-ptypes i) :num) false) (put arr-reg i (string "pa" i "_")) (out "  " (local i :num) " = p" (string i) "_;"))
+    (++ i))
+  (def targets @{})
+  (var pc 0)
+  (while (< pc (length rows))
+    (def row (rows pc)) (def op (row :op))
+    (if (= op 'jmp) (put targets (+ pc ((row :args) 0)) true))
+    (if (if (= op 'jmpif) true (= op 'jmpno)) (put targets (+ pc ((row :args) 1)) true))
+    (++ pc))
+  (def const-tag @{}) (def consts (if ((an :d) :constants) ((an :d) :constants) [])) (def lits @{})
+  (set pc 0)
+  (while (< pc (length rows))
+    (if (targets pc) (out "L" (string pc) ":;"))
+    (def row (rows pc)) (def op (row :op)) (def args (row :args)) (def uses (row :uses))
+    (def d0 (if (empty? (row :defs)) nil ((row :defs) 0)))
+    (def im (if (get in-v pc) (get in-v pc) @{}))
+    (def om (if (get out-v pc) (get out-v pc) @{}))
+    (def int-dst? (if d0 (if (om d0) true false) false))
+    (def rd (fn [s] (if (im s) (string "(double)" (ilocal s)) (local s :num))))
+    (def expr (if (if d0 (not int-dst?) false) (emit-op-expr op uses args d0 rd local lits) nil))
+    (cond
+      int-dst?
+      (do
+        (put lits d0 nil)
+        (cond
+          (= op 'ldi) (do (put lits d0 (args 1)) (out "  " (ilocal d0) " = " (string (args 1)) ";"))
+          (if (= op 'movn) true (= op 'movf)) (out "  " (ilocal d0) " = " (ilocal (uses 0)) ";")
+          (= op 'addim) (out "  " (ilocal d0) " = " (ilocal (uses 0)) " + " (string (args 2)) ";")
+          (= op 'subim) (out "  " (ilocal d0) " = " (ilocal (uses 0)) " - " (string (args 2)) ";")
+          (= op 'mulim) (out "  " (ilocal d0) " = " (ilocal (uses 0)) " * " (string (args 2)) ";")
+          (= op 'add) (out "  " (ilocal d0) " = " (ilocal (uses 0)) " + " (ilocal (uses 1)) ";")
+          (= op 'sub) (out "  " (ilocal d0) " = " (ilocal (uses 0)) " - " (ilocal (uses 1)) ";")
+          (= op 'mul) (out "  " (ilocal d0) " = " (ilocal (uses 0)) " * " (ilocal (uses 1)) ";")
+          (error (keyword "priv-int-" op))))
+      (if (if d0 (cmp-fns op) false) (if (im (uses 0)) (if (im (uses 1)) true false) false))
+      (do (put lits d0 nil)
+          (def cop (if (= op 'lt) "<" (if (= op 'lte) "<=" (if (= op 'gt) ">" (if (= op 'gte) ">=" (cmp-fns op))))))
+          (out "  " (local d0 :bool) " = (" (ilocal (uses 0)) " " cop " " (ilocal (uses 1)) ");"))
+      (if (if d0 (cmp-imms op) false) (if (im (uses 0)) true false))
+      (do (put lits d0 nil)
+          (def cop (if (= op 'ltim) "<" (if (= op 'lteim) "<=" (if (= op 'gtim) ">" (if (= op 'gteim) ">=" (cmp-imms op))))))
+          (out "  " (local d0 :bool) " = (" (ilocal (uses 0)) " " cop " " (string (args 2)) ");"))
+      expr
+      (do (if d0 (put lits d0 nil)) (out "  " expr))
+      (= op 'ldi) (do (put lits d0 (args 1)) (out "  " (local d0 :num) " = NXLS_OPAQUE(" (lit (args 1)) ");"))
+      (= op 'ldc) (if (number? (consts (args 1)))
+                    (do (put lits d0 (consts (args 1)))
+                        (out "  " (local d0 :num) " = NXLS_OPAQUE(" (string/format "%.17g" (consts (args 1))) ");"))
+                    (do (put lits d0 nil) (put const-tag (args 0) (args 1))))
+      (= op 'ldu) (do (put lits d0 nil) (out "  " (local d0 :num) " = bound_v_;"))
+      (= op 'ldt) (out "  " (local d0 :bool) " = 1;")
+      (= op 'ldf) (out "  " (local d0 :bool) " = 0;")
+      (if (= op 'movn) true (= op 'movf))
+      (if (arr-reg (uses 0)) (put arr-reg d0 (arr-reg (uses 0)))
+        (do (put lits d0 (lits (uses 0)))
+            (out "  " (local d0 :num) " = " (rd (uses 0)) ";")
+            (out "  " (local d0 :bool) " = " (local (uses 0) :bool) ";")))
+      (= op 'call1)
+      (do (put lits d0 nil)
+          (def ktag (const-tag (args 1)))
+          (if ktag
+            (do (out "  " (local d0 :num) " = " ((exact ktag) 2) "(" (rd (args 2)) ");") (out "  polls_++;"))
+            (do (def ix (if (im (args 2)) (ilocal (args 2)) (string "(int32_t)" (local (args 2) :num))))
+                (out "  " (local d0 :num) " = " (arr-reg (args 1)) "[" ix "];")
+                (out "  polls_++;"))))
+      (= op 'put)
+      (do (def ix (if (im (args 1)) (ilocal (args 1)) (string "(int32_t)" (local (args 1) :num))))
+          (out "  " (arr-reg (args 0)) "[" ix "] = " (rd (args 2)) ";"))
+      (= op 'jmp)
+      (do (def t (+ pc (args 0)))
+          (if (if (not= mode :kernel-inline) (<= t pc) false) (out "  polls_++;"))
+          (out "  goto L" (string t) ";"))
+      (if (= op 'jmpif) true (= op 'jmpno))
+      (do (def t (+ pc (args 1)))
+          (if (if (not= mode :kernel-inline) (<= t pc) false)
+            (out "  if (" (if (= op 'jmpno) "!" "") (local (args 0) :bool) ") { polls_++; goto L" (string t) "; }")
+            (out "  if (" (if (= op 'jmpno) "!" "") (local (args 0) :bool) ") goto L" (string t) ";")))
+      (= op 'ret)
+      (out (if is-arr "  *lp_ = polls_; return;"
+             (if (= mode :kernel-inline) (string "  return " (rd (args 0)) ";")
+               (string "  *lp_ = polls_; return " (rd (args 0)) ";"))))
+      (error (keyword "priv-emit-" op)))
+    (++ pc))
+  (out (if is-arr "  *lp_ = polls_; }" (if (= mode :kernel-inline) "  return 0.0; }" "  *lp_ = polls_; return 0.0; }"))))
+
+(defn prelude-emit [out plans]
+  (def seen @{})
+  (each-k plans
+    (fn [h]
+      (def cx ((plans h) :calls-cx))
+      (if cx
+        (each-k (cx :sites)
+          (fn [pc]
+            (def s ((cx :sites) pc)) (def pk (s :priv-kind)) (def an (s :priv-an))
+            (cond
+              (= pk :kernel-inline)
+              (do (def nm (string "nxls_pkern_" (or (get-in s [:info :cid]) (s :hid))))
+                  (put s :priv-cname nm)
+                  (if (seen nm) nil
+                    (do (put seen nm true)
+                        (def sig @[]) (var i 0)
+                        (while (< i (an :arity)) (array/push sig (string "double p" i "_")) (++ i))
+                        (out "#ifndef " nm "_DEFINED\n#define " nm "_DEFINED")
+                        (out "static inline __attribute__((always_inline)) NXLS_STRICT_FP double " nm "(" (string/join sig ", ") ") {")
+                        (out "#pragma STDC FP_CONTRACT OFF")
+                        (emit-common-body out an :kernel-inline nil nil)
+                        (out "#endif"))))
+              (= pk :fn-loop)
+              (do (def nm (string "nxls_pfn_" (or (get-in s [:info :cid]) (s :hid)) "_" (string pc)))
+                  (put s :priv-cname nm)
+                  (if (seen nm) nil
+                    (do (put seen nm true)
+                        (def sig @[]) (var i 0)
+                        (while (< i (an :arity)) (array/push sig (string "double p" i "_")) (++ i))
+                        (array/push sig "double bound_v_") (array/push sig "int32_t *lp_")
+                        (out "#ifndef " nm "_DEFINED\n#define " nm "_DEFINED")
+                        (out "static inline __attribute__((always_inline)) NXLS_STRICT_FP double " nm "(" (string/join sig ", ") ") {")
+                        (out "#pragma STDC FP_CONTRACT OFF") (out "  int32_t polls_ = 1;")
+                        (emit-common-body out an :fn-loop nil nil)
+                        (out "#endif"))))
+              (= pk :fn-array-loop)
+              (do (def inf (s :info))
+                  (def nm (string "nxls_parr_" (or (inf :cid) (s :hid)) "_" (string pc)))
+                  (put s :priv-cname nm)
+                  (if (seen (inf :code)) nil
+                    (do (put seen (inf :code) true)
+                        (out "#ifndef " (inf :code) "_DECL\n#define " (inf :code) "_DECL\nstatic const BenderNativeCode " (inf :code) ";\n#endif")))
+                  (if (seen nm) nil
+                    (do (put seen nm true)
+                        (def np (an :num-params))
+                        (def sig @[]) (var i 0)
+                        (while (< i (an :arity))
+                          (array/push sig (if (np i) (string "double p" i "_") (string "double * __restrict pa" i "_")))
+                          (++ i))
+                        (array/push sig "int32_t *lp_")
+                        (out "#ifndef " nm "_DEFINED\n#define " nm "_DEFINED")
+                        (out "static inline __attribute__((always_inline)) NXLS_STRICT_FP void " nm "(" (string/join sig ", ") ") {")
+                        (out "#pragma STDC FP_CONTRACT OFF") (out "  int32_t polls_ = 1;")
+                        (emit-common-body out an :fn-array-loop (s :ptypes) (an :exact-consts))
+                        (out "#endif"))))
+              nil)))))))
+
+(defn emit-entry-decls [out p]
+  (def cx (if p (p :calls-cx) nil))
+  (def req (if cx (cx :priv-arrs) nil))
+  (if (if req (not (empty? req)) false)
+    (do
+      (out "int nxls_priv_dirty_ = 0; (void)nxls_priv_dirty_;")
+      (each-k req
+        (fn [hid]
+          (def n (string (req hid)))
+          (out "Bender nxls_pfh" hid "_ = bender_wrap_nil(); (void)nxls_pfh" hid "_;")
+          (out "BenderArray *nxls_pa" hid "_ = NULL; double nxls_ab" hid "_[" n "] = {0}; (void)nxls_pa" hid "_;"))))))
+
+(defn emit-flush-code [p]
+  (def cx (if p (p :calls-cx) nil))
+  (def wr (if cx (cx :priv-arr-written) nil))
+  (if (if wr (not (empty? wr)) false)
+    (do
+      (def req (cx :priv-arrs))
+      (def lines @["if (__builtin_expect(nxls_priv_dirty_, 0)) { nxls_priv_dirty_ = 0;"])
+      (each-k wr
+        (fn [hid]
+          (def n (req hid))
+          (array/push lines (string "  for (int32_t _fi = 0; _fi < " n "; ++_fi) (void)bender_native_array_put_inline(nxls_pfh" hid "_, bender_wrap_integer(_fi), bender_wrap_number(nxls_ab" hid "_[_fi]));"))))
+      (array/push lines "}")
+      (string/join lines " "))
+    nil))
+
+(defn flush-prefix [p]
+  (def s (emit-flush-code p))
+  (if s (string s " ") ""))
+
+(defn emit-handle-guard [out hu id hv hf info]
+  (cond
+    (= hu :push-byte)
+    (out "if (!bender_checktype(" (hv id) ", BENDER_CFUNCTION) || !bender_native_is_push_byte_cfun(bender_unwrap_cfunction(" (hv id) "))) NXLS_RETURN(-1);")
+    (= hu :fn-raw)
+    (do (out "if (!bender_checktype(" (hv id) ", BENDER_FUNCTION) || !bender_native_helper_nested_ok(" (hv id) ", &" (info :code) ", " (string ((info :d) :arity)) ")) NXLS_RETURN(-1);")
+        (out "BenderFunction *" (hf id) " = bender_unwrap_function(" (hv id) "); (void)" (hf id) ";"))
+    nil))
+
+(defn emit-entry-extras [out p hv hf]
+  (def cx (p :calls-cx))
+  (if cx
+    (do
+      (each-k (cx :sites)
+        (fn [pc]
+          (def s ((cx :sites) pc)) (def pk (s :priv-kind))
+          (if (= pk :fn-loop)
+            (do (def bh (hv (s :bound-hid)))
+                (out "if (!(bender_unwrap_number(" bh ") >= 0.0 && bender_unwrap_number(" bh ") <= 256.0)) NXLS_RETURN(-1);")))
+          (if (= pk :fn-array-loop)
+            (do (def fnv (hf (s :hid)))
+                (def ex ((s :priv-an) :exact-consts))
+                (each-k ex
+                  (fn [k]
+                    (def mid ((ex k) 1))
+                    (out "if (!bender_checktype(" fnv "->def->constants[" (string k) "], BENDER_CFUNCTION) || bender_native_exact_math_cfun(bender_unwrap_cfunction(" fnv "->def->constants[" (string k) "])) != " (string mid) ") NXLS_RETURN(-1);")))))))
+      (if (cx :priv-bufs)
+        (each-k (cx :priv-bufs)
+          (fn [bs]
+            (def bstr (string bs))
+            (out "if (!bender_checktype(s[" bstr "], BENDER_BUFFER)) NXLS_RETURN(-1);")
+            (out "BenderBuffer *nxls_buf" bstr "_ = bender_unwrap_buffer(s[" bstr "]); (void)nxls_buf" bstr "_;"))))
+      (if (cx :priv-arrs)
+        (do
+          (def req (cx :priv-arrs))
+          (each-k req
+            (fn [hid]
+              (def n (string (req hid)))
+              (out "nxls_pfh" hid "_ = " (hv hid) ";")
+              (out "if (!bender_checktype(" (hv hid) ", BENDER_ARRAY)) NXLS_RETURN(-1);")
+              (out "nxls_pa" hid "_ = bender_unwrap_array(" (hv hid) ");")
+              (out "if (nxls_pa" hid "_->count < " n ") NXLS_RETURN(-1);")
+              (out "for (int32_t nxls_ai_ = 0; nxls_ai_ < " n "; ++nxls_ai_) {")
+              (out "  Bender nxls_ael_ = nxls_pa" hid "_->data[nxls_ai_];")
+              (out "  if (!bender_checktype(nxls_ael_, BENDER_NUMBER)) NXLS_RETURN(-1);")
+              (out "  nxls_ab" hid "_[nxls_ai_] = bender_unwrap_number(nxls_ael_); }")))
+          (def hids (sort (keys req))) (def wr (if (cx :priv-arr-written) (cx :priv-arr-written) @{}))
+          (var i 0)
+          (while (< i (length hids))
+            (var j (+ i 1))
+            (while (< j (length hids))
+              (if (if (wr (hids i)) true (wr (hids j)))
+                (out "if (nxls_pa" (hids i) "_ == nxls_pa" (hids j) "_) NXLS_RETURN(-1);"))
+              (++ j))
+            (++ i)))))))
+
+(defn emit-site-call [out p s args dst xb pc hv]
+  (def pk (s :priv-kind))
+  (cond
+    (= pk :kernel-inline) (out dst " = " (s :priv-cname) "(" (string/join args ", ") ");")
+    (= pk :fn-loop)
+    (do (out "{ int32_t nxls_lp_ = 1;")
+        (out "  " dst " = " (s :priv-cname) "(" (string/join args ", ") ", bender_unwrap_number(" (hv (s :bound-hid)) "), &nxls_lp_);")
+        (out "  nxls_sp_ = nxls_lp_; }"))
+    (= pk :fn-array-loop)
+    (do (def rargs (s :args)) (def cargs @[]) (var i 0)
+        (while (< i (length rargs))
+          (def ra (rargs i))
+          (if (indexed? ra)
+            (array/push cargs (if (= ((s :ptypes) i) :num) (string "bender_unwrap_number(" (hv (ra 1)) ")") (string "nxls_ab" (ra 1) "_")))
+            (array/push cargs (args i)))
+          (++ i))
+        (out "nxls_priv_dirty_ = 1;")
+        (out (s :priv-cname) "(" (string/join cargs ", ") ", &nxls_sp_);"))
+    (= pk :push-byte)
+    (do (def bs (string ((s :args) 0)))
+        (def vs ((s :args) 1))
+        (def facts (if (p :int-facts) ((p :int-facts) pc) nil))
+        (def fact (if facts (facts vs) nil))
+        (def i32? (lr/i32? fact))
+        (out "{ int64_t nxls_pbi_;")
+        (if i32?
+          (out "  nxls_pbi_ = " (lsi/shadow (args 1)) ";")
+          (out "  if (!nxls_i32ok_(" (args 1) ", &nxls_pbi_)) goto " xb ";"))
+        (out "  if (__builtin_expect(nxls_buf" bs "_->count >= nxls_buf" bs "_->capacity, 0)) goto " xb ";")
+        (out "  nxls_buf" bs "_->data[nxls_buf" bs "_->count++] = (uint8_t)((int32_t)nxls_pbi_ & 0xFF); }"))
+    false))
+
+(defn entry-ro [out p]
+  (def rb (p :ro-bounds))
+  (if (if rb (not (p :checked)) false)
+    (do
+      (def wr (rb :written))
+      (each-k (rb :ro)
+        (fn [r]
+          (def liml (string "nxls_d" (string ((rb :ro) r)) "_l"))
+          (out "if (" liml " > 0) {")
+          (out "  if (nxls_n" (string r) "_ < " liml " || " liml " > 65536) " (p :checked-call))
+          (var wi 0)
+          (while (< wi (length wr))
+            (out "  if ((const void *)nxls_e" (string r) "_ == (const void *)nxls_e" (string (wr wi)) "_) " (p :checked-call))
+            (++ wi))
+          (out "  for (int32_t nxls_rj_ = 0; nxls_rj_ < (int32_t)" liml "; ++nxls_rj_)")
+          (out "    if ((bender_u64(nxls_e" (string r) "_[nxls_rj_]) << 1) > UINT64_C(0xffe0000000000000)) " (p :checked-call))
+          (out "}")))
+      (each-k (rb :wo)
+        (fn [w]
+          (def liml (string "nxls_d" (string ((rb :wo) w)) "_l"))
+          (out "if (" liml " > 0 && nxls_n" (string w) "_ < " liml ") " (p :checked-call)))))))

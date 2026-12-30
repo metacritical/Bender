@@ -1,0 +1,427 @@
+# AI-authored guarded private call proof and effect separation over semantic SSA.
+# Enabled only when BENDER_WPO_GUARDED_CALLS=1 so baseline storage cuts stay exact.
+(import ./early-verify :as verifier)
+(import ./early-facts :as semantic)
+(import ./early-indexed-origins :as indexed)
+(import ./array-math :as array-math)
+
+(def- forwards {:bind true :move true :read true})
+(def- control {:branch true :jump true :return true})
+(def- count-items semantic/collection-count)
+(def- max-rounds 32)
+
+(defn- need [ok reason] (unless ok (error reason)))
+
+(defn- plain-field [row k]
+  (if (table? row) (table/rawget row k) (struct/rawget row k)))
+
+(defn- build-core-cfuns []
+  (def f (fiber/new
+           (fn []
+             (def core (table/getproto (make-env)))
+             (def out @{})
+             (when (= core root-env)
+               (each sym ['array/new-filled 'buffer/push-byte]
+                 (def v (table/rawget (table/rawget core sym) :value))
+                 (when (and (cfunction? v)
+                            (= v (table/rawget load-image-dict sym))
+                            (= sym (table/rawget make-image-dict v)))
+                   (put out v sym))))
+             (table/to-struct out))
+           :e))
+  (def res (resume f))
+  (if (and (= :dead (fiber/status f)) (struct? res)) res {}))
+
+(def- core-cfuns (build-core-cfuns))
+
+(defn- self-origin? [rows id]
+  (var cur id)
+  (var fuel 64)
+  (var hit false)
+  (while (if (> fuel 0) (not hit))
+    (-- fuel)
+    (def row (rows cur))
+    (def op (plain-field row :op))
+    (cond
+      (= :self op) (set hit true)
+      (forwards op) (set cur ((plain-field row :args) 0))
+      (set fuel 0)))
+  hit)
+
+(defn- self-calls-only? [path rows uses targets spend]
+  (var ok true)
+  (eachp [id row] rows
+    (when (= :self (plain-field row :op))
+      (def work @[id])
+      (def seen @{})
+      (while (if ok (not (empty? work)))
+        (def cur (array/pop work))
+        (unless (seen cur)
+          (put seen cur true)
+          (def refs (get uses cur []))
+          (spend (+ 1 (count-items refs)))
+          (each {:value user :index index} refs
+            (def urow (rows user))
+            (def uop (plain-field urow :op))
+            (cond
+              (or (forwards uop) (= :phi uop)) (array/push work user)
+              (and (= :call uop) (zero? index)
+                   (or (= path (targets [path user]))
+                       (nil? (targets [path user])))) nil
+              (set ok false)))))))
+  ok)
+
+(defn- constructor-map [batch spend]
+  (def ctors @{})
+  (each graph batch
+    (unless (plain-field graph :refusal)
+      (def path (plain-field graph :path))
+      (each row (plain-field graph :values)
+        (spend 1)
+        (when (= :closure (plain-field row :op))
+          (def child (plain-field row :child-path))
+          (when (tuple? child)
+            (unless (ctors child) (put ctors child @[]))
+            (array/push (ctors child) [path (plain-field row :id)]))))))
+  ctors)
+
+(defn- local-ctor-uses? [child ctors targets uses-by-path functions spend]
+  # Check that each constructor of child only flows locally (including via
+  # verified sibling captures) into operand 0 of resolved calls targeting child.
+  (var ok (not (empty? ctors)))
+  (def by-owner-binding @{})
+  (eachp [path info] functions
+    (each row (info :rows)
+      (when (= :capture (plain-field row :op))
+        (def ob [(plain-field row :owner-path) (plain-field row :binding)])
+        (unless (by-owner-binding ob) (put by-owner-binding ob @[]))
+        (array/push (by-owner-binding ob) [path (plain-field row :id)]))))
+  (def work @[])
+  (each c ctors (array/push work c))
+  (def seen @{})
+  (while (if ok (not (empty? work)))
+    (def cur (array/pop work))
+    (unless (seen cur)
+      (put seen cur true)
+      (def [p cur-id] cur)
+      (def info (functions p))
+      (if (nil? info)
+        (set ok false)
+        (do
+          (def rows (info :rows))
+          (def urow (rows cur-id))
+          (def b (plain-field urow :binding))
+          (when (and b (or (= :bind (plain-field urow :op)) (= :param (plain-field urow :op))))
+            (each cap (get by-owner-binding [p b] [])
+              (array/push work cap)))
+          (def uses (or (uses-by-path p) @{}))
+          (def refs (get uses cur-id []))
+          (spend (+ 1 (count-items refs)))
+          (each {:value user :index index} refs
+            (def r (rows user))
+            (def uop (plain-field r :op))
+            (cond
+              (or (forwards uop) (= :phi uop)) (array/push work [p user])
+              (= :closure uop) nil
+              (and (= :call uop) (zero? index))
+              (unless (= child (targets [p user])) (set ok false))
+              (set ok false)))))))
+  ok)
+
+(defn- closed-identities [batch solution functions entries uses-by-path spend]
+  (def targets (solution :targets))
+  (def open-set (solution :open-entries))
+  (def ctors (constructor-map batch spend))
+  (def closed @{})
+  (eachp [path info] functions
+    (spend 1)
+    (def graph (info :graph))
+    (when (and (nil? (graph :ignored-rest)) (ctors path))
+      (def base-closed
+        (and (not (open-set path))
+             (not (get-in entries [path :open?]))))
+      (def self-closed
+        (and (not base-closed)
+             (local-ctor-uses? path (ctors path) targets uses-by-path functions spend)
+             (self-calls-only? path (info :rows) (or (uses-by-path path) @{}) targets spend)))
+      (when (or base-closed self-closed)
+        (put closed path (if self-closed :self-closed :closed)))))
+  closed)
+
+(defn- cell-mutated? [rows]
+  (var dirty false)
+  (var i 0)
+  (def n (count-items rows))
+  (while (if (not dirty) (< i n))
+    (when (= :cell-store (plain-field (rows i) :op)) (set dirty true))
+    (++ i))
+  dirty)
+
+(defn- demand-params [info uses targets sigs spend]
+  (def rows (info :rows))
+  (def params (info :params))
+  (def path (info :path))
+  (def kinds @{})
+  (each pid params
+    (def work @[pid])
+    (def seen @{})
+    (var kind :any)
+    (while (not (empty? work))
+      (def cur-id (array/pop work))
+      (unless (seen cur-id)
+        (put seen cur-id true)
+        (def refs (get uses cur-id []))
+        (spend (+ 1 (count-items refs)))
+        (each {:value user :index index} refs
+          (def row (rows user))
+          (def op (plain-field row :op))
+          (if (or (forwards op) (= op :phi))
+            (array/push work user)
+            (let [cur
+                  (cond
+                    (or (verifier/arithmetic op) (verifier/bitwise op)
+                        (= op :lt) (= op :lte) (= op :gt) (= op :gte))
+                    :number
+                    (= op :call)
+                    (let [args (plain-field row :args)
+                          argc (dec (count-items args))
+                          callee (rows (args 0))
+                          iop (indexed/intrinsic-op callee argc)
+                          target (or (targets [path user]) (when (self-origin? rows (args 0)) path))]
+                      (cond
+                        (and (zero? index) (= 2 (count-items args)) (nil? target)) :array
+                        (and iop (= 1 index) (has-value? [:get :in :put :length] iop)) :array
+                        (and (pos? index) target (get-in sigs [target :args (dec index)]))
+                        (get-in sigs [target :args (dec index)])
+                        (and (= :const (plain-field callee :op))
+                             (not (abstract? (plain-field callee :literal)))
+                             (or (array-math/operation (plain-field callee :literal))
+                                 (if (= 'buffer/push-byte (core-cfuns (plain-field callee :literal))) (= 2 index) false)))
+                        :number
+                        :any))
+                    :any)]
+              (when (not= :any cur)
+                (set kind (cond (= kind :any) cur (= kind cur) cur :boxed))))))))
+    (put kinds pid kind))
+  (tuple #@(map |(if (= :any (kinds $)) :boxed (kinds $)) params)))
+
+(defn- numeric-kind? [x]
+  (or (= x :number) (= x :i32) (= x :guarded-number)))
+
+(defn- join-kind [a b]
+  (cond
+    (= a :bottom) b
+    (= b :bottom) a
+    (= a b) a
+    (and (numeric-kind? a) (numeric-kind? b))
+    (if (or (= a :guarded-number) (= b :guarded-number)) :guarded-number :number)
+    :boxed))
+
+(defn- classify-call-effect [row path rows types sigs targets]
+  (def args (plain-field row :args))
+  (def callee (rows (args 0)))
+  (def literal (plain-field callee :literal))
+  (def argc (dec (count-items args)))
+  (def target (or (targets [path (plain-field row :id)])
+                  (when (self-origin? rows (args 0)) path)))
+  (def iop (indexed/intrinsic-op callee argc))
+  (cond
+    (and target (or (= target path) (get-in sigs [target :clean?])))
+    (let [sig (sigs target)
+          effects (sig :effects)
+          rkind (sig :result)]
+      {:clean? (if (= target path) true (sig :clean?)) :type (if (and (= target path) (= rkind :bottom)) :boxed rkind) :effects (if (= target path) [] effects) :target target})
+    (and iop (= iop :length))
+    {:clean? true :type :i32 :effects [:read-heap :throw]}
+    (and iop (or (= iop :get) (= iop :in))
+         (or (= :array (types (args 1))) (= :tuple (types (args 1)))))
+    {:clean? true :type :guarded-number :effects [:read-heap :throw]}
+    (and iop (= iop :put) (= :array (types (args 1))))
+    {:clean? true :type :array :effects [:write-heap :throw]}
+    (and (= 2 (count-items args)) (= :array (types (args 0))))
+    {:clean? true :type :guarded-number :effects [:read-heap :throw]}
+    (and (= :const (plain-field callee :op)) (not (abstract? literal)))
+    (cond
+      (= 'array/new-filled (core-cfuns literal))
+      {:clean? true :type :array :effects [:allocate :throw]}
+      (if (= 'buffer/push-byte (core-cfuns literal)) (= argc 2) false)
+      {:clean? true :type :buffer :effects [:write-heap :throw]}
+      (if (array-math/operation literal) (= argc 1) false)
+      {:clean? true :type :number :effects [:throw]}
+      {:clean? false :type :boxed :effects [:unknown :throw :suspend]})
+    {:clean? false :type :boxed :effects [:unknown :throw :suspend]}))
+
+(defn- eval-body [info param-kinds sigs solution spend]
+  (def path (info :path))
+  (def rows (info :rows))
+  (def params (info :params))
+  (def targets (solution :targets))
+  (def facts (solution :facts))
+  (def n (count-items rows))
+  (def types (array/new-filled n :bottom))
+  (def effects @{})
+  (def captures @[])
+  (def self-mutated? (cell-mutated? rows))
+  (var clean? (not self-mutated?))
+  (eachp [i pid] params
+    (put types pid (param-kinds i)))
+  (var result :bottom)
+  (var exits 0)
+  (var returns 0)
+  (each block ((info :graph) :blocks)
+    (when (empty? (plain-field block :succ)) (++ exits)))
+  (for round 0 3
+    (set clean? (not self-mutated?))
+    (set result :bottom)
+    (set returns 0)
+    (table/clear effects)
+    (array/clear captures)
+    (eachp [id row] rows
+      (spend 1)
+      (def op (plain-field row :op))
+      (def args (plain-field row :args))
+      (def computed
+        (cond
+          (= op :param) (types id)
+          (= op :const)
+          (let [lit (plain-field row :literal)]
+            (cond (and (not (abstract? lit)) (number? lit)) :number
+                  (boolean? lit) :boolean
+                  (= :array (plain-field row :type)) :array
+                  :boxed))
+          (or (verifier/arithmetic op) (verifier/bitwise op))
+          (do
+            (when (and (= round 2)
+                       (not (all |(or (= :number (types $)) (= :i32 (types $))
+                                      (= :guarded-number (types $))) args)))
+              (set clean? false)
+              (put effects :unknown true))
+            :number)
+          (verifier/comparison op)
+          (do
+            (when (and (= round 2) (not= op :eq) (not= op :neq)
+                       (not (all |(or (= :number (types $)) (= :i32 (types $))
+                                      (= :guarded-number (types $))) args)))
+              (set clean? false)
+              (put effects :unknown true))
+            :boolean)
+          (= op :array) (do (put effects :allocate true) :array)
+          (= op :pair) (do (put effects :allocate true) :pair)
+          (= op :tuple) (do (put effects :allocate true) :tuple)
+          (= op :closure) (do (put effects :allocate true) :function)
+          (= op :self) :function
+          (= op :capture)
+          (let [ft (get-in facts [[path id] :type] :any)]
+            (array/push captures [id (plain-field row :owner-path) (plain-field row :binding) ft])
+            (put effects :read-capture true)
+            (cond (= ft :number) :number (= ft :array) :array (= ft :function) :function :boxed))
+          (or (forwards op) (= op :phi))
+          (do
+            (var acc :bottom)
+            (each inp args (set acc (join-kind acc (types inp))))
+            (if (= acc :bottom) :boxed acc))
+          (= op :call)
+          (let [ce (classify-call-effect row path rows types sigs targets)]
+            (eachp [ek _] (zipcoll (ce :effects) (ce :effects))
+              (put effects ek true))
+            (unless (ce :clean?) (set clean? false))
+            (ce :type))
+          (= op :return)
+          (do
+            (++ returns)
+            (if (empty? args) :nil
+              (set result (join-kind result (types (args 0)))))
+            :bottom)
+          (control op) :bottom
+          :boxed))
+      (when (not= op :return) (put types id computed))))
+  (when (effects :unknown) (set clean? false))
+  (def rkind (if (and (pos? exits) (= exits returns) (not= result :bottom) (not= result :any))
+               result :boxed))
+  {:args param-kinds :result rkind :clean? clean?
+   :effects (tuple #@(sort (keys effects)))
+   :captures (tuple #@captures)
+   :types (tuple #@types)})
+
+(defn analyze
+  `Prove clean guarded-private signatures and call edges for verified graphs.`
+  [batch solution base-storage base-entries spend]
+  (def functions @{})
+  (def uses-by-path @{})
+  (each graph batch
+    (unless (plain-field graph :refusal)
+      (def path (plain-field graph :path))
+      (def rows (plain-field graph :values))
+      (def params @[])
+      (each row rows
+        (when (= :param (plain-field row :op)) (array/push params (plain-field row :id))))
+      (put functions path {:path path :graph graph :rows rows :params params})
+      (def v (verifier/verify graph))
+      (when (v :ok) (put uses-by-path path (v :uses)))))
+  (def closed (closed-identities batch solution functions base-entries uses-by-path spend))
+  (def targets (solution :targets))
+  (def sigs @{})
+  (eachp [path _] closed
+    (def info (functions path))
+    (put sigs path {:args (tuple #@(array/new-filled (count-items (info :params)) :boxed))
+                    :result :boxed :clean? false :effects [:unknown]}))
+  # Iterate parameter demand and purified effect/return signatures to fixed point.
+  (var round 0)
+  (var changed true)
+  (while (if changed (< round max-rounds))
+    (set changed false)
+    (++ round)
+    (each path (sort (keys closed))
+      (def info (functions path))
+      (def pk (demand-params info (or (uses-by-path path) @{}) targets sigs spend))
+      (def prev (sigs path))
+      (def next-sig (eval-body info pk sigs solution spend))
+      (when (or (not= pk (prev :args))
+                (not= (next-sig :result) (prev :result))
+                (not= (next-sig :clean?) (prev :clean?))
+                (not= (next-sig :effects) (prev :effects)))
+        (put sigs path (assoc next-sig :closed-kind (closed path)))
+        (set changed true))))
+  # Refine dispatch over every call in verified graphs.
+  (def base-dispatch (base-storage :dispatch))
+  (def refined @{})
+  (def counts @{:private 0 :guarded-private 0 :boxed-target 0 :builtin 0 :generic 0})
+  (eachp [site base-edge] base-dispatch
+    (spend 1)
+    (def path (site 0))
+    (def rows (get-in functions [path :rows]))
+    (def inputs (base-edge :inputs))
+    (def self-target (when (and rows inputs (not (empty? inputs)) (self-origin? rows (inputs 0))) path))
+    (def target (or (base-edge :target) self-target))
+    (def tsig (when target (sigs target)))
+    (def csig (sigs path))
+    (def new-edge
+      (if (and target tsig (tsig :clean?))
+        (let [caller-clean? (and csig (csig :clean?))
+              arg-ids (tuple/slice (base-edge :inputs) 1)
+              caller-types (if csig (csig :types) [])
+              req-args (tsig :args)
+              guard-args (tuple #@(map (fn [i]
+                                         (def req (get req-args i :boxed))
+                                         (def have (get caller-types (get arg-ids i 0) :boxed))
+                                         (if (or (= req :boxed) (= have req)) :none req))
+                                       (range (count-items req-args))))
+              needs-guard? (or (not caller-clean?) (= :self-closed (closed target))
+                               (some |(not= :none $) guard-args))]
+          (assoc base-edge
+                 :kind (if needs-guard? :guarded-private :private)
+                 :reason (when needs-guard? :guarded-boundary)
+                 :result-kind (tsig :result)
+                 :arg-guards guard-args
+                 :target-effects (tsig :effects)
+                 :target-captures (tsig :captures)))
+        base-edge))
+    (put counts (new-edge :kind) (inc (get counts (new-edge :kind) 0)))
+    (put refined site new-edge))
+  (def public-sigs @{})
+  (eachp [path sig] sigs
+    (put public-sigs path (dissoc sig :types)))
+  {:ok true :closed (table/to-struct closed)
+   :signatures (table/to-struct public-sigs)
+   :dispatch (table/to-struct refined)
+   :summary (table/to-struct counts)})

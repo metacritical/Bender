@@ -110,7 +110,10 @@
   (def origin (origins id))
   (unless (= :unproven origin) origin))
 
-(defn- literal-op [callee argc]
+(defn intrinsic-op
+  `Identify a verified core indexed primitive call without consulting
+   mutable bindings or names at analysis time.`
+  [callee argc]
   (when (= :const (field callee :op))
     (def literal (field callee :literal))
     # Do not hash arbitrary graph literals or consult names, flags or hints
@@ -118,6 +121,9 @@
     (when (and (not (abstract? literal)) (function? literal))
       (when-let [[op arity] (image-ops literal)]
         (when (= argc arity) op)))))
+
+(defn- literal-op [callee argc]
+  (intrinsic-op callee argc))
 
 (def- read-effects [:read-heap :suspend :throw :unknown])
 (def- write-effects [:allocate :suspend :throw :unknown :write-heap])

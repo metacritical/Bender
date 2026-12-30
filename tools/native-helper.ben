@@ -235,6 +235,8 @@
   (def core-map (if (opts :core-call-map) (opts :core-call-map) @{}))
   (def bodies (if (opts :bodies) (opts :bodies) @{}))
   (def kernels (if (opts :kernels) (opts :kernels) @{}))
+  (def call-abi? (= (os/getenv "BENDER_WPO_CALL_ABI") "1"))
+  (def ex-keys (if (opts :executor-keys) (opts :executor-keys) @{}))
   (def cache @{})
   (var resolver nil)
   (defn info-at [cid pc]
@@ -251,9 +253,14 @@
           (cond
             b @{:kind :fn :cid tid :d (b :d) :code (b :code) :headroom (b :headroom)
                 :calls (resolver tid)}
-            kern @{:kind :kernel :cname (kern :cname) :argc (kern :argc) :proto (kern :proto)}
+            kern (if call-abi?
+                   @{:kind :kernel :cname (kern :cname) :argc (kern :argc) :proto (kern :proto) :d d :cid tid}
+                   @{:kind :kernel :cname (kern :cname) :argc (kern :argc) :proto (kern :proto)})
+            (if (if call-abi? (if d (get ex-keys tid) false) false) true false)
+            @{:kind :fn-raw :cid tid :d d :code (string "nx_" tid "_code") :core-map core-map :calls (resolver tid)}
             nil))
       (= core "not") @{:kind :not :argc 1}
+      (if (if call-abi? (= core "buffer/push-byte") false) true false) @{:kind :push-byte :argc 2 :name core}
       (get strip-math-arity core) @{:kind :cfun :argc (get strip-math-arity core) :name core}
       nil))
   (def data-names (if (opts :data-names) (opts :data-names) @{}))

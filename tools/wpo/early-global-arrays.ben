@@ -238,13 +238,57 @@
   (def [inputs seeds] (definitions graphs root calls transfers spend))
   (def blocked (blocked-values inputs seeds spend))
   (def selected (nominate graphs root targets inputs blocked indexed-sites transfers spend))
+  (def guarded-flag
+    (let [f (fiber/new (fn [] (= "1" (os/getenv "BENDER_WPO_GUARDED_CALLS"))) :ie)
+          r (resume f)]
+      (and (= :dead (fiber/status f)) r)))
+  (def with-private-calls
+    (if (not guarded-flag)
+      selected
+      (let [extra-receivers @[]
+            private-calls @{}]
+        (eachp [site target] targets
+          (when (= root (site 0))
+            (def id (site 1))
+            (def row (get-in graphs [root id]))
+            (def call-args (row :args))
+            (def t-sites (get indexed-sites target {}))
+            (def t-array-params @{})
+            (eachp [_ ts] t-sites
+              (when-let [p (ts :parameter)] (put t-array-params p (ts :op))))
+            (var valid true)
+            (def arg-kinds @[])
+            (for i 1 (length call-args)
+              (def inp (call-args i))
+              (def tparam-idx (dec i))
+              (def param-used-as-array? (t-array-params tparam-idx))
+              (def grounded? (and (inputs [root inp]) (not (blocked [root inp]))))
+              (when grounded? (array/push extra-receivers [root inp]))
+              (cond
+                (and param-used-as-array? (not grounded?)) (set valid false)
+                grounded? (array/push arg-kinds :array)
+                (array/push arg-kinds :scalar)))
+            (when valid
+              (put private-calls id
+                   {:target target :pc (row :pc) :args (tuple #@arg-kinds)
+                    :result-arg (results target)}))))
+        (if (empty? private-calls) selected
+          (let [s2 (if (empty? extra-receivers) (selected :values)
+                     (merge (selected :values) (spread inputs extra-receivers spend)))
+                g2 @{}]
+            (eachp [k _] s2
+              (def row (get-in graphs k))
+              (when (and (= :param (row :op)) (= root (k 0)))
+                (put g2 [root (row :index)] true)))
+            (assoc selected :guards (merge (selected :guards) g2)
+                   :values s2 :private-calls (table/to-struct private-calls)))))))
   # Only forward an already guarded root argument. The native consumer
   # must still verify the original RET operands. AI-authored by OpenAI GPT-6.3 Astra.
   (def result (results root))
   (def index (when result (get-in graphs [root result :index])))
-  (if (and index (get-in selected [:guards [root index]]))
-    (assoc selected :result-arg index)
-    selected))
+  (if (and index (get-in with-private-calls [:guards [root index]]))
+    (assoc with-private-calls :result-arg index)
+    with-private-calls))
 
 (defn plan
   `Nominate guarded array receivers for the current batch and root path.

@@ -196,6 +196,16 @@
         (++ pc))
       (if (empty? prefixes) nil prefixes))))
 
+(def- ro-emit-src (dyn :current-file))
+(var- ro-emit-cache nil)
+(defn- entry-ro-fn []
+  (if (not= (os/getenv "BENDER_WPO_CALL_ABI") "1") nil
+    (do (if (nil? ro-emit-cache)
+          (do (def slashes (string/find-all "/" (if ro-emit-src ro-emit-src "tools/native-loop-strip-bounds.ben")))
+              (set ro-emit-cache (require (string (if (empty? slashes) "./" (string/slice ro-emit-src 0 (+ (last slashes) 1)))
+                                                  "native-loop-strip-private-emit.ben")))))
+        ((ro-emit-cache 'entry-ro) :value))))
+
 (defn entry
   "The variant's entry tests (after the receivers' counts are set)."
   [out p]
@@ -206,6 +216,7 @@
         (while (< i (length rs))
           (out "if (nxls_n" (string (rs i)) "_ <= " (string (b (rs i))) ") " (p :checked-call))
           (++ i))))
+  (if (p :ro-bounds) ((entry-ro-fn) out p))
   (def prefixes (p :numeric-prefixes))
   (if prefixes
     (each r (sort (keys prefixes))

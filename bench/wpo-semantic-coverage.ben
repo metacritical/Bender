@@ -144,6 +144,7 @@
                     {:status :disabled})
    :conversions (tally (map |($ :op) (plan :conversions)))
    :predicates (outcome (plan :predicates) width-summary)
+   :guarded-calls (when-let [gc (plan :guarded-calls)] (outcome gc |{:summary ($ :summary) :closed ($ :closed)}))
    :i32 (outcome (plan :i32)
           |(assoc (width-summary $) :private-results (length ($ :results))
                                     :comparisons (length ($ :comparisons))))})

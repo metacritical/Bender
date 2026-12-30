@@ -381,6 +381,11 @@ BENDER_HOT BENDER_API Bender bender_native_buffer_push_byte_commit(
     return argv[0];
 }
 
+/* AI-authored: predicate matching core buffer/push-byte CFunction for loop strips. */
+BENDER_API int bender_native_is_push_byte_cfun(BenderCFunction f) {
+    return f == cfun_buffer_u8;
+}
+
 static int should_reverse_bytes(const Bender *argv, int32_t argc) {
     BenderKeyword order_kw = bender_getkeyword(argv, argc);
     if (!bender_cstrcmp(order_kw, "le")) {
