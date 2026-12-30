@@ -83,7 +83,7 @@ BENDERC_PRIVATE void benderc_ssa_finish(BenderCompiler *c, BenderFuncDef *def) {
     c->ssa_defs[index] = def;
     BenderSsaFunction *fn = c->ssa_functions + index;
     if (fn->refusal) return;
-    if (bender_v_count(fn->loops) || (fn->self_binding && !fn->self_used))
+    if (bender_v_count(fn->loops) || ssa_pending_self(fn))
         benderc_ssa_prune_values(fn);
 }
 
@@ -117,14 +117,16 @@ BENDERC_PRIVATE SsaType benderc_ssa_type(const BenderSsaFunction *fn, int32_t ha
     return handle > 0 ? fn->values[handle - 1].type : SSA_ANY;
 }
 
+static int ssa_check_value_budget(BenderCompiler *c, BenderSsaFunction *fn) {
+    if (bender_v_count(fn->values) - ssa_pending_self(fn) < SSA_MAX_FUNCTION_VALUES &&
+            c->ssa_value_count < SSA_MAX_COMPILE_VALUES) return 1;
+    fn->refusal = "value-budget";
+    return 0;
+}
+
 BENDERC_PRIVATE int32_t benderc_ssa_emit(BenderCompiler *c, SsaValue value) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
-    if (!fn || fn->refusal) return 0;
-    if (bender_v_count(fn->values) == SSA_MAX_FUNCTION_VALUES ||
-            c->ssa_value_count == SSA_MAX_COMPILE_VALUES) {
-        fn->refusal = "value-budget";
-        return 0;
-    }
+    if (!fn || fn->refusal || !ssa_check_value_budget(c, fn)) return 0;
     value.block = fn->current_block;
     value.source = c->current_mapping;
     value.pc = bender_v_count(c->buffer) - fn->bytecode_start;
@@ -187,9 +189,9 @@ BENDERC_PRIVATE int32_t benderc_ssa_constant(BenderCompiler *c, Bender x, const 
     return benderc_ssa_emit(c, (SsaValue){.op = SSA_CONST, .type = type, .literal = x, .name = name});
 }
 
-static int32_t ssa_new_binding(BenderCompiler *c) {
+static int32_t ssa_new_binding(BenderCompiler *c, BenderSsaFunction *fn) {
     if (c->ssa_next_binding == INT32_MAX) {
-        benderc_ssa_refuse(c, "binding-budget");
+        if (!fn->refusal) fn->refusal = "binding-budget";
         return 0;
     }
     /* Keep declaration identity even if only a child has a graph. */
@@ -200,7 +202,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, 
                                        int32_t initializer, int32_t *binding) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn) return 0;
-    *binding = ssa_new_binding(c);
+    *binding = ssa_new_binding(c, fn);
     if (!*binding) return 0;
     if (param < 0 && initializer == 0) {
         benderc_ssa_refuse(c, "binding-initializer");
@@ -212,18 +214,22 @@ BENDERC_PRIVATE int32_t benderc_ssa_name(BenderCompiler *c, const uint8_t *sym, 
     });
 }
 
-BENDERC_PRIVATE int32_t benderc_ssa_self(BenderCompiler *c, const uint8_t *sym, int32_t *binding) {
+BENDERC_PRIVATE int32_t benderc_ssa_self(BenderCompiler *c, const uint8_t *sym) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn) return 0;
-    *binding = ssa_new_binding(c);
-    if (!*binding) return 0;
-    /* LOAD_SELF reads the running closure. It supplies neither a new
-     * allocation site nor a proof for a direct call.
+    /* Reserve the dominating entry position even if a descendant is the
+     * first to read self. Only a resolved read consumes a binding and
+     * value budget; publication removes a placeholder that stayed unused.
      * AI-authored by OpenAI GPT-6.2 Sol Fast. */
-    fn->self_binding = *binding;
-    return benderc_ssa_emit(c, (SsaValue){
-        .op = SSA_SELF, .type = SSA_FUNCTION, .binding = *binding, .name = sym
-    });
+    SsaValue value = {
+        .op = SSA_SELF, .type = SSA_FUNCTION, .name = sym,
+        .block = fn->current_block, .source = c->current_mapping,
+        .pc = bender_v_count(c->buffer) - fn->bytecode_start
+    };
+    benderc_pin(c, bender_wrap_symbol(sym));
+    bender_v_push(fn->values, value);
+    fn->self_value = bender_v_count(fn->values);
+    return fn->self_value;
 }
 
 static SsaLocal *ssa_local(BenderSsaFunction *fn, int32_t binding) {
@@ -273,24 +279,36 @@ BENDERC_PRIVATE int32_t benderc_ssa_write(BenderCompiler *c, int32_t declaration
     return version;
 }
 
+static int32_t ssa_read_binding(BenderCompiler *c, const SymPair *pair, BenderSsaFunction *owner) {
+    if (pair->ssa_binding || !owner->self_value || owner->self_value != pair->slot.ssa_value)
+        return pair->ssa_binding;
+    if (ssa_pending_self(owner)) {
+        /* A refused owner can still supply a lexical ID to its descendants.
+         * AI-authored by OpenAI GPT-6.2 Sol Fast. */
+        int32_t binding = ssa_new_binding(c, owner);
+        if (!binding) return 0;
+        if (!owner->refusal && ssa_check_value_budget(c, owner)) c->ssa_value_count++;
+        owner->self_binding = binding;
+        owner->values[owner->self_value - 1].binding = binding;
+    }
+    return owner->self_binding;
+}
+
 BENDERC_PRIVATE int32_t benderc_ssa_read(BenderCompiler *c, const SymPair *pair, int32_t owner, int mutable) {
     BenderSsaFunction *fn = benderc_ssa_current(c);
     if (!fn) return 0;
     /* A child can still retain self when its own body cannot be captured.
      * AI-authored by OpenAI GPT-6.2 Sol Fast. */
-    if (owner >= 0 && pair->ssa_binding) {
-        BenderSsaFunction *owner_fn = c->ssa_functions + owner;
-        if (owner_fn->self_binding == pair->ssa_binding) owner_fn->self_used = 1;
-    }
+    int32_t binding = owner >= 0 ? ssa_read_binding(c, pair, c->ssa_functions + owner) : 0;
     if (fn->refusal) return 0;
     int capture = owner != c->scope->ssa_function;
-    if (owner < 0 || !pair->ssa_binding || (mutable && capture)) {
+    if (!binding || (mutable && capture)) {
         benderc_ssa_refuse(c, "lexical-binding");
         return 0;
     }
     int32_t declaration = capture ? 0 : pair->slot.ssa_value;
     if (mutable) {
-        SsaLocal *local = ssa_local(fn, pair->ssa_binding);
+        SsaLocal *local = ssa_local(fn, binding);
         declaration = local ? local->version : 0;
     }
     if (!capture && !declaration) {
@@ -300,7 +318,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_read(BenderCompiler *c, const SymPair *pair,
     return benderc_ssa_emit(c, (SsaValue){
         .op = capture ? SSA_CAPTURE : SSA_READ, .type = benderc_ssa_type(fn, declaration),
         .operands.args = {declaration}, .related_function = owner,
-        .binding = pair->ssa_binding, .name = pair->sym
+        .binding = binding, .name = pair->sym
     });
 }
 
@@ -412,7 +430,7 @@ BENDERC_PRIVATE int32_t benderc_ssa_destructure_index(BenderCompiler *c, BenderS
 static int ssa_prove_pair_origins(const BenderSsaFunction *fn, int32_t root) {
     /* Edges decrease in ID, so one backward scan visits shared origins
      * once. Keep the work set small on recursive compiler stacks. */
-    uint8_t needed[(SSA_MAX_FUNCTION_VALUES + 7) / 8] = {0};
+    uint8_t needed[(SSA_MAX_FUNCTION_HANDLES + 7) / 8] = {0};
     needed[(root - 1) / 8] = (uint8_t)(1u << ((root - 1) % 8));
     for (int32_t handle = root; handle > 0; --handle) {
         if (!(needed[(handle - 1) / 8] & (1u << ((handle - 1) % 8)))) continue;

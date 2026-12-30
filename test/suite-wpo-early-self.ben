@@ -4,6 +4,7 @@
 (import ../tools/wpo/early-admit :as admit)
 (import ../tools/wpo/early-inference :as inference)
 (import ../tools/wpo/early-inter-flow :as inter)
+(import ../tools/wpo/early-pair-count :as pair-count)
 (import ../tools/wpo/early-verify :as verifier)
 (start-suite)
 
@@ -88,6 +89,18 @@
 (assert (empty? (rows local-graph :self)))
 (assert (= 5 (local-shadow 4)))
 
+# Pair-count independently matches the original contiguous IDs. Unused self
+# declarations must not consume IDs in this function or in a later sibling.
+(def [pair-functions first-pair pair-batch]
+  (capture (parse "[(fn pair-left [x y] (def p [x y]) (length p) (get p 1))
+                   (fn pair-right [x y] (def p [x y]) (+ (get p 0) (length p)))]")))
+(def second-pair (find |(= [1] ($ :path)) pair-batch))
+(each [index graph expected] [[0 first-pair @[0 1 2]] [1 second-pair @[3 4 5]]]
+  (assert (empty? (rows graph :self)))
+  (def declarations (filter |(has-value? [:param :bind] ($ :op)) (graph :values)))
+  (assert (deep= expected (map |($ :binding) declarations)))
+  (checked (pair-count/plan graph (disasm (pair-functions index)))))
+
 (def [via-alias alias-graph alias-batch]
   (capture '(fn sum [n]
               (if (= n 0) 0
@@ -124,6 +137,36 @@
            [(owner-read :owner-path) (owner-read :binding) (owner-read :args)]))
 (assert (get-in (checked (inter/analyze owners)) [:values (row-key reader-graph owner-read) :unknown-alias?]))
 
+# Delay activation past ordinary bindings and two nested parameters. Only
+# that first resolved read claims an ID, and both lexical references use it.
+(def [late late-graph late-batch]
+  (capture '(fn owner [x]
+              (def earlier x)
+              (def child (fn middle [y] (fn reader [z] @[earlier y z owner])))
+              @[child owner])))
+(def middle-graph (find |(= [0 0] ($ :path)) late-batch))
+(def inner-graph (find |(= [0 0 0] ($ :path)) late-batch))
+(each graph [late-graph middle-graph inner-graph] (checked (verifier/verify graph)))
+(def [late-self] (rows late-graph :self))
+(def late-local (find |(= 'owner ($ :name)) (rows late-graph :read)))
+(def late-capture (find |(= 'owner ($ :name)) (rows inner-graph :capture)))
+(assert (= 4 (late-self :binding) (late-local :binding) (late-capture :binding)))
+(assert (= [(late-self :id)] (late-local :args)))
+(assert (= [0] (late-capture :owner-path)))
+(def [middle runtime-self] (late 10))
+(assert (= late runtime-self))
+(assert (deep= @[10 20 30 late] ((middle 20) 30)))
+
+(def [optional-owner optional-graph optional-batch]
+  (capture '(fn owner [&opt x] (fn [] owner))))
+(assert (= :parameters (optional-graph :refusal)))
+(def optional-child (find |(= [0 0] ($ :path)) optional-batch))
+(checked (verifier/verify optional-child))
+(def [optional-self] (rows optional-child :capture))
+(assert (= [0] (optional-self :owner-path)))
+(assert (number? (optional-self :binding)))
+(assert (= optional-owner ((optional-owner))))
+
 # Returning self can expose a function whose constructor otherwise only has
 # a direct call use. Both solvers must keep its entry arguments open.
 (def [exported public-graph public-batch]
@@ -155,5 +198,45 @@
 (assert (keyword? (spin-graph :refusal)))
 (assert (nil? (spin-graph :values)))
 (assert (= :done (spin 20)))
+
+(defn literal-function [n &opt read-self]
+  (def body (array/new-filled n 7))
+  (when read-self (array/push body 'idle))
+  (tuple 'fn 'idle '[] #@body))
+
+# An unused self can be present internally even when every real value fits.
+(def [full full-graph] (capture (literal-function 1023)))
+(checked (verifier/verify full-graph))
+(assert (= 1024 (length (full-graph :values))))
+(assert (= [1022] ((last (full-graph :values)) :args)))
+(assert (empty? (rows full-graph :self)))
+(assert (= 7 (full)))
+(def [over over-graph] (capture (literal-function 1024)))
+(assert (= :value-budget (over-graph :refusal)))
+(assert (= 7 (over)))
+
+# A late read adds both the self entry and its lexical read to the budget.
+(def [full-self full-self-graph] (capture (literal-function 1021 true)))
+(checked (verifier/verify full-self-graph))
+(assert (= 1024 (length (full-self-graph :values))))
+(assert (= :self (get-in full-self-graph [:values 0 :op])))
+(assert (= full-self (full-self)))
+(def [over-self over-self-graph] (capture (literal-function 1022 true)))
+(assert (= :value-budget (over-self-graph :refusal)))
+(assert (= over-self (over-self)))
+
+# Every child is below the per-function limit. These 32 closures, their
+# array, and the root return take 34 rows alongside 31*1023 + 1021 child rows.
+(def common (literal-function 1022))
+(def unit-forms (array/new-filled 31 common))
+(def [unit-functions _ unit-batch]
+  (capture (array #@unit-forms (literal-function 1020))))
+(assert (= 32 (length unit-functions)))
+(assert (= 33 (length unit-batch)))
+(assert (all |(nil? ($ :refusal)) unit-batch))
+(assert (= 32768 (reduce + 0 (map |(length ($ :values)) unit-batch))))
+(def [_ _ over-unit] (capture (array #@unit-forms (literal-function 1021))))
+(assert (= :value-budget ((first over-unit) :refusal)))
+(assert (= 32 (length (filter |(nil? ($ :refusal)) over-unit))))
 
 (end-suite)

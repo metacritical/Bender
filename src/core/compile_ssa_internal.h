@@ -5,6 +5,7 @@
 enum {
     SSA_MAX_FUNCTIONS = 1024,
     SSA_MAX_FUNCTION_VALUES = 1024,
+    SSA_MAX_FUNCTION_HANDLES = SSA_MAX_FUNCTION_VALUES + 1, /* One uncharged self placeholder. */
     SSA_MAX_COMPILE_VALUES = 32768,
     SSA_MAX_CALL_ARGUMENTS = 64,
     SSA_MAX_CONSTRUCTOR_ELEMENTS = 64,
@@ -79,9 +80,13 @@ struct BenderSsaFunction {
     int32_t bytecode_start;
     int32_t mutable_events;
     int32_t ignored_rest_arity; /* Required prefix length, or -1 when absent. */
-    int32_t self_binding; /* Lexical identity of LOAD_SELF, zero if absent. */
-    int self_used;
+    int32_t self_value; /* Reserved LOAD_SELF handle, zero if absent. */
+    int32_t self_binding; /* Set on the first lexical read of self. */
 };
+
+static inline int ssa_pending_self(const BenderSsaFunction *fn) {
+    return fn->self_value && !fn->self_binding;
+}
 
 BENDERC_PRIVATE BenderSsaFunction *benderc_ssa_current(BenderCompiler *c);
 BENDERC_PRIVATE int32_t benderc_ssa_emit(BenderCompiler *c, SsaValue value);
