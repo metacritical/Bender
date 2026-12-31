@@ -942,6 +942,7 @@ install_data(
   'tools/loop-executor-record.ben',
   'tools/loop-executor-index-tail.ben',
   'tools/loop-executor-read.ben',
+  'tools/loop-executor-symbol.ben',
   'tools/native-main-select.ben',
   'tools/native-numeric-loop.ben',
   'tools/native-tuple-read.ben',

@@ -89,6 +89,7 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/native-backend-arm64-words.ben \
 	tools/loop-executor-index-tail.ben \
 	tools/loop-executor-read.ben \
+	tools/loop-executor-symbol.ben \
 	tools/aot-wpo-feedback.ben \
 	tools/aot-compile-driver.ben \
 	tools/aot-compile-planner.ben \
@@ -2855,6 +2856,10 @@ bench-spec-lisp-panel: all
 .PHONY: test-panel-lowering
 test-panel-lowering: all build/bender.h
 	python3 -B bench/spec-lisp-panel/check_lowering.py $(ARGS)
+
+.PHONY: test-symbol-identity
+test-symbol-identity: all build/bender.h
+	python3 -B bench/function-shapes/symbols.py --out "$${TMPDIR:-/tmp}/bender-symbols-$$(date +%s)-$$$$"
 
 .PHONY: bench-spec-lisp-loops
 bench-spec-lisp-loops: all

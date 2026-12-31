@@ -1,0 +1,21 @@
+# A preceding literal load nominates a site; entry at the equality PC can
+# bypass that load, so the live operand must still be checked. Interned symbols
+# compare by identity in bender_equals_leaf. AI-authored by OpenAI GPT-6.2 Astra.
+(defn emit [out d pc dst left right op]
+  (unless (= "1" (os/getenv "BENDER_NATIVE_SYMBOL_IDENTITY")) (break nil))
+  (if (zero? pc) (break nil))
+  (def prev ((d :bytecode) (- pc 1)))
+  (unless (= 'ldc (prev 0)) (break nil))
+  (unless (symbol? (get (d :constants) (prev 2))) (break nil))
+  (def known (prev 1))
+  (def other (if (= known left) right (if (= known right) left)))
+  (unless other (break nil))
+  (out "if (bender_checktype(s[" (string known) "], BENDER_SYMBOL)) {")
+  (out "#if defined(BENDER_NANBOX_64) || defined(BENDER_NANBOX_32)")
+  (out "  int same = bender_u64(s[" (string known) "]) == bender_u64(s[" (string other) "]);")
+  (out "#else")
+  (out "  int same = bender_checktype(s[" (string other) "], BENDER_SYMBOL) &&")
+  (out "    bender_unwrap_symbol(s[" (string other) "]) == bender_unwrap_symbol(s[" (string known) "]);")
+  (out "#endif")
+  (out "  s[" (string dst) "] = bender_wrap_boolean(" (if (= op 'eq) "same" "!same") ");")
+  (out "} else"))

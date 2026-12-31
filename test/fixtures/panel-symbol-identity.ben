@@ -1,0 +1,12 @@
+# Exercise both operand orders and the original equality bytecodes after a loop.
+# AI-authored by OpenAI GPT-6.2 Astra.
+(defn symbol-eq [x n]
+  (for i 0 n (identity i))
+  (= x 'plus))
+
+(defn symbol-neq [x n]
+  (for i 0 n (identity i))
+  (not= 'plus x))
+
+(each x ['plus (symbol "plus") 'minus :plus "plus" nil 0 false [1] {:x 1} @[]]
+  (print (symbol-eq x 3) " " (symbol-neq x 2)))
