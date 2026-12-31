@@ -194,6 +194,11 @@ static inline int bender_key_equals(Bender stored, Bender key) {
         case BENDER_NUMBER:
             return bender_unwrap_number(key) == 0 && bender_equals(stored, key);
         case BENDER_STRING:
+            /* String probes need byte equality only when the stored key
+             * is also a string. Keep container and abstract dispatch out
+             * of this path. AI-authored by OpenAI GPT-6.2 Astra. */
+            return bender_checktype(stored, BENDER_STRING) &&
+                   bender_string_equal(bender_unwrap_string(stored), bender_unwrap_string(key));
         case BENDER_TUPLE:
         case BENDER_STRUCT:
         case BENDER_ABSTRACT:
