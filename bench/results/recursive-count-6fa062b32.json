@@ -1,0 +1,510 @@
+{
+  "bender": "1.0.0-6fa062b32",
+  "sbcl": "SBCL 2.6.11",
+  "cc": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "sha256": {
+    "base": "0b4debb94522ae63179ef644f553039a4c7d85e629e6982941a60b18f763bd35",
+    "fp": "7825de6d5186084baf7951ca0057ec58ee21c82a99ce2c25af97b9d7b86ad95e",
+    "declared.fasl": "f61727a2bf60124c2af2b3726634a0b5d0f7a5cb4e0c4634540a41bd07734890",
+    "default.fasl": "f1649f4cf0c2bf1fe90b64338d08787b104c59db266ed1210a378cfaec495f64",
+    "panel.ben": "4c615b7aef9a4ce5f3dc80712ed4ab6b406814e256465337408f2a6df2c6c42d",
+    "panel.lisp": "bef4702e85c9caeb0cb98b768b2893bcce5c07f3094bbc703dbfb30f5616512c",
+    "bender": "bef3db70f47dfa4ab8405c32e1858013ba169c209411b932a6b0692d878d2168",
+    "native-recursive-emit.ben": "8c8856882f1e83bca48c7c5688443e012e2abd6dc3e10c9c3bba113b22506b48",
+    "recursive-count-recovery.ben": "3f8faf732cf9cdd7de8cf1b9ef250d806b61cf2020713e5e942ee29846cb8fe5",
+    "check_recursive_count.py": "035195682e61220244d5c98186b27e8efde509a0a55684f1031d0dbc4c8a2183"
+  },
+  "cases": {
+    "fib": [
+      26,
+      8
+    ],
+    "tak": [
+      18,
+      32
+    ],
+    "binary-trees": [
+      12,
+      128
+    ],
+    "hash-lookup": [
+      4096,
+      8
+    ],
+    "closures": [
+      2048,
+      8
+    ],
+    "symbols": [
+      8192,
+      16
+    ],
+    "sorting": [
+      8192,
+      6
+    ],
+    "matrix": [
+      64,
+      8
+    ]
+  },
+  "checksums": {
+    "fib": [
+      121393,
+      785672
+    ],
+    "tak": [
+      7,
+      720
+    ],
+    "binary-trees": [
+      8191,
+      786304
+    ],
+    "hash-lookup": [
+      201244672,
+      1610874880
+    ],
+    "closures": [
+      2214526976,
+      17718050816
+    ],
+    "symbols": [
+      54438,
+      660458
+    ],
+    "sorting": [
+      1466140135802,
+      8788947813792
+    ],
+    "matrix": [
+      565485,
+      -109971
+    ]
+  },
+  "blocks": [
+    {
+      "order": [
+        "base",
+        "fp",
+        "declared",
+        "default"
+      ],
+      "load_before": 6.251953125,
+      "load_after": 6.251953125,
+      "ms": {
+        "base": {
+          "fib": 3.959,
+          "tak": 17.361,
+          "binary-trees": 26.797,
+          "hash-lookup": 17.857,
+          "closures": 30.445,
+          "symbols": 28.902,
+          "sorting": 15.651,
+          "matrix": 5.124
+        },
+        "fp": {
+          "fib": 3.92,
+          "tak": 4.436,
+          "binary-trees": 27.879,
+          "hash-lookup": 17.646,
+          "closures": 31.179,
+          "symbols": 27.704,
+          "sorting": 15.342,
+          "matrix": 4.865
+        },
+        "declared": {
+          "fib": 4.765,
+          "tak": 3.031,
+          "binary-trees": 4.838,
+          "hash-lookup": 7.788,
+          "closures": 2.577,
+          "symbols": 4.019,
+          "sorting": 6.482,
+          "matrix": 4.882
+        },
+        "default": {
+          "fib": 15.1,
+          "tak": 16.089,
+          "binary-trees": 10.357,
+          "hash-lookup": 13.844,
+          "closures": 3.339,
+          "symbols": 7.993,
+          "sorting": 11.644,
+          "matrix": 31.715
+        }
+      }
+    },
+    {
+      "order": [
+        "fp",
+        "default",
+        "base",
+        "declared"
+      ],
+      "load_before": 6.251953125,
+      "load_after": 6.251953125,
+      "ms": {
+        "fp": {
+          "fib": 4.217,
+          "tak": 4.447,
+          "binary-trees": 27.588,
+          "hash-lookup": 17.518,
+          "closures": 31.914,
+          "symbols": 28.372,
+          "sorting": 15.434,
+          "matrix": 5.036
+        },
+        "default": {
+          "fib": 15.292,
+          "tak": 15.978,
+          "binary-trees": 10.632,
+          "hash-lookup": 14.139,
+          "closures": 3.471,
+          "symbols": 8.19,
+          "sorting": 11.761,
+          "matrix": 31.365
+        },
+        "base": {
+          "fib": 3.912,
+          "tak": 17.652,
+          "binary-trees": 27.129,
+          "hash-lookup": 17.869,
+          "closures": 31.583,
+          "symbols": 28.524,
+          "sorting": 15.889,
+          "matrix": 5.362
+        },
+        "declared": {
+          "fib": 4.894,
+          "tak": 3.237,
+          "binary-trees": 4.866,
+          "hash-lookup": 8.045,
+          "closures": 2.965,
+          "symbols": 4.039,
+          "sorting": 6.874,
+          "matrix": 5.095
+        }
+      }
+    },
+    {
+      "order": [
+        "default",
+        "declared",
+        "fp",
+        "base"
+      ],
+      "load_before": 6.251953125,
+      "load_after": 6.251953125,
+      "ms": {
+        "default": {
+          "fib": 15.014,
+          "tak": 16.119,
+          "binary-trees": 9.87,
+          "hash-lookup": 13.541,
+          "closures": 3.292,
+          "symbols": 7.801,
+          "sorting": 11.562,
+          "matrix": 30.528
+        },
+        "declared": {
+          "fib": 5.145,
+          "tak": 3.169,
+          "binary-trees": 4.946,
+          "hash-lookup": 7.734,
+          "closures": 2.8,
+          "symbols": 4.113,
+          "sorting": 6.833,
+          "matrix": 5.057
+        },
+        "fp": {
+          "fib": 4.066,
+          "tak": 4.711,
+          "binary-trees": 27.628,
+          "hash-lookup": 17.466,
+          "closures": 31.342,
+          "symbols": 28.381,
+          "sorting": 15.389,
+          "matrix": 5.098
+        },
+        "base": {
+          "fib": 3.889,
+          "tak": 17.696,
+          "binary-trees": 26.847,
+          "hash-lookup": 17.548,
+          "closures": 31.844,
+          "symbols": 28.296,
+          "sorting": 16.209,
+          "matrix": 5.085
+        }
+      }
+    },
+    {
+      "order": [
+        "declared",
+        "base",
+        "default",
+        "fp"
+      ],
+      "load_before": 6.251953125,
+      "load_after": 6.251953125,
+      "ms": {
+        "declared": {
+          "fib": 4.915,
+          "tak": 3.2,
+          "binary-trees": 4.905,
+          "hash-lookup": 7.759,
+          "closures": 2.642,
+          "symbols": 4.069,
+          "sorting": 6.995,
+          "matrix": 5.01
+        },
+        "base": {
+          "fib": 3.91,
+          "tak": 17.947,
+          "binary-trees": 27.306,
+          "hash-lookup": 17.803,
+          "closures": 31.64,
+          "symbols": 27.708,
+          "sorting": 16.333,
+          "matrix": 5.205
+        },
+        "default": {
+          "fib": 15.242,
+          "tak": 16.189,
+          "binary-trees": 9.922,
+          "hash-lookup": 13.766,
+          "closures": 3.35,
+          "symbols": 8.094,
+          "sorting": 12.025,
+          "matrix": 31.265
+        },
+        "fp": {
+          "fib": 4.038,
+          "tak": 4.479,
+          "binary-trees": 27.223,
+          "hash-lookup": 17.494,
+          "closures": 30.901,
+          "symbols": 28.617,
+          "sorting": 15.544,
+          "matrix": 5.114
+        }
+      }
+    },
+    {
+      "order": [
+        "base",
+        "fp",
+        "declared",
+        "default"
+      ],
+      "load_before": 6.251953125,
+      "load_after": 6.251953125,
+      "ms": {
+        "base": {
+          "fib": 4.026,
+          "tak": 17.833,
+          "binary-trees": 26.276,
+          "hash-lookup": 17.294,
+          "closures": 31.931,
+          "symbols": 28.001,
+          "sorting": 16.096,
+          "matrix": 4.963
+        },
+        "fp": {
+          "fib": 4.122,
+          "tak": 4.259,
+          "binary-trees": 26.94,
+          "hash-lookup": 18.512,
+          "closures": 31.274,
+          "symbols": 29.566,
+          "sorting": 15.919,
+          "matrix": 5.113
+        },
+        "declared": {
+          "fib": 5.256,
+          "tak": 3.208,
+          "binary-trees": 4.872,
+          "hash-lookup": 7.814,
+          "closures": 2.793,
+          "symbols": 4.145,
+          "sorting": 6.735,
+          "matrix": 5.352
+        },
+        "default": {
+          "fib": 15.572,
+          "tak": 16.771,
+          "binary-trees": 10.188,
+          "hash-lookup": 14.759,
+          "closures": 3.66,
+          "symbols": 7.929,
+          "sorting": 11.794,
+          "matrix": 31.222
+        }
+      }
+    },
+    {
+      "order": [
+        "fp",
+        "default",
+        "base",
+        "declared"
+      ],
+      "load_before": 6.251953125,
+      "load_after": 6.251953125,
+      "ms": {
+        "fp": {
+          "fib": 3.91,
+          "tak": 4.448,
+          "binary-trees": 27.957,
+          "hash-lookup": 17.103,
+          "closures": 31.296,
+          "symbols": 27.921,
+          "sorting": 15.203,
+          "matrix": 4.993
+        },
+        "default": {
+          "fib": 15.517,
+          "tak": 16.091,
+          "binary-trees": 9.995,
+          "hash-lookup": 14.193,
+          "closures": 3.627,
+          "symbols": 7.848,
+          "sorting": 12.495,
+          "matrix": 31.128
+        },
+        "base": {
+          "fib": 4.28,
+          "tak": 17.842,
+          "binary-trees": 26.981,
+          "hash-lookup": 17.367,
+          "closures": 31.747,
+          "symbols": 27.817,
+          "sorting": 16.446,
+          "matrix": 5.14
+        },
+        "declared": {
+          "fib": 5.0,
+          "tak": 3.24,
+          "binary-trees": 5.117,
+          "hash-lookup": 7.851,
+          "closures": 2.591,
+          "symbols": 3.98,
+          "sorting": 7.041,
+          "matrix": 5.18
+        }
+      }
+    },
+    {
+      "order": [
+        "default",
+        "declared",
+        "fp",
+        "base"
+      ],
+      "load_before": 6.251953125,
+      "load_after": 6.251953125,
+      "ms": {
+        "default": {
+          "fib": 15.084,
+          "tak": 16.404,
+          "binary-trees": 9.866,
+          "hash-lookup": 13.807,
+          "closures": 3.605,
+          "symbols": 8.194,
+          "sorting": 11.312,
+          "matrix": 29.079
+        },
+        "declared": {
+          "fib": 5.264,
+          "tak": 3.921,
+          "binary-trees": 6.111,
+          "hash-lookup": 8.563,
+          "closures": 3.046,
+          "symbols": 4.692,
+          "sorting": 7.17,
+          "matrix": 6.039
+        },
+        "fp": {
+          "fib": 3.907,
+          "tak": 4.535,
+          "binary-trees": 27.265,
+          "hash-lookup": 17.313,
+          "closures": 30.554,
+          "symbols": 28.772,
+          "sorting": 15.856,
+          "matrix": 4.984
+        },
+        "base": {
+          "fib": 3.916,
+          "tak": 17.721,
+          "binary-trees": 26.975,
+          "hash-lookup": 17.518,
+          "closures": 30.589,
+          "symbols": 28.169,
+          "sorting": 15.347,
+          "matrix": 5.068
+        }
+      }
+    },
+    {
+      "order": [
+        "declared",
+        "base",
+        "default",
+        "fp"
+      ],
+      "load_before": 6.251953125,
+      "load_after": 6.251953125,
+      "ms": {
+        "declared": {
+          "fib": 5.159,
+          "tak": 3.455,
+          "binary-trees": 5.056,
+          "hash-lookup": 7.795,
+          "closures": 2.688,
+          "symbols": 3.96,
+          "sorting": 6.734,
+          "matrix": 5.206
+        },
+        "base": {
+          "fib": 3.888,
+          "tak": 17.939,
+          "binary-trees": 26.259,
+          "hash-lookup": 17.299,
+          "closures": 31.108,
+          "symbols": 28.255,
+          "sorting": 16.0,
+          "matrix": 5.18
+        },
+        "default": {
+          "fib": 15.464,
+          "tak": 16.0,
+          "binary-trees": 9.816,
+          "hash-lookup": 15.397,
+          "closures": 3.457,
+          "symbols": 7.955,
+          "sorting": 11.879,
+          "matrix": 30.622
+        },
+        "fp": {
+          "fib": 4.041,
+          "tak": 4.403,
+          "binary-trees": 27.356,
+          "hash-lookup": 17.475,
+          "closures": 31.093,
+          "symbols": 27.443,
+          "sorting": 15.155,
+          "matrix": 5.032
+        }
+      }
+    }
+  ],
+  "tak_median_ms": {
+    "base": 17.777,
+    "fp": 4.4475,
+    "default": 16.105,
+    "declared": 3.2225
+  }
+}

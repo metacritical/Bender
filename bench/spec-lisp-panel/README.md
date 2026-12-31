@@ -120,3 +120,27 @@ make CC=clang NATIVE_EXECUTORS=1 test-recursive-count-lowering ARGS="--out $PWD/
 Use a new output directory for each run. `results.json` records the raw
 in-process times, order, load and binary hashes; `*.asm`, `*.stack`,
 `*-native/native.c` and `recovery.txt` record the checked paths.
+
+An AI-run [eight-block test at `6fa062b32`](../results/recursive-count-6fa062b32.json)
+on the M2 Pro gave these medians for the same 32 Tak calls:
+
+| Production, switch off | Production, switch on | SBCL default | SBCL declared |
+| ---: | ---: | ---: | ---: |
+| 17.777 ms | 4.448 ms | 16.105 ms | 3.223 ms |
+
+The switch-on build was faster in all eight paired blocks; its median was
+still **1.38×** the declared SBCL time. One-minute host load was about 6.25.
+The other seven kernels had identical generated C outside Tak; the
+experiment doesn't show an application-wide speedup.
+
+The Bender bytecode at PCs 5, 8 and 11 calls the same closure three times;
+PC 15 jumps back for the tail call. Both linked Bender helpers had three
+direct recursive calls. With the switch off, each call crosses between the
+integer decrement and the floating-point countdown passed to and returned
+by the child. With it on, that helper contains no `fcvtzs` or `scvtf`.
+Both still compare binary64 inputs, check stack capacity, and poll. Declared
+SBCL compared tagged fixnums, emitted three direct calls and branched back
+for the fourth; default SBCL called generic comparison and subtraction
+routines. Removing the countdown conversions and their associated branches
+accounts for a measurable part of the time here; the remaining difference
+has not been isolated.
