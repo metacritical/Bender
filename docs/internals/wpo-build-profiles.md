@@ -161,6 +161,10 @@ path. A build may report **zero** object bodies, and an emitted body
 may be bypassed by a specialized caller. The count printed by the build
 is not an execution count. A build with no admitted function omits the object.
 The final executable is linked by the host toolchain; this is independent of JIT.
+See [who generates the instructions](../architecture.md#who-generates-the-instructions)
+and [matched loop timings](../benchmarks.md#arm64-code-generation).
+The [libtcc AOT probe](../building.md#experimental-libtcc-builds) needed
+private target adaptations. `--jit=tinycc` does not enable them.
 
 The ARM64 comparison recorded at `ac530d991` covered 106 benchmark
 definitions and 3,242 bytecode PCs: 62 of the 90 mnemonics in
@@ -196,7 +200,9 @@ make CC=clang NATIVE_EXECUTORS=1 test-build-profiles test-wpo-aot-machine
              |                    |           |     Extra WPO passes
              |                    |           +-----+-----+
              |                    |                 |
-             |                    |        Native C + host compiler
+             |                    |        Generated C + optional ARM64 object
+             |                    |                 |
+             |                    |          Host compiler and linker
              |                    |                 |
              |                    +--------+--------+
              |                             |

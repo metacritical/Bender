@@ -20,6 +20,15 @@ keep the automatic JIT policy on supported hosts.
 | Live executor via Clang dylib | `make desktop-jit`; then `BENDER_JIT=clang build/bender-jit …` | A live Bender function → shared native-executor C emitter → Apple Clang → dylib |
 | LLVM ORC | [Separate research branch](https://github.com/metacritical/Bender/tree/research/llvm-orc-jit), `--jit=orc` on that branch only | LLVM IR → ORC LLJIT → in-memory native code |
 
+### Build time and runtime
+
+`--backend direct` produces an application object before launch and
+can be used with `--no-jit`. `--jit=arm64` generates instructions in
+memory after launch. `--jit=tinycc` links a library for compiling small
+functions at runtime; it leaves the application build driver unchanged.
+The [libtcc application experiment](building.md#experimental-libtcc-builds)
+used the file-output API with all JITs disabled.
+
 ## Automatic leaf tier
 
 The [register allocation guide](architecture.md#who-assigns-registers)

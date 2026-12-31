@@ -1,10 +1,9 @@
 # From Bender to C
 
-Bender is a Lisp that compiles to C. That sentence is easy to say and easy to
-doubt, so this chapter shows it. Each example below is a small Clojure-style
-function on the left and, on the right, what it bends into: first the result
-you get when you run it, then (press the **C** button above the right-hand
-pane) the C code the native compiler really generates for it.
+Bender's default application backend generates C. Each example shows a
+Clojure-style function and its result. Select **C** in the right pane
+to inspect the generated code. The [experimental ARM64 backend](#how-direct-aot-links-an-executable)
+can also emit a relocatable object for selected functions.
 
 <!-- AI-authored. Every C excerpt on this page comes from the real tool; none
      is written by hand. Source: docs/compiler/showcase.ben. Command:
@@ -97,6 +96,9 @@ and generated C, then invokes the system linker with their objects,
 `native-arm64.o` when present, `libbender.a` and platform libraries.
 On macOS, `CC=clang` normally invokes Apple `ld` for that last step.
 To select LLVM's linker per build, see [using LLD](building.md#using-llvm-lld-for-application-builds).
+`--jit=tinycc` selects an in-memory runtime compiler for eligible leaves.
+There is no `--backend tinycc` application mode. The [libtcc build
+experiment](building.md#experimental-libtcc-builds) used a separate driver.
 
 The build reports how many ARM64 bodies it emitted. A supported host can
 report zero and still run the application using generated C and the VM.
@@ -105,6 +107,8 @@ to produce an x86-64 executable through the host toolchain. The x86-64
 JIT generates code at runtime and supplies no AOT object.
 See [backend support and ownership](architecture.md#backend-support-and-ownership)
 and [how to verify execution](architecture.md#how-to-verify-which-backend-ran).
+For timings with the input, compiler and runtime policies held constant,
+see the [ARM64 code generation comparison](benchmarks.md#arm64-code-generation).
 
 ### Find compiler options
 

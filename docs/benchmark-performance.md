@@ -18,6 +18,54 @@ The [measurements and settings](../bench/results/stage1-688345da3/analysis.json)
 include input hashes, per-application counts, the two ARM64 code summaries
 and the execution counters. Neither diagnostic measured elapsed time.
 
+## What the linker experiment tested
+
+The [ordinary ARM64 comparison](benchmarks.md#arm64-code-generation)
+keeps the host toolchain fixed. A separate AI-run experiment at
+`9b0f2b94d` investigated whether [libtcc could build the executable](building.md#experimental-libtcc-builds)
+without launching an optimizing compiler. It changed compiler support,
+target adapters and some runtime packaging along with the linker.
+It cannot isolate a speed difference between linkers.
+
+On an Apple M2 Pro, the experiment timed 18 balanced rounds of the
+same three loop batches with JIT and PGO disabled. Times below are
+median milliseconds inside the process. The VM row runs bytecode in
+a libtcc-built launcher. In the direct rows, Bender generated the loop
+instructions and libtcc compiled the surrounding C and linked the file.
+
+| macOS ARM64 prototype | Reduction | Midpoint | Swap |
+|---|---:|---:|---:|
+| VM | 92.87 | 404.94 | 105.54 |
+| Generated C compiled by TinyCC | 356.85 | 1,939.96 | 362.82 |
+| Generated C with two scalar strips enabled | 63.28 | 188.70 | 358.27 |
+| Direct ARM64 | 51.55 | 78.87 | 48.69 |
+| Direct ARM64 with five experimental switches | 26.56 | 31.15 | 26.45 |
+| C reference compiled by TinyCC | 66.81 | 67.24 | 64.26 |
+| Declared SBCL 2.6.11 | 16.00 | 21.24 | 15.78 |
+
+The portable C path skipped GCC/Clang-specific loop optimizations.
+An adapted build admitted the reduction and midpoint scalar strips,
+using a volatile divisor barrier. Swap had no corresponding strip.
+This explains why changing the C compiler can change both the selected
+code and its speed. The five switches are listed in the
+[loop comparison](benchmarks.md#arm64-code-generation).
+
+Separate macOS and Linux probes recorded 576 successful returns per
+direct body (64 warm-up and 512 measured calls in the corresponding
+timing run). A scheduling test at `20000 64` interrupted each body
+128 times. Execution resumed with the VM's checksums. Forcing
+deoptimization prevented all direct entries. These are targeted
+checks; other floating-point modes, thread-local state and general
+application coverage remain open.
+
+The nine Benchmarks Game programs and buffered FASTA matched their
+small and large reference outputs on both hosts in both build modes.
+Spectral norm required a longer timeout. Only Mandelbrot emitted an
+ARM64 body; instrumented runs observed no calls to it at either size.
+Those applications therefore give evidence about C and VM fallback.
+Keep this prototype separate from the [production application
+ratios](benchmarks.md#production-wpo-and-c).
+
 ## What the compiler could analyze
 
 The [semantic coverage runner](../bench/wpo_semantic_coverage.py) compiled

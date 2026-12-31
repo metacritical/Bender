@@ -63,6 +63,36 @@ compilation fails to find a C compiler or SDK, check `xcode-select -p`.
 For prebuilt macOS archives and authoring your own tap, see [Bender releases
 and packaging](releasing.md).
 
+## What the compiler binary contains
+
+`build/bender` includes the CLI, compiler, bytecode VM, core image and
+the runtime features selected at build time. A working development
+installation also supplies the build tools written in Bender, headers,
+runtime archives and library modules. Keep the installation tree together.
+`CC` selects an external compiler driver; the target needs headers,
+libraries and a compatible linker even when Bender emits ARM64 objects.
+
+An AI-run size check at `9b0f2b94d` measured the following ARM64 executables.
+The Make build defaults to `-O2 -g`. Installation strips a copy with
+`strip -x -S` on these systems. One MiB is 1,048,576 bytes.
+
+| Host | Build tree CLI | Stripped CLI | Bytes after stripping |
+|---|---:|---:|---:|
+| macOS, Apple Clang | 5.70 MiB | 5.34 MiB | 5,604,344 |
+| Linux, GCC 12.2 | 22.30 MiB | 4.50 MiB | 4,717,776 |
+
+The difference includes how each toolchain stores debug information.
+These numbers exclude the rest of the installation. For a local check,
+run `make all`, then compare a copy without changing the original:
+
+```sh
+dir=$(mktemp -d)
+cp build/bender "$dir/bender"
+strip -x -S "$dir/bender"
+wc -c build/bender "$dir/bender"
+"$dir/bender" -v
+```
+
 ## Arguments to a standalone program
 
 A compiled executable passes just the user arguments to a top-level
@@ -135,6 +165,38 @@ LLD libraries and `libLLVM`. Copying just that executable would leave
 those dependencies unresolved on a clean Mac. Test the package on a
 machine without Homebrew. A self-contained build toolchain would also
 need a C compiler and access to compatible target headers and libraries.
+
+## Experimental libtcc builds
+
+An AI-run prototype at `9b0f2b94d` used TinyCC
+[`79ba990875c3`](https://github.com/TinyCC/tinycc/commit/79ba990875c3c316f8cd06672896063e38f40887)
+to compile C translation units and link executable files. The driver
+and target adaptations are experimental and **do not ship with Bender**.
+Use the host toolchain for normal builds. The separately supported
+[TinyCC JIT](jit.md#build-time-and-runtime) compiles small functions in
+memory after the application starts.
+
+* **Linux ARM64:** the linker accepted Bender's ELF object. The normal
+  archive needed outline atomics and TLS relocations the linker could
+  not handle. A GCC-prepared archive with local-exec TLS and inline
+  atomics, plus support for `R_AARCH64_TLSLE_ADD_TPREL_LO12_NC` in
+  libtcc, allowed an isolated build. A custom `CC` driver linked the
+  runtime into the program. The direct path also needed explicit TinyCC
+  admission in the generated adapter. Both images used the system
+  loader, libc and libm. GCC ran during tool preparation only.
+* **macOS ARM64:** the linker wrote Mach-O executables but rejected
+  Bender's Mach-O object. A modified writer emitted identical instruction
+  bytes in ELF with Darwin symbol names. The prototype used SDK headers,
+  `libSystem.tbd`, a Bender dylib, target macro and thread-local counter
+  adaptations, and separate ad hoc signing. This leaves SDK independence,
+  static runtime linkage and Darwin unwind support open.
+
+For the [three numerical kernels](benchmarks.md#arm64-code-generation),
+three isolated Linux `bender build` runs per mode gave median **build
+times** of 179 ms for generated C and 263 ms for direct ARM64. The files
+were 4,525,249 and 4,532,545 bytes respectively. These times include
+Bender analysis, C compilation and linking, and exclude running the
+program. See [execution and recovery checks](benchmark-performance.md#what-the-linker-experiment-tested).
 
 ## GNU make
 
@@ -280,7 +342,7 @@ for a transcript with `$` and Bender REPL prompts, and `text` for raw logs
 or diagrams that should not be tokenized. Source and result panes, the API
 reference, and the printable cheat sheet share the same syntax palette.
 The [Documentation workflow](../.github/workflows/docs.yml) builds Stage 1
-and runs the documentation suite on pushes to upstream `master`. It deploys
+and runs the documentation suite on pushes to `metacritical/Bender`'s `master`. It deploys
 `build/site` only if the tested commit is still current. The site can reflect
 changes newer than the latest compiler release. Source links point to the
 commit used for the build.

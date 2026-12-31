@@ -211,13 +211,13 @@ explicit Float32 choices on supported macOS builds.
 ### Deploy
 
 ```sh
-bender --aot app.ben -o app
-bender --aot app.ben --native -o app
+bender build app.ben --dev -o app-vm
+bender build app.ben --production -o app
 ./app
 ```
 
-Plain AOT embeds bytecode. Native AOT lowers eligible regions through C.
-Use `--no-jit` for a hard runtime JIT opt-out.
+Dev embeds bytecode. Production uses WPO and C by default.
+`--backend direct` adds eligible ARM64 objects. `--no-jit` disables JIT.
 
 ### Profile and measure
 

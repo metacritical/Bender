@@ -44,6 +44,11 @@ AI-authored linked-policy regression with
 It uses the host C compiler (`CC`, default `cc`) and does not need a Bender build.
 The same regression runs as part of `make test-direct-jit`.
 
+This archive supplies the in-memory leaf compiler. The separate
+[application link experiment](../building.md#experimental-libtcc-builds)
+used libtcc's file-output API before launch. Selecting a JIT does not
+change the executable linker.
+
 Build the tested static TinyCC version with:
 
 ```sh

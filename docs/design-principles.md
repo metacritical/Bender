@@ -136,12 +136,16 @@ the implementation.
 
 - **Keep generating C.** The portable native backend can reuse the host
   C toolchain. Target-specific JIT and machine-code paths require separate
-  qualification on each supported architecture.
+  qualification on each supported architecture. Compare [equivalent
+  numerical loops](benchmarks.md#arm64-code-generation) and check
+  [what executed](architecture.md#how-to-verify-which-backend-ran)
+  before extending direct emission to a new workload.
 - **Optimization opportunities to measure:**
   - `restrict` where non-aliasing is proven;
   - `musttail`;
   - **LTO** across generated code and `libbender`, so runtime helpers inline;
-  - PGO for images.
+  - the incremental benefit of profile ranking over the same WPO build
+    with `--no-pgo`. Profile observations cannot replace a live guard.
 - **Zig is useful as a cross-compiling toolchain** (`zig cc`), not as an output language.
 - **AOT first** for predictable deployment. The [guarded JIT](jit.md) may
   specialize hot code not covered by verified AOT on supported builds.

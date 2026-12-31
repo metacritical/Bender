@@ -246,6 +246,20 @@ This linting level should be one of :relaxed, :none, :strict, :normal, or a
 Bender number. Any linting message that is of a greater lint level will cause a compilation error
 and stop compilation.
 .TP
+.BR build\ script.ben
+Build a standalone application. The default release profile generates C
+for eligible functions and keeps bytecode for fallback. Use
+\fB\-\-dev\fR for packaged bytecode, or \fB\-\-production\fR to request
+whole-program optimization with a larger scalar budget.
+\fB\-\-backend c\fR selects the portable native backend.
+\fB\-\-backend direct\fR requests experimental ARM64 objects for verified
+regions on supported macOS and Linux Clang targets with native executors.
+Both use \fBCC\fR (default \fBcc\fR) to compile the launcher and link.
+A successful direct build can contain zero ARM64 bodies.
+Use \fB\-\-no\-jit\fR to disable runtime compilation,
+\fB\-\-no\-pgo\fR to ignore saved profiles, and
+\fBbender build \-\-help flags\fR to list compiler switches.
+.TP
 .BR \-\-aot\ script.ben
 Build an AOT executable. Without \fB\-\-native\fR it embeds a compiled
 Bender image executed by the VM; with \fB\-\-native\fR eligible functions
@@ -257,12 +271,13 @@ These options belong after \fB\-\-aot\fR; they are distinct from the
 interpreter options of the same spelling.
 .PP
 The default \fB\-\-jit=auto\fR permits guarded runtime specialization of
-hot arithmetic leaves on supported arm64 macOS launchers, including in native
+eligible hot bytecode on supported hosts, including in native
 and PGO-built images. \fB\-\-jit=arm64\fR explicitly requests the direct
-encoder; \fB\-\-jit=tinycc\fR links the archive specified by
+ARM64 encoder. The x86 family uses \fB\-\-jit=x86_64\fR or
+\fB\-\-jit=x86\fR on matching hosts. \fB\-\-jit=tinycc\fR links the archive specified by
 \fB\-\-jit-tcc-lib\fR and compiles C in memory; \fB\-\-jit=clang\fR uses
-Apple Clang and a temporary dylib at runtime. These choices share the same
-guarded leaf subset. The default requires no deployed compiler. \fB\-\-no-jit\fR
+Apple Clang and a temporary dylib at runtime. These runtime options
+leave the application linker unchanged. The default requires no deployed compiler. \fB\-\-no-jit\fR
 omits that backend from the image and denies Bender's executable-memory FFI
 primitives. It does not disable bytecode evaluation, native AOT or offline PGO.
 For the source CLI put \fB\-\-no-jit\fR before the script.

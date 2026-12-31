@@ -598,7 +598,7 @@ frame on exit, so general representation selection remains open.
 | Escape analysis | Partial | Lexical summaries and local aliases can remove allocations. Backward argument demand proves when a closed callee does not observe a pair operand in semantic SSA. Open entries and unknown effects limit propagation. |
 | Register allocation | Partial | Direct arithmetic uses ARM64 and SysV x86-64 linear scan. The shared allocator drives standalone scalar leaves and loops on both architectures and opt-in linked AArch64 loops, including spills and phi transfers. The AArch64 poll view avoids callback clobbers. Machine calls with scanned roots remain open. Portable C uses the host allocator. |
 | Generational GC | Implemented | Runtime barriers and collection verification remain mandatory for optimized code. |
-| Direct machine-code generation | Partial | Direct JIT regions cover selected shapes. The standalone tier emits guarded assembly for AArch64 and SysV x86-64 scalar leaves and loops without managed calls. Registered AOT executors can opt into physical AArch64 scalar-loop bodies with C fallback. General native AOT emits C. |
+| Direct machine-code generation | Partial | Direct JIT regions and standalone assembly experiments are independent of application AOT. `--backend direct` emits verified scalar bodies in Mach-O or ELF on supported ARM64 hosts. Application builds still compile C adapters and retain VM recovery. No x86 application object emitter. See [backend support](../architecture.md#backend-support-and-ownership). |
 | Optimization diagnostics | Implemented | Opt-in notes identify uncertain arguments, generic dispatch, boxed results and missing guards. They describe unguarded VM facts; they do not count executions. |
 
 ## Progressive typed SSA

@@ -1,5 +1,19 @@
 # Stage 1 AOT loop peers
 
+Read the [ARM64 measurements](../../docs/benchmarks.md#arm64-code-generation)
+alongside the [backend diagram](../../docs/architecture.md#how-an-application-reaches-machine-code).
+Each sample times a batch inside the process after warm-up. With
+`32768 512`, the kernel is called 512 times, cycling through 64 lengths
+from 32,768 down to 32,705. That is 16,761,088 source loop iterations.
+The timer includes dispatch and accumulation of the returned values.
+Compiler startup, linking and the warm-up calls are outside it.
+
+The `combined` variant in `bench/wpo_arm64_math.py` enables `RANGES`,
+`EDGE_FACTS` and `RECOVERY_COPIES` together with `ARM64_FAST` and
+`NAN_CHAIN` (all prefixed `BENDER_WPO_MACHINE_`). `DOUBLE` is a
+separate experiment. The [libtcc prototype](../../docs/benchmark-performance.md#what-the-linker-experiment-tested)
+used an external driver and cannot be selected with these Make targets.
+
 ## Experimental direct ARM64 optimizations
 
 These AI-authored experiments (OpenAI GPT-6.3 Astra) follow Pankaj

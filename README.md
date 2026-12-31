@@ -128,11 +128,19 @@ This channel lives in one VM. Explore [actor mailboxes](examples/mailbox.ben),
 | `bender build app.ben` | Default release: native ahead-of-time (AOT) compilation with VM fallback |
 | `bender build app.ben --wpo` | Release plus experimental whole-program optimization (WPO) |
 | `bender build app.ben --production` | WPO with a larger scalar budget, guarded table updates and checked integer array fills |
+| `bender build app.ben --production --backend direct --no-jit` | Experimental ARM64 objects for eligible functions, with generated C and VM fallback on supported macOS and Linux builds |
 
 Stage 1 is the everyday compiler. It emits C for eligible code and keeps
 the original bytecode available for recovery. A native image can still use
 the JIT. `--no-jit` omits that tier; `--no-pgo` ignores saved profile
 observations. Builds can execute macros, so use trusted sources.
+
+**For production, start with `--backend c`** (the default) and an
+optimizing C compiler. On ARM64, `--backend direct` lets Bender choose
+registers and encode instructions for selected functions. Both routes
+use `CC` to build the launcher and drive the final link. See
+[what the compiler and linker each do](docs/architecture.md#who-generates-the-instructions)
+and [the installation requirements](docs/building.md#what-the-compiler-binary-contains).
 
 ```sh
 BENDER_WPO_NOTES=1 build/bender build examples/quickstart/scores.ben --production -o build/scores-prod
@@ -147,6 +155,29 @@ is an experimental build of the compiler itself. For a C host, see
 [FFI examples](examples/ffi).
 
 ## Benchmarks
+
+The [ARM64 loop comparison](docs/benchmarks.md#arm64-code-generation)
+times numerical work inside a running process. The [application
+comparisons](docs/benchmarks.md#production-wpo-and-c) below include
+startup and I/O. A third measurement, [building an executable](docs/building.md#experimental-libtcc-builds),
+ends before the program starts.
+
+### Warm numerical loops
+
+On an Apple M2 Pro at `9b0f2b94d`, generated C with Apple Clang 21
+was the fastest Bender configuration on all three loops. Median
+milliseconds per batch over 26 rounds, with JIT and PGO disabled:
+
+| Production WPO | Reduction | Midpoint | Swap |
+|---|---:|---:|---:|
+| Generated C | 15.97 | 16.10 | 15.95 |
+| Direct ARM64 | 51.40 | 79.22 | 48.65 |
+| Direct ARM64 with three experimental passes | 26.66 | 30.16 | 26.41 |
+
+See [the C, SBCL and VM controls](docs/benchmarks.md#arm64-code-generation)
+for the workload, compiler switches and execution checks.
+
+### Whole applications
 
 Bender draws inspiration from other language implementations. These measurements
 show where its compiler spends time and where different choices pay off.

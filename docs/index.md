@@ -52,6 +52,10 @@ tool and guides are AI-authored under the maintainer's direction.
 Run it with `bender hello.ben`. Compile it to a standalone program with
 `bender build hello.ben -o hello`. The [release profile](compiler.md#run-a-script-or-build-an-executable)
 compiles eligible code through C and retains the VM for dynamic code.
+For more whole-program analysis use `bender build hello.ben --production`.
+The [architecture guide](architecture.md#who-generates-the-instructions)
+shows when the host compiler selects instructions and when Bender emits
+an ARM64 object. Both application paths require a host toolchain.
 
 ## Documenting your own code
 
@@ -74,3 +78,7 @@ Bender draws inspiration from other language implementations. The
 runtimes. Read the input sizes, policies and raw samples alongside
 each result. Process startup, warm kernel execution and the cost of
 generating and checking test cases answer different questions.
+Start with [ARM64 code generation](benchmarks.md#arm64-code-generation)
+for warm loops, [production WPO](benchmarks.md#production-wpo-and-c)
+for applications, or [compiler size](building.md#what-the-compiler-binary-contains)
+for packaging.

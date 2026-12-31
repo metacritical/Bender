@@ -7,6 +7,17 @@ priorities and the measured reasons for them.
 It leaves the original proposals and assessment intact. Stage 1 remains
 the recommended compiler. Stage 2 remains experimental.
 
+## ARM64 progress at 9b0f2b94d
+
+Stage 1 now emits [relocatable application objects](../architecture.md#backend-support-and-ownership)
+for selected ARM64 functions. The [numerical comparison](../benchmarks.md#arm64-code-generation)
+tests interval proofs, edge facts and recovery-aware copies with compact
+instructions and NaN guard propagation. Keep these switches opt-in.
+For the next comparison, track admission of nested loops, time spent
+in the generated C fallback, and the cost of reconstructing live slots.
+The [FASTA execution trace](../benchmark-performance.md#what-ran-in-fasta)
+shows why counting emitted symbols alone misses the limiting operation.
+
 ## Starting point and success measures
 
 At `d3f149b8a` the 14-entry census verified 56 bodies. Of 281 static

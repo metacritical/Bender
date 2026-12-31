@@ -89,7 +89,7 @@
                (bend/bend-html spec-pane)))
     (if-let [pane (and compiler (first-bend (compiler :text)))]
       (feature "Bender to C"
-               "Type-inferred numeric code lowers to native C. This is the loop the compiler emits for a small function."
+               "The default native backend generates C. Inspect a numerical loop and the guards that let it run."
                ["g-compiler.html" "From Bender to C"]
                pane)
       "")
@@ -141,6 +141,7 @@
             "</p>"
              (if core? (string "<a class=\"btn\" href=\"g-getting-started.html\">Get started</a><a class=\"btn alt\" href=\"m-core.html\">API reference</a>"
                                (when (guide? site "bender-cheatsheet") "<a class=\"btn alt\" href=\"g-bender-cheatsheet.html\">Cheat sheet</a>")
+                               (when (guide? site "architecture") "<a class=\"btn alt\" href=\"g-architecture.html#how-an-application-reaches-machine-code\">Architecture</a>")
                                (when (guide? site "benchmarks") "<a class=\"btn alt\" href=\"g-benchmarks.html\">Benchmarks</a>")
                                (chrome/repository-link "btn alt"))
               "<a class=\"btn\" href=\"names.html\">All names</a>")

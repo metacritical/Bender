@@ -384,6 +384,19 @@
 (def current-results (string (slurp (string core-dir "/g-benchmarks.html"))))
 (def benchmark-hub (string (slurp (string core-dir "/g-benchmark-archive.html"))))
 (def performance (string (slurp (string core-dir "/g-benchmark-performance.html"))))
+# Check the public routes from deployment to measured execution and back.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(each [page marker] [["index" "g-architecture.html#how-an-application-reaches-machine-code"]
+                     ["g-architecture" "id=\"who-generates-the-instructions\""]
+                     ["g-architecture" "g-benchmarks.html#arm64-code-generation"]
+                     ["g-benchmarks" "id=\"arm64-code-generation\""]
+                     ["g-benchmarks" "16,761,088"]
+                     ["g-benchmark-performance" "id=\"what-the-linker-experiment-tested\""]
+                     ["g-building" "id=\"experimental-libtcc-builds\""]
+                     ["g-building" "id=\"what-the-compiler-binary-contains\""]
+                     ["g-jit" "g-building.html#experimental-libtcc-builds"]]
+  (assert (contains? (string (slurp (string core-dir "/" page ".html"))) marker)
+          (string "backend guide: " page " " marker)))
 (each rev ["3ec1a423f" "4c22f9112"]
   (def download (string "wpo-revisions-" rev ".json"))
   (assert (= (string (slurp (string "bench/results/" download)))

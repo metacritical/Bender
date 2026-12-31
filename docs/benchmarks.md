@@ -11,6 +11,7 @@ macOS 26.6.2 ARM64 and Apple Clang 21. Small gaps can change sign on a rerun.
 
 | Question | Evidence |
 | --- | --- |
+| Which backend runs a warm numerical loop fastest? | [ARM64 code generation](#arm64-code-generation) |
 | How fast is a prebuilt application? | [Production WPO and C](#production-wpo-and-c), [Go](#go), [seven runtimes](#seven-runtime-comparison) |
 | How much does FASTA's source layout matter? | [FASTA source comparison](#fasta-source-comparison) |
 | What does a fixed bytecode template change? | [Permutation experiment](#permutation-experiment) |
@@ -26,6 +27,59 @@ better. A ratio of 1.25× means Bender took 25% longer than the named
 comparison. Each aggregate gives equal weight to each input. Keep the
 panels separate: input sets, compiler options, reference ports, process
 launch and measurement order differ.
+
+## ARM64 code generation
+
+The AI-run comparison at `9b0f2b94d` uses the same Apple M2 Pro for
+three loops: add successive integers, integrate by the midpoint rule
+and exchange two values repeatedly. Each process warms up with 64 calls
+per kernel, then times 512 calls over 16,761,088 loop iterations per
+kernel. The timer excludes startup and compilation. Lower is better.
+
+Median milliseconds per batch across 26 balanced rounds:
+
+| Configuration | Reduction | Midpoint | Swap |
+|---|---:|---:|---:|
+| C reference, Apple Clang 21 | 15.84 | 19.53 | 16.01 |
+| Optimized SBCL 2.6.11 | 16.08 | 21.22 | 15.93 |
+| Bender VM | 92.45 | 409.27 | 106.77 |
+| Bender generated C, Apple Clang 21 | 15.97 | 16.10 | 15.95 |
+| Direct ARM64 | 51.40 | 79.22 | 48.65 |
+| Direct with three passes | 26.66 | 30.16 | 26.41 |
+| Direct with five passes | 26.85 | 31.40 | 26.50 |
+
+All 1,014 timed checksums matched across 13 configurations, including
+the individual experiments omitted from the table. LLDB confirmed entry
+into all 27 direct bodies in separate probes. The three-pass build had
+the lowest direct medians here. Small differences can vary on a shared
+machine. Generated C retained a clear lead over every direct variant.
+
+The three experimental switches combine interval analysis (`RANGES`),
+branch facts (`EDGE_FACTS`), moves that preserve recovery state
+(`RECOVERY_COPIES`). The five-pass variant adds compact instructions (`ARM64_FAST`) and
+deferred NaN checks (`NAN_CHAIN`). Each name takes the prefix
+`BENDER_WPO_MACHINE_`. The runner also measures individual passes and
+exact doubling separately. All native Bender builds use `--production
+--no-pgo --no-jit --no-incremental`.
+
+To repeat on Apple Silicon with Apple Clang, LLDB, Python 3.10+ and
+SBCL, use a clean checkout and a fresh output directory:
+
+```sh
+export CC=clang NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 BENDER_NO_PROFILE=1
+make clean
+make -j6 all build/bender.h
+build/bender -v
+out=$(mktemp -d)
+make bench-wpo-arm64-math ARGS="--out $out/loops"
+```
+
+The [runner](../bench/wpo_arm64_math.py) compares outputs against the
+VM, checks forced fallback, records SBCL disassembly and compares the
+direct object instructions with the linked code. Separate LLDB probes
+check entry into each direct body. See [how the backends divide the
+work](architecture.md#who-generates-the-instructions) and the separate
+[libtcc measurements](benchmark-performance.md#what-the-linker-experiment-tested).
 
 ## Production WPO and C
 

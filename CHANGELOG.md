@@ -1,6 +1,18 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+- AI-authored Stage 1 changes add `--backend c` and experimental
+  `--backend direct` for application builds. On supported ARM64 macOS
+  and Linux targets, Bender can emit relocatable objects with recovery
+  maps for verified loops. The default backend continues to generate C.
+- `bender build --help flags` lists compiler switches. Shared development
+  observations can rank eligible work; runtime guards remain active.
+- [Backend measurements](docs/benchmarks.md#arm64-code-generation)
+  distinguish warm loops, whole applications and experimental
+  [libtcc packaging](docs/building.md#experimental-libtcc-builds).
+
 ## Bender 1.0.0
 - First Bender release series, with source installation and macOS packages.
   Janet's historical entries below describe the upstream project; Bender's

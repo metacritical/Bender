@@ -31,16 +31,37 @@ The experimental direct backend adds an ARM64 object when it can verify
 a suitable function. Both builds still need a C toolchain.
 
 ```text
-Build: source → parse and expand macros → bytecode + optional semantic graph
-       Package bytecode, analyze calls and select native code
-       ├─ Launcher, frame adapters and C executors → CC → object files
-       └─ Direct only: verified scalar loops → Bender → native-arm64.o
-       Available objects + runtime + system libraries → linker → executable
+Build: source → expand macros → bytecode + optional semantic graph
+       Analyze calls and loops. WPO proves facts; profiles can rank candidates.
+       ├─ Both backends: launcher, guards, C executors → CC → objects
+       └─ Direct only: verified scalar graph + recovery map
+                       → register allocation → ARM64 words → native-arm64.o
+       CC drives the link: objects + runtime + platform libraries → executable
 
 Run:   script or application image
        ├─ Registered AOT executor when available and eligible
        └─ VM for remaining work → optional JIT for eligible hot code
 ```
+
+### Who generates the instructions?
+
+For a numerical loop, ask where its arithmetic became machine instructions:
+
+| Selected path | Who selects instructions and assigns registers? | What the linker receives |
+|---|---|---|
+| Generated C, including a scalar strip | The host C compiler, for example Clang | Compiled C objects |
+| Direct ARM64 AOT | Bender for the verified body; the C compiler for its adapter | Bender's relocatable object plus compiled C objects |
+| VM or runtime JIT | The interpreter dispatches bytecode; a JIT may later compile an eligible region | The packaged image and runtime; no object for the later JIT region |
+
+In the [ARM64 comparison](benchmarks.md#arm64-code-generation) the
+instruction words for each direct body matched between its object and the
+linked executable. The linker placed the code and resolved references.
+For these builds, improving a register move or a guard inside that body
+requires changing Bender's lowering. Changing `CC` can also change the
+generated C and adapter code. To isolate a linker, keep the same objects,
+runtime and target, vary only the linker, then verify execution and time
+the results. The [LLD check](building.md#using-llvm-lld-for-application-builds)
+verified linkage and output; it did not measure a speedup.
 
 ### Follow a function through the system
 

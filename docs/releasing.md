@@ -23,6 +23,11 @@ are available if macOS blocks the downloaded binary. Native AOT compilation
 requires Apple's command-line tools or Xcode even when using a prebuilt
 compiler. This release does not provide Linux or Windows packages.
 
+Check `bender build --help` against the installed version before using
+development-branch options. The [CLI size measurements](building.md#what-the-compiler-binary-contains)
+exclude the rest of the package. Neither the experimental libtcc driver
+nor a bundled LLD ships in these archives.
+
 ## Package Bender in another tap or package manager
 
 Use the [public source](https://github.com/metacritical/Bender), not an

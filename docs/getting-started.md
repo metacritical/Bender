@@ -232,7 +232,10 @@ The range is inclusive, so the check visits 21 inputs. Replace `inc` with
 
 ## Compile it
 
-Use `build` to compile a standalone executable with `$CC` (or `cc`):
+Use `build` to compile a standalone executable with `$CC` (or `cc`).
+Install the [host development tools](building.md#install-on-macos)
+on the build machine. The generated program includes the Bender runtime;
+keep any external libraries and data your application needs available.
 
 ```sh
 bender build hello.ben
@@ -247,6 +250,10 @@ when you want a bytecode image or additional experimental optimization:
 bender build hello.ben --dev -o hello-dev
 bender build hello.ben --production -o hello-prod
 ```
+
+The default native backend is `c`. The [direct ARM64 experiment](compiler.md#how-direct-aot-links-an-executable)
+still uses a C compiler for the launcher. A program as small as this
+greeting can build successfully with zero direct bodies.
 
 On supported hosts, the JIT can compile hot bytecode at runtime in all
 three profiles. Add `--no-jit` to omit it. For source execution, use
