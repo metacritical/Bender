@@ -1,6 +1,6 @@
 # Bender
 
-<img src="assets/bender.svg" alt="Bender" width="108" align="right">
+<img src="https://static.wikitide.net/greatcharacterswiki/thumb/c/c5/BenderBendingRodr%C3%ADguez.png/600px-BenderBendingRodr%C3%ADguez.png" alt="Bender Bending Rodríguez" width="168" align="right">
 
 **A dynamic Lisp for scripts, native applications and numerical computing.**
 Explore an idea in the REPL, check it against an executable specification,
