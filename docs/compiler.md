@@ -87,9 +87,32 @@ observation to rank WPO decisions; it doesn't need the cache at runtime.
 Use `--backend c` for the C path. See [what is recorded and when feedback is
 ignored](internals/pgo-auto.md#sharing-development-observations).
 
-Use `bender build --help` for the short interface. The existing `--aot`
-interface retains its advanced options, including explicit training and
-its stricter `--release` option that requires verified profile evidence.
+### Find compiler options
+
+Use `-h` or `--help` at each level. The build reference lists the WPO and
+native compiler environment switches separately from command-line options.
+Search is case-insensitive and matches names and descriptions.
+
+```sh
+bender --help                        # Script and REPL options
+bender build -h                      # Profiles, backends and library examples
+bender build --help flags            # All compiler switch examples
+bender build --help flags ranges     # Find range optimizations
+bender build --help flags BENDER_NATIVE_SYMBOL_IDENTITY
+bender --aot --help                  # Low-level AOT and explicit training
+```
+
+Each assignment in the switch reference is an example. Some turn off
+default passes, some select experiments and others only apply to internal
+compiler paths. For example, use `BENDER_WPO_NOTES=1 bender build app.ben
+--production` to inspect decisions. Eligibility and fallback still apply.
+`BENDER_WPO_DIRECT` controls guarded closure calls. Use `--backend direct`
+to request ARM64 object emission.
+
+The low-level `--aot --release` requires verified profile evidence.
+`bender build --release` selects the default native application profile.
+After `--aot app.ben -E`, even `--help` is passed to the application.
+Run `make test-build-help` to check the AI-authored help and switch index.
 Run `make test-build-profiles` on a native-executor host with Python 3
 and a C compiler to check the profiles and generated bounds guards.
 

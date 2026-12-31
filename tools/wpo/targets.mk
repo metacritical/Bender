@@ -14,6 +14,7 @@ bench-wpo-nest: $(NATIVE_TEST_RUNTIME)
 
 WPO_TOOLS=tools/wpo/driver.ben tools/wpo/report.ben tools/wpo/cfg.ben tools/wpo/ssa.ben tools/wpo/identity.ben
 WPO_TOOLS+=tools/wpo/build-profile.ben tools/wpo/spec-candidates.ben
+WPO_TOOLS+=tools/wpo/build-help.ben tools/wpo/help-wpo.ben tools/wpo/help-native.ben
 WPO_TOOLS+=tools/wpo/notes.ben
 WPO_TOOLS+=tools/wpo/profile-notes.ben
 
@@ -147,8 +148,15 @@ test-wpo-table-reuse: $(NATIVE_TEST_RUNTIME)
 	$(BENDER_TARGET) --no-jit test/suite-wpo-table-reuse.ben
 	$(PYTHON) -B test/wpo-table-reuse.py
 
-.PHONY: test-build-profiles
-test-build-profiles: $(NATIVE_TEST_RUNTIME)
+.PHONY: test-build-help test-build-profiles
+test-build-help: $(BENDER_TARGET)
+	$(PYTHON) -B test/build-help.py
+
+ifeq ($(strip $(RUN)),)
+test-parallel-group: test-build-help
+endif
+
+test-build-profiles: test-build-help $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/build-profiles.py
 
 .PHONY: test-build-libraries

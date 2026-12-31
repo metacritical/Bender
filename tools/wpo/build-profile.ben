@@ -1,23 +1,7 @@
 # AI-authored CLI policy. Keep the low-level AOT grammar independent.
 (def usage `usage: bender build FILE.ben [-o OUTPUT] [--dev | --release | --production]
-  --dev          bytecode image with automatic JIT where supported
-  --release      native AOT with VM fallback (default)
-  --production   native AOT with experimental whole-program passes
-  --backend c|direct    application AOT: C (default), or ARM64 object code for verified regions
-  --no-jit       omit the runtime code generator from the application
-  --no-native    build a VM image instead of native AOT
-  --wpo / --no-wpo    override whole-program passes
-  --no-pgo       ignore cached ranking observations
-  --shared-pgo   train a dev image or use its observations in a WPO build
-  --no-incremental    disable incremental cache reuse
-Library: bender build MANIFEST.ben (--object | --static | --shared) [--prefix NAME] [-o OUTPUT]
-  --object       position-independent .o with a unit factory
-  --static       .a archive with a unit factory
-  --shared       new directory containing a shared library and C header
-  --prefix NAME  C symbol prefix (default: manifest basename without .ben)
-  --export NAME  use a single source file instead of a manifest; repeat for more exports
-Libraries require the host Bender VM. Application profiles and passes do not apply.
-Advanced compilation and explicit profile training: bender --aot`)
+       bender build MANIFEST.ben (--object | --static | --shared) [options]
+Run bender build --help for options and examples.`)
 
 (def- profile-path (dyn :current-file))
 
@@ -50,9 +34,10 @@ Advanced compilation and explicit profile training: bender --aot`)
   (os/exit 0))
 
 (defn configure [args]
-  (when (or (= 0 (length args)) (has-value? args "--help"))
-    (print usage)
-    (os/exit (if (empty? args) 2 0)))
+  (when (or (empty? args) (has-value? args "--help") (has-value? args "-h"))
+    (def dir (string/slice profile-path 0 (- (length profile-path) (length "build-profile.ben"))))
+    (def help (dofile (string dir "build-help.ben") :env (make-env)))
+    (os/exit ((get-in help ['show :value]) args)))
   (var profile nil)
   (var backend nil)
   (var mode nil)

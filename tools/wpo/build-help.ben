@@ -1,0 +1,154 @@
+# Load the reference only on help requests. No source or build settings
+# are needed to display it. AI-authored by OpenAI GPT-6.3 Astra.
+(def- overview `usage: bender build FILE.ben [options]
+
+Application profiles (choose one)
+  --release       Compile eligible functions ahead of time (AOT). Default.
+  --dev           Build a bytecode image with automatic JIT where supported.
+  --production    Native AOT with whole-program optimization (WPO), a larger
+                  selection budget and guarded table and array updates.
+  -o OUTPUT       Set the output path. Default: FILE without .ben.
+
+Code generation
+  --backend c|direct
+      c           Generate C for the host compiler to optimize (default).
+      direct      Emit ARM64 objects for verified regions on macOS or Linux.
+                  Requires WPO and native executors. Other code uses C or
+                  the VM. A build can contain zero direct bodies.
+  --no-native     Use a VM image. Neither this nor --dev takes --backend.
+  --no-jit        Omit runtime code generation. AOT still works.
+
+Optimization and training
+  --wpo           Enable whole-program passes on a native release build.
+  --no-wpo        Disable the extra passes. Incompatible with direct.
+  --no-pgo        Ignore cached profile-guided optimization (PGO) rankings.
+  --shared-pgo    Collect feedback when a dev image runs, or use it for WPO.
+                  macOS/Linux only. Incompatible with --no-pgo.
+  --no-incremental  Disable opt-in incremental cache reuse.
+
+Libraries (macOS/Linux; require the host Bender VM)
+  bender build MANIFEST.ben (--object | --static | --shared) [options]
+  --object        Write a position-independent .o with a unit factory.
+  --static        Write a .a archive with a unit factory.
+  --shared        Create a directory with a shared library and C header.
+  --prefix NAME   Set the C symbol prefix (default: manifest basename stem).
+  --export NAME   Read a source file instead of a manifest. Repeat for exports.
+  -o OUTPUT       Set the object, archive or new shared-library directory.
+  Application profiles, backends and optimization flags do not apply here.
+
+Examples
+  bender build app.ben
+  bender build app.ben --dev --no-jit -o app-vm
+  bender build app.ben --production --backend c --no-jit --no-pgo -o app-c
+  bender build app.ben --production --backend direct --no-jit --no-pgo -o app-arm
+  bender build app.ben --release --wpo --no-incremental -o app-wpo
+  bender build math.ben --static --export add --prefix calc -o calc.a
+
+Train with representative input, then build using the observations:
+  bender build app.ben --dev --shared-pgo -o app-dev
+  ./app-dev training-input
+  bender build app.ben --production --shared-pgo -o app-prod
+
+More help
+  -h, --help                       Show these options and examples.
+  bender build --help flags        List compiler environment switches.
+  bender build --help flags ranges Filter switches by name or description.
+  bender --aot --help              Low-level compilation and explicit PGO.`)
+
+(def aot `usage: bender --aot FILE.ben [options]
+Build a VM image by default. For build profiles and backend selection,
+see bender build --help. This interface uses a stricter --release.
+
+Output
+  -o PATH             Output basename (default: input without .ben).
+  -c                  Write generated C files without linking.
+  -S                  Print generated C to stdout without linking.
+  -E [ARGS...]        Build in a temporary directory, run and clean up.
+                      All following arguments go to the application.
+  --native            Compile eligible functions ahead of time; VM fallback.
+  --native-telemetry  Keep native execution counters (requires --native).
+  -Oz                 Optimize and strip a linked binary for size.
+  --upx               Pack a supported Linux ELF with UPX. Requires --native
+                      and a replayable PGO workload.
+
+Runtime code generation
+  --jit=auto          Select the runtime JIT automatically (default).
+  --jit=arm64         Request ARM64 runtime code generation.
+  --jit=x86           Request 32-bit x86 runtime code generation.
+  --jit=x86_64        Request 64-bit x86 runtime code generation.
+  --jit=clang         Request Clang as the runtime compiler.
+  --jit=tinycc        Request TinyCC. Supply its static archive below.
+  --jit-tcc-lib FILE  Absolute path to libtcc.a (or set BENDER_TINYCC_LIB).
+  --no-jit            Omit runtime code generation from the image.
+
+Native compilation and linking
+  --include FILE      Add another Bender input to call analysis. Repeatable.
+  --externs FILE      Read a Bender file defining an externs dictionary.
+  -x FILE             Add a C input to the build. Repeatable.
+  --ldflags STRING    Pass extra linker flags as a single argument.
+  --dce               Eliminate unreachable definitions with --native.
+  --closed-world      Verify one standalone module with --native --no-auto-pgo.
+                      No extra inputs, DCE, PGO, partitions or cache reuse.
+  --native-fib-frame  Experimental frame specialization on static macOS ARM64.
+                      Requires --native --no-auto-pgo and native executors.
+
+Profile-guided optimization (PGO)
+  --pgo "ARGS"        Run a native training workload and replay for parity.
+  --pgo-stdin FILE    Provide stdin for --pgo training and replay.
+  --pgo-auto          Merge and verify cached automatic runs for this output.
+  --no-auto-pgo       Skip cached automatic evidence for this build.
+  --release           Require verified cached evidence. Omit automatic
+                      profiling and native telemetry from the final binary.
+  Training and release require --native and a linked binary. Choose one
+  of --pgo, --pgo-auto or --release. Training runs application code.
+
+Examples
+  bender --aot app.ben --native --no-auto-pgo -c -o app
+  bender --aot app.ben --no-jit -E sample.txt
+  bender --aot app.ben --native --pgo "1000" --pgo-stdin input.txt -o app
+  bender --aot app.ben --native --release -o app
+  -h, --help          Show these options and examples.`)
+
+(def- path (dyn :current-file))
+(defn- entries-for [name]
+  (def dir (string/slice path 0 (- (length path) (length "build-help.ben"))))
+  (get-in (dofile (string dir name ".ben") :env (make-env)) ['entries :value]))
+
+(defn- flags [filter-text]
+  (def query (string/ascii-lower (or filter-text "")))
+  (var found false)
+  (each entries [(entries-for "help-wpo") (entries-for "help-native")]
+    (each [key sample description] entries
+      (when (or (empty? query)
+                (string/find query (string/ascii-lower (string key " " description))))
+        (unless (or found (not (empty? query)))
+          (print `Compiler environment switches (example values, not defaults)
+Set a variable before invoking Bender in a POSIX shell. A switch requests
+a pass; eligibility, guards and fallback still apply. Some switches target
+internal compiler paths. Use --backend to select application code generation.
+
+Examples
+  BENDER_WPO_NOTES=1 bender build app.ben --production
+  BENDER_WPO_MACHINE_RANGES=1 bender build app.ben --production --backend direct
+  BENDER_WPO_NONNEGATIVE_RANGES=1 bender build app.ben --production --backend c
+  bender build --help flags capture
+
+Switches`))
+        (set found true)
+        (print key "=" sample)
+        (var line " ")
+        (each word (string/split " " description)
+          (when (> (+ (length line) (length word)) 78)
+            (print line)
+            (set line " "))
+          (set line (string line " " word)))
+        (print line))))
+  (if found 0
+    (do (eprint "No compiler switch matches " filter-text ". Try bender build --help flags.") 2)))
+
+(defn show [args]
+  (if (and (has-value? ["--help" "-h"] (get args 0)) (= "flags" (get args 1)))
+    (if (> (length args) 3)
+      (do (eprint "usage: bender build --help flags [FILTER]") 2)
+      (flags (get args 2)))
+    (do (print overview) (if (empty? args) 2 0))))

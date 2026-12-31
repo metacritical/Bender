@@ -7099,6 +7099,13 @@
   (while (< i n)
     (def a (in aotargs i))
     (cond
+      # Handle help before reading input; -E still owns its entire tail.
+      # AI-authored by OpenAI GPT-6.3 Astra.
+      (or (= a "--help") (= a "-h"))
+      (do (def dir (or (aot-tools-dir) (aot-die "build tools missing; set BENDER_TOOLS")))
+          (def help (dofile (string dir "/wpo/build-help.ben") :env (make-env)))
+          (print (get-in help ['aot :value]))
+          (os/exit 0))
       (= a "-o") (do (set out (aot-next aotargs i "-o")) (+= i 2))
       (= a "-c") (do (set only-c true) (++ i))
       (= a "-S") (do (set print-c true) (++ i))
@@ -7987,6 +7994,8 @@
                 doc [paths...] [-o dir] : Generate an HTML documentation site (also --doc);
                                           no paths documents Bender itself (--all, --source-url U)
                 build FILE.ben          : Native release by default; --dev, --production or build --help
+                build --help flags [FILTER] : Search optimizer switches and example settings
+                --aot --help            : Show low-level build options and examples
                --aot args...           : Build an AOT executable (plain VM image or --native hybrid)
                                           --aot app.ben [-o app] [-c] [-S] [-E args...]
                                           [--native] [--externs F] [--include F] [-x F]
@@ -8018,6 +8027,12 @@
                                           BENDER_AUTO_PGO_MIN_CALLS=N sets auto dump threshold (10000)
                                           XDG_CACHE_HOME selects the PGO cache root
                 --                      : Stop handling options
+
+             Examples:
+               bender -e '(print (+ 2 3))'
+               bender app.ben input.txt
+               bender build app.ben --production --backend c -o app
+               bender build --help flags ranges
              ```)
            (os/exit 0)
            1)
