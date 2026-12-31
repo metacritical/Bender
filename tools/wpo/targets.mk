@@ -983,3 +983,4 @@ test-wpo-parity: $(NATIVE_TEST_RUNTIME)
 bench-bytecode-coverage:
 	@test -n "$(SITE_VM)" && test -n "$(OUT)" || { echo 'set SITE_VM to the instrumented interpreter and OUT to a new directory' >&2; exit 1; }
 	python3 -B bench/bytecode-coverage/qualify.py --site-vm "$(SITE_VM)" --out "$(OUT)" $(if $(AOT_VM),--aot-vm "$(AOT_VM)")
+	python3 -B bench/bytecode-coverage/paired.py "$(OUT)" --out "$(OUT)/paired"

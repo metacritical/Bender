@@ -2,6 +2,8 @@
 
 On macOS ARM64, **all 90 VM mnemonics dispatched** in benchmark source code. A bounded replay of 48 existing benchmark programs and variants reached 71 mnemonics. Two supplemental programs contributed the other 19. Together they run nine additional microbenchmarks; their output at the qualification size matched independent Common Lisp implementations compiled by SBCL. There was a named-function witness for each mnemonic and the profiler reported zero dropped events.
 
+Five programs suffice for a stronger check: k-nucleotide, the Lisp panel, OpenSimplex and the two supplements. On the exact same inputs, SBCL agreed with Bender in all five. Counting only named workload kernels in these paired runs still reaches **90/90**, without startup or harness code. `paired/witnesses.json` records one positive dispatch witness per mnemonic; the adjacent listings contain the machine code for 36 compiled SBCL functions. The panel comparator checks both checksums and ignores only elapsed time. OpenSimplex uses its published absolute tolerance of `0.0001`.
+
 For example, a canceled request took `cncl` in `rt-exchange`, a signaled error took `prop` in `rt-relay`, and a cyclic difference calculation used `movf` to store its previous sample in slot 256. The `noop` workload has a separate control running the same recurrence without the extra dispatch.
 
 That result measures *reached instructions*. It does not establish that SBCL uses the same instructions, that every operand, branch, or recovery path was covered, or that Bender’s direct backend lowered all 90. For example, the SBCL fiber workload implements the same request/reply protocol using continuations. Its checksum checks that protocol; it says nothing about the relative cost of VM fiber operations.
