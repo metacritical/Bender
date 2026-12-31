@@ -8,6 +8,10 @@ bench-bytecode-layouts: $(NATIVE_TEST_RUNTIME)
 bench-bytecode-captured: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/bytecode-coverage/captured.py $(ARGS)
 
+.PHONY: bench-bytecode-fasta
+bench-bytecode-fasta: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/bytecode-coverage/fasta.py $(ARGS)
+
 bench-bytecode-variants: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/bytecode-coverage/extended-variants.py $(ARGS)
 

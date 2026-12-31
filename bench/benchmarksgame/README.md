@@ -172,9 +172,10 @@ tree, and three historical fused C FP pairs remain separate. A new compiler,
 build, input, or source variant must be reviewed independently: matching this
 inventory alone does not qualify a real measurement or settle any threshold.
 
-`make test-game-fasta` runs the AI-authored FASTA oracle against the checked-in
-Bender program in VM and plain AOT. It checks the full generator period,
-wrapping boundaries, and exact output for both canonical sizes. Add
+`make test-game-fasta` runs the AI-authored FASTA oracle against the original
+and [single-buffer variant](variants/fasta-buffered.ben) in VM and plain AOT.
+It checks wrapping boundaries, the generator period, state transfer between
+the two alphabets and exact output for both canonical sizes. Add
 `NATIVE_EXECUTORS=1 GAME_FASTA_AOT_FLAGS=--native` to check native AOT packaging.
 Add `FASTA_PORTS=1` to require C, Rust, cold Julia, SBCL and SBCL-best as well.
 These use the checked-in source entries with no timing harness; `CC`, `RUSTC`,
@@ -186,6 +187,15 @@ python3 -B bench/benchmarksgame/game_fasta_reference.py /path/to/new/input.40000
 
 The generator verifies the checked-in digest before writing and refuses to
 replace an existing path. It does not prepare or authorize a timing run.
+
+The AI-authored variant (OpenAI GPT-6.3 Astra) follows the layout of
+`sbcl-best/fasta.lisp`: typed double thresholds, a local seed carried from
+TWO into THREE, inlined generation and linear search, and one output buffer.
+It generates the repeated fragment one byte at a time. At N=700,000 the
+buffer holds 7,116,745 bytes. It requires the complete result to fit memory
+and a signed 32-bit buffer length. `fasta.ben` remains the bounded-buffer
+workload in existing comparisons. Keep their results separate.
+See the [comparison procedure](../bytecode-coverage/README.md#fasta-source-comparison).
 
 `make test-game-revcomp` checks Bender against an AI-authored byte oracle
 at both canonical sizes and across mixed-case IUPAC and wrap boundaries. The

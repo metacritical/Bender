@@ -116,6 +116,35 @@ startup and file output. PGO and JIT are off. Inspect `results.json` alongside
 which instruction ran in the C executor outside the timing runs. Selection
 of `--backend direct` alone cannot demonstrate direct object execution.
 
+### FASTA source comparison
+
+On macOS ARM64 with Apple Clang, LLDB, Python 3 and SBCL, start from a
+clean native-executor build of the current revision. Use a fresh private
+directory outside the checkout:
+
+```sh
+make CC=clang NATIVE_EXECUTORS=1 bench-bytecode-fasta ARGS="--out $HOME/bender-fasta"
+```
+
+The AI-authored runner (OpenAI GPT-6.3 Astra) compares Clang, both SBCL
+ports and both Bender sources on VM, production C and direct mode.
+It also replays the C compiler command on a private copy of the buffered
+variant's generated C with the search loop's speculation flag initially
+off. This diagnostic control isolates choosing the generic loop up front.
+Exclude it from compiler rankings. The runner expects this revision's
+Apple ARM64 instruction and symbol shapes; inspect any mismatch before
+using it with another compiler.
+
+All ten configurations must match the independent oracle at 16 sizes
+before timing. The ten balanced blocks time whole processes at N=700,000
+including file output, with JIT and PGO disabled. Hash checks, work
+profiles with loop counters, and LLDB stops run outside the timings.
+Compare `buffered/bytecode.tsv`, `buffered/c-linked.log`, `clang.log` and
+the inlined `FASTA-WRITE-RANDOM` in `sbcl-best.log`. Inspect the direct
+build's admission log and `direct_bodies` before attributing execution
+to an ARM64 object. Compare `original/` and `buffered/` as two source
+implementations; their timing difference includes buffer and call costs.
+
 ### Nonnegative integer loop ranges
 
 `BENDER_WPO_NONNEGATIVE_RANGES=1` tries a nonnegative interval first when widening loop header facts for generated C. If a positive initial interval expands to include zero, a nonnegative product followed by a positive-divisor remainder can stay in integer registers. Every incoming edge must sustain the range. Negative inputs, a possible negative zero, or an unsupported product still require the signed, floating-point or generic paths. The generated entry guards check live values, including resumed entries. This opt-in change also applies when a direct build uses the generated-C executor.
