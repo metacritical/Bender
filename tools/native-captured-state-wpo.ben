@@ -2,6 +2,7 @@
 # closure. The registry independently checks the words and capture contract.
 (import ./bytecode-compat :as bc)
 (import ./native-exact-divide :as exact-divide)
+(import ./wpo/state-u32 :as state-u32)
 
 (def- binary
   '{add "+" sub "-" mul "*" div "/" rem "fmod"})
@@ -94,6 +95,13 @@
   (def slots @{})    # frame slot -> live scalar (including guarded live-in reads)
   (def dirty @{})    # only retired VM definitions need materializing
   (def captures @{}) # env slot -> last validated read or immediately published store
+  (def remainder? (some |(= 'rem (bc/canonical-op ($ 0))) (slice rows 0 end)))
+  (def u32 (when (and remainder? (= "1" (os/getenv "BENDER_WPO_STATE_U32")))
+             (state-u32/emitter rows end out)))
+  (defn literal [n]
+    (def value (string "(double)(" n ")"))
+    (when u32 ((u32 :literal) value n))
+    value)
   (defn read-number [name boxed pc]
     (out "    Bender " name "_box = " boxed ";")
     (out "    if (!bender_checktype(" name "_box, BENDER_NUMBER)) WPOS_GUARD(" pc ", 3);")
@@ -101,6 +109,7 @@
     # Inspect the bits without a floating-point comparison on a possible sNaN.
     (out "    uint64_t " name "_bits; memcpy(&" name "_bits, &" name ", sizeof " name "_bits);")
     (out "    if ((" name "_bits & UINT64_C(0x7ff0000000000000)) == UINT64_C(0x7ff0000000000000)) WPOS_GUARD(" pc ", 3);")
+    (when u32 ((u32 :live) name))
     name)
   (defn read-slot [slot pc]
     (or (slots slot)
@@ -110,6 +119,21 @@
   (defn write-slot [slot value]
     (put slots slot value)
     (put dirty slot true))
+  (defn floating [operation left right pc]
+    # A finite result must round-trip through a VM number at each word.
+    # Unsupported values exit before any error or overload can occur.
+    (out "    if (!islessequal(fabs(" left "), 1e100) || !islessequal(fabs(" right "), 1e100)) WPOS_GUARD(" pc ", 2);")
+    (when (= operation "/")
+      (out "    if (fabs(" right ") < 1.0) WPOS_GUARD(" pc ", 2);")
+      (out "    volatile double wpos_divisor_" pc " = " right ";"))
+    (when (= operation "fmod")
+      (out "    if (" right " == 0.0) WPOS_GUARD(" pc ", 2);"))
+    (def value (string "wpos_result_" pc))
+    (out "    double " value " = "
+         (cond (= operation "fmod") (string "nx_int_rem(" left ", " right ")")
+               (= operation "/") (string left " / wpos_divisor_" pc)
+               (string left " " operation " " right)) ";")
+    value)
   (defn save-exit [pc]
     (exit-line (at-exit pc) ":")
     (each slot (sort (keys dirty))
@@ -119,8 +143,12 @@
     (exit-line "    return BENDER_NATIVE_VM;"))
   (out "/* AI-authored WPO captured numeric prefix. */")
   (out preamble)
-  (when (some |(= 'rem (bc/canonical-op ($ 0))) (slice rows 0 end))
+  (when remainder?
     (out exact-divide/int-rem))
+  (when u32
+    (out "#ifndef WPOS_U32_DEFINED\n#define WPOS_U32_DEFINED 1")
+    (out (exact-divide/positive-u32 "wpos_positive_u32"))
+    (out "#endif"))
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_entries, " tag "_edges, " tag "_fallbacks, "
        tag "_ops, " tag "_vmexits, " tag "_conts;")
   (out "static BENDER_THREAD_LOCAL uint64_t " tag "_commits, " tag "_guards[4];")
@@ -165,28 +193,15 @@
       (do (def value (read-slot a pc))
           (out "    v[" c "] = bender_wrap_number(" value "); WPOS_COUNT(_commits);")
           (put captures c value))
-      (= op 'ldi) (write-slot a (string "(double)(" b ")"))
+      (= op 'ldi) (write-slot a (literal b))
       (= op 'movn) (write-slot a (read-slot b pc))
       (= op 'movf) (write-slot b (read-slot a pc))
       (do
         (def operation (or (binary op) (immediate op)))
         (def left (read-slot b pc))
-        (def right (if (immediate op) (string "(double)(" c ")") (read-slot c pc)))
-        # A finite result must round-trip through a VM number at each word.
-        # Bound both inputs before doing arithmetic; unsupported values exit
-        # before the operation (and before any error or overload can occur).
-        (out "    if (!islessequal(fabs(" left "), 1e100) || !islessequal(fabs(" right "), 1e100)) WPOS_GUARD(" pc ", 2);")
-        (when (= operation "/")
-          (out "    if (fabs(" right ") < 1.0) WPOS_GUARD(" pc ", 2);")
-          (out "    volatile double wpos_divisor_" pc " = " right ";"))
-        (when (= operation "fmod")
-          (out "    if (" right " == 0.0) WPOS_GUARD(" pc ", 2);"))
-        (def value (string "wpos_result_" pc))
-        (out "    double " value " = "
-             (cond (= operation "fmod") (string "nx_int_rem(" left ", " right ")")
-                   (= operation "/") (string left " / wpos_divisor_" pc)
-                   (string left " " operation " " right)) ";")
-        (write-slot a value)))
+        (def right (if (immediate op) (literal c) (read-slot c pc)))
+        (write-slot a (or (and u32 ((u32 :emit) pc operation left right))
+                          (floating operation left right pc)))))
     (out "    WPOS_RETIRE(" pc ");"))
   (save-exit end)
   (out "    goto " (at-exit end) ";")

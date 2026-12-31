@@ -5,6 +5,7 @@ set -eu
 : "${CC:=cc}"
 export CC LC_ALL=C BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_NATIVE_EXECUTORS=1
 unset BENDER_WPO_STATE BENDER_NATIVE_CAPTURED_STATE_LEAF BENDER_NATIVE_FORCE_DEOPT
+unset BENDER_WPO_STATE_U32 BENDER_NATIVE_U32_REM
 unset BENDER_WPO_STATE_TEST_ID BENDER_GC_VERIFY BENDER_HEAP_VERIFY BENDER_QUANTUM_REFILL
 root=$(mktemp -d "${BENDER_AOT_TEST_ROOT:-$PWD/build}/wpo-state.XXXXXXXX")
 cleanup() {
@@ -98,16 +99,33 @@ BENDER_WPO_STATE=1 compile fasta "$fasta"
 grep -q ' = nx_int_rem(wpos_result_' "$root/fasta-native/native.c"
 grep -q 'BENDER_NATIVE_CAPTURE_READ' "$root/fasta-native/native.c"
 ./build/bender --no-jit "$fasta" 1000 >"$root/fasta.vm"
-"$root/fasta" --work-profile "$root/fasta.json" 1000 >"$root/fasta.native" 2>"$root/fasta.err"
-BENDER_NATIVE_NO_CONTINUATION=1 "$root/fasta" --work-profile "$root/fasta-no-cont.json" 1000 >"$root/fasta.no-cont" 2>"$root/fasta-no-cont.err"
-BENDER_GC_VERIFY=1 BENDER_HEAP_VERIFY=1 "$root/fasta" 1000 >"$root/fasta.verified" 2>"$root/fasta-verified.err"
-BENDER_NATIVE_FORCE_DEOPT=1 "$root/fasta" 1000 >"$root/fasta.forced" 2>"$root/fasta-forced.err"
-cmp "$root/fasta.vm" "$root/fasta.native"
-cmp "$root/fasta.vm" "$root/fasta.no-cont"
-cmp "$root/fasta.vm" "$root/fasta.verified"
-cmp "$root/fasta.vm" "$root/fasta.forced"
 cmp "$root/fasta.vm" bench/benchmarksgame/expected/fasta.1000.out
-python3 - "$root/fasta.json" "$root/fasta-no-cont.json" <<'PY'
+
+# Exercise the same linked prefix with the optional integer chain and the
+# generic remainder helper both present. AI-authored by OpenAI GPT-6.3 Astra.
+BENDER_WPO_STATE=1 BENDER_WPO_STATE_U32=1 compile u32 "$fasta"
+BENDER_WPO_STATE=1 BENDER_WPO_STATE_U32=1 BENDER_NATIVE_U32_REM=1 compile combined "$fixture"
+run combined combined
+generated=$root/u32-native/native.c
+grep -Fq 'uint32_t wpos_u32_6 = wpos_u32_4 % wpos_load_5_u32;' "$generated"
+grep -Fq 'v[4] = bender_wrap_number(((double)wpos_u32_6));' "$generated"
+id=$(awk '$2 == "gen-random" {print $1}' "$root/u32-native/native-executors.txt")
+test -n "$id"
+"$CC" -std=c99 -O2 -ffp-contract=off -fno-fast-math \
+    -Ibuild -Isrc/include -Isrc/conf -iquote src/core \
+    -DWPO_STATE_NATIVE_C="\"$generated\"" -DWPO_STATE_EXECUTOR="nx_$id" \
+    test/wpo-state-u32.c build/libbender.a -lm -ldl -lpthread -o "$root/u32-seams"
+"$root/u32-seams"
+
+for image in "$root/fasta" "$root/u32"; do
+    "$image" --work-profile "$image.json" 1000 >"$image.native" 2>"$image.err"
+    BENDER_NATIVE_NO_CONTINUATION=1 "$image" --work-profile "$image-no-cont.json" 1000 >"$image.no-cont" 2>"$image-no-cont.err"
+    BENDER_GC_VERIFY=1 BENDER_HEAP_VERIFY=1 "$image" 1000 >"$image.verified" 2>"$image-verified.err"
+    BENDER_NATIVE_FORCE_DEOPT=1 "$image" 1000 >"$image.forced" 2>"$image-forced.err"
+    for output in native no-cont verified forced; do
+        cmp "$root/fasta.vm" "$image.$output"
+    done
+    python3 - "$image.json" "$image-no-cont.json" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -123,4 +141,5 @@ random = next(row for row in rows if row["name"] == "gen-random")
 assert random["entries"] == 8000 and random["ops"] == 104000, random
 print(f"FASTA gen-random: {random['entries']} native entries, {random['ops']} retired words")
 PY
+done
 echo 'PASS WPO captured numeric state: disabled identity, native and forced VM parity, GC, FASTA'

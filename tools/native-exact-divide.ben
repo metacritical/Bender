@@ -91,8 +91,21 @@
 # AI-authored by OpenAI GPT-6.3 Astra.
 (def- narrow? (= "1" (os/getenv "BENDER_NATIVE_U32_REM")))
 (def- rem-name (if narrow? "nx_full_rem" "nx_int_rem"))
+# Share the exact bit decoder with guarded captured-state arithmetic.
+# Each consumer owns its C name and include guard. AI-authored by OpenAI GPT-6.3 Astra.
+(defn positive-u32 [name]
+  (string ``/* Zero means refusal. Including the sign in the exponent rejects negatives.
+   For e = 0..31 the low 52-e bits must be zero. Align the implicit leading
+   one to bit 63, then move it to bit e. */
+static inline uint32_t `` name ``(uint64_t bits) {
+    unsigned e = (unsigned)(bits >> 52) - 1023u;
+    if (e >= 32u || (bits << (12u + e))) return 0;
+    uint64_t sig = (bits << 11) | (UINT64_C(1) << 63);
+    return (uint32_t)(sig >> (63u - e));
+}
+``))
 (def- narrow-rem
-  ``#include <float.h>
+  (string ``#include <float.h>
 #if (defined(__GNUC__) || defined(__clang__)) && (defined(__aarch64__) || defined(__x86_64__)) \
     && FLT_RADIX == 2 && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024 \
     && defined(__SIZEOF_DOUBLE__) && __SIZEOF_DOUBLE__ == 8
@@ -103,16 +116,7 @@ static inline uint64_t nx_rem_bits_(double x) {
     __asm__("" : "+r"(bits));
     return bits;
 }
-/* Zero means refusal. Including the sign in the exponent rejects negatives.
-   For e = 0..31 the low 52-e bits must be zero. Align the implicit leading
-   one to bit 63, then move it to bit e. */
-static inline uint32_t nx_rem_positive_(uint64_t bits) {
-    unsigned e = (unsigned)(bits >> 52) - 1023u;
-    if (e >= 32u || (bits << (12u + e))) return 0;
-    uint64_t sig = (bits << 11) | (UINT64_C(1) << 63);
-    return (uint32_t)(sig >> (63u - e));
-}
-static inline __attribute__((always_inline)) double nx_u32_rem(double x, double y, uint32_t hint) {
+`` (positive-u32 "nx_rem_positive_") ``static inline __attribute__((always_inline)) double nx_u32_rem(double x, double y, uint32_t hint) {
     uint64_t ybits = nx_rem_bits_(y);
     uint32_t q = hint ? hint : nx_rem_positive_(ybits);
     if (hint ? ybits == nx_rem_bits_((double)hint) : q != 0) {
@@ -132,7 +136,7 @@ static inline double nx_u32_rem(double x, double y, uint32_t hint) {
 __attribute__((unused, always_inline))
 #endif
 static inline double nx_int_rem(double x, double y) { return nx_u32_rem(x, y, 0); }
-``)
+``))
 
 # AI-authored (Phase 3h step 4): exact integer fast path for `%` (rem).
 # nx_int_rem(x, y) equals the VM's fmod(x, y) bit for bit. For integral x

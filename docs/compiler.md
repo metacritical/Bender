@@ -109,6 +109,18 @@ compiler paths. For example, use `BENDER_WPO_NOTES=1 bender build app.ben
 `BENDER_WPO_DIRECT` controls guarded closure calls. Use `--backend direct`
 to request ARM64 object emission.
 
+For example, `BENDER_WPO_STATE_U32=1 bender build app.ben --production`
+requests an experimental generated-C optimization for closures that update
+numeric state. It requires `BENDER_WPO_STATE=1` (enabled by WPO) and is
+disabled by `--no-wpo`. It applies to additions and multiplications feeding
+a remainder in a straight-line prefix. Inputs must be exact unsigned
+32-bit integers, including positive zero. The divisor must be positive.
+An overflow, fraction, negative zero or failed guard resumes the VM at the
+original instruction. Stores update the closure immediately. Each call
+reads the live captures again. Subsequent floating-point division retains
+its original rounding. Run `make test-wpo-state` on a native-executor
+build with Clang or GCC and Python 3 to check the AI-authored pass.
+
 Low-level `--aot --native` can execute the application during a build by
 replaying cached training inputs. To skip automatic training and collection,
 use `--no-auto-pgo` and leave `BENDER_AUTO_PGO` unset. `--aot --release`

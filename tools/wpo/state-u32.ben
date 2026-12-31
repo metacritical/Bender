@@ -1,0 +1,69 @@
+# Unsigned facts are scoped to one straight-line captured prefix. A value
+# name denotes a definition, never a mutable frame or environment index.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ../bytecode-compat :as bc)
+
+# Follow only chains feeding a remainder. Writes kill the old destination
+# before reading the operands, including when the destination is an input.
+(defn- producers [rows end]
+  (def slots @{})
+  (def cells @{})
+  (def wanted @{})
+  (for i 0 end
+    (def pc (- end i 1))
+    (def [raw a b c] (rows pc))
+    (def op (bc/canonical-op raw))
+    (def target (if (= 'movf op) b a))
+    (if (= op 'setu)
+      (when (cells c)
+        (put cells c nil)
+        (put slots a true))
+      (when (or (= op 'rem) (slots target))
+        (put slots target nil)
+        (case op
+          'ldu (put cells c true)
+          'movn (put slots b true)
+          'movf (put slots a true)
+          (when (has-value? '[add mul addim mulim rem] op)
+            (put wanted pc true)
+            (put slots b true)
+            (unless (has-value? '[addim mulim] op) (put slots c true)))))))
+  wanted)
+
+(defn emitter [rows end out]
+  (def wanted (producers rows end))
+  (def facts @{})
+  # A live input has known finite bits but no integer proof until first use.
+  # Reject negative zero, fractions and out-of-range values without an FP cast.
+  (defn integer [value pc]
+    (if (= true (facts value))
+      (do
+        (def name (string value "_u32"))
+        (out "    uint32_t " name " = wpos_positive_u32(" value "_bits);")
+        (out "    if (!" name " && " value "_bits) WPOS_GUARD(" pc ", 2);")
+        (put facts value name)
+        name)
+      (facts value)))
+  {:live (fn [value] (put facts value true))
+   :literal (fn [value n] (when (>= n 0) (put facts value (string n "u"))))
+   :emit
+   (fn [pc op left right]
+     (when (and (wanted pc) (facts left) (facts right)
+                (not (and (= op "fmod") (= "0u" (facts right)))))
+       (def x (integer left pc))
+       (def y (integer right pc))
+       (def name (string "wpos_u32_" pc))
+       (if (= op "fmod")
+         (do
+           (out "    if (!" y ") WPOS_GUARD(" pc ", 2);")
+           (out "    uint32_t " name " = " x " % " y ";"))
+         (do
+           # Two uint32 operands cannot overflow a uint64 sum or product.
+           # Only an exact uint32 result may replace the binary64 operation.
+           (out "    uint64_t " name "_wide = (uint64_t)" x " " op " " y ";")
+           (out "    if (" name "_wide > UINT32_MAX) WPOS_GUARD(" pc ", 2);")
+           (out "    uint32_t " name " = (uint32_t)" name "_wide;")))
+       # Keep the ordinary double expression for frame recovery and stores.
+       (def as-double (string "((double)" name ")"))
+       (put facts as-double name)
+       as-double))})

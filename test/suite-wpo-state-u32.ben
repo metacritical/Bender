@@ -1,0 +1,44 @@
+# Check unsigned producer selection independently from the linked C tests.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/state-u32 :as state)
+(start-suite)
+
+(def code @"")
+(defn plan [rows]
+  (buffer/clear code)
+  (def e (state/emitter rows (length rows)
+                        (fn [& xs] (buffer/push-string code (string #@xs "\n")))))
+  (each v ["x" "y" "z"] ((e :live) v))
+  ((e :literal) "negative" -1)
+  ((e :literal) "zero" 0)
+  ((e :literal) "two" 2)
+  (e :emit))
+
+# Both move directions and a published store can feed a later remainder.
+# Overwriting a slot or cell breaks the earlier definition's chain.
+(def chain
+  (plan '[(mul 0 0 1) (movn 2 0) (movf 2 3) (setu 3 0 5) (ldu 4 0 5)
+          (addim 4 4 2) (rem 0 4 1) (mul 0 0 2)]))
+(def first-value (chain 0 "*" "x" "y"))
+(def second-value (chain 5 "+" first-value "two"))
+(assert first-value)
+(assert second-value)
+(assert (chain 6 "fmod" second-value "y"))
+(assert (nil? (chain 7 "*" "x" "y")))
+(assert (= 2 (length (string/find-all "wpos_positive_u32(" code))) "decode each input once")
+(assert (string/find "wpos_u32_5 % y_u32" code))
+(assert (string/find "if (!y_u32) WPOS_GUARD(6, 2)" code))
+(assert (string/find "wpos_u32_0_wide > UINT32_MAX" code))
+(each rows '[[[add 0 1 2] [ldi 0 3] [rem 0 0 1]]
+             [[add 0 1 2] [setu 0 0 3] [setu 1 0 3] [ldu 0 0 3] [rem 0 0 1]]
+             [[add 0 1 2] [div 1 0 1] [rem 1 1 2]]
+             [[add 0 1 2] [setu 0 0 2]]]
+  (assert (nil? ((plan rows) 0 "+" "x" "y"))))
+(def residue (plan '[(rem 0 0 1)]))
+(assert (nil? (residue 0 "fmod" "x" "zero")))
+(assert (nil? (residue 0 "fmod" "negative" "y")))
+(assert (nil? (residue 0 "fmod" "unproven" "y")))
+(assert (empty? code))
+(assert (residue 0 "fmod" "zero" "two"))
+(end-suite)

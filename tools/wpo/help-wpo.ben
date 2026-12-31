@@ -89,6 +89,7 @@
    ["BENDER_WPO_SPEC" "0" "Disable guarded specialization proposed by literal function contracts."]
    ["BENDER_WPO_SPEC_NAMES" "1" "Resolve earlier literal named contracts during specialization."]
    ["BENDER_WPO_STATE" "0" "Disable WPO specialization of captured numeric state."]
+   ["BENDER_WPO_STATE_U32" "1" "With BENDER_WPO_STATE, try guarded uint32 arithmetic feeding a remainder in a captured numeric prefix. Generated C only. The divisor stays live."]
    ["BENDER_WPO_TABLE_HIT" "0" "Disable production fast updates to existing string keys in plain tables."]
    ["BENDER_WPO_TABLE_REUSE" "1" "Reuse a guarded string-key lookup across table operations."]
    ["BENDER_WPO_TEXT_LENGTH" "1" "Fold verified literal string, keyword and symbol lengths."]

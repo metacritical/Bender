@@ -103,6 +103,19 @@ and final positions at the Bender program's 12 significant digits.
 These checks do not establish intermediate bit equality, native entry
 or timing. SBCL uses structures, generic vectors and EQ hash tables.
 
+### Captured numeric state
+
+On Apple Silicon with Apple Clang, LLDB, SBCL and a native-executor build, run
+`make bench-bytecode-captured ARGS="--out $HOME/bender-captured"` with a new
+external directory. This AI-authored experiment (OpenAI GPT-6.3 Astra) compares
+FASTA at N=700,000 under Clang C, optimized SBCL, VM and both production
+backends with `BENDER_WPO_STATE_U32` off and on. It checks the exact output
+digest after each process, including warmups. The 14 balanced blocks include
+startup and file output. PGO and JIT are off. Inspect `results.json` alongside
+`bytecode.tsv`, `sbcl.log` and each `hot.log`: the breakpoint at N=1,000 checks
+which instruction ran in the C executor outside the timing runs. Selection
+of `--backend direct` alone cannot demonstrate direct object execution.
+
 ### Nonnegative integer loop ranges
 
 `BENDER_WPO_NONNEGATIVE_RANGES=1` tries a nonnegative interval first when widening loop header facts for generated C. If a positive initial interval expands to include zero, a nonnegative product followed by a positive-divisor remainder can stay in integer registers. Every incoming edge must sustain the range. Negative inputs, a possible negative zero, or an unsupported product still require the signed, floating-point or generic paths. The generated entry guards check live values, including resumed entries. This opt-in change also applies when a direct build uses the generated-C executor.

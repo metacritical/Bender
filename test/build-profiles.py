@@ -32,7 +32,7 @@ def check_settings(source):
     defaults.update(BENDER_WPO_BUDGET='256', BENDER_WPO_PGO='1')
     changes = {key: '0' for key in defaults if key not in ('BENDER_WPO_BUDGET', 'BENDER_WPO_PGO')}
     changes.update(BENDER_WPO_BUDGET='31', BENDER_WPO_NONNEGATIVE_RANGES='1',
-                   BENDER_WPO_UNSIGNED_REM='1', BENDER_NATIVE_SYMBOL_IDENTITY='1')
+                   BENDER_WPO_UNSIGNED_REM='1', BENDER_WPO_STATE_U32='1', BENDER_NATIVE_SYMBOL_IDENTITY='1')
     for name, flags in production_variants('settings'):
         expected = dict(defaults, BENDER_WPO_AOT_MACHINE_ARM64='0')
         if name.endswith('-direct'):
@@ -46,6 +46,7 @@ def check_settings(source):
             assert settings(*flags, '--shared-pgo') == dict(expected, ranking='true', shared='true')
     disabled = settings('--production', '--backend', 'c', '--no-wpo', overrides=changes)
     assert disabled['BENDER_WPO_NONNEGATIVE_RANGES'] == disabled['BENDER_WPO_UNSIGNED_REM'] == '0'
+    assert disabled['BENDER_WPO_STATE_U32'] == '0'
 
 
 def run(*args, reject=False):
