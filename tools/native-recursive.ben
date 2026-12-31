@@ -109,8 +109,13 @@
         'put (when (and (number? (get ins 1)) (< (ins 1) arity) (not (written (ins 1))))
                (put arrays (ins 1) true))))
     (when (> (length arrays) max-arrays) (skip "too many array parameters"))
+    # A function with only RETN returns the same boxed nil at every exit.
+    # Mixed return conventions stay with the VM. AI-authored by OpenAI GPT-6.2 Astra.
+    (def nil-result (and (= "1" (os/getenv "BENDER_NATIVE_RECURSIVE_NIL_RETURN"))
+                         (some |(= 'retn ($ 0)) code) (not (some |(= 'ret ($ 0)) code))))
     (def ret-kind
-      (or (some |(if (and (= ($ 0) 'ret) (arrays ($ 1))) (arr-kind ($ 1))) code) :num))
+      (if nil-result :nil-result
+        (or (some |(if (and (= ($ 0) 'ret) (arrays ($ 1))) (arr-kind ($ 1))) code) :num)))
     (def params (seq [i :range [0 arity]]
                   (cond (arrays i) (arr-kind i) (and i32 (ints i)) :i32 :num)))
     (def in (array/new-filled n nil))
@@ -274,7 +279,7 @@
                 (unless (or (= ret-kind k) (and (= ret-kind :num) (= k :i32)))
                   (skip (string "returns slot " a " which is " k " at pc " pc)))
                 (array/push returns pc))
-            (= op 'retn) (skip (string "returns nil at pc " pc))
+            (= op 'retn) (if nil-result (array/push returns pc) (skip (string "returns nil at pc " pc)))
             (skip (string "op " op " at pc " pc))))))
     (when (empty? sites) (skip "no self-call"))
     (when (empty? returns) (skip "no return"))

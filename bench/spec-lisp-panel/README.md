@@ -144,3 +144,31 @@ for the fourth; default SBCL called generic comparison and subtraction
 routines. Removing the countdown conversions and their associated branches
 accounts for a measurable part of the time here; the remaining difference
 has not been isolated.
+
+### Other kernels: isolated lowering experiments
+
+The AI-authored `test-panel-lowering` driver keeps the Tak switch on. It
+compares six Bender executables from the same compiler: a baseline and one
+for each of `BENDER_NATIVE_CAPTURED_ADD` (a live unary numeric closure),
+`BENDER_NATIVE_RECURSIVE_NIL_RETURN` (a self-recursive body with only nil
+returns), `BENDER_NATIVE_TUPLE_READ` (an in-bounds callable tuple),
+`BENDER_NATIVE_NUMBER_KEY_GET` (a numeric table key), and
+`BENDER_NATIVE_FILL_PAIR` (a two-element array fill). All five experiments
+are off unless individually enabled with `=1` when building the image.
+The inputs, algorithms and user declarations are unchanged.
+
+On macOS ARM64 with Apple Clang, LLDB, Python 3 and SBCL:
+
+```sh
+make clean
+make -j6 CC=clang NATIVE_EXECUTORS=1 all build/bender.h
+build/bender -v
+make CC=clang NATIVE_EXECUTORS=1 test-panel-lowering ARGS="--out $PWD/build/panel-lowering"
+```
+
+Use a fresh output directory. The driver checks every checksum against
+`run.py`, replays closures, tuples, table misses, sorting errors and parked
+fibers against the interpreter, then records the baseline PC census, linked
+assembly and debugger stops. It measures all eight kernels in every block,
+including both SBCL builds. `results.json` contains the individual batches,
+order, load and hashes. Keep the complete directory for the raw evidence.

@@ -71,7 +71,7 @@
   (assert (<= (length arrays) 4) "more array parameters than NRG_ARRAYS_MAX")
   (defn AX [p] (def o (arr-slot p)) (assert o "array kind without an array parameter") o)
   (def ret-kind (or (plan :ret-kind) :num))
-  (def ret-array (if (= ret-kind :num) nil ret-kind))
+  (def numeric-result (= ret-kind :num))
   (def shadow @{})
   (each i (or (plan :shadow) @[]) (put shadow i true))
   (def shadows (sorted (keys shadow)))
@@ -368,12 +368,12 @@
                  (string/join (seq [[ai s] :pairs (site :args) :unless (array-param ai)] (string "s" s)) ", ")
                  (if (empty? num-params) "" ", ") QD ");")
             (out "      if (__builtin_expect(NRG_STOPPED(r_), 0)) " (stop j 0))
-            (out "      " (if ret-array "(void)r_.r" (string "s" dest " = r_.r")) "; q = " (if int-count "nrg_qi(c, r_.q)" "r_.q") "; NRG_COUNT(NRG_EV_POP, " j "); }")
+            (out "      " (if numeric-result (string "s" dest " = r_.r") "(void)r_.r") "; q = " (if int-count "nrg_qi(c, r_.q)" "r_.q") "; NRG_COUNT(NRG_EV_POP, " j "); }")
             (store dest ret-kind))
-          (= op 'ret)
+          (or (= op 'ret) (= op 'retn))
           (if root
             (out "    *qp = " QD "; *retpc = " pc "; return 0;")
-            (out "    return (NrgRet){" (if ret-array "0.0" (string "s" a)) ", " QD "};")))))
+            (out "    return (NrgRet){" (if numeric-result (string "s" a) "0.0") ", " QD "};")))))
     (out "    __builtin_unreachable();"))
 
   (defn locals [&opt level]
@@ -458,7 +458,8 @@
   (out "        BenderStackFrame *h = NRG_FRAME(R);")
   (out "        Bender ret = bender_wrap_nil();")
   (out "        switch (retpc) {")
-  (each rp (plan :returns) (out "        case " rp ": ret = R[" ((code rp) 1) "]; break;"))
+  (each rp (plan :returns)
+    (when (= 'ret ((code rp) 0)) (out "        case " rp ": ret = R[" ((code rp) 1) "]; break;")))
   (out "        }")
   (out "        int32_t p = h->prevframe;")
   (out "        Bender *ps = f->data + p;")
@@ -482,6 +483,7 @@
       (case k
         :num (out "            ok = ok && bender_checktype(ps[" i "], BENDER_NUMBER);")
         :bool (out "            ok = ok && bender_checktype(ps[" i "], BENDER_BOOLEAN);")
+        :nil-result (out "            ok = ok && bender_checktype(ps[" i "], BENDER_NIL);")
         :self (out "            ok = ok && ps[" i "].u64 == selfbox.u64;")
         :i32 (out "            ok = ok && nrg_isi32_box(ps[" i "]);")
         (when (arr-of k)

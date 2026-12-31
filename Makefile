@@ -477,6 +477,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_strict_fp.c \
 				   src/core/native_divide.c \
 				   src/core/native_captured_state.c \
+				   src/core/native_captured_add.c \
 				   src/core/native_fib_frame.c \
 				   src/core/native_fib_rec.c \
 				   src/core/native_rec_admit.c \
@@ -2841,6 +2842,10 @@ bench-spec-tester: all
 
 bench-spec-lisp-panel: all
 	python3 bench/spec-lisp-panel/run.py
+
+.PHONY: test-panel-lowering
+test-panel-lowering: all build/bender.h
+	python3 -B bench/spec-lisp-panel/check_lowering.py $(ARGS)
 
 .PHONY: bench-spec-lisp-loops
 bench-spec-lisp-loops: all

@@ -49,6 +49,23 @@ static int native_speculation_context_ok(BenderFiber *f) {
 }
 #endif
 
+/* A fixed-slot, nonallocating leaf may omit its real frame only if both
+ * frame checkpoints are unobservable. AI-authored by OpenAI GPT-6.2 Astra. */
+int bender_native_leaf_frame_room(BenderFiber *f, int32_t slots) {
+#ifdef BENDER_BRANCH_COMMIT_SUPPORTED
+    if (!native_speculation_context_ok(f) || !bender_vm.native_calls_ok ||
+            bender_native_work_counting || bender_native_force_deopt ||
+            bender_vm.profile_table || (f->flags & BENDER_FIBER_BREAKPOINT) ||
+            f->stacktop != f->stackstart || slots < 1)
+        return 0;
+    int64_t end = (int64_t)f->stacktop + slots + BENDER_FRAME_SIZE;
+    return end <= f->capacity && end <= f->maxstack && !vm_gc_due_at(&bender_vm, f);
+#else
+    (void)f; (void)slots;
+    return 0;
+#endif
+}
+
 /* The exact writer only stages immediate cells in fixed native storage.
  * Revalidate the live descriptor before the last pressure check. A cold
  * attachment also preserves the original refusal when GC is already due.

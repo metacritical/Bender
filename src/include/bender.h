@@ -1721,6 +1721,9 @@ BENDER_API int bender_native_array_write_ok(BenderFiber *f, Bender callee,
  * points before commit, and permit no reentry. Returns zero before any
  * allocation, or one after both births. */
 BENDER_API int bender_native_branch_room(BenderFiber *f);
+/* Unary numeric closure probe: 0 untouched, 1 with a result, or 2 after
+ * an interrupt at the original unary call. */
+BENDER_API int bender_native_captured_add(BenderFiber *f, Bender callee, Bender arg, Bender *out);
 BENDER_API int bender_native_branch_commit(BenderFiber *f, const BenderFuncDef *d);
 BENDER_API int32_t bender_native_s4_force_budget(void);
 BENDER_API int bender_native_table_remove_fast(Bender ds, Bender key, Bender value);

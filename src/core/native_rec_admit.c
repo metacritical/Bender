@@ -83,7 +83,7 @@ static int nra_shape_ok(const BenderNativeCode *n) {
             n->arity != n->min_arity || n->arity != n->max_arity ||
             (n->words[0] & 255) != JOP_LOAD_SELF)
         return 0;
-    int calls = 0, shifts = 0;
+    int calls = 0, shifts = 0, returns_value = 0, returns_nil = 0;
     for (int32_t i = 0; i < n->length; ++i) {
         uint32_t w = n->words[i];
         switch (w & 255) {
@@ -114,14 +114,16 @@ static int nra_shape_ok(const BenderNativeCode *n) {
             case JOP_LESS_THAN_IMMEDIATE: case JOP_GREATER_THAN_IMMEDIATE:
             case JOP_EQUALS_IMMEDIATE: case JOP_NOT_EQUALS_IMMEDIATE:
             case JOP_PUSH: case JOP_PUSH_2: case JOP_PUSH_3:
-            case JOP_RETURN: case JOP_PUT: case JOP_PUT_INDEX: case JOP_CALL_I:
+            case JOP_PUT: case JOP_PUT_INDEX: case JOP_CALL_I:
                 break;
+            case JOP_RETURN: returns_value = 1; break;
+            case JOP_RETURN_NIL: returns_nil = 1; break;
             default: return 0;
         }
     }
     /* Contract 2 only on a body that has immediate shifts. */
     if (n->shift_boundary_contract == 2 && !shifts) return 0;
-    return calls > 0;
+    return calls > 0 && !(returns_nil && returns_value);
 }
 
 void bender_native_rec_registry_add(const BenderNativeCode *n) {

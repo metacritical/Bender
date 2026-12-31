@@ -322,6 +322,11 @@
       (out "  BenderCFunction nxfn_ = NULL;")
       (out "  switch (bender_type(nxcallee_)) {")
       (out "  case BENDER_FUNCTION: {")
+      (when (if fused (= "1" (os/getenv "BENDER_NATIVE_CAPTURED_ADD")) false)
+        (out "    Bender nxsum_;")
+        (out "    int nxhit_ = bender_native_captured_add(f, nxcallee_, nxargv_[0], &nxsum_);")
+        (out "    if (nxhit_ == 2) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
+        (out "    if (nxhit_) { s[" (string a) "] = nxsum_; goto L" (string (+ k 1)) "; }"))
       # Boot predicates (nil?, empty?, symbol?, ...) are tiny pure
       # Bender functions. Match their exact core BenderFuncDef, poll, and
       # compute the boxed boolean inline. Rebinding any predicate gives
@@ -430,6 +435,16 @@
              "  case BENDER_TABLE: case BENDER_STRUCT: case BENDER_ARRAY: case BENDER_TUPLE:"))
       (out "  case BENDER_STRING: case BENDER_SYMBOL: case BENDER_KEYWORD: case BENDER_BUFFER: {")
       (when array-read-on
+        (when (if fused (= "1" (os/getenv "BENDER_NATIVE_TUPLE_READ")) false)
+          (out "    if (bender_checktype(nxcallee_, BENDER_TUPLE) && bender_checkint(" argv0 ")) {")
+          (out "      const Bender *t = bender_unwrap_tuple(nxcallee_);")
+          (out "      int32_t i = bender_unwrap_integer(" argv0 ");")
+          (out "      if ((uint32_t)i < (uint32_t)bender_tuple_length(t)) {")
+          (out "        Bender v = t[i];")
+          (out "        if (bender_native_poll(1)) { NX_EXIT(" (string k) ", BENDER_NATIVE_INTERRUPT); }")
+          (out "        s[" (string a) "] = v; goto L" (string (+ k 1)) ";")
+          (out "      }")
+          (out "    }"))
         # Avoid the generic helper's second callee-type switch on guarded array
         # hits. Any live mismatch falls through to the original ladder. Read
         # the boxed element before polling and retain no array/data pointer

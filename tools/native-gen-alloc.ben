@@ -58,6 +58,10 @@
   (out "    BenderArray *nxarr_ = bender_native_young_array(f, cx->ytop, nxcount_,")
   (out "        sizeof(BenderArray) + (size_t) nxcount_ * sizeof(Bender));")
   (out "    if (!nxarr_) nxarr_ = bender_array(nxcount_);")
+  # Keep the constructor, accounting and checkpoint; only specialize the
+  # stores for a live count of two. AI-authored by OpenAI GPT-6.2 Astra.
+  (if (= "1" (os/getenv "BENDER_NATIVE_FILL_PAIR"))
+    (out "    if (nxcount_ == 2) { nxarr_->data[0] = nxfill_; nxarr_->data[1] = nxfill_; } else"))
   (out "    for (int32_t nxi_ = 0; nxi_ < nxcount_; nxi_++) nxarr_->data[nxi_] = nxfill_;")
   (out "    nxarr_->count = nxcount_;")
   (if tail

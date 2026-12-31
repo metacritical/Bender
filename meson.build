@@ -298,6 +298,7 @@ core_src = [
   'src/core/native_strict_fp.c',
   'src/core/native_divide.c',
   'src/core/native_captured_state.c',
+  'src/core/native_captured_add.c',
   'src/core/native_fib_frame.c',
   'src/core/native_fib_rec.c',
   'src/core/native_rec_admit.c',
