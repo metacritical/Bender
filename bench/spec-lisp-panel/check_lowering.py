@@ -113,24 +113,31 @@ def qualify(out):
         asm = run("asm-" + tag, ["/usr/bin/objdump", "-d", "--no-show-raw-insn",
                                 "--disassemble-symbols=_" + symbol, exe])
         require("<_" + symbol + ">:" in asm, tag + ": symbol missing")
-        address = None
+        # Deliver the VM's stack-growth faults to its handler; LLDB's
+        # default Mach exception stop occurs before the later kernels run.
+        cmd = ["lldb", "--batch", "-o", "settings set platform.plugin.darwin.ignored-exceptions EXC_BAD_ACCESS",
+               "-o", "process handle SIGBUS SIGSEGV -p true -s false -n false",
+               "-o", "breakpoint set -n " + symbol, "-o", "run " + " ".join(args)]
         if op:
-            match = re.search(r"^\s*([0-9a-f]+):\s+" + op + r"\b", asm, re.M)
-            require(match, tag + ": operation not found")
-            address = match[1]
-        bp = "breakpoint set " + ("-a 0x" + address if address else "-n " + symbol)
-        stack = run("stack-" + tag, ["lldb", "--batch", "-o", bp, "-o", "run " + " ".join(args),
-                                    "-o", "thread backtrace -c 6", exe])
+            addresses = re.findall(r"^([0-9a-f]+):\s+" + op, asm, re.M)
+            require(addresses, tag + ": operation not found")
+            cmd.extend(["-o", "breakpoint disable 1"])
+            for address in addresses:
+                cmd.extend(["-o", "breakpoint set -a 0x" + address])
+            cmd.extend(["-o", "continue", "-o", "disassemble -p -c 6"])
+        stack = run("stack-" + tag, [*cmd, "-o", "thread backtrace -c 6", exe])
         require("stop reason = breakpoint" in stack and "`" + symbol in stack, tag + ": not executing")
+        if op:
+            require(re.search(r"stop reason = breakpoint (?!1\.)\d+\.", stack), tag + ": no operation hit")
 
-    for fn in ("nr1_level", "nr2_level", "nf_3", "nxpr_fold_4", "nx_5", "nx_8",
-               "nx_9", "nf_10", "nx_13"):
+    for fn in ("nr1_level", "nr2_level", "nf_3", "nxpr_fold_4", "nx_5", "nxls_nx_8_17", "nx_9", "nf_10"):
         witness("base", fn)
-    witness("capture", "bender_native_captured_add", "fadd")
+    witness("base", "nxls_nx_13_32", r"fmul\s+[^\n]+\n[^\n]+fadd\s+[^\n]+\n[^\n]+str\s+d")
+    witness("capture", "bender_native_captured_add", r"fadd\s")
     witness("nil", "nr10_level")
-    witness("pair", "nf_3")
-    witness("tuple", "nx_9")
-    witness("key", "nx_5")
+    witness("pair", "nf_3", r"str\s+x\d+, \[x\d+\]\n[^\n]+ldr\s+[^\n]+\n[^\n]+str\s+x\d+, \[x\d+, #0x8\]")
+    witness("tuple", "nx_9", r"ldur\s+w\d+, \[x\d+, #-0x10\]\n[^\n]+cbz[^\n]+\n[^\n]+ldr\s+x")
+    witness("key", "nx_5", r"bl\s+\S+ <_bender_table_get>")
     for arm in ("default", "declared"):
         fasl = out / (arm + ".fasl")
         policy = ["--eval", "(push :panel-declared *features*)"] if arm == "declared" else []
