@@ -250,3 +250,29 @@ at the captured call itself (PC 7 of `invoke`), and inside a recursive
 sort with the parent still waiting at PC 37 (child PC 28). All five opt-ins
 matched the VM after GC/resume and GC/interrupt/cancel at both points.
 These additional recovery cases are included in the current driver.
+
+A clean repeat at `40be09173` used the expanded recovery fixture. All six
+timed Bender builds emitted byte-identical C to their counterparts at
+`690845229`. The independent eight-block repeat had these medians (ms):
+
+| Batch | Tak-enabled baseline | One change | Faster pairs | SBCL declared |
+| --- | ---: | ---: | ---: | ---: |
+| Sorting | 15.180 | 4.322 | 8/8 | 6.643 |
+| Closures | 30.223 | 17.350 | 8/8 | 2.838 |
+| Symbols | 27.465 | 25.003 | 8/8 | 3.926 |
+| Hash lookup | 16.889 | 16.367 | 8/8 | 7.645 |
+| Binary trees | 26.496 | 25.882 | 7/8 | 4.774 |
+
+Baseline / declared SBCL controls were fib **3.820 / 4.881**, matrix
+**4.898 / 4.918**, and Tak **4.300 / 3.113** ms. The clean repeat and its
+raw samples are in `40be09173-panel-repeat.zip`. Two additional debugger
+stops in `40be09173-recovery-paths.zip` show how the native code restores
+the recursive frame chain: the child writes PC 28 on interrupt, then the
+parent writes PC 37 while unwinding. The closure helper was also observed
+returning the interrupt result to its caller.
+
+At `690845229` the five Linux ARM64 executables each matched the local VM
+byte-for-byte, both normally and with forced deoptimization. MinGW x64
+compiled all five generated C executors; the Windows VM under Wine passed
+the non-scheduler portion of the fixture. Only the macOS ARM64 runs above
+were timed against SBCL.
