@@ -100,6 +100,16 @@ def qualify(out):
             output = run("replay-" + label + "-" + mode, [rec], BENDER_NATIVE_FORCE_DEOPT=mode)
             require(output == oracle, label + ": recovery mismatch, force=" + mode)
 
+    # The nil-return experiment must not displace the existing sort executor
+    # when the target runtime cannot use its recursive replacement.
+    for enabled in ("0", "1"):
+        label = "tier-off-" + enabled
+        run(label, [panel.BENDER, "--aot", source, "--native", "--no-jit", "--no-auto-pgo",
+                    "-c", "-o", out / label], BENDER_NATIVE_EXECUTORS="0",
+            BENDER_NATIVE_RECURSIVE_NIL_RETURN=enabled)
+    require(c_source("tier-off-0") == c_source("tier-off-1"),
+            "nil-return changed the generated C with native executors disabled")
+
     probe = build("sites", source, BENDER_WPO_SITES="1")
     profile = out / "work.json"
     panel.parse(run("sites", [probe, "--work-profile", profile, *args], BENDER_WPO_SITES="1"), checksums)

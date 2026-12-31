@@ -276,3 +276,19 @@ byte-for-byte, both normally and with forced deoptimization. MinGW x64
 compiled all five generated C executors; the Windows VM under Wine passed
 the non-scheduler portion of the fixture. Only the macOS ARM64 runs above
 were timed against SBCL.
+
+The full Windows VM replay at `40be09173` also passed, including the parked
+call, recursive parent, GC, resume and cancellation. Using the Windows CLI
+under Wine to emit C and MinGW x64 to link it, all five opt-in builds
+produced the VM's stdout in both replay modes. The Windows header disables
+the native executor tier: the baseline reports refused light-frame
+registrations at startup. These are fallback checks, not Windows native
+executor timings or MSVC qualification.
+
+That replay exposed a selection bug: the nil-return opt-in displaced the
+existing sort descriptor even on x64, where the recursive executor cannot
+enter. The follow-up guard keeps the baseline selection there and when
+executor emission is disabled. The corrected Wine build emitted identical
+executor C and startup diagnostics to the baseline. On the M2 Pro the
+enabled sort still emitted the exact C measured at `40be09173`; its
+normal and forced recovery outputs still matched the VM.
