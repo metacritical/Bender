@@ -218,7 +218,8 @@
   (def render-doc
     (fn [text &opt guide? file]
       (md/render text (if guide?
-                        {:emphasis true :rewrite (rewrite-from file) :link (linker idx)}
+                        {:emphasis true :rewrite (rewrite-from file) :link (linker idx)
+                         :figures (site :downloads)}
                         {:link (linker idx) :indent-code true}))))
   (def rows (mapcat (fn [m] (search/index-rows (filter |(not ($ :private)) (m :items)) |(item-href m $))) (site :modules)))
   (array/concat

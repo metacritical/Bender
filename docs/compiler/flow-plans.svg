@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="622" viewBox="0 0 840 622" role="img" aria-labelledby="title desc">
+<title id="title">Proposed shared optimization pipeline</title>
+<desc id="desc">Source, imports and build profile, Parse and expand once. Executable bytecode, Preserve recovery state; Early semantic SSA, Infer types and effects. Shared plans, Analyze escapes and aliases; rank proven candidates. VM lowering; Native C; Live JIT. Shared guards and recovery, VM, fibers and garbage collection</desc>
+<style>text{font:16px system-ui,sans-serif;fill:#27445a;text-anchor:middle}.label{font-weight:700;font-size:18px;fill:#122c42}.end{fill:white}</style>
+<defs><marker id="arr" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#436781"/></marker></defs>
+<rect width="100%" height="100%" rx="16" fill="#f5f9fc"/>
+<path d="M420 109V125H210V145" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M420 109V125H630V145" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M210 231V247H420V267" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M630 231V247H420V267" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M420 353V369H140V389" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M420 353V369H420V389" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M420 353V369H700V389" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M140 475V491H420V511" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M420 475V491H420V511" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M700 475V491H420V511" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="140" y="25" width="560" height="84" rx="12" fill="white" stroke="#9ab7cb" stroke-width="2"/>
+<text class="label" x="420" y="62">Source, imports and build profile</text>
+<text class="" x="420" y="84">Parse and expand once</text>
+<rect x="12" y="147" width="396" height="84" rx="12" fill="white" stroke="#9ab7cb" stroke-width="2"/>
+<text class="label" x="210" y="184">Executable bytecode</text>
+<text class="" x="210" y="206">Preserve recovery state</text>
+<rect x="432" y="147" width="396" height="84" rx="12" fill="white" stroke="#9ab7cb" stroke-width="2"/>
+<text class="label" x="630" y="184">Early semantic SSA</text>
+<text class="" x="630" y="206">Infer types and effects</text>
+<rect x="140" y="269" width="560" height="84" rx="12" fill="white" stroke="#9ab7cb" stroke-width="2"/>
+<text class="label" x="420" y="306">Shared plans</text>
+<text class="" x="420" y="328">Analyze escapes and aliases; rank proven candidates</text>
+<rect x="12" y="391" width="256" height="84" rx="12" fill="white" stroke="#9ab7cb" stroke-width="2"/>
+<text class="label" x="140" y="439">VM lowering</text>
+<rect x="292" y="391" width="256" height="84" rx="12" fill="white" stroke="#9ab7cb" stroke-width="2"/>
+<text class="label" x="420" y="439">Native C</text>
+<rect x="572" y="391" width="256" height="84" rx="12" fill="white" stroke="#9ab7cb" stroke-width="2"/>
+<text class="label" x="700" y="439">Live JIT</text>
+<rect x="140" y="513" width="560" height="84" rx="12" fill="#17476a" stroke="#17476a" stroke-width="2"/>
+<text class="label end" x="420" y="550">Shared guards and recovery</text>
+<text class=" end" x="420" y="572">VM, fibers and garbage collection</text>
+</svg>

@@ -169,21 +169,7 @@ Bender can generate C or encode ARM64 instructions itself. The third
 route uses **libtcc** to compile generated C and link the application.
 That prototype can also link Bender's direct ARM64 code.
 
-```text
-             Source → bytecode → whole-program analysis
-                  Proofs + profile-guided selection
-                 /               |                 \
-          Generated C       Direct ARM64        Generated C
-               |                 |                  |
-             Clang         Bender encoder        libtcc
-               |                 |                  |
-           C objects        ARM64 object         C objects
-               |            /          \            |
-        System linker or LLD           libtcc linker (prototype)
-                        \                /
-                   Executable + Bender runtime
-                 Native code → VM fallback → optional JIT
-```
+![Bender compiles through Clang, direct ARM64 or the libtcc prototype. The direct object can feed either linker.](docs/compiler/flow-routes.svg)
 
 Use **C + Clang** for production. **Direct + Clang** is experimental
 on ARM64 macOS and Linux. **C + libtcc** and **direct + libtcc** were

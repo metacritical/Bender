@@ -36,6 +36,15 @@
   [&opt opts]
   (def {:link link :rewrite rewrite :emphasis emph} (or opts {}))
   (def rw (or rewrite identity))
+  # Only site-provided local figures may generate image requests.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (defn image [alt url]
+    (def name (rw url))
+    (if (and name opts (opts :figures) (get (opts :figures) name)
+             (peg/match ~(* "flow-" (some (range "az" "09")) ".svg" -1) name))
+      (string "<a class=\"flowchart\" href=\"" name "\"><span class=\"flow-frame\"><img src=\"" name
+              "\" alt=\"" (escape alt) "\"></span><span>Open full-size diagram</span></a>")
+      (escape alt)))
   (var render nil)
   (def wrap (fn [tag] (fn [t] (string "<" tag ">" (render t) "</" tag ">"))))
   (def code (fn [c] (or (and link (link c)) (string "<code>" (hl/highlight c) "</code>"))))
@@ -48,9 +57,10 @@
       :strong (cmt (* "**" (<- (some (if-not "**" 1))) "**") ,(wrap "strong"))
       :em (cmt (* "*" (<- (some (if-not (set "*\n") 1))) "*") ,(wrap "em"))
       :styled ,(if emph ~(+ :strong :em) ~(not 0))
-      :plain (cmt (<- (some (if-not (set "`[*") 1))) ,escape)
+      :image (cmt (* "![" (<- (some (if-not "]" 1))) "](" (<- (* (? "../") "compiler/flow-" (some (range "az" "09")) ".svg")) ")") ,image)
+      :plain (cmt (<- (some (if-not (+ "![" (set "`[*")) 1))) ,escape)
       :one (cmt (<- 1) ,escape)
-      :main (% (any (+ :code :link :styled :plain :one)))})
+      :main (% (any (+ :code :image :link :styled :plain :one)))})
   (def peg (peg/compile grammar))
   (set render (fn [s] (or (first (peg/match peg s)) "")))
   render)

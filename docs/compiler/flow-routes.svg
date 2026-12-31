@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="744" viewBox="0 0 840 744" role="img" aria-labelledby="title desc">
+<title id="title">Three compilation routes and four application builds</title>
+<desc id="desc">Source and imports, Expand macros and compile bytecode, Optionally capture semantic SSA. Whole-program optimization, Prove types and ranges · Plan guards and recovery, Use profiles to rank candidates. Generated C, Clang compiles C objects, Production; Direct ARM64, Allocate registers and, encode a relocatable object; Generated C, libtcc compiles C objects, Prototype. System linker or LLD, Clang drives the link; libtcc linker, Prototype with target adaptations. Executable and runtime, Dispatch each call using live guards. Eligible AOT function, Run the registered executor; VM fallback, Interpret or JIT eligible hot code</desc>
+<style>text{font:16px system-ui,sans-serif;fill:#27445a;text-anchor:middle}.label{font-weight:700;font-size:18px;fill:#122c42}.end{fill:white}</style>
+<defs><marker id="arr" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#436781"/></marker></defs>
+<rect width="100%" height="100%" rx="16" fill="#f5f9fc"/>
+<path d="M420 109V125H420V145" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M420 231V247H140V267" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M420 231V247H420V267" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M420 231V247H700V267" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M140 353V369H162V389" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M420 353V369H258V389" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M420 353V369H582V389" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M700 353V369H678V389" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M210 475V491H420V511" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M630 475V491H420V511" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M420 597V613H210V633" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M420 597V613H630V633" fill="none" stroke="#436781" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="140" y="25" width="560" height="84" rx="12" fill="white" stroke="#9ab7cb" stroke-width="2"/>
+<text class="label" x="420" y="51">Source and imports</text>
+<text class="" x="420" y="73">Expand macros and compile bytecode</text>
+<text class="" x="420" y="95">Optionally capture semantic SSA</text>
+<rect x="140" y="147" width="560" height="84" rx="12" fill="white" stroke="#9ab7cb" stroke-width="2"/>
+<text class="label" x="420" y="173">Whole-program optimization</text>
+<text class="" x="420" y="195">Prove types and ranges · Plan guards and recovery</text>
+<text class="" x="420" y="217">Use profiles to rank candidates</text>
+<rect x="12" y="269" width="256" height="84" rx="12" fill="white" stroke="#9ab7cb" stroke-width="2"/>
+<text class="label" x="140" y="295">Generated C</text>
+<text class="" x="140" y="317">Clang compiles C objects</text>
+<text class="" x="140" y="339">Production</text>
+<rect x="292" y="269" width="256" height="84" rx="12" fill="#e0f6f0" stroke="#258271" stroke-width="2"/>
+<text class="label" x="420" y="295">Direct ARM64</text>
+<text class="" x="420" y="317">Allocate registers and</text>
+<text class="" x="420" y="339">encode a relocatable object</text>
+<rect x="572" y="269" width="256" height="84" rx="12" fill="#fff4e6" stroke="#bd6819" stroke-width="2"/>
+<text class="label" x="700" y="295">Generated C</text>
+<text class="" x="700" y="317">libtcc compiles C objects</text>
+<text class="" x="700" y="339">Prototype</text>
+<rect x="12" y="391" width="396" height="84" rx="12" fill="white" stroke="#9ab7cb" stroke-width="2"/>
+<text class="label" x="210" y="428">System linker or LLD</text>
+<text class="" x="210" y="450">Clang drives the link</text>
+<rect x="432" y="391" width="396" height="84" rx="12" fill="#fff4e6" stroke="#bd6819" stroke-width="2"/>
+<text class="label" x="630" y="428">libtcc linker</text>
+<text class="" x="630" y="450">Prototype with target adaptations</text>
+<rect x="140" y="513" width="560" height="84" rx="12" fill="white" stroke="#9ab7cb" stroke-width="2"/>
+<text class="label" x="420" y="550">Executable and runtime</text>
+<text class="" x="420" y="572">Dispatch each call using live guards</text>
+<rect x="12" y="635" width="396" height="84" rx="12" fill="#17476a" stroke="#17476a" stroke-width="2"/>
+<text class="label end" x="210" y="672">Eligible AOT function</text>
+<text class=" end" x="210" y="694">Run the registered executor</text>
+<rect x="432" y="635" width="396" height="84" rx="12" fill="#17476a" stroke="#17476a" stroke-width="2"/>
+<text class="label end" x="630" y="672">VM fallback</text>
+<text class=" end" x="630" y="694">Interpret or JIT eligible hot code</text>
+</svg>

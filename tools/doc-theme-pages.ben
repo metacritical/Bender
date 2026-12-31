@@ -67,6 +67,10 @@ main{flex:1;min-width:0;max-width:64rem;padding:1.6rem 2.2rem 5rem}
 .hero .philosophy footer{margin-top:.35rem;font-size:.95rem;font-weight:400}
 .hero .lead{font-size:1.3rem;line-height:1.5;color:var(--muted);max-width:34rem;margin:.6rem 0 1.6rem}
 .hero .art{justify-self:center}
+.flowchart{display:block;text-align:center;margin:1.5rem auto;font-size:.9rem}
+.flow-frame{display:block;overflow-x:auto;margin-bottom:.5rem;border-radius:1rem}
+.flowchart img{display:block;width:auto;max-width:100%;height:auto;margin:auto;border-radius:1rem}
+.prose :not(pre)>code{overflow-wrap:anywhere}
 .hero .mascot{margin:0;display:grid;justify-items:center;gap:1.25rem}
 .hero .mascot figcaption{position:relative;background:var(--accent-bg);color:var(--accent-fg);padding:.75rem 1.1rem;border-radius:1.3rem;font-size:1.15rem;font-weight:700;text-align:center;text-wrap:balance}
 .hero .mascot figcaption::after{content:"";position:absolute;top:100%;left:40%;border:12px solid transparent;border-top-color:var(--accent-bg);border-left:0}

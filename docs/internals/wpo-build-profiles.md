@@ -186,46 +186,7 @@ make CC=clang NATIVE_EXECUTORS=1 test-build-profiles test-wpo-aot-machine
 
 ## Execution architecture today
 
-```text
-                         Bender CLI
-                             |
-             +---------------+----------------+
-             |                                |
-        Run source                       Build executable
-             |                                |
-             |                    +-----------+-----------+
-             |                    |           |           |
-             |                   Dev       Release    Production
-             |                    |           |           |
-             |                    |           |     Extra WPO passes
-             |                    |           +-----+-----+
-             |                    |                 |
-             |                    |        Generated C + optional ARM64 object
-             |                    |                 |
-             |                    |          Host compiler and linker
-             |                    |                 |
-             |                    +--------+--------+
-             |                             |
-             |                   Launch packaged image
-             |                             |
-             +--------------+--------------+
-                            |
-                   VM with executable bytecode
-                            |
-          Verified AOT entry and guards satisfied?
-                  /                         \
-                yes                          no
-                 |                            |
-           Native executor             VM dispatch
-                 |                            |
-            guard failure              Eligible hot code
-                 |                     and JIT available?
-                 v                       /          \
-          Recover VM state             yes           no
-          at the required PC            |             |
-                 |                  JIT code      Interpreter
-                 +---------> resume via VM <----------+
-```
+![Build profiles determine packaged code. Dispatch uses verified native executors or the VM, with recovery on failed guards.](../compiler/flow-dispatch.svg)
 
 The diagram describes dispatch choices, not a required sequence through
 every tier. The interpreter can run a whole program. Automatic JIT is
@@ -693,29 +654,7 @@ verification. Job counts and partition counts control different work.
 one compiler pipeline. Avoid maintaining three optimizers. Keep individual
 switches for diagnosis, comparison and rollback.
 
-```text
-  Source + imports + explicit build profile
-                    |
-         Parse and expand macros once
-                    |
-          +---------+-------------------+
-          |                             |
-  Executable bytecode           Early semantic SSA
-  and recovery state           Any -> inferred facts
-          |                             |
-          |                  Whole-program analysis
-          |                  effects, escapes, aliases
-          |                             |
-          |    compatible profiles ---> Rank proven candidates
-          |                             |
-          |                 Shared specialization plans
-          |                   /         |          \
-          |             VM lowering   Native C    Live JIT
-          |                   \         |          /
-          +------------> Shared guards and recovery
-                                      |
-                              VM, fibers and GC
-```
+![Proposed pipeline: semantic SSA and executable bytecode feed shared specialization plans with common guards and recovery.](../compiler/flow-plans.svg)
 
 Dynamic source does not require static annotations. For `(fn [x] (* x x))`,
 the parameter can begin as `Any`. Proven numeric callers can refine its
@@ -753,29 +692,9 @@ parallelism and cache reuse on unsupported hosts.
 
 ## Compiler self-specialization
 
-```text
- C sources ----> host C compiler ----> bootstrap interpreter
-                                               |
- boot.ben + core library ----------------------+
-                                               v
-                                 serialized core in bender.c
-                                               |
-                                      compile and link
-                                               v
-                                   build/bender (Stage 1)
-                                               |
-                             tools/native-tvec-cfg.ben
-                                  /                     \
-                   isolate intersect-indexed      analyze original module
-                   restore bytecode via unit      emit native.c + descriptor
-                              |                            |
-                           kernel.a                     kernel.c
-                              +-------------+--------------+
-                                            |
-                              link shell and one VM/runtime
-                                            v
-                                build/bender-stage2 (Stage 2)
-```
+![Stage 1 compiles the runtime and embeds the core environment.](../compiler/flow-bootstrap.svg)
+
+![Stage 2 builds the intersect-indexed helper and links it with one runtime.](../compiler/flow-stage2.svg)
 
 The parser, bytecode compiler, early SSA capture, VM and GC are in C.
 The driver and much of the optimizer, including call graph construction,

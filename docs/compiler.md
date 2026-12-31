@@ -603,22 +603,11 @@ BENDER_AOT_PARTITIONS=4 BENDER_AOT_JOBS=4 BENDER_AOT_TASK_TRACE=1 \
 is an additional task. With enough eligible executors, the example produces
 the following build graph:
 
-```text
-Source and imports
-        |
-Bytecode and whole-program analysis
-        |
-        +-- app.c -------------------------> launcher.o ---+
-        |                                                  |
-        +-- app-native/                                    |
-            native-parts.h   (shared declarations)         |
-            native.c ----------------------> native.o -----+
-            native-part-1.c ---------------> native-2.o ---+
-            native-part-2.c ---------------> native-3.o ---+
-            native-part-3.c ---------------> native-4.o ---+
-                                                           |
-                                   Runtime libraries --> Link --> app
-```
+![The launcher, primary C unit and partitions such as native-part-1.c compile separately and link with the runtime.](compiler/flow-parts.svg)
+
+`app-native/native-parts.h` supplies shared declarations. In this layout,
+`native-part-1.c` becomes `native-2.o`, and the next two partitions
+become `native-3.o` and `native-4.o`.
 
 `native.c` owns the descriptors and registers the executors in order.
 `native-parts.jdn` lists the additional sources for the build. Functions
@@ -845,21 +834,7 @@ after changing the embedded sources. Try `build/bender -e '(print (nth [3 4] 1))
 to check the result without an external module path. See
 [core imports](module-namespaces.md) for the lookup rules.
 
-```text
-C runtime + bootstrap sources
-            |
-       host C compiler
-            |
-    bootstrap interpreter <--- boot.ben
-            |
-    serialized core environment
-            |
-    build/c/bender.c + shell
-            |
-       compile and link
-            |
-    build/bender (Stage 1)
-```
+![The bootstrap interpreter runs boot.ben and serializes the core for the Stage 1 build.](compiler/flow-bootstrap.svg)
 
 ### Building the experimental Stage 2 compiler
 
@@ -874,23 +849,7 @@ to produce two forms of this routine. One is executable bytecode for
 fallback. The other is a native executor generated from the original tool
 module. The executor runs within the VM and can return control to it.
 
-```text
-             Stage 1 reads native-tvec-cfg.ben
-                            |
-             +--------------+---------------+
-             |                              |
-     Isolate the helper             Analyze the module
-     and a restore function         and emit native.c
-             |                              |
-     Unit initializer image         kernel.c selects the
-     and factory in kernel.a        helper's descriptor
-             |                              |
-             +--------------+---------------+
-                            |
-             Link with the shell and one runtime
-                            |
-                build/bender-stage2
-```
+![Stage 1 isolates a helper in kernel.a and emits a native descriptor selected by kernel.c. Both link with the shell and one runtime.](compiler/flow-stage2.svg)
 
 The archive uses the same compilation units available to library authors.
 A manifest names imports, exports and an optional entry point. Without an
@@ -907,20 +866,7 @@ embedded function. When the optimizer loads the source module, the host
 checks the live function separately. Editing the helper can therefore
 invalidate its native attachment without preventing compilation.
 
-```text
-Restored function or live optimizer function
-                  |
-    Enabled and compatible runtime ABI?
-                  | yes                   no
-                  v                       |
-    Fixed arity, no captures,             |
-    matching verified bytecode? ----no----+
-                  | yes                   |
-                  v                       v
-    Attach native executor          Keep VM bytecode
-                  |                       ^
-                  +--- runtime fallback --+
-```
+![Attach native executor only after ABI, arity, capture and bytecode checks. Preserve VM fallback on failure.](compiler/flow-guards.svg)
 
 Only this helper is bundled. The other optimizer passes still load from
 the tools directory. The native executor backend generates this helper;
@@ -928,24 +874,7 @@ the experimental early semantic SSA pipeline is a separate option.
 
 ### Following an application build
 
-```text
-Application source and imports
-            |
-    Parse, expand macros and compile bytecode
-            |
-    Whole-program analysis in Bender
-            |
-    Eligible loop analysis calls intersect-indexed
-            |     (native executor or VM)
-            v
-    Select application specializations
-            |
-    Emit launcher, bytecode image and native C
-            |
-    Host C compiler and linker
-            |
-    Application executable
-```
+![Application executable build: loop analysis can call intersect-indexed through native code or the VM before specialization and linking.](compiler/flow-application.svg)
 
 From a macOS checkout with the native executor runtime enabled, a C
 toolchain and Python 3.9 or later, run:

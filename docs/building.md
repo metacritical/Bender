@@ -336,6 +336,13 @@ of `make test`; that test does not require Pandoc or WeasyPrint.
 
 ## Documentation site
 
+Compiler diagrams use local SVGs with text labels and a full-size link.
+Edit the rows and connections in `tools/compiler-diagrams.py`, then run
+`python3 tools/compiler-diagrams.py` and commit the generated
+`docs/compiler/flow-*.svg` files with the change. Use
+`python3 tools/compiler-diagrams.py --check` to detect stale figures.
+The site needs no JavaScript diagram renderer or external image service.
+
 `make docs DOCS_OUT=build/site` builds the
 [Bender documentation site](https://selfdotsend.com/Bender/) locally.
 `make test-bender-doc` verifies pages, links, search, and downloads.

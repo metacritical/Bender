@@ -155,7 +155,13 @@
       []))
   (def pdf (string docs "/bender-cheatsheet.pdf"))
   (def portrait (string docs "/../assets/bender.png"))
-  (def data (if core? (bench/downloads docs) []))
+  (def data (array/slice (if core? (bench/downloads docs) [])))
+  (when core?
+    (each id ["routes" "parts" "bootstrap" "stage2" "guards" "application" "dispatch" "plans"]
+      (def name (string "flow-" id ".svg"))
+      (def path (string docs "/compiler/" name))
+      (when (= :file (os/stat path :mode))
+        (array/push data [(string "docs/compiler/" name) name (slurp path)]))))
   {:title (get o :title (if core? (string "Bender " bender/version) "Documentation"))
     :core? core?
     :source-url (o :source-url)

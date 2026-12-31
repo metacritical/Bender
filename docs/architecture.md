@@ -36,27 +36,7 @@ build can add native implementations. **Use the C backend for production.**
 The experimental direct backend adds an ARM64 object when it can verify
 a suitable function. Both builds still need a C toolchain.
 
-```text
-                   Source → macro expansion → bytecode
-                           Optional semantic graph
-                                    |
-                  WPO analysis and profile-guided ranking
-                 Type and range proofs, guards, recovery maps
-                      /             |               \
-               Generated C     Direct ARM64      Generated C
-                    |               |                 |
-                 Clang        Register allocation   libtcc
-                    |         Instruction encoding    |
-                C objects      ARM64 object       C objects
-                    |          /          \           |
-              System linker or LLD        libtcc linker (prototype)
-                             \             /
-                     Executable with runtime support
-
-Run:   script or application image
-       ├─ Registered AOT executor when available and eligible
-       └─ VM for remaining work → optional JIT for eligible hot code
-```
+![After bytecode analysis, Clang or libtcc compiles C. Direct ARM64 objects can go to either linker. At runtime eligible calls enter native code and the rest use the VM or JIT.](compiler/flow-routes.svg)
 
 ### Four application builds
 

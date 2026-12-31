@@ -540,6 +540,7 @@
               "href=\"g-architecture.html#calls-and-recovery\""]
   (assert (contains? benchmark-hub marker) (string "recursion comparison: " marker)))
 (def architecture (string (slurp (string core-dir "/g-architecture.html"))))
+(assert (contains? architecture "src=\"flow-routes.svg\"") "architecture diagram")
 (each marker ["id=\"calls-and-recovery\"" "id=\"who-assigns-registers\""
               "href=\"g-benchmark-archive.html#stage-1-recursion\"" "BENDER_WPO_NOTES"
               "GUARDED_CALLS" "CALL_ABI" "id=\"how-bytecode-patterns-become-c\"" "ltim"]
@@ -604,6 +605,8 @@
 (def src-site (gen-site (string out "/guide-src") "--core" "--source-url" "https://example.org/r/"))
 # AI-authored: the public architecture follows the selected source revision.
 (def public-compiler (string (slurp (string src-site "/g-compiler.html"))))
+(each id ["parts" "bootstrap" "stage2" "guards" "application"]
+  (assert (contains? public-compiler (string "src=\"flow-" id ".svg\"")) id))
 (each marker ["bootstrap interpreter" "kernel.a" "Attach native executor"
               "Stage 1 is the default and recommended compiler" "Stage 2 is experimental"
               "Application executable" "BENDER_STAGE2_DISABLE=1" "test-wpo-stage2"
@@ -739,6 +742,9 @@
 # silently falling back to plain source. Explicit text blocks are transcripts,
 # diagrams or logs rather than code.
 (def full-docs (gen-site (string out "/highlight-coverage") "--internals"))
+(def profiles-guide (string (slurp (string full-docs "/g-internals-wpo-build-profiles.html"))))
+(each id ["plans" "dispatch" "bootstrap" "stage2"]
+  (assert (contains? profiles-guide (string "src=\"flow-" id ".svg\"")) id))
 (def array-evidence-link "g-internals-wpo-spec-progress.html#ordinary-array-wpo-evidence-at-ebf80055b")
 (assert (contains? (string (slurp (string full-docs "/g-benchmark-archive.html")))
                    (string "href=\"" array-evidence-link "\""))
