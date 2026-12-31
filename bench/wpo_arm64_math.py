@@ -54,7 +54,9 @@ def measure(out, baseline):
                 BENDER_WPO_MACHINE_RECOVERY_COPIES="1")
     arms = {"c": {}, "direct": {}, "prior": prior,
             **{k.removeprefix("BENDER_WPO_MACHINE_").lower(): {k: v} for k, v in math.items()},
-            "math": math, "combined": {**prior, **math}}
+            "math": math, "combined": {**prior, **math},
+            "double": {**math, "BENDER_WPO_MACHINE_DOUBLE": "1"},
+            "compact-double": {**prior, **math, "BENDER_WPO_MACHINE_DOUBLE": "1"}}
     commands = {}
     for name, opts in arms.items():
         flags = ["--production", "--backend", "c" if name == "c" else "direct",

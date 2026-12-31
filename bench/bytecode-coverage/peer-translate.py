@@ -228,21 +228,39 @@ def inputs(row):
     # remains visible as an execution failure, never a discarded sample.
     live = set(range(arity))
     vectors, indices, conditions = set(), set(), set()
+    # Straight-line destructuring can read keyword fields instead of array
+    # indices. Use only directly reaching literal keys, never descriptions
+    # or source text. AI-authored by OpenAI GPT-6.3 Astra.
+    fields, keywords = {}, {}
+    linear = not any(ins[0].startswith("jmp") for ins in row["instructions"])
     for op, *args in row["instructions"]:
         if op in READS and args[1] in live:
             vectors.add(args[1])
+            if linear and op in ("in", "get") and args[2] in keywords:
+                keys = fields.setdefault(args[1], [])
+                if keywords[args[2]] not in keys:
+                    keys.append(keywords[args[2]])
         if op in ("in", "get") and args[2] in live:
             indices.add(args[2])
         if op in BRANCH and args[0] in live:
             conditions.add(args[0])
         if args and op not in BRANCH and op not in PUSH and op not in ("ret", "jmp"):
-            live.discard(args[1] if op == "movf" else args[0])
+            dest = args[1] if op == "movf" else args[0]
+            live.discard(dest)
+            keywords.pop(dest, None)
+            if op == "ldc":
+                item = row["constants"][args[1]]
+                if isinstance(item, dict) and item.get("type") == "keyword":
+                    keywords[dest] = item
     params = [1, 3, 7, -2, 4]
     answers = []
     for i in range(len(params)):
         case = []
         for p in range(arity):
-            if p in vectors:
+            if p in fields:
+                case.append({"fields": [[key, params[(p + j + i) % len(params)]]
+                                        for j, key in enumerate(fields[p])]})
+            elif p in vectors:
                 case.append([params[(p + j + i) % len(params)] for j in range(5 + i % 3)])
             elif p in indices:
                 case.append((i + p) % 5)
@@ -260,6 +278,11 @@ def inputs(row):
 
 
 def arg_text(arg):
+    if isinstance(arg, dict):
+        fields = [(literal(key), value) for key, value in arg["fields"]]
+        return ("@{" + " ".join(f"{b} {x}" for (b, _), x in fields) + "}",
+                "(make-peer-record :fields (list " +
+                " ".join(f"(cons {cl} {x}d0)" for (_, cl), x in fields) + "))")
     if isinstance(arg, list):
         return ("@[" + " ".join(map(str, arg)) + "]",
                 "(vector " + " ".join(f"{x}d0" for x in arg) + ")")

@@ -6,6 +6,7 @@ AI-authored by OpenAI GPT-6.2 Astra.
 """
 import argparse
 from collections import Counter
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -81,10 +82,52 @@ def assemble(root):
             "totals": dict(Counter(x["status"] for x in observations))}
 
 
-def instruction_matrix(root, coverage_path):
+def listing_index(root, result, dest):
+    """Keep one row per workload even for shared files and generated ports.
+    AI-authored by OpenAI GPT-6.3 Astra.
+    """
+    root = root.resolve()
+    standard = {(r["suite"], r["workload"]): r for r in load(root / "standard/results.json")["rows"]}
+    files = {}
+    for path in {r["evidence"] for r in result["rows"] if r.get("evidence", "").startswith("imported/")}:
+        files.update({(r["suite"], r["workload"]): r for r in load(root / path)["rows"]})
+
+    def verify(path, digest=None):
+        data = path.read_bytes()
+        if not data or (digest and hashlib.sha256(data).hexdigest() != digest):
+            raise ValueError(f"missing or stale listing: {path}")
+        return str(path.resolve().relative_to(root))
+
+    def artifact(record):
+        return verify(Path(record["path"]), record["sha256"])
+
+    records = []
+    for r in result["rows"]:
+        key = r["suite"], r["workload"]
+        ben = sbcl = ""
+        if key in standard:
+            row = standard[key]
+            if row.get("bytecode", {}).get("ok"):
+                ben = artifact(row["bytecode"]["listing"])
+            if r["sbcl_mode"]:
+                sbcl = artifact(row["modes"][r["sbcl_mode"]]["code"]["disassembly"])
+        elif key in files and files[key]["status"] == "matched":
+            folder = Path(files[key]["evidence"])
+            ben, sbcl = verify(folder / "bender.bytecode"), verify(folder / "sbcl.disasm")
+        records.append((*key, r["status"], r.get("shared_input_variant", {}).get("passed", ""),
+                        ben, sbcl, r.get("evidence"), r.get("reason")))
+    with dest.open("w", newline="") as stream:
+        writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        writer.writerow(("suite", "workload", "comparison", "additional common input", "bytecode",
+                         "SBCL listing", "run report", "reason"))
+        writer.writerows(records)
+    print(f"{sum(bool(r[4] and r[5]) for r in records)}/{len(records)} rows with paired listings")
+
+
+def instruction_matrix(root, coverage_path, peers=None):
     coverage = load(coverage_path)
     bytecode_path = root / "bytecode/definitions.jsonl"
-    peers = root / "peers"
+    peers = peers or root / "peers"
     if hashlib.sha256(bytecode_path.read_bytes()).hexdigest() != load(peers / "summary.json")["input_sha256"]:
         raise ValueError("peer comparison and bytecode corpus differ")
     matrix = {op: {"original_pcs": 0, "original_defs": 0, "bounded_peer_defs": 0,
@@ -115,9 +158,15 @@ if __name__ == "__main__":
     parser.add_argument("evidence", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--coverage", type=Path, help="also join per-opcode counts to a dispatch coverage.json")
+    parser.add_argument("--listings", type=Path, help="write a private TSV index of the original capture paths")
+    parser.add_argument("--peers", type=Path, help="use a separate bounded replay for the same bytecode")
     args = parser.parse_args()
+    if args.peers and not args.coverage:
+        parser.error("--peers requires --coverage")
     result = assemble(args.evidence)
     if args.coverage:
-        result["instruction_matrix"] = instruction_matrix(args.evidence, args.coverage)
+        result["instruction_matrix"] = instruction_matrix(args.evidence, args.coverage, args.peers)
+    if args.listings:
+        listing_index(args.evidence, result, args.listings)
     args.out.write_text(json.dumps(result, indent=2) + "\n")
     print(result["totals"])

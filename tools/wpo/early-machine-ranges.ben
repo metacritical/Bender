@@ -104,8 +104,11 @@
   # Infinity is a valid Bender number. Overflow alone never justifies a miss.
   (def finite (or (finite? a) (finite? b)))
   (case op
-    :add [(when (and a b) [(max (a 0) (b 0)) (upper + a b)])
-          (or finite (and a b)) false]
+    # x+x cannot combine opposite infinities. On a nonnegative interval,
+    # adding another nonnegative value preserves a strict positive bound.
+    :add [(when (and a b) [(max (a 0) (b 0)) (upper + a b)
+                           (or (positive? a) (positive? b))])
+          (or same finite (and a b)) false]
     :sub [nil finite false]
     :mul [(cond (and a b) [(min (a 0) (b 0)) (upper * a b)
                            (or (and (at-least-one? a) (positive? b))

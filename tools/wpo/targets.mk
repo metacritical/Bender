@@ -221,7 +221,7 @@ WPO_TOOLS+=tools/wpo/slot-induction-bounds.ben
 WPO_TOOLS+=tools/wpo/aot-machine-arm64.ben tools/wpo/aot-machine-recovery.ben tools/wpo/aot-machine-recovery-values.ben
 WPO_TOOLS+=tools/wpo/early-machine-entry.ben tools/wpo/early-machine-c.ben tools/wpo/early-machine-c-check.ben
 WPO_TOOLS+=tools/wpo/early-machine-nan.ben tools/wpo/early-machine-copies.ben
-WPO_TOOLS+=tools/wpo/early-machine-ranges.ben
+WPO_TOOLS+=tools/wpo/early-machine-ranges.ben tools/wpo/early-machine-double.ben
 WPO_TOOLS+=tools/wpo/early-machine-predicates.ben
 WPO_TOOLS+=tools/wpo/early-machine-tail.ben tools/wpo/early-machine-tail-entry.ben
 WPO_TOOLS+=tools/wpo/physical-arm64.ben tools/wpo/physical-arm64-asm.ben
@@ -405,6 +405,7 @@ bench-wpo-arm64-math: $(NATIVE_TEST_RUNTIME)
 test-wpo-aot-math: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-native-u32-rem.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-ranges.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-double.ben
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-edge-facts.ben
 	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-live.py --math-passes
 	@if test "$$(uname -m)" = arm64 || test "$$(uname -m)" = aarch64; then \
@@ -996,8 +997,4 @@ test-wpo-parity: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
 	CC='$(HOSTCC)' sh test/wpo-parity.sh test/fixtures/wpo-vector.ben test/fixtures/wpo-mutation.ben
 
-.PHONY: bench-bytecode-coverage
-bench-bytecode-coverage:
-	@test -n "$(SITE_VM)" && test -n "$(OUT)" || { echo 'set SITE_VM to the instrumented interpreter and OUT to a new directory' >&2; exit 1; }
-	python3 -B bench/bytecode-coverage/qualify.py --site-vm "$(SITE_VM)" --out "$(OUT)" $(if $(AOT_VM),--aot-vm "$(AOT_VM)")
-	python3 -B bench/bytecode-coverage/paired.py "$(OUT)" --out "$(OUT)/paired"
+include bench/bytecode-coverage/targets.mk

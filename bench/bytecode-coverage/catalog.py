@@ -84,7 +84,7 @@ def catalog():
             if relative:
                 found[relative].add(f"{suite}/{case}")
     targets = {}
-    for makefile in ("Makefile", "tools/wpo/targets.mk"):
+    for makefile in ("Makefile", "tools/wpo/targets.mk", "bench/bytecode-coverage/targets.mk"):
         for name in re.findall(r"^(bench(?:-[\w-]+)?):", (ROOT / makefile).read_text(), re.M):
             if name != "bench-bytecode-coverage":
                 targets[name] = makefile

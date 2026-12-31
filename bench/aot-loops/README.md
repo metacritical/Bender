@@ -30,6 +30,15 @@ switch to exactly `1` at build time and use `--no-incremental`.
   with reserved `d31`, retaining snapshots for checked conversions.
   The compiler rebuilds liveness and rechecks the
   frame recipes; it retries the original body on refusal.
+- `BENDER_WPO_MACHINE_DOUBLE` replaces either `2.0*x` or `x*2.0` with
+  `x+x` in validated numeric machine blocks. The exact positive literal
+  must reach the multiply in that block. Both operations round the same
+  exact real result once, including overflow, and preserve signed zeros
+  and infinities. The input expression still runs once. No division or
+  poll moves. Recovery roots and successor reads keep needed literals
+  live. Both machine C and ARM64 consume the revalidated result; ordinary
+  generated C may select another lowering. See the
+  [numeric comparisons](../bytecode-coverage/README.md#numeric-comparisons).
 - `BENDER_NATIVE_U32_REM` is a separate generated-C experiment on GCC
   and Clang binary64 AArch64 and x86-64. It selects unsigned remainder
   for exact uint32 dividends (including +0) and positive uint32 divisors.
@@ -51,9 +60,10 @@ make bench-wpo-arm64-math ARGS="--out $HOME/bender-arm64-run"
 make bench-wpo-u32-rem ARGS="--out $HOME/bender-rem-run"
 ```
 
-Use fresh private output directories. The loop runner compares each
-new pass, all three, the earlier compact instruction and NaN chain
-switches, and all five together. It uses production WPO with PGO and
+Use fresh private output directories. The loop runner compares ranges,
+edge facts and recovery copies individually and together. It also tests the
+earlier compact instruction and NaN chain switches together and measures
+doubling on both three- and five-switch builds. It uses production WPO with PGO and
 JIT disabled, native Clang C, declared SBCL and the VM. Each process
 warms up for 64 calls and times 512 calls as below. Checksum validation,
 forced fallback, object-to-linked instruction checks and LLDB entry

@@ -5,6 +5,9 @@
 ;; Distinguish Bender false from nil and text kinds from numeric input arrays.
 (defstruct peer-text kind octets)
 (defstruct peer-tuple kind items)
+;; Only preselected numeric fields are supplied by the input generator.
+;; AI-authored by OpenAI GPT-6.3 Astra.
+(defstruct peer-record fields)
 
 (defun peer-boolean (x) (if x :b-true :b-false))
 (defun peer-truthy (x) (not (member x '(:b-nil :b-false))))
@@ -27,6 +30,11 @@
     (peer-tuple (peer-tuple-items x))))
 
 (defun peer-get (x key strict)
+  (when (peer-record-p x)
+    (let ((entry (assoc key (peer-record-fields x) :test #'peer-equal)))
+      (return-from peer-get (cond (entry (cdr entry))
+                                  (strict (error "missing input field"))
+                                  (t :b-nil)))))
   (let ((seq (peer-sequence x)))
     (cond ((and (realp key) (= key (truncate key)) (<= 0 key) (< key (length seq)))
            (let ((v (aref seq (truncate key))))

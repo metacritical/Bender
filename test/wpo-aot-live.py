@@ -36,7 +36,7 @@ def check(work, arm64, predicates=False, i32=False, math_passes=False):
     if math_passes:
         env.update(BENDER_WPO_MACHINE_RANGES="1", BENDER_WPO_MACHINE_EDGE_FACTS="1",
                    BENDER_WPO_MACHINE_RECOVERY_COPIES="1", BENDER_WPO_MACHINE_NAN_CHAIN="1",
-                   BENDER_WPO_MACHINE_ARM64_FAST="1")
+                    BENDER_WPO_MACHINE_ARM64_FAST="1", BENDER_WPO_MACHINE_DOUBLE="1")
     flags = [os.environ.get("CC", "clang"), "-std=c99", "-O3", "-fno-trapping-math",
              "-ffp-contract=off", "-UNDEBUG", "-I", BUILD, "-I", ROOT / "src/include",
              "-I", ROOT / "src/conf"]
@@ -103,7 +103,27 @@ def check(work, arm64, predicates=False, i32=False, math_passes=False):
     probes = [("exchange", "EXCHANGE"), ("divide-down", "DIVIDE")]
     if i32:
         probes.append(("accumulate", "ACCUMULATE"))
-    generated, manifest = generate(SOURCE, work / "app", tuple(name for name, _ in probes))
+    source = SOURCE
+    if math_passes:
+        # Append only for the math gate; preserve other fixtures' definition IDs.
+        # AI-authored by OpenAI GPT-6.3 Astra.
+        source = work / "with-double.ben"
+        source.write_text(SOURCE.read_text() + """
+(defn double-down [n x]
+  (var i 0)
+  (var value x)
+  (while (< i n)
+    (set value (* 2 value))
+    (set i (+ i 1)))
+  value)
+(print (double-down n 3))
+""")
+        probes.append(("double-down", "DOUBLE"))
+    generated, manifest = generate(source, work / "app", tuple(name for name, _ in probes))
+    if math_passes and arm64:
+        asm = (generated / "native.c").read_text().split(
+            f"Lnx_arm64_{manifest['double-down']}_raw:\\n", 1)[1].split("\n);", 1)[0]
+        assert "fmul " not in asm and re.search(r"fadd d\d+, (d\d+), \1\\n", asm), asm
     defines = []
     for name, prefix in probes:
         ident = int(manifest[name])

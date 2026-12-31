@@ -62,3 +62,16 @@ python3 -B bench/bytecode-coverage/peers.py "$evidence/bytecode" --out "$evidenc
 Run each Python command with `python3 -B bench/bytecode-coverage/<runner>`; consult `--help` for platform, input, and tool overrides. Source discovery and comparison need a regular Bender build in `build/`. The instrumented interpreter is only needed for dynamic opcode counts.
 
 The audit and supplemental workloads were AI-authored by OpenAI GPT-6.2 Astra under Pankaj Doharey’s direction for Bender, a language developed from Janet. No timings from the coverage run are production benchmark results.
+
+### Numeric comparisons
+
+These peers and capture extensions are AI-authored by OpenAI GPT-6.3 Astra under Pankaj Doharey's direction. On Apple Silicon, follow the [clean native build instructions](../aot-loops/README.md#experimental-direct-arm64-optimizations), then use a fresh private directory:
+
+```sh
+make bench-bytecode-numeric ARGS="--out $HOME/bender-numeric"
+python3 -B bench/bytecode-coverage/numeric.py --out "$HOME/bender-numeric" --time-grid
+```
+
+Compare the 255-step grid, the 100-million-step integer recurrence and the fixed, indexed and nested layouts. The latter two reuse the fixed layout's batch driver. The SBCL and Clang recurrence peers use integers; the layout peers use binary64 arrays. Check the checksum or result bits, inspect `bytecode.tsv`, `sbcl.log` and `clang.log`, then check object/image instruction words and LLDB entry for each emitted direct body. The separate timing command requires a smaller, entered grid body. It alternates whole processes at `n=400` for two warm-up pairs and 24 measured pairs.
+
+`peer-tests.py` includes straight-line keyword reads with numeric field inputs. `results.py` accepts `--listings FILE.tsv` to verify and index the original standard and imported listings alongside unmatched catalog rows. For the build-only census, use `linked.py --catalog FILE --out DIR --math` and repeat with `--verify`; add `--double` to both commands for the doubling experiment. The census requests machine selection in both backends. Inspect application-level production C results separately.

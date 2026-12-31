@@ -63,6 +63,19 @@ class Peers(unittest.TestCase):
             self.assertGreater(max(c["bender_steps"] for c in r["cases"]), 12)
         self.assertTrue(any(r["status"] == "refused" for r in rows))
 
+    def test_keyword_destructuring(self):
+        # The key register can be overwritten by a read or an integer.
+        # AI-authored by OpenAI GPT-6.3 Astra.
+        keys = [{"type": "keyword", "value": s} for s in ("vx", 'x") (error "unexpected")')]
+        tables, arrays = self.run_rows([
+            row("fields", [["ldc", 1, 0], ["in", 1, 0, 1], ["ldc", 2, 1], ["in", 2, 0, 2],
+                           ["sub", 0, 1, 2], ["ret", 0]], 1, 3, constants=keys),
+            row("overwrite", [["ldc", 1, 0], ["ldi", 1, 0], ["in", 0, 0, 1], ["ret", 0]],
+                1, 2, constants=keys)])
+        self.assertEqual(["matched", "matched"], [tables["status"], arrays["status"]])
+        self.assertEqual(number(-2), tables["cases"][0]["bender"])
+        self.assertEqual(number(1), arrays["cases"][0]["sbcl"])
+
     def test_literals_branches_and_operand_direction(self):
         constants = [-0.0, {"type": "keyword", "value": {"type": "string", "encoding": "hex",
                                                           "value": "ff0a00"}},

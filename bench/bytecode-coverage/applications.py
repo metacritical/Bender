@@ -451,7 +451,7 @@ def main():
                              "Typed vectors use the same game problem and oracle, not identical storage. "
                              "Tree allocation, FASTA buffering, k-mer keying, regex engines and GC differ. "
                              "Independent C ports are distinct from Bender's C AOT backend.",
-                  scope_limits=["Layout variants in bench/aot-loops have no corresponding SBCL program.",
+                   scope_limits=["Layout variants in bench/aot-loops are captured separately by numeric.py.",
                                 "Only single-threaded application peers and their named functions are captured."])
     for case in programs:
         name = case["name"]

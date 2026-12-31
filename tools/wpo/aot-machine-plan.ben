@@ -4,6 +4,7 @@
 (import ./cfg)
 (import ./early-machine-region :as region)
 (import ./early-machine-c-check :as machine-c)
+(import ./early-machine-copies :as copies)
 (import ./early-machine-entry :as machine-entry)
 (import ./aot-machine-recovery :as recovery)
 (import ./early-profile-weights :as weights)
@@ -152,7 +153,10 @@
   (def selection (planned :selection))
   (def body (get-in planned [:functions path]))
   (def hinted (assoc body :cfg (assoc (body :cfg) :branch-hints hints)))
-  (def lowered (if maps (assoc hinted :frame-recipes (machine-c/frame-recipes maps)) hinted))
+  (def framed (if maps (assoc hinted :frame-recipes (machine-c/frame-recipes maps)) hinted))
+  (def lowered (if (= "1" (os/getenv "BENDER_WPO_MACHINE_DOUBLE"))
+                 (copies/double-products framed maps)
+                 framed))
   # Check what the C consumer will actually use, independently of the cost
   # cut's claims. Only a matched, whole-frame proof permits recovery.
   (def abi (machine-c/check {path lowered} path maps))

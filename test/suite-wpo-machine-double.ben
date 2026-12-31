@@ -1,0 +1,60 @@
+# Strength reduction after numeric admission, before C or ARM64 emission.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/aot-machine-plan :as planner)
+(import ../tools/wpo/aot-machine-arm64 :as arm)
+(import ../tools/wpo/early-machine-c :as c)
+(import ../tools/wpo/early-machine-copies :as copies)
+(import ../tools/wpo/early-machine-double :as scale)
+(start-suite)
+
+(def switch-name "BENDER_WPO_MACHINE_DOUBLE")
+(def original (os/getenv switch-name))
+(def a {:storage :number :id 0})
+(def b {:storage :number :id 1})
+(def load-two {:op :const :defs [a] :uses []
+              :literal {:storage :number :value 2 :number-bits (string (buffer/push-float64 @"" :be 2))}})
+(def product {:op :mul :uses [a b] :defs [a] :form :numeric})
+(defn rewritten [& body]
+  ((scale/rewrite {:instructions (tuple #@body)} (fn [_] nil)) :instructions))
+(assert (= [b b] (get-in (rewritten load-two product) [1 :uses])))
+(assert (= product (last (rewritten load-two product product))) "overwrite kills the reaching literal")
+(assert (= product (last (rewritten product))) "facts are local to one block")
+(assert (= product (last (rewritten (assoc-in load-two [:literal :storage] :boxed) product))))
+(assert (= product (last (rewritten load-two {:op :parallel-copy :defs [a b] :uses [b a]} product))))
+(defn compile-loop [expr]
+  (def env (make-env))
+  (def graphs @[])
+  (put env :wpo-ssa graphs)
+  (def thunk (compile (parse (string
+    "(fn [n x] (var i 0) (var value x) (while (< i n) (set value "
+    expr ") (set i (+ i 1))) value)")) env "double.ben"))
+  (def result (planner/plan (find |(= [0] ($ :path)) graphs)
+                            (get-in (disasm thunk) [:defs 0]) nil true))
+  (assert (result :ok) (describe (result :reason)))
+  result)
+(defn count-op [plan op]
+  (sum (map (fn [block] (length (filter |(= op ($ :op)) (block :instructions))))
+            (get-in plan [:lowered :cfg :blocks]))))
+(defn assembly [plan] ((arm/frame-body plan 1) :assembly))
+(each expr ["(* 2 value)" "(* value 2)" "(* 2.0 (* value x))"]
+  (os/setenv switch-name nil)
+  (def baseline (compile-loop expr))
+  (os/setenv switch-name "true")
+  (assert (= (count-op baseline :mul) (count-op (compile-loop expr) :mul)))
+  (os/setenv switch-name "1")
+  (def plan (compile-loop expr))
+  (def lowered (plan :lowered))
+  (assert (= (dec (count-op baseline :mul)) (count-op plan :mul)))
+  (assert (= (inc (count-op baseline :add)) (count-op plan :add)))
+  (assert (= (dec (count-op baseline :const)) (count-op plan :const)))
+  (assert (= (baseline :polls) (plan :polls)))
+  (assert (= (get-in baseline [:lowered :frame-recipes]) (lowered :frame-recipes)))
+  (assert (string? ((c/frame-body lowered 1 (plan :resume)) :body)))
+  (assert (< (length (assembly plan)) (length (assembly baseline))))
+  (def prior (baseline :lowered))
+  (assert (= prior (copies/double-products prior (assoc (baseline :resume) :slotcount 0)))))
+(each expr ["(* value -2)" "(* 3 value)" "(* x value)" "(* value 2.0000000000000004)"]
+  (assert (= 1 (count-op (compile-loop expr) :mul))))
+(os/setenv switch-name original)
+(end-suite)

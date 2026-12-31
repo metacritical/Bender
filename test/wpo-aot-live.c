@@ -409,6 +409,19 @@ int main(void) {
     check_interrupt(&EXCHANGE_CODE, EXCHANGE_BODY, exchange, 5, 13, suspend_at_poll, FE_INVALID);
     check_interrupt(&DIVIDE_CODE, DIVIDE_BODY, divide, 3, 2, 0, FE_INVALID | FE_INEXACT);
     check_interrupt(&DIVIDE_CODE, DIVIDE_BODY, divide, 3, 13, suspend_at_poll, FE_INVALID | FE_INEXACT);
+#ifdef DOUBLE_CODE
+    /* Compare the original multiplication's flags, slots and resumed bits
+       with the lowered addition. AI-authored by OpenAI GPT-6.3 Astra. */
+    const double inputs[] = {-0.0, 0.0, 0x1p-1074, -0x1p-1022, 0x1.fffffffffffffp+1023,
+                             -0x1.fffffffffffffp+1023, INFINITY, -INFINITY, 1.25};
+    for (unsigned i = 0; i < sizeof inputs / sizeof *inputs; i++) {
+        const double args[] = {5, inputs[i]};
+        int flags = FE_INVALID;
+        if (isfinite(inputs[i]) && fabs(inputs[i]) > 0x1p1023) flags |= FE_OVERFLOW | FE_INEXACT;
+        check_interrupt(&DOUBLE_CODE, DOUBLE_BODY, args, 5, 2, 0, flags);
+        check_interrupt(&DOUBLE_CODE, DOUBLE_BODY, args, 5, 13, suspend_at_poll, flags);
+    }
+#endif
     check_admission_refusal();
     check_division_fallback();
 #if TEST_I32

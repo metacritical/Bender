@@ -2,6 +2,7 @@
 (import ./early-machine-c-check :as check)
 (import ./early-machine-contract :as contract)
 (import ./early-machine-live :as live)
+(import ./early-machine-double :as scale)
 
 (def- need contract/need)
 (def- cfg-fields
@@ -147,7 +148,7 @@
     (assoc block :instructions (tuple #@rewritten)))
   (assoc cfg :blocks (tuple #@(map rewrite-block (cfg :blocks)))))
 
-(defn- remove-dead [block outgoing spend]
+(defn- remove-dead [block outgoing spend &opt doubling]
   (def instructions (block :instructions))
   (spend (length outgoing))
   (def needed @{})
@@ -157,8 +158,10 @@
     (def ins (instructions index))
     (def {:uses uses :defs defs} ins)
     (spend (+ 1 (length uses) (length defs)))
-    (unless (and (raw-move? ins)
-                 (let [dest (get-in ins [:defs 0 :id])]
+    (def dest (get-in ins [:defs 0 :id]))
+    (unless (if doubling
+              (and (scale/literal? ins) (not (needed dest)))
+              (and (raw-move? ins)
                    (or (not (needed dest)) (= dest (get-in ins [:uses 0 :id])))))
       (array/push kept ins)
       (each operand defs (put needed (operand :id) nil))
@@ -185,6 +188,28 @@
     (put blocks id (assoc (blocks id) :start start :end cursor
                                      :instructions (tuple #@instructions))))
   (assoc cfg :blocks (tuple #@blocks) :operands (tuple #@operands)))
+
+(defn double-products
+  `Only remove exact two literals dead after rewriting, with recovery roots
+   and all normal successors included. Reject unknown contracts, including
+   unmodeled call effects. AI-authored by OpenAI GPT-6.3 Astra.`
+  [lowered maps]
+  (try
+    (do
+      (def spend (contract/budget contract/default-work-limit))
+      # eligible? validates every field; its return value concerns moves only.
+      (eligible? lowered spend maps)
+      (def cfg (lowered :cfg))
+      (def blocks (tuple #@(map |(scale/rewrite $ spend) (cfg :blocks))))
+      (when (= blocks (cfg :blocks)) (break lowered))
+      (def rewritten (assoc cfg :blocks blocks))
+      (def outgoing ((live/analyze rewritten spend) :out))
+      (def bodies (map (fn [block out] (remove-dead block out spend true)) blocks outgoing))
+      (def result (reposition rewritten bodies spend))
+      (def candidate (assoc lowered :cfg result :liveness (live/analyze result spend)))
+      (checked candidate maps)
+      candidate)
+    ([_] lowered)))
 
 (defn fold
   `Propagate raw binary64 copies and remove newly dead raw :move operations

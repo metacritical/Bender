@@ -611,7 +611,18 @@ def main():
     p.add_argument("--jobs", type=int, choices=[1, 2], default=2)
     p.add_argument("--compile-only", action="store_true")
     p.add_argument("--verify", action="store_true", help="verify the completed capture without rebuilding")
+    p.add_argument("--math", action="store_true", help="enable ranges, edge facts and recovery copies")
+    p.add_argument("--double", action="store_true", help="also replace proven binary64 products by two")
     args = p.parse_args()
+    # Pin both consumers to the same requested experimental policy. Explicitly
+    # reject a verification run with missing switches. AI-authored by OpenAI GPT-6.3 Astra.
+    if args.double and not args.math:
+        p.error("--double requires --math for this comparison")
+    if args.math:
+        POLICY.update({"BENDER_WPO_MACHINE_" + key: "1"
+                       for key in ("RANGES", "EDGE_FACTS", "RECOVERY_COPIES")})
+    if args.double:
+        POLICY["BENDER_WPO_MACHINE_DOUBLE"] = "1"
     base = args.out.resolve()
     if base == ROOT or ROOT in base.parents or args.timeout <= 0:
         p.error("use an external output directory and a positive timeout")
@@ -626,7 +637,8 @@ def main():
             items = config["files"]
             if (config["revision"] != catalog["revision"] or config["flags"] != FLAGS
                     or sorted(i["source"] for i in items) != sorted(catalog["sources"])
-                    or any(config["environment"].get(k) != v for k, v in POLICY.items() if k.startswith("BENDER_WPO_"))
+                    or {k: v for k, v in config["environment"].items() if k.startswith("BENDER_WPO_")} !=
+                       {k: v for k, v in POLICY.items() if k.startswith("BENDER_WPO_")}
                     or any(digest(base / k) != v for k, v in config["tools_sha256"].items())):
                 raise ValueError("catalog or build policy differs from captured inventory")
             for item in items:
