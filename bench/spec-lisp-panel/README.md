@@ -172,3 +172,81 @@ fibers against the interpreter, then records the baseline PC census, linked
 assembly and debugger stops. It measures all eight kernels in every block,
 including both SBCL builds. `results.json` contains the individual batches,
 order, load and hashes. Keep the complete directory for the raw evidence.
+
+#### Measured at `690845229` (local experiment)
+
+Warm in-process batch medians in milliseconds, eight blocks on an M2 Pro,
+Apple Clang 21 and SBCL 2.6.11. Each column entry under *one change* is a
+different executable compared with the same Tak-enabled baseline. One-minute
+load was 7.35–7.77. These are not production aggregates.
+
+| Batch | Baseline | One change | Faster pairs | SBCL default | SBCL declared |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sorting | 15.080 | 4.309 | 8/8 | 11.458 | 6.571 |
+| Closures | 30.062 | 17.131 | 8/8 | 3.367 | 2.790 |
+| Symbols | 27.462 | 25.362 | 8/8 | 7.688 | 3.977 |
+| Hash lookup | 16.931 | 16.480 | 7/8 | 13.611 | 7.633 |
+| Binary trees | 26.644 | 25.929 | 7/8 | 9.675 | 4.724 |
+| Fib (control) | 3.868 | — | — | 14.732 | 4.856 |
+| Matrix (control) | 4.909 | — | — | 29.725 | 4.974 |
+| Tak (control) | 4.296 | — | — | 15.546 | 3.089 |
+
+- **Sorting:** the ordinary image already runs native light frames. Its
+  `qsort!` ends at bytecode PC 41 with `retn`. Admitting an exclusively
+  nil-returning recursive body lets it use the existing numeric array
+  executor, including its bounds, element, poll and reconstruction guards.
+  LLDB stopped in `nf_10` in the baseline and `nr10_level` with the switch;
+  the latter calls itself directly. Declared SBCL keeps integer indices but
+  its simple vector has general elements: the partition comparisons still
+  call `TWO-ARG-<` and `TWO-ARG->`. This result does not establish a win
+  against a specialized numeric-vector Lisp implementation.
+- **Closures:** PC 20 indexes the function array; PC 21 calls its result
+  with the loop index. In the instrumented baseline PC 21 dispatched to
+  the VM on **589,824 of 589,824 visits**, including warm-up. The callee is
+  `ldu; add; ret`. The candidate checks the live words and detached
+  environment, reads this closure's capture, checks the VM frame/GC
+  conditions and polls. LLDB stopped on its binary64 `fadd` called from
+  `nx_8`. Declared SBCL loads the function from the vector, makes an
+  indirect call and adds integers with overflow handling. It does not
+  inline every closure. The Bender guard removes a real cost but the batch
+  still takes 6.14 times the declared SBCL time.
+- **Symbols:** PCs 19 and 38 each read a callable tuple 1,114,112 times.
+  Both already stay native. Bypassing the general container helper on a
+  valid index gives a length check and a slot load, keeping the call's
+  poll. LLDB reached that length check in `nx_9`. SBCL walks cons cells,
+  compares interned symbol identities and reduces an integer accumulator.
+  The measured improvement accounts for only part of the gap.
+- **Hash lookup:** PC 22 had 589,824 native visits, no VM exits. Half the
+  generated keys miss. The candidate calls `bender_table_get` directly
+  for a numeric key and retains the prototype walk and miss value. LLDB
+  reached that call. Both images still compute the integral remainder
+  and probe buckets; specializing dispatch did not halve the lookup cost.
+- **Binary trees:** PC 5 constructs the array; PCs 9 and 12 recurse before
+  the two child stores. The baseline already executes `nf_3` and
+  `nxpr_fold_4`. The experiment only replaces a two-iteration fill with
+  two stores of the same boxed value. LLDB reached those stores. Allocation
+  order, barriers and GC checks still apply. SBCL builds conses directly.
+  The small timing difference overlaps variation in the other Bender arms;
+  it is not evidence that initialization dominates allocation.
+- **Controls:** fib reaches the two-call scalar recursive helper. The
+  executing matrix strip is `nxls_nx_13_32`: at offset 984 the M2 Pro
+  multiplies into `d4`, adds that rounded result to `d7`, then stores `d5`.
+  Declared SBCL also multiplies and adds separately. Across the five
+  candidates fib medians were 3.824–3.878 ms, matrix 4.869–4.948 ms;
+  neither control needed a new lowering for this experiment.
+
+Every timed arm matched the independent checksums. VM/native/forced
+recovery agreed for all six Bender builds, including signed-zero sort
+outputs, distinct and mutable captures, dynamic callees, stack overflow,
+table prototypes, string/buffer reads, GC while parked, resume and cancel.
+The private evidence archive `690845229-panel-lowering.zip` includes the
+executables, generated C, assembly, bytecode, debugger transcripts, site
+census, raw samples and replay outputs (SHA-256
+`432216913363fef076a90e8bcc3d816c383b4a78f5cc132efd17ba557b4c6ddd`).
+
+The Tak-enabled baseline's generated panel C was byte-identical to the
+previous Tak experiment. A follow-up replay with the same compiler parked
+at the captured call itself (PC 7 of `invoke`), and inside a recursive
+sort with the parent still waiting at PC 37 (child PC 28). All five opt-ins
+matched the VM after GC/resume and GC/interrupt/cancel at both points.
+These additional recovery cases are included in the current driver.

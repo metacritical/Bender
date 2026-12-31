@@ -77,4 +77,15 @@
   (scheduled "invoke" (fn [] (invoke fs 65536)) cancel?)
   (def a (array/slice data))
   (scheduled "qsort!" (fn [] (qsort! a 0 (- (length a) 1)) (weighted-sum a)) cancel?))
+
+# Shift the first suspension from the function-vector lookup to the actual
+# captured-add call. Separately park a child with its recursive parent live.
+(defn spend [n] (var x 0) (for i 0 n (++ x)) x)
+(def adders @[(adder 12) (adder -6)])
+(each cancel? [false true]
+  (scheduled "invoke" (fn [] (spend 1) (invoke adders 16000)) cancel?)
+  (def n 81)
+  (def a (array/new-filled n 0))
+  (for i 0 n (put a i (% (* i 73) 251)))
+  (scheduled "qsort!" (fn [] (qsort! a 0 (- n 1)) (weighted-sum a)) cancel?))
 (print "recovery passed")

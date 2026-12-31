@@ -82,6 +82,8 @@ def qualify(out):
     run("bytecode", [panel.BENDER, "--no-jit", disasm])
     oracle = run("vm-recovery", [panel.BENDER, "--no-jit", recovery])
     require("recovery passed" in oracle, "incomplete VM replay")
+    require("parked invoke @[7]" in oracle and "parked qsort! @[28 37]" in oracle,
+            "the VM did not expose the captured call and the live recursive parent")
     panel.parse(run("vm-panel", [panel.BENDER, "--no-jit", source, *args]), checksums)
     commands = {}
     for label, switch in SWITCH.items():
