@@ -23,22 +23,32 @@ The compiler and REPL still read source through `src/core/parse.c`.
 The [experimental Bender reader](clj-spec.md) is a separate, opt-in
 library for comparing Spec grammars with native parsing.
 
-## Follow a function through the system
+## How an application reaches machine code
+
+Stage 1 keeps executable bytecode for fallback. An ahead-of-time (AOT)
+build can add native implementations. **Use the C backend for production.**
+The experimental direct backend adds an ARM64 object when it can verify
+a suitable function. Both builds still need a C toolchain.
+
+```text
+Build: source → parse and expand macros → bytecode + optional semantic graph
+       Package bytecode, analyze calls and select native code
+       ├─ Launcher, frame adapters and C executors → CC → object files
+       └─ Direct only: verified scalar loops → Bender → native-arm64.o
+       Available objects + runtime + system libraries → linker → executable
+
+Run:   script or application image
+       ├─ Registered AOT executor when available and eligible
+       └─ VM for remaining work → optional JIT for eligible hot code
+```
+
+### Follow a function through the system
 
 Consider `(defn increase [x] (+ x 5))`. The compiler knows the literal is a
 number. A caller might supply a number or an object with its own addition
 method. The executable bytecode preserves both possibilities. A native
 executor can check the argument and handle a narrower case. The original
 instruction remains available if the check fails.
-
-```text
-Source and macro expansion
-  ├─ optional semantic SSA capture → verified standalone experiments
-  └─ executable bytecode
-       ├─ VM → hot arithmetic region → direct machine-code JIT
-       └─ application build → call graph and bytecode analysis
-            → selected executors → portable C → host compiler and linker
-```
 
 At runtime a verified AOT executor has priority. The interpreter handles
 uncovered instructions, including code created after the build. On
@@ -53,6 +63,7 @@ eight-operation minimum. Its use here illustrates a type check.
 | Build a native executable | `bender build app.ben` | Ordinary native selection plus VM fallback |
 | Try whole-program optimization | `bender build app.ben --wpo` | Request extra passes including guarded Spec specialization; scalar candidate budget 64 |
 | Rank a larger candidate set | `bender build app.ben --production` | WPO and compatible profile ranking; scalar budget 256 |
+| Compare direct AOT | `bender build app.ben --production --backend direct --no-jit` | Same production WPO requests, plus guarded ARM64 object generation; runtime compilation disabled |
 
 `--no-jit` on a native build keeps AOT. Neither release profile runs
 the application to train it. `--no-pgo` skips cached observations;
@@ -67,6 +78,70 @@ vector layouts to the existing kind analysis and invariant integer intervals
 to the loop range analysis. Only the guarded executor sees these proposals.
 The public ABI, unguarded SSA facts and VM semantics stay unchanged.
 See [function contracts and replay](clj-spec.md#function-contracts-and-replay).
+
+### Backend support and ownership
+
+| Host | Application AOT via C | Direct application object | Direct runtime JIT |
+|---|---|---|---|
+| ARM64 macOS | Host C toolchain | Mach-O | ARM64 on supported builds |
+| ARM64 Linux | Host C toolchain | ELF | ARM64 on supported builds |
+| x86-64 macOS or Linux | Host C toolchain | Explicit direct build rejected | x86-64 on supported builds |
+
+The C backend generates executors that operate on the VM frame. Within
+one executor, a [loop planner](../tools/native-loop-strip-plan.ben) can
+select a run of bytecode for a [C helper](../tools/native-loop-strip.ben)
+that keeps numbers in local variables. The host compiler assigns their
+registers. A separate experimental path called **machine C** translates
+the same verified scalar graph used by the direct ARM64 backend.
+
+The [build profile](../tools/wpo/build-profile.ben) enables WPO for
+`--backend direct`. It requires native executors and rejects `--dev`,
+`--no-native` and `--no-wpo` with that backend. The target must pass the
+[ARM64 Clang checks](../tools/wpo/aot-machine-arm64.ben). On an eligible
+host, the compiler decides separately for each function:
+
+1. The [frame planner](../tools/wpo/aot-machine-plan.ben) checks the
+   captured graph against bytecode, including the return and poll sites.
+   For eligible [captured inputs](../tools/wpo/aot-machine-captures.ben),
+   a literal in the enclosing function suggests a value. The entry guard
+   checks the current closure cells.
+2. Bender [assigns registers and spills](../tools/wpo/physical-cfg.ben),
+   [selects instructions](../tools/wpo/physical-arm64-asm.ben) and
+   [encodes them](../tools/wpo/physical-arm64-encode.ben). The
+   [object writer](../tools/wpo/arm64-object.ben) packages the bytes and
+   symbols. These bodies need neither a separate assembler nor the JIT.
+3. The [native build](../tools/callgraph-native-lib.ben) reports the body
+   count. The [launcher build](../src/boot/boot.ben) uses `CC` (default
+   `cc`) to compile the C files and drive the link. For example, Apple
+   Clang invoked `ld -arch arm64` with `image.o`, `native.o`,
+   `native-arm64.o`, `libbender.a` and system libraries for the
+   [three numerical loops](../bench/aot-loops/README.md).
+
+The [JIT](jit.md#automatic-leaf-tier) places instructions in process
+memory. Its x86-64 support and the standalone SysV lowering described
+below are independent of the application object writer. Likewise,
+`BENDER_WPO_DIRECT` controls guarded closure calls in either AOT backend.
+
+### How to verify which backend ran
+
+Compare `--backend c` and `--backend direct` with identical inputs and
+profile flags. For an untrained comparison add
+`--production --no-pgo --no-jit --no-incremental` to each build.
+Check four things in order:
+
+1. **Admission:** `BENDER_WPO_NOTES=1` reports machine refusals.
+   `BENDER_NATIVE_LOOP_STRIP_LOG=1` explains which bytecode loops became
+   generated C helpers. These decisions can differ within one function.
+2. **Linkage:** inspect the body count, then check the final image for
+   `nx_arm64_<id>_body`. A link map identifies the contributing object.
+3. **Execution:** use a breakpoint inside that body for the measured
+   input. A [separate work profile](compiler.md#trying-the-linked-aot-machine-backends)
+   can count machine returns, misses and interruptions. Machine C also
+   uses those counters, so identify the implementation before interpreting them.
+4. **Performance:** verify output against the VM or an independent
+   reference, then time fresh processes without probes. The
+   [FASTA comparison](benchmark-performance.md#what-ran-in-fasta) shows
+   why a successful direct build can measure generated C throughout.
 
 ## What a Spec establishes
 
@@ -170,7 +245,7 @@ When every return is Boolean, the last helper can return a predicate
 directly to a loop. The integer `-1` requests recovery. A predicate ends
 the numeric chain so that `false` can never become numeric zero.
 
-In the opt-in linked machine C recovery mode, the
+For linked machine C and ARM64 bodies with recovery enabled, the
 [recovery analysis](../tools/wpo/aot-machine-recovery.ben) proves a recipe
 for every frame slot at each original backward-jump poll. The C lowering
 binds each destination slot to its exact pre-copy SSA value or literal
@@ -181,8 +256,13 @@ quantum countdown once and exits through the ordinary interrupt path at
 the original jump. The jump remains to be executed when the fiber resumes.
 A late numeric refusal restores floating-point state and discards the
 countdown without publishing slots, so the ordinary PC-zero path can
-replay. The physical AOT body uses deferred polling and has no executable
-frame recovery.
+replay. The [ARM64 interrupt exit](../tools/wpo/physical-arm64-recovery.ben)
+reads pre-copy values from registers, spill slots or literal bits and
+writes the frame directly. It checks suspension at each original poll
+and refuses an attempt beyond 65,536 polls. The [frame adapter](../tools/wpo/aot-machine-frame.ben)
+distinguishes an interrupt from an ordinary miss. Only a fresh entry at
+PC zero tries the machine body. Without recovery, both lowerings defer
+poll credit and decline active time slicing.
 
 In selected nested loops, Stage 1 checks the numeric tags of up to 16
 elements per fixed receiver at entry. It still loads each value at the
@@ -408,13 +488,18 @@ Use a separate telemetry build to see which path ran. Finally, compare
 release builds on matching inputs without instrumentation.
 
 On macOS ARM64 with Clang and Python 3, these checks exercise equivalent
-results, guard refusal and recovery. The final command requires Rosetta
-on Apple Silicon.
+results, guard refusal and recovery. Start in a dedicated checkout. Build
+with the loop pilot for the direct JIT fixtures. The final command
+requires Rosetta on Apple Silicon.
 
 ```sh
+make clean
+export CC=clang NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 BENDER_NO_PROFILE=1
+make -j6 all build/bender.h
+build/bender -v
 make test-wpo-notes test-wpo-early-native test-wpo-register-c
 make test-wpo-unboxed test-wpo-unboxed-parity test-wpo-recursive
 make test-wpo-scalar test-wpo-aggregate-parity
-make test-direct-jit test-jit-scan-arm64
+make test-direct-jit test-direct-jit-capture test-jit-scan-arm64
 make test-jit-scan-x86_64
 ```

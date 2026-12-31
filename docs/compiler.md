@@ -102,6 +102,8 @@ report zero and still run the application using generated C and the VM.
 On x86-64 the build command rejects `--backend direct`. Use `--backend c`
 to produce an x86-64 executable through the host toolchain. The x86-64
 JIT generates code at runtime and supplies no AOT object.
+See [backend support and ownership](architecture.md#backend-support-and-ownership)
+and [how to verify execution](architecture.md#how-to-verify-which-backend-ran).
 
 ### Find compiler options
 
@@ -522,7 +524,11 @@ for a native-executors build. Use the switches below with
 `build/bender build app.ben --production --no-jit`. The generated C
 requires Clang with binary64 NaN boxing on AArch64 or x86-64; the
 physical backend requires supported little-endian AArch64. The
-`--production` profile leaves these paths off by default.
+`--production` profile leaves these paths off by default. Adding
+`--backend direct` requests `AOT_MACHINE`, `AOT_MACHINE_ARM64`,
+`AOT_RECOVERY` and `MACHINE_CAPTURES` under the `BENDER_WPO_` prefix
+and sets `BENDER_WPO_AOT_DIRECT=1` for object emission. An explicit
+`--backend c` disables physical ARM64 frame selection.
 
 | Build-time switch | What it selects |
 |---|---|
@@ -537,7 +543,12 @@ physical backend requires supported little-endian AArch64. The
 | `BENDER_WPO_AOT_STRIPS=1` | Use the shared machine graph for two or more consecutive arithmetic instructions in an existing AArch64 unboxed loop strip. Integer operations with shadow values, inline calls, polls and effects retain their existing emitters. |
 | `BENDER_WPO_AOT_HELPERS=1` | Use the graph for runs of at least three arithmetic operations in an identity-guarded helper when all incoming operands already have raw numeric locals. Preserve the helper's boxed outputs and poll budget. |
 | `BENDER_WPO_LOOP_ARRAY=1` | Keep one to four nonescaping arrays of up to four numbers each in raw double fields across a loop. The arrays must be created before the loop. Indices must be fixed and all backedges must share one header. Interrupts reconstruct the arrays and their aliases at the taken jump. |
-| `BENDER_WPO_AOT_RECOVERY=1` | With `BENDER_WPO_AOT_MACHINE=1`, require a complete recovery recipe at every original backward-jump poll and use machine C, including under active time slicing. A poll interrupt restores the boxed frame and exits at the original jump before it executes. This mode takes precedence over physical AArch64. |
+| `BENDER_WPO_AOT_RECOVERY=1` | With `BENDER_WPO_AOT_MACHINE=1`, require a complete recovery recipe at every original backward-jump poll. Both machine C and physical AArch64 can restore the boxed frame and exit at the original jump under active time slicing. |
+| `BENDER_WPO_MACHINE_CAPTURES=1` | Consider eligible scalar loops with captured numeric inputs. Check the live closure and exact cell values at entry. |
+| `BENDER_WPO_MACHINE_RANGES=1` | Derive intervals for numeric operations and bounded counters in resumable machine C and ARM64 loops. Remove checks only where the proof applies. |
+| `BENDER_WPO_MACHINE_EDGE_FACTS=1` | Recover a comparison result from an incoming branch when all paths agree, allowing a branch to use flags directly. |
+| `BENDER_WPO_MACHINE_RECOVERY_COPIES=1` | Fold ARM64 moves while retaining all values needed at interrupt exits. Recheck the recovery maps after register allocation. |
+| `BENDER_WPO_MACHINE_DOUBLE=1` | In verified numeric blocks, replace multiplication by exact positive two with addition of the same value to itself. |
 
 For whole-loop admission, Bender pairs captured SSA with the original
 bytecode and checks the registered function, frame and arguments that

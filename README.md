@@ -11,7 +11,8 @@ then compile the same `.ben` file to a standalone program.
 [Documentation](https://selfdotsend.com/Bender/) ·
 [Getting started](docs/getting-started.md) ·
 [Cheat sheet](docs/bender-cheatsheet.md) ([PDF](docs/bender-cheatsheet.pdf)) ·
-[Compiler](docs/compiler.md) · [Benchmarks](docs/benchmarks.md)
+[Compiler](docs/compiler.md) · [Architecture](docs/architecture.md#how-an-application-reaches-machine-code) ·
+[Benchmarks](docs/benchmarks.md)
 
 ```clojure
 (defn total-score [{:keys [scores]}]
@@ -172,6 +173,8 @@ at `93369de99`, keeping the seed local and filling one output buffer cut
 median time from **824.44 to 293.20 ms** with the same production C backend.
 The new variant used 7.12 MB for the output and took 2.67× the time of
 optimized SBCL. The nine-program figures above use the original source.
+The [bytecode and ARM64 comparison](docs/benchmark-performance.md#what-ran-in-fasta)
+shows where the remaining divisions and index checks occur.
 
 The [warm Lisp comparisons](docs/benchmarks.md#bender-and-sbcl) at `688345da3` include
 both default and declared SBCL. See also [Spec testing costs](docs/benchmarks.md#spec-tester),

@@ -7,9 +7,11 @@ often the program actually uses it.
 
 For the production timing change, see the [initial regression](#what-changed-in-production),
 [Stage 1 improvements](#guarded-updates-and-array-fills) and
-[remaining costs](#where-application-time-goes).
+[remaining costs](#where-application-time-goes). The separate
+[FASTA study](#what-ran-in-fasta) follows two implementations through
+the same compiler.
 
-The SSA and ARM64 diagnostics used the same `688345da3` driver as the
+The initial SSA and ARM64 diagnostics used the same `688345da3` driver as the
 [earlier process measurements](benchmarks.md#earlier-process-measurements-at-688345da3)
 on macOS ARM64. Both AI-run diagnostics used experimental switches.
 The [measurements and settings](../bench/results/stage1-688345da3/analysis.json)
@@ -287,13 +289,170 @@ This check covers one native loop. The [older reduction study](internals/bender-
 found a boxed Bender path that repeatedly checked the same values. That is
 why it matters to identify which path an application actually executes.
 
+### What ran in FASTA
+
+At Pankaj Doharey's suggestion, we checked whether the programs did
+equivalent work before comparing the compilers. The AI-run
+[source comparison](benchmarks.md#fasta-source-comparison) at `93369de99`
+found that the original Bender algorithm was correct. The implementation
+made two helper calls per draw and converted each line to a string.
+Changing the source cut generated-C time by **64.4%**. The buffered
+version still took **2.67×** the time of optimized SBCL and **3.39×**
+the time of Clang.
+
+The [original](../bench/benchmarksgame/fasta.ben) stages about 64 KiB of
+output at a time. The [variant](../bench/benchmarksgame/variants/fasta-buffered.ben)
+follows the [optimized SBCL writer](../bench/benchmarksgame/sbcl-best/fasta.lisp):
+inline the draw and search, keep the seed local, store cumulative
+thresholds in a double array and fill one output buffer. That buffer
+grows with N and must fit a signed 32-bit length. The
+[C port](../bench/benchmarksgame/ports/c/fasta.c) keeps a line buffer.
+These changes were measured together. The experiment cannot isolate
+the savings from each change.
+
+| Bender mode, median ms | Original | Buffered | Time saved | Buffered wins |
+|---|---:|---:|---:|---:|
+| VM | 1,042.703 | 546.744 | 47.6% | 10/10 |
+| Production via C | 824.438 | 293.202 | 64.4% | 10/10 |
+| Production direct, C fallback | 815.099 | 293.543 | 64.0% | 10/10 |
+
+All implementations repeat the 287-byte fragment for 2N bases, then
+generate 3N and 5N bases from two distributions. They start at seed 42,
+carry the seed across records, select the first cumulative threshold
+strictly above the draw and wrap at 60 columns. At N=700,000 the seed
+after record TWO is 99,786 and the final seed is 136,618. All 160
+preflight outputs matched the [independent oracle](../bench/benchmarksgame/game_fasta_reference.py)
+at 16 sizes. All 100 timed processes and ten warm-ups produced the same
+7,116,745 bytes at the measurement size.
+
+#### Calls, guards and actual instructions
+
+Separate instrumented C builds recorded the following work at N=700,000.
+The counts describe runtime events and bytecode operations. A single
+executor entry can run millions of iterations.
+
+| Counter | Original | Buffered |
+|---|---:|---:|
+| Chained native calls | 11,200,000 | 0 |
+| Native executor entries | 16,893,937 | 7 |
+| Interpreted dispatches | 2,546,612 | 174 |
+| Bytecode words retired by native executors | 342,460,574 | 253,096,659 |
+
+In the original, `emit-random` calls `select-char`, which calls
+`gen-random`. The buffered `write-random` contains all three operations
+in 50 bytecode words. Compare its program counters (PCs) with the
+inlined loop in `FASTA-WRITE-RANDOM` and Clang's `randomseq`:
+
+| Buffered PCs | Clang ARM64 | Optimized SBCL ARM64 | Bender via C, linked ARM64 |
+|---|---|---|---|
+| 7–12: update seed and take remainder | `madd`, `umull`, `lsr #46`, `msub` | `mul`, `add`, `umulh`, `lsr`, `msub` | `fmul`, `fadd`, checked conversion, `sdiv`, `msub` |
+| 13–14: scale draw | `ucvtf`, `fdiv` | `ucvtf`, `fdiv` | `fdiv` |
+| 16–23: scan thresholds | Indexed load and `fcmp` | Indexed load and `fcmpe` | Call a C loop helper; check and convert the numeric index before loading |
+| 24–41: choose byte, store and wrap | Byte load and store | Guarded byte store | Checked string lookup and buffer write, column update and backedge poll |
+
+The direct build reported:
+
+```text
+loop-strip write-random 16..23 admitted
+loop-strip write-random 5..41 refused typed-nest
+wpo-machine-refused 3 write-random unsupported-opcode
+```
+
+The [C loop planner](../tools/native-loop-strip-plan.ben) accepted the
+inner search and declined the outer loop containing a nested double-array
+read. The separate machine planner declined the writer. Both FASTA sources
+produced **zero direct ARM64 bodies**. The C and direct builds had
+identical linked instructions for the buffered writer and its search
+helpers. At N=1, LLDB recorded eight hits each at `fmul`, `sdiv`, `fdiv`
+and the generic search entry in each executable. This verifies the
+executed path on a small input; the larger run supplied the work counts.
+
+The [integer specialization](../tools/native-loop-strip.ben) checked the
+draw as well as the index. A draw lies in `[0, 1)`, where only zero is
+integral. In each source, just **40 of 5,600,000** searches entered the
+integer version. The remaining 5,599,960 took the generic path. In a
+private copy of the buffered generated C, starting directly on the generic
+path reduced the median from 293.202 to **287.169 ms** (2.06%, 10/10
+pairs). This diagnostic edit accounts for about 6 ms of the gap and is
+excluded from the compiler rankings.
+
+#### Why the remainder and division need different proofs
+
+For an integer seed from 0 through 139,967, `x = 3877*seed + 29573` is
+at most 542,681,632. Clang used the following exact unsigned quotient
+and remainder sequence, checked against the VM for all 139,968 seeds:
+
+```c
+uint32_t x = seed * 3877u + 29573u;
+uint32_t q = ((uint64_t)x * 502748801u) >> 46;
+seed = x - q * 139968u;
+```
+
+The product fits 64 bits. The multiplier times 139,968 equals `2^46 + 704`.
+Since `704*x < 2^46`, the quotient estimate exceeds the exact ratio by
+less than `1/139968`. It cannot cross the next integer. Applying this
+rewrite requires proof of the range and divisor. The original uses a live
+capture; the buffered writer loads a literal from the constant pool.
+Even a known integer remainder leaves the subsequent binary64 division
+in place. In general, replacing division by multiplication by a rounded
+reciprocal can change the answer: `257 / 65534` and `257 * (1 / 65534)`
+differ by one binary64 step.
+
+#### Reproduce the comparison
+
+Use a clean checkout on Apple Silicon with Apple Clang, Python 3.10+,
+SBCL and permission to debug local processes with LLDB. Choose a new
+output directory outside the checkout. The runner checks the compiler
+revision and expects the instruction patterns at `93369de99`.
+
+```sh
+make clean
+export CC=clang NATIVE_EXECUTORS=1 BENDER_NO_PROFILE=1
+make -j6 all build/bender.h
+build/bender -v
+make test-game-fasta GAME_FASTA_AOT_FLAGS=--native
+make bench-bytecode-fasta ARGS="--out $HOME/bender-fasta"
+```
+
+The [runner](../bench/bytecode-coverage/fasta.py) saves `results.json`,
+`clang.log`, `sbcl.log`, `sbcl-best.log` and a directory per Bender source.
+Start with `buffered/bytecode.tsv`, `buffered/direct-build.stderr`,
+`buffered/c-linked.log`, `buffered/direct-hits.log` and
+`buffered/telemetry/profile.stderr`. Timing excludes the debugger,
+instrumentation and output hashing.
+
+### Compiler experiments and proposed work
+
+The [current architecture](architecture.md#how-an-application-reaches-machine-code)
+shares some analyses between machine C and ARM64. Ordinary generated
+C loops and the runtime JIT still have separate admission rules.
+The following priorities are proposals. The goal is to reuse verified
+facts across backends and measure each change independently.
+
+| Priority | Proposed work | Required evidence |
+|---|---|---|
+| P0 | Track the integer search index independently of the fractional draw. Carry exact seed and counter representations through the outer loop. | Count guard failures, conversions and loads. Check negative zero, overflow, aliases and mutations of live captures. |
+| P0 | Admit more nested typed-vector loops and share range, branch and copy proofs. | Reconstruct every live slot at each original poll. Verify that interrupted writes occur exactly once. |
+| P1 | Lower proven constant remainders, hoist invariants and remove redundant bounds checks. | Preserve zero-trip effects, binary64 rounding and floating-point status. Inspect the executed loop and time it against the same source. |
+| P1 | Extend direct instruction coverage and escape analysis. | Verify object entry, GC roots, object identity and recovery. Compare K-nucleotide and Fannkuch source work before attributing their gaps to code generation. |
+| P2 | Explore cost-guided equality saturation, affine loop transformations and an independent x86-64 application object emitter. | Require separate platform, correctness and performance checks for each change. |
+
+Existing [machine experiments](../bench/aot-loops/README.md#experimental-direct-arm64-optimizations)
+cover selected ranges, comparison results and register copies. The
+generated-C switches `BENDER_WPO_NONNEGATIVE_RANGES` and
+`BENDER_WPO_UNSIGNED_REM` target eligible loops. `BENDER_WPO_STATE_U32`
+keeps guarded unsigned values within a captured arithmetic sequence,
+rechecks the environment on entry and publishes completed stores. It
+cannot assume a live divisor stays constant across calls. These switches
+remain opt-in. Use `bender build --help flags ranges` to find examples.
+
 ### Costs by workload
 
 | Workload | What the implementation already does | What to measure next |
 | --- | --- | --- |
 | Tak, Takr, Takl and CPSTAK | [Resumable self-calls and an experimental ARM64 calling convention](architecture.md#calls-and-recovery) cover some recursive functions. The [Takr experiment](benchmark-archive.md#stage-1-mutual-recursion) passed scalar arguments directly. | Count remaining boxed calls, closure and pair allocations, and exits that reconstruct a frame. Test interruption and dynamic call targets before widening eligibility. |
 | Fannkuch and Merkle trees | A checked array fill can stage integer cells. Tree construction and identity have different constraints. | Measure values boxed across the outer loop, heap allocation and collection time. Elide objects only when identity and escape checks permit it. |
-| FASTA and K-nucleotide | FASTA generates a random sequence, searches cumulative probabilities and buffers output. K-nucleotide creates string keys and updates counts. | Time the generator, search, key construction, lookup and output separately. A faster existing-key update still pays for the key. |
+| FASTA and K-nucleotide | The [buffered FASTA variant](#what-ran-in-fasta) removes per-draw calls. K-nucleotide creates string keys and updates counts. | Measure seed arithmetic separately from search and output. Separate key construction from lookup and update. |
 | LRU, JSON and integer-heavy loops | The [LRU analysis](benchmark-archive.md#diagnostic-results-on-apple-arm64) isolates key generation, indexing and node reuse. The JSON port parses and formats text and preserves key order. | Profile numeric keys and node updates separately from string-key hits. Check equivalent output work, including where serialization is digested. Verify fixed-width arithmetic at boundaries. |
 | Coroutine sieve | The [fiber implementation](../bench/micro/extended/coro-prime-sieve/bender/coro-prime-sieve.ben) uses `resume` and `yield`. Prebuilding the chain left most of the [measured cost](benchmark-archive.md#diagnostic-results-on-apple-arm64) intact. | Separate resume, yield and filter dispatch from fiber construction. A general direct call cannot discard a suspended continuation. |
 

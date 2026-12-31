@@ -52,7 +52,7 @@ callee agree on a different format for particular arguments or results.
 | Guarded array loops | The slot planner propagates operand requirements around backedges. The generated helper stages writes until it can commit. | At `ebf80055b` the read-only control committed 600,000 calls. Of 14 application builds, zero emitted that path and one emitted a mutable call. This count measures those passes only. |
 | Checked integer arithmetic | `slot-storage-i32` verifies operand and result widths, including every incoming branch. The helper checks conversions and overflow. | The `66d1cb817` Fannkuch 10 probe committed 3,628,791 integer calls. Its caller still uses the VM format. Multiplication and division keep the binary64 path. |
 | Escape analysis and scalar replacement | Lifetime proofs can replace local pairs and selected small arrays with individual fields. | The [joined-pair control](../benchmark-archive.md#length-after-a-branch) recorded 600,000 private-stack hits. Shared objects with observable identity or unknown writes still require materialization. |
-| Machine code and recovery | ARM64 and SysV x86-64 use linear scan for supported scalar regions. Portable C can publish a complete frame at selected loop exits. | A physical managed call also needs a description of every live GC reference and an exact place to resume after each committed effect. Scalar loop recovery alone cannot supply that. |
+| Machine code and recovery | ARM64 and SysV x86-64 use linear scan for supported scalar regions. Linked machine C and ARM64 can publish a complete frame at verified scalar loop polls. | A physical managed call also needs a description of every live GC reference and an exact place to resume after each committed effect. Scalar loop recovery alone cannot supply that. |
 
 ### Call selection in the 14 application entries
 
@@ -614,7 +614,7 @@ frame on exit, so general representation selection remains open.
 | Direct-call specialization | Partial | Up to four captured targets at a join can use live descriptor checks alongside unresolved alternatives. |
 | Recursive specialization | Partial | Guarded raw ARM64 components support 1–3 numeric arguments, up to 16 slots and 64 instructions. A root tail call returns to the VM. Arbitrary signatures and effects remain open. |
 | General representation-specific SSA | Open | Storage annotations exist on verified subsets; there is no general physical SSA for all VM values. |
-| Universal typed SSA lowering | Open | Boxed lowering supports cyclic scalar CFGs with parallel copies. Exact full-frame slot binding and executable recovery cover only the opt-in linked machine C scalar loops at verified poll PCs. General effectful lowering and physical frame recovery remain open. |
+| Universal typed SSA lowering | Open | Boxed lowering supports cyclic scalar CFGs with parallel copies. Linked machine C and ARM64 support [full-frame recovery](../architecture.md#calls-and-recovery) at verified scalar loop polls. General effectful lowering and recovery across managed calls remain open. |
 | Whole-program representation selection | Open | Guarded standalone and linked AOT scalar loops and physical leaves use the batch planner. An opt-in forwarding caller and child can share a cut across call operands, results and child joins, including at a linked lexical tail call. General call graphs and cross-unit placement remain open. |
 | General allocation elimination | Open | Small aggregate elimination does not cover arbitrary object graphs and observable identity. |
 

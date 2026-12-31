@@ -107,8 +107,9 @@ N=700,000, including startup and file output, on an Apple M2 Pro with
 macOS ARM64. Each configuration runs once per block for ten balanced
 blocks after a warm-up. Clang uses `-O3 -ffp-contract=off -fno-fast-math`.
 Bender AOT uses `--production --no-jit --no-pgo --no-incremental`.
-The table omits the two direct-mode fallback runs and the diagnostic
-edit to generated C. See the [reproduction instructions](../bench/bytecode-coverage/README.md#fasta-source-comparison).
+See [what ran in FASTA](benchmark-performance.md#what-ran-in-fasta) for
+the two direct-mode fallback timings, a diagnostic edit to generated C,
+the bytecode and ARM64 comparison, and the reproduction commands.
 
 ## Permutation experiment
 
