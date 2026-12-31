@@ -96,6 +96,7 @@ The compiler driver selected by `CC` (default `cc`) compiles the launcher
 and generated C, then invokes the system linker with their objects,
 `native-arm64.o` when present, `libbender.a` and platform libraries.
 On macOS, `CC=clang` normally invokes Apple `ld` for that last step.
+To select LLVM's linker per build, see [using LLD](building.md#using-llvm-lld-for-application-builds).
 
 The build reports how many ARM64 bodies it emitted. A supported host can
 report zero and still run the application using generated C and the VM.

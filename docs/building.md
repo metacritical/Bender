@@ -77,6 +77,65 @@ argument to `main`. For a script that accepts both forms, see the
 Run `make NATIVE_EXECUTORS=1 test-build-profiles` from the repository root
 with Python 3 and a native C toolchain to check all three profiles.
 
+## Using LLVM LLD for application builds
+
+**The host linker is sufficient.** To choose a different linker for one
+build, keep Clang as the compiler driver and ask it to invoke LLVM's
+[LLD](https://lld.llvm.org/). Clang still compiles the launcher, frame
+adapters and generated C, even with [direct ARM64 AOT](compiler.md#how-direct-aot-links-an-executable).
+Keep the target SDK, Bender headers, runtime archive and system libraries
+available. Installing LLD alone cannot compile an application.
+
+### Use an installed linker
+
+On macOS use the [Mach-O driver](https://lld.llvm.org/MachO/index.html)
+`ld64.lld`. On Linux the ELF driver is `ld.lld`. Bender treats `CC` as
+one executable name. This example uses a temporary wrapper so only the
+requested builds change linkers. Run it from a native-executors checkout
+on Apple Silicon with Homebrew `lld@22` installed. For another installation,
+set `LLD` to its absolute `ld64.lld` path.
+
+```sh
+export LLD="$(brew --prefix lld@22)/bin/ld64.lld"
+work=$(mktemp -d)
+cat > "$work/clang-lld" <<'EOF'
+#!/bin/sh
+exec /usr/bin/clang -v -fuse-ld=lld --ld-path="$LLD" "$@"
+EOF
+chmod +x "$work/clang-lld"
+src=bench/aot-loops/loops.ben
+build/bender --no-jit "$src" 32768 2 > "$work/reference"
+for backend in c direct; do
+  CC="$work/clang-lld" build/bender build "$src" --production \
+    --backend "$backend" --no-jit --no-pgo --no-incremental -o "$work/$backend"
+  "$work/$backend" 32768 2 > "$work/$backend.out"
+  cmp "$work/reference" "$work/$backend.out"
+done
+```
+
+Look for `ld64.lld` in Clang's verbose link command. In an AI-run check
+on macOS ARM64 with Apple Clang 21 and LLD 22.1.8, both executables
+matched the VM byte for byte. The direct link included `native-arm64.o`
+with three bodies. `otool -L` showed only system dependencies for both
+executables. The build tools stay on the build machine. This example
+uses `--no-incremental` because [linked-image reuse](compiler.md#what-gets-reused-on-the-next-build)
+has a narrower toolchain requirement.
+
+For the lower-level `--aot --native` command, pass
+`--ldflags "-fuse-ld=lld --ld-path=$LLD"` with a path free of spaces.
+This option belongs to `--aot`. For `bender build`, use the wrapper above.
+
+### Shipping a linker with Bender
+
+A distribution could include a versioned LLD beside Bender and select
+it with a private driver. The current package uses the host toolchain.
+Preserve the platform driver names, required shared libraries and license
+notices. For example, the tested Homebrew `ld64.lld` depends on several
+LLD libraries and `libLLVM`. Copying just that executable would leave
+those dependencies unresolved on a clean Mac. Test the package on a
+machine without Homebrew. A self-contained build toolchain would also
+need a C compiler and access to compatible target headers and libraries.
+
 ## GNU make
 
 On macOS or a Unix-like system with a C toolchain and GNU make:
