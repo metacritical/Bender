@@ -6,6 +6,11 @@
 Explore an idea in the REPL, check it against an executable specification,
 then compile the same `.ben` file to a standalone program.
 
+**Under 5.4 MiB on Apple Silicon.** The stripped Bender compiler packs
+the REPL, bytecode VM, core image and runtime into one 5.34 MiB executable.
+See the [size measurements](docs/building.md#what-the-compiler-binary-contains)
+and [three compilation routes](#compiler-architecture).
+
 > Lisp readability. Rust-class performance. Spec-driven correctness. Garbage-collected memory safety.
 
 [Documentation](https://selfdotsend.com/Bender/) ·
@@ -153,6 +158,39 @@ guarded calls and recovery. [Stage 2](docs/compiler.md#how-bender-compiles-part-
 is an experimental build of the compiler itself. For a C host, see
 [library exports](docs/compiler.md#build-a-library-without-main) and
 [FFI examples](examples/ffi).
+
+## Compiler architecture
+
+The 5.34 MiB figure measures the compiler executable alone. The
+installation also supplies Bender modules, headers and runtime archives.
+Clang, LLD and the experimental libtcc driver are separate.
+
+Bender can generate C or encode ARM64 instructions itself. The third
+route uses **libtcc** to compile generated C and link the application.
+That prototype can also link Bender's direct ARM64 code.
+
+```text
+             Source → bytecode → whole-program analysis
+                  Proofs + profile-guided selection
+                 /               |                 \
+          Generated C       Direct ARM64        Generated C
+               |                 |                  |
+             Clang         Bender encoder        libtcc
+               |                 |                  |
+           C objects        ARM64 object         C objects
+               |            /          \            |
+        System linker or LLD           libtcc linker (prototype)
+                        \                /
+                   Executable + Bender runtime
+                 Native code → VM fallback → optional JIT
+```
+
+Use **C + Clang** for production. **Direct + Clang** is experimental
+on ARM64 macOS and Linux. **C + libtcc** and **direct + libtcc** were
+tested with a separate driver and platform adaptations. Both direct
+combinations still compile C for the launcher, guards and fallback code.
+See the [four build combinations](docs/architecture.md#four-application-builds)
+and [libtcc platform requirements](docs/building.md#experimental-libtcc-builds).
 
 ## Benchmarks
 

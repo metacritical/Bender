@@ -146,6 +146,15 @@
                                (chrome/repository-link "btn alt"))
               "<a class=\"btn\" href=\"names.html\">All names</a>")
             "</div><div class=\"art\"><img src=\"bender.svg\" alt=\"The Bender robot: a steel head with a dark visor, cyan eyes and a yellow antenna light\"></div></section>"
+            (when (and core? (guide? site "architecture"))
+              (string "<h2>Three compilation routes</h2>"
+                      (when (guide? site "building")
+                        (string "<p><strong>Under 5.4 MiB on Apple Silicon.</strong> "
+                                "The <a href=\"g-building.html#what-the-compiler-binary-contains\">stripped compiler</a> includes the VM and core image. "
+                                "Build modules, runtime archives and external toolchains are separate.</p>"))
+                      "<p>Clang compiles generated C for production. Bender can also emit ARM64 objects directly for selected loops. "
+                      "A separate libtcc prototype compiles C and can link those objects too. "
+                      "<a href=\"g-architecture.html#four-application-builds\">Compare the four application builds</a>.</p>"))
             (if core?
                 (string "<h2>Bend it</h2><p class=\"muted\">Code on the left, what it bends into on the right: a result, or the C the compiler writes.</p>" (features site))
                 "")

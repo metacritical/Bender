@@ -6,6 +6,10 @@ function's behavior with a Spec, and build a standalone executable from
 the same `.ben` source. These guides track the development branch. Packaged
 releases may have a different feature set.
 
+**Under 5.4 MiB on Apple Silicon.** The [stripped compiler](building.md#what-the-compiler-binary-contains)
+measured 5.34 MiB, including the VM and core image. Build modules,
+runtime archives and external toolchains are separate.
+
 Try `(transduce (dedupe) + 0 [1 1 2])` in a fresh REPL. It returns `3`.
 The [built-in core](clj-core.md) supplies these names automatically.
 Existing qualified calls like `array/push` remain available.
@@ -55,7 +59,9 @@ compiles eligible code through C and retains the VM for dynamic code.
 For more whole-program analysis use `bender build hello.ben --production`.
 The [architecture guide](architecture.md#who-generates-the-instructions)
 shows when the host compiler selects instructions and when Bender emits
-an ARM64 object. Both application paths require a host toolchain.
+an ARM64 object. Both shipping paths require a host toolchain. The
+[third route](architecture.md#four-application-builds) uses a prototype
+libtcc driver to compile C and link either kind of application.
 
 ## Documenting your own code
 

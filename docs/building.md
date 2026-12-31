@@ -168,6 +168,10 @@ need a C compiler and access to compatible target headers and libraries.
 
 ## Experimental libtcc builds
 
+The [architecture diagram](architecture.md#how-an-application-reaches-machine-code)
+shows both uses of this driver: compiling generated C alone, or compiling
+the supporting C and linking it with Bender's direct ARM64 object.
+
 An AI-run prototype at `9b0f2b94d` used TinyCC
 [`79ba990875c3`](https://github.com/TinyCC/tinycc/commit/79ba990875c3c316f8cd06672896063e38f40887)
 to compile C translation units and link executable files. The driver

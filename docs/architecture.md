@@ -25,23 +25,64 @@ library for comparing Spec grammars with native parsing.
 
 ## How an application reaches machine code
 
+**Under 5.4 MiB on Apple Silicon:** the stripped compiler executable
+measured 5,604,344 bytes at `9b0f2b94d`. It includes the VM and core
+image. The diagram also shows separately installed Bender modules,
+external toolchain stages and an experimental libtcc driver. See
+[what the size includes](building.md#what-the-compiler-binary-contains).
+
 Stage 1 keeps executable bytecode for fallback. An ahead-of-time (AOT)
 build can add native implementations. **Use the C backend for production.**
 The experimental direct backend adds an ARM64 object when it can verify
 a suitable function. Both builds still need a C toolchain.
 
 ```text
-Build: source → expand macros → bytecode + optional semantic graph
-       Analyze calls and loops. WPO proves facts; profiles can rank candidates.
-       ├─ Both backends: launcher, guards, C executors → CC → objects
-       └─ Direct only: verified scalar graph + recovery map
-                       → register allocation → ARM64 words → native-arm64.o
-       CC drives the link: objects + runtime + platform libraries → executable
+                   Source → macro expansion → bytecode
+                           Optional semantic graph
+                                    |
+                  WPO analysis and profile-guided ranking
+                 Type and range proofs, guards, recovery maps
+                      /             |               \
+               Generated C     Direct ARM64      Generated C
+                    |               |                 |
+                 Clang        Register allocation   libtcc
+                    |         Instruction encoding    |
+                C objects      ARM64 object       C objects
+                    |          /          \           |
+              System linker or LLD        libtcc linker (prototype)
+                             \             /
+                     Executable with runtime support
 
 Run:   script or application image
        ├─ Registered AOT executor when available and eligible
        └─ VM for remaining work → optional JIT for eligible hot code
 ```
+
+### Four application builds
+
+The three branches show **who generates instructions**. The middle
+branch can feed either linker. For example, when Bender emits the
+arithmetic of a reduction loop, the chosen C compiler still builds
+its entry checks, the launcher and any remaining C executors. The
+linker combines these with the loop object and runtime libraries.
+
+| Combination | Who compiles the C? | Who links the program? | Availability |
+|---|---|---|---|
+| C + Clang | Clang compiles all generated C | System linker or LLD via Clang | Recommended production configuration, `--backend c` |
+| Direct + Clang | Clang compiles supporting C | System linker or LLD via Clang, including eligible Bender objects | Experimental `--backend direct` on supported ARM64 macOS and Linux builds |
+| C + libtcc | TinyCC compiles all generated C | libtcc file-output API | Separate AOT prototype |
+| Direct + libtcc | TinyCC compiles supporting C | libtcc also links the Bender object | Separate AOT prototype with target adaptations |
+
+The [Linux ARM64 prototype](building.md#experimental-libtcc-builds)
+used a prepared runtime archive and a patched relocation handler.
+On macOS, libtcc needed an ELF input with Darwin symbol names, SDK
+files and a Bender dylib to produce a Mach-O executable. Neither
+prototype ships as a build option. The [TinyCC JIT](jit.md#build-time-and-runtime)
+uses libtcc in memory after launch and works independently of this design.
+
+Profiles rank candidates. WPO must establish each fact used to remove
+a guard. If a live check fails, the runtime can resume from bytecode.
+See [which paths ran in the prototype](benchmark-performance.md#what-the-linker-experiment-tested).
 
 ### Who generates the instructions?
 

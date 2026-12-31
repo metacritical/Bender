@@ -387,6 +387,13 @@
 # Check the public routes from deployment to measured execution and back.
 # AI-authored by OpenAI GPT-6.3 Astra.
 (each [page marker] [["index" "g-architecture.html#how-an-application-reaches-machine-code"]
+                     ["index" "g-architecture.html#four-application-builds"]
+                     ["index" "libtcc prototype"]
+                     ["index" "Under 5.4 MiB on Apple Silicon"]
+                     ["index" "g-building.html#what-the-compiler-binary-contains"]
+                     ["g-architecture" "id=\"four-application-builds\""]
+                     ["g-architecture" "Direct + libtcc"]
+                     ["g-architecture" "C + libtcc"]
                      ["g-architecture" "id=\"who-generates-the-instructions\""]
                      ["g-architecture" "g-benchmarks.html#arm64-code-generation"]
                      ["g-benchmarks" "id=\"arm64-code-generation\""]

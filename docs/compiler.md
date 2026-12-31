@@ -97,6 +97,8 @@ and generated C, then invokes the system linker with their objects,
 On macOS, `CC=clang` normally invokes Apple `ld` for that last step.
 To select LLVM's linker per build, see [using LLD](building.md#using-llvm-lld-for-application-builds).
 `--jit=tinycc` selects an in-memory runtime compiler for eligible leaves.
+The [three compilation routes and four builds](architecture.md#four-application-builds)
+show where libtcc can accept generated C and direct objects.
 There is no `--backend tinycc` application mode. The [libtcc build
 experiment](building.md#experimental-libtcc-builds) used a separate driver.
 
