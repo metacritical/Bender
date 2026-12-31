@@ -1,5 +1,9 @@
 .PHONY: bench-bytecode-coverage bench-bytecode-numeric
 .PHONY: bench-bytecode-nbody bench-bytecode-variants bench-bytecode-recurrence
+.PHONY: bench-bytecode-layouts
+bench-bytecode-layouts: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/bytecode-coverage/layouts.py $(ARGS)
+
 bench-bytecode-variants: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/bytecode-coverage/extended-variants.py $(ARGS)
 

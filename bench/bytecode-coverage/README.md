@@ -90,6 +90,19 @@ The private call ABI's numeric prefix scan applies to fixed array receivers. Rec
 
 `make bench-bytecode-variants ARGS="--out $HOME/bender-variants"` covers the extended suite's idiomatic and record variants at the manifest check sizes. It reuses one SBCL listing per workload, selecting the serial reader branch for threaded ports. It records each variant's bytecode, VM output, linked C and direct images, checks against the reviewed oracle, and byte equality to SBCL separately. These variants overlap the N-body comparison. Count each source once.
 
+### Record, table, array and closure comparisons
+
+`make bench-bytecode-layouts ARGS="--out $HOME/bender-layouts"` requires the
+same Apple Silicon setup and a fresh external directory. It records the
+original tree, Vec3 and closure-load bytecode, optimized SBCL disassembly
+(including the closure body) and the linked Bender code. Four tree depths
+and six update counts cover each layout. Four closure inputs test two
+instances of one definition with different captures. The AI-authored
+runner and peers (OpenAI GPT-6.3 Astra) compare node counts, checksums
+and final positions at the Bender program's 12 significant digits.
+These checks do not establish intermediate bit equality, native entry
+or timing. SBCL uses structures, generic vectors and EQ hash tables.
+
 ### Nonnegative integer loop ranges
 
 `BENDER_WPO_NONNEGATIVE_RANGES=1` tries a nonnegative interval first when widening loop header facts for generated C. If a positive initial interval expands to include zero, a nonnegative product followed by a positive-divisor remainder can stay in integer registers. Every incoming edge must sustain the range. Negative inputs, a possible negative zero, or an unsupported product still require the signed, floating-point or generic paths. The generated entry guards check live values, including resumed entries. This opt-in change also applies when a direct build uses the generated-C executor.
