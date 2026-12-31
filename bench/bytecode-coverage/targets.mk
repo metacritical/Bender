@@ -1,4 +1,9 @@
 .PHONY: bench-bytecode-coverage bench-bytecode-numeric
+.PHONY: bench-bytecode-nbody
+bench-bytecode-nbody: $(NATIVE_TEST_RUNTIME)
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-strip-receivers.ben
+	$(PYTHON) -B bench/bytecode-coverage/nbody.py $(ARGS)
+
 bench-bytecode-coverage:
 	@test -n "$(SITE_VM)" && test -n "$(OUT)" || { echo 'set SITE_VM to the instrumented interpreter and OUT to a new directory' >&2; exit 1; }
 	python3 -B bench/bytecode-coverage/qualify.py --site-vm "$(SITE_VM)" --out "$(OUT)" $(if $(AOT_VM),--aot-vm "$(AOT_VM)")

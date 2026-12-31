@@ -75,6 +75,13 @@ done
 grep -q 'nxls_rp[0-9]' "$root/nbody/native.c"
 grep -E '^loop-strip .* admitted$' "$root/nbody.log"
 
+# Exercise the private call ABI's additional entry guards. Record stores
+# cannot participate in array pointer comparisons. AI-authored by OpenAI GPT-6.3 Astra.
+(export BENDER_WPO_CALL_ABI=1; emit "$nbody" nbody-abi)
+grep -q 'nxls_rp[0-9]' "$root/nbody-abi/native.c"
+"${CC:-cc}" -std=c99 -fsyntax-only -DBENDER_NATIVE_EXECUTORS \
+    -I"$runtime" -Isrc/include -Isrc/conf -iquote src/core "$root/nbody-abi/native.c"
+
 "${CC:-cc}" -std=c99 -O2 -fno-fast-math -ffp-contract=off \
     -DBENDER_NATIVE_EXECUTORS -DBENDER_NATIVE_LOOP_STRIP_PROBE \
     -I"$runtime" -Isrc/include -Isrc/conf -iquote src/core "$@" \

@@ -81,3 +81,9 @@ For zero-argument functions consisting solely of `retn` with one reserved slot, 
 ### Historical matrix contexts
 
 Run `python3 -B bench/bytecode-coverage/matrix-context.py --out "$HOME/bender-matrix-context"` with the clean native build, `patch` and local Git history containing `786569ef443e4755adf7c61cf314dba36c5d49e2`. The current micro suite has different matrix helpers. This AI-authored runner (OpenAI GPT-6.3 Astra) verifies the original scalar and row-offset source hashes, uses the existing driver generators and records the timer's expected-result substitution. The generated definitions and `fragment.jsonl` subsets are separate from the tracked source census. A successful compilation can still have `partial` status: the sandbox continues to block file output, native modules and scheduling initializers. These listings establish neither runtime correctness nor equivalence to the current matrix implementation.
+
+### N-body receiver guards
+
+With the same Apple Silicon prerequisites, run `make bench-bytecode-nbody ARGS="--out $HOME/bender-nbody"` in a clean native build. This AI-authored check (OpenAI GPT-6.3 Astra) compares all three extended Bender layouts on the VM, production C and direct builds with two C ports and stock optimized SBCL. It checks printed energies at 0, 1, 17, 1,000 and 10,000 steps. The ports differ in units or rounding order. The check does not establish bitwise equality of intermediate positions or velocities.
+
+The private call ABI's numeric prefix scan applies to fixed array receivers. Record strips keep their record guards and existing bounds checks. Every protected PC requires a covering entry guard for its receiver; an unsupported writer or changing data pointer prevents the entry alias proof. Run `make test-native-record` for linked record execution checks.

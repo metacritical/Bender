@@ -1,0 +1,28 @@
+# Only a guarded fixed array can discharge a per-PC index check.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-loop-strip-private :as priv)
+(start-suite)
+
+(defn plan [options]
+  (def rows
+    [{:op 'lt :args [4 2 3] :defs [4]}
+     {:op 'jmpno :args [4 5] :defs []}
+     {:op 'in :args [5 0 2] :defs [5] :successors [3]}
+     {:op 'put :args [1 2 5] :defs [] :successors [4]}
+     {:op 'geti :args [6 0 9] :defs [6] :successors [5]}
+     {:op 'jmp :args [-5] :defs [] :successors [0]}])
+  (priv/plan-ro
+    (merge {:H 0 :L 5 :rows rows :int-facts {0 {2 [0 4]}} :hfinal {3 true}
+            :guards {3 :num} :receivers {0 :seq 1 :arr}} options)
+    (fn [_] false)))
+
+(def proof (plan {}))
+(assert (= 3 (get-in proof [:wo 1])))
+(assert (= 1 (get-in proof [:wp 3])))
+(assert (nil? (get-in proof [:ro 0])))
+(assert (nil? (get-in proof [:rp 2])) "uncovered second read keeps the first check")
+(assert (nil? (plan {:records {:sites {3 true}}})))
+(assert (nil? (plan {:receivers {0 :seq 1 :rec}})))
+(assert (nil? (plan {:dyn {1 true}})))
+(end-suite)

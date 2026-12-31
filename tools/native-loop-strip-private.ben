@@ -97,6 +97,11 @@
 (defn plan-ro
   "Prove fixed read-only and written array receivers in [H, L] dominated by `(lt _ idx lim)`."
   [p skip?]
+  # Record field stores use put too, but have no array data pointer. An
+  # array of records also cannot satisfy the numeric prefix scan. Leave
+  # those strips to the existing record guards and fixed bounds planner.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (if (p :records) (break nil))
   (def h (p :H)) (def l (p :L)) (def rows (p :rows))
   (def facts (p :int-facts)) (def guards (p :guards)) (def dyn (if (p :dyn) (p :dyn) @{}))
   (def written-slots @{}) (def write-ops {'put true 'puti true})
@@ -112,7 +117,11 @@
       (cond (write-ops op) (do (put written-recvs (args 0) true) (array/push accesses [pc :w (args 0) op args]))
             (read-ops op) (array/push accesses [pc :r (args 1) op args]) nil))
     (++ pc))
-  (if (empty? accesses) nil
+  # Entry pointer comparisons require every writer to be a fixed array.
+  (var fixed true)
+  (each-k written-recvs
+    (fn [r] (if (if (dyn r) true (not= :arr (get-in p [:receivers r]))) (set fixed false))))
+  (if (if fixed (empty? accesses) true) nil
     (do
       (def covers @{}) (set pc h)
       (while (< pc l)
@@ -177,16 +186,25 @@
           (def rkind (recvs r))
           (if (if (dyn r) true (if (not= rkind :seq) (not= rkind :arr) false)) nil
             (do
-              (var ok true) (var lim nil) (var count 0) (var ai 0)
+              (var ok true) (var lim nil) (def covered @[]) (var ai 0)
               (while (< ai (length accesses))
                 (def acc (accesses ai))
                 (if (= (acc 2) r)
-                  (do (++ count) (def cov (covers (acc 0)))
+                  (do (def cov (covers (acc 0)))
                       (if (if cov (if (nil? lim) true (= lim cov)) false)
-                        (do (set lim cov) (if (= (acc 1) :r) (put rp (acc 0) r) (put wp (acc 0) r)))
+                        (do (set lim cov) (array/push covered acc))
                         (set ok false))))
                 (++ ai))
-              (if (if ok (> count 0) false) (if (written-recvs r) (put wo r lim) (put ro r lim)))))))
+              # Publish individual PCs only after the entry check covers
+              # every access to this receiver under the same limit.
+              (if (if ok lim false)
+                (do
+                  (if (written-recvs r) (put wo r lim) (put ro r lim))
+                  (set ai 0)
+                  (while (< ai (length covered))
+                    (def acc (covered ai))
+                    (put (if (= (acc 1) :r) rp wp) (acc 0) r)
+                    (++ ai))))))))
       (if (if (empty? ro) (empty? wo) false) nil
         @{:ro ro :wo wo :written (sort (keys written-recvs)) :rp rp :wp wp}))))
 
