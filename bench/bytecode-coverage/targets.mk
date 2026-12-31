@@ -1,5 +1,12 @@
 .PHONY: bench-bytecode-coverage bench-bytecode-numeric
-.PHONY: bench-bytecode-nbody
+.PHONY: bench-bytecode-nbody bench-bytecode-variants bench-bytecode-recurrence
+bench-bytecode-variants: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/bytecode-coverage/extended-variants.py $(ARGS)
+
+bench-bytecode-recurrence: $(NATIVE_TEST_RUNTIME)
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-nonnegative-ranges.ben
+	$(PYTHON) -B bench/bytecode-coverage/recurrence.py $(ARGS)
+
 bench-bytecode-nbody: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-strip-receivers.ben
 	$(PYTHON) -B bench/bytecode-coverage/nbody.py $(ARGS)

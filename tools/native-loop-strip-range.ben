@@ -285,7 +285,7 @@
 (defn- within-fact? [g f]
   (if (>= (g 0) (f 0)) (if (<= (g 1) (f 1)) (if (g 2) (f 2) true) false) false))
 
-(defn- widen [b lf]
+(defn- widen [b lf nonnegative]
   (def out @{})
   (def ks (keys b))
   (var i 0)
@@ -301,7 +301,12 @@
           (var hit nil)
           (while (if (nil? hit) (< j (length ladder)) false)
             (def r (ladder j))
-            (if (if (>= (h 0) (r 0)) (<= (h 1) (r 1)) false) (set hit [(r 0) (r 1) (h 2)]))
+            # A positive seed may reach zero on the first remainder.
+            # Keep zero as the lower bound only when both intervals are
+            # nonnegative. Preserve the separate -0 flag and let subsequent
+            # signed latches widen again. AI-authored by OpenAI GPT-6.3 Astra.
+            (if (if (>= (h 0) (r 0)) (<= (h 1) (r 1)) false)
+              (set hit [(if (if nonnegative (>= (h 0) 0) false) 0 (r 0)) (r 1) (h 2)]))
             (++ j))
           (if hit (put out k hit))))
     (++ i))
@@ -365,6 +370,7 @@
   (def h (p :H))
   (def l (p :L))
   (def preds (preds-of rows h l))
+  (def nonnegative (= "1" (os/getenv "BENDER_WPO_NONNEGATIVE_RANGES")))
   # Back edges into each header of the region.
   (def back @{})
   (var pc h)
@@ -447,7 +453,7 @@
             (def a (edge-of (bs j) t))
             (set lf (if (nil? lf) a (meet lf a)))
             (++ j))
-          (def nc (if (> rounds 32) @{} (widen (before t) lf)))
+           (def nc (if (> rounds 32) @{} (widen (before t) lf nonnegative)))
           (if (if (cand t) (same-facts? nc (cand t)) false) nil
             (do (put cand t nc) (set again true)))))
       (++ i)))

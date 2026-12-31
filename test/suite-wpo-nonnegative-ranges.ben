@@ -1,0 +1,38 @@
+# Recheck the complete latch solution after widening the initial interval.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-loop-strip-range :as ranges)
+(start-suite)
+
+(def option "BENDER_WPO_NONNEGATIVE_RANGES")
+(def previous (os/getenv option))
+(defn recurrence [factor divisor seed &opt extra]
+  (def rows
+    [{:op 'ldi :args [1 factor] :defs [1] :uses [] :successors [1]}
+     {:op 'mul :args [2 0 1] :defs [2] :uses [0 1] :successors [2]}
+     {:op 'ldc :args [1 0] :defs [1] :uses [] :successors [3]}
+     {:op 'rem :args [0 2 1] :defs [0] :uses [2 1] :successors [4]}
+     {:op 'jmp :args [-4] :defs [] :uses [] :successors (if extra [0 5] [0])}
+     {:op 'ldi :args [0 -1] :defs [0] :uses [] :successors [0]}])
+  (def p @{:H 0 :L (if extra 5 4) :rows rows :consts [divisor] :hcands @{0 seed}})
+  (def known (ranges/facts p))
+  (assert (deep= (p :hfinal) (known 0)))
+  known)
+
+(def initial [1 2147483647 false])
+(each setting [nil "true" "0"]
+  (os/setenv option setting)
+  (assert (= [-2147483648 2147483647 true] (get-in (recurrence 16807 2147483647 initial) [0 0]))))
+(os/setenv option "1")
+(each [m q] [[16807 2147483647] [3 7] [0 1] [3877 139968]]
+  (def facts (recurrence m q initial))
+  (assert (= [0 2147483647 false] (get-in facts [0 0])))
+  (assert (= [0 (* m 2147483647) false] (get-in facts [3 2])))
+  (assert (= [0 (min (dec q) (* m 2147483647)) false] (get-in facts [4 0]))))
+(assert (get-in (recurrence 3 7 [0 7 true]) [0 0 2]) "a possible negative zero survives")
+(assert (neg? (get-in (recurrence -3 7 initial) [0 0 0])) "negative product widens to signed")
+(assert (neg? (get-in (recurrence 3 7 initial true) [0 0 0])) "all latches must agree")
+(assert (nil? (get-in (recurrence 3 0 initial) [0 0])) "zero divisor drops the proof")
+(assert (nil? (get-in (recurrence 3 7 [1 9007199254740991 false]) [0 0])) "out-of-range product")
+(os/setenv option previous)
+(end-suite)

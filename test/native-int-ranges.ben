@@ -208,7 +208,19 @@
   (show "repeat-negz" (g-step a va 4 -0.0) a)
   (show "repeat-again" (g-step b vb 4 7) b))
 
+# Positive seeds can reach +0; signed products can reach -0. Check both
+# results across strip and scheduler boundaries. AI-authored by OpenAI GPT-6.3 Astra.
+(defn g-residue [n]
+  (var x 3)
+  (for i 0 n (set x (% (* x 15) 225)))
+  x)
+(defn g-signed-residue [n]
+  (var x 3)
+  (for i 0 n (set x (% (* x -15) 45)))
+  x)
 (defn all-runs []
+  (each n [0 1 2 3 65537]
+    (print "residue " n " " (bits (g-residue n)) " " (bits (g-signed-residue n))))
   (repeat-runs)
   (rounds-runs)
   (carry-runs)

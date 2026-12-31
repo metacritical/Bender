@@ -51,7 +51,7 @@ grep -qxF 'range-entry-int 8 @[6 7 8]' "$root/$fx.interp" &&
     { echo "fixture did not produce the expected specialization and fallback values" >&2; exit 1; }
 BENDER_NO_PROFILE=1 BENDER_NATIVE_LOOP_STRIP_LOG=1 ./build/bender --aot "$root/$fx.ben" --native \
     --no-auto-pgo --no-jit -c -o "$root/$fx" >"$root/$fx.build.log" 2>&1
-for name in g-rounds g-div g-zero g-carry g-overflow g-range-entry g-step; do
+for name in g-rounds g-div g-zero g-carry g-overflow g-range-entry g-step g-residue g-signed-residue; do
     grep -q "loop-strip $name [0-9]*\.\.[0-9]* admitted" "$root/$fx.build.log" ||
         { echo "$name: the loop was not admitted as a strip" >&2; exit 1; }
 done
@@ -82,6 +82,13 @@ for name in g-rounds g-div g-carry; do
         { echo "$name: no generic strip variant" >&2; exit 1; }
 done
 grep -qF '% INT64_C(4294967296)' "$nc" || { echo "no integer mod by 2^32" >&2; exit 1; }
+if [ "${BENDER_WPO_NONNEGATIVE_RANGES:-}" = 1 ] && [ "${BENDER_WPO_UNSIGNED_REM:-}" = 1 ]; then
+    grep -Eq '= \(uint64_t\)nxls_d[0-9]+_l % INT64_C\(225\);' "$nc" ||
+        { echo "no unsigned reduction for nonnegative product" >&2; exit 1; }
+    if grep -Eq '= \(uint64_t\)nxls_d[0-9]+_l % INT64_C\(45\);' "$nc"; then
+        echo "signed product emitted as unsigned"; exit 1
+    fi
+fi
 grep -qF 'nxls_i53ok_(' "$nc" || { echo "no speculative integer division" >&2; exit 1; }
 grep -qF 'nxls_inrange_(' "$nc" || { echo "no header fact guard" >&2; exit 1; }
 BENDER_NO_PROFILE=1 ./build/bender --aot "$root/$fx.ben" --native \

@@ -127,6 +127,7 @@ static inline __attribute__((always_inline)) int nxls_u32ok_(double x, int64_t *
 # always lie strictly inside (-2^53, 2^53). Read the switch once, so the
 # selected checks and support code agree across lazy imports.
 (def decode-enabled (= "1" (os/getenv "BENDER_WPO_RANGE_DECODE")))
+(def- unsigned-rem (= "1" (os/getenv "BENDER_WPO_UNSIGNED_REM")))
 (def decode-helper
   ``#ifndef NXLS_RANGE_DECODE
 #define NXLS_RANGE_DECODE 1
@@ -238,7 +239,13 @@ static inline int nxls_spec_integral_(double x) {
       # before the op.
       (if sx (out "if (!nxls_i53ok_(" x ", " (int-literal (sx 1)) ", &" xl ")) { __atomic_store_n(&"
                   (p :spec) ", 0, __ATOMIC_RELAXED); goto " xb "; }"))
-      (out "{ int64_t nxls_ir_ = " xl " " (if (= op 'divf) "/" "%") " " q ";")
+       # A proven nonnegative dividend and positive literal divisor permit
+       # unsigned constant reduction. The residue fits int64, and the -0
+       # path below remains unchanged. AI-authored by OpenAI GPT-6.3 Astra.
+       (def use-unsigned
+         (and unsigned-rem (= op 'rem) c (not sx) (>= ((known (uses 0)) 0) 0)))
+       (out "{ int64_t nxls_ir_ = " (if use-unsigned "(uint64_t)" "")
+            xl " " (if (= op 'divf) "/" "%") " " q ";")
       (cond
         (= op 'mod) (out "nxls_ir_ += nxls_ir_ < 0 ? " q " : 0;")
         (= op 'divf) (out "nxls_ir_ -= (" xl " % " q " != 0 && " xl " < 0);")
