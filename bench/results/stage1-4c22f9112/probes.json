@@ -1,0 +1,105 @@
+{
+  "tool": {
+    "revision": "4c22f9112b4c9d0e415284564f711fbd49560853",
+    "version": "1.0.0-4c22f9112",
+    "driver": "287bed3294db8712c35e63beedaaf317862845a5ac5ad39a4b3a845ad21105ec"
+  },
+  "cases": {
+    "fannkuch": {
+      "probe": {
+        "binary": "415d848c974091b26c57f2ceda7cdae9f9d3903a94701581d87ef55865e734af",
+        "flags": {},
+        "generated": "a9a1eb7657c92877c93c89de1819aa60f903f3f973783d9e0ec5ddf30a837dc5",
+        "sites": {
+          "entry": 1,
+          "table": 0,
+          "decode": 0
+        },
+        "permutation": false,
+        "fills": 1,
+        "reuse": 0
+      },
+      "disabled": {
+        "binary": "77ad3cadafe4e6836a80616709109e287bb4d130830cdd0ee745bbaa74dbd28d",
+        "flags": {
+          "BENDER_WPO_I32_WRITERS": "0"
+        },
+        "generated": "36ed57ecc9c156c45344c0162a17239788d48a5696a968af222ae7211c102144",
+        "sites": {
+          "entry": 0,
+          "table": 0,
+          "decode": 0
+        },
+        "permutation": false,
+        "fills": 0,
+        "reuse": 0
+      },
+      "results": {
+        "small": {
+          "commits": 5040,
+          "forced": 0,
+          "stderr": [
+            "wpo-unboxed i32=5040\nwpo-unboxed write=5040\nwpo-unboxed length=5040\nwpo-unboxed boxed=0 strip=0\n",
+            "wpo-unboxed boxed=0 strip=0\n"
+          ]
+        },
+        "performance": {
+          "commits": 3628791,
+          "forced": 0,
+          "stderr": [
+            "wpo-unboxed i32=3628791\nwpo-unboxed write=3628791\nwpo-unboxed length=3628791\nwpo-unboxed boxed=0 strip=0\n",
+            "wpo-unboxed boxed=0 strip=0\n"
+          ]
+        }
+      }
+    },
+    "k-nucleotide": {
+      "probe": {
+        "binary": "bee1d9d8e090c07476c81d16fc345a971f852276332fdfb7a49276926b59cbe7",
+        "flags": {},
+        "generated": "c102f55915d2f81f666a95dc11e13e5003fcdfeb05a68b06aadd5fea8f98f2be",
+        "sites": {
+          "entry": 0,
+          "table": 2,
+          "decode": 0
+        },
+        "permutation": false,
+        "fills": 0,
+        "reuse": 0
+      },
+      "disabled": {
+        "binary": "afcc0315f67f9d6d31e210db09cb2174081499ebd1e8ba9358bf238fa52782cf",
+        "flags": {
+          "BENDER_WPO_TABLE_HIT": "0"
+        },
+        "generated": "469894c5b2bb8c82bdff426546b0d449aa4d8c5ae9133b8f659b29cf6410901a",
+        "sites": {
+          "entry": 0,
+          "table": 0,
+          "decode": 0
+        },
+        "permutation": false,
+        "fills": 0,
+        "reuse": 0
+      },
+      "results": {
+        "small": {
+          "commits": 21991,
+          "forced": 0,
+          "stderr": [
+            "wpo-table-hit commits=12012\nwpo-table-hit commits=9979\n",
+            ""
+          ]
+        },
+        "performance": {
+          "commits": 13717516,
+          "forced": 0,
+          "stderr": [
+            "wpo-table-hit commits=9717537\nwpo-table-hit commits=3999979\n",
+            ""
+          ]
+        }
+      }
+    }
+  }
+}

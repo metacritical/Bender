@@ -147,23 +147,27 @@ is an experimental build of the compiler itself. For a C host, see
 
 ## Benchmarks
 
-On an Apple M2 Pro, Stage 1 [`688345da3`](https://github.com/metacritical/Bender/commit/688345da3d96a766d8da785e6621cdeee978c6bb)
+Bender draws inspiration from other language implementations. These measurements
+show where its compiler spends time and where different choices pay off.
+On an Apple M2 Pro, Stage 1 [`4c22f9112`](https://github.com/metacritical/Bender/commit/4c22f9112b4c9d0e415284564f711fbd49560853)
 ran the following output-checked comparisons. Ratios are geometric means
 of **Bender elapsed time divided by peer elapsed time**. Lower is better.
 
 | Whole-process comparison | Bender time relative to peers |
 | --- | --- |
-| [Production WPO, nine programs](docs/benchmarks.md#production-wpo-c-and-spinel) | 1.800× C · 1.591× Spinel |
-| [Same production binaries, five programs](docs/benchmarks.md#go) | 1.060× Go |
-| [Native AOT with ten WPO switches, five programs](docs/benchmarks.md#seven-runtime-comparison) | 1.370× C · 1.278× Rust · 1.228× SBCL-best · 0.464× Chez Scheme · 1.080× Bun · 0.668× LuaJIT |
+| [Production WPO, nine programs](docs/benchmarks.md#production-wpo-and-c) | 1.637× C |
+| [Same production binaries, five programs](docs/benchmarks.md#go) | 0.973× Go |
+| [Native AOT with twelve WPO switches, five programs](docs/benchmarks.md#seven-runtime-comparison) | 1.128× C · 1.122× Rust · 1.018× SBCL-best · 0.377× Chez Scheme · 0.951× Bun · 0.567× LuaJIT |
 
 Production WPO finished within 5% of C on N-body and spectral norm. It
-took 9.5 times as long on FASTA. The host was shared, and every group in
-the seven-runtime run triggered a load warning. The
+took 9.6 times as long on FASTA. In a [matched comparison with `3ec1a423f`](docs/benchmark-performance.md#guarded-updates-and-array-fills),
+guarded table updates cut K-nucleotide time by 32.7% and checked array
+fills cut Fannkuch time by 38.8%. The host was shared. In the seven-runtime
+run 20 of 25 measured groups triggered a load warning. The
 [opt-in permutation template](docs/benchmarks.md#permutation-experiment)
 is measured separately and excluded from these figures.
 
-The [warm Lisp comparisons](docs/benchmarks.md#bender-and-sbcl) include
+The [warm Lisp comparisons](docs/benchmarks.md#bender-and-sbcl) at `688345da3` include
 both default and declared SBCL. See also [Spec testing costs](docs/benchmarks.md#spec-tester),
 [startup, SQLite and local networking](docs/benchmarks.md#runtime-tasks),
 [compiler diagnostics](docs/benchmark-performance.md) and the

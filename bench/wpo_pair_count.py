@@ -37,7 +37,7 @@ INSTRUCTION = re.compile(r"^\s*([0-9a-f]+):\s+\S")
 
 
 def orders():
-    # Balance both launch position and adjacent competitors.
+    # Balance both launch position and adjacent peers.
     for start in range(6):
         row = tuple(ARMS[(start + step) % 6] for step in (0, 1, -1, 2, -2, 3))
         yield row

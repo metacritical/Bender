@@ -105,6 +105,7 @@ directory takes precedence for compatibility with scripts. The usual
 | Automatic runtime JIT | Supported hosts | Supported hosts | Supported hosts |
 | Additional WPO passes | Off | Opt in with `--wpo` | Requested |
 | Scalar selection budget with WPO | Inapplicable | 64 | 256 |
+| Guarded table hits and complete signed array fills | Off | Opt-in with WPO and individual switches | Requested with WPO |
 | Compatible observations for ranking | Off | With WPO | With WPO |
 | Automatic training or application replay during build | Off | Off | Off |
 | Incremental native reuse | Inapplicable | Opt in | Opt in |
@@ -231,6 +232,26 @@ captured-state regression. With WPO off the profile sets all of these to `0`.
 | `BENDER_WPO_CALL_ABI` | Lower eligible numeric, array and recursive bytecode patterns to guarded private calls |
 
 The ten switches above default to `1` when the build profile requests WPO.
+Production requests two more by default:
+
+* `BENDER_WPO_TABLE_HIT` recognizes a numeric update to the same
+  string key in a plain table. `BENDER_WPO_TABLE_REUSE` stays separate.
+* `BENDER_WPO_I32_WRITERS` uses `UNBOXED` to lower helpers whose
+  initial loop fills the entire destination. The complete fill,
+  checked arithmetic, exact FP status and nonallocating entry checks
+  come from the [existing signed array passes](../architecture.md#what-each-wpo-pass-needs).
+  Explicit mixed-length and shared-array experiments retain their own
+  selection rules.
+
+Set either to `0` to disable its production path. On a clean macOS ARM64
+build with `NATIVE_EXECUTORS=1`, check both policies with:
+
+```sh
+make NATIVE_EXECUTORS=1 test-build-profiles
+make NATIVE_EXECUTORS=1 test-wpo-table-hit test-wpo-table-direct
+make NATIVE_EXECUTORS=1 test-wpo-length-write
+```
+
 `BENDER_WPO_I32_PERMUTATION=1` additionally selects the experimental
 integer permutation matcher with `CALL_ABI`. It defaults off, including
 under `--production`. See [admission and recovery](../architecture.md#how-bytecode-patterns-become-c)
@@ -361,7 +382,7 @@ python3 -B bench/wpo_array_length.py --loops --verify ../loop-run --csv ../loop.
 ```
 
 The AI-authored driver isolates three calls per iteration in a boxed caller,
-disabling competing loop and private call paths in every Bender arm.
+disabling other loop and private call paths in every Bender arm.
 It checks both array sizes, mutation and the checksum independently. The
 probe uses the same generated C as the timed image. It must confirm at
 least 594,000 guarded hits out of 600,000 warmup and measured calls.

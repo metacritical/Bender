@@ -342,6 +342,8 @@
        ["wpo-table-hit-fad5b6233.csv" "bench/results/wpo-table-hit-fad5b6233.csv"]
        ["wpo-machine-captures-75b671174.csv" "bench/results/wpo-machine-captures-75b671174.csv"]
        ["wpo-machine-captures-fad5b6233.csv" "bench/results/wpo-machine-captures-fad5b6233.csv"]
+       ["wpo-affine-4c22f9112.json" "bench/results/wpo-affine-4c22f9112.json"]
+       ["wpo-game-cfd899cfe.csv" "bench/results/wpo-game-cfd899cfe.csv"]
        ["wpo-game-8062a53f6.csv" "bench/results/wpo-game-8062a53f6.csv"]
        ["wpo-registers-8062a53f6.csv" "bench/results/wpo-registers-8062a53f6.csv"]
        ["wpo-loop-numbers-05d795ddf.csv" "bench/results/wpo-loop-numbers-05d795ddf.csv"]
@@ -382,7 +384,18 @@
 (def current-results (string (slurp (string core-dir "/g-benchmarks.html"))))
 (def benchmark-hub (string (slurp (string core-dir "/g-benchmark-archive.html"))))
 (def performance (string (slurp (string core-dir "/g-benchmark-performance.html"))))
-(each name ["paired" "go" "paired-october" "go-october" "languages" "spec-lisp-loops"
+(each rev ["3ec1a423f" "4c22f9112"]
+  (def download (string "wpo-revisions-" rev ".json"))
+  (assert (= (string (slurp (string "bench/results/" download)))
+             (string (slurp (string core-dir "/" download)))) (string "revision samples: " rev))
+  (assert (contains? performance (string "href=\"" download "\"")) (string "revision link: " rev)))
+(each name ["paired" "go" "languages" "probes"]
+  (def download (string "stage1-4c22f9112-" name ".json"))
+  (assert (= (string (slurp (string "bench/results/stage1-4c22f9112/" name ".json")))
+             (string (slurp (string core-dir "/" download)))) (string "policy samples: " name))
+  (assert (contains? (if (= name "probes") performance current-results)
+                     (string "href=\"" download "\"")) (string "policy link: " name)))
+(each name ["paired" "go" "paired-first" "go-first" "languages" "spec-lisp-loops"
             "spec-lisp-panel" "spec-tester" "runtime" "analysis"]
   (def download (string "stage1-688345da3-" name ".json"))
   (def source (string "bench/results/stage1-688345da3/" name ".json"))
@@ -390,14 +403,17 @@
           (string "exact Stage 1 download: " name))
   (assert (contains? (if (= name "analysis") performance current-results)
                      (string "href=\"" download "\"")) (string "linked download: " name)))
-(each marker ["688345da3" "id=\"production-wpo-c-and-spinel\"" "id=\"bender-and-sbcl\""
+(each marker ["4c22f9112" "688345da3" "id=\"production-wpo-and-c\"" "id=\"bender-and-sbcl\""
               "id=\"permutation-experiment\"" "g-benchmark-archive.html" "g-benchmark-performance.html"
               "data-old-headings=" "stage-1-recursion" "BENDER_WPO_I32_PERMUTATION"
               "unboxed-booleans-in-portable-machine-c" "runtime-comparison"
-              "g-benchmarks-reproduce.html" "1.370×" "1.278×" "1.228×"]
+              "g-benchmarks-reproduce.html" "1.637× C" "0.973× Go"
+              "1.370×" "1.278×" "1.228×"]
   (assert (contains? current-results marker) (string "current benchmark guide: " marker)))
 (assert (not (contains? current-results "154.379")) "old startup results are confined to the archive")
 (each marker ["6,422" "6,421" "2,560,000" "g-benchmark-history.html" "data-old-headings="
+              "id=\"guarded-updates-and-array-fills\"" "id=\"where-application-time-goes\""
+              "1.636×" "-32.7%" "-38.8%" "5,302"
               "bender-performance-report-why-haven-t-we-reached-c-speeds"]
   (assert (contains? performance marker) (string "current compiler diagnostics: " marker)))
 (assert (contains? (string (slurp (string core-dir "/index.html"))) "Executable specifications")

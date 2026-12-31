@@ -1,6 +1,6 @@
 # Benchmarks Game suite for Bender
 
-AI-authored programs for the [Computer Language Benchmarks Game][clbg] (CLBG),
+AI-authored programs for the [Language Benchmarks Game][clbg] (CLBG),
 written in Bender and implemented by an AI agent. Sizes, algorithms and output
 formats follow the official single-threaded program descriptions; no
 parallelism is used anywhere.
@@ -10,7 +10,7 @@ parallelism is used anywhere.
 ## Integrated compiler comparisons
 
 The [Stage 1 results](../../docs/benchmarks.md) use nine programs for the
-production WPO, C and Spinel comparison. The [Go ports](ports/go) cover
+production WPO and C comparison. The [Go ports](ports/go) cover
 Mandelbrot, spectral norm, Fannkuch, binary trees and N-body. The separate
 seven-runtime runner uses the same five inputs. See the
 [reproduction guide](../results/stage1-688345da3/README.md) for exact

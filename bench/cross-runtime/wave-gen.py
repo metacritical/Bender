@@ -12,7 +12,7 @@
 # There is no concurrency at all: the driver is a for-loop that knows the
 # chain order, so a "send" is a direct generator.send(). Read it as the lower
 # bound on what any coroutine-based Python wave (wave.py) can achieve, not as
-# a competing actor implementation.
+# a full actor implementation.
 #
 # Why generators: they are the cheapest suspendable unit in CPython (the same
 # frame machinery asyncio coroutines are built on), so the gap to wave.py is

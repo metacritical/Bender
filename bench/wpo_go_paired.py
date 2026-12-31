@@ -14,7 +14,7 @@ from statistics import geometric_mean, median
 import subprocess
 
 import wpo_game_progress as game
-from wpo_spinel_paired import execute
+from wpo_c_paired import execute
 
 
 CASES = ("mandelbrot", "spectralnorm", "fannkuch", "binary-trees", "nbody")
@@ -23,7 +23,7 @@ CASES = ("mandelbrot", "spectralnorm", "fannkuch", "binary-trees", "nbody")
 def measure(panel, out):
     report = json.loads((panel / "results.json").read_text())
     game.require(report["status"] == "complete" and report["full_parity"],
-                 "first run bench-wpo-spinel-paired with --full-parity")
+                 "first run bench-wpo-c-paired with --full-parity")
     game.require(report["host"] == platform.platform(), "host changed")
     go = shutil.which("go")
     game.require(go, "Go compiler required")
@@ -67,7 +67,7 @@ def measure(panel, out):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--panel", required=True, type=Path, help="trusted Spinel panel directory")
+    parser.add_argument("--panel", required=True, type=Path, help="trusted Bender and C panel directory")
     parser.add_argument("--out", required=True, type=Path, help="new output directory")
     args = parser.parse_args()
     measure(args.panel.resolve(), args.out.resolve())

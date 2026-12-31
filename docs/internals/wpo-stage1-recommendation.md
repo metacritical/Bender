@@ -158,7 +158,6 @@ The register verifier accepts a ZIP directly.
 |---|---|
 | `bender-game-8062a53f6.zip` | `19b6327883a0ccd840d9f5baa85e2858c76b17374caff972cdc45727809015fa` |
 | `bender-registers-8062a53f6.zip` | `1a2ed9512312e75162c25265854f076265c9c0e853b4d59ef573e50150f25226` |
-| `bender-spinel-ms-cfd899cfe.zip` (historical) | `f2e33c38fcd4eaea26ab4fa201c8d2aca01563b5b341b73fa5c2526f9855d02a` |
 | `bender-spectral-65cefcb0e.zip` (extract before verification) | `d8f6e544434429f842bf4f5c9476652732a590f93fcb05ed3eda13e773a625b4` |
 
 ## Engineering priorities and decision rules

@@ -5,8 +5,6 @@ warm-up rules local to each panel. AI-authored by OpenAI GPT-6.3 Astra.
 """
 from argparse import ArgumentParser
 from collections import Counter
-from hashlib import sha256
-from itertools import permutations
 import json
 from math import isclose, isfinite
 from pathlib import Path
@@ -15,6 +13,7 @@ from statistics import geometric_mean, median
 
 import wpo_game_progress as game
 from wpo_game_progress import require
+from wpo_c_paired import ORDERS
 
 
 HERE = Path(__file__).resolve().parent
@@ -89,11 +88,11 @@ def check_analysis(report):
                     item["hits"] == {"normal": n*n, "forced": 0, "helper-enabled": 0}, "ARM64 hits")
 
 
-def export_languages(root, output):
+def export_languages(root, output, revision=REV, switches=FLAGS):
     """Keep every time and load flag, dropping local filenames and process lists."""
     m = load(root, "manifest")
     require(m["programs"] == list(FIVE) and m["arms"] == list(PEERS), "language panel")
-    require(m["git_head"] == REV and m["measurement"]["size"] == "perf" and
+    require(m["git_head"] == revision and m["measurement"]["size"] == "perf" and
             m["measurement"]["pairs"] == 5 and m["measurement"]["warmups"] == 1, "language inputs")
     builds = load(root, "builds")
     tools = {k: v["version"].splitlines()[0] for k, v in m["toolchains"].items()}
@@ -102,13 +101,13 @@ def export_languages(root, output):
         version = re.fullmatch(r"luajit-(\d+\.\d+\.\d+)", Path(m["toolchains"]["luajit"]["path"]).name)
         require(version, "unknown LuaJIT version")
         tools["luajit"] = "LuaJIT " + version[1]
-    report = dict(revision=REV, platform=m["platform"], arms=m["arms"], flags=FLAGS,
+    report = dict(revision=revision, platform=m["platform"], arms=m["arms"], flags=switches,
                   tools=tools, sha256={k: v["sha256"] for k, v in m["toolchains"].items()}, cases={})
     for name, case in load(root, "results").items():
         image = builds[name]["native"]
         flags = {k.removeprefix("BENDER_WPO_"): v for k, v in image["environment"].items()
                  if k.startswith("BENDER_WPO_")}
-        require(flags == dict.fromkeys(FLAGS, "1"), f"{name}: flags")
+        require(flags == dict.fromkeys(switches, "1"), f"{name}: flags")
         require(image["status"] == 0 and image["argv"][1] == "--aot" and
                 image["argv"][3:-1] == ["--native", "--no-auto-pgo", "-o"], f"{name}: native build")
         require(not case["skips"] and case["oracle_sha256"] == game.expected(name), name)
@@ -129,7 +128,7 @@ def export_languages(root, output):
         require(not remaining, "unexpected runs")
         report["cases"][name] = dict(stdout=case["oracle_sha256"], attempts=attempts,
                                      native_c=image["native_sha256"])
-    language_rows(report)
+    language_rows(report, revision, switches)
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
@@ -146,39 +145,33 @@ def timings(blocks, arms, count):
     return {a: median(t[a] for t in blocks) for a in arms}
 
 
-def ruby_digest(name):
-    """The compiler inputs differ from the tracked Ruby on three string assignments."""
-    source = (game.GAME / f"ports/ruby/{name}.rb").read_bytes()
-    if name in ("fasta", "k-nucleotide", "revcomp"):
-        key = b'line = ""' if name == "fasta" else b'bases = ""'
-        source = source.replace(key, key.replace(b'""', b"String.new"))
-    return sha256(source).hexdigest()
-
-
-def paired_rows(panel, go):
+def paired_rows(panel, go, revision=REV):
     require(panel["status"] == "complete" and panel["full_parity"], "incomplete WPO panel")
-    require(panel["revision"] == go["revision"] == REV and panel["host"] == go["host"], "host or build")
+    require(panel["revision"] == go["revision"] == revision and panel["host"] == go["host"], "host or build")
     require(panel["stdin"] == (game.PINS / "input.400000.fa.sha256").read_text().strip(), "FASTA input")
     require(go["gomaxprocs"] == 1 and panel["units"] == go["units"] == "ns", "Go policy or units")
     require(set(panel["cases"]) == set(game.CASES) and set(go["cases"]) == set(FIVE), "cases")
+    require(panel["tools"] == {"wpo": "1.0.0-" + revision[:9],
+                              "c": "Apple clang version 21.0.0 (clang-2100.5.3.3)"}, "compiler versions")
+    require(set(panel["wpo_over"]) == {"c"}, "aggregate coverage")
     rows = []
-    for report, arms in [(panel, ("wpo", "c", "spinel")), (go, ("wpo", "go"))]:
+    for report, arms in [(panel, ("wpo", "c")), (go, ("wpo", "go"))]:
         ratios = {arm: [] for arm in arms[1:]}
         loads = []
         for name, case in report["cases"].items():
             require(case["input"] == (game.CASES[name] or "FASTA 400000"), name)
             require(case["stdout"] == game.expected(name), f"{name}: output pin")
+            require(set(case["binaries"]) == set(case["median_ms"]) == set(arms) and
+                    all(re.fullmatch("[0-9a-f]{64}", v) for v in case["binaries"].values()),
+                    f"{name}: recorded images and medians")
             require(case["binaries"]["wpo"] == panel["cases"][name]["binaries"]["wpo"], name)
             if report is go:
                 require(case["go_source"] == game.digest(game.GAME / f"ports/go/{name}.go"), name)
             else:
-                for key, digest in game.sources(name).items():
-                    require(case["sources"][key] == digest, key)
-                require(case["sources"][name + ".rb"] ==
-                        game.digest(game.GAME / f"ports/ruby/{name}.rb"), name)
-                require(ruby_digest(name) == case["ruby_compiled"], f"{name}: Ruby input")
+                require(case["sources"] == game.sources(name), f"{name}: sources")
             times = [block["ns"] for block in case["blocks"]]
-            order = list(permutations(arms)) * (3 if report is go else 1)
+            order = [arms, arms[::-1]] * 3 if report is go else ORDERS
+            require(all(type(n) is int and n > 0 for t in times for n in t.values()), f"{name}: timing")
             require([tuple(t) for t in times] == [arms, *order], f"{name}: order")
             loads.extend(b[k] for b in case["blocks"][1:] for k in ("load_before", "load_after"))
             ms = timings(times[1:], arms, 6)
@@ -205,9 +198,9 @@ def paired_rows(panel, go):
     return rows
 
 
-def language_rows(report):
-    require(report["revision"] == REV and report["arms"] == list(PEERS)
-            and report["flags"] == FLAGS and set(report["cases"]) == set(FIVE), "language panel")
+def language_rows(report, revision=REV, switches=FLAGS):
+    require(report["revision"] == revision and report["arms"] == list(PEERS)
+            and report["flags"] == switches and set(report["cases"]) == set(FIVE), "language panel")
     rows, attempts = [], []
     ratios = {a: [] for a in PEERS[1:]}
     for name in FIVE:
@@ -290,22 +283,20 @@ def runtime_rows(data):
 
 
 def verify_sessions(data):
-    """Both pairs of runs must come from the same driver and the indicated Spinel build."""
+    """Check the same compiler and generated C across both sessions."""
     panel, go = load(data, "paired"), load(data, "go")
-    old, old_go = load(data, "paired-october"), load(data, "go-october")
+    old, old_go = load(data, "paired-first"), load(data, "go-first")
     analysis, languages = load(data, "analysis"), load(data, "languages")
     application = load(data, "spec-lisp-panel")
-    require("c8adb1c6" in panel["tools"]["spinel"] and "50efd5577" in old["tools"]["spinel"],
-            "Spinel builds")
     require(go["go"] == old_go["go"] == "go version go1.27.5 darwin/arm64", "Go versions")
     require(panel["driver"] == old["driver"] == analysis["compiler"] ==
             languages["sha256"]["bender-native"] == application["sha256"]["bender"], "driver mismatch")
     for name, case in panel["cases"].items():
         require(case["generated"] == old["cases"][name]["generated"], f"{name}: generated C changed")
     check_analysis(analysis)
-    print("First session (Spinel 50efd5577)")
+    print("First session")
     paired_rows(old, old_go)
-    print("Published session (Spinel c8adb1c6)")
+    print("Second session")
     return (paired_rows(panel, go) + language_rows(languages)
             + lisp_rows(load(data, "spec-lisp-loops"), 3)
             + lisp_rows(application, 8)
@@ -333,16 +324,12 @@ def main():
         page = text.splitlines()
         for row in rows:
             require(page.count(row) == 1, "missing or duplicated row: " + row)
-        readme = (game.ROOT / "README.md").read_text(encoding="utf-8")
-        for suffix in ("", "-october"):
+        for suffix in ("", "-first"):
             ratios = load(args.data, "paired" + suffix)["wpo_over"]
-            for label, value in [("C", ratios["c"]), ("Spinel", ratios["spinel"]),
+            for label, value in [("C", ratios["c"]),
                                  ("Go", load(args.data, "go" + suffix)["wpo_over_go"])]:
                 phrase = f"{value:.3f}× {label}"
-                require(phrase in text and (suffix or phrase in readme), "missing ratio: " + phrase)
-        for ratio, peer in zip(next(r for r in rows if r.startswith("| Bender / peer")).split(" | ")[2:],
-                               ("C", "Rust", "SBCL-best", "Chez Scheme", "Bun", "LuaJIT"), strict=True):
-            require(f"{ratio.rstrip(' |')} {peer}" in readme, "README ratio: " + peer)
+                require(phrase in text, "missing historical ratio: " + phrase)
         print(f"Verified {len(rows)} rows at {REV[:9]}")
     else:
         print("\n".join(rows))

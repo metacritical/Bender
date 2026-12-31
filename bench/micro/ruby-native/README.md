@@ -19,7 +19,7 @@ python3 -B bench/benchmarksgame/game_fasta_reference.py \
 arms=bender-loop-jit,bender-native,c,natalie,clojurenative
 python3 -B bench/benchmarksgame/compare-languages.py build build/native-peer-game --arms "$arms"
 python3 -B bench/benchmarksgame/compare-languages.py measure build/native-peer-game --arms "$arms"
-python3 -B bench/micro/desktop-jit/competitive-table.py \
+python3 -B bench/micro/desktop-jit/peer-table.py \
   build/native-peer-panel build/native-peer-report --game build/native-peer-game --require-native-peer
 ```
 
@@ -94,10 +94,10 @@ without publishing time cells.
 ## Publish with the CPU report
 
 Run the command above on the same host as the other CPU panels, and pass its
-output directory to `competitive-table.py`:
+output directory to `peer-table.py`:
 
 ```sh
-python3 -B bench/micro/desktop-jit/competitive-table.py \
+python3 -B bench/micro/desktop-jit/peer-table.py \
   build/cpu-panel build/cpu-report \
   --ruby-native build/ruby-native-panel
 ```

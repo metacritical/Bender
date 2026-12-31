@@ -35,7 +35,7 @@
     (ev/close reader)
     (ev/close writer))
 
-  # Park a read before fork. Only the child writes, avoiding competition for
+  # Park a read before fork. Only the child writes, avoiding contention for
   # the shared pipe between the two copies of the parked reader.
   (let [[reader writer] (os/pipe)
         done (ev/chan)]

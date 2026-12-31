@@ -10,7 +10,7 @@ Emitter SHA256 `cef4909514a07e35786194aa0a7a7d2fab7f15347ffd1c3bd9ff092f39e70e52
 
 ## Verification matrix
 
-All work ran serially, no competing measurements, no timings/speedup/allocation claims.
+All work ran serially, no other measurements, no timings/speedup/allocation claims.
 
 | Phase | Meaningful verification | Result |
 |---|---|---|

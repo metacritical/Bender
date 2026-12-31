@@ -2,8 +2,7 @@
   "revision": "688345da3d96a766d8da785e6621cdeee978c6bb",
   "tools": {
     "wpo": "1.0.0-688345da3",
-    "c": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
-    "spinel": "spinel unreleased (c8adb1c6) [apple clang 21.0.0 (cc)]"
+    "c": "Apple clang version 21.0.0 (clang-2100.5.3.3)"
   },
   "driver": "38eeefdd2fbfa96584222a0322e5b89b3abd30cf323d835afd21bc33d6e15ba9",
   "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
@@ -15,14 +14,11 @@
       "sources": {
         "bench/benchmarksgame/fasta.ben": "fbdae179d88bd90e32922eb7eceff4838ec825c8615f4e238ba6eb3efae11f30",
         "bench/benchmarksgame/ports/c/fasta.c": "3a7d5a01910de29b3d73ae8dcabdb6583ff5266669c8bd344ac6eeee1d2baf1c",
-        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6",
-        "fasta.rb": "ec45d3bf6d17d6cff54d2be618b451f32c7bfb2362ecbc4f2b081ebd69a03803"
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
       },
-      "ruby_compiled": "04cc98374b429e7460e5749f503224bd3ba3c10e21d238342352283a8ab8fa8a",
       "binaries": {
         "wpo": "a81c91c01369b23d4aa137cbe0414d1b9800f08ce2b2be4e3839e48572e83e4f",
-        "c": "fd3c0b16295832eb223289361db25b913052afff59c33075d3f896c7073a39f2",
-        "spinel": "3c5f38534154100172e5675f5c3f8f9c5a1b5ea43e8ccf6955e3b1357243459b"
+        "c": "fd3c0b16295832eb223289361db25b913052afff59c33075d3f896c7073a39f2"
       },
       "generated": "cc1eca793646a3327bf72ba40151440e936292863def869361dcb74f72c7896d",
       "blocks": [
@@ -30,8 +26,7 @@
           "load_before": 5.19482421875,
           "ns": {
             "wpo": 806859292,
-            "c": 86023792,
-            "spinel": 173748834
+            "c": 86023792
           },
           "load_after": 5.49951171875
         },
@@ -39,8 +34,7 @@
           "load_before": 5.49951171875,
           "ns": {
             "wpo": 809757083,
-            "c": 84698333,
-            "spinel": 171556750
+            "c": 84698333
           },
           "load_after": 5.49951171875
         },
@@ -48,7 +42,6 @@
           "load_before": 5.49951171875,
           "ns": {
             "wpo": 808189333,
-            "spinel": 170622375,
             "c": 85238292
           },
           "load_after": 5.49951171875
@@ -57,8 +50,7 @@
           "load_before": 5.49951171875,
           "ns": {
             "c": 83979542,
-            "wpo": 813188667,
-            "spinel": 168532250
+            "wpo": 813188667
           },
           "load_after": 5.49951171875
         },
@@ -66,7 +58,6 @@
           "load_before": 5.49951171875,
           "ns": {
             "c": 85724417,
-            "spinel": 171899917,
             "wpo": 788606000
           },
           "load_after": 5.49951171875
@@ -74,7 +65,6 @@
         {
           "load_before": 5.49951171875,
           "ns": {
-            "spinel": 171412542,
             "wpo": 813701750,
             "c": 85867250
           },
@@ -83,7 +73,6 @@
         {
           "load_before": 5.69970703125,
           "ns": {
-            "spinel": 174221417,
             "c": 84640209,
             "wpo": 802399000
           },
@@ -94,22 +83,18 @@
       "stdout": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
       "median_ms": {
         "wpo": 808.973208,
-        "c": 84.9683125,
-        "spinel": 171.484646
+        "c": 84.9683125
       }
     },
     "binary-trees": {
       "sources": {
         "bench/benchmarksgame/binary-trees.ben": "96434d1a4bea57a3d37d71416f8fac355f584400bb2f2fdbeb48e7491f9692e5",
         "bench/benchmarksgame/ports/c/binary-trees.c": "a1fe136976cc47226e13400ca8834cf03e93c768631334737edc3c9c573ce2b6",
-        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6",
-        "binary-trees.rb": "dd3a0ca3fcd0940471e4f5b68b51a3a9e90ff3c4743f0270b73123db123242b5"
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
       },
-      "ruby_compiled": "dd3a0ca3fcd0940471e4f5b68b51a3a9e90ff3c4743f0270b73123db123242b5",
       "binaries": {
         "wpo": "dab9f08bb08ab9aed6222ca4d1cd2f14ddcfc2362244e2c4875ebcebde0c5815",
-        "c": "d73984e6cdafe6e54a6ee92ba1eee8d3f3eb182417d82c53c1cea1351015970c",
-        "spinel": "392b68bcda5972e60d0bc4996121407e8f2c85847c166b26fd99e5ab3e5bda7c"
+        "c": "d73984e6cdafe6e54a6ee92ba1eee8d3f3eb182417d82c53c1cea1351015970c"
       },
       "generated": "57d38ca9c90eae9f00004e3a67b9f2a3e3063653029ec4b79ae1662314b30c22",
       "blocks": [
@@ -117,8 +102,7 @@
           "load_before": 5.69970703125,
           "ns": {
             "wpo": 193072167,
-            "c": 244414500,
-            "spinel": 320215125
+            "c": 244414500
           },
           "load_after": 5.69970703125
         },
@@ -126,8 +110,7 @@
           "load_before": 5.69970703125,
           "ns": {
             "wpo": 173295250,
-            "c": 238695459,
-            "spinel": 300421334
+            "c": 238695459
           },
           "load_after": 5.69970703125
         },
@@ -135,7 +118,6 @@
           "load_before": 5.69970703125,
           "ns": {
             "wpo": 203172416,
-            "spinel": 335266333,
             "c": 247799958
           },
           "load_after": 5.69970703125
@@ -144,8 +126,7 @@
           "load_before": 5.69970703125,
           "ns": {
             "c": 244287291,
-            "wpo": 185053208,
-            "spinel": 313310875
+            "wpo": 185053208
           },
           "load_after": 5.69970703125
         },
@@ -153,7 +134,6 @@
           "load_before": 5.69970703125,
           "ns": {
             "c": 243616750,
-            "spinel": 309095584,
             "wpo": 177267208
           },
           "load_after": 5.5634765625
@@ -161,7 +141,6 @@
         {
           "load_before": 5.5634765625,
           "ns": {
-            "spinel": 344596500,
             "wpo": 168105917,
             "c": 239400792
           },
@@ -170,7 +149,6 @@
         {
           "load_before": 5.5634765625,
           "ns": {
-            "spinel": 307071542,
             "c": 241542375,
             "wpo": 195167500
           },
@@ -181,22 +159,18 @@
       "stdout": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
       "median_ms": {
         "wpo": 181.160208,
-        "c": 242.5795625,
-        "spinel": 311.2032295
+        "c": 242.5795625
       }
     },
     "mandelbrot": {
       "sources": {
         "bench/benchmarksgame/mandelbrot.ben": "36fa0ae7b0ed9e7078ca6e7ae56a992f2a085e53da67528a531742da00c72dc6",
         "bench/benchmarksgame/ports/c/mandelbrot.c": "c40d2fa5f6f855bfc33a47ce0b3eadf1c3e6b895167f6fc9aa7b2bd96c29752e",
-        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6",
-        "mandelbrot.rb": "a439c1c755c3df2f6475f491b4deb3f6d384d6893db09d0ecd6565aa0dc853d4"
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
       },
-      "ruby_compiled": "a439c1c755c3df2f6475f491b4deb3f6d384d6893db09d0ecd6565aa0dc853d4",
       "binaries": {
         "wpo": "4027fa875565957aa101930d554593e68fb03a709af5994e11c00044e9bcc1df",
-        "c": "0ad9a04b609ebb35a24e63c70ec899da22e0eccebd116d38e21cd348994934c2",
-        "spinel": "b2a423f9b357be109d96c143cba2953e1fba3c7bb0d07b63862fb3ac617e140a"
+        "c": "0ad9a04b609ebb35a24e63c70ec899da22e0eccebd116d38e21cd348994934c2"
       },
       "generated": "1a86b2e76fff5a86f5a0f9c09137573c35c797ef71e7e3048bf8c58eeb5e05fa",
       "blocks": [
@@ -204,8 +178,7 @@
           "load_before": 5.5634765625,
           "ns": {
             "wpo": 191165958,
-            "c": 172721584,
-            "spinel": 170661958
+            "c": 172721584
           },
           "load_after": 5.5634765625
         },
@@ -213,8 +186,7 @@
           "load_before": 5.5634765625,
           "ns": {
             "wpo": 189002583,
-            "c": 172934417,
-            "spinel": 178264500
+            "c": 172934417
           },
           "load_after": 5.5634765625
         },
@@ -222,7 +194,6 @@
           "load_before": 5.5634765625,
           "ns": {
             "wpo": 188641709,
-            "spinel": 170401750,
             "c": 172053000
           },
           "load_after": 5.5634765625
@@ -231,8 +202,7 @@
           "load_before": 5.5634765625,
           "ns": {
             "c": 173666542,
-            "wpo": 190562250,
-            "spinel": 170878334
+            "wpo": 190562250
           },
           "load_after": 5.5634765625
         },
@@ -240,7 +210,6 @@
           "load_before": 5.5634765625,
           "ns": {
             "c": 173667209,
-            "spinel": 172681333,
             "wpo": 186177625
           },
           "load_after": 5.5634765625
@@ -248,7 +217,6 @@
         {
           "load_before": 5.5634765625,
           "ns": {
-            "spinel": 169283625,
             "wpo": 191586209,
             "c": 170788625
           },
@@ -257,7 +225,6 @@
         {
           "load_before": 5.67822265625,
           "ns": {
-            "spinel": 168822375,
             "c": 169330541,
             "wpo": 185595958
           },
@@ -268,22 +235,18 @@
       "stdout": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
       "median_ms": {
         "wpo": 188.822146,
-        "c": 172.4937085,
-        "spinel": 170.640042
+        "c": 172.4937085
       }
     },
     "revcomp": {
       "sources": {
         "bench/benchmarksgame/revcomp.ben": "c6b3f68e2a5609ab6a83930b376e0fd8d5edf3777d027f7ea89ead2d7d450d72",
         "bench/benchmarksgame/ports/c/revcomp.c": "6a7fc10b0a99b0dc9f0b173d0936115f7a65b9422d68cbd0b05edc7a6250c165",
-        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6",
-        "revcomp.rb": "2ec94918fbf4955d8d6b35a86df5a05b6d7fb60fbac3b628f090076aff3bbc7e"
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
       },
-      "ruby_compiled": "1dcb6c353bc85749411bf916b24b4fc62b7f5eaa1820b87fd7cda474cf4bb017",
       "binaries": {
         "wpo": "07d576236b2fad70e9e75d01b8cb7588dbb2355a7a7c7dad3840092b1ad61500",
-        "c": "8f1bb94c2082d946b5d487165f3676394a7c33dc365d398888351f56661906fb",
-        "spinel": "a4352ae4253a5cd28dc6f39b71ea1bd03934c170de1b89f643e8a9ad990b5c56"
+        "c": "8f1bb94c2082d946b5d487165f3676394a7c33dc365d398888351f56661906fb"
       },
       "generated": "4061c47bef9290fc9457c72c8308f3a9d3c56c4bc4a60a6f86ff111969f08558",
       "blocks": [
@@ -291,8 +254,7 @@
           "load_before": 5.67822265625,
           "ns": {
             "wpo": 149264417,
-            "c": 148358042,
-            "spinel": 33766583
+            "c": 148358042
           },
           "load_after": 5.67822265625
         },
@@ -300,8 +262,7 @@
           "load_before": 5.67822265625,
           "ns": {
             "wpo": 138741583,
-            "c": 158906792,
-            "spinel": 28679958
+            "c": 158906792
           },
           "load_after": 5.67822265625
         },
@@ -309,7 +270,6 @@
           "load_before": 5.67822265625,
           "ns": {
             "wpo": 195656958,
-            "spinel": 33628375,
             "c": 277219125
           },
           "load_after": 5.67822265625
@@ -318,8 +278,7 @@
           "load_before": 5.67822265625,
           "ns": {
             "c": 165743084,
-            "wpo": 148170708,
-            "spinel": 31493000
+            "wpo": 148170708
           },
           "load_after": 5.67822265625
         },
@@ -327,7 +286,6 @@
           "load_before": 5.67822265625,
           "ns": {
             "c": 167681750,
-            "spinel": 31774416,
             "wpo": 149449459
           },
           "load_after": 5.67822265625
@@ -335,7 +293,6 @@
         {
           "load_before": 5.67822265625,
           "ns": {
-            "spinel": 35573750,
             "wpo": 194475500,
             "c": 155797208
           },
@@ -344,7 +301,6 @@
         {
           "load_before": 5.67822265625,
           "ns": {
-            "spinel": 34319916,
             "c": 151833875,
             "wpo": 141041125
           },
@@ -355,22 +311,18 @@
       "stdout": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
       "median_ms": {
         "wpo": 148.8100835,
-        "c": 162.324938,
-        "spinel": 32.7013955
+        "c": 162.324938
       }
     },
     "k-nucleotide": {
       "sources": {
         "bench/benchmarksgame/k-nucleotide.ben": "bdecc3363fa50bd0cb7f39139e2d6bed69cd46631d6ff4cc99cc1dccc880b86b",
         "bench/benchmarksgame/ports/c/k-nucleotide.c": "a740ba79e20a4ae1d8d26132a682481d48b1fedb769b15613fe697abcd29b424",
-        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6",
-        "k-nucleotide.rb": "fc1af5eb8b45dee3daff056b9475a009047cdbec31c349891da06bd19efa30d1"
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
       },
-      "ruby_compiled": "bc770721b8c17416790afbed519f392a1ff5397b34f5e21a9db9b6f82360c8dc",
       "binaries": {
         "wpo": "f640994214ec384dffb9f414131bc9295cbc1d3a9b9f30fcbf8f5f0cd29b3bae",
-        "c": "93751a5d1c3a10cdd28ad57d000452a3a30524250af88e19d72c56a771b165b0",
-        "spinel": "aa8409d340e3ff91766bfe615a9d3e4cf8533227146c939a618d6b57b1c5cb0b"
+        "c": "93751a5d1c3a10cdd28ad57d000452a3a30524250af88e19d72c56a771b165b0"
       },
       "generated": "469894c5b2bb8c82bdff426546b0d449aa4d8c5ae9133b8f659b29cf6410901a",
       "blocks": [
@@ -378,8 +330,7 @@
           "load_before": 5.67822265625,
           "ns": {
             "wpo": 1974967250,
-            "c": 221334042,
-            "spinel": 636227084
+            "c": 221334042
           },
           "load_after": 5.94384765625
         },
@@ -387,8 +338,7 @@
           "load_before": 5.94384765625,
           "ns": {
             "wpo": 1931663750,
-            "c": 216056083,
-            "spinel": 596083292
+            "c": 216056083
           },
           "load_after": 5.94384765625
         },
@@ -396,7 +346,6 @@
           "load_before": 5.94384765625,
           "ns": {
             "wpo": 1950977500,
-            "spinel": 627417625,
             "c": 217375416
           },
           "load_after": 5.9482421875
@@ -405,8 +354,7 @@
           "load_before": 5.9482421875,
           "ns": {
             "c": 221504459,
-            "wpo": 1928796666,
-            "spinel": 613703167
+            "wpo": 1928796666
           },
           "load_after": 5.9482421875
         },
@@ -414,7 +362,6 @@
           "load_before": 5.9482421875,
           "ns": {
             "c": 231450708,
-            "spinel": 624761917,
             "wpo": 1922927750
           },
           "load_after": 5.9521484375
@@ -422,7 +369,6 @@
         {
           "load_before": 5.9521484375,
           "ns": {
-            "spinel": 611717875,
             "wpo": 1948516667,
             "c": 223114417
           },
@@ -431,7 +377,6 @@
         {
           "load_before": 6.11572265625,
           "ns": {
-            "spinel": 596991041,
             "c": 220931417,
             "wpo": 1922392084
           },
@@ -442,22 +387,18 @@
       "stdout": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
       "median_ms": {
         "wpo": 1930.230208,
-        "c": 221.217938,
-        "spinel": 612.710521
+        "c": 221.217938
       }
     },
     "regex-redux": {
       "sources": {
         "bench/benchmarksgame/regex-redux.ben": "1ea41c36524dfc51e829c71eee2cc5f34cdf093e8ff2cb2a63246b1bdf45181e",
         "bench/benchmarksgame/ports/c/regex-redux.c": "d7f185b5c243065b276571954bcb90794fc15c70620da4def28275d44bb8a92a",
-        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6",
-        "regex-redux.rb": "661640809e6c9b5abd0eab338ab3a1c84bcadf1a0ea4974c80da87744fcb2748"
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
       },
-      "ruby_compiled": "661640809e6c9b5abd0eab338ab3a1c84bcadf1a0ea4974c80da87744fcb2748",
       "binaries": {
         "wpo": "263a75abedff0fd4a2b521070cb537f2b7dc5a755234c430e2586e6dd7535b1a",
-        "c": "acd775de387d970f62405fc7423e9d903290c5a6ee252d3caeca68ed90268fa5",
-        "spinel": "73824fd400eeb8e8b5aa5dee6da7b893bcbbc904749415ae4d85e522b4a15cd8"
+        "c": "acd775de387d970f62405fc7423e9d903290c5a6ee252d3caeca68ed90268fa5"
       },
       "generated": "1b4388dfada793f9bd3011869beb08d27dd118bc04d3c4c535d51bb6113169de",
       "blocks": [
@@ -465,8 +406,7 @@
           "load_before": 6.11572265625,
           "ns": {
             "wpo": 1120217958,
-            "c": 1389968333,
-            "spinel": 926120750
+            "c": 1389968333
           },
           "load_after": 5.9462890625
         },
@@ -474,8 +414,7 @@
           "load_before": 5.9462890625,
           "ns": {
             "wpo": 1122672583,
-            "c": 1405106000,
-            "spinel": 888870333
+            "c": 1405106000
           },
           "load_after": 6.5107421875
         },
@@ -483,7 +422,6 @@
           "load_before": 6.5107421875,
           "ns": {
             "wpo": 1130613125,
-            "spinel": 890645000,
             "c": 1394151667
           },
           "load_after": 6.5107421875
@@ -492,8 +430,7 @@
           "load_before": 6.5107421875,
           "ns": {
             "c": 1408705834,
-            "wpo": 1105059209,
-            "spinel": 894614708
+            "wpo": 1105059209
           },
           "load_after": 6.4697265625
         },
@@ -501,7 +438,6 @@
           "load_before": 6.4697265625,
           "ns": {
             "c": 1391855458,
-            "spinel": 889880667,
             "wpo": 1124996291
           },
           "load_after": 6.19140625
@@ -509,7 +445,6 @@
         {
           "load_before": 6.19140625,
           "ns": {
-            "spinel": 918657583,
             "wpo": 1102077458,
             "c": 1404992042
           },
@@ -518,7 +453,6 @@
         {
           "load_before": 6.19140625,
           "ns": {
-            "spinel": 897190958,
             "c": 1395214542,
             "wpo": 1112326666
           },
@@ -529,22 +463,18 @@
       "stdout": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
       "median_ms": {
         "wpo": 1117.4996245,
-        "c": 1400.103292,
-        "spinel": 892.629854
+        "c": 1400.103292
       }
     },
     "nbody": {
       "sources": {
         "bench/benchmarksgame/nbody.ben": "0422131ee696b259795dbcaf69bb0a9573e7e8e5cf55595e29669a11df0d2e69",
         "bench/benchmarksgame/ports/c/nbody.c": "6079f54baf34de2e284cadd1296688bd06682cd67b2ed77248142ea30843d4d2",
-        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6",
-        "nbody.rb": "65ac6662967be4281d54580824bc9eb0fd60b5ff234f8dca5240b10ac104a2dc"
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
       },
-      "ruby_compiled": "65ac6662967be4281d54580824bc9eb0fd60b5ff234f8dca5240b10ac104a2dc",
       "binaries": {
         "wpo": "3e6f0b4f346135081255149a4b46e274cdead04a3d101a54d407898d74defd48",
-        "c": "324c114fee8fa482e91f9fa8f7879444f565db471dbe9d93c6a2418c4705d394",
-        "spinel": "4b2425122cee7d6ca0147d5a37090dd16cc04816c86b6ee721c251df6856d5f7"
+        "c": "324c114fee8fa482e91f9fa8f7879444f565db471dbe9d93c6a2418c4705d394"
       },
       "generated": "33a0b269b0c006047ed21a1d281ccd21b544d6fe717ae83a2b1a751c9b6490fc",
       "blocks": [
@@ -552,8 +482,7 @@
           "load_before": 6.015625,
           "ns": {
             "wpo": 262239500,
-            "c": 243670625,
-            "spinel": 525489541
+            "c": 243670625
           },
           "load_after": 6.015625
         },
@@ -561,8 +490,7 @@
           "load_before": 6.015625,
           "ns": {
             "wpo": 258834583,
-            "c": 247933209,
-            "spinel": 536321958
+            "c": 247933209
           },
           "load_after": 6.015625
         },
@@ -570,7 +498,6 @@
           "load_before": 6.015625,
           "ns": {
             "wpo": 260741125,
-            "spinel": 544050542,
             "c": 244866167
           },
           "load_after": 6.25439453125
@@ -579,8 +506,7 @@
           "load_before": 6.25439453125,
           "ns": {
             "c": 276051750,
-            "wpo": 257497083,
-            "spinel": 557697917
+            "wpo": 257497083
           },
           "load_after": 6.25439453125
         },
@@ -588,7 +514,6 @@
           "load_before": 6.25439453125,
           "ns": {
             "c": 246442584,
-            "spinel": 527723750,
             "wpo": 258497708
           },
           "load_after": 6.25439453125
@@ -596,7 +521,6 @@
         {
           "load_before": 6.25439453125,
           "ns": {
-            "spinel": 543881500,
             "wpo": 258522625,
             "c": 243865583
           },
@@ -605,7 +529,6 @@
         {
           "load_before": 6.25439453125,
           "ns": {
-            "spinel": 532808375,
             "c": 247422959,
             "wpo": 257507208
           },
@@ -616,22 +539,18 @@
       "stdout": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
       "median_ms": {
         "wpo": 258.5101665,
-        "c": 246.9327715,
-        "spinel": 540.101729
+        "c": 246.9327715
       }
     },
     "spectralnorm": {
       "sources": {
         "bench/benchmarksgame/spectralnorm.ben": "67afa84b45bf3d9fe7a67d860331a945b6f5a968a1abc7e61d9fd5c4c42022ca",
         "bench/benchmarksgame/ports/c/spectralnorm.c": "742a94ad5119117bcb7922c419b683c63e02833ff7e17be771fdd4bd40aa0276",
-        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6",
-        "spectralnorm.rb": "4ee53085be2d86532ae20c9f27a20c9988a677ab8a1185adf59822953aac5a45"
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
       },
-      "ruby_compiled": "4ee53085be2d86532ae20c9f27a20c9988a677ab8a1185adf59822953aac5a45",
       "binaries": {
         "wpo": "c12dd3de290f530b8415dd4ace718c354f416b1cdf17101d1d0d5b7da86d4365",
-        "c": "f52a4a149952aa64c2d56d2454250d6de00ce7f39ddd46adbb68a6fce7ce5b3f",
-        "spinel": "c709ee602704ac8f21823e1c84d2aa51da3a2a060d0e7f75fa99602e0809a220"
+        "c": "f52a4a149952aa64c2d56d2454250d6de00ce7f39ddd46adbb68a6fce7ce5b3f"
       },
       "generated": "b483dee352cf0533be88e8d9430318a11e235d914fb852fb3d909f9d6d43ca10",
       "blocks": [
@@ -639,8 +558,7 @@
           "load_before": 6.25439453125,
           "ns": {
             "wpo": 1217938375,
-            "c": 1198256916,
-            "spinel": 1370031875
+            "c": 1198256916
           },
           "load_after": 6.79443359375
         },
@@ -648,8 +566,7 @@
           "load_before": 6.79443359375,
           "ns": {
             "wpo": 1217169291,
-            "c": 1157063792,
-            "spinel": 1365479667
+            "c": 1157063792
           },
           "load_after": 6.5703125
         },
@@ -657,7 +574,6 @@
           "load_before": 6.5703125,
           "ns": {
             "wpo": 1217222792,
-            "spinel": 1365612042,
             "c": 1159764250
           },
           "load_after": 6.3642578125
@@ -666,8 +582,7 @@
           "load_before": 6.3642578125,
           "ns": {
             "c": 1164046208,
-            "wpo": 1219307875,
-            "spinel": 1354902500
+            "wpo": 1219307875
           },
           "load_after": 6.3642578125
         },
@@ -675,7 +590,6 @@
           "load_before": 6.3642578125,
           "ns": {
             "c": 1155863834,
-            "spinel": 1368036334,
             "wpo": 1210552459
           },
           "load_after": 6.3349609375
@@ -683,7 +597,6 @@
         {
           "load_before": 6.3349609375,
           "ns": {
-            "spinel": 1362511917,
             "wpo": 1215686917,
             "c": 1161412125
           },
@@ -692,7 +605,6 @@
         {
           "load_before": 6.06787109375,
           "ns": {
-            "spinel": 1377731166,
             "c": 1163720125,
             "wpo": 1235442417
           },
@@ -703,22 +615,18 @@
       "stdout": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
       "median_ms": {
         "wpo": 1217.1960415,
-        "c": 1160.5881875,
-        "spinel": 1365.5458545
+        "c": 1160.5881875
       }
     },
     "fannkuch": {
       "sources": {
         "bench/benchmarksgame/fannkuch.ben": "eb1ba508dec95f6fdba7f3db3d7460472f11a8bb22396fe5fa612189129c06ab",
         "bench/benchmarksgame/ports/c/fannkuch.c": "005f715deb1ffef9d85eedaed2dc4de45e08c27e84320ad5c97df6fdacd7dd3e",
-        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6",
-        "fannkuch.rb": "9c2516865235dedf3b309fd1a723e2e8455df03d8c65327deab91eb7537a27b6"
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
       },
-      "ruby_compiled": "9c2516865235dedf3b309fd1a723e2e8455df03d8c65327deab91eb7537a27b6",
       "binaries": {
         "wpo": "d4fec32b6e873fcdef2d094c832269df56137df9fdca17f9673ef40c5fc64920",
-        "c": "c71dac6e419060c1aed4f38fd031ec7752a02a88f4e6db61c66b049875ac4f23",
-        "spinel": "4e68907db33a4cc8e46d5763d68f4bf6c5ebfdee788ebc69da7a2420bccdb103"
+        "c": "c71dac6e419060c1aed4f38fd031ec7752a02a88f4e6db61c66b049875ac4f23"
       },
       "generated": "36ed57ecc9c156c45344c0162a17239788d48a5696a968af222ae7211c102144",
       "blocks": [
@@ -726,8 +634,7 @@
           "load_before": 5.98193359375,
           "ns": {
             "wpo": 639395792,
-            "c": 174876375,
-            "spinel": 229608917
+            "c": 174876375
           },
           "load_after": 5.98193359375
         },
@@ -735,8 +642,7 @@
           "load_before": 5.98193359375,
           "ns": {
             "wpo": 633795375,
-            "c": 174753875,
-            "spinel": 222882958
+            "c": 174753875
           },
           "load_after": 5.98193359375
         },
@@ -744,7 +650,6 @@
           "load_before": 5.98193359375,
           "ns": {
             "wpo": 630365125,
-            "spinel": 226364042,
             "c": 172662500
           },
           "load_after": 5.98193359375
@@ -753,8 +658,7 @@
           "load_before": 5.98193359375,
           "ns": {
             "c": 174422416,
-            "wpo": 631250375,
-            "spinel": 225078000
+            "wpo": 631250375
           },
           "load_after": 5.98193359375
         },
@@ -762,7 +666,6 @@
           "load_before": 5.98193359375,
           "ns": {
             "c": 173006042,
-            "spinel": 224850750,
             "wpo": 631446500
           },
           "load_after": 6.14306640625
@@ -770,7 +673,6 @@
         {
           "load_before": 6.14306640625,
           "ns": {
-            "spinel": 224264583,
             "wpo": 660965792,
             "c": 172616292
           },
@@ -779,7 +681,6 @@
         {
           "load_before": 6.14306640625,
           "ns": {
-            "spinel": 224044167,
             "c": 173539292,
             "wpo": 631444792
           },
@@ -790,16 +691,14 @@
       "stdout": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
       "median_ms": {
         "wpo": 631.445646,
-        "c": 173.272667,
-        "spinel": 224.5576665
+        "c": 173.272667
       }
     }
   },
   "full_parity": true,
   "status": "complete",
   "wpo_over": {
-    "c": 1.8004712896072799,
-    "spinel": 1.5912964334456996
+    "c": 1.8004712896072799
   },
   "permutation_control": {
     "binary": "ea36d4ae0850ab1c60988e84fc249eef9fdd70812e10eda314ea51c488c50b89",

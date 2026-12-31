@@ -155,5 +155,5 @@
   (each result [report (inter/analyze sink)]
     (assert (result :ok))
     (assert (= :any ((first (op-facts sink result [0] :call)) :type))
-            "an unknown receiver or competing callee retains unknown results")))
+            "an unknown receiver or other callee retains unknown results")))
 (end-suite)

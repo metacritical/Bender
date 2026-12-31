@@ -67,7 +67,7 @@
 (assert (not (first (protect (shift-down! shared 4 1)))))
 (assert (deep= @[3 3 3 3] shared))
 
-# Repeated quantum boundaries, with a competing reader running collection.
+# Repeated quantum boundaries, with another reader running collection.
 (when (= "scheduled" (get (dyn :args) 1))
   (ev/timeslice true)
   (def n 8192)

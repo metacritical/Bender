@@ -565,7 +565,7 @@
        (unless (deep= next-env env-kinds)
          (set env-kinds next-env)
          (set changed true))))
-  # Competing Spec nominations on recursive edges can keep changing. Restart
+  # Conflicting Spec nominations on recursive edges can keep changing. Restart
   # with fresh ordinary state so no provisional result survives in a slot,
   # inferred parameter, or captured value.
   (if (if spec-rets changed) (break (infer defs call-map extern-maps nil)))

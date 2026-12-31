@@ -1,11 +1,10 @@
-"""Time production Bender, C and Spinel on the same nine Game inputs.
+"""Time production Bender and C on the same nine Game inputs.
 
 Check small VM and forced-recovery outputs before measuring fresh processes.
 AI-authored by OpenAI GPT-6.3 Astra.
 """
 import argparse
 from hashlib import sha256
-from itertools import permutations
 import json
 import os
 from pathlib import Path
@@ -16,36 +15,34 @@ import subprocess
 from time import perf_counter_ns
 
 import wpo_game_progress as game
-from wpo_spinel_progress import MUTABLE_PORTS, SMALL_ORACLES
 
 
-ARMS = ("wpo", "c", "spinel")
+ARMS = ("wpo", "c")
+# Preserve the relative launch order of the two measured programs in each block.
+# AI-authored by OpenAI GPT-6.2 Astra.
+ORDERS = (ARMS, ARMS, ARMS[::-1], ARMS[::-1], ARMS, ARMS[::-1])
+SMALL_ORACLES = {
+    "fasta": "fasta.1000", "binary-trees": "binary-trees.10",
+    "mandelbrot": "mandelbrot.200", "revcomp": "revcomp.1000",
+    "k-nucleotide": "knucleotide.1000", "regex-redux": "regexredux.1000",
+    "nbody": "nbody.1000", "spectralnorm": "spectralnorm.100", "fannkuch": "fannkuch.7",
+}
 
 
-def build(out, name, env, spinel):
+def build(out, name, env, root):
     work = out / name
     work.mkdir()
     sources = game.sources(name)
-    ruby = game.GAME / f"ports/ruby/{name}.rb"
-    sources[ruby.name] = game.digest(ruby)
-    data = ruby.read_bytes()
-    if name in MUTABLE_PORTS:
-        assignment = b'line = ""' if name == "fasta" else b'bases = ""'
-        game.require(assignment in data, f"{name}: expected mutable Ruby string")
-        data = data.replace(assignment, assignment.replace(b'""', b"String.new"))
-    (work / ruby.name).write_bytes(data)
-    subprocess.run([spinel, ruby.name, "-o", "spinel"], cwd=work, env=env,
-                   check=True, timeout=300)
-    builds = {a: game.build(work, name, a, env) for a in ("wpo", "c")}
+    game.require(all(game.digest(root / path) == digest for path, digest in sources.items()),
+                 f"{name}: different benchmark sources")
+    builds = {a: game.build(work, name, a, env, root) for a in ARMS}
     native = (work / "wpo-native/native.c").read_bytes()
     game.require(b"nxir_exec_" not in native, "fixed permutation experiment enabled")
-    return dict(sources=sources, ruby_compiled=sha256(data).hexdigest(),
-                binaries={**{a: b["binary"] for a, b in builds.items()},
-                          "spinel": game.digest(work / "spinel")},
+    return dict(sources=sources, binaries={a: b["binary"] for a, b in builds.items()},
                 generated=builds["wpo"]["generated"], blocks=[])
 
 
-def execute(out, name, arm, env, small):
+def execute(out, name, arm, env, small, root=game.ROOT, *, diagnostics=None):
     oracle = SMALL_ORACLES[name]
     fixtures = game.GAME / "expected"
     size = game.CASES[name]
@@ -56,7 +53,7 @@ def execute(out, name, arm, env, small):
     work = out / name
     cmd = [work / arm]
     if arm == "vm":
-        cmd = [game.BENDER, "--no-jit", game.GAME / f"{name}.ben"]
+        cmd = [root / "build/bender", "--no-jit", root / "bench/benchmarksgame" / f"{name}.ben"]
     elif arm == "forced":
         cmd = [work / "wpo"]
         env = dict(env, BENDER_NATIVE_FORCE_DEOPT="1")
@@ -69,13 +66,15 @@ def execute(out, name, arm, env, small):
         elapsed = perf_counter_ns() - start
     game.require(sha256(proc.stdout).hexdigest() == expected,
                  f"{name}/{arm}: stdout mismatch (small={small})")
+    if diagnostics is not None:
+        diagnostics.append(proc.stderr)
     return elapsed
 
 
-def permutation_control(out, env):
+def permutation_control(out, env, root=game.ROOT):
     """Isolate the fixed bytecode idiom; never mix it into the nine-input panel."""
     work = out / "fannkuch"
-    cmd = game.command(game.ROOT, env["CC"], "fannkuch", "wpo")
+    cmd = game.command(root, env["CC"], "fannkuch", "wpo")
     cmd[-1] = "pattern"
     with (work / "pattern.log").open("xb") as log:
         subprocess.run(cmd, cwd=work, env=dict(env, BENDER_WPO_I32_PERMUTATION="1"),
@@ -91,27 +90,26 @@ def permutation_control(out, env):
                 ns=blocks, median_ms={a: median(b[a] for b in blocks[1:]) / 1e6 for a in order})
 
 
-def measure(out, full_parity, control):
+def measure(out, full_parity, control, root):
     def git(*args):
-        return subprocess.check_output(["git", *args], cwd=game.ROOT, text=True).strip()
+        return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
 
     revision = git("rev-parse", "HEAD")
     game.require(not git("status", "--porcelain"), "commit changes before timing")
     out.mkdir(parents=True)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_", "WPO_"))}
     cc = shutil.which(os.environ.get("CC", "clang"))
-    spinel = shutil.which("spinel")
-    game.require(cc and spinel, "need a C compiler and spinel on PATH")
+    game.require(cc, "need a C compiler on PATH")
+    driver = root / "build/bender"
     env.update(CC=cc, LC_ALL="C", BENDER_NO_PROFILE="1", BENDER_JIT="off",
-               BENDER_NUM_THREADS="1", BENDER_TOOLS=str(game.ROOT / "tools"),
-               BENDER_PATH=str(game.ROOT / "lib"), XDG_CACHE_HOME=str(out / "cache"))
+               BENDER_NUM_THREADS="1", BENDER_TOOLS=str(root / "tools"),
+               BENDER_PATH=str(root / "lib"), XDG_CACHE_HOME=str(out / "cache"))
     tools = {}
-    for key, exe, flag in [("wpo", game.BENDER, "-v"), ("c", cc, "--version"),
-                           ("spinel", spinel, "-v")]:
+    for key, exe, flag in [("wpo", driver, "-v"), ("c", cc, "--version")]:
         tools[key] = subprocess.check_output([exe, flag], env=env, text=True,
                                              stderr=subprocess.STDOUT).strip().splitlines()[0]
     game.require(revision[:9] in tools["wpo"], "stale Bender driver")
-    report = dict(revision=revision, tools=tools, driver=game.digest(game.BENDER),
+    report = dict(revision=revision, tools=tools, driver=game.digest(driver),
                   host=platform.platform(), cpus=os.cpu_count(), units="ns",
                   stdin=game.write_verified_stdin(out / "input.fa"), cases={},
                   full_parity=full_parity, status="checking")
@@ -120,19 +118,19 @@ def measure(out, full_parity, control):
         (out / "results.json").write_text(json.dumps(report, indent=2) + "\n")
 
     for name, size in game.CASES.items():
-        case = report["cases"][name] = build(out, name, env, spinel)
+        case = report["cases"][name] = build(out, name, env, root)
         case.update(input=size or "FASTA 400000", stdout=game.expected(name))
         for arm in (*ARMS, "vm", "forced"):
-            execute(out, name, arm, env, True)
+            execute(out, name, arm, env, True, root)
         print(name, "small outputs verified", flush=True)
         if full_parity:
             for arm in ("vm", "forced"):
-                execute(out, name, arm, env, False)
+                execute(out, name, arm, env, False, root)
         save()
 
     report["status"] = "timing"
     for name, case in report["cases"].items():
-        for order in [ARMS, *permutations(ARMS)]:
+        for order in (ARMS, *ORDERS):
             block = dict(load_before=os.getloadavg()[0])
             block["ns"] = {arm: execute(out, name, arm, env, False) for arm in order}
             block["load_after"] = os.getloadavg()[0]
@@ -141,11 +139,10 @@ def measure(out, full_parity, control):
         case["median_ms"] = {a: median(b["ns"][a] for b in case["blocks"][1:]) / 1e6
                              for a in ARMS}
         print(name, case["median_ms"], flush=True)
-    report["wpo_over"] = {a: geometric_mean(c["median_ms"]["wpo"] / c["median_ms"][a]
-                                            for c in report["cases"].values())
-                          for a in ("c", "spinel")}
+    report["wpo_over"] = {"c": geometric_mean(case["median_ms"]["wpo"] / case["median_ms"]["c"]
+                                               for case in report["cases"].values())}
     if control:
-        report["permutation_control"] = permutation_control(out, env)
+        report["permutation_control"] = permutation_control(out, env, root)
     report["status"] = "complete"
     save()
     print(report["wpo_over"])
@@ -158,5 +155,6 @@ if __name__ == "__main__":
                         help="also run VM and forced recovery at performance sizes before timing")
     parser.add_argument("--permutation-control", action="store_true",
                         help="time the opt-in permutation template separately after the panel")
+    parser.add_argument("--root", type=Path, default=game.ROOT, help="clean measured compiler checkout")
     args = parser.parse_args()
-    measure(args.out.resolve(), args.full_parity, args.permutation_control)
+    measure(args.out.resolve(), args.full_parity, args.permutation_control, args.root.resolve())

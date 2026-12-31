@@ -27,10 +27,17 @@
    ["benchmarks-ttfx" "docs/internals/ttfx-results-2026-11-28-b08173f0a.md"]])
 
 (def- data-files
-  [["stage1-688345da3-paired.json" "bench/results/stage1-688345da3/paired.json"]
+  [["wpo-revisions-3ec1a423f.json" "bench/results/wpo-revisions-3ec1a423f.json"]
+   ["wpo-revisions-4c22f9112.json" "bench/results/wpo-revisions-4c22f9112.json"]
+   ["wpo-affine-4c22f9112.json" "bench/results/wpo-affine-4c22f9112.json"]
+   ["stage1-4c22f9112-paired.json" "bench/results/stage1-4c22f9112/paired.json"]
+   ["stage1-4c22f9112-go.json" "bench/results/stage1-4c22f9112/go.json"]
+   ["stage1-4c22f9112-languages.json" "bench/results/stage1-4c22f9112/languages.json"]
+   ["stage1-4c22f9112-probes.json" "bench/results/stage1-4c22f9112/probes.json"]
+   ["stage1-688345da3-paired.json" "bench/results/stage1-688345da3/paired.json"]
    ["stage1-688345da3-go.json" "bench/results/stage1-688345da3/go.json"]
-   ["stage1-688345da3-paired-october.json" "bench/results/stage1-688345da3/paired-october.json"]
-   ["stage1-688345da3-go-october.json" "bench/results/stage1-688345da3/go-october.json"]
+   ["stage1-688345da3-paired-first.json" "bench/results/stage1-688345da3/paired-first.json"]
+   ["stage1-688345da3-go-first.json" "bench/results/stage1-688345da3/go-first.json"]
    ["stage1-688345da3-languages.json" "bench/results/stage1-688345da3/languages.json"]
    ["stage1-688345da3-spec-lisp-loops.json" "bench/results/stage1-688345da3/spec-lisp-loops.json"]
    ["stage1-688345da3-spec-lisp-panel.json" "bench/results/stage1-688345da3/spec-lisp-panel.json"]
@@ -101,6 +108,7 @@
    ["wpo-table-hit-fad5b6233.csv" "bench/results/wpo-table-hit-fad5b6233.csv"]
    ["wpo-machine-captures-75b671174.csv" "bench/results/wpo-machine-captures-75b671174.csv"]
    ["wpo-machine-captures-fad5b6233.csv" "bench/results/wpo-machine-captures-fad5b6233.csv"]
+   ["wpo-game-cfd899cfe.csv" "bench/results/wpo-game-cfd899cfe.csv"]
    ["wpo-game-8062a53f6.csv" "bench/results/wpo-game-8062a53f6.csv"]
    ["wpo-registers-8062a53f6.csv" "bench/results/wpo-registers-8062a53f6.csv"]
    ["wpo-loop-length-ebf80055b.csv" "bench/results/wpo-loop-length-ebf80055b.csv"]

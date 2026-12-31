@@ -407,25 +407,43 @@ bench-wpo-aot-loops: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_aot_loops.py $(ARGS)
 
 .PHONY: bench-wpo-game-progress test-wpo-game-progress
+test-parallel-group: test-wpo-game-progress
 test-wpo-game-progress:
 	$(PYTHON) -B bench/test_wpo_game_progress.py
+	$(PYTHON) -B bench/test_wpo_game_history.py
+
+.PHONY: bench-wpo-game-history
+bench-wpo-game-history:
+	$(PYTHON) -B bench/wpo_game_history.py $(ARGS)
 
 bench-wpo-game-progress: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
 	CC='$(HOSTCC)' $(PYTHON) -B bench/wpo_game_progress.py $(ARGS)
 
-.PHONY: bench-wpo-spinel-paired
-bench-wpo-spinel-paired: $(NATIVE_TEST_RUNTIME)
+.PHONY: bench-wpo-revisions test-wpo-revision-probes
+bench-wpo-revisions:
+	CC='$(HOSTCC)' $(PYTHON) -B bench/wpo_revision_pair.py $(ARGS)
+
+test-wpo-revision-probes:
+	CC='$(HOSTCC)' $(PYTHON) -B bench/wpo_revision_probes.py $(ARGS)
+
+.PHONY: bench-wpo-c-paired
+bench-wpo-c-paired: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
-	CC='$(HOSTCC)' $(PYTHON) -B bench/wpo_spinel_paired.py $(ARGS)
+	CC='$(HOSTCC)' $(PYTHON) -B bench/wpo_c_paired.py $(ARGS)
 
 .PHONY: bench-wpo-go-paired
 bench-wpo-go-paired:
 	$(PYTHON) -B bench/wpo_go_paired.py $(ARGS)
 
 .PHONY: test-stage1-report
+.PHONY: test-affine-lowering
+test-affine-lowering: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/check_affine_lowering.py $(ARGS)
+
 test-stage1-report:
 	$(PYTHON) -B bench/stage1_report.py --check
+	$(PYTHON) -B bench/wpo_revision_report.py --check
 
 .PHONY: bench-wpo-machine-captures
 bench-wpo-machine-captures: $(NATIVE_TEST_RUNTIME)

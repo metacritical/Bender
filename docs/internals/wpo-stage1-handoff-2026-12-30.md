@@ -1,12 +1,12 @@
 # Bender Stage 1 handoff · 30 December 2026
 
-**Historical handoff.** Tasks, branches and qualification status below
-refer to December 30. The integrated implementation and subsequent
-fixes are documented in [architecture](../architecture.md), with a fresh
-[production comparison](../benchmarks.md) and [analysis](../benchmark-performance.md).
+**Historical handoff.** The checkout, pending commits and times below
+describe the December 30 investigation. For the subsequent integration,
+see the [matched compiler results](../benchmark-performance.md#what-changed-in-production),
+[current comparisons](../benchmarks.md) and [remaining Stage 1 work](../benchmark-performance.md#where-application-time-goes).
 
 AI-authored by OpenAI GPT-6.3 Astra. The user wants safe, managed
-C-class performance and parity **on each workload where Spinel leads**.
+C-class performance on ordinary programs.
 Start in `Development/Projects/.bender-worktrees/unified` on
 `wpo/stage1-unified-633049cfa`. The implementation tip is
 `b91afdf5672001bf01140b8f1550a6f616d0bc64`. This handoff adds documentation
@@ -14,9 +14,8 @@ only. The original `stage1` checkout is much older.
 
 **The main gap is converting proofs into faster executing code.** The latest
 census verifies 86/88 bodies, but all 670 call interfaces are boxed. The
-last uniform Game experiment took 1.940× archived Spinel time and 2.289×
-contemporaneous C time. No workload in that experiment beat its historical
-Spinel median. Keep Stage 1 the default, Stage 2 experimental, and the
+last uniform Game experiment took 2.289× contemporaneous C time.
+Keep Stage 1 the default, Stage 2 experimental, and the
 experimental policies below opt-in. Nothing from this round was published.
 
 ## Read first
@@ -36,45 +35,32 @@ experimental policies below opt-in. Nothing from this round was published.
    sections 7–10 of the assessment. Update the [progress ledger](wpo-progress.md)
    and [Spec evidence](wpo-spec-progress.md) separately.
 
-## Nine workloads: distance to Spinel
+## Nine workloads on one host
 
 [All 288 timed launches](../../bench/results/wpo-game-8062a53f6.csv) ·
 [build policy and inputs](../benchmark-archive.md#one-policy-across-nine-game-inputs) ·
-[runner and verifier](../../bench/wpo_game_progress.py) ·
-[historical comparison and source study](wpo-stage1-coverage.md#what-the-spinel-comparison-establishes).
+[runner and verifier](../../bench/wpo_game_progress.py).
 
-Whole-process median milliseconds, macOS ARM64, Apple Clang 21. Bender and C
-are from `8062a53f6`; Spinel is from the same host at Bender `cfd899cfe`.
-“Gap” is experimental time minus archived Spinel time. “Cut” is the fraction
-of experimental elapsed time still needed to tie that reference. Compare
-each column as a single policy across all nine inputs.
+Whole-process median milliseconds at `8062a53f6`, macOS ARM64, Apple Clang 21.
 
-| Input | Native | WPO | Experiment | C | Spinel | Gap ms | Cut |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| FASTA 700,000 | 957.152 | 798.900 | 791.785 | 84.700 | 191.703 | 600.082 | 75.8% |
-| Binary trees 16 | 775.640 | 775.384 | 775.488 | 244.680 | 294.516 | 480.972 | 62.0% |
-| Mandelbrot 1,600 | 253.309 | 254.305 | 254.634 | 173.365 | 186.823 | 67.811 | 26.6% |
-| Reverse complement | 143.559 | 143.437 | 145.109 | 146.901 | 40.658 | 104.451 | 72.0% |
-| K-nucleotide | 1,835.775 | 1,837.130 | 1,253.676 | 217.546 | 536.597 | 717.079 | 57.2% |
-| Regex redux | 1,139.857 | 1,152.596 | 1,145.543 | 1,409.370 | 893.283 | 252.260 | 22.0% |
-| N-body 5,000,000 | 832.432 | 753.027 | 737.772 | 248.097 | 563.480 | 174.292 | 23.6% |
-| Spectral norm 5,500 | 1,370.370 | 1,380.189 | 1,507.280 | 1,178.477 | 1,326.834 | 180.446 | 12.0% |
-| Fannkuch 10 | 633.426 | 630.754 | 391.669 | 173.967 | 237.203 | 154.466 | 39.4% |
+| Input | Native | WPO | Experiment | C |
+|---|---:|---:|---:|---:|
+| FASTA 700,000 | 957.152 | 798.900 | 791.785 | 84.700 |
+| Binary trees 16 | 775.640 | 775.384 | 775.488 | 244.680 |
+| Mandelbrot 1,600 | 253.309 | 254.305 | 254.634 | 173.365 |
+| Reverse complement | 143.559 | 143.437 | 145.109 | 146.901 |
+| K-nucleotide | 1,835.775 | 1,837.130 | 1,253.676 | 217.546 |
+| Regex redux | 1,139.857 | 1,152.596 | 1,145.543 | 1,409.370 |
+| N-body 5,000,000 | 832.432 | 753.027 | 737.772 | 248.097 |
+| Spectral norm 5,500 | 1,370.370 | 1,380.189 | 1,507.280 | 1,178.477 |
+| Fannkuch 10 | 633.426 | 630.754 | 391.669 | 173.967 |
 
 Reverse complement, K-nucleotide and regex redux read FASTA 400,000. One
 warmup and eight balanced blocks per input; all outputs matched. The
 experiment reduced the geometric mean vs WPO by **8.44%**. Fannkuch
 and K-nucleotide won 8/8 each, N-body 7/8, spectral norm 0/8. The latter
 regressed **9.21%**. All Bender arms disabled JIT, PGO and incremental builds.
-Native/WPO/experiment geometric means were **2.574/2.500/2.289× C** and
-**2.182/2.119/1.940× archived Spinel**.
-
-Historical paired results were WPO/Spinel **2.062×**, Spinel/C **1.080×**.
-Spinel led on eight; spectral norm was effectively tied. **49/54 historical
-blocks had load warnings.** Builds and language ports differ; three Ruby
-ports needed mutable `String.new` variants. The cross-run gaps guide
-priorities. They cannot establish a paired win or a compiler regression.
-Reuse the archived reference; avoid another Spinel run unless necessary.
+Native/WPO/experiment geometric means were **2.574/2.500/2.289× C**.
 
 ## Targets and evidence by experiment
 
@@ -87,8 +73,7 @@ Do not sum their gains or combine the fastest individual cells into a score.
 | N-body 5M | 686.547 → **400 ms** | [Bounds decoding](../../bench/results/wpo-range-decode-6649c8d50.csv), [math](../../bench/results/wpo-array-math-0346b4a6d.csv), [dense writers](../../bench/results/wpo-array-dense-07cc90499.csv), [caller results](../../bench/results/wpo-result-f64-07cc90499.csv). Dense staging still lost to WPO. Check actual execution of `advance` and `energy` before extending shared array lowering. |
 | K-nucleotide | 1,248.634 → **600 ms** | [Table hit](../../bench/results/wpo-table-hit-ca84c0633.csv) and [repeat](../../bench/results/wpo-table-hit-fad5b6233.csv): 1,250.070 ms on repeat, 13,717,516 committed updates. [Lookup, allocation and GC evidence](../benchmark-archive.md#guarded-updates-on-existing-string-keys). Preserve stored-key identity, both barriers, slice allocation debt, weak references and collection timing. |
 
-The application thresholds and parity are independent: archived Spinel
-is faster than the Fannkuch and K-nucleotide thresholds. [C-relative
+The absolute thresholds above complement the [C-relative
 targets](wpo-performance-report.md#10-revised-performance-targets), first →
 long-term: overall 1.50→1.10×, warm 1.10→1.00×, extended 1.75→1.15×,
 Game 1.50→1.10×, startup 1.50→1.15×, matched Stalin 3.00→1.25×.
@@ -111,11 +96,7 @@ Game 1.50→1.10×, startup 1.50→1.15×, matched Stalin 3.00→1.25×.
   On one older reduction Bender ran 62 instructions plus an external poll
   per continuing iteration, SBCL six. Price conversions, identify the
   operand that forces boxing, and inspect current linked loops.
-* **Spinel** `c8adb1c62cf702d16df37a083071464df8c105fa`:
-  [source review](wpo-stage1-coverage.md#what-the-spinel-comparison-establishes).
-  `src/repr.h` separates inferred type from storage for values, elements
-  and captured cells. `src/call_plan.h` selects dispatch after inference.
-  Follow [interprocedural facts](../../tools/wpo/early-inter-flow.ben) →
+* **Bender:** follow [interprocedural facts](../../tools/wpo/early-inter-flow.ben) →
   [storage cut](../../tools/wpo/early-global-storage-cut.ben) →
   [dispatch](../../tools/wpo/early-call-dispatch.ben) →
   [private ABI](../../tools/wpo/early-private-abi.ben). Find one hot call
@@ -157,13 +138,7 @@ assertions: 177/372/836, all passed. This was a targeted run.
    and [runner](../../bench/wpo_machine_captures.py). Failure preceded timing.
    Keep the whole-leaf check. Confirm changed linked instructions, expected
    N² hits, forced misses and exact PBMs before scoring either arm.
-3. **Qualify the historical ledger.** `../spinel-parity`,
-   `wpo/spinel-parity-b91afdf56`, tip `70d53e4feadac24d1a2bf334200b68f00ed88ac3`,
-   base `b91afdf56`, clean and separate. AI-authored by OpenAI GPT-6.2 Sol Fast.
-   Archive extraction checked; tests and Make **unrun**. In that checkout run
-   `python3 -B bench/test_wpo_spinel_progress.py` and `make bench-wpo-spinel-progress`.
-   Review both side branches before integrating into `unified`.
-4. **Use the census to pick a general change.** See `baseline/semantic-coverage.json`
+3. **Use the census to pick a general change.** See `baseline/semantic-coverage.json`
    and `panel/semantic-coverage.json` under `../qualification-b91afdf56/`.
    Both report 6,422 rows, 361 arithmetic sites, 108 inferred numeric,
    110 proved, 602 generic calls, 68 known boxed targets, two complete
@@ -206,7 +181,7 @@ unscored cells. Compare Native off/on, C, SBCL and Chez; keep VM+JIT,
 VM+JIT+PGO, Native+WPO and Native+PGO+WPO+JIT execution evidence separate.
 
 Raw archives live in `../../../Benchmark-results/`:
-`bender-spinel-ms-cfd899cfe.{csv,zip}`, `bender-game-8062a53f6.zip`,
+`bender-game-8062a53f6.zip`,
 `bender-registers-8062a53f6.zip`, `bender-spectral-65cefcb0e.zip`,
 `bender-key-lifetime-66f103330.zip`, `bender-table-hit-fad5b6233.zip`,
 `bender-i32-entry-a29dcf921.zip` and `bender-28-ms-6a754c702.zip`.

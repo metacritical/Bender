@@ -30,7 +30,7 @@ python3 -B bench/benchmarksgame/compare-languages.py build build/cpu-refresh-gam
 python3 -B bench/benchmarksgame/compare-languages.py measure build/cpu-refresh-game \
   --arms bender-loop-jit,bender-jit,bender-native,julia,c,rust,sbcl-best \
   --size perf --pairs 3 --skip-quiet-check </dev/null
-python3 -B bench/micro/desktop-jit/competitive-table.py \
+python3 -B bench/micro/desktop-jit/peer-table.py \
   build/cpu-refresh-eight build/cpu-refresh-report \
   --extended build/cpu-refresh-extended --game build/cpu-refresh-game </dev/null
 ```

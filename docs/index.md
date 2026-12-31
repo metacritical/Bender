@@ -69,7 +69,8 @@ Back-quoted names inside docstrings, such as `map`, link to their entries.
 
 ## Performance
 
-The [benchmarks](benchmarks.md) compare Stage 1 with C, Spinel, SBCL and
-other runtimes. Read the input sizes, policies and raw samples alongside
+Bender draws inspiration from other language implementations. The
+[benchmarks](benchmarks.md) compare Stage 1 with C, Go, SBCL and other
+runtimes. Read the input sizes, policies and raw samples alongside
 each result. Process startup, warm kernel execution and the cost of
 generating and checking test cases answer different questions.

@@ -2,7 +2,7 @@
 
 AI-authored proposal under user direction; **implementation has not begun**. Preserve prior dirty tree/frozen studies/defaults. Parent approval is pending.
 
-## Profile target and competing path assessment
+## Profile target and other path assessment
 
 Replicated exclusive profile `aot-parity-profile/report.md` identifies mixed `run_vm` outer/dispatch at 18–23%, poll helper at 11–13%, transitions around8%, and separately attributed TLS. These are sampling categories, not reclaimable/additive elapsed-time shares.
 

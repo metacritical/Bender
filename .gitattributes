@@ -12,7 +12,8 @@
 bench/benchmarksgame/expected/** -text
 bench/benchmarksgame/ports/ruby/*.rb text eol=lf
 bench/benchmarksgame/ports/go/*.go text eol=lf
-bench/results/stage1-688345da3/*.json text eol=lf
+bench/results/stage1-*/*.json text eol=lf
+bench/results/wpo-revisions-*.json text eol=lf
 # Embedded verbatim scratch patch; blank diff context lines keep their space.
 docs/internals/quantum-expiry-counts.md -whitespace
 

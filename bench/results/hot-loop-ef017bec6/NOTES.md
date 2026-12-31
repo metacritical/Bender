@@ -39,7 +39,7 @@ sh bench/micro/bench-all --no-build-bender --blocks 3 \
   --suites eight-row --matrix-threads 8 --matrix-julia-threads 1 \
   --langs bender-loop-jit,bender-jit,bender-aot-native,julia,c,rust,sbcl \
   --out build/new-loop-micro </dev/null
-python3 -B bench/micro/desktop-jit/competitive-table.py \
+python3 -B bench/micro/desktop-jit/peer-table.py \
   build/new-loop-micro build/new-loop-table </dev/null
 ```
 
@@ -47,7 +47,7 @@ For the larger panels, select the same language columns and three blocks with
 `--suites extended`. Then build and run Benchmarks Game with
 `--arms bender-loop-jit,bender-jit,bender-native,julia,c,rust,sbcl-best`
 and `--size perf --pairs 3`. Supply `--extended` and `--game` with the result
-directories to `competitive-table.py`. The full-size Game run used the
+directories to `peer-table.py`. The full-size Game run used the
 pair sampler without the separate quiet preflight; all 27 original timed
 blocks were flagged, so these results report observed gaps, not quiet-host
 language rankings.

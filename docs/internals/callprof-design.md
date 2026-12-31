@@ -147,7 +147,7 @@ For macro-off feature commits compare against the immediate parent using identic
 
 ## 6. Overhead and explicit exclusions
 
-No callprof overhead has been measured. Expect hash probes and live-field validation per call, two counter updates per dispatch, clock reads and O(depth) fiber switching. Compare matched macro-off/on builds in repeated warm/cold call-heavy, dispatch-heavy, recursive, fiber and native fixtures; report median/spread, memory, mode and unsupported counts. Measurements should not compete with another timed benchmark. This design does not support workers, lanes, multiple VMs, live-fiber marshal, sampling, native C symbol attribution, parked wall time, or native machine instruction counts. Use macOS `sample`/xctrace for C-level sampling.
+No callprof overhead has been measured. Expect hash probes and live-field validation per call, two counter updates per dispatch, clock reads and O(depth) fiber switching. Compare matched macro-off/on builds in repeated warm/cold call-heavy, dispatch-heavy, recursive, fiber and native fixtures; report median/spread, memory, mode and unsupported counts. Measurements should not overlap another timed benchmark. This design does not support workers, lanes, multiple VMs, live-fiber marshal, sampling, native C symbol attribution, parked wall time, or native machine instruction counts. Use macOS `sample`/xctrace for C-level sampling.
 
 ## 7. Tests
 

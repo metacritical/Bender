@@ -1,0 +1,137 @@
+{
+  "args": [
+    "0",
+    "1",
+    "1",
+    "32000000"
+  ],
+  "warmups": 1,
+  "blocks": [
+    {
+      "ns": {
+        "plain": 79720625,
+        "app": 79090125,
+        "boxed": 169887125,
+        "sbcl-app": 457574500
+      },
+      "load_before": 4.513671875,
+      "load_after": 4.513671875
+    },
+    {
+      "ns": {
+        "plain": 80107792,
+        "app": 79807542,
+        "boxed": 169079916,
+        "sbcl-app": 89867458
+      },
+      "load_before": 4.513671875,
+      "load_after": 4.513671875
+    },
+    {
+      "ns": {
+        "app": 89329250,
+        "boxed": 171110375,
+        "sbcl-app": 89255834,
+        "plain": 78832583
+      },
+      "load_before": 4.513671875,
+      "load_after": 4.513671875
+    },
+    {
+      "ns": {
+        "boxed": 170414416,
+        "sbcl-app": 89249167,
+        "plain": 78816833,
+        "app": 78819875
+      },
+      "load_before": 4.513671875,
+      "load_after": 4.513671875
+    },
+    {
+      "ns": {
+        "sbcl-app": 83999208,
+        "plain": 80264041,
+        "app": 80845625,
+        "boxed": 167707000
+      },
+      "load_before": 4.513671875,
+      "load_after": 4.513671875
+    },
+    {
+      "ns": {
+        "sbcl-app": 83469250,
+        "boxed": 172568750,
+        "app": 81113291,
+        "plain": 79744042
+      },
+      "load_before": 4.513671875,
+      "load_after": 4.63232421875
+    },
+    {
+      "ns": {
+        "boxed": 166596667,
+        "app": 79052916,
+        "plain": 78451834,
+        "sbcl-app": 86652375
+      },
+      "load_before": 4.63232421875,
+      "load_after": 4.63232421875
+    },
+    {
+      "ns": {
+        "app": 79552375,
+        "plain": 79562333,
+        "sbcl-app": 87073667,
+        "boxed": 169635250
+      },
+      "load_before": 4.63232421875,
+      "load_after": 4.63232421875
+    },
+    {
+      "ns": {
+        "plain": 80500917,
+        "sbcl-app": 87447542,
+        "boxed": 170801500,
+        "app": 80250042
+      },
+      "load_before": 4.63232421875,
+      "load_after": 4.63232421875
+    }
+  ],
+  "median_ms": {
+    "plain": 79.6531875,
+    "app": 80.028792,
+    "boxed": 170.024833,
+    "sbcl-app": 87.2606045
+  },
+  "revision": "4c22f9112b4c9d0e415284564f711fbd49560853",
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "tools": {
+    "bender": "1.0.0-4c22f9112",
+    "sbcl": "SBCL 2.6.11",
+    "c": "Apple clang version 21.0.0 (clang-2100.5.3.3)"
+  },
+  "outputs": [
+    "2.0 4.0 3.0 0 4000000000000000",
+    "2.0 4.0 3.0 1 4026000000000000",
+    "2.0 3.0 -7.0 2 c024000000000000",
+    "1.0000000074505806 0.9999999925494194 -1.0 1 0000000000000000",
+    "-0.0 1.0 -0.0 1 8000000000000000",
+    "0.0 1.0 1.0 127 405fc00000000000",
+    "0.0 1.0 1.0 128 4060000000000000",
+    "0.0 1.0 1.0 129 4060200000000000",
+    "2.2250738585072014e-308 0.5 0.0 2 0004000000000000"
+  ],
+  "bytecode": "@[(ldi 4 0) (movn 5 0) (lt 6 4 3) (jmpno 6 5) (mul 7 5 1) (add 5 7 2) (addim 4 4 1) (jmp -5) (ret 5)]",
+  "probe": {
+    "entered": "loop-strip-probe nxls_nx_1_2 refused=0 exits=1 interrupts=0",
+    "refused": "loop-strip-probe nxls_nx_1_2 refused=1 exits=0 interrupts=0"
+  },
+  "sha256": {
+    "app": "67dcca20ba749bea0b85a9c421259de0706c28e39badc1ea9f2973ea64b58945",
+    "plain": "053e83de0cc585e304f9425f2c5e90493e209aec6745062b5da408abbc8bbf1c",
+    "boxed": "e98b939c85e0e93f65d89ca00b102748b4436bada38e123d86e3db62575dcae7",
+    "sbcl-app": "377f18f4e92f6c44eeaba70e5f64a57f35558ebef2ed7ddbdbec2266ee906140",
+    "app-native/native.c": "a357d7ea5d4555ad9156af44c86c7b06766dd926ffeb5e64f2fff6bebbf50966"
+  }
+}

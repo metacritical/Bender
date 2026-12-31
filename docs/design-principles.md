@@ -35,7 +35,7 @@ describes what the compiler verifies today.
 
 - **Targets.** Aim for Rust-class performance. Use SBCL as a mainstream
   Lisp reference, with separate default and declared builds. Include
-  Julia, C, Rust, Spinel, Go and other runtimes where the work matches.
+  Julia, C, Rust, Go and other runtimes where the work matches.
 - **Reporting.** Compare the same inputs on one host. Check outputs before
   timing, rotate launch order and publish raw results. Distinguish startup,
   warm batches, parallel work and device transfers. Record host load and

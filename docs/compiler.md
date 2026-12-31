@@ -714,11 +714,15 @@ including native builds with `--wpo`.
 analysis routines. `make wpo-stage2` creates `build/bender-stage2` alongside
 Stage 1. Neither `--wpo` nor `--production` switches compilers.
 
-Here **stage** describes how Bender itself is built. Optimizing application
-calls, arrays, string processing and allocation is ongoing Stage 1 work.
+Here **stage** describes how Bender itself is built. An application can
+use every production optimization with Stage 1. Stage 2 targets the time
+spent building an application. Its parity tests require the same generated
+artifacts and behavior. The [application performance work](benchmark-performance.md#where-application-time-goes)
+covers calls, arrays, strings, allocation and fiber scheduling.
+
 The separate multi-language roadmap describes possible future frontends
-for Bender's VM. Neither compiler stage
-provides a JVM class-file loader, a Java bytecode backend or Java interop.
+for Bender's VM. Neither compiler stage provides a JVM class-file loader,
+a Java bytecode backend or Java interop.
 See the [Clojure library boundaries](clj-core.md) for what runs today.
 
 ### Building the reference compiler

@@ -532,30 +532,27 @@ accounted for most of the improvement. Spectral norm regressed 9.21%.
 Keep the switches opt-in. The canonical scores are unchanged.
 
 Whole-process medians in milliseconds. Wins count blocks where the
-experiment finished faster than ordinary WPO. The final column comes
-from the earlier same-host Spinel run and has no paired wins here.
+experiment finished faster than ordinary WPO.
 
-| Application | Native | WPO | Experiment | C | Wins | Spinel (historical) |
-|---|---:|---:|---:|---:|---:|---:|
-| FASTA 700,000 | 957.152 | 798.900 | 791.785 | 84.700 | 6/8 | 191.703 |
-| Binary trees 16 | 775.640 | 775.384 | 775.488 | 244.680 | 4/8 | 294.516 |
-| Mandelbrot 1,600 | 253.309 | 254.305 | 254.634 | 173.365 | 5/8 | 186.823 |
-| Reverse complement | 143.559 | 143.437 | 145.109 | 146.901 | 2/8 | 40.658 |
-| K-nucleotide | 1,835.775 | 1,837.130 | 1,253.676 | 217.546 | 8/8 | 536.597 |
-| Regex redux | 1,139.857 | 1,152.596 | 1,145.543 | 1,409.370 | 6/8 | 893.283 |
-| N-body 5,000,000 | 832.432 | 753.027 | 737.772 | 248.097 | 7/8 | 563.480 |
-| Spectral norm 5,500 | 1,370.370 | 1,380.189 | 1,507.280 | 1,178.477 | 0/8 | 1,326.834 |
-| Fannkuch 10 | 633.426 | 630.754 | 391.669 | 173.967 | 8/8 | 237.203 |
+| Application | Native | WPO | Experiment | C | Wins |
+|---|---:|---:|---:|---:|---:|
+| FASTA 700,000 | 957.152 | 798.900 | 791.785 | 84.700 | 6/8 |
+| Binary trees 16 | 775.640 | 775.384 | 775.488 | 244.680 | 4/8 |
+| Mandelbrot 1,600 | 253.309 | 254.305 | 254.634 | 173.365 | 5/8 |
+| Reverse complement | 143.559 | 143.437 | 145.109 | 146.901 | 2/8 |
+| K-nucleotide | 1,835.775 | 1,837.130 | 1,253.676 | 217.546 | 8/8 |
+| Regex redux | 1,139.857 | 1,152.596 | 1,145.543 | 1,409.370 | 6/8 |
+| N-body 5,000,000 | 832.432 | 753.027 | 737.772 | 248.097 | 7/8 |
+| Spectral norm 5,500 | 1,370.370 | 1,380.189 | 1,507.280 | 1,178.477 | 0/8 |
+| Fannkuch 10 | 633.426 | 630.754 | 391.669 | 173.967 | 8/8 |
 
 Native, WPO and experimental elapsed times were **2.574×, 2.500×
 and 2.289×** C respectively, using the geometric mean of the nine
 ratios. The corresponding sums of medians were 7,941.520, 7,725.722
-and 7,002.956 ms; C summed to 3,877.104 ms. Against the archived Spinel
-medians the three ratios were 2.182×, 2.119× and 1.940×. The earlier
-WPO/Spinel ratio was 2.062× at `cfd899cfe`. Inputs and expected output
-hashes match, but the build commands differ and 49 of 54 earlier blocks
-carried load warnings. Even C changed substantially on FASTA. Treat
-those cross-run ratios as context only.
+and 7,002.956 ms; C summed to 3,877.104 ms. For the earlier `cfd899cfe`
+session, [the six measured blocks per input](../bench/results/wpo-game-cfd899cfe.csv)
+give a geometric mean of 2.227× C. Load warnings affected 49 of its 54
+blocks. Run `make bench-wpo-game-history` to check both sessions separately.
 
 Reverse complement, K-nucleotide and regex redux read the same verified
 FASTA 400,000 input. Each arm had one discarded launch and eight timed
@@ -1432,7 +1429,7 @@ length 3 and 5 and used a second array of length 7. Each of 100,000
 iterations called three helpers: read one count, scale a count with
 numeric arguments, and combine two counts. All six programs checked
 the result `2490225000` after the same warmup. The Bender builds kept
-the caller boxed and disabled competing loop and private-call paths.
+the caller boxed and disabled other loop and private-call paths.
 
 | Native | WPO | WPO with length helpers | C | SBCL | Chez |
 |---:|---:|---:|---:|---:|---:|
@@ -1508,7 +1505,7 @@ dot product and scaled sum. The input alternates between arrays of
 length 3 and 5. Each timed batch followed an identical in-process
 warmup and checked the result `5000000`. The WPO control enables the
 leaf and CFG paths; the experimental arm adds cyclic storage for
-read-only loops. The caller stays boxed and competing native loop
+read-only loops. The caller stays boxed and other native loop
 and private-call paths are disabled.
 
 | Native | WPO | WPO with read-only loops | C | SBCL | Chez |

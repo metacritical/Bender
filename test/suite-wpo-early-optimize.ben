@@ -28,7 +28,7 @@
 (def sites (single :sites))
 (def other (find |(not (get-in single [:ranking :selected $])) sites))
 (when (and (os/stat "/usr/bin/openssl") (os/getenv "HOME"))
-  (assert (budget/save-counts key sites {other 400}) "save competing evidence")
+  (assert (budget/save-counts key sites {other 400}) "save other evidence")
   (assert (get-in (check 1 key) [:ranking :selected other]) "cached ranking reverses selection")
   (assert (not (get-in (check 1 (budget/identity-key source ["edit"] []))
                        [:ranking :selected other])) "edited inputs lose evidence"))

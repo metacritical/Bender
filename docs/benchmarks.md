@@ -1,17 +1,20 @@
 # Benchmarks across languages
 
-These AI-run measurements use the integrated Stage 1 compiler at
-[`688345da3`](https://github.com/metacritical/Bender/commit/688345da3d96a766d8da785e6621cdeee978c6bb)
-on an Apple M2 Pro with 12 CPU cores, macOS 26.6.2 ARM64 and Apple Clang 21.
-They cover one host under load. Use the times to identify differences worth
-investigating. Small gaps can change sign on a rerun.
+The process comparisons use Stage 1
+[`4c22f9112`](https://github.com/metacritical/Bender/commit/4c22f9112b4c9d0e415284564f711fbd49560853).
+The Lisp, Spec and runtime task panels use
+[`688345da3`](https://github.com/metacritical/Bender/commit/688345da3d96a766d8da785e6621cdeee978c6bb).
+These AI-run measurements cover one shared Apple M2 Pro with 12 CPU cores,
+macOS 26.6.2 ARM64 and Apple Clang 21. Small gaps can change sign on a rerun.
 
 ## Current comparison panels
 
 | Question | Evidence |
 | --- | --- |
-| How fast is a prebuilt application? | [Production WPO, C and Spinel](#production-wpo-c-and-spinel), [Go](#go), [seven runtimes](#seven-runtime-comparison) |
+| How fast is a prebuilt application? | [Production WPO and C](#production-wpo-and-c), [Go](#go), [seven runtimes](#seven-runtime-comparison) |
 | What does a fixed bytecode template change? | [Permutation experiment](#permutation-experiment) |
+| Why did production time change? | [Initial regression](benchmark-performance.md#what-changed-in-production), [guarded updates and array fills](benchmark-performance.md#guarded-updates-and-array-fills), [matched subsets](benchmark-performance.md#matched-results-by-program-set) |
+| What remains for Stage 1 and the runtime? | [Calls, buffers, tables, allocation and fibers](benchmark-performance.md#where-application-time-goes) |
 | How do Lisp implementations compare inside a process? | [Bender and SBCL](#bender-and-sbcl) |
 | How much does generated testing cost? | [Spec tester](#spec-tester) |
 | How expensive are launch, local installation, SQLite and loopback requests? | [Runtime comparison](#runtime-tasks) |
@@ -23,47 +26,43 @@ comparison. Each aggregate gives equal weight to each input. Keep the
 panels separate: input sets, compiler options, reference ports, process
 launch and measurement order differ.
 
-## Production WPO, C and Spinel
+## Production WPO and C
 
-[Nine inputs and all launches](../bench/results/stage1-688345da3/paired.json) ·
-[Runner](../bench/wpo_spinel_paired.py) · [Ports and reference outputs](../bench/benchmarksgame)
+[Nine inputs and paired samples](../bench/results/stage1-4c22f9112/paired.json) ·
+[Runner](../bench/wpo_c_paired.py) · [Ports and reference outputs](../bench/benchmarksgame)
 
 Each row measures a fresh process including startup, input and output.
-The runner discards one warm-up per implementation and then runs all six
-orders once. It computes ratios from each implementation's median.
+After a discarded warm-up, six blocks ran each program in a fresh process.
+Bender ran before C in three blocks and after C in three. Each ratio divides
+the median Bender time by the median C time on that input.
 `FASTA 400000` means standard input generated with that parameter:
 4,000,000 sequence characters across three records.
 
-| Program | Input | Bender | C | Spinel | Bender / C | Bender / Spinel |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| fasta | 700000 | 808.973 | 84.968 | 171.485 | 9.521× | 4.717× |
-| binary-trees | 16 | 181.160 | 242.580 | 311.203 | 0.747× | 0.582× |
-| mandelbrot | 1600 | 188.822 | 172.494 | 170.640 | 1.095× | 1.107× |
-| revcomp | FASTA 400000 | 148.810 | 162.325 | 32.701 | 0.917× | 4.551× |
-| k-nucleotide | FASTA 400000 | 1930.230 | 221.218 | 612.711 | 8.725× | 3.150× |
-| regex-redux | FASTA 400000 | 1117.500 | 1400.103 | 892.630 | 0.798× | 1.252× |
-| nbody | 5000000 | 258.510 | 246.933 | 540.102 | 1.047× | 0.479× |
-| spectralnorm | 5500 | 1217.196 | 1160.588 | 1365.546 | 1.049× | 0.891× |
-| fannkuch | 10 | 631.446 | 173.273 | 224.558 | 3.644× | 2.812× |
+| Program | Input | Bender | C | Bender / C |
+| --- | ---: | ---: | ---: | ---: |
+| fasta | 700000 | 800.713 | 83.670 | 9.570× |
+| binary-trees | 16 | 168.804 | 239.036 | 0.706× |
+| mandelbrot | 1600 | 183.921 | 168.345 | 1.093× |
+| revcomp | FASTA 400000 | 137.460 | 141.132 | 0.974× |
+| k-nucleotide | FASTA 400000 | 1287.801 | 212.201 | 6.069× |
+| regex-redux | FASTA 400000 | 1089.215 | 1365.537 | 0.798× |
+| nbody | 5000000 | 251.518 | 242.200 | 1.038× |
+| spectralnorm | 5500 | 1191.981 | 1136.700 | 1.049× |
+| fannkuch | 10 | 378.864 | 170.199 | 2.226× |
 
-The geometric mean was **1.800× C** and **1.591× Spinel**. Bender had
-the lowest median on binary trees. It took within 5% of C time on N-body
-and spectral norm. The two largest gaps against C were FASTA and
-K-nucleotide. The one-minute load average ranged from 5.50 to 6.79
-across measured blocks.
+The geometric mean was **1.637× C**. Bender took less time on binary trees,
+reverse complement and regex redux, and was within 5% of C on N-body and
+spectral norm. FASTA and K-nucleotide had the largest gaps. The one-minute
+load average ranged from 4.27 to 5.08 across measured blocks.
 
 - **Bender:** `build --production --no-jit --no-pgo --no-incremental`.
-  This enables the [ten WPO families](architecture.md#what-each-wpo-pass-needs)
-  and permits VM fallback. The runner rejects the experimental permutation
+  This requests [ten common WPO families](architecture.md#what-each-wpo-pass-needs),
+  guarded table updates and checked integer array fills. The original
+  bytecode remains available for fallback. The runner rejects the experimental permutation
   executor in any of these nine builds.
 - **C:** Clang, C11, `-O2 -fno-fast-math -ffp-contract=off`.
-- **Spinel:** the Ruby ports compiled with
-  [Spinel `c8adb1c6`](https://github.com/matz/spinel/tree/c8adb1c62cf702d16df37a083071464df8c105fa).
-  In temporary copies of FASTA, reverse complement and K-nucleotide
-  the runner uses `String.new`
-  for mutable empty strings. The JSON records both source hashes.
 - **Validation:** compare bytes through SHA-256 against pinned outputs.
-  Check all three implementations on small inputs. Also check the VM
+  Check both implementations on small inputs. Also check the VM
   and forced native fallback on small and performance inputs. Every
   measured launch must exit successfully and match the reference.
 
@@ -78,9 +77,9 @@ run. The experiment contributes to none of the aggregate results.
 
 | Program | Input | Production | Template enabled | Enabled / production |
 | --- | ---: | ---: | ---: | ---: |
-| fannkuch | 10 | 635.494 | 163.144 | 0.257× |
+| fannkuch | 10 | 379.026 | 159.684 | 0.421× |
 
-The template reduced median elapsed time by 74.3% for this exact
+The template reduced median elapsed time by 57.9% for this exact
 instruction sequence. All six paired comparisons favored the template.
 
 The [negative test](../test/suite-wpo-call-abi.ben) changes the initial
@@ -90,7 +89,7 @@ changed program even when the experiment is enabled.
 
 ## Go
 
-[Paired samples](../bench/results/stage1-688345da3/go.json) ·
+[Paired samples](../bench/results/stage1-4c22f9112/go.json) ·
 [Runner](../bench/wpo_go_paired.py) · [Go ports](../bench/benchmarksgame/ports/go)
 
 The Go comparison reuses five production executables from the nine-input
@@ -101,45 +100,48 @@ median Bender time by the median Go time in this run.
 
 | Program | Input | Bender | Go | Bender / Go |
 | --- | ---: | ---: | ---: | ---: |
-| mandelbrot | 1600 | 187.483 | 236.183 | 0.794× |
-| spectralnorm | 5500 | 1217.579 | 1521.667 | 0.800× |
-| fannkuch | 10 | 631.512 | 171.462 | 3.683× |
-| binary-trees | 16 | 179.105 | 348.032 | 0.515× |
-| nbody | 5000000 | 258.541 | 232.684 | 1.111× |
+| mandelbrot | 1600 | 183.331 | 229.031 | 0.800× |
+| spectralnorm | 5500 | 1184.815 | 1481.703 | 0.800× |
+| fannkuch | 10 | 378.790 | 165.605 | 2.287× |
+| binary-trees | 16 | 169.664 | 316.834 | 0.535× |
+| nbody | 5000000 | 249.950 | 224.958 | 1.111× |
 
-The geometric mean was **1.060× Go** with Go 1.27.5. Bender finished
+The geometric mean was **0.973× Go** with Go 1.27.5. Bender finished
 ahead on three inputs. Fannkuch was the largest gap in the other direction.
-The one-minute load average ranged from 5.30 to 6.12.
+The one-minute load average ranged from 4.22 to 4.60.
 
 ## Seven-runtime comparison
 
-[All attempts and load flags](../bench/results/stage1-688345da3/languages.json) ·
+[All attempts and load flags](../bench/results/stage1-4c22f9112/languages.json) ·
 [Runner](../bench/benchmarksgame/compare-languages.py)
 
 These are the same five input sizes as the Go table. This harness uses
-the lower-level `--aot --native --no-auto-pgo` route with ten explicit
-WPO switches. It omits the production profile's budget policy and leaves
+the lower-level `--aot --native --no-auto-pgo` route with twelve explicit
+WPO switches (the ten common families plus `TABLE_HIT` and `I32_WRITERS`).
+It omits the production profile's budget policy and leaves
 runtime JIT at its default. `sbcl-best` uses the optimized Common Lisp port
 where supplied. C uses `-O2`; Rust uses `-C opt-level=3 -C target-cpu=native`.
 Each implementation must match the same output pin.
 
 | Program | Bender | C | Rust | SBCL-best | Chez Scheme | Bun | LuaJIT |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| mandelbrot | 231.847 | 183.946 | 181.641 | 235.415 | 287.928 | 231.703 | 503.256 |
-| spectralnorm | 1289.790 | 1195.215 | 1192.355 | 1635.094 | 7847.816 | 1955.786 | 1300.438 |
-| fannkuch | 663.554 | 180.555 | 230.735 | 238.150 | 503.161 | 181.197 | 342.042 |
-| binary-trees | 232.635 | 288.232 | 286.283 | 173.809 | 235.893 | 283.668 | 865.929 |
-| nbody | 288.307 | 235.694 | 234.418 | 288.947 | 2242.396 | 395.664 | 501.083 |
-| Bender / peer | 1.000× | 1.370× | 1.278× | 1.228× | 0.464× | 1.080× | 0.668× |
+| mandelbrot | 185.120 | 182.760 | 180.279 | 237.636 | 290.161 | 185.393 | 499.809 |
+| spectralnorm | 1198.380 | 1146.614 | 1143.582 | 1555.447 | 7211.291 | 1850.554 | 1260.133 |
+| fannkuch | 417.073 | 197.298 | 199.033 | 240.647 | 536.670 | 190.030 | 341.321 |
+| binary-trees | 198.671 | 249.015 | 302.533 | 152.076 | 255.387 | 246.247 | 818.426 |
+| nbody | 255.274 | 248.247 | 204.998 | 307.819 | 2152.882 | 370.930 | 485.012 |
+| Bender / peer | 1.000× | 1.128× | 1.122× | 1.018× | 0.377× | 0.951× | 0.567× |
 
 One warm-up precedes five measured groups with rotated order. The last
 row takes the geometric mean of the five **median paired ratios**. Each
 ratio uses times from the same group. Dividing the two displayed medians
 can give a different answer. The runner retries a group once when an
 unrelated, non-exempt process uses more than 15% CPU in a sample.
-**All 25 original groups and all 25 retries triggered the load warning.**
-Statistics retain the first attempt. All 420 launches, counting warm-ups
-and retries, produced the expected output.
+**20 of 25 measured groups and all 20 retries triggered the load warning.**
+Statistics retain the first attempt. All 385 launches, counting warm-ups
+and retries, produced the expected output. The five generated native C
+files matched their production counterparts byte for byte. The images,
+comparison programs and launch schedules still differ between panels.
 
 The largest gap against C was Fannkuch. Bender finished ahead of C and
 Rust on binary trees, while SBCL-best had the lowest median on that input.
@@ -286,31 +288,86 @@ Three trials per server, one second of warm-up and four timed seconds.
 A four-thread client on the same host uses 64 keep-alive connections with
 one outstanding request per connection. It checks status, length and body.
 TLS, pipelining, request bodies and latency percentiles are outside the
-test. The client competes for CPU. These short runs cannot establish
+test. The client uses CPU on the same host. These short runs cannot establish
 production capacity.
 
 ## Reproduce the measurements
 
 To check the tables offline from the current checkout, run
 `make test-stage1-report` with Python 3.10 or newer. The
-[report script](../bench/stage1_report.py) reads the published JSON,
-checks inputs, ordering and sample counts, and recalculates the table rows.
+[original report script](../bench/stage1_report.py) and
+[revision verifier](../bench/wpo_revision_report.py) check the published
+inputs, ordering, sample counts and table rows.
 
 For fresh timings, use the [reproduction instructions](../bench/results/stage1-688345da3/README.md)
 with a clean checkout of the measured revision and new output directories.
 Run one panel at a time on an idle host. Record the platform, compiler
 versions and all overrides when comparing results.
 
-## First session with an older Spinel
+## Earlier process measurements at 688345da3
 
-The first [nine-program comparison](../bench/results/stage1-688345da3/paired-october.json)
-used Spinel `50efd5577` from October. Bender took **1.829× C** and
-**0.713× Spinel** by geometric mean. The one-minute load average ranged
-from 11.13 to 25.69. N-body and regex-redux took 6,152.736 and 9,108.477 ms
-respectively under that Spinel build. The [corresponding Go comparison](../bench/results/stage1-688345da3/go-october.json)
-gave **1.071× Go**. The large differences from the earlier December
-Spinel measurements prompted a second session using the December compiler
-revision. The host load also changed. Treat the two sessions separately.
+The following tables preserve the original integrated compiler session.
+This revision predates the two new production defaults. For the effect
+of the compiler changes use the [matched comparisons](benchmark-performance.md#matched-results-by-program-set).
+
+### Production WPO at 688345da3
+
+[Nine-program samples](../bench/results/stage1-688345da3/paired.json) ·
+[Go samples](../bench/results/stage1-688345da3/go.json)
+
+Across nine programs Bender took **1.800× C** time. The corresponding
+five-program run gave **1.060× Go**.
+Load ranged from 5.50 to 6.79 in the first panel and 5.30 to 6.12 in the second.
+
+| Program | Input | Bender | C | Bender / C |
+| --- | ---: | ---: | ---: | ---: |
+| fasta | 700000 | 808.973 | 84.968 | 9.521× |
+| binary-trees | 16 | 181.160 | 242.580 | 0.747× |
+| mandelbrot | 1600 | 188.822 | 172.494 | 1.095× |
+| revcomp | FASTA 400000 | 148.810 | 162.325 | 0.917× |
+| k-nucleotide | FASTA 400000 | 1930.230 | 221.218 | 8.725× |
+| regex-redux | FASTA 400000 | 1117.500 | 1400.103 | 0.798× |
+| nbody | 5000000 | 258.510 | 246.933 | 1.047× |
+| spectralnorm | 5500 | 1217.196 | 1160.588 | 1.049× |
+| fannkuch | 10 | 631.446 | 173.273 | 3.644× |
+
+| Program | Input | Bender | Go | Bender / Go |
+| --- | ---: | ---: | ---: | ---: |
+| mandelbrot | 1600 | 187.483 | 236.183 | 0.794× |
+| spectralnorm | 5500 | 1217.579 | 1521.667 | 0.800× |
+| fannkuch | 10 | 631.512 | 171.462 | 3.683× |
+| binary-trees | 16 | 179.105 | 348.032 | 0.515× |
+| nbody | 5000000 | 258.541 | 232.684 | 1.111× |
+
+The separate fixed permutation template reduced elapsed time by 74.3%.
+
+| Program | Input | Production | Template enabled | Enabled / production |
+| --- | ---: | ---: | ---: | ---: |
+| fannkuch | 10 | 635.494 | 163.144 | 0.257× |
+
+### Seven runtimes at 688345da3
+
+[All attempts and load flags](../bench/results/stage1-688345da3/languages.json).
+This earlier AOT run used the ten common WPO switches. All 420 launches
+matched the reference. All 25 measured groups and all 25 retries were
+flagged for load. The summary uses the original attempts.
+
+| Program | Bender | C | Rust | SBCL-best | Chez Scheme | Bun | LuaJIT |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| mandelbrot | 231.847 | 183.946 | 181.641 | 235.415 | 287.928 | 231.703 | 503.256 |
+| spectralnorm | 1289.790 | 1195.215 | 1192.355 | 1635.094 | 7847.816 | 1955.786 | 1300.438 |
+| fannkuch | 663.554 | 180.555 | 230.735 | 238.150 | 503.161 | 181.197 | 342.042 |
+| binary-trees | 232.635 | 288.232 | 286.283 | 173.809 | 235.893 | 283.668 | 865.929 |
+| nbody | 288.307 | 235.694 | 234.418 | 288.947 | 2242.396 | 395.664 | 501.083 |
+| Bender / peer | 1.000× | 1.370× | 1.278× | 1.228× | 0.464× | 1.080× | 0.668× |
+
+## First session at 688345da3
+
+The first [nine-program run](../bench/results/stage1-688345da3/paired-first.json)
+gave **1.829× C**; the [five-program run](../bench/results/stage1-688345da3/go-first.json)
+gave **1.071× Go**. Both sessions used the same Bender driver and Go version.
+The one-minute load ranged from 11.13 to 25.69 in the first nine-program run.
+Keep its samples separate from the second session.
 
 ## Historical evidence
 

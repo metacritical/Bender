@@ -609,8 +609,8 @@
   (timing/finish timings stage-start "executor-leaf-plan" (if s4-plan (length defs) 0))
   (set stage-start (timing/start timings))
   # AI-authored (general native tier, Step 1; tools/native-gen*.ben): the
-  # light-frame tier, selected after every other plan so it never competes
-  # for a definition that already has a descriptor. No profile counts.
+  # light-frame tier, selected after every other plan so it never claims
+  # a definition that already has a descriptor. No profile counts.
   (def light-taken @{})
   (if loop-array
     (do

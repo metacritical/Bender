@@ -64,7 +64,7 @@ The following dependencies govern the compiler itself:
    context, widen on budget exhaustion and retain a generic entry.
 3. Index facts by compilation unit, function path and SSA version. Record
    provenance, assumptions, invalidators, selected representation,
-   lifetime, recovery location and any materialization recipe. A Spinel-style
+   lifetime, recovery location and any materialization recipe. The
    representation query answers how a value lives; a separate call plan
    chooses direct, guarded multi-target or generic dispatch. Backends
    consume the same decisions and may reject unsupported ones.
@@ -178,8 +178,7 @@ These obligations supplement the 25 ratings. They follow
 ## Operating rules
 
 - Optimize program structure, never a workload name, fixed input or source
-  identity. Preserve canonical programs. Use the existing same-host Spinel
-  measurements for context. Compare against the fastest applicable Bender
+  identity. Preserve canonical programs. Compare against the fastest applicable Bender
   path as well as ordinary WPO. A slower candidate stays off.
 - Keep the VM authoritative. Test signed zero, integer limits, FP status,
   exception order, GC roots, barrier policy, quantum exhaustion, fibers and

@@ -45,4 +45,4 @@ ReachableconstructornegativecapacityINTMIN→ensure1growth1: real smallallocatio
 
 ## Pause
 
-Focused evidence complete; source/tests frozen. Parent/reviewer20ab final source/test review requested BEFORE longgates/commits. Parent no competing workloads. OverallVM/nativeoptimizationmission remains open; this prerequisite is correctness only.
+Focused evidence complete; source/tests frozen. Parent/reviewer20ab final source/test review requested BEFORE longgates/commits. Parent no other workloads. OverallVM/nativeoptimizationmission remains open; this prerequisite is correctness only.

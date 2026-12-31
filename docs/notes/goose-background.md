@@ -115,7 +115,7 @@ When compared against custom arena-allocated baselines, Goose maintains a 15% sp
 
 ### Industry Recognition and Validation
 
-Goose's virtual stack allocation strategy attracted significant attention across the systems architecture community. Computer graphics pioneer John Carmack publicly noted that using multi-gigabyte virtual address ranges to make memory deallocations virtually free was an exciting architecture, highlighting that Goose's automated stack analysis elevates virtual stack allocation from a specialized manual technique into a general-purpose programming model. Following this recognition, Goose reached the front page of Hacker News, accumulating 604 points.
+Goose's virtual stack allocation strategy attracted significant attention across the systems architecture community. Graphics pioneer John Carmack publicly noted that using multi-gigabyte virtual address ranges to make memory deallocations virtually free was an exciting architecture, highlighting that Goose's automated stack analysis elevates virtual stack allocation from a specialized manual technique into a general-purpose programming model. Following this recognition, Goose reached the front page of Hacker News, accumulating 604 points.
 
 ---
 

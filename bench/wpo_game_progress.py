@@ -61,7 +61,7 @@ def require(ok, why):
 
 
 def sources(name):
-    return {str(p.relative_to(ROOT)): digest(p) for p in (
+    return {p.relative_to(ROOT).as_posix(): digest(p) for p in (
         GAME / f"{name}.ben", GAME / f"ports/c/{name}.c", GAME / "ports/c/input.h")}
 
 
@@ -74,8 +74,8 @@ def command(root, cc, name, arm):
             "--no-jit", "--no-pgo", "--no-incremental", "-o", arm]
 
 
-def build(work, name, arm, env):
-    args = command(ROOT, env["CC"], name, arm)
+def build(work, name, arm, env, root=ROOT):
+    args = command(root, env["CC"], name, arm)
     with (work / f"{arm}.log").open("xb") as log:
         subprocess.run(args, cwd=work, env={**env, **ARMS[arm]}, stdout=log,
                        stderr=subprocess.STDOUT, check=True, timeout=300)

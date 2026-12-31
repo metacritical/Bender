@@ -1,4 +1,4 @@
-# AI-authored. A competing fiber forces expiry and collects while a frame
+# AI-authored. Another fiber forces expiry and collects while a frame
 # is parked. Preserve the signed zero through simultaneous loop carries.
 (defn rotate [n x y token]
   (var i 0)

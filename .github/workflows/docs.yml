@@ -32,10 +32,11 @@ jobs:
       - name: Verify benchmark hashes with Windows checkout settings
         run: |
           report=$(mktemp -d "$RUNNER_TEMP/report.XXXXXXXX")
-          git ls-files -z -- README.md docs/benchmarks.md bench |
+          git ls-files -z -- README.md docs/benchmarks.md docs/benchmark-performance.md bench |
             git -c core.autocrlf=true checkout-index --prefix="$report/" --stdin -z
           cd "$report"
           python3 -B bench/stage1_report.py --check
+          python3 -B bench/wpo_revision_report.py --check
       - name: Generate and check the public site
         run: |
           make NATIVE_EXECUTORS=1 docs DOCS_OUT=build/site DOCS_FLAGS="--source-url https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/"

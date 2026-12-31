@@ -205,7 +205,7 @@ def linked_arm64(disassembly, ids, recovery=None):
 
 
 def scheduled_source(source):
-    """Add a probe-only runnable competitor after the unchanged kernel definitions."""
+    """Add a probe-only runnable alternative after the unchanged kernel definitions."""
     first_call = f'(measure "{KERNELS[0]}" {KERNELS[0]})'
     definitions, call, rest = source.partition(first_call)
     if not call:

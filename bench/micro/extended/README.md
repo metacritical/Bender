@@ -246,7 +246,7 @@ md5 of the serialisation; Bender and all AI-authored json-serde ports print the 
 
 | material | origin | license |
 |---|---|---|
-| `<benchmark>/<lang>/` files marked "vendored" in `SOURCE.txt` (about 87), expected `*_out`, `json-serde/data/{sample,canada}.json` | https://github.com/hanabi1224/Programming-Language-Benchmarks @ ad18b203dd1769724f4eea94fc3ac1e99f6593e0 | MIT, (c) 2021 hanabi1224 (`LICENSE-PLB`). Many files are themselves derived from the Computer Language Benchmarks Game (revised BSD, header kept in the file) or other public contributors (header kept) |
+| `<benchmark>/<lang>/` files marked "vendored" in `SOURCE.txt` (about 87), expected `*_out`, `json-serde/data/{sample,canada}.json` | https://github.com/hanabi1224/Programming-Language-Benchmarks @ ad18b203dd1769724f4eea94fc3ac1e99f6593e0 | MIT, (c) 2021 hanabi1224 (`LICENSE-PLB`). Many files are themselves derived from the Language Benchmarks Game (revised BSD, header kept in the file) or other public contributors (header kept) |
 | `sha256/c/sha256_bcon.c`, `sha256.h` | https://github.com/B-Con/crypto-algorithms (Brad Conte) | public domain per its README (attribution kept in the files and `SOURCE.txt`) |
 | OpenSimplex noise algorithm | Kurt Spencer, https://gist.github.com/KdotJPG/b1270127455a94ac5d19 | released into the public domain; every opensimplex port here is an AI-authored implementation of that published algorithm, labelled "AI-authored implementation" |
 | SHA-256 algorithm | FIPS 180-4 | public standard; the sha256 ports (other than Brad Conte's C core) are AI-authored implementations |

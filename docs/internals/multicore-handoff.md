@@ -200,8 +200,8 @@ process/memory number. This is written into the operator doc §6.
 
 ## 2.3 Where the architecture genuinely stands vs BEAM
 
-- **Spawn cost**: ~6 µs/proc — competitive.
-- **Messaging**: ~0.1 µs channel round-trip — competitive.
+- **Spawn cost**: ~6 µs/proc.
+- **Messaging**: ~0.1 µs channel round-trip.
 - **Parallelism**: real; 3.8× on 4 lanes for independent work, checksums identical.
 - **Memory**: 10 KB/proc vs Erlang 2.7–3.2 KB — **3× behind**, and this is the
   single thing standing between Bender and comfortable 1M.

@@ -11,7 +11,7 @@ Perf-size outputs match all three checked-in performance oracles byte-for-byte. 
 
 ## Load-caveated measurements
 
-Apple M2 Pro/macOS arm64, native-on, no auto-PGO, perf inputs 5,000,000 / 5,500 / 10. Three alternating pairs used baseline e7aa0e37f tools and current tools, both linked to the rebuilt shared runtime; this isolates emitter changes, not a pristine-runtime historical comparison. Pair-start one-minute loads were 23.17, 24.73, 23.05. Pair 1 overlapped preliminary measurement/telemetry processes; subsequent pairs had no agent-owned competing benchmark run. This shared-host data is advisory, not a controlled speedup claim. Each pair's outputs matched, and final outputs matched checked-in perf oracles.
+Apple M2 Pro/macOS arm64, native-on, no auto-PGO, perf inputs 5,000,000 / 5,500 / 10. Three alternating pairs used baseline e7aa0e37f tools and current tools, both linked to the rebuilt shared runtime; this isolates emitter changes, not a pristine-runtime historical comparison. Pair-start one-minute loads were 23.17, 24.73, 23.05. Pair 1 overlapped preliminary measurement/telemetry processes; subsequent pairs had no overlapping agent-owned benchmark run. This shared-host data is advisory, not a controlled speedup claim. Each pair's outputs matched, and final outputs matched checked-in perf oracles.
 
 | Program | Historical e7 native-on | Paired baseline seconds | Current seconds | Baseline/current medians |
 |---|---:|---|---|---|

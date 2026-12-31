@@ -225,7 +225,7 @@ stage-by-stage scheduling plan, safety constraints and acceptance checks.
   files, both verbatim archive digests, and the architecture diagram in
   [From Bender to C](../compiler.md) on local `master`. Refresh the guide
   as phases land. Use the implementation on the integrated commit as the
-  authority. Reconcile competing branch descriptions against code and tests;
+  authority. Reconcile inconsistent branch descriptions against code and tests;
   publish only the current architecture. Keep historical notes and proposals
   in Git. Reserve `--internals` for optional local archive builds.
 - [ ] Run `make test-bender-doc` and generate the site with the source URL
@@ -251,7 +251,7 @@ then run the full sequential `make bench` regression comparison. Use the
 pre-WPO baseline `db4b19936` and final master with identical settings, five
 blocks and the existing 150-second cap. If a clean baseline is missing,
 measure it at that final stage. Preserve reports and review failed/missing cells.
-Never run competing panels concurrently. Mark timing interference explicitly.
+Never run other panels concurrently. Mark timing interference explicitly.
 
 Run `make test-wpo-compare` (Python 3), then
 `python3 -B bench/wpo_compare.py OLD/report/results.csv NEW/report/results.csv > NEW/delta.csv`.
@@ -323,7 +323,7 @@ User requirement: when profile collection and reuse are enabled, persist observa
 
 - Phase 1: give functions and original-PC sites reproducible identities independent of slot versions, emission order and generated native addresses. Track bytecode, dependency, compiler and profile-format compatibility.
 - Phases 2–7: separate observed facts from verified facts. Share the existing profile validation path where possible. Profile data may rank candidates; it cannot authorize removing guards, changing effects or skipping fallback.
-- Phase 8 gate: commit a reproducible build/run/rebuild test with a constrained budget and two competing sites. Show that training A changes the next build's actual specialization selection, then training B redirects the following build. Record profile provenance, accepted/rejected evidence and decisions. Require identical program results under reversed inputs and forced fallback.
+- Phase 8 gate: commit a reproducible build/run/rebuild test with a constrained budget and two eligible sites. Show that training A changes the next build's actual specialization selection, then training B redirects the following build. Record profile provenance, accepted/rejected evidence and decisions. Require identical program results under reversed inputs and forced fallback.
 - Phase 9 gate: repeat across fresh compiler processes and warm caches. Include profile changes in plan cache invalidation. Test changed code at the same name/line, stale dependencies, ambiguous identities, malformed data, missing profiles and disabled reuse. No incompatible evidence may influence selection; retain deterministic static compilation without a usable profile and explicit errors for malformed user-specified profiles.
 
 ## Phase 4 — guard hoisting and nested-loop scalarization (complete)

@@ -1,0 +1,17 @@
+# Two separate binary64 roundings. AI-authored by OpenAI GPT-6.2 Astra.
+(defn affine-step [x y z n]
+  (var i 0)
+  (var value x)
+  (while (< i n)
+    (set value (+ (* value y) z))
+    (++ i))
+  value)
+(def args (dyn :args))
+(when (= (args 1) "bytecode")
+  (pp (get (disasm affine-step) :bytecode))
+  (os/exit 0))
+(def result (affine-step (scan-number (args 1)) (scan-number (args 2))
+                         (scan-number (args 3)) (scan-number (args 4))))
+(each byte (buffer/push-float64 @"" :be result)
+  (prin (string/format "%02x" byte)))
+(print)

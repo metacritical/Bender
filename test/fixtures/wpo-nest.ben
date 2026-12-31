@@ -110,7 +110,7 @@
 (defn bump [_] (put callback-array 0 (+ (get callback-array 0) 1)) 0)
 (emit :callback [(call-nest callback-array bump 2 3) (get callback-array 0)])
 
-# A competing task mutates the receiver when the strip actually parks. A
+# Another task mutates the receiver when the strip actually parks. A
 # resumed executor must observe the new element after discarding its cache.
 (ev/timeslice true)
 (def shared @[1 1])

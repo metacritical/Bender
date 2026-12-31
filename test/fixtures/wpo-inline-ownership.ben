@@ -1,4 +1,4 @@
-# AI-authored linked cases: a competing unboxed site and a helper-backed strip.
+# AI-authored linked cases: another unboxed site and a helper-backed strip.
 (defn ownership-number [x]
   (+ (* x x) 2))
 

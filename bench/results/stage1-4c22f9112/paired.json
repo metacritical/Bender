@@ -1,0 +1,741 @@
+{
+  "revision": "4c22f9112b4c9d0e415284564f711fbd49560853",
+  "tools": {
+    "wpo": "1.0.0-4c22f9112",
+    "c": "Apple clang version 21.0.0 (clang-2100.5.3.3)"
+  },
+  "driver": "287bed3294db8712c35e63beedaaf317862845a5ac5ad39a4b3a845ad21105ec",
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "cpus": 12,
+  "units": "ns",
+  "stdin": "e625b0d3c6a3a83de6a9ba2b38c31010494539375c09096359e4286f56beaee0",
+  "cases": {
+    "fasta": {
+      "sources": {
+        "bench/benchmarksgame/fasta.ben": "fbdae179d88bd90e32922eb7eceff4838ec825c8615f4e238ba6eb3efae11f30",
+        "bench/benchmarksgame/ports/c/fasta.c": "3a7d5a01910de29b3d73ae8dcabdb6583ff5266669c8bd344ac6eeee1d2baf1c",
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
+      },
+      "binaries": {
+        "wpo": "568995e9923fe8754bcfd9b8919db027e95aa74c521fdbfdd0fd23732777e2e1",
+        "c": "fd3c0b16295832eb223289361db25b913052afff59c33075d3f896c7073a39f2"
+      },
+      "generated": "cc1eca793646a3327bf72ba40151440e936292863def869361dcb74f72c7896d",
+      "blocks": [
+        {
+          "load_before": 4.55908203125,
+          "ns": {
+            "wpo": 800296041,
+            "c": 87732167
+          },
+          "load_after": 4.55908203125
+        },
+        {
+          "load_before": 4.55908203125,
+          "ns": {
+            "wpo": 792005666,
+            "c": 83689750
+          },
+          "load_after": 4.55908203125
+        },
+        {
+          "load_before": 4.55908203125,
+          "ns": {
+            "wpo": 801549791,
+            "c": 83649833
+          },
+          "load_after": 4.55908203125
+        },
+        {
+          "load_before": 4.55908203125,
+          "ns": {
+            "c": 84773250,
+            "wpo": 801643541
+          },
+          "load_after": 4.51416015625
+        },
+        {
+          "load_before": 4.51416015625,
+          "ns": {
+            "c": 82843750,
+            "wpo": 802383208
+          },
+          "load_after": 4.51416015625
+        },
+        {
+          "load_before": 4.51416015625,
+          "ns": {
+            "wpo": 794412625,
+            "c": 82570916
+          },
+          "load_after": 4.51416015625
+        },
+        {
+          "load_before": 4.51416015625,
+          "ns": {
+            "c": 100484958,
+            "wpo": 799877042
+          },
+          "load_after": 4.51416015625
+        }
+      ],
+      "input": 700000,
+      "stdout": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+      "median_ms": {
+        "wpo": 800.7134165,
+        "c": 83.6697915
+      }
+    },
+    "binary-trees": {
+      "sources": {
+        "bench/benchmarksgame/binary-trees.ben": "96434d1a4bea57a3d37d71416f8fac355f584400bb2f2fdbeb48e7491f9692e5",
+        "bench/benchmarksgame/ports/c/binary-trees.c": "a1fe136976cc47226e13400ca8834cf03e93c768631334737edc3c9c573ce2b6",
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
+      },
+      "binaries": {
+        "wpo": "a28846e0ad07cb892ecb19c3029843ccd804551b51ebaca54710ce8566d9944c",
+        "c": "d73984e6cdafe6e54a6ee92ba1eee8d3f3eb182417d82c53c1cea1351015970c"
+      },
+      "generated": "57d38ca9c90eae9f00004e3a67b9f2a3e3063653029ec4b79ae1662314b30c22",
+      "blocks": [
+        {
+          "load_before": 4.51416015625,
+          "ns": {
+            "wpo": 178062250,
+            "c": 244687250
+          },
+          "load_after": 4.51416015625
+        },
+        {
+          "load_before": 4.51416015625,
+          "ns": {
+            "wpo": 166877250,
+            "c": 239043208
+          },
+          "load_after": 4.47265625
+        },
+        {
+          "load_before": 4.47265625,
+          "ns": {
+            "wpo": 168627417,
+            "c": 239028333
+          },
+          "load_after": 4.47265625
+        },
+        {
+          "load_before": 4.47265625,
+          "ns": {
+            "c": 239384042,
+            "wpo": 168981291
+          },
+          "load_after": 4.47265625
+        },
+        {
+          "load_before": 4.47265625,
+          "ns": {
+            "c": 247064125,
+            "wpo": 173090750
+          },
+          "load_after": 4.47265625
+        },
+        {
+          "load_before": 4.47265625,
+          "ns": {
+            "wpo": 166874208,
+            "c": 236193834
+          },
+          "load_after": 4.47265625
+        },
+        {
+          "load_before": 4.47265625,
+          "ns": {
+            "c": 237733583,
+            "wpo": 169930375
+          },
+          "load_after": 4.47265625
+        }
+      ],
+      "input": 16,
+      "stdout": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+      "median_ms": {
+        "wpo": 168.804354,
+        "c": 239.0357705
+      }
+    },
+    "mandelbrot": {
+      "sources": {
+        "bench/benchmarksgame/mandelbrot.ben": "36fa0ae7b0ed9e7078ca6e7ae56a992f2a085e53da67528a531742da00c72dc6",
+        "bench/benchmarksgame/ports/c/mandelbrot.c": "c40d2fa5f6f855bfc33a47ce0b3eadf1c3e6b895167f6fc9aa7b2bd96c29752e",
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
+      },
+      "binaries": {
+        "wpo": "de47ab21f36e748ff39e87ccedfa15c23f2d15353c267ced642d7a3862620e1d",
+        "c": "0ad9a04b609ebb35a24e63c70ec899da22e0eccebd116d38e21cd348994934c2"
+      },
+      "generated": "1a86b2e76fff5a86f5a0f9c09137573c35c797ef71e7e3048bf8c58eeb5e05fa",
+      "blocks": [
+        {
+          "load_before": 4.47265625,
+          "ns": {
+            "wpo": 193856500,
+            "c": 176091000
+          },
+          "load_after": 4.47265625
+        },
+        {
+          "load_before": 4.47265625,
+          "ns": {
+            "wpo": 184308042,
+            "c": 168275541
+          },
+          "load_after": 4.5947265625
+        },
+        {
+          "load_before": 4.5947265625,
+          "ns": {
+            "wpo": 183918708,
+            "c": 168053958
+          },
+          "load_after": 4.5947265625
+        },
+        {
+          "load_before": 4.5947265625,
+          "ns": {
+            "c": 168894500,
+            "wpo": 183924083
+          },
+          "load_after": 4.5947265625
+        },
+        {
+          "load_before": 4.5947265625,
+          "ns": {
+            "c": 168794666,
+            "wpo": 183761208
+          },
+          "load_after": 4.5947265625
+        },
+        {
+          "load_before": 4.5947265625,
+          "ns": {
+            "wpo": 183565792,
+            "c": 167171375
+          },
+          "load_after": 4.5947265625
+        },
+        {
+          "load_before": 4.5947265625,
+          "ns": {
+            "c": 168414042,
+            "wpo": 185312833
+          },
+          "load_after": 4.5947265625
+        }
+      ],
+      "input": 1600,
+      "stdout": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+      "median_ms": {
+        "wpo": 183.9213955,
+        "c": 168.3447915
+      }
+    },
+    "revcomp": {
+      "sources": {
+        "bench/benchmarksgame/revcomp.ben": "c6b3f68e2a5609ab6a83930b376e0fd8d5edf3777d027f7ea89ead2d7d450d72",
+        "bench/benchmarksgame/ports/c/revcomp.c": "6a7fc10b0a99b0dc9f0b173d0936115f7a65b9422d68cbd0b05edc7a6250c165",
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
+      },
+      "binaries": {
+        "wpo": "fa2002b3e53028c19f3a2e3e33288e9e1cbc0d299eab7d65b36967d5a13a5870",
+        "c": "8f1bb94c2082d946b5d487165f3676394a7c33dc365d398888351f56661906fb"
+      },
+      "generated": "4061c47bef9290fc9457c72c8308f3a9d3c56c4bc4a60a6f86ff111969f08558",
+      "blocks": [
+        {
+          "load_before": 4.5947265625,
+          "ns": {
+            "wpo": 147207125,
+            "c": 142531125
+          },
+          "load_after": 4.5947265625
+        },
+        {
+          "load_before": 4.5947265625,
+          "ns": {
+            "wpo": 137327875,
+            "c": 140796917
+          },
+          "load_after": 4.5947265625
+        },
+        {
+          "load_before": 4.5947265625,
+          "ns": {
+            "wpo": 137076333,
+            "c": 142130584
+          },
+          "load_after": 4.5947265625
+        },
+        {
+          "load_before": 4.5947265625,
+          "ns": {
+            "c": 141024750,
+            "wpo": 137289458
+          },
+          "load_after": 4.5947265625
+        },
+        {
+          "load_before": 4.5947265625,
+          "ns": {
+            "c": 141722833,
+            "wpo": 139352833
+          },
+          "load_after": 4.5947265625
+        },
+        {
+          "load_before": 4.5947265625,
+          "ns": {
+            "wpo": 138158958,
+            "c": 141084542
+          },
+          "load_after": 4.5947265625
+        },
+        {
+          "load_before": 4.5947265625,
+          "ns": {
+            "c": 141180375,
+            "wpo": 137591667
+          },
+          "load_after": 4.70703125
+        }
+      ],
+      "input": "FASTA 400000",
+      "stdout": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+      "median_ms": {
+        "wpo": 137.459771,
+        "c": 141.1324585
+      }
+    },
+    "k-nucleotide": {
+      "sources": {
+        "bench/benchmarksgame/k-nucleotide.ben": "bdecc3363fa50bd0cb7f39139e2d6bed69cd46631d6ff4cc99cc1dccc880b86b",
+        "bench/benchmarksgame/ports/c/k-nucleotide.c": "a740ba79e20a4ae1d8d26132a682481d48b1fedb769b15613fe697abcd29b424",
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
+      },
+      "binaries": {
+        "wpo": "c9aa3ece9b1321de3c96767d31b751bfc304e5013a8ce81839dc78d2a2dd4bb9",
+        "c": "93751a5d1c3a10cdd28ad57d000452a3a30524250af88e19d72c56a771b165b0"
+      },
+      "generated": "c102f55915d2f81f666a95dc11e13e5003fcdfeb05a68b06aadd5fea8f98f2be",
+      "blocks": [
+        {
+          "load_before": 4.70703125,
+          "ns": {
+            "wpo": 1289076083,
+            "c": 210267916
+          },
+          "load_after": 4.70703125
+        },
+        {
+          "load_before": 4.70703125,
+          "ns": {
+            "wpo": 1269268042,
+            "c": 208881458
+          },
+          "load_after": 4.70703125
+        },
+        {
+          "load_before": 4.70703125,
+          "ns": {
+            "wpo": 1300730625,
+            "c": 212037458
+          },
+          "load_after": 4.5703125
+        },
+        {
+          "load_before": 4.5703125,
+          "ns": {
+            "c": 212365500,
+            "wpo": 1291399417
+          },
+          "load_after": 4.5703125
+        },
+        {
+          "load_before": 4.5703125,
+          "ns": {
+            "c": 211724708,
+            "wpo": 1287483459
+          },
+          "load_after": 4.3642578125
+        },
+        {
+          "load_before": 4.3642578125,
+          "ns": {
+            "wpo": 1288117667,
+            "c": 213691792
+          },
+          "load_after": 4.3642578125
+        },
+        {
+          "load_before": 4.3642578125,
+          "ns": {
+            "c": 223863042,
+            "wpo": 1249595583
+          },
+          "load_after": 4.3642578125
+        }
+      ],
+      "input": "FASTA 400000",
+      "stdout": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+      "median_ms": {
+        "wpo": 1287.800563,
+        "c": 212.201479
+      }
+    },
+    "regex-redux": {
+      "sources": {
+        "bench/benchmarksgame/regex-redux.ben": "1ea41c36524dfc51e829c71eee2cc5f34cdf093e8ff2cb2a63246b1bdf45181e",
+        "bench/benchmarksgame/ports/c/regex-redux.c": "d7f185b5c243065b276571954bcb90794fc15c70620da4def28275d44bb8a92a",
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
+      },
+      "binaries": {
+        "wpo": "a38b2247f78ec6e0d384f5f69ecb3bb965d87117575ecf692227eb9963e8594c",
+        "c": "acd775de387d970f62405fc7423e9d903290c5a6ee252d3caeca68ed90268fa5"
+      },
+      "generated": "1b4388dfada793f9bd3011869beb08d27dd118bc04d3c4c535d51bb6113169de",
+      "blocks": [
+        {
+          "load_before": 4.3642578125,
+          "ns": {
+            "wpo": 1094056500,
+            "c": 1379423333
+          },
+          "load_after": 4.6552734375
+        },
+        {
+          "load_before": 4.6552734375,
+          "ns": {
+            "wpo": 1087318750,
+            "c": 1364068375
+          },
+          "load_after": 5.0830078125
+        },
+        {
+          "load_before": 5.0830078125,
+          "ns": {
+            "wpo": 1094143042,
+            "c": 1367795791
+          },
+          "load_after": 5.0830078125
+        },
+        {
+          "load_before": 5.0830078125,
+          "ns": {
+            "c": 1361157334,
+            "wpo": 1087919250
+          },
+          "load_after": 4.8359375
+        },
+        {
+          "load_before": 4.8359375,
+          "ns": {
+            "c": 1363200625,
+            "wpo": 1104957125
+          },
+          "load_after": 4.6083984375
+        },
+        {
+          "load_before": 4.6083984375,
+          "ns": {
+            "wpo": 1088449125,
+            "c": 1368017084
+          },
+          "load_after": 4.6083984375
+        },
+        {
+          "load_before": 4.6083984375,
+          "ns": {
+            "c": 1367004833,
+            "wpo": 1089980333
+          },
+          "load_after": 4.3994140625
+        }
+      ],
+      "input": "FASTA 400000",
+      "stdout": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+      "median_ms": {
+        "wpo": 1089.214729,
+        "c": 1365.536604
+      }
+    },
+    "nbody": {
+      "sources": {
+        "bench/benchmarksgame/nbody.ben": "0422131ee696b259795dbcaf69bb0a9573e7e8e5cf55595e29669a11df0d2e69",
+        "bench/benchmarksgame/ports/c/nbody.c": "6079f54baf34de2e284cadd1296688bd06682cd67b2ed77248142ea30843d4d2",
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
+      },
+      "binaries": {
+        "wpo": "c467a5797f765cfe4d94c0928a8e9d694d68e52b30dff0c4762041ee96d8e3c3",
+        "c": "324c114fee8fa482e91f9fa8f7879444f565db471dbe9d93c6a2418c4705d394"
+      },
+      "generated": "33a0b269b0c006047ed21a1d281ccd21b544d6fe717ae83a2b1a751c9b6490fc",
+      "blocks": [
+        {
+          "load_before": 4.3994140625,
+          "ns": {
+            "wpo": 258632084,
+            "c": 240115125
+          },
+          "load_after": 4.3994140625
+        },
+        {
+          "load_before": 4.3994140625,
+          "ns": {
+            "wpo": 251411792,
+            "c": 242264416
+          },
+          "load_after": 4.287109375
+        },
+        {
+          "load_before": 4.287109375,
+          "ns": {
+            "wpo": 252194333,
+            "c": 241719834
+          },
+          "load_after": 4.287109375
+        },
+        {
+          "load_before": 4.287109375,
+          "ns": {
+            "c": 242136542,
+            "wpo": 249585500
+          },
+          "load_after": 4.287109375
+        },
+        {
+          "load_before": 4.287109375,
+          "ns": {
+            "c": 240606375,
+            "wpo": 250218083
+          },
+          "load_after": 4.287109375
+        },
+        {
+          "load_before": 4.287109375,
+          "ns": {
+            "wpo": 251624500,
+            "c": 242391583
+          },
+          "load_after": 4.287109375
+        },
+        {
+          "load_before": 4.287109375,
+          "ns": {
+            "c": 278233833,
+            "wpo": 256385459
+          },
+          "load_after": 4.583984375
+        }
+      ],
+      "input": 5000000,
+      "stdout": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+      "median_ms": {
+        "wpo": 251.518146,
+        "c": 242.200479
+      }
+    },
+    "spectralnorm": {
+      "sources": {
+        "bench/benchmarksgame/spectralnorm.ben": "67afa84b45bf3d9fe7a67d860331a945b6f5a968a1abc7e61d9fd5c4c42022ca",
+        "bench/benchmarksgame/ports/c/spectralnorm.c": "742a94ad5119117bcb7922c419b683c63e02833ff7e17be771fdd4bd40aa0276",
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
+      },
+      "binaries": {
+        "wpo": "769d3a21880a1650049a82a2f6cb0923f6ba75094b2363c5950ca965befe9ad4",
+        "c": "f52a4a149952aa64c2d56d2454250d6de00ce7f39ddd46adbb68a6fce7ce5b3f"
+      },
+      "generated": "b483dee352cf0533be88e8d9430318a11e235d914fb852fb3d909f9d6d43ca10",
+      "blocks": [
+        {
+          "load_before": 4.583984375,
+          "ns": {
+            "wpo": 1191234042,
+            "c": 1135641333
+          },
+          "load_after": 4.583984375
+        },
+        {
+          "load_before": 4.583984375,
+          "ns": {
+            "wpo": 1221855208,
+            "c": 1138424083
+          },
+          "load_after": 4.537109375
+        },
+        {
+          "load_before": 4.537109375,
+          "ns": {
+            "wpo": 1193093084,
+            "c": 1136644917
+          },
+          "load_after": 4.49365234375
+        },
+        {
+          "load_before": 4.49365234375,
+          "ns": {
+            "c": 1137032750,
+            "wpo": 1199609291
+          },
+          "load_after": 4.49365234375
+        },
+        {
+          "load_before": 4.49365234375,
+          "ns": {
+            "c": 1132962292,
+            "wpo": 1190868833
+          },
+          "load_after": 4.4541015625
+        },
+        {
+          "load_before": 4.4541015625,
+          "ns": {
+            "wpo": 1183133375,
+            "c": 1136755625
+          },
+          "load_after": 4.49755859375
+        },
+        {
+          "load_before": 4.49755859375,
+          "ns": {
+            "c": 1136188792,
+            "wpo": 1187708458
+          },
+          "load_after": 4.29736328125
+        }
+      ],
+      "input": 5500,
+      "stdout": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+      "median_ms": {
+        "wpo": 1191.9809585,
+        "c": 1136.700271
+      }
+    },
+    "fannkuch": {
+      "sources": {
+        "bench/benchmarksgame/fannkuch.ben": "eb1ba508dec95f6fdba7f3db3d7460472f11a8bb22396fe5fa612189129c06ab",
+        "bench/benchmarksgame/ports/c/fannkuch.c": "005f715deb1ffef9d85eedaed2dc4de45e08c27e84320ad5c97df6fdacd7dd3e",
+        "bench/benchmarksgame/ports/c/input.h": "d9dc57c3911b1db2dd04a113ecb3790e0f42baa81766a7ccb72c024e1db716c6"
+      },
+      "binaries": {
+        "wpo": "497f23b47ea563400619309e03b5a2b497b8ca88d15be19ba10dbde5baa72f06",
+        "c": "c71dac6e419060c1aed4f38fd031ec7752a02a88f4e6db61c66b049875ac4f23"
+      },
+      "generated": "a9a1eb7657c92877c93c89de1819aa60f903f3f973783d9e0ec5ddf30a837dc5",
+      "blocks": [
+        {
+          "load_before": 4.29736328125,
+          "ns": {
+            "wpo": 382862084,
+            "c": 169704375
+          },
+          "load_after": 4.29736328125
+        },
+        {
+          "load_before": 4.29736328125,
+          "ns": {
+            "wpo": 378961959,
+            "c": 169939292
+          },
+          "load_after": 4.29736328125
+        },
+        {
+          "load_before": 4.29736328125,
+          "ns": {
+            "wpo": 380588667,
+            "c": 171634459
+          },
+          "load_after": 4.29736328125
+        },
+        {
+          "load_before": 4.29736328125,
+          "ns": {
+            "c": 171854875,
+            "wpo": 379124667
+          },
+          "load_after": 4.29736328125
+        },
+        {
+          "load_before": 4.29736328125,
+          "ns": {
+            "c": 170331875,
+            "wpo": 377133333
+          },
+          "load_after": 4.29736328125
+        },
+        {
+          "load_before": 4.29736328125,
+          "ns": {
+            "wpo": 378765334,
+            "c": 170065167
+          },
+          "load_after": 4.2734375
+        },
+        {
+          "load_before": 4.2734375,
+          "ns": {
+            "c": 169193875,
+            "wpo": 377666416
+          },
+          "load_after": 4.2734375
+        }
+      ],
+      "input": 10,
+      "stdout": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+      "median_ms": {
+        "wpo": 378.8636465,
+        "c": 170.198521
+      }
+    }
+  },
+  "full_parity": true,
+  "status": "complete",
+  "wpo_over": {
+    "c": 1.6369277674568339
+  },
+  "permutation_control": {
+    "binary": "673bf193c13a15eaa0f3b8d0cb1985517fbc8f6a83b4924f19816facdbeb3479",
+    "generated": "0d82ea93374c21bdcce10c5e9e530f733c8bc1baa968595b2788cc878053f56a",
+    "ns": [
+      {
+        "wpo": 379671959,
+        "pattern": 159353666
+      },
+      {
+        "wpo": 379245042,
+        "pattern": 160360416
+      },
+      {
+        "pattern": 159274708,
+        "wpo": 379047959
+      },
+      {
+        "wpo": 379003417,
+        "pattern": 159464792
+      },
+      {
+        "pattern": 159514708,
+        "wpo": 378058500
+      },
+      {
+        "wpo": 378067792,
+        "pattern": 159878916
+      },
+      {
+        "pattern": 159852292,
+        "wpo": 379411000
+      }
+    ],
+    "median_ms": {
+      "wpo": 379.025688,
+      "pattern": 159.6835
+    }
+  }
+}

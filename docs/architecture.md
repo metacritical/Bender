@@ -326,6 +326,8 @@ changing the addend changes the generated arithmetic.
 | --- | --- |
 | Numeric helper | Translate the selected arithmetic and branches. The AArch64 loop-strip path also checks the target, arguments and floating-point environment. |
 | Bounded array update | Prove structured loops with literal limits up to 64. Check numeric prefixes, distinct writable inputs and the poll budget before staging values. Publish completed writes on exit. |
+| Complete integer fill | With production WPO, prove the initial fill covers the destination. Translate the helper's actual operations and publish the staged cells after the last guard. |
+| Table update | With production WPO, follow the existing-key branch, check the live table, string key and numeric operands, and preserve write barriers. A miss runs the original call. |
 | Recursive array tree | Match construction or a two-child fold. A present false or nil first child is a leaf. An empty array must reach the VM's indexing error. |
 | Counted array copy | Separate `BENDER_WPO_ARRAY_TRANSFER=1` experiment. Check the induction, numeric values, storage overlap and capacity before copying up to 128 elements. |
 | Integer permutation | Separate `BENDER_WPO_I32_PERMUTATION=1` experiment with `CALL_ABI`. The compiler recognizes two specific instruction sequences and selects a prewritten C loop. |

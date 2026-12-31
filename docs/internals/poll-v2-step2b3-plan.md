@@ -64,7 +64,7 @@ Reserve target serial and transition storage using 02 before effects. Suspend be
 
 **Patch:** reuse conservative callee-policy checklist P:246-251 and no-double-charge intent P:252-253; discard P:254-261, especially restoring old invocation manually. Existing frame ledger `native_activation_v2.c:130-142` needs a checked suspended-transaction completion, not bypass. Closes G6.
 
-**Tests/gate/acceptance:** absent/false/expired/wrong-PC CALL evidence; invalid callee/arity/capability; every reservation failure; native/interpreted target; collection/reentry/unwind during preparation; origin correlation distinct from target; competing exits fatal. Compare frame/args/PC and poll charge with interpreted reference. No direct SUSPENDED→READY reset and no restored old authority.
+**Tests/gate/acceptance:** absent/false/expired/wrong-PC CALL evidence; invalid callee/arity/capability; every reservation failure; native/interpreted target; collection/reentry/unwind during preparation; origin correlation distinct from target; conflicting exits fatal. Compare frame/args/PC and poll charge with interpreted reference. No direct SUSPENDED→READY reset and no restored old authority.
 
 ## 06 — Family reservation and registration generation isolation
 
@@ -84,7 +84,7 @@ Anchors: `os.c:1587-1634`, registry mutex `native_registry_v2.c:11-22`, activati
 
 **Patch:** discard atomic-only P:57-84,284-287 and standalone early check P:448-455. Closes G5. This is the user-authorized **interim restriction**, not implementation of ABI:243-247's eventual suspended-caller fork support.
 
-**Tests/gate/acceptance:** deterministic barrier test pauses a competing independent-VM entry between preparation and syscall; prove it either precedes refusal or waits until fork completes. Exercise every live phase/parked ancestor, clean fork, syscall failure/EINTR, child/parent unlock, exact-once unwind removal. No leaked lock on refusal/panic. Single-thread tests alone cannot establish race closure. Existing event fork behavior unchanged when no v2 activation exists.
+**Tests/gate/acceptance:** deterministic barrier test pauses a concurrent independent-VM entry between preparation and syscall; prove it either precedes refusal or waits until fork completes. Exercise every live phase/parked ancestor, clean fork, syscall failure/EINTR, child/parent unlock, exact-once unwind removal. No leaked lock on refusal/panic. Single-thread tests alone cannot establish race closure. Existing event fork behavior unchanged when no v2 activation exists.
 
 ## 08 — Real VM invocation through one cohesive hook
 

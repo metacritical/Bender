@@ -1,6 +1,6 @@
 # Preregistered known-call cohort measurement
 
-AI-authored under user direction before timing, independent review clearance or host transfer. Cohort `/tmp/aot-known-call-o3n4rca1`, manifest `../aot-known-call-cohort/manifest.json`, is frozen but `cleared_for_timing:false`; do not start any process, timing, build or profiling until parent explicitly clears and all competing work stops. Preserve manifest unchanged and create separate dated clearance record after authorization.
+AI-authored under user direction before timing, independent review clearance or host transfer. Cohort `/tmp/aot-known-call-o3n4rca1`, manifest `../aot-known-call-cohort/manifest.json`, is frozen but `cleared_for_timing:false`; do not start any process, timing, build or profiling until parent explicitly clears and all other work stops. Preserve manifest unchanged and create separate dated clearance record after authorization.
 
 Before measuring, check all frozen binary and input hashes, same image/runtime/build flags, full output parity against frozen/interpreter oracle and exit status; independently verify measured-size activation in separate untimed probes: `BENDER_NATIVE_STAT_KNOWN_CALLS` (18) exactly 131072 candidate and zero control, at residual-direct 4096×32. If activation/hash/output differs, stop; no adaptive cohort substitutions. Record exact commands, code paths and settings including private-off, leaf threshold zero and no PGO. There is no matched SBCL translation/reference: no cross-language gap or fraction will be reported.
 

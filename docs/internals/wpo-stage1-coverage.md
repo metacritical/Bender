@@ -396,7 +396,7 @@ existing executor before promoting a change.
 
 The local `Benchmark-results/bender-stage1-execution-d3f149b8a.zip`
 contains both censuses, generated C, linked control results, suite logs,
-the earlier site profiles below and the historical Spinel CSV. All 333
+and the earlier site profiles below. All 333
 files matched their originals after extraction; archive SHA-256:
 `beb1eacff3ae04089040ae061b17238803a24ff61923751141eedfaaeab0d464`.
 
@@ -498,16 +498,7 @@ force a late refusal and compare the VM's state, including GC roots,
 polls, FP status and writes. An unresolved call must retain a safe
 boxed path.
 
-### What the Spinel comparison establishes
-
-The historical same-host nine-workload comparison at `cfd899cfe` gave
-geometric mean elapsed ratios of **1.080× C for Spinel** and **2.227× C
-for Bender WPO**. The median workload ratios were 1.229× and 3.017×.
-Both beat C on reverse complement and regex-redux. Spinel won all six
-pairs against Bender on eight workloads; spectral norm was effectively
-tied. Load warnings affected 49 of 54 blocks. These are historical
-measurements with different source implementations. They cannot isolate
-the contribution of one compiler pass.
+### Comparing native loops
 
 The [matched SBCL study](bender-sbcl-comparative-study.md#actual-for-loop-continuing-path)
 illustrates the difference between native execution and efficient
@@ -516,16 +507,6 @@ code. On the measured ARM64 reduction, Bender's ordinary executor ran
 poll body. Of these, 35 checked numeric operands and 11 moved VM slots.
 SBCL ran six instructions. This was one older kernel; it provides
 a method for comparing current loops, not a current application ratio.
-
-The AI review of Spinel `c8adb1c` used its source. Its documented
-pipeline runs inference over a program's syntax tree and passes those
-facts to a C generator. In `src/repr.h`, the representation query
-distinguishes an inferred type from its storage, including container
-elements, nullable values and captured cells. In `src/call_plan.h`,
-the call planner uses settled types to choose direct dispatch, several
-alternatives or refusal. Bender can apply that separation of concerns
-to SSA. The source comparison does not establish that Spinel implements
-all 25 Bender requirements, including recovery into Bender bytecode.
 
 ## Execution evidence
 

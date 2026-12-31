@@ -238,7 +238,7 @@ specialized driver and performing a frame restart are different events.
 The [quiet-pi scratch prototype](../pi-sum/quiet-renewal.md) instead avoids
 physical fiber-to-host-to-fiber switches while replaying the original quantum.
 It requires a privately designated AOT root, an authenticated terminal native
-poll and no competing ready work. This interpreted script has no private
+poll and no other ready work. This interpreted script has no private
 entry or tagged native poll. Neither a channel wakeup nor a fiber completion
 qualifies. No timing is attributed to that scratch optimization, and no
 substitute workload is used.
