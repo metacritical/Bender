@@ -63,6 +63,16 @@ class Peers(unittest.TestCase):
             self.assertGreater(max(c["bender_steps"] for c in r["cases"]), 12)
         self.assertTrue(any(r["status"] == "refused" for r in rows))
 
+    def test_compiler_reserved_nil_slot(self):
+        good, wrong_word, wrong_frame = self.run_rows([
+            row("inert", [["retn"]], words=[4]),
+            row("changed", [["retn"]], words=[5]),
+            row("extra-slot", [["retn"]], slots=2, words=[4])])
+        self.assertEqual("matched", good["status"])
+        self.assertEqual({"type": "nil"}, good["cases"][0]["bender"])
+        self.assertIn("raw words differ", wrong_word["reason"]["bender"])
+        self.assertIn("captured slot count", wrong_frame["reason"]["bender"])
+
     def test_keyword_destructuring(self):
         # The key register can be overwritten by a read or an integer.
         # AI-authored by OpenAI GPT-6.3 Astra.

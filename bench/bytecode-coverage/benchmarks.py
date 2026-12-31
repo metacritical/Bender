@@ -159,7 +159,10 @@ def capture(source, output, binary, argv, identity, timeout, resume, retry):
     sys.dont_write_bytecode = True
     prefix, driver = driver_prefix(source)
     identity["prelude"] = hashlib.sha256(prefix.encode()).hexdigest() if driver else None
-    folder = output / "files" / source
+    # Generated matrix units live directly in their private output directory.
+    # Keep their captures in the same tree. AI-authored by OpenAI GPT-6.3 Astra.
+    relative = Path(source).relative_to(output) if Path(source).is_absolute() else source
+    folder = output / "files" / relative
     folder.mkdir(parents=True, exist_ok=True)
     pointer = folder / "status.json"
     if resume and pointer.is_file():
