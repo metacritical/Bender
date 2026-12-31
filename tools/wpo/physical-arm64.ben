@@ -73,17 +73,20 @@ _Static_assert(sizeof(BenderAtomicInt) == 4 && sizeof(int) == 4 &&
                offsetof(Arm64PollState, frame) == 32, "poll view layout");
 ``)
 
-(defn- raw-body-c [export body args assembly state-pointer &opt external]
+(defn- raw-body-c [export body args assembly state-pointer &opt named]
   (def text @"")
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
-  (unless external
-    (out "__asm__(")
-    (each instruction (string/split "\n" assembly)
-      (unless (empty? instruction) (out "    " (string/format "%q" (string instruction "\n")))))
-    (out ");"))
+  (out "__asm__(")
+  (each instruction (string/split "\n" assembly)
+    # Name the generated entry for linked inspection; no exported symbol,
+    # separate assembler input or duplicate body. AI-authored by OpenAI GPT-6.2 Astra.
+    (when (and named (= instruction (string body ":")))
+      (out "    " (string/format "%q" (string (if (= :macos (os/which)) "_" "") export "_body:\n"))))
+    (unless (empty? instruction) (out "    " (string/format "%q" (string instruction "\n")))))
+  (out ");")
   (out "extern double " export "_body(" state-pointer
        #@(map |(if (= :number $) ", double" ", uint64_t") args)
-       (if external ");" (string ") __asm__(\"" body "\");")))
+       (if named ");" (string ") __asm__(\"" body "\");")))
   (string text))
 
 (defn- guarded-unit [export body args assembly polling visible]
@@ -201,12 +204,12 @@ _Static_assert(sizeof(BenderAtomicInt) == 4 && sizeof(int) == 4 &&
 (defn frame-poll-view
   `Emit a checked, call-free poll-view leaf for one AOT executor. Its caller
    owns frame guards, argument checks, FP rollback and poll commit.`
-   [plan polls id &opt maps external]
+  [plan polls id &opt maps named]
   (need (and (true? (plan :ok)) polls (contract/natural? id)) :machine-arm64-frame-input)
   (def name (string "nx_arm64_" id))
   (def body (checked-body plan name polls true maps))
   (assoc body :name name
-         :raw-c (raw-body-c name (body :raw-label) (body :args) (body :assembly) "Arm64PollState *" external)))
+         :raw-c (raw-body-c name (body :raw-label) (body :args) (body :assembly) "Arm64PollState *" named)))
 
 (defn emit-deferred
   `Additional opt-in for scalar loops with independently verified original

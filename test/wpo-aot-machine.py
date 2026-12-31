@@ -144,7 +144,7 @@ def check(base):
         linked_probe("wpo-machine-captures.c", "probe-captures-arm64", "-DTEST_ARM64=1",
                      f"-DCODE=nx_{ident}_code", f"-DBODY=nx_machine_{ident}")
         # Use the public flag and the same output path in both directions.
-        # The arithmetic leaf has its own assembler input; the executor keeps
+        # The generated leaf stays inside the executor unit; the executor keeps
         # the original bytecode guard and recovery path. AI-authored by OpenAI GPT-6.2 Astra.
         assembly = generated / "native-arm64.S"
         for backend in ("direct", "c", "direct"):
@@ -153,16 +153,21 @@ def check(base):
             expected = run(COMPILER, "--no-jit", source, "36", BENDER_NO_PROFILE="1").stdout
             assert run(exe, "36").stdout == expected
             assert run(exe, "36", BENDER_TIMESLICE="1", BENDER_NATIVE_FORCE_DEOPT="1").stdout == expected
-            assert b"Lnx_arm64_" not in code
+            assert not assembly.exists()
             if backend == "direct":
                 assert re.search(r"direct AOT: [1-9]\d* ARM64 assembly bodies", log), log
-                asm = assembly.read_text()
-                assert f"Lnx_arm64_{ident}_raw:" in asm and "\tfmul " in asm
+                leaf = code.split(f"Lnx_arm64_{ident}_raw:\\n".encode(), 1)[1].split(b".cfi_endproc", 1)[0]
+                assert b"fmul " in leaf
                 assert f"extern double nx_arm64_{ident}_body(".encode() in code
                 assert f"nx_arm64_{ident}_body" in run("nm", exe).stdout.decode()
             else:
                 assert not assembly.exists() and "direct AOT:" not in log and b"nx_arm64_" not in code
                 assert f"nx_arm64_{ident}_body" not in run("nm", exe).stdout.decode()
+        empty = base / "constant.ben"
+        empty.write_text('(print 42)\n')
+        _, code, log = build("--backend", "direct", "--no-pgo", source=empty)
+        assert "direct AOT: 0 ARM64 assembly bodies" in log and b"Lnx_arm64_" not in code
+        assert not assembly.exists() and run(exe).stdout == b"42\n"
         _, _, log = build("--backend", "direct", "--no-pgo")
         assert "direct AOT: 3 ARM64 assembly bodies" in log
         profile(83, own)

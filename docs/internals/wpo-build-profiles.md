@@ -150,15 +150,16 @@ macOS or Linux ABI. The flags apply to native applications, not `--dev`,
 
 The bytecode has mutable frame slots. The compiler uses its SSA analysis
 and original-PC recovery maps to select instructions and register or stack
-locations for an accepted region. Its body goes into
-`<output>-native/native-arm64.S`; the host assembler and linker turn that
-into executable code. Generated C still supplies the launcher, frame
+locations for an accepted region. The `.ben` emitter embeds its generated
+instructions in the native translation unit next to the frame adapter.
+The host assembler and linker turn those instructions into executable code.
+No standalone assembly file is required. Generated C still supplies the launcher, frame
 guards and fallback executors. Runtime guards cover live types, floating
 point, and fiber state. A type miss or interrupt uses the existing recovery
 path. A build may report **zero** assembly bodies, and an emitted body
 may be bypassed by a specialized caller. The count printed by the build
-is not an execution count. Direct builds currently use the stock compiler
-driver for linking the extra assembly unit.
+is not an execution count. A build with no admitted function emits no
+direct instruction body.
 
 The selector is AI-authored under user direction. To reproduce the linked
 VM differential, build-profile parsing, and forced fallback checks:

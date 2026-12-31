@@ -519,7 +519,7 @@
         (put recursive-ok id true))))
   (timing/finish timings stage-start "native-raw-recursion-plan" (if raw-module (length defs) 0))
   (def forwarded @{})
-  (def assembly-bodies (if (= "1" (os/getenv "BENDER_WPO_AOT_ASSEMBLY_UNIT")) @{}))
+  (def assembly-bodies (if (= "1" (os/getenv "BENDER_WPO_AOT_DIRECT")) @{}))
   (def executors
     (with-dyns [:aot-assembly-bodies assembly-bodies]
       (emit-executors cout outdir recursive-claims recursive-ok raw-module raw-plans raw-owners timings
@@ -527,9 +527,8 @@
   (if assembly-bodies
     (do
       (def arm (array-region-module "wpo/aot-machine-arm64.ben"))
-      (((arm 'write-unit) :value) outdir assembly-bodies)
-      (buffer/push-string cout ((arm 'target-check) :value)))
-    (if (os/lstat (string outdir "/native-arm64.S")) (os/rm (string outdir "/native-arm64.S"))))
+      (print "direct AOT: " (length assembly-bodies) " ARM64 assembly bodies; remaining code uses C or VM")
+      (buffer/push-string cout ((arm 'target-check) :value))))
   (set stage-start (timing/start timings))
   # AI-authored: generated native-recursion executors, on by default for
   # native libraries; BENDER_NATIVE_RECURSIVE=0 turns them off (nothing is

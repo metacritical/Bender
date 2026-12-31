@@ -7762,9 +7762,7 @@
                             (string "-DBENDER_AOT_PATH_TAG=\"" (or (get feedback :scope) (aot-path-tag src)) "\"")] [])
                        "-I" (string root "/build")
                        "-I" (string root "/src/include")
-                        cfile native-c #@parts
-                        #@(if (= "1" (os/getenv "BENDER_WPO_AOT_ASSEMBLY_UNIT")) [(string ndir "/native-arm64.S")] [])
-                        #@extrac libbender #@jit-link #@metal-link #@ane-link
+                        cfile native-c #@parts #@extrac libbender #@jit-link #@metal-link #@ane-link
                        #@(aot-words ldflags) #@sizelink "-lm" "-lpthread" "-o"])
           (def planner
             (when (and driver (empty? extrac) (empty? ldflags)
