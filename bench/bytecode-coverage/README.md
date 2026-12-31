@@ -52,6 +52,7 @@ python3 -B bench/bytecode-coverage/peers.py "$evidence/bytecode" --out "$evidenc
 | Comparison | Runner | Result to inspect |
 |---|---|---|
 | Warm and extended workloads | `standard.py --out DIR` | `results.json`: input sizes, libraries, declared tolerances, RNG differences, per-mode refusals |
+| Common-input variants for parsing, matrix statistics and multiplication | `common-inputs.py --out DIR` | `results.json`: three fixtures per workload, shared inputs, numerical results and explicit adaptations; stock RNG and timing remain separate |
 | Applications, panels and loops on macOS ARM64 | `applications.py --out DIR` | `coverage.json`, `functions.tsv`: which symbols were linked, sampled or reached under the debugger |
 | Imported and generated workload rows | `imported.py --out DIR` | `report.json`: source availability, port identity, stdout and listed code |
 | Startup and threaded program images | `thread-work.py --direct --out DIR` | `results.json`: expected and observed outputs for all worker counts |

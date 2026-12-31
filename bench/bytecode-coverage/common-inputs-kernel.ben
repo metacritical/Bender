@@ -1,0 +1,46 @@
+# Common-input smoke driver. Source sections marked @STOCK are inserted
+# verbatim from the reviewed Bender port. AI-authored by OpenAI GPT-6.2 Astra.
+(defn round-trip [n]
+# @STOCK-HEX
+  (assert (= m n) "hex round trip")
+  (printf "hex %s %.0f" s m))
+
+(defn trial-traces [a b c d]
+# @STOCK-TRACE
+)
+
+(defn statistics [blocks]
+  (def v-out @[])
+  (def w-out @[])
+  (for i 0 (/ (length blocks) 4)
+    (def [v w] (trial-traces #@(array/slice blocks (* i 4) (* (+ i 1) 4))))
+    (array/push v-out v)
+    (array/push w-out w)
+    (printf "trace %.17g %.17g" v w))
+  (def v (linalg/from-array v-out (length v-out)))
+  (def w (linalg/from-array w-out (length w-out)))
+  (def ratios
+# @STOCK-RATIOS
+  )
+  (printf "ratios %.17g %.17g" (ratios 0) (ratios 1)))
+
+(defn product [a b]
+  (def c (linalg/matmul a b))
+  (each x (linalg/to-array c) (printf "product %.17g" x)))
+
+(defn numbers [path]
+  (map scan-number (string/split "\n" (string/trim (slurp path)))))
+
+(defn matrices [path n]
+  (def xs (map |(/ $ 8) (numbers path)))
+  (def k (* n n))
+  (assert (= 0 (% (length xs) k)) "incomplete matrix")
+  (seq [i :range [0 (length xs) k]]
+    (linalg/from-array (array/slice xs i (+ i k)) n n)))
+
+(defn main [&]
+  (def n (first (numbers "dimension.txt")))
+  (each x (numbers "hex.txt") (round-trip x))
+  (statistics (matrices "blocks.txt" 5))
+  (product (first (matrices "left.txt" n)) (first (matrices "right.txt" n))))
+(os/exit (do (main) 0))

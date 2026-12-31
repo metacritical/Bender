@@ -62,6 +62,15 @@ def assemble(root):
                                       "unpaired": "no paired run"}.get(row["status"], row["status"]),
                                evidence=str(import_report), reason=row.get("reason"),
                                scope=row.get("witness", row.get("scope")))
+    shared_report = root / "common-inputs/results.json"
+    if shared_report.is_file():
+        shared = load(shared_report)
+        for name, info in shared["rows"].items():
+            passed = all(shared["modes"][arm]["samples"][key]["checks"].get(name) is True
+                         for arm in ("vm", "c", "direct", "sbcl") for key in shared["inputs"])
+            candidates["eight-row", name]["shared_input_variant"] = dict(
+                passed=bool(shared["inputs"]) and passed, scope=info["adaptation"],
+                evidence="common-inputs/results.json")
     observations = []
     for item in catalog["catalog_rows"]:
         identity = item["suite"], item["workload"]
