@@ -49,8 +49,10 @@
 (defn ctor-at [t a b depth]
   (if (> depth 0) (ctor-at t a b (- depth 1)) (t a b)))
 
+# Distinct bytecode keeps these constructor probes independent of the
+# structurally identical call probes. AI-authored by OpenAI GPT-6.3 Astra.
 (defn ctor1-at [t a depth]
-  (if (> depth 0) (ctor1-at t a (- depth 1)) (t a)))
+  (if (< 0 depth) (ctor1-at t a (- depth 1)) (t a)))
 
 (defn call-light [x k depth]
   (if (> depth 0)
@@ -73,7 +75,7 @@
     (t a b)))
 
 (defn ctor1-light [t a depth]
-  (if (> depth 0)
+  (if (< 0 depth)
     (let [r (ctor1-light t a (- depth 1))] (if (nil? r) nil r))
     (t a)))
 

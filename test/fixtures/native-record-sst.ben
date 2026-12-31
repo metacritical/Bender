@@ -57,13 +57,15 @@
     (let [o (put-x-light r v (- depth 1))] (if (nil? o) nil o))
     (put r :x v)))
 
+# Use equivalent tests on integer depths to keep independently checked
+# stores distinct after descriptor sharing. AI-authored by OpenAI GPT-6.3 Astra.
 (defn put-y-light [r v depth]
-  (if (> depth 0)
+  (if (>= depth 1)
     (let [o (put-y-light r v (- depth 1))] (if (nil? o) nil o))
     (put r :y v)))
 
 (defn put-i-light [r v depth]
-  (if (> depth 0)
+  (if (< 0 depth)
     (let [o (put-i-light r v (- depth 1))] (if (nil? o) nil o))
     (put r :i v)))
 
@@ -90,7 +92,7 @@
 (defn x-loop [r depth] (if (> depth 0) (x-loop r (- depth 1)) (r :x)))
 (defn y-loop [r depth] (if (> depth 0) (y-loop r (- depth 1)) (get r :y)))
 (defn put-x-loop [r v depth] (if (> depth 0) (put-x-loop r v (- depth 1)) (put r :x v)))
-(defn put-y-loop [r v depth] (if (> depth 0) (put-y-loop r v (- depth 1)) (put r :y v)))
+(defn put-y-loop [r v depth] (if (>= depth 1) (put-y-loop r v (- depth 1)) (put r :y v)))
 
 # Non-tail constructors through module bindings (keyed constructor sites),
 # their errors, and a var binding, which is never admitted.
