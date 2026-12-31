@@ -73,17 +73,17 @@ _Static_assert(sizeof(BenderAtomicInt) == 4 && sizeof(int) == 4 &&
                offsetof(Arm64PollState, frame) == 32, "poll view layout");
 ``)
 
-(defn- raw-body-c [export body args assembly state-pointer]
+(defn- raw-body-c [export body args assembly state-pointer &opt external]
   (def text @"")
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
-  # The raw body and its labels are local to this translation unit/object.
-  (out "__asm__(")
-  (each instruction (string/split "\n" assembly)
-    (unless (empty? instruction) (out "    " (string/format "%q" (string instruction "\n")))))
-  (out ");")
+  (unless external
+    (out "__asm__(")
+    (each instruction (string/split "\n" assembly)
+      (unless (empty? instruction) (out "    " (string/format "%q" (string instruction "\n")))))
+    (out ");"))
   (out "extern double " export "_body(" state-pointer
        #@(map |(if (= :number $) ", double" ", uint64_t") args)
-       ") __asm__(\"" body "\");")
+       (if external ");" (string ") __asm__(\"" body "\");")))
   (string text))
 
 (defn- guarded-unit [export body args assembly polling visible]
@@ -201,12 +201,12 @@ _Static_assert(sizeof(BenderAtomicInt) == 4 && sizeof(int) == 4 &&
 (defn frame-poll-view
   `Emit a checked, call-free poll-view leaf for one AOT executor. Its caller
    owns frame guards, argument checks, FP rollback and poll commit.`
-  [plan polls id &opt maps]
+   [plan polls id &opt maps external]
   (need (and (true? (plan :ok)) polls (contract/natural? id)) :machine-arm64-frame-input)
   (def name (string "nx_arm64_" id))
   (def body (checked-body plan name polls true maps))
   (assoc body :name name
-         :raw-c (raw-body-c name (body :raw-label) (body :args) (body :assembly) "Arm64PollState *")))
+         :raw-c (raw-body-c name (body :raw-label) (body :args) (body :assembly) "Arm64PollState *" external)))
 
 (defn emit-deferred
   `Additional opt-in for scalar loops with independently verified original

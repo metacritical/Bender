@@ -7,6 +7,23 @@
 (def- guard
   (string arm/platform-condition " && !defined(BENDER_PLAN9) && !defined(BENDER_USE_STDATOMIC)"))
 
+# One private link symbol for each admitted leaf; its branch labels stay local.
+# AI-authored by OpenAI GPT-6.2 Astra.
+(defn write-unit [outdir bodies]
+  (def path (string outdir "/native-arm64.S"))
+  (with [f (file/open path :w)]
+    (file/write f "#if !defined(__clang__) || !defined(__aarch64__)\n#error direct AOT requires ARM64 Clang\n#endif\n")
+    (each id (sort (keys bodies))
+      (def name (string "nx_arm64_" id "_body"))
+      (file/write f ".text\n.p2align 2\n#ifdef __APPLE__\n.globl _" name "\n.private_extern _" name
+                  "\n_" name ":\n#else\n.globl " name "\n.hidden " name "\n" name ":\n#endif\n" (bodies id)))
+    (file/write f "#ifdef __ELF__\n.section .note.GNU-stack,\"\",%progbits\n#endif\n"))
+  (print "direct AOT: " (length bodies) " ARM64 assembly bodies; remaining code uses C or VM"))
+
+(def target-check
+  (string "\n#include <float.h>\n#if !(" guard ") || !defined(BENDER_NATIVE_EXECUTORS)\n"
+          "#error direct AOT requires a supported ARM64 Clang target and native executor runtime\n#endif\n"))
+
 (def- helpers ``
 #ifndef BENDER_AOT_MACHINE_ARM64_HELPERS
 #define BENDER_AOT_MACHINE_ARM64_HELPERS
@@ -62,15 +79,17 @@ static inline int nx_arm64_unbox(Bender box, double *out) {
       (contract/need (true? (plan :ok)) :machine-arm64-frame-input)
       (def lowered (plan :lowered))
     (def maps (plan :resume))
-    (defn emit [input]
-      (arm/frame-poll-view (physical/assign-poll-view input nil maps) (plan :polls) id maps))
+     (def bodies (dyn :aot-assembly-bodies))
+     (defn emit [input]
+       (arm/frame-poll-view (physical/assign-poll-view input nil maps) (plan :polls) id maps bodies))
       (def body
         (or (when (and (not maps) (= "1" (os/getenv "BENDER_WPO_MACHINE_COPIES")))
               (def folded (copies/fold lowered))
               (unless (= folded lowered)
                 (try (emit folded) ([_] nil))))
             (emit lowered)))
-      (assoc body :guard guard :body (adapter body)
+       (when bodies (put bodies id (body :assembly)))
+       (assoc body :guard guard :body (adapter body)
                   :stack-guard (stack-guard (body :frame-bytes))
                   :run-type "Arm64PollState" :unbox "nx_arm64_unbox"))
     ([reason] {:ok false :reason (if (keyword? reason) reason :machine-arm64-frame-input)})))

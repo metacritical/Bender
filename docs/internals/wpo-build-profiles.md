@@ -134,6 +134,41 @@ conflicts with `--dev`, `--no-native` and `--no-wpo`. For source execution
 place `--no-jit` before the script. For a built application place it after
 `build` so the image itself omits runtime code generation.
 
+### Selecting the application AOT backend
+
+```sh
+bender build app.ben --backend c --no-jit -o app-c
+bender build app.ben --backend direct --no-jit -o app-direct
+```
+
+`c` selects the ordinary portable C path. `direct` opts into WPO and
+the experimental ARM64 emitter for verified scalar regions. It requires
+a native-executor runtime, ARM64 Clang and a supported little-endian
+macOS or Linux ABI. The flags apply to native applications, not `--dev`,
+`--no-native` or library builds. `direct` conflicts with `--no-wpo`.
+`--no-jit` is independent: it disables runtime code generation in either image.
+
+The bytecode has mutable frame slots. The compiler uses its SSA analysis
+and original-PC recovery maps to select instructions and register or stack
+locations for an accepted region. Its body goes into
+`<output>-native/native-arm64.S`; the host assembler and linker turn that
+into executable code. Generated C still supplies the launcher, frame
+guards and fallback executors. Runtime guards cover live types, floating
+point, and fiber state. A type miss or interrupt uses the existing recovery
+path. A build may report **zero** assembly bodies, and an emitted body
+may be bypassed by a specialized caller. The count printed by the build
+is not an execution count. Direct builds currently use the stock compiler
+driver for linking the extra assembly unit.
+
+The selector is AI-authored under user direction. To reproduce the linked
+VM differential, build-profile parsing, and forced fallback checks:
+
+```sh
+make clean
+make -j8 CC=clang NATIVE_EXECUTORS=1 all
+make CC=clang NATIVE_EXECUTORS=1 test-build-profiles test-wpo-aot-machine
+```
+
 ## Execution architecture today
 
 ```text

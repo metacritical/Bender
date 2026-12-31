@@ -3,6 +3,7 @@
   --dev          bytecode image with automatic JIT where supported
   --release      native AOT with VM fallback (default)
   --production   native AOT with experimental whole-program passes
+  --backend c|direct    application AOT: C (default), or ARM64 assembly for verified regions
   --no-jit       omit the runtime code generator from the application
   --no-native    build a VM image instead of native AOT
   --wpo / --no-wpo    override whole-program passes
@@ -52,6 +53,7 @@ Advanced compilation and explicit profile training: bender --aot`)
     (print usage)
     (os/exit (if (empty? args) 2 0)))
   (var profile nil)
+  (var backend nil)
   (var mode nil)
   (var prefix nil)
   (def exports @[])
@@ -79,6 +81,11 @@ Advanced compilation and explicit profile training: bender --aot`)
           (++ i))
       (has-value? ["--dev" "--release" "--production"] arg)
       (do (when profile (fail "select one profile")) (set profile arg))
+      (= arg "--backend")
+      (do (when backend (fail "select one AOT backend"))
+          (set backend (get args i))
+          (unless (has-value? ["c" "direct"] backend) (fail "--backend requires c or direct"))
+          (++ i))
       (= arg "-o")
       (do (when output (fail "duplicate -o"))
           (set output (get args i))
@@ -94,7 +101,7 @@ Advanced compilation and explicit profile training: bender --aot`)
                (> (length (last (string/split "/" source))) 4))
     (fail "expected a .ben source file"))
   (when mode
-    (when (or profile (not (empty? flags)))
+    (when (or backend profile (not (empty? flags)))
       (fail "application profiles and optimization flags are unavailable for libraries"))
     (library source mode prefix output exports))
   (when (or prefix (not (empty? exports))) (fail "--prefix and --export require a library format"))
@@ -103,10 +110,26 @@ Advanced compilation and explicit profile training: bender --aot`)
              (= (os/realpath source) (os/realpath output)))
     (fail "output would overwrite the source"))
   (def native (not (or (= profile "--dev") (flags "--no-native"))))
+  (def direct (= backend "direct"))
+  (when (and backend (not native)) (fail "--backend requires native application compilation"))
+  (when direct
+    (when (flags "--no-wpo") (fail "--backend direct needs WPO region analysis"))
+    (unless (and (= :aarch64 (os/arch)) (has-value? [:macos :linux] (os/which)))
+      (fail "--backend direct requires an ARM64 macOS or Linux host"))
+    (when (= "0" (os/getenv "BENDER_NATIVE_EXECUTORS"))
+      (fail "--backend direct requires native executors")))
+  # Only an explicit request changes the existing experimental frame policy.
+  # AI-authored by OpenAI GPT-6.2 Astra.
+  (os/setenv "BENDER_WPO_AOT_ASSEMBLY_UNIT" (if direct "1" nil))
+  (when backend (os/setenv "BENDER_WPO_AOT_MACHINE_ARM64" (if direct "1" "0")))
+  (when direct
+    (os/setenv "BENDER_WPO_AOT_MACHINE" "1")
+    (os/setenv "BENDER_WPO_AOT_RECOVERY" "1")
+    (os/setenv "BENDER_WPO_MACHINE_CAPTURES" "1"))
   (when (and (flags "--wpo") (or (not native) (flags "--no-wpo")))
     (fail "--wpo requires native compilation without --no-wpo"))
   (def wpo (and native (not (flags "--no-wpo"))
-                (or (= profile "--production") (flags "--wpo"))))
+                (or direct (= profile "--production") (flags "--wpo"))))
   (def ranking (and wpo (not (flags "--no-pgo"))))
   (each pass ["TVEC_BOUNDS" "NEST" "DIRECT" "STATE" "UNBOXED" "RECURSIVE" "SCALAR" "SPEC"
               "GUARDED_CALLS" "CALL_ABI"]

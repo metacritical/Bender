@@ -26,9 +26,12 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
     source.write_text('(spit "executed" "yes")\n(print (+ 40 2))\n')
     marker = work / 'executed'
     assert 'build FILE.ben' in run(CLI, '--help')
-    assert '--production' in run(CLI, 'build', '--help')
+    assert '--backend c|direct' in run(CLI, 'build', '--help')
     for flags in [[], ['--dev', '--production'], ['--release', '--dev'], ['--unknown'],
-                  ['--no-native', '--wpo'], ['--wpo', '--no-wpo'], ['-o'], ['-o', source]]:
+                  ['--no-native', '--wpo'], ['--wpo', '--no-wpo'], ['-o'], ['-o', source],
+                  ['--backend'], ['--backend', 'unavailable'], ['--backend', 'c', '--backend', 'direct'],
+                  ['--backend', 'c', '--dev'], ['--backend', 'direct', '--no-native'],
+                  ['--backend', 'direct', '--no-wpo'], ['--backend', 'c', '--object']]:
         run(CLI, 'build', *([source] if flags else []), *flags, reject=True)
     for flags in [[], ['--no-jit']]:
         assert run(CLI, *flags, source).strip() == '42'
@@ -43,6 +46,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
         ('default', [], True), ('release', ['--release', '--no-jit'], True),
         ('dev', ['--dev'], False), ('vm', ['--production', '--no-native', '--no-jit'], False),
         ('prod', ['--production'], True), ('off', ['--production', '--no-wpo', '--no-pgo'], True),
+        ('explicit-c', ['--backend', 'c', '--no-jit'], True),
     ]:
         exe = work / name
         run(CLI, 'build', source, *flags, '-o', exe)

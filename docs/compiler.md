@@ -30,6 +30,7 @@ Use `bender --no-jit app.ben` to run without runtime code generation.
 |---|---|---|
 | `bender build app.ben --dev` | Embed bytecode | VM and automatic JIT |
 | `bender build app.ben` | Compile eligible code to native C | Native code, VM fallback and automatic JIT |
+| `bender build app.ben --backend direct --no-jit` | Assemble verified scalar regions directly on ARM64 Clang (macOS/Linux) | Assembly bodies, C executors and VM fallback; no runtime JIT |
 | `bender build app.ben --wpo` | Request experimental whole-program optimization, scalar budget 64 | Same runtime fallback rules |
 | `bender build app.ben --production` | Request WPO, scalar budget 256 | Same runtime fallback rules |
 
@@ -42,6 +43,12 @@ image without either native tier. See [JIT backends](jit.md) for platform
 support. A regular script named `build` takes precedence; run the command
 from another directory in that case. If you define a top-level `main`,
 check the [standalone argument convention](building.md#arguments-to-a-standalone-program).
+
+`--backend c` explicitly selects the default C backend. The experimental
+`--backend direct` enables WPO, writes eligible bodies to
+`<output>-native/native-arm64.S` and reports their count. Other functions
+keep their existing implementation. Both modes use the host linker and
+support `--no-jit` independently.
 
 `--wpo` enables experimental passes on a release build: bounds
 hoisting, nested-loop scalarization, guarded direct calls, captured state,
