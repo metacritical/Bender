@@ -87,6 +87,22 @@ observation to rank WPO decisions; it doesn't need the cache at runtime.
 Use `--backend c` for the C path. See [what is recorded and when feedback is
 ignored](internals/pgo-auto.md#sharing-development-observations).
 
+### How direct AOT links an executable
+
+`--backend direct` requires an ARM64 macOS or Linux host with native
+executors, WPO and a supported Clang target. Bender encodes eligible
+functions directly into `native-arm64.o` (Mach-O on macOS, ELF on Linux).
+The compiler driver selected by `CC` (default `cc`) compiles the launcher
+and generated C, then invokes the system linker with their objects,
+`native-arm64.o` when present, `libbender.a` and platform libraries.
+On macOS, `CC=clang` normally invokes Apple `ld` for that last step.
+
+The build reports how many ARM64 bodies it emitted. A supported host can
+report zero and still run the application using generated C and the VM.
+On x86-64 the build command rejects `--backend direct`. Use `--backend c`
+to produce an x86-64 executable through the host toolchain. The x86-64
+JIT generates code at runtime and supplies no AOT object.
+
 ### Find compiler options
 
 Use `-h` or `--help` at each level. The build reference lists the WPO and

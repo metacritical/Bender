@@ -167,6 +167,12 @@ run 20 of 25 measured groups triggered a load warning. The
 [opt-in permutation template](docs/benchmarks.md#permutation-experiment)
 is measured separately and excluded from these figures.
 
+In a separate [FASTA source comparison](docs/benchmarks.md#fasta-source-comparison)
+at `93369de99`, keeping the seed local and filling one output buffer cut
+median time from **824.44 to 293.20 ms** with the same production C backend.
+The new variant used 7.12 MB for the output and took 2.67× the time of
+optimized SBCL. The nine-program figures above use the original source.
+
 The [warm Lisp comparisons](docs/benchmarks.md#bender-and-sbcl) at `688345da3` include
 both default and declared SBCL. See also [Spec testing costs](docs/benchmarks.md#spec-tester),
 [startup, SQLite and local networking](docs/benchmarks.md#runtime-tasks),

@@ -1,6 +1,6 @@
 # Benchmarks across languages
 
-The process comparisons use Stage 1
+The original process comparisons use Stage 1
 [`4c22f9112`](https://github.com/metacritical/Bender/commit/4c22f9112b4c9d0e415284564f711fbd49560853).
 The Lisp, Spec and runtime task panels use
 [`688345da3`](https://github.com/metacritical/Bender/commit/688345da3d96a766d8da785e6621cdeee978c6bb).
@@ -12,6 +12,7 @@ macOS 26.6.2 ARM64 and Apple Clang 21. Small gaps can change sign on a rerun.
 | Question | Evidence |
 | --- | --- |
 | How fast is a prebuilt application? | [Production WPO and C](#production-wpo-and-c), [Go](#go), [seven runtimes](#seven-runtime-comparison) |
+| How much does FASTA's source layout matter? | [FASTA source comparison](#fasta-source-comparison) |
 | What does a fixed bytecode template change? | [Permutation experiment](#permutation-experiment) |
 | Why did production time change? | [Initial regression](benchmark-performance.md#what-changed-in-production), [guarded updates and array fills](benchmark-performance.md#guarded-updates-and-array-fills), [matched subsets](benchmark-performance.md#matched-results-by-program-set) |
 | What remains for Stage 1 and the runtime? | [Calls, buffers, tables, allocation and fibers](benchmark-performance.md#where-application-time-goes) |
@@ -65,6 +66,49 @@ load average ranged from 4.27 to 5.08 across measured blocks.
   Check both implementations on small inputs. Also check the VM
   and forced native fallback on small and performance inputs. Every
   measured launch must exit successfully and match the reference.
+
+## FASTA source comparison
+
+At `93369de99`, the [single-buffer Bender variant](../bench/benchmarksgame/variants/fasta-buffered.ben)
+finished **2.81× as fast** as the [original Bender program](../bench/benchmarksgame/fasta.ben)
+through the same production C backend. It won all ten paired runs. This
+AI-run comparison measures a source change. It leaves the nine-program
+aggregate above unchanged.
+
+| Implementation | Median ms |
+| --- | ---: |
+| C, Apple Clang 21 | 86.471 |
+| SBCL 2.6.11, bounded seed | 109.816 |
+| SBCL 2.6.11, fixnum seed | 127.143 |
+| Bender via C, single buffer | 293.202 |
+| Bender via C, original | 824.438 |
+| Bender VM, single buffer | 546.744 |
+| Bender VM, original | 1042.703 |
+
+Both Bender versions carry the seed from the second record to the third
+and search cumulative probabilities in order. The original calls two
+helpers per draw and converts each completed line to a string. Like the
+[bounded SBCL port](../bench/benchmarksgame/sbcl-best/fasta.lisp), the new
+variant keeps the seed local, reads double-precision thresholds and fills
+one byte buffer. At N=700,000 that buffer holds 7,116,745 bytes. The
+original streams output in smaller batches. The [C port](../bench/benchmarksgame/ports/c/fasta.c)
+writes individual lines through buffered standard I/O.
+
+The buffered Bender version still took 2.67× the bounded SBCL time.
+Clang and bounded SBCL used integer multiplication and shifts for the
+constant remainder. Bender's generated executor used signed division
+and checked the index on each threshold read. Both Bender build modes
+used generated C for the measured loop. Direct mode emitted zero ARM64
+object bodies for either source.
+
+The [runner](../bench/bytecode-coverage/fasta.py) checks all ten configurations
+against an independent oracle at 16 sizes. It times fresh processes at
+N=700,000, including startup and file output, on an Apple M2 Pro with
+macOS ARM64. Each configuration runs once per block for ten balanced
+blocks after a warm-up. Clang uses `-O3 -ffp-contract=off -fno-fast-math`.
+Bender AOT uses `--production --no-jit --no-pgo --no-incremental`.
+The table omits the two direct-mode fallback runs and the diagnostic
+edit to generated C. See the [reproduction instructions](../bench/bytecode-coverage/README.md#fasta-source-comparison).
 
 ## Permutation experiment
 
