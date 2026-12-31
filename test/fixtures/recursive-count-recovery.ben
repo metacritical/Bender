@@ -1,0 +1,40 @@
+# Check the countdown at real nested scalar calls and tail backedges.
+# AI-authored by OpenAI GPT-6.2 Astra.
+(defn tak [x y z]
+  (if (< y x)
+    (tak (tak (- x 1) y z) (tak (- y 1) z x) (tak (- z 1) x y))
+    z))
+
+(pp (get (disasm tak) :bytecode))
+(assert (= 7 (tak 18 12 6)))
+(assert (= 7.5 (tak 18.5 12.5 6.5)))
+(assert (= (- math/inf) (/ 1 (tak 0 1 (/ -1 math/inf)))))
+(assert (nan? (tak 0 1 math/nan)))
+(def limited (fiber/new (fn [] (tak 90 12 6)) :e))
+(fiber/setmaxstack limited 150)
+(assert (= "stack overflow" (resume limited)))
+(assert (= :error (fiber/status limited)))
+
+(ev/timeslice true)
+(ev/deadline 10 (fiber/current))
+(defn scheduled [interrupt?]
+  (def done (ev/chan 2))
+  (def victim (ev/go (fiber/new (fn [] (+ 1 (tak 18 12 6))) :ye) nil done))
+  (ev/go (fn []
+    (def frames (filter |(= "tak" ($ :name)) (debug/stack victim)))
+    (assert (not (empty? frames)))
+    (printf "parked Tak PCs %q" (map |($ :pc) frames))
+    (gccollect)
+    (when interrupt? (ev/interrupt victim :pause))))
+  (def [signal source] (ev/take done))
+  (assert (= source victim))
+  (if interrupt?
+    (do
+      (assert (and (= signal :yield) (= :pause (fiber/last-value victim))))
+      (ev/cancel victim :stop)
+      (def [end task] (ev/take done))
+      (assert (and (= end :error) (= task victim) (= :stop (fiber/last-value task)))))
+    (assert (and (= signal :ok) (= 8 (fiber/last-value victim))))))
+(scheduled false)
+(scheduled true)
+(print "nested scalar recursion, stack limit, GC, resume and cancel passed")

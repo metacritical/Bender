@@ -88,3 +88,35 @@ Both quicksort implementations bound partition scans explicitly: the
 unbounded fixture pattern triggered an undeclared `NX_EDGE()` in generated
 C at `2b8e35232`. Workload sizes, inputs, harness and checksums are specific
 to this panel.
+
+## Scalar recursive call experiment
+
+The experimental build switch `BENDER_NATIVE_RECURSIVE_FP_COUNT=1` lets the
+native recursive executor keep the scheduler countdown in its calling
+convention's floating-point representation. It applies to extended plans
+with more than one self-call site and no array parameters. The runtime
+already uses this representation for ordinary scalar plans. An enabled
+quantum is an exactly representable integer; a disabled quantum is positive
+infinity. Each original call and backward edge still tests for suspension.
+This switch is off by default.
+
+The AI-authored diagnostic compares production builds with only the switch
+changed, and the panel's default and fixnum-declared SBCL programs. It
+checks the timed executables' linked Tak helpers with LLDB and disassembles
+the loaded SBCL functions. All eight kernels must agree with the panel's
+checksums. A separate fixture with the same Tak bytecode must match the
+interpreter's parked PCs, recovery after GC, interrupt and cancellation
+results, signed zero, and stack-limit behavior.
+
+On macOS ARM64 with Apple Clang, LLDB, Python 3 and SBCL installed:
+
+```sh
+make clean
+make -j6 CC=clang NATIVE_EXECUTORS=1 all build/bender.h
+build/bender -v
+make CC=clang NATIVE_EXECUTORS=1 test-recursive-count-lowering ARGS="--out $PWD/build/tak-count"
+```
+
+Use a new output directory for each run. `results.json` records the raw
+in-process times, order, load and binary hashes; `*.asm`, `*.stack`,
+`*-native/native.c` and `recovery.txt` record the checked paths.

@@ -438,6 +438,10 @@ bench-wpo-go-paired:
 
 .PHONY: test-stage1-report
 .PHONY: test-affine-lowering
+.PHONY: test-recursive-count-lowering
+test-recursive-count-lowering: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/spec-lisp-panel/check_recursive_count.py $(ARGS)
+
 test-affine-lowering: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/check_affine_lowering.py $(ARGS)
 
