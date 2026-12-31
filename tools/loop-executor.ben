@@ -838,7 +838,7 @@ static inline int nx_checkint(Bender x) {
       # and rem (tools/native-exact-divide.ben: the VM's C expressions behind
       # an opaque operand barrier, so no literal can be folded).
       (get exact-divide/ops op)
-      (exact-divide/emit out op a c z k)
+      (exact-divide/emit out op a c z k d)
       (get boundaries op) (out "NX_BOUNDARY(" (string k) "); /* " (string op) ": VM executes once */")
 
       # Keep recursive or user equality on its existing VM path.

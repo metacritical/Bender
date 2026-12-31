@@ -1,0 +1,123 @@
+# Forward interval analysis for validated, call-free binary64 frame bodies.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./early-machine-contract :as contract)
+
+# Absent facts include either infinity and both signs of zero. Entry, unbox,
+# literal and arithmetic guards exclude NaNs on the continuing path. A fact
+# [lo hi] is nonnegative (including -0), with lo in {0,1}; nil hi permits
+# +infinity. Only use exact integer endpoints. Never round a bound inward.
+(def- limit 4503599627370496)
+(defn- bounded [x]
+  (when (and (number? x) (<= 0 x limit) (= x (math/floor x))) x))
+
+(defn- literal [ins]
+  (def bits (get-in ins [:literal :number-bits]))
+  (when bits
+    # Refuse nonzero subnormals even if the compiler host flushes to zero.
+    (def exponent (+ (* 16 (band (bits 0) 127)) (brshift (bits 1) 4)))
+    (when (and (< exponent 2047) (or (pos? exponent) (all zero? bits)))
+      (when-let [x (bounded (get-in ins [:literal :value]))]
+        [(min 1 x) x]))))
+
+(defn- finite? [fact] (not (nil? (get fact 1))))
+(defn- positive? [fact] (= 1 (get fact 0)))
+
+(defn- upper [op a b]
+  (when (and (finite? a) (finite? b))
+    (bounded (op (a 1) (b 1)))))
+
+(defn- arithmetic [op a b same]
+  # Return [result range on success, cannot produce NaN, divisor nonzero].
+  # Infinity is a valid Bender number. Overflow alone never justifies a miss.
+  (def finite (or (finite? a) (finite? b)))
+  (case op
+    :add [(when (and a b) [(max (a 0) (b 0)) (upper + a b)])
+          (or finite (and a b)) false]
+    :sub [nil finite false]
+    :mul [(cond (and a b) [(min (a 0) (b 0)) (upper * a b)]
+                same [0 nil])
+          # Neither direction may pair zero with infinity.
+          (or same (and (or (finite? a) (positive? b))
+                        (or (finite? b) (positive? a)))) false]
+    :div [(when (and a b) [0 (when (positive? b) (a 1))])
+          finite (positive? b)]))
+
+(def- numeric {:add true :sub true :mul true :div true})
+
+(defn- transfer [input block spend &opt skips]
+  (spend (inc (length input)))
+  (def facts (merge @{} input))
+  # Within one block, track bit-identical copies even when the value's
+  # range is unknown. Writes get fresh identities, including every phi.
+  (def identities @{})
+  (defn source [arg] (get identities (arg :id) (arg :id)))
+  (defn read [arg] (facts (arg :id)))
+  (eachp [index ins] (block :instructions)
+    (def {:op op :uses uses :defs defs} ins)
+    (def copied (when (= :move op) (source (first uses))))
+    (spend (+ 1 (length uses) (length defs)))
+    (cond
+      (= :parallel-copy op)
+      (do
+        # Read every source before writing any destination, even on swaps.
+        (def incoming (map read uses))
+        (eachp [i dst] defs (put facts (dst :id) (incoming i))))
+      (numeric op)
+      (do
+        (def [left right] uses)
+        (def [result safe divisor] (arithmetic op (read left) (read right) (= (source left) (source right))))
+        (when (and skips (or safe divisor))
+          (put skips index {:nan (not (not safe)) :zero (not (not divisor))}))
+        (put facts ((first defs) :id) result))
+      (= :const op) (put facts ((first defs) :id) (literal ins))
+      (or (= :move op) (= :box-number op) (= :unbox-number op))
+      (put facts ((first defs) :id) (read (first uses)))
+      (each dst defs (put facts (dst :id) nil)))
+    (each dst defs (put identities (dst :id) (or copied [index (dst :id)]))))
+  (table/to-struct facts))
+
+(defn- widen [old input spend]
+  (unless old (break input))
+  (spend (inc (length old)))
+  (def merged @{})
+  (eachp [id a] old
+    (when-let [b (input id)]
+      # A growing upper bound becomes unbounded on the first increase.
+      (put merged id [(min (a 0) (b 0))
+                      (when (and (finite? a) (finite? b) (<= (b 1) (a 1))) (a 1))])))
+  (table/to-struct merged))
+
+(defn analyze
+  `Return per-block, per-instruction redundant guards for a checked AOT
+   frame. No profile or supplied annotations participate. Unvisited blocks
+   and exhausted analyses provide no facts. Preserve all operations, order,
+   signed zeros, FP flags, committed polls and recovery operands.`
+  [cfg &opt work-limit]
+  (unless (= "1" (os/getenv "BENDER_WPO_MACHINE_RANGES")) (break {}))
+  (try
+    (do
+      (def spend (contract/budget (or work-limit contract/default-work-limit)))
+      (def blocks (cfg :blocks))
+      (def entry (cfg :entry))
+      (def before (table entry {}))
+      (def queued (table entry true))
+      (def work @[entry])
+      (while (not (empty? work))
+        (def id (array/pop work))
+        (put queued id nil)
+        (def out (transfer (before id) (blocks id) spend))
+        (each successor ((blocks id) :succ)
+          (def merged (widen (before successor) out spend))
+          (unless (= merged (before successor))
+            (put before successor merged)
+            (unless (queued successor)
+              (put queued successor true)
+              (array/push work successor)))))
+      # Never emit a fact from the optimistic first trip around a loop.
+      (def result @{})
+      (eachp [id input] before
+        (def skips @{})
+        (transfer input (blocks id) spend skips)
+        (unless (empty? skips) (put result id (table/to-struct skips))))
+      (table/to-struct result))
+    ([_] {})))

@@ -59,3 +59,29 @@
       # recovery, representation changes or control flow.
       (set required @{})))
   (table/to-struct deferred))
+
+(defn guards
+  `Combine frame range proofs with NaN propagation. A deferred result may
+   still be NaN until the chain ends. Always keep that final guard when
+   one of its inputs is deferred. AI-authored by OpenAI GPT-6.3 Astra.`
+  [instructions facts]
+  (def deferred (deferred-guards instructions))
+  (unless facts (break [deferred {}]))
+  (def pending @{})
+  (def omit @{})
+  (def nonzero @{})
+  (eachp [i ins] instructions
+    (def reads (map |(pending ($ :id)) (ins :uses)))
+    (def op (ins :op))
+    (def safe (and (get-in facts [i :nan]) (not (some identity reads))))
+    (def pending-result (and (deferred i) (not safe)))
+    (when (or pending-result safe)
+      (put omit i true))
+    (when (and (get-in facts [i :zero]) (not (get reads 1)))
+      (put nonzero i true))
+    (eachp [j dst] (ins :defs)
+      (put pending (dst :id)
+        (cond pending-result true
+              (= op :move) (first reads)
+              (= op :parallel-copy) (reads j)))))
+  [omit nonzero])

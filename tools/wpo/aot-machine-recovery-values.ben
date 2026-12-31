@@ -145,6 +145,24 @@
   (defn spend [units]
     (-= fuel units)
     (need (>= fuel 0) :recovery-work-budget))
+  (def edge-facts (= "1" (os/getenv "BENDER_WPO_MACHINE_EDGE_FACTS")))
+  (defn on-edge [state actions edge]
+    (unless (and edge-facts (= :branch (get-in (last actions) [1 :op]))) (break state))
+    (def [instruction branch] (last actions))
+    (def id (ids (first (branch :args))))
+    # Only a matched comparison proves an exact Boolean. The paired SSA
+    # successors are [truthy falsy] for both jmpif and jmpno. Record the
+    # literal on every current VM copy, never on the SSA ID across turns.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    (unless (and (number? id) (verify/comparison ((definitions id) :op))) (break state))
+    (def [yes no] (get-in graph [:blocks (edge 0) :succ]))
+    (def value (= yes (edge 1)))
+    (need (and (or value (= no (edge 1)))
+               ((state (first (instruction :uses))) id)) :recovery-branch)
+    (def token (literal value))
+    (put literals token {:kind :literal :literal value})
+    (spend (length state))
+    (map |(if ($ id) (assoc $ token true) $) state))
   # Every slot fact must hold on all incoming paths. First arrivals provide
   # the starting set; intersections can only remove facts on later arrivals.
   (while (not (empty? work))
@@ -153,7 +171,8 @@
     (def {:actions actions :outgoing outgoing} (nodes node))
     (def after (execute (before node) actions d literals spend))
     (each target outgoing
-      (def candidate (transfer after (transfers [(node 0) (target 0)]) spend))
+      (def edge [(node 0) (target 0)])
+      (def candidate (transfer (on-edge after actions edge) (transfers edge) spend))
       (def old (before target))
       (def joined (intersect old candidate spend))
       (unless (deep= old joined)
@@ -169,7 +188,9 @@
       (when-let [edge (by-pc pc)]
         (def from (node 0))
         (need (and (= from (edge 0)) (not (sites edge))) :recovery-poll)
-        (def state (execute (before node) (span :actions) d literals spend))
+        # Conditional polls occur only on the taken edge, before phi copies.
+        (def after (execute (before node) (span :actions) d literals spend))
+        (def state (on-edge after (span :actions) edge))
         (def live-slots (tuple #@(sort (keys (live pc)))))
         (def wanted (if full-frame (range (flow :slotcount)) live-slots))
         (def slots @[])

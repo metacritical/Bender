@@ -1,5 +1,60 @@
 # Stage 1 AOT loop peers
 
+## Experimental direct ARM64 optimizations
+
+These AI-authored experiments (OpenAI GPT-6.3 Astra) follow Pankaj
+Doharey's direction for Bender, a one-developer, AI-assisted project
+derived from Janet. The production defaults are unchanged. Set each
+switch to exactly `1` at build time and use `--no-incremental`.
+
+- `BENDER_WPO_MACHINE_RANGES` shares a bounded interval analysis across
+  resumable machine C and direct ARM64 bodies. Checked inputs exclude
+  NaNs but can include infinities. The analysis keeps nonnegative lower
+  bounds of zero or one and discards a growing upper bound at a join.
+  For example a square can be infinite, yet one plus the square cannot
+  be zero. Only redundant guards disappear. A deferred NaN still needs
+  a final check. Division, evaluation order and polling remain intact.
+- `BENDER_WPO_MACHINE_EDGE_FACTS` recovers a Boolean as a literal when
+  every incoming path proves the same comparison outcome for that slot.
+  This lets ARM64 branch on flags when the comparison has no other use.
+- `BENDER_WPO_MACHINE_RECOVERY_COPIES` propagates raw numeric moves in
+  resumable ARM64 bodies. Original poll roots remain live before all
+  simultaneous writes. The compiler rebuilds liveness and rechecks the
+  frame recipes; it retries the original body on refusal.
+- `BENDER_NATIVE_U32_REM` is a separate generated-C experiment on GCC
+  and Clang binary64 AArch64 and x86-64. It selects unsigned remainder
+  for exact uint32 dividends (including +0) and positive uint32 divisors.
+  A preceding constant load supplies only a hint. The current divisor must
+  match, including on resumed entry. Other operands, including negative
+  zero, use the original helper. Unsupported targets use that helper too.
+
+For a native Apple Silicon host with Clang, Python 3.10+, SBCL, objdump
+and LLDB with local debugging enabled, run from the repository root:
+
+```sh
+make clean
+export CC=clang NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 BENDER_NO_PROFILE=1
+make -j8 all build/bender.h
+build/bender -v
+make test-wpo-aot-math
+BENDER_NATIVE_U32_REM=1 make test-wpo-state test-native-int-ops
+make bench-wpo-arm64-math ARGS="--out $HOME/bender-arm64-run"
+make bench-wpo-u32-rem ARGS="--out $HOME/bender-rem-run"
+```
+
+Use fresh private output directories. The loop runner compares each
+new pass, all three, the earlier compact instruction and NaN chain
+switches, and all five together. It uses production WPO with PGO and
+JIT disabled, native Clang C, declared SBCL and the VM. Each process
+warms up for 64 calls and times 512 calls as below. Checksum validation,
+forced fallback, object-to-linked instruction checks and LLDB entry
+probes are separate from timing. `--baseline DIR` adds the default direct
+executable from a previous run with matching inputs, sources and checksums.
+The FASTA runner separately times 12 alternating pairs of fresh processes
+at N=700000, including startup and output capture. Every output must
+match the repository SHA-256 pin. These measurements have different
+denominators and should be reported separately.
+
 ## Bender and SBCL validation panel
 
 The AI-authored `bench/spec_lisp_loops.py` runner uses these same three

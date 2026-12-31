@@ -221,6 +221,7 @@ WPO_TOOLS+=tools/wpo/slot-induction-bounds.ben
 WPO_TOOLS+=tools/wpo/aot-machine-arm64.ben tools/wpo/aot-machine-recovery.ben tools/wpo/aot-machine-recovery-values.ben
 WPO_TOOLS+=tools/wpo/early-machine-entry.ben tools/wpo/early-machine-c.ben tools/wpo/early-machine-c-check.ben
 WPO_TOOLS+=tools/wpo/early-machine-nan.ben tools/wpo/early-machine-copies.ben
+WPO_TOOLS+=tools/wpo/early-machine-ranges.ben
 WPO_TOOLS+=tools/wpo/early-machine-predicates.ben
 WPO_TOOLS+=tools/wpo/early-machine-tail.ben tools/wpo/early-machine-tail-entry.ben
 WPO_TOOLS+=tools/wpo/physical-arm64.ben tools/wpo/physical-arm64-asm.ben
@@ -393,6 +394,22 @@ test-wpo-machine-strips: $(NATIVE_TEST_RUNTIME) $(BENDER_STATIC_LIBRARY)
 
 bench-wpo-machine-strips: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_machine_strips.py $(ARGS)
+
+.PHONY: test-wpo-aot-math bench-wpo-arm64-math bench-wpo-u32-rem
+bench-wpo-u32-rem: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/wpo_u32_rem.py $(ARGS)
+
+bench-wpo-arm64-math: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/wpo_arm64_math.py $(ARGS)
+
+test-wpo-aot-math: $(NATIVE_TEST_RUNTIME)
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-native-u32-rem.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-ranges.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-machine-edge-facts.ben
+	WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-live.py --math-passes
+	@if test "$$(uname -m)" = arm64 || test "$$(uname -m)" = aarch64; then \
+	  WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-aot-live.py --arm64 --math-passes; \
+	fi
 
 .PHONY: test-wpo-aot-arm64
 test-wpo-aot-arm64: $(NATIVE_TEST_RUNTIME)

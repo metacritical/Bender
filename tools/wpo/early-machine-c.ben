@@ -2,6 +2,7 @@
 (import ./early-machine-c-check :as check)
 (import ./early-machine-contract :as contract)
 (import ./early-machine-nan :as nan)
+(import ./early-machine-ranges :as ranges)
 
 (def cflags ["-fno-fast-math" "-frounding-math" "-ftrapping-math" "-ffp-contract=off"])
 (def- entry-name (peg/compile '(* "bender_ssa_machine" (any (+ :a :d "_")) -1)))
@@ -192,7 +193,7 @@ static int machine_unbox(Bender box, double *out) {
       (line to " = bender_wrap_number(" from ");"))
     :unbox-number (line "if (!machine_unbox(" from ", &" to ")) return 0;")))
 
-(defn- emit-instruction [out indices ins prediction kind &opt defer-nan forward hash-fields narrow]
+(defn- emit-instruction [out indices ins prediction kind &opt defer-nan forward hash-fields narrow nonzero]
   (defn line [& pieces] (out "    " #@pieces))
   (def {:op op :uses uses :defs defs} ins)
   (def inputs (map vreg uses))
@@ -286,7 +287,7 @@ static int machine_unbox(Bender box, double *out) {
         # NaN reaches a retained guard before it can be observed.
         (if-let [operator (check/arithmetic op)]
           (do
-            (when (= :div op) (line "    if (" right " == 0.0) return 0;"))
+            (when (and (= :div op) (not nonzero)) (line "    if (" right " == 0.0) return 0;"))
             # Keep one source operation per binary64 rounding point even
             # with compiler inlining and adjacent operations across calls.
             (line "    MachineBinary64 left = " src ", right = " right ";")
@@ -340,14 +341,16 @@ static int machine_unbox(Bender box, double *out) {
       # Some SSA writes are dead. Taking the address here is not a read.
       (out "    (void)&" name ";")))
   (def blocks (cfg :blocks))
+  (def proofs (if (and frame maps (not narrow)) (ranges/analyze cfg) {}))
   (each id (cfg :order)
     (unless (zero? id) (out "block_" id ":"))
     (def instructions ((blocks id) :instructions))
-    (def deferred (if frame (nan/deferred-guards instructions) {}))
+    (def [deferred nonzero] (if frame (nan/guards instructions (proofs id)) [{} {}]))
     (eachp [index ins] instructions
       (if (and maps (= :poll (ins :op)))
         (emit-interrupt out cfg (get-in maps [:sites ((blocks id) :edge)]) kind)
-        (emit-instruction out indices ins (get-in cfg [:branch-hints id]) kind (deferred index) forward hash-fields narrow))))
+        (emit-instruction out indices ins (get-in cfg [:branch-hints id]) kind (deferred index)
+                          forward hash-fields narrow (nonzero index)))))
   (out "}")
   (out ""))
 

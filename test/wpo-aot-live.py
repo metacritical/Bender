@@ -23,7 +23,7 @@ TOOLS = Path(os.environ.get("BENDER_TOOLS", ROOT / "tools")).resolve()
 SOURCE = ROOT / "test/fixtures/wpo-aot-machine.ben"
 
 
-def check(work, arm64, predicates=False, i32=False):
+def check(work, arm64, predicates=False, i32=False, math_passes=False):
     env = {key: value for key, value in os.environ.items() if not key.startswith("BENDER_")}
     env.update(BENDER_TOOLS=str(TOOLS), BENDER_WPO_AOT_MACHINE="1", BENDER_WPO_AOT_RECOVERY="1",
                BENDER_WPO_MACHINE_PREDICATES=str(int(predicates)),
@@ -33,6 +33,10 @@ def check(work, arm64, predicates=False, i32=False):
                BENDER_WPO_PGO="1", BENDER_WPO_SCALAR="1", BENDER_WPO_SITES="1",
                BENDER_JIT="off", BENDER_NO_PROFILE="1", BENDER_TIMESLICE="0",
                XDG_CACHE_HOME=str(work / "cache"))
+    if math_passes:
+        env.update(BENDER_WPO_MACHINE_RANGES="1", BENDER_WPO_MACHINE_EDGE_FACTS="1",
+                   BENDER_WPO_MACHINE_RECOVERY_COPIES="1", BENDER_WPO_MACHINE_NAN_CHAIN="1",
+                   BENDER_WPO_MACHINE_ARM64_FAST="1")
     flags = [os.environ.get("CC", "clang"), "-std=c99", "-O3", "-fno-trapping-math",
              "-ffp-contract=off", "-UNDEBUG", "-I", BUILD, "-I", ROOT / "src/include",
              "-I", ROOT / "src/conf"]
@@ -158,6 +162,7 @@ def check(work, arm64, predicates=False, i32=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--math-passes", action="store_true", help="exercise optimized poll recovery")
     backend = parser.add_mutually_exclusive_group()
     backend.add_argument("--arm64", action="store_true", help="require the physical AArch64 backend")
     backend.add_argument("--predicates", action="store_true", help="require raw Boolean C storage and exact recovery")
@@ -167,4 +172,4 @@ if __name__ == "__main__":
                        or platform.system() not in ("Darwin", "Linux")):
         parser.error("--arm64 requires an AArch64 macOS/Linux host")
     with tempfile.TemporaryDirectory(prefix="aot-live-", dir=ROOT.parent) as folder:
-        check(Path(folder), args.arm64, args.predicates, args.i32)
+        check(Path(folder), args.arm64, args.predicates, args.i32, args.math_passes)

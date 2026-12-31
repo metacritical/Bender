@@ -88,6 +88,8 @@
    Each sorted :slots entry is {:slot s :kind :ssa :value id} or
    {:slot s :kind :literal :literal x}; a nil literal has no :literal field.
    SSA IDs refer to predecessor values before any successor phi copies.
+   BENDER_WPO_MACHINE_EDGE_FACTS=1 also recovers comparison results as
+   Boolean literals when all paths to that poll agree on the slot value.
    :recovery contains edge -> {:pc, :roots} for early-machine lowering.
 
    Default scope :live proves bytecode continuation slots. Scope :frame

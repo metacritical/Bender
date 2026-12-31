@@ -86,6 +86,54 @@
     "#endif\n"
     "#include <math.h>\n"))
 
+# The narrow path inspects only live operand bits. The signed helper below
+# still owns every miss, including its original conversions and FP effects.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def- narrow? (= "1" (os/getenv "BENDER_NATIVE_U32_REM")))
+(def- rem-name (if narrow? "nx_full_rem" "nx_int_rem"))
+(def- narrow-rem
+  ``#include <float.h>
+#if (defined(__GNUC__) || defined(__clang__)) && (defined(__aarch64__) || defined(__x86_64__)) \
+    && FLT_RADIX == 2 && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024 \
+    && defined(__SIZEOF_DOUBLE__) && __SIZEOF_DOUBLE__ == 8
+static inline uint64_t nx_rem_bits_(double x) {
+    uint64_t bits;
+    __builtin_memcpy(&bits, &x, sizeof(bits));
+    /* Keep even the zero and literal tests out of the FP environment. */
+    __asm__("" : "+r"(bits));
+    return bits;
+}
+/* Zero means refusal. Including the sign in the exponent rejects negatives.
+   For e = 0..31 the low 52-e bits must be zero. Align the implicit leading
+   one to bit 63, then move it to bit e. */
+static inline uint32_t nx_rem_positive_(uint64_t bits) {
+    unsigned e = (unsigned)(bits >> 52) - 1023u;
+    if (e >= 32u || (bits << (12u + e))) return 0;
+    uint64_t sig = (bits << 11) | (UINT64_C(1) << 63);
+    return (uint32_t)(sig >> (63u - e));
+}
+static inline __attribute__((always_inline)) double nx_u32_rem(double x, double y, uint32_t hint) {
+    uint64_t ybits = nx_rem_bits_(y);
+    uint32_t q = hint ? hint : nx_rem_positive_(ybits);
+    if (hint ? ybits == nx_rem_bits_((double)hint) : q != 0) {
+        uint64_t xbits = nx_rem_bits_(x);
+        uint32_t n = nx_rem_positive_(xbits);
+        if (n || xbits == 0) return (double)(n % q);
+    }
+    return nx_full_rem(x, y);
+}
+#else
+static inline double nx_u32_rem(double x, double y, uint32_t hint) {
+    (void)hint;
+    return nx_full_rem(x, y);
+}
+#endif
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((unused, always_inline))
+#endif
+static inline double nx_int_rem(double x, double y) { return nx_u32_rem(x, y, 0); }
+``)
+
 # AI-authored (Phase 3h step 4): exact integer fast path for `%` (rem).
 # nx_int_rem(x, y) equals the VM's fmod(x, y) bit for bit. For integral x
 # and y with |x|, |y| < 2^53 and y != 0, fmod is the exact truncated
@@ -105,9 +153,9 @@
     "#include <math.h>\n"
     "#include <stdint.h>\n"
     "#if defined(__GNUC__) && !defined(__clang__)\n"
-    "static inline __attribute__((always_inline)) double nx_int_rem(double x, double y) {\n"
+    "static inline __attribute__((always_inline)) double " rem-name "(double x, double y) {\n"
     "#else\n"
-    "static inline double nx_int_rem(double x, double y) {\n"
+    "static inline double " rem-name "(double x, double y) {\n"
     "#endif\n"
     "    if (isless(fabs(x), 9007199254740992.0) && isless(fabs(y), 9007199254740992.0)) {\n"
     "        int64_t xi = (int64_t)x, yi = (int64_t)y;\n"
@@ -118,6 +166,7 @@
     "    }\n"
     "    return fmod(x, y);\n"
     "}\n"
+    (if narrow? (string narrow-rem "\n") "")
     "#endif\n"))
 
 # True when `bc` contains rem.
@@ -154,9 +203,22 @@
   (out "  s[" a "] = bender_wrap_number("
        (if imm? (string "nxa1_ " sym " nxa2_") (ordered sym "nxa1_" "nxa2_")) "); }"))
 
+# An adjacent load only suggests a divisor: a branch or resumed entry can
+# skip it. nx_u32_rem checks the actual RHS before using the C literal.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn- rem-expr [d pc rhs]
+  (def load (if narrow? (if d (if (> pc 0) (get (d :bytecode) (- pc 1))))))
+  (def q (if load (if (= rhs (get load 1))
+                    (cond (= 'ldi (load 0)) (load 2)
+                          (= 'ldc (load 0)) (get (d :constants) (load 2))))))
+  (if (if (number? q) (if (<= 1 q 4294967295) (= q (math/floor q))))
+    (string "nx_u32_rem(nxd1_, nxd2_, UINT32_C(" (string/format "%.0f" q) "))")
+    "nx_int_rem(nxd1_, nxd2_)"))
+
 # `op` is canonical (divd -> div); (op a c z): destination a, operands c and z
 # (z the signed immediate for divim).
-(defn emit [out op a c z k]
+(defn emit [out op a c z k &opt d]
+  (def rem (if (= op 'rem) (rem-expr d k z)))
   (def a (string a)) (def c (string c)) (def z (string z)) (def k (string k))
   (out "NX_TICK(); NX_NUM(" c "," k ");")
   (if (= op 'divim) nil (out "NX_NUM(" z "," k ");"))
@@ -167,6 +229,6 @@
        (cond
          (= op 'divf) "floor(nxd1_ / nxd2_)"
          (= op 'mod) "(nxd2_ == 0) ? nxd1_ : (nxd1_ - nxd2_ * floor(nxd1_ / nxd2_))"
-         (= op 'rem) "nx_int_rem(nxd1_, nxd2_)"
+         (= op 'rem) rem
          "nxd1_ / nxd2_")
        "); }"))

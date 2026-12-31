@@ -1,0 +1,87 @@
+# Exercise the actual boxed and captured remainder emitters, including a
+# resumed instruction with a different live divisor. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def option "BENDER_NATIVE_U32_REM")
+(defn isolated-env []
+  (def env (make-env))
+  (put env *module-cache* (dyn *module-cache*))
+  (put env *module-make-env* (dyn *module-make-env*))
+  env)
+
+(defn load-emitters [setting]
+  (def saved (os/getenv option))
+  (defer (os/setenv option saved)
+    (os/setenv option setting)
+    (with-dyns [*module-cache* @{} *module-make-env* isolated-env]
+      (def exact (require "../tools/native-exact-divide"))
+      {:helper (get-in exact ['int-rem :value])
+       :prelude (get-in exact ['prelude :value])
+       :op (get-in (require "../tools/native-gen-ops") ['emit-op :value])
+       :boxed (when (= setting "1") (get-in (require "../tools/loop-executor") ['emit :value]))
+       :state (when (= setting "1") (get-in (require "../tools/native-captured-state-wpo") ['emit :value]))})))
+
+(def literal (disasm (fn [x] (% x 97))))
+(defn statement [e d pc]
+  (def b @"")
+  (defn out [& args] (buffer/push-string b #@args "\n"))
+  ((e :op) out d pc ((d :bytecode) pc))
+  (string b))
+
+(def off (load-emitters nil))
+(def on (load-emitters "1"))
+(each value ["0" "true"]
+  (def other (load-emitters value))
+  (assert (= (off :helper) (other :helper)))
+  (assert (= (statement off literal 1) (statement other literal 1))))
+(assert (not (string/find "nx_u32_rem" (off :helper))))
+(assert (string/find "nx_int_rem(nxd1_, nxd2_)" (statement off literal 1)))
+(def code (statement on literal 1))
+(assert (string/find "nx_u32_rem(nxd1_, nxd2_, UINT32_C(97))" code))
+(assert (string/find code ((on :boxed) 7 literal)) "both boxed emitters agree")
+(assert (string/find "NX_NUM(0,1);" code))
+(assert (string/find "NX_NUM(1,1);" code))
+(assert (string/find "NXH_OPAQUE(nxd1_); NXH_OPAQUE(nxd2_);" code))
+(each [q expect] [[1 "1"] [65537 "65537"] [4294967295 "4294967295"]
+                  [-1 nil] [0 nil] [2.5 nil] [4294967296 nil] [:opaque nil]]
+  (def d (disasm (asm {:arity 1 :slotcount 3 :constants [q]
+                       :bytecode '[(ldc 1 0) (rem 2 0 1) (ret 2)]})))
+  (assert (string/find (if expect (string "UINT32_C(" expect ")") "nx_int_rem(nxd1_, nxd2_)")
+                       (statement on d 1))))
+(def dynamic (disasm (fn [x q] (% x q))))
+(assert (string/find "nx_int_rem(nxd1_, nxd2_)" (statement on dynamic 0)))
+(def unrelated (disasm (asm {:arity 2 :slotcount 3
+                             :bytecode '[(ldi 2 31) (rem 2 0 1) (ret 2)]})))
+(assert (string/find "nx_int_rem(nxd1_, nxd2_)" (statement on unrelated 1)))
+
+# The divisor is a live upvalue, not a bytecode literal. The shared helper
+# must also be present when the closure is the only emitted executor.
+(defn factory [initial q]
+  (var state initial)
+  (fn [a b] (set state (% (+ (* state a) b) q)) (/ state q)))
+(def captured ((on :state) 8 (disasm (factory 5 31))))
+(assert (string/find (on :helper) captured))
+(assert (string/find " = nx_int_rem(wpos_result_" captured))
+(assert (string/find "bender_native_captured_values(" captured))
+
+(when (and (has-value? [:aarch64 :x64] (os/arch))
+           (has-value? [:macos :linux] (os/which))
+           (empty? (os/getenv "SUBRUN" "")))
+  (def root (fresh-root "bender-native-u32-rem"))
+  (array/push scratch-roots root)
+  # Count the old helper's calls in this translation unit only. A correct
+  # result from an implementation that always declines would fail the test.
+  (spit (string root "/rem.h")
+        (string (on :prelude)
+                (string/replace-all "return nx_full_rem(x, y);"
+                                    "++misses; return nx_full_rem(x, y);" (on :helper))))
+  (spit (string root "/literal.inc") code)
+  (def binary (string root "/rem"))
+  (def status (os/execute [(os/getenv "CC" "cc") "-std=c99" "-O2" "-fno-fast-math"
+                           "-ftrapping-math" "-ffp-contract=off" "-I" root
+                           "test/native-u32-rem.c" "-lm" "-o" binary] :p))
+  (assert (zero? status) "compile the emitted remainder and VM reference")
+  (when (zero? status)
+    (assert (zero? (os/execute [binary] :p)) "result bits, exceptions, and selected path")))
+(end-suite)

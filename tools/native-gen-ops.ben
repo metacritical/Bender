@@ -197,7 +197,7 @@
         (out "f->data[f->stacktop++] = s[" (s a) "]; f->data[f->stacktop++] = s[" (s c) "]; f->data[f->stacktop++] = s[" (s z) "];") true)
     (= op 'err) (do (out "NX_BOUNDARY(" (s k) ");") true)
     (or (= op 'eq) (= op 'neq)) (do (emit-eq out k a c z op) true)
-    (get exact-divide/ops op) (do (exact-divide/emit out op a c z k) true)
+    (get exact-divide/ops op) (do (exact-divide/emit out op a c z k d) true)
     (get lp/arithmetic op) (do (exact-divide/emit-arith out (get lp/arithmetic op) a c z k (get lp/immediate op)) true)
     (get lp/comparisons op)
     (do

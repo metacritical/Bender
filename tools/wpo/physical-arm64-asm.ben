@@ -1,6 +1,7 @@
 # AI-authored AArch64 instruction selection for a checked physical CFG.
 (import ./early-copies :as copies)
 (import ./early-machine-nan :as nan)
+(import ./early-machine-ranges :as ranges)
 (import ./physical-arm64-recovery :as recovery)
 
 (def- arithmetic {:add "fadd" :sub "fsub" :mul "fmul" :div "fdiv"})
@@ -188,7 +189,7 @@
            (let [byte offset] (+= offset 8) {:kind :stack :offset byte})))
        args))
 
-(defn- scalar [line miss ins flags-only defer-nan fast short cached]
+(defn- scalar [line miss ins flags-only defer-nan fast short cached nonzero]
   (def {:op op :scalar p :literal literal} ins)
   (unless (and (= :const op) (or (function? (literal :value)) (cfunction? (literal :value))))
     (each {:home home :reg r} (p :loads)
@@ -228,7 +229,7 @@
         # Both entry paths require FPCR=0: FCMP neither flushes subnormals
         # nor sets their input-denormal flag. Numeric inputs exclude sNaNs;
         # deferred arithmetic can supply only quiet NaNs.
-        (when (= :div op)
+        (when (and (= :div op) (not nonzero))
           (if fast
             (do
               (line "fcmp " right ", #0.0") # Both zero signs; qNaN is unordered.
@@ -364,6 +365,7 @@
                         false-bits)))
 
 (defn- emit-body [cfg name args spill-bytes frame live polling visible fast short resume scheduled binary]
+  (def proofs (if resume (ranges/analyze cfg) {}))
   (def text (if binary @[] @""))
   (var slots 0)
   (defn out [& pieces]
@@ -402,7 +404,7 @@
     (out (block-label id) ":")
     (def instructions (get-in cfg [:blocks id :instructions]))
     (def condition (branch-condition instructions ((live :out) id)))
-    (def deferred (nan/deferred-guards instructions))
+    (def [deferred nonzero] (nan/guards instructions (proofs id)))
     (def cached (when fast @{}))
     (eachp [index ins] instructions
       (case (ins :op)
@@ -451,7 +453,7 @@
           (when cached (table/clear cached))
           (simultaneous line miss (edge-copies ins) spill-bytes frame fast short scheduled))
         (scalar line miss ins (and condition (= index (- (length instructions) 2))) (deferred index)
-                fast short cached))))
+                 fast short cached (nonzero index)))))
   (out miss ":")
   (line "fmov d0, xzr")
   (out exit ":")

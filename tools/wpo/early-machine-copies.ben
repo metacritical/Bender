@@ -18,21 +18,21 @@
    :lte {:form true} :gte {:form true} :neq {:form true}
    :branch {:targets true} :jump {:targets true} :return {:fixed-uses true}
    :parallel-copy {:moves true}
-   :poll {:abi true :pc true :clobbers true :safepoint true}})
+   :poll {:abi true :pc true :clobbers true :safepoint true :recovery true}})
 
 (defn- raw-move? [ins]
   (and (= :move (ins :op))
        (= :number (get-in ins [:uses 0 :storage]) (get-in ins [:defs 0 :storage]))))
 
-(defn- checked [lowered]
+(defn- checked [lowered maps]
   (def path (get-in lowered [:cfg :path]))
-  (check/check (struct path lowered) path))
+  (check/check (struct path lowered) path maps))
 
-(defn- eligible? [lowered spend]
+(defn- eligible? [lowered spend maps]
   (def cfg (lowered :cfg))
-  (need (and (contract/known-fields? lowered {:ok true :cfg true :liveness true})
+  (need (and (contract/known-fields? lowered {:ok true :cfg true :liveness true :frame-recipes maps})
              (contract/known-fields? cfg cfg-fields)) :machine-copy-shape)
-  (checked lowered)
+  (checked lowered maps)
   (var found false)
   (each block (cfg :blocks)
     (need (contract/known-fields? block block-fields) :machine-copy-shape)
@@ -41,7 +41,8 @@
       (def extra (extra-fields (ins :op)))
       # Also refuse unexpected metadata on otherwise known ops, including
       # implicit operands or observations the copy analysis doesn't model.
-      (need (and extra (all |(or (instruction-fields $) (extra $)) (keys ins)))
+      (need (and extra (or maps (not (has-key? ins :recovery)))
+                 (all |(or (instruction-fields $) (extra $)) (keys ins)))
             :machine-copy-shape)
       (when (raw-move? ins) (set found true))))
   found)
@@ -109,7 +110,7 @@
           (array/push work succ)))))
   before)
 
-(defn- rewrite-uses [cfg before spend]
+(defn- rewrite-uses [cfg before spend maps]
   (def operands (cfg :operands))
   (defn rewrite-block [block]
     (def entry-facts (before (block :id)))
@@ -127,11 +128,16 @@
           (set id (facts id)))
         (operands id))
       (def replacement
-        (if (or (empty? facts) (empty? uses) (= :parallel-copy op))
+        (if (or (empty? facts) (empty? uses) (and (not maps) (= :parallel-copy op)))
           ins
           (let [inputs (tuple #@(map resolve-copy uses))]
             (cond
               (= uses inputs) ins
+              # In the recovery-aware pass, resolve all sources in the old
+              # state. A preceding poll still reads its original operands.
+              (= :parallel-copy op)
+              (assoc ins :uses inputs :moves
+                (tuple #@(map (fn [move src] (assoc move :from src)) (ins :moves) inputs)))
               (= :return op) (assoc ins :uses inputs
                                         :fixed-uses [[(first inputs) (get-in ins [:fixed-uses 0 1])]])
               (assoc ins :uses inputs)))))
@@ -156,7 +162,12 @@
                    (or (not (needed dest)) (= dest (get-in ins [:uses 0 :id])))))
       (array/push kept ins)
       (each operand defs (put needed (operand :id) nil))
-      (each operand uses (put needed (operand :id) true))))
+      (each operand uses (put needed (operand :id) true))
+      # A poll reads the original vregs even when all arithmetic users
+      # now read their sources instead. AI-authored by OpenAI GPT-6.3 Astra.
+      (each operand (get-in ins [:recovery :roots] [])
+        (spend 1)
+        (put needed (operand :id) true))))
   (reverse kept))
 
 (defn- reposition [cfg bodies spend]
@@ -177,16 +188,17 @@
 
 (defn fold
   `Propagate raw binary64 copies and remove newly dead raw :move operations
-   in a private scalar CFG. Inline deferred polls and simultaneous edge
-   transfers retain their original operands and placement. Return the exact
+   in a private scalar CFG. Polls retain their original operands and
+   placement. With maps, fold simultaneous sources before all writes,
+   retaining the complete pre-copy frame. Return the exact
    original lowering on refusal, exhausted budget, or no eliminated moves.`
-  [lowered]
+  [lowered &opt maps]
   (try
     (do
       (def spend (contract/budget contract/default-work-limit))
-      (unless (eligible? lowered spend) (break lowered))
+      (unless (eligible? lowered spend maps) (break lowered))
       (def cfg (lowered :cfg))
-      (def rewritten (rewrite-uses cfg (solve cfg spend) spend))
+      (def rewritten (rewrite-uses cfg (solve cfg spend) spend maps))
       # Use the new reads at the original positions to find live-out sets.
       # A backward sweep can then discard dead copies, including local
       # chains; every successor still sees the same live-out values.
@@ -198,6 +210,6 @@
         (break lowered))
       (def result (reposition rewritten bodies spend))
       (def candidate (assoc lowered :cfg result :liveness (live/analyze result spend)))
-      (checked candidate)
+      (checked candidate maps)
       candidate)
     ([_] lowered)))
