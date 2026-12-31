@@ -181,7 +181,10 @@ static void check_live_gc_view(void) {
     }
 #else
     const size_t major_limit = 32 + 1024;
-    const size_t scoped_limit = ((size_t)8 << 20) + 8 + 96;
+    /* The detached fiber has one live block and no process. Test both
+     * sides of the current plain-fiber threshold without calling the
+     * predicate under test. AI-authored by OpenAI GPT-6.3 Astra. */
+    const size_t scoped_limit = BENDER_PLAIN_FIBER_MINOR_BASE + 8 + BENDER_PLAIN_FIBER_MINOR_SCALE;
     const size_t global_limit = 8 + 2 * 256;
     assert(cx.gc.next_collection == &bender_vm.next_collection);
     const size_t pressure = bender_vm.next_collection;
@@ -208,7 +211,7 @@ static void check_live_gc_view(void) {
     assert(!nf_checkpoint_due(&cx));
 
     ++f.gc_nursery_bytes;
-    assert(nf_checkpoint_due(&cx)); /* 8 MiB + 8 + 96, inclusive */
+    assert(nf_checkpoint_due(&cx)); /* Plain-fiber limit, inclusive. */
     ++f.gc_minor_blocks;
     assert(!nf_checkpoint_due(&cx));
 
