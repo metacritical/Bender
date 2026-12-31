@@ -1,0 +1,61 @@
+# Benchmark bytecode coverage
+
+On macOS ARM64, **all 90 VM mnemonics dispatched** in benchmark source code. A bounded replay of 48 existing benchmark programs and variants reached 71 mnemonics. Two supplemental programs contributed the other 19. Together they run nine additional microbenchmarks; their output at the qualification size matched independent Common Lisp implementations compiled by SBCL. There was a named-function witness for each mnemonic and the profiler reported zero dropped events.
+
+For example, a canceled request took `cncl` in `rt-exchange`, a signaled error took `prop` in `rt-relay`, and a cyclic difference calculation used `movf` to store its previous sample in slot 256. The `noop` workload has a separate control running the same recurrence without the extra dispatch.
+
+That result measures *reached instructions*. It does not establish that SBCL uses the same instructions, that every operand, branch, or recovery path was covered, or that Bender’s direct backend lowered all 90. For example, the SBCL fiber workload implements the same request/reply protocol using continuations. Its checksum checks that protocol; it says nothing about the relative cost of VM fiber operations.
+
+## Reproduce the 90-mnemonic gate
+
+From the Bender checkout, with Python 3.9+, Clang, Make and native SBCL on `PATH`:
+
+```sh
+evidence=$(mktemp -d "${TMPDIR:-/tmp}/bender-bytecode.XXXXXXXX")
+mkdir "$evidence/site-src"
+git archive HEAD | tar -x -C "$evidence/site-src"
+make -C "$evidence/site-src" clean
+make -C "$evidence/site-src" -j4 CC=clang NATIVE_EXECUTORS=0 \
+  CFLAGS='-O2 -DBENDER_TTFX_SITE_PROFILE' build/bender
+make bench-bytecode-coverage SITE_VM="$evidence/site-src/build/bender" \
+  OUT="$evidence/qualification"
+```
+
+The diagnostic interpreter runs with JIT disabled. [`replay-plan.py`](replay-plan.py) specifies the inputs; the probe counts original VM PCs only when the definition’s source matches the benchmark file. `coverage.json` separates existing and incremental coverage and gives the source, definition hash, original PC, and positive count for each mnemonic. Adjacent directories contain the raw VM logs, stdout and SBCL disassembly. The gate checks all planned processes, supplemental results, named witnesses, and dropped events. Rerunning `dispatch.py report` reconstructs the reported counts from the raw logs against the current source digests.
+
+If a regular native-executor build is available at `build/bender`, add `AOT_VM="$PWD/build/bender"` to the last Make command to check the two supplemental programs as production images too (C on all supported hosts, direct on ARM64).
+
+## Discover and compare the wider corpus
+
+The opcode replay is smaller than the full catalog. Use [`catalog.py`](catalog.py) to inventory workload rows, source files (including archives and fragments), and Make targets. A row with no local Bender implementation stays in the catalog. Source-file counts and case counts are different: several workloads share a file, and one base workload can have multiple implementation variants.
+
+The macOS ARM64 capture against runtime `049b1b221` produced these separate results:
+
+| Question | Observation |
+|---|---|
+| What was present in original static bytecode? | 3,194 definitions, 41,525 instruction words, 78 mnemonics across 188 source files. 139 files captured without a reported error or skipped initializer; 49 partial captures are retained. |
+| Do the generated function peers return the same values? | 102 definitions matched on all 537 selected inputs. Other definitions were refused or lacked a usable comparison. Top-level forms count as definitions. |
+| How much direct machine code linked? | Both AOT build modes linked 164 of 188 sources. 17 ARM64 object bodies from 11 sources matched the bytes in their linked executable. An image built with `--backend direct` can use C or VM fallback throughout. |
+| Which direct bodies were observed executing here? | LLDB stopped in `reduction`, `midpoint` and `swap`. The larger link census did not execute its images. |
+
+```sh
+python3 -B bench/bytecode-coverage/catalog.py --out "$evidence/catalog.json"
+python3 -B bench/bytecode-coverage/benchmarks.py --catalog "$evidence/catalog.json" \
+  --out "$evidence/bytecode" --bender "$PWD/build/bender"
+python3 -B bench/bytecode-coverage/peers.py "$evidence/bytecode" --out "$evidence/peers"
+```
+
+`benchmarks.py` uses the ordinary compiler, records declaration replay and skipped top-level effects, and retains partial captures. `peers.py` compares supported closed definitions on a bounded input domain; admission or matching a few results is not a proof about all possible calls. Application-level peers have separate runners and oracles. `linked.py` records C and direct production-build results; seeing a linked ARM64 body does not by itself show that a call entered it. Generated artifacts and source provenance belong in private evidence directories.
+
+| Comparison | Runner | Result to inspect |
+|---|---|---|
+| Warm and extended workloads | `standard.py --out DIR` | `results.json`: input sizes, libraries, declared tolerances, RNG differences, per-mode refusals |
+| Applications, panels and loops on macOS ARM64 | `applications.py --out DIR` | `coverage.json`, `functions.tsv`: which symbols were linked, sampled or reached under the debugger |
+| Imported and generated workload rows | `imported.py --out DIR` | `report.json`: source availability, port identity, stdout and listed code |
+| Startup and threaded program images | `thread-work.py --direct --out DIR` | `results.json`: expected and observed outputs for all worker counts |
+| Study kernels and rounding probes | `study.py --out DIR` | `summary.json`: observed values, binary64 checks and SBCL listings |
+| Joined catalog and mnemonic evidence | `results.py EVIDENCE --coverage FILE --out FILE` | One record per catalog row; one entry per mnemonic with original PCs, peer status and a dispatch witness |
+
+Run each Python command with `python3 -B bench/bytecode-coverage/<runner>`; consult `--help` for platform, input, and tool overrides. Source discovery and comparison need a regular Bender build in `build/`. The instrumented interpreter is only needed for dynamic opcode counts.
+
+The audit and supplemental workloads were AI-authored by OpenAI GPT-6.2 Astra under Pankaj Doharey’s direction for Bender, a language developed from Janet. No timings from the coverage run are production benchmark results.

@@ -1,0 +1,183 @@
+# Capture each normal compiler thunk before evaluating declarations and imports.
+# AI-authored by OpenAI GPT-6.2 Astra.
+(import ../../tools/doc-search :as json)
+
+(def [_ source definitions-path events-path & source-args] (dyn :args))
+(def definitions (file/open definitions-path :wb))
+(def events (file/open events-path :wb))
+(def input (file/open source :rb))
+(assert (and definitions events input) "cannot open compiler input or capture files")
+
+# Initializers and macro expansions are real Bender code. Permit reading source
+# imports, but prevent them from modifying files, accessing the network, loading
+# native code, starting other processes, or exiting the collector.
+(sandbox :fs-write :fs-temp :net :ffi :modules :subprocess :exit :signal :threads :chroot)
+(def env (make-env))
+(put env :source source)
+(put env *args* (array source #@source-args))
+(var index -1)
+(var head nil)
+(var location nil)
+(var prefix :replayed)
+(var phase nil)
+
+(def utf8
+  (peg/compile
+    ~{:main (* (any (+ (range "\x00\x7f")
+                       (* (range "\xc2\xdf") :cont)
+                       (* "\xe0" (range "\xa0\xbf") :cont)
+                       (* (range "\xe1\xec" "\xee\xef") :cont :cont)
+                       (* "\xed" (range "\x80\x9f") :cont)
+                       (* "\xf0" (range "\x90\xbf") :cont :cont)
+                       (* (range "\xf1\xf3") :cont :cont :cont)
+                       (* "\xf4" (range "\x80\x8f") :cont :cont))) -1)
+      :cont (range "\x80\xbf")}))
+
+(defn text [s]
+  (if (peg/match utf8 s) s
+    {:type "string" :encoding "hex"
+     :value (string/join (map |(string/format "%02x" $) s))}))
+
+(defn constant [x]
+  (def t (type x))
+  (case t
+    :nil nil
+    :boolean x
+    :number (cond
+              (not= x x) {:type "number" :value "nan"}
+              (= x math/inf) {:type "number" :value "+inf"}
+              (= x math/-inf) {:type "number" :value "-inf"}
+              x)
+    :string (text x)
+    :keyword {:type "keyword" :value (text (string x))}
+    :symbol {:type "symbol" :value (text (string x))}
+    :core/s64 {:type "core/s64" :decimal (string x)}
+    :core/u64 {:type "core/u64" :decimal (string x)}
+    :function {:type "function" :name (disasm x :name) :source (disasm x :source)
+               :arity (disasm x :arity) :location (get (disasm x :sourcemap) 0)}
+    :cfunction {:type "cfunction" :description (describe x)}
+    :tuple {:type "tuple" :syntax (tuple/type x) :items (map constant x)}
+    :struct {:type "struct" :entries (map (fn [[k v]] [(constant k) (constant v)]) (pairs x))}
+    # Mutable objects (sometimes the caller's entire module environment) are
+    # references, not literal constants for a machine-code translator.
+    (if (or (array? x) (table? x) (buffer? x))
+      {:type t :representation "opaque-reference" :length (length x)}
+      {:type t :representation "opaque-reference"})))
+
+# doc-search/json prints numbers with Bender's display precision. Preserve all
+# double bits that JSON numbers can represent, including the sign of zero.
+(defn encode [x]
+  (cond
+    (number? x) (let [s (string/format "%.17g" x)] (if (= "-0" s) "-0.0" s))
+    (indexed? x) (string "[" (string/join (map encode x) ",") "]")
+    (dictionary? x) (string "{" (string/join
+                      (map (fn [[k v]] (string (json/json-string k) ":" (encode v)))
+                           (sort-by first (pairs x))) ",") "}")
+    (json/json x)))
+
+(defn write-row [f row]
+  (file/write f (encode row) "\n")
+  (file/flush f))
+
+(defn event [kind & kv]
+  (write-row events (struct :event kind :form index :head head :location location
+                            :prefix prefix #@kv)))
+
+(defn emit-def [d path parent]
+  (def suffix (string/join (map string path) "/"))
+  (def id (string source "#" index (if (empty? path) "" (string "/" suffix))))
+  (def code (d :bytecode))
+  (assert (= (length code) (length (d :bytecode-words))) "missing raw instructions")
+  (def sm (d :sourcemap))
+  (assert (or (nil? sm) (= (length sm) (length code))) "misaligned source map")
+  (def instructions
+    (map (fn [ins]
+           (if (and (tuple? ins) (symbol? (get ins 0)))
+             [(string (ins 0)) #@(tuple/slice ins 1)]
+             (error (string "disasm returned an undecodable instruction: " ins))))
+         code))
+  (write-row definitions
+    {:source source :compiler_source (d :source) :id id :form index :parent parent
+     :def_path path :form_head head :form_location location :prefix prefix
+     :name (or (d :name) "<anonymous>") :compiler_name (d :name)
+     :arity (d :arity) :min_arity (d :min-arity) :max_arity (d :max-arity)
+     :vararg (d :vararg) :structarg (d :structarg) :namedargs (d :namedargs)
+     :flags (d :flags) :slots (d :slotcount) :environments (d :environments)
+     :symbolmap (d :symbolmap) :instructions instructions :words (d :bytecode-words)
+     :sourcemap sm :constants (map constant (d :constants)) :children (length (d :defs))})
+  (eachp [i child] (d :defs) (emit-def child [#@path i] id)))
+
+(def declarations
+  ['def 'def- 'var 'var- 'defn 'defn- 'defmacro 'defmacro- 'defglobal 'varglobal
+   'defrecord 'defproc 'defdyn 'declare 'import 'use 'require 'import* 'eval-string 'setdyn 'set])
+
+# Do not start actors or wait for messages from skipped workload phases in a
+# binding initializer. The thunk itself is still captured, with no placeholder
+# installed for its value; all later definitions carry the incomplete prefix.
+(def blocking ['ev/take 'ev/give 'ev/select 'ev/thread 'ev/go 'ev/sleep 'proc/recv
+               'proc/spawn 'proc/spawn-local 'proc/send 'proc/lanes-start])
+(defn blocking-call [x]
+  (when (indexed? x)
+    (def op (get x 0))
+    (cond
+      (has-value? blocking op) op
+      (has-value? ['fn 'quote 'quasiquote] op) nil
+      (some blocking-call x))))
+
+# Some benchmark drivers concatenate an exact prefix of real definitions
+# before a checked-in fragment. Load those definitions into this same compiler
+# environment, without counting their PCs a second time as fragment bytecode.
+(when-let [prelude (os/getenv "BENDER_CAPTURE_PRELUDE")]
+  (try
+    (dofile prelude :env env
+      :evaluator (fn [thunk form &]
+                   (if (and (tuple? form) (has-value? declarations (get form 0)))
+                     (thunk)
+                     (do (event :context-runtime-skipped :context_location
+                                (and (tuple? form) (tuple/sourcemap form)))
+                         (set prefix :runtime-skipped)))))
+    ([e f]
+      (event :context-error :message (text (string e)))
+      (debug/stacktrace f e "")
+      (set prefix :incomplete)))
+  (put env :source source))
+
+(run-context
+  {:env env :source source :chunks (fn [buf _] (file/read input 4096 buf))
+   :expander (fn [form]
+               (++ index)
+               (set head (and (tuple? form) (symbol? (get form 0)) (string (form 0))))
+               (set location (and (tuple? form) (tuple/sourcemap form)))
+               (set phase :compile)
+               (event :begin)
+               form)
+   :evaluator (fn [thunk form &]
+                (set phase :capture)
+                (emit-def (disasm thunk) [] nil)
+                (if (and head (has-value? declarations (symbol head)))
+                  (if-let [op (and (has-value? ["def" "def-" "var" "var-" "set" "setdyn"] head)
+                                   (blocking-call (last form)))]
+                    (do (event :initializer-skipped :call (string op))
+                        (set prefix :incomplete))
+                    (do
+                      (set phase :initialize)
+                      (event :initialize)
+                      (thunk)
+                      (event :initialized)))
+                  (do (event :runtime-skipped)
+                      (when (= prefix :replayed) (set prefix :runtime-skipped)))))
+   :on-compile-error (fn [msg f _ l c]
+                       (event :compile-error :message (text (string msg)) :line l :column c)
+                       (when f (debug/stacktrace f msg ""))
+                       (set prefix :incomplete))
+   :on-parse-error (fn [p _]
+                     (event :parse-error :message (text (string (parser/error p)))
+                            :parser_location (parser/where p))
+                     (put env :exit true))
+   :on-status (fn [f x]
+                (unless (= (fiber/status f) :dead)
+                  (event :error :phase phase :signal (fiber/status f) :message (text (string x)))
+                  (debug/stacktrace f x "")
+                  (set prefix :incomplete)
+                  (when (fiber/can-resume? f) (cancel f "capture interrupted"))))})
+(event :end)

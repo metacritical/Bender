@@ -1,0 +1,73 @@
+# Three scalar microbenchmarks. AI-authored by OpenAI GPT-6.2 Astra.
+# CLI: supplemental-scalar.ben [iterations=4096] [checksum|time|disasm]
+
+(defn packed-lanes [n]
+  (var word -2130771713)
+  (var sum 0)
+  (for i 0 n
+    (def shift (blshift (band i 3) 3))
+    # brushift takes a uint32; all other bitwise operations take int32.
+    # Shifting by 1..25 here also puts the result back in int32 range.
+    (def unsigned (if (< word 0) (+ word 4294967296) word))
+    (def payload (band (bxor i (brushift unsigned (+ shift 1))) 255))
+    (def byte (bor (bxor payload 90) 1))
+    (def clear-mask (bnot (blshift 255 shift)))
+    (set word (bor (band word clear-mask) (blshift byte shift)))
+    (+= sum (+ (brushift unsigned 24) (brshift word (+ 16 (band i 7))))))
+  sum)
+
+(defn tile-walk [n width]
+  (var last-tile 0)
+  (var last-offset 0)
+  (var sum 0)
+  (for i 0 n
+    # Dwell twice per position. Floor division keeps the offset in [0,width)
+    # even on the negative half of the scan.
+    (def position (- (band (* (brshift i 1) 5) 255) 128))
+    (def tile (div position width))
+    (def offset (mod position width))
+    (+= sum (* offset (cmp offset last-offset)))
+    (when (not= tile last-tile) (+= sum width))
+    (set last-tile tile)
+    (set last-offset offset))
+  sum)
+
+# Sum squared first differences of a cyclic voltage stream, in ADC counts.
+# Keep the previous sample in a far slot, including across the loop backedge.
+# Explicit assembly avoids manufacturing 256 live source locals for this case.
+(def difference-energy
+  (asm {:name "difference-energy" :source (dyn :current-file) :arity 3
+        :slots '[n samples volts-per-count i sum idx sample previous delta energy continue]
+        :bytecode '[(ldi i 0) (ldi sum 0) (geti previous samples 7) (movf previous 256)
+                    :loop (lt continue i n) (jmpno continue :done)
+                    (bandim idx i 7) (in sample samples idx) (movn previous 256)
+                    (subd delta sample previous) (divd delta delta volts-per-count)
+                    (muld energy delta delta)
+                    (addd sum sum energy) (movf sample 256)
+                    (addim i i 1) (jmp :loop)
+                    :done (ret sum)]}))
+
+# All samples are multiples of 0.125 V. Differences in counts and their
+# squared sum are exactly representable in binary64 for the whole CLI range.
+(def samples [0.125 -3.75 1.5 7.875 -0.625 0.0 3.25 -4.125])
+
+(defn main [&]
+  (def [_ iterations mode & extra] (dyn :args))
+  (def n (scan-number (or iterations "4096")))
+  (assert (and (int? n) (<= 0 n 1000000)) "iterations: 0..1000000")
+  (assert (and (empty? extra) (or (nil? mode) (= mode "checksum") (= mode "time") (= mode "disasm")))
+          "mode: checksum, time or disasm")
+  (each [name kernel args] [["packed-lanes" packed-lanes [n]]
+                            ["tile-walk" tile-walk [n 17]]
+                            ["difference-energy" difference-energy [n samples 0.125]]]
+    (if (= mode "disasm")
+      (let [code (disasm kernel)]
+        (print name " " (code :source))
+        (each ins (code :bytecode) (printf "  %q" ins)))
+      (do
+        (def start (os/clock :monotonic))
+        (def value (apply kernel args))
+        (def seconds (- (os/clock :monotonic) start))
+        (if (= mode "time")
+          (printf "%s %.0f %.9f" name value seconds)
+          (printf "%s %.0f" name value))))))

@@ -978,3 +978,8 @@ test-wpo-bounds: $(NATIVE_TEST_RUNTIME)
 test-wpo-parity: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
 	CC='$(HOSTCC)' sh test/wpo-parity.sh test/fixtures/wpo-vector.ben test/fixtures/wpo-mutation.ben
+
+.PHONY: bench-bytecode-coverage
+bench-bytecode-coverage:
+	@test -n "$(SITE_VM)" && test -n "$(OUT)" || { echo 'set SITE_VM to the instrumented interpreter and OUT to a new directory' >&2; exit 1; }
+	python3 -B bench/bytecode-coverage/qualify.py --site-vm "$(SITE_VM)" --out "$(OUT)" $(if $(AOT_VM),--aot-vm "$(AOT_VM)")

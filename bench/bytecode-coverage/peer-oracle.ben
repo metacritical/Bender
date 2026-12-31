@@ -1,0 +1,61 @@
+# Assemble the captured instruction stream and run it in a bounded VM fiber.
+# AI-authored by OpenAI GPT-6.2 Astra.
+(defn peer-hex [bytes]
+  (string/join (map |(string/format "%02x" $) bytes)))
+
+(defn peer-scalar [x]
+  (case (type x)
+    :number (string "n:" (peer-hex (buffer/push-float64 @"" :be x)))
+    :boolean (if x "true" "false")
+    :nil "nil"
+    (if (bytes? x)
+      (string (type x) ":" (peer-hex (string/bytes (string x))))
+      (error "unsupported return type"))))
+
+(defn peer-value [x]
+  (def tokens @[])
+  (defn walk [x depth]
+    (assert (and (< (length tokens) 256) (<= depth 20)) "result too large")
+    (if (indexed? x)
+      (do (array/push tokens (string (if (tuple? x) (tuple/type x) :array) "/" (length x)))
+          (each v x (walk v (+ 1 depth))))
+      (array/push tokens (peer-scalar x))))
+  (walk x 0)
+  (string/join tokens ","))
+
+(defn peer-exercise [index spec words cases limit]
+  (def f (asm spec))
+  (def d (disasm f))
+  (assert (deep= (d :bytecode) (spec :bytecode)) "opcode round trip differs")
+  (when words
+    (assert (deep= (d :bytecode-words) words) "raw words differ")
+    (print "V " index " " (length words)))
+  (assert (= (d :arity) (d :max-arity) (d :min-arity) (spec :arity)))
+  (assert (= (d :slotcount) (spec :slotcount))
+          (string "captured slot count " (spec :slotcount) ", assembler derived " (d :slotcount)))
+  # These comparison helpers are outside the measured/translated function.
+  (assert (deep= (map peer-value (d :constants)) (map peer-value (spec :constants))))
+  (eachp [i argv] cases
+    # Break only to enter the original frame, then remove the breakpoint.
+    # Permanently marked words can change instructions which inspect their
+    # own opcode (notably mkbtp). Single-step only for the budget preflight.
+    (debug/fbreak f 0)
+    (def fib (fiber/new (fn [] (apply f argv)) :a))
+    (var value (resume fib))
+    (debug/unfbreak f 0)
+    (var steps 0)
+    (while (and (< steps limit) (= :debug (fiber/status fib)))
+      (++ steps)
+      (set value (debug/step fib)))
+    (def output (case (fiber/status fib)
+      :dead (do
+              # Publish a clean, uninstrumented call only. No admitted opcode
+              # mutates an argument, performs I/O, or reads external state.
+              (assert (deep= (d :bytecode-words) ((disasm f) :bytecode-words)))
+              (def actual (peer-value (apply f argv)))
+              (assert (= actual (peer-value value)) "stepped and plain VM results differ")
+              actual)
+      :debug "!step-limit"
+      (let [msg (string value)]
+        (string "!" (fiber/status fib) ":" (peer-hex (string/bytes (string/slice msg 0 (min 256 (length msg)))))))))
+    (print "P " index " " i " " output " " steps)))

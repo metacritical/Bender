@@ -1,0 +1,86 @@
+# Application sections of the function-shapes audit; AI-authored under Pankaj Doharey's direction.
+# Bender definition, linked C body containing analogous work, SBCL function (shipped/best), comparison boundary.
+[binary-trees]
+thunk	main	-	Program initialization
+bottom-up-tree	tree	binary-trees-bottom-up-tree	Branch and two child constructions; malloc nodes versus GC objects
+item-check	check	binary-trees-item-check	Leaf test, two recursive calls and sum
+main	main	game-main	Tree lifetime; C also explicitly walks drop
+[fannkuch]
+thunk	main	-	Program initialization
+count-flips	main	fannkuch-count-flips	C contains the copy and reversal in the permutation driver
+fannkuch-core	main	fannkuch-core	Rotation, countdown and alternating checksum; C int arrays
+main	main	game-main	Array setup and final output
+[fasta]
+thunk	main	-	Constants and cumulative tables
+gen-random	randomseq	fasta-random	Same LCG; Bender numeric remainder, state captured in an environment
+cumulative	randomseq	fasta-cumulative	C changes probabilities in place; Bender builds a new array
+select-char	randomseq	fasta-select	Linear threshold search; C uses its caller's computed draw
+flush-out	main,randomseq	fasta-write-repeat,fasta-write-random	Output batching differs
+emit	main,randomseq	fasta-write-repeat,fasta-write-random	Append to shared output versus fwrite of finished lines
+emit-header	main	game-main	Header output
+emit-repeat	main	fasta-write-repeat	Slab creation, cyclic lookup and tail
+emit-random	randomseq	fasta-write-random	Bender calls selector and pushes bytes; C owns draw, search and store
+main	main	game-main	Three records and shared sequence state
+[k-nucleotide]
+thunk	main	-	Program initialization
+update-count	count	kn-count-kmers	Lookup and increment; C probes a packed integer key
+count-kmers	count	kn-count-kmers	Substring keys versus two-bit encoding
+print-frequencies	main	kn-print-frequencies	Iteration, ordering and formatting
+<anon-4>	cmp	kn-print-frequencies	Sort comparator, not a separate named Lisp function
+count-specific	main,count	kn-specific-count	Full table and final lookup; key materialization differs
+extract-three	main	kn-extract-three	Input extraction and uppercasing
+main	main	game-main	File and record driver
+[mandelbrot]
+thunk	main	-	Initialization
+mandel-iter	main	mandel-iter	Escape recurrence and branch; inspect the containing pixel loop too
+main	main	game-main	Coordinates, row packing and writes
+[nbody]
+thunk	main	-	Constants; C arrays have static storage
+make-vec	-	nbody-make-vec	Bender constructs initial arrays; no C runtime builder
+offset-momentum	main	nbody-offset-momentum	Mass-weighted velocity reduction
+advance	main	nbody-advance	Pair deltas, squared distance, square root and velocity/position updates
+energy	energy	nbody-energy	Kinetic and pair potential reduction
+main	main	game-main	Repeated updates and energy output
+[regex-redux]
+thunk	main	-	Pattern initialization
+count-patterns	main	rr-count-eight-mer	PEG find-all versus POSIX regex versus specialized matcher
+main	main	game-main	Replacements and lengths; different match engines and intermediate buffers
+[revcomp]
+thunk	main	-	Initialization
+make-complement-table	main	rc-complement/-	Best Lisp table created at load time; shipped peer computes complement
+emit-reverse-complement	main	rc-emit-reverse-complement/game-main	Reverse traversal, byte mapping and 60-column wrapping
+main	main	game-main	Record reading and writing; buffering differs
+[spectralnorm]
+thunk	main	-	Initialization
+A	main	spectralnorm-a	Scalar matrix coefficient; C inlines, Bender has a kernel plus wrapper
+Au	main	spectralnorm-au	Row dot product
+Atu	main	spectralnorm-atu	Transposed inputs to the coefficient and row dot product
+AtAu	main	spectralnorm-atau	Two multiplies and a temporary vector; C atav is inlined
+main	main	game-main	Power method and final norm
+[panel]
+thunk	-	-	Top-level timing harness; no C peer for this panel
+fib	-	fib	Recursive recurrence
+tak	-	tak	Three arguments; inspect calls in nr2_level
+tree	-	tree	Two children; arrays versus cons allocation
+count-nodes	-	count-nodes	Test, child reads and recursive sum
+hash-lookup	-	hash-lookup	Table construction and probes; linked integer remainder has sdiv and msub
+adder	-	adder	Closure construction
+<anon-7>	-	adder	Captured bias plus argument; also disassemble the closure instance
+closures	-	closures	Closure invocation; separate from the enclosing loop
+symbols	-	symbols	Tuple chain traversal, dispatch on interned symbols, boxed result
+qsort!	-	qsort!	Two scans, swaps and recursive left partition
+weighted-sum	-	weighted-sum	Post-sort reduction
+sorting	-	sorting	Fill, sort, checksum; declared Lisp sort uses general vector elements
+matrix	-	matrix	Initialization, multiply/add, indexed writes and final readback
+measure	-	measure	Timing harness
+<anon-15>	-	-	Top-level fib timing adapter
+<anon-16>	-	-	Top-level Tak timing adapter
+<anon-17>	-	-	Top-level tree timing adapter
+[loops]
+thunk	main	main	Argument parsing and driver
+reduction	reduction	reduction	Ordered floating sum
+midpoint	midpoint	midpoint	Two divides in the body plus normalization; preserve rounding
+swap	swap	swap	Loop-carried parallel transfer; sequential overwrite changes the result
+run	measure	run-calls	C inlines its run_calls into measure; function pointer is volatile
+measure	measure	measure	Timing and checksum formatting
+short-fn	measure	measure	Hex checksum formatting only

@@ -1,5 +1,8 @@
 # Cross-language benchmark catalog
 
+For source-attributed VM instruction counts and SBCL checksum comparisons, see
+the [benchmark bytecode coverage gate](bytecode-coverage/README.md).
+
 For the integrated Spec and Stage 1 compiler, see the
 [published measurements](../docs/benchmarks.md) and
 [exact rerun commands](results/stage1-688345da3/README.md).

@@ -1,0 +1,146 @@
+# Supplemental runtime panel. Each rt- kernel consumes N records and returns one
+# checksum; the collector can select these functions without counting this driver.
+# CLI: supplemental-runtime.ben [time|replay|list [N=1024 [SEED=17]]]
+# AI-authored by OpenAI GPT-6.2 Astra.
+(def source-file (dyn :current-file))
+
+# Fold three numeric fields and the actual ASCII label bytes. mkstr renders
+# the integer; mkbuf makes the editable wire representation.
+(def rt-label-bytes
+  (asm {:name "rt-label-bytes" :source source-file :arity 1
+        :slots '[id prefix text bytes] :constants ["id:"]
+        :bytecode '[(tchck id :number) (ldc prefix 0) (push2 prefix id) (mkstr text)
+                    (push text) (mkbuf bytes) (ret bytes)]}))
+
+(defn rt-packet [id]
+  (def tail [(+ id 2) (band id 15)])
+  (def bytes (rt-label-bytes id))
+  (put bytes 0 (if (odd? id) 73 105))
+  {:fields ~[,id ,#@tail] :bytes bytes})
+
+(defn rt-packet-score [packet]
+  (def fields (get packet :fields))
+  (def bytes (get packet :bytes))
+  (var score (+ (* 3 (in fields 0)) (* 5 (in fields 1)) (in fields 2)))
+  (for j 0 (length bytes) (+= score (* (+ 1 j) (in bytes j))))
+  score)
+
+(defn rt-records [n seed]
+  (var total 0)
+  (for i 0 n (+= total (rt-packet-score (rt-packet (band (+ seed (* 7 i)) 4095)))))
+  total)
+
+# Lazy/eager routes consume different positions. Two reads of the lazy head
+# must run its deferred step just once. Pull count contributes to the score.
+(defn rt-lazy-one [x eager?]
+  (var pulls 0)
+  (def row
+    (if eager? [x (+ x 2)]
+      (lazy-seq/new (fn rt-pull-head [_] (++ pulls) (+ x 3)))))
+  (def first-read (if (lazy-seq? row) (in row 0) (in row 1)))
+  (+ first-read (in row 0) (* 7 pulls)))
+
+(defn rt-lazy-routes [n seed]
+  (var total 0)
+  (for i 0 n (+= total (rt-lazy-one (band (+ seed (* 7 i)) 4095) (even? i))))
+  total)
+
+# A verified assembly loop measures the frame-local scratch constructor without
+# requiring an FFI library. The array starts nil, is reused for subsequent
+# records, is read before overwrite and never escapes. This is not an FFI timing.
+(def rt-scratch
+  (asm {:name "rt-scratch" :source source-file :arity 2
+        :slots '[n state i mask scratch pair first second test]
+        :bytecode '[(ldi i 0) (ldi mask 4095) (ldn scratch)
+                    :again (lt test i n) (jmpno test :done)
+                    (push2 state i) (mkscr pair scratch)
+                    (inim first pair 0) (inim second pair 1)
+                    (mulim state first 17) (add state state second) (addim state state 3)
+                    (band state state mask) (addim i i 1) (jmp :again)
+                    :done (ret state)]}))
+
+# Measure one dispatched noop per recurrence step against the exact same VM
+# loop without it. There is no portable no-op dispatch or SBCL counterpart to
+# that overhead: only the recurrence result is portable. Neither time isolates
+# an instruction latency; the control and probe must be interpreted together.
+(defn dispatch-loop [name step]
+  (asm {:name name :source source-file :arity 2 :slots '[n state i mask test]
+        :bytecode (array/concat
+                    @['(ldi i 0) '(ldi mask 4095) :again '(lt test i n) '(jmpno test :done)]
+                    step
+                    '[(mulim state state 13) (add state state i) (band state state mask)
+                      (addim i i 1) (jmp :again) :done (ret state)])}))
+(def rt-dispatch-control (dispatch-loop "rt-dispatch-control" []))
+(def rt-dispatch-noop (dispatch-loop "rt-dispatch-noop" '[(noop)]))
+
+# Three actual fiber transactions: a yield relayed to the caller followed by a
+# reply, a directly cancelled pending request, and a relayed rejection. Both
+# payloads and terminal status feed the result. :ye traps ordinary yield/error
+# on private child fibers; no scheduler-reserved signals or threads are used.
+(defn rt-worker [x]
+  (if (< x 0) (error (- x))
+    (let [ack (yield (+ x 5))] (+ (* 3 x) ack))))
+
+(defn rt-relay [x]
+  (def worker (fiber/new rt-worker :ye))
+  (def progress (resume worker x))
+  (if (= :error (fiber/status worker))
+    (propagate progress worker)
+    (+ 11 (propagate (+ 1 progress) worker))))
+
+(defn rt-exchange [kind x]
+  (case kind
+    0 (let [relay (fiber/new rt-relay :ye)
+            progress (resume relay x)
+            final (resume relay (+ x 2))]
+        (+ progress (* 3 final) (if (= :dead (fiber/status relay)) 1 0)))
+    1 (let [worker (fiber/new rt-worker :ye)
+            progress (resume worker x)
+            refusal (cancel worker (+ x 9))]
+        (+ progress (* 3 refusal) (if (= :error (fiber/status worker)) 2 0)))
+    (let [relay (fiber/new rt-relay :ye)
+          refusal (resume relay (- x))]
+      (+ (* 5 refusal) (if (= :error (fiber/status relay)) 3 0)))))
+
+(defn rt-fibers [n seed]
+  (var total 0)
+  (for i 0 n
+    (+= total (rt-exchange (% i 3) (+ 1 (band (+ seed (* 7 i)) 4095)))))
+  total)
+
+(def panel [["records" rt-records] ["lazy-routes" rt-lazy-routes] ["scratch" rt-scratch]
+            ["dispatch-control" rt-dispatch-control] ["dispatch-noop" rt-dispatch-noop]
+            ["fibers" rt-fibers]])
+
+(defn list-definition [d]
+  (printf "def\t%s\t%s" (d :name) (d :source))
+  (eachp [pc instruction] (d :bytecode)
+    (printf "op\t%s\t%d\t%s\t%q" (d :name) pc (instruction 0) instruction))
+  (each child (d :defs) (list-definition child)))
+
+(defn run-panel [mode n seed]
+  (each [name kernel] panel
+    (if (= mode "time")
+      (do
+        (kernel (min n 64) seed)
+        (gccollect)
+        (def start (os/clock :monotonic))
+        (def result (kernel n seed))
+        (def seconds (- (os/clock :monotonic) start))
+        (printf "time\t%s\t%d\t%d\t%.0f\t%.9f" name n seed result seconds))
+      (printf "replay\t%s\t%d\t%d\t%.0f" name n seed (kernel n seed)))))
+
+(defn main [&]
+  # Source and AOT launchers both put [program, ...user arguments] in :args.
+  (def [_ mode-arg size-arg seed-arg & extra] (dyn :args))
+  (def mode (or mode-arg "time"))
+  (def n (if size-arg (scan-number size-arg) 1024))
+  (def seed (if seed-arg (scan-number seed-arg) 17))
+  (assert (and (empty? extra) (has-value? ["list" "time" "replay"] mode)
+               (int? n) (<= 1 n 1000000) (int? seed) (<= 0 seed 4095))
+          "usage: supplemental-runtime.ben [time|replay|list [N=1024 [SEED=17]]]")
+  (if (= mode "list")
+    (each f [rt-records rt-packet rt-label-bytes rt-packet-score rt-lazy-routes rt-lazy-one
+             rt-scratch rt-dispatch-control rt-dispatch-noop rt-fibers rt-exchange rt-worker rt-relay]
+      (list-definition (disasm f)))
+    (run-panel mode n seed)))
