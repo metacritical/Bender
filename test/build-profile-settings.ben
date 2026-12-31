@@ -1,0 +1,10 @@
+# Isolate the real driver's environment edits in a fresh CLI process.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ../tools/wpo/build-profile :as profile)
+(def [_ ranking shared] (profile/configure (array/slice (dyn :args) 1)))
+(print "ranking=" (if ranking true false))
+(print "shared=" (if shared true false))
+(eachp [key value] (os/environ)
+  (when (or (string/has-prefix? "BENDER_WPO_" key)
+            (string/has-prefix? "BENDER_NATIVE_" key))
+    (print key "=" value)))

@@ -114,7 +114,11 @@ The low-level `--aot --release` requires verified profile evidence.
 After `--aot app.ben -E`, even `--help` is passed to the application.
 Run `make test-build-help` to check the AI-authored help and switch index.
 Run `make test-build-profiles` on a native-executor host with Python 3
-and a C compiler to check the profiles and generated bounds guards.
+and a C compiler. The AI-authored checks compare the production passes,
+selection budget and explicit overrides for C and, on supported ARM64
+hosts, direct. They also check generated typed-vector bounds guards,
+table updates and integer array fills against VM results. A matching
+profile does not guarantee a particular function uses a direct body.
 
 ## Build a library without main
 

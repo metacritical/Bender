@@ -7,6 +7,45 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / 'build/bender'
+DIRECT = platform.system() in ('Linux', 'Darwin') and platform.machine().lower() in ('arm64', 'aarch64')
+
+
+def production_variants(name):
+    """Exercise both selectors on the same fixtures. AI-authored by OpenAI GPT-6.3 Astra."""
+    for backend in (('c', 'direct') if DIRECT else ('c',)):
+        yield f'{name}-{backend}', ['--production', '--backend', backend]
+
+
+def check_settings(source):
+    # A shared pass request says nothing about which code will run. The
+    # linked tests below check actual specializations and deoptimization.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    def settings(*flags, overrides=None):
+        cmd = [CLI, '--no-jit', ROOT / 'test/build-profile-settings.ben', source, *flags]
+        data = subprocess.check_output(cmd, cwd=work, text=True, timeout=20,
+                                       env={**env, **(overrides or {})})
+        return dict(line.split('=', 1) for line in data.splitlines())
+
+    passes = ('TVEC_BOUNDS NEST DIRECT STATE UNBOXED RECURSIVE SCALAR SPEC '
+              'GUARDED_CALLS CALL_ABI TABLE_HIT I32_WRITERS').split()
+    defaults = {'BENDER_WPO_' + name: '1' for name in passes}
+    defaults.update(BENDER_WPO_BUDGET='256', BENDER_WPO_PGO='1')
+    changes = {key: '0' for key in defaults if key not in ('BENDER_WPO_BUDGET', 'BENDER_WPO_PGO')}
+    changes.update(BENDER_WPO_BUDGET='31', BENDER_WPO_NONNEGATIVE_RANGES='1',
+                   BENDER_WPO_UNSIGNED_REM='1', BENDER_NATIVE_SYMBOL_IDENTITY='1')
+    for name, flags in production_variants('settings'):
+        expected = dict(defaults, BENDER_WPO_AOT_MACHINE_ARM64='0')
+        if name.endswith('-direct'):
+            expected.update(BENDER_WPO_AOT_DIRECT='1', BENDER_WPO_AOT_MACHINE_ARM64='1',
+                            BENDER_WPO_AOT_MACHINE='1', BENDER_WPO_AOT_RECOVERY='1',
+                            BENDER_WPO_MACHINE_CAPTURES='1')
+        assert settings(*flags) == dict(expected, ranking='true', shared='false')
+        assert settings(*flags, '--no-pgo', overrides=changes) == {
+            **expected, **changes, 'ranking': 'false', 'shared': 'false'}
+        if platform.system() in ('Linux', 'Darwin'):
+            assert settings(*flags, '--shared-pgo') == dict(expected, ranking='true', shared='true')
+    disabled = settings('--production', '--backend', 'c', '--no-wpo', overrides=changes)
+    assert disabled['BENDER_WPO_NONNEGATIVE_RANGES'] == disabled['BENDER_WPO_UNSIGNED_REM'] == '0'
 
 
 def run(*args, reject=False):
@@ -27,6 +66,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
     marker = work / 'executed'
     assert 'build FILE.ben' in run(CLI, '--help')
     assert '--backend c|direct' in run(CLI, 'build', '--help')
+    check_settings(source)
     for flags in [[], ['--dev', '--production'], ['--release', '--dev'], ['--unknown'],
                   ['--no-native', '--wpo'], ['--wpo', '--no-wpo'], ['-o'], ['-o', source],
                   ['--backend'], ['--backend', 'unavailable'], ['--backend', 'c', '--backend', 'direct'],
@@ -71,7 +111,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
             assert f'arity mismatch in main, got {len(argv)}' in failed.stderr, failed
     # A known eligible body checks actual emitted code, including the opt-out.
     fixture = ROOT / 'test/suite-wpo-bounds.ben'
-    for name, flags, guards in [('bounds', ['--production'], True),
+    for name, flags, guards in [*((n, f, True) for n, f in production_variants('bounds')),
                                 ('release-wpo', ['--release', '--wpo'], True),
                                 ('release-default', ['--release'], False),
                                 ('control', ['--production', '--no-wpo'], False)]:
@@ -84,7 +124,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
     table = ROOT / 'test/suite-wpo-table-hit.ben'
     reference = run(CLI, '--no-jit', table)
     for name, flags, switch, enabled in [
-            ('table-prod', ['--production'], None, True),
+            *((n, f, None, True) for n, f in production_variants('table-prod')),
             ('table-off', ['--production'], '0', False),
             ('table-wpo', ['--wpo'], None, False),
             ('table-disabled', ['--production', '--no-wpo'], '1', False)]:
@@ -112,7 +152,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
     writer = work / 'fill-loops.ben'
     writer.write_text(source_text)
     for name, flags, switch, enabled in [
-            ('fill', ['--production'], None, True),
+            *((n, f, None, True) for n, f in production_variants('fill')),
             ('fill-off', ['--production'], '0', False),
             ('fill-wpo', ['--wpo'], None, False),
             ('fill-disabled', ['--production', '--no-wpo'], '1', False)]:
