@@ -31,9 +31,13 @@ Libraries (macOS/Linux; require the host Bender VM)
   --object        Write a position-independent .o with a unit factory.
   --static        Write a .a archive with a unit factory.
   --shared        Create a directory with a shared library and C header.
-  --prefix NAME   Set the C symbol prefix (default: manifest basename stem).
+  --prefix NAME   Set the C symbol prefix (default: input filename stem).
+                  Use 1-48 lowercase ASCII letters, digits or underscores.
+                  Start with a letter. Reserved names: units, record,
+                  record_native_ctor. Example: --prefix math_api
   --export NAME   Read a source file instead of a manifest. Repeat for exports.
-  -o OUTPUT       Set the object, archive or new shared-library directory.
+  -o OUTPUT       End object names in .o and archive names in .a. For a
+                  shared library, specify a new directory.
   Application profiles, backends and optimization flags do not apply here.
 
 Examples
@@ -67,9 +71,9 @@ Output
                       All following arguments go to the application.
   --native            Compile eligible functions ahead of time; VM fallback.
   --native-telemetry  Keep native execution counters (requires --native).
-  -Oz                 Optimize and strip a linked binary for size.
-  --upx               Pack a supported Linux ELF with UPX. Requires --native
-                      and a replayable PGO workload.
+  -Oz                 Optimize and strip for size. No -c, -S or -E.
+  --upx               Pack a supported Linux ELF with UPX. Requires --native,
+                      a linked binary and exactly one replayable PGO workload.
 
 Runtime code generation
   --jit=auto          Select the runtime JIT automatically (default).
@@ -88,19 +92,24 @@ Native compilation and linking
   --ldflags STRING    Pass extra linker flags as a single argument.
   --dce               Eliminate unreachable definitions with --native.
   --closed-world      Verify one standalone module with --native --no-auto-pgo.
-                      No extra inputs, DCE, PGO, partitions or cache reuse.
+                      No -E, extra inputs, DCE, PGO, partitions or cache reuse.
   --native-fib-frame  Experimental frame specialization on static macOS ARM64.
-                      Requires --native --no-auto-pgo and native executors.
+                      Requires --native --no-auto-pgo and native executors;
+                      incompatible with --dce, PGO training and --release.
 
 Profile-guided optimization (PGO)
+  A normal --aot --native build can run application code automatically
+  by replaying cached inputs. Use --no-auto-pgo to skip automatic replay.
   --pgo "ARGS"        Run a native training workload and replay for parity.
   --pgo-stdin FILE    Provide stdin for --pgo training and replay.
   --pgo-auto          Merge and verify cached automatic runs for this output.
-  --no-auto-pgo       Skip cached automatic evidence for this build.
+  --no-auto-pgo       Skip automatic use of cached profiles. Disable automatic
+                      collection in the binary unless forced by BENDER_AUTO_PGO.
   --release           Require verified cached evidence. Omit automatic
                       profiling and native telemetry from the final binary.
-  Training and release require --native and a linked binary. Choose one
-  of --pgo, --pgo-auto or --release. Training runs application code.
+  Training and release require --native and a linked binary (no -c, -S or -E).
+  Choose at most one of --pgo, --pgo-auto or --release. The last two reject
+  --no-auto-pgo. Explicit --pgo runs the application even with --no-auto-pgo.
 
 Examples
   bender --aot app.ben --native --no-auto-pgo -c -o app

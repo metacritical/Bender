@@ -109,8 +109,11 @@ compiler paths. For example, use `BENDER_WPO_NOTES=1 bender build app.ben
 `BENDER_WPO_DIRECT` controls guarded closure calls. Use `--backend direct`
 to request ARM64 object emission.
 
-The low-level `--aot --release` requires verified profile evidence.
-`bender build --release` selects the default native application profile.
+Low-level `--aot --native` can execute the application during a build by
+replaying cached training inputs. To skip automatic training and collection,
+use `--no-auto-pgo` and leave `BENDER_AUTO_PGO` unset. `--aot --release`
+requires verified profile evidence. `bender build --release` selects the
+default native application profile and skips the legacy automatic replay.
 After `--aot app.ben -E`, even `--help` is passed to the application.
 Run `make test-build-help` to check the AI-authored help and switch index.
 Run `make test-build-profiles` on a native-executor host with Python 3
@@ -140,8 +143,10 @@ bender build math.ben --export twice --shared
 | `--static` | `math.a` | Archive defining the same factory |
 | `--shared` | `math-api/` | `math.h` and `libmath.dylib` on macOS or `libmath.so` on Linux |
 
-Use `-o` for an object or archive filename, or a **new directory** for
-shared output. The default C prefix is the input filename without `.ben`.
+Use `-o` for a filename ending in `.o` or `.a` respectively, or a **new
+directory** for shared output. The default C prefix is the input filename
+without `.ben`. It must match `[a-z][a-z0-9_]{0,47}`. The prefixes `units`,
+`record` and `record_native_ctor` are reserved.
 Use `--prefix math` to override it independently of the output location.
 Choose a short lowercase C identifier and C-compatible export names.
 Single-source exports belong to unit `api`; the shared header declares

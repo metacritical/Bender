@@ -100,6 +100,8 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
     # both VM-only and native images. AI-authored by OpenAI GPT-6.3 Astra.
     entry = work / 'entry.ben'
     entry.write_text('(defn main [arg] (print arg))\n')
+    # -E terminates the compiler options. The program owns all later arguments.
+    assert '--help' in run(CLI, '--aot', entry, '--no-jit', '-E', '--help').splitlines()
     for flag in ('--dev', '--release', '--production'):
         exe = work / ('entry' + flag)
         run(CLI, 'build', entry, flag, '--no-jit', '-o', exe)

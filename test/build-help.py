@@ -35,7 +35,9 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build") as temp:
         assert "Examples" in text
         assert run(command, "-h") == run(command, "missing.ben", "--help") == text
     assert "--backend c|direct" in build and "--shared-pgo" in build
+    assert "--prefix math_api" in build and "archive names in .a" in build
     assert "verified cached evidence" in aot
+    assert "run application code automatically" in aot and "BENDER_AUTO_PGO" in aot
     driver = (TOOLS / "wpo/build-profile.ben").read_text()
     require_options(build, driver.split("(defn configure", 1)[1].split("(unless (and source", 1)[0])
     boot = (ROOT / "src/boot/boot.ben").read_text()
@@ -55,6 +57,8 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build") as temp:
     result = run("build", "-h", "flags", "RaNgEs")
     assert "BENDER_WPO_MACHINE_RANGES=1" in result and "BENDER_WPO_NOTES" not in result
     assert "BENDER_NATIVE_SYMBOL_IDENTITY" in run("build", "--help", "flags", "interned symbols")
+    site = " ".join(run("build", "--help", "flags", "BENDER_WPO_SITES").split())
+    assert "BENDER_WPO_SITES=1 BENDER_NO_PROFILE=1 ./app --work-profile work.json" in site
     assert "No compiler switch" in run("build", "--help", "flags", "nonsense-query", status=2)
     assert "usage:" in run("build", "-h", "flags", "a", "b", status=2)
     assert not list(work.iterdir()), "help produced build artifacts"

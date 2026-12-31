@@ -85,7 +85,7 @@
    ["BENDER_WPO_RESULT_REGIONS" "1" "Consider checked result regions when selecting unboxed helpers."]
    ["BENDER_WPO_S32_FLOW" "1" "Propagate signed 32-bit values through typed-vector operations."]
    ["BENDER_WPO_SCALAR" "0" "Disable WPO scalar replacement of eligible temporary objects."]
-   ["BENDER_WPO_SITES" "1" "Build site counters; set again when running with --work-profile FILE."]
+   ["BENDER_WPO_SITES" "1" "Build site counters with a native profile or --aot --native --native-telemetry. Run with BENDER_WPO_SITES=1 BENDER_NO_PROFILE=1 ./app --work-profile work.json"]
    ["BENDER_WPO_SPEC" "0" "Disable guarded specialization proposed by literal function contracts."]
    ["BENDER_WPO_SPEC_NAMES" "1" "Resolve earlier literal named contracts during specialization."]
    ["BENDER_WPO_STATE" "0" "Disable WPO specialization of captured numeric state."]
