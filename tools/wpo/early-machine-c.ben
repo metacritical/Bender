@@ -341,7 +341,8 @@ static int machine_unbox(Bender box, double *out) {
       # Some SSA writes are dead. Taking the address here is not a read.
       (out "    (void)&" name ";")))
   (def blocks (cfg :blocks))
-  (def proofs (if (and frame maps (not narrow)) (ranges/analyze cfg) {}))
+  # The frame adapter checks FPCR/MXCSR before entry, including gradual underflow.
+  (def proofs (if (and frame maps (not narrow)) (ranges/analyze cfg nil true) {}))
   (each id (cfg :order)
     (unless (zero? id) (out "block_" id ":"))
     (def instructions ((blocks id) :instructions))

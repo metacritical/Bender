@@ -114,7 +114,10 @@
   (each move moves (put sources (copy-location (move :from)) true))
   (all |(and (= :move ($ :op)) (not (sources (copy-location ($ :to))))) moves))
 
-(defn- edge-moves? [] (= "1" (os/getenv "BENDER_WPO_ARM64_EDGE_MOVES")))
+(defn- edge-moves? [maps]
+  (if (and maps (= "1" (os/getenv "BENDER_WPO_MACHINE_RECOVERY_COPIES")))
+    :recovery
+    (= "1" (os/getenv "BENDER_WPO_ARM64_EDGE_MOVES"))))
 
 (defn- copy-home [home]
   (case (home :kind)
@@ -133,8 +136,8 @@
         (array/push pending [origin dst src]))))
   (when (= (length pending) (length moves)) pending))
 
-(defn snapshot-slots [cfg]
-  (def scheduled (edge-moves?))
+(defn snapshot-slots [cfg &opt maps]
+  (def scheduled (edge-moves? maps))
   (var largest 1)
   (each block (cfg :blocks)
     (each ins (block :instructions)
@@ -158,8 +161,14 @@
     (if (independent? moves)
       (each move moves (move-home line (move :from) (move :to)))
       (if-let [pending (and scheduled (schedule-input moves))]
-        (each [_ dst src] (copies/schedule pending copy-scratch)
-          (move-home line src dst))
+          # Propagation can expose a cycle. d31 is reserved for scalar
+          # reloads, dead on a parallel edge. Use it only for pure FP
+          # register moves. AI-authored by OpenAI GPT-6.3 Astra.
+          (let [fp? (fn [home] (and (= :register (home :kind)) (floating? home) (not= :d31 (home :reg))))
+                scratch (if (and (= :recovery scheduled) (all |(and (fp? ($ 1)) (fp? ($ 2))) pending))
+                          {:kind :register :class :fp :reg :d31} copy-scratch)]
+            (each [_ dst src] (copies/schedule pending scratch)
+              (move-home line src dst)))
         (do
           # A changed scheduling policy between sizing and emission must
           # never address memory above the frame. AI-authored by OpenAI GPT-6.3 Astra.
@@ -365,7 +374,8 @@
                         false-bits)))
 
 (defn- emit-body [cfg name args spill-bytes frame live polling visible fast short resume scheduled binary]
-  (def proofs (if resume (ranges/analyze cfg) {}))
+  # The adapter requires FPCR=0, including gradual underflow.
+  (def proofs (if resume (ranges/analyze cfg nil true) {}))
   (def text (if binary @[] @""))
   (var slots 0)
   (defn out [& pieces]
@@ -481,4 +491,4 @@
 
 (defn emit [cfg name args spill-bytes frame live &opt polling visible resume binary]
   (def fast (= "1" (os/getenv "BENDER_WPO_MACHINE_ARM64_FAST")))
-  (emit-body cfg name args spill-bytes frame live polling visible fast fast resume (edge-moves?) binary))
+  (emit-body cfg name args spill-bytes frame live polling visible fast fast resume (edge-moves? resume) binary))

@@ -81,4 +81,17 @@
 (def bad (assoc assigned :allocation (assoc (assigned :allocation) :homes {})))
 (assert (= :machine-arm64-physical
            (try (backend/frame-poll-view bad (resumable :polls) 13 maps) ([why] why))))
+
+# Folded loop carries can form a permutation. Save its cycle in the
+# reserved FP scratch after polling. AI-authored by OpenAI GPT-6.3 Astra.
+(def setting "BENDER_WPO_MACHINE_RECOVERY_COPIES")
+(def saved (os/getenv setting))
+(os/setenv setting "1")
+(def folded-cycle (arm/frame-body resumable 12))
+(assert (folded-cycle :ok))
+(assert (zero? (folded-cycle :frame-bytes)))
+(assert (string/find "fmov d31, d" (folded-cycle :assembly)))
+(assert (not (string/find "[sp" (folded-cycle :assembly))))
+(assert (= :machine-c-recovery ((arm/frame-body (assoc resumable :resume swapped) 12) :reason)))
+(os/setenv setting saved)
 (end-suite)

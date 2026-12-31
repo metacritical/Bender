@@ -11,6 +11,13 @@ switch to exactly `1` at build time and use `--no-incremental`.
   resumable machine C and direct ARM64 bodies. Checked inputs exclude
   NaNs but can include infinities. The analysis keeps nonnegative lower
   bounds of zero or one and discards a growing upper bound at a join.
+  A counter initialized from a nonnegative integer and incremented only
+  after successful polls is bounded by its initial maximum plus 65,536
+  times its largest increment. A second pass bounds sums of those
+  counters. Both proofs require an exact integer bound at most 2^52.
+  The adapter also guards gradual underflow. A strict comparison with a
+  nonnegative value proves positivity on the taken edge; scaling by a
+  factor of at least one preserves it, while squaring could underflow.
   For example a square can be infinite, yet one plus the square cannot
   be zero. Only redundant guards disappear. A deferred NaN still needs
   a final check. Division, evaluation order and polling remain intact.
@@ -19,7 +26,9 @@ switch to exactly `1` at build time and use `--no-incremental`.
   This lets ARM64 branch on flags when the comparison has no other use.
 - `BENDER_WPO_MACHINE_RECOVERY_COPIES` propagates raw numeric moves in
   resumable ARM64 bodies. Original poll roots remain live before all
-  simultaneous writes. The compiler rebuilds liveness and rechecks the
+  simultaneous writes. The edge scheduler breaks FP register cycles
+  with reserved `d31`, retaining snapshots for checked conversions.
+  The compiler rebuilds liveness and rechecks the
   frame recipes; it retries the original body on refusal.
 - `BENDER_NATIVE_U32_REM` is a separate generated-C experiment on GCC
   and Clang binary64 AArch64 and x86-64. It selects unsigned remainder

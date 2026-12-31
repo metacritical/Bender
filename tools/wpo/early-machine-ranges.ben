@@ -20,7 +20,80 @@
         [(min 1 x) x]))))
 
 (defn- finite? [fact] (not (nil? (get fact 1))))
-(defn- positive? [fact] (= 1 (get fact 0)))
+(defn- at-least-one? [fact] (= 1 (get fact 0)))
+# An optional third field excludes zero without rounding a strict lower
+# bound up to one. Only introduce it when gradual underflow is guaranteed.
+(defn- positive? [fact] (or (at-least-one? fact) (get fact 2)))
+
+# Describe the value supplied to an edge by its unique predecessor. Only
+# follow definitions in that block. A bare ID means its value at block entry.
+(defn- expressions [block spend]
+  (def local @{})
+  (defn source [arg] (get local (arg :id) [:input (arg :id)]))
+  (each ins (block :instructions)
+    (def {:op op :uses uses :defs defs} ins)
+    (spend (+ 1 (length defs)))
+    (def expr
+      (case op
+        :const (if-let [bounds (literal ins)] [:literal (bounds 1)] [:unknown])
+        :move (source (first uses))
+        :add [:add (source (first uses)) (source (last uses))]
+        [:unknown]))
+    (each dst defs (put local (dst :id) expr)))
+  local)
+
+(defn- induction-bound [id writes proved spend]
+  (var initial nil)
+  (var step nil)
+  (var valid true)
+  (each [polled expr] writes
+    (spend 1)
+    (cond
+      (= :literal (first expr)) (set initial (max (or initial 0) (expr 1)))
+      (and polled (= :add (first expr)))
+      (do
+        (def other (cond (= [:input id] (expr 1)) (expr 2)
+                         (= [:input id] (expr 2)) (expr 1)))
+        (def delta (case (get other 0)
+                     :literal (other 1)
+                     :input (proved (other 1))))
+        (if delta (set step (max (or step 0) delta)) (set valid false)))
+      (set valid false)))
+  # Both recovery emitters refuse poll 65537 before the edge writes.
+  # Each non-reset write needs its own successful poll. Even if the loop
+  # attempts another iteration, its header still sees at most this value.
+  # Exact nonnegative integers <= 2^52 make the bound independent of rounding.
+  (when (and valid initial step) (bounded (+ initial (* 65536 step)))))
+
+(defn- induction [cfg spend]
+  (def blocks (cfg :blocks))
+  (def writes @{})
+  (def forbidden @{})
+  (each block blocks
+    (def edge (block :edge))
+    (def instructions (block :instructions))
+    (eachp [i ins] instructions
+      (spend (inc (length (ins :defs))))
+      (if (and edge (= :parallel-copy (ins :op)))
+        (do
+          (def local (expressions (blocks (first edge)) spend))
+          (def polled (and (pos? i) (= :poll ((first instructions) :op))))
+          (eachp [j dst] (ins :defs)
+            (def id (dst :id))
+            (unless (writes id) (put writes id @[]))
+            (def expr (local (get-in ins [:uses j :id])))
+            (if (and expr (= :number (dst :storage)) (= :move (get-in ins [:moves j :op])))
+              (array/push (writes id) [polled expr])
+              (put forbidden id true))))
+        (each dst (ins :defs) (put forbidden (dst :id) true)))))
+  # First bound counters, then sums of those counters. No circular assumptions.
+  (var proved {})
+  (repeat 2
+    (def found @{})
+    (eachp [id defs] writes
+      (unless (forbidden id) (put found id (induction-bound id defs proved spend))))
+    (set proved (table/to-struct found)))
+  proved)
 
 (defn- upper [op a b]
   (when (and (finite? a) (finite? b))
@@ -34,17 +107,19 @@
     :add [(when (and a b) [(max (a 0) (b 0)) (upper + a b)])
           (or finite (and a b)) false]
     :sub [nil finite false]
-    :mul [(cond (and a b) [(min (a 0) (b 0)) (upper * a b)]
+    :mul [(cond (and a b) [(min (a 0) (b 0)) (upper * a b)
+                           (or (and (at-least-one? a) (positive? b))
+                               (and (at-least-one? b) (positive? a)))]
                 same [0 nil])
           # Neither direction may pair zero with infinity.
           (or same (and (or (finite? a) (positive? b))
                         (or (finite? b) (positive? a)))) false]
-    :div [(when (and a b) [0 (when (positive? b) (a 1))])
+    :div [(when (and a b) [0 (when (at-least-one? b) (a 1))])
           finite (positive? b)]))
 
 (def- numeric {:add true :sub true :mul true :div true})
 
-(defn- transfer [input block spend &opt skips]
+(defn- transfer [input block spend caps gradual &opt skips]
   (spend (inc (length input)))
   (def facts (merge @{} input))
   # Within one block, track bit-identical copies even when the value's
@@ -61,7 +136,9 @@
       (do
         # Read every source before writing any destination, even on swaps.
         (def incoming (map read uses))
-        (eachp [i dst] defs (put facts (dst :id) (incoming i))))
+        (eachp [i dst] defs
+          (def cap (caps (dst :id)))
+          (put facts (dst :id) (if cap [0 cap] (incoming i)))))
       (numeric op)
       (do
         (def [left right] uses)
@@ -74,7 +151,22 @@
       (put facts ((first defs) :id) (read (first uses)))
       (each dst defs (put facts (dst :id) nil)))
     (each dst defs (put identities (dst :id) (or copied [index (dst :id)]))))
-  (table/to-struct facts))
+  (def out (table/to-struct facts))
+  (def code (block :instructions))
+  (when (and gradual (= 2 (length (block :succ))) (>= (length code) 2))
+    (def test (code (- (length code) 2)))
+    (def branch (last code))
+    (when (and (has-value? [:lt :gt] (test :op)) (= :branch (branch :op))
+               (= (test :defs) (branch :uses)))
+      (def [low high] (if (= :lt (test :op)) (test :uses) (reverse (test :uses))))
+      (when (read low)
+        # On the true edge, high > low >= 0. Include the copied source
+        # only if that definition still reaches the end of the block.
+        (def id (source high))
+        (def fact [(get (read high) 0 0) (get (read high) 1) true])
+        (put facts (high :id) fact)
+        (when (and (number? id) (= (get identities id id) id)) (put facts id fact)))))
+  [out (table/to-struct facts)])
 
 (defn- widen [old input spend]
   (unless old (break input))
@@ -84,20 +176,23 @@
     (when-let [b (input id)]
       # A growing upper bound becomes unbounded on the first increase.
       (put merged id [(min (a 0) (b 0))
-                      (when (and (finite? a) (finite? b) (<= (b 1) (a 1))) (a 1))])))
+                      (when (and (finite? a) (finite? b) (<= (b 1) (a 1))) (a 1))
+                      (and (positive? a) (positive? b))])))
   (table/to-struct merged))
 
 (defn analyze
   `Return per-block, per-instruction redundant guards for a checked AOT
    frame. No profile or supplied annotations participate. Unvisited blocks
    and exhausted analyses provide no facts. Preserve all operations, order,
-   signed zeros, FP flags, committed polls and recovery operands.`
-  [cfg &opt work-limit]
+   signed zeros, FP flags, committed polls and recovery operands. Set
+   gradual only under a live guard excluding flush-to-zero modes.`
+  [cfg &opt work-limit gradual]
   (unless (= "1" (os/getenv "BENDER_WPO_MACHINE_RANGES")) (break {}))
   (try
     (do
       (def spend (contract/budget (or work-limit contract/default-work-limit)))
       (def blocks (cfg :blocks))
+      (def caps (induction cfg spend))
       (def entry (cfg :entry))
       (def before (table entry {}))
       (def queued (table entry true))
@@ -105,9 +200,9 @@
       (while (not (empty? work))
         (def id (array/pop work))
         (put queued id nil)
-        (def out (transfer (before id) (blocks id) spend))
-        (each successor ((blocks id) :succ)
-          (def merged (widen (before successor) out spend))
+        (def [out taken] (transfer (before id) (blocks id) spend caps gradual))
+        (eachp [index successor] ((blocks id) :succ)
+          (def merged (widen (before successor) (if (zero? index) taken out) spend))
           (unless (= merged (before successor))
             (put before successor merged)
             (unless (queued successor)
@@ -117,7 +212,7 @@
       (def result @{})
       (eachp [id input] before
         (def skips @{})
-        (transfer input (blocks id) spend skips)
+        (transfer input (blocks id) spend caps gradual skips)
         (unless (empty? skips) (put result id (table/to-struct skips))))
       (table/to-struct result))
     ([_] {})))

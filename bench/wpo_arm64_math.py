@@ -38,11 +38,15 @@ def measure(out, baseline):
     src = SOURCE / "loops.ben"
     peer = SOURCE / "loops.lisp"
     oracle = parse(run("oracle", [BENDER, "--no-jit", src, *args]))
+    # Include the first refused poll and tiny inputs on both sides of the
+    # strict comparison. Never include these replays in timed samples.
+    boundaries = {n: parse(run("vm-boundary-" + n, [BENDER, "--no-jit", src, n, "1"]))
+                  for n in ("0", "-0.0", "5e-324", "0.5", "65536", "65537")}
     native_src = SOURCE / "loops.c"
     report = dict(host=platform.platform(), version=run("version", [BENDER, "-v"]).decode().strip(),
                   revision=run("revision", ["git", "-C", ROOT, "rev-parse", "HEAD"]).decode().strip(),
                   inputs=args, oracle=oracle, sources={p.name: digest(p) for p in (src, peer, native_src)},
-                  compiler=digest(BENDER), builds={}, blocks=[], entries={})
+                  compiler=digest(BENDER), builds={}, blocks=[], entries={}, boundaries=boundaries)
     if report["revision"][:9] not in report["version"]:
         raise RuntimeError("rebuild build/bender at the measured revision")
     prior = dict(BENDER_WPO_MACHINE_ARM64_FAST="1", BENDER_WPO_MACHINE_NAN_CHAIN="1")
@@ -64,6 +68,8 @@ def measure(out, baseline):
                   BENDER_NATIVE_NO_CONTINUATION="1"), oracle)
         if name == "c":
             continue
+        for n, checksums in boundaries.items():
+            parse(run(name + "-boundary-" + n, [exe, n, "1"]), checksums)
         native = out / (name + "-native")
         assert "direct AOT: 3 ARM64 object bodies" in log
         meta["object"] = digest(native / "native-arm64.o")

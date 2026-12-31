@@ -183,7 +183,7 @@ _Static_assert(sizeof(BenderAtomicInt) == 4 && sizeof(int) == 4 &&
     (each ins (block :instructions)
       (need (not (nan-literal? (get-in ins [:literal :number-bits]))) :machine-arm64-nan-literal)))
   (def spill-bytes (get-in plan [:allocation :stack-bytes]))
-  (def frame (+ spill-bytes (* 16 (math/ceil (/ (asm/snapshot-slots cfg) 2)))))
+  (def frame (+ spill-bytes (* 16 (math/ceil (/ (asm/snapshot-slots cfg maps) 2)))))
   (def callback (and polls (not visible)))
   (def total (+ frame (if callback 32 0)))
   (need (<= total 4096) :machine-arm64-frame)

@@ -53,6 +53,49 @@
 (def swapped (facts [(constant x 0) (constant y 2) exchange (op :div w x z) (op :div w y z)]))
 (assert (get-in swapped [3 :zero]))
 (assert (not (get-in swapped [4 :zero])))
+
+# Subtracting an arbitrary (possibly infinite) argument requires a guard
+# unless the other operand is finite. Require a poll for every increment;
+# a third, unrelated definition invalidates both induction certificates.
+(defn carry [sources]
+  {:op :parallel-copy :uses sources :defs [x y] :moves [{:op :move} {:op :move}]})
+(def check-counters (block [(op :sub x w z) (op :sub y w z)] 2))
+(def a (reg 4))
+(def b (reg 5))
+(defn model [step]
+  (cfg (block [{:op :entry :uses [] :defs [w]} (constant a 0) (constant b 0)] 4)
+       check-counters
+       (block [(constant z step) (op :add x z z) (op :add y x b)] 3)
+       (assoc (block [{:op :poll :uses [] :defs []} (carry [z b])] 1) :edge [2 1])
+       (assoc (block [(carry [a b])] 1) :edge [0 1])))
+(def bounded-loop (model 1))
+(defn finite-at [fixture index] (get-in (ranges/analyze fixture) [1 index :nan]))
+(assert (finite-at bounded-loop 0))
+(assert (finite-at bounded-loop 1))
+(assert (not (finite-at (model 68719476737) 0)) "one over the exact cap")
+(assert (finite-at (model 68719476736) 0))
+(assert (not (finite-at (model 68719476736) 1)) "the second recurrence grows too far")
+(assert (not (finite-at (assoc-in bounded-loop [:blocks 3 :instructions] [(carry [z b])]) 0)))
+(assert (not (finite-at (assoc-in bounded-loop [:blocks 2 :instructions 1] (op :add x w z)) 0)))
+(assert (not (finite-at (assoc-in bounded-loop [:blocks 1 :instructions]
+                                  [(op :add w w x) (op :sub y w z)]) 1)))
+(defn scaled-divisor [comparison-ins multiply-ins]
+  (def body (block [(constant z 2) multiply-ins (op :div z y w)]))
+  (cfg (block [(constant w 0) copy comparison-ins {:op :branch :uses [z] :defs []}] 1 2)
+       body body))
+(def larger (op :lt w y z))
+(def scaled (scaled-divisor larger (op :mul x z y)))
+(assert (get-in (ranges/analyze scaled nil true) [1 2 :zero]))
+(assert (not (get-in (ranges/analyze scaled nil true) [2 2 :zero])))
+(assert (not (get-in (ranges/analyze scaled) [1 2 :zero])))
+(assert (get-in (ranges/analyze (scaled-divisor (op :gt y w z) (op :mul z x y)) nil true) [1 2 :zero]))
+(assert (not (get-in (ranges/analyze (scaled-divisor (op :lte w y z) (op :mul z x y)) nil true)
+                     [1 2 :zero])) "a non-strict comparison includes both zero signs")
+(assert (not (get-in (ranges/analyze (scaled-divisor larger (op :mul x x y)) nil true)
+                     [1 2 :zero])) "even a positive square can underflow to zero")
+(def overwritten (assoc-in scaled [:blocks 0 :instructions]
+                           [(constant w 0) copy (constant x 0) larger {:op :branch :uses [z] :defs []}]))
+(assert (not (get-in (ranges/analyze overwritten nil true) [1 2 :zero])))
 (os/setenv (options 1) "1")
 (def chain [(op :mul x y x) copy (constant z 1) (op :add y z w)])
 (def [skips _] (nan/guards chain (facts chain)))
