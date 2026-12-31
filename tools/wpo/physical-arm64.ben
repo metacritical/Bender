@@ -73,20 +73,17 @@ _Static_assert(sizeof(BenderAtomicInt) == 4 && sizeof(int) == 4 &&
                offsetof(Arm64PollState, frame) == 32, "poll view layout");
 ``)
 
-(defn- raw-body-c [export body args assembly state-pointer &opt named]
+(defn- raw-body-c [export body args assembly state-pointer]
   (def text @"")
   (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
-  (out "__asm__(")
-  (each instruction (string/split "\n" assembly)
-    # Name the generated entry for linked inspection; no exported symbol,
-    # separate assembler input or duplicate body. AI-authored by OpenAI GPT-6.2 Astra.
-    (when (and named (= instruction (string body ":")))
-      (out "    " (string/format "%q" (string (if (= :macos (os/which)) "_" "") export "_body:\n"))))
-    (unless (empty? instruction) (out "    " (string/format "%q" (string instruction "\n")))))
-  (out ");")
+  (when assembly
+    (out "__asm__(")
+    (each instruction (string/split "\n" assembly)
+      (unless (empty? instruction) (out "    " (string/format "%q" (string instruction "\n")))))
+    (out ");"))
   (out "extern double " export "_body(" state-pointer
        #@(map |(if (= :number $) ", double" ", uint64_t") args)
-       (if named ");" (string ") __asm__(\"" body "\");")))
+       (if assembly (string ") __asm__(\"" body "\");") ");"))
   (string text))
 
 (defn- guarded-unit [export body args assembly polling visible]
@@ -153,7 +150,7 @@ _Static_assert(sizeof(BenderAtomicInt) == 4 && sizeof(int) == 4 &&
   (and bits (= (band (bits 0) 0x7f) 0x7f) (>= (bits 1) 0xf0)
        (or (> (bits 1) 0xf0) (some pos? (slice bits 2)))))
 
-(defn- checked-body [plan export polls visible &opt maps]
+(defn- checked-body [plan export polls visible &opt maps binary]
   (def cfg (plan :cfg))
   (def path (cfg :path))
   (need (= :arm64 (get-in plan [:allocation :target])) :machine-arm64-target)
@@ -192,9 +189,9 @@ _Static_assert(sizeof(BenderAtomicInt) == 4 && sizeof(int) == 4 &&
   (need (<= total 4096) :machine-arm64-frame)
   (def body (string "L" export "_raw"))
   (def resume (when maps {:sites (maps :sites) :homes (get-in replay [:allocation :homes])}))
-  (def assembly (asm/emit cfg body args spill-bytes frame fresh callback visible resume))
+  (def artifact (asm/emit cfg body args spill-bytes frame fresh callback visible resume binary))
   {:ok true :root path :paths [path] :args args :result :number :sites sites
-   :raw-label body :assembly assembly :frame-bytes total})
+   :raw-label body (if binary :object-body :assembly) artifact :frame-bytes total})
 
 (defn- build [plan export &opt polls visible]
   (def body (checked-body plan export polls visible))
@@ -204,12 +201,12 @@ _Static_assert(sizeof(BenderAtomicInt) == 4 && sizeof(int) == 4 &&
 (defn frame-poll-view
   `Emit a checked, call-free poll-view leaf for one AOT executor. Its caller
    owns frame guards, argument checks, FP rollback and poll commit.`
-  [plan polls id &opt maps named]
+  [plan polls id &opt maps binary]
   (need (and (true? (plan :ok)) polls (contract/natural? id)) :machine-arm64-frame-input)
   (def name (string "nx_arm64_" id))
-  (def body (checked-body plan name polls true maps))
+  (def body (checked-body plan name polls true maps binary))
   (assoc body :name name
-         :raw-c (raw-body-c name (body :raw-label) (body :args) (body :assembly) "Arm64PollState *" named)))
+         :raw-c (raw-body-c name (body :raw-label) (body :args) (body :assembly) "Arm64PollState *")))
 
 (defn emit-deferred
   `Additional opt-in for scalar loops with independently verified original

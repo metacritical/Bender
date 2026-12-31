@@ -1,0 +1,95 @@
+# Encode the physical selector's call-free poll-view vocabulary in Bender.
+# Labels are local to a body; only unwind metadata needs object relocations.
+# AI-authored by OpenAI GPT-6.2 Astra.
+(import ../native-backend-arm64-words :as arm)
+
+(def- tokens (peg/compile '(any (+ (some (set " \t,[]")) (<- (some (if-not (set " \t,[]") 1)))))))
+(defn- need [ok] (unless ok (error :arm64-object-instruction)))
+(defn- immediate [s]
+  (need (string/has-prefix? "#" s))
+  (or (scan-number (string/slice s 1)) (error :arm64-object-immediate)))
+(defn- fp? [s] (string/has-prefix? "d" s))
+(defn- w? [s] (string/has-prefix? "w" s))
+(defn- shift [s]
+  (def n (immediate s))
+  (need (has-value? [0 16 32 48] n))
+  (div n 16))
+(defn- mem [base offset] [base (if offset (immediate offset) 0)])
+
+(defn- fp-immediate [value]
+  # VFPExpandImm: +/- (1 + fraction / 16) * 2^exponent.
+  (var result nil)
+  (for exponent -3 5
+    (def frac (- (/ (* 16 (math/abs value)) (math/pow 2 exponent)) 16))
+    (when (and (<= 0 frac 15) (= frac (math/floor frac)))
+      (set result (+ (if (< value 0) 128 0) (* 16 (mod (- exponent 1) 8)) frac))))
+  (or result (error :arm64-object-fp-immediate)))
+
+(defn- row [t target]
+  (def [op a b c e f] t)
+  (cond
+    (= op "ret") [:ret]
+    (= op "b") [:b (target a)]
+    (string/has-prefix? "b." op) [:b-cond (string/slice op 2) (target a)]
+    (= op "cbnz") [(if (w? a) :cbnz :cbnz-x) a (target b)]
+    (= op "cbz") (do (need (w? a)) [:cbz a (target b)])
+    (has-value? ["tbz" "tbnz"] op) [(keyword op) a (immediate b) (target c)]
+    (has-value? ["fadd" "fsub" "fmul" "fdiv"] op) [(keyword op) a b c]
+    (= op "fcmp") (if (= b "#0.0") [:fcmp-zero a] [:fcmp a b])
+    (= op "cset") [:cset-x a b]
+    (= op "fmov")
+    (cond (string/has-prefix? "#" b) [:fmov-imm a (fp-immediate (immediate b))]
+          (not (fp? a)) [:fmov-x a b]
+          (fp? b) [:fmov a b]
+          [:fmov-d a b])
+    (= op "mov") (if (string/has-prefix? "#" b) [:movz a (immediate b)]
+                   [(if (w? a) :mov-w :mov) a b])
+    (has-value? ["movz" "movk"] op) [(keyword op) a (immediate b) (if e (shift e) 0)]
+    (= op "movn") (do (need (w? a)) [:movn-w a (immediate b)])
+    (has-value? ["ldr" "str"] op) [(keyword op) a (mem b c)]
+    (= op "ldp") (do (need (= a "x1")) [:ldp-x a b (mem c e)])
+    (= op "stp") (do (need (= a "w16")) [:stp-w a b (mem c e)])
+    (= op "cmp")
+    (cond (= b "#16") (do (need (and (w? a) (= c "lsl") (= e "#12"))) [:cmpw-page a 16])
+          c (do (need (and (= c "lsl") (= e "#1"))) [:cmp-lsl1 a b])
+          [(if (w? a) :cmpw :cmp) a b])
+    (= op "and") (do (need (= c "#0x7fffffffffffffff")) [:clear-sign a b])
+    (= op "lsr") (do (need (= c "#47")) [:lsr47 a b])
+    (= op "lsl") (do (need (= c "#1")) [:lsl1 a b])
+    (and (has-value? ["add" "sub"] op) (= a "sp"))
+    (do (need (and (= b "sp") (= c "x17"))) [(if (= op "add") :add-sp-x17 :sub-sp-x17)])
+    (has-value? ["add" "subs"] op)
+    (do (need (and (w? a) (w? b))) [(if (= op "add") :addiw :subsw) a b (immediate c)])
+    (error :arm64-object-instruction)))
+
+(defn encode [lines]
+  (def labels @{})
+  (def serial @{})
+  (def instructions @[])
+  (def cfa @[])
+  (defn local [n advance] (string "local." n "." (+ (get serial n 0) advance)))
+  (defn target [name]
+    (if (and (= 2 (length name)) (<= 48 (name 0) 57) (= 102 (name 1)))
+      (local (string/slice name 0 1) 1) name))
+  (each text lines
+    (def t (peg/match tokens text))
+    (def first (t 0))
+    (cond
+      (string/has-suffix? ":" first)
+      (do
+        (var name (string/slice first 0 -2))
+        (when (scan-number name)
+          (def key (local name 1))
+          (put serial name (+ 1 (get serial name 0)))
+          (set name key))
+        (need (not (has-key? labels name)))
+        (put labels name (length instructions)))
+      (= first ".cfi_def_cfa_offset")
+      (array/push cfa [(* 4 (length instructions)) (scan-number (t 1))])
+      (has-value? [".text" ".p2align" ".cfi_startproc" ".cfi_endproc"] first) nil
+      (array/push instructions (row t target))))
+  (need (<= 1 (length instructions) 262144))
+  (def code @"")
+  (eachp [pc ins] instructions
+    (buffer/push-uint32 code :le (arm/encode-op ins labels pc)))
+  {:code code :cfa cfa})

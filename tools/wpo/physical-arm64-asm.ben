@@ -363,10 +363,11 @@
                         x true-bits
                         false-bits)))
 
-(defn- emit-body [cfg name args spill-bytes frame live polling visible fast short resume scheduled]
-  (def text @"")
+(defn- emit-body [cfg name args spill-bytes frame live polling visible fast short resume scheduled binary]
+  (def text (if binary @[] @""))
   (var slots 0)
-  (defn out [& pieces] (buffer/push-string text (string #@pieces "\n")))
+  (defn out [& pieces]
+    (if binary (array/push text (string #@pieces)) (buffer/push-string text (string #@pieces "\n"))))
   (defn line [& pieces]
     (when short (++ slots))
     (out "\t" #@pieces))
@@ -473,9 +474,9 @@
   # only the alignment before the body can insert padding. Counting local
   # labels as slots is conservative. Retry large bodies with long branches.
   (if (and short (>= slots 262144))
-    (emit-body cfg name args spill-bytes frame live polling visible fast false resume scheduled)
-    (string text)))
+    (emit-body cfg name args spill-bytes frame live polling visible fast false resume scheduled binary)
+    (if binary (binary text) (string text))))
 
-(defn emit [cfg name args spill-bytes frame live &opt polling visible resume]
+(defn emit [cfg name args spill-bytes frame live &opt polling visible resume binary]
   (def fast (= "1" (os/getenv "BENDER_WPO_MACHINE_ARM64_FAST")))
-  (emit-body cfg name args spill-bytes frame live polling visible fast fast resume (edge-moves?)))
+  (emit-body cfg name args spill-bytes frame live polling visible fast fast resume (edge-moves?) binary))

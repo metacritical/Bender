@@ -3,7 +3,7 @@
   --dev          bytecode image with automatic JIT where supported
   --release      native AOT with VM fallback (default)
   --production   native AOT with experimental whole-program passes
-  --backend c|direct    application AOT: C (default), or ARM64 assembly for verified regions
+  --backend c|direct    application AOT: C (default), or ARM64 object code for verified regions
   --no-jit       omit the runtime code generator from the application
   --no-native    build a VM image instead of native AOT
   --wpo / --no-wpo    override whole-program passes

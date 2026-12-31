@@ -1,0 +1,179 @@
+# Serialize relocation-free instruction streams as host-linkable AArch64
+# objects. Symbols are private to the application, but visible to its C
+# adapters. Only unwind records reference another section. AI-authored by OpenAI GPT-6.2 Astra.
+
+(defn- u16 [b n] (buffer/push-uint16 b :le n))
+(defn- u32 [b & ns] (each n ns (buffer/push-uint32 b :le n)))
+(defn- u64 [b & ns] (each n ns (buffer/push-uint64 b :le n)))
+(defn- align [n alignment] (+ n (mod (- n) alignment)))
+(defn- zeros [b count] (repeat count (buffer/push-byte b 0)))
+(defn- pad [b alignment] (zeros b (- (align (length b) alignment) (length b))))
+(defn- append [b data]
+  (def offset (length b))
+  (buffer/push-string b data)
+  offset)
+(defn- cstr [b s] (append b (string s "\0")))
+(defn- field16 [b s]
+  (append b s)
+  (zeros b (- 16 (length s))))
+
+(defn- uleb [b value]
+  (var n value)
+  (while (>= n 128)
+    (buffer/push-byte b (+ 128 (mod n 128)))
+    (set n (div n 128)))
+  (buffer/push-byte b n))
+
+(defn- frames [bodies mach]
+  (def eh @"")
+  (def relocs @[])
+  (when (or (not mach) (some |(not (empty? ($ :cfa))) bodies))
+    # CIE: zR, byte-aligned code, data alignment -8, LR=30, CFA=SP.
+    (u32 eh 16 0)
+    (buffer/push-string eh "\x01zR\0\x01\x78\x1e\x01")
+    (buffer/push-byte eh (if mach 0x10 0x1b) 0x0c 31 0)
+    (eachp [i body] bodies
+      (when (or (not mach) (not (empty? (body :cfa))))
+        (def fde @"")
+        (def loc (+ 8 (length eh)))
+        (u32 fde (- loc 4))
+        (array/push relocs [loc i])
+        (if mach
+          (do (u32 fde (- 4294967296 loc) 0xffffffff) (u64 fde (body :size)))
+          (u32 fde 0 (body :size)))
+        (buffer/push-byte fde 0) # Empty augmentation.
+        (var prev 0)
+        (each [pc offset] (body :cfa)
+          (def advance (- pc prev))
+          (cond (< advance 64) (buffer/push-byte fde (+ 0x40 advance))
+                (< advance 256) (buffer/push-byte fde 2 advance)
+                (< advance 65536) (do (buffer/push-byte fde 3) (u16 fde advance))
+                (do (buffer/push-byte fde 4) (u32 fde advance)))
+          (buffer/push-byte fde 14)
+          (uleb fde offset)
+          (set prev pc))
+        (pad fde 4)
+        (u32 eh (length fde))
+        (append eh fde))))
+  [eh relocs])
+
+(defn- macho [text bodies]
+  (def [eh fdes] (frames bodies true))
+  (def sections (if (empty? eh) 2 3))
+  (def count (length bodies))
+  (def commands (+ 72 (* 80 sections) 24 24 80))
+  (def start (+ 32 commands))
+  (def data @"")
+  (append data text)
+  (pad data 8)
+  (def compact (length data))
+  (each body bodies
+    (u64 data (body :offset))
+    (u32 data (body :size) (if (empty? (body :cfa)) 0x02000000 0x03000000))
+    (u64 data 0 0))
+  (def eh-pos (append data eh))
+  (def segsize (length data))
+  (pad data 8)
+  (def compact-rel (+ start (length data)))
+  (for j 0 count
+    # UNSIGNED absolute 64-bit section-local relocation into __text.
+    (u32 data (* 32 (- count 1 j)) 0x06000001))
+  (def eh-rel (+ start (length data)))
+  (each [loc i] (reverse fdes)
+    # symbol(body) - symbol(eh base) - field offset, PC-relative 64.
+    (u32 data loc 0x1e000000 loc (+ 0x0e000001 i)))
+  (def symoff (+ start (length data)))
+  (def strs @"\0")
+  (defn symbol! [name type section value]
+    (u32 data (cstr strs name))
+    (buffer/push-byte data type section)
+    (u16 data 0)
+    (u64 data value))
+  (def locals (if (= sections 3) 1 0))
+  (when (pos? locals) (symbol! "ltmp_eh_base" 14 3 eh-pos))
+  (each body bodies (symbol! (string "_" (body :name)) 0x1f 1 (body :offset)))
+  (def stroff (+ start (length data)))
+  (pad strs 8)
+  (append data strs)
+  (def b @"")
+  (u32 b 0xfeedfacf 0x0100000c 0 1 4 commands 0 0)
+  (u32 b 0x19 (+ 72 (* 80 sections)))
+  (field16 b "")
+  (u64 b 0 segsize start segsize)
+  (u32 b 7 7 sections 0)
+  (defn section! [name seg addr size p2 reloc n flags]
+    (field16 b name) (field16 b seg)
+    (u64 b addr size)
+    (u32 b (+ start addr) p2 reloc n flags 0 0 0))
+  (section! "__text" "__TEXT" 0 (length text) 2 0 0 0x80000400)
+  (section! "__compact_unwind" "__LD" compact (* 32 count) 3 compact-rel count 0x02000000)
+  (when (pos? locals)
+    (section! "__eh_frame" "__TEXT" eh-pos (length eh) 3 eh-rel (* 2 (length fdes)) 0x6800000b))
+  (u32 b 0x32 24 1 0x000b0000 0 0) # macOS ARM64 minimum 11.0, no SDK imports.
+  (u32 b 2 24 symoff (+ locals count) stroff (length strs))
+  (u32 b 11 80 0 locals locals count (+ locals count) 0)
+  (repeat 12 (u32 b 0))
+  (assert (= start (length b)))
+  (append b data)
+  b)
+
+(defn- elf [text bodies]
+  # Null, .text, .eh_frame, .rela.eh_frame, .symtab, .strtab, .note.GNU-stack.
+  (def [eh fdes] (frames bodies false))
+  (def rela @"")
+  (each [loc i] fdes
+    (u64 rela loc (+ (* (+ i 2) 4294967296) 261) 0)) # R_AARCH64_PREL32
+  (def sym @"")
+  (def names @"\0")
+  (defn symbol! [name info visibility section offset size]
+    (u32 sym (if name (cstr names name) 0))
+    (buffer/push-byte sym info visibility)
+    (u16 sym section)
+    (u64 sym offset size))
+  (symbol! nil 0 0 0 0 0)
+  (symbol! "$x" 0 0 1 0 0)
+  (each body bodies
+    (symbol! (body :name) 0x12 2 1 (body :offset) (body :size)))
+  (def data @"")
+  (def sh @"")
+  (zeros sh 64)
+  (defn section! [name type flags alignment entsize link info bytes]
+    (def name-offset (cstr names name))
+    (pad data alignment)
+    (u32 sh name-offset type)
+    (u64 sh flags 0 (+ 64 (length data)) (length bytes))
+    (u32 sh link info)
+    (u64 sh alignment entsize)
+    (append data bytes))
+  (section! ".text" 1 6 4 0 0 0 text)
+  (section! ".eh_frame" 1 2 8 0 0 0 eh)
+  (section! ".rela.eh_frame" 4 0x40 8 24 4 2 rela)
+  (section! ".symtab" 2 0 8 24 5 2 sym)
+  # Both symbol and section names live in section 5; all must be in it
+  # before it is copied to data.
+  (def stack-name (cstr names ".note.GNU-stack"))
+  (section! ".strtab" 3 0 1 0 0 0 names)
+  (u32 sh stack-name 1)
+  (u64 sh 0 0 (+ 64 (length data)) 0)
+  (u32 sh 0 0)
+  (u64 sh 1 0)
+  (pad data 8)
+  (def b @"\x7fELF\x02\x01\x01")
+  (zeros b 9)
+  (u16 b 1) (u16 b 183) (u32 b 1)
+  (u64 b 0 0 (+ 64 (length data)))
+  (u32 b 0)
+  (each n [64 0 0 64 7 5] (u16 b n))
+  (append b data) (append b sh)
+  b)
+
+(defn bytes [target encoded]
+  (assert (and (has-value? [:macos :linux] target) (not (empty? encoded))))
+  (def bodies @[])
+  (def text @"")
+  (each id (sort (keys encoded))
+    (def {:code code :cfa cfa} (encoded id))
+    (assert (and (nat? id) (pos? (length code)) (zero? (mod (length code) 4))))
+    (array/push bodies {:name (string "nx_arm64_" id "_body") :cfa cfa
+                        :offset (append text code) :size (length code)}))
+  ((if (= target :macos) macho elf) text bodies))

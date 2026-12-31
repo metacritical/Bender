@@ -86,6 +86,7 @@ CALLGRAPH_MODULES=tools/callgraph-state.ben \
 	tools/sa-literal-shapes.ben \
 	tools/sa-types.ben
 BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/infer.ben \
+	tools/native-backend-arm64-words.ben \
 	tools/loop-executor-index-tail.ben \
 	tools/loop-executor-read.ben \
 	tools/aot-wpo-feedback.ben \

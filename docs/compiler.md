@@ -45,9 +45,10 @@ from another directory in that case. If you define a top-level `main`,
 check the [standalone argument convention](building.md#arguments-to-a-standalone-program).
 
 `--backend c` explicitly selects the default C backend. The experimental
-`--backend direct` enables WPO. Bender generates instructions from verified
-bytecode regions, embeds them with their frame adapters in the generated
-native unit, and reports the number of bodies. Other functions
+`--backend direct` enables WPO. For verified ARM64 regions, Bender encodes
+machine instructions into `<output>-native/native-arm64.o`: Mach-O on macOS,
+ELF on Linux. There is no assembler step for those bodies. The linker
+combines the object with the C frame adapters and runtime. Other functions
 keep their existing implementation. Both modes use the host linker and
 support `--no-jit` independently.
 

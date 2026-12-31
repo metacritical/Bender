@@ -3,12 +3,16 @@
 # lowering are accepted. Branch labels are scoped to one code object.
 
 (def- regs {"x0" 0 "x1" 1 "x2" 2 "x3" 3 "x4" 4 "x5" 5 "x6" 6 "x7" 7 "x8" 8
-            "w0" 0 "w1" 1 "w2" 2 "w9" 9 "x9" 9 "x10" 10 "x11" 11
+            "w0" 0 "w1" 1 "w2" 2 "w4" 4 "w9" 9 "w16" 16 "w17" 17
+            "x9" 9 "x10" 10 "x11" 11 "x12" 12 "x13" 13 "x14" 14 "x15" 15 "x16" 16 "x17" 17
+            "wzr" 31 "xzr" 31
             "x19" 19 "x20" 20 "x21" 21 "x29" 29 "x30" 30 "sp" 31
             "d0" 0 "d1" 1 "d2" 2 "d3" 3 "d4" 4 "d5" 5 "d6" 6 "d7" 7
             "d8" 8 "d9" 9 "d10" 10 "d11" 11 "d12" 12 "d13" 13 "d14" 14 "d15" 15
-            "d16" 16 "d17" 17 "d18" 18 "d19" 19 "d20" 20 "d21" 21 "d22" 22 "d23" 23})
-(def- conditions {"ne" 1 "hs" 2 "lo" 3 "mi" 4 "ls" 9 "ge" 10 "gt" 12 "le" 13})
+            "d16" 16 "d17" 17 "d18" 18 "d19" 19 "d20" 20 "d21" 21 "d22" 22 "d23" 23
+            "d24" 24 "d25" 25 "d26" 26 "d27" 27 "d28" 28 "d29" 29 "d30" 30 "d31" 31})
+(def- conditions {"eq" 0 "ne" 1 "hs" 2 "lo" 3 "mi" 4 "pl" 5 "vs" 6 "vc" 7
+                  "hi" 8 "ls" 9 "ge" 10 "lt" 11 "gt" 12 "le" 13})
 
 (defn- reg [name]
   (def id (get regs name))
@@ -53,7 +57,7 @@
   (+ (if wide 0x80000000 0) opcode (* 32 (unsigned value 16))
      (* 2097152 (between shift 0 (if wide 3 1))) (reg name)))
 
-(defn- encode-op [row labels pc]
+(defn encode-op [row labels pc]
   (def [op a b c] row)
   (case op
     :enter (+ 0xa9807bfd (* 32768 (signed (- (div a 8)) 7)))
@@ -101,6 +105,23 @@
     :fccmp (+ 0x1e600400 (* 65536 (reg b)) (* 4096 (get conditions (row 4)))
               (* 32 (reg a)) (unsigned c 4))
     :cset (+ 0x1a9f07e0 (* 4096 (bxor 1 (get conditions b))) (reg a))
+    :cset-x (+ 0x9a9f07e0 (* 4096 (bxor 1 (get conditions b))) (reg a))
+    :movn-w (+ 0x12800000 (* 32 (unsigned b 16)) (reg a))
+    :cbnz-x (+ 0xb5000000 (* 32 (branch-offset labels pc b 19)) (reg a))
+    :tbnz (+ 0x01000000 (encode-op [:tbz a b c] labels pc))
+    :cmpw-page (+ 0x7140001f (* 1024 (unsigned b 12)) (* 32 (reg a)))
+    :subsw (+ 0x71000000 (* 1024 (unsigned c 12)) (* 32 (reg b)) (reg a))
+    :cmp-lsl1 (+ 0xeb00041f (* 65536 (reg b)) (* 32 (reg a)))
+    :lsl1 (+ 0xd37ff800 (* 32 (reg b)) (reg a))
+    :lsr47 (+ 0xd36ffc00 (* 32 (reg b)) (reg a))
+    :ldp-x (+ 0xa9400000 (* 32768 (signed (div (c 1) 8) 7))
+              (* 1024 (reg b)) (* 32 (reg (c 0))) (reg a))
+    :stp-w (+ 0x29000000 (* 32768 (signed (div (c 1) 4) 7))
+              (* 1024 (reg b)) (* 32 (reg (c 0))) (reg a))
+    :sub-sp-x17 0xcb3163ff
+    :add-sp-x17 0x8b3163ff
+    :fcmp-zero (+ 0x1e602008 (* 32 (reg a)))
+    :fmov-imm (+ 0x1e601000 (* 8192 (unsigned b 8)) (reg a))
     (error :arm64-unsupported-encoding)))
 
 (defn- drop-fallthrough [code]

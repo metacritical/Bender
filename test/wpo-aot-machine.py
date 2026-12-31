@@ -1,4 +1,5 @@
 """AI-authored linked Stage 1 AOT tests. Requires a supported Clang host."""
+import ast
 import json
 import os
 import platform
@@ -144,9 +145,32 @@ def check(base):
         linked_probe("wpo-machine-captures.c", "probe-captures-arm64", "-DTEST_ARM64=1",
                      f"-DCODE=nx_{ident}_code", f"-DBODY=nx_machine_{ident}")
         # Use the public flag and the same output path in both directions.
-        # The generated leaf stays inside the executor unit; the executor keeps
+        # The generated leaf is a linker input; the executor keeps
         # the original bytecode guard and recovery path. AI-authored by OpenAI GPT-6.2 Astra.
         assembly = generated / "native-arm64.S"
+        obj = generated / "native-arm64.o"
+
+        def text_section(path):
+            section = "__text" if platform.system() == "Darwin" else ".text"
+            dump = run("objdump", "-s", "-j", section, path).stdout.decode()
+            rows = re.findall(r"^\s*[0-9a-fA-F]+ ((?:[0-9a-fA-F]{8} ?){1,4})", dump, re.M)
+            assert rows, dump
+            return bytes.fromhex("".join(rows))
+
+        def reference_text(embedded):
+            # The independent assembler is an oracle in this test only.
+            bodies = []
+            for block in re.findall(rb"^__asm__\(\n(.*?)^\);", embedded, re.M | re.S):
+                text = "".join(ast.literal_eval(line.decode().strip()) for line in block.splitlines())
+                if re.search(r"^Lnx_arm64_\d+_raw:", text, re.M):
+                    bodies.append(text)
+            assert len(bodies) == 1
+            ref = base / "reference.o"
+            subprocess.run(["clang", "-c", "-x", "assembler", "-o", ref, "-"], cwd=base,
+                           input=bodies[0].encode(), check=True)
+            return text_section(ref)
+
+        expected_text = reference_text(code)
         for backend in ("direct", "c", "direct"):
             _, code, log = build("--backend", backend, "--no-pgo", source=source,
                                  BENDER_WPO_AOT_MACHINE="0", BENDER_WPO_AOT_MACHINE_ARM64="1")
@@ -155,21 +179,20 @@ def check(base):
             assert run(exe, "36", BENDER_TIMESLICE="1", BENDER_NATIVE_FORCE_DEOPT="1").stdout == expected
             assert not assembly.exists()
             if backend == "direct":
-                assert re.search(r"direct AOT: [1-9]\d* ARM64 assembly bodies", log), log
-                leaf = code.split(f"Lnx_arm64_{ident}_raw:\\n".encode(), 1)[1].split(b".cfi_endproc", 1)[0]
-                assert b"fmul " in leaf
+                assert "direct AOT: 1 ARM64 object bodies" in log, log
+                assert b"Lnx_arm64_" not in code and text_section(obj) == expected_text
                 assert f"extern double nx_arm64_{ident}_body(".encode() in code
                 assert f"nx_arm64_{ident}_body" in run("nm", exe).stdout.decode()
             else:
-                assert not assembly.exists() and "direct AOT:" not in log and b"nx_arm64_" not in code
+                assert not obj.exists() and "direct AOT:" not in log and b"nx_arm64_" not in code
                 assert f"nx_arm64_{ident}_body" not in run("nm", exe).stdout.decode()
         empty = base / "constant.ben"
         empty.write_text('(print 42)\n')
         _, code, log = build("--backend", "direct", "--no-pgo", source=empty)
-        assert "direct AOT: 0 ARM64 assembly bodies" in log and b"Lnx_arm64_" not in code
-        assert not assembly.exists() and run(exe).stdout == b"42\n"
+        assert "direct AOT: 0 ARM64 object bodies" in log and b"Lnx_arm64_" not in code
+        assert not assembly.exists() and not obj.exists() and run(exe).stdout == b"42\n"
         _, _, log = build("--backend", "direct", "--no-pgo")
-        assert "direct AOT: 3 ARM64 assembly bodies" in log
+        assert "direct AOT: 3 ARM64 object bodies" in log
         profile(83, own)
         profile(83, refused, BENDER_NATIVE_FORCE_DEOPT="1", BENDER_NATIVE_NO_CONTINUATION="1")
         # Recheck interrupted slots after linear scan changes homes.
@@ -184,6 +207,12 @@ def check(base):
             assert re.search(rb"\bd2\b", leaf)
             linked_probe("wpo-machine-captures.c", "probe-wide-" + fast, "-DTEST_ARM64=1",
                          f"-DCODE=nx_{ident}_code", f"-DBODY=nx_machine_{ident}")
+            expected_text = reference_text(wide)
+            _, code, log = build("--backend", "direct", "--no-pgo", source=source,
+                                 BENDER_WPO_ARM64_ARG_REGS="1", BENDER_WPO_MACHINE_ARM64_FAST=fast,
+                                 BENDER_WPO_MACHINE_NAN_CHAIN=fast)
+            assert "direct AOT: 1 ARM64 object bodies" in log, log
+            assert b"Lnx_arm64_" not in code and text_section(obj) == expected_text
 
     partition_source = base / "capture-partition.ben"
     partition_source.write_text("""
