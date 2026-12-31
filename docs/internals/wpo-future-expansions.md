@@ -1,8 +1,10 @@
 # Future expansions after Phase 16
 
-The user deferred these ideas for possible consideration much later. They
-are outside the active implementation and release gates. The following
-two sections preserve the AI-authored roadmap recommendation verbatim.
+Work has started with the [numeric v1 experiment](../../tools/frontend/README.md).
+It exercises one small part of each phase: five instruction encodings,
+a straight-line builder, numeric calls, two source grammars and differential
+tests. General language support and a stable ABI remain open. The following
+sections preserve the historical AI-authored roadmap recommendation verbatim.
 
 ## 6. My recommendation for the roadmap
 

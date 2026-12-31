@@ -228,6 +228,18 @@ keep live objects visible across collection and preserve write barriers.
 Passing raw pointers through the FFI or using explicit unsafe operations
 puts additional responsibilities on the caller.
 
+## Targeting the VM from another language
+
+The [experimental numeric frontend kit](../tools/frontend/README.md)
+lets two small language examples target the same VM instructions.
+For example, a Scheme-style `(lambda (x) (+ (* x x) 1))` and an
+ML-like `fn x : real => x * x + 1` both produce the four words
+`266 66091 33620742 771`. They compute `50` for input `7`.
+The loader checks operand bounds and the VM's encoding before returning
+a callable. This source-tree experiment covers five of the 90 mnemonics.
+The [longer-term plan](internals/wpo-future-expansions.md) includes
+language-specific semantics, general interoperability and qualification.
+
 ## Two views of the program
 
 **Final bytecode.** The [control-flow graph](../tools/wpo/cfg.ben)

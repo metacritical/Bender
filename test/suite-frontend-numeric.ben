@@ -1,0 +1,62 @@
+# Conformance for independent producers of numeric v1.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/frontend/numeric :as target)
+(import ../tools/frontend/examples :as examples)
+(start-suite)
+
+(def fixture [:bender-numeric 1 1 [266 66091 33620742 771]])
+(def prefix (examples/scheme '(lambda (x) (+ (* x x) 1))))
+(def infix (examples/ml "fn x : real => x * x + 1"))
+(assert (deep= prefix fixture))
+(assert (deep= infix fixture))
+(def run (target/load-function fixture))
+(assert (= 50 (run 7)))
+(assert-error "argument type" (run "7"))
+(assert-error "argument count" (run 7 8))
+(assert-error "missing argument" (run))
+(def diff (target/load-function (examples/scheme '(lambda (x y) (- x y)))))
+(assert (= -3 (diff 4 7)))
+(def constant (target/load-function (examples/scheme '(lambda () -32768))))
+(assert (= -32768 (constant)))
+(def precedence (target/load-function (examples/ml "fn n : real => 7 - n * 3 - 2")))
+(assert (= -1 (precedence 2)))
+(each x [-0.0 0 0.125 -1.5 17 32767]
+  (assert (= (run x) (+ (* x x) 1))))
+
+# Reproducible differential check, with independent arithmetic as the oracle.
+(for i 0 128
+  (def k (- (% (* 37 i) 97) 48))
+  (def a (examples/scheme ~(lambda (x) (- (* x ,k) ,i))))
+  (def b (examples/ml (string "fn y : real => y * " k " - " i)))
+  (assert (deep= a b))
+  (def f (target/load-function a))
+  (def x (/ (- i 64) 8))
+  (assert (= (f x) (- (* x k) i))))
+
+(each bad [[:other 1 1 [3]] [:bender-numeric 2 1 [3]]
+           [:bender-numeric 1 0 [3]] [:bender-numeric 1 1 []]
+           [:bender-numeric 1 -1 [3]] [:bender-numeric 1 256 [3]]
+           [:bender-numeric 1 1 [3.5]] [:bender-numeric 1 1 [4294967299]]
+           [:bender-numeric 1 1 [65539]] [:bender-numeric 1 1 [3 3]]
+           [:bender-numeric 1 1 [262 262]] [:bender-numeric 1 1 [6 3]]
+           [:bender-numeric 1 1 [511 3]] [:bender-numeric 1 1 [65798 3]]]
+  (assert-error "malformed bytecode" (target/load-function bad)))
+(assert-error "duplicate argument" (examples/scheme '(lambda (x x) x)))
+(assert-error "free variable" (examples/scheme '(lambda (x) y)))
+(assert-error "unsupported call" (examples/scheme '(lambda (x) (print x))))
+(assert-error "wrong type" (examples/ml "fn x : int => x"))
+(assert-error "trailing operator" (examples/ml "fn x : real => x +"))
+(assert-error "invalid literal" (examples/ml "fn x : real => 32768"))
+(assert-error "signed zero literal" (target/emit (target/builder 0) :literal -0.0))
+(def identity-real (target/load-function (examples/ml "fn x : real => x")))
+(assert (< (/ 1 (identity-real -0.0)) 0))
+(def scale (target/load-function (examples/ml "fn x : real => x * 2")))
+(assert (= 100 (scale (run 7))))
+(assert (= 50 (run (scale 3.5))))
+(def full (target/builder 255))
+(assert (= 255 (target/emit full :literal 32767)))
+(assert-error "overflow" (target/emit full :literal 0))
+(assert (= 32767 (apply (target/load-function (target/finish full 255))
+                        (array/new-filled 255 0))))
+(end-suite)

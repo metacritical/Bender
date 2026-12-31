@@ -1,0 +1,67 @@
+# Two tiny source grammars targeting the same numeric contract.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./numeric :as target)
+
+(defn- parameter-map [params]
+  (unless (and (tuple? params) (<= (length params) 255)) (error "invalid parameters"))
+  (def slots @{})
+  (eachp [i name] params
+    (unless (and (symbol? name) (nil? (slots name))) (error "invalid or duplicate name"))
+    (put slots name i))
+  slots)
+
+(defn scheme
+  "Compile a Scheme-style lambda datum with binary +, - and *."
+  [form]
+  (unless (and (tuple? form) (= 3 (length form)) (= 'lambda (form 0)))
+    (error "expected lambda"))
+  (def slots (parameter-map (form 1)))
+  (def b (target/builder (length slots)))
+  (def ops {'+ :add '- :sub '* :mul})
+  (defn lower [expr depth]
+    (when (> depth 64) (error "expression too deep"))
+    (cond
+      (number? expr) (target/emit b :literal expr)
+      (symbol? expr) (or (slots expr) (error "unknown parameter"))
+      (and (tuple? expr) (= 3 (length expr)) (ops (expr 0)))
+      (target/emit b (ops (expr 0)) (lower (expr 1) (+ depth 1)) (lower (expr 2) (+ depth 1)))
+      (error "expected binary arithmetic")))
+  (target/finish b (lower (form 2) 0)))
+
+(defn ml
+  "Compile a whitespace-tokenized ML-like real function: fn x : real => x * x + 1."
+  [source]
+  (unless (and (string? source) (<= (length source) 4096)) (error "invalid ML input"))
+  (def tokens (filter |(pos? (length $)) (string/split " " source)))
+  (var pos 0)
+  (defn take-token []
+    (def tok (get tokens pos))
+    (unless tok (error "missing token"))
+    (++ pos)
+    tok)
+  (defn expect [token] (unless (= token (take-token)) (error "unexpected token")))
+  (expect "fn")
+  (def name (take-token))
+  (unless (peg/match ~(* (some (range "az")) -1) name) (error "expected parameter"))
+  (expect ":")
+  (expect "real")
+  (expect "=>")
+  (def b (target/builder 1))
+  (defn atom-slot []
+    (def token (take-token))
+    (if (= token name) 0
+      (do
+        (unless (peg/match ~(* (? "-") (some (range "09")) -1) token)
+          (error "expected real parameter or integer literal"))
+        (target/emit b :literal (scan-number token)))))
+  (defn parse-product []
+    (var id (atom-slot))
+    (while (= "*" (get tokens pos))
+      (++ pos)
+      (set id (target/emit b :mul id (atom-slot))))
+    id)
+  (var result (parse-product))
+  (while (< pos (length tokens))
+    (def op (case (take-token) "+" :add "-" :sub (error "expected + or -")))
+    (set result (target/emit b op result (parse-product))))
+  (target/finish b result))

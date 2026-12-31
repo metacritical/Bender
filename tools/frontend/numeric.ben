@@ -1,0 +1,81 @@
+# Experimental v1 numeric target. AI-authored by OpenAI GPT-6.3 Astra.
+# Artifacts are immutable data. Never pass frontend metadata through to asm.
+(def- operations {:add 6 :sub 8 :mul 10})
+(def- names {6 'add 8 'sub 10 'mul})
+
+(defn- bounded? [x lo hi]
+  (and (number? x) (<= lo x hi) (= x (math/floor x))))
+
+(defn builder
+  "Create a single-owner builder. Parameters occupy slots 0 through arity-1."
+  [arity]
+  (unless (bounded? arity 0 255) (error "invalid numeric arity"))
+  @{:arity arity :next arity :words @[]})
+
+(defn- slot [next-id id]
+  (unless (bounded? id 0 (- next-id 1)) (error "undefined numeric slot"))
+  id)
+
+(defn emit
+  "Append :literal or a binary operation, returning the fresh destination slot."
+  [b op x &opt y]
+  (def dst (b :next))
+  (when (>= dst 256) (error "numeric frame full"))
+  (def word
+    (if (= op :literal)
+      (do
+        (unless (and (nil? y) (bounded? x -32768 32767)) (error "invalid literal"))
+        (when (and (= x 0) (< (/ 1 x) 0)) (error "cannot encode negative zero"))
+        (+ 43 (* 256 dst) (* 65536 (if (neg? x) (+ x 65536) x))))
+      (do
+        (unless (operations op) (error "unsupported numeric operation"))
+        (+ (operations op) (* 256 dst) (* 65536 (slot dst x)) (* 16777216 (slot dst y))))))
+  (array/push (b :words) word)
+  (put b :next (+ dst 1))
+  dst)
+
+(defn finish
+  "Snapshot a v1 artifact returning an existing slot."
+  [b result]
+  (def words (array/slice (b :words)))
+  (array/push words (+ 3 (* 256 (slot (b :next) result))))
+  [:bender-numeric 1 (b :arity) (tuple/slice words)])
+
+(defn- byte-at [word scale] (% (math/floor (/ word scale)) 256))
+
+(defn load-function
+  "Check a v1 artifact, verify assembly against VM encoding and return a checked callable."
+  [artifact]
+  (unless (and (tuple? artifact) (= 4 (length artifact))
+               (= :bender-numeric (artifact 0)) (= 1 (artifact 1)))
+    (error "unsupported numeric format"))
+  (def [_ _ arity words] artifact)
+  (unless (and (bounded? arity 0 255) (tuple? words)
+               (<= 1 (length words) (- 257 arity)))
+    (error "invalid numeric frame"))
+  (def code @[])
+  (for i 0 (length words)
+    (def w (words i))
+    (unless (bounded? w 0 4294967295) (error "invalid instruction word"))
+    (def op (byte-at w 1))
+    (def a (byte-at w 256))
+    (def b (byte-at w 65536))
+    (def c (byte-at w 16777216))
+    (def next-id (+ arity i))
+    (array/push code
+      (cond
+        (= i (- (length words) 1))
+        (do
+          (unless (and (= op 3) (= b 0) (= c 0)) (error "expected final return"))
+          (tuple 'ret (slot next-id a)))
+        (not= a next-id) (error "noncanonical destination")
+        (= op 43) (tuple 'ldi a (+ b (* 256 (if (> c 127) (- c 256) c))))
+        (names op) (tuple (names op) a (slot next-id b) (slot next-id c))
+        (error "unsupported numeric opcode"))))
+  (def f (asm {:arity arity :bytecode code}))
+  (unless (deep= words (tuple/slice ((disasm f) :bytecode-words)))
+    (error "VM encoding incompatible with numeric v1"))
+  (fn [& args]
+    (unless (= (length args) arity) (error "numeric argument count"))
+    (each arg args (unless (number? arg) (error "expected number")))
+    (apply f args)))
