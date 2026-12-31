@@ -5,6 +5,7 @@ The SBCL listing describes the peer workload; it does not map a VM instruction
 to a machine instruction. AI-authored by OpenAI GPT-6.2 Astra.
 """
 import argparse
+import csv
 import json
 import math
 import os
@@ -196,6 +197,15 @@ def main():
         print(f"{key}: verified, {len({s[3] for s in named})} named mnemonics")
     require(set(witnesses) == set(ops), f"missing named opcodes: {set(ops) - witnesses.keys()}")
     write(out / "witnesses.json", dict(sorted(witnesses.items())))
+    with (out / "witnesses.tsv").open("w", newline="") as stream:
+        table = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        table.writerow(["opcode", "mnemonic", "source", "definition", "definition_hash", "pc", "dispatches",
+                        "paired_workload", "sbcl_source", "workload_disassembly"])
+        for opcode, mnemonic in enumerate(ops):
+            site = witnesses[mnemonic]
+            key = site["workload"]
+            table.writerow([opcode, mnemonic, site["source"], site["definition"], site["definition_hash"],
+                            site["pc"], site["dispatches"], key, PEERS[key][1], f"{key}/disassembly.txt"])
     write(out / "summary.json", {"verified_workloads": list(PEERS), "named_mnemonics": len(witnesses),
                                  "dropped_events": 0, "sbcl": subprocess.check_output([sbcl, "--version"], text=True).strip()})
     print(f"{len(witnesses)}/{len(ops)} named mnemonics in five verified pairs; {out}")
