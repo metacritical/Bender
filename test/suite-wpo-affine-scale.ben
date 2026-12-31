@@ -122,6 +122,8 @@
 (def generic-tail "\n}\n#if defined(__GNUC__) && !defined(__clang__)\n#pragma GCC pop_options\n#endif\n")
 (def truncated (string (string/slice c-row 0 (- end-at (length generic-tail))) "\n" descriptor-tail))
 (def duplicate-label (string/replace h-label (string h-label h-label) c-row))
+(def no-header-label (string/replace h-label "\n/* replaced label */\n" c-row))
+(def no-store-label (string/replace put-label "\n/* replaced label */\n" c-row))
 (def already-owned-store (string/replace put-label (string put-label "NX_BOUNDARY(" (p :store) ");\n") c-row))
 (def noncanonical-id (string/replace-all "nx_10" "nx_010" c-row))
 (def out-of-range-id (string/replace-all "nx_10" "nx_9999999999" c-row))
@@ -132,7 +134,7 @@
 (assert (= (legacy-transform starts-at-zero defs) (affine/transform starts-at-zero defs))
         "an executor may start at byte zero")
 
-(each invalid [no-descriptor descriptor-tail truncated duplicate-label already-owned-store
+(each invalid [no-descriptor descriptor-tail truncated duplicate-label no-header-label no-store-label already-owned-store
                noncanonical-id out-of-range-id (string c-row c-row) (string c-row descriptor-tail)
                (string no-descriptor c-unrelated descriptor-tail)]
   (def rejected-work @{})

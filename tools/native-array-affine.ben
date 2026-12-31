@@ -200,8 +200,8 @@
     # A proved window contains no second `lt`, so plans cannot share labels.
     (def additions @{})
     (each p sites
-      (def [head-kind head head-after] (get labels (p :header)))
-      (def [store-kind store store-after] (get labels (p :store)))
+      (def [head-kind head head-after] (get labels (p :header) []))
+      (def [store-kind store store-after] (get labels (p :store) []))
       # Another lowering, duplicate labels, or out-of-order sites do not
       # authorize either insertion.
       (when (and (= head-kind :head) (= store-kind :store) (< head store))
