@@ -640,6 +640,13 @@
 (let [home (string (slurp (string core-dir "/index.html")))
       comp (string (slurp (string core-dir "/g-compiler.html")))]
   (assert (contains? home "class=\"hero\"") "home hero")
+  (assert (contains? home "<figcaption>“Byte my shiny metal lisp”</figcaption>") "mascot quote")
+  (def artwork "src=\"bender.png\"")
+  (assert (and (contains? home artwork) (contains? (string (slurp "README.md")) "src=\"assets/bender.png\"")
+               (= (string (slurp "assets/bender.png")) (string (slurp (string core-dir "/bender.png")))))
+          "core homepage and README use the same Bender portrait")
+  (assert (not (contains? (string (slurp (string with-src "/index.html"))) artwork))
+          "project documentation keeps the local logo")
   (assert (contains? home "“Lisp readability. Rust-class performance. Spec-driven correctness. Garbage-collected memory safety.”")
           "home quotes Bender's design philosophy")
   (assert (contains? home "class=\"feature\"") "home feature rows")

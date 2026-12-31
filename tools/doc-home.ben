@@ -145,7 +145,14 @@
                                (when (guide? site "benchmarks") "<a class=\"btn alt\" href=\"g-benchmarks.html\">Benchmarks</a>")
                                (chrome/repository-link "btn alt"))
               "<a class=\"btn\" href=\"names.html\">All names</a>")
-            "</div><div class=\"art\"><img src=\"bender.svg\" alt=\"The Bender robot: a steel head with a dark visor, cyan eyes and a yellow antenna light\"></div></section>"
+            "</div>"
+            (if (and core? (get (site :downloads) "bender.png"))
+              (string "<figure class=\"art mascot\">"
+                      "<figcaption>“Byte my shiny metal lisp”</figcaption>"
+                      "<img src=\"bender.png\" alt=\"Bender Bending Rodríguez\" width=\"600\" height=\"1096\">"
+                      "</figure>")
+              "<div class=\"art\"><img src=\"bender.svg\" alt=\"The Bender robot: a steel head with a dark visor, cyan eyes and a yellow antenna light\"></div>")
+            "</section>"
             (when (and core? (guide? site "architecture"))
               (string "<h2>Three compilation routes</h2>"
                       (when (guide? site "building")

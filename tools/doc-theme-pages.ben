@@ -67,6 +67,10 @@ main{flex:1;min-width:0;max-width:64rem;padding:1.6rem 2.2rem 5rem}
 .hero .philosophy footer{margin-top:.35rem;font-size:.95rem;font-weight:400}
 .hero .lead{font-size:1.3rem;line-height:1.5;color:var(--muted);max-width:34rem;margin:.6rem 0 1.6rem}
 .hero .art{justify-self:center}
+.hero .mascot{margin:0;display:grid;justify-items:center;gap:1.25rem}
+.hero .mascot figcaption{position:relative;background:var(--accent-bg);color:var(--accent-fg);padding:.75rem 1.1rem;border-radius:1.3rem;font-size:1.15rem;font-weight:700;text-align:center;text-wrap:balance}
+.hero .mascot figcaption::after{content:"";position:absolute;top:100%;left:40%;border:12px solid transparent;border-top-color:var(--accent-bg);border-left:0}
+.hero .mascot img{width:auto;height:clamp(12rem,32vw,22rem);max-width:100%;object-fit:contain;box-shadow:none;border-radius:0}
 .hero img{display:block;width:100%;max-width:290px;border-radius:30px;box-shadow:0 0 0 1px var(--line),0 24px 70px rgba(255,92,80,.2)}
 .btn{display:inline-block;margin:0 .6rem .6rem 0;padding:.7rem 1.3rem;border-radius:9px;font-weight:700;background:var(--accent-bg);color:var(--accent-fg);border:1px solid var(--accent-bg)}
 .btn:hover{text-decoration:none;filter:brightness(1.12)}.btn.alt{background:transparent;color:var(--fg);border-color:var(--line)}
