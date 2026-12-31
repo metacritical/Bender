@@ -344,6 +344,7 @@ endif
 BENDER_JIT_HEADERS=src/include/bender-auto-jit.h src/include/bender-jit-direct.h src/include/bender-jit-loop.h src/include/bender-jit-counted.h src/include/bender-jit-scalar-loop.h src/include/bender-jit-fill-loop.h src/include/bender-jit-indexed.h src/include/bender-jit-c-leaf.h
 BENDER_JIT_HEADERS+=src/include/bender-jit-scan.h src/include/bender-jit-loop-homes.h
 BENDER_JIT_HEADERS+=src/include/bender-jit-feedback.h src/include/bender-jit-vector-update.h
+BENDER_JIT_HEADERS+=src/include/bender-jit-shared-profile.h
 BENDER_JIT_HEADERS+=src/include/bender-jit-array-copy.h
 BENDER_HEADERS=src/include/bender.h $(BENDER_JIT_HEADERS) src/include/bender-native-v2.h src/include/bender-native-private.h src/include/bender-native-poll.h src/include/bender-native-inline.h src/include/bender-native-helper.h src/include/bender-native-rec.h src/include/bender-native-known-call.h src/include/bender-native-cfun.h src/include/bender-native-frame.h src/include/bender-native-alloc.h src/include/bender-native-record.h src/include/bender-native-gc-gate.h $(BENDERCONF_HEADER)
 
@@ -704,6 +705,9 @@ build/bender-jit-loop-homes.h: src/include/bender-jit-loop-homes.h
 	cp $< $@
 
 build/bender-jit-feedback.h: src/include/bender-jit-feedback.h
+	cp $< $@
+
+build/bender-jit-shared-profile.h: src/include/bender-jit-shared-profile.h
 	cp $< $@
 
 build/bender-jit-vector-update.h: src/include/bender-jit-vector-update.h
@@ -2612,6 +2616,10 @@ test-direct-jit-copy: $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STATIC_LIBRARY)
 test-direct-jit-capture: $(NATIVE_TEST_RUNTIME)
 	@test "$(DIRECT_JIT_LOOPS)" = 1 || { echo "requires DIRECT_JIT_LOOPS=1 on macOS ARM64" >&2; exit 1; }
 	$(PYTHON) -B test/direct-jit-capture.py --vm "$(BENDER_TARGET)"
+
+.PHONY: test-shared-dev-feedback
+test-shared-dev-feedback: $(NATIVE_TEST_RUNTIME)
+	CC='$(HOSTCC)' $(PYTHON) -B test/shared-dev-feedback.py
 
 .PHONY: test-direct-jit-feedback
 test-direct-jit-feedback: $(BENDER_TARGET) $(BENDER_STATIC_LIBRARY) $(BENDER_VM_STATIC_LIBRARY) build/bender.h

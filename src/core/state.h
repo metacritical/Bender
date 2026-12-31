@@ -624,6 +624,8 @@ uint64_t bender_poll_v2_generation_issue(void);
 /* PGO type-profile collector (implemented in vm.c). */
 void bender_profile_start(void);
 BENDER_API void bender_profile_wpo_start(void);
+BENDER_API void bender_profile_shared_dev_start(void);
+BENDER_API int bender_profile_shared_dev_reserve(const char *dir, const char *scope);
 void bender_profile_wpo_snapshot(BenderTable *entry, const BenderFuncDef *def);
 void bender_profile_wpo_read(BenderArray *sizes, int32_t pc, uint32_t word, Bender receiver);
 void bender_profile_wpo_export(BenderTable *info, BenderTable *entry);

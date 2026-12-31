@@ -162,6 +162,15 @@ may be bypassed by a specialized caller. The count printed by the build
 is not an execution count. A build with no admitted function omits the object.
 The final executable is linked by the host toolchain; this is independent of JIT.
 
+The ARM64 comparison recorded at `ac530d991` covered 106 benchmark
+definitions and 3,242 bytecode PCs: 62 of the 90 mnemonics in
+`src/core/asm.c`. Five definitions had linked direct
+object bodies; the others had another implementation or no object selected.
+This is function coverage for that corpus, not qualification of every
+opcode or type combination. There is no x86-64 or IA-32 application object
+emitter in this branch. The x86 runtime JIT and the host compiler's x86
+output from C are separate paths.
+
 The selector is AI-authored under user direction. To reproduce the linked
 VM differential, build-profile parsing, and forced fallback checks:
 

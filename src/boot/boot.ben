@@ -7063,7 +7063,7 @@
   (when (nil? v) (aot-die (string what " needs a value")))
   v)
 
-(defn- aot-compile [aotargs &opt ranking-only]
+(defn- aot-compile [aotargs &opt ranking-only shared-pgo]
   (var closed-world false)
   (var src "")
   (var out "")
@@ -7311,9 +7311,19 @@
     (def vm-time (os/stat vm :modified))
     (def lib-time (os/stat lib :modified))
     (if (and vm-time (or (nil? lib-time) (>= (+ vm-time 600) lib-time))) vm lib))
+  (defn prepare-feedback [dir shared]
+    (def module (dofile (string tooldir "/aot-wpo-feedback.ben") :env (make-env)))
+    ((get-in module ['prepare :value])
+     {:units [src #@includes] :inputs [#@(if externs [externs] []) #@jit-link]
+      :options (if shared [:dev-bytecode-v1] [dce optflag jit-policy requested-telemetry])
+      :shared shared :compiler cc :tooldir tooldir :root root :out out :stage dir :cache (aot-cache-dir)}
+     {:digest aot-fnv64 :workload aot-auto-workload :transaction aot-cache-transaction :mkdir aot-mkdir-p}))
   (if (not native)
     # plain image build (also serves -E below)
-    (do (aot-run-tool tooldir "mkimage.ben" [src (or jit-policy "--jit=auto") cfile])
+    (do (def training (when shared-pgo (prepare-feedback nil true)))
+        (aot-run-tool tooldir "mkimage.ben"
+          [src (or jit-policy "--jit=auto")
+           #@(if training ["--wpo-feedback" (training :epoch)] []) cfile])
       (when print-c (file/write stdout (slurp cfile)) (os/rm cfile))
       (unless print-c
         (when only-c (print "wrote " cfile))
@@ -7329,6 +7339,11 @@
                        "-fno-math-errno" "-fno-trapping-math" #@release-flags
                        "-I" (string root "/build")
                        "-I" (string root "/src/include")
+                       #@(if training
+                           [(string "-DBENDER_AOT_SRC_HASH=\"" (training :stamp) "\"")
+                            (string "-DBENDER_AOT_PATH_TAG=\"" (training :scope) "\"")
+                            (string "-DBENDER_SHARED_DEV_KEY=\"" (training :epoch) ".jdn\"")
+                            (string "-DBENDER_SHARED_DEV_PREVIOUS=\"" (or (training :previous) "") "\"")] [])
                        cfile (aot-vm-runtime root) #@jit-link #@metal-link #@ane-link
                        #@sizelink "-lm" "-lpthread" "-o" target])
           (size-finish target)
@@ -7718,13 +7733,7 @@
                    (not (or (and no-auto-pgo (not ranking-only)) release pack-upx only-c print-c run-mode)))
           (if (or (not (empty? extrac)) (not (empty? ldflags)))
             (eprint "bender --aot: WPO feedback unavailable: external C or linker dependencies")
-            (do (def module (dofile (string tooldir "/aot-wpo-feedback.ben") :env (make-env)))
-                ((get (get module 'prepare) :value)
-                 {:units [src #@includes] :inputs [#@(if externs [externs] []) #@jit-link]
-                  :options [dce optflag jit-policy requested-telemetry] :compiler cc
-                  :tooldir tooldir :root root :out out :stage ndir :cache (aot-cache-dir)}
-                 {:digest aot-fnv64 :workload aot-auto-workload :transaction aot-cache-transaction
-                  :mkdir aot-mkdir-p})))))
+             (prepare-feedback ndir shared-pgo))))
       (aot-run-tool tooldir "callgraph.ben"
                     [src #@inc-args #@profile-args "--emit-native-lib" ndir
                      #@(if-let [path (get feedback :profile)] ["--wpo-profile" path] [])
@@ -7735,7 +7744,7 @@
       (aot-run-tool tooldir "mkimage.ben"
                     [src "--native" (string ndir "/native-names.txt")
                      (or jit-policy "--jit=auto")
-                     #@(if feedback ["--wpo-feedback" (get feedback :epoch)] [])
+                     #@(if (and feedback (not shared-pgo)) ["--wpo-feedback" (get feedback :epoch)] [])
                      #@(if (and dce (os/stat dce-excluded-file))
                         ["--dce-excluded" dce-excluded-file] [])
                      cfile] seal)

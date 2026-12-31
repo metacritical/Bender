@@ -31,6 +31,8 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
                   ['--no-native', '--wpo'], ['--wpo', '--no-wpo'], ['-o'], ['-o', source],
                   ['--backend'], ['--backend', 'unavailable'], ['--backend', 'c', '--backend', 'direct'],
                   ['--backend', 'c', '--dev'], ['--backend', 'direct', '--no-native'],
+                  ['--shared-pgo'], ['--shared-pgo', '--dev', '--no-pgo'],
+                  ['--shared-pgo', '--production', '--no-wpo'], ['--shared-pgo', '--object'],
                   ['--backend', 'direct', '--no-wpo'], ['--backend', 'c', '--object']]:
         run(CLI, 'build', *([source] if flags else []), *flags, reject=True)
     for flags in [[], ['--no-jit']]:

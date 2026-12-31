@@ -94,7 +94,7 @@ static __attribute__((noinline)) int aj_prepare_loop(const uint32_t *target, uns
         }
         break;
     }
-    return n >= 16 && aj_prepare(target, n, slots, slots, frame, 1, id);
+    return n >= 16 && aj_prepare(target, n, slots, slots, frame, NULL, id);
 }
 static int aj_loop(const uint32_t *target, unsigned distance, unsigned slots, Bender *frame) {
 #ifdef BENDER_AUTO_JIT_MAC

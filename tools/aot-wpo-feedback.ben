@@ -75,17 +75,17 @@
       (scan unit)))
   (sort (keys files)))
 
-(defn- codegen-env []
+(defn- codegen-env [shared]
   (def env (os/environ))
   # Training mode belongs to the recorded run. Late diagnostics only
   # describe existing decisions and must be able to inspect the same data.
   (def names (filter (fn [key]
-                      (or (and (not (has-value? ["BENDER_WPO_TRAIN_VM" "BENDER_WPO_NOTES"] key))
+                      (or (and (not shared) (not (has-value? ["BENDER_WPO_TRAIN_VM" "BENDER_WPO_NOTES"] key))
                                (string/has-prefix? "BENDER_WPO_" key)
                                (not (find |(string/find $ key)
                                           ["_REPORT" "_MANIFEST" "_TRACE" "_DEBUG" "_LOG"])))
-                          (string/has-prefix? "BENDER_NATIVE_" key)
-                          (string/has-prefix? "BENDER_EXECUTOR_" key)
+                          (and (not shared) (string/has-prefix? "BENDER_NATIVE_" key))
+                          (and (not shared) (string/has-prefix? "BENDER_EXECUTOR_" key))
                           (string/has-prefix? "BENDER_OPT" key)
                           (string/has-prefix? "BENDER_CODEGEN_" key)
                           (string/has-prefix? "BENDER_COMPILE_" key)
@@ -110,7 +110,10 @@
   (def tools [#@(tool-inputs tooldir) #@(tool-inputs (string tooldir "/wpo"))])
   (def headers (map |(string root "/build/" $)
                    (sort (filter |(string/has-suffix? ".h" $) (os/dir (string root "/build"))))))
+  (def vm (string root "/build/libbender-vm.a"))
+  (def shared (context :shared))
   (def paths (distinct (map os/realpath [#@sources #@inputs #@tools #@headers
+                                        #@(if (and shared (os/stat vm)) [vm] [])
                                         cc-path (absolute-command (dyn *executable* "bender"))
                                         (string root "/build/libbender.a")])))
   # Use the POSIX checksum utility rather than interpreting every byte of
@@ -119,7 +122,7 @@
   (def contents (map |(capture ["cksum" #@$]) (partition 128 paths)))
   [(digest (string/format "%j" [version (os/arch) (os/which) cc-path
                                 (capture [cc "--version"]) units options
-                                (codegen-env) contents]))
+                                 (codegen-env shared) contents]))
    sources])
 
 (defn- integer-range? [value low high]
@@ -209,13 +212,15 @@
   (var selected nil)
   (each name names
     (def path (string dir "/" name))
-    (when (has-value? (get epochs name) name)
+    (when (and (has-value? (get epochs name) name)
+               (or (not (context :shared))
+                   (peg/match '(* "wpo-d" (some :d) "-" (19 :d) "-" (10 :d) ".jdn" -1) name)))
       (def evidence
         (try (observation path stamp scope sources workload (helpers :digest))
           ([why] (eprint "bender --aot: WPO feedback rejected " name ": " why) nil)))
       (when evidence
-        (def dest (string stage "/wpo-profile-" (os/getpid) ".jdn"))
-        (spit dest (string/format "%j\n" evidence))
+        (def dest (when stage (string stage "/wpo-profile-" (os/getpid) ".jdn")))
+        (when dest (spit dest (string/format "%j\n" evidence)))
         (set selected [dest name])
         (break))))
   # Epoch files are immutable. A newly completed run absent from the
@@ -233,7 +238,7 @@
                       (> (- (os/time) (or (os/lstat path :modified) (os/time))) 600))
               (try (os/rm path) ([_] nil)))))))))
   (when selected (eprint "bender --aot: WPO feedback accepted " (selected 1)))
-  (get selected 0))
+  selected)
 
 (defn prepare [context helpers]
   (try
@@ -243,11 +248,17 @@
       (assert dir "no cache directory")
       (def slash (string/find "/" (string/reverse out)))
       (def parent (if slash (string/slice out 0 (- (length out) slash)) "."))
-      (def scope (digest (string (os/realpath parent) "/" (last (string/split "/" out)))))
+      # A development observation belongs to the source, not to either output
+      # binary. Keep native build epochs in their original, separate namespace.
+      # AI-authored by OpenAI GPT-6.2 Astra.
+      (def scope (if (context :shared)
+                    (string "d" (digest (os/realpath (first (context :units)))))
+                    (digest (string (os/realpath parent) "/" (last (string/split "/" out))))))
       (def [stamp sources] (compatibility context digest))
       (mkdir dir)
       (def [seconds ns] (os/clock :realtime :tuple))
       (def epoch (string/format "wpo-%s-%010d%09d-%010d" scope seconds ns (os/getpid)))
-      (def profile (select-observation context helpers scope stamp sources))
-      {:profile profile :epoch epoch :stamp stamp :scope scope})
+      (def selected (select-observation context helpers scope stamp sources))
+      {:profile (get selected 0) :previous (get selected 1)
+       :epoch epoch :stamp stamp :scope scope})
     ([why] (eprint "bender --aot: WPO feedback unavailable: " why) nil)))

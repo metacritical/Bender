@@ -8,6 +8,7 @@
   --no-native    build a VM image instead of native AOT
   --wpo / --no-wpo    override whole-program passes
   --no-pgo       ignore cached ranking observations
+  --shared-pgo   train a dev image or use its observations in a WPO build
   --no-incremental    disable incremental cache reuse
 Library: bender build MANIFEST.ben (--object | --static | --shared) [--prefix NAME] [-o OUTPUT]
   --object       position-independent .o with a unit factory
@@ -92,7 +93,7 @@ Advanced compilation and explicit profile training: bender --aot`)
           (when (or (not output) (empty? output) (string/has-prefix? "-" output))
             (fail "-o requires an output path"))
           (++ i))
-      (has-value? ["--no-jit" "--no-native" "--wpo" "--no-wpo" "--no-pgo" "--no-incremental"] arg)
+      (has-value? ["--no-jit" "--no-native" "--wpo" "--no-wpo" "--no-pgo" "--shared-pgo" "--no-incremental"] arg)
       (put flags arg true)
       (string/has-prefix? "-" arg) (fail (string "unknown option " arg))
       source (fail "expected one source file")
@@ -131,6 +132,11 @@ Advanced compilation and explicit profile training: bender --aot`)
   (def wpo (and native (not (flags "--no-wpo"))
                 (or direct (= profile "--production") (flags "--wpo"))))
   (def ranking (and wpo (not (flags "--no-pgo"))))
+  (when (and (flags "--shared-pgo") (not (has-value? [:linux :macos] (os/which))))
+    (fail "--shared-pgo requires a macOS or Linux host"))
+  (when (and (flags "--shared-pgo")
+             (or (flags "--no-pgo") (not (or (= profile "--dev") ranking))))
+    (fail "--shared-pgo requires --dev or a PGO-enabled WPO build"))
   (each pass ["TVEC_BOUNDS" "NEST" "DIRECT" "STATE" "UNBOXED" "RECURSIVE" "SCALAR" "SPEC"
               "GUARDED_CALLS" "CALL_ABI"]
     (def key (string "BENDER_WPO_" pass))
@@ -202,9 +208,9 @@ Advanced compilation and explicit profile training: bender --aot`)
                (os/getenv "BENDER_WPO_BUDGET" (if (= profile "--production") "256" "64"))))
   (when (flags "--no-incremental") (os/setenv "BENDER_WPO_INCREMENTAL" "0"))
   # Never trigger legacy profile collection or replay through a build profile.
-  (def argv @[source "--no-auto-pgo" "-o" output])
+  (def argv @[(if (flags "--shared-pgo") (os/realpath source) source) "--no-auto-pgo" "-o" output])
   (when native (array/push argv "--native"))
   (when (and native (= "1" (os/getenv "BENDER_WPO_SITES")))
     (array/push argv "--native-telemetry"))
   (when (flags "--no-jit") (array/push argv "--no-jit"))
-  [argv ranking])
+  [argv ranking (flags "--shared-pgo")])

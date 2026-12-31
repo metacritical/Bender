@@ -10,6 +10,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#if defined(__APPLE__) || defined(__linux__)
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 enum {
     WPO_LENGTH_HITS,
@@ -25,13 +31,46 @@ static int wpo_is_indexed_read(uint32_t word) {
     return op == JOP_GET || op == JOP_GET_INDEX || op == JOP_IN || op == JOP_IN_IMMEDIATE;
 }
 
-void bender_profile_wpo_start(void) {
+static void wpo_start(int vm_only) {
     bender_profile_start();
-    const char *mode = getenv("BENDER_WPO_TRAIN_VM");
-    bender_vm.profile_wpo = mode && !strcmp(mode, "1") ? 2 : 1;
+    bender_vm.profile_wpo = vm_only ? 2 : 1;
 #ifdef BENDER_NATIVE_EXECUTORS
     bender_native_gate_refresh();
 #endif
+}
+
+void bender_profile_wpo_start(void) {
+    const char *mode = getenv("BENDER_WPO_TRAIN_VM");
+    wpo_start(mode && !strcmp(mode, "1"));
+}
+
+/* The shared development launcher has no AOT executors and defers JIT
+ * binding until it knows this is not a training run.
+ * AI-authored by OpenAI GPT-6.2 Astra. */
+void bender_profile_shared_dev_start(void) {
+    wpo_start(1);
+}
+
+/* Hold one writer lock per source through VM teardown/publication. A failed
+ * or interrupted run releases it at process exit; the next launch can retry.
+ * The lock name is outside the epoch pruner's namespace.
+ * AI-authored by OpenAI GPT-6.2 Astra. */
+int bender_profile_shared_dev_reserve(const char *dir, const char *scope) {
+#if defined(__APPLE__) || defined(__linux__)
+    char path[4096];
+    int len = snprintf(path, sizeof(path), "%s/shared-dev-%s.lock", dir, scope);
+    if (len < 0 || (size_t)len >= sizeof(path)) return 0;
+    int fd = open(path, O_CREAT | O_WRONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW, 0600);
+    if (fd < 0) return 0;
+    struct stat st;
+    if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && flock(fd, LOCK_EX | LOCK_NB) == 0)
+        return 1;
+    close(fd);
+#else
+    (void)dir;
+    (void)scope;
+#endif
+    return 0;
 }
 
 void bender_profile_wpo_snapshot(BenderTable *entry, const BenderFuncDef *def) {

@@ -80,6 +80,13 @@ recognizes only the guarded spectral-norm loop shape described in
 
 ### Reusing JIT warmup observations
 
+For named numeric leaves in a development image, `bender build --dev
+--shared-pgo` uses a completed VM observation automatically. The same
+observation is available to a later `--production --shared-pgo` build:
+see [sharing development observations](internals/pgo-auto.md#sharing-development-observations).
+The explicit shape-training experiment below has a different format and
+is scoped to one executable.
+
 The AI-authored macOS ARM64 experiment uses the direct launcher in a
 compiled image. Build it from a clean tree with Apple Clang and Python 3:
 

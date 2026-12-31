@@ -30,7 +30,7 @@ Use `bender --no-jit app.ben` to run without runtime code generation.
 |---|---|---|
 | `bender build app.ben --dev` | Embed bytecode | VM and automatic JIT |
 | `bender build app.ben` | Compile eligible code to native C | Native code, VM fallback and automatic JIT |
-| `bender build app.ben --backend direct --no-jit` | Assemble verified scalar regions directly on ARM64 Clang (macOS/Linux) | Assembly bodies, C executors and VM fallback; no runtime JIT |
+| `bender build app.ben --backend direct --no-jit` | Encode verified scalar regions into an ARM64 object (macOS/Linux) | Linked object bodies, C executors and VM fallback; no runtime JIT |
 | `bender build app.ben --wpo` | Request experimental whole-program optimization, scalar budget 64 | Same runtime fallback rules |
 | `bender build app.ben --production` | Request WPO, scalar budget 256 | Same runtime fallback rules |
 
@@ -68,6 +68,24 @@ Compatible cached observations can rank candidates; `--no-pgo` skips them. These
 profiles never launch the application to collect or replay a workload.
 Compilation still runs macros. Incremental caching remains opt-in via
 `BENDER_WPO_INCREMENTAL=1`; `--no-incremental` overrides it.
+
+To use one development observation for both JIT warmup and production WPO,
+opt in at both builds on macOS or Linux:
+
+```sh
+bender build app.ben --dev --shared-pgo -o app-dev
+./app-dev training-input
+./app-dev another-input
+bender build app.ben --production --backend direct --no-jit --shared-pgo -o app-prod
+```
+
+Use arguments representative of your program in place of `training-input`.
+The training launch runs bytecode. On subsequent launches the direct JIT can
+use the recorded call counts and numeric signatures to compile eligible hot
+arithmetic leaves on their first matching call. Production uses the same
+observation to rank WPO decisions; it doesn't need the cache at runtime.
+Use `--backend c` for the C path. See [what is recorded and when feedback is
+ignored](internals/pgo-auto.md#sharing-development-observations).
 
 Use `bender build --help` for the short interface. The existing `--aot`
 interface retains its advanced options, including explicit training and

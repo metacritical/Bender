@@ -57,10 +57,16 @@ BENDER_API void bender_auto_jit_bind(BenderBuildConfig, size_t, size_t,
 BENDER_API int bender_execmem_seal(void *, size_t);
 
 enum { AJ_SITES = 8, AJ_OPS = 32, AJ_MIN_OPS = 8, AJ_HOT = 256, AJ_EARLY = 3 };
+#if defined(BENDER_SHARED_DEV_KEY) && !defined(BENDER_NO_PGO) && !defined(AJ_USE_C)
+#define AJ_SHARED_PROFILE 1
+#endif
 typedef void (*AJLeaf)(Bender *);
 typedef struct {
     uint32_t words[AJ_OPS + 1];
     unsigned inputs, dirty, len, arity, slots, calls, loop;
+#ifdef AJ_SHARED_PROFILE
+    unsigned shared_record; /* one-based index into immutable launcher data */
+#endif
 #ifdef AJ_USE_C
     AJCLeaf run;
     void *backend_owner;
@@ -99,6 +105,27 @@ enum { AJ_SLOTS = 32 };
 enum { AJ_SLOTS = 8 };
 #endif
 
+static int aj_decode_math(uint32_t word, unsigned *op, int *immediate) {
+    *immediate = 0;
+    switch (word & 255u) {
+        case JOP_ADD: case JOP_ADD_NUM: *op = AJ_ADD; return 1;
+        case JOP_SUBTRACT: case JOP_SUBTRACT_NUM: *op = AJ_SUB; return 1;
+        case JOP_MULTIPLY: case JOP_MULTIPLY_NUM: *op = AJ_MUL; return 1;
+#ifndef AJ_USE_C
+        case JOP_ADD_IMMEDIATE: *op = AJ_ADD; break;
+        case JOP_SUBTRACT_IMMEDIATE: *op = AJ_SUB; break;
+        case JOP_MULTIPLY_IMMEDIATE: *op = AJ_MUL; break;
+#endif
+        default: return 0;
+    }
+    *immediate = 1;
+    return 1;
+}
+
+#ifdef AJ_SHARED_PROFILE
+#include <bender-jit-shared-profile.h>
+#endif
+
 /* Validate dataflow from numeric parameters. Only fixed-offset in-frame
  * loads/stores, signed byte constants, scalar arithmetic and return. */
 static int aj_encode(const uint32_t *w, unsigned n, unsigned arity, unsigned slots,
@@ -113,19 +140,10 @@ static int aj_encode(const uint32_t *w, unsigned n, unsigned arity, unsigned slo
     AJEmitter emit = aj_begin(out);
 #endif
     for (unsigned k = 0; k < n; ++k) {
-        uint32_t v = w[k], op;
-        int immediate = 0;
-        switch (v & 255u) {
-            case JOP_ADD: case JOP_ADD_NUM: op = AJ_ADD; break;
-            case JOP_SUBTRACT: case JOP_SUBTRACT_NUM: op = AJ_SUB; break;
-            case JOP_MULTIPLY: case JOP_MULTIPLY_NUM: op = AJ_MUL; break;
-#ifndef AJ_USE_C
-            case JOP_ADD_IMMEDIATE: op = AJ_ADD; immediate = 1; break;
-            case JOP_SUBTRACT_IMMEDIATE: op = AJ_SUB; immediate = 1; break;
-            case JOP_MULTIPLY_IMMEDIATE: op = AJ_MUL; immediate = 1; break;
-#endif
-            default: return 0;
-        }
+        uint32_t v = w[k];
+        unsigned op;
+        int immediate;
+        if (!aj_decode_math(v, &op, &immediate)) return 0;
         unsigned a = (v >> 8) & 255u, b = (v >> 16) & 255u, c = v >> 24;
         if (a >= slots || b >= slots || (!immediate && c >= slots)) return 0;
         /* |arg| <= 2^8 at leaf entry, 2^32 for a loop. Bound intermediates,
@@ -213,8 +231,9 @@ static void aj_note_entry(void) {
 
 /* Only a cold plan needs encoder storage or thread-local warmup state. */
 static __attribute__((noinline)) int aj_prepare(const uint32_t *w, unsigned n, unsigned arity,
-                                                unsigned count_slots, Bender *slots, unsigned loop,
+                                                unsigned count_slots, Bender *slots, const BenderFuncDef *leaf,
                                                 unsigned id) {
+    unsigned loop = leaf == NULL;
     unsigned phase = __atomic_load_n(&aj_phase[id], __ATOMIC_ACQUIRE);
     if (phase != AJ_EMPTY || AJ_READ(aj_blocked)) return 0;
     AJPlan *p = aj_warm + id;
@@ -232,7 +251,15 @@ static __attribute__((noinline)) int aj_prepare(const uint32_t *w, unsigned n, u
     if (!aj_guard(p->inputs, slots, loop)) return 0;
     {
         unsigned hot = aj_early && !loop ? AJ_EARLY : AJ_HOT;
-        if (!aj_hot(++p->calls, hot, loop, count_slots, arity, n, w)) return 0;
+        int warmed = aj_hot(++p->calls, hot, loop, count_slots, arity, n, w);
+#ifdef AJ_SHARED_PROFILE
+        /* Only a live validated leaf can borrow a historical warmup.
+         * AI-authored by OpenAI GPT-6.2 Astra. */
+        unsigned record = !warmed && leaf ? aj_shared_match(leaf, slots) : 0;
+        if (!warmed && !record) return 0;
+#else
+        if (!warmed) return 0;
+#endif
         unsigned empty = AJ_EMPTY;
         if (!__atomic_compare_exchange_n(&aj_phase[id], &empty, AJ_BUILDING, 0,
                                          __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return 0;
@@ -256,6 +283,10 @@ static __attribute__((noinline)) int aj_prepare(const uint32_t *w, unsigned n, u
         aj_plans[id] = *p;
         p = aj_plans + id;
         p->run = codeptr;
+#ifdef AJ_SHARED_PROFILE
+        p->shared_record = record;
+        if (record && aj_reporting) AJ_COUNT(aj_shared_matches);
+#endif
         AJ_COUNT(aj_published);
         __atomic_store_n(&aj_phase[id], AJ_READY, __ATOMIC_RELEASE);
     }
@@ -281,7 +312,12 @@ static inline int aj_execute(AJPlan *p, Bender *slots) {
 #endif
     if (aj_reporting) {
         aj_note_entry();
+#ifdef AJ_SHARED_PROFILE
+        if (p->shared_record) AJ_COUNT(aj_shared_entries);
+        else aj_record_seeded(p->calls);
+#else
         aj_record_seeded(p->calls);
+#endif
     }
     return (int)p->len; /* materialized frame, resume at first unexecuted PC */
 }
@@ -301,14 +337,24 @@ static int aj_enter(BenderFuncDef *d, Bender *slots) {
     for (unsigned probe = 0; probe < probes; ++probe, id = (id + 1) % AJ_SITES) {
         AJPlan *p = aj_plans + id;
         if (__atomic_load_n(&aj_phase[id], __ATOMIC_ACQUIRE) != AJ_READY) {
-            if (!aj_prepare(w, n, d->arity, d->slotcount, slots, 0, id)) return 0;
+            if (!aj_prepare(w, n, d->arity, d->slotcount, slots, d, id)) return 0;
         }
         /* The hash picks a starting slot, not an identity. The opt-in
          * policy can try another slot without replacing a published plan. */
-        if (p->loop || p->len != n || p->arity != (unsigned)d->arity ||
-            p->slots != (unsigned)d->slotcount ||
-            memcmp(w, p->words, (n + 1) * sizeof(*w))) continue;
-        return aj_guard(p->inputs, slots, 0) ? aj_execute(p, slots) : 0;
+        int match = !p->loop && p->len == n && p->arity == (unsigned)d->arity &&
+                    p->slots == (unsigned)d->slotcount && !memcmp(w, p->words, (n + 1) * sizeof(*w));
+#ifdef AJ_SHARED_PROFILE
+        if (match && p->shared_record)
+            match = aj_shared_identity(aj_shared_records + p->shared_record - 1, d);
+        /* Other collisions retain the existing admission policy. */
+        if (!match && probes == 1 && (p->shared_record || aj_shared_match(d, slots))) probes = AJ_SITES;
+#endif
+        if (!match) continue;
+        if (!aj_guard(p->inputs, slots, 0)) return 0;
+#ifdef AJ_SHARED_PROFILE
+        if (p->shared_record && !aj_shared_numeric(slots, p->arity)) return 0;
+#endif
+        return aj_execute(p, slots);
     }
     return 0;
 }
@@ -322,6 +368,9 @@ static void aj_report(void) {
             AJ_READ(aj_published), (unsigned long long)AJ_READ(aj_entries), (unsigned long long)AJ_READ(aj_misses),
             AJ_READ(aj_blocked), AJ_READ(aj_workers), (unsigned long long)AJ_READ(aj_worker_entries),
             AJ_BACKEND, (unsigned long long)AJ_READ(aj_compile_ns));
+#ifdef AJ_SHARED_PROFILE
+    aj_shared_report();
+#endif
 }
 
 static void bender_auto_jit_start(void) {
@@ -336,6 +385,9 @@ static void bender_auto_jit_start(void) {
     int report_enabled = report && !strcmp(report, "1");
     if (report_enabled) aj_reporting = 1;
     aj_feedback_start();
+#ifdef AJ_SHARED_PROFILE
+    pthread_once(&aj_shared_once, aj_shared_start);
+#endif
 #ifdef AJ_REQUIRE_DIRECT
     if (!bender_auto_jit_bind_direct(bender_config_current(), sizeof(BenderFuncDef),
                                     offsetof(BenderFuncDef, bytecode), aj_enter)) {

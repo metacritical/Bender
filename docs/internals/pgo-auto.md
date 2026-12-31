@@ -80,9 +80,49 @@ Tests: `test/suite-pgo-auto.ben`.
 * The interpreter oracle runs once per workload at the training build. For
   long-running programs that is the dominant cost of that single build.
 
-## A3: how the JIT can consume the same data (design only, not implemented)
+## Sharing development observations
 
-Today the profile is a table of per-function rows (calls, parameter and
+The AI-authored `bender build --shared-pgo` path shares a **development
+image's** VM observation with the direct JIT and production WPO. It is
+separate from legacy `--pgo-auto` aggregation and the JIT's explicit
+image-UUID shape experiment. Plain builds retain their existing policies.
+
+* **Collect:** `--dev --shared-pgo` creates a fresh epoch in the normal PGO
+  cache. A collecting launch delays JIT startup, so original-PC branch and
+  receiver counts describe VM execution. One process per source can train
+  at a time. The runtime uses its normal qualification floors (10,000 calls
+  **or** 50 ms by default). `BENDER_NO_PROFILE=1` skips collection.
+* **Run again:** the dev image can use its completed observation, or the
+  compatible previous epoch identified at build time. A hot numeric leaf
+  still has to pass the JIT's bytecode, calling convention, argument range
+  and floating-point checks. With `BENDER_JIT_REPORT=1`, `shared-jit`
+  reports how many seeded entries actually executed. A `--no-jit` dev image
+  can collect the same evidence for AOT. Explicit JIT shape training or an
+  explicit JIT profile takes precedence on a JIT-enabled launch.
+  The JIT reader accepts at most 32 named arithmetic leaves (8–32
+  operations, 1–8 numeric arguments, at least 256 calls). It skips raw
+  profiles larger than 8 MiB. Other definitions still use normal warmup;
+  the WPO consumer has its own eligibility rules.
+* **Compile:** `--production --shared-pgo` looks up the newest compatible,
+  replayable dev observation for the canonical source path. The output name
+  and JIT policy may differ. The source and literal dependency contents,
+  toolchain, runtime and bytecode configuration are checked; the WPO v2
+  validator then matches project rows to definitions and exact bytecode.
+  The build logs `WPO feedback accepted` when it selects an observation;
+  individual optimizations still have their own admission tests. Missing or
+  unusable observations leave static optimization available.
+* **Retrain:** rebuild the dev image and run the new workload. Each image
+  normally fills at most one epoch. Counts from earlier epochs are not added
+  together, and observations are not type proofs.
+
+Reproduce the shared-profile regression with Clang, Python 3, and
+`make NATIVE_EXECUTORS=1 CC=clang test-shared-dev-feedback`. On macOS and
+Linux it checks JIT and C AOT on ARM64 or x86-64, plus the direct object on
+ARM64.
+
+## A3: broader legacy-profile integration (design)
+
+The legacy profile is a table of per-function rows (calls, parameter and
 return types, loop counts). It is produced by the VM collector and consumed
 at build time by `tools/callgraph.ben`. The JIT (`bender_auto_jit_*`) has no
 access to it. A design that reuses the same records:

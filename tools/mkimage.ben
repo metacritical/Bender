@@ -891,7 +891,11 @@
   # AI-authored: share the launcher/VM collector, with a single new slot for
   # this binary even if it also passed the legacy type profile parity gate.
   (buffer/push-string out "#undef BENDER_AOT_TRAINED\n")
-  (buffer/push-string out "void bender_profile_wpo_start(void);\n#define bender_profile_start bender_profile_wpo_start\n")
+   (buffer/push-string out "#ifdef BENDER_SHARED_DEV_KEY\n"
+                       "void bender_profile_shared_dev_start(void);\n"
+                       "int bender_profile_shared_dev_reserve(const char *, const char *);\n"
+                       "#define bender_profile_start() (shared_training = 1, bender_profile_shared_dev_start())\n"
+                       "#else\nvoid bender_profile_wpo_start(void);\n#define bender_profile_start bender_profile_wpo_start\n#endif\n")
   (buffer/push-string out "#define bender_aot_key(base, cap, exe) snprintf(base, cap, \"%s\", \""
                       wpo-feedback "\")\n"))
 (buffer/push-string out "static const unsigned char bender_aot_image[] = {")
@@ -959,12 +963,15 @@
 #endif
 #if defined(BENDER_IMAGE_FORBID_JIT) || defined(BENDER_NO_JIT)
       bender_sandbox(BENDER_SANDBOX_FFI_JIT);
-#else
-      if (!work_path) bender_auto_jit_start();
+#elif !defined(BENDER_SHARED_DEV_KEY)
+       if (!work_path) bender_auto_jit_start();
 #endif
       /* Every return below goes straight to exit(): tear the VM down with
        * bender_deinit_for_exit (all finalizers and profile dumps, no
        * per-object heap freeing). */
+#ifdef BENDER_SHARED_DEV_KEY
+       int shared_training = 0;
+#endif
 #ifndef BENDER_NO_PGO
       /* The VM owns its auto-PGO output across both normal and os/exit
        * teardown. No launcher-owned process environment is needed. */
@@ -976,7 +983,11 @@
        * Locked-down targets (iOS: no JIT/dynamic codegen) compile
        * the whole mechanism out with -DBENDER_NO_PGO. */
       {
-          const char *noprof = getenv("BENDER_NO_PROFILE");
+           const char *noprof = getenv("BENDER_NO_PROFILE");
+#if defined(BENDER_SHARED_DEV_KEY) && !defined(BENDER_IMAGE_FORBID_JIT) && !defined(BENDER_NO_JIT)
+           const char *jit_train = getenv("BENDER_JIT_TRAIN");
+           if (getenv("BENDER_JIT_PROFILE") || (jit_train && !strcmp(jit_train, "1"))) noprof = "1";
+#endif
           const char *force = getenv("BENDER_AUTO_PGO");
           const char *xdg = getenv("XDG_CACHE_HOME");
           const char *home = getenv("HOME");
@@ -1028,8 +1039,12 @@
               }
               if (smalls >= 3) path[0] = '\0';
           }
-          if (path[0] != '\0' && (force || !BENDER_AOT_PROBE(path) || slot >= 0)) {
-              bender_aot_mkdirp(dir);
+           if (path[0] != '\0' && (force || !BENDER_AOT_PROBE(path) || slot >= 0)) {
+               bender_aot_mkdirp(dir);
+#ifdef BENDER_SHARED_DEV_KEY
+               if (bender_profile_shared_dev_reserve(dir, BENDER_AOT_PATH_TAG) &&
+                       (force || !BENDER_AOT_PROBE(path))) {
+#endif
               { /* Reserve a private destination for every collector. */
                    char sidecar[4096];
                    unsigned attempt;
@@ -1060,13 +1075,19 @@
                    /* Record what this run is, so a later --pgo-auto build
                     * can replay it through the same parity gate as --pgo. */
                    bender_profile_auto_workload(argc, argv, bender_aot_image_len);
-                   if (BENDER_AOT_SRC_HASH[0] != '\0')
-                       bender_profile_auto_source_hash(BENDER_AOT_SRC_HASH, BENDER_AOT_PATH_TAG);
+                    if (BENDER_AOT_SRC_HASH[0] != '\0')
+                        bender_profile_auto_source_hash(BENDER_AOT_SRC_HASH, BENDER_AOT_PATH_TAG);
+                }
+#ifdef BENDER_SHARED_DEV_KEY
                }
+#endif
           }
       }
 #endif
-      BenderTable *env = bender_core_env(NULL);
+#if defined(BENDER_SHARED_DEV_KEY) && !defined(BENDER_IMAGE_FORBID_JIT) && !defined(BENDER_NO_JIT)
+       if (!shared_training && !work_path) bender_auto_jit_start();
+#endif
+       BenderTable *env = bender_core_env(NULL);
       bender_table_put(env, bender_ckeywordv("executable"), bender_cstringv(argv[0]));
 #ifdef BENDER_AOT_NATIVE_INIT
       /* hybrid binary: register native kernels before any bender code

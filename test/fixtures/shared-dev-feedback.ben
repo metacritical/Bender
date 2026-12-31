@@ -1,0 +1,25 @@
+# One indirect call site keeps the eight-add leaf observable in the VM.
+# AI-authored by OpenAI GPT-6.2 Astra.
+(defn shared-leaf [x y]
+  (+ x y x y x y x y x))
+
+# The short-circuit loop from wpo-aot-machine.ben has distinct exits for
+# exhausted iterations and equal arguments, both reachable during replay.
+(defn exchange [n x y]
+  (var i 0)
+  (var a x)
+  (var b y)
+  (while (and (< i n) (not= x y))
+    (def old a)
+    (set a b)
+    (set b old)
+    (set i (+ i 1)))
+  a)
+
+(def leaves @[shared-leaf])
+(def n (scan-number ((dyn :args) 1)))
+(def x (scan-number ((dyn :args) 2)))
+(var total 0)
+(repeat n (+= total ((leaves 0) x 2)))
+(print total)
+(print (exchange n x 2))
