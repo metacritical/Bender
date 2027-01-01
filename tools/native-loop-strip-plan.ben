@@ -306,6 +306,7 @@
           (if (= :slot (write-ops op)) (need st (args 2) :num)))
       (if (= op 'jmpif) true (= op 'jmpno)) (need st (args 0) :bool)
       (= op 'jmp) nil
+      (if (= op :strip-exit) true (= op :strip-gap)) nil
       # AI-authored (self tail jumps): a return inside the region, the base
       # case of a self tail loop, `(if done acc (f ...))`. The strip leaves
       # before it, publishing the state before the ret (a cold exit, like a
@@ -617,6 +618,54 @@
 (defn- without-self-load [d]
   (merge d {:bytecode (map (fn [ins] (if (= 'lds (ins 0)) '(noop) ins)) (d :bytecode))}))
 
+# A conditional with a separate continue on each arm can have a small
+# linear path around a nested loop. Compile only that path. Keep original
+# PCs, including the first instruction of the omitted arm as a cold exit.
+# The gap keeps dense planner indices; it has no edge to the suffix. The
+# live set at the exit comes from the *original* CFG, including every use
+# on the omitted path and after re-entry. AI-authored by OpenAI GPT-6.3 Astra.
+(defn- split-region [d rows facts h l backedges skip]
+  (check (<= 8 (- l h) 127) :split-budget)
+  (def preds (facts :predecessors))
+  (var branch h)
+  (var stop nil)
+  (while (if stop false (< branch l))
+    (def row (rows branch))
+    (if (if (= 'jmpno (row :op)) true (= 'jmpif (row :op)))
+      (do (def end (+ branch ((row :args) 1)))
+          (if (<= (+ branch 5) end (- l 2))
+            (do (def last-row (rows (- end 1)))
+                (if (if (= 'jmp (last-row :op)) (= h (+ end -1 ((last-row :args) 0))) false)
+                  (set stop end))))))
+    (++ branch))
+  (check stop :split-latch)
+  (def start branch)
+  (def sliced (array/slice rows))
+  (def live (live-in rows))
+  (var pc start)
+  (while (< pc stop)
+    (each pred (preds pc)
+      (check (if (<= start pred (- stop 1)) true
+               (if (= pc start) (= pred (- start 1)) false)) :split-side-entry))
+    (put sliced pc {:op (if (= pc start) :strip-exit :strip-gap)
+                    :uses (if (= pc start) (sort (keys (live pc))) [])
+                    :defs [] :may-defs [] :args [] :pc pc
+                    :successors (if (< (+ pc 1) stop) [(+ pc 1)] [])})
+    (++ pc))
+  (def kept @[])
+  (each edge backedges
+    (if (<= start (edge 0) (- stop 1)) nil (array/push kept edge)))
+  (def p (region d sliced facts h l kept @{:num @{}} skip))
+  (def cx (p :calls-cx))
+  (check (if cx (not (empty? (cx :priv-bufs))) false) :split-no-append)
+  (check (not (or (p :inner) (p :dyn) (p :records) (p :fmas))) :split-complex)
+  (each [_ site] (pairs (cx :sites))
+    (check (= :push-byte (site :priv-kind)) :split-call))
+  (each [_ kind] (pairs (p :receivers)) (check (= :seq kind) :split-receiver))
+  (each dst (p :written) (check (nil? ((cx :priv-bufs) dst)) :split-buffer-write))
+  (put p :side-exit start)
+  p)
+
 (defn plan
   "Map header PC -> plan for loops the general strip admits. Headers in
   `skip` (the bounded-sum strip's plans) are left to that strip.
@@ -645,6 +694,11 @@
             (while (if (= :retry-handle (r :reason)) (< tries 16) false)
               (++ tries)
               (set r (planner/attempt (fn [] (region d rows facts h l backedges seed skip)))))
+            (if (if (= :inner-multi-latch (r :reason))
+                  (if (plans h) false (= "1" (os/getenv "BENDER_WPO_GLOBAL_ARRAYS"))) false)
+              (do (def part (planner/attempt (fn [] (split-region d rows facts h l backedges skip))))
+                  (if (part :ok) (set r part)
+                    (log d h l (string "split refused " (part :reason))))))
             (if (r :ok)
               (do (put plans h (r :value)) (log d h l "admitted"))
               (log d h l (string "refused " (r :reason) (unsupported-ops rows h l))))))))

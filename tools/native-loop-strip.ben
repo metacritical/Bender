@@ -385,8 +385,10 @@
     (lsc/inside? p pc) nil
     # AI-authored (self tail jumps): a ret inside the region exits before
     # it (tools/native-loop-strip-plan.ben); the boxed code returns.
-    (= (row :op) 'ret)
-    (do (array/push (p :cold) pc)
+    (= (row :op) :strip-gap) nil
+    (if (= (row :op) :strip-exit) true (= (row :op) 'ret))
+    (do (if (= (row :op) :strip-exit) (out "/* resume omitted loop arm */"))
+        (array/push (p :cold) pc)
         (out "goto " (xb-label p pc) ";"))
     (emit-op-1 out p pc row)))
 
@@ -496,7 +498,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   # AI-authored (Phase 3h step 8): the speculative variant's header facts
   # (tools/native-loop-strip-range.ben) hold for the entry values, else the
   # generic variant runs.
-  (if (p :spec)
+  (if (if (p :spec) true (p :byte-reads))
     (each slot (sort (keys (p :hfinal)))
       (def f ((p :hfinal) slot))
       (if lsi/decode-enabled
@@ -505,10 +507,11 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
         (out "if (!nxls_spec_integral_(" (local slot :num) ") || "
              "!nxls_inrange_(" (local slot :num) ", " (string (f 0)) ".0, " (string (f 1)) ".0, " (if (f 2) "1" "0")
              ", &" (lsi/shadow (local slot :num)) ")) {"))
-      (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE")
-      (out (p :spec-counter) "[1]++;")
-      (out "#endif")
-      (out (p :generic-call) "}")))
+      (if (p :byte-reads) (out "NXLS_RETURN(-1); }")
+        (do (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE")
+            (out (p :spec-counter) "[1]++;")
+            (out "#endif")
+            (out (p :generic-call) "}")))))
   (bounds/entry out p)
   (if (typed-plan? p) ((typed-fn "native-loop-strip-typed.ben" 'guard-typed-reads) out p))
   (lsa/induction-entry out p)
@@ -708,7 +711,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   # Local SSA runs use the existing variant's guards, shadows and exits.
   # AI-authored by OpenAI GPT-6.3 Astra.
   (def adapter (if (dyn :native-machine-strips) (dyn :native-machine-strips) (dyn :native-local-strips)))
-  (def machine (if adapter (adapter p targets local)))
+  (def machine (if (or (p :side-exit) (p :byte-reads)) nil (if adapter (adapter p targets local))))
   (set pc h)
   (while (< pc l)
     (def row (rows pc))
@@ -892,7 +895,9 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
         (def use-spec (spec-gain? p plain spec))
         (put p :int-facts plain)
         (if (p :bytes-variant)
-          (do (put p :bytes true) (emit-function out p tag) (put p :bytes false)))
+          (do (def q (lsa/byte-plan p hc))
+              (if q (emit-function out q tag)
+                (do (put p :bytes true) (emit-function out p tag) (put p :bytes false)))))
         (if use-spec
           (do (def f (fname p tag))
               (def counter (string f "_spec_probe_"))

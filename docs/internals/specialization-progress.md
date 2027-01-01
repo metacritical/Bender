@@ -78,4 +78,29 @@ a hint. Live receiver, element, index, capacity and poll guards still apply.
 In the reverse-complement listing this admits PCs 3–22. The outer input
 loop still has multiple latches and calls outside this strip.
 
-Next: clean combined qualification, linked fallback tests and fresh timing.
+2027-01-01: `64b7c8502` clean native build: bulk strings 35/35, PEG
+748/748, shared arrays 215/215, bitwise 86/86 (99/99 with native entry
+and again under forced deoptimization), interprocedural flow 143/143,
+full writes 53/53. Six balanced rounds of baseline and current C AOT
+checked 108 timed outputs. Regex-redux, reverse complement and Fannkuch
+improved. K-nucleotide took 2.2% longer, binary trees 1.4% longer.
+The separate variant run used three different sources. `876e357eb`
+limits mask storage across callbacks and adds collection while suspended.
+
+2027-01-01: Phase 2, guarded byte reads and partial loops. With
+`BENDER_WPO_GLOBAL_ARRAYS=1 BENDER_WPO_CALL_ABI=1`, a byte append loop
+with one invariant frame receiver can propagate `[0,255]` from a checked
+byte source. The shadow is written only after the read poll. Aliased
+source and destination buffers take the boxed path. A refused multi-latch
+nest can also keep a separate append arm native, leaving the other arm
+before its first instruction. The planner checks the branch, original
+liveness, predecessor sets and a 128-PC limit. It never changes bytecode.
+Recovery restores the cursor and live values, and resumes at the original
+PC. Other calls, mutable receiver slots and nested loops on the retained
+path exclude this attempt. The first fixture printed array addresses;
+it now serializes the event values. Exploratory linked checks passed.
+On macOS/Linux ARM64 with Clang/GCC and native executors, run
+`make NATIVE_EXECUTORS=1 test-wpo-byte-path` after a matching clean build.
+
+Next: clean combined qualification and fresh timing, including string
+hashes and slice updates. Keep the separate source variants labeled.

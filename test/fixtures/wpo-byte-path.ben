@@ -1,0 +1,51 @@
+# Strip one bracketed comment at a time. The alternate arm has its own
+# loop and observes the byte and cursor from the outer conditional.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn strip-comments [src out log]
+  (var i 0)
+  (def n (length src))
+  (while (< i n)
+    (def c (src i))
+    (if (= c 91)
+      (do
+        (array/push log [i c (length out)])
+        (var more true)
+        (while more
+          (if (and (< i n) (not= (src i) 93))
+            (++ i)
+            (set more false)))
+        (when (< i n) (++ i)))
+      (do
+        (when (not= c 13) (buffer/push-byte out c))
+        (++ i))))
+  i)
+
+(defn copy-plus [src dst]
+  (var i 0)
+  (def n (length src))
+  (while (< i n)
+    (buffer/push-byte dst (+ (src i) 1))
+    (++ i)))
+
+(defn exercise [src size]
+  (def out (buffer/new size))
+  (def events @[])
+  (def pos (strip-comments src out events))
+  (print pos ":" (length out) ":" (string/format "%j" events) ":" (string/format "%q" (string out))))
+
+(each text ["" "a\r[xyz]b[]" "[never closed" "[a][b]x[c]z" "\x00\xff[x]\rA"
+            (string (string/repeat "p\r" 201) "[comment]" (string/repeat "q" 300))]
+  (exercise text 1)
+  (exercise (buffer text) 1024))
+(exercise @[65 13 66 67 255 256 -1] 128)
+(def same (buffer "abc"))
+(copy-plus same same)
+(assert (= "abcbcd" (string same)))
+(def result (buffer/new 32768))
+(copy-plus (string/repeat "ab\xff\x00" 8000) result)
+(assert (= (string/repeat "bc\x00\x01" 8000) (string result)))
+(def partial (buffer/new 100))
+(def [ok] (protect (copy-plus @[1 2 3 :bad 4] partial)))
+(assert (not ok))
+(assert (= "\x02\x03\x04" (string partial)))
+(print "ok")

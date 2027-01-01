@@ -37,6 +37,7 @@
 # failed guard leaves the poll to the boxed op.
 
 (import ./native-loop-strip-bounds :as bounds)
+(import ./native-loop-strip-int :as ints)
 
 (defn- elems [slot] (string "nxls_e" slot "_"))
 (defn- ref-local [slot] (string "nxls_r" slot "_"))
@@ -142,6 +143,39 @@
   (def ex (p :recv-exprs))
   (if (if ex (ex slot) false) (ex slot) (string "s[" slot "]")))
 
+# Refine only the byte variant of an append loop. Exactly one invariant
+# frame receiver supplies the bytes; captured lookup tables keep their
+# normal per-element checks. The clone shares the set of resume PCs with
+# the main plan but never exports its guards or facts to the boxed twin.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn byte-plan [p candidates]
+  (def cx (p :calls-cx))
+  (if (and (= "1" (os/getenv "BENDER_WPO_GLOBAL_ARRAYS")) cx
+           (not (empty? (cx :priv-bufs)))
+           (not (or (p :dyn) (p :inner) (p :fmas) (p :records)))
+           (all (fn [site] (= :push-byte (site :priv-kind))) (values (cx :sites))))
+    (do
+      (def locals (filter number? (keys (p :receivers))))
+      (if (and (= 1 (length locals)) (= :seq ((p :guards) (first locals)))
+               (not (cfg-member? (p :written) (first locals))))
+        (do
+          (def src (first locals))
+          (def reads @{})
+          (var pc (p :H))
+          (while (< pc (p :L))
+            (def row ((p :rows) pc))
+            (if (and (get '{call1 true calli true in true get true inim true geti true} (row :op))
+                     (= src ((row :args) 1)) (nil? ((cx :sites) pc)) (nil? ((cx :reads) pc)))
+              (put reads pc true))
+            (++ pc))
+          (if (not (empty? reads))
+            (do
+              (if (nil? (p :resume)) (put p :resume @{}))
+              (def q (merge (table/clone p) {:bytes true :byte-src src :byte-reads reads
+                                              :hcands candidates}))
+              (put q :int-facts (ints/facts q))
+              q)))))))
+
 (defn entry
   "Receiver guards and element pointer/count setup (after the slot guards).
   The array variant (p :bytes false) hands a BUFFER/STRING receiver to the
@@ -176,6 +210,15 @@
       # pointer.
       (each slot boxed
         (def v (recv-value p slot))
+        (if (= (p :byte-src) slot)
+          (out "if (!bender_checktype(" v ", BENDER_BUFFER) && !bender_checktype("
+               v ", BENDER_STRING)) NXLS_RETURN(-1); /* proven byte source */"))
+        # A live buffer append invalidates the cached count of an aliased
+        # receiver. Fall back before the first read or append.
+        # AI-authored by OpenAI GPT-6.3 Astra.
+        (each bs (sort (keys (get-in p [:calls-cx :priv-bufs] {})))
+          (out "if (bender_checktype(" v ", BENDER_BUFFER) && bender_unwrap_buffer("
+               v ") == nxls_buf" (string bs) "_) NXLS_RETURN(-1);"))
         (if (= :arr (recv slot))
           (out "if (!bender_checktype(" v ", BENDER_ARRAY) && !bender_checktype(" v ", BENDER_BUFFER)) NXLS_RETURN(-1);")
           (out "if (!bender_checktype(" v ", BENDER_ARRAY) && !bender_checktype(" v ", BENDER_TUPLE) && !bender_checktype(" v ", BENDER_BUFFER) && !bender_checktype(" v ", BENDER_STRING)) NXLS_RETURN(-1);")))
@@ -293,6 +336,9 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
   # A byte element is an integer number (bender_wrap_integer of the byte).
   (out "  double nxls_rv_;")
   (cond
+    (get (p :byte-reads) pc)
+    (do (out "  const uint8_t nxls_byte_ = " (bytes recv) "[" ix "];")
+        (out "  nxls_rv_ = (double)nxls_byte_;"))
     (if seed ((reuse-fn 'entry-guard?) p))
     (do
       (out "  /* array read reuse */")
@@ -329,6 +375,8 @@ static inline __attribute__((always_inline)) int64_t nxls_key_(double k) {
     # poll was reserved at the last crossing (tools/native-loop-strip-nest.ben,
     # reach-mode?); a vectorized typed strip still checks its chunk here.
      (charge-call out p xb))
+  (if (get (p :byte-reads) pc)
+    (out "  " (ints/shadow (local (args 0) :num)) " = nxls_byte_;"))
   (out "  " (local (args 0) :num) " = nxls_rv_;")
   (when proof ((reuse-fn 'after-read) out p pc seed))
   (if induced (induction-hit out p))
