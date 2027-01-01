@@ -146,21 +146,29 @@ the last, which is the right place for `map`, `filter` and `reduce`. The
 
 ## 5. Tail calls and recur
 
-A call in tail position can reuse the current frame. You can call a function
-by name or use `recur` to check the recursive target and arity. For example:
+<!-- Tail-call explanation and example AI-authored by OpenAI GPT-6.3 Astra. -->
+
+Bender has **proper tail calls**. A call is in tail position when the
+function returns its result directly. Here the last branch of `if` returns
+the result of `countdown`, so each step reuses the current stack frame:
 
 ```bender
 repl:1:> (defn countdown [n]
   (if (= n 0)
     :liftoff
-    (recur (- n 1))))
+    (countdown (- n 1))))
 repl:2:> (countdown 100000)
 :liftoff
 ```
 
-Here `(countdown (- n 1))` also works. Use an ordinary named tail call for
-a variadic function. See [Clojure-style forms](clojure-style.md) for the
-rules on tail position and shadowing.
+The same rule works when two functions call each other. In
+`(print (countdown n))`, the caller still has to print the result after
+`countdown` returns, so the inner call needs another frame.
+
+For Clojure compatibility you can write `(recur (- n 1))` here. This
+optional form checks tail position and the number of arguments at compile
+time. Use an ordinary call for mutual recursion or a variadic function.
+See [tail calls and `recur`](clojure-style.md#tail-calls-and-recur).
 
 ## 6. Maps the Clojure way
 

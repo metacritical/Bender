@@ -22,19 +22,34 @@ keep the automatic JIT policy on supported hosts.
 
 ### Build time and runtime
 
-`--backend direct` produces an application object before launch and
-can be used with `--no-jit`. `--jit=arm64` generates instructions in
-memory after launch. `--jit=tinycc` links a library for compiling small
+<!-- Backend and shared-profile updates AI-authored by OpenAI GPT-6.3 Astra. -->
+
+`--backend direct` requests [ARM64 application objects](compiler.md#how-direct-aot-links-an-executable)
+before launch. It requires WPO, native executors and a supported ARM64
+macOS or Linux Clang target. Only verified scalar loops qualify. A
+successful build can emit zero direct bodies. The launcher and other C
+code still need a C toolchain. `--no-jit` leaves those AOT choices intact.
+
+`--jit=arm64` generates instructions in memory after launch. Runtime
+x86-64 JIT support also works independently of the ARM64 object writer.
+`--jit=tinycc` links a library for compiling small
 functions at runtime; it leaves the application build driver unchanged.
 The [libtcc application experiment](building.md#experimental-libtcc-builds)
 used the file-output API with all JITs disabled.
 
 ## Automatic leaf tier
 
-The [register allocation guide](architecture.md#who-assigns-registers)
-distinguishes VM frame slots, direct machine registers and portable C
-locals. The [recursion timings](benchmark-archive.md#stage-1-recursion) use AOT
-with runtime JIT disabled.
+The automatic tier reads the live function's **register bytecode** and
+works on its VM frame slots. It can run without the [SSA graphs used by
+WPO](architecture.md#two-views-of-the-program). For example, a function
+created by `eval` can qualify after the application has started. The
+[register allocation guide](architecture.md#who-assigns-registers)
+distinguishes VM slots, physical registers and generated C locals.
+
+[Proper tail calls](architecture.md#calls-and-recovery) already work in
+the VM. A named or mutual tail call can replace the frame before the JIT
+checks the callee. A self call compiled as a backward jump stays within
+the same function and does not count as another leaf entry.
 
 After a Bender function call or tail call sets up its real frame and passes the
 normal GC and AOT checks, the VM can consider a fixed-arity arithmetic function
@@ -79,22 +94,31 @@ installed AOT executors alone. The separate, opt-in loop pilot
 (`make DIRECT_JIT_LOOPS=1`, then `BENDER_JIT_LOOPS=1`) can enter a bounded
 arithmetic block on a taken backedge after its original poll. On macOS
 ARM64 it also compiles guarded counted reductions, scalar loops with early
-exits, and in-range literal fills. Stock pi-sum, Mandelbrot, and nsieve use
-these paths. The loop pilot still uses the 256-backedge threshold. A narrower
+exits, and in-range literal fills. The loop pilot uses a 256-backedge
+warmup threshold. A narrower
 indexed-reduction pilot additionally requires `BENDER_JIT_INDEXED=1`; it
 recognizes only the guarded spectral-norm loop shape described in
 [its contract](recovery/source-jit-indexed.md).
 [Full execution contract](internals/auto-jit.md) ·
-[Matched timings](../bench/micro/desktop-jit/backend-screen.md)
+[Benchmarks](benchmarks.md)
 
 ### Reusing JIT warmup observations
 
-For named numeric leaves in a development image, `bender build --dev
---shared-pgo` uses a completed VM observation automatically. The same
-observation is available to a later `--production --shared-pgo` build:
-see [sharing development observations](internals/pgo-auto.md#sharing-development-observations).
-The explicit shape-training experiment below has a different format and
-is scoped to one executable.
+On macOS or Linux, [build a development image](compiler.md#run-a-script-or-build-an-executable)
+with `--dev --shared-pgo`. A collecting launch runs the VM with JIT
+startup deferred. On a later launch the [direct JIT](../src/include/bender-jit-shared-profile.h)
+can use a completed observation to compile a matching leaf on its first
+qualifying call. The reader accepts up to 32 named arithmetic leaves,
+each with at least 256 calls and one signature of 1–8 numeric arguments.
+It checks the definition identity, bytecode and live arguments. An
+unmatched function uses ordinary warmup. `BENDER_JIT_REPORT=1` reports
+`shared-jit` matches and actual entries separately.
+
+The same observation can rank native candidates in a later
+`--production --shared-pgo` build. A `--dev --shared-pgo --no-jit` image
+can still collect it. See [sharing development observations](internals/pgo-auto.md#sharing-development-observations).
+The explicit shape-training experiment below has a separate format,
+takes precedence over shared JIT warmup and is scoped to one executable.
 
 The AI-authored macOS ARM64 experiment uses the direct launcher in a
 compiled image. Build it from a clean tree with Apple Clang and Python 3:
@@ -154,9 +178,6 @@ With `BENDER_JIT_REPORT=1`, `direct-copy` counts only entries completing
 at least one store and the number of completed copies. The experiment
 is off by default. Use `--array-copy` with `bench-wpo-jit-modes` to enable
 it in each JIT arm and retain those counts in the CSV.
-The [held-out copy comparison](benchmark-archive.md#counted-array-copies-in-the-jit)
-recorded 362,849 JIT entries for Fannkuch 9 and zero copy entries for
-Mandelbrot and spectral norm. Static native WPO led on all three inputs.
 
 The AI-authored linked-copy experiment adds a separate build switch,
 `BENDER_WPO_JIT_COPY=1`. A selected boxed WPO executor can request a batch
@@ -249,7 +270,6 @@ Starting or resuming a fiber does not trigger this automatic tier. A fiber
 can call an eligible function through the usual dispatch and share its compiled
 code with other fibers. The function runs against the current fiber's frame.
 Channel waits, wakes and scheduler operations stay in the existing C runtime.
-See the [million-fiber audit](../bench/micro/trampoline-wave-screen/README.md#where-arm64-code-can-run-inside-a-fiber).
 
 ## The live-bytecode → C → dylib experiment
 
@@ -285,12 +305,12 @@ sandbox for arbitrary dylibs. [Supported forms, cache, and replay tests](../tool
 
 ## Profiling, portability, and the unsafe FFI
 
-- **PGO and live sampling are separate.** Offline PGO guides native AOT.
-  A PGO-built image can still use the JIT on remaining VM code, but the JIT
-  uses its own live observations rather than consuming the saved PGO
-  profile. Observations select candidates; live guards establish whether the
-  current arguments are valid. Full profiling suspends the automatic leaf
-  path in that VM.
+- **Profile-guided optimization (PGO) and JIT warmup.** Offline PGO guides
+  native AOT. The JIT normally counts calls in the running process. Shared
+  development feedback or explicit shape training can shorten warmup.
+  `--no-pgo` skips cached WPO rankings; `--no-jit` disables runtime
+  compilation. A profile never replaces the live guards. Full VM profiling
+  suspends the automatic leaf path in that VM.
 - **The direct tier targets macOS and Linux** on little-endian ARM64
   and SysV x86-64, plus Linux i386 with SSE2 scalar math. See the
   [qualification limits](internals/auto-jit.md). iOS and Switch builds omit it and disable

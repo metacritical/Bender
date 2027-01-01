@@ -19,8 +19,14 @@ The Clojure-style forms are part of the core too: `defn` with several arities,
 Clojure-style reference (docs/clojure-style.md). The rule behind them is
 Clojure's look and API with Bender's semantics. Map lookup is `(m :k)` or
 `(get m :k)`, never `(:k m)`. The immutable update is `adjust`, because
-`update` mutates in Bender. Recursion is a real tail call and there is no
-`recur`.
+`update` mutates in Bender.
+
+Bender supports full tail recursion through proper tail calls. When a
+function returns a call's result directly, the callee reuses its frame.
+This works for named self calls and mutual recursion. The optional
+Clojure-compatible `recur` form checks tail position and arity for the
+current fixed-arity function, clause or `clj/loop`. Use ordinary calls for
+variadic functions and calls between clauses.
 
 Here is a short cart summary built from core forms and the threading macros:
 

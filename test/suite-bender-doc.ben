@@ -270,7 +270,20 @@
 (let [map-page (string (slurp (string core-dir "/m-core.html")))]
   (assert (contains? map-page "class=\"xref\"") "docstring names cross-link"))
 
-# Site downloads preserve the exact tracked report data and PDF.
+# Check the public surface separately from the opt-in historical site.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def applications (string (slurp (string core-dir "/g-benchmarks.html"))))
+(each marker ["163384f66" "212.497" "107.746" "FASTA" "Ruby + YJIT" "Clang -O3"
+              "href=\"applications-163384f66.json\""]
+  (assert (contains? applications marker) (string "application results: " marker)))
+(each name ["g-benchmark-legacy.html" "g-benchmark-archive.html" "g-benchmark-history.html"
+            "g-benchmark-performance.html" "g-benchmarks-loop-cpu.html" "stage1-688345da3-paired.json"]
+  (assert (not (os/stat (string core-dir "/" name))) (string "internal only: " name)))
+(assert (= (string (slurp "bench/results/applications-163384f66.json"))
+           (string (slurp (string core-dir "/applications-163384f66.json")))))
+(assert (contains? (string (slurp (string core-dir "/m-core.html"))) "full tail recursion"))
+(def full-docs (gen-site (string out "/highlight-coverage") "--internals"))
+# Internal downloads preserve the exact tracked report data and PDF.
 (each [out-name tracked]
       [["bender-cheatsheet.pdf" "docs/bender-cheatsheet.pdf"]
        ["loop-cpu-milliseconds.csv" "bench/results/hot-loop-ef017bec6/milliseconds.csv"]
@@ -379,47 +392,48 @@
        ["raw-mutual-work-c376c0929.json" "bench/results/raw-mutual-work-c376c0929.json"]
        ["mutual-trace-808124235.json" "bench/results/mutual-trace-808124235.json"]
        ["million-hop-matrix.json" "bench/micro/trampoline-wave-screen/million-hop-matrix-6e798421.json"]]
-  (assert (= (string (slurp tracked)) (string (slurp (string core-dir "/" out-name))))
+  (assert (= (string (slurp tracked)) (string (slurp (string full-docs "/" out-name))))
           (string "unchanged download: " out-name)))
-(def current-results (string (slurp (string core-dir "/g-benchmarks.html"))))
-(def benchmark-hub (string (slurp (string core-dir "/g-benchmark-archive.html"))))
-(def performance (string (slurp (string core-dir "/g-benchmark-performance.html"))))
+(def current-results (string (slurp (string full-docs "/g-benchmark-legacy.html"))))
+(def benchmark-hub (string (slurp (string full-docs "/g-benchmark-archive.html"))))
+(def performance (string (slurp (string full-docs "/g-benchmark-performance.html"))))
 # Check the public routes from deployment to measured execution and back.
 # AI-authored by OpenAI GPT-6.3 Astra.
 (each [page marker] [["index" "g-architecture.html#how-an-application-reaches-machine-code"]
                      ["index" "g-architecture.html#four-application-builds"]
                      ["index" "libtcc prototype"]
-                     ["index" "Under 5.4 MiB on Apple Silicon"]
+                     ["index" "See all nine programs, timings and exclusions"]
                      ["index" "g-building.html#what-the-compiler-binary-contains"]
                      ["g-architecture" "id=\"four-application-builds\""]
                      ["g-architecture" "Direct + libtcc"]
                      ["g-architecture" "C + libtcc"]
                      ["g-architecture" "id=\"who-generates-the-instructions\""]
-                     ["g-architecture" "g-benchmarks.html#arm64-code-generation"]
-                     ["g-benchmarks" "id=\"arm64-code-generation\""]
-                     ["g-benchmarks" "16,761,088"]
+                     ["g-architecture" "g-benchmarks.html"]
+                     ["g-benchmark-legacy" "id=\"arm64-code-generation\""]
+                     ["g-benchmark-legacy" "16,761,088"]
                      ["g-benchmark-performance" "id=\"what-the-linker-experiment-tested\""]
                      ["g-building" "id=\"experimental-libtcc-builds\""]
                      ["g-building" "id=\"what-the-compiler-binary-contains\""]
                      ["g-jit" "g-building.html#experimental-libtcc-builds"]]
-  (assert (contains? (string (slurp (string core-dir "/" page ".html"))) marker)
+  (def site-dir (if (string/has-prefix? "g-benchmark-" page) full-docs core-dir))
+  (assert (contains? (string (slurp (string site-dir "/" page ".html"))) marker)
           (string "backend guide: " page " " marker)))
 (each rev ["3ec1a423f" "4c22f9112"]
   (def download (string "wpo-revisions-" rev ".json"))
   (assert (= (string (slurp (string "bench/results/" download)))
-             (string (slurp (string core-dir "/" download)))) (string "revision samples: " rev))
+             (string (slurp (string full-docs "/" download)))) (string "revision samples: " rev))
   (assert (contains? performance (string "href=\"" download "\"")) (string "revision link: " rev)))
 (each name ["paired" "go" "languages" "probes"]
   (def download (string "stage1-4c22f9112-" name ".json"))
   (assert (= (string (slurp (string "bench/results/stage1-4c22f9112/" name ".json")))
-             (string (slurp (string core-dir "/" download)))) (string "policy samples: " name))
+             (string (slurp (string full-docs "/" download)))) (string "policy samples: " name))
   (assert (contains? (if (= name "probes") performance current-results)
                      (string "href=\"" download "\"")) (string "policy link: " name)))
 (each name ["paired" "go" "paired-first" "go-first" "languages" "spec-lisp-loops"
             "spec-lisp-panel" "spec-tester" "runtime" "analysis"]
   (def download (string "stage1-688345da3-" name ".json"))
   (def source (string "bench/results/stage1-688345da3/" name ".json"))
-  (assert (= (string (slurp source)) (string (slurp (string core-dir "/" download))))
+  (assert (= (string (slurp source)) (string (slurp (string full-docs "/" download))))
           (string "exact Stage 1 download: " name))
   (assert (contains? (if (= name "analysis") performance current-results)
                      (string "href=\"" download "\"")) (string "linked download: " name)))
@@ -542,11 +556,11 @@
 (def architecture (string (slurp (string core-dir "/g-architecture.html"))))
 (assert (contains? architecture "src=\"flow-routes.svg\"") "architecture diagram")
 (each marker ["id=\"calls-and-recovery\"" "id=\"who-assigns-registers\""
-              "href=\"g-benchmark-archive.html#stage-1-recursion\"" "BENDER_WPO_NOTES"
+              "href=\"g-benchmarks.html\"" "BENDER_WPO_NOTES"
               "GUARDED_CALLS" "CALL_ABI" "id=\"how-bytecode-patterns-become-c\"" "ltim"]
   (assert (contains? architecture marker) (string "architecture guide: " marker)))
 (assert (contains? benchmark-hub "href=\"g-benchmark-history.html\""))
-(def assessment (string (slurp (string core-dir "/g-benchmark-history.html"))))
+(def assessment (string (slurp (string full-docs "/g-benchmark-history.html"))))
 (each phrase ["642 timing cells" "Revised performance targets" "16.65" "2.66×"
               "id=\"bender-performance-report-why-haven-t-we-reached-c-speeds\""]
   (assert (contains? assessment phrase)))
@@ -561,32 +575,32 @@
        ["benchmarks-game" "Benchmarks Game"] ["apple-matrix-hardware" "Apple matrix hardware"]]
   (assert (contains? benchmark-hub (string "href=\"g-benchmarks-cpu-refresh.html#" fragment "\""))
           (string "direct per-program link: " heading)))
-(def startup-page (string (slurp (string core-dir "/g-benchmarks-loop-startup.html"))))
+(def startup-page (string (slurp (string full-docs "/g-benchmarks-loop-startup.html"))))
 (assert (contains? startup-page "13.774") "first-call study includes JIT launch-to-result timing")
 (assert (contains? startup-page "812.768") "first-call study reports offline AOT build timing")
 (assert (contains? benchmark-hub "154.379") "first-call table is visible in the benchmark archive")
-(def wave-page (string (slurp (string core-dir "/g-benchmarks-wave-refresh.html"))))
+(def wave-page (string (slurp (string full-docs "/g-benchmarks-wave-refresh.html"))))
 (assert (and (contains? wave-page "bender-fibers-auto")
              (contains? wave-page "bender-procs-routed-11")
              (contains? wave-page "2,346.000"))
         "baseline wave report separates fibers, actors and Go")
-(def wave-final-page (string (slurp (string core-dir "/g-benchmarks-wave-final.html"))))
+(def wave-final-page (string (slurp (string full-docs "/g-benchmarks-wave-final.html"))))
 (assert (and (contains? wave-final-page "bender-fibers-plain-aot")
              (contains? wave-final-page "1,820.000")
              (contains? wave-final-page "2,343.000"))
         "128-byte wave report is published with the final numbers")
-(assert (contains? (string (slurp (string core-dir "/g-benchmarks-language-panel.html")))
+(assert (contains? (string (slurp (string full-docs "/g-benchmarks-language-panel.html")))
                     "href=\"g-benchmarks-language-tables.html#variants-medians\"")
         "linked benchmark sections stay in the site")
-(assert (contains? (string (slurp (string core-dir "/g-benchmarks-loop-cpu.html"))) "607.899")
+(assert (contains? (string (slurp (string full-docs "/g-benchmarks-loop-cpu.html"))) "607.899")
         "recorded per-program data appears in the report")
-(assert (contains? (string (slurp (string core-dir "/g-benchmarks-cpu-refresh.html"))) "93,871.337")
-        "the December 18 CPU refresh is published")
+(assert (contains? (string (slurp (string full-docs "/g-benchmarks-cpu-refresh.html"))) "93,871.337")
+        "the December 18 CPU refresh remains available internally")
 (assert (contains? (string (slurp (string core-dir "/g-bender-cheatsheet.html"))) "href=\"bender-cheatsheet.pdf\"")
         "the printable reference has a download link")
 (def goose (string (slurp (string core-dir "/g-ideas-from-goose.html"))))
 (assert (contains? goose "failed the construction-cost gate") "Goose page reports the columns no-go")
-(assert (contains? goose "30.64 billion retired instructions") "Goose page reports integrated C6")
+(assert (contains? goose "g-benchmarks.html") "record guidance links to the current applications")
 (assert (not (contains? goose "API approved, not built")) "old Goose status is gone")
 
 # both at once: project docstrings link into the core API
@@ -617,8 +631,8 @@
   (assert (contains? public-compiler (string "href=\"https://example.org/r/tools/" file ".ben\""))
           (string "compiler guide links to the matching source: " file)))
 (assert (not (contains? public-compiler "internals/wpo-")) "public architecture excludes archived WPO plans")
-(assert (contains? public-compiler "href=\"g-benchmark-archive.html#length-of-a-local-pair\"")
-        "the compiler guide links to the public pair-count measurements")
+(assert (contains? public-compiler "href=\"g-benchmarks.html\"")
+        "the compiler guide links to the application comparison")
 (assert (not (find |(contains? $ "g-internals-") (html-files src-site)))
         "default Pages build excludes internal archive pages")
 (assert (contains? (string (slurp (string src-site "/g-jit.html"))) "href=\"https://example.org/r/src/core/execmem.c\"")
@@ -741,7 +755,6 @@
 # Keep the first-party guide, benchmark and optional internals surfaces from
 # silently falling back to plain source. Explicit text blocks are transcripts,
 # diagrams or logs rather than code.
-(def full-docs (gen-site (string out "/highlight-coverage") "--internals"))
 (def profiles-guide (string (slurp (string full-docs "/g-internals-wpo-build-profiles.html"))))
 (each id ["plans" "dispatch" "bootstrap" "stage2"]
   (assert (contains? profiles-guide (string "src=\"flow-" id ".svg\"")) id))

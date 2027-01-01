@@ -25,11 +25,18 @@ library for comparing Spec grammars with native parsing.
 
 ## How an application reaches machine code
 
-**Under 5.4 MiB on Apple Silicon:** the stripped compiler executable
-measured 5,604,344 bytes at `9b0f2b94d`. It includes the VM and core
-image. The diagram also shows separately installed Bender modules,
-external toolchain stages and an experimental libtcc driver. See
-[what the size includes](building.md#what-the-compiler-binary-contains).
+<!-- Execution, profile and tail-call updates AI-authored by OpenAI GPT-6.3 Astra. -->
+
+The compiler emits **register bytecode**. Each function has numbered
+slots in a fiber's stack frame. Instructions read and write those slots;
+the same slot can hold several successive values. The VM executes this
+bytecode directly. [Static single assignment (SSA)](#two-views-of-the-program)
+gives the optimizer a separate name for each definition. A VM slot, an
+SSA value and a physical CPU register can all have different lifetimes.
+
+The [compiler executable](building.md#what-the-compiler-binary-contains)
+includes the VM and core image. The diagram also shows separately installed
+Bender modules, external toolchain stages and an experimental libtcc driver.
 
 Stage 1 keeps executable bytecode for fallback. An ahead-of-time (AOT)
 build can add native implementations. **Use the C backend for production.**
@@ -60,10 +67,6 @@ files and a Bender dylib to produce a Mach-O executable. Neither
 prototype ships as a build option. The [TinyCC JIT](jit.md#build-time-and-runtime)
 uses libtcc in memory after launch and works independently of this design.
 
-Profiles rank candidates. WPO must establish each fact used to remove
-a guard. If a live check fails, the runtime can resume from bytecode.
-See [which paths ran in the prototype](benchmark-performance.md#what-the-linker-experiment-tested).
-
 ### Who generates the instructions?
 
 For a numerical loop, ask where its arithmetic became machine instructions:
@@ -74,15 +77,11 @@ For a numerical loop, ask where its arithmetic became machine instructions:
 | Direct ARM64 AOT | Bender for the verified body; the C compiler for its adapter | Bender's relocatable object plus compiled C objects |
 | VM or runtime JIT | The interpreter dispatches bytecode; a JIT may later compile an eligible region | The packaged image and runtime; no object for the later JIT region |
 
-In the [ARM64 comparison](benchmarks.md#arm64-code-generation) the
-instruction words for each direct body matched between its object and the
-linked executable. The linker placed the code and resolved references.
-For these builds, improving a register move or a guard inside that body
-requires changing Bender's lowering. Changing `CC` can also change the
-generated C and adapter code. To isolate a linker, keep the same objects,
-runtime and target, vary only the linker, then verify execution and time
-the results. The [LLD check](building.md#using-llvm-lld-for-application-builds)
-verified linkage and output; it did not measure a speedup.
+The linker places the code and resolves references. Bender selects the
+register moves and guards inside a direct body. Changing `CC` can affect
+the surrounding adapter and other generated C. To isolate the linker,
+keep the objects, runtime and target fixed, vary only the linker, then
+check execution and output. See [using LLD](building.md#using-llvm-lld-for-application-builds).
 
 ### Follow a function through the system
 
@@ -104,15 +103,23 @@ eight-operation minimum. Its use here illustrates a type check.
 | Package for development | `bender build app.ben --dev` | VM image with automatic JIT where supported |
 | Build a native executable | `bender build app.ben` | Ordinary native selection plus VM fallback |
 | Try whole-program optimization | `bender build app.ben --wpo` | Request extra passes including guarded Spec specialization; scalar candidate budget 64 |
-| Rank a larger candidate set | `bender build app.ben --production` | WPO and compatible profile ranking; scalar budget 256 |
+| Enable additional guarded passes | `bender build app.ben --production` | WPO plus array, table, string-key and captured-state passes; scalar budget 256 |
 | Compare direct AOT | `bender build app.ben --production --backend direct --no-jit` | Same production WPO requests, plus guarded ARM64 object generation; runtime compilation disabled |
 
-`--no-jit` on a native build keeps AOT. Neither release profile runs
-the application to train it. `--no-pgo` skips cached observations;
-the planner must reject stale evidence. Profile counts can influence
-selection but cannot establish type, identity or lifetime. The
-[v2 feedback path](internals/pgo-auto.md#successive-wpo-feedback) also
-uses verified call frequencies and can hint branch direction after VM training.
+`--no-jit` on a native build keeps AOT. The `build` command never launches
+the application for training. WPO follows calls across the entry file and
+discovered imports. Dynamic calls can remain unresolved. The compiler can
+still plan with static information alone.
+
+**Profile-guided optimization (PGO)** can rank eligible sites within a
+budget. A later WPO build can use a compatible observation from running
+the previous executable. Alternatively, [shared development feedback](compiler.md#run-a-script-or-build-an-executable)
+lets a WPO build use a development image's VM counts. `--no-pgo` skips
+cached rankings while keeping WPO and its budget. The [v2 matcher](../tools/wpo/observations.ben)
+requires a unique definition and checks the source, line, name, code
+generation and bytecode. Matched call counts can prioritize inlining;
+VM branch counts can guide code layout. Neither establishes a live
+callee's identity, an array's bounds or an object's lifetime.
 
 The AI-authored [Spec input](../tools/wpo/spec-candidates.ben) reads original
 source forms once the compiler has registered definitions. It can propose
@@ -139,8 +146,11 @@ the same verified scalar graph used by the direct ARM64 backend.
 The [build profile](../tools/wpo/build-profile.ben) enables WPO for
 `--backend direct`. It requires native executors and rejects `--dev`,
 `--no-native` and `--no-wpo` with that backend. The target must pass the
-[ARM64 Clang checks](../tools/wpo/aot-machine-arm64.ben). On an eligible
-host, the compiler decides separately for each function:
+[ARM64 Clang checks](../tools/wpo/aot-machine-arm64.ben), including
+little-endian 64-bit NaN boxing and binary64 arithmetic. An unsupported
+target fails the build. On a supported target, direct emission is limited
+to verified fixed-arity, call-free scalar loops with a single numeric
+return. The compiler decides separately for each function:
 
 1. The [frame planner](../tools/wpo/aot-machine-plan.ben) checks the
    captured graph against bytecode, including the return and poll sites.
@@ -154,10 +164,9 @@ host, the compiler decides separately for each function:
    symbols. These bodies need neither a separate assembler nor the JIT.
 3. The [native build](../tools/callgraph-native-lib.ben) reports the body
    count. The [launcher build](../src/boot/boot.ben) uses `CC` (default
-   `cc`) to compile the C files and drive the link. For example, Apple
-   Clang invoked `ld -arch arm64` with `image.o`, `native.o`,
-   `native-arm64.o`, `libbender.a` and system libraries for the
-   [three numerical loops](../bench/aot-loops/README.md).
+   `cc`) to compile the C files and drive the link. The linker receives
+   `native-arm64.o` only when Bender emits at least one body. A build
+   with zero direct bodies still runs using generated C and the VM.
 
 The [JIT](jit.md#automatic-leaf-tier) places instructions in process
 memory. Its x86-64 support and the standalone SysV lowering described
@@ -181,9 +190,8 @@ Check four things in order:
    can count machine returns, misses and interruptions. Machine C also
    uses those counters, so identify the implementation before interpreting them.
 4. **Performance:** verify output against the VM or an independent
-   reference, then time fresh processes without probes. The
-   [FASTA comparison](benchmark-performance.md#what-ran-in-fasta) shows
-   why a successful direct build can measure generated C throughout.
+   reference, then time fresh processes without probes. Label results by
+   the paths that actually ran. See [Benchmarks](benchmarks.md).
 
 ## What a Spec establishes
 
@@ -229,9 +237,16 @@ value supplied by each incoming edge. This works across loop backedges.
 The analysis can describe more programs than any single executor accepts.
 Each executor still checks the bytecode and the assumptions it needs.
 
-**Early semantic capture.** The compiler can record operations during
-the original expansion, avoiding a second execution of macros. For
-supported standalone functions, the verifier checks the graph against
+**Early semantic capture.** During [unit compilation](../tools/callgraph-units.ben)
+the compiler can also record operations and lexical relationships before
+bytecode optimization. It associates each captured graph with the function
+at its definition path. Production's [shared array analysis](../tools/wpo/shared-array-storage.ben)
+checks that semantic receiver uses agree with slot definitions in the
+final bytecode, including copies and loop joins. The bytecode supplies
+the actual operations and resume PCs. A missing graph or conflicting
+origin rules out that specialization.
+
+For supported standalone functions, the verifier checks the graph against
 the original compilation. The [representation planner](../tools/wpo/early-representation.ben)
 weighs conversions across connected numeric joins. A cheaper representation
 does not prove a value numeric. A Boolean and a number can meet in a boxed
@@ -281,8 +296,24 @@ reference function.
 
 ## Calls and recovery
 
-At a call, matching a function name is insufficient. The runtime checks
-the live callee against the selected descriptor. A closure still supplies
+**Proper tail calls are part of the VM.** When a Bender function returns
+another Bender call directly, the [compiler](../src/core/compile_call.c)
+can emit `JOP_TAILCALL`. The [VM](../src/core/vm.c) polls, resolves the
+callee and [replaces the current frame](../src/core/fiber.c), detaching
+captured locals so existing closures keep their values. That preserves
+the caller's return destination across named self calls, mutual recursion
+and calls through function values. The stack depth stays bounded even
+with WPO and the JIT disabled. A call whose result still needs work,
+such as either `f` in `(+ (f x) (f y))`, retains its caller.
+
+An eligible [self call](../src/core/compile_selftail.c) can instead
+become parallel parameter moves and a backward jump with a poll. The
+optional [compatibility form `recur`](clojure-style.md#tail-calls-and-recur)
+checks the target, tail position and arity. Both forms use the ordinary
+tail-call path when the jump rewrite is unavailable.
+
+**Guarded native calls.** The runtime checks the live callee against
+the selected descriptor. A closure still supplies
 its own environment. Stack capacity, due collection, debugging and poll
 requirements can prevent a fast path even if the types match.
 At a join such as `(if flag plus minus)`, Stage 1 can follow copies
@@ -324,20 +355,16 @@ original read, so writes through an alias remain visible. Short or mixed
 inputs enter the checked loop. Leaving the loop for the VM discards the
 proof, including when another fiber can run.
 
-Self-recursion has a different constraint. An entry-only executor can start
+Native recursion has a separate constraint. An entry-only executor can start
 at PC zero, while a resumable executor can continue after a nested call.
-For eligible definitions with multiple self-call sites, Stage 1 prefers
+On ARM64, for eligible definitions with multiple self-call sites, Stage 1 prefers
 the resumable path within the first 64 accepted recursive candidates.
 Definitions sharing a verified descriptor reuse that decision across
-the cutoff. The [Tak and Fibonacci measurements](benchmark-archive.md#stage-1-recursion)
-show the effect. For mutually recursive groups of 2–128 candidates,
+the cutoff. For mutually recursive groups of 2–128 candidates,
 the [component selector](../tools/wpo/recursive-components.ben) can
 select light frames when `BENDER_WPO_MUTUAL=1` accompanies `--wpo`.
-This stays experimental because the first timed comparison regressed.
 Each edge checks the live descriptor and passes
-the actual closure, so the callee keeps its own environment. The
-[Takr profile](benchmark-archive.md#stage-1-mutual-recursion) measures execution
-of this tagged calling convention.
+the actual closure, so the callee keeps its own environment.
 
 On ARM64, `BENDER_WPO_RAW_MUTUAL=1` with `--wpo` enables an experimental
 [raw calling convention](../tools/native-mutual-recursive-emit.ben)
@@ -370,7 +397,7 @@ The switches below use the `BENDER_WPO_` prefix.
 | `DIRECT` | Generic dispatch for known calls | Check the live closure and call shape |
 | `STATE` | Numeric capture updates and native calls to closures with checked capture reads | Install the live closure before collection, validate its environment after collection and publish each completed update |
 | `UNBOXED` | Boxing across calls and intervening arithmetic | Keep recovery values and check every call |
-| `RECURSIVE` | VM dispatch in supported self-recursion; mutual groups require `MUTUAL=1` too | Preserve live closures, return continuations and polling |
+| `RECURSIVE` | VM dispatch in supported self-recursion; experimental mutual groups use `MUTUAL=1` or, on ARM64, `RAW_MUTUAL=1` | Preserve live closures, return continuations and polling |
 | `SCALAR` | Construction of small local arrays or tuples | Preserve local writes and exclude observable identity and escape |
 | `SPEC` | Repeated vector kind and integer range checks | Use literal declarations as candidates; guard actual layouts, lengths and indices |
 | `GUARDED_CALLS` | Some boxed call boundaries in the storage plan | Infer argument and result representations, target identity, captures and effects; mark calls needing guards |
@@ -399,7 +426,7 @@ analysis and guarded byte paths. These paths check the live source,
 index, destination and available capacity and preserve the bytecode
 position for recovery. Set `BENDER_WPO_GLOBAL_ARRAYS=0` to opt out.
 
-Production also requests [guarded numeric capture and call passes](../bench/bytecode-coverage/README.md#captured-numeric-state).
+Production also requests [guarded numeric capture and call passes](compiler.md#find-compiler-options).
 The lexical owner suggests constants. Each substitution requires a live
 bit comparison. A zero-argument numeric producer can inline into a
 read-only indexed consumer. If the caller immediately appends a byte,
@@ -489,7 +516,7 @@ initial values, reads, writes, branches and recovery point. It checks the
 helper binding and uses distinct arrays for sizes 1 through 15. A different
 initial checksum must take the ordinary path. The selector inspects
 bytecode and live values; it has no filename or test-runner check.
-[Measurements](benchmarks.md) isolate this template from production WPO.
+Measure this opt-in template separately from production WPO.
 
 The [regression suite](../test/suite-wpo-call-abi.ben) changes operands,
 child indices, bounds and aliases. It compares ordinary execution with
@@ -532,9 +559,7 @@ Clang builds, strict floating-point scopes allow scalar locals while
 preserving separate rounding. On 64-bit NaN-boxed builds, numeric helpers
 and their callers check the unsigned magnitude bits against infinity.
 An extra floating-point comparison on an exact subnormal could otherwise
-change x86 status flags. In the ARM64 `leaf_compute` fixture, Apple Clang
-21 reduced floating-point stack loads and stores from 18 to zero. This
-is a count of instructions in the generated assembly.
+change x86 status flags.
 
 ## Building and checking a program
 

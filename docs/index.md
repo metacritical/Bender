@@ -6,8 +6,8 @@ function's behavior with a Spec, and build a standalone executable from
 the same `.ben` source. These guides track the development branch. Packaged
 releases may have a different feature set.
 
-**Under 5.4 MiB on Apple Silicon.** The [stripped compiler](building.md#what-the-compiler-binary-contains)
-measured 5.34 MiB, including the VM and core image. Build modules,
+The [compiler executable](building.md#what-the-compiler-binary-contains)
+includes the VM and core image. Build modules,
 runtime archives and external toolchains are separate.
 
 Try `(transduce (dedupe) + 0 [1 1 2])` in a fresh REPL. It returns `3`.
@@ -79,12 +79,9 @@ Back-quoted names inside docstrings, such as `map`, link to their entries.
 
 ## Performance
 
-Bender draws inspiration from other language implementations. The
-[benchmarks](benchmarks.md) compare Stage 1 with C, Go, SBCL and other
-runtimes. Read the input sizes, policies and raw samples alongside
-each result. Process startup, warm kernel execution and the cost of
-generating and checking test cases answer different questions.
-Start with [ARM64 code generation](benchmarks.md#arm64-code-generation)
-for warm loops, [production WPO](benchmarks.md#production-wpo-and-c)
-for applications, or [compiler size](building.md#what-the-compiler-binary-contains)
-for packaging.
+The [application benchmarks](benchmarks.md) compare production Bender
+with Rust, C, Common Lisp and Ruby at two input sizes. Each measurement
+includes startup and I/O. The tables mark algorithm differences and show
+which programs can be ranked together. See [architecture](architecture.md)
+for the path from source to machine code and
+[compiler size](building.md#what-the-compiler-binary-contains) for packaging.

@@ -328,8 +328,8 @@ automatic shrinking. Only run trusted, deterministic, terminating scripts.
 The test target deliberately changes one compiled result, verifies detection,
 then disables the fault and replays the saved row.
 
-The [tester benchmarks](../bench/spec-tester/README.md) measure generation,
-validation, replay, detection, shrinking, serialization and peak memory.
+When measuring the tester, separate generation and validation from replay,
+shrinking and serialization. See [Benchmarks](benchmarks.md).
 
 ### Cross-platform checks
 
@@ -364,15 +364,10 @@ The optional wrapper runs the x86-64 Bender CLI through QEMU for the native
 checks; the generated binaries still run through Docker's default translator.
 This is an emulation result. The original crash remains unexplained.
 
-On 31 December 2026 the AI-run checks of the `688345da3` compiler and
-libraries passed 996 assertions and the namespace smoke example on macOS
-ARM64 and on each of the three Docker targets. The AOT/WPO comparison
-and fault-injection checks passed on macOS ARM64, Linux ARM64 and Linux
-x86-64 with the QEMU wrapper.
-All six permutations agreed in all three execution modes.
-Out of 121 ordered input pairs, 110 matched and 11 were
-skipped by the precondition. A deliberate WPO-only fixture error produced
-a saved witness that passed when replayed without fault injection.
+Check all six permutations across the three execution modes. The
+precondition excludes 11 of the 121 ordered input pairs. The deliberate
+WPO-only fixture error should produce a saved witness that passes when
+replayed without fault injection.
 
 ### Typed vector fixtures
 
@@ -448,7 +443,7 @@ A mismatch takes checked code or resumes the ordinary executor. The
 compiler never silently converts an ordinary array into a typed vector.
 `BENDER_WPO_SPEC=0` disables only this source of candidates. The separate
 `BENDER_WPO_S32_FLOW=1` experiment propagates integer values from guarded
-signed-vector loads. See [measurements and rerun commands](benchmark-archive.md#spec-and-vector-layouts).
+signed-vector loads.
 
 ### Reusing named specs during compilation
 

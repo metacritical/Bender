@@ -2,8 +2,8 @@
 
 AI-authored (agent-implemented). Direction and requirements came from the
 user; the code is in `src/clj/*.ben`, `src/core/lazyseq*.c` and
-`src/core/fn_multi.c`, loaded into the
-core image at boot, so every name below is available with no import.
+`src/core/fn_multi.c`. Unqualified examples use the bootstrapped core.
+For `clj/` examples, import `(import bender.clj.core :as clj)`.
 
 The rule behind all of it: Clojure's look and API, Bender's semantics. Nothing
 that existed changed meaning. Where a Clojure name collides with an existing
@@ -113,6 +113,46 @@ only if that clause is traced.
 Limits: `&opt` and `&named` are not available in multi-arity clauses; use
 `& more`. The expansion is `fn/multi`, a reserved name that cannot be rebound.
 
+## Tail calls and recur
+
+<!-- AI-authored by OpenAI GPT-6.3 Astra. -->
+
+Bender supports **full proper tail calls** between Bender functions. When a
+function returns a call's result directly, the callee takes over its frame.
+This works for named self calls, calls through a function value and mutual
+recursion. Both branches of a final `if` are in tail position. Here the two
+functions alternate without growing the call stack:
+
+```bender
+(letfn [(even-step [n] (if (= n 0) true  (odd-step (- n 1))))
+        (odd-step  [n] (if (= n 0) false (even-step (- n 1))))]
+  (even-step 100000))
+# => true
+```
+
+Bender supports full tail recursion without `recur`. The form is available
+for backward compatibility with Clojure-style code and adds compile-time
+checks for a **self tail call**. It also works in an anonymous function:
+
+```bender
+((fn [n total]
+   (if (= n 0) total (recur (- n 1) (+ total n))))
+ 5 0)
+# => 15
+```
+
+* The target is the innermost enclosing function, including the function
+  created by `clj/loop`. A nested `fn` starts a new target. In a multi-arity
+  function, `recur` stays in the current clause. Call the function by name
+  to switch clauses.
+* The compiler requires tail position and exactly one argument per fixed
+  positional parameter or `clj/loop` binding pair. A destructuring pattern
+  counts once. It rejects top-level `recur`, argument splicing, variable
+  arity and calls such as `(+ 1 (recur n))` that still have work to do.
+  Use ordinary calls with `&opt`, `&`, `&keys` or `&named` parameters.
+* A local or environment binding named `recur` takes precedence. Calls to
+  that binding follow ordinary call rules.
+
 ## Definitions and binding forms
 
 | Clojure | Bender | Notes |
@@ -183,7 +223,7 @@ sequence argument they return a lazy seq. For every other argument they work
 exactly as before (eager, with an array result). The functions are `map`
 (including several collections), `filter`, `keep`, `mapcat`, `drop`,
 `drop-while` and `drop-until`. The test is `(lazy-seq? x)`, which compiles to a
-single VM instruction (`lazyp`), so the eager path costs nothing measurable.
+single VM instruction (`lazyp`).
 Each cursor advances only after the mapped function or predicate succeeds, so
 an error never costs an element. `take`, `take-while` and `take-until` return
 arrays, so they are the usual way to turn an endless sequence into a finite
@@ -255,10 +295,8 @@ allowed inside the seq's own step. A seq defined as itself, such as
 
 * **`(:k m)` is a method call**, not a lookup: it calls the function stored under
   `:k`, passing `m` first. Look up with `(m :k)` or `(get m :k)`.
-* **`recur`** is optional syntax for a checked self tail call. It targets
-  the innermost fixed-arity function or `clj/loop`; its argument count must
-  match that target. A binding named `recur` still takes precedence.
-  Ordinary named tail calls work without `recur`, including in variadic functions.
+* **[Proper tail calls](#tail-calls-and-recur)** work with ordinary function
+  calls. Use `recur` when you want the compiler to check a self tail call.
 * **`loop`, `for`, `seq`, `set`, `next`, `range`, `update`, `merge`, `keep`,
   `partition`, `every?`, `count`, `repeat`, `first`** keep their existing Bender
   meanings: `loop` is the multi-verb loop macro, `for` is the C-style counting

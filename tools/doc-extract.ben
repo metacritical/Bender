@@ -38,7 +38,7 @@
    "fn" "Create a function: `(fn name? [params] body...)`."
    "if" "Evaluate the condition and then exactly one of two branches."
    "quasiquote" "Quote a form while allowing `unquote` and `splice` inside it."
-   "recur" "Repeat the enclosing fixed-arity function or `clj/loop` in tail position."
+   "recur" "Optional compatibility syntax for a checked tail call to the enclosing fixed-arity function or `clj/loop`. Bender supports full tail recursion with ordinary named calls."
    "quote" "Return the next form unevaluated."
    "set" "Assign a new value to a variable declared with `var`."
    "splice" "Splice the elements of a sequence into the enclosing call or constructor."

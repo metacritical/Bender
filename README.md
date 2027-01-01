@@ -6,9 +6,8 @@
 Explore an idea in the REPL, check it against an executable specification,
 then compile the same `.ben` file to a standalone program.
 
-**Under 5.4 MiB on Apple Silicon.** The stripped Bender compiler packs
-the REPL, bytecode VM, core image and runtime into one 5.34 MiB executable.
-See the [size measurements](docs/building.md#what-the-compiler-binary-contains)
+The Bender compiler packs the REPL, bytecode VM, core image and runtime
+into one executable. See [how to measure it](docs/building.md#what-the-compiler-binary-contains)
 and [three compilation routes](#compiler-architecture).
 
 > Lisp readability. Rust-class performance. Spec-driven correctness. Garbage-collected memory safety.
@@ -73,7 +72,9 @@ for packaged builds and checksums.
 
 `[]` and `{}` create immutable values. Use `@[]` and `@{}` for mutable
 arrays and tables. The built-in core includes destructuring, threading,
-transducers and checked `recur`. Ordinary `map` on an array is eager.
+transducers and full tail recursion. Named calls in tail position reuse
+the frame. `recur` is optional compatibility syntax with extra checks.
+Ordinary `map` on an array is eager.
 For a lazy source and a bounded reduction, use the qualified library:
 
 ```clojure
@@ -161,8 +162,7 @@ is an experimental build of the compiler itself. For a C host, see
 
 ## Compiler architecture
 
-The 5.34 MiB figure measures the compiler executable alone. The
-installation also supplies Bender modules, headers and runtime archives.
+The installation also supplies Bender modules, headers and runtime archives.
 Clang, LLD and the experimental libtcc driver are separate.
 
 Bender can generate C or encode ARM64 instructions itself. The third
@@ -180,62 +180,14 @@ and [libtcc platform requirements](docs/building.md#experimental-libtcc-builds).
 
 ## Benchmarks
 
-The [ARM64 loop comparison](docs/benchmarks.md#arm64-code-generation)
-times numerical work inside a running process. The [application
-comparisons](docs/benchmarks.md#production-wpo-and-c) below include
-startup and I/O. A third measurement, [building an executable](docs/building.md#experimental-libtcc-builds),
-ends before the program starts.
-
-### Warm numerical loops
-
-On an Apple M2 Pro at `9b0f2b94d`, generated C with Apple Clang 21
-was the fastest Bender configuration on all three loops. Median
-milliseconds per batch over 26 rounds, with JIT and PGO disabled:
-
-| Production WPO | Reduction | Midpoint | Swap |
-|---|---:|---:|---:|
-| Generated C | 15.97 | 16.10 | 15.95 |
-| Direct ARM64 | 51.40 | 79.22 | 48.65 |
-| Direct ARM64 with three experimental passes | 26.66 | 30.16 | 26.41 |
-
-See [the C, SBCL and VM controls](docs/benchmarks.md#arm64-code-generation)
-for the workload, compiler switches and execution checks.
-
-### Whole applications
-
-Bender draws inspiration from other language implementations. These measurements
-show where its compiler spends time and where different choices pay off.
-On an Apple M2 Pro, Stage 1 [`4c22f9112`](https://github.com/metacritical/Bender/commit/4c22f9112b4c9d0e415284564f711fbd49560853)
-ran the following output-checked comparisons. Ratios are geometric means
-of **Bender elapsed time divided by peer elapsed time**. Lower is better.
-
-| Whole-process comparison | Bender time relative to peers |
-| --- | --- |
-| [Production WPO, nine programs](docs/benchmarks.md#production-wpo-and-c) | 1.637× C |
-| [Same production binaries, five programs](docs/benchmarks.md#go) | 0.973× Go |
-| [Native AOT with twelve WPO switches, five programs](docs/benchmarks.md#seven-runtime-comparison) | 1.128× C · 1.122× Rust · 1.018× SBCL-best · 0.377× Chez Scheme · 0.951× Bun · 0.567× LuaJIT |
-
-Production WPO finished within 5% of C on N-body and spectral norm. It
-took 9.6 times as long on FASTA. In a [matched comparison with `3ec1a423f`](docs/benchmark-performance.md#guarded-updates-and-array-fills),
-guarded table updates cut K-nucleotide time by 32.7% and checked array
-fills cut Fannkuch time by 38.8%. The host was shared. In the seven-runtime
-run 20 of 25 measured groups triggered a load warning. The
-[opt-in permutation template](docs/benchmarks.md#permutation-experiment)
-is measured separately and excluded from these figures.
-
-In a separate [FASTA source comparison](docs/benchmarks.md#fasta-source-comparison)
-at `93369de99`, keeping the seed local and filling one output buffer cut
-median time from **824.44 to 293.20 ms** with the same production C backend.
-The new variant used 7.12 MB for the output and took 2.67× the time of
-optimized SBCL. The nine-program figures above use the original source.
-The [bytecode and ARM64 comparison](docs/benchmark-performance.md#what-ran-in-fasta)
-shows where the remaining divisions and index checks occur.
-
-The [warm Lisp comparisons](docs/benchmarks.md#bender-and-sbcl) at `688345da3` include
-both default and declared SBCL. See also [Spec testing costs](docs/benchmarks.md#spec-tester),
-[startup, SQLite and local networking](docs/benchmarks.md#runtime-tasks),
-[compiler diagnostics](docs/benchmark-performance.md) and the
-[raw data and rerun instructions](bench/results/stage1-688345da3/README.md).
+On an Apple M2 Pro, production Bender at `163384f66` placed second
+behind Rust at both input sizes on five applications with comparable
+implementations. Bender used generated C and shared profile feedback
+where available. The geometric mean of its whole-process medians was
+**212.497 ms** on the main inputs and **107.746 ms** on held-out sizes.
+The [application tables](docs/benchmarks.md) include all nine programs,
+input sizes, compiler settings and exclusions. Results vary by program:
+SBCL led binary trees and Rust led reverse complement.
 
 ## Development
 

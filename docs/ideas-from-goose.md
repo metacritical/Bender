@@ -34,16 +34,12 @@ values from different scopes. Collection must preserve reachable values
 and account for references across generations. See the historical
 [GC and process engineering notes](recovery/gc.md).
 
-## What the measurements show
+## Choosing a representation
 
-These historical counts describe the C6 experiment in the December audit.
-
-The [AI-run C6 comparison](recovery/goose.md#2) matched all 48 output
-pairs. On that workload, native record N-body fell from **171.48 billion to
-30.64 billion retired instructions** (−82.13%). Record Merkle trees used
-11.38% more instructions, and the first record LRU comparison used 12.24%
-more. Instruction counts are not wall-clock speedups. These are Bender
-results; none are taken from Goose's benchmark suite.
+When testing a record layout, include construction, field access and
+collection in the measurement. Check the output of each representation
+against the VM. The [application benchmarks](benchmarks.md) use the
+ordinary array implementation of N-body.
 
 For a concrete Bender example, try the [record guide](records.md) or
 [typed-vector guide](typed-vectors.md). The owner's original

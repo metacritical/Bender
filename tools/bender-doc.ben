@@ -15,7 +15,7 @@
 #   --title TEXT       site title
 #   --source-url URL   link "view source" refs to URL<file>#L<line>
 #   --docs DIR         guide directory for the core site (default: docs)
-#   --internals        also publish docs/internals/*.md as an Internals section
+#   --internals        include docs/internals/*.md and historical benchmark reports
 #   --core             include the core API even when paths are given
 #   --report           print documentation coverage after generating
 #   -q, --quiet        no progress output
@@ -105,7 +105,8 @@
             {:id (string id-prefix base)
              :section (case base
                         "benchmarks" "Benchmarks"
-                        "benchmark-performance" "Benchmarks"
+                        "benchmark-legacy" "Benchmark archive"
+                        "benchmark-performance" "Benchmark archive"
                         "benchmark-archive" "Benchmark archive"
                         "benchmark-history" "Benchmark archive"
                         section)
@@ -131,10 +132,15 @@
   (def paths (o :paths))
   (def core? (or (empty? paths) (o :core)))
   (def docs (get o :docs "docs"))
+  # Keep historical reports and their downloads together in local archive builds.
+  # AI-authored by OpenAI GPT-6.3 Astra.
   (def guides (if core?
-                 (array/concat (guides-in docs "Guides" "") (bench/guides docs)
-                              (if (o :internals) (guides-in (string docs "/internals") "Internals" "internals-") []))
-                []))
+                 (let [pages (guides-in docs "Guides" "")]
+                   (if (o :internals)
+                     (array/concat pages (bench/guides docs)
+                                   (guides-in (string docs "/internals") "Internals" "internals-"))
+                     (filter |(not= "Benchmark archive" ($ :section)) pages)))
+                 []))
   (def examples (if core? (dx/load-examples (string docs "/examples")) @{}))
   (def core-items (if core? (ex/core-items) []))
   (def libraries (if core? (libs/modules docs core-items) []))
@@ -155,8 +161,12 @@
       []))
   (def pdf (string docs "/bender-cheatsheet.pdf"))
   (def portrait (string docs "/../assets/bender.png"))
-  (def data (array/slice (if core? (bench/downloads docs) [])))
+  (def data (array/slice (if (and core? (o :internals)) (bench/downloads docs) [])))
   (when core?
+    (def results "bench/results/applications-163384f66.json")
+    (def result-path (string docs "/../" results))
+    (when (= :file (os/stat result-path :mode))
+      (array/push data [results "applications-163384f66.json" (slurp result-path)]))
     (each id ["routes" "parts" "bootstrap" "stage2" "guards" "application" "dispatch" "plans"]
       (def name (string "flow-" id ".svg"))
       (def path (string docs "/compiler/" name))

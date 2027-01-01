@@ -54,6 +54,9 @@ describes what the compiler verifies today.
      contention, with no flag.
    - Keep experiments explicit and record all overrides used in a measurement.
 2. **Speed from the compiler, never from new syntax.**
+   - Proper tail calls work in the VM, including named and mutual recursion.
+     The optional [compatibility form `recur`](clojure-style.md#tail-calls-and-recur)
+     adds compile-time checks for self calls.
    - Type hints are optional and never needed for correctness. Wrong or missing hints only cost
      speed, through guarded fallbacks.
    - Tensors and `linalg` are library functions.
@@ -136,8 +139,8 @@ the implementation.
 
 - **Keep generating C.** The portable native backend can reuse the host
   C toolchain. Target-specific JIT and machine-code paths require separate
-  qualification on each supported architecture. Compare [equivalent
-  numerical loops](benchmarks.md#arm64-code-generation) and check
+  qualification on each supported architecture. Compare equivalent
+  workloads and check
   [what executed](architecture.md#how-to-verify-which-backend-ran)
   before extending direct emission to a new workload.
 - **Optimization opportunities to measure:**
@@ -157,5 +160,5 @@ the implementation.
 - **Generated native executors:** self-recursion, unboxed loop strips (with typed arrays and
   vectorized kernels), and guarded fallbacks to the VM everywhere.
 
-Use [execution counters and matched timings](benchmark-performance.md) to
-identify costs before changing representation, dispatch or polling.
+Use execution counters and matched timings to identify costs before
+changing representation, dispatch or polling. See [Benchmarks](benchmarks.md).

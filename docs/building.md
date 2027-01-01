@@ -72,18 +72,9 @@ runtime archives and library modules. Keep the installation tree together.
 `CC` selects an external compiler driver; the target needs headers,
 libraries and a compatible linker even when Bender emits ARM64 objects.
 
-An AI-run size check at `9b0f2b94d` measured the following ARM64 executables.
-The Make build defaults to `-O2 -g`. Installation strips a copy with
-`strip -x -S` on these systems. One MiB is 1,048,576 bytes.
-
-| Host | Build tree CLI | Stripped CLI | Bytes after stripping |
-|---|---:|---:|---:|
-| macOS, Apple Clang | 5.70 MiB | 5.34 MiB | 5,604,344 |
-| Linux, GCC 12.2 | 22.30 MiB | 4.50 MiB | 4,717,776 |
-
-The difference includes how each toolchain stores debug information.
-These numbers exclude the rest of the installation. For a local check,
-run `make all`, then compare a copy without changing the original:
+The compiler's size depends on the target, enabled features and debug
+information. To measure just the executable on macOS or Linux, run
+`make all`, then strip a copy and compare the byte counts:
 
 ```sh
 dir=$(mktemp -d)
@@ -195,12 +186,9 @@ memory after the application starts.
   adaptations, and separate ad hoc signing. This leaves SDK independence,
   static runtime linkage and Darwin unwind support open.
 
-For the [three numerical kernels](benchmarks.md#arm64-code-generation),
-three isolated Linux `bender build` runs per mode gave median **build
-times** of 179 ms for generated C and 263 ms for direct ARM64. The files
-were 4,525,249 and 4,532,545 bytes respectively. These times include
-Bender analysis, C compilation and linking, and exclude running the
-program. See [execution and recovery checks](benchmark-performance.md#what-the-linker-experiment-tested).
+When comparing toolchains, measure analysis, compilation and linking
+separately from application execution. [Check which backend ran](architecture.md#how-to-verify-which-backend-ran)
+before interpreting runtime results. See [Benchmarks](benchmarks.md).
 
 ## GNU make
 

@@ -156,12 +156,17 @@
             (when (and core? (guide? site "architecture"))
               (string "<h2>Three compilation routes</h2>"
                       (when (guide? site "building")
-                        (string "<p><strong>Under 5.4 MiB on Apple Silicon.</strong> "
+                        (string "<p>"
                                 "The <a href=\"g-building.html#what-the-compiler-binary-contains\">stripped compiler</a> includes the VM and core image. "
                                 "Build modules, runtime archives and external toolchains are separate.</p>"))
                       "<p>Clang compiles generated C for production. Bender can also emit ARM64 objects directly for selected loops. "
                       "A separate libtcc prototype compiles C and can link those objects too. "
                       "<a href=\"g-architecture.html#four-application-builds\">Compare the four application builds</a>.</p>"))
+            (when (and core? (guide? site "benchmarks"))
+              (string "<h2>Application performance</h2>"
+                      "<p>On an Apple M2 Pro, production Bender ranked second behind Rust at both input sizes "
+                      "across five comparable programs. SBCL led binary trees. "
+                      "<a href=\"g-benchmarks.html\">See all nine programs, timings and exclusions</a>.</p>"))
             (if core?
                 (string "<h2>Bend it</h2><p class=\"muted\">Code on the left, what it bends into on the right: a result, or the C the compiler writes.</p>" (features site))
                 "")

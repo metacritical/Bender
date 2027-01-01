@@ -141,22 +141,9 @@ In `--native` images, eligible loops can read and write record fields without
 returning to the VM for each access. Guarded numeric sites can load or store
 the field directly. The [generic call example](compiler.md#a-record-field-access)
 shows a different path that returns a boxed value. A failed receiver,
-layout, or value guard returns to the original VM operation; this does not
-make arbitrary record accesses native. See
-[Ideas from Goose](ideas-from-goose.md) for what landed and what's still open.
+layout, or value guard returns to the original VM operation.
 
-## Benchmark record variants (Goose #2 step 10)
-
-AI-authored `<name>-records.ben` variants sit beside the existing sources in
-`bench/micro/extended/{binarytrees,merkletrees,lru,nbody}/bender/`. The existing
-files are unchanged. Outputs are byte-identical to `expected/` at check and
-bench sizes (nbody included). They are not in `manifest.json` (the panel's Bender
-variants are keyed by configuration, not source file); run
-`bench/micro/extended/records-compare.sh REPO_ROOT [check|bench]`.
-
-The [historical C6 study](ideas-from-goose.md#what-the-measurements-show)
-measured retired instructions for record variants. The current
-[cross-language measurements](benchmarks.md) use the ordinary array
-N-body port and a different input size. For an application, check the
-generated code for eligible field accesses and measure the complete
-workload, including allocation and collection.
+When comparing records with arrays, check the generated code for eligible
+field accesses and measure the complete workload, including allocation and
+collection. Record the representation and input size alongside the result.
+See [Benchmarks](benchmarks.md).

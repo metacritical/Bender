@@ -480,6 +480,7 @@ test-affine-lowering: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/check_affine_lowering.py $(ARGS)
 
 test-stage1-report:
+	$(PYTHON) -B bench/application_report.py --check
 	$(PYTHON) -B bench/stage1_report.py --check
 	$(PYTHON) -B bench/wpo_revision_report.py --check
 

@@ -76,9 +76,9 @@ keyword args in single-arity functions.
 # => :large
 ```
 
-`for` excludes the upper bound. Use `each` to iterate values, `while` for a
-condition, and a call in tail position for recursion. `recur` is optional
-in a fixed-arity function or `clj/loop`.
+`for` excludes the upper bound. `each` iterates values. Named and mutual
+tail calls reuse the frame. Optional `recur` checks tail position and
+arity for the current fixed-arity function or `clj/loop`.
 
 ### Pipelines and collections
 
@@ -217,7 +217,7 @@ bender build app.ben --production -o app
 ```
 
 Dev embeds bytecode. Production uses WPO and C by default.
-`--backend direct` adds eligible ARM64 objects. `--no-jit` disables JIT.
+`--backend direct` targets eligible ARM64 loops. `--no-jit` disables JIT.
 
 ### Profile and measure
 

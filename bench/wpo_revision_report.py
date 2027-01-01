@@ -177,17 +177,16 @@ def current_rows(matched, panel, go, languages):
 
 
 def check_current(rows, panel, go):
-    text = (game.ROOT / "docs/benchmarks.md").read_text(encoding="utf-8")
+    text = (game.ROOT / "docs/benchmark-legacy.md").read_text(encoding="utf-8")
     page = text.splitlines()
     for row in rows:
         require(page.count(row) == 1, "missing or duplicated row: " + row)
-    readme = (game.ROOT / "README.md").read_text(encoding="utf-8")
     for label, value in [("C", panel["wpo_over"]["c"]), ("Go", go["wpo_over_go"])]:
         phrase = f"{value:.3f}× {label}"
-        require(phrase in text and phrase in readme, "missing ratio: " + phrase)
+        require(phrase in text, "missing ratio: " + phrase)
     for ratio, peer in zip(next(r for r in rows if r.startswith("| Bender / peer")).split(" | ")[2:],
                            ("C", "Rust", "SBCL-best", "Chez Scheme", "Bun", "LuaJIT"), strict=True):
-        require(f"{ratio.rstrip(' |')} {peer}" in readme, "README ratio: " + peer)
+        require(f"{ratio.rstrip(' |')} {peer}" in text, "archived README ratio: " + peer)
 
 
 def main():

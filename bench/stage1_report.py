@@ -320,7 +320,7 @@ def main():
         return
     rows = verify_sessions(args.data)
     if args.check:
-        text = (game.ROOT / "docs/benchmarks.md").read_text(encoding="utf-8")
+        text = (game.ROOT / "docs/benchmark-legacy.md").read_text(encoding="utf-8")
         page = text.splitlines()
         for row in rows:
             require(page.count(row) == 1, "missing or duplicated row: " + row)

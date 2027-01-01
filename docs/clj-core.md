@@ -84,10 +84,30 @@ nest. The initializer is evaluated once. Defaults follow Bender's eager
 
 The qualified `fn` and `defn` support these patterns, arity clauses, and
 `:pre`/`:post` checks. `clj/doseq` shares `clj/for`'s modifiers but runs
-eagerly for effects. `clj/loop` accepts `recur` in tail position and checks
-that it receives one argument per binding. The same special form works in
-fixed-arity functions, including a fixed clause of a multi-arity function.
-Bender's ordinary named tail calls remain available.
+eagerly for effects.
+
+<!-- AI-authored by OpenAI GPT-6.3 Astra. -->
+
+Bender has [proper tail calls](clojure-style.md#tail-calls-and-recur),
+including named and mutually recursive calls. A nonempty `:post` check
+needs the result of the body, so a call producing that result is outside
+tail position.
+
+For Clojure compatibility, `clj/loop` creates a local function that
+`recur` can call in tail position. Initializers run in order. Supply one
+new value per binding pair, even when a pattern binds several names:
+
+```bender
+(clj/loop [n 5 total 0]
+  (if (= n 0) total (recur (- n 1) (+ total n))))
+# => 15
+```
+
+The optional `recur` form also targets the current fixed-arity function
+or clause. The compiler checks tail position and arity and rejects spliced
+arguments. A nested function introduces its own target. A binding named
+`recur` shadows the special form. Unqualified `loop` keeps Bender's
+iteration syntax.
 
 ## Compatibility boundaries
 
@@ -145,7 +165,9 @@ In a `match` pattern, use `@name` in place of `(@ name)`.
 ## Verification
 
 `make NATIVE_EXECUTORS=1 test` discovers the portable, extended, and syntax
-regressions (`test/suite-clj-{portable,extended,syntax}.ben`).
+regressions (`test/suite-clj-{portable,extended,syntax}.ben`), the
+[checked `recur` cases](../test/suite-recur.ben) and the
+[small-stack tail-call tests](../test/suite-self-tail-jump.ben).
 `make NATIVE_EXECUTORS=1 test-aot-clj` also checks parity across the
 interpreter, plain AOT, and native AOT; it needs a working native C toolchain.
 `make NATIVE_EXECUTORS=1 test-install-aot` checks the same public import

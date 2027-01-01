@@ -32,19 +32,21 @@ jobs:
       - name: Verify benchmark hashes with Windows checkout settings
         run: |
           report=$(mktemp -d "$RUNNER_TEMP/report.XXXXXXXX")
-          git ls-files -z -- README.md docs/benchmarks.md docs/benchmark-performance.md bench |
+          git ls-files -z -- README.md docs/benchmarks.md docs/benchmark-legacy.md docs/benchmark-performance.md bench |
             git -c core.autocrlf=true checkout-index --prefix="$report/" --stdin -z
           cd "$report"
           python3 -B bench/stage1_report.py --check
           python3 -B bench/wpo_revision_report.py --check
+          python3 -B bench/application_report.py --check
       - name: Generate and check the public site
         run: |
           make NATIVE_EXECUTORS=1 docs DOCS_OUT=build/site DOCS_FLAGS="--source-url https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/"
           test -s build/site/index.html
           test -s build/site/g-benchmarks.html
-          test -s build/site/g-benchmark-performance.html
-          test -s build/site/g-benchmark-archive.html
-          test -s build/site/g-benchmark-history.html
+          test -s build/site/applications-163384f66.json
+          test ! -e build/site/g-benchmark-archive.html
+          test ! -e build/site/g-benchmark-legacy.html
+          test ! -e build/site/g-benchmark-history.html
           test -s build/site/g-architecture.html
           printf '%s\n' "$GITHUB_SHA" > build/site/revision.txt
       - uses: actions/upload-pages-artifact@v3

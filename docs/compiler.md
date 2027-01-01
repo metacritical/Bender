@@ -19,10 +19,11 @@ failed guard and how to check which executor ran.
 
 ## Run a script or build an executable
 
-<!-- AI-authored guide to the build profiles. -->
+<!-- AI-authored guide to the build profiles. Profile, SSA and tail-call
+     updates AI-authored by OpenAI GPT-6.3 Astra. -->
 
-`bender app.ben` runs source directly. The interpreter executes bytecode
-and the automatic JIT can compile eligible hot code on supported hosts.
+`bender app.ben` compiles source to register bytecode and runs it in the
+VM. The automatic JIT can compile eligible hot code on supported hosts.
 Use `bender --no-jit app.ben` to run without runtime code generation.
 
 | Command | Ahead-of-time work | At runtime |
@@ -31,7 +32,7 @@ Use `bender --no-jit app.ben` to run without runtime code generation.
 | `bender build app.ben` | Compile eligible code to native C | Native code, VM fallback and automatic JIT |
 | `bender build app.ben --backend direct --no-jit` | Encode verified scalar regions into an ARM64 object (macOS/Linux) | Linked object bodies, C executors and VM fallback; no runtime JIT |
 | `bender build app.ben --wpo` | Request experimental whole-program optimization, scalar budget 64 | Same runtime fallback rules |
-| `bender build app.ben --production` | Request WPO, scalar budget 256 | Same runtime fallback rules |
+| `bender build app.ben --production` | Request WPO with additional guarded passes, scalar budget 256 | Same runtime fallback rules |
 
 `--release` explicitly selects the default build. The executable goes next
 to the source without its `.ben` suffix; use `-o PATH` to choose another
@@ -82,10 +83,20 @@ Set `BENDER_WPO_GLOBAL_ARRAYS=0` to disable the shared planner and guarded
 byte paths or `BENDER_WPO_SLICE_HIT=0` to disable borrowing on table hits.
 Production also specializes eligible numeric closures. To disable the
 additional unsigned arithmetic and call passes, set `BENDER_WPO_STATE_U32=0`.
-Compatible cached observations can rank candidates; `--no-pgo` skips them. These
-profiles never launch the application to collect or replay a workload.
-Compilation still runs macros. Incremental caching remains opt-in via
-`BENDER_WPO_INCREMENTAL=1`; `--no-incremental` overrides it.
+
+**WPO works without a training run.** By default, a WPO build can rank
+candidates using the newest compatible observation for that output.
+Run the executable on representative data, then rebuild with the same
+output path and options. The [feedback reader](../tools/aot-wpo-feedback.ben)
+checks the source, dependencies and toolchain. `WPO feedback accepted`
+means it selected an observation; `wpo-profile` reports how many rows
+matched definitions. A missing or stale observation leaves static
+selection available. `--no-pgo` skips cached rankings and keeps the
+selection budget. Individual passes can impose smaller limits.
+
+`bender build` never launches the application to collect or replay a
+workload. Compilation still runs macros. Incremental caching remains
+opt-in via `BENDER_WPO_INCREMENTAL=1`; `--no-incremental` overrides it.
 
 To use one development observation for both JIT warmup and production WPO,
 opt in at both builds on macOS or Linux:
@@ -94,22 +105,30 @@ opt in at both builds on macOS or Linux:
 bender build app.ben --dev --shared-pgo -o app-dev
 ./app-dev training-input
 ./app-dev another-input
-bender build app.ben --production --backend direct --no-jit --shared-pgo -o app-prod
+bender build app.ben --production --backend c --no-jit --shared-pgo -o app-prod
 ```
 
 Use arguments representative of your program in place of `training-input`.
+Leave `BENDER_NO_PROFILE` unset for training. A short run may finish
+before the collector's minimum call count or duration is reached.
 The training launch runs bytecode. On subsequent launches the direct JIT can
 use the recorded call counts and numeric signatures to compile eligible hot
 arithmetic leaves on their first matching call. Production uses the same
 observation to rank WPO decisions; it doesn't need the cache at runtime.
-Use `--backend c` for the C path. See [what is recorded and when feedback is
-ignored](internals/pgo-auto.md#sharing-development-observations).
+`--shared-pgo` requires `--dev` or a WPO build with ranking enabled.
+Rebuild the development image to train again. See [JIT warmup](jit.md#reusing-jit-warmup-observations)
+and [feedback compatibility](internals/pgo-auto.md#sharing-development-observations).
 
 ### How direct AOT links an executable
 
 `--backend direct` requires an ARM64 macOS or Linux host with native
-executors, WPO and a supported Clang target. Bender encodes eligible
-functions directly into `native-arm64.o` (Mach-O on macOS, ELF on Linux).
+executors, WPO and a supported Clang target. The build rejects `--dev`,
+`--no-native` and `--no-wpo` with this backend. Bender can encode a
+fixed-arity, call-free scalar loop with one numeric return directly into
+`native-arm64.o` (Mach-O on macOS, ELF on Linux). It must verify the loop,
+the original poll sites and how to restore every frame slot on interruption.
+Calls, general collection updates and other unsupported work keep their
+existing C or VM paths.
 The compiler driver selected by `CC` (default `cc`) compiles the launcher
 and generated C, then invokes the system linker with their objects,
 `native-arm64.o` when present, `libbender.a` and platform libraries.
@@ -128,8 +147,7 @@ to produce an x86-64 executable through the host toolchain. The x86-64
 JIT generates code at runtime and supplies no AOT object.
 See [backend support and ownership](architecture.md#backend-support-and-ownership)
 and [how to verify execution](architecture.md#how-to-verify-which-backend-ran).
-For timings with the input, compiler and runtime policies held constant,
-see the [ARM64 code generation comparison](benchmarks.md#arm64-code-generation).
+For published measurements, see [Benchmarks](benchmarks.md).
 
 ### Find compiler options
 
@@ -167,7 +185,7 @@ use `BENDER_WPO_STATE_CALL=0 bender build app.ben --production`.
 `BENDER_WPO_STATE_CHAIN=0` disables fusion with an indexed consumer.
 `BENDER_WPO_STATE_REPEAT=0` disables batching while keeping single pairs.
 Both backend selectors can use these generated C paths. Ordinary release
-builds leave the six passes off. See the [limits and linked checks](../bench/bytecode-coverage/README.md#captured-numeric-state).
+builds leave the six passes off.
 Run `make NATIVE_EXECUTORS=1 test-wpo-state` with Clang or GCC and
 Python 3 to check these AI-authored passes (OpenAI GPT-6.3 Astra).
 
@@ -408,33 +426,67 @@ C (generated)
 The recursion is real C recursion: each level is a call to nr2_level, with the values kept in C doubles.
 ```
 
-Compare the structure: `(< n 2)` is `__builtin_isless(s0, 2.0)`, the base case is
-the early `return`, and the two recursive calls are the two calls to
-`nr2_level`. The part this page elides is what makes it a Bender function and
-not just C: before each call there is a depth check and a poll, so deep
-recursion hands control back to the VM and fibers can still be preempted, and
-the call frames are written out only when control leaves the executor.
+`(< n 2)` becomes `__builtin_isless(s0, 2.0)`. The base case returns
+early and the two recursive calls become calls to `nr2_level`. The
+excerpt omits the depth check and poll before each call. They let deep
+recursion hand control back to the VM and keep fibers preemptible.
+The executor writes out the call frames when control leaves it.
 
-> NOTE: This is native recursion, not a loop, because neither call is in tail
-> position. A function that calls itself in tail position, such as
-> `(defn fact [n acc] (if (<= n 1) acc (fact (- n 1) (* acc n))))`, is
-> compiled differently: the self call becomes parameter moves plus a jump back
-> to the top, so it runs as a loop at the speed of a `while`, in the VM and in
-> native code, with no stack growth. Checked `recur` is optional. If a closure
-> captures the function's frame, the call stays a real tail call. Check the
-> `native-skip` lines that `--aot --native` prints to see what was and was not
-> compiled.
+Both `fib` calls must return before the addition can run. Neither is in
+tail position. Compare this accumulator version:
+
+```bender
+(defn fib-step [n a b]
+  (if (= n 0) a (fib-step (- n 1) b (+ a b))))
+(fib-step 20 0 1)
+# => 6765
+```
+
+`fib-step` returns the recursive call's result directly. Bender supports
+**full proper tail calls**, including named self calls, mutual recursion
+and calls through function values. The VM can replace the current frame
+with the callee's frame, keeping stack depth bounded. This works without
+native compilation or a JIT.
+
+For this example the [self-call rewrite](../src/core/compile_selftail.c)
+can move the new arguments into parameter slots and jump back to the
+body. The moves preserve the old `a` and `b` until their last use. This
+rewrite requires the function's own binding, at most 64 plain positional
+parameters, matching arity, no splices and no capture of the current
+frame at that site. Other tail calls can use `JOP_TAILCALL`. Both paths
+poll for preemption.
+
+For Clojure compatibility, `(recur (- n 1) b (+ a b))` also works here.
+The [compiler checks](../src/core/specials_recur.c) require a tail call to
+the current fixed-arity function or clause with exactly the right number
+of arguments. Use ordinary calls to change clauses or call a peer. See
+[tail calls and `recur`](clojure-style.md#tail-calls-and-recur) for
+`clj/loop`, splicing and shadowing.
 
 ## How a native build fits together
 
 <!-- AI-authored overview of the WPO pipeline and native translation units. -->
 
 With `--aot --native`, Bender analyzes calls across the program before it
-decides which functions and loops to compile to C. The compiler records
-lexical information during source compilation. It can then reconstruct
-static single assignment (SSA) form from bytecode to track where values
-come from. The bytecode remains executable: if a native guard fails, the
-VM can resume at the corresponding instruction.
+decides which functions and loops to compile to C. The executable image
+keeps register bytecode. Each instruction refers to slots in a VM frame.
+For instance, the accumulator `a` can occupy the same slot across many
+iterations of `fib-step`.
+
+Whole-program optimization uses [two views of the program](architecture.md#two-views-of-the-program).
+Static single assignment (SSA) constructed from final bytecode distinguishes
+successive writes to a slot. At a loop header a phi value represents the
+initial argument on entry or the updated value on a backedge. Selected
+passes also capture semantic SSA during compilation, before bytecode
+optimization. A planner using both views must match the operations and
+control flow to the final instructions. The VM resumes at a bytecode
+program counter (PC), never an SSA value number.
+
+A runtime guard checks assumptions that depend on the current invocation.
+For example, a fast call checks the actual closure. If it declines before
+doing any work, the original call can run. If earlier calls have already
+completed, the executor restores their results and resumes at the first
+unexecuted instruction. See [calls and recovery](architecture.md#calls-and-recovery).
 
 Profile-guided optimization (PGO) can help choose where to spend a limited
 specialization budget. For example, call counts can favor a frequently used
@@ -501,7 +553,7 @@ the compiler can still decline a site.
   backedge invalidates the exact count. Mutable arrays retain a live
   length read. A user-defined `length` can still run arbitrary code.
   The analysis preserves the call's effects. Skipping a local tuple
-  allocation requires a [separate guarded proof](benchmark-archive.md#length-of-a-local-pair).
+  allocation also requires proof that its identity cannot be observed.
 
 To inspect a trusted input from a checkout, run
 `build/bender tools/wpo/driver.ben app.ben`. The report counts typed
@@ -612,9 +664,9 @@ and replay, so its count includes speculative work. `helper_returns`
 counts successful helper returns after at least one such run, at the
 helper's return or tail-call PC. A caller can still decline later.
 Both raw paths use the host C compiler for register allocation. Check
-`dropped` and `truncated` before using the counts. See the
-[linked loop comparisons](benchmark-archive.md#stage-1-linked-aot-loops) and
-[application measurements](benchmark-archive.md#machine-strips-and-helpers-on-applications).
+`dropped` and `truncated` before using the counts. Machine C and direct
+ARM64 share the frame counters. Use the [linked symbols and a breakpoint](architecture.md#how-to-verify-which-backend-ran)
+to distinguish them.
 
 ### Compiling generated C in parallel
 
@@ -704,8 +756,7 @@ interrupt, a failed guard or an attempt to exceed 65,536 backedge polls
 restarts the original bytecode at PC zero with the original boxed
 arguments. A failed attempt leaves poll credit and floating-point
 state unchanged. This restart strategy requires a call-free loop with
-no externally visible effects before return. See the
-[loop measurements](benchmark-archive.md#stage-1-semantic-ssa-loops).
+no externally visible effects before return.
 
 To train the AI-authored machine C backend on the original VM function and
 inspect a fresh plan, run this in a dedicated process:
@@ -802,7 +853,6 @@ little-endian AArch64 or x86-64 NaN-boxed macOS or Linux runtime with native
 executors, matching headers and Clang. An emitted plan can still miss
 under profiling, at a breakpoint, with GC due, with insufficient VM or
 native stack space, or when a live numeric or floating-point check fails.
-See the [qualification commands](benchmark-archive.md#stage-1-physical-execution).
 
 The two branches can also have different representations. In
 `(fn [flag x y] (if flag (+ x y) (< x y)))` the arithmetic result is a
@@ -841,8 +891,7 @@ Stage 1. Neither `--wpo` nor `--production` switches compilers.
 Here **stage** describes how Bender itself is built. An application can
 use every production optimization with Stage 1. Stage 2 targets the time
 spent building an application. Its parity tests require the same generated
-artifacts and behavior. The [application performance work](benchmark-performance.md#where-application-time-goes)
-covers calls, arrays, strings, allocation and fiber scheduling.
+artifacts and behavior.
 
 The separate multi-language roadmap describes possible future frontends
 for Bender's VM. Neither compiler stage provides a JVM class-file loader,
