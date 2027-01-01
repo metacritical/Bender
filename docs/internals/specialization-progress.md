@@ -2,25 +2,32 @@
 
 User-directed priorities, AI-authored implementation log by OpenAI GPT-6.3 Astra.
 Base: `5b392edbd` on `perf/aot-backend`. Check items only after verification.
-This tracks compiler work alongside the frontend roadmap. It does not change defaults.
+This tracks compiler work alongside the [frontend roadmap](wpo-future-expansions.md).
+The WPO experiments below remain opt-in. The PEG and long-string hash
+changes also run in ordinary interpreter builds.
 
 ## Phase 1 — P0: shared inference and representation
 
 - [x] Locate the semantic SSA solver (`early-inter-flow.ben`, `early-inter-worklist.ben`)
   and separate it from the native ABI inference in `callgraph-inference.ben`.
 - [x] Propagate nonnegative bitmask bounds across calls with merged numeric inputs.
+- [x] Carry guarded signed bitwise operands and results through closed private calls in C.
 - [ ] Extend interprocedural facts further; test recursion, mixed callers, unknown edges and budgets.
 - [ ] Carry unboxed arguments, results and captures across proven calls; test invalidation.
 - [ ] Specialize by argument types with bounded variants and a generic fallback.
 
 ## Phase 2 — P0: arrays and loops
 
+- [x] Retain proven full integer writes when selecting shared storage.
+- [x] Check byte sources and recover from a partial append loop at the original PC.
 - [ ] Infer homogeneous element types, tracking mutation and aliases.
 - [ ] Hoist redundant guards using induction and range proofs; retain zero-trip behavior.
 - [ ] Compare Fannkuch, spectral norm and matrix loops against VM output and optimized assembly.
 
 ## Phase 3 — P1: allocation and calls
 
+- [x] Check fixed-width PEG scans and the long-string hash against independent results.
+- [x] Borrow slice bytes on plain-table hits and publish the last slice for frame inspection.
 - [ ] Extend escape and alias summaries through calls and mutable captures.
 - [ ] Scalar-replace eligible tuples, records and closures; preserve identity and GC roots.
 - [ ] Cost inlining using body size, loops and register pressure.
@@ -31,7 +38,8 @@ This tracks compiler work alongside the frontend roadmap. It does not change def
 
 - [ ] Expose safe vectorization opportunities; preserve rounding and alias constraints.
 - [ ] Use profile feedback to rank proven candidates. Measure misses, code size and compile time.
-- [ ] Compare generated C, direct AOT and JIT separately, confirming actual entry and fallback.
+- [x] Compare generated C, direct AOT and JIT separately, checking actual entry and fallback.
+- [ ] Extend direct admission to profitable hot paths and verify joint JIT and WPO execution.
 
 ## Verification and log
 
@@ -161,6 +169,59 @@ Clang targeting Windows rejected the earlier declarations with
 `-Werror` and accepted the corrected declarations for x86, x64 and
 ARM64. This was a declaration check; MSVC CI is still needed.
 
-Next: clean qualification and fresh matched timings, including a
-second run without the baseline executable. Check the backend, actual
-entry, separate library variants and remaining performance gaps.
+2027-01-01: **`d07206b64`, macOS ARM64, Apple Clang 21.** Clean native
+build and `make NATIVE_EXECUTORS=1 test` passed. The first isolated
+call-ABI run lacked a parent cache directory. Creating it and rerunning
+all 12 focused suites passed. The signed private-call checks passed 99/99
+both with native execution and with forced deoptimization. The invalid
+slice probe preserved the original FP status. The linked byte/table tests,
+state, strip calls, length writes, build profiles, benchmark runner,
+Make install and isolated Meson install all passed. Native Game checks
+covered FASTA, reverse complement, regex-redux, k-nucleotide and Fannkuch.
+
+The nine unchanged Game programs passed both timing panels and a second
+set of input sizes without retraining. Six builds accepted shared feedback;
+three stdin programs used static ranking. The two-switch experiment in
+[build profiles](wpo-build-profiles.md#testing-byte-and-string-specialization)
+reproduced the main improvements in reverse complement and k-nucleotide.
+The full preset also improved regex-redux and Fannkuch over `bf45af2d5`.
+FASTA, binary trees, Mandelbrot and N-body had slightly higher medians
+in the baseline comparison. Keep the three separate source variants
+out of the original-source result.
+
+In the four-way Clang, optimized SBCL, generated C and direct-mode
+comparison, all 144 timed checks and nine full-size VM checks passed.
+Separate debugger runs reached 28 of 30 listed C executors per mode.
+Only Mandelbrot emitted an ARM64 body. It received zero breakpoint hits;
+the generated C outer loop at PC 31 ran in both modes. There is no evidence
+of a direct-code speedup here. In FASTA both calls inside the random loop
+still have 5,600,000 observations at input 700000. The generated executor
+checks a captured divisor; the optimized SBCL loop has a constant
+divisor. Investigate guarded capture propagation and call costs together.
+
+The [instrumented replay](../../bench/bytecode-coverage/README.md)
+observed 90/90 mnemonics in 50 workloads with zero dropped events.
+Five matched SBCL pairs provided named witnesses for all 90. The nine
+Game listings alone contained 56. Numeric frontend v1 still supports
+five encodings; its suite passed 298/298 with and without `--no-jit`.
+These are separate coverage measures.
+
+The separate clean loop-JIT build passed the Stage 1 JIT checks and
+`test-direct-jit-loop`. The six-mode experiment verified 360 launches
+across ten workload/layout combinations. Of these, 144 lacked the
+requested execution evidence and remain diagnostic, including every
+joint WPO/PGO/JIT row. Reproduce on macOS ARM64 with Clang and Rosetta
+from a clean checkout, using a fresh external directory:
+
+```sh
+out=$(mktemp -d "${TMPDIR:-/tmp}/bender-specialization.XXXXXXXX")
+python3 -B test/wpo-stage1-clean.py --jit --out "$out/check"
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 test-direct-jit-loop
+make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 bench-wpo-jit-modes ARGS="--out $out/modes"
+python3 -B bench/wpo_jit_report.py "$out/modes/results.json" "$out/jit.csv"
+```
+
+Next: qualify the integrated tree. Keep the previous release configuration
+while investigating FASTA call overhead, Fannkuch storage, direct helper
+entry, and the unscored JIT combinations. Continue the remaining inference
+and frontend work independently of these measurements.

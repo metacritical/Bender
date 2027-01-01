@@ -811,3 +811,35 @@ peak RSS and compiler binary size. See the [runner guide](../../bench/README.md)
 and [early SSA contract](wpo-early-capture.md). The [original proposal](wpo-plan.md),
 [progressive SSA recommendation](wpo-progressive-typed-ssa.md) and
 [deferred expansions](wpo-future-expansions.md) remain separate archives.
+
+## Testing byte and string specialization
+
+To try two experiments without enabling the entire benchmark preset,
+set `BENDER_WPO_GLOBAL_ARRAYS=1` and `BENDER_WPO_SLICE_HIT=1` **when
+building**. Both default off. The production profile supplies `CALL_ABI`
+and `TABLE_HIT`. The first experiment can use guarded byte loads and
+recover at a branch outside the native loop. The second can batch
+[existing string-key updates](slice-hit.md). Both retain VM fallback.
+
+From the checkout root after a clean `NATIVE_EXECUTORS=1` build on
+macOS ARM64, check the two stdin workloads against their saved outputs.
+Use static ranking here because stdin cannot be replayed for shared PGO.
+
+```sh
+set -e
+out=$(mktemp -d "${TMPDIR:-/tmp}/bender-bytes.XXXXXXXX")
+game=bench/benchmarksgame
+for name in revcomp k-nucleotide; do
+  BENDER_WPO_GLOBAL_ARRAYS=1 BENDER_WPO_SLICE_HIT=1 \
+    build/bender build "$game/$name.ben" --production --backend c \
+    --no-pgo --no-jit --no-incremental -o "$out/$name"
+  "$out/$name" < "$game/expected/input.1000.fa" > "$out/$name.out"
+  oracle=$(printf '%s' "$name" | tr -d '-')
+  cmp "$game/expected/$oracle.1000.out" "$out/$name.out"
+done
+```
+
+For entry counters, invalid inputs, forced fallback and GC checks, run
+`make NATIVE_EXECUTORS=1 test-wpo-byte-path test-wpo-table-direct`.
+The [specialization tracker](specialization-progress.md) records the
+tested configurations and remaining limits.
