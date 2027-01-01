@@ -37,7 +37,11 @@ BENDER_API BenderKV *bender_native_slice_hit(BenderFiber *f, Bender slice, Bende
     /* The CALL, PUSH2, CALL and frame transitions are unobservable only
      * with room for both frames and all intervening GC gates. The branch
      * reservation covers more than one charged birth of this size. */
-    if (!bender_vm.native_calls_ok || bender_native_work_counting ||
+    /* An ordinary boxed executor can run before the first light-frame
+     * entry refreshes native_calls_ok. Check its live inputs here; the
+     * array-write gate independently excludes activation-v2 observers. */
+    if (!bender_vm.native_gate || !bender_vm.native_continuation ||
+            bender_vm.native_traced || bender_vm.native_code_mutated || bender_native_work_counting ||
             (bender_vm.sandbox_flags & ~(uint32_t) BENDER_SANDBOX_FFI_JIT) ||
             (bender_fiber_frame(f)->func->gc.flags & BENDER_FUNCFLAG_TRACE) ||
             !bender_native_array_write_ok(f, update, code, 2, sp) ||

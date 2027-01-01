@@ -49,6 +49,15 @@
         (assert (= 44 (t (string/repeat "w" 257)))))
     "fraction"
     (do (put t "q" 0.25) (accumulate t "qqqq" 1) (assert (= 4.25 (t "q"))))
+    "weak"
+    (do (def weak (table/weak-values 4)) (put weak "q" 2)
+        (accumulate weak "qqqq" 1) (assert (= 6 (weak "q"))))
+    "range"
+    (do (put t "q" 2147483648)
+        (accumulate t "qqqq" 1) (assert (= 2147483652 (t "q"))))
+    "empty"
+    (do (put t "" 3)
+        (accumulate t "qqqq" 0) (assert (= 8 (t ""))))
     "prototype"
     (do (table/setproto t @{"z" 40}) (accumulate t "zz" 1) (assert (= 42 (t "z"))))
     "error"

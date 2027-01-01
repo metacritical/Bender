@@ -47,5 +47,5 @@ make NATIVE_EXECUTORS=1 test-wpo-table-direct
 
 The linked test checks generated sites with the switch off and on,
 counts actual commits separately from ordinary table hits, and compares
-program output with the interpreter under GC verification, short quanta
-and forced deoptimization.
+program output with the interpreter under GC verification, timeslicing
+without quantum refill, disabled continuations and forced deoptimization.
