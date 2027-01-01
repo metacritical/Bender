@@ -399,6 +399,16 @@ analysis and guarded byte paths. These paths check the live source,
 index, destination and available capacity and preserve the bytecode
 position for recovery. Set `BENDER_WPO_GLOBAL_ARRAYS=0` to opt out.
 
+Production also requests [guarded numeric capture and call passes](../bench/bytecode-coverage/README.md#captured-numeric-state).
+The lexical owner suggests constants. Each substitution requires a live
+bit comparison. A zero-argument numeric producer can inline into a
+read-only indexed consumer. If the caller immediately appends a byte,
+a bounded path can stage repeated calls together. All stores wait for
+the poll reservation; a refused batch restores floating-point status.
+These optimizations use generated C. Telemetry keeps the original calls.
+`BENDER_WPO_STATE_U32=0` disables the family. This implementation and
+description were AI-authored by OpenAI GPT-6.3 Astra.
+
 Production also requests `BENDER_WPO_I32_WRITERS`. This uses the
 [signed storage analysis](../tools/wpo/slot-storage-i32.ben) and
 [complete overwrite check](../tools/native-unboxed-full-write.ben)

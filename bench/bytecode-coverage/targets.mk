@@ -4,7 +4,10 @@
 bench-bytecode-layouts: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/bytecode-coverage/layouts.py $(ARGS)
 
-.PHONY: bench-bytecode-captured
+.PHONY: bench-bytecode-captured bench-bytecode-transactions
+bench-bytecode-transactions: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/bytecode-coverage/transactions.py $(ARGS)
+
 .PHONY: test-wpo-retain-i32
 test-wpo-retain-i32: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }

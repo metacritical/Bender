@@ -126,11 +126,13 @@ Run bender build --help for options and examples.`)
               "GUARDED_CALLS" "CALL_ABI"]
     (def key (string "BENDER_WPO_" pass))
     (os/setenv key (if wpo (os/getenv key "1") "0")))
-  # Production adds guarded array and table specializations. Respect a
-  # per-pass opt-out and keep standalone bucket reuse independent.
+  # Production adds guarded array, table and captured-state passes.
+  # Each pass respects its own opt-out. Keep integer array retention,
+  # forwarding and induction bounds independently selectable.
   # AI-authored by OpenAI GPT-6.3 Astra.
   (def production-default (if (= profile "--production") "1" "0"))
-  (each pass ["TABLE_HIT" "SLICE_HIT" "I32_WRITERS" "GLOBAL_ARRAYS"]
+  (each pass ["TABLE_HIT" "SLICE_HIT" "I32_WRITERS" "GLOBAL_ARRAYS"
+              "STATE_U32" "STATE_LITERALS" "STATE_CALL" "STATE_CHAIN" "STATE_REPEAT"]
     (def key (string "BENDER_WPO_" pass))
     (os/setenv key (if wpo (os/getenv key production-default) "0")))
   # Source and vector flow experiments remain opt-in, including in production.
@@ -176,11 +178,6 @@ Run bender build --help for options and examples.`)
   (unless wpo (os/setenv "BENDER_WPO_RANGE_DECODE" "0"))
   (unless wpo (os/setenv "BENDER_WPO_NONNEGATIVE_RANGES" "0"))
   (unless wpo (os/setenv "BENDER_WPO_UNSIGNED_REM" "0"))
-  (unless wpo (os/setenv "BENDER_WPO_STATE_U32" "0"))
-  (unless wpo (os/setenv "BENDER_WPO_STATE_LITERALS" "0"))
-  (unless wpo (os/setenv "BENDER_WPO_STATE_CALL" "0"))
-  (unless wpo (os/setenv "BENDER_WPO_STATE_CHAIN" "0"))
-  (unless wpo (os/setenv "BENDER_WPO_STATE_REPEAT" "0"))
   (unless wpo (os/setenv "BENDER_WPO_NESTED_INDUCTION" "0"))
   (unless wpo (os/setenv "BENDER_WPO_NESTED_SHADOW" "0"))
   (unless wpo (os/setenv "BENDER_WPO_LOOP_ARRAY" "0"))

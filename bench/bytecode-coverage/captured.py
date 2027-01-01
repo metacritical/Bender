@@ -92,7 +92,9 @@ def main():
             label = mode + ("-literal" if literals else "-u32" if integer else "")
             folder = out / label
             folder.mkdir()
-            options = {SWITCH: str(int(integer)), LITERALS: str(int(literals))}
+            # Keep the measured arithmetic in the generator even after
+            # production enables inlining. AI-authored by OpenAI GPT-6.3 Astra.
+            options = {SWITCH: str(int(integer)), LITERALS: str(int(literals)), "BENDER_WPO_STATE_CALL": "0"}
             with patch.dict(app.ENV, options):
                 build = app.aot(folder, SOURCE, mode)
             build.update(options=options, generator=inspect(folder, mode, integer, literals))

@@ -488,11 +488,15 @@ facts across backends and measure each change independently.
 Existing [machine experiments](../bench/aot-loops/README.md#experimental-direct-arm64-optimizations)
 cover selected ranges, comparison results and register copies. The
 generated-C switches `BENDER_WPO_NONNEGATIVE_RANGES` and
-`BENDER_WPO_UNSIGNED_REM` target eligible loops. `BENDER_WPO_STATE_U32`
-keeps guarded unsigned values within a captured arithmetic sequence,
-rechecks the environment on entry and publishes completed stores. It
-cannot assume a live divisor stays constant across calls. These switches
-remain opt-in. Use `bender build --help flags ranges` to find examples.
+`BENDER_WPO_UNSIGNED_REM` target eligible loops and remain opt-in.
+Production now requests `BENDER_WPO_STATE_U32` and the guarded capture
+and call passes. Lexical initializers supply candidates for constant
+remainder divisors. The live bits must match. Eligible callers can stage
+indexed reads and byte appends with the captured store. The historical
+FASTA source comparison above keeps `STATE_U32` off. For a new comparison
+of the production profile and its controls, see the
+[call and array measurements](../bench/bytecode-coverage/README.md#measuring-call-and-array-transactions).
+Retained integer arrays remain opt-in. AI-authored by OpenAI GPT-6.3 Astra.
 
 ### Costs by workload
 

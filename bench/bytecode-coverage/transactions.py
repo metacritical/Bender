@@ -1,0 +1,141 @@
+"""Measure captured calls and retained arrays with separate linked-code witnesses.
+
+Apple Silicon, Clang, LLDB and SBCL. Run bench-bytecode-transactions with
+a fresh external --out directory. AI-authored by OpenAI GPT-6.3 Astra.
+"""
+import argparse
+from hashlib import sha256
+from itertools import permutations
+from pathlib import Path
+import re
+from statistics import median
+import subprocess
+from time import perf_counter_ns
+from unittest.mock import patch
+
+import applications as app
+
+
+def options(names, value="1"):
+    return {"BENDER_WPO_" + key: value for key in names.split()}
+
+
+ARRAYS = options("I32_EXACT I32_ENTRY I32_FORWARD I32_RETAIN")
+CASES = {
+    "fasta": ((700000, 360001), {"prefix": options("STATE_U32", "0"),
+                                  "pair": options("STATE_REPEAT", "0"), "production": {}}),
+    "fannkuch": ((10, 9), {"production": {}, "retained": ARRAYS,
+                            "bounds": {**ARRAYS, **options("I32_BOUNDS")}}),
+}
+
+
+def check_body(folder, name, mode):
+    """Stop in the timed binary at the actual operation, before measuring."""
+    code = (folder / "c-native/native.c").read_text()
+    label = None
+    if name == "fasta":
+        for marker, enabled in (("nx_state_chain_", mode != "prefix"),
+                                ("next = nx_state_repeat_", mode == "production")):
+            if (marker in code) != enabled:
+                raise ValueError((mode, marker))
+        if mode == "production":
+            label, = re.findall(r"next = (nx_state_repeat_\d+_\d+)\(", code)
+    else:
+        if ("next = nx_retain_" in code) != (mode != "production"):
+            raise ValueError((mode, "retained writer"))
+        if ("int32_t idx_" in code) != (mode == "bounds"):
+            raise ValueError((mode, "index propagation"))
+        if mode != "production":
+            label, = re.findall(r"next = (nx_retain_\d+_\d+)\(", code)
+    if not label:
+        return None
+    asm = (folder / "c-linked.log").read_text()
+    base, body = re.findall(rf"^([a-f0-9]+) <_{label}>:\n(.*?)(?:\n\n|\Z)", asm, re.M | re.S)[0]
+    offsets = {"entry": 0}
+    if name == "fasta":
+        if re.search(r"\b[su]div\b", body):
+            raise ValueError("unexpected variable integer division")
+        offsets = {op: int(re.search(rf"^([a-f0-9]+):\s+{op}\s", body, re.M)[1], 16) - int(base, 16)
+                   for op in ("msub", "fdiv")}
+    size = "1000" if name == "fasta" else "7"
+    for op, offset in offsets.items():
+        text = app.capture(folder, "hit-" + op, ["lldb", "--batch", "--no-lldbinit",
+            "-o", "settings set platform.plugin.darwin.ignored-exceptions EXC_BAD_ACCESS",
+            "-o", "process handle SIGBUS SIGSEGV -p true -s false -n false",
+            "-o", f"breakpoint set -n {label} -K false -R {offset:#x}",
+            "-o", f"process launch -i /dev/null -o /dev/null -- {size}",
+            "-o", "breakpoint list 1", folder / "c"])
+        if ("stop reason = breakpoint 1.1" not in text or "resolved = 1, hit count = 1" not in text
+                or (offset and not re.search(rf"^->.*<\+{offset}>:\s+{op}\s", text, re.M))):
+            raise ValueError((label, op, "unconfirmed execution"))
+    return dict(symbol=label, offsets=offsets)
+
+
+def launch(exe, size, expected, force=False):
+    env = dict(app.ENV)
+    if force:
+        env["BENDER_NATIVE_FORCE_DEOPT"] = "1"
+    start = perf_counter_ns()
+    p = subprocess.run([exe, str(size)], cwd=exe.parent, env=env,
+                       stdin=subprocess.DEVNULL, capture_output=True, timeout=90, check=True)
+    elapsed = perf_counter_ns() - start
+    digest = sha256(p.stdout).hexdigest()
+    if p.stderr or digest != expected:
+        raise ValueError((exe, size, digest, p.stderr[:200]))
+    return dict(ns=elapsed, sha256=digest)
+
+
+def run(folder, name, sizes, variants):
+    folder.mkdir()
+    src = app.GAME / (name + ".ben")
+    peer = app.GAME / "sbcl-best" / (name + ".lisp")
+    evidence = dict(source=app.sha(src), definitions=app.bytecode(folder, src),
+                    sbcl=app.lisp(folder, "sbcl", peer, []), builds={}, timings={})
+    if name == "fasta":
+        ref = app.module("fasta_oracle", app.GAME / "game_fasta_reference.py")
+        expected = {n: sha256(ref.render(n)).hexdigest() for n in sizes}
+        small = 1000
+    else:
+        ref = app.module("flip_oracle", app.GAME / "game_fannkuch_reference.py")
+        expected = {10: app.sha(app.GAME / "expected/perf/fannkuch.10.out"),
+                    9: sha256(ref.witness(9)[0]).hexdigest()}
+        small = 7
+    for mode, settings in variants.items():
+        dst = folder / mode
+        dst.mkdir()
+        with patch.dict(app.ENV, settings):
+            build = app.aot(dst, src, "c")
+        build.update(options=settings, linked=check_body(dst, name, mode))
+        build["forced"] = launch(dst / "c", small, app.sha(app.GAME / f"expected/{name}.{small}.out"), True)
+        evidence["builds"][mode] = build
+    for n in sizes:
+        def block(order):
+            return {mode: launch(folder / mode / "c", n, expected[n]) for mode in order}
+        warm = block(variants)
+        rows = [block(order) for order in permutations(variants)]
+        ms = {mode: median(row[mode]["ns"] for row in rows) / 1e6 for mode in variants}
+        evidence["timings"][n] = dict(warmup=warm, rounds=rows, median_ms=ms)
+        print(name, n, ms, flush=True)
+    return evidence
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, required=True)
+    out = parser.parse_args().out.resolve()
+    if out == app.ROOT or app.ROOT in out.parents:
+        parser.error("choose a new directory outside the checkout")
+    out.mkdir(parents=True)
+    app.ENV.update(BENDER_NUM_THREADS="1", BENDER_JIT="off", XDG_CACHE_HOME=str(out / "cache"))
+    rev = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=app.ROOT, text=True).strip()
+    if rev[:9] not in app.capture(out, "version", [app.BENDER, "-v"]):
+        raise ValueError("clean and rebuild the current revision")
+    report = dict(revision=rev, compiler=app.sha(app.BENDER), runner=app.sha(Path(__file__)),
+                  scope="whole processes, generated C, production WPO, no JIT or PGO")
+    for name, (sizes, variants) in CASES.items():
+        report[name] = run(out / name, name, sizes, variants)
+        app.write_json(out / "results.json", report)
+
+
+if __name__ == "__main__":
+    main()

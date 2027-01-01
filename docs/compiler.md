@@ -66,6 +66,8 @@ them individually at build time, use `BENDER_WPO_TABLE_HIT=0` or
 [shared array analysis and temporary string keys](architecture.md#what-each-wpo-pass-needs).
 Set `BENDER_WPO_GLOBAL_ARRAYS=0` to disable the shared planner and guarded
 byte paths or `BENDER_WPO_SLICE_HIT=0` to disable borrowing on table hits.
+Production also specializes eligible numeric closures. To disable the
+additional unsigned arithmetic and call passes, set `BENDER_WPO_STATE_U32=0`.
 Compatible cached observations can rank candidates; `--no-pgo` skips them. These
 profiles never launch the application to collect or replay a workload.
 Compilation still runs macros. Incremental caching remains opt-in via
@@ -137,17 +139,23 @@ compiler paths. For example, use `BENDER_WPO_NOTES=1 bender build app.ben
 `BENDER_WPO_DIRECT` controls guarded closure calls. Use `--backend direct`
 to request ARM64 object emission.
 
-For example, `BENDER_WPO_STATE_U32=1 bender build app.ben --production`
-requests an experimental generated-C optimization for closures that update
-numeric state. It requires `BENDER_WPO_STATE=1` (enabled by WPO) and is
-disabled by `--no-wpo`. It applies to additions and multiplications feeding
-a remainder in a straight-line prefix. Inputs must be exact unsigned
-32-bit integers, including positive zero. The divisor must be positive.
-An overflow, fraction, negative zero or failed guard resumes the VM at the
-original instruction. Stores update the closure immediately. Each call
-reads the live captures again. Subsequent floating-point division retains
-its original rounding. Run `make test-wpo-state` on a native-executor
-build with Clang or GCC and Python 3 to check the AI-authored pass.
+For closures that update numeric state, production can use checked
+unsigned addition and multiplication feeding a remainder. Inputs must
+be exact unsigned 32-bit integers, including positive zero. The divisor
+must be positive. `BENDER_WPO_STATE_LITERALS=0` disables substitution of
+lexical constants. When enabled, the compiler checks the live bits before
+using each constant. Subsequent division keeps binary64 rounding.
+
+The standalone prefix publishes completed stores before the VM resumes
+at a failed guard. Inlined calls stage their effects until all guards
+and polls pass. A miss runs the original call. To keep the prefix alone,
+use `BENDER_WPO_STATE_CALL=0 bender build app.ben --production`.
+`BENDER_WPO_STATE_CHAIN=0` disables fusion with an indexed consumer.
+`BENDER_WPO_STATE_REPEAT=0` disables batching while keeping single pairs.
+Both backend selectors can use these generated C paths. Ordinary release
+builds leave the five passes off. See the [limits and linked checks](../bench/bytecode-coverage/README.md#captured-numeric-state).
+Run `make NATIVE_EXECUTORS=1 test-wpo-state` with Clang or GCC and
+Python 3 to check these AI-authored passes (OpenAI GPT-6.3 Astra).
 
 Low-level `--aot --native` can execute the application during a build by
 replaying cached training inputs. To skip automatic training and collection,

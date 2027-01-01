@@ -103,20 +103,55 @@ and final positions at the Bender program's 12 significant digits.
 These checks do not establish intermediate bit equality, native entry
 or timing. SBCL uses structures, generic vectors and EQ hash tables.
 
+### Measuring call and array transactions
+
+On Apple Silicon with Apple Clang, LLDB, Python 3 and native SBCL, run
+these steps from a clean checkout. Choose a fresh external directory.
+
+```sh
+export BENDER_NO_PROFILE=1
+make clean
+make CC=clang NATIVE_EXECUTORS=1 build/bender build/libbender.a build/libbender-vm.a build/bender.h
+build/bender -v
+make CC=clang NATIVE_EXECUTORS=1 test-wpo-state test-wpo-retain-i32
+make CC=clang NATIVE_EXECUTORS=1 bench-bytecode-transactions ARGS="--out $HOME/bender-transactions"
+```
+
+The AI-authored runner (OpenAI GPT-6.3 Astra) records the original
+bytecode and optimized SBCL assembly before building each set. It checks
+the actual linked arithmetic or retained helper in LLDB, outside the
+timing runs. The generated C builds use production WPO with PGO, JIT and
+incremental reuse off. It verifies forced recovery at small sizes and
+checks every full process against reference output, including warmups.
+Each of the six orders runs once per input; compare `median_ms` within
+one input and session in `results.json`.
+
+For FASTA (700000 and 360001), `prefix` disables `STATE_U32` and its
+dependent passes; `pair` disables only `STATE_REPEAT`. For Fannkuch (10
+and 9), `retained` enables `I32_EXACT`, `I32_ENTRY`, `I32_FORWARD` and
+`I32_RETAIN`; `bounds` also enables `I32_BOUNDS`. All names take the
+`BENDER_WPO_` prefix. `production` uses the unmodified profile.
+
 ### Captured numeric state
 
 On Apple Silicon with Apple Clang, LLDB, SBCL and a native-executor build, run
 `make bench-bytecode-captured ARGS="--out $HOME/bender-captured"` with a new
 external directory. This AI-authored experiment (OpenAI GPT-6.3 Astra) compares
 FASTA at N=700,000 under Clang C, optimized SBCL, VM and both production
-backends with `BENDER_WPO_STATE_U32` off and on. It checks the exact output
+backends with `BENDER_WPO_STATE_U32` off and on. This comparison sets
+`BENDER_WPO_STATE_CALL=0` so that the generator remains separately
+observable. It checks the exact output
 digest after each process, including warmups. The 14 balanced blocks include
 startup and file output. PGO and JIT are off. Inspect `results.json` alongside
 `bytecode.tsv`, `sbcl.log` and each `hot.log`: the breakpoint at N=1,000 checks
 which instruction ran in the C executor outside the timing runs. Selection
 of `--backend direct` alone cannot demonstrate direct object execution.
 
-`BENDER_WPO_STATE_LITERALS=1` adds a generated-C experiment to
+Production requests the five generated-C passes below on both backend
+selectors. Set a switch to `0` to disable it and its dependents. With
+`--release --wpo`, enable them explicitly. `--no-wpo` disables all five.
+
+`BENDER_WPO_STATE_LITERALS=1` adds guarded constants to
 `BENDER_WPO_STATE_U32=1` with `BENDER_WPO_STATE=1`. For a numeric prefix
 feeding remainder, read at most 256 instructions of its lexical parent
 up to the closure constructor. Literal loads and copies can suggest
@@ -124,8 +159,8 @@ positive signed 32-bit constants. Exclude cells written in the prefix.
 Only an exact match of the live binary64 bits at the first load permits
 substitution. On a miss the VM resumes at that load with earlier effects
 published. This exposes integer constant divisors to the C compiler;
-floating-point division retains a live divisor. The switches are opt-in
-and `--no-wpo` disables them. AI-authored by OpenAI GPT-6.3 Astra.
+floating-point division retains its original rounding. AI-authored by
+OpenAI GPT-6.3 Astra.
 
 From a clean native-executor build with Clang or GCC and Python 3,
 `make NATIVE_EXECUTORS=1 test-wpo-state` checks the linked paths,
@@ -156,7 +191,8 @@ similarly disables the nested and repeated forms below.
 binary64 ARM64 and x86-64 macOS/Linux hosts with a default native
 runtime. The test counts real commits separately from output checks,
 tests observer and interrupt refusal, and checks a post-store failure
-against the interpreter. `--no-wpo` disables the experiment.
+against the interpreter. `STATE_LITERALS=0` keeps dynamic operands while
+allowing the remaining optimizations.
 AI-authored by OpenAI GPT-6.3 Astra.
 
 `BENDER_WPO_STATE_CHAIN=1` additionally attempts a two-argument
@@ -168,7 +204,7 @@ frames must fit. The limit is 64 instructions, 32 slots, 4,096 elements
 and 128 backedges. Both calls, all taken backedges, primitive calls and
 the indexed tail consume polls. Failure restores FP status and leaves
 the argument stack and producer cell untouched for normal execution.
-`test-wpo-state` also exercises this opt-in path. AI-authored by OpenAI
+`test-wpo-state` also exercises this path. AI-authored by OpenAI
 GPT-6.3 Astra.
 
 `BENDER_WPO_STATE_REPEAT=1` with `STATE_CHAIN` and native telemetry off
@@ -235,6 +271,9 @@ make CC=clang NATIVE_EXECUTORS=1 bench-bytecode-fasta ARGS="--out $HOME/bender-f
 
 The AI-authored runner (OpenAI GPT-6.3 Astra) compares Clang, both SBCL
 ports and both Bender sources on VM, production C and direct mode.
+It sets `BENDER_WPO_STATE_U32=0` to preserve the historical floating-point
+generator and its instruction probes. Use `bench-bytecode-transactions`
+above for the current defaults.
 It also replays the C compiler command on a private copy of the buffered
 variant's generated C with the search loop's speculation flag initially
 off. This diagnostic control isolates choosing the generic loop up front.

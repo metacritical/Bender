@@ -198,7 +198,10 @@ def main():
     if app.ROOT == out or app.ROOT in out.parents:
         parser.error('use a fresh directory outside the checkout')
     out.mkdir(parents=True)
-    app.ENV.update(BENDER_JIT='off', BENDER_NUM_THREADS='1', XDG_CACHE_HOME=str(out / 'cache'))
+    # This historical source comparison requires the separate floating
+    # generator for its eight-hit witness. AI-authored by OpenAI GPT-6.3 Astra.
+    app.ENV.update(BENDER_JIT='off', BENDER_NUM_THREADS='1', XDG_CACHE_HOME=str(out / 'cache'),
+                   BENDER_WPO_STATE_U32='0')
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=app.ROOT, text=True).strip()
     version = app.capture(out, 'version', [app.BENDER, '-v']).strip()
     if head[:9] not in version:
@@ -206,7 +209,7 @@ def main():
     report = dict(revision=head, version=version, size=SIZE, runner_sha256=app.sha(Path(__file__)),
                   clang_version=app.capture(out, 'clang-version', ['/usr/bin/clang', '--version']).strip(),
                   sbcl_version=app.capture(out, 'sbcl-version', ['sbcl', '--version']).strip(),
-                  scope='whole-process ms; production WPO; no JIT or PGO; generic control edits generated C')
+                  scope='whole-process ms; production WPO with STATE_U32=0; no JIT or PGO; generic control edits generated C')
     commands = build(out, report)
     check_outputs(out, commands, report)
     measure(out, commands, report)

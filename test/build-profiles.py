@@ -26,15 +26,14 @@ def check_settings(source):
                                        env={**env, **(overrides or {})})
         return dict(line.split('=', 1) for line in data.splitlines())
 
+    captured = 'STATE_U32 STATE_LITERALS STATE_CALL STATE_CHAIN STATE_REPEAT'.split()
     passes = ('TVEC_BOUNDS NEST DIRECT STATE UNBOXED RECURSIVE SCALAR SPEC '
-              'GUARDED_CALLS CALL_ABI TABLE_HIT I32_WRITERS GLOBAL_ARRAYS SLICE_HIT').split()
+              'GUARDED_CALLS CALL_ABI TABLE_HIT I32_WRITERS GLOBAL_ARRAYS SLICE_HIT').split() + captured
     defaults = {'BENDER_WPO_' + name: '1' for name in passes}
     defaults.update(BENDER_WPO_BUDGET='256', BENDER_WPO_PGO='1')
     changes = {key: '0' for key in defaults if key not in ('BENDER_WPO_BUDGET', 'BENDER_WPO_PGO')}
     changes.update(BENDER_WPO_BUDGET='31', BENDER_WPO_NONNEGATIVE_RANGES='1',
-                   BENDER_WPO_UNSIGNED_REM='1', BENDER_WPO_STATE_U32='1',
-                   BENDER_WPO_STATE_LITERALS='1', BENDER_WPO_STATE_CALL='1', BENDER_WPO_I32_RETAIN='1',
-                   BENDER_WPO_STATE_CHAIN='1', BENDER_WPO_STATE_REPEAT='1',
+                   BENDER_WPO_UNSIGNED_REM='1', BENDER_WPO_I32_RETAIN='1',
                    BENDER_NATIVE_SYMBOL_IDENTITY='1')
     for name, flags in production_variants('settings'):
         expected = dict(defaults, BENDER_WPO_AOT_MACHINE_ARM64='0')
@@ -52,7 +51,7 @@ def check_settings(source):
     assert disabled['BENDER_WPO_STATE_U32'] == disabled['BENDER_WPO_STATE_LITERALS'] == '0'
     assert disabled['BENDER_WPO_STATE_CALL'] == disabled['BENDER_WPO_I32_RETAIN'] == '0'
     assert disabled['BENDER_WPO_STATE_CHAIN'] == disabled['BENDER_WPO_STATE_REPEAT'] == '0'
-    promoted = dict(BENDER_WPO_GLOBAL_ARRAYS='1', BENDER_WPO_SLICE_HIT='1')
+    promoted = {'BENDER_WPO_' + k: '1' for k in ['GLOBAL_ARRAYS', 'SLICE_HIT', *captured]}
     for args in [('--dev',), ('--release',), ('--production', '--no-native'),
                  ('--production', '--no-wpo')]:
         actual = settings(*args, overrides=promoted)
@@ -91,6 +90,32 @@ def check_specializations():
                                                env={**env, **extra}) == expected, (name, extra)
 
 
+def check_captured_calls():
+    """Inspect each tier and replay its misses. AI-authored by OpenAI GPT-6.3 Astra."""
+    game = ROOT / 'bench/benchmarksgame'
+    source = game / 'fasta.ben'
+    expected = (game / 'expected/fasta.1000.out').read_bytes()
+    markers = ('wpos_positive_u32', 'wpos_u32_4 % 139968u', 'nx_state_call_',
+               'nx_state_chain_', 'next = nx_state_repeat_')
+    cases = [(name, flags, {}, '11111') for name, flags in production_variants('captured')]
+    for name, bits in [('STATE', '00000'), ('STATE_U32', '00000'), ('STATE_LITERALS', '10111'),
+                       ('UNBOXED', '11000'), ('STATE_CALL', '11000'), ('STATE_CHAIN', '11100'),
+                       ('STATE_REPEAT', '11110')]:
+        cases.append((name, ['--production'], {'BENDER_WPO_' + name: '0'}, bits))
+    cases.append(('captured-release', ['--release', '--wpo'], {}, '00000'))
+    for name, flags, switches, bits in cases:
+        exe = work / name
+        subprocess.run([CLI, 'build', source, *flags, '--no-pgo', '--no-jit',
+                        '--no-incremental', '-o', exe], env={**env, **switches}, cwd=work,
+                       check=True, timeout=120, stdout=subprocess.DEVNULL)
+        code = (work / (name + '-native/native.c')).read_text()
+        actual = ''.join('1' if marker in code else '0' for marker in markers)
+        assert actual == bits, (name, actual, bits)
+        for extra in ({}, {'BENDER_NATIVE_FORCE_DEOPT': '1'}):
+            assert subprocess.check_output([exe, '1000'], cwd=work, timeout=30,
+                                           env={**env, **extra}) == expected, (name, extra)
+
+
 def run(*args, reject=False):
     result = subprocess.run(args, cwd=work, env=env, capture_output=True, text=True,
                             stdin=subprocess.DEVNULL, timeout=120)
@@ -111,6 +136,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
     assert '--backend c|direct' in run(CLI, 'build', '--help')
     check_settings(source)
     check_specializations()
+    check_captured_calls()
     for flags in [[], ['--dev', '--production'], ['--release', '--dev'], ['--unknown'],
                   ['--no-native', '--wpo'], ['--wpo', '--no-wpo'], ['-o'], ['-o', source],
                   ['--backend'], ['--backend', 'unavailable'], ['--backend', 'c', '--backend', 'direct'],
