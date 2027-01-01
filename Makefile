@@ -1107,9 +1107,10 @@ test-gc-reentrant: $(BENDER_TARGET) build/bender.h $(BENDER_STATIC_LIBRARY)
 	@for arena in 0 1; do for kind in ordinary registry mark fiber process ev resume caught; do \
 		BENDER_LANES=0 BENDER_GC_ARENA=$$arena BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 \
 		$(RUN) ./build/test-gc-reentrant $$kind || exit 1; done; done
+	@# The Windows CRT exits with 3 on abort; POSIX shells report 128 + SIGABRT.
 	@for kind in panic-finalizer panic-mark; do \
 		BENDER_LANES=0 $(RUN) ./build/test-gc-reentrant $$kind > build/test-gc-reentrant-$$kind.log 2>&1; status=$$?; \
-		test $$status -eq 134 || exit 1; \
+		test $$status -eq $(if $(MINGW_COMPILER),3,134) || { echo "unexpected $$kind abort status: $$status" >&2; exit 1; }; \
 		grep -q 'fatal: collection callback must not raise or signal' build/test-gc-reentrant-$$kind.log || exit 1; done
 
 # AI-authored regression: construction storage stays reachable while abstract
@@ -3239,13 +3240,13 @@ test-record-fast:
 	@echo "SKIP $@: needs the full amalgamation (not a modular pass)"
 else
 test-record-fast: $(BENDER_TARGET) build/c/bender.c build/shell.o $(RECORD_SLOW_OBJS)
-	@test -z '$(RUN)' || { echo 'test-record-fast does not support cross-RUN' >&2; exit 1; }
+	sh test/record-fast-runner.sh
 	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) $(BENDER_ANE_CFLAGS) -DBENDER_TEST_RECORD_SLOW \
 		$(if $(filter build/bender-vm.o,$(BENDER_VM_CORE_OBJECT)),-DBENDER_NO_NATIVE_EXECUTORS) \
 		-c build/c/bender.c -o build/test-record-slow.o
 	$(HOSTCC) $(LDFLAGS) $(BUILD_CFLAGS) -o build/bender-record-slow build/test-record-slow.o \
 		$(RECORD_SLOW_OBJS) build/shell.o $(CLIBS)
-	sh test/record-fast-differential.sh ./$(BENDER_TARGET) ./build/bender-record-slow
+	sh test/record-fast-differential.sh ./$(BENDER_TARGET) ./build/bender-record-slow$(if $(MINGW_COMPILER),.exe) $(RUN)
 endif
 
 .PHONY: test-native-tvec
