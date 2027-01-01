@@ -8,6 +8,7 @@
 (import ./slot-storage-i32 :as integer)
 (def- math-file (string (module/expand-path "array-math.ben" ":cur:/:all:")))
 (def- dense-file (string (module/expand-path "array-dense.ben" ":cur:/:all:")))
+(def- full-file (string (module/expand-path "../native-unboxed-full-write.ben" ":cur:/:all:")))
 
 (def- indexed-ops
   '{len :length in :in get :get put :put inim :in geti :get puti :put
@@ -138,19 +139,42 @@
             (try ((module/value (require dense-file) 'select) base) ([_] nil)))
           base))))
 
+# The optional shared ABI is tried before the ordinary full-writer ABI.
+# Keep the latter's storage win only after *both* semantic reconciliation
+# and the decoded fill proof succeed. Explicit width settings take priority.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn- choose [graph d signed]
+  (if (not= :policy signed)
+    (prove graph d signed)
+    (let [width (os/getenv "BENDER_WPO_UNBOXED_LENGTH_I32")]
+      (or (when (and (nil? width) (enabled "BENDER_WPO_I32_WRITERS")
+                     (not (enabled "BENDER_WPO_UNBOXED_LENGTH"))
+                     (= "1" (os/getenv "BENDER_WPO_I32_FULL_WRITE" "1"))
+                     (<= (length (d :bytecode)) 48)
+                     (some |(= 'put ($ 0)) (d :bytecode)))
+            (try
+              (let [p (prove graph d true)]
+                (when (and (p :integer) (p :loop) (= :preserved (p :fp-status))
+                           (not (or (p :dense) (p :captures) (p :math) (p :pool)
+                                    (p :write-args) (p :result-arg)))
+                           ((module/value (require full-file) 'prove) p))
+                  (assoc p :overwrite true)))
+              ([_] nil)))
+          (prove graph d (= "1" width))))))
+
 (defn select
   `Check array entry widths and operation counts by receiver. This is an ABI
    cross-check, not an instruction pairing. The independently verified native
    helper retains live descriptor, kind, poll, bounds, FP and mutation guards.`
   [graph d signed]
-  (try (prove graph d signed) ([_] nil)))
+  (try (choose graph d signed) ([_] nil)))
 
 (defn explain
   `Summarize conditional storage or the first refusal. Only independently
    decoded slot operations have authoritative bytecode PCs.`
   [graph d signed]
   (try
-    (let [plan (prove graph d signed)]
+    (let [plan (choose graph d signed)]
       {:guards (plan :guards) :write-arg (plan :write-arg) :result-arg (plan :result-arg)
        :width (if (plan :integer) :i32 :binary64) :write-args (plan :write-args)
        :dense (plan :dense)

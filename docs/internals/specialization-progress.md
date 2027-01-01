@@ -54,7 +54,21 @@ Full `make test` passed with the same flags and `BENDER_NO_PROFILE=1`.
 The GC barrier test caught the deliberately broken `NO_OVERFLOW_MAJOR` mutant
 as expected. No timing or native entry claim.
 
-Next: `early-global-i32.ben` forwards private closed-call arguments to formal
-parameters and merges callee results into callers. Trace eligibility for
-bitwise operations before changing storage selection. A numeric range alone
-does not establish integrality, signed-zero behavior or safe recovery.
+2027-01-01: Recorded clean `bf45af2d5` bytecode and optimized SBCL ARM64
+listings for all nine Game sources and three vector variants. Six balanced
+baseline rounds checked every output. Six Bender builds accepted shared
+training; the three stdin programs used static ranking. An initial profile
+reuse experiment changed options and was rejected; retraining isolated
+the full-writer regression with `GLOBAL_ARRAYS`. Keep one compiler
+configuration across programs and separate source variants.
+
+2027-01-01: `83dce8025` adds [explicit byte operations](string-bulk.md)
+with separate workload variants. `93079528d` adds [PEG scanning](peg-scan.md)
+for existing calls. The shared array selection now retains the existing
+full-writer optimization only after checking both representations.
+Initial shared-array suite: 215/215 after correcting the fixture to return
+an ordinary array read instead of a tail call. Clean qualification pending.
+
+Next: verify the combined runtime and storage changes; exercise guarded
+bitwise results across private calls. A numeric range alone does not
+establish integrality, signed-zero behavior or safe recovery.

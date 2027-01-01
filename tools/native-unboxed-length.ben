@@ -272,7 +272,7 @@ static void __attribute__((destructor)) nx_wpo_length_report(void) {
 (defn shared-candidate [d graph]
   (when graph
     (def choose (module/value (require shared-file) 'select))
-    (def selected (choose graph d (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_I32"))))
+    (def selected (choose graph d :policy))
     (when selected
       (def lower (module/value (require cfg-file) 'emit))
       {:d d :length-plan selected :boxed boxed :prelude prelude

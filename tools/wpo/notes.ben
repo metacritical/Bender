@@ -176,7 +176,7 @@
 (defn- shared-text [id info]
   (def d (info :d))
   (def explain (module/value (require shared-file) 'explain))
-  (def verdict (explain (info :semantic-ssa) d (= "1" (os/getenv "BENDER_WPO_UNBOXED_LENGTH_I32"))))
+  (def verdict (explain (info :semantic-ssa) d :policy))
   (def pc (verdict :pc))
   (def why (verdict :reason))
   (string "wpo-note " (definition-text id info)

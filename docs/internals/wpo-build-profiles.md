@@ -253,8 +253,12 @@ Production requests two more by default:
   initial loop fills the entire destination. The complete fill,
   checked arithmetic, exact FP status and nonallocating entry checks
   come from the [existing signed array passes](../architecture.md#what-each-wpo-pass-needs).
-  Explicit mixed-length and shared-array experiments retain their own
-  selection rules.
+  When `BENDER_WPO_GLOBAL_ARRAYS=1`, the shared array planner can retain
+  this choice after independently checking the semantic array sites,
+  bytecode induction, single destination and FP status. A failed proof
+  leaves the normal shared plan available. Explicit `UNBOXED_LENGTH_I32`
+  settings, `UNBOXED_LENGTH=1` or `I32_FULL_WRITE=0` bypass this preference.
+  See `test/suite-wpo-shared-array-storage.ben` for complete and partial fills.
 
 Set either to `0` to disable its production path. On a clean macOS ARM64
 build with `NATIVE_EXECUTORS=1`, check both policies with:

@@ -101,7 +101,36 @@
                 (put a i i)
                 (put b i i)
                 (++ i))
-              i)))
+               i)))
+# Shared selection must not displace a proved complete integer writer.
+# The same body with a nonzero start still needs the old array cells.
+(def [whole whole-code]
+  (capture '(fn [a b]
+              (def n (length a))
+              (for i 0 n (put a i (b i)))
+              (def result (a 0))
+              result)))
+(def [suffix suffix-code]
+  (capture '(fn [a b]
+              (def n (length a))
+              (for i 1 n (put a i (b i)))
+              (def result (a 0))
+              result)))
+(def writer-flags ["BENDER_WPO_I32_WRITERS" "BENDER_WPO_I32_FULL_WRITE"
+                   "BENDER_WPO_UNBOXED_LENGTH_I32" "BENDER_WPO_UNBOXED_LENGTH"])
+(def prior-writer-flags (map os/getenv writer-flags))
+(defer (eachp [i flag] writer-flags (os/setenv flag (prior-writer-flags i)))
+  (each flag writer-flags (os/setenv flag nil))
+  (os/setenv (writer-flags 0) "1")
+  (def selected (shared/select whole whole-code :policy))
+  (assert (and (get selected :overwrite) (get selected :array-sites)))
+  (assert (= :i32 ((shared/explain whole whole-code :policy) :width)))
+  (assert (= :binary64 ((shared/explain suffix suffix-code :policy) :width)))
+  (assert (nil? (shared/select reader whole-code :policy)))
+  (eachp [i flag] writer-flags
+    (os/setenv flag (if (= i 3) "1" "0"))
+    (assert (= :binary64 ((shared/explain whole whole-code :policy) :width)))
+    (os/setenv flag (if (= i 0) "1" nil))))
 (each signed [false true]
   (def carried-plan (shared/select writer copied signed))
   (assert (= 0 (get carried-plan :write-arg)))
