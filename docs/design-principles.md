@@ -5,7 +5,7 @@ how those goals shape the language, compiler and runtime.
 
 ## 1. Vision and positioning
 
-> “Lisp readability. Rust-class performance. Spec-driven correctness. Garbage-collected memory safety.”
+> “Lisp readability. C-like performance. Spec-driven correctness. Garbage-collected memory safety.”
 
 On 2026-12-30 the author chose to prioritize executable specifications
 and testing so developers can validate behaviour without writing proofs.
@@ -33,11 +33,12 @@ describes what the compiler verifies today.
 
 ## 2. Performance targets and how we report them
 
-- **Targets.** Aim for Rust-class performance. Use SBCL as a mainstream
+- **Targets.** Aim to match optimized C and Rust on comparable programs.
+  Use SBCL as a mainstream
   Lisp reference, with separate default and declared builds. Include
   Julia, C, Rust, Go and other runtimes where the work matches.
 - **Reporting.** Compare the same inputs on one host. Check outputs before
-  timing, rotate launch order and publish raw results. Distinguish startup,
+  timing, rotate launch order and publish medians and output checksums. Distinguish startup,
   warm batches, parallel work and device transfers. Record host load and
   differences between implementations. See [Benchmarks](benchmarks.md).
 - **Compiler selection.** Recognize reusable operations from semantics or

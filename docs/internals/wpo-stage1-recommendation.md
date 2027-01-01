@@ -14,7 +14,7 @@ new signed-array policies and the loop experiments opt-in.
 
 ## Follow-up on 31 December 2026
 
-The [direct ARM64 comparison](../benchmarks.md#arm64-code-generation)
+The [direct ARM64 comparison](../benchmark-legacy.md#arm64-code-generation)
 measures functions whose physical bodies actually ran. Keep generated
 C with an optimizing compiler as the production choice. Use the direct
 path to test changes to proof propagation, guard placement and register

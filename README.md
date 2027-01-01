@@ -10,7 +10,7 @@ The Bender compiler packs the REPL, bytecode VM, core image and runtime
 into one executable. See [how to measure it](docs/building.md#what-the-compiler-binary-contains)
 and [three compilation routes](#compiler-architecture).
 
-> Lisp readability. Rust-class performance. Spec-driven correctness. Garbage-collected memory safety.
+> Lisp readability. C-like performance. Spec-driven correctness. Garbage-collected memory safety.
 
 [Documentation](https://selfdotsend.com/Bender/) ·
 [Getting started](docs/getting-started.md) ·
@@ -180,14 +180,18 @@ and [libtcc platform requirements](docs/building.md#experimental-libtcc-builds).
 
 ## Benchmarks
 
-On an Apple M2 Pro, production Bender at `163384f66` placed second
-behind Rust at both input sizes on five applications with comparable
-implementations. Bender used generated C and shared profile feedback
-where available. The geometric mean of its whole-process medians was
-**212.497 ms** on the main inputs and **107.746 ms** on held-out sizes.
-The [application tables](docs/benchmarks.md) include all nine programs,
-input sizes, compiler settings and exclusions. Results vary by program:
-SBCL led binary trees and Rust led reverse complement.
+On an Apple M2 Pro, production Bender at `e52cc71ea` took **3.57% less
+time than C at Clang `-O3`** on the main inputs and **6.23% more** on
+smaller held-out inputs. These are geometric means of whole-process
+medians across seven comparable programs. Bender won two of seven at
+both sizes: binary trees and reverse complement.
+
+Across the five programs comparable with optimized Rust, Bender took
+**18.12% more time** on the main inputs and **26.51% more** on the
+held-out inputs. On the main Mandelbrot input the times were 170.274 ms
+for Bender and 158.847 ms for Rust. See the [application tables](docs/benchmarks.md)
+for all nine programs, build flags, exclusions and an earlier comparison
+that includes Common Lisp and Ruby.
 
 ## Development
 

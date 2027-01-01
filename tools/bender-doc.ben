@@ -163,10 +163,11 @@
   (def portrait (string docs "/../assets/bender.png"))
   (def data (array/slice (if (and core? (o :internals)) (bench/downloads docs) [])))
   (when core?
-    (def results "bench/results/applications-163384f66.json")
-    (def result-path (string docs "/../" results))
-    (when (= :file (os/stat result-path :mode))
-      (array/push data [results "applications-163384f66.json" (slurp result-path)]))
+    (each name ["applications-e52cc71ea.json" "applications-163384f66.json"]
+      (def results (string "bench/results/" name))
+      (def result-path (string docs "/../" results))
+      (when (= :file (os/stat result-path :mode))
+        (array/push data [results name (slurp result-path)])))
     (each id ["routes" "parts" "bootstrap" "stage2" "guards" "application" "dispatch" "plans"]
       (def name (string "flow-" id ".svg"))
       (def path (string docs "/compiler/" name))

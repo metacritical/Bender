@@ -9,8 +9,9 @@ All notable changes to this project will be documented in this file.
   maps for verified loops. The default backend continues to generate C.
 - `bender build --help flags` lists compiler switches. Shared development
   observations can rank eligible work; runtime guards remain active.
-- [Backend measurements](docs/benchmarks.md#arm64-code-generation)
-  distinguish warm loops, whole applications and experimental
+- [Application measurements](docs/benchmarks.md) compare production Bender
+  with Rust and Clang at two input sizes. See also the historical
+  [ARM64 loop measurements](docs/benchmark-legacy.md#arm64-code-generation) and experimental
   [libtcc packaging](docs/building.md#experimental-libtcc-builds).
 
 ## Bender 1.0.0

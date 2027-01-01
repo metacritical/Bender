@@ -12,7 +12,7 @@ For the production timing change, see the [initial regression](#what-changed-in-
 the same compiler.
 
 The initial SSA and ARM64 diagnostics used the same `688345da3` driver as the
-[earlier process measurements](benchmarks.md#earlier-process-measurements-at-688345da3)
+[earlier process measurements](benchmark-legacy.md#earlier-process-measurements-at-688345da3)
 on macOS ARM64. Both AI-run diagnostics used experimental switches.
 The [measurements and settings](../bench/results/stage1-688345da3/analysis.json)
 include input hashes, per-application counts, the two ARM64 code summaries
@@ -20,7 +20,7 @@ and the execution counters. Neither diagnostic measured elapsed time.
 
 ## What the linker experiment tested
 
-The [ordinary ARM64 comparison](benchmarks.md#arm64-code-generation)
+The [ordinary ARM64 comparison](benchmark-legacy.md#arm64-code-generation)
 keeps the host toolchain fixed. A separate AI-run experiment at
 `9b0f2b94d` investigated whether [libtcc could build the executable](building.md#experimental-libtcc-builds)
 without launching an optimizing compiler. It changed compiler support,
@@ -48,7 +48,7 @@ An adapted build admitted the reduction and midpoint scalar strips,
 using a volatile divisor barrier. Swap had no corresponding strip.
 This explains why changing the C compiler can change both the selected
 code and its speed. The five switches are listed in the
-[loop comparison](benchmarks.md#arm64-code-generation).
+[loop comparison](benchmark-legacy.md#arm64-code-generation).
 
 Separate macOS and Linux probes recorded 576 successful returns per
 direct body (64 warm-up and 512 measured calls in the corresponding
@@ -64,7 +64,7 @@ Spectral norm required a longer timeout. Only Mandelbrot emitted an
 ARM64 body; instrumented runs observed no calls to it at either size.
 Those applications therefore give evidence about C and VM fallback.
 Keep this prototype separate from the [production application
-ratios](benchmarks.md#production-wpo-and-c).
+ratios](benchmark-legacy.md#production-wpo-and-c).
 
 ## What the compiler could analyze
 
@@ -133,13 +133,13 @@ a timed comparison with the same helper policy and no instrumentation.
 [AI-authored runner](../bench/wpo_revision_pair.py)
 
 The guarded-call compiler at `c18ee622a` selected a complete permutation
-loop by default. After a [checksum error](benchmarks.md#permutation-experiment)
+loop by default. After a [checksum error](benchmark-legacy.md#permutation-experiment)
 surfaced, the matcher was corrected and the fixed template became opt-in.
 `3ec1a423f` uses ordinary generated code on this input. The two compilers
 also differ in other respects, including the native tree guards.
 
 The AI-run comparison used the same Apple M2 Pro and Apple Clang 21, the
-[nine standard inputs](benchmarks.md#production-wpo-and-c) and one
+[nine standard inputs](benchmark-legacy.md#production-wpo-and-c) and one
 C binary per program. Both checkouts built with
 `--production --no-jit --no-pgo --no-incremental`. After one warm-up, each
 of the six possible orders ran once. Every launch had to match the pinned
@@ -167,7 +167,7 @@ under load need another run before drawing conclusions.
 
 Restricting this run to Mandelbrot, spectral norm, Fannkuch, binary
 trees and N-body gives **0.959× C to 1.259× C**. These are the same
-five programs as the [seven-runtime comparison](benchmarks.md#seven-runtime-comparison).
+five programs as the [seven-runtime comparison](benchmark-legacy.md#seven-runtime-comparison).
 The latter uses a different build command, timing schedule and calculation.
 Comparing the five-program result directly with the nine-program result
 would also conflate the compiler change with the cost of text processing.
@@ -341,7 +341,7 @@ why it matters to identify which path an application actually executes.
 
 At Pankaj Doharey's suggestion, we checked whether the programs did
 equivalent work before comparing the compilers. The AI-run
-[source comparison](benchmarks.md#fasta-source-comparison) at `93369de99`
+[source comparison](benchmark-legacy.md#fasta-source-comparison) at `93369de99`
 found that the original Bender algorithm was correct. The implementation
 made two helper calls per draw and converted each line to a string.
 Changing the source cut generated-C time by **64.4%**. The buffered
@@ -545,7 +545,7 @@ assessing changes to stacks, garbage collection or scheduling.
   Its binary-trees kernel uses different input sizes, repetitions and
   allocation patterns from the standalone program. Even identical
   output bytes can result from different amounts of work.
-- **Isolate a change.** The [permutation experiment](benchmarks.md#permutation-experiment)
+- **Isolate a change.** The [permutation experiment](benchmark-legacy.md#permutation-experiment)
   compares the same production build settings with one additional
   recognizer. Its result applies to a narrow bytecode pattern. The
   checksum regression tests why constants and control flow matter.

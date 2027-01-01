@@ -165,7 +165,7 @@ may be bypassed by a specialized caller. The count printed by the build
 is not an execution count. A build with no admitted function omits the object.
 The final executable is linked by the host toolchain; this is independent of JIT.
 See [who generates the instructions](../architecture.md#who-generates-the-instructions)
-and [matched loop timings](../benchmarks.md#arm64-code-generation).
+and [matched loop timings](../benchmark-legacy.md#arm64-code-generation).
 The [libtcc AOT probe](../building.md#experimental-libtcc-builds) needed
 private target adaptations. `--jit=tinycc` does not enable them.
 

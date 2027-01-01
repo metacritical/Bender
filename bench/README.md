@@ -3,10 +3,11 @@
 For source-attributed VM instruction counts and SBCL checksum comparisons, see
 the [benchmark bytecode coverage gate](bytecode-coverage/README.md).
 
-For the integrated Spec and Stage 1 compiler, see the
-[published measurements](../docs/benchmarks.md) and
-[exact rerun commands](results/stage1-688345da3/README.md).
-`make test-stage1-report` recalculates the tables from the retained samples.
+See the [application benchmarks](../docs/benchmarks.md) for the current
+production comparison with C and Rust and the earlier multilingual session.
+`python3 bench/application_report.py --check` verifies both sets of published
+medians and recomputes the comparisons. `make test-stage1-report` also checks
+the [historical Stage 1 measurements](results/stage1-688345da3/README.md).
 The catalog below has its own workload selection and WPO policy.
 
 The AI-authored catalog contains **80 case rows**. The original 33 comprise

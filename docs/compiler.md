@@ -147,7 +147,10 @@ to produce an x86-64 executable through the host toolchain. The x86-64
 JIT generates code at runtime and supplies no AOT object.
 See [backend support and ownership](architecture.md#backend-support-and-ownership)
 and [how to verify execution](architecture.md#how-to-verify-which-backend-ran).
-For published measurements, see [Benchmarks](benchmarks.md).
+The [application benchmarks](benchmarks.md) use `--production --backend c
+--no-jit --shared-pgo --no-incremental`. Six programs used feedback to rank
+candidates. The three programs that read standard input used static ranking.
+The timings include process startup, I/O and exit.
 
 ### Find compiler options
 

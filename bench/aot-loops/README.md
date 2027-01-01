@@ -1,6 +1,6 @@
 # Stage 1 AOT loop peers
 
-Read the [ARM64 measurements](../../docs/benchmarks.md#arm64-code-generation)
+Read the [historical ARM64 measurements](../../docs/benchmark-legacy.md#arm64-code-generation)
 alongside the [backend diagram](../../docs/architecture.md#how-an-application-reaches-machine-code).
 Each sample times a batch inside the process after warm-up. With
 `32768 512`, the kernel is called 512 times, cycling through 64 lengths
@@ -129,7 +129,7 @@ default settings beat Bender source on midpoint and swap. These small
 numeric loops say little about allocation, symbolic operations or whole
 applications. This baseline predates integration of the WPO changes.
 [Historical timings, order and checksums](../results/spec-lisp-loops-282b46f1e.json).
-See [current results](../../docs/benchmarks.md#bender-and-sbcl) for the integrated build.
+See [application results](../../docs/benchmarks.md) for the integrated build.
 
 ### Check native execution separately
 

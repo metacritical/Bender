@@ -43,6 +43,7 @@ jobs:
           make NATIVE_EXECUTORS=1 docs DOCS_OUT=build/site DOCS_FLAGS="--source-url https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/"
           test -s build/site/index.html
           test -s build/site/g-benchmarks.html
+          test -s build/site/applications-e52cc71ea.json
           test -s build/site/applications-163384f66.json
           test ! -e build/site/g-benchmark-archive.html
           test ! -e build/site/g-benchmark-legacy.html

@@ -80,8 +80,9 @@ Back-quoted names inside docstrings, such as `map`, link to their entries.
 ## Performance
 
 The [application benchmarks](benchmarks.md) compare production Bender
-with Rust, C, Common Lisp and Ruby at two input sizes. Each measurement
-includes startup and I/O. The tables mark algorithm differences and show
+with optimized Rust and C at two input sizes. An earlier run also covers
+Common Lisp and Ruby. Each measurement includes startup and I/O.
+The tables mark algorithm differences and show
 which programs can be ranked together. See [architecture](architecture.md)
 for the path from source to machine code and
 [compiler size](building.md#what-the-compiler-binary-contains) for packaging.

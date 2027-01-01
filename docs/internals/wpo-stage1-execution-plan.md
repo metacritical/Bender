@@ -10,7 +10,7 @@ the recommended compiler. Stage 2 remains experimental.
 ## ARM64 progress at 9b0f2b94d
 
 Stage 1 now emits [relocatable application objects](../architecture.md#backend-support-and-ownership)
-for selected ARM64 functions. The [numerical comparison](../benchmarks.md#arm64-code-generation)
+for selected ARM64 functions. The [numerical comparison](../benchmark-legacy.md#arm64-code-generation)
 tests interval proofs, edge facts and recovery-aware copies with compact
 instructions and NaN guard propagation. Keep these switches opt-in.
 For the next comparison, track admission of nested loops, time spent

@@ -7,7 +7,8 @@ is experimental: it specializes part of the compiler itself.
 
 This AI-authored guide follows a function from source to the running
 program. For a first build, see [From Bender to C](compiler.md). For results
-with the individual compiler policies identified, see [Benchmarks](benchmarks.md).
+including the generated C path measured against Rust and Clang at `-O2`
+and `-O3`, see [Benchmarks](benchmarks.md).
 
 ## Where core names come from
 

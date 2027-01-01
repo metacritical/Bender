@@ -128,7 +128,7 @@
             "<p class=\"eyebrow\">" (if core? "Documentation" "API documentation") "</p>"
             "<h1>" (if core? "Bender<span>.</span>" (md/escape (site :title))) "</h1>"
             (when core?
-              (string "<blockquote class=\"philosophy\">“Lisp readability. Rust-class performance. Spec-driven correctness. Garbage-collected memory safety.”"
+              (string "<blockquote class=\"philosophy\">“Lisp readability. C-like performance. Spec-driven correctness. Garbage-collected memory safety.”"
                       "<footer>— "
                       (if (guide? site "design-principles")
                         "<a href=\"g-design-principles.html\">Bender’s design philosophy</a>"
@@ -164,8 +164,11 @@
                       "<a href=\"g-architecture.html#four-application-builds\">Compare the four application builds</a>.</p>"))
             (when (and core? (guide? site "benchmarks"))
               (string "<h2>Application performance</h2>"
-                      "<p>On an Apple M2 Pro, production Bender ranked second behind Rust at both input sizes "
-                      "across five comparable programs. SBCL led binary trees. "
+                      "<p>On an Apple M2 Pro, Bender’s geometric mean time across seven programs was "
+                      "3.57% lower than C compiled with Clang <code>-O3</code> on the main inputs and "
+                      "6.23% higher on smaller inputs. Bender won two of seven at both sizes.</p>"
+                      "<p>Across five programs comparable with Rust, Bender took 18.12% more time on the main inputs "
+                      "and 26.51% more on the smaller inputs. Bender led binary trees; Rust led the other four. "
                       "<a href=\"g-benchmarks.html\">See all nine programs, timings and exclusions</a>.</p>"))
             (if core?
                 (string "<h2>Bend it</h2><p class=\"muted\">Code on the left, what it bends into on the right: a result, or the C the compiler writes.</p>" (features site))
