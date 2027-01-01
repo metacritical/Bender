@@ -595,6 +595,15 @@ test-wpo-machine-c: $(NATIVE_TEST_RUNTIME) test-wpo-chain-vm test-wpo-join-live 
 	  BENDER_WPO_MACHINE_C_POLL_VIEW=0 BENDER_HEAP_VERIFY=1 BENDER_GC_VERIFY=1 \
 	  BENDER_GC_SCOPED_FULLROOTS=0 $(BENDER_TARGET) --no-jit test/suite-wpo-tail-arguments.ben
 
+.PHONY: test-wpo-private-loop
+test-wpo-private-loop: $(NATIVE_TEST_RUNTIME)
+	@set -eu; dir=$$(mktemp -d "$(CURDIR)/build/private-loop.XXXXXXXX"); \
+	trap 'rm -rf "$$dir"' EXIT; \
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/private-loop-probe.ben > "$$dir/probe.inc"; \
+	grep -Fq 'vd5_ + vd5_;' "$$dir/probe.inc"; \
+	$(HOSTCC) -O3 -std=c99 -fno-fast-math -ffp-contract=off -I"$$dir" test/c/private-loop-probe.c -lm -o "$$dir/probe"; \
+	"$$dir/probe"
+
 .PHONY: test-wpo-global-call
 test-wpo-global-call: $(NATIVE_TEST_RUNTIME)
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-private-abi.ben

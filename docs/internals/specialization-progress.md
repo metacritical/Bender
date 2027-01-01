@@ -659,3 +659,53 @@ native-executor build. The source and destination cases both overwrite
 the loaded cell, branch, and reuse the original value in two stores.
 They check uninterrupted execution, forced fallback, a real interrupt
 at the second read, edits while suspended, GC and VM resumption.
+
+## Following private calls into generated loops
+
+2027-01-01. The [application comparison](../benchmarks.md) measures
+`163384f66`. The following experiments start from the same production
+code generation and keep the original bytecode. Implementation and
+checks AI-authored by OpenAI GPT-6.3 Astra under Pankaj Doharey's direction.
+
+* `BENDER_WPO_STATE_COUNTERS=1` checks unit increments on the unique
+  returning path of a staged call. Each counter must have one writer.
+  A comparison reads an invariant frame slot or a capture loaded on
+  that path. A batch can append 64 bytes but stops before incrementing
+  after the last byte, so an initial value through `UINT32_MAX - 63`
+  is safe. A bit check rejects negative zero and fractional values.
+  On success the caller receives the exact live counters, even when a
+  line boundary interrupts the path between two increments.
+* `BENDER_WPO_STATE_INPUT=1` validates up to 32 numeric elements once
+  per batch. The disjoint storage checks and absence of callbacks or
+  safepoints keep these elements stable. A bad element declines the
+  batch even if it would be skipped. The single-call fallback and
+  larger arrays still check individual reads.
+* `BENDER_WPO_PRIVATE_COUNTDOWN=1` reconstructs the return value and
+  poll count from one integer for a zero-based, unit-step loop. The
+  counter must have no other uses. Captured limits must be integral
+  and in `[0,256]`; fractional values take the original call path.
+  `BENDER_WPO_MACHINE_DOUBLE=1` also permits `x + x` for a private
+  numeric product with an immediately preceding `ldi` of positive two
+  and no other incoming edge. The operand is evaluated once.
+* `BENDER_WPO_FOLD_SPINE=1` iterates down the right child in a unit
+  tree fold. Left recursion, the remaining-depth check on each edge,
+  the limit of 48 levels and the `3 * nodes - 2` poll charge stay in
+  place. A malformed child discards the accumulated prefix. Weighted
+  folds retain both recursive calls.
+
+The fold matcher now checks intervening writes to the receiver, self,
+and child values. An exhausted VM stack rejects a unit fold before
+integer division can truncate a negative allowance to zero.
+
+On a native-executor host run `make clean`, `make CC=clang NATIVE_EXECUTORS=1 all`,
+`make CC=clang NATIVE_EXECUTORS=1 test-wpo-private-loop`,
+`make CC=clang NATIVE_EXECUTORS=1 test-wpo-state` and
+`BENDER_NO_PROFILE=1 build/bender --no-jit test/suite-wpo-call-abi.ben`.
+To inspect the emitted code, set one switch before `build/bender build
+bench/benchmarksgame/mandelbrot.ben --production --backend c --no-jit
+--no-incremental --no-pgo -o build/trial` and inspect `build/trial-native/native.c`.
+Use `fasta.ben` for the staged caller and `binary-trees.ben` for folds.
+Compare the same input with the switch unset and with
+`BENDER_NATIVE_FORCE_DEOPT=1`. The next questions are how to reduce
+tree retention and share more
+range proofs with direct emission.

@@ -176,6 +176,13 @@
         (not= (op-at code 11) 'ldi) nil
         (not= (op-at code 12) 'ret) nil
         (not= (i12 1) (i11 1)) nil
+        # Each value must survive through its last read. A destination
+        # may reuse an operand on the instruction doing that last read.
+        # AI-authored by OpenAI GPT-6.3 Astra.
+        (has-value? [(i0 1) (i1 1) (i3 1) (i4 1)] 0) nil
+        (has-value? [(i1 1) (i3 1) (i4 1) (i5 1)] (i0 1)) nil
+        (has-value? [(i5 1) (i6 1) (i7 1)] (i4 1)) nil
+        (has-value? [(i7 1) (i8 1)] (i6 1)) nil
         {:kind :tree-fold
          :base-add (i7 2)
          :leaf-val (i11 2)
@@ -258,18 +265,28 @@
       (def lvs (string lv))
       (if (if (= ba 1) (= lv 1) false)
         (do
+          # In a unit fold, all partial sums count nodes in at most 48
+          # levels. Carry the prefix while descending the right spine.
+          # Both children still spend one level; any refusal discards it.
+          # AI-authored by OpenAI GPT-6.3 Astra.
+          (def spine (= "1" (os/getenv "BENDER_WPO_FOLD_SPINE")))
           (out "static int64_t nxpr_fold_" s "(Bender node, int32_t rem) {")
+          (when spine (out "  int64_t prefix = 0; for (;;) {"))
           (out "  if (NF_UNLIKELY(rem <= 0 || !bender_checktype(node, BENDER_ARRAY))) return -1;")
           (out "  BenderArray *a = bender_unwrap_array(node);")
           (out "  if (NF_UNLIKELY(a->count == 0)) return -1;")
           (out "  Bender c0 = a->data[0];")
-          (out "  if (!bender_truthy(c0)) return 1;")
+          (out (if spine "  if (!bender_truthy(c0)) return prefix + 1;"
+                         "  if (!bender_truthy(c0)) return 1;"))
           (out "  if (NF_UNLIKELY(a->count < 2)) return -1;")
           (out "  int64_t l = nxpr_fold_" s "(c0, rem - 1);")
           (out "  if (NF_UNLIKELY(l < 0)) return -1;")
-          (out "  int64_t r = nxpr_fold_" s "(a->data[1], rem - 1);")
-          (out "  if (NF_UNLIKELY(r < 0)) return -1;")
-          (out "  return 1 + l + r;")
+          (if spine
+            (out "  prefix += 1 + l; node = a->data[1]; --rem; }")
+            (do
+              (out "  int64_t r = nxpr_fold_" s "(a->data[1], rem - 1);")
+              (out "  if (NF_UNLIKELY(r < 0)) return -1;")
+              (out "  return 1 + l + r;")))
           (out "}"))
         (do
           (out "static int64_t nxpr_fold_" s "(Bender node, int depth, int *maxd, int64_t *polls) {")
@@ -328,7 +345,9 @@
       (out "  if (cx->okp && *cx->okp && !(cx->profilep && *cx->profilep) && !f->stack_overflowed) {")
       (if unit-tree?
         (do
-          (out "    int64_t nxpravail_ = ((int64_t)f->maxstack - (int64_t)f->stacktop - 2LL) / (1LL + (int64_t)BENDER_FRAME_SIZE + (int64_t)" slots ") + 1LL;")
+          # Decline before truncating a negative frame allowance to zero.
+          (out "    int64_t nxprspace_ = (int64_t)f->maxstack - (int64_t)f->stacktop - 2LL;")
+          (out "    int64_t nxpravail_ = nxprspace_ < 0 ? 0 : nxprspace_ / (1LL + (int64_t)BENDER_FRAME_SIZE + (int64_t)" slots ") + 1LL;")
           (out "    int32_t nxprmaxrem_ = nxpravail_ > 48LL ? 48 : (int32_t)nxpravail_;")
           (out "    int64_t nxprsum_ = nxpr_fold_" s "(s[0], nxprmaxrem_);")
           (out "    int64_t nxprpolls_ = nxprsum_ > 0 ? (3LL * nxprsum_ - 2LL) : 0LL;")

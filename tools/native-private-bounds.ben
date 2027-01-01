@@ -46,6 +46,29 @@
     (++ pc))
   ok)
 
+(defn countdown?
+  "For an already verified numeric loop, prove the zero-based counter
+   is only tested, stepped and returned. One completed backedge means
+   one increment and one poll, including on routes with early returns."
+  [rows test step idx]
+  # There is a single backedge and a straight-line preheader (counted?).
+  # Reject even dead clobbers rather than reason about suffix joins.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (var initial nil)
+  (var ok true)
+  (eachp [pc row] rows
+    (def op (row :op))
+    (when (and (not= pc step) (has-value? (row :defs) idx))
+      (if (and (< pc test) (= op 'ldi) (= 0 ((row :args) 1)) (nil? initial))
+        (set initial pc)
+        (set ok false)))
+    (when (and (has-value? (row :uses) idx) (not= pc test) (not= pc step)
+               (not= op 'ret))
+      (set ok false))
+    (when (and (= op 'ret) (or (< pc test) (not= idx ((row :args) 0))))
+      (set ok false)))
+  (and ok (number? initial)))
+
 (defn array-polls
   "Validate structured, possibly nested counted loops. Return an upper
    bound including every callable read, math call and backward jump.

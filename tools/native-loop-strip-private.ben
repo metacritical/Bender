@@ -375,6 +375,9 @@
                         (if (and ok (not changed) (= ret-t :num) (bounds/numeric-inputs? rows before))
                           @{:kind :fn-loop :d cd :rows rows :before before :targets targets :sites @{}
                             :bound-ldu bnd-ldu :ret :num :arity (length ptypes)
+                            :countdown (when (and (= "1" (os/getenv "BENDER_WPO_PRIVATE_COUNTDOWN"))
+                                                  (bounds/countdown? rows ltpc (dec bl) idx))
+                                         {:test ltpc :step (dec bl) :limit (if immediate bnd)})
                             :maxp (if immediate (+ bnd 2) 258)} nil)) nil)) nil)) nil)) nil)))))
 
 (defn analyze-array-loop-fn

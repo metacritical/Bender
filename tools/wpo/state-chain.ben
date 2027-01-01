@@ -118,7 +118,7 @@ static inline int nx_chain_separate(uintptr_t p, size_t length, uintptr_t q, siz
 }
 ```)
 
-(defn- suffix [out proof]
+(defn- suffix [out proof &opt validated]
   (def {:rows rows :ops ops :kinds kinds :compare comparisons} proof)
   (def prefix {:integer "i" :number "x" :bool "b"})
   (def types {:integer "int32_t" :number "double" :bool "int"})
@@ -152,7 +152,8 @@ static inline int nx_chain_separate(uintptr_t p, size_t length, uintptr_t q, siz
           (do
             (out "  if ((uint32_t)i" c " >= (uint32_t)input->count) goto abort_chain;")
             (out "  element = input->data[i" c "];")
-            (out "  if ((element.u64 << 1) && ((element.u64 << 1) < UINT64_C(0x0020000000000000) ||")
+            (out "  if (" (if validated "!validated && " "")
+                 "(element.u64 << 1) && ((element.u64 << 1) < UINT64_C(0x0020000000000000) ||")
             (out "      (element.u64 << 1) >= UINT64_C(0xffe0000000000000))) goto abort_chain;")
             (out "  x" a " = bender_unwrap_number(element);"))
           (out "  b" a " = !b" c ";")))
@@ -206,9 +207,11 @@ static inline int nx_chain_separate(uintptr_t p, size_t length, uintptr_t q, siz
   # Share the same consumer between the single call and the unboxed
   # recurrence. Only the caller owns the pending captured write.
   (when (spec :carry)
-    (out "static inline __attribute__((always_inline)) int nx_chain_consume_" id "(const NxChain *ctx, double result, uint8_t *byte) {")
+    (def validated (= "1" (os/getenv "BENDER_WPO_STATE_INPUT")))
+    (out "static inline __attribute__((always_inline)) int nx_chain_consume_" id
+         "(const NxChain *ctx, double result, uint8_t *byte" (if validated ", int validated" "") ") {")
     (out "  const BenderArray *input = ctx->input;")
-    (suffix out (assoc proof :quotient "result"))
+    (suffix out (assoc proof :quotient "result") validated)
     (out "  *byte = ctx->bytes[key];")
     (out "  return ticks + 1;")
     (out "abort_chain: return 0;\n}"))
@@ -218,7 +221,8 @@ static inline int nx_chain_separate(uintptr_t p, size_t length, uintptr_t q, siz
   (unless (spec :carry) (out "  const BenderArray *input = ctx->input;"))
   (each line (spec :lines) (out line))
   (if (spec :carry)
-    (do (out "  int cost = nx_chain_consume_" id "(ctx, " (spec :result) ", byte);")
+    (do (out "  int cost = nx_chain_consume_" id "(ctx, " (spec :result) ", byte"
+             (if (= "1" (os/getenv "BENDER_WPO_STATE_INPUT")) ", 0" "") ");")
         (out "  if (!cost) return 0;"))
     (suffix out (assoc proof :quotient (spec :result))))
   (out "  v[" cell "] = bender_wrap_number((double)" value ");")

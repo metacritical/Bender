@@ -108,13 +108,54 @@ static inline int nx_repeat_number(Bender x) {
 }
 ```)
 
-(defn- continuation [out path]
+(defn- counter-plan [p]
+  # Prove one writer per counter and classify each comparison bound at
+  # its use. The return route is linear: exits never rejoin the batch.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (def written (table (p :dst) true (p :prim) true (p :ret) true (p :callee) true))
+  (def counters @{})
+  (def path (p :path))
+  (each [op [a b c]] path
+    (unless (or (= op 'jmp) (has-value? branches op))
+      (when (= op 'addim)
+        (assert (and (= a b) (= c 1) (not (written a))))
+        (put counters a true))
+      (assert (not (and (written a) (counters a))))
+      (put written a true)))
+  (assert (not (empty? counters)))
+  (def loads @{})
+  (def bounds @{})
+  (eachp [i [op [a b c]]] path
+    (cond
+      (= op 'ldu) (put loads a (string "v[" c "]"))
+      (comparisons op)
+      (do (assert (and (counters b) (not (counters c))))
+          (def source (or (loads c) (and (not (written c)) (string "s[" c "]"))))
+          (assert source)
+          (put bounds i source)
+          (put loads a nil))
+      (has-value? branches op) (assert (not (counters a)))
+      (has-value? '[jmp addim] op) nil
+      (error :other-use)))
+  {:slots (sort (keys counters)) :bounds bounds})
+
+(defn- decode [out name src counter?]
+  # At most 63 increments precede a capacity, poll or 64-byte exit.
+  # Reject -0 and nonintegers using bits before any FP work.
+  (out "  uint32_t " name " = nx_state_u32(" src ".u64);")
+  (out "  if ((!" name " && " src ".u64)" (if counter? (string " || " name " > UINT32_MAX - 63u") "") ") return -1;"))
+
+(defn- continuation [out path ints]
+  (var i 0)
   (each [op args exit route back] path
     (def [a b c] args)
     (cond
       (= op 'jmp) (when back (out "    ++ticks;"))
       (= op 'ldi) (out "    t[" a "] = bender_wrap_integer(" b ");")
       (= op 'ldu) (out "    t[" a "] = v[" c "];")
+      (and ints (= op 'addim)) (out "    ++counter_" a ";")
+      (and ints (comparisons op))
+      (out "    t[" a "] = bender_wrap_boolean(counter_" b " " (comparisons op) " limit_" i ");")
       (has-value? '[addim subim] op)
       (do (out "    if (!nx_repeat_number(t[" b "])) goto abort_batch;")
           (out "    t[" a "] = bender_wrap_number(" (if (= 'addim op) "NXUC_ADD" "NXUC_SUB")
@@ -125,7 +166,8 @@ static inline int nx_repeat_number(Bender x) {
                (comparisons op) " bender_unwrap_number(t[" c "]));"))
       (has-value? branches op)
       (out "    if (" (if (= (= route 1) (= op 'jmpif)) "!" "") "bender_truthy(t[" a "])) { resume = " exit "; break; }")
-      (error :repeat-op))))
+      (error :repeat-op))
+    (++ i)))
 
 (defn- body [out p]
   (def {:target target :name name :cell cell :max-slot highest :slots slots :pc pc
@@ -151,11 +193,27 @@ static inline int nx_repeat_number(Bender x) {
   (out "  int32_t ticks = 0, count = 0, resume = " (+ pc 4) ";")
   (def carry (p :carry))
   (when carry (each line (carry :init) (out line)))
+  # All speculative writes are private until commit. The borrowed input
+  # stays disjoint and no callback or safepoint can change it in the loop.
+  # One bounded pass can therefore cover all repeated reads. Retain
+  # per-read checks for large arrays and for the single-call fallback.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (def validate (and carry (= "1" (os/getenv "BENDER_WPO_STATE_INPUT"))))
+  (when validate
+    (out "  const int validated = ctx.input->count <= 32;")
+    (out "  if (validated) for (int32_t i = 0; i < ctx.input->count; ++i)")
+    (out "    if (!nx_repeat_number(ctx.input->data[i])) return -1;"))
+  (def ints (when (and carry (= "1" (os/getenv "BENDER_WPO_STATE_COUNTERS")))
+              (try (counter-plan p) ([_] nil))))
+  (when ints
+    (each slot (ints :slots) (decode out (string "counter_" slot) (string "s[" slot "]") true))
+    (each i (sort (keys (ints :bounds))) (decode out (string "limit_" i) ((ints :bounds) i) false)))
   (out "  NX_CHAIN_SAVE();")
   (out "  for (;;) {")
   (if carry
     (do (each line (carry :step) (out line))
-        (out "    int cost = nx_chain_consume_" target "(&ctx, " (p :result) ", bytes + count);"))
+        (out "    int cost = nx_chain_consume_" target "(&ctx, " (p :result) ", bytes + count"
+             (if validate ", validated" "") ");"))
     (out "    int cost = nx_chain_step_" target "(&ctx, v, bytes + count);"))
   (out "    if (!cost) goto abort_batch;")
   (when carry (out "    " (carry :input) " = " (carry :value) ";"))
@@ -163,10 +221,13 @@ static inline int nx_repeat_number(Bender x) {
   (out "    t[" dst "] = bender_wrap_integer(bytes[count++]);")
   (out "    t[" prim "] = append; t[" ret "] = t[" receiver "];")
   (out "    if (count == 64 || count == buf->capacity - buf->count || ticks >= 4096) break;")
-  (continuation out (p :path))
+  (continuation out (p :path) ints)
   (out "    t[" callee "] = outer;")
   (out "  }")
   (out "  if (!bender_native_state_chain_commit(ticks, (unsigned)count)) goto abort_batch;")
+  (when ints
+    (each slot (ints :slots)
+      (out "  t[" slot "] = bender_wrap_number((double)counter_" slot ");")))
   (if carry
     (out "  ctx.cells[" cell "] = bender_wrap_number((double)" (carry :input) ");")
     (out "  ctx.cells[" cell "] = v[" cell "];"))

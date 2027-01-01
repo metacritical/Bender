@@ -173,6 +173,14 @@
   # mode: :kernel-inline, :fn-loop, :fn-array-loop
   (def rows (an :rows))
   (def is-arr (= mode :fn-array-loop))
+  (def count-plan (an :countdown))
+  (def double? (and (= mode :fn-loop) (= "1" (os/getenv "BENDER_WPO_MACHINE_DOUBLE"))))
+  # Guarded captured limits are exact integers in [0,256]. Literal limits
+  # are 1..127. Restore the completed count only at the return.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (when count-plan
+    (out "  const int32_t limit_ = " (or (count-plan :limit) "(int32_t)bound_v_") ";")
+    (out "  int32_t remaining_ = limit_;"))
   (def pc-ints (analyze-pc-ints an mode arr-ptypes))
   (def in-v (pc-ints :in))
   (def out-v (pc-ints :out))
@@ -209,6 +217,20 @@
     (def rd (fn [s] (if (im s) (string "(double)" (ilocal s)) (local s :num))))
     (def expr (if (if d0 (not int-dst?) false) (emit-op-expr op uses args d0 rd local lits) nil))
     (cond
+      (and count-plan (= pc (count-plan :test)))
+      (out "  " (local d0 :bool) " = (remaining_ > 0);")
+      (and count-plan (= pc (count-plan :step))) (out "  --remaining_;")
+      (and count-plan (= op 'ret))
+      (out "  *lp_ = 1 + (limit_ - remaining_); return (double)(limit_ - remaining_);")
+      # A literal on the sole immediately preceding edge is exact. Never
+      # use the linear literal cache across a jump target for this rewrite.
+      (and double? (= op 'mul) (> pc 0) (not (targets pc))
+           (= 'ldi ((rows (dec pc)) :op)) (= 2 (((rows (dec pc)) :args) 1))
+           (has-value? uses (first ((rows (dec pc)) :args))))
+      (do (def two (first ((rows (dec pc)) :args)))
+          (def x (rd (uses (if (= two (uses 0)) 1 0))))
+          (put lits d0 nil)
+          (out "  " (local d0 :num) " = " x " + " x ";"))
       int-dst?
       (do
         (put lits d0 nil)
@@ -254,7 +276,7 @@
           (out "  " (arr-reg (args 0)) "[" ix "] = " (rd (args 2)) ";"))
       (= op 'jmp)
       (do (def t (+ pc (args 0)))
-          (if (if (not= mode :kernel-inline) (<= t pc) false) (out "  polls_++;"))
+          (if (and (not count-plan) (not= mode :kernel-inline) (<= t pc)) (out "  polls_++;"))
           (out "  goto L" (string t) ";"))
       (if (= op 'jmpif) true (= op 'jmpno))
       (do (def t (+ pc (args 1)))
@@ -301,7 +323,10 @@
                         (array/push sig "double bound_v_") (array/push sig "int32_t *lp_")
                         (out "#ifndef " nm "_DEFINED\n#define " nm "_DEFINED")
                         (out "static inline __attribute__((always_inline)) NXLS_STRICT_FP double " nm "(" (string/join sig ", ") ") {")
-                        (out "#pragma STDC FP_CONTRACT OFF") (out "  int32_t polls_ = 1;")
+                        (out "#pragma STDC FP_CONTRACT OFF")
+                        (when (or (an :countdown) (= "1" (os/getenv "BENDER_WPO_MACHINE_DOUBLE")))
+                          (out "#if defined(__clang__)\n#pragma clang fp exceptions(strict)\n#endif"))
+                        (out "  int32_t polls_ = 1;")
                         (emit-common-body out an :fn-loop nil nil)
                         (out "#endif"))))
               (= pk :fn-array-loop)
@@ -375,6 +400,8 @@
           (def s ((cx :sites) pc)) (def pk (s :priv-kind))
           (if (and (= pk :fn-loop) (s :bound-hid))
             (do (def bh (hv (s :bound-hid)))
+                (when ((s :priv-an) :countdown)
+                  (out "if (!nxls_spec_integral_(bender_unwrap_number(" bh "))) NXLS_RETURN(-1);"))
                 (out "if (!(bender_unwrap_number(" bh ") >= 0.0 && bender_unwrap_number(" bh ") <= 256.0)) NXLS_RETURN(-1);")))
           (if (= pk :fn-array-loop)
             (do (def fnv (hf (s :hid)))
@@ -420,7 +447,7 @@
     (= pk :fn-loop)
     (do (out "{ int32_t nxls_lp_ = 1;")
         (def bound (if (s :bound-hid) (string "bender_unwrap_number(" (hv (s :bound-hid)) ")") "0.0"))
-        (out "  " dst " = " (s :priv-cname) "(" (string/join args ", ") ", " bound ", &nxls_lp_);")
+        (out "  " dst " = " (s :priv-cname) "(" (string/join [#@args bound "&nxls_lp_"] ", ") ");")
         (out "  nxls_sp_ = nxls_lp_; }"))
     (= pk :fn-array-loop)
     (do (def rargs (s :args)) (def cargs @[]) (var i 0)

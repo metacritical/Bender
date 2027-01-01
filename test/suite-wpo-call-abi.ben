@@ -34,6 +34,16 @@
   (if (tree 1) (+ 1 (check-right (tree 0)) (check-right (tree 1))) 1))
 (assert (nil? (priv-rec/analyze (disasm check-right)))
         "fold must test the same child used by the native leaf check")
+(each [pc other reads] [[0 0 [[4 2] [6 2]]] [1 0 [[2 1]]] [3 1 [[4 3]]]
+                        [4 0 [[8 3]]] [5 4 [[6 3]]] [6 4 [[9 3]]]
+                        [7 5 [[8 2]]] [8 5 [[9 2]]]]
+  (def fold (disasm sample-fold))
+  (def code (fold :bytecode))
+  (each [at operand] [[pc 1] #@reads]
+    (def ins (array #@(code at)))
+    (put ins operand other)
+    (put code at (tuple #@ins)))
+  (assert (nil? (priv-rec/analyze fold)) (string "clobbered live operand at " pc)))
 
 # Regression: match-perm-core / prepare must not crash when bytecode has < 60
 # instructions or a 2-word instruction at PC 27 on an arity-5 function.
@@ -115,6 +125,20 @@
         "a branch may not skip the counter increment")
 (assert (= 10 (get (plan-array double-each) :maxp)) "budget reads and backedges")
 (assert (nil? (plan-array step-before-access)) "a changed counter invalidates the bound")
+
+# Only a private zero-based result can be reconstructed from completed
+# backedges. AI-authored by OpenAI GPT-6.3 Astra.
+(def old-countdown (os/getenv "BENDER_WPO_PRIVATE_COUNTDOWN"))
+(os/setenv "BENDER_WPO_PRIVATE_COUNTDOWN" "1")
+(defn countdown [f]
+  (get (priv-strip/analyze-loop-fn {:d (disasm f)} [:num]) :countdown))
+(assert (= 17 (get (countdown (fn [x] (var i 0)
+                                (while (< i 17) (when (< x 1) (break)) (++ i)) i)) :limit)))
+(assert (nil? (countdown literal-sum)) "return uses another slot")
+(assert (nil? (countdown (fn [x] (var i 1) (while (< i 17) (++ i)) i))) "nonzero initial value")
+(assert (nil? (countdown (fn [x] (var i 0)
+                          (while (< i 17) (when (> i x) (break)) (++ i)) i))) "body reads index")
+(os/setenv "BENDER_WPO_PRIVATE_COUNTDOWN" old-countdown)
 
 # Each fixture has one resolved target per function. Exercise the real strip
 # planner with that resolution. AI-authored by OpenAI GPT-6.3 Astra.
@@ -339,6 +363,11 @@
       (print "w-empty=" w-empty-ok)
       (print "w-leaves=" (weighted-check @[@[false] @[nil]]))
       (print "t-false=" (item-check @[false nil]))
+      (var spine @[nil])
+      (for j 0 51
+        (set spine @[@[nil] spine])
+        (print "spine=" j ":" (item-check spine)))
+      (print "bad-right=" (first (protect (item-check @[@[nil] @[]]))))
       (def f-neg (fiber/new (fn [] (bottom-up-tree -1)) :e))
       (fiber/setmaxstack f-neg 48)
       (def [ok1 err1] (protect (resume f-neg)))
@@ -386,14 +415,22 @@
   (assert (= nout vout) (string "native != vm:\n" nout "\n---\n" vout))
 
   (def experimental (string dir "/experimental"))
-  (def opt-in @{"BENDER_WPO_I32_PERMUTATION" "1"})
+  (def opt-in @{"BENDER_WPO_I32_PERMUTATION" "1" "BENDER_WPO_FOLD_SPINE" "1"
+                "BENDER_WPO_PRIVATE_COUNTDOWN" "1" "BENDER_WPO_MACHINE_DOUBLE" "1"})
   (def [erc _ eerr] (run-capture [bender-exe "build" src "--production" "--no-incremental"
                                   "--no-pgo" "-o" experimental] opt-in))
   (assert (= erc 0) (string "experimental build failed: " eerr))
-  (assert (string/find "nxir_exec_" (slurp (string experimental "-native/native.c")))
+  (def trial-c (slurp (string experimental "-native/native.c")))
+  (assert (string/find "nxir_exec_" trial-c)
           "permutation experiment exercised separately")
+  (each marker ["prefix += 1 + l;" "--remaining_;" "nxls_spec_integral_(bender_unwrap_number("
+                "1 + (limit_ - remaining_)" "vd8_ + vd8_;"]
+    (assert (string/find marker trial-c) (string "missing experimental expression " marker)))
   (def [xrc xout xerr] (run-capture [experimental] @{"BENDER_NATIVE_FORCE_DEOPT" "0"}))
   (assert (and (= xrc 0) (= xout vout)) (string "experimental parity: " xerr))
+  (each setting ["BENDER_NATIVE_FORCE_DEOPT" "BENDER_TIMESLICE" "BENDER_GC_VERIFY"]
+    (def [rc output err] (run-capture [experimental] (table setting "1")))
+    (assert (and (= rc 0) (= output vout)) (string setting ": " err)))
 
   # A nonzero seed previously gave 228 in native code and 235 in the VM.
   (def shifted (string dir "/shifted.ben"))

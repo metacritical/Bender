@@ -1,0 +1,32 @@
+# Emit actual private helpers and their entry guards for a direct C probe.
+# The wrapper exposes the poll debit and exercises a zero-arity call.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ../tools/native-loop-strip-private :as plan)
+(import ../tools/native-loop-strip-private-emit :as emit)
+(import ../tools/native-loop-strip-int :as ints)
+(os/setenv "BENDER_WPO_PRIVATE_COUNTDOWN" "1")
+(os/setenv "BENDER_WPO_MACHINE_DOUBLE" "1")
+(defn make-stop [limit]
+  (fn [v]
+    (var x v) (var i 0)
+    (while (< i limit) (when (< x 1) (break)) (-- x) (++ i))
+    i))
+(defn scale [v w]
+  (var x v) (var i 0)
+  (while (< i 1) (set x (* 2.0 (* x w))) (++ i))
+  x)
+(defn fixed [] (var i 0) (while (< i 7) (++ i)) i)
+(def sites @{})
+(each [id func types] [[1 (make-stop 50) [:num]] [2 scale [:num :num]] [3 fixed []]]
+  (def an (plan/analyze-loop-fn {:d (disasm func)} types))
+  (assert (and an (= (not= id 2) (boolean (an :countdown)))))
+  (put sites id @{:priv-kind :fn-loop :priv-an an :hid id :bound-hid (when (= id 1) 1)}))
+(def p {:calls-cx {:sites sites}})
+(print ints/spec-integral)
+(emit/prelude-emit print {0 p})
+(print "static int check_bound(double limit) {")
+(emit/emit-entry-extras print p (fn [_] "limit") nil)
+(print "return 1; }")
+(print "static int fixed(void) { double result; int32_t nxls_sp_;")
+(emit/emit-site-call print p (sites 3) [] "result" nil 3 nil)
+(print "return result == 7 && nxls_sp_ == 8; }")

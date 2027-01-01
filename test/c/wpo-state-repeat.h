@@ -58,6 +58,35 @@ static void repeat_case(BenderTuple all, int n, int width, int space, int budget
     assert(!fesetenv(FE_DFL_ENV) && !feraiseexcept(FE_DIVBYZERO));
 #if TEST_CARRY
     if (count == 3 && pc == 31) {
+#if TEST_COUNTERS
+        /* Check all four live inputs before the first floating operation.
+         * AI-authored by OpenAI GPT-6.3 Astra. */
+        Bender *sources[] = {s + 4, s + 5, s + 2, cells};
+        for (int k = 0; k < 4; k++) {
+            Bender old = *sources[k];
+            for (int j = 0; j < 5; j++) {
+                Bender bad = bender_wrap_number(j == 0 ? -0.0 : j == 1 ? 0.5 : j == 2 ? -1.0 :
+                                                k < 2 ? 4294967233.0 : 4294967296.0);
+                if (j == 4) bad.u64 = UINT64_C(0x7ff0000000000001);
+                *sources[k] = bad;
+                assert(STATE_REPEAT(f, d, s, all[1]) == -1);
+                assert(sources[k]->u64 == bad.u64 && fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
+                *sources[k] = old;
+                assert(!memcmp(s, before, sizeof before) && buf->count == 0 && buf->data[0] == 0xab);
+                assert(bender_vm.quantum_remaining == budget && bender_vm.native_continuations == edges);
+                assert(cells[4].u64 == bender_wrap_integer(42).u64 && bender_fiber_frame(f)->pc == d->bytecode + 10);
+            }
+        }
+        puts("PASS carried counters: 20 bit-exact guard refusals");
+        /* The second element is never reached. A batch still refuses it,
+         * while the single-call path checks just the first element. */
+        bender_array_push(thresholds, bender_wrap_nil());
+        assert(STATE_REPEAT(f, d, s, all[1]) == -1);
+        assert(!buf->count && !memcmp(s, before, sizeof before));
+        assert(bender_vm.quantum_remaining == budget && bender_vm.native_continuations == edges);
+        assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO && cells[4].u64 == bender_wrap_integer(42).u64);
+        --thresholds->count;
+#endif
         /* The fallback also accepts some out-of-range integers. Call the
          * batch directly to distinguish refusal from successful replay. */
         Bender saved[5];
