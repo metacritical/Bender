@@ -94,6 +94,7 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/aot-compile-driver.ben \
 	tools/aot-compile-planner.ben \
 	tools/aot-compile-objects.ben \
+	tools/aot-image-names.ben \
 	tools/aot-compile-cache.ben \
 	tools/native-partition.ben \
 	tools/native-sealed-guard.ben \

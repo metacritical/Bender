@@ -48,6 +48,7 @@
    ["BENDER_WPO_I32_PERMUTATION" "1" "Try guarded integer permutation loops with CALL_ABI."]
    ["BENDER_WPO_I32_WRITERS" "0" "Disable production specialization of complete integer array fills."]
    ["BENDER_WPO_INCREMENTAL" "1" "Reuse compatible local build results unless --no-incremental is given."]
+   ["BENDER_WPO_IMAGE_NAMES" "1" "Omit registry lookups for symbol names absent from small AOT images (experimental)."]
    ["BENDER_WPO_INDEXED_ORIGINS" "1" "Report indexed value origins in global storage analysis."]
    ["BENDER_WPO_INDUCTION" "1" "Prove typed-vector indices from loop induction variables."]
    ["BENDER_WPO_JIT_COPY" "1" "Request batched copies from eligible boxed executors."]

@@ -1,0 +1,27 @@
+# A registry reference in marsh.c contains the complete name bytes.
+# Absence proves a lookup unnecessary. An occurrence in data, a longer
+# name or unrelated code merely retains an extra lookup. This list is
+# private to image decoding, not the live core environment.
+# AI-authored by OpenAI GPT-6.3 Astra.
+
+(defn select
+  "Return an ordered subset of the existing names. Keep the original
+   list if the search would inspect more than 16 MiB of image bytes."
+  [names image]
+  (when (> (* (length names) (length image)) 16777216) (break names))
+  (def kept-names @[])
+  (each k names
+    (when (or (not (symbol? k)) (zero? (length k))
+              (> (length k) 1024) (string/find k image))
+      (array/push kept-names k)))
+  # A portable C array initializer needs at least one element.
+  (if (empty? kept-names) names kept-names))
+
+(defn listing [rreg image]
+  (def all-names (distinct (values rreg)))
+  (def names (if (= "1" (os/getenv "BENDER_WPO_IMAGE_NAMES"))
+               (select all-names image) all-names))
+  # Reverse registry keys include process-local addresses. Sort only
+  # the emitted lookup list; preserve the original alias choices.
+  (when (= "1" (os/getenv "BENDER_WPO_INCREMENTAL")) (sort names))
+  names)

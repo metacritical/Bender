@@ -99,6 +99,22 @@ fi
 BENDER_TOOLS="$tools"
 export BENDER_TOOLS
 build_and_check "BENDER_TOOLS"
+# Registry pruning only changes the private decoder dictionary. Check
+# the payload, normal execution and a core function used only by -e.
+# AI-authored by OpenAI GPT-6.3 Astra.
+for mode in 0 1; do
+    BENDER_WPO_IMAGE_NAMES="$mode" "$prefix/bin/bender" --aot tiny.ben --native \
+        --no-auto-pgo --no-jit -o "names$mode" > "names$mode.log" 2>&1 || {
+            cat "names$mode.log" >&2; exit 1; }
+    grep '^static const unsigned char bender_aot_image\[\]' "names$mode.c" > "image$mode.txt"
+    test "$(./names"$mode")" = 999000
+    test "$(./names"$mode" -e '(print (string/ascii-upper "ok"))')" = OK
+done
+cmp image0.txt image1.txt
+grep -q '^  "string/ascii-upper",' names0.c
+if grep -q '^  "string/ascii-upper",' names1.c; then
+    echo "unused registry name survived" >&2; exit 1
+fi
 # Resolve public modules from the staged prefix (the binary's configured
 # module path can still point at the original build prefix).
 check_module() {

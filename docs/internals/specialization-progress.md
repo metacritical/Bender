@@ -875,3 +875,22 @@ intervals, growth, suspension, deoptimization, GC and telemetry.
 `BENDER_BYTE_SCALAR` at C compilation keeps scalar spans, and
 `BENDER_WPO_BYTE_SPANS=0` during generation disables spans entirely.
 Implementation and probes AI-authored by OpenAI GPT-6.3 Astra.
+
+## Small AOT image registries (opt-in)
+
+`BENDER_WPO_IMAGE_NAMES=1` asks [the image generator](../../tools/aot-image-names.ben)
+to shorten the private lookup list used to unmarshal an application.
+`LB_REGISTRY` in `src/core/marsh.c` writes the symbol's full bytes after
+the length. The generator keeps any name found anywhere in the image,
+including false positives inside data. It also keeps nonsymbols, empty
+names and names longer than 1,024 bytes. It uses the full list when
+the image size times the number of names exceeds 16 MiB or the result
+would be empty. The embedded bytes, alias choice, live core environment
+and `-e` behavior stay unchanged. The switch is off by default.
+
+After a clean native build, run `build/bender --no-jit
+test/suite-aot-image-names.ben` and `make CC=clang NATIVE_EXECUTORS=1
+test-install-aot`. The first test round-trips registry references across
+length encodings. The installation probe compares both image payloads,
+runs both binaries and resolves a core function absent from the shorter
+list. AI-authored by OpenAI GPT-6.3 Astra.

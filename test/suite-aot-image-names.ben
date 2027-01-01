@@ -1,0 +1,28 @@
+# Decode using only emitted keys. Distinct registry objects, duplicate
+# references, long names, embedded zeros and false positives must work.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/aot-image-names :as names)
+(start-suite)
+(def missing 'missing-name)
+(def extra 'literal)
+(each n [1 2 63 127 128 255 1024 1025 8191 8192]
+  (def sym (symbol (string/repeat "q" n)))
+  (def obj @[])
+  (def reg @{sym obj 'print print missing + extra -})
+  (def image (marshal [obj print "literal" obj] @{obj sym print 'print}))
+  (def kept (names/select @[missing sym 'print extra] image))
+  (assert (deep= kept @[sym 'print extra]))
+  (def subset @{})
+  (each k kept (put subset k (reg k)))
+  (def decoded (unmarshal image subset))
+  (assert (= obj (first decoded) (last decoded)))
+  (assert (= print (decoded 1))))
+(assert (deep= @['abc] (names/select @['abc missing] @"abc\x00def")))
+(assert (deep= @['def] (names/select @['def missing] @"abc\x00def")))
+(assert (deep= @['abc missing] (names/select @['abc missing] @"")))
+(assert (deep= @['abc :other] (names/select @['abc :other missing] "abc")))
+(def big (array/new-filled 1025 missing))
+(array/push big 'abc)
+(assert (= big (names/select big (string/repeat "abc" 5500))))
+(end-suite)

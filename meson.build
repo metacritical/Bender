@@ -893,6 +893,7 @@ install_data(
   'tools/aot-compile-driver.ben',
   'tools/aot-compile-planner.ben',
   'tools/aot-compile-objects.ben',
+  'tools/aot-image-names.ben',
   'tools/aot-compile-cache.ben',
   'tools/native-partition.ben',
   'tools/native-sealed-guard.ben',
