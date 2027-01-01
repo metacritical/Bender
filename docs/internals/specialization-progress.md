@@ -316,7 +316,7 @@ The ARM64 instructions below came from Clang.
 | `2450e8368` | Enable the five capture passes in production WPO. Keep release, VM and JIT policies unchanged. Test both selectors and each opt-out. |
 
 Each switch takes the `BENDER_WPO_` prefix. Set `STATE_U32`,
-`STATE_LITERALS`, `STATE_CALL`, `STATE_CHAIN` or `STATE_REPEAT` to
+`STATE_LITERALS`, `STATE_CALL`, `STATE_CHAIN`, `STATE_REPEAT` or `STATE_CARRY` to
 `0` when building the application to disable that pass. For example,
 `BENDER_WPO_STATE_LITERALS=0` keeps the live operands, while
 `BENDER_WPO_STATE_CALL=0` disables both nested and repeated calls.
@@ -341,9 +341,9 @@ Production used 80.7% and 79.9% less time than the `STATE_U32=0` builds.
 LLDB stopped at `msub` and `fdiv` inside the batch helper in the
 measured executable. Clang lowered the constant remainder to a multiply,
 shift and subtraction. The later binary64 division still executes.
-In the shared-feedback build the loop backedge still passes through
-the conversion from the boxed cell to uint32. Carrying the previous
-exact residue into the next iteration is a remaining opportunity.
+At `2450e8368` the shared-feedback build still converted the boxed
+cell to uint32 on each backedge. The next section on
+[carried state](#carrying-an-integer-between-calls) measures that cost.
 
 | Fannkuch input | Production | Retained storage | Retained storage + `I32_BOUNDS` |
 |---:|---:|---:|---:|
@@ -439,8 +439,83 @@ Clean cross-builds from the same Git archive passed two focused checks:
   The Windows process needs its own callable toolchain for PGO publication
   and release replay. The broader Wine test run remains open.
 
-Next: carry proven ranges across general call boundaries, keep
-recurrence values unboxed between iterations and extend the common
-proofs for bounds and constant divisors to direct AOT and JIT.
+## Carrying an integer between calls
+
+2027-01-01: AI-authored by OpenAI GPT-6.3 Astra at Pankaj Doharey's
+direction. `e40760872` added an opt-in range proof for a single
+captured uint32 recurrence. `629824da2` enabled it in production WPO.
+Set `BENDER_WPO_STATE_CARRY=0` at build time to keep boxed batches.
+The optimization requires `STATE_REPEAT`. Ordinary release, VM and
+JIT policies did not change.
+
+`tools/wpo/state-carry.ben` first bounds successful stores starting
+from any uint32 value. It then checks that the resulting interval
+maps into itself. Entry guards check live bits and the initial
+interval. Operations outside the proof retain overflow and divisor
+checks. The consumer sees the producer's result, which may differ
+from the pending store. The batch publishes only after reserving all
+polls. A late refusal restores floating-point status and discards
+the staged bytes, cell and frame.
+
+In FASTA the largest incoming residue is 139,967. Multiplying it by
+3,877 and adding 29,573 gives 542,681,632, so both steps fit in uint32.
+On Apple M2 Pro, Clang 21, the linked helper grew from 343 to 362
+ARM64 instructions including cold exits. Its backedge returns to the
+multiply-add without decoding a boxed residue. LLDB stopped at `msub`
+and `fdiv` at byte offsets 584 and 592. The division remains binary64.
+These are generated C results. No direct object or JIT entry is implied.
+
+### Isolated control at `629824da2`
+
+Use the [clean transaction build](../../bench/bytecode-coverage/README.md#measuring-call-and-array-transactions)
+and run the following with a fresh external output directory:
+
+```sh
+make CC=clang NATIVE_EXECUTORS=1 bench-bytecode-transactions ARGS="--carry --out $HOME/bender-carry"
+```
+
+Whole-process medians in milliseconds, one worker, static WPO, no JIT
+or PGO. Each size used a warmup and 12 paired rounds alternating order.
+Every output matched the independent reference.
+
+| FASTA input | Boxed | Production | Time reduction | Rounds faster |
+|---:|---:|---:|---:|---:|
+| 700000 | 146.841 | 131.341 | 10.56% | 12/12 |
+| 360001 | 80.953 | 73.444 | 9.28% | 12/12 |
+
+At `e40760872`, separate shared-feedback runs reduced the medians
+from 146.770 to 131.511 ms and from 80.449 to 72.483 ms. The generated
+native C for the other eight Game programs was byte-identical between
+`2450e8368` and `629824da2` in the shared-feedback comparison. There is
+no evidence of a general speedup across all eight.
+
+`test-wpo-state` exercised all 139,968 initial residues in three-step
+batches with and without literal substitution. Both modes completed
+8,000 pairs in 134 batches at size 1000. The linked refusals covered
+negative zero, fractions, signaling NaN, a zero modulus, a failed
+entry bound and overflow on the second iteration. Both modes passed
+on macOS ARM64 with Clang and Linux ARM64 with GCC at `e40760872`.
+At `629824da2` on macOS the profile, captured-state, closure parity,
+retained storage, direct, loop parity and installed AOT gates passed.
+
+The clean macOS ARM64 build at `629824da2` passed
+`make CC=clang NATIVE_EXECUTORS=1 test`: 188,207 of 188,207 reported
+checks, zero skipped, 522 suite logs (498 with numeric summaries) and
+48 example logs. Clean Linux ARM64 and x86-64 builds at the same revision
+passed `make CC=gcc NATIVE_EXECUTORS=1 test-wpo-state` with GCC 12.2,
+including both exhaustive recurrence cases. A subsequent linked regression
+checks a producer that returns its old cell, with no final division.
+It compares all 131 output bytes and the final cell against the VM across
+multiple batches and under forced fallback.
+
+`eea837c3b` and `f2e517da1` made the GC test children portable, bounded
+their waits and checked signed Windows exit statuses. All 23 GC suites
+passed on macOS ARM64 (96,482 checks), and the 15 affected suites passed
+under MinGW/Wine. These checks leave open the Windows stack-switch and
+nested AOT portability issues. They do not certify a full hosted run.
+
+Next: carry proven ranges across more call boundaries, measure the
+cost of boxed rotation in Fannkuch and extend bounds and constant
+divisor proofs to direct AOT and JIT.
 Keep direct entry, profile-guided branch execution and JIT entry
 as separate checks. Continue the frontend roadmap independently.
