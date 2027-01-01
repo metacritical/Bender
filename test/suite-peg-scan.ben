@@ -53,6 +53,30 @@
 (each n [127 128 129]
   (check-scan '(* "a" "b") (string "!" (string/repeat "." (- n 2)) "ab") 1))
 
+# Sparse fixed windows, followed by overlapping and dense windows. Probe
+# every lane, an incomplete final block, nonmatching fifth columns, both
+# alternatives matching and the high bit of a 64-bit mask.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def long-pad (string/repeat "." 4096))
+(def choices '(choice (* "abcd" (set "xz")) (* (range "ab") "bcdz")))
+(for lane 0 16
+  (def gap (string/repeat "." lane))
+  (check-scan choices (string "!" gap "abcdyabcdxbbcdzabcdz" long-pad gap "abcdz") 1)
+  (check-scan "aaaa" (buffer gap "aaaaa" long-pad (string/repeat "a" 42) "aaaa") 0))
+(each n [4095 4096 4097]
+  (check-scan "xy\0\xff" (string "xy\0\xff" (string/repeat "." (- n 8)) "xy\0\xff") 0))
+(let [a (string/repeat "a" 32) b (string/repeat "\xff" 32)]
+  (check-scan ~(choice ,a ,b) (string b long-pad a b) 0)
+  (check-scan (string b a) (string b a long-pad b a) 0))
+(check-scan '(choice "abcd" "efgh" "ijkl") (string "abcd" long-pad "ijkl") 0)
+(check-scan '(* "abc" (set "de")) (string "abcd" long-pad "abce") 0)
+(let [subject (buffer "abcdabcdabce" long-pad)]
+  (defn rewrite [_]
+    (put subject 7 101)
+    (put subject 11 100)
+    "!")
+  (assert (deep= (buffer "!abce!" long-pad) (peg/replace-all "abcd" rewrite subject))))
+
 # Delimited payloads, repeated delimiters, almost-matches and missing ends.
 (each rule '[(* "<" (any (if-not ">" 1)) ">")
              (* "<" (some (if-not ">" 1)) ">")

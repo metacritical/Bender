@@ -41,6 +41,24 @@ including tail children where the interpreter can reuse a level. Falling
 back leaves the actual recursion checks and any resulting errors to `peg_rule`.
 The limits also bound planning for cyclic grammars and shared subexpressions.
 
+### Filtering candidate starts
+
+On little-endian ARM64 with NEON and GCC or Clang, a search with at least
+4096 bytes left can test 16 starts together. This requires one or two arms
+with at least four positions per arm that each accept exactly one byte.
+Every match must satisfy those four comparisons in at least one arm.
+The scanner checks surviving starts in order against **every** position
+of the original masks. The last lane must have a complete window in
+bounds. After a hit it resumes one byte after the start for overlapping
+searches, or at the end for replacements.
+
+If more than four starts survive in a block, or fewer than 16 full
+windows remain, Shift-And resumes at the first unchecked start with
+empty prefix state. Callback replacements stay outside the filter.
+Define `BENDER_PEG_SCALAR` when compiling the runtime to disable the
+filter. The AI-authored differential cases cover every lane, NUL and
+high bytes, dense prefixes, offsets, both mask endpoints and mutation.
+
 ## Other paths and effects
 
 - For a single-byte literal, a literal over 64 bytes, or a literal on a short

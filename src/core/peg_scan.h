@@ -4,6 +4,15 @@
 #ifndef BENDER_PEG_SCAN_H
 #define BENDER_PEG_SCAN_H
 
+#if defined(__aarch64__) && defined(__ARM_NEON) && defined(__AARCH64EL__) && \
+    (defined(__clang__) || defined(__GNUC__)) && !defined(_MSC_VER) && !defined(BENDER_PEG_SCALAR)
+#include <arm_neon.h>
+#define BENDER_PEG_FILTER 1
+typedef struct {
+    uint8_t pos[4], byte[4];
+} PegScanFilter;
+#endif
+
 typedef enum {
     PEG_SCAN_ONE,
     PEG_SCAN_FIND_ALL,
@@ -19,7 +28,82 @@ typedef struct {
     int require_content;
     const uint64_t *masks;
     uint64_t starts, ends, active;
+#ifdef BENDER_PEG_FILTER
+    PegScanFilter filters[2];
+    int filtered;
+#endif
 } PegScan;
+
+#ifdef BENDER_PEG_FILTER
+/* A position accepted by exactly one byte is a necessary equality test.
+ * Choose four per arm, then check every surviving candidate against all
+ * columns of the original masks. AI-authored by OpenAI GPT-6.3 Astra. */
+static void peg_scan_select(PegScan *scan, uint32_t arms) {
+    if (arms > 2 || scan->width < 4) return;
+    uint64_t seen = 0, repeated = 0;
+    for (unsigned i = 0; i < 256; i++) {
+        repeated |= seen & scan->masks[i];
+        seen |= scan->masks[i];
+    }
+    uint64_t single = seen & ~repeated;
+    for (uint32_t arm = 0; arm < arms; arm++) {
+        PegScanFilter *f = &scan->filters[arm];
+        int n = 0;
+        for (int j = 0; j < scan->width && n < 4; j++) {
+            uint64_t bit = UINT64_C(1) << (arm * scan->width + j);
+            if (!(bit & single)) continue;
+            unsigned b = 0;
+            while (!(bit & scan->masks[b])) b++;
+            f->pos[n] = (uint8_t)j;
+            f->byte[n++] = (uint8_t)b;
+        }
+        if (n < 4) return;
+    }
+    scan->filtered = (int)arms;
+}
+
+static inline uint8x16_t peg_scan_candidates(const PegScanFilter *f, const uint8_t *s) {
+    uint8x16_t a = vceqq_u8(vld1q_u8(s + f->pos[0]), vdupq_n_u8(f->byte[0]));
+    uint8x16_t b = vceqq_u8(vld1q_u8(s + f->pos[1]), vdupq_n_u8(f->byte[1]));
+    uint8x16_t c = vceqq_u8(vld1q_u8(s + f->pos[2]), vdupq_n_u8(f->byte[2]));
+    uint8x16_t d = vceqq_u8(vld1q_u8(s + f->pos[3]), vdupq_n_u8(f->byte[3]));
+    return vandq_u8(vandq_u8(a, b), vandq_u8(c, d));
+}
+
+/* Enter with no partially matched prefixes. Even lane 15 has a full
+ * window. Transfer a dense block or short tail to Shift-And at the
+ * first unchecked start, with the same empty prefix state. */
+static int peg_scan_filter(PegScan *scan, const uint8_t *text, int32_t len) {
+    int32_t i = scan->cursor;
+    int32_t width = scan->width;
+    for (; len - i >= width + 15; i += 16) {
+        uint8x16_t m = peg_scan_candidates(scan->filters, text + i);
+        if (scan->filtered == 2)
+            m = vorrq_u8(m, peg_scan_candidates(scan->filters + 1, text + i));
+        uint64_t hits = vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(m), 4)), 0);
+        if (!hits) continue;
+        /* Little endian: one nibble per candidate in increasing order. */
+        hits &= UINT64_C(0x1111111111111111);
+        if (hits & (hits - 1) && __builtin_popcountll(hits) > 4) break;
+        do {
+            int32_t start = i + __builtin_ctzll(hits) / 4;
+            uint64_t arms = scan->starts;
+            for (int j = 0; j < width && arms; j++)
+                arms &= scan->masks[text[start + j]] >> j;
+            if (arms) {
+                scan->start = start;
+                scan->end = start + width;
+                scan->cursor = scan->overlap ? start + 1 : scan->end;
+                return 1;
+            }
+            hits &= hits - 1;
+        } while (hits);
+    }
+    scan->cursor = i;
+    scan->filtered = 0;
+    return 0;
+}
+#endif
 
 /* Each byte of each alternative gets one bit, even for shared subrules.
  * Bound the traversal separately: unary sequences can be cyclic and DAGs
@@ -104,6 +188,9 @@ static int peg_scan_build(PegScan *scan, PegCall *c, const uint32_t *rule, int32
     scan->masks = masks;
     scan->starts = starts;
     scan->ends = starts << (width - 1);
+#ifdef BENDER_PEG_FILTER
+    if (c->bytes.len - c->start >= 4096) peg_scan_select(scan, arms);
+#endif
     return 1;
 }
 
@@ -188,6 +275,9 @@ static PegScan peg_scan_init(PegCall *c, PegScanMode mode) {
 static int peg_scan_next(PegScan *scan, PegCall *c) {
     const uint8_t *text = c->bytes.bytes;
     int32_t len = c->bytes.len;
+#ifdef BENDER_PEG_FILTER
+    if (scan->filtered && peg_scan_filter(scan, text, len)) return 1;
+#endif
     int32_t i = scan->cursor;
     if (scan->masks) {
         uint64_t active = scan->active;
