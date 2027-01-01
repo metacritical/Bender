@@ -6,6 +6,7 @@
 (import ./wpo/ssa)
 (import ./wpo/i32-decode :as signed)
 (import ./native-exact-divide :as fp)
+(import ./native-slice-hit :as slice)
 
 (defn- need [condition]
   (unless condition (error :table-hit-unsupported)))
@@ -149,5 +150,15 @@
       (when-let [hit (plan (get-in defs [rep :d]))]
         (put sites pc (assoc hit :rep rep)))))
   (unless (empty? sites)
-    {:declare (fn [out] (declarations out prefix sites))
-     :emit (fn [out pc dst] (when-let [site (sites pc)] (emit out prefix pc dst site)))}))
+    (def slices @{})
+    (def counter (string "nx_slice_hit_" id "_"))
+    (when (= "1" (os/getenv "BENDER_WPO_SLICE_HIT"))
+      (eachp [pc site] sites
+        (when-let [p (slice/plan d pc site)]
+          (put slices (p :first) p))))
+    {:declare (fn [out]
+                (declarations out prefix sites)
+                (unless (empty? slices) (slice/declarations out counter slices)))
+     :emit (fn [out pc dst]
+             (when-let [p (slices pc)] (slice/emit out counter p operand))
+             (when-let [site (sites pc)] (emit out prefix pc dst site)))}))

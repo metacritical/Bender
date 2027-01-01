@@ -113,7 +113,7 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/bender-doc.ben tools/doc-extract.ben tools/doc-libraries.ben tools/doc-benchmarks.ben tools/doc-markdown.ben tools/doc-html.ben tools/doc-search.ben tools/doc-assets.ben \
 	tools/doc-examples.ben tools/doc-highlight.ben tools/doc-mascot.ben tools/doc-theme.ben tools/doc-theme-pages.ben tools/doc-bend.ben tools/doc-chrome.ben tools/doc-home.ben \
 	tools/linalg-native-gen.ben tools/linalg-native-roots.ben \
-	tools/loop-executor-table-reuse.ben tools/native-table-hit.ben \
+	tools/loop-executor-table-reuse.ben tools/native-table-hit.ben tools/native-slice-hit.ben \
 	tools/loop-executor-jit-copy.ben \
 	tools/loop-executor-array-transfer.ben \
 	tools/native-tvec-loop.ben tools/native-tvec-decode.ben tools/native-tvec-cfg.ben tools/native-tvec-resident.ben tools/native-scalar-strip.ben \
@@ -387,6 +387,7 @@ BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training
 					src/core/native_fill_primitive.h \
 					src/core/native_format_fusion.h \
 					src/core/native_leaf_call.h \
+					src/core/native_slice_hit.h \
 					src/core/gc_charge.h \
 					src/core/gc_stats.h \
 					src/core/gc_minor_reclaim.h \
@@ -490,6 +491,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/native_fill_primitive.c \
 				   src/core/native_format_fusion.c \
 				   src/core/native_leaf_call.c \
+				   src/core/native_slice_hit.c \
 				   src/core/gc_charge.c \
 				   src/core/execmem.c \
 				   src/core/native_jit_copy.c \

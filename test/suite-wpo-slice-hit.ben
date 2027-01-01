@@ -1,0 +1,37 @@
+# The temporary key has one use on the checked path. Unrelated data
+# flow, a second use or a side entry must reject the entire fusion.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-table-hit :as hit)
+(import ../tools/native-slice-hit :as slice)
+(start-suite)
+
+(def updater (hit/plan (disasm (fn [t k] (put t k (+ 1 (get t k 0)))))))
+(defn caller [f]
+  (fn [t s i j] (f t (string/slice s i j)) t))
+(def sample (disasm (caller identity)))
+(def pc (dec (dec (length (sample :bytecode)))))
+(def proof (slice/plan sample pc updater))
+(assert proof (string/format "%q" (sample :bytecode)))
+(assert (= (proof :first) (- pc 3)))
+(assert (= (proof :table) 0))
+(assert (= (proof :capture) 0))
+(assert (nil? (slice/plan sample pc (assoc updater :key 0 :table 1))))
+(assert (nil? (slice/plan sample pc (assoc updater :argc 3))))
+(assert (nil? (slice/plan sample pc (assoc updater :key 0))))
+(assert (nil? (slice/plan (assoc sample :constants [string/replace]) pc updater)))
+(assert (nil? (slice/plan (assoc sample :environments []) pc updater)))
+(def words (array/slice (sample :bytecode-words)))
+(put words (dec pc) (+ 128 (words (dec pc))))
+(assert (nil? (slice/plan (assoc sample :bytecode-words words) pc updater)))
+# An extra predecessor may reach the second call with an unrelated key.
+(def looped (array/slice (sample :bytecode)))
+(def raw (array/slice (sample :bytecode-words)))
+(put looped (inc pc) '(jmp -3))
+(put raw (inc pc) (+ 28 (- 4294967296 (* 3 256))))
+(assert (nil? (slice/plan (merge sample {:bytecode looped :bytecode-words raw}) pc updater)))
+(defn escapes [f]
+  (fn [t s i j] (def k (string/slice s i j)) (f t k) k))
+(def live (disasm (escapes identity)))
+(assert (nil? (slice/plan live (- (length (live :bytecode)) 2) updater)))
+(end-suite)

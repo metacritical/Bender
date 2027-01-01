@@ -8400,6 +8400,7 @@
      "src/core/native_fill_primitive.h"
      "src/core/native_format_fusion.h"
      "src/core/native_leaf_call.h"
+     "src/core/native_slice_hit.h"
      "src/core/gc_charge.h"
      "src/core/gc_stats.h"
      "src/core/gc_minor_reclaim.h"
@@ -8595,6 +8596,7 @@
       "src/core/native_branch_commit.c"
       "src/core/buffer_bulk.c"
       "src/core/string_bulk.c"
+      "src/core/native_slice_hit.c"
       # AI-authored: uncontested quantum refill (appended: layout-neutral).
       "src/core/quantum_refill.c"
       # AI-authored: automatic (contention-armed) quantum (appended).

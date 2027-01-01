@@ -67,13 +67,13 @@ def direct_defines(generated):
     return defines
 
 
-def linked_counts(result, oracle, sites, label):
+def linked_counts(result, oracle, sites, label, probe=PROBE):
     lines = result.stderr.splitlines(keepends=True)
     if lines and REGISTRATION.fullmatch(lines[0].rstrip(b"\r\n")):
         lines.pop(0)
     counters, program_errors = [], []
     for line in lines:
-        match = PROBE.fullmatch(line.rstrip(b"\r\n"))
+        match = probe.fullmatch(line.rstrip(b"\r\n"))
         if match:
             counters.append(int(match[1]))
         else:
@@ -162,6 +162,37 @@ def qualify(work):
             if not minimum <= commits <= maximum:
                 raise RuntimeError(f"{label}/{case}: {commits} commits outside [{minimum}, {maximum}]")
     print(f"linked: {len(FIXTURE_HITS)} cases matched VM with reuse, table-hit, and forced deopt", flush=True)
+
+    # Use separate probe builds to count only the two-call fusion, never
+    # ordinary table hits. AI-authored by OpenAI GPT-6.3 Astra.
+    fixture = ROOT / "test/fixtures/wpo-slice-hit.ben"
+    slice_probe = re.compile(rb"wpo-slice-hit commits=([1-9][0-9]*)")
+    for enabled in ("0", "1"):
+        image, generated = generate("slice" + enabled, fixture, **linked_settings,
+                                    BENDER_WPO_TABLE_HIT="1", BENDER_WPO_SLICE_HIT=enabled)
+        native = generated / "native.c"
+        sites = native.read_text().count("/* WPO borrowed slice */")
+        if sites != 2 * int(enabled):
+            raise RuntimeError(f"slice {enabled}: expected {2 * int(enabled)} sites, got {sites}")
+        if not sites:
+            continue
+        run(*cc, *cflags, "-UBENDER_WPO_TABLE_HIT_PROBE", "-DBENDER_WPO_SLICE_HIT_PROBE",
+            "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1",
+            image.with_suffix(".c"), native, archive, *libs, "-o", image)
+        for case in ("hits", "miss", "buffer", "wide", "fraction", "prototype", "error"):
+            oracle = run(cli, "--no-jit", fixture, case, **VERIFY_GC)
+            if oracle.stdout != f"{case} ok\n".encode() or oracle.stderr:
+                raise RuntimeError(f"slice VM/{case}: unexpected output")
+            for mode in ({}, {"BENDER_NATIVE_FORCE_DEOPT": "1"}, {"BENDER_TIMESLICE": "7"}):
+                result = run(image, case, **mode, **VERIFY_GC)
+                count = linked_counts(result, oracle, sites, f"slice/{case}/{mode}", slice_probe)
+                if "BENDER_NATIVE_FORCE_DEOPT" in mode or case not in ("hits", "error"):
+                    assert count == 0, (case, mode, count)
+                elif case == "hits" and not mode:
+                    assert 48000 < count <= 95998, (case, mode, count)
+                elif case == "error":
+                    assert count <= 2, (case, mode, count)
+    print("slice: native entry, hit/miss, type, bounds, prototype, GC, quantum and deopt passed")
 
     _, generated = generate(
         "direct-fixture", DIRECT, BENDER_WPO_TABLE_HIT="1", BENDER_WPO_TABLE_REUSE="1",

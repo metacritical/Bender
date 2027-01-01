@@ -1,0 +1,78 @@
+# Fuse a non-escaping string/slice with a checked two-argument table
+# updater. Both original call sites remain executable on every refusal.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./wpo/cfg)
+(import ./wpo/ssa)
+
+(defn- need [ok] (unless ok (error :unsupported-slice)))
+
+(defn- prove [d pc site]
+  (need (and (= 2 (site :argc)) (>= pc 5) (< pc (dec (length (d :bytecode))))
+             (= 1 (length (get d :environments [])))))
+  (def graph (cfg/build d))
+  (def rows (graph :rows))
+  (def call (- pc 3))
+  (def start (- pc 5))
+  (eachp [index op] '[push3 ldc call push2 ldu call]
+    (def k (+ start index))
+    (need (= op ((rows k) :op)))
+    (when (> index 0)
+      (def preds ((graph :preds) k))
+      (need (and (= 1 (length preds)) (= (dec k) (preds 0))))))
+  (def [prim ci] ((rows (dec call)) :args))
+  (def [key slice-fn] ((rows call) :args))
+  (def push ((rows (inc call)) :args))
+  (def [fn-slot env capture] ((rows (dec pc)) :args))
+  (def [dst updater] ((rows pc) :args))
+  (def tab (push (site :table)))
+  (need (and (= string/slice ((d :constants) ci)) (= slice-fn prim)
+             (= key (push (site :key))) (not= key tab)
+             (= fn-slot updater) (= env 0)))
+  # A use on a phi edge, including a loop backedge, also counts as an
+  # escape. cfg/build has excluded nested closures capturing this frame.
+  (def flow (ssa/analyze graph))
+  (def value ((flow :values) ((((flow :uses) (inc call)) (site :key)) :value)))
+  (need (and (= :def (value :kind)) (= call (value :pc))
+             (= 1 (length (value :users)))))
+  {:first call :last pc :key key :table tab :fn-slot fn-slot :capture capture
+   :dst dst :update site})
+
+(defn plan [d pc site] (try (prove d pc site) ([_] nil)))
+
+(defn declarations [out prefix sites]
+  (out "#ifdef BENDER_WPO_SLICE_HIT_PROBE")
+  (each pc (sort (keys sites))
+    (def counter (string prefix pc))
+    (out "static BENDER_THREAD_LOCAL unsigned long long " counter ";")
+    (out "static void __attribute__((destructor)) " counter "_report(void) {")
+    (out "  if (" counter ") fprintf(stderr, \"wpo-slice-hit commits=%llu\\n\", " counter "); }"))
+  (out "#endif"))
+
+(defn emit [out prefix p operand]
+  (def update (p :update))
+  (def arith (update :arithmetic))
+  (out "#if defined(NX_POLL_CACHED_) && defined(BENDER_NANBOX_64) && defined(__GNUC__) && (defined(__aarch64__) || defined(__x86_64__)) && !defined(_MSC_VER)")
+  (out "#if !defined(BENDER_NATIVE_RETIRE_CENSUS) && !defined(BENDER_NATIVE_COMMIT_PROBE) && !defined(BENDER_NATIVE_RETIRE_HOOK)")
+  (out "  if (nxargc_ == 3 && bender_native_poll_room(2)) { /* WPO borrowed slice */")
+  (out "    extern BenderKV *bender_native_slice_hit(BenderFiber *, Bender, Bender, Bender, const BenderNativeCode *, uintptr_t);")
+  (out "    extern void bender_native_slice_commit(BenderKV *, Bender);")
+  (out "    Bender *nxenv_ = bender_native_captured_values(f, d, " (string (p :capture)) ");")
+  (out "    if (nxenv_) {")
+  (out "      Bender nxupdate_ = nxenv_[" (string (p :capture)) "], nxtable_ = s[" (string (p :table)) "];")
+  (out "      uintptr_t nxsp_; int32_t nxi_;")
+  (out "#if defined(__aarch64__)\n      __asm__ volatile(\"mov %0, sp\" : \"=r\"(nxsp_));")
+  (out "#else\n      __asm__ volatile(\"mov %%rsp, %0\" : \"=r\"(nxsp_));\n#endif")
+  (out "      BenderKV *nxhit_ = bender_native_slice_hit(f, nxcallee_, nxtable_, nxupdate_, nf_code_"
+       (string (update :rep)) "(), nxsp_);")
+  (out "      if (nxhit_ && nx_i32_decode(nxhit_->value.u64, &nxi_)) {")
+  (out "        Bender nxold_ = nxhit_->value;")
+  (out "        bender_native_poll_consume(2);")
+  (out "        Bender nxnew_ = bender_wrap_number(" (if (= :add (arith :op)) "NXH_FADD" "NXH_FSUB")
+       "(" (operand (arith :lhs)) ", " (operand (arith :rhs)) "));")
+  (out "        bender_native_slice_commit(nxhit_, nxnew_);")
+  (out "        s[" (string (p :key)) "] = bender_wrap_nil();")
+  (out "        s[" (string (p :fn-slot)) "] = nxupdate_;")
+  (out "        s[" (string (p :dst)) "] = " (if (= :arg ((update :return) 0)) "nxtable_" "nxnew_") ";")
+  (out "        f->stacktop = f->stackstart; NX_TICK(); NX_TICK(); NX_TICK();")
+  (out "#ifdef BENDER_WPO_SLICE_HIT_PROBE\n        ++" prefix (string (p :first)) ";\n#endif")
+  (out "        goto L" (string (inc (p :last))) ";\n      }\n    }\n  }\n#endif\n#endif"))

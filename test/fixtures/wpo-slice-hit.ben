@@ -1,0 +1,64 @@
+# Verify live key bytes and counted updates, including misses, table
+# growth, wrong receiver shapes and errors after committed prefixes.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn increment [t k] (put t k (+ 1 (get t k 0))))
+(defn subtract [k t] (put t k (- (get t k 0) 2)))
+
+(defn accumulate [t text width]
+  (var i 0)
+  (def n (- (length text) width))
+  (while (<= i n)
+    (increment t (string/slice text i (+ i width)))
+    (++ i))
+  t)
+
+(defn decrease [t text width]
+  (var i 0)
+  (def n (- (length text) width))
+  (while (<= i n)
+    (subtract (string/slice text i (+ i width)) t)
+    (++ i))
+  t)
+
+(defn exercise [kind]
+  (def t (table/new 4))
+  (case kind
+    "hits"
+    (do
+      (def text (string/repeat "A\x00B\xff" 12000))
+      (put t "A\x00" 1)
+      (put t "\x00B" 0)
+      (put t "B\xff" 0)
+      (put t "\xffA" 0)
+      (gccollect)
+      (assert (= t (accumulate t text 2)))
+      (assert (= 4 (length t)))
+      (assert (= 12001 (t "A\x00")))
+      (assert (= 11999 (t "\xffA")))
+      (gccollect)
+      (decrease t text 2)
+      (assert (= -11999 (t "A\x00")))
+      (assert (= -12000 (t "B\xff"))))
+    "miss"
+    (do (accumulate t "0123456789abcdefghijklmnopqrstuvwxyz" 2)
+        (assert (= 35 (length t))) (assert (= 1 (t "yz"))))
+    "buffer"
+    (do (accumulate t (buffer "aaaaa") 2) (assert (= 4 (t "aa"))))
+    "wide"
+    (do (accumulate t (string/repeat "w" 300) 257)
+        (assert (= 44 (t (string/repeat "w" 257)))))
+    "fraction"
+    (do (put t "q" 0.25) (accumulate t "qqqq" 1) (assert (= 4.25 (t "q"))))
+    "prototype"
+    (do (table/setproto t @{"z" 40}) (accumulate t "zz" 1) (assert (= 42 (t "z"))))
+    "error"
+    (do
+      (put t "a" 10)
+      (put t "x" :invalid)
+      (def [ok] (protect (accumulate t "aaxaa" 1)))
+      (assert (not ok)) (assert (= 12 (t "a"))) (assert (= :invalid (t "x"))))
+    (error :case))
+  (print kind " ok"))
+
+(exercise ((dyn :args) 1))
+(os/exit 0)

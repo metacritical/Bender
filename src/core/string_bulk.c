@@ -4,6 +4,7 @@
 #include "bender-features.h"
 #include <bender.h>
 #include "util.h"
+#include "native_slice_hit.h"
 #endif
 
 BENDER_CORE_FN(cfun_string_translate,
@@ -42,7 +43,7 @@ BENDER_CORE_FN(cfun_string_translate,
 
 /* Probe with borrowed bytes. Only owned strings can match; a tombstone
  * cannot end the search. Never retain a bucket across an insertion. */
-static BenderKV *string_window_hit(BenderTable *t, const uint8_t *bytes, int32_t width) {
+BenderKV *bender_string_window_hit(BenderTable *t, const uint8_t *bytes, int32_t width) {
     if (!t->count) return NULL;
     int32_t hash = bender_string_calchash(bytes, width);
     int32_t index = bender_maphash(t->capacity, hash);
@@ -77,7 +78,7 @@ BENDER_CORE_FN(cfun_table_count_windows,
         bender_panic("invalid byte window range");
     for (int32_t i = 0; i < count; i++) {
         const uint8_t *bytes = text + start + i;
-        BenderKV *hit = string_window_hit(tab, bytes, width);
+        BenderKV *hit = bender_string_window_hit(tab, bytes, width);
         if (hit) {
             if (!bender_checktype(hit->value, BENDER_NUMBER))
                 bender_panic("expected numeric window count");

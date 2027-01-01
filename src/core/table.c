@@ -28,6 +28,7 @@
 #include <math.h>
 #include "gc_alloc_fast.h"
 #include "gc_minor_reclaim.h"
+#include "native_slice_hit.h"
 #endif
 
 #define BENDER_TABLE_FLAG_STACK 0x10000
@@ -257,6 +258,11 @@ BENDER_API int bender_native_table_get_fast(Bender ds, Bender key, Bender *out) 
     return bender_checktype(ds, BENDER_ABSTRACT) ? bender_record_native_get(ds, key, out) : 0;
 }
 
+int bender_table_plain_own(BenderTable *t) {
+    return !t->proto && !(t->gc.flags & BENDER_TABLE_FLAG_STACK) &&
+           bender_gc_type(t) == BENDER_MEMORY_TABLE;
+}
+
 /* AI-authored: perform the ordinary GET on a plain heap table with a
  * string key, and expose this very probe's bucket on an own hit. The
  * executor may borrow it only through a region with no mutation, GC,
@@ -266,8 +272,7 @@ BENDER_API int bender_native_table_get_reuse(Bender ds, Bender key, Bender *out,
     *hit = NULL;
     if (!bender_checktype(ds, BENDER_TABLE) || !bender_checktype(key, BENDER_STRING)) return 0;
     BenderTable *t = bender_unwrap_table(ds);
-    if (t->proto || (t->gc.flags & BENDER_TABLE_FLAG_STACK) ||
-            bender_gc_type(t) != BENDER_MEMORY_TABLE) return 0;
+    if (!bender_table_plain_own(t)) return 0;
     BenderKV *bucket = bender_table_find(t, key);
     if (bucket && !bender_checktype(bucket->key, BENDER_NIL)) {
         *hit = bucket;
