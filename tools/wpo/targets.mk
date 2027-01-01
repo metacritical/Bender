@@ -236,6 +236,7 @@ WPO_TOOLS+=tools/wpo/early-machine-entry.ben tools/wpo/early-machine-c.ben tools
 WPO_TOOLS+=tools/wpo/early-machine-nan.ben tools/wpo/early-machine-copies.ben
 WPO_TOOLS+=tools/wpo/early-machine-ranges.ben tools/wpo/early-machine-double.ben
 WPO_TOOLS+=tools/wpo/state-u32.ben
+WPO_TOOLS+=tools/wpo/state-call.ben
 WPO_TOOLS+=tools/wpo/early-machine-predicates.ben
 WPO_TOOLS+=tools/wpo/early-machine-tail.ben tools/wpo/early-machine-tail-entry.ben
 WPO_TOOLS+=tools/wpo/physical-arm64.ben tools/wpo/physical-arm64-asm.ben
@@ -985,7 +986,9 @@ test-wpo-unboxed-length: $(NATIVE_TEST_RUNTIME)
 test-wpo-state: $(NATIVE_TEST_RUNTIME)
 	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
 	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-state-u32.ben
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-state-call.ben
 	CC='$(HOSTCC)' sh test/wpo-state.sh
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-state-call.py
 
 .PHONY: test-wpo-direct
 test-wpo-direct: $(NATIVE_TEST_RUNTIME)

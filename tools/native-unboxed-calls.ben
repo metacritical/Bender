@@ -8,6 +8,7 @@
 (defn- descriptor [rep] (string "nx_" rep "_code"))
 (def- length-file (string (module/expand-path "native-unboxed-length.ben" ":cur:/:all:")))
 (def- result-file (string (module/expand-path "wpo/result-region.ben" ":cur:/:all:")))
+(def- state-file (string (module/expand-path "wpo/state-call.ben" ":cur:/:all:")))
 
 (def- prelude ```
 #include <float.h>
@@ -65,7 +66,7 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
 }
 ```)
 
-(defn plan [out defs callers call-map code-id &opt write-targets]
+(defn plan [out defs callers call-map code-id &opt write-targets captured-ids state-sites]
   (def bodies @{})
   (def sites @{})
   (def used @{})
@@ -115,7 +116,13 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
                             (assoc common :result-kind ((first (body :rows)) :result-kind))))
               (put used rep true)
               (put owners id per)))))))
-  (unless (empty? used)
+  # Captured calls are effectful. Keep them out of the pure helper, strip
+  # and result-region maps. AI-authored by OpenAI GPT-6.3 Astra.
+  (def emit-state
+    (when (and captured-ids state-sites (= "1" (os/getenv "BENDER_WPO_STATE_CALL"))
+               (= "1" (os/getenv "BENDER_WPO_STATE")) (= "1" (os/getenv "BENDER_WPO_STATE_U32")))
+      ((module/value (require state-file) 'prepare) defs callers call-map captured-ids state-sites)))
+  (when (or emit-state (not (empty? used)))
     (defn line [& xs] (buffer/push-string out #@xs "\n"))
     (line prelude)
     (line leaf/finite-guard)
@@ -146,7 +153,8 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
             (when selected
               (put per pc (assoc site :region selected :emit-region (module/value regions 'emit)))
               (set regional true))))))
-    (when (if length-prelude true (if regional true arithmetic?)) (line chain/arithmetic-prelude))
+    (when (if emit-state true (if length-prelude true (if regional true arithmetic?))) (line chain/arithmetic-prelude))
+    (when emit-state (emit-state line))
     (when regional (line (module/value regions 'prelude)))
     (when length-prelude (line length-prelude))
     (each rep (sort (keys used))
@@ -159,9 +167,11 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
         (leaf/emit line (cname rep) (body :d) (body :rows)))))
   sites)
 
-(defn boxed [sites]
-  (when sites
+(defn boxed [sites &opt state-sites]
+  (when (if sites true state-sites)
     (fn [out pc dst argv fused]
+      (when (if fused false (get state-sites pc))
+        ((state-sites pc) out pc dst))
       (when-let [site (get sites pc)]
         (when (site :length-call)
           (break ((site :length-call) out site pc dst argv fused)))

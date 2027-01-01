@@ -8427,6 +8427,7 @@
      # AI-authored (C1): frame-install lazy native-attach probe for run_vm.
      "src/core/vm_native_attach.h"
      "src/core/native_frame.h"
+     "src/core/native_captured_state.h"
      # AI-authored (P3h): opcode handler list (op_lookup and the slow-path switch).
      "src/core/vm_op_labels.h"
      # AI-authored: sru/sruim :>>> dispatch with the :>> fallback (vm.c-private).
@@ -8608,6 +8609,7 @@
       "src/core/linalg_pool.c"
       # AI-authored (Phase 3b): static helper call guards (appended).
       "src/core/native_helper.c"
+      "src/core/native_state_call.c"
       # AI-authored (Phase 3h step 5): loop-strip call-site entry gate.
       "src/core/native_strip_call.c"
       # AI-authored: GC statistics (gcstats); last, so no code moves.

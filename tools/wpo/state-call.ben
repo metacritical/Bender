@@ -1,0 +1,156 @@
+# A zero-argument captured leaf may bypass a real frame only as one
+# transaction. Never lend this body to pure call chains or loop strips.
+# The boxed call site and the ordinary captured executor own every miss.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./cfg :as cfg)
+(import ./state-u32 :as state)
+(import ../native-captured-state-wpo :as captured)
+(import ../native-exact-divide :as exact)
+(import ../bytecode-compat :as bc)
+
+(def- arithmetic '{add "+" addim "+" mul "*" mulim "*" rem "%" div "/" divim "/"})
+
+# Expressions denote exact uint32 values. The only operation permitted to
+# change floating-point status is a single terminal division after the poll.
+# Check even dead intermediate operations: a tag, overflow or bad divisor
+# must leave the whole call to the original executor.
+(defn- prove [d owner]
+  (def spec (captured/plan d))
+  (assert (and spec (= 0 (d :arity))))
+  (def end (spec :boundary))
+  (assert (= end (dec (length (d :bytecode)))))
+  (def rows ((cfg/build d) :rows))
+  (def terminal (rows end))
+  (assert (= 'ret (terminal :op)))
+  (def target (first (terminal :uses)))
+  (def hints (state/capture-literals owner d end))
+  (def locals @{})
+  (def cells @{})
+  (def lines @[])
+  (var store nil)
+  (var quotient nil)
+  (defn line [& parts] (array/push lines (string "  " #@parts)))
+  (defn literal [x]
+    (assert (and (int? x) (>= x 0)))
+    (string x "u"))
+  (defn load-cell [slot]
+    (def name (string "cx" slot))
+    (line "uint64_t " name "b = v[" slot "].u64;")
+    (if-let [n (get hints slot)]
+      (do
+        (line "if (" name "b != bender_wrap_number((double)" n ").u64) return 0;")
+        (literal n))
+      (do
+        (line "uint32_t " name " = nx_state_u32(" name "b);")
+        (line "if (!" name " && " name "b) return 0;")
+        name)))
+  (for pc 0 end
+    (def row (rows pc))
+    (def op (bc/canonical-op (row :op)))
+    (def [a b c] (row :args))
+    (each slot (row :uses) (assert (locals slot)))
+    (case op
+      'ldu (do (unless (cells c) (put cells c (load-cell c)))
+               (put locals a (cells c)))
+      'setu (do (assert (nil? store))
+                (set store [c (locals a)])
+                (put cells c (locals a)))
+      'ldi (put locals a (literal b))
+      'movn (put locals a (locals b))
+      'movf (put locals b (locals a))
+      (do
+        (def sym (arithmetic op))
+        (assert sym)
+        (def x (locals b))
+        (def y (if (= 1 (length (row :uses))) (literal c) (locals c)))
+        (def name (string "t" pc))
+        (case sym
+          "/" (do (assert (and (= pc (dec end)) (= a target)))
+                  (line "if (!" y ") return 0;")
+                  (set quotient (string "NXUC_DIV((double)" x ", (double)" y ")")))
+          "%" (do (assert (not= "0u" y))
+                  (line "if (!" y ") return 0;")
+                  (line "uint32_t " name " = " x " % " y ";"))
+          (do (line "uint64_t " name "w = (uint64_t)" x " " sym " " y ";")
+              (line "if (" name "w > UINT32_MAX) return 0;")
+              (line "uint32_t " name " = (uint32_t)" name "w;")))
+        (put locals a name))))
+  (assert (and store (locals target)))
+  {:lines lines :store store :last-slot (spec :last-slot)
+   :result (or quotient (string "(double)" (locals target)))})
+
+(defn verify [d &opt owner]
+  (try (prove d owner) ([_] nil)))
+
+(def- support ```
+#include <bender-native-helper.h>
+#if defined(NXUC_BINARY) && defined(BENDER_NANBOX_64) && !BENDER_NATIVE_DIVIDE_AVAILABLE \
+    && !BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE && !defined(__FAST_MATH__) \
+    && !defined(BENDER_NATIVE_RETIRE_CENSUS) && !defined(BENDER_NATIVE_RETIRE_HOOK) \
+    && !defined(BENDER_NATIVE_COMMIT_PROBE) && !defined(BENDER_ALLOC_COUNT)
+#define NX_STATE_CALL_ENABLED 1
+#ifdef BENDER_WPO_STATE_CALL_PROBE
+static BENDER_THREAD_LOCAL unsigned long long nx_state_commits;
+static void __attribute__((destructor)) nx_state_report(void) {
+  fprintf(stderr, "state-call commits=%llu\n", nx_state_commits);
+}
+#define NX_STATE_COMMITTED() (++nx_state_commits)
+#else
+#define NX_STATE_COMMITTED() ((void)0)
+#endif
+```)
+
+(defn- body [out rep spec]
+  (def [slot value] (spec :store))
+  (out "static const BenderNativeCode nx_" rep "_code;")
+  (out "static inline int nx_state_call_" rep "(BenderFiber *f, Bender callee, Bender *dst) {")
+  (out "  uintptr_t sp;")
+  (out "#if defined(__aarch64__)")
+  (out "  __asm__ volatile(\"mov %0, sp\" : \"=r\"(sp));")
+  (out "#else")
+  (out "  __asm__ volatile(\"mov %%rsp, %0\" : \"=r\"(sp));")
+  (out "#endif")
+  (out "  if (!nx_wpo_chain_fp_ok()) return 0;")
+  (out "  Bender *v = bender_native_state_call(f, callee, &nx_" rep "_code, " (spec :last-slot) ", sp);")
+  (out "  if (!v) return 0;")
+  (each line (spec :lines) (out line))
+  (out "  if (!bender_native_state_commit()) return 0;")
+  (out "  v[" slot "] = bender_wrap_number((double)" value ");")
+  (out "  *dst = bender_wrap_number(" (spec :result) ");")
+  (out "  NX_STATE_COMMITTED();")
+  (out "  return 1;")
+  (out "}"))
+
+(defn- call [rep]
+  (fn [out pc dst]
+    (out "#ifdef NX_STATE_CALL_ENABLED")
+    (out "  if (nxargc_ == 0 && nx_state_call_" (string rep) "(f, nxcallee_, &s[" (string dst) "])) {")
+    (out "    f->stacktop = f->stackstart;")
+    (out "    NX_CONT();")
+    (out "    NX_RETIRE(" (string pc) ");")
+    (out "    goto L" (string (inc pc)) ";")
+    (out "  }")
+    (out "#endif")))
+
+(defn prepare [defs callers edges captured-ids sites]
+  (def plans @{})
+  (each id callers
+    (def source (get-in defs [id :d :bytecode]))
+    (each pc (sort (keys (get edges id {})))
+      (def rep (get-in edges [id pc]))
+      (when (and (number? rep) (get captured-ids rep)
+                 (< pc (dec (length source))) (= 'call ((source pc) 0)))
+        (when (nil? (plans rep))
+          (def info (defs rep))
+          (put plans rep (or (verify (info :d) (info :state-parent)) false)))
+        (when (plans rep)
+          (unless (sites id) (put sites id @{}))
+          (put (sites id) pc (call rep))))))
+  (unless (empty? sites)
+    (fn [emit]
+      (defn out [& xs] (emit (string #@xs)))
+      (out support)
+      (out (exact/positive-u32 "nx_state_u32"))
+      (each rep (sort (keys plans))
+        (when (plans rep) (body out rep (plans rep))))
+      (out "#endif"))))

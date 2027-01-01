@@ -28,6 +28,13 @@ BENDER_API int bender_native_helper_prove(BenderFiber *fiber, Bender callee,
         const BenderNativeCode *code, int32_t argc, BenderNativeHelperGate *gate);
 BENDER_API int bender_native_helper_nested_ok(Bender callee, const BenderNativeCode *code,
         int32_t argc);
+/* Borrow numeric cells for one nonallocating zero-argument call. No VM
+ * reentry, safepoint or callback until the borrow ends; never cache it.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+BENDER_API Bender *bender_native_state_call(BenderFiber *f, Bender callee,
+        const BenderNativeCode *code, int32_t last_slot, uintptr_t sp);
+/* Final poll and accounting. On success the generated store is mandatory. */
+BENDER_API int bender_native_state_commit(void);
 /* AI-authored (Phase 3h step 5, src/core/native_strip_call.c): the entry
  * gate of loop strips with inlined call sites: 1 when the fiber state the
  * inlined calls' JOP_CALL would consult lets them run in place. */

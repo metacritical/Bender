@@ -137,6 +137,25 @@ uint32 against guarded literal uint32 on both backend selectors. The
 experiment checks the constant remainder in generated C, rejects linked
 integer division in the generator and requires an LLDB hit on `msub`.
 
+`BENDER_WPO_STATE_CALL=1` with `STATE=1`, `STATE_U32=1` and `UNBOXED=1`
+(all names prefixed by `BENDER_WPO_`) attempts a whole zero-argument
+call in unpartitioned generated C. A complete CFG decode must show
+straight-line unsigned loads, copies, checked addition, multiplication
+or remainder, one numeric store and a return with optional final division.
+The live callee, capture owner, frame room, GC pressure, observers and
+poll budget are checked on each call. All arithmetic before the last
+guard is integer-only. A refused call takes the original call path with
+no changed cells. Success consumes one poll, stores the pending value
+and returns the exact result. The ordinary captured executor is still
+available for resumed calls. This does not inline a suspended frame.
+
+`make NATIVE_EXECUTORS=1 test-wpo-state` includes linked call tests on
+binary64 ARM64 and x86-64 macOS/Linux hosts with a default native
+runtime. The test counts real commits separately from output checks,
+tests observer and interrupt refusal, and checks a post-store failure
+against the interpreter. `--no-wpo` disables the experiment.
+AI-authored by OpenAI GPT-6.3 Astra.
+
 ### FASTA source comparison
 
 On macOS ARM64 with Apple Clang, LLDB, Python 3 and SBCL, start from a

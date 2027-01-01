@@ -547,6 +547,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/superops.c \
 				   src/core/native_inline.c \
 				   src/core/native_helper.c \
+				   src/core/native_state_call.c \
 				   src/core/native_strip_call.c \
 				   src/core/native_spec.c \
 				   src/core/native_branch_commit.c \

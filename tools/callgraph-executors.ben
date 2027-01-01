@@ -742,6 +742,7 @@
               executors)))
   (def inline-decisions (if rank-inline (if profile-decisions @{})))
   (def write-targets @{})
+  (def state-sites @{})
   (def unboxed-sites
     (if unboxed
       (((unboxed 'plan) :value)
@@ -755,7 +756,7 @@
             body (body :code-id)
             (get executor-keys id) id
             (get s1a-shape id) id))
-        write-targets)))
+        write-targets (if (not choose-part) captured-plans) state-sites)))
   # AI-authored: rank only the boxed call ladder's remaining sites. Its
   # selected inlines may replace boxed helper calls; keep the helper bodies
   # available to the strip resolver above.
@@ -874,7 +875,7 @@
                      :native-wpo-reads (get-in observations [id :reads])
                     :native-wpo-write-target (write-targets id)
                      :native-wpo-unboxed (if unboxed
-                       (((unboxed 'boxed) :value) (get unboxed-sites id)))
+                       (((unboxed 'boxed) :value) (get unboxed-sites id) (state-sites id)))
                      :native-table-hit
                      (if (if full-tier (= "1" (os/getenv "BENDER_WPO_TABLE_HIT")))
                        ((((array-region-module "native-table-hit.ben") 'prepare) :value)

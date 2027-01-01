@@ -88,7 +88,17 @@ Bender *bender_native_captured_values(BenderFiber *f, BenderFuncDef *d, int32_t 
     Bender *stack = f->data + f->frame;
     BenderStackFrame *frame = (BenderStackFrame *)(stack - BENDER_FRAME_SIZE);
     if (!frame->func || frame->func->def != d) return NULL;
-    BenderFuncEnv *env = frame->func->envs[0];
+    return bender_native_capture_storage(f, frame->func->envs[0], last_slot);
+#endif
+}
+
+/* The current frame and its header are never eligible as storage. Both
+ * executors can borrow a live ancestor or detached, non-stack values.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+Bender *bender_native_capture_storage(BenderFiber *f, BenderFuncEnv *env, int32_t last_slot) {
+    if (!f || !f->data || f->frame < BENDER_FRAME_SIZE || f->frame > f->capacity ||
+            (size_t) f->capacity > SIZE_MAX / sizeof(Bender)) return NULL;
+    BenderStackFrame *frame = (BenderStackFrame *)(f->data + f->frame - BENDER_FRAME_SIZE);
     if (!env || last_slot < 0 || env->length <= last_slot || env->offset < 0) return NULL;
     if (env->offset) {
         if (env->as.fiber != f || env->offset < BENDER_FRAME_SIZE ||
@@ -108,11 +118,10 @@ Bender *bender_native_captured_values(BenderFiber *f, BenderFuncDef *d, int32_t 
     }
     Bender *values = env->as.values;
     if (!values || (size_t)env->length > SIZE_MAX / sizeof(Bender)) return NULL;
-    uintptr_t vb = (uintptr_t)(void *)values, sb = (uintptr_t)(void *)frame;
+    uintptr_t vb = (uintptr_t)(void *)values, sb = (uintptr_t)(void *)f->data;
     size_t env_bytes = (size_t)env->length * sizeof(Bender);
-    size_t stack_bytes = ((size_t)d->slotcount + BENDER_FRAME_SIZE) * sizeof(Bender);
+    size_t stack_bytes = (size_t)f->capacity * sizeof(Bender);
     if (vb > UINTPTR_MAX - env_bytes || sb > UINTPTR_MAX - stack_bytes ||
             (vb < sb + stack_bytes && sb < vb + env_bytes)) return NULL;
     return values;
-#endif
 }
