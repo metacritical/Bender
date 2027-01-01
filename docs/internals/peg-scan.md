@@ -67,14 +67,18 @@ The limits also bound planning for cyclic grammars and shared subexpressions.
   callback replacements and partial plans keep the original repetition.
 - Each replacement still goes through `bender_text_substitution`. No future
   matches are queued across a callback, so edits to later bytes of an input
-  buffer are visible when scanning resumes.
+  buffer are visible when scanning resumes. Edits must preserve the buffer's
+  storage and length. Only `find-all` and string substitutions can allocate
+  the mask table. A callback error can bypass normal working-set cleanup;
+  excluding callbacks keeps that table out of the affected working set.
 
 ## Verification
 
 [`test/suite-peg-scan.ben`](../../test/suite-peg-scan.ben) compares compiled,
 marshaled PEGs with equivalent `drop`-wrapped rules that force interpretation.
 It also checks binary sets, overlap, offsets, nullable rules, recursion,
-failed match-time effects and callbacks that mutate input and collect.
+failed match-time effects, in-place edits and collection by a resumer
+while a replacement callback is suspended.
 From a clean qualification checkout, run sequentially:
 
 ```sh

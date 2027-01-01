@@ -82,13 +82,24 @@
 (defn change-input [matched]
   (array/push seen matched)
   (put mutable 3 98)
-  (gccollect)
   "Z")
 (assert (deep= (buffer "ZZ" pad) (peg/replace-all '(* "a" (set "b")) change-input mutable)))
 (assert (deep= seen @["ab" "ab"]))
 (assert (deep= (buffer "Zab" pad) (peg/replace '(* "a" (set "b")) "Z" mutable)))
 (assert-error-value "propagate callback error" :stop
   (peg/replace-all "ab" (fn [_] (error :stop)) mutable))
+
+# Collect from the resumer while the native callback is suspended.
+(let [subject (buffer "<a><b>" pad)
+      f (fiber/new
+          (fn []
+            (peg/replace-all '(* "<" (any (if-not ">" 1)) ">")
+                             (fn [m] (yield m) "X") subject)))]
+  (assert (= "<a>" (resume f)))
+  (put subject 5 33)
+  (gccollect)
+  (assert (deep= (buffer "X<b!" pad) (resume f)))
+  (assert (= :dead (fiber/status f))))
 
 # The interpreter must see effects before a failing literal and after a
 # matched prefix, including on failure at the very end of the subject.

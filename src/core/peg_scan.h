@@ -161,7 +161,10 @@ static PegScan peg_scan_init(PegCall *c, PegScanMode mode) {
         }
     }
     /* Amortize the 256-entry table over a sufficiently long input. */
-    if (remaining >= 128 && (*rule == RULE_LITERAL || *rule == RULE_SEQUENCE ||
+    /* An exception in a substitution callback unwinds past the normal
+     * working-set cleanup. Keep those calls on the small scratch buffer. */
+    if (remaining >= 128 && (mode == PEG_SCAN_FIND_ALL || bender_checktype(c->subst, BENDER_STRING)) &&
+            (*rule == RULE_LITERAL || *rule == RULE_SEQUENCE ||
                              *rule == RULE_CHOICE || *rule == RULE_SET || *rule == RULE_RANGE) &&
             peg_scan_build(&scan, c, rule, depth)) return scan;
 
