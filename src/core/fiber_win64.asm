@@ -29,9 +29,20 @@ bender_fiber_ctx_swap PROC
     stmxcsr dword ptr [rsp + 160]
     fnstcw word ptr [rsp + 164]
 
-    ; RCX and RDX point to the outgoing and incoming saved SP slots.
+    ; The return PC is at +240. Use two of the caller-reserved home
+    ; slots for NT_TIB.StackBase and StackLimit; the first slot at +248
+    ; holds a dummy return in a fresh context. Match fiber.c exactly.
+    ; AI-authored by OpenAI GPT-6.3 Astra.
+    mov rax, qword ptr gs:[8]
+    mov qword ptr [rsp + 256], rax
+    mov rax, qword ptr gs:[16]
+    mov qword ptr [rsp + 264], rax
     mov qword ptr [rcx], rsp
     mov rsp, qword ptr [rdx]
+    mov rax, qword ptr [rsp + 256]
+    mov qword ptr gs:[8], rax
+    mov rax, qword ptr [rsp + 264]
+    mov qword ptr gs:[16], rax
 
     ldmxcsr dword ptr [rsp + 160]
     fldcw word ptr [rsp + 164]

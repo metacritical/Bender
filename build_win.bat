@@ -153,6 +153,11 @@ cl /nologo /O2 /W3 /MD /Isrc\include /Isrc\conf /Fobuild\windows-fiber-switch.ob
 build\windows-fiber-switch.exe
 @if errorlevel 1 goto TESTFAIL
 @if not errorlevel 0 goto TESTFAIL
+cl /nologo /std:c11 /O2 /W3 /MD /Isrc\include /Isrc\conf /Fobuild\windows-fiber-bounds.obj /Febuild\windows-fiber-bounds.exe test\c\windows-fiber-bounds.c build\libbender.lib /link /OPT:NOICF
+@if errorlevel 1 goto TESTFAIL
+build\windows-fiber-bounds.exe
+@if errorlevel 1 goto TESTFAIL
+@if not errorlevel 0 goto TESTFAIL
 call test\windows-suite-exit.bat
 @if errorlevel 1 goto TESTFAIL
 @if not errorlevel 0 goto TESTFAIL

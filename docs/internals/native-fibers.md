@@ -69,6 +69,31 @@ Pieces (all in `src/`):
 6. VM frames/memory model (`fiber->data`, `BenderStackFrame`, fiber marshal)
    kept as-is.
 
+### Windows x64 stack bounds
+
+The Win64 switch saves the thread's current `NT_TIB.StackBase` and
+`StackLimit` with its nonvolatile registers and restores both from the
+incoming stack. This lets a same-stack `longjmp` see the active fiber's
+range. Both the GNU assembler and MASM implementations use the second and
+third home slots, 256 and 264 bytes from the saved SP. On first entry
+the range runs from the allocation base to its 16-byte-aligned top.
+The dummy return stays at offset 248. `BenderFiberCtx` still contains just
+the SP. The thread retains ownership of `DeallocationStack`.
+
+Run `build_win` then `build_win test-context` in a clean x64 Visual
+Studio developer prompt. With a MinGW x86-64 build, run
+`make test-windows-fiber-bounds` with the same compiler and `RUN` as the
+build. The fixture checks nested resumes, a C-frame yield, `longjmp`,
+reset, re-entry on the shared stack and the host bounds after each return.
+When using Wine, leave SEH errors visible and check the log as well as
+the exit status.
+
+These checks cover frames executing on a switched stack. Asynchronous
+unwinding inside the switch itself, sanitizer stack registration and
+hardware shadow stacks require separate support. Windows stacks remain
+fixed-size allocations. Bounds support and tests AI-authored by OpenAI
+GPT-6.3 Astra.
+
 Pitfalls found while porting (all fixed, with regression tests):
 
 - Double `bender_try_init` in the trampoline leaked `vm.stackn` (+1 per

@@ -1766,6 +1766,13 @@ test-force:
 # AI-authored: AOT suites link the runtime even when the CLI is already
 # built. Sibling prerequisites of test-parallel-group can run concurrently.
 ifneq ($(MINGW_COMPILER),)
+ifneq ($(filter x86_64%,$(shell $(HOSTCC) -dumpmachine)),)
+.PHONY: test-windows-fiber-bounds
+test-parallel-group: test-windows-fiber-bounds
+test-windows-fiber-bounds: test/c/windows-fiber-bounds.c $(BENDER_STATIC_LIBRARY)
+	$(HOSTCC) $(BUILD_CFLAGS) $< $(BENDER_STATIC_LIBRARY) $(CLIBS) -o build/$@.exe
+	$(RUN) ./build/$@.exe
+endif
 build/windows-test-timeout.exe: test/c/windows-test-timeout.c
 	@mkdir -p build
 	$(HOSTCC) $(BUILD_CFLAGS) $< -o $@

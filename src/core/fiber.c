@@ -486,7 +486,11 @@ void bender_fiber_ctx_save_fp(void *frame);
 #ifdef BENDER_WINDOWS
 /* AI-authored Win64 switch: RCX/RDX carry the arguments. Unlike SysV,
  * RDI, RSI and XMM6..15 are nonvolatile. Reserve 16 bytes for FP control
- * and padding after the vector registers. See the matching prime below. */
+ * and padding after the vector registers. See the matching prime below.
+ * Save NT_TIB.StackBase and StackLimit in two Win64 home slots. The
+ * caller reserves four at +248..279; +248 is also the dummy return
+ * on first entry. Keep the thread's DeallocationStack unchanged.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
 __asm__(
   ".text\n.globl " BENDER_CTX_SYM "\n" BENDER_CTX_SYM ":\n"
   "  pushq %rbp\n  pushq %rbx\n  pushq %r12\n  pushq %r13\n  pushq %r14\n  pushq %r15\n"
@@ -497,7 +501,11 @@ __asm__(
   "  movdqu %xmm12, 96(%rsp)\n  movdqu %xmm13, 112(%rsp)\n"
   "  movdqu %xmm14, 128(%rsp)\n  movdqu %xmm15, 144(%rsp)\n"
   "  stmxcsr 160(%rsp)\n  fnstcw 164(%rsp)\n"
+  "  movq %gs:8, %rax\n  movq %rax, 256(%rsp)\n"
+  "  movq %gs:16, %rax\n  movq %rax, 264(%rsp)\n"
   "  movq %rsp, (%rcx)\n  movq (%rdx), %rsp\n"
+  "  movq 256(%rsp), %rax\n  movq %rax, %gs:8\n"
+  "  movq 264(%rsp), %rax\n  movq %rax, %gs:16\n"
   "  ldmxcsr 160(%rsp)\n  fldcw 164(%rsp)\n"
   "  movdqu 0(%rsp), %xmm6\n  movdqu 16(%rsp), %xmm7\n"
   "  movdqu 32(%rsp), %xmm8\n  movdqu 48(%rsp), %xmm9\n"
@@ -577,6 +585,8 @@ void bender_fiber_ctx_prime(BenderFiberCtx *ctx, void *base, size_t size,
    * vector registers and FP control. Entry RSP is 8 modulo 16. */
   void **s = (void **)(top - 40);
   *s = NULL;
+  s[1] = (void *)top; /* NT_TIB.StackBase, frame + 256 */
+  s[2] = base;        /* NT_TIB.StackLimit, frame + 264 */
   *--s = (void *)entry;
   for (int i = 0; i < 8; i++) *--s = NULL;
   unsigned char *frame = (unsigned char *)s - 176;
