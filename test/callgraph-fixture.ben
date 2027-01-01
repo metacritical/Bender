@@ -1,0 +1,25 @@
+# Compile generated C for the same target as the test CLI. Pass the
+# compiler as an argument, never as shell text. Runtime libraries follow
+# the object that uses them. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :as h)
+
+(defn libraries [platform arch]
+  (if (and (= platform :linux) (= arch :arm))
+    ["-lm" "-lpthread" "-ldl" "-latomic"]
+    ["-lm" "-lpthread" "-ldl"]))
+
+(def cc (os/getenv "CC" "cc"))
+(def libs (libraries (os/which) (os/arch)))
+(def runner (filter next (string/split " " (os/getenv "SUBRUN" ""))))
+
+(defn build [dir &opt runtime flags]
+  (def includes (if runtime ["-Isrc/include" "-Isrc/conf"] []))
+  (def link (if runtime ["build/bender.o" #@libs] ["-lm"]))
+  (h/os/execute [cc "-O2" #@(or flags []) #@includes (string dir "/native.c")
+                 #@link "-o" (string dir "/native")] :p))
+
+(defn parity [dir &opt runtime flags]
+  (and (= 0 (build dir runtime flags))
+       (with [out (file/open (string dir "/actual.txt") :wb)]
+         (= 0 (h/os/execute [#@runner (string dir "/native")] :p {:out out})))
+       (= (slurp (string dir "/expected.txt")) (slurp (string dir "/actual.txt")))))

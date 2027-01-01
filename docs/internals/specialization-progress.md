@@ -577,6 +577,10 @@ negative PGO fixtures a 60-second elapsed-time threshold. The positive
 sleep test still uses 50 ms. An exported prefix by itself leaves the
 native threshold in place. The call-count threshold stays unchanged.
 The stock AOT linker now includes libatomic for both runtime archives.
+The callgraph fixtures use `CC` for standalone and runtime-linked C.
+Set it to one executable. The fixtures link libm after generated C and
+add libatomic after the runtime on ARM32 Linux. `SUBRUN` supplies the
+loader for the telemetry test that replaces the child environment.
 
 With an ARM EABI GCC toolchain, target libatomic and working ARM
 binfmt registration on Linux, run from a clean checkout:
@@ -587,7 +591,7 @@ export SUBRUN="qemu-arm -L /usr/arm-linux-gnueabi/"
 make clean
 make RUN="$SUBRUN" build/bender build/libbender.a build/libbender-vm.a build/bender.h
 $SUBRUN build/bender -v
-for suite in arm-qemu wpo-state-carry autopgo pgo-auto aot-multiseed \
+for suite in arm-qemu callgraph wpo-state-carry autopgo pgo-auto aot-multiseed \
              aot-pending-sidecar wpo-compile-objects pgo-cache-migration; do
   BENDER_NO_PROFILE=1 $SUBRUN build/bender --no-jit "test/suite-$suite.ben" || exit 1
 done

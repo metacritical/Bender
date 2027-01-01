@@ -19,6 +19,7 @@
 # IN THE SOFTWARE.
 
 (import ./helper :prefix "" :exit true)
+(import ./callgraph-fixture :as cg)
 (start-suite)
 (def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-callgraph-" (os/getpid)))
 (os/mkdir tmp-iso)
@@ -261,7 +262,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-em && ./build/bender tools/callgraph.ben " tmp-iso "/cg-hybrid.ben --emit-native " tmp-iso "/cg-em")] :p))
   "emit-native run")
-(assert (= 0 (os/execute ["/bin/sh" "-c" (string "cc -O2 " tmp-iso "/cg-em/native.c -o " tmp-iso "/cg-em/native")] :p))
+(assert (= 0 (cg/build (string tmp-iso "/cg-em")))
   "native.c compiles")
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string tmp-iso "/cg-em/native > " tmp-iso "/cg-em/actual.txt && cmp " tmp-iso "/cg-em/expected.txt " tmp-iso "/cg-em/actual.txt")] :p))
@@ -280,8 +281,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-br && ./build/bender tools/callgraph.ben " tmp-iso "/cg-branch.ben --emit-native " tmp-iso "/cg-br")] :p))
   "branch emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 -w " tmp-iso "/cg-br/native.c -o " tmp-iso "/cg-br/native")] :p)) "branch native compiles")
+(assert (= 0 (cg/build (string tmp-iso "/cg-br") false ["-w"])) "branch native compiles")
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string tmp-iso "/cg-br/native > " tmp-iso "/cg-br/actual.txt && cmp " tmp-iso "/cg-br/expected.txt " tmp-iso "/cg-br/actual.txt")] :p))
   "branch parity")
@@ -315,8 +315,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-lp && ./build/bender tools/callgraph.ben " tmp-iso "/cg-loop.ben --emit-native " tmp-iso "/cg-lp")] :p))
   "loop emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 " tmp-iso "/cg-lp/native.c -o " tmp-iso "/cg-lp/native")] :p)) "loop native compiles")
+(assert (= 0 (cg/build (string tmp-iso "/cg-lp"))) "loop native compiles")
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string tmp-iso "/cg-lp/native > " tmp-iso "/cg-lp/actual.txt && cmp " tmp-iso "/cg-lp/expected.txt " tmp-iso "/cg-lp/actual.txt")] :p))
   "loop parity")
@@ -333,8 +332,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-fm && ./build/bender tools/callgraph.ben " tmp-iso "/cg-fmod.ben --emit-native " tmp-iso "/cg-fm")] :p))
   "fmod emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 " tmp-iso "/cg-fm/native.c -o " tmp-iso "/cg-fm/native")] :p)) "fmod native compiles")
+(assert (= 0 (cg/build (string tmp-iso "/cg-fm"))) "fmod native compiles")
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string tmp-iso "/cg-fm/native > " tmp-iso "/cg-fm/actual.txt && cmp " tmp-iso "/cg-fm/expected.txt " tmp-iso "/cg-fm/actual.txt")] :p))
   "fmod parity (floor-mod vs fmod, div-by-zero)")
@@ -359,8 +357,7 @@
 (def hypot-c (slurp (string tmp-iso "/cg-hypot-em/native.c")))
 (assert (not (nil? (string/find "return hypot((double)(p0), (double)(p1));" hypot-c)))
   "hypot calls libm directly")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 " tmp-iso "/cg-hypot-em/native.c -lm -o " tmp-iso "/cg-hypot-em/native")] :p))
+(assert (= 0 (cg/build (string tmp-iso "/cg-hypot-em")))
   "hypot kernel compiles and links")
 
 # refusal: divf/mod/rem on int widths (C trunc vs floor-mod divergence)
@@ -379,8 +376,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-di && ./build/bender tools/callgraph.ben " tmp-iso "/cg-divim.ben --emit-native " tmp-iso "/cg-di")] :p))
   "divim emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 " tmp-iso "/cg-di/native.c -o " tmp-iso "/cg-di/native")] :p)) "divim native compiles")
+(assert (= 0 (cg/build (string tmp-iso "/cg-di"))) "divim native compiles")
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string tmp-iso "/cg-di/native > " tmp-iso "/cg-di/actual.txt && cmp " tmp-iso "/cg-di/expected.txt " tmp-iso "/cg-di/actual.txt")] :p))
   "divim parity")
@@ -418,8 +414,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-dc && ./build/bender tools/callgraph.ben " tmp-iso "/cg-divcast.ben --emit-native " tmp-iso "/cg-dc")] :p))
   "mixed-div emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 " tmp-iso "/cg-dc/native.c -o " tmp-iso "/cg-dc/native")] :p)) "mixed-div compiles")
+(assert (= 0 (cg/build (string tmp-iso "/cg-dc"))) "mixed-div compiles")
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string tmp-iso "/cg-dc/native > " tmp-iso "/cg-dc/actual.txt && cmp " tmp-iso "/cg-dc/expected.txt " tmp-iso "/cg-dc/actual.txt")] :p))
   "mixed-div parity (incl. div-by-zero)")
@@ -469,8 +464,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-sh && ./build/bender tools/callgraph.ben " tmp-iso "/cg-shape.ben --emit-native " tmp-iso "/cg-sh")] :p))
   "shape emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 -w -Isrc/include -Isrc/conf " tmp-iso "/cg-sh/native.c build/bender.o -lm -lpthread -ldl -o " tmp-iso "/cg-sh/native")] :p))
+(assert (= 0 (cg/build (string tmp-iso "/cg-sh") true ["-w"]))
   "shape native compiles+links")
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string tmp-iso "/cg-sh/native > " tmp-iso "/cg-sh/actual.txt && cmp " tmp-iso "/cg-sh/expected.txt " tmp-iso "/cg-sh/actual.txt")] :p))
@@ -582,22 +576,22 @@
 (assert (nil? (string/find "native_init: registered"
                            (slurp (string tmp-iso "/cg-zerokernel/native.c"))))
         "zero-wrapper native init does not pollute subprocess output")
-(assert (= 0 (os/execute ["cc" "-O2" "-w" "-fwrapv"
+(assert (= 0 (os/execute [cg/cc "-O2" "-w" "-fwrapv"
   "-DBENDER_NATIVE_TELEMETRY=0" "-Isrc/include" "-Isrc/conf"
-  (string tmp-iso "/cg-ls/native.c") "build/libbender.a" "-lm" "-lpthread"
+  (string tmp-iso "/cg-ls/native.c") "build/libbender.a" #@cg/libs
   "-o" (string tmp-iso "/cg-ls/native-release")] :p))
   "release macro compiles telemetry out")
-(assert (= 0 (os/execute [(string tmp-iso "/cg-ls/native-release")] :e
+(assert (= 0 (os/execute [#@cg/runner (string tmp-iso "/cg-ls/native-release")] :pe
   {:out (file/open (string tmp-iso "/cg-ls-release.out") :w)
    :err (file/open (string tmp-iso "/cg-ls-release.err") :w)}))
   "macro-disabled wrapper runs")
-(assert (= 0 (os/execute ["cc" "-O2" "-w" "-fwrapv"
+(assert (= 0 (os/execute [cg/cc "-O2" "-w" "-fwrapv"
   "-Isrc/include" "-Isrc/conf" (string tmp-iso "/cg-ls/native.c")
-  "build/libbender.a" "-lm" "-lpthread" "-o" (string tmp-iso "/cg-ls/native-dev")] :p))
+  "build/libbender.a" #@cg/libs "-o" (string tmp-iso "/cg-ls/native-dev")] :p))
   "development macro default compiles")
 (assert (string/find "_TELEMETRY_HIT() (++k_ok_telemetry_calls)" telemetry-c)
         "wrapper collects calls without hot-path I/O")
-(assert (= 0 (os/execute ["cc" "-fsyntax-only" "-Isrc/include" "-Isrc/conf"
+(assert (= 0 (os/execute [cg/cc "-fsyntax-only" "-Isrc/include" "-Isrc/conf"
   "-DBENDER_NATIVE_TELEMETRY=0" (string tmp-iso "/cg-ls/native.c")] :p))
   "release macro compiles telemetry out")
 (def lsout (slurp (string tmp-iso "/cg-ls-out.txt")))
@@ -616,8 +610,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-pu && ./build/bender tools/callgraph.ben " tmp-iso "/cg-pure.ben --emit-native " tmp-iso "/cg-pu")] :p))
   "pure emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 " tmp-iso "/cg-pu/native.c -lm -o " tmp-iso "/cg-pu/native")] :p)) "pure native compiles+links libm")
+(assert (= 0 (cg/build (string tmp-iso "/cg-pu"))) "pure native compiles+links libm")
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string tmp-iso "/cg-pu/native > " tmp-iso "/cg-pu/actual.txt && cmp " tmp-iso "/cg-pu/expected.txt " tmp-iso "/cg-pu/actual.txt")] :p))
   "pure parity (floor/sqrt/chained floor-div)")
@@ -645,8 +638,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-co && ./build/bender tools/callgraph.ben " tmp-iso "/cg-compo.ben --emit-native " tmp-iso "/cg-co")] :p))
   "composition emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 -w -Isrc/include -Isrc/conf " tmp-iso "/cg-co/native.c build/bender.o -lm -lpthread -ldl -o " tmp-iso "/cg-co/native")] :p))
+(assert (= 0 (cg/build (string tmp-iso "/cg-co") true ["-w"]))
   "composition compiles+links")
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string tmp-iso "/cg-co/native > " tmp-iso "/cg-co/actual.txt && cmp " tmp-iso "/cg-co/expected.txt " tmp-iso "/cg-co/actual.txt")] :p))
@@ -660,8 +652,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-nb && ./build/bender tools/callgraph.ben bench/benchmarksgame/nbody.ben --emit-native " tmp-iso "/cg-nb")] :p))
   "nbody emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 -w -Isrc/include -Isrc/conf " tmp-iso "/cg-nb/native.c build/bender.o -lm -lpthread -ldl -o " tmp-iso "/cg-nb/native")] :p))
+(assert (= 0 (cg/build (string tmp-iso "/cg-nb") true ["-w"]))
   "nbody compiles+links")
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string tmp-iso "/cg-nb/native > " tmp-iso "/cg-nb/actual.txt && cmp " tmp-iso "/cg-nb/expected.txt " tmp-iso "/cg-nb/actual.txt")] :p))
@@ -686,8 +677,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-ex && ./build/bender tools/callgraph.ben " tmp-iso "/cg-ext.ben --externs " tmp-iso "/cg-ext-decls.ben --emit-native " tmp-iso "/cg-ex")] :p))
   "extern emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 " tmp-iso "/cg-ex/native.c " tmp-iso "/cg-ext-impl.c -o " tmp-iso "/cg-ex/native")] :p))
+(assert (= 0 (cg/build (string tmp-iso "/cg-ex") false [(string tmp-iso "/cg-ext-impl.c")]))
   "extern native compiles+links real C impl")
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string tmp-iso "/cg-ex/native > " tmp-iso "/cg-ex/actual.txt && cmp " tmp-iso "/cg-ex/expected.txt " tmp-iso "/cg-ex/actual.txt")] :p))
@@ -705,8 +695,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-w && ./build/bender tools/callgraph.ben " tmp-iso "/cg-width.ben --emit-native " tmp-iso "/cg-w")] :p))
   "width emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -w -O2 " tmp-iso "/cg-w/native.c -o " tmp-iso "/cg-w/native && " tmp-iso "/cg-w/native > " tmp-iso "/cg-w/actual.txt && cmp " tmp-iso "/cg-w/expected.txt " tmp-iso "/cg-w/actual.txt")] :p))
+(assert (cg/parity (string tmp-iso "/cg-w") false ["-w"])
   "width parity (i32/float/mixed)")
 (def wtext (slurp (string tmp-iso "/cg-w/native.c")))
 (assert (not (nil? (string/find "int32_t add_i32(int32_t p0, int32_t p1)" wtext)))
@@ -734,11 +723,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-arr && ./build/bender tools/callgraph.ben " tmp-iso "/cg-arr.ben --emit-native " tmp-iso "/cg-arr")] :p))
   "array emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string (string "cc -O2 -w -Isrc/include -Isrc/conf " tmp-iso "/cg-arr/native.c build/bender.o")
-          (string " -lm -lpthread -ldl -o " tmp-iso "/cg-arr/native")
-          (string " && " tmp-iso "/cg-arr/native > " tmp-iso "/cg-arr/actual.txt")
-          (string " && cmp " tmp-iso "/cg-arr/expected.txt " tmp-iso "/cg-arr/actual.txt"))] :p))
+(assert (cg/parity (string tmp-iso "/cg-arr") true ["-w"])
   "array parity (sum over len/get loop + in-place scale via put)")
 (def atext (slurp (string tmp-iso "/cg-arr/native.c")))
 (assert (not (nil? (string/find "BenderArray* p0" atext))) "array param exact type")
@@ -773,12 +758,12 @@
 (def prtext (slurp (string tmp-iso "/cg-pr/native.c")))
 (assert (not (nil? (string/find "double padd(double p0, double p1)" prtext)))
         "promote maps int kernel to double")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 -w " tmp-iso "/cg-pr/native.c -o " tmp-iso "/cg-pr/native && " tmp-iso "/cg-pr/native > " tmp-iso "/cg-pr/actual.txt && cmp " tmp-iso "/cg-pr/expected.txt " tmp-iso "/cg-pr/actual.txt")] :p))
+(assert (cg/parity (string tmp-iso "/cg-pr") false ["-w"])
   "promote parity")
 # wrap (default): -fwrapv gives defined two's-complement wrap
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "rm -rf " tmp-iso "/cg-wr && ./build/bender tools/callgraph.ben " tmp-iso "/cg-promote.ben --emit-native " tmp-iso "/cg-wr && cc -O2 -w -fwrapv " tmp-iso "/cg-wr/native.c -o " tmp-iso "/cg-wr/native && " tmp-iso "/cg-wr/native > " tmp-iso "/cg-wr/actual.txt && cmp " tmp-iso "/cg-wr/expected.txt " tmp-iso "/cg-wr/actual.txt")] :p))
+(assert (and (= 0 (os/execute ["/bin/sh" "-c"
+  (string "rm -rf " tmp-iso "/cg-wr && ./build/bender tools/callgraph.ben " tmp-iso "/cg-promote.ben --emit-native " tmp-iso "/cg-wr")] :p))
+             (cg/parity (string tmp-iso "/cg-wr") false ["-w" "-fwrapv"]))
   "wrap parity under -fwrapv")
 (def wrtext (slurp (string tmp-iso "/cg-wr/native.c")))
 (assert (not (nil? (string/find "int64_t padd(int64_t p0, int64_t p1)" wrtext)))
@@ -810,8 +795,8 @@
 (assert (not (nil? (string/find "k_bxor32" bittext))) "bxor lowers to helper")
 (assert (not (nil? (string/find "int32 domain error" bittext))) "int32 guard emitted")
 (assert (not (nil? (string/find "BenderArray* k_xor8" bittext))) "array in/out signature")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 -w -fwrapv -Isrc/include -Isrc/conf " tmp-iso "/cg-bit/native.c build/bender.o -lm -lpthread -ldl -o " tmp-iso "/cg-bit/native && " tmp-iso "/cg-bit/native > " tmp-iso "/cg-bit/actual.txt && cmp " tmp-iso "/cg-bit/expected.txt " tmp-iso "/cg-bit/actual.txt")] :p))
+(def wrap-flags ["-w" "-fwrapv"])
+(assert (cg/parity (string tmp-iso "/cg-bit") true wrap-flags)
   "bitwise+puti+array-return parity")
 # Optimizer level 1 (slot coalescing) must not cost kernels: the same
 # k-xor8 shape, compiled with an in-file (setdyn :optimize 1) pin, makes
@@ -837,8 +822,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-opt1 && ./build/bender tools/callgraph.ben " tmp-iso "/cg-opt1.ben --emit-native " tmp-iso "/cg-opt1")] :p))
   "level1 aliased-get emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 -w -fwrapv -Isrc/include -Isrc/conf " tmp-iso "/cg-opt1/native.c build/bender.o -lm -lpthread -ldl -o " tmp-iso "/cg-opt1/native && " tmp-iso "/cg-opt1/native > " tmp-iso "/cg-opt1/actual.txt && cmp " tmp-iso "/cg-opt1/expected.txt " tmp-iso "/cg-opt1/actual.txt")] :p))
+(assert (cg/parity (string tmp-iso "/cg-opt1") true wrap-flags)
   "level1 aliased-get parity")
 # DCE: unreachable hinted defns never reach the output
 (spit (string tmp-iso "/cg-dce.ben") (string
@@ -873,8 +857,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-shl && ./build/bender tools/callgraph.ben " tmp-iso "/cg-shl.ben --emit-native " tmp-iso "/cg-shl")] :p))
   "branch shift emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 -w -fwrapv -Isrc/include -Isrc/conf " tmp-iso "/cg-shl/native.c build/bender.o -lm -lpthread -ldl -o " tmp-iso "/cg-shl/native && " tmp-iso "/cg-shl/native > " tmp-iso "/cg-shl/actual.txt && cmp " tmp-iso "/cg-shl/expected.txt " tmp-iso "/cg-shl/actual.txt")] :p))
+(assert (cg/parity (string tmp-iso "/cg-shl") true wrap-flags)
   "branch shift parity")
 # ---- PGO + widening: unhinted array kernel infers via call sites ----
 # (array literals type :array; constructors consume pending pushes so
@@ -894,15 +877,15 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-wide && ./build/bender tools/callgraph.ben " tmp-iso "/cg-wide.ben --emit-native " tmp-iso "/cg-wide")] :p))
   "unhinted widening emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 -w -fwrapv -Isrc/include -Isrc/conf " tmp-iso "/cg-wide/native.c build/bender.o -lm -lpthread -ldl -o " tmp-iso "/cg-wide/native && " tmp-iso "/cg-wide/native > " tmp-iso "/cg-wide/actual.txt && cmp " tmp-iso "/cg-wide/expected.txt " tmp-iso "/cg-wide/actual.txt")] :p))
+(assert (cg/parity (string tmp-iso "/cg-wide") true wrap-flags)
   "unhinted widening parity")
 # ---- PGO phase 2: profile-seeded params emit without hints ----
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "BENDER_PROFILE=1 BENDER_PROFILE_OUT=" tmp-iso "/cg-wide-prof.out ./build/bender " tmp-iso "/cg-wide.ben >/dev/null 2>&1")] :p))
   "profile run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "rm -rf " tmp-iso "/cg-widep && ./build/bender tools/callgraph.ben " tmp-iso "/cg-wide.ben --profile " tmp-iso "/cg-wide-prof.out --emit-native " tmp-iso "/cg-widep && cc -O2 -w -fwrapv -Isrc/include -Isrc/conf " tmp-iso "/cg-widep/native.c build/bender.o -lm -lpthread -ldl -o " tmp-iso "/cg-widep/native && " tmp-iso "/cg-widep/native > " tmp-iso "/cg-widep/actual.txt && cmp " tmp-iso "/cg-widep/expected.txt " tmp-iso "/cg-widep/actual.txt")] :p))
+(assert (and (= 0 (os/execute ["/bin/sh" "-c"
+  (string "rm -rf " tmp-iso "/cg-widep && ./build/bender tools/callgraph.ben " tmp-iso "/cg-wide.ben --profile " tmp-iso "/cg-wide-prof.out --emit-native " tmp-iso "/cg-widep")] :p))
+             (cg/parity (string tmp-iso "/cg-widep") true wrap-flags))
   "profile-seeded parity")
 (def dcetext (slurp (string tmp-iso "/cg-dce/native.c")))
 (assert (not (nil? (string/find "used(" dcetext))) "reachable kernel emitted")
@@ -924,8 +907,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-tup && ./build/bender tools/callgraph.ben " tmp-iso "/cg-tuple.ben --emit-native " tmp-iso "/cg-tup")] :p))
   "tuple emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 -w -fwrapv -Isrc/include -Isrc/conf " tmp-iso "/cg-tup/native.c build/bender.o -lm -lpthread -ldl -o " tmp-iso "/cg-tup/native && " tmp-iso "/cg-tup/native > " tmp-iso "/cg-tup/actual.txt && cmp " tmp-iso "/cg-tup/expected.txt " tmp-iso "/cg-tup/actual.txt")] :p))
+(assert (cg/parity (string tmp-iso "/cg-tup") true wrap-flags)
   "tuple parity")
 (def tuptext (slurp (string tmp-iso "/cg-tup/native.c")))
 (assert (not (nil? (string/find "double k_dot(BenderTuple p0, BenderTuple p1, int *nxta_dp)" tuptext))) "tuple params emit")
@@ -956,8 +938,7 @@
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-st && ./build/bender tools/callgraph.ben " tmp-iso "/cg-struct.ben --emit-native " tmp-iso "/cg-st")] :p))
   "struct emit run")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 -w -fwrapv -Isrc/include -Isrc/conf " tmp-iso "/cg-st/native.c build/bender.o -lm -lpthread -ldl -o " tmp-iso "/cg-st/native && " tmp-iso "/cg-st/native > " tmp-iso "/cg-st/actual.txt && cmp " tmp-iso "/cg-st/expected.txt " tmp-iso "/cg-st/actual.txt")] :p))
+(assert (cg/parity (string tmp-iso "/cg-st") true wrap-flags)
   "struct parity")
 (def sttext (slurp (string tmp-iso "/cg-st/native.c")))
 (assert (not (nil? (string/find "double k_move(void* p0, double p1, double p2)" sttext))) "pointer params emit")
@@ -1022,8 +1003,7 @@
 (def intext (slurp (string tmp-iso "/cg-in/native.c")))
 (assert (string/find "k_sum3" intext) "inim kernel emitted")
 (assert (string/find "k_sumv" intext) "in kernel emitted")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 -w -fwrapv -Isrc/include -Isrc/conf " tmp-iso "/cg-in/native.c build/bender.o -lm -lpthread -ldl -o " tmp-iso "/cg-in/native && " tmp-iso "/cg-in/native > " tmp-iso "/cg-in/actual.txt && cmp " tmp-iso "/cg-in/expected.txt " tmp-iso "/cg-in/actual.txt")] :p))
+(assert (cg/parity (string tmp-iso "/cg-in") true wrap-flags)
   "in/inim kernel parity")
 
 
@@ -1048,8 +1028,7 @@
 (assert (string/find "uint64_t" u64text) "u64 kernel declares uint64_t")
 (assert (string/find "u64 cast domain error" u64text) "u64 cast guard emitted")
 (assert (string/find "u64 to-number out of range" u64text) "u64 to-number guard emitted")
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 -w -fwrapv -Isrc/include -Isrc/conf " tmp-iso "/cg-u64/native.c build/bender.o -lm -lpthread -ldl -o " tmp-iso "/cg-u64/native && " tmp-iso "/cg-u64/native > " tmp-iso "/cg-u64/actual.txt && cmp " tmp-iso "/cg-u64/expected.txt " tmp-iso "/cg-u64/actual.txt")] :p))
+(assert (cg/parity (string tmp-iso "/cg-u64") true wrap-flags)
   "u64 kernel parity vs boxed oracle")
 # negative guards: u64 must NOT be hintable as a param or return
 (spit (string tmp-iso "/cg-u64bad.ben") (string
@@ -1131,8 +1110,7 @@
       (++ x64-bad))))
 (assert (= 0 x64-bad) "no double slot used as a bitwise operand")
 # (d): emission succeeded at all, which requires the store-skipping walk
-(assert (= 0 (os/execute ["/bin/sh" "-c"
-  (string "cc -O2 -w -fwrapv -Isrc/include -Isrc/conf " tmp-iso "/cg-xor64/native.c build/bender.o -lm -lpthread -ldl -o " tmp-iso "/cg-xor64/native")] :p))
+(assert (= 0 (cg/build (string tmp-iso "/cg-xor64") true wrap-flags))
   "u64 xoshiro-shaped kernel compiles")
 # and the emitted code agrees with the boxed oracle on its samples
 (assert (= 0 (os/execute ["/bin/sh" "-c"
@@ -1236,8 +1214,7 @@
 # -fno-inline keeps the harness's constant-argument calls from being
 # folded at compile time, so the kernel really computes at run time.
 (each flags ["-fno-inline" "-fno-inline -ffp-contract=on"]
-  (assert (= 0 (os/execute ["/bin/sh" "-c"
-    (string "cc -O2 -w " flags (string " " tmp-iso "/cg-fpc/native.c -lm -o " tmp-iso "/cg-fpc/native && " tmp-iso "/cg-fpc/native > " tmp-iso "/cg-fpc/actual.txt && cmp " tmp-iso "/cg-fpc/expected.txt " tmp-iso "/cg-fpc/actual.txt"))] :p))
+  (assert (cg/parity (string tmp-iso "/cg-fpc") false ["-w" #@(string/split " " flags)])
     (string "fp-contract native == VM bit for bit (cc " flags ")")))
 # Teeth: with the pragmas removed (default flags, the pre-fix state),
 # arm64 (which always has FMA) must diverge from the VM oracle, proving
@@ -1251,8 +1228,11 @@
                 "#define NXH_FSUB(a, b) ((a) - (b))\n#define NXH_FDIV(a, b) ((a) / (b))\n"
                 (string/replace-all "#pragma GCC optimize (\"fp-contract=off\")" ""
                                     (string/replace-all "#pragma STDC FP_CONTRACT OFF" "" fpctext))))
-  (assert (not= 0 (os/execute ["/bin/sh" "-c"
-    (string "cc -O2 -w -fno-inline " tmp-iso "/cg-fpc/nopragma.c -lm -o " tmp-iso "/cg-fpc/nopragma && " tmp-iso "/cg-fpc/nopragma > " tmp-iso "/cg-fpc/fused.txt && cmp -s " tmp-iso "/cg-fpc/expected.txt " tmp-iso "/cg-fpc/fused.txt")] :p))
+  (def fused (string tmp-iso "/cg-fpc/nopragma"))
+  (assert (and (= 0 (os/execute [cg/cc "-O2" "-w" "-fno-inline" (string fused ".c") "-lm" "-o" fused] :p))
+               (with [out (file/open (string tmp-iso "/cg-fpc/fused.txt") :wb)]
+                 (= 0 (os/execute [#@cg/runner fused] :p {:out out})))
+               (not= (slurp (string tmp-iso "/cg-fpc/expected.txt")) (slurp (string tmp-iso "/cg-fpc/fused.txt"))))
     "fp-contract fixture separates fused from unfused on aarch64"))
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-fpc-lib && ./build/bender tools/callgraph.ben " tmp-iso "/cg-fpc.ben --emit-native-lib " tmp-iso "/cg-fpc-lib >" tmp-iso "/cg-fpc-lib.log 2>&1")] :p))
