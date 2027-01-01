@@ -19,6 +19,13 @@ from stalin import takr
 
 
 class FullBench(unittest.TestCase):
+    def test_retry_never_replaces_an_accepted_series(self):
+        good = dict(suite='game', workload='nbody', arm='optimized-c', port='True', status='accepted', median_ms='5')
+        missing = dict(good, workload='revcomp', status='failed', median_ms='')
+        rows = [good, missing]
+        optimized_report.fill_missing(rows, [dict(good, median_ms='1'), dict(good, workload='revcomp')])
+        self.assertEqual([r['median_ms'] for r in rows], ['5', '5'])
+
     def test_optimized_report_keeps_peers_and_rejects_incomplete_samples(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

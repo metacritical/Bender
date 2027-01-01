@@ -97,7 +97,10 @@ The Scheme suite reuses saved Chez checks after matching the input hashes.
 The catalog and wave runner keep their original output checks. Each
 backend gets a separate column or report. Retain failures and regressions;
 do not choose the fastest individual sample or silently replace a missing
-optimized result with baseline data.
+optimized result with baseline data. If a suite needs a retry, pass
+`--retry DIR` to `optimized_report.py` with the retry catalogs in `DIR/c`
+and `DIR/direct`. Only missing series can be filled. Use identical sources,
+block counts, inputs and optimization settings for any repeated workloads.
 
 The AI-authored [builder](optimized_build.py) trains a bytecode image
 in a fresh cache before timing. Production must accept the shared WPO

@@ -34,7 +34,22 @@ def cells(folder, blocks, backend=None):
             yield row
 
 
-def compare(previous, runs, out):
+def fill_missing(original, retry):
+    """Preserve the first complete series regardless of the repeat's speed."""
+    replacements = {(r['suite'], r['workload']): r for r in retry}
+    for i, old in enumerate(original):
+        new = replacements.pop((old['suite'], old['workload']), None)
+        if not new:
+            continue
+        if new['port'] != old['port'] or new['arm'] != old['arm']:
+            raise ValueError('retry mode or port mismatch')
+        if old['status'] != 'accepted' and new['status'] == 'accepted':
+            original[i] = new
+    if replacements:
+        raise ValueError('unexpected retry workload')
+
+
+def compare(previous, runs, out, retry=None):
     config = json.loads((previous/'configuration.json').read_text())
     if config.get('wpo') or NATIVE not in config['arms']:
         raise ValueError('expected an unoptimized native reference catalog')
@@ -43,10 +58,15 @@ def compare(previous, runs, out):
         return {(r['suite'], r['workload'], r['port']) for r in items if r['arm'] == arm}
     for backend, folder in runs.items():
         extra = list(cells(folder, config['blocks'], backend))
+        if retry:
+            fill_missing(extra, cells(retry/backend, config['blocks'], backend))
         if coverage(rows, NATIVE) != coverage(extra, 'optimized-' + backend):
             raise ValueError('mismatched workload inventory')
         rows.extend(extra)
     out.mkdir(parents=True, exist_ok=False)
+    sources = dict(baseline=str(previous), candidates={k:str(v) for k,v in runs.items()},
+                   retry=str(retry) if retry else None, policy="first complete series")
+    (out/'sources.json').write_text(json.dumps(sources, indent=2)+'\n')
     with (out/'results.csv').open('w', newline='') as f:
         writer = csv.DictWriter(f, list(rows[0]))
         writer.writeheader()
@@ -82,6 +102,7 @@ if __name__ == '__main__':
     parser.add_argument('previous', type=Path)
     parser.add_argument('--c', type=Path, required=True)
     parser.add_argument('--direct', type=Path)
+    parser.add_argument('--retry', type=Path, help='root of per-backend retries; fill missing rows only')
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
-    compare(args.previous, {k: v for k,v in [('c', args.c), ('direct', args.direct)] if v}, args.out)
+    compare(args.previous, {k: v for k,v in [('c', args.c), ('direct', args.direct)] if v}, args.out, args.retry)
