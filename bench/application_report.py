@@ -39,12 +39,12 @@ def panel(revision, digest, keys, rounds):
     return programs
 
 
-def tables(programs, keys, level):
+def tables(programs, keys, earlier=False):
     common = [n for n in programs if n not in VARIANTS]
     if len(common) != 5 or len(programs) != 9:
         raise ValueError("incomplete panel")
     for phase, title in PHASES:
-        yield level + " " + title
+        yield "### Earlier " + title.lower() if earlier else "## " + title
         yield ""
         yield "| Program | Input | " + " | ".join(LABELS[KEYS.index(k)] for k in keys) + " | Bender rank |"
         yield "|---|" + "---:|" * (len(keys) + 2)
@@ -95,8 +95,8 @@ if __name__ == "__main__":
             for field in ("input", "stdout_sha256"):
                 if new[n][phase][field] != old[n][phase][field]:
                     raise ValueError(f"{n}: {field} changed")
-    blocks = ["\n".join(comparisons(new)), "\n".join(tables(new, NATIVE, "##")),
-              "\n".join(tables(old, KEYS, "###"))]
+    blocks = ["\n".join(comparisons(new)), "\n".join(tables(new, NATIVE)),
+              "\n".join(tables(old, KEYS, earlier=True))]
     if args.check:
         text = (ROOT / "docs/benchmarks.md").read_text(encoding="utf-8")
         if any(text.count(block) != 1 for block in blocks) or text.count("| Program | Input |") != 4:

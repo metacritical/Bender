@@ -77,7 +77,7 @@ on the common five at both sizes. Use the results within each session:
 even unchanged binaries can have different timings between sessions.
 Small differences such as 0.046 ms on Mandelbrot can change order.
 
-### Main inputs
+### Earlier main inputs
 
 | Program | Input | Bender | Rust | SBCL | Clang -O2 | Clang -O3 | Ruby | Ruby + YJIT | Bender rank |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -92,7 +92,7 @@ Small differences such as 0.046 ms on Mandelbrot can change order.
 | Fannkuch | 10 | 391.531 | 185.080† | 227.328 | 173.614 | 174.340 | 8,147.192 | 3,694.413 | 3/5 |
 | Common five | — | 212.497 | 178.994 | 245.631 | 287.236 | 288.045 | 7,132.111 | 3,463.376 | 2/6 |
 
-### Held-out sizes
+### Earlier held-out sizes
 
 | Program | Input | Bender | Rust | SBCL | Clang -O2 | Clang -O3 | Ruby | Ruby + YJIT | Bender rank |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|

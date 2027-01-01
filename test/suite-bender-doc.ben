@@ -274,6 +274,7 @@
 # AI-authored by OpenAI GPT-6.3 Astra.
 (def applications (string (slurp (string core-dir "/g-benchmarks.html"))))
 (each marker ["e52cc71ea" "href=\"applications-e52cc71ea.json\""
+              "id=\"earlier-main-inputs\"" "id=\"earlier-held-out-sizes\""
               "163384f66" "212.497" "107.746" "FASTA" "Ruby + YJIT" "Clang -O3"
               "href=\"applications-163384f66.json\""]
   (assert (contains? applications marker) (string "application results: " marker)))
