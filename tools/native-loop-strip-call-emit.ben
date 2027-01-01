@@ -144,6 +144,44 @@
 
 (defn inside? [p pc] (def cx (p :calls-cx)) (if cx (not (nil? ((cx :inside) pc))) false))
 
+# Seed from the entry frame so a skipped call cannot invent a value.
+# Loads between pushes and the call retire with that call, in PC order,
+# only after all refusal paths. The append returns its original buffer.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn- scratch-name [slot] (string "nxls_saved" slot "_"))
+(defn scratch-entry [out p]
+  (if (p :append-scratch)
+    (each-key (p :append-scratch)
+      (fn [slot] (out "Bender " (scratch-name slot) " = s[" (string slot) "];")))))
+
+(defn scratch-exit [p slot t]
+  (if (= t :dead) (if (get (p :append-scratch) slot) (scratch-name slot))))
+
+(defn scratch-write [out p pc local ref-local]
+  (def slots (p :append-scratch))
+  (if slots
+    (do
+      (def cx (p :calls-cx))
+      (def site ((cx :sites) pc))
+      (var q (if site (site :start) pc))
+      (while (<= q pc)
+        (def row ((p :rows) q))
+        (def dst (first (row :defs)))
+        (if (if dst (slots dst) false)
+          (do
+            (def t ((((p :a) :after) q) dst))
+            (def value
+              (cond
+                ((cx :load) q) (hv ((cx :load) q))
+                (= t :num) (string "bender_wrap_number(" (local dst t) ")")
+                (= t :bool) (string "bender_wrap_boolean(" (local dst t) ")")
+                (not= t :dead) (ref-local dst)
+                (= 'ldc (row :op)) (string "d->constants[" ((row :args) 1) "]")
+                (do (assert (= :push-byte (site :priv-kind)))
+                    (string "s[" ((site :args) 0) "]"))))
+            (out (scratch-name dst) " = " value ";")))
+        (++ q)))))
+
 (defn emits?
   "True when the strip op at pc is emitted here."
   [p pc]

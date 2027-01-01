@@ -100,4 +100,48 @@
 (def [ok] (protect (copy-plus @[1 2 3 :bad 4] partial)))
 (assert (not ok))
 (assert (= "\x02\x03\x04" (string partial)))
+
+# Compare every debugger-visible slot, including the conditional call's
+# unused destination and the callee loaded after the pushes. The first
+# suspension is in the omitted arm; the second is after an ordinary loop.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn pause [i] (yield i))
+(defn inspect-arm [src out]
+  (var i 0)
+  (def n (length src))
+  (while (< i n)
+    (def c (src i))
+    (if (= c 91)
+      (do
+        (pause i)
+        (var more true)
+        (while more
+          (if (and (< i n) (not= (src i) 93))
+            (++ i)
+            (set more false)))
+        (when (< i n) (++ i)))
+      (do
+        (when (not= c 13) (buffer/push-byte out c))
+        (++ i))))
+  i)
+(defn inspect-result [src out]
+  (var i 0)
+  (def n (length src))
+  (while (< i n)
+    (def c (src i))
+    (when (not= c 13) (buffer/push-byte out c))
+    (++ i))
+  (pause i)
+  i)
+(defn inspect [f src frame]
+  (def out (buffer/new 1024))
+  (def worker (fiber/new (fn [] (f src out)) :ye))
+  (def pos (resume worker))
+  (assert (= :pending (fiber/status worker)))
+  (def slots (get-in (debug/stack worker) [frame :slots]))
+  (printf "suspended %d %q" pos slots)
+  (assert (= (length src) (resume worker))))
+(each prefix ["" "\r" "abcdef" "abcdef\r"]
+  (inspect inspect-arm (string prefix "[]") 1)
+  (inspect inspect-result prefix 1))
 (print "ok")

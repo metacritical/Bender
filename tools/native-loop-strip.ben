@@ -145,8 +145,8 @@
   (each slot (p :written)
     (def t0 (st slot))
     (def t (if (lsp/base-of t0) (lsp/base-of t0) t0))
-    (def hx (if (recv/container? t) (recv/ref-local slot) (lsc/publish-expr p t)))
-    # :dead (tools/native-loop-strip-plan.ben): never read again, not published.
+    (def hx (if (recv/container? t) (recv/ref-local slot)
+              (if (= t :dead) (lsc/scratch-exit p slot t) (lsc/publish-expr p t))))
     (if hx (array/push lines (string (if (lsp/base-of t0) (string "if (nxls_w" slot "_) ") "")
                                      "s[" slot "] = " hx ";"))
     (if (if t (not= t :dead) false) (array/push lines (string (if (lsp/base-of t0) (string "if (nxls_w" slot "_) ") "")
@@ -373,6 +373,7 @@
       # A known int32/uint32 copies its shadow (tools/native-loop-strip-int.ben).
       (def f (if (= t :num) (((p :int-facts) pc) (uses 0)) nil))
       (if f (out (lsi/shadow (local dst t) f) " = " (lsi/shadow (local (uses 0) t) f) ";"))))
+  (lsc/scratch-write out p pc local recv/ref-local)
   (if (if (p :defer-pc) (commits-pc? p op args) false)
     (out "((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->pc = d->bytecode + " (string pc) ";"))
   (if (if dst ((p :lazy) dst) false) (out "nxls_w" (string dst) "_ = 1;"))
@@ -463,6 +464,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
       :bool (out "if (s[" id "].u64 != bender_wrap_true().u64 && s[" id "].u64 != bender_wrap_false().u64) NXLS_RETURN(-1);")
       nil))
   (lsc/emit-entry out p)
+  (lsc/scratch-entry out p)
   (lsa/entry out p)
   (if (p :records) (rec/entry out p))
   (if (typed-plan? p) ((typed-fn "native-loop-strip-typed.ben" 'entry) out p))
@@ -711,7 +713,7 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   # Local SSA runs use the existing variant's guards, shadows and exits.
   # AI-authored by OpenAI GPT-6.3 Astra.
   (def adapter (if (dyn :native-machine-strips) (dyn :native-machine-strips) (dyn :native-local-strips)))
-  (def machine (if (or (p :side-exit) (p :byte-reads)) nil (if adapter (adapter p targets local))))
+  (def machine (if (or (p :side-exit) (p :byte-reads) (p :append-scratch)) nil (if adapter (adapter p targets local))))
   (set pc h)
   (while (< pc l)
     (def row (rows pc))

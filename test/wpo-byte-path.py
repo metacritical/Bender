@@ -30,6 +30,9 @@ def check(work):
 
     oracle = run(CLI, "--no-jit", FIXTURE)
     assert oracle.stdout.endswith(b"ok\n")
+    suspended = [s for s in oracle.stdout.splitlines() if s.startswith(b"suspended ")]
+    assert len(suspended) == 8 and b"buffer/push-byte" in suspended[-2]
+    assert suspended[-1].endswith(b'<cfunction buffer/push-byte> @"abcdef"]')
     for setting in ("0", "1"):
         base = work / ("arm" + setting)
         log = run(CLI, "--aot", FIXTURE, "--native", "--no-jit", "--no-auto-pgo",
@@ -44,6 +47,13 @@ def check(work):
         assert headers, log.stderr[-1500:]
         header = str(min(map(int, headers))).encode()
         names = (generated / "native-executors.txt").read_bytes()
+        inspectors = []
+        for fn in (b"inspect-arm", b"inspect-result"):
+            num = re.search(rb"^(\d+) " + fn + rb"$", names, re.M)[1]
+            start = min(map(int, re.findall(rb"loop-strip " + fn + rb" (\d+)\.\.\d+ admitted",
+                                           log.stderr + log.stdout)))
+            inspectors.append(rb"loop-strip-probe nxls_nx_" + num + b"_" + str(start).encode()
+                              + rb" refused=\d+ exits=([1-9]\d*)")
         ident = re.search(rb"^(\d+) strip-comments$", names, re.M)[1]
         probe = rb"loop-strip-probe nxls_nx_" + ident + b"_" + header + rb" refused=\d+ exits=([1-9]\d*)"
         # Instrument only the byte variant of the outer loop in this test
@@ -78,7 +88,8 @@ static void __attribute__((destructor)) path_report(void) {
                 assert (reads, exits) == (0, 0)
             elif "BENDER_TIMESLICE" not in settings:
                 assert reads > 500 and exits > 0, result.stderr
-    print("byte paths: switch, native entry, alias, growth, side exit, GC, no refill and deopt passed")
+                assert all(re.search(pattern, result.stderr) for pattern in inspectors), result.stderr
+    print("byte paths: native entry, suspended slots, alias, growth, side exit, GC, no refill and deopt passed")
 
 
 if __name__ == "__main__":

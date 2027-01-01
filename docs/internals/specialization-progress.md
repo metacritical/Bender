@@ -244,6 +244,18 @@ so the ARM32 multiseed suite can start the child CPU emulator with the
 same loader as the training run. These changes require verification in
 the Windows, s390x and ARM32 CI jobs.
 
+2027-01-01: The suspended-frame probe on `f913b9150` showed `nil` for
+the preceding byte append's callee where the interpreter retained the
+C function. The six-arm timings at that revision are diagnostic. On
+append strips, keep a boxed value for each slot that can be dead at a
+join. Initialize from the frame; record loads and the returned buffer
+only after a successful call, in bytecode order. A skipped append leaves
+the previous value alone. The frame is published on normal exits,
+omitted arms, guard refusals and polling boundaries. The linked
+`test-wpo-byte-path` check compares all slots at suspension with and
+without a preceding append, and requires native entry in both inspectors.
+Run `make NATIVE_EXECUTORS=1 test-wpo-byte-path` on ARM64.
+
 Next: investigate FASTA call overhead, Fannkuch storage, direct helper
 entry and the unscored JIT combinations. Continue the remaining inference
 and frontend work independently of these measurements.
