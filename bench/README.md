@@ -87,6 +87,8 @@ for backend in c direct; do
   python3 -B bench/cross-runtime/refresh-wave.py --runtime "$PWD" \
     --revision "$(git rev-parse HEAD)" --optimized "$backend" --out "build/wave-$backend"
 done
+python3 -B bench/optimized_report.py "$previous" --c build/optimized-c \
+  --direct build/optimized-direct --out build/optimized-comparison
 ```
 
 `--optimized` forces one worker and selects only native Bender. Use `c`

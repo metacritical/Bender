@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 import bench_all
+import optimized_report
 import full_catalog as catalog
 from full_report import reduce_cell, write
 from stalin import suite
@@ -18,6 +19,28 @@ from stalin import takr
 
 
 class FullBench(unittest.TestCase):
+    def test_optimized_report_keeps_peers_and_rejects_incomplete_samples(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            baseline, candidate = root/'old', root/'new'
+            mode = optimized_report.NATIVE
+            header = 'suite,workload,arm,port,status,median_ms,samples_ms\n'
+            peer = 'game,nbody,rust,True,accepted,7,6;8\n'
+            for folder, arms in [(baseline, [mode, 'rust']), (candidate, [mode])]:
+                folder.mkdir()
+                policy = dict(arms=arms, blocks=2, jobs=1, wpo=folder == candidate,
+                              backend='c', shared_pgo=True, profile='production', jit=False)
+                (folder/'configuration.json').write_text(json.dumps(policy))
+                (folder/'results.csv').write_text(header + f'game,nbody,{mode},True,accepted,4,3;5\n'
+                                                 + (peer if folder == baseline else ''))
+            optimized_report.compare(baseline, {'c': candidate}, root/'merged')
+            merged = (root/'merged/results.csv').read_text()
+            self.assertIn(peer, merged)
+            self.assertIn('optimized-c', merged)
+            (candidate/'results.csv').write_text(header + f'game,nbody,{mode},True,accepted,4,4\n')
+            with self.assertRaisesRegex(ValueError, 'invalid timing'):
+                optimized_report.compare(baseline, {'c': candidate}, root/'bad')
+
     def test_optimized_is_serial_and_bender_only(self):
         for backend in ('c', 'direct'):
             with (tempfile.TemporaryDirectory() as tmp, patch.object(bench_all, 'run', return_value=0) as run,
