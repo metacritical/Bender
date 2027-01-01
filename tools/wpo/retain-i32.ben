@@ -2,6 +2,7 @@
 # caller's original PUSH2 enters this region. No address survives a VM
 # boundary. AI-authored by OpenAI GPT-6.3 Astra.
 (import ./cfg)
+(import ./retain-batches :as batches)
 (import ../native-unboxed-forward :as forward)
 (import ../native-unboxed-full-write :as fill)
 (import ../bytecode-compat :as bc)
@@ -245,9 +246,12 @@
 #define NX_RETAIN_I32
 #ifdef BENDER_WPO_UNBOXED_PROBE
 static BENDER_THREAD_LOCAL uint64_t nx_retained_regions, nx_retained_calls;
+static BENDER_THREAD_LOCAL uint64_t nx_retained_updates, nx_retained_shifts;
 static void __attribute__((destructor)) nx_retained_report(void) {
   fprintf(stderr, "wpo-retained regions=%" PRIu64 " calls=%" PRIu64 "\n",
           nx_retained_regions, nx_retained_calls);
+  fprintf(stderr, "wpo-retained updates=%" PRIu64 " shifts=%" PRIu64 "\n",
+          nx_retained_updates, nx_retained_shifts);
 }
 #endif
 static inline int nx_retained_number(Bender value) {
@@ -393,6 +397,8 @@ static inline double nx_retained_operand(Bender value) {
       (has-value? '[call1 calli] op)
       (do
         (subscript b)
+        (when-let [change (batches/update-plan proof narrow carried ranges pc)]
+          (batches/emit-update out change))
         (poll)
         (cond
           (= b source) (integer "decoded[index]")
@@ -418,7 +424,9 @@ static inline double nx_retained_operand(Bender value) {
       (out "  if (" lo " < " hi " && (" lo " < 0")
       (each receiver (sort (keys (guard :limits)))
         (out "      || " hi (if ((guard :limits) receiver) " >= " " > ") (array-name receiver) "->count"))
-      (out "     )) { resume = " (inc pc) "; goto publish; }"))
+      (out "     )) { resume = " (inc pc) "; goto publish; }")
+      (when-let [shift (batches/shift-plan proof narrow temps ranges pc)]
+        (batches/emit-shift out shift)))
     (out "  goto r" (first succ) ";"))
   (each pc (sort (keys exits)) (out "r" pc ": resume = " pc "; goto publish;"))
   (out "publish:")

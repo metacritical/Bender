@@ -789,6 +789,7 @@ install_data(
   'tools/wpo/early-machine-double.ben',
   'tools/wpo/state-u32.ben', 'tools/wpo/state-carry.ben',
   'tools/wpo/state-call.ben', 'tools/wpo/retain-i32.ben',
+  'tools/wpo/retain-batches.ben',
   'tools/wpo/state-chain.ben', 'tools/wpo/state-repeat.ben', 'tools/wpo/state-first-match.ben',
   'tools/wpo/early-machine-predicates.ben',
   'tools/wpo/early-machine-copies.ben',

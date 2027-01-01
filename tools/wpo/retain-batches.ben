@@ -1,0 +1,97 @@
+# Short transactions inside a retained writer's caller. The ordinary
+# instructions remain available on every refusal, including when just
+# the first poll fits. AI-authored by OpenAI GPT-6.3 Astra.
+
+(def- comparisons '{gtim ">" ltim "<" eqim "==" neqim "!="})
+
+(defn update-plan
+  "Match a boxed array read, immediate change, store, reload and test.
+   The two scratch slots must be dead by overwrite, including any integer
+   shadows. Enter only at the first read; other incoming edges stay scalar."
+  [proof narrow carried ranges pc]
+  (def rows (proof :rows))
+  (defn at [k field] (get-in rows [(+ pc k) field]))
+  (when (and (= 'call1 (at 0 :op)) (not (at 0 :negation))
+             (has-value? '[addim subim] (at 1 :op))
+             (= 'put (at 2 :op)) (= 'call1 (at 3 :op)) (not (at 3 :negation))
+             (comparisons (at 4 :op)))
+    (def [old recv idx] (at 0 :args))
+    (def [result input imm] (at 1 :args))
+    (def [flag value limit] (at 4 :args))
+    (unless (and (narrow idx) (not (narrow old)) (not (narrow result))
+                 (not (has-value? (get-in proof [:candidate :args]) recv))
+                 (= 4 (length (distinct [recv idx old result])))
+                 (= old input value) (= result flag)
+                 (= [recv idx result] (at 2 :args))
+                 (= (at 0 :args) (at 3 :args))) (break nil))
+    (defn linear? [k]
+      (def p (+ pc k))
+      (and (not (carried p)) (not (get-in ranges [:guards p]))
+           (= [(inc p)] (at k :successors))))
+    (unless (all linear? [0 1 2 3 4]) (break nil))
+    {:old old :result result :array recv :imm imm :limit limit
+     :op (if (= 'addim (at 1 :op)) "add" "sub")
+     :cmp (comparisons (at 4 :op)) :next (+ pc 5)}))
+
+(defn emit-update [out plan]
+  # Index is already checked. Reject -0, fractional cells, overflow and
+  # nonnumbers without speculative FP operations. In default rounding,
+  # exact int32 addition/subtraction with zero result yields positive zero.
+  (def {:array a :old old :result result :op op :imm imm :limit limit :cmp test :next next-pc} plan)
+  (out "  { /* Retained integer update and reload */")
+  (out "    int32_t before, after;")
+  (out "    if (bender_native_poll_room_cached(cache, 2) &&")
+  (out "        nx_i32_decode(a" a "->data[index].u64, &before) &&")
+  (out "        !__builtin_" op "_overflow(before, " imm ", &after)) {")
+  (out "      bender_native_poll_consume_cached(cache, 2);")
+  (out "      s[" old "] = a" a "->data[index] = bender_wrap_integer(after);")
+  (out "      s[" result "] = bender_wrap_boolean(after " test " " limit ");")
+  (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n      ++nx_retained_updates;\n#endif")
+  (out "      goto r" next-pc ";")
+  (out "    }\n  }"))
+
+(defn shift-plan
+  "Refine an existing single-entry interval with exactly one read of
+   a[i+1] and one write to b[i]. Both arrays use retained int32 storage."
+  [proof narrow temps ranges pc]
+  (when-let [guard (get-in ranges [:guards pc])]
+    (def {:lo i :hi limit} guard)
+    (def [writer source] (get-in proof [:candidate :args]))
+    (def rows (proof :rows))
+    (defn at [k field] (get-in rows [(+ pc k) field]))
+    (unless (and (= 'addim (at 3 :op)) (= 'call1 (at 4 :op)) (not (at 4 :negation))
+                 (= 'put (at 5 :op)) (= 'addim (at 6 :op)) (= 'jmp (at 7 :op))
+                 (= [(inc pc)] (at 7 :successors))
+                 (get-in ranges [:bounded (+ pc 4)]) (get-in ranges [:bounded (+ pc 5)]))
+      (break nil))
+    (def [value from idx] (at 4 :args))
+    (def dest (first (at 5 :args)))
+    (when (and (= [idx i 1] (at 3 :args)) (= [dest i value] (at 5 :args))
+               (= (temps (+ pc 3)) idx) (= (temps (+ pc 4)) value)
+               (not (narrow idx)) (not (narrow value)) (not= idx value)
+               (has-value? [writer source] from) (has-value? [writer source] dest))
+      (defn bank [s] (if (= s source) "decoded" "banks[active]"))
+      {:i i :limit limit :key idx :value value :from (bank from) :to (bank dest)
+       :dirty (= dest source) :pc pc})))
+
+(defn emit-shift [out plan]
+  # The interval guard bounds the distance by 128 before any subtraction.
+  # The upward copy is also correct in place. Restore both temporaries,
+  # then let the original comparison establish the false branch and flag.
+  (def {:i i :limit limit :key idx :value v :from src :to dst :dirty dirty :pc pc} plan)
+  (def lo (string "idx_" i))
+  (def hi (string "idx_" limit))
+  (out "  if (" lo " < " hi ") { /* Retained forward shift */")
+  (out "    int32_t n = " hi " - " lo ";")
+  (out "    if (edges + (unsigned)n <= 4096 && bender_native_poll_room_cached(cache, 2 * n)) {")
+  (out "      edges += (unsigned)n;")
+  (out "      bender_native_poll_consume_cached(cache, 2 * n);")
+  (out "      temp_" (+ pc 3) " = " hi ";")
+  (out "      temp_" (+ pc 4) " = " src "[" hi "];")
+  (out "      for (int32_t j = " lo "; j < " hi "; ++j) " dst "[j] = " src "[j+1];")
+  (when dirty (out "      dirty = 1;"))
+  (out "      " lo " = " hi ";")
+  (out "      s[" idx "] = s[" i "] = bender_wrap_integer(" hi ");")
+  (out "      s[" v "] = bender_wrap_integer(temp_" (+ pc 4) ");")
+  (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n      ++nx_retained_shifts;\n#endif")
+  (out "    }\n  }"))

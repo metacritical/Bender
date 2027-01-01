@@ -303,6 +303,18 @@ can discard the temporary and resume in the VM. The linked tests cover
 both banks, changes to the loaded cell and GC during suspension.
 AI-authored by OpenAI GPT-6.3 Astra.
 
+Two extra cases use the same opt-in bounds proof. A straight-line
+`(put counts k (- (counts k) 1))` followed by a reload and immediate
+comparison can reserve the two read polls together. The live index
+must be exact, the boxed array separate from both retained banks, and
+the immediate addition or subtraction must fit int32. A checked ascending
+loop copying `a[i+1]` to `b[i]` can reserve one read and one backedge
+per element. This works in place because the next source element is
+still untouched. The generated code restores the last index and value
+temporaries and executes the original exit test. If either reservation
+fails, the individual instructions still run up to the next required
+poll. No new production default. AI-authored by OpenAI GPT-6.3 Astra.
+
 On ARM64 or x86-64 macOS/Linux, `make NATIVE_EXECUTORS=1 test-wpo-retain-i32`
 checks the caller graph, actual commits, alias and width refusals and
 late overflow. The linked test limits the poll budget, checks all slots

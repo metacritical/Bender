@@ -14,6 +14,7 @@ BUILD = ROOT / "build"
 CLI = BUILD / "bender"
 GAME = ROOT / "bench/benchmarksgame"
 COUNTS = re.compile(rb"^wpo-retained regions=(\d+) calls=(\d+)$", re.M)
+BATCHES = re.compile(rb"^wpo-retained updates=(\d+) shifts=(\d+)$", re.M)
 PROGRAM = """(defn adjust [dest src]
   (def n (length dest))
   (for i 0 n (put dest i (src i)))
@@ -133,6 +134,11 @@ def qualify(work):
     bounded = compile_program("bounded", GAME / "fannkuch.ben", bounds=True)
     code = (work / "bounded-native/native.c").read_text()
     assert code.count("/* WPO retained index interval */") == 1
+    for marker in ("Retained forward shift", "Retained integer update and reload"):
+        assert code.count(marker) == 1
+        assert marker not in (work / "permutation-native/native.c").read_text()
+    (updates, shifts), = BATCHES.findall(run(bounded, "7").stderr)
+    assert int(updates) > 4900 and int(shifts) > 4900, (updates, shifts)
     # Preserve the pre-loop value through the intervening array updates.
     # AI-authored by OpenAI GPT-6.3 Astra.
     assert "temp_37 = decoded[index];" in code
@@ -172,7 +178,7 @@ def qualify(work):
 """)
     shifted = compile_program("shifted", shift, bounds=True)
     code = (work / "shifted-native/native.c").read_text()
-    assert "WPO retained index interval" in code
+    assert "WPO retained index interval" in code and "Retained forward shift" in code
     check_linked("shifted", shift.read_text().split("(def src ")[0], ["-DINTERVAL"])
     for n in ("0", "1", "3", "1.5"):
         oracle = run(CLI, "--no-jit", shift, n, BENDER_NATIVE_EXECUTORS="0").stdout
@@ -200,6 +206,37 @@ def qualify(work):
                 assert int(seen) == calls, (n, seen)
         assert failures[0] == failures[1] == failures[2], failures
     print("retained intervals: exclusive stores, inclusive reads and recovery passed")
+
+    # Use a separate boxed array, including non-integers which must reach
+    # the scalar path. AI-authored by OpenAI GPT-6.3 Astra.
+    update = work / "update.ben"
+    update.write_text(PROGRAM.split("(defn process")[0] + """
+(defn process [dst src aux key]
+  (var total 0)
+  (for pass 0 3
+    (+= total (adjust dst src))
+    (put aux key (- (aux key) 1))
+    (when (> (aux key) 0) (++ total)))
+  total)
+(def aux @[(scan-number (get (dyn :args) 1))])
+(print (process @[0 0 0] @[9 10 11] aux 0))
+(print (string/format "%q" aux))
+""")
+    for direction, operation in [("decrement", "-"), ("increment", "+")]:
+        fixture = work / (direction + ".ben")
+        fixture.write_text(update.read_text().replace("(- (aux key)", f"({operation} (aux key)"))
+        image = compile_program(direction, fixture, bounds=True)
+        assert "Retained integer update and reload" in (work / (direction + "-native/native.c")).read_text()
+        if operation == "-":
+            check_linked(direction, fixture.read_text().split("(def aux ")[0], ["-DUPDATE_CELL"])
+        for text in ("0", "1", "-1", "0.25", "2147483647", "-2147483648"):
+            expected = run(CLI, "--no-jit", fixture, text, BENDER_NATIVE_EXECUTORS="0").stdout
+            p = run(image, text)
+            assert p.stdout == expected
+            count = int(BATCHES.findall(p.stderr)[0][0])
+            overflow = text == ("2147483647" if operation == "+" else "-2147483648")
+            assert count == (0 if overflow or text == "0.25" else 3), (direction, text, count)
+            assert compare(image, [text], expected, BENDER_NATIVE_FORCE_DEOPT="1") == (0, 0)
 
     # One read feeds two stores across a diamond and a second polled read.
     # Mutating the original array must leave the loaded scalar unchanged.
