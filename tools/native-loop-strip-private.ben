@@ -90,9 +90,72 @@
 
 # ---------- 2. Symbolic read-only & write array loop bounds ----------
 
-(defn- kill-alias [alias slot]
-  (put alias slot nil)
-  (each-k alias (fn [k] (if (= (alias k) slot) (put alias k nil)))))
+# The only entry to the arm must pass lt and its true edge. When relying
+# on a preceding nonnegative initializer, include it in the single-entry
+# region and allow only unit increments. Use the emitted strip's CFG,
+# including any omitted arm. AI-authored by OpenAI GPT-6.3 Astra.
+(defn- guarded-arm? [rows h l test stop idx nonnegative]
+  (def entry (if nonnegative test (- test 1)))
+  (if (< entry h) (break false))
+  (if (not nonnegative)
+    (do (def init (rows entry))
+        (if (not= 'ldi (init :op)) (break false))
+        (if (not= idx ((init :args) 0)) (break false))
+        (if (< ((init :args) 1) 0) (break false))))
+  (var ok true)
+  (var k h)
+  (while (if ok (<= k l) false)
+    (def row (rows k))
+    (if (if nonnegative false (< test k stop))
+      (if (has-value? (row :defs) idx)
+        (if (if (= 'addim (row :op)) (deep= [idx idx 1] (row :args)) false)
+          nil (set ok false))))
+    (def succ (row :successors))
+    (var i 0)
+    (while (< i (length succ))
+      (def t (succ i))
+      (if (= t (+ test 1))
+        (if (not= k test) (set ok false))
+        (if (< entry t stop) (if (not (<= entry k (- stop 1))) (set ok false))))
+      (++ i))
+    (++ k))
+  ok)
+
+# Each slot in the set holds a checked index for the same invariant limit.
+# Intersect at joins, revisiting successors on losses (including backedges).
+# Publish coverage only after convergence. AI-authored by OpenAI GPT-6.3 Astra.
+(defn- cover-arm [rows start stop idx lim slot-reads covers]
+  (def before @{start @{idx true}})
+  (def todo @[start])
+  (while (not (empty? todo))
+    (def k (array/pop todo))
+    (def row (rows k))
+    (def op (row :op))
+    (def out (table/clone (before k)))
+    (def ds (row :defs))
+    (var i 0)
+    (while (< i (length ds)) (put out (ds i) nil) (++ i))
+    (if (if (= op 'movn) true (= op 'movf))
+      (put out (ds 0) ((before k) ((row :uses) 0))))
+    (def succ (row :successors))
+    (set i 0)
+    (while (< i (length succ))
+      (def t (succ i))
+      (if (<= start t (- stop 1))
+        (do (def old (before t))
+            (if old
+              (do (def n (length old))
+                  (each-k old (fn [s] (if (nil? (out s)) (put old s nil))))
+                  (if (< (length old) n) (array/push todo t)))
+              (do (put before t (table/clone out)) (array/push todo t)))))
+      (++ i)))
+  (each-k before
+    (fn [k]
+      (def row (rows k))
+      (def op (row :op))
+      (if (if (= op 'put) true (slot-reads op))
+        (if ((before k) ((row :args) (if (= op 'put) 1 2)))
+          (if (nil? (covers k)) (put covers k lim)))))))
 
 (defn plan-ro
   "Prove fixed read-only and written array receivers in [H, L] dominated by `(lt _ idx lim)`."
@@ -128,56 +191,19 @@
         (def row (rows pc)) (def nrow (rows (+ pc 1)))
         (if (if (= 'lt (row :op)) (= 'jmpno (nrow :op)) false)
           (do
-            (def cmp ((row :args) 0)) (def idx ((row :args) 1)) (def lim ((row :args) 2))
+            (def flag ((row :args) 0)) (def idx ((row :args) 1)) (def lim ((row :args) 2))
             (def fch (if facts (facts pc) nil)) (def fidx (if fch (fch idx) nil))
             (def jtarget (+ (+ pc 1) ((nrow :args) 1)))
-            # Prove idx >= 0 at header pc either via int-facts or initialized ldi>=0 + monotonic +step inside [pc..bend].
-            (var idx-nonneg (if fidx (>= (fidx 0) 0) false))
-            (if (if (not idx-nonneg) (if (> pc h) (if (> jtarget (+ pc 1)) (<= jtarget (+ l 1)) false) false) false)
-              (do (def pr (- pc 1)) (def pro (rows pr))
-                  (if (if (= 'ldi (pro :op)) (if (= ((pro :args) 0) idx) (>= ((pro :args) 1) 0) false) false)
-                    (do (var mono true) (var m (+ pc 2)) (def mb (- jtarget 1))
-                        (while (if mono (<= m mb) false)
-                          (def mr (rows m))
-                          (if (has-value? (mr :defs) idx)
-                            (if (if (= 'addim (mr :op)) (if (= ((mr :args) 1) idx) (<= 1 ((mr :args) 2) 1) false) false)
-                              nil (set mono false)))
-                          (++ m))
-                        (if mono (set idx-nonneg true))))))
-            (if (if (= cmp ((nrow :args) 0))
-                  (if (nil? (written-slots lim))
-                    (if (= :num (guards lim))
-                      (if (get-in p [:hfinal lim])
-                        (if idx-nonneg
-                          (if (> jtarget (+ pc 1)) (<= jtarget (+ l 1)) false) false) false) false) false) false)
-              (do
-                (def bend (- jtarget 1)) (def back-targets @{}) (var k (+ pc 2))
-                (while (<= k bend)
-                  (def succ ((rows k) :successors)) (var si 0)
-                  (while (< si (length succ)) (if (<= (succ si) k) (put back-targets (succ si) k)) (++ si))
-                  (++ k))
-                (def alias @{idx idx}) (set k (+ pc 2))
-                (while (<= k bend)
-                  (if (back-targets k)
-                    (do (def bend2 (back-targets k))
-                        (def inner-w @{})
-                        (var wk k)
-                        (while (<= wk bend2)
-                          (var wi 0) (def wds ((rows wk) :defs))
-                          (while (< wi (length wds)) (put inner-w (wds wi) true) (++ wi))
-                          (++ wk))
-                        (each-k alias (fn [ak] (if (if (inner-w ak) true (inner-w (alias ak))) (put alias ak nil))))))
-                  (def kr (rows k)) (def kop (kr :op)) (def kargs (kr :args))
-                  (if (if (= kop 'put) true (if (slot-reads kop) true false))
-                    (do (def kslot (if (= kop 'put) (kargs 1) (kargs 2)))
-                        (if (= (alias kslot) idx)
-                          (if (nil? (covers k)) (put covers k lim)))))
-                  (if (if (= kop 'movn) true (= kop 'movf))
-                    (do (def a0 (alias ((kr :uses) 0))) (def d0 ((kr :defs) 0))
-                        (kill-alias alias d0) (if a0 (put alias d0 a0)))
-                    (do (def kds (kr :defs)) (var ki 0)
-                        (while (< ki (length kds)) (kill-alias alias (kds ki)) (++ ki))))
-                  (++ k))))))
+            (def idx-nonneg (if fidx (>= (fidx 0) 0) false))
+            (if (cond
+                  (not= flag ((nrow :args) 0)) false
+                  (= flag idx) false
+                  (written-slots lim) false
+                  (not= :num (guards lim)) false
+                  (not (get-in p [:hfinal lim])) false
+                  (not (<= (+ pc 3) jtarget (+ l 1))) false
+                  (guarded-arm? rows h l pc jtarget idx idx-nonneg))
+              (cover-arm rows (+ pc 2) jtarget idx lim slot-reads covers))))
         (++ pc))
       (def recvs (p :receivers))
       (def ro @{}) (def wo @{}) (def rp @{}) (def wp @{})

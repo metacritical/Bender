@@ -6,8 +6,8 @@
 
 (defn plan [options]
   (def rows
-    [{:op 'lt :args [4 2 3] :defs [4]}
-     {:op 'jmpno :args [4 5] :defs []}
+    [{:op 'lt :args [4 2 3] :defs [4] :successors [1]}
+     {:op 'jmpno :args [4 5] :defs [] :successors [2 6]}
      {:op 'in :args [5 0 2] :defs [5] :successors [3]}
      {:op 'put :args [1 2 5] :defs [] :successors [4]}
      {:op 'geti :args [6 0 9] :defs [6] :successors [5]}
@@ -25,4 +25,48 @@
 (assert (nil? (plan {:records {:sites {3 true}}})))
 (assert (nil? (plan {:receivers {0 :seq 1 :rec}})))
 (assert (nil? (plan {:dyn {1 true}})))
+
+# Both accesses use k = (if flag left i). The jump at PC 4 skips k = i.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn diamond [left]
+  (plan {:L 9 :rows
+         [{:op 'lt :args [4 2 3] :defs [4] :successors [1]}
+          {:op 'jmpno :args [4 9] :defs [] :successors [2 10]}
+          {:op 'jmpno :args [7 3] :defs [] :successors [3 5]}
+          left
+          {:op 'jmp :args [2] :defs [] :successors [6]}
+          {:op 'movn :args [6 2] :uses [2] :defs [6] :successors [6]}
+          {:op 'call1 :args [5 0 6] :defs [5] :successors [7]}
+          {:op 'put :args [1 6 5] :defs [] :successors [8]}
+          {:op 'addim :args [2 2 1] :defs [2] :successors [9]}
+          {:op 'jmp :args [-9] :defs [] :successors [0]}]}))
+(assert (nil? (diamond {:op 'ldi :args [6 -1] :defs [6] :successors [4]}))
+        "negative alternate key keeps both checks")
+(assert (nil? (diamond {:op 'movn :args [6 3] :uses [3] :defs [6] :successors [4]}))
+        "alternate key equal to the limit keeps both checks")
+(def same (diamond {:op 'movf :args [2 6] :uses [2] :defs [6] :successors [4]}))
+(assert (= 0 (get-in same [:rp 6])) "both paths copy the checked index")
+(assert (= 1 (get-in same [:wp 7])))
+
+# The first branch can bypass initialization, the comparison or the test.
+(defn side-entry [target facts &opt unchecked-backedge]
+  (plan {:L 8 :int-facts facts :rows
+         [{:op 'jmpif :args [4 target] :defs [] :successors [1 target]}
+          {:op 'ldi :args [2 0] :defs [2] :successors [2]}
+          {:op 'lt :args [4 2 3] :defs [4] :successors [3]}
+          {:op 'jmpno :args [4 5] :defs [] :successors [4 8]}
+          {:op 'in :args [5 0 2] :defs [5] :successors [5]}
+          {:op 'put :args [1 2 5] :defs [] :successors [6]}
+          {:op 'addim :args [2 2 1] :defs [2] :successors [7]}
+          (if unchecked-backedge
+            {:op 'jmpif :args [7 -3] :defs [] :successors [8 4]}
+            {:op 'jmp :args [-5] :defs [] :successors [2]})
+          {:op 'jmp :args [-8] :defs [] :successors [0]}]}))
+(def nonnegative {2 {2 [0 4]}})
+(assert (nil? (side-entry 2 {})) "the initialization must dominate the loop")
+(assert (nil? (side-entry 3 nonnegative)) "jump directly to jmpno")
+(assert (nil? (side-entry 4 nonnegative)) "jump directly to the guarded body")
+(assert (nil? (side-entry 2 nonnegative true)) "a backedge can skip the new index test")
+(assert (= 0 (get-in (side-entry 1 {}) [:rp 4])) "initialized induction remains optimized")
+(assert (= 1 (get-in (side-entry 2 nonnegative) [:wp 5])) "a proven index can enter at lt")
 (end-suite)

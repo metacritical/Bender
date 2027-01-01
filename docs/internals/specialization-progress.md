@@ -127,5 +127,12 @@ The linked byte test now counts actual byte loads and omitted-arm
 exits separately, observes the length after aliased appends, and checks
 an invalid lookup element after successful appends.
 
+2027-01-01: `420854f9d` guards mixed receiver plans and nested calls.
+Array bounds elimination now requires the comparison to dominate the
+access and intersects checked indices across every predecessor and
+backedge. A nonnegative initializer must also dominate when the index
+has no incoming range proof. Five new checks exposed the old lexical
+alias tracking; `test/suite-wpo-strip-receivers.ben` now passes 17/17.
+
 Next: requalify after bounds-proof changes and repeat matched timings
 with fixed compiler inputs. Keep separate source variants labeled.
