@@ -115,6 +115,10 @@
   (emit "reused" (physical/plan reused-graph [:number :number :boxed nil nil nil nil nil]
                  {:entry (abi [:number :number]) :numeric-ops {2 true}} :arm64 {} stack-only)))
 (assert (string/find "cset " (reused :assembly)))
+# The first branch consumes FCMP flags even with a spilled predicate.
+# Only the second branch decodes the Boolean. AI-authored by OpenAI GPT-6.3 Astra.
+(assert (= 1 (length (string/find-all "lsr x16" (reused :assembly)))))
+(assert (string/find (if (= "1" selected) "b.pl " "b.mi 1f") (reused :assembly)))
 
 # Both phis read on the same edge. One transfer boxes, and the original
 # numeric values remain independent even with every vreg assigned a spill.

@@ -654,7 +654,6 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
   (put p :cold-back @[])
   (if (nest/reach-mode? p) (put p :reach (nest/reach p)))
   (put p :scalar-sites (nest/scalar-sites p lsp/write-ops))
-  # Forward targets inside the region need C labels.
   (def targets @{})
   (var pc h)
   (while (< pc l)
@@ -691,6 +690,8 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
                  ((typed-fn "native-loop-strip-typed.ben" 'prepare-induction) p)
                  (lsa/induction-body p)))
   (emit-entry out p)
+  (def span (when (and (p :byte-reads) (p :reach) (= "1" (os/getenv "BENDER_WPO_BYTE_SPANS")))
+              ((typed-fn "native-loop-strip-bytes.ben" 'prepare) out p)))
   (def nested (p :nested-induction))
   (if nested
     ((typed-fn "native-loop-strip-induction.ben" 'nested-decls) out nested))
@@ -699,15 +700,15 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
         (out "int nxls_probed_ = 0;")
         (out "#endif")))
   (out top ":;")
-  # The frame is current here (entry, or published at the previous chunk's
-  # latch), so a refused reservation simply continues in the boxed header.
+  # The frame is current at every chunk entry, even on reservation failure.
   (emit-reserve out p -1 h)
-  # Count function activation once, after entry guards and a reservation.
+  (when (= "1" (os/getenv "BENDER_WPO_MOVE_CYCLES")) ((typed-fn "native-loop-strip-moves.ben" 'emit) out p local))
   (if (p :spec-counter)
     (do (out "#ifdef BENDER_NATIVE_LOOP_STRIP_PROBE")
         (out "if (!nxls_probed_) { nxls_probed_ = 1; " (p :spec-counter) (if (p :spec) "[0]" "[2]") "++; }")
         (out "#endif")))
   (out iter ":;")
+  (when span ((typed-fn "native-loop-strip-bytes.ben" 'emit) out span))
   (if (p :vector) ((typed-fn "native-loop-strip-vector.ben" 'emit-call) out p (p :vector) tag))
   # AI-authored: only replace a complete checked run in this strip variant.
   # Local SSA runs use the existing variant's guards, shadows and exits.
@@ -731,6 +732,8 @@ static inline __attribute__((always_inline)) int nxls_rechunk_(const BenderNativ
       (put targets body true)
       (out "goto " (pc-label p body) ";"))
     (if (targets pc) (out (pc-label p pc) ":;"))
+    (when (and (get (p :inner) pc) (p :ro-bounds) (not machine) (= "1" (os/getenv "BENDER_WPO_ORDERED_FOLDS")))
+      ((typed-fn "native-loop-strip-fold.ben" 'emit) out p pc local))
     (def run (if machine (machine pc)))
     (if run
       (do (out (run :code)) (set pc (run :end)))

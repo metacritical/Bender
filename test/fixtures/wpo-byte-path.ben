@@ -64,6 +64,21 @@
     (buffer/push-byte dst (translation (src i)))
     (++ i)))
 
+# Run a descending lookup, including an observable counter at each exit.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def width 17)
+(defn wrap-backwards [src dst start]
+  (var col start)
+  (var i (- (length src) 1))
+  (while (>= i 0)
+    (buffer/push-byte dst (translation (src i)))
+    (++ col)
+    (when (= col width)
+      (buffer/push-byte dst 124)
+      (set col 0))
+    (-- i))
+  col)
+
 (defn exercise [src size]
   (def out (buffer/new size))
   (def events @[])
@@ -89,7 +104,34 @@
   (assert (= "AB" (string prefix))))
 (def mapped (buffer/new 32))
 (translate "a\n" mapped)
+(def long-text (string/repeat "a\n" 1024))
+(def translated (buffer/new 8192))
+(translate long-text translated)
+(assert (= (string/repeat "AB" 1024) (string translated)))
+(put translation 10 67)
+(translate (buffer long-text) translated)
+(assert (= (string (string/repeat "AB" 1024) (string/repeat "AC" 1024)) (string translated)))
+(each start [0 1 16 18 -2 0.25]
+  (each size [1 7 8 16 17 18 127 128 129 4096]
+    (def output (buffer/new size))
+    (def pos (wrap-backwards long-text output start))
+    (printf "reverse %v %d %s" pos (length output) (string output))))
+(each other [-0.0 -1 255 256 1.5 :invalid]
+  # Guard refusal on an unused entry must not raise.
+  (put translation 0 other)
+  (def target (buffer/new 2048))
+  (translate long-text target)
+  (assert (= (string/repeat "AC" 1024) (string target))))
+(put translation 0 0)
 (put translation 10 :invalid)
+(def before-error (buffer/new 4096))
+(def [valid-prefix] (protect (translate (string (string/repeat "a" 1373) "\n") before-error)))
+(assert (not valid-prefix))
+(assert (= (string/repeat "A" 1373) (string before-error)))
+(while (> (length translation) 100) (array/pop translation))
+(def shortened (buffer/new 2048))
+(translate (string/repeat "a" 1024) shortened)
+(assert (= (string/repeat "A" 1024) (string shortened)))
 (def [success] (protect (translate "bb\n" mapped)))
 (assert (not success))
 (assert (= "ABAA" (string mapped)))
@@ -141,7 +183,24 @@
   (def slots (get-in (debug/stack worker) [frame :slots]))
   (printf "suspended %d %q" pos slots)
   (assert (= (length src) (resume worker))))
-(each prefix ["" "\r" "abcdef" "abcdef\r"]
+(each prefix ["" "\r" "abcdef" "abcdef\r" (string/repeat "abcdef\r" 19) (string/repeat "a" 513)]
   (inspect inspect-arm (string prefix "[]") 1)
   (inspect inspect-result prefix 1))
+
+# The same linked strip probe checks numeric moves, including the saved
+# temporary on a suspended frame. AI-authored by OpenAI GPT-6.3 Astra.
+(defn rotate-three [start n seed]
+  (var a seed) (var b -0.0) (var c 1.25) (var i start)
+  (while (< i n)
+    (def old a) (set a b) (set b c) (set c old)
+    (++ i))
+  (pause i)
+  [a b c i])
+(each start [-1 0 0.5 4]
+  (each n [0 1 2 3 4 5 6 7 8 127 128 129 130 512 513 600.5]
+    (each seed [23 5e-324 :boxed]
+      (def worker (fiber/new (fn [] (rotate-three start n seed)) :ye))
+      (def pos (resume worker))
+      (assert (= :pending (fiber/status worker)))
+      (printf "rotate %v %q %q" pos (get-in (debug/stack worker) [1 :slots]) (resume worker)))))
 (print "ok")

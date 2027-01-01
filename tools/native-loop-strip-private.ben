@@ -461,7 +461,7 @@
             (each-k loop-hi (fn [h] (set min-count (max min-count ((loop-hi h) 1)))))
             (if polls
                   @{:kind :fn-array-loop :d cd :cid cid :rows rows :sites @{} :arity (length ptypes)
-                    :call-kinds call1-kind
+                    :call-kinds call1-kind :array-loops loop-hi
                     :num-params (do (var pi2 0) (while (< pi2 (length ptypes)) (if (not (arr-params pi2)) (put num-params pi2 true)) (++ pi2)) num-params)
                     :arr-params (sort (keys arr-params)) :written-params (sort (keys written-params))
                     :exact-consts exact-consts :min-count min-count :maxp (+ polls 1)}

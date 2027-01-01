@@ -210,6 +210,27 @@ two. Use `BENDER_WPO_PRIVATE_COUNTDOWN=0` and
 These options affect generated C helpers with either backend selector.
 The machine-block experiment `BENDER_WPO_MACHINE_DOUBLE` stays separate.
 
+The following production passes operate inside existing native poll
+reservations. Set an option to `0` before `bender build --production` to
+disable it. The generated C paths require a supported native executor.
+
+| Option | Eligible work |
+| --- | --- |
+| `BENDER_WPO_PRIVATE_SQUARES` | Reuse a square across countdown iterations when the slot starts at zero and the later square reaches every backedge unchanged. |
+| `BENDER_WPO_PRIVATE_UNROLL` | Ask Clang to unroll small enclosing loops in private array helpers, with 2–8 trips and at most 512 bytecode instructions after expansion of that loop. |
+| `BENDER_WPO_BYTE_SPANS` | Copy runs of bytes or translate through a guarded 256-entry prefix. Stop before delimiters, counter resets and buffer growth. |
+| `BENDER_WPO_MOVE_CYCLES` | Skip complete periods of at most eight iterations in numeric move loops. |
+| `BENDER_WPO_ORDERED_FOLDS` | Unroll four kernel products in a read-only array traversal while adding them in the original order. |
+
+The last three keep a scalar tail for frame reconstruction. Telemetry
+and retirement census builds count every original operation. The scalar
+strip emitter can also sum consecutive positive integers within an
+existing reservation when every intermediate result is exactly
+representable. Compile the emitted C with
+`-DBENDER_NATIVE_SCALAR_PROGRESSIONS=0` to disable just this shortcut.
+These optimizations and differential tests are AI-authored by OpenAI
+GPT-6.3 Astra under Pankaj Doharey's direction.
+
 Low-level `--aot --native` can execute the application during a build by
 replaying cached training inputs. To skip automatic training and collection,
 use `--no-auto-pgo` and leave `BENDER_AUTO_PGO` unset. `--aot --release`

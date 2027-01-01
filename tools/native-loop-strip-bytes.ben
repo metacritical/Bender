@@ -1,0 +1,162 @@
+# Batch a single path through an append loop. Called only for byte-plan
+# strips with a poll reservation, invariant receivers and push-byte sites.
+# The ordinary path executes the last iteration, so its writes reconstruct
+# every scratch slot, including unused boxed call results. No partial batch
+# can reach a side exit, allocate or yield. AI-authored by OpenAI GPT-6.3 Astra.
+
+(def- enabled
+  "#if !BENDER_NATIVE_TELEMETRY && !BENDER_NATIVE_RETIRE_CENSUS && (!defined(BENDER_NATIVE_BYTE_SPANS) || BENDER_NATIVE_BYTE_SPANS)")
+
+(defn- plan [p]
+  (def {:H h :L l :rows rows :calls-cx cx :byte-src src :hfinal facts} p)
+  (defn op [pc] (get-in rows [pc :op]))
+  (defn arg [pc i] (get-in rows [pc :args i]))
+  (defn skip [pc] # jmpno on the immediately preceding comparison
+    (when (and (= 'jmpno (op pc)) (= (arg pc 0) (arg (- pc 1) 0)) (> (arg pc 1) 0))
+      (+ pc (arg pc 1))))
+  (unless (and (= 1 (length (cx :priv-bufs))) (= 1 (length (p :byte-reads)))
+               (all |(= :seq $) (values (p :receivers)))
+               (= 'jmp (op l)) (= h (+ l (arg l 0)))) (break nil))
+  (def dst (first (keys (cx :priv-bufs))))
+  (def backward (= 'ldi (op h)))
+  (def test (if backward (+ h 1) h))
+  (def index (arg test 1))
+  (def stop (arg test 2))
+  (def step (- l 1))
+  (unless (and (get facts index) (= (skip (+ test 1)) (+ l 1))
+               (= (op step) (if backward 'subim 'addim))
+               (deep= [index index 1] ((rows step) :args))
+               (if backward
+                 (and (= 'gte (op test)) (= 0 (arg h 1)) (= stop (arg h 0)))
+                 (and (= 'lt (op test)) (get facts stop) (not (has-value? (p :written) stop)))))
+    (break nil))
+  (def read-pc (+ test 2))
+  (unless (and (= 'call1 (op read-pc)) (get-in p [:byte-reads read-pc])
+               (= src (arg read-pc 1)) (= index (arg read-pc 2))) (break nil))
+  (def byte (arg read-pc 0))
+  (var pc (+ read-pc 1))
+  # Follow only the nonmatching edge of byte comparisons. Any bytes
+  # matching a test, including a branch to an omitted arm, run individually.
+  (def stops @[])
+  (while (has-value? '[eqim neqim] (op pc))
+    (def target (skip (+ pc 1)))
+    (unless (and (not backward) (< (length stops) 2) target (<= target step)
+                 (= byte (arg pc 1)) (not= byte (arg pc 0)) (<= 0 (arg pc 2) 255))
+      (set pc nil)
+      (break))
+    (array/push stops (arg pc 2))
+    (set pc (if (= 'eqim (op pc)) target (+ pc 2))))
+  (unless pc (break nil))
+  (def lookup (get-in cx [:reads (+ pc 1)]))
+  (var value byte)
+  (when lookup
+    (unless (and (= lookup (get-in cx [:load pc])) (not= byte (arg pc 0))
+                 (= 'call1 (op (+ pc 1))) (= byte (arg (+ pc 1) 2))
+                 (= (arg pc 0) (arg (+ pc 1) 1))) (break nil))
+    (set value (arg (+ pc 1) 0))
+    (+= pc 2))
+  (def site (get-in cx [:sites (+ pc 2)]))
+  (unless (and site (= pc (site :start)) (= :push-byte (site :priv-kind))
+               (= 'push2 (op pc)) (= 'ldc (op (+ pc 1))) (= 'call (op (+ pc 2)))
+               (deep= @[dst value] (site :args)) (deep= [dst value] ((rows pc) :args)))
+    (break nil))
+  (+= pc 3)
+  # Optional second induction variable: stop before its equality branch.
+  # Its exceptional arm remains wholly in the original strip.
+  (var counter nil)
+  (var limit nil)
+  (when (< pc step)
+    (set counter (arg pc 0))
+    (set limit (get-in cx [:load (+ pc 1)]))
+    (unless (and (= 'addim (op pc)) (deep= [counter counter 1] ((rows pc) :args))
+                 (= :num (get-in p [:guards counter])) (not= index counter)
+                 limit (get-in cx [:num limit]) (= 'eq (op (+ pc 2)))
+                 (= counter (arg (+ pc 2) 1)) (= (arg (+ pc 1) 0) (arg (+ pc 2) 2))
+                 (= step (skip (+ pc 3)))) (break nil)))
+  (when (> pc step) (break nil))
+  # Refuse any clobber of a live recurrence, including a reused temporary
+  # or a call result. Only the scalar path can reset the second counter.
+  (var clobber false)
+  (for k h step
+    (each slot ((rows k) :defs)
+      (when (or (= slot index)
+                (and (= slot counter) (not= k pc) (<= k (+ pc 3)))) (set clobber true))))
+  (when clobber (break nil))
+  {:src (string "nxls_y" src "_") :length (string "nxls_n" src "_")
+   :buf (string "nxls_buf" dst "_") :index (string "nxls_d" index "_")
+   :bound (unless backward (string "nxls_d" stop "_l")) :stops stops
+   :counter (when counter (string "nxls_d" counter "_"))
+   :limit limit :lookup lookup :reach ((p :reach) h)})
+
+(defn- disjoint [out buf data size]
+  # Different buffer headers may share backing storage. Both count and
+  # data writes must leave the input and the validated lookup unchanged.
+  (each [ptr len] [[buf (string "sizeof(*" buf ")")]
+                   [(string buf "->data") (string "(uintptr_t)" buf "->capacity")]]
+    (out "nxls_span_ok_ &= (uintptr_t)" ptr " - (uintptr_t)" data " >= " size " &&")
+    (out "                 (uintptr_t)" data " - (uintptr_t)" ptr " >= " len ";")))
+
+(defn prepare [out p]
+  (def span (plan p))
+  (when span
+    (def {:buf buf :src src :length n :limit limit :lookup table-id} span)
+    (out enabled)
+    (out "int nxls_span_ok_ = " n " >= " (if table-id "1024" "16") " && " src " != NULL &&")
+    (out "    " buf "->data != NULL && " buf "->count >= 0 && " buf "->count <= " buf "->capacity;")
+    (disjoint out buf src (string "(uintptr_t)" n))
+    (when limit
+      (out "const int64_t nxls_limit_ = nxls_key_(bender_unwrap_number(nxls_h" limit "_));"))
+    (when table-id
+      (def base (string "nxls_e" table-id "_"))
+      (out "uint8_t nxls_lookup_[256];")
+      (out "nxls_span_ok_ &= " base " != NULL && nxls_n" table-id "_ >= 256;")
+      (disjoint out buf base "256 * sizeof(Bender)")
+      (out "if (nxls_span_ok_) for (unsigned j = 0; j < 256; ++j) {")
+      (out "  Bender v = " base "[j];")
+      (out "  if (!bender_checktype(v, BENDER_NUMBER) || (bender_u64(v) >> 63)) { nxls_span_ok_ = 0; break; }")
+      (out "  int64_t k = nxls_key_(bender_unwrap_number(v));")
+      (out "  if ((uint64_t)k > 255) { nxls_span_ok_ = 0; break; }")
+      (out "  nxls_lookup_[j] = (uint8_t)k;")
+      (out "}"))
+    (out "#endif"))
+  span)
+
+(defn emit [out span]
+  (def {:buf buf :src src :length n :index i :bound bound :counter counter :lookup lookup} span)
+  # Each completed iteration charges one source call, an optional lookup,
+  # one append and the latch. Reserve the full reach for scalar replay.
+  (def cost (if lookup "4" "3"))
+  (out enabled)
+  (out "if (nxls_span_ok_ && (uint64_t)" i "l < (uint64_t)" n ") {")
+  (out "  int64_t run = 1 + (nxls_cap_ - nxls_last_ - nxls_done_ - " (string (span :reach)) ") / " cost ";")
+  (out "  int64_t space = (int64_t)" buf "->capacity - " buf "->count;")
+  (out "  if (run > space) run = space;")
+  (if bound
+    (do (out "  int64_t end = " bound " < " n " ? " bound " : " n ";")
+        (out "  if (run > end - " i "l) run = end - " i "l;"))
+    (out "  if (run > " i "l + 1) run = " i "l + 1;"))
+  (when counter
+    (out "  int64_t pos = nxls_key_(" counter ");")
+    (out "  if (pos < 0) run = 0;")
+    (out "  if (run >= nxls_limit_ - pos) run = nxls_limit_ - pos - 1;"))
+  (out "  const uint8_t *from = " src " + " i "l;")
+  (each marker (span :stops)
+    (out "  if (run >= 8) {")
+    (out "    const uint8_t *hit = __builtin_memchr(from, " (string marker) ", (size_t)run);")
+    (out "    if (hit) run = hit - from;")
+    (out "  }"))
+  (out "  if (run >= 8) {")
+  (out "    --run; /* Leave one proven iteration to rebuild all frame slots. */")
+  (out "    uint8_t *to = " buf "->data + " buf "->count;")
+  (if (and bound (not lookup))
+    (out "    __builtin_memcpy(to, from, (size_t)run);")
+    (do (out "#if defined(__clang__)\n#pragma clang loop unroll_count(8)\n#endif")
+        (out "    for (int64_t j = 0; j < run; ++j) to[j] = "
+             (if lookup "nxls_lookup_[" "") "from[" (if bound "j" "-j") "]" (if lookup "]" "") ";")))
+  (out "    " buf "->count += (int32_t)run;")
+  (out "    " i "l " (if bound "+=" "-=") " run; " i " = (double)" i "l;")
+  (when counter (out "    " counter "l = pos + run; " counter " = (double)" counter "l;"))
+  (out "    nxls_done_ += (int32_t)run * " cost ";")
+  (out "  }")
+  (out "}")
+  (out "#endif"))

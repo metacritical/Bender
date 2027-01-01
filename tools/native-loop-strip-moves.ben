@@ -1,0 +1,58 @@
+# For a move-only numeric loop, compose the assignments in bytecode order.
+# If F^(k+1) = F on every destination, skip multiples of k while leaving
+# at least one iteration for the original body. This also reconstructs
+# temporary slots that did not participate in the permutation at entry.
+# AI-authored by OpenAI GPT-6.3 Astra.
+
+(defn- period [transfer]
+  (var result nil)
+  (var k 1)
+  (while (and (not result) (<= k 8))
+    (var ok true)
+    (each source (values transfer)
+      (var slot source)
+      (for _ 0 k (set slot (get transfer slot slot)))
+      (unless (= slot source) (set ok false)))
+    (when ok (set result k))
+    (++ k))
+  result)
+
+(defn emit [out p local]
+  (def {:H h :L l :rows rows :guards guards} p)
+  (unless (and (<= 4 (- l h) 20) (not (or (p :calls) (p :inner) (p :vector) (p :spec)
+                                          (dyn :native-machine-strips) (dyn :native-local-strips)))
+               (= 'lt ((rows h) :op)) (= 'jmpno ((rows (+ h 1)) :op))
+               (= 'jmp ((rows l) :op)) (= h (+ l (get-in rows [l :args 0]))))
+    (break nil))
+  (def [flag i n] ((rows h) :args))
+  (def step (- l 1))
+  (unless (and (not= i n) (not= flag i) (not= flag n)
+               (= :num (guards i)) (= :num (guards n))
+               (deep= [flag (- l h)] ((rows (+ h 1)) :args))
+               (= 'addim ((rows step) :op)) (deep= [i i 1] ((rows step) :args)))
+    (break nil))
+  (def transfer @{})
+  (var ok true)
+  (for pc (+ h 2) step
+    (def row (rows pc))
+    # MOVF encodes its source first. Use the decoder's direction for both.
+    (def dst (get (row :defs) 0))
+    (def src (get (row :uses) 0))
+    (def source (and src (get transfer src src)))
+    (if (and (has-value? '[movn movf] (row :op)) dst source (not (has-value? [flag i n] dst))
+             (not= source i) (not= source flag) (= :num (get guards source)))
+      (put transfer dst source)
+      (set ok false)))
+  (def k (and ok (period transfer)))
+  (unless k (break nil))
+  (def index (local i :num))
+  (out "#if !BENDER_NATIVE_TELEMETRY && !BENDER_NATIVE_RETIRE_CENSUS")
+  (out "{ /* Numeric move cycle, period " (string k) ". */")
+  (out "  int64_t first = nxls_key_(" index "), end = nxls_key_(" (local n :num) ");")
+  (out "  if (first >= 0 && end > first) {")
+  (out "    int32_t count = end - first < nxls_cap_ ? (int32_t)(end - first) : nxls_cap_;")
+  (out "    int32_t skip = (count - 1) / " (string k) " * " (string k) ";")
+  (out "    if (skip) { " index "l = first + skip; " index " = (double)" index "l; nxls_done_ = skip; }")
+  (out "  }")
+  (out "}")
+  (out "#endif"))

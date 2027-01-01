@@ -69,6 +69,42 @@
       (set ok false)))
   (and ok (number? initial)))
 
+(defn carried-squares
+  "For a proved numeric countdown, pair an early square with the same
+   square of the updated slot. The second square must dominate the latch.
+   The only seed admitted is an exact square of literal zero."
+  [rows countdown]
+  # The preheader is straight-line. Track the first square before a write
+  # and the final one after it. Any subsequent write (including on a cold
+  # arm) kills the producer. Stop adding producers at the first branch.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (def {:test test :step step} countdown)
+  (def zero @{})
+  (def first-use @{})
+  (def producer @{})
+  (var straight true)
+  (for pc 0 (+ step 1)
+    (def row (rows pc))
+    (def op (row :op))
+    (def dst (get (row :defs) 0))
+    (when (and (> pc (+ test 1)) (has-value? '[jmp jmpno jmpif ret] op))
+      (set straight false))
+    (when (and straight (> pc (+ test 1)) (= 'mul op))
+      (def [x y] (row :uses))
+      (when (and (= x y) (not= dst x))
+        (cond
+          (and (zero x) (not (first-use x))) (put first-use x pc)
+          (first-use x) (put producer x pc))))
+    (when dst
+      (put producer dst nil)
+      (put zero dst (and (< pc test) (= op 'ldi) (= 0 ((row :args) 1))))))
+  (def loads @{})
+  (def saves @{})
+  (eachp [slot pc] producer
+    (put loads (first-use slot) slot)
+    (put saves pc slot))
+  {:loads loads :saves saves})
+
 (defn array-polls
   "Validate structured, possibly nested counted loops. Return an upper
    bound including every callable read, math call and backward jump.

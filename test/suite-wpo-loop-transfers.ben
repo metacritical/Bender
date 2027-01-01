@@ -1,0 +1,43 @@
+# Check the decoded move direction, temporary slots, and dominance of
+# carried numeric expressions. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-private-bounds :as bounds)
+(import ../tools/native-tvec-decode :as decode)
+(import ../tools/native-loop-strip-moves :as moves)
+(start-suite)
+
+(defn emit-cycle [ops]
+  (def l (+ 3 (length ops)))
+  (def rows @[{ :op 'lt :args [4 1 0]} {:op 'jmpno :args [4 l]}])
+  (each [op a b] ops
+    (def d {:slotcount 8 :bytecode [[op a b] '(ret 0)]
+            :bytecode-words [(+ (find-index |(= op $) decode/names) (* 256 a) (* 65536 b)) 3]})
+    (array/push rows (decode/decode d 0)))
+  (array/push rows {:op 'addim :args [1 1 1]} {:op 'jmp :args [(- l)]})
+  (def out @"")
+  (moves/emit (fn [& xs] (buffer/push-string out #@xs))
+              {:H 0 :L l :rows rows :guards {0 :num 1 :num 2 :num 3 :num 6 :num 7 :num}}
+              (fn [i _] (string "d" i "_")))
+  (string out))
+(assert (string/find "period 2." (emit-cycle '[[movn 5 2] [movf 3 2] [movn 3 5]])))
+(assert (string/find "period 3." (emit-cycle '[[movf 2 5] [movn 2 3] [movf 6 3] [movf 5 6]])))
+(assert (empty? (emit-cycle '[[movn 2 3] [movn 3 6]])) "lost entry value must not feed a later iteration")
+(assert (empty? (emit-cycle '[[movf 2 1]])) "counter clobber")
+(assert (empty? (emit-cycle '[[movf 3 0]])) "limit clobber")
+(assert (empty? (emit-cycle '[[movn 2 1]])) "counter-dependent move")
+(assert (empty? (emit-cycle '[[movn 3 5]])) "unguarded input")
+
+(defn reuse [seed body]
+  (def before [{:op 'ldi :defs [1] :args [1 seed]} {:op 'ltim :defs [3]} {:op 'jmpno}])
+  (def rows [#@before #@body {:op 'addim :defs [2]}])
+  (def plan (bounds/carried-squares rows {:test 1 :step (dec (length rows))}))
+  (length (plan :loads)))
+(def sq {:op 'mul :defs [4] :uses [1 1]})
+(def write-x {:op 'add :defs [1]})
+(assert (= 1 (reuse 0 [sq write-x sq {:op 'jmpif}])))
+(assert (zero? (reuse 1 [sq write-x sq])))
+(assert (zero? (reuse 0 [write-x sq write-x sq])))
+(assert (zero? (reuse 0 [sq write-x {:op 'jmpno} sq])))
+(assert (zero? (reuse 0 [sq write-x sq {:op 'jmpif} write-x])))
+(assert (zero? (reuse 0 [sq write-x {:op 'mul :defs [1] :uses [1 1]}])))
+(end-suite)

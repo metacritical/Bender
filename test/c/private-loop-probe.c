@@ -14,6 +14,7 @@
 #define NXLS_OPAQUE(x) (x)
 #define NXLS_RETURN(x) return (x)
 #define bender_unwrap_number(x) (x)
+typedef int BenderNativeCode;
 #include "probe.inc"
 
 int main(void) {
@@ -27,6 +28,14 @@ int main(void) {
     assert(feclearexcept(FE_ALL_EXCEPT) == 0);
     assert(check_bound(bad) == -1 && !fetestexcept(FE_ALL_EXCEPT));
     int32_t polls;
+    double a[] = {-0.0, 0x1p53, -1.0, 0x1p-1074, 0.25, -0x1p53};
+    double expected[6];
+    memcpy(expected, a, sizeof(a));
+    for (int i = 0; i < 6; ++i)
+        for (int j = i + 1; j < 6; ++j)
+            expected[i] -= expected[j];
+    nxls_parr_4_4(a, &polls);
+    assert(polls == 1 + 6 + 3 * 15 && !memcmp(a, expected, sizeof(a)));
     for (int limit = 0; limit <= 256; ++limit) {
         assert(check_bound(limit) == 1);
         for (int stop = 0; stop <= 257; ++stop) {
@@ -38,6 +47,23 @@ int main(void) {
     volatile double inputs[] = {-0.0, 0.0, 0x1p-1074, -0x1p-1074, DBL_MIN,
                                 1.0, -37.25, DBL_MAX, -DBL_MAX, INFINITY};
     volatile double two = 2.0;
+    /* An escape skips the latch and its debit. Compare sticky flags even
+     * for a rounded, subnormal or overflowing producer. */
+    volatile double bias[] = {-0.0, 0x1p-1074, -DBL_MIN, -2, -1.75, 0.25, 0.3, 1, 3, DBL_MAX, INFINITY};
+    for (size_t j = 0; j < sizeof bias / sizeof *bias; ++j) {
+        volatile double x = 0;
+        int i = 0;
+        assert(!feclearexcept(FE_ALL_EXCEPT));
+        while (i < 32) {
+            x = x * x + bias[j];
+            if (x * x > 4) break;
+            ++i;
+        }
+        int flags = fetestexcept(FE_ALL_EXCEPT);
+        assert(!feclearexcept(FE_ALL_EXCEPT));
+        assert(nxls_pfn_5_5(bias[j], 0, &polls) == i && polls == 1 + i);
+        assert(flags == fetestexcept(FE_ALL_EXCEPT));
+    }
     for (size_t i = 0; i < sizeof inputs / sizeof *inputs; i++) {
         assert(!feclearexcept(FE_ALL_EXCEPT));
         volatile double ref = inputs[i] * two;
@@ -47,5 +73,5 @@ int main(void) {
         assert(flags == fetestexcept(FE_ALL_EXCEPT));
         assert(polls == 2 && ref == result && signbit(ref) == signbit(result));
     }
-    puts("PASS private loops: 66306 exits, captured bounds, zero arguments, doubling and FP flags");
+    puts("PASS private loops: 66306 exits, captured bounds, zero arguments, doubling, square reuse, triangular arrays and FP flags");
 }

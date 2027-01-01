@@ -16,17 +16,54 @@
   (while (< i 1) (set x (* 2.0 (* x w))) (++ i))
   x)
 (defn fixed [] (var i 0) (while (< i 7) (++ i)) i)
+(defn squares [bias]
+  (var x 0) (var i 0)
+  (while (< i 32)
+    (set x (+ (* x x) bias))
+    (when (> (* x x) 4) (break))
+    (++ i))
+  i)
+(os/setenv "BENDER_WPO_PRIVATE_SQUARES" "1")
 (def sites @{})
-(each [id func types] [[1 (make-stop 50) [:num]] [2 scale [:num :num]] [3 fixed []]]
+(each [id func types] [[1 (make-stop 50) [:num]] [2 scale [:num :num]] [3 fixed []] [5 squares [:num]]]
   (def an (plan/analyze-loop-fn {:d (disasm func)} types))
   (assert (and an (= (not= id 2) (boolean (an :countdown)))))
   (put sites id @{:priv-kind :fn-loop :priv-an an :hid id :bound-hid (when (= id 1) 1)}))
 (def p {:calls-cx {:sites sites}})
 (print ints/spec-integral)
-(emit/prelude-emit print {0 p})
+(def helpers @"")
+(emit/prelude-emit (fn [& xs] (buffer/push-string helpers #@xs "\n")) {0 p})
+(assert (string/find "= square_" helpers))
+(print helpers)
 (print "static int check_bound(double limit) {")
 (emit/emit-entry-extras print p (fn [_] "limit") nil)
 (print "return 1; }")
 (print "static int fixed(void) { double result; int32_t nxls_sp_;")
 (emit/emit-site-call print p (sites 3) [] "result" nil 3 nil)
 (print "return result == 7 && nxls_sp_ == 8; }")
+
+# Check both sides of the small outer loop budget and the opt-out.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn triangle [a]
+  (for i 0 6
+    (for j (+ i 1) 6 (put a i (- (a i) (a j)))))
+  a)
+(defn wide [a]
+  (for i 0 9
+    (for j (+ i 1) 9 (put a i (- (a i) (a j)))))
+  a)
+(defn array-source [f setting]
+  (os/setenv "BENDER_WPO_PRIVATE_UNROLL" setting)
+  (def an (plan/analyze-array-loop-fn {:d (disasm f) :cid 4} [:arr] nil))
+  (assert an)
+  (def site @{:priv-kind :fn-array-loop :priv-an an :hid 4 :ptypes [:arr]
+              :info {:cid 4 :code "triangle_code"}})
+  (def text @"")
+  (emit/prelude-emit (fn [& xs] (buffer/push-string text #@xs "\n")) {0 {:calls-cx {:sites {4 site}}}})
+  (string text))
+(def hint "#pragma clang loop unroll(full)")
+(assert (not (string/find hint (array-source triangle "0"))))
+(assert (not (string/find hint (array-source wide "1"))))
+(def source (array-source triangle "1"))
+(assert (= 1 (length (string/find-all hint source))))
+(print source)

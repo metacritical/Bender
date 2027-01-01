@@ -752,3 +752,40 @@ to disable one. The right-child loop had mixed results. Checking the
 entire short input slowed the counter version. Both stay opt-in.
 Shared-subtree traversal cost, stretch-tree retention, persistent
 integer-array profitability and broader direct lowering remain open.
+
+## Poll-bounded loop optimizations after cac965a0c
+
+AI-authored by OpenAI GPT-6.3 Astra under Pankaj Doharey's direction.
+The [compiler guide](../compiler.md) lists individual production switches.
+The byte, move and ordered product passes stop with at least one complete,
+guarded scalar iteration still available. This restores temporary and
+live slots before any allocation, suspension or fallback. The body and
+latch use the original reservation; census and telemetry builds execute
+the individual operations. Private array unrolling retains each poll
+increment. A countdown can keep a square only with a zero seed and a
+dominating producer whose input remains unchanged through the latch.
+
+For the C scalar strip, the only new sum recurrence is `s += i; i += 1`.
+An integral seed of magnitude at most 2^52 plus at most 2^20 positive
+terms bounded by 2^20 keeps every prefix below 2^53 in magnitude. The
+integer numerator for each block of at most 128 terms fits in 64 bits.
+Other sums retain the existing binary64 additions. Direct ARM64 can
+branch on the preceding comparison's flags even when a live Boolean
+must also be materialized and spilled.
+
+On a native ARM64 host with Clang and Python 3, run sequentially:
+
+```sh
+make clean
+make CC=clang NATIVE_EXECUTORS=1 -j6 build/bender build/libbender.a build/libbender-vm.a build/bender.h
+build/bender -v
+make CC=clang NATIVE_EXECUTORS=1 test-build-profiles test-wpo-private-loop test-wpo-byte-path test-native-scalar-strip
+make CC=clang NATIVE_EXECUTORS=1 test-wpo-physical-arm64 test-wpo-aot-arm64 test-native-loop-nests test-native-strip-reach test-native-int-ranges
+make CC=clang NATIVE_EXECUTORS=1 TEST_JOBS=6 test
+```
+
+`suite-wpo-loop-transfers` and `suite-wpo-call-abi` cover refused
+transformations, aliases, short and heterogeneous inputs, protected
+errors, bitwise results, forced fallback and quantum expiry. Independent
+measurements must include startup and I/O for applications. Keep scalar
+kernel timings, prototype C edits and complete application results separate.

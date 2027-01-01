@@ -12,6 +12,7 @@
 static unsigned consumed;
 static enum { NO_SUSPEND, AT_LAST_CREDIT, AFTER_FULL_STRIP } inject_suspend;
 static int injected, rejected;
+static int progression;
 
 static void count_consume(const BenderNativePollView *view, int32_t n) {
     assert(n >= 0 && n <= 128);
@@ -76,7 +77,7 @@ static void replay(BenderFunction *fn, Bender *args, int budget, int expect_stri
         int32_t remaining = bender_vm.quantum_remaining;
         bender_gcroot(expected);
 
-        assert(bender_native_register(fn, &STRIP_CODE));
+        assert(bender_native_register(fn, progression ? &SEQ_CODE : &STRIP_CODE));
         bender_vm.quantum = budget != 0;
         bender_vm.quantum_inherit = budget;
         assert(signal == bender_continue(native, bender_wrap_nil(), &actual));
@@ -178,6 +179,26 @@ int main(int argc, char **argv) {
         args[2] = bender_wrap_number(0);
         replay(bender_unwrap_function(fn), args, 0, 0);
         assert(!fesetround(FE_TONEAREST));
+    }
+    /* Exercise the exact sum, zero trips, and fallback on inexact seeds.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    assert(bender_resolve(env, bender_csymbol("strip-progression"), &fn));
+    progression = 1;
+    const double seeds[] = {-0.0, 0, -1, -0x1p52, 0x1p52, 0x1p53, 0.25, 0x1p-1074, 0x1.1p52};
+    const int stops[] = {1, 2, 128, 129, 130, 518, 1048576};
+    for (size_t b = 0; b < sizeof(budgets) / sizeof(*budgets); ++b)
+        for (size_t c = 0; c < sizeof(stops) / sizeof(*stops); ++c)
+            for (size_t s = 0; s < sizeof(seeds) / sizeof(*seeds); ++s) {
+                Bender inputs[] = {bender_wrap_integer(stops[c] > 1000 ? 1048317 : 1),
+                                   bender_wrap_integer(stops[c]), bender_wrap_number(seeds[s])};
+                replay(bender_unwrap_function(fn), inputs, budgets[b], supported && stops[c] > 1);
+            }
+    if (supported) {
+        Bender inputs[] = {bender_wrap_integer(1), bender_wrap_integer(513), bender_wrap_number(-3)};
+        injected = rejected = 0;
+        inject_suspend = AFTER_FULL_STRIP;
+        replay(bender_unwrap_function(fn), inputs, 200, 1);
+        assert(rejected && !inject_suspend);
     }
     puts("scalar-strip replay: original PCs, slot bits, results and poll budget matched");
     bender_deinit();

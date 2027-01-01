@@ -275,7 +275,7 @@
 (defn- branch [line ins block-label following condition short]
   (def [yes no] (ins :targets))
   (when condition
-    # The preceding FCMP supplies flags and its Boolean dies at this branch.
+    # FCMP supplies NZCV even when a live result needed CSET, MOVK and STR.
     (cond
       (not short)
       (do
@@ -358,13 +358,12 @@
       (line "b " miss)))
   (line "2:"))
 
-(defn- branch-condition [instructions outgoing]
+(defn- branch-condition [instructions]
   (when (and (>= (length instructions) 2) (= :branch ((last instructions) :op)))
     (def producer (instructions (- (length instructions) 2)))
     (def condition (comparison (producer :op)))
     (def test (get-in (last instructions) [:uses 0]))
-    (when (and condition (= test (get-in producer [:defs 0]))
-               (not (has-value? outgoing (test :id))))
+    (when (and condition test (= test (get-in producer [:defs 0])))
       condition)))
 
 (defn- recovery-literal [line x]
@@ -413,7 +412,12 @@
     (def following (get order (inc position)))
     (out (block-label id) ":")
     (def instructions (get-in cfg [:blocks id :instructions]))
-    (def condition (branch-condition instructions ((live :out) id)))
+    (def condition (branch-condition instructions))
+    # The scalar comparison's materialization and spill preserve NZCV. A
+    # successor or recovery map can still need the tagged Boolean; only
+    # elide that write when dead. AI-authored by OpenAI GPT-6.3 Astra.
+    (def flags-only (and condition
+                         (not (has-value? ((live :out) id) (get-in (last instructions) [:uses 0 :id])))))
     (def [deferred nonzero] (nan/guards instructions (proofs id)))
     (def cached (when fast @{}))
     (eachp [index ins] instructions
@@ -462,7 +466,7 @@
         (do
           (when cached (table/clear cached))
           (simultaneous line miss (edge-copies ins) spill-bytes frame fast short scheduled))
-        (scalar line miss ins (and condition (= index (- (length instructions) 2))) (deferred index)
+        (scalar line miss ins (and flags-only (= index (- (length instructions) 2))) (deferred index)
                  fast short cached (nonzero index)))))
   (out miss ":")
   (line "fmov d0, xzr")

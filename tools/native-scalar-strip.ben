@@ -104,7 +104,12 @@
           (put intervals dst result)
           (put integers dst (and (get integers dst true) (result 2))))))
   (planner/check (and (= increments 1) (= sums 1)) :scalar-strip-missing-recurrence)
-  {:counter counter :bound bound :sum sum-slot :integers integers})
+  # With exactly the add and increment there are no intermediate slots to
+  # reconstruct. The checks above already prove their order and destinations.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  {:counter counter :bound bound :sum sum-slot :integers integers
+   :progression (and (= (+ head 4) (region :L))
+                     (= counter (get-in rows [(+ head 2) :uses 1])))})
 
 (defn plan [d eligible]
   (def plans @{})
@@ -179,6 +184,34 @@
   (out "if (!nxss_poll_last_ || nxss_done_ + 1 != nxss_cap_) { NX_RETIRE(" (string latch) "); }")
   (out "}"))
 
+# Sum a consecutive range inside one existing poll reservation. Do not
+# reassociate a rounded sum: with an integral seed of magnitude <= 2^52
+# and <= 2^20 positive terms <= 2^20, every prefix is exactly representable.
+# Inspect bits to avoid raising FE_INEXACT on a rejected fractional seed.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def- progression-guard
+  "#if !BENDER_NATIVE_TELEMETRY && !BENDER_NATIVE_RETIRE_CENSUS && (!defined(BENDER_NATIVE_SCALAR_PROGRESSIONS) || BENDER_NATIVE_SCALAR_PROGRESSIONS)")
+
+(defn- progression-entry [out proof]
+  (def sum (local (proof :sum)))
+  (out progression-guard)
+  (out "uint64_t nxss_bits_; __builtin_memcpy(&nxss_bits_, &" sum ", sizeof nxss_bits_);")
+  (out "const unsigned nxss_exp_ = (unsigned)(nxss_bits_ >> 52) & 2047u;")
+  (out "const int nxss_exact_ = (nxss_bits_ << 1) == 0 ||")
+  (out "  (nxss_exp_ >= 1023 && nxss_exp_ <= 1075 && fabs(" sum ") <= 0x1p52 &&")
+  (out "   !(nxss_bits_ & ((UINT64_C(1) << (1075 - nxss_exp_)) - 1)));")
+  (out "#endif"))
+
+(defn- progression-body [out proof]
+  (def counter (local (proof :counter) (proof :integers)))
+  (out progression-guard)
+  (out "if (nxss_exact_ && nxss_count_ > 0) {")
+  (out "  const int64_t n = nxss_count_;")
+  (out "  " (local (proof :sum)) " += (double)((n * (2 * " counter " + n - 1)) / 2);")
+  (out "  " counter " += n; nxss_done_ = nxss_count_;")
+  (out "} else")
+  (out "#endif"))
+
 (defn- emit-body [out plan generic native-body]
   (def region (plan :region))
   (def rows (region :decoded))
@@ -187,6 +220,8 @@
   (def condition (((rows head) :defs) 0))
   (def proof (plan :proof))
   (def integers (proof :integers))
+  (def progression (and (proof :progression) (not native-body)))
+  (when progression (progression-entry out proof))
   (each slot (sort (keys integers))
     (when (integers slot)
        (out "int64_t " (local slot integers) " = "
@@ -203,6 +238,7 @@
   # Optional private body over the same proved locals; it must finish exactly
   # max(0, nxss_count_) iterations. The wrapper alone may charge VM credits,
   # publish frame state or exit. The production emitter uses the C body.
+  (when progression (progression-body out proof))
   (if native-body (native-body out plan) (emit-c-iterations out plan))
   (out "if (nxss_done_ < nxss_cap_) {")
   (out (local condition) " = 0;")

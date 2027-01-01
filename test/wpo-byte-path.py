@@ -19,7 +19,8 @@ def check(work):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_"))}
     env.update(BENDER_TOOLS=str(ROOT / "tools"), BENDER_PATH=str(ROOT / "lib"),
                BENDER_NO_PROFILE="1", BENDER_JIT="off", BENDER_NATIVE_LOOP_STRIP_LOG="1",
-               BENDER_WPO_CALL_ABI="1", BENDER_WPO_GLOBAL_ARRAYS="1", XDG_CACHE_HOME=str(work))
+               BENDER_WPO_CALL_ABI="1", BENDER_WPO_GLOBAL_ARRAYS="1", BENDER_WPO_BYTE_SPANS="1",
+               BENDER_WPO_MOVE_CYCLES="1", XDG_CACHE_HOME=str(work))
 
     def run(*argv, **flags):
         r = subprocess.run(argv, cwd=work, env={**env, **flags}, stdin=subprocess.DEVNULL,
@@ -31,8 +32,8 @@ def check(work):
     oracle = run(CLI, "--no-jit", FIXTURE)
     assert oracle.stdout.endswith(b"ok\n")
     suspended = [s for s in oracle.stdout.splitlines() if s.startswith(b"suspended ")]
-    assert len(suspended) == 8 and b"buffer/push-byte" in suspended[-2]
-    assert suspended[-1].endswith(b'<cfunction buffer/push-byte> @"abcdef"]')
+    assert len(suspended) == 12 and b"buffer/push-byte" in suspended[-2]
+    assert suspended[7].endswith(b'<cfunction buffer/push-byte> @"abcdef"]')
     for setting in ("0", "1"):
         base = work / ("arm" + setting)
         log = run(CLI, "--aot", FIXTURE, "--native", "--no-jit", "--no-auto-pgo",
@@ -65,18 +66,36 @@ def check(work):
         assert "const uint8_t nxls_byte_" in body
         body = body.replace("const uint8_t nxls_byte_", "++byte_reads_; const uint8_t nxls_byte_")
         body = body.replace("/* resume omitted loop arm */", "++arm_exits_;")
+        # Instrument each bulk path separately. The final scalar iteration
+        # reconstructs all live slots before a side exit or poll.
+        # AI-authored by OpenAI GPT-6.3 Astra.
+        code = before + declaration + body + end + after
+        for fn, counter in (("strip-comments", "scan"), ("translate", "forward"), ("wrap-backwards", "reverse")):
+            num = re.search(r"^(\d+) " + fn + r"$", names.decode(), re.M)[1]
+            m = re.search(r"int32_t nxls_nx_" + num + r"_\d+_b\(", code)
+            assert m, fn
+            limit = code.index("#undef NXLS_TICK", m.end())
+            span = code[m.end():limit]
+            assert span.count("--run; /* Leave one proven iteration") == 1, fn
+            code = code[:m.end()] + span.replace("--run;", f"--run; {counter}_ += run;") + code[limit:]
+        assert "Numeric move cycle, period 3." in code
+        code = code.replace("if (skip) {", "if (skip) { rotations_ += skip;")
         counters = '''#include <stdio.h>
-static unsigned long byte_reads_, arm_exits_;
+static unsigned long byte_reads_, arm_exits_, scan_, forward_, reverse_, rotations_;
 static void __attribute__((destructor)) path_report(void) {
     fprintf(stderr, "byte-reads=%lu arm-exits=%lu\\n", byte_reads_, arm_exits_);
+    fprintf(stderr, "spans=%lu,%lu,%lu\\n", scan_, forward_, reverse_);
+    fprintf(stderr, "rotations=%lu\\n", rotations_);
 }
 '''
-        (generated / "native.c").write_text(counters + before + declaration + body + end + after)
-        run(*shlex.split(os.environ.get("CC", "cc")), "-std=c99", "-O3", "-fno-fast-math",
-            "-ffp-contract=off", "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_NATIVE_LOOP_STRIP_PROBE",
-            "-I", ROOT / "build", "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
-            base.with_suffix(".c"), generated / "native.c", ROOT / "build/libbender.a",
-            *shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -ldl -lpthread")), "-o", base)
+        (generated / "native.c").write_text(counters + code)
+        def link(*defines):
+            run(*shlex.split(os.environ.get("CC", "cc")), "-std=c99", "-O3", "-fno-fast-math",
+                "-ffp-contract=off", "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_NATIVE_LOOP_STRIP_PROBE",
+                *defines, "-I", ROOT / "build", "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
+                base.with_suffix(".c"), generated / "native.c", ROOT / "build/libbender.a",
+                *shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -ldl -lpthread")), "-o", base)
+        link("-DBENDER_NATIVE_TELEMETRY=0")
         for settings in ({}, {"BENDER_GC_VERIFY": "1", "BENDER_HEAP_VERIFY": "1"},
                          {"BENDER_QUANTUM_REFILL": "0", "BENDER_TIMESLICE": "1"},
                          {"BENDER_NATIVE_FORCE_DEOPT": "1"}):
@@ -84,12 +103,24 @@ static void __attribute__((destructor)) path_report(void) {
             assert result.stdout == oracle.stdout, (settings, result.stderr)
             assert bool(re.search(probe, result.stderr)) == ("BENDER_NATIVE_FORCE_DEOPT" not in settings), result.stderr
             reads, exits = map(int, re.search(rb"byte-reads=(\d+) arm-exits=(\d+)", result.stderr).groups())
+            spans = tuple(map(int, re.search(rb"spans=(\d+),(\d+),(\d+)", result.stderr).groups()))
+            rotations = int(re.search(rb"rotations=(\d+)", result.stderr)[1])
             if "BENDER_NATIVE_FORCE_DEOPT" in settings:
                 assert (reads, exits) == (0, 0)
+                # Forced deopt rejects identity-guarded calls. Numeric
+                # moves have no call and are checked against the VM above.
+                assert spans == (0, 0, 0)
             elif "BENDER_TIMESLICE" not in settings:
                 assert reads > 500 and exits > 0, result.stderr
+                assert spans[0] > 500 and spans[1] > 4000 and spans[2] > 10000, spans
+                assert rotations > 1000 and rotations % 3 == 0, rotations
                 assert all(re.search(pattern, result.stderr) for pattern in inspectors), result.stderr
-    print("byte paths: native entry, suspended slots, alias, growth, side exit, GC, no refill and deopt passed")
+        for defines in (["-DBENDER_NATIVE_TELEMETRY=1"],
+                        ["-DBENDER_NATIVE_TELEMETRY=0", "-DBENDER_NATIVE_RETIRE_CENSUS=1"]):
+            link(*defines)
+            scalar = run(base)
+            assert scalar.stdout == oracle.stdout and b"spans=0,0,0\nrotations=0\n" in scalar.stderr
+    print("byte paths and moves: suspended slots, alias, growth, side exit, GC, no refill, deopt and telemetry passed")
 
 
 if __name__ == "__main__":

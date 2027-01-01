@@ -4,6 +4,7 @@
 
 (import ./native-loop-strip-int :as lsi)
 (import ./native-loop-strip-range :as lr)
+(import ./native-private-bounds :as bounds)
 
 (defn- each-k [t f]
   (def ks (sort (keys t)))
@@ -169,11 +170,39 @@
         (++ i))
       {:in in-v :out out-v :any any})))
 
+# array-polls has proved single-entry nested loops with a unique latch
+# and an invariant literal limit. Expose small enclosing loops to Clang;
+# keep inner loops, the original exit test and every poll debit in place.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn- unroll-headers [an in-v]
+  (def selected @{})
+  (def loops (an :array-loops))
+  (when (and loops (= "1" (os/getenv "BENDER_WPO_PRIVATE_UNROLL")))
+    (def heads (sort (keys loops)))
+    (var outer-end -1)
+    (eachp [i h] heads
+      (def [idx limit end] (loops h))
+      (when (> h outer-end)
+        (set outer-end end)
+        (def init ((an :rows) (- h 2)))
+        (when (and (< (get heads (+ i 1) end) end)
+                   (= 'ldi (init :op)) (get-in in-v [h idx])
+                   (get-in in-v [h (get-in an [:rows h :args 2])]))
+          (def trips (- limit ((init :args) 1)))
+          (when (and (<= 2 trips 8) (<= (* trips (+ 1 (- end h))) 512))
+            (put selected h true))))))
+  selected)
+
 (defn- emit-common-body [out an mode arr-ptypes exact]
   # mode: :kernel-inline, :fn-loop, :fn-array-loop
   (def rows (an :rows))
   (def is-arr (= mode :fn-array-loop))
   (def count-plan (an :countdown))
+  (def squares (when (and count-plan (= "1" (os/getenv "BENDER_WPO_PRIVATE_SQUARES")))
+                 (bounds/carried-squares rows count-plan)))
+  (when squares
+    (each slot (sort (values (squares :loads)))
+      (out "  double square_" (string slot) " = 0.0;")))
   (def double? (and (= mode :fn-loop) (= "1" (os/getenv "BENDER_WPO_PRIVATE_DOUBLE"))))
   # Guarded captured limits are exact integers in [0,256]. Literal limits
   # are 1..127. Restore the completed count only at the return.
@@ -183,6 +212,7 @@
     (out "  int32_t remaining_ = limit_;"))
   (def pc-ints (analyze-pc-ints an mode arr-ptypes))
   (def in-v (pc-ints :in))
+  (def unroll (unroll-headers an in-v))
   (def out-v (pc-ints :out))
   (def any-int (pc-ints :any))
   (def local (fn [sl t] (string (if (= t :num) "vd" "vb") sl "_")))
@@ -209,6 +239,9 @@
   (set pc 0)
   (while (< pc (length rows))
     (if (targets pc) (out "L" (string pc) ":;"))
+    (when (unroll pc)
+      (out "#if defined(__clang__)\n#pragma clang loop unroll(full)\n#endif")
+      (out "  for (;;) {"))
     (def row (rows pc)) (def op (row :op)) (def args (row :args)) (def uses (row :uses))
     (def d0 (if (empty? (row :defs)) nil ((row :defs) 0)))
     (def im (if (get in-v pc) (get in-v pc) @{}))
@@ -217,6 +250,9 @@
     (def rd (fn [s] (if (im s) (string "(double)" (ilocal s)) (local s :num))))
     (def expr (if (if d0 (not int-dst?) false) (emit-op-expr op uses args d0 rd local lits) nil))
     (cond
+      (get-in squares [:loads pc])
+      (do (put lits d0 nil)
+          (out "  " (local d0 :num) " = square_" (string (get-in squares [:loads pc])) ";"))
       (and count-plan (= pc (count-plan :test)))
       (out "  " (local d0 :bool) " = (remaining_ > 0);")
       (and count-plan (= pc (count-plan :step))) (out "  --remaining_;")
@@ -277,7 +313,7 @@
       (= op 'jmp)
       (do (def t (+ pc (args 0)))
           (if (and (not count-plan) (not= mode :kernel-inline) (<= t pc)) (out "  polls_++;"))
-          (out "  goto L" (string t) ";"))
+          (if (unroll t) (out "  continue; }") (out "  goto L" (string t) ";")))
       (if (= op 'jmpif) true (= op 'jmpno))
       (do (def t (+ pc (args 1)))
           (if (if (not= mode :kernel-inline) (<= t pc) false)
@@ -288,6 +324,8 @@
              (if (= mode :kernel-inline) (string "  return " (rd (args 0)) ";")
                (string "  *lp_ = polls_; return " (rd (args 0)) ";"))))
       (error (keyword "priv-emit-" op)))
+    (when (get-in squares [:saves pc])
+      (out "  square_" (string (get-in squares [:saves pc])) " = " (local d0 :num) ";"))
     (++ pc))
   (out (if is-arr "  *lp_ = polls_; }" (if (= mode :kernel-inline) "  return 0.0; }" "  *lp_ = polls_; return 0.0; }"))))
 
