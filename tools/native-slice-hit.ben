@@ -86,7 +86,7 @@
     (out "  if (" counter ") fprintf(stderr, \"wpo-slice-hit commits=%llu\\n\", " counter "); }"))
   (out "#endif"))
 
-(defn- emit-windows [out w]
+(defn- emit-windows [out w batch]
   (defn slot [name] (string "s[" (w name) "]"))
   # The first hit established type, capacity, range and nonnegative
   # endpoints. Recheck the live slots too, including on a CALL re-entry.
@@ -102,20 +102,28 @@
   (out "            nx_i32_decode(" (slot :limit) ".u64, &nxlimit_)) {")
   (out "          BenderString nxsrc_ = bender_unwrap_string(nxargs_[0]);")
   (out "          extern BenderKV *bender_string_window_hit(BenderTable *, const uint8_t *, int32_t);")
-  (out "          while (nxmore_ < 7 && nxend_ < bender_string_length(nxsrc_) &&")
-  (out "                 nxstart_ + 1 " (if (= 'lt (w :test)) "<" "<=") " nxlimit_ && bender_native_poll_room(3)) {")
+  # The spare page covers 63 elided births in the <=64-byte classes.
+  # Reserve the worst case without consuming it; a miss can shorten the run.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (when batch
+    (out "          int32_t nxspan_ = sizeof(BenderStringHead) + nxwidth_ + 1u <= 64u ? 63 : 7;")
+    (out "          if (!bender_native_poll_room(3 * nxspan_)) nxspan_ = 0;"))
+  (out "          while (nxmore_ < " (if batch "nxspan_" "7") " && nxend_ < bender_string_length(nxsrc_) &&")
+  (out "                 nxstart_ + 1 " (if (= 'lt (w :test)) "<" "<=") " nxlimit_"
+       (if batch "" " && bender_native_poll_room(3)") ") {")
   (out "            BenderKV *nxnext_ = bender_string_window_hit(bender_unwrap_table(nxtable_), nxsrc_ + nxstart_ + 1, nxwidth_);")
   (out "            if (!nxnext_ || !nx_i32_decode(nxnext_->value.u64, &nxi_)) break;")
-  (out "            bender_native_poll_consume(3); /* backedge and two calls */")
+  (unless batch (out "            bender_native_poll_consume(3); /* backedge and two calls */"))
   (out "            ++nxmore_; ++nxstart_; ++nxend_;")
   (out "            nxhit_ = nxnext_; nxold_ = nxhit_->value;"))
 
-(defn- publish-windows [out w]
+(defn- publish-windows [out w batch]
   (out "            NX_EDGE();")
   (out "            NX_TICK(); NX_TICK(); NX_TICK(); NX_TICK(); NX_TICK(); NX_TICK();")
   (out "            NX_TICK(); NX_TICK(); NX_TICK(); NX_TICK(); NX_TICK();")
   (out "          }")
   (out "          if (nxmore_) {")
+  (when batch (out "            bender_native_poll_consume(3 * nxmore_);"))
   (out "            s[" (string (w :index)) "] = bender_wrap_integer(nxstart_);")
   (out "            s[" (string (w :flag)) "] = bender_wrap_true();")
   (out "            s[" (string (w :end)) "] = bender_wrap_integer(nxend_);")
@@ -150,9 +158,10 @@
     (out indent "nxhit_->value = nxnew_;"))
   (commit "        ")
   (when-let [w (p :windows)]
-    (emit-windows out w)
+    (def batch (= "1" (os/getenv "BENDER_WPO_SLICE_BATCH")))
+    (emit-windows out w batch)
     (commit "            ")
-    (publish-windows out w))
+    (publish-windows out w batch))
   (out "        s[" (string (p :key)) "] = bender_native_slice_result(nxhit_->key, nxmore_);")
   (out "        s[" (string (p :fn-slot)) "] = nxupdate_;")
   (out "        s[" (string (p :dst)) "] = " (if (= :arg ((update :return) 0)) "nxtable_" "nxnew_") ";")

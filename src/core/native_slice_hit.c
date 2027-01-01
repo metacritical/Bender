@@ -51,7 +51,9 @@ BENDER_API BenderKV *bender_native_slice_hit(BenderFiber *f, Bender slice, Bende
     /* The CALL, PUSH2, CALL and frame transitions are unobservable only
      * with room for both frames and all intervening GC gates. The branch
      * reservation covers a cursor sync, one real string birth and one
-     * extra slab page: at most seven elided births of <=512 bytes each. */
+     * extra slab page. Up to 63 elided births of <=64 bytes, or seven
+     * of <=512 bytes, charge at most 4032 or 3584 bytes respectively.
+     * All hits have the same width. AI-authored by OpenAI GPT-6.3 Astra. */
     /* An ordinary boxed executor can run before the first light-frame
      * entry refreshes native_calls_ok. Check its live inputs here; the
      * array-write gate independently excludes activation-v2 observers. */

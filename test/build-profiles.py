@@ -28,7 +28,7 @@ def check_settings(source):
 
     captured = 'STATE_U32 STATE_LITERALS STATE_CALL STATE_CHAIN STATE_REPEAT STATE_CARRY STATE_COUNTERS STATE_FIRST_MATCH'.split()
     private = ['PRIVATE_COUNTDOWN', 'PRIVATE_DOUBLE', 'PRIVATE_UNROLL', 'PRIVATE_SQUARES',
-               'BYTE_SPANS', 'MOVE_CYCLES', 'ORDERED_FOLDS']
+               'BYTE_SPANS', 'MOVE_CYCLES', 'ORDERED_FOLDS', 'SLICE_BATCH']
     passes = ('TVEC_BOUNDS NEST DIRECT STATE UNBOXED RECURSIVE SCALAR SPEC '
               'GUARDED_CALLS CALL_ABI TABLE_HIT I32_WRITERS GLOBAL_ARRAYS SLICE_HIT').split() + captured + private
     defaults = {'BENDER_WPO_' + name: '1' for name in passes}
@@ -81,6 +81,7 @@ def check_specializations():
                       (case + '-release', ['--release', '--wpo'], {}, False)])
         if key == 'SLICE_HIT':
             cases.append((case + '-no-table', ['--production'], {'TABLE_HIT': '0'}, False))
+            cases.append((case + '-short', ['--production'], {'SLICE_BATCH': '0'}, True))
         else:
             cases.append((case + '-scalar', ['--production'], {'BYTE_SPANS': '0'}, True))
         for name, flags, overrides, enabled in cases:
@@ -93,6 +94,8 @@ def check_specializations():
             assert (marker in code) == enabled, name
             if key == 'GLOBAL_ARRAYS':
                 assert code.count('Leave one proven iteration') == (2 if enabled and 'BYTE_SPANS' not in overrides else 0), name
+            else:
+                assert ('3 * nxmore_' in code) == (enabled and 'SLICE_BATCH' not in overrides), name
             for extra in ({}, {'BENDER_NATIVE_FORCE_DEOPT': '1'}):
                 assert subprocess.check_output([exe], input=data, cwd=work, timeout=30,
                                                env={**env, **extra}) == expected, (name, extra)

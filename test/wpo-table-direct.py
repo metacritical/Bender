@@ -167,47 +167,61 @@ def qualify(work):
     # ordinary table hits. AI-authored by OpenAI GPT-6.3 Astra.
     fixture = ROOT / "test/fixtures/wpo-slice-hit.ben"
     slice_probe = re.compile(rb"wpo-slice-hit commits=([1-9][0-9]*)")
-    for enabled in ("0", "1"):
-        image, generated = generate("slice" + enabled, fixture, **linked_settings,
-                                    BENDER_WPO_TABLE_HIT="1", BENDER_WPO_SLICE_HIT=enabled)
+    for enabled, batch in (("0", "1"), ("1", "0"), ("1", "1")):
+        image, generated = generate("slice" + enabled + batch, fixture, **linked_settings,
+                                     BENDER_WPO_TABLE_HIT="1", BENDER_WPO_SLICE_HIT=enabled,
+                                     BENDER_WPO_SLICE_BATCH=batch)
         native = generated / "native.c"
         sites = native.read_text().count("/* WPO borrowed slice */")
         if sites != 3 * int(enabled):
             raise RuntimeError(f"slice {enabled}: expected {3 * int(enabled)} sites, got {sites}")
         if not sites:
             continue
-        # Confirm the multi-hit path runs, including both sides of the
-        # eight-hit bound. An aggregate commit count cannot show this.
+        # Verify the per-allocation limit and the final string's identity
+        # directly in the linked executor. AI-authored by OpenAI GPT-6.3 Astra.
         code = native.read_text()
         anchor = "if (nxmore_) {"
         assert code.count(anchor) == sites
-        native.write_text(code.replace(anchor, anchor + """
+        assert code.count("3 * nxmore_") == sites * int(batch)
+        code, n = re.subn(r"(s\[\d+\]) = bender_native_slice_result\(nxhit_->key, nxmore_\);",
+                          r"\g<0> if (\1.u64 == nxhit_->key.u64) abort();", code)
+        assert n == sites
+        native.write_text(code.replace(anchor, anchor + f"""
 #ifdef BENDER_WPO_SLICE_HIT_PROBE
-            if (nxmore_ > 7) abort();
+            int cap = {batch} && sizeof(BenderStringHead) + nxwidth_ + 1u <= 64u ? 63 : 7;
+            if (nxmore_ > cap) abort();
             if (nxmore_ == 7) fprintf(stderr, "slice-full\\n");
+            if (nxmore_ == 63) fprintf(stderr, "slice-long\\n");
 #endif
 """))
         run(*cc, *cflags, "-UBENDER_WPO_TABLE_HIT_PROBE", "-DBENDER_WPO_SLICE_HIT_PROBE",
             "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1",
             image.with_suffix(".c"), native, archive, *libs, "-o", image)
         for case in ("slots", "hits", "miss", "buffer", "wide", "fraction", "weak", "range",
-                     "empty", "prototype", "error", "repeat", "mixed"):
+                     "empty", "prototype", "error", "repeat", "mixed", "batches", "prefix"):
             oracle = run(cli, "--no-jit", fixture, case, **VERIFY_GC)
             if oracle.stdout != f"{case} ok\n".encode() or oracle.stderr:
                 raise RuntimeError(f"slice VM/{case}: unexpected output")
-            for mode in ({}, {"BENDER_NATIVE_FORCE_DEOPT": "1"}, {"BENDER_TIMESLICE": "1"},
+            for mode in ({}, {"BENDER_NATIVE_FORCE_DEOPT": "1"},
+                         {"BENDER_TIMESLICE": "1", "BENDER_QUANTUM_REFILL": "0"},
                          {"BENDER_NATIVE_NO_CONTINUATION": "1"}):
                 result = run(image, case, **mode, **VERIFY_GC)
                 full = result.stderr.count(b"slice-full\n")
-                result.stderr = result.stderr.replace(b"slice-full\n", b"")
+                long = result.stderr.count(b"slice-long\n")
+                result.stderr = result.stderr.replace(b"slice-full\n", b"").replace(b"slice-long\n", b"")
                 count = linked_counts(result, oracle, sites, f"slice/{case}/{mode}", slice_probe)
                 if ("BENDER_NATIVE_FORCE_DEOPT" in mode or "BENDER_NATIVE_NO_CONTINUATION" in mode
-                        or case not in ("hits", "slots", "error", "repeat", "mixed")):
+                        or case not in ("hits", "slots", "error", "repeat", "mixed", "batches", "prefix")):
                     assert count == 0, (case, mode, count)
-                    assert full == 0, (case, mode, full)
+                    assert full == long == 0, (case, mode, full, long)
                 elif not mode and case in ("slots", "repeat", "mixed"):
                     assert count == {"slots": 11, "repeat": 4, "mixed": 14}[case], (case, count)
-                    assert full == {"slots": 1, "repeat": 0, "mixed": 1}[case], (case, full)
+                    assert full == (batch == "0" and case != "repeat"), (case, full)
+                elif not mode and case == "batches":
+                    assert count == 4 * sum((7, 8, 9, 63, 64, 65, 128, 129)), count
+                    assert long == 12 * int(batch) and full > 0, (long, full)
+                elif not mode and case == "prefix":
+                    assert count == 125 and long == int(batch), (count, long)
                 elif case == "hits" and not mode:
                     assert 48000 < count <= 95998, (case, mode, count)
                 elif case == "error":

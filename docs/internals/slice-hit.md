@@ -41,7 +41,7 @@ updater and return slots in order. Reusing the table's string would
 expose an alias. A single hit therefore still allocates a string.
 
 For consecutive windows with an invariant source, table, width and
-limit, the compiler can keep up to eight updates together. It verifies
+limit, production WPO can keep up to 64 updates together. It verifies
 the original forward test (`<` or `<=`), index increment by one,
 backedge, slot definitions and predecessors. At run time the pushed
 arguments must agree with the live slots, and the next end must fit the
@@ -53,10 +53,19 @@ see the preceding update. No borrowed bucket survives a collection,
 callback, suspension or insertion.
 
 Only slices overwritten within the batch can be elided. The executor
-charges each elided birth to the collection counters. At most seven
-charges of up to 512 bytes fit in the extra 4096-byte page reserved by
-`bender_native_branch_room`, in addition to a cursor sync and one actual
-allocation. As with format fusion, collection timing can differ.
+charges each elided birth to the collection counters. When the string
+header, payload and terminator fit in a 64-byte slab slot, 63 charges
+use at most 4032 bytes. Larger supported strings still use at most
+seven charges of up to 512 bytes (3584 bytes). Both fit in the extra
+4096-byte page reserved by `bender_native_branch_room`, in addition to
+a cursor sync and one actual allocation. As with format fusion,
+collection timing can differ.
+
+The executor checks room for 189 or 21 additional polls before the
+batch and consumes three per successful additional hit. Insufficient
+room leaves just the first hit committed. `BENDER_WPO_SLICE_BATCH=0`
+at build time restores the eight-hit limit with individual poll checks.
+This extension and its tests are AI-authored by OpenAI GPT-6.3 Astra.
 
 On macOS or Linux ARM64 or x86-64 with a native C toolchain, use the
 ordinary telemetry-enabled runtime without instrumentation:

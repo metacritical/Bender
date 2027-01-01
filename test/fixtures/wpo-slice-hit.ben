@@ -38,6 +38,9 @@
 
 (defn exercise [kind]
   (def t (table/new 4))
+  # Grow the VM stack on an ordinary miss before counting successful
+  # admissions. This table is never reused. AI-authored by OpenAI GPT-6.3 Astra.
+  (accumulate @{} "!" 1)
   (case kind
     "hits"
     (do
@@ -67,6 +70,22 @@
     (do (put t "a" 0)
         (accumulate t "aaabaaaaabaaaaa" 1)
         (assert (= 13 (t "a"))) (assert (= 2 (t "b"))))
+    # Short and long classes, a miss after a long prefix, and an i32
+    # overflow on the final hit. AI-authored by OpenAI GPT-6.3 Astra.
+    "batches"
+    (each width [1 12 128 256]
+      (def key (string/repeat "\xff" width))
+      (each size [7 8 9 63 64 65 128 129]
+        (def subject (string/repeat "\xff" (+ width size -1)))
+        (put t key 0)
+        (gccollect)
+        (accumulate t subject width)
+        (assert (= size (t key)))))
+    "prefix"
+    (do (put t "a" 0) (put t "z" 2147483584)
+        (accumulate t (string (string/repeat "a" 61) "!" (string/repeat "z" 67)) 1)
+        (assert (= 61 (t "a"))) (assert (= 1 (t "!")))
+        (assert (= 2147483651 (t "z"))))
     "miss"
     (do (accumulate t "0123456789abcdefghijklmnopqrstuvwxyz" 2)
         (assert (= 35 (length t))) (assert (= 1 (t "yz"))))
