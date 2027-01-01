@@ -288,8 +288,17 @@ class TableReportTest(unittest.TestCase):
 
     def test_traversal_zip_entry_is_rejected(self):
         for name in ("../outside", "/absolute", "root\\outside"):
-            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "unsafe or duplicate ZIP member"):
-                verify(self.archive(extras={name: b"extra"}))
+            # ZipInfo's constructor normalizes backslashes on Windows.
+            # Preserve the exact fixture spelling on every host.
+            # AI-authored by OpenAI GPT-6.3 Astra.
+            entry = ZipInfo()
+            entry.filename = name
+            with self.subTest(name=name):
+                path = self.archive(extras={entry: b"extra"})
+                with ZipFile(path) as archive:
+                    self.assertEqual(archive.infolist()[-1].orig_filename, name)
+                with self.assertRaisesRegex(ValueError, "unsafe or duplicate ZIP member"):
+                    verify(path)
 
     def test_zip_symlink_is_rejected(self):
         link = ZipInfo("extra")
