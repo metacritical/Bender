@@ -28,11 +28,31 @@ the original slice call and arguments in place, including for a miss,
 an invalid range or an imminent suspension. On success the executor
 consumes both polls and evaluates the checked addition or subtraction
 in binary64. Only the numeric value changes. The table retains its
-original key, so no new GC reference needs a barrier. The executor
-charges the elided string birth to the runtime's collection counters
-and clears the dead slot. As with format fusion, this accounts for
-pressure without promising identical collection times. No borrowed
-pointer survives a collection, callback, suspension or insertion.
+original key, so no new GC reference needs a barrier.
+
+`debug/stack` can read a frame slot even when the program has no more
+uses of its value. Before leaving the region the executor creates a fresh
+string for the last successful slice and writes the original result,
+updater and return slots in order. Reusing the table's string would
+expose an alias. A single hit therefore still allocates a string.
+
+For consecutive windows with an invariant source, table, width and
+limit, the compiler can keep up to eight updates together. It verifies
+the original forward test (`<` or `<=`), index increment by one,
+backedge, slot definitions and predecessors. At run time the pushed
+arguments must agree with the live slots, and the next end must fit the
+string. Each extra hit needs three available polls: the backedge and
+both calls. A miss or failed check ends the batch *before* that backedge;
+execution continues at the increment following the last successful
+update, with the original scratch slots restored. Equal adjacent keys
+see the preceding update. No borrowed bucket survives a collection,
+callback, suspension or insertion.
+
+Only slices overwritten within the batch can be elided. The executor
+charges each elided birth to the collection counters. At most seven
+charges of up to 512 bytes fit in the extra 4096-byte page reserved by
+`bender_native_branch_room`, in addition to a cursor sync and one actual
+allocation. As with format fusion, collection timing can differ.
 
 On macOS or Linux ARM64 or x86-64 with a native C toolchain, use the
 ordinary telemetry-enabled runtime without instrumentation:
@@ -49,3 +69,5 @@ The linked test checks generated sites with the switch off and on,
 counts actual commits separately from ordinary table hits, and compares
 program output with the interpreter under GC verification, timeslicing
 without quantum refill, disabled continuations and forced deoptimization.
+It also checks the caller's slots from a subsequent call, a full batch,
+repeat keys crossing the signed limit and a miss between successful hits.

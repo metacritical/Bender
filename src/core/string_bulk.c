@@ -43,7 +43,7 @@ BENDER_CORE_FN(cfun_string_translate,
 
 /* Probe with borrowed bytes. Only owned strings can match; a tombstone
  * cannot end the search. Never retain a bucket across an insertion. */
-BenderKV *bender_string_window_hit(BenderTable *t, const uint8_t *bytes, int32_t width) {
+BENDER_API BenderKV *bender_string_window_hit(BenderTable *t, const uint8_t *bytes, int32_t width) {
     if (!t->count) return NULL;
     int32_t hash = bender_string_calchash(bytes, width);
     int32_t index = bender_maphash(t->capacity, hash);

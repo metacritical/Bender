@@ -172,24 +172,42 @@ def qualify(work):
                                     BENDER_WPO_TABLE_HIT="1", BENDER_WPO_SLICE_HIT=enabled)
         native = generated / "native.c"
         sites = native.read_text().count("/* WPO borrowed slice */")
-        if sites != 2 * int(enabled):
-            raise RuntimeError(f"slice {enabled}: expected {2 * int(enabled)} sites, got {sites}")
+        if sites != 3 * int(enabled):
+            raise RuntimeError(f"slice {enabled}: expected {3 * int(enabled)} sites, got {sites}")
         if not sites:
             continue
+        # Confirm the multi-hit path runs, including both sides of the
+        # eight-hit bound. An aggregate commit count cannot show this.
+        code = native.read_text()
+        anchor = "if (nxmore_) {"
+        assert code.count(anchor) == sites
+        native.write_text(code.replace(anchor, anchor + """
+#ifdef BENDER_WPO_SLICE_HIT_PROBE
+            if (nxmore_ > 7) abort();
+            if (nxmore_ == 7) fprintf(stderr, "slice-full\\n");
+#endif
+"""))
         run(*cc, *cflags, "-UBENDER_WPO_TABLE_HIT_PROBE", "-DBENDER_WPO_SLICE_HIT_PROBE",
             "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1",
             image.with_suffix(".c"), native, archive, *libs, "-o", image)
-        for case in ("hits", "miss", "buffer", "wide", "fraction", "weak", "range", "empty", "prototype", "error"):
+        for case in ("slots", "hits", "miss", "buffer", "wide", "fraction", "weak", "range",
+                     "empty", "prototype", "error", "repeat", "mixed"):
             oracle = run(cli, "--no-jit", fixture, case, **VERIFY_GC)
             if oracle.stdout != f"{case} ok\n".encode() or oracle.stderr:
                 raise RuntimeError(f"slice VM/{case}: unexpected output")
             for mode in ({}, {"BENDER_NATIVE_FORCE_DEOPT": "1"}, {"BENDER_TIMESLICE": "1"},
                          {"BENDER_NATIVE_NO_CONTINUATION": "1"}):
                 result = run(image, case, **mode, **VERIFY_GC)
+                full = result.stderr.count(b"slice-full\n")
+                result.stderr = result.stderr.replace(b"slice-full\n", b"")
                 count = linked_counts(result, oracle, sites, f"slice/{case}/{mode}", slice_probe)
                 if ("BENDER_NATIVE_FORCE_DEOPT" in mode or "BENDER_NATIVE_NO_CONTINUATION" in mode
-                        or case not in ("hits", "error")):
+                        or case not in ("hits", "slots", "error", "repeat", "mixed")):
                     assert count == 0, (case, mode, count)
+                    assert full == 0, (case, mode, full)
+                elif not mode and case in ("slots", "repeat", "mixed"):
+                    assert count == {"slots": 11, "repeat": 4, "mixed": 14}[case], (case, count)
+                    assert full == {"slots": 1, "repeat": 0, "mixed": 1}[case], (case, full)
                 elif case == "hits" and not mode:
                     assert 48000 < count <= 95998, (case, mode, count)
                 elif case == "error":

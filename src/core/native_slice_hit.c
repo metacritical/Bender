@@ -36,7 +36,8 @@ BENDER_API BenderKV *bender_native_slice_hit(BenderFiber *f, Bender slice, Bende
 
     /* The CALL, PUSH2, CALL and frame transitions are unobservable only
      * with room for both frames and all intervening GC gates. The branch
-     * reservation covers more than one charged birth of this size. */
+     * reservation covers a cursor sync, one real string birth and one
+     * extra slab page: at most seven elided births of <=512 bytes each. */
     /* An ordinary boxed executor can run before the first light-frame
      * entry refreshes native_calls_ok. Check its live inputs here; the
      * array-write gate independently excludes activation-v2 observers. */
@@ -53,11 +54,13 @@ BENDER_API BenderKV *bender_native_slice_hit(BenderFiber *f, Bender slice, Bende
 #endif
 }
 
-BENDER_API void bender_native_slice_commit(BenderKV *hit, Bender number) {
-    /* No key store on an existing-key PUT. The original key stays rooted
-     * by the strong table. Replacing a number with a number adds no edge;
-     * the entry gate excludes runtimes that observe immediate barriers. */
-    size_t length = (size_t) bender_string_length(bender_unwrap_string(hit->key));
-    bender_gc_charge_birth(sizeof(BenderStringHead) + length + 1);
-    hit->value = number;
+BENDER_API Bender bender_native_slice_result(Bender key, int32_t elided) {
+    /* debug/stack can read even an otherwise dead slot. Materialize the
+     * final slice as a fresh string, distinct from the equal table key.
+     * Only earlier slices overwritten within this reservation are elided. */
+    BenderString text = bender_unwrap_string(key);
+    int32_t length = bender_string_length(text);
+    for (int32_t i = 0; i < elided; i++)
+        bender_gc_charge_birth(sizeof(BenderStringHead) + (size_t)length + 1);
+    return bender_stringv(text, length);
 }

@@ -16,6 +16,7 @@
 (assert (= (proof :first) (- pc 3)))
 (assert (= (proof :table) 0))
 (assert (= (proof :capture) 0))
+(assert (nil? (proof :windows)))
 (assert (nil? (slice/plan sample pc (assoc updater :key 0 :table 1))))
 (assert (nil? (slice/plan sample pc (assoc updater :argc 3))))
 (assert (nil? (slice/plan sample pc (assoc updater :key 0))))
@@ -34,4 +35,36 @@
   (fn [t s i j] (def k (string/slice s i j)) (f t k) k))
 (def live (disasm (escapes identity)))
 (assert (nil? (slice/plan live (- (length (live :bytecode)) 2) updater)))
+
+# A single use still allows one update if the surrounding loop cannot
+# extend the reservation. No emitter may infer a stride or scratch slot.
+(defn window-plan [f]
+  (def d (disasm f))
+  (def pos (find-index |(= 'ldu ($ 0)) (d :bytecode)))
+  (slice/plan d (inc pos) updater))
+(defn windows [f]
+  (fn [t s w]
+    (var i 0) (def n (- (length s) w))
+    (while (<= i n) (f t (string/slice s i (+ i w))) (++ i)) t))
+(defn stepped [f]
+  (fn [t s w]
+    (var i 0) (def n (- (length s) w))
+    (while (<= i n) (f t (string/slice s i (+ i w))) (+= i 2)) t))
+(defn doubling [f]
+  (fn [t s n]
+    (var i 1)
+    (while (< i n) (f t (string/slice s i (+ i i))) (++ i)) t))
+(defn exclusive [f]
+  (fn [t s w n]
+    (var i 0)
+    (while (< i n) (f t (string/slice s i (+ w i))) (++ i)) t))
+(def win (window-plan (windows identity)))
+(assert (= 'lte (get-in win [:windows :test])))
+(assert (= 1 (get-in win [:windows :source])))
+(assert (= 2 (get-in win [:windows :width])))
+(assert (= 'lt (get-in (window-plan (exclusive identity)) [:windows :test])))
+(each maker [stepped doubling]
+  (def one (window-plan (maker identity)))
+  (assert one)
+  (assert (nil? (one :windows))))
 (end-suite)

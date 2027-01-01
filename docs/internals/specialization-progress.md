@@ -134,5 +134,17 @@ backedge. A nonnegative initializer must also dominate when the index
 has no incoming range proof. Five new checks exposed the old lexical
 alias tracking; `test/suite-wpo-strip-receivers.ben` now passes 17/17.
 
-Next: requalify after bounds-proof changes and repeat matched timings
-with fixed compiler inputs. Keep separate source variants labeled.
+2027-01-01: `894cfae39` checks index proofs at joins. Clean native
+`b7e780552` passed 12 focused suites, byte paths, table calls, build
+profiles, captured state, strip calls, array writes and benchmark runner
+tests. The two nine-program panels at this revision are diagnostic only:
+a later review identified a debugger-visible slot mismatch. A new
+linked regression reproduced it after 11 updates, when `debug/stack`
+reported nil instead of the last string. The revised [slice path](slice-hit.md)
+materializes the last string and elides only intermediate strings inside
+a bounded run with no observable exit. The planner checks passed 21/21
+and the isolated linked regression passed after the fix.
+
+Next: clean qualification and fresh matched timings, including a
+second run without the baseline executable. Check the backend, actual
+entry, separate library variants and remaining performance gaps.

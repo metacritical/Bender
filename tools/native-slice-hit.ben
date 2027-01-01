@@ -6,6 +6,43 @@
 
 (defn- need [ok] (unless ok (error :unsupported-slice)))
 
+# Extend a hit through consecutive increasing windows only. A new
+# iteration must reconstruct the same push from invariant inputs, and
+# every scratch write must be published in bytecode order. The ordinary
+# plan remains valid if the surrounding loop is more complicated.
+(defn- windows [graph p]
+  (def rows (graph :rows))
+  (def first-pc (p :first))
+  (def h (- first-pc 5))
+  (def step (inc (p :last)))
+  (need (and (>= h 0) (< (inc step) (length rows))))
+  (defn args [pc op]
+    (need (= op ((rows pc) :op)))
+    ((rows pc) :args))
+  (def test ((rows h) :op))
+  (need (has-value? '[lt lte] test))
+  (def [flag i limit] ((rows h) :args))
+  (def [cond-slot offset] (args (inc h) 'jmpno))
+  (need (and (= flag cond-slot) (> offset 0)))
+  (def [end left right] (args (+ h 2) 'add))
+  (need (or (= left i) (= right i)))
+  (def width (if (= left i) right left))
+  (def [source start stop] (args (+ h 3) 'push3))
+  (def [prim ci] (args (+ h 4) 'ldc))
+  (need (and (= start i) (= end stop)
+             (deep= [i i 1] (args step 'addim))
+             (= h (+ (inc step) ((args (inc step) 'jmp) 0)))))
+  (def inputs [source i width limit (p :table)])
+  (need (= 5 (length (distinct inputs))))
+  (each slot [flag end prim (p :key) (p :fn-slot) (p :dst)]
+    (need (not (has-value? inputs slot))))
+  # Reject alternate paths into any part of the iteration. The loop
+  # header itself can also be reached by the initial fallthrough.
+  (for k (inc h) (+ step 2)
+    (need (deep= @[(dec k)] ((graph :preds) k))))
+  {:index i :limit limit :width width :source source :test test
+   :end end :flag flag :prim prim :constant ci})
+
 (defn- prove [d pc site]
   (need (and (= 2 (site :argc)) (>= pc 5) (< pc (dec (length (d :bytecode))))
              (= 1 (length (get d :environments [])))))
@@ -34,8 +71,9 @@
   (def value ((flow :values) ((((flow :uses) (inc call)) (site :key)) :value)))
   (need (and (= :def (value :kind)) (= call (value :pc))
              (= 1 (length (value :users)))))
-  {:first call :last pc :key key :table tab :fn-slot fn-slot :capture capture
-   :dst dst :update site})
+  (def p {:first call :last pc :key key :table tab :fn-slot fn-slot :capture capture
+          :dst dst :update site})
+  (assoc p :windows (try (windows graph p) ([_] nil))))
 
 (defn plan [d pc site] (try (prove d pc site) ([_] nil)))
 
@@ -48,6 +86,43 @@
     (out "  if (" counter ") fprintf(stderr, \"wpo-slice-hit commits=%llu\\n\", " counter "); }"))
   (out "#endif"))
 
+(defn- emit-windows [out w]
+  (defn slot [name] (string "s[" (w name) "]"))
+  # The first hit established type, capacity, range and nonnegative
+  # endpoints. Recheck the live slots too, including on a CALL re-entry.
+  (out "        const Bender *nxargs_ = f->data + f->stackstart;")
+  (out "        int32_t nxstart_ = bender_unwrap_integer(nxargs_[1]);")
+  (out "        int32_t nxend_ = bender_unwrap_integer(nxargs_[2]);")
+  (out "        int32_t nxwidth_ = nxend_ - nxstart_;")
+  (out "        int32_t nxlimit_, nxstride_;")
+  (out "        if (" (slot :source) ".u64 == nxargs_[0].u64 && "
+       (slot :index) ".u64 == nxargs_[1].u64 &&")
+  (out "            d->constants[" (string (w :constant)) "].u64 == nxcallee_.u64 &&")
+  (out "            nx_i32_decode(" (slot :width) ".u64, &nxstride_) && nxstride_ == nxwidth_ &&")
+  (out "            nx_i32_decode(" (slot :limit) ".u64, &nxlimit_)) {")
+  (out "          BenderString nxsrc_ = bender_unwrap_string(nxargs_[0]);")
+  (out "          extern BenderKV *bender_string_window_hit(BenderTable *, const uint8_t *, int32_t);")
+  (out "          while (nxmore_ < 7 && nxend_ < bender_string_length(nxsrc_) &&")
+  (out "                 nxstart_ + 1 " (if (= 'lt (w :test)) "<" "<=") " nxlimit_ && bender_native_poll_room(3)) {")
+  (out "            BenderKV *nxnext_ = bender_string_window_hit(bender_unwrap_table(nxtable_), nxsrc_ + nxstart_ + 1, nxwidth_);")
+  (out "            if (!nxnext_ || !nx_i32_decode(nxnext_->value.u64, &nxi_)) break;")
+  (out "            bender_native_poll_consume(3); /* backedge and two calls */")
+  (out "            ++nxmore_; ++nxstart_; ++nxend_;")
+  (out "            nxhit_ = nxnext_; nxold_ = nxhit_->value;"))
+
+(defn- publish-windows [out w]
+  (out "            NX_EDGE();")
+  (out "            NX_TICK(); NX_TICK(); NX_TICK(); NX_TICK(); NX_TICK(); NX_TICK();")
+  (out "            NX_TICK(); NX_TICK(); NX_TICK(); NX_TICK(); NX_TICK();")
+  (out "          }")
+  (out "          if (nxmore_) {")
+  (out "            s[" (string (w :index)) "] = bender_wrap_integer(nxstart_);")
+  (out "            s[" (string (w :flag)) "] = bender_wrap_true();")
+  (out "            s[" (string (w :end)) "] = bender_wrap_integer(nxend_);")
+  (out "            s[" (string (w :prim)) "] = nxcallee_;")
+  (out "          }")
+  (out "        }"))
+
 (defn emit [out prefix p operand]
   (def update (p :update))
   (def arith (update :arithmetic))
@@ -55,7 +130,7 @@
   (out "#if !defined(BENDER_NATIVE_RETIRE_CENSUS) && !defined(BENDER_NATIVE_COMMIT_PROBE) && !defined(BENDER_NATIVE_RETIRE_HOOK)")
   (out "  if (nxargc_ == 3 && bender_native_poll_room(2)) { /* WPO borrowed slice */")
   (out "    extern BenderKV *bender_native_slice_hit(BenderFiber *, Bender, Bender, Bender, const BenderNativeCode *, uintptr_t);")
-  (out "    extern void bender_native_slice_commit(BenderKV *, Bender);")
+  (out "    extern Bender bender_native_slice_result(Bender, int32_t);")
   (out "    Bender *nxenv_ = bender_native_captured_values(f, d, " (string (p :capture)) ");")
   (out "    if (nxenv_) {")
   (out "      Bender nxupdate_ = nxenv_[" (string (p :capture)) "], nxtable_ = s[" (string (p :table)) "];")
@@ -65,14 +140,22 @@
   (out "      BenderKV *nxhit_ = bender_native_slice_hit(f, nxcallee_, nxtable_, nxupdate_, nf_code_"
        (string (update :rep)) "(), nxsp_);")
   (out "      if (nxhit_ && nx_i32_decode(nxhit_->value.u64, &nxi_)) {")
-  (out "        Bender nxold_ = nxhit_->value;")
+  (out "        Bender nxold_ = nxhit_->value, nxnew_; int32_t nxmore_ = 0;")
   (out "        bender_native_poll_consume(2);")
-  (out "        Bender nxnew_ = bender_wrap_number(" (if (= :add (arith :op)) "NXH_FADD" "NXH_FSUB")
-       "(" (operand (arith :lhs)) ", " (operand (arith :rhs)) "));")
-  (out "        bender_native_slice_commit(nxhit_, nxnew_);")
-  (out "        s[" (string (p :key)) "] = bender_wrap_nil();")
+  # Numeric overwrite of an existing strong-table entry adds no GC edge.
+  # Commit before probing again: two consecutive windows can be equal.
+  (defn commit [indent]
+    (out indent "nxnew_ = bender_wrap_number(" (if (= :add (arith :op)) "NXH_FADD" "NXH_FSUB")
+         "(" (operand (arith :lhs)) ", " (operand (arith :rhs)) "));")
+    (out indent "nxhit_->value = nxnew_;"))
+  (commit "        ")
+  (when-let [w (p :windows)]
+    (emit-windows out w)
+    (commit "            ")
+    (publish-windows out w))
+  (out "        s[" (string (p :key)) "] = bender_native_slice_result(nxhit_->key, nxmore_);")
   (out "        s[" (string (p :fn-slot)) "] = nxupdate_;")
   (out "        s[" (string (p :dst)) "] = " (if (= :arg ((update :return) 0)) "nxtable_" "nxnew_") ";")
   (out "        f->stacktop = f->stackstart; NX_TICK(); NX_TICK(); NX_TICK();")
-  (out "#ifdef BENDER_WPO_SLICE_HIT_PROBE\n        ++" prefix (string (p :first)) ";\n#endif")
+  (out "#ifdef BENDER_WPO_SLICE_HIT_PROBE\n        " prefix (string (p :first)) " += 1 + nxmore_;\n#endif")
   (out "        goto L" (string (inc (p :last))) ";\n      }\n    }\n  }\n#endif\n#endif"))

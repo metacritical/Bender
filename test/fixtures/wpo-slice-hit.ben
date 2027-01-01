@@ -20,6 +20,22 @@
     (++ i))
   t)
 
+# Even a key with no more bytecode uses is visible to a later call.
+# Inspect the caller while it is suspended in this helper.
+(defn inspect-caller [i]
+  (def caller ((filter |(get $ :slots) (debug/stack (fiber/current))) 1))
+  (assert (= i 11))
+  (assert (has-value? (caller :slots) "ab")))
+
+(defn observe [t text width]
+  (var i 0)
+  (def n (- (length text) width))
+  (while (<= i n)
+    (increment t (string/slice text i (+ i width)))
+    (++ i))
+  (inspect-caller i)
+  t)
+
 (defn exercise [kind]
   (def t (table/new 4))
   (case kind
@@ -39,6 +55,18 @@
       (decrease t text 2)
       (assert (= -11999 (t "A\x00")))
       (assert (= -12000 (t "B\xff"))))
+    "slots"
+    (do (put t "ab" 5) (put t "ba" 7)
+        (observe t "abababababab" 2)
+        (assert (= 11 (t "ab"))) (assert (= 12 (t "ba"))))
+    "repeat"
+    (do (put t "q" 2147483644)
+        (accumulate t "qqqqqqqqqqqq" 1)
+        (assert (= 2147483656 (t "q"))))
+    "mixed"
+    (do (put t "a" 0)
+        (accumulate t "aaabaaaaabaaaaa" 1)
+        (assert (= 13 (t "a"))) (assert (= 2 (t "b"))))
     "miss"
     (do (accumulate t "0123456789abcdefghijklmnopqrstuvwxyz" 2)
         (assert (= 35 (length t))) (assert (= 1 (t "yz"))))
