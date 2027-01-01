@@ -145,6 +145,12 @@ def qualify(work):
     assert "Packed interval reversal" in code and "vqtbx1q_u8" in code
     packed = int(PACKED.findall(probe.stderr)[0])
     assert packed == 0 or packed == int(COUNTS.findall(probe.stderr)[0][1])
+    if platform.system() == "Darwin" and platform.machine() == "arm64" and packed:
+        assembly = run("objdump", "-d", bounded).stdout
+        assert re.search(rb"\btbx\.(?:16b|8b)\b", assembly)
+    for settings in ({"BENDER_GC_VERIFY":"1", "BENDER_HEAP_VERIFY":"1"}, {"BENDER_TIMESLICE":"1"}):
+        seen, done = compare(bounded, args, oracle, **settings)
+        assert 0 < seen <= done <= 5040, (settings, seen, done)
     print("permutation: packed calls", packed)
     # Preserve the pre-loop value through the intervening array updates.
     # AI-authored by OpenAI GPT-6.3 Astra.
